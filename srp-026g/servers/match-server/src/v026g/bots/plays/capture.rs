@@ -699,7 +699,9 @@ mod tests {
     /// bots' skills resolved on the game data given), priced as the live server prices them (`game::zone_armour_of`: the
     /// kit's items and its modifier block), print the cheapest whole capture with one inside of its first
     /// `stands_looked` priced stands, whether it is borne at Research's spend, and the kit's modifiers of a zone's hit:
-    /// 8 `anomaly_damage`, Resistance's rank (40), 51 `toxic_damage`, 58 the antitoxin's (level_03/day_5's C in toxic gas).
+    /// 8 `anomaly_damage`, Resistance's rank (40), 51 `toxic_damage`, 58 the antitoxin's (level_03/day_5's C in toxic gas);
+    /// and fail unless some kit bears each priced unit's capture from each side. On revision 98 the 13-15 kits do (the
+    /// tier's Resistance 5 and `edge_resp_3`: 0.90 on the face, 0.016 a second, 0.53 a capture), not the others.
     #[test]
     #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built Research maps); run alone"]
     fn every_unit_of_the_built_research_maps_is_captured_free_or_by_its_zone_errand() {
@@ -782,6 +784,7 @@ mod tests {
                     intensity.iter().filter(|&&v| v < 1.0).count()
                 );
                 for &side in &sides {
+                    let mut borne_by = Vec::new();
                     for (tier, role, k, modifiers, armour) in &kits {
                         let budget = Budget::of_bot(1.0, Some(Pools::FULL), armour);
                         let crossing = |at: Vec3| {
@@ -799,6 +802,10 @@ mod tests {
                         };
                         let per_s = crossing.stay_cost(1.0).infection - crossing.stay_cost(0.0).infection;
                         let cost = crossing.stay_cost(stay_s);
+                        let refusal = budget.reserve.refusal(cost, spend.share, spend.left);
+                        if refusal.is_none() {
+                            borne_by.push((*tier, *role));
+                        }
                         eprintln!(
                             "{} (map {}) unit {index}, side {side}, {tier:?} {role:?} kit {k} (mods 8 {:.3}, 40 {}, 51 {:.3}, 58 {:.3}): \
                              on the stand {per_s:.4} infection a second, a {stay_s} s capture at {at:?} costs {cost:?}: {}",
@@ -808,9 +815,11 @@ mod tests {
                             modifiers[1],
                             modifiers[2],
                             modifiers[3],
-                            budget.reserve.refusal(cost, spend.share, spend.left).unwrap_or_else(|| "borne".to_owned())
+                            refusal.unwrap_or_else(|| "borne".to_owned())
                         );
                     }
+                    // Some bot of the lobby's captures it: the plan offers it to a team that has one (`priced_stand_of`).
+                    assert!(!borne_by.is_empty(), "{} unit {index}: no live bot kit bears its capture from side {side}", map.project);
                 }
             }
             checked += 1;
