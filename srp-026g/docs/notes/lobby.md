@@ -360,7 +360,7 @@ Code: `push.rs` `matches_now` / `join_answer` / `JoinCode`, `dispatch.rs` `reser
 
 Requests (`request_players_range(start, count)`, `int` arguments, as §2.16.1):
 
-- `start == 2 050 000 000` (`PVB_STATUS_START`), `count` 100 requests the status when the panel opens.
+- `start == 2 050 000 000` (`PVB_STATUS_START`), `count` 255 requests the status when the panel opens. The header leaves space for 254 maps. Earlier menus requesting 100 rows receive up to 99 maps.
 - `start == 2 051 000 000 + size × 1000 + map_id` (`PVB_CHOOSE_BASE`; up to 2 051 999 999, `PVB_CHOOSE_LAST`), `count` 1: the choice of `size` players a side on the `maps_dict` id `map_id`.
 - Both are reserved starts (§2.16.1): an srp without the mode answers neither, and the movie takes no answer within 6 s as "not offered".
 

@@ -1775,7 +1775,7 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         in_lobby(games[0])
     });
     solo.take();
-    solo.ask(request::ranking(PVB_STATUS_START, 100));
+    solo.ask(request::ranking(PVB_STATUS_START, u8::MAX));
     until(&mut [&mut solo], SOON, "the status", |games| {
         reserved_rows(games[0], PVB_STATUS_START).is_some()
     });

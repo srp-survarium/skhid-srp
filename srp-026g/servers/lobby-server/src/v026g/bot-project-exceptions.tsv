@@ -1,11 +1,25 @@
-# Source, weather project, digest of the reviewed pair. See shared_projects_have_only_reviewed_differences.
+# Source, variant project, digest of the reviewed pair. See shared_projects_have_only_reviewed_differences.
+# School v0.21 has different collision, spawns, zones and pickup sites. Rain adds lamps.
+level_02/day_2	v021d_level_02/day_2	18fa744c3ab57ff942c9e12c23d9867a
+level_02/day_2	v021d_level_02/evening_2	9299f5604956b111314a91ac67b4e1f1
+level_02/day_2	v021d_level_02/rain_2	e84a6f55124262cd3930884a1a7f9471
+level_02/day_4	v021d_level_02/day_4	8c27fef25fbac7a1355017f9b73c5505
+level_02/day_4	v021d_level_02/evening_4	f4e7b4e1f98ba1330090dd27fb5f7248
+level_02/day_4	v021d_level_02/rain_4	efd2643a791f528a38566912f3ec6c5a
 # Vostok adds a bulb in evening and a bulb with a shade in rain.
 level_03/day_2	level_03/evening_2	d5b4df6ab831a813e616c7c8a573e586
 level_03/day_2	level_03/rain_2	98f4f20f3f3bedc849c02e3ad6c53493
 level_03/day_4	level_03/evening_4	4b3c5cb54693538a75019a9f8f432d32
 level_03/day_4	level_03/rain_4	edfb123de410961bf0786b4809d9e103
 # Chemical Plant rain adds two bulbs and shifts their shades by 14 and 45 mm.
+# Chemical Plant v0.21 also changes anomaly placement. Rain adds lamps.
 level_04/day_2	level_04/rain_2	3fa15ece93e070489b155d903131e68e
+level_04/day_2	v021d_level_04/day_2	387a2d97ba070462b00a7370b749bd14
+level_04/day_2	v021d_level_04/evening_2	f130b278a293be8feac86f595c219d1f
+level_04/day_2	v021d_level_04/rain_2	46f8f96bc6be4bbd4c2d1e9fcb0722b3
+level_04/day_4	v021d_level_04/day_4	88babb5d8cc2396a627e21ded3748aeb
+level_04/day_4	v021d_level_04/evening_4	44e9d123beae776a6e46b9554e7bea57
+level_04/day_4	v021d_level_04/rain_4	2e388fea29c6c732ff0236140afbacf6
 # Fort evening and rain lack the same three groups of barrels, including their walker collision.
 level_05/day_2	level_05/evening_2	981b945db9c8f1ae47f23ad3c1491365
 level_05/day_2	level_05/rain_2	981b945db9c8f1ae47f23ad3c1491365

@@ -749,21 +749,17 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
             assert!(map.is_playable(), "{} is not playable", map.id);
-            let weather = if map.level == 33 {
-                map.weather
-            } else {
-                maps::weather::DAY
+            let (level, weather) = match map.level {
+                1..=8 | 12 => (map.level, maps::weather::DAY),
+                25 => (2, maps::weather::DAY),
+                31 => (4, maps::weather::DAY),
+                33 => (33, map.weather),
+                _ => panic!("{} is level {}", map.id, map.level),
             };
-            let source = maps::find(map.level, weather, map.mode).unwrap();
+            let source = maps::find(level, weather, map.mode).unwrap();
             assert_eq!(bot_project(map), source.project);
             assert_eq!(map.id, MAPS[n]);
             assert!(bots_play(map.mode), "{} is mode {:?}", map.id, map.mode);
-            assert!(
-                matches!(map.level, 1..=8 | 12 | 33),
-                "{} is level {}",
-                map.id,
-                map.level
-            );
             assert!(seen.insert((map.level, map.mode, map.weather)), "{} twice", map.id);
             if map.mode == maps::GameMode::Blackout {
                 let twin = maps::find(map.level, map.weather, maps::GameMode::Batteries).unwrap();
@@ -773,10 +769,10 @@ mod tests {
         }
         assert!(seen.len() <= survarium::v026g::lobby::PVB_MAP_ROWS);
         let vostok = maps::find(33, maps::weather::DAY, maps::GameMode::Batteries);
-        // The older test archive can have just the daytime Chemical Plant.
+        // Older game data may have only some of the ported modes and weathers.
         // Check each playable choice against the dictionary independently of the aliases.
         let mut expected = if vostok.is_some() { 81 } else { 72 };
-        for map in maps::playable().filter(|map| map.level == 12 && bots_play(map.mode)) {
+        for map in maps::playable().filter(|map| matches!(map.level, 12 | 25 | 31) && bots_play(map.mode)) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
         }
@@ -849,7 +845,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(checked.len(), 36);
+        assert_eq!(checked.len(), 48);
         differences.sort_unstable();
         let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
             .lines()
@@ -870,8 +866,10 @@ mod tests {
         let other = maps::playable().find(|map| !MAPS.contains(&map.id)).unwrap();
         std::fs::write(dir.join(mapdata::format::file_name(other.project)), b"").unwrap();
         assert_eq!(bot_maps(maps::playable(), &dir), found);
+        assert_eq!(bot_maps(offered_maps(), &dir), MAPS.as_slice());
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found, MAPS.as_slice());
+        assert_eq!(found.len(), MAPS.len());
+        assert!(MAPS.iter().all(|id| found.contains(id)));
         // Other layouts remain unavailable even if a file exists.
         let unoffered: Vec<_> = maps::playable().filter(|map| !MAPS.contains(&map.id)).map(|map| map.id).collect();
         assert!(!unoffered.is_empty());

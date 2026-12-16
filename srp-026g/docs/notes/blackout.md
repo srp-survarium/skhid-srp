@@ -18,7 +18,7 @@ distinguish teams… this is the new battery mode". The owner's changes of 2026-
   blackout, then team deathmatch and Research (the owner, 2026-10-26).
 - **Always offered:** each plain battery map has a Blackout map of its own (below), in the
   match pool and the rooms' pool as every playable map.
-- **With bots** all [30 map and weather choices](player_bots.md#shared-bot-maps)
+- **With bots** all [36 map and weather choices](player_bots.md#shared-bot-maps)
   are eligible for public bot votes, private bot rooms and the Player vs Bots menu. The Blackout map id selects the player's usual Blackout HUD
   and rewards. Bots use the same project files, objectives and awareness as in Batteries.
 - **Rules:** the plain battery mode (mode 2, "Protective device": batteries from the spawners,
@@ -147,6 +147,8 @@ distinguish teams… this is the new battery mode". The owner's changes of 2026-
   `scripts/content-edit/blackout-mode-1.json`). The client loads one as the battery map it
   copies (the same rules and project). The maps that came later take theirs by the same rule in
   their own lists: School and Tarakanovsky Fort v0.21 9 and 10 (`v021d-school-fort-modes-1`),
+  School v0.21 evening and rain 719–720 and Chemical Plant v0.21 day, evening and rain
+  721–723 (`v021d-school-chemical-blackout-1`),
   School (v0.69) 547, Cologne (v0.69) 549 and Vostok Radar Station (v0.69) 551 (`v069d-school-cologne-modes-1`, after every list:
   its rows `add_entry` after the dictionary's last, so no other list's row count moves).
 - **One mode a map (srp):** `maps::GameMode` is read from the config once
