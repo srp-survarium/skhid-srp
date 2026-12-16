@@ -656,6 +656,21 @@ fn chat_messages() {
 }
 
 #[test]
+fn live_reticle_identifies_its_acquisition_without_an_account_or_inventory_item() {
+    let bytes = h("0E 07 00 00 80 0A 03 2A 00 00 00 34 12 02 01 04 0A");
+    let M::MatchReticle { seed, mark } = parse(0x46, &bytes).unwrap() else { panic!() };
+    assert_eq!(seed, 0x8000_0007);
+    assert_eq!(mark.request(seed).as_slice(), bytes);
+    assert_eq!(mark.dict, 0x1234);
+    assert_eq!(mark.numbers, [2, 1, 4, 10]);
+    for (at, bad) in [(5, 9), (6, 8)] {
+        let mut malformed = bytes.clone();
+        malformed[at] = bad;
+        assert_eq!(parse(0x46, &malformed), Err(ParseError::InvalidMatchReticle));
+    }
+}
+
+#[test]
 fn what_is_not_a_client_message_is_refused() {
     // Ids the client never makes, and ids of the other direction.
     for id in id::NEVER_SENT
@@ -674,10 +689,10 @@ fn what_is_not_a_client_message_is_refused() {
         }
     }
     assert_eq!(
-        parse(0x46, &h("0E")),
+        parse(0x46, &h("0F")),
         Err(ParseError::UnknownSubType {
             id: 0x46,
-            sub: 0x0E
+            sub: 0x0F
         })
     );
     assert_eq!(

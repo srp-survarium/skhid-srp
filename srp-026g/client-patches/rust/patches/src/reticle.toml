@@ -93,3 +93,13 @@ order = 3
 site = "game.clear_resources"
 handler = "on_shutdown"
 order = 4
+
+# Read the installed copies after movement and publish only changed marks.
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 12
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_other"

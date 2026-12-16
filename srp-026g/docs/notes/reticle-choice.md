@@ -33,6 +33,11 @@ kit changes until the match ends or the player leaves. The next match starts wit
 the saved lobby choices. The [active sight](second-sights.md#local-view-after-a-respawn)
 also survives respawns, but changing kits or starting a match returns to the main sight.
 
+A teammate sees both mounted marks on the held model, including live changes.
+A pickup carries the last holder's pattern, size, colour and brightness for each
+sight. Editing that pickup affects the next drop and leaves both accounts alone.
+If no player supplied a design, the model starts with its default.
+
 Pattern, size and colour each wrap after their last option. Brightness uses the same
 scale as the lobby slider and stops at either end. Rebind all five keys in
 **Settings → Controls** under the sight switch. The editor shows the applied bindings,
@@ -50,7 +55,7 @@ blue, yellow, orange, cyan, magenta and white). The original lists in
 `reticles.tsv` stay first so existing defaults and saved indices keep their meaning.
 `edit.py` appends the remaining patterns and colours in a stable order. Built-in and magnified optics keep their
 original markings. The server and client use the lists in `data/srp_reticle` without hardcoded
-scope IDs. This is a local visual preference. It changes no match simulation, world or replay data.
+scope IDs. Sharing a design changes no match simulation, world or replay data.
 
 An earlier branch, `feat/scope-reticles` (983949c51, 2026-11-15, not merged), kept the choice per
 weapon in the scope variant's kit bits. The variants are retired since then, and the owner now wants
@@ -212,7 +217,7 @@ Built on `feat/reticle-server` (`survarium::v026g::reticles`, `session::v026g::r
   4 to 6 zero) must be held by the lists (`items_rules::place_upgrade_with` → `Placed::Reticle`).
   Otherwise the second sight's side or a decal's place, as before.
   - In the lobby, the server sends `A9`, the inventory, the account and the money (`wire::after_change`).
-  - Match keys change only the local view. The server ignores reticle requests from
+  - Match keys use a separate cosmetic message. The server ignores persistent requests from
     an older client in a match before they can change the stored preference.
   - Refused: `84 46 st_cannot_upgrade_item`, then the same.
 - **The answer: `A9`.** 0.26g's premium-discount id, which srp never sends. Its transport class is
@@ -234,7 +239,7 @@ u16 n second sights (0..1024) × { u32 weapon item id, u32 scope item id }
 ```
 
   The lists are those of every scope type, not only those the account owns. A gun picked up in a
-  match may carry a scope the account lacks, and its aimed view then draws that scope's default.
+  match may carry a scope the account lacks. Its mark uses the same lists as the original holder.
   Each item names a listed scope and indexes its lists. A second sight must be one of
   those items. A weapon occurs at most once in the last list. The server reads this list
   from the account before packing the weapon's upgrades for the older client. The packed
@@ -253,14 +258,15 @@ u16 n second sights (0..1024) × { u32 weapon item id, u32 scope item id }
   A message that does not parse leaves the table empty (one line in the patches' log). Model paths
   go into an append-only pool (`vostok::names::NamePool`), so a model's `&'static CStr` never
   changes.
-- For a local draw, `DrawnGun::profile_item` finds the held weapon in slot 7 or 10
+- For a personal copy, `DrawnGun::profile_item` finds the held weapon in slot 7 or 10
   of the current kit and reads its profile item. `weapon_kit::Logical` resolves that
   item's records. An explicit sight gives its own item ID. A named second sight uses
   the weapon's item ID to look up that copy in `A9`. Both require the model in view
   to match. `reticle::table::drawn` returns the drawing and its edit target together.
   A missing or mismatched copy draws the model's default and accepts no edits. A model
   without lists keeps its existing markings.
-- Patch 396 takes the combined arena limit from `0x3b0000` to `0x3c0000`. The item
+- Patch 396 takes the combined arena limit from `0x3b0000` to `0x3c0000` for personal
+  copies and to `0x3d0000` for the per-player model banks and pickup history. The item
   mapping and selection code grew the local executable by 8 KiB over the first PR build.
   The 3D editor and combined workbench changes added another 8 KiB in total.
 - **The window's side.**
@@ -438,6 +444,31 @@ hiding of the gun. One reticle is shown at a time. A pattern's model is asked fo
 thread (`game.tick`, one query at a time) the first time a draw wants it, and kept for the process
 with its material appended once; the emission is set when it changes.
 
+### Sharing a mark during a match
+
+The lobby connection carries the change in order with the player's other messages.
+`46 0E` carries a little-endian u32 static match ID, then a 12-byte mark.
+`A9 FF` carries the same ID, the u8 roster place assigned by the lobby and that mark.
+FF cannot be a list count. This message never replaces the inventory or acknowledges an edit.
+The mark consists of a slot (7 or 10), a flags byte, the u32 acquisition time in
+simulation milliseconds, the u16 model dictionary ID and four bytes for pattern,
+size, colour and brightness. Bits 0, 1 and 2 mean second sight, pickup time
+(instead of spawn time) and dropped copy. Other bits are invalid.
+
+The lobby checks the sender's live match and seat, then checks the design against
+the game data. Each match keeps the last marks of each slot and the most recent
+drop per place for late joins. Either team can pick up a drop. Only the local
+player and teammates have their held models matched for drawing. Teammates use
+the world pass, at the mounted models' depth. Each sight on each player has its
+own transform and emission. Patterns load on demand.
+
+The client's death hook remembers the current acquisition. Only a successful
+pickup switch links the new acquisition to that source. This link lets a mark
+arriving after the pickup reach the new holder until they make their own edit.
+A borrowed copy never resolves through the picker's profile. The lobby table
+still owns edits on personal items. All live state clears on match exit.
+No world fields or input bits are added. Replay files do not record the relay.
+
 ### In-match changes and checks
 
 The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the five
@@ -455,7 +486,7 @@ always reads the saved choice. Only a lobby edit sends `46 05`.
 
 - `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
   It checks the held model, material, frame, removal, key presses during loading,
-  no outgoing match edits, an inventory refresh and both ways to clear the edits.
+  no persistent save on a match key, an inventory refresh and both ways to clear the edits.
   Two copies with different choices exercise the newer copy in each weapon slot.
 - `tools/check weapon-table` checks the native camera on both subjects, including
   the standalone item's pivot through both limits of wheel movement.
@@ -466,7 +497,8 @@ always reads the saved choice. Only a lobby edit sends `46 05`.
 - The lobby test `reticles_in_the_built_game_data_keep_the_lobby_choice_after_a_match` runs alone
   with `SRP_GAME_DATA` set to the built archive. Use the lobby-server library tests with that
   filter and `-- --ignored`. It enters and ends a simulated match and checks the resulting
-  inventory for all ten scopes. The stock test archive has no selectable scopes.
+  inventory for all ten scopes. It checks a peer's relayed mark and refuses a
+  wrong match or unsupported brightness. The stock test archive has no selectable scopes.
 
 ### Earlier local play on 2026-12-15 and 2026-12-16
 

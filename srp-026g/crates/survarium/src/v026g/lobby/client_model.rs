@@ -344,6 +344,7 @@ pub enum Decoded {
     },
     AdminText(String, String),
     AdminTextClear,
+    MatchReticle { seed: u32, shared: super::reticles::Shared },
     /// `A9`: srp's scope reticles ([`super::reticles`]).
     ScopeReticles {
         lists: Vec<DecodedReticleLists>,
@@ -2080,7 +2081,17 @@ fn scope_reticles(r: &mut Reader<'_>, dictionary: &Dictionary) -> Result<Decoded
         }
         Ok(n)
     };
-    let scopes = usize::from(r.u8()?);
+    let count_or_tag = r.u8()?;
+    if count_or_tag == weapon_pickup::reticle::LIVE {
+        use super::reticles::{Mark, Shared};
+        let seed = r.u32()?;
+        let place = usize::from(r.u8()?);
+        let shared = Mark::decode(r.take(Mark::BYTES)?)
+            .and_then(|mark| Shared::checked(place, mark))
+            .ok_or_else(|| r.bad("invalid match reticle"))?;
+        return Ok(Decoded::MatchReticle { seed, shared });
+    }
+    let scopes = usize::from(count_or_tag);
     r.count("reticle scopes", scopes, MAX_SCOPES)?;
     let mut lists: Vec<DecodedReticleLists> = Vec::with_capacity(scopes);
     for _ in 0..scopes {

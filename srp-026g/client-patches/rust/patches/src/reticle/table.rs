@@ -179,6 +179,25 @@ impl Choice {
         Some(Choice { pattern, size, colour, brightness: Brightness::new(brightness?)? })
     }
 
+    fn stepped(self, lists: &Lists, step: Step) -> Option<Choice> {
+        let mut choice = self;
+        match step {
+            Step::Pattern => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
+            Step::Size => choice.size = (choice.size + 1) % lists.sizes.len as u8,
+            Step::Colour => choice.colour = (choice.colour + 1) % lists.colours.len as u8,
+            Step::Brighter => choice.brightness = Brightness::new(choice.brightness.get() + 1)?,
+            Step::Dimmer => choice.brightness = Brightness::new(choice.brightness.get().checked_sub(1)?)?,
+        }
+        if choice == self {
+            return None;
+        }
+        Some(choice)
+    }
+
+    fn numbers(self) -> [u8; 4] {
+        [self.pattern, self.size, self.colour, self.brightness.0]
+    }
+
     /// The `46 05` value that asks for it.
     fn value(self) -> u64 {
         u64::from_le_bytes([self.pattern, self.size, self.colour, self.brightness.0, 0, 0, 0, VALUE_MARK])
@@ -229,7 +248,7 @@ enum Malformed {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Step {
+pub(super) enum Step {
     Pattern,
     Size,
     Colour,
@@ -395,17 +414,7 @@ impl Table {
     fn step(&mut self, scope: Scope, step: Step) -> Option<Choice> {
         let held = *self.item(scope.item).filter(|item| item.dict == scope.dict)?;
         let lists = self.lists(scope.dict)?;
-        let mut choice = held.in_play();
-        match step {
-            Step::Pattern => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
-            Step::Size => choice.size = (choice.size + 1) % lists.sizes.len as u8,
-            Step::Colour => choice.colour = (choice.colour + 1) % lists.colours.len as u8,
-            Step::Brighter => choice.brightness = Brightness::new(choice.brightness.get() + 1)?,
-            Step::Dimmer => choice.brightness = Brightness::new(choice.brightness.get().checked_sub(1)?)?,
-        }
-        if choice == held.in_play() {
-            return None;
-        }
+        let choice = held.in_play().stepped(lists, step)?;
         let item = self.items.items[..self.items.len].iter_mut().find(|row| row.item == held.item)?;
         item.playing = (choice != item.choice).then_some(choice);
         Some(choice)
@@ -465,6 +474,11 @@ pub fn on_lobby_message(ctx: &mut Context<'_>) -> Flow<ReticleOnLobbyMessageExit
     let Some(message) = LobbyMessage::at(ctx) else { return Flow::Continue };
     if message.id() != MESSAGE_ID {
         return Flow::Continue;
+    }
+    let mut body = message.body();
+    if body.u8() == Some(weapon_pickup::reticle::LIVE) {
+        super::live::receive(ctx.thread(), body);
+        return Flow::Exit(ReticleOnLobbyMessageExit::Done);
     }
     super::preview::acknowledge(ctx.thread());
     let read = TABLE.with(ctx.thread(), |table| table.read(message.body(), &MODELS));
@@ -554,6 +568,7 @@ impl Lists {
 
 /// Both a match teardown and returning to the lobby end the temporary edits.
 pub fn on_match_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    super::live::clear(ctx.thread());
     TABLE.with(ctx.thread(), Table::finish_match);
     Flow::Continue
 }
@@ -578,9 +593,51 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(weapon) = key.handler().live_held_weapon()
         && let Some(scope) = super::draw::aimed(ctx.thread(), weapon)
     {
-        TABLE.with(ctx.thread(), |table| table.step(scope, step));
+        match scope {
+            super::live::Target::Own(scope) => {
+                TABLE.with(ctx.thread(), |table| table.step(scope, step));
+            }
+            super::live::Target::Borrowed(target) => super::live::step(ctx.thread(), target, step),
+        }
+        // Publish the last press even if the next step is a death.
+        if super::live::held(ctx.thread(), weapon).is_some()
+            && let Some(client) = key.handler().game_world().and_then(|world| world.network_client())
+            && let (Some(seed), Some(local)) = (client.match_id(), client.local_player())
+        {
+            super::live::publish(&client, &local, seed.get());
+        }
     }
     Flow::Continue
+}
+
+/// Only known, fitted items can supply an owned mark.
+pub(super) fn owned(thread: &Thread, dict: u16, fitted: Fitted) -> Option<[u8; 4]> {
+    TABLE.with(thread, |table| {
+        let scope = table.resolve(dict, Some(fitted))?;
+        Some(table.item(scope.item)?.in_play().numbers())
+    })
+}
+
+pub(super) fn shared(thread: &Thread, dict: u16, numbers: Option<[u8; 4]>) -> Option<Drawn> {
+    TABLE.with(thread, |table| {
+        let lists = table.lists(dict)?;
+        let choice = match numbers {
+            Some(values) => Choice::of(lists, values.map(u32::from))?,
+            None => Choice::DEFAULT,
+        };
+        choice.drawn(lists)
+    })
+}
+
+pub(super) fn borrowed_step(thread: &Thread, dict: u16, numbers: Option<[u8; 4]>, step: Step) -> Option<[u8; 4]> {
+    TABLE.with(thread, |table| {
+        let lists = table.lists(dict)?;
+        let choice = match numbers {
+            Some(values) => Choice::of(lists, values.map(u32::from))?,
+            None => Choice::DEFAULT,
+        };
+        Some(choice.stepped(lists, step)?.numbers())
+    })
 }
 
 /// A shop preview has no inventory ID. Only a choice from this model's lists can be drawn.

@@ -185,37 +185,16 @@ impl<'t> DrawnGun<'t> {
         unsafe { self.weapon.user().is_some_and(|user| read(user.local()) != 0) }
     }
 
-    /// The profile item for this particular local weapon slot. The player
-    /// keeps a separate inventory for each kit, including two identical guns.
     pub fn profile_item(&self, gun: u16) -> Option<(u32, super::upgrades::Records)> {
-        // SAFETY: the live weapon and its user at draw, the two inventory
-        // slots hold the inventory item subobject of their weapon.
-        let (profile, kit, slot) = unsafe {
+        // SAFETY: the live weapon and its user at draw. Each occupied
+        // weapon slot holds its weapon's inventory item subobject.
+        let (user, slot) = unsafe {
             let user = self.weapon.user()?;
             let slots = user.inventory()?.slots();
             let slot = [7, 10].into_iter().find(|&at| slots.at(at).item() == Some(self.weapon.item()))?;
-            (user.profile()?, read(user.kit()), slot)
+            (user, slot)
         };
-        // SAFETY: the user's live match profile, at most three kits and
-        // 69 item records (the same bounds as lobby_dress::target_of).
-        let record = unsafe {
-            if kit >= read(profile.kit_count()).min(3) {
-                return None;
-            }
-            let word = profile.kit_slots().at(usize::from(kit)).slots().at(slot);
-            let index = usize::from(read(word.item()));
-            if index >= usize::from(read(profile.item_count()).min(69)) {
-                return None;
-            }
-            profile.items().at(index)
-        };
-        // SAFETY: this live profile record owns its bounded upgrade vector.
-        unsafe {
-            if read(record.dict()) != gun {
-                return None;
-            }
-            Some((read(record.id()), super::upgrades::read(record.upgrades())?))
-        }
+        super::world::Player::of(self.ctx, Some(user))?.profile_item(slot, gun)
     }
 
     /// A lobby weapon shows the normal scope instance and normal second sight.
@@ -433,5 +412,83 @@ impl ReticleScene<'_> {
     pub fn remove_lobby_model(&self, model: KeptModel) {
         // SAFETY: the same retained model and scene as show_lobby_model.
         unsafe { self.scene.remove(model.0) };
+    }
+}
+
+impl super::world::Player<'_> {
+    /// Identity of a live held weapon and the slot it actually occupies.
+    pub fn held_reticle(&self) -> Option<(WeaponId, weapon_pickup::WeaponSlot)> {
+        if !self.inserted() || !self.alive() {
+            return None;
+        }
+        let slot = super::gun_cook::held_gun(self)?;
+        // SAFETY: held_gun checked this live object's class and slot on this thread.
+        let gun = unsafe { self.this.held_item()?.weapon() };
+        Some((WeaponId::of(gun), slot))
+    }
+
+    /// The same profile teams as the match HUD. Players on individual
+    /// sides have no teammate here.
+    pub fn reticle_team(&self) -> Option<u32> {
+        // SAFETY: the player retains its live match profile.
+        let team = unsafe { read(self.this.profile()?.team()) };
+        (team <= 1).then_some(team)
+    }
+
+    pub fn fitted_profile(&self, slot: weapon_pickup::WeaponSlot, gun: u16) -> Option<(u32, super::upgrades::Records)> {
+        self.profile_item(usize::from(slot.slot()), gun)
+    }
+
+    fn profile_item(&self, slot: usize, gun: u16) -> Option<(u32, super::upgrades::Records)> {
+        // SAFETY: the user and its retained profile are alive for the hook.
+        let (profile, kit) = unsafe { (self.this.profile()?, read(self.this.kit())) };
+        // SAFETY: the user's live match profile, at most three kits and
+        // 69 item records (the same bounds as lobby_dress::target_of).
+        let record = unsafe {
+            if kit >= read(profile.kit_count()).min(3) {
+                return None;
+            }
+            let word = profile.kit_slots().at(usize::from(kit)).slots().at(slot);
+            let index = usize::from(read(word.item()));
+            if index >= usize::from(read(profile.item_count()).min(69)) {
+                return None;
+            }
+            profile.items().at(index)
+        };
+        // SAFETY: this live profile record owns its bounded upgrade vector.
+        unsafe {
+            if read(record.dict()) != gun {
+                return None;
+            }
+            Some((read(record.id()), super::upgrades::read(record.upgrades())?))
+        }
+    }
+
+}
+
+impl super::world::NetworkClient<'_> {
+    /// One match mark on the same connection as the in-game chat.
+    pub fn share_mark(&self, seed: u32, mark: weapon_pickup::reticle::Mark) -> bool {
+        if self.playback() != super::world::Playback::Match {
+            return false;
+        }
+        // SAFETY: the live client's embedded lobby, on the game thread.
+        let lobby = unsafe { self.this.lobby() };
+        // SAFETY: the live lobby's transport and its current link.
+        if !unsafe { super::lobby::sending(lobby) } {
+            return false;
+        }
+        let bytes = mark.request(seed);
+        // SAFETY: the transport has a connection. Begin its inventory
+        // request just like LobbyInventory::send_request.
+        let packet = unsafe { raw::engine_new_packet(Some(lobby.transport()), 0x46) };
+        let Some(packet) = packet else { return false };
+        // SAFETY: the new packet owns the writer. It copies the complete
+        // fixed-size request before the transport takes ownership.
+        unsafe {
+            raw::engine_append_packet_bytes(Some(packet.writer()), bytes.as_ptr(), bytes.len() as u32);
+            raw::engine_enqueue(Some(lobby.transport()), Some(packet));
+        }
+        true
     }
 }

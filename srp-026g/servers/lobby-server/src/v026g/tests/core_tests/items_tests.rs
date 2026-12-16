@@ -1210,8 +1210,26 @@ fn reticles_in_the_built_game_data_keep_the_lobby_choice_after_a_match() {
         )));
     }
     let (match_id, team) = world.match_of(alice, bob);
-    // Current clients step only their local copy. Older builds sent
-    // these edits to the lobby even during a match.
+    let seed = match_id | 0x8000_0000;
+    let (item, dict, saved) = scopes[0];
+    let [lo, hi] = dict.to_le_bytes();
+    let share = |seed: u32, brightness| {
+        let mut bytes = vec![0x0e];
+        bytes.extend(seed.to_le_bytes());
+        bytes.extend([7, 3, 42, 0, 0, 0, lo, hi, saved.pattern, saved.size, saved.colour, brightness]);
+        (0x46, bytes)
+    };
+    world.ask(alice, share(seed ^ 1, 7));
+    world.ask(alice, share(seed, 11));
+    assert!(world.take(bob).iter().all(|m| !matches!(m, Decoded::MatchReticle { .. })));
+    world.ask(alice, share(seed, 7));
+    assert!(world.take(bob).iter().any(|m| matches!(m,
+        Decoded::MatchReticle { seed: game, shared }
+            if *game == seed && shared.mark.dict == dict
+                && shared.mark.numbers == [saved.pattern, saved.size, saved.colour, 7]
+    )));
+    assert_eq!(world.account(alice).reticles.of(item).numbers(), saved);
+    // Older builds sent persistent edit requests even during a match.
     for &(item, _, choice) in &scopes {
         for brightness in [9, 8, 7] {
             let next = Numbers { brightness, ..choice };

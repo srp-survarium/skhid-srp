@@ -23,6 +23,10 @@ released. No release is authorized by this plan.
   by model and saves by confirmed inventory ID. The workbench uses the complete
   model for rotation. The preview and the lobby character use the saved marks.
   A copy's match edits survive respawns and kit switches until match exit.
+  The ordered lobby link shares live designs by roster place and acquisition.
+  A pickup inherits both marks from the last holder. Teammate marks use
+  separate world models. The host checks cover the relay and a second drop.
+  Multiplayer visuals still need an in-game check.
   The active sight is separate. Patch 206 requests a normal switch once on a
   same-kit respawn and forgets the preference on kit change or match exit.
   Host and executable tests cover local input and both renderer paths.

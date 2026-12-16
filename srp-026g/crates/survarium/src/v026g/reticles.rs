@@ -5,8 +5,8 @@
 //! Nothing here names an item: any scope with the table has one.
 //!
 //! A number from a request or the database becomes a [`Reticle`] here alone, through
-//! [`ReticleLists::reticle`], so a held reticle always indexes its scope's lists. The choice is
-//! drawn only in its holder's first-person aimed view: nothing here changes what a match
+//! [`ReticleLists::reticle`], so a held reticle always indexes its scope's lists. The same lists
+//! check the match-only marks on the lobby link. Nothing here changes what a match
 //! computes, nor what a game writes into a world.
 
 use std::collections::BTreeMap;

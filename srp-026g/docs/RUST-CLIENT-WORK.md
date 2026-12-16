@@ -54,6 +54,31 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Sharing reticles and picking up another player's copy (#2760)
+
+- Patch 396 shares the two mounted designs through the ordered lobby
+  connection. The lobby checks the seat, match and model lists, then
+  forwards the numbers within that match. Late joiners also receive
+  the last drop. No new input bits, simulation changes or world fields.
+- The pickup hook links the newly installed copy to the most recent
+  holder. Personal edits stay in the item table. Borrowed edits belong
+  to one pickup. A teammate's two models have independent transforms
+  and emission in the world pass.
+- `patches-crate` passed 973 tests with five ignored and strict Clippy.
+  The handoff test covers a delayed update, a second drop, different
+  choices on identical models, a late join and donor history eviction.
+  `cargo:survarium` passed, including 636 library tests and Clippy.
+  The combined arena took 0x3c04dc bytes. Raising the budget from
+  0x3c0000 to 0x3d0000 left 64,292 bytes. No change to REVISION.
+  `reticle` passed in Unicorn. The isolated lobby test on local data
+  110 passed for the ten models, delivery to a peer, wrong match,
+  invalid brightness and return to the saved settings. The wider
+  lobby check passed 348 tests and ignored six. Its three existing
+  room-preset failures remain.
+- The last fullscreen Wine launch used the preceding build
+  `655738ecb6`. No two-client playtest of live sharing or visual
+  verification of teammate marks. No release.
+
 ## 2026-12-16 — Sight selection after respawn and reticle bloom (#2760)
 
 - Patch 206 remembers the selected view per slot on the local kit.

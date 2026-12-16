@@ -37,6 +37,44 @@ use survarium::v026g::lobby::{self, Crafted};
 use super::core::{Core, Who};
 
 impl Core<'_> {
+    /// Cosmetics travel on the ordered lobby link. Both teams can take a
+    /// drop. Only a seated session can publish, and only with its own place.
+    pub(super) fn share_reticle(&mut self, who: &Who, seed: u32, mark: lobby::reticles::Mark) {
+        let Some(id) = self.player(who.addr).and_then(|p| p.in_match) else { return };
+        let Some(game) = self.matches.get_mut(&id) else { return };
+        if seed != (game.ticket.match_id | 0x8000_0000) {
+            return;
+        }
+        let Some(place) = game.seats.iter().position(|&(session, _)| session == who.session_id) else { return };
+        let Some(shared) = lobby::reticles::Shared::checked(place, mark) else { return };
+        // A late join needs the installed copy in each slot and the
+        // latest drop, even after its holder has respawned.
+        use lobby::reticles::Location;
+        if mark.location == Location::Dropped {
+            game.reticles.retain(|old| {
+                old.place != shared.place || old.mark.location != Location::Dropped || old.mark.copy == mark.copy
+            });
+        }
+        let same = |old: &&mut lobby::reticles::Shared| {
+            old.place == shared.place && old.mark.location == mark.location
+                && old.mark.copy.slot == mark.copy.slot && old.mark.sight == mark.sight
+        };
+        if let Some(old) = game.reticles.iter_mut().find(same) {
+            if *old == shared {
+                return;
+            }
+            *old = shared;
+        } else {
+            game.reticles.push(shared);
+        }
+        let message = shared.message(seed);
+        for addr in self.players() {
+            if addr != who.addr && self.player(addr).is_some_and(|p| p.in_match == Some(id)) {
+                self.send(addr, message.clone());
+            }
+        }
+    }
+
     fn refuse_item(&mut self, who: &Who, op: u8, what: &str, error: ItemError) {
         log::info!("{}: {what} refused: {error}", who.name);
         self.deny(who.addr, op, error.text_key());

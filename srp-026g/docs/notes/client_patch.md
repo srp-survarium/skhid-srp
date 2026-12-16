@@ -6675,7 +6675,7 @@ same GFx lifetime. The shop decides which of those entries have a current silver
 Patch 149's binder grows to 66h entries, keeping its loops over six bindings at a time.
 Pattern, size and colour wrap. Each brightness press steps by one within 0–10.
 Patch 212 expands the editor's shortcut labels from the applied bindings. The input hook
-consumes the binding result for local cosmetics only. It adds no bits to the match input.
+changes the aimed copy's design without adding bits to the match input.
 
 **The call: `srp_set_reticle(item, pattern, size, colour, brightness)`** at `lobby.callback`
 (3.111's site). It runs at order 6, after patch 207. Each handles its own method. The arguments are read as 3.111 reads them. The request is sent through
@@ -6706,8 +6706,12 @@ An explicit workbench selection takes priority until the window closes.
 **In play.** At `hold_keys.key` (0x23FE37, order 1), a bound key down steps the local
 copy's temporary choice. The saved inventory stays unchanged. New lives retain edits.
 The hooks at `match_recovery.close` and `lobby_menu.activated` clear them.
-The aimed sight is tracked at `attachments.draw` and
-cleared on hide, cull, release or loss of aim. Patch 206 separately restores the
+The game thread at `game_world.after_move` (order 12) identifies the player's held
+copy and teammates' visible copies. Changes travel by `46 0E` and `A9 FF` on the
+lobby link. The pickup hooks keep the last holder's marks separate from the
+picker's own copies. Each visible teammate sight uses a separate world model.
+The aimed sight is tracked at `attachments.draw` and cleared on hide, cull,
+release or loss of aim. Patch 206 separately restores the
 selected sight on a same-kit respawn through one ordinary input. Patch 386 draws
 stock and selectable marks after bloom and before tone mapping. See
 `reticle-choice.md` for the drawing, controls and tests.

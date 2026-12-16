@@ -21,13 +21,42 @@
 //! ```
 //!
 //! The lists are those of every scope type with lists (a gun picked up in a match may hold a scope
-//! the account lacks: its aimed view draws that scope's default), each once; every item names one
+//! the account lacks), each once; every item names one
 //! of them and indexes it.
 
 use super::super::reticles::{
     MAX_SCOPES, MODEL_LIMIT, NAME_LIMIT, Reticle, ReticleLists,
 };
 use super::{ServerId, ServerMessage, WireError, Writer, at_most};
+
+pub use weapon_pickup::reticle::{Location, Mark};
+use weapon_pickup::reticle::LIVE;
+
+/// The lobby assigns the place and checks the four indices against the
+/// same model lists it sent with the inventory. No account IDs in play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shared {
+    pub place: weapon_pickup::Place,
+    pub mark: Mark,
+}
+
+impl Shared {
+    pub fn checked(place: usize, mark: Mark) -> Option<Self> {
+        use super::super::reticles::{Numbers, Reticles};
+        let place = weapon_pickup::Place::new(u8::try_from(place).ok()?)?;
+        let [pattern, size, colour, brightness] = mark.numbers;
+        Reticles::shared().of(mark.dict)?.reticle(Numbers { pattern, size, colour, brightness })?;
+        Some(Self { place, mark })
+    }
+
+    pub fn message(self, seed: u32) -> ServerMessage {
+        let mut body = vec![LIVE];
+        body.extend_from_slice(&seed.to_le_bytes());
+        body.push(self.place.get());
+        body.extend_from_slice(&self.mark.encode());
+        ServerMessage::from_parts(ServerId::ScopeReticles, body)
+    }
+}
 
 /// The most items the client's table holds.
 pub const MAX_ITEMS: usize = 128;
