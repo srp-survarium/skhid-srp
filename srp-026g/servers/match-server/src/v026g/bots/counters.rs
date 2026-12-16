@@ -171,6 +171,8 @@ counters! {
     legs_crouched: Count => legs_crouched,
     /// What body the lip guard's forecasts started from.
     lip_client: [Count; 2] = "lip guard forecasts" ["from the client's reckoned body", "from the view (no client body)"],
+    /// [enemy pair reset] The reckoning's steps checked against the enemies' bodies (pairs) and the bodies the world's rule put back.
+    pair_resets: [Count; 2] = "reckoning enemy pairs" ["checked", "put back"],
     /// [lip fixpoint] The lip guard's stop forecasts ended at their body's fixpoint, and the steps skipped.
     lip_fixpoint: [Count; 2] => lip_fixpoint,
     /// [A388 step 2b] The lip guard's forecasts: asked anew, and the same ask's answer used again.

@@ -734,6 +734,7 @@ impl Tracker {
             None => (kin, world),
         };
         let walls = self.arc_walls(world);
+        let enemies = self.enemies_at(place, time);
         let Some(state) = self.places.get_mut(place) else {
             return;
         };
@@ -774,7 +775,7 @@ impl Tracker {
         }
         let body = state.body_mut();
         body.set_walls(walls);
-        body.decided(time, keys, turn, kick, kin, world.map(|world| &*world.grid));
+        body.decided_among(time, keys, turn, kick, kin, world.map(|world| &*world.grid), &enemies);
         let Some(estimate) = state.body.estimate().copied() else {
             return;
         };
@@ -1110,6 +1111,7 @@ impl Tracker {
             None => (kin, world),
         };
         let walls = self.arc_walls(world);
+        let mut enemies = self.enemy_feet_of(place);
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
         let carrying = fix.carrying.unwrap_or_else(|| self.carries.iter().any(|carry| carry.carrier == Some(place)));
@@ -1139,7 +1141,34 @@ impl Tracker {
         }
         let body = state.body_mut();
         body.set_walls(walls);
-        body.fixed(fix, kin, world.map(|world| &*world.grid))
+        body.fixed_among(fix, kin, world.map(|world| &*world.grid), &mut enemies)
+    }
+
+    /// [enemy pair reset] The live enemies of `place` (another team, alive in the worlds) with their reckoned feet at the start and
+    /// the end of the tick ending at `time` ([`BodyTrack::feet_by`]): the bodies the world puts `place`'s back against.
+    fn enemies_at(&self, place: Place, time: u32) -> Vec<super::body::Enemy> {
+        self.enemies_of(place)
+            .filter_map(|state| {
+                let now = state.body.feet_by(time)?;
+                let before = state.body.feet_by(time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)).unwrap_or(now);
+                Some(super::body::Enemy { before, now })
+            })
+            .collect()
+    }
+
+    /// [enemy pair reset] The live enemies' reckoned feet by tick, for `place`'s replay from a world.
+    fn enemy_feet_of(&self, place: Place) -> super::body::EnemyFeet {
+        super::body::EnemyFeet::of(self.enemies_of(place).map(|state| state.body.feet_track()).collect())
+    }
+
+    /// The places of another team than `place`'s that the worlds show alive.
+    fn enemies_of(&self, place: Place) -> impl Iterator<Item = &PlaceState> {
+        let team = self.places.get(place).map(|state| state.team);
+        self.places
+            .iter()
+            .enumerate()
+            .filter(move |&(other, state)| other != place && Some(state.team) != team && state.alive)
+            .map(|(_, state)| state)
     }
 
     /// The rest of a trusted world: statistics (deaths become events),

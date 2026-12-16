@@ -11,7 +11,7 @@ use super::super::jump_arc::JumpArc;
 use super::super::kin::{Blend, FIX_ABOVE_M, Kinematics, LEVEL_REACH, LEVEL_SNAP, SpeedBonuses, TICK_S, to_world, wrap};
 use super::super::legs::{LegDamage, LegGate};
 use super::super::sprint_gates::{OwnGates, Stagger};
-use super::{ClientPress, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
+use super::{ClientPress, Enemy, EnemyFeet, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
 use super::advance::{CLIENT_FALLING_MS, StepWorld, advance, advance_held, capsule_crouched, put_down};
 use super::counters::{carrier_levels, creep_steps};
 use super::kept::{Creep, Jump, KeptBody, WALK_CAP_MS};
@@ -515,7 +515,15 @@ impl BodyTrack {
 
     /// The bot decided the tick at `time`: its keys, the turn as sent (the
     /// pitch's with the part the kick took) and the kick after it.
-    pub(crate) fn decided(
+    #[cfg(test)]
+    pub(crate) fn decided(&mut self, time: u32, keys: u32, turn: (f32, f32), kick: f32, kin: &Kinematics, grid: Option<&WalkGrid>) {
+        self.decided_among(time, keys, turn, kick, kin, grid, &[]);
+    }
+
+    /// An input decided for the body at `time`: its tick is kept and played, against `enemies`' bodies at that tick (the world's
+    /// enemy pair reset, [`super::pairs`]).
+    #[allow(clippy::too_many_arguments, reason = "one decided input, the body model and map it moves by, and the enemies it meets")]
+    pub(crate) fn decided_among(
         &mut self,
         time: u32,
         keys: u32,
@@ -523,6 +531,7 @@ impl BodyTrack {
         kick: f32,
         kin: &Kinematics,
         grid: Option<&WalkGrid>,
+        enemies: &[Enemy],
     ) {
         let tick = Tick {
             time,
@@ -550,10 +559,13 @@ impl BodyTrack {
             creep_steps::stagger();
         }
         let event = word_changed || staggered;
-        if let Some(estimate) = self.estimate.as_mut() {
-            let held;
+        if let Some(before) = self.estimate {
             let over = StepWorld { kin, level, bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
-            (*estimate, held) = advance_held(*estimate, tick, &over, event);
+            let (mut estimate, held) = advance_held(before, tick, &over, event);
+            if super::pairs::put_back(before.feet, estimate.feet, enemies) {
+                estimate = self.put_back(before, estimate, level, grid);
+            }
+            self.estimate = Some(estimate);
             self.trail.push_back(Reckoned { time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep });
             while self
                 .trail
@@ -567,7 +579,14 @@ impl BodyTrack {
 
     /// A world showed the body. An older world than the last is not used.
     /// Returns whether it starts a new life (or the first one).
+    #[cfg(test)]
     pub(crate) fn fixed(&mut self, fix: Fix, kin: &Kinematics, grid: Option<&WalkGrid>) -> bool {
+        self.fixed_among(fix, kin, grid, &mut EnemyFeet::default())
+    }
+
+    /// A world showed the body ([`Self::fixed`]); the ticks after it are played again against `enemies`' bodies at each (the
+    /// world's enemy pair reset, [`super::pairs`]).
+    pub(crate) fn fixed_among(&mut self, fix: Fix, kin: &Kinematics, grid: Option<&WalkGrid>, enemies: &mut EnemyFeet) -> bool {
         if self.fix.as_ref().is_some_and(|last| last.time >= fix.time) {
             return false;
         }
@@ -933,8 +952,13 @@ impl BodyTrack {
             let held;
             let event = tick.keys != word || self.stagger_edge(estimate.time, tick.time);
             word = tick.keys;
-            let over = StepWorld { kin, level: self.level_at(tick.time), bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
+            let level = self.level_at(tick.time);
+            let over = StepWorld { kin, level, bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
+            let before = estimate;
             (estimate, held) = advance_held(estimate, self.as_taken(*tick), &over, event);
+            if super::pairs::put_back(before.feet, estimate.feet, enemies.at(tick.time)) {
+                estimate = self.put_back(before, estimate, level, grid);
+            }
             self.trail.push_back(Reckoned { time: tick.time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep });
         }
         // A world newer than every decided tick: the body is as it shows.
@@ -954,6 +978,82 @@ impl BodyTrack {
     /// the world shows under way ([`Self::arc_at`]'s clip in `arc`) pressed forward by this body is resumed in it at its step
     /// (`ClientBody::resume_jump`), or left waiting in `due` when the world is the press's own; the clip is dropped. A side or back
     /// one keeps the clip, and the body is none until the clip lands ([`client_walks`]).
+    /// [enemy pair reset] The body the world put back on the tick that played `before` to `after`: at `before`'s feet and controller
+    /// (`set_transform` 0x7F6D0), its fall and slide velocity 0 and `m_colliding_with_player` set (0x75811, 0x75848), the tick's
+    /// own keys, turn and selector states kept. The client's body is made as a world of that tick showing it so would make it
+    /// ([`Self::client_at`]: its walk blend from the inputs), the one way into a client body's controller from here.
+    fn put_back(&self, before: Estimate, after: Estimate, level: f32, grid: Option<&WalkGrid>) -> Estimate {
+        let still = |mut controller: mapdata::controller::tick::Controller| {
+            controller.velocity = Vec3::ZERO;
+            controller.colliding_with_player = true;
+            controller
+        };
+        let mut put = Estimate {
+            feet: before.feet,
+            node: before.node,
+            velocity: [0.0; 2],
+            fall: before.fall,
+            air_until: before.air_until,
+            air_cap: before.air_cap,
+            arc: before.arc,
+            kept: before.kept.map(|kept| KeptBody { controller: still(kept.controller), ..kept }),
+            landing_walk: before.landing_walk,
+            client: before.client,
+            client_due: before.client_due,
+            ..after
+        };
+        if let (Some(grid), Some(body)) = (grid.filter(|grid| grid.has_client_walker()), before.client) {
+            let mut saved = body.save();
+            saved.velocity = Vec3::ZERO;
+            saved.colliding_with_player = true;
+            let fix = Fix {
+                time: after.time,
+                alive: true,
+                inserted: 0,
+                feet: Some(saved.feet),
+                yaw: after.yaw,
+                pitch: after.pitch,
+                keys: after.keys,
+                speed: Some(0.0),
+                fall: None,
+                controller: Some(saved),
+                gates: None,
+                jump: None,
+                carrying: None,
+            };
+            let (mut arc, mut due) = (before.arc, before.client_due);
+            if let Some(client) = self.client_at(&fix, saved.feet, level, after.step_creep, grid, (&mut arc, &mut due)) {
+                put.client = Some(client);
+                put.arc = arc;
+                put.client_due = due;
+                put.kept = Some(KeptBody { controller: *client.controller(), feet: client.feet(), airborne: false });
+                put.feet = client.feet();
+            }
+        }
+        put
+    }
+
+    /// [enemy pair reset] The body's reckoned feet at `time`: its own at that tick, else the last reckoned before it, else the
+    /// estimate where it is no newer. None after the time of anything known, or for a body never placed.
+    pub(crate) fn feet_by(&self, time: u32) -> Option<Vec3> {
+        self.trail
+            .iter()
+            .rev()
+            .find(|reckoned| reckoned.time <= time)
+            .map(|reckoned| reckoned.feet)
+            .or_else(|| self.estimate.filter(|estimate| estimate.time <= time).map(|estimate| estimate.feet))
+    }
+
+    /// [enemy pair reset] Every reckoned tick's feet, oldest first, and the estimate's where it is newer: what another body's
+    /// replay meets this one at ([`EnemyFeet`]).
+    pub(crate) fn feet_track(&self) -> Vec<(u32, Vec3)> {
+        let mut track: Vec<(u32, Vec3)> = self.trail.iter().map(|reckoned| (reckoned.time, reckoned.feet)).collect();
+        if let Some(estimate) = self.estimate.filter(|estimate| track.last().is_none_or(|&(time, _)| estimate.time > time)) {
+            track.push((estimate.time, estimate.feet));
+        }
+        track
+    }
+
     pub(super) fn client_at(
         &self,
         fix: &Fix,
