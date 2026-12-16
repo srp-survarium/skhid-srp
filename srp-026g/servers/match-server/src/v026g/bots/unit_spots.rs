@@ -6,7 +6,8 @@
 //!
 //! - **A stand** is a floor a walk from a spawn gets to and a body may stand on ([`Ground`]: clear, a zone's band, under
 //!   zones that switch while they are off, or under zones on all match of a known hit at a price), where a standing and a
-//!   crouched capsule are both inside the unit ([`research_rule::inside`], the rule's own test). Its cover (how many of
+//!   crouched capsule are both inside the unit ([`research_rule::inside`], the rule's own test), the best of each cell of a
+//!   1 m lattice ([`STAND_LATTICE_M`]). Its cover (how many of
 //!   eight sides have something within [`COVER_M`] at chest height: humans stand by cover 78-83 % of their time near units)
 //!   and its distance from the unit's station (humans spend 54 % of their inside time 4 m or more from it) are kept for the
 //!   plays. A unit may lie in a zone: level_03/day_5's unit C in toxic gas on all match (0.2 a second), which humans
@@ -39,6 +40,11 @@ pub(crate) const WATCH_FAR_M: f32 = 10.0;
 const HALF_CROUCHED_M: f32 = 0.55;
 /// The eight sides the cover is looked for on.
 const SIDES: usize = 8;
+/// A unit's stands keep the best floor of each cell of this lattice, metres (the grid's floors are 0.25 m apart: a unit 7.5 m
+/// round held about 2,800): the plays and a leashed reflex weigh a few hundred, and two of them are a body apart.
+const STAND_LATTICE_M: f32 = 1.0;
+/// ... and of each level this high, metres: a stand over another, on a floor above, is another cell.
+const STAND_LEVEL_M: f32 = 2.0;
 
 /// What zones a stand or a watch spot is under: when, and at what cost, a body may be on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -268,6 +274,7 @@ impl UnitSpotsBuild {
             done.stands.sort_by(|a, b| {
                 a.ground.order(b.ground).then(b.cover.cmp(&a.cover)).then(b.from_station_m.total_cmp(&a.from_station_m))
             });
+            done.stands = on_lattice(std::mem::take(&mut done.stands));
             done.watches.sort_by(|a, b| b.sees_station.cmp(&a.sees_station).then(a.ground.order(b.ground)).then(b.cover.cmp(&a.cover)));
             self.made.push(done);
         }
@@ -280,6 +287,17 @@ impl UnitSpotsBuild {
         let nodes = unit_floors(tactics, &self.params, unit);
         UnitWork { unit, nodes, at: 0, spot: UnitSpot { cp_id: def.cp_id, station, stands: Vec::new(), watches: Vec::new() } }
     }
+}
+
+/// The best stand (the first of `stands`, best first) of each cell of the stands' lattice ([`STAND_LATTICE_M`] across,
+/// [`STAND_LEVEL_M`] high), in their order.
+fn on_lattice(stands: Vec<Stand>) -> Vec<Stand> {
+    let cell = |at: Vec3| {
+        let across = |v: f32| (v / STAND_LATTICE_M).floor() as i32;
+        (across(at.x), across(at.z), (at.y / STAND_LEVEL_M).floor() as i32)
+    };
+    let mut taken = std::collections::HashSet::new();
+    stands.into_iter().filter(|stand| taken.insert(cell(stand.at))).collect()
 }
 
 /// Unit `unit`'s floors: those within the watch band's box round its station, in the grid's order.

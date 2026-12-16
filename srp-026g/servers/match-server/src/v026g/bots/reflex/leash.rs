@@ -27,11 +27,13 @@ impl<'a> Leashed<'a> {
         Self { stands }
     }
 
-    /// The stands a body may be on now (`Ground::stood_on`), nearest `from` first.
-    pub(super) fn stands(&self, tactics: &Tactics, from: Vec3, now: u32) -> Vec<Vec3> {
+    /// The stands a body may be on now (`Ground::stood_on`), nearest `from` first: the nearest `most` of them, as a search off
+    /// the leash weighs its ring's samples (each is a ray test or more to its caller).
+    pub(super) fn stands(&self, tactics: &Tactics, from: Vec3, now: u32, most: usize) -> Vec<Vec3> {
         let mut out: Vec<Vec3> =
             self.stands.iter().filter(|stand| stand.ground.stood_on(tactics, stand.node, now)).map(|stand| stand.at).collect();
         out.sort_by(|a, b| a.distance_xz(from).total_cmp(&b.distance_xz(from)));
+        out.truncate(most);
         out
     }
 
