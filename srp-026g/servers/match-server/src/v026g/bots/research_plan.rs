@@ -305,8 +305,13 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// A plan that offers every slot of every unit: the plays' tests of what a unit's Capture is, whatever the plan.
+    pub(crate) fn every_slot() -> ResearchPlan {
+        ResearchPlan { offers: [[true; SLOTS]; MAX_ZONES], value: 0.0 }
+    }
     use crate::v026g::bots::view::research::tests::params;
     use research_rule::{self as rr, Team};
 
