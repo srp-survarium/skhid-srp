@@ -26,7 +26,6 @@ package survarium.controls
    public class StatusPanel extends UIComponent
    {
       public static const MATCH_SETTINGS:String = "matchSettings";
-      public static const SHOW_DAILY_MESSAGE:String = "showDailyMessage";
       public static const LAID_OUT:String = "laidOut";
       public static const LOBBY_WINDOW:String = "lobbyWindow";
       public static const FACE_WINDOW:String = "faceWindow";
@@ -243,7 +242,6 @@ package survarium.controls
       public function get silver() : uint { return balance; }
 
       // Kept for the game's old account callbacks.
-      public function set_day_progress(value:uint) : void {}
       public function setProfileCost(value:uint,money:uint) : void {}
 
       private function makeNotice() : SrvLabel

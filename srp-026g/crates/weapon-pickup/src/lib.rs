@@ -19,6 +19,8 @@
 //!   gun, as the carry rules after the skill modifiers allow ([`CarryRule`]).
 #![cfg_attr(not(test), no_std)]
 
+pub mod reticle;
+
 /// Patch 78's marker bit (unused by the game; bits 30, 31 stay clear).
 pub const CHORD: u32 = 1 << 29;
 /// The six quick-use bits, 14..19.

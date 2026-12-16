@@ -1,5 +1,6 @@
 package survarium.rooms
 {
+   import survarium.Util;
     import flash.display.DisplayObject;
     import flash.display.Sprite;
     import flash.events.Event;
@@ -1122,7 +1123,7 @@ package survarium.rooms
         // A level of 0 is any level.
         internal function levelText(level:int):String
         {
-            return level == RoomsWire.LEVEL_ANY ? say("st_srp_rooms_any") : String(level);
+            return level == RoomsWire.LEVEL_ANY ? say("st_srp_rooms_any") : String(Util.equipmentLevel(level));
         }
 
         // A listed room's state: waiting (for how many more), the countdown,
@@ -1394,15 +1395,15 @@ package survarium.rooms
             cover.graphics.drawRect(0, 0, look._w, look._h);
             cover.graphics.endFill();
             look._content.addChild(cover);
-            var text:String = _offer.kind == 4 ? LocalizationData.format("st_srp_rooms_offer_manual", _offer.max, _offer.gear)
-                : _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), _offer.level)
+            var text:String = _offer.kind == 4 ? LocalizationData.format("st_srp_rooms_offer_manual", Util.equipmentLevel(_offer.max), Util.equipmentLevel(_offer.gear))
+                : _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), Util.equipmentLevel(_offer.level))
                 : LocalizationData.format(_offer.kind == 1 ? "st_srp_rooms_offer_higher" : "st_srp_rooms_offer_fits",
-                    _offer.max, _offer.gear, LocalPlayerProfile.loadoutName(_offer.preset), _offer.level);
+                    Util.equipmentLevel(_offer.max), Util.equipmentLevel(_offer.gear), LocalPlayerProfile.loadoutName(_offer.preset), Util.equipmentLevel(_offer.level));
             var choice:String = "";
             if (_offer.target)
             {
                 var players:String = say("st_srp_rooms_players");
-                choice = say("st_srp_rooms_level") + " " + _offer.max + "  ·  " + players + " " + _offer.players;
+                choice = say("st_srp_rooms_level") + " " + Util.equipmentLevel(_offer.max) + "  ·  " + players + " " + _offer.players;
                 if (_offer.waitForSeat)
                     choice += "  ·  " + say("st_srp_rooms_queue");
             }

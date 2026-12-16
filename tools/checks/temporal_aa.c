@@ -206,6 +206,13 @@ int main(void) {
                 motion[y][x][0] = 0.75f;
             }
         }
+        /* Two depthless bright marks. Move one, then remove both. */
+        if (t == 36 || t == 37) {
+            int x = t == 36 ? 20 : 26;
+            globals.frame |= (x / 2 | 8 << 5 | 1 << 10) << 3;
+            globals.frame |= (20 | 8 << 5 | 1 << 10) << 18;
+            color[14][x] = color[14][40] = (Pixel){255, 255, 0, 255};
+        }
         ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb[0], 0, NULL, &globals, 0, 0);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[0], 0, NULL, depth, sizeof(depth[0]), 0);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[1], 0, NULL, color, sizeof(color[0]), 0);
@@ -240,6 +247,17 @@ int main(void) {
             if (row[58].r > wire_high) wire_high = row[58].r;
             if (row[48].r < low) low = row[48].r;
             if (row[48].r > high) high = row[48].r;
+        }
+        if (t >= 36 && t <= 38) {
+            Pixel *row = (Pixel *)((BYTE *)mapped.pData + 14 * mapped.RowPitch);
+            for (int x = 20; x <= 40; ++x) {
+                int lit = (t == 36 && x == 20) || (t == 37 && x == 26) || (t != 38 && x == 40);
+                Pixel p = row[x];
+                if (lit ? (p.r != 255 || p.g != 255 || p.b != 0 || p.a != 64) : (abs(p.r - 64) > 1 || p.a == 64)) {
+                    fprintf(stderr, "reticle frame %d, x %d: red %d, stamp %d\n", t, x, p.r, p.a);
+                    return 1;
+                }
+            }
         }
         if (t == 38 || t == 40) {
             Pixel *row = (Pixel *)((BYTE *)mapped.pData + 4 * mapped.RowPitch);

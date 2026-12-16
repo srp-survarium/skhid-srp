@@ -21,6 +21,7 @@ use std::num::NonZeroU8;
 
 use serde_json::{Value, json};
 use session::v026g::persist::history::{BotMatch, KeptMode, Winner};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::maps::{MapId, MatchMap};
 use survarium::v026g::twist::LobbyMode;
 
@@ -137,7 +138,7 @@ impl<'a> Run<'a> {
             "team_size": play.team_size,
             "party": self.of.humans.len(),
             "revision": play.conditions.revision.map(NonZeroU8::get),
-            "gear_level": play.conditions.gear_level,
+            "gear_level": play.conditions.gear_level.map(|grade| EquipmentLevel::from_grade(grade).number()),
             "ended_at": self.of.ended_at,
         })
     }
@@ -465,7 +466,7 @@ mod tests {
         let answer = answer(&[run(retired), run(MAP)], &SOLO, &|_| true, Lang::En);
         let boards = answer["maps"].as_array().unwrap();
         let listed: Vec<u64> = boards.iter().map(|map| map["map_id"].as_u64().unwrap()).collect();
-        assert_eq!(listed, session::v026g::pvb::MAPS.map(|id| u64::from(id.get())), "the bots' maps alone");
+        assert_eq!(listed, session::v026g::pvb::MAPS.iter().map(|id| u64::from(id.get())).collect::<Vec<_>>(), "the bots' maps alone");
         assert!(boards.iter().all(|map| map["map"].is_string() && map["map_key"].is_string()));
         assert_eq!(boards[0]["fastest"].as_array().unwrap().len(), 1);
     }

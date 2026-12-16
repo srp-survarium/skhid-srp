@@ -124,8 +124,8 @@ impl OpenPlay {
 /// Racket 40, Roulette 10 (my pick, the same day); plain 50 and Racket 40 without Roulette; the
 /// Winchester 15 from 2026-11-15 ("winchester should become 5% again on FFA"), Saloon 10 at first
 /// ("cowboy version should be rare with only 10% chance"). Racket's gun is its room's (`racket`,
-/// `Gun::of_room`), Roulette's band one its room allows (`roulette::Band::draw`), Pistols' 0-5 or
-/// 6-10 alone (`pistols::Band::draw`), Catch the Battery only on a map that has its own
+/// `Gun::of_room`), both Roulette and Pistols draw a level their room allows
+/// (`roulette::Band::draw`), Catch the Battery only on a map that has its own
 /// ([`catch_the_battery_map`]), Arms Race only on a map that has its own in a room of a cap it has
 /// a tier for (`arms_race::Tier::of_room`).
 pub const SHARES: [(Pick, u32); 8] = [
@@ -353,7 +353,7 @@ pub enum Twist {
     /// allows ([`super::roulette`]); "FFA: Roulette" in the lobby, whatever the band.
     Roulette,
     /// Every kit one of a pair of two, each a pistol, the same for every player, of a level band
-    /// (0-5 or 6-10) its room allows, the third kit not loaded ([`super::pistols`]); "FFA:
+    /// its room allows, the third kit not loaded ([`super::pistols`]); "FFA:
     /// Pistols" in the lobby.
     Pistols,
 }
@@ -896,11 +896,11 @@ mod tests {
         ] {
             assert!((got - want).abs() < 1.5, "{what}: {got:.2} % of {CARDS} cards, its share {want} %");
         }
-        // Pistols' bands in a level-15 room: 0-5 or 6-10, half each, never 11-15.
-        assert_eq!(bands.keys().copied().collect::<Vec<u8>>(), [5, 10]);
+        // A level 3 room offers all three levels with the same probability.
+        assert_eq!(bands.keys().copied().collect::<Vec<u8>>(), [6, 10, 15]);
         let pistols = *seen.get(&18).unwrap() as f64;
         for (&top, &cards) in &bands {
-            assert!((cards as f64 / pistols - 0.5).abs() < 0.06, "band to {top}: {cards} of {pistols}");
+            assert!((cards as f64 / pistols - 1.0 / 3.0).abs() < 0.06, "band to {top}: {cards} of {pistols}");
         }
     }
 }

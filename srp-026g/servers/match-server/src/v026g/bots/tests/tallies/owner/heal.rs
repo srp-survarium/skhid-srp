@@ -664,8 +664,7 @@ mod tests {
         assert_eq!(json["heal_deaths_with_stock"], 1);
     }
 
-    /// A death while a drug's window is open (the medkit's 2 s delay and 3 s active, the bandages' 1 and 1, the
-    /// antitoxin's 1 and 10) is counted once, and by the kinds whose window it was in.
+    /// A death while a drug's window is open is counted once, and by each active kind.
     #[test]
     fn a_death_while_an_items_window_is_open_is_counted_by_the_item() {
         let (mut game, mut tally) = made_up(&[0, 0, 0, 1]);
@@ -677,8 +676,8 @@ mod tests {
                 game.bodies[place].alive = ms < 10_000;
                 game.bodies[place].step_m = 0.0;
             }
-            // Bot 0: a medkit at 6 s (open to 11 s); bot 1: a medkit at 4 s (over at 9 s); bot 2: bandages at 9 s
-            // (open to 11 s) and an antitoxin at 1 s (open to 12 s); bot 3: a press ignored (the medkit active).
+            // At death (10 s), bot 0's medkit is active and bot 1's has expired.
+            // Bot 2 still has bandages and antitoxin active. Bot 3's press was ignored.
             for (at, place, pressed) in [
                 (6_000, 0, Pressed::Used(Drug::Medkit)),
                 (4_000, 1, Pressed::Used(Drug::Medkit)),

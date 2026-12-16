@@ -1,5 +1,7 @@
 package survarium.data
 {
+   import survarium.Util;
+   import survarium.constants.SuperCategory;
    import survarium.core.Icon;
    
    public class ItemData
@@ -29,7 +31,17 @@ package survarium.data
       
       public var price:uint;
       
+      // Preserve the native grade for crafting prices, tank effects and copies.
       public var itemLevel:uint;
+
+      public function get equipmentLevel() : uint
+      {
+         if(superCategory == SuperCategory.UPGRADES)
+         {
+            return 0;
+         }
+         return Util.equipmentLevel(itemLevel);
+      }
       
       public var matchMakingLevel:uint;
       

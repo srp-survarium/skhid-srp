@@ -1,53 +1,40 @@
-//! Patch 389: offline mode, the game's side (docs/notes/offline-mode.md,
-//! section 3). A game started with `-skhid_offline` on its command line
-//! plays on the server on the player's own computer (`srp_offline.exe`,
-//! which the updater starts it against): patch 139 signs in with the
-//! offline server's key ([`Server::sign_in_key`]) in the place of Skhid's,
-//! and the lobby movie is told it is offline (`root.srp_offline`, once a
-//! movie, at the lobby camera's tick), which it shows in its top bar for as
-//! long as it lives. Without the key nothing changes.
-//!
-//! The command line is the engine's own copy, fixed before any hook, parsed
-//! once at the game's start (`configs.start`) into a [`Server`], which hands
-//! the sign-in its key there. Its keys are parted as the engine parts them
-//! (iterate_keys 0xDF020, `docs/notes/client_patch.md` 3.27): spaces and
-//! tabs between them, a key `-name` or `--name` up to a space, a tab or `=`,
-//! a value after `=` that runs to the next space or tab, or in quotes to the
-//! next quote with no backslash before it. The engine skips a key it has not
-//! registered (0xDEE6A), so `-skhid_offline` is ours alone. Nothing a match
-//! computes.
+//! Patch 389: offline mode (docs/notes/offline-mode.md, section 3).
+//! The updater marks only the game it starts against srp_offline.exe with
+//! SKHID_OFFLINE=1. The engine rejects unregistered switches before our
+//! configs.start hook. Require both the marker and the loopback endpoint.
+//! Local test servers started through PLAY keep the normal sign-in key.
+//! At configs.start we select the key once for patch 139 and remember
+//! whether to tell each lobby movie it is offline.
 
 #![forbid(unsafe_code)]
 
 use sign_in_cipher::{OFFLINE, SKHID, ServerPublicKey};
 
 use crate::sign_in_cipher::seal_to;
-use crate::vostok::command_line;
+use crate::vostok::{command_line, renderer};
 use crate::vostok::lobby_camera::LobbyCamera;
 use crate::vostok::lobby_menu::DrawnLobby;
 use crate::vostok::log::{self, Piece};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 
-/// The command line's key of offline mode, without a value.
-const OFFLINE_KEY: &[u8] = b"skhid_offline";
+/// The login endpoint of srp_offline.exe (updater_logic::offline::LOGIN).
+const LOGIN: &[u8] = b"127.0.0.1:47234";
 
 /// The server the game signs in to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Server {
     /// Skhid's own (the address the exe or `-server=` gives).
     Skhid,
-    /// The player's own offline server (`-skhid_offline`).
+    /// The player's own offline server.
     Offline,
 }
 
 impl Server {
-    /// The server a command line names: offline with the key
-    /// `-skhid_offline` (no value), Skhid's otherwise.
-    pub fn of_command_line(line: &[u8]) -> Server {
-        if keys(line).any(|key| key == Key { name: OFFLINE_KEY, value: None }) {
-            Server::Offline
-        } else {
-            Server::Skhid
+    fn of_launch(line: &[u8], marker: &[u8]) -> Server {
+        let mut servers = keys(line).filter(|key| key.name == b"server");
+        match (marker, servers.next(), servers.next()) {
+            (b"1", Some(Key { value: Some(LOGIN), .. }), None) => Server::Offline,
+            _ => Server::Skhid,
         }
     }
 
@@ -133,10 +120,12 @@ static LOBBY: Lock<Lobby> = Lock::new(Lobby::Online);
 /// offline game's lobby to be told.
 pub fn on_configs_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let server = Server::of_command_line(command_line::read(thread));
+    let mut marker = [0; 2];
+    let len = renderer::get_environment(thread, c"SKHID_OFFLINE", &mut marker);
+    let server = Server::of_launch(command_line::read(thread), &marker[..len]);
     seal_to(thread, server.sign_in_key());
     if server == Server::Offline {
-        log::line(&[Piece::Text("offline mode (-skhid_offline): signs in to the offline server")]);
+        log::line(&[Piece::Text("offline mode: signs in to the offline server")]);
         LOBBY.with(thread, |lobby| *lobby = Lobby::Offline { told: None });
     }
     Flow::Continue
@@ -166,12 +155,12 @@ mod tests {
 
     #[test]
     fn keys_are_parted_as_the_engine_parts_them() {
-        let line = b" -server=127.0.0.1:47234\t--skhid_offline  stray -match_replay=\"D:\\My Games\\a -skhid_offline.sur\" -x=\"a\\\"b\" -last";
+        let line = b" -server=127.0.0.1:47234\t--flag  stray -match_replay=\"D:\\My Games\\a -server=x.sur\" -x=\"a\\\"b\" -last";
         let got: Vec<Key<'_>> = keys(line).collect();
         assert_eq!(got, [
             key("server", Some("127.0.0.1:47234")),
-            key("skhid_offline", None),
-            key("match_replay", Some("D:\\My Games\\a -skhid_offline.sur")),
+            key("flag", None),
+            key("match_replay", Some("D:\\My Games\\a -server=x.sur")),
             key("x", Some("a\\\"b")),
             key("last", None),
         ]);
@@ -181,20 +170,23 @@ mod tests {
     }
 
     #[test]
-    fn only_the_bare_key_is_offline() {
-        for line in [&b"-skhid_offline"[..], b"-server=127.0.0.1:47234 -skhid_offline", b"--skhid_offline -localization=english"] {
-            assert_eq!(Server::of_command_line(line), Server::Offline, "{:?}", core::str::from_utf8(line));
+    fn offline_requires_the_launchers_marker_and_the_only_server_to_be_its_own() {
+        let line = b"-minimum_resources_memory_size=768 -server=127.0.0.1:47234";
+        assert_eq!(Server::of_launch(line, b"1"), Server::Offline);
+        assert_eq!(Server::of_launch(b"--server=\"127.0.0.1:47234\"", b"1"), Server::Offline);
+        for marker in [&b""[..], b"0", b"11"] {
+            assert_eq!(Server::of_launch(line, marker), Server::Skhid);
         }
         for line in [
             &b""[..],
             b"-server=skhid.link:47234",
-            b"-skhid_offline=1",
-            b"-skhid_offlinex",
-            b"skhid_offline",
-            b"-SKHID_OFFLINE",
-            b"-match_replay=\"C:\\x -skhid_offline\"",
+            b"-server=127.0.0.1:4723",
+            b"-server=127.0.0.1:472340",
+            b"-server=x:1 -server=127.0.0.1:47234",
+            b"-server=127.0.0.1:47234 -server=x:1",
+            b"-match_replay=\"C:\\x -server=127.0.0.1:47234\"",
         ] {
-            assert_eq!(Server::of_command_line(line), Server::Skhid, "{:?}", core::str::from_utf8(line));
+            assert_eq!(Server::of_launch(line, b"1"), Server::Skhid, "{:?}", core::str::from_utf8(line));
         }
         assert_eq!(Server::Offline.sign_in_key(), OFFLINE);
         assert_eq!(Server::Skhid.sign_in_key(), SKHID);

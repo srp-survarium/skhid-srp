@@ -220,10 +220,11 @@ fn launcher(
         Some(at) => &updater[..at],
         None => ".",
     };
-    let mut command = wide(&alloc::format!(
-        "\"{updater}\" \"update\" \"{pipe_name}\"{}{extra}",
-        if extra.is_empty() { "" } else { " " }
-    ));
+    let mut command = wide(&if extra.starts_with("offline ") {
+        alloc::format!("\"{updater}\" {extra} \"{pipe_name}\"")
+    } else {
+        alloc::format!("\"{updater}\" \"update\" \"{pipe_name}\" {extra}")
+    });
     let folder = wide(folder);
     let mut startup: STARTUPINFOW = unsafe { core::mem::zeroed() };
     startup.cb = core::mem::size_of::<STARTUPINFOW>() as u32;
@@ -408,6 +409,9 @@ fn serve(line: &str) -> u32 {
     if beside(".fail").exists() {
         return 2;
     }
+    if beside(".delay").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+    }
     let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:47234") else {
         return 2;
     };
@@ -456,6 +460,9 @@ fn main() {
                 argument(8),
             )),
             _ => {}
+        }
+        if let Ok(value) = std::env::var("SKHID_OFFLINE") {
+            std::fs::write(std::env::current_exe().unwrap().with_extension("marker"), value).unwrap();
         }
         let mut path = [0_u16; 1024];
         let used = GetModuleFileNameW(null_mut(), path.as_mut_ptr(), 1000) as usize;

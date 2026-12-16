@@ -127,16 +127,11 @@ RUST_LOG=info
 # SRP_LOBBY_MATCH_LINK_TIMEOUT_SECONDS=120
 # SRP_LOBBY_SESSION_GRACE_SECONDS=60
 # SRP_MATCH_MAPS=
-# What a match pays: its experience times this (1 is the original's pace;
-# the owner's choice: 2).
-# SRP_EXPERIENCE_RATE=2
-# The percent of the original's silver a match pays. Unset, it goes by the
-# match's level (the owner's choice): 150 at levels 0 to 5, ten more each
-# level, 220 from level 12. Set, it is that percent at every level.
-# SRP_MONEY_RATE=
-# The percent of the original's reputation a match and its quests pay (the
-# owner's choice: 120).
-# SRP_REPUTATION_RATE=120
+# All equipment levels use the former level-15 row. Experience uses a
+# multiplier, silver and reputation use percentages.
+# SRP_EXPERIENCE_RATE=3
+# SRP_MONEY_RATE=330
+# SRP_REPUTATION_RATE=180
 # The daily bonus (double experience and reputation for a day's first three
 # victories, a reward for seven such days). off: none of it. A bonus day
 # starts at this hour of UTC (0 to 23).
@@ -152,19 +147,14 @@ RUST_LOG=info
 # SRP_PVB_MAX_MATCHES defaults to 1 in docker-compose.yml (matching the
 # default 512m SRP26_MEMORY limit); raising it (e.g. to 5) requires raising
 # SRP26_MEMORY (e.g. 1536m+) because each concurrent map holds ~180-250 MB
-# in RAM. SRP_PVB_PAY is the share of silver and experience
-# they give (only a match played to its own end pays at all; its drop comes
-# every time, but not for a score of 0), and
+# in RAM. Finished matches against bots use the same base pay and equipment
+# drop levels as matches against players.
 # SRP_PVB_STALL_S is the seconds after which a match whose player uploads no
 # world it is asked for is over. The highest equipment level let in and the
 # team sizes are game data (`pvb/max_gear`, `pvb/sizes` of rooms.tsv).
 # SRP_PVB=off  (on when unset)
 # SRP_PVB_MAX_MATCHES=1
-# SRP_PVB_PAY=0.35
 # SRP_PVB_STALL_S=60
-# The item levels a match against bots drops (and a drop card used on its
-# results gives), level:weight, whatever the match's level; unset is this:
-# SRP_PVB_DROP_LEVELS=12:40,13:40,14:20
 # The kit the rusher bots of the tiers 9-10 and 13-15 wear
 # (docs/notes/pvb-tiers.md, 3.1): the owner's 9-10=alt,13-15=smg when unset
 # (alt: ump45, kriss_vector; smg: the tier's SMG, sr2m, fn_p90), control (the

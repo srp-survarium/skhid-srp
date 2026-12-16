@@ -71,7 +71,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_SECONDS", "240", "the length of a match, s"),
     s("SRP_BENCH_SEED", "0", "another match of the same map and size (0: the digests' runs)"),
     s("SRP_BENCH_SIDES", "4,8,10", "the sizes, bots a side: `n,...`"),
-    s("SRP_BENCH_TIER", "unset: the lowest tier", "every bot's tier, `4-5`, `9-10` or `13-15`: each bot is the lobby's (its role from `bot_roles`, the tier's kits of `bot_profile`), read back as the match server does (`bench_roster`)"),
+    s("SRP_BENCH_TIER", "unset: the lowest tier", "every bot's tier, `4-5`, `6`, `9-10` or `13-15`: each bot is the lobby's (its role from `bot_roles`, the tier's kits of `bot_profile`), read back as the match server does (`bench_roster`)"),
     s("SRP_BOT_FLANK_ROUTES", "unset: the mapdata folder's bot-flank-routes.json, else none", "[A320] the flank-route table round the known camp spots (`camp_flank.rs`; `off`: none)"),
     s("SRP_BOT_FOLIAGE", "unset: bot-foliage.json of the mapdata folder, if any", "the bushes a sight line crosses (JSON, scripts/foliage-volumes); empty or `off`: none"),
     s("SRP_BOT_GRASS", "unset: bot-grass.json of the mapdata folder, if any", "the grass a sight line crosses (JSON, scripts/foliage-volumes --grass); empty or `off`: none"),

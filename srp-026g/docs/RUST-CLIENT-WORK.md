@@ -16,6 +16,501 @@ No migration gate changed. No client integration, play or release for this
 experiment. The next test is a grid and preview driven by inventory events,
 including selection after filtering, drag cancellation and focus loss.
 
+## 2026-12-16 — Offline launch and sign-in
+
+The launcher shows progress on its download line. The updater sets
+`SKHID_OFFLINE=1` for the game and passes only the registered server option
+for local routing. Patch 389 requires both before selecting the offline key
+and badge. See [offline mode](notes/offline-mode.md).
+
+`patches-crate` passed (974 tests, 5 ignored). Unicorn checked the launcher
+at two bases and the sign-in keys. The updater's Wine offline cases passed.
+Using the project's qwave override under Wine, the rebuilt launcher and game
+signed in to a local `srp_offline.exe`, loaded the lobby character and exited
+with a clean server shutdown. No match or native Windows run. Unreleased.
+
+## 2026-12-16 — Oxygen tank storage by item level
+
+In `feat/equipment-buffs` the existing lobby hook reads the tank's
+`parameters.item_level` and shares `TankHarness::pockets` with the server.
+Levels 1–6 apply at most one learned rank of Tank Pocket or Tank Depth.
+Tank Container stays independent. See [the tank table](notes/equipment-buffs.md#oxygen-tanks-with-full-skills).
+
+`tools/check` passed for `cargo:technical-skills` (26 tests), `cargo:survarium`
+(including the account and match layouts for level 3, 8 and 14 tanks) and
+`patches-crate` (950 tests, 5 ignored). The Ruffle `weapon-details` test
+checked the level 3, 6, 7 and 8 cards. The `player-kit` Unicorn check passed
+with a stand-in for `apply_kit_parameter`. It does not exercise the native
+config read in that function. The language dictionaries passed their checks.
+The separate Flash key scan in `localization` still flags the existing dynamic
+`st_srp_form_` prefix in `InventoryList.as`.
+
+The local quick build's patch digests matched the 138 edited armour
+configs (92 low, 46 middle). The Scavengers’ tank had 30 seconds and
+modifier 1103, Breeze had 100 seconds and no built-ins. Zarya retained
+its original 50 seconds and 1050 alone. The extra depth proposed for it
+would have stacked with Tank Depth for +3. The level 14 tanks were
+unchanged. The built Novice pack had 1050, 1030 and 1170. Paratrooper
+had 1031 alone, giving the Army starter kit four pockets of one unit.
+The same build contained all 51 expected primary damage changes, including
+15 retired copies. It also contained the revised aim and equip times,
+base spread and camera settings for Kashtan and FN FNC. Both
+`bot-skills-live` checks passed.
+All ten `weapon-balance` tests and the `wiki-model` check passed. See the
+[same-band comparison](notes/equipment-buffs.md#fight-length) and
+[handling changes](notes/weapon-bands.md#handling-changes).
+
+No match played or release made. In the lobby, switch between the level 3
+and level 8 tanks with two ranks learned, then remove the tank. Verify the
+extra pocket or depth goes from one to two to zero and the artifact slot
+stays until removal.
+
+## 2026-12-16 — Vostok v0.11 bot choices
+
+Level 33 adds six independent bot projects and nine choices in the
+existing status format. The revision 98 game database test found 81
+choices and four complete public ballots. Removing the rain Batteries
+file left 79 choices, excluding just rain Batteries and rain Blackout.
+The Ruffle `ffa-ui` check scrolled to rain on Vostok v0.11 in the
+27-row Team Deathmatch list. The wider lobby check still has three
+preset assertions expecting level 5. No native playtest or release.
+
+## 2026-12-16 — Bot weather exceptions
+
+Extended `feat/bot-map-reuse` after `f012ad8614` to 72 choices on the same
+16 sources. Vostok and Chemical Plant have lamp differences. Fort lacks
+three daytime barrel groups in both other weathers. Bots may still navigate
+around those groups or expect cover there. No additional wire change.
+
+The on-demand lobby test `shared_projects_have_only_reviewed_differences`
+passed on 48 fresh dumps from local base 96 with patches 97 and 98. It
+compares 23 matching pairs and checks the nine exceptions against the
+reviewed pair digests. The two focused registry and objective tests
+passed, as did 48 session tests and 155 lobby tests including rainy Fort
+in a private Blackout room. The isolated release-data test on the same
+local database as below verified all 72 choices and four public ballots.
+The server end-to-end test reached results on Vostok rain (125).
+Ruffle passed with 24 choices per mode. The web server check passed.
+The wider lobby suite still has three preset assertions expecting level 5.
+No native playtest or release.
+
+## 2026-12-16 — Bot map weather choices
+
+Implemented on `feat/bot-map-reuse` from `4b4dfa53e2`. Public bot cards,
+private rooms and Player vs Bots offer 58 choices backed by 16 projects.
+Only the bots resolve project equivalents. Players and match history keep
+the selected id. The updated lobby requests 100 B1 rows and reads an optional
+weather id. A 32-row request still receives the 24 daytime choices.
+Release needs the server and lobby movie. Existing bot data, executable,
+simulation and saved worlds are unchanged.
+
+Compared 48 project dumps from local base 96 with patches 97 and 98.
+The ignored lobby test `equivalent_projects_have_identical_map_data`
+confirmed all 23 aliases after normalizing only the project name. Foliage
+also matched. The remaining nine projects differ in collision. See
+[shared bot maps](notes/player_bots.md#shared-bot-maps) for the exceptions.
+
+The isolated ballot test passed against local game data SHA-256
+`25f0e52e617aa7a4bb0c9f855781602e9f1d8c739cf6644812f3fef5a9d67a51`.
+It checked all 58 room choices and the four public ballots. The focused
+lobby and session runs passed 155 and 48 tests, including an evening
+Blackout vote and a rainy private room. All 28 match registry and objective
+tests passed with two test threads. The offline updater test confirmed
+16 source projects. The server end-to-end test played
+Rudnya evening (118) through results and checked the client's map id.
+`cargo:survarium` and `cargo:web-server` passed. Ruffle checked the
+weather labels, mode changes, fallback and scrolling to choice 20.
+
+The wider lobby suite still expects level 5 in three preset tests.
+Session and server account tests still lack modification 1374 in the
+fixture. Clippy reported existing warnings in rewards, room list and bot
+code. No native match, deployment or release.
+
+## 2026-12-16 — Reticle history and the dot (#2760)
+
+- The owner saw the mark again on `3cc3c01ab0`, with a square yellow dot
+  and a one-frame trail on turns. The previous projection change had left
+  the colour in temporal history.
+- Patch 386 projects the current foreground surface bounds during the
+  visible draw. Patch 347 sends up to two bounds through unused bits of
+  `frame_index`. `temporal-aa@19` uses the current sample for bright pixels
+  there and gives them an invalid depth code. That expires their light
+  even if the mark moves, switches or disappears on the next frame.
+  Bright background pixels within those bounds can also lose temporal
+  filtering. A faint edge below the threshold may still blend.
+- `weapon-modules@59` gives the standalone and chevron dots a dedicated
+  tile. At 128 × 128 the dot quad now spans 21.2 texels instead of 5.3.
+- `patches-crate` passed 974 tests with five ignored and clean Clippy.
+  `first-person-occlusion` and `reticle` passed in Unicorn. `scope-reticles` passed.
+  `temporal-aa` rebuilt the pack and passed software D3D11, including
+  moving and removing two bright marks. The first run put the stationary
+  wire at 64–192, also reproduced with the previous @17 shader. Returning
+  invalid depth before the thin-detail case restored 102–133 on @19.
+- Local client built with test patch 113. No new play session or release.
+  Still to verify in motion on the owner's settings.
+
+## 2026-12-16 — Restore the visible scene draw (#2760)
+
+- On 2c1449a1a5 the owner saw no mark through the glass even at rest in
+  the local Bath match. That supersedes the executable check as evidence
+  of visibility. The attempted draw on the resolved target was removed.
+- The new build returns to the 14a99bea99 hook at 0x1B29D3 with the native
+  scene target and depth, including the plain-copy fallback. Only the mark's
+  projection offsets at 0x13E0C2 differ from that visible build. The menu
+  alignment, higher resolution atlas and lowered-view edits remain.
+- `patches-crate` passed 973 tests with five ignored and clean Clippy.
+  `first-person-occlusion` passed. Both paths bind the scene colour target.
+  The 16 projection terms agree except for the marks' two sample offsets.
+  `reticle` passed for both current and retired instances. These checks stop
+  before GPU submission. `tools/test-patch` built the separate client for
+  local test revision 110 with patch 112. No new playtest or release.
+  Verify visibility and motion in play. Background history through the
+  glass can still affect the temporal resolve.
+
+## 2026-12-16 — Reticle stability in motion and badge alignment (#2760)
+
+- The owner saw discontinuities and a second edge on a white ring while
+  moving the view on 14a99bea99. The local configuration had temporal AA
+  enabled and motion blur off. Higher atlas resolution alone was insufficient.
+- Patch 386 now draws first-person marks on the resolved colour target
+  after the temporal history copy and any motion blur. Only this extra
+  draw zeroes the two projection offsets on the stack. The plain copy,
+  weapon FOV, stamp history, world motion and graphics settings stay intact.
+- `patches-crate` passed 973 tests with five ignored and clean Clippy.
+  `first-person-occlusion` checked both target bindings and all 16 projection
+  terms around the nested foreground draw in Unicorn. `reticle` passed,
+  including the current main and second instances. `reticle-steppers`
+  passed for the menu adjustment. The triangle has equal vertical margins
+  and badges follow the label centre and the actual spacing of wrapped names.
+- `tools/test-patch` read back the lobby movie in local patch 112 and built
+  a separate client at test revision 110. Server data stays at 110.
+  No native run of the new order. Check motion, brightness after tone mapping
+  and the badge beside the label in play. No release.
+
+## 2026-12-16 — First-person marks at the hip (#2760)
+
+- Patch 396 follows the visible main and side models and keeps one input
+  target on the selected sight. Patch 386 accepts the two submitted identities
+  independently after bloom. No simulation, world or network change.
+- `weapon-modules@56` updates the selectable atlas and ten models' UVs.
+  A readback of all eleven quads showed nonempty masks. For the plain ring,
+  720 evenly spaced samples of green × alpha at the stroke centre on the
+  finest mip ranged from 0.269 to 0.760 in @53. At four times the linear
+  resolution they all measured 0.609, rounded to three decimal places.
+  This measures the texture alone. The movement report still needs play.
+- `patches-crate` passed 973 tests with five ignored and clean Clippy.
+  `reticle` and `first-person-occlusion` passed in Unicorn. The first
+  checks the lowered main mark and changing the side colour at the hip,
+  then raising the view with the same model. `scope-reticles` passed.
+- The owner saw the empty glass and stepped ring on the shared build
+  183da83997. `tools/test-patch` built a separate client at test revision
+  110 and read back all 11 files of local patch 111. Server data unchanged.
+  The new client has not been played. No release.
+
+## 2026-12-16 — Sharing reticles and picking up another player's copy (#2760)
+
+- Patch 396 shares the two mounted designs through the ordered lobby
+  connection. The lobby checks the seat, match and model lists, then
+  forwards the numbers within that match. Late joiners also receive
+  the last drop. No new input bits, simulation changes or world fields.
+- The pickup hook links the newly installed copy to the most recent
+  holder. Personal edits stay in the item table. Borrowed edits belong
+  to one pickup. A teammate's two models have independent transforms
+  and emission in the world pass.
+- `patches-crate` passed 973 tests with five ignored and strict Clippy.
+  The handoff test covers a delayed update, a second drop, different
+  choices on identical models, a late join and donor history eviction.
+  `cargo:survarium` passed, including 636 library tests and Clippy.
+  The combined arena took 0x3c04dc bytes. Raising the budget from
+  0x3c0000 to 0x3d0000 left 64,292 bytes. No change to REVISION.
+  `reticle` passed in Unicorn. The isolated lobby test on local data
+  110 passed for the ten models, delivery to a peer, wrong match,
+  invalid brightness and return to the saved settings. The wider
+  lobby check passed 348 tests and ignored six. Its three existing
+  room-preset failures remain.
+- The last fullscreen Wine launch used the preceding build
+  `655738ecb6`. No two-client playtest of live sharing or visual
+  verification of teammate marks. No release.
+
+## 2026-12-16 — Sight selection after respawn and reticle bloom (#2760)
+
+- Patch 206 remembers the selected view per slot on the local kit.
+  A same-kit respawn requests one ordinary switch on the first input
+  holding that gun again. A new kit, match close or lobby return clears
+  both slots. World records and simulation are unchanged.
+- Patch 386 draws the fixed and custom marks after bloom and before
+  tone mapping, or before the screen copy without post-processing.
+  This uses the game's own foreground projection, two material groups
+  and depth buffer. The emission curve and scene lighting are unchanged.
+- In the private 1280×720 Wine build on Rudnya (local test revision
+  110, match `0x1a2ad28a`), a respawn restored the side view with its
+  temporary magenta design. Kit 1 to 2 and back restored the main view
+  with its blue design. The player reached results. A green cross from
+  the previous view lingered after the first switch. Added a check for
+  the submitted model instance in addition to the material key.
+- Passed individual checks for `second-sights`, `second-sights-view`,
+  `item-hotkeys`, `first-person-occlusion` and `reticle`. The latter two
+  include the final visibility check. Unicorn exercised both native
+  material groups, the plain copy path, live and stale entries, the
+  respawn press, playback exclusion and match exits. `patches-crate`
+  passed 972 tests, 5 ignored, and strict Clippy.
+- The final Wine build started another Rudnya match (`0x5a5e7b40`)
+  on the saved green main cross. At maximum brightness the lines
+  remained distinct with no visible halo. Switching to the side and
+  changing its pattern left no trace of the main cross. Lowering the
+  view hid the mark. The side view and pattern survived another
+  respawn. Stock grids were checked in Unicorn only. No release.
+
+## 2026-12-16 — Lobby choices and temporary match edits (#2760)
+
+- Lobby edits persist per item. Match keys change the local copy until
+  match close or lobby activation. The client keeps a valid override
+  across inventory refreshes and respawns. It sends no edit. The lobby
+  ignores requests from an older client during a match before changing
+  the saved choice. No world, protocol or schema changes.
+- The lobby character's displayed profile supplies the fitted copies,
+  even with a cached player. Only the local held instance draws these
+  marks outside the workbench. The two previews share a drag and zoom
+  hint. The side controls take its place on weapons with a second sight.
+  Level 6 now uses the old minimum emission of 2.5. Each step is a
+  quarter stop. Global bloom is unchanged.
+- Passed individual checks for `reticle`, `reticle-table`, `lobby-dress`,
+  `hold-keys`, `weapon-table`, `reticle-steppers`, `weapon-kit`,
+  `localization` and `localization-harness`. The client `patches-crate`
+  check passed 969 tests with 5 ignored and clean Clippy. Its result
+  was not cached because the Unicorn test changed during the run.
+  Unicorn checked the character's normal model, removal, local-only
+  presses without a lobby link, a hide and inventory refresh, both
+  exit hooks and all eleven levels. Ruffle checked the hints in 12 languages.
+- The isolated lobby test
+  `reticles_in_the_built_game_data_keep_the_lobby_choice_after_a_match`
+  passed for all ten items on the final LensTest archive. The broader
+  `cargo:lobby-server` run had 348 passes, 6 ignored and the same three
+  preset failures as before. Strict Clippy still flags rooms.rs:2013.
+- Built fullscreen LensTest revision 110 and its debug server locally.
+  Another fullscreen game was running. No new Wine session, real respawn
+  or visual comparison of the new glow yet. No release.
+
+## 2026-12-16 — Five reticle shortcuts (#2760)
+
+- Page Up cycles patterns, End cycles sizes and Home cycles colours.
+  Insert and Delete adjust brightness by one. The lobby slider stays.
+  Brightness stops at 0 and 10. A press past either limit sends no edit.
+  The editor uses the live bindings and marks the brightness directions
+  with minus and plus. Page Down has no default reticle action.
+- Patch 396 uses actions 5Ch through 60h. The table has 83 entries and
+  Controls has 68 rows. The binder still needs 102 slots because it scans
+  groups of six. Existing bindings save by name. No change to world data,
+  server schema or protocol.
+- Passed `reticle`, `item-hotkeys`, `key-prompts`, `hud-options`,
+  `hold-keys` and `patches-crate` (967 passed, 5 ignored, Clippy clean).
+  Unicorn exercised all five actions on F5, both limits and unbound Page
+  Down. The Rust tests cover wraparound, both brightness directions and
+  copy isolation. The ignored lobby test
+  `reticles_in_the_built_game_data_round_trip_through_both_editors`
+  passed against local test data 110 for all ten models.
+- Passed `keys-window`, `reticle-steppers`, `localization` and
+  `localization-harness`. Ruffle checked the default, rebound and unbound
+  hints in the open editor. All five English labels fit at 1280×720 and
+  1920×1080. Some translations clip on the small keyboard diagram at
+  720p. The list below it has the full names.
+- Local LensTest uses test patch 109 for the executable, menus, dictionaries
+  and server data over test patch 108's expanded lists. The private Wine
+  run remained queued behind an active fullscreen game and was cancelled.
+  The five-action version has automated coverage only. No new match or release.
+
+## 2026-12-16 — Silver offers and reticle controls (#2760)
+
+- Patch 396 reads the six configured actions at the existing input hook.
+  Controls has 69 rows, the binder 102 slots and the action table 84 rows.
+  Patch 212 supplies the live key names. The editor uses the item name alone
+  as its heading. Ten patterns and eight swatches on each of ten items keep
+  the earlier lists as prefixes. There is no new wire field or schema.
+- The first owned collimator carries the unowned A9 defaults for the movie
+  to match with unlocked silver offers. The preview has distinct owned and
+  shop subjects. The purchase queue applies the selected choice on success.
+  The workbench requests the full model. In pack @53 the RSA-S body has
+  913 vertices, the first-person body 512. CompM4 and PK-01 also have
+  reduced first-person bodies.
+- Passed individual checks for `item-hotkeys`, `key-prompts`, `hold-keys`,
+  `hud-options`, `keys-window`, `reticle`, `reticle-table`, `reticle-steppers`,
+  `patches-crate` (966 passed, 5 ignored, Clippy clean), `scope-reticles`,
+  `content-edit`, `localization`, `localization-harness`, `inventory-menu`,
+  `lobby-prediction`, `weapon-kit` and `lobby-reroll`. Ruffle checked the
+  open panel on rebinding, silver preview without saving, the price and
+  assigning the choice to the returned item ID. At 1280×720 some long
+  labels on the keyboard itself still clip. The complete rows are below it.
+  Unicorn checked all six actions reassigned to F5 one at a time.
+- The ignored lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors`
+  passed alone on `private/local-clients-reticle-panel/content-palette-109/server-game-data.db`.
+  The fullscreen setup has test revision 108 (`survarium_skhid.palette.exe`,
+  dictionaries and server data) plus patch 109 for the two menus. The
+  expanded picker and bindings have automated coverage only. Native testing
+  is pending while another desktop game is running. No release.
+
+## 2026-12-16 — One workbench camera and local brightness preview (#2760)
+
+- Patch 45 now prepares both subjects with the same camera request, framing,
+  drag, rotation and wheel code. The Rust flight runs on every tick. The item
+  uses the model centre and a fixed display scale. Closing issues a flight back
+  to the saved subject. Removed the movie's separate wheel and scale path.
+- The editor keeps brightness local during a drag and submits the final value
+  on release. The picker offers Modification, Buy and Sell on the clicked item.
+  The two fitted shortcuts appear together or stay hidden. The XR308 thumbnail
+  follows the 3D pattern and the text no longer describes it as a ring.
+- Fixed the missing GetCurrentThreadId import in the Unicorn fixture that
+  blocked the older patch 45 check below. `weapon-table` passed 30 checks,
+  including the new item rotation and wheel test. Also passed `patches-crate`
+  (966 passed and 5 ignored), `reticle`, `reticle-table`, `attachments`,
+  `second-sights-view`, `upgrade-preview`, `inventory-menu`, `weapon-kit`,
+  `lobby-reroll`, `localization`, `localization-harness` and `reticle-steppers`.
+  The latter checks that intermediate
+  slider steps send only local calls, followed by one save.
+- In the isolated 1280×720 Wine lobby on the combined tree, tested wheel
+  movement, both drag buttons, reset, switching fitted slots and rapid slider
+  movement. Bought a second EOTech from the picker, changed its ring to a dot,
+  and sold that copy. The first kept its green ring. The weapon's pose and
+  zoom returned. This run used movie patch 108 over test revision 104 before
+  shortening the XR308 label. No further match for this lobby change.
+- The fullscreen setup `private/local-clients-reticle-dot` uses test revision
+  107, `survarium_skhid.native.exe` (SHA-256 prefix `88c60e549c41`), the new
+  dictionaries and matching server data. Confirmed sign-in and the 2560×1440
+  window. The executable grew 16 KiB from the first PR build.
+  No release, simulation or saved world change.
+
+## 2026-12-16 — Switching copies on the Modification page (#2760)
+
+- Patch 396 uses patch 45's mouse buttons, spin, tilt and camera transition.
+  A model's local bounding box defines its pivot. The lobby sends the fitted item
+  IDs for a weapon preview, so each slot can draw its own mark outside the active
+  kit. The movie opens the editor only from the context menu and switches copies
+  without exiting the page. Inventory badges use a smaller dot.
+- Passed `patches-crate` (966 passed including the pivot and zoom test,
+  5 ignored), `reticle`, `reticle-table`, `attachments`, `second-sights-view`,
+  `upgrade-preview`, `reticle-steppers`, `inventory-menu`, `weapon-kit` and
+  `lobby-reroll`. Ruffle checked the controls and text in 12 languages. The
+  separate patch 45 test still has the baseline limitation recorded below.
+- In the 1280×720 Wine lobby, tested right-click entry from the inventory
+  and both fitted slots. Left-click in Attachments stayed on that page.
+  Switched between the two NcSTAR copies and the EOTech in the grid, and
+  between the NcSTAR and DeltaPoint using both fitted shortcuts. Checked both
+  drag buttons, wheel zoom, double-click reset, the brightness slider, dot and
+  triangle, Esc and X. The tilted and zoomed weapon returned at the same angle
+  and zoom. Both marks appeared together in Attachments and Appearance.
+- `private/local-clients-reticle-dot` used `survarium_skhid.panel.exe` (SHA-256
+  prefix `81b0a89274e3`, test revision 104) and local movie patch 106. The isolated
+  test used the identical executable and movie (patch 107 in its own setup).
+  That build added 20 KiB to the first PR executable. No further match
+  was played for this lobby change. No release or simulation change.
+
+## 2026-12-16 — 3D reticle workbench (#2760)
+
+- Patch 396 now renders the owned collimator in the lobby's Attachments scene.
+  Rust saves the camera and any active weapon view and restores them on close or
+  deactivation. The model and pattern rotate together around the glass. The editor
+  shares the match material and previews a change while the server saves it. The
+  movie owns the right-hand controls, drag, wheel and double-click reset.
+- Passed `patches-crate`, `reticle`, `reticle-table`, `upgrade-preview`, `reticle-steppers`,
+  `localization` and `localization-harness`. Ruffle checked the mouse events, hidden
+  layers, closing and text fit in all 12 languages. The separate patch 32 Unicorn
+  test passed all 40 checks. The patch 45 test (`check_weapon_table_026g.py`) fails
+  with `UC_ERR_READ_UNMAPPED` at line 425 in the first camera comparison. Reproduced
+  at both the previous head `1d024f5685` and base `cf01b3111b`.
+- In Wine at 1280×720, opened item 88 from Inventory and item 92 from its fitted
+  slot. Their framing matched. Drag, wheel, double-click, the four settings, Esc and
+  X worked. Returning to Attachments restored the weapon, slots and hint. The other
+  two models checked in the workbench were the EOTech 552 and the DeltaPoint.
+- Played local match `0x33b62254` on School with bots and left before the timer.
+  After using the editor, the fitted newer NcSTAR showed its green cross. Insert
+  raised its brightness from 6 to 7. Back in the lobby, the workbench showed 7 on
+  item 92. I restored it to 6 and checked that item 88 still had its blue bullseye
+  at 8. Duplicate copies in the second slot have Unicorn coverage only.
+- This test used `private/local-clients-reticle-dot` with executable
+  `survarium_skhid.orbit.exe` (SHA-256 prefix `d883cd73b822`) and dictionaries at
+  local revision 104 over release 98. Local patch 105 supplied that movie.
+  The workbench added 4 KiB to the executable. No release or simulation change.
+
+## 2026-12-16 — Blackout with bots
+
+Implemented on `feat/blackout-bots` from `58b5c4c5be`. The eight daytime
+Blackout maps use their Batteries projects and full bot awareness. The lobby
+offers 24 map ids over 16 projects. The PvB menu preserves the selected level
+when switching modes. Public votes and private bot rooms use the same list.
+The existing wire format, simulation and saved worlds are unchanged.
+
+The focused lobby run passed 155 tests with three ignored. An isolated run of
+`release_data_has_four_complete_ballots` also passed on local game data
+SHA-256 `25f0e52e617aa7a4bb0c9f855781602e9f1d8c739cf6644812f3fef5a9d67a51`.
+All 24 eligible entries reached the room pool. Each public level ballot
+had four bot cards including one Blackout card, and four PvP cards.
+The 28 match registry and objective tests passed with two test threads.
+`ffa-ui` passed in Ruffle, including the bot vote, private room creation
+and PvB mode switch. The server's PvB end-to-end test and `cargo:web-server`
+passed.
+
+The wider session and end-to-end runs hit missing modification 1374.
+Three lobby preset tests still expect a level 5 cap. Localization reported
+`st_srp_form_` in InventoryList. Strict Clippy reported existing warnings in
+session rewards, the room list and bot modules. The full match test run
+was stopped for excessive thread load. No native match, deployment or release.
+
+## 2026-12-15 — Per-scope reticle choice (#2760)
+
+- Implemented in patch 396 and the lobby movie. Both the inventory dialog and unbound
+  gameplay keys edit the same owned scope. The server persists choices at schema 38,
+  sends ordered `A9` before inventory and defers the inventory refresh during play.
+  The original ten shop collimators get lists from the content edit. Pack
+  `weapon-modules@53` preserves the old surface names so mounted models retain their
+  materials. No world, simulation or patch revision change. Unreleased.
+- Host and native checks passed for `patches-crate`, `reticle-table`, `reticle`,
+  `first-person-occlusion`, `attachments`, `second-sights-view`, `hold-keys`,
+  `reticle-steppers`, `weapon-kit`, `inventory-menu`, `lobby-prediction`, `localization`,
+  `localization-harness`, `content-edit`, `scope-reticles` and `cargo:survarium`.
+  The isolated lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors`
+  passed using the local server archive. It changes all ten scopes, enters a simulated
+  two-player match, steps each three times, ends the match and checks the inventory.
+- Played locally with Wine and the debug server. On the AK-12 the NcSTAR responded to
+  all six keys, including the 0 and 10 limits. Switching with Y to the DeltaPoint
+  showed its own green triangle. After changing both, the lobby showed the main
+  sight's green bullseye at 8 and the second sight's green dot at 10. The same
+  NcSTAR on the AK-74M showed the same choice. A client and server restart kept the
+  choice. Selling the DeltaPoint removed its row and buying another restored red at 6.
+  The first trial exposed grey sight bodies when settings omitted a still-mounted
+  surface. The next match confirmed textured models with @53.
+- Local match `0x497f0a24` exercised the corrected NcSTAR and DeltaPoint pair.
+  After the model-name pool adopted the shared lock, match `0x62f44a0` on the
+  rebuilt client (`a267cb2e1cd0` SHA-256 prefix) exercised the EOTech 552 ring,
+  XR308 and dot, and the repurchased DeltaPoint. Its triangle disappeared during
+  sprint and returned on aim. The other seven collimators had content and server
+  checks only. These were local Player vs Bots trials, exited before the timer.
+- The inventory Modification action and the fitted slot now open the same item dialog.
+  In the 1280×720 Wine client, the inventory button opened the NcSTAR. Its switch to
+  blue and size 2/4 persisted on item 88. The context menu opened the EOTech and the
+  second slot opened the DeltaPoint. Esc returned to the attachment slots. Left/Right
+  still changed the weapon's record separately. This first dialog used a schematic
+  preview. The 3D workbench above replaces it.
+- Selecting by model previously chose the oldest copy in a match. The local draw now
+  reads the current kit's actual weapon item. Its packed kit holds the main sight's ID.
+  The ordered lobby table supplies the exact second sight where the kit only names a
+  model. Drawing and key handling use the same resolved item. The extra data and code
+  crossed the arena limit, raised by 64 KiB. The local executable grew by 8 KiB.
+  Unicorn checked both slots with two copies. Ruffle also checked right-click Buy on
+  a fitted grip, muzzle device and sight. In Wine, right-click Buy on the original
+  NcSTAR gave item 92. Its green cross at 6 and item 88's blue bullseye at 8 were
+  visible together in inventory. The floating weapon card showed item 91's green ring.
+  After restarting, the local profile had item 88 on weapon 68 and I fitted item 92 to
+  weapon 53. This first trial timed out under CPU load. The December 16 match
+  verified the newer copy in play.
+  Ruffle checked the two marks on the same floating weapon card, a single mark on the
+  collimator's own card and no stale marks after reusing the card. The separate
+  `lobby-reroll` harness passed with more time after its wrapper timed out.
+- Base `cf01b3111b` reproduces the `weapon-details` harness failure at frame 130
+  (a null label in `ModificatorListRenderer.updateText`) and four failing Rust tests. One session persistence fixture
+  needs modification 1374. Three lobby preset tests expect room level 5 and receive 6.
+  Strict Clippy also reports existing `clone_on_copy` in rewards tests and
+  `obfuscated_if_else` in rooms. The reticle changes introduce no diagnostics there.
+  See [reticle-choice.md](notes/reticle-choice.md) for controls and checks.
+
 ## 2026-12-13 — Public level rooms and PLAY
 
 Implemented on `feat/standing-bot-room` after `1fe23fe39f`. The three

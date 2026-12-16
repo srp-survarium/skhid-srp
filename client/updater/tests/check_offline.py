@@ -4,13 +4,12 @@ a NEW prefix, with stand-ins for srp_offline.exe and the game
 (tests/fake_exe: `sync` writes its command line, `serve` listens on
 127.0.0.1:47234 until its input closes).
 
-Run after build.sh, under a display (xvfb-run: the waiting box is a real
-message box): python tests/check_offline.py --wine /path/to/wine
+Run after build.sh, under a display (xvfb-run): python tests/check_offline.py --wine /path/to/wine
 
 Checks:
 - a build without the relay's file: `sync --real <PLAY's -server>`, then
   `serve --real` the same, then the game with PLAY's other arguments,
-  `-server=127.0.0.1:47234 -skhid_offline`, in game\\binaries\\x86; the
+  `-server=127.0.0.1:47234`, in game\\binaries\\x86; the
   server's input closed once the game ended, exit 0;
 - no server known: no sync, `serve` alone;
 - a relay build (updater_skhid.relay): the direct address on Automatic;
@@ -26,6 +25,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 import run_logs
 
@@ -39,6 +39,7 @@ def main():
     env = dict(os.environ, WINEPREFIX=str(root / 'prefix'), WINEDEBUG='-all',
                WINEDLLOVERRIDES='winemenubuilder.exe=d', SKHID_TEST_BOXES='ok,ok,ok,ok,ok,ok,ok,ok')
     env.pop('WINEARCH', None)
+    env.pop('SKHID_OFFLINE', None)
     game = root / 'Skhid' / 'game'
     x86 = game / 'binaries' / 'x86'
     x86.mkdir(parents=True)
@@ -51,6 +52,7 @@ def main():
     status.write_text('ready\r\n')
     server = x86 / 'srp_offline.exe'
     synced, served, stopped = (x86 / f'srp_offline.exe.{n}.txt' for n in ('started', 'serve', 'stopped'))
+    marker = x86 / 'survarium_skhid.marker'
     played = x86 / 'survarium_skhid.exe.started.txt'
 
     def win(path):
@@ -60,7 +62,7 @@ def main():
         return run_logs.read(game / 'logs').decode('utf-8', 'replace')
 
     def offline(*play, expected=0):
-        for file in (synced, served, stopped, played):
+        for file in (synced, served, stopped, played, marker):
             file.unlink(missing_ok=True)
         with tempfile.TemporaryFile() as output:
             done = subprocess.run([args.wine, x86 / 'updater_skhid.exe', 'offline', *play], env=env, cwd=root,
@@ -80,7 +82,8 @@ def main():
     assert served.read_text().splitlines() == [f'{quoted} serve --real skhid.example:47234'], served.read_text()
     lines = played.read_bytes().decode('utf-16').splitlines()
     assert lines[0] == (f'"{win(x86 / "survarium_skhid.exe")}" -minimum_resources_memory_size=768 '
-                        '-server=127.0.0.1:47234 -skhid_offline'), lines
+                        '-server=127.0.0.1:47234'), lines
+    assert marker.read_text() == '1' and not (x86 / 'srp_offline.marker').exists()
     assert lines[1].lower().rstrip('\\') == win(x86).lower(), lines
     assert stopped.exists(), 'the server was not stopped: ' + log()
     print('ok: sync, serve, the game, the server stopped')
@@ -89,6 +92,47 @@ def main():
     assert command(synced) is None and served.read_text().splitlines() == [f'{quoted} serve'], log()
     assert played.exists() and stopped.exists()
     print('ok: no real server, no sync')
+
+    # The launcher's real framing. Make readiness slow enough for an elapsed
+    # time update, and for a close while the server is still starting.
+    def from_launcher(cancel=False, expected=0):
+        out, stop = root / 'frames', root / 'stop'
+        for file in (served, played, marker, stopped, out, stop):
+            file.unlink(missing_ok=True)
+        args_line = 'offline -server=skhid.example:47234 -minimum_resources_memory_size=768'
+        with tempfile.TemporaryFile() as output:
+            proc = subprocess.Popen([args.wine, fake, 'launcher', 'OfflineTest', win(x86 / 'updater_skhid.exe'),
+                                     win(out), win(stop), '', args_line, ''], env=env, cwd=root,
+                                    stdout=output, stderr=subprocess.STDOUT)
+            if cancel:
+                until = time.monotonic() + 30
+                while not served.exists() and proc.poll() is None and time.monotonic() < until:
+                    time.sleep(.02)
+                assert served.exists(), log()
+                stop.touch()
+            assert proc.wait(timeout=60) == expected, log()
+        data = out.read_bytes()
+        frames = []
+        while data:
+            length = int.from_bytes(data[:2], 'little')
+            assert 0 < length <= len(data) - 2
+            frames.append(data[2:2 + length])
+            data = data[2 + length:]
+        assert frames[0][:2] == b'\x0c\x01', frames
+        assert any(frame[:2] == b'\x0c\x02' for frame in frames), frames
+        assert all(len(frame) == 6 and frame[0] == 12 for frame in frames if frame != b'\x02\x0f'), frames
+        return frames
+
+    delay = x86 / 'srp_offline.exe.delay'
+    delay.touch()
+    frames = from_launcher()
+    assert frames[-1] == b'\x02\x0f' and frames.count(b'\x02\x0f') == 1, frames
+    assert int.from_bytes(frames[-2][2:], 'little') >= 1, frames
+    assert command(played) == lines[0] and marker.read_text() == '1' and stopped.exists(), log()
+    frames = from_launcher(cancel=True)
+    assert b'\x02\x0f' not in frames and not played.exists() and stopped.exists(), log()
+    delay.unlink()
+    print('ok: launcher gets sync, startup, elapsed and quit on game start; close cancels, including late ready')
 
     (x86 / 'updater_skhid.relay').write_text('direct.example:47234\n192.0.2.7:47234\n')
     offline('-minimum_resources_memory_size=768')
@@ -108,6 +152,7 @@ def main():
     (x86 / 'srp_offline.exe.fail').write_bytes(b'')
     offline('-minimum_resources_memory_size=768', expected=1)
     assert not played.exists() and 'Tell(NotStarted(Code(2)))' in log(), log()
+    assert b'\x02\x0f' not in from_launcher(expected=1) and not played.exists(), log()
     (x86 / 'srp_offline.exe.fail').unlink()
     print('ok: a server that cannot start: no game')
 

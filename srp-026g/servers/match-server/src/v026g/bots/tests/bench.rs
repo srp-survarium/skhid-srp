@@ -987,13 +987,13 @@ fn play(m: &mut MatchBench) {
     }
 }
 
-/// The tier of the bench's bots (`SRP_BENCH_TIER`: 4-5, 9-10 or 13-15; the
+/// The tier of the bench's bots (`SRP_BENCH_TIER`: 4-5, 6, 9-10 or 13-15; the
 /// lowest when unset), as the lobby gives a match's bots the equipment of its
 /// players' gear level (`BotTier::of_gear`).
 pub(crate) fn bench_tier() -> survarium::v026g::loadouts::BotTier {
     match bench_settings().var("SRP_BENCH_TIER") {
         Ok(tier) if !tier.is_empty() => serde_json::from_value(serde_json::Value::String(tier))
-            .expect("SRP_BENCH_TIER: 4-5, 9-10 or 13-15"),
+            .expect("SRP_BENCH_TIER: 4-5, 6, 9-10 or 13-15"),
         _ => survarium::v026g::loadouts::BotTier::default(),
     }
 }

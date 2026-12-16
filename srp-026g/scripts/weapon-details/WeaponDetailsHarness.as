@@ -251,7 +251,7 @@ package {
    shows(item(false),weapon(2300,"A-545"));
    require(line(cards[1],M)=="Pierces: Concrete · 52%" && both(M)==[GREEN,RED].join(),"more damage kept is better: "+both(M));
    // The weapon's own wall penetration roll (192, +10 %) weighs every wall A / 1.1: 7N22 keeps 85 % at concrete.
-   var rolled:Object=item(false);rolled.modifiers=[{icon:33,textValue:"Bonus +10%",props:[{prop_id:192,prop_value:"0.1"}]}];
+   var rolled:Object=item(false);rolled.modifiers=[{icon:33,textValue:"Wall penetration +10%",props:[{prop_id:192,prop_value:"0.1"}]}];
    shows(rolled,item(false));
    require(line(cards[0],M)=="Pierces: Concrete · 85%" && both(M)==[GREEN,RED].join(),"a wall penetration roll: "+line(cards[0],M));
    // Equal: neutral. Ctrl: neutral.
@@ -939,10 +939,10 @@ package {
    return uint(field.getTextFormat(at,at+1).color)&0xFFFFFF;
   }
   // An oxygen tank ("Breeze") with its own built-in lines `defaults` ([prop, label] each).
-  private function oxygenTank(defaults:Array):Object {
+  private function oxygenTank(defaults:Array,level:uint=8):Object {
    var Data:Class=domain.getDefinition("survarium.data.ItemData") as Class;
-   var d:Object=new Data();d.name="Breeze";d.category=4;d.superCategory=domain.getDefinition("survarium.item.ItemFactory").getCategory(d.category);d.descriptor=100;
-   d.properties=[{prop_id:11,prop_value:"80"},{prop_id:15,prop_value:"3.82"}];d.modifiers=[];
+   var d:Object=new Data();d.name="Breeze";d.itemLevel=level;d.category=4;d.superCategory=domain.getDefinition("survarium.item.ItemFactory").getCategory(d.category);d.descriptor=100;
+   d.properties=[{prop_id:11,prop_value:"100"},{prop_id:15,prop_value:"3.82"}];d.modifiers=[];
    for each(var line:Array in defaults)d.modifiers.push({state:0,isDefault:true,icon:33,textValue:line[1]+"\n",props:[{prop_id:line[0],prop_value:"1"}]});
    d.modifiersDefault=d.modifiers;
    return d;
@@ -951,6 +951,10 @@ package {
   // BonusOrder's one order (2026-11-23: Tank Container's "Artifact container" was drawn last, after the
   // other skills' lines, not beside "Pocket capacity").
   private function tankChecks():void {
+   for each(var pair:Array in [[0,1],[6,1],[7,2],[10,2],[11,3],[15,3]]) {
+    var tank:Object=oxygenTank([],pair[0]);
+    require(tank.equipmentLevel==pair[1] && tank.itemLevel==pair[0],"display level and original grade for "+pair[0]);
+   }
    Scene.isShift=false;Scene.isAlt=false;
    var Info:Object=domain.getDefinition("survarium.controls.PlayerInfo");
    // float 47: Steady Breath 2 (x16), Tank Depth 2 (x3456), Deep Breaths 3 (x41472); Tank Container is PlayerInfo's
@@ -959,10 +963,18 @@ package {
    shows(oxygenTank([]),oxygenTank([]));
    var want:String="Pocket capacity: +2|Artifact container: +1|Energy costs: -40%|Dispersion off the hip: -20%|Sight sway: -20%";
    require(defaultLines(cards[0])[0]==want,"the tank skills' lines in BonusOrder: "+defaultLines(cards[0])[0]);
+   shows(oxygenTank([],3),oxygenTank([],8));
+   require(defaultLines(cards[0])[0]==want.replace("capacity: +2","capacity: +1"),"level 3 limits only depth: "+defaultLines(cards[0])[0]);
    // The tank's own built-in lines among them: ammo bags first, the movement after the container.
    shows(oxygenTank([[105,"Movement speed: +5%"],[20,"Ammo bags: +1"]]),oxygenTank([]));
    want="Ammo bags: +1|Pocket capacity: +2|Artifact container: +1|Movement speed: +5%|Energy costs: -40%|Dispersion off the hip: -20%|Sight sway: -20%";
    require(defaultLines(cards[0])[0]==want,"the tank's own lines and the skills' in one order: "+defaultLines(cards[0])[0]);
+   profile.setKitModifiers(kitFloats({47:2*1152})); // Tank Pocket 2
+   shows(oxygenTank([],6),oxygenTank([],7));
+   require(defaultLines(cards[0])[0]=="Item slots: +1|Artifact container: +1","level 6 limits pockets: "+defaultLines(cards[0])[0]);
+   shows(oxygenTank([],7),oxygenTank([],6));
+   require(defaultLines(cards[0])[0]=="Item slots: +2|Artifact container: +1","level 7 restores pockets: "+defaultLines(cards[0])[0]);
+   profile.setKitModifiers(kitFloats({47:2*16+2*3456+3*41472}));
    Info.tankContainer=false;shows(oxygenTank([]),oxygenTank([]));
    require(defaultLines(cards[0])[0]=="Pocket capacity: +2|Energy costs: -40%|Dispersion off the hip: -20%|Sight sway: -20%","no Tank Container: "+defaultLines(cards[0])[0]);
    // A built-in line of a property BonusOrder has no row of stops the card; it is never drawn last.
@@ -1129,7 +1141,7 @@ package {
     // An oxygen tank's lines (tankChecks): its oxygen, and the bonuses the tank skills add.
     // An armour piece's built-in and rolled lines (armourHoverChecks), as static_game_parameters has them.
     for each(spec in [[20,"Ammo bags",1,0,""],[179,"Slow from bullets",0,1,"%"],[183,"Explosion damage",0,1,"%"]])list.push({prop_id:spec[0],prop_name:spec[1],direction:spec[2],comparable:false,modifier_type:spec[3],postfix:spec[4]});
-    for each(spec in [[11,"Oxygen capacity",0],[117,"Pocket capacity",0],[9,"Artifact container",0],[116,"Energy costs",1],[101,"Dispersion off the hip",1],[125,"Sight sway",1]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false,modifier_type:spec[2]});
+    for each(spec in [[11,"Oxygen capacity",0],[10,"Item slots",0],[117,"Pocket capacity",0],[9,"Artifact container",0],[116,"Energy costs",1],[101,"Dispersion off the hip",1],[125,"Sight sway",1]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false,modifier_type:spec[2]});
     for each(spec in [[108,"Collection time"],[178,"Artifact wear per activation"]])
      list.push({prop_id:spec[0],prop_name:spec[1],direction:0,comparable:false,modifier_type:1});
     props.setPropertiesDictionary(list);domain.getDefinition("survarium.controls.ItemCompare").setPropsDescriptor(props);

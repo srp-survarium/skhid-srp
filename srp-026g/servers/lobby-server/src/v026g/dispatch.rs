@@ -237,6 +237,7 @@ impl Core<'_> {
                 host_item_id,
                 ..
             } => self.detach_upgrade(who, host_item_id, upgrade_item_id),
+            M::MatchReticle { seed, mark } => self.share_reticle(who, seed, mark),
             M::ApplyDecal {
                 item_id, a, value, ..
             } => self.place_upgrade(who, item_id, a, value),

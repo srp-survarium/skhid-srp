@@ -1,7 +1,7 @@
 # Player vs Bots for every level: the bots' equipment tiers
 
 The owner's decisions of 2026-10-23. Code: `survarium::v026g::loadouts` (`BotTier`, `TIER_4_5`,
-`TIER_9_10`, `TIER_13_15`, `RusherKit`, `bot_kits`, `bot_of`), the lobby's `pvb.rs` and `play::launch` /
+`TIER_6`, `TIER_9_10`, `TIER_13_15`, `RusherKit`, `bot_kits`, `bot_of`), the lobby's `pvb.rs` and `play::launch` /
 `play::server_bot`, the match server's `bots::guns` (`GUNS`, `Arms`), `bots::recoil` (`KICKS`),
 `bots/root/` (`bot.rs`: `Bot::pick_kit`, `Bot::new_life`; `setup.rs`: `Bots::with_tiers`) and `game::driven`. Tags as in
 the other notes: PROVEN (code or data read), LIKELY, GUESS.
@@ -19,10 +19,12 @@ the other notes: PROVEN (code or data read), LIKELY, GUESS.
 
 ## 2. The tier: from the player to the match server
 
-- `play::launch` takes the highest `gear_level` of the match's players (a match against bots has one;
-  a party or a room would take its highest member's) and `BotTier::of_gear`: 0-5 → `Low` (bots of
-  level 4-5), 6-10 → `Mid` (9-10), 11-15 → `High` (13-15). The owner's examples: 3 → 4-5, 8 → 9-10,
-  12 → 13-15. The log says "N bots with equipment of level <tier>".
+- A room capped at level 6 always starts its bots with `BotTier::Six`. The first player can be
+  below the cap, and a level 6 player can join the same match later.
+- Elsewhere `play::launch` passes the highest player `gear_level` to `BotTier::of_gear`.
+  Levels 0–5 get `Low` (4–5), 6 gets `Six` (6), 7–10 get `Mid` (9–10), and 11–15 get
+  `High` (13–15). Levels 0–6 share the lower skill build and difficulty bracket. Editing
+  `skill.tiers.4-5` on the bot desk adjusts both lower equipment tiers.
 - `play::server_bot(n, team, role, equipment)` gives each bot its role's three kits of the tier
   (`loadouts::bot_kits`) in its profile (`MatchProfile::from_loadouts`). The equipment is the tier and
   the kit its rusher wears (`BotEquipment`, §3.1): the lobby's setting `SRP_PVB_RUSHER_KIT`.
@@ -35,11 +37,30 @@ the other notes: PROVEN (code or data read), LIKELY, GUESS.
 
 ## 3. The tables
 
-One `RoleGear` a role in each tier (`weapon`, `ammo`, `armour` by slot): the one place to change a
-bot's weapon or armour. Every kit also has its pockets (`loadouts::bot_pockets`: two medkits, two bandages, two bear traps, the radio where a pocket is left; the support has one RGD-5 in place of the traps where a fourth pocket is open). The
-tests check every kit made of them: the slots, the tier's levels (the kit's level is its highest
-item's `match_making_level`, `matchmaking::kit_level`), the ammo fits the weapon, the pockets, the
-carry limit, four different ammo types in a tier, and the ammo at the most.
+Each tier has one `RoleGear` per role. It sets the primary weapon, ammunition and clothing.
+A bot wears its role's outfit across all three kits. Each kit has its own ammunition and carries
+only what fits in the outfit's pockets. The tests check levels, slots, capacity and carry limits.
+
+**Level 6** uses [0.21d example loadouts A and C](../../../srp-021d/docs/notes/lobby_spec.md#73-example-loadouts).
+The Army outfit matches test profile 0. Hunter uses the Spiked gloves from
+[starter preset 3](no-tutorial.md) in place of the example's Scavenger gloves.
+All seven pieces in each outfit appear in the [0.21d item list](../../../srp-021d/crates/survarium/src/v021d/item_params.rs).
+The examples establish that these pieces existed in 0.21d. They give no usage statistics.
+
+| Role | Primary | Outfit | Accessories |
+|---|---|---|---|
+| Flanker | Kiparis | Hunter | Hunter respirator and backpack, Spiked gloves |
+| Camper | SKS | Hunter | Hunter respirator and backpack, Spiked gloves |
+| Rusher | AKM | Renaissance Army | Scavenger respirator, backpack and gloves |
+| Support | AKS-74U | Renaissance Army | Scavenger respirator, backpack and gloves |
+
+Both outfits have a single weight reduction on the torso with upgrades enabled. The Army
+outfit has one pocket for a medkit. Hunter has a second for bandages, which the camper can
+exchange for a grenade depending on the pocket settings. Each pocket holds one item.
+The rusher and camper share an ammunition item, so `BotRole::kit_roles` keeps those two
+primaries on separate bots. Neither the rusher override nor the mask override changes level 6.
+
+**The other three tiers** retain the following kits.
 
 Item levels and masses from the server's game data (`items_dict`, the item configs; PROVEN). A kit's
 mass is what the lobby counts (`Loadout::weight`: ammo `rounds / clip_size × clip_weight`), with a
@@ -79,7 +100,7 @@ side, seeds 1-8) found `9-10=alt,13-15=smg` the best setting (`fighting-record/l
 | `control` (the default) | the old kit: `spas_12` + buckshot (45), `edge_helmet_3`: 21.8 kg | the old kit: `spas_12` + buckshot (60), no helmet: 25.9 kg |
 
 `control` is the old table exactly (what the switch gives when unset); `helmet` changes the helmet alone,
-`slug` the ammo on top of it, `smg` the weapon on top of that. The lowest tier has only its table.
+`slug` the ammo on top of it, `smg` the weapon on top of that. The two lower tiers have only their own tables.
 The flanker's third kit is the rusher's weapon with the flanker's armour (`BotRole::kit_roles`: P90 or
 SR-2M, 200 or 150 rounds at its bags). `fn_p90` and `kriss_vector` are 0.29a3 weapons that come with
 the live patches: the repo's test data (`resources/game-026g`) lacks them, so with that data the
@@ -111,9 +132,9 @@ the SMG). The SMG kits are lighter than the old one: 19.6 against 21.8 kg at 9-1
 at 13-15 (the 2 kg helmet included).
 
 Why these:
-- **Pockets.** A player has one pocket of one unit (`default.player`); the bots need three or four of
-  two (medkits, bandages, traps or a grenade, the radio; one pocket a type, `one-pocket-a-type.md`).
-  `bm_back_1` (+1 pocket, +1 size) in every tier, and `bm_legs_5`, `ren_torso_3`, `bm_torso_4` or
+- **Pockets.** A player starts with one pocket of one unit (`default.player`). Outside level 6,
+  bots have three or four of two (medkits, bandages, traps or a grenade, the radio).
+  These kits have `bm_back_1` (+1 pocket, +1 size) and `bm_legs_5`, `ren_torso_3`, `bm_torso_4` or
   `edge_hunter_torso_1` (+1 pocket each); 13-15: `edge_torso_5` and `ren_legs_5` (+1 pocket each),
   with `bm_back_1` and not `edge_back_5` (+1 size only), which makes a fourth pocket. Four pockets in
   13-15 for every role, and in 9-10 for the rusher (`edge_hunter_torso_1`) and the support
@@ -151,8 +172,7 @@ Why these:
   share the PP-2000's 9x19). 13-15: the SR-3M (compact assault rifle, 14), the AK-12 (15), the VSK-94
   (the sniper category's marksman rifle, 14, automatic), the rusher the FN P90 (§3.1; ported item, not
   in the tests' game data (`resources/game-026g`), so its tests run on the server's).
-- **Ammo of its own.** Each kit's ammo differs from the bot's other kits' (four ammo types in each
-  tier), so a kit picked when one runs out is full.
+- **Ammo of its own.** Each bot has three distinct ammunition types, one per kit.
 
 ## 4. Each kit's ammo, maxed
 

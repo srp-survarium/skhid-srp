@@ -12,8 +12,7 @@ approved the name, level 0 in the low band and every recommendation below (2026-
 
 ## In short (for the owner)
 
-- The card draws a **level band** among those the room allows (a level-15 room 1-5, 6-10 or 11-15;
-  a level-10 room 1-5 or 6-10), each as likely, then **one equipment**: three kits from that band.
+- The card draws one level up to the room cap and deals three kits at that level.
 - **Everyone plays that same equipment**, all three kits, picked in the warm-up as any kit.
 - **Each kit:** one gun in weapon 1's slot (weapon 2's empty), its best ammo (a shotgun buckshot and slugs), a full
   set of armour, medkit, grenade and more pockets; every gun and armour piece with random bonuses,
@@ -59,24 +58,10 @@ each language since 2026-11-22 (the table's `<band>` is no longer in the game's 
 
 ## The band
 
-- **Bands:** low 0-5, mid 6-10, high 11-15, by the item's `match_making_level`: the rooms' own
-  measure of a kit (`loadouts::gear_level`; `item_level` differs from it on the medicines, whose
-  `mm_level` the medicines' table sets). Level 0 is the low band's: the starter items (TT-33,
-  PPSh-41, Mosin carbine) are low-level gear like the rest, and the low band is thin without them
-  (two assault rifles). [my pick; the owner said 1 to 5]
-- **Which bands a room allows:** each band whose top is at most the room's max level. A room of
-  any max level (0) allows all three, as Racket takes such a room for a level-15 one
-  (`racket::Gun::of_room`). A room under level 5 allows none: its card never draws Roulette (left out
-  of the draw, the other shares as they are). Public rooms are 10 or 15 today (`rooms.md`, the two brackets);
-  private rooms have no twists.
-- **Drawn per card,** uniformly among the bands the room allows (the owner: equal unless there is
-  a reason): a level-15 room's Roulette 1-5, 6-10 and 11-15 a third each, a level-10 room's 1-5
-  and 6-10 half each. No reason seen to weigh them otherwise.
-- **The whole equipment from that band:** every gun and armour piece of it. The pockets are the
-  band's or lower (the game has no medkit above `mm_level` 3), a pistol hand's pistols too (none is above 10).
-  The ammo is a gun's highest, whatever its level (the owner: "the ammo type should be highest
-  available"): a kit's level may be over its band by its ammo alone, which no room checks in a
-  match (the rooms' door reads the account's own kits).
+- Each card draws uniformly from the [equipment levels](equipment-levels.md) up to
+  the room cap. An uncapped room allows all three.
+- The kits share one level. Pockets can come from lower levels. The dealer picks
+  the highest compatible ammo that fits the level.
 
 ## What is drawn
 

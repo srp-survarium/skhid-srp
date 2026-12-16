@@ -1,6 +1,7 @@
 package survarium.rooms
 {
     import flash.display.Bitmap;
+    import survarium.Util;
     import flash.display.Sprite;
     import flash.events.MouseEvent;
     import flash.text.TextField;
@@ -34,7 +35,7 @@ package survarium.rooms
         {
             var host:Sprite = look._content;
             ui.label(host,win.say("st_srp_rooms_room") + " " + room.key,23,77,278,23,RoomsLook.LIGHT,"center");
-            var facts:Array = [win.say("st_srp_rooms_level") + " " + room.level];
+            var facts:Array = [win.say("st_srp_rooms_level") + " " + Util.equipmentLevel(room.level)];
             if (!RoomKind.isPrivate(room.kind) && room.level != room.max)
                 facts.push(win.say("st_srp_rooms_max") + " " + win.levelText(room.max));
             ui.label(host,facts.join("   ·   "),23,112,278,17,RoomsLook.GREY,"center");
@@ -62,7 +63,7 @@ package survarium.rooms
             {
                 var to:Object = room.switchTo;
                 look.button(host,win.say("st_srp_rooms_switch_to"),24,y -= 42,273,onSwitch,to);
-                ui.label(host,LocalizationData.format("st_srp_rooms_switch_why",to.max),22,y - 55,278,16,RoomsLook.GOLD,"center");
+                ui.label(host,LocalizationData.format("st_srp_rooms_switch_why",Util.equipmentLevel(to.max)),22,y - 55,278,16,RoomsLook.GOLD,"center");
                 ui.label(host,LocalizationData.format("st_srp_rooms_switch_who",to.name,to.players + " / " + to.size * 2),
                     22,y - 31,278,15,RoomsLook.GREY,"center");
             }
@@ -196,7 +197,7 @@ package survarium.rooms
             _roomHits.push({control:row,name:member.name,place:m,how:LobbyMenu.PLAYER_INFO_BY_ROOM_PLACE,
                 player:m + RoomsWire.MEMBERS_MAX * (int(room.serial) % RoomsWire.KICK_CHECKS)});
             var y:int = int((h - 22) / 2);
-            ui.label(row,String(member.gear),8,y,31,16,member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.GREY,"right");
+            ui.label(row,String(Util.equipmentLevel(member.gear)),8,y,31,16,member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.GREY,"right");
             var left:int = 51;
             if (member.fit != RoomFit.YES)
             {

@@ -582,14 +582,8 @@ fn a_join_offers_the_highest_preset_the_room_allows() {
     );
     // None fits: the refusal as before.
     assert_eq!(offer(11, 2, &levels, true, 1), Offer::None);
-    // The room allows more than the kits: a higher preset that fits.
-    assert_eq!(
-        offer(4, 7, &levels, true, 1),
-        Offer::Higher {
-            preset: 3,
-            level: 6
-        }
-    );
+    // No suggestion when both presets have the same public level.
+    assert_eq!(offer(4, 7, &levels, true, 1), Offer::None);
     assert_eq!(
         offer(4, 15, &levels, true, 1),
         Offer::Higher {

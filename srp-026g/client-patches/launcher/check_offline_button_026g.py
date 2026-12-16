@@ -25,12 +25,11 @@ Checks:
   Windows LoadStringW reads the table of the thread's UI language; under
   Wine, whose SetThreadUILanguage sets nothing, the table of the user's
   locale, whatever the launcher's language is;
-- its click (0x1BD16) starts `"<launcher folder>\\updater_skhid.exe" offline
-  <PLAY's game arguments>` in the launcher's folder (a relay build's
-  arguments without `play`; a folder outside every ANSI code page), closes
-  both handles and quits as PLAY does; when the updater cannot be started,
-  or the launcher's path does not fit, the launcher's box says so and the
-  launcher stays.
+- the click stops the current updater once and keeps the launcher open.
+  After disconnect the launcher accepts the next connection, running
+  updater_skhid.exe offline with PLAY's arguments and the launcher's pipe.
+  The command works with relay builds and non-ANSI folders. Failures keep
+  the launcher open. Only a successful handoff lets it quit.
 """
 from pathlib import Path
 import struct
@@ -66,6 +65,10 @@ for name, count in {'CreateProcessW': 10, 'PostQuitMessage': 1, 'MessageBoxW': 4
 IAT = {0x3B0DC: 'CreateProcessW', 0x3B2D4: 'PostQuitMessage', 0x3B388: 'MessageBoxW', 0x3B1DC: 'GetVersionExW',
        0x3B1E0: 'GetModuleHandleW', 0x3B2DC: 'GetDC', 0x3B040: 'GetTextExtentPoint32W'}
 T.HELPERS[0x12548] = ('control', 8)
+T.HELPERS[0x1B5E9] = ('set_play', 1)
+T.HELPERS[0x15693] = ('start_updater', 1)
+PIPE = r'\\.\pipe\vostok_updater_pipe-Survarium'
+PHASE = 0x4A814
 
 
 class Offline(R.Relay):
@@ -115,6 +118,8 @@ class Offline(R.Relay):
         return 1
 
     def GetModuleFileNameW(self, module, buffer, size):
+        if size == 320:  # config_path, shared with the language harness
+            return super().GetModuleFileNameW(module, buffer, size)
         assert module == 0 and size == 260
         if len(self.path) >= size:      # cut short, as Windows does
             self.u.mem_write(buffer, self.path[:size - 1].encode('utf-16-le') + b'\0\0')
@@ -144,6 +149,14 @@ class Offline(R.Relay):
     def MessageBoxW(self, window, text, title, flags):
         self.log.append(('box', window, self.wide(text), self.wide(title), flags))
         return 1
+
+    def set_play(self, on):
+        self.log.append(('play', self.reg(UC_X86_REG_EDI), on))
+        return 0
+
+    def start_updater(self, launcher):
+        self.log.append(('accept', launcher))
+        return 0
 
     def control(self, *args):
         self.log.append(('control', self.reg(UC_X86_REG_EDI), self.reg(UC_X86_REG_ESI) - self.delta, args))
@@ -298,23 +311,64 @@ def click(data, delta, relay, folder, started=True):
     one = Offline(bytes(patched), delta, folder=folder, started=started)
     one.u.mem_write(FORM, bytes(0x2000))
     one.word(FORM + 4, WINDOW)
+    one.word(FORM + 0xB40, SETTINGS)
+    one.word(T.LAUNCHER + 0x2DC4, FORM)
+    one.word(T.LAUNCHER + 0x2B70, 3)
+    one.word(T.LAUNCHER + 0x2DD4, 6)
     one.log.clear()
     assert one.go(0x1BD16, C.STOP, args=(FORM,)), 'the stack as it was'
+    assert one.go(0x1BD16, C.STOP, args=(FORM,)), 'double click'
+    assert one.log == [('play', FORM, 0), ('refresh', T.LAUNCHER), ('pipe', T.LAUNCHER, 0x1B)], one.log
+    assert one.word(PHASE + delta) == 1
+    one.word(T.LAUNCHER + 0x2DD8, 15)
+    one.word(T.LAUNCHER + 0x2B70, 1)
+    one.log.clear()
+    assert one.go(0x16213, 0x16254, ebx=T.LAUNCHER)
+    assert one.log == [('accept', T.LAUNCHER)], one.log
+    assert one.word(T.LAUNCHER + 0x2DD8) == 0
+    one.word(T.LAUNCHER + 0x2B70, 2)
+    one.u.mem_write(T.FRAME - 0x6FC, (PIPE + '\0').encode('utf-16-le'))
+    one.log.clear()
+    assert one.go(0x15752, 0x15A46, ebx=T.LAUNCHER, ebp=T.FRAME)
+    assert one.reg(UC_X86_REG_EBX) == T.LAUNCHER
     if len(folder) + 1 + len(L.LAUNCHER_NAME) >= 260:
         assert one.log == [('box', WINDOW, CANNOT_START, 'Launcher', 0x10)], one.log
         return 1
-    line = f'"{folder}\\{L.UPDATER_NAME}"{expected}'
+    line = f'"{folder}\\{L.UPDATER_NAME}"{expected} "{PIPE}"'
     start = ('start', 0, line, 0, 0, 0, 0, 0, folder, 68, True)
     if not started:
         assert one.log == [start, ('box', WINDOW, CANNOT_START, 'Launcher', 0x10)], one.log
     else:
-        assert one.log == [start, ('close', 'thread'), ('close', 'process'), ('quit', 0)], one.log
+        assert one.log == [start, ('close', 'thread'), ('close', 'process')], one.log
+        assert one.word(PHASE + delta) == 2 and one.word(T.LAUNCHER + 0x2DD4) == 3
+        one.log.clear()
+        one.word(T.LAUNCHER + 0x2DD8, 15)
+        assert one.go(0x16213, 0x16254, ebx=T.LAUNCHER)
+        assert one.log == [('quit', 0)], one.log
+        # Failed startup instead: resume the ordinary update.
+        one.log.clear()
+        one.word(T.LAUNCHER + 0x2DD8, 0)
+        assert one.go(0x16213, 0x16254, ebx=T.LAUNCHER)
+        assert one.log == [('accept', T.LAUNCHER)] and one.word(PHASE + delta) == 0, one.log
         assert not one.handles
     return 1
 
 
 def check(data, delta):
     count = 0
+    # Pressed before the initial connection, or after the updater was lost.
+    for state, pipe in ((3, 2), (8, 1)):
+        one = Offline(data, delta)
+        one.word(FORM + 0xB40, SETTINGS)
+        one.word(T.LAUNCHER + 0x2DD4, state)
+        one.word(T.LAUNCHER + 0x2B70, pipe)
+        assert one.go(0x1BD16, C.STOP, args=(FORM,))
+        if state == 3:
+            assert one.go(0x15AE6, 0x15AFB, edi=T.LAUNCHER)
+            assert one.log[-1] == ('pipe', T.LAUNCHER, 0x1B)
+        else:
+            assert one.log[-1] == ('accept', T.LAUNCHER)
+        count += 1
     count += made(data, delta)
     count += captions(data, delta)
     long_folder = 'C:\\' + 'd' * 240

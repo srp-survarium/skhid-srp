@@ -26,8 +26,6 @@ package
          squadList.lockIcon.x = 39;
          squadList.border.x = 102;
          squadList.arrow.x = 110;
-         // Keep its data receiver for the mission window, off the stage.
-         if(questList.parent == this) removeChild(questList);
          profileSelector.y = 858;
          profileSelector.selectedTabGlow.alpha = 0;
          stage.addEventListener(Event.RESIZE,alignControls,false,-2);

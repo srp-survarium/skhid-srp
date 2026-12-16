@@ -1,6 +1,7 @@
 package survarium.rooms
 {
     import flash.display.Bitmap;
+    import survarium.Util;
     import flash.display.DisplayObject;
     import flash.display.Sprite;
     import flash.events.MouseEvent;
@@ -170,10 +171,10 @@ package survarium.rooms
         {
             var info:Array = RoomKind.marks(room.kind);
             var level:String = win.say("st_srp_rooms_level") + " ";
-            if (room.level && room.level != room.max && room.name != level + room.level)
-                info.push(level + room.level);
-            if (!RoomKind.isPrivate(room.kind) && room.max && room.name != level + room.max)
-                info.push(win.say("st_srp_rooms_max") + " " + room.max);
+            if (room.level && room.level != room.max && room.name != level + Util.equipmentLevel(room.level))
+                info.push(level + Util.equipmentLevel(room.level));
+            if (!RoomKind.isPrivate(room.kind) && room.max && room.name != level + win.levelText(room.max))
+                info.push(win.say("st_srp_rooms_max") + " " + win.levelText(room.max));
             if (!info.length)
                 info.push(LocalizationData.format("st_srp_pvb_team_size",room.size,room.size));
             return info.join("  ·  ");
@@ -211,7 +212,7 @@ package survarium.rooms
             var row:Sprite = ui.group(_membersBox,x,y);
             var invalid:Boolean = player.fit != RoomFit.YES;
             var nameX:int = invalid ? 57 : 40;
-            ui.label(row,String(player.gear),6,0,26,15,player.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM,"right");
+            ui.label(row,String(Util.equipmentLevel(player.gear)),6,0,26,15,player.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM,"right");
             if (invalid) ui.label(row,"!",34,-1,18,16,RoomsLook.RED,"center");
             var iconW:int = player.squad > 0 ? RoomsLook.SQUAD_ICON_W + 8 : 0;
             var field:TextField = look.text(row,"",nameX,-1,(win.inRoom ? 274 : 362) - nameX - iconW,16,RoomsLook.memberColour(player));

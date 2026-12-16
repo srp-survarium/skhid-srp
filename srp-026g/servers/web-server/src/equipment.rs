@@ -25,6 +25,7 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use session::v026g::Wearers;
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour::{self, Armour, BodyPart, HitType};
 use survarium::v026g::armour_sets::{ArmourSets, Bonus};
 use survarium::v026g::dictionary::{Dictionary, Item};
@@ -302,13 +303,13 @@ fn profile_slot_name(lang: Lang, slot: u8) -> Option<String> {
 /// slots its model takes, an oxygen tank's time and gas filter, the fly-off.
 fn about_html(lang: Lang, params: &ItemParams, armour: &Armour, faction: &str) -> String {
     let mut rows = vec![
-        (lang.t("Level"), params.item_level.to_string()),
+        (lang.t("Level"), params.equipment_level().number().to_string()),
         (lang.t("Faction"), faction.to_owned()),
     ];
-    if params.match_making_level != params.item_level {
+    if EquipmentLevel::from_grade(params.match_making_level) != params.equipment_level() {
         rows.push((
             lang.t("Matchmaking level"),
-            params.match_making_level.to_string(),
+            EquipmentLevel::from_grade(params.match_making_level).number().to_string(),
         ));
     }
     let taken: Vec<String> = params
@@ -436,7 +437,7 @@ fn piece_html(
         key = escape(&item.name),
         slot_word = slot_word(group),
         faction_id = params.faction,
-        level = params.item_level,
+        level = params.equipment_level().number(),
         lower = escape(&name.to_lowercase()),
         weight = params.weight,
         set = escape(&set_key(item, params)),
@@ -532,7 +533,7 @@ pub(crate) fn pieces() -> Vec<(&'static Item, &'static ItemParams, &'static Armo
     rows.sort_by_key(|&(item, params, _, group)| {
         (
             SLOTS.iter().position(|&(slot, _)| slot == group),
-            params.item_level,
+            params.equipment_level().number(),
             item.dict_id,
         )
     });
@@ -565,7 +566,7 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
     factions.dedup();
     let mut levels: Vec<u8> = rows
         .iter()
-        .map(|(_, params, _, _)| params.item_level)
+        .map(|(_, params, _, _)| params.equipment_level().number())
         .collect();
     levels.sort_unstable();
     levels.dedup();

@@ -6,7 +6,7 @@
 //!   premium", "no premium state anywhere should exist", "essentially we
 //!   should just increase numbers premium does"): what it paid, half again
 //!   of a match's rows, every account is paid, by the rates
-//!   (`pay::MONEY_RATES`, `pay::DEFAULT_EXPERIENCE_RATE`,
+//!   (`pay::DEFAULT_MONEY_RATE`, `pay::DEFAULT_EXPERIENCE_RATE`,
 //!   `pay::DEFAULT_REPUTATION_RATE`); nothing sells, gives or shows premium
 //!   time (`docs/notes/premium.md`).
 //! - **The shop offers no bundle** (the owner, 2026-12-04: "we need to also

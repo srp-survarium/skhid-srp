@@ -112,8 +112,8 @@ package survarium.controls
             nameColor = Colors.PREMIUM;
          }
          this.textName.textField.textColor = nameColor;
-         this.textLevel.text = item.itemLevel.toString();
-         this.textLevel.visible = item.itemLevel > 0;
+         this.textLevel.text = item.equipmentLevel.toString();
+         this.textLevel.visible = item.equipmentLevel > 0;
          this.sellerIcon.visible = Boolean(item.sellerIcon);
          if(this.sellerIcon.numChildren)
          {

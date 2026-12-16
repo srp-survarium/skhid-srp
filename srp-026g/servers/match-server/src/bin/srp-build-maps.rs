@@ -173,15 +173,29 @@ fn main() -> ExitCode {
     }
 }
 
+fn project_from_file(name: &str) -> Option<String> {
+    // The folder may itself contain underscores and a weather suffix.
+    let stem = name.strip_suffix(".mapdata")?;
+    let (prefix, mode) = stem.rsplit_once('_')?;
+    let (level, weather) = prefix.rsplit_once('_')?;
+    Some(format!("{level}/{weather}_{mode}"))
+}
+
+#[test]
+fn discover_versioned_and_stock_projects() {
+    for project in ["level_03/day_2", "v011w_level_03_evn/evening_4", "v011w_level_03_rain/rain_2"] {
+        let file = mapdata::format::file_name(project);
+        assert_eq!(project_from_file(&file).as_deref(), Some(project));
+    }
+    assert_eq!(project_from_file("bot-routes.json"), None);
+}
+
 fn projects_in(dir: &Path) -> Result<Vec<String>, String> {
     let mut projects: Vec<String> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|entry| {
             let name = entry.ok()?.file_name().into_string().ok()?;
-            let stem = name.strip_suffix(".mapdata")?;
-            // `level_01_day_4` -> `level_01/day_4`: the level is the first two parts.
-            let cut = stem.match_indices('_').nth(1)?.0;
-            Some(format!("{}/{}", &stem[..cut], &stem[cut + 1..]))
+            project_from_file(&name)
         })
         .collect();
     projects.sort();

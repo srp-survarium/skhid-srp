@@ -63,10 +63,9 @@ The rules the code and the tests follow. Code: `crates/session/src/v026g/rewards
   any screen shown in the last two hours); the account finished the match (its place in the
   report is `Standing::Finished`: in the match at its end); the account used no card for it
   yet; the item is a drop card of the account with a count above 0; the roll gives an item.
-  Then one roll of `drop_card_drop` at the match's level (against bots, item levels 12, 13 and 14 at 40 %, 40 % and 20 % whatever its level: `pvb::drop_weights`, `SRP_PVB_DROP_LEVELS`), at full condition, as before; a
-  camouflage or decal the account already has is never given; with every one owned
-  the roll gives gear (`drops::COSMETIC_CATEGORIES`, the owner's of 2026-10-31 and 2026-11-04;
-  match drops too).
+  The card uses the [same odds as the match reward](equipment-levels.md), based on
+  the player's equipment level at entry. Owned cosmetics are excluded. Once all eligible
+  cosmetics are owned, the card gives gear.
 - **A room with a PIN's match** (the owner's of 2026-10-20: it pays nothing,
   `rooms.md`): no card for it, refused for everyone and logged as "private match".
 - **A player who leaves early** (or whose game never got in) cannot use a card on that match:

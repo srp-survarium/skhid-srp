@@ -618,9 +618,10 @@ mod tests {
     #[test]
     fn each_tier_starts_at_its_skill_and_stays_in_its_bracket() {
         let tuning = SkillTuning::default();
-        // The owner's brackets (A244, 2026-11-01): 0-5 0.0-0.6 from 0.3, 6-10 0.2-0.8 from 0.5, 11-15 0.3-0.9 from 0.6.
+        // Level 6 shares the lower bracket, including its floor and ceiling.
         for (tier, start, floor, ceiling) in [
             (BotTier::Low, 0.3, 0.0, 0.6),
+            (BotTier::Six, 0.3, 0.0, 0.6),
             (BotTier::Mid, 0.5, 0.2, 0.8),
             (BotTier::High, 0.6, 0.3, 0.9),
         ] {
@@ -671,10 +672,10 @@ mod tests {
         assert_eq!(file.of_tier(BotTier::Mid).start, 0.8);
         assert_eq!(file.of_tier(BotTier::Low).start, file.start);
         // A ceiling over the scale's top is held to it, a start over its ceiling to the ceiling.
-        use super::super::tuning::TierSkill;
+        use super::super::tuning::{SkillBracket, TierSkill};
         let wide = SkillTuning {
             max: 0.7,
-            tiers: [(BotTier::High, TierSkill { start: 0.85, min: 0.3, max: 0.9 })].into_iter().collect(),
+            tiers: [(SkillBracket::High, TierSkill { start: 0.85, min: 0.3, max: 0.9 })].into_iter().collect(),
             ..SkillTuning::default()
         };
         assert_eq!(wide.of_tier(BotTier::High), TierSkill { start: 0.7, min: 0.3, max: 0.7 });

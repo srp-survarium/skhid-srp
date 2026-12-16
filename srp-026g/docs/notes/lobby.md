@@ -87,7 +87,7 @@ The transport layer itself (UDP header, acks, ordering) is not covered here; see
 | 0xA6 | inline 0x2750C0 | admin text clear | — | NEW |
 | 0xA7 | inline 0x274F95 | `u32, str, u16`, read and ignored | — | NEW (no effect) |
 | 0xA8 | inline 0x274FF8 → 0x28A400 | premium discount store / post reward | — | NEW |
-| 0xA9 | inline 0x274FBA → 0x28AB20 | premium discount | — | NEW |
+| 0xA9 | inline 0x274FBA → 0x28AB20 | premium discount; srp never sends it. srp's scope reticles use the id instead (`reticle-choice.md`), and patch `reticle` takes them before the jump table (0x274A39), so the case never runs on them | — | NEW |
 | 0xAA | inline 0x2750EB | forced sign-out to login, shows `st_login_menu_status_sign_in_already_online` | — | NEW |
 
 GONE from 0.21d: 0x36 07 (had no handler anyway), 0x37 ping answer (unless 0xA7), messaging 0xCA sign-in reply, the 0x36 01 / 0x36 02 split.
@@ -376,14 +376,14 @@ Code: `push.rs` `matches_now` / `join_answer` / `JoinCode`, `dispatch.rs` `reser
 
 Requests (`request_players_range(start, count)`, `int` arguments, as §2.16.1):
 
-- `start == 2 050 000 000` (`PVB_STATUS_START`), `count` 32: the status, asked when the panel opens.
+- `start == 2 050 000 000` (`PVB_STATUS_START`), `count` 100 requests the status when the panel opens.
 - `start == 2 051 000 000 + size × 1000 + map_id` (`PVB_CHOOSE_BASE`; up to 2 051 999 999, `PVB_CHOOSE_LAST`), `count` 1: the choice of `size` players a side on the `maps_dict` id `map_id`.
 - Both are reserved starts (§2.16.1): an srp without the mode answers neither, and the movie takes no answer within 6 s as "not offered".
 
 Reply to the status: one `91`, both numbers 0 in every row, at most `count` rows (the header always):
 
 - row 0, `place = 2 050 000 000`: `B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default map>;<running>;<max matches>`, `sizes` joined by `.`. Example: `B1;0;3;5;6.8.10;8;61;2;5` (allowed; the player's equipment level 3 of at most 5; sizes 6, 8, 10, 8 first; Rudnya batteries first; 2 bot matches of at most 5).
-- row `i` from 1, `place = 2 050 000 000 + i`: a map offered, `<map_id>;<level>;<mode>;<free>`. `free` is how many more matches against bots may start now (0: none, the map's slot is busy); with the mode off it is 0. The maps are the server's own list (16: the day of each level 1 to 8 in batteries, mode 2, and in Team Deathmatch, mode 4; never London, a timed battery or another weather): the movie shows only these.
+- Map rows start at `i = 1`, with `place = 2 050 000 000 + i` and `<map_id>;<level>;<mode>;<free>[;<weather>]`. `free` is how many more matches against bots may start now, zero with the mode off. Day (1) omits the last field. The movie labels the other choices with the same weather names as rooms. It keeps the weather when switching modes if available, then falls back to the first weather on the same level. Requests for up to 32 rows retain the original daytime list for older movies.
 
 Reply to a choice: one `91` with one row at the start asked:
 

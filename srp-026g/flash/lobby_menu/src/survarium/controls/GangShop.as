@@ -202,7 +202,7 @@ package survarium.controls
             {
                this._items[seller] = [];
             }
-            var lvlTip:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.itemLevel.toString(),"gray") : "";
+            var lvlTip:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.equipmentLevel.toString(),"gray") : "";
             var tipStr:String = item.name + "\n" + (item.category == ItemCategory.VOUCHERS ? "" : "") + ((item.rank) ? Util.styledChar(LocalizationData.getName("modified") + "\n","green") : "") + ((item.ammoText) ? LocalizationData.getName("ammo") + ":\n" + item.ammoText : "") + ((lvlTip) ? Util.styledChar(" \n","small") + lvlTip : "");
             item.tipText = tipStr;
             trace("setupShopItem::",p[i].dictId,item.name,"lockLabel::",this._names[seller][item.sellerLevel],"level::",seller,item.sellerLevel,"sc:",item.superCategory,"faction:",p[i].faction_id,p[i].seller,"mods::",item.modifiers,"cost::",p[i].cost,"cat",item.category);

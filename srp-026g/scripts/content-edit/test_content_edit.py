@@ -228,6 +228,21 @@ class MapEditorEdits(unittest.TestCase):
         now = {p: (t, v) for p, t, v in ce.walk(data) if p.startswith(('/damage_protection', '/activity_time_sec'))}
         self.assertEqual(now, was)
 
+    def test_add_value_indexed_takes_lists_as_indexed_tables(self):
+        """A scope's data/srp_reticle (scope-reticles-1): with "indexed", a list is an indexed table (of
+        named tables, of floats), including the colour triples."""
+        data = fixture()
+        reticle = {'patterns': [{'name': 'dot', 'model': 'weapons/reticles_069/dot'}], 'sizes': [1.0, 0.8, 0.6, 0.4],
+                 'colours': [{'name': 'red', 'rgb': [1.0, 0.0, 0.0]}]}
+        ce.add_value(data, '', 'srp_reticle', ce.as_table(reticle))
+        rows = {p: (t, v) for p, t, v in ce.walk(data)}
+        self.assertEqual(rows['/srp_reticle/sizes'][0], ce.T_INDEXED)
+        self.assertEqual(ce.rec(data, ce.find(data, 'srp_reticle/sizes'))[4], 4)
+        self.assertTrue(ce.same(value(data, 'srp_reticle/sizes[1]'), 0.8))
+        self.assertEqual(value(data, 'srp_reticle/patterns[0]/model'), 'weapons/reticles_069/dot')
+        self.assertEqual(rows['/srp_reticle/colours[0]/rgb'][0], ce.T_INDEXED)
+        self.assertEqual(value(data, 'srp_reticle/colours[0]/rgb[0]'), 1.0)
+
     def test_modifier_retarget_by_its_path(self):
         """A modification's modifiers differ only in their `path`: `where` takes a path in the entry."""
         def modifier(key):
@@ -881,6 +896,34 @@ class OtherTables(unittest.TestCase):
                 ce.armour_card(torso(arms, lines))
 
 
+    def test_vest_card_edits_cover_exactly_the_vests_with_distinct_zones(self):
+        folder = Path(__file__).parent
+        _, _, rows = ce.read_stats(str(folder / 'armor.tsv'))
+        edits = json.loads((folder / 'armour-zones-1.json').read_text())
+        vests = {f'gameplay/items/armour/{name}.options': row for name, row in rows.items()
+                 if name.startswith('torso/') and len({row['armor'], row['back'], row['arms']}) > 1}
+        self.assertCountEqual([e['file'] for e in edits['set_entry']], vests.keys())
+        self.assertCountEqual([e['files'] for e in edits['add_entry']
+                               if e['files'].startswith('gameplay/items/armour/torso/')],
+                              list(vests) * 2)
+        for edit in edits['set_entry']:
+            path = edit['file']
+            with self.subTest(path=path):
+                row = vests[path]
+                zones = {'front': row['armor'], 'back': row['back'],
+                         'left_forearm': row['arms'], 'right_forearm': row['arms']}
+                vest = config({'hit_params': {k: {'hit_types': {'ranged': {'armor': float(v)}}}
+                                              for k, v in zones.items()},
+                               'parameters': {'weight': float(row['weight'])},
+                               'ui_desc': {'props_list': [{'prop_id': 6, 'prop_value': '0'}]}})
+                ce.set_entry(vest, edit['list'], edit['where'], edit['from'], edit['to'])
+                for add in edits['add_entry']:
+                    if add['files'] == path:
+                        ce.add_entry(vest, add['list'], add['after'], add['like'], add['values'])
+                card = ce.armour_card(vest)
+                self.assertEqual([card[p] for p in (194, 195, 196)],
+                                 [str(round(100 * float(row[k]))) for k in ('armor', 'back', 'arms')])
+
     def test_an_armour_rows_built_ins_are_kept_in_the_columns_order(self):
         """The card lists them as the config does: ammo bags first, as every piece has them."""
         category = ce.STATS['armor']
@@ -926,7 +969,7 @@ class OtherTables(unittest.TestCase):
         ce.stats_write(category, columns, rows, files, 't')
         self.assertEqual(ce.items_of(files['a/gun.options'], 'default_modifications'), [2064])
 
-    def test_a_row_that_takes_a_bonus_out_and_puts_two_in_reads_back(self):
+    def test_two_bonuses_read_back_with_or_without_an_existing_list(self):
         columns = list(ce.STATS['armor']['columns'])
         cells = {'weight': '3', 'stamina_regen': '1103', 'experience': '1240'}
         with tempfile.TemporaryDirectory() as folder:
@@ -934,14 +977,17 @@ class OtherTables(unittest.TestCase):
             path = root / 'live/gameplay/items/armour/torso/t.options'
             path.parent.mkdir(parents=True)
             path.write_bytes(bytes(config({'parameters': {'weight': 3.0}, 'default_modifications': [1030]})))
-            (root / 'armor.tsv').write_text('armor\t' + '\t'.join(columns) + '\ntorso/t\t' +
-                                            '\t'.join(cells.get(c, '') for c in columns) + '\n')
+            path.with_name('bare.options').write_bytes(bytes(config({'parameters': {'weight': 3.0}})))
+            values = '\t'.join(cells.get(c, '') for c in columns)
+            (root / 'armor.tsv').write_text('armor\t' + '\t'.join(columns) +
+                                            f'\ntorso/t\t{values}\ntorso/bare\t{values}\n')
             result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()), str(root / 'armor.tsv'),
                                      str(root / 'live'), str(root / 'out')], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('0 unexpected differences', result.stdout)
-            out = bytearray((root / 'out/gameplay/items/armour/torso/t.options').read_bytes())
-            self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
+            for name in ('t', 'bare'):
+                out = bytearray((root / f'out/gameplay/items/armour/torso/{name}.options').read_bytes())
+                self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
 
     def test_masks_one_character_apart_differ(self):
         """A mask cell is text: a helmet's 40 characters with leading zeros fit a float, whose

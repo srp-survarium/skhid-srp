@@ -7,6 +7,13 @@ package survarium
    
    public class Util
    {
+      // The native kit and prices still use item grades. Only equipment
+      // uses this scale. Faction, player, skill and map levels are separate.
+      public static function equipmentLevel(grade:int) : int
+      {
+         return grade <= 6 ? 1 : (grade <= 10 ? 2 : 3);
+      }
+
       
       private static const decimalPlaces:Array = [["","I","II","III","IV","V","VI","VII","VIII","IX"],["","X","XX","XXX","XL","L","LX","LXX","LXXX","XC"],["","C","CC","CCC","CD","D","DC","DCC","DCCC","CM"],["","M","MM","MMM"]];
       

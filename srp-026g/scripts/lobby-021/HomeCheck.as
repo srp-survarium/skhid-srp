@@ -350,7 +350,7 @@ package
                check(bar.right_corner.getChildByName("bridge_top_panel") && bar.left_corner.getChildByName("bridge_top_panel"),"native top connectors");
                var faction:Object = bar.getChildByName("missions");
                check(faction.getChildByName("factionRank").text == "IV  VETERAN","rank title");
-               check(!game.questList.stage && !containsLabel(faction as DisplayObject,"Missions"),"no mission overlay or caption");
+               check(!find(game as DisplayObject,"SrvQuestsPanel") && !containsLabel(faction as DisplayObject,"Missions"),"no mission overlay or caption");
                check(faction.getChildByName("factionPoints").text == "357 / 850","rank points");
                check(!foot.background.mask && !foot.background.mouseEnabled,"continuous click-through chat strip");
                check(!bar.right_corner.getChildByName("btn_premium") && !bar.right_corner.getChildByName("txPremium"),"no premium");

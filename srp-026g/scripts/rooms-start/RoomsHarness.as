@@ -163,7 +163,7 @@ package
          checkStandingBots(7, 9);
          checkStandingBots(11, 5);
          // Out of the room: the list. A private room of max level 0 (the server's for it) and an
-         // open room of max level 5; the private one chosen (the first). Then an open room alone
+         // open room of max level 1; the private one chosen (the first). Then an open room alone
          // under the same key, chosen too.
          tell(["S1;N;0;0;0"]);
          checkList("list, private chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;1;Alice;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
@@ -480,7 +480,7 @@ package
             // two mixed rooms, the longest players and free places a row shows: "11 (+5) / 16", 13 open).
             tell(["S1;N;0;0;0"]);
             tell(["S1;L;5;0","1001;15;0;10;20;2;754;61;0;Bob;0;0","1002;15;15;10;3;3;12;62;0;Carol;0;17","1003;10;0;10;5;0;0;63;1;Erin;0;15",
-               "1004;14;15;8;11;2;905;61;0;Level 15;5;0","1005;9;10;8;3;3;11;62;0;Level 10;7;13"]);
+               "1004;14;15;8;11;2;905;61;0;Level 3;5;0","1005;9;10;8;3;3;11;62;0;Level 2;7;13"]);
             misses = misses.concat(overlaps(language + ", list"));
             // A full room's queue, ours: its Join is Leave queue.
             tell(["S1;L;1;0","1001;2;15;8;16;0;0;0;0;Bob;0;0"]);
@@ -782,6 +782,8 @@ package
             failures.push("in squad: the top bar: " + err);
             return;
          }
+         if(panel.right_corner.btnShowDailyMessage.visible)
+            failures.push("daily progress strip still visible");
          var btn:* = panel.playBtn;
          btn.label = "PLAY";
          btn.validateNow();
@@ -904,12 +906,13 @@ package
          var names:Array = [["S1","R",1008,2,15,8,30,voting ? 3 : 2,124,0,8,humans,1008,0,0,1,0,bots,4].join(";")];
          if(voting)
          {
-            var maps:Array = [61,67,73,79,86,92,98,104];
+            var maps:Array = [219,67,73,79,86,92,98,104];
             var pool:Array = ["S1;M;8;0"];
             for(var c:int = 0; c < maps.length; c++)
             {
-               pool.push([c,maps[c],c + 1,1,2,0,c < 4 ? 1 : 0].join(";"));
-               names.push(["C",c,maps[c],0,0,2].join(";"));
+               var mode:int = c == 0 ? 6 : 2;
+               pool.push([c,maps[c],c + 1,1,mode,0,c < 4 ? 1 : 0].join(";"));
+               names.push(["C",c,maps[c],0,0,mode].join(";"));
             }
             tell(pool);
          }
@@ -931,6 +934,10 @@ package
                var expected:String = int(tile.name) < 4 ? "WITH BOTS" : "PvP";
                if(!labels.some(function(t:*, ... rest):Boolean { return t.text == expected; }))
                   failures.push("mixed vote card " + tile.name + " missing " + expected);
+               if(int(tile.name) == 0 && !labels.some(function(t:*, ... rest):Boolean {
+                  return t.text == "PROTECTIVE DEVICE: BLACKOUT";
+               }))
+                  failures.push("mixed vote missing the Blackout bot card");
             }
             if(cards.length == 8 && cards[4].y >= cards[0].y)
                failures.push("mixed vote must put PvP maps above bot maps");
@@ -983,23 +990,23 @@ package
       private function checkPlayOffer():void
       {
          playOffer("Play would queue, gear over a lower room", "S1;O;1002;2;2;10;15;10;1", "Queue",
-            "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.");
+            "Your gear 3 is over the room's max level 2. Loadout 2 is level 2.");
          playOffer("Play would queue, a higher room", "S1;O;1003;1;2;14;5;15;1", "Queue",
-            "Room max level 15, your gear 5. Loadout 2 is level 14.");
+            "Room max level 3, your gear 1. Loadout 2 is level 3.");
          playOffer("Play would enter an empty room, lower gear", "S1;O;1002;2;2;10;15;10;2;7", "Enter empty room",
-            "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.");
+            "Your gear 3 is over the room's max level 2. Loadout 2 is level 2.");
          playOffer("Play would enter an empty room, full higher room", "S1;O;1003;1;2;14;5;15;3;16", "Enter empty room",
-            "Room max level 15, your gear 5. Loadout 2 is level 14.", null, "Switch and queue");
+            "Room max level 3, your gear 1. Loadout 2 is level 3.", null, "Switch and queue");
          playOffer("No saved loadout fits", "S1;O;1002;4;0;0;15;5;3;16", "Enter empty room",
-            "Your gear is level 15. You can change it in the lobby for a room capped at level 5.", null, "Lobby");
+            "Your gear is level 3. You can change it in the lobby for a room capped at level 1.", null, "Lobby");
          playOffer("Play into its room", "S1;O;1002;1;2;8;5;10;0", "Enter anyway",
-            "Room max level 10, your gear 5. Loadout 2 is level 8.");
+            "Room max level 2, your gear 1. Loadout 2 is level 2.");
          // A full room's Queue (the owner's of 2026-11-01): Join's offer, its first button "Queue"
          // (the queue as it is) for a higher loadout, "Exit" for gear over the max.
          playOffer("Queue of a full room, a higher loadout", "S1;O;1001;1;2;15;10;15;0", "Queue",
-            "Room max level 15, your gear 10. Loadout 2 is level 15.", "1001;2;15;8;16;0;0;0;0;QueueDemo01;0;0");
+            "Room max level 3, your gear 2. Loadout 2 is level 3.", "1001;2;15;8;16;0;0;0;0;QueueDemo01;0;0");
          playOffer("Queue of a full room, gear over its max", "S1;O;1001;2;2;10;15;10;0", "Exit",
-            "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.", "1001;2;10;8;16;0;0;0;0;QueueDemo01;0;0");
+            "Your gear 3 is over the room's max level 2. Loadout 2 is level 2.", "1001;2;10;8;16;0;0;0;0;QueueDemo01;0;0");
       }
 
       // Play pressed, or (`full`, a full room's list row) that room's Queue in the list; then the
@@ -1194,7 +1201,6 @@ package
             var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
             var lobby:Object = loader.content;
             lobby.squadList = new (domain.getDefinition("survarium.friends.SquadList") as Class)();
-            lobby.questList = new (domain.getDefinition("survarium.quest.QuestList") as Class)();
             lobby.chat = null;
             var room:Sprite = new Sprite();
             var history:Sprite = new Sprite();
@@ -1203,8 +1209,9 @@ package
             for(var i:int = 0; i < 3; i++)
             {
                lobby.addChild(lobby.squadList);
-               lobby.addChild(lobby.questList);
                lobby.layerRoomsWindow(room);
+               if(lobby.getChildIndex(lobby.squadList) >= lobby.getChildIndex(room))
+                  failures.push("Squad covered the room");
                if(lobby.getChildIndex(history) <= lobby.getChildIndex(room))
                   failures.push("History opened last was covered by a room frame");
             }
@@ -1326,7 +1333,7 @@ package
          });
          var hasMax:Function = function(row:Array):Boolean
          {
-            return row.indexOf("Any") >= 0 || row.indexOf("0") >= 0 || row.indexOf("5") >= 0;
+            return row[2] == "Any" || row[2] == "1";
          };
          var pinRow:Array = pinName != null ? rowOf(texts,pinName) : [];
          var openRow:Array = rowOf(texts,openName);
@@ -1546,7 +1553,7 @@ package
       {
          if(createText("With bots") == null)
             failures.push("create: no With bots with no bots' map");
-         tell(["S1;M;2;0;6.8.10;8", "0;61;1;1;2;0;1", "1;117;2;1;4;0;0"]);
+         tell(["S1;M;2;0;6.8.10;8", "0;219;1;1;6;0;1", "1;120;2;1;4;0;0"]);
          var toggle:Object = createText("With bots");
          if(toggle == null)
          {
@@ -1557,6 +1564,9 @@ package
          toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
          // Team Deathmatch's row and level 2's map: the bots play neither.
          createGreyed("create, with bots", 2, "1 / 1");
+         var blackout:Object = createText("Protective device: blackout");
+         if(blackout == null || blackout.parent.alpha < 1)
+            failures.push("create, with bots: Blackout must be selectable");
          var sizes:Array = ["6 vs 6", "8 vs 8", "10 vs 10"].filter(function(s:String, i:int, a:Array):Boolean
          {
             return createText(s) != null;
@@ -1568,7 +1578,7 @@ package
          // With bots the PIN may stay empty (the owner's of 2026-12-07): Create on with none, off
          // with a PIN of fewer than 4 digits, on with 4.
          typePin("");
-         createShows("create, with bots, no PIN", true);
+         createShows("create, Blackout with bots, no PIN", true);
          typePin("12");
          createShows("create, with bots, short PIN", false);
          typePin("1234");
