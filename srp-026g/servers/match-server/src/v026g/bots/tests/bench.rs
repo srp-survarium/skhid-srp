@@ -319,6 +319,28 @@ impl BenchEvents {
             })
             .collect();
         self.line(serde_json::json!({"t": clock, "w": each}));
+        // Research: each unit as the HUD shows it ([owner, [ring team, thousandths], team 0 inside, team 1 inside]), the
+        // scores, and each team's plan ([`super::research_plan::ResearchPlan::slots`] a unit). The plan's study reads them.
+        if let Some(shown) = game.research.as_ref().map(super::standin_research::ResearchRule::shown) {
+            let units: Vec<serde_json::Value> = shown
+                .units
+                .iter()
+                .map(|unit| {
+                    serde_json::json!([
+                        unit.owner,
+                        unit.ring.map(|ring| [u32::from(ring.team), u32::from(ring.permille)]),
+                        unit.own_inside(0).count_ones(),
+                        unit.own_inside(1).count_ones(),
+                    ])
+                })
+                .collect();
+            let plans: Vec<Vec<u32>> = bots
+                .teams
+                .iter()
+                .map(|team| (0..shown.units.len()).map(|unit| team.knowledge.orders.research.slots(unit)).collect())
+                .collect();
+            self.line(serde_json::json!({"t": clock, "research": {"units": units, "scores": shown.scores, "plan": plans}}));
+        }
     }
 }
 
