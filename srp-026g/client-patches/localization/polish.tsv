@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis nie jest jeszcze dostępny.
 st_srp_equipment069_snow_20_torso_7_name	Kamizelka kuloodporna "Śnieg-20"
 st_srp_face	Twarz
 st_srp_face_card	Twarz %1$s
+st_srp_form_ak74_tactical_carbine	Zmień na karabinek
+st_srp_form_ak74_tactical_carbine_back	Przywróć długą wersję
 st_srp_form_edge_helmet_5_closed	Zamknij przyłbicę
 st_srp_form_edge_helmet_5_closed_back	Otwórz przyłbicę
 st_srp_form_rpd_bipod	Zamontuj dwójnóg
@@ -4907,6 +4909,10 @@ st_srp_weapon_view_red_dot	Kolimator
 st_srp_weapon_view_scope	Luneta
 st_srp_weapon_with_kit	Z zestawem
 st_srp_weapon_with_kit_skills	Z zestawem i umiejętnościami
+st_srp_weaponstk2_ak74_tactical_carbine_desc	Zmodernizowany AK-74 z krótką lufą, szynami i składaną na bok kolbą szkieletową, amunicja: 5,45x39. Ogień pojedynczy i ciągły.
+st_srp_weaponstk2_ak74_tactical_carbine_name	AK-74 Taktyczny karabinek
+st_srp_weaponstk2_ak74_tactical_desc	Zmodernizowany AK-74 z szynami, kolbą teleskopową i długą lufą, amunicja: 5,45x39. Ogień pojedynczy i ciągły.
+st_srp_weaponstk2_ak74_tactical_name	AK-74 Taktyczny
 st_srp_wear_set	Załóż cały zestaw
 st_srp_weather_before_rain	przed deszczem
 st_srp_weather_day	dzień

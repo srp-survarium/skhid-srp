@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis još nije dostupan.
 st_srp_equipment069_snow_20_torso_7_name	Pancir Sneg-20
 st_srp_face	Lice
 st_srp_face_card	Lice %1$s
+st_srp_form_ak74_tactical_carbine	Pređi na karabin
+st_srp_form_ak74_tactical_carbine_back	Vrati dugu verziju
 st_srp_form_edge_helmet_5_closed	Spusti vizir
 st_srp_form_edge_helmet_5_closed_back	Podigni vizir
 st_srp_form_rpd_bipod	Postavi dvonožac
@@ -4907,6 +4909,10 @@ st_srp_weapon_view_red_dot	Kolimator
 st_srp_weapon_view_scope	Optika
 st_srp_weapon_with_kit	Sa kompletom
 st_srp_weapon_with_kit_skills	Sa kompletom i veštinama
+st_srp_weaponstk2_ak74_tactical_carbine_desc	Modernizovani AK-74 sa kratkom cevi, šinama i bočno preklopnim skeletnim kundakom, municija 5,45x39. Podržava pojedinačnu i automatsku paljbu.
+st_srp_weaponstk2_ak74_tactical_carbine_name	AK-74 Taktički karabin
+st_srp_weaponstk2_ak74_tactical_desc	Modernizovani AK-74 sa šinama, teleskopskim kundakom i dugom cevi, municija 5,45x39. Podržava pojedinačnu i automatsku paljbu.
+st_srp_weaponstk2_ak74_tactical_name	AK-74 Taktički
 st_srp_wear_set	Obuci ceo komplet
 st_srp_weather_before_rain	pred kišu
 st_srp_weather_day	dan

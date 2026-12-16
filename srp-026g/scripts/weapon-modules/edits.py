@@ -31,14 +31,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-def compatible(record, items, ids, taken):
-    """The items_compatibility rows: (weapon dict id, item dict id) of every muzzle and grip fit."""
+def module_ids(kinds):
     modules = {}
     for line in (HERE / 'ids.tsv').read_text().splitlines():
         if line and not line.startswith('#'):
             module, dict_id, kind, _ = line.split('\t')
-            if kind in ('muzzle', 'grip'):
+            if kind in kinds:
                 modules[module] = int(dict_id)
+    return modules
+
+
+def compatible(record, items, ids, taken):
+    """The items_compatibility rows: (weapon dict id, item dict id) of every muzzle and grip fit."""
+    modules = module_ids(('muzzle', 'grip'))
     assert set(items) == set(record['items']), 'the record is not of every gun of items.tsv (a quick build?)'
     pairs = set()
     for item, (_, donor) in record['items'].items():
@@ -64,9 +69,26 @@ def listed_record():
     return Path(common).parent / 'private/content-packs' / f'weapon-modules-{version}.modules-069d.json'
 
 
+def check_tactical(record):
+    """The STK2 forms get their own compatibility rows after the 0.69d0 port."""
+    plan = json.loads((HERE.parent / 'content-edit/weapons-stk2-items-1.json').read_text())
+    items = {op['values']['name']: op['values']['dict_id'] for op in plan['add_entry']}
+    modules = module_ids(('scope', 'muzzle', 'grip'))
+    expected = set()
+    for name, item in items.items():
+        fits = record['guns'][name]['plan']['fits']
+        choices = {modules[f['module']] for f in fits}
+        expected.update((item, choice) for choice in choices | {217, 331})
+    actual = [(row['value']['first_item'], row['value']['second_item']) for row in plan['add_value']]
+    if sorted(actual) != sorted(expected):
+        sys.exit('weapons-stk2-items-1.json must include each module and both ammo items once per form')
+    print(f'weapons-stk2-items-1.json: {len(actual)} compatibility rows')
+
+
 def check(record_path):
     """weapon-modules-fits-1.json is the record's fits: its rows, weapon by the record's own dict ids."""
     record = json.loads(record_path.read_text())
+    check_tactical(record)
     items = [line.split('	')[0] for line in (HERE.parent / 'remodel-069/items.tsv').read_text().splitlines()
              if line and not line.startswith('#')]
     ids = {item: dict_id for item, (dict_id, _) in record['items'].items()}

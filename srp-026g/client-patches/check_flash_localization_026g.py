@@ -7,6 +7,7 @@ content compile maps every st_srp_ key of the movie's prefix to itself for it
 dictionaries and of its movie's prefix; no other movie may name one (it is not given srp's texts).
 A movie's tables (`<movie>/tables/**.tsv`, compiled into it) name keys too: a cell that is one.
 """
+import csv
 from pathlib import Path
 import re
 
@@ -28,6 +29,19 @@ def audit_flash(root, keys):
         movie = path.relative_to(root).parts[0]
         for match in key.finditer(source):
             where = f'{path.relative_to(root)}:{source.count(chr(10), 0, match.start()) + 1}'
+            # InventoryList builds both labels from the other form's item name.
+            if (movie == 'lobby_menu' and match[1] == 'st_srp_form_'
+                    and source[match.end():].lstrip().startswith('+ form +')):
+                with (root.parent / 'scripts/content-edit/items.tsv').open(encoding='utf-8') as items:
+                    rows = csv.DictReader((line for line in items if not line.startswith('#')), delimiter='\t')
+                    for row in rows:
+                        if row['form']:
+                            for suffix in ('', '_back'):
+                                label = match[1] + row['name'] + suffix
+                                if label not in keys:
+                                    issues.append(f'{where}: {label} is not in the dictionaries')
+                                used.add(label)
+                continue
             if movie not in FLASH_MOVIES:
                 issues.append(f'{where}: {match[1]}: the {movie} movie is not given srp\'s texts')
             elif not match[1].startswith(FLASH_MOVIES[movie]):

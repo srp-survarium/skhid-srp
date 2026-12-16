@@ -246,6 +246,19 @@ class LocalizationTests(unittest.TestCase):
         for other in ('lobby_menu', 'login_menu', 'hud'):
             (self.root / 'flash' / other / 'src').mkdir(parents=True, exist_ok=True)
 
+    def test_flash_checks_both_labels_of_each_form(self):
+        self.flash_fixture('lobby_menu', 'return "st_srp_form_" + form + (other ? "_back" : "");')
+        items = self.root / 'scripts/content-edit/items.tsv'
+        items.parent.mkdir(parents=True)
+        items.write_text('name\tform\nnormal\t\nshort\tnormal\n')
+        keys = {'st_srp_form_short'}
+        result = audit_flash(self.root / 'flash', keys)
+        self.assertEqual(result['checked'], 2)
+        self.assertEqual(len(result['issues']), 1)
+        self.assertIn('st_srp_form_short_back', result['issues'][0])
+        keys.add('st_srp_form_short_back')
+        self.assertEqual(audit_flash(self.root / 'flash', keys)['issues'], [])
+
     def test_flash_check_catches_unknown_keys_and_movies_without_srp_texts(self):
         self.flash_fixture('lobby_menu', 'text = LocalizationData.format("st_srp_rooms_room", 1);')
         self.assertEqual(audit_flash(self.root / 'flash', {'st_srp_rooms_room'})['issues'], [])

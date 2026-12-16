@@ -230,6 +230,12 @@ package
             Scene.stage = this;
             Scene.scaleFactor = 1;
             domain.getDefinition("survarium.data.LocalizationData").setData(text("english"));
+            at = "the Tactical form switch";
+            var factory:Object = domain.getDefinition("survarium.item.ItemFactory");
+            require(factory.hasOtherForm(2296) && !factory.isOtherForm(2296),"Tactical is the base item");
+            require(factory.isOtherForm(2297) && !factory.hasOtherForm(2297),"Carbine is its other form");
+            require(factory.formName(2296) == "ak74_tactical_carbine" &&
+                    factory.formName(2297) == factory.formName(2296),"both directions use the same menu key");
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
             for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_paint","camo_big","vouchers","modifiers"])

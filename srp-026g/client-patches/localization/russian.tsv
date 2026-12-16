@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Описание пока недост�
 st_srp_equipment069_snow_20_torso_7_name	Бронежилет "Снег-20"
 st_srp_face	Лицо
 st_srp_face_card	Лицо %1$s
+st_srp_form_ak74_tactical_carbine	Переключить на карабин
+st_srp_form_ak74_tactical_carbine_back	Вернуть длинную версию
 st_srp_form_edge_helmet_5_closed	Опустить забрало
 st_srp_form_edge_helmet_5_closed_back	Поднять забрало
 st_srp_form_rpd_bipod	Установить сошки
@@ -4907,6 +4909,10 @@ st_srp_weapon_view_red_dot	Коллиматор
 st_srp_weapon_view_scope	Оптика
 st_srp_weapon_with_kit	С комплектом
 st_srp_weapon_with_kit_skills	С комплектом и навыками
+st_srp_weaponstk2_ak74_tactical_carbine_desc	Укороченный модернизированный АК-74 с планками и боковым складным рамочным прикладом, под патрон 5.45×39. Поддерживает одиночный и автоматический режим стрельбы.
+st_srp_weaponstk2_ak74_tactical_carbine_name	АК-74 Тактический карабин
+st_srp_weaponstk2_ak74_tactical_desc	Модернизированный АК-74 с планками, телескопическим прикладом и длинным стволом, под патрон 5.45×39. Поддерживает одиночный и автоматический режим стрельбы.
+st_srp_weaponstk2_ak74_tactical_name	АК-74 Тактический
 st_srp_wear_set	Надеть весь комплект
 st_srp_weather_before_rain	перед дождём
 st_srp_weather_day	день

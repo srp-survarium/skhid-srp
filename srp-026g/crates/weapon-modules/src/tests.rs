@@ -1144,6 +1144,73 @@ fn the_shipped_table() {
     assert!(std::fs::read_to_string(&kept).unwrap() == irons, "scripts/weapon-modules/iron_sights.tsv is not the shipped table's");
 }
 
+/// Switching forms preserves the entire kit. Resolve every combination, including
+/// empty slots, against both bodies. The scope carrier replaces the iron sights.
+#[test]
+fn the_shipped_table_tactical_forms() {
+    let Some(path) = std::env::var_os("SRP_WEAPON_MODULES_TABLE") else { return };
+    let bytes = std::fs::read(path).unwrap();
+    let table = Table::parse(&bytes).unwrap();
+    let gun = |id| table.gun(DictId::new(id).unwrap()).unwrap();
+    let fits = |gun: Gun<'_>| gun.fits().map(|m| (m.role(), m.dict())).collect::<Vec<_>>();
+    let choices = |kind| {
+        let mut ids = vec![None];
+        ids.extend(gun(3).fits().filter(|m| m.role() == Role::Fitted(kind)).map(|m| Some(m.dict())));
+        ids
+    };
+    let scopes = choices(Kind::Scope);
+    let devices = choices(Kind::Muzzle);
+    let grips = choices(Kind::Grip);
+    assert_eq!((scopes.len(), devices.len(), grips.len()), (19, 12, 8));
+    for (id, name) in [(2296, "ak74_tactical"), (2297, "ak74_tactical_carbine")] {
+        let body = gun(id);
+        assert_eq!(fits(body), fits(gun(3)));
+        assert!(body.bare().to_str().unwrap().ends_with(&std::format!("/{name}_bare")));
+        let aim = body.own_aim();
+        let plane = body.eye_plane().unwrap();
+        assert_eq!(aim.bone, plane.bone);
+        assert!(near(&Affine::translation(0.0, 0.0, 0.025).then(&aim.offset), &plane.offset));
+        for &scope in &scopes {
+            for &muzzle in &devices {
+                for &grip in &grips {
+                    let wanted = Wanted { scope, muzzle, grip, ..Wanted::default() };
+                    let result = resolve(body, wanted).unwrap();
+                    if scope.is_none() && muzzle.is_none() && grip.is_none() {
+                        assert!(matches!(result, Loadout::Whole));
+                        continue;
+                    }
+                    let Loadout::Bare(bare) = result else { panic!("no parts for {id} {wanted:?}") };
+                    assert_eq!(bare.optic.map(|o| o.module.dict()), scope);
+                    if let Some(optic) = bare.optic {
+                        // Compare in the mesh frame, after composing the carrier
+                        // and the gun's bone. Only the side optics skip the rail.
+                        let at = optic.frame;
+                        let placed = Affine::HALF_TURN.then(&at.offset).then(&body.pose(at.bone).unwrap());
+                        let seat = match optic.module.dict().get() {
+                            2101 | 2102 => Affine::translation(-0.00026, 0.03289, 0.07045),
+                            _ if id == 2296 => Affine::translation(-0.00034, 0.09347, 0.0714),
+                            _ => Affine::translation(-0.0007, 0.09347, 0.0714),
+                        };
+                        assert!(near(&placed, &seat), "{placed:?} vs {seat:?}");
+                    }
+                    assert_eq!(bare.eye.is_some(), scope.is_some());
+                    assert_eq!(bare.left_hand.is_some(), grip.is_some());
+                    let part = |kind| bare.parts().find(|p| p.module.role() == Role::Fitted(kind)).map(|p| p.module.dict());
+                    assert_eq!(part(Kind::Grip), grip);
+                    assert_eq!(part(Kind::Muzzle), muzzle);
+                    let count = |suffix: &str| {
+                        let path = std::format!("/{name}_{suffix}");
+                        bare.parts().filter(|p| p.model().to_bytes().ends_with(path.as_bytes())).count()
+                    };
+                    assert_eq!(count("sights"), usize::from(scope.is_none()));
+                    assert_eq!(count("rail"), usize::from(scope.is_some_and(|s| !matches!(s.get(), 2101 | 2102))));
+                    assert_eq!(count("tip"), usize::from(muzzle.is_none()));
+                }
+            }
+        }
+    }
+}
+
 /// The factory muzzle stays on with any single optic or grip. Every replacement
 /// muzzle displaces it, and an empty kit goes back to the complete weapon model.
 #[test]

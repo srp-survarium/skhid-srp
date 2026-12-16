@@ -90,6 +90,19 @@ def make(live):
     print(f'{OUT.name}: {len(edits["set"])} set, {len(edits["add_value"])} added, {len(edits["_left_out"])} left out')
 
 
+def copied_guns(named):
+    """Late copies inherit the source config's offset. Check their own table records too."""
+    inherited = {}
+    for filename in ('rpd-bipod-config-1.json', 'weapons-stk2-config-1.json'):
+        edits = json.loads((EDITS / filename).read_text())
+        sources = {op['to']: named[op['from']] for op in edits['copy']}
+        for op in edits['set']:
+            if op['path'] == 'data/srp_gun':
+                assert op['from'] == sources[op['file']]
+                inherited[op['to']] = op['from']
+    return inherited
+
+
 def check():
     """Every gun of weapon-modules-1.json once: its aim_offset iron_sights.tsv's, or left out for an
     optic of its own."""
@@ -104,8 +117,12 @@ def check():
                 for path, value in taken if path in named and value != want[named[path]]]
     if sorted(files) != sorted(named) or len(edits['set']) + len(edits['add_value']) != len(taken):
         problems.append(f'{OUT.name} is not one edit or one left-out row for each of the {len(named)} guns')
-    if set(want) != set(named.values()) | paints():
-        problems.append('iron_sights.tsv is not of the guns weapon-modules-1.json names and the own camouflages')
+    copies = copied_guns(named)
+    for gun, base in copies.items():
+        if want.get(gun) != want[base]:
+            problems.append(f'gun {gun} inherits {base} aim_offset {want[base]}, table has {want.get(gun)}')
+    if set(want) != set(named.values()) | paints() | set(copies):
+        problems.append('iron_sights.tsv is not of the named guns, copied configs and own camouflages')
     if problems:
         sys.exit('\n'.join(problems + ['(python3 -I iron_sights.py <the players files>)']))
     print(f'{OUT.name}: the {len(taken)} guns without an optic of their own at iron_sights.tsv, {len(left)} left out')

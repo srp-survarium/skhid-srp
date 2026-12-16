@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Popis zatím není k dispozici.
 st_srp_equipment069_snow_20_torso_7_name	Neprůstřelná vesta „Sníh-20“
 st_srp_face	Obličej
 st_srp_face_card	Obličej %1$s
+st_srp_form_ak74_tactical_carbine	Přepnout na karabinu
+st_srp_form_ak74_tactical_carbine_back	Vrátit dlouhou variantu
 st_srp_form_edge_helmet_5_closed	Sklopit hledí
 st_srp_form_edge_helmet_5_closed_back	Zvednout hledí
 st_srp_form_rpd_bipod	Nasadit dvojnožku
@@ -4907,6 +4909,10 @@ st_srp_weapon_view_red_dot	Kolimátor
 st_srp_weapon_view_scope	Puškohled
 st_srp_weapon_with_kit	S výbavou
 st_srp_weapon_with_kit_skills	S výbavou a dovednostmi
+st_srp_weaponstk2_ak74_tactical_carbine_desc	Modernizovaný AK-74 s krátkou hlavní, lištami a do strany sklopnou skeletovou pažbou na náboje 5.45x39. Střílí jednotlivě i automaticky.
+st_srp_weaponstk2_ak74_tactical_carbine_name	AK-74 Taktická karabina
+st_srp_weaponstk2_ak74_tactical_desc	Modernizovaný AK-74 s lištami, teleskopickou pažbou a dlouhou hlavní na náboje 5.45x39. Střílí jednotlivě i automaticky.
+st_srp_weaponstk2_ak74_tactical_name	AK-74 Taktický
 st_srp_wear_set	Nasadit celou sadu
 st_srp_weather_before_rain	před deštěm
 st_srp_weather_day	den

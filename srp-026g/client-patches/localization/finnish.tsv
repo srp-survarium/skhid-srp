@@ -4295,6 +4295,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Kuvausta ei vielä ole.
 st_srp_equipment069_snow_20_torso_7_name	Lumi-20-suojaliivi
 st_srp_face	Kasvot
 st_srp_face_card	Kasvot %1$s
+st_srp_form_ak74_tactical_carbine	Vaihda karabiiniin
+st_srp_form_ak74_tactical_carbine_back	Vaihda pitkään malliin
 st_srp_form_edge_helmet_5_closed	Laske visiiri
 st_srp_form_edge_helmet_5_closed_back	Nosta visiiri
 st_srp_form_rpd_bipod	Kiinnitä kaksijalka
@@ -4907,6 +4909,10 @@ st_srp_weapon_view_red_dot	Punapiste
 st_srp_weapon_view_scope	Kiikari
 st_srp_weapon_with_kit	Varustesetillä
 st_srp_weapon_with_kit_skills	Varustesetillä ja taidoilla
+st_srp_weaponstk2_ak74_tactical_carbine_desc	Lyhytpiippuinen modernisoitu AK-74 kiskoilla ja sivulle taittuvalla runkoperällä, kaliiperi 5.45x39. Kerta- ja sarjatuli.
+st_srp_weaponstk2_ak74_tactical_carbine_name	AK-74 Taktinen karbiini
+st_srp_weaponstk2_ak74_tactical_desc	Modernisoitu AK-74 kiskoilla, teleskooppiperällä ja pitkällä piipulla, kaliiperi 5.45x39. Kerta- ja sarjatuli.
+st_srp_weaponstk2_ak74_tactical_name	AK-74 Taktinen
 st_srp_wear_set	Pue koko setti
 st_srp_weather_before_rain	ennen sadetta
 st_srp_weather_day	päivä

@@ -1,0 +1,128 @@
+"""Add two bodies to weapon_modules.srpm. Record sizes and spans are from
+crates/weapon-modules/src/table.rs. Existing indices, strings and spans stay valid.
+"""
+import math
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'weapon-modules'))
+import slot_ids
+import ids
+
+HEADER = struct.Struct('<4sH14I')
+SIZES = (84, 51, 50, 3, 5, 3, 2, 29, 23, 49, 49, 1, 768, 1)
+GUN, SLOT, POSE, STOCK, CARRIER, LINK, FIT, MODULE, ATTACH, ADD, POINT, REF, HAND, TEXT = range(14)
+SLOTS = slot_ids.kept()
+DOVETAIL = SLOTS.index('scope_dovetail')
+RAIL = SLOTS.index('picatinny_scope_medium')
+DEVICE = SLOTS.index('m24x15_muzzle')
+GRIP = SLOTS.index('picatinny_grip')
+BASE = 3  # ak_74m
+NO_TEXT = bytes(6)
+NO_SPAN = bytes(4)
+
+
+def u16(data, offset=0):
+    return struct.unpack_from('<H', data, offset)[0]
+
+
+def matrix(at, pitch=0):
+    c, s = math.cos(pitch), math.sin(pitch)
+    return struct.pack('<12f', 1, 0, 0, 0, c, -s, 0, s, c, *at)
+
+
+def placement(point):
+    """From the mesh to the offset bone (a half turn about Y)."""
+    x, y, z = point
+    return matrix((-x, y, -z))
+
+
+class Table:
+    def __init__(self, data, fits):
+        magic, version, *counts = HEADER.unpack_from(data)
+        assert magic == b'SRPM' and version == 4
+        self.sections = []
+        offset = HEADER.size
+        for size, n in zip(SIZES, counts, strict=True):
+            end = offset + size*n
+            self.sections.append(bytearray(data[offset:end]))
+            offset = end
+        assert offset == len(data)
+        self.guns = {u16(row): row for row in self.rows(GUN)}
+        self.base = self.guns[BASE]
+        # A stale sidecar would describe different choices from the runtime table.
+        modules = list(self.rows(MODULE))
+        shared = [u16(modules[u16(row)]) for row in self.rows(FIT, self.base, 24)]
+        items = {(name, kind): int(item) for name, item, kind, _ in ids.read_rows()}
+        planned = {items[f['module'], f['kind']] for f in fits}
+        assert planned == set(shared) and len(planned) == len(shared) == len(fits)
+        assert {SLOTS.index(f['slot']) for f in fits} == {RAIL, DOVETAIL, DEVICE, GRIP}
+
+    def rows(self, section, source=None, at=0):
+        size = SIZES[section]
+        buf = self.sections[section]
+        start, n = (0, len(buf)//size) if source is None else struct.unpack_from('<HH', source, at)
+        for i in range(start, start+n):
+            yield bytes(buf[i*size:(i+1)*size])
+
+    def append(self, section, data):
+        size, buf = SIZES[section], self.sections[section]
+        assert len(data) % size == 0
+        start = len(buf)//size
+        buf.extend(data)
+        return struct.pack('<HH', start, len(data)//size)
+
+    def text(self, path):
+        buf = self.sections[TEXT]
+        data = path.encode('ascii')
+        start = len(buf)
+        buf.extend(data + b'\0')
+        return struct.pack('<IH', start, len(data))
+
+    def part(self, item, model, slot, add=None):
+        # A stock piece (role 4) or the rail carrier (3). Neither changes
+        # the eye, hand, effect or fire point. Those belong to fitted modules.
+        adds = NO_SPAN if add is None else self.append(ADD, bytes([RAIL]) + add)
+        attach = bytes([slot]) + adds + 3*NO_SPAN + NO_TEXT
+        row = (struct.pack('<HB', item, 4 if add is None else 3) + self.text(model)
+               + 2*NO_TEXT + self.append(ATTACH, attach) + NO_SPAN)
+        return self.append(MODULE, row)[:2]
+
+    def add_gun(self, item, model, parts, seats, aim):
+        assert item not in self.guns
+        assert (u16(self.base, 2), u16(self.base, 4), aim['bone_idx']) == (10, 0, 0)
+        assert aim['rotation'][1:] == (0., 0.)
+        eye = matrix(aim['position'], aim['rotation'][0])
+        # Preserve -0.025 m relief on each model's own line, including the
+        # pitched carbine. The unmodified AK pose supplies root and offset.
+        pitched = aim['rotation'][0]
+        x, y, z = aim['position']
+        plane = matrix((x, y + .025*math.sin(pitched), z + .025*math.cos(pitched)), pitched)
+        slots = [struct.pack('<BH', SLOTS.index(name), 0) + plane for name in ('aim', 'body_aim')]
+        slots.extend(struct.pack('<BH', slot, 1) + placement(seats[key])
+                     for slot, key in [(DOVETAIL, 'mount'), (DEVICE, 'tip'), (GRIP, 'grip')])
+
+        # With no optic, the original sights and mount share one stock part.
+        # A side optic replaces it directly. A rail optic brings just the
+        # mount back as its carrier, with no second rail or iron sights.
+        stock = b''.join(bytes([slot]) + self.part(item, parts[key], slot)
+                         for slot, key in [(DOVETAIL, 'sights'), (DEVICE, 'tip')])
+        # Placement.child applies the half turn to this local translation.
+        # Keep the delta in mesh space here so it is turned exactly once.
+        relative = tuple(b-a for a, b in zip(seats['mount'], seats['rail'], strict=True))
+        carrier = self.part(item, parts['rail'], DOVETAIL,
+                            struct.pack('<12f', -1, 0, 0, 0, 1, 0, 0, 0, -1, *relative))
+        link = self.append(LINK, carrier + bytes([DOVETAIL]))
+        # Share the AK's exact choice of fits (including any per-module
+        # exception), with independent placements and no forend carrier.
+        row = (struct.pack('<H', item) + self.base[2:6] + struct.pack('<H', len(self.guns))
+               + self.append(SLOT, b''.join(slots)) + self.base[12:16] + self.append(STOCK, stock)
+               + self.append(CARRIER, bytes([RAIL]) + link) + self.base[24:28]
+               + self.text(model + '_bare') + struct.pack('<H', 0) + eye)
+        self.append(GUN, row)
+        self.guns[item] = row
+
+    def encode(self):
+        counts = [len(buf)//size for buf, size in zip(self.sections, SIZES, strict=True)]
+        return HEADER.pack(b'SRPM', 4, *counts) + b''.join(self.sections)

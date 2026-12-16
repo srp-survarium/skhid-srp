@@ -1,4 +1,7 @@
-# An item's two forms in the lobby: the Keeper's visor, the RPD's bipod
+# An item's two forms in the lobby
+
+The [AK-74 Tactical and Carbine](weapons-stk2.md) use the same menu and
+inventory operation as the RPD below.
 
 The owner's rules (2026-12-02) for the "Keeper" helmet (`edge_helmet_5`, 202) and its closed form
 (`edge_helmet_5_closed`, 1820, the resource-porter pack `keeper-closed`).

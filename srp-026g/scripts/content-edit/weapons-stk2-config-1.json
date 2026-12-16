@@ -1,0 +1,32 @@
+{
+ "_about": "Copy the final AK-74M config, including local and remote animations and audio, reload markers, effects and handling. Only the base is dropped. Keep after all AK-74M edits.",
+ "copy": [
+  {"files": "gameplay/items/weapons/wpn_ak_74m.options", "from": "gameplay/items/weapons/wpn_ak_74m.options", "to": "gameplay/items/weapons/forms/wpn_ak74_tactical.options"},
+  {"files": "gameplay/items/weapons/wpn_ak_74m.options", "from": "gameplay/items/weapons/wpn_ak_74m.options", "to": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options"}
+ ],
+ "set_string": [
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "object/model", "from": "weapons/remodel_069/ak_74m/ak_74m", "to": "weapons/remodel_069/ak74_tactical/ak74_tactical"},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "ui_desc/props_list[9]/prop_value", "from": "31", "to": "100"},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "ui_desc/text_descriptions/name", "from": "st_ak74m_name", "to": "st_srp_weaponstk2_ak74_tactical_name"},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "ui_desc/text_descriptions/description", "from": "st_ak74m_description", "to": "st_srp_weaponstk2_ak74_tactical_desc"},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "object/model", "from": "weapons/remodel_069/ak_74m/ak_74m", "to": "weapons/remodel_069/ak74_tactical_carbine/ak74_tactical_carbine"},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "ui_desc/props_list[9]/prop_value", "from": "31", "to": "101"},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "ui_desc/text_descriptions/name", "from": "st_ak74m_name", "to": "st_srp_weaponstk2_ak74_tactical_carbine_name"},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "ui_desc/text_descriptions/description", "from": "st_ak74m_description", "to": "st_srp_weaponstk2_ak74_tactical_carbine_desc"}
+ ],
+ "set": [
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "data/srp_gun", "from": 3, "to": 2296},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "ui_desc/icon[0]", "from": 10, "to": 11},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "ui_desc/icon[1]", "from": 2, "to": 6},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical.options", "path": "ui_desc/combat_log_icon", "from": 31, "to": 100},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "data/srp_gun", "from": 3, "to": 2297},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "parameters/drop_weight", "from": 60, "to": 0},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "ui_desc/icon[0]", "from": 10, "to": 12},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "ui_desc/icon[1]", "from": 2, "to": 6},
+  {"file": "gameplay/items/weapons/forms/wpn_ak74_tactical_carbine.options", "path": "ui_desc/combat_log_icon", "from": 31, "to": 101}
+ ],
+ "add_value": [
+  {"files": ["gameplay/db_static_dictionaries"], "table": "srp_weapon_views", "key": "wpn_ak74_tactical", "value": {"gun": 2296, "aim_offset_026g": 0.0, "fov": [1.0, 0.5]}},
+  {"files": ["gameplay/db_static_dictionaries"], "table": "srp_weapon_views", "key": "wpn_ak74_tactical_carbine", "value": {"gun": 2297, "aim_offset_026g": 0.0, "fov": [1.0, 0.5]}}
+ ]
+}
