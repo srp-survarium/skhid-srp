@@ -101,9 +101,27 @@ into the clips; retune there.
   PPSh, from our reload (the PPSh's clips are 0.69d0's box-magazine ones, not the Drum's). Both
   are worth a look in the game.
 
+## VSSK Vychlop
+
+The VSSK has one reload in both donor builds. `reload-timings-1.json` derives a tactical clip
+from each of its two 0.26g sources (hands and item) for `wpn_vssk`. Dusk is now a paint on this
+item (`items.tsv`). The retired `wpn_vssk_camo` config stays as it was.
+
+- `weapon-stats.tsv` sets 2.9 s with rounds left and 4 s from empty. State 314 plays the new
+  144.275-frame hands and item clips for the former and the original 199-frame clips for the latter.
+  The editor adds the 4 / 2.9 ratio to the card after converting the reload. Bots read the same pair.
+- Both clips keep the magazine sound at frame 110 (about 2.21 s), where `reload-commit-1.json`
+  adds the ammo update. Only the empty clip plays the three later sounds.
+- The magazine has settled by frame 114. A 15.275-frame cubic takes each track directly to
+  frame 184 of the original, matching pose and velocity at both ends. Frames 184 through 199
+  keep the full reload's return to idle at its original speed. This removes 54.725 frames
+  (1.1 s) of extra motion. The hand IK and corrector events at frame 197 move to 142.275.
+  The source hashes guard the cuts. Tuning the seconds in the stats table scales the new
+  clips together.
+
 ## Not converted
 
-- One clip in 0.29a3 and 0.69d0 too: the PKP, RPD, VSSK (+camo), TOZ-122, Magnum (a revolver),
+- One clip in 0.29a3 and 0.69d0 too: the PKP, RPD, TOZ-122, Magnum (a revolver),
   and the Jackhammer (0.69d0 names one clip in both slots, 3.2 s either way).
 
 ## Slower-reload report and lobby timings (2026-11-03)
