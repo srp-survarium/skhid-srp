@@ -404,6 +404,12 @@ pub(crate) struct Body {
     /// [body physics S2] The shared model's body (`SRP_BENCH_STAND_IN_BODY=client`, [`standin_jump::stand_in_client_body`]): its kept
     /// controller owns the feet, their height included. None until the body's first step after a spawn.
     pub(crate) client: Option<client_body::ClientBody>,
+    /// The game's +205h `m_colliding_with_player`: set on both bodies of an enemy pair the world put back for coming within the
+    /// two radii (`bullet_physics_world::tick` 0x75811, 0x75848; the enemy block, `body_block_m`), cleared only by the controller's
+    /// `initialize` (a spawn; the exe's writers and 18 live recordings, `collision_world.md` §3). The body's world carries it in its
+    /// controller block, as the client's does, so the bots' view reads a
+    /// point-blank contact as the game reports it (`view::close_fix_contact`).
+    pub(crate) colliding_with_player: bool,
     /// [body physics S2] A shared-model body is in the air (in a jump, or falling: see [`Body::in_air`]) after its last step.
     pub(crate) client_air: bool,
     /// [body physics S2] Where a shared-model body last left the ground not in a jump (a walk off an edge): the route tallies read
@@ -1010,6 +1016,7 @@ impl Game {
             lift_since: None,
             kept: None,
             client: None,
+            colliding_with_player: false,
             client_air: false,
             client_fall_from: None,
             client_press: None,
@@ -1229,6 +1236,7 @@ impl Game {
         body.stagger.reset();
         body.flight = None;
         body.client = None;
+        body.colliding_with_player = false;
         body.client_air = false;
         body.client_fall_from = None;
         body.client_press = None;
@@ -1489,6 +1497,8 @@ impl Game {
         // tick of travel, `fact-own-eye.md` 4), as `lead_own` reckons.
         self.shoot(tick);
         let mut segs: Vec<standin_capsule::Seg> = Vec::new();
+        // The enemy pairs the block put back this tick (the body, the enemy in its way): both are flagged after the moves.
+        let mut contacts: Vec<(usize, usize)> = Vec::new();
         for place in 0..n {
             if self.camper.is_some_and(|(p, _)| p == place) {
                 continue;
@@ -1653,8 +1663,8 @@ impl Game {
                     let kin = client_body::Kin { level, legs_broken: gate == super::super::legs::LegGate::Stand };
                     let t = client.tick(&super::standin_jump::GridWalker(grid), kin, client_body::Input { keys: newest, yaw: body.yaw });
                     // An enemy body in the way: the move that closes on it within the two radii is not made (the world sets both back).
-                    let blocked = self.body_block_m.is_some_and(|m| {
-                        standing.iter().enumerate().any(|(other, &(at, team, alive))| {
+                    let blocker = self.body_block_m.and_then(|m| {
+                        standing.iter().enumerate().position(|(other, &(at, team, alive))| {
                             other != place
                                 && alive
                                 && team != body.team
@@ -1663,6 +1673,8 @@ impl Game {
                                 && t.feet.distance_xz(at) < body.feet.distance_xz(at)
                         })
                     });
+                    contacts.extend(blocker.map(|other| (place, other)));
+                    let blocked = blocker.is_some();
                     if blocked {
                         super::standin_jump::client_moves::count(super::standin_jump::client_moves::Kind::Blocked);
                         client = held;
@@ -1843,8 +1855,8 @@ impl Game {
                         body.lift_since = None;
                     }
                     // An enemy body in the way: the move that closes on it within the two radii is not made.
-                    let blocked = self.body_block_m.is_some_and(|m| {
-                        standing.iter().enumerate().any(|(other, &(at, team, alive))| {
+                    let blocker = self.body_block_m.and_then(|m| {
+                        standing.iter().enumerate().position(|(other, &(at, team, alive))| {
                             other != place
                                 && alive
                                 && team != body.team
@@ -1853,6 +1865,8 @@ impl Game {
                                 && feet.distance_xz(at) < body.feet.distance_xz(at)
                         })
                     });
+                    contacts.extend(blocker.map(|other| (place, other)));
+                    let blocked = blocker.is_some();
                     // A walk off an edge (the move ends a step or more down, not a lift): with `SRP_BENCH_STAND_IN_WALKOFF` it falls from
                     // where the walk took it, keeping the walk's speed across (`standin_jump::stand_in_walk_off`), instead of being put
                     // on the floor below in one tick.
@@ -1945,6 +1959,10 @@ impl Game {
             }
             let sprint_keys = Kinematics::sprints(body.keys);
             body.stamina.tick(tick, sprint_state, sprint_keys);
+        }
+        for (a, b) in contacts {
+            self.bodies[a].colliding_with_player = true;
+            self.bodies[b].colliding_with_player = true;
         }
         standin_damage::regenerate(&self.damage, &mut self.bodies, tick);
         self.use_and_drop(&pressed);
@@ -3432,7 +3450,11 @@ impl Game {
                 let saved = body
                     .client
                     .filter(|_| body.alive && body.flight.is_none() && super::standin_jump::stand_in_world_controller())
-                    .map(|c| c.save());
+                    .map(|c| {
+                        let mut saved = c.save();
+                        saved.colliding_with_player |= body.colliding_with_player;
+                        saved
+                    });
                 Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None, carrying: None,
                 time: self.tick,
                 alive: body.alive,
