@@ -1,0 +1,68 @@
+# Mixed lobby idles
+
+The preview still picks from nine rifle slots, four pistol slots or two heavy
+slots. Keeping these counts avoids adding records to item configs already at
+the 0.26g reader's limit. The two motionless rifle clips and the extra copy of
+`loby_5` give three new motions their own slots. The other six rifle and four
+pistol slots each play one motion from each build. Which plays first varies by
+slot. The heavy pair already has the same motion in both builds.
+
+`make_pack.py` checks the two bone orders, keeps the 0.26g name files and
+writes its 16-byte event headers. Each imported motion gets 20 frames on
+either side to step between the stances. A triple knot joins the cubic
+curves at each boundary. The original timing inside each motion stays intact.
+The four copies of `loby_6` share their curves so the lobby can carry a pose
+across a kit change. Each retains its own hand events.
+
+The right index needs two edits. With the finger corrector off, the character
+uses the clip's joint rotations. In the first two new pistol motions the wrist
+turns during the release, so the first joint follows the changing wrist basis.
+With correction on, event 8 selects the model's lobby locators. The selector at
+0x390560 falls back to the idle set if it cannot find the lobby wrist. Of the
+436 bodies in weapon-modules@51, 372 need a copy of the complete right-hand
+set under lobby names. The other 64 already have it. Only the three lobby index
+transforms change pose. The match locators stay intact.
+
+## Rebuild
+
+Run from the repository root with Python and NumPy. The check uses two small
+extractions kept in the main checkout's `private/idle-poses-069`. To recreate
+them, use the stock 0.26g archive and the `base` rows of `release/content.tsv`
+in order, plus the 0.69d donor. The commands below assume `STOCK`, `PATCHES`
+and `DONOR` point to the stock db, the base patch directory and the donor db
+or split descriptor. Use a resource-porter build with split support for a split
+donor.
+
+```bash
+private=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/private
+work="$private/idle-poses-069"
+script=srp-026g/scripts/lobby-idles/make_pack.py
+mkdir -p "$work"
+python3 -I "$script" --paths > "$work/paths-026"
+layers=(--db "$STOCK")
+while read -r patch; do
+    layers+=(--patch "$PATCHES/$patch")
+done < <(awk -F '\t' '$1=="base" {print $2}' release/content.tsv)
+srp-game-data get "${layers[@]}" --out "$work/base" --paths "$work/paths-026"
+vostok-port extract-bundle --db "$DONOR" \
+    --prefix animations/single/weapons/base/player/3rd_view/lobby \
+    --output "$work/donor069"
+```
+
+Build into an empty folder. Each replacement pins its input hash. The pack
+manifest also records a digest of every output in operation order.
+
+```bash
+python3 -I "$script" --base "$work/base" --donor "$work/donor069/overlay" \
+    --modules "$private/content-packs/weapon-modules-51" \
+    --out "$private/content-packs/lobby-idles-069-1"
+tools/check lobby-idles
+```
+
+The check rebuilds the pack, checks its manifest hash and evaluates the
+transitions on the scavenger rig. It also checks the event values, shared
+motions, extension of the finger and preservation of the original model
+records. A local test that includes the ten models touched by
+`sight-alignment-1.json` needs those edits applied over the new model files
+before passing the composed files to `tools/test-patch`. A regular content
+build applies that list after the packs.

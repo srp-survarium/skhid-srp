@@ -1,0 +1,142 @@
+"""Rebuild from both sources, then check the cooked 0.26g files."""
+import bisect
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import make_pack as m
+import clips
+import content_edit as ce
+
+
+def sample(channel, time):
+    # Evaluate just the span containing time, including the last frame.
+    i = min(len(channel.knots) - 2, bisect.bisect_right(channel.knots, time) - 1)
+    a, b, c, d = channel.coefficients(i)
+    t = time - channel.knots[i]
+    return a + t * (b + t * (c + t * d))
+
+
+def check_steps(channels, bones, parents, start, end):
+    legs = ['object_movement', 'Root', 'Hip'] + [
+        side + part for side in ('Left', 'Right') for part in ('UpLeg', 'Knee', 'Leg', 'Foot', 'Toe')]
+
+    def feet(t):
+        local = {}
+        for bone in legs:
+            v = [sample(c, t) for c in channels[bones.index(bone)][:6]]
+            local[bone] = clips.rotation(v[3:]), np.array(v[:3])
+        world = clips.world_pose(local, parents, legs)
+        return np.array([world[n][1] for n in ('LeftFoot', 'LeftToe', 'RightFoot')])
+
+    for at in (start, end - m.BLEND):
+        step = np.array([feet(at + t) for t in range(m.BLEND + 1)])
+        assert np.max(np.linalg.norm(step[:, 2] - step[0, 2], axis=1)) < .005, step[:, 2]
+        heights = step[:, :2, 1]
+        assert np.all(heights >= heights[0] - .003), heights
+        assert np.all(heights[m.BLEND // 2] > heights[0] + .015), heights
+
+
+def check_clips(base, donor, files):
+    parents = clips.skeleton_parents((base / m.RIG).read_bytes())
+    copies = set()
+    for folder, slot, group, number, order in m.slots():
+        path = m.stock(folder, slot)
+        old = m.read(base / path)
+        data = (files / path).read_bytes()
+        channels, kind = clips.parse_clip(data)
+        _, _, raw, events, _ = ce.clip_parse(data)
+        assert kind == 0 and len(channels) == len(old.bones)
+        if slot == 'loby_6':
+            copies.add(m.digest(raw))
+        duration = clips.clip_end(channels)
+        for bone, axes in zip(old.bones, channels):
+            for i, c in enumerate(axes):
+                assert c.knots == sorted(c.knots) and c.knots[-1] == duration
+                assert len(c.knots) == len(c.points) and all(map(math.isfinite, c.points))
+                if bone in m.INDEX and 3 <= i < 6:
+                    limit = .5 if bone == 'RightIndex1' else .11
+                    assert max(map(abs, c.points[:-1])) < limit, (path, bone, i)
+                if group != 'heavy':
+                    delta = sample(c, duration) - sample(c, 0)
+                    if 3 <= i < 6:
+                        delta = math.remainder(delta, math.tau)
+                    assert abs(delta) < .001, (path, bone, i, delta)
+        if group == 'heavy':
+            assert events == old.events and duration == old.end
+            for i, track in enumerate(ce._spline_tracks(raw)):
+                if old.bones[i // 9] not in m.INDEX:
+                    assert track == old.tracks[i]
+            continue
+        new = m.read(donor / m.DONOR / f'lobby_{group}_{number:02}.b-spline', donor=True)
+        end = new.end + 2 * m.BLEND
+        start = old.end if order == m.Order.OLD_FIRST else 0
+        assert duration == end + (old.end if 'old' in order.value else 0)
+        check_steps(channels, old.bones, parents, start, start + end)
+        # Compare actual poses inside each motion, independently of its slot.
+        parts = [(new, start + m.BLEND)]
+        if 'old' in order.value:
+            parts.append((old, end if order == m.Order.NEW_FIRST else 0))
+        for source, at in parts:
+            for name in ('Head', 'LeftHand', 'RightHand', 'Weapon'):
+                i = old.bones.index(name)
+                for j in range(3, 6):
+                    c = clips.Channel(*source.tracks[9 * i + j])
+                    for t in (0, source.end * .37, source.end * .8, source.end):
+                        diff = sample(c, t) - sample(channels[i][j], at + t)
+                        assert abs(math.remainder(diff, math.tau)) < 1e-4, (path, name, t)
+            for event in source.events:
+                out = next(e for e in events if e['name'] == event['name'])
+                assert out['knots'] == sorted(set(out['knots'])) and out['knots'][0] == 0
+                for t, value in zip(event['knots'], event['domains']):
+                    index = bisect.bisect_right(out['knots'], at + t) - 1
+                    assert out['domains'][index] == value, (path, event, out)
+    assert len(copies) == 1, 'carry across equipment changes requires identical motion data'
+
+
+def check_model(original, data):
+    before, after = m.locators(original), m.locators(data)
+    # Apart from extra records and the three index poses every value,
+    # including shared vector payloads and in-match poses, must survive.
+    current = {key: (kind, v) for key, kind, v in ce.walk(data)}
+    skip = set()
+    for i, entry in enumerate(ce.children(original, ce.find(original, 'locators'))):
+        name = ce.value_of(original, ce.find(original, 'name', entry))
+        if name in {n + '_lobby' for n in m.INDEX}:
+            skip.update(f'/locators[{i}]/{k}' for k in ('rotation', 'position'))
+    for key, kind, value in ce.walk(original):
+        if key != '/locators' and key not in skip:
+            assert current[key] == (kind, value), key
+    for name in before:
+        if name.endswith('_idle') and name[:-5] not in m.INDEX:
+            dest = name[:-5] + '_lobby'
+            assert after[dest] == before.get(dest, before[name])
+    a, b, c = [after[n + '_lobby'] for n in m.INDEX]
+    assert a['position'] == before.get('RightIndex1_lobby', before['RightIndex1_idle'])['position']
+    for parent, child, length in [(a, b, .0395365), (b, c, .0296522)]:
+        expected = np.array(parent['position']) - length * clips.rotation(parent['rotation'])[0]
+        assert np.linalg.norm(expected - child['position']) < 1e-6
+    tip = np.array(c['position']) - .024 * clips.rotation(c['rotation'])[0]
+    assert tip[2] < a['position'][2] - .085, tip
+
+
+def main(work, packs, out):
+    manifest = (m.RELEASE / 'content.tsv').read_text().splitlines()
+    rows = {name: sha for kind, name, sha, *_ in (line.split('\t') for line in manifest
+                                                  if line.startswith('pack\t'))}
+    modules = packs / next(name.replace('@', '-') for name in rows if name.startswith('weapon-modules@'))
+    base, donor = work / 'base', work / 'donor069/overlay'
+    sha = m.pack(base, donor, modules, out)
+    assert sha == rows['lobby-idles-069@1'], sha
+    check_clips(base, donor, out / 'files')
+    paths = sorted((out / 'files').glob(m.MODELS))
+    for file in paths:
+        check_model((modules / 'files' / file.relative_to(out / 'files')).read_bytes(), file.read_bytes())
+    print(f'Validated {len(list(m.slots()))} previews and {len(paths)} model poses')
+
+
+if __name__ == '__main__':
+    main(*map(Path, sys.argv[1:]))
