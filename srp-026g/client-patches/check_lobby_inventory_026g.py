@@ -1,4 +1,8 @@
-"""Patch 294 in Unicorn: what the movie is given after 83 46 07, 08 and 09, and the timing.
+"""Lobby inventory in Unicorn. Patch 397 runs the automatic ammo choice on equip
+(0x289D58..0x289FDD), including the game's dictionary and compatibility lookups.
+Only the two config values are stubbed. The manual ammo dialog is a separate function.
+
+Patch 294: what the movie is given after 83 46 07, 08 and 09, and the timing.
 
 The three cases of process_succeeded_inventory_action (0x275520) run from their hooked sites to
 the instruction after their fill_inventory_contents call, in the patched exe; the movie's two
@@ -236,6 +240,98 @@ def timing(original, patched):
         assert expected in log, (expected, log)
 
 
+def check_auto_ammo(data, patched):
+    cpu = image(data)
+    setup(cpu)
+    profile, dictionary, entries, pairs = CLIENT + 0x10000, CLIENT + 0x20000, CLIENT + 0x30000, CLIENT + 0x40000
+    sp = STACK + 0x8000
+    word(cpu, MENU + 0x6A0, profile)
+    word(cpu, MENU + 0x9C, GAME)
+    word(cpu, GAME + 0x53A4, dictionary)
+    # Two weapons, two pieces of equipment, four ammo types and a pocket item.
+    # Dictionary grades 7, 10 and 11 exercise the public level boundary.
+    grades = (7, 1, 10, 11, 6, 10, 11, 8, 15)
+    word(cpu, dictionary + 0x130, entries)
+    word(cpu, dictionary + 0x134, len(grades))
+    for i, grade in enumerate(grades):
+        entry = entries + i * 0x3A0
+        word(cpu, entry, i + 1)
+        cpu.mem_write(entry + 0x384, bytes([grade, grade]))
+        if 4 <= i < 8:
+            cpu.mem_write(entry + 0x228, b"\x09\0\x01")
+            word(cpu, entry + 0x114, CALL)
+        if i == 8:
+            cpu.mem_write(entry + 0x22A, b"\x01")
+    word(cpu, CALL + 0x108, CALL)
+    word(cpu, CALL + 4, 10)
+    word(cpu, CALL + 8, 1)
+
+    def config(cpu, address, size, data):
+        esp = cpu.reg_read(x.UC_X86_REG_ESP)
+        ret = struct.unpack("<I", cpu.mem_read(esp, 4))[0]
+        cpu.reg_write(x.UC_X86_REG_EAX, CALL + {0x289EC8: 0, 0x289ED2: 4, 0x289EEE: 0, 0x289EF8: 8}[ret])
+        cpu.reg_write(x.UC_X86_REG_ESP, esp + 4)
+        cpu.reg_write(x.UC_X86_REG_EIP, ret)
+
+    cpu.hook_add(UC_HOOK_CODE, config, begin=0xF6B10, end=0xF6B10)
+
+    def choose(gear, owned, compatible=((1, 6), (1, 7)), second=0, pocket=(0, 0)):
+        cpu.mem_write(sp, bytes(0x100))
+        word(cpu, sp + 0x5C, MENU)
+        word(cpu, sp + 0x54, 1)
+        word(cpu, sp + 0x58, second)
+        cpu.mem_write(profile + 0x57, b"\x02")
+        cpu.mem_write(profile + 0x4632, b"\x01")
+        cpu.mem_write(profile + 0x1564, b"\x03")
+        # A level 3 item in the other kit and in the active kit's outgoing
+        # weapon and ammo slots must not influence the new selection.
+        for offset, item in ((0, 0), (0x704, 1)):
+            slots = profile + 0x98 + offset
+            cpu.mem_write(slots, b"\xff" * (23 * 4))
+            word(cpu, slots + 4, item)
+            word(cpu, slots + 7 * 4, 0)
+            word(cpu, slots + 8 * 4, 0)
+        word(cpu, profile + 0x1568 + 4, 4)
+        word(cpu, profile + 0x1568 + 0xB4 + 4, gear)
+        word(cpu, profile + 0x1568 + 2 * 0xB4 + 4, 9)
+        word(cpu, profile + 0x1568 + 2 * 0xB4 + 8, pocket[1])
+        word(cpu, profile + 0x704 + 0x98 + 13 * 4, 2 | (pocket[0] << 16))
+        inventory(cpu, [(100 + kind, kind, []) for kind, _ in owned])
+        for i, (_, count) in enumerate(owned):
+            word(cpu, RECORDS + 0xB4 * i + 8, count)
+        cpu.mem_write(pairs, b"".join(struct.pack("<HH", *pair) for pair in compatible))
+        word(cpu, dictionary + 0x120, pairs)
+        word(cpu, dictionary + 0x124, pairs + len(compatible) * 4)
+        cpu.reg_write(x.UC_X86_REG_ESP, sp)
+        cpu.reg_write(x.UC_X86_REG_EAX, CLIENT)
+        cpu.reg_write(x.UC_X86_REG_EBX, 0)
+        cpu.emu_start(0x289D58, 0x289FDD, count=500000)
+        assert cpu.reg_read(x.UC_X86_REG_EIP) == 0x289FDD
+        assert cpu.reg_read(x.UC_X86_REG_ESP) == sp
+        return tuple(struct.unpack("<I", cpu.mem_read(sp + at, 4))[0] for at in (0x1C, 0x30))
+
+    owned = [(6, 20), (7, 10)]
+    selected = choose(4, owned)
+    assert selected == ((107, 0) if patched else (106, 0)), ("level 2 in a level 3 kit", selected)
+    if patched:
+        assert choose(4, owned[::-1]) == (107, 0)
+        assert choose(3, owned) == (106, 0)
+        assert choose(3, owned, pocket=(1, 1)) == (107, 0)
+        assert choose(3, owned, pocket=(0, 1)) == (106, 0)
+        assert choose(3, owned, pocket=(1, 0)) == (106, 0)
+        assert choose(3, [(7, 10)]) == (107, 0)
+        assert choose(3, [(5, 10), (7, 10)], ((1, 5), (1, 7))) == (105, 0)
+        assert choose(3, [(6, 20), (8, 20)], ((1, 6), (1, 8))) == (108, 0)
+        assert choose(3, [(6, 9), (7, 9)]) == (0, 0)
+        assert choose(4, [(6, 20), (7, 9)]) == (106, 0)
+        assert choose(4, [(7, 10), (6, 9)]) == (107, 0)
+        assert choose(4, owned, ((1, 6),)) == (106, 0)
+        assert choose(4, owned, ((1, 6), (7, 2), (6, 2)), 2) == (106, 107)
+        assert choose(4, owned, ((1, 6), (1, 7), (2, 6), (2, 7)), 2) == (107, 107)
+        assert choose(2, [(5, 20), (6, 20)], ((1, 5), (1, 6))) == (106, 0)
+        print("automatic ammo follows the equipped kit and incoming weapons, in both slots")
+
+
 def file_offset(data, va):
     rva = va - base.IMAGE_BASE
     for _, start, vsize, raw, rsize, _ in base.Headers(data).sections(data):
@@ -249,6 +345,8 @@ if __name__ == "__main__":
     patched, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
     check(original, bytes(patched))
+    check_auto_ammo(original, False)
+    check_auto_ammo(bytes(patched), True)
     print("83 46 07 gives the movie nothing, 08 its item alone (the whole inventory for an attached, kit-named or "
           "unknown item; ESI and EBX kept), 09 nothing after an upgrade shown at once and the whole inventory "
           "otherwise; the original gives the whole inventory each time; the timing's sites are the game's, "

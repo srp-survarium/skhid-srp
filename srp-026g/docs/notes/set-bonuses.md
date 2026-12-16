@@ -35,7 +35,7 @@ The level 15 sets with a bonus are listed here.
 | Zubr UM-4 | helmet, vest, pants, gloves, boots | weight limit +3 kg (1124), slow from bullets -10 % (1362) |
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
-| Pilgrim | helmet, vest, container, pants, gloves, boots | artifact container +1 (1040, `artefact_slots_modifier`) |
+| Pilgrim | helmet, vest, container, pants, gloves, boots | artifact container +1 (1040) and [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
 | Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
 

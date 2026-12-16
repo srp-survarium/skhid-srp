@@ -28,7 +28,7 @@ time from the config in the passive and the active, the active's linked and
 unlinked with the others, every body part's pool full after Lifebone's active,
 no slow from hits while a Spring is active, a press fires every ready
 artefact of its class, and n Onyx fired together are each active 3 s +
-(n - 1) s, reduce a hit once (x0.25) and show the activation hint once a
+(n - 1) s, reduce a hit once (x0.35) and show the activation hint once a
 press, for that time.
 """
 import json
@@ -66,9 +66,9 @@ LOCALIZE = 0x1FEF90                      # its text's last step: eax = the text,
 from localization_026g import CATALOG, LANGUAGES, read_translations
 HINTS = [read_translations(CATALOG / f'{language}.tsv')['st_onyx_activation_hint']
          for language, *_ in LANGUAGES]
-# The release's Onyx (artefacts.tsv): passive x0.95, active x0.25 for 3 s,
+# The release's Onyx (artefacts.tsv): passive x0.95, active x0.35 for 3 s,
 # absorb_total 5; its loader's fields at +C7Ch (+26Ch.. of 0x33B780).
-ONYX = {0xEE8: 7, 0xEF0: 0.95, 0xEF8: 0.95, 0xF00: 0.25, 0xF08: 0.25, 0xF0C: 5.0, 0xF10: 3000}
+ONYX = {0xEE8: 7, 0xEF0: 0.95, 0xEF8: 0.95, 0xF00: 0.35, 0xF08: 0.35, 0xF0C: 5.0, 0xF10: 3000}
 
 MEMORY, STACK, STOP, STUB = 0x20000000, 0x21008000, 0x22000000, 0x22000100
 HINT, GAME = 0x22000800, 0x22001000      # an activation hint's text, the game (its hud at +1FCh)
@@ -530,7 +530,7 @@ def run(data, patched):
         if not patched:
             for o in stones[:-1]:                # the original: each its own press
                 g.call(ACTION, (1, 4000), ecx=o)
-        want = (0.25, 0.125) if patched else (round(0.25 ** n, 5), round(0.5 * 0.25 ** n, 5))
+        want = (0.35, 0.175) if patched else (round(0.35 ** n, 5), round(0.5 * 0.35 ** n, 5))
         expect(hit(g, stones) == want, f"{n} Onyx active: damage and piercing x{want[0]}"
                + (", once" if patched else ", once for each"))
         shown = popups(g, stones)
@@ -552,7 +552,7 @@ def run(data, patched):
            "a cooling Onyx beside: the ready one alone, 3 s")
     expect(g.read(cool + 0x28C) == (60000 if patched else 500),
            "the cooling Onyx's cooldown " + ("starts again: 60 s" if patched else "goes on"))
-    expect(hit(g, (cool, ready_one)) == (0.2375, 0.11875), "the cooling one's passive x0.95, the active x0.25")
+    expect(hit(g, (cool, ready_one)) == (0.3325, 0.16625), "the cooling one's passive x0.95, the active x0.35")
     # Two Onyx active from two presses (the second once ready): one share.
     g, (a1, a2) = onyx_game([(3, 0), (3, 500)])
     g.call(ACTION, (1, 4000), ecx=a1)
@@ -560,8 +560,8 @@ def run(data, patched):
     g.call(ACTION, (1, 5000), ecx=a2)
     expect([g.read(o + 0x280) for o in (a1, a2)] == [4, 4] and g.read(a2 + 0xF14) == 3000,
            "two presses, two active Onyx of 3 s")
-    expect(hit(g, (a2, a1)) == ((0.25, 0.125) if patched else (0.0625, 0.03125)),
-           "two active Onyx from two presses: " + ("x0.25 once" if patched else "x0.25 each"))
+    expect(hit(g, (a2, a1)) == ((0.35, 0.175) if patched else (0.1225, 0.06125)),
+           "two active Onyx from two presses: " + ("x0.35 once" if patched else "x0.35 each"))
     expect(popups(g, (a1, a2)) == [(HINT, 0x21, 0x14, 3000)] * 2, "two presses: the hint for each, 3000 ms")
 
     # The text set_parameterized_message shows: the game's localizer 0x1FEF90

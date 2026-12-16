@@ -469,6 +469,10 @@ survarium::item_record	id	0x0	u32	an inventory item record (B4h bytes, built at 
 survarium::item_record	dict	0x4	u16	its dict id
 survarium::item_record	upgrades	0x60	obj<survarium::upgrade_records>	its upgrade records' buffer_vector, the records inline at +6Ch (three at most: the assert at 0x1F1655)
 survarium::item_record	size	0xB4	size	B4h bytes (setup_inventory_data 0x2885E1: add ebx,0B4h)
+survarium::item_record	condition_or_stack	0x8	u32	stack quantity (0x289F24, 0x2F7A36) or condition for a non-stack
+survarium::relocate_ammo_frame	primary	0x54	u32	process_default_relocate_item's post-move primary dictionary id, 0 if empty (0x288DEC, 0x2896E3, 0x289830, 0x289E3F)
+survarium::relocate_ammo_frame	secondary	0x58	u32	post-move secondary dictionary id, 0 if empty (0x288E19, 0x2896DF, 0x289839, 0x289E86)
+survarium::relocate_ammo_frame	menu	0x5C	ptr<survarium::lobby_menu>	relocate_item's menu (0x288D8B with one push, 0x289DD0 in the inventory loop)
 survarium::item_records	begin	0x0	ptr<survarium::item_record>	the lobby's inventory: a vector of item records (lc+1EA978h, setup_inventory_data 0x288547)
 survarium::item_records	end	0x4	ptr<survarium::item_record>	past its last record (lc+1EA97Ch: the search's end, send_apply_decal 0x270A1E, copy_account_items 0x270342)
 survarium::setup_inventory_frame	inventory	-0x14	ptr<survarium::item_records>	setup_inventory_data's [ebp-14h]: the inventory's vector (0x288573)
@@ -1765,6 +1769,8 @@ vostok::render::skeleton_combined_part	parameters	0x34C	obj<vostok::render::cook
 vostok::render::skeleton_combined_part	bake	0xC04	u8	1: bake_decals (0x129830, `cmp byte [esi+128h],0`) asks a class-6Ch bake of the record's surface (its index: P+794h) with its parameters; an item's own record gets its config's parameters/camo_available (0x204BC4), 1 with decals (0x204F23); an additional model's stays 0 (patch 217 sets it for one that takes its item's camouflage)
 survarium::items_dictionary	entry_count	0x134	u32	the entries' count (item_by_id 0x1F00AB: the search's end is entries + count x 3A0h; late_join_validate_026g.c's item() bounds its search by it)
 survarium::item_entry	size	0x3A0	size	an entry of the items dictionary (item_by_id 0x1F00B1: imul eax,eax,3A0h)
+survarium::item_entry	item_grade	0x384	u8	the original ammo preference in relocate_item (0x289F05 and 0x289F77), lowest first
+survarium::item_entry	match_grade	0x385	u8	match_making_level used to compute the kit grade (0x2F7A61)
 survarium::lobby_client	game	0x1E56C0	ptr<survarium::game>	the game (the 0x87 dispatch 0x274B85: [lc+1E56C0h]+5390h is the lobby menu on_client_status_received 0x21D720 is called on; the 0x88 handler 0x274C01)
 survarium::game	lobby_menu	0x5390	ptr<survarium::lobby_menu>	the lobby menu (the 0x87 dispatch 0x274B8C: on_client_status_received 0x21D720 on it; switch_to_level_loading 0x27BE95)
 survarium::weapon_ready_frame	config	0x8	ptr<vostok::binary_config>	weapon_cook::on_weapon_subresources_ready 0x24ACF0's second argument at its entry (attachments.ready, by ESP): the weapon config's resource (its root at +108h, the cook's EBX)

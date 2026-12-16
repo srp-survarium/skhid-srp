@@ -2772,6 +2772,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
                   (0x5A, "st_srp_scope_next_action"),     # patch 206's second sight switch, default Y
                   (0x5B, "st_ptt_all_action"),            # patch 66's push-to-talk of the radio to all, default I
                   (0x5C, "st_srp_reticle_next_action"),
+                  (0x61, "st_srp_reticle_previous_action"),
                   (0x5D, "st_srp_reticle_size_action"),
                   (0x5E, "st_srp_reticle_colour_action"),
                   (0x5F, "st_srp_reticle_brighter_action"),
@@ -2783,7 +2784,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # ends where the key names' table begins (0xA74FA0), so its rows are moved:
 # `actions` (item_hotkeys_026g.asm, the arena's block item_hotkeys.data) is the
 # game's 60, sixteen more (ids 4Ah..59h, ITEM_HOTKEYS_BINDER below), patch 206's scope_next (5Ah,
-# default Y) and patch 66's ptt_all (5Bh, kind 8, default I), then patch 396's five reticle controls.
+# default Y) and patch 66's ptt_all (5Bh, kind 8, default I), then patch 396's six reticle controls.
 # The four functions of the key binder that read the table by its
 # address read `actions`: (site, its bytes, where in them the address is, the
 # row's field it names); the binder's construction compares its pointer with
@@ -2797,7 +2798,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # is under a count.
 ITEM_HOTKEYS_TABLE = 0xA74AF0
 ITEM_HOTKEYS_GAME_ROWS = 60
-ITEM_HOTKEYS_ROWS = 83
+ITEM_HOTKEYS_ROWS = 84
 ITEM_HOTKEYS_TABLE_REFS = (
     (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
     (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]

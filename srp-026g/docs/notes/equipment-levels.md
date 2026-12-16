@@ -75,6 +75,24 @@ The audit counts those cases separately from times within one magazine.
 
 ## Changing levels with ammo
 
+When you equip a weapon, the lobby prefers compatible ammo at the active
+kit's level. A level 2 weapon in a level 3 kit gets level 3 ammo if you
+own at least one full clip. Otherwise the lobby tries lower levels first.
+If every available choice raises the kit's level, it picks the smallest
+increase. The ammo panel still lets you choose a different type.
+
+Patch 397 reads the two weapons after the move, plus the active kit's
+armour and occupied pockets. The outgoing weapon and the eight ammo
+slots being cleared do not set the target. Loaded ammo still counts for
+matchmaking. The original preference for the lowest item grade breaks
+ties within a public level, then inventory order decides.
+
+The two comparisons at 0x289F05 and 0x289F77 run after the game's
+compatibility check. A stack too small for one clip is skipped before
+the native code can clear an earlier choice. The game still divides
+the bags and sends the usual inventory moves. `tools/check lobby-inventory-native`
+exercises this inventory scan in Unicorn.
+
 The table shows the level of the weapon and its selected ammo. Other gear can raise the kit further.
 
 | Weapon | Level 1 | Level 2 | Level 3 |

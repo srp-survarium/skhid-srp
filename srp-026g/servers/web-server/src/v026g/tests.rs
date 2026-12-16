@@ -431,8 +431,8 @@ fn the_admin_changes_money_and_the_account() {
     }
     // Wrong fields change nothing.
     for fields in [
-        // One past the highest level, 100.
-        [("level", "101"), ("faction", "")],
+        // One past the highest level, 105.
+        [("level", "106"), ("faction", "")],
         [("level", ""), ("faction", "9")],
         [("experience", "x"), ("faction", "")],
         [("reputation", "+5"), ("faction", "")],

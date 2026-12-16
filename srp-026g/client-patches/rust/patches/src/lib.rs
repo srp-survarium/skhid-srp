@@ -327,6 +327,8 @@ pub mod switch_form;
 pub mod rename_item;
 pub mod item_roll;
 pub mod lobby_inventory;
+// patch 397: choose automatic ammo at the equipped kit's level
+pub mod kit_ammo;
 // patch 300: an armour piece put on in the lobby shows at once on the character already there
 pub mod lobby_dress;
 // patch 282: the lobby's idle goes on over a swap of the character's player when the new weapon has the clip

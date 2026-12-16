@@ -3953,6 +3953,7 @@ st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активовані артефакти діють і на живих союзників у радіусі 6 м. "Вони сяють, а ти виблискуєш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 од.
+st_srp_artefact_power	Сила артефакту
 st_srp_artefact_restore	Відновлення сили артефакту
 st_srp_artefact_wear	Знос артефакту за активацію
 st_srp_attach_unfit	Не поєднується з дульним пристроєм або рукояткою зброї.
@@ -3981,6 +3982,7 @@ st_srp_bonus_tip_ammo_bags	Запасні набої, які ви несете
 st_srp_bonus_tip_anomaly_damage	Ушкодження вам від аномалій
 st_srp_bonus_tip_armor	Захист від куль і ударів
 st_srp_bonus_tip_artifact_container	Скільки артефактів ви несете
+st_srp_bonus_tip_artifact_power	Збільшує залишкову силу артефакту, навіть понад 100%
 st_srp_bonus_tip_artifact_recharge	Очікування, доки артефакт знову спрацює
 st_srp_bonus_tip_artifact_restore	Сила артефакту, яка відновлюється сама
 st_srp_bonus_tip_artifact_wear	Сила артефакту, яку витрачає кожне застосування
@@ -4627,7 +4629,7 @@ st_srp_reticle_colour_yellow	Жовтий
 st_srp_reticle_dimmer_action	Зменшити яскравість мітки
 st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Наступна мітка
 st_srp_reticle_pattern	Тип
@@ -4642,6 +4644,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Мішень
 st_srp_reticle_pattern_ncstar_cross	Хрест
 st_srp_reticle_pattern_ncstar_starburst	Зірка
 st_srp_reticle_preview_hint	Тягніть для обертання   ·   Коліщатко для масштабу
+st_srp_reticle_previous_action	Попередня мітка
 st_srp_reticle_size	Розмір
 st_srp_reticle_size_action	Змінити розмір мітки
 st_srp_reticle_switch	Змінити приціл під час прицілювання ({SCOPE_NEXT})

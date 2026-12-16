@@ -55,14 +55,16 @@ the next).
     of the 4 of its kind that count (patch 109: a copy past them never fires). A cooling Onyx, or
     a fifth Onyx, is skipped for a ready Spring.
   - the medkits: the bandages and the four medkits (not the antitoxin, not the painkiller), ready:
-    not in use (its activity, the use delay included) and not used up.
+    not in use (its activity, the use delay included) and not used up. Next medkit
+    resolves only on key down. If the first type becomes busy during this press,
+    a second type waits for another press.
   - none ready in the six quick slots: nothing happens.
 - **Next grenade is G:** the game's throw_grenade already throws the first grenade pocket that is
   no empty stack (first_grenade_set_slot 0x2FE8B0), the same rule; its Controls label is now
   "Next grenade" in every language (`st_throw_grenade_action`; the action, its key G and what it
   does unchanged).
 - **Two keys at once:** both quick bits.
-- **A held key follows its type:** it is looked up again each tick, as the bits are made.
+- **Other held keys follow their type** and are looked up each tick as the bits are made.
 
 ## Client only
 

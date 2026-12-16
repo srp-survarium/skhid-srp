@@ -3953,6 +3953,7 @@ st_srp_artefact_541_name	Rezonancia
 st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. "Ők ragyognak, te tündökölsz"
 st_srp_artefact_542_name	Kaszkád
 st_srp_artefact_points	 pont
+st_srp_artefact_power	Artefaktum ereje
 st_srp_artefact_restore	Artefaktum erejének visszatöltése
 st_srp_artefact_wear	Artefaktum kopása aktiválásonként
 st_srp_attach_unfit	Nem illik a fegyver csőszájeszközéhez vagy markolatához.
@@ -3981,6 +3982,7 @@ st_srp_bonus_tip_ammo_bags	Tartalék lőszer, amit viszel
 st_srp_bonus_tip_anomaly_damage	Anomáliák sebzése rajtad
 st_srp_bonus_tip_armor	Védelem golyók és ütések ellen
 st_srp_bonus_tip_artifact_container	Hány artefaktumot vihetsz
+st_srp_bonus_tip_artifact_power	Az artefaktum megmaradt erejét akár 100% fölé is növeli
 st_srp_bonus_tip_artifact_recharge	Várakozás, amíg az artefaktum újra működik
 st_srp_bonus_tip_artifact_restore	Artefaktumerő, ami magától visszatér
 st_srp_bonus_tip_artifact_wear	Artefaktumerő, amit minden használat elvesz
@@ -4627,7 +4629,7 @@ st_srp_reticle_colour_yellow	Sárga
 st_srp_reticle_dimmer_action	Célkép fényerejének csökkentése
 st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Következő célkép
 st_srp_reticle_pattern	Típus
@@ -4642,6 +4644,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Céltábla
 st_srp_reticle_pattern_ncstar_cross	Kereszt
 st_srp_reticle_pattern_ncstar_starburst	Csillag
 st_srp_reticle_preview_hint	Húzás az elforgatáshoz   ·   Görgő a nagyításhoz
+st_srp_reticle_previous_action	Előző célkép
 st_srp_reticle_size	Méret
 st_srp_reticle_size_action	Célkép méretének váltása
 st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})

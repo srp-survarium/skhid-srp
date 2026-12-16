@@ -3,6 +3,102 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Reticles on the local character during warmup
+
+The local third-person draw resolves both fitted copies with the same
+logic as first person. It has separate world models, including while a
+load is pending. Changing cameras retires the previous marks even when
+the game keeps drawing the weapon throughout. Editing stays in first person.
+
+Passed `tools/check patches-crate` (54207256ce8d, 976 passed, five
+ignored, Clippy clean) and `reticle` (39b1774a63fb). Unicorn exercised
+the saved colour, scale, two transforms, both camera transitions, a late
+callback for the second sight, hide and two lobby returns. The test stubs
+the renderer. The local revision 99 test build in
+`private/reticle-orbit-rev99` has SHA-256
+`1f52ed5a9e31a5aa59ab397624f7c990655c7de1422bd102794a4d54aefd03e7`.
+The orbit and disconnect still need a live match. No release.
+
+## 2026-12-16 — Pilgrim, Onyx and the level cap
+
+The full Pilgrim set adds 15% to effective power, including the HUD.
+Onyx at ordinary full charge reduces both incoming damage and piercing
+by 65%. The existing modifier slot carries the set bonus. No world fields
+changed. Added a pending simulation change for replay compatibility.
+
+Passed `tools/check` for artefact-wear (including the world round trip),
+srp-modifiers, quick-slot-activity, quick-slot-activity-hud, set-bonuses
+(6255c6e92815, installed FFDec), content-edit, localization,
+cargo:srp-modifier-kinds and patches-crate (976 passed, five ignored).
+cargo:survarium passed after adding the item-card order (442d2975c2af).
+The local executable through these changes has SHA-256
+`75efcf249c83c32ee2a886641bcbd7e02b4ffd5f43cbed3f294ea8fd718f1c88`.
+
+The five new levels passed lobby-prediction, skill-builds and
+cargo:web-server. For session, 655 tests passed and Clippy was clean.
+`an_account_loaded_from_the_file_is_not_given_the_starter_kit_again`
+still fails on missing modification 1374 in the sample data, as in the
+December 6 log cargo_session-eb6fa1457ddc. No full resource build,
+live play or release.
+
+## 2026-12-16 — Two matching disconnect reports
+
+The third revision 99 dump prompted a recheck of both downloaded dumps.
+In both the failing node's sole member was the submitted reticle, confirmed
+by model identity even though the resource name was unavailable.
+[Addresses and tree links](notes/reticle-choice.md#the-drawing-as-built-srp).
+Both reports predate the isolated model caches. Neither tested the fix.
+
+## 2026-12-16 — One medkit per press
+
+The group binding now uses the native Down event. Holding and releasing
+leave the next ready type alone. Individual item keys and Next Artifact
+keep their existing behaviour. Passed item-hotkeys (b23f5d466853) and
+patches-crate (6b1922f0ada5, 975 passed, five ignored, Clippy clean).
+No live play or release.
+
+## 2026-12-16 — Previous reticle binding
+
+Added action 61h with default kNEXT (Page Down), wrapping backwards.
+Passed `tools/check` for item-hotkeys (f97cd3be6457), localization
+(3bf4d8f0219d), patches-crate (94282ce57797, 975 passed, five ignored,
+Clippy clean), reticle (00b0225627c6) and key-prompts (661ec796dbcf).
+The last two ran serially after concurrent Rust archives collided.
+No live play or release. Check both bound names in the editor in game.
+
+## 2026-12-16 — Reticle scene ownership
+
+Separated the lobby and match model caches after a revision 99 disconnect
+left duplicate entries for a single reticle in the lobby scene. The second
+report also shows a broken model tree, with no identifiable resource name.
+The renderer and simulation are unchanged.
+
+Passed `tools/check reticle` (26b234463803, Unicorn, two match visits
+while the lobby retained its mark) and `tools/check patches-crate`
+(10cd3cb252c1, 975 passed, five ignored, Clippy clean). No live game
+or release. Still to verify in play with the same mark in both scenes.
+
+## 2026-12-16 — Ammo choice when equipping a weapon
+
+Patch 397 changes [the automatic lobby choice](notes/equipment-levels.md#changing-levels-with-ammo)
+at both comparisons in `process_default_relocate_item`. The client uses
+the active kit after the weapon move. Manual choices, purchases, bag
+allocation and the network format are unchanged.
+
+`tools/check lobby-inventory-native` reproduced the report on the
+unmodified selection path (`9a68ed43eaa0`). A level 2 weapon in a level
+3 kit picked the level 2 stack while a compatible level 3 stack was
+available. The patched scan picked level 3. The final run
+(`4f5a6f8c4e49`) covered both slots, shared stacks, inventory order,
+insufficient quantities, fallback, alternate kits, outgoing slots and
+empty pockets. The harness runs the real scan with synthetic inventory
+and stubbed config values. `tools/check patches-crate` (`869c00cb484c`)
+passed Clippy and 975 tests with five ignored.
+
+Local executable built. No live play or release. Check the paper doll
+after equipping the same item in level 2 and level 3 kits, then confirm
+that a manual choice persists when the ammo dialog closes.
+
 ## 2026-12-16 — Reticle texture on first use
 
 The reported blurry cross cleared after cycling through the patterns

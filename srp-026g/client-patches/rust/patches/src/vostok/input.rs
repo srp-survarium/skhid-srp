@@ -53,6 +53,7 @@ impl Action {
     pub const RETICLE_COLOUR: Action = Action(0x5E);
     pub const RETICLE_BRIGHTER: Action = Action(0x5F);
     pub const RETICLE_DIMMER: Action = Action(0x60);
+    pub const RETICLE_PREVIOUS: Action = Action(0x61);
     /// The binder's answer for a key without an action (kNOTBINDED; the
     /// game's own test at 0x23FE39).
     pub const NONE: Action = Action(0x49);
