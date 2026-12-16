@@ -39,8 +39,13 @@ must give a measurable benefit against gear one level higher. Same-level alterna
 a tradeoff in the damage model or distinct pellet or timing mechanics. The model uses
 standard gear and ideal inputs. It cannot predict player accuracy or win rates.
 
-At level 1, the Army vest has 66 chest protection, 60 back and 1 on the forearms.
-Loner has the next highest chest protection at 60.
+At level 1, the Army vest has 70 chest protection, 60 back and 1 on the forearms.
+Loner has the next highest chest protection at 60. The audit reports chest hits separately
+from a comparison that samples each vest zone equally (chest, back and forearm). This gives
+each zone the same weight for testing. Actual hit frequencies depend on play. At 20 m the
+chest medians are 225, 214 and 250 ms, and the three-zone medians are 200, 214 and 250 ms.
+Three two-shot weapons need a reload against Army's chest at 40 and 70 m in the model.
+The audit counts those cases separately from times within one magazine.
 
 ## Changing levels with ammo
 

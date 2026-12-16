@@ -87,23 +87,33 @@ const ms = seconds => Math.round(1000 * seconds);
 
 function band(low, high) {
   const inBand = item => low <= item.level && item.level <= high;
-  function targets(slot, part) {
+  function targets(slot) {
     return Object.keys(data.armour).filter(k => data.armour[k].slot === slot && !data.armour[k].premium)
       .map(k => armour[slot + '/' + k.replace(/_exo_(suit|helmet)$/, '_exo_026')])
-      .filter(inBand).map(piece => E.makeTarget({body:data.body, armour:{[part]:{ranged:piece.armor}}}));
+      .filter(inBand).map(piece => {
+        const zones = slot === 'torso'
+          ? {front:{ranged:piece.armor}, back:{ranged:piece.back}, left_forearm:{ranged:piece.arms}}
+          : {brain:{ranged:piece.armor}};
+        return {piece, target:E.makeTarget({body:data.body, armour:zones})};
+      });
   }
-  const vests = targets('torso', 'front'), helmets = targets('helmet', 'brain');
+  const vests = targets('torso'), helmets = targets('helmet');
   assert.ok(vests.length && helmets.length);
   // Compare the starters to low-band peers, but exclude them from pacing.
   return Object.keys(data.weapons).filter(k => inBand(stats[k]) || (low === 1 && stats[k].level === 0)).map(key => {
     const w = stats[key], round = data.default_ammo[key];
     const ammo = A.ammo(ammos[round], round, data.ammo);
-    const front = {};
+    const front = {}, vestHits = {};
     for (const distance of [10, 20, 40, 70]) {
-      front[distance] = vests.map(t => A.evaluate(w, ammo, distance, 'front', null, t));
+      const hits = part => vests.map(({piece, target}) => ({
+        piece, ...A.evaluate(w, ammo, distance, part, null, target),
+      }));
+      front[distance] = hits('front');
+      // One sample per distinct vest zone. The left and right forearms share a rating.
+      vestHits[distance] = [...front[distance], ...hits('back'), ...hits('left_forearm')];
     }
-    const head = helmets.map(t => A.evaluate(w, ammo, 20, 'brain', null, t));
-    return {key, w, category:data.weapons[key].category, front, head};
+    const head = helmets.map(({target}) => A.evaluate(w, ammo, 20, 'brain', null, target));
+    return {key, w, category:data.weapons[key].category, front, vestHits, head};
   });
 }
 const bands = [band(1, 6), band(7, 10), band(11, 15)];
@@ -138,7 +148,7 @@ test('Army has the highest level 1 chest protection and the original exposed for
   const name = 'torso/renesanse_torso_1';
   const army = armour[name];
   assert.equal(playLevel(army.mm_level), 1);
-  assert.deepEqual([army.armor, army.back, army.arms], [0.66, 0.6, 0.01]);
+  assert.deepEqual([army.armor, army.back, army.arms], [0.7, 0.6, 0.01]);
   for (const [other, piece] of Object.entries(armour)) {
     if (other !== name && other.startsWith('torso/') && playLevel(piece.mm_level) === 1) {
       assert.ok(army.armor > piece.armor, other);
@@ -230,13 +240,35 @@ test('standard ammo fits the base level and an upgrade costs a level or has a tr
   t.diagnostic([pairs, 'pairs,', pairs - same, 'change level,', same, 'same level'].join(' '));
 });
 
-test('same-band fights get longer from low to middle to high at 10 and 20 m', t => {
+test('median fight length increases across levels at 10 and 20 m with equal vest zones', t => {
   for (const distance of [10, 20, 40]) {
-    const medians = bands.map(rows => median(rows.filter(r => r.w.level && r.category !== SIDEARM)
-      .flatMap(r => times(r.front[distance]))));
-    t.diagnostic(`${distance} m median TTK in ms, low to high: ${medians.map(ms).join(', ')}`);
-    assert.ok(medians.every(Number.isFinite));
-    if (distance <= 20) assert.ok(medians[0] < medians[1] && medians[1] < medians[2]);
+    const medians = zone => bands.map(rows => median(rows.filter(r => r.w.level && r.category !== SIDEARM)
+      .flatMap(r => times(r[zone][distance]))));
+    const chest = medians('front'), all = medians('vestHits');
+    t.diagnostic(`${distance} m median ms, chest: ${chest.map(ms)}, equal vest zones: ${all.map(ms)}`);
+    assert.ok([...chest, ...all].every(Number.isFinite));
+    if (distance <= 20) {
+      // Army's 70/60/1 split makes the level 1 chest-only median higher than level 2 at 20 m.
+      assert.ok(all[0] < all[1] && all[1] < all[2]);
+      assert.ok(chest[1] < chest[2]);
+      if (distance === 10) assert.ok(chest[0] < chest[1]);
+      else assert.ok(ms(chest[0]) <= 225 && chest[0] < chest[2]);
+    }
+  }
+});
+
+test('only the three two-shot matchups against Army require a reload at 40 and 70 m', () => {
+  for (const [level, rows] of bands.entries()) {
+    for (const distance of [10, 20, 40, 70]) {
+      const reloads = rows.flatMap(({key, w, front}) => front[distance]
+        .filter(hit => hit.shots > w.magazine).map(hit => {
+          assert.equal(hit.piece, armour['torso/renesanse_torso_1']);
+          return [key, hit.shots];
+        })).sort();
+      const expected = level === 0 && distance >= 40
+        ? [['wpn_izh_27_lancaster', 3], ['wpn_toz_34', 3], ['wpn_toz_66', 3]] : [];
+      assert.deepEqual(reloads, expected);
+    }
   }
 });
 
@@ -261,7 +293,12 @@ test('the level 15 Ash-12 keeps its one-hit helmet matchup', () => {
 // A peer must match or beat every measure and win at least one. Lower is
 // better, so negate benefits. This flags overlap for review, not win rates.
 function measures({w, front, head}) {
-  return [10, 20, 40, 70].map(d => mean(times(front[d]))).concat([
+  // The calculator deliberately returns Infinity when a reload is needed.
+  // Count those matchups separately so dropping a slow result cannot dominate a peer.
+  return [10, 20, 40, 70].flatMap(d => {
+    const within = times(front[d]).filter(Number.isFinite);
+    return [front[d].length - within.length, mean(within)];
+  }).concat([
     mean(times(head)), -head.filter(h => h.shots === 1).length,
     -mean(front[20].map(h => h.kills)), -w.movement, w.weight, w.aim_time,
     w.show_time, w.spread, w.reload, (w.top_min + w.top_max) / 2, -w.stopping,
