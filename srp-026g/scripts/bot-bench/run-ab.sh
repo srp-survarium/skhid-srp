@@ -22,8 +22,10 @@
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
-#   MODES                 space-separated modes: tdm batt timed (default: "tdm batt"; timed = Timed
-#                         batteries, mode 3: SRP_MAPDATA_DIR needs the level_<nn>_day_3.mapdata files)
+#   MODES                 space-separated modes: tdm batt timed research (default: "tdm batt"; timed = Timed
+#                         batteries, mode 3: SRP_MAPDATA_DIR needs the level_<nn>_day_3.mapdata files;
+#                         research = Research, mode 5: SRP_MAPDATA_DIR needs the level_<nn>_day_5.mapdata
+#                         files, and SRP_GAME_DATA the maps' Research units. A Research bench: MODES=research)
 #   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
 #   TIMED_MAPS            the maps of the timed cells (default: MAPS)
 #   CELLS                 a file of these settings to source first (cells-digest-smoke.env,
@@ -40,7 +42,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
-    sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set -euo pipefail/{/^#/p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
@@ -200,6 +202,7 @@ arm=$1 mode=$2 map=$3 seed=$4
     case $mode in
     batt) idx=2 ;;
     timed) idx=3 ;;
+    research) idx=5 ;;
     *) idx=4 ;;
     esac
     export SRP_BENCH_MAPS="$map/$idx"
@@ -278,6 +281,7 @@ mode=$1 map=$2
     case $mode in
     batt) idx=2 ;;
     timed) idx=3 ;;
+    research) idx=5 ;;
     *) idx=4 ;;
     esac
     export SRP_BENCH_MAPS="$map/$idx"
