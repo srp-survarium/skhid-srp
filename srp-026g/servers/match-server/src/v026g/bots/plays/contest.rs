@@ -124,7 +124,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     }
     // The seconds the timer shows before the unit falls; none with the swords.
     let left_s = match belief.seen {
-        Seen::Advancing { by: Advancer::Theirs { .. }, left_s } => Some(f32::from(left_s.get())),
+        Seen::Advancing { by: Advancer::Theirs, left_s } => Some(f32::from(left_s.get())),
         _ => None,
     };
     match *state {

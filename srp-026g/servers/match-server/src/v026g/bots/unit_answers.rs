@@ -104,7 +104,7 @@ pub(crate) fn answers(input: &AnswerInput) -> Answers {
         let keep: Vec<Place> = answering.iter().filter(|&&(_, u)| u == index).map(|&(place, _)| place).take(tuning.answerers).collect();
         // The seconds before the unit falls: none with the swords.
         let left_s = match unit.seen {
-            Seen::Advancing { by: Advancer::Theirs { .. }, left_s } => Some(f32::from(left_s.get())),
+            Seen::Advancing { by: Advancer::Theirs, left_s } => Some(f32::from(left_s.get())),
             _ => None,
         };
         let in_time = |place: Place, at: Vec3| {
