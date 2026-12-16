@@ -39,6 +39,9 @@ must give a measurable benefit against gear one level higher. Same-level alterna
 a tradeoff in the damage model or distinct pellet or timing mechanics. The model uses
 standard gear and ideal inputs. It cannot predict player accuracy or win rates.
 
+At level 1, the Army vest has 66 chest protection, 60 back and 1 on the forearms.
+Loner has the next highest chest protection at 60.
+
 ## Changing levels with ammo
 
 The table shows the level of the weapon and its selected ammo. Other gear can raise the kit further.

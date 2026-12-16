@@ -8,34 +8,13 @@ const A = require('./audit.js');
 const root = path.resolve(__dirname, '../content-edit');
 const stats = A.table(path.join(root, 'weapon-stats.tsv'));
 const ammos = A.table(path.join(root, 'ammo.tsv'));
+const armour = A.table(path.join(root, 'armor.tsv'));
 const results = A.run(path.join(root, 'weapon-stats.tsv'));
 
 test('Zubr wears the strongest armour roll on its own armour, with a separate helmet', () => {
   const mods = A.table(path.join(root, 'modifications.tsv'));
   const strongest = Math.max(...Object.values(mods).filter(m => m.kind === 'armor' && m.op === 1).map(m => m.value));
   assert.equal(mods['1004'].value, strongest);
-  const items = A.table(path.join(root, 'items.tsv'));
-const ammoKey = name => name === 'ammo_9x19_7n21' ? 'ammo_9x19p_7n21' : name;
-const price = Object.fromEntries(Object.values(items).map(item => [ammoKey(item.name), item.base_cost]));
-const additions = require('../content-edit/ammo-levels-1.json');
-for (const {like, values} of additions.add_entry) {
-  assert.equal(items[values.dict_id].name, values.name);
-  assert.equal(items[values.dict_id].base_cost, values.base_cost);
-  const original = items[like.dict_id].name;
-  assert.ok(additions.copy.some(c => c.from.endsWith('/' + original + '.options') && c.to === values.cfg_name));
-  // The new item inherits the source's drag and lifetime until the next site build.
-  data.ammo[values.name] ??= data.ammo[original];
-}
-for (const edit of additions.add_value) {
-  assert.equal(edit.table, 'items_compatibility');
-  const key = 'wpn_' + items[edit.value.first_item].name;
-  const round = ammoKey(items[edit.value.second_item].name);
-  const choices = data.compat[key];
-  if (!choices.includes(round)) choices.push(round);
-  choices.sort((a, b) => price[a] - price[b] || a.localeCompare(b));
-  data.default_ammo[key] = choices[0];
-}
-const armour = A.table(path.join(root, 'armor.tsv'));
   const target = A.target().armour;
   assert.equal(target.front.ranged, armour['torso/renesanse_torso_6'].armor + strongest);
   assert.equal(target.brain.ranged, armour['helmet/renesanse_helmet_6'].armor + strongest);
@@ -96,7 +75,6 @@ for (const edit of additions.add_value) {
   choices.sort((a, b) => price[a] - price[b] || a.localeCompare(b));
   data.default_ammo[key] = choices[0];
 }
-const armour = A.table(path.join(root, 'armor.tsv'));
 const RIFLE = 8, SMG = 15, SIDEARM = 17;
 
 function median(values) {
@@ -155,6 +133,18 @@ const playLevel = grade => grade <= 6 ? 1 : grade <= 10 ? 2 : 3;
 function loadedLevel(key, round) {
   return playLevel(Math.max(stats[key].mm_level, ammos[round].mm_level));
 }
+
+test('Army has the highest level 1 chest protection and the original exposed forearms', () => {
+  const name = 'torso/renesanse_torso_1';
+  const army = armour[name];
+  assert.equal(playLevel(army.mm_level), 1);
+  assert.deepEqual([army.armor, army.back, army.arms], [0.66, 0.6, 0.01]);
+  for (const [other, piece] of Object.entries(armour)) {
+    if (other !== name && other.startsWith('torso/') && playLevel(piece.mm_level) === 1) {
+      assert.ok(army.armor > piece.armor, other);
+    }
+  }
+});
 
 test('Vityaz and MP5 have a choice at each equipment level', () => {
   for (const key of ['wpn_vityaz', 'wpn_mp5a1']) {

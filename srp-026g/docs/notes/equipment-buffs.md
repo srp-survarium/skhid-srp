@@ -182,7 +182,7 @@ which footsteps can be heard. Slowing and stamina loss refer to hits.
 | 5 | Corsair | — | vest +1 pocket, vest −12% blast damage, boots +5% speed while aiming | +1 kg carry limit |
 | 5 | Reinforced | vest 50→54, pants 50→54, gloves 50→54 | vest −12% blast damage, pants +1 pocket | −15% stamina lost on hit |
 | 5 | Saboteur | vest 45→51, pants 45→50, gloves 45→50, boots 45→50 | boots 12% quieter steps | +8% crouch speed |
-| 6 | Army | forearms 1→45 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
+| 6 | Army | chest 60→66, back 60, forearms 1 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
 | 6 | Bomber | boots 50→54 | — | +8% backward speed |
 | 6 | Hunter | hood 20→26, mask 20→30, vest 50→53, pants 50→53, boots 50→53 | — | +1 pocket depth |
 | 6 | Loner | forearms 30→40, gloves 50→52 | — | −15% crate refill time |
