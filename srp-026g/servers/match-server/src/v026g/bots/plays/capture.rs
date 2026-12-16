@@ -694,11 +694,14 @@ mod tests {
     }
 
     /// [zone errand] On the built Research maps every unit is captured from a stand of no price, or from each side reaches
-    /// a priced one by a crossing (straight, else routed over the zones' floors, as the memo's ask finds it): of its first
-    /// `stands_looked` priced stands, the cheapest whole capture with one inside, priced for each tier's role kits (their
-    /// armour items with the tier's respirator in the mask slot, `BotTier::top_mask`, as the bench dresses its bots; the
-    /// kits' skill modifiers, which live bots also wear, are not counted), and whether it bears it at Research's spend
-    /// (level_03/day_5's C in toxic gas). Prints each.
+    /// a priced one by a crossing (straight, else routed over the zones' floors, as the memo's ask finds it). For each tier
+    /// and role the live bots' kits (`loadouts::bot_profile` with the lobby's equipment, `RusherKits::owners`, and the
+    /// bots' skills resolved on the game data given), priced as the live server prices them (`game::zone_armour_of`: the
+    /// kit's items and its modifier block), print the cheapest whole capture with one inside of its first
+    /// `stands_looked` priced stands, whether it is borne at Research's spend, and the kit's modifiers of a zone's hit:
+    /// 8 `anomaly_damage`, Resistance's rank (40), 51 `toxic_damage`, 58 the antitoxin's (level_03/day_5's C in toxic gas);
+    /// and fail unless some kit bears each priced unit's capture from each side. On revision 98 the 13-15 kits do (the
+    /// tier's Resistance 5 and `edge_resp_3`: 0.90 on the face, 0.016 a second, 0.53 a capture), not the others.
     #[test]
     #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built Research maps); run alone"]
     fn every_unit_of_the_built_research_maps_is_captured_free_or_by_its_zone_errand() {
@@ -706,31 +709,27 @@ mod tests {
         use crate::v026g::bots::maps::{AT_ONCE, AtLoad, KEEP};
         use crate::v026g::bots::pools::Pools;
         use crate::v026g::bots::unit_spots::built_tactics;
-        use crate::v026g::bots::zone_cost::{Budget, ZoneArmour};
-        use survarium::v026g::loadouts::{BotRole, BotTier, Mask};
+        use crate::v026g::bots::zone_cost::Budget;
+        use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
+        use survarium::v026g::skills::modifier_index;
+        survarium::v026g::game_data::init().expect("SRP_GAME_DATA");
         let dir = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
         let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
         let tuning = crate::v026g::bots::tuning::LoadedTuning::from_env().unwrap().tuning().clone();
         let spend = tuning.take.zone_take.spend.spend(ZoneErrand::Capture);
         let looked = tuning.number(n::STANDS_LOOKED) as usize;
-        // Each tier's role kits: their armour, the tier's respirator in the mask slot (1) where it has one.
-        let tiers: Vec<(BotTier, BotRole, std::sync::Arc<ZoneArmour>)> = [BotTier::Low, BotTier::Mid, BotTier::High]
-            .into_iter()
-            .flat_map(|tier| BotRole::ALL.into_iter().map(move |role| (tier, role)))
-            .map(|(tier, role)| {
-                let mask = tier.top_mask();
-                let names = tier
-                    .gear()
-                    .of(role)
-                    .armour
-                    .iter()
-                    .filter(|&&(slot, _)| slot != 1 || mask.is_none())
-                    .map(|&(_, name)| name)
-                    .chain(mask.map(|Mask(name)| name));
-                let ids: Vec<u16> = names.filter_map(survarium::v026g::damage::armour_named).map(|item| item.dict_id).collect();
-                (tier, role, std::sync::Arc::new(ZoneArmour::of_items(ids)))
-            })
-            .collect();
+        // Each tier's roles' kits as the lobby makes them, the kit's modifiers of a zone's hit, its live armour.
+        let mods = ["anomaly_damage", "artefact_power", "toxic_damage", "drug_hit_coeff"].map(|name| modifier_index(name).expect(name));
+        let mut kits = Vec::new();
+        for tier in [BotTier::Low, BotTier::Mid, BotTier::High] {
+            for role in BotRole::ALL {
+                let profile = bot_profile(0, 0, role, BotEquipment::of(tier, RusherKits::owners()));
+                for k in 0..profile.kits.len() {
+                    let modifiers = mods.map(|i| profile.kits[k].modifiers.get(i).copied().unwrap_or(0.0));
+                    kits.push((tier, role, k, modifiers, std::sync::Arc::new(crate::v026g::game::zone_armour_of(&profile, k))));
+                }
+            }
+        }
         let maps: Vec<_> = survarium::v026g::maps::all()
             .iter()
             .filter(|map| map.research.is_some() && dir.join(mapdata::format::file_name(map.project)).exists())
@@ -756,8 +755,37 @@ mod tests {
                     continue;
                 }
                 priced += 1;
+                // The zones over its stands: their hit, curve and shapes, and the intensity at each stand (the hit curve
+                // at the feet's normalised distance, `Hazard::intensity_at`), which the stand's price is weighed by.
+                let mut zones: Vec<&str> = Vec::new();
+                for stand in &unit.stands {
+                    for zone in tactics.hazards.zones_at(stand.node) {
+                        if !zones.contains(&zone.name.as_str()) {
+                            zones.push(&zone.name);
+                            eprintln!("  zone {} ({}): {:?}; shapes {:?}", zone.name, zone.damage_type, zone.damage, zone.shapes);
+                        }
+                    }
+                }
+                let mut intensity: Vec<f32> = unit
+                    .stands
+                    .iter()
+                    .map(|stand| tactics.hazards.zones_at(stand.node).map(|zone| zone.intensity_at(stand.at)).fold(0.0, f32::max))
+                    .collect();
+                intensity.sort_by(f32::total_cmp);
+                let at = |q: f32| intensity[((intensity.len() - 1) as f32 * q) as usize];
+                eprintln!(
+                    "  {} stands' intensity: min {:.2} p25 {:.2} p50 {:.2} p75 {:.2} max {:.2}; under 1: {}",
+                    intensity.len(),
+                    at(0.0),
+                    at(0.25),
+                    at(0.5),
+                    at(0.75),
+                    at(1.0),
+                    intensity.iter().filter(|&&v| v < 1.0).count()
+                );
                 for &side in &sides {
-                    for (tier, role, armour) in &tiers {
+                    let mut borne_by = Vec::new();
+                    for (tier, role, k, modifiers, armour) in &kits {
                         let budget = Budget::of_bot(1.0, Some(Pools::FULL), armour);
                         let crossing = |at: Vec3| {
                             crossing_to(&tactics, at, Some(side), 0.0, Some(armour), rules.hurt)
@@ -772,14 +800,26 @@ mod tests {
                         let Some((at, crossing)) = best else {
                             panic!("{} unit {index}: side {side} reaches none of its first {looked} priced stands", map.project);
                         };
+                        let per_s = crossing.stay_cost(1.0).infection - crossing.stay_cost(0.0).infection;
                         let cost = crossing.stay_cost(stay_s);
+                        let refusal = budget.reserve.refusal(cost, spend.share, spend.left);
+                        if refusal.is_none() {
+                            borne_by.push((*tier, *role));
+                        }
                         eprintln!(
-                            "{} (map {}) unit {index}, side {side}, {tier:?} {role:?}: a {stay_s} s capture at {at:?} costs {cost:?}: {}",
+                            "{} (map {}) unit {index}, side {side}, {tier:?} {role:?} kit {k} (mods 8 {:.3}, 40 {}, 51 {:.3}, 58 {:.3}): \
+                             on the stand {per_s:.4} infection a second, a {stay_s} s capture at {at:?} costs {cost:?}: {}",
                             map.project,
                             map.id,
-                            budget.reserve.refusal(cost, spend.share, spend.left).unwrap_or_else(|| "borne".to_owned())
+                            modifiers[0],
+                            modifiers[1],
+                            modifiers[2],
+                            modifiers[3],
+                            refusal.unwrap_or_else(|| "borne".to_owned())
                         );
                     }
+                    // Some bot of the lobby's captures it: the plan offers it to a team that has one (`priced_stand_of`).
+                    assert!(!borne_by.is_empty(), "{} unit {index}: no live bot kit bears its capture from side {side}", map.project);
                 }
             }
             checked += 1;
