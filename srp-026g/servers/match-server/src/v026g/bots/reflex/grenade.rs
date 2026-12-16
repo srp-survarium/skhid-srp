@@ -599,7 +599,11 @@ impl Reflex {
                     continue;
                 };
                 let pos = tactics.world.grid.position(node);
-                if !tactics.fine_goal(pos, now, sit.side) || tactics.in_spawn_area(pos, None) {
+                // [Research] On a leash, a step out only onto a stand of its unit (`leash.rs`).
+                if !tactics.fine_goal(pos, now, sit.side)
+                    || tactics.in_spawn_area(pos, None)
+                    || sit.leashed.is_some_and(|leashed| !leashed.holds(pos))
+                {
                     continue;
                 }
                 checks_left -= 1;

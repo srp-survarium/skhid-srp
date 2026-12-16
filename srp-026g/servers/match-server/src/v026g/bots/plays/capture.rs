@@ -19,6 +19,9 @@
 //! - **On the stand:** crouched while our ring runs (humans crouch 39 % of their inside time), looking the way an enemy
 //!   comes. A capturer inside with our ring running is held to its play by the slot rule (`Running::capturing`,
 //!   `team::Commit::Finish`) and is busy for the team's jobs.
+//! - **The leash** (design 5.2, N5): a capturer's intent is leashed to its unit (`Intent::leash`): its reflex takes cover,
+//!   re-peeks and steps out to throw only onto the unit's stands, pushes on no one and takes no range or side step
+//!   (`reflex::Leashed`); with no stand in cover it fights from its own.
 //! - **Ends** when the unit is ours and full (a capture, or a restore of ours), or as the HUD shows it lost.
 
 use mapdata::NodeId;
@@ -111,14 +114,9 @@ fn enemies_near(cx: &Ctx, station: Vec3) -> bool {
     cx.threats().iter().any(|track| track.at.distance_xz(station) < near)
 }
 
-/// Whether a floor of `ground` may be stood on now (a stand or a watch spot). Under zones on all match: not before its
-/// capture is a zone errand.
+/// Whether a floor of `ground` may be stood on now (a stand or a watch spot, `Ground::stood_on`).
 fn usable(cx: &Ctx, node: NodeId, ground: Ground) -> bool {
-    match ground {
-        Ground::Clear | Ground::Band => true,
-        Ground::Switching => cx.tactics.hazards.stand_allowed(node, cx.now),
-        Ground::Priced { .. } => false,
-    }
+    ground.stood_on(cx.tactics, node, cx.now)
 }
 
 /// Of the first `stands_looked` spots (best first) usable now and reachable, the nearest by the way.
@@ -230,7 +228,7 @@ fn watch_point(cx: &Ctx, station: Vec3, from: Vec3) -> Vec3 {
 }
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let Some((_, unit, spot)) = unit(cx, target) else {
+    let Some((index, unit, spot)) = unit(cx, target) else {
         return Step::Failed("no such unit");
     };
     let mine = cx.me.team;
@@ -251,7 +249,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             }
             if cx.me.feet.distance_xz(stand.at) < ON_STAND_M {
                 *state = State::Holding { stand, since: cx.now };
-                return hold(stand, unit, spot.station, cx);
+                return hold(stand, unit, inside.then_some(index as u8), spot.station, cx);
             }
             Step::Continue(Intent::to(stand.at, cx.pace_toward(stand.at)).within(ON_STAND_M * 0.8))
         }
@@ -262,7 +260,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             if !inside && cx.now >= since + (cx.num(n::NOT_INSIDE_S) * 1000.0) as u32 {
                 return Step::Failed("on its stand and not inside");
             }
-            hold(stand, unit, spot.station, cx)
+            hold(stand, unit, inside.then_some(index as u8), spot.station, cx)
         }
         State::Covering { watch, since } => {
             if !usable(cx, watch.node, watch.ground) {
@@ -281,15 +279,21 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     }
 }
 
-/// On its stand: crouched while our ring runs there, looking the way an enemy comes; pushed off it, back onto it.
-fn hold(stand: Floor, unit: &UnitShown, station: Vec3, cx: &Ctx) -> Step {
+/// On its stand: crouched while our ring runs there, looking the way an enemy comes; pushed off it, back onto it. Inside
+/// (`inside`: the unit's index, by its team's HUD) with our ring running, a capturer: leashed to the unit, its reflex's
+/// cover and legs keep it on the unit's stands.
+fn hold(stand: Floor, unit: &UnitShown, inside: Option<u8>, station: Vec3, cx: &Ctx) -> Step {
     let look = Look::At(watch_point(cx, station, stand.at));
     let intent = if cx.me.feet.distance_xz(stand.at) > OFF_STAND_M {
         Intent::to(stand.at, cx.pace_toward(stand.at)).within(ON_STAND_M * 0.8).looking(look)
     } else {
         Intent::stay().looking(look)
     };
-    Step::Continue(if advancing_by(unit, cx.me.team) { intent.crouched() } else { intent })
+    Step::Continue(match (advancing_by(unit, cx.me.team), inside) {
+        (true, Some(index)) => intent.crouched().leashed(index),
+        (true, None) => intent.crouched(),
+        (false, _) => intent,
+    })
 }
 
 /// Whether the HUD shows `team`'s capture or neutralisation running on `unit`.
@@ -459,6 +463,29 @@ mod tests {
         s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 0 });
         let steps = s.run(0, PlayKind::Capture, TargetRef::Unit(0), 80, 250, 5.0);
         assert_eq!(steps.last(), Some(&Step::Failed("on its stand and not inside")));
+    }
+
+    /// Inside with our ring running, a capturer's intent is leashed to its unit (its reflex keeps it on the unit's stands);
+    /// on the stand with our ring running but not inside by the HUD, crouched and not leashed; with no ring of ours,
+    /// neither.
+    #[test]
+    fn a_capturer_is_leashed_to_its_unit() {
+        let s = field(Hud { in_a: Some(0), ..NEUTRAL });
+        let a = &s.memo.unit_spots().unwrap().units()[0];
+        let floor = Floor { node: a.stands[0].node, at: a.stands[0].at, ground: a.stands[0].ground };
+        let running = &s.view.research.as_ref().unwrap().units[0];
+        let cx = s.cx(0);
+        let intent = |step: Step| match step {
+            Step::Continue(intent) => intent,
+            other => panic!("{other:?}"),
+        };
+        let leashed = intent(hold(floor, running, Some(0), a.station, &cx));
+        assert_eq!((leashed.crouch, leashed.leash), (true, Some(super::super::Leash { unit: 0 })));
+        let outside = intent(hold(floor, running, None, a.station, &cx));
+        assert_eq!((outside.crouch, outside.leash), (true, None));
+        let neutral = shown(&field_units(), NEUTRAL);
+        let idle = intent(hold(floor, &neutral.units[0], Some(0), a.station, &cx));
+        assert_eq!((idle.crouch, idle.leash), (false, None));
     }
 
     /// The second slot covers from a watch spot that sees the station; with the bench switch on it goes inside too.

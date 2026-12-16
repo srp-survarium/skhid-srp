@@ -230,24 +230,27 @@ impl Reflex {
                     }
                 })
             };
-            let query = SpotQuery {
-                side: sit.side,
-                samples: 48,
-                ..SpotQuery::ring(me.feet, hide_m.0, hide_m.1)
+            let spot = match sit.leashed {
+                // On a leash: the unit's stands, nearest first.
+                Some(leashed) => leashed.stands(tactics, me.feet, now).into_iter().find(|&at| covered(at)),
+                None => {
+                    let query = SpotQuery {
+                        side: sit.side,
+                        samples: 48,
+                        ..SpotQuery::ring(me.feet, hide_m.0, hide_m.1)
+                    };
+                    // Every floor sampled, nearest first (no rays in `spots`
+                    // without a sight test: the cover rays are these).
+                    tactics.spots(&query, now, query.samples, rng).into_iter().map(|spot| spot.at).find(|&at| covered(at))
+                }
             };
-            // Every floor sampled, nearest first (no rays in `spots`
-            // without a sight test: the cover rays are these).
-            let spot = tactics
-                .spots(&query, now, query.samples, rng)
-                .into_iter()
-                .find(|spot| covered(spot.at));
             let Some(spot) = spot else {
                 hit_marks::add(me.team, hit_marks::Mark::CoverNoSpot);
                 return Sought::NoSpot;
             };
             hit_marks::add(me.team, hit_marks::Mark::CoverBegan);
             self.maneuver.cover = Cover::Hiding {
-                at: spot.at,
+                at: spot,
                 enemy: threat.at,
                 started: now,
                 arrived: None,
@@ -279,14 +282,24 @@ impl Reflex {
         let Some(enemy) = enemy else {
             return Sought::NoEnemy;
         };
-        let query = SpotQuery {
-            out_of_fire_of: Some(enemy),
-            cover: sit.cover,
-            side: sit.side,
-            samples: 48,
-            ..SpotQuery::ring(me.feet, hide_m.0, hide_m.1)
+        let spot = match sit.leashed {
+            // On a leash: the nearest of the unit's stands out of his fire.
+            Some(leashed) => leashed
+                .stands(tactics, me.feet, now)
+                .into_iter()
+                .find(|&at| !tactics.shot_reaches(sit.cover, still_eye(enemy, false), still_eye(at, false))),
+            None => {
+                let query = SpotQuery {
+                    out_of_fire_of: Some(enemy),
+                    cover: sit.cover,
+                    side: sit.side,
+                    samples: 48,
+                    ..SpotQuery::ring(me.feet, hide_m.0, hide_m.1)
+                };
+                tactics.spots(&query, now, 1, rng).first().map(|spot| spot.at)
+            }
         };
-        if let Some(spot) = tactics.spots(&query, now, 1, rng).first() {
+        if let Some(spot) = spot {
             self.maneuver.last_peek = Some(me.feet);
             let wait_ms = if repeek {
                 let mut tempo = sit.tempo;
@@ -299,7 +312,7 @@ impl Reflex {
                 still_wait(rng)
             };
             self.maneuver.cover = Cover::Hiding {
-                at: spot.at,
+                at: spot,
                 enemy,
                 started: now,
                 arrived: None,
@@ -367,23 +380,35 @@ impl Reflex {
             self.cover_reload.reload_cover = ReloadCover::Going { who, at };
             return;
         }
-        let query = SpotQuery {
-            out_of_fire_of: Some(at),
-            cover: sit.cover,
-            side: sit.side,
-            samples: 48,
-            ..SpotQuery::ring(me.feet, c.hide_m.0, c.hide_m.1)
+        // The spot is out of the fire of each of them.
+        let out_of_fire = |spot: Vec3, from: &[(Place, Vec3)]| {
+            let to = still_eye(spot, false);
+            from.iter().all(|&(_, other)| !tactics.shot_reaches(sit.cover, still_eye(other, false), to))
         };
-        // Every floor sampled, the nearest first; the spot is out of the fire of each of them.
-        let spot = tactics.spots(&query, now, query.samples, rng).into_iter().find(|spot| {
-            let to = still_eye(spot.at, false);
-            lines.iter().skip(1).all(|&(_, other)| !tactics.shot_reaches(sit.cover, still_eye(other, false), to))
-        });
+        let spot = match sit.leashed {
+            // On a leash: the nearest of the unit's stands out of the known line's fire and each other's.
+            Some(leashed) => leashed
+                .stands(tactics, me.feet, now)
+                .into_iter()
+                .find(|&spot| out_of_fire(spot, &[(who, at)]) && out_of_fire(spot, &lines)),
+            None => {
+                let query = SpotQuery {
+                    out_of_fire_of: Some(at),
+                    cover: sit.cover,
+                    side: sit.side,
+                    samples: 48,
+                    ..SpotQuery::ring(me.feet, c.hide_m.0, c.hide_m.1)
+                };
+                // Every floor sampled, the nearest first (the query's own test is the first one's).
+                let others = lines.get(1..).unwrap_or_default();
+                tactics.spots(&query, now, query.samples, rng).into_iter().map(|spot| spot.at).find(|&spot| out_of_fire(spot, others))
+            }
+        };
         match spot {
             Some(spot) => {
                 self.maneuver.last_peek = Some(me.feet);
                 self.maneuver.cover = Cover::Hiding {
-                    at: spot.at,
+                    at: spot,
                     enemy: at,
                     started: now,
                     arrived: None,
@@ -395,7 +420,7 @@ impl Reflex {
                 self.worth.worth_notes.push(format!(
                     "goes to cover to reload: enemy {who}, known {off_m:.1} m off, has a line of fire to it ({} known with one); the spot is {:.1} m off",
                     lines.len(),
-                    spot.at.distance_xz(me.feet)
+                    spot.distance_xz(me.feet)
                 ));
             }
             None => {
@@ -479,20 +504,27 @@ impl Reflex {
                     let Some(tactics) = sit.tactics else {
                         return;
                     };
-                    let query = SpotQuery {
-                        sight_to: Some(enemy),
-                        side: sit.side,
-                        samples: 48,
-                        ..SpotQuery::ring(at, c.peek_m.0, c.peek_m.1)
-                    };
                     let last = self.maneuver.last_peek;
-                    let spot = tactics.spots(&query, now, 8, rng).into_iter().find(|spot| {
-                        last.is_none_or(|last| another_angle(enemy, last, spot.at, c))
-                    });
+                    let another = |spot: Vec3| last.is_none_or(|last| another_angle(enemy, last, spot, c));
+                    let spot = match sit.leashed {
+                        // On a leash: the nearest of the unit's stands that sees him, at another angle.
+                        Some(leashed) => leashed.stands(tactics, at, now).into_iter().find(|&spot| {
+                            another(spot) && tactics.sees(still_eye(spot, true), enemy + Vec3::new(0.0, 1.0, 0.0))
+                        }),
+                        None => {
+                            let query = SpotQuery {
+                                sight_to: Some(enemy),
+                                side: sit.side,
+                                samples: 48,
+                                ..SpotQuery::ring(at, c.peek_m.0, c.peek_m.1)
+                            };
+                            tactics.spots(&query, now, 8, rng).into_iter().map(|spot| spot.at).find(|&spot| another(spot))
+                        }
+                    };
                     if let Some(spot) = spot {
-                        self.maneuver.last_peek = Some(spot.at);
+                        self.maneuver.last_peek = Some(spot);
                         self.maneuver.cover = Cover::Peeking {
-                            at: spot.at,
+                            at: spot,
                             until: now + c.peek_ms,
                         };
                     }

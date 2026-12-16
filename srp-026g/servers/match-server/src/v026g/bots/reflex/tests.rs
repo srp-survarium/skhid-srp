@@ -8247,3 +8247,75 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
     assert!(r_cancel.cancel_unpressed_throw("unstick"));
     assert!(!r_cancel.throwing_or_smoking());
 }
+
+/// The stands at `spots` on the test field, each a floor of no zone (`unit_spots::Stand`).
+fn stands_at(tactics: &Tactics, spots: &[Vec3]) -> Vec<crate::v026g::bots::unit_spots::Stand> {
+    spots
+        .iter()
+        .map(|&at| {
+            let node = tactics.world.grid.locate(at, 1.0).expect("a floor");
+            crate::v026g::bots::unit_spots::Stand {
+                node,
+                at: tactics.world.grid.position(node),
+                ground: crate::v026g::bots::unit_spots::Ground::Clear,
+                cover: 0,
+                from_station_m: 0.0,
+            }
+        })
+        .collect()
+}
+
+/// [Research] On a leash the cover is a stand of the unit: the nearest out of the enemy's fire (behind the field's wall);
+/// with none in cover, none, and it fights from where it is.
+#[test]
+fn on_a_leash_the_cover_is_a_stand_of_the_unit_or_none() {
+    let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+    let c = CombatTuning::default();
+    let me = body(0, 0, Vec3::new(34.0, 0.0, 35.0), 0.0);
+    let mut view = view_of(vec![me.clone(), body(1, 1, Vec3::new(48.0, 0.0, 35.0), 0.0)]);
+    view.clock = 2_000;
+    let mut memory = Memory::default();
+    sense(&mut memory, &[percept(1, Vec3::new(48.0, 0.0, 35.0), 2_000, Source::Seen)], 2_000);
+    let think = |stands: &[crate::v026g::bots::unit_spots::Stand]| {
+        let mut r = Reflex::default();
+        r.maneuver.duel_until = 5_000;
+        r.engage.target = Some(1);
+        let sit = Situation { tactics: Some(&tactics), side: Some(0), leashed: Some(Leashed::new(stands)), ..Situation::of(&view) };
+        let sought =
+            r.break_sight(ThinkView { me: &me, sit: &sit, memory: &memory, now: 2_000 }, false, true, c.hide_m, &c, &mut Rng::new(7));
+        (sought, r.maneuver.cover)
+    };
+    let behind = stands_at(&tactics, &[Vec3::new(34.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 18.0)]);
+    let (sought, cover) = think(&behind);
+    assert_eq!(sought, Sought::Began);
+    let Cover::Hiding { at, .. } = cover else { panic!("{cover:?}") };
+    assert!(at.distance_xz(Vec3::new(36.0, 0.0, 18.0)) < 1.0, "{at:?}");
+    let open = stands_at(&tactics, &[Vec3::new(34.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 35.0)]);
+    let (sought, cover) = think(&open);
+    assert_eq!(sought, Sought::NoSpot);
+    assert!(matches!(cover, Cover::Open), "{cover:?}");
+}
+
+/// [Research] The end of a think on a leash: a push, a range step and a hide off the unit's stands end, a hide on one
+/// stays, and the side step is off.
+#[test]
+fn a_leash_ends_what_would_take_the_legs_off_the_units_stands() {
+    let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+    let stands = stands_at(&tactics, &[Vec3::new(34.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 18.0)]);
+    let leashed = Leashed::new(&stands);
+    let hide = |at: Vec3| Cover::Hiding { at, enemy: Vec3::new(48.0, 0.0, 35.0), started: 0, arrived: None, wait_ms: 1_000, repeek: true };
+    let mut r = Reflex::default();
+    r.maneuver.push = Some(super::legs::Push { toward: Vec3::new(48.0, 0.0, 35.0), from: 0, until: 9_000, run: true, why: LegsWhy::Punish });
+    r.outrange.range_step = Some(Vec3::new(30.0, 0.0, 35.0));
+    r.maneuver.cover = hide(Vec3::new(20.0, 0.0, 35.0));
+    r.footwork.strafe_fire = true;
+    r.keep_on_leash(leashed);
+    assert_eq!(r.maneuver.push, None);
+    assert_eq!(r.outrange.range_step, None);
+    assert!(matches!(r.maneuver.cover, Cover::Open));
+    assert!(!r.footwork.strafe_fire);
+    let on_a_stand = hide(stands[1].at);
+    r.maneuver.cover = on_a_stand;
+    r.keep_on_leash(leashed);
+    assert_eq!(r.maneuver.cover, on_a_stand);
+}
