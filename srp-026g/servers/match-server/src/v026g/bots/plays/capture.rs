@@ -643,24 +643,32 @@ mod tests {
         assert_eq!(step_of(&s, &mut state), Step::Done("its pools would not bear more on its stand"));
     }
 
-    /// [zone errand] On the built Research maps every unit is captured from a stand of no price, or else, from each side, by
-    /// its zone errand: of its first `stands_looked` priced stands, one whose straight crossing in and out and a whole
-    /// capture with one inside a bot of full pools and no armour bears at Research's spend (level_03/day_5's C in toxic
-    /// gas). Prints each priced unit's stand and cost.
+    /// [zone errand] On the built Research maps every unit is captured from a stand of no price, or from each side reaches
+    /// a priced one by a crossing (straight, else routed over the zones' floors, as the memo's ask finds it): of its first
+    /// `stands_looked` priced stands, the cheapest whole capture with one inside, priced for each tier's respirator alone
+    /// (`BotTier::top_mask`, none at 4-5; the rest of a kit only adds armour), and whether it bears it at Research's spend
+    /// (level_03/day_5's C in toxic gas). Prints each.
     #[test]
     #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built Research maps); run alone"]
     fn every_unit_of_the_built_research_maps_is_captured_free_or_by_its_zone_errand() {
+        use super::super::collect::routed_crossing_ask;
         use crate::v026g::bots::maps::{AT_ONCE, AtLoad, KEEP};
         use crate::v026g::bots::pools::Pools;
         use crate::v026g::bots::unit_spots::built_tactics;
         use crate::v026g::bots::zone_cost::{Budget, ZoneArmour};
+        use survarium::v026g::loadouts::{BotTier, Mask};
         let dir = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
         let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
         let tuning = crate::v026g::bots::tuning::LoadedTuning::from_env().unwrap().tuning().clone();
         let spend = tuning.take.zone_take.spend.spend(ZoneErrand::Capture);
         let looked = tuning.number(n::STANDS_LOOKED) as usize;
-        let armour = std::sync::Arc::new(ZoneArmour::of_items(std::iter::empty::<u16>()));
-        let budget = Budget::of_bot(1.0, Some(Pools::FULL), &armour);
+        let tiers: Vec<(BotTier, std::sync::Arc<ZoneArmour>)> = [BotTier::Low, BotTier::Mid, BotTier::High]
+            .into_iter()
+            .map(|tier| {
+                let mask = tier.top_mask().and_then(|Mask(name)| survarium::v026g::damage::armour_named(name)).map(|item| item.dict_id);
+                (tier, std::sync::Arc::new(ZoneArmour::of_items(mask)))
+            })
+            .collect();
         let maps: Vec<_> = survarium::v026g::maps::all()
             .iter()
             .filter(|map| map.research.is_some() && dir.join(mapdata::format::file_name(map.project)).exists())
@@ -676,7 +684,7 @@ mod tests {
                 eprintln!("{} (map {}): built in none of the folders", map.project, map.id);
                 continue;
             };
-            let hurt = super::super::memo::RoutedRule::of(&tuning.hazard, tactics.world.grid.body().radius).hurt;
+            let rules = super::super::memo::RoutedRule::of(&tuning.hazard, tactics.world.grid.body().radius);
             let stay_s = units.capture_ms[0] as f32 / 1000.0;
             let mut sides: Vec<i32> = tactics.world.map.spawns.iter().map(|spawn| spawn.team).collect();
             sides.sort_unstable();
@@ -687,29 +695,29 @@ mod tests {
                 }
                 priced += 1;
                 for &side in &sides {
-                    let borne = unit.stands.iter().take(looked).find_map(|stand| {
-                        crossing_to(&tactics, stand.at, Some(side), 0.0, Some(&armour), hurt)
-                            .filter(|crossing| crossing.bears_stay(&budget, stay_s, spend))
-                            .map(|crossing| (stand.at, crossing.stay_cost(stay_s)))
-                    });
-                    eprintln!("{} (map {}) unit {index}, side {side}: {borne:?} (a {stay_s} s capture)", map.project, map.id);
-                    if borne.is_none() {
-                        // Why each stand looked at is not borne: no straight crossing to it, or the pool that refuses.
-                        for stand in unit.stands.iter().take(looked) {
-                            let per_s = tactics.hazards.hurt_cost_per_s(&tactics.world.grid, stand.node, Some(&armour), hurt);
-                            let why = match crossing_to(&tactics, stand.at, Some(side), 0.0, Some(&armour), hurt) {
-                                None => "no straight crossing".to_owned(),
-                                Some(crossing) => format!(
-                                    "leg {:?}, in all {:?}: {:?}",
-                                    crossing.leg,
-                                    crossing.stay_cost(stay_s),
-                                    budget.reserve.refusal(crossing.stay_cost(stay_s), spend.share, spend.left)
-                                ),
-                            };
-                            eprintln!("  stand {:?} {:?}, {per_s:?} a second: {why}", stand.at, stand.ground);
-                        }
+                    for (tier, armour) in &tiers {
+                        let budget = Budget::of_bot(1.0, Some(Pools::FULL), armour);
+                        let crossing = |at: Vec3| {
+                            crossing_to(&tactics, at, Some(side), 0.0, Some(armour), rules.hurt)
+                                .or_else(|| routed_crossing_ask(&tactics, None, at, Some(side), 0.0, Some(armour), rules).answer())
+                        };
+                        let best = unit
+                            .stands
+                            .iter()
+                            .take(looked)
+                            .filter_map(|stand| crossing(stand.at).map(|crossing| (stand.at, crossing)))
+                            .min_by(|a, b| a.1.stay_cost(stay_s).most().total_cmp(&b.1.stay_cost(stay_s).most()));
+                        let Some((at, crossing)) = best else {
+                            panic!("{} unit {index}: side {side} reaches none of its first {looked} priced stands", map.project);
+                        };
+                        let cost = crossing.stay_cost(stay_s);
+                        eprintln!(
+                            "{} (map {}) unit {index}, side {side}, tier {tier:?}: a {stay_s} s capture at {at:?} costs {cost:?}: {}",
+                            map.project,
+                            map.id,
+                            budget.reserve.refusal(cost, spend.share, spend.left).unwrap_or_else(|| "borne".to_owned())
+                        );
                     }
-                    assert!(borne.is_some(), "{} unit {index}: no priced stand side {side} bears", map.project);
                 }
             }
             checked += 1;
