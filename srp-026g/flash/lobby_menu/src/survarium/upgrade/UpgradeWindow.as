@@ -2,6 +2,7 @@ package survarium.upgrade
 {
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
@@ -226,6 +227,12 @@ package survarium.upgrade
       // The movie draws the footer strip and its top rule separately
       // from both the window background and the Confirm button.
       private var _footerYs:Dictionary = new Dictionary();
+      private static const ROWS:int = 4;
+      private var _firstRow:int = 0;
+      private var _rowHeight:Number;
+      private var _scroll:Sprite = new Sprite();
+      private var _up:PageArrow;
+      private var _down:PageArrow;
       private var _attachmentsExtra:Number = 0;
 
       // set while onItemDropped empties the slot an item is moved from: no drop is sent for it
@@ -893,6 +900,8 @@ package survarium.upgrade
       public function setData(itemData:ItemData, resetSlots:Boolean = true, page:int = -1) : void
       {
          this.sizePane(0);
+         this._scroll.visible = false;
+         if(resetSlots) this._firstRow = 0;
          this._data = itemData;
          this._openOn = page;
          this._hasChanges = false;
@@ -1150,14 +1159,62 @@ package survarium.upgrade
          this.container.y = top - y;
       }
 
-      private function scrollTallPane(event:MouseEvent) : void
+      private function scrollArrow(down:Boolean) : PageArrow
       {
-         if(this._frameArt && this._frameArt.height > MainScene.stageHeight && this._page == PAGE_ATTACHMENTS)
+         var arrow:PageArrow = new PageArrow();
+         arrow.pointRight = down;
+         arrow.resizeArrow(20,18);
+         arrow.rotation = 90;
+         arrow.x = 183;
+         arrow.addEventListener(ButtonEvent.CLICK,this.stepAttachments);
+         this._scroll.addChild(arrow);
+         return arrow;
+      }
+
+      private function stepAttachments(event:ButtonEvent) : void
+      {
+         this.scrollToRow(this._firstRow + (event.currentTarget == this._down ? 1 : -1));
+      }
+
+      private function wheelAttachments(event:MouseEvent) : void
+      {
+         if(this._scroll.visible && event.delta != 0)
          {
-            var bottom:Number = MainScene.stageHeight - this._frameArt.height - 4;
-            this.container.y = Math.min(4,Math.max(bottom,this.container.y + y + event.delta * 24)) - y;
+            this.scrollToRow(this._firstRow + (event.delta < 0 ? 1 : -1));
             event.stopPropagation();
          }
+      }
+
+      // Scrolling only moves the visible rows. Offscreen slots keep their
+      // data and still participate in fitting, purchases and reticle edits.
+      private function scrollToRow(first:int) : void
+      {
+         var last:int = Math.max(0,this._attachmentSlots.length - ROWS);
+         this._firstRow = Math.max(0,Math.min(first,last));
+         if(this.cardSlot) this.onItemOut(null);
+         this._scroll.visible = last > 0;
+         this._up.enabled = this._firstRow > 0;
+         this._down.enabled = this._firstRow < last;
+         var top:Array = this._slotPlaces[this.decalSlot1];
+         for(var i:int = 0; i < this._attachmentSlots.length; i++)
+         {
+            var slot:UpgradeSlot = this._attachmentSlots[i];
+            var row:int = i - this._firstRow;
+            slot.visible = row >= 0 && row < ROWS;
+            if(slot.visible)
+            {
+               this.placeSlot(slot,[top[0],top[1] + row * this._rowHeight,top[2],top[3]]);
+            }
+         }
+      }
+
+      private function revealAttachment(slot:UpgradeSlot) : void
+      {
+         if(!this._scroll.visible) return;
+         var i:int = this._attachmentSlots.indexOf(slot);
+         if(i < 0) return;
+         if(i < this._firstRow) this.scrollToRow(i);
+         else if(i >= this._firstRow + ROWS) this.scrollToRow(i - ROWS + 1);
       }
 
       // Attachment geometry depends only on the slots available on this page. Fitting or selecting
@@ -1182,13 +1239,11 @@ package survarium.upgrade
          var top:Array = this._slotPlaces[this.decalSlot1];
          var foot:Number = LABEL_BOTTOM - SQUARE_TOP;
          var gap:Number = this._attachmentSlots.length > 3 ? ATTACHMENTS_MIN_GAP : this._slotPlaces[this.decalSlot][1] - top[1] - foot;
-         var nextY:Number = top[1];
-         for each(slot in this._attachmentSlots)
-         {
-            this.placeSlot(slot,[top[0],nextY,top[2],top[3]]);
-            nextY += foot + gap;
-         }
-         this._attachmentsExtra = Math.max(0,nextY + SQUARE_TOP - gap - ATTACHMENTS_BOTTOM);
+         this._rowHeight = foot + gap;
+         var rows:int = Math.min(ROWS,this._attachmentSlots.length);
+         this._attachmentsExtra = Math.max(0,top[1] + rows * this._rowHeight + SQUARE_TOP - gap - ATTACHMENTS_BOTTOM);
+         this._up.y = top[1] + SQUARE_TOP;
+         this._down.y = this._up.y + (ROWS - 1) * this._rowHeight + SQUARE_SIZE - 20;
       }
 
       // A side button's press: the second sight on that side, shown at once and sent to the game
@@ -1211,7 +1266,7 @@ package survarium.upgrade
 
       private function fittedAttachment(slot:UpgradeSlot) : ItemData
       {
-         if(!this._data || hostDictId < 0 || this._page != PAGE_ATTACHMENTS || !slot.visible || !slot.data)
+         if(!this._data || hostDictId < 0 || this._page != PAGE_ATTACHMENTS || this._attachmentSlots.indexOf(slot) < 0 || !slot.data)
          {
             return null;
          }
@@ -1293,8 +1348,10 @@ package survarium.upgrade
          }
          for each(slot in this.weaponAttachmentSlots())
          {
-            slot.visible = attachments && this._attachmentSlots.indexOf(slot) != -1;
+            slot.visible = false;
          }
+         this._scroll.visible = false;
+         if(attachments) this.scrollToRow(this._firstRow);
          this.showPlacement();
          this.decalSlot.visible = !attachments && this.weaponDecals() > 0;
          this.decalSlot1.visible = !attachments && this.weaponDecals() > 1;
@@ -1399,6 +1456,19 @@ package survarium.upgrade
       {
          trace("UW::selectAgeements",category,dictId,this._slots);
          var i:int = 0;
+         if(this._scroll.visible)
+         {
+            var target:UpgradeSlot = null;
+            for each(var slot:UpgradeSlot in this._attachmentSlots)
+            {
+               if(this.takes(slot,category,dictId))
+               {
+                  target = slot;
+                  if(slot.visible) break;
+               }
+            }
+            if(target) this.revealAttachment(target);
+         }
          while(i < this._slots.length)
          {
             this._slots[i].highlighted = this.takes(this._slots[i],category,dictId);
@@ -1411,7 +1481,7 @@ package survarium.upgrade
       // the slots' categories (_slotAgreements, the game's restrictions added).
       protected function takes(slot:UpgradeSlot, category:int, dictId:int) : Boolean
       {
-         if(!slot.visible || !slot.enabled)
+         if(!slot.enabled || (this._scroll.visible ? this._attachmentSlots.indexOf(slot) < 0 : !slot.visible))
          {
             return false;
          }
@@ -1590,7 +1660,12 @@ package survarium.upgrade
             }
             child++;
          }
-         this.container.addEventListener(MouseEvent.MOUSE_WHEEL,this.scrollTallPane);
+         this._scroll.name = "attachmentScroll";
+         this._scroll.visible = false;
+         this.container.addChild(this._scroll);
+         this._up = this.scrollArrow(false);
+         this._down = this.scrollArrow(true);
+         this.container.addEventListener(MouseEvent.MOUSE_WHEEL,this.wheelAttachments);
          addEventListener(MouseEvent.CLICK,this.onMouseItemClick);
          var i:uint = 0;
          while(i < this._slots.length)
@@ -1999,6 +2074,7 @@ package survarium.upgrade
          {
             return;
          }
+         this.revealAttachment(slot);
          // a second sight put in the empty slot goes on the left (the server's), one in its place keeps
          // the side
          if(slot == this.secondSightSlot && !slot.data)

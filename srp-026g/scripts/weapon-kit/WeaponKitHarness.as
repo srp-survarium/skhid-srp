@@ -722,23 +722,43 @@ package
                   Window.addCompatibility(MODULE_RIFLE,2682);
                   Window.addCompatibility(MODULE_RIFLE,2683);
                   Window.addCompatibility(MODULE_RIFLE,2685);
+                  inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(SCOPE_ID,SCOPE)]);
                   open(MODULE_RIFLE_ID,[]);
                   break;
                case 28:
-                  var extended:Rectangle = frame();
-                  var footer:Rectangle = window.btnAccept.getBounds(window.container);
-                  var edge:Number = 0;
-                  for each(var partSlot:* in [window.camoSlot,window.muzzleSlot,window.gripSlot,
-                                             window.pairSlot,window.barrelSlot,window.bipodSlot])
-                  {
-                     var ring:Rectangle = square(partSlot);
-                     trace("WEAPONKIT " + partSlot.name + " square " + ring + " label " + label(partSlot));
-                     require(partSlot.visible && partSlot.actualScaleX == 1 && partSlot.actualScaleY == 1 &&
-                             ring.top >= edge && extended.containsRect(ring),"six full-size slots inside the frame, " + partSlot.name + " " + ring);
-                     edge = label(partSlot).bottom;
-                  }
-                  require(edge <= footer.top && extended.containsRect(footer),"Confirm below all six slots");
-                  trace("WEAPONKIT six slots, frame " + extended + " Confirm " + footer);
+                  var scroll:* = window.container.getChildByName("attachmentScroll");
+                  var paneY:Number = window.container.y;
+                  checkRows(0,paneY);
+                  wheel(-3);
+                  checkRows(1,paneY);
+                  scroll.getChildAt(1).dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  wheel(-3);
+                  checkRows(2,paneY);
+                  window.itemUpdated(inventory.getInventoryItem(MODULE_RIFLE_ID));
+                  checkRows(2,paneY);
+                  turnPage();
+                  require(!scroll.visible && frame().height == 568,"Appearance has no row controls");
+                  turnPage();
+                  checkRows(2,paneY);
+                  scroll.getChildAt(0).dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  checkRows(1,paneY);
+                  wheel(3);
+                  wheel(3);
+                  checkRows(0,paneY);
+                  window.selectAgeements(Category.SCOPES,2685);
+                  checkRows(2,paneY);
+                  require(window.bipodSlot.highlighted,"drag reveals the last compatible slot");
+                  window.deselectAgeements();
+                  require(Window.nearSlot(inventory.getInventoryItem(SCOPE_ID)) == Slot.CAMOUFLAGE,"preview finds offscreen optics");
+                  checkRows(2,paneY);
+                  doubleClick(SCOPE_ID,true);
+                  checkRows(0,paneY);
+                  wheel(-3);
+                  wheel(-3);
+                  checkRows(2,paneY);
+                  require(window.reticleSlots[0] && window.reticleSlots[0].itemId == SCOPE_ID,"scrolled optics keep their reticle");
+                  open(MODULE_RIFLE_ID,[]);
+                  checkRows(0,paneY);
                   inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(ARMOUR_ID,ARMOUR)]);
                   open(ARMOUR_ID,[]);
                   require(frame().height == 568,"armour restores the stock window after six slots");
@@ -1015,6 +1035,36 @@ package
          });
          trace("WEAPONKIT " + what + ": slots 0, 1, 2, 3 hold " + shown.join(", "));
          require(shown.join(",") == ids.join(","),what + ": " + shown.join(",") + ", not " + ids.join(","));
+      }
+
+      private function wheel(delta:int) : void
+      {
+         window.gripSlot.border.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,delta));
+      }
+
+      private function checkRows(first:int, paneY:Number) : void
+      {
+         var parts:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot,
+                            window.pairSlot,window.barrelSlot,window.bipodSlot];
+         var scroll:* = window.container.getChildByName("attachmentScroll");
+         var bounds:Rectangle = frame();
+         var footer:Rectangle = window.btnAccept.getBounds(window.container);
+         require(bounds.height == 646 && footer.y == 605 && window.container.y == paneY,"fixed four-row frame and footer");
+         require(scroll.visible && scroll.getChildAt(0).enabled == (first > 0) &&
+                 scroll.getChildAt(1).enabled == (first < 2),"row arrows at " + first);
+         var edge:Number = 0;
+         for(var i:int = 0; i < parts.length; i++)
+         {
+            var slot:* = parts[i];
+            require(slot.visible == (i >= first && i < first + 4),"row visibility at " + first + " for " + slot.name);
+            if(!slot.visible) continue;
+            var ring:Rectangle = square(slot);
+            require(slot.actualScaleX == 1 && slot.actualScaleY == 1 && ring.top >= edge &&
+                    bounds.containsRect(ring),"full-size slot inside frame " + slot.name);
+            edge = label(slot).bottom;
+         }
+         require(edge <= footer.top && bounds.containsRect(footer),"Confirm stays below the fourth label");
+         trace("WEAPONKIT four of six slots at " + first + ", frame " + bounds + " Confirm " + footer);
       }
 
       private function turnPage() : void
