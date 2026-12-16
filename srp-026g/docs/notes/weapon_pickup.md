@@ -178,6 +178,20 @@
   ragdoll's gun, the prompt and the input builder's encoding (stage 2b) are
   built and checked under Unicorn; not run in a game yet.
 
+## Paired models and equip defaults (2026-12-16)
+
+The [AK-74 pair](weapons-stk2.md) keeps the next reload and pose on
+the dropped gun, including after the body leaves. The pending switch
+copies it to the new holder's slot. The record stays 29 bytes in
+versions 8, 9 and 10. The last two distinguish which magazine is
+visible and whether it is empty.
+
+Patch 397 changes the lobby's automatic fill in both slots. Among
+compatible owned stacks with at least one clip, it chooses the highest
+matchmaking level up to the kit's new level, excluding ammunition. If
+none fit, it takes the lowest available level. Equal levels keep inventory
+order. The ammo dialog, bag split and pickup refill rules stay the same.
+
 ## The drop's gun is its copy (built, not run in a game)
 
 The owner (2026-11-02): the gun that drops from a player is the drop's copy at

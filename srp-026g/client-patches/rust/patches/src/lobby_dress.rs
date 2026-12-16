@@ -166,12 +166,12 @@ enum Call {
     Held,
 }
 
-/// The changes made ahead for one kit shown: bit `n` of `done` the change [`Open::changes`]
+/// The changes made ahead for one kit shown: bit `n` of `done` the change [`Open::alternatives`]
 /// gives as its `n`th.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Tried {
     base: Drawn,
-    done: u32,
+    done: u64,
 }
 
 impl Open {
@@ -198,9 +198,24 @@ impl Open {
         puts.chain(offs).filter_map(|(n, change)| change.map(|change| (n, change)))
     }
 
-    /// The kit asked with `change` made, as patch 48 makes it of that click.
-    fn with_change(&self, change: PreviewChange) -> Option<Target> {
-        changed(&self.asked?, self.modules?.host, change)
+    /// A model can be removed without an upgrade record. Keep its reverse
+    /// preview warm even with a different part category selected. Number
+    /// these after the 24 nearest choices and seven ordinary removals.
+    fn alternatives(&self) -> impl Iterator<Item = (usize, Target)> + '_ {
+        let base = self.asked.zip(self.modules.map(|m| m.host));
+        let models = base.into_iter().flat_map(|(target, host)| {
+            weapon_of(&target, host).into_iter().flat_map(move |(place, worn)| {
+                crate::weapon_kit::alternate_models(worn.looks.dict).enumerate().map(move |(n, dict)| {
+                    let mut out = target;
+                    out.worn[place] = Some(Worn { looks: Appearance { dict, ..worn.looks }, ..worn });
+                    (MODULES + 7 + n, out)
+                })
+            })
+        });
+        models.chain(self.changes().filter_map(move |(n, change)| {
+            let (target, host) = base?;
+            changed(&target, host, change).map(|target| (n, target))
+        }))
     }
 }
 
@@ -216,6 +231,11 @@ fn weapon_of(target: &Target, host: u32) -> Option<(usize, Worn)> {
 /// (weapon_kit's `on_preview_apply`: on the logical slots, packed again).
 fn changed(target: &Target, host: u32, change: PreviewChange) -> Option<Target> {
     let (place, worn) = weapon_of(target, host)?;
+    if let Some(dict) = crate::weapon_kit::model_after(worn.looks.dict, change) {
+        let mut out = *target;
+        *out.worn.get_mut(place)? = Some(Worn { looks: Appearance { dict, ..worn.looks }, ..worn });
+        return Some(out);
+    }
     let mut logical = Logical::unpack(worn.looks.upgrades.as_slice()).ok()?;
     match change {
         PreviewChange::Put { upgrade, dict, slot } => logical.put(Slot::from_byte(slot)?, upgrade, dict),
@@ -624,7 +644,7 @@ impl Stage {
     /// no change the window could make now.
     fn bench_room(&self) -> Option<usize> {
         let open = self.open();
-        let useful = |kept: &Drawn| open.changes().any(|(_, change)| open.with_change(change).is_some_and(|t| drawn(&t) == *kept));
+        let useful = |kept: &Drawn| open.alternatives().any(|(_, target)| drawn(&target) == *kept);
         self.players.iter().position(Option::is_none).or_else(|| self.players.iter().position(|kept| kept.is_some_and(|kept| !useful(&kept))))
     }
 
@@ -654,13 +674,13 @@ impl Stage {
         }
         let mut tried = open.tried.filter(|tried| tried.base == shown).unwrap_or(Tried { base: shown, done: 0 });
         let mut next = None;
-        for (n, change) in open.changes() {
+        for (n, target) in open.alternatives() {
             if tried.done & (1 << n) != 0 {
                 continue;
             }
-            let made = open.with_change(change);
-            if made.is_some_and(|made| drawn(&made) != shown && self.kept_player(&drawn(&made)).is_none()) {
-                next = made.map(|target| (n, target));
+            let look = drawn(&target);
+            if look != shown && self.kept_player(&look).is_none() {
+                next = Some((n, target));
                 break;
             }
             // nothing to make: the same kit, kept already, or a change that cannot be made
@@ -1272,8 +1292,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         },
         Some(Action::CookChange { change, target, host }) => {
-            let records = weapon_of(&target, host).map(|(_, worn)| worn.looks.upgrades);
-            match records.ok_or(engine::NotMade::NoItem).and_then(|records| character.cook_module(target.kit, host, &records)) {
+            let item = weapon_of(&target, host).map(|(_, worn)| worn.looks);
+            match item.ok_or(engine::NotMade::NoItem).and_then(|looks| character.cook_module(target.kit, host, &looks)) {
                 Ok(()) => timing(thread, |t| t.said("a player of a change in the window asked for")),
                 Err(why) => {
                     take(thread, Event::ChangeNotMade(change));
@@ -2471,6 +2491,16 @@ mod tests {
         // the window closed: every player made ahead goes
         let (stage, actions) = run(stage, &[Event::Frame(QUIET)]);
         assert_eq!((stage.bench, stage.players, actions), (Bench::Closed, [None; PLAYERS], vec![Action::ForgetPlayers]));
+    }
+
+    #[test]
+    fn all_model_changes_are_kept_even_with_the_scope_filter_open() {
+        let host = 22990;
+        let target = kit(&[(FIRST, host)]);
+        let open = Open { asked: Some(target), modules: Some(modules(host)), ..Open::NEW };
+        let forms: Vec<_> = open.alternatives().take(4)
+            .map(|(n, t)| (n, t.worn[FIRST].unwrap().looks.dict)).collect();
+        assert_eq!(forms, [(31, 2298), (32, 2297), (33, 2304), (34, 2308)]);
     }
 
     #[test]

@@ -75,3 +75,7 @@ order = 1
 site = "carry.load"
 handler = "on_load"
 order = 1
+
+[[hook]]
+site = "sights.pair_pose"
+handler = "on_pair_pose"

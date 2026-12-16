@@ -3,6 +3,23 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — AK-74 stock and attachment scrolling
+
+The [sixteen AK-74 models](notes/weapons-stk2.md) accept an independent
+stock in slot 10. The player tried the stock build (private local 103)
+with the new shop icon and four timing rows. The later scrollbar animation
+was checked in Ruffle (`weapon-kit`, `cc6ba8c0ffc3`). It has no in-game
+confirmation yet. No release.
+
+The combined tree on `3ead2f4992` keeps main's patch 397 for both weapon
+slots. The replay list has one pending row for both sets of changes.
+`patches-crate` passed 980 tests with five ignored and Clippy clean.
+`second-sights` (`826dbeac6c76`), `upgrade-preview` (`81d19aacaa81`)
+and `lobby-inventory-native` (`afba0a61a856`) passed. The session run
+passed 655 tests including all replay tests. Both this tree
+(`6f09c00cda31`) and clean main (`c60c04aa71b5`) failed the same starter
+account reload because item 44 cannot roll modification 1374.
+
 ## 2026-12-16 — Reticles on the local character during warmup
 
 The local third-person draw resolves both fitted copies with the same
@@ -98,6 +115,112 @@ passed Clippy and 975 tests with five ignored.
 Local executable built. No live play or release. Check the paper doll
 after equipping the same item in level 2 and level 3 kits, then confirm
 that a manual choice persists when the ammo dialog closes.
+
+## 2026-12-16 — AK-74 tap timing
+
+The [eight AK-74 configurations](notes/weapons-stk2.md) start at 0.24×.
+Upward recoil rises by 0.30 per shot and reaches 1.44× on shot five.
+The shared simulation checked 30 consecutive shots. A 199 ms gap kept
+the streak and gaps of 200 ms and 250 ms restarted it. The mounted
+config and server-data checks passed for all eight forms. The local
+overlay changes only these eight files. No release.
+
+## 2026-12-16 — AK-74 shop attachments and paired reloads
+
+[Implementation and local checks](notes/weapons-stk2.md). The four parts
+use the usual upgrade requests and their own filter. The AK-74 has eight
+model combinations and the RPD has two. Each has a separate bipod.
+The paired magazine uses four hand takes and two item tracks. A commit
+sets the next turn. The quick exchange now spans frames 12 to 40 and
+the spare changes sides. The pose follows the drop and pickup.
+The shared sight and pickup decoders handle those records. Patch 397
+chooses default ammo for the kit being equipped in either slot.
+
+* `patches-crate` passed (955 tests, five ignored, Clippy clean).
+  `second-sights` exercised all four takes, cancellation, posture changes,
+  the pose after commit on all four paired models and the reload's own
+  animation. `reload-commit`
+  and `ffa-native` passed including the world round trips.
+  `check_weapon_pickup_026g.py` loaded a second-magazine drop and followed it through
+  the picker's pending switch restored from a save, death and another pickup.
+  The validator's 185 tests passed. Its test Clippy still flags the constant
+  assertion at `hit_report.rs:263`.
+* `world-check` accepted 477 of 671 local uploads including all 52 from
+  both earlier Tactical matches. The 194 rel97 uploads in five recordings
+  still fail at the game object parser. No live corpus was present.
+  `world-drift` found agreement on 671 uploads and their mutated copies
+  across all 20 chunks.
+  The new server checker accepted all 159 worlds from the four Tactical
+  matches including 102 from the latest recording, `0x0e702fc8`.
+* `cargo:survarium`, `cargo:weapon-modules`, `cargo:second-sight`,
+  `cargo:weapon-pickup`, `weapon-kit`, `localization`, `weapon-modules-fits`,
+  `weapon-iron-sights`, `weapon-modules-table`, `weapon-decal-uv` and
+  `content-edit` passed. The session fixture still lacks modification 1374
+  and three lobby preset tests still expect level 5.
+* The mounted local build matched 166 animation pairs and decoded 556
+  sounds. The model scan sampled 364 frames of paired reloads. On all four
+  paired models the incoming shell matches the previous one's position
+  within 0.01 mm, with the spare over 85 mm from its old position.
+  The in-memory account bought all four parts for 6,000 silver each. All
+  thirteen model changes passed both ways with two kits, 36 AK-74 or 27
+  RPD attachments individually and three together. Selling the fitted part
+  restored the previous model.
+* The first client with the new preview crashed at 0x1F00D4 on a magazine
+  removal. Its tracked assembly binary still passed three arguments, so
+  the dictionary lookup received the scratch record. The upgraded
+  `upgrade-preview` check reproduced it on the stale binary. With the
+  rebuilt section it passed all install and removal cases and the ammo
+  defaults, including descending levels, short stacks and reversed order.
+  `lobby-dress` passed. The Ruffle test (`ca941276c333`) checked all six
+  slots at the original scale, the footer strip and rule, Confirm at y=881
+  in the 922 px frame and the return to 568 px on armour.
+* The corrected client (`4d12b8ee932d`) was played in local match
+  `0x4072775b` with the long paired AK-74. The updated client
+  (`a663285102c7`) was played with both bipods fitted and the AK-74
+  equipped. The log shows item 2304 drawn, dropped at death and picked
+  back up after respawn. The saved RPD was 2300.
+* The next test client (`f13325a371f0`) uses the recessed top, glove
+  clearance and 2048 px materials. The native `second-sights` test
+  (`4e9ba3d86372`) covers all four paired builds including 12/30 to 30/12,
+  cancellation at 0/12, the return to 12/0 and an empty swap to 30/0.
+  `check_weapon_pickup_026g.py` passed the three non-default states
+  through a saved pending switch and a second death. The player tested
+  this build in match `0x5b1a91df` and reported that `10/12` became `22/0`.
+* With main at `60476126f5`, the shared recoil simulation verified all
+  30 multipliers, including 0.72 at shot 1 and 1.44 at shots 13 through 30.
+  A 299 ms gap kept the maximum and a 300 ms gap restarted the curve.
+  The paired test reproduced `22/0` on the previous executable. On the
+  rebuilt client the same callbacks gave `12/10` and then `10/12` on
+  all four paired models, even with repeated seat and end callbacks.
+  Client `957a72659164` passed 1,711 partial exchanges in model 2304,
+  including end-only loads. Restoring immediately before or after
+  the return still ended at `12/10` (`second-sights`, `8775a2752f9d`).
+  `patches-crate` passed 979 tests with five ignored and Clippy clean.
+  `second-sights`, `reload-commit`, `recoil`,
+  `upgrade-preview`, `lobby-dress`, `reticle` and the pickup script passed.
+  The new module pack includes the same reticle options as `409b160ac6`.
+* The integrated tree initially combined the balance and AK-74 replay
+  entries. After main recorded the balance at revision 99 (`10536b7eb3`),
+  only the AK-74 entry remains pending. The replay tests and
+  `cargo:lobby-server` now pass. The session run passed 655 tests and
+  failed the existing account fixture for missing modification 1374.
+  All 185 validator tests passed. Clippy still flags `hit_report.rs:263`.
+* Local quick build `3c3b94f693` (server data `f69c52f7bd17`) passed
+  the mounted checks and all 13 profile transitions. The two shells
+  matched at the seat to 0.001 mm on all four models. Client
+  `957a72659164` launched with 2304 and 2300 fitted. This is a private
+  test build from before the release record. The AK-74 did not ship in 99.
+  The combined tree built a byte-identical client and a new test server.
+  The isolated setup launched both builds, most recently the server
+  with the separate pending entry and client `957a72659164`.
+  The server checker read all 2,196 uploads against this build. All 188
+  in five Tactical matches passed, including 29 in `0x5b1a91df`.
+  All 722 refusals were from `local-clients-rel97`. No live recordings
+  were present. Using the completed quick build after the earlier
+  manifest errors, all eight native drift chunks agreed with the host
+  on all 2,196 worlds and their mutated copies (39,528 verdicts).
+  The new partial exchange has native test coverage.
+  A two-client handoff still needs a play test.
 
 ## 2026-12-16 — Reticle texture on first use
 

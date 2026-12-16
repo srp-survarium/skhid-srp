@@ -750,6 +750,13 @@ pub fn attach_upgrade_with(
         .item(upgrade_item_id)
         .ok_or(ItemError::Upgrade("no such cosmetic"))?;
     let upgrade_dict = upgrade.dict_id;
+    if let Some(fit) = Dictionary::shared().body_fit(host.dict_id, upgrade_dict) {
+        if slot != fit.part.slot as u8 {
+            return Err(ItemError::Upgrade("the part does not fit this slot"));
+        }
+        fit_body(account, host_item_id, fit.equipped);
+        return Ok(Attached { host_item_id, upgrade_item_id, slot, value: 0, detach_first: false });
+    }
     if !modifications::upgrade_slots_with(modules, host.dict_id, upgrade_dict).contains(&slot) {
         return Err(ItemError::Upgrade("it does not go into that slot"));
     }
@@ -816,6 +823,16 @@ pub fn attach_upgrade_with(
     })
 }
 
+/// Update the same inventory item in every kit that wears it. The active
+/// model identifies its fitted parts even after a profile reload.
+fn fit_body(account: &mut Account, host: u32, target: u16) {
+    let item = account.item_mut(host).expect("the host was found above");
+    if item.dict_id != target {
+        item.dict_id = target;
+        bump_kits_wearing(account, host);
+    }
+}
+
 /// What `46 02` did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Detached {
@@ -849,8 +866,12 @@ pub fn detach_upgrade(
     host_item_id: u32,
     upgrade_item_id: u32,
 ) -> Result<Detached, ItemError> {
-    if account.item(upgrade_item_id).is_none() {
-        return Ok(Detached::Gone);
+    let Some(part) = account.item(upgrade_item_id) else { return Ok(Detached::Gone) };
+    if let Some(host) = account.item(host_item_id)
+        && let Some(fit) = Dictionary::shared().body_fit(host.dict_id, part.dict_id)
+    {
+        fit_body(account, host_item_id, fit.bare);
+        return Ok(Detached::Off);
     }
     let host_item_id = if host_item_id == 0 {
         account

@@ -1738,6 +1738,32 @@ mod tests {
     }
 
     #[test]
+    fn a_turned_pair_on_a_drop_and_pending_switch_reads_through_the_shared_record() {
+        let mut state = valid_state();
+        let place = Place::new(0).unwrap();
+        let slot = WeaponSlot::First;
+        use weapon_pickup::PairReload;
+        for reload in [PairReload::Replace, PairReload::ReplaceEmpty, PairReload::Returned] {
+            let drop = weapon_pickup::Record::EMPTY.death_drop(place, Kit::new(0).unwrap(), slot, reload);
+            let pending = weapon_pickup::Pending {
+                slot,
+                from: place,
+                pick: weapon_pickup::Pick { taken: weapon_pickup::Ms(10), recipe: drop.available().unwrap().recipe },
+                magazine: None,
+                reload,
+            };
+            for (drop, pending) in [(drop, None), (weapon_pickup::Drop::None, Some(pending))] {
+                let record = weapon_pickup::Record { drop, pending, ..weapon_pickup::Record::EMPTY };
+                state[2..2 + weapon_pickup::Record::BYTES].copy_from_slice(&record.encode());
+                let read = PlayerState::read(&state, 1, Some(ARTEFACTS)).unwrap();
+                assert_eq!(read.head().pickup(), record);
+                state[2] = 8;
+                assert!(matches!(PlayerState::read(&state, 1, Some(ARTEFACTS)), Err((2, Reason::PickupRecord))));
+            }
+        }
+    }
+
+    #[test]
     fn every_field_of_the_state_reads_by_name() {
         let state = valid_state();
         let read = PlayerState::read(&state, 1, Some(ARTEFACTS)).unwrap();
@@ -2625,6 +2651,17 @@ mod tests {
         let mut with = state.clone();
         with.extend(record.encode());
         assert_eq!(read(&with), Ok((Some(record), None)));
+        let paired = record.with_reload([second_sight::PairReload::Replace, second_sight::PairReload::Swap]);
+        let mut with_pair = state.clone();
+        with_pair.extend(paired.encode());
+        assert_eq!(read(&with_pair), Ok((Some(paired), None)));
+        let dry = record.with_reload([second_sight::PairReload::ReplaceEmpty, second_sight::PairReload::Returned]);
+        let mut empty_spare = state.clone();
+        empty_spare.extend(dry.encode());
+        assert_eq!(read(&empty_spare), Ok((Some(dry), None)));
+        let mut stale_version = with_pair.clone();
+        *stale_version.last_mut().unwrap() = Record::VERSION;
+        assert!(matches!(reason(&stale_version, &[]), Reason::TailSights));
         let sample = crate::world::SharedSpringMovement::from_value(0.1).unwrap();
         let wire = |bits: u32| {
             let [a, b, c, d] = bits.to_le_bytes();
@@ -2637,7 +2674,11 @@ mod tests {
         assert_eq!(signed_zero.encode(), wire(0x8000_0000));
         assert_ne!(decode(wire(1)).unwrap(), zero);
         assert_eq!(decode(wire(0x8000_0001)), None);
-        for (mut extended, sights) in [(state.clone(), None), (with.clone(), Some(record))] {
+        for (mut extended, sights) in [
+            (state.clone(), None),
+            (with.clone(), Some(record)),
+            (with_pair, Some(paired)),
+        ] {
             extended.extend(sample.encode());
             assert_eq!(read(&extended), Ok((sights, Some(sample))));
             let mut duplicate = extended.clone();

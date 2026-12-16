@@ -209,7 +209,7 @@ package survarium.item
       public static function formName(dictId:int) : String
       {
          var row:Object = copies("form")[dictId] || copies("base")[dictId];
-         return row == null ? null : String(row.name);
+         return row == null || row.name == "rpd_bipod" ? null : String(row.name);
       }
       
       // A golden item's plain item, another form's base item (the closed Keeper's open one);

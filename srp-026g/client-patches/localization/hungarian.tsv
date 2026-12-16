@@ -3822,6 +3822,8 @@ st_shop_scope_pso_1_old_description	4x nagyítású távcső
 st_shop_scope_pso_1_old_name	PSO-1 O távcső, 4x
 st_shop_scope_pu_3_5x_description	3,5x nagyítású távcső
 st_shop_scope_pu_3_5x_name	PU távcső, 3,5x
+st_shop_scope_stk2_ak74_description	AK-74 · 6x nagyítású távcső
+st_shop_scope_stk2_ak74_name	AK-74 távcső, 6x
 st_shop_showcase	Főoldal
 st_short_clan_string	A név túl rövid
 st_show_ammo	Lőszer mutatása 
@@ -3901,6 +3903,10 @@ st_sr3m_bundle_name	SR-3M "Vikhr" csomag
 st_sr3m_description	A leírás még nem érhető el.
 st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Mozgás célzás közben
+st_srp_ak74_legs	Villaállvány
+st_srp_ak74_legs_desc	AK-74 · Villaállvány
+st_srp_ak74_stock	Másik válltámasz
+st_srp_ak74_stock_desc	AK-74 · Másik válltámasz
 st_srp_ammo069_23mm_r_desc	23 mm-es sörétes lőszer a KS-23M-hez. Nagy sebzést okoz a páncélozatlan célpontoknak.
 st_srp_ammo069_23mm_r_name	23x75R, sörét
 st_srp_ammo_buckshot	Sörét
@@ -4431,6 +4437,8 @@ st_srp_lobby_title	Lobbi
 st_srp_login_account_hint	A fiók az első belépéskor jön létre
 st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).
 st_srp_login_ban_forever	A tiltás végleges.
+st_srp_long_barrel	Hosszú cső
+st_srp_long_barrel_desc	AK-74 · Hosszú cső
 st_srp_map_names_option	Nevek a térképen
 st_srp_matches_another_joining	Másik játékos csatlakozik
 st_srp_matches_balanced	A meccs már kiegyensúlyozott
@@ -4530,6 +4538,13 @@ st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Csak botmeccsek és privát szobák érhetők el.
 st_srp_optics	Távcsövek
 st_srp_options_hud	HUD:
+st_srp_paired_hint	Az első újratöltés gyors. Mindkét tár cseréje tovább tart.
+st_srp_paired_mag	Dupla tár
+st_srp_paired_mag_desc	AK-74 · Az első újratöltés gyors. Mindkét tár cseréje tovább tart.
+st_srp_paired_new_empty	Új pár · üres
+st_srp_paired_new_tactical	Új pár · takt.
+st_srp_paired_swap_empty	Váltás · üres
+st_srp_paired_swap_tactical	Váltás · takt.
 st_srp_particles_quality_hint	A füst és a szikrák megvilágítása.\n+ Magasabb szinten több fényforrás világítja meg a füstöt.\n- A sűrű füst jobban terheli a videokártyát.
 st_srp_percent_per_second	%/mp
 st_srp_perf_readout_hint	Meccs közben mutatja a képkockaszámot és azt, mi korlátozza.\n+ Megmutatja, melyik beállítást érdemes csökkenteni\n- Kevés helyet foglal a képernyőn
@@ -4751,6 +4766,8 @@ st_srp_rooms_voting	Szavazás
 st_srp_rooms_waiting	Várakozás a játékosokra
 st_srp_rooms_waiting_owner	Várakozás, hogy a szoba létrehozója elindítsa a meccset.
 st_srp_rooms_waiting_short	Várakozás
+st_srp_rpd_legs	Villaállvány
+st_srp_rpd_legs_desc	RPD · Villaállvány
 st_srp_scope_next_action	Irányzékváltás
 st_srp_scope_screen_hint	Húzz egy távcsövet, csőszájeszközt vagy markolatot a leltárból a rekeszébe
 st_srp_scope_slot	Irányzék
@@ -4946,6 +4963,8 @@ st_srp_weapon_view_red_dot	Vöröspont
 st_srp_weapon_view_scope	Távcső
 st_srp_weapon_with_kit	Összeállítással
 st_srp_weapon_with_kit_skills	Összeállítással és képességekkel
+st_srp_weaponstk2_ak74_tactical_desc	Hosszú cső / Dupla tár. Az első újratöltés gyors. Mindkét tár cseréje tovább tart.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Teljes szett felvétele
 st_srp_weather_before_rain	eső előtt
 st_srp_weather_day	nappal

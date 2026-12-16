@@ -79,6 +79,9 @@ KEYS = {'btn_upgrade_label': 'st_btn_upgrade_label', 'scope_window_title': 'st_s
         'st_srp_reticle_switch': 'st_srp_reticle_switch',
         'st_srp_reticle_preview_hint': 'st_srp_reticle_preview_hint',
         'st_srp_second_sight_hint': 'st_srp_second_sight_hint'}
+for part in ('paired_mag', 'long_barrel', 'rpd_legs', 'ak74_legs', 'ak74_stock', 'paired_hint',
+             'unit_seconds', 'paired_swap_tactical', 'paired_swap_empty', 'paired_new_tactical', 'paired_new_empty'):
+    KEYS['st_srp_' + part] = 'st_srp_' + part
 languages = [name for name, *_ in LANGUAGES]
 data = {}
 for language in languages:

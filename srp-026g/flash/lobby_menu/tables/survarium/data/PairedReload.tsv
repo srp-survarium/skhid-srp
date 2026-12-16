@@ -1,0 +1,7 @@
+# State 314 hand clips in order, at 30 Hz. Compare each to the same reload with one magazine.
+# scripts/weapons-stk2/verify.py checks the mounted clips and base times. Icon 36 is the reload roll.
+list	icon:int	label:String	frames:int	baseFrames:int
+times	36	st_srp_paired_swap_tactical	60	72
+times	36	st_srp_paired_swap_empty	96	102
+times	36	st_srp_paired_new_tactical	84	72
+times	36	st_srp_paired_new_empty	120	102

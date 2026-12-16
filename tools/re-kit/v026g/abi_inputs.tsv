@@ -8516,6 +8516,7 @@ va	name	location	role	basis
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+4	the target array, the array's own data (its GFx value's +8; its +20h the AS3 array, 0x798390)	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+8	the element's index	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+12	the element to set (a GFx value)	observed
+0x00244e10	survarium::weapon::draw	at 0x244F3F	EBX weapon, EDI game renderer, EBP+0Ch bones, EBP+10h count. Scene renderer at EDI+200064h, update_skeleton copies both sets from the same input at 0x244F5A	observed
 0x00159350	vostok::render::appended_material::apply_parameters [descriptive]	EAX	appended material with a vector of 0x48-byte parameter records	observed
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	EAX	constant host	observed
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	EDI	render backend	observed

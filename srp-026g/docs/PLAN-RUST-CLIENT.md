@@ -14,6 +14,20 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The [AK-74 paired reload](notes/weapons-stk2.md) keeps the next turn per
+  slot alongside sight selection, then on the drop and pending pickup.
+  The hand track identifies a reload already in progress. The two clients
+  and server use the same record decoders. The model shows the active
+  magazine through the switch to a new owner. The spare moves across the
+  model, with the same local translation in the clip and drawn pose.
+  Both readers preserve which spare is empty. The native reserve stack
+  accounts for rounds left in the first magazine. A final partial pair
+  exchanges its two counts at the seat. The saved starting side lets the
+  end event skip a second exchange, including across world restoration.
+  All sixteen configurations use the same four attachment slots. The stock
+  is cosmetic. Equipment-level ammo selection stays with patch 397 on main.
+  See the [work log](RUST-CLIENT-WORK.md) for native and corpus results.
+
 - The full [Pilgrim set](notes/artefacts.md#pilgrim-set) uses the existing
   packed bonus in kit modifier 37. The holder scales remaining power by
   1.15 for effects and quick slots. Onyx now reduces damage and piercing by

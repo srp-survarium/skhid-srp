@@ -3822,6 +3822,8 @@ st_shop_scope_pso_1_old_description	Четырехкратный оптичес�
 st_shop_scope_pso_1_old_name	Оптический прицел ПСО-1 О, x4
 st_shop_scope_pu_3_5x_description	Оптический прицел х3.5
 st_shop_scope_pu_3_5x_name	Оптический прицел ПУ, x3.5
+st_shop_scope_stk2_ak74_description	AK-74 · Шестикратный оптический прицел
+st_shop_scope_stk2_ak74_name	Оптический прицел АК-74, 6x
 st_shop_showcase	Главная
 st_short_clan_string	Слишком короткое имя
 st_show_ammo	Показать аммуницию
@@ -3901,6 +3903,10 @@ st_sr3m_bundle_name	Набор СР-3М "Вихрь"
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО
 st_sr3m_name	СР-3М "Вихрь"
 st_srp_aim_movement	Скорость в прицеле
+st_srp_ak74_legs	Сошки
+st_srp_ak74_legs_desc	AK-74 · Сошки
+st_srp_ak74_stock	Другой приклад
+st_srp_ak74_stock_desc	AK-74 · Другой приклад
 st_srp_ammo069_23mm_r_desc	Патрон калибра 23 мм, снаряженный дробью, для КС-23М. Наносит высокий урон по небронированным целям.
 st_srp_ammo069_23mm_r_name	23x75R, дробь
 st_srp_ammo_buckshot	Картечь
@@ -4431,6 +4437,8 @@ st_srp_lobby_title	Лобби
 st_srp_login_account_hint	Аккаунт создаётся при первом входе
 st_srp_login_ban_ends	Закончится в %1$s (через %2$s).
 st_srp_login_ban_forever	Бан бессрочный.
+st_srp_long_barrel	Длинный ствол
+st_srp_long_barrel_desc	AK-74 · Длинный ствол
 st_srp_map_names_option	Имена на карте
 st_srp_matches_another_joining	Другой игрок уже присоединяется
 st_srp_matches_balanced	Матч уже сбалансирован
@@ -4530,6 +4538,13 @@ st_srp_offline_badge	ОФЛАЙН
 st_srp_offline_note	Доступны только матчи с ботами и приватные комнаты.
 st_srp_optics	Оптика
 st_srp_options_hud	Интерфейс боя:
+st_srp_paired_hint	Первая перезарядка быстрая. Замена пары магазинов занимает больше времени.
+st_srp_paired_mag	Спаренный магазин
+st_srp_paired_mag_desc	AK-74 · Первая перезарядка быстрая. Замена пары магазинов занимает больше времени.
+st_srp_paired_new_empty	Новая пара · пусто
+st_srp_paired_new_tactical	Новая пара · такт.
+st_srp_paired_swap_empty	Смена · пусто
+st_srp_paired_swap_tactical	Смена · такт.
 st_srp_particles_quality_hint	Как свет падает на дым и искры.\n+ Чем выше качество, тем больше источников света освещают дым.\n- Густой дым требует больше ресурсов видеокарты.
 st_srp_percent_per_second	%/с
 st_srp_perf_readout_hint	Показывает частоту кадров и что её ограничивает в матче.\n+ Подсказывает, какую настройку снизить\n- Занимает немного места на экране
@@ -4751,6 +4766,8 @@ st_srp_rooms_voting	Голосование
 st_srp_rooms_waiting	Ждём игроков
 st_srp_rooms_waiting_owner	Ждём, пока создатель начнёт.
 st_srp_rooms_waiting_short	Ожидание
+st_srp_rpd_legs	Сошки
+st_srp_rpd_legs_desc	RPD · Сошки
 st_srp_scope_next_action	Сменить прицел
 st_srp_scope_screen_hint	Перетяните прицел, дульное устройство или рукоятку из вашего инвентаря в его слот
 st_srp_scope_slot	Прицел
@@ -4946,6 +4963,8 @@ st_srp_weapon_view_red_dot	Коллиматор
 st_srp_weapon_view_scope	Оптика
 st_srp_weapon_with_kit	С комплектом
 st_srp_weapon_with_kit_skills	С комплектом и навыками
+st_srp_weaponstk2_ak74_tactical_desc	Длинный ствол / Спаренный магазин. Первая перезарядка быстрая. Замена пары магазинов занимает больше времени.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Надеть весь комплект
 st_srp_weather_before_rain	перед дождём
 st_srp_weather_day	день
