@@ -40,7 +40,7 @@ use super::carry_runtime::Scene;
 use super::context::Context;
 use super::resources::{self, KeptModel, QueryCallback};
 use super::world::{floats, read};
-use super::Thread;
+use super::{Lock, Thread};
 use crate::raw;
 
 /// The appended material's place among a model's appended ones: the first
@@ -74,12 +74,40 @@ pub struct Emitter(raw::RenderMaterialParameter);
 // through by us after its registration.
 unsafe impl Send for Emitter {}
 
+/// Only one custom mark can be visible in first person. A render list can
+/// still contain the last one during a change. Publish the submitted model
+/// separately so the render thread never waits on the game-side model cache
+/// while it is queuing engine commands. Identities are never dereferenced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct InstanceId(u32);
+
+static SUBMITTED: Lock<Option<InstanceId>> = Lock::new(None);
+
+/// At forward.reticle, does the current surface belong to the submitted mark?
+pub fn submitted(ctx: &Context<'_>) -> bool {
+    // SAFETY: EBX is the surface held by this draw. Its model was read
+    // just before the hook at 0x1AB412 on this thread.
+    let model = unsafe { raw::site::forward_reticle::surface(ctx).and_then(|surface| surface.model()) };
+    model.is_some_and(|model| SUBMITTED.with(ctx.thread(), |current| *current == Some(InstanceId(model.address()))))
+}
+
 /// A pattern's model, one reference of ours kept for the process, and its
 /// one surface's material effects (the model holds them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pattern {
     model: KeptModel,
+    id: InstanceId,
     effects: Effects,
+}
+
+impl Pattern {
+    pub fn retire(self) {
+        SUBMITTED.with_current(|current| {
+            if *current == Some(self.id) {
+                *current = None;
+            }
+        });
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,7 +142,7 @@ pub fn arrived(assets: &resources::ArrivedAssets) -> Option<Pattern> {
         raw::engine_get_all_surfaces(Some(instance), Some(v));
         let pushed = v.end()?.index_from(first)?.min(SURFACES);
         let effects = (0..pushed).find_map(|n| first.at(n).instance()?.surface()?.material())?;
-        Some(Pattern { model, effects: Effects(effects) })
+        Some(Pattern { model, id: InstanceId(instance.address()), effects: Effects(effects) })
     }
 }
 
@@ -299,6 +327,7 @@ impl ReticleScene<'_> {
     /// `pattern`'s model in the scene at `at` (added, or moved there), drawn
     /// in the first-person pass as a movable model, as the aimed optic is.
     pub fn show(&self, pattern: Pattern, at: &Affine) {
+        SUBMITTED.with_current(|current| *current = Some(pattern.id));
         // SAFETY: the pattern's model is held by us for the process; the
         // scene is the hook's; the two bytes set_foreground and
         // set_movable_static write (weapon::set_foreground 0x243D40).
@@ -313,6 +342,7 @@ impl ReticleScene<'_> {
 
     /// `pattern`'s model out of the scene, when it is in it.
     pub fn hide(&self, pattern: Pattern) {
+        pattern.retire();
         // SAFETY: as show; the renderer's remove is guarded by the model's own in-scene byte.
         unsafe { self.scene.remove(pattern.model.0) };
     }

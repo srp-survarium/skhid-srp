@@ -54,6 +54,35 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Sight selection after respawn and reticle bloom (#2760)
+
+- Patch 206 remembers the selected view per slot on the local kit.
+  A same-kit respawn requests one ordinary switch on the first input
+  holding that gun again. A new kit, match close or lobby return clears
+  both slots. World records and simulation are unchanged.
+- Patch 386 draws the fixed and custom marks after bloom and before
+  tone mapping, or before the screen copy without post-processing.
+  This uses the game's own foreground projection, two material groups
+  and depth buffer. The emission curve and scene lighting are unchanged.
+- In the private 1280×720 Wine build on Rudnya (local test revision
+  110, match `0x1a2ad28a`), a respawn restored the side view with its
+  temporary magenta design. Kit 1 to 2 and back restored the main view
+  with its blue design. The player reached results. A green cross from
+  the previous view lingered after the first switch. Added a check for
+  the submitted model instance in addition to the material key.
+- Passed individual checks for `second-sights`, `second-sights-view`,
+  `item-hotkeys`, `first-person-occlusion` and `reticle`. The latter two
+  include the final visibility check. Unicorn exercised both native
+  material groups, the plain copy path, live and stale entries, the
+  respawn press, playback exclusion and match exits. `patches-crate`
+  passed 972 tests, 5 ignored, and strict Clippy.
+- The final Wine build started another Rudnya match (`0x5a5e7b40`)
+  on the saved green main cross. At maximum brightness the lines
+  remained distinct with no visible halo. Switching to the side and
+  changing its pattern left no trace of the main cross. Lowering the
+  view hid the mark. The side view and pattern survived another
+  respawn. Stock grids were checked in Unicorn only. No release.
+
 ## 2026-12-16 — Lobby choices and temporary match edits (#2760)
 
 - Lobby edits persist per item. Match keys change the local copy until

@@ -6707,5 +6707,7 @@ An explicit workbench selection takes priority until the window closes.
 copy's temporary choice. The saved inventory stays unchanged. New lives retain edits.
 The hooks at `match_recovery.close` and `lobby_menu.activated` clear them.
 The aimed sight is tracked at `attachments.draw` and
-cleared on hide, cull, release or loss of aim. Patch 386 also leaves the new pattern material
-to the final foreground pass. See `reticle-choice.md` for the drawing, controls and tests.
+cleared on hide, cull, release or loss of aim. Patch 206 separately restores the
+selected sight on a same-kit respawn through one ordinary input. Patch 386 draws
+stock and selectable marks after bloom and before tone mapping. See
+`reticle-choice.md` for the drawing, controls and tests.

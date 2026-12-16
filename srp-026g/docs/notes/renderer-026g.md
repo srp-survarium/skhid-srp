@@ -1273,20 +1273,38 @@ over the same list (0x1AB82C), this time drawing both first-person groups at
 0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
 and one after. A displacement at its screen position can separate them.
 
-`forward.reticle` at 0x1AB433 runs on the foreground branch only. Only the two
+`forward.reticle` at 0x1AB433 runs on the foreground branch only. The two
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
 joining the pass mismatch at 0x1AB570 with ESI still the current list slot.
-The late pass uses the same stage as slot 15, so testing the stage alone
-would also remove its dot. Glass, paint, lighting and the emission draw
-(6.2) retain their original paths.
+The two slot 22 groups (returns 0x1AB88F and 0x1AB89D) also skip it and
+request one foreground draw of the marks. Glass, paint, lighting and the
+emission draw (6.2) retain their original paths.
+
+**Reticle light and bloom.** Both bloom paths finish at 0x1B29D3 after
+the combine into target 39 and before colour grading. With post-processing
+disabled, 0x1B172E precedes the plain screen copy. At either site the
+post-process stage's renderer (+8) supplies its current stage vector
+(+150h). Only when slot 15 (+3Ch) matches the requesting stage does the
+patch call its `execute_foreground` again. The native call restores the
+frame and depth targets (0x1AB76D..0x1AB81D), copies the current view's
+list, sets the first-person projection and runs the same material groups.
+This time only marks reach the selector. The hook keeps a stage identity
+and releases its lock before re-entry. No surface pointer crosses calls.
+For the shared custom material, the surface's model (+3Ch) must also be
+the most recently submitted first-person instance. Hiding or releasing that
+instance retires it. The game publishes just its identity under a separate
+lock so the render thread never waits for the game's pattern cache.
+The result goes through tone mapping and antialiasing while the bloom
+texture has already been made from the rest of the scene.
 
 The material cook formats `resources/material_instances/%s.material`
 (0x1354E4, 0x9EE870) and copies the query key into the material name
 (0x135636..0x135654). `on_effect_ready` copies that key to the effects
 instance's inline string (0x136428..0x13643E, buffer +114h, 260 bytes).
-The aimed models of `weapon-modules@50` use three keys for the dot or
-ring, grid and red centre. `scope_reticle.rs` also recognises the older
-loc2 dot. An unknown or missing material keeps the original draw.
+The 19 aimed models in `weapon-modules@53` reference three keys for the
+dot or ring, grid and red centre. `scope_reticle.rs` also recognises the
+older loc2 dot and the separate selectable pattern material. An unknown or
+missing material keeps its original draw and is skipped in the extra pass.
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 

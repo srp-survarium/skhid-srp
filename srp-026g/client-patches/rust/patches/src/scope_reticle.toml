@@ -5,3 +5,11 @@ patch = 386
 [[hook]]
 site = "forward.reticle"
 handler = "on_surface"
+
+[[hook]]
+site = "postprocess.reticle"
+handler = "on_after_bloom"
+
+[[hook]]
+site = "postprocess.reticle_plain"
+handler = "on_plain"

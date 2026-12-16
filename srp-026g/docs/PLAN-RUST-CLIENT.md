@@ -22,18 +22,20 @@ released. No release is authorized by this plan.
   lower brightness by one within 0–10. The editor previews shop offers
   by model and saves by confirmed inventory ID. The workbench uses the complete
   model for rotation. The preview and the lobby character use the saved marks.
-  Match edits survive a respawn on the same copy and clear on exit. The new
-  emission curve, character view and temporary edits have automated coverage.
-  Earlier builds ran in the Wine lobby and local matches. Match simulation
-  and world data are unchanged.
+  A copy's match edits survive respawns and kit switches until match exit.
+  The active sight is separate. Patch 206 requests a normal switch once on a
+  same-kit respawn and forgets the preference on kit change or match exit.
+  Host and executable tests cover local input and both renderer paths.
+  Match simulation and world data are unchanged.
   Unreleased. See [the work log](RUST-CLIENT-WORK.md) for evidence and coverage limits.
 
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
   time to select the same voice on each client and in replays. Playback stays local to the
   drawn body. The notice and simulation are unchanged.
 
-- First-person reticles use the late foreground draw alone. The [work log](RUST-CLIENT-WORK.md)
-  records the native check and its limits. This is a rendering change only.
+- First-person marks, both stock and customizable, use the foreground
+  renderer once after bloom or before the plain copy (patch 386). The
+  [work log](RUST-CLIENT-WORK.md) records the native check and its limits.
 
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the

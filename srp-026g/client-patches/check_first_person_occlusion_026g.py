@@ -160,6 +160,7 @@ def check_reticle(stock, build, case):
     def visit(run, caller, model, surface, name):
         emu = run.emu
         run.word(frame + 4, caller)
+        run.word(frame + 8, STAGE)
         run.word(frame + 0x10, int(caller not in (0x1ABB13, 0x1ABD8D)))
         emu.mem_write(MODELS + 0x114, bytes([model]))
         emu.mem_write(SURFACES + 0x63, bytes([surface]))
@@ -189,8 +190,62 @@ def check_reticle(stock, build, case):
             expected = [not foreground, foreground, foreground]
             case(f"forward model={model}, surface={surface}, {name!r}",
                  before == [v for v in expected for _ in range(2)]
-                 and after == ([False] * 4 + [True] * 2 if foreground and name in markings else before),
+                 and after == ([False] * 6 if foreground and name in markings else before),
                  f"{before} -> {after}")
+
+
+def check_bloom(run, case):
+    """Run the actual foreground stage, then each post-process join. Stub
+    PIX, projection, sorting and the final GPU submission. See which
+    surfaces reach the material selector of each group, including nested
+    hooks during the second invocation of execute_foreground.
+    """
+    emu = run.emu
+    post, owner, stages = DATA + 0x9000, DATA + 0xA000, DATA + 0xB000
+    run.word(STAGE + 8, owner)
+    run.word(post + 8, owner)
+    run.word(owner + 0x150, stages)
+    run.word(stages + 0x3C, STAGE)
+    run.word(0x2260490, DATA + 0x5000)  # backend
+    run.word(RENDERER + 0x119C, DATA + 0xC000)
+    emu.mem_write(0xA71BC6, bytes([0]))
+    for address, pop in ((0x5044B9, 8), (0x5044C9, 0), (0x13BF50, 0), (0x13E010, 4)):
+        emu.mem_write(address, struct.pack("<BH", 0xC2, pop))
+    names = [b"weapons/reticles_069/reticle", b"weapons/loc2/scope_reddot",
+             b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_lense_1p", None, b"paint"]
+    for i, name in enumerate(names):
+        material = DATA + 0x28000 + 0x300 * i
+        run.word(RENDER_SURFACES + 0x100 * i + 0x1C, material if name else 0)
+        if name:
+            emu.mem_write(material + 0x114, name + bytes([0]))
+        emu.mem_write(MODELS + 0x200 * i + 0x114, bytes([1]))
+    run.word(VIEW + 0xC4B8, LIST)
+    run.word(VIEW + 0xC4BC, LIST + 4 * len(names))
+    selected = []
+
+    def submit(uc, *_):
+        selected.append((uc.reg_read(UC_X86_REG_EBX) - SURFACES) // 0x100)
+        uc.reg_write(UC_X86_REG_EIP, 0x1AB570)
+
+    emu.hook_add(UC_HOOK_CODE, submit, begin=0x1AB441, end=0x1AB441)
+
+    def visit(start, stop):
+        selected.clear()
+        emu.reg_write(UC_X86_REG_ESP, SP)
+        run.word(SP, RETURN)
+        emu.reg_write(UC_X86_REG_ECX, STAGE)
+        emu.reg_write(UC_X86_REG_EBP, post)
+        emu.emu_start(start, stop, count=500000)
+        assert emu.reg_read(UC_X86_REG_EIP) == stop, hex(emu.reg_read(UC_X86_REG_EIP))
+        assert emu.reg_read(UC_X86_REG_ESP) == SP + (4 if stop == RETURN else 0)
+        return selected.copy()
+
+    for label, site, past in (("after bloom", 0x1B29D3, 0x1B29DA), ("plain copy", 0x1B172E, 0x1B1734)):
+        scene = visit(0x1AB750, RETURN)
+        marks = visit(site, past)
+        again = visit(site, past)
+        case(f"{label}: only stock marks, stale custom model excluded from both selectors",
+             scene == [3, 4, 5] * 2 and marks == [1, 2] * 2 and not again, (scene, marks, again))
 
 
 def check_stores(run):
@@ -262,6 +317,7 @@ def main():
          new_rest["indices"])
     case("a sphere a surface", new_rest["bounds pointer"] == 0x10 * len(CASES), new_rest["bounds pointer"])
     check_reticle(stock_run, build_run, case)
+    check_bloom(Run(bytes(built)), case)
     # A fresh mapping keeps the model loop's already translated continuation
     # out of the three isolated store checks.
     check_stores(Run(bytes(built)))

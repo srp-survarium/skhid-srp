@@ -227,23 +227,69 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
     Some((stage, SceneViewId::of(view)))
 }
 
-/// The material name only in the two early first-person calls. The late
-/// foreground pass uses the same stage and selector, with a different
-/// caller. World calls can visit the foreground branch too.
-pub fn early_foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
+/// Comparable identity only. The post-process stage looks up its own live
+/// forward stage, never dereferences an address saved from a previous hook.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ForwardId(u32);
+
+#[derive(Clone, Copy)]
+pub enum Foreground {
+    Early,
+    Late(ForwardId),
+}
+
+/// World calls can visit the foreground branch too. Leave those to the
+/// original pass test. Even a surface without a material needs a decision
+/// in the extra foreground pass.
+pub fn foreground<'a>(ctx: &'a Context<'_>) -> Option<(Foreground, Option<&'a [u8]>)> {
     // SAFETY: render_forward_models keeps its entry frame in EBP
-    // (0x1AB340). The return address is immediately above the saved EBP.
-    let caller = unsafe { raw::site::forward_reticle::frame(ctx)?.return_address().read() };
-    if !matches!(caller, raw::image::FORWARD_SKY_FOREGROUND_RETURN | raw::image::FORWARD_OPAQUE_FOREGROUND_RETURN) {
-        return None;
-    }
+    // (0x1AB340). The return address and first argument follow saved EBP.
+    let pass = unsafe {
+        let frame = raw::site::forward_reticle::frame(ctx)?;
+        match frame.return_address().read() {
+            raw::image::FORWARD_SKY_FOREGROUND_RETURN | raw::image::FORWARD_OPAQUE_FOREGROUND_RETURN => Foreground::Early,
+            raw::image::FORWARD_LATE_FIRST_RETURN | raw::image::FORWARD_LATE_SECOND_RETURN => {
+                Foreground::Late(ForwardId(frame.stage()?.address()))
+            }
+            _ => return None,
+        }
+    };
+    Some((pass, foreground_material(ctx)))
+}
+
+fn foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
     // SAFETY: EBX is the frame's current surface (0x1AB410). Its render
     // surface and material are held for this draw on the render thread.
     let material = unsafe { raw::site::forward_reticle::surface(ctx)?.surface()?.material()? };
     // SAFETY: the name is the instance's own 260-byte inline buffer
     // (0x16AFC1..0x16AFE5), populated before publication at 0x13643E.
-    // Read only through its first zero while the hook borrows the frame.
     unsafe { super::ui::c_string(material.material_name(), 260) }.map(core::ffi::CStr::to_bytes)
+}
+
+pub enum BeforeBlend {
+    AfterBloom,
+    Plain,
+}
+
+/// Repeat only slot 15's foreground call from stage_foreground::execute.
+/// It binds the frame and depth targets, brackets the draws with the
+/// foreground projection, then restores the viewport. It re-enters the
+/// surface hook for each foreground surface.
+pub fn draw_foreground(ctx: &Context<'_>, site: BeforeBlend, expected: ForwardId) {
+    // SAFETY: EBP at both sites is the live post-process stage. Its
+    // renderer owns slot 15 for this frame (0x1AF372..0x1AF38B).
+    let stage = unsafe {
+        let post = match site {
+            BeforeBlend::AfterBloom => raw::site::postprocess_reticle::stage(ctx),
+            BeforeBlend::Plain => raw::site::postprocess_reticle_plain::stage(ctx),
+        };
+        post.and_then(|post| post.owner()?.stages()?.forward())
+    };
+    if let Some(stage) = stage.filter(|stage| ForwardId(stage.address()) == expected) {
+        // SAFETY: same live forward stage, on its render thread in the
+        // same view. The post-process has finished sampling the frame.
+        unsafe { raw::engine_execute_foreground(Some(stage)) }
+    }
 }
 
 /// Which of the renderer's two forward stages runs (stage_forward +94h),

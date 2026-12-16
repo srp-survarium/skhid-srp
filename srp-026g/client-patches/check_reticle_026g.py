@@ -119,6 +119,34 @@ class Run(S.Run):
             self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at)
         self.surface_instance = 0
 
+    def post_draws(self, instance):
+        """One synthetic foreground list entry and the end of bloom. The
+        material alone is insufficient: this must be the current instance.
+        Stub the nested call here. check_first_person_occlusion runs it.
+        """
+        frame, stage, post, owner, stages = [self.block(0x200) for _ in range(5)]
+        surface, render, material = [self.block(0x300) for _ in range(3)]
+        self.u32(frame + 4, 0x1AB88F)
+        self.u32(frame + 8, stage)
+        self.u32(frame + 0x10, 1)
+        self.u32(surface + 0x38, render)
+        self.u32(surface + 0x3C, instance)
+        self.u32(render + 0x1C, material)
+        self.emu.mem_write(material + 0x114, b"weapons/reticles_069/reticle\0")
+        self.u32(post + 8, owner)
+        self.u32(owner + 0x150, stages)
+        self.u32(stages + 0x3C, stage)
+        self.emu.mem_write(0x1AB750, bytes([0xC3]))
+        calls = []
+        hooks = [self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at) for at in (0x1AB570, 0x1B29DA)]
+        hooks.append(self.emu.hook_add(UC_HOOK_CODE, lambda uc, *_: calls.append(uc.reg_read(UC_X86_REG_ECX)),
+                                      begin=0x1AB750, end=0x1AB750))
+        assert self.run(0x1AB433, (0x1AB570,), A.STACK - 0x5000, ebp=frame, ebx=surface) == 0x1AB570
+        assert self.run(0x1B29D3, (0x1B29DA,), A.STACK - 0x5000, ebp=post) == 0x1B29DA
+        for hook in hooks:
+            self.emu.hook_del(hook)
+        return calls == [stage]
+
     def render_stub(self, emu, address, size, _):
         sp = emu.reg_read(UC_X86_REG_ESP)
         arg = lambda n: self.u32(sp + 4 * n)
@@ -290,6 +318,8 @@ def main():
     report(run.u32(holder + 0xD0) == 2, "the callback keeps the model (a reference of its own)")
 
     stopped, calls, rendered = draw(run, weapon, W1)
+    report(run.post_draws(instance) and not run.post_draws(aimed_instance),
+           "only the submitted instance requests the custom mark pass")
     ref, renderer = holder + 0x108, run.u32(A.RENDERER + 0x200064)
     register = [c for c in calls if c[0] == "register"]
     handle = register[0][2] if register else None
@@ -336,6 +366,7 @@ def main():
     stopped, calls, rendered = draw(run, weapon, W1)
     report([(op, inst) for op, inst, _ in rendered if inst == instance] == [("remove", instance)],
            "the optic's aimed model out of the scene: the reticle removed")
+    report(not run.post_draws(instance), "a lingering entry for the hidden pattern cannot draw it again")
     stopped, calls, rendered = draw(run, weapon, W1)
     report(not [r for r in rendered if r[1] == instance], "and not again")
     run.emu.mem_write(aimed_instance + 0x10D, b"\1")

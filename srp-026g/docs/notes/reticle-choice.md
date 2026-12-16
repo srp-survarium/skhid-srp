@@ -30,7 +30,10 @@ bottom right. The fitted slots and the floating weapon card show the correspondi
 
 Lobby choices persist. Changes in a match stay with the same copy across deaths and
 kit changes until the match ends or the player leaves. The next match starts with
-the saved lobby choices. Pattern, size and colour each wrap after their last option. Brightness uses the same
+the saved lobby choices. The [active sight](second-sights.md#local-view-after-a-respawn)
+also survives respawns, but changing kits or starting a match returns to the main sight.
+
+Pattern, size and colour each wrap after their last option. Brightness uses the same
 scale as the lobby slider and stops at either end. Rebind all five keys in
 **Settings → Controls** under the sight switch. The editor shows the applied bindings,
 including unbound actions.
@@ -415,8 +418,11 @@ program of that switch set for every vertex input type.
 **Brightness** uses a quarter stop per step on the reticle material. The multiplier is
 `2.5 × 2^((level − 6) / 4)`. Level 6 matches the old minimum of 2.5. Levels 0 and
 10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.
-Only the mark's emission changes. Saved levels, atlas, other materials and the
-scene's bloom settings are unchanged. The earlier captures above used the old curve.
+The [foreground pass](renderer-026g.md#92-other-passes-one-line-each) draws both selectable and stock
+marks after bloom has sampled the scene. The brighter core remains, without
+feeding that light into the blur. Saved levels, the atlas, other materials and
+scene bloom settings are unchanged. The earlier captures above used the old curve
+and draw order.
 
 **The frame**: the module's `aim` locator of the modules table (the attach's eye; the porter
 refuses a collimator whose slots give two) at its origin, in the eye's axes (a locator's frame

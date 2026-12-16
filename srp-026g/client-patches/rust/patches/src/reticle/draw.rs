@@ -418,6 +418,8 @@ fn leave(thread: &Thread, weapon: WeaponId, scene: Option<&ReticleScene<'_>>) {
         for pattern in [reticles.patterns.leave(weapon), reticles.second.leave(weapon)].into_iter().flatten() {
             if let Some(scene) = scene {
                 scene.hide(pattern);
+            } else {
+                pattern.retire();
             }
         }
     });
