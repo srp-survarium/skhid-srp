@@ -54,6 +54,26 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Reticle stability in motion and badge alignment (#2760)
+
+- The owner saw discontinuities and a second edge on a white ring while
+  moving the view on 14a99bea99. The local configuration had temporal AA
+  enabled and motion blur off. Higher atlas resolution alone was insufficient.
+- Patch 386 now draws first-person marks on the resolved colour target
+  after the temporal history copy and any motion blur. Only this extra
+  draw zeroes the two projection offsets on the stack. The plain copy,
+  weapon FOV, stamp history, world motion and graphics settings stay intact.
+- `patches-crate` passed 973 tests with five ignored and clean Clippy.
+  `first-person-occlusion` checked both target bindings and all 16 projection
+  terms around the nested foreground draw in Unicorn. `reticle` passed,
+  including the current main and second instances. `reticle-steppers`
+  passed for the menu adjustment. The triangle has equal vertical margins
+  and badges follow the label centre and the actual spacing of wrapped names.
+- `tools/test-patch` read back the lobby movie in local patch 112 and built
+  a separate client at test revision 110. Server data stays at 110.
+  No native run of the new order. Check motion, brightness after tone mapping
+  and the badge beside the label in play. No release.
+
 ## 2026-12-16 — First-person marks at the hip (#2760)
 
 - Patch 396 follows the visible main and side models and keeps one input

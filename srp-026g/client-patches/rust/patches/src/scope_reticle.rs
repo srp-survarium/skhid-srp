@@ -1,11 +1,11 @@
-//! Keep reticle light out of the image that feeds bloom. The scene and
-//! glass go through their normal passes. Draw the marks once on the same
-//! frame, after bloom and before tone mapping, or before the plain copy.
+//! The motion behind the glass belongs to the world. Draw first-person
+//! marks once on the resolved frame, outside bloom, temporal history and
+//! motion blur. The plain renderer draws them just before its screen copy.
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::render_stage::{self, BeforeBlend, Foreground, ForwardId};
-use crate::vostok::{Context, Flow, Lock, NoExit, ScopeReticleOnSurfaceExit, reticle as pattern};
+use crate::vostok::render_stage::{self, MarkPass, Foreground, ForwardId};
+use crate::vostok::{Context, Flow, Lock, NoExit, ScopeReticleOnSurfaceExit, ScopeReticleOnTargetExit, reticle as pattern};
 
 /// Material keys in the aimed models, before the material cook adds
 /// the resources/material_instances/ prefix and .material extension.
@@ -25,7 +25,7 @@ fn stock_mark(name: &[u8]) -> bool {
 enum Pass {
     Scene,
     Pending(ForwardId),
-    Marks(ForwardId),
+    Marks(ForwardId, MarkPass),
 }
 
 static PASS: Lock<Pass> = Lock::new(Pass::Scene);
@@ -33,7 +33,7 @@ static PASS: Lock<Pass> = Lock::new(Pass::Scene);
 impl Pass {
     fn skip(&mut self, pass: Foreground, mark: bool) -> bool {
         let Foreground::Late(stage) = pass else { return mark };
-        if let Pass::Marks(expected) = *self {
+        if let Pass::Marks(expected, _) = *self {
             return stage != expected || !mark;
         }
         if mark {
@@ -59,10 +59,29 @@ pub fn on_surface(ctx: &mut Context<'_>) -> Flow<ScopeReticleOnSurfaceExit> {
     }
 }
 
-fn finish(ctx: &Context<'_>, site: BeforeBlend) -> Flow<NoExit> {
+fn resolved(ctx: &Context<'_>) -> bool {
+    PASS.with(ctx.thread(), |pass| matches!(pass, Pass::Marks(_, MarkPass::Resolved)))
+}
+
+pub fn on_target(ctx: &mut Context<'_>) -> Flow<ScopeReticleOnTargetExit> {
+    if resolved(ctx) {
+        render_stage::select_present(ctx);
+        return Flow::Exit(ScopeReticleOnTargetExit::Present);
+    }
+    Flow::Continue
+}
+
+pub fn on_projection(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if resolved(ctx) {
+        render_stage::centre_foreground(ctx);
+    }
+    Flow::Continue
+}
+
+fn finish(ctx: &Context<'_>, site: MarkPass) -> Flow<NoExit> {
     let pending = PASS.with(ctx.thread(), |batch| {
         let Pass::Pending(stage) = *batch else { return None };
-        *batch = Pass::Marks(stage);
+        *batch = Pass::Marks(stage, site);
         Some(stage)
     });
     if let Some(stage) = pending {
@@ -72,10 +91,10 @@ fn finish(ctx: &Context<'_>, site: BeforeBlend) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_after_bloom(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    finish(ctx, BeforeBlend::AfterBloom)
+pub fn on_resolved(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    finish(ctx, MarkPass::Resolved)
 }
 
 pub fn on_plain(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    finish(ctx, BeforeBlend::Plain)
+    finish(ctx, MarkPass::Plain)
 }

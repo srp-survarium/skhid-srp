@@ -120,7 +120,7 @@ class Run(S.Run):
         self.surface_instance = 0
 
     def post_draws(self, instance):
-        """One synthetic foreground list entry and the end of bloom. The
+        """One synthetic foreground list entry and the resolved frame. The
         material alone is insufficient: this must be the current instance.
         Stub the nested call here. check_first_person_occlusion runs it.
         """
@@ -138,11 +138,11 @@ class Run(S.Run):
         self.u32(stages + 0x3C, stage)
         self.emu.mem_write(0x1AB750, bytes([0xC3]))
         calls = []
-        hooks = [self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at) for at in (0x1AB570, 0x1B29DA)]
+        hooks = [self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at) for at in (0x1AB570, 0x1B334A)]
         hooks.append(self.emu.hook_add(UC_HOOK_CODE, lambda uc, *_: calls.append(uc.reg_read(UC_X86_REG_ECX)),
                                       begin=0x1AB750, end=0x1AB750))
         assert self.run(0x1AB433, (0x1AB570,), A.STACK - 0x5000, ebp=frame, ebx=surface) == 0x1AB570
-        assert self.run(0x1B29D3, (0x1B29DA,), A.STACK - 0x5000, ebp=post) == 0x1B29DA
+        assert self.run(0x1B3344, (0x1B334A,), A.STACK - 0x5000, eax=owner, ebp=post) == 0x1B334A
         for hook in hooks:
             self.emu.hook_del(hook)
         return calls == [stage]

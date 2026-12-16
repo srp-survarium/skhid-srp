@@ -8,7 +8,16 @@ handler = "on_surface"
 
 [[hook]]
 site = "postprocess.reticle"
-handler = "on_after_bloom"
+handler = "on_resolved"
+
+[[hook]]
+site = "forward.reticle_target"
+handler = "on_target"
+
+[[hook]]
+site = "weapon_view.foreground"
+handler = "on_projection"
+order = 1
 
 [[hook]]
 site = "postprocess.reticle_plain"

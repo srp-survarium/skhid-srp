@@ -142,10 +142,12 @@ package survarium.upgrade
                g.lineStyle();
                g.beginFill(colour);
                var radius:int = compact ? 28 : 18;
-               g.moveTo(0,-radius);
-               g.lineTo(radius,0.68 * radius);
-               g.lineTo(-radius,0.68 * radius);
-               g.lineTo(0,-radius);
+               // Keep the original height, with equal margins in the menu lens.
+               var halfHeight:Number = 0.84 * radius;
+               g.moveTo(0,-halfHeight);
+               g.lineTo(radius,halfHeight);
+               g.lineTo(-radius,halfHeight);
+               g.lineTo(0,-halfHeight);
                g.endFill();
                return;
          }

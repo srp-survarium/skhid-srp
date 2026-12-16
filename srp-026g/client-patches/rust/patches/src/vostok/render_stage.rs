@@ -266,22 +266,45 @@ fn foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
     unsafe { super::ui::c_string(material.material_name(), 260) }.map(core::ffi::CStr::to_bytes)
 }
 
-pub enum BeforeBlend {
-    AfterBloom,
+#[derive(Clone, Copy)]
+pub enum MarkPass {
+    Resolved,
     Plain,
+}
+
+/// Substitute the resolved colour target for generic0 in the extra draw.
+/// The native binding code handles an absent target and manages the reference.
+pub fn select_present(ctx: &mut Context<'_>) {
+    // SAFETY: EAX at 0x1AB776 is the executing stage's live target table.
+    // The following instructions hold the reference for the bind just as
+    // they do for generic0. The table owns the target throughout.
+    let target = unsafe { raw::site::forward_reticle_target::targets(ctx).and_then(|table| table.present_rt()) };
+    ctx.set_reg(Reg::Eax, target.map_or(0, |rt| rt.address()));
+}
+
+/// The resolved pass has no later temporal filter to undo the sample offset.
+/// Leave the foreground FOV, depth and the shared world projection alone.
+pub fn centre_foreground(ctx: &Context<'_>) {
+    // SAFETY: ESP at 0x13E0C2 names foreground_begin's private projection
+    // copy, after the 16 floats were copied and before the push.
+    let Some(frame) = (unsafe { raw::site::weapon_view_foreground::frame(ctx) }) else { return };
+    // SAFETY: elements 8 and 9 of this stack-local perspective matrix.
+    unsafe { frame.jitter_x().write(0.0) };
+    // SAFETY: element 9 in the same live copy.
+    unsafe { frame.jitter_y().write(0.0) };
 }
 
 /// Repeat only slot 15's foreground call from stage_foreground::execute.
 /// It binds the frame and depth targets, brackets the draws with the
 /// foreground projection, then restores the viewport. It re-enters the
 /// surface hook for each foreground surface.
-pub fn draw_foreground(ctx: &Context<'_>, site: BeforeBlend, expected: ForwardId) {
+pub fn draw_foreground(ctx: &Context<'_>, site: MarkPass, expected: ForwardId) {
     // SAFETY: EBP at both sites is the live post-process stage. Its
     // renderer owns slot 15 for this frame (0x1AF372..0x1AF38B).
     let stage = unsafe {
         let post = match site {
-            BeforeBlend::AfterBloom => raw::site::postprocess_reticle::stage(ctx),
-            BeforeBlend::Plain => raw::site::postprocess_reticle_plain::stage(ctx),
+            MarkPass::Resolved => raw::site::postprocess_reticle::stage(ctx),
+            MarkPass::Plain => raw::site::postprocess_reticle_plain::stage(ctx),
         };
         post.and_then(|post| post.owner()?.stages()?.forward())
     };

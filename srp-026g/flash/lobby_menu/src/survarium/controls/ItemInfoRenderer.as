@@ -376,8 +376,10 @@ package survarium.controls
          var mainChoice:ReticleChoice = scope && scope.descriptor <= ItemPlace.INVENTORY ? scope.reticle : null;
          var secondChoice:ReticleChoice = second ? second.reticle : null;
          var field:TextField = textFieldDescription;
-         var top:Number = item && item.isWeapon ? 52 : 32;
-         var next:Number = top;
+         // The label's visual centre is 10.5 units below the field top.
+         // Keep that baseline independent of the badge diameter.
+         var centre:Number = field.visible ? field.y + 10.5 : 44;
+         var next:Number = centre;
          if(mainChoice || secondChoice)
          {
             field.x = 41;
@@ -385,12 +387,15 @@ package survarium.controls
             if(secondChoice && (scope || UpgradeWindow.stockScopes[item.dictId]))
             {
                var start:int = field.text.search(/[\r\n]/) + 1;
+               var first:Rectangle = field.getCharBoundaries(0);
                var bounds:Rectangle = start > 0 ? field.getCharBoundaries(start) : null;
-               next += bounds ? bounds.y - 2 : field.getLineMetrics(0).height;
+               next += first && bounds && bounds.y > first.y ? bounds.y - first.y : field.getLineMetrics(0).height;
             }
          }
-         ReticlePreview.badge(this,mainChoice,22,top + 12,24);
-         ReticlePreview.badge(this,secondChoice,22,next + 12,24,"secondReticleBadge");
+         // Leave a gap even for adjacent unwrapped sight names.
+         var diameter:Number = mainChoice && secondChoice && next > centre + 1 ? Math.min(24,next - centre - 1) : 24;
+         ReticlePreview.badge(this,mainChoice,22,centre,diameter);
+         ReticlePreview.badge(this,secondChoice,22,next,diameter,"secondReticleBadge");
       }
 
       protected function scopeHintText(item:ItemData) : String

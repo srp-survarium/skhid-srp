@@ -2158,6 +2158,8 @@ vostok::render::weapon_draw_command	weapon_focal_y	0x14	f32	patch 161 in base_co
 vostok::render::weapon_draw_params	command	-0x98	obj<vostok::render::weapon_draw_command>	inline params of the queued draw command, passed by its execute thunk 0x28460
 vostok::render::foreground_frame	projection_x	0x28	f32	first diagonal element of foreground_begin's private stack copy of the projection
 vostok::render::foreground_frame	projection_y	0x3C	f32	second diagonal element of the same projection (element 5)
+vostok::render::foreground_frame	jitter_x	0x48	f32	element 8 of the projection copy on foreground_begin's stack at 0x13E0C2, x offset added by push_jittering
+vostok::render::foreground_frame	jitter_y	0x4C	f32	element 9 of that copy, y offset added by push_jittering
 vostok::render::motion_vector_draw_frame	current	0x28	f32	render_models' (0x1B18B0) copy of a surface's matrix this frame, 16 f32 (from its +50h, then 0x149D10): stored as the frame before's for the next frame (0x1B19DC, 0x1B19F5), inverted for the constant [view+13Ch] (0x1B1A8A)
 vostok::render::motion_vector_draw_frame	previous	0xF0	f32	the surface's previous transform, 16 f32: its world matrix of the frame before (the scene view's map +25374h) times the view matrix of the frame before (the stage's +10h; 0xEE700 at 0x1B1A15), uploaded as the constant [view+138h] (0x1B1A28..0x1B1A78): a static surface's shader projects its model-space position through it with this frame's projection
 vostok::render::motion_vector_draw_frame	stage	0x138	ptr<vostok::render::stage_postprocess>	render_models' first argument (accumulate_motion_vectors' stage, 0x1B1DE9 and 0x1B1DFD)
@@ -2247,6 +2249,7 @@ vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_targe
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
 vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
 vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
+vostok::render::render_target_table	present_rt	0x2118	ptr<vostok::render::render_target>	$user$present render target at 34h * A0h + 98h (get_rt 0x11C1D0), immediately before the texture at +211Ch
 vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
 vostok::render::backend	render_target0	0x298C	u32	the bound render targets' views, slot 0 (+2990h, +2994h, +2998h slots 1 to 3; render_environment_probes binds accum_diffuse and accum_specular there, 0x180AAB..0x180AFE, clear_render_targets 0x3C8800 clears every one not 0)

@@ -207,10 +207,33 @@ def check_bloom(run, case):
     run.word(owner + 0x150, stages)
     run.word(stages + 0x3C, STAGE)
     run.word(0x2260490, DATA + 0x5000)  # backend
+    run.word(0x2260498, DATA + 0x8000)  # render options
     run.word(RENDERER + 0x119C, DATA + 0xC000)
     emu.mem_write(0xA71BC6, bytes([0]))
-    for address, pop in ((0x5044B9, 8), (0x5044C9, 0), (0x13BF50, 0), (0x13E010, 4)):
+    for address, pop in ((0x5044B9, 8), (0x5044C9, 0), (0x13BF50, 0)):
         emu.mem_write(address, struct.pack("<BH", 0xC2, pop))
+    # Each colour slot holds its own live target. Observe the actual RTV bind.
+    for slot, handle in ((0x22F8, 55), (0x2118, 52)):
+        target = DATA + 0xF000 + handle * 0x40
+        run.word(DATA + 0xC000 + slot, target)
+        run.word(target, 1)
+        run.word(target + 0x14, handle)
+
+    # Exercise the projection hook inside each call, on a private stack copy.
+    projections = []
+    emu.mem_write(0x13E010, bytes.fromhex("83 ec 68 e9") + struct.pack("<i", 0x13E0C2 - 0x13E018))
+    emu.mem_write(0x13E0C9, bytes.fromhex("83 c4 68 c2 04 00"))
+
+    def projection(uc, address, *_):
+        at = uc.reg_read(UC_X86_REG_ESP) + 0x28
+        if address == 0x13E0C2:
+            uc.mem_write(at, struct.pack("<16f", *range(1, 17)))
+        else:
+            target = struct.unpack("<I", uc.mem_read(DATA + 0x5000 + 0x298C, 4))[0]
+            projections.append((target, struct.unpack("<16f", uc.mem_read(at, 64))))
+
+    for address in (0x13E0C2, 0x13E0C9):
+        emu.hook_add(UC_HOOK_CODE, projection, begin=address, end=address)
     names = [b"weapons/reticles_069/reticle", b"weapons/loc2/scope_reddot",
              b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_lense_1p", None, b"paint"]
     for i, name in enumerate(names):
@@ -240,10 +263,16 @@ def check_bloom(run, case):
         assert emu.reg_read(UC_X86_REG_ESP) == SP + (4 if stop == RETURN else 0)
         return selected.copy()
 
-    for label, site, past in (("after bloom", 0x1B29D3, 0x1B29DA), ("plain copy", 0x1B172E, 0x1B1734)):
+    original = tuple(range(1, 17))
+    centred = original[:8] + (0, 0) + original[10:]
+    for label, site, past, expected in (("resolved", 0x1B333F, 0x1B334A, (52, centred)),
+                                        ("plain copy", 0x1B172E, 0x1B1734, (55, original))):
+        projections.clear()
         scene = visit(0x1AB750, RETURN)
         marks = visit(site, past)
         again = visit(site, past)
+        case(f"{label}: target and sample offset are local to the mark pass",
+             projections == [(55, original), expected], projections)
         case(f"{label}: only stock marks, stale custom model excluded from both selectors",
              scene == [3, 4, 5] * 2 and marks == [1, 2] * 2 and not again, (scene, marks, again))
 
