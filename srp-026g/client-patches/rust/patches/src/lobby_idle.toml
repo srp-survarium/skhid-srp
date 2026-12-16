@@ -4,6 +4,11 @@
 name = "lobby_idle"
 patch = 282
 
+# The lobby's three full-body rest clips, loaded in one query.
+[[hook]]
+site = "resources.query_done"
+handler = "on_rest_loaded"
+
 # the start: SKHID_LOBBY_TIMING read (its lines)
 [[hook]]
 site = "memory.arenas_ready"

@@ -26,6 +26,8 @@ virtual calls, the scene, the allocator's memory.
   real, in the two crashes' shapes of revision 85 (2026-12-05), at the swap and at the lobby's
   unload; a player's profile is freed only after the player's last reference went;
 - an upgrade window: the game's own way; a window that asks for what is shown makes nothing;
+- the local player's five-minute rest with a simulated clock, the animation loader's callback,
+  preview clip picks before and after armour and weapon changes, and resource release;
 - the lobby menu's unload lets every kept skin and player go; a squad panel's character and the
   original exe: the game's swap.
 """
@@ -408,6 +410,171 @@ class Lobby:
         self.idle(player)
         self.frame()
         return player
+
+
+REST_IN, REST_IDLE, REST_OUT, STANDING = (0x36000000 + 0x10000 * n for n in range(4))
+REST = (REST_IN, REST_IDLE, REST_OUT)
+HELD = GEAR + 0x180000
+HELD_MODELS = (GEAR + 0x190000, GEAR + 0x191000)
+
+
+class RestLobby(Lobby):
+    """The same lobby with a running performance counter and a class-31h clip query."""
+
+    def __init__(self, data):
+        super().__init__(data)
+        cpu = self.cpu
+        self.ms = 100_000                         # an existing process when the lobby opens
+        self.rest_queries = []
+        cpu.mem_map(REST_IN, 0x40000, UC_PROT_ALL)
+        # A full 70-bone clip with a constant cubic for every track. The
+        # callback pins it with the game's own 0x3DD990, then unpins it.
+        channel = struct.pack("<I", 5) + b"".join(struct.pack("<ff", t, 0.) for t in (0., 0., 0., 0., 60.))
+        spline = struct.pack("<HBB", 70, 0, 0) + bytes(70 * 0x48) + channel * (70 * 9)
+        for resource in (*REST, STANDING):
+            node = resource + 0x100
+            word(cpu, resource + 0xDC, 1)
+            word(cpu, resource + 0xD4, node)
+            word(cpu, resource + 0x5C, len(spline))
+            cpu.mem_write(node + 0x34, spline)
+        self.actor = self.first({0: HELMET_A, 7: GUN})
+        cpu.mem_write(self.actor + 0x33C, b"\1")
+        word(cpu, self.actor + 0x128, HELD)
+        word(cpu, HELD, 0xA04174)
+        word(cpu, HELD + 0x1820, 0xA04C34)
+        word(cpu, HELD + 0x180C, MENU)
+        word(cpu, HELD + 0x1810, HELD_MODELS[0])
+        word(cpu, HELD + 0x1808, HELD + 0x8000)
+        word(cpu, HELD + 0x8000 + 0x108, HELD_MODELS[1])
+        for model in HELD_MODELS:
+            word(cpu, model + 0x108, model + 0x300)
+            cpu.mem_write(model + 0x300 + 0x10D, b"\1")
+
+    def stub(self, cpu, address, size, data):
+        sp = cpu.reg_read(x.UC_X86_REG_ESP)
+        if address == STUBS + 0x1C0:             # QueryPerformanceCounter, frequency 10 MHz
+            cpu.mem_write(u32(cpu, sp + 4), struct.pack("<Q", self.ms * 10_000))
+            cpu.reg_write(x.UC_X86_REG_EAX, 1)
+            cpu.reg_write(x.UC_X86_REG_ESP, sp + 8)
+        elif address == 0xE5B60 and u32(cpu, cpu.reg_read(x.UC_X86_REG_EAX) + 4) == 0x31:
+            requests, count = cpu.reg_read(x.UC_X86_REG_EAX), cpu.reg_read(x.UC_X86_REG_ECX)
+            paths = [(bytes(cpu.mem_read(u32(cpu, requests + i * 8), 90)).split(b"\0")[0], u32(cpu, requests + i * 8 + 4))
+                     for i in range(count)]
+            self.rest_queries.append((paths, bytes(cpu.mem_read(u32(cpu, sp + 4), 32))))
+            cpu.reg_write(x.UC_X86_REG_EAX, 0x700)
+            cpu.reg_write(x.UC_X86_REG_ESP, sp + 4)
+        else:
+            return super().stub(cpu, address, size, data)
+        cpu.reg_write(x.UC_X86_REG_EIP, u32(cpu, sp))
+
+    def finish_rest(self, clips=REST):
+        result, function = RESULTS + 0xA000, RESULTS + 0xB000
+        _, callback = self.rest_queries.pop()
+        self.cpu.mem_write(function, callback)
+        word(self.cpu, result + 0x38, len(clips))
+        for index, resource in enumerate(clips):
+            word(self.cpu, result + 0x128 + index * 0x2E0, resource)
+        # The game's invoker for a boost function bound by 0x176D0.
+        self.run(0x3AAA20, RETURN, (function + 8, result))
+
+    def refs(self):
+        return [(u32(self.cpu, clip + 0xDC), u32(self.cpu, clip + 0x100 + 0x2C)) for clip in REST]
+
+    def at(self, elapsed):
+        """One frame, reporting need_to_select_animations before the player's tick consumes it."""
+        self.ms = 100_000 + elapsed
+        self.frame()
+        site = self.actor + 0x33E
+        value = self.cpu.mem_read(site, 1)[0]
+        self.cpu.mem_write(site, b"\0")
+        return value
+
+    def pick(self, other=None):
+        """A pick of slot 1, through the game's own exchange of the reference at +38h.
+        Supply the resulting lexeme's first interval, then run the start hook."""
+        cpu = self.cpu
+        state = TREE + (0x500 if other else 0x100)
+        selector, slots, parameters, interval = state + 0x100, state + 0x180, state + 0x200, state + 0x280
+        word(cpu, state + 0x18, selector)
+        word(cpu, selector + 0x44, other or self.actor)
+        word(cpu, state + 0x30, slots)
+        word(cpu, state + 0x34, 2)
+        word(cpu, slots + 4, STANDING)
+        self.run(0x296D1E, 0x296D68, ebx=state, eax=1)
+        picked = u32(cpu, state + 0x38)
+        assert u32(cpu, slots + 4) == picked
+        word(cpu, parameters + 0x1C, interval)
+        word(cpu, parameters + 0x34, 1)
+        word(cpu, interval, picked)
+        self.run(0x296E29, 0x296E30, ebx=state, edi=parameters)
+        assert u32(cpu, slots + 4) == STANDING
+        return picked
+
+    def hands(self):
+        return [(u32(self.cpu, HELD + 0x1A20 + n * 0x33C + 0x330), u32(self.cpu, HELD + 0x20F0 + n * 0x130C + 0x1304))
+                for n in range(2)]
+
+    def draw(self, hidden):
+        """Stop at the skeleton submission if hidden, the native held draw otherwise.
+        Mirror the renderer's in-scene bit for each queued add and remove."""
+        calls = self.run(0x2477C8, 0x2477DF if hidden else 0x2477CE,
+                         ebx=self.actor, ebp=TREE + 0x900, eax=self.actor + 0x40C)
+        for name, _, reference, _, _ in calls:
+            assert name in ("scene_add", "scene_remove")
+            self.cpu.mem_write(u32(self.cpu, reference) + 0x10D, bytes([name == "scene_add"]))
+        return [(call[0], call[2] - 0x108) for call in calls]
+
+
+def rest(data):
+    out = []
+    lobby = RestLobby(data)
+    paths = [(b"resources/animations/single/human/camp/sit_ground_foot_" + suffix, 0x31)
+             for suffix in (b"in", b"idle", b"out")]
+    out.append(("rest: standing before the five-second preload window",
+                lobby.at(294_999) == 0 and not lobby.rest_queries and lobby.pick() == STANDING))
+    out.append(("rest: request the three managed animation stems together, once at 295 seconds",
+                lobby.at(295_000) == 0 and lobby.at(295_001) == 0 and [q[0] for q in lobby.rest_queries] == [paths]))
+    lobby.finish_rest()
+    out.append(("rest: all clip references held, no pin left, still standing just before five minutes",
+                lobby.refs() == [(2, 0)] * 3 and lobby.at(299_999) == 0 and lobby.pick() == STANDING))
+    out.append(("rest: select again at five minutes, leaving another player's selection untouched",
+                lobby.at(300_000) == 1 and lobby.pick(lobby.player()) == STANDING and lobby.pick() == REST_IN))
+    out.append(("rest: a lobby draw removes both visible models and skips the held item, no second removal",
+                lobby.draw(True) == [("scene_remove", model) for model in HELD_MODELS] and not lobby.draw(True)))
+    out.append(("rest: hands follow the character, the next two picks keep the squat",
+                lobby.hands() == [(5, 4)] * 2 and lobby.at(302_000) == 0
+                and lobby.pick() == REST_IDLE and lobby.at(304_000) == 0 and lobby.pick() == REST_IDLE))
+    lobby.view({0: HELMET_A, 7: GUN, 13: MEDKIT})
+    out.append(("rest: an item in a pocket leaves the same player squatting",
+                lobby.at(306_000) == 0 and lobby.pick() == REST_IDLE))
+    # A different item of the same appearance neither cooks nor replaces a player.
+    lobby.view({0: TWIN_A, 7: GUN})
+    out.append(("rest: armour changed in place, stand up then return to the ordinary clip and constructed hand targets",
+                lobby.at(306_000) == 1 and lobby.shown() == lobby.actor and lobby.pick() == REST_OUT
+                and not lobby.draw(True) and lobby.at(308_000) == 0 and lobby.pick() == STANDING and lobby.hands() == [(4, 0)] * 2))
+    out.append(("rest: restore both models at the next ordinary draw, once",
+                lobby.draw(False) == [("scene_add", model) for model in HELD_MODELS] and not lobby.draw(False)))
+    out.append(("rest: the equipment change restarts the full five minutes without another query",
+                lobby.at(605_999) == 0 and lobby.at(606_000) == 1 and not lobby.rest_queries
+                and lobby.pick() == REST_IN and lobby.at(608_000) == 0 and lobby.pick() == REST_IDLE))
+    lobby.view({0: TWIN_A, 7: GUN, 10: PISTOL})
+    out.append(("rest: a secondary weapon also asks for the rise, even when the first stays equipped",
+                lobby.at(608_000) == 1 and lobby.pick() == REST_OUT and lobby.at(610_000) == 0 and lobby.pick() == STANDING))
+    lobby.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
+    out.append(("rest: unloading the lobby returns all three references", lobby.refs() == [(1, 0)] * 3))
+
+    missing = RestLobby(data)
+    missing.at(295_000)
+    missing.finish_rest((REST_IN, REST_IDLE, 0))
+    out.append(("rest: missing rise keeps the standing idle, without a partial set or repeated requests",
+                missing.at(300_000) == 0 and missing.pick() == STANDING and missing.refs() == [(1, 0)] * 3
+                and not missing.rest_queries))
+    late = RestLobby(data)
+    late.at(295_000)
+    late.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
+    late.finish_rest()
+    out.append(("rest: a query that ends after unload releases every clip", late.refs() == [(1, 0)] * 3))
+    return out
 
 
 def names(calls):
@@ -894,7 +1061,7 @@ def main():
     patched = bytes(patched)
     results = (original(data) + scenario(patched) + ahead_player(patched) + kit_switch(patched)
                + window_modules(patched, MUZZLE, 4) + window_modules(patched, SCOPE, 3)
-               + crashes(patched) + squad(patched))
+               + crashes(patched) + squad(patched) + rest(patched))
     failed = 0
     for what, ok in results:
         print(("ok   " if ok else "FAIL ") + what)

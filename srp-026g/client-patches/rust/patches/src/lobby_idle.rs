@@ -30,6 +30,9 @@
 //! tick's selection comes an update later and is carried all the same ([`Frame::Within`]).
 #![forbid(unsafe_code)]
 
+pub(crate) mod rest;
+pub use crate::vostok::lobby_idle::on_rest_loaded;
+
 use crate::vostok::lobby_idle::{self as engine, Actor, Carried, Phase, Pick};
 use crate::vostok::log::{Piece, line};
 use crate::vostok::{Context, Flow, GameCell, NoExit, lobby_inventory};
@@ -157,6 +160,7 @@ pub fn on_replacing(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_installed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if let Some(actor) = engine::installed(ctx) {
+        rest::installed(thread, actor);
         let within = UPDATING.get(thread);
         IDLE.set(thread, step(IDLE.get(thread), Event::Installed { actor, within }));
         SHOWN.set(thread, Some(actor));
@@ -174,6 +178,9 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let idle = step(IDLE.get(thread), Event::Update(shown));
         IDLE.set(thread, idle);
         SHOWN.set(thread, shown);
+        if crate::lobby_dress::open(thread) {
+            rest::frame(ctx, shown);
+        }
         if let Idle::Bridged(actor) = idle {
             engine::select_again(ctx, actor);
         }
@@ -185,6 +192,10 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// weapon's or the held one; a player in the held clip picks its weapon's own.
 pub fn on_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    if rest::pick(ctx) {
+        IDLE.set(thread, Idle::Quiet);
+        return Flow::Continue;
+    }
     match IDLE.get(thread) {
         Idle::Resume { actor, phase, frame } => {
             // the list is said once a swap

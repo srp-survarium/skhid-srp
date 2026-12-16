@@ -3661,3 +3661,5 @@ va	name	source	ret_cleanup	result
 0x00296ab0	survarium::player_logic_preview_state::player_logic_preview_state	manual	8	EAX = ECX, the preview state with vtable A0B4FCh and its clip range at +30h and +34h
 0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	manual	0	EAX = the first format whose wrist locator exists (preferred view then other view), falling back to the first format in the table (%s_idle) if neither exists
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	manual	0	XMM0 next interval time in seconds. With node+50h zero a spent frame-zero knot wraps to the interval end at 3B46B2h..3B46DBh and the later knots of that channel are skipped.
+0x003adaa0	vostok::animation::single_animation_cook::request	manual	4	none, queries the managed clip (class 31h) and its .options (class 1Fh) together at 0x3ADBB4
+0x003adbf0	vostok::animation::single_animation_cook::on_sub_resources_loaded	manual	4	none, takes the managed clip at +128h and increments its reference count at +DCh (0x3ADC49..62)

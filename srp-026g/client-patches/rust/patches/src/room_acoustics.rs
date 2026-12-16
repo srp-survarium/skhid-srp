@@ -508,7 +508,7 @@ pub fn on_query_done(results: QueryResults<'_>, tag: QueryTag) {
             log::line(&[Text("room acoustics: a bed's scene (a sound_scene of class 38) did not load")]);
         }
         Arrived::Track(serial, emitter) => beds(thread, BedEvent::Arrived(serial, emitter)),
-        Arrived::Effects(_) | Arrived::Particles(_) | Arrived::Assets(_) => {}
+        Arrived::Effects(_) | Arrived::Particles(_) | Arrived::Assets(_) | Arrived::Animations(_) => {}
     }
 }
 

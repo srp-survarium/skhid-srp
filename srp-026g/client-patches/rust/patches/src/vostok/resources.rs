@@ -32,6 +32,10 @@ const GAME_EFFECT_CLASS: u32 = 109;
 /// system (their second, 0x3D at 0x25E862).
 const MODEL_CLASS: u32 = 15;
 const PARTICLE_CLASS: u32 = 61;
+/// A managed skeleton clip. The weapon cook requests every animation by its complete
+/// resources/animations/single/... stem (0x24AB47..62), as does single_animation_cook
+/// (0x3ADAE2, 0x3ADB84).
+const ANIMATION_CLASS: u32 = 0x31;
 /// A sound collection (sound_collection_cook: its class 102h, 0x5F4A3): a
 /// sound emitter that plays one of its items.
 pub const SOUND_COLLECTION_CLASS: u32 = 258;
@@ -52,13 +56,14 @@ const BUS_WORD: u32 = 0;
 const EFFECT_WORD: u32 = 1;
 const PARTICLES_WORD: u32 = 2;
 const ASSETS_WORD: u32 = 3;
+const ANIMATIONS_WORD: u32 = 4;
 
-/// A track query's number, never a word of another tag (0 and 1).
+/// A track query's number, past the words of the other tags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Serial(NonZeroU32);
 
 impl Serial {
-    pub const FIRST: Serial = match NonZeroU32::new(ASSETS_WORD + 1) {
+    pub const FIRST: Serial = match NonZeroU32::new(ANIMATIONS_WORD + 1) {
         Some(n) => Serial(n),
         None => panic!("the first serial is not 0"),
     };
@@ -70,8 +75,7 @@ impl Serial {
 }
 
 /// What a query was asked for: the word bound to its callback, read back
-/// when the callback comes (0 the music bus, 1 a game effect, else a
-/// track's serial).
+/// when the callback comes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueryTag {
     Bus,
@@ -80,6 +84,8 @@ pub enum QueryTag {
     Particles,
     /// A model and its particles (patch 171's artefact).
     Assets,
+    /// The lobby's squat, loop and rise.
+    Animations,
     Track(Serial),
 }
 
@@ -91,6 +97,7 @@ impl QueryTag {
             EFFECT_WORD => QueryTag::Effect,
             PARTICLES_WORD => QueryTag::Particles,
             ASSETS_WORD => QueryTag::Assets,
+            ANIMATIONS_WORD => QueryTag::Animations,
             n => NonZeroU32::new(n).map_or(QueryTag::Bus, |n| QueryTag::Track(Serial(n))),
         }
     }
@@ -101,6 +108,7 @@ impl QueryTag {
             QueryTag::Effect => EFFECT_WORD,
             QueryTag::Particles => PARTICLES_WORD,
             QueryTag::Assets => ASSETS_WORD,
+            QueryTag::Animations => ANIMATIONS_WORD,
             QueryTag::Track(serial) => serial.0.get(),
         }
     }
@@ -118,6 +126,20 @@ pub enum Arrived {
     Particles(ArrivedParticles),
     /// A model and its particles, each kept for the process.
     Assets(ArrivedAssets),
+    /// All three animations or none. Their references belong to the recipient.
+    Animations(Option<[Animation; 3]>),
+}
+
+/// One reference to a managed animation, released with its owner on the game's thread.
+pub struct Animation(pub(super) raw::ManagedResource);
+
+impl Drop for Animation {
+    fn drop(&mut self) {
+        let mut holder = self.0.address();
+        // SAFETY: this Animation's reference, taken at the callback, given back once
+        // with the game's own managed-pointer release (0x11450).
+        unsafe { raw::engine_managed_release(core::ptr::addr_of_mut!(holder).cast()) };
+    }
 }
 
 /// The most particle systems one particles query asks for.
@@ -226,6 +248,17 @@ impl<'t> QueryResults<'t> {
                     AtomicU32::from_ptr(emitter.references()).fetch_add(1, Ordering::AcqRel);
                     // SAFETY: the reference just taken is the Emitter's.
                     Emitter::owning(emitter)
+                })),
+                QueryTag::Animations => Arrived::Animations(first.filter(|r| *r.count() == 3).and_then(|r| {
+                    // The single-animation cook takes the clip from +128h (0x3ADC38)
+                    // and increments its managed count +DCh (0x3ADC57..62). The three
+                    // results are alive for this call. Acquire only a complete set.
+                    let loaded = r.loaded();
+                    let clips = [loaded.at(0).managed()?, loaded.at(1).managed()?, loaded.at(2).managed()?];
+                    Some(clips.map(|clip| {
+                        AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);
+                        Animation(clip)
+                    }))
                 })),
                 // SAFETY: a model for the first request, a particle system
                 // for each after it (the classes asked), alive for the
@@ -376,6 +409,15 @@ pub fn query_effects<const N: usize>(_: &Thread, names: &[&CStr; N], callback: Q
 /// order.
 pub fn query_particles<const N: usize>(_: &Thread, paths: &[&CStr; N], callback: QueryCallback) {
     const { assert!(N >= 1 && N <= PARTICLES_MOST) };
+    query_set(paths, PARTICLE_CLASS, QueryTag::Particles, callback);
+}
+
+/// The three full-body clips of the lobby rest, in order.
+pub(super) fn query_animations(_: &Thread, paths: &[&CStr; 3], callback: QueryCallback) {
+    query_set(paths, ANIMATION_CLASS, QueryTag::Animations, callback);
+}
+
+fn query_set<const N: usize>(paths: &[&CStr; N], class: u32, tag: QueryTag, callback: QueryCallback) {
     let mut requests = [const { raw::ResourceRequestStorage::zeroed() }; N];
     let mut function = raw::QueryFunctionStorage::zeroed();
     // SAFETY: N contiguous requests {path, class} and no user data, as query_effects asks, copied
@@ -384,10 +426,10 @@ pub fn query_particles<const N: usize>(_: &Thread, paths: &[&CStr; N], callback:
         for (request, path) in requests.iter_mut().zip(paths) {
             let r = request.handle();
             r.set_path(path.as_ptr().cast_mut().cast());
-            *r.class() = PARTICLE_CLASS;
+            *r.class() = class;
         }
         let f = function.handle();
-        raw::engine_bind_query_callback(Some(f), callback.entry(), QueryTag::Particles.word());
+        raw::engine_bind_query_callback(Some(f), callback.entry(), tag.word());
         let allocator = raw::image::game_allocator().allocator();
         raw::engine_query_one(Some(requests[0].handle()), N as u32, Some(f), allocator, None, null(), ASYNCHRONOUS);
     }
@@ -423,6 +465,7 @@ mod tests {
         assert_eq!(QueryTag::from_raw(QueryTag::Bus.word()), QueryTag::Bus);
         assert_eq!(QueryTag::from_raw(QueryTag::Particles.word()), QueryTag::Particles);
         assert_eq!(QueryTag::from_raw(QueryTag::Assets.word()), QueryTag::Assets);
+        assert_eq!(QueryTag::from_raw(QueryTag::Animations.word()), QueryTag::Animations);
         let serial = Serial::FIRST.next().next();
         assert_eq!(QueryTag::from_raw(QueryTag::Track(serial).word()), QueryTag::Track(serial));
     }

@@ -982,6 +982,16 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
 
 static STAGE: Lock<Stage> = Lock::new(Stage::NEW);
 
+pub(crate) fn open(thread: &Thread) -> bool {
+    STAGE.with(thread, |stage| stage.lobby == Lobby::Open)
+}
+
+/// Identity of all seven armour pieces and both weapons, including
+/// replacements that look identical and do not require a new player.
+fn view(target: &Target) -> ViewKit {
+    ViewKit { kit: target.kit, ids: target.worn.map(|worn| worn.map(|worn| worn.id)) }
+}
+
 /// `event` taken into the character's state: what is to be done for it.
 fn take(thread: &Thread, event: Event) -> Option<Action> {
     STAGE.with(thread, |stage| step(stage, event))
@@ -990,10 +1000,15 @@ fn take(thread: &Thread, event: Event) -> Option<Action> {
 /// `event` (a kit shown or sent) taken: the timing says when what the character is to draw
 /// changed by it, and how (`what`).
 fn retarget(thread: &Thread, event: Event, what: &str) {
-    let asked = || STAGE.with(thread, |stage| stage.target.map(|target| drawn(&target)));
-    let before = asked();
-    take(thread, event);
-    let after = asked();
+    let (before, after) = STAGE.with(thread, |stage| {
+        let before = stage.target;
+        step(stage, event);
+        (before, stage.target)
+    });
+    if before.as_ref().map(view) != after.as_ref().map(view) {
+        crate::lobby_idle::rest::equipped(thread);
+    }
+    let (before, after) = (before.as_ref().map(drawn), after.as_ref().map(drawn));
     if before != after {
         let hands = before.map(|drawn| drawn.hands) != after.map(|drawn| drawn.hands);
         timing(thread, |t| t.said2(what, if hands { ": other hands asked for" } else { ": another look asked for" }));
@@ -1357,6 +1372,7 @@ fn reason(why: engine::NotMade) -> &'static str {
 pub fn on_unload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if engine::unload(ctx) {
         let thread = ctx.thread();
+        crate::lobby_idle::rest::unload(ctx);
         take(thread, Event::Unload);
         timing(thread, |t| t.said("the lobby menu unloaded: its player went, nothing is kept"));
     }
@@ -1371,6 +1387,7 @@ pub fn on_match_connect(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if TIMING.get(thread).is_some() {
         memory_line(thread, "at the match's connect", true);
     }
+    crate::lobby_idle::rest::leave(ctx);
     engine::leaving(thread);
     // the lobby's texture slots go as their looks' textures leave them
     crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Release);
@@ -1399,6 +1416,7 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
         memory_line(thread, "before the lobby is hidden", true);
     }
     if engine::hidden(ctx) {
+        crate::lobby_idle::rest::leave(ctx);
         crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Release);
         take(thread, Event::Hidden);
     }
@@ -1835,10 +1853,6 @@ mod tests {
             target.worn[place] = Some(Worn { id, looks: Appearance { dict: (id / 10) as u16, upgrades: Records::default() } });
         }
         target
-    }
-
-    fn view(target: &Target) -> ViewKit {
-        ViewKit { kit: target.kit, ids: target.worn.map(|worn| worn.map(|worn| worn.id)) }
     }
 
     const QUIET: Frame = Frame { lent: false, shows_player: true, making_player: false };

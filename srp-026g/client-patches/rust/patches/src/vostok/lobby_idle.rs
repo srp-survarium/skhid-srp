@@ -14,12 +14,21 @@ use super::cell::GameCell;
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::log::{Piece, line};
+use super::resources::{self, Animation, Arrived, QueryResults, QueryTag};
+use super::sync::{Lock, ThreadBound};
 use super::ui::c_string;
 use crate::raw;
 
 /// A player, by its address: a key to compare with, never turned back into a pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actor(u32);
+
+impl Actor {
+    /// Also used by the renderer's worker thread. Only compare the two identities.
+    pub fn is_player(self, player: &super::world::Player<'_>) -> bool {
+        self.0 == player.this.address()
+    }
+}
 
 /// A clip by the motion in it: the length and a 64-bit hash of its curves, the part of its bytes
 /// that is the motion (a key; the clip may be gone when it is compared). The same motion is in
@@ -264,12 +273,25 @@ static PICKED: GameCell<[Option<(u32, u32)>; 4]> = GameCell::new([None; 4]);
 /// is told among them.
 pub fn lexeme_made(ctx: &Context<'_>) {
     let thread = ctx.thread();
-    give_back(thread);
+    let loan = give_back(thread);
     // SAFETY: the site's EBX and EDI: the preview state and the lexeme parameters
     // animation_lexeme_init just filled with the picked clip's intervals (the first holds it).
     let picked = unsafe {
         let Some(state) = raw::site::lobby_idle_start::state(ctx) else { return };
         let Some(player) = state.selector().and_then(|selector| selector.preview_player()) else { return };
+        // A squat never lends its phase to a replacement player, even if the lobby
+        // releases the three resources before replacing the player.
+        if loan == Some(Loan::Rest) {
+            PICKED.update(thread, |mut all| {
+                for entry in &mut all {
+                    if entry.is_some_and(|(who, _)| who == player.address()) {
+                        *entry = None;
+                    }
+                }
+                all
+            });
+            return;
+        }
         let Some(parameters) = raw::site::lobby_idle_start::parameters(ctx) else { return };
         if *parameters.count() == 0 {
             return;
@@ -341,8 +363,34 @@ unsafe fn hold(thread: &Thread, resource: raw::ManagedResource) {
     HELD.set(thread, Some(resource));
 }
 
-/// A preview list's place lent to the held clip for one pick, and the clip it holds.
-static LENT: GameCell<Option<(raw::PreviewClipEntry, Option<raw::ManagedResource>)>> = GameCell::new(None);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Loan { Swap, Rest }
+
+/// A preview list's place lent for one pick, and the clip it holds.
+#[derive(Clone, Copy)]
+struct Lent {
+    entry: raw::PreviewClipEntry,
+    original: Option<raw::ManagedResource>,
+    loan: Loan,
+}
+
+static LENT: GameCell<Option<Lent>> = GameCell::new(None);
+
+/// # Safety
+/// At lobby_idle.pick, `entry` is the chosen slot of the live preview list.
+/// The caller owns a reference to `clip` through lobby_idle.start in this same call.
+unsafe fn lend(thread: &Thread, entry: raw::PreviewClipEntry, clip: raw::ManagedResource, loan: Loan) -> bool {
+    if LENT.get(thread).is_some() {
+        return false;
+    }
+    // SAFETY: this list is read to acquire a reference at 0x296D33..51. No exit
+    // intervenes before 0x296E29, where give_back restores the original reference.
+    unsafe {
+        LENT.set(thread, Some(Lent { entry, original: entry.clip(), loan }));
+        entry.set_clip(Some(clip));
+    }
+    true
+}
 
 /// on_player_ready before the shown player is taken out (`lobby_idle.replacing`), for the lobby's
 /// own character (None for another): the idle its shown player plays, when a made player is to
@@ -437,12 +485,7 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
         }
         let index = ctx.reg(Reg::Eax) as usize;
         match HELD.get(thread) {
-            Some(held) if index < count => {
-                let entry = clips.at(index);
-                LENT.set(thread, Some((entry, entry.clip())));
-                entry.set_clip(Some(held));
-                Some(Pick::Lent)
-            }
+            Some(held) if index < count && lend(thread, clips.at(index), held, Loan::Swap) => Some(Pick::Lent),
             _ => Some(Pick::Own),
         }
     }
@@ -507,12 +550,145 @@ fn say_hands(before: &Hands, given: &Hands) {
 
 /// A list's place lent at the pick holds its own clip again (at `lobby_idle.start`, in the same
 /// selected_animations call; nothing when none is lent).
-fn give_back(thread: &Thread) {
-    let Some((entry, original)) = LENT.get(thread) else { return };
+fn give_back(thread: &Thread) -> Option<Loan> {
+    let Lent { entry, original, loan } = LENT.get(thread)?;
     LENT.set(thread, None);
     // SAFETY: the place was lent in this same call (`pick`); the list holds it and the reference
     // of the clip it is given back, which it never gave up.
     unsafe { entry.set_clip(original) };
+    Some(loan)
+}
+
+/// The three clips are a single asset for the lobby. Loading them separately
+/// could let a player sit down before there is a way to get up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestClip { Down, Hold, Up }
+
+impl RestClip {
+    fn select<T>(self, [down, hold, up]: &[T; 3]) -> &T {
+        match self {
+            Self::Down => down,
+            Self::Hold => hold,
+            Self::Up => up,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Load<T> {
+    Empty,
+    Loading,
+    /// The lobby went away during its query. Only one query can be outstanding,
+    /// so a returning lobby can use it again until its callback runs.
+    Discarding,
+    Ready(T),
+    Missing,
+}
+
+enum Request<T> { Prepare, Finished(Option<T>), Unload }
+
+#[derive(Debug, PartialEq, Eq)]
+enum Work<T> { Query, Wait, Ready, Release(T) }
+
+fn load<T>(state: &mut Load<T>, event: Request<T>) -> Work<T> {
+    let (next, work) = match (core::mem::replace(state, Load::Empty), event) {
+        (Load::Empty, Request::Prepare) => (Load::Loading, Work::Query),
+        (Load::Ready(clips), Request::Prepare) => (Load::Ready(clips), Work::Ready),
+        (Load::Loading | Load::Discarding, Request::Prepare) => (Load::Loading, Work::Wait),
+        (Load::Missing, Request::Prepare) => (Load::Missing, Work::Wait),
+        (Load::Loading, Request::Finished(result)) => (result.map_or(Load::Missing, Load::Ready), Work::Wait),
+        (Load::Discarding, Request::Finished(result)) => (Load::Empty, result.map_or(Work::Wait, Work::Release)),
+        (other, Request::Finished(result)) => (other, result.map_or(Work::Wait, Work::Release)),
+        (Load::Ready(clips), Request::Unload) => (Load::Empty, Work::Release(clips)),
+        (Load::Loading | Load::Discarding, Request::Unload) => (Load::Discarding, Work::Wait),
+        (Load::Missing | Load::Empty, Request::Unload) => (Load::Empty, Work::Wait),
+    };
+    *state = next;
+    work
+}
+
+type RestSet = ThreadBound<[Animation; 3]>;
+static REST: Lock<Load<RestSet>> = Lock::new(Load::Empty);
+
+fn request(thread: &Thread, event: Request<RestSet>) -> bool {
+    // Both the engine query and the final releases run outside the lock.
+    match REST.with(thread, |state| load(state, event)) {
+        Work::Ready => return true,
+        Work::Wait => {}
+        Work::Query => resources::query_animations(thread, &[
+            c"resources/animations/single/human/camp/sit_ground_foot_in",
+            c"resources/animations/single/human/camp/sit_ground_foot_idle",
+            c"resources/animations/single/human/camp/sit_ground_foot_out",
+        ], super::lobby_idle_on_rest_loaded_entry()),
+        Work::Release(clips) => drop(clips),
+    }
+    false
+}
+
+/// On the local character's frame. Until all three clips arrive, keep playing normal idles.
+pub fn prepare_rest(ctx: &Context<'_>) -> bool {
+    request(ctx.thread(), Request::Prepare)
+}
+
+/// The resource system runs this callback on the thread that made the query.
+pub fn on_rest_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    let thread = results.thread();
+    let Arrived::Animations(clips) = results.arrived(tag) else { return };
+    let ready = clips.filter(|clips| clips.iter().all(|clip| {
+        // SAFETY: the callback took a managed reference for each clip. The lobby
+        // expects full, non-additive previews on the same 70-bone skeleton.
+        unsafe { read(clip.0, |file, _| matches!(file, [70, 0, _, 0, ..]) && curves(file).is_some()) }
+    }));
+    if ready.is_none() {
+        line(&[Piece::Text("lobby idle: rest animations unavailable, keeping the standing idles")]);
+    }
+    request(thread, Request::Finished(ready.map(|clips| ThreadBound::new(thread, clips))));
+}
+
+/// The preview tree already owns references for its selected lexemes.
+pub fn unload_rest(ctx: &Context<'_>) {
+    request(ctx.thread(), Request::Unload);
+}
+
+/// At lobby_idle.pick, use this player's selected slot for a single rest lexeme.
+/// The list and the player's inventory remain the game's.
+pub fn pick_rest(ctx: &Context<'_>, actor: Actor, clip: RestClip) -> bool {
+    let thread = ctx.thread();
+    let index = ctx.reg(Reg::Eax) as usize;
+    // SAFETY: lobby_idle.pick, as in pick. The local player owns this preview list
+    // until the end of selected_animations. The rest set is held on that same
+    // thread until the lobby unloads, after lexeme_made restores the slot.
+    unsafe {
+        let Some(state) = raw::site::lobby_idle_pick::state(ctx) else { return false };
+        let Some(player) = state.selector().and_then(|selector| selector.preview_player()) else { return false };
+        if player.address() != actor.0 || index >= *state.count() as usize {
+            return false;
+        }
+        let Some(list) = state.clips() else { return false };
+        let lent = REST.with(thread, |state| match state {
+            Load::Ready(set) => set.get(thread).is_some_and(|clips| lend(thread, list.at(index), clip.select(clips).0, Loan::Rest)),
+            _ => false,
+        });
+        if lent {
+            // Both hands follow the character's own animation from the very first frame.
+            give_hands(player, &Hands { ik: [HandTarget(5); 2], fingers: [FingerSet(4); 2] });
+        }
+        lent
+    }
+}
+
+/// The first regular pick after standing up starts with the freshly constructed
+/// targets (0x392889 and 0x390210). Some standing clips have no IK channel.
+pub fn restore_hands(ctx: &Context<'_>, actor: Actor) {
+    // SAFETY: lobby_idle.pick, the selector's live player, before this clip's events.
+    unsafe {
+        let Some(state) = raw::site::lobby_idle_pick::state(ctx) else { return };
+        if let Some(player) = state.selector().and_then(|selector| selector.preview_player())
+            && player.address() == actor.0
+        {
+            give_hands(player, &Hands { ik: [HandTarget(4); 2], fingers: [FingerSet(0); 2] });
+        }
+    }
 }
 
 /// Whether the preview state at `lobby_idle.pick` is `actor`'s.
@@ -621,6 +797,45 @@ pub fn test_actor(address: u32) -> Actor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_query_covers_the_three_consecutive_rest_poses_until_unload() {
+        let mut state = Load::Empty;
+        assert_eq!(load(&mut state, Request::Prepare), Work::Query);
+        assert_eq!(load(&mut state, Request::Prepare), Work::Wait);
+        load(&mut state, Request::Finished(Some([3, 5, 7])));
+        assert_eq!(load(&mut state, Request::Prepare), Work::Ready);
+        let Load::Ready(clips) = &state else { panic!("no clips") };
+        assert_eq!(*RestClip::Down.select(clips), 3);
+        assert_eq!(*RestClip::Hold.select(clips), 5);
+        assert_eq!(*RestClip::Up.select(clips), 7);
+        assert_eq!(load(&mut state, Request::Unload), Work::Release([3, 5, 7]));
+        assert_eq!(load(&mut state, Request::Unload), Work::Wait);
+        assert_eq!(state, Load::Empty);
+    }
+
+    #[test]
+    fn a_late_callback_gives_every_clip_back_unless_the_lobby_returned() {
+        let mut state = Load::Loading;
+        load(&mut state, Request::Unload);
+        assert_eq!(load(&mut state, Request::Finished(Some(1))), Work::Release(1));
+        assert_eq!(state, Load::Empty);
+        assert_eq!(load(&mut state, Request::Prepare), Work::Query);
+        load(&mut state, Request::Unload);
+        assert_eq!(load(&mut state, Request::Prepare), Work::Wait);
+        load(&mut state, Request::Finished(Some(2)));
+        assert_eq!(state, Load::Ready(2));
+    }
+
+    #[test]
+    fn missing_clips_disable_rest_until_the_next_lobby() {
+        let mut state = Load::<()>::Loading;
+        load(&mut state, Request::Finished(None));
+        assert_eq!(load(&mut state, Request::Prepare), Work::Wait);
+        assert_eq!(state, Load::Missing);
+        load(&mut state, Request::Unload);
+        assert_eq!(load(&mut state, Request::Prepare), Work::Query);
+    }
 
     /// A clip file of `bones` bones and `events` events: `records` fills its bone and event
     /// records, every channel holds `keys` keys of `key`, and `tail` follows the curves.

@@ -2872,8 +2872,8 @@ va	status	ref_021d	name
 0x003acd30	inferred-high		vostok::animation::get_bones_count
 0x003acda0	inferred-high		vostok::animation::add_bone
 0x003acfb0	inferred-medium		vostok::animation::skeleton_cook::on_sub_resources_loaded
-0x003adaa0	inferred-medium		vostok::animation::single_animation_cook::request
-0x003adbf0	inferred-medium	0x0025c155	vostok::animation::single_animation_cook::on_sub_resources_loaded
+0x003adaa0	inferred-high		vostok::animation::single_animation_cook::request
+0x003adbf0	inferred-high	0x0025c155	vostok::animation::single_animation_cook::on_sub_resources_loaded
 0x003ae2e0	inferred-medium	0x0025c60a	vostok::animation::animation_collection_cook::collection_config_loaded
 0x003ae460	inferred-medium	0x0025c717	vostok::animation::animation_collection_cook::request_items
 0x003aef10	inferred-medium	0x0025ce17	vostok::detail::concrete_type_helper<vostok::animation::animation_collection_cook_user_data>::copy_helper

@@ -106,7 +106,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let arrived = match results.arrived(tag) {
         Arrived::Track(_, sound) => sound,
         // this callback is only the copy's query's
-        Arrived::Bus(_) | Arrived::Effects(_) | Arrived::Particles(_) | Arrived::Assets(_) => return,
+        Arrived::Bus(_) | Arrived::Effects(_) | Arrived::Particles(_) | Arrived::Assets(_) | Arrived::Animations(_) => return,
     };
     if step(results.thread(), Event::Arrived(arrived), |_| {}) == Action::Report {
         log::line(&[Text("technical_sharp_ears: the far pin pull did not load; Sharp Ears is silent this session")]);
