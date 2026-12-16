@@ -48,8 +48,6 @@ super::num::numbers! { Capture {
     ENEMY_NEAR_M = 25.0,
     /// The stands (and watch spots) looked at for a start, best first: of those usable now and reachable, the nearest.
     STANDS_LOOKED = 8.0,
-    /// On its stand this long and not inside by its team's HUD, it gives the stand up, seconds.
-    NOT_INSIDE_S = 3.0,
     /// A cover with no mate of its inside the unit this long ends, seconds.
     COVER_ALONE_S = 10.0,
     /// A bot going inside takes a stand at least this far across from each stand a mate holds or goes to in the unit, m (a
@@ -91,6 +89,10 @@ const SLOTS: u32 = research_plan::SLOTS as u32;
 pub(super) const ON_STAND_M: f32 = 0.25;
 /// Pushed off its stand this far, it walks back onto it, m.
 pub(super) const OFF_STAND_M: f32 = 0.4;
+/// On its stand this long and not inside by its team's HUD, it gives the stand up, ms: two of the PvB server's world periods
+/// at their longest (`v026g::DEFAULT_PVB_WORLD_MS`; `SRP_PVB_WORLD_MS` sets them at most that), so one world missed or late
+/// is no failure. "Inside" comes with a trusted world (`motor/forecast.rs` holds its press for two periods so).
+const NOT_INSIDE_MS: u32 = 2 * crate::v026g::DEFAULT_PVB_WORLD_MS;
 /// [zone errand] A priced stand's stay is weighed this far ahead, s: a step of the play and more.
 const STAY_CHECK_S: f32 = 1.0;
 
@@ -367,7 +369,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             if stand.priced() && !bears_staying(cx, stand) {
                 return Step::Done("its pools would not bear more on its stand");
             }
-            if !inside && cx.now >= since + (cx.num(n::NOT_INSIDE_S) * 1000.0) as u32 {
+            if !inside && cx.now >= since + NOT_INSIDE_MS {
                 return Step::Failed("on its stand and not inside");
             }
             hold(stand, unit, inside.then_some(index as u8), spot.station, cx)
