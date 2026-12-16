@@ -23,9 +23,12 @@
 //! - **T(step):** how long the gain lasts: the time left after the step, capped by the clock, by either team's reaching
 //!   the goal at the rates after it, and by how long humans keep a unit they took (the study's median by its distance
 //!   from home: 115 s the nearest, 110 s, 70 s the farthest);
-//! - **bot-seconds(S):** each bot sent, its way and the capture, summed: of two plans that earn alike, the cheaper;
-//! - **ahead with the win in hand** (our time to the goal at our rate under theirs at their best, every unit not ours
-//!   theirs): no plan; the restores of our units go on (`plays::capture`).
+//! - **bot-seconds(S):** each bot sent, its way and the capture, summed: of two plans that earn alike, the cheaper.
+//!
+//! Ahead, the plan goes on: a lead at the rates of now is no win in hand, since owned units fall (a unit the bots took
+//! was kept under a minute at the median, and two of them a team owned were lost at about one a minute). A stop that left the
+//! third unit and the enemy's to them while our time to the goal was under theirs at their best lost the head-to-head
+//! against the nearest unit first: two units owned and the plan stopped, the bots neither took the third nor denied theirs.
 //!
 //! The plan needs at most as many bots inside as the team has living; a bot left over covers a planned unit from a watch
 //! spot.
@@ -216,12 +219,6 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
         .collect();
     let owned_by = |owner: Owner| units.iter().filter(|unit| unit.owner == owner).count();
     let (ours, theirs) = (owned_by(Owner::Ours), owned_by(Owner::Theirs));
-    // Ahead with the win in hand: we reach the goal before they could at their best (every unit not ours theirs).
-    let our_time = time_to(goal - ours_now, rate(params, ours));
-    let their_best = time_to(goal - theirs_now, rate(params, count - ours));
-    if our_time < their_best.min(time_left_s) {
-        return ResearchPlan::default();
-    }
     // A human's units are in every plan; the others are the plan's choice.
     let his: Vec<usize> = (0..count).filter(|&u| units[u].owner != Owner::Ours && units[u].humans > 0).collect();
     let targets: Vec<usize> = (0..count).filter(|&u| units[u].owner != Owner::Ours && units[u].open && units[u].humans == 0).collect();
@@ -308,8 +305,13 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// A plan that offers every slot of every unit: the plays' tests of what a unit's Capture is, whatever the plan.
+    pub(crate) fn every_slot() -> ResearchPlan {
+        ResearchPlan { offers: [[true; SLOTS]; MAX_ZONES], value: 0.0 }
+    }
     use crate::v026g::bots::view::research::tests::params;
     use research_rule::{self as rr, Team};
 
@@ -398,13 +400,15 @@ mod tests {
         assert_eq!(plan.slots(1), 2, "{plan:?}");
     }
 
-    /// Ahead with the win in hand (two units ours, they cannot reach the goal before us even owning the third): no plan.
-    /// With little time left the value is what the steps earn by the end: a unit 40 m off is still worth taking with 60 s
-    /// left, none with 5 s.
+    /// Ahead with two units, though they could not reach the goal before us even owning the third at the rates of now, the
+    /// plan still goes for the third: owned units fall. With little time left the value is what the steps earn by the end:
+    /// a unit 40 m off is still worth taking with 60 s left, none with 5 s.
     #[test]
-    fn no_plan_with_the_win_in_hand_nor_without_the_time() {
-        let ahead = shown([Some(Team::Zero), Some(Team::Zero), None], [95, 10]);
-        assert_eq!(plan_of(&ahead, &[HOME; 3], &[], 900.0), ResearchPlan::default());
+    fn ahead_the_plan_goes_for_the_third_and_nothing_without_the_time() {
+        let ahead = shown([Some(Team::Zero), Some(Team::Zero), None], [60, 10]);
+        let plan = plan_of(&ahead, &[HOME; 3], &[], 900.0);
+        assert!(plan.slots(2) > 0, "{plan:?}");
+        assert_eq!((plan.slots(0), plan.slots(1)), (0, 0), "ours are no target: {plan:?}");
         let level = shown([None; 3], [40, 40]);
         assert!(plan_of(&level, &[HOME], &[], 60.0).slots(0) > 0);
         assert_eq!(plan_of(&level, &[HOME], &[], 5.0), ResearchPlan::default());

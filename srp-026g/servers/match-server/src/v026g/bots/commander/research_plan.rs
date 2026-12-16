@@ -39,15 +39,15 @@ pub(super) fn home_of(map: &mapdata::project::MapData, side: Option<i32>) -> Opt
 }
 
 impl CommanderPass<'_> {
-    /// Research's team plan over the units; none in another mode, before the units' spots are made, or with Capture's
-    /// `plan` off.
+    /// Research's team plan over the units; none in another mode or before the units' spots are made.
     pub(super) fn stage_research_plan(&mut self) {
         let Self { team, view, tactics, tuning, research_units, memo, .. } = *self;
         let (Some(params), Some(shown)) = (research_units, view.research.as_ref()) else {
             return;
         };
-        let plan = match (memo.unit_spots(), plays::capture::plan_tuning(tuning)) {
-            (Some(_), Some(capture)) => {
+        let capture = plays::capture::plan_tuning(tuning);
+        let plan = match memo.unit_spots() {
+            Some(_) => {
                 // The team's living bots.
                 let team_bots: Vec<&super::super::Bot> =
                     self.bots.iter().flatten().filter(|b| b.team == team && b.life.entered.is_some()).collect();
