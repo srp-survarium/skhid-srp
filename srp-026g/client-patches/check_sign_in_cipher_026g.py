@@ -29,12 +29,9 @@ site (0x380504):
 4. every call returns as a cdecl function (its arguments left, EBX ESI EDI
    EBP kept), and the begin site goes on at 0x38050A with ECX and ESP as the
    replaced instructions leave them;
-5. offline mode (patch 389): a fresh game whose command line (the engine's
-   copy at 0xA7DDD0) has `-skhid_offline`, its start's hook run (patch 389's
-   at configs.start, which parses it and hands the sign-in its key), seals
-   its sign-in to the offline server's key (sign_in_cipher::OFFLINE, its own
-   put in its place here); one with the key in a quoted value or with a
-   value, or none, to Skhid's.
+5. patch 389 at configs.start selects the offline key only for a marked game
+   with the offline server endpoint. A normal PLAY with that address, or a
+   marker with a different server, still uses Skhid's key.
 """
 import hashlib
 import struct
@@ -112,7 +109,7 @@ class Server:
 
 
 class Run:
-    def __init__(self, data):
+    def __init__(self, data, marker=b""):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -123,13 +120,15 @@ class Run:
         emu.mem_write(THREAD, bytes.fromhex("b801000000c3"))     # GetCurrentThreadId: mov eax,1 / ret
         self.word(THREAD_SLOT, THREAD)
         # the patches' log (offline mode's line): GetCurrentProcessId, CreateFileA, WriteFile (its
-        # bytes kept), CloseHandle; GetEnvironmentVariableA unset
+        # bytes kept), CloseHandle; GetEnvironmentVariableA for the offline marker
         for n, (iat, code) in enumerate(((0x8701B8, "b82a000000c3"), (0x870048, "b844000000c21c00"),
                                          (0x870108, "b801000000c21400"), (0x870040, "b801000000c20400"),
                                          (0x8701B4, "31c0c20c00"))):
             self.word(iat, LOG + 0x10 * n)
             emu.mem_write(LOG + 0x10 * n, bytes.fromhex(code))
         emu.hook_add(UC_HOOK_CODE, self.write_file, begin=LOG + 0x20, end=LOG + 0x20)
+        self.marker = marker
+        emu.hook_add(UC_HOOK_CODE, self.environment, begin=LOG + 0x40, end=LOG + 0x40)
         self.log = bytearray()
         self.word(SSL + 0xC, RBIO)
         self.word(SSL + 0x10, WBIO)
@@ -185,6 +184,15 @@ class Run:
         assert bytes(emu.mem_read(file, 20)) == b"skhid sign-in cipher"
         self.errors.append(reason)
         self.returns(0)
+
+    def environment(self, emu, address, size, _):
+        name, room, capacity = self.arguments(3)
+        if bytes(emu.mem_read(name, 14)) == b"SKHID_OFFLINE\0" and self.marker:
+            needed = len(self.marker) + 1
+            if needed <= capacity:
+                emu.mem_write(room, self.marker + b"\0")
+            emu.reg_write(UC_X86_REG_EAX, len(self.marker) if needed <= capacity else needed)
+            emu.reg_write(UC_X86_REG_EIP, address + 2)  # skip xor eax,eax, keep ret 12
 
     def write_file(self, emu, address, size, _):
         _, data, length = self.arguments(3)
@@ -352,16 +360,17 @@ def main():
     assert run.write(password) == (len(password), ERROR_NONE) and server.open(bytes(run.to_server)) == password
     print("ok a sign-in after the failures works; every call returned as cdecl, EBX ESI EDI EBP kept")
 
-    # Offline mode: each game is fresh (the command line is read once, at the first sign-in).
+    # Offline mode: each game is fresh (the command line is read once, at configs.start).
     assert bytes(built).count(OFFLINE) == 1, "the exe holds the offline server's public key once"
     offline_server = Server()
     image = bytes(built).replace(SKHID, server.public).replace(OFFLINE, offline_server.public)
-    for line, signs_in_to in ((b"-server=127.0.0.1:47234 -skhid_offline", offline_server),
-                              (b"--skhid_offline", offline_server),
-                              (b'-match_replay="C:\\a -skhid_offline" -server=x:1', server),
-                              (b"-skhid_offline=1", server),
-                              (b"-server=skhid.link:47234", server)):
-        game = Run(image)
+    local = b"-minimum_resources_memory_size=768 -server=127.0.0.1:47234"
+    for line, marker, signs_in_to in ((local, b"1", offline_server),
+                                      (local, b"", server),
+                                      (local, b"11", server),
+                                      (b'-match_replay="C:\\a -server=127.0.0.1:47234"', b"1", server),
+                                      (b"-server=skhid.link:47234", b"1", server)):
+        game = Run(image, marker)
         assert game.read(COMMAND_LINE) == COMMAND_TEXT == game.read(COMMAND_LINE + 4), "empty in the image"
         game.emu.mem_write(COMMAND_TEXT, line + b"\0")
         game.word(COMMAND_LINE + 4, COMMAND_TEXT + len(line))
@@ -370,8 +379,7 @@ def main():
         assert game.write(password) == (len(password), ERROR_NONE)
         assert signs_in_to.open(bytes(game.to_server)) == password
         assert (b"offline mode" in game.log) == (signs_in_to is offline_server), bytes(game.log)
-    print("ok -skhid_offline seals the sign-in to the offline server's key; a quoted one, one with a value "
-          "or none to Skhid's")
+    print("ok only the offline launch marker and the local endpoint select the offline key")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,19 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Offline launch and sign-in
+
+The launcher shows progress on its download line. The updater sets
+`SKHID_OFFLINE=1` for the game and passes only the registered server option
+for local routing. Patch 389 requires both before selecting the offline key
+and badge. See [offline mode](notes/offline-mode.md).
+
+`patches-crate` passed (974 tests, 5 ignored). Unicorn checked the launcher
+at two bases and the sign-in keys. The updater's Wine offline cases passed.
+Using the project's qwave override under Wine, the rebuilt launcher and game
+signed in to a local `srp_offline.exe`, loaded the lobby character and exited
+with a clean server shutdown. No match or native Windows run. Unreleased.
+
 ## 2026-12-16 — Oxygen tank storage by item level
 
 In `feat/equipment-buffs` the existing lobby hook reads the tank's

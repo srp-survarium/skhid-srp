@@ -187,7 +187,7 @@ pub mod hud_cursor;
 pub mod voice;
 pub mod ban_time;
 pub mod sign_in_cipher;
-// patch 389: offline mode: -skhid_offline signs in to the offline server, the lobby says so
+// patch 389: offline mode: SKHID_OFFLINE=1 signs in to the offline server, the lobby says so
 pub mod offline;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;

@@ -18,9 +18,18 @@ pub const SERVER: &str = "srp_offline.exe";
 pub const LOGIN: &str = "127.0.0.1:47234";
 /// The line `serve` writes to its standard output once it listens.
 pub const READY: &str = "ready";
-/// The game's switch to the offline sign-in (patch 139).
-pub const FLAG: &str = "-skhid_offline";
+/// Only the game started by OFFLINE receives this environment variable.
+pub const MARKER: &str = "SKHID_OFFLINE";
 const SERVER_ARGUMENT: &str = "-server=";
+
+/// The launcher appends its pipe name after PLAY's arguments. Direct
+/// invocations have no pipe.
+pub fn launch(arguments: &[String]) -> (&[String], Option<&str>) {
+    match arguments.split_last() {
+        Some((last, play)) if last.starts_with(r"\\.\pipe\vostok_updater_pipe-") => (play, Some(last)),
+        _ => (arguments, None),
+    }
+}
 
 /// The offline command's game arguments, or `None` for another command.
 pub fn command<S: AsRef<str>>(line: &[S]) -> Option<&[S]> {
@@ -36,16 +45,18 @@ pub fn named_server<S: AsRef<str>>(play: &[S]) -> Option<&str> {
 }
 
 /// The game's arguments: PLAY's without a server of their own, then the
-/// local server and the offline sign-in.
+/// local server. The engine aborts on unregistered command-line keys.
 pub fn game_arguments<S: AsRef<str>>(play: &[S]) -> Vec<String> {
     let mut arguments: Vec<String> = play
         .iter()
         .map(AsRef::as_ref)
-        .filter(|argument| !argument.starts_with(SERVER_ARGUMENT) && *argument != FLAG)
+        .filter(|argument| {
+            let name = argument.strip_prefix('-').map(|a| a.strip_prefix('-').unwrap_or(a));
+            !matches!(name.and_then(|key| key.split('=').next()), Some("server" | "skhid_offline"))
+        })
         .map(String::from)
         .collect();
     arguments.push(format!("{SERVER_ARGUMENT}{LOGIN}"));
-    arguments.push(FLAG.into());
     arguments
 }
 
@@ -85,7 +96,9 @@ pub enum Event {
     Listening,
     ServerEnded(Ended),
     GameEnded,
-    /// The player closed the waiting box.
+    /// Windows could not create the game process.
+    GameNotStarted,
+    /// The player closed the launcher before the game started.
     Cancelled,
 }
 
@@ -115,6 +128,7 @@ pub enum Failure {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     Played,
+    GameNotStarted,
     Cancelled,
 }
 
@@ -125,7 +139,7 @@ pub enum Outcome {
     Failed,
 }
 
-/// What the waiting box says while the game is not started yet.
+/// The launcher status line while the game is starting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Syncing,
@@ -167,6 +181,7 @@ impl Offline {
             (O::Starting, E::ServerEnded(ended)) => {
                 (O::Done(Outcome::Failed), Some(Action::Tell(Failure::NotStarted(ended))))
             }
+            (O::Playing, E::GameNotStarted) => (O::Stopping(Reason::GameNotStarted), Some(Action::StopServer)),
             (O::Playing, E::GameEnded) => (O::Stopping(Reason::Played), Some(Action::StopServer)),
             // The game sees its server gone; the updater has nothing left to run.
             (O::Playing, E::ServerEnded(ended)) => {
@@ -175,6 +190,7 @@ impl Offline {
             (O::Stopping(reason), E::ServerEnded(Ended::Clean)) => (
                 O::Done(match reason {
                     Reason::Played => Outcome::Played,
+                    Reason::GameNotStarted => Outcome::Failed,
                     Reason::Cancelled => Outcome::Cancelled,
                 }),
                 None,
@@ -182,7 +198,7 @@ impl Offline {
             (O::Stopping(_), E::ServerEnded(ended)) => {
                 (O::Done(Outcome::Failed), Some(Action::Tell(Failure::Unclean(ended))))
             }
-            // Late: the player's Cancel as the box closed for the game,
+            // Late: the player closing the launcher as the game started,
             // `ready` after a cancel, anything after the end (a sync that
             // ends after a cancel).
             (state @ (O::Playing | O::Stopping(_)), E::Cancelled)
@@ -192,57 +208,13 @@ impl Offline {
         }
     }
 
-    /// The waiting box's text while it is shown, `None`: no box.
+    /// The launcher stays connected while there is a phase to show.
     pub fn phase(&self) -> Option<Phase> {
         match self {
             Self::Syncing => Some(Phase::Syncing),
             Self::Starting => Some(Phase::Starting),
             Self::Playing | Self::Stopping(_) | Self::Done(_) => None,
         }
-    }
-}
-
-/// The languages of `diagnosis::next_try`: 0 English, 1 Russian, 2
-/// Ukrainian, 3 German, 4 Polish.
-pub fn waiting(language: u32, phase: Phase, seconds: u64) -> String {
-    let elapsed = format!("{}:{:02}", seconds / 60, seconds % 60);
-    let (syncing, starting) = match language {
-        1 => (
-            "Награды за матчи с ботами офлайн отправляются на сервер...",
-            "Запускается офлайн-сервер на этом компьютере. Первый запуск готовит данные игры и может занять несколько минут.",
-        ),
-        2 => (
-            "Нагороди за матчі з ботами офлайн надсилаються на сервер...",
-            "Запускається офлайн-сервер на цьому комп'ютері. Перший запуск готує дані гри й може тривати кілька хвилин.",
-        ),
-        3 => (
-            "Die Belohnungen der Offline-Botmatches werden an den Server gesendet...",
-            "Der Offline-Server auf diesem Computer startet. Der erste Start bereitet die Spieldaten vor und kann einige Minuten dauern.",
-        ),
-        4 => (
-            "Nagrody z meczów offline z botami są wysyłane na serwer...",
-            "Uruchamia się serwer offline na tym komputerze. Pierwsze uruchomienie przygotowuje dane gry i może potrwać kilka minut.",
-        ),
-        _ => (
-            "Sending the rewards of your offline bot matches to the server...",
-            "Starting the offline server on this computer. The first start prepares the game's data and can take a few minutes.",
-        ),
-    };
-    let text = match phase {
-        Phase::Syncing => syncing,
-        Phase::Starting => starting,
-    };
-    format!("{text}\n\n{elapsed}")
-}
-
-/// The waiting box's one button.
-pub fn cancel(language: u32) -> &'static str {
-    match language {
-        1 => "Отмена",
-        2 => "Скасувати",
-        3 => "Abbrechen",
-        4 => "Anuluj",
-        _ => "Cancel",
     }
 }
 
@@ -301,12 +273,16 @@ mod tests {
         assert_eq!(command(&["u.exe", "offline"]), Some(&[][..] as &[&str]));
         assert_eq!(command(&["u.exe", "play", "-a"]), None);
         assert_eq!(command(&["u.exe"]), None);
-        let play = ["-server=skhid.link:47234", "-minimum_resources_memory_size=768", FLAG];
+        let pipe = r"\\.\pipe\vostok_updater_pipe-Survarium";
+        let arguments = [String::from("-x"), String::from(pipe)];
+        assert_eq!(launch(&arguments), (&arguments[..1], Some(pipe)));
+        assert_eq!(launch(&arguments[..1]), (&arguments[..1], None));
+        let play = ["-server=skhid.link:47234", "-minimum_resources_memory_size=768", "--server=x", "-skhid_offline"];
         assert_eq!(named_server(&play), Some("skhid.link:47234"));
         assert_eq!(named_server(&["-x"]), None);
         assert_eq!(
             game_arguments(&play),
-            ["-minimum_resources_memory_size=768", "-server=127.0.0.1:47234", FLAG]
+            ["-minimum_resources_memory_size=768", "-server=127.0.0.1:47234"]
         );
     }
 
@@ -354,6 +330,10 @@ mod tests {
             run(false, &[Event::Cancelled, Event::Listening, Event::ServerEnded(Ended::Clean)]),
             (Offline::Done(Outcome::Cancelled), alloc::vec![StartServer, StopServer])
         );
+        assert_eq!(
+            run(false, &[Event::Listening, Event::GameNotStarted, Event::ServerEnded(Ended::Clean)]),
+            (Offline::Done(Outcome::Failed), alloc::vec![StartServer, StartGame, StopServer])
+        );
         let two = Ended::of_code(2);
         assert_eq!(
             run(false, &[Event::ServerEnded(two.clone())]),
@@ -374,7 +354,7 @@ mod tests {
 
     #[test]
     fn late_events_change_nothing() {
-        // The player's Cancel as the box closed for the game.
+        // The launcher closing as the game started.
         let (state, actions) = run(false, &[Event::Listening, Event::Cancelled]);
         assert_eq!((state, actions.len()), (Offline::Playing, 2));
         let (state, _) = run(false, &[Event::Listening, Event::GameEnded, Event::Cancelled]);
@@ -392,11 +372,12 @@ mod tests {
     }
 
     #[test]
-    fn the_box_shows_while_the_game_is_not_started() {
+    fn the_launcher_shows_startup_only_until_the_game_starts() {
         assert_eq!(Offline::Syncing.phase(), Some(Phase::Syncing));
         assert_eq!(Offline::Starting.phase(), Some(Phase::Starting));
         assert_eq!(Offline::Playing.phase(), None);
-        assert!(waiting(0, Phase::Starting, 125).ends_with("\n\n2:05"));
+        assert_eq!(Offline::Stopping(Reason::Cancelled).phase(), None);
+        assert_eq!(Offline::Done(Outcome::Failed).phase(), None);
         for language in 0..6 {
             assert!(!failure(language, &Failure::Lost(Ended::Code(2))).is_empty());
             assert!(missing(language, SERVER).contains(SERVER));
