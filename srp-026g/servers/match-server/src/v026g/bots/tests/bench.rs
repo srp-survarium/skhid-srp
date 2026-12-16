@@ -986,9 +986,10 @@ pub(crate) fn real_bot_cost() {
     }
 }
 
-/// The match, 5 ms of its clock at a time: the stand-in's ticks due ([`tick::TICK`]), the world due, the bots' poll.
+/// The match, 5 ms of its clock at a time: the stand-in's ticks due ([`tick::TICK`]), the world due, the bots' poll; until
+/// its time limit, or its goal ([`MatchBench::goal_reached`]: Research's, as live).
 fn play(m: &mut MatchBench) {
-    while m.clock < m.limit_ms {
+    while m.clock < m.limit_ms && !m.goal_reached() {
         m.clock += 5;
         tick::give_late_map(m);
         while m.game.tick + TICK_MS <= m.clock {

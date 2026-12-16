@@ -19,6 +19,17 @@
 #   SRP_BENCH_GRID_CACHE  shared folder of cached bench grids (strongly recommended)
 #   SRP_BENCH_TUNING_A    JSON merge patch for Arm A
 #   SRP_BENCH_TUNING_B    JSON merge patch for Arm B
+#   SRP_BENCH_SECONDS     a match's length in the A/B cells, s (default: offered.env's 180). A Research
+#                         match also ends at its goal, 100 points: 900 is the mode's time limit
+#   SRP_BENCH_ONE_SIDE    on: a head-to-head, team 1 plays by its own tuning (SRP_BENCH_SIDE1_TUNING*;
+#                         nothing of it, the defaults) and team 0 by SRP_BENCH_TUNING_A / _B
+#   SRP_BENCH_SIDE1_TUNING      JSON merge patch for team 1 of both arms (needs SRP_BENCH_ONE_SIDE=on)
+#   SRP_BENCH_SIDE1_TUNING_A    ... of Arm A only, in place of SRP_BENCH_SIDE1_TUNING
+#   SRP_BENCH_SIDE1_TUNING_B    ... of Arm B only. The arms swap the sides of the change: Arm A gives it to
+#                         team 0 (SRP_BENCH_TUNING_A), Arm B to team 1 (SRP_BENCH_SIDE1_TUNING_B), or
+#                         the reverse, so a map's sides cancel in each pair
+#   H2H_TESTED            a head-to-head's changed team in each arm, A=<0|1>,B=<0|1>: h2h-read.py scores
+#                         its wins and margin, paired by map and seed (h2h-read.log)
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
@@ -92,6 +103,21 @@ SIDES=${SIDES:-8}
 EVENTS=${EVENTS:-0}
 CPU_CHECK=${CPU_CHECK:-0}
 NICE_LEVEL=${NICE_LEVEL:-10}
+ONE_SIDE=${SRP_BENCH_ONE_SIDE:-}
+SIDE1_TUNING_A=${SRP_BENCH_SIDE1_TUNING_A:-${SRP_BENCH_SIDE1_TUNING:-}}
+SIDE1_TUNING_B=${SRP_BENCH_SIDE1_TUNING_B:-${SRP_BENCH_SIDE1_TUNING:-}}
+H2H_TESTED=${H2H_TESTED:-}
+case $ONE_SIDE in
+'' | off | 0) ONE_SIDE= ;;
+on | 1) ;;
+*) die "SRP_BENCH_ONE_SIDE: '$ONE_SIDE' is no setting: on or off" ;;
+esac
+[[ -n $ONE_SIDE || ( -z $SIDE1_TUNING_A && -z $SIDE1_TUNING_B ) ]] ||
+    die "SRP_BENCH_SIDE1_TUNING* is team 1's tuning in a head-to-head: set SRP_BENCH_ONE_SIDE=on"
+[[ -z $H2H_TESTED || -n $ONE_SIDE ]] || die "H2H_TESTED scores a head-to-head: set SRP_BENCH_ONE_SIDE=on"
+if [[ -n ${SRP_BENCH_SECONDS:-} ]]; then
+    [[ $SRP_BENCH_SECONDS =~ ^[1-9][0-9]*$ ]] || die "SRP_BENCH_SECONDS: '$SRP_BENCH_SECONDS' is no whole number of seconds"
+fi
 
 build_test_bin() {
     local src=$1 out_log=$2 exe
@@ -132,10 +158,10 @@ if [[ -z $BBIN ]]; then
         built_b=$(build_test_bin "$SRC_B" "$OUT_DIR/build-B.log")
         cp "$built_b" "$OUT_DIR/BIN-B"
         BBIN="$OUT_DIR/BIN-B"
-    elif [[ -n ${SRP_BENCH_TUNING_B:-} || -n ${SRP_BENCH_TUNING_A:-} ]]; then
+    elif [[ -n ${SRP_BENCH_TUNING_B:-} || -n ${SRP_BENCH_TUNING_A:-} || $SIDE1_TUNING_A != "$SIDE1_TUNING_B" ]]; then
         BBIN="$ABIN"
     else
-        die "set BIN_B or SRC_B (or SRP_BENCH_TUNING_B for a tuning-only A/B)"
+        die "set BIN_B or SRC_B (or SRP_BENCH_TUNING_B, or the arms' SRP_BENCH_SIDE1_TUNING_A / _B, for a tuning-only A/B)"
     fi
 fi
 
@@ -161,6 +187,11 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
     [[ -z ${SRP_BENCH_GRID_CACHE:-} ]] || echo "grid_cache $SRP_BENCH_GRID_CACHE"
     [[ -z ${SRP_BENCH_TUNING_A:-} ]] || echo "tuning_A $SRP_BENCH_TUNING_A"
     [[ -z ${SRP_BENCH_TUNING_B:-} ]] || echo "tuning_B $SRP_BENCH_TUNING_B"
+    [[ -z ${SRP_BENCH_SECONDS:-} ]] || echo "seconds $SRP_BENCH_SECONDS"
+    [[ -z $ONE_SIDE ]] || echo "one_side on"
+    [[ -z $SIDE1_TUNING_A ]] || echo "side1_tuning_A $SIDE1_TUNING_A"
+    [[ -z $SIDE1_TUNING_B ]] || echo "side1_tuning_B $SIDE1_TUNING_B"
+    [[ -z $H2H_TESTED ]] || echo "h2h_tested $H2H_TESTED"
     echo "seeds $SEEDS"
     echo "modes $MODES"
     echo "maps $MAPS"
@@ -186,6 +217,10 @@ export BENCH_GRASS="${SRP_BOT_GRASS:-}"
 export BENCH_GRID_CACHE="${SRP_BENCH_GRID_CACHE:-}"
 export BENCH_TUNING_A="${SRP_BENCH_TUNING_A:-}"
 export BENCH_TUNING_B="${SRP_BENCH_TUNING_B:-}"
+export BENCH_SECONDS="${SRP_BENCH_SECONDS:-}"
+export BENCH_ONE_SIDE="$ONE_SIDE"
+export BENCH_SIDE1_TUNING_A="$SIDE1_TUNING_A"
+export BENCH_SIDE1_TUNING_B="$SIDE1_TUNING_B"
 export BENCH_SIDES="$SIDES"
 export BENCH_EVENTS="$EVENTS"
 export BENCH_FINGERPRINT="$FINGERPRINT"
@@ -214,14 +249,18 @@ arm=$1 mode=$2 map=$3 seed=$4
     [[ -z $BENCH_FOLIAGE ]] || export SRP_BOT_FOLIAGE="$BENCH_FOLIAGE"
     [[ -z $BENCH_GRASS ]] || export SRP_BOT_GRASS="$BENCH_GRASS"
     [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
+    [[ -z $BENCH_SECONDS ]] || export SRP_BENCH_SECONDS="$BENCH_SECONDS"
+    [[ -z $BENCH_ONE_SIDE ]] || export SRP_BENCH_ONE_SIDE=on
     if [[ $arm == A ]]; then
         bin=$BENCH_ABIN
         work=$BENCH_WORK_A
         [[ -z $BENCH_TUNING_A ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_A"
+        [[ -z $BENCH_SIDE1_TUNING_A ]] || export SRP_BENCH_SIDE1_TUNING="$BENCH_SIDE1_TUNING_A"
     else
         bin=$BENCH_BBIN
         work=$BENCH_WORK_B
         [[ -z $BENCH_TUNING_B ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_B"
+        [[ -z $BENCH_SIDE1_TUNING_B ]] || export SRP_BENCH_SIDE1_TUNING="$BENCH_SIDE1_TUNING_B"
     fi
     cell="$mode-m$map-s$seed"
     if [[ $BENCH_EVENTS == 1 ]]; then
@@ -312,6 +351,10 @@ fi
 
 echo "== Scoring results with ab-read.py =="
 python3 "$HERE/ab-read.py" "$OUT_DIR" | tee "$OUT_DIR/ab-read.log"
+if [[ -n $H2H_TESTED ]]; then
+    echo "== Scoring the head-to-head with h2h-read.py =="
+    python3 "$HERE/h2h-read.py" "$OUT_DIR" --tested "$H2H_TESTED" | tee "$OUT_DIR/h2h-read.log"
+fi
 identical=0
 if [[ $REQUIRE_IDENTICAL == 1 ]]; then
     echo "== Comparing decision digests with digest-compare.py =="

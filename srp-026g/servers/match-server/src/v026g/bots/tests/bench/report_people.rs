@@ -86,8 +86,8 @@ pub(super) fn stand_in_people(m: &mut MatchBench, _: &mut Report) {
 }
 
 pub(super) fn carriers(m: &mut MatchBench, _: &mut Report) {
+    let limit_s = m.played_s();
     let MatchBench {
-        run: &Run { limit_s, .. },
         ref teams, ref game, ref carry,
         takes: Takes { takes_all, .. },
         by: ByPlay { ref carrier_kills, carriers_killed, .. },

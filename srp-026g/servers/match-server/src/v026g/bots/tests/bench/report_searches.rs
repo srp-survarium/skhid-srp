@@ -5,7 +5,8 @@ use super::report::Report;
 
 /// The route searches: how many, their floors, their time.
 pub(super) fn searches(m: &mut MatchBench, _: &mut Report) {
-    let MatchBench { run: &Run { limit_s, .. }, ref teams, ref times, before: Before { searches_before, .. }, .. } = *m;
+    let limit_s = m.played_s();
+    let MatchBench { ref teams, ref times, before: Before { searches_before, .. }, .. } = *m;
     let searches = super::super::path::searches();
     let (searched, failed, search_us) = (
         searches.searches - searches_before.searches,
@@ -63,7 +64,8 @@ pub(super) fn searches(m: &mut MatchBench, _: &mut Report) {
 
 /// [CPU] The same searches and pulls on the thread's CPU (`cpu_time`), ms a second of play.
 pub(super) fn search_cpu(m: &mut MatchBench, _: &mut Report) {
-    let MatchBench { run: &Run { limit_s, .. }, ref bots, before: Before { searches_before, carrier_before, .. }, .. } = *m;
+    let limit_s = m.played_s();
+    let MatchBench { ref bots, before: Before { searches_before, carrier_before, .. }, .. } = *m;
     let searches = super::super::path::searches();
     let search_us = searches.us - searches_before.us;
     let per_s = |us: f64| us / 1e3 / f64::from(limit_s.max(1));
