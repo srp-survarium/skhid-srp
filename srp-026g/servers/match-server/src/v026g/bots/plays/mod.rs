@@ -401,6 +401,14 @@ pub(super) enum Go {
     To { at: Vec3, within_m: f32 },
 }
 
+/// [Research, design 5.2] The unit a capturer is leashed to while its ring runs: its reflex's cover and legs keep it on the
+/// unit's stands (`reflex::Leashed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Leash {
+    /// The unit's index in the config (`TargetRef::Unit`'s).
+    pub(super) unit: u8,
+}
+
 /// What a play wants of the body until its next step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Intent {
@@ -444,6 +452,9 @@ pub(super) struct Intent {
     /// the client starts a use on the key's down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0,
     /// `detect_usable_object` 0x2D84C0, PROVEN), so the press is the tick's, not the play step's.
     pub(super) use_on_meet: Option<Vec3>,
+    /// [Research] The unit the reflex keeps the bot inside ([`Leash`]); none for every play but a Capture with its ring
+    /// running.
+    pub(super) leash: Option<Leash>,
 }
 
 impl Intent {
@@ -464,7 +475,13 @@ impl Intent {
             resupplied: None,
             exact_arrive_m: None,
             use_on_meet: None,
+            leash: None,
         }
+    }
+
+    /// Leashed to `unit` ([`Leash`]).
+    pub(super) fn leashed(self, unit: u8) -> Self {
+        Self { leash: Some(Leash { unit }), ..self }
     }
 
     /// Bound for the enemy base (their container).

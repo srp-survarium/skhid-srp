@@ -57,6 +57,17 @@ pub(crate) enum Ground {
 }
 
 impl Ground {
+    /// Whether a body may stand on floor `node` of this ground at `now`: always with no zone or a band; under zones that
+    /// switch while they are off (`Hazards::stand_allowed`); under zones on all match not before its capture is a zone
+    /// errand.
+    pub(crate) fn stood_on(self, tactics: &Tactics, node: NodeId, now: u32) -> bool {
+        match self {
+            Self::Clear | Self::Band => true,
+            Self::Switching => tactics.hazards.stand_allowed(node, now),
+            Self::Priced { .. } => false,
+        }
+    }
+
     /// The plays' order: no zone, a band, zones that switch, then a price, the least first.
     fn order(self, other: Self) -> std::cmp::Ordering {
         let rank = |ground: Self| match ground {

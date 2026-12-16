@@ -94,6 +94,7 @@ mod gates;
 mod grenade;
 mod grenade_arc;
 mod gun;
+mod leash;
 mod legs;
 mod matchup;
 mod smoke;
@@ -138,6 +139,7 @@ pub(super) use gates::Gates;
 pub(super) use gates::{LOST_MS, gate};
 #[cfg(test)]
 pub(super) use gun::{ReloadNote, ReloadWhy};
+pub(super) use leash::Leashed;
 pub(super) use legs::{Legs, LegsWhy};
 pub(crate) use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
 pub(super) use smoke::PincerEnd;
@@ -302,6 +304,8 @@ pub(super) struct Situation<'a> {
     pub(super) hit_source: HitSource,
     /// Fair match-tempo cues (push commit, paired duel, behind-late urgency).
     pub(super) tempo: CombatTempo,
+    /// [Research] The unit's stands a capturer's play leashed it to (`plays::Leash`, `leash.rs`); none for every other play.
+    pub(super) leashed: Option<Leashed<'a>>,
 }
 
 /// What a think looks at: the bot, its situation (the match view, the team's claims), its memory of the enemies, the time.
@@ -346,6 +350,7 @@ impl<'a> Situation<'a> {
             cover: None,
             hit_source: HitSource::HealthFallback,
             tempo: CombatTempo::default(),
+            leashed: None,
         }
     }
 }
@@ -615,14 +620,16 @@ impl Reflex {
         }
         self.trade_watch(sit, now, c);
         self.watch_enemies(sit.view, memory, now, c);
-        // Dry (nothing to fire): no push at an enemy's reload.
-        if !self.dry() {
+        // Dry (nothing to fire): no push at an enemy's reload; nor on a leash.
+        if !self.dry() && sit.leashed.is_none() {
             self.punish(look, c, rng);
         }
         if !memory.all_seen(now, sit.view.clock).is_empty() {
             self.engage.last_seen = now;
         }
-        self.finish(look, c);
+        if sit.leashed.is_none() {
+            self.finish(look, c);
+        }
         if let Some(push) = self.maneuver.push
             && sit.tactics.is_some_and(|t| !t.fine_goal(push.toward, now, sit.side))
         {
@@ -651,6 +658,9 @@ impl Reflex {
         self.cover_steps(me, sit, now, c, rng);
         self.matchup(look, aim, rng);
         self.grenade_roll(look, aim, skill, rng);
+        if let Some(leashed) = sit.leashed {
+            self.keep_on_leash(leashed);
+        }
     }
 
     /// [bench] The mirror's kick after the last tick's turn, before its shots, and the shots it counted ([`Self::sent`]).
