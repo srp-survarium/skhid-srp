@@ -403,8 +403,21 @@ instance three times in the lobby's model vector and still submitted as
 a foreground mark. An instance has just one scene membership byte and
 one octree link. Reusing it across scenes could move or remove it through
 the wrong tree. The match crashed contracting an empty root at 0x39FD0.
-The other dump failed walking a missing object's link at 0x3A6B2 during
-an update. Its model could not be identified.
+Both downloaded revision 99 dumps failed during an update at 0x3A6B2.
+In both, the moving object's node (EBP) had just one member, the first
+submitted reticle. The renderer needed to find a different object there.
+The third dump also preserved the reticle's own node pointer in a different
+tree. The same instance was linked into two trees with just one next pointer.
+
+| Report (local clock of the game) | Object being moved (ECX) | Node's first object (+24h) | Submitted model (+118h is its object) |
+|---|---|---|---|
+| 12:43:43 | 880596B0 | 850BCF80 | 850BCE68 |
+| 13:11:00 | 89040768 | 8531CEF8 | 8531CDE0 |
+
+Both use the revision 99 build's first submitted slot at 0A7D6858. In
+the 13:11 report the link at 813C10E4 points to the reticle whose own
+node is 84CC4BE4. The list ends there. Disconnect began at 13:11:00.423
+and the game logged the exception at 13:11:00.516.
 
 **The renderer's appended material (option a).** Each pattern has its own model asset.
 All patterns use the same material asset. The client sets colour, size and brightness

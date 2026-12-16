@@ -3,6 +3,14 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Two matching disconnect reports
+
+The third revision 99 dump prompted a recheck of both downloaded dumps.
+In both the failing node's sole member was the submitted reticle, confirmed
+by model identity even though the resource name was unavailable.
+[Addresses and tree links](notes/reticle-choice.md#the-drawing-as-built-srp).
+Both reports predate the isolated model caches. Neither tested the fix.
+
 ## 2026-12-16 — One medkit per press
 
 The group binding now uses the native Down event. Holding and releasing
