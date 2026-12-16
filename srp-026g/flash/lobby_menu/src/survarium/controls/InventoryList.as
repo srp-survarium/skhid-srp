@@ -4074,11 +4074,6 @@ package survarium.controls
          }
       }
       
-      private function isUpgradeable(value:Object) : Boolean
-      {
-         var cat:int = (value.category);
-         return (cat == ItemCategory.BODY_ARMOR || cat == ItemCategory.HELMETS || cat == ItemCategory.PANTS || cat == ItemCategory.RIGS) && ((value.camoAvailable) || (value.decalAvailable)) || UpgradeWindow.isUpgradeableWeapon(value);
-      }
       
       protected function onMouseItemClick(e:MouseEventEx) : void
       {
@@ -4192,7 +4187,7 @@ package survarium.controls
                         click_function:itemData.reticle ? function(e:* = null):void { editReticle(itemData as ItemData); } : this.upgradeItem
                      });
                   }
-                  if(owned && this.isUpgradeable(itemData))
+                  if(owned && UpgradeWindow.isUpgradeable(itemData))
                   {
                      if(!UpgradeWindow.isWeaponCategory(int(itemData.category)))
                      {

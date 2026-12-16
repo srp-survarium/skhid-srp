@@ -87,6 +87,10 @@ package
 
       // the rifle's own camouflage (a weapon's own: items_compatibility pairs it with the rifle)
       private static const OWN_CAMO:int = 9032;
+      private static const GLOVES:int = 9033;
+      private static const GLOVE_SKIN:int = 9034;
+      private static const GLOVES_ID:int = 62;
+      private static const GLOVE_SKIN_ID:int = 63;
 
       // attachments the shop sells and the account never owns: a device the module rifle takes, a grip
       // it does not take
@@ -267,7 +271,8 @@ package
             at = "the items";
             // the game's name: the pairs tell a camouflage by it (UpgradeWindow.isCamouflage)
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
-            descriptor.setItemsDictionary([item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+            descriptor.setItemsDictionary([item(GLOVES,Category.GLOVES,"Sniper gloves",0,0),item(GLOVE_SKIN,Category.CAMOUFLAGES,"Snow-20 gloves",0,0),
+               item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
             Window.addCompatibility(STOCK_RIFLE,SCOPE);
@@ -279,6 +284,9 @@ package
             Window.addCompatibility(MODULE_RIFLE,DEVICE_SHOP);
             Window.addCompatibility(GRIP_RIFLE,GRIP_OTHER);
             Window.addCompatibility(RIFLE,OWN_CAMO);
+            Window.addCompatibility(GLOVE_SKIN,GLOVES);
+            require(Window.isUpgradeable({dictId:GLOVES,category:Category.GLOVES,camoAvailable:0,decalAvailable:0}),"gloves with their own skin open Appearance");
+            require(!Window.isUpgradeable({dictId:9040,category:Category.GLOVES,camoAvailable:0,decalAvailable:0}),"ordinary gloves have no Appearance slot");
             // the HK416: both optics and the scope as its scope, a device and a grip; the optics as its
             // second sight too (SecondSights)
             for each(var attachment:int in [OPTIC_A,OPTIC_B,SCOPE,DEVICE,GRIP])
@@ -791,6 +799,18 @@ package
                case 34:
                   inventory.setupInventoryData([owned(92682,2682)]);
                   checkPairedCard();
+                  break;
+               case 35:
+                  inventory.setupInventoryData([owned(GLOVES_ID,GLOVES),owned(GLOVE_SKIN_ID,GLOVE_SKIN),owned(CAMO_LOW_ID,CAMO),owned(OWN_CAMO_ID,OWN_CAMO)]);
+                  open(GLOVES_ID,[]);
+                  break;
+               case 36:
+                  require(window.camoSlot.visible && !window.decalSlot.visible && !window.decalSlot1.visible && !window.decalSlot2.visible,"only the glove skin slot");
+                  expectCamouflages("Sniper gloves",[GLOVE_SKIN]);
+                  doubleClick(CAMO_LOW_ID,false);
+                  doubleClick(OWN_CAMO_ID,false);
+                  doubleClick(GLOVE_SKIN_ID,true);
+                  expect("Sniper gloves with Snow-20",[0,0,0,GLOVE_SKIN_ID]);
                   break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);

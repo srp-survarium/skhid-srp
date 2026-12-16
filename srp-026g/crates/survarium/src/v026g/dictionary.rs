@@ -61,7 +61,7 @@ pub struct Retired {
 /// (`docs/notes/weapon-camo.md`, "A weapon's own camouflage") or an armour
 /// piece's (`docs/notes/premium_armour.md`, "Looks"): each `(camouflage,
 /// host)` the file's `items_compatibility` pairs, sorted. A camouflage with
-/// a pair goes on its hosts only; one without is any item's.
+/// a pair goes on its hosts only. One without needs a regular camouflage slot.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OwnCamouflages(Vec<(u16, u16)>);
 
@@ -100,10 +100,14 @@ impl OwnCamouflages {
             .map(|&(_, host)| host)
     }
 
-    /// Whether the camouflage goes on the item `host` by the pairs: any
-    /// camouflage without a pair, and an item's own on that item.
-    pub fn goes_on(&self, camouflage: u16, host: u16) -> bool {
-        self.hosts(camouflage).next().is_none() || self.0.binary_search(&(camouflage, host)).is_ok()
+    /// An explicit pair allows a model replacement even on a piece without
+    /// paintable surfaces. Only regular paint needs `camo_available`.
+    pub fn goes_on(&self, camouflage: u16, host: u16, paintable: bool) -> bool {
+        if self.hosts(camouflage).next().is_none() {
+            paintable
+        } else {
+            self.0.binary_search(&(camouflage, host)).is_ok()
+        }
     }
 }
 
@@ -843,11 +847,15 @@ mod tests {
         assert_eq!(camouflages.hosts(shared).collect::<Vec<_>>(), [rifle, smg]);
         assert_eq!(camouflages.hosts(vest_own).collect::<Vec<_>>(), [vest]);
         assert_eq!(camouflages.hosts(generic).count(), 0);
-        assert!(camouflages.goes_on(own, rifle) && !camouflages.goes_on(own, smg) && !camouflages.goes_on(own, vest));
-        assert!(camouflages.goes_on(shared, rifle) && camouflages.goes_on(shared, smg));
-        assert!(camouflages.goes_on(vest_own, vest) && !camouflages.goes_on(vest_own, trousers));
-        assert!(!camouflages.goes_on(vest_own, rifle));
-        assert!(camouflages.goes_on(generic, rifle) && camouflages.goes_on(generic, vest));
+        let fits = |look, host| camouflages.goes_on(look, host, true);
+        assert!(fits(own, rifle) && !fits(own, smg) && !fits(own, vest));
+        assert!(fits(shared, rifle) && fits(shared, smg));
+        assert!(fits(vest_own, vest) && !fits(vest_own, trousers));
+        assert!(!fits(vest_own, rifle));
+        assert!(fits(generic, rifle) && fits(generic, vest));
+        assert!(camouflages.goes_on(vest_own, vest, false));
+        assert!(!camouflages.goes_on(vest_own, trousers, false));
+        assert!(!camouflages.goes_on(generic, vest, false));
         // The stock file pairs no camouflage with anything.
         assert_eq!(OwnCamouflages::derive(&items, &[(rifle, round)]), OwnCamouflages::default());
     }
