@@ -292,6 +292,8 @@ package
             switch(step++)
             {
                case 0:
+                  // Start from an empty seller selection regardless of the initial render timing.
+                  inventory.sellersTabPage.selectedIndex = -1;
                   inventory.fillSellers([{faction_id:1,name:"Seller"}]);
                   inventory.sellersTabPage.selectedIndex = 0;
                   inventory.toggleShopMode(false);
@@ -329,7 +331,7 @@ package
                   expectPanel("unattached item",["dot","1/4","red","6"]);
                   checkPlace(DOT_ID);
                   external().calls = [];
-                  pickTile(OTHER_B_ID);
+                  pickTile(OTHER_B_ID,true);
                   pickTile(DOT_ID);
                   expectCalls("switch inventory copies without leaving the workbench",["srp_inspect_reticle " + OTHER_B_ID,"srp_inspect_reticle " + DOT_ID]);
                   inventory.setPrimaryItem(inventory.getInventoryItem(PLAIN_ID));
@@ -341,15 +343,23 @@ package
                   pick(SIZE,3);
                   pick(COLOUR,1);
                   brightness(10);
-                  expectCalls("choose all four values",[call(DOT_ID,2,0,0,6),call(DOT_ID,2,3,0,6),call(DOT_ID,2,3,1,6),call(DOT_ID,2,3,1,10)]);
+                  expectCalls("choose all four values",[call(DOT_ID,2,0,0,6),call(DOT_ID,2,3,0,6),call(DOT_ID,2,3,1,6),"srp_inspect_brightness " + DOT_ID + " 10",call(DOT_ID,2,3,1,10)]);
                   members[DOT_ID] = dotMember(2,3,1,10);
                   account();
                   expectPanel("the account's 2, 3, 1, 10",["eotech_xr308","4/4","green","10"]);
                   external().calls = [];
                   brightness(10);
+                  var live:String = "srp_inspect_brightness " + DOT_ID + " ";
+                  panel().slider.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,150,21));
+                  for each(var level:int in [2,2,8,0])
+                  {
+                     panel().slider.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE,true,false,9 + level * 28.2,21));
+                  }
+                  expectCalls("drag previews locally without saving",[live + 5,live + 2,live + 8,live + 0]);
+                  external().calls = [];
+                  stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP));
                   brightness(0);
-                  brightness(0);
-                  expectCalls("slider ends",[call(DOT_ID,2,3,1,0)]);
+                  expectCalls("one save on release",[call(DOT_ID,2,3,1,0)]);
                   members[DOT_ID] = dotMember(1,1,0,0);
                   account();
                   expectPanel("the account's 1, 1, 0, 0",["eotech_ring","2/4","red","0"]);
@@ -367,6 +377,7 @@ package
                   window.camoSlot.dispatchEvent(new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK));
                   require(!inventory.editingReticle,"left click only filters");
                   editSlot(window.camoSlot);
+                  require(!panel().slots[0].visible && !panel().slots[1].visible,"no tabs with just one sight");
                   expectPanel("the same item fitted",["eotech_ring","2/4","red","0"]);
                   domain.getDefinition("survarium.controls.Modals").escape();
                   require(!inventory.editingReticle && window.visible && window.camoSlot.visible,"Esc returns to Attachments");
@@ -404,6 +415,7 @@ package
                   expectCalls("the DeltaPoint's choices (one colour)",[call(OPTIC_A_ID,1,0,0,6)]);
                   checkPlace(OPTIC_A_ID);
                   external().calls = [];
+                  require(panel().slots[0].visible && panel().slots[1].visible,"the fitted pair has two shortcuts");
                   panel().slots[1].dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
                   expectCalls("switch directly to fitted second copy",["srp_inspect_reticle " + OPTIC_B_ID]);
                   require(square(window.secondSightSlot).equals(before),"editing leaves the slot in place");
@@ -468,7 +480,7 @@ package
          return ["srp_set_reticle",scope,pattern,size,colour,brightness].join(" ");
       }
 
-      private function pickTile(id:int) : void
+      private function pickTile(id:int, menuClick:Boolean = false) : void
       {
          var grid:* = inventory.itemsTileList;
          for(var i:int = 0; i < grid.dataProvider.length; i++)
@@ -476,7 +488,19 @@ package
             if(grid.dataProvider[i].itemId != id) continue;
             var tile:* = grid.getRendererAt(i);
             require(tile != null,"the owned item is on the page");
-            if(tile) tile.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true));
+            if(tile && menuClick)
+            {
+               var before:* = panel().current;
+               var mouse:* = new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK);
+               mouse.buttonIdx = 1;
+               tile.dispatchEvent(mouse);
+               var menu:* = C("survarium.controls.SrvContextMenu");
+               var actions:* = menu.getInstance().contextList.list.dataProvider;
+               require(menu.visisble && panel().current === before,"right click keeps current item");
+               require(actions.length == 3 && actions[1].name == C("survarium.data.LocalizationData").getName("buy") && actions[2].name == C("survarium.data.LocalizationData").getName("sell"),"picker offers Modification, Buy and Sell");
+               editMenu();
+            }
+            else if(tile) tile.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true));
             require(panel().current.itemId == id,"click switches to the selected item");
             return;
          }
@@ -677,7 +701,7 @@ package
          external().calls = [];
          editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,120,160,null,false,false,false,false,1));
          editor.dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK,true,false,120,160));
-         expectCalls("wheel and reset do not edit the item",["srp_inspect_zoom 1","srp_inspect_reset"]);
+         expectCalls("wheel and reset do not edit the item",["srp_inspect_reset"]);
          var grid:* = inventory.itemsTileList;
          require(grid.dataProvider.length == 4 && grid.dataProvider[grid.selectedIndex].itemId == id,"picker selects this copy");
          for(var row:int = 0; row < 4; row++)

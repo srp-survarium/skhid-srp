@@ -4041,6 +4041,14 @@ package survarium.controls
             return;
          }
          var itemData:ItemData = activeItem.data as ItemData;
+         if(this.editingReticle)
+         {
+            if(itemData && itemData.reticle && this.owns(itemData.itemId))
+            {
+               this.showWindowMenu(this.getInventoryItem(itemData.itemId),null,null,this._reticleEditor);
+            }
+            return;
+         }
          var options:Array;
          var itemAvailable:Boolean;
          var owned:Boolean;
@@ -4580,16 +4588,16 @@ package survarium.controls
          }
       }
 
-      private function showWindowMenu(item:Object, craft:MessageCraftItem, upgrade:UpgradeWindow) : void
+      private function showWindowMenu(item:Object, craft:MessageCraftItem, upgrade:UpgradeWindow, picker:ReticlePanel = null) : void
       {
          if(item == null || !(item.enabled || this.buyable(item)))
          {
             return;
          }
          var owned:Boolean = item.descriptor <= ItemPlace.INVENTORY;
-         var held:Boolean = craft != null ? craft.holds(item.itemId) : item.itemId == upgrade.getItemId();
+         var held:Boolean = craft != null ? craft.holds(item.itemId) : upgrade != null && item.itemId == upgrade.getItemId();
          var options:Array = [];
-         if(upgrade && owned && item.reticle && item.enabled && this.owns(item.itemId))
+         if((picker || upgrade) && owned && item.reticle && item.enabled && this.owns(item.itemId))
          {
             options.push({
                name:LocalizationData.getName("btn_reroll_label"),
@@ -4614,7 +4622,7 @@ package survarium.controls
                }
             });
          }
-         if(owned && !this.isShop && (item.isStack || this.ownedCopies(item.dictId) > 1))
+         if(owned && (picker || (!this.isShop && (item.isStack || this.ownedCopies(item.dictId) > 1))))
          {
             options.push({
                name:LocalizationData.getName("sell"),
@@ -4637,7 +4645,7 @@ package survarium.controls
          }
          if(options.length > 0)
          {
-            SrvContextMenu.show(options,0,0,craft != null ? craft : upgrade);
+            SrvContextMenu.show(options,0,0,picker ? picker : (craft != null ? craft : upgrade));
          }
       }
 

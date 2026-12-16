@@ -9,9 +9,11 @@ Tags: PROVEN (read in the data or code named), LIKELY, OPEN, [srp] our choice.
 
 Right-click an owned collimator in Inventory or a fitted slot in Attachments and choose
 **Modification**. Left-clicking a slot in Attachments still filters the inventory.
-With the editor open, click any owned copy in the grid or either fitted shortcut to
-switch the model and controls in place. Click a pattern, size or colour, or move the
-brightness slider. Changes are free and save immediately.
+With the editor open, click any owned copy in the grid to switch the model and
+controls in place. Right-click a copy for **Modification**, **Buy** or **Sell**.
+The two shortcuts appear when both fitted scopes are editable. Pattern, size and
+colour save on click. Brightness previews while dragging and saves once on release.
+All edits are free.
 
 Drag with the same mouse buttons as in the weapon preview, scroll to zoom and double-click
 to reset. Esc or the X returns to the previous view. The choice follows that item to every
@@ -246,7 +248,7 @@ u16 n second sights (0..1024) × { u32 weapon item id, u32 scope item id }
   without lists keeps its existing markings.
 - Patch 396 takes the combined arena limit from `0x3b0000` to `0x3c0000`. The item
   mapping and selection code grew the local executable by 8 KiB over the first PR build.
-  The 3D editor added another 4 KiB and the combined workbench changes added 8 KiB.
+  The 3D editor and combined workbench changes added another 8 KiB in total.
 - **The window's side.**
   - `srp_set_reticle(item, pattern, size, colour, brightness)`, five AS3 uints (ints and Numbers
     are taken too). It is hooked at `lobby.callback` after patch 207's `srp_set_upgrade_value`
@@ -317,9 +319,12 @@ srp_reticle = {
 - The page displays the in-match keys alongside the choices. Its reference for size
   and brightness is the 3D model on the left. The inventory marks use a minimum stroke
   to remain legible on a small tile.
-- The native editor (`srp_inspect_reticle`) uses patch 45's flight path, mouse buttons,
-  spin and tilt. Model and pattern rotate and zoom about the local bounding box centre.
-  The original weapon pose and the inventory camera are retained across the inspection.
+- The native editor (`srp_inspect_reticle`) uses patch 45's camera request,
+  `frame_view`, drag, rotation matrix and wheel. The tick computes the same rows
+  for a standalone item as it does for the held weapon. It uses a half-metre
+  display for framing. The model and mark have fixed display scale and turn
+  around the model's bounding box centre. The wheel moves the camera through
+  the room. A return request restores the previous weapon pose or inventory view.
   Closing (`srp_end_inspection`), deactivation and shutdown release the view. A late
   asset callback only fills the cache.
 - A weapon on the bench can be outside the active kit. `srp_bench_reticles` supplies
@@ -327,8 +332,12 @@ srp_reticle = {
   their normal lobby models. A separate instance for the second slot lets two copies
   share a pattern with different colours and brightness. Only the first-person view
   receives in-match key edits.
-- A step calls `srp_set_reticle` with all four values. The native preview shows the requested
-  change immediately. The next account update supplies the saved values to both views.
+- A click or a finished slider drag calls `srp_set_reticle` with all four values.
+  During a drag, `srp_inspect_brightness` updates only the current model. No server
+  request or grid redraw is needed for intermediate values. The movie finishes the
+  drag on release, focus loss, switching copies or closing the page.
+- The EOTech ring and XR308 are distinct patterns. XR308 has ticks at the upper dot
+  and alternating marks beside the dots below. The small icon follows this layout.
 - The texts are `st_srp_reticle_title` ("Change reticle:", 0.69d0's words), `_pattern`, `_size`, `_colour`, `_brightness`,
   `_switch`, `_preview_hint` and one key for each pattern and colour name, in the 12 languages of
   `client-patches/localization/`.
@@ -408,6 +417,8 @@ of view clears it. The client sends the same validated `46 05` value used from t
 - `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
   It checks the material, frame, removal, key presses during loading and the outgoing arguments.
   Two copies with different choices exercise the newer copy in each weapon slot.
+- `tools/check weapon-table` checks the native camera on both subjects, including
+  the standalone item's pivot through both limits of wheel movement.
 - `tools/check reticle-table` covers the dispatcher, inventory member and lobby call.
   `tools/check reticle-steppers` checks tile reuse, the second of two copies, Buy for all
   module kinds, both fitted slots, the floating card, direct switching, slider endpoints,

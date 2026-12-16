@@ -16,11 +16,12 @@ released. No release is authorized by this plan.
 
 - 2026-12-16, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
   Rust owns the ordered lobby table, validation, in-match key handling and rendering.
-  The item editor uses the weapon workbench's camera motion and drag handler. It
-  rotates the selected model around its centre. The weapon preview also draws both
-  fitted marks using the item IDs from the lobby. Both views use the same per-item
-  preference as the first-person view. Match simulation and world data are unchanged.
-  Tested in Unicorn, Ruffle, server tests, the Wine lobby and local matches.
+  The item editor uses the weapon workbench's camera, framing, wheel, drag and
+  rotation code. The slider previews brightness locally and saves on release.
+  The weapon preview draws both marks using item IDs from the lobby. Both views
+  use the same per-item preference as the first-person view. Match simulation and
+  world data are unchanged. Tested in Unicorn, Ruffle, server tests, the Wine
+  lobby and local matches.
   Unreleased. See [the work log](RUST-CLIENT-WORK.md) for evidence and coverage limits.
 
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn

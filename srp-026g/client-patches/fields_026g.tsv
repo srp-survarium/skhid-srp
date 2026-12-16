@@ -358,7 +358,7 @@ survarium::lobby_camera_ticker	height_speed	0xE0	f32	the camera's +E4h: the heig
 survarium::lobby_camera_ticker	distance_speed	0xE4	f32	the camera's +E8h: the distance's step speed (the ctor's 3.0, the wheel's 3.0 at 0x28409E; the setter's)
 survarium::lobby_camera_tick_frame	dt	0x10	f32	lobby_camera::tick's frame time (s, at most 0.1), at its ESP+10h from 0x283F3x to past 0x2840F2 (no push between)
 survarium::image	weapon_table	0xA428F00	obj<skhid::weapon_table>	patch 45's state (weapon_table_026g.asm's STATE: .srpd+WEAPON_TABLE_STATE_OFFSET, patch_026g.py): the interface between its NASM (the weapon at the bench) and the Rust camera flight (weapon_flight.rs)
-skhid::weapon_table	table	0x0	u32	TABLE: 1 while the window's weapon is at the bench (patch 45's camera, its NASM's alone)
+skhid::weapon_table	table	0x0	u32	TABLE: 0 off, 1 weapon, 2 opening an item, 3 item at the bench
 skhid::weapon_table	flight	0x4	u32	FLIGHT: the camera flight's (weapon_flight.rs, its alone): 0 the stock camera, 1 moving, 2 resting at the bench; the NASM reads it (no ray, the wheel's farthest)
 skhid::weapon_table	target_x	0x8	f32	TARGET_X: the point's x the camera goes to (the spot's, or 0 back)
 skhid::weapon_table	target_z	0xC	f32	TARGET_Z: the point's z
@@ -369,6 +369,7 @@ skhid::weapon_table	tilt	0x24	f32	TILT of patch 45, clamped by the same handler
 skhid::weapon_table	request	0x2C	u32	REQUEST: +1 at every request of patch 45's camera (the table on, again, or off): the flight starts at a change
 skhid::weapon_table	length	0x30	f32	LENGTH of patch 45, framing and wheel limit retained while inspecting a single item
 skhid::weapon_table	target_zoom	0x4C	f32	TARGET_ZOOM: the bench's zoom (the original's 65 degrees whatever uro_fov), 1 back
+skhid::weapon_table	bench_matrix	0x50	obj<vostok::float4x4>	Patch 45 rotation at the view hook and the held model transform at draw.
 skhid::weapon_table	spot_height	0xA4	f32	SPOT.y of patch 45 (weapon_table_026g.asm). The item editor parks the weapon below the scene for the duration of its own preview.
 survarium::lobby_camera_ticker	menu	0x84	ptr<survarium::lobby_menu>	the camera's +88h: its lobby menu (the ctor's ecx, 0x283BEF)
 survarium::lobby_menu	movie	0x690	ptr<vostok::ui::movie_holder>	its movie's holder: [[+690h]+108h]+4 the lobby movie (fill_squad_info 0x2277E1, root.show_squad; the tutorial's root.clean_highlight 0x2A4FF6)

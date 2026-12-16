@@ -82,15 +82,24 @@ package survarium.upgrade
                cross(g,25,36);
                break;
             case "eotech_xr308":
-               cross(g,15,25);
+               // The short ticks flank the first dot. Leave the lower dots
+               // separate, with the three side marks alternating right/left.
+               g.lineStyle(compact ? 6 : 3,colour);
+               g.moveTo(-26,-13);
+               g.lineTo(-14,-13);
+               g.moveTo(14,-13);
+               g.lineTo(26,-13);
+               g.moveTo(0,-39);
+               g.lineTo(0,-27);
                g.lineStyle();
                g.beginFill(colour);
                for(var i:int = 0; i < 4; i++)
                {
-                  g.drawCircle(0,i * 16 - 16,compact ? 5 : 2.5);
+                  var y0:Number = i * 16 - 13;
+                  g.drawCircle(0,y0,compact ? 4.5 : 2.5);
                   if(i > 0)
                   {
-                     g.drawRect(i == 2 ? -20 : 9,i * 16 - 18,compact ? 12 : 8,compact ? 7 : 4);
+                     g.drawRect(i == 2 ? -23 : 12,y0 - 2.5,i == 3 ? 16 : 11,5);
                   }
                }
                g.endFill();

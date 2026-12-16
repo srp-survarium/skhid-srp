@@ -1,43 +1,26 @@
-//! The item's workbench. Patch 45 owns the drag, GFx forwards wheel steps, and the game owns the
-//! camera, model and material. A query only fills the cache. Only a live
+//! The item's workbench. Patch 45 owns the camera, wheel and drag. The game owns the
+//! model and material. A query only fills the cache. Only a live
 //! editor may present a model, even if a query finishes after closing.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
-use ragdoll::math::{atan2, sin_cos, sqrt};
+use ragdoll::math::sin_cos;
 use weapon_modules::{Affine, DictId, Kind};
 
 use super::{draw, table};
 use crate::vostok::attachments;
-use crate::vostok::lobby_camera::{self, CameraPose, LobbyCamera};
+use crate::vostok::lobby_camera::{self, LobbyCamera};
 use crate::vostok::resources::{self, Arrived, KeptModel, QueryResults, QueryTag};
 use crate::vostok::{Context, Flow, GameCell, LobbyCall, NoExit, Thread};
 
-#[derive(Clone, Copy)]
-struct Orbit {
-    yaw: f32,
-    pitch: f32,
-    scale: f32,
+// A fixed display scale for small items. The wheel changes only the
+// native camera distance. The default orientation faces the bench eye
+// (view_pitch in patch 45) before its common spin, tilt and room turn.
+fn frame(bench: &Affine, origin: &Affine, centre: [f32; 3]) -> Affine {
+    let (s, c) = sin_cos(-0.25);
+    let front = Affine { x: [0., 0., -1.], y: [-s, c, 0.], z: [c, s, 0.], t: [0.; 3] };
+    pivot(origin, centre).then(&draw::place(3.6, &front, bench))
 }
-
-impl Orbit {
-    /// Face the model toward the eye in the area left of the controls.
-    /// Both parts share this frame and turn about the body's centre.
-    fn frame(self, camera: CameraPose) -> Affine {
-        let eye = camera.eye();
-        let camera_axes = pitch(camera.pitch).then(&yaw(camera.yaw));
-        let axes = Affine { t: [eye.x, eye.y, eye.z], ..camera_axes };
-        let [x, y, z] = PIVOT;
-        let front = pitch(atan2(y, sqrt(x*x + z*z))).then(&yaw(atan2(-x, z)));
-        let turn = yaw(self.yaw).then(&pitch(self.pitch)).then(&front);
-        let at = Affine { t: PIVOT, ..turn };
-        draw::place(MAGNIFICATION * self.scale, &at, &axes)
-    }
-}
-
-// Keep the lens centred in the space left of the modification column and inventory.
-const PIVOT: [f32; 3] = [-0.44, 0., 0.72];
-const MAGNIFICATION: f32 = 4.95;
 
 /// The model-to-lens transform moves the centre as well. Undo just that
 /// translation before the native bench rotation and uniform zoom.
@@ -46,32 +29,22 @@ fn pivot(origin: &Affine, [x, y, z]: [f32; 3]) -> Affine {
     Affine::translation(-x, -y, -z)
 }
 
-fn yaw(angle: f32) -> Affine {
-    let (s, c) = sin_cos(angle);
-    Affine { x: [c, 0., s], z: [-s, 0., c], ..Affine::IDENTITY }
-}
-
-fn pitch(angle: f32) -> Affine {
-    let (s, c) = sin_cos(angle);
-    Affine { y: [0., c, -s], z: [0., s, c], ..Affine::IDENTITY }
-}
-
 #[derive(Clone, Copy)]
 struct Editor {
     item: u32,
     path: &'static CStr,
     origin: Affine,
-    zoom: u8,
+    dragging: Option<table::Brightness>,
     prediction: Option<[u32; 4]>,
 }
 
 impl Editor {
-    fn open(thread: &Thread, item: u32, zoom: u8) -> Option<Self> {
+    fn open(thread: &Thread, item: u32) -> Option<Self> {
         let (dict, _) = table::inspection(thread, item, None)?;
         let dict = DictId::new(dict)?;
         let module = attachments::modules(thread)?.guns().find_map(|gun| gun.fit(dict, Kind::Scope))?;
         let origin = draw::lens(&module)?.inverse()?;
-        Some(Self { item, path: module.aimed().unwrap_or(module.model()), origin, zoom, prediction: None })
+        Some(Self { item, path: module.aimed().unwrap_or(module.model()), origin, dragging: None, prediction: None })
     }
 }
 
@@ -96,27 +69,22 @@ pub(super) fn input(call: &LobbyCall<'_>) -> bool {
         b"srp_end_inspection" => close(thread),
         b"srp_inspect_reticle" => {
             if let Some(item) = call.uint_argument(0) {
-                let zoom = EDITOR.get(thread).map_or(100, |old| old.zoom);
-                match Editor::open(thread, item, zoom) {
+                match Editor::open(thread, item) {
                     Some(next) => EDITOR.set(thread, Some(next)),
                     None => close(thread),
                 }
             }
         }
-        b"srp_inspect_zoom" => {
-            if let Some(mut editor) = EDITOR.get(thread)
-                && let Some(direction @ 0..=1) = call.uint_argument(0)
+        b"srp_inspect_brightness" => {
+            if let Some(editor) = EDITOR.get(thread)
+                && call.uint_argument(0) == Some(editor.item)
             {
-                editor.zoom = if direction == 1 { editor.zoom + 10 } else { editor.zoom - 10 }.clamp(50, 160);
-                EDITOR.set(thread, Some(editor));
+                let dragging = call.uint_argument(1)
+                    .and_then(|n| u8::try_from(n).ok()).and_then(table::Brightness::new);
+                EDITOR.set(thread, Some(Editor { dragging, ..editor }));
             }
         }
-        b"srp_inspect_reset" => {
-            if let Some(editor) = EDITOR.get(thread) {
-                lobby_camera::reset_angles(thread);
-                EDITOR.set(thread, Some(Editor { zoom: 100, ..editor }));
-            }
-        }
+        b"srp_inspect_reset" => lobby_camera::reset_inspection(thread),
         _ => return false,
     }
     true
@@ -124,7 +92,7 @@ pub(super) fn input(call: &LobbyCall<'_>) -> bool {
 
 pub(super) fn predict(thread: &Thread, item: u32, numbers: [u32; 4]) {
     if let Some(editor) = EDITOR.get(thread).filter(|e| e.item == item) {
-        EDITOR.set(thread, Some(Editor { prediction: Some(numbers), ..editor }));
+        EDITOR.set(thread, Some(Editor { prediction: Some(numbers), dragging: None, ..editor }));
     }
 }
 
@@ -169,29 +137,30 @@ pub fn on_body(results: QueryResults<'_>, tag: QueryTag) {
     }
 }
 
-pub fn view(camera: &mut LobbyCamera<'_>, dt: f32, flight: impl FnOnce(CameraPose, CameraPose, f32) -> CameraPose) -> bool {
+pub fn view(camera: &LobbyCamera<'_>) {
     let thread = camera.thread();
-    let Some(editor) = EDITOR.get(thread) else { return false };
-    let Some((_, choice)) = table::inspection(thread, editor.item, editor.prediction) else {
+    let Some(editor) = EDITOR.get(thread) else { return };
+    let Some((_, mut choice)) = table::inspection(thread, editor.item, editor.prediction) else {
         close(thread);
-        return false;
+        return;
     };
-    let Some((pose, scene)) = camera.inspect(dt, flight) else { return false };
+    if let Some(brightness) = editor.dragging {
+        choice.brightness = brightness;
+    }
+    let Some((bench, scene)) = camera.inspect() else { return };
     let Some((model, centre)) = body(thread, editor.path) else {
         if let Some(old) = SHOWN.get(thread) {
             scene.remove_lobby_model(old);
             SHOWN.set(thread, None);
             draw::inspect(thread, &scene, None);
         }
-        return true;
+        return;
     };
     if let Some(old) = SHOWN.get(thread).filter(|old| *old != model) {
         scene.remove_lobby_model(old);
     }
     SHOWN.set(thread, Some(model));
-    let (yaw, pitch) = lobby_camera::inspection_angles(thread);
-    let frame = Orbit { yaw, pitch, scale: f32::from(editor.zoom) * 0.01 }.frame(pose);
-    let frame = pivot(&editor.origin, centre).then(&frame);
+    let frame = frame(&bench, &editor.origin, centre);
     scene.show_lobby_model(model, &editor.origin.then(&frame));
     draw::inspect(thread, &scene, Some(draw::Want {
         scope: None,
@@ -199,7 +168,6 @@ pub fn view(camera: &mut LobbyCamera<'_>, dt: f32, flight: impl FnOnce(CameraPos
         at: draw::place(choice.scale, &Affine::IDENTITY, &frame),
         emission: draw::emission(choice.rgb, choice.brightness),
     }));
-    true
 }
 
 fn close(thread: &Thread) {
@@ -222,28 +190,20 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ragdoll::math::Vec3;
 
     #[test]
-    fn drag_and_zoom_pivot_on_the_model_centre() {
-        let pose = CameraPose { point: Vec3::new(4., 1., 3.), yaw: -1.57, pitch: -0.18, distance: 1.05, side: 0., zoom: 1. };
-        let front = Orbit { yaw: 0., pitch: 0., scale: 1. }.frame(pose);
-        let side = Orbit { yaw: 1.57, pitch: -1., scale: 1.5 }.frame(pose);
-        assert_eq!(front.t, side.t);
-        assert_ne!(front.z, side.z);
-        let origin = Affine::translation(0.01, 0.04, -0.02).then(&yaw(0.81));
+    fn native_turn_holds_the_model_centre_at_the_workbench() {
+        let origin = Affine::translation(0.01, 0.04, -0.02);
         let centre = Affine::translation(0.005, -0.03, 0.015);
-        for pose in [front, side] {
-            let frame = pivot(&origin, centre.t).then(&pose);
-            let projected = centre.then(&origin.then(&frame));
-            for (p, target) in projected.t.iter().zip(pose.t) {
+        let spot = Affine::translation(4., 1., 3.);
+        let side = Affine { x: [0., 0., 1.], z: [-1., 0., 0.], ..spot };
+        let frames = [spot, side].map(|bench| frame(&bench, &origin, centre.t));
+        assert_ne!(frames[0].z, frames[1].z);
+        for at in &frames {
+            let projected = centre.then(&origin.then(at));
+            for (p, target) in projected.t.iter().zip(spot.t) {
                 assert!((*p - target).abs() < 0.0001);
             }
-        }
-        let eye = pose.eye();
-        let distance = sqrt(PIVOT.iter().map(|x| x*x).sum());
-        for (i, start) in [eye.x, eye.y, eye.z].iter().enumerate() {
-            assert!((front.t[i] - start - front.z[i] * (distance / MAGNIFICATION)).abs() < 0.0001);
         }
     }
 }

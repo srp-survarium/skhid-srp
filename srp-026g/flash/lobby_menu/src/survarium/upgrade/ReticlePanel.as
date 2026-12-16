@@ -7,6 +7,7 @@ package survarium.upgrade
    import flash.external.ExternalInterface;
    import flash.geom.Point;
    import flash.text.TextField;
+   import scaleform.clik.controls.DragSlot;
    import scaleform.clik.controls.TileListSmoothR;
    import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ButtonEvent;
@@ -48,6 +49,7 @@ package survarium.upgrade
       private var selected:int;
       private var scroll:Number;
       private var choice:ReticleChoice;
+      private var dragStart:ReticleChoice;
       private var fitted:Array;
 
       public function ReticlePanel()
@@ -117,7 +119,6 @@ package survarium.upgrade
          grid.addEventListener(MouseEvent.DOUBLE_CLICK,pick,true,100);
          stage.addEventListener(Event.RESIZE,layout,false,-1);
          doubleClickEnabled = true;
-         addEventListener(MouseEvent.MOUSE_WHEEL,onWheel);
          addEventListener(MouseEvent.DOUBLE_CLICK,onReset);
          choose(item);
          Modals.open(this,Modals.LOBBY,close,shown);
@@ -131,6 +132,7 @@ package survarium.upgrade
       public function choose(item:ItemData) : void
       {
          if(item === _current || !item || !item.reticle) return;
+         endBrightness();
          _current = item;
          ExternalInterface.call("srp_inspect_reticle",item.itemId);
          refresh();
@@ -145,7 +147,12 @@ package survarium.upgrade
             {
                e.stopImmediatePropagation();
                var mouse:MouseEventEx = e as MouseEventEx;
-               if(e.type == MouseEvent.CLICK && (!mouse || mouse.buttonIdx == MouseEventEx.LEFT_BUTTON))
+               if(e.type != MouseEvent.CLICK) return;
+               if(mouse && mouse.buttonIdx == MouseEventEx.RIGHT_BUTTON)
+               {
+                  inventory.showContextMenu(target as DragSlot);
+               }
+               else if(!mouse || mouse.buttonIdx == MouseEventEx.LEFT_BUTTON)
                {
                   inventory.editReticle(Object(target).data as ItemData);
                }
@@ -219,14 +226,6 @@ package survarium.upgrade
          }
       }
 
-      private function onWheel(e:MouseEvent) : void
-      {
-         if(e.target == this && e.delta)
-         {
-            ExternalInterface.call("srp_inspect_zoom",e.delta > 0 ? 1 : 0);
-         }
-      }
-
       private function onReset(e:MouseEvent) : void
       {
          if(e.target == this) ExternalInterface.call("srp_inspect_reset");
@@ -260,7 +259,6 @@ package survarium.upgrade
          if(stage)
          {
             stage.removeEventListener(Event.RESIZE,layout);
-            removeEventListener(MouseEvent.MOUSE_WHEEL,onWheel);
             removeEventListener(MouseEvent.DOUBLE_CLICK,onReset);
             if(stage.focus && contains(stage.focus)) stage.focus = null;
          }
@@ -282,14 +280,14 @@ package survarium.upgrade
          grid.selectedIndex = (items as Array).indexOf(_current);
          grid.validateNow();
          fitted = window ? window.reticleSlots : [];
-         var hasSlots:Boolean = false;
+         // A single tab cannot switch anything. The grid already lists every copy.
+         var hasSlots:Boolean = fitted.length == 2 && fitted[0] && fitted[0].reticle && fitted[1] && fitted[1].reticle;
          for(i = 0; i < slots.length; i++)
          {
             var slot:SightButton = slots[i];
             var item:ItemData = fitted[i] as ItemData;
-            slot.visible = item != null && item.reticle != null;
+            slot.visible = hasSlots;
             if(!slot.visible) continue;
-            hasSlots = true;
             slot.text = LocalizationData.getName(i == 0 ? "st_srp_scope_slot" : "st_srp_second_sight");
             slot.chosen = item === _current;
             ReticlePreview.badge(slot,item.reticle,26,28,40);
@@ -298,7 +296,8 @@ package survarium.upgrade
          SightButton.fit(title,LocalizationData.getName("st_srp_reticle_title"),0xCED9DE,22,"left");
          SightButton.fit(itemName,_current.name,0xF5D6A0,24,"left");
          layout();
-         show(_current.reticle);
+         // A reply to a previous change can arrive while the slider is down.
+         show(dragStart ? _current.reticle.choosing(ReticleChoice.BRIGHTNESS,choice.value(ReticleChoice.BRIGHTNESS)) : _current.reticle);
       }
 
       private function show(value:ReticleChoice) : void
@@ -395,8 +394,12 @@ package survarium.upgrade
 
       private function onBrightness(e:MouseEvent) : void
       {
+         if(dragStart) return;
+         dragStart = choice;
          stage.addEventListener(MouseEvent.MOUSE_MOVE,moveBrightness);
+         stage.addEventListener(MouseEvent.MOUSE_UP,endBrightness,true);
          stage.addEventListener(MouseEvent.MOUSE_UP,endBrightness);
+         stage.addEventListener(Event.DEACTIVATE,endBrightness);
          stage.addEventListener(Event.MOUSE_LEAVE,endBrightness);
          moveBrightness(e);
       }
@@ -404,15 +407,31 @@ package survarium.upgrade
       private function moveBrightness(e:MouseEvent) : void
       {
          var local:Point = slider.globalToLocal(new Point(e.stageX,e.stageY));
-         apply(ReticleChoice.BRIGHTNESS,Math.max(0,Math.min(10,Math.round((local.x - 9) * 10 / (INNER - 18)))));
+         var index:int = Math.max(0,Math.min(10,Math.round((local.x - 9) * 10 / (INNER - 18))));
+         if(index == choice.value(ReticleChoice.BRIGHTNESS)) return;
+         choice = choice.choosing(ReticleChoice.BRIGHTNESS,index);
+         values[ReticleChoice.BRIGHTNESS].text = choice.text(ReticleChoice.BRIGHTNESS);
+         drawBrightness();
+         // Only the renderer needs intermediate values. Saving here rebuilds the inventory.
+         ExternalInterface.call("srp_inspect_brightness",_current.itemId,index);
       }
 
       private function endBrightness(event:Event = null) : void
       {
-         if(!stage) return;
-         stage.removeEventListener(MouseEvent.MOUSE_MOVE,moveBrightness);
-         stage.removeEventListener(MouseEvent.MOUSE_UP,endBrightness);
-         stage.removeEventListener(Event.MOUSE_LEAVE,endBrightness);
+         if(!dragStart) return;
+         var start:ReticleChoice = dragStart;
+         dragStart = null;
+         if(stage)
+         {
+            stage.removeEventListener(MouseEvent.MOUSE_MOVE,moveBrightness);
+            stage.removeEventListener(MouseEvent.MOUSE_UP,endBrightness,true);
+            stage.removeEventListener(MouseEvent.MOUSE_UP,endBrightness);
+            stage.removeEventListener(Event.MOUSE_LEAVE,endBrightness);
+            stage.removeEventListener(Event.DEACTIVATE,endBrightness);
+         }
+         if(start === choice || !_current || !_current.reticle) return;
+         if(start.value(ReticleChoice.BRIGHTNESS) != choice.value(ReticleChoice.BRIGHTNESS)) save(choice);
+         else ExternalInterface.call("srp_inspect_brightness",_current.itemId);
       }
 
       private function apply(field:int, index:int) : void
@@ -421,6 +440,11 @@ package survarium.upgrade
          var next:ReticleChoice = choice.choosing(field,index);
          if(next === choice) return;
          show(next);
+         save(next);
+      }
+
+      private function save(next:ReticleChoice) : void
+      {
          LocalPlayerProfile.itemCall("srp_set_reticle",_current.itemId,next.value(0),next.value(1),next.value(2),next.value(3));
       }
    }

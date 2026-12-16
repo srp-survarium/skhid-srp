@@ -3,6 +3,36 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — One workbench camera and local brightness preview (#2760)
+
+- Patch 45 now prepares both subjects with the same camera request, framing,
+  drag, rotation and wheel code. The Rust flight runs on every tick. The item
+  uses the model centre and a fixed display scale. Closing issues a flight back
+  to the saved subject. Removed the movie's separate wheel and scale path.
+- The editor keeps brightness local during a drag and submits the final value
+  on release. The picker offers Modification, Buy and Sell on the clicked item.
+  The two fitted shortcuts appear together or stay hidden. The XR308 thumbnail
+  follows the 3D pattern and the text no longer describes it as a ring.
+- Fixed the missing GetCurrentThreadId import in the Unicorn fixture that
+  blocked the older patch 45 check below. `weapon-table` passed 30 checks,
+  including the new item rotation and wheel test. Also passed `patches-crate`
+  (966 passed and 5 ignored), `reticle`, `reticle-table`, `attachments`,
+  `second-sights-view`, `upgrade-preview`, `inventory-menu`, `weapon-kit`,
+  `lobby-reroll`, `localization`, `localization-harness` and `reticle-steppers`.
+  The latter checks that intermediate
+  slider steps send only local calls, followed by one save.
+- In the isolated 1280×720 Wine lobby on the combined tree, tested wheel
+  movement, both drag buttons, reset, switching fitted slots and rapid slider
+  movement. Bought a second EOTech from the picker, changed its ring to a dot,
+  and sold that copy. The first kept its green ring. The weapon's pose and
+  zoom returned. This run used movie patch 108 over test revision 104 before
+  shortening the XR308 label. No further match for this lobby change.
+- The fullscreen setup `private/local-clients-reticle-dot` uses test revision
+  107, `survarium_skhid.native.exe` (SHA-256 prefix `88c60e549c41`), the new
+  dictionaries and matching server data. Confirmed sign-in and the 2560×1440
+  window. The executable grew 16 KiB from the first PR build.
+  No release, simulation or saved world change.
+
 ## 2026-12-16 — Switching copies on the Modification page (#2760)
 
 - Patch 396 uses patch 45's mouse buttons, spin, tilt and camera transition.
@@ -22,10 +52,10 @@ Statuses distinguish implementation, host/native testing, real play and release.
   drag buttons, wheel zoom, double-click reset, the brightness slider, dot and
   triangle, Esc and X. The tilted and zoomed weapon returned at the same angle
   and zoom. Both marks appeared together in Attachments and Appearance.
-- `private/local-clients-reticle-dot` uses `survarium_skhid.panel.exe` (SHA-256
+- `private/local-clients-reticle-dot` used `survarium_skhid.panel.exe` (SHA-256
   prefix `81b0a89274e3`, test revision 104) and local movie patch 106. The isolated
   test used the identical executable and movie (patch 107 in its own setup).
-  The full branch adds 20 KiB to the first PR executable. No further match
+  That build added 20 KiB to the first PR executable. No further match
   was played for this lobby change. No release or simulation change.
 
 ## 2026-12-16 — 3D reticle workbench (#2760)
