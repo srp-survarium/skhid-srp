@@ -433,7 +433,7 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::research_plan::{self, PlanInput};
+    use crate::v026g::bots::research_plan::{self, PlanInput, Station};
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::{field_units, zone_over_b};
     use crate::v026g::bots::view::{Mode, UnitsShown};
@@ -530,7 +530,8 @@ mod tests {
         let mut s = field(NEUTRAL);
         assert!(capture_targets(&s).is_empty(), "{:#?}", s.candidates(0));
         let params = field_units();
-        let stations: Vec<Vec3> = s.memo.unit_spots().unwrap().units().iter().map(|unit| unit.station).collect();
+        let stations: Vec<Station> =
+            s.memo.unit_spots().unwrap().units().iter().map(|unit| Station::Open(unit.station)).collect();
         let home = s.view.places[0].feet;
         let plan = research_plan::plan(&PlanInput {
             params: &params,
