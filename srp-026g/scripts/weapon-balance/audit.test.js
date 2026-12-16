@@ -144,14 +144,15 @@ function loadedLevel(key, round) {
   return playLevel(Math.max(stats[key].mm_level, ammos[round].mm_level));
 }
 
-test('Army has the highest level 1 chest protection and the original exposed forearms', () => {
+test('Army has the highest level 1 chest and back protection and the original exposed forearms', () => {
   const name = 'torso/renesanse_torso_1';
   const army = armour[name];
   assert.equal(playLevel(army.mm_level), 1);
-  assert.deepEqual([army.armor, army.back, army.arms], [0.7, 0.6, 0.01]);
+  assert.deepEqual([army.armor, army.back, army.arms], [0.7, 0.7, 0.01]);
   for (const [other, piece] of Object.entries(armour)) {
     if (other !== name && other.startsWith('torso/') && playLevel(piece.mm_level) === 1) {
       assert.ok(army.armor > piece.armor, other);
+      assert.ok(army.back > piece.back, other);
     }
   }
 });
@@ -248,7 +249,7 @@ test('median fight length increases across levels at 10 and 20 m with equal vest
     t.diagnostic(`${distance} m median ms, chest: ${chest.map(ms)}, equal vest zones: ${all.map(ms)}`);
     assert.ok([...chest, ...all].every(Number.isFinite));
     if (distance <= 20) {
-      // Army's 70/60/1 split makes the level 1 chest-only median higher than level 2 at 20 m.
+      // Army's 70/70/1 split makes the level 1 chest-only median higher than level 2 at 20 m.
       assert.ok(all[0] < all[1] && all[1] < all[2]);
       assert.ok(chest[1] < chest[2]);
       if (distance === 10) assert.ok(chest[0] < chest[1]);
