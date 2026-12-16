@@ -29,16 +29,18 @@
 
 use mapdata::NodeId;
 
-use super::collect::crossing_to;
+use super::collect::{Crossing, zone_spend_rows};
+use super::memo::{Memo, RoutedRule};
 use super::{
     Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
-use crate::v026g::bots::tuning::ZoneErrand;
+use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tuning::{Tuning, ZoneErrand};
 use crate::v026g::bots::unit_spots::{Ground, UnitSpot};
-use crate::v026g::bots::zone_cost::Cost;
-use crate::v026g::bots::view::{Shown, UnitShown};
+use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
+use crate::v026g::bots::view::{Shown, UnitShown, UnitsShown};
 
 super::num::numbers! { Capture {
     /// Enemies known within this of a unit's station are near it, m: no restore then, and a second body goes inside an
@@ -133,49 +135,78 @@ fn holds_now(cx: &Ctx, floor: Floor) -> bool {
     floor.priced() || usable(cx, floor.node, floor.ground)
 }
 
-/// [zone errand] How long a capture of `unit` takes with one inside from what the HUD shows, s: what is left of ours, or
-/// theirs to drain first and then all of ours (`UnitsShown::captures`).
-fn stay_s(cx: &Ctx, unit: &UnitShown) -> Option<f32> {
-    let mine = cx.me.team;
-    let whole_s = cx.view.research.as_ref()?.captures.with(1)? as f32 / 1000.0;
+/// [zone errand] How long a capture of `unit` takes with one inside from what the HUD shows (`shown`), for `team`, s: what
+/// is left of ours, or theirs to drain first and then all of ours (`UnitsShown::captures`).
+fn stay_s(shown: &UnitsShown, unit: &UnitShown, team: u8) -> Option<f32> {
+    let whole_s = shown.captures.with(1)? as f32 / 1000.0;
     let thousandths = match (unit.owner, unit.ring) {
-        (Some(owner), ring) if owner != mine => 1000 + ring.map_or(1000, |ring| u32::from(ring.permille)),
-        (_, Some(ring)) if ring.team == mine => 1000 - u32::from(ring.permille).min(1000),
+        (Some(owner), ring) if owner != team => 1000 + ring.map_or(1000, |ring| u32::from(ring.permille)),
+        (_, Some(ring)) if ring.team == team => 1000 - u32::from(ring.permille).min(1000),
         (_, Some(ring)) => 1000 + u32::from(ring.permille),
         (_, None) => 1000,
     };
     Some(whole_s * thousandths as f32 / 1000.0)
 }
 
-/// [zone errand] The stand this bot pays for on a unit with no stand of no price usable: of the unit's stands under zones
-/// on all match, the cheapest first (`unit_spots`' order), past `skip` of them (the second inside takes another), the first
-/// of [`n::STANDS_LOOKED`] whose straight crossing in and out (`collect::crossing_to`) and the capture's time on it the bot
-/// bears at Research's spend (`ZoneErrand::Capture`).
-fn priced_stand(cx: &Ctx, unit: &UnitShown, spot: &UnitSpot, skip: usize) -> Option<Floor> {
-    let stay_s = stay_s(cx, unit)?;
-    let spend = cx.zone_spend_rows().spend(ZoneErrand::Capture);
-    let budget = cx.budget();
-    let hurt = cx.rules().hurt;
+/// [zone errand] Who would pay for a priced stand: a bot's team and map side, its pools and what it wears against a zone.
+pub(crate) struct Payer<'a> {
+    pub(crate) team: u8,
+    pub(crate) side: Option<i32>,
+    pub(crate) budget: Budget,
+    pub(crate) armour: &'a ZoneArmour,
+}
+
+/// What a zone errand reads of the match: the map, the memo's crossings and the team's tuning.
+pub(crate) struct ErrandMap<'a> {
+    pub(crate) tactics: &'a Tactics,
+    pub(crate) memo: &'a Memo,
+    pub(crate) tuning: &'a Tuning,
+}
+
+impl ErrandMap<'_> {
+    /// The crossing to a priced stand at `at` for `payer` (straight, else routed over the zones' floors: the memo's ask,
+    /// worked out once a match for each kit's armour); none while the routed one's search is under way.
+    fn crossing(&self, at: Vec3, payer: &Payer) -> Option<Crossing> {
+        let rules = RoutedRule::of(&self.tuning.hazard, self.tactics.world.grid.body().radius);
+        self.memo.crossing_ask(self.tactics, at, payer.side, 0.0, Some(payer.armour), rules).answer()
+    }
+}
+
+/// [zone errand] The stand `payer` pays for on unit `index` (shown as `shown` has it, its spots `spot`) when no stand of
+/// no price is usable: of its stands under zones on all match, the cheapest first (`unit_spots`' order), past `skip` of
+/// them (the second inside takes another), the first of `stands_looked` whose crossing in and out and the capture's time
+/// on it with one inside `payer` bears at Research's spend (`ZoneErrand::Capture`). Capture's choice, and the plan's test
+/// of whether a team's bots may capture such a unit at all.
+pub(crate) fn priced_stand_of(map: &ErrandMap, shown: &UnitsShown, index: usize, spot: &UnitSpot, payer: &Payer, skip: usize) -> Option<Floor> {
+    let stay_s = stay_s(shown, shown.units.get(index)?, payer.team)?;
+    let spend = zone_spend_rows(map.tuning).spend(ZoneErrand::Capture);
     spot.stands
         .iter()
         .filter(|stand| matches!(stand.ground, Ground::Priced { .. }))
         .skip(skip)
-        .take(cx.num(n::STANDS_LOOKED) as usize)
-        .find(|stand| {
-            crossing_to(cx.tactics, stand.at, cx.bot.side, 0.0, cx.zone_armour(), hurt)
-                .is_some_and(|crossing| crossing.bears_stay(&budget, stay_s, spend))
-        })
+        .take(map.tuning.number(n::STANDS_LOOKED) as usize)
+        .find(|stand| map.crossing(stand.at, payer).is_some_and(|crossing| crossing.bears_stay(&payer.budget, stay_s, spend)))
         .map(|stand| Floor { node: stand.node, at: stand.at, ground: stand.ground })
 }
 
-/// [zone errand] Whether a bot on a priced stand stays: its way out (the straight crossing from where it stands) and
-/// [`STAY_CHECK_S`] more on the stand leave the give-up (`ZoneSpend::give_up_left`) of every pool they take from.
+/// [`priced_stand_of`] for the bot of `cx`.
+fn priced_stand(cx: &Ctx, index: usize, spot: &UnitSpot, skip: usize) -> Option<Floor> {
+    let shown = cx.view.research.as_ref()?;
+    let payer = Payer { team: cx.me.team, side: cx.bot.side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    priced_stand_of(&ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }, shown, index, spot, &payer, skip)
+}
+
+/// [zone errand] Whether a bot on a priced stand stays: its way out (the stand's crossing's) and [`STAY_CHECK_S`] more on
+/// the stand leave the give-up (`ZoneSpend::give_up_left`) of every pool they take from.
 fn bears_staying(cx: &Ctx, stand: Floor) -> bool {
     let (armour, hurt) = (cx.zone_armour(), cx.rules().hurt);
     let per_s = cx.tactics.hazards.hurt_cost_per_s(&cx.tactics.world.grid, stand.node, armour, hurt);
-    // No crossing out found from here: the stand's own price alone (the motor walks it out by its own rule).
-    let out = crossing_to(cx.tactics, cx.me.feet, cx.bot.side, 0.0, armour, hurt).map_or(Cost::ZERO, |crossing| crossing.leg);
-    cx.budget().reserve.leaves(out + per_s * STAY_CHECK_S, cx.zone_give_up_left())
+    let payer = Payer { team: cx.me.team, side: cx.bot.side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    // No crossing known: the stand's own price alone (the motor walks it out by its own rule).
+    let out = ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }
+        .crossing(stand.at, &payer)
+        .map_or(Cost::ZERO, |crossing| crossing.way_out());
+    payer.budget.reserve.leaves(out + per_s * STAY_CHECK_S, cx.zone_give_up_left())
 }
 
 /// Of the first `stands_looked` spots (best first) usable now and reachable, the nearest by the way.
@@ -212,7 +243,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             _ => SLOTS,
         };
         // A stand of no price, else the zone errand's ([`priced_stand`]).
-        if slots == 0 || !(has_stand(cx, spot) || priced_stand(cx, unit, spot, 0).is_some()) {
+        if slots == 0 || !(has_stand(cx, spot) || priced_stand(cx, index, spot, 0).is_some()) {
             continue;
         }
         for k in 0..slots {
@@ -264,7 +295,7 @@ pub(crate) enum State {
 }
 
 pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &mut Rng) -> State {
-    let Some((_, unit, spot)) = unit(cx, target) else {
+    let Some((index, unit, spot)) = unit(cx, target) else {
         return State::Unplaced;
     };
     let second = slot.is_some_and(|slot| slot.key % SLOTS == 1);
@@ -274,7 +305,7 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &m
         // The second inside takes another stand than the first's best; with none of no price, the zone errand's.
         let stands = spot.stands.iter().skip(usize::from(second)).map(|s| (s.node, s.at, s.ground));
         let free = nearest_usable(cx, stands).map(|(node, at, ground)| Floor { node, at, ground });
-        return free.or_else(|| priced_stand(cx, unit, spot, usize::from(second))).map_or(State::Unplaced, |stand| State::Going { stand });
+        return free.or_else(|| priced_stand(cx, index, spot, usize::from(second))).map_or(State::Unplaced, |stand| State::Going { stand });
     }
     let watches = spot.watches.iter().filter(|w| w.sees_station).map(|w| (w.node, w.at, w.ground));
     nearest_usable(cx, watches).map_or(State::Unplaced, |(node, at, ground)| State::Covering { watch: Floor { node, at, ground }, since: cx.now })
@@ -627,6 +658,24 @@ mod tests {
         assert!(matches!(steps.first(), Some(Step::Continue(Intent { zone_ok: true, .. }))), "{steps:?}");
     }
 
+    /// The plan's test of a priced unit, for each living bot of the team (`priced_stand_of`, the commander's
+    /// `stations_of`): of full pools a bot bears the cheap zone's errand, with a quarter of its body pool not; the dear
+    /// zone's nobody.
+    #[test]
+    fn the_plan_asks_each_bot_whether_it_bears_the_zone_errand() {
+        use crate::v026g::bots::zone_cost::{Budget, ZoneArmour};
+        let armour = std::sync::Arc::new(ZoneArmour::of_items(std::iter::empty::<u16>()));
+        let payer = |health| Payer { team: 0, side: Some(0), budget: Budget::of_bot(health, None, &armour), armour: &armour };
+        for (max_hit, full, low) in [(0.01, true, false), (0.5, false, false)] {
+            let s = priced_b(max_hit);
+            let map = ErrandMap { tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning };
+            let shown = s.view.research.as_ref().unwrap();
+            let b = &s.memo.unit_spots().unwrap().units()[1];
+            assert_eq!(priced_stand_of(&map, shown, 1, b, &payer(1.0), 0).is_some(), full, "{max_hit}");
+            assert_eq!(priced_stand_of(&map, shown, 1, b, &payer(0.25), 0).is_some(), low, "{max_hit}");
+        }
+    }
+
     /// On a priced stand the bot stays while its way out and a second more leave the give-up (0.15); with its pools under
     /// that, it walks out.
     #[test]
@@ -651,7 +700,7 @@ mod tests {
     #[test]
     #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built Research maps); run alone"]
     fn every_unit_of_the_built_research_maps_is_captured_free_or_by_its_zone_errand() {
-        use super::super::collect::routed_crossing_ask;
+        use super::super::collect::{crossing_to, routed_crossing_ask};
         use crate::v026g::bots::maps::{AT_ONCE, AtLoad, KEEP};
         use crate::v026g::bots::pools::Pools;
         use crate::v026g::bots::unit_spots::built_tactics;

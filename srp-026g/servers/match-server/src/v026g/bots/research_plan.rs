@@ -28,8 +28,8 @@
 //!   theirs): no plan; the restores of our units go on (`plays::capture`).
 //!
 //! The plan needs at most as many bots inside as the team has living; a bot left over covers a planned unit from a watch
-//! spot. A unit whose stands are all under zones on all match is planned as any other: a bot whose pools do not bear its
-//! zone errand is offered none of its slots (`plays::capture`). "Home first", "two when level", "the third when ahead" and "deny their third" come out of the one value.
+//! spot. A unit whose stands are all under zones on all match is no target while no living bot of the team bears its
+//! zone errand (`plays::capture::priced_stand_of`: its crossing and a capture's time in the zone at Research's spend). "Home first", "two when level", "the third when ahead" and "deny their third" come out of the one value.
 
 use mapdata::Vec3;
 use research_rule::{MAX_ZONES, MICRO, Params};
@@ -47,13 +47,31 @@ const HOLD_S: [f32; 3] = [115.0, 110.0, 70.0];
 /// A bot's way to a unit: the straight distance at this pace, m/s (a run, less the way's bends).
 const WAY_MPS: f32 = 4.0;
 
+/// A unit's station as the plan reads it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Station {
+    /// The team's bots may go inside: it has a stand not under zones on all match.
+    Open(Vec3),
+    /// Every stand under zones on all match (`unit_spots::Ground::Priced`, level_03/day_5's C) and no living bot of the
+    /// team bears its zone errand now: no target of the plan; its owner still counts.
+    Shut(Vec3),
+}
+
+impl Station {
+    fn at(self) -> Vec3 {
+        match self {
+            Self::Open(at) | Self::Shut(at) => at,
+        }
+    }
+}
+
 /// What the plan is made of: the match as the team sees it.
 pub(crate) struct PlanInput<'a> {
     pub(crate) params: &'a Params,
     pub(crate) shown: &'a UnitsShown,
     pub(crate) team: u8,
     /// The units' stations, in the config's order.
-    pub(crate) stations: &'a [Vec3],
+    pub(crate) stations: &'a [Station],
     /// The team's living bots' feet.
     pub(crate) bots: &'a [Vec3],
     /// The enemies the team knows, where it last had them.
@@ -102,6 +120,8 @@ struct Unit {
     way_s: f32,
     /// Its rank by distance from home: 0 the nearest.
     rank: usize,
+    /// Whether the team's bots may go inside.
+    open: bool,
     /// An enemy known near it.
     guarded: bool,
     /// Our progress on it, and theirs (draining first), thousandths.
@@ -136,7 +156,7 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
     let scores = shown.scores.map(f32::from);
     let (ours_now, theirs_now) = (scores[usize::from(team & 1)], scores[usize::from(theirs_team)]);
     let mut by_home: Vec<usize> = (0..count).collect();
-    by_home.sort_by(|&a, &b| stations[a].distance_xz(home).total_cmp(&stations[b].distance_xz(home)));
+    by_home.sort_by(|&a, &b| stations[a].at().distance_xz(home).total_cmp(&stations[b].at().distance_xz(home)));
     let units: Vec<Unit> = (0..count)
         .map(|u| {
             let unit = &shown.units[u];
@@ -151,12 +171,13 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
                 Owner::Theirs => unit.ring.map_or(1000, |ring| u32::from(ring.permille)),
                 _ => ring(theirs_team),
             };
-            let station = stations[u];
+            let station = stations[u].at();
             let nearest = bots.iter().map(|&bot| bot.distance_xz(station)).fold(f32::INFINITY, f32::min);
             Unit {
                 owner,
                 way_s: nearest / WAY_MPS,
                 rank: by_home.iter().position(|&h| h == u).unwrap_or(count - 1).min(HOLD_S.len() - 1),
+                open: matches!(stations[u], Station::Open(_)),
                 guarded: enemies.iter().any(|&enemy| enemy.distance_xz(station) < near_m),
                 ours_permille: ring(team),
                 theirs_permille,
@@ -171,7 +192,7 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
     if our_time < their_best.min(time_left_s) {
         return ResearchPlan::default();
     }
-    let targets: Vec<usize> = (0..count).filter(|&u| units[u].owner != Owner::Ours).collect();
+    let targets: Vec<usize> = (0..count).filter(|&u| units[u].owner != Owner::Ours && units[u].open).collect();
     let mut best = ResearchPlan::default();
     let mut best_bot_s = f32::INFINITY;
     for set in 1..(1u32 << targets.len()) {
@@ -265,23 +286,18 @@ mod tests {
 
     /// Three stations in a row, 40 m apart: A at home, then B, then C.
     const STATIONS: [Vec3; 3] = [Vec3::new(20.0, 0.0, 0.0), Vec3::new(60.0, 0.0, 0.0), Vec3::new(100.0, 0.0, 0.0)];
+    const OPEN: [Station; 3] = [Station::Open(STATIONS[0]), Station::Open(STATIONS[1]), Station::Open(STATIONS[2])];
     const HOME: Vec3 = Vec3::new(0.0, 0.0, 0.0);
 
-    fn plan_of(shown: &UnitsShown, bots: &[Vec3], enemies: &[Vec3], time_left_s: f32) -> ResearchPlan {
+    fn plan_with(stations: &[Station], shown: &UnitsShown, bots: &[Vec3], enemies: &[Vec3], time_left_s: f32) -> ResearchPlan {
         let p = params();
-        let input = PlanInput {
-            params: &p,
-            shown,
-            team: 0,
-            stations: &STATIONS,
-            bots,
-            enemies,
-            home: HOME,
-            time_left_s,
-            near_m: 25.0,
-            two_inside: false,
-        };
+        let input =
+            PlanInput { params: &p, shown, team: 0, stations, bots, enemies, home: HOME, time_left_s, near_m: 25.0, two_inside: false };
         plan(&input)
+    }
+
+    fn plan_of(shown: &UnitsShown, bots: &[Vec3], enemies: &[Vec3], time_left_s: f32) -> ResearchPlan {
+        plan_with(&OPEN, shown, bots, enemies, time_left_s)
     }
 
     fn planned(plan: &ResearchPlan) -> Vec<u32> {
@@ -321,5 +337,14 @@ mod tests {
         let level = shown([None; 3], [40, 40]);
         assert!(plan_of(&level, &[HOME], &[], 60.0).slots(0) > 0);
         assert_eq!(plan_of(&level, &[HOME], &[], 5.0), ResearchPlan::default());
+    }
+
+    /// A unit whose stands are all under zones on all match is no target, though its owner counts: with three bots and
+    /// the far unit shut, the two others.
+    #[test]
+    fn a_shut_unit_is_no_target() {
+        let neutral = shown([None; 3], [0, 0]);
+        let shut = [OPEN[0], OPEN[1], Station::Shut(STATIONS[2])];
+        assert_eq!(planned(&plan_with(&shut, &neutral, &[HOME; 3], &[], 900.0)), [2, 1, 0]);
     }
 }

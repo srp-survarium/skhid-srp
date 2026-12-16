@@ -100,6 +100,11 @@ impl Crossing {
         budget.reserve.refusal(cost, share, left)
     }
 
+    /// [Research] The way back out from the stand this crossing reaches.
+    pub(crate) fn way_out(&self) -> Cost {
+        self.leg_out
+    }
+
     /// [Research] What a capture at the stand this crossing reaches costs: the way in and out and `stay_s` on the stand.
     pub(crate) fn stay_cost(&self, stay_s: f32) -> Cost {
         self.leg + self.leg_out + self.at_per_s * stay_s
