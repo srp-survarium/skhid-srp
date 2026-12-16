@@ -8469,6 +8469,20 @@ va	name	location	role	basis
 0x00297bc0	survarium::weapon_sound_effect::stop_sounds_on_state_finalize [descriptive]	ESI	the effect (a weapon sound handler state +158h..+170h)	observed
 0x00245d80	survarium::weapon::fx_history_find [descriptive]	entry ESP+12	the ring's oldest index (weapon+82Ch); ESP+20 past its newest (+828h); ESI the key {time, id, float}: a record of the same id and float within 49 ms is found (0x245DF9)	observed
 0x00157ef0	vostok::render::render_surface_instance::update_bounds [descriptive]	ESI	the render_surface_instance (set_transform 0x158D00: mov esi,[edi])	observed
+0x00296ab0	survarium::player_logic_preview_state::player_logic_preview_state	ECX	the preview state (0x243B6A)	observed
+0x00296ab0	survarium::player_logic_preview_state::player_logic_preview_state	EDX	the owner ([ebx+278h]+8 at 0x243B59..67), stored at +18h	observed
+0x00296ab0	survarium::player_logic_preview_state::player_logic_preview_state	entry ESP+4	the clips (ebx+4710h at 0x243B60), stored at +30h	observed
+0x00296ab0	survarium::player_logic_preview_state::player_logic_preview_state	entry ESP+8	their count ([ebx+1818h] at 0x243B53), stored at +34h	observed
+0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	EAX	hand index selecting the wrist name at A6FBC4h + index * 40h	observed
+0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	ESI	model instance for the two locator lookups through vtable +24h	observed
+0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	CL	first view flag (0x3906F2)	observed
+0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	entry ESP+4	table of locator name formats, five pointers per view (0x3906F1)	observed
+0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	entry ESP+8	set index within the view (0x3906E8)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	EAX	interval with resource at +0 and start seconds at +0Ch (0x3B4416..3B447E)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+4	animation node, +50h tested for wrapping at 0x3B46B6	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+8, entry ESP+0xC	current and limiting interval times in seconds (0x3B4404..3B440D)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x10, entry ESP+0x14, entry ESP+0x18	out event flags (u16), channel mask (u8) and domain (u8)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x1C	mask of channels already visited at the current time (0x3B458A)	observed
 0x00274a00	survarium::lobby_client::on_message_received	ECX	the lobby client (EBX from 0x274A1A)	observed
 0x00274a00	survarium::lobby_client::on_message_received	entry ESP+4	the message's id, its low byte read (DL, 0x274A10)	observed
 0x00274a00	survarium::lobby_client::on_message_received	entry ESP+8	the message's reader {begin, cursor, size}, the cursor at the body ([ebp+0Ch], 0x274A46)	observed
