@@ -513,6 +513,43 @@ surface is one shadow-map texel there. Softness exists only as `shadow_map_size_
 texel) and as `shadow_transparency`. The normal offset is 24 / `shadow_map_size` metres
 (9 cm for a 256 map, 2.3 cm for 1024): it detaches contact shadows a little. PROVEN.
 
+#### Point light face overlap
+
+OBSERVED on revision 98, classic lobby, 2560×1440, shadow quality 3, Wine and DXVK on a
+GeForce RTX 3060 Ti. Staying still through loading sometimes produced a bright flash. In a TAA
+run the same floor sample near (2072, 1360) had the following median values. The last column
+is the green component of `accum_diffuse` after both draws of the second face.
+
+| Frames | Stencil after the −X mask | Before −X | After −X | After −Y |
+|---|---|---:|---:|---:|
+| 385 ordinary | 0x81 | 0.057 | 0.057 | 0.744 |
+| 3 bright | 0x7e | 0.057 | 0.730 | 1.398 |
+
+The light position, face transform and floor depth matched the same jitter phase eight frames
+earlier. The −X back-face draw added the lamp once and −Y added it again. The jump preceded
+exposure and TAA. It also occurred with FXAA and with ambient occlusion off. The cause of the
+intermittent stencil result is still unknown.
+
+`point-light-faces` checks the surface position before the normal offset. Rotate the vector from
+the lamp to the surface from view to world space. Row 3 of `view_to_light_matrix` supplies the
+signed face axis. Its dot product must reach the vector's largest absolute component within
+`2 * view_depth / render_height` to leave rasterized edges to the stencil. At the sampled floor
+point the vector was approximately (−0.19, −2.74, 0.80), well inside −Y. Returning black outside
+the face leaves the stencil updates intact. The test precedes both the 0.21 weather selection and
+the native fallback. Unshadowed spheres and spots keep their original programs.
+
+For a repeatable comparison in the local client, a temporary D3D11 trace reversed the depth
+comparison for just this lamp's −X mask for eight frames out of 32. It restored the state
+before the accumulator draw. With the released shader the incorrect stencil led to a second
+contribution on all 34 affected frames. With the new programs the sampled diffuse value was
+unchanged across the −X draws on all 56 affected frames at FXAA / 150% and 56 at TAA / 100%.
+The −Y face continued to light the floor. The trace is outside the game and the pack.
+
+With ordinary masks, no frame exceeded its run's median scene luminance by 8% across 421
+lit lobby frames at TAA / 100%, 378 at FXAA / 150% and 294 at FXAA / 150% with AO and SSDO
+off. The same held in an empty map 129 replay at (49.50, 10.10, 21.80) looking along
+(0.07, 0.55, 0.90), vertical FOV 65°. The new program ran on all 380 measured frames there.
+
 ### 4.5 The sun's cascades and their cache (`stage_shadow_direct::execute` 0x172E30)
 
 Four cascades (`m_num_shadow_cascades`, options +C4h), each a light-space orthographic map placed
