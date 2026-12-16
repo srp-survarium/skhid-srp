@@ -8,8 +8,9 @@
 //!   capture and two hold the unit against one, or with `two_inside` (a bench switch: "2 inside" against "1 inside + 1
 //!   cover"; the bench decides and the switch goes).
 //! - **Which unit:** the team's plan over the units (`research_plan.rs`, design 5.1; the commander's, `TeamOrders::research`):
-//!   each unit it plans gets the slots it plans (one inside; two: inside, or one inside and a cover), and ours below full
-//!   with no enemy known near both (the restore). A bot already on a unit keeps it offered (the slot rule's inertia), so a
+//!   each unit it plans gets the slots it plans (one inside; two: inside, or one inside and a cover; the cover alone of a
+//!   human of ours inside, design 5.6), and ours below full with no enemy known near both (the restore). The plan is the
+//!   bots': a human (the bench's stand-in) goes for any unit not ours. A bot already on a unit keeps it offered (the slot rule's inertia), so a
 //!   plan's change does not pull it off half-way. With `plan` 0 (the bench's OFF arm: the plan has to beat it; the bench
 //!   decides and the switch goes), each bot's candidates are every unit not ours and the restores, by distance.
 //! - **Stands:** the map's, best first (`unit_spots.rs`: no zone, a band, then zones that switch; by cover, then away from
@@ -36,6 +37,7 @@ use super::{
     considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::research_plan;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::{Tuning, ZoneErrand};
 use crate::v026g::bots::unit_spots::{Ground, UnitSpot};
@@ -59,6 +61,9 @@ super::num::numbers! { Capture {
     /// [bench switch, design 5.1] 1: the units and slots are the team's plan's; 0: every unit not ours, the nearest first
     /// (the plan's comparator). The bench compares the two; the one it keeps stays and the switch goes.
     PLAN = 1.0,
+    /// [bench switch, design 5.6] 1: a human of ours inside a unit is our capture in the team's plan; 0: the plan sees only
+    /// its bots. The bench's stand-in human run compares the two; the one it keeps stays and the switch goes.
+    HUMANS = 1.0,
 }}
 
 fn tuning() -> PlayTuning {
@@ -88,7 +93,7 @@ pub(super) const PLAY: Play = Play {
 };
 
 /// A unit's slots: the first inside, the second covering (or inside).
-const SLOTS: u32 = 2;
+const SLOTS: u32 = research_plan::SLOTS as u32;
 /// On its stand: this near it, m. A stand may lie near the unit's edge (the far ones are best, `unit_spots`), so
 /// half a metre short of it may be outside the unit.
 pub(super) const ON_STAND_M: f32 = 0.25;
@@ -229,24 +234,24 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     let mine = cx.me.team;
-    let planned = cx.num(n::PLAN) >= 0.5;
+    // The plan is the bots': a human (the bench's stand-in) goes for a unit of his own choice.
+    let planned = cx.num(n::PLAN) >= 0.5 && cx.me.bot;
     for (index, (unit, spot)) in shown.units.iter().zip(spots.units()).enumerate() {
         let target = TargetRef::Unit(index as u8);
-        let slots = match unit.owner {
-            Some(owner) if owner == mine => {
-                if ours_below_full(unit, mine) && !enemies_near(cx, spot.station) { SLOTS } else { 0 }
-            }
+        let offered = |slot: u32| match unit.owner {
+            Some(owner) if owner == mine => ours_below_full(unit, mine) && !enemies_near(cx, spot.station),
             _ if planned => {
                 let mine_now = matches!(cx.bot.current, Some((PlayKind::Capture, running, _)) if running == target);
-                if mine_now { SLOTS } else { cx.team.orders.research.slots(index).min(SLOTS) }
+                mine_now || cx.team.orders.research.offers(index, slot as usize)
             }
-            _ => SLOTS,
+            _ => true,
         };
+        let slots: Vec<u32> = (0..SLOTS).filter(|&slot| offered(slot)).collect();
         // A stand of no price, else the zone errand's ([`priced_stand`]).
-        if slots == 0 || !(has_stand(cx, spot) || priced_stand(cx, index, spot, 0).is_some()) {
+        if slots.is_empty() || !(has_stand(cx, spot) || priced_stand(cx, index, spot, 0).is_some()) {
             continue;
         }
-        for k in 0..slots {
+        for k in slots {
             out.extend(cx.candidate(PlayKind::Capture, target, Some(index as u32 * SLOTS + k)));
         }
     }
@@ -259,12 +264,18 @@ pub(crate) struct PlanTuning {
     pub(crate) near_m: f32,
     /// The "2 inside" switch.
     pub(crate) two_inside: bool,
+    /// Our humans inside count in the plan (the switch `humans`).
+    pub(crate) humans: bool,
 }
 
 /// This play's tuning for the team's plan; none with `plan` off.
 pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> Option<PlanTuning> {
     (tuning.number(n::PLAN) >= 0.5)
-        .then(|| PlanTuning { near_m: tuning.number(n::ENEMY_NEAR_M), two_inside: tuning.number(n::TWO_INSIDE) >= 0.5 })
+        .then(|| PlanTuning {
+            near_m: tuning.number(n::ENEMY_NEAR_M),
+            two_inside: tuning.number(n::TWO_INSIDE) >= 0.5,
+            humans: tuning.number(n::HUMANS) >= 0.5,
+        })
 }
 
 /// A floor the play stands on.
@@ -544,12 +555,58 @@ mod tests {
             time_left_s: s.view.time_left_s,
             near_m: s.tuning.number(n::ENEMY_NEAR_M),
             two_inside: false,
+            humans_inside: &[],
         });
         s.team.orders.research = plan;
         assert_eq!(capture_slots(&s), [(TargetRef::Unit(0), 0)]);
         s.current = Some((PlayKind::Capture, TargetRef::Unit(1), 0));
         let offered = capture_slots(&s);
         assert!(offered.contains(&(TargetRef::Unit(1), 2)) && offered.contains(&(TargetRef::Unit(1), 3)), "{offered:?}");
+    }
+
+    /// [design 5.6] A human of ours inside A (the HUD shows his place there) is our capture: the team's plan, three bots at
+    /// home, leaves A to him and offers its second slot alone, which covers him from a watch spot (the field's points table
+    /// pays for one unit owned, so B and C would earn nothing more). With `humans` off the plan sees only its bots: A's first
+    /// slot. A human goes for any unit not ours: the plan is the bots'.
+    #[test]
+    fn a_human_inside_is_left_his_unit_and_covered() {
+        let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
+        let a = s.memo.unit_spots().unwrap().units()[0].station;
+        s.human(1, 0, a);
+        let params = field_units();
+        let stations: Vec<Station> =
+            s.memo.unit_spots().unwrap().units().iter().map(|unit| Station::Open(unit.station)).collect();
+        let home = s.view.places[0].feet;
+        let plan_with = |s: &Scenario, humans_inside: &[u8]| {
+            research_plan::plan(&PlanInput {
+                params: &params,
+                shown: s.view.research.as_ref().unwrap(),
+                team: 0,
+                stations: &stations,
+                bots: &[home; 3],
+                enemies: &[],
+                home,
+                time_left_s: s.view.time_left_s,
+                near_m: s.tuning.number(n::ENEMY_NEAR_M),
+                two_inside: false,
+                humans_inside,
+            })
+        };
+        let humans_inside = research_plan::humans_inside(&s.view, 0);
+        assert_eq!(humans_inside, [1, 0, 0]);
+        s.team.orders.research = plan_with(&s, &humans_inside);
+        assert_eq!(capture_slots(&s), [(TargetRef::Unit(0), 1)]);
+        s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
+        let state = start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1));
+        assert!(matches!(state, State::Covering { .. }), "{state:?}");
+        // Off: the plan sees only its bots.
+        s.team.orders.research = plan_with(&s, &[]);
+        assert!(capture_slots(&s).contains(&(TargetRef::Unit(0), 0)));
+        // A human (no bot) with no plan: every unit not ours.
+        s.team.orders.research = Default::default();
+        assert!(capture_targets(&s).is_empty());
+        s.view.places[0].bot = false;
+        assert_eq!(capture_targets(&s).len(), 6, "{:?}", capture_targets(&s));
     }
 
     /// Our unit drained to half is restored, unless an enemy is known near it.

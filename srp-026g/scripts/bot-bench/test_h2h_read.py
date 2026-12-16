@@ -72,6 +72,27 @@ class H2hReadTest(unittest.TestCase):
         self.assertIn("wins: 2 of 4", text)
         self.assertIn("mean -6.25 a match", text)
 
+    def test_a_team_read_pairs_one_teams_margin_across_the_arms(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            # Team 0: +40 in A, +10 in B (diff +30); -10 in A, -15 in B (diff +5); a tie in A, -10 in B (diff +10).
+            write(folder, "A-research-m1-s7.log", (100, 60))
+            write(folder, "B-research-m1-s7.log", (50, 40))
+            write(folder, "A-research-m1-s8.log", (60, 70))
+            write(folder, "B-research-m1-s8.log", (40, 55))
+            write(folder, "A-research-m2-s7.log", (30, 30))
+            write(folder, "B-research-m2-s7.log", (20, 30))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                assert h2h_read.main([str(folder), "--team", "0"]) == 0
+            text = out.getvalue()
+        self.assertIn("ab research: team 0 in both arms; 3 pairs (6 matches)", text)
+        self.assertIn("arm A: wins 1.5 of 3 (50.0 %), mean margin +10.00", text)
+        self.assertIn("arm B: wins 1 of 3 (33.3 %), mean margin -5.00", text)
+        # Diffs 30, 5, 10: mean 15, sd 13.23, z 1.96.
+        self.assertIn("mean +15.00 a match, sd 13.23, z +1.96", text)
+        self.assertIn("verdict: LEVEL", text)
+
     def test_tested_names_both_arms_on_different_teams(self) -> None:
         for bad in ("A=0", "A=0,B=0", "A=2,B=1", "C=0,B=1", "A=0,A=1"):
             with self.assertRaises(ValueError, msg=bad):

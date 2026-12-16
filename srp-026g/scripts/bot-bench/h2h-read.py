@@ -10,7 +10,10 @@ which team has the change in each arm. Every Research cell's log ends with its s
 the whole points of team 0 and team 1 when the match ended (at the goal, 100, or at its time limit). A match is the
 tested side's win when its points are more, half a win at a tie; its margin is its points minus the other's.
 
-Usage: h2h-read.py RUN_DIR --tested A=0,B=1 [--mode research]
+With --team T instead, a plain A/B whose change is for one team alone (the stand-in human's team, SRP_BENCH_HUMAN: only
+its bots have a human to play with): team T's wins and margin in each arm, and its margin's paired difference, A minus B.
+
+Usage: h2h-read.py RUN_DIR (--tested A=0,B=1 | --team T) [--mode research]
 """
 
 from __future__ import annotations
@@ -134,12 +137,43 @@ def report(cells: dict[tuple[int, int], dict[str, Match]], tested: dict[str, int
     return lines
 
 
+def report_team(cells: dict[tuple[int, int], dict[str, Match]], team: int, missing: list[str], mode: str) -> list[str]:
+    """A plain A/B read for team `team` alone: its wins and margin by arm, and the paired difference of its margin."""
+    pairs = {cell: arms for cell, arms in cells.items() if set(arms) == {"A", "B"}}
+    unpaired = len(cells) - len(pairs)
+    lines = [
+        f"ab {mode}: team {team} in both arms; {len(pairs)} pairs ({2 * len(pairs)} matches), {unpaired} unpaired, "
+        f"{len(missing)} logs with no score line"
+    ]
+    if not pairs:
+        return lines + ["verdict: NO-DATA"]
+    for arm in ("A", "B"):
+        matches = [arms[arm] for arms in pairs.values()]
+        wins = sum(match.win for match in matches)
+        margin = statistics.fmean(match.margin for match in matches)
+        lines.append(f"  arm {arm}: wins {wins:g} of {len(matches)} ({100 * wins / len(matches):.1f} %), mean margin {margin:+.2f}")
+    diffs = [arms["A"].margin - arms["B"].margin for arms in pairs.values()]
+    mean = statistics.fmean(diffs)
+    sd = statistics.stdev(diffs) if len(diffs) > 1 else 0.0
+    z = mean / (sd / math.sqrt(len(diffs))) if sd > 0 else (math.inf if mean > 0 else -math.inf if mean < 0 else 0.0)
+    lines.append(f"  margin A minus B, paired by map and seed: mean {mean:+.2f} a match, sd {sd:.2f}, z {z:+.2f}")
+    verdict = "A-BETTER" if z >= 2 else "B-BETTER" if z <= -2 else "LEVEL"
+    lines.append(f"verdict: {verdict} (|z| >= 2 on the paired difference)")
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("run_dir", type=pathlib.Path)
-    parser.add_argument("--tested", required=True, help="the team with the change in each arm, e.g. A=0,B=1")
+    which = parser.add_mutually_exclusive_group(required=True)
+    which.add_argument("--tested", help="the team with the change in each arm, e.g. A=0,B=1")
+    which.add_argument("--team", type=int, choices=(0, 1), help="a plain A/B read for this team alone")
     parser.add_argument("--mode", default="research", help="the cells' mode (default: research)")
     args = parser.parse_args(argv)
+    if args.team is not None:
+        cells, missing = read_run(args.run_dir, {"A": args.team, "B": args.team}, args.mode)
+        print("\n".join(report_team(cells, args.team, missing, args.mode)))
+        return 0
     try:
         tested = parse_tested(args.tested)
     except ValueError as error:

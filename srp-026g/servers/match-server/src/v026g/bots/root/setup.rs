@@ -113,6 +113,8 @@ impl Bots {
             #[cfg(test)]
             bench_human: None,
             #[cfg(test)]
+            bench_human_takes: crate::v026g::bots::PlayKind::Raid,
+            #[cfg(test)]
             bench_human_dial: false,
             #[cfg(test)]
             bench_enemy_lanes: tests::EnemyLanes::Off,

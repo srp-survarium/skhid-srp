@@ -126,6 +126,9 @@ Never how many enemies are inside, nor who.
 - `MatchView::research` → `research_plan::plan` (`research_plan.rs`, by the commander, `commander/research_plan.rs`):
   each unit's owner and ring, the scores and the match's time left; with the mode's points table and capture times
   (`research_rule::Params`, which every player knows), the units the team's Captures go for (`TeamOrders::research`).
+- `UnitsShown::units[..].own_inside` with the team's places (`research_plan::humans_inside`, the commander's plan
+  stage): our living humans inside each unit, as the HUD and the teammates' markers show the team's own places inside; a
+  human's unit is our capture in the plan (design 5.6).
 - `TeamKnowledge::units` → `UnitBelief::attack` (`know/units.rs`): an attack on one of our units, from the HUD's first
   world of the enemies on it (their "!", or the swords) until it shows neither or the unit is no longer ours →
   `unit_answers::answers` (`unit_answers.rs`, by the commander, `commander/unit_answers.rs`): whether the team answers
