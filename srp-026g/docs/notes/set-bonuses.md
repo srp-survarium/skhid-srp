@@ -215,20 +215,18 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
 
 ## What it shows
 
-The owner, 2026-12-07, after a first try that listed the lines right of the mask and another with a
-section on each piece's card: only a small mark of the set left of the helmet, its bonus on hover.
-No set name, no count of pieces, nothing on a piece's card, nothing for a kit short of a piece or
-in a set of no bonus.
-
-- **Lobby, the kit panel** (`KitSetBonus`, made by `LocalPlayerProfile.showWeight`): for a kit in a
-  whole set with a bonus, a mark in the room the cells leave left of the helmet (from the
-  backpack's left side to the helmet's, in the helmet's row): 0.69d0's helmet and body armour
-  slot icons, the helmet over the vest (`bitmaps/SetBonusMark.png`, 0.69d0's
-  `SrvSetItemRenderer` item frames `head` and `torso`), in the modifier icons' colour, alone (the
-  owner's pick of twelve designs: no word under it). Its tooltip is the native card of the weight
-  row's tooltips (`WeightTip`), titled "Set bonus (total)", a line a bonus: the modifier icon, the
-  property's name, the value green a gain, red a loss. The lobby scales the whole panel with the
-  screen (by width under 1.85:1, else by height), so the room is the same at every resolution.
+- **Kit panel** (2026-12-16). The badge stays beside the helmet from the first equipped
+  piece of a set that grants a bonus. The small segments under it track progress.
+  Hovering shows the inventory pictures in set order. Equipped pieces have a green
+  underline. Missing pieces appear faded. Completing a set changes preview values
+  to their active colors. Removing the last piece clears the badge and its tooltip.
+- **Mixed outfits**. `ArmourProgress.nearest` prefers the bonus set needing the
+  fewest pieces, then the one with more equipped pieces, then the first in slot
+  order. The pictures and fraction use `ArmourSet.missing`, including copies
+  and covered slots. Full-size inventory cells come from `ItemFactory.inventoryIcon`.
+  Scaleform can draw these textures directly even when reading their pixels fails.
+- **Effects**. Only `ArmourSet.whole` contributes to the stat breakdowns. The
+  preview has no effect on the kit stats, equip actions or match calculations.
 - **0.69d0** had sets as shop bundles (`st_gear_set_*_name`) with bonuses on the store's page
   (`st_set_bonus_info`, "These items provide you with the additional bonuses") and, on a piece's
   card, the set's name, a row of its pieces' slot icons (lit for a piece worn, faint for one not)
@@ -242,7 +240,7 @@ in a set of no bonus.
   `SetBonusLines`: `armour_sets::lobby_armour_sets`, `srp-lobby-tables`, movie.json `derived`).
   `scripts/set-bonuses/check.sh` (tools/check `set-bonuses`) is its Ruffle check.
 - **Site** (`web-server` `kits::set_bonus`, `stats/history.js`): a player's Equipment tab's doll
-  has the same mark in the same place (the picture served at `/stats/set-bonus.png`), its card on
+  keeps the complete-set mark left of the helmet (served at `/stats/set-bonus.png`), its card on
   hover or a tap. The wiki's equipment page has a Sets table of every set (`equipment::sets_html`):
   its name, its pieces (links to their rows) and its bonus, if any; made of the game data at request
   time.

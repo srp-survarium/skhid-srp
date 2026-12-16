@@ -39,6 +39,7 @@ pub mod offline;
 mod presets;
 mod faces;
 mod results;
+mod reticles;
 mod room_settings;
 mod skill_builds;
 
@@ -210,6 +211,8 @@ const MIGRATIONS: &[&str] = &[
     // 37: those matches counted in the totals' matches of the humans who
     // fought each other in them (`history`).
     history::MIXED_MATCHES_MIGRATION,
+    // 38: the reticle each account chose for each of its scope items (`reticles`).
+    reticles::MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -764,6 +767,7 @@ impl GameRepository for SqliteGameRepository {
                         item_names: Default::default(),
                         loadout_names: Default::default(),
                         offline_cutoff: None,
+                        reticles: Default::default(),
                     },
                 ))
             })?;
@@ -905,6 +909,13 @@ impl GameRepository for SqliteGameRepository {
                 })?;
                 account.quest_cooldowns = rows.collect::<Result<_, _>>()?;
             }
+            // After the inventory: a choice is held against its item's scope lists.
+            account.reticles = reticles::load(
+                &transaction,
+                account_id,
+                &account.inventory,
+                survarium::v026g::reticles::Reticles::shared(),
+            )?;
         }
         transaction.commit()?;
         Ok(accounts)
@@ -1073,6 +1084,7 @@ fn write_account(
     item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
     item_names::save_loadouts(transaction, account_id, &account.loadout_names)?;
     offline::save(transaction, account_id, account.offline_cutoff)?;
+    reticles::save(transaction, account_id, &account.reticles)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)

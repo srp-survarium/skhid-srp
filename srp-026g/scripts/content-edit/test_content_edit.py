@@ -228,6 +228,21 @@ class MapEditorEdits(unittest.TestCase):
         now = {p: (t, v) for p, t, v in ce.walk(data) if p.startswith(('/damage_protection', '/activity_time_sec'))}
         self.assertEqual(now, was)
 
+    def test_add_value_indexed_takes_lists_as_indexed_tables(self):
+        """A scope's data/srp_reticle (scope-reticles-1): with "indexed", a list is an indexed table (of
+        named tables, of floats), including the colour triples."""
+        data = fixture()
+        reticle = {'patterns': [{'name': 'dot', 'model': 'weapons/reticles_069/dot'}], 'sizes': [1.0, 0.8, 0.6, 0.4],
+                 'colours': [{'name': 'red', 'rgb': [1.0, 0.0, 0.0]}]}
+        ce.add_value(data, '', 'srp_reticle', ce.as_table(reticle))
+        rows = {p: (t, v) for p, t, v in ce.walk(data)}
+        self.assertEqual(rows['/srp_reticle/sizes'][0], ce.T_INDEXED)
+        self.assertEqual(ce.rec(data, ce.find(data, 'srp_reticle/sizes'))[4], 4)
+        self.assertTrue(ce.same(value(data, 'srp_reticle/sizes[1]'), 0.8))
+        self.assertEqual(value(data, 'srp_reticle/patterns[0]/model'), 'weapons/reticles_069/dot')
+        self.assertEqual(rows['/srp_reticle/colours[0]/rgb'][0], ce.T_INDEXED)
+        self.assertEqual(value(data, 'srp_reticle/colours[0]/rgb[0]'), 1.0)
+
     def test_modifier_retarget_by_its_path(self):
         """A modification's modifiers differ only in their `path`: `where` takes a path in the entry."""
         def modifier(key):

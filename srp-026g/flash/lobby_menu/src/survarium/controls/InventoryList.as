@@ -41,6 +41,8 @@ package survarium.controls
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
+   import survarium.upgrade.ReticleChoice;
+   import survarium.upgrade.ReticlePanel;
    import survarium.interfaces.IAmmoShare;
    import survarium.interfaces.IInventoryItemFactory;
    import survarium.interfaces.IInventoryItemRenderer;
@@ -1239,6 +1241,15 @@ package survarium.controls
             itemData.upgrades = [{id:9003}];
          }
          item.upgrades = itemData.upgrades;
+         if(itemData.srp_second_item != undefined)
+         {
+            item.secondSightItem = uint(itemData.srp_second_item);
+         }
+         if(itemData.srp_reticle != undefined)
+         {
+            item.reticle = ReticleChoice.parse(itemData.srp_reticle);
+            this.refreshReticle();
+         }
          if((item.upgrades))
          {
             l = (item.upgrades.length);
@@ -1379,6 +1390,7 @@ package survarium.controls
       {
          trace("setupInventoryData",p.length);
          _inventoryItems = p;
+         _reticleOffers = {};
          PlayerInfo.setVoucherCount(PlayerInfo.getVoucherDictId(VoucherType.DROP_CARD),0,VoucherType.DROP_CARD,0);
          this.addFakeItems(this._inventoryItems);
          if((this._ammoItems))
@@ -1437,6 +1449,16 @@ package survarium.controls
             }
             item.upgrades = itemData.upgrades;
             item.name = ownName(item);
+            item.secondSightItem = uint(itemData.srp_second_item);
+            // the exe gives a collimator scope its reticle (srp_reticle) with every inventory
+            item.reticle = ReticleChoice.parse(itemData.srp_reticle);
+            if(itemData.srp_reticle_offers is Array)
+            {
+               for each(var offer:Object in itemData.srp_reticle_offers)
+               {
+                  _reticleOffers[uint(offer.dictId)] = ReticleChoice.parse(offer);
+               }
+            }
             this._inventoryItems[i] = item;
             trace("ItemCreated::",item.itemId);
             if((this._cardItem))
@@ -1466,6 +1488,7 @@ package survarium.controls
          }
          _cardItem = null;
          _inventoryItemsDict = tempDictionary;
+         this.refreshReticle();
          _entries = entries;
          var pp:ILocalPlayerProfile = parent["player_profile"];
          pp.handleUnresolvedItems();
@@ -2136,6 +2159,7 @@ package survarium.controls
       
       override protected function onNewIndex(e:ListEvent) : void
       {
+         if(this.editingReticle) return;
          if(e.index != -1)
          {
             this.showChosen(e.itemData as ItemData);
@@ -2314,6 +2338,119 @@ package survarium.controls
       {
          var owned:Boolean = item.descriptor <= ItemPlace.INVENTORY && this.owns(item.itemId);
          return owned ? this._inventoryItemsDict[item.itemId] : item;
+      }
+
+      private var _reticleEditor:ReticlePanel;
+      private var _reticleOffers:Object = {};
+
+      public function get editingReticle() : Boolean
+      {
+         return this._reticleEditor != null && this._reticleEditor.current != null;
+      }
+
+      // Resolve both entry points against the account. A shop entry or a bundle can share an
+      // inventory id, and an item can disappear between a menu opening and its click.
+      public function editReticle(item:ItemData) : void
+      {
+         if(this.editingReticle && this.reticleOffer(item))
+         {
+            dispatchEvent(new Event(HIDE_ITEM_HINT));
+            this._reticleEditor.choose(item);
+            return;
+         }
+         if(!item || item.descriptor > ItemPlace.INVENTORY || !item.reticle || !this.owns(item.itemId))
+         {
+            return;
+         }
+         var owned:ItemData = this._inventoryItemsDict[item.itemId];
+         if(!owned.enabled || !owned.reticle || owned.dictId != item.dictId || Guesses.guessedId(owned.itemId))
+         {
+            return;
+         }
+         dispatchEvent(new Event(HIDE_ITEM_HINT));
+         if(!this._reticleEditor)
+         {
+            this._reticleEditor = new ReticlePanel();
+         }
+         if(this.editingReticle)
+         {
+            this._reticleEditor.choose(owned);
+            return;
+         }
+         this._reticleEditor.open(this,owned);
+      }
+
+      // A9 supplies the models with editable marks, the shop supplies availability
+      // and silver prices. A shop ID must never resolve to an owned copy.
+      public function reticleOffer(item:ItemData) : ReticleChoice
+      {
+         if(!item || item.descriptor != ItemPlace.SHOP || !_reticleOffers[item.dictId] ||
+            item.rank || !item.cost || !this.buyable(item)) return null;
+         return _reticleOffers[item.dictId] as ReticleChoice;
+      }
+
+      // Keep owned copies together, then show one unlocked offer per missing model.
+      public function reticleItems() : DataProvider
+      {
+         var items:Array = [];
+         for each(var item:ItemData in this._inventoryItems)
+         {
+            if(item && item.enabled && item.reticle && !Guesses.guessedId(item.itemId) && this._inventoryItemsDict[item.itemId] === item)
+            {
+               items.push(item);
+            }
+         }
+         items.sortOn(["dictId","itemId"],Array.NUMERIC);
+         var seen:Object = {};
+         for each(item in items) seen[item.dictId] = true;
+         var available:Array = [];
+         for each(item in this._shopItems)
+         {
+            if(item && !seen[item.dictId] && this.reticleOffer(item))
+            {
+               available.push(item);
+               seen[item.dictId] = true;
+            }
+         }
+         available.sortOn("dictId",Array.NUMERIC);
+         return new DataProvider(items.concat(available));
+      }
+
+      // A purchase or sale can change the list behind the editor. Rebuild
+      // from the live inventory with the original weapon and filters.
+      public function resumeInventory() : void
+      {
+         this.filterItems(this._filterItems);
+      }
+
+      private function refreshReticle() : void
+      {
+         if(!this.editingReticle)
+         {
+            return;
+         }
+         var item:ItemData = this._reticleEditor.current;
+         if(item.descriptor == ItemPlace.SHOP)
+         {
+            // The server replaces an offer with a real copy after purchase.
+            for each(var owned:ItemData in this._inventoryItems)
+            {
+               if(owned && owned.dictId == item.dictId && owned.reticle && !Guesses.guessedId(owned.itemId))
+               {
+                  this.editReticle(owned);
+                  return;
+               }
+            }
+            if(this.reticleOffer(item)) this._reticleEditor.refresh();
+            else this._reticleEditor.close();
+            return;
+         }
+         if(this._inventoryItemsDict[item.itemId] !== item || !item.reticle)
+         {
+            this._reticleEditor.close();
+            return;
+         }
+         this._reticleEditor.refresh();
       }
 
       protected function upgradeItem(e:Event = null) : void
@@ -2741,6 +2878,7 @@ package survarium.controls
       
       private function onLocal(value:*) : void
       {
+         this.refreshReticle();
          this.checkboxCompareItems.label = LocalizationData.getName("checkbox_compare_items");
          this.checkboxCompareItems.tooltipRendererName = "SrvProfileTipRenderer";
          this.checkboxCompareItems.tipData = {name:LocalizationData.getName("checkbox_compare_items_hint")};
@@ -2886,7 +3024,7 @@ package survarium.controls
       // window keys then do nothing, as their letters are the search's).
       public function takesTyping() : Boolean
       {
-         if(this._searchBox == null || !visible || stage == null)
+         if(this._searchBox == null || !visible || stage == null || this.editingReticle)
          {
             return false;
          }
@@ -3837,7 +3975,7 @@ package survarium.controls
       private function onItemDoubleClick(e:ListEvent) : void
       {
          trace("onItemDoubleClick::DOUBLE_CLICK");
-         if(itemsTileList.enabled == false)
+         if(this.editingReticle || itemsTileList.enabled == false)
          {
             return;
          }
@@ -3960,6 +4098,18 @@ package survarium.controls
             return;
          }
          var itemData:ItemData = activeItem.data as ItemData;
+         if(this.editingReticle)
+         {
+            if(this.reticleOffer(itemData as ItemData))
+            {
+               this.showWindowMenu(itemData,null,null,this._reticleEditor);
+            }
+            else if(itemData && itemData.descriptor <= ItemPlace.INVENTORY && itemData.reticle && this.owns(itemData.itemId))
+            {
+               this.showWindowMenu(this.getInventoryItem(itemData.itemId),null,null,this._reticleEditor);
+            }
+            return;
+         }
          var options:Array;
          var itemAvailable:Boolean;
          var owned:Boolean;
@@ -3975,7 +4125,7 @@ package survarium.controls
          var upgrade:UpgradeWindow = this.findUpgradeWindow();
          if(craft != null || upgrade != null)
          {
-            this.showWindowMenu(activeItem,craft,upgrade);
+            this.showWindowMenu(itemData,craft,upgrade);
             return;
          }
          if(this._inventoryLocked)
@@ -4035,11 +4185,11 @@ package survarium.controls
                         }
                      }
                   }
-                  if(owned && rerollable)
+                  if(owned && (rerollable || itemData.reticle != null))
                   {
                      options.push({
                         name:LocalizationData.getName("btn_reroll_label"),
-                        click_function:this.upgradeItem
+                        click_function:itemData.reticle ? function(e:* = null):void { editReticle(itemData as ItemData); } : this.upgradeItem
                      });
                   }
                   if(owned && this.isUpgradeable(itemData))
@@ -4305,6 +4455,7 @@ package survarium.controls
             var isWeapon:Boolean = options.weapons == WeaponHands.ALL || ItemFactory.getCategory(value.category) != SuperCategory.WEAPONS || (value.oneHanded && options.weapons == WeaponHands.ONE_HANDED || value.oneHanded == false && options.weapons == WeaponHands.TWO_HANDED);
             return (options.allTraders || isSeller(value,value.factionId)) && isWeapon && (isStacked(value)) && (!options.onlyEnabled || (isEnabled(value))) && !leftOutAsOwned(value) && UpgradeWindow.listsItem(value);
          }
+         if(this.editingReticle) return;
          var leftOutAsOwned:Function = this.hiddenAsOwned;
          if((this._filterItems))
          {
@@ -4488,16 +4639,35 @@ package survarium.controls
       // locks the list. While it is open, the right-click menu has Buy and
       // Sell only, by the list's own rules for them; nothing else (no
       // Upgrade). Locked otherwise: no menu.
-      private function showWindowMenu(activeItem:DragSlot, craft:MessageCraftItem, upgrade:UpgradeWindow) : void
+      // Fixed slots carry a display copy. Resolve the real account item before offering
+      // Buy so the regular price dialog gets the correct model even on an unselected slot.
+      public function showAttachmentMenu(item:ItemData, upgrade:UpgradeWindow) : void
       {
-         var item:Object = activeItem.data;
+         if(item && this.owns(item.itemId))
+         {
+            this.showWindowMenu(this.getInventoryItem(item.itemId),null,upgrade);
+         }
+      }
+
+      private function showWindowMenu(item:Object, craft:MessageCraftItem, upgrade:UpgradeWindow, picker:ReticlePanel = null) : void
+      {
          if(item == null || !(item.enabled || this.buyable(item)))
          {
             return;
          }
          var owned:Boolean = item.descriptor <= ItemPlace.INVENTORY;
-         var held:Boolean = craft != null ? craft.holds(item.itemId) : item.itemId == upgrade.getItemId();
+         var held:Boolean = craft != null ? craft.holds(item.itemId) : upgrade != null && item.itemId == upgrade.getItemId();
          var options:Array = [];
+         if((picker || upgrade) && owned && item.reticle && item.enabled && this.owns(item.itemId))
+         {
+            options.push({
+               name:LocalizationData.getName("btn_reroll_label"),
+               click_function:function(e:* = null):void
+               {
+                  editReticle(item as ItemData);
+               }
+            });
+         }
          // As the menu's own: Buy for an owned item (the one the window
          // works on too), a stack or an item of no rarity. Sell for every
          // owned item, the window's own too, unless it is the account's last
@@ -4509,11 +4679,12 @@ package survarium.controls
                name:LocalizationData.getName("buy"),
                click_function:function(e:* = null):void
                {
-                  buyFromCraftMenu(item);
+                  if(picker && !owned) picker.buy(item as ItemData);
+                  else buyFromCraftMenu(item);
                }
             });
          }
-         if(owned && !this.isShop && (item.isStack || this.ownedCopies(item.dictId) > 1))
+         if(owned && (picker || (!this.isShop && (item.isStack || this.ownedCopies(item.dictId) > 1))))
          {
             options.push({
                name:LocalizationData.getName("sell"),
@@ -4536,7 +4707,7 @@ package survarium.controls
          }
          if(options.length > 0)
          {
-            SrvContextMenu.show(options,0,0,craft != null ? craft : upgrade);
+            SrvContextMenu.show(options,0,0,picker ? picker : (craft != null ? craft : upgrade));
          }
       }
 

@@ -54,3 +54,74 @@ pub fn intern(thread: &Thread, name: &CStr) -> Option<&'static CStr> {
     })
     .map(name_at)
 }
+
+/// A separate budget for model names from lobby messages. Keep slots
+/// stable across inventory refreshes, as the engine retains their names.
+pub struct NamePool<const N: usize, const LEN: usize> {
+    count: Lock<usize>,
+    slots: [[AtomicU8; LEN]; N],
+}
+
+impl<const N: usize, const LEN: usize> NamePool<N, LEN> {
+    pub const fn new() -> Self {
+        Self { count: Lock::new(0), slots: [const { [const { AtomicU8::new(0) }; LEN] }; N] }
+    }
+
+    /// The caller holds the lock and only passes a published index.
+    fn slot(&'static self, index: usize) -> Option<&'static CStr> {
+        let bytes = self.slots.get(index)?;
+        // SAFETY: as for name_at, a published slot belongs to the static pool
+        // and never changes. Its zero-initialised terminator stays in place.
+        unsafe { super::ui::c_string(bytes.as_ptr().cast(), LEN) }
+    }
+
+    /// Keep a name once. Reject embedded zeros and names that cannot fit.
+    pub fn intern(&'static self, text: &[u8]) -> Option<&'static CStr> {
+        if text.len() >= LEN || text.contains(&0) {
+            return None;
+        }
+        self.count.with_current(|count| {
+            for index in 0..*count {
+                let name = self.slot(index)?;
+                if name.to_bytes() == text {
+                    return Some(name);
+                }
+            }
+            let index = *count;
+            let slot = self.slots.get(index)?;
+            for (dest, &byte) in slot.iter().zip(text) {
+                dest.store(byte, Ordering::Relaxed);
+            }
+            *count += 1;
+            self.slot(index)
+        })
+    }
+}
+
+impl<const N: usize, const LEN: usize> Default for NamePool<N, LEN> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NamePool;
+
+    #[test]
+    fn an_entry_is_kept_once_and_never_moves() {
+        static POOL: NamePool<2, 8> = NamePool::new();
+        let dot = POOL.intern(b"dot").unwrap();
+        assert_eq!(dot.to_bytes(), b"dot");
+        let again = POOL.intern(b"dot").unwrap();
+        assert!(core::ptr::eq(dot, again));
+        let ring = POOL.intern(b"ring").unwrap();
+        assert_eq!(ring.to_bytes(), b"ring");
+        // full, too long, a zero inside
+        assert_eq!(POOL.intern(b"cross"), None);
+        assert_eq!(POOL.intern(b"dot").map(|name| name.as_ptr()), Some(dot.as_ptr()));
+        assert_eq!(POOL.intern(b"12345678"), None);
+        assert_eq!(POOL.intern(b"a\0b"), None);
+        assert_eq!(dot.to_bytes(), b"dot");
+    }
+}

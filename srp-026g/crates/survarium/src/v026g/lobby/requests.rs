@@ -238,6 +238,8 @@ pub enum ClientMessage {
         a: u32,
         value: u64,
     },
+    /// `46 0E`: one cosmetic change for a single match.
+    MatchReticle { seed: u32, mark: weapon_pickup::reticle::Mark },
     /// `46 06`.
     OpenReroll { item_id: u32 },
     /// `46 07`: change a modification. Its last byte, the stock window's
@@ -428,6 +430,7 @@ pub enum ParseError {
     InvalidComment { kind: u8, reason: u8 },
     /// A loadout rename (`46 0D`) of a number that is no loadout.
     NoSuchLoadout(u32),
+    InvalidMatchReticle,
     /// The body ends inside a field.
     Truncated { id: u8 },
     /// The message was read whole and bytes are left. Nothing in the notes
@@ -449,6 +452,7 @@ impl fmt::Display for ParseError {
             Self::InvalidComment { kind, reason } => {
                 write!(f, "invalid player comment {kind}/{reason}")
             }
+            Self::InvalidMatchReticle => write!(f, "invalid match reticle slot or sight"),
             Self::NoSuchLoadout(number) => write!(f, "loadout {number} does not exist"),
             Self::Truncated { id } => write!(f, "lobby message {id:#04X} is cut short"),
             Self::Trailing { extra, .. } => write!(f, "{extra} bytes after a lobby message"),
@@ -766,6 +770,13 @@ fn parse_inventory(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             item_id: r.u32()?,
             name: r.str()?,
         },
+        weapon_pickup::reticle::SHARE => {
+            use weapon_pickup::reticle::Mark;
+            M::MatchReticle {
+                seed: r.u32()?,
+                mark: Mark::decode(r.take(Mark::BYTES)?).ok_or(ParseError::InvalidMatchReticle)?,
+            }
+        }
         0x0D => {
             let number = r.u32()?;
             M::RenameLoadout {

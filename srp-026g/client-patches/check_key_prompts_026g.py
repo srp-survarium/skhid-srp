@@ -27,6 +27,7 @@ from pathlib import Path
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32
 from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_ESP, UC_X86_REG_EIP
 import patch_026g as base
+from localization_026g import VALUE
 
 TRANSLATE, EXPAND_JNE, EXPAND_NAME = 0x1FF0F0, 0x1FF037, 0x1FF0AB
 SECTION = 0x9FC84C                                 # the dictionary's name translate_text looks up
@@ -35,8 +36,9 @@ KEYS, KEY_STRIDE = 0xA74FA0, 0x88
 HEAP, STACK = 0x30000000, 0x30200000
 GAME, OWNER, ROOT, NODES, STRINGS, BINDER, OUT = (HEAP + i * 0x10000 for i in range(7))
 SENTINEL = 0x30300000
-BINDINGS = 0x60
+BINDINGS = 0x66
 DICTIONARY = {
+    b"st_reticle": b"- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}",
     b"st_pick": b"Pick up ({USE})", b"st_lower": b"Use: {use}", b"st_sight": b"Switch ({SCOPE_NEXT})",
     b"st_ui": b"Controls: {HIDE_INTERFACE}", b"st_unknown": b"for {s} s", b"st_braces": b"{{x}",
     b"st_fire": b"Fire ({WPN_FIRE})", b"st_srp_key_unbound": b"unbound",
@@ -53,6 +55,9 @@ class Game:
         u.mem_map(HEAP, 0x80000)
         u.mem_map(STACK, 0x10000)
         u.mem_map(SENTINEL, 0x1000)
+        # Unbound Use consults the hold map, whose Rust lock needs GetCurrentThreadId.
+        self.word(0x870118, SENTINEL + 0x100)
+        u.mem_write(SENTINEL + 0x100, bytes.fromhex("b8 01 00 00 00 c3"))
         self.text = STRINGS
         section = bytes(u.mem_read(SECTION, 64)).split(b"\0")[0]
         # binary_config nodes as check_match_stat_map_026g.py makes them: 24 bytes, +0 children (a
@@ -128,6 +133,7 @@ def placeholders(catalog):
     for path in sorted(Path(catalog).glob("*.tsv")):
         for line in path.read_text(encoding="utf-8").splitlines()[1:]:
             key, _, text = line.partition("\t")
+            text = VALUE.sub("", text)  # numeric values are expanded by the content build
             for name in re.findall(r"(?<!\{)\{([^{}]+)\}", text):
                 found.setdefault(name, f"{path.stem}:{key}")
     return found
@@ -169,6 +175,11 @@ def checks(original, built):
         game.bind("use")
     assert isinstance(stock.translate(b"st_pick"), int), "the original translates NULL for an unbound {USE}"
     assert fixed.translate(b"st_pick") == "Pick up (unbound)"
+    fixed.bind("reticle_brighter", "kF")
+    fixed.bind("reticle_dimmer", "kE")
+    assert fixed.translate(b"st_reticle") == "- E    + F"
+    fixed.bind("reticle_dimmer")
+    assert fixed.translate(b"st_reticle") == "- unbound    + F"
     fixed.bind("scope_next")
     assert fixed.translate(b"st_sight") == "Switch (unbound)"
     # A text with no dictionary entry is its key, expanded the same.

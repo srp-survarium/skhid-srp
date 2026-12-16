@@ -782,6 +782,8 @@ package
             failures.push("in squad: the top bar: " + err);
             return;
          }
+         if(panel.right_corner.btnShowDailyMessage.visible)
+            failures.push("daily progress strip still visible");
          var btn:* = panel.playBtn;
          btn.label = "PLAY";
          btn.validateNow();
@@ -1199,7 +1201,6 @@ package
             var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
             var lobby:Object = loader.content;
             lobby.squadList = new (domain.getDefinition("survarium.friends.SquadList") as Class)();
-            lobby.questList = new (domain.getDefinition("survarium.quest.QuestList") as Class)();
             lobby.chat = null;
             var room:Sprite = new Sprite();
             var history:Sprite = new Sprite();
@@ -1208,8 +1209,9 @@ package
             for(var i:int = 0; i < 3; i++)
             {
                lobby.addChild(lobby.squadList);
-               lobby.addChild(lobby.questList);
                lobby.layerRoomsWindow(room);
+               if(lobby.getChildIndex(lobby.squadList) >= lobby.getChildIndex(room))
+                  failures.push("Squad covered the room");
                if(lobby.getChildIndex(history) <= lobby.getChildIndex(room))
                   failures.push("History opened last was covered by a room frame");
             }

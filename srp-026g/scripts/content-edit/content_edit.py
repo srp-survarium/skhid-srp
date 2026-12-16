@@ -62,6 +62,10 @@ Edits (edits.json):
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
+  "derive_tactical_reload": [{"file", "frames", "cut", "blend", "hands_sha256", "item_sha256"}]
+                    a one-clip reload in retime_reload: keep the empty clip and derive the tactical
+                    hands and item from it. Replace the frames between the two cut points with a
+                    smooth return lasting blend frames, dropping the sounds of the removed motion.
   "reload_commit":  [{"files" (glob)}]               each item reload clip of a magazine reload
                     (state 303, 311, 314) gets the `reload_commit` channel: one knot, domain 1, at
                     the clip's own seat sound (reload_seat: the last sound event of a magazine,
@@ -87,6 +91,7 @@ Edits (edits.json):
                     numbers: a float2..float4, as a position), or an object (a named table of
                     those); a file that has the key already is refused. With "vectors": true, a
                     list of any other kind is an indexed table (of tables, say), as append_entry's.
+                    With "indexed": true every list is an indexed table, including numeric lists.
                     "copy_of": {"file", "path"} in place of "value": that config's value, as the
                     rows above leave it, whole (its tables and types); declare the file in _inputs
   "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
@@ -2638,6 +2643,34 @@ def _general_segments(knots, points):
     return out
 
 
+def _split_segments(segs, s):
+    """Split a piecewise cubic at s, preserving both halves in the original time domain."""
+    before, after = [], []
+    for a, b, P in segs:
+        if b <= s:
+            before.append((a, b, P))
+        elif a >= s:
+            after.append((a, b, P))
+        else:  # de Casteljau at s
+            u = (s - a) / (b - a)
+            lerp = lambda x, y: x + (y - x) * u
+            p01, p12, p23 = lerp(P[0], P[1]), lerp(P[1], P[2]), lerp(P[2], P[3])
+            p012, p123 = lerp(p01, p12), lerp(p12, p23)
+            mid = lerp(p012, p123)
+            before.append((a, s, [P[0], p01, p012, mid]))
+            after.append((s, b, [mid, p123, p23, P[3]]))
+    return before, after
+
+
+def _bezier_track(segments, unused):
+    """The game's knot and point arrays for contiguous cubic Bezier segments."""
+    knots, points = [segments[0][0]] * 4, [segments[0][2][0]]
+    for i, (_, end, P) in enumerate(segments):
+        points += P[1:]
+        knots += [end] * (3 if i < len(segments) - 1 else 1)
+    return knots, points + [unused]
+
+
 def _rotate_track(knots, points, s, length, root):
     """One track started at `s` (0 < s < length); `root`: a root translation, its value re-based so that
     the loop's travel is kept. Returns (knots, points, the old loop seam's mismatch)."""
@@ -2646,31 +2679,98 @@ def _rotate_track(knots, points, s, length, root):
     segs = _bezier_segments(knots, points) or _general_segments(knots, points)
     if not segs or segs[0][0] != 0 or segs[-1][1] != length:
         raise ValueError('rotate_clip: a track does not span the clip (0..%g)' % length)
-    head, tail = [], []  # the old [s, end] first, then the old [0, s]
-    for a, b, P in segs:
-        if b <= s:
-            tail.append((a, b, P))
-        elif a >= s:
-            head.append((a, b, P))
-        else:  # de Casteljau at s
-            u = (s - a) / (b - a)
-            lerp = lambda x, y: x + (y - x) * u
-            p01, p12, p23 = lerp(P[0], P[1]), lerp(P[1], P[2]), lerp(P[2], P[3])
-            p012, p123 = lerp(p01, p12), lerp(p12, p23)
-            mid = lerp(p012, p123)
-            tail.append((a, s, [P[0], p01, p012, mid]))
-            head.append((s, b, [mid, p123, p23, P[3]]))
+    tail, head = _split_segments(segs, s)
     f0, fs, fl = segs[0][2][0], head[0][2][0], segs[-1][2][3]
     lift_head, lift_tail = (f0 - fs, fl - fs) if root else (0.0, 0.0)
     new = [(a - s, b - s, [p + lift_head for p in P]) for a, b, P in head] \
         + [(a + length - s, b + length - s, [p + lift_tail for p in P]) for a, b, P in tail]
     seam = abs((fl + lift_head) - (f0 + lift_tail))
-    out_k, out_p = [new[0][0]] * 4, [new[0][2][0]]
-    for i, (a, b, P) in enumerate(new):
-        out_p += P[1:]
-        out_k += [b] * (3 if i < len(new) - 1 else 1)
-    out_p.append(points[-1])  # the unused last point, as it was
-    return out_k, out_p, seam
+    return (*_bezier_track(new, points[-1]), seam)
+
+
+def tactical_clip(source, frames, cut, blend):
+    """Keep the original motion either side of the cut and match both poses and velocities at the joins."""
+    start, heads, tracks, channels, _ = clip_parse(source)
+    leave, resume = cut
+    skip = resume - leave - blend
+    if not (0 < leave < resume < frames and 0 < blend < resume - leave):
+        raise ValueError('invalid tactical reload cut')
+    curves = []
+    for knots, points in _spline_tracks(tracks):
+        segs = _bezier_segments(knots, points) or _general_segments(knots, points)
+        if not segs or segs[0][0] != 0 or segs[-1][1] != frames:
+            raise ValueError('tactical reload: hands and item must span the same frames')
+        before, rest = _split_segments(segs, leave)
+        _, after = _split_segments(rest, resume)
+        a, _, left = before[-1]
+        _, b, right = after[0]
+        # A cubic's end velocity is three times the last control edge divided by its duration.
+        p = left[3] + (left[3] - left[2]) * blend / (leave - a)
+        q = right[0] - (right[1] - right[0]) * blend / (b - resume)
+        bridge = (leave, leave + blend, [left[3], p, q, right[0]])
+        shifted = [(a - skip, b - skip, P) for a, b, P in after]
+        curves.append(_bezier_track(before + [bridge] + shifted, points[-1]))
+
+    for i, channel in enumerate(channels):
+        knots = channel['knots']
+        if channel['type'] != 2 or len(knots) != len(channel['domains']):
+            raise ValueError('tactical reload: expected point events')
+        if channel['name'] == 'sound_events':
+            # Domain 255 plays the next sound. Only a suffix can be removed without reindexing.
+            count = sum(t <= leave for t in knots)
+            if not count or any(t >= resume for t in knots):
+                raise ValueError('tactical reload: expected only trailing sounds in the cut')
+            channel['knots'] = knots[:count]
+            channel['domains'] = channel['domains'][:count]
+            heads[i] = heads[i][:8] + struct.pack('<HB', count, count) + heads[i][11:]
+        else:
+            if any(leave < t < resume for t in knots):
+                raise ValueError('tactical reload: cut would drop ' + channel['name'])
+            channel['knots'] = [t - skip if t >= resume else t for t in knots]
+    return clip_bytes(start, heads, _spline_bytes(curves), channels, [])
+
+
+def derive_tactical_reload(config, spec, read_asset):
+    """Give a state-303 reload a shorter option. State 314 normalizes both clips by the first
+    hands clip, so scale just the new pair to the authored ratio and keep the empty assets intact."""
+    tactical = value_of(config, find(config, 'parameters/reload_time'))
+    empty = value_of(config, find(config, 'parameters/reload_empty_time'))
+    if not 0 < tactical < empty or not math.isfinite(empty):
+        raise ValueError('expected a shorter tactical reload and a finite empty reload')
+    set_number(config, 'states/reload/state_type', 303, 314)
+    written = ['/states/reload/state_type']
+    assets = {}
+    for key, count, digest in [('user_animations', 4, 'hands_sha256'), ('animations', 1, 'item_sha256')]:
+        path = 'states/reload/' + key
+        names = items_of(config, path)
+        if len(names) != count or len(set(names)) != 1 or not names[0].startswith('resources/animations/'):
+            raise ValueError(f'{path}: expected one common reload clip')
+        source = names[0].removeprefix('resources/')
+        target = source + '_tactic'
+        original = read_asset(source + '.b-spline')
+        if hashlib.sha256(original).hexdigest() != spec[digest]:
+            raise ValueError('tactical reload: source changed at ' + source)
+        clip = tactical_clip(original, spec['frames'], spec['cut'], spec['blend'])
+        scale = (spec['frames'] * tactical / empty) / clip_end(clip_parse(clip)[2])
+        assets[target + '.b-spline'] = retime_clip(clip, scale)
+        assets[target + '.bones_names'] = read_asset(source + '.bones_names')
+        off = find(config, path)
+        _, name, crc, kind, _ = rec(config, off)
+        pair = ['resources/' + target, names[0]]
+        data, _, _, _, size = REC.unpack(value_record(config, 0, '', as_table(pair * count)))
+        REC.pack_into(config, off, data, name, crc, kind, size)
+        written.extend(f'/{path}[{i}]' for i in range(count))
+
+    def read(path):
+        return assets[path] if path in assets else read_asset(path)
+
+    ratio = reload_clip_ratio(config, read)
+    if not math.isclose(ratio, empty / tactical, rel_tol=1e-6):
+        raise ValueError('tactical reload did not reproduce the explicit durations')
+    reload_commit_seats(config, read)
+    # The stats table saw a single clip. Add the ratio in its usual place on the card.
+    written.extend(write_card(config, {162: format(ratio, '.9g')}, WEAPON_CARD_ORDER) or [])
+    return assets, written
 
 
 def _knots_kept(carried, frames, length):
@@ -3299,7 +3399,9 @@ def main():
             source = bufs[q] if q in bufs else bytearray(open(files[q], 'rb').read())
             value = subtree(source, find(source, e['copy_of']['path']))
         else:
-            value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
+            value = e['value']
+            if e.get('vectors') or e.get('indexed'):
+                value = as_table(value, vectors=e.get('vectors', False))
         for p in e['files']:
             add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''
@@ -3366,14 +3468,23 @@ def main():
         print('sort %s by %s: %d of %d entries moved' % (e['list'], e['key'],
                                                           sum(new != old for old, new in enumerate(moved)), len(moved)))
     clips = {}  # animation clips: not configs, so add_event_channel reads them back itself
+    derive = {e['file']: e for e in edits.get('derive_tactical_reload', [])}
     for e in edits.get('retime_reload', []):
         paths = sorted(fnmatch.filter(files, e['files']))
         if not paths:
             raise ValueError('retime_reload: no matching weapons')
         for p in paths:
             b = bytearray(open(files[p], 'rb').read())
-            assets, written = retime_reload(b, os.path.basename(p).removesuffix('.options'),
-                                           lambda path: open(files[path], 'rb').read())
+            read_asset = lambda path: Path(files[path]).read_bytes()
+            if p in derive:
+                assets, written = derive_tactical_reload(b, derive.pop(p), read_asset)
+                for lst, count in (('states/reload/user_animations', 4), ('states/reload/animations', 1),
+                                   ('ui_desc/props_list', 1)):
+                    end = len(children(b, find(b, lst)))
+                    grown.setdefault(p, {})['/' + lst] = count
+                    added.setdefault(p, []).extend(f'/{lst}[{i}]' for i in range(end - count, end))
+            else:
+                assets, written = retime_reload(b, os.path.basename(p).removesuffix('.options'), read_asset)
             if not assets:
                 continue
             if p in bufs or set(assets) & (set(files) | set(clips)):
@@ -3382,6 +3493,8 @@ def main():
             allowed.setdefault(p, set()).update(written)
             clips.update(assets)
             print('retimed reload %s: %d private animation resources' % (p, len(assets)))
+    if derive:
+        raise ValueError('derive_tactical_reload outside retime_reload: ' + ', '.join(derive))
     for e in edits.get('reload_commit', []):
         paths = sorted(fnmatch.filter(files, e['files']))
         if not paths:

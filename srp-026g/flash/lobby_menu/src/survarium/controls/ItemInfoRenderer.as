@@ -6,6 +6,7 @@ package survarium.controls
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.geom.Rectangle;
    import flash.text.StyleSheet;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
@@ -30,6 +31,8 @@ package survarium.controls
    import survarium.data.LocalizationData;
    import survarium.upgrade.UpgradeWindow;
    import survarium.upgrade.SightPlace;
+   import survarium.upgrade.ReticleChoice;
+   import survarium.upgrade.ReticlePreview;
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemPlace;
@@ -364,6 +367,37 @@ package survarium.controls
          this.textFieldStatus.visible = show;
       }
       
+      // A badge beside each fitted sight on the floating weapon card. Locate the
+      // second row after wrapping the first, which can span several translated lines.
+      private function showReticles(item:ItemData) : void
+      {
+         var scope:ItemData = item && item.isWeapon ? UpgradeWindow.attachedScope(item) as ItemData : item;
+         var second:ItemData = item && item.isWeapon ? UpgradeWindow.attachedIn(item,CosmeticSlot.SECOND_SIGHT) as ItemData : null;
+         var mainChoice:ReticleChoice = scope && scope.descriptor <= ItemPlace.INVENTORY ? scope.reticle : null;
+         var secondChoice:ReticleChoice = second ? second.reticle : null;
+         var field:TextField = textFieldDescription;
+         // The label's visual centre is 10.5 units below the field top.
+         // Keep that baseline independent of the badge diameter.
+         var centre:Number = field.visible ? field.y + 10.5 : 44;
+         var next:Number = centre;
+         if(mainChoice || secondChoice)
+         {
+            field.x = 41;
+            field.width = 204;
+            if(secondChoice && (scope || UpgradeWindow.stockScopes[item.dictId]))
+            {
+               var start:int = field.text.search(/[\r\n]/) + 1;
+               var first:Rectangle = field.getCharBoundaries(0);
+               var bounds:Rectangle = start > 0 ? field.getCharBoundaries(start) : null;
+               next += first && bounds && bounds.y > first.y ? bounds.y - first.y : field.getLineMetrics(0).height;
+            }
+         }
+         // Leave a gap even for adjacent unwrapped sight names.
+         var diameter:Number = mainChoice && secondChoice && next > centre + 1 ? Math.min(24,next - centre - 1) : 24;
+         ReticlePreview.badge(this,mainChoice,22,centre,diameter);
+         ReticlePreview.badge(this,secondChoice,22,next,diameter,"secondReticleBadge");
+      }
+
       protected function scopeHintText(item:ItemData) : String
       {
          var scope:Object = null;
@@ -382,7 +416,7 @@ package survarium.controls
             scope = UpgradeWindow.attachedScope(item);
             if(Boolean(scope))
             {
-               lines.push(LocalizationData.getName("scope_slot") + ": " + scope.name);
+               lines.push(scope.name);
             }
             else if(Boolean(UpgradeWindow.stockScopes[item.dictId]))
             {
@@ -475,6 +509,7 @@ package survarium.controls
          updateDetailsText();
          if(!item)
          {
+            this.showReticles(null);
             return;
          }
          trace(this.itemName,this.itemAmmoName,this.textFieldDescription,this.topBlackContainer);
@@ -549,6 +584,7 @@ package survarium.controls
             this.textFieldDescription.autoSize = TextFieldAutoSize.LEFT;
             this.textFieldDescription.visible = true;
          }
+         this.showReticles(item);
          this.textFieldItemLevel.text = item.equipmentLevel > 0 ? LocalizationData.getName("clan_players_level_label") + " " + String(item.equipmentLevel) : "";
          trace("INFOCAT::",item.isStack,item.descriptor);
          if(item.isWeapon || item.superCategory == SuperCategory.ITEMS)
@@ -607,6 +643,7 @@ package survarium.controls
 
       private function naturalHeaderHeight() : Number
       {
+         if(getChildByName("reticleBadge") && !textFieldDescription.visible) return 60;
          return textFieldDescription.visible && !_listBelow ? textFieldDescription.y + textFieldDescription.height : (itemAmmoName.visible ? 55 : 37);
       }
 

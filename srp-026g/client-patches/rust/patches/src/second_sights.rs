@@ -14,7 +14,8 @@
 //! The states are a player's, one for each of its two weapon slots, for
 //! the gun the slot holds (a picked-up gun of another kind starts on its
 //! main sight), for the player's life (a respawn starts on the main
-//! sights). They travel in the world at the end of the player's state, so
+//! sights, then the local input builder can request the previous choice
+//! once on the same kit). They travel in the world at the end of the player's state, so
 //! a rollback, a resync, a late joiner and a replay have them as every game
 //! does. A world without them (an older game's) leaves that player's sights
 //! unkept: on the main sight, no press taken, nothing written, so this
@@ -27,12 +28,12 @@
 
 #![forbid(unsafe_code)]
 
-use second_sight::{Event, GameTime, Record, Sights, State, View, WeaponSlot};
+use second_sight::{Event, GameTime, Record, Sight, Sights, State, View, WeaponSlot};
 use srp_validate::world::DictId;
 
 use crate::vostok::carry_runtime::Key;
 use crate::vostok::second_sight::{self as game, AimRead, Holder, WeaponId};
-use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, InputHandler, Lock, NoExit, Thread};
+use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, GameCell, InputHandler, Lock, NoExit, Thread};
 
 /// A weapon slot's state, for the gun it was made for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,12 +182,84 @@ fn step(ctx: &Context<'_>, holder: Option<(Holder, Event)>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The input builder's end (process_first_person_mode's epilogue), first
-/// of its chain: the switch key's press is bit 30, in that one input.
+/// Only the local input builder remembers a choice across lives. A recorded
+/// switch is sufficient for prediction, other clients and playback.
+#[derive(Clone, Copy)]
+enum Preference {
+    Main,
+    Side(DictId),
+    /// The new life has yet to hold this slot.
+    Restore(DictId),
+    /// Input sent. More inputs can be built before it is applied.
+    Sent(DictId),
+}
+
+#[derive(Clone, Copy)]
+struct Preferences {
+    life: Key,
+    slots: [Preference; 2],
+}
+
+impl Preferences {
+    /// Observe the selected destination, including a manual switch back.
+    /// Return true only for the first input that needs a fresh switch.
+    fn observe(&mut self, life: Key, held: Option<(WeaponSlot, DictId, Sights, State)>) -> bool {
+        if life.world != self.life.world || life.index != self.life.index {
+            *self = Self::new(life);
+        } else if life.spawn != self.life.spawn {
+            if GameTime(life.spawn).since(GameTime(self.life.spawn)) < 0 {
+                return false; // a prediction rewind
+            }
+            self.life = life;
+            self.slots = self.slots.map(|slot| match slot {
+                Preference::Main => Preference::Main,
+                Preference::Side(gun) | Preference::Restore(gun) | Preference::Sent(gun) => Preference::Restore(gun),
+            });
+        }
+        let Some((slot, gun, sights, state)) = held else { return false };
+        let choice = &mut self.slots[index(slot)];
+        *choice = match (sights, state, *choice) {
+            (Sights::Two, State::MAIN, Preference::Restore(old)) if old == gun => {
+                *choice = Preference::Sent(gun);
+                return true;
+            }
+            (Sights::Two, State::MAIN, Preference::Sent(old)) if old == gun => Preference::Sent(gun),
+            (Sights::Two, _, _) if state.to() == Sight::Second => Preference::Side(gun),
+            _ => Preference::Main,
+        };
+        false
+    }
+
+    fn new(life: Key) -> Self {
+        Self { life, slots: [Preference::Main; 2] }
+    }
+}
+
+static LOCAL: GameCell<Option<Preferences>> = GameCell::new(None);
+
+pub fn on_match_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    LOCAL.set(ctx.thread(), None);
+    Flow::Continue
+}
+
+pub use on_match_close as on_return;
+
+/// The input builder's end, first of its chain. A manual press and a
+/// restore on the same frame are one ordinary switch (bit 30).
 pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(mut handler) = InputHandler::at_builder_end(ctx)
-        && handler.action_state(Action::SCOPE_NEXT) == Some(ActionState::Down)
-    {
+    let Some(mut handler) = InputHandler::at_builder_end(ctx) else { return Flow::Continue };
+    let thread = ctx.thread();
+    let restore = game::local(&handler).is_some_and(|(life, holder)| {
+        let held = holder.and_then(|h| {
+            let gun = h.gun?;
+            Some(SIGHTS.with(thread, |table| (h.slot, gun, table.sights(h.weapon), table.state(&h))))
+        });
+        let mut prefs = LOCAL.get(thread).unwrap_or_else(|| Preferences::new(life));
+        let press = prefs.observe(life, held);
+        LOCAL.set(thread, Some(prefs));
+        press
+    });
+    if restore || handler.action_state(Action::SCOPE_NEXT) == Some(ActionState::Down) {
         handler.add_actions(ActionMask::SCOPE_NEXT);
     }
     Flow::Continue
@@ -301,7 +374,6 @@ pub fn on_target_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use second_sight::Sight;
 
     const SIGHTED: WeaponId = WeaponId::numbered(0x1000);
     const PLAIN: WeaponId = WeaponId::numbered(0x2000);
@@ -322,6 +394,61 @@ mod tests {
 
     const AK: u16 = 62;
     const T: GameTime = GameTime(104_520);
+
+    const SIDE: State = State::Settled(Sight::Second);
+
+    fn held(slot: WeaponSlot, state: State) -> Option<(WeaponSlot, DictId, Sights, State)> {
+        Some((slot, DictId::new(AK)?, Sights::Two, state))
+    }
+
+    #[test]
+    fn restore_once_per_slot_even_when_drawn_later_and_input_is_pending() {
+        use WeaponSlot::{First, Second};
+        let mut prefs = Preferences::new(key(1));
+        assert!(!prefs.observe(key(1), held(First, SIDE)));
+        assert!(!prefs.observe(key(1), held(Second, SIDE)));
+        assert!(!prefs.observe(key(2), None));
+        assert!(prefs.observe(key(2), held(Second, State::MAIN)));
+        assert!(!prefs.observe(key(2), held(Second, State::MAIN)));
+        assert!(!prefs.observe(key(1), held(First, State::MAIN)));
+        assert!(prefs.observe(key(2), held(First, State::MAIN)));
+        assert!(!prefs.observe(key(2), held(First, SIDE)));
+        assert!(!prefs.observe(key(2), held(First, State::MAIN)));
+        assert!(!prefs.observe(key(3), held(First, State::MAIN)));
+        assert!(prefs.observe(key(3), held(Second, State::MAIN)));
+    }
+
+    #[test]
+    fn another_kit_even_empty_discards_both_choices_and_returning_does_not_restore_them() {
+        use WeaponSlot::{First, Second};
+        let mut prefs = Preferences::new(key(1));
+        prefs.observe(key(1), held(First, SIDE));
+        prefs.observe(key(1), held(Second, SIDE));
+        let other = Key { index: 8, ..key(2) };
+        assert!(!prefs.observe(other, None));
+        assert!(!prefs.observe(other, held(First, State::MAIN)));
+        assert!(!prefs.observe(key(3), held(Second, State::MAIN)));
+        prefs.observe(key(3), held(First, SIDE));
+        assert!(!prefs.observe(Key { world: 4, ..key(4) }, held(First, State::MAIN)));
+    }
+
+    #[test]
+    fn another_gun_a_missing_side_or_an_existing_switch_cannot_trigger_a_restore() {
+        use WeaponSlot::First;
+        for (gun, sights, state) in [
+            (AK + 1, Sights::Two, State::MAIN),
+            (AK, Sights::One, State::MAIN),
+            (AK, Sights::Two, SIDE),
+            (AK, Sights::Two, State::Switching { to: Sight::Main, pressed: T }),
+            (AK, Sights::Two, State::Switching { to: Sight::Second, pressed: T }),
+        ] {
+            let mut prefs = Preferences::new(key(1));
+            prefs.observe(key(1), held(First, SIDE));
+            assert!(!prefs.observe(key(2), Some((First, DictId::new(gun).unwrap(), sights, state))));
+            assert!(!prefs.observe(key(2), held(First, State::MAIN)));
+            assert!(!prefs.observe(key(3), held(First, State::MAIN)));
+        }
+    }
 
     #[test]
     fn a_press_switches_the_held_weapon_and_its_tick_ends_it() {

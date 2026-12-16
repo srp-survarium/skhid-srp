@@ -6,6 +6,7 @@ package survarium.upgrade
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.text.TextField;
+   import survarium.data.ItemData;
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.DragSlot;
@@ -430,8 +431,15 @@ package survarium.upgrade
          return "[UpgradeSlot " + name + "]";
       }
       
+      public function refreshReticle() : void
+      {
+         var item:ItemData = _data && _data.itemId ? UpgradeWindow.inventoryItem(uint(_data.itemId)) as ItemData : null;
+         ReticlePreview.badge(this,item ? item.reticle : null,79,91,38);
+      }
+
       protected function updateSlot() : void
       {
+         this.refreshReticle();
          var slotSize:int = 0;
          var iconScale:Number = NaN;
          if(_data != null)

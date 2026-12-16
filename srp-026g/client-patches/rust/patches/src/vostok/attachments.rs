@@ -712,7 +712,7 @@ impl Asked<'_> {
 ///
 /// # Safety
 /// `weapon` is a live client weapon.
-unsafe fn shown(weapon: raw::Weapon) -> Option<(u8, u8)> {
+pub(super) unsafe fn shown(weapon: raw::Weapon) -> Option<(u8, u8)> {
     // SAFETY: the caller's; its model holder and instance are its own.
     unsafe {
         let instance = weapon.model()?.render_instance().instance()?;
@@ -769,6 +769,37 @@ pub fn draw(ctx: &Context<'_>, aimed_view: impl FnOnce() -> Shown) {
                 scene.present(model, &at);
             }
         });
+    }
+}
+
+/// `attachments.draw`, after [`draw`]: the frame a part's aimed model was
+/// put at this draw, when one is in the scene (a second sight looked
+/// through in the first person). None for a weapon with nothing fitted.
+pub fn aimed_part_frame(ctx: &Context<'_>) -> Option<Affine> {
+    sight_frame(ctx, Shown::Aimed)
+}
+
+/// The second sight is the fitted part with a pair of models. The lobby
+/// displays its normal instance at the very same locator as its aimed one.
+pub(super) fn sight_frame(ctx: &Context<'_>, view: Shown) -> Option<Affine> {
+    // SAFETY: as draw: the site's weapon and frame, alive for the draw; a
+    // part's record names a bone of the weapon's model; its models are held
+    // by its place in FITTED.
+    unsafe {
+        let weapon = raw::site::attachments_draw::weapon(ctx)?;
+        let frame = raw::site::attachments_draw::frame(ctx)?;
+        FITTED.with(ctx.thread(), |fitted| {
+            let Some(Fit::Held { parts, .. }) = fitted.find(WeaponId(weapon.address())) else { return None };
+            let part = parts.all().iter_mut().find(|part| {
+                part.aimed.as_ref().is_some_and(|aimed| Scene::has(match view {
+                    Shown::Aimed => aimed.get(),
+                    Shown::Own => part.model.get(),
+                }))
+            })?;
+            let mut at = [0.0f32; 16];
+            raw::engine_weapon_locator(at.as_mut_ptr(), Some(part.at.handle()), frame.world(), frame.bones(), IDENTITY.as_ptr());
+            Some(Affine::from_matrix(&at))
+        })
     }
 }
 
