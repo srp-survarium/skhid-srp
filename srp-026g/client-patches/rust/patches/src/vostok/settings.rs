@@ -429,7 +429,7 @@ impl<'c> OptionsCall<'c> {
     /// untouched until then, so Cancel takes them back as it does any key set here.
     pub fn stage_default_keys(&self) -> BindOutcome {
         // SAFETY: as bind_key: the menu inside the options' game and the game's binder, alive for the
-        // call on the game's thread; a row's action under the binder's 60h, its description a row of
+        // call on the game's thread; a row's action under the binder's 66h, its description a row of
         // the action table (static data) whose default key's name is a C string of the image.
         unsafe {
             let Some(game) = self.options.game() else { return BindOutcome::NoMenu };
@@ -541,7 +541,7 @@ impl<'t> Menu<'t> {
             .filter(|row| row.key == key.name && (row.action as usize) < super::key_text::BINDINGS)
             .find(|row| {
                 // SAFETY: a binding of the live binder (the row's action under
-                // its 60h); its description a row of the action table, static data.
+                // its 66h); its description a row of the action table, static data.
                 let kinds = unsafe { binder.binding().at(row.action as usize).description().map_or(0, |action| *action.kinds()) };
                 kinds & MATCH_KINDS != 0
             })

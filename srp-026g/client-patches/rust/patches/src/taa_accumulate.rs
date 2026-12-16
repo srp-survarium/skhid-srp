@@ -6,7 +6,7 @@
 //! resolve's own picture ($user$present, copied into the history target
 //! before the motion blur draws over it), and the jitter goes through eight
 //! places of the Halton (2, 3) sequence, one a frame, its number handed to the
-//! resolve as `frame_index`. The resolve (`temporal-aa@14`) blends a share of
+//! resolve as `frame_index`. The resolve (`temporal-aa@19`) blends a share of
 //! each frame into the reprojected history. Nothing a match computes: the
 //! picture only, and only with temporal anti-aliasing on (every site but
 //! `motion_vectors.accumulate`, which only notes the frame, is on its path
@@ -120,7 +120,8 @@ pub fn on_frame_index(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let objects = OBJECT_MOTION.with(ctx.thread(), |drawn| *drawn);
     let frame = render_stage::taa_frame(ctx, objects);
     let flags = HISTORY.with(ctx.thread(), |history| history.transition(Event::Resolve(frame)));
-    render_stage::set_taa_frame_index(ctx, PLACE.load(Ordering::Relaxed) | flags);
+    let marks = crate::scope_reticle::take_marks(ctx);
+    render_stage::set_taa_frame_index(ctx, PLACE.load(Ordering::Relaxed) | flags | marks);
     Flow::Continue
 }
 

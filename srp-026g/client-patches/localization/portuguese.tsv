@@ -4610,6 +4610,40 @@ st_srp_replay_title	Assistir replay
 st_srp_replay_waiting	Aguardando: %1$s s.
 st_srp_reroll_description	Você pode mudar qualquer modificador de um item, quantas vezes quiser. Depois, escolha um entre três modificadores aleatórios.
 st_srp_resolution_hint	Quantos pixels o jogo desenha.\n+ Maior: imagem mais nítida\n- Maior: menos quadros por segundo
+st_srp_reticle_brighter_action	Aumentar brilho do retículo
+st_srp_reticle_brightness	Brilho
+st_srp_reticle_colour	Cor
+st_srp_reticle_colour_action	Alterar cor do retículo
+st_srp_reticle_colour_blue	Azul
+st_srp_reticle_colour_cyan	Ciano
+st_srp_reticle_colour_green	Verde
+st_srp_reticle_colour_magenta	Magenta
+st_srp_reticle_colour_orange	Laranja
+st_srp_reticle_colour_red	Vermelho
+st_srp_reticle_colour_white	Branco
+st_srp_reticle_colour_yellow	Amarelo
+st_srp_reticle_dimmer_action	Diminuir brilho do retículo
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Próximo retículo
+st_srp_reticle_pattern	Tipo
+st_srp_reticle_pattern_cobra_cross	Cruz Cobra
+st_srp_reticle_pattern_cobra_tick	Chevron
+st_srp_reticle_pattern_cobra_tick_dot	Chevron com ponto
+st_srp_reticle_pattern_dot	Ponto
+st_srp_reticle_pattern_dppro_triangle	Triângulo
+st_srp_reticle_pattern_eotech_ring	Anel
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Alvo
+st_srp_reticle_pattern_ncstar_cross	Cruz
+st_srp_reticle_pattern_ncstar_starburst	Estrela
+st_srp_reticle_preview_hint	Arraste para girar   ·   Role para ampliar
+st_srp_reticle_size	Tamanho
+st_srp_reticle_size_action	Alterar tamanho do retículo
+st_srp_reticle_switch	Trocar mira enquanto mira ({SCOPE_NEXT})
+st_srp_reticle_title	Mudar retículo:
 st_srp_rooms_all	Todos
 st_srp_rooms_all_rooms	Todas as salas
 st_srp_rooms_any	Qualquer

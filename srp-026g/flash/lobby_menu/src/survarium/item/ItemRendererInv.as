@@ -13,6 +13,7 @@ package survarium.item
    import survarium.controls.LabelCost;
    import survarium.core.Icon;
    import survarium.data.ItemData;
+   import survarium.upgrade.ReticlePreview;
    import survarium.upgrade.UpgradeWindow;
    import survarium.constants.ItemPlace;
    import survarium.constants.ItemRank;
@@ -217,6 +218,12 @@ package survarium.item
          }
       }
       
+      override protected function cleanData() : void
+      {
+         super.cleanData();
+         ReticlePreview.badge(this,null,0,0,0);
+      }
+
       override protected function updateData() : void
       {
          var nameColor:uint = 0;
@@ -226,6 +233,8 @@ package survarium.item
          var isStack:Boolean = item.isStack;
          var isShopItem:Boolean = item.descriptor == ItemPlace.SHOP || item.descriptor == ItemPlace.BUNDLE;
          var isOwnedItem:Boolean = !isStack && !isShopItem;
+         // Above the name, opposite the loadout numerals. Shop offers have no saved choice.
+         ReticlePreview.badge(this,isOwnedItem ? item.reticle : null,155,76,36);
          this.bundleBackground.visible = item.fromBundle;
          this.textName.fittedText = item.name;
          if(Boolean(item.rank))

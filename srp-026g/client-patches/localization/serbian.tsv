@@ -4610,6 +4610,40 @@ st_srp_replay_title	Gledaj snimak
 st_srp_replay_waiting	Čekanje: %1$s s.
 st_srp_reroll_description	Možeš promeniti bilo koji modifikator predmeta neograničen broj puta. Zatim biraš jedan od tri nasumična modifikatora.
 st_srp_resolution_hint	Koliko piksela igra crta.\n+ Veća: oštrija slika\n- Veća: manje slika u sekundi
+st_srp_reticle_brighter_action	Pojačaj osvetljenost končanice
+st_srp_reticle_brightness	Svetlina
+st_srp_reticle_colour	Boja
+st_srp_reticle_colour_action	Promeni boju končanice
+st_srp_reticle_colour_blue	Plava
+st_srp_reticle_colour_cyan	Tirkizna
+st_srp_reticle_colour_green	Zelena
+st_srp_reticle_colour_magenta	Purpurna
+st_srp_reticle_colour_orange	Narandžasta
+st_srp_reticle_colour_red	Crvena
+st_srp_reticle_colour_white	Bela
+st_srp_reticle_colour_yellow	Žuta
+st_srp_reticle_dimmer_action	Smanji osvetljenost končanice
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Sledeća končanica
+st_srp_reticle_pattern	Vrsta
+st_srp_reticle_pattern_cobra_cross	Kobra krst
+st_srp_reticle_pattern_cobra_tick	Ševron
+st_srp_reticle_pattern_cobra_tick_dot	Ševron sa tačkom
+st_srp_reticle_pattern_dot	Tačka
+st_srp_reticle_pattern_dppro_triangle	Trougao
+st_srp_reticle_pattern_eotech_ring	Prsten
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Meta
+st_srp_reticle_pattern_ncstar_cross	Krst
+st_srp_reticle_pattern_ncstar_starburst	Zvezda
+st_srp_reticle_preview_hint	Prevucite za rotaciju   ·   Točkić za zumiranje
+st_srp_reticle_size	Veličina
+st_srp_reticle_size_action	Promeni veličinu končanice
+st_srp_reticle_switch	Promeni nišan tokom nišanjenja ({SCOPE_NEXT})
+st_srp_reticle_title	Promena končanice:
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji

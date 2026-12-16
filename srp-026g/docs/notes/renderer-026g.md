@@ -1273,20 +1273,67 @@ over the same list (0x1AB82C), this time drawing both first-person groups at
 0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
 and one after. A displacement at its screen position can separate them.
 
-`forward.reticle` at 0x1AB433 runs on the foreground branch only. Only the two
+`forward.reticle` at 0x1AB433 runs on the foreground branch only. The two
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
 joining the pass mismatch at 0x1AB570 with ESI still the current list slot.
-The late pass uses the same stage as slot 15, so testing the stage alone
-would also remove its dot. Glass, paint, lighting and the emission draw
-(6.2) retain their original paths.
+The two slot 22 groups (returns 0x1AB88F and 0x1AB89D) also skip it and
+request one foreground draw of the marks. Glass, paint, lighting and the
+emission draw (6.2) retain their original paths.
+
+**Reticle stability.** A turn on 14a99bea99 showed broken radial lines and a
+second edge. The experiment in 2c1449a1a5 drew at 0x1B3344 on the resolved
+colour target. The target and projection checks passed in Unicorn but in
+play the glass stayed empty even at rest. The check stops before the GPU
+submission. It cannot establish that the pixels reach the screen.
+
+The marks now use the same scene colour and depth bindings as the visible
+14a99bea99 build. Both bloom paths meet at 0x1B29D3 after the combine into
+target 39 and before colour grading. With post-processing disabled the draw
+precedes the plain screen copy at 0x1B172E. For each draw the post-process
+stage's renderer (+8) supplies its stage vector (+150h). Only when slot 15
+(+3Ch) matches the requesting stage does the patch call its
+`execute_foreground` again. The native call restores the frame and depth
+targets, copies the view's list and runs both groups. Only marks reach the
+selector. No surface pointer crosses calls.
+
+During this draw alone, after applying the weapon FOV, the hook at 0x13E0C2
+clears the two sample offsets at ESP+48h and +4Ch in the private projection
+copy. The other fourteen terms, shared projection, normal foreground calls
+and depth test stay intact. On 3cc3c01ab0 the owner saw the mark
+again, with a second image while turning. A steady projection alone still
+lets TAA move the previous frame's colour with the surface behind the glass.
+
+**Mark history** (`temporal-aa@19`). During that same draw, project the
+surface instance's world sphere (+10h, updated at 0x157EF0) with the
+foreground view-projection. The post-process takes up to two distinct
+bounds from this draw. The next join clears any unconsumed result.
+The TAA constant `frame_index` carries these in bits 3–15 and 18–30,
+leaving phase and reset/camera flags intact. Each field has five bits
+per screen coordinate in 32nds and three for the radius in 48ths of
+the height. Zero radius means absent. Round outwards including centre
+quantization, up to 7/48 of the height.
+
+For a sample with any output channel at least 0.5 inside a bound, the
+resolve takes the centre sample and writes stamp 64. Its zero depth
+code excludes the old colour at the next resolve. No history reset or
+camera change is needed when the mark moves or hides. This is a local
+approximation. Bright scenery inside a bound can bypass accumulation,
+and faint edges below the threshold still use the ordinary filter.
+
+For the shared custom material, the surface's model (+3Ch) must also be
+one of the two current first-person instances. Each mount retains its own
+identity while visible, including at the hip. Hiding or releasing an instance
+retires that identity. The game publishes just the pair of identities under
+a separate lock so the render thread never waits for the game's pattern cache.
 
 The material cook formats `resources/material_instances/%s.material`
 (0x1354E4, 0x9EE870) and copies the query key into the material name
 (0x135636..0x135654). `on_effect_ready` copies that key to the effects
 instance's inline string (0x136428..0x13643E, buffer +114h, 260 bytes).
-The aimed models of `weapon-modules@50` use three keys for the dot or
-ring, grid and red centre. `scope_reticle.rs` also recognises the older
-loc2 dot. An unknown or missing material keeps the original draw.
+The 19 aimed models in `weapon-modules@53` reference three keys for the
+dot or ring, grid and red centre. `scope_reticle.rs` also recognises the
+older loc2 dot and the separate selectable pattern material. An unknown or
+missing material keeps its original draw and is skipped in the extra pass.
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 

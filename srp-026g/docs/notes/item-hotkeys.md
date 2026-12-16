@@ -77,7 +77,7 @@ the next).
   the sixteen. The game's table ends where the key names begin, so it cannot grow in place. The
   rows other patches change are changed there (patch 78's H, patch 152's screenshot keys and F9,
   patch 66's ptt_nearby); the game's own rows are no longer read.
-- **The key binder's bindings grown**, 48h to 60h: the binder's own allocation made bigger, its
+- **The key binder's bindings grown**, 48h to 60h and then 66h for patch 396. The binder has a larger allocation, its
   array grown in place and its game pointer (+360h) moved after it, every reader repointed.
   Ours are ids 4Ah..59h; 48h and 49h stay the game's "none" values.
 - **The input:** at the input builder's end, before patch 78's chord (`item_hotkeys.rs`). Ready is

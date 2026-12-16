@@ -87,6 +87,7 @@ Edits (edits.json):
                     numbers: a float2..float4, as a position), or an object (a named table of
                     those); a file that has the key already is refused. With "vectors": true, a
                     list of any other kind is an indexed table (of tables, say), as append_entry's.
+                    With "indexed": true every list is an indexed table, including numeric lists.
                     "copy_of": {"file", "path"} in place of "value": that config's value, as the
                     rows above leave it, whole (its tables and types); declare the file in _inputs
   "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
@@ -3299,7 +3300,9 @@ def main():
             source = bufs[q] if q in bufs else bytearray(open(files[q], 'rb').read())
             value = subtree(source, find(source, e['copy_of']['path']))
         else:
-            value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
+            value = e['value']
+            if e.get('vectors') or e.get('indexed'):
+                value = as_table(value, vectors=e.get('vectors', False))
         for p in e['files']:
             add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''
