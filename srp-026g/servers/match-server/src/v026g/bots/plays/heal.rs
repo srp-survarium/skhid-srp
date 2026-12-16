@@ -66,12 +66,12 @@ pub(crate) const ITEMS: [Item; 4] = [
         ],
         also: &[],
     },
-    // `scripts/content-edit/medicines.tsv` `antitoxin`: use_s 1, active_s 15 (10 before the retune of revision 69).
+    // Antitoxin restores 1/30 of the infection pool per second throughout its active time.
     Item {
         drug: Drug::Antitoxin,
         delay_s: 1.0,
-        active_s: 15.0,
-        treats: &[(Pool::Infection, 0.5)],
+        active_s: 20.0,
+        treats: &[(Pool::Infection, 2.0 / 3.0)],
         also: &[],
     },
     // The military medkit (A311, `loadouts::KitMedkit`): `scripts/content-edit/medicines.tsv` `military_medkit`: use_s 2,
@@ -391,14 +391,14 @@ mod tests {
     use super::*;
 
     /// Patch 84 since revision 69: a hit stops the medkits and the bandages, never the antitoxin (it heals the
-    /// infection alone), and the antitoxin's window is its 15 s.
+    /// infection alone), and the antitoxin stays active for 20 s.
     #[test]
     fn a_hit_stops_every_drug_but_the_antitoxin() {
         for drug in [Drug::Medkit, Drug::Bandages, Drug::Military] {
             assert!(item(drug).hit_stops(), "{drug:?}");
         }
         assert!(!item(Drug::Antitoxin).hit_stops());
-        assert_eq!(item(Drug::Antitoxin).active_s, 15.0);
+        assert_eq!(item(Drug::Antitoxin).active_s, 20.0);
     }
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::stock::{Reading, Readings};
@@ -535,7 +535,7 @@ mod tests {
             assert!(close(rate, 1.0 / 2.5), "medkit {pool:?} {rate}");
         }
         let antitoxin = rates(Drug::Antitoxin);
-        assert!(antitoxin.len() == 1 && close(antitoxin[0].1, 0.5 / 15.0), "{antitoxin:?}");
+        assert!(antitoxin.len() == 1 && close(antitoxin[0].1, 1.0 / 30.0), "{antitoxin:?}");
         for it in &ITEMS {
             for &(pool, amount) in it.treats.iter().chain(it.also) {
                 let rate = amount / it.active_s;

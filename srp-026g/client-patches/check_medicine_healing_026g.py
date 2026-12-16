@@ -203,7 +203,7 @@ def main():
     rows = ce.read_stats(str(HERE.parent / 'scripts/content-edit/medicines.tsv'))[2]
     # Design expectations are independent of TSV values and card calculations.
     full = dict(MAXIMUM, infection=0.0)
-    expected = {'medkit': full, 'science_medkit': dict(full, pain=0.5, infection=1.0), 'military_medkit': dict(full, body=0.6, head=0.24, pain=0.5), 'blackmarket_medkit': dict.fromkeys(('body', 'pain'), 1.0) | {'head': 0.4}, 'bandages': dict(full, body=0.35, head=0.14, pain=0.35), 'antitoxin': {'infection': 0.5}, 'painkiller': {}}
+    expected = {'medkit': full, 'science_medkit': dict(full, pain=0.5, infection=1.0), 'military_medkit': dict(full, body=0.6, head=0.24, pain=0.5), 'blackmarket_medkit': dict.fromkeys(('body', 'pain'), 1.0) | {'head': 0.4}, 'bandages': dict(full, body=0.35, head=0.14, pain=0.35), 'antitoxin': {'infection': 2 / 3}, 'painkiller': {}}
     assert set(rows) == set(expected), 'audit every medicine'
     for name, row in rows.items():
         configs = [('table', table_config(row))]
@@ -213,6 +213,9 @@ def main():
         for source, config in configs:
             game = Game(exe, config)
             rates, timeline = game.check()
+            if name == 'antitoxin':
+                assert len(timeline) == 210, (source, '1 s delay and 20 s active')
+                assert math.isclose(rates['infection'], 1 / 30, abs_tol=1e-8), (source, rates)
             final = timeline[-1]
             for part in MAXIMUM:
                 assert math.isclose(final.get(part, 0), expected[name].get(part, 0), abs_tol=2e-06), (name, source, part, final.get(part, 0), expected[name].get(part, 0))

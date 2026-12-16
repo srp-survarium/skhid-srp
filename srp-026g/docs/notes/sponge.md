@@ -9,7 +9,7 @@ once-per-place rule and late joins.
 
 While the Sponge is in the inventory (held or armed), the carrier's toxin
 pool (`infection`) heals 1/60 of itself a second: the whole pool in 60 s,
-half the antitoxin's rate (0.5 over its 15 s, 1/30 a second; the owner,
+half the antitoxin's rate (2/3 over 20 s, 1/30 a second; the owner,
 2026-12-14: "sponge rn is too strong on healing from anomalous damage", "it
 should be twice slower as antitoxin"). It heals from the hit on, with no
 delay, up to full, and stops when the carrier dies or the Sponge leaves the
