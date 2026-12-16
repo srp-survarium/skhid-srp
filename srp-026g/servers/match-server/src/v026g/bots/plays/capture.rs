@@ -52,6 +52,9 @@ super::num::numbers! { Capture {
     NOT_INSIDE_S = 3.0,
     /// A cover with no mate of its inside the unit this long ends, seconds.
     COVER_ALONE_S = 10.0,
+    /// A bot going inside takes a stand at least this far across from each stand a mate holds or goes to in the unit, m (a
+    /// body's width and more: one bot a stand).
+    STAND_APART_M = 2.0,
     GIVE_UP_S = 120.0,
 }}
 
@@ -293,8 +296,21 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &m
     let enemys = unit.owner.is_some_and(|owner| owner != cx.me.team);
     let inside = !second || (enemys && enemies_near(cx, spot.station));
     if inside {
-        // The second inside takes another stand than the first's best; with none of no price, the zone errand's.
-        let stands = spot.stands.iter().skip(usize::from(second)).map(|s| (s.node, s.at, s.ground));
+        // A stand apart from each mate's in the unit (one bot a stand); with none of no price, the zone errand's.
+        let apart_m = cx.num(n::STAND_APART_M);
+        let mates: Vec<Vec3> = cx
+            .team
+            .running
+            .capture_stands
+            .iter()
+            .filter(|&&(place, unit, _)| place != cx.me.place && usize::from(unit) == index)
+            .map(|&(_, _, at)| at)
+            .collect();
+        let stands = spot
+            .stands
+            .iter()
+            .filter(|s| mates.iter().all(|mate| mate.distance_xz(s.at) >= apart_m))
+            .map(|s| (s.node, s.at, s.ground));
         let free = nearest_usable(cx, stands).map(|(node, at, ground)| Floor { node, at, ground });
         return free.or_else(|| priced_stand(cx, index, spot, usize::from(second))).map_or(State::Unplaced, |stand| State::Going { stand });
     }
@@ -411,6 +427,14 @@ pub(super) fn capturing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
         && unit(cx, target).is_some_and(|(_, unit, _)| {
             unit.own_inside(cx.me.team) >> cx.me.place & 1 != 0 && advancing_by(unit, cx.me.team)
         })
+}
+
+/// The stand a running Capture holds or goes to; none for a cover.
+pub(super) fn stand_of(state: &State) -> Option<Vec3> {
+    match state {
+        State::Going { stand } | State::Holding { stand, .. } => Some(stand.at),
+        State::Covering { .. } | State::Unplaced => None,
+    }
 }
 
 /// Whether a running Capture holds a stand (on it, inside or not yet): busy for the team's jobs.
@@ -634,6 +658,24 @@ mod tests {
         let neutral = shown(&field_units(), NEUTRAL);
         let idle = intent(hold(floor, &neutral.units[0], Some(0), a.station, &cx));
         assert_eq!((idle.crouch, idle.leash), (false, None));
+    }
+
+    /// One bot a stand: a bot going inside takes a stand `stand_apart_m` or more across from each stand a mate in the unit
+    /// holds or goes to (the commander's `capture_stands`); a mate on another unit is no matter.
+    #[test]
+    fn a_bot_going_inside_keeps_apart_from_its_mates_stands() {
+        let mut s = field(NEUTRAL);
+        s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 0 });
+        let stand_of = |s: &Scenario| match start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1)) {
+            State::Going { stand } => stand.at,
+            state => panic!("{state:?}"),
+        };
+        let alone = stand_of(&s);
+        s.team.running.capture_stands = vec![(5, 1, alone)];
+        assert_eq!(stand_of(&s), alone, "a mate on another unit");
+        s.team.running.capture_stands = vec![(5, 0, alone)];
+        let apart = stand_of(&s);
+        assert!(apart.distance_xz(alone) >= s.tuning.number(n::STAND_APART_M), "{apart:?} by {alone:?}");
     }
 
     /// The second slot covers from a watch spot that sees the station.

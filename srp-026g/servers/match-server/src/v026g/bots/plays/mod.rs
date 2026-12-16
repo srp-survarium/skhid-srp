@@ -1876,6 +1876,14 @@ impl Running {
         matches!(self, Self::Capture(state) if capture::capturing(state, target, cx))
     }
 
+    /// [Research] The stand of a Capture inside its unit, going to it or on it (`capture::stand_of`).
+    pub(super) fn capture_stand(&self) -> Option<Vec3> {
+        match self {
+            Self::Capture(state) => capture::stand_of(state),
+            _ => None,
+        }
+    }
+
     /// [Research] Whether this is a Capture on its stand: busy for the team's jobs (`capture::on_stand`).
     pub(super) fn on_stand(&self) -> bool {
         matches!(self, Self::Capture(state) if capture::on_stand(state))
