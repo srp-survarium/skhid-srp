@@ -23,7 +23,7 @@ use super::table::{self, Brightness};
 use weapon_pickup::reticle::Sight;
 use crate::vostok::attachments::{self, WeaponId};
 use crate::vostok::resources::{Arrived, QueryResults, QueryTag};
-use crate::vostok::reticle::{self, DrawnGun, Emission, Emitter, Leaving, Pattern, ReticleScene};
+use crate::vostok::reticle::{self, DrawnGun, Emission, Emitter, Leaving, LocalView, Pattern, ReticleScene};
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 /// The patterns kept at once: every pattern of every scope's list (0.69d0 has ten).
@@ -207,6 +207,7 @@ impl<P: Copy + PartialEq> Patterns<P> {
 #[derive(Clone, Copy)]
 enum WorldView {
     Lobby,
+    ThirdPerson,
     Teammate(usize),
 }
 
@@ -216,6 +217,7 @@ struct Reticles {
     // Two copies can use the same pattern with different model parameters.
     second: Patterns<Pattern>,
     lobby: [Patterns<Pattern>; 2],
+    third_person: [Patterns<Pattern>; 2],
     // Model instances carry their transform and emission. Two nearby
     // teammates can use the same pattern with different colours.
     others: [[Patterns<Pattern>; 2]; weapon_pickup::PLACES as usize],
@@ -227,6 +229,7 @@ impl Reticles {
     fn world(&mut self, view: WorldView) -> &mut [Patterns<Pattern>; 2] {
         match view {
             WorldView::Lobby => &mut self.lobby,
+            WorldView::ThirdPerson => &mut self.third_person,
             WorldView::Teammate(place) => &mut self.others[place],
         }
     }
@@ -236,7 +239,7 @@ impl Reticles {
             return None;
         }
         let teammates = (0..self.others.len()).map(WorldView::Teammate);
-        for view in core::iter::once(WorldView::Lobby).chain(teammates) {
+        for view in [WorldView::Lobby, WorldView::ThirdPerson].into_iter().chain(teammates) {
             for (side, patterns) in self.world(view).iter_mut().enumerate() {
                 if let Some(model) = patterns.next_ask() {
                     self.loading = Some((view, side));
@@ -252,6 +255,7 @@ static RETICLES: Lock<Reticles> = Lock::new(Reticles {
     patterns: Patterns::NEW,
     second: Patterns::NEW,
     lobby: [const { Patterns::NEW }; 2],
+    third_person: [const { Patterns::NEW }; 2],
     others: [const { [const { Patterns::NEW }; 2] }; weapon_pickup::PLACES as usize],
     loading: None,
     emitter: None,
@@ -348,17 +352,21 @@ enum Mounted {
     Teammate(live::Key),
 }
 
-/// The main and second sights keep their own marks throughout a switch.
-/// Patch 161 shows the second aimed mesh exactly while that sight is selected.
-fn first_person(gun: &DrawnGun<'_>) -> Option<[Option<Want>; 2]> {
-    let main = gun.optic_aimed();
-    if main.is_none() && !gun.first_person() {
-        return None;
-    }
+/// Both cameras use the same fitted copy, even before the first live
+/// update. Only a selected first-person sight accepts keyboard edits.
+fn local_marks(gun: &DrawnGun<'_>, view: LocalView) -> Option<[Option<Want>; 2]> {
     let thread = gun.thread();
     let named = attachments::kept(thread, gun.id())?.named;
     let key = live::held(thread, gun.id());
-    let mark = |kind, sight, dict: Option<DictId>, model: Option<Affine>, selected| {
+    let (main, second, selected) = match view {
+        LocalView::FirstPerson { main } => {
+            // Patch 161 shows the second aimed mesh only when selected.
+            let second = named.wanted.second_sight.and_then(|_| gun.second_aimed_model());
+            (main, second, Some(if second.is_some() { Sight::Second } else { Sight::Main }))
+        }
+        LocalView::ThirdPerson => (None, None, None),
+    };
+    let mark = |kind, sight, dict: Option<DictId>, model: Option<Affine>| {
         let dict = dict?;
         let frame = model.or_else(|| gun.normal_frame(kind))?;
         let aim = aim_place(thread, named.gun, dict, kind)?;
@@ -375,16 +383,15 @@ fn first_person(gun: &DrawnGun<'_>) -> Option<[Option<Want>; 2]> {
             (drawn, scope.map(Target::Own))
         };
         Some(Want {
-            scope: if selected { target } else { None },
+            scope: if selected == Some(sight) { target } else { None },
             model: drawn.model,
             at: place(drawn.scale, &aim, &frame),
             emission: emission(drawn.rgb, drawn.brightness),
         })
     };
-    let second = named.wanted.second_sight.and_then(|_| gun.second_aimed_model());
     Some([
-        mark(Kind::Scope, Sight::Main, named.wanted.scope, main, second.is_none()),
-        mark(Kind::SecondSight, Sight::Second, named.wanted.second_sight.map(|s| s.0), second, second.is_some()),
+        mark(Kind::Scope, Sight::Main, named.wanted.scope, main),
+        mark(Kind::SecondSight, Sight::Second, named.wanted.second_sight.map(|s| s.0), second),
     ])
 }
 
@@ -439,7 +446,7 @@ fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pat
     }
     if let Some((pattern, at)) = steps.show {
         match layer {
-            Layer::World => scene.show_lobby_pattern(pattern, &at),
+            Layer::World => scene.show_world_pattern(pattern, &at),
             Layer::FirstPerson(sight) => scene.show(sight, pattern, &at),
         }
     }
@@ -488,13 +495,24 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
         });
         return Flow::Continue;
     }
-    let marks = first_person(&gun);
+    let Some(view) = gun.local_view() else {
+        leave(gun.thread(), gun.id(), Some(&scene));
+        return Flow::Continue;
+    };
+    let marks = local_marks(&gun, view).unwrap_or([None; 2]);
     RETICLES.with(gun.thread(), |reticles| {
-        let [main, second] = marks.unwrap_or([None; 2]);
-        let first = reticles.patterns.draw(gun.id(), main);
-        let other = reticles.second.draw(gun.id(), second);
-        for (sight, steps) in [(Sight::Main, first), (Sight::Second, other)] {
-            run(&scene, &mut reticles.emitter, steps, Layer::FirstPerson(sight));
+        // A camera change can happen without a hide between draws. Retire
+        // the other projection even when the new pattern is still loading.
+        for (sight, first) in [(Sight::Main, &mut reticles.patterns), (Sight::Second, &mut reticles.second)] {
+            let third = &mut reticles.third_person[sight as usize];
+            let (active, old, layer) = match view {
+                LocalView::FirstPerson { .. } => (first, third, Layer::FirstPerson(sight)),
+                LocalView::ThirdPerson => (third, first, Layer::World),
+            };
+            if let Some(pattern) = old.leave(gun.id()) {
+                scene.hide(pattern);
+            }
+            run(&scene, &mut reticles.emitter, active.draw(gun.id(), marks[sight as usize]), layer);
         }
     });
     Flow::Continue
@@ -503,7 +521,7 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn leave(thread: &Thread, weapon: WeaponId, scene: Option<&ReticleScene<'_>>) {
     RETICLES.with(thread, |reticles| {
         let banks = [&mut reticles.patterns, &mut reticles.second].into_iter()
-            .chain(&mut reticles.lobby).chain(reticles.others.iter_mut().flatten());
+            .chain(&mut reticles.third_person).chain(&mut reticles.lobby).chain(reticles.others.iter_mut().flatten());
         for pattern in banks.filter_map(|bank| bank.leave(weapon)) {
             if let Some(scene) = scene {
                 scene.hide(pattern);

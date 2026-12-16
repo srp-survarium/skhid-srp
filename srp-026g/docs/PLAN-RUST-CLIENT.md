@@ -27,9 +27,10 @@ released. No release is authorized by this plan.
   sight. Page Up retains its existing action ID. The editor shows both
   bindings and the match sends no new input bits.
 
-- [Reticles](notes/reticle-choice.md) use distinct lobby and match model
-  instances. Unicorn exercised two returns to the same lobby with both
-  scenes alive. Live disconnect testing and release remain open.
+- [Reticles](notes/reticle-choice.md) use distinct model instances for
+  the lobby, warmup orbit and first person. Both local views resolve the
+  same fitted copies. Unicorn exercised two returns to the same lobby with
+  both scenes alive. Live orbit and disconnect testing and release remain open.
 
 - [Offline sign-in](notes/offline-mode.md) requires the game process marker
   and the offline server endpoint. The game rejects unregistered switches.

@@ -28,7 +28,9 @@ For a second setup, right-click the module in Inventory or in its fitted slot an
 leaves the first one fitted. Each owned collimator shows its own mark above the name at the
 bottom right. The fitted slots and the floating weapon card show the corresponding marks.
 
-In first person both mounted marks stay on their models when you lower the view.
+While waiting for players you can rotate the camera around your character
+and see both saved marks on the mounted sights. In first person both
+marks stay on their models when you lower the view.
 The six shortcuts below work with the view raised or lowered. They edit only the
 selected sight. After switching to the side sight, lowering the view keeps it selected.
 
@@ -393,8 +395,9 @@ srp_reticle = {
 ## The drawing, as built [srp]
 
 The lobby and a match can both have a mark on screen during a transition.
-Each has its own pair of model caches. The inspection view uses the lobby's
-first slot. World queries remember their destination until the callback,
+The lobby, local third-person view and first-person view each have their
+own pair of model caches. The inspection view uses the lobby's first slot.
+World queries remember their destination until the callback,
 even when the user has left the view that requested the model. Only the
 first-person pair supplies the keyboard target.
 
@@ -501,6 +504,13 @@ retires its submitted instance. Both leave at `attachments.hidden`, `.culled`,
 patterns on demand on the game thread (`game.tick`) and keeps them for the
 process. Each material is appended once and updated only when its emission changes.
 
+The warmup orbit camera shows the local player's ordinary mounted models
+in the world pass. It resolves both designs from the same fitted copies as
+first person, even before any live design updates. The draw follows the
+visible model's projection throughout the match. On a camera change it
+retires the previous projection's marks before showing their replacements,
+including when the new models are still loading.
+
 **Colour during a draw.** The pixel shader skips assigning constants if
 the next surface uses the same table (0x3DAFB5). The original appended pass
 leaves its override in the shared buffer. At `forward.appended` (0x1AB534)
@@ -568,6 +578,9 @@ always reads the saved choice. Only a lobby edit sends `46 05`.
   the transition to the raised view, key presses during loading,
   no persistent save on a match key, an inventory refresh and both ways to clear the edits.
   Two copies with different choices exercise the newer copy in each weapon slot.
+  The orbit test checks the main mark's colour, size and placement across
+  two transforms, the transition to first person, a late second-sight
+  callback, hiding the weapon and isolation from the lobby.
 - `tools/check weapon-table` checks the native camera on both subjects, including
   the standalone item's pivot through both limits of wheel movement.
 - `tools/check reticle-table` covers the dispatcher, inventory member and lobby call.

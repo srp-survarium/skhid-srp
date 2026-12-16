@@ -3,6 +3,22 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Reticles on the local character during warmup
+
+The local third-person draw resolves both fitted copies with the same
+logic as first person. It has separate world models, including while a
+load is pending. Changing cameras retires the previous marks even when
+the game keeps drawing the weapon throughout. Editing stays in first person.
+
+Passed `tools/check patches-crate` (54207256ce8d, 976 passed, five
+ignored, Clippy clean) and `reticle` (39b1774a63fb). Unicorn exercised
+the saved colour, scale, two transforms, both camera transitions, a late
+callback for the second sight, hide and two lobby returns. The test stubs
+the renderer. The local revision 99 test build in
+`private/reticle-orbit-rev99` has SHA-256
+`1f52ed5a9e31a5aa59ab397624f7c990655c7de1422bd102794a4d54aefd03e7`.
+The orbit and disconnect still need a live match. No release.
+
 ## 2026-12-16 — Pilgrim, Onyx and the level cap
 
 The full Pilgrim set adds 15% to effective power, including the HUD.
