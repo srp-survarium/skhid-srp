@@ -3552,7 +3552,8 @@ impl Game {
             // [A364 P11] With the legs' `leg_damage` affects, as a live world carries them (`game/driven.rs`): the bots' jump gate is
             // the affect, not the pool. [legs] Each leg's own ([`Body::leg_damage`]): one or both.
             .map(|b| {
-                Hurt::of(b.legs.map(Some), b.last_hit, tick).with_leg_damage(b.leg_damage(tick))
+                // The stand-in's limb pools are the native 0.5 (no Strong Bones in its model, `stand_in_pools`).
+                Hurt::of(b.legs.map(Some), crate::v026g::bots::pools::LimbMax::NATIVE, b.last_hit, tick).with_leg_damage(b.leg_damage(tick))
             })
             .collect();
         self.hurts.push_back((tick, hurts));

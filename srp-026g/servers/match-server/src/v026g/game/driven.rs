@@ -1090,7 +1090,7 @@ impl Game {
                 let delay = walkers.bots.wound_delay_ms(place);
                 let leg_ends: Vec<u32> =
                     damage.leg_wounds.iter().map(|&w| crate::v026g::bots::legs::end_listed(w, delay, snapshot.time)).collect();
-                let hurt = Hurt::of(legs, damage.last_hit_time_ms, snapshot.time)
+                let hurt = Hurt::of(legs, walkers.bots.limb_max(place), damage.last_hit_time_ms, snapshot.time)
                     .with_leg_damage(LegDamage::of(&leg_ends, snapshot.time));
                 walkers.bots.hurt(place, hurt);
                 walkers.bots.hit_kind(place, snapshot.time);

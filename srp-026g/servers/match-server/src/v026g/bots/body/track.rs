@@ -587,7 +587,7 @@ impl BodyTrack {
     /// A world showed the body ([`Self::fixed`]); the ticks after it are played again against `enemies`' bodies at each (the
     /// world's enemy pair reset, [`super::pairs`]).
     pub(crate) fn fixed_among(&mut self, fix: Fix, kin: &Kinematics, grid: Option<&WalkGrid>, enemies: &mut EnemyFeet) -> bool {
-        if self.fix.as_ref().is_some_and(|last| last.time >= fix.time) {
+        if self.stale(fix.time) {
             return false;
         }
         // [Gap 5] The hands' sprint refusal the world shows, every body's, bounded for Aim and held for Busy/Melee until a world
@@ -1044,10 +1044,18 @@ impl BodyTrack {
             .or_else(|| self.estimate.filter(|estimate| estimate.time <= time).map(|estimate| estimate.feet))
     }
 
-    /// [enemy pair reset] Every reckoned tick's feet, oldest first, and the estimate's where it is newer: what another body's
-    /// replay meets this one at ([`EnemyFeet`]).
-    pub(crate) fn feet_track(&self) -> Vec<(u32, Vec3)> {
-        let mut track: Vec<(u32, Vec3)> = self.trail.iter().map(|reckoned| (reckoned.time, reckoned.feet)).collect();
+    /// Whether a world of `time` is no newer than the last this body took: [`Self::fixed_among`] leaves the body as it is.
+    pub(crate) fn stale(&self, time: u32) -> bool {
+        self.fix.as_ref().is_some_and(|last| last.time >= time)
+    }
+
+    /// [enemy pair reset] The reckoned ticks' feet from `since` on, oldest first (the last at or before `since` and every one
+    /// after it), and the estimate's where it is newer: what another body's replay from a world meets this one at
+    /// ([`EnemyFeet`]). A replay from a world of time `t` asks ticks after `t`, each with the tick before it, so `since`
+    /// `t - TICK_MS` answers every ask as the whole trail would.
+    pub(crate) fn feet_track(&self, since: u32) -> Vec<(u32, Vec3)> {
+        let from = self.trail.partition_point(|reckoned| reckoned.time <= since).saturating_sub(1);
+        let mut track: Vec<(u32, Vec3)> = self.trail.range(from..).map(|reckoned| (reckoned.time, reckoned.feet)).collect();
         if let Some(estimate) = self.estimate.filter(|estimate| track.last().is_none_or(|&(time, _)| estimate.time > time)) {
             track.push((estimate.time, estimate.feet));
         }

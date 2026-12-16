@@ -59,6 +59,30 @@ impl LimbMax {
     pub(super) fn get(self) -> f32 {
         self.0
     }
+
+    /// [A313] A leg pool's term in the client's speed factor: -0.2 at exactly 0, -0.1 over 0 and under 20 % of this most, nothing
+    /// above. The leg's speed node (`body_part::update_movement_speed_modifier` 0x32A9C0, PROVEN) takes the last threshold, in
+    /// the config's order (20 %, 0), whose share of the pool's own most is over its health: the most (`medical_pool` +9Ch, which
+    /// Strong Bones scales at the body's start) times the threshold at 0x32A9E8, against the health (+A0h) at 0x32A9EC; the 0
+    /// threshold takes a health of exactly 0 (0x32A9F1..0x32AA01). At Strong Bones 5 a leg slows under 0.15, not 0.10.
+    pub(super) fn leg_term(self, pool: f32) -> f32 {
+        if pool <= 0.0 {
+            -0.2
+        } else if pool < Self::SLOWED_UNDER * self.0 {
+            -0.1
+        } else {
+            0.0
+        }
+    }
+
+    /// The leg's slowing threshold, a share of its most (`human_hit_params`, the movement node's 20 %).
+    const SLOWED_UNDER: f32 = 0.2;
+}
+
+impl Default for LimbMax {
+    fn default() -> Self {
+        Self::NATIVE
+    }
 }
 
 /// What a consumable treats; a limb group is both limbs.

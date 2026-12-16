@@ -1009,3 +1009,29 @@ fn reckoned_enemies_stop_at_the_two_radii_and_friends_pass() {
     let friends = walk([0, 0]);
     assert!(friends < 0.4, "friends came {friends} m apart");
 }
+
+/// [enemy pair reset] An enemy's track from a world's tick on ([`BodyTrack::feet_track`] `since` the tick before it) answers
+/// every tick a replay from that world asks as the whole trail does.
+#[test]
+fn an_enemys_track_from_the_world_on_answers_the_replay_as_the_whole_trail() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[false, false], vec![]);
+    tracker.entered(1, true);
+    assert!(tracker.fixed(1, fix(1_000, Vec3::new(0.0, 0.0, 0.0)), Some(1.0), &kin, None));
+    for now in (1_050..=2_000).step_by(50) {
+        // A tick missed now and then: the track has gaps a replay fills with the last before.
+        if now % 350 != 0 {
+            tracker.input(1, now, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
+        }
+    }
+    let body = tracker.body(1).expect("placed");
+    let whole = body.feet_track(0);
+    assert!(whole.len() > 10, "{whole:?}");
+    for world in (1_000..=2_000).step_by(25) {
+        let mut all = body::EnemyFeet::of(vec![whole.clone()]);
+        let mut from = body::EnemyFeet::of(vec![body.feet_track(world - survarium::v026g::match_msgs::TICK_MS)]);
+        for tick in (world + 25..=2_100).step_by(25) {
+            assert_eq!(all.at(tick), from.at(tick), "world {world} tick {tick}");
+        }
+    }
+}

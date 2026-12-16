@@ -120,14 +120,16 @@ fn a_holder_is_a_shooter_who_killed_again_from_one_place() {
 #[test]
 fn an_enemy_who_kills_twice_through_the_teams_smoke_is_marked_for_two_minutes() {
     let mut threat = TeamThreat::default();
+    let rule = crate::v026g::bots::tuning::ThroughSmoke::default();
+    let keep = rule.keep_ms;
     threat.through_smoke.push((7, 10_000));
-    assert!(threat.sees_through(10_000).is_empty(), "one kill");
+    assert!(threat.sees_through(10_000, rule).is_empty(), "one kill");
     threat.through_smoke.push((8, 20_000));
-    assert!(threat.sees_through(20_000).is_empty(), "one kill each by two enemies");
+    assert!(threat.sees_through(20_000, rule).is_empty(), "one kill each by two enemies");
     threat.through_smoke.push((7, 30_000));
-    assert_eq!(threat.sees_through(30_000), vec![7], "his second within two minutes");
-    assert_eq!(threat.sees_through(10_000 + THROUGH_SMOKE_KEEP_MS), vec![7], "still within two minutes of the first");
-    assert!(threat.sees_through(10_000 + THROUGH_SMOKE_KEEP_MS + 1).is_empty(), "the first forgotten: one left");
+    assert_eq!(threat.sees_through(30_000, rule), vec![7], "his second within two minutes");
+    assert_eq!(threat.sees_through(10_000 + keep, rule), vec![7], "still within two minutes of the first");
+    assert!(threat.sees_through(10_000 + keep + 1, rule).is_empty(), "the first forgotten: one left");
     assert_eq!(threat.through_smoke, vec![(8, 20_000), (7, 30_000)]);
 }
 

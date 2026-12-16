@@ -197,6 +197,7 @@ pub(super) use team::SecondTaker;
 pub(super) use team::SniperMemory;
 use team::ThinkTuning;
 pub(super) use team::ThreatTuning;
+pub(super) use team::ThroughSmoke;
 pub(crate) use teams::TeamTunings;
 pub(super) use traps::CamperJob;
 pub(super) use traps::KeepOff;

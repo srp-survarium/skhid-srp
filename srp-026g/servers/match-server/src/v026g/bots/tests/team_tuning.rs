@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::pools::LimbMax;
 
 use crate::v026g::bots::tuning::TeamTunings;
 
@@ -677,7 +678,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
     let world = |bots: &mut Bots, time: u32, last_hit: u32, received: [f32; 2]| {
         bots.received_damage(Some(received.to_vec()));
         for place in [0, 1] {
-            bots.hurt(place, Hurt::of([None, None], last_hit, time));
+            bots.hurt(place, Hurt::of([None, None], LimbMax::NATIVE, last_hit, time));
             bots.hit_kind(place, time);
         }
     };
@@ -691,7 +692,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
     assert_eq!((fight_hit(&bots, 0), fight_hit(&bots, 1)), (Some(3_100), Some(3_100)));
     // A world with no statistics: that world's last hit is taken as any hit, and the world counted.
     bots.received_damage(None);
-    bots.hurt(0, Hurt::of([None, None], 7_000, 8_000));
+    bots.hurt(0, Hurt::of([None, None], LimbMax::NATIVE, 7_000, 8_000));
     bots.hit_kind(0, 8_000);
     assert_eq!(fight_hit(&bots, 0), Some(7_000));
     assert_eq!(bots.hit_kinds(), (2, 2, 1));

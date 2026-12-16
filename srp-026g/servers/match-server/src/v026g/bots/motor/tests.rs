@@ -3,6 +3,7 @@ use super::super::body::{Estimate, LinkLearned, PressOutcome, WalkIn, is_up};
 use super::super::encode::Decision;
 use super::super::kin::{wrap, yaw_of};
 use super::super::path::{AfterLanding, GapPress, Leap, PressAim, Route, RouteHeight, SprintPress, WalkPress};
+use super::super::pools::LimbMax;
 use super::super::press_plan::CastGait;
 use super::counters::slow_rests;
 use super::forecast::{CastLink, CastState, CastWatch, IMPOSSIBLE_RISE_M, Sizing, WatchPhase};
@@ -951,24 +952,24 @@ fn a_hurt_body_presses_no_jump_and_spends_no_try() {
 fn a_broken_leg_or_a_fresh_hit_holds_the_jump() {
     let now = 10_000;
     assert!(Hurt::default().may_jump(now));
-    assert!(Hurt::of([Some(0.5), Some(0.2)], 0, now).may_jump(now));
-    assert!(Hurt::of([Some(0.5), Some(0.0)], 0, now).may_jump(now));
-    assert!(Hurt::of([Some(0.0), None], 0, now).leg_broken);
-    assert!(Hurt::of([None, None], 0, now).may_jump(now));
+    assert!(Hurt::of([Some(0.5), Some(0.2)], LimbMax::NATIVE, 0, now).may_jump(now));
+    assert!(Hurt::of([Some(0.5), Some(0.0)], LimbMax::NATIVE, 0, now).may_jump(now));
+    assert!(Hurt::of([Some(0.0), None], LimbMax::NATIVE, 0, now).leg_broken);
+    assert!(Hurt::of([None, None], LimbMax::NATIVE, 0, now).may_jump(now));
     // [A325f] A `leg_damage` affect shuts the jump until it ends, whatever the pools show.
     let legs = super::super::legs::LegDamage::One { until: now + 1_000 };
-    assert!(!Hurt::of([Some(0.5); 2], 0, now).with_leg_damage(legs).may_jump(now));
-    assert!(Hurt::of([Some(0.5); 2], 0, now).with_leg_damage(legs).may_jump(now + 1_000));
-    let hit = Hurt::of([Some(0.5); 2], now - 200, now);
+    assert!(!Hurt::of([Some(0.5); 2], LimbMax::NATIVE, 0, now).with_leg_damage(legs).may_jump(now));
+    assert!(Hurt::of([Some(0.5); 2], LimbMax::NATIVE, 0, now).with_leg_damage(legs).may_jump(now + 1_000));
+    let hit = Hurt::of([Some(0.5); 2], LimbMax::NATIVE, now - 200, now);
     assert!(!hit.may_jump(now));
     assert!(hit.may_jump(now - 200 + HIT_JUMP_HOLD_MS));
-    assert_eq!(Hurt::of([Some(0.5); 2], now + 50, now).last_hit_ms, None);
+    assert_eq!(Hurt::of([Some(0.5); 2], LimbMax::NATIVE, now + 50, now).last_hit_ms, None);
 }
 
 /// [A313] The legs' speed term: -0.1 a leg under 20 % of its 0.5 pool, -0.2 a leg at 0, nothing for a leg not shown.
 #[test]
 fn the_legs_factor_is_the_clients() {
-    let f = |legs: [Option<f32>; 2]| Hurt::of(legs, 0, 1_000).legs_factor();
+    let f = |legs: [Option<f32>; 2]| Hurt::of(legs, LimbMax::NATIVE, 0, 1_000).legs_factor();
     assert_eq!(Hurt::default().legs_factor(), 1.0);
     assert_eq!(f([Some(0.5), Some(0.1)]), 1.0);
     assert!((f([Some(0.5), Some(0.09)]) - 0.9).abs() < 1e-6);
@@ -976,6 +977,19 @@ fn the_legs_factor_is_the_clients() {
     assert!((f([Some(0.0), Some(0.05)]) - 0.7).abs() < 1e-6);
     assert!((f([Some(0.0), Some(0.0)]) - 0.6).abs() < 1e-6);
     assert_eq!(f([None, Some(0.5)]), 1.0);
+}
+
+/// [Strong Bones] The legs' 20 % is of the leg's own most (0x32A9C0 multiplies the pool's +9Ch, which Strong Bones scales): at
+/// five ranks (0.75) a leg at 0.14 slows the body and one at 0.16 does not; at 0 it is -0.2 whatever the most.
+#[test]
+fn a_strong_legs_slowing_threshold_is_a_share_of_its_own_most() {
+    let bones = LimbMax::of_bones(5);
+    let f = |legs: [Option<f32>; 2]| Hurt::of(legs, bones, 0, 1_000).legs_factor();
+    assert!((f([Some(0.75), Some(0.14)]) - 0.9).abs() < 1e-6);
+    assert_eq!(f([Some(0.75), Some(0.16)]), 1.0);
+    assert!((f([Some(0.0), Some(0.75)]) - 0.8).abs() < 1e-6);
+    // The native most keeps the 0.10.
+    assert_eq!(Hurt::of([Some(0.5), Some(0.14)], LimbMax::NATIVE, 0, 1_000).legs_factor(), 1.0);
 }
 
 /// A jump whose way turns from the approach (Cologne's battery 6) is

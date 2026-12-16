@@ -1111,7 +1111,12 @@ impl Tracker {
             None => (kin, world),
         };
         let walls = self.arc_walls(world);
-        let mut enemies = self.enemy_feet_of(place);
+        // [enemy pair reset] The enemies' feet for the replay from this world, only where the body takes it (not stale) and
+        // only from the world's tick on.
+        let mut enemies = match self.places.get(place) {
+            Some(state) if !state.body.stale(fix.time) => self.enemy_feet_of(place, fix.time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)),
+            _ => super::body::EnemyFeet::default(),
+        };
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
         let carrying = fix.carrying.unwrap_or_else(|| self.carries.iter().any(|carry| carry.carrier == Some(place)));
@@ -1156,9 +1161,10 @@ impl Tracker {
             .collect()
     }
 
-    /// [enemy pair reset] The live enemies' reckoned feet by tick, for `place`'s replay from a world.
-    fn enemy_feet_of(&self, place: Place) -> super::body::EnemyFeet {
-        super::body::EnemyFeet::of(self.enemies_of(place).map(|state| state.body.feet_track()).collect())
+    /// [enemy pair reset] The live enemies' reckoned feet by tick from `since` on ([`BodyTrack::feet_track`]), for `place`'s
+    /// replay from a world.
+    fn enemy_feet_of(&self, place: Place, since: u32) -> super::body::EnemyFeet {
+        super::body::EnemyFeet::of(self.enemies_of(place).map(|state| state.body.feet_track(since)).collect())
     }
 
     /// The places of another team than `place`'s that the worlds show alive.
