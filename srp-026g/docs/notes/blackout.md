@@ -18,7 +18,7 @@ distinguish teams… this is the new battery mode". The owner's changes of 2026-
   blackout, then team deathmatch and Research (the owner, 2026-10-26).
 - **Always offered:** each plain battery map has a Blackout map of its own (below), in the
   match pool and the rooms' pool as every playable map.
-- **With bots** the eight daytime levels and eleven [other weather choices](player_bots.md#shared-bot-maps)
+- **With bots** all [24 map and weather choices](player_bots.md#shared-bot-maps)
   are eligible for public bot votes, private bot rooms and the Player vs Bots menu. The Blackout map id selects the player's usual Blackout HUD
   and rewards. Bots use the same project files, objectives and awareness as in Batteries.
 - **Rules:** the plain battery mode (mode 2, "Protective device": batteries from the spawners,

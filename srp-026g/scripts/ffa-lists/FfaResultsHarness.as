@@ -151,7 +151,7 @@ package
         {
             var rows:Array = [];
             var sent:Array = ["B1;0;3;5;3.4.5;4;61;0;5", "61;1;2;1", "67;2;2;1", "69;2;2;1;3", "117;1;4;1", "118;1;4;1;3", "119;1;4;1;2", "120;2;4;1", "121;2;4;1;3", "122;2;4;1;2",
-                "123;3;4;1", "126;4;4;1", "127;4;4;1;3", "128;4;4;1;2", "129;5;4;1",
+                "123;3;4;1", "124;3;4;1;3", "125;3;4;1;2", "126;4;4;1", "127;4;4;1;3", "128;4;4;1;2", "129;5;4;1", "130;5;4;1;3", "131;5;4;1;2",
                 "132;6;4;1", "133;6;4;1;3", "134;6;4;1;2", "135;7;4;1", "136;7;4;1;3", "137;7;4;1;2",
                 "138;8;4;1", "139;8;4;1;3", "140;8;4;1;5",
                 "219;1;6;1", "222;2;6;1", "223;2;6;1;3", "12;1;" + FREE_FOR_ALL + ";1", "15;2;" + FREE_FOR_ALL + ";1"];
@@ -183,7 +183,7 @@ package
             menus[1].menu.selectedIndex = 1;
             menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 1));
             var mapMenu:* = botMenus()[2].menu;
-            require(mapMenu.dataProvider.length == 20 && mapMenu.menuRowCount == 8, "all weather rows in a short list");
+            require(mapMenu.dataProvider.length == 24 && mapMenu.menuRowCount == 8, "all weather rows in a short list");
             mapMenu.open();
             var popups:* = domain.getDefinition("scaleform.clik.managers.PopUpManager");
             var host:* = popups.layer || mapMenu.stage;
@@ -191,9 +191,9 @@ package
             var list:* = canvas.getChildAt(canvas.numChildren - 1);
             list.validateNow();
             require(list.scrollBar != null, "the bot map menu has a scrollbar");
-            list.scrollPosition = 12;
+            list.scrollPosition = 16;
             list.validateNow();
-            require(list.scrollPosition == 12 && list.dataProvider[19].label.indexOf("before rain") >= 0,
+            require(list.scrollPosition == 16 && list.dataProvider[23].label.indexOf("before rain") >= 0,
                 "the last weather is reachable");
             mapMenu.close();
         }

@@ -3,6 +3,25 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Bot weather exceptions
+
+Extended `feat/bot-map-reuse` after `f012ad8614` to 72 choices on the same
+16 sources. Vostok and Chemical Plant have lamp differences. Fort lacks
+three daytime barrel groups in both other weathers. Bots may still navigate
+around those groups or expect cover there. No additional wire change.
+
+The on-demand lobby test `shared_projects_have_only_reviewed_differences`
+passed on 48 fresh dumps from local base 96 with patches 97 and 98. It
+compares 23 matching pairs and checks the nine exceptions against the
+reviewed pair digests. The two focused registry and objective tests
+passed, as did 48 session tests and 155 lobby tests including rainy Fort
+in a private Blackout room. The isolated release-data test on the same
+local database as below verified all 72 choices and four public ballots.
+The server end-to-end test reached results on Vostok rain (125).
+Ruffle passed with 24 choices per mode. The web server check passed.
+The wider lobby suite still has three preset assertions expecting level 5.
+No native playtest or release.
+
 ## 2026-12-16 — Bot map weather choices
 
 Implemented on `feat/bot-map-reuse` from `4b4dfa53e2`. Public bot cards,

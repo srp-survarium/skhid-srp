@@ -147,16 +147,16 @@ fn a_timed_batteries_match_takes_no_server_bots() {
 }
 
 /// PvB and rooms accept each offered map, including the Blackout variants.
-/// Other weather on the same level remains available to humans alone.
+/// Timed Batteries remains available to humans alone.
 #[test]
 fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
     use session::v026g::pvb::MAPS;
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    let unoffered = maps::playable_in(GameMode::Blackout)
-        .find(|map| !MAPS.contains(&map.id))
-        .expect("a Blackout map without a matching bot layout")
+    let unoffered = maps::playable_in(GameMode::TimedBatteries)
+        .next()
+        .expect("a Timed Batteries map")
         .id;
 
     for kind in [

@@ -768,18 +768,12 @@ mod tests {
                 assert_eq!(map.project, twin.project);
             }
         }
-        assert_eq!(seen.len(), 58);
+        assert_eq!(seen.len(), 72);
         assert!(seen.len() <= survarium::v026g::lobby::PVB_MAP_ROWS);
         for level in 1..=8 {
             for mode in [maps::GameMode::Batteries, maps::GameMode::TeamDeathmatch, maps::GameMode::Blackout] {
-                let mut expected = vec![maps::weather::DAY];
-                if !matches!(level, 3 | 5) {
-                    expected.push(maps::weather::EVENING);
-                    if level != 4 || mode == maps::GameMode::TeamDeathmatch {
-                        expected.push(if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN });
-                    }
-                }
-                for weather in expected {
+                let rain = if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN };
+                for weather in [maps::weather::DAY, maps::weather::EVENING, rain] {
                     assert!(seen.contains(&(level, mode, weather)), "missing {level} {mode:?} {weather}");
                 }
             }
@@ -814,11 +808,12 @@ mod tests {
         assert!(config.bot_maps.is_empty());
     }
 
-    /// Compare fresh mapdata-dump files from one resource set, before
-    /// committing equivalent projects. Only the project name may differ.
+    /// Compare fresh dumps from the same resources. Every pair must match
+    /// apart from its project name or have both complete dumps reviewed.
+    /// Any change to either side of an exception requires another review.
     #[test]
     #[ignore = "requires SRP_BOT_PROJECT_DUMPS with all original project dumps"]
-    fn equivalent_projects_have_identical_map_data() {
+    fn shared_projects_have_only_reviewed_differences() {
         let dir = std::path::PathBuf::from(std::env::var_os("SRP_BOT_PROJECT_DUMPS").unwrap());
         let load = |project: &str| {
             let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).unwrap();
@@ -826,15 +821,30 @@ mod tests {
             map
         };
         let mut checked = std::collections::HashSet::new();
+        let mut differences = Vec::new();
         for map in offered_maps() {
             let source = bot_project(map);
             if source != map.project && checked.insert(map.project) {
                 let mut variant = load(map.project);
                 variant.project = source.to_owned();
-                assert!(variant.to_bytes() == load(source).to_bytes(), "{} differs from {source}", map.project);
+                let original = load(source).to_bytes();
+                let actual = variant.to_bytes();
+                if original != actual {
+                    let mut pair = mapdata::digest::Digest128::default();
+                    pair.u64(original.len() as u64);
+                    pair.bytes(&original);
+                    pair.bytes(&actual);
+                    differences.push(format!("{source}\t{}\t{:032x}", map.project, pair.finish()));
+                }
             }
         }
-        assert_eq!(checked.len(), 23);
+        assert_eq!(checked.len(), 32);
+        differences.sort_unstable();
+        let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        assert_eq!(differences, expected, "review the changed projects before sharing their bot files");
     }
 
     /// The sixteen original files also cover all equivalent projects.
@@ -852,14 +862,11 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, MAPS.as_slice());
         // Other layouts remain unavailable even if a file exists.
-        let unoffered_tdm: Vec<MapId> = maps::playable_in(maps::GameMode::TeamDeathmatch)
-            .filter(|map| !MAPS.contains(&map.id))
-            .map(|map| map.id)
-            .collect();
-        assert!(!unoffered_tdm.is_empty());
-        assert!(unoffered_tdm.iter().all(|id| !found.contains(id)));
+        let unoffered: Vec<_> = maps::playable().filter(|map| !MAPS.contains(&map.id)).map(|map| map.id).collect();
+        assert!(!unoffered.is_empty());
+        assert!(unoffered.iter().all(|id| !found.contains(id)));
         let config = Config {
-            bot_maps: unoffered_tdm.clone(),
+            bot_maps: unoffered,
             ..Config::default()
         };
         assert!(config.bot_maps_ready().is_empty());
@@ -875,7 +882,7 @@ mod tests {
         assert!(!free_for_all.is_empty());
         assert!(free_for_all.iter().all(|id| !found.contains(id)));
         let blackout = of(maps::GameMode::Blackout);
-        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), 19);
+        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), 24);
         assert!(blackout.iter().all(|id| found.contains(id) == MAPS.contains(id)));
     }
 

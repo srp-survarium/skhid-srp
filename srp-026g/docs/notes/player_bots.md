@@ -518,21 +518,30 @@ Each project appears once. A choice requires a playable source in the same
 mode on the same level. The source supplies navigation, sight, tactics,
 routes and vegetation. Losing its files disables the entire group for bots.
 
-The 16 existing daytime projects cover 58 choices across three modes.
-Batteries and Blackout use the same projects. For both layouts, levels 1, 2,
-6, 7 and 8 also offer evening and rain (before rain on level 8). Chemical
-Plant adds evening in all modes and rain in Team Deathmatch. Lamp collision
-differs in Chemical Plant rain in the Batteries layout and on Vostok.
-Fort loses three groups of collidable barrels in evening and rain. A variant
-with a different layout can start a separate line once it has its own files.
-For example, Fort evening and rain could share one new source per layout.
+The 16 daytime projects cover 72 choices. All eight 0.26g maps offer day,
+evening and rain (before rain on level 8) in Batteries, Blackout and Team
+Deathmatch. Batteries and Blackout use the same projects.
 
-To verify a group, dump its projects and all other listed projects from
-the same mounted game resources with `mapdata-dump`. Set
-`SRP_BOT_PROJECT_DUMPS` to that directory and run the ignored lobby test
-`equivalent_projects_have_identical_map_data`. It compares the full serialized
-maps after replacing only the project name. Also compare the projects' foliage
-records in `bot-foliage.json` before adding a new equivalent.
+Of the 32 alternate projects, 23 match their source after normalizing the
+project name. The other nine have [reviewed exceptions](../../servers/lobby-server/src/v026g/bot-project-exceptions.tsv).
+Bots still use daytime geometry for those choices.
+
+- Vostok adds one bulb in the evening and a bulb with a shade in rain.
+- Chemical Plant rain in Batteries and Blackout adds two bulbs and moves
+  their shades vertically by 14 and 45 mm. Bots can miss these small obstructions.
+- Tarakanovsky Fort loses three groups of chemical barrels in evening and
+  rain. Two are about 1 m high and one is about 1.8 m. Bots can go around
+  empty space or expect cover there. The two weathers have identical
+  layouts so they can share a separate source if dedicated files are built.
+
+To check the list, dump all projects from the same mounted game resources
+with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and run
+the ignored lobby test `shared_projects_have_only_reviewed_differences`.
+It compares the serialized maps after normalizing only the project name.
+For an exception the test checks a digest of both complete dumps. Adding,
+changing or removing a difference requires reviewing that pair. The check
+runs on demand and the server loads only the source files. Also compare
+the projects' foliage records in `bot-foliage.json` before sharing a layout.
 
 ## 7. Behaviour
 
@@ -554,7 +563,8 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, with 19 choices in Batteries, 20 in Team Deathmatch and 19 in Blackout. Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
+  10 a side, with 24 choices each in Batteries, Team Deathmatch and Blackout.
+  Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its
   uploads are trusted on its word alone (one voucher, as with a test bot),

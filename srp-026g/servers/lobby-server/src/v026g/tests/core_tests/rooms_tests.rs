@@ -3220,7 +3220,7 @@ fn a_private_bot_room_can_select_blackout_alone() {
     let mut world = World::new();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
-    let blackout = maps::find(1, maps::weather::RAIN, maps::GameMode::Blackout).unwrap().id;
+    let blackout = maps::find(5, maps::weather::RAIN, maps::GameMode::Blackout).unwrap().id;
     let entries = world.core.room_entries();
     let index = entries.iter().position(|entry| entry.map_id == blackout && entry.bots).unwrap();
     let alice = world.connect("Alice");
@@ -3262,13 +3262,8 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     }
 
     let mut world = World::new();
-    let unoffered_bat_or_tdm = maps::playable()
-        .find(|map| {
-            !MAPS.contains(&map.id)
-                && matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch)
-        })
-        .expect("an unoffered Batteries/TDM map")
-        .id;
+    // Fort rain can share Fort day, whose files are missing in this fixture.
+    let unbuilt = maps::find(5, maps::weather::RAIN, GameMode::Batteries).unwrap().id;
     let blackout = MapId::new(219);
     let evening = MapId::new(220);
     assert_eq!(project(blackout), project(bat_id));
@@ -3280,7 +3275,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
         .next()
         .expect("a TimedBatteries map")
         .id;
-    world.core.settings.maps = vec![bat_id, tdm_id, unoffered_bat_or_tdm, blackout, evening, ffa, timed];
+    world.core.settings.maps = vec![bat_id, tdm_id, unbuilt, blackout, evening, ffa, timed];
     let entries = world.core.room_entries();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
@@ -3303,8 +3298,8 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     };
 
     let alice = world.connect("Alice");
-    // Only unsupported maps/modes: refused with code 8 (Bad), no room created.
-    for bad_id in [unoffered_bat_or_tdm, ffa, timed] {
+    // Unavailable maps and modes are refused with code 8 (Bad).
+    for bad_id in [unbuilt, ffa, timed] {
         let create = RoomCreate {
             pin: Some(1111),
             kind: PrivateKind::WithBots { size: 8 },
@@ -3326,7 +3321,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     let mixed = RoomCreate {
         pin: Some(2222),
         kind: PrivateKind::WithBots { size: 8 },
-        pool: [bat_id, tdm_id, unoffered_bat_or_tdm, blackout, evening, ffa, timed]
+        pool: [bat_id, tdm_id, unbuilt, blackout, evening, ffa, timed]
             .into_iter()
             .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),
     };
@@ -3335,7 +3330,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     let room = world.core.rooms.get(key).unwrap();
     assert!(room.with_bots());
     assert!(room.pool.contains(&bat_id) && room.pool.contains(&tdm_id));
-    assert!(!room.pool.contains(&unoffered_bat_or_tdm));
+    assert!(!room.pool.contains(&unbuilt));
     assert!(room.pool.contains(&blackout));
     assert!(room.pool.contains(&evening));
     assert!(!room.pool.contains(&ffa));

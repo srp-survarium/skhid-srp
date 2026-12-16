@@ -1800,14 +1800,14 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         "{rows:?}"
     );
 
-    let evening = survarium::v026g::maps::MapId::new(118);
-    assert!(rows.iter().any(|row| row.0 == "118;1;4;5;3"), "{rows:?}");
-    let start = pvb_choice_start(6, evening).expect("a bot map");
+    let vostok_rain = survarium::v026g::maps::MapId::new(125);
+    assert!(rows.iter().any(|row| row.0 == "125;3;4;5;2"), "{rows:?}");
+    let start = pvb_choice_start(6, vostok_rain).expect("a bot map");
     solo.ask(request::ranking(start, 1));
     until(&mut [&mut solo], SOON, "the choice", |games| {
         reserved_rows(games[0], start).is_some()
     });
-    assert_eq!(reserved_rows(&solo, start).unwrap()[0].0, "B2;ok;6;118");
+    assert_eq!(reserved_rows(&solo, start).unwrap()[0].0, "B2;ok;6;125");
     solo.ask(request::play(1));
     until(&mut [&mut solo], SOON, "connect_to_match", |games| {
         games[0].has(|message| matches!(message, Decoded::ConnectToMatch { .. }))
@@ -1821,13 +1821,13 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     assert_eq!(team, 0);
     assert_eq!(stack.registry.match_count(), 1);
 
-    solo.connect_to_match_of(stack.match_addr, 12, evening);
+    solo.connect_to_match_of(stack.match_addr, 12, vostok_rain);
     until(&mut [&mut solo], SOON, "the static info", |games| {
         games[0].of_match().model.options.is_some()
     });
     let options = solo.of_match().model.options.clone().unwrap();
     assert_eq!(options.players.len(), 12);
-    assert_eq!(options.map.map().id, evening);
+    assert_eq!(options.map.map().id, vostok_rain);
     assert_eq!(options.players[0].name, "E2ePvb");
     let on = |team: u8| {
         options
