@@ -53,6 +53,26 @@ super::num::numbers! { Capture {
     /// A bot going inside takes a stand at least this far across from each stand a mate holds or goes to in the unit, m (a
     /// body's width and more: one bot a stand).
     STAND_APART_M = 2.0,
+    /// [the team's plan, `research_plan.rs`] The study's chance a capture succeeds (revision 37+): of a neutral unit with one
+    /// inside at its start ...
+    P_NEUTRAL_SOLO = 0.57,
+    /// ... with two or more,
+    P_NEUTRAL_PAIR = 0.80,
+    /// ... of an enemy's unit with one,
+    P_ENEMYS_SOLO = 0.27,
+    /// ... with two or more,
+    P_ENEMYS_PAIR = 0.45,
+    /// ... and of an enemy's unit taken alone with an enemy known near it at its start.
+    P_ENEMYS_GUARDED = 0.16,
+    /// [the team's plan] How long humans keep a unit they took, s: the study's median for the unit nearest their spawn ...
+    HOLD_NEAREST_S = 115.0,
+    /// ... the middle one,
+    HOLD_MIDDLE_S = 110.0,
+    /// ... and the farthest.
+    HOLD_FARTHEST_S = 70.0,
+    /// [the team's plan, the team's answers] A bot's way to a unit: the straight distance at this pace, m/s (a run, less the
+    /// way's bends).
+    WAY_MPS = 4.0,
     GIVE_UP_S = 120.0,
 }}
 
@@ -251,16 +271,16 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
 }
 
-/// What the team's plan (`research_plan.rs`) reads of this play's tuning.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct PlanTuning {
-    /// Enemies known within this of a unit's station are near it, m.
-    pub(crate) near_m: f32,
-}
-
-/// This play's tuning for the team's plan.
-pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> PlanTuning {
-    PlanTuning { near_m: tuning.number(n::ENEMY_NEAR_M) }
+/// The team's plan's numbers (`research_plan.rs`), this play's.
+pub(crate) fn plan_numbers(tuning: &crate::v026g::bots::tuning::Tuning) -> research_plan::PlanNumbers {
+    research_plan::PlanNumbers {
+        near_m: tuning.number(n::ENEMY_NEAR_M),
+        p_neutral: [tuning.number(n::P_NEUTRAL_SOLO), tuning.number(n::P_NEUTRAL_PAIR)],
+        p_enemys: [tuning.number(n::P_ENEMYS_SOLO), tuning.number(n::P_ENEMYS_PAIR)],
+        p_enemys_guarded: tuning.number(n::P_ENEMYS_GUARDED),
+        hold_s: [tuning.number(n::HOLD_NEAREST_S), tuning.number(n::HOLD_MIDDLE_S), tuning.number(n::HOLD_FARTHEST_S)],
+        way_mps: tuning.number(n::WAY_MPS),
+    }
 }
 
 /// A floor the play stands on.
@@ -560,7 +580,7 @@ mod tests {
             enemies: &[],
             home,
             time_left_s: s.view.time_left_s,
-            near_m: s.tuning.number(n::ENEMY_NEAR_M),
+            numbers: plan_numbers(&s.tuning),
             humans_inside: &[],
         });
         s.team.orders.research = plan;
@@ -593,7 +613,7 @@ mod tests {
                 enemies: &[],
                 home,
                 time_left_s: s.view.time_left_s,
-                near_m: s.tuning.number(n::ENEMY_NEAR_M),
+                numbers: plan_numbers(&s.tuning),
                 humans_inside,
             })
         };

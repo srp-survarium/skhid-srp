@@ -11,10 +11,11 @@ use super::super::tactics::Tactics;
 use super::super::unit_spots::Stand;
 use super::{Cover, Reflex};
 
-/// On a stand: this near it across, metres ...
-const ON_STAND_M: f32 = 0.5;
+/// The leash holds a point this near a stand across, metres (wider than a capturer's arrival on its stand, `plays::capture`'s
+/// `ON_STAND_M`: a hide or a peek a step off it is still on the unit) ...
+const LEASH_M: f32 = 0.5;
 /// ... and this near in height.
-const ON_STAND_DY_M: f32 = 1.0;
+const LEASH_DY_M: f32 = 1.0;
 
 /// The floors a leashed bot's reflex may take its legs to: its unit's stands.
 #[derive(Clone, Copy, Debug)]
@@ -39,7 +40,7 @@ impl<'a> Leashed<'a> {
 
     /// Whether `at` is on one of the stands.
     pub(super) fn holds(&self, at: Vec3) -> bool {
-        self.stands.iter().any(|stand| stand.at.distance_xz(at) <= ON_STAND_M && (stand.at.y - at.y).abs() <= ON_STAND_DY_M)
+        self.stands.iter().any(|stand| stand.at.distance_xz(at) <= LEASH_M && (stand.at.y - at.y).abs() <= LEASH_DY_M)
     }
 }
 

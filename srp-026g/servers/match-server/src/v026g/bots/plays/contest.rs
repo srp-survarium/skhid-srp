@@ -64,6 +64,7 @@ pub(crate) fn answer_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> Answ
         chance: tuning.number(n::ANSWER_CHANCE),
         notice_ms: (ms(tuning.number(n::NOTICE_MIN_S)), ms(tuning.number(n::NOTICE_MAX_S))),
         answerers: tuning.number(n::ANSWERERS).max(0.0) as usize,
+        way_mps: tuning.number(super::capture::n::WAY_MPS),
     }
 }
 
@@ -217,7 +218,7 @@ mod tests {
     fn answer(s: &mut Scenario) {
         let stations: Vec<Vec3> = s.memo.unit_spots().unwrap().units().iter().map(|unit| unit.station).collect();
         let free = [(0, s.view.places[0].feet)];
-        let tuning = AnswerTuning { chance: 1.0, notice_ms: (1_000, 1_000), answerers: 2 };
+        let tuning = AnswerTuning { chance: 1.0, notice_ms: (1_000, 1_000), answerers: 2, way_mps: 4.0 };
         s.team.orders.answers = unit_answers::answers(&AnswerInput {
             team: 0,
             units: s.team.units.units(),

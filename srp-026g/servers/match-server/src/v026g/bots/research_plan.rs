@@ -44,16 +44,22 @@ use research_rule::{MAX_ZONES, MICRO, Params};
 
 use super::view::{MatchView, UnitsShown};
 
-/// The study's chance a step succeeds (revision 37+): a neutral unit by the count inside at the start (one, two or more).
-const P_NEUTRAL: [f32; 2] = [0.57, 0.80];
-/// An enemy's unit by the count inside at the start.
-const P_ENEMYS: [f32; 2] = [0.27, 0.45];
-/// An enemy's unit taken alone with an enemy known near it at the start.
-const P_ENEMYS_GUARDED: f32 = 0.16;
-/// How long humans keep a unit they took, s: the study's median by its distance from their spawn, nearest first.
-const HOLD_S: [f32; 3] = [115.0, 110.0, 70.0];
-/// A bot's way to a unit: the straight distance at this pace, m/s (a run, less the way's bends).
-const WAY_MPS: f32 = 4.0;
+/// The plan's numbers: Capture's (`plays::capture::plan_numbers`, the study's), so the tuning holds them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PlanNumbers {
+    /// Enemies known within this of a unit's station are near it, m (`enemy_near_m`).
+    pub(crate) near_m: f32,
+    /// The chance a step succeeds (revision 37+): a neutral unit by the count inside at its start (one, two or more).
+    pub(crate) p_neutral: [f32; 2],
+    /// An enemy's unit by the count inside at its start.
+    pub(crate) p_enemys: [f32; 2],
+    /// An enemy's unit taken alone with an enemy known near it at its start.
+    pub(crate) p_enemys_guarded: f32,
+    /// How long humans keep a unit they took, s, by its distance from their spawn, nearest first.
+    pub(crate) hold_s: [f32; 3],
+    /// A bot's way to a unit: the straight distance at this pace, m/s.
+    pub(crate) way_mps: f32,
+}
 
 /// A unit's station as the plan reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,8 +93,7 @@ pub(crate) struct PlanInput<'a> {
     /// The middle of the team's spawns.
     pub(crate) home: Vec3,
     pub(crate) time_left_s: f32,
-    /// Enemies known within this of a unit's station are near it, m (`plays::capture`'s `enemy_near_m`).
-    pub(crate) near_m: f32,
+    pub(crate) numbers: PlanNumbers,
     /// Our living humans inside each unit (the HUD's own places inside that are no bot), in the config's order.
     pub(crate) humans_inside: &'a [u8],
 }
@@ -175,7 +180,8 @@ fn time_to(points: f32, rate: f32) -> f32 {
 
 /// The team's plan.
 pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
-    let PlanInput { params, shown, team, stations, bots, enemies, home, time_left_s, near_m, humans_inside } = *input;
+    let PlanInput { params, shown, team, stations, bots, enemies, home, time_left_s, numbers, humans_inside } = *input;
+    let PlanNumbers { near_m, p_neutral, p_enemys, p_enemys_guarded, hold_s, way_mps } = numbers;
     let count = shown.units.len().min(stations.len()).min(MAX_ZONES);
     if bots.is_empty() || count == 0 {
         return ResearchPlan::default();
@@ -204,8 +210,8 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
             let nearest = bots.iter().map(|&bot| bot.distance_xz(station)).fold(f32::INFINITY, f32::min);
             Unit {
                 owner,
-                way_s: nearest / WAY_MPS,
-                rank: by_home.iter().position(|&h| h == u).unwrap_or(count - 1).min(HOLD_S.len() - 1),
+                way_s: nearest / way_mps,
+                rank: by_home.iter().position(|&h| h == u).unwrap_or(count - 1).min(hold_s.len() - 1),
                 open: matches!(stations[u], Station::Open(_)),
                 guarded: enemies.iter().any(|&enemy| enemy.distance_xz(station) < near_m),
                 ours_permille: ring(team),
@@ -251,16 +257,16 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
         // How long a gain made at `at` s lasts, with the teams then owning `o` and `t` units.
         let lasts = |at: f32, o: usize, t: usize, rank: usize| {
             let until_goal = time_to(goal - ours_now, rate(params, o)).min(time_to(goal - theirs_now, rate(params, t)));
-            (time_left_s - at).min(until_goal).min(HOLD_S[rank]).max(0.0)
+            (time_left_s - at).min(until_goal).min(hold_s[rank]).max(0.0)
         };
         let (mut value, mut bot_s) = (0.0f32, 0.0f32);
         for &u in &chosen {
             let unit = units[u];
             let n = inside(u);
             let p = match unit.owner {
-                Owner::Theirs if n == 1 && unit.guarded => P_ENEMYS_GUARDED,
-                Owner::Theirs => P_ENEMYS[n.min(2) - 1],
-                _ => P_NEUTRAL[n.min(2) - 1],
+                Owner::Theirs if n == 1 && unit.guarded => p_enemys_guarded,
+                Owner::Theirs => p_enemys[n.min(2) - 1],
+                _ => p_neutral[n.min(2) - 1],
             };
             let full_s = capture_s(u, n);
             let mut at = way_s(u);
@@ -354,7 +360,7 @@ pub(crate) mod tests {
             enemies,
             home: HOME,
             time_left_s,
-            near_m: 25.0,
+            numbers: crate::v026g::bots::plays::capture::plan_numbers(&Default::default()),
             humans_inside,
         };
         plan(&input)
