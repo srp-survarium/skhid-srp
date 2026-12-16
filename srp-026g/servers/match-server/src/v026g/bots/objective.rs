@@ -21,8 +21,8 @@
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
 //! boundary: a mode the bots do not play (the free-for-alls, Freeze Tag, Artifact Hunt) is an error there, not
 //! batteries. What a mode has (its [`Shape`]) is fixed per mode; its numbers are the map's (`MapMode`), never a literal
-//! here. Which modes the server's bots are offered in is another thing: the maps `session::v026g::pvb::MAPS` lists
-//! (Research has rules here and no offered map yet).
+//! here. Which modes the server's bots are offered in is another thing: the maps `session::v026g::pvb::MODES` lists
+//! (`bots::tests::pvb_modes` checks that every mode offered there is played here).
 
 use std::fmt;
 
@@ -666,8 +666,10 @@ mod tests {
     }
 
     /// Every playable map of a mode the bots play gives its rules with its own numbers; every other mode is refused
-    /// by name. Every offered Player vs Bots map gives its rules, in each of the three modes offered (the test data has
-    /// no Research map: [`a_research_map_gives_its_rules_numbers`]).
+    /// by name. Every offered Player vs Bots map the test data has gives its rules, in the three modes it has them of;
+    /// it has no Research pack, so the offered maps it lacks are Research's (a Research map's rules:
+    /// [`a_research_map_gives_its_rules_numbers`]; every offered map on a release's data: the lobby's
+    /// `every_offered_map_is_on_the_game_data`).
     #[test]
     fn every_playable_map_gives_its_rules_or_a_named_refusal() {
         use survarium::v026g::maps;
@@ -708,7 +710,11 @@ mod tests {
         assert!(blackout > 0);
         let mut offered = std::collections::BTreeSet::new();
         for id in session::v026g::pvb::MAPS {
-            let map = maps::map_mode(id).expect("an offered map is in the data");
+            let Some(map) = maps::map_mode(id) else {
+                let research = session::v026g::pvb::MODES.iter().find(|row| row.mode == GameMode::Research).unwrap();
+                assert!(research.days.contains(&id), "{id:?}: an offered map the test data lacks, not Research's");
+                continue;
+            };
             let rules = ModeRules::of(map).unwrap_or_else(|error| panic!("{id:?}: {error}"));
             assert_ne!(map.mode, GameMode::Blackout, "{id:?}");
             offered.insert(rules.mode.id());

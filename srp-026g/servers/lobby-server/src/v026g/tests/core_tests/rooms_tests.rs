@@ -2456,10 +2456,11 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
         .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
-    assert_eq!(bot_maps.len(), crate::v026g::pvb::MAPS.len());
+    // Every offered map the test data has (it has no Research pack).
+    assert_eq!(bot_maps.len(), crate::v026g::pvb::offered_maps().count());
     assert!(bot_maps.len() < entries.len());
     world.core.settings.pvb.enabled = true;
-    // Even if every entry were listed, only the 24 offered PvB maps are ready.
+    // Even if every entry were listed, only the offered PvB maps are ready.
     world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
     // The pool tells which maps the bots play.
     let pool = rows(&mut world, alice, ROOM_POOL_BASE, 255);
@@ -3091,7 +3092,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     rows(&mut world, bob, ROOM_PIN_BASE + 42, 1);
     assert_eq!(header(&rows(&mut world, bob, ROOM_JOIN_BASE + key, 1))[1], "R");
 
-    // With bots: only the 24 offered PvB maps of those chosen.
+    // With bots: only the offered PvB maps of those chosen.
     let bot_maps: Vec<MapId> = entries
         .iter()
         .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
@@ -3213,8 +3214,8 @@ fn a_room_with_bots_without_a_pin_is_joined_from_the_list() {
     assert!(setup.kind.vs_bots() && !setup.kind.pin_room(), "{:?}", setup.kind);
 }
 
-/// Private rooms with bots are strictly restricted to the 24 supported PvB maps
-/// (Batteries, Timed Batteries and Team Deathmatch, day) whose pre-built files are ready:
+/// Private rooms with bots are strictly restricted to the supported PvB maps
+/// (Batteries, Timed Batteries, Team Deathmatch and Research, day) whose pre-built files are ready:
 /// unsupported maps/modes are rejected on creation, mixed pools retain only
 /// supported maps, and starting a match is refused if a built file goes missing.
 #[test]

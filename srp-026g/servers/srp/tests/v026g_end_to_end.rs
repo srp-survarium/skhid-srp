@@ -1789,8 +1789,9 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         account.kits.iter().map(level).max().unwrap()
     };
     assert_eq!(rows[0].0, format!("B1;0;{gear};15;6.8;8;61;0;5"));
-    // The header and the 24 offered maps (`pvb::MAPS`); no free-for-all: the server's bots play none
-    // (`pvb::bots_play`, the match server's `bots::objective::Mode::of_rules`).
+    // The header and the offered maps (`pvb::MAPS`) the test data has (it has no Research pack); no free-for-all: the
+    // server's bots play none (`pvb::bots_play`, the match server's `bots::objective::Mode::of_rules`).
+    assert_eq!(rows.len(), 1 + lobby_server::v026g::pvb::offered_maps().count());
     assert_eq!(rows.len(), 1 + 24);
     assert!(rows.iter().any(|row| row.0 == "117;1;4;5"), "{rows:?}");
     assert!(

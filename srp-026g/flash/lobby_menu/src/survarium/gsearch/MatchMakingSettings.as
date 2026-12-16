@@ -79,10 +79,10 @@ package survarium.gsearch
       // the map level picked first: Rudnya (pvbLevelName)
       public static const PVB_LEVEL_DEFAULT:int = 1;
       
-      // the rows of the size, mode and map menus (the server offers 24 bot maps, 8 a mode)
+      // the rows of the size, mode and map menus (the server offers 32 bot maps, 8 a mode)
       public static const PVB_SIZE_ROWS:int = 3;
       
-      public static const PVB_MODE_ROWS:int = 3;
+      public static const PVB_MODE_ROWS:int = 4;
       
       public static const PVB_MAP_ROWS:int = 16;
       
@@ -565,11 +565,11 @@ package survarium.gsearch
          return key != null ? LocalizationData.getName(key) : "";
       }
       
-      // The game's own name of a mode, without its trailing spaces; free for all's and the chargers' (timed batteries,
-      // which the game names as the protective device) are srp's.
+      // The game's own name of a mode, without its trailing spaces; free for all's, the chargers' (timed batteries,
+      // which the game names as the protective device) and Research's are srp's, as the rooms name them.
       protected function pvbModeName(mode:int) : String
       {
-         if(mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN)
+         if(mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN || mode == GameMode.RESEARCH)
          {
             return RoomsText.modeName(mode);
          }
@@ -766,11 +766,11 @@ package survarium.gsearch
          }
       }
       
-      // The mode menu's kinds: team deathmatch, free for all, the chargers (timed batteries), the protective device
-      // (every other mode).
+      // The mode menu's kinds: team deathmatch, free for all, the chargers (timed batteries), Research, the protective
+      // device (every other mode).
       protected function pvbKind(mode:int) : int
       {
-         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN ? mode : GameMode.GATHER_VICTORY_ITEMS;
+         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN || mode == GameMode.RESEARCH ? mode : GameMode.GATHER_VICTORY_ITEMS;
       }
       
       protected function pvbMapRow(id:int) : Object
