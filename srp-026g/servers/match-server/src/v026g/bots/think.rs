@@ -2137,11 +2137,11 @@ mod phase_tests {
         let mut k2_state = mk_state();
         k2_state.knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], jobs: vec![job], ..Default::default() });
         let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
-        react(&due_r, &mut bot, &mut k2_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut k2_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
         r_view.places[2].alive = false;
         let due_dead = Due { now: 5_550, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
-        react(&due_dead, &mut bot, &mut k2_state, (&weapons, &[]), &mut notes);
+        react(&due_dead, &mut bot, &mut k2_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, None, "dead flanker clears K2 pinning_target");
         r_view.places[2].alive = true;
         let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
@@ -2162,7 +2162,7 @@ mod phase_tests {
             points_at_open: None,
             phase: Phase::Go { at: 5_200 },
         }]);
-        react(&due_r, &mut bot, &mut b_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut b_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
 
         // C. TdmStrike::Commit slot 0 with alive teammate -> Some(1).
@@ -2174,7 +2174,7 @@ mod phase_tests {
             since: 5_000,
             short_since: None,
         };
-        react(&due_r, &mut bot, &mut s_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut s_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
 
         // D. Push::Commit escort near target matching HeldLine shooter -> Some(1).
@@ -2191,7 +2191,7 @@ mod phase_tests {
             short_since: None,
             second: None,
         };
-        react(&due_r, &mut bot, &mut p_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut p_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
     }
 
