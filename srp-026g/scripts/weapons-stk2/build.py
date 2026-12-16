@@ -296,6 +296,14 @@ def scope(folder, files, out, table, record):
     points = mesh.positions(rows)
     origin = np.array([-.00010015, .09347, .0714])
     axis_y = .13060975
+    # The donor's bottom piece is offset towards the rear, past the end
+    # of several shorter carriers. Centre just that connected island
+    # under the two rings, preserving the lens, shell and camera frames.
+    foot = labels == labels[points[:, 1].argmin()]
+    assert foot.sum() == 60
+    z = points[foot, 2]
+    points[foot, 2] += origin[2] - (z.min() + z.max()) / 2
+    rows[foot, :12] = points[foot].astype('<f4').view(np.uint8)
     glass = np.zeros(len(rows), dtype=bool)
     for label in np.unique(labels):
         at = labels == label
@@ -311,7 +319,8 @@ def scope(folder, files, out, table, record):
     shell = 'ak74_05_s'
     lens = 'scope_lense_3p_s'
     idle = {shell: subset(rows, faces, ~lenses), lens: subset(rows, faces, lenses)}
-    profile = record['optics']['leupold_3_7x4x8_scope']
+    reference = 'leupold_3_7x4x8_scope'
+    profile = record['optics'][reference]
     template = files / ('models/' + profile['idle_model'] + '.model')
     materials = bcw.load(template / 'settings')['material_settings']
     materials[shell] = dict(material_name='weapons/ak74_tactical_05', used_in_portals=False)
@@ -339,7 +348,7 @@ def scope(folder, files, out, table, record):
         v[:, 28:] = vertices[:, 24:].copy().view('<f2').astype('<f4').view(np.uint8)
         aimed[name] = v, tris
     static_part(out, SCOPE_MODEL + '_aim', template, aimed, materials, origin)
-    table.add_scope(target + (np.array([0., .019271, -.21061]) - centre) * scale)
+    table.add_scope(target + (np.array([0., .019271, -.21061]) - centre) * scale, record, reference)
     record['stk2_optic'] = dict(module=SCOPE, dict=SCOPE_ID, idle_model=SCOPE_MODEL, aimed_model=SCOPE_MODEL + '_aim')
 
 
@@ -441,7 +450,6 @@ def bodies(donor, files, name, spec, out, table, record, bipod):
         static_part(out, models[key], template, parts[key], materials, origin)
     table.add_gun(spec['id'], model, models, seats, aim)
     fits = copy.deepcopy(record['guns']['ak_74m']['plan']['fits'])
-    fits.append({'module': SCOPE, 'kind': 'scope', 'slot': 'picatinny_scope_medium'})
     carrier = {'module': name + '_rail', 'slot': 'scope_dovetail'}
     for fit in fits:
         fit['chain'] = [carrier] if fit['slot'] == 'picatinny_scope_medium' else []

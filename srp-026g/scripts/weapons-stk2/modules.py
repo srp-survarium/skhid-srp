@@ -22,6 +22,9 @@ BASE = 3  # ak_74m
 SCOPE_ID = 2121
 SCOPE = 'stk2_ak74_scope'
 SCOPE_MODEL = 'weapons/modules_069/stk2/' + SCOPE
+# Reviewed base models. The Vepr's upper mesh enters this optic's front
+# glass. Premium and painted bodies use their base's fits_of link.
+SHARED_BASES = {3, 14, 63, 80, 222, 303, 305, 306, 307, 308, 309, 2271, 2292}
 NO_TEXT = bytes(6)
 NO_SPAN = bytes(4)
 
@@ -92,19 +95,46 @@ class Table:
                + 2*NO_TEXT + self.append(ATTACH, attach) + NO_SPAN)
         return self.append(MODULE, row)[:2]
 
-    def add_scope(self, eye):
-        """One new rail optic. Preserve the 6x profile's attachment exclusions."""
-        profile, = [r for r in self.rows(MODULE) if u16(r) == 2119]
-        attach, = [a for a in self.rows(ATTACH, profile, 21) if a[0] == RAIL]
+    def add_scope(self, eye, record, reference):
+        """Use the existing 6x profile's per-slot exclusions and this optic's own eye."""
+        profile_id = record['optics'][reference]['dict']
+        (profile_index, profile), = [(i, r) for i, r in enumerate(self.rows(MODULE)) if u16(r) == profile_id]
+        attachments = list(self.rows(ATTACH, profile, 21))
+        assert {SLOTS[a[0]] for a in attachments} == {'picatinny_scope_medium', 'picatinny_scope_long'}
         # The reticle and the camera share the same half-turned local frame.
         locator = struct.pack('<12f', -1, 0, 0, 0, 1, 0, 0, 0, -1, *eye)
         add = self.append(ADD, bytes([SLOTS.index('aim_2')]) + locator)
         point = self.append(POINT, bytes([0]) + locator)
-        at = self.append(ATTACH, bytes([RAIL]) + add + point + attach[9:])
+        at = self.append(ATTACH, b''.join(a[:1] + add + point + a[9:] for a in attachments))
         module = (struct.pack('<HB', SCOPE_ID, 0) + self.text(SCOPE_MODEL)
                   + NO_TEXT + self.text(SCOPE_MODEL + '_aim') + at + NO_SPAN)
         index = self.append(MODULE, module)[:2]
-        self.fits = self.append(FIT, b''.join(self.rows(FIT, self.base, 24)) + index)
+        # Extend each distinct span once. Leave inherited (empty) spans
+        # alone, including the premium variants with their own model.
+        guns = list(self.rows(GUN))
+        shared = {u16(row) for row in guns if u16(guns[u16(row, 6)]) in SHARED_BASES}
+        spans = {}
+        for i, row in enumerate(guns):
+            if u16(row) not in shared or not u16(row, 26):
+                continue
+            span = row[24:28]
+            if span not in spans:
+                fits = list(self.rows(FIT, row, 24))
+                assert struct.pack('<H', profile_index) in fits
+                spans[span] = self.append(FIT, b''.join(fits) + index)
+            start = i*SIZES[GUN] + 24
+            self.sections[GUN][start:start+4] = spans[span]
+        self.guns = {u16(row): row for row in self.rows(GUN)}
+        self.base = self.guns[BASE]
+
+        # The lobby derives item pairs from these plans. Keep the same
+        # carrier chain as the reference on each individual model.
+        donors = {name for section in ('items', 'paints') for item, name in record[section].values()
+                  if item in shared}
+        for name in donors:
+            fits = record['guns'][name]['plan']['fits']
+            source, = [f for f in fits if f['module'] == reference]
+            fits.append(dict(source, module=SCOPE))
 
     def add_gun(self, item, model, parts, seats, aim):
         assert item not in self.guns
@@ -129,10 +159,10 @@ class Table:
         carrier = self.part(item, parts['rail'], DOVETAIL,
                             struct.pack('<12f', -1, 0, 0, 0, 1, 0, 0, 0, -1, *relative))
         link = self.append(LINK, carrier + bytes([DOVETAIL]))
-        # All eight configurations share one span of compatible modules.
+        # All sixteen configurations share the AK-74M's span.
         row = (struct.pack('<H', item) + self.base[2:6] + struct.pack('<H', len(self.guns))
                + self.append(SLOT, b''.join(slots)) + self.base[12:16] + self.append(STOCK, stock)
-               + self.append(CARRIER, bytes([RAIL]) + link) + self.fits
+               + self.append(CARRIER, bytes([RAIL]) + link) + self.base[24:28]
                + self.text(model + '_bare') + struct.pack('<H', 0) + eye)
         self.append(GUN, row)
         self.guns[item] = row

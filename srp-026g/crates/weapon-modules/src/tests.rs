@@ -1144,6 +1144,42 @@ fn the_shipped_table() {
     assert!(std::fs::read_to_string(&kept).unwrap() == irons, "scripts/weapon-modules/iron_sights.tsv is not the shipped table's");
 }
 
+/// The V2 uses the original 6x carriers, except on the four Vepr models
+/// where the front glass intersects the body. Check inherited fits too.
+#[test]
+fn the_shipped_table_shared_6x() {
+    let Some(path) = std::env::var_os("SRP_WEAPON_MODULES_TABLE") else { return };
+    let bytes = std::fs::read(path).unwrap();
+    let table = Table::parse(&bytes).unwrap();
+    let mut count = 0;
+    for gun in table.guns() {
+        let id = gun.dict().get();
+        let accepts = |scope| gun.fits().any(|m| m.dict().get() == scope && m.role() == Role::Fitted(Kind::Scope));
+        assert_eq!(accepts(2121), accepts(2119) && !matches!(id, 216 | 2244 | 3336 | 3351), "gun {id}");
+        if !accepts(2121) {
+            continue;
+        }
+        let fitted = |scope| {
+            let wanted = Wanted { scope: DictId::new(scope), ..Wanted::default() };
+            let Loadout::Bare(bare) = resolve(gun, wanted).unwrap() else { panic!("gun {id}, scope {scope}") };
+            bare
+        };
+        let (original, v2) = (fitted(2119), fitted(2121));
+        let frame = v2.optic.unwrap().frame;
+        assert_eq!(frame, original.optic.unwrap().frame);
+        assert!(v2.parts().map(|p| (p.model(), p.at)).eq(original.parts().map(|p| (p.model(), p.at))));
+        let eye = v2.eye.unwrap();
+        assert_eq!(eye.relief(), Relief::Own);
+        let placed = |p: Placement| Affine::HALF_TURN.then(&p.offset).then(&gun.pose(p.bone).unwrap());
+        for anchor in [EyeAnchor::Optic, EyeAnchor::GunIdle] {
+            let local = placed(eye.placed(anchor)).then(&placed(frame).inverse().unwrap());
+            assert!(near(&local, &Affine::translation(0.0, 0.03713975, -0.16714354)), "gun {id}, {anchor:?}");
+        }
+        count += 1;
+    }
+    assert_eq!(count, 60); // 16 AK-74 configurations, 20 other shop items and 24 painted variants.
+}
+
 /// Switching forms preserves the entire kit. Resolve every combination, including
 /// empty slots, against both bodies. The scope carrier replaces the iron sights.
 #[test]
@@ -1158,14 +1194,10 @@ fn the_shipped_table_tactical_forms() {
         ids.extend(gun(3).fits().filter(|m| m.role() == Role::Fitted(kind)).map(|m| Some(m.dict())));
         ids
     };
-    let mut scopes = choices(Kind::Scope);
+    let scopes = choices(Kind::Scope);
     let devices = choices(Kind::Muzzle);
     let grips = choices(Kind::Grip);
-    let exclusive = DictId::new(2121).unwrap();
-    assert!(!scopes.contains(&Some(exclusive)));
-    scopes.push(Some(exclusive));
-    let mut expected = fits(gun(3));
-    expected.push((Role::Fitted(Kind::Scope), exclusive));
+    let expected = fits(gun(3));
     assert_eq!((scopes.len(), devices.len(), grips.len()), (20, 12, 8));
     for (bits, id) in (2296..=2299).chain(2301..=2312).enumerate() {
         let mut name = std::string::String::from("ak74_tactical");
