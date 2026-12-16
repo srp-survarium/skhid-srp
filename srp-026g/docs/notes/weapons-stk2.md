@@ -2,7 +2,7 @@
 
 The AK-74 (2296) is the short, single-magazine build. The player can buy
 the paired magazine (2682), full-length barrel (2683), RPD bipod (2684)
-and AK-74 bipod (2685) for 6,000 silver each. The STK2 6x (2121) costs
+and AK-74 bipod (2685) for 6,000 silver each. The AK-74 6x Scope (2121) costs
 17,000 silver in Optics. The AK-74M keeps its usual
 attachments and reloads.
 
@@ -39,9 +39,9 @@ is disabled. The Keeper helmet still uses that operation.
   returns a legacy 2300 to 77 when the account has no bipod.
 
 The fourth attachment filter groups these four items under Other.
-The panel shows up to four full-size slots. The wheel and side arrows scroll
-one row at a time. Dragging or fitting an item reveals its slot. The title
-and Confirm button stay in place.
+The panel shows up to four full-size slots. The inventory scrollbar and
+mouse wheel move between rows. Dragging or fitting an item reveals its slot.
+The title and Confirm button stay in place.
 The scratch preview compares both the selected model and the ordinary
 upgrades. The lobby prepares adjacent models when the window opens,
 including removal choices hidden by the current filter.
@@ -53,7 +53,7 @@ whole body. A kit with a grip or muzzle device and no scope uses the bare
 body with stock sights. Both paths omit the carrier. The original front
 island of surface 04 stays on both bodies.
 
-The STK2 6x is a regular scope item exclusive to the eight AK-74 models.
+The AK-74 6x Scope is a regular scope item exclusive to the eight AK-74 models.
 The idle view separates the two discs of the supplied fifth surface from
 the painted shell. Their radial UVs sample the same transparent glass
 material as the other shop optics. The aimed view keeps the rear ring and
@@ -121,7 +121,7 @@ The server and client both parse the record through `weapon_pickup::Record`.
 
 * `weapons-stk2-items-1.json` supplies the item rows. The last config edits
   copy the final AK-74M after the balance, animation and sound changes.
-  All eight builds have its two ammo choices and 36 ordinary modules plus the STK2 6x.
+  All eight builds have its two ammo choices and 36 ordinary modules plus the AK-74 6x Scope.
   Its exclusive appearance 3269 stays with the AK-74M.
 * The donor is `weapons-stk2@2` from PR #2353 (036ce08791). The pack builder
   compares its skeleton and bind pose with the AK-74M. It uses the remodel's
@@ -183,9 +183,13 @@ every combination including empty slots, 20 × 12 × 8 per form.
 
 The local build used the published base through 99, the combined test
 archive at 100 and a single lens mesh at 101. The latter is the only file
-that differs between module packs 70 and 71. These are local test archives.
+that differs between module packs 70 and 71. The local test archive at
+102 adds the inventory scrollbar to the attachment pane and updates the
+scope name in all twelve languages.
 
-* Ruffle checked the four-row frame at all three scroll positions, returning
+* Ruffle verified that the two lists use independent instances of the same
+  scrollbar. The thumb on the six-slot page spans 364 of 546 pixels. Ruffle
+  checked the four-row frame at all three scroll positions, returning
   from Appearance, inventory updates, dragging, double-clicking a hidden
   slot and retaining the fitted scope's reticle when it scrolls offscreen.
 * The module table test resolved 15,360 combinations on the eight bodies.
@@ -234,8 +238,8 @@ same pose and get the slow take next. Check the RPD preview before and
 after purchasing its bipod. Check each AK-74 build with and without its
 separate bipod and confirm both bipods are exclusive to their own host.
 
-On the six-slot page, check the wheel and both row arrows. Fit and remove
-the STK2 6x while other slots are filled and again on an empty AK-74.
+On the six-slot page, check the wheel, track and draggable thumb. Fit and remove
+the AK-74 6x Scope while other slots are filled and again on an empty AK-74.
 Check the glass at rest, the reticle in the aimed view, and the clear view
 after removal. `verify.py` checks the mounted meshes and material bindings
 for these paths. Rendering and appearance still need an in-game check.

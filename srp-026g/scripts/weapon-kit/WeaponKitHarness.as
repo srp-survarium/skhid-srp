@@ -728,10 +728,18 @@ package
                case 28:
                   var scroll:* = window.container.getChildByName("attachmentScroll");
                   var paneY:Number = window.container.y;
+                  require(scroll != inventory.scrollBar && scroll.constructor == inventory.scrollBar.constructor,
+                          "the inventory scrollbar symbol with an independent position");
+                  var inventoryPosition:Number = inventory.scrollBar.position;
+                  checkRows(0,paneY);
+                  scroll.thumb.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,-3));
+                  checkRows(1,paneY);
+                  require(inventory.scrollBar.position == inventoryPosition,"scrolling attachments leaves the inventory in place");
+                  scroll.position = 0;
                   checkRows(0,paneY);
                   wheel(-3);
                   checkRows(1,paneY);
-                  scroll.getChildAt(1).dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  scroll.position = 2;
                   wheel(-3);
                   checkRows(2,paneY);
                   window.itemUpdated(inventory.getInventoryItem(MODULE_RIFLE_ID));
@@ -740,7 +748,7 @@ package
                   require(!scroll.visible && frame().height == 568,"Appearance has no row controls");
                   turnPage();
                   checkRows(2,paneY);
-                  scroll.getChildAt(0).dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  scroll.thumb.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,3));
                   checkRows(1,paneY);
                   wheel(3);
                   wheel(3);
@@ -1050,8 +1058,14 @@ package
          var bounds:Rectangle = frame();
          var footer:Rectangle = window.btnAccept.getBounds(window.container);
          require(bounds.height == 646 && footer.y == 605 && window.container.y == paneY,"fixed four-row frame and footer");
-         require(scroll.visible && scroll.getChildAt(0).enabled == (first > 0) &&
-                 scroll.getChildAt(1).enabled == (first < 2),"row arrows at " + first);
+         scroll.validateNow();
+         var bar:Rectangle = scroll.getBounds(window.container);
+         trace("WEAPONKIT inventory scrollbar " + scroll + " at " + bar + " thumb " + scroll.thumb.y + " / " + scroll.thumb.height);
+         require(scroll.visible && scroll.position == first && scroll.thumb.visible,"scroll thumb at row " + first);
+         require(bar.top >= 40 && bar.bottom <= footer.top && bounds.containsRect(bar),"scrollbar inside row area");
+         require(Math.abs(scroll.thumb.y - scroll.track.y - first * scroll.availableHeight / 2) <= 1,
+                 "thumb follows the selected row");
+         require(Math.abs(scroll.thumb.height - scroll.track.height * 4 / 6) <= 1,"thumb represents four of six slots");
          var edge:Number = 0;
          for(var i:int = 0; i < parts.length; i++)
          {
@@ -1061,6 +1075,7 @@ package
             var ring:Rectangle = square(slot);
             require(slot.actualScaleX == 1 && slot.actualScaleY == 1 && ring.top >= edge &&
                     bounds.containsRect(ring),"full-size slot inside frame " + slot.name);
+            require(bar.left >= Math.max(ring.right,label(slot).right),"scrollbar clears " + slot.name);
             edge = label(slot).bottom;
          }
          require(edge <= footer.top && bounds.containsRect(footer),"Confirm stays below the fourth label");

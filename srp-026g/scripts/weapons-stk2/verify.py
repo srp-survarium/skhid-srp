@@ -165,7 +165,7 @@ def check_optic(get, dictionary, names):
                     assert min(signs) < 0 < max(signs), (root, a, b, c)
             else:
                 assert all(abs(min(axis) + max(axis)) < .00005 for axis in zip(*xy)), surface
-    print('8 unscoped bodies and stock sights clear, STK2 6x glass and centred reticle verified')
+    print('8 unscoped bodies and stock sights clear, AK-74 6x Scope glass and centred reticle verified')
 
 
 def animations(get, base, keep, output):

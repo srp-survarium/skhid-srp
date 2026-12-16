@@ -2,7 +2,6 @@ package survarium.upgrade
 {
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
-   import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
@@ -12,6 +11,7 @@ package survarium.upgrade
    import flash.utils.Dictionary;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.DragSlot;
+   import scaleform.clik.controls.ScrollBar;
    import scaleform.clik.core.UIComponent;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.DragEvent;
@@ -228,11 +228,8 @@ package survarium.upgrade
       // from both the window background and the Confirm button.
       private var _footerYs:Dictionary = new Dictionary();
       private static const ROWS:int = 4;
-      private var _firstRow:int = 0;
       private var _rowHeight:Number;
-      private var _scroll:Sprite = new Sprite();
-      private var _up:PageArrow;
-      private var _down:PageArrow;
+      private var _scroll:ScrollBar;
       private var _attachmentsExtra:Number = 0;
 
       // set while onItemDropped empties the slot an item is moved from: no drop is sent for it
@@ -857,6 +854,21 @@ package survarium.upgrade
       public function setInventory(inventory:InventoryList) : void
       {
          _inventory = inventory;
+         // Instantiate the exact timeline symbol the inventory uses. Each
+         // list has its own track, thumb, wheel handling and scroll range.
+         if(!this._scroll)
+         {
+            var barClass:Class = Object(inventory.scrollBar).constructor as Class;
+            this._scroll = new barClass();
+            this._scroll.name = "attachmentScroll";
+            this._scroll.visible = false;
+            this._scroll.tabEnabled = false;
+            this._scroll.trackMode = inventory.scrollBar.trackMode;
+            this._scroll.minThumbSize = inventory.scrollBar.minThumbSize;
+            this._scroll.addEventListener(Event.SCROLL,this.onAttachmentScroll);
+            this.container.addChild(this._scroll);
+            this.container.addEventListener(MouseEvent.MOUSE_WHEEL,this.wheelAttachments);
+         }
          btnCancel = this.container.btnCancel;
          btnAccept = this.btnCancel;
          this.btnAccept.addEventListener(ButtonEvent.CLICK,this.acceptChanges);
@@ -901,7 +913,7 @@ package survarium.upgrade
       {
          this.sizePane(0);
          this._scroll.visible = false;
-         if(resetSlots) this._firstRow = 0;
+         if(resetSlots) this._scroll.position = 0;
          this._data = itemData;
          this._openOn = page;
          this._hasChanges = false;
@@ -1159,47 +1171,32 @@ package survarium.upgrade
          this.container.y = top - y;
       }
 
-      private function scrollArrow(down:Boolean) : PageArrow
-      {
-         var arrow:PageArrow = new PageArrow();
-         arrow.pointRight = down;
-         arrow.resizeArrow(20,18);
-         arrow.rotation = 90;
-         arrow.x = 183;
-         arrow.addEventListener(ButtonEvent.CLICK,this.stepAttachments);
-         this._scroll.addChild(arrow);
-         return arrow;
-      }
-
-      private function stepAttachments(event:ButtonEvent) : void
-      {
-         this.scrollToRow(this._firstRow + (event.currentTarget == this._down ? 1 : -1));
-      }
-
       private function wheelAttachments(event:MouseEvent) : void
       {
-         if(this._scroll.visible && event.delta != 0)
+         if(!this._scroll.visible || event.delta == 0) return;
+         // CLIK already handles the wheel over the thumb, track and arrows.
+         if(!this._scroll.contains(event.target as DisplayObject))
          {
-            this.scrollToRow(this._firstRow + (event.delta < 0 ? 1 : -1));
-            event.stopPropagation();
+            this._scroll.position += event.delta < 0 ? 1 : -1;
          }
+         event.stopPropagation();
       }
 
-      // Scrolling only moves the visible rows. Offscreen slots keep their
-      // data and still participate in fitting, purchases and reticle edits.
-      private function scrollToRow(first:int) : void
+      private function onAttachmentScroll(event:Event) : void
       {
-         var last:int = Math.max(0,this._attachmentSlots.length - ROWS);
-         this._firstRow = Math.max(0,Math.min(first,last));
+         if(this._scroll.visible) this.showAttachmentRows();
+      }
+
+      // Offscreen slots keep their data and still participate in fitting,
+      // purchases and reticle edits. The scrollbar owns the first row.
+      private function showAttachmentRows() : void
+      {
          if(this.cardSlot) this.onItemOut(null);
-         this._scroll.visible = last > 0;
-         this._up.enabled = this._firstRow > 0;
-         this._down.enabled = this._firstRow < last;
          var top:Array = this._slotPlaces[this.decalSlot1];
          for(var i:int = 0; i < this._attachmentSlots.length; i++)
          {
             var slot:UpgradeSlot = this._attachmentSlots[i];
-            var row:int = i - this._firstRow;
+            var row:int = i - this._scroll.position;
             slot.visible = row >= 0 && row < ROWS;
             if(slot.visible)
             {
@@ -1213,8 +1210,8 @@ package survarium.upgrade
          if(!this._scroll.visible) return;
          var i:int = this._attachmentSlots.indexOf(slot);
          if(i < 0) return;
-         if(i < this._firstRow) this.scrollToRow(i);
-         else if(i >= this._firstRow + ROWS) this.scrollToRow(i - ROWS + 1);
+         if(i < this._scroll.position) this._scroll.position = i;
+         else if(i >= this._scroll.position + ROWS) this._scroll.position = i - ROWS + 1;
       }
 
       // Attachment geometry depends only on the slots available on this page. Fitting or selecting
@@ -1242,8 +1239,15 @@ package survarium.upgrade
          this._rowHeight = foot + gap;
          var rows:int = Math.min(ROWS,this._attachmentSlots.length);
          this._attachmentsExtra = Math.max(0,top[1] + rows * this._rowHeight + SQUARE_TOP - gap - ATTACHMENTS_BOTTOM);
-         this._up.y = top[1] + SQUARE_TOP;
-         this._down.y = this._up.y + (ROWS - 1) * this._rowHeight + SQUARE_SIZE - 20;
+         var last:int = this._attachmentSlots.length - rows;
+         this._scroll.setScrollProperties(ROWS,0,last,1);
+         this._scroll.position = Math.min(this._scroll.position,last);
+         if(last > 0)
+         {
+            this._scroll.x = 183 - this._inventory.scrollBar.width;
+            this._scroll.y = top[1] + SQUARE_TOP;
+            this._scroll.setSize(this._inventory.scrollBar.width,rows * this._rowHeight - gap);
+         }
       }
 
       // A side button's press: the second sight on that side, shown at once and sent to the game
@@ -1350,8 +1354,8 @@ package survarium.upgrade
          {
             slot.visible = false;
          }
-         this._scroll.visible = false;
-         if(attachments) this.scrollToRow(this._firstRow);
+         this._scroll.visible = attachments && this._attachmentSlots.length > ROWS;
+         if(attachments) this.showAttachmentRows();
          this.showPlacement();
          this.decalSlot.visible = !attachments && this.weaponDecals() > 0;
          this.decalSlot1.visible = !attachments && this.weaponDecals() > 1;
@@ -1660,12 +1664,6 @@ package survarium.upgrade
             }
             child++;
          }
-         this._scroll.name = "attachmentScroll";
-         this._scroll.visible = false;
-         this.container.addChild(this._scroll);
-         this._up = this.scrollArrow(false);
-         this._down = this.scrollArrow(true);
-         this.container.addEventListener(MouseEvent.MOUSE_WHEEL,this.wheelAttachments);
          addEventListener(MouseEvent.CLICK,this.onMouseItemClick);
          var i:uint = 0;
          while(i < this._slots.length)
