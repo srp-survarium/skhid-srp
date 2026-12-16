@@ -3905,6 +3905,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Movimento ao mirar
 st_srp_ak74_legs	Bipé
 st_srp_ak74_legs_desc	AK-74 · Bipé
+st_srp_ak74_stock	Coronha alternativa
+st_srp_ak74_stock_desc	AK-74 · Coronha alternativa
 st_srp_ammo069_23mm_r_desc	Cartucho de 23 mm carregado com chumbo, para a KS-23M. Causa alto dano contra alvos sem armadura.
 st_srp_ammo069_23mm_r_name	23x75R, chumbo
 st_srp_ammo_buckshot	Chumbo grosso
@@ -4537,6 +4539,10 @@ st_srp_options_hud	HUD:
 st_srp_paired_hint	A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
 st_srp_paired_mag	Carregador duplo
 st_srp_paired_mag_desc	AK-74 · A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
+st_srp_paired_new_empty	Novo par · vazio
+st_srp_paired_new_tactical	Novo par · tática
+st_srp_paired_swap_empty	Troca · vazio
+st_srp_paired_swap_tactical	Troca · tática
 st_srp_particles_quality_hint	Iluminação de fumaça e faíscas.\n+ Em níveis mais altos, mais fontes de luz iluminam a fumaça.\n- Fumaça densa exige mais da placa de vídeo.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Mostra na partida o FPS e o que o limita.\n+ Mostra qual opção baixar\n- Ocupa um pouco de espaço na tela

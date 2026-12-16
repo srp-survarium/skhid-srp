@@ -226,6 +226,7 @@ pub enum BodySlot {
     Magazine = 7,
     Barrel = 8,
     Bipod = 9,
+    Stock = 10,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -468,6 +469,19 @@ impl Dictionary {
                             ids.push(int(row, key)?);
                         }
                         parts.push(legs()?);
+                    }
+                    match (row.get("stock"), row.get("with_stock")) {
+                        (Some(_), Some(stock)) => {
+                            // The same layout, with the stock bit set. Require one
+                            // model for every combination of the previous axes.
+                            let keys = ["base", "paired", "long", "both", "legs", "paired_legs", "long_legs", "all"];
+                            for key in &keys[..ids.len()] {
+                                ids.push(int(stock, key)?);
+                            }
+                            parts.push(BodyPart { slot: BodySlot::Stock, item: int(row, "stock")? });
+                        }
+                        (None, None) => {}
+                        _ => return Err(ConfigError("incomplete stock configurations".into())),
                     }
                     (ids, parts)
                 } else {

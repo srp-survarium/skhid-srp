@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Check all eight builds against the AK-74M in the final mounted archives.
+"""Check all sixteen builds against the AK-74M in the final mounted archives.
 
 Read the effective dictionary and the full animation and sound trees via
 srp-game-data. Optionally decode the audio and keep the inputs for contacts.py.
 """
 import argparse
+import csv
 from collections import Counter
 from pathlib import Path
 import struct
@@ -29,18 +30,22 @@ def walk(obj):
 
 def check_forms(get):
     dictionary = bcw.loads(get(['gameplay/db_static_dictionaries'])['gameplay/db_static_dictionaries'])
-    hosts = [*range(2296, 2300), *range(2301, 2305)]
+    hosts = [*range(2296, 2300), *range(2301, 2313)]
     ids = [row['dict_id'] for row in dictionary['items_dict']]
-    assert [i for i in ids if 2296 <= i <= 2304] == list(range(2296, 2305)), 'model order'
+    assert [i for i in ids if 2296 <= i <= 2312] == list(range(2296, 2313)), 'model order'
     guns = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] == 3 or r['dict_id'] in hosts}
     assert dictionary['srp_module_sets']['ak74'] == dict(base=2296, paired=2297, long=2298, both=2299, magazine=2682, barrel=2683,
-                                                       bipod=2685, legs=2301, paired_legs=2302, long_legs=2303, all=2304)
+                                                       bipod=2685, legs=2301, paired_legs=2302, long_legs=2303, all=2304,
+                                                       stock=2686, with_stock=dict(base=2305, paired=2306, long=2307, both=2308,
+                                                                                   legs=2309, paired_legs=2310, long_legs=2311, all=2312))
     assert all('srp_form' not in row for row in guns.values())
-    parts = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (2682, 2683, 2684, 2685)}
-    assert len(parts) == 4 and all(row['base_cost'] == 6000 for row in parts.values())
-    for i, allowed in [(2121, hosts), (2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts)]:
+    parts = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (2682, 2683, 2684, 2685, 2686)}
+    assert len(parts) == 5 and all(row['base_cost'] == 6000 for row in parts.values())
+    for i, allowed in [(2121, hosts), (2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts), (2686, hosts)]:
         assert {p['first_item'] for p in dictionary['items_compatibility'].values() if p['second_item'] == i} == set(allowed)
-    check_optic(get, dictionary, [guns[i]['name'] for i in hosts])
+    names = [guns[i]['name'] for i in hosts]
+    check_optic(get, dictionary, names)
+    check_stocks(get, names, parts[2686])
     paths = {i: row['cfg_name'] for i, row in guns.items()}
     files = get(paths.values())
     base = bcw.loads(files[paths[3]])
@@ -83,13 +88,29 @@ def check_forms(get):
         assert other['data'] == data
         assert other['ui_desc']['combat_log_icon'] == icon
         assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=i)
-        assert compatible(i) == (compatible(3) - {3269}) | {2121, 2682, 2683, 2685}  # The AK-74M's own appearance.
+        assert compatible(i) == (compatible(3) - {3269}) | {2121, 2682, 2683, 2685, 2686}  # The AK-74M's own appearance.
         assert other['parameters'] == params
         assert other.keys() == base.keys()
         for key in base.keys() - {'ui_desc', 'object', 'data', 'parameters', 'recoil'}:
             assert other[key] == base[key], (name, key)
         print(name, len(compatible(i)), 'compatible items, rising vertical recoil, matching base stats and sounds')
     return dict(base, paired=paired), files
+
+
+def check_stocks(get, names, part):
+    path = part['cfg_name']
+    assert bcw.loads(get([path])[path])['ui_desc']['icon'] == [16, 8]
+    # The stock changes one surface. It must not move any other part,
+    # including the coupled magazine, for either the whole or bare model.
+    for suffix in ('', '_bare'):
+        def surface(name, n):
+            return f'models/weapons/remodel_069/{name}/{name}{suffix}.skinned_model/render/ak74_{n:02}_s/converted_model'
+        leaves = [surface(name, n) for name in names for n in (1, 2, 3, 6)]
+        models = get(leaves)
+        for before, after in zip(names[:8], names[8:], strict=True):
+            for n in (1, 2, 3, 6):
+                assert (models[surface(before, n)] != models[surface(after, n)]) == (n == 6), (before, after, suffix, n)
+    print('both stocks checked on all eight combinations, whole and bare')
 
 
 def check_optic(get, dictionary, names):
@@ -165,7 +186,7 @@ def check_optic(get, dictionary, names):
                     assert min(signs) < 0 < max(signs), (root, a, b, c)
             else:
                 assert all(abs(min(axis) + max(axis)) < .00005 for axis in zip(*xy)), surface
-    print('8 unscoped bodies and stock sights clear, AK-74 6x Scope glass and centred reticle verified')
+    print(len(names), 'unscoped bodies and stock sights clear, AK-74 6x Scope glass and centred reticle verified')
 
 
 def animations(get, base, keep, output):
@@ -184,7 +205,14 @@ def animations(get, base, keep, output):
         return keep[stem.removeprefix('resources/') + '.b-spline']
     takes = [read(stem) for stem in reload['user_animations'][:4]]
     assert len(set(takes)) == 4
-    for i, (take, duration) in enumerate(zip(takes, [60, 96, 84, 120], strict=True)):
+    table = HERE.parents[1] / 'flash/lobby_menu/tables/survarium/data/PairedReload.tsv'
+    lines = (row for row in table.read_text().splitlines() if not row.startswith('#'))
+    stats = csv.DictReader(lines, delimiter='\t')
+    for i, (take, stat) in enumerate(zip(takes, stats, strict=True)):
+        duration = int(stat['frames:int'])
+        key = ('reload_time', 'reload_empty_time')[i % 2]
+        assert int(stat['baseFrames:int']) == round(30 * base['parameters'][key])
+        assert stat['label:String'] == 'st_srp_paired_' + ('swap_' if i < 2 else 'new_') + ('empty' if i % 2 else 'tactical')
         assert clips.clip_end(clips.parse_clip(take)[0]) == duration
         item = read(reload['animations'][i//2])
         cues = {c['name']: c['knots'] for c in clips.content.clip_parse(item)[3]}

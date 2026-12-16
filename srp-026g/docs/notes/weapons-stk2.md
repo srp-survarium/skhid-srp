@@ -2,13 +2,13 @@
 
 The AK-74 (2296) is the short, single-magazine build. The player can buy
 the paired magazine (2682), full-length barrel (2683), RPD bipod (2684)
-and AK-74 bipod (2685) for 6,000 silver each. The AK-74 6x Scope (2121) costs
+AK-74 bipod (2685) and alternate AK-74 stock (2686) for 6,000 silver each. The AK-74 6x Scope (2121) costs
 17,000 silver in Optics. The AK-74M keeps its usual
 attachments and reloads.
 
 ## Balance
 
-All eight AK-74 models inherit the final AK-74M tuning on main, including
+All sixteen AK-74 models inherit the final AK-74M tuning on main, including
 0.51 damage, 0.225 s aim time and 650 rounds per minute. The first shot
 scales recoil by 0.24. After that only the upward multiplier grows, by
 0.30 per shot to 1.44 at shot 5. The side ranges stay the AK-74M's and
@@ -21,15 +21,20 @@ curve. The usual camera limit still applies.
 | --- | --- | --- | --- | --- |
 | AK-74 | 2296 | 2297 | 2298 | 2299 |
 | AK-74 with bipod | 2301 | 2302 | 2303 | 2304 |
+| AK-74 with alternate stock | 2305 | 2306 | 2307 | 2308 |
+| AK-74 with both | 2309 | 2310 | 2311 | 2312 |
+
+The alternate stock replaces only surface 06 in both the whole and bare models.
+It uses the same skeleton, animations and balance as the original.
 
 The RPD changes between 77 and 2300 with the bipod. Its appearance changes
 and its match parameters stay the same. The old RPD right-click operation
 is disabled. The Keeper helmet still uses that operation.
 
-* The dictionary's `srp_module_sets` describes the thirteen reversible changes.
+* The dictionary's `srp_module_sets` describes all 33 reversible changes.
   The server reads it in `survarium::v026g::dictionary`. Only base items enter
   the shop and drop pool. The variants share their base's sale and reward rules.
-* Upgrade slots 7 to 9 use the lobby's attach and detach messages. The server
+* Upgrade slots 7 to 10 use the lobby's attach and detach messages. The server
   checks the owned attachment instance, slot and current model. A fitted
   attachment changes the host dictionary ID. The inventory ID, condition,
   rolls, other upgrades and kit references persist. The lobby reconstructs
@@ -38,7 +43,7 @@ is disabled. The Keeper helmet still uses that operation.
   the last copy removes just that part from every affected item. This also
   returns a legacy 2300 to 77 when the account has no bipod.
 
-The fourth attachment filter groups these four items under Other.
+The fourth attachment filter groups these five items under Other.
 The panel shows up to four full-size slots. The inventory scrollbar and
 mouse wheel move between rows. Dragging or fitting an item reveals its slot.
 The title and Confirm button stay in place.
@@ -53,7 +58,7 @@ whole body. A kit with a grip or muzzle device and no scope uses the bare
 body with stock sights. Both paths omit the carrier. The original front
 island of surface 04 stays on both bodies.
 
-The AK-74 6x Scope is a regular scope item exclusive to the eight AK-74 models.
+The AK-74 6x Scope is a regular scope item exclusive to the sixteen AK-74 models.
 The idle view separates the two discs of the supplied fifth surface from
 the painted shell. Their radial UVs sample the same transparent glass
 material as the other shop optics. The aimed view keeps the rear ring and
@@ -121,7 +126,7 @@ The server and client both parse the record through `weapon_pickup::Record`.
 
 * `weapons-stk2-items-1.json` supplies the item rows. The last config edits
   copy the final AK-74M after the balance, animation and sound changes.
-  All eight builds have its two ammo choices and 36 ordinary modules plus the AK-74 6x Scope.
+  All sixteen builds have its two ammo choices and 36 ordinary modules plus the AK-74 6x Scope.
   Its exclusive appearance 3269 stays with the AK-74M.
 * The donor is `weapons-stk2@2` from PR #2353 (036ce08791). The pack builder
   compares its skeleton and bind pose with the AK-74M. It uses the remodel's
@@ -131,34 +136,34 @@ The server and client both parse the record through `weapon_pickup::Record`.
   finer and quieter detail normal. The source PSDs have the same size
   as the TGAs.
   The masks are `weapons-stk2-camo@1`.
-* `build.py` makes the eight bodies and rigid parts from the donor triangles.
+* `build.py` makes the sixteen bodies and rigid parts from the donor triangles.
   `modules.py` extends the version 4 table using the AK-74M's fit and pose
   spans. Build the decal pack after the RPD and paint additions.
 * The short and long lobby cells are [12, 6] and [11, 6]. Kill-feed icons
-  are 101 and 100. `shop.py` makes the four preview models and renders
-  their icons into column 8, rows 11 through 14, with the scope at row 15.
+  are 101 and 100. `shop.py` makes five preview models in column 8,
+  rows 11 through 14 and 16. The scope in row 15 uses the same renderer
+  and framing as the other shop optics.
 
 ## Rebuilding the private packs
 
 From the repository root, with NumPy, SciPy, Pillow, ImageMagick 7 and the existing
 `weapon-decal-uv` unwrap tool, the original build used the following inputs.
 Use fresh output versions when rebuilding. Existing versions are refused.
-The commands show the original version sequence. The current builder also
-includes the lens UV correction applied to version 70 as version 71. A
-fresh rebuild makes the corrected glass directly.
+The commands show the stock build. Its material and animation inputs are
+unchanged, so the manifest still uses the original art pack at version 14.
 Keep the input packs, the modules sidecar and the destinations on one
 filesystem so unchanged files can be hard-linked.
 
 ```sh
 python3 -I srp-026g/scripts/weapons-stk2/build.py \
-  --packs "$SKHID_PACKS_DIR" --modules 59 69 --decal-uv 34 44 --assets 14 --tir3 "$work/tir3/3" --textures "$work/atlas-original" \
+  --packs "$SKHID_PACKS_DIR" --modules 59 72 --decal-uv 34 45 --assets 15 --tir3 "$work/tir3/3" --textures "$work/atlas-original" \
   --clips "$work/refs/animations/single/weapons/srp_reload/wpn_ak_74m" \
   --unwrap "$HOME/.cache/weapon-own-camo-all/bin/unwrap-weapon"
-python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-69" 70 --texture-options
+python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-72" 73 --texture-options
 python3 -I srp-026g/scripts/weapons-stk2/shop.py \
-  --modules "$SKHID_PACKS_DIR/weapon-modules-70/files" \
+  --modules "$SKHID_PACKS_DIR/weapon-modules-73/files" \
   --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-14/files" \
-  --out "$SKHID_PACKS_DIR/weapon-parts-8"
+  --out "$SKHID_PACKS_DIR/weapon-parts-10"
 ```
 
 Use the mounted tree saved by the verification step below, including
@@ -185,7 +190,10 @@ The local build used the published base through 99, the combined test
 archive at 100 and a single lens mesh at 101. The latter is the only file
 that differs between module packs 70 and 71. The local test archive at
 102 adds the inventory scrollbar to the attachment pane and updates the
-scope name in all twelve languages.
+scope name in all twelve languages. Local build 103 adds the stock,
+the angled scope icon and the four reload bonus rows. The owner tried
+that build in the game. The following earlier results cover the original
+eight configurations.
 
 * Ruffle verified that the two lists use independent instances of the same
   scrollbar. The thumb on the six-slot page spans 364 of 546 pixels. Ruffle

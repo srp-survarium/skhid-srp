@@ -817,6 +817,14 @@ items	name	base_cost	premium	like	start	form	retired
 2302	ak74_tactical_pair_bipod	47500	false				
 2303	ak74_tactical_long_bipod	47500	false				
 2304	ak74_tactical_long_pair_bipod	47500	false				
+2305	ak74_tactical_stock	47500	false				
+2306	ak74_tactical_pair_stock	47500	false				
+2307	ak74_tactical_long_stock	47500	false				
+2308	ak74_tactical_long_pair_stock	47500	false				
+2309	ak74_tactical_bipod_stock	47500	false				
+2310	ak74_tactical_pair_bipod_stock	47500	false				
+2311	ak74_tactical_long_bipod_stock	47500	false				
+2312	ak74_tactical_long_pair_bipod_stock	47500	false				
 2401	fitn_acog_ta31_hk416	0	false				
 2402	fitn_elcan_specterdr_hk416	0	false				
 2403	fitn_aimpoint_compm4_hk416	0	false				
@@ -960,6 +968,7 @@ items	name	base_cost	premium	like	start	form	retired
 2683	srp_long_barrel	6000	false				
 2684	srp_rpd_legs	6000	false				
 2685	srp_ak74_legs	6000	false				
+2686	srp_ak74_stock	6000	false				
 2800	camo_atlas_rust_tiger	1	false				
 2801	camo_atlas_frost_splinter	1	false				
 2802	camo_atlas_quarry	1	false				

@@ -540,7 +540,7 @@ def main():
     a, b = stock.destroyed(SIGHTED), run.destroyed(SIGHTED)
     report(a == b and run.save()[CARRY:] == record(),
            "the weapon destroyed: no longer one of two sights, a press switches nothing; registers the original's")
-    for model in (2297, 2299, 2302, 2304):
+    for model in (2297, 2299, 2302, 2304, 2306, 2308, 2310, 2312):
         PairedReload(built, model).check_cycle()
     print("local input across lives, kits and matches")
     local = Run(built)

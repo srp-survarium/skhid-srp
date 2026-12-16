@@ -12,15 +12,17 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / 'weapon-icons')]
+sys.path[:0] = [str(HERE), str(HERE.parent / 'weapon-icons'), str(HERE.parent / 'rifle-scopes')]
 import build
 import renderer
+import render_icon
 
 PARTS = [
     (2682, 'paired_mag', 'ak74_tactical_pair', 'ak74_01_s'),
     (2683, 'long_barrel', 'ak74_tactical_long', 'ak74_03_s'),
     (2684, 'rpd_legs', 'rpd_bipod', 'bipod_s'),
     (2685, 'ak74_legs', 'ak74_tactical_bipod', 'ak74_02_s'),
+    (2686, 'ak74_stock', 'ak74_tactical_stock', 'ak74_06_s'),
 ]
 
 
@@ -71,23 +73,19 @@ def material_maps(art, material):
 
 def scope_icon(mods, art):
     model = mods / ('models/' + build.SCOPE_MODEL + '.model')
-    surface = 'ak74_05_s'
-    part = model / 'render' / surface / 'converted_model'
-    material = build.bcw.load(model / 'settings')['material_settings'][surface]
-    rows, stride, faces = build.mesh.mesh(part.read_bytes())
-    assert stride == 28
-    axes = [rows[:, i:i+3][:, ::-1] / 127.5 - 1 for i in (12, 16, 20)]
-    uv = rows[:, 24:].copy().view('<f2').astype(float)
-    render = renderer.Surface(surface, build.mesh.positions(rows), *axes, uv, faces, *material_maps(art, material))
-    icon = renderer.render([render], renderer.RIGHT, (171, 73), exposure=1.65)
-    canvas = Image.new('RGBA', (171, 83))
-    canvas.alpha_composite(icon, (0, 5))
-    return renderer.with_shadow(canvas)
+    # Use the optics renderer, including the glass. Match the long scope
+    # in column 4, row 19, whose donor picture has a shallower angle than
+    # the standard view for the short optics.
+    parts = render_icon.parts(model, [art, mods])
+    picture = render_icon.render(parts, tuple(2 * n for n in render_icon.CELL), -46, 19, 10)
+    return render_icon.framed(picture)
 
 
 def build_pack(args):
     ops, files, items, icons = [], {}, [], []
     for row, (item, key, gun, surface) in enumerate(PARTS, 11):
+        if row >= 15:  # Row 15 is the optic.
+            row += 1
         model, icon = shop_part(args.modules, args.stock if key == 'rpd_legs' else args.art, key, gun, surface, files)
         path = f'gameplay/items/attachments/parts/srp_{key}.options'
         # No engine modifier is applied: the equipped configuration already

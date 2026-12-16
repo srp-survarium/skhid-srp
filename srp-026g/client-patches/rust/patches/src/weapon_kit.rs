@@ -119,24 +119,23 @@ struct Fit {
     fitted: u16,
 }
 
-const FITS: [Fit; 13] = [
-    Fit { part: 2682, slot: 7, bare: 2296, fitted: 2297 },
-    Fit { part: 2682, slot: 7, bare: 2298, fitted: 2299 },
-    Fit { part: 2683, slot: 8, bare: 2296, fitted: 2298 },
-    Fit { part: 2683, slot: 8, bare: 2297, fitted: 2299 },
-    Fit { part: 2682, slot: 7, bare: 2301, fitted: 2302 },
-    Fit { part: 2682, slot: 7, bare: 2303, fitted: 2304 },
-    Fit { part: 2683, slot: 8, bare: 2301, fitted: 2303 },
-    Fit { part: 2683, slot: 8, bare: 2302, fitted: 2304 },
-    Fit { part: 2684, slot: 9, bare: 77, fitted: 2300 },
-    Fit { part: 2685, slot: 9, bare: 2296, fitted: 2301 },
-    Fit { part: 2685, slot: 9, bare: 2297, fitted: 2302 },
-    Fit { part: 2685, slot: 9, bare: 2298, fitted: 2303 },
-    Fit { part: 2685, slot: 9, bare: 2299, fitted: 2304 },
+// The index is the movie's moduleFit mask. The RPD shares the bipod
+// slot and has its own part. A preview is always a single-bit change.
+const AK_MODELS: [u16; 16] = [
+    2296, 2297, 2298, 2299, 2301, 2302, 2303, 2304,
+    2305, 2306, 2307, 2308, 2309, 2310, 2311, 2312,
 ];
+const AK_PARTS: [(u32, u8); 4] = [(2682, 7), (2683, 8), (2685, 9), (2686, 10)];
 
 fn fits(current: u16) -> impl Iterator<Item = Fit> {
-    FITS.into_iter().filter(move |fit| current == fit.bare || current == fit.fitted)
+    let ak = AK_MODELS.iter().position(|&id| id == current);
+    let rpd = matches!(current, 77 | 2300).then_some(Fit { part: 2684, slot: 9, bare: 77, fitted: 2300 });
+    rpd.into_iter().chain(ak.into_iter().flat_map(|mask| {
+        AK_PARTS.into_iter().enumerate().map(move |(axis, (part, slot))| {
+            let bit = 1 << axis;
+            Fit { part, slot, bare: AK_MODELS[mask & !bit], fitted: AK_MODELS[mask | bit] }
+        })
+    }))
 }
 
 /// Clicking an already predicted change again on confirmation is idempotent.
@@ -177,7 +176,8 @@ mod tests {
     fn preview_models_preserve_the_other_slot_and_repeat_on_confirmation() {
         let put = |dict, slot| PreviewChange::Put { dict, slot, upgrade: 8 };
         let off = |dict| PreviewChange::TakeOff { dict, upgrade: 8 };
-        for Fit { bare: start, fitted: end, part, slot } in FITS {
+        let models = AK_MODELS.into_iter().chain([77, 2300]);
+        for Fit { bare: start, fitted: end, part, slot } in models.flat_map(fits) {
             for id in [start, end] {
                 assert_eq!(model_after(id, put(part, slot)), Some(end));
                 assert_eq!(model_after(id, off(part)), Some(start));

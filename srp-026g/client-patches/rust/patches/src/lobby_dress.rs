@@ -2498,9 +2498,9 @@ mod tests {
         let host = 22990;
         let target = kit(&[(FIRST, host)]);
         let open = Open { asked: Some(target), modules: Some(modules(host)), ..Open::NEW };
-        let forms: Vec<_> = open.alternatives().take(3)
+        let forms: Vec<_> = open.alternatives().take(4)
             .map(|(n, t)| (n, t.worn[FIRST].unwrap().looks.dict)).collect();
-        assert_eq!(forms, [(31, 2298), (32, 2297), (33, 2304)]);
+        assert_eq!(forms, [(31, 2298), (32, 2297), (33, 2304), (34, 2308)]);
     }
 
     #[test]

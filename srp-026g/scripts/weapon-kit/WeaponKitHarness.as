@@ -232,17 +232,19 @@ package
             domain.getDefinition("survarium.data.LocalizationData").setData(text("english"));
             at = "AK-74 modules";
             var factory:Object = domain.getDefinition("survarium.item.ItemFactory");
-            for(var build:int = 0; build < 8; build++)
+            for(var build:int = 0; build < 16; build++)
             {
-               require(Window.moduleFit((build < 4 ? 2296 : 2297)+build) == build,"independent barrel and magazine");
+               require(Window.moduleFit((build < 4 ? 2296 : 2297)+build) == build,"independent AK-74 parts");
                require(factory.formName((build < 4 ? 2296 : 2297)+build) == null,"no context-menu switch");
             }
             require(Window.moduleFit(3) == -1,"AK-74M unchanged");
-            for each(var host:int in [2296,2297,2298,2299,2301,2302,2303,2304])
+            for each(var host:int in [2296,2297,2298,2299,2301,2302,2303,2304,2305,2306,2307,2308,2309,2310,2311,2312])
             {
                Window.addCompatibility(host,2682);
                Window.addCompatibility(host,2683);
                Window.addCompatibility(host,2685);
+               Window.addCompatibility(host,2686);
+               require(Window.slotTakes(host,10,2686) && !Window.slotTakes(host,9,2686),"AK-74 stock");
                require(Window.slotTakes(host,9,2685),"AK-74 bipod");
                require(Window.slotTakes(host,7,2682) && Window.slotTakes(host,8,2683),"AK-74 parts");
                require(!Window.slotTakes(host,9,2684) && !Window.slotTakes(3,7,2682),"exclusive parts");
@@ -250,7 +252,7 @@ package
             for each(host in [77,2300])
             {
                Window.addCompatibility(host,2684);
-               for each(var part:int in [2682,2683,2684,2685])
+               for each(var part:int in [2682,2683,2684,2685,2686])
                {
                   require(Window.filterCategory({category:Category.SCOPES,dictId:part}) == Category.OTHER_ATTACHMENTS,"Other attachment filter");
                }
@@ -265,7 +267,7 @@ package
             at = "the items";
             // the game's name: the pairs tell a camouflage by it (UpgradeWindow.isCamouflage)
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
-            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+            descriptor.setItemsDictionary([item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
             Window.addCompatibility(STOCK_RIFLE,SCOPE);
@@ -722,6 +724,7 @@ package
                   Window.addCompatibility(MODULE_RIFLE,2682);
                   Window.addCompatibility(MODULE_RIFLE,2683);
                   Window.addCompatibility(MODULE_RIFLE,2685);
+                  Window.addCompatibility(MODULE_RIFLE,2686);
                   inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(SCOPE_ID,SCOPE)]);
                   open(MODULE_RIFLE_ID,[]);
                   break;
@@ -740,25 +743,26 @@ package
                   wheel(-3);
                   checkRows(1,paneY);
                   scroll.position = 2;
+                  checkRows(2,paneY);
                   wheel(-3);
-                  checkRows(2,paneY);
+                  checkRows(3,paneY);
                   window.itemUpdated(inventory.getInventoryItem(MODULE_RIFLE_ID));
-                  checkRows(2,paneY);
+                  checkRows(3,paneY);
                   turnPage();
                   require(!scroll.visible && frame().height == 568,"Appearance has no row controls");
                   turnPage();
-                  checkRows(2,paneY);
+                  checkRows(3,paneY);
                   scroll.thumb.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,3));
-                  checkRows(1,paneY);
+                  checkRows(2,paneY);
                   wheel(3);
                   wheel(3);
                   checkRows(0,paneY);
-                  window.selectAgeements(Category.SCOPES,2685);
-                  checkRows(2,paneY);
-                  require(window.bipodSlot.highlighted,"drag reveals the last compatible slot");
+                  window.selectAgeements(Category.SCOPES,2686);
+                  checkRows(3,paneY);
+                  require(window.stockSlot.highlighted,"drag reveals the last compatible slot");
                   window.deselectAgeements();
                   require(Window.nearSlot(inventory.getInventoryItem(SCOPE_ID)) == Slot.CAMOUFLAGE,"preview finds offscreen optics");
-                  checkRows(2,paneY);
+                  checkRows(3,paneY);
                   doubleClick(SCOPE_ID,true);
                   checkRows(0,paneY);
                   wheel(-3);
@@ -769,7 +773,11 @@ package
                   checkRows(0,paneY);
                   inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(ARMOUR_ID,ARMOUR)]);
                   open(ARMOUR_ID,[]);
-                  require(frame().height == 568,"armour restores the stock window after six slots");
+                  require(frame().height == 568,"armour restores the stock window after seven slots");
+                  break;
+               case 29:
+                  inventory.setupInventoryData([owned(92682,2682)]);
+                  checkPairedCard();
                   break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
@@ -1050,10 +1058,34 @@ package
          window.gripSlot.border.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,delta));
       }
 
+      private function checkPairedCard() : void
+      {
+         var hint:* = new (C("InventoryItemHint"))();
+         var loc:* = domain.getDefinition("survarium.data.LocalizationData");
+         addChild(hint);
+         for(var lang:String in WeaponKitText.DATA)
+         {
+            loc.setData(text(lang));
+            hint.data = inventory.getInventoryItem(92682);
+            var lines:* = hint.defaultModifiersList.dataProvider;
+            require(hint.defaultModifiersList.visible && lines.length == 4,lang + " paired reload bonus rows");
+            var values:Array = ["2.0s <green>(-0.4s)","3.2s <green>(-0.2s)","2.8s <red>(+0.4s)","4.0s <red>(+0.6s)"];
+            for(var i:int = 0; i < lines.length; i++)
+            {
+               var entry:String = lines[i].label;
+               require(entry.indexOf("#st_") < 0 && (lang != "english" || entry.indexOf(values[i]) >= 0),
+                       lang + " paired reload line " + i + " " + entry);
+               if(lang == "english") trace("WEAPONKIT paired reload " + entry);
+            }
+         }
+         loc.setData(text("english"));
+         removeChild(hint);
+      }
+
       private function checkRows(first:int, paneY:Number) : void
       {
          var parts:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot,
-                            window.pairSlot,window.barrelSlot,window.bipodSlot];
+                            window.pairSlot,window.barrelSlot,window.bipodSlot,window.stockSlot];
          var scroll:* = window.container.getChildByName("attachmentScroll");
          var bounds:Rectangle = frame();
          var footer:Rectangle = window.btnAccept.getBounds(window.container);
@@ -1063,9 +1095,9 @@ package
          trace("WEAPONKIT inventory scrollbar " + scroll + " at " + bar + " thumb " + scroll.thumb.y + " / " + scroll.thumb.height);
          require(scroll.visible && scroll.position == first && scroll.thumb.visible,"scroll thumb at row " + first);
          require(bar.top >= 40 && bar.bottom <= footer.top && bounds.containsRect(bar),"scrollbar inside row area");
-         require(Math.abs(scroll.thumb.y - scroll.track.y - first * scroll.availableHeight / 2) <= 1,
+         require(Math.abs(scroll.thumb.y - scroll.track.y - first * scroll.availableHeight / (parts.length - 4)) <= 1,
                  "thumb follows the selected row");
-         require(Math.abs(scroll.thumb.height - scroll.track.height * 4 / 6) <= 1,"thumb represents four of six slots");
+         require(Math.abs(scroll.thumb.height - scroll.track.height * 4 / parts.length) <= 1,"thumb represents four of seven slots");
          var edge:Number = 0;
          for(var i:int = 0; i < parts.length; i++)
          {
@@ -1079,7 +1111,7 @@ package
             edge = label(slot).bottom;
          }
          require(edge <= footer.top && bounds.containsRect(footer),"Confirm stays below the fourth label");
-         trace("WEAPONKIT four of six slots at " + first + ", frame " + bounds + " Confirm " + footer);
+         trace("WEAPONKIT four of seven slots at " + first + ", frame " + bounds + " Confirm " + footer);
       }
 
       private function turnPage() : void

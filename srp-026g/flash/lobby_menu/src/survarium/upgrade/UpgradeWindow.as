@@ -23,6 +23,7 @@ package survarium.upgrade
    import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
    import survarium.data.AttachmentStats;
+   import survarium.data.PairedReload;
    import survarium.data.ModuleKinds;
    import survarium.data.SecondSights;
    import survarium.data.Guesses;
@@ -103,15 +104,17 @@ package survarium.upgrade
       public static const PAIR:int = 7;
       public static const BARREL:int = 8;
       public static const BIPOD:int = 9;
-      private static const AK_PARTS:Array = [2682,2683,2685];
+      public static const STOCK:int = 10;
+      private static const AK_PARTS:Array = [2682,2683,2685,2686];
       private static const RPD_BIPOD:int = 2684;
       public var pairSlot:UpgradeSlot;
       public var barrelSlot:UpgradeSlot;
       public var bipodSlot:UpgradeSlot;
+      public var stockSlot:UpgradeSlot;
 
       public static function moduleFit(dictId:int) : int
       {
-         return [2296,2297,2298,2299,2301,2302,2303,2304].indexOf(dictId);
+         return [2296,2297,2298,2299,2301,2302,2303,2304,2305,2306,2307,2308,2309,2310,2311,2312].indexOf(dictId);
       }
 
       private static function installed(dictId:int, slot:int) : Boolean
@@ -130,7 +133,7 @@ package survarium.upgrade
       {
          var upgrades:Array = kitUpgrades(item.upgrades as Array,uint(item.secondSightItem));
          var part:Object = null;
-         for(var slot:int = PAIR; slot <= BIPOD; slot++)
+         for(var slot:int = PAIR; slot <= STOCK; slot++)
          {
             if(installed(int(item.dictId),slot))
             {
@@ -764,6 +767,7 @@ package survarium.upgrade
          if(!_stats)
          {
             _stats = new Dictionary();
+            _stats[AK_PARTS[0]] = PairedReload.times;
             for each(row in AttachmentStats.stats)
             {
                if(!_stats[row.dict])
@@ -957,7 +961,7 @@ package survarium.upgrade
             this.decalSlot1.visible = this._data.decalAvailable > 1;
             this.decalSlot2.visible = this._data.decalAvailable > 2;
             this.camoSlot.visible = this._data.camoAvailable > 0;
-            this.pairSlot.visible = this.barrelSlot.visible = this.bipodSlot.visible = false;
+            this.pairSlot.visible = this.barrelSlot.visible = this.bipodSlot.visible = this.stockSlot.visible = false;
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
             this.showPlacement();
             if(resetSlots)
@@ -1001,6 +1005,7 @@ package survarium.upgrade
                this.secondSightSlot.label = LocalizationData.getName("st_srp_second_sight");
                this.pairSlot.label = LocalizationData.getName("st_srp_paired_mag");
                this.barrelSlot.label = LocalizationData.getName("st_srp_long_barrel");
+               this.stockSlot.label = LocalizationData.getName("st_srp_ak74_stock");
                this.bipodSlot.label = LocalizationData.getName(moduleFit(hostDictId) >= 0 ? "st_srp_ak74_legs" : "st_srp_rpd_legs");
                this.decalSlot2.label = LocalizationData.getName("camo_slot");
                this.decalSlot2.contentCanvas.scaleX = this.decalSlot2.contentCanvas.scaleY = 1;
@@ -1072,7 +1077,7 @@ package survarium.upgrade
          else
          {
             this.decalSlot2.visible = this.decalSlot1.visible = this.decalSlot.visible = this.camoSlot.visible = false;
-            this.pairSlot.visible = this.barrelSlot.visible = this.bipodSlot.visible = false;
+            this.pairSlot.visible = this.barrelSlot.visible = this.bipodSlot.visible = this.stockSlot.visible = false;
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
             this.decalSlot2.data = this.decalSlot1.data = this.decalSlot.data = this.camoSlot.data = null;
             this.muzzleSlot.data = this.gripSlot.data = this.secondSightSlot.data = null;
@@ -1147,7 +1152,7 @@ package survarium.upgrade
       // (both optics), the muzzle device, the grip.
       protected function weaponAttachmentSlots() : Array
       {
-         return [this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot,this.pairSlot,this.barrelSlot,this.bipodSlot];
+         return [this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot,this.pairSlot,this.barrelSlot,this.bipodSlot,this.stockSlot];
       }
 
       // Preserve the movie's full-size circles and text. Only the background
@@ -1616,6 +1621,7 @@ package survarium.upgrade
          this.pairSlot = this.addAttachmentSlot(PAIR);
          this.barrelSlot = this.addAttachmentSlot(BARREL);
          this.bipodSlot = this.addAttachmentSlot(BIPOD);
+         this.stockSlot = this.addAttachmentSlot(STOCK);
          this.placement = new SecondSightPanel();
          for each(var sideButton:SightButton in this.placement.sideButtons)
          {
@@ -1640,7 +1646,7 @@ package survarium.upgrade
          this.decalSlot.setTransitionSize(95,105);
          this.decalSlot1.setTransitionSize(95,105);
          this.decalSlot2.setTransitionSize(95,105);
-         this._slots.push(this.decalSlot,this.decalSlot1,this.decalSlot2,this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot,this.pairSlot,this.barrelSlot,this.bipodSlot);
+         this._slots.push(this.decalSlot,this.decalSlot1,this.decalSlot2,this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot,this.pairSlot,this.barrelSlot,this.bipodSlot,this.stockSlot);
          this._pagePrev = this.addPageArrow(PAGE_PREV_X,false);
          this._pageNext = this.addPageArrow(PAGE_NEXT_X,true);
          this._footerYs[this.btnCancel] = this.btnCancel.y;
@@ -1900,6 +1906,7 @@ package survarium.upgrade
          this.secondSightSlot.label = LocalizationData.getName("st_srp_second_sight");
          this.pairSlot.label = LocalizationData.getName("st_srp_paired_mag");
          this.barrelSlot.label = LocalizationData.getName("st_srp_long_barrel");
+         this.stockSlot.label = LocalizationData.getName("st_srp_ak74_stock");
          this.bipodSlot.label = LocalizationData.getName(moduleFit(hostDictId) >= 0 ? "st_srp_ak74_legs" : "st_srp_rpd_legs");
          if(this._data && hostDictId >= 0)
          {

@@ -3905,6 +3905,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Kretanje pri ciljanju
 st_srp_ak74_legs	Dvonožac
 st_srp_ak74_legs_desc	AK-74 · Dvonožac
+st_srp_ak74_stock	Drugi kundak
+st_srp_ak74_stock_desc	AK-74 · Drugi kundak
 st_srp_ammo069_23mm_r_desc	Metak 23 mm punjen sitnom sačmom za KS-23M. Nanosi veliku štetu neoklopljenim ciljevima.
 st_srp_ammo069_23mm_r_name	23x75R, sitna sačma
 st_srp_ammo_buckshot	Sačma
@@ -4537,6 +4539,10 @@ st_srp_options_hud	HUD:
 st_srp_paired_hint	Prvo punjenje je brzo. Zamjena oba spremnika traje dulje.
 st_srp_paired_mag	Dvostruki spremnik
 st_srp_paired_mag_desc	AK-74 · Prvo punjenje je brzo. Zamjena oba spremnika traje dulje.
+st_srp_paired_new_empty	Novi par · prazno
+st_srp_paired_new_tactical	Novi par · takt.
+st_srp_paired_swap_empty	Zamjena · prazno
+st_srp_paired_swap_tactical	Zamjena · takt.
 st_srp_particles_quality_hint	Osvjetljenje dima i iskri.\n+ Na višim razinama više izvora svjetla osvjetljava dim.\n- Gusti dim više opterećuje grafičku karticu.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Prikazuje u meču broj slika i što ga ograničava.\n+ Pokazuje koju opciju smanjiti\n- Zauzima malo mjesta na zaslonu

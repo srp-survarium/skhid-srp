@@ -3905,6 +3905,8 @@ st_sr3m_name	СР-3М "Віхор"
 st_srp_aim_movement	Хуткасць пры прыцэльванні
 st_srp_ak74_legs	Сошкі
 st_srp_ak74_legs_desc	AK-74 · Сошкі
+st_srp_ak74_stock	Іншы прыклад
+st_srp_ak74_stock_desc	AK-74 · Іншы прыклад
 st_srp_ammo069_23mm_r_desc	Патрон калібру 23 мм, снараджаны шротам, для КС-23М. Наносіць высокую шкоду па небраніраваных мэтах.
 st_srp_ammo069_23mm_r_name	23x75R, шрот
 st_srp_ammo_buckshot	Картэч
@@ -4537,6 +4539,10 @@ st_srp_options_hud	Інтэрфейс бою:
 st_srp_paired_hint	Першая перазарадка хуткая. Замена пары магазінаў займае больш часу.
 st_srp_paired_mag	Спараны магазін
 st_srp_paired_mag_desc	AK-74 · Першая перазарадка хуткая. Замена пары магазінаў займае больш часу.
+st_srp_paired_new_empty	Новая пара · пуста
+st_srp_paired_new_tactical	Новая пара · такт.
+st_srp_paired_swap_empty	Змена · пуста
+st_srp_paired_swap_tactical	Змена · такт.
 st_srp_particles_quality_hint	Як святло падае на дым і іскры.\n+ Чым вышэйшая якасць, тым больш крыніц святла асвятляюць дым.\n- Густы дым больш нагружае відэакарту.
 st_srp_percent_per_second	%/с
 st_srp_perf_readout_hint	Паказвае ў матчы частату кадраў і што яе абмяжоўвае.\n+ Падказвае, якую наладу знізіць\n- Займае крыху месца на экране

@@ -608,12 +608,12 @@ def main():
 
     # Same ordinary upgrades before and after each click. Only the model
     # changes. This must not wait for a later grip or scope click.
-    models = [(n, RIFLE, f"form_{n}") for n in (2296, 2297, 2298, 2299, 2301, 2302, 2303, 2304, 77, 2300)]
-    for start, part, slot, end in [(2296, 2682, 7, 2297), (2297, 2683, 8, 2299),
-                                   (2296, 2683, 8, 2298), (2298, 2682, 7, 2299), (77, 2684, 9, 2300),
-                                   (2301, 2682, 7, 2302), (2302, 2683, 8, 2304),
-                                   (2301, 2683, 8, 2303), (2303, 2682, 7, 2304),
-                                   *[(n, 2685, 9, n+5) for n in range(2296, 2300)]]:
+    ak = [*range(2296, 2300), *range(2301, 2313)]
+    models = [(n, RIFLE, f"form_{n}") for n in [*ak, 77, 2300]]
+    changes = [(77, 2684, 9, 2300)]
+    for bit, part, slot in [(1, 2682, 7), (2, 2683, 8), (4, 2685, 9), (8, 2686, 10)]:
+        changes.extend((start, part, slot, ak[n | bit]) for n, start in enumerate(ak) if not n & bit)
+    for start, part, slot, end in changes:
         for host, result in [(start, end), (end, start)]:
             extra = [(part, SCOPE_CATEGORY, f"part_{part}")]
             owned = [(AK, host, inventory[0][2]), *inventory[1:], (1607, part, [])]

@@ -23,10 +23,11 @@ from modules import Table, SCOPE, SCOPE_ID, SCOPE_MODEL
 DONOR = '0ff3a24ba957d680c5fd26251d0f8664299cb2c06666473aa8522f6c5766c568'
 SOURCE = json.loads((HERE / 'guns.json').read_text())
 LONG, SHORT = (SOURCE['guns'][k] for k in ('ak74_tactical', 'ak74_tactical_carbine'))
-# Each combination has its own cooked model. Keep the short stock and light
-# throughout. A barrel changes only the front surface and its locators.
-GUNS = {name + suffix: dict(front, id=start+i, paired=i % 2 == 1, bipod=bool(suffix))
-        for start, suffix in [(2296, ''), (2301, '_bipod')]
+# Each combination has its own cooked model. Only the barrel changes
+# the front locators. The alternate stock uses the other donor's rear surface.
+GUNS = {name + suffix: dict(front, id=start+i, paired=i % 2 == 1,
+                            bipod='_bipod' in suffix, stock=suffix.endswith('_stock'))
+        for start, suffix in [(2296, ''), (2301, '_bipod'), (2305, '_stock'), (2309, '_bipod_stock')]
         for i, (name, front) in enumerate([
             ('ak74_tactical', SHORT), ('ak74_tactical_pair', SHORT),
             ('ak74_tactical_long', LONG), ('ak74_tactical_long_pair', LONG)])}
@@ -351,11 +352,12 @@ def bodies(donor, files, name, spec, out, table, record, bipod):
     mag = source(LONG)
     base = files / 'models/weapons/remodel_069/ak_74m/ak_74m.skinned_model'
     for leaf in ('skeleton', 'render/bind_pose'):
-        assert (src / leaf).read_bytes() == (base / leaf).read_bytes(), leaf
+        assert (src / leaf).read_bytes() == (base / leaf).read_bytes() == (mag / leaf).read_bytes(), leaf
     model = f'weapons/remodel_069/{name}/{name}'
     whole = f'models/{model}.skinned_model/'
     bare = f'models/{model}_bare.skinned_model/'
     settings = bcw.load(src / 'settings')
+    assert settings == bcw.load(mag / 'settings')
     props = bcw.load(front / 'render/export_properties')
     aim, = [loc for loc in props['locators'] if loc['name'] == 'aim']
     parts = {key: {} for key in ('bare', 'rail', 'sights', 'tip')}
@@ -364,6 +366,8 @@ def bodies(donor, files, name, spec, out, table, record, bipod):
             leaf = path.relative_to(src).as_posix()
             if leaf.startswith('render/ak74_03_s/') or leaf == 'render/export_properties':
                 path = front / leaf
+            elif spec['stock'] and leaf.startswith('render/ak74_06_s/'):
+                path = mag / leaf
             data = path.read_bytes()
             if path.name == 'converted_model':
                 # The old donor repeats the bone and stores fractional UVs

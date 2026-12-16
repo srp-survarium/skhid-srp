@@ -20,7 +20,7 @@ fn main() {
     assert!(!modules.fits(3).contains(&scope));
     assert!(!modules.fits(77).contains(&scope));
     assert_eq!((donor.bullet_damage, donor.aim_time), (0.51, 0.225));
-    for id in (2296..=2299).chain(2301..=2304) {
+    for id in (2296..=2299).chain(2301..=2312) {
         assert!(modules.fits(id).contains(&scope));
         let w = survarium::v026g::weapons::weapon(id).unwrap();
         assert_eq!((w.bullet_damage, w.aim_time), (donor.bullet_damage, donor.aim_time));
@@ -31,7 +31,7 @@ fn main() {
         assert!(tune.growth.left.is_none() && tune.growth.right.is_none());
         assert_eq!((w.left_recoil, w.right_recoil), (donor.left_recoil, donor.right_recoil));
     }
-    assert_eq!(dictionary.body_fits.len(), 13);
+    assert_eq!(dictionary.body_fits.len(), 33);
     for fit in &dictionary.body_fits {
         let start = fit.bare;
         let end = fit.equipped;

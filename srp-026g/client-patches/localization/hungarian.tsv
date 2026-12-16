@@ -3905,6 +3905,8 @@ st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Mozgás célzás közben
 st_srp_ak74_legs	Villaállvány
 st_srp_ak74_legs_desc	AK-74 · Villaállvány
+st_srp_ak74_stock	Másik válltámasz
+st_srp_ak74_stock_desc	AK-74 · Másik válltámasz
 st_srp_ammo069_23mm_r_desc	23 mm-es sörétes lőszer a KS-23M-hez. Nagy sebzést okoz a páncélozatlan célpontoknak.
 st_srp_ammo069_23mm_r_name	23x75R, sörét
 st_srp_ammo_buckshot	Sörét
@@ -4537,6 +4539,10 @@ st_srp_options_hud	HUD:
 st_srp_paired_hint	Az első újratöltés gyors. Mindkét tár cseréje tovább tart.
 st_srp_paired_mag	Dupla tár
 st_srp_paired_mag_desc	AK-74 · Az első újratöltés gyors. Mindkét tár cseréje tovább tart.
+st_srp_paired_new_empty	Új pár · üres
+st_srp_paired_new_tactical	Új pár · takt.
+st_srp_paired_swap_empty	Váltás · üres
+st_srp_paired_swap_tactical	Váltás · takt.
 st_srp_particles_quality_hint	A füst és a szikrák megvilágítása.\n+ Magasabb szinten több fényforrás világítja meg a füstöt.\n- A sűrű füst jobban terheli a videokártyát.
 st_srp_percent_per_second	%/mp
 st_srp_perf_readout_hint	Meccs közben mutatja a képkockaszámot és azt, mi korlátozza.\n+ Megmutatja, melyik beállítást érdemes csökkenteni\n- Kevés helyet foglal a képernyőn
