@@ -45,8 +45,6 @@ package survarium.controls
       
       public static const MATCH_SETTINGS:String = "matchSettings";
       
-      public static const SHOW_DAILY_MESSAGE:String = "showDailyMessage";
-
       // dispatched when draw has laid the panel out (its exit and settings buttons placed): the
       // lobby draws those buttons above every modal where the panel draws them (LobbyMenu._corner)
       public static const LAID_OUT:String = "laidOut";
@@ -73,9 +71,6 @@ package survarium.controls
       
       // the player level shown as the top-rank icon in place of its number
       private static const TOP_RANK_LEVEL:int = 100;
-      
-      // meaning not traced: set_day_progress hides the daily bonus text at this step
-      private static const DAILY_PROGRESS_LAST:int = 3;
       
       private var _anno_message:String = "";
       
@@ -235,7 +230,8 @@ package survarium.controls
          this.btnChangeName.preventAutosizing = true;
          this.btnChangeName.constraintsDisabled = true;
          this.panel_player.btnChangeName.addEventListener(ButtonEvent.CLICK,this.showChangeNameMessage);
-         this.right_corner.btnShowDailyMessage.addEventListener(ButtonEvent.CLICK,this.showDailyMessage);
+         // The timeline button owns the whole daily strip, including the three cells.
+         this.right_corner.btnShowDailyMessage.visible = false;
          trace("StatusPanel2",this.play_container.dropDownButton,this.panel_player.txLevel,this.matchSettings);
          this.dropDownButton = this.play_container.dropDownButton;
          this.matchSettings.playContainer = this.play_container;
@@ -268,11 +264,6 @@ package survarium.controls
             Transient.closed(this.matchSettings);
          }
          dispatchEvent(new Event(MATCH_SETTINGS));
-      }
-      
-      private function showDailyMessage(e:ButtonEvent) : void
-      {
-         dispatchEvent(new Event(SHOW_DAILY_MESSAGE));
       }
       
       public function set_info_label(value:String, text2:String = "") : void
@@ -545,11 +536,6 @@ package survarium.controls
          {
             this.playBtn.enabled = false;
          }
-         var textBonus:* = (this.right_corner.btnShowDailyMessage.content as MovieClip).getChildByName("textBonus");
-         if((textBonus))
-         {
-            textBonus.visible = false;
-         }
          this.labelInfo.mouseEnabled = false;
          this.labelInfo.visible = false;
          this.labelInfoAdmin.mouseEnabled = false;
@@ -612,7 +598,6 @@ package survarium.controls
          this.btnChangeName.tooltipRendererName = "SrvProfileTipRenderer";
          this.factionHint.tooltipRendererName = "SrvProfileTipRendererStyled";
          this.panel_player.hintButton.tooltipRendererName = "SrvProfileTipRenderer";
-         this.right_corner.btnShowDailyMessage.tooltipRendererName = "SrvProfileTipRenderer";
          this.left_corner.btnKnowledgeBase.tooltipRendererName = "SrvProfileTipRenderer";
          this.left_corner.videoTutorial.visible = false;
          this.left_corner.videoTutorial.closeBtn.addEventListener(MouseEvent.CLICK,this.closeVT);
@@ -799,19 +784,7 @@ package survarium.controls
          this.left_corner.btnKnowledgeBase.data = {name:LocalizationData.getName("btn_knowledge_base")};
          this.left_corner.videoTutorial.textField.text = LocalizationData.getName("youtube_video_tutorial_button");
          this.left_corner.videoTutorial.closeBtn.x = this.left_corner.videoTutorial.textField.x + this.left_corner.videoTutorial.textField.textWidth + 10;
-         this.right_corner.btnShowDailyMessage.data = {name:LocalizationData.getName("daily_bonus_hint")};
          this.play_container.dropDownButton.label = LocalizationData.getName("match_settings_checkbox_PVP");
-      }
-      
-      public function set_day_progress(value:uint) : void
-      {
-         this.right_corner.btnShowDailyMessage.content.bonusProgressIndicator.gotoAndStop(value + 1);
-         this.right_corner.btnShowDailyMessage.data = {name:LocalizationData.getName("daily_bonus_hint")};
-         var textBonus:* = (this.right_corner.btnShowDailyMessage.content as MovieClip).getChildByName("textBonus");
-         if((textBonus))
-         {
-            textBonus.visible = value != DAILY_PROGRESS_LAST;
-         }
       }
       
       private function hideProfilesList(e:Event) : void

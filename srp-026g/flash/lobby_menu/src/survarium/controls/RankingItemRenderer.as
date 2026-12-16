@@ -6,6 +6,7 @@ package survarium.controls
    import flash.text.TextField;
    import scaleform.clik.controls.ListItemRenderer;
    import survarium.constants.Colors;
+   import survarium.item.ItemFactory;
 
    // A row of the Players page, and the player's own place over the list (`playerPlace`): its place,
    // name and favourite weapon (FavouriteWeapon), the weapon's icon and the matches played with it, in
@@ -117,7 +118,7 @@ package survarium.controls
       {
          var games:int = FavouriteWeapon.games(_data);
          this.weaponDictId = FavouriteWeapon.weapon(_data);
-         var icon:BitmapData = games > 0 ? FavouriteWeapon.icon(this.weaponDictId) : null;
+         var icon:BitmapData = games > 0 ? ItemFactory.inventoryIcon(this.weaponDictId) : null;
          this.txRanking.text = games > 0 ? String(games) : "";
          this.weaponIcon.bitmapData = icon;
          this.weaponIcon.visible = icon != null;
