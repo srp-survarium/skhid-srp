@@ -76,7 +76,7 @@ another lvl3 antitoxin skill, which is 3 points +3/+4/+5 speed bonus"; then Shar
 - **Sharp Eye** (314): the aim time -0.12/-0.15/-0.18 added to modifier 49's sum while an antitoxin is
   active (was -0.05/-0.10/-0.15); three ranks as before. The Alt antitoxin card's "Aim time" line follows.
 - **Fleet Foot** (325, new, row 3 column 4, Second Wind's old place): while an antitoxin is active
-  (set_active's flag, as Sharp Eye and Concentration: from the press, its use time and its 15 s), the
+  (set_active's flag, as Sharp Eye and Concentration: from the press, its use time and its 20 s), the
   movement speed +0.03/+0.04/+0.05 (the value at each rank, as the column's others: rank 2 is +4 %, not
   +7 %) added to modifier 4's sum S4, as the gear's speed: v x (1 + S4 + bonus). Icon: the antitoxin and a
   badge of two chevrons (`make_icons.py` `chevrons`). Texts st_srp_medical_325_* in the twelve languages
@@ -197,8 +197,7 @@ own class (`MedicalSkill069<id>`) in `SkillIcon069.as`; `icons-069.tsv` names ev
   nothing else (`drug::Effect::Antitoxin`; the science medkit heals infection and
   the body: a medkit). "Active" is native set_active's flag, as for the
   painkiller (its use delay included): from the press, the antitoxin's 1 s of
-  use and its 15 s of active time (the owner, 2026-11-20: "it should last 15
-  seconds"; 10 s before), whatever hits its holder (a bullet no longer stops
+  use and its 20 s of active time, whatever hits its holder (a bullet no longer stops
   an antitoxin, drug-interrupt.md); his death ends it.
 - Sharp Eye (314, new, row 2): while an antitoxin is active, the sight's aim
   time (modifier 49, as it comes up and as it goes down) takes -0.05/-0.10/
