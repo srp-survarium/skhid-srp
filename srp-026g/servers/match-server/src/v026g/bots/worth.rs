@@ -420,7 +420,7 @@ mod tests {
         s.view.research = Some(UnitsShown::of_state(&state, &params));
         s.bot(0, 0, Vec3::new(10.0, 0.0, 20.0));
         for (place, x) in [(1, 25.0), (2, 40.0), (3, 55.0), (4, 70.0)] {
-            s.enemy(place, 1, Vec3::new(x, 0.0, 20.0), None);
+            s.bot(place, 1, Vec3::new(x, 0.0, 20.0));
         }
         let known = Known::of_enemies(&s.view, None, Some(&spots), (0, 0), s.view.clock, TOLD);
         let invaders: Vec<Place> = known.iter().filter(|k| k.invader).map(|k| k.who).collect();
