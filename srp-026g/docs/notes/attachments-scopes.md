@@ -48,6 +48,11 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
   angle from any eye; and leaves the aimed model's first-person lens out, as every released
   collimator has it. A magnified scope's reticle is its aimed model's own (`scope_aimgrid_s`,
   `scope_reddot_s`).
+- **Magnified grids.** The lines and numbers are geometry. The imported material mapped
+  `editor/default_069` and its normal map onto them. Aperture x3 spans the entire checkerboard,
+  so the lines looked broken against the sky. `scope-grid-1.json` restores patch 19's solid
+  black `weapons/loc2/scope_aimgrid`, the material the older Aperture models used. Only the
+  grid material binding changes. The lens, red dot and collimator patterns remain separate.
 - **The reticle's material** (pack version 8): the players' emitter (`weapons/loc2/collimator_glowing_dot_red`,
   patch 21's: red, 20 times, `constant_transparency` 0.3) without its fade by the view's angle, as
   `weapons/modules_069/collimator_glowing_dot_red` (the one setting that differs). The fade
