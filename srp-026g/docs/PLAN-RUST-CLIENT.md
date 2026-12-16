@@ -14,6 +14,10 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Offline sign-in](notes/offline-mode.md) requires the game process marker
+  and the offline server endpoint. The game rejects unregistered switches.
+  Unicorn checked key selection and Wine reached the local lobby.
+
 - The lobby and server apply [Tank Pocket and Tank Depth](notes/technical-skills.md#tank-pocket-and-tank-depth-413-414)
   using the worn tank's item level. The shared Rust calculation preserves learned
   ranks across equipment changes. The kit and world formats are unchanged.

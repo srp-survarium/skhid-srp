@@ -9,7 +9,7 @@
 //! (`sign_in_cipher::game`): its hello for the handshake, a sealed record
 //! for a write, the opened record for a read. Only the login client's
 //! stream calls them, on the network's thread. The server's key is Skhid's,
-//! or the offline server's when the game was started with `-skhid_offline`
+//! or the offline server's when the game was started with `SKHID_OFFLINE=1`
 //! (patch 389, [`crate::offline`], which hands it over once at the start:
 //! [`seal_to`]).
 //!

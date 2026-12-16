@@ -1,30 +1,28 @@
 //! OFFLINE (launcher patch 19): `srp_offline.exe` and the game against it,
 //! in the order of `updater_logic::offline`'s machine. Here are only its
-//! processes and the waiting box; every choice is the machine's. Also
-//! PLAY's sync in the background ([`sync_beside_play`]).
+//! child processes and the launcher's progress pipe. PLAY also syncs
+//! offline rewards in the background.
 use std::io::{BufRead, BufReader};
 use std::os::windows::process::CommandExt;
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use updater_logic::offline::{self as logic, Action, Ended, Event, Offline, Outcome, Phase};
-use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, GetCurrentThreadId};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindowThreadProcessId, IDOK, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST,
-    MessageBoxW, PostMessageW, SetDlgItemTextW, WM_COMMAND,
-};
+use updater_logic::pipe::{FromLauncher, ToLauncher, state};
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::install::Layout;
 use crate::log::log;
+use crate::pipe::Pipe;
 use crate::{exit, leftover, patches, play, route, text, win};
 
-/// The waiting box's title: the box is found by it.
-const BOX_TITLE: &str = "Skhid offline";
-
-pub fn run(play_arguments: &[String]) -> u32 {
+pub fn run(arguments: &[String]) -> u32 {
+    let (play_arguments, pipe) = logic::launch(arguments);
+    let launcher = match pipe.map(Pipe::connect).transpose() {
+        Ok(pipe) => pipe.map(Launcher::new),
+        Err(_) => return exit::NO_PIPE,
+    };
     let layout = match Layout::find() {
         Ok(layout) => layout,
         Err(path) => {
@@ -74,20 +72,21 @@ pub fn run(play_arguments: &[String]) -> u32 {
         language,
         events: mpsc::channel(),
         input: None,
+        launcher,
     };
-    let waiting = WaitingBox::show(language, run.events.0.clone());
     let (mut state, first) = Offline::start(run.real.is_some());
-    waiting.set(state.phase());
     run.act(first);
     let outcome = loop {
-        if let Offline::Done(outcome) = &state {
-            break outcome.clone();
+        if let Offline::Done(outcome) = state {
+            break outcome;
         }
-        let event = run.events.1.recv().expect("`run` holds a sender");
+        let event = match (&mut run.launcher, state.phase()) {
+            (Some(launcher), Some(phase)) => launcher.wait(phase, &run.events.1),
+            _ => run.events.1.recv().expect("run holds a sender"),
+        };
         log!("offline: {event:?}");
         let (next, action) = state.on(event);
         state = next;
-        waiting.set(state.phase());
         if let Some(action) = action {
             run.act(action);
         }
@@ -146,6 +145,7 @@ struct Running<'a> {
     events: (Sender<Event>, mpsc::Receiver<Event>),
     /// The server's standard input: closed, the server stops and saves.
     input: Option<ChildStdin>,
+    launcher: Option<Launcher>,
 }
 
 impl Running<'_> {
@@ -195,10 +195,14 @@ impl Running<'_> {
             Action::StartGame => {
                 let game = Command::new(self.game)
                     .args(&self.game_arguments)
+                    .env(logic::MARKER, "1")
                     .current_dir(&self.layout.exe_dir)
                     .spawn();
                 match game {
                     Ok(mut game) => {
+                        if let Some(launcher) = self.launcher.take() {
+                            launcher.finish();
+                        }
                         std::thread::spawn(move || {
                             let status = game.wait();
                             log!("offline: the game ended: {status:?}");
@@ -208,7 +212,7 @@ impl Running<'_> {
                     Err(e) => {
                         log!("offline: the game not started: {e}");
                         crate::message_box(&format!("Cannot start the game: {e}"));
-                        let _ = events.send(Event::GameEnded);
+                        let _ = events.send(Event::GameNotStarted);
                     }
                 }
             }
@@ -220,96 +224,47 @@ impl Running<'_> {
     }
 }
 
-/// "Starting the offline server..." with the time it has taken and one
-/// button, Cancel, on a thread of its own while the machine says
-/// ([`Offline::phase`]). Closed by the player: [`Event::Cancelled`].
-struct WaitingBox {
-    /// 0: closed; else 1 + the phase.
-    phase: Arc<AtomicU8>,
+/// The launcher owns the window until the game starts. Its close button
+/// sends Abort and closes the pipe. A startup failure drops the pipe without
+/// the quit message, so the launcher can resume updating and accept a retry.
+struct Launcher {
+    pipe: Pipe,
+    started: Instant,
+    last: Option<(Phase, u32)>,
 }
 
-impl WaitingBox {
-    fn show(language: u32, events: Sender<Event>) -> Self {
-        let phase = Arc::new(AtomicU8::new(1));
-        let shared = phase.clone();
-        std::thread::spawn(move || {
-            let started = Instant::now();
-            let words = move |phase: Phase| logic::waiting(language, phase, started.elapsed().as_secs());
-            let title = win::wide(BOX_TITLE);
-            // SAFETY: the box's thread asks for its own id.
-            let owner = unsafe { GetCurrentThreadId() };
-            let closed = AtomicBool::new(false);
-            let ours = AtomicBool::new(false);
-            std::thread::scope(|scope| {
-                scope.spawn(|| {
-                    let shown = || {
-                        // SAFETY: both strings are zero-ended UTF-16 that outlive the calls.
-                        let window = unsafe { FindWindowW(win::wide("#32770").as_ptr(), title.as_ptr()) };
-                        // SAFETY: a window handle FindWindowW gave, no out pointer.
-                        let mine = !window.is_null()
-                            && unsafe { GetWindowThreadProcessId(window, core::ptr::null_mut()) } == owner;
-                        mine.then_some(window)
-                    };
-                    let mut named = false;
-                    while !closed.load(Ordering::Relaxed) {
-                        if let Some(window) = shown() {
-                            match phase_of(shared.load(Ordering::Relaxed)) {
-                                Some(phase) => {
-                                    let body = win::wide(&words(phase));
-                                    // SAFETY: the box's window; the text outlives the call.
-                                    unsafe { SetDlgItemTextW(window, 0xFFFF, body.as_ptr()) };
-                                    if !named {
-                                        let cancel = win::wide(logic::cancel(language));
-                                        // SAFETY: as above, its OK button.
-                                        unsafe { SetDlgItemTextW(window, IDOK, cancel.as_ptr()) };
-                                        named = true;
-                                    }
-                                }
-                                None => {
-                                    ours.store(true, Ordering::Relaxed);
-                                    // SAFETY: the box's window; a command with no pointers.
-                                    unsafe { PostMessageW(window, WM_COMMAND, IDOK as usize, 0) };
-                                    return;
-                                }
-                            }
-                        }
-                        win::sleep(250);
-                    }
-                });
-                let first = phase_of(shared.load(Ordering::Relaxed)).map_or_else(String::new, &words);
-                let body = win::wide(&first);
-                // SAFETY: both strings are zero-ended UTF-16 that outlive the call.
-                unsafe {
-                    MessageBoxW(
-                        core::ptr::null_mut(),
-                        body.as_ptr(),
-                        title.as_ptr(),
-                        MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST,
-                    )
-                };
-                closed.store(true, Ordering::Relaxed);
-            });
-            if !ours.load(Ordering::Relaxed) {
-                let _ = events.send(Event::Cancelled);
+impl Launcher {
+    fn new(pipe: Pipe) -> Self {
+        Self { pipe, started: Instant::now(), last: None }
+    }
+
+    fn report(&mut self, phase: Phase) {
+        let seconds = self.started.elapsed().as_secs() as u32;
+        if self.last != Some((phase, seconds)) {
+            self.last = Some((phase, seconds));
+            self.pipe.send(ToLauncher::Offline { phase, seconds });
+        }
+    }
+
+    fn wait(&mut self, phase: Phase, events: &mpsc::Receiver<Event>) -> Event {
+        loop {
+            self.report(phase);
+            let event = events.recv_timeout(Duration::from_millis(100));
+            // Check even when ready arrived during the wait. Closing the
+            // launcher before readiness must never start a game afterwards.
+            if self.pipe.receive().contains(&FromLauncher::Abort) || !self.pipe.is_open() {
+                return Event::Cancelled;
             }
-        });
-        Self { phase }
+            match event {
+                Ok(event) => return event,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => unreachable!("run holds a sender"),
+            }
+        }
     }
 
-    fn set(&self, phase: Option<Phase>) {
-        let value = match phase {
-            None => 0,
-            Some(Phase::Syncing) => 1,
-            Some(Phase::Starting) => 2,
-        };
-        self.phase.store(value, Ordering::Relaxed);
-    }
-}
-
-fn phase_of(value: u8) -> Option<Phase> {
-    match value {
-        1 => Some(Phase::Syncing),
-        2 => Some(Phase::Starting),
-        _ => None,
+    fn finish(mut self) {
+        self.pipe.send(ToLauncher::State(state::ABORTED));
+        self.pipe.close();
     }
 }

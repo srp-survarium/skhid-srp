@@ -498,9 +498,9 @@ is the relay.
 
 ## Offline
 
-The launcher's OFFLINE (`srp-026g/client-patches/launcher/README.md`, patch 19;
-`srp-026g/docs/notes/offline-mode.md`) starts `updater_skhid.exe offline` with PLAY's game options and
-closes. The updater (`exe/src/offline.rs`, every choice in `logic/src/offline.rs`'s machine):
+OFFLINE starts `updater_skhid.exe offline` with PLAY's options and an optional final launcher
+pipe name (launcher patches 19 and 23). The launcher stays open during startup. The updater
+runs the state machine in `logic/src/offline.rs` through `exe/src/offline.rs`.
 
 1. Refuses what PLAY refuses, with PLAY's box (`patches::ready`: the folder's files not those the
    last update checked), a relay file that cannot be read included; and, in the game's language, a
@@ -512,11 +512,12 @@ closes. The updater (`exe/src/offline.rs`, every choice in `logic/src/offline.rs
    relay): no sync, and `serve` without `--real` signs in locally only.
 3. `srp_offline.exe sync --real <it>` (no window), until it ends, however; then `srp_offline.exe serve
    [--real <it>]`, its standard input and output pipes the updater holds, until it says `ready` on its
-   output (once it listens; a second OFFLINE's waits there for the first one's hold of the data). A box
-   says which of the two runs and for how long (the first start prepares the game's data: minutes);
-   its one button, Cancel, stops the server and the updater.
-4. The game, PLAY's options without their `-server=`, then `-server=127.0.0.1:47234 -skhid_offline`, in
-   `game\binaries\x86`. Once it ends the server's input is closed: it saves and stops.
+   output (once it listens; a second OFFLINE's waits there for the first one's hold of the data). The updater
+   sends the phase and elapsed seconds over the pipe for the launcher's download line. Closing
+   the launcher cancels startup.
+4. Start the game in `game\binaries\x86` with PLAY's options, replacing its server with
+   `-server=127.0.0.1:47234`. Set `SKHID_OFFLINE=1` only for the game. Once the process starts,
+   tell the launcher to close. When the game ends, close the server's input so it saves and stops.
 5. A server that ends before it listens, while the game plays, or with an error when asked to stop:
    a box (its exit code, its log `game\logs\srp_offline.<date>.log`), exit code 1.
 
