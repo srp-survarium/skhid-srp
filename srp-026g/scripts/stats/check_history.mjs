@@ -623,10 +623,15 @@ try {
 
   // A player: nothing moves while it loads; 15 matches, then 8 older.
   await navigate('/stats?player=Sheep&lang=en', 'interactive');
-  assert.equal(await count('.stats-panels dd'), 28, 'the panels are drawn before their data');
+  const playerFields = () => cells('.stats-panels dt');
+  const loadingFields = await playerFields();
+  const panelSizes = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('.stats-panels section')]
+    .map(section => section.querySelectorAll('dd').length))`));
+  assert.deepEqual(panelSizes, [10, 13, 4], 'overall, in matches and last 30 days are drawn before their data');
   assert.equal(await count('.stats-favourites .stats-table tbody tr'), 10, 'five empty rows of each favourite while they load');
   const loading = await top(0);
   await settled();
+  assert.deepEqual(await playerFields(), loadingFields, 'the loaded player keeps the same fields in the same order');
   assert.equal(await top(0), loading, 'the card does not move (the favourites have their own rows only)');
   assert.equal(await text('#stats-title'), 'Sheep');
   assert.equal(await evaluate("[...document.querySelectorAll('.stats-panels dt')].find(e => e.textContent === 'Clan').nextSibling.textContent"), '[SKH]');
