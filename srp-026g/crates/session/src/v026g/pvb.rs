@@ -27,44 +27,75 @@
 //!   the match-level cap it replaced, is read no more: set, it is a warning.
 
 use survarium::v026g::drops::{DropTable, ItemLevels};
-use survarium::v026g::maps::MapId;
+use survarium::v026g::maps::{GameMode, MapId};
 
 use super::match_kind::PaidAs;
 
-/// The maps offered against the server's bots, by `maps_dict` id (the owner's
-/// list of 2026-10-16, and timed batteries since the bots play it): the day of
-/// each of the eight levels in batteries (mode 2: 61 Rudnya to 103), in timed
-/// batteries (mode 3: 62 to 104) and in Team Deathmatch (mode 4: 117 to 138).
-/// No Research (mode 5), no Free for All, no Artifact Hunt (mode 13), no
-/// evening/rain, no London (level 9), no 0.21 or STALKER maps, and no level 88.
-/// Both Player vs Bots and private rooms with bots are restricted to these 24
-/// maps.
-pub const MAPS: [MapId; 24] = [
-    MapId::new(61),
-    MapId::new(67),
-    MapId::new(73),
-    MapId::new(79),
-    MapId::new(85),
-    MapId::new(91),
-    MapId::new(97),
-    MapId::new(103),
-    MapId::new(62),
-    MapId::new(68),
-    MapId::new(74),
-    MapId::new(80),
-    MapId::new(86),
-    MapId::new(92),
-    MapId::new(98),
-    MapId::new(104),
-    MapId::new(117),
-    MapId::new(120),
-    MapId::new(123),
-    MapId::new(126),
-    MapId::new(129),
-    MapId::new(132),
-    MapId::new(135),
-    MapId::new(138),
+/// A mode the server's bots play and its offered maps: the day of each of the eight levels, level 1 to 8, by
+/// `maps_dict` id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offered {
+    pub mode: GameMode,
+    pub days: [MapId; 8],
+}
+
+/// The modes the server's bots play, each with its offered maps (the owner's list of 2026-10-16, with timed batteries
+/// and Research since the bots play them): batteries (mode 2: 61 Rudnya to 103), timed batteries (mode 3: 62 to 104),
+/// Team Deathmatch (mode 4: 117 to 138) and Research (mode 5: its `_5` projects, 145 to 149 and 184 to 186). No Free
+/// for All, no Artifact Hunt (mode 13), no Blackout, no evening/rain, no London (level 9), no 0.21 or STALKER maps,
+/// and no level 88. The one list of where the bots play: [`MAPS`] and [`bots_play`] are read off it, and a mode is
+/// added here (the match server's `bots::tests::pvb_modes` checks every other place a mode needs).
+pub const MODES: [Offered; 4] = [
+    Offered {
+        mode: GameMode::Batteries,
+        days: ids([61, 67, 73, 79, 85, 91, 97, 103]),
+    },
+    Offered {
+        mode: GameMode::TimedBatteries,
+        days: ids([62, 68, 74, 80, 86, 92, 98, 104]),
+    },
+    Offered {
+        mode: GameMode::TeamDeathmatch,
+        days: ids([117, 120, 123, 126, 129, 132, 135, 138]),
+    },
+    Offered {
+        mode: GameMode::Research,
+        days: ids([145, 184, 185, 146, 186, 147, 148, 149]),
+    },
 ];
+
+/// The maps offered against the server's bots: every mode's days ([`MODES`]), mode by mode. Both Player vs Bots and
+/// private rooms with bots are restricted to these maps.
+pub const MAPS: [MapId; MODES.len() * 8] = every_day();
+
+/// Whether the server's bots play `mode` ([`MODES`]).
+pub fn bots_play(mode: GameMode) -> bool {
+    MODES.iter().any(|offered| offered.mode == mode)
+}
+
+const fn ids(ids: [u16; 8]) -> [MapId; 8] {
+    let mut out = [MapId::new(0); 8];
+    let mut n = 0;
+    while n < 8 {
+        out[n] = MapId::new(ids[n]);
+        n += 1;
+    }
+    out
+}
+
+const fn every_day() -> [MapId; MODES.len() * 8] {
+    let mut out = [MapId::new(0); MODES.len() * 8];
+    let mut m = 0;
+    while m < MODES.len() {
+        let mut d = 0;
+        while d < 8 {
+            out[m * 8 + d] = MODES[m].days[d];
+            d += 1;
+        }
+        m += 1;
+    }
+    out
+}
 
 /// `SRP_PVB_MAX_MATCHES` when unset.
 pub const DEFAULT_MAX_MATCHES: usize = 5;
