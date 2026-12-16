@@ -207,17 +207,15 @@ def check_bloom(run, case):
     run.word(owner + 0x150, stages)
     run.word(stages + 0x3C, STAGE)
     run.word(0x2260490, DATA + 0x5000)  # backend
-    run.word(0x2260498, DATA + 0x8000)  # render options
     run.word(RENDERER + 0x119C, DATA + 0xC000)
     emu.mem_write(0xA71BC6, bytes([0]))
     for address, pop in ((0x5044B9, 8), (0x5044C9, 0), (0x13BF50, 0)):
         emu.mem_write(address, struct.pack("<BH", 0xC2, pop))
-    # Each colour slot holds its own live target. Observe the actual RTV bind.
-    for slot, handle in ((0x22F8, 55), (0x2118, 52)):
-        target = DATA + 0xF000 + handle * 0x40
-        run.word(DATA + 0xC000 + slot, target)
-        run.word(target, 1)
-        run.word(target + 0x14, handle)
+    # Both draws must target the scene colour before it is sampled.
+    target = DATA + 0xFD00
+    run.word(DATA + 0xC000 + 0x22F8, target)
+    run.word(target, 1)
+    run.word(target + 0x14, 55)
 
     # Exercise the projection hook inside each call, on a private stack copy.
     projections = []
@@ -265,14 +263,13 @@ def check_bloom(run, case):
 
     original = tuple(range(1, 17))
     centred = original[:8] + (0, 0) + original[10:]
-    for label, site, past, expected in (("resolved", 0x1B333F, 0x1B334A, (52, centred)),
-                                        ("plain copy", 0x1B172E, 0x1B1734, (55, original))):
+    for label, site, past in (("after bloom", 0x1B29D3, 0x1B29DA), ("plain copy", 0x1B172E, 0x1B1734)):
         projections.clear()
         scene = visit(0x1AB750, RETURN)
         marks = visit(site, past)
         again = visit(site, past)
-        case(f"{label}: target and sample offset are local to the mark pass",
-             projections == [(55, original), expected], projections)
+        case(f"{label}: both use scene colour, only the mark drops jitter",
+             projections == [(55, original), (55, centred)], projections)
         case(f"{label}: only stock marks, stale custom model excluded from both selectors",
              scene == [3, 4, 5] * 2 and marks == [1, 2] * 2 and not again, (scene, marks, again))
 

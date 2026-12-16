@@ -54,6 +54,24 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Restore the visible scene draw (#2760)
+
+- On 2c1449a1a5 the owner saw no mark through the glass even at rest in
+  the local Bath match. That supersedes the executable check as evidence
+  of visibility. The attempted draw on the resolved target was removed.
+- The new build returns to the 14a99bea99 hook at 0x1B29D3 with the native
+  scene target and depth, including the plain-copy fallback. Only the mark's
+  projection offsets at 0x13E0C2 differ from that visible build. The menu
+  alignment, higher resolution atlas and lowered-view edits remain.
+- `patches-crate` passed 973 tests with five ignored and clean Clippy.
+  `first-person-occlusion` passed. Both paths bind the scene colour target.
+  The 16 projection terms agree except for the marks' two sample offsets.
+  `reticle` passed for both current and retired instances. These checks stop
+  before GPU submission. `tools/test-patch` built the separate client for
+  local test revision 110 with patch 112. No new playtest or release.
+  Verify visibility and motion in play. Background history through the
+  glass can still affect the temporal resolve.
+
 ## 2026-12-16 — Reticle stability in motion and badge alignment (#2760)
 
 - The owner saw discontinuities and a second edge on a white ring while

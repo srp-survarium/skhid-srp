@@ -2249,7 +2249,6 @@ vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_targe
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
 vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
 vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
-vostok::render::render_target_table	present_rt	0x2118	ptr<vostok::render::render_target>	$user$present render target at 34h * A0h + 98h (get_rt 0x11C1D0), immediately before the texture at +211Ch
 vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
 vostok::render::backend	render_target0	0x298C	u32	the bound render targets' views, slot 0 (+2990h, +2994h, +2998h slots 1 to 3; render_environment_probes binds accum_diffuse and accum_specular there, 0x180AAB..0x180AFE, clear_render_targets 0x3C8800 clears every one not 0)

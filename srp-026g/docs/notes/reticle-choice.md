@@ -436,10 +436,9 @@ program of that switch set for every vertex input type.
 `2.5 × 2^((level − 6) / 4)`. Level 6 matches the old minimum of 2.5. Levels 0 and
 10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.
 The [foreground pass](renderer-026g.md#92-other-passes-one-line-each) draws both selectable and stock
-marks on the resolved picture, outside bloom, temporal history and motion blur.
-Only the mark draw drops the projection jitter. The brightness values stay
-the same, though blending after tone mapping can change the apparent intensity.
-The plain renderer still draws just before its screen copy.
+marks on the scene after bloom has sampled it. Only the mark draw drops the
+projection jitter. The original tone mapping and temporal filter still apply.
+The plain renderer draws just before its screen copy.
 
 **The frame**: the module's `aim` locator of the modules table (the attach's eye; the porter
 refuses a collimator whose slots give two) at its origin, in the eye's axes (a locator's frame

@@ -6714,6 +6714,6 @@ At `attachments.draw` both local marks follow the visible models, including
 at the hip. Only the selected sight accepts edits. Hiding, culling, releasing
 or leaving first person clears the input target. Patch 206 separately restores the
 selected sight on a same-kit respawn through one ordinary input. Patch 386 draws
-stock and selectable marks on the resolved frame after temporal AA and
-motion blur, or before the plain copy when effects are off. See
+stock and selectable marks on the scene after bloom or before the plain
+copy when effects are off. Only their draw drops the projection jitter. See
 `reticle-choice.md` for the drawing, controls and tests.

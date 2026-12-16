@@ -27,7 +27,8 @@ released. No release is authorized by this plan.
   as in the raised view. Only the selected sight accepts edits. Unicorn
   covered lowering the view and changing the side mark before raising it.
   The owner saw broken white lines in motion on the new atlas.
-  The subsequent render-order change still needs a visual check.
+  The late draw on the resolved buffer gave an empty sight. The restored
+  scene draw with steady projection needs another in-game check.
   The ordered lobby link shares live designs by roster place and acquisition.
   A pickup inherits both marks from the last holder. Teammate marks use
   separate world models. The host checks cover the relay and a second drop.
@@ -43,8 +44,8 @@ released. No release is authorized by this plan.
   drawn body. The notice and simulation are unchanged.
 
 - First-person marks, both stock and customizable, use the foreground
-  renderer once after temporal AA and motion blur or before the plain copy
-  (patch 386). The resolved draw uses the unjittered foreground projection.
+  renderer once after bloom or before the plain copy (patch 386). Only
+  the marks use a foreground projection without temporal sample offsets.
   The [work log](RUST-CLIENT-WORK.md) records the checks and their limits.
 
 - An Arms Race client's first snapshot can name a gun held by a prepared kit

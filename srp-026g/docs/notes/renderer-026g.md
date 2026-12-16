@@ -1280,35 +1280,34 @@ The two slot 22 groups (returns 0x1AB88F and 0x1AB89D) also skip it and
 request one foreground draw of the marks. Glass, paint, lighting and the
 emission draw (6.2) retain their original paths.
 
-**Reticle stability.** The previous draw at 0x1B29D3 avoided bloom but
-left the marks in the input to temporal AA and motion blur. The pixels
-behind the glass can carry the motion of the background (10.1). On a turn,
-a white ring showed a displaced second edge and broken radial lines.
-The post-process now submits the marks at 0x1B3344, one instruction after
-paths with and without blur meet. The resolve and history copy have finished. The optional
-aberration pass still follows. With post-processing disabled, the join
-remains 0x1B172E before the plain screen copy.
+**Reticle stability.** A turn on 14a99bea99 showed broken radial lines and a
+second edge. The experiment in 2c1449a1a5 drew at 0x1B3344 on the resolved
+colour target. The target and projection checks passed in Unicorn but in
+play the glass stayed empty even at rest. The check stops before the GPU
+submission. It cannot establish that the pixels reach the screen.
 
-At either site the post-process stage's renderer (+8) supplies its stage
-vector (+150h). Only when slot 15 (+3Ch) matches the requesting stage does
-the patch call its `execute_foreground` again. Only marks reach the selector.
-The hook keeps a stage identity and releases its lock before re-entry.
-No surface pointer crosses calls.
+The marks now use the same scene colour and depth bindings as the visible
+14a99bea99 build. Both bloom paths meet at 0x1B29D3 after the combine into
+target 39 and before colour grading. With post-processing disabled the draw
+precedes the plain screen copy at 0x1B172E. For each draw the post-process
+stage's renderer (+8) supplies its stage vector (+150h). Only when slot 15
+(+3Ch) matches the requesting stage does the patch call its
+`execute_foreground` again. The native call restores the frame and depth
+targets, copies the view's list and runs both groups. Only marks reach the
+selector. No surface pointer crosses calls.
 
-On the resolved draw alone, 0x1AB776 reads the colour target at +2118h
-(`$user$present`, 52 × A0h + 98h) in place of +22F8h (`$user$generic0`, 55).
-The native reference, view and depth bindings at 0x1AB77D..0x1AB81D remain.
-`foreground_begin` copies the projection to its own stack at 0x13E0C0.
-After the weapon FOV adjustment, the hook clears the two jitter terms
-at ESP+48h and +4Ch in that copy alone. This preserves the mark's own
-transform, the depth test, the world's projection and the view restoration.
+During this draw alone, after applying the weapon FOV, the hook at 0x13E0C2
+clears the two sample offsets at ESP+48h and +4Ch in the private projection
+copy. The other fourteen terms, shared projection, normal foreground calls
+and depth test stay intact. The mark still goes through tone mapping and
+temporal AA. Removing its subpixel offset does not change the filter's use
+of background motion through glass.
+
 For the shared custom material, the surface's model (+3Ch) must also be
 one of the two current first-person instances. Each mount retains its own
 identity while visible, including at the hip. Hiding or releasing an instance
 retires that identity. The game publishes just the pair of identities under
 a separate lock so the render thread never waits for the game's pattern cache.
-Compositing on the resolved colour buffer also bypasses tone mapping
-for the marks. Their brightness in this pass needs a visual comparison.
 
 The material cook formats `resources/material_instances/%s.material`
 (0x1354E4, 0x9EE870) and copies the query key into the material name
