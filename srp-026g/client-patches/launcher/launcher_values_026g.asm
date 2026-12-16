@@ -328,10 +328,21 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
                                         ; then LOG_HOOKS (the launcher's own log in game\logs)
         jmp     near log_folder
         align   8, db 0xCC
-                                        ; and the dispatch table's entries of messages 0A and 0B
+                                        ; STARTUP_HOOKS (OFFLINE on the download line, patch 23)
+        jmp     near offline_connected
+        align   8, db 0xCC
+        jmp     near offline_disconnected
+        align   8, db 0xCC
+        jmp     near offline_accepted
+        align   8, db 0xCC
+        jmp     near offline_play
+        align   8, db 0xCC
+                                        ; the dispatch table's entries of messages 0A, 0B and 0C
         jmp     near route_message
         align   8, db 0xCC
         jmp     near count_message
+        align   8, db 0xCC
+        jmp     near offline_message
         align   8, db 0xCC
 
 ; eax = index -> eax = its label (UTF-16). Called in place of
@@ -2178,7 +2189,7 @@ perf_click:
 ; OFFLINE (patch 19, docs/notes/offline-mode.md): a button left of PLAY, in
 ; PLAY's style and smaller, always enabled, that starts
 ; `updater_skhid.exe offline <PLAY's game arguments>` beside the launcher and
-; closes the launcher as PLAY does. The updater runs the local server
+; shows its progress (patch 23). The updater runs the local server
 ; (srp_offline.exe) and the game; the launcher only starts it.
 ;
 ; Facebook's control (form+670h, out of sight since patch 8) is the button,
@@ -2210,7 +2221,6 @@ IAT_SelectObject        equ 0x3B06C
 IAT_BitBlt              equ 0x3B060
 IAT_DeleteDC            equ 0x3B05C
 IAT_CreateProcessW      equ 0x3B0DC
-IAT_PostQuitMessage     equ 0x3B2D4
 IAT_MessageBoxW         equ 0x3B388
 UPDATER_FILE            equ 0x3DF6C     ; L"updater_skhid.exe" (patch 6)
 CANNOT_START            equ 0x3EA90     ; L"Cannot start updater_skhid.exe. Copy the files again." (patch 10)
@@ -2351,22 +2361,148 @@ offline_caption:
         popad
         ret
 
-; The button's click (Facebook's click handler 0x1BD16, cdecl, the form):
-; `"<the launcher's folder>\updater_skhid.exe" offline <PLAY's game
-; arguments>` (offline_tail) started in the launcher's folder, as PLAY's game
-; is, then PostQuitMessage(0), as PLAY. Not started: the launcher's box of
-; an updater it cannot start (patch 10), and the launcher stays.
+; OFFLINE uses the same pipe and status line as a download (patch 23).
+; One owner at a time: request the ordinary updater's stop, wait for
+; disconnect, then start the offline updater on a fresh instance of the
+; launcher's pipe. Window close cancels through the usual 1B and EOF.
+OFFLINE_PHASE           equ RELAY_STATE + 20
+OFFLINE_SECONDS         equ RELAY_STATE + 24
+REQUESTED               equ 1           ; waiting for the ordinary updater to leave
+PREPARING               equ 2           ; offline updater checking the folder
+SYNCING                 equ 3           ; offline message 0C 01
+STARTING                equ 4           ; offline message 0C 02
+START_UPDATER           equ 0x15693
+SET_PLAY                equ 0x1B5E9
+LAUNCHER_SETTINGS       equ 0x1A48
+
+; Facebook's click (cdecl, the form). The form's settings are embedded
+; in the launcher. Ignore a second click until a failure restores updates.
+offline_click:
+        pushad
+        DELTA
+        cmp     dword [ebx + OFFLINE_PHASE], 0
+        jne     .out
+        mov     edi, [esp + 36]
+        mov     esi, [edi + FORM_SETTINGS]
+        sub     esi, LAUNCHER_SETTINGS
+        mov     dword [ebx + OFFLINE_PHASE], REQUESTED
+        push    0
+        call    SET_PLAY                ; both the button and Enter
+        call    REFRESH_STATUS
+        cmp     dword [esi + PIPE_STATE], 3
+        je      .stop
+        cmp     dword [esi + LAUNCHER_STATE], 3
+        je      .out                    ; still connecting: offline_connected will stop it
+        push    esi                     ; no updater (e.g. after a disconnect)
+        call    START_UPDATER
+        jmp     .out
+.stop:  push    0x1B
+        push    esi
+        call    SEND_SIMPLE             ; even a failed write posts a disconnect
+.out:   popad
+        ret
+
+; on_updater_connected, edi = launcher. Only the original update can
+; connect while REQUESTED. The offline child starts in PREPARING.
+offline_connected:
+        push    ebx
+        DELTA
+        cmp     dword [ebx + OFFLINE_PHASE], REQUESTED
+        pop     ebx
+        jne     .normal
+        push    0x1B
+        push    edi
+        call    SEND_SIMPLE
+        jmp     0x15AFB
+.normal:
+        lea     esi, [edi + 0x2DE1]
+        jmp     0x15AEC
+
+; on_updater_state_changed: even a late 14 cannot reopen PLAY.
+offline_play:
+        push    ebx
+        DELTA
+        cmp     dword [ebx + OFFLINE_PHASE], 0
+        pop     ebx
+        je      .normal
+        mov     dword [esp], 0
+.normal:
+        mov     edi, [esi + LAUNCHER_FORM]
+        jmp     0x1617F
+
+; on_updater_disconnect, ebx = launcher. A successful game spawn sends
+; 02 0F and disconnects for the normal quit. A startup failure disconnects
+; without 0F: restore the ordinary update and allow retry.
+offline_disconnected:
+        mov     esi, ebx
+        DELTA
+        mov     eax, [ebx + OFFLINE_PHASE]
+        test    eax, eax
+        jz      .normal
+        cmp     eax, REQUESTED
+        je      .restart
+        cmp     dword [esi + UPDATER_STATE], 15
+        je      .normal
+        mov     dword [ebx + OFFLINE_PHASE], 0
+.restart:
+        mov     ebx, esi
+        mov     byte [ebx + 0x2DE1], 0
+        mov     dword [ebx + UPDATER_STATE], 0
+        push    ebx
+        call    START_UPDATER
+        jmp     0x16254
+.normal:
+        mov     ebx, esi
+        cmp     dword [ebx + UPDATER_STATE], 15
+        jmp     0x1621A
+
+; start_updater after pipe::accept. ebx = launcher, [ebp-6FCh] =
+; pipe name, up to MAX_PATH characters. Use the normal return path.
+offline_accepted:
+        mov     esi, ebx
+        DELTA
+        cmp     dword [ebx + OFFLINE_PHASE], REQUESTED
+        je      .offline
+        mov     ebx, esi
+        lea     eax, [ebp - 0xEC]
+        jmp     0x15758
+.offline:
+        cmp     dword [esi + PIPE_STATE], 2
+        jne     .failed
+        lea     eax, [ebp - 0x6FC]
+        push    eax
+        call    offline_spawn
+        pop     ecx
+        test    eax, eax
+        jz      .failed
+        mov     dword [ebx + OFFLINE_PHASE], PREPARING
+        mov     ebx, esi
+        jmp     0x15A3C                 ; launcher state 3
+.failed:
+        mov     dword [ebx + OFFLINE_PHASE], 0
+        push    MB_ICONERROR
+        lea     eax, [ebx + LAUNCHER_TITLE]
+        push    eax
+        lea     eax, [ebx + CANNOT_START]
+        push    eax
+        mov     eax, [esi + LAUNCHER_FORM]
+        push    dword [eax + 4]
+        call    [ebx + IAT_MessageBoxW]
+        mov     ebx, esi
+        jmp     0x159FD                 ; launcher state 8
+
+; (pipe name) -> eax = started. The updater's folder is the launcher's.
 CLICK_FOLDER            equ 0                   ; the launcher's folder, UTF-16
 CLICK_LINE              equ 2*MAX_PATH          ; the command line, UTF-16
-CLICK_LINE_CHARS        equ 512
+CLICK_LINE_CHARS        equ 1024        ; folder, updater, 192-char tail, quoted pipe
 CLICK_STARTUP           equ CLICK_LINE + 2*CLICK_LINE_CHARS     ; STARTUPINFOW
 STARTUP_SIZE            equ 68
 CLICK_PROCESS           equ CLICK_STARTUP + STARTUP_SIZE        ; PROCESS_INFORMATION
 CLICK_LOCALS            equ CLICK_PROCESS + 16
 
-offline_click:
-        pushad
-        DELTA
+offline_spawn:
+        push    esi
+        push    edi
         sub     esp, CLICK_LOCALS
         lea     edi, [esp + CLICK_FOLDER]
         push    MAX_PATH
@@ -2400,6 +2536,11 @@ offline_click:
         add     edx, 2
         test    eax, eax
         jnz     .tail
+        mov     dword [edx - 2], ' ' | ('"' << 16)
+        add     edx, 2
+        mov     esi, [esp + CLICK_LOCALS + 12]
+        call    copy_wide
+        mov     dword [edx], '"'        ; and the zero
         lea     edi, [esp + CLICK_STARTUP]
         xor     eax, eax
         mov     ecx, (STARTUP_SIZE + 16) / 4
@@ -2426,21 +2567,35 @@ offline_click:
         call    [ebx + IAT_CloseHandle]         ; its thread
         push    dword [esp + CLICK_PROCESS]
         call    [ebx + IAT_CloseHandle]         ; and the process
-        push    0
-        call    [ebx + IAT_PostQuitMessage]
+        mov     eax, 1
         jmp     .done
 .failed:
-        push    MB_ICONERROR
-        lea     eax, [ebx + LAUNCHER_TITLE]
-        push    eax
-        lea     eax, [ebx + CANNOT_START]
-        push    eax
-        mov     eax, [esp + 12 + CLICK_LOCALS + 36]     ; the form
-        push    dword [eax + 4]                         ; its window
-        call    [ebx + IAT_MessageBoxW]
+        xor     eax, eax
 .done:  add     esp, CLICK_LOCALS
-        popad
+        pop     edi
+        pop     esi
         ret
+
+; Message 0C: phase (1 sync, 2 server), elapsed seconds (u32). As
+; for 0A and 0B the payload pointer follows the message id.
+offline_message:
+        pushad
+        mov     esi, ebx
+        DELTA
+        cmp     dword [ebx + OFFLINE_PHASE], PREPARING
+        jb      .done
+        mov     edx, [esp + 32 + 0x18]
+        movzx   eax, byte [edx]
+        dec     eax
+        cmp     eax, 1
+        ja      .done
+        add     eax, SYNCING
+        mov     [ebx + OFFLINE_PHASE], eax
+        mov     eax, [edx + 1]
+        mov     [ebx + OFFLINE_SECONDS], eax
+        call    REFRESH_STATUS
+.done:  popad
+        jmp     MESSAGE_DONE
 
 ; esi = a UTF-16 text -> copied to edx, without its zero; edx past it. eax changed.
 copy_wide:
@@ -2507,6 +2662,9 @@ IAT_ShowWindow          equ 0x3B358
 status_texts:
         pushad
         DELTA
+        mov     eax, [ebx + OFFLINE_PHASE]
+        test    eax, eax
+        jnz     .offline
         mov     ecx, SW_HIDE
         cmp     dword [esi + LAUNCHER_STATE], 4
         jne     .show
@@ -2517,6 +2675,44 @@ status_texts:
         cmp     eax, 9 - 8              ; downloading
         ja      .show
 .shown: mov     ecx, SW_SHOWNA
+        jmp     .show
+
+; Draw the current phase and elapsed time into the download line. No
+; percentage is known. Discard any old file count, speed and bar.
+.offline:
+        mov     edi, eax
+        call    relay_language
+        cmp     edi, SYNCING
+        je      .label
+        add     eax, RELAY_LANGUAGES
+.label: mov     eax, [ebx + offline_labels + eax*4]
+        add     eax, ebx
+        mov     [esp + 32 + 4], eax
+        mov     eax, [esp + 32 + 8]
+        mov     word [eax], 0
+        mov     dword [esp + 32 + 16], 0
+        mov     ecx, [esp + 32 + 12]
+        mov     word [ecx], 0
+        cmp     edi, SYNCING
+        jb      .hide
+        mov     eax, [ebx + OFFLINE_SECONDS]
+        xor     edx, edx
+        mov     edi, 60
+        div     edi
+        push    edx
+        call    count_digits
+        mov     word [ecx], ':'
+        add     ecx, 2
+        pop     eax
+        cmp     eax, 10
+        jae     .seconds
+        mov     word [ecx], '0'
+        add     ecx, 2
+.seconds:
+        call    count_digits
+        mov     word [ecx], 0
+.hide:  mov     edi, [esp]              ; pushad's form
+        mov     ecx, SW_HIDE
 .show:  push    ecx
         push    dword [edi + FORM_STATUS_BAR + 4]
         call    [ebx + IAT_ShowWindow]
@@ -2545,6 +2741,20 @@ play_kept:
         align   4, db 0
 offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316, 317
 
+offline_labels: dd sync_en, sync_ru, sync_uk, sync_de, sync_pl
+                dd start_en, start_ru, start_uk, start_de, start_pl
+sync_en:        dw __utf16__('Syncing offline rewards...'), 0
+sync_ru:        dw __utf16__('Синхронизация наград...'), 0
+sync_uk:        dw __utf16__('Синхронізація нагород...'), 0
+sync_de:        dw __utf16__('Belohnungen synchronisieren...'), 0
+sync_pl:        dw __utf16__('Synchronizacja nagród...'), 0
+start_en:       dw __utf16__('Starting offline server...'), 0
+start_ru:       dw __utf16__('Запуск офлайн-сервера...'), 0
+start_uk:       dw __utf16__('Запуск офлайн-сервера...'), 0
+start_de:       dw __utf16__('Offlineserver wird gestartet...'), 0
+start_pl:       dw __utf16__('Uruchamianie serwera offline...'), 0
+
+        align   4, db 0
 perf_rows:      dd perf_en, perf_ru, perf_uk, perf_de, perf_pl
 perf_en:        dw __utf16__('Measure performance (sent to the server)'), 0
 perf_ru:        dw __utf16__('Замерять производительность (отправляется на сервер)'), 0

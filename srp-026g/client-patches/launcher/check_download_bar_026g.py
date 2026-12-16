@@ -305,6 +305,28 @@ def check(data, delta):
             if not told_once(one, forms):
                 not_once.append((number, [entry for entry in one.log if entry[0] == 'show']))
             cases += 1
+        # OFFLINE has the line even if the updater was just downloading,
+        # and a late LATEST cannot re-enable PLAY while it is stopping.
+        one = launcher(data, delta, forms)
+        message(one, *state(14))
+        message(one, *state(9))
+        message(one, *count(1, 67))
+        message(one, *progress(100, 1000, 5000))
+        one.word(0x4A814 + delta, 1)
+        message(one, *state(14))
+        assert not play_on(one, forms[0]) and not shown(one, forms)
+        assert texts(one)[-3:] == ['Starting offline server...', '', ''], texts(one)
+        one.word(0x4A814 + delta, 2)
+        for phase, seconds, label, clock in (
+                (1, 0, 'Syncing offline rewards...', '0:00'),
+                (2, 1, 'Starting offline server...', '0:01'),
+                (2, 125, 'Starting offline server...', '2:05'),
+                (2, 599, 'Starting offline server...', '9:59')):
+            one.log.clear()
+            message(one, 12, struct.pack('<BI', phase, seconds))
+            assert texts(one) == [label, '', clock] * len(forms), texts(one)
+            assert not shown(one, forms)
+            cases += 1
         assert not not_once, not_once
     return cases
 

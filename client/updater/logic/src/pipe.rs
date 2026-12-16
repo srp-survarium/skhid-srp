@@ -125,6 +125,8 @@ pub enum ToLauncher<'a> {
     /// numbers, shown after the downloading line's "... left" as "(5/69)"
     /// (launcher patch 17); `None`, 0 of 0: no count.
     FileOf(Option<FileOf>),
+    /// 0C: OFFLINE's phase and seconds elapsed since launch.
+    Offline { phase: crate::offline::Phase, seconds: u32 },
 }
 
 fn narrow(out: &mut Vec<u8>, text: &str) {
@@ -198,6 +200,14 @@ pub fn frame(message: ToLauncher) -> Vec<u8> {
         ToLauncher::PortOk => out.push(0x15),
         ToLauncher::NextTry(seconds) => out.extend_from_slice(&[0x13, seconds]),
         ToLauncher::Route(shown) => out.extend_from_slice(&[0x0A, shown.byte()]),
+        ToLauncher::Offline { phase, seconds } => {
+            use crate::offline::Phase;
+            out.extend_from_slice(&[0x0C, match phase {
+                Phase::Syncing => 1,
+                Phase::Starting => 2,
+            }]);
+            out.extend_from_slice(&seconds.to_le_bytes());
+        }
         ToLauncher::FileOf(count) => {
             out.push(0x0B);
             let (file, of) = count.map_or((0, 0), |count| (count.file.get(), count.of.get()));
