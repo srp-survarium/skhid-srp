@@ -3822,6 +3822,8 @@ st_shop_scope_pso_1_old_description	Zielfernrohr mit Vergrößerung x4
 st_shop_scope_pso_1_old_name	PSO-1 O optisches Visier, x4
 st_shop_scope_pu_3_5x_description	Zielfernrohr mit Vergrößerung x3.5
 st_shop_scope_pu_3_5x_name	PU optisches Visier, x3.5
+st_shop_scope_stk2_ak74_description	AK-74 · Zielfernrohr mit Vergrößerung x6
+st_shop_scope_stk2_ak74_name	STK2 6x
 st_shop_showcase	Haupt
 st_short_clan_string	Zu kurzer Name
 st_show_ammo	Munition anzeigen

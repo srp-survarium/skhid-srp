@@ -1,4 +1,4 @@
-"""Make the four shop attachments from the same surfaces the game draws.
+"""Make the shop attachments from the same surfaces the game draws.
 Use the game's RPD material and its four textures under --stock.
 """
 import argparse
@@ -48,9 +48,7 @@ def shop_part(mods, art, key, gun, surface, files):
     build.static_part(files, model, template, {surface: (rows, faces)}, {surface: material}, origin)
 
     # Draw the isolated model with the lobby's existing icon rasterizer.
-    effect = build.bcw.load(art / ('material_instances/' + material['material_name'] + '.material'))['material']['g_stage']['effect']
-    maps = [np.asarray(Image.open(art / ('textures/' + effect['texture_' + k]['value'] + '.dds')).convert('RGBA'))
-            for k in ('diffuse', 'normal', 'fresnel', 'roughness')]
+    maps = material_maps(art, material)
     pos, n, t, b, uv, _ = renderer.mesh(part)
     # Only the selected geometry defines the projected bounds.
     used = np.unique(tris[keep])
@@ -62,6 +60,29 @@ def shop_part(mods, art, key, gun, surface, files):
     canvas = Image.new('RGBA', (171, 83))
     canvas.alpha_composite(icon, (0, 5))
     return model, renderer.with_shadow(canvas)
+
+
+def material_maps(art, material):
+    path = art / ('material_instances/' + material['material_name'] + '.material')
+    effect = build.bcw.load(path)['material']['g_stage']['effect']
+    return [np.asarray(Image.open(art / ('textures/' + effect['texture_' + k]['value'] + '.dds')).convert('RGBA'))
+            for k in ('diffuse', 'normal', 'fresnel', 'roughness')]
+
+
+def scope_icon(mods, art):
+    model = mods / ('models/' + build.SCOPE_MODEL + '.model')
+    surface = 'ak74_05_s'
+    part = model / 'render' / surface / 'converted_model'
+    material = build.bcw.load(model / 'settings')['material_settings'][surface]
+    rows, stride, faces = build.mesh.mesh(part.read_bytes())
+    assert stride == 28
+    axes = [rows[:, i:i+3][:, ::-1] / 127.5 - 1 for i in (12, 16, 20)]
+    uv = rows[:, 24:].copy().view('<f2').astype(float)
+    render = renderer.Surface(surface, build.mesh.positions(rows), *axes, uv, faces, *material_maps(art, material))
+    icon = renderer.render([render], renderer.RIGHT, (171, 73), exposure=1.65)
+    canvas = Image.new('RGBA', (171, 83))
+    canvas.alpha_composite(icon, (0, 5))
+    return renderer.with_shadow(canvas)
 
 
 def build_pack(args):
@@ -88,6 +109,29 @@ def build_pack(args):
         (args.out / source).parent.mkdir(parents=True, exist_ok=True)
         icon.save(args.out / source)
         icons.append(dict(row=row, col=8, source=source))
+    # Match the existing 6x item's projection, zoom transition and cost.
+    # This one has its own icon, modification and idle and aimed models.
+    scope = build.SCOPE_ID
+    path = 'gameplay/items/scopes/shop_scope_stk2_ak74.options'
+    mod = 994000 + scope
+    config = {
+        'parameters': {'weight': .264, 'modification': mod},
+        'modifications': [{'id': mod, 'modifiers': [
+            {'path': ['data'], 'value': ['srp_scope', scope], 'type': 3},
+            {'path': ['parameters', 'aim_offset'], 'value': 0.0, 'type': 0}]}],
+        'ui_desc': {'text_descriptions': {'name': 'st_shop_scope_stk2_ak74_name',
+                                          'description': 'st_shop_scope_stk2_ak74_description'},
+                    'icon': [15, 8], 'props_list': {}},
+        'data': {'idle_model': build.SCOPE_MODEL, 'aimed_model': build.SCOPE_MODEL + '_aim',
+                 'fov_factor': .1667, 'near_plane_factor': .5, 'change_scope_factor': .82,
+                 'hide_weapon_on_aim': True, 'type': 5},
+    }
+    files[path] = build.bcw.dump(config)
+    items.append(dict(base_cost=17000, cfg_name=path, dict_id=scope, is_premium=False,
+                      is_stack=False, item_category=22, name='shop_scope_stk2_ak74'))
+    source = 'icons/LobbyMenu_AmmoIcons/r15c08.png'
+    scope_icon(args.modules, args.art).save(args.out / source)
+    icons.append(dict(row=15, col=8, source=source))
     for leaf, data in files.items():
         dest = args.out / 'files' / leaf
         dest.parent.mkdir(parents=True, exist_ok=True)

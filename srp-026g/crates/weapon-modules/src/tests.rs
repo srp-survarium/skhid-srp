@@ -1158,15 +1158,20 @@ fn the_shipped_table_tactical_forms() {
         ids.extend(gun(3).fits().filter(|m| m.role() == Role::Fitted(kind)).map(|m| Some(m.dict())));
         ids
     };
-    let scopes = choices(Kind::Scope);
+    let mut scopes = choices(Kind::Scope);
     let devices = choices(Kind::Muzzle);
     let grips = choices(Kind::Grip);
-    assert_eq!((scopes.len(), devices.len(), grips.len()), (19, 12, 8));
+    let exclusive = DictId::new(2121).unwrap();
+    assert!(!scopes.contains(&Some(exclusive)));
+    scopes.push(Some(exclusive));
+    let mut expected = fits(gun(3));
+    expected.push((Role::Fitted(Kind::Scope), exclusive));
+    assert_eq!((scopes.len(), devices.len(), grips.len()), (20, 12, 8));
     for (id, name) in [(2296, "ak74_tactical"), (2297, "ak74_tactical_pair"), (2298, "ak74_tactical_long"), (2299, "ak74_tactical_long_pair"),
                        (2301, "ak74_tactical_bipod"), (2302, "ak74_tactical_pair_bipod"),
                        (2303, "ak74_tactical_long_bipod"), (2304, "ak74_tactical_long_pair_bipod")] {
         let body = gun(id);
-        assert_eq!(fits(body), fits(gun(3)));
+        assert_eq!(fits(body), expected);
         assert!(body.bare().to_str().unwrap().ends_with(&std::format!("/{name}_bare")));
         let aim = body.own_aim();
         let plane = body.eye_plane().unwrap();

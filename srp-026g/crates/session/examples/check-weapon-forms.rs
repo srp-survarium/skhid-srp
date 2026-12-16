@@ -16,8 +16,12 @@ fn main() {
     let dictionary = Dictionary::shared();
     let modules = Modules::shared();
     let donor = survarium::v026g::weapons::weapon(3).unwrap();
+    let scope = (2121, Kind::Scope);
+    assert!(!modules.fits(3).contains(&scope));
+    assert!(!modules.fits(77).contains(&scope));
     assert_eq!((donor.bullet_damage, donor.aim_time), (0.51, 0.225));
     for id in (2296..=2299).chain(2301..=2304) {
+        assert!(modules.fits(id).contains(&scope));
         let w = survarium::v026g::weapons::weapon(id).unwrap();
         assert_eq!((w.bullet_damage, w.aim_time), (donor.bullet_damage, donor.aim_time));
         let tune = w.recoil_tuning;
@@ -74,7 +78,14 @@ fn main() {
             for kit in fits.iter().map(std::slice::from_ref).chain([combined.as_slice()]) {
                 let mut parts = Vec::new();
                 for &(id, kind) in kit {
-                    let part = account.add_item(id, 100);
+                    let part = if (id, kind) == scope {
+                        let silver = account.generic_money;
+                        let bought = rules::buy(&mut account, id, 1, 0, INVENTORY_SLOT, 0, 0).expect("STK2 6x purchase");
+                        assert_eq!(silver - account.generic_money, 17_000);
+                        bought[0].item_id
+                    } else {
+                        account.add_item(id, 100)
+                    };
                     items_rules::attach_upgrade(&mut account, host, part, slot_of(kind)).expect("install");
                     parts.push(part);
                 }

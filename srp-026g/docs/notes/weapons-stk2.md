@@ -2,7 +2,8 @@
 
 The AK-74 (2296) is the short, single-magazine build. The player can buy
 the paired magazine (2682), full-length barrel (2683), RPD bipod (2684)
-and AK-74 bipod (2685) for 6,000 silver each. The AK-74M keeps its usual
+and AK-74 bipod (2685) for 6,000 silver each. The STK2 6x (2121) costs
+17,000 silver in Optics. The AK-74M keeps its usual
 attachments and reloads.
 
 ## Balance
@@ -38,10 +39,27 @@ is disabled. The Keeper helmet still uses that operation.
   returns a legacy 2300 to 77 when the account has no bipod.
 
 The fourth attachment filter groups these four items under Other.
-The panel grows for each extra slot and keeps the original circle size.
+The panel shows up to four full-size slots. The wheel and side arrows scroll
+one row at a time. Dragging or fitting an item reveals its slot. The title
+and Confirm button stay in place.
 The scratch preview compares both the selected model and the ordinary
 upgrades. The lobby prepares adjacent models when the window opens,
 including removal choices hidden by the current filter.
+
+## Optics
+
+The carrier belongs to the scopes that request it. An empty kit uses the
+whole body. A kit with a grip or muzzle device and no scope uses the bare
+body with stock sights. Both paths omit the carrier. The original front
+island of surface 04 stays on both bodies.
+
+The STK2 6x is a regular scope item exclusive to the eight AK-74 models.
+The idle view separates the two discs of the supplied fifth surface from
+the painted shell. Their radial UVs sample the same transparent glass
+material as the other shop optics. The aimed view keeps the rear ring and
+uses the game's 6x first-person lens, crosshair and lit centre. The pack
+transforms those three surfaces and the eye together. Each item retains
+its own model names, icon and modification.
 
 ## The paired magazine
 
@@ -103,7 +121,7 @@ The server and client both parse the record through `weapon_pickup::Record`.
 
 * `weapons-stk2-items-1.json` supplies the item rows. The last config edits
   copy the final AK-74M after the balance, animation and sound changes.
-  All eight builds have its two ammo choices and 36 ordinary modules.
+  All eight builds have its two ammo choices and 36 ordinary modules plus the STK2 6x.
   Its exclusive appearance 3269 stays with the AK-74M.
 * The donor is `weapons-stk2@2` from PR #2353 (036ce08791). The pack builder
   compares its skeleton and bind pose with the AK-74M. It uses the remodel's
@@ -118,37 +136,40 @@ The server and client both parse the record through `weapon_pickup::Record`.
   spans. Build the decal pack after the RPD and paint additions.
 * The short and long lobby cells are [12, 6] and [11, 6]. Kill-feed icons
   are 101 and 100. `shop.py` makes the four preview models and renders
-  their icons into column 8, rows 11 through 14.
+  their icons into column 8, rows 11 through 14, with the scope at row 15.
 
 ## Rebuilding the private packs
 
 From the repository root, with NumPy, SciPy, Pillow, ImageMagick 7 and the existing
 `weapon-decal-uv` unwrap tool, the original build used the following inputs.
 Use fresh output versions when rebuilding. Existing versions are refused.
+The commands show the original version sequence. The current builder also
+includes the lens UV correction applied to version 70 as version 71. A
+fresh rebuild makes the corrected glass directly.
 Keep the input packs, the modules sidecar and the destinations on one
 filesystem so unchanged files can be hard-linked.
 
 ```sh
 python3 -I srp-026g/scripts/weapons-stk2/build.py \
-  --packs "$SKHID_PACKS_DIR" --modules 59 67 --decal-uv 34 43 --assets 13 --tir3 "$work/tir3" --textures "$work/atlas-original" \
+  --packs "$SKHID_PACKS_DIR" --modules 59 69 --decal-uv 34 44 --assets 14 --tir3 "$work/tir3/3" --textures "$work/atlas-original" \
   --clips "$work/refs/animations/single/weapons/srp_reload/wpn_ak_74m" \
   --unwrap "$HOME/.cache/weapon-own-camo-all/bin/unwrap-weapon"
-python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-67" 68 --texture-options
+python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-69" 70 --texture-options
 python3 -I srp-026g/scripts/weapons-stk2/shop.py \
-  --modules "$SKHID_PACKS_DIR/weapon-modules-68/files" \
-  --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-13/files" \
-  --out "$SKHID_PACKS_DIR/weapon-parts-7"
+  --modules "$SKHID_PACKS_DIR/weapon-modules-70/files" \
+  --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-14/files" \
+  --out "$SKHID_PACKS_DIR/weapon-parts-8"
 ```
 
 Use the mounted tree saved by the verification step below, including
 the standing pose, player skeleton and hand model. The STK2 input is
 `xr2-prog/resources/exported/models/item/weapon/ak74/ak74_4tir3.model`.
-Extract `render/ak74_02_s/vertices` and `render/ak74_02_s/indices` under
-`$work/tir3` with `srp-game-data get`. The two files are hash-checked.
+Extract `vertices` and `indices` for `render/ak74_02_s` and `render/ak74_05_s`
+under `$work/tir3/3` with `srp-game-data get`. The four files are hash-checked.
 Keep the TGAs from `xr2-prog/resources/sources/textures/item/weapon/ak74`
 in `$work/atlas-original`.
 Only the nine islands of the bipod are added to the existing second
-surface. The optic and the other model changes stay out of the pack.
+surface. The fifth surface goes into the separate scope models.
 Under `$work/rpd` keep the mounted `material_instances/weapons/rpd.material` and the four
 `textures/weapons/rpd/rpd*.dds` maps at their archive paths.
 
@@ -156,23 +177,42 @@ Record the printed versions and hashes in `release/content.tsv`.
 Use `tools/check` with the individual names `weapon-modules-fits`,
 `weapon-modules-table`, `weapon-iron-sights`, `weapon-decal-uv`,
 `content-edit`, `localization` and `weapon-kit`. The table test resolves
-every combination including empty slots, 19 × 12 × 8 per form.
+every combination including empty slots, 20 × 12 × 8 per form.
+
+## Local checks on 2026-12-16
+
+The local build used the published base through 99, the combined test
+archive at 100 and a single lens mesh at 101. The latter is the only file
+that differs between module packs 70 and 71. These are local test archives.
+
+* Ruffle checked the four-row frame at all three scroll positions, returning
+  from Appearance, inventory updates, dragging, double-clicking a hidden
+  slot and retaining the fitted scope's reticle when it scrolls offscreen.
+* The module table test resolved 15,360 combinations on the eight bodies.
+  The in-memory account bought the scope for 17,000 silver and kept it
+  through all twelve reversible AK-74 changes.
+* The mounted archive check passed for both unscoped paths, the separate
+  lens materials, centred texture coordinates and reticle geometry. The
+  rendered view still needs a player check.
+* The session tests passed 655 cases. The starter-kit persistence case
+  still encounters missing modification 1374 in the bundled game data,
+  as in the earlier run before the scope change. Session Clippy passed.
 
 ## Checking a local content build
 
 This change needs the composed tables and atlas. Use
 `release/build-content <local-number> --slow --out <folder>` for local tests.
 Check the mounted archives in load order, including that local patch last.
-The following example assumes the base through 96 and patches 97 and 98.
-The account example uses only memory.
+The following example assumes the base through 96 and patches 97 to 99.
+The account example buys the new scope and exercises installation and removal in memory.
 
 ```sh
 python3 -I srp-026g/scripts/weapons-stk2/verify.py \
   --tool srp-026g/target/release/srp-game-data --db "$archives/resources.db.base_96" \
   --patch "$archives/resources.db.patch_97" --patch "$archives/resources.db.patch_98" \
-  --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
+  --patch "$archives/resources.db.patch_99" --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
 python3 -I srp-026g/scripts/weapons-stk2/contacts.py "$work/refs" \
-  "$SKHID_PACKS_DIR/weapon-modules-68/files" > "$work/contacts.tsv"
+  "$SKHID_PACKS_DIR/weapon-modules-71/files" > "$work/contacts.tsv"
 tools/dev cargo run --manifest-path srp-026g/Cargo.toml -p session \
   --example check-weapon-forms -- "$folder/server-game-data.db"
 ```
@@ -193,3 +233,9 @@ model before and after respawn. A second player should pick it up in the
 same pose and get the slow take next. Check the RPD preview before and
 after purchasing its bipod. Check each AK-74 build with and without its
 separate bipod and confirm both bipods are exclusive to their own host.
+
+On the six-slot page, check the wheel and both row arrows. Fit and remove
+the STK2 6x while other slots are filled and again on an empty AK-74.
+Check the glass at rest, the reticle in the aimed view, and the clear view
+after removal. `verify.py` checks the mounted meshes and material bindings
+for these paths. Rendering and appearance still need an in-game check.

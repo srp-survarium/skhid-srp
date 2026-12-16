@@ -3822,6 +3822,8 @@ st_shop_scope_pso_1_old_description	Scope with x4 magnification
 st_shop_scope_pso_1_old_name	PSO-1 O optical sight, x4
 st_shop_scope_pu_3_5x_description	Scope with x3.5 magnification
 st_shop_scope_pu_3_5x_name	PU optical sight, x3.5
+st_shop_scope_stk2_ak74_description	AK-74 · Scope with x6 magnification
+st_shop_scope_stk2_ak74_name	STK2 6x
 st_shop_showcase	Main
 st_short_clan_string	The name is too short
 st_show_ammo	Show ammo 

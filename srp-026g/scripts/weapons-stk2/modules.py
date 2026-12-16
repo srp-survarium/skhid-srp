@@ -1,4 +1,4 @@
-"""Add two bodies to weapon_modules.srpm. Record sizes and spans are from
+"""Add the STK2 optic and bodies to weapon_modules.srpm. Record sizes and spans are from
 crates/weapon-modules/src/table.rs. Existing indices, strings and spans stay valid.
 """
 import math
@@ -19,6 +19,9 @@ RAIL = SLOTS.index('picatinny_scope_medium')
 DEVICE = SLOTS.index('m24x15_muzzle')
 GRIP = SLOTS.index('picatinny_grip')
 BASE = 3  # ak_74m
+SCOPE_ID = 2121
+SCOPE = 'stk2_ak74_scope'
+SCOPE_MODEL = 'weapons/modules_069/stk2/' + SCOPE
 NO_TEXT = bytes(6)
 NO_SPAN = bytes(4)
 
@@ -89,6 +92,20 @@ class Table:
                + 2*NO_TEXT + self.append(ATTACH, attach) + NO_SPAN)
         return self.append(MODULE, row)[:2]
 
+    def add_scope(self, eye):
+        """One new rail optic. Preserve the 6x profile's attachment exclusions."""
+        profile, = [r for r in self.rows(MODULE) if u16(r) == 2119]
+        attach, = [a for a in self.rows(ATTACH, profile, 21) if a[0] == RAIL]
+        # The reticle and the camera share the same half-turned local frame.
+        locator = struct.pack('<12f', -1, 0, 0, 0, 1, 0, 0, 0, -1, *eye)
+        add = self.append(ADD, bytes([SLOTS.index('aim_2')]) + locator)
+        point = self.append(POINT, bytes([0]) + locator)
+        at = self.append(ATTACH, bytes([RAIL]) + add + point + attach[9:])
+        module = (struct.pack('<HB', SCOPE_ID, 0) + self.text(SCOPE_MODEL)
+                  + NO_TEXT + self.text(SCOPE_MODEL + '_aim') + at + NO_SPAN)
+        index = self.append(MODULE, module)[:2]
+        self.fits = self.append(FIT, b''.join(self.rows(FIT, self.base, 24)) + index)
+
     def add_gun(self, item, model, parts, seats, aim):
         assert item not in self.guns
         assert (u16(self.base, 2), u16(self.base, 4), aim['bone_idx']) == (10, 0, 0)
@@ -103,9 +120,7 @@ class Table:
         slots.extend(struct.pack('<BH', slot, 1) + placement(seats[key])
                      for slot, key in [(DOVETAIL, 'mount'), (DEVICE, 'tip'), (GRIP, 'grip')])
 
-        # With no optic, the original sights and mount share one stock part.
-        # A side optic replaces it directly. A rail optic brings just the
-        # mount back as its carrier, with no second rail or iron sights.
+        # Empty optics keep only the sights. Only a rail optic adds the carrier.
         stock = b''.join(bytes([slot]) + self.part(item, parts[key], slot)
                          for slot, key in [(DOVETAIL, 'sights'), (DEVICE, 'tip')])
         # Placement.child applies the half turn to this local translation.
@@ -114,11 +129,10 @@ class Table:
         carrier = self.part(item, parts['rail'], DOVETAIL,
                             struct.pack('<12f', -1, 0, 0, 0, 1, 0, 0, 0, -1, *relative))
         link = self.append(LINK, carrier + bytes([DOVETAIL]))
-        # Share the AK's exact choice of fits (including any per-module
-        # exception), with independent placements and no forend carrier.
+        # All eight configurations share one span of compatible modules.
         row = (struct.pack('<H', item) + self.base[2:6] + struct.pack('<H', len(self.guns))
                + self.append(SLOT, b''.join(slots)) + self.base[12:16] + self.append(STOCK, stock)
-               + self.append(CARRIER, bytes([RAIL]) + link) + self.base[24:28]
+               + self.append(CARRIER, bytes([RAIL]) + link) + self.fits
                + self.text(model + '_bare') + struct.pack('<H', 0) + eye)
         self.append(GUN, row)
         self.guns[item] = row

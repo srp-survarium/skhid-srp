@@ -3822,6 +3822,8 @@ st_shop_scope_pso_1_old_description	Чотирикратний оптичний 
 st_shop_scope_pso_1_old_name	Оптичний приціл ПСО-1 О, x4
 st_shop_scope_pu_3_5x_description	Оптичний приціл х3.5
 st_shop_scope_pu_3_5x_name	Оптичний приціл ПУ, x3.5
+st_shop_scope_stk2_ak74_description	AK-74 · Шестикратний оптичний приціл
+st_shop_scope_stk2_ak74_name	STK2 6x
 st_shop_showcase	Головна
 st_short_clan_string	Занадто коротке ім'я
 st_show_ammo	Показати амуніцію

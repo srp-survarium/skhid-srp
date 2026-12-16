@@ -740,6 +740,7 @@ items	name	base_cost	premium	like	start	form	retired
 2118	shop_scope_acog_ta01	14000	false				
 2119	shop_scope_leupold_3_7	17000	false				
 2120	shop_scope_walther_comp2	8000	false				
+2121	shop_scope_stk2_ak74	17000	false				
 2201	ammo_5.56x45	30	false				
 2202	ammo_4.6x30	35	false				
 2203	ammo_5.7x28	35	false				

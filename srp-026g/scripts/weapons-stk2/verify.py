@@ -38,8 +38,9 @@ def check_forms(get):
     assert all('srp_form' not in row for row in guns.values())
     parts = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (2682, 2683, 2684, 2685)}
     assert len(parts) == 4 and all(row['base_cost'] == 6000 for row in parts.values())
-    for i, allowed in [(2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts)]:
+    for i, allowed in [(2121, hosts), (2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts)]:
         assert {p['first_item'] for p in dictionary['items_compatibility'].values() if p['second_item'] == i} == set(allowed)
+    check_optic(get, dictionary, [guns[i]['name'] for i in hosts])
     paths = {i: row['cfg_name'] for i, row in guns.items()}
     files = get(paths.values())
     base = bcw.loads(files[paths[3]])
@@ -82,13 +83,89 @@ def check_forms(get):
         assert other['data'] == data
         assert other['ui_desc']['combat_log_icon'] == icon
         assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=i)
-        assert compatible(i) == (compatible(3) - {3269}) | {2682, 2683, 2685}  # The AK-74M's own appearance.
+        assert compatible(i) == (compatible(3) - {3269}) | {2121, 2682, 2683, 2685}  # The AK-74M's own appearance.
         assert other['parameters'] == params
         assert other.keys() == base.keys()
         for key in base.keys() - {'ui_desc', 'object', 'data', 'parameters', 'recoil'}:
             assert other[key] == base[key], (name, key)
         print(name, len(compatible(i)), 'compatible items, rising vertical recoil, matching base stats and sounds')
     return dict(base, paired=paired), files
+
+
+def check_optic(get, dictionary, names):
+    """Check the final mounted models, including unmodified and partially equipped kits."""
+    scope, = [item for item in dictionary['items_dict'] if item['dict_id'] == 2121]
+    assert scope['base_cost'] == 17000 and scope['item_category'] == 22
+    path = scope['cfg_name']
+    cfg = bcw.loads(get([path])[path])
+    assert cfg['ui_desc']['icon'] == [15, 8]
+    mod, = cfg['modifications']
+    assert mod['id'] == cfg['parameters']['modification']
+    assert any(m['value'] == ['srp_scope', 2121] for m in mod['modifiers'])
+    idle, aimed = ['models/' + cfg['data'][key] + '.model/' for key in ('idle_model', 'aimed_model')]
+    assert idle != aimed and cfg['data']['hide_weapon_on_aim']
+    assert abs(cfg['data']['fov_factor'] - .1667) < 1e-6
+    shell = 'ak74_05_s'
+    glass = 'scope_lense_3p_s'
+    lens = 'scope_lense_1p_s'
+    dot = 'scope_reddot_s'
+    grid = 'scope_aimgrid_s'
+    models = {idle: [glass, shell], aimed: [lens, grid, dot, shell]}
+    leaves = [root + 'settings' for root in models]
+    leaves.extend(root + 'render/' + surface + '/converted_model'
+                  for root, surfaces in models.items() for surface in surfaces)
+    for name in names:
+        for suffix in ('', '_bare'):
+            leaves.append(f'models/weapons/remodel_069/{name}/{name}{suffix}.skinned_model/render/ak74_04_s/converted_model')
+        for part in ('rail', 'sights'):
+            leaves.append(f'models/weapons/modules_069/stk2/{name}_{part}.model/settings')
+    files = get(leaves)
+    for leaf, data in files.items():
+        if leaf.endswith('ak74_04_s/converted_model'):
+            # Both the whole and bare model must have only the front
+            # island of this surface. The carrier is separate.
+            count, = struct.unpack_from('<I', data, 8)
+            assert all(struct.unpack_from('<f', data, 20 + i * 36)[0] > .2 for i in range(count)), leaf
+        if leaf.endswith(('_sights.model/settings', '_rail.model/settings')):
+            assert ('ak74_04_s' in bcw.loads(data)['material_settings']) == leaf.endswith('_rail.model/settings')
+    for root, surfaces in models.items():
+        settings = bcw.loads(files[root + 'settings'])
+        assert set(settings['lod_hierrarchy']['LOD0']['surfaces']) == set(surfaces)
+        materials = settings['material_settings']
+        assert materials[shell]['material_name'] == 'weapons/ak74_tactical_05'
+        if root == idle:
+            assert materials[glass]['material_name'] == 'weapons/modules_069/scope_lense_3p_glass'
+        else:
+            assert materials[lens]['material_name'] == 'weapons/loc2/scope_lense_1p'
+            assert materials[grid]['material_name'].endswith('/scope_aimgrid')
+            assert materials[dot]['material_name'].endswith('/scope_reddot')
+        for surface in surfaces:
+            data = files[root + 'render/' + surface + '/converted_model']
+            kind, size, n = struct.unpack_from('<III', data)
+            assert kind == 3 and size == 4 + 28 * n
+            xy = [(x, y - .03713975) for x, y in (struct.unpack_from('<ff', data, 12 + i*28) for i in range(n))]
+            count, = struct.unpack_from('<I', data, 16 + size)
+            faces = struct.iter_unpack('<3H', data[20 + size:])
+            assert count > 0 and count % 3 == 0
+            if surface == glass:
+                # Each of the two disconnected discs spans the circular
+                # clear region, including its centre, in texture space.
+                assert n == 34
+                vertices = [struct.unpack_from('<fff12x2e', data, 12 + i*28) for i in range(n)]
+                for front in (False, True):
+                    uv = [(u, v) for _, _, z, u, v in vertices if (z > 0) == front]
+                    assert len(uv) == 17 and (.5, .5) in uv
+                    assert all(min(axis) < .1 and max(axis) > .9 for axis in zip(*uv))
+            if surface == shell:
+                # A triangle covering the centre has the same winding
+                # around the origin at all three edges. Neither view
+                # may have even one such triangle in its opaque mesh.
+                for a, b, c in faces:
+                    signs = [xy[i][0]*xy[j][1] - xy[i][1]*xy[j][0] for i, j in ((a, b), (b, c), (c, a))]
+                    assert min(signs) < 0 < max(signs), (root, a, b, c)
+            else:
+                assert all(abs(min(axis) + max(axis)) < .00005 for axis in zip(*xy)), surface
+    print('8 unscoped bodies and stock sights clear, STK2 6x glass and centred reticle verified')
 
 
 def animations(get, base, keep, output):
@@ -179,7 +256,7 @@ def main():
 
     base, refs = check_forms(get)
     paths = [f'textures/weapons/ak74_tactical/ak74_tactical_{part:02}{suffix}.dds'
-             for part in (1, 2, 3, 4, 6) for suffix in ('', '_nmap', '_smap', '_fmap')]
+             for part in range(1, 7) for suffix in ('', '_nmap', '_smap', '_fmap')]
     for path, data in get(paths).items():
         assert data[:4] == b'DDS ' and struct.unpack_from('<2I', data, 12) == (2048, 2048), path
         assert struct.unpack_from('<I', data, 20)[0] == len(data)-128, path

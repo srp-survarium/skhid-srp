@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the AK-74 with its three independent modules from PR #2353's corrected weapons-stk2@2 donor.
+"""Build the AK-74, its body variants and separate optic from PR #2353's corrected weapons-stk2@2 donor.
 See docs/notes/weapons-stk2.md for inputs and rebuild commands.
 """
 import argparse
@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / 'weapon-modules')]
 import bipod as mesh
 from bipod import bcw, content_edit, painted
-from modules import Table
+from modules import Table, SCOPE, SCOPE_ID, SCOPE_MODEL
 
 DONOR = '0ff3a24ba957d680c5fd26251d0f8664299cb2c06666473aa8522f6c5766c568'
 SOURCE = json.loads((HERE / 'guns.json').read_text())
@@ -174,7 +174,7 @@ def paired_body(single, coupled):
     return join(join((shell, indices), (spare, indices)), (band, faces))
 
 
-def legs(folder):
+def bipod_source(folder):
     """The nine matching islands of the supplied tir3's second surface.
     Keep the donor UVs on ak74_02 and the placement in its source frame.
     """
@@ -182,6 +182,10 @@ def legs(folder):
     vb, ib = [(path / leaf).read_bytes() for leaf in ('vertices', 'indices')]
     assert sha256(vb).hexdigest() == '7d1cac895ac7bf10647cf19e2dd0a07053b80894afb164b9fb63470f58daaa8d'
     assert sha256(ib).hexdigest() == 'e7c3c366fde3fddce41482787f2e1a4cb7023719e098c22793c09378e2e3942c'
+    return static_source(vb, ib)
+
+
+def static_source(vb, ib):
     vertices = np.frombuffer(vb, '<f4', offset=4).reshape(-1, 14)
     triangles = np.frombuffer(ib, '<u2', offset=4).reshape(-1, 3)
     raw = np.zeros((len(vertices), 36), np.uint8)
@@ -193,7 +197,12 @@ def legs(folder):
         raw[:, at:at+3] = np.clip(np.floor((axes[:, ::-1]+1)*127.5), 0, 255)
         raw[:, at+3] = 127 if i == 0 else 255
     raw[:, 28:36] = vertices[:, 12:].copy().view(np.uint8)
-    selected = vertices[:, 2] > .32
+    return raw, triangles
+
+
+def legs(folder):
+    raw, triangles = bipod_source(folder)
+    selected = mesh.positions(raw)[:, 2] > .32
     assert (selected[triangles].all(1) == selected[triangles].any(1)).all()
     result = subset(raw, triangles, selected[triangles].all(1))
     assert len(result[0]) == 346
@@ -231,7 +240,7 @@ def split(surface, data, spec):
         sights |= selected[tris].all(1)
     assert not (tip & (sights | rail)).any()
     return {key: subset(rows, tris, keep) for key, keep in
-            [('bare', ~(tip | sights | rail)), ('sights', sights | rail), ('rail', rail), ('tip', tip)]
+            [('bare', ~(tip | sights | rail)), ('sights', sights), ('rail', rail), ('tip', tip)]
             if keep.any()}
 
 
@@ -271,6 +280,66 @@ def static_part(out, model, template, surfaces, materials, origin):
     box, _ = bounds(np.concatenate(clouds))
     out[path + 'render/export_properties'] = bcw.dump({'type': 1, 'version': 0, 'bounding_box': box,
                                                         'src_filename': model + '.model'})
+
+
+def scope(folder, files, out, table, record):
+    """Use the supplied fifth surface in both views. Only its shell gets
+    the metal shader. The two glass discs need separate, radial lens UVs.
+    """
+    src = folder / 'render/ak74_05_s'
+    vb, ib = [(src / leaf).read_bytes() for leaf in ('vertices', 'indices')]
+    assert sha256(vb).hexdigest() == 'dd1dea25dd4c7b67f9d0063f6d7bec89305ec17cb6266667c28a8e15785d8a64'
+    assert sha256(ib).hexdigest() == '1c14bcd07fa13f4ef634375620d2c8a1ff8e2f7e1849638a4b792f8be9818848'
+    rows, faces = static_source(vb, ib)
+    labels = mesh.parts(rows, faces)
+    points = mesh.positions(rows)
+    origin = np.array([-.00010015, .09347, .0714])
+    axis_y = .13060975
+    glass = np.zeros(len(rows), dtype=bool)
+    for label in np.unique(labels):
+        at = labels == label
+        if at.sum() != 17:
+            continue
+        glass |= at
+        xy = points[at, :2] - [origin[0], axis_y]
+        uv = .5 + xy * [.405, -.405] / np.linalg.norm(xy, axis=1).max()
+        rows[at, 28:] = uv.astype('<f4').view(np.uint8)
+    assert glass.sum() == 34
+    lenses = glass[faces].all(1)
+    assert lenses.sum() == 32
+    shell = 'ak74_05_s'
+    lens = 'scope_lense_3p_s'
+    idle = {shell: subset(rows, faces, ~lenses), lens: subset(rows, faces, lenses)}
+    profile = record['optics']['leupold_3_7x4x8_scope']
+    template = files / ('models/' + profile['idle_model'] + '.model')
+    materials = bcw.load(template / 'settings')['material_settings']
+    materials[shell] = dict(material_name='weapons/ak74_tactical_05', used_in_portals=False)
+    static_part(out, SCOPE_MODEL, template, idle, materials, origin)
+
+    # In the aimed view use the annular rear mesh only. The game supplies
+    # a transparent first-person lens, crosshair and lit centre as separate
+    # surfaces. Transform all three and the eye together to preserve the
+    # profile's projection, and place the lens just inside the rear rim.
+    at = (points[faces, 2] < -.04).all(1) & ~lenses
+    aimed = {shell: subset(rows, faces, at)}
+    template = files / ('models/' + profile['aimed_model'] + '.model')
+    materials.update(bcw.load(template / 'settings')['material_settings'])
+    scale = .01156 / .01857
+    centre = np.array([0., .019271, -.12169])
+    target = np.array([0., axis_y - origin[1], -.04039 - origin[2]])
+    for name in ('scope_lense_1p_s', 'scope_aimgrid_s', 'scope_reddot_s'):
+        vertices, stride, tris = mesh.mesh((template / 'render' / name / 'converted_model').read_bytes())
+        assert stride == 28
+        v = np.zeros((len(vertices), 36), np.uint8)
+        xyz = (mesh.positions(vertices) - centre) * scale + target + origin
+        v[:, :12] = xyz.astype('<f4').view(np.uint8)
+        v[:, 12] = 1
+        v[:, 16:28] = vertices[:, 12:24]
+        v[:, 28:] = vertices[:, 24:].copy().view('<f2').astype('<f4').view(np.uint8)
+        aimed[name] = v, tris
+    static_part(out, SCOPE_MODEL + '_aim', template, aimed, materials, origin)
+    table.add_scope(target + (np.array([0., .019271, -.21061]) - centre) * scale)
+    record['stk2_optic'] = dict(module=SCOPE, dict=SCOPE_ID, idle_model=SCOPE_MODEL, aimed_model=SCOPE_MODEL + '_aim')
 
 
 def bodies(donor, files, name, spec, out, table, record, bipod):
@@ -325,12 +394,19 @@ def bodies(donor, files, name, spec, out, table, record, bipod):
         leaf = f'render/{surface}/converted_model'
         rows, _, tris = mesh.mesh(out[whole + leaf])
         prop = leaf.replace('converted_model', 'export_properties')
+        pieces = split(surface, out[whole + leaf], spec)
+        # With an empty kit the renderer uses the whole model. It must
+        # match the bare body plus stock sights, with no scope carrier.
+        if 'rail' in pieces:
+            assert set(pieces) == {'rail', 'bare'}
+            rows, tris = pieces['bare']
+            out[whole + leaf] = mesh.converted(rows, tris)
         info = bcw.loads(out[whole + prop])
         info['source'].update(vertices=len(rows), primitives=len(tris), indices=tris.size)
         info['bounding_box'] = mesh.box(mesh.positions(rows))
         info['bounding_sphere'] = bounds(mesh.positions(rows))[1]
         out[whole + prop] = bcw.dump(info)
-        for key, piece in split(surface, out[whole + leaf], spec).items():
+        for key, piece in pieces.items():
             parts[key][surface] = piece
     for surface, (rows, tris) in parts['bare'].items():
         leaf = f'render/{surface}/'
@@ -361,6 +437,7 @@ def bodies(donor, files, name, spec, out, table, record, bipod):
         static_part(out, models[key], template, parts[key], materials, origin)
     table.add_gun(spec['id'], model, models, seats, aim)
     fits = copy.deepcopy(record['guns']['ak_74m']['plan']['fits'])
+    fits.append({'module': SCOPE, 'kind': 'scope', 'slot': 'picatinny_scope_medium'})
     carrier = {'module': name + '_rail', 'slot': 'scope_dovetail'}
     for fit in fits:
         fit['chain'] = [carrier] if fit['slot'] == 'picatinny_scope_medium' else []
@@ -388,16 +465,17 @@ def decals(added, unwrap, work):
     return charts
 
 
-def material(donor, live):
+def material(donor, live, stem):
     # Use the remodel's shader switches instead of the donor's old Vityaz
-    # specular-power lookup. Retain the five original UV-matched texture sets.
-    kind = SOURCE['textures']['sets'][donor.stem.replace('_tactical', '')]
+    # specular-power lookup. Retain the original UV-matched texture sets.
+    name = stem.replace('_tactical', '')
+    kind = 'metal' if name == 'ak74_05' else SOURCE['textures']['sets'][name]
     name = 'ak_74m_stock_plastic' if kind == 'plastic' else 'ak_74m'
     base = bcw.load(live / f'material_instances/weapons/assault/ak_74m/{name}.material')
     shader = base['material']['g_stage']['effect']
     old = bcw.load(donor)['material']['g_stage']['effect']
     for key in ('texture_diffuse', 'texture_normal', 'texture_fresnel', 'texture_roughness'):
-        shader[key]['value'] = old[key]['value']
+        shader[key]['value'] = old[key]['value'].replace(donor.stem, stem)
     # Keep the worn areas in the donor maps. A roughness floor prevents
     # the dark texels from turning into mirror highlights in direct light.
     plastic = kind == 'plastic'
@@ -418,7 +496,7 @@ def closeup_maps(source, dest, textures, magick):
     """
     from PIL import Image
     from donor import write_dds
-    for name in SOURCE['textures']['sets']:
+    for name in [*SOURCE['textures']['sets'], 'ak74_05']:
         base = name.replace('ak74', 'ak74_tactical')
         folder = Path('files/textures') / SOURCE['textures']['folder']
 
@@ -438,7 +516,9 @@ def closeup_maps(source, dest, textures, magick):
         rank = (hist.cumsum() - hist*.5) / spec.size
         for suffix in ('fmap', 'smap'):
             leaf = f'{base}_{suffix}.dds'
-            with Image.open(source / folder / leaf) as previous:
+            # Surface 05 has its own source art but no cooked reference.
+            # Match the tonal range of the adjacent metal surface.
+            with Image.open(source / folder / leaf.replace('tactical_05', 'tactical_04')) as previous:
                 ref = np.asarray(previous.convert('L'))
             ramp = np.quantile(ref, rank).round().astype(np.uint8)
             write_dds(magick, Image.fromarray(ramp[spec]).convert('RGB'), output / leaf, 'dxt1', 0)
@@ -451,14 +531,17 @@ def assets(src, dest, live, clips, textures, magick):
     pack.pop('notes', None)
     ops = [op for op in pack['operations'] if op['op'] == 'atlas_icons_add' or
            op.get('path', '').startswith(('textures/', 'material_instances/'))]
+    ops += [dict(op, path=op['path'].replace('tactical_04', 'tactical_05'))
+            for op in ops if 'tactical_04' in op.get('path', '')]
     for op in ops:
         if op['op'] == 'add_file':
             path = Path('files') / op['path']
+            original = src / str(path).replace('tactical_05', 'tactical_04')
             (dest / path).parent.mkdir(exist_ok=True, parents=True)
             if path.suffix == '.material':
-                (dest / path).write_bytes(material(src / path, live))
+                (dest / path).write_bytes(material(original, live, path.stem))
             elif path.suffix != '.dds':
-                shutil.copyfile(src / path, dest / path)
+                shutil.copyfile(original, dest / path)
     closeup_maps(src, dest, textures, magick)
     from paired import make
     for leaf, data in make(clips).items():
@@ -480,6 +563,7 @@ def build(args):
     record = json.loads(src.with_suffix('.modules-069d.json').read_text())
     table = Table((src / 'files' / mesh.TABLE).read_bytes(), record['guns']['ak_74m']['plan']['fits'])
     added = {}
+    scope(args.tir3, src / 'files', added, table, record)
     bipod = legs(args.tir3)
     for name, spec in GUNS.items():
         bodies(donor / 'files', src / 'files', name, spec, added, table, record, bipod)
