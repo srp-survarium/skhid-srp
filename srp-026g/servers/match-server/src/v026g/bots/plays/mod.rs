@@ -1854,6 +1854,13 @@ pub(super) fn spawner_worth_checking(
             .any(|k| k.at.distance_xz(spawner.item) <= 2.0)
 }
 
+/// [Research] A capturer on its unit's stand is at the objective (`ObjectiveMap::busy_with_objective`).
+impl super::objective::AtObjective for Running {
+    fn at_objective(&self) -> bool {
+        self.on_stand()
+    }
+}
+
 impl Running {
     /// [anomaly batteries] Whether this is a Collect take inside an energy core's zones (`team::Commit::ZoneWalk`).
     pub(super) fn in_zone_take(&self) -> bool {

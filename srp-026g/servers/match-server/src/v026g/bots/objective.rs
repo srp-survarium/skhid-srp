@@ -476,9 +476,17 @@ impl ObjectiveMap {
         self.carrier(body)
     }
 
-    /// Whether the body is busy with the objective: busy for the threat jobs, and not pre-empted by a push or a strike.
-    pub(super) fn busy_with_objective(self, body: &PlaceView) -> bool {
-        self.carrier(body)
+    /// What keeps the body busy with the objective, if anything: busy for the threat jobs, and not pre-empted by a push or a
+    /// strike. Its item (the battery carrier), or its running play holding it at the objective (`play`, the play's own
+    /// answer: a Research capturer on its unit's stand). The one question the jobs and both pre-emptions ask.
+    pub(super) fn busy_with_objective(self, body: &PlaceView, play: Option<&impl AtObjective>) -> Option<ObjectiveBusy> {
+        if self.carrier(body) {
+            Some(ObjectiveBusy::Carrying)
+        } else if play.is_some_and(AtObjective::at_objective) {
+            Some(ObjectiveBusy::Holding)
+        } else {
+            None
+        }
     }
 
     /// Whether a teammate is one to escort: the escort's post is asked where he is.
@@ -620,6 +628,21 @@ impl TeamObjectiveView<'_> {
         });
         seen.chain(told).filter(move |_| homes)
     }
+}
+
+/// What keeps a body busy with the objective ([`ObjectiveMap::busy_with_objective`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ObjectiveBusy {
+    /// It carries the mode's item.
+    Carrying,
+    /// Its running play holds it at the objective (a Research capturer on its unit's stand).
+    Holding,
+}
+
+/// A running play's answer to the objective's question: whether it holds its body at the objective
+/// ([`ObjectiveMap::busy_with_objective`]; `plays::Running`'s, so the question names no play).
+pub(super) trait AtObjective {
+    fn at_objective(&self) -> bool;
 }
 
 #[cfg(test)]
@@ -777,7 +800,7 @@ mod tests {
                 assert_eq!(objective.carries(body), was_actor, "{case}");
                 assert_eq!(objective.keeps_way(body), was_actor, "{case}");
                 assert_eq!(objective.shaky_slot(body), was_actor, "{case}");
-                assert_eq!(objective.busy_with_objective(body), was_actor, "{case}");
+                assert_eq!(objective.busy_with_objective(body, None::<&crate::v026g::bots::plays::Running>).is_some(), was_actor, "{case}");
                 assert_eq!(objective.escorted(body), was_actor, "{case}");
             }
         }
