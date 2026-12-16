@@ -1291,9 +1291,10 @@ list, sets the first-person projection and runs the same material groups.
 This time only marks reach the selector. The hook keeps a stage identity
 and releases its lock before re-entry. No surface pointer crosses calls.
 For the shared custom material, the surface's model (+3Ch) must also be
-the most recently submitted first-person instance. Hiding or releasing that
-instance retires it. The game publishes just its identity under a separate
-lock so the render thread never waits for the game's pattern cache.
+one of the two current first-person instances. Each mount retains its own
+identity while visible, including at the hip. Hiding or releasing an instance
+retires that identity. The game publishes just the pair of identities under
+a separate lock so the render thread never waits for the game's pattern cache.
 The result goes through tone mapping and antialiasing while the bloom
 texture has already been made from the rest of the scene.
 

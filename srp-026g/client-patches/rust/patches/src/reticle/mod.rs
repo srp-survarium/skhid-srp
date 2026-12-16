@@ -1,7 +1,7 @@
 //! Patch 396: a collimator's reticle chosen per scope item (`docs/notes/reticle-choice.md`,
 //! "The build's contract"). [`table`] keeps the server's `A9` for the process and serves the
 //! lobby's window (`srp_set_reticle`, each scope item's `srp_reticle`); [`draw`] draws it in the
-//! holder's first-person aimed view from [`table::drawn`].
+//! holder's first-person view from [`table::drawn`].
 
 #![forbid(unsafe_code)]
 

@@ -1,16 +1,12 @@
-//! The reticle drawn in the local player's aimed optic (`docs/notes/reticle-choice.md`, "The
+//! The marks drawn on visible sights (`docs/notes/reticle-choice.md`, "The
 //! drawing"; the game's side is `vostok::reticle`).
 //!
-//! - **When.** At each draw of a weapon (`attachments.draw`, after the game added or removed its
-//!   aimed optic, and patch 161 its parts): while the fitted optic's aimed model is in the scene
-//!   (only the local player's gun, aimed, in the first person), or a second sight's (patch 161
-//!   draws it in its place while it is looked through), and the table has that optic's dict id,
-//!   the reticle model is in the scene too; otherwise it is out. It leaves with the weapon
-//!   (`attachments.hidden`, `attachments.culled`, `attachments.release`, and Artefact carry's
-//!   hiding of the gun, [`weapon_hidden`]).
-//! - **Where.** The optic's `aim` place in its model's frame (the modules table's locator: the
-//!   reticle's place, where 0.69d0 draws it in the optic's `reticle` slot), times the size's
-//!   scale about it, times the aimed model's frame this draw ([`place`]).
+//! - **When.** After patch 161 has placed the attachments, each visible
+//!   sight gets its mark on the same frame and in the same projection.
+//!   Only the selected sight can be edited. Hiding or releasing a weapon
+//!   removes both marks, including during Artefact carry.
+//! - **Where.** Scale about the model's aim locator, then apply the same
+//!   transform as the visible sight, including its ordinary hip model.
 //! - **How.** The pattern's model with its material appended once, and the appended material's
 //!   emission the colour times the brightness's multiplier ([`emission`]), set when it changes.
 //! - **Which models.** A pattern is asked for the first time a draw wants it, on the game's
@@ -134,7 +130,7 @@ impl<P: Copy + PartialEq> Patterns<P> {
         Some(free)
     }
 
-    /// A draw of `weapon`: `want` is what its aimed optic shows, None when it shows no reticle.
+    /// Draw this sight's mark for `weapon`, or retire it if the sight is hidden.
     pub fn draw(&mut self, weapon: WeaponId, want: Option<Want>) -> Steps<P> {
         self.draw_for(View::Weapon(weapon), want)
     }
@@ -299,7 +295,7 @@ fn mounted(gun: &DrawnGun<'_>, view: Mounted) -> Option<[Option<Want>; 2]> {
         Some(Want {
             scope: None,
             model: drawn.model,
-            at: place(drawn.scale, &lens, &gun.bench_frame(kind)?),
+            at: place(drawn.scale, &lens, &gun.normal_frame(kind)?),
             emission: emission(drawn.rgb, drawn.brightness),
         })
     };
@@ -315,46 +311,50 @@ enum Mounted {
     Teammate(live::Key),
 }
 
-/// What `gun`'s aimed optic shows this draw: the fitted optic's aimed model, else a second sight's,
-/// with its reticle from the table.
-fn wanted(gun: &DrawnGun<'_>) -> Option<Want> {
-    let thread = gun.thread();
-    let named = attachments::kept(thread, gun.id())?.named;
-    if !gun.local() {
+/// The main and second sights keep their own marks throughout a switch.
+/// Patch 161 shows the second aimed mesh exactly while that sight is selected.
+fn first_person(gun: &DrawnGun<'_>) -> Option<[Option<Want>; 2]> {
+    let main = gun.optic_aimed();
+    if main.is_none() && !gun.first_person() {
         return None;
     }
-    let (dict, kind, aimed) = match (gun.optic_aimed(), named.wanted.scope) {
-        (Some(aimed), Some(scope)) => (scope, Kind::Scope, aimed),
-        _ => (named.wanted.second_sight?.0, Kind::SecondSight, gun.part_aimed()?),
+    let thread = gun.thread();
+    let named = attachments::kept(thread, gun.id())?.named;
+    let key = live::held(thread, gun.id());
+    let mark = |kind, sight, dict: Option<DictId>, model: Option<Affine>, selected| {
+        let dict = dict?;
+        let frame = model.or_else(|| gun.normal_frame(kind))?;
+        let aim = aim_place(thread, named.gun, dict, kind)?;
+        let (drawn, target) = if let Some(key) = key
+            && let Some(target) = key.borrowed(sight, dict.get())
+        {
+            (key.drawn(thread, sight, dict.get())?, Some(target))
+        } else {
+            let fitted = gun.profile_item(named.gun.get()).and_then(|(weapon, records)| {
+                let kit = weapon_kit::Logical::unpack(records.as_slice()).ok()?;
+                live::fitted(weapon, &kit, dict.get(), sight)
+            });
+            let (drawn, scope) = table::drawn(thread, dict.get(), fitted)?;
+            (drawn, scope.map(Target::Own))
+        };
+        Some(Want {
+            scope: if selected { target } else { None },
+            model: drawn.model,
+            at: place(drawn.scale, &aim, &frame),
+            emission: emission(drawn.rgb, drawn.brightness),
+        })
     };
-    let aim = aim_place(thread, named.gun, dict, kind)?;
-    let sight = if kind == Kind::Scope { Sight::Main } else { Sight::Second };
-    let (drawn, scope) = if let Some(key) = live::held(thread, gun.id())
-        && let Some(target) = key.borrowed(sight, dict.get())
-    {
-        (key.drawn(thread, sight, dict.get())?, Some(target))
-    } else {
-        let fitted = gun.profile_item(named.gun.get()).and_then(|(weapon, records)| {
-            let kit = weapon_kit::Logical::unpack(records.as_slice()).ok()?;
-            live::fitted(weapon, &kit, dict.get(), sight)
-        });
-        let (drawn, scope) = table::drawn(thread, dict.get(), fitted)?;
-        (drawn, scope.map(Target::Own))
-    };
-    Some(Want {
-        scope,
-        model: drawn.model,
-        at: place(drawn.scale, &aim, &aimed),
-        emission: emission(drawn.rgb, drawn.brightness),
-    })
+    let second = named.wanted.second_sight.and_then(|_| gun.second_aimed_model());
+    Some([
+        mark(Kind::Scope, Sight::Main, named.wanted.scope, main, second.is_none()),
+        mark(Kind::SecondSight, Sight::Second, named.wanted.second_sight.map(|s| s.0), second, second.is_some()),
+    ])
 }
 
-/// Only the sight the local player actually sees can receive a press.
-/// A switch, a hide or a pending model load cannot target the previous sight.
-pub(super) fn aimed(thread: &Thread, held: WeaponId) -> Option<Target> {
+pub(super) fn selected(thread: &Thread, held: WeaponId) -> Option<Target> {
     RETICLES.with(thread, |reticles| {
-        let shown = reticles.patterns.aimed?;
-        (shown.view == View::Weapon(held)).then_some(shown.scope).flatten()
+        [reticles.patterns.aimed, reticles.second.aimed].into_iter().flatten()
+            .find_map(|shown| (shown.view == View::Weapon(held)).then_some(shown.scope).flatten())
     })
 }
 
@@ -379,19 +379,16 @@ pub(super) fn lens(module: &weapon_modules::Module<'_>) -> Option<Affine> {
 pub(super) fn inspect(thread: &Thread, scene: &ReticleScene<'_>, want: Option<Want>) {
     RETICLES.with(thread, |reticles| {
         let steps = reticles.patterns.draw_for(View::Lobby, want);
-        show_world(scene, &mut reticles.emitter, steps);
+        run(scene, &mut reticles.emitter, steps, Layer::World);
     });
 }
 
-fn show_world(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, mut steps: Steps<Pattern>) {
-    let show = steps.show.take();
-    run(scene, emitter, steps);
-    if let Some((pattern, at)) = show {
-        scene.show_lobby_pattern(pattern, &at);
-    }
+enum Layer {
+    World,
+    FirstPerson(Sight),
 }
 
-fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pattern>) {
+fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pattern>, layer: Layer) {
     if let Some(pattern) = steps.hide {
         scene.hide(pattern);
     }
@@ -405,11 +402,14 @@ fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pat
         scene.emit(emitter, pattern, emission);
     }
     if let Some((pattern, at)) = steps.show {
-        scene.show(pattern, &at);
+        match layer {
+            Layer::World => scene.show_lobby_pattern(pattern, &at),
+            Layer::FirstPerson(sight) => scene.show(sight, pattern, &at),
+        }
     }
 }
 
-/// `attachments.draw` (after patch 161's): the reticle in or out with the aimed optic.
+/// `attachments.draw` follows each visible model after patch 161's draw.
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(gun) = DrawnGun::at_draw(ctx) else { return Flow::Continue };
     let Some(scene) = gun.scene() else { return Flow::Continue };
@@ -421,7 +421,7 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
             if let Some(key) = other {
                 for (patterns, want) in reticles.others[key.place()].iter_mut().zip(marks) {
                     let steps = patterns.draw(gun.id(), want);
-                    show_world(&scene, &mut reticles.emitter, steps);
+                    run(&scene, &mut reticles.emitter, steps, Layer::World);
                 }
             } else {
                 for patterns in reticles.others.iter_mut().flatten() {
@@ -433,23 +433,21 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
         });
         return Flow::Continue;
     }
-    let marks = lobby.and_then(|view| view.selection(gun.id())).and_then(|bench| mounted(&gun, Mounted::Lobby(bench)));
-    let want = if lobby.is_none() { wanted(&gun) } else { None };
+    let marks = match lobby {
+        Some(view) => view.selection(gun.id()).and_then(|bench| mounted(&gun, Mounted::Lobby(bench))),
+        None => first_person(&gun),
+    };
     RETICLES.with(gun.thread(), |reticles| {
-        if let Some([main, second]) = marks
-            && !reticles.patterns.aimed.is_some_and(|a| a.view == View::Lobby)
-        {
-            let first = reticles.patterns.draw(gun.id(), main);
-            let other = reticles.second.draw(gun.id(), second);
-            show_world(&scene, &mut reticles.emitter, first);
-            show_world(&scene, &mut reticles.emitter, other);
+        if reticles.patterns.aimed.is_some_and(|a| a.view == View::Lobby) {
             return;
         }
-        if let Some(pattern) = reticles.second.leave(gun.id()) {
-            scene.hide(pattern);
+        let [main, second] = marks.unwrap_or([None; 2]);
+        let first = reticles.patterns.draw(gun.id(), main);
+        let other = reticles.second.draw(gun.id(), second);
+        for (sight, steps) in [(Sight::Main, first), (Sight::Second, other)] {
+            let layer = if lobby.is_some() { Layer::World } else { Layer::FirstPerson(sight) };
+            run(&scene, &mut reticles.emitter, steps, layer);
         }
-        let steps = reticles.patterns.draw(gun.id(), want);
-        run(&scene, &mut reticles.emitter, steps);
     });
     Flow::Continue
 }

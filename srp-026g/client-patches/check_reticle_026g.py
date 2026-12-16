@@ -202,7 +202,7 @@ class Run(S.Run):
     def query(self):
         return self.shim("on_tick")
 
-    def answer(self):
+    def answer(self, callback="reticle_on_loaded"):
         """The patch's query callback with the pattern's model: its holder, and its one surface's
         material effects."""
         holder, instance = self.part()
@@ -215,7 +215,7 @@ class Run(S.Run):
         self.u32(results + 0x12C, holder)
         sp = A.STACK - 0xA000
         self.emu.mem_write(sp, struct.pack("<3I", A.STOP, results, ASSETS_WORD))
-        self.run(base.arena().symbols["reticle_on_loaded"], (A.STOP,), sp)
+        self.run(base.arena().symbols[callback], (A.STOP,), sp)
         return holder, instance, effects
 
     def connect(self, weapon):
@@ -391,6 +391,15 @@ def main():
     normal, normal_instance = run.part()
     run.u32(run.u32(weapon + OPTICS) + 0x108, normal)
     run.emu.mem_write(normal_instance + 0x10D, bytes([1]))
+    _, calls, rendered = draw(run, weapon, W1)
+    report(any(op == "add" and inst == instance for op, inst, _ in rendered)
+           and run.post_draws(instance) and run.byte(instance + 0x114) == 1,
+           "the main mark follows the normal model at the hip in the foreground pass")
+    run.hidden(weapon)
+    # The character draws this weapon in the world, even as the lobby
+    # clears the player. A foreground weapon here would be a hip view.
+    gun = run.u32(run.u32(weapon + 0x1810) + 0x108)
+    run.emu.mem_write(gun + 0x114, bytes([0]))
     run.shim("on_character", character)
     _, calls, rendered = draw(run, weapon, W1)
     report(any(op == "add" and inst == instance for op, inst, _ in rendered)
@@ -452,16 +461,25 @@ def main():
     run.time(S.T + 500, 50_500)
     run.draw(weapon, S.WORLD, S.BONES)
     run.query()
-    report(not run.queries and run.key(0xC7, action=0x5E) is None, "switched at the hip: no reticle or input")
+    report(run.queries == [[("weapons/reticles_069/dot", 15)]], "the second sight requests its mark at the hip")
+    _, instance, _ = run.answer("reticle_on_second")
+    run.draw(weapon, S.WORLD, S.BONES)
+    report(any(op == "add" and inst == instance for op, inst, _ in run.rendered)
+           and run.post_draws(instance), "the second sight's dot is visible at the hip")
+    run.calls = []
+    run.key(0xC7, action=0x5E)
+    run.draw(weapon, S.WORLD, S.BONES)
+    report(any(c[0] == "set" and c[-1] == (intensity(6), 0.0, 0.0, 1.0) for c in run.calls),
+           "the selected sight changes to red at the hip")
+    run.key(0xC7, action=0x5E)
+    run.draw(weapon, S.WORLD, S.BONES)
+    run.calls = []
     run.put_floats(weapon + 0x5FC, [1.0])
     run.draw(weapon, S.WORLD, S.BONES)
     run.query()
-    report(run.queries == [[("weapons/reticles_069/dot", 15)]], "aimed through the second sight: its dot")
-    _, instance, _ = run.answer()
-    run.draw(weapon, S.WORLD, S.BONES)
-    report(any(c[0] == "set" and c[-1] == (0.0, intensity(6), 0.0, 1.0) for c in run.calls)
-           and any(inst == instance and op == "add" for op, inst, _ in run.rendered),
-           "the owned second sight's green dot added")
+    report(len(run.queries) == 1 and not any(c[0] == "set" for c in run.calls)
+           and any(inst == instance and op == "update" for op, inst, _ in run.rendered),
+           "aiming uses the same dot and keeps the hip colour")
     report(all(run.key(0xC7, kind=k, action=0x5E) is None for k in (2, 3))
            and run.key(0xC7, action=2) is None and run.key(0xC7) is None,
            "up, hold, unbound and unrelated actions leave the choice alone")

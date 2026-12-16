@@ -23,6 +23,10 @@ released. No release is authorized by this plan.
   by model and saves by confirmed inventory ID. The workbench uses the complete
   model for rotation. The preview and the lobby character use the saved marks.
   A copy's match edits survive respawns and kit switches until match exit.
+  The two first-person marks follow the visible models at the hip as well
+  as in the raised view. Only the selected sight accepts edits. Unicorn
+  covered lowering the view and changing the side mark before raising it.
+  The new atlas and movement still need an in-game visual check.
   The ordered lobby link shares live designs by roster place and acquisition.
   A pickup inherits both marks from the last holder. Teammate marks use
   separate world models. The host checks cover the relay and a second drop.

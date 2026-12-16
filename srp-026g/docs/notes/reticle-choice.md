@@ -28,6 +28,10 @@ For a second setup, right-click the module in Inventory or in its fitted slot an
 leaves the first one fitted. Each owned collimator shows its own mark above the name at the
 bottom right. The fitted slots and the floating weapon card show the corresponding marks.
 
+In first person both mounted marks stay on their models when you lower the view.
+The five shortcuts below work with the view raised or lowered. They edit only the
+selected sight. After switching to the side sight, lowering the view keeps it selected.
+
 Lobby choices persist. Changes in a match stay with the same copy across deaths and
 kit changes until the match ends or the player leaves. The next match starts with
 the saved lobby choices. The [active sight](second-sights.md#local-view-after-a-respawn)
@@ -164,7 +168,7 @@ three were changed in a match with keys and remembered per module type in a loca
 
 ## The build's contract [srp]
 
-The client patch is 396. Pack `weapon-modules@53` supplies the models and
+The client patch is 396. Pack `weapon-modules@56` supplies the models and
 `scope-reticles-1.json` supplies the lists.
 
 ### The data: `data/srp_reticle` in a scope item's config
@@ -184,7 +188,7 @@ data/srp_reticle {
 
 - `name` is ASCII `[a-z0-9_]`, at most 23 bytes. The window's text for a pattern is
   `st_srp_reticle_pattern_<name>` and for a colour `st_srp_reticle_colour_<name>`.
-- `model` is a static model of pack `weapon-modules@53`. It is a quad lit by its own emission, centred at its
+- `model` is a static model of pack `weapon-modules@56`. It is a quad lit by its own emission, centred at its
   local origin, with its sight line along the model's +z as the aimed model's. Its size at scale 1.0
   is 0.69d0's. Its one material is `weapons/reticles_069/reticle`, whose `constant_emissive` and
   `constant_emissive_multiplier` are model parameters.
@@ -293,17 +297,17 @@ srp_reticle = {
     An item without it has no choice: no lists, or a table emptied by a bad message. The movie's
     texts are `st_srp_reticle_pattern_<name>` and `st_srp_reticle_colour_<name>`.
 - **The drawing.**
-  - The reticle is drawn on the local player's weapon in first person. While the fitted optic's
-    aimed model is in the scene, and the table has that optic's dict id (`data/srp_scope`), the
-    reticle model is also in the scene.
-  - Its transform is the optic's `aim` place in the aimed model's frame (the modules table's, as
-    the dot is placed today), times `scale(size)`, times `[weapon+660h]`.
+  - Each mounted sight with a table entry draws a mark whenever its normal or
+    aimed model is visible in first person. The two instances have independent
+    transforms and materials, even when both use the same pattern.
+  - Scale the pattern about the module's `aim` locator, then apply the visible
+    model's frame. For the main sight this is `[weapon+660h]`.
   - Its emission is the shader constant `solid_color_specular` = `rgb` times the brightness's
     multiplier, on the material appended to the pattern's model ("The drawing, as built").
-  - The same applies to a second sight's aimed model with its own optic.
+  - The second sight uses the same part transform patch 161 submitted.
   - Models are queried when first needed and kept for the process.
 
-### The content (pack `weapon-modules@53`)
+### The content (pack `weapon-modules@56`)
 
 - 0.69d0's 13 reticle meshes as ten pattern models (the dot's four sizes are one model, the
   size list its scales), each as 0.69d0's (its origin the aiming point, its size 0.69d0's), under
@@ -318,6 +322,13 @@ srp_reticle = {
   ten fixed emitters zero-area triangles while preserving the original settings and surface names.
   An older archive still mounts the old surface when a patch omits it. Removing its settings alone
   made the native model reader reject all the materials and draw the sight body grey.
+- To build @56 run `python3 -I pack.py <packs>/weapon-modules-53 56 --smooth`
+  with Rust 2024, NumPy and Pillow. `atlas.rs` draws each curve at four samples
+  per old texel along each axis. Packing the tiles into 2048 × 2048 takes
+  5.33 MiB for ten BC3 levels through 4 × 4. Each reduction averages the
+  squared mask because the material samples both emission and transparency.
+  `pack.py` rewrites only the UV pair in each vertex. The dot and the second
+  quad of the combined chevron still sample the centre of the bullseye.
 
 ### The movie (`srp-026g/flash/lobby_menu`)
 
@@ -426,23 +437,24 @@ program of that switch set for every vertex input type.
 10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.
 The [foreground pass](renderer-026g.md#92-other-passes-one-line-each) draws both selectable and stock
 marks after bloom has sampled the scene. The brighter core remains, without
-feeding that light into the blur. Saved levels, the atlas, other materials and
+feeding that light into the blur. Saved levels, other materials and
 scene bloom settings are unchanged. The earlier captures above used the old curve
 and draw order.
 
 **The frame**: the module's `aim` locator of the modules table (the attach's eye; the porter
 refuses a collimator whose slots give two) at its origin, in the eye's axes (a locator's frame
 on its slot is the locator after a half turn about y, `Placement::child`, which the camera
-takes), scaled by the size about that origin, times the aimed model's frame (+660h, or the second
+takes), scaled by the size about that origin, times the visible model's frame (+660h, or the second
 sight's part's frame as patch 161's draw put it). The origin is where the players' dot was baked
 (pack version 8), centred within 0.5 px on every gun then.
 
-**The lifecycle**: at `attachments.draw` (0x245017, after patch 161's draw), every frame: the
-pattern is in the scene exactly while the optic's aimed model is (its in-scene byte), else the
-second sight's; it leaves at `attachments.hidden`, `.culled`, `.release` and Artefact carry's
-hiding of the gun. One reticle is shown at a time. A pattern's model is asked for on the game's
-thread (`game.tick`, one query at a time) the first time a draw wants it, and kept for the process
-with its material appended once; the emission is set when it changes.
+**Lifecycle.** At `attachments.draw` (0x245017, after patch 161) the two
+first-person slots follow their respective models. Raising and lowering the
+view can change the visible model without reloading the mark. Hiding a sight
+retires its submitted instance. Both leave at `attachments.hidden`, `.culled`,
+`.release` or when Artefact carry hides the weapon. Each bank requests its
+patterns on demand on the game thread (`game.tick`) and keeps them for the
+process. Each material is appended once and updated only when its emission changes.
 
 ### Sharing a mark during a match
 
@@ -475,17 +487,18 @@ The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the
 bound actions (5Ch through 60h). They use the game's controls and binding tables
 and have no simulation bits. Patch 212 expands the action placeholders in the editor
 and refreshes them on a binding change. Holds, releases and unrelated keys do nothing.
-It requires a live match and an alive, inserted local player. The last
-aimed draw keeps the resolved scope item ID, its type and the weapon identity. The held
-weapon and scope must still match. The second model can stay present at the hip, so its aim progress is checked as well.
-Switching patterns keeps the sight selected even during a model query. A hide, release or change
-of view clears the input target. Each owned item holds its saved choice and an optional
+It requires a live match and an alive, inserted local player. Only the
+selected sight on the held weapon has an edit target. Patch 161 displays
+the second sight's aimed model when that sight is selected, including at the hip.
+The input target follows that selection through a model query and clears on
+hide, release or leaving first person. Each owned item holds its saved choice and an optional
 match override. An inventory refresh keeps valid overrides for the same item and type.
 Both `match_recovery.close` and `lobby_menu.activated` clear all overrides. The lobby
 always reads the saved choice. Only a lobby edit sends `46 05`.
 
 - `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
-  It checks the held model, material, frame, removal, key presses during loading,
+  It checks the held model, material, frame, removal, editing at the hip,
+  the transition to the raised view, key presses during loading,
   no persistent save on a match key, an inventory refresh and both ways to clear the edits.
   Two copies with different choices exercise the newer copy in each weapon slot.
 - `tools/check weapon-table` checks the native camera on both subjects, including

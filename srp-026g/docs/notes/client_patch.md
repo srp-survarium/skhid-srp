@@ -6710,8 +6710,9 @@ The game thread at `game_world.after_move` (order 12) identifies the player's he
 copy and teammates' visible copies. Changes travel by `46 0E` and `A9 FF` on the
 lobby link. The pickup hooks keep the last holder's marks separate from the
 picker's own copies. Each visible teammate sight uses a separate world model.
-The aimed sight is tracked at `attachments.draw` and cleared on hide, cull,
-release or loss of aim. Patch 206 separately restores the
+At `attachments.draw` both local marks follow the visible models, including
+at the hip. Only the selected sight accepts edits. Hiding, culling, releasing
+or leaving first person clears the input target. Patch 206 separately restores the
 selected sight on a same-kit respawn through one ordinary input. Patch 386 draws
 stock and selectable marks after bloom and before tone mapping. See
 `reticle-choice.md` for the drawing, controls and tests.

@@ -34,6 +34,7 @@ use core::ffi::CStr;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use weapon_modules::Affine;
+use weapon_pickup::reticle::Sight;
 
 use super::attachments::{self, WeaponId};
 use super::carry_runtime::Scene;
@@ -74,21 +75,21 @@ pub struct Emitter(raw::RenderMaterialParameter);
 // through by us after its registration.
 unsafe impl Send for Emitter {}
 
-/// Only one custom mark can be visible in first person. A render list can
+/// Each mount can be visible at the hip or while aiming. A render list can
 /// still contain the last one during a change. Publish the submitted model
 /// separately so the render thread never waits on the game-side model cache
 /// while it is queuing engine commands. Identities are never dereferenced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct InstanceId(u32);
 
-static SUBMITTED: Lock<Option<InstanceId>> = Lock::new(None);
+static SUBMITTED: Lock<[Option<InstanceId>; 2]> = Lock::new([None; 2]);
 
 /// At forward.reticle, does the current surface belong to the submitted mark?
 pub fn submitted(ctx: &Context<'_>) -> bool {
     // SAFETY: EBX is the surface held by this draw. Its model was read
     // just before the hook at 0x1AB412 on this thread.
     let model = unsafe { raw::site::forward_reticle::surface(ctx).and_then(|surface| surface.model()) };
-    model.is_some_and(|model| SUBMITTED.with(ctx.thread(), |current| *current == Some(InstanceId(model.address()))))
+    model.is_some_and(|model| SUBMITTED.with(ctx.thread(), |current| current.contains(&Some(InstanceId(model.address())))))
 }
 
 /// A pattern's model, one reference of ours kept for the process, and its
@@ -103,8 +104,10 @@ pub struct Pattern {
 impl Pattern {
     pub fn retire(self) {
         SUBMITTED.with_current(|current| {
-            if *current == Some(self.id) {
-                *current = None;
+            for mount in current {
+                if *mount == Some(self.id) {
+                    *mount = None;
+                }
             }
         });
     }
@@ -197,8 +200,14 @@ impl<'t> DrawnGun<'t> {
         super::world::Player::of(self.ctx, Some(user))?.profile_item(slot, gun)
     }
 
-    /// A lobby weapon shows the normal scope instance and normal second sight.
-    pub fn bench_frame(&self, kind: weapon_modules::Kind) -> Option<Affine> {
+    /// Mirror the attachment draw's scene membership and projection.
+    pub fn first_person(&self) -> bool {
+        // SAFETY: this is the live weapon of attachments.draw, after its model update.
+        unsafe { attachments::shown(self.weapon) }.is_some_and(|(foreground, _)| foreground != 0)
+    }
+
+    /// The normal models on a lowered weapon, a lobby preview or a teammate.
+    pub fn normal_frame(&self, kind: weapon_modules::Kind) -> Option<Affine> {
         match kind {
             weapon_modules::Kind::Scope => {
                 // SAFETY: the live draw has just placed the optics model
@@ -225,16 +234,9 @@ impl<'t> DrawnGun<'t> {
         }
     }
 
-    /// The frame of a fitted part's aimed model in the scene (the second
-    /// sight looked through), as patch 161's draw put it this frame.
-    pub fn part_aimed(&self) -> Option<Affine> {
-        let sight = super::sight_view::SightedGun::at_draw(self.ctx)?;
-        // The second model can stay in the scene at the hip. The marking
-        // appears only as the view rises to the eye, like the main optic.
-        let aim = sight.progress();
-        if aim <= 0.0 || aim < sight.change_scope_factor().unwrap_or(1.0) {
-            return None;
-        }
+    /// Patch 161 displays this model for the selected second sight,
+    /// including when the player lowers the view.
+    pub fn second_aimed_model(&self) -> Option<Affine> {
         attachments::aimed_part_frame(self.ctx)
     }
 
@@ -305,8 +307,8 @@ pub struct ReticleScene<'t> {
 impl ReticleScene<'_> {
     /// `pattern`'s model in the scene at `at` (added, or moved there), drawn
     /// in the first-person pass as a movable model, as the aimed optic is.
-    pub fn show(&self, pattern: Pattern, at: &Affine) {
-        SUBMITTED.with_current(|current| *current = Some(pattern.id));
+    pub fn show(&self, sight: Sight, pattern: Pattern, at: &Affine) {
+        SUBMITTED.with_current(|current| current[sight as usize] = Some(pattern.id));
         // SAFETY: the pattern's model is held by us for the process; the
         // scene is the hook's; the two bytes set_foreground and
         // set_movable_static write (weapon::set_foreground 0x243D40).

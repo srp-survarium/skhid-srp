@@ -2,9 +2,11 @@
 """Layer the original reticle pack's patterns over the current module pack.
 
 python3 -I pack.py <packs>/weapon-modules-51 53
+python3 -I pack.py <packs>/weapon-modules-53 56 --smooth  (rustc on PATH and Python with NumPy and Pillow)
 Only the standalone patterns, atlas and material come from @12. Keep each existing
 surface in the mounted archives but give the old emitters zero area.
 """
+import argparse
 from pathlib import Path
 import struct
 import subprocess
@@ -61,5 +63,65 @@ def make(base, version):
                        check=True)
 
 
+# (old centre, new centre, half extents) in units of the 1024-wide source.
+# The UVs now span 512 of these units at four texels per unit. The central
+# sample of the bullseye also serves dot and the second quad of tick_dot.
+TILES = {
+    'ncstar_bullseye': ((128, 128), (128, 128), (128, 128)),
+    'ncstar_cross': ((512, 384), (128, 384), (128, 128)),
+    'ncstar_starburst': ((640, 128), (320, 72), (64, 64)),
+    'eotech_ring': ((384, 128), (448, 72), (64, 64)),
+    'eotech_xr308': ((320, 320), (320, 256), (55, 120)),
+    'cobra_cross': ((832, 15.5), (448, 176), (55, 48)),
+    'cobra_tick': ((832, 129), (448, 272), (31, 30)),
+    'dppro_triangle': ((928, 32), (448, 352), (12, 20)),
+}
+QUADS = {'dot': ('ncstar_bullseye',), 'cobra_tick_dot': ('cobra_tick', 'ncstar_bullseye')}
+ATLAS = Path('textures/weapons/reticles_069/collimator_reticles.dds')
+
+
+def remap(name, data):
+    """Move the half-float UVs only. Keep the positions, pivots, normals and indices."""
+    quads = QUADS.get(name, (name,))
+    count = 4 * len(quads)
+    if struct.unpack_from('<3I', data) != (3, 4 + 28 * count, count):
+        raise ValueError(f'{name}: unexpected reticle vertices')
+    out = bytearray(data)
+    for i in range(count):
+        old, new, _ = TILES[quads[i // 4]]
+        at = 12 + i * 28 + 24
+        uv = struct.unpack_from('<ee', data, at)
+        moved = [(v * 1024 - src + dst) / 512 for v, src, dst in zip(uv, old, new)]
+        if any(v < -0.00001 or v > 1.00001 for v in moved):
+            raise ValueError(f'{name}: outside atlas at {moved}')
+        struct.pack_into('<ee', out, at, *moved)
+    return out
+
+
+def smooth(base, version):
+    """Rebuild the masks and their mip chain, keeping all other @53 assets."""
+    with tempfile.TemporaryDirectory() as work:
+        overlay = Path(work) / 'overlay'
+        src = base / 'files'
+        for name in sorted(PATTERNS):
+            model = Path(f'models/weapons/reticles_069/{name}.model/render/reticle_s/converted_model')
+            (overlay / model).parent.mkdir(parents=True, exist_ok=True)
+            (overlay / model).write_bytes(remap(name, (src / model).read_bytes()))
+        (overlay / ATLAS).parent.mkdir(parents=True, exist_ok=True)
+        generator = Path(work) / 'atlas'
+        subprocess.run(['rustc', '--edition=2024', '-O', HERE / 'atlas.rs', '-o', generator], check=True)
+        layout = ''.join(f'{name} {x} {y} {w} {h}\n' for name, (_, (x, y), (w, h)) in TILES.items())
+        subprocess.run([generator, src / ATLAS, overlay / ATLAS], input=layout, text=True, check=True)
+        subprocess.run([sys.executable, '-I', HERE.parent / 'weapon-modules/pack_over.py',
+                        '--from', base, '--bundle', work, '--version', version,
+                        '--note', 'smooth selectable marks with filtered mip levels and repacked UVs'],
+                       check=True)
+
+
 if __name__ == '__main__':
-    make(Path(sys.argv[1]), sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('base', type=Path)
+    parser.add_argument('version')
+    parser.add_argument('--smooth', action='store_true')
+    args = parser.parse_args()
+    (smooth if args.smooth else make)(args.base, args.version)

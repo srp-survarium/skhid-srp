@@ -54,6 +54,26 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — First-person marks at the hip (#2760)
+
+- Patch 396 follows the visible main and side models and keeps one input
+  target on the selected sight. Patch 386 accepts the two submitted identities
+  independently after bloom. No simulation, world or network change.
+- `weapon-modules@56` updates the selectable atlas and ten models' UVs.
+  A readback of all eleven quads showed nonempty masks. For the plain ring,
+  720 evenly spaced samples of green × alpha at the stroke centre on the
+  finest mip ranged from 0.269 to 0.760 in @53. At four times the linear
+  resolution they all measured 0.609, rounded to three decimal places.
+  This measures the texture alone. The movement report still needs play.
+- `patches-crate` passed 973 tests with five ignored and clean Clippy.
+  `reticle` and `first-person-occlusion` passed in Unicorn. The first
+  checks the lowered main mark and changing the side colour at the hip,
+  then raising the view with the same model. `scope-reticles` passed.
+- The owner saw the empty glass and stepped ring on the shared build
+  183da83997. `tools/test-patch` built a separate client at test revision
+  110 and read back all 11 files of local patch 111. Server data unchanged.
+  The new client has not been played. No release.
+
 ## 2026-12-16 — Sharing reticles and picking up another player's copy (#2760)
 
 - Patch 396 shares the two mounted designs through the ordered lobby

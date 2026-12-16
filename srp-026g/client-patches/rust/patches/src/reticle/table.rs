@@ -573,7 +573,7 @@ pub fn on_match_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Only a press of a bound reticle action while aiming edits the local view.
+/// A bound reticle action edits the selected sight in first person, including at the hip.
 /// Hold bindings run first. The five actions have no world input bits.
 pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
     use crate::vostok::{Action, KeyAction, KeyboardAction};
@@ -591,7 +591,7 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
         _ => return Flow::Continue,
     };
     if let Some(weapon) = key.handler().live_held_weapon()
-        && let Some(scope) = super::draw::aimed(ctx.thread(), weapon)
+        && let Some(scope) = super::draw::selected(ctx.thread(), weapon)
     {
         match scope {
             super::live::Target::Own(scope) => {

@@ -712,7 +712,7 @@ impl Asked<'_> {
 ///
 /// # Safety
 /// `weapon` is a live client weapon.
-unsafe fn shown(weapon: raw::Weapon) -> Option<(u8, u8)> {
+pub(super) unsafe fn shown(weapon: raw::Weapon) -> Option<(u8, u8)> {
     // SAFETY: the caller's; its model holder and instance are its own.
     unsafe {
         let instance = weapon.model()?.render_instance().instance()?;
