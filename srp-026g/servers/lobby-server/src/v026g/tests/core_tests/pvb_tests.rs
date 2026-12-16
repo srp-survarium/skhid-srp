@@ -110,12 +110,12 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     with_gear(&mut world, alice, 5);
     let (header, maps) = status(&mut world, alice);
     assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5");
-    // The owner's maps, each free for five matches.
+    // The owner's maps the test data has (it has no Research pack), each free for five matches.
     let listed: Vec<MapId> = maps
         .iter()
         .map(|row| row.split(';').next().unwrap().parse().unwrap())
         .collect();
-    assert_eq!(listed, MAPS);
+    assert_eq!(listed, pvb::offered_maps().map(|map| map.id).collect::<Vec<_>>());
     assert_eq!(maps[0], "61;1;2;5");
     assert_eq!(maps[8], "62;1;3;5");
     assert_eq!(maps[16], "117;1;4;5");
