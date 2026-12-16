@@ -26,7 +26,7 @@ pub(super) use memory::{
 };
 #[cfg(test)]
 pub(super) use memory::SIGHT_HOLD_MS;
-pub(super) use units::{Advancer, Attack, Seen, UnitBelief};
+pub(super) use units::{Advancer, Attack, Seen, Side, UnitBelief};
 use region_field::RegionField;
 
 /// A teammate's death at a spot: danger there for a while (and a trade to
@@ -630,6 +630,9 @@ pub(super) struct TeamOrders {
     /// Research: the team's answers to the attacks on its units, read by its Contests (the commander's, `unit_answers.rs`);
     /// none in another mode.
     pub(super) answers: super::unit_answers::Answers,
+    /// Research: the team's guards of its units, read by its UnitGuards (the commander's, `unit_guards.rs`); none in
+    /// another mode.
+    pub(super) guards: super::unit_guards::Guards,
 }
 
 /// What the team's bots claim, so that no mate takes the same: spots, routes, throws, smokes.

@@ -17,6 +17,7 @@ mod team_strike;
 mod threats;
 mod trap_lanes;
 mod unit_answers;
+mod unit_guards;
 
 use super::{
     Assignment, Bot, BotFacts, Bots, CheatClock, MatchSignals, MatchView, Mode, Mods, Note, Place,
@@ -103,6 +104,7 @@ const COMMANDER_STAGES: &[fn(&mut CommanderPass<'_>)] = &[
     |pass| pass.stage_swing(),
     |pass| pass.stage_research_plan(),
     |pass| pass.stage_unit_answers(),
+    |pass| pass.stage_unit_guards(),
     |pass| pass.stage_candidates(),
     |pass| pass.stage_comeback(),
     |pass| pass.stage_preempt(),
