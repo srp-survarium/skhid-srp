@@ -1389,13 +1389,14 @@ out=$(SKHID_BOT_DATA_LIST=$T/bot-data.tsv "$here/bot-data" add "$T/bot-data" map
 # release/build-bot-maps keeps the grids' job memo in its folder: write-only
 # while the folder is empty, then verify=0.02; SRP_GRID_MEMO as given. A
 # folder, a list and a release.env of their own (the scripts read the list
-# release.env names), one map of a name the script builds.
+# release.env names), a stock map and a versioned weather project.
 mkdir -p "$T/bm-data/mapdata"
 echo 'map nine' >"$T/bm-data/mapdata/level_09_day_2.mapdata"
+echo 'versioned' >"$T/bm-data/mapdata/v011w_level_03_evn_evening_4.mapdata"
 grep '^#' "$here/bot-data.tsv" >"$T/bm-list.tsv"
 bm_env=$T/bm-release.env
 sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/bm-list.tsv|" "$T/release.env" >"$bm_env"
-out=$(SKHID_RELEASE_ENV=$bm_env SKHID_BOT_DATA_LIST=$T/bm-list.tsv "$here/bot-data" add "$T/bm-data" mapdata/level_09_day_2.mapdata 2>&1) ||
+out=$(SKHID_RELEASE_ENV=$bm_env SKHID_BOT_DATA_LIST=$T/bm-list.tsv "$here/bot-data" add "$T/bm-data" mapdata/level_09_day_2.mapdata mapdata/v011w_level_03_evn_evening_4.mapdata 2>&1) ||
     fail "bot-data add: $out"
 echo 'server data' >"$T/bm-game.db"
 build_bot_maps() {
@@ -1407,6 +1408,7 @@ out=$(build_bot_maps) || fail "build-bot-maps: $out"
 check "build-bot-maps: an empty memo folder: write-only" test "$(memo_line)" = "SRP_GRID_MEMO=write-only SRP_GRID_MEMO_DIR=$T/bm-memo"
 check "build-bot-maps says the memo's mode" has "$out" "the grids' job memo: write-only (the folder is empty"
 check "build-bot-maps lists the built file" grep -q "^mapdata/built/grid-level_09_day_2.bin"$'\t' "$T/bm-list.tsv"
+check "build-bot-maps keeps the versioned project folder" grep -qxF 'grid of v011w_level_03_evn/evening_4' "$T/bm-data/mapdata/built/grid-v011w_level_03_evn_evening_4.bin"
 sleep 1 # the second moves the first's mapdata/built aside, by the second
 out=$(build_bot_maps) || fail "build-bot-maps again: $out"
 check "build-bot-maps: a filled memo folder: verify=0.02" test "$(memo_line)" = "SRP_GRID_MEMO=verify=0.02 SRP_GRID_MEMO_DIR=$T/bm-memo"

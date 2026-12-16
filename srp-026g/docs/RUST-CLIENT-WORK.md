@@ -3,6 +3,16 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Vostok v0.11 bot choices
+
+Level 33 adds six independent bot projects and nine choices in the
+existing status format. The revision 98 game database test found 81
+choices and four complete public ballots. Removing the rain Batteries
+file left 79 choices, excluding just rain Batteries and rain Blackout.
+The Ruffle `ffa-ui` check scrolled to rain on Vostok v0.11 in the
+27-row Team Deathmatch list. The wider lobby check still has three
+preset assertions expecting level 5. No native playtest or release.
+
 ## 2026-12-16 — Bot weather exceptions
 
 Extended `feat/bot-map-reuse` after `f012ad8614` to 72 choices on the same

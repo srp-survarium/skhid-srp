@@ -751,12 +751,17 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
             assert!(map.is_playable(), "{} is not playable", map.id);
-            let source = maps::find(map.level, maps::weather::DAY, map.mode).unwrap();
+            let weather = if map.level == 33 {
+                map.weather
+            } else {
+                maps::weather::DAY
+            };
+            let source = maps::find(map.level, weather, map.mode).unwrap();
             assert_eq!(bot_project(map), source.project);
             assert_eq!(map.id, MAPS[n]);
             assert!(bots_play(map.mode), "{} is mode {:?}", map.id, map.mode);
             assert!(
-                (1..=8).contains(&map.level),
+                matches!(map.level, 1..=8 | 33),
                 "{} is level {}",
                 map.id,
                 map.level
@@ -768,9 +773,10 @@ mod tests {
                 assert_eq!(map.project, twin.project);
             }
         }
-        assert_eq!(seen.len(), 72);
         assert!(seen.len() <= survarium::v026g::lobby::PVB_MAP_ROWS);
-        for level in 1..=8 {
+        let vostok = maps::find(33, maps::weather::DAY, maps::GameMode::Batteries);
+        assert_eq!(seen.len(), if vostok.is_some() { 81 } else { 72 });
+        for level in (1..=8).chain(vostok.map(|map| map.level)) {
             for mode in [maps::GameMode::Batteries, maps::GameMode::TeamDeathmatch, maps::GameMode::Blackout] {
                 let rain = if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN };
                 for weather in [maps::weather::DAY, maps::weather::EVENING, rain] {
@@ -782,8 +788,7 @@ mod tests {
             assert!(!MAPS.contains(&MapId::new(london)));
         }
         for map in maps::all() {
-            if map.level == 9
-                || map.level == 88
+            if matches!(map.level, 9 | 13 | 88)
                 || matches!(
                     map.mode,
                     maps::GameMode::TimedBatteries
@@ -847,18 +852,18 @@ mod tests {
         assert_eq!(differences, expected, "review the changed projects before sharing their bot files");
     }
 
-    /// The sixteen original files also cover all equivalent projects.
+    /// Only the independent projects need files.
     #[test]
     fn the_bots_play_their_modes_maps_with_a_file() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let with_file: Vec<&MapMode> = maps::playable()
-            .filter(|map| map.mode != maps::GameMode::Blackout && map.weather == maps::weather::DAY)
-            .collect();
-        for map in &with_file {
-            std::fs::write(dir.join(mapdata::format::file_name(map.project)), b"").unwrap();
+        for source in session::v026g::pvb::bot_projects() {
+            std::fs::write(dir.join(mapdata::format::file_name(source)), b"").unwrap();
         }
         let found = bot_maps(maps::playable(), &dir);
+        let other = maps::playable().find(|map| !MAPS.contains(&map.id)).unwrap();
+        std::fs::write(dir.join(mapdata::format::file_name(other.project)), b"").unwrap();
+        assert_eq!(bot_maps(maps::playable(), &dir), found);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, MAPS.as_slice());
         // Other layouts remain unavailable even if a file exists.
@@ -882,7 +887,7 @@ mod tests {
         assert!(!free_for_all.is_empty());
         assert!(free_for_all.iter().all(|id| !found.contains(id)));
         let blackout = of(maps::GameMode::Blackout);
-        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), 24);
+        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), found.len() / 3);
         assert!(blackout.iter().all(|id| found.contains(id) == MAPS.contains(id)));
     }
 
