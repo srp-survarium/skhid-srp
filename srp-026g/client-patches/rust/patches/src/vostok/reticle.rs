@@ -33,12 +33,14 @@ use core::cell::UnsafeCell;
 use core::ffi::CStr;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use weapon_modules::Affine;
+use weapon_modules::{Affine, DictId};
+use weapon_pickup::WeaponSlot;
 use weapon_pickup::reticle::Sight;
 
 use super::attachments::{self, WeaponId};
 use super::carry_runtime::Scene;
 use super::context::Context;
+use super::inventory::KitSlots;
 use super::resources::{self, KeptModel, QueryCallback};
 use super::world::{floats, read};
 use super::{Lock, Thread};
@@ -74,6 +76,99 @@ pub struct Emitter(raw::RenderMaterialParameter);
 // SAFETY: the handle of a room kept for the process (EMISSION), never read
 // through by us after its registration.
 unsafe impl Send for Emitter {}
+
+/// The pixel shader reuses the previous constants when its table hasn't
+/// changed (0x3DAFB5). Keep the override local to this one surface, including
+/// the world pass used for the lobby character and the workbench.
+pub fn draw_appended(ctx: &Context<'_>) -> Option<()> {
+    use raw::site::forward_appended as site;
+
+    // SAFETY: render_forward_models holds this entry and its material while
+    // drawing it. The material contains a 260-byte inline name at +114h.
+    let (entry, name) = unsafe {
+        let entry = site::entry(ctx)?;
+        (entry, super::ui::c_string(entry.effects()?.material_name(), 260)?)
+    };
+    if name.to_bytes() != b"weapons/reticles_069/reticle" {
+        return None;
+    }
+    // SAFETY: the render thread owns the entry's parameter vector. The
+    // pattern has only the float4 set by emit. Before its command arrives
+    // the vector may still be empty, in which case leave the draw alone.
+    let host = unsafe {
+        let param = entry.first()?;
+        let bytes = entry.end()?.address().checked_sub(param.address())?;
+        if bytes as usize != raw::MaterialOverride::SIZE || read(param.bytes()) != 16 {
+            return None;
+        }
+        param.host()?
+    };
+    // SAFETY: these are the arguments at 0x1AB534..0x1AB550. The selected
+    // effect, surface and stage stay live for the complete forward draw.
+    let (effect, surface, stage) = unsafe {
+        (site::effect(ctx)?, site::surface(ctx)?, site::frame(ctx)?.stage()?)
+    };
+    // SAFETY: select the same technique as 0x1AB534. Its pass establishes
+    // the host's slot and offset, so the snapshot must come after this call.
+    unsafe {
+        effect.technique().write(0);
+        raw::engine_apply_effect_pass(Some(effect));
+    }
+    // SAFETY: the stage retains the bound table through render_forward_model.
+    // Only apply a colour when the whole float4 is bound and can be restored.
+    let saved = unsafe { SavedEmission::capture(host) };
+    if saved.is_some() {
+        // SAFETY: the live entry's sole parameter writes the saved float4.
+        unsafe { raw::engine_apply_parameters(Some(entry)) };
+    }
+    // SAFETY: this is the original surface and stage. The selected effect
+    // adds black if no colour was bound.
+    unsafe { raw::engine_render_forward_model(Some(surface), Some(stage)) };
+    if let Some(saved) = saved {
+        // SAFETY: the draw consumed the override. Use set_memory so the
+        // next draw also sees the change through patch 134's upload cache.
+        unsafe {
+            raw::engine_set_constant_memory(saved.value.as_ptr(), 16, saved.offset, Some(saved.buffer));
+        }
+    }
+    Some(())
+}
+
+struct SavedEmission {
+    buffer: raw::ShaderConstantBuffer,
+    offset: u32,
+    value: [u8; 16],
+}
+
+impl SavedEmission {
+    /// # Safety
+    /// Called on the render thread with the live host of the active pass.
+    unsafe fn capture(host: raw::ConstantHost) -> Option<Self> {
+        // SAFETY: use the same pixel binding as apply_parameter (0x159AD0).
+        // The handler sets its count from the bound buffer vector (0x3D6847).
+        let (buffer, offset) = unsafe {
+            let table = raw::image::backend_global().backend()?.pixel_constants()?;
+            let first = table.buffers()?;
+            let bytes = table.buffers_end()?.address().checked_sub(first.address())?;
+            let slot = usize::from(read(host.pixel_slot()));
+            if slot >= bytes as usize / raw::ConstantBufferSlot::SIZE || read(host.pixel_bytes()) != 16 {
+                return None;
+            }
+            let buffer = first.at(slot).buffer()?;
+            (buffer, u32::from(read(host.pixel_offset())))
+        };
+        // SAFETY: the table retains this buffer and its CPU copy. The offset
+        // is a widened u16. Check the entire value before copying any bytes.
+        let value = unsafe {
+            let shadow = buffer.shadow();
+            if shadow.is_null() || offset + 16 > read(buffer.bytes()) {
+                return None;
+            }
+            shadow.add(offset as usize).cast::<[u8; 16]>().read_unaligned()
+        };
+        Some(Self { buffer, offset, value })
+    }
+}
 
 /// Each mount can be visible at the hip or while aiming. A render list can
 /// still contain the last one during a change. Publish the submitted model
@@ -188,16 +283,19 @@ impl<'t> DrawnGun<'t> {
         unsafe { self.weapon.user().is_some_and(|user| read(user.local()) != 0) }
     }
 
-    pub fn profile_item(&self, gun: u16) -> Option<(u32, super::upgrades::Records)> {
-        // SAFETY: the live weapon and its user at draw. Each occupied
-        // weapon slot holds its weapon's inventory item subobject.
-        let (user, slot) = unsafe {
-            let user = self.weapon.user()?;
-            let slots = user.inventory()?.slots();
-            let slot = [7, 10].into_iter().find(|&at| slots.at(at).item() == Some(self.weapon.item()))?;
-            (user, slot)
-        };
-        super::world::Player::of(self.ctx, Some(user))?.profile_item(slot, gun)
+    /// An own camouflage changes the model key (srp_gun). The inventory
+    /// entry still names the base weapon, just as the profile does.
+    pub fn inventory_gun(&self) -> Option<DictId> {
+        // SAFETY: the live weapon owns its item and the dictionary outlives the draw.
+        unsafe { DictId::new(read(self.weapon.item().entry()?.dict_id())) }
+    }
+
+    pub fn profile_item(&self) -> Option<(u32, super::upgrades::Records)> {
+        // SAFETY: at draw the weapon owns its item and retains its user, if any.
+        let (user, item) = unsafe { (self.weapon.user()?, self.weapon.item()) };
+        let slots = KitSlots::of_player(user, self.thread())?;
+        let slot = [WeaponSlot::First, WeaponSlot::Second].into_iter().find(|s| slots.item(s.slot()) == Some(item))?;
+        super::world::Player::of(self.ctx, Some(user))?.profile_item(slot, self.inventory_gun()?)
     }
 
     /// Mirror the attachment draw's scene membership and projection.
@@ -437,11 +535,14 @@ impl super::world::Player<'_> {
         (team <= 1).then_some(team)
     }
 
-    pub fn fitted_profile(&self, slot: weapon_pickup::WeaponSlot, gun: u16) -> Option<(u32, super::upgrades::Records)> {
-        self.profile_item(usize::from(slot.slot()), gun)
+    pub fn fitted_profile(&self, slot: WeaponSlot) -> Option<(u32, super::upgrades::Records)> {
+        let item = KitSlots::of_player(self.this, self.thread())?.item(slot.slot())?;
+        // SAFETY: the occupied slot retains its item and the dictionary owns the entry.
+        let gun = unsafe { DictId::new(read(item.entry()?.dict_id()))? };
+        self.profile_item(slot, gun)
     }
 
-    fn profile_item(&self, slot: usize, gun: u16) -> Option<(u32, super::upgrades::Records)> {
+    fn profile_item(&self, slot: WeaponSlot, gun: DictId) -> Option<(u32, super::upgrades::Records)> {
         // SAFETY: the user and its retained profile are alive for the hook.
         let (profile, kit) = unsafe { (self.this.profile()?, read(self.this.kit())) };
         // SAFETY: the user's live match profile, at most three kits and
@@ -450,7 +551,7 @@ impl super::world::Player<'_> {
             if kit >= read(profile.kit_count()).min(3) {
                 return None;
             }
-            let word = profile.kit_slots().at(usize::from(kit)).slots().at(slot);
+            let word = profile.kit_slots().at(usize::from(kit)).slots().at(usize::from(slot.slot()));
             let index = usize::from(read(word.item()));
             if index >= usize::from(read(profile.item_count()).min(69)) {
                 return None;
@@ -459,7 +560,7 @@ impl super::world::Player<'_> {
         };
         // SAFETY: this live profile record owns its bounded upgrade vector.
         unsafe {
-            if read(record.dict()) != gun {
+            if read(record.dict()) != gun.get() {
                 return None;
             }
             Some((read(record.id()), super::upgrades::read(record.upgrades())?))

@@ -86,14 +86,24 @@ def profile(run, player, weapon, gun, scope, value, slot=7):
     """The match profile for this slot, with one packed kit and its own item id."""
     inventory, body = run.block(0x200), run.block(0x4634)
     run.u32(player + 0x10C, inventory)
-    run.u32(inventory + 0x10C + slot * 4, weapon + 0x10)
     run.u32(player + 0x6B8, body)
     run.emu.mem_write(player + 0x115, bytes([0]))
     run.emu.mem_write(body + 0x57, bytes([1]))
-    run.emu.mem_write(body + 0x1564, bytes([1]))
-    run.u32(body + 0x98 + slot * 4, 0)
-    item = body + 0x1568
-    run.emu.mem_write(item, struct.pack("<IH", 53, gun))
+    equip(run, player, weapon, gun, scope, value, slot, 0)
+    return body
+
+
+def equip(run, player, weapon, gun, scope, value, slot, index):
+    """The inventory item's dictionary entry is independent of the model's srp_gun."""
+    inventory, body = run.u32(player + 0x10C), run.u32(player + 0x6B8)
+    entry = run.block(0x120)
+    run.u32(weapon + 0x26C, entry)
+    run.u32(entry, gun)
+    run.u32(inventory + 0x10C + slot * 4, weapon + 0x10)
+    run.emu.mem_write(body + 0x1564, bytes([index + 1]))
+    run.u32(body + 0x98 + slot * 4, index)
+    item = body + 0x1568 + 0xB4 * index
+    run.emu.mem_write(item, struct.pack("<IH", 53 + index, gun))
     record = item + 0x6C
     run.emu.mem_write(item + 0x60, struct.pack("<III", record, record + 24, record + 72))
     run.emu.mem_write(record, struct.pack("<IIQB", SCOPE_ITEM, scope, value, 3))
@@ -118,6 +128,71 @@ class Run(S.Run):
         for at in (DISPATCH_DONE, DISPATCH_JUMP, KEY_END, SEND):
             self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at)
         self.surface_instance = 0
+
+    def appended_colours(self, name, colour, start=0x1AB534, slot=1):
+        """Bind an actual PS table, draw a coloured surface, then bind that
+        same table for the next surface. Stub only effect selection and
+        the draw. Starting at 0x1AB53E bypasses the hook for the control."""
+        backend, effect = self.block(0x2B00), self.block(0x5630)
+        frame, stage, surface, ps, host = [self.block(0x80) for _ in range(5)]
+        material, entry, param = self.block(0x300), self.block(0x910), self.block(0x48)
+        table, binding, buffers = self.block(0x320), self.block(0x18), self.block(8)
+        buffer, shadow, default = self.block(0x68), self.block(0x90), self.block(16)
+        self.u32(0x2260490, backend)
+        self.u32(backend + 0x2A34, 1)
+        self.u32(frame + 8, stage)
+        self.emu.mem_write(material + 0x114, name + b"\0")
+        self.u32(entry + 0x90C, material)
+        self.u32(entry, param)
+        self.u32(entry + 4, param if colour is None else param + 0x48)
+        if colour is not None:
+            self.emu.mem_write(param, struct.pack("<4f", *colour))
+        self.u32(param + 0x40, 16)
+        self.u32(param + 0x44, host)
+        self.u32(ps + 8, table)
+        self.u32(table + 4, binding)
+        self.u32(table + 8, binding + 0x18)
+        self.u32(table + 0x310, buffers)
+        self.u32(table + 0x314, buffers + 8)
+        self.u32(buffers + 4, buffer)
+        self.u32(buffer + 0x58, shadow)
+        self.u32(buffer + 0x5C, 64)
+        self.u32(host, default)
+        self.emu.mem_write(default, struct.pack("<4f", *GLASS))
+        self.emu.mem_write(binding, struct.pack("<4H3I", 16, 1, slot, 32, default, 16, host))
+        draws = []
+
+        def pixel_pass(uc, *_):
+            # Tail-call res_xs<ps_data>::apply with the selected program.
+            sp = uc.reg_read(UC_X86_REG_ESP)
+            assert uc.reg_read(UC_X86_REG_EAX) == effect and self.u32(effect + 0x5620) == 0
+            self.u32(sp - 4, self.u32(sp))
+            self.u32(sp, ps)
+            uc.reg_write(UC_X86_REG_ESP, sp - 4)
+            uc.reg_write(UC_X86_REG_EIP, 0x3DAF80)
+
+        def value():
+            return struct.unpack("<4f", self.emu.mem_read(shadow + 32, 16))
+
+        def draw(uc, *_):
+            sp = uc.reg_read(UC_X86_REG_ESP)
+            assert uc.reg_read(UC_X86_REG_EAX) == surface and self.u32(sp + 4) == stage
+            draws.append(value())
+            self.u32(buffer + 0x64, 0)  # consumed by this draw
+            uc.reg_write(UC_X86_REG_EIP, self.u32(sp))
+            uc.reg_write(UC_X86_REG_ESP, sp + 8)
+
+        hooks = [self.emu.hook_add(UC_HOOK_CODE, callback, begin=at, end=at)
+                 for at, callback in [(0x3D7230, pixel_pass), (0x1AB0F0, draw), (0x1AB555, self.stop)]]
+        sp = A.STACK - 0x5000
+        assert self.run(start, (0x1AB555,), sp, ebp=frame, ebx=surface, edi=entry, eax=effect) == 0x1AB555
+        assert self.emu.reg_read(UC_X86_REG_ESP) == sp
+        for hook in hooks:
+            self.emu.hook_del(hook)
+        self.u32(sp, A.STOP)
+        self.u32(sp + 4, ps)
+        assert self.run(0x3DAF80, (A.STOP,), sp) == A.STOP
+        return draws, value(), self.u32(buffer + 0x64)
 
     def post_draws(self, instance):
         """One synthetic foreground list entry and the end of bloom. The
@@ -244,6 +319,9 @@ class Run(S.Run):
         return self.run(A.HIDDEN, (A.HIDDEN_END,), A.STACK - 0x5000, esi=weapon)
 
 
+GLASS = (0.25, 0.5, 0.75, 1.0)
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -260,23 +338,37 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {what}")
 
-    def named(gun, scope):
-        return {"srp_gun": gun, "srp_scope": scope, "srp_muzzle": 0, "srp_grip": 0}
+    def named(gun, scope, muzzle, grip):
+        return {"srp_gun": gun, "srp_scope": scope, "srp_muzzle": muzzle, "srp_grip": grip}
+
+    pattern = b"weapons/reticles_069/reticle"
+    red, green = (2.5, 0., 0., 1.), (0., 4., 0., 1.)
+    draw = Run(built).appended_colours
+    report(draw(pattern, red, start=0x1AB53E) == ([red], red, 0),
+           "control: the original appended pass leaves its red on the next surface sharing the table")
+    for colour in (red, green):
+        report(draw(pattern, colour) == ([colour], GLASS, 1),
+               f"only the reticle sees {colour}, the next surface uploads its own float4")
+    report(draw(b"other/material", red) == ([red], red, 0), "other appended materials still use the native path")
+    report(draw(pattern, None) == ([GLASS], GLASS, 0), "the first draw before the colour arrives keeps the default")
+    zero = (0.,) * 4
+    report(draw(pattern, red, slot=0xFFFF) == ([zero], zero, 0), "no colour write for an unbound host")
 
     natives = 5      # the native requests of check_attachments_026g's config (NATIVE)
 
-    def fitted(data, key):
+    def fitted(data, key, run=None):
         """A weapon cooked with `key` fitted and called back, its optic's aimed model in the scene:
         the run, the weapon, the aimed model's instance."""
-        run = Run(data)
-        run.dictionary_configs(6, table)
+        if run is None:
+            run = Run(data)
+            run.dictionary_configs(6, table)
         case = cases[key]
         weapon, _ = run.weapon(4, [(1, A.translate(0.0, 0.042, -0.636)), (1, A.translate(0.0, 0.07, 0.02)),
                                    (0, A.translate(0.0, 0.08, 0.1))])
-        player = run.block(0x10000)
+        player = run.player
         run.u32(weapon + 8, player)
         run.emu.mem_write(player + 0x116, b"\1")
-        resource, _ = run.config(named(*key[:2]))
+        resource, _ = run.config(named(*key))
         if run.cook(resource, weapon) is None:
             return None
         parts = [run.part() for _ in case["parts"]] if isinstance(case, dict) else []
@@ -400,11 +492,15 @@ def main():
     # clears the player. A foreground weapon here would be a hip view.
     gun = run.u32(run.u32(weapon + 0x1810) + 0x108)
     run.emu.mem_write(gun + 0x114, bytes([0]))
+    # An own paint selects a different body from the inventory item.
+    # The displayed copy and the drawn item still identify the same gun.
+    run.u32(run.u32(weapon + 0x26C), 101)
+    run.emu.mem_write(character + 0x18 + 0x1568 + 4, struct.pack("<H", 101))
     run.shim("on_character", character)
     _, calls, rendered = draw(run, weapon, W1)
     report(any(op == "add" and inst == instance for op, inst, _ in rendered)
            and run.byte(instance + 0x114) == 0,
-           "the character's normal model shows the mark in the lobby world pass")
+           "the character's painted model shows the mark in the lobby world pass")
     run.u32(character + 0xD2B8, 0)
     run.shim("on_character", character)
     _, _, rendered = draw(run, weapon, W1)
@@ -443,6 +539,52 @@ def main():
         stopped, calls, rendered = draw(run, weapon, W1)
         run.query()
         report(calls == [] and run.queries == [], "a scope the table has no lists for: nothing drawn, nothing asked")
+
+    print("one owned collimator on two painted weapons")
+    # Use two sample table rows as the painted bodies. Their render keys
+    # differ from the inventory IDs while the scope item stays the same.
+    run, first, _ = fitted(built, (AK, EOTECH, 0, 0))
+    _, other, _ = fitted(built, (820, EOTECH, 0, 1438), run)
+    world = run.u32(first + 0x180C)
+    run.u32(other + 0x180C, world)
+    run.game = run.u32(world + 0x9C)
+    run.connect(first)
+    body = profile(run, run.player, first, 101, EOTECH, 0xA703000000000000 | AK)
+    equip(run, run.player, other, 102, EOTECH, 0xA703000000000000 | 820, 10, 1)
+    run.dispatch(message([(80, (1, 0, 0, 6)), (SCOPE_ITEM, (0, 1, 1, 9))]))
+    run.u32(run.player + 0x128, first)
+    draw(run, first, W1)
+    run.query()
+    _, mark, _ = run.answer()
+    _, calls, _ = draw(run, first, W1)
+    report(any(c[0] == "set" and c[-1] == (0., intensity(9), 0., 1.) for c in calls),
+           "the painted primary shows the fitted copy's green dot instead of the default red")
+    run.hidden(first)
+    run.u32(run.player + 0x128, other)
+    _, _, rendered = draw(run, other, W2)
+    report(any(op == "add" and inst == mark for op, inst, _ in rendered), "the second slot shows the shared dot")
+    run.key(0x3F, action=0x5F)
+    _, calls, _ = draw(run, other, W2)
+    report(any(c[0] == "set" and c[-1] == (0., intensity(10), 0., 1.) for c in calls),
+           "the shared copy remains editable on the other painted weapon")
+    run.hidden(other)
+    run.u32(run.player + 0x128, first)
+    run.emu.mem_write(body + 0x57, bytes([2]))
+    run.u32(body + 0x98 + 0x704 + 7 * 4, 0)
+    run.emu.mem_write(run.player + 0x115, bytes([1]))
+    _, calls, rendered = draw(run, first, W1)
+    report(not calls and any(op == "add" and inst == mark for op, inst, _ in rendered),
+           "the same copy in the next kit retains the edit through the switch")
+    run.key(0x3F, action=0x5E)
+    _, calls, _ = draw(run, first, W1)
+    report(any(c[0] == "set" and c[-1] == (intensity(10), 0., 0., 1.) for c in calls),
+           "the next kit accepts a colour change and keeps the edited brightness")
+    run.u32(body + 0x98 + 0x704 + 7 * 4, 1)
+    _, calls, _ = draw(run, first, W1)
+    run.key(0x3F, action=0x5E)
+    _, more, _ = draw(run, first, W1)
+    report(any(c[0] == "set" and c[-1] == (intensity(6), 0., 0., 1.) for c in calls) and not more,
+           "a different weapon in the profile slot still cannot select or edit a copy")
 
     print("second sight, temporary input and match exit")
     run = Run(built)

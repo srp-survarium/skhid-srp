@@ -436,6 +436,20 @@ no fade by the view's angle, `constant_transparency` 1 and `constant_emissive_mu
 the model's own pass adds black, the appended copy draws the reticle. `forward_base.ps` has a
 program of that switch set for every vertex input type.
 
+**Atlas resolution.** At `forward.compile_begin` (0x1D910D) patch 396
+selects the game's resident texture settings only when both maps name
+`weapons/reticles_069/collimator_reticles`. The two locals set at
+0x1D8F7B and 0x1D8F8C feed both calls to `set_texture` (0x1D950D and
+0x1D95E8). The ordinary streamed request starts with five mips. On this
+ten-level atlas that leaves a 64×64 image until finer levels arrive.
+The resident request asks for all levels up front, about 5.33 MiB of
+BC3 data for the shared 2048×2048 atlas at full quality. Normal filtering
+and the renderer's quality settings still apply.
+
+`tools/check forward-effects` checks both texture requests and runs
+the DDS mip range calculation at 0x3E17D0 on a matching header. It
+does not simulate asynchronous loads or GPU sampling.
+
 **Brightness** uses a quarter stop per step on the reticle material. The multiplier is
 `2.5 × 2^((level − 6) / 4)`. Level 6 matches the old minimum of 2.5. Levels 0 and
 10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.
@@ -460,7 +474,25 @@ retires its submitted instance. Both leave at `attachments.hidden`, `.culled`,
 patterns on demand on the game thread (`game.tick`) and keeps them for the
 process. Each material is appended once and updated only when its emission changes.
 
+**Colour during a draw.** The pixel shader skips assigning constants if
+the next surface uses the same table (0x3DAFB5). The original appended pass
+leaves its override in the shared buffer. At `forward.appended` (0x1AB534)
+the custom pattern now applies its effect, saves the bound float4, applies
+the override and draws once. It restores those 16 bytes with the engine's
+`set_memory` so patch 134 schedules the next upload. The saved value lives
+only on the render thread's stack. This covers the character, workbench
+and first-person views. Other materials follow the original loop.
+
 ### Sharing a mark during a match
+
+A weapon-specific paint can supply its own `srp_gun` for the displayed
+body. That key selects the attachment transform. To find the fitted scope
+on a spawned weapon, match the slot's inventory entry against the active
+kit's profile record. First-person drawing also checks that the slot holds
+the drawn item. Publishing uses the same profile check. The lobby character
+checks the inventory entry when present and falls back to the model key
+for previews without one. A shared scope item keeps one choice across
+slots and kits. A mismatched profile record gives no edit target.
 
 The lobby connection carries the change in order with the player's other messages.
 `46 0E` carries a little-endian u32 static match ID, then a 12-byte mark.
@@ -501,6 +533,10 @@ Both `match_recovery.close` and `lobby_menu.activated` clear all overrides. The 
 always reads the saved choice. Only a lobby edit sends `46 05`.
 
 - `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
+  A shared pixel table reproduces colour carryover on the original path.
+  The patched draw keeps red and green on the pattern, restores the
+  previous surface value and flags it for upload. The test stubs the
+  draw itself and exercises the game's table binding and parameter writes.
   It checks the held model, material, frame, removal, editing at the hip,
   the transition to the raised view, key presses during loading,
   no persistent save on a match key, an inventory refresh and both ways to clear the edits.

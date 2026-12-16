@@ -3,6 +3,63 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Reticle texture on first use
+
+The reported blurry cross cleared after cycling through the patterns
+back to the same one. All use [one atlas](notes/reticle-choice.md#the-drawing-as-built-srp).
+Patch 396 now uses forward_default's resident texture settings for that
+material. A low initial resolution could explain the symptom. The game
+log does not record which mips were resident in the pictured frame.
+
+`tools/check forward-effects` first showed both samplers requesting five
+mips (`7a68766603f1`). The fixed build passed (`3853f4ed06bd`). The game's
+DDS selector with zero quality bias returned 64×64 at five mips and
+2048×2048 at ten. Mixed textures and a similar name kept the original
+requests. `tools/check reticle` passed (`fc70ac9b5598`).
+`tools/check patches-crate` passed Clippy and 974 tests with five ignored
+(`b92a1b35ace3`, uncached because the Python check changed during the run).
+
+Local executable built. No GPU or in-game verification and no release.
+Check the cross on the first draw after entering a match, then cycle
+back to it and compare at the same size and brightness.
+
+## 2026-12-16 — Reticle settings on painted weapons
+
+Some weapon paints change `srp_gun` while the profile still names the base
+weapon. Using the model key for the profile check lost the fitted scope
+and its input target. The [drawing code](notes/reticle-choice.md#sharing-a-mark-during-a-match)
+now checks the inventory entry for the lobby character, first-person draw
+and publishing a spawned weapon's marks. Placement still uses the model.
+
+The new Unicorn case initially failed the saved colour and both edit
+checks (`tools/check reticle`, `16b1d3c95791`). The fixed build passed
+(`63b911fbbbd4`), including slot and kit switches, a painted lobby model
+and a mismatched profile record. `tools/check patches-crate`
+(`217370538186`) passed Clippy and 974 tests with five ignored.
+
+Local only. Verify a shared collimator on two painted weapons in a match.
+The separate report of a blurry mark clearing after cycling patterns
+still needs a rendering reproduction.
+
+## 2026-12-16 — Reticle colour on later surfaces
+
+The revision 99 screenshots show red cabinet panels and window glass.
+The [drawing notes](notes/reticle-choice.md#the-drawing-as-built-srp)
+describe how patch 396 now limits its emission override to one draw.
+
+`tools/check reticle` (`87677f811b66`) exercised the game's pixel table
+assignment, appended material and constant buffer writes in Unicorn.
+The original path left red in a shared table for the next surface.
+The local build restored the previous value for red and green and marked
+it for upload. Other materials, a pending parameter and an unbound host
+also passed. Effect selection and GPU drawing were stubbed.
+`tools/check patches-crate` (`65e117d97acb`) passed Clippy and 974 tests
+with five ignored.
+
+Local only. The two pictured surfaces have not been traced in a running
+lobby. Check both panels and window glass with a visible custom pattern,
+change the colour and verify the sight still shows it.
+
 ## 2026-12-16 — Offline launch and sign-in
 
 The launcher shows progress on its download line. The updater sets

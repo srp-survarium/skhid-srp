@@ -1772,6 +1772,7 @@ va	status	ref_021d	name
 0x003e0c30	reviewed	0x00280c81	vostok::render::effect_cook::delete_resource
 0x003e1580	reviewed	0x0028119c	vostok::render::texture_cook_wrapper::translate_query
 0x003e1640	reviewed	0x00281210	vostok::render::texture_cook_wrapper::on_fs_iterators_ready_converted
+0x003e17d0	observed		vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]
 0x003e19f0	reviewed	0x0028149b	vostok::render::texture_cook_wrapper::on_dds_header_ready
 0x003e1d70	reviewed	0x0028169b	vostok::render::texture_cook_wrapper::query_converted_texture_mip
 0x003e1f90	reviewed	0x0028188a	vostok::render::texture_cook_wrapper::query_converted_texture
@@ -3152,3 +3153,6 @@ va	status	ref_021d	name
 0x00274a00	reviewed		survarium::lobby_client::on_message_received
 0x00511710	observed		Scaleform::GFx::Movie::CreateArray
 0x00798340	observed		Scaleform::GFx::AS3ValueObjectInterface::SetElement
+0x00159350	observed		vostok::render::appended_material::apply_parameters [descriptive]
+0x00159ad0	observed		vostok::render::appended_material::apply_parameter [descriptive]
+0x003d6830	observed		vostok::render::constants_handler<1>::assign

@@ -1651,6 +1651,22 @@ vostok::render::environment_probe	diffuse_multiplier	0x328	f32	a render environm
 vostok::render::stage_lights	context	0x4	ptr<vostok::render::renderer_context>	stage_lights' renderer context (its constructor 0x18EE40 stores EAX there before any call)
 vostok::render::particle_lighting_frame	probe	-0x24	ptr<vostok::render::environment_probe>	stage_lights::accumulate_particle_lighting's (0x1961B0) EBP frame: the probe whose volume holds the batch, else the last of the world's list, or 0 (tested 0x197578 and 0x197E4B, whose no-probe ways zero probe_parameters0..3)
 vostok::shared_string	references	0x0	u32	a shared string's reference count: the game drops a holder's with lock xadd [string],-1 and destroys it (0xE0AE0) at 0 (stage_lights' constructor 0x190140..0x190158)
+vostok::render::appended_material	first	0x0	ptr<vostok::render::material_override>	first parameter applied by 0x159350
+vostok::render::appended_material	end	0x4	ptr<vostok::render::material_override>	one past its last parameter
+vostok::render::appended_material	effects	0x90C	ptr<vostok::render::material_effects_instance>	the material whose effect 0x1AB4E8 selects
+vostok::render::material_override	bytes	0x40	u32	size of the stored parameter (0x159362)
+vostok::render::material_override	host	0x44	ptr<vostok::render::constant_host>	pixel constant written by 0x159AD0
+vostok::render::material_override	size	0x48	size	stride at 0x1593B0
+vostok::render::constant_host	pixel_bytes	0x10	u8	low byte of the pixel constant type (0x159AEB)
+vostok::render::constant_host	pixel_slot	0x14	u16	buffer slot, FFFFh if unbound (0x159AD0)
+vostok::render::constant_host	pixel_offset	0x16	u16	byte offset in the buffer (0x159AF0)
+vostok::render::backend	pixel_constants	0x16E4	ptr<vostok::render::shader_constant_table>	pixel constant table held by the backend (0x3DAFB5)
+vostok::render::shader_constant_table	buffers	0x310	ptr<vostok::render::constant_buffer_slot>	first of the table's buffer pointers (0x159AE2)
+vostok::render::shader_constant_table	buffers_end	0x314	ptr<vostok::render::constant_buffer_slot>	one past the bound buffer pointers (0x3D6847)
+vostok::render::constant_buffer_slot	buffer	0x0	ptr<vostok::render::shader_constant_buffer>	bound constant buffer
+vostok::render::constant_buffer_slot	size	0x4	size	one pointer per slot (0x159AE8)
+vostok::render::shader_constant_buffer	shadow	0x58	ptr<u8>	CPU copy read by update (0x3DDFD0)
+vostok::render::shader_constant_buffer	bytes	0x5C	u32	size in bytes used by set_memory (0x11B5A0)
 vostok::render::constant_host	bound_program	0x28	u32	a constant host's program stamp: set_ps_constant (0x132A90) writes only while it equals the backend's +2A3Ch (the host is in the bound program)
 vostok::render::stage_pre_rain	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage_pre_rain::execute 0x17CA61)
 vostok::render::stage_pre_rain	wet_effect	0x18	u32	its effect_wet_surface (a res_effect, kept as the address res_effect::apply takes in EAX): create_effect<effect_wet_surface> (0x17CC90) from the ctor (0x17BC2F); execute applies technique 2 (copy, 0x17CB35) and 0 (wet, 0x17CB90)
@@ -1670,6 +1686,8 @@ vostok::render::water_compile_frame	config	0xC	ptr<vostok::engine_cfg>	effect_fs
 vostok::render::shader_configuration	switches_0d	0xD	u8	the configuration's byte 0Dh as fill_shader_configuration_macros (0x3C9B80) reads it: bit 0 CONFIG_USE_FUZZINESS (0x3C9F8D), 1..2 CONFIG_TERRAIN_BLEND_MODE, 3 CONFIG_USE_SOFT_EDGES (0x3C9FC0), 4 CONFIG_USE_THICKNESS_MAP, 5 CONFIG_USE_SUBSURFACE_SCATTERING_MASK_MAP, 6 CONFIG_USE_OLTA (0x3CA025), 7 CONFIG_USE_DISPLACEMENT (0x3CA00B); 0.44a5's forward_default sets 0, 6 and 7 from apply_distortion_to_emissive_only, use_ttransparency_dxt1 and use_uv_tiling (0x4BCBA8, 0x4BCA68, 0x4BCC80)
 vostok::render::forward_begin_frame	configuration	0x0	ptr<vostok::render::shader_configuration>	effect_fstage_default_materials::compile's pushes for compile_begin (0x1CD0B0) at 0x1D910D: +0 the 16-byte shader configuration (compile_begin's fourth argument, the compile's [esp+50h]; pushed at 0x1D9104)
 vostok::render::forward_begin_frame	tree	0x4	ptr<vostok::engine_cfg>	its +4: the material's merged config tree (compile_begin's fifth argument, EBX, pushed at 0x1D90FF)
+vostok::render::forward_begin_frame	stream_maps	0x20	u8	forward_default's local at esp+14h before the three pushes, set at 0x1D8F7B and passed to set_texture for the emissive and transparency maps at 0x1D950D and 0x1D95E8
+vostok::render::forward_begin_frame	map_mips	0x34	u32	same compile's local at esp+28h before the pushes, set at 0x1D8F8C to five streamed mips or all (FFFFFFFFh) and passed to both set_texture calls
 vostok::render::particle_lighting_begin_frame	tree	0x0	ptr<vostok::engine_cfg>	effect_offscreen_particle_lighting_materials::compile's pushes for compile_begin (0x1CD0B0) at 0x1DB34B: +0 the material's merged config tree (compile_begin's fifth argument, ESI, pushed at 0x1DB346)
 vostok::render::particle_lighting_begin_frame	configuration	0x48	obj<vostok::render::shader_configuration>	its +48h: the 16-byte shader configuration, the compile's local [esp+40h] (zeroed 0x1DB184..0x1DB197), whose address it pushes next (lea eax,[esp+48h] / push eax)
 vostok::render::gstage_compile_frame	compiler	0x8	ptr<vostok::render::effect_compiler>	effect_gstage_default_materials::compile's (0x1DDD50) EBP frame: its first argument, the effect compiler (every set_constant and set_texture of the compile is given [ebp+8], e.g. t_height_map's at 0x1DFF9C)
