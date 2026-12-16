@@ -108,6 +108,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `worth.rs`: what a seen enemy is worth shooting first, beyond how near he is.
 - `research_plan.rs`: Research's team plan over the units (which units the team's Captures go for, and how many bots each), scored by the points each plan is expected to earn from what the HUD shows; made by the commander (`commander/research_plan.rs`), kept in `TeamOrders::research`, read by `plays::capture`.
 - `unit_answers.rs`: Research's answers to the attacks on the team's units (whether the team answers an attack, one draw an attack; each answerer's notice delay; the nearest that can be there before the unit falls), from the team's belief of its units (`know/units.rs`, `UnitBelief::attack`); made by the commander (`commander/unit_answers.rs`), kept in `TeamOrders::answers`, read by `plays::contest`.
+- `unit_guards.rs`: Research's guards of the team's units (the bots its plan and its answers leave, at most so many a unit, the middle unit first, a unit's guards keeping it); made by the commander after the answers (`commander/unit_guards.rs`), kept in `TeamOrders::guards`, read by `plays::unit_guard`.
 
 ### Hands and legs: motor, reflex, unstick
 

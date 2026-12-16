@@ -96,7 +96,7 @@ impl BehindHolds {
             | PlayKind::Sneak | PlayKind::Flank | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::PairUp
             | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt
             | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy | PlayKind::Resupply | PlayKind::Breach
-            | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest => None,
+            | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest | PlayKind::UnitGuard => None,
         }
     }
 }

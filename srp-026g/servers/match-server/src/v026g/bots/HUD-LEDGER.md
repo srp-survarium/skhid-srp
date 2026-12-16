@@ -129,6 +129,9 @@ Never how many enemies are inside, nor who.
   it (one draw an attack), each answerer's notice delay, and who can be there before the timer runs out
   (`TeamOrders::answers`) → `plays::contest` (`plays/contest.rs`): the timer under the unit, to step inside at its end;
   the attack's end, to end.
+- `TeamKnowledge::units` → `unit_guards::guards` (`unit_guards.rs`, by the commander, `commander/unit_guards.rs`): our
+  units and whether one is under attack (`TeamOrders::guards`) → `plays::unit_guard` (`plays/unit_guard.rs`): the unit's
+  owner and ring (lost; below full, to restore), the attack and its timer (to step inside at its end).
 
 ## Open: reads of enemy truth no HUD gives
 

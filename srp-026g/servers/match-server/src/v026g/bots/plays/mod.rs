@@ -57,6 +57,7 @@ mod sneak;
 mod station;
 mod trade;
 mod trap_spot;
+pub(super) mod unit_guard;
 pub(super) mod zone_take;
 
 use std::borrow::Cow;
@@ -222,6 +223,8 @@ plays! {
     Capture(capture, slot),
     /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
     Contest(contest),
+    /// Research: guard one of our units from a covered watch spot, restoring it below full and defending it in an attack.
+    UnitGuard(unit_guard),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -1937,7 +1940,8 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
-        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest, _) => None,
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
+        | PlayKind::UnitGuard, _) => None,
     }
 }
 

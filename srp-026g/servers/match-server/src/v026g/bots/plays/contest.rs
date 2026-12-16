@@ -94,7 +94,7 @@ pub(crate) enum State {
 }
 
 /// Of the unit's stands of no price, the nearest usable now.
-fn stand(cx: &Ctx, spot: &crate::v026g::bots::unit_spots::UnitSpot) -> Option<Floor> {
+pub(super) fn stand(cx: &Ctx, spot: &crate::v026g::bots::unit_spots::UnitSpot) -> Option<Floor> {
     capture::nearest_usable(cx, spot.stands.iter().map(|s| (s.node, s.at, s.ground))).map(|(node, at, ground)| Floor { node, at, ground })
 }
 
@@ -159,7 +159,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
 
 /// To its stand and on it, looking the way an enemy comes; inside the unit (`inside`: its index, by its team's HUD), leashed
 /// to it as a capturer is.
-fn inside(stand: Floor, inside: Option<u8>, station: mapdata::Vec3, cx: &Ctx) -> Step {
+pub(super) fn inside(stand: Floor, inside: Option<u8>, station: mapdata::Vec3, cx: &Ctx) -> Step {
     let look = Look::At(capture::watch_point(cx, station, stand.at));
     let intent = if cx.me.feet.distance_xz(stand.at) > OFF_STAND_M {
         Intent::to(stand.at, cx.pace_toward(stand.at)).within(ON_STAND_M * 0.8).looking(look)

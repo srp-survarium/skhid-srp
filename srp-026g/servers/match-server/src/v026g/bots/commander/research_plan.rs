@@ -31,7 +31,7 @@ fn stations_of(map: &ErrandMap, shown: &UnitsShown, payers: &[Payer]) -> Vec<Sta
 }
 
 /// The middle of `side`'s spawns on the ground: what every player knows of a map. None with no side or no spawn.
-fn home_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<Vec3> {
+pub(super) fn home_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<Vec3> {
     let side = side?;
     let spawns: Vec<Vec3> = map.spawns.iter().filter(|spawn| spawn.team == side).map(|spawn| spawn.position).collect();
     let n = spawns.len() as f32;

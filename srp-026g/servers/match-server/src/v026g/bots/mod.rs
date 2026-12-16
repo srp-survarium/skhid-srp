@@ -142,6 +142,7 @@ mod trap_react;
 pub mod traps;
 pub mod tuning;
 mod unit_answers;
+mod unit_guards;
 // Research's units on the map: stands and watch spots, made at the map's load (`unit_spots.rs`).
 pub mod unit_spots;
 mod unreachable;

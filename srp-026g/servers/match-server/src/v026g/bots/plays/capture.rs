@@ -109,7 +109,7 @@ pub(super) fn unit<'a>(cx: &'a Ctx, target: TargetRef) -> Option<(usize, &'a Uni
 }
 
 /// Whether `unit` is ours and below full: an enemy drained it, or a restore has not filled it yet (the HUD's ring of ours).
-fn ours_below_full(unit: &UnitShown, mine: u8) -> bool {
+pub(super) fn ours_below_full(unit: &UnitShown, mine: u8) -> bool {
     unit.owner == Some(mine) && unit.ring.is_some_and(|ring| ring.team == mine && ring.permille < 1000)
 }
 
@@ -119,7 +119,7 @@ fn ours_and_full(unit: &UnitShown, mine: u8) -> bool {
 }
 
 /// Whether the team knows an enemy near `station` (its tracks).
-fn enemies_near(cx: &Ctx, station: Vec3) -> bool {
+pub(super) fn enemies_near(cx: &Ctx, station: Vec3) -> bool {
     let near = cx.num(n::ENEMY_NEAR_M);
     cx.threats().iter().any(|track| track.at.distance_xz(station) < near)
 }
@@ -385,7 +385,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
 /// On its stand: crouched while our ring runs there, looking the way an enemy comes; pushed off it, back onto it. Inside
 /// (`inside`: the unit's index, by its team's HUD) with our ring running, a capturer: leashed to the unit, its reflex's
 /// cover and legs keep it on the unit's stands.
-fn hold(stand: Floor, unit: &UnitShown, inside: Option<u8>, station: Vec3, cx: &Ctx) -> Step {
+pub(super) fn hold(stand: Floor, unit: &UnitShown, inside: Option<u8>, station: Vec3, cx: &Ctx) -> Step {
     let look = Look::At(watch_point(cx, station, stand.at));
     let intent = if cx.me.feet.distance_xz(stand.at) > OFF_STAND_M {
         Intent::to(stand.at, cx.pace_toward(stand.at)).within(ON_STAND_M * 0.8).looking(look)
