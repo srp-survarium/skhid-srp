@@ -152,12 +152,12 @@ fn a_timed_batteries_match_takes_server_bots_on_its_offered_maps() {
     assert_eq!(registry.formed(ticket.match_id).unwrap().played.mode(), GameMode::TimedBatteries);
 }
 
-/// The server's bots play only the 24 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
-/// Batteries, Timed Batteries and Team Deathmatch, day) in both PvB and private bot rooms: an unoffered
+/// The server's bots play only the offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
+/// Batteries, Timed Batteries, Team Deathmatch and Research, day) in both PvB and private bot rooms: an unoffered
 /// Batteries/TDM map (evening/rain or another level) is refused with server bots and allowed
 /// for players alone.
 #[test]
-fn server_bots_only_play_the_24_supported_pvb_maps() {
+fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
     use session::v026g::pvb::MAPS;
 
