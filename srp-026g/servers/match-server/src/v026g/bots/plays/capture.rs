@@ -753,6 +753,34 @@ mod tests {
                     continue;
                 }
                 priced += 1;
+                // The zones over its stands: their hit, curve and shapes, and the intensity at each stand (the hit curve
+                // at the feet's normalised distance, `Hazard::intensity_at`), which the stand's price is weighed by.
+                let mut zones: Vec<&str> = Vec::new();
+                for stand in &unit.stands {
+                    for zone in tactics.hazards.zones_at(stand.node) {
+                        if !zones.contains(&zone.name.as_str()) {
+                            zones.push(&zone.name);
+                            eprintln!("  zone {} ({}): {:?}; shapes {:?}", zone.name, zone.damage_type, zone.damage, zone.shapes);
+                        }
+                    }
+                }
+                let mut intensity: Vec<f32> = unit
+                    .stands
+                    .iter()
+                    .map(|stand| tactics.hazards.zones_at(stand.node).map(|zone| zone.intensity_at(stand.at)).fold(0.0, f32::max))
+                    .collect();
+                intensity.sort_by(f32::total_cmp);
+                let at = |q: f32| intensity[((intensity.len() - 1) as f32 * q) as usize];
+                eprintln!(
+                    "  {} stands' intensity: min {:.2} p25 {:.2} p50 {:.2} p75 {:.2} max {:.2}; under 1: {}",
+                    intensity.len(),
+                    at(0.0),
+                    at(0.25),
+                    at(0.5),
+                    at(0.75),
+                    at(1.0),
+                    intensity.iter().filter(|&&v| v < 1.0).count()
+                );
                 for &side in &sides {
                     for (tier, role, k, modifiers, armour) in &kits {
                         let budget = Budget::of_bot(1.0, Some(Pools::FULL), armour);
