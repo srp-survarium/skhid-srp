@@ -27,12 +27,14 @@ leaves the first one fitted. Each owned collimator shows its own mark above the 
 bottom right. The fitted slots and the floating weapon card show the corresponding marks.
 
 The owner confirmed both lobby and in-match editing on 2026-12-15. While aiming in first person,
-use the following defaults. All six actions are in **Settings → Controls** under the
-sight switch. The hints follow the applied bindings, including unbound actions.
+pattern, size and colour each wrap after their last option. Brightness uses the same
+scale as the lobby slider and stops at either end. Rebind all five keys in
+**Settings → Controls** under the sight switch. The editor shows the applied bindings,
+including unbound actions.
 
-| Setting | Keys | Behaviour |
+| Setting | Default key | Behaviour |
 |---|---|---|
-| Pattern | Page Up / Page Down | Next / previous in the scope's list |
+| Pattern | Page Up | Cycle through the scope's patterns |
 | Size | End | Cycle 100%, 80%, 60%, 40% |
 | Colour | Home | Cycle the scope's colours |
 | Brightness | Insert / Delete | Raise / lower by one, limited to 0–10, default 6 |
@@ -421,8 +423,8 @@ with its material appended once; the emission is set when it changes.
 
 ### In-match changes and checks
 
-The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the six
-bound actions (5Ch through 61h). They use the game's controls and binding tables
+The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the five
+bound actions (5Ch through 60h). They use the game's controls and binding tables
 and have no simulation bits. Patch 212 expands the action placeholders in the editor
 and refreshes them on a binding change. Holds, releases and unrelated keys do nothing.
 It requires a live match, a connected lobby and an alive, inserted local player. The last

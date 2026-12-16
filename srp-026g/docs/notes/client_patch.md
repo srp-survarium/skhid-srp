@@ -6671,8 +6671,10 @@ own. The first owned collimator also gets an array named `srp_reticle_offers` wh
 models. Its entries are the same default choices and lists plus a `dictId`. Each uses the
 same GFx lifetime. The shop decides which of those entries have a current silver offer.
 
-**Controls.** The action table adds IDs 5Ch through 61h next to the switch in Settings.
+**Controls.** The action table adds IDs 5Ch through 60h next to the switch in Settings.
 Patch 149's binder grows to 66h entries, keeping its loops over six bindings at a time.
+Pattern, size and colour wrap. A brightness press steps by one and sends no edit
+if already at the corresponding limit (0 or 10).
 Patch 212 expands the editor's shortcut labels from the applied bindings. The input hook
 consumes the binding result for local cosmetics only. It adds no bits to the match input.
 

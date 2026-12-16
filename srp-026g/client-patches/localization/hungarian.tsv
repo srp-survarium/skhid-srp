@@ -4623,9 +4623,9 @@ st_srp_reticle_colour_red	Piros
 st_srp_reticle_colour_white	Fehér
 st_srp_reticle_colour_yellow	Sárga
 st_srp_reticle_dimmer_action	Célkép fényerejének csökkentése
-st_srp_reticle_key_brightness	{RETICLE_BRIGHTER} / {RETICLE_DIMMER}
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Következő célkép
 st_srp_reticle_pattern	Típus
@@ -4640,7 +4640,6 @@ st_srp_reticle_pattern_ncstar_bullseye	Céltábla
 st_srp_reticle_pattern_ncstar_cross	Kereszt
 st_srp_reticle_pattern_ncstar_starburst	Csillag
 st_srp_reticle_preview_hint	Húzás az elforgatáshoz   ·   Görgő a nagyításhoz   ·   Dupla kattintás az alaphelyzethez
-st_srp_reticle_previous_action	Előző célkép
 st_srp_reticle_size	Méret
 st_srp_reticle_size_action	Célkép méretének váltása
 st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})

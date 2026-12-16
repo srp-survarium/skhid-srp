@@ -4623,9 +4623,9 @@ st_srp_reticle_colour_red	Punainen
 st_srp_reticle_colour_white	Valkoinen
 st_srp_reticle_colour_yellow	Keltainen
 st_srp_reticle_dimmer_action	Vähennä tähtäinkuvion kirkkautta
-st_srp_reticle_key_brightness	{RETICLE_BRIGHTER} / {RETICLE_DIMMER}
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Seuraava tähtäinkuvio
 st_srp_reticle_pattern	Tyyppi
@@ -4640,7 +4640,6 @@ st_srp_reticle_pattern_ncstar_bullseye	Maalitaulu
 st_srp_reticle_pattern_ncstar_cross	Risti
 st_srp_reticle_pattern_ncstar_starburst	Tähti
 st_srp_reticle_preview_hint	Kierrä vetämällä   ·   Zoomaa rullalla   ·   Palauta kaksoisnapsauttamalla
-st_srp_reticle_previous_action	Edellinen tähtäinkuvio
 st_srp_reticle_size	Koko
 st_srp_reticle_size_action	Vaihda tähtäinkuvion kokoa
 st_srp_reticle_switch	Vaihda tähtäintä tähdätessä ({SCOPE_NEXT})

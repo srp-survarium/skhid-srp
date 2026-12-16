@@ -45,7 +45,7 @@
 ; I is the lobby's inventory (kind 2) and no match key's, as O is the lobby's
 ; options and ptt_nearby's.
 BITS 32
-global actions                     ; the action table, 84 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
+global actions                     ; the action table, 83 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
 extern hide_interface_action, screenshot_action, screenshot_no_ui_action, ptt_nearby_action, ptt_all_action   ; hide_ui_026g.asm
 
 ; A row: its name, id, kinds, toggle and default key's name (0: none).
@@ -142,11 +142,10 @@ actions:                           ; the game's 60 rows (0xA74AF0), in their ord
     ACTION ptt_all_action, 0x5B, 8, 0, 0x9FDD30   ; ptt_all, kI
     ; Patch 396. Local cosmetic actions, no match input bits.
     ACTION reticle_next, 0x5C, 5, 0, 0x9FDA78   ; reticle_next, kPRIOR
-    ACTION reticle_previous, 0x5D, 5, 0, 0x9FDA68   ; reticle_previous, kNEXT
-    ACTION reticle_size, 0x5E, 5, 0, 0x9FDA70   ; reticle_size, kEND
-    ACTION reticle_colour, 0x5F, 5, 0, 0x9FDA80   ; reticle_colour, kHOME
-    ACTION reticle_brighter, 0x60, 5, 0, 0x9FDA60   ; reticle_brighter, kINSERT
-    ACTION reticle_dimmer, 0x61, 5, 0, 0x9FDA58   ; reticle_dimmer, kDELETE
+    ACTION reticle_size, 0x5D, 5, 0, 0x9FDA70   ; reticle_size, kEND
+    ACTION reticle_colour, 0x5E, 5, 0, 0x9FDA80   ; reticle_colour, kHOME
+    ACTION reticle_brighter, 0x5F, 5, 0, 0x9FDA60   ; reticle_brighter, kINSERT
+    ACTION reticle_dimmer, 0x60, 5, 0, 0x9FDA58   ; reticle_dimmer, kDELETE
 
 ; Their names: what user.cfg's `bind <action> <key>` names.
 use_onyx:
@@ -185,8 +184,6 @@ scope_next:
     db "scope_next", 0
 reticle_next:
     db "reticle_next", 0
-reticle_previous:
-    db "reticle_previous", 0
 reticle_size:
     db "reticle_size", 0
 reticle_colour:

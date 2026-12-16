@@ -88,7 +88,7 @@ package survarium.upgrade
             labels[field] = SightButton.field(rows,"label" + field,INSET,y0,124);
             values[field] = SightButton.field(rows,"value" + field,INSET + 128,y0,INNER - 128);
             options[field] = [];
-            var shortcut:TextField = SightButton.field(rows,"key" + field,INSET,y0 + 80,INNER);
+            var shortcut:TextField = SightButton.field(rows,"key" + field,INSET,y0 + 79,INNER);
             shortcuts[field] = shortcut;
             SightButton.fit(shortcut,"",0x91A7B2,16,"right");
             LocalizationData.addTextField(shortcut,KEYS[field]);

@@ -7861,7 +7861,7 @@ ptt_nearby, patch 66's) and the sixteen (ids 4Ah..59h); `ITEM_HOTKEYS_TABLE_REFS
 binder's four readers of it. The binder's bindings (one per action id) grow from 48h to 66h.
 `ITEM_HOTKEYS_BINDER` makes its allocation, construction, get_binded_action, bind_key's pass and
 the save's loop 66h, and moves its game pointer (+360h) after them. The rows are patch 62's
-`controls` (69 rows including scope_next, ptt_all and the six reticle controls at 5Ch..61h). `check_item_hotkeys_026g.py` runs the binder's functions and the whole input
+`controls` (68 rows including scope_next, ptt_all and the five reticle controls at 5Ch..60h). `check_item_hotkeys_026g.py` runs the binder's functions and the whole input
 builder in both exes (needs Unicorn); `docs/notes/client_patch.md` 3.105.
 
 ## The sync log (patch 210, unreleased)

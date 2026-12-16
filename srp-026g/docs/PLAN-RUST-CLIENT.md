@@ -18,7 +18,8 @@ released. No release is authorized by this plan.
   Rust owns the ordered lobby table, validation, in-match key handling and rendering.
   The item editor uses the weapon workbench's camera, framing, wheel, drag and
   rotation code. The slider previews brightness locally and saves on release.
-  The six match actions use the game's key binder. The editor previews shop offers
+  Three rebindable actions cycle pattern, size and colour. Two more raise and
+  lower brightness by one within 0–10. The editor previews shop offers
   by model and saves by confirmed inventory ID. The workbench uses the complete
   model for rotation. The weapon preview draws both marks using item IDs from the lobby. Both views
   use the same per-item preference as the first-person view. Match simulation and

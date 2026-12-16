@@ -38,7 +38,7 @@ GAME, OWNER, ROOT, NODES, STRINGS, BINDER, OUT = (HEAP + i * 0x10000 for i in ra
 SENTINEL = 0x30300000
 BINDINGS = 0x66
 DICTIONARY = {
-    b"st_reticle": b"{RETICLE_BRIGHTER} / {RETICLE_DIMMER}",
+    b"st_reticle": b"- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}",
     b"st_pick": b"Pick up ({USE})", b"st_lower": b"Use: {use}", b"st_sight": b"Switch ({SCOPE_NEXT})",
     b"st_ui": b"Controls: {HIDE_INTERFACE}", b"st_unknown": b"for {s} s", b"st_braces": b"{{x}",
     b"st_fire": b"Fire ({WPN_FIRE})", b"st_srp_key_unbound": b"unbound",
@@ -177,9 +177,9 @@ def checks(original, built):
     assert fixed.translate(b"st_pick") == "Pick up (unbound)"
     fixed.bind("reticle_brighter", "kF")
     fixed.bind("reticle_dimmer", "kE")
-    assert fixed.translate(b"st_reticle") == "F / E"
+    assert fixed.translate(b"st_reticle") == "- E    + F"
     fixed.bind("reticle_dimmer")
-    assert fixed.translate(b"st_reticle") == "F / unbound"
+    assert fixed.translate(b"st_reticle") == "- unbound    + F"
     fixed.bind("scope_next")
     assert fixed.translate(b"st_sight") == "Switch (unbound)"
     # A text with no dictionary entry is its key, expanded the same.

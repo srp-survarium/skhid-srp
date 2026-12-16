@@ -54,6 +54,34 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Five reticle shortcuts (#2760)
+
+- Page Up cycles patterns, End cycles sizes and Home cycles colours.
+  Insert and Delete adjust brightness by one. The lobby slider stays.
+  Brightness stops at 0 and 10. A press past either limit sends no edit.
+  The editor uses the live bindings and marks the brightness directions
+  with minus and plus. Page Down has no default reticle action.
+- Patch 396 uses actions 5Ch through 60h. The table has 83 entries and
+  Controls has 68 rows. The binder still needs 102 slots because it scans
+  groups of six. Existing bindings save by name. No change to world data,
+  server schema or protocol.
+- Passed `reticle`, `item-hotkeys`, `key-prompts`, `hud-options`,
+  `hold-keys` and `patches-crate` (967 passed, 5 ignored, Clippy clean).
+  Unicorn exercised all five actions on F5, both limits and unbound Page
+  Down. The Rust tests cover wraparound, both brightness directions and
+  copy isolation. The ignored lobby test
+  `reticles_in_the_built_game_data_round_trip_through_both_editors`
+  passed against local test data 110 for all ten models.
+- Passed `keys-window`, `reticle-steppers`, `localization` and
+  `localization-harness`. Ruffle checked the default, rebound and unbound
+  hints in the open editor. All five English labels fit at 1280×720 and
+  1920×1080. Some translations clip on the small keyboard diagram at
+  720p. The list below it has the full names.
+- Local LensTest uses test patch 109 for the executable, menus, dictionaries
+  and server data over test patch 108's expanded lists. The private Wine
+  run remained queued behind an active fullscreen game and was cancelled.
+  The five-action version has automated coverage only. No new match or release.
+
 ## 2026-12-16 — Silver offers and reticle controls (#2760)
 
 - Patch 396 reads the six configured actions at the existing input hook.

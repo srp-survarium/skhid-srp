@@ -54,7 +54,6 @@ def flash_rows(keys, prefix=FLASH_PREFIX):
 # that table, check_key_prompts_026g.py that the built exe's table has each action.
 KEY_ACTIONS = {'USE': 'kE', 'SCOPE_NEXT': 'kY', 'HIDE_INTERFACE': 'kF9',
                'RETICLE_NEXT': 'kPRIOR',
-               'RETICLE_PREVIOUS': 'kNEXT',
                'RETICLE_SIZE': 'kEND',
                'RETICLE_COLOUR': 'kHOME',
                'RETICLE_BRIGHTER': 'kINSERT',

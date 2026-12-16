@@ -221,8 +221,7 @@ enum Malformed {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
-    Previous,
-    Next,
+    Pattern,
     Size,
     Colour,
     Brighter,
@@ -379,8 +378,7 @@ impl Table {
         let lists = self.lists(scope.dict)?;
         let mut choice = held.choice;
         match step {
-            Step::Next => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
-            Step::Previous => choice.pattern = (choice.pattern + lists.patterns.len as u8 - 1) % lists.patterns.len as u8,
+            Step::Pattern => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
             Step::Size => choice.size = (choice.size + 1) % lists.sizes.len as u8,
             Step::Colour => choice.colour = (choice.colour + 1) % lists.colours.len as u8,
             Step::Brighter => choice.brightness = Brightness::new(choice.brightness.get() + 1)?,
@@ -531,7 +529,7 @@ impl Lists {
 }
 
 /// Only a press of a bound reticle action while aiming edits a preference.
-/// Hold bindings run first. The six actions have no world input bits.
+/// Hold bindings run first. The five actions have no world input bits.
 pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
     use crate::vostok::{Action, KeyAction, KeyboardAction, LobbyInventory};
 
@@ -540,8 +538,7 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
         return Flow::Continue;
     }
     let step = match key.action() {
-        Action::RETICLE_NEXT => Step::Next,
-        Action::RETICLE_PREVIOUS => Step::Previous,
+        Action::RETICLE_NEXT => Step::Pattern,
         Action::RETICLE_SIZE => Step::Size,
         Action::RETICLE_COLOUR => Step::Colour,
         Action::RETICLE_BRIGHTER => Step::Brighter,
@@ -724,23 +721,43 @@ mod tests {
     }
 
     #[test]
-    fn presses_wrap_the_owned_lists_and_stop_at_both_brightness_limits() {
+    fn pattern_size_and_colour_cycle_without_changing_brightness() {
+        let (mut table, _) = table_of(&two_scopes(&[(41, NCSTAR, [1, 0, 0, 9]), (40, NCSTAR, [2, 3, 2, 7])]));
+        let scope = table.resolve(NCSTAR, Some(Fitted::Item(40))).unwrap();
+        assert_eq!(table.step(Scope { item: 40, dict: COBRA }, Step::Pattern), None);
+        for (step, expected) in [
+            (Step::Pattern, [0, 3, 2]),
+            (Step::Size, [0, 0, 2]),
+            (Step::Colour, [0, 0, 0]),
+            (Step::Pattern, [1, 0, 0]),
+            (Step::Size, [1, 1, 0]),
+            (Step::Colour, [1, 1, 1]),
+        ] {
+            let item = table.step(scope, step).unwrap();
+            assert_eq!(item.item, 40);
+            assert_eq!([item.choice.pattern, item.choice.size, item.choice.colour], expected);
+            assert_eq!(item.choice.brightness.get(), 7);
+        }
+        assert_eq!(table.item(41).unwrap().choice.brightness.get(), 9);
+        assert_eq!(table.drawn(NCSTAR, Some(Fitted::Item(40))).unwrap().0.brightness.get(), 7);
+    }
+
+    #[test]
+    fn brightness_steps_both_ways_and_stops_at_each_limit() {
         let (mut table, _) = table_of(&two_scopes(&[(41, NCSTAR, [1, 0, 0, 9]), (40, NCSTAR, [0, 3, 2, 0])]));
         let scope = table.resolve(NCSTAR, Some(Fitted::Item(40))).unwrap();
-        assert_eq!(table.step(Scope { item: 40, dict: COBRA }, Step::Next), None);
         assert_eq!(table.step(scope, Step::Dimmer), None);
-        assert_eq!(table.step(scope, Step::Previous).unwrap().choice.pattern, 2);
-        assert_eq!(table.step(scope, Step::Next).unwrap().choice.pattern, 0);
-        assert_eq!(table.step(scope, Step::Size).unwrap().choice.size, 0);
-        assert_eq!(table.step(scope, Step::Colour).unwrap().choice.colour, 0);
         for b in 1..=10 {
-            let item = table.step(scope, Step::Brighter).unwrap();
-            assert_eq!(item.item, 40);
-            assert_eq!(item.choice.brightness.get(), b);
+            assert_eq!(table.step(scope, Step::Brighter).unwrap().choice.brightness.get(), b);
         }
         assert_eq!(table.step(scope, Step::Brighter), None);
-        assert_eq!(table.item(41).unwrap().choice.pattern, 1);
         assert_eq!(table.drawn(NCSTAR, Some(Fitted::Item(40))).unwrap().0.brightness.get(), 10);
+        for b in (0..10).rev() {
+            assert_eq!(table.step(scope, Step::Dimmer).unwrap().choice.brightness.get(), b);
+        }
+        assert_eq!(table.step(scope, Step::Dimmer), None);
+        assert_eq!(table.item(40).unwrap().choice.brightness.get(), 0);
+        assert_eq!(table.item(41).unwrap().choice.brightness.get(), 9);
     }
 
     #[test]

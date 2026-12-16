@@ -4623,9 +4623,9 @@ st_srp_reticle_colour_red	Červená
 st_srp_reticle_colour_white	Bílá
 st_srp_reticle_colour_yellow	Žlutá
 st_srp_reticle_dimmer_action	Snížit jas obrazce
-st_srp_reticle_key_brightness	{RETICLE_BRIGHTER} / {RETICLE_DIMMER}
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Další obrazec
 st_srp_reticle_pattern	Typ
@@ -4640,7 +4640,6 @@ st_srp_reticle_pattern_ncstar_bullseye	Terč
 st_srp_reticle_pattern_ncstar_cross	Kříž
 st_srp_reticle_pattern_ncstar_starburst	Hvězdice
 st_srp_reticle_preview_hint	Tažením otáčíte   ·   Kolečkem přibližujete   ·   Dvojklik obnoví pohled
-st_srp_reticle_previous_action	Předchozí obrazec
 st_srp_reticle_size	Velikost
 st_srp_reticle_size_action	Změnit velikost obrazce
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})

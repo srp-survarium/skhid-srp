@@ -522,11 +522,16 @@ package
          pickTile(DOT_ID);
          require(!p.buyButton.visible,"return to a copy");
          var bound:Object = text("english");
-         bound.st_srp_reticle_key_pattern = "F / E";
-         bound.st_srp_reticle_key_brightness = "M / unbound";
+         require(p.shortcuts[PATTERN].text == "PgUp" && p.shortcuts[SIZE].text == "End" && p.shortcuts[COLOUR].text == "Home","default reticle keys");
+         require(p.shortcuts[BRIGHTNESS].text == "- Delete    + Insert","brightness directions match the default controls");
+         bound.st_srp_reticle_key_pattern = "F";
+         bound.st_srp_reticle_key_size = "unbound";
+         bound.st_srp_reticle_key_colour = "M";
+         bound.st_srp_reticle_key_brightness = "- J    + unbound";
          var loc:* = C("survarium.data.LocalizationData");
          loc.setData(bound);
-         require(p.shortcuts[0].text == "F / E" && p.shortcuts[3].text == "M / unbound","rebinding refreshes the open editor");
+         require(p.shortcuts[PATTERN].text == "F" && p.shortcuts[SIZE].text == "unbound" && p.shortcuts[COLOUR].text == "M","rebinding refreshes the open editor");
+         require(p.shortcuts[BRIGHTNESS].text == "- J    + unbound","brightness rebind and unbind refresh in the open editor");
          loc.setData(text("english"));
       }
 

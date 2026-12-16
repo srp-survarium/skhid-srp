@@ -339,7 +339,7 @@ package
                 require(shown[i].name == WINDOW + "_row_" + expected[i].action_id, "row " + i + ": " + shown[i].name + ", not "
                     + expected[i].label);
             }
-            for (var reticle:int = 0x5C; reticle <= 0x61; reticle++)
+            for (var reticle:int = 0x5C; reticle <= 0x60; reticle++)
             {
                 require(body.getChildByName(WINDOW + "_row_" + reticle) != null,"reticle control " + reticle);
             }

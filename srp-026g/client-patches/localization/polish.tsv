@@ -4623,9 +4623,9 @@ st_srp_reticle_colour_red	Czerwony
 st_srp_reticle_colour_white	Biały
 st_srp_reticle_colour_yellow	Żółty
 st_srp_reticle_dimmer_action	Przyciemnij znak celowniczy
-st_srp_reticle_key_brightness	{RETICLE_BRIGHTER} / {RETICLE_DIMMER}
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Następny znak celowniczy
 st_srp_reticle_pattern	Typ
@@ -4640,7 +4640,6 @@ st_srp_reticle_pattern_ncstar_bullseye	Tarcza
 st_srp_reticle_pattern_ncstar_cross	Krzyż
 st_srp_reticle_pattern_ncstar_starburst	Gwiazda
 st_srp_reticle_preview_hint	Przeciągnij, aby obrócić   ·   Kółko zmienia zoom   ·   Kliknij dwukrotnie, aby zresetować
-st_srp_reticle_previous_action	Poprzedni znak celowniczy
 st_srp_reticle_size	Rozmiar
 st_srp_reticle_size_action	Zmień rozmiar znaku celowniczego
 st_srp_reticle_switch	Zmień celownik podczas celowania ({SCOPE_NEXT})
