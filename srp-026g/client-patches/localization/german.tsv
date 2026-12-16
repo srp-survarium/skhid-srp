@@ -3988,7 +3988,7 @@ st_srp_bonus_tip_ammo_bags	Reservemunition, die du trägst
 st_srp_bonus_tip_anomaly_damage	Schaden an dir durch Anomalien
 st_srp_bonus_tip_armor	Schutz vor Kugeln und Schlägen
 st_srp_bonus_tip_artifact_container	Wie viele Artefakte du tragen kannst
-st_srp_bonus_tip_artifact_power	Erhöht die verbleibende Artefaktstärke auch über 100 % hinaus
+st_srp_bonus_tip_artifact_power	Erhöht die restliche Artefaktstärke auch über 100 % hinaus
 st_srp_bonus_tip_artifact_recharge	Wartezeit, bis ein Artefakt wieder wirkt
 st_srp_bonus_tip_artifact_restore	Artefaktstärke, die von selbst zurückkehrt
 st_srp_bonus_tip_artifact_wear	Artefaktstärke, die jeder Einsatz kostet

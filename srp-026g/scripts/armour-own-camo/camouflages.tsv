@@ -1,5 +1,5 @@
 # An armour piece's own camouflages (make_pack.py; docs/notes/premium_armour.md, "Looks"): id (3400..3459, never
-# given to another), the item's name, the live piece it goes on, and the retired premium copy whose look it
+# given to another), the item's name, the live piece it goes on, and the retired copy whose look it
 # is (its models: the copy's own, which players have). The owner, 2026-12-07: "remove premium armour and
 # instead make it follow the same camo formula weapons do".
 id	name	piece	copy
@@ -26,3 +26,8 @@ id	name	piece	copy
 3420	camo_own_edge_torso_5_special	edge_torso_5	edge_torso_5_special
 3421	camo_own_edge_legs_5_special	edge_legs_5	edge_legs_5_special
 3422	camo_own_eq046_blackmarket_torso_2_premium	bm_torso_4	eq046_blackmarket_torso_2_premium
+3423	camo_own_eq069_snow_20_torso_7	eq046_renesanse_torso_7	eq069_snow_20_torso_7
+3424	camo_own_eq069_snow_20_legs_7	eq046_renesanse_legs_7	eq069_snow_20_legs_7
+3425	camo_own_eq069_snow_20_gloves_7	eq046_renesanse_gloves_7	eq069_snow_20_gloves_7
+3426	camo_own_eq069_snow_20_boots_7	eq046_renesanse_boots_7	eq069_snow_20_boots_7
+3427	camo_own_eq069_snow_20_helmet_7	eq046_renesanse_helmet_7	eq069_snow_20_helmet_7

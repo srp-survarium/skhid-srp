@@ -223,7 +223,7 @@ package survarium.controls
          {
             maxCount = Math.min(MAX_COUNT_STEPS * this._step,this._data.isStack ? this._data.value : 1);
          }
-         this.btn_item_upgrade.enabled = !this._isShopItems && !this._isStack && this.isUpgradeable(this._data) && this._data.enabled;
+         this.btn_item_upgrade.enabled = !this._isShopItems && !this._isStack && UpgradeWindow.isUpgradeable(this._data) && this._data.enabled;
          this.btn_item_upgrade.alpha = this.btn_item_upgrade.enabled ? 1 : 0.5;
          this.btn_item_upgrade.label = UpgradeWindow.isWeaponCategory(int(this._data.category)) ? LocalizationData.getName("scope_window_title") : LocalizationData.getName("btn_upgrade_label");
          if(this._isQuickSlot || this._isStack)
@@ -237,11 +237,6 @@ package survarium.controls
          this.sortButton();
       }
       
-      private function isUpgradeable(item:Object) : Boolean
-      {
-         var category:int = int(item.category);
-         return (category == ItemCategory.BODY_ARMOR || category == ItemCategory.HELMETS || category == ItemCategory.PANTS || category == ItemCategory.RIGS) && (Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable)) || UpgradeWindow.isWeaponCategory(category) && (UpgradeWindow.hasAttachments(int(item.dictId)) || Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable));
-      }
       
       public function checkButtonEnabled(event:Event = null) : void
       {

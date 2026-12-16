@@ -430,7 +430,7 @@ package {
    require(nativeText(cards[0],"Aim time")=="0.2 -> 0.19s","-4 %: two decimals already differ ("+nativeText(cards[0],"Aim time")+")");
    aimTime(quick,"0.3");quick.modifiers[0].props[0].prop_value="-0.02";shows(quick,items[1]);
    require(nativeText(cards[0],"Aim time")=="0.3 -> 0.29s","-2 % on 0.3 s: rounded, two decimals differ ("+nativeText(cards[0],"Aim time")+")");
-   require(line(cards[0],english.st_srp_weapon_with_kit_skills)==english.st_srp_weapon_with_kit_skills,"the effects line under the heading");
+   require(text(cards[0]).indexOf(english.st_srp_weapon_with_kit_skills)<0,"Alt adds no caption");
    // Skills (the kit's own floats: Steady aim -10 %, reload +12 %, chambering +12 %, weapon change
    // +15 %, hip fire -10 %), gloves (reload +10 %, aim time -6 %), a vest (recoil -4 %, spread -4 %);
    // a weapon's player-modifier line is not armour and adds nothing.
@@ -444,7 +444,7 @@ package {
    require(line(cards[0],"Vertical recoil:")=="Vertical recoil: 1.8…2 -> 1.73…1.92","kick x 0.96: "+line(cards[0],"Vertical recoil:"));
    require(line(cards[0],"Hip-fire spread")=="Hip-fire spread: 1 -> 0.86x","hip fire x 0.9 x 0.96: "+line(cards[0],"Hip-fire spread"));
    require(line(cards[0],"Full damage up to")=="Full damage up to: 30m","range: nothing in a kit changes it");
-   require(text(cards[1]).indexOf(english.st_srp_weapon_with_kit_skills)>=0,"the compared weapon too");
+   require(text(cards[1]).indexOf(english.st_srp_weapon_with_kit_skills)<0,"no caption on the compared weapon");
    require(line(cards[1],"Reload")=="Reload: 10 -> 8.2s","the compared weapon with the same kit: "+line(cards[1],"Reload"));
    // The current part green when better for the player, red when worse; the original and the arrow neutral.
    require(changeColours(detailField(cards[0],"Reload")).join()==[NEUTRAL,NEUTRAL,GREEN].join(),"a shorter reload: green ("+changeColours(detailField(cards[0],"Reload"))+")");
@@ -464,9 +464,9 @@ package {
    wearing([piece(5,[[114,"0.10"],[102,"-0.06"]]),piece(2,[[115,"-0.04"],[101,"-0.04"]]),piece(7,[[114,"0.50"],[102,"-0.5"]])]);shows(ak,items[0]);
    require(color(cards[0],"Reload")==NEUTRAL,"comparison of the in-match values: the change's colours");
    aligned();
-   // An exe that sends no floats: the kit alone, said so.
+   // An exe that sends no floats: the kit alone.
    profile.setKitModifiers(null);shows(ak,items[0]);
-   require(line(cards[0],english.st_srp_weapon_with_kit)==english.st_srp_weapon_with_kit && line(cards[0],"Reload")=="Reload: 3 -> 2.73s","skills unknown: gloves only");
+   require(text(cards[0]).indexOf(english.st_srp_weapon_with_kit)<0 && line(cards[0],"Reload")=="Reload: 3 -> 2.73s","skills unknown: gloves only");
    profile.setKitModifiers(kitFloats({49:-.1,13:.12,21:.12,22:.15,56:-.1}));
    // Every language fits, held Alt and expanded, beside the widest kick values.
    var tacticalGun:Object=tacticalItem();shows(tacticalGun,items[0]);
@@ -477,17 +477,32 @@ package {
    require(changeColours(detailField(cards[0],"Tactical reload")).join()==[NEUTRAL,NEUTRAL,NEUTRAL].join(),"Ctrl suppresses tactical change colours");
    Scene.isCtrl=false;
    var misses:Array=[],wide:Object=recoilItem(1.98,2.2,1.42,2,1.42,2);
+   wide.dictId=2500;
+   var first:Object=piece(8,[]),second:Object=piece(9,[]);first.dictId=905;second.dictId=907;
+   wearing([piece(2,[[115,"-0.04"],[101,"-0.04"]]),first,second]);
    for each(var language:String in HarnessText.LANGUAGES){
     Loc.setData(texts(language));
-    shows(ak,wide);
-    misses=misses.concat(overflows(cards[0],language),overflows(cards[1],language));
-    require(text(cards[0]).indexOf(HarnessText.DATA[language].st_srp_weapon_with_kit_skills)>=0,"effects line: "+language);
+    var t:Object=HarnessText.DATA[language];
+    for each(var expanded:Boolean in [false,true]){
+     Scene.isShift=expanded;
+     Scene.isAlt=false;shows(ak,wide);
+     var before:String=detailPositions();
+     Scene.isAlt=true;shows(ak,wide);
+     require(line(cards[0],t.st_srp_inv_material_pierce)==t.st_srp_inv_material_pierce+": "+pierceText(t,"concrete",81)+" -> "+t.st_srp_unit_percent.split("%1$s").join("52"),"shared material: "+language);
+     require(line(cards[1],t.st_srp_inv_material_pierce)==t.st_srp_inv_material_pierce+": "+pierceText(t,"stone",36)+" -> "+pierceText(t,"concrete",92),"different materials: "+language);
+     misses=misses.concat(overflows(cards[0],language),overflows(cards[1],language));
+     aligned();
+     require(detailPositions()==before,"Alt moved comparison rows: "+language+" expanded="+expanded);
+     Scene.isAlt=false;shows(ak,wide);
+     require(detailPositions()==before,"releasing Alt moved comparison rows: "+language);
+    }
    }
    var told:Object={};misses=misses.filter(function(m:String,...rest):Boolean{var again:Boolean=told[m];told[m]=true;return !again;});
    for each(var miss:String in misses)trace("DETAILS OVERFLOW "+miss);
    require(misses.length==0,misses.length+" labels held Alt do not fit one line (DETAILS OVERFLOW lines)");
    Loc.setData(texts("english"));
    // Pressed and let go while the card is open: the card follows at the next frame.
+   wearing([piece(5,[[114,"0.10"],[102,"-0.06"]]),piece(2,[[115,"-0.04"],[101,"-0.04"]]),piece(7,[[114,"0.50"],[102,"-0.5"]])]);
    Scene.isAlt=false;shows(ak,items[0]);
    require(text(cards[0])==released,"released: the weapon's own card");
   }
@@ -1176,7 +1191,11 @@ package {
       out+=row.textFieldLabel.text+": "+row.textFieldValue.text+"\n";
       for each(var name:String in ["textFieldLabel","textFieldValue"]){
        var actual:TextFormat=row[name].getTextFormat(),expected:TextFormat=original[name].getTextFormat();
-       require(!row[name].text.length || (actual.font==expected.font && actual.size==expected.size && actual.bold==expected.bold && actual.align==expected.align),"original typography: "+name+" '"+row[name].text+"' got="+[actual.font,actual.size,actual.bold,actual.align]+" expected="+[expected.font,expected.size,expected.bold,expected.align]);
+       // Only crowded rows may shrink. A short label and value keep their native size.
+       var used:Number=row.textFieldLabel.textWidth+row.textFieldValue.textWidth;
+       var span:Number=row.textFieldValue.x+row.textFieldValue.width-row.textFieldLabel.x;
+       var fitted:Boolean=actual.size>=10 && actual.size<expected.size && used>0.7*span;
+       require(!row[name].text.length || (actual.font==expected.font && (actual.size==expected.size || fitted) && actual.bold==expected.bold && actual.align==expected.align),"original typography: "+name+" '"+row[name].text+"' got="+[actual.font,actual.size,actual.bold,actual.align]+" expected="+[expected.font,expected.size,expected.bold,expected.align]);
        // A value's right edge (a wide changed value held Alt grows to its left).
        var edge:Function=function(f:TextField):Number{return f.parent.localToGlobal(new Point(f.x+(name=="textFieldValue"?f.width:0),f.y)).x;};
        // A round under a stat (held Shift: "• 7N22") steps its label in by the view's indent.
@@ -1214,15 +1233,13 @@ package {
      continue;
     }
     var label:TextField=e.indicator.textFieldLabel,value:TextField=e.indicator.textFieldValue;
-    // A value on the line under its label (a changed range held Alt) leaves the label the row.
-    var below:Boolean=value.y>label.y+1;
+    if(value.y>label.y+1 || value.numLines>1)misses.push(language+": value below label '"+label.text+"': "+value.text);
     var align:String=value.getTextFormat().align,valueStart:Number=value.x;
-    if(below)valueStart+=value.width+6;
     // A row without a value (a stat's header over its rounds, held Shift): the label has the row.
-    else if(!value.text.length)valueStart+=value.width+6;
+    if(!value.text.length)valueStart+=value.width+6;
     else if(align==TextFormatAlign.RIGHT)valueStart+=value.width-value.textWidth-4;
     else if(align==TextFormatAlign.CENTER)valueStart+=(value.width-value.textWidth)/2-2;
-    if(label.numLines!=1 || label.x+label.textWidth*(1+FIT_MARGIN)+6>valueStart)misses.push(language+": '"+label.text+"' "+Math.round(label.textWidth)+"/"+Math.round(valueStart-label.x-6)+(label.numLines!=1?" ("+label.numLines+" lines)":"")+(below?" (value below)":""));
+    if(label.numLines!=1 || label.x+label.textWidth*(1+FIT_MARGIN)+6>valueStart)misses.push(language+": '"+label.text+"' "+Math.round(label.textWidth)+"/"+Math.round(valueStart-label.x-6)+" size "+label.getTextFormat().size+" value "+value.text+" ("+value.getTextFormat().size+")"+(label.numLines!=1?" ("+label.numLines+" lines)":""));
    }
    return misses;
   }
@@ -1251,6 +1268,19 @@ package {
      require(!row.indicator.mc_diff_positive.visible && !row.indicator.mc_diff_negative.visible,"Ctrl suppresses comparison bars");
     }
    }
+  }
+  private function detailPositions():String {
+   var positions:Array=[];
+   for each(var card:Object in cards){
+    var view:Object=detailsView(card);
+    positions.push(view.y,view.height);
+    for(var i:int=0;i<view.numChildren;i++){
+     var row:Object=view.getChildAt(i);
+     positions.push(row.y);
+     if(!(row is Caption))positions.push(row.indicator.textFieldLabel.y,row.indicator.textFieldValue.y);
+    }
+   }
+   return positions.join();
   }
   private function aligned():void {
    var a:Object=detailsView(cards[0]),b:Object=detailsView(cards[1]);

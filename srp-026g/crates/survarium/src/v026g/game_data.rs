@@ -797,12 +797,24 @@ fn table_rows<'a>(table: &'a str, name: &str) -> (usize, Vec<Vec<&'a str>>) {
 }
 
 /// The test archive predates the armour bonuses on the starter boots.
-/// Include the grant's rows so a saved account can resolve the same IDs on load.
-fn add_starter_rolls(rows: &mut Vec<ConfigValue>, grant: &super::new_account::NewAccount) {
+/// Load each granted bonus together with the property its tooltip names.
+fn add_starter_rolls(rows: &mut Vec<ConfigValue>, files: &mut BTreeMap<String, Vec<u8>>) {
+    let grant = super::new_account::NewAccount::parse(&files[super::new_account::PATH])
+        .expect("the starter grant");
     let edits: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../scripts/content-edit/armour-bonuses-1.json"
     ))
     .expect("the armour bonus edits");
+    let path = super::ui_properties::PATH;
+    let mut params = ConfigValue::parse(&files[path]).expect("the static game parameters");
+    let ConfigValue::Named(sections) = &mut params else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(properties))) =
+        sections.iter_mut().find(|(name, _)| name == "ui_properties")
+    else {
+        panic!("{path} has ui_properties")
+    };
     for edit in edits["append_entry"].as_array().expect("the new bonuses") {
         let row = &edit["value"];
         if edit["file"] == super::modifications::MODIFICATIONS_PATH
@@ -811,8 +823,20 @@ fn add_starter_rolls(rows: &mut Vec<ConfigValue>, grant: &super::new_account::Ne
         {
             let config = binary_config_parser::BinaryConfig::parse_json(row);
             rows.push(ConfigValue::parse(config.as_bytes()).expect("a starter bonus"));
+            for prop in row["ui_desc"]["props_list"].as_array().expect("bonus properties") {
+                let id = prop["prop_id"].as_i64().expect("property id");
+                if properties.iter().any(|entry| entry.i32_at("prop_id").is_ok_and(|n| i64::from(n) == id)) {
+                    continue;
+                }
+                let values = edits["add_entry"].as_array().expect("new properties").iter()
+                    .find(|entry| entry["list"] == "ui_properties" && entry["values"]["prop_id"] == id)
+                    .expect("the bonus's property");
+                let config = binary_config_parser::BinaryConfig::parse_json(&values["values"]);
+                properties.push(ConfigValue::parse(config.as_bytes()).expect("a bonus property"));
+            }
         }
     }
+    files.insert(path.to_owned(), params.to_bytes().expect("static game parameters"));
 }
 
 /// The starter grant's armour bonuses and the live pay rolls ([`PAY_KINDS`]).
@@ -832,9 +856,7 @@ fn with_test_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
     else {
         panic!("{path} has modifications")
     };
-    let grant = super::new_account::NewAccount::parse(&files[super::new_account::PATH])
-        .expect("the starter grant");
-    add_starter_rolls(rows, &grant);
+    add_starter_rolls(rows, files);
     for row in rows {
         let ConfigValue::Named(entries) = row else { panic!("a row") };
         let kind = entries

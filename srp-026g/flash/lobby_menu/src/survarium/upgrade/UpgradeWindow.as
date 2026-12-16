@@ -44,11 +44,10 @@ package survarium.upgrade
       // and the muzzle devices and grips (the modules table's fits, docs/notes/attachments.md).
       public static var attachmentPairs:Dictionary = new Dictionary();
 
-      // A weapon's own camouflages, by the dictionary's items_compatibility pairs of a camouflage with
-      // a weapon: {camouflage dict id: [weapon dict ids]}. One with a row goes on those weapons only,
-      // and their Appearance pages list it; a camouflage without one goes on anything
-      // (docs/notes/weapon-camo.md, "A weapon's own camouflage").
+      // items_compatibility pairs a skin with the items it fits. The reverse index opens
+      // Appearance even for pieces that cannot take regular paint (e.g. the Sniper gloves).
       public static var ownCamouflages:Dictionary = new Dictionary();
+      private static var skinHosts:Dictionary = new Dictionary();
 
       // ModuleKinds by dict id: CosmeticSlot.MUZZLE or GRIP
       protected static var _moduleSlots:Dictionary;
@@ -297,7 +296,9 @@ package survarium.upgrade
                weapons = new Array();
                ownCamouflages[camouflage] = weapons;
             }
-            weapons.push(camouflage == scopeDictId ? weaponDictId : scopeDictId);
+            var host:int = camouflage == scopeDictId ? weaponDictId : scopeDictId;
+            weapons.push(host);
+            skinHosts[host] = true;
             return true;
          }
          if(attachmentSlot(scopeDictId) >= 0)
@@ -335,11 +336,15 @@ package survarium.upgrade
          return dictId in ownCamouflages;
       }
 
-      // Whether a camouflage goes on an item by the pairs: any camouflage that is no item's own,
-      // and an item's own (a weapon's, an armour piece's) on that item.
-      public static function camouflageGoesOn(itemDictId:int, camouflageDictId:int) : Boolean
+      private static function hasCamouflageSlot(item:Object) : Boolean
       {
-         return !(camouflageDictId in ownCamouflages) || (ownCamouflages[camouflageDictId] as Array).indexOf(itemDictId) != -1;
+         return int(item.camoAvailable) > 0 || int(item.dictId) in skinHosts;
+      }
+
+      public static function camouflageGoesOn(item:Object, camouflageDictId:int) : Boolean
+      {
+         var hosts:Array = ownCamouflages[camouflageDictId] as Array;
+         return hosts ? hosts.indexOf(int(item.dictId)) != -1 : int(item.camoAvailable) > 0;
       }
 
       public static function isWeaponCategory(category:int) : Boolean
@@ -459,16 +464,16 @@ package survarium.upgrade
          return false;
       }
 
-      // A weapon the window opens for: one that takes attachments, a camouflage or decals.
-      public static function isUpgradeableWeapon(item:Object) : Boolean
+      public static function isUpgradeable(item:Object) : Boolean
       {
-         return isWeaponCategory(int(item.category)) && (hasAttachments(int(item.dictId)) || Boolean(item.camoAvailable) || Boolean(item.decalAvailable));
+         var category:int = int(item.category);
+         if(isWeaponCategory(category)) return hasAttachments(int(item.dictId)) || hasAppearance(item);
+         return category >= ItemCategory.HELMETS && category <= ItemCategory.BOOTS && hasAppearance(item);
       }
 
-      // A weapon whose window has an appearance page: it takes a camouflage or decals.
       public static function hasAppearance(item:Object) : Boolean
       {
-         return int(item.camoAvailable) > 0 || int(item.decalAvailable) > 0;
+         return hasCamouflageSlot(item) || int(item.decalAvailable) > 0;
       }
 
       // Whether the inventory lists an item: while the window is open for a weapon, a scope, muzzle
@@ -484,7 +489,7 @@ package survarium.upgrade
          }
          if(int(item.category) == ItemCategory.CAMOUFLAGES)
          {
-            return camouflageGoesOn(int(instance._data.dictId),int(item.dictId));
+            return camouflageGoesOn(instance._data,int(item.dictId));
          }
          return !(hostDictId >= 0 && int(item.category) == ItemCategory.SCOPES) || fits(hostDictId,int(item.dictId));
       }
@@ -975,7 +980,7 @@ package survarium.upgrade
             this.decalSlot.visible = this._data.decalAvailable > 0;
             this.decalSlot1.visible = this._data.decalAvailable > 1;
             this.decalSlot2.visible = this._data.decalAvailable > 2;
-            this.camoSlot.visible = this._data.camoAvailable > 0;
+            this.camoSlot.visible = hasCamouflageSlot(this._data);
             this.pairSlot.visible = this.barrelSlot.visible = this.bipodSlot.visible = this.stockSlot.visible = false;
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
             this.showPlacement();
@@ -992,7 +997,7 @@ package survarium.upgrade
                // below; then showPage leaves the page's own.
                this.decalSlot.visible = this.weaponDecals() > 0;
                this.decalSlot1.visible = this.weaponDecals() > 1;
-               this.decalSlot2.visible = this._data.camoAvailable > 0;
+               this.decalSlot2.visible = hasCamouflageSlot(this._data);
                this._attachmentSlots = [];
                for each(slot in this.weaponAttachmentSlots())
                {
@@ -1422,7 +1427,7 @@ package survarium.upgrade
          this.showPlacement();
          this.decalSlot.visible = !attachments && this.weaponDecals() > 0;
          this.decalSlot1.visible = !attachments && this.weaponDecals() > 1;
-         this.decalSlot2.visible = !attachments && this._data.camoAvailable > 0;
+         this.decalSlot2.visible = !attachments && hasCamouflageSlot(this._data);
          if(Boolean(this._separator))
          {
             this._separator.visible = !attachments;
@@ -1552,7 +1557,7 @@ package survarium.upgrade
          {
             return false;
          }
-         if(category == ItemCategory.CAMOUFLAGES && Boolean(this._data) && !camouflageGoesOn(int(this._data.dictId),dictId))
+         if(category == ItemCategory.CAMOUFLAGES && Boolean(this._data) && !camouflageGoesOn(this._data,dictId))
          {
             return false;
          }

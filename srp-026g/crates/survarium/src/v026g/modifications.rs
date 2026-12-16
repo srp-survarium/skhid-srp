@@ -91,7 +91,7 @@
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
-use super::dictionary::Dictionary;
+use super::dictionary::{Dictionary, OwnCamouflages};
 use super::drops::Rng;
 use super::game_data::{GameDataError, GameFiles};
 use super::item_params::item_params;
@@ -644,7 +644,7 @@ pub fn upgrade_slots(host_dict_id: u16, upgrade_dict_id: u16) -> &'static [u8] {
 /// `*_decl`) into the [`DECAL_SLOTS`] of one with `decal_available`. Empty:
 /// it does not go on. [srp] A camouflage `items_compatibility` pairs with
 /// weapons or armour pieces is theirs alone ([`OwnCamouflages`](super::dictionary::OwnCamouflages));
-/// any other goes on any such item.
+/// that pair allows the item's own look even without `camo_available`.
 ///
 /// An upgrade's record holds the upgrade item's own dict id, so these are
 /// also the slots a record of that dict id may be in.
@@ -670,20 +670,29 @@ pub fn upgrade_slots_with(
     if upgrade.modification == 0 {
         return &[];
     }
-    if !Dictionary::shared().own_camouflages.goes_on(upgrade_dict_id, host_dict_id) {
-        return &[];
-    }
     let host_kind = item_params(host_dict_id).map_or("", |params| params.kind);
-    cosmetic_slots(host, host_kind, upgrade.kind)
+    cosmetic_slots(
+        host,
+        host_kind,
+        upgrade.kind,
+        upgrade_dict_id,
+        &Dictionary::shared().own_camouflages,
+    )
 }
 
 /// The slots a cosmetic of type `upgrade_kind` goes into on `host`, an item
 /// of type `host_kind`: a camouflage (`*_camo`) into [`CAMO_SLOT`] of one
-/// with `camo_available` ([`WEAPON_CAMO_SLOT`] on a weapon, [`camo_slot`]),
+/// with `camo_available` or an explicit pair ([`WEAPON_CAMO_SLOT`] on a weapon, [`camo_slot`]),
 /// a decal (`*_decl`) into the [`DECAL_SLOTS`] of one with
 /// `decal_available` ([`WEAPON_DECAL_SLOTS`] on a weapon).
-pub fn cosmetic_slots(host: &ItemMods, host_kind: &str, upgrade_kind: &str) -> &'static [u8] {
-    if upgrade_kind.ends_with("_camo") && host.camo {
+fn cosmetic_slots(
+    host: &ItemMods,
+    host_kind: &str,
+    upgrade_kind: &str,
+    upgrade_id: u16,
+    looks: &OwnCamouflages,
+) -> &'static [u8] {
+    if upgrade_kind.ends_with("_camo") && looks.goes_on(upgrade_id, host.dict_id, host.camo) {
         if camo_slot(host_kind) == WEAPON_CAMO_SLOT {
             &[WEAPON_CAMO_SLOT]
         } else {

@@ -3988,7 +3988,7 @@ st_srp_bonus_tip_ammo_bags	Запасные патроны, которые вы 
 st_srp_bonus_tip_anomaly_damage	Урон вам от аномалий
 st_srp_bonus_tip_armor	Защита от пуль и ударов
 st_srp_bonus_tip_artifact_container	Сколько артефактов вы несёте
-st_srp_bonus_tip_artifact_power	Увеличивает оставшуюся силу артефакта, в том числе сверх 100%
+st_srp_bonus_tip_artifact_power	Увеличивает оставшуюся силу артефакта даже сверх 100%
 st_srp_bonus_tip_artifact_recharge	Ожидание, пока артефакт снова сработает
 st_srp_bonus_tip_artifact_restore	Сила артефакта, которая восстанавливается сама
 st_srp_bonus_tip_artifact_wear	Сила артефакта, которую тратит каждое применение

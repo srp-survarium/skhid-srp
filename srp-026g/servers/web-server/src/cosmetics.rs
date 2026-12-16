@@ -862,7 +862,7 @@ mod tests {
             .skip(1)
             .map(|line| line.split('\t').nth(1).unwrap().to_owned())
             .collect();
-        assert_eq!(names.len(), 23);
+        assert_eq!(names.len(), 28);
         for name in &names {
             assert!(icons::url(IconSet::Paint, name).is_some(), "{name}: run armour-own-camo/make_pack.py");
         }

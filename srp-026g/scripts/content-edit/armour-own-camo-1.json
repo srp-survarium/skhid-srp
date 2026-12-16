@@ -253,6 +253,61 @@
     "first_item": 351,
     "second_item": 3422
    }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_342301002",
+   "value": {
+    "first_item": 1002,
+    "second_item": 3423
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_342401001",
+   "value": {
+    "first_item": 1001,
+    "second_item": 3424
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_342501000",
+   "value": {
+    "first_item": 1000,
+    "second_item": 3425
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_342600999",
+   "value": {
+    "first_item": 999,
+    "second_item": 3426
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_342701003",
+   "value": {
+    "first_item": 1003,
+    "second_item": 3427
+   }
   }
  ]
 }

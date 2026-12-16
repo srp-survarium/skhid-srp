@@ -213,10 +213,12 @@ fn a_weapon_wears_two_decals_beside_its_camouflage_and_scope() {
         camo: true,
         decal: true,
     };
-    assert_eq!(cosmetic_slots(&rifle, "wpn_aslt", "drp_decl"), [0, 1]);
-    assert_eq!(cosmetic_slots(&rifle, "wpn_pistol", "prm_decl"), [0, 1]);
+    let looks = OwnCamouflages::default();
+    let generic = |host, kind, upgrade| cosmetic_slots(host, kind, upgrade, 2800, &looks);
+    assert_eq!(generic(&rifle, "wpn_aslt", "drp_decl"), [0, 1]);
+    assert_eq!(generic(&rifle, "wpn_pistol", "prm_decl"), [0, 1]);
     assert_eq!(
-        cosmetic_slots(&rifle, "wpn_aslt", "drp_camo"),
+        generic(&rifle, "wpn_aslt", "drp_camo"),
         [WEAPON_CAMO_SLOT]
     );
     // The window's four slots are apart, logical slots of the weapon kit,
@@ -235,17 +237,34 @@ fn a_weapon_wears_two_decals_beside_its_camouflage_and_scope() {
         dict_id: 2,
         ..rifle
     };
-    assert_eq!(cosmetic_slots(&vest, "arm_tors", "drp_decl"), DECAL_SLOTS);
-    assert_eq!(cosmetic_slots(&vest, "arm_tors", "drp_camo"), [CAMO_SLOT]);
+    assert_eq!(generic(&vest, "arm_tors", "drp_decl"), DECAL_SLOTS);
+    assert_eq!(generic(&vest, "arm_tors", "drp_camo"), [CAMO_SLOT]);
     let plain = ItemMods {
         camo: false,
         decal: false,
         ..rifle
     };
-    assert!(cosmetic_slots(&plain, "wpn_aslt", "drp_decl").is_empty());
-    assert!(cosmetic_slots(&plain, "wpn_aslt", "drp_camo").is_empty());
-    assert!(cosmetic_slots(&rifle, "wpn_aslt", "wpn_aslt").is_empty());
+    assert!(generic(&plain, "wpn_aslt", "drp_decl").is_empty());
+    assert!(generic(&plain, "wpn_aslt", "drp_camo").is_empty());
+    assert!(generic(&rifle, "wpn_aslt", "wpn_aslt").is_empty());
     assert!(is_weapon_kind("wpn_smg") && !is_weapon_kind("arm_tors") && !is_weapon_kind(""));
+}
+
+#[test]
+fn an_unpaintable_piece_takes_only_its_own_look() {
+    let dictionary = Dictionary::shared();
+    let gloves = dictionary.items.iter().find(|item| item.category == 6).unwrap();
+    let skin = dictionary.items.iter().find(|item| item.category == 25).unwrap();
+    let looks = OwnCamouflages::derive(&dictionary.items, &[(gloves.dict_id, skin.dict_id)]);
+    let host = ItemMods {
+        dict_id: gloves.dict_id,
+        camo: false,
+        decal: false,
+        ..*item_mods(gloves.dict_id).unwrap()
+    };
+    let slots = |id| cosmetic_slots(&host, "arm_hand", "drp_camo", id, &looks);
+    assert_eq!(slots(skin.dict_id), [CAMO_SLOT]);
+    assert!(slots(skin.dict_id + 1).is_empty());
 }
 
 #[test]

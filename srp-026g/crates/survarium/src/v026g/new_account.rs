@@ -394,10 +394,11 @@ impl NewAccount {
         for (name, camouflage) in &self.camouflages {
             let item = dictionary.item_named(name).expect("checked above");
             let look = dictionary.item_named(camouflage).expect("checked above");
-            let takes = modifications::item_mods(item.dict_id).is_some_and(|mods| mods.camo);
+            let takes = modifications::item_mods(item.dict_id)
+                .is_some_and(|mods| dictionary.own_camouflages.goes_on(look.dict_id, item.dict_id, mods.camo));
             if look.category != CAMOUFLAGE_CATEGORY {
                 wrong.push(format!("`{camouflage}` is no camouflage"));
-            } else if !takes || !dictionary.own_camouflages.goes_on(look.dict_id, item.dict_id) {
+            } else if !takes {
                 wrong.push(format!("camouflage `{camouflage}` is none `{name}` takes"));
             }
             if !self.given(name) {

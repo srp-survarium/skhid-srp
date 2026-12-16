@@ -10,6 +10,30 @@
 > as its own modifications ([golden_weapons.md](golden_weapons.md), "Retired copies"). The rest of
 > this note is the history of the rule while they were in the game.
 
+## Snow-20
+
+The five Snow-20 pieces are skins of the corresponding Sniper pieces. The
+Sniper mask has no Snow-20 variant. The set is Sniper in either appearance.
+
+| Piece | Former item | Sniper | Skin |
+|---|---:|---:|---:|
+| Vest | 1878 | 1002 | 3423 |
+| Pants | 1879 | 1001 | 3424 |
+| Gloves | 1880 | 1000 | 3425 |
+| Boots | 1881 | 999 | 3426 |
+| Helmet | 1883 | 1003 | 3427 |
+
+These were regular items. Their retirement uses the same owner conversion as
+the premium copies below, with no premium bonuses added. The helmet, gloves
+and boots take only their own skins. The vest and pants still accept regular
+camouflages. A skin replaces only model paths, including the first-person
+glove model and the alternate lengths of the vest and pants.
+
+Build `armour-own-camo@3` from the balanced armour configs after applying
+`armor.tsv`. The unbalanced equipment packs differ in more than appearance.
+The builder checks the retirement pairs against `items.tsv` and verifies the
+models and remaining stats of each pair. The old configs stay for replays.
+
 ## Looks: a retired copy's look is its piece's own camouflage
 
 As the weapons' twins ([weapon-camo.md](weapon-camo.md), "Twins"): a copy that differs from its
