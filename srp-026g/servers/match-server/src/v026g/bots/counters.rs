@@ -171,8 +171,6 @@ counters! {
     legs_crouched: Count => legs_crouched,
     /// What body the lip guard's forecasts started from.
     lip_client: [Count; 2] = "lip guard forecasts" ["from the client's reckoned body", "from the view (no client body)"],
-    /// [enemy pair reset] The reckoning's steps checked against the enemies' bodies (pairs) and the bodies the world's rule put back.
-    pair_resets: [Count; 2] = "reckoning enemy pairs" ["checked", "put back"],
     /// [lip fixpoint] The lip guard's stop forecasts ended at their body's fixpoint, and the steps skipped.
     lip_fixpoint: [Count; 2] => lip_fixpoint,
     /// [A388 step 2b] The lip guard's forecasts: asked anew, and the same ask's answer used again.
@@ -184,6 +182,8 @@ counters! {
     /// [A388 step 2b] The lip guard's forecasts the margin point's walker-ground test alone called off, the margin points it could
     /// not test (no client walker on the grid), and the walk-offs the client's body at rest refused.
     margin_walk_offs: [Count; 3] => margin_walk_offs,
+    /// [enemy pair reset] The reckoning's steps checked against the enemies' bodies (pairs) and the bodies the world's rule put back.
+    pair_resets: [Count; 2] = "reckoning enemy pairs" ["checked", "put back"],
     /// [S5] The motor's precise mode on thin tops, by `precise::counts::Slot`.
     precise: [Count; 9] => precise_counts,
     /// [press forecast] Its ground chains and its flights: on the kept steps' line.
