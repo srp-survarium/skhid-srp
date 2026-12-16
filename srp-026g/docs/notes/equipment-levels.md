@@ -39,8 +39,26 @@ must give a measurable benefit against gear one level higher. Same-level alterna
 a tradeoff in the damage model or distinct pellet or timing mechanics. The model uses
 standard gear and ideal inputs. It cannot predict player accuracy or win rates.
 
-At level 1, the Army vest has 70 protection on both chest and back, and 1 on the forearms.
-Loner has the next highest chest protection at 60. The audit reports chest hits separately
+## Vest protection by zone
+
+Survivor, Pathfinder and Nomad trade some chest protection for a stronger back.
+Biker, Viper and Sniper trade forearm protection for a stronger chest. These are the
+base ratings before rolls or set bonuses. Each vest keeps its weight, isolation and set.
+
+| Level | Set | Chest | Back | Forearms |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Survivor | 40 | 66 | 36 |
+| 1 | Biker | 53 | 43 | 16 |
+| 2 | Pathfinder | 60 | 82 | 65 |
+| 2 | Viper | 73 | 65 | 45 |
+| 3 | Nomad | 76 | 91 | 76 |
+| 3 | Sniper | 86 | 76 | 48 |
+
+At level 1, Army keeps 70 on both chest and back and 1 on the forearms. Loner has
+the next highest chest protection at 60. At level 2, Shturm keeps 70 across all three zones.
+At level 3, Sniper and Snow-20 both weigh 6 kg. Snow-20 keeps 76 on all three zones.
+
+The audit reports chest hits separately
 from a comparison that samples each vest zone equally (chest, back and forearm). This gives
 each zone the same weight for testing. Actual hit frequencies depend on play. At 20 m the
 chest medians are 225, 214 and 250 ms, and the three-zone medians are 200, 214 and 250 ms.

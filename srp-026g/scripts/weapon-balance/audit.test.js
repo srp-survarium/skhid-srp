@@ -106,7 +106,7 @@ function band(low, high) {
     const front = {}, vestHits = {};
     for (const distance of [10, 20, 40, 70]) {
       const hits = part => vests.map(({piece, target}) => ({
-        piece, ...A.evaluate(w, ammo, distance, part, null, target),
+        piece, zone:part, ...A.evaluate(w, ammo, distance, part, null, target),
       }));
       front[distance] = hits('front');
       // One sample per distinct vest zone. The left and right forearms share a rating.
@@ -154,6 +154,30 @@ test('Army has the highest level 1 chest and back protection and the original ex
       assert.ok(army.armor > piece.armor, other);
       assert.ok(army.back > piece.back, other);
     }
+  }
+});
+
+test('each level has distinct vest choices for chest and back protection', () => {
+  for (const [i, [chest, back]] of [
+    ['blackmarket_torso_1', 'scavenger_torso_4'],
+    ['blackmarket_torso_6', 'scavenger_torso_7'],
+    ['eq046_renesanse_torso_7', 'scavenger_torso_10'],
+  ].entries()) {
+    const strongFront = armour['torso/' + chest], strongBack = armour['torso/' + back];
+    assert.equal(playLevel(strongFront.mm_level), i + 1);
+    assert.equal(playLevel(strongBack.mm_level), i + 1);
+    assert.ok(strongFront.armor > strongFront.back && strongFront.back > strongFront.arms);
+    assert.ok(strongBack.back > strongBack.armor);
+    // Compare the same opponents in each zone. Each advantage should change
+    // the number of hits in at least one matchup with the standard gear.
+    const encounters = bands[i].filter(r => r.category !== SIDEARM && r.w.level);
+    const protectsBetter = (zone, stronger, weaker) => encounters.some(({vestHits}) => {
+      const shots = piece => vestHits[20].find(hit => hit.piece === piece && hit.zone === zone).shots;
+      return shots(stronger) > shots(weaker);
+    });
+    assert.ok(protectsBetter('front', strongFront, strongBack), chest);
+    assert.ok(protectsBetter('back', strongBack, strongFront), back);
+    assert.ok(protectsBetter('left_forearm', strongBack, strongFront), chest);
   }
 });
 

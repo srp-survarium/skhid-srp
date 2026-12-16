@@ -896,6 +896,31 @@ class OtherTables(unittest.TestCase):
                 ce.armour_card(torso(arms, lines))
 
 
+    def test_vest_card_edits_cover_exactly_the_vests_with_distinct_zones(self):
+        folder = Path(__file__).parent
+        _, _, rows = ce.read_stats(str(folder / 'armor.tsv'))
+        edits = json.loads((folder / 'armour-zones-1.json').read_text())
+        vests = {f'gameplay/items/armour/{name}.options': row for name, row in rows.items()
+                 if name.startswith('torso/') and len({row['armor'], row['back'], row['arms']}) > 1}
+        self.assertCountEqual([e['file'] for e in edits['set_entry']], vests.keys())
+        for edit in edits['set_entry']:
+            path = edit['file']
+            with self.subTest(path=path):
+                row = vests[path]
+                zones = {'front': row['armor'], 'back': row['back'],
+                         'left_forearm': row['arms'], 'right_forearm': row['arms']}
+                vest = config({'hit_params': {k: {'hit_types': {'ranged': {'armor': float(v)}}}
+                                              for k, v in zones.items()},
+                               'parameters': {'weight': float(row['weight'])},
+                               'ui_desc': {'props_list': [{'prop_id': 6, 'prop_value': '0'}]}})
+                ce.set_entry(vest, edit['list'], edit['where'], edit['from'], edit['to'])
+                for add in edits['add_entry']:
+                    if add['files'] == path:
+                        ce.add_entry(vest, add['list'], add['after'], add['like'], add['values'])
+                card = ce.armour_card(vest)
+                self.assertEqual([card[p] for p in (194, 195, 196)],
+                                 [str(round(100 * float(row[k]))) for k in ('armor', 'back', 'arms')])
+
     def test_an_armour_rows_built_ins_are_kept_in_the_columns_order(self):
         """The card lists them as the config does: ammo bags first, as every piece has them."""
         category = ce.STATS['armor']

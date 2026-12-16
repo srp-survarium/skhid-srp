@@ -1,14 +1,17 @@
 # Equipment and fight length at levels 1–6 and 7–10
 
-Vest armour rises from **10–60 to 40–70** in the low band and from **50–70 to 60–70**
-in the middle band. Army and Shturm keep the highest vest armour in their bands.
+Chest protection rises from **10–60 to 40–70** in the low band and from **50–70 to 60–73**
+in the middle band. Army leads the first band on chest and back. In the middle band
+Viper leads on chest, Pathfinder on back and Shturm has 70 on all three zones.
 Primary damage rises by 5% at levels 1–6 and 2% at levels 7–10, rounded to the
 nearest point on the 100-point scale. The [weapon table](../../scripts/content-edit/weapon-stats.tsv)
 changes 36 distinct primaries and 15 retired copies. The [weapon change list](weapon-bands.md)
 covers the seven handling changes, the two new camera paths and the
 [playstyle checks](weapon-bands.md#playstyle-checks). Starter gear at level zero,
-sidearms, ammunition, levels 11–15, prices, matchmaking and roll masks stay as
-they were. A primary keeps its new damage even in a higher-level kit.
+sidearms, ammunition, levels 11–15, prices, matchmaking and roll masks stayed as
+they were during the initial buff pass. See [the three-level changes](equipment-levels.md)
+for later adjustments, including level 3 vests. A primary keeps its new damage even in
+a higher-level kit.
 
 A piece keeps its built-ins in a mixed kit. Each of the 29 sets below grants one extra
 effect while complete. A set bonus uses a different modifier from any of its pieces'
@@ -170,14 +173,14 @@ which footsteps can be heard. Slowing and stamina loss refer to hits.
 | Level | Set | Armour and isolation | Added to pieces | Whole set |
 |---:|---|---|---|---|
 | 1 | Animal skin | vest 10→40, pants 10→40, boots 10→40 | pants +10% crouch speed, boots 12% quieter steps | +1 artifact container |
-| 1 | Biker | vest 15→43, forearms 10→35, pants 10→42, gloves 10→42, boots 10→41 | pants +10% backward speed, boots +5% speed while aiming | −10% slowing |
+| 1 | Biker | chest 15→53, back 15→43, forearms 10→16, pants 10→42, gloves 10→42, boots 10→41 | pants +10% backward speed, boots +5% speed while aiming | −10% slowing |
 | 1 | Private | vest 15→45, pants 10→44, boots 15→45 | vest −12% blast damage, pants +1 pocket, boots +8% stamina recovery | −15% stamina lost on hit |
 | 1 | Quilted jacket | vest 10→41, pants 10→41, gloves 10→41, boots 10→40 | pack +1 pocket depth, pants +1 pocket, boots −8% sprint cost | 10% quieter steps |
 | 3 | Bandit | vest 35→48, pants 30→47 | vest +1 pocket depth, pants +10% backward speed | +8% crouch speed |
 | 3 | Chemical protection | mask 10→27, vest 20→40, pants 20→40, gloves 20→40, boots 20→40 | vest +1 pocket, boots −8% sprint cost | −10% blast damage |
 | 3 | Hunter | vest 30→46, pants 30→45 | vest +1 artifact container | −15% artifact search time |
 | 3 | OZK-UV | vest 25→44, pants 25→44, gloves 25→44, boots 25→44 | boots 12% quieter steps | +1 artifact container |
-| 3 | Survivor | vest 30→46, forearms 10→36, pants 30→45 | — | health recovery starts 0.5 s sooner |
+| 3 | Survivor | chest 30→40, back 30→66, forearms 10→36, pants 30→45 | — | health recovery starts 0.5 s sooner |
 | 3 | Thug | vest 35→50, pants 35→49 | vest −12% slowing | −15% crate refill time |
 | 4 | Light armored vest | vest 40→52, pants 40→51, boots 30→49 | vest +1 pocket | −10% slowing |
 | 4 | Marodeur | helmet 25→32, vest 40→50, pants 40→50, gloves 40→48 | pants +10% crouch speed | +1 pocket depth |
@@ -197,8 +200,8 @@ which footsteps can be heard. Slowing and stamina loss refer to hits.
 |---:|---|---|---|---|
 | 8 | Explorer | hat 20→35, mask 30→42, vest 50→60, pants 50→60, gloves 50→60, boots 50→60 | Breeze oxygen 80→100 s, vest +1 pocket, pants +10% crouch speed, boots 12% quieter steps | +1 pocket depth |
 | 8 | Scout | helmet 30→37, mask 25→41, vest 60→64, forearms 50→54, pants 50→60, gloves 50→60, boots 50→60 | — | −15% stamina lost on hit |
-| 8 | Viper | helmet 35→41 | pants +10% backward speed | +4% speed while aiming |
-| 9 | Pathfinder | helmet 35→38 | pack +1 pocket depth, pants +8% stamina recovery | 10% quieter steps |
+| 8 | Viper | helmet 35→41, chest 65→73, forearms 65→45 | pants +10% backward speed | +4% speed while aiming |
+| 9 | Pathfinder | helmet 35→38, chest 65→60, back 65→82 | pack +1 pocket depth, pants +8% stamina recovery | 10% quieter steps |
 | 9 | Shturm | helmet 40→45, mask isolation 5→10 | vest −12% slowing, pants +2 kg carry limit | +1 pocket depth |
 | 9 | Stalker | helmet 35→39, vest 60→63, pants 60→63, gloves 60→63, boots 60→63 | boots 12% quieter steps | +1 pocket depth |
 | 9 | Warrior | helmet 35→40, vest 60→66, pants 60→66, gloves 60→66 | vest −12% blast damage | −10% slowing |
