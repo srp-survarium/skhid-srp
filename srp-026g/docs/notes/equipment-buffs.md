@@ -174,14 +174,14 @@ which footsteps can be heard. Slowing and stamina loss refer to hits.
 | Level | Set | Armour and isolation | Added to pieces | Whole set |
 |---:|---|---|---|---|
 | 1 | Animal skin | vest 10→40, pants 10→40, boots 10→40 | pants +10% crouch speed, boots 12% quieter steps | +1 artifact container |
-| 1 | Biker | vest 15→43, forearms 10→35, pants 10→42, gloves 10→42, boots 10→41 | pants +10% backward speed, boots +5% speed while aiming | −10% slowing |
+| 1 | Biker | vest 15→43, forearms 10→43, pants 10→42, gloves 10→42, boots 10→41 | pants +10% backward speed, boots +5% speed while aiming | −10% slowing |
 | 1 | Private | vest 15→45, pants 10→44, boots 15→45 | vest −12% blast damage, pants +1 pocket, boots +8% stamina recovery | −15% stamina lost on hit |
 | 1 | Quilted jacket | vest 10→41, pants 10→41, gloves 10→41, boots 10→40 | pack +1 pocket depth, pants +1 pocket, boots −8% sprint cost | 10% quieter steps |
 | 3 | Bandit | vest 35→48, pants 30→47 | vest +1 pocket depth, pants +10% backward speed | +8% crouch speed |
 | 3 | Chemical protection | mask 10→27, vest 20→40, pants 20→40, gloves 20→40, boots 20→40 | vest +1 pocket, boots −8% sprint cost | −10% blast damage |
 | 3 | Hunter | chest 30→40, back 30→66, forearms 30→46, pants 30→45 | vest +1 artifact container | −15% artifact search time |
 | 3 | OZK-UV | vest 25→44, pants 25→44, gloves 25→44, boots 25→44 | boots 12% quieter steps | +1 artifact container |
-| 3 | Survivor | vest 30→46, forearms 10→36, pants 30→45 | — | health recovery starts 0.5 s sooner |
+| 3 | Survivor | vest 30→46, forearms 10→46, pants 30→45 | — | health recovery starts 0.5 s sooner |
 | 3 | Thug | vest 35→50, pants 35→49 | vest −12% slowing | −15% crate refill time |
 | 4 | Light armored vest | vest 40→52, pants 40→51, boots 30→49 | vest +1 pocket | −10% slowing |
 | 4 | Marodeur | helmet 25→32, vest 40→50, pants 40→50, gloves 40→48 | pants +10% crouch speed | +1 pocket depth |
@@ -192,7 +192,7 @@ which footsteps can be heard. Slowing and stamina loss refer to hits.
 | 6 | Army | chest and back 60→70, forearms 1 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
 | 6 | Bomber | boots 50→54 | — | +8% backward speed |
 | 6 | Hunter | hood 20→26, mask 20→30, vest 50→53, pants 50→53, boots 50→53 | — | +1 pocket depth |
-| 6 | Loner | forearms 30→40, gloves 50→52 | — | −15% crate refill time |
+| 6 | Loner | forearms 30→60, gloves 50→52 | — | −15% crate refill time |
 | 6 | Paratrooper | helmet 25→30 | pack goes from +1 to +2 pockets | −6% sprint cost |
 
 ## Levels 7–10

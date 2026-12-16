@@ -903,6 +903,9 @@ class OtherTables(unittest.TestCase):
         vests = {f'gameplay/items/armour/{name}.options': row for name, row in rows.items()
                  if name.startswith('torso/') and len({row['armor'], row['back'], row['arms']}) > 1}
         self.assertCountEqual([e['file'] for e in edits['set_entry']], vests.keys())
+        self.assertCountEqual([e['files'] for e in edits['add_entry']
+                               if e['files'].startswith('gameplay/items/armour/torso/')],
+                              list(vests) * 2)
         for edit in edits['set_entry']:
             path = edit['file']
             with self.subTest(path=path):

@@ -54,6 +54,7 @@ rating covers upper arms and forearms. Gloves determine hand protection.
 | 3 | Leshy | 73 | 91 | 77 | A grid of panels covers the back below the fur collar. |
 | 3 | Nomad | 89 | 76 | 55 | A large rigid plate covers the chest. The sleeves are fabric below the shoulders. |
 
+Biker, Survivor and Loner now protect all three zones equally at 43, 46 and 60 respectively.
 The [other Hunter](equipment-buffs.md#which-hunter) with the wolf pelt keeps 53 on
 all three zones. Army keeps 70 on both chest and back and 1 on the arms. At level 2,
 Shturm keeps 70 across all three zones. The back rating belongs to the vest. Pathfinder’s
