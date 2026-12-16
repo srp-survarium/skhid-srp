@@ -71,6 +71,9 @@ impl Seats {
             eprintln!("  spawn protection by team: {spawn_protection_ms:?} ms");
         }
         give_zone_armour(&mut bots);
+        // Research: the units of the match's config, as the live server gives them (`game/driven.rs`): the map's load makes
+        // their spots.
+        bots.set_research_units(super::game::research_units(level, mode));
         let started = Instant::now();
         let (summary, late_map) = give_map(&mut bots, world);
         let ready_ms = started.elapsed().as_secs_f32() * 1e3;

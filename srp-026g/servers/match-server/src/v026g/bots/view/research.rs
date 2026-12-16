@@ -89,6 +89,12 @@ impl UnitsShown {
         rule.write(&mut bytes);
         let mut state = rr::State::ZERO;
         rr::read(&mut state, params, &bytes)?;
+        Some(Self::of_state(&state, params))
+    }
+
+    /// What the HUD shows of the rule's own `state` with `params`: [`Self::of`] once the world's rule is read, and the
+    /// bench's stand-in, which runs the rule itself.
+    pub(crate) fn of_state(state: &rr::State, params: &Params) -> Self {
         let zones = (state.zone_count as usize).min(MAX_ZONES);
         let units = state
             .zones
@@ -107,7 +113,7 @@ impl UnitsShown {
                     Shown::Contested
                 } else {
                     let by = if ours > 0 { Some(0) } else if theirs > 0 { Some(1) } else { None };
-                    let left = rr::ms_left(&state, params, z).div_ceil(1000);
+                    let left = rr::ms_left(state, params, z).div_ceil(1000);
                     match (by, NonZeroU16::new(left.min(u32::from(u16::MAX)) as u16)) {
                         (Some(by), Some(left_s)) => Shown::Advancing { by, left_s },
                         _ => Shown::Nothing,
@@ -122,7 +128,7 @@ impl UnitsShown {
                 }
             })
             .collect();
-        Some(Self { scores: state.score, units, captures: CaptureTimes::of(params) })
+        Self { scores: state.score, units, captures: CaptureTimes::of(params) }
     }
 }
 

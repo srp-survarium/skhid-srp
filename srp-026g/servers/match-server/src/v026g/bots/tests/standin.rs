@@ -582,6 +582,8 @@ pub(crate) struct Game {
     pub(crate) tickets: Option<[u32; 2]>,
     /// Timed batteries: the game's rule ([`super::standin_timed`]).
     pub(crate) timed: Option<super::standin_timed::TimedRule>,
+    /// Research: the game's rule ([`super::standin_research`]); its scores are [`Self::points`].
+    pub(crate) research: Option<super::standin_research::ResearchRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
     /// By place: its bot's kit now (`Reflex::arms`), which a body's weapon is
     /// filled from at a spawn or a switch (A277, [`standin_weapon::Fill`]);
@@ -1043,6 +1045,7 @@ impl Game {
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
             timed,
+            research: None,
             inputs: vec![VecDeque::new(); teams.len()],
             kits: vec![None; teams.len()],
             history: VecDeque::new(),
@@ -1957,6 +1960,18 @@ impl Game {
         if let Some(at) = self.timed.as_mut().and_then(|timed| timed.tick(tick, placed)) {
             self.batteries.push(Lying::Free(at, 0));
         }
+        // Research: the game's rule on the bodies the tick left, its scores the points.
+        if let Some(rule) = self.research.as_mut() {
+            let bodies = self.bodies.iter().map(|body| {
+                body.alive.then_some(super::standin_research::Living {
+                    team: body.team,
+                    feet: body.feet,
+                    crouched: body.keys & key::CROUCH != 0,
+                })
+            });
+            rule.tick(bodies, tick, TICK_MS);
+            self.points = rule.scores();
+        }
     }
 
     /// A lying battery, the next in turn, moved `m` on its floor (`nudge`).
@@ -2758,6 +2773,11 @@ impl Game {
                 self.stats[killer].0 += 1;
                 self.last_kills[killer] = tick;
                 self.stats[killer].2 += 1;
+                // Research: the invader's kill, by the rule's state before this tick's.
+                let teams = (self.bodies[killer].team, self.bodies[target].team);
+                if let Some(rule) = self.research.as_mut() {
+                    rule.kill(killer, target, teams.0, teams.1);
+                }
             }
             Kill::Own => {}
         }
@@ -3457,8 +3477,8 @@ impl Game {
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
-            // Research: the stand-in has no rule of its own yet (the bench's zone model comes with Research's cells).
-            research: None,
+            // Research: what the HUD shows of the rule's state, as the server makes it from a world's rule.
+            research: self.research.as_ref().map(super::standin_research::ResearchRule::shown),
             batteries: self
                 .batteries
                 .iter()
