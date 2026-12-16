@@ -3,6 +3,14 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — One medkit per press
+
+The group binding now uses the native Down event. Holding and releasing
+leave the next ready type alone. Individual item keys and Next Artifact
+keep their existing behaviour. Passed item-hotkeys (b23f5d466853) and
+patches-crate (6b1922f0ada5, 975 passed, five ignored, Clippy clean).
+No live play or release.
+
 ## 2026-12-16 — Previous reticle binding
 
 Added action 61h with default kNEXT (Page Down), wrapping backwards.

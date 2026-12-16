@@ -471,14 +471,23 @@ def main():
             for state in (DOWN, HOLD, UP, None):
                 events = [] if state is None else [(action, state)]
                 mask, kept = patched.build(events, [action] if state is None else [])
-                want, stock_kept = stock.build([] if quick is None or state is None else [(quick, state)],
-                                               [quick] if quick and state is None else [])
+                use = None if name == "use_next_medkit" and state != DOWN else quick
+                want, stock_kept = stock.build([] if use is None or state is None else [(use, state)],
+                                               [use] if use and state is None else [])
                 ok = kept and stock_kept and mask == want and (quick is not None or mask == nothing)
                 wrong += not ok
                 if not ok:
                     print(f"  FAIL  {what}: {name} state {state}: {mask:#x}, the original's quick key {want:#x}")
         report(not wrong, f"{what}: " + ", ".join(f"{name} {'slot %d' % (want_slots[name] + 1) if want_slots[name] is not None else 'nothing'}"
                                                  for name, _ in GROUPS) + ", as the original's quick key")
+    # Readiness changes between the down and the up of the very same press.
+    medkit = dict(GROUPS)["use_next_medkit"]
+    patched.kit({13: (67, MEDKIT_VTABLE, {}), 14: (390, MEDKIT_VTABLE, {})}, [])
+    first, _ = patched.build([(medkit, DOWN)])
+    patched.kit({13: (67, MEDKIT_VTABLE, {ACTIVE: ("B", 1)}), 14: (390, MEDKIT_VTABLE, {})}, [])
+    later = [patched.build([(medkit, state)])[0] for state in (HOLD, UP, DOWN)]
+    report(first == 1 << 14 and later == [nothing, nothing, 1 << 15],
+           "one press uses just the first medkit, the next press selects the ready type")
     # two keys at once
     stock.kit(*KITS[0][1:])
     patched.kit(*KITS[0][1:])

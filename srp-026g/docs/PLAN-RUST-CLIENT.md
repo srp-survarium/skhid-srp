@@ -14,6 +14,10 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- Next Medkit selects the first ready type only on key down. Unicorn
+  checked the first type becoming busy before hold and release, then a
+  second press selecting the next type.
+
 - Page Down cycles to the previous pattern on the currently selected
   sight. Page Up retains its existing action ID. The editor shows both
   bindings and the match sends no new input bits.
