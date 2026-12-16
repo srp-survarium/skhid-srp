@@ -3152,3 +3152,6 @@ va	status	ref_021d	name
 0x00274a00	reviewed		survarium::lobby_client::on_message_received
 0x00511710	observed		Scaleform::GFx::Movie::CreateArray
 0x00798340	observed		Scaleform::GFx::AS3ValueObjectInterface::SetElement
+0x00159350	observed		vostok::render::appended_material::apply_parameters [descriptive]
+0x00159ad0	observed		vostok::render::appended_material::apply_parameter [descriptive]
+0x003d6830	observed		vostok::render::constants_handler<1>::assign

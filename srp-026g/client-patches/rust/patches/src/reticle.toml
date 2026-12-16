@@ -6,6 +6,11 @@
 name = "reticle"
 patch = 396
 
+# The appended pass shares its pixel constants with later surfaces.
+[[hook]]
+site = "forward.appended"
+handler = "on_appended"
+
 # Hold bindings take priority. Read only the binder's five reticle actions.
 [[hook]]
 site = "hold_keys.key"

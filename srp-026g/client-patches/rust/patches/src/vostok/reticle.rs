@@ -75,6 +75,99 @@ pub struct Emitter(raw::RenderMaterialParameter);
 // through by us after its registration.
 unsafe impl Send for Emitter {}
 
+/// The pixel shader reuses the previous constants when its table hasn't
+/// changed (0x3DAFB5). Keep the override local to this one surface, including
+/// the world pass used for the lobby character and the workbench.
+pub fn draw_appended(ctx: &Context<'_>) -> Option<()> {
+    use raw::site::forward_appended as site;
+
+    // SAFETY: render_forward_models holds this entry and its material while
+    // drawing it. The material contains a 260-byte inline name at +114h.
+    let (entry, name) = unsafe {
+        let entry = site::entry(ctx)?;
+        (entry, super::ui::c_string(entry.effects()?.material_name(), 260)?)
+    };
+    if name.to_bytes() != b"weapons/reticles_069/reticle" {
+        return None;
+    }
+    // SAFETY: the render thread owns the entry's parameter vector. The
+    // pattern has only the float4 set by emit. Before its command arrives
+    // the vector may still be empty, in which case leave the draw alone.
+    let host = unsafe {
+        let param = entry.first()?;
+        let bytes = entry.end()?.address().checked_sub(param.address())?;
+        if bytes as usize != raw::MaterialOverride::SIZE || read(param.bytes()) != 16 {
+            return None;
+        }
+        param.host()?
+    };
+    // SAFETY: these are the arguments at 0x1AB534..0x1AB550. The selected
+    // effect, surface and stage stay live for the complete forward draw.
+    let (effect, surface, stage) = unsafe {
+        (site::effect(ctx)?, site::surface(ctx)?, site::frame(ctx)?.stage()?)
+    };
+    // SAFETY: select the same technique as 0x1AB534. Its pass establishes
+    // the host's slot and offset, so the snapshot must come after this call.
+    unsafe {
+        effect.technique().write(0);
+        raw::engine_apply_effect_pass(Some(effect));
+    }
+    // SAFETY: the stage retains the bound table through render_forward_model.
+    // Only apply a colour when the whole float4 is bound and can be restored.
+    let saved = unsafe { SavedEmission::capture(host) };
+    if saved.is_some() {
+        // SAFETY: the live entry's sole parameter writes the saved float4.
+        unsafe { raw::engine_apply_parameters(Some(entry)) };
+    }
+    // SAFETY: this is the original surface and stage. The selected effect
+    // adds black if no colour was bound.
+    unsafe { raw::engine_render_forward_model(Some(surface), Some(stage)) };
+    if let Some(saved) = saved {
+        // SAFETY: the draw consumed the override. Use set_memory so the
+        // next draw also sees the change through patch 134's upload cache.
+        unsafe {
+            raw::engine_set_constant_memory(saved.value.as_ptr(), 16, saved.offset, Some(saved.buffer));
+        }
+    }
+    Some(())
+}
+
+struct SavedEmission {
+    buffer: raw::ShaderConstantBuffer,
+    offset: u32,
+    value: [u8; 16],
+}
+
+impl SavedEmission {
+    /// # Safety
+    /// Called on the render thread with the live host of the active pass.
+    unsafe fn capture(host: raw::ConstantHost) -> Option<Self> {
+        // SAFETY: use the same pixel binding as apply_parameter (0x159AD0).
+        // The handler sets its count from the bound buffer vector (0x3D6847).
+        let (buffer, offset) = unsafe {
+            let table = raw::image::backend_global().backend()?.pixel_constants()?;
+            let first = table.buffers()?;
+            let bytes = table.buffers_end()?.address().checked_sub(first.address())?;
+            let slot = usize::from(read(host.pixel_slot()));
+            if slot >= bytes as usize / raw::ConstantBufferSlot::SIZE || read(host.pixel_bytes()) != 16 {
+                return None;
+            }
+            let buffer = first.at(slot).buffer()?;
+            (buffer, u32::from(read(host.pixel_offset())))
+        };
+        // SAFETY: the table retains this buffer and its CPU copy. The offset
+        // is a widened u16. Check the entire value before copying any bytes.
+        let value = unsafe {
+            let shadow = buffer.shadow();
+            if shadow.is_null() || offset + 16 > read(buffer.bytes()) {
+                return None;
+            }
+            shadow.add(offset as usize).cast::<[u8; 16]>().read_unaligned()
+        };
+        Some(Self { buffer, offset, value })
+    }
+}
+
 /// Each mount can be visible at the hip or while aiming. A render list can
 /// still contain the last one during a change. Publish the submitted model
 /// separately so the render thread never waits on the game-side model cache

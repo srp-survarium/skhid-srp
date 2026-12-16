@@ -427,6 +427,9 @@ engine_tree_cuboid_objects	0x03a360	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:resu
 engine_tree_cuboid_callback	0x03a400	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:callback	unsigned char engine_tree_cuboid_callback(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_callback *callback)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, callback: TreeCallback -> bool
 engine_tree_unmove_all	0x0396c0	ECX:tree	void engine_tree_unmove_all(struct loose_oct_tree *tree)	thiscall	tree: OctTree ->
 engine_set_viewports	0x11c080	ESI:viewport ESP+4:backend	void engine_set_viewports(const float *viewport, struct backend *backend)	thunk	
+engine_apply_parameters	0x159350	EAX:material	void engine_apply_parameters(struct appended_material *material)	thunk
+engine_render_forward_model	0x1ab0f0	EAX:surface ESP+4:stage	void engine_render_forward_model(struct render_surface_instance *surface, struct stage_forward *stage)	thunk
+engine_set_constant_memory	0x11b5a0	EAX:source ECX:count ESI:offset ESP+4:receiver	void engine_set_constant_memory(const unsigned char *source, unsigned int bytes, unsigned int offset, struct shader_constant_buffer *buffer)	thunk
 engine_execute_foreground	0x1ab750	ECX:stage	void engine_execute_foreground(struct stage_forward *stage)	thiscall	stage: StageForward ->
 engine_render_opaque_models	0x1ab5a0	ESP+4:stage	void engine_render_opaque_models(struct stage_forward *stage)	stdcall	
 engine_tree_destroy	0x039420	ECX:tree ESP+4:flags	unsigned int engine_tree_destroy(struct loose_oct_tree *tree, unsigned int flags)	thiscall	tree: OctTree, flags: u32 -> u32

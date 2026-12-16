@@ -460,6 +460,15 @@ retires its submitted instance. Both leave at `attachments.hidden`, `.culled`,
 patterns on demand on the game thread (`game.tick`) and keeps them for the
 process. Each material is appended once and updated only when its emission changes.
 
+**Colour during a draw.** The pixel shader skips assigning constants if
+the next surface uses the same table (0x3DAFB5). The original appended pass
+leaves its override in the shared buffer. At `forward.appended` (0x1AB534)
+the custom pattern now applies its effect, saves the bound float4, applies
+the override and draws once. It restores those 16 bytes with the engine's
+`set_memory` so patch 134 schedules the next upload. The saved value lives
+only on the render thread's stack. This covers the character, workbench
+and first-person views. Other materials follow the original loop.
+
 ### Sharing a mark during a match
 
 The lobby connection carries the change in order with the player's other messages.
@@ -501,6 +510,10 @@ Both `match_recovery.close` and `lobby_menu.activated` clear all overrides. The 
 always reads the saved choice. Only a lobby edit sends `46 05`.
 
 - `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
+  A shared pixel table reproduces colour carryover on the original path.
+  The patched draw keeps red and green on the pattern, restores the
+  previous surface value and flags it for upload. The test stubs the
+  draw itself and exercises the game's table binding and parameter writes.
   It checks the held model, material, frame, removal, editing at the hip,
   the transition to the raised view, key presses during loading,
   no persistent save on a match key, an inventory refresh and both ways to clear the edits.

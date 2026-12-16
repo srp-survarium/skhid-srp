@@ -1860,8 +1860,8 @@ va	name	location	role	basis
 0x001aab30	vostok::render::stage_forward::stage_forward	ECX	renderer	inferred
 0x001aab30	vostok::render::stage_forward::stage_forward	stack+4	stage type	inferred
 0x001ab020	vostok::render::stage_forward::is_effects_ready	ECX	forward stage receiver	inferred
-0x001ab0f0	vostok::render::stage_forward::render_forward_model	stack+4	forward stage receiver	inferred
-0x001ab0f0	vostok::render::stage_forward::render_forward_model	EAX	render surface instance	inferred
+0x001ab0f0	vostok::render::stage_forward::render_forward_model	stack+4	forward stage receiver	observed
+0x001ab0f0	vostok::render::stage_forward::render_forward_model	EAX	render surface instance	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	EAX	model list	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+4	forward stage receiver	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+8	material type selector	observed
@@ -8497,3 +8497,9 @@ va	name	location	role	basis
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+4	the target array, the array's own data (its GFx value's +8; its +20h the AS3 array, 0x798390)	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+8	the element's index	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+12	the element to set (a GFx value)	observed
+0x00159350	vostok::render::appended_material::apply_parameters [descriptive]	EAX	appended material with a vector of 0x48-byte parameter records	observed
+0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	EAX	constant host	observed
+0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	EDI	render backend	observed
+0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	entry ESP+4	parameter bytes	observed
+0x003d6830	vostok::render::constants_handler<1>::assign	EAX	pixel constants handler at backend +16DCh	observed
+0x003d6830	vostok::render::constants_handler<1>::assign	ECX	shader constant table or null	observed

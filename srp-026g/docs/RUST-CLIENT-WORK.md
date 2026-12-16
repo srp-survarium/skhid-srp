@@ -3,6 +3,25 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Reticle colour on later surfaces
+
+The revision 99 screenshots show red cabinet panels and window glass.
+The [drawing notes](notes/reticle-choice.md#the-drawing-as-built-srp)
+describe how patch 396 now limits its emission override to one draw.
+
+`tools/check reticle` (`87677f811b66`) exercised the game's pixel table
+assignment, appended material and constant buffer writes in Unicorn.
+The original path left red in a shared table for the next surface.
+The local build restored the previous value for red and green and marked
+it for upload. Other materials, a pending parameter and an unbound host
+also passed. Effect selection and GPU drawing were stubbed.
+`tools/check patches-crate` (`65e117d97acb`) passed Clippy and 974 tests
+with five ignored.
+
+Local only. The two pictured surfaces have not been traced in a running
+lobby. Check both panels and window glass with a visible custom pattern,
+change the colour and verify the sight still shows it.
+
 ## 2026-12-16 — Offline launch and sign-in
 
 The launcher shows progress on its download line. The updater sets

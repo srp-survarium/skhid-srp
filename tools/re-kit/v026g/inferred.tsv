@@ -3500,7 +3500,6 @@ va	status	ref_021d	name
 0x003d6300	inferred-medium		vostok::render::constants_handler<0>::assign
 0x003d63f0	inferred-medium		vostok::render::constants_handler<>::update_buffers
 0x003d6640	inferred-medium		vostok::render::constants_handler<2>::assign
-0x003d6830	inferred-medium		vostok::render::constants_handler<1>::assign
 0x00038960	inferred-medium		vostok::math::sqrt
 0x00038ff0	inferred-medium		vostok::math::sin
 0x00039000	inferred-medium		vostok::math::cos
@@ -4219,5 +4218,3 @@ va	status	ref_021d	name
 0x00390560	inferred-high		vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]
 0x00157fe0	inferred-medium		vostok::render::appended_material::appended_material [descriptive]
 0x001592e0	inferred-medium		vostok::render::appended_material::set_parameter [descriptive]
-0x00159350	inferred-medium		vostok::render::appended_material::apply_parameters [descriptive]
-0x00159ad0	inferred-medium		vostok::render::appended_material::apply_parameter [descriptive]
