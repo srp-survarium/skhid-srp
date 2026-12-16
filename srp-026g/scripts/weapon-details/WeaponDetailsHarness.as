@@ -951,6 +951,10 @@ package {
   // BonusOrder's one order (2026-11-23: Tank Container's "Artifact container" was drawn last, after the
   // other skills' lines, not beside "Pocket capacity").
   private function tankChecks():void {
+   for each(var pair:Array in [[0,1],[6,1],[7,2],[10,2],[11,3],[15,3]]) {
+    var tank:Object=oxygenTank([],pair[0]);
+    require(tank.equipmentLevel==pair[1] && tank.itemLevel==pair[0],"display level and original grade for "+pair[0]);
+   }
    Scene.isShift=false;Scene.isAlt=false;
    var Info:Object=domain.getDefinition("survarium.controls.PlayerInfo");
    // float 47: Steady Breath 2 (x16), Tank Depth 2 (x3456), Deep Breaths 3 (x41472); Tank Container is PlayerInfo's

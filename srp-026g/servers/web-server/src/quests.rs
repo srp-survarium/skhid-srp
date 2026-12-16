@@ -5,11 +5,7 @@
 //! quests and pays what the server pays:
 //! - a quest pays silver and reputation, no experience (the data's awards
 //!   are those two; [`session::v026g::quests::QuestPay`] has nothing else);
-//! - both times the match level's `money_k` and `reputation_k`, the
-//!   reputation times `SRP_REPUTATION_RATE` too ([`pay::reputation_rate`],
-//!   read as the server reads it; [`session::v026g::quests::Scale`]);
-//! - the match levels shown stop at the highest a match can have
-//!   ([`matchmaking::highest_match_level`]).
+//! - all three levels use the same multipliers and reputation rate.
 //!
 //! Laid out as the modifiers page is: a section a faction (its emblem, the
 //! quest window's), a row a goal (its quest-list icon, name and pay, the goal,
@@ -18,7 +14,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use session::v026g::{matchmaking, pay};
+use session::v026g::pay;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::quests::{FACTIONS, Quest, Quests};
 
@@ -144,11 +140,10 @@ fn faction_section(lang: Lang, out: &mut String, faction: u8) {
     out.push_str("</section>");
 }
 
-/// What each match level a match can have makes of the silver and
-/// reputation: a cell a level, wrapping.
+/// One reward rate for all equipment levels.
 fn level_grid(lang: Lang, out: &mut String) {
     let rate = f64::from(pay::reputation_rate()) / 100.0;
-    let highest = usize::from(matchmaking::highest_match_level());
+    let row = pay::multipliers();
     let _ = write!(
         out,
         "<ol class=quest-levels><li class=quest-levels-key><b>{}</b><span>{}</span><span>{}</span></li>",
@@ -156,19 +151,12 @@ fn level_grid(lang: Lang, out: &mut String) {
         escape(&modifiers::text(lang, "st_regular_money")),
         escape(&modifiers::text(lang, "st_reputation")),
     );
-    for (level, row) in Dictionary::shared()
-        .match_levels
-        .iter()
-        .enumerate()
-        .take(highest + 1)
-    {
-        let _ = write!(
-            out,
-            "<li><b>{level}</b><span>{}</span><span>{}</span></li>",
-            times(pay::multiplier(row.money_k)),
-            times(pay::multiplier(row.reputation_k) * rate),
-        );
-    }
+    let _ = write!(
+        out,
+        "<li><b>1–3</b><span>{}</span><span>{}</span></li>",
+        times(pay::multiplier(row.money_k)),
+        times(pay::multiplier(row.reputation_k) * rate),
+    );
     out.push_str("</ol>");
 }
 
@@ -226,16 +214,13 @@ mod tests {
                 FACTIONS.into_iter().flat_map(goals).flatten().count(),
                 quests.len()
             );
-            // No experience, no gold; the reputation at its rate; the match
-            // levels up to the highest a match can have.
             assert!(!page.to_lowercase().contains("gold") && !page.contains("золот"));
-            let rate = times(f64::from(pay::reputation_rate()) / 100.0);
+            let row = pay::multipliers();
+            let money = times(pay::multiplier(row.money_k));
+            let rep = times(pay::multiplier(row.reputation_k) * f64::from(pay::reputation_rate()) / 100.0);
             assert!(page.contains(&format!(
-                "<li><b>0</b><span>×1</span><span>{rate}</span></li>"
+                "<li><b>1–3</b><span>{money}</span><span>{rep}</span></li>"
             )));
-            let highest = matchmaking::highest_match_level();
-            assert!(page.contains(&format!("<li><b>{highest}</b>")));
-            assert!(!page.contains(&format!("<li><b>{}</b>", highest + 1)));
         }
     }
 

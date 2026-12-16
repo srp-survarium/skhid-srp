@@ -11,7 +11,7 @@
 #![forbid(unsafe_code)]
 
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::drops::{self, Drops, ItemLevels, Rng};
+use survarium::v026g::drops::{self, Drops, Rng};
 use survarium::v026g::maps::{self, MapId, MapMode};
 use survarium::v026g::quests::FACTIONS;
 
@@ -265,8 +265,7 @@ impl Verdict {
 pub const SHORTEST: u64 = 60;
 
 /// The most one match against bots on a map pays, by the rules the real
-/// server pays its own by ([`Terms`]: the share of a match against bots,
-/// its levels' cap and rates, the flat silver for staying to the end):
+/// server pays its own by (the common payout and finish bonus in [`Terms`]),
 /// as if every enemy a match can hold ([`crate::MAX_PLAYERS_PER_MATCH`] less the player) were killed by the player at
 /// each of its respawns for the whole of the map's time, each kill with
 /// the activity the dearest event scores, and the match won.
@@ -287,26 +286,15 @@ impl Ceiling {
             .plus(pay::ACTIVITY_PER_SCORE.times(f64::from(dearest)))
             .times(enemies * lives)
             .plus(pay::ACTIVITY_WON);
-        // The highest of the levels a match against bots pays at.
-        let (mut money_k, mut experience_k, mut reputation_k) = (0.0_f64, 0.0_f64, 0.0_f64);
-        for level in 0..=terms.pvb_max_reward_level {
-            let rate = f64::from(terms.money_rate.at(level)) / 100.0;
-            if let Some(multipliers) = Dictionary::shared().match_level(usize::from(level)) {
-                money_k = money_k.max(pay::multiplier(multipliers.money_k) * rate);
-                experience_k = experience_k.max(pay::multiplier(multipliers.experience_k));
-                reputation_k = reputation_k.max(pay::multiplier(multipliers.reputation_k));
-            }
-        }
-        let share = terms.pvb_pay.clamp(0.0, 1.0);
-        let finish = terms
-            .pvb_finish_silver
-            .unwrap_or_else(|| (f64::from(terms.finish_silver) * share).round() as u32);
+        let money_k = pay::multiplier(terms.multipliers.money_k) * f64::from(terms.money_rate) / 100.0;
+        let experience_k = pay::multiplier(terms.multipliers.experience_k);
+        let reputation_k = pay::multiplier(terms.multipliers.reputation_k);
         let at_most = |value: f64| value.min(f64::from(u32::MAX)) as u32;
         Self {
-            silver: at_most(pay::cell(rows.money, money_k * share)).saturating_add(finish),
+            silver: at_most(pay::cell(rows.money, money_k)).saturating_add(terms.finish_silver),
             experience: at_most(pay::cell(
                 rows.experience,
-                experience_k * f64::from(terms.experience_rate) * share,
+                experience_k * f64::from(terms.experience_rate),
             )),
             reputation: at_most(pay::cell(
                 rows.reputation,
@@ -345,7 +333,8 @@ pub fn take(
     let mut by_end = readable.clone();
     by_end.sort_by_key(|&(index, record)| (record.end, index));
     let table = &Drops::shared().drop_card;
-    let levels = ItemLevels::AtMost(terms.pvb_drop_levels.weights());
+    // An offline record carries the drop, not the equipment worn in that match.
+    // All three levels can be earned. Keep the table, rarity and quantity checks.
     for (index, record) in by_end {
         let cutoff = account.offline_cutoff;
         if cutoff.is_some_and(|cutoff| record.end <= cutoff) {
@@ -360,7 +349,7 @@ pub fn take(
             None => {
                 let drop = record
                     .drop
-                    .filter(|drop| table.could_give(Dictionary::shared(), drop, levels));
+                    .filter(|drop| table.could_give(Dictionary::shared(), drop));
                 give(account, record, drop.as_ref(), rng);
                 account.offline_cutoff = Some(record.end);
                 match (record.drop, drop) {

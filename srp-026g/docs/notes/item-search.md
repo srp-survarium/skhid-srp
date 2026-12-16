@@ -46,8 +46,8 @@ Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
   - when empty and without the keys, it shows the syntax itself (owner 2026-11-06: the tip alone
     is not enough): "Search" at the hint's grey, then, dimmer (62 % as bright: `SrvTextInput`'s
     `defaultTextMore`, same font and size), the examples, exactly the pocket, the slot, the ammo
-    and a level (owner 2026-11-06; no faction, no name): "Search: +pocket, +slot, +ammo, +10" /
-    "Поиск: +карман, +слот, +патрон, +10" …, each language's own words that match there (its
+    and a level (owner 2026-11-06; no faction, no name): "Search: +pocket, +slot, +ammo, +2" /
+    "Поиск: +карман, +слот, +патрон, +2" …, each language's own words that match there (its
     bonuses' card names; Hungarian and Finnish `+slot`, as their own word starts an items kind
     word). The whole hint on one line inside the box in every language (the longest, Polish, 364
     of 512 px in Ruffle); the lobby scales the box with the list, so every resolution alike. Two
@@ -63,7 +63,7 @@ Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
   | example | meaning, and its list |
   | --- | --- |
   | `+ammo +pocket` | items with both the ammo and pocket bonus<br>the items' bonus words by type: the gear's `+ammo +slot +pocket +artifact …`, then the weapons' `+aim +recoil …` |
-  | `+10 +11` | items of level 10 or 11 |
+  | `+2 +3` | items of level 2 or 3 |
   | `+army +black` | items sold by the Army or the Black Market<br>the items' factions, a word each: `+independent +scavengers +black +renaissance +fringe` |
   | `+helmet +boots` | helmets or boots<br>the items' kind words: `+gear +helmet +body +rig +boots …` |
 
@@ -151,7 +151,7 @@ Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
 
 Players, 2026-11-06: "filter by tier level, faction, and perk", "+ammo, +pocket, +slot, +artifact";
 the owner: "levels should also become +1 +10", and kinds too (`+boots`, `+helmet`). A word starting
-with "+" (to the next space or "+": `+10+11` is two) is a filter. The text is read once into
+with "+" (to the next space or "+": `+2+3` is two) is a filter. The text is read once into
 levels, kinds, factions, bonuses and the name's words (`SearchQuery`).
 
 - **What a `+word` names, in this order** (the first that fits):
@@ -182,13 +182,13 @@ levels, kinds, factions, bonuses and the name's words (`SearchQuery`).
     the weapons' built-in "Movement speed -5%" or a +2 kg weight, matches no "+" word and is not
     listed.
 - **Several of a kind:**
-  - levels: any of them (`+10 +11` lists both);
+  - levels: any of them (`+2 +3` lists both);
   - kinds: any of them (an item is one kind: `+helmet +boots` lists both);
   - factions: any of them (an item has one seller);
   - bonuses: all of them (`+ammo +pocket`: both on the item);
   - name words: all of them, as before.
-- **The kinds of word combine with "and":** `ak +10 +11 +ammo` is a name matching ak, of level 10
-  or 11, with an ammo bonus; `+pocket +scav` a pocket bonus sold by the Scavengers.
+- **The kinds of word combine with "and":** `ak +2 +3 +ammo` is a name matching ak, of level 2
+  or 3, with an ammo bonus; `+pocket +scav` a pocket bonus sold by the Scavengers.
 - **A "+" word is a filter, never fuzzy:** no loose or typo match (`+amo` is not ammo). A `+word`
   naming nothing lists nothing. A "+" alone is nothing typed.
 - **A plain word is only a name's** (owner 2026-11-06): no kind ("helmet" is a part of a name;

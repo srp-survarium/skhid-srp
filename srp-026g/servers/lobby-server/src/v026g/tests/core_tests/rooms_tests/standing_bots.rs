@@ -85,7 +85,7 @@ fn three_permanent_levels_and_ffa_but_play_only_fills_level_rooms() {
         .iter()
         .map(|row| row.split(';').nth(9).unwrap())
         .collect();
-    assert_eq!(names, ["Level 15", "Level 10", "Level 6", "FFA-only"]);
+    assert_eq!(names, ["Level 3", "Level 2", "Level 1", "FFA-only"]);
     let ffa = world.core.rooms.standing().unwrap();
     // The test data can omit the two standalone FFA variants.
     assert!((6..=8).contains(&ffa.cards.len()));
@@ -481,7 +481,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     // Listed as its one human and the 9 bots beside her, with the 10 places a join takes: 6 more
     // (to 8 a side), then 4 bots' (the owner's of 2026-12-14: players, bots apart, free places).
     let list = rows(&mut world, alice, ROOMS_LIST, 32);
-    let row: Vec<&str> = list.iter().find(|row| row.contains(";Level 15;")).unwrap().split(';').collect();
+    let row: Vec<&str> = list.iter().find(|row| row.contains(";Level 3;")).unwrap().split(';').collect();
     assert_eq!((row[4], row[10], row[11]), ("1", "9", "10"), "{row:?}");
     {
         let made = world.host.made.locked();
@@ -545,7 +545,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     world.host.live.locked().get_mut(&ticket).unwrap().present = present;
     let list = rows(&mut world, waiting, ROOMS_LIST, 32);
     assert!(
-        list.iter().any(|row| row.ends_with(";Level 15;5;0")),
+        list.iter().any(|row| row.ends_with(";Level 3;5;0")),
         "{list:?}"
     );
     rows(&mut world, waiting, ROOM_JOIN_BASE + key, 1);

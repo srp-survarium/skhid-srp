@@ -1,6 +1,6 @@
 # Equipment and fight length at levels 1–6 and 7–10
 
-Vest armour rises from **10–60 to 40–60** in the low band and from **50–70 to 60–70**
+Vest armour rises from **10–60 to 40–70** in the low band and from **50–70 to 60–70**
 in the middle band. Army and Shturm keep the highest vest armour in their bands.
 Primary damage rises by 5% at levels 1–6 and 2% at levels 7–10, rounded to the
 nearest point on the 100-point scale. The [weapon table](../../scripts/content-edit/weapon-stats.tsv)
@@ -34,7 +34,10 @@ These are the choices introduced in each band. Lower-level items remain usable.
 | 7–10 | 16 | 3 | 3 | 7 | 2 | 1 | 3 |
 | 11–15 | 30 | 3 | 3 | 15 | 5 | 4 | 4 |
 
-### Fight length
+### Fight length before the three-level pass
+
+These measurements predate the Army vest and ammo changes. See
+[Three equipment levels](equipment-levels.md) for the updated comparison by vest zone.
 
 | Levels | Median at 10 m | Median at 20 m | Median at 40 m | First shot ends the fight at 10 m |
 |---|---:|---:|---:|---:|
@@ -182,7 +185,7 @@ which footsteps can be heard. Slowing and stamina loss refer to hits.
 | 5 | Corsair | — | vest +1 pocket, vest −12% blast damage, boots +5% speed while aiming | +1 kg carry limit |
 | 5 | Reinforced | vest 50→54, pants 50→54, gloves 50→54 | vest −12% blast damage, pants +1 pocket | −15% stamina lost on hit |
 | 5 | Saboteur | vest 45→51, pants 45→50, gloves 45→50, boots 45→50 | boots 12% quieter steps | +8% crouch speed |
-| 6 | Army | forearms 1→45 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
+| 6 | Army | chest 60→70, back 60, forearms 1 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
 | 6 | Bomber | boots 50→54 | — | +8% backward speed |
 | 6 | Hunter | hood 20→26, mask 20→30, vest 50→53, pants 50→53, boots 50→53 | — | +1 pocket depth |
 | 6 | Loner | forearms 30→40, gloves 50→52 | — | −15% crate refill time |

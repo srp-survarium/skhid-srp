@@ -263,8 +263,8 @@ package survarium.item
             nameColor = Colors.PREMIUM;
          }
          this.textName.textField.textColor = nameColor;
-         this.textLevel.text = item.itemLevel.toString();
-         this.textLevel.visible = item.itemLevel > 0 && item.superCategory != SuperCategory.UPGRADES;
+         this.textLevel.text = item.equipmentLevel.toString();
+         this.textLevel.visible = item.equipmentLevel > 0 && item.superCategory != SuperCategory.UPGRADES;
          this.sellerIcon.visible = Boolean(item.sellerIcon);
          if(Boolean(this.sellerIcon.numChildren))
          {

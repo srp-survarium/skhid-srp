@@ -30,8 +30,8 @@
 //!
 //! A match against bots takes no late joiner (its teams are fixed:
 //! `play::late_admission`). Its rewards are
-//! `session::v026g::rewards`' for `vs_bots`: [`SRP_PVB_PAY`] of the silver
-//! and experience, no quest, no daily bonus, no rating; and nothing at all
+//! the same base pay and item levels as PvP. No quests, daily bonuses
+//! or rating. It pays nothing
 //! unless the match came to its own end (the mode's rule or the time limit)
 //! with its player in it: left, lost or stalled, it pays nothing
 //! (`rewards::Reward::forfeited`). The match server
@@ -60,11 +60,10 @@
 //! | `SRP_PVB_MAX_MATCHES` | 5 | the most matches against bots at once (private rooms' with bots too, `rooms`), 1 to 20; the match server keeps up to that many bots' maps in memory | the lobby, the match server |
 //! | `SRP_PVB_MAX_TEAM_SIZE` | 8 | upper cap on players per side offered for Player vs Bots (and private rooms with bots), filtering `rooms.options`'s `pvb/sizes` (`6`, `8`, `10`) | the lobby |
 //! | `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | what the rusher bots of tiers 9-10 and 13-15 wear: the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` / `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet); one word for both tiers or `9-10=alt,13-15=smg`; a kit whose items the game data lacks is the old kit (`loadouts::RusherKit`) | the lobby |
-//! | `SRP_PVB_PAY` | 0.25 | the share of a match's silver and experience it pays, 0 to 1; only a match played to its own end pays | the rewards (`session::v026g::pvb`) |
 //! | `SRP_PVB_STALL_S` | 60 | a match whose only player uploads no world it is asked for this long is over, 10 to 3600 | the match server |
 //! | `SRP_PVB_WORLD_MS` | 2000 | while the bots play, a world is asked for this often, ms, 250 to 2000 (client-test plays: denser worlds in the recording) | the match server |
 //!
-//! [`SRP_PVB_PAY`]: session::v026g::pvb::pay
+//! Paid matches use the same level-15 rates as PvP.
 
 use std::time::{Duration, Instant};
 
@@ -274,14 +273,13 @@ impl Config {
         if config.enabled {
             log::info!(
                 "Player vs Bots is on: equipment level {} at most, {} matches at once, max team \
-                 size {} ({:?}), AFK cooldown {} s, pay {} of silver and experience, rusher kits {:?}; \
+                 size {} ({:?}), AFK cooldown {} s, rusher kits {:?}; \
                  {} maps for rooms with bots",
                 config.max_gear,
                 config.max_matches,
                 config.max_team_size,
                 config.sizes(),
                 config.afk_cooldown.as_secs(),
-                session::v026g::pvb::pay(),
                 config.rusher_kits,
                 config.bot_maps.len()
             );

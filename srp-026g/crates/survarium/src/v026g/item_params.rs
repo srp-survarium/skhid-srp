@@ -12,6 +12,7 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::{Artefact, Chamber, GunState};
 
 use super::dictionary::Dictionary;
+use super::equipment_level::EquipmentLevel;
 use super::game_data::{GameDataError, GameFiles};
 
 /// The most default modifications an item may have. The client keeps them in a `buffer_vector<u32>`
@@ -493,6 +494,10 @@ fn leak<T>(list: Vec<T>) -> &'static [T] {
 }
 
 impl ItemParams {
+    pub fn equipment_level(&self) -> EquipmentLevel {
+        EquipmentLevel::from_grade(self.item_level)
+    }
+
     /// The row of an item's config (`gameplay/items/**.options`):
     /// `parameters.*` by the same names (`type` is `kind`), a missing one 0,
     /// the config's own `default_modifications`, and the slots of

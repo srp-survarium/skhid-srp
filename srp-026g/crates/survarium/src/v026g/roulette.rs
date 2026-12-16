@@ -8,6 +8,7 @@ use std::fmt;
 
 use super::dictionary::{Dictionary, Item, PROFILE_SLOTS};
 use super::drops::{Drops, Rng};
+use super::equipment_level::EquipmentLevel;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::{self, ItemClass};
 use super::loadouts::{self, KitLayout, POCKET_SLOTS, category};
@@ -59,29 +60,27 @@ const POCKET_FILL: u32 = 100;
 /// profile (its items' are 1 up), as an owned module's is no item of the profile.
 pub(super) const RECORD_IDS: u32 = 1_000_000;
 
-/// A level band: every gun and armour piece of a hand is of one (the owner, 2026-11-22: "it should
-/// be either lvl1 to 5, lvl6 to 10, lvl11 to 15"; level 0 with the low one, his of the same day),
-/// by the item's `match_making_level`, the rooms' measure of a kit.
+/// The three Roulette deals share the room and item grade boundaries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Band {
-    /// 0 to 5.
     Low,
-    /// 6 to 10.
     Mid,
-    /// 11 to 15.
     High,
 }
 
 impl Band {
     pub const ALL: [Self; 3] = [Self::Low, Self::Mid, Self::High];
 
-    /// Its lowest and its highest level.
-    pub const fn levels(self) -> (u8, u8) {
+    pub const fn equipment_level(self) -> EquipmentLevel {
         match self {
-            Self::Low => (0, 5),
-            Self::Mid => (6, 10),
-            Self::High => (11, 15),
+            Self::Low => EquipmentLevel::One,
+            Self::Mid => EquipmentLevel::Two,
+            Self::High => EquipmentLevel::Three,
         }
+    }
+
+    pub const fn levels(self) -> (u8, u8) {
+        self.equipment_level().grades()
     }
 
     pub const fn top(self) -> u8 {
@@ -496,9 +495,8 @@ fn class(dict_id: u16) -> Option<ItemClass> {
 pub(super) struct BandPool {
     /// Each main-gun class the band has, its guns (no bonuses yet).
     classes: Vec<Vec<Gun>>,
-    /// The band's pistols, else those of the highest band under it that has some (11-15's are the
-    /// level-14 Glock 17 and Mauser M.712): a pistol hand's guns, and FFA: Pistols'
-    /// (`super::pistols`); none, no pistol hand. A pistol is a gun of the pistols' category (17)
+    /// The band's pistols, or the closest lower pool for a legacy archive
+    /// with none in this band. A pistol is in category 17 and
     /// held in one hand (not
     /// `double_handed`): the AEK-919K "Kashtan", whose config's `type` is a pistol's (`wpn_pstl`),
     /// is a submachine gun of both (category 15, two hands), and no pistol (the owner,
@@ -790,7 +788,8 @@ impl Pool {
                         && level(item.dict_id).is_some_and(|level| levels.holds(level))
                 })
                 .filter_map(|item| {
-                    let ammo = ammo_of(item.dict_id, ammo_slots[0]);
+                    let mut ammo = ammo_of(item.dict_id, ammo_slots[0]);
+                    ammo.retain(|(grade, _, _)| *grade <= levels.top());
                     // A shotgun its highest buckshot and its highest slug, any other gun its
                     // highest round.
                     let (first, second) = if category == category::SHOTGUNS {
@@ -1013,6 +1012,8 @@ pub(super) mod tests {
         assert_eq!(allowed(15), Band::ALL);
         assert_eq!(allowed(0), Band::ALL);
         assert_eq!(allowed(10), [Band::Low, Band::Mid]);
+        assert_eq!(allowed(6), [Band::Low]);
+        assert!(!Band::Mid.holds(6) && Band::Low.holds(6));
         assert!(allowed(4).is_empty());
         assert_eq!(Band::draw(4, &mut rolls(1)), None);
     }
@@ -1053,7 +1054,8 @@ pub(super) mod tests {
                 arm(&mut profile, &hand);
                 static_info::check_sent(0, &profile, dictionary).unwrap();
                 for kit in &profile.kits {
-                    let worn = (0..=7).filter_map(|slot| kit.slots[slot]);
+                    // Include both ammo slots. A higher-level round can lift a kit.
+                    let worn = (0..=9).filter_map(|slot| kit.slots[slot]);
                     for (at, _) in worn {
                         let level = level(profile.items[usize::from(at)].dict_id).unwrap();
                         assert!(level <= band.top(), "{hand:?}: level {level}");

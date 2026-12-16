@@ -42,7 +42,7 @@ package survarium.gsearch
       
       private var _startTime:int = 0;
       
-      protected var columnCount:uint = 20;
+      protected var columnCount:uint = 3;
       
       protected var columnRenderers:Array = new Array();
       
@@ -127,18 +127,19 @@ package survarium.gsearch
          var line:Sprite = this.matchSearchProgress.whiteLine;
          var gate:Sprite = this.matchSearchProgress.rangeGate;
          var columnTotal:uint = this.columnRenderers.length;
-         maxLevel = Math.min(columnTotal - 1,maxLevel);
+         minLevel = Util.equipmentLevel(minLevel);
+         maxLevel = Util.equipmentLevel(maxLevel);
          var span:int = maxLevel - minLevel;
          var step:Number = (line.width - 5) / (this.columnCount - 1);
          if(span == 0)
          {
-            gate.x = int(line.x + minLevel * step + 2);
+            gate.x = int(line.x + (minLevel - 1) * step + 2);
             gate.width = 1;
             this.rangeLabel.text = LocalizationData.getName("search_range") + ":" + minLevel.toString();
          }
          else
          {
-            gate.x = int(line.x + minLevel * step + 2);
+            gate.x = int(line.x + (minLevel - 1) * step + 2);
             gate.width = span * step + 1;
             this.rangeLabel.text = LocalizationData.getName("search_range") + ":" + minLevel.toString() + "–" + maxLevel.toString();
             trace("rangeGate::",gate.width,span,step);
@@ -151,7 +152,7 @@ package survarium.gsearch
          while(i < columnTotal)
          {
             column = this.columnRenderers[i];
-            fromLevel = i == 0 ? 0 : (this.columnRenderers[i - 1].level + 1);
+            fromLevel = i == 0 ? 1 : (this.columnRenderers[i - 1].level + 1);
             toLevel = (column.level);
             if(fromLevel < minLevel || toLevel > maxLevel)
             {
@@ -201,6 +202,12 @@ package survarium.gsearch
       
       public function setSearchProperties(columns:Array, extra:Array = null) : void
       {
+         var groups:Array = [{level:1,value:0},{level:2,value:0},{level:3,value:0}];
+         for each(var raw:Object in columns)
+         {
+            groups[Util.equipmentLevel(raw.level) - 1].value += int(raw.value);
+         }
+         columns = groups;
          var columnTotal:uint = columns.length;
          columnCount = columnTotal;
          var line:Sprite = this.matchSearchProgress.whiteLine;

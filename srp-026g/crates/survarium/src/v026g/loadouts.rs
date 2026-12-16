@@ -1541,7 +1541,7 @@ impl BotEquipment {
 ///   buckshot (`ammo_12mm_buck`, level 1); Scavengers' `scav_torso_1`
 ///   (level 1, 3 kg, an ammo bag more) and `scav_boots_1`.
 /// - Camper: the Remington 700 (`rem_700`, bolt action, the sniper
-///   category 13, level 5) with `ammo_7.62x51_ap` (level 5);
+///   category 13, grade 5) with the standard round (the AP upgrade raises the kit to level 2);
 ///   `scav_torso_2` (level 3, 6 kg) and `bm_helmet_1`.
 pub const TIER_4_5: TierGear = TierGear {
     flanker: RoleGear {
@@ -1577,7 +1577,7 @@ pub const TIER_4_5: TierGear = TierGear {
     rusher_options: &[],
     camper: RoleGear {
         weapon: "rem_700",
-        ammo: "ammo_7.62x51_ap",
+        ammo: "ammo_7.62x51",
         armour: &[
             (0, "bm_helmet_1"),
             (2, "scav_torso_2"),
@@ -1672,9 +1672,9 @@ const RUSHER_SHOTGUN_ARMOUR_13_15: &[(u8, &str)] = &[
 /// (`edge_hunter_torso_1`, level 6, 6 kg) and the support's (`ren_torso_3`,
 /// level 8, 6.5 kg) open a fourth pocket each; the other two roles keep
 /// three.
-/// - Flanker: the PP-2000 (`pp2000`, SMG, level 9, the highest SMG; 20
-///   rounds, 750 a minute) with `ammo_9x19p_7n31` (level 9, the only
-///   ammo it fires); Renaissance's `ren_torso_3` (level 8, 6.5 kg, a
+/// - Flanker: the PP-2000 with 7N21 to stay at equipment level 2.
+///   Older dictionaries only offer 7N31 at that level.
+///   Renaissance's `ren_torso_3` (level 8, 6.5 kg, a
 ///   pocket more) and light Edge pieces of level 8-9.
 /// - Support: the AKMN (`akmn`, assault rifle, level 6; the top players'
 ///   pick at these levels) with `ammo_7.62x39_7n23` (level 9); Renaissance's
@@ -1698,7 +1698,7 @@ const RUSHER_SHOTGUN_ARMOUR_13_15: &[(u8, &str)] = &[
 pub const TIER_9_10: TierGear = TierGear {
     flanker: RoleGear {
         weapon: "pp2000",
-        ammo: "ammo_9x19p_7n31",
+        ammo: "ammo_9x19_7n21",
         armour: &[
             (0, "edge_helmet_3"),
             (2, "ren_torso_3"),
@@ -1981,12 +1981,25 @@ impl BotTier {
         }
     }
 
+    /// Before ammo-levels-1, the PP-2000 had just one choice. Keep the
+    /// previous loadout when serving a dictionary from that period.
+    fn mid_gear(dictionary: &Dictionary) -> TierGear {
+        let mut gear = TIER_9_10;
+        let flanker = &mut gear.flanker;
+        let pair = dictionary.item_named(flanker.weapon).zip(dictionary.item_named(flanker.ammo));
+        if !pair.is_some_and(|(gun, ammo)| dictionary.compatible(gun.dict_id, ammo.dict_id)) {
+            flanker.ammo = "ammo_9x19p_7n31";
+        }
+        gear
+    }
+
     /// Its table.
     pub fn gear(self) -> &'static TierGear {
+        static MID: std::sync::OnceLock<TierGear> = std::sync::OnceLock::new();
         match self {
             BotTier::Low => &TIER_4_5,
             BotTier::Six => &TIER_6,
-            BotTier::Mid => &TIER_9_10,
+            BotTier::Mid => MID.get_or_init(|| Self::mid_gear(Dictionary::shared())),
             BotTier::High => &TIER_13_15,
         }
     }
@@ -3734,6 +3747,18 @@ mod tests {
                 limit + BotSkillTier::for_gear_level(*tier.levels().end()).modifiers()[5];
             assert!(kit.weight() <= capacity, "{at}: {} kg", kit.weight());
         }
+    }
+
+    #[test]
+    fn level_two_flanker_follows_the_dictionarys_ammo_choices() {
+        let mut dictionary = Dictionary::shared().clone();
+        let gun = dictionary.item_named("pp2000").unwrap().dict_id;
+        let ammo = dictionary.item_named("ammo_9x19_7n21").unwrap().dict_id;
+        dictionary.compatibility.retain(|&pair| pair != (gun, ammo) && pair != (ammo, gun));
+        assert_eq!(BotTier::mid_gear(&dictionary).flanker.ammo, "ammo_9x19p_7n31");
+        dictionary.compatibility.push((gun, ammo));
+        dictionary.compatibility.sort_unstable();
+        assert_eq!(BotTier::mid_gear(&dictionary).flanker.ammo, "ammo_9x19_7n21");
     }
 
     /// The owner's of 2026-10-23: each kit its own ammo, maxed. The slot

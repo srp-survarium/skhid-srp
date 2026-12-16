@@ -103,7 +103,7 @@ package survarium.player
       protected var _convertedItems:Array;
       // Kit presets (presets.md, the owner's of 2026-10-23): five sets of the
       // three kits, one active. The panel's title is the switcher: it names
-      // the active preset ("Loadout 2 · Lvl. 15": players see "Loadout"),
+      // the active preset ("Loadout 2 · Lvl. 3": players see "Loadout"),
       // and a press on it opens the
       // five under it; a press on one chooses it. The active one is the kits:
       // choosing another puts it on, and every change of the kits is the
@@ -1911,7 +1911,7 @@ package survarium.player
          this.askServer(PRESETS_FIRST);
       }
       
-      // "Loadout 2 · Lvl. 15": the name, then the level (the list's rows name the skill build too).
+      // "Loadout 2 · Lvl. 3": the name, then the level (the list's rows name the skill build too).
       private function presetLabel(i:int) : String
       {
          var detail:String = this.presetGear(i);
@@ -2039,7 +2039,7 @@ package survarium.player
             return LocalizationData.getName("st_srp_loadout_unfit");
          }
          // The kit tabs' own word ("Lvl.").
-         return LocalizationData.getName("clan_players_level_label") + " " + preset.level;
+         return LocalizationData.getName("clan_players_level_label") + " " + Util.equipmentLevel(preset.level);
       }
       
       // The preset the title names: the one chosen while unanswered.
