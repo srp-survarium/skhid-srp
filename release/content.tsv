@@ -284,6 +284,7 @@ edit	throwables.tsv	-	the grenades' and the trap's stats
 edit	artefacts.tsv	-	the artefacts' stats (client patch 54 reads aim_time_mod and stopping_power_mod)
 edit	character.tsv	-	the character's movement, stamina, fall, stealth, dispersion and breath numbers (gameplay/players/default.player)
 edit	battery.tsv	-	the battery's pick-up and put times and its movement penalty
+edit	v011w-chemical-config-1.json	-	Chemical Plant v0.11 evening and rain, Protective Device and Team Deathmatch configs from day before modes.tsv sets their weather
 edit	modes.tsv	-	the game modes' rules, a row per mode config (battery modes respawn in 10 s)
 edit	maps.tsv	-	the maps' rules, a row per level over its projects: spawn protection, spawn zones, resupply, artefact search and cooldown
 edit	rooms.tsv	-	the rooms' and Player vs Bots' settings (gameplay/srp/rooms.options): srp reads them from its game data; the lobby movie gets what it shows from srp's messages
@@ -468,6 +469,11 @@ edit	weapon-surface-boxes-1.json	-	The guns' surfaces bounded where they are dra
 edit	weapons-stk2-config-1.json	-	AK-74 configurations, with four reloads on the paired builds
 edit	rpd-bipod-config-1.json	-	the RPD's bipod form's config: the RPD's as every row above leaves it, at gameplay/items/weapons/forms/wpn_rpd_bipod.options (outside the weapon tables' configs: its numbers are the RPD's, srp refuses a form that shoots otherwise), drawn with the form's bodies and record (pack weapon-modules), never dropped; its weapon view the RPD's
 edit	scope-reticles-1.json	-	the ten collimator scope items' reticle lists, data/srp_reticle {patterns, sizes, colours}: ten patterns and eight colours with each optic's existing choices first, four sizes (1, 0.8, 0.6, 0.4), each pattern a model weapons/reticles_069/<name> of pack weapon-modules@12 (scripts/scope-reticles/edit.py over reticles.tsv; docs/notes/reticle-choice.md)
+edit	v011w-chemical-spawns-1.json	-	Chemical Plant v0.11 adds four starts per team in the two side buildings for Protective Device, Blackout, Team Deathmatch, Freeze Tag and Artifact Hunt before copying day to evening and rain.
+edit	v011w-chemical-weathers-1.json	-	Chemical Plant v0.11 evening and rain in all eight day modes (282–285, 707–718). Vostok v0.11 supplies the atmosphere and renderer, Chemical Plant v0.21 the probes and weather sounds (docs/notes/chemical-v011.md).
+edit	v011w-chemical-lamps-1.json	-	The two rain lamps of v0.21 Chemical Plant mounted under v0.11's metal walkways with their light, collision and breakable fixtures
+edit	v011w-chemical-day-1.json	-	Chemical Plant day in place with its own v0.11e post-process material and original probe reflections, after copying rain and evening
+edit	v011w-retire-redux-1.json	-	Remove the nine older v0.11-skhid Vostok map choices from maps_dict. The current level 33 supplies all their modes.
 drop	projects/v069d_level_01/	-	Rudnya (v0.69, pack rudnya-069d), retired 2026-12-12 (the owner: "we also retire 0.69 map versions for now"): its maps (204, 216, 217, 218, 169, 434, 335, Blackout, Catch the Battery, Arms Race) keep their configs, the server finds no project and offers none
 drop	models/v069d_rudnya/	-	Rudnya (v0.69, pack rudnya-069d), retired 2026-12-12 (the owner: "we also retire 0.69 map versions for now"): its maps (204, 216, 217, 218, 169, 434, 335, Blackout, Catch the Battery, Arms Race) keep their configs, the server finds no project and offers none
 drop	textures/v069d_rudnya/	-	Rudnya (v0.69, pack rudnya-069d), retired 2026-12-12 (the owner: "we also retire 0.69 map versions for now"): its maps (204, 216, 217, 218, 169, 434, 335, Blackout, Catch the Battery, Arms Race) keep their configs, the server finds no project and offers none

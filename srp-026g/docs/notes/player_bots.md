@@ -542,9 +542,16 @@ come from 27 matches on Vostok Redux (level 13). The 31 routes and 23
 high positions were checked against the level 33 grids in all three
 weathers. Redux itself stays out of the bot pool.
 
+[Chemical Plant v0.11](chemical-v011.md) (level 12) adds nine choices
+from two daytime projects, bringing the totals to 90 choices and 24
+sources. Evening matches day after normalizing the project name. Rain
+adds two overhead bulbs and two shades on both layouts. The two rain
+pairs have reviewed digests. Both weather variants use the day vegetation.
+
 To check the list, dump all projects from the same mounted game resources
-with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and run
-the ignored lobby test `shared_projects_have_only_reviewed_differences`.
+with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and
+`SRP_GAME_DATA` to the corresponding server game data. Run the ignored
+lobby test `shared_projects_have_only_reviewed_differences` alone.
 It compares the serialized maps after normalizing only the project name.
 For an exception the test checks a digest of both complete dumps. Adding,
 changing or removing a difference requires reviewing that pair. The check
@@ -571,7 +578,7 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, with 27 choices each in Batteries, Team Deathmatch and Blackout.
+  10 a side, with 30 choices each in Batteries, Team Deathmatch and Blackout.
   Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its

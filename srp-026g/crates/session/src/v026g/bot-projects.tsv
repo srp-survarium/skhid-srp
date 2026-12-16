@@ -24,3 +24,6 @@ v011w_level_03_evn/evening_2
 v011w_level_03_evn/evening_4
 v011w_level_03_rain/rain_2
 v011w_level_03_rain/rain_4
+# Chemical Plant v0.11 uses the two day layouts in all three weathers.
+v011e_level_04/day_2	v011e_level_04/evening_2	v011e_level_04/rain_2
+v011e_level_04/day_4	v011e_level_04/evening_4	v011e_level_04/rain_4

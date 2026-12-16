@@ -64,6 +64,117 @@ def value(data, path):
 
 
 class MapEditorEdits(unittest.TestCase):
+    def test_copy_entries_keeps_indices_and_types(self):
+        source = config({'objects': [
+            {'kind': 'probe', 'position': (1., 2., 3.), 'textures': {'default': 'sky'}},
+            {'kind': 'lamp'},
+            {'kind': 'probe', 'samples': [1, 2, 3], 'radius': 1.5},
+            {'kind': 'sound', 'layer': 'rain'}, {'kind': 'sound', 'layer': 'day'}]})
+        data = config({'objects': [{'kind': 'probe'}, {'kind': 'lamp', 'id': 42}, {'kind': 'probe'}]})
+        original = bytes(source)
+        lamp = ce.walk(data, ce.find(data, 'objects[1]'))
+        ce.copy_entries(data, source, 'objects', {'kind': 'probe'}, 2, 'replace')
+        ce.copy_entries(data, source, 'objects', {'kind': 'sound', 'layer': 'rain'}, 1, 'append')
+        self.assertEqual(len(ce.children(data, ce.find(data, 'objects'))), 4)
+        self.assertEqual(ce.walk(data, ce.find(data, 'objects[1]')), lamp)
+        for i in (0, 2, 3):
+            path = f'objects[{i}]'
+            self.assertEqual(ce.walk(data, ce.find(data, path)), ce.walk(source, ce.find(source, path)))
+        self.assertEqual(bytes(source), original)
+
+    def test_copy_entries_refuses_stale_or_duplicate_groups_before_writing(self):
+        source = config({'objects': [{'kind': 'probe'}]})
+        for n, count, action in [(0, 1, 'replace'), (2, 1, 'replace'), (1, 2, 'replace'),
+                                 (1, 1, 'append'), (0, 0, 'append'), (1, 1, 'unknown')]:
+            data = config({'objects': [{'kind': 'probe'}] * n})
+            before = bytes(data)
+            with self.assertRaises(ValueError):
+                ce.copy_entries(data, source, 'objects', {'kind': 'probe'}, count, action)
+            self.assertEqual(bytes(data), before)
+
+    def test_chemical_projects_pair_each_weather_with_its_own_donors(self):
+        # Exercise the actual project edits through the command line and its difference check.
+        recipe = json.loads(Path(ce.__file__).with_name('v011w-chemical-weathers-1.json').read_text())
+        edits = {key: recipe[key] for key in ('copy_entries', 'add_value')}
+        edits['copy'] = [row for row in recipe['copy'] if row['files'].startswith('projects/')]
+        modes = ('2', '4', '8', 'ah')
+        lamp = {'game_object_type': 'light', 'id': 42}
+        factory = {'game_object_type': 'object_sound', 'layer': 'factory'}
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def project(path, objects, **other):
+                file = root / 'live/projects' / path / 'client_project'
+                file.parent.mkdir(parents=True)
+                file.write_bytes(config(dict(client_objects=objects, **other)))
+
+            day = [{'game_object_type': 'environment'}, lamp]
+            day.extend([{'game_object_type': 'environment_probe', 'texture': 'day'}] * 16)
+            for mode in modes:
+                project(f'v011e_level_04/day_{mode}', [*day, factory], mode=mode)
+            expected = {}
+            for weather, suffix in [('evening', 'evn'), ('rain', 'rain')]:
+                profile = {'sun_tint': (1., 2., 3.), 'name': weather}
+                env = {'game_object_type': 'environment', 'sky': weather}
+                probes = [{'game_object_type': 'environment_probe', 'texture': f'{weather}-{i}'}
+                          for i in range(16)]
+                sounds = [{'game_object_type': 'object_sound', 'layer': weather, 'id': i} for i in range(3)]
+                project(f'v011w_level_03_{suffix}/{weather}_4', [env], srp_renderer_v011w=profile)
+                project(f'v021d_level_04/{weather}_4', [factory, *probes, *sounds])
+                for mode in modes:
+                    expected[f'{weather}_{mode}'] = config({
+                        'client_objects': [env, lamp, *probes, factory, *sounds],
+                        'mode': mode, 'srp_renderer_v011w': profile})
+
+            (root / 'edits.json').write_text(json.dumps(edits))
+            result = subprocess.run([sys.executable, ce.__file__, root / 'edits.json', root / 'live', root / 'out'],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            for name, want in expected.items():
+                actual = (root / 'out/projects/v011e_level_04' / name / 'client_project').read_bytes()
+                self.assertEqual(ce.walk(actual), ce.walk(want), name)
+
+    def test_chemical_side_buildings_have_local_spawn_checks(self):
+        edits = Path(ce.__file__).with_name('v011w-chemical-spawns-1.json')
+        origin = (0., 0., 0.)
+        zone = {'collision_geometries': [{'name': 'old base'}]}
+        points = [dict(point_id=i, team=i // 22, priority=2, invulnerability_time=6,
+                       name=str(i), full_name=str(i), position=origin, rotation=origin,
+                       ally_zones=zone, enemy_zones=zone) for i in range(44)]
+        boxes = [dict(game_object_type='collision_geometry', name='old', position=origin,
+                      full_name=f'logic/team{team}/respawn_collision({n})',
+                      meshes=[dict(position=origin, scale=(.36, 1., .425))])
+                 for team, n in [(1, 6), (2, 4)]]
+        source = config(dict(server_objects=dict(respawn_points=points), client_objects=boxes))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for mode in ('2', '4', '8', 'ah'):
+                file = root / 'live/projects/v011e_level_04' / f'day_{mode}' / 'client_project'
+                file.parent.mkdir(parents=True)
+                file.write_bytes(source)
+            result = subprocess.run([sys.executable, ce.__file__, edits, root / 'live', root / 'out'],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            out = root / 'out/projects/v011e_level_04'
+            self.assertEqual({p.name for p in out.iterdir()}, {'day_2', 'day_4', 'day_ah'})
+            for file in out.glob('*/client_project'):
+                data = file.read_bytes()
+                path = 'server_objects/respawn_points'
+                self.assertEqual(len(ce.children(data, ce.find(data, path))), 52)
+                added = {value(data, f'client_objects[{i}]/full_name'): value(data, f'client_objects[{i}]/position')
+                         for i in range(2, 12)}
+                self.assertEqual(len(added), 10)
+                for i in range(44, 52):
+                    point = f'{path}[{i}]'
+                    self.assertEqual(value(data, point + '/point_id'), i)
+                    self.assertEqual(value(data, point + '/team'), (i - 44) // 4)
+                    self.assertEqual(value(data, point + '/invulnerability_time'), 6)
+                    ally = value(data, point + '/ally_zones/collision_geometries[0]/name')
+                    enemy = value(data, point + '/enemy_zones/collision_geometries[0]/name')
+                    self.assertEqual(added[ally], value(data, point + '/position'))
+                    self.assertIn(enemy, added)
+
     def test_set_string_changes_one_key_not_its_twin(self):
         # a gun whose skeleton names the same path as its model (the HK416's, 52 guns)
         data = config({'object': {'model': 'weapons/hk416/hk416', 'skeleton': 'weapons/hk416/hk416'}})

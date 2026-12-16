@@ -10,6 +10,8 @@
 # file, grid, sight tree and tactics. Blackout shares Batteries files.
 # The eight original levels share across weathers. Vostok v0.11 has six
 # sources of its own. Its routes, foliage and grass extend the shared tables.
+# Chemical Plant v0.11 shares two day layouts across weathers and extends
+# the foliage and grass tables.
 # Add a file with `release/bot-data add <folder> <path>[=<name>]`, change one
 # with --replace, and commit the list with the change that was benched.
 mapdata/level_01_day_2.mapdata	d322d4bbb0b30c6e177a2f6bfa1f0925986fb3ba78a0753b506b094c926151c9	14058319

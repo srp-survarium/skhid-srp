@@ -2,6 +2,8 @@
 srp-026g/client-patches/localization/*.tsv whitespace=-blank-at-eol
 # Empty final map columns mean the authored projects have no such objects.
 srp-026g/scripts/content-edit/maps.tsv whitespace=-blank-at-eol
+# A mode whose project already names its build leaves the last field empty.
+srp-026g/scripts/content-edit/modes.tsv whitespace=-blank-at-eol
 # Empty final armour columns are required for pieces without those built-in bonuses.
 srp-026g/scripts/content-edit/armor.tsv whitespace=-blank-at-eol
 # Items without a form or retirement rule keep those final fields empty.

@@ -227,10 +227,15 @@ def check_research(reference, composed):
     assert actual == expected, 'Research rules differ from the current donor'
     assert [zone['cp_id'] for zone in actual['mode']['parameters']['capture_zones']] == [0, 1, 2]
     dictionary = pack.bcw.load(composed / 'gameplay/db_static_dictionaries')['maps_dict']
-    assert [row for row in dictionary if row['id'] == 249] == [
-        {'cfg_mode_name': 'v011e_level_03_day_5.options', 'id': 249}]
-    print('Research: map 249 registered; three native capture zones and rules, 55 visuals, '
-          '88 collisions and 12 effects; station C crate removed, other map values and lamp bindings preserved')
+    # Keep checking the original Research project as a donor. The playable
+    # choices now come from level 33, including its three Research weathers.
+    retired = {208, 209, 247, 249, 168, 433, 334, 628, 678}
+    assert not any(row['id'] in retired or 'v011e_level_03_' in row['cfg_mode_name'] for row in dictionary)
+    for map_id, weather in enumerate(('day', 'evn', 'rain'), 704):
+        assert [row for row in dictionary if row['id'] == map_id] == [
+            {'cfg_mode_name': f'v011w_level_03_{weather}_5.options', 'id': map_id}]
+    print('Research maps 704–706 registered. The donor retains three capture zones, 55 visuals, '
+          '88 collisions and 12 effects with station C cleared and lamp bindings preserved.')
 
 
 def detailed_material(value):
