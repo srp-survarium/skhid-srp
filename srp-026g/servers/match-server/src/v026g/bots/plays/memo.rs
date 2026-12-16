@@ -190,6 +190,9 @@ pub(crate) struct Memo {
     /// The containers' and resupply zones' stands: prewarmed at map load
     /// (`MapLoad`, `LoadPart::UseStands`), falling back to first ask in standalone tests.
     stands: OnceLock<UseStands>,
+    /// Research's units' stands and watch spots: made at the map's load (`MapLoad`, `LoadPart::UnitSpots`) on a map with
+    /// units, none on any other.
+    unit_spots: OnceLock<crate::v026g::bots::unit_spots::UnitSpots>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -1303,6 +1306,10 @@ impl Memo {
 /// 3.4-4.5 ms a poll.
 const USE_FLOORS_A_POLL: u64 = 250;
 
+/// [sliced load] Floors the units' spots' build may look at a poll (`unit_spots::UnitSpotsBuild::run`): a count, as the use
+/// stands' (a floor inside a unit or in its watch band is a few capsule tests and nine rays, as many as a use stand's).
+const UNIT_FLOORS_A_POLL: u64 = USE_FLOORS_A_POLL;
+
 /// [sliced load] The straight-walk checks the crossing entries' part may make a poll (`collect::crossing_to`, one for each
 /// stand, side and (armour, rule) before a search is asked): batt-m1's 32 took 24.5 ms here at once, about 3 ms a poll.
 const STRAIGHTS_A_POLL: u64 = 4;
@@ -1313,6 +1320,7 @@ const STRAIGHTS_A_POLL: u64 = 4;
 pub(crate) struct LoadBudget {
     pub(crate) way_pops: u64,
     pub(crate) stand_floors: u64,
+    pub(crate) unit_floors: u64,
     pub(crate) entry_pops: u64,
     pub(crate) straight_checks: u64,
 }
@@ -1323,6 +1331,7 @@ impl LoadBudget {
     pub(crate) const POLL: Self = Self {
         way_pops: WAY_POPS_A_POLL,
         stand_floors: USE_FLOORS_A_POLL,
+        unit_floors: UNIT_FLOORS_A_POLL,
         entry_pops: ENTRY_POPS_A_POLL,
         straight_checks: STRAIGHTS_A_POLL,
     };
@@ -1361,6 +1370,8 @@ enum LoadPart {
     },
     /// The containers' and resupply zones' use stands ([`Memo::use_stands`]'s).
     UseStands(Box<mapdata::stands::UseStandsBuild>),
+    /// Research's units' stands and watch spots ([`Memo::unit_spots`]'s): only on a map with units.
+    UnitSpots(Box<crate::v026g::bots::unit_spots::UnitSpotsBuild>),
     /// The routed crossings' entry searches ([`Memo::entry`]'s): the battery spawners left (indices of the map's), the
     /// straight-walk checks of the one looked at, the searches they asked, and the search under way.
     Entries {
@@ -1378,8 +1389,18 @@ impl LoadPart {
         match self {
             Self::CoreWays { .. } => "the cores' ways in",
             Self::UseStands(_) => "the use stands",
+            Self::UnitSpots(_) => "the unit spots",
             Self::Entries { .. } => "the crossing entries",
             Self::Done => "none",
+        }
+    }
+    /// The routed crossings' entries' part, for the map's battery spawners.
+    fn entries(tactics: &Tactics) -> Self {
+        Self::Entries {
+            spawners: (0..tactics.world.map.battery_spawners.len()).collect(),
+            checks: Default::default(),
+            left: Default::default(),
+            running: None,
         }
     }
 }
@@ -1417,6 +1438,9 @@ pub(crate) struct LoadCounts {
     /// The use stands: floors looked at, and their time.
     pub(crate) stand_floors: u64,
     stands_ms: f32,
+    /// Research's units' spots: floors looked at, and their time.
+    pub(crate) unit_floors: u64,
+    units_ms: f32,
     /// The routed crossings' entries.
     pub(super) entries: EntryPrewarm,
 }
@@ -1437,6 +1461,8 @@ pub(crate) struct MapLoad {
     asked: EntryAsks,
     /// The use stands' eye heights and ray.
     stands: (([f32; 2], [f32; 2]), f32),
+    /// Research's units (`MapMode::research`), whose spots the load makes; none on another map.
+    units: Option<research_rule::Params>,
     part: LoadPart,
     counts: LoadCounts,
 }
@@ -1444,12 +1470,13 @@ pub(crate) struct MapLoad {
 impl MapLoad {
     /// The load of `tactics` (its anomalies attached): the energy cores' ways in for each battery spawner whose stand lies in a
     /// core's switching zones and each of the map's sides; the use stands with `eyes` and the use ray `ray_m`; the routed
-    /// crossings' entries for each (armour, rule) in `asks`.
+    /// crossings' entries for each (armour, rule) in `asks`; Research's units' spots for `units` (after the use stands).
     pub(crate) fn begin(
         tactics: &Tactics,
         asks: Vec<(Option<std::sync::Arc<ZoneArmour>>, RoutedRule)>,
         eyes: ([f32; 2], [f32; 2]),
         ray_m: f32,
+        units: Option<&research_rule::Params>,
     ) -> Self {
         let grid = &tactics.world.grid;
         let mut sides: Vec<i32> = Vec::new();
@@ -1476,6 +1503,7 @@ impl MapLoad {
             hazards: tactics.hazards.clone(),
             asked: EntryAsks { sides, asks },
             stands: (eyes, ray_m),
+            units: units.copied(),
             part: LoadPart::CoreWays { left, running: None },
             counts,
         }
@@ -1523,7 +1551,7 @@ impl MapLoad {
         let pops = |n: fn(&LoadBudget) -> u64| budget.as_ref().map_or(PopBudget::Unbounded, |b| PopBudget::Left(n(b)));
         loop {
             let started = std::time::Instant::now();
-            let Self { hazards: _, asked, stands, part, counts } = self;
+            let Self { hazards: _, asked, stands, units, part, counts } = self;
             let ended = match part {
                 LoadPart::CoreWays { left, running } => {
                     let ended = Self::run_ways(memo, tactics, left, running, &mut pops(|b| b.way_pops), counts);
@@ -1538,6 +1566,19 @@ impl MapLoad {
                     match made {
                         Some(made) => {
                             memo.keep_load_stands(made, stands.1);
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                LoadPart::UnitSpots(build) => {
+                    let mut floors = budget.map_or(u64::MAX, |b| b.unit_floors);
+                    let made = build.run(tactics, &mut floors);
+                    counts.unit_floors = build.looked();
+                    counts.units_ms += started.elapsed().as_secs_f32() * 1000.0;
+                    match made {
+                        Some(made) => {
+                            memo.keep_unit_spots(made);
                             true
                         }
                         None => false,
@@ -1562,12 +1603,12 @@ impl MapLoad {
                     let ((standing, crouched), ray_m) = *stands;
                     LoadPart::UseStands(Box::new(mapdata::stands::UseStandsBuild::begin(standing, crouched, ray_m)))
                 }
-                LoadPart::UseStands(_) => LoadPart::Entries {
-                    spawners: (0..tactics.world.map.battery_spawners.len()).collect(),
-                    checks: Default::default(),
-                    left: Default::default(),
-                    running: None,
+                // On a map with no units the entries come next, as before.
+                LoadPart::UseStands(_) => match units {
+                    Some(units) => LoadPart::UnitSpots(Box::new(crate::v026g::bots::unit_spots::UnitSpotsBuild::begin(units))),
+                    None => LoadPart::entries(tactics),
                 },
+                LoadPart::UnitSpots(_) => LoadPart::entries(tactics),
                 LoadPart::Entries { .. } | LoadPart::Done => LoadPart::Done,
             };
             if matches!(part, LoadPart::Done) {
@@ -1736,6 +1777,9 @@ impl MapLoad {
             map.zones.len(),
             c.stand_floors
         );
+        if c.unit_floors > 0 {
+            line += &format!("; unit spots made in {:.1} ms ({} floors looked at)", c.units_ms, c.unit_floors);
+        }
         let e = &c.entries;
         if e.stands > 0 {
             line += &format!(
@@ -1798,6 +1842,17 @@ impl Memo {
         let _ = self.stands.set(stands);
     }
 
+    /// [sliced load] Research's units' spots the load made.
+    fn keep_unit_spots(&self, spots: crate::v026g::bots::unit_spots::UnitSpots) {
+        let _ = self.unit_spots.set(spots);
+    }
+
+    /// Research's units' stands and watch spots, made at the map's load; none on a map without units.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the Research plays read them (Capture, Contest, UnitGuard); none does yet"))]
+    pub(crate) fn unit_spots(&self) -> Option<&crate::v026g::bots::unit_spots::UnitSpots> {
+        self.unit_spots.get()
+    }
+
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],
     /// [`Self::prewarm_entries`], in that order) and [`MapLoad`] run in polls with `budget` keep the same, whole: every way in
     /// with its fields and version, the use stands, every entry. `between` runs on the tactics after each poll (a world, the
@@ -1816,11 +1871,11 @@ impl Memo {
         whole.use_stands(tactics);
         whole.prewarm_entries(tactics, asks);
         let at_once = Memo::default();
-        let mut load = MapLoad::begin(tactics, asks.to_vec(), eyes, ray_m);
+        let mut load = MapLoad::begin(tactics, asks.to_vec(), eyes, ray_m, None);
         assert!(load.run(&at_once, tactics, None, 0), "made at once in one run");
         assert_eq!(at_once.load_kept(), whole.load_kept(), "made at once");
         let sliced = Memo::default();
-        let mut load = MapLoad::begin(tactics, asks.to_vec(), eyes, ray_m);
+        let mut load = MapLoad::begin(tactics, asks.to_vec(), eyes, ray_m, None);
         let mut poll = 0;
         while !load.run(&sliced, tactics, Some(budget), poll) {
             poll += 1;

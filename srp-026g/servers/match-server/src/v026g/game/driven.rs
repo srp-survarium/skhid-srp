@@ -385,6 +385,8 @@ impl Walkers {
             walkers.bots.set_shot_reach(reach);
             // [Gap 13] The mode's plain respawn delay (`mode.parameters.respawn_time`, seconds).
             walkers.bots.set_plain_respawn_ms(rules.respawn.ms());
+            // Research's units: their stands and watch spots are made with the map's load.
+            walkers.bots.set_research_units(formed.played.map().research);
             // [Gap 8] The map's spawn protection by team (`respawn_points[i].invulnerability_time`).
             walkers.bots.set_spawn_protection_ms(formed.played.map().spawn_protection_ms);
             for (place, armour) in armours.into_iter().enumerate() {
