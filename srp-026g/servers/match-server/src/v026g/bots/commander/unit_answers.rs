@@ -7,11 +7,11 @@ use super::super::{Vec3, plays};
 use super::CommanderPass;
 
 impl CommanderPass<'_> {
-    /// The team's answers; none in another mode, before the units' spots are made, or with Contest's `contest` off.
+    /// The team's answers; none in another mode or before the units' spots are made.
     pub(super) fn stage_unit_answers(&mut self) {
         let Self { team, now, view, tuning, memo, .. } = *self;
-        let answers = match (view.research.as_ref(), memo.unit_spots(), plays::contest::answer_tuning(tuning)) {
-            (Some(_), Some(spots), Some(answer)) => {
+        let answers = match (view.research.as_ref(), memo.unit_spots()) {
+            (Some(_), Some(spots)) => {
                 let stations: Vec<Vec3> = spots.units().iter().map(|unit| unit.station).collect();
                 let team_bots = self.bots.iter().flatten().filter(|b| b.team == team && b.life.entered.is_some());
                 let mut free: Vec<(super::super::Place, Vec3)> = Vec::new();
@@ -36,7 +36,7 @@ impl CommanderPass<'_> {
                     free: &free,
                     answering: &answering,
                     now,
-                    tuning: answer,
+                    tuning: plays::contest::answer_tuning(tuning),
                 })
             }
             _ => Answers::default(),
