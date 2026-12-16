@@ -8,13 +8,17 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
 
 ## What a scope is now
 
-- **One item an optic.** A shop scope item (dict ids 2101-2120, twenty of them) is the optic: its
+- **One item an optic.** A shop scope item (dict ids 2101-2121) is the optic: its
   config's `data/idle_model` and `data/aimed_model` are the optic's own pair of models of the pack
   `weapon-modules` (0.69d0's, their origin the frame of the slot the optic goes in), and its
   modification adds `data/srp_scope` = its own dict id to the weapon that wears its record
   (`scripts/content-edit/scope-modules-1.json`, made by `scripts/scope-fits/modules_edit.py` from
   the pack's record; the items' zoom, prices, texts and icons stay; the modification's id is
   994000 + the item's dict id, the fitted items' rule).
+  The [Leupold V2 x6](weapons-stk2.md) (2121) has its own models in the
+  same module pack. Its item config comes from `weapon-parts`, with its
+  original sixteen pairs in `weapons-stk2-items-1.json` and the additional
+  pairs generated in `scope-modules-1.json`.
 - **The record** on a weapon is `{scope item id, the scope item's own dict id, 0, 3}`. No variant
   ids. The game's cook takes `data/srp_scope` as the scope item in place of the gun's own
   `addons/rifle_scope_dict_id` (patch 161, the core's), so a gun's default optic stays in its

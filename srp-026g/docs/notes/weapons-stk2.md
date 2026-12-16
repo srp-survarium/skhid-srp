@@ -1,10 +1,9 @@
 # AK-74 and RPD shop attachments
 
 The AK-74 (2296) is the short, single-magazine build. The player can buy
-the paired magazine (2682), full-length barrel (2683), RPD bipod (2684)
-AK-74 bipod (2685) and alternate AK-74 stock (2686) for 6,000 silver each. The AK-74 6x Scope (2121) costs
-17,000 silver in Optics. The AK-74M keeps its usual
-attachments and reloads.
+the paired magazine (2682), full-length barrel (2683), RPD bipod (2684),
+AK-74 bipod (2685) and alternate AK-74 stock (2686) for 6,000 silver each.
+The Leupold V2 x6 (2121) costs 17,000 silver in Optics.
 
 ## Balance
 
@@ -60,7 +59,15 @@ whole body. A kit with a grip or muzzle device and no scope uses the bare
 body with stock sights. Both paths omit the carrier. The original front
 island of surface 04 stays on both bodies.
 
-The AK-74 6x Scope is a regular scope item exclusive to the sixteen AK-74 models.
+Leupold V2 x6 (2121) fits all sixteen AK-74 configurations and 20 other shop
+items, including premium versions. Another 24 painted bodies inherit these
+fits. The shared models use the same carrier chains and slot exclusions as
+the original Leupold (2119). The four Vepr models are excluded because
+their geometry enters the front glass. The bottom piece of the V2 mesh
+is centred under its two rings so it stays on the shorter carriers.
+The lobby reads the additional pairs from `scope-modules-1.json`. The
+sixteen AK-74 pairs stay in `weapons-stk2-items-1.json`.
+
 The idle view separates the two discs of the supplied fifth surface from
 the painted shell. Their radial UVs sample the same transparent glass
 material as the other shop optics. The aimed view keeps the rear ring and
@@ -128,7 +135,7 @@ The server and client both parse the record through `weapon_pickup::Record`.
 
 * `weapons-stk2-items-1.json` supplies the item rows. The last config edits
   copy the final AK-74M after the balance, animation and sound changes.
-  All sixteen builds have its two ammo choices and 36 ordinary modules plus the AK-74 6x Scope.
+  All sixteen builds have its two ammo choices and 37 modules, including the Leupold V2 x6.
   Its exclusive appearance 3269 stays with the AK-74M.
 * The donor is `weapons-stk2@2` from PR #2353 (036ce08791). The pack builder
   compares its skeleton and bind pose with the AK-74M. It uses the remodel's
@@ -149,23 +156,23 @@ The server and client both parse the record through `weapon_pickup::Record`.
 ## Rebuilding the private packs
 
 From the repository root, with NumPy, SciPy, Pillow, ImageMagick 7 and the existing
-`weapon-decal-uv` unwrap tool, the original build used the following inputs.
+`weapon-decal-uv` unwrap tool, the shared optic build used the following inputs.
 Use fresh output versions when rebuilding. Existing versions are refused.
-The commands show the stock build. Its material and animation inputs are
-unchanged, so the manifest still uses the original art pack at version 14.
+The material, animation and decal outputs are unchanged, so the manifest
+keeps art pack 14 and decal pack 45.
 Keep the input packs, the modules sidecar and the destinations on one
 filesystem so unchanged files can be hard-linked.
 
 ```sh
 python3 -I srp-026g/scripts/weapons-stk2/build.py \
-  --packs "$SKHID_PACKS_DIR" --modules 59 72 --decal-uv 34 45 --assets 15 --tir3 "$work/tir3/3" --textures "$work/atlas-original" \
+  --packs "$SKHID_PACKS_DIR" --modules 59 74 --decal-uv 34 46 --assets 16 --tir3 "$work/tir3/3" --textures "$work/atlas-original" \
   --clips "$work/refs/animations/single/weapons/srp_reload/wpn_ak_74m" \
   --unwrap "$HOME/.cache/weapon-own-camo-all/bin/unwrap-weapon"
-python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-72" 73 --texture-options
+python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-74" 75 --texture-options
 python3 -I srp-026g/scripts/weapons-stk2/shop.py \
-  --modules "$SKHID_PACKS_DIR/weapon-modules-73/files" \
+  --modules "$SKHID_PACKS_DIR/weapon-modules-75/files" \
   --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-14/files" \
-  --out "$SKHID_PACKS_DIR/weapon-parts-10"
+  --out "$SKHID_PACKS_DIR/weapon-parts-11"
 ```
 
 Use the mounted tree saved by the verification step below, including
@@ -182,7 +189,7 @@ Under `$work/rpd` keep the mounted `material_instances/weapons/rpd.material` and
 
 Record the printed versions and hashes in `release/content.tsv`.
 Use `tools/check` with the individual names `weapon-modules-fits`,
-`weapon-modules-table`, `weapon-iron-sights`, `weapon-decal-uv`,
+`weapon-modules-table`, `scope-modules`, `weapon-iron-sights`, `weapon-decal-uv`,
 `content-edit`, `localization` and `weapon-kit`. The table test resolves
 every combination including empty slots, 20 × 12 × 8 per form.
 
@@ -218,6 +225,13 @@ covers wheel motion over both the thumb and a slot, successive ticks,
 snapping after a partial drag, the next visible edge and all four positions.
 It also reads the four paired reload lines in all twelve languages.
 
+For module pack 75, the offline fit check used `preview_eyes` to place the
+bare body and its parts in the optic's frame on all 60 supported models.
+Rays along both sides of the base found contact near both ends. No body
+or carrier triangles reached the glass or upper shell. The lens, reticle
+and centre dot stayed centred on the resolved camera. This check covered
+the static models with the scope fitted on its own.
+
 ## Checking a local content build
 
 This change needs the composed tables and atlas. Use
@@ -232,7 +246,7 @@ python3 -I srp-026g/scripts/weapons-stk2/verify.py \
   --patch "$archives/resources.db.patch_97" --patch "$archives/resources.db.patch_98" \
   --patch "$archives/resources.db.patch_99" --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
 python3 -I srp-026g/scripts/weapons-stk2/contacts.py "$work/refs" \
-  "$SKHID_PACKS_DIR/weapon-modules-71/files" > "$work/contacts.tsv"
+  "$SKHID_PACKS_DIR/weapon-modules-75/files" > "$work/contacts.tsv"
 tools/dev cargo run --manifest-path srp-026g/Cargo.toml -p session \
   --example check-weapon-forms -- "$folder/server-game-data.db"
 ```
@@ -255,7 +269,7 @@ after purchasing its bipod. Check each AK-74 build with and without its
 separate bipod and confirm both bipods are exclusive to their own host.
 
 On the six-slot page, check the wheel, track and draggable thumb. Fit and remove
-the AK-74 6x Scope while other slots are filled and again on an empty AK-74.
+the Leupold V2 x6 while other slots are filled and again on an empty AK-74.
 Check the glass at rest, the reticle in the aimed view, and the clear view
 after removal. `verify.py` checks the mounted meshes and material bindings
 for these paths. Rendering and appearance still need an in-game check.

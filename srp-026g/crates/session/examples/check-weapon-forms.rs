@@ -17,8 +17,12 @@ fn main() {
     let modules = Modules::shared();
     let donor = survarium::v026g::weapons::weapon(3).unwrap();
     let scope = (2121, Kind::Scope);
-    assert!(!modules.fits(3).contains(&scope));
-    assert!(!modules.fits(77).contains(&scope));
+    for id in [3, 14, 2249, 2292] {
+        assert!(modules.fits(id).contains(&scope), "missing Leupold V2 x6 on {id}");
+    }
+    for id in [77, 216, 2244] {
+        assert!(!modules.fits(id).contains(&scope), "unexpected Leupold V2 x6 on {id}");
+    }
     assert_eq!((donor.bullet_damage, donor.aim_time), (0.51, 0.225));
     for id in (2296..=2299).chain(2301..=2312) {
         assert!(modules.fits(id).contains(&scope));
@@ -80,7 +84,7 @@ fn main() {
                 for &(id, kind) in kit {
                     let part = if (id, kind) == scope {
                         let silver = account.generic_money;
-                        let bought = rules::buy(&mut account, id, 1, 0, INVENTORY_SLOT, 0, 0).expect("STK2 6x purchase");
+                        let bought = rules::buy(&mut account, id, 1, 0, INVENTORY_SLOT, 0, 0).expect("Leupold V2 x6 purchase");
                         assert_eq!(silver - account.generic_money, 17_000);
                         bought[0].item_id
                     } else {

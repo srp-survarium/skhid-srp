@@ -41,8 +41,12 @@ def check_forms(get):
     assert all('srp_form' not in row for row in guns.values())
     parts = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (2682, 2683, 2684, 2685, 2686)}
     assert len(parts) == 5 and all(row['base_cost'] == 6000 for row in parts.values())
-    for i, allowed in [(2121, hosts), (2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts), (2686, hosts)]:
-        assert {p['first_item'] for p in dictionary['items_compatibility'].values() if p['second_item'] == i} == set(allowed)
+    def hosts_for(part):
+        return {p['first_item'] for p in dictionary['items_compatibility'].values() if p['second_item'] == part}
+
+    assert hosts_for(2121) == hosts_for(2119) - {216, 2244}
+    for i, allowed in [(2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts), (2686, hosts)]:
+        assert hosts_for(i) == set(allowed)
     names = [guns[i]['name'] for i in hosts]
     check_optic(get, dictionary, names)
     check_stocks(get, names, parts[2686])
@@ -88,7 +92,7 @@ def check_forms(get):
         assert other['data'] == data
         assert other['ui_desc']['combat_log_icon'] == icon
         assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=i)
-        assert compatible(i) == (compatible(3) - {3269}) | {2121, 2682, 2683, 2685, 2686}  # The AK-74M's own appearance.
+        assert compatible(i) == (compatible(3) - {3269}) | {2682, 2683, 2685, 2686}  # The AK-74M's own appearance.
         assert other['parameters'] == params
         assert other.keys() == base.keys()
         for key in base.keys() - {'ui_desc', 'object', 'data', 'parameters', 'recoil'}:
@@ -186,7 +190,7 @@ def check_optic(get, dictionary, names):
                     assert min(signs) < 0 < max(signs), (root, a, b, c)
             else:
                 assert all(abs(min(axis) + max(axis)) < .00005 for axis in zip(*xy)), surface
-    print(len(names), 'unscoped bodies and stock sights clear, AK-74 6x Scope glass and centred reticle verified')
+    print(len(names), 'unscoped bodies and stock sights clear, Leupold V2 x6 glass and centred reticle verified')
 
 
 def animations(get, base, keep, output):
