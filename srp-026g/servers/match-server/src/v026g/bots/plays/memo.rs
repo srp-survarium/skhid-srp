@@ -1843,12 +1843,11 @@ impl Memo {
     }
 
     /// [sliced load] Research's units' spots the load made.
-    fn keep_unit_spots(&self, spots: crate::v026g::bots::unit_spots::UnitSpots) {
+    pub(super) fn keep_unit_spots(&self, spots: crate::v026g::bots::unit_spots::UnitSpots) {
         let _ = self.unit_spots.set(spots);
     }
 
     /// Research's units' stands and watch spots, made at the map's load; none on a map without units.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Research plays read them (Capture, Contest, UnitGuard); none does yet"))]
     pub(crate) fn unit_spots(&self) -> Option<&crate::v026g::bots::unit_spots::UnitSpots> {
         self.unit_spots.get()
     }

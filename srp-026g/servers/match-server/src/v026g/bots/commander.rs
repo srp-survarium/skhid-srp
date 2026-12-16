@@ -557,8 +557,10 @@ fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::td
         Some(Busy::Strike)
     } else if running.is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
         || (running.is_some() && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In))
+        || (running.is_some() && b.playing.running.as_ref().is_some_and(plays::Running::on_stand))
     {
-        // Locked into a non-job `Commit::Held` play (Collect, Raid, LateDenial, CoverHuman, a pincer under way).
+        // Locked into a non-job `Commit::Held` play (Collect, Raid, LateDenial, CoverHuman, a pincer under way), or on a
+        // Research unit's stand (a capture the team counts on).
         Some(Busy::HeldPlay)
     } else if health <= 0.4 {
         // Below the job health gate.

@@ -245,7 +245,8 @@ pub(crate) enum Busy {
     Dry,
     /// Walking out of a damage zone, or on a take inside one.
     ZoneWalk,
-    /// Not on a job play and on another held play (`team::held`: Collect, Raid, LateDenial, CoverHuman, a pincer under way).
+    /// Not on a job play and on another held play (`team::held`: Collect, Raid, LateDenial, CoverHuman, a pincer under way),
+    /// or on a Research unit's stand (`plays::Running::on_stand`).
     HeldPlay,
     /// Not on a job play and at the job health gate (0.40) or below.
     LowHealth,
