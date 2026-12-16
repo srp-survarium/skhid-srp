@@ -90,7 +90,9 @@ pub struct BotSkillTier {
 /// tree with the owner's kit (`player_bots_skills.md` §7), and the skills the bots' code learned since add on top in the two
 /// lower tiers (76, 78 and 92 with the pocket skills, Dexterous Hands and Grenadier). Every tier's last block has the same
 /// core:
-/// - 208 movement speed and 202 the overweight penalty, five ranks each (gear 11-15 holds them already);
+/// - 202 the overweight penalty, five ranks (gear 11-15 holds it and 208 movement speed already). Gear 1-5 and 6-10 go
+///   without 208: with it the gate bench's unplanned falls off the route rose 12 % a kilometre walked (z 3.9,
+///   2026-12-16), so its five points went to 502 Resistance;
 /// - 112 Bear Arms: a weapon's own slowing is not added (the bots' speed model follows it, [`kit_speeds`]);
 /// - 103's third rank: bolt and pump actions cycle faster (the bots time a bolt by the clip, `guns::Factors`);
 /// - 207 fall damage -30 % (the bots' drops read it, modifier 30);
@@ -107,9 +109,9 @@ pub struct BotSkillTier {
 /// - 203 Grenadier x2: frags and smokes thrown at 1.2 times the speed (17 to 20.4 m/s), about 40 % farther (the bots plan
 ///   and track every throw at their kit's power, `match-server` `bots/arc.rs` `Grenade::thrown_with`).
 ///
-/// Then every tier takes 211 (a hit takes 30 % less stamina); gear 1-5 201's third rank; gear 6-10 and 11-15 205, stamina
-/// after a kill; gear 11-15 502 Resistance and 523 Forest Protection (bullets -20 % inside an anomaly, its row opened by
-/// 501 and 512). Gear 11-15's fillers (105, then 110) gave their points to the skills the bots' code learned, and none is
+/// Then every tier takes 211 (a hit takes 30 % less stamina) and 502 Resistance x5 (the bots' zone routes read it); gear
+/// 1-5 201's third rank; gear 6-10 and 11-15 205, stamina after a kill; gear 11-15 523 Forest Protection (bullets -20 %
+/// inside an anomaly, its row opened by 501 and 512). Gear 11-15's fillers (105, then 110) gave their points to the skills the bots' code learned, and none is
 /// left since 203; the lower tiers have no filler, so those skills added their points on top (2026-12-16, the plan's §7).
 /// Left out: 321 Adrenalin (a speed the bots' movement model drops), 214 Heavyweight (no sprint), 402 Dense Smoke (a cloud
 /// longer than the bots' model of it).
@@ -122,13 +124,13 @@ pub const BOT_SKILL_TIERS: [BotSkillTier; 3] = [
     BotSkillTier {
         up_to_gear_level: 5,
         intent: SkillIntent { want: &[101, 204, 209], open: &[201], points: 15 },
-        last: SkillIntent { want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 203, 201, 211], open: &[324], points: 41 },
+        last: SkillIntent { want: &[202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 203, 201, 211, 502], open: &[324], points: 41 },
     },
     // Gear 6 to 10: and stamina spent.
     BotSkillTier {
         up_to_gear_level: 10,
         intent: SkillIntent { want: &[101, 201, 204, 209], open: &[], points: 20 },
-        last: SkillIntent { want: &[208, 202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 203, 205, 211], open: &[324], points: 42 },
+        last: SkillIntent { want: &[202, 112, 103, 207, 404, 332, 322, 106, 107, 113, 401, 203, 205, 211, 502], open: &[324], points: 42 },
     },
     // Gear 11 to 15: and movement speed and the overweight penalty.
     BotSkillTier {
@@ -1320,13 +1322,13 @@ mod tests {
     const DOUBLED: [&[(u16, u8)]; 3] = [
         &[
             (101, 5), (204, 3), (201, 3), (209, 5), (102, 3), (104, 2), (108, 3), (103, 3), (109, 1), (302, 2),
-            (342, 1), (312, 3), (311, 3), (208, 5), (202, 5), (112, 1), (207, 2), (404, 2), (324, 3), (332, 5),
-            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (203, 2), (211, 3),
+            (342, 1), (312, 3), (311, 3), (202, 5), (112, 1), (207, 2), (404, 2), (324, 3), (332, 5),
+            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (203, 2), (211, 3), (502, 5),
         ],
         &[
             (101, 5), (201, 3), (204, 3), (209, 5), (102, 3), (104, 2), (108, 3), (103, 3), (109, 1), (302, 2),
-            (342, 1), (312, 3), (311, 3), (208, 5), (202, 5), (112, 1), (207, 2), (404, 2), (324, 3), (332, 5),
-            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (203, 2), (205, 2), (211, 3),
+            (342, 1), (312, 3), (311, 3), (202, 5), (112, 1), (207, 2), (404, 2), (324, 3), (332, 5),
+            (322, 1), (106, 3), (107, 3), (113, 1), (401, 3), (203, 2), (205, 2), (211, 3), (502, 5),
         ],
         &[
             (101, 5), (201, 3), (204, 3), (209, 5), (202, 5), (208, 5), (102, 3), (104, 2), (108, 3), (103, 3),
@@ -1725,9 +1727,11 @@ mod tests {
                     assert!((with.modifiers[index("grenade_throw_power")] - 0.2).abs() < 1e-6);
                     assert!((with.modifiers[index("fall_damage")] + 0.3).abs() < 1e-6);
                     assert_eq!(with.modifiers[index("move_speed_weapon_penalty")], 1.0);
-                    assert!((with.modifiers[index("movement_speed")] - 0.05).abs() < 1e-6);
+                    // 208 only in gear 11-15 (the lower tiers' fallback, 2026-12-16); Resistance at 5 in every tier.
                     let top = tier.up_to_gear_level == 15;
-                    assert_eq!(with.modifiers[index("artefact_power")], if top { 5.0 } else { 0.0 }, "Resistance");
+                    let speed = with.modifiers[index("movement_speed")];
+                    assert!((speed - if top { 0.05 } else { 0.0 }).abs() < 1e-6, "208: {speed}");
+                    assert_eq!(with.modifiers[index("artefact_power")], 5.0, "Resistance");
                     let forest = with.modifiers[index("incoming_weapon_damage_in_anomaly")];
                     assert!((forest - if top { -0.2 } else { 0.0 }).abs() < 1e-6, "Forest Protection: {forest}");
                 } else {
