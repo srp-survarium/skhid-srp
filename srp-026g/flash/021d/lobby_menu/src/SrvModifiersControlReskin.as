@@ -62,11 +62,8 @@ package
       override protected function showPage(page:int, selectFilter:Boolean) : void
       {
          super.showPage(page,selectFilter);
-         // Size both pages for this item's larger set of slots. Keep the
-         // space for the side selector even before its item is fitted.
+         // The selector now sits in the preview. Keep the same tray height on both pages.
          var accessories:int = _attachmentSlots.length * ROW;
-         if(_attachmentSlots.indexOf(secondSightSlot) >= 0)
-            accessories += SIDE_BUTTON_HEIGHT + SIDE_BUTTON_GAP;
          var appearance:int = (weaponDecals() + (_data.camoAvailable > 0 ? 1 : 0)) * ROW;
          arrange(page == UpgradeWindow.PAGE_APPEARANCE ? [decalSlot,decalSlot1,decalSlot2] : _attachmentSlots,
             Math.max(accessories,appearance));
@@ -77,7 +74,7 @@ package
          var used:int = 0;
          var slot:UpgradeSlot;
          for each(slot in slots)
-            if(slot.visible) used += ROW + (slot == secondSightSlot ? SIDE_BUTTON_HEIGHT + SIDE_BUTTON_GAP : 0);
+            if(slot.visible) used += ROW;
          span = Math.max(span,used);
          var y:int = 50 + int((span - used) / 2);
          for each(slot in slots)
@@ -85,11 +82,6 @@ package
             if(!slot.visible) continue;
             placeSlot(slot,[SPAN / 2 - (SQUARE_LEFT + SQUARE_SIZE / 2),y,1,1]);
             y += ROW;
-            if(slot == secondSightSlot)
-            {
-               placeSideButtons();
-               y += SIDE_BUTTON_HEIGHT + SIDE_BUTTON_GAP;
-            }
          }
          btnCancel.y = 54 + span;
          container.background.height = btnCancel.y + 50;

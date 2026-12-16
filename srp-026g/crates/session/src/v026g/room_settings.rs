@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn the_movie_opens_with_the_same_defaults_and_has_the_form_before() {
         let create =
-            include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomsCreate.as");
+            include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomForm.as");
         let window =
             include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomsWindow.as");
         // New room opens from the window's copy; `start` takes the copy, or
@@ -383,9 +383,11 @@ mod tests {
         let on_new = function(create, "internal function onNew(");
         assert!(on_new.contains("openForm(false,backToList);"), "{on_new}");
         let form = function(create, "internal function openForm(");
-        let (defaults, bots) = form.split_once("if (withBots)").expect("optional bot mode");
+        let (defaults, draw) = form
+            .split_once("setBots(withBots);")
+            .expect("apply the bot filter to the saved form before drawing");
         assert!(defaults.contains("start(win._form);"), "{defaults}");
-        assert!(bots.contains("setBots(true);"), "{bots}");
+        assert!(draw.contains("win.render();"), "{draw}");
         let start = function(create, "private function start(form:Object)");
         let (none, copy) = start
             .split_once("return;")
@@ -404,7 +406,7 @@ mod tests {
         // The window asks; New room never does.
         assert!(window.contains("ask(RoomsWire.SETTINGS, 1);"));
         assert!(!create.contains("RoomsWire.SETTINGS"));
-        let on_create = function(create, "private function onCreate(");
+        let on_create = function(create, "protected function onCreate(");
         assert!(
             on_create.contains("RoomsWire.sendCreate(RoomsWire.createText(typedPin, _bots, _botSize, picked));"),
             "{on_create}"

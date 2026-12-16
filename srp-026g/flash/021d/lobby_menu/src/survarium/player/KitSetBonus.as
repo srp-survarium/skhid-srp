@@ -12,6 +12,9 @@ package survarium.player
 
    public final class KitSetBonus extends Sprite
    {
+      private var _progress:ArmourProgress;
+      public function get progress() : ArmourProgress { return _progress; }
+
       private var icon:SetEmblem;
       private var count:TextField = new TextField();
       private var title:TextField = new TextField();
@@ -56,7 +59,7 @@ package survarium.player
       // to the nearest complete set. Each item's card shows its own set.
       public function showWorn(worn:Array) : void
       {
-         var progress:ArmourProgress = ArmourProgress.nearest(worn);
+         _progress = ArmourProgress.nearest(worn);
          visible = progress != null;
          detail.visible = false;
          while(detail.numChildren) detail.removeChildAt(0);

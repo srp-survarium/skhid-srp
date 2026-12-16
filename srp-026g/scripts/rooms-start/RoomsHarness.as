@@ -1505,31 +1505,8 @@ package
       private function checkCreate() : void
       {
          tell(["S1;M;1;0", "0;61;1;0;1;0"]);
-         var buttons:Array = [];
-         walk(win,[],[],0,0,buttons);
-         var press:* = null;
-         for each(var b:* in buttons)
-         {
-            if(b.label == "Private room")
-            {
-               press = b;
-            }
-         }
-         if(press == null)
-         {
-            failures.push("create: no New room button");
+         if(!pressButton("Private room"))
             return;
-         }
-         try
-         {
-            var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
-            press.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
-         }
-         catch(err:Error)
-         {
-            failures.push("create: New room: " + err.message);
-            return;
-         }
          createShows("create, empty PIN",false);
          typePin("1");
          createShows("create, short PIN",false);
@@ -1541,7 +1518,12 @@ package
          if(stage.focus != null && win.contains(stage.focus))
             failures.push("hidden room still owns text focus");
          Object(win).show(true);
-         trace("ROOMS PIN focus released before removal, restored after redraw, released on hide");
+         // Reopening Rooms ends the last form visit, including a Bots shortcut.
+         if(createText("With bots") != null)
+            failures.push("reopened Rooms returned to the creation form");
+         if(!pressButton("Private room"))
+            return;
+         trace("ROOMS PIN focus released on hide, Rooms reopened on the list");
          checkCreateBots();
       }
 

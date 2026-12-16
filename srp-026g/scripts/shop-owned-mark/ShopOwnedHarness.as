@@ -130,8 +130,8 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("shop-owned-mark-check");
-            // Levels of their own, so the list's order shows.
-            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false,5),item(MEDKIT,Category("MEDKITS"),"Medkit",true,2),item(HELMET,Category("HELMETS"),"Helmet",false,4),item(BANDAGE,Category("MEDKITS"),"Bandage",true,1),item(SCOPE,Category("SCOPES"),"Scope",false,3),item(SCOPE_WORN,Category("SCOPES"),"Worn scope",false,6),item(CAMO,Category("CAMOUFLAGES"),"Camo",false,2),item(DECAL,Category("DECALS"),"Decal",false,1)]);
+            // Exercise all three displayed levels and the unlevelled upgrades.
+            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false,11),item(MEDKIT,Category("MEDKITS"),"Medkit",true,7),item(HELMET,Category("HELMETS"),"Helmet",false,4),item(BANDAGE,Category("MEDKITS"),"Bandage",true,1),item(SCOPE,Category("SCOPES"),"Scope",false,3),item(SCOPE_WORN,Category("SCOPES"),"Worn scope",false,6),item(CAMO,Category("CAMOUFLAGES"),"Camo",false,2),item(DECAL,Category("DECALS"),"Decal",false,1)]);
             at = "the shop";
             var Shop:Class = C("survarium.controls.GangShop");
             shop = new Shop();
@@ -464,12 +464,12 @@ package
          var ordered:Boolean = true;
          for(var i:int = 0; i < entries.length; i++)
          {
-            levels[entries[i].itemLevel] = true;
+            levels[entries[i].equipmentLevel] = true;
             if(i > 0)
             {
                var a:* = entries[i - 1];
                var b:* = entries[i];
-               ordered &&= int(a.buyValue) < int(b.buyValue) || int(a.buyValue) == int(b.buyValue) && a.itemLevel <= b.itemLevel;
+               ordered &&= int(a.buyValue) < int(b.buyValue) || int(a.buyValue) == int(b.buyValue) && a.equipmentLevel <= b.equipmentLevel;
             }
          }
          var count:int = 0;
@@ -477,7 +477,7 @@ package
          {
             count++;
          }
-         var said:String = entries.map(function(d:*, i:int, a:Array):String { return d.name + ":" + d.itemLevel + (d.buyValue ? "x" : ""); }).join(", ");
+         var said:String = entries.map(function(d:*, i:int, a:Array):String { return d.name + ":" + d.equipmentLevel + (d.buyValue ? "x" : ""); }).join(", ");
          trace("SHOPMARK " + what + ": " + said);
          require(ordered && (entries.length < 2 || count >= 2),what + ": in level order (" + said + ")");
       }
