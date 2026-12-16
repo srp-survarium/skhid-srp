@@ -47,8 +47,6 @@ package survarium.item
          // Only rows of the same kind compare (a weapon's with a weapon's).
          if(secondary != null && secondary.constructor != details.constructor) secondary = null;
          var entries:Array = details.rows(expanded,secondary);
-         // Under the heading, one line saying what is on ("With kit and skills").
-         if(effects != null) entries.splice(1,0,{kind:"effects",text:effects.label});
          var peer:Array = secondary == null ? [] : secondary.rows(expanded,details);
          var peerStats:Object = {};
          for each(var other:Object in peer) if(other.kind == "stat") peerStats[other.id] = other;

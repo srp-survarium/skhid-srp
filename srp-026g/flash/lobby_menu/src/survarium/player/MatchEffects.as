@@ -75,12 +75,6 @@ package survarium.player
          }
       }
 
-      // The card's line saying what is on.
-      public function get label() : String
-      {
-         return LocalizationData.getName(_kit != null ? "st_srp_weapon_with_kit_skills" : "st_srp_weapon_with_kit");
-      }
-
       // Whether Alt shows an item's card as a match has it: a weapon's, a medicine's, a grenade's or
       // a trap's, and that of a piece with an isolation line (armour).
       public static function covers(item:Object) : Boolean

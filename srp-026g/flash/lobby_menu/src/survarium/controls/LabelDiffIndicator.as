@@ -44,17 +44,10 @@ package survarium.controls
       // 0 until the first layout.
       private var _valueWidth:Number = 0;
 
-      private var _valueY:Number = 0;
-
-      // A detail row's value: on the label's line (0), or on the line under it (1) where it leaves
-      // the label too little room for one line (fitWideValue).
-      private var _valueLine:int = 0;
-
-      // The lines a detail row takes (ItemDetailsView): its label's, and the value's own line
-      // under it.
+      // The lines a translated label takes beside its value (ItemDetailsView).
       public function get detailLines() : int
       {
-         return textFieldLabel.numLines + _valueLine;
+         return textFieldLabel.numLines;
       }
 
       // `text` null: the row's own value.
@@ -72,30 +65,31 @@ package survarium.controls
          if(field.width > 0 && Math.abs(field.width - width) > 0.01) field.width = width * width / field.width;
       }
 
-      // A detail value wider than its field (a changed range held Alt, "1.8…2 -> 1.73…1.92")
-      // takes the room to its left, its right edge kept; where the label has too little room
-      // for one line beside it ("base -> in a match" held Alt), the value takes the line under it.
-      // The constraints counter-scale the field (scaleX) after its first layout, and x is the
-      // native column's again at each layout.
+      // Keep a changed value beside its label so holding Alt doesn't move the rows below.
+      // Use the whole row before reducing the type. Leave the normal gap and 5% for
+      // differences between the embedded font metrics in Ruffle and Scaleform.
       private function fitWideValue() : void
       {
          var scale:Number = textFieldValue.scaleX;
-         if(_valueWidth == 0)
-         {
-            _valueWidth = textFieldValue.width / scale;
-            _valueY = textFieldValue.y;
-         }
+         if(_valueWidth == 0) _valueWidth = textFieldValue.width / scale;
          var natural:Number = _valueWidth * scale;
+         textFieldLabel.autoSize = TextFieldAutoSize.NONE;
+         textFieldLabel.wordWrap = false;
+         var span:Number = textFieldValue.x + natural - textFieldLabel.x - 14;
+         var left:TextFormat = textFieldLabel.getTextFormat();
+         var right:TextFormat = textFieldValue.getTextFormat();
+         while(left.size > 10 && right.size > 10 &&
+            textFieldLabel.textWidth * Math.max(1,textFieldLabel.scaleX) * 1.05 +
+            textFieldValue.textWidth * Math.max(1,scale) > span)
+         {
+            left.size = int(left.size) - 1;
+            right.size = int(right.size) - 1;
+            textFieldLabel.setTextFormat(left);
+            textFieldValue.setTextFormat(right);
+         }
          var wanted:Number = Math.max(natural,textFieldValue.textWidth * Math.max(1,scale) + 5);
          resize(textFieldValue,wanted);
          textFieldValue.x += natural - wanted;
-         textFieldLabel.autoSize = TextFieldAutoSize.NONE;
-         textFieldLabel.wordWrap = false;
-         var labelWidth:Number = textFieldLabel.textWidth * Math.max(1,textFieldLabel.scaleX);
-         var valueStart:Number = textFieldValue.x + wanted - textFieldValue.textWidth * Math.max(1,scale) - 4;
-         // With a margin: Scaleform lays the embedded Calibri out close to, not exactly as, this.
-         _valueLine = textFieldLabel.x + labelWidth * 1.05 + 6 > valueStart ? 1 : 0;
-         textFieldValue.y = _valueY + _valueLine * textFieldLabel.getLineMetrics(0).height * textFieldLabel.scaleY;
       }
 
       public function setDetailText(label:String, value:String, verdict:String = null) : void
@@ -257,8 +251,7 @@ package survarium.controls
                var align:String = textFieldValue.getTextFormat().align;
                if(align == TextFormatAlign.RIGHT) fitWideValue();
                var valueStart:Number = textFieldValue.x;
-               if(_valueLine == 1) valueStart += textFieldValue.width + 6;
-               else if(align == TextFormatAlign.RIGHT) valueStart += textFieldValue.width - textFieldValue.textWidth - 4;
+               if(align == TextFormatAlign.RIGHT) valueStart += textFieldValue.width - textFieldValue.textWidth - 4;
                else if(align == TextFormatAlign.CENTER) valueStart += (textFieldValue.width - textFieldValue.textWidth) / 2 - 2;
                textFieldLabel.width = Math.max(1,valueStart - 6 - textFieldLabel.x);
             }

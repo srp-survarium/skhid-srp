@@ -11,8 +11,8 @@ whatever else too".
   value, before its own rolls (the owner, on #1033); current the value with everything applied. A
   stat nothing changes shows its one value.
 - **One line per stat**, in the card's own rows and bars; the arrow is plain `->` (no glyph risk).
-  Held Alt, a value too wide to sit beside its label (the recoil rows) takes the line under it: two
-  lines for that stat, accepted by the owner on #1033.
+  Wide changes use the space to the left of the value, then smaller type on that row if needed.
+  Pierces shows a shared material once (`Concrete · 81% -> 52%`) and keeps both when they differ.
 - **Never "x -> x"**: a changed value is shown to the first decimal at which the two differ (aim time
   0.2 s with a -2 % roll: `0.2 -> 0.196s`, where the card's two decimals read 0.19).
 - **The current value's colour says whether the change is good** (the owner, on #1033): green when
@@ -21,10 +21,8 @@ whatever else too".
   The card's own green and red, those of the compare view. The original and the arrow keep the
   neutral value colour; a stat with no change keeps its usual colour; Ctrl (neutral colours)
   leaves the change neutral too (my pick).
-- **One short line says what is on:** "With kit and skills".
-- **The hint line names Alt** (the owner, on #1033): `st_srp_weapon_shift_hint`, one short line in
-  every language, "Shift: details · Alt: in a match" (the longer "Alt: with kit and skills" does not
-  fit the card's line in most languages; the line under the heading says it once Alt is held).
+- **The hint names Alt** (`st_srp_weapon_shift_hint`). Holding Alt adds no caption, so the first
+  stat stays at the same height on both cards.
 - Real formulas only: each as the match's code applies it (below).
 
 ## What a match adds (my picks)
@@ -300,10 +298,9 @@ with the round a match loads it with in the selected kit.
   `root.set_kit_modifiers` with the selected kit's 68 floats, by index. UI only.
 - **Movie:** `KitModifiers` (parsed once), `MatchEffects` (the sums and the formulas),
   `LocalPlayerProfile.heldMatchEffects`; `ItemCompare` (the bars), `WeaponDetails` (the rows),
-  `LabelDiffIndicator` (a changed value's text; a value too wide for its label's line takes the
-  line under it); Alt is `MainScene.isAlt` (VK 164/165 from the exe's DIK map, 0x1FE8EA, 0x1FE8C6),
-  cleared when the window loses focus. Texts `st_srp_weapon_with_kit_skills`, `st_srp_weapon_with_kit`
-  (an exe that sends no floats: the kit alone).
+  `LabelDiffIndicator` (fits the changed value alongside its label). Alt is `MainScene.isAlt`
+  (VK 164/165 from the exe's DIK map, 0x1FE8EA, 0x1FE8C6), cleared when the window loses focus.
+  With an exe that sends no floats the values use the kit alone.
 - **Release:** the lobby movie and the dictionaries (content) and the exe (the floats). Nothing a
   match computes: no `simulation_changes.tsv` row.
 - **Checked:** `scripts/weapon-details/WeaponDetailsHarness.as` (Ruffle; the medicines in
