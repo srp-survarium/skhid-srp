@@ -152,6 +152,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `team.rs`: the commander's rules: rank bands, scores, slots and commitment.
 - `commander.rs`: `TeamState` and `Bots::commander`, the team pass that hands out plays, jobs and Breaches.
 - `commander/`: the stages of `Bots::commander`, one file each, run in the order of `COMMANDER_STAGES` in `commander.rs`.
+- `research_plan.rs`: Research's team plan over the units (which units the team's Captures go for, and how many bots each), scored by the points each plan is expected to earn; made by the commander (`commander/research_plan.rs`), read by `plays::capture` from `TeamOrders::research`.
 - `think.rs`: `impl Bots`: a bot's think when due (`think`) and its ticks (`ticks`).
 - `think/`: the stages of a tick (`think/tick.rs` their shared types, `think/tick_*.rs`); `think/smoke_uses.rs`, the think's smoke uses (`smoke_uses`: against an outranging sniper, across a held
   lane). Under `think/`, not `plays/`: it uses the think's `Due` and `share`, and a play naming `think` is a back-edge.

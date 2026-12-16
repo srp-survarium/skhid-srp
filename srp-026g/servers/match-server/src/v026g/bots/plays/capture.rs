@@ -7,9 +7,11 @@
 //!   to the station; it goes inside too on an enemy's unit with enemies known near it, where a second body shortens the
 //!   capture and two hold the unit against one, or with `two_inside` (a bench switch: "2 inside" against "1 inside + 1
 //!   cover"; the bench decides and the switch goes).
-//! - **Which unit:** each bot's candidates are the units not ours, and ours below full with no enemy known near (the
-//!   restore); its scoring goes by distance, so a bot goes to the nearest. The team's plan over the three units (design 5.1)
-//!   replaces this choice in its own PR, with this one as its bench's OFF arm.
+//! - **Which unit:** the team's plan over the units (`research_plan.rs`, design 5.1; the commander's, `TeamOrders::research`):
+//!   each unit it plans gets the slots it plans (one inside; two: inside, or one inside and a cover), and ours below full
+//!   with no enemy known near both (the restore). A bot already on a unit keeps it offered (the slot rule's inertia), so a
+//!   plan's change does not pull it off half-way. With `plan` 0 (the bench's OFF arm: the plan has to beat it; the bench
+//!   decides and the switch goes), each bot's candidates are every unit not ours and the restores, by distance.
 //! - **Stands:** the map's, best first (`unit_spots.rs`: no zone, a band, then zones that switch; by cover, then away from
 //!   the station); one under zones that switch only while `Hazards::stand_allowed` holds there. A unit whose stands are all
 //!   under zones on all match (`Ground::Priced`, level_03/day_5's C in toxic gas) is offered to no bot until its capture
@@ -43,6 +45,9 @@ super::num::numbers! { Capture {
     /// [bench switch, design 5.2] 1: the unit's second slot goes inside too; 0: it covers from a watch spot. The bench
     /// compares the two; the one it keeps stays and the switch goes.
     TWO_INSIDE = 0.0,
+    /// [bench switch, design 5.1] 1: the units and slots are the team's plan's; 0: every unit not ours, the nearest first
+    /// (the plan's comparator). The bench compares the two; the one it keeps stays and the switch goes.
+    PLAN = 1.0,
 }}
 
 fn tuning() -> PlayTuning {
@@ -135,18 +140,41 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     let mine = cx.me.team;
+    let planned = cx.num(n::PLAN) >= 0.5;
     for (index, (unit, spot)) in shown.units.iter().zip(spots.units()).enumerate() {
-        let wanted = match unit.owner {
-            Some(owner) if owner == mine => ours_below_full(unit, mine) && !enemies_near(cx, spot.station),
-            _ => true,
+        let target = TargetRef::Unit(index as u8);
+        let slots = match unit.owner {
+            Some(owner) if owner == mine => {
+                if ours_below_full(unit, mine) && !enemies_near(cx, spot.station) { SLOTS } else { 0 }
+            }
+            _ if planned => {
+                let mine_now = matches!(cx.bot.current, Some((PlayKind::Capture, running, _)) if running == target);
+                if mine_now { SLOTS } else { cx.team.orders.research.slots(index).min(SLOTS) }
+            }
+            _ => SLOTS,
         };
-        if !wanted || !has_stand(cx, spot) {
+        if slots == 0 || !has_stand(cx, spot) {
             continue;
         }
-        for k in 0..SLOTS {
-            out.extend(cx.candidate(PlayKind::Capture, TargetRef::Unit(index as u8), Some(index as u32 * SLOTS + k)));
+        for k in 0..slots {
+            out.extend(cx.candidate(PlayKind::Capture, target, Some(index as u32 * SLOTS + k)));
         }
     }
+}
+
+/// What the team's plan (`research_plan.rs`) reads of this play's tuning.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PlanTuning {
+    /// Enemies known within this of a unit's station are near it, m.
+    pub(crate) near_m: f32,
+    /// The "2 inside" switch.
+    pub(crate) two_inside: bool,
+}
+
+/// This play's tuning for the team's plan; none with `plan` off.
+pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::Tuning) -> Option<PlanTuning> {
+    (tuning.number(n::PLAN) >= 0.5)
+        .then(|| PlanTuning { near_m: tuning.number(n::ENEMY_NEAR_M), two_inside: tuning.number(n::TWO_INSIDE) >= 0.5 })
 }
 
 /// A floor the play stands on.

@@ -115,6 +115,7 @@ mod protection;
 mod push;
 pub(super) mod recoil;
 pub(super) mod reflex;
+mod research_plan;
 mod rest;
 mod rng;
 mod route_end;

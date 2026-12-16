@@ -29,7 +29,7 @@
 mod ambush;
 mod breach;
 mod buddy;
-mod capture;
+pub(super) mod capture;
 pub(super) mod clear_first;
 pub(super) mod collect;
 pub(super) mod cover_human;

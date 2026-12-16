@@ -623,6 +623,9 @@ pub(super) struct TeamOrders {
     pub(super) tdm_strike: super::tdm_strike::TdmStrike,
     /// [smoke: shot through] The enemies who kill the team's bots through its smoke (the commander's, `TeamThreat::sees_through`).
     pub(super) sees_through_smoke: Vec<Place>,
+    /// Research: the team's plan over the units, read by its Captures (the commander's, `research_plan.rs`); none in
+    /// another mode.
+    pub(super) research: super::research_plan::ResearchPlan,
 }
 
 /// What the team's bots claim, so that no mate takes the same: spots, routes, throws, smokes.
