@@ -41,27 +41,34 @@ standard gear and ideal inputs. It cannot predict player accuracy or win rates.
 
 ## Vest protection by zone
 
-Survivor, Pathfinder and Nomad trade some chest protection for a stronger back.
-Biker, Viper and Sniper trade forearm protection for a stronger chest. These are the
-base ratings before rolls or set bonuses. Each vest keeps its weight, isolation and set.
+Each level has a vest with a reinforced back and one with a stronger chest and lighter
+sleeves. The table gives base ratings before rolls or set bonuses. The vest's arm
+rating covers upper arms and forearms. Gloves determine hand protection.
 
-| Level | Set | Chest | Back | Forearms |
+| Level | Vest | Chest | Back | Arms | Visible detail |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1 | Hunter (two-piece set) | 40 | 66 | 46 | A shell covers the back from shoulders to belt. |
+| 1 | Corsair | 63 | 55 | 30 | Metal front panels end at the leather sleeves. |
+| 2 | Pathfinder | 60 | 82 | 65 | A broad rear panel sits under two rows of metal eyelets. |
+| 2 | Sokol (Scout set) | 73 | 64 | 39 | The vest ends at the shoulders, leaving plain yellow sleeves. |
+| 3 | Leshy | 73 | 91 | 77 | A grid of panels covers the back below the fur collar. |
+| 3 | Nomad | 89 | 76 | 55 | A large rigid plate covers the chest. The sleeves are fabric below the shoulders. |
+
+The [other Hunter](equipment-buffs.md#which-hunter) with the wolf pelt keeps 53 on
+all three zones. Army keeps 70 on both chest and back and 1 on the arms. At level 2,
+Shturm keeps 70 across all three zones. The back rating belongs to the vest. Pathfinder’s
+radio pack can hide most of the panel, so check the back rating on the vest card.
+
+The audit models chest hits separately and also samples each vest zone equally
+(chest, back and forearm). Actual hit frequencies depend on play.
+
+| Distance | Zone sample | Level 1 median | Level 2 median | Level 3 median |
 | --- | --- | ---: | ---: | ---: |
-| 1 | Survivor | 40 | 66 | 36 |
-| 1 | Biker | 53 | 43 | 16 |
-| 2 | Pathfinder | 60 | 82 | 65 |
-| 2 | Viper | 73 | 65 | 45 |
-| 3 | Nomad | 76 | 91 | 76 |
-| 3 | Sniper | 86 | 76 | 48 |
+| 10 m | Chest | 196 ms | 200 ms | 240 ms |
+| 10 m | All three equally | 192 ms | 200 ms | 240 ms |
+| 20 m | Chest | 213 ms | 214 ms | 250 ms |
+| 20 m | All three equally | 200 ms | 214 ms | 250 ms |
 
-At level 1, Army keeps 70 on both chest and back and 1 on the forearms. Loner has
-the next highest chest protection at 60. At level 2, Shturm keeps 70 across all three zones.
-At level 3, Sniper and Snow-20 both weigh 6 kg. Snow-20 keeps 76 on all three zones.
-
-The audit reports chest hits separately
-from a comparison that samples each vest zone equally (chest, back and forearm). This gives
-each zone the same weight for testing. Actual hit frequencies depend on play. At 20 m the
-chest medians are 225, 214 and 250 ms, and the three-zone medians are 200, 214 and 250 ms.
 Three two-shot weapons need a reload against Army's chest or back at 40 and 70 m in the model.
 The audit counts those cases separately from times within one magazine.
 

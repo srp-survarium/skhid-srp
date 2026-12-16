@@ -159,9 +159,9 @@ test('Army has the highest level 1 chest and back protection and the original ex
 
 test('each level has distinct vest choices for chest and back protection', () => {
   for (const [i, [chest, back]] of [
-    ['blackmarket_torso_1', 'scavenger_torso_4'],
-    ['blackmarket_torso_6', 'scavenger_torso_7'],
-    ['eq046_renesanse_torso_7', 'scavenger_torso_10'],
+    ['blackmarket_torso_3', 'edge_torso_8'],
+    ['renesanse_torso_3', 'scavenger_torso_7'],
+    ['scavenger_torso_10', 'edge_torso_4'],
   ].entries()) {
     const strongFront = armour['torso/' + chest], strongBack = armour['torso/' + back];
     assert.equal(playLevel(strongFront.mm_level), i + 1);
@@ -265,7 +265,7 @@ test('standard ammo fits the base level and an upgrade costs a level or has a tr
   t.diagnostic([pairs, 'pairs,', pairs - same, 'change level,', same, 'same level'].join(' '));
 });
 
-test('median fight length increases across levels at 10 and 20 m with equal vest zones', t => {
+test('median fight length increases across levels at 10 and 20 m for both chest and equal vest zones', t => {
   for (const distance of [10, 20, 40]) {
     const medians = zone => bands.map(rows => median(rows.filter(r => r.w.level && r.category !== SIDEARM)
       .flatMap(r => times(r[zone][distance]))));
@@ -273,11 +273,8 @@ test('median fight length increases across levels at 10 and 20 m with equal vest
     t.diagnostic(`${distance} m median ms, chest: ${chest.map(ms)}, equal vest zones: ${all.map(ms)}`);
     assert.ok([...chest, ...all].every(Number.isFinite));
     if (distance <= 20) {
-      // Army's 70/70/1 split makes the level 1 chest-only median higher than level 2 at 20 m.
       assert.ok(all[0] < all[1] && all[1] < all[2]);
-      assert.ok(chest[1] < chest[2]);
-      if (distance === 10) assert.ok(chest[0] < chest[1]);
-      else assert.ok(ms(chest[0]) <= 225 && chest[0] < chest[2]);
+      assert.ok(chest[0] < chest[1] && chest[1] < chest[2]);
     }
   }
 });

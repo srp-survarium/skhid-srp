@@ -93,7 +93,7 @@
    }
   },
   {
-   "file": "gameplay/items/armour/torso/blackmarket_torso_6.options",
+   "file": "gameplay/items/armour/torso/blackmarket_torso_3.options",
    "list": "ui_desc/props_list",
    "where": {
     "prop_id": 6
@@ -106,7 +106,33 @@
    }
   },
   {
-   "file": "gameplay/items/armour/torso/eq046_renesanse_torso_7.options",
+   "file": "gameplay/items/armour/torso/edge_torso_4.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/edge_torso_4_premium.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/edge_torso_8.options",
    "list": "ui_desc/props_list",
    "where": {
     "prop_id": 6
@@ -455,7 +481,7 @@
    "expected_files": 1
   },
   {
-   "files": "gameplay/items/armour/torso/blackmarket_torso_6.options",
+   "files": "gameplay/items/armour/torso/blackmarket_torso_3.options",
    "list": "ui_desc/props_list",
    "after": {
     "prop_id": 194
@@ -469,7 +495,7 @@
    "expected_files": 1
   },
   {
-   "files": "gameplay/items/armour/torso/blackmarket_torso_6.options",
+   "files": "gameplay/items/armour/torso/blackmarket_torso_3.options",
    "list": "ui_desc/props_list",
    "after": {
     "prop_id": 195
@@ -483,7 +509,7 @@
    "expected_files": 1
   },
   {
-   "files": "gameplay/items/armour/torso/eq046_renesanse_torso_7.options",
+   "files": "gameplay/items/armour/torso/edge_torso_4.options",
    "list": "ui_desc/props_list",
    "after": {
     "prop_id": 194
@@ -497,7 +523,63 @@
    "expected_files": 1
   },
   {
-   "files": "gameplay/items/armour/torso/eq046_renesanse_torso_7.options",
+   "files": "gameplay/items/armour/torso/edge_torso_4.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/edge_torso_4_premium.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/edge_torso_4_premium.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/edge_torso_8.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/edge_torso_8.options",
    "list": "ui_desc/props_list",
    "after": {
     "prop_id": 195
