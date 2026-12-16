@@ -133,7 +133,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     let threat = &mut state.features.threat;
     // [smoke: shot through] The enemies who kill through the team's smoke: no lane of theirs is one for a smoke, and a cloud
     // opens none of their lanes to the routes (below). Read before any early return, so a mark ends on time.
-    let sees_through = threat.sees_through(now);
+    let sees_through = threat.sees_through(now, tuning.threat.through_smoke);
     if state.knowledge.orders.sees_through_smoke != sees_through {
         for who in sees_through.iter().filter(|who| !state.knowledge.orders.sees_through_smoke.contains(who)) {
             notes.push(Note::decision(

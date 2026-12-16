@@ -129,24 +129,16 @@ pub(super) struct TeamThreat {
     pub(super) cued_seen: Vec<u32>,
 }
 
-/// [smoke: shot through] Kills through the team's smoke that mark their killer as one smoke does not hide from: two, as a held
-/// spot is held from its second kill (`threat.job_kills`).
-pub(super) const THROUGH_SMOKE_KILLS: usize = 2;
-
-/// [smoke: shot through] How long a kill through the team's smoke is counted, ms: two minutes, a threat spot's memory of one
-/// death.
-pub(super) const THROUGH_SMOKE_KEEP_MS: u32 = 120_000;
-
 impl TeamThreat {
-    /// [smoke: shot through] The enemies the team's smoke does not hide from at `now`: [`THROUGH_SMOKE_KILLS`] kills of its
-    /// bots through its own smoke or more in the last [`THROUGH_SMOKE_KEEP_MS`]; sorted. Older kills are forgotten here.
+    /// [smoke: shot through] The enemies the team's smoke does not hide from at `now`: `rule.kills` kills of its bots through
+    /// its own smoke or more in the last `rule.keep_ms` (`threat.through_smoke`); sorted. Older kills are forgotten here.
     /// A player reads the same from the kill feed: who killed his mate, from where, and that his own cloud stood between.
-    pub(super) fn sees_through(&mut self, now: u32) -> Vec<Place> {
-        self.through_smoke.retain(|&(_, t)| now.saturating_sub(t) <= THROUGH_SMOKE_KEEP_MS);
+    pub(super) fn sees_through(&mut self, now: u32, rule: super::tuning::ThroughSmoke) -> Vec<Place> {
+        self.through_smoke.retain(|&(_, t)| now.saturating_sub(t) <= rule.keep_ms);
         let mut who: Vec<Place> = self.through_smoke.iter().map(|&(p, _)| p).collect();
         who.sort_unstable();
         who.dedup();
-        who.retain(|p| self.through_smoke.iter().filter(|(q, _)| q == p).count() >= THROUGH_SMOKE_KILLS);
+        who.retain(|p| self.through_smoke.iter().filter(|(q, _)| q == p).count() >= rule.kills as usize);
         who
     }
 }
