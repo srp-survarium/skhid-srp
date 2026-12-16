@@ -280,6 +280,8 @@ pub fn goal_of(request: &TableRequest, targets: &StepTargets, cut: impl FnOnce(V
 pub fn on_view(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some((mut camera, dt)) = LobbyCamera::at(ctx) else { return Flow::Continue };
+    // Items use this same request, transition and wheel-driven target.
+    crate::reticle::preview::view(&camera);
     let mut table = WeaponTableState::of(thread);
     let request = table.request();
     let targets = camera.targets();

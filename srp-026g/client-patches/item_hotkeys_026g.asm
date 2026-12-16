@@ -28,7 +28,7 @@
 ;
 ; Their ids are 4Ah..59h: the key binder holds a binding per id (0Ch bytes,
 ; indexed by it), 48h of them in the game; patch_026g.py's
-; ITEM_HOTKEYS_BINDER makes them 60h (the binder's allocation, its
+; ITEM_HOTKEYS_BINDER makes them 66h (the binder's allocation, its
 ; construction, get_binded_action, bind and the save). 48h and 49h stay
 ; without a row: 48h is the options' "no key being set" (game_options +3Ch),
 ; 49h get_binded_action's "no action" (and the binding an unbind of an unknown
@@ -45,7 +45,7 @@
 ; I is the lobby's inventory (kind 2) and no match key's, as O is the lobby's
 ; options and ptt_nearby's.
 BITS 32
-global actions                     ; the action table, 78 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
+global actions                     ; the action table, 83 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
 extern hide_interface_action, screenshot_action, screenshot_no_ui_action, ptt_nearby_action, ptt_all_action   ; hide_ui_026g.asm
 
 ; A row: its name, id, kinds, toggle and default key's name (0: none).
@@ -140,6 +140,12 @@ actions:                           ; the game's 60 rows (0xA74AF0), in their ord
                                    ; patch 66's push-to-talk of the radio to all (docs/notes/voice-chat.md), kind 8,
                                    ; default I (the game's string of the lobby's inventory row, 0x9FDD30)
     ACTION ptt_all_action, 0x5B, 8, 0, 0x9FDD30   ; ptt_all, kI
+    ; Patch 396. Local cosmetic actions, no match input bits.
+    ACTION reticle_next, 0x5C, 5, 0, 0x9FDA78   ; reticle_next, kPRIOR
+    ACTION reticle_size, 0x5D, 5, 0, 0x9FDA70   ; reticle_size, kEND
+    ACTION reticle_colour, 0x5E, 5, 0, 0x9FDA80   ; reticle_colour, kHOME
+    ACTION reticle_brighter, 0x5F, 5, 0, 0x9FDA60   ; reticle_brighter, kINSERT
+    ACTION reticle_dimmer, 0x60, 5, 0, 0x9FDA58   ; reticle_dimmer, kDELETE
 
 ; Their names: what user.cfg's `bind <action> <key>` names.
 use_onyx:
@@ -176,3 +182,13 @@ use_next_medkit:
     db "use_next_medkit", 0
 scope_next:
     db "scope_next", 0
+reticle_next:
+    db "reticle_next", 0
+reticle_size:
+    db "reticle_size", 0
+reticle_colour:
+    db "reticle_colour", 0
+reticle_brighter:
+    db "reticle_brighter", 0
+reticle_dimmer:
+    db "reticle_dimmer", 0

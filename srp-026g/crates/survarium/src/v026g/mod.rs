@@ -28,6 +28,7 @@ pub mod quests;
 pub mod pistols;
 pub mod racket;
 pub mod retired_rolls;
+pub mod reticles;
 pub mod roulette;
 pub mod scopes;
 pub mod shop_offers;

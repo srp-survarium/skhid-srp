@@ -4610,6 +4610,40 @@ st_srp_replay_title	Глядзець паўтор
 st_srp_replay_waiting	Чаканне: %1$s с.
 st_srp_reroll_description	Можна змяніць любы мадыфікатар прадмета, колькі заўгодна разоў. Потым выберыце адзін з трох выпадковых мадыфікатараў.
 st_srp_resolution_hint	Колькі пікселяў малюе гульня.\n+ Вышэй: выразнейшая выява\n- Вышэй: ніжэйшая частата кадраў
+st_srp_reticle_brighter_action	Павялічыць яркасць маркі
+st_srp_reticle_brightness	Яркасць
+st_srp_reticle_colour	Колер
+st_srp_reticle_colour_action	Змяніць колер маркі
+st_srp_reticle_colour_blue	Сіні
+st_srp_reticle_colour_cyan	Блакітны
+st_srp_reticle_colour_green	Зялёны
+st_srp_reticle_colour_magenta	Пурпурны
+st_srp_reticle_colour_orange	Аранжавы
+st_srp_reticle_colour_red	Чырвоны
+st_srp_reticle_colour_white	Белы
+st_srp_reticle_colour_yellow	Жоўты
+st_srp_reticle_dimmer_action	Паменшыць яркасць маркі
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Наступная марка
+st_srp_reticle_pattern	Тып маркі
+st_srp_reticle_pattern_cobra_cross	Крыж Кобры
+st_srp_reticle_pattern_cobra_tick	Вугалок
+st_srp_reticle_pattern_cobra_tick_dot	Вугалок з кропкай
+st_srp_reticle_pattern_dot	Кропка
+st_srp_reticle_pattern_dppro_triangle	Трохвугольнік
+st_srp_reticle_pattern_eotech_ring	Кальцо
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Мішэнь
+st_srp_reticle_pattern_ncstar_cross	Крыж
+st_srp_reticle_pattern_ncstar_starburst	Зорка
+st_srp_reticle_preview_hint	Цягніце для павароту   ·   Кола для маштабу
+st_srp_reticle_size	Памер
+st_srp_reticle_size_action	Змяніць памер маркі
+st_srp_reticle_switch	Змяніць прыцэл падчас прыцэльвання ({SCOPE_NEXT})
+st_srp_reticle_title	Змена маркі:
 st_srp_rooms_all	Усе
 st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы
@@ -4793,9 +4827,9 @@ st_srp_technical_411_description	Хуткасць абясшкоджвання �
 st_srp_technical_411_name	Сапёр
 st_srp_technical_412_description	Чуваць гук чэкі, калі вораг побач рыхтуе гранату.
 st_srp_technical_412_name	Чуйны слых
-st_srp_technical_413_description	З кіслародным балонам у камплекце:
+st_srp_technical_413_description	З кіслародным балонам (да +1 для балонаў 1–6 узр.)
 st_srp_technical_413_name	Кішэнь каля балона
-st_srp_technical_414_description	З кіслародным балонам у камплекце:
+st_srp_technical_414_description	З кіслародным балонам (да +1 для балонаў 1–6 узр.)
 st_srp_technical_414_name	Глыбокія кішэні
 st_srp_technical_422_description	Падніміце жывую гранату побач клавішай выкарыстання і кіньце яе назад. Запал працягвае гарэць.
 st_srp_technical_422_name	Назад адпраўніку

@@ -13,6 +13,17 @@ site = "input_builder.end"
 handler = "on_input_end"
 order = -1
 
+# Local input preferences end with the match, including a return via the lobby.
+[[hook]]
+site = "match_recovery.close"
+handler = "on_match_close"
+order = 13
+
+[[hook]]
+site = "lobby_menu.activated"
+handler = "on_return"
+order = 11
+
 [[hook]]
 site = "sights.press"
 handler = "on_press"

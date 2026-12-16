@@ -172,14 +172,14 @@ va	name	location	role	basis
 0x00024d30	vostok::render::scene_renderer::register_material_parameter	stack+8	material parameter host pointer captured in callback	inferred
 0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+4	scene_renderer receiver	inferred
 0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+8	render-model resource reference	inferred
-0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+12	material resource reference	inferred
+0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+12	material effects instance reference (the appended entry's +90Ch it matches, 0x159572)	observed
 0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+16	material selector/index captured by binder in EDX	inferred
 0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+20	material parameter host pointer captured by binder in ECX	inferred
 0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+24	parameter data source bytes	inferred
 0x00024e60	vostok::render::scene_renderer::set_model_material_parameter_impl	stack+28	parameter byte count	inferred
 0x00024fe0	vostok::render::scene_renderer::append_model_material	stack+4	scene_renderer receiver	inferred
 0x00024fe0	vostok::render::scene_renderer::append_model_material	stack+8	render-model resource reference	inferred
-0x00024fe0	vostok::render::scene_renderer::append_model_material	stack+12	material resource reference	inferred
+0x00024fe0	vostok::render::scene_renderer::append_model_material	stack+12	material effects instance reference (kept at the appended entry's +90Ch, 0x158002; a surface's render_surface +1Ch)	observed
 0x00024fe0	vostok::render::scene_renderer::append_model_material	stack+16	material selector/index	inferred
 0x00025140	vostok::render::scene_renderer::remove_model_material	stack+4	scene_renderer receiver	inferred
 0x00025140	vostok::render::scene_renderer::remove_model_material	stack+8	render-model resource reference	inferred
@@ -1867,7 +1867,7 @@ va	name	location	role	basis
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+8	material type selector	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+12	foreground classification byte	observed
 0x001ab5a0	vostok::render::stage_forward::render_opaque_models	stack+4	forward stage receiver; a material whose byte +0 is set and whose G-buffer effect +2Ch exists is drawn with technique 6, its emission (0x1AB6C1..0x1AB6E8)	observed
-0x001ab750	vostok::render::stage_forward::execute_foreground	ECX	forward stage receiver	inferred
+0x001ab750	vostok::render::stage_forward::execute_foreground	ECX	forward stage receiver, slot 15 at 0x1AF381 through 0x1AF38B, saved in ESI at 0x1AB766	observed
 0x001ab900	vostok::render::stage_forward::execute	ECX	forward stage receiver	inferred
 0x001ac640	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate> [descriptive]	entry ESP+4	the first surface-instance pointer to look at: the slot after the one __find_if found (stage_forward::execute 0x1ABA2F)	observed
 0x001ac640	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate> [descriptive]	entry ESP+8	the end of the pointers	observed
@@ -1909,7 +1909,7 @@ va	name	location	role	basis
 0x001b1400	vostok::render::stage_postprocess::compute_per_pixel_eye_adaptated_luminance	ESI	postprocess receiver	inferred
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EAX	postprocess receiver	inferred
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EDI	four-float output buffer	inferred
-0x001b1700	vostok::render::stage_postprocess::execute_disabled	ECX	postprocess receiver	inferred
+0x001b1700	vostok::render::stage_postprocess::execute_disabled	ECX	postprocess receiver at 0x1B3516, saved in EBP at 0x1B170E	observed
 0x001b18b0	vostok::render::stage_postprocess::render_models	ECX	model-pointer range	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+4	postprocess receiver	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+8	foreground filter flag	inferred
@@ -8483,3 +8483,17 @@ va	name	location	role	basis
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+8, entry ESP+0xC	current and limiting interval times in seconds (0x3B4404..3B440D)	observed
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x10, entry ESP+0x14, entry ESP+0x18	out event flags (u16), channel mask (u8) and domain (u8)	observed
 0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x1C	mask of channels already visited at the current time (0x3B458A)	observed
+0x00274a00	survarium::lobby_client::on_message_received	ECX	the lobby client (EBX from 0x274A1A)	observed
+0x00274a00	survarium::lobby_client::on_message_received	entry ESP+4	the message's id, its low byte read (DL, 0x274A10)	observed
+0x00274a00	survarium::lobby_client::on_message_received	entry ESP+8	the message's reader {begin, cursor, size}, the cursor at the body ([ebp+0Ch], 0x274A46)	observed
+0x00511700	Scaleform::GFx::Movie::CreateObject	ECX	the movie holder (+0Ch the GFx movie), as Invoke's	observed
+0x00511700	Scaleform::GFx::Movie::CreateObject	entry ESP+4	the value the new object is written into (a GFx value of 18h bytes)	observed
+0x00511700	Scaleform::GFx::Movie::CreateObject	entry ESP+8	the class name, 0 for a plain Object (0x288636)	observed
+0x00511700	Scaleform::GFx::Movie::CreateObject	entry ESP+12	the constructor's arguments, 0 for none	observed
+0x00511700	Scaleform::GFx::Movie::CreateObject	entry ESP+16	the count of the arguments	observed
+0x00511710	Scaleform::GFx::Movie::CreateArray	ECX	the movie holder (+0Ch the GFx movie), as Invoke's	observed
+0x00511710	Scaleform::GFx::Movie::CreateArray	entry ESP+4	the value the new array is written into (a GFx value of 18h bytes)	observed
+0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	ECX	the object interface (an array's GFx value's +0)	observed
+0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+4	the target array, the array's own data (its GFx value's +8; its +20h the AS3 array, 0x798390)	observed
+0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+8	the element's index	observed
+0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+12	the element to set (a GFx value)	observed

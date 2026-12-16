@@ -24,6 +24,7 @@
 //! It grows with what the patches need, and no further.
 
 pub mod attachments;
+pub mod reticle;
 pub mod reload;
 pub mod weapon_view;
 pub mod weapon_animations;
@@ -81,6 +82,7 @@ pub mod lobby_menu;
 mod lobby_call;
 pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, Loadout, NotGiven, NotSent, WireName};
 pub mod login;
+pub mod scope_reticle;
 pub mod openssl;
 pub mod mouse;
 pub mod mouse_device;

@@ -15,7 +15,8 @@ site's span (or the branch after it):
 - the input builder (process_first_person_mode 0x241250, whole, with its
   handler's events as check_item_hotkeys_026g.py pushes them): bit 30 set
   in the build's mask exactly when scope_next (5Ah) went down, every other
-  bit the original's;
+  bit the original's; the local player's previous side selection makes
+  one ordinary switch on a same-kit respawn, none after a kit or match change;
 - weapon_core::weapon_core's entry (0x2DF0D0) with a weapon config (the
   config's child and has stubbed as check_attachments_026g.py does):
   `data/srp_second_sight` nonzero with `srp_second_side` 0 or 1 makes a
@@ -342,6 +343,55 @@ def main():
     a, b = stock.destroyed(SIGHTED), run.destroyed(SIGHTED)
     report(a == b and run.save()[CARRY:] == record(),
            "the weapon destroyed: no longer one of two sights, a press switches nothing; registers the original's")
+    print("local input across lives, kits and matches")
+    local = Run(built)
+    local.emu.mem_map(hotkeys.WORLD, 0x10000, UC_PROT_ALL)
+    local.word(hotkeys.GW + 0x9C, hotkeys.GAMEOBJ)
+    local.word(hotkeys.GAMEOBJ + 0x53AC, hotkeys.CLIENT)
+    local.word(hotkeys.CLIENT, 0x9FFB14)
+    local.word(hotkeys.CLIENT + 4, PLAYER)
+    local.emu.mem_write(PLAYER + 0x33F, bytes([1]))
+    local.made(SIGHTED, {"srp_gun": AK, "srp_second_sight": 2112, "srp_second_side": 1})
+
+    def switch():
+        mask, kept = hotkeys.Game.build(local)
+        assert kept
+        return mask & BIT
+
+    local.press(T)
+    local.tick(T + 550)
+    report(not switch(), "observing the local side choice leaves it alone")
+    local.emu.mem_write(PLAYER + 0x33F, bytes([0]))
+    local.word(PLAYER + 0x328, SPAWNED + 1)
+    report(not switch(), "no restore while dead")
+    local.emu.mem_write(PLAYER + 0x33F, bytes([1]))
+    local.word(hotkeys.CLIENT, 0x9FF344)
+    report(not switch(), "no restore in replay playback")
+    local.word(hotkeys.CLIENT, 0x9FFB14)
+    local.word(PLAYER + 0x128, 0)
+    report(not switch(), "wait until the slot is held")
+    local.word(PLAYER + 0x128, SIGHTED)
+    bit = switch()
+    report(bit and not switch() and local.save()[CARRY:] == record(), "one request, simulation still on main")
+    local.press(T + 1000, actions=bit)
+    local.tick(T + 1550)
+    report(not switch() and local.save()[CARRY:] == record((1, 0)), "ordinary input restored the side")
+    for kit in (KIT + 1, KIT):
+        local.emu.mem_write(PLAYER + 0x115, bytes([kit]))
+        local.word(PLAYER + 0x328, local.read(PLAYER + 0x328) + 1)
+        report(not switch(), f"no restore on kit change to {kit}")
+    for handler in ("on_match_close", "on_return"):
+        local.press(T + 2000)
+        local.tick(T + 2550)
+        assert not switch() and local.save()[CARRY:] == record((1, 0))
+        frame = local.block(0x400)
+        local.word(frame, frame + 0x10)
+        local.word(frame + 4, frame + 0x80)
+        local.word(frame + 0x10 + 12, frame + 0x300 - 8)
+        local.site(base.arena().symbols["hook_second_sights_" + handler], (hide.SENTINEL,), {},
+                   {0: struct.pack("<II", hide.SENTINEL, frame)})
+        local.word(PLAYER + 0x328, local.read(PLAYER + 0x328) + 1)
+        report(not switch(), f"{handler}: new match at the same address starts on main")
     print("all cases passed" if not failed else f"{failed} FAILED")
     sys.exit(1 if failed else 0)
 

@@ -4610,6 +4610,40 @@ st_srp_replay_title	Visszajátszás
 st_srp_replay_waiting	Várakozás: %1$s mp.
 st_srp_reroll_description	Egy tárgy bármelyik bónuszát akárhányszor lecserélheted. Ezután három véletlenszerű bónusz közül választhatsz.
 st_srp_resolution_hint	Hány képpontot rajzol a játék.\n+ Nagyobb: élesebb kép\n- Nagyobb: kevesebb képkocka másodpercenként
+st_srp_reticle_brighter_action	Célkép fényerejének növelése
+st_srp_reticle_brightness	Fényerő
+st_srp_reticle_colour	Szín
+st_srp_reticle_colour_action	Célkép színének váltása
+st_srp_reticle_colour_blue	Kék
+st_srp_reticle_colour_cyan	Cián
+st_srp_reticle_colour_green	Zöld
+st_srp_reticle_colour_magenta	Bíbor
+st_srp_reticle_colour_orange	Narancssárga
+st_srp_reticle_colour_red	Piros
+st_srp_reticle_colour_white	Fehér
+st_srp_reticle_colour_yellow	Sárga
+st_srp_reticle_dimmer_action	Célkép fényerejének csökkentése
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Következő célkép
+st_srp_reticle_pattern	Típus
+st_srp_reticle_pattern_cobra_cross	Kobra kereszt
+st_srp_reticle_pattern_cobra_tick	Ék
+st_srp_reticle_pattern_cobra_tick_dot	Ék ponttal
+st_srp_reticle_pattern_dot	Pont
+st_srp_reticle_pattern_dppro_triangle	Háromszög
+st_srp_reticle_pattern_eotech_ring	Gyűrű
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Céltábla
+st_srp_reticle_pattern_ncstar_cross	Kereszt
+st_srp_reticle_pattern_ncstar_starburst	Csillag
+st_srp_reticle_preview_hint	Húzás az elforgatáshoz   ·   Görgő a nagyításhoz
+st_srp_reticle_size	Méret
+st_srp_reticle_size_action	Célkép méretének váltása
+st_srp_reticle_switch	Irányzékváltás célzás közben ({SCOPE_NEXT})
+st_srp_reticle_title	Célkép módosítása:
 st_srp_rooms_all	Összes
 st_srp_rooms_all_rooms	Összes szoba
 st_srp_rooms_any	Bármelyik
@@ -4793,9 +4827,9 @@ st_srp_technical_411_description	Csapdák hatástalanításának sebessége:
 st_srp_technical_411_name	Utász
 st_srp_technical_412_description	Hallod a biztosítószeget, amikor egy közeli ellenség gránátot kezd dobni.
 st_srp_technical_412_name	Éles fül
-st_srp_technical_413_description	Oxigénpalackkal a felszerelésben:
+st_srp_technical_413_description	Oxigénpalackkal (1–6. szintű palacknál legfeljebb +1)
 st_srp_technical_413_name	Palackzseb
-st_srp_technical_414_description	Oxigénpalackkal a felszerelésben:
+st_srp_technical_414_description	Oxigénpalackkal (1–6. szintű palacknál legfeljebb +1)
 st_srp_technical_414_name	Mély zsebek
 st_srp_technical_422_description	Vegyél fel egy élesített gránátot a közeledben a használat gombbal, és dobd vissza. A gyújtó tovább ég.
 st_srp_technical_422_name	Vissza a feladónak

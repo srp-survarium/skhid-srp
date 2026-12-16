@@ -4610,6 +4610,40 @@ st_srp_replay_title	Смотреть повтор
 st_srp_replay_waiting	Ожидание: %1$s с.
 st_srp_reroll_description	Можно изменить любой модификатор предмета, сколько угодно раз. Затем выберите один из трёх случайных модификаторов.
 st_srp_resolution_hint	Сколько пикселей рисует игра.\n+ Выше: более чёткая картинка\n- Выше: ниже частота кадров
+st_srp_reticle_brighter_action	Увеличить яркость метки
+st_srp_reticle_brightness	Яркость
+st_srp_reticle_colour	Цвет
+st_srp_reticle_colour_action	Изменить цвет метки
+st_srp_reticle_colour_blue	Синий
+st_srp_reticle_colour_cyan	Бирюзовый
+st_srp_reticle_colour_green	Зелёный
+st_srp_reticle_colour_magenta	Пурпурный
+st_srp_reticle_colour_orange	Оранжевый
+st_srp_reticle_colour_red	Красный
+st_srp_reticle_colour_white	Белый
+st_srp_reticle_colour_yellow	Жёлтый
+st_srp_reticle_dimmer_action	Уменьшить яркость метки
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Следующая метка
+st_srp_reticle_pattern	Тип метки
+st_srp_reticle_pattern_cobra_cross	Крест Кобры
+st_srp_reticle_pattern_cobra_tick	Уголок
+st_srp_reticle_pattern_cobra_tick_dot	Уголок с точкой
+st_srp_reticle_pattern_dot	Точка
+st_srp_reticle_pattern_dppro_triangle	Треугольник
+st_srp_reticle_pattern_eotech_ring	Кольцо
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Мишень
+st_srp_reticle_pattern_ncstar_cross	Крест
+st_srp_reticle_pattern_ncstar_starburst	Звезда
+st_srp_reticle_preview_hint	Тяните для поворота   ·   Колесо для масштаба
+st_srp_reticle_size	Размер
+st_srp_reticle_size_action	Изменить размер метки
+st_srp_reticle_switch	Сменить прицел во время прицеливания ({SCOPE_NEXT})
+st_srp_reticle_title	Изменение метки:
 st_srp_rooms_all	Все
 st_srp_rooms_all_rooms	Все комнаты
 st_srp_rooms_any	Любой
@@ -4793,9 +4827,9 @@ st_srp_technical_411_description	Скорость обезвреживания �
 st_srp_technical_411_name	Сапёр
 st_srp_technical_412_description	Слышен звук чеки, когда враг рядом готовит гранату.
 st_srp_technical_412_name	Чуткий слух
-st_srp_technical_413_description	С кислородным баллоном в комплекте:
+st_srp_technical_413_description	С кислородным баллоном (до +1 для баллонов 1–6 ур.)
 st_srp_technical_413_name	Карман у баллона
-st_srp_technical_414_description	С кислородным баллоном в комплекте:
+st_srp_technical_414_description	С кислородным баллоном (до +1 для баллонов 1–6 ур.)
 st_srp_technical_414_name	Глубокие карманы
 st_srp_technical_422_description	Подберите живую гранату рядом клавишей использования и бросьте её обратно. Запал продолжает гореть.
 st_srp_technical_422_name	Обратно отправителю

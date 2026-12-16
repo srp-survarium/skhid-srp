@@ -96,6 +96,13 @@ KEYS = (("use_onyx", 0x4A, 76), ("use_spring", 0x4B, 74), ("use_lifebone", 0x4C,
         ("use_trap", 0x56, 68), ("use_oxygen_tank", 0x57, OXYGEN))
 GROUPS = (("use_next_artefact", 0x58), ("use_next_medkit", 0x59))   # a group's first ready item
 # patch 206's row after them: the second sight's switch, kinds 5, default kY (the exe's name 0x9FDCC8)
+RETICLE = [
+    ("reticle_next", 0x5C, 5, 0, 0x9FDA78),
+    ("reticle_size", 0x5D, 5, 0, 0x9FDA70),
+    ("reticle_colour", 0x5E, 5, 0, 0x9FDA80),
+    ("reticle_brighter", 0x5F, 5, 0, 0x9FDA60),
+    ("reticle_dimmer", 0x60, 5, 0, 0x9FDA58),
+]
 SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
 PTT_ALL = ("ptt_all", 0x5B, 0x9FDD30)                # patch 66's push-to-talk of the radio to all, kind 8, kI
 TANK_DEFAULT = 0x9FDC70                              # use_oxygen_tank's default key, kZ (the exe's name)
@@ -326,13 +333,13 @@ def main():
     named = lambda run, r: (run.string(r[0]),) + r[1:]
     want = [named(patched, built_row(r)) for r in game] \
         + [(name, action, 5, 0, TANK_DEFAULT if action == OXYGEN_KEY else 0) for name, action, _ in KEYS] + [(name, action, 5, 0, 0) for name, action in GROUPS] \
-        + [(SCOPE_NEXT[0], SCOPE_NEXT[1], 5, 0, SCOPE_NEXT[2]), (PTT_ALL[0], PTT_ALL[1], 8, 0, PTT_ALL[2])]
+        + [(SCOPE_NEXT[0], SCOPE_NEXT[1], 5, 0, SCOPE_NEXT[2]), (PTT_ALL[0], PTT_ALL[1], 8, 0, PTT_ALL[2])] + RETICLE
     report([named(patched, r) for r in moved] == want
            and game == [row(patched, GAME_TABLE + 20 * i) for i in range(GAME_ROWS)],
            f"`actions` ({actions:#x}): the game's {GAME_ROWS} rows (artefact kH, hide_interface kF9, screenshot kF11, "
            "screenshot_no_ui kF12, ptt_nearby kind 8), then the sixteen "
            "(4Ah..59h, kinds 5, no toggle, no default key), scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, "
-           "kI); the game's table "
+           "kI), five reticle actions with defaults; the game's table "
            "unchanged in the build")
 
     print(f"the key binder's bindings: {BINDINGS:#x} (the game's 48h; 0x1EA265, 0x207540, 0x207D50, 0x207DC0, "
@@ -342,7 +349,7 @@ def main():
            f"the game's init allocates the binder: {asked[1][0][0]:#x} bytes ({BINDINGS:#x} bindings and the game), "
            f"the original {asked[0][0][0]:#x}")
     (a, a_bytes), (b, b_bytes) = stock.construct(hide.BINDER), patched.construct(hide.BINDER)
-    new = {action for _, action, _ in KEYS} | {action for _, action in GROUPS} | {SCOPE_NEXT[1], PTT_ALL[1]}
+    new = {action for _, action, _ in KEYS} | {action for _, action in GROUPS} | {SCOPE_NEXT[1], PTT_ALL[1]} | {r[1] for r in RETICLE}
     at = {action: actions + 20 * i for i, (_, action, *_) in enumerate(moved)}
     game_place = lambda written, n: struct.unpack_from("<I", written, 12 * n)[0]
 
@@ -352,12 +359,12 @@ def main():
         want = row(stock, x)
         return y and row(patched, y) == built_row(want)
     report(all(same(i, x, y) for i, (x, y) in enumerate(zip(a[:0x48], b)))
-           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x5C:])
+           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x61:])
            and all(actions <= y < actions + 20 * ROWS for y in b if y)
            and game_place(b_bytes, BINDINGS) == 0x12345678 and b_bytes[12 * BINDINGS + 4:] == b"\x5a" * (0x600 - 12 * BINDINGS - 4)
            and game_place(a_bytes, 0x48) == 0x12345678 and a_bytes[0x364:] == b"\x5a" * (0x600 - 0x364),
            f"the construction: {BINDINGS:#x} bindings cleared, every game id's description the same row as the "
-           "original's (in `actions`), 4Ah..5Bh theirs, 48h, 49h and 5Ch.. none; the game at "
+           "original's (in `actions`), 4Ah..60h theirs, 48h, 49h and 61h.. none; the game at "
            f"+{12 * BINDINGS:#x} (the original's +360h), nothing past it")
     names = [(patched.string(r[0]), r[1]) for r in moved]
     report(all(patched.id_to_name(action) == name for name, action in names)
@@ -398,6 +405,12 @@ def main():
     popped = patched.unbind("use_onyx")
     report(popped == 12 and patched.read(hide.BINDER + 12 * ONYX + 4) == 0 and patched.bound(dik(f5), 1)[0] == 0x49,
            "unbind `use_onyx` (0x207FF0) clears its key; F5 is no action's")
+    patched.bind("reticle_dimmer kF5")
+    report(patched.bound(dik(f5), 4) == (0x60, 0) and patched.bound(dik(f5), 2)[0] == 0x49,
+           "last reticle control binds to F5 in play only")
+    patched.bind("reticle_next kF5")
+    report(patched.bound(dik(f5), 4) == (0x5C, 0) and patched.read(hide.BINDER + 12 * 0x60 + 4) == 0,
+           "reassigning F5 clears the last reticle control")
     for run in (stock, patched):
         run.construct(hide.BINDER)
         assert run.unbind_unknown(1)
