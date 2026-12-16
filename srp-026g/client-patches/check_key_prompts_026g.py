@@ -39,6 +39,7 @@ SENTINEL = 0x30300000
 BINDINGS = 0x66
 DICTIONARY = {
     b"st_reticle": b"- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}",
+    b"st_pattern": b"{RETICLE_NEXT} / {RETICLE_PREVIOUS}",
     b"st_pick": b"Pick up ({USE})", b"st_lower": b"Use: {use}", b"st_sight": b"Switch ({SCOPE_NEXT})",
     b"st_ui": b"Controls: {HIDE_INTERFACE}", b"st_unknown": b"for {s} s", b"st_braces": b"{{x}",
     b"st_fire": b"Fire ({WPN_FIRE})", b"st_srp_key_unbound": b"unbound",
@@ -180,6 +181,9 @@ def checks(original, built):
     assert fixed.translate(b"st_reticle") == "- E    + F"
     fixed.bind("reticle_dimmer")
     assert fixed.translate(b"st_reticle") == "- unbound    + F"
+    fixed.bind("reticle_next", "kE")
+    fixed.bind("reticle_previous", "kF")
+    assert fixed.translate(b"st_pattern") == "E / F"
     fixed.bind("scope_next")
     assert fixed.translate(b"st_sight") == "Switch (unbound)"
     # A text with no dictionary entry is its key, expanded the same.

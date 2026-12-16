@@ -4627,7 +4627,7 @@ st_srp_reticle_colour_yellow	Yellow
 st_srp_reticle_dimmer_action	Dim reticle
 st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Next reticle
 st_srp_reticle_pattern	Type
@@ -4642,6 +4642,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Bullseye
 st_srp_reticle_pattern_ncstar_cross	Cross
 st_srp_reticle_pattern_ncstar_starburst	Starburst
 st_srp_reticle_preview_hint	Drag to rotate   ·   Scroll to zoom
+st_srp_reticle_previous_action	Previous reticle
 st_srp_reticle_size	Size
 st_srp_reticle_size_action	Reticle size
 st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})

@@ -183,6 +183,9 @@ impl Choice {
         let mut choice = self;
         match step {
             Step::Pattern => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
+            Step::PreviousPattern => {
+                choice.pattern = choice.pattern.checked_sub(1).unwrap_or(lists.patterns.len as u8 - 1);
+            }
             Step::Size => choice.size = (choice.size + 1) % lists.sizes.len as u8,
             Step::Colour => choice.colour = (choice.colour + 1) % lists.colours.len as u8,
             Step::Brighter => choice.brightness = Brightness::new(choice.brightness.get() + 1)?,
@@ -250,6 +253,7 @@ enum Malformed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Step {
     Pattern,
+    PreviousPattern,
     Size,
     Colour,
     Brighter,
@@ -574,7 +578,7 @@ pub fn on_match_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// A bound reticle action edits the selected sight in first person, including at the hip.
-/// Hold bindings run first. The five actions have no world input bits.
+/// Hold bindings run first. The six actions have no world input bits.
 pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
     use crate::vostok::{Action, KeyAction, KeyboardAction};
 
@@ -584,6 +588,7 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let step = match key.action() {
         Action::RETICLE_NEXT => Step::Pattern,
+        Action::RETICLE_PREVIOUS => Step::PreviousPattern,
         Action::RETICLE_SIZE => Step::Size,
         Action::RETICLE_COLOUR => Step::Colour,
         Action::RETICLE_BRIGHTER => Step::Brighter,
@@ -813,6 +818,10 @@ mod tests {
         let scope = table.resolve(NCSTAR, Some(Fitted::Item(40))).unwrap();
         assert_eq!(table.step(Scope { item: 40, dict: COBRA }, Step::Pattern), None);
         for (step, expected) in [
+            (Step::Pattern, [0, 3, 2]),
+            (Step::PreviousPattern, [2, 3, 2]),
+            (Step::PreviousPattern, [1, 3, 2]),
+            (Step::Pattern, [2, 3, 2]),
             (Step::Pattern, [0, 3, 2]),
             (Step::Size, [0, 0, 2]),
             (Step::Colour, [0, 0, 0]),

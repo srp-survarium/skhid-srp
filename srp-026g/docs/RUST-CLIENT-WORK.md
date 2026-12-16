@@ -3,6 +3,15 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Previous reticle binding
+
+Added action 61h with default kNEXT (Page Down), wrapping backwards.
+Passed `tools/check` for item-hotkeys (f97cd3be6457), localization
+(3bf4d8f0219d), patches-crate (94282ce57797, 975 passed, five ignored,
+Clippy clean), reticle (00b0225627c6) and key-prompts (661ec796dbcf).
+The last two ran serially after concurrent Rust archives collided.
+No live play or release. Check both bound names in the editor in game.
+
 ## 2026-12-16 — Reticle scene ownership
 
 Separated the lobby and match model caches after a revision 99 disconnect

@@ -14,6 +14,10 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- Page Down cycles to the previous pattern on the currently selected
+  sight. Page Up retains its existing action ID. The editor shows both
+  bindings and the match sends no new input bits.
+
 - [Reticles](notes/reticle-choice.md) use distinct lobby and match model
   instances. Unicorn exercised two returns to the same lobby with both
   scenes alive. Live disconnect testing and release remain open.

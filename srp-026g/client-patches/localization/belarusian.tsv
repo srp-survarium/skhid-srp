@@ -4627,7 +4627,7 @@ st_srp_reticle_colour_yellow	Жоўты
 st_srp_reticle_dimmer_action	Паменшыць яркасць маркі
 st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Наступная марка
 st_srp_reticle_pattern	Тып маркі
@@ -4642,6 +4642,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Мішэнь
 st_srp_reticle_pattern_ncstar_cross	Крыж
 st_srp_reticle_pattern_ncstar_starburst	Зорка
 st_srp_reticle_preview_hint	Цягніце для павароту   ·   Кола для маштабу
+st_srp_reticle_previous_action	Папярэдняя марка
 st_srp_reticle_size	Памер
 st_srp_reticle_size_action	Змяніць памер маркі
 st_srp_reticle_switch	Змяніць прыцэл падчас прыцэльвання ({SCOPE_NEXT})

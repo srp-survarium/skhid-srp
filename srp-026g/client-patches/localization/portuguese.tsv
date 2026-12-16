@@ -4627,7 +4627,7 @@ st_srp_reticle_colour_yellow	Amarelo
 st_srp_reticle_dimmer_action	Diminuir brilho do retículo
 st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Próximo retículo
 st_srp_reticle_pattern	Tipo
@@ -4642,6 +4642,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Alvo
 st_srp_reticle_pattern_ncstar_cross	Cruz
 st_srp_reticle_pattern_ncstar_starburst	Estrela
 st_srp_reticle_preview_hint	Arraste para girar   ·   Role para ampliar
+st_srp_reticle_previous_action	Retículo anterior
 st_srp_reticle_size	Tamanho
 st_srp_reticle_size_action	Alterar tamanho do retículo
 st_srp_reticle_switch	Trocar mira enquanto mira ({SCOPE_NEXT})

@@ -655,7 +655,7 @@ def main():
     report(run.key(0xC7, action=0x5E) is None, "no edits after switching away")
     run.u32(run.player + 0x128, weapon)
     report(run.key(0xD1) is None, "unbound Page Down leaves the reticle alone")
-    for action in (0x5C, 0x5D, 0x5E, 0x5C):
+    for action in (0x61, 0x5D, 0x5E, 0x5C):
         report(run.key(0x3F, action=action) is None, f"action {action:#x} on F5 sends no lobby edit")
         run.draw(weapon, S.WORLD, S.BONES)
     report(any(c[0] == "set" and c[-1] == (intensity(6), 0.0, 0.0, 1.0) for c in run.calls),
