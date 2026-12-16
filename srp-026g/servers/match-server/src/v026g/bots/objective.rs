@@ -256,11 +256,12 @@ enum HudLine {
     TheftNotice,
     HitMarkers,
     TabScreen,
+    ResearchUnits,
 }
 
 impl HudLine {
     #[cfg(test)]
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::ScoreBar,
         Self::Clock,
         Self::NextBattery,
@@ -271,6 +272,7 @@ impl HudLine {
         Self::TheftNotice,
         Self::HitMarkers,
         Self::TabScreen,
+        Self::ResearchUnits,
     ];
 }
 

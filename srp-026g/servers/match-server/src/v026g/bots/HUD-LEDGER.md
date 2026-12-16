@@ -102,6 +102,22 @@ The Tab screen: time left, kills and streaks, who is a bot. Blackout keeps it.
 - Enemy kills and streaks → PairUp, the commander's top-enemy focus.
 - The bot flag of a place → `know.rs` (humans' lanes), `MatchSignals`.
 
+## `ResearchUnits`
+
+Research's units under the score bar (the hud movie's `ResearchUnits.as` and `ResearchAlert.as`; the world markers show
+the same): each unit's owner, the ring of the capture under way, its time left (whole seconds, rounded up), the swords
+when both teams are inside, the "!" when the enemy alone advances, the scores, and the player's own unit drawn larger.
+Never how many enemies are inside, nor who.
+
+- `view::UnitsShown::of` (`view/research.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`,
+  the map's `MapMode::research`) as the game makes its own HUD → `WorldFacts::research` → `MatchView::research`. The
+  rule's counts and the other team's roster stop there: the view has the time left and the swords they give, and each
+  team's own places inside.
+- `MatchView::research` → `TeamKnowledge::units` (`know/units.rs`, `UnitBeliefs::read`, from `facts.rs`): each unit from
+  the team's side, when its activity began, and the count of enemies advancing as the timer tells it (`Count::read`:
+  the ring and the seconds against the mode's capture times, which every player knows).
+- `UnitsShown::scores` → `MatchView::points` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
+
 ## Open: reads of enemy truth no HUD gives
 
 Found while writing this ledger; each is a fairness question for its own ticket, not part of the ledger:

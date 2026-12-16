@@ -305,6 +305,12 @@ impl Bots {
                 }
             }
         }
+        // Research: what each team's HUD shows of the units.
+        if let Some(shown) = &after.research {
+            for team in 0..2u8 {
+                self.teams[usize::from(team)].knowledge.units.read(team, shown, time);
+            }
+        }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
         for team in 0..2u8 {

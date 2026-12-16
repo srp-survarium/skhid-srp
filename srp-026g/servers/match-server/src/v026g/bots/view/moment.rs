@@ -325,6 +325,9 @@ pub(crate) struct MatchView {
     pub(crate) can_respawn: [bool; 2],
     /// Timed batteries: what the HUD and the messages show of the rule; `None` before the rule started.
     pub(crate) battery_clock: Option<BatteryClock>,
+    /// Research: what the HUD shows of the units, the same for both teams but for each team's own roster
+    /// ([`super::UnitsShown`]); `None` outside Research or before a world said.
+    pub(crate) research: Option<super::UnitsShown>,
     /// Timed batteries: the stations in play (the minimap); `None` when the server could not draw them (map data older
     /// than version 9), so every station may be.
     pub(crate) stations_in_play: Option<StationsInPlay>,

@@ -177,6 +177,9 @@ pub(super) struct Walkers {
     /// Timed batteries: all the batteries the mode has (the map's `victory_items_count`), for the bots' battery clock
     /// ([`world_facts`]); none in other modes.
     timed_batteries: Option<u32>,
+    /// Research: the rule's parameters of the map (`MapMode::research`), to show the bots the units as the HUD does
+    /// ([`world_facts`]); none in other modes.
+    research: Option<&'static research_rule::Params>,
     /// Held once built, so the store may drop it while the match runs.
     world: Option<Arc<World>>,
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
@@ -358,6 +361,7 @@ impl Walkers {
                 crate::v026g::bots::objective::Spawns::Clock { .. } => Some(formed.played.map().victory_items_count),
                 crate::v026g::bots::objective::Spawns::AtStart => None,
             }),
+            research: formed.played.map().research,
             world: None,
             tactics: None,
             absent: false,
@@ -737,7 +741,13 @@ fn log_notes(id: u32, notes: Vec<Note>) {
 }
 
 /// A world's statistics and batteries for the bots, and by place who carries a battery (`checked`: the world's typed views).
-fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked, timed_batteries: Option<u32>) -> WorldFacts {
+fn world_facts(
+    time: u32,
+    decoded: &Decoded,
+    checked: &world_validation::Checked,
+    timed_batteries: Option<u32>,
+    research: Option<&'static research_rule::Params>,
+) -> WorldFacts {
     use survarium::v026g::match_msgs::snapshot::event;
     let stats = decoded
         .statistics
@@ -759,12 +769,19 @@ fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked
         })
         .unwrap_or_default();
     let rules = decoded.rules.as_ref();
+    // Research: what the HUD shows of the units, made from the world's rule as the game makes its own.
+    let research = rules
+        .and_then(|rules| rules.research.as_ref())
+        .zip(research)
+        .and_then(|(rule, params)| crate::v026g::bots::view::UnitsShown::of(rule, params));
     let points = rules.and_then(|rules| {
         rules
             .gather
             .as_ref()
             .map(|gather| gather.team_points.map(u32::from))
             .or_else(|| rules.tdm.map(|tdm| tdm.tickets.map(u32::from)))
+            // Research: the scores the HUD shows, whole points.
+            .or_else(|| research.as_ref().map(|shown| shown.scores.map(u32::from)))
     });
     let gather = rules.and_then(|rules| rules.gather.as_ref());
     let batteries = gather
@@ -830,6 +847,7 @@ fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked
             .and_then(|gather| gather.timed.as_ref())
             .zip(timed_batteries)
             .and_then(|(timed, total)| crate::v026g::bots::view::BatteryClock::of_rule(timed, total)),
+        research,
         // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
         holders: checked
             .places
@@ -1226,7 +1244,7 @@ impl Game {
                 snapshot.time
             );
         }
-        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries));
+        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research));
         log_notes(id, notes);
         walkers
             .bots
