@@ -91,7 +91,8 @@ super::num::numbers! { Resupply {
 /// [faster hands] How long the bot holds USE at the box, ms: [`n::HOLD_MS`] as the client counts the ms of a take
 /// (`resupply_zone_core::update_use` 0x2F8120 with exe patch 180's `Skills::crate_ms`): with Dexterous Hands the first ms
 /// its count reaches it (`technical_skills::Skills::crate_elapsed`, the 3200 at rank 3 in 2462), the margin shortened too.
-fn hold_ms(cx: &Ctx) -> u32 {
+/// The one hold at a box: Retreat's take at its team's crate holds it as well.
+pub(super) fn hold_ms(cx: &Ctx) -> u32 {
     cx.bot.hands.technical.crate_elapsed(cx.num(n::HOLD_MS) as u32)
 }
 
