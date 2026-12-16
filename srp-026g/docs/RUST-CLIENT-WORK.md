@@ -73,16 +73,31 @@ chooses default ammo for the kit being equipped in either slot.
   Client `957a72659164` passed 1,711 partial exchanges in model 2304,
   including end-only loads. Restoring immediately before or after
   the return still ended at `12/10` (`second-sights`, `8775a2752f9d`).
-  `patches-crate` passed 979 tests with five
-  ignored and Clippy clean. `second-sights`, `reload-commit`, `recoil`,
+  `patches-crate` passed 979 tests with five ignored and Clippy clean.
+  `second-sights`, `reload-commit`, `recoil`,
   `upgrade-preview`, `lobby-dress`, `reticle` and the pickup script passed.
   The new module pack includes the same reticle options as `409b160ac6`.
-* The integrated tree keeps the two simulation changes in one `next`
-  entry, as the replay reader requires. The replay tests and
+* The integrated tree initially combined the balance and AK-74 replay
+  entries. After main recorded the balance at revision 99 (`10536b7eb3`),
+  only the AK-74 entry remains pending. The replay tests and
   `cargo:lobby-server` now pass. The session run passed 655 tests and
   failed the existing account fixture for missing modification 1374.
   All 185 validator tests passed. Clippy still flags `hit_report.rs:263`.
-  No release.
+* Local quick build `3c3b94f693` (server data `f69c52f7bd17`) passed
+  the mounted checks and all 13 profile transitions. The two shells
+  matched at the seat to 0.001 mm on all four models. Client
+  `957a72659164` launched with 2304 and 2300 fitted. This is a private
+  test build from before the release record. The AK-74 did not ship in 99.
+  The combined tree built a byte-identical client and a new test server.
+  The running test server still has the pre-record replay entry.
+  The server checker read all 2,196 uploads against this build. All 188
+  in five Tactical matches passed, including 29 in `0x5b1a91df`.
+  All 722 refusals were from `local-clients-rel97`. No live recordings
+  were present. Using the completed quick build after the earlier
+  manifest errors, all eight native drift chunks agreed with the host
+  on all 2,196 worlds and their mutated copies (39,528 verdicts).
+  The new partial exchange has native test coverage.
+  A two-client handoff still needs a play test.
 
 ## 2026-12-16 — Offline launch and sign-in
 

@@ -2378,18 +2378,18 @@
 },
 {
 "html": {
-"en": "With an oxygen tank in the kit:&nbsp;<span class=\"skill-value\">+1 pocket size</span>",
-"uk": "З кисневим балоном у комплекті:&nbsp;<span class=\"skill-value\">+1 до розміру кишень</span>",
-"ru": "С кислородным баллоном в комплекте:&nbsp;<span class=\"skill-value\">+1 к размеру карманов</span>",
-"de": "Mit Sauerstoffflasche im Set:&nbsp;<span class=\"skill-value\">+1 Taschengröße</span>",
-"pl": "Z butlą tlenową w zestawie:&nbsp;<span class=\"skill-value\">+1 do rozmiaru kieszeni</span>",
-"sr": "Sa bocom s kiseonikom u kompletu:&nbsp;<span class=\"skill-value\">+1 veličine džepova</span>",
-"cs": "S kyslíkovou láhví v sadě:&nbsp;<span class=\"skill-value\">+1 k velikosti kapes</span>",
-"hu": "Oxigénpalackkal a felszerelésben:&nbsp;<span class=\"skill-value\">+1 zsebméret</span>",
-"fi": "Happipullo varusteissa:&nbsp;<span class=\"skill-value\">+1 taskujen kokoon</span>",
-"be": "З кіслародным балонам у камплекце:&nbsp;<span class=\"skill-value\">+1 да памеру кішэняў</span>",
-"hr": "S bocom s kisikom u opremi:&nbsp;<span class=\"skill-value\">+1 veličine džepova</span>",
-"pt": "Com tanque de oxigênio no kit:&nbsp;<span class=\"skill-value\">+1 no tamanho dos bolsos</span>"
+"en": "With an oxygen tank (max +1 for tanks at level 1)&nbsp;<span class=\"skill-value\">+1 pocket size</span>",
+"uk": "З кисневим балоном (до +1 для балонів 1 рівня)&nbsp;<span class=\"skill-value\">+1 до розміру кишень</span>",
+"ru": "С кислородным баллоном (до +1 для баллонов 1 ур.)&nbsp;<span class=\"skill-value\">+1 к размеру карманов</span>",
+"de": "Mit Sauerstoffflasche (max. +1 für Flaschen der Stufe 1)&nbsp;<span class=\"skill-value\">+1 Taschengröße</span>",
+"pl": "Z butlą tlenową (maks. +1 dla butli poz. 1)&nbsp;<span class=\"skill-value\">+1 do rozmiaru kieszeni</span>",
+"sr": "Sa bocom s kiseonikom (najviše +1 za boce nivoa 1)&nbsp;<span class=\"skill-value\">+1 veličine džepova</span>",
+"cs": "S kyslíkovou láhví (max. +1 pro láhve úrovně 1)&nbsp;<span class=\"skill-value\">+1 k velikosti kapes</span>",
+"hu": "Oxigénpalackkal (1. szintű palacknál legfeljebb +1)&nbsp;<span class=\"skill-value\">+1 zsebméret</span>",
+"fi": "Happipullo varusteissa (enintään +1 tason 1 pulloilla)&nbsp;<span class=\"skill-value\">+1 taskujen kokoon</span>",
+"be": "З кіслародным балонам (да +1 для балонаў 1 узр.)&nbsp;<span class=\"skill-value\">+1 да памеру кішэняў</span>",
+"hr": "S bocom s kisikom (najviše +1 za boce razine 1)&nbsp;<span class=\"skill-value\">+1 veličine džepova</span>",
+"pt": "Com tanque de oxigênio (máx. +1 para tanques de nível 1)&nbsp;<span class=\"skill-value\">+1 no tamanho dos bolsos</span>"
 }
 },
 {
@@ -2506,18 +2506,18 @@
 },
 {
 "html": {
-"en": "With an oxygen tank in the kit:&nbsp;<span class=\"skill-value\">+1 pockets</span>",
-"uk": "З кисневим балоном у комплекті:&nbsp;<span class=\"skill-value\">+1 киш.</span>",
-"ru": "С кислородным баллоном в комплекте:&nbsp;<span class=\"skill-value\">+1 карм.</span>",
-"de": "Mit Sauerstoffflasche im Set:&nbsp;<span class=\"skill-value\">+1 Taschen</span>",
-"pl": "Z butlą tlenową w zestawie:&nbsp;<span class=\"skill-value\">+1 kiesz.</span>",
-"sr": "Sa bocom s kiseonikom u kompletu:&nbsp;<span class=\"skill-value\">+1 džep.</span>",
-"cs": "S kyslíkovou láhví v sadě:&nbsp;<span class=\"skill-value\">+1 kaps.</span>",
-"hu": "Oxigénpalackkal a felszerelésben:&nbsp;<span class=\"skill-value\">+1 zseb</span>",
-"fi": "Happipullo varusteissa:&nbsp;<span class=\"skill-value\">+1 taskua</span>",
-"be": "З кіслародным балонам у камплекце:&nbsp;<span class=\"skill-value\">+1 кіш.</span>",
-"hr": "S bocom s kisikom u opremi:&nbsp;<span class=\"skill-value\">+1 džep.</span>",
-"pt": "Com tanque de oxigênio no kit:&nbsp;<span class=\"skill-value\">+1 bolsos</span>"
+"en": "With an oxygen tank (max +1 for tanks at level 1)&nbsp;<span class=\"skill-value\">+1 pockets</span>",
+"uk": "З кисневим балоном (до +1 для балонів 1 рівня)&nbsp;<span class=\"skill-value\">+1 киш.</span>",
+"ru": "С кислородным баллоном (до +1 для баллонов 1 ур.)&nbsp;<span class=\"skill-value\">+1 карм.</span>",
+"de": "Mit Sauerstoffflasche (max. +1 für Flaschen der Stufe 1)&nbsp;<span class=\"skill-value\">+1 Taschen</span>",
+"pl": "Z butlą tlenową (maks. +1 dla butli poz. 1)&nbsp;<span class=\"skill-value\">+1 kiesz.</span>",
+"sr": "Sa bocom s kiseonikom (najviše +1 za boce nivoa 1)&nbsp;<span class=\"skill-value\">+1 džep.</span>",
+"cs": "S kyslíkovou láhví (max. +1 pro láhve úrovně 1)&nbsp;<span class=\"skill-value\">+1 kaps.</span>",
+"hu": "Oxigénpalackkal (1. szintű palacknál legfeljebb +1)&nbsp;<span class=\"skill-value\">+1 zseb</span>",
+"fi": "Happipullo varusteissa (enintään +1 tason 1 pulloilla)&nbsp;<span class=\"skill-value\">+1 taskua</span>",
+"be": "З кіслародным балонам (да +1 для балонаў 1 узр.)&nbsp;<span class=\"skill-value\">+1 кіш.</span>",
+"hr": "S bocom s kisikom (najviše +1 za boce razine 1)&nbsp;<span class=\"skill-value\">+1 džep.</span>",
+"pt": "Com tanque de oxigênio (máx. +1 para tanques de nível 1)&nbsp;<span class=\"skill-value\">+1 bolsos</span>"
 }
 },
 {
