@@ -14,9 +14,6 @@ pub(crate) struct CombatTuning {
     /// Play 10: between seen targets, one at no health counts this much
     /// nearer (half health, half of it), metres.
     pub(crate) wounded_bonus_m: f32,
-    /// [Research, design 5.5] Between seen targets, one standing inside a unit not his team's (an invader: his kill is an
-    /// invader kill and stops his capture) counts this much nearer, metres; 0 off (the bench's OFF arm).
-    pub(crate) invader_bonus_m: f32,
     /// A duel lasts this long after the last target or hit, ms.
     pub(crate) duel_ms: u32,
     /// Play 5: a reload or switch seen within `punish_m`, or heard within
@@ -358,7 +355,6 @@ impl Default for CombatTuning {
     fn default() -> Self {
         Self {
             wounded_bonus_m: 20.0,
-            invader_bonus_m: 15.0,
             duel_ms: 3_000,
             punish_m: 25.0,
             punish_heard_m: 12.5,

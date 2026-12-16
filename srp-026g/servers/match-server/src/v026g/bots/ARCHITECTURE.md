@@ -105,11 +105,9 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `trap_know.rs`: what a team knows of its bear traps, and the floors its bots keep off.
 - `grenade_threat.rs`: stepping out of a live grenade the bot knows of.
 - `artefact_know.rs`: what the bots know of the artefact places (knowledge only, no pickup).
-- `worth.rs`: what a seen enemy is worth shooting first, beyond how near he is (hurt as the team saw it; in Research, an invader inside a unit not his team's).
-- `worth/`: `worth/invader_tests.rs`, the unit tests of the invader's worth in `worth.rs` (on the plays' field).
+- `worth.rs`: what a seen enemy is worth shooting first, beyond how near he is (hurt as the team saw it).
 - `research_plan.rs`: Research's team plan over the units (which units the team's Captures go for, and how many bots each), scored by the points each plan is expected to earn from what the HUD shows; made by the commander (`commander/research_plan.rs`), kept in `TeamOrders::research`, read by `plays::capture`. A human of ours inside a unit is our capture in it: the bots leave his unit to him, cover him or join him.
 - `unit_answers.rs`: Research's answers to the attacks on the team's units (whether the team answers an attack, one draw an attack; each answerer's notice delay; the nearest that can be there before the unit falls), from the team's belief of its units (`know/units.rs`, `UnitBelief::attack`); made by the commander (`commander/unit_answers.rs`), kept in `TeamOrders::answers`, read by `plays::contest`.
-- `unit_guards.rs`: Research's guards of the team's units (the bots its plan and its answers leave, at most so many a unit, the middle unit first, a unit's guards keeping it); made by the commander after the answers (`commander/unit_guards.rs`), kept in `TeamOrders::guards`, read by `plays::unit_guard`.
 
 ### Hands and legs: motor, reflex, unstick
 

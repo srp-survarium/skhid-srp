@@ -169,7 +169,6 @@ impl Reflex {
             view,
             known: &self.worth.known,
             hurt_m: c.wounded_bonus_m,
-            invader_m: c.invader_bonus_m,
         });
         let sight_now = view.map_or(now, |v| v.clock);
         let mut seen = memory.all_seen(now, sight_now);
