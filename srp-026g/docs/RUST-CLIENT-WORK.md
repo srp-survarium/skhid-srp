@@ -54,6 +54,36 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Lobby choices and temporary match edits (#2760)
+
+- Lobby edits persist per item. Match keys change the local copy until
+  match close or lobby activation. The client keeps a valid override
+  across inventory refreshes and respawns. It sends no edit. The lobby
+  ignores requests from an older client during a match before changing
+  the saved choice. No world, protocol or schema changes.
+- The lobby character's displayed profile supplies the fitted copies,
+  even with a cached player. Only the local held instance draws these
+  marks outside the workbench. The two previews share a drag and zoom
+  hint. The side controls take its place on weapons with a second sight.
+  Level 6 now uses the old minimum emission of 2.5. Each step is a
+  quarter stop. Global bloom is unchanged.
+- Passed individual checks for `reticle`, `reticle-table`, `lobby-dress`,
+  `hold-keys`, `weapon-table`, `reticle-steppers`, `weapon-kit`,
+  `localization` and `localization-harness`. The client `patches-crate`
+  check passed 969 tests with 5 ignored and clean Clippy. Its result
+  was not cached because the Unicorn test changed during the run.
+  Unicorn checked the character's normal model, removal, local-only
+  presses without a lobby link, a hide and inventory refresh, both
+  exit hooks and all eleven levels. Ruffle checked the hints in 12 languages.
+- The isolated lobby test
+  `reticles_in_the_built_game_data_keep_the_lobby_choice_after_a_match`
+  passed for all ten items on the final LensTest archive. The broader
+  `cargo:lobby-server` run had 348 passes, 6 ignored and the same three
+  preset failures as before. Strict Clippy still flags rooms.rs:2013.
+- Built fullscreen LensTest revision 110 and its debug server locally.
+  Another fullscreen game was running. No new Wine session, real respawn
+  or visual comparison of the new glow yet. No release.
+
 ## 2026-12-16 — Five reticle shortcuts (#2760)
 
 - Page Up cycles patterns, End cycles sizes and Home cycles colours.

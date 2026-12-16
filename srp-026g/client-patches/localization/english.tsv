@@ -4639,7 +4639,7 @@ st_srp_reticle_pattern_eotech_xr308	XR308
 st_srp_reticle_pattern_ncstar_bullseye	Bullseye
 st_srp_reticle_pattern_ncstar_cross	Cross
 st_srp_reticle_pattern_ncstar_starburst	Starburst
-st_srp_reticle_preview_hint	Drag to rotate   ·   Scroll to zoom   ·   Double-click to reset
+st_srp_reticle_preview_hint	Drag to rotate   ·   Scroll to zoom
 st_srp_reticle_size	Size
 st_srp_reticle_size_action	Reticle size
 st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})

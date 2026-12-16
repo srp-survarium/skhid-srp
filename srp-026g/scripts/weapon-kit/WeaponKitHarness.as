@@ -882,7 +882,7 @@ package
          var editor:* = window.placement;
          var left:Rectangle = editor.sideButtons[0].getBounds(window.container);
          var right:Rectangle = editor.sideButtons[1].getBounds(window.container);
-         require(editor.visible && !window.infoContainer.visible,"only the side control strip is shown");
+         require(editor.visible && !window.infoContainer.visible && !window.previewHint.visible,"only the side control strip is shown");
          require(left.top == right.top && left.right <= right.left && right.right < bounds.left,"the two side buttons together, clear of the slots");
          require(!inventory.editingReticle,"placement does not open the item editor");
          require(left.left >= editor.sideLabel.getBounds(window.container).right && right.right <= editor.hint.getBounds(window.container).left,"side switch clear of its label and hint");
@@ -1155,6 +1155,11 @@ package
                // than the field in most languages before this change too: said, not failed
                fits(language,page + " " + s.name + " label",s.textFieldLabel,s.name == "camoSlot");
             }
+         }
+         if(window.previewHint.visible)
+         {
+            require(!window.infoContainer.visible && !window.placement.visible,"one workbench hint");
+            fits(language,page + " camera controls",window.previewHint.caption);
          }
          if(window.infoContainer.visible)
          {

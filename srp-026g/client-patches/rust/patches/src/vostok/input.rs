@@ -189,6 +189,23 @@ impl<'t> Handle<'t> for InputHandler<'t> {
 }
 
 impl<'t> InputHandler<'t> {
+    /// Identity only, compared with the last draw. Match-local cosmetics
+    /// need a living local player but no connection to the lobby.
+    pub fn live_held_weapon(&self) -> Option<super::attachments::WeaponId> {
+        let client = self.game_world()?.network_client()?;
+        if client.playback() != super::world::Playback::Match {
+            return None;
+        }
+        let player = client.local_player()?;
+        if !player.inserted() || !player.alive() {
+            return None;
+        }
+        // SAFETY: this live player's held object is only compared by identity.
+        // No weapon fields are read, even when it holds a different object.
+        let held = unsafe { player.this.held_item()?.weapon() };
+        Some(super::attachments::WeaponId::of(held))
+    }
+
     /// At `input_builder.end` (process_first_person_mode's epilogue).
     pub fn at_builder_end(ctx: &'t super::Context<'_>) -> Option<InputHandler<'t>> {
         // SAFETY: the context is this site's: the handler building the input,

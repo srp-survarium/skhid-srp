@@ -322,30 +322,6 @@ impl<'t> LobbyInventory<'t> {
         unsafe { Some(LobbyItem { id, dict: *record.dict(), records: upgrades::read(record.upgrades()) }) }
     }
 
-    /// The same lobby connection used by the in-game player menu. Only a
-    /// live client owns a lobby, and only its local player may edit a sight.
-    pub fn during_play(handler: &super::InputHandler<'t>) -> Option<(Self, super::attachments::WeaponId)> {
-        let client = handler.game_world()?.network_client()?;
-        if client.playback() != super::world::Playback::Match {
-            return None;
-        }
-        let player = client.local_player()?;
-        if !player.inserted() || !player.alive() {
-            return None;
-        }
-        // SAFETY: this is the live network client's embedded lobby, on the
-        // game thread that handles its keyboard and connection.
-        let lobby = unsafe { client.this.lobby() };
-        // SAFETY: the live lobby above.
-        if !unsafe { lobby::sending(lobby) } {
-            return None;
-        }
-        // SAFETY: only take the held item's identity. No weapon fields
-        // are read: the caller compares it to the last aimed draw.
-        let held = unsafe { player.this.held_item()?.weapon() };
-        Some((Self { client: lobby, thread: PhantomData }, super::attachments::WeaponId::of(held)))
-    }
-
     /// Sends the lobby `46 05 <active kit> <item> <item> <u64 value>`, srp's reticle of a scope
     /// item (patch `reticle`), by send_apply_decal as the decal editor's accept does. Its own
     /// write after the send goes to the item's record of its own id: a scope item has none (no

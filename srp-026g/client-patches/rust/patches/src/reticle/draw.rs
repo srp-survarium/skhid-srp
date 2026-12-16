@@ -30,10 +30,11 @@ use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 /// The patterns kept at once: every pattern of every scope's list (0.69d0 has ten).
 const MOST: usize = 16;
-/// The emission's multiplier for each brightness: 6, 0.69d0's default, is the players' collimator
-/// emitter's (20); each step is a factor of the square root of two, so 0 is an eighth of it and
-/// 10 four times.
-const MULTIPLIERS: [f32; 11] = [2.5, 3.535_534, 5.0, 7.071_068, 10.0, 14.142_136, 20.0, 28.284_271, 40.0, 56.568_542, 80.0];
+/// A quarter stop per step. Level 6 matches the old minimum, where
+/// the bloom no longer obscures the pattern. Only this material changes.
+const MULTIPLIERS: [f32; Brightness::MAX as usize + 1] = [
+    0.883_883_5, 1.051_120_5, 1.25, 1.486_508_8, 1.767_767, 2.102_241, 2.5, 2.973_017_7, 3.535_534, 4.204_482, 5.0,
+];
 
 /// The appended material's emission for a colour and a brightness.
 pub fn emission(rgb: [f32; 3], brightness: Brightness) -> Emission {
@@ -219,10 +220,49 @@ pub(super) struct Bench {
     pub second: Option<u32>,
 }
 
-static BENCH: Lock<Option<Bench>> = Lock::new(None);
+/// The workbench can show an unequipped item. Otherwise only the
+/// local character's held instance may use the displayed kit.
+#[derive(Clone, Copy)]
+enum LobbyWeapon {
+    Workbench(Bench),
+    Character(WeaponId, Bench),
+}
+
+impl LobbyWeapon {
+    fn selection(self, id: WeaponId) -> Option<Bench> {
+        match self {
+            Self::Workbench(bench) => Some(bench),
+            Self::Character(held, bench) => (held == id).then_some(bench),
+        }
+    }
+}
+
+static LOBBY_WEAPON: Lock<Option<LobbyWeapon>> = Lock::new(None);
 
 pub(super) fn set_bench(thread: &Thread, item: Option<Bench>) {
-    BENCH.with(thread, |bench| *bench = item);
+    LOBBY_WEAPON.with(thread, |shown| *shown = item.map(LobbyWeapon::Workbench));
+}
+
+/// The shown copy may change without a new player or weapon being made.
+pub fn on_character(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    use weapon_kit::{Held, Logical, Slot};
+    let Some(held) = crate::vostok::lobby_dress::shown_weapon(ctx) else { return Flow::Continue };
+    let character = held.and_then(|(weapon, item)| {
+        let kit = Logical::unpack(item.looks.upgrades.as_slice()).ok()?;
+        let copy = |slot| match kit.get(slot)? {
+            Held::Item { id, .. } => Some(id),
+            Held::Named(..) if slot == Slot::SecondSight => table::second(ctx.thread(), item.id),
+            Held::Named(..) => None,
+        };
+        let bench = Bench { gun: item.looks.dict, main: copy(Slot::Scope), second: copy(Slot::SecondSight) };
+        Some(LobbyWeapon::Character(weapon, bench))
+    });
+    LOBBY_WEAPON.with(ctx.thread(), |shown| {
+        if !matches!(shown, Some(LobbyWeapon::Workbench(_))) {
+            *shown = character;
+        }
+    });
+    Flow::Continue
 }
 
 /// Only the window knows the exact copies on an unequipped item. Check
@@ -351,9 +391,9 @@ fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pat
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(gun) = DrawnGun::at_draw(ctx) else { return Flow::Continue };
     let Some(scene) = gun.scene() else { return Flow::Continue };
-    let bench = BENCH.with(gun.thread(), |bench| *bench);
-    let marks = bench.and_then(|selected| mounted(&gun, selected));
-    let want = if bench.is_none() { wanted(&gun) } else { None };
+    let lobby = LOBBY_WEAPON.with(gun.thread(), |shown| *shown);
+    let marks = lobby.and_then(|view| view.selection(gun.id())).and_then(|selected| mounted(&gun, selected));
+    let want = if lobby.is_none() { wanted(&gun) } else { None };
     RETICLES.with(gun.thread(), |reticles| {
         if let Some([main, second]) = marks
             && !reticles.patterns.aimed.is_some_and(|a| a.view == View::Lobby)
@@ -484,10 +524,21 @@ mod tests {
     }
 
     #[test]
-    fn brightness_six_is_the_emitters_twenty() {
+    fn character_marks_are_only_for_the_held_instance() {
+        let selection = Bench { gun: 12, main: Some(50), second: Some(51) };
+        let view = LobbyWeapon::Character(GUN, selection);
+        assert!(view.selection(WeaponId::numbered(2)).is_none());
+        let shown = view.selection(GUN).unwrap();
+        assert_eq!((shown.main, shown.second), (Some(50), Some(51)));
+    }
+
+    #[test]
+    fn default_matches_the_old_minimum_and_four_steps_double_emission() {
         let at = |b| emission([1.0, 0.5, 0.0], Brightness::new(b).unwrap()).0;
-        assert_eq!(at(6), [20.0, 10.0, 0.0, 1.0]);
-        assert!((at(10)[0] - 80.0).abs() < 1e-3 && (at(0)[0] - 2.5).abs() < 1e-3);
+        assert_eq!(at(Brightness::DEFAULT.get()), [2.5, 1.25, 0.0, 1.0]);
+        assert_eq!(at(10), [5.0, 2.5, 0.0, 1.0]);
+        assert!(at(0)[0] > 0.0);
+        assert!((0..=6).all(|b| (2.0 * at(b)[0] - at(b + 4)[0]).abs() < 1e-5));
         assert!((0..10).all(|b| at(b)[0] < at(b + 1)[0]));
     }
 

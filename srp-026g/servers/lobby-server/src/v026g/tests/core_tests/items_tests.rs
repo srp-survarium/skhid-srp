@@ -1180,7 +1180,7 @@ fn a_reticle_for_a_scope_without_lists_is_refused_with_the_account() {
 /// is process-wide, so it cannot share the stock tests' process.
 #[test]
 #[ignore = "requires server-game-data.db built with scope-reticles-1"]
-fn reticles_in_the_built_game_data_round_trip_through_both_editors() {
+fn reticles_in_the_built_game_data_keep_the_lobby_choice_after_a_match() {
     use survarium::v026g::reticles::{Numbers, Reticles};
 
     survarium::v026g::game_data::init().unwrap();
@@ -1210,6 +1210,8 @@ fn reticles_in_the_built_game_data_round_trip_through_both_editors() {
         )));
     }
     let (match_id, team) = world.match_of(alice, bob);
+    // Current clients step only their local copy. Older builds sent
+    // these edits to the lobby even during a match.
     for &(item, _, choice) in &scopes {
         for brightness in [9, 8, 7] {
             let next = Numbers { brightness, ..choice };
@@ -1217,7 +1219,7 @@ fn reticles_in_the_built_game_data_round_trip_through_both_editors() {
             let ids = &world.client(alice).ids;
             assert!(!ids.contains(&0xA9) && !ids.contains(&0x89), "{ids:?}");
             world.take(alice);
-            assert_eq!(world.account(alice).reticles.of(item).numbers(), next);
+            assert_eq!(world.account(alice).reticles.of(item).numbers(), choice);
         }
     }
     world.end_match(match_id, team);
@@ -1225,7 +1227,7 @@ fn reticles_in_the_built_game_data_round_trip_through_both_editors() {
     let messages = world.take(alice);
     assert!(messages.iter().any(|message| matches!(message,
         Decoded::ScopeReticles { items, .. } if scopes.iter().all(|&(item, dict, choice)| {
-            items.contains(&(item, dict, Numbers { brightness: 7, ..choice }))
+            items.contains(&(item, dict, choice))
         })
     )));
     world.assert_clean();

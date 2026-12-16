@@ -17,17 +17,20 @@ All edits are free. The grid also shows a silver offer for each unlocked model
 you do not own. Click the offer to try a design on the workbench, then choose
 **Buy** and confirm the price to keep it. Switching away discards a trial.
 
-Drag with the same mouse buttons as in the weapon preview, scroll to zoom and double-click
-to reset. Esc or the X returns to the previous view. The choice follows that item to every
-weapon. Selling it clears the choice.
+Both previews show the same short hint for dragging to rotate and scrolling to zoom.
+The side controls take its place when a second sight is fitted on the weapon.
+Double-clicking the scope preview also resets its camera. Esc or the X returns to the
+previous view. The saved mark follows the item to every weapon, including the one
+the lobby character holds. Selling the item clears its choice.
 
 For a second setup, right-click the module in Inventory or in its fitted slot and choose
 **Buy**. Confirm the price, then choose **Modification** on the new copy. Buying a copy
 leaves the first one fitted. Each owned collimator shows its own mark above the name at the
 bottom right. The fitted slots and the floating weapon card show the corresponding marks.
 
-The owner confirmed both lobby and in-match editing on 2026-12-15. While aiming in first person,
-pattern, size and colour each wrap after their last option. Brightness uses the same
+Lobby choices persist. Changes in a match stay with the same copy across deaths and
+kit changes until the match ends or the player leaves. The next match starts with
+the saved lobby choices. Pattern, size and colour each wrap after their last option. Brightness uses the same
 scale as the lobby slider and stops at either end. Rebind all five keys in
 **Settings → Controls** under the sight switch. The editor shows the applied bindings,
 including unbound actions.
@@ -206,8 +209,8 @@ Built on `feat/reticle-server` (`survarium::v026g::reticles`, `session::v026g::r
   4 to 6 zero) must be held by the lists (`items_rules::place_upgrade_with` → `Placed::Reticle`).
   Otherwise the second sight's side or a decal's place, as before.
   - In the lobby, the server sends `A9`, the inventory, the account and the money (`wire::after_change`).
-  - In a match, the client steps the choice locally and the server marks the account dirty.
-    The next inventory includes the last choice. This avoids an older echo overriding rapid presses.
+  - Match keys change only the local view. The server ignores reticle requests from
+    an older client in a match before they can change the stored preference.
   - Refused: `84 46 st_cannot_upgrade_item`, then the same.
 - **The answer: `A9`.** 0.26g's premium-discount id, which srp never sends. Its transport class is
   "reliable, unique and ordered", so it keeps its order with the inventory and the account. It is
@@ -348,6 +351,11 @@ srp_reticle = {
   their normal lobby models. A separate instance for the second slot lets two copies
   share a pattern with different colours and brightness. Only the first-person view
   receives in-match key edits.
+- Outside the workbench, the local character update reads the weapon instance in
+  the character's hands and the item from the shown profile. This profile follows
+  kit changes even when the game reuses an existing model. The same normal-model
+  rendering path checks each fitted ID and type. Squad characters cannot take
+  ownership of this view.
 - A click or a finished slider drag calls `srp_set_reticle` with all four values.
   During a drag, `srp_inspect_brightness` updates only the current model. No server
   request or grid redraw is needed for intermediate values. The movie finishes the
@@ -404,8 +412,11 @@ no fade by the view's angle, `constant_transparency` 1 and `constant_emissive_mu
 the model's own pass adds black, the appended copy draws the reticle. `forward_base.ps` has a
 program of that switch set for every vertex input type.
 
-**The brightness**: 6 (0.69d0's default) is today's emitter's 20; each step a factor of the
-square root of two: 2.5, 3.54, 5, 7.07, 10, 14.1, 20, 28.3, 40, 56.6, 80 for 0 to 10.
+**Brightness** uses a quarter stop per step on the reticle material. The multiplier is
+`2.5 × 2^((level − 6) / 4)`. Level 6 matches the old minimum of 2.5. Levels 0 and
+10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.
+Only the mark's emission changes. Saved levels, atlas, other materials and the
+scene's bloom settings are unchanged. The earlier captures above used the old curve.
 
 **The frame**: the module's `aim` locator of the modules table (the attach's eye; the porter
 refuses a collimator whose slots give two) at its origin, in the eye's axes (a locator's frame
@@ -427,14 +438,18 @@ The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the
 bound actions (5Ch through 60h). They use the game's controls and binding tables
 and have no simulation bits. Patch 212 expands the action placeholders in the editor
 and refreshes them on a binding change. Holds, releases and unrelated keys do nothing.
-It requires a live match, a connected lobby and an alive, inserted local player. The last
+It requires a live match and an alive, inserted local player. The last
 aimed draw keeps the resolved scope item ID, its type and the weapon identity. The held
 weapon and scope must still match. The second model can stay present at the hip, so its aim progress is checked as well.
 Switching patterns keeps the sight selected even during a model query. A hide, release or change
-of view clears it. The client sends the same validated `46 05` value used from the window.
+of view clears the input target. Each owned item holds its saved choice and an optional
+match override. An inventory refresh keeps valid overrides for the same item and type.
+Both `match_recovery.close` and `lobby_menu.activated` clear all overrides. The lobby
+always reads the saved choice. Only a lobby edit sends `46 05`.
 
 - `tools/check reticle` drives the patched executable in Unicorn with a main and a second sight.
-  It checks the material, frame, removal, key presses during loading and the outgoing arguments.
+  It checks the held model, material, frame, removal, key presses during loading,
+  no outgoing match edits, an inventory refresh and both ways to clear the edits.
   Two copies with different choices exercise the newer copy in each weapon slot.
 - `tools/check weapon-table` checks the native camera on both subjects, including
   the standalone item's pivot through both limits of wheel movement.
@@ -442,12 +457,14 @@ of view clears it. The client sends the same validated `46 05` value used from t
   `tools/check reticle-steppers` checks tile reuse, the second of two copies, Buy for all
   module kinds, both fitted slots, the floating card, direct switching, slider endpoints,
   closing the editor and text fit in 12 languages in Ruffle.
-- The lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors` runs alone
+- The lobby test `reticles_in_the_built_game_data_keep_the_lobby_choice_after_a_match` runs alone
   with `SRP_GAME_DATA` set to the built archive. Use the lobby-server library tests with that
   filter and `-- --ignored`. It enters and ends a simulated match and checks the resulting
   inventory for all ten scopes. The stock test archive has no selectable scopes.
 
-### Local play on 2026-12-15 and 2026-12-16
+### Earlier local play on 2026-12-15 and 2026-12-16
+
+These trials preceded the change to temporary match edits and the softer brightness curve.
 
 The integrated client used the server's real table. The first run exposed incompatible
 model settings on the NcSTAR. Keeping the original surface list in @53 restored the body

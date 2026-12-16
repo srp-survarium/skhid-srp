@@ -21,10 +21,11 @@ released. No release is authorized by this plan.
   Three rebindable actions cycle pattern, size and colour. Two more raise and
   lower brightness by one within 0–10. The editor previews shop offers
   by model and saves by confirmed inventory ID. The workbench uses the complete
-  model for rotation. The weapon preview draws both marks using item IDs from the lobby. Both views
-  use the same per-item preference as the first-person view. Match simulation and
-  world data are unchanged. Tested in Unicorn, Ruffle, server tests, the Wine
-  lobby and local matches.
+  model for rotation. The preview and the lobby character use the saved marks.
+  Match edits survive a respawn on the same copy and clear on exit. The new
+  emission curve, character view and temporary edits have automated coverage.
+  Earlier builds ran in the Wine lobby and local matches. Match simulation
+  and world data are unchanged.
   Unreleased. See [the work log](RUST-CLIENT-WORK.md) for evidence and coverage limits.
 
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn

@@ -94,7 +94,8 @@ package survarium.upgrade
 
       public var secondSightSlot:UpgradeSlot;
 
-      // The side switch shares the space below the model with the attachment hint.
+      // The side switch takes the place of the camera hint.
+      public var previewHint:PreviewHint = new PreviewHint();
       public var placement:SecondSightPanel;
 
       protected var _slotAgreements:Object = {
@@ -837,6 +838,7 @@ package survarium.upgrade
          this.decalControl.y = 160;
          this.infoContainer.x = (MainScene.stageWidth - this.infoContainer.width - this.container.x + 320) / 2;
          this.infoContainer.y = MainScene.stageHeight - this.infoContainer.height - 100;
+         this.previewHint.visible = false;
          this.infoContainer.visible = true;
          hostDictId = Boolean(itemData) && isWeaponCategory(int(itemData.category)) ? int(itemData.dictId) : -1;
          this.updateData(resetSlots);
@@ -1157,7 +1159,9 @@ package survarium.upgrade
          panel.visible = second != null;
          if(this._data && hostDictId >= 0)
          {
-            this.infoContainer.visible = !panel.visible && !this.decalControl.visible;
+            this.infoContainer.visible = false;
+            if(panel.visible || this.decalControl.visible) this.previewHint.visible = false;
+            else this.previewHint.place(-x,this.container.x,MainScene.stageHeight - y);
          }
          if(second)
          {
@@ -1216,20 +1220,10 @@ package survarium.upgrade
             this._separator.visible = !attachments;
          }
          this.showTitle(LocalizationData.getName(attachments ? "scope_window_title" : "btn_upgrade_label"),hasAttachments && this._hasAppearance);
-         this.showPageHint();
          if(selectFilter && Boolean(this._inventory))
          {
             this._inventory.selectCategory(attachments ? [ItemCategory.SCOPES,ItemCategory.MUZZLE_DEVICES,ItemCategory.GRIPS] : [ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
          }
-      }
-
-      private function showPageHint() : void
-      {
-         var attachments:Boolean = this._page == PAGE_ATTACHMENTS;
-         this.infoContainer.infoDescr.text = attachments ? LocalizationData.getName("scope_screen_hint") + (this._attachmentSlots.indexOf(this.secondSightSlot) != -1 ? "\n" + LocalizationData.getName("st_srp_second_sight_hint") : "") : LocalizationData.getName("modification_screen_hint") + (this._data.decalAvailable > 0 ? "\n" + LocalizationData.getName("modification_screen_edit_decal_hint") : "");
-         this.infoContainer.infoDescr.height = this.infoContainer.infoDescr.textHeight + 6;
-         this.infoContainer.background.height = this.infoContainer.infoDescr.textHeight + 24;
-         this.infoContainer.y = MainScene.stageHeight - this.infoContainer.height - 100;
       }
 
       // The decal slots a weapon's window shows: the item's, at most WEAPON_DECALS.
@@ -1410,7 +1404,7 @@ package survarium.upgrade
          {
             dispatchEvent(new Event(Event.CLOSE));
          }
-         this.infoContainer.visible = false;
+         this.infoContainer.visible = this.previewHint.visible = false;
          trace("infoDescr::hide");
       }
       
@@ -1467,6 +1461,7 @@ package survarium.upgrade
             sideButton.addEventListener(ButtonEvent.CLICK,this.onSideButton);
          }
          addChild(this.placement);
+         addChild(this.previewHint);
          LocalizationData.addTextField(this.container.textField,"btn_upgrade_label");
          this.infoContainer.visible = false;
          this.btnCancel.enabled = true;
@@ -1637,7 +1632,8 @@ package survarium.upgrade
          this.decalControl.visible = locked && visible;
          this.btnCancel.visible = !this.decalControl.visible;
          trace("infoDescr::lock");
-         this.infoContainer.visible = !locked && visible && !this.placement.visible;
+         this.infoContainer.visible = !locked && visible && hostDictId < 0;
+         if(hostDictId >= 0) this.showPlacement();
          mouseChildren = !locked;
          mouseEnabled = !locked;
          var i:uint = 0;
@@ -1730,7 +1726,6 @@ package survarium.upgrade
          if(this._data && hostDictId >= 0)
          {
             this.showPlacement();
-            this.showPageHint();
             return;
          }
          this.infoContainer.infoDescr.text = LocalizationData.getName("modification_screen_hint") + "\n" + LocalizationData.getName("modification_screen_edit_decal_hint");

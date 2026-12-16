@@ -35,7 +35,7 @@ package survarium.upgrade
       public var buyButton:SightButton = new SightButton(INNER,46);
       public var itemName:TextField;
       public var closeButton:CloseButtonDef = new CloseButtonDef();
-      public var hint:TextField;
+      public var hint:PreviewHint = new PreviewHint();
       public var labels:Array = [];
       public var values:Array = [];
       public var options:Array = [];
@@ -70,7 +70,7 @@ package survarium.upgrade
          closeButton.y = 10;
          closeButton.addEventListener(ButtonEvent.CLICK,close);
          dialog.addChild(closeButton);
-         hint = SightButton.field(this,"previewHint",0,0,660);
+         addChild(hint);
          for(var i:int = 0; i < 2; i++)
          {
             var slot:SightButton = new SightButton(148,56);
@@ -193,16 +193,10 @@ package survarium.upgrade
          dialog.scaleX = dialog.scaleY = Math.min(1,(h - top - 60) / height);
          dialog.x = Math.round(right - WIDTH * dialog.scaleX);
          dialog.y = top;
-         hint.width = Math.min(660,dialog.x - 42);
-         hint.x = Math.round((dialog.x - hint.width) / 2);
-         hint.y = h - 112;
-         SightButton.fit(hint,LocalizationData.getName("st_srp_reticle_preview_hint"),0xDFE8ED,20);
+         hint.place(0,dialog.x,h);
          graphics.clear();
          graphics.beginFill(0x04090D,0.01);
          graphics.drawRect(0,0,dialog.x,h);
-         graphics.endFill();
-         graphics.beginFill(0x04090D,0.78);
-         graphics.drawRect(hint.x - 8,hint.y - 7,hint.width + 16,44);
          graphics.endFill();
          // Block controls outside the column and the live tile grid.
          shield.graphics.clear();

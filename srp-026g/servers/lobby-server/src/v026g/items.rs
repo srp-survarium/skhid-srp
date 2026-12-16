@@ -110,16 +110,15 @@ impl Core<'_> {
     /// the scope item, `session::v026g::reticles`): the account, whose `A9`
     /// the movie's steppers redraw from; nobody else sees it.
     pub(super) fn place_upgrade(&mut self, who: &Who, host: u32, upgrade: u32, value: u64) {
+        // An item can only be its own upgrade for a reticle. Lobby edits
+        // persist. Ignore an older client's in-match presses before they
+        // can replace the copy's saved choice.
+        if host == upgrade && self.player(who.addr).is_some_and(|p| p.in_match.is_some()) {
+            return;
+        }
         let placed = items_rules::place_upgrade(&mut who.account.locked(), host, upgrade, value);
         match placed {
             Ok(Placed::Upgrade { weapon: true }) => self.item_changed(who),
-            // The player's keys have already stepped the local table.
-            // Avoid rebuilding the lobby inventory during play (or echoing
-            // an older choice over a burst of presses). The next inventory
-            // and sign-in include the saved choice as usual.
-            Ok(Placed::Reticle) if self.player(who.addr).is_some_and(|p| p.in_match.is_some()) => {
-                self.accounts.mark_dirty(who.account_id);
-            }
             Ok(Placed::Reticle) => self.push_account(who),
             Ok(Placed::Upgrade { weapon: false }) => {
                 self.accounts.mark_dirty(who.account_id);

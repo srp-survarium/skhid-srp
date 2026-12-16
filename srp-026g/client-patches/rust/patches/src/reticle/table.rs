@@ -201,6 +201,15 @@ struct Item {
     item: u32,
     dict: u16,
     choice: Choice,
+    /// Present only for a copy adjusted during this match. The lobby
+    /// and inventory always read the saved choice above.
+    playing: Option<Choice>,
+}
+
+impl Item {
+    fn in_play(&self) -> Choice {
+        self.playing.unwrap_or(self.choice)
+    }
 }
 
 /// Why a message left the table empty.
@@ -261,7 +270,7 @@ impl Table {
         Table {
             lists: Bounded::new(EMPTY_LISTS),
             seconds: Bounded::new((0, 0)),
-            items: Bounded::new(Item { item: 0, dict: 0, choice: Choice::DEFAULT }),
+            items: Bounded::new(Item { item: 0, dict: 0, choice: Choice::DEFAULT, playing: None }),
         }
     }
 
@@ -287,6 +296,9 @@ impl Table {
 
     fn read_all(&mut self, mut r: Reader<'_>, models: &'static NamePool<MAX_MODELS, { MODEL_LIMIT + 1 }>) -> Result<(), Malformed> {
         use Malformed::{Count, Length, Reference, Value};
+        // An inventory refresh can arrive between lives. Carry forward
+        // only edits to the same copy that still fit its current lists.
+        let previous = self.items;
         self.lists.clear();
         self.items.clear();
         self.seconds.clear();
@@ -340,7 +352,9 @@ impl Table {
             if self.item(item).is_some() {
                 return Err(Reference);
             }
-            self.items.push(Item { item, dict, choice }).ok_or(Count)?;
+            let playing = previous.as_slice().iter().find(|old| old.item == item && old.dict == dict)
+                .and_then(|old| old.playing).filter(|edit| edit.drawn(lists).is_some());
+            self.items.push(Item { item, dict, choice, playing }).ok_or(Count)?;
         }
         let seconds = usize::from(r.u16().ok_or(Length)?);
         if seconds > MAX_SECOND_SIGHTS {
@@ -371,12 +385,17 @@ impl Table {
         self.item(item).filter(|held| held.dict == dict).map(|_| Scope { item, dict })
     }
 
-    /// Step the very item used for drawing. Successive presses build on
-    /// the last choice immediately, before the next account refresh.
-    fn step(&mut self, scope: Scope, step: Step) -> Option<Item> {
+    fn finish_match(&mut self) {
+        for item in &mut self.items.items[..self.items.len] {
+            item.playing = None;
+        }
+    }
+
+    /// The equipped copy owns its edit across deaths and changes of kit.
+    fn step(&mut self, scope: Scope, step: Step) -> Option<Choice> {
         let held = *self.item(scope.item).filter(|item| item.dict == scope.dict)?;
         let lists = self.lists(scope.dict)?;
-        let mut choice = held.choice;
+        let mut choice = held.in_play();
         match step {
             Step::Pattern => choice.pattern = (choice.pattern + 1) % lists.patterns.len as u8,
             Step::Size => choice.size = (choice.size + 1) % lists.sizes.len as u8,
@@ -384,19 +403,19 @@ impl Table {
             Step::Brighter => choice.brightness = Brightness::new(choice.brightness.get() + 1)?,
             Step::Dimmer => choice.brightness = Brightness::new(choice.brightness.get().checked_sub(1)?)?,
         }
-        if choice == held.choice {
+        if choice == held.in_play() {
             return None;
         }
         let item = self.items.items[..self.items.len].iter_mut().find(|row| row.item == held.item)?;
-        item.choice = choice;
-        Some(*item)
+        item.playing = (choice != item.choice).then_some(choice);
+        Some(choice)
     }
 
     /// Unknown or unowned copies draw the default without an edit target.
     fn drawn(&self, dict: u16, fitted: Option<Fitted>) -> Option<(Drawn, Option<Scope>)> {
         let lists = self.lists(dict)?;
         let scope = self.resolve(dict, fitted);
-        let choice = scope.and_then(|scope| self.item(scope.item)).map_or(Choice::DEFAULT, |held| held.choice);
+        let choice = scope.and_then(|scope| self.item(scope.item)).map_or(Choice::DEFAULT, Item::in_play);
         Some((choice.drawn(lists)?, scope))
     }
 
@@ -428,6 +447,11 @@ fn count(r: &mut Reader<'_>, most: usize) -> Result<usize, Malformed> {
 static TABLE: Lock<Table> = Lock::new(Table::new());
 /// The model paths of every message the process read.
 static MODELS: NamePool<MAX_MODELS, { MODEL_LIMIT + 1 }> = NamePool::new();
+
+/// A packed second slot names its model. The saved table identifies the copy.
+pub(super) fn second(thread: &Thread, weapon: u32) -> Option<u32> {
+    TABLE.with(thread, |table| table.second(weapon))
+}
 
 /// Resolve the visual and the editable item against one account snapshot.
 pub fn drawn(thread: &Thread, dict: u16, fitted: Option<Fitted>) -> Option<(Drawn, Option<Scope>)> {
@@ -464,7 +488,7 @@ pub fn on_lobby_message(ctx: &mut Context<'_>) -> Flow<ReticleOnLobbyMessageExit
 pub fn on_inventory_item(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(object) = InventoryItemObject::at(ctx) else { return Flow::Continue };
     let item = object.item_id();
-    if let Some(sight) = TABLE.with(ctx.thread(), |table| table.second(item)) {
+    if let Some(sight) = second(ctx.thread(), item) {
         object.give_second_sight(sight);
     }
     let found = TABLE.with(ctx.thread(), |table| {
@@ -528,10 +552,16 @@ impl Lists {
     }
 }
 
-/// Only a press of a bound reticle action while aiming edits a preference.
+/// Both a match teardown and returning to the lobby end the temporary edits.
+pub fn on_match_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    TABLE.with(ctx.thread(), Table::finish_match);
+    Flow::Continue
+}
+
+/// Only a press of a bound reticle action while aiming edits the local view.
 /// Hold bindings run first. The five actions have no world input bits.
 pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    use crate::vostok::{Action, KeyAction, KeyboardAction, LobbyInventory};
+    use crate::vostok::{Action, KeyAction, KeyboardAction};
 
     let Some(mut key) = KeyAction::at(ctx) else { return Flow::Continue };
     if key.kind() != KeyboardAction::Down {
@@ -545,11 +575,10 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Action::RETICLE_DIMMER => Step::Dimmer,
         _ => return Flow::Continue,
     };
-    if let Some((inventory, weapon)) = LobbyInventory::during_play(key.handler())
+    if let Some(weapon) = key.handler().live_held_weapon()
         && let Some(scope) = super::draw::aimed(ctx.thread(), weapon)
-        && let Some(item) = TABLE.with(ctx.thread(), |table| table.step(scope, step))
     {
-        inventory.send_reticle(item.item, item.choice.value());
+        TABLE.with(ctx.thread(), |table| table.step(scope, step));
     }
     Flow::Continue
 }
@@ -704,7 +733,8 @@ mod tests {
         let other = table.drawn(NCSTAR, Some(Fitted::Item(41))).unwrap();
         assert_ne!(first, other.0);
         assert_eq!(table.drawn(NCSTAR, Some(Fitted::SecondOf(50))), Some(other));
-        assert_eq!(table.step(other.1.unwrap(), Step::Brighter).unwrap().item, 41);
+        let changed = table.step(other.1.unwrap(), Step::Brighter).unwrap();
+        assert_eq!(table.item(41).unwrap().in_play(), changed);
         assert_eq!(table.item(40).unwrap().choice.brightness.get(), 6);
         for unknown in [None, Some(Fitted::Item(42)), Some(Fitted::SecondOf(51))] {
             let (default, target) = table.drawn(NCSTAR, unknown).unwrap();
@@ -733,13 +763,37 @@ mod tests {
             (Step::Size, [1, 1, 0]),
             (Step::Colour, [1, 1, 1]),
         ] {
-            let item = table.step(scope, step).unwrap();
-            assert_eq!(item.item, 40);
-            assert_eq!([item.choice.pattern, item.choice.size, item.choice.colour], expected);
-            assert_eq!(item.choice.brightness.get(), 7);
+            let choice = table.step(scope, step).unwrap();
+            assert_eq!([choice.pattern, choice.size, choice.colour], expected);
+            assert_eq!(choice.brightness.get(), 7);
         }
         assert_eq!(table.item(41).unwrap().choice.brightness.get(), 9);
         assert_eq!(table.drawn(NCSTAR, Some(Fitted::Item(40))).unwrap().0.brightness.get(), 7);
+    }
+
+    #[test]
+    fn match_edits_follow_the_copy_across_refreshes_but_leave_the_lobby_choice_alone() {
+        let bytes = two_scopes(&[(41, NCSTAR, [1, 0, 0, 9]), (40, NCSTAR, [2, 3, 2, 7])]);
+        let (mut table, _) = table_of(&bytes);
+        let scope = table.resolve(NCSTAR, Some(Fitted::Item(40))).unwrap();
+        let saved = table.item(40).unwrap().choice;
+        for step in [Step::Pattern, Step::Size, Step::Colour, Step::Dimmer] {
+            table.step(scope, step).unwrap();
+        }
+        let edited = table.item(40).unwrap().in_play();
+        assert_eq!(edited, Choice::DEFAULT);
+        assert_eq!(table.item(40).unwrap().choice, saved);
+        let before = table.drawn(NCSTAR, Some(Fitted::Item(40)));
+        table.read(Reader::new(&bytes), &POOL).unwrap();
+        assert_eq!(table.drawn(NCSTAR, Some(Fitted::Item(40))), before);
+        assert_eq!(table.item(41).unwrap().playing, None);
+        table.finish_match();
+        assert_eq!(table.item(40).unwrap().in_play(), saved);
+        assert_ne!(before, table.drawn(NCSTAR, Some(Fitted::Item(40))));
+        table.step(scope, Step::Brighter).unwrap();
+        table.read(Reader::new(&two_scopes(&[])), &POOL).unwrap();
+        table.read(Reader::new(&bytes), &POOL).unwrap();
+        assert_eq!(table.item(40).unwrap().in_play(), saved);
     }
 
     #[test]
@@ -748,12 +802,12 @@ mod tests {
         let scope = table.resolve(NCSTAR, Some(Fitted::Item(40))).unwrap();
         assert_eq!(table.step(scope, Step::Dimmer), None);
         for b in 1..=10 {
-            assert_eq!(table.step(scope, Step::Brighter).unwrap().choice.brightness.get(), b);
+            assert_eq!(table.step(scope, Step::Brighter).unwrap().brightness.get(), b);
         }
         assert_eq!(table.step(scope, Step::Brighter), None);
         assert_eq!(table.drawn(NCSTAR, Some(Fitted::Item(40))).unwrap().0.brightness.get(), 10);
         for b in (0..10).rev() {
-            assert_eq!(table.step(scope, Step::Dimmer).unwrap().choice.brightness.get(), b);
+            assert_eq!(table.step(scope, Step::Dimmer).unwrap().brightness.get(), b);
         }
         assert_eq!(table.step(scope, Step::Dimmer), None);
         assert_eq!(table.item(40).unwrap().choice.brightness.get(), 0);

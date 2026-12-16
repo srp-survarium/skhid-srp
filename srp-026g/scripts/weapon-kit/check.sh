@@ -77,6 +77,7 @@ KEYS = {'btn_upgrade_label': 'st_btn_upgrade_label', 'scope_window_title': 'st_s
         'st_srp_grip_slot': 'st_srp_grip_slot', 'st_srp_second_sight': 'st_srp_second_sight',
         'st_srp_side_left': 'st_srp_side_left', 'st_srp_side_right': 'st_srp_side_right',
         'st_srp_reticle_switch': 'st_srp_reticle_switch',
+        'st_srp_reticle_preview_hint': 'st_srp_reticle_preview_hint',
         'st_srp_second_sight_hint': 'st_srp_second_sight_hint'}
 languages = [name for name, *_ in LANGUAGES]
 data = {}

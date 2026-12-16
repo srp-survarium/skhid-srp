@@ -4639,7 +4639,7 @@ st_srp_reticle_pattern_eotech_xr308	XR308
 st_srp_reticle_pattern_ncstar_bullseye	Мішень
 st_srp_reticle_pattern_ncstar_cross	Хрест
 st_srp_reticle_pattern_ncstar_starburst	Зірка
-st_srp_reticle_preview_hint	Тягніть для обертання   ·   Коліщатко для масштабу   ·   Подвійний клік для скидання
+st_srp_reticle_preview_hint	Тягніть для обертання   ·   Коліщатко для масштабу
 st_srp_reticle_size	Розмір
 st_srp_reticle_size_action	Змінити розмір мітки
 st_srp_reticle_switch	Змінити приціл під час прицілювання ({SCOPE_NEXT})

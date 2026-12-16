@@ -377,7 +377,7 @@ package
                   require(!inventory.editingReticle,"a fitted plain scope opens no editor");
                   open(RIFLE_ID,[]);
                   window.camoSlot.dispatchEvent(new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK));
-                  require(!inventory.editingReticle && window.infoContainer.visible,"empty slot retains the attachment hint");
+                  require(!inventory.editingReticle && window.previewHint.visible && !window.infoContainer.visible,"empty slot retains the workbench hint");
                   doubleClick(DOT_ID);
                   require(window.camoSlot.data && window.camoSlot.data.itemId == DOT_ID && !inventory.editingReticle,"fitting an item does not open its editor");
                   window.camoSlot.dispatchEvent(new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK));
@@ -788,7 +788,8 @@ package
          var p:* = panel();
          require(p.visible,name + ": the steppers shown");
          for each(var shortcut:TextField in p.shortcuts) fits(name,"shortcut",shortcut);
-         fits(name,"preview controls",p.hint);
+         fits(name,"preview controls",p.hint.caption);
+         require(p.hint.caption.text == text(name).st_srp_reticle_preview_hint,name + ": the shared camera controls");
          for(var i:int = 0; i < 4; i++)
          {
             fits(name,"name " + i,p.labels[i]);

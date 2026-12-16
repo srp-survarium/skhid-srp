@@ -55,9 +55,12 @@ ASSETS_WORD = 3
 AK, EOTECH, PSO1 = 3, 1771, 1755
 SIZES = (1.0, 0.8, 0.6, 0.4)
 RED, GREEN = ("red", (1.0, 0.0, 0.0)), ("green", (0.0, 1.0, 0.0))
-MULTIPLIERS = {6: 20.0, 9: 56.568542, 0: 2.5}
 SCOPE_ITEM = 90
 KEY, KEY_END, SEND = 0x23FE37, 0x23FE3C, 0x270950
+
+
+def intensity(level):
+    return round(2.5 * 2 ** ((level - 6) / 4), 4)
 
 
 def text(value):
@@ -155,14 +158,21 @@ class Run(S.Run):
         sp = A.STACK - 0x8000
         return self.run(DISPATCH, (DISPATCH_DONE, DISPATCH_JUMP), sp, edx=0xA9, ebx=client, ebp=frame)
 
-    def query(self):
-        """The patch's handler of game::tick's frame site (0x1EC8EC), through its generated shim
-        (cdecl, the entry's saved machine: zeroed, EBX a zeroed game); the site's other handlers
-        are other patches'."""
+    def shim(self, handler, *args):
+        """One generated reticle hook, with this site's stack arguments."""
         frame = (self.block(0x1100) + 0xF) & ~0xF
+        regs, stack = frame + 0x10, frame + 0x300
+        self.u32(frame, regs)
+        self.u32(frame + 4, frame + 0x80)
+        self.u32(regs + 12, stack - 8)  # pushad's ESP
+        for i, arg in enumerate(args, 1):
+            self.u32(stack + 4 * i, arg)
         sp = A.STACK - 0x9000
         self.emu.mem_write(sp, struct.pack("<2I", A.STOP, frame))
-        return self.run(base.arena().symbols["hook_reticle_on_tick"], (A.STOP,), sp)
+        return self.run(base.arena().symbols["hook_reticle_" + handler], (A.STOP,), sp)
+
+    def query(self):
+        return self.shim("on_tick")
 
     def answer(self):
         """The patch's query callback with the pattern's model: its holder, and its one surface's
@@ -187,11 +197,8 @@ class Run(S.Run):
         self.u32(client + 4, self.player)
         self.emu.mem_write(self.player + 0x33F, bytes([1]))
         self.u32(self.handler + 0x334, self.u32(weapon + 0x180C))
-        lobby, link = client + 0x1E0, self.block(4)
-        self.u32(lobby + 0x1E55C8, link)
-        self.u32(link, self.block(0xB0200))
-        self.u32(lobby + 0x1EA964, 2)
-        return client, lobby
+        # No lobby messaging link. Live edits must remain local.
+        return client
 
     def key(self, dik, kind=1, action=0x49):
         """The keyboard handler just past the game's binding lookup, up to send_apply_decal."""
@@ -288,9 +295,9 @@ def main():
     handle = register[0][2] if register else None
     want = [("register", renderer, handle, "solid_color_specular", 1),
             ("append", renderer, ref, effects, 0),
-            ("set", renderer, ref, effects, 0, handle, (20.0, 0.0, 0.0, 1.0))]
+            ("set", renderer, ref, effects, 0, handle, (intensity(6), 0.0, 0.0, 1.0))]
     report(calls == want, "the next draw registers solid_color_specular (a float4), appends the surface's material "
-                          f"effects (index 0) and sets their emission, red at 20 ({calls})")
+                          f"effects (index 0) and sets their emission, red at 2.5 ({calls})")
     ours = [(op, at) for op, inst, at in rendered if inst == instance]
     report(len(ours) == 1 and ours[0][0] == "add" and run.byte(instance + 0x114) == 1 and run.byte(instance + 0x115) == 1,
            "the model added to the scene, first-person and movable")
@@ -313,8 +320,8 @@ def main():
     report(run.dispatch(message([(80, (1, 0, 0, 6)), (SCOPE_ITEM, (0, 2, 1, 9))])) == DISPATCH_DONE, "A9 again: green, size 2, brightness 9")
     stopped, calls, rendered = draw(run, weapon, W1)
     ours = [(op, at) for op, inst, at in rendered if inst == instance]
-    report(calls == [("set", renderer, ref, effects, 0, handle, (0.0, round(MULTIPLIERS[9], 4), 0.0, 1.0))],
-           f"the emission set again, green at 56.57, nothing appended ({calls})")
+    report(calls == [("set", renderer, ref, effects, 0, handle, (0.0, intensity(9), 0.0, 1.0))],
+           f"the emission set again, green at 4.20, nothing appended ({calls})")
     if ours and ours[0][1]:
         scale = math.sqrt(sum(v * v for v in A.multiply(ours[0][1], inverse(W1))[0:3]))
         report(abs(scale - SIZES[2]) < 1e-4, f"the scale the new size's ({scale:.4f})")
@@ -338,6 +345,31 @@ def main():
     run.rendered = []
     report(run.hidden(weapon) == A.HIDDEN_END and [(op, inst) for op, inst, _ in run.rendered if inst == instance]
            == [("remove", instance)], "weapon::on_hide: removed")
+
+    # The character can reuse a player whose profile belongs to a different
+    # copy. Read its shown profile just as the upgrade window does.
+    player, menu, character = run.u32(weapon + 8), run.block(0x800), run.block(0xD600)
+    run.u32(menu + 0x694, character)
+    run.u32(character + 0xD2BC, menu)
+    run.u32(character + 0xD2B8, player)
+    run.u32(player + 0x128, weapon)
+    body = run.u32(player + 0x6B8)
+    run.emu.mem_write(character + 0x18, bytes(run.emu.mem_read(body, 0x4634)))
+    run.emu.mem_write(character + 0x18 + 0x98 + 7 * 4, bytes([255, 255]))
+    run.emu.mem_write(aimed_instance + 0x10D, bytes([0]))
+    normal, normal_instance = run.part()
+    run.u32(run.u32(weapon + OPTICS) + 0x108, normal)
+    run.emu.mem_write(normal_instance + 0x10D, bytes([1]))
+    run.shim("on_character", character)
+    _, calls, rendered = draw(run, weapon, W1)
+    report(any(op == "add" and inst == instance for op, inst, _ in rendered)
+           and run.byte(instance + 0x114) == 0,
+           "the character's normal model shows the mark in the lobby world pass")
+    run.u32(character + 0xD2B8, 0)
+    run.shim("on_character", character)
+    _, _, rendered = draw(run, weapon, W1)
+    report(any(op == "remove" and inst == instance for op, inst, _ in rendered),
+           "the held mark leaves with its character")
 
     made = fitted(built, (AK, PSO1, 0, 0))
     if made is None:
@@ -372,14 +404,14 @@ def main():
         run.query()
         report(calls == [] and run.queries == [], "a scope the table has no lists for: nothing drawn, nothing asked")
 
-    print("second sight, live input and send_apply_decal")
+    print("second sight, temporary input and match exit")
     run = Run(built)
     key = (S.HK416, 0, 0, 0, S.DPPRO, 1)
     run.dictionary([(S.DPPRO, (0.8, 0.5))], [(S.HK416, (1.0, 0.5))])
     weapon, gun, _, _, _ = run.fitted(cases[key], key)
     run.time(S.T - 20, 50_000)
     run.emu.mem_write(run.player + 0x116, bytes([1]))
-    client, lobby = run.connect(weapon)
+    client = run.connect(weapon)
     profile(run, run.player, weapon, S.HK416, EOTECH, 0xA883000000000000 | (S.DPPRO << 36))
     run.dispatch(message([(80, (1, 0, 0, 6)), (SCOPE_ITEM, (0, 1, 1, 6))],
                          scopes=(S.DPPRO, EOTECH), seconds=[(53, SCOPE_ITEM)]))
@@ -396,7 +428,7 @@ def main():
     report(run.queries == [[("weapons/reticles_069/dot", 15)]], "aimed through the second sight: its dot")
     _, instance, _ = run.answer()
     run.draw(weapon, S.WORLD, S.BONES)
-    report(any(c[0] == "set" and c[-1] == (0.0, 20.0, 0.0, 1.0) for c in run.calls)
+    report(any(c[0] == "set" and c[-1] == (0.0, intensity(6), 0.0, 1.0) for c in run.calls)
            and any(inst == instance and op == "add" for op, inst, _ in run.rendered),
            "the owned second sight's green dot added")
     report(all(run.key(0xC7, kind=k, action=0x5E) is None for k in (2, 3))
@@ -409,20 +441,39 @@ def main():
     report(run.key(0xC7, action=0x5E) is None, "no edits after switching away")
     run.u32(run.player + 0x128, weapon)
     report(run.key(0xD1) is None, "unbound Page Down leaves the reticle alone")
-    for action, choice in [(0x5C, (1, 1, 1, 6)), (0x5D, (1, 2, 1, 6)),
-                           (0x5E, (1, 2, 0, 6)), (0x5C, (0, 2, 0, 6)),
-                           (0x5F, (0, 2, 0, 7)), (0x60, (0, 2, 0, 6))]:
-        request = run.key(0x3F, action=action)  # rebound to F5
-        report(request == (lobby, 2, SCOPE_ITEM, SCOPE_ITEM, *choice, 0x52000000),
-               f"action {action:#x} on F5 sends this scope's latest choice {choice}, even during loading ({request})")
+    for action in (0x5C, 0x5D, 0x5E, 0x5C):
+        report(run.key(0x3F, action=action) is None, f"action {action:#x} on F5 sends no lobby edit")
         run.draw(weapon, S.WORLD, S.BONES)
-    report(any(c[0] == "set" and c[-1] == (20.0, 0.0, 0.0, 1.0) for c in run.calls),
-           "the updated red dot appears without an inventory echo")
+    report(any(c[0] == "set" and c[-1] == (intensity(6), 0.0, 0.0, 1.0) for c in run.calls),
+           "the local changes cycle to the red dot")
     for action, levels in [(0x5F, range(7, 11)), (0x60, range(9, -1, -1))]:
         for level in levels:
-            assert run.key(0x3F, action=action) == (lobby, 2, SCOPE_ITEM, SCOPE_ITEM, 0, 2, 0, level, 0x52000000)
-        report(run.key(0x3F, action=action) is None,
-               f"brightness stops at {levels[-1]} without sending another edit")
+            run.calls = []
+            assert run.key(0x3F, action=action) is None
+            run.draw(weapon, S.WORLD, S.BONES)
+            report(any(c[0] == "set" and c[-1] == (intensity(level), 0.0, 0.0, 1.0) for c in run.calls),
+                   f"rebound brightness action {action:#x} sets level {level} locally")
+        run.calls = []
+        assert run.key(0x3F, action=action) is None
+        run.draw(weapon, S.WORLD, S.BONES)
+        report(not any(c[0] == "set" for c in run.calls), f"brightness stops at {levels[-1]}")
+    run.hidden(weapon)
+    run.u32(run.player + 0x128, 0)
+    run.dispatch(message([(80, (1, 0, 0, 6)), (SCOPE_ITEM, (0, 1, 1, 6))],
+                         scopes=(S.DPPRO, EOTECH), seconds=[(53, SCOPE_ITEM)]))
+    run.u32(run.player + 0x128, weapon)
+    run.calls = []
+    run.draw(weapon, S.WORLD, S.BONES)
+    report(any(op == "add" and inst == instance for op, inst, _ in run.rendered)
+           and not any(c[0] == "set" for c in run.calls), "shown again after a refresh: the match edit remains")
+    for handler in ("on_match_close", "on_return"):
+        run.shim(handler)
+        run.calls = []
+        run.draw(weapon, S.WORLD, S.BONES)
+        report(any(c[0] == "set" and c[-1] == (0.0, intensity(6), 0.0, 1.0) for c in run.calls),
+               f"{handler} restores the lobby green at 6")
+        assert run.key(0x3F, action=0x5F) is None
+        run.draw(weapon, S.WORLD, S.BONES)
     run.emu.mem_write(gun + 0x114, bytes([0]))
     run.draw(weapon, S.WORLD, S.BONES)
     report(run.key(0xC7, action=0x5E) is None and any(op == "remove" and inst == instance for op, inst, _ in run.rendered),

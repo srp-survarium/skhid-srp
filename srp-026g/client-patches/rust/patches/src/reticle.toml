@@ -12,6 +12,17 @@ site = "hold_keys.key"
 handler = "on_key"
 order = 1
 
+# Neither a new life nor a kit change closes a match.
+[[hook]]
+site = "match_recovery.close"
+handler = "on_match_close"
+order = 12
+
+[[hook]]
+site = "lobby_menu.activated"
+handler = "on_return"
+order = 10
+
 [[hook]]
 site = "lobby_client.dispatch"
 handler = "on_lobby_message"
@@ -61,6 +72,12 @@ handler = "on_loaded"
 [[hook]]
 site = "resources.query_done"
 handler = "on_second"
+
+# After the lobby dress and idle hooks have selected the displayed player.
+[[hook]]
+site = "lobby_dress.frame"
+handler = "on_character"
+order = 6
 
 # The editor owns the stage only while this lobby is visible.
 [[hook]]

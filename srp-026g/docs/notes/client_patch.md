@@ -6673,8 +6673,7 @@ same GFx lifetime. The shop decides which of those entries have a current silver
 
 **Controls.** The action table adds IDs 5Ch through 60h next to the switch in Settings.
 Patch 149's binder grows to 66h entries, keeping its loops over six bindings at a time.
-Pattern, size and colour wrap. A brightness press steps by one and sends no edit
-if already at the corresponding limit (0 or 10).
+Pattern, size and colour wrap. Each brightness press steps by one within 0–10.
 Patch 212 expands the editor's shortcut labels from the applied bindings. The input hook
 consumes the binding result for local cosmetics only. It adds no bits to the match input.
 
@@ -6700,8 +6699,13 @@ check_upgrade_value_026g.py's harness):
 
 A build that leaves A9 to the table fails nine cases. The logic and the pool have cargo tests.
 
-**In play.** At `hold_keys.key` (0x23FE37, order 1), a free key down steps the local player's
-aimed sight in the table and sends its value on the connected lobby link. The server saves it
-and includes it in the next inventory. The aimed sight is tracked at `attachments.draw` and
+**Lobby character.** At `lobby_dress.frame` (order 6) the local character's displayed
+profile identifies the held item's copies. Only its held instance draws these marks.
+An explicit workbench selection takes priority until the window closes.
+
+**In play.** At `hold_keys.key` (0x23FE37, order 1), a bound key down steps the local
+copy's temporary choice. The saved inventory stays unchanged. New lives retain edits.
+The hooks at `match_recovery.close` and `lobby_menu.activated` clear them.
+The aimed sight is tracked at `attachments.draw` and
 cleared on hide, cull, release or loss of aim. Patch 386 also leaves the new pattern material
 to the final foreground pass. See `reticle-choice.md` for the drawing, controls and tests.

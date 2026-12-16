@@ -4639,7 +4639,7 @@ st_srp_reticle_pattern_eotech_xr308	XR308
 st_srp_reticle_pattern_ncstar_bullseye	Zielscheibe
 st_srp_reticle_pattern_ncstar_cross	Kreuz
 st_srp_reticle_pattern_ncstar_starburst	Strahlenkranz
-st_srp_reticle_preview_hint	Ziehen zum Drehen   ·   Mausrad zum Zoomen   ·   Doppelklick zum Zurücksetzen
+st_srp_reticle_preview_hint	Ziehen zum Drehen   ·   Mausrad zum Zoomen
 st_srp_reticle_size	Größe
 st_srp_reticle_size_action	Größe des Absehens ändern
 st_srp_reticle_switch	Beim Zielen Visier wechseln ({SCOPE_NEXT})

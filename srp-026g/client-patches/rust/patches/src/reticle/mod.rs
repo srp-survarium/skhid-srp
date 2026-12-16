@@ -9,6 +9,6 @@ pub mod draw;
 pub mod preview;
 pub mod table;
 
-pub use draw::{on_culled, on_draw, on_hidden, on_loaded, on_second, on_release, on_tick};
+pub use draw::{on_character, on_culled, on_draw, on_hidden, on_loaded, on_second, on_release, on_tick};
 pub use preview::{on_body, on_close, on_close as on_shutdown};
-pub use table::{on_inventory_item, on_key, on_lobby_call, on_lobby_message};
+pub use table::{on_inventory_item, on_key, on_lobby_call, on_lobby_message, on_match_close, on_match_close as on_return};

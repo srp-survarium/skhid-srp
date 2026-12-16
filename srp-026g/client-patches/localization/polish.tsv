@@ -4639,7 +4639,7 @@ st_srp_reticle_pattern_eotech_xr308	XR308
 st_srp_reticle_pattern_ncstar_bullseye	Tarcza
 st_srp_reticle_pattern_ncstar_cross	Krzyż
 st_srp_reticle_pattern_ncstar_starburst	Gwiazda
-st_srp_reticle_preview_hint	Przeciągnij, aby obrócić   ·   Kółko zmienia zoom   ·   Kliknij dwukrotnie, aby zresetować
+st_srp_reticle_preview_hint	Przeciągnij, aby obrócić   ·   Kółko zmienia zoom
 st_srp_reticle_size	Rozmiar
 st_srp_reticle_size_action	Zmień rozmiar znaku celowniczego
 st_srp_reticle_switch	Zmień celownik podczas celowania ({SCOPE_NEXT})

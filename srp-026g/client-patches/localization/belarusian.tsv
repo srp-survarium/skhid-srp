@@ -4639,7 +4639,7 @@ st_srp_reticle_pattern_eotech_xr308	XR308
 st_srp_reticle_pattern_ncstar_bullseye	Мішэнь
 st_srp_reticle_pattern_ncstar_cross	Крыж
 st_srp_reticle_pattern_ncstar_starburst	Зорка
-st_srp_reticle_preview_hint	Цягніце для павароту   ·   Кола для маштабу   ·   Двайная пстрычка для скіду
+st_srp_reticle_preview_hint	Цягніце для павароту   ·   Кола для маштабу
 st_srp_reticle_size	Памер
 st_srp_reticle_size_action	Змяніць памер маркі
 st_srp_reticle_switch	Змяніць прыцэл падчас прыцэльвання ({SCOPE_NEXT})
