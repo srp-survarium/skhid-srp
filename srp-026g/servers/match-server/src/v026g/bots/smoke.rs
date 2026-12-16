@@ -159,6 +159,12 @@ pub(super) struct SmokeGrenade {
 const SMOKE_ITEM: &str = "rdg-m";
 
 impl SmokeGrenade {
+    /// This smoke thrown by a kit of grenade throw power `power` (modifier 27's sum): it flies at `throw_power x max(0,
+    /// 1 + S27)` as a frag does ([`Grenade::thrown_with`]); the cloud is the same.
+    pub(super) fn thrown_with(self, power: f32) -> Self {
+        Self { flight: self.flight.thrown_with(power), ..self }
+    }
+
     /// The 0.26g RDG-M (`fx-smoke-data.md`): the RGD-5's grenade class with no damage (fuse 4000 ms, throw
     /// power 17, PROVEN), and the cloud of its particle effect ([`CloudShape`]).
     pub(super) const RDG_M: SmokeGrenade = SmokeGrenade {

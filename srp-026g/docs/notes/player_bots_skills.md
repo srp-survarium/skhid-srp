@@ -268,8 +268,8 @@ The owner asked to at least double the bots' points. Each tier has a last block 
 pouch and the medical block, whose points open its rows: on only with the owner's kit, the medical block, and a tree that
 has every skill of it (`bot_skills::last_block`; the tests' tree, 0.26g's own archive, has no medical, technical or
 artefact tab, so its builds stay as above). On the live tree the builds came to 70, 72 and 92 points (35, 36 and 46
-before); the skills the bots' code learned since add on top in gear 1–5 and 6–10 (74 and 76 with the pocket skills and
-Dexterous Hands), and
+before); the skills the bots' code learned since add on top in gear 1–5 and 6–10 (76 and 78 with the pocket skills,
+Dexterous Hands and Grenadier), and
 gear 11–15 gives up its fillers for them. Each higher tier keeps what the lower has.
 
 | new | points | what it gives | the bots |
@@ -285,17 +285,20 @@ gear 11–15 gives up its fillers for them. Each higher tier keeps what the lowe
 | 106 ×3, 107 ×3 | 6 | hip and moving spread −12 % | passive (only shots not aimed in) |
 | 113 Deep Pockets | 1 | one more pocket (no second weapon: no bot kit has one) | followed (the kit tables, below) |
 | 401 Dexterous Hands ×3 | 3 | the ammo crate's 3 s take in 2.3 s; a battery's take animation ×1.3 | followed (the crate's hold, `plays/resupply.rs`) |
+| 203 Grenadier ×2 | 2 | frags and smokes thrown at 1.2 times the speed (17 to 20.4 m/s), about 40 % farther | followed (`arc::Grenade::thrown_with`: every throw planned and tracked at the kit's power) |
 | 211 ×3 | 3 | a hit takes 30 % less stamina | passive |
 | 201 third rank (gear 1–5) | 1 | stamina spent −4 % | followed |
 | 205 ×2 (gear 6–15) | 2 | stamina after a kill | passive |
-| 502 ×5, 501 ×3, 512 ×2, 523 ×4, 110 ×2 (gear 11–15) | 16 | Resistance, Forest Protection (bullets −20 % in an anomaly), injury penalty; 501 and 512 open 523 | passive; 502 followed in the zones' cost |
+| 502 ×5, 501 ×3, 512 ×2, 523 ×4 (gear 11–15) | 14 | Resistance, Forest Protection (bullets −20 % in an anomaly); 501 and 512 open 523 | passive; 502 followed in the zones' cost |
 
-- Left out: 203 grenade power (the bots plan every throw for the base speed), 321 Adrenalin (the body model drops a
-  speed reading that far over the kit's), 214 (no sprint), 402 Dense Smoke (a cloud longer than the bots' model of it),
+- Left out: 321 Adrenalin (the body model drops a speed reading that far over the kit's), 214 (no sprint), 402 Dense Smoke (a cloud longer than the bots' model of it),
   334 Full Recovery (322 excludes it; the owner chose Full Recovery until the pockets followed 322, then 322).
-- Gear 11–15's last skills are its fillers: they take the points left, and a skill the bots' code learns takes them first
-  (105, then 110; since 401 no 105 is left). Gear 1–5 and 6–10 have no filler: such a skill adds its points on top (the
-  owner: "at least double").
+- Gear 11–15's fillers (105, then 110) gave their points to the skills the bots' code learned; none is left since 203.
+  Gear 1–5 and 6–10 have no filler: those skills added their points on top (the owner: "at least double").
+- **Grenade power.** The game throws a grenade at `throw_power × max(0, 1 + S27)` along the view
+  (`grenade_set_core::throw_grenade` 0x30A250, call 0x30A2DE). Every place's kits carry their S27 (`KitPockets`, from the
+  profile's kit block and worn items), so the tracker flies every place's frags and smokes at it, and a bot plans its
+  frags (`reflex/grenade_arc.rs`) and smokes (`think/smoke_uses.rs`, the smoke's re-check before the pin) at its own.
 - **Faster hands.** The bots' guns take a weapon out and put it away in `show_time` and `hide_time` / (1 + modifier 22)
   (skill 104, `guns::Factors::swap_speed`), so a battery's use waits the bot's own holster (`plays/zone_take.rs`), not the
   longest of the game data's. The crate's hold is `HOLD_MS` as the client counts it with Dexterous Hands

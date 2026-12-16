@@ -329,6 +329,9 @@ pub(super) struct ReflexGrenade {
     pub(super) next_grenade_roll: u32,
     /// The fragmentation grenades the kit holds now, where known (`Throws::frags_left`, set each poll); none where not.
     pub(super) frags_left: Option<u16>,
+    /// The kit's grenade throw power (modifier 27's sum, `Throws::throw_power`, set each poll; 0 where not read): its throws
+    /// fly at `throw_power x max(0, 1 + this)` ([`super::Reflex::frag_grenade`]).
+    pub(super) throw_power: f32,
     /// Rolls for a grenade refused because the kit held no frag (`grenade_kit_cap`), this life.
     pub(super) refused_no_frag: u32,
     /// [measure] What the grenade logic did this life ([`GrenadeStats`]).

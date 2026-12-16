@@ -808,7 +808,9 @@ impl Tracker {
         if pressed & THROW_KEYS != 0
             && state.last_throw.is_none_or(|last| time >= last + SAME_THROW_MS)
         {
-            let bots_frag = *Grenade::bots();
+            // Every grenade of this throw flies at the kit's throw power (modifier 27, `Grenade::thrown_with`).
+            let power = state.throws.throw_power();
+            let bots_frag = Grenade::bots().thrown_with(power);
             let mut kit = 0;
             // The thrower's technical skills (client patch 180): a human's kit in use; a bot takes none.
             let mut technical = technical_skills::Skills::default();
@@ -818,7 +820,7 @@ impl Tracker {
                     technical = pockets.technical();
                     self.throws.quick_rules_differ += u32::from(pockets.quick_rules_differ(pressed));
                     match pockets.throw_grenade(pressed, time) {
-                        Some((item, grenade)) => Some((item, grenade, Whose::Human)),
+                        Some((item, grenade)) => Some((item, grenade.thrown_with(power), Whose::Human)),
                         // The client throws nothing: counted.
                         None => {
                             self.throws.human_empty += 1;
@@ -834,7 +836,7 @@ impl Tracker {
                     kit = pockets.in_use().get();
                     self.throws.quick_rules_differ += u32::from(pockets.quick_rules_differ(pressed));
                     match pockets.throw_grenade(pressed, time) {
-                        Some((item, grenade)) => Some((item, grenade, Whose::Bot)),
+                        Some((item, grenade)) => Some((item, grenade.thrown_with(power), Whose::Bot)),
                         // The client throws nothing: the throw key is listed as an assumed grenade.
                         None if pressed & key::GRENADE != 0 => {
                             self.throws.bot_empty += 1;
@@ -886,6 +888,7 @@ impl Tracker {
                     self.smoke_counts.thrown[usize::from(state.team & 1)] += 1;
                     let mut grenade = *SmokeGrenade::of_game_data();
                     grenade.cloud = grenade.cloud.thrown_by(technical);
+                    grenade = grenade.thrown_with(power);
                     self.smoke_counts.held[usize::from(state.team & 1)] += u32::from(grenade.cloud.held_ms() > 0);
                     self.smoke_counts.toxic[usize::from(state.team & 1)] += u32::from(grenade.cloud.toxic.is_some());
                     if self.listing_notes && (grenade.cloud.held_ms() > 0 || grenade.cloud.toxic.is_some()) {
