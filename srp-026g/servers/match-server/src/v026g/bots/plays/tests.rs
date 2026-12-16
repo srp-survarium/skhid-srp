@@ -65,6 +65,8 @@ pub(crate) struct Scenario {
     pub(super) crossing: Option<Vec3>,
     pub(super) held_choke: Option<(Place, Vec3, u32)>,
     pub(super) in_take: Option<TargetRef>,
+    /// `BotFacts::capture_arriving`.
+    pub(super) capture_arriving: Option<TargetRef>,
     pub(super) shut_landings: Vec<crate::v026g::bots::stuck::Shut>,
 }
 
@@ -147,6 +149,7 @@ impl Scenario {
             crossing: None,
             held_choke: None,
             in_take: None,
+            capture_arriving: None,
             shut_landings: Vec::new(),
         };
         s.signals();
@@ -322,6 +325,7 @@ impl Scenario {
                 crossing: self.crossing,
                 held_choke: self.held_choke,
                 in_take: self.in_take,
+                capture_arriving: self.capture_arriving,
                 shut_landings: &self.shut_landings,
             },
             memory: &self.memory,

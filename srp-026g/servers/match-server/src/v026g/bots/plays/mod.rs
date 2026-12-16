@@ -641,6 +641,9 @@ pub(super) struct BotFacts<'a> {
     pub(super) hit: Option<super::concede::Hit>,
     /// Target of a `Collect` play already committed inside `State::Take`, if any.
     pub(super) in_take: Option<TargetRef>,
+    /// [Research] The unit of its running Capture while it still walks to its stand or watch spot
+    /// (`Running::capture_arriving`): it keeps that unit (`plays.capture.keep_unit`).
+    pub(super) capture_arriving: Option<TargetRef>,
     /// Active shut landings for this bot (its own failed jumps/drops plus match dead links).
     pub(super) shut_landings: &'a [super::stuck::Shut],
 }
@@ -1889,6 +1892,12 @@ impl Running {
             Self::Capture(state) => capture::stand_of(state),
             _ => None,
         }
+    }
+
+    /// [Research] Whether this is a Capture still walking to its stand or watch spot, the bot at `feet`
+    /// (`capture::arriving`).
+    pub(super) fn capture_arriving(&self, feet: Vec3) -> bool {
+        matches!(self, Self::Capture(state) if capture::arriving(state, feet))
     }
 
     /// [Research] Whether this is a Capture on its stand: busy for the team's jobs (`capture::on_stand`).

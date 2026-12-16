@@ -1038,6 +1038,7 @@ fn decide(
         .as_ref()
         .map_or(plays::TargetRef::None, |a| a.target);
     let in_take = running.in_take().then_some(target);
+    let capture_arriving = running.capture_arriving(me.feet).then_some(target);
     let shut_landings: Vec<stuck::Shut> = bot.stuck.shut_landings(now).collect();
     let cx = Ctx {
         now,
@@ -1067,6 +1068,7 @@ fn decide(
             crossing: walks_crossing(bot),
             held_choke: bot.playing.held_choke,
             in_take,
+            capture_arriving,
             shut_landings: &shut_landings,
         },
         memory: &bot.memory,
