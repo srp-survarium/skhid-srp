@@ -818,6 +818,25 @@ fn value_of<'t>(table: &ConfigTable<'t>, name: &CStr) -> Option<ConfigValue<'t>>
     table.get(name).ok()??.table().ok()?.get(c"value").ok()?
 }
 
+/// Both maps share one streaming policy in forward_default. Only change
+/// it when both bindings name the requested atlas.
+pub fn keep_forward_atlas(ctx: &Context<'_>, atlas: &CStr) {
+    // SAFETY: forward.compile_begin has the three pushed arguments and
+    // the compile's live locals. The material tree outlives the compile.
+    let Some(frame) = (unsafe { raw::site::forward_compile_begin::frame(ctx) }) else { return };
+    // SAFETY: the merged material config is immutable during compilation.
+    let Some(tree) = (unsafe { frame.tree().and_then(|tree| ConfigValue::read(tree).ok()?.table().ok()) }) else { return };
+    let map = |name| value_of(&tree, name).and_then(|v| v.text().ok());
+    if map(c"texture_emissive") == Some(atlas) && map(c"texture_transparency") == Some(atlas) {
+        // SAFETY: the compile owns these two locals. Use its non-streamed
+        // pair from 0x1D8F76..0x1D8F8C before either set_texture call.
+        unsafe {
+            frame.stream_maps().write(0);
+            frame.map_mips().write(u32::MAX);
+        }
+    }
+}
+
 /// The material config of the forward compile at `forward.tile_uv`.
 pub fn tile_uv_tree<'c>(ctx: &'c Context<'_>) -> Option<ConfigTable<'c>> {
     // SAFETY: the site's EBX, the compile's config tree (its second

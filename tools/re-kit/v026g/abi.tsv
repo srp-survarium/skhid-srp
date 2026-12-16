@@ -1912,6 +1912,7 @@ va	name	source	ret_cleanup	result
 0x003e0c30	vostok::render::effect_cook::delete_resource	manual	4	
 0x003e1580	vostok::render::texture_cook_wrapper::translate_query	manual	4	
 0x003e1640	vostok::render::texture_cook_wrapper::on_fs_iterators_ready_converted	manual	4	
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	manual	0	EAX: byte count to skip at the start of the DDS body
 0x003e19f0	vostok::render::texture_cook_wrapper::on_dds_header_ready	manual	32	
 0x003e1d70	vostok::render::texture_cook_wrapper::query_converted_texture_mip	manual	24	
 0x003e1f90	vostok::render::texture_cook_wrapper::query_converted_texture	manual	20	

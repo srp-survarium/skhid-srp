@@ -4068,7 +4068,6 @@ va	status	ref_021d	name
 0x0010fdf0	inferred-high		vostok::resources::device_manager::open_file
 0x0010ff50	inferred-high		vostok::resources::device_manager::do_async_operation
 0x003554a0	inferred-high		vostok::fs_new::asynchronous_device_interface::query_custom_operation
-0x003e17d0	inferred-medium		vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]
 0x003e2350	inferred-medium		boost::bind of vostok::render::read_file_chunk for the 80h-byte DDS header [descriptive]
 0x00392860	inferred-high		vostok::animation::hand_to_weapon_ik_solver::hand::hand [descriptive]
 0x00390210	inferred-high		vostok::animation::fingers_to_weapon_corrector::hand::hand [descriptive]

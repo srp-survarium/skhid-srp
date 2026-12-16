@@ -2237,7 +2237,7 @@ va	name	location	role	basis
 0x001d8ea0	vostok::render::effect_editor_vertex_alpha::compile	entry ESP+12	options record forwarded to material setup; observed fields +0, +4, +0xC	observed
 0x001d8f40	vostok::render::effect_fstage_default_materials::compile	entry ESP+4	effect compiler object	observed
 0x001d8f40	vostok::render::effect_fstage_default_materials::compile	entry ESP+8	config tree inspected by literal keys and optionally forwarded to material helper	observed
-0x001d8f40	vostok::render::effect_fstage_default_materials::compile	entry ESP+12	options record forwarded to material helper	observed
+0x001d8f40	vostok::render::effect_fstage_default_materials::compile	entry ESP+12	options record forwarded to material helper, first word selects the texture policy (7..9 resident, others streamed with five mips)	observed
 0x001d9a00	vostok::render::effect_lighting_stage_default_materials::compile	entry ESP+4	effect compiler object	observed
 0x001d9a00	vostok::render::effect_lighting_stage_default_materials::compile	entry ESP+8	config tree inspected by literal keys and optionally forwarded to material helper	observed
 0x001d9a00	vostok::render::effect_lighting_stage_default_materials::compile	entry ESP+12	options record forwarded to material helper	observed
@@ -3878,7 +3878,7 @@ va	name	location	role	basis
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x18	loader option 4 forwarded unchanged (semantic option meaning unverified)	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x1C	loader option 5 forwarded unchanged (semantic option meaning unverified)	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x20	loader option 6 forwarded unchanged (semantic option meaning unverified)	observed
-0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x24	loader option 7 forwarded unchanged (semantic option meaning unverified)	observed
+0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x24	initial streaming flag forwarded to load_texture stack+40	observed
 0x003bcdd0	vostok::render::fix_texture_name	EAX	mutable texture-name string object	observed
 0x003bd030	vostok::render::resource_manager::create_texture_from_memory	EDI	the texture's name (process_compression's user_data/streamed_textures/<name>); a texture of that name already registered is filled again (0x3C6A30), else made (load_texture 0x3BE2D0); its +2Dh (on the texture streamer) set from the streaming option (0x3BD0EB)	observed
 0x003bd120	vostok::render::resource_manager::on_texture_loaded_res_impl	entry ESP+4	resource manager	observed
@@ -3913,7 +3913,7 @@ va	name	location	role	basis
 0x003be2d0	vostok::render::resource_manager::load_texture	stack+28 (low byte)	query-class selector and callback byte; selects class3/5	inferred
 0x003be2d0	vostok::render::resource_manager::load_texture	stack+32	nonzero gate before ordinary-path resource query	inferred
 0x003be2d0	vostok::render::resource_manager::load_texture	stack+36 (low byte)	enable resource query after cache/object acquisition	inferred
-0x003be2d0	vostok::render::resource_manager::load_texture	stack+40 (low byte)	initial texture option stored at object+0x2D on ordinary path	inferred
+0x003be2d0	vostok::render::resource_manager::load_texture	stack+40 (low byte)	initial streaming flag stored at texture+0x2D on ordinary path (0x3BE393), tested by gather_streamable_textures at 0x155032	observed
 0x003be7f0	vostok::render::resource_manager::create_texture2d_impl	EAX	texture descriptor format field at offset0x10	inferred
 0x003be7f0	vostok::render::resource_manager::create_texture2d_impl	EAX	format	observed
 0x003be7f0	vostok::render::resource_manager::create_texture2d_impl	entry ESP+4	width	observed
@@ -4304,8 +4304,8 @@ va	name	location	role	basis
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+4	effect_compiler receiver	inferred
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+8	shader texture binding name forwarded to existence lookup and binding	inferred
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+12	texture resource path, defaulted when null or empty	inferred
-0x003d98b0	vostok::render::effect_compiler::set_texture	stack+16 (low byte)	texture option byte involved in streaming/gating logic; source name unknown	inferred
-0x003d98b0	vostok::render::effect_compiler::set_texture	stack+20	texture request selector; possibly replaced with -1; zero also marks texture+0x2E	inferred
+0x003d98b0	vostok::render::effect_compiler::set_texture	stack+16 (low byte)	streaming option combined with texture+0x2D and renderer settings at 0x3D9B43..0x3D9B7D	observed
+0x003d98b0	vostok::render::effect_compiler::set_texture	stack+20	initial mip count selector adjusted for renderer settings, FFFFFFFFh requests all, zero marks texture+0x2E	observed
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+24	unsigned lower bound for texture metadata+0x1C; maximum stored	inferred
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+28	float lower bound for texture metadata+0x20; maximum stored	inferred
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+32 (low byte)	new byte flag ORed with existing texture byte+0x24; source name unknown	inferred
@@ -4426,6 +4426,13 @@ va	name	location	role	basis
 0x003e1580	vostok::render::texture_cook_wrapper::translate_query	stack+4	query	inferred
 0x003e1640	vostok::render::texture_cook_wrapper::on_fs_iterators_ready_converted	ECX	cook forwarded on nonempty path	inferred
 0x003e1640	vostok::render::texture_cook_wrapper::on_fs_iterators_ready_converted	stack+4	iterator results	inferred
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	ECX	original width output	observed
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	stack+4	DDS header including magic, adjusted in place to the selected mip range	observed
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	stack+8	original height output	observed
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	stack+12	original depth output	observed
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	stack+16	original mip count output	observed
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	stack+20	requested mip count, FFFFFFFFh selects the header count	observed
+0x003e17d0	vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]	stack+24	mips to subtract from the request for a 2D texture	observed
 0x003e19f0	vostok::render::texture_cook_wrapper::on_dds_header_ready	ECX	cook receiver	inferred
 0x003e19f0	vostok::render::texture_cook_wrapper::on_dds_header_ready	stack+4	query	inferred
 0x003e19f0	vostok::render::texture_cook_wrapper::on_dds_header_ready	stack+12	iterator node for metadata	inferred

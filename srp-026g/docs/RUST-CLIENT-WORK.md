@@ -3,6 +3,26 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Reticle texture on first use
+
+The reported blurry cross cleared after cycling through the patterns
+back to the same one. All use [one atlas](notes/reticle-choice.md#the-drawing-as-built-srp).
+Patch 396 now uses forward_default's resident texture settings for that
+material. A low initial resolution could explain the symptom. The game
+log does not record which mips were resident in the pictured frame.
+
+`tools/check forward-effects` first showed both samplers requesting five
+mips (`7a68766603f1`). The fixed build passed (`3853f4ed06bd`). The game's
+DDS selector with zero quality bias returned 64×64 at five mips and
+2048×2048 at ten. Mixed textures and a similar name kept the original
+requests. `tools/check reticle` passed (`fc70ac9b5598`).
+`tools/check patches-crate` passed Clippy and 974 tests with five ignored
+(`b92a1b35ace3`, uncached because the Python check changed during the run).
+
+Local executable built. No GPU or in-game verification and no release.
+Check the cross on the first draw after entering a match, then cycle
+back to it and compare at the same size and brightness.
+
 ## 2026-12-16 — Reticle settings on painted weapons
 
 Some weapon paints change `srp_gun` while the profile still names the base

@@ -436,6 +436,20 @@ no fade by the view's angle, `constant_transparency` 1 and `constant_emissive_mu
 the model's own pass adds black, the appended copy draws the reticle. `forward_base.ps` has a
 program of that switch set for every vertex input type.
 
+**Atlas resolution.** At `forward.compile_begin` (0x1D910D) patch 396
+selects the game's resident texture settings only when both maps name
+`weapons/reticles_069/collimator_reticles`. The two locals set at
+0x1D8F7B and 0x1D8F8C feed both calls to `set_texture` (0x1D950D and
+0x1D95E8). The ordinary streamed request starts with five mips. On this
+ten-level atlas that leaves a 64×64 image until finer levels arrive.
+The resident request asks for all levels up front, about 5.33 MiB of
+BC3 data for the shared 2048×2048 atlas at full quality. Normal filtering
+and the renderer's quality settings still apply.
+
+`tools/check forward-effects` checks both texture requests and runs
+the DDS mip range calculation at 0x3E17D0 on a matching header. It
+does not simulate asynchronous loads or GPU sampling.
+
 **Brightness** uses a quarter stop per step on the reticle material. The multiplier is
 `2.5 × 2^((level − 6) / 4)`. Level 6 matches the old minimum of 2.5. Levels 0 and
 10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.

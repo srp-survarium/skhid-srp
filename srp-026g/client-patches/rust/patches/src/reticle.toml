@@ -6,6 +6,12 @@
 name = "reticle"
 patch = 396
 
+# Both maps use the same atlas. Load it the way forward_default loads a fixed texture.
+[[hook]]
+site = "forward.compile_begin"
+handler = "on_atlas"
+order = 1
+
 # The appended pass shares its pixel constants with later surfaces.
 [[hook]]
 site = "forward.appended"
