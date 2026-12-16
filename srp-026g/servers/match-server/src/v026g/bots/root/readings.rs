@@ -229,12 +229,17 @@ impl Bots {
     /// consumables' need. A bot's limbs hold what its own medical skills give them (Strong Bones,
     /// [`super::super::stock::DrugFactors`]); a world without the pools changes nothing.
     pub(crate) fn pools(&mut self, place: Place, part_health: &[f32]) {
-        let limb_max = match self.bots.get(place) {
+        if let Some(pools) = Pools::of_world(part_health, self.limb_max(place)) {
+            self.seen_pools(place, pools);
+        }
+    }
+
+    /// [Strong Bones] What a whole arm or leg of `place`'s body holds: its bot's own medical skills
+    /// ([`super::super::stock::DrugFactors`]), the native most for a place with no bot.
+    pub(crate) fn limb_max(&self, place: Place) -> LimbMax {
+        match self.bots.get(place) {
             Some(Some(bot)) => bot.features.stock.pantry.factors().limb_max,
             _ => LimbMax::NATIVE,
-        };
-        if let Some(pools) = Pools::of_world(part_health, limb_max) {
-            self.seen_pools(place, pools);
         }
     }
 

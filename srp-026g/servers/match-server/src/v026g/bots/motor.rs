@@ -351,13 +351,15 @@ pub(super) const STAGGER_SPRINT_MS: u32 = 1_250;
 /// (the sprint-jump RE, `FINDINGS.md` §1.8).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Hurt {
-    /// A leg pool (`Damage::part_health` 6 or 7, 0.5 full) at 0 (the team's carers read it). The game's jump gate is the leg's
+    /// A leg pool (`Damage::part_health` 6 or 7, 0.5 full, more with Strong Bones) at 0 (the team's carers read it). The game's jump gate is the leg's
     /// `leg_damage` affect, not the pool ([`Self::may_jump`]).
     pub(super) leg_broken: bool,
     /// The last bullet hit, the world's ms (`m_last_hit_time_ms`).
     pub(super) last_hit_ms: Option<u32>,
     /// [A313] The legs' pools as the world showed them (none where it did not).
     legs: [Option<f32>; 2],
+    /// [Strong Bones] What a whole leg of this body holds ([`super::pools::LimbMax`]): the legs' slowing threshold is a share of it.
+    limb_max: super::pools::LimbMax,
     /// [A325f] The legs' `leg_damage` affects as the world showed them ([`super::legs`]; `Sound` with `kin.leg_damage`
     /// ignored).
     pub(super) leg_damage: super::legs::LegDamage,
@@ -372,12 +374,13 @@ const HIT_JUMP_HOLD_MS: u32 = 500;
 const LEG_BROKEN: f32 = 0.005;
 
 impl Hurt {
-    /// From the world's leg pools and last hit at `now`, ms (a hit time
-    /// of 0 or later than `now` is none).
-    pub(crate) fn of(legs: [Option<f32>; 2], last_hit_ms: u32, now: u32) -> Self {
+    /// From the world's leg pools, the body's limbs' most `limb_max` (its own Strong Bones) and last hit at `now`, ms (a hit
+    /// time of 0 or later than `now` is none).
+    pub(crate) fn of(legs: [Option<f32>; 2], limb_max: super::pools::LimbMax, last_hit_ms: u32, now: u32) -> Self {
         Self {
             leg_broken: legs.iter().flatten().any(|&pool| pool <= LEG_BROKEN),
             legs,
+            limb_max,
             last_hit_ms: (last_hit_ms != 0 && last_hit_ms <= now).then_some(last_hit_ms),
             leg_damage: super::legs::LegDamage::Sound,
         }
@@ -389,17 +392,11 @@ impl Hurt {
     }
 
     /// [A313] The client's speed factor from the legs alone, `max(0, 1 + the legs' terms)`: a leg at EXACTLY 0 -0.2, over 0 and under
-    /// 20 % of its pool -0.1 (`update_movement_speed_modifier` 0x32A9C0: the last matching threshold in the config's order, PROVEN,
+    /// 20 % of its own most -0.1 ([`super::pools::LimbMax::leg_term`]: the last matching threshold in the config's order, PROVEN,
     /// A364 P11 `docs/notes/stagger_and_legs.md`; the 0.005 of [`LEG_BROKEN`] gave -0.2 to a pool of 0.001-0.005); 1 for a leg the
     /// world did not show.
     pub(super) fn legs_factor(&self) -> f32 {
-        let term = |pool: Option<f32>| -> f32 {
-            match pool {
-                Some(p) if p <= 0.0 => -0.2,
-                Some(p) if p < 0.2 * super::pools::LIMB_MAX => -0.1,
-                _ => 0.0,
-            }
-        };
+        let term = |pool: Option<f32>| pool.map_or(0.0, |pool| self.limb_max.leg_term(pool));
         (1.0 + term(self.legs[0]) + term(self.legs[1])).max(0.0)
     }
 
