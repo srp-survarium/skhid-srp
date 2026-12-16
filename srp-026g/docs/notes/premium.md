@@ -175,7 +175,7 @@ PROVEN: the state becomes `state_choose_faction` when the account has no quest f
 
 `49 03 <name>` → `83 49 03 <name> <ok> [reason]`. `49 04 <name> <u32>`: the u32 is the rename voucher's item id, or 0 to pay gold (`MessageEnterName`: `radioButtonPremium.selected ? 0 : voucherId`; PROVEN). The gold price is 0x8D's fourth value. Answer `83 49 04 <voucher or 0>`, then `8F` with the new name.
 
-[srp]: an account signs in with its login and is shown by its name; a rename changes the name only. A new name must pass the name rules, be shown by no other account and be no other account's login. Paid in silver only (the rename voucher is gone; the u32 is not kept, the answer says 0): `SRP_RENAME_COST`, default 25,000 (the voucher's 250 gold in silver). (Two accounts registered as `a@x` and `a@y` are both shown as `a`, as in 0.21d: only a rename is checked.)
+[srp] Renaming changes the displayed name and leaves the login alone. The server checks the name rules and rejects names used by another account as a display name or login. Changes are free by default. Operators may set a price in silver with `SRP_RENAME_COST`. The voucher field in the response is always 0.
 
 ## 7. The level notice: important message type 14 (corrects social.md §1.4)
 
@@ -188,7 +188,7 @@ PROVEN: the state becomes `state_choose_faction` when the account has no quest f
 | `SRP_PREMIUM_PRICES` | gone with premium (2026-11-09); was `10000,20000,40000,100000,250000,450000,800000` (the gold prices of 2026-10-12 times 100; gold is gone, 2026-11-08) | silver for a day, 3 days, a week, a month, 3, 6 months, a year |
 | `SRP_PREMIUM_DISCOUNT` | gone with premium (2026-11-09); was 0 | percent off premium time, offered by `A9` / `A8`; 0 offers none |
 | `SRP_PREMIUM_OFFER_SECONDS` | gone with premium (2026-11-09); was 3600 | how long the offer after a match stands |
-| `SRP_RENAME_COST` | 25000 | silver for a nickname change |
+| `SRP_RENAME_COST` | 0 | silver for a nickname change |
 | `SRP_AMMO_USE` | on | `off`: a match takes nothing off the stacks |
 
 ## 9. Open

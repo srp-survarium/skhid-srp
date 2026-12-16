@@ -157,7 +157,9 @@ package survarium.friends
          {
             this.menuButton.visible = true;
          }
-         this.name_tx.text = data.abbr ? "[" + data.abbr + "] " + data.name : data.name;
+         // Group headings only have status_text. Clear the recycled name
+         // explicitly so FixedTextDots never writes a null string.
+         this.name_tx.text = separatorRow ? "" : (data.abbr ? "[" + data.abbr + "] " + data.name : data.name);
          this.name_tx.validateNow();
          this.menuButton.x = this.name_tx.textField.textWidth + this.name_tx.x + 7;
          var isRequest:Boolean = data.request != undefined;

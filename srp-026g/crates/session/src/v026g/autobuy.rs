@@ -1,5 +1,5 @@
-//! What a match took of an account's supplies, and autobuy, which buys it
-//! back: always on, for every account, with no setting (the owner,
+//! A kit retains its selected magazines after a match. Only other supplies
+//! can cost silver. Autobuy is always on for every account (the owner,
 //! 2026-11-10: "internally autobuy is always on"; the kit window's box and
 //! its `49 01` are gone, the stored flag is not read).
 //!
@@ -41,14 +41,10 @@
 //!
 //! # Autobuy ([`settle`])
 //!
-//! - **Autobuy** buys back what was taken, in whole steps of the shop (a
-//!   clip of ammo, one of anything else), as many as the silver pays for
-//!   [0.21d's rule, `survarium::v021d::supplies`], at the shop's price for
-//!   an account that may buy the item there. With too little silver it buys
-//!   the whole steps the silver pays for and the rest stays used up; with
-//!   none, nothing. Ammo the game prices at
-//!   nothing (the starting pistol's) is refilled for nothing [as
-//!   `rules::buy`'s refill]. What the account may not buy is not bought.
+//! - Magazine choices persist across matches. Usage is still measured for
+//!   the match report, but never removed from the account or billed.
+//! - Other consumables are bought back within the account's silver and
+//!   seller unlocks. Anything it cannot afford stays used up.
 //! - **No auto-repair**: srp has no repair (the owner, 2026-11-08).
 
 use survarium::v026g::dictionary::Dictionary;
@@ -74,7 +70,7 @@ pub struct Settled {
     pub spent: SpentMoney,
 }
 
-fn is_ammo(dict_id: u16) -> bool {
+pub(super) fn is_ammo(dict_id: u16) -> bool {
     item_params(dict_id).is_some_and(|params| params.kind == "ammo")
 }
 
@@ -213,12 +209,15 @@ fn step_cost(account: &Account, dict_id: u16) -> Option<u32> {
         .map(|_| 0)
 }
 
-/// After a match: take what it used ([`used`]) off the stacks and buy it
-/// back (autobuy: always, for every account). Call it before the kits are
+/// After a match, settle non-ammunition supplies from [`used`]. Leave
+/// magazines in place, even at zero silver. Call it before the kits are
 /// brought up to the inventory ([`Account::sync_kits`]).
 pub fn settle(account: &mut Account, used: &[(u16, u32)]) -> Settled {
     let mut settled = Settled::default();
     for &(dict_id, units) in used {
+        if is_ammo(dict_id) {
+            continue;
+        }
         let mut bought = 0;
         if let Some(cost) = step_cost(account, dict_id) {
             let unit = shop_unit(dict_id);
@@ -233,15 +232,8 @@ pub fn settle(account: &mut Account, used: &[(u16, u32)]) -> Settled {
             if bought > 0 {
                 settled.bought.push((dict_id, bought));
             }
-            let (list, most) = if is_ammo(dict_id) {
-                (&mut settled.spent.autobuy_ammo, limits::SPENT_AUTOBUY_AMMO)
-            } else {
-                (
-                    &mut settled.spent.autobuy_consumables,
-                    limits::SPENT_AUTOBUY_CONSUMABLES,
-                )
-            };
-            if silver > 0 && list.len() < most {
+            let list = &mut settled.spent.autobuy_consumables;
+            if silver > 0 && list.len() < limits::SPENT_AUTOBUY_CONSUMABLES {
                 list.push((silver, dict_id));
             }
         }
@@ -470,53 +462,21 @@ mod tests {
     }
 
     #[test]
-    fn without_silver_what_was_used_is_gone_and_nothing_is_spent() {
-        let (mut account, rifle, ammo) = rifleman(300);
-        account.item_mut(rifle).unwrap().condition_or_stack = 900_000;
-        account.generic_money = 0;
-        let money = account.generic_money;
+    fn magazines_survive_partial_and_complete_use_even_without_silver() {
         let rounds = dict("ammo_5.45x39_7n6m");
-        let settled = settle(&mut account, &[(rounds, 45)]);
-        assert_eq!(settled, Settled::default());
-        assert_eq!(account.item(ammo).unwrap().condition_or_stack, 255);
-        assert_eq!(account.item(rifle).unwrap().condition_or_stack, 900_000);
-        assert_eq!(account.generic_money, money);
-        // A stack used up leaves the inventory and its slot.
-        settle(&mut account, &[(rounds, 255)]);
-        assert!(account.item(ammo).is_none());
-        assert!(account.sync_kits());
-        assert_eq!(account.kits[0].slots[8], None);
+        for silver in [0, 1_000] {
+            let (mut account, _, _) = rifleman(300);
+            account.generic_money = silver;
+            let before = account.clone();
+            for used in [45, 300] {
+                assert_eq!(settle(&mut account, &[(rounds, used)]), Settled::default());
+                assert_eq!(account, before);
+            }
+        }
     }
 
     #[test]
-    fn autobuy_buys_back_whole_clips_within_the_money() {
-        let (mut account, _, ammo) = rifleman(300);
-        account.generic_money = 1_000;
-        let rounds = dict("ammo_5.45x39_7n6m");
-        let clip = survarium::v026g::prices::price(rounds).unwrap().cost;
-        // 45 used: two clips of 30.
-        let settled = settle(&mut account, &[(rounds, 45)]);
-        assert_eq!(settled.bought, [(rounds, 60)]);
-        assert_eq!(settled.spent.autobuy_ammo, [(60, rounds)]);
-        assert!(settled.spent.autobuy_consumables.is_empty());
-        assert_eq!(account.item(ammo).unwrap().condition_or_stack, 315);
-        assert_eq!(account.generic_money, 1_000 - 2 * clip);
-        // Silver for one clip only.
-        account.generic_money = clip + clip / 2;
-        let settled = settle(&mut account, &[(rounds, 90)]);
-        assert_eq!(settled.bought, [(rounds, 30)]);
-        assert_eq!(settled.spent.autobuy_ammo, [(30, rounds)]);
-        assert_eq!(account.item(ammo).unwrap().condition_or_stack, 255);
-        assert_eq!(account.generic_money, clip / 2);
-        // No silver: nothing bought, nothing listed.
-        account.generic_money = 0;
-        let settled = settle(&mut account, &[(rounds, 30)]);
-        assert_eq!(settled, Settled::default());
-        assert_eq!(account.item(ammo).unwrap().condition_or_stack, 225);
-    }
-
-    #[test]
-    fn ammo_is_bought_back_at_no_reputation_and_a_drug_is_not() {
+    fn only_other_supplies_need_a_seller() {
         let (mut account, _, ammo) = rifleman(300);
         account.generic_money = 1_000;
         // Known to no seller.
@@ -527,11 +487,10 @@ mod tests {
         let medkit = dict("medkit");
         let kits = account.add_item(medkit, 5);
         let settled = settle(&mut account, &[(rounds, 30), (medkit, 2)]);
-        // The clip came back; the medkits (Scavengers, level 3) did not.
-        assert_eq!(settled.bought, [(rounds, 30)]);
+        assert_eq!(settled, Settled::default());
         assert_eq!(account.item(ammo).unwrap().condition_or_stack, 300);
         assert_eq!(account.item(kits).unwrap().condition_or_stack, 3);
-        assert_eq!(account.generic_money, 1_000 - survarium::v026g::prices::price(rounds).unwrap().cost);
+        assert_eq!(account.generic_money, 1_000);
     }
 
     #[test]
@@ -550,43 +509,26 @@ mod tests {
     }
 
     #[test]
-    fn the_starting_ammo_is_refilled_for_nothing() {
+    fn starter_magazines_neither_shrink_nor_accumulate() {
         let mut account = Account::new("Alice");
-        let money = account.generic_money;
-        let ammo = account.kits[0].slots[8].unwrap().item_id;
+        let before = account.clone();
         let rounds = dict("ammo_7.62x25");
-        let unit = shop_unit(rounds);
-        let settled = settle(&mut account, &[(rounds, 10)]);
-        // A whole clip back, for the 0 the game prices it at: no row.
-        assert_eq!(settled.bought, [(rounds, unit)]);
-        assert_eq!(settled.spent, SpentMoney::default());
-        assert_eq!(account.generic_money, money);
-        assert_eq!(
-            account.item(ammo).unwrap().condition_or_stack,
-            50 - 10 + unit
-        );
+        assert_eq!(settle(&mut account, &[(rounds, 10)]), Settled::default());
+        assert_eq!(account, before);
     }
 
     #[test]
     fn the_spent_lists_go_out_with_the_inventory() {
         let (mut account, _, _) = rifleman(300);
-        account.generic_money = 100_000;
         let rounds = dict("ammo_5.45x39_7n6m");
         let settled = settle(&mut account, &[(rounds, 45)]);
-        account.sync_kits();
         let message = super::super::wire::inventory_with_spent(&account, &settled.spent).unwrap();
         let mut client = Client::signed_in();
         let Decoded::Inventory { spent, .. } = client.receive(&message).unwrap() else {
             panic!("not the inventory");
         };
         assert_eq!(spent, settled.spent);
-        assert_eq!(spent.autobuy_ammo.len(), 1);
-        // The tail: one ammo row, no consumables, no repair rows.
-        let body = message.body();
-        let tail = &body[body.len() - 9..];
-        assert_eq!(tail[0], 1);
-        assert_eq!(tail[1..5], 60_u32.to_le_bytes());
-        assert_eq!(tail[5..7], rounds.to_le_bytes());
-        assert_eq!(tail[7..9], [0, 0]);
+        assert_eq!(spent, SpentMoney::default());
+        assert!(message.body().ends_with(&[0, 0, 0]));
     }
 }

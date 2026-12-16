@@ -10,7 +10,9 @@ package survarium.controls
       
       public var textFieldLabel:TextField;
       
-      protected var _label:String;
+      // Purchase and sale dialogs display the cost separately. Their
+      // quantity control is validated even when it has no inline label.
+      protected var _label:String = "";
       
       public function NumericStepperLabel()
       {

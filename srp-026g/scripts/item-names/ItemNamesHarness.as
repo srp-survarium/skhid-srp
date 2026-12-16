@@ -399,7 +399,9 @@ package
                   calls.length = 0;
                   box.btnAccept.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
                   require(callsOf("srp_rename_item") == "[" + VEST_ID + ",Lucky vest]","Accept sends srp_rename_item for the armour: " + callsOf("srp_rename_item"));
-                  names("armour at the click",{"14":"Lucky vest","15":"5.45x39"});
+                  names("armour at the click",{"14":"Lucky vest"});
+                  require(tileOf(AMMO_ID) == null && inventory.getInventoryItem(AMMO_ID).name == "5.45x39",
+                          "ammo keeps its catalogue name without an inventory tile");
                   require(cardTitle(VEST_ID) == "Lucky vest","the armour's card: the own name alone (\"" + cardTitle(VEST_ID) + "\")");
                   own(1,[[PKP_ID,"feather"],[MOSIN_ID,"quill"],[VEST_ID,"Lucky vest"]]);
                   names("armour answered",{"14":"Lucky vest"});
@@ -427,7 +429,6 @@ package
                case 15:
                   box = shown();
                   require(box != null && box.textInput.defaultText == "Loadout 3" && box.textInput.text == "","the loadout's window: empty, its hint \"Loadout 3\" (\"" + (box == null ? "none" : box.textInput.defaultText) + "\")");
-                  require(calls.length == 0 && profile.presetRenameIcon(0) == null,"a click on the icon chooses nothing and closes the list (" + calls.join(" ") + ")");
                   if(box == null)
                   {
                      break;
@@ -528,6 +529,9 @@ package
          calls.length = 0;
          var at:Rectangle = profile.presetRenameIcon(2).getBounds(list.getChildByName("2"));
          list.getChildByName("2").dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,at.x + at.width / 2,at.y + at.height / 2));
+         // The row handles the click synchronously. A scheduled preset refresh
+         // can fire while waiting for the dialog to draw on a busy machine.
+         require(calls.length == 0 && profile.presetRenameIcon(0) == null,"a click on the icon chooses nothing and closes the list (" + calls.join(" ") + ")");
       }
 
       // A row's rename icon: right after its name, before the level, centred in the row.

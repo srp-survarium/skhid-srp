@@ -4297,6 +4297,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis nie jest jeszcze dostępny.
 st_srp_equipment069_snow_20_torso_7_name	Kamizelka kuloodporna "Śnieg-20"
 st_srp_face	Twarz
 st_srp_face_card	Twarz %1$s
+st_srp_factions	Frakcje
 st_srp_form_edge_helmet_5_closed	Zamknij przyłbicę
 st_srp_form_edge_helmet_5_closed_back	Otwórz przyłbicę
 st_srp_form_rpd_bipod	Zamontuj dwójnóg
@@ -4429,6 +4430,7 @@ st_srp_lobby_title	Lobby
 st_srp_login_account_hint	Konto powstaje przy pierwszym logowaniu
 st_srp_login_ban_ends	Kończy się o %1$s (za %2$s).
 st_srp_login_ban_forever	Ban jest stały.
+st_srp_magazines	Magazynki
 st_srp_map_names_option	Nicki na mapie
 st_srp_matches_another_joining	Inny gracz właśnie dołącza
 st_srp_matches_balanced	Rozgrywka jest już wyrównana
@@ -4546,6 +4548,9 @@ st_srp_players_title	Gracze
 st_srp_points_spent	Wydane punkty
 st_srp_possible_modifiers	Możliwe modyfikatory
 st_srp_post_process_quality_hint	Steruje promieniami słońca i danymi o ruchu.\n+ Wysoka jakość ogranicza migotanie cieniowania w ruchu.\n- Na minimum rozmycie ruchu nie działa, a TAA może zostawiać smugi.
+st_srp_preview_details	Szczegóły
+st_srp_preview_match	W meczu
+st_srp_preview_neutral	Bez koloru
 st_srp_pvb_at_limit	Trwa już maksymalna liczba rozgrywek z botami, spróbuj ponownie za minutę
 st_srp_pvb_at_limit_count	Trwa już maksymalna liczba rozgrywek z botami (%1$s/%2$s), spróbuj ponownie za minutę
 st_srp_pvb_busy	%1$s (zajęte)
@@ -4650,6 +4655,7 @@ st_srp_rooms_all	Wszystkie
 st_srp_rooms_all_rooms	Wszystkie pokoje
 st_srp_rooms_any	Dowolny
 st_srp_rooms_back	Wstecz
+st_srp_rooms_bot_tab	Boty
 st_srp_rooms_bots	Z botami
 st_srp_rooms_code_10	Właściciel usunął cię z pokoju.
 st_srp_rooms_code_11	Najpierw opuść drużynę klanu.

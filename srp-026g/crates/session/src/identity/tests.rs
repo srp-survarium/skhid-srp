@@ -19,8 +19,12 @@ fn player(store: &SessionStore, games: &GameAccounts, login: &str) -> u32 {
 }
 
 fn free_renames() -> premium::Settings {
+    premium::Settings::default()
+}
+
+fn paid_renames() -> premium::Settings {
     premium::Settings {
-        rename_cost: 0,
+        rename_cost: 25_000,
         ..premium::Settings::default()
     }
 }
@@ -82,7 +86,7 @@ fn a_failed_rename_neither_charges_nor_reserves_the_name() {
     let games = GameAccounts::new();
     let alice = player(&store, &games, "Alice");
     let bob = player(&store, &games, "Bob");
-    let settings = premium::Settings::default();
+    let settings = paid_renames();
     games.get(alice).unwrap().locked().generic_money = 100_000;
     assert_eq!(
         store.rename_026g(&games, &settings, alice, &Nickname::parse("bOB").unwrap(),),
@@ -183,7 +187,7 @@ fn simultaneous_renames_charge_only_the_winner() {
                     barrier.wait();
                     store.rename_026g(
                         games,
-                        &premium::Settings::default(),
+                        &paid_renames(),
                         id,
                         &Nickname::parse("Target").unwrap(),
                     )
@@ -200,7 +204,7 @@ fn simultaneous_renames_charge_only_the_winner() {
         .into_iter()
         .map(|id| games.get(id).unwrap().locked().generic_money)
         .sum();
-    assert_eq!(total, 200_000 - premium::Settings::default().rename_cost);
+    assert_eq!(total, 200_000 - paid_renames().rename_cost);
 }
 
 #[test]

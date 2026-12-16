@@ -185,6 +185,7 @@ package
         private var backdrop:Sprite;
         private var panel:Sprite;
         private var frame:Shape;
+        public var frameArt:BitmapData;
         private var titleField:TextField;
         private var closeButton:ButtonCloseWindow2;
         private var body:Sprite;
@@ -1349,7 +1350,7 @@ package
         // The Settings window's frame at w x h: its art's border and title band as they are, its inside stretched.
         private function drawFrame(w:Number, h:Number):void
         {
-            var art:BitmapData = new SrpSettingsGround();
+            var art:BitmapData = frameArt != null ? frameArt : new SrpSettingsGround();
             var g:Graphics = frame.graphics;
             g.clear();
             var xs:Array = [0, FRAME_LEFT, art.width - FRAME_RIGHT, art.width];

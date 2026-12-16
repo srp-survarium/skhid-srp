@@ -4297,6 +4297,7 @@ st_srp_equipment069_snow_20_torso_7_desc	A leírás még nem érhető el.
 st_srp_equipment069_snow_20_torso_7_name	„Hó-20” golyóálló mellény
 st_srp_face	Arc
 st_srp_face_card	Arc %1$s
+st_srp_factions	Frakciók
 st_srp_form_edge_helmet_5_closed	Rostély le
 st_srp_form_edge_helmet_5_closed_back	Rostély fel
 st_srp_form_rpd_bipod	Villaállvány fel
@@ -4429,6 +4430,7 @@ st_srp_lobby_title	Lobbi
 st_srp_login_account_hint	A fiók az első belépéskor jön létre
 st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).
 st_srp_login_ban_forever	A tiltás végleges.
+st_srp_magazines	Tárak
 st_srp_map_names_option	Nevek a térképen
 st_srp_matches_another_joining	Másik játékos csatlakozik
 st_srp_matches_balanced	A meccs már kiegyensúlyozott
@@ -4546,6 +4548,9 @@ st_srp_players_title	Játékosok
 st_srp_points_spent	Elköltött pontok
 st_srp_possible_modifiers	Lehetséges bónuszok
 st_srp_post_process_quality_hint	A napsugarak és a mozgásadatok kezelése.\n+ Magas szinten mozgás közben kevésbé vibrál az árnyalás.\n- Minimumon nincs mozgáselmosás, a TAA szellemképet hagyhat.
+st_srp_preview_details	Részletek
+st_srp_preview_match	Meccsben
+st_srp_preview_neutral	Szín nélkül
 st_srp_pvb_at_limit	Már elindult a megengedett legtöbb botmeccs, próbáld újra egy perc múlva
 st_srp_pvb_at_limit_count	Már elindult a megengedett legtöbb botmeccs (%1$s/%2$s), próbáld újra egy perc múlva
 st_srp_pvb_busy	%1$s (foglalt)
@@ -4650,6 +4655,7 @@ st_srp_rooms_all	Összes
 st_srp_rooms_all_rooms	Összes szoba
 st_srp_rooms_any	Bármelyik
 st_srp_rooms_back	Vissza
+st_srp_rooms_bot_tab	Botok
 st_srp_rooms_bots	Botokkal
 st_srp_rooms_code_10	A tulajdonos eltávolított a szobából.
 st_srp_rooms_code_11	Előbb lépj ki a kláncsapatból.

@@ -403,6 +403,13 @@ impl<'a> Core<'a> {
         }
     }
 
+    pub fn send_reputations(&mut self, to: Peer, push: Result<Vec<ServerMessage>, WireError>) {
+        match push {
+            Ok(messages) => self.send_all(to, messages),
+            Err(error) => log::error!("Could not send faction reputations: {error}"),
+        }
+    }
+
     /// `84 <op> 00 <key>`: refused, with the game's own text for it.
     pub fn deny(&mut self, to: Peer, op: u8, key: &str) {
         self.send(to, lobby::denied(op, key));
@@ -1088,7 +1095,7 @@ impl<'a> Core<'a> {
                     )
                 };
                 self.send_made(who.addr, skills);
-                self.send_made(who.addr, reputations);
+                self.send_reputations(who.addr, reputations);
                 self.send(who.addr, quests);
             }
         }

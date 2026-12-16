@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skhid · Lobby review</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--amber:#f1bf79;--line:#393934;--text:#eeeae0;--dim:#b3b0a7}
+body{margin:0;background:#141514;color:var(--text);font:14px/1.5 system-ui,sans-serif}
+body,main{max-width:100%}
+button,select,.button{font:inherit;line-height:1.35;padding:7px 11px;background:#282a29;border:1px solid #474842;
+color:inherit;border-radius:4px;cursor:pointer;text-decoration:none}
+button:hover,a:hover,select:hover,button[aria-pressed=true],figure:target a{color:var(--amber);border-color:#b48750}
+select{max-width:100%}
+a{color:inherit;text-underline-offset:4px;text-decoration-color:#776349}
+h1,h2,p,figure{margin:0}
+h1{font-size:21px;letter-spacing:-.02em}
+h2{font-size:18px;font-weight:600;margin:26px 0 11px}
+small,p{color:var(--dim)}
+small{font-size:12px}
+header,section,.tools,footer{padding:0 clamp(14px,2.4vw,48px)}
+header{padding-top:21px;padding-bottom:18px}
+header,nav,.tools,.row,figcaption{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,figcaption{justify-content:space-between}
+header p{margin-top:5px}
+.tools{position:sticky;top:0;background:#1a1b1af7;border-block:1px solid var(--line);z-index:2;padding-block:10px;gap:7px}
+.tools>*{min-width:0}
+#route{flex:1;max-width:440px;margin-right:auto}
+#overview{padding-bottom:25px}
+.grid{display:grid;grid-template-columns:repeat(var(--columns,3),minmax(0,1fr));gap:16px}
+figure{min-width:0;background:#1d1e1e;border:1px solid var(--line);scroll-margin-top:106px}
+figure:target{border-color:var(--amber)}
+figcaption{padding:8px 11px;gap:6px;min-height:44px}
+figcaption strong{font-weight:550}
+figcaption small{margin-right:auto}
+figcaption button{font-size:12px;padding:4px 8px}
+.shot{display:block;width:100%;height:auto;cursor:zoom-in}
+#comparison{margin-top:18px}
+#comparison .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+#comparison h2{margin:0 auto 0 0}
+#comparison figcaption select{max-width:70%}
+#comparison .viewport{overflow:auto;background:#111;max-height:calc(100dvh - 190px);overscroll-behavior:contain}
+.viewport img{display:block;cursor:grab;user-select:none;touch-action:none}
+.viewport img:active{cursor:grabbing}
+#comparison:focus{outline:none}
+#compare-status{color:var(--amber)}
+footer{color:var(--dim);padding-block:20px;border-top:1px solid var(--line)}
+#dialogs{scroll-margin-top:94px}
+#dialogs p{margin:8px 0}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.retained td:nth-child(4){color:var(--amber)}
+dialog{background:#121313;border:1px solid var(--line);padding:10px;width:98vw;max-width:98vw;max-height:98dvh}
+dialog::backdrop{background:#050606df}
+dialog img{max-width:100%;display:block;max-height:86dvh;object-fit:contain;margin:auto}
+dialog .row{padding-bottom:8px}
+#full-title{margin-right:auto}
+[hidden]{display:none!important}
+@media(min-width:1900px){.grid{--columns:4}}
+@media(max-width:1199px){.grid{--columns:2}nav{gap:9px}}
+@media(max-width:740px){.grid,#comparison .grid{--columns:1;grid-template-columns:1fr}
+.tools{position:static}#route{flex-basis:100%}.row{gap:5px}header{align-items:flex-start}}
+@media print{header nav,.tools,button,#comparison,footer{display:none!important}.grid{--columns:2}figure{break-inside:avoid}}
+</style>
+<header>
+<div><h1>Skhid <span style="color:var(--amber)">/</span> Lobby review</h1>
+<p id="summary"></p></div>
+<nav id="groups" aria-label="Sections"></nav>
+</header>
+<div class="tools">
+<a class="button" href="#overview" id="all">All panes</a>
+<button id="width" aria-pressed="false">Wide</button>
+<select aria-label="Comparison route" id="route"></select>
+<button id="prev" title="Previous comparison">←</button><button id="next" title="Next comparison">→</button>
+<span id="compare-status" role="status">Pick two panes with Compare</span>
+<button id="reset" hidden>Clear</button>
+</div>
+<main>
+<section id="comparison" hidden tabindex="-1">
+<div class="row"><h2 id="pair-title"></h2>
+<button id="swap">Swap</button><button id="fit">Fit</button><button id="focus">Focus panes</button>
+<button id="pixels">1∶1</button><button id="closer">2×</button></div>
+<div class="grid" id="pair"></div>
+</section>
+<div id="overview"></div>
+<section id="dialogs" hidden>
+<h2>Registered dialogs</h2>
+<p id="dialog-count"></p>
+<p>The check compares the layout stored in each movie with the original 0.26 layout. A matching layout can use new buttons or new code. Some dialogs are disabled in this client.</p>
+<div style="overflow:auto"><table>
+<thead><tr><th>Movie</th><th>Dialog</th><th>Renderer</th><th>Layout</th><th>Custom class</th></tr></thead>
+<tbody id="dialog-list"></tbody>
+</table></div>
+</section>
+</main>
+<footer>Ruffle fixtures · English · Local client callbacks simulated. Original 0.21d screens retain their original resolution.
+Use <b>Compare</b> on any two cards or follow the review route. Drag either enlarged pane to pan both.
+Share the URL fragment with a reviewer using the same folder. <a href="overview.json">Pane list and review pairs</a></footer>
+<dialog id="full"><div class="row"><strong id="full-title"></strong>
+<a id="source" target="_blank" rel="noopener">Open full size</a><button id="close">Close</button></div>
+<img id="detail" alt=""></dialog>
+<script>
+const {panes,pairs,dialogs}=/*MANIFEST*/;
+const el=id=>document.getElementById(id);
+const byId=new Map(panes.map(p=>[p.id,p]));
+const title=p=>p.group.startsWith('Original')?'0.21d · '+p.title:p.title;
+const node=(tag,parent,label,cls)=>{
+  const n=document.createElement(tag); if(label)n.textContent=label;if(cls)n.className=cls;parent.append(n);return n;
+};
+const source=p=>wide&&p.wide?p.wide:p.normal;
+let wide=false,chosen=null,active=[],mode='fit';
+const route=el('route'),pair=el('pair');
+function dropSelection(){
+  chosen=null;
+  el('reset').hidden=true;
+  el('compare-status').textContent='Pick two panes with Compare';
+  document.querySelectorAll('figure button[aria-pressed]').forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+function choose(p,b){
+  if(chosen===p)return dropSelection();
+  if(chosen){
+    const first=chosen;
+    dropSelection();
+    openPair(first.id,p.id);
+    return;
+  }
+  chosen=p;
+  b.setAttribute('aria-pressed','true');
+  el('reset').hidden=false;
+  el('compare-status').textContent=title(p)+' + …';
+}
+function openPair(a,b){
+  const next='#'+a+'~'+b+(wide?'~wide':'');
+  if(location.hash===next)show();else location.hash=next;
+}
+function enlarge(p){
+  el('detail').src=el('source').href=source(p);
+  el('detail').alt=el('full-title').textContent=title(p);
+  el('full').showModal();
+}
+function render(){
+  const groups=new Map();
+  for(const p of panes){
+    if(!groups.has(p.group)){
+      const section=node('section',el('overview'));
+      node('h2',section,p.group);
+      const link=node('a',el('groups'),p.group);
+      link.href='#'+p.id;
+      groups.set(p.group,node('div',section,'','grid'));
+    }
+    const card=node('figure',groups.get(p.group));card.id=p.id;
+    const caption=node('figcaption',card);
+    const anchor=node('a',caption,title(p));anchor.href='#'+p.id;
+    node('small',caption,p.id);
+    const compare=node('button',caption,'Compare');
+    compare.onclick=()=>choose(p,compare);
+    const link=node('a',card);link.href=source(p);
+    link.onclick=e=>{if(!e.ctrlKey&&!e.metaKey){e.preventDefault();enlarge(p)}};
+    const img=node('img',link,'','shot');img.loading=panes.indexOf(p)<6?'eager':'lazy';img.alt=title(p);
+    img.dataset.id=p.id;
+  }
+  if(dialogs.length){
+    el('dialogs').hidden=false;
+    node('a',el('groups'),'Dialog audit').href='#dialogs';
+    const retained=dialogs.filter(d=>d.timeline==='0.26 layout').length;
+    const code=dialogs.filter(d=>d.timeline==='Code').length;
+    el('dialog-count').textContent=dialogs.length+' registration keys · '+retained+' original 0.26 layouts · '+(dialogs.length-retained-code)+' rebuilt layouts · '+code+' assembled in code';
+    for(const d of dialogs){
+      const row=node('tr',el('dialog-list'));
+      for(const field of [d.movie,d.key,d.renderer,d.timeline,d.customClass?'Yes':'—'])node('td',row,field);
+      if(d.timeline==='0.26 layout')row.className='retained';
+    }
+  }
+  route.add(new Option('Choose a comparison',''));
+  pairs.forEach(([a,b],i)=>route.add(new Option((i+1)+' · '+title(byId.get(a))+' / '+title(byId.get(b)),i)));
+  el('summary').textContent=panes.length+' panes · '+pairs.length+' suggested pairs · 1920 × 1080 and 2560 × 1080';
+}
+function setWidth(on){
+  wide=on;el('width').setAttribute('aria-pressed',String(wide));
+  for(const img of document.querySelectorAll('.shot')){
+    const p=byId.get(img.dataset.id);
+    img.width=wide&&p.wide?2560:1920;img.height=1080;
+    img.src=img.parentNode.href=source(p);
+  }
+}
+function addPane(p,index){
+  const frame=node('figure',pair);
+  const caption=node('figcaption',frame);
+  const list=node('select',caption);
+  list.setAttribute('aria-label',index?'Right pane':'Left pane');
+  for(const opt of panes)list.add(new Option(title(opt),opt.id));
+  list.value=p.id;
+  list.onchange=()=>openPair(index?active[0].id:list.value,index?list.value:active[1].id);
+  const link=node('a',caption,'PNG');link.href=source(p);link.target='_blank';link.rel='noopener';
+  const box=node('div',frame,'','viewport');
+  const img=node('img',box);img.alt=title(p);img.src=source(p);img.draggable=false;
+  let last;
+  img.onpointerdown=e=>{last=[e.clientX,e.clientY];img.setPointerCapture(e.pointerId)};
+  img.onpointermove=e=>{
+    if(!img.hasPointerCapture(e.pointerId))return;
+    for(const view of pair.querySelectorAll('.viewport')){
+      view.scrollLeft+=last[0]-e.clientX;view.scrollTop+=last[1]-e.clientY;
+    }
+    last=[e.clientX,e.clientY];
+  };
+}
+function zoom(value){
+  mode=value;
+  const boxes=[...pair.querySelectorAll('.viewport')];
+  if(!boxes.length)return;
+  const h=Math.max(200,innerHeight-190);
+  for(const id of ['fit','focus','pixels','closer'])el(id).setAttribute('aria-pressed',String(mode===id));
+  boxes.forEach((box,i)=>{
+    const p=active[i],img=box.firstChild,w=wide&&p.wide?2560:1920;
+    const [x,y,bw,bh]=p.focus;
+    const scale=mode==='fit'?Math.min(box.clientWidth/w,h/1080):mode==='focus'?
+      Math.min((box.clientWidth-16)/bw,h/bh,2):mode==='pixels'?1:2;
+    img.width=Math.round(w*scale);img.height=Math.round(1080*scale);
+    img.style.margin='0 auto';
+    box.scrollLeft=((w-1920)/2+x+bw/2)*scale-box.clientWidth/2;
+    box.scrollTop=(y+bh/2)*scale-box.clientHeight/2;
+  });
+}
+function show(){
+  const [a,b,size]=location.hash.slice(1).split('~');
+  const valid=byId.has(a)&&byId.has(b);
+  el('comparison').hidden=!valid;
+  // A direct link to the audit should not depend on the layout or loading
+  // time of the screenshots above the table.
+  if(a==='dialogs')el('comparison').after(el('dialogs'));
+  else el('overview').after(el('dialogs'));
+  pair.replaceChildren();active=[];route.value='';
+  if(!valid){
+    if(a==='overview')window.scrollTo(0,0);
+    else if(byId.has(a)||a==='dialogs')el(a).scrollIntoView();
+    return;
+  }
+  if((size==='wide')!==wide)setWidth(size==='wide');
+  dropSelection();
+  const i=pairs.findIndex(entry=>entry[0]===a&&entry[1]===b);
+  route.value=i<0?'':String(i);
+  el('pair-title').textContent=i<0?'Custom comparison':pairs[i][2];
+  active=[byId.get(a),byId.get(b)];active.forEach(addPane);
+  zoom(mode);
+  window.scrollTo(0,Math.max(0,el('comparison').offsetTop-document.querySelector('.tools').offsetHeight-10));
+}
+el('swap').onclick=()=>openPair(active[1].id,active[0].id);
+el('reset').onclick=dropSelection;
+el('close').onclick=()=>el('full').close();
+el('width').onclick=()=>{setWidth(!wide);if(active.length)openPair(active[0].id,active[1].id)};
+for(const id of ['fit','focus','pixels','closer'])el(id).onclick=()=>zoom(id);
+function step(delta){
+  const i=route.value===''?(delta>0?-1:0):Number(route.value);
+  openPair(...pairs[(i+delta+pairs.length)%pairs.length]);
+}
+el('next').onclick=()=>step(1);
+el('prev').onclick=()=>step(-1);
+route.onchange=()=>{if(route.value!=='')openPair(...pairs[route.value])};
+addEventListener('keydown',e=>{
+  if(e.target instanceof HTMLSelectElement||el('full').open)return;
+  if(e.key==='ArrowRight')step(1);
+  if(e.key==='ArrowLeft')step(-1);
+  if(e.key==='Escape'){dropSelection();if(active.length)location.hash='overview'}
+});
+addEventListener('resize',()=>zoom(mode));
+addEventListener('hashchange',show);
+render();setWidth(false);show();
+</script>
+</html>

@@ -12,6 +12,8 @@ package survarium.item
    // the game's embedded font on its timeline fields, unlike Ruffle's fallback.
    public final class ItemDetailsView extends Sprite
    {
+      // A skin may supply a key legend for both compact and expanded cards.
+      public static var weaponKeys:Class;
       private var contentHeight:Number = 0;
       // A row under a stat (entry.child) steps its label in by SUBROW_INDENT (the row's units) and takes
       // SUBROW_STRIDE of a row.
@@ -47,8 +49,19 @@ package survarium.item
          // Only rows of the same kind compare (a weapon's with a weapon's).
          if(secondary != null && secondary.constructor != details.constructor) secondary = null;
          var entries:Array = details.rows(expanded,secondary);
-         // Under the heading, one line saying what is on ("With kit and skills").
-         if(effects != null) entries.splice(1,0,{kind:"effects",text:effects.label});
+         if(weaponKeys != null && details is WeaponDetails)
+         {
+            if(entries.length && entries[entries.length-1].kind == "hint") entries.pop();
+            var keys:Sprite = new weaponKeys();
+            // The diff wrapper has a positive origin. Its label and value
+            // begin at the top left of the card's content column.
+            keys.x = 0;
+            keys.y = 0;
+            addChild(keys);
+            nextY += keys.height + 5;
+         }
+         // The key strip already identifies the active view. Keep the card anchored.
+         if(weaponKeys == null && effects != null) entries.splice(1,0,{kind:"effects",text:effects.label});
          var peer:Array = secondary == null ? [] : secondary.rows(expanded,details);
          var peerStats:Object = {};
          for each(var other:Object in peer) if(other.kind == "stat") peerStats[other.id] = other;

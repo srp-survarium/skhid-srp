@@ -1,0 +1,11 @@
+0 SrvInventoryItem 1121 77 defs missing {} frames 79 [(0, "up"), (10, "over"), (20, "down"), (29, "selected_up"), (39, "selected_over"), (49, "selected_down"), (59, "selected_disabled"), (69, "disabled")] 208x158 22784 ink
+0 PaperDollSlotQuick 1000 33 defs missing {} frames 240 [(0, "pd_selected"), (0, "default"), (20, "over"), (40, "down"), (60, "highlighted_default"), (80, "highlighted_over"), (100, "highlighted_bad_default"), (120, "highlighted_bad_disabled"), (140, "disabled"), (160, "selected_default"), (180, "selected_over"), (200, "selected_bad_default"), (220, "selected_bad_disabled")] 119x88 8132 ink
+0 SrvCategoryTab 1573 30 defs missing {} frames 120 [(0, "up"), (10, "over"), (20, "down"), (30, "disabled"), (40, "release"), (50, "out"), (60, "selected_up"), (70, "selected_over"), (80, "selected_down"), (90, "selected_disabled"), (100, "selected_release"), (110, "selected_out")] 108x85 1985 ink
+0 SrvInventoryList 1428 117 defs missing {} frames 1 [] 687x1366 531301 ink
+0 SrvCharWindow 1203 68 defs missing {} frames 1 [] 1266x826 1016753 ink
+1 SrvCategoryTab 1573 30 defs missing {} frames 120 [(0, "up"), (10, "over"), (20, "down"), (30, "disabled"), (40, "release"), (50, "out"), (60, "selected_up"), (70, "selected_over"), (80, "selected_down"), (90, "selected_disabled"), (100, "selected_release"), (110, "selected_out")] 108x85 1985 ink
+1 SrvCharWindow 3763 47 defs missing {} frames 1 [] 687x1070 532473 ink
+1 SrvInventoryReskin 1428 273 defs missing {} frames 1 [] 830x1070 646305 ink
+1 InventoryItemHint 3961 39 defs missing {} frames 1 [] 272x488 119924 ink
+2 SrvSettingsWndow 211 130 defs missing {} frames 1 [] 662x577 367232 ink
+3 SrvSettingsWndow 211 148 defs missing {434, 436} frames 1 [] 662x577 367232 ink

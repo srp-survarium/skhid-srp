@@ -14,6 +14,9 @@ files that differ from what the setup's game mounts, in about a minute (a conten
                               setup's movie, whose graphics (the packs' icons) stay as they are;
                               the tables movie.json derives from the game data (the lobby's: what
                               each item can roll) made of the setup's game with the other inputs
+              srp-026g/flash/021d/lobby_menu
+                              alternate Home, including its own graphics. Keep the setup's item
+                              atlases and generate the same tables as for the normal lobby.
               <file>=<path>   a file at <path> of resources.db, as it is; a .swf at flash_movies/
                               gives only its code, as a tree does
               <texts folder>  srp-026g/client-patches/localization: the dictionaries built from its
@@ -308,6 +311,29 @@ def gather(inputs, setup, bin, work):
         elif (Path(given) / 'movie.json').is_file():
             tree = Path(given).resolve()
             spec = flash_tree.load(tree)
+            if tree == ROOT / 'srp-026g/flash/021d/main_menu':
+                built = work / 'options-021.swf'
+                run([sys.executable, '-B', ROOT / 'srp-026g/scripts/lobby-021/build.py', built, '--menu'])
+                files[spec['movie']] = built
+                continue
+            if tree == ROOT / 'srp-026g/flash/021d/lobby_menu':
+                # code_into would discard the original 0.21d timeline and put
+                # its classes on the setup's incompatible status panel.
+                tables = derived(ROOT / 'srp-026g/flash/lobby_menu', setup, files, work)
+                current = work / f'current-{i}'
+                # A previous experimental movie may already have lost an atlas.
+                # Recover sheets from an intact mounted layer of this setup.
+                layers_for_icons = setup.layers
+                if rev := os.getenv('SKHID_021_ATLAS_BASE'):
+                    if not rev.isdecimal() or int(rev) not in setup.numbers:
+                        raise Refused('SKHID_021_ATLAS_BASE must name a mounted revision')
+                    layers_for_icons = setup.layers[:4 + 2 * setup.numbers.index(int(rev))]
+                run([bin, 'get', *layers_for_icons, '--out', current, spec['movie']])
+                built = work / 'home-021.swf'
+                run([sys.executable, '-B', ROOT / 'srp-026g/scripts/lobby-021/build.py', built,
+                     '--derived', tables, '--current', current / spec['movie']])
+                files[spec['movie']] = built
+                continue
             original_of(bin, setup, spec, work / f'original-{i}')
             # the originals glyphs.tsv takes fonts' glyphs from, by their sha256
             originals = work / f'originals-{i}'

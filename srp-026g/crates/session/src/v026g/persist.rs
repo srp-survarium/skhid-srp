@@ -1210,6 +1210,7 @@ mod tests {
         account.generic_money = 123_456;
         account.add_experience(40_000);
         account.add_reputation(2, 500);
+        account.add_reputation(3, 70_535); // Two complete prestige cycles and 35 points.
         rules::set_skills(&mut account, &[(101, 2), (201, 1)]).unwrap();
         rules::rename_kit(&mut account, 2, "Sniper").unwrap();
         rules::set_active_kit(&mut account, 2, 1_000).unwrap();

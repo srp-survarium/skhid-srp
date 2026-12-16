@@ -3,6 +3,19 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Offline 0.21d UI rendering experiment
+
+The [native inventory study](../../docs/lobby-021/native.md) records a
+host-only Rust drawing test. An isolated adaptation of vostok-rs drew
+11 named roots from the original and private movies without executing
+ActionScript. The local Settings stepper refers to two unsupported morph
+shapes. A second run reproduced the card sheet and the symbol measurements.
+Browser input switched the sample frames. The client still uses Scaleform.
+
+No migration gate changed. No client integration, play or release for this
+experiment. The next test is a grid and preview driven by inventory events,
+including selection after filtering, drag cancellation and focus loss.
+
 ## 2026-12-16 — Offline launch and sign-in
 
 The launcher shows progress on its download line. The updater sets

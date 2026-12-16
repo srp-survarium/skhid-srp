@@ -37,10 +37,8 @@ use survarium::v026g::shop_offers;
 use super::account::Account;
 use super::rules::{self, ActionError};
 
-/// Silver for a nickname change unless `SRP_RENAME_COST` says otherwise:
-/// what the rename voucher cost (its 250 gold in silver) before the
-/// vouchers were removed.
-pub const DEFAULT_RENAME_COST: u32 = 25_000;
+/// Nickname changes are free unless the operator sets `SRP_RENAME_COST`.
+pub const DEFAULT_RENAME_COST: u32 = 0;
 /// Most items one purchase of a premium item that is no stack makes, as
 /// the shop's ([`rules::MAX_BOUGHT_AT_ONCE`]).
 const MAX_BOUGHT_AT_ONCE: u32 = rules::MAX_BOUGHT_AT_ONCE;
@@ -188,21 +186,20 @@ mod tests {
     fn the_settings_have_defaults_and_take_the_operators() {
         let none = Settings::read(|_| None);
         assert_eq!(none, Settings::default());
-        // What the rename voucher cost: its 250 gold, in silver.
-        assert_eq!(none.rename_cost, DEFAULT_RENAME_COST);
+        assert_eq!(none.rename_cost, 0);
         assert!(none.ammo_use);
 
         let set = Settings::read(|name| {
             Some(
                 match name {
-                    "SRP_RENAME_COST" => "0",
+                    "SRP_RENAME_COST" => "25000",
                     "SRP_AMMO_USE" => "OFF",
                     _ => return None,
                 }
                 .to_owned(),
             )
         });
-        assert_eq!(set.rename_cost, 0);
+        assert_eq!(set.rename_cost, 25_000);
         assert!(!set.ammo_use);
 
         // What is no value is not used.

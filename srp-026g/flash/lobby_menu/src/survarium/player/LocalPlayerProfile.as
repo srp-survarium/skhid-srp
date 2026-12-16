@@ -756,7 +756,7 @@ package survarium.player
       public function setAmmoShare(value:IAmmoShare) : void
       {
          _ammo_share = value;
-         this._ammo_share.registerWeightTextField(this.playerWeight.textFieldValue);
+         this._ammo_share.registerWeightTextField(this.ammoContainer.tx_total_label);
       }
       
       public function getRelativeData(value:Object) : Object
@@ -978,6 +978,11 @@ package survarium.player
       }
       
       // The dictionary ids of what the kit wears, slot by slot as the kit lists them.
+      public static function wornPieces() : Array
+      {
+         return me != null ? me.wornDicts() : [];
+      }
+
       private function wornDicts() : Array
       {
          var items:DataProvider = profileItems.dataProvider as DataProvider;
@@ -1431,8 +1436,10 @@ package survarium.player
          this.playerWeight.textFieldLabel.text = LocalizationData.getName("equipment_weight");
          if(_weightIndicator != null) _weightIndicator.refresh();
          if(_setBonus != null) _setBonus.showWorn(this.wornDicts());
-         this.ammoContainer.tx_total_label.text = LocalizationData.getName("equipment_cost");
-         this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
+         this.ammoContainer.labelCostR.visible = false;
+         this.ammoContainer.tx_total_label.x = 78;
+         this.ammoContainer.tx_total_label.width = 330;
+         this.btnShowAmmo.label = LocalizationData.getName("st_srp_magazines");
          this.showPresetTitle();
       }
       
@@ -1443,7 +1450,7 @@ package survarium.player
          trace("PlayerProfileInit");
          LocalizationData.addCallback(this.onLocal,"equipment_weight");
          LocalizationData.addButton(this.ammoContainer.btn_cancel,"cancel");
-         LocalizationData.addButton(this.ammoContainer.btn_apply,"refill_ammo_btn");
+         LocalizationData.addButton(this.ammoContainer.btn_apply,"confirm");
          // The total in gold and its plus: there is no gold (the owner, 2026-11-08).
          this.ammoContainer.labelCostP.visible = this.ammoContainer.plusSprite.visible = false;
          // The two boxes are gone (see their declaration).
@@ -1479,7 +1486,7 @@ package survarium.player
          {
             ExternalInterface.call("sound_play",UiSound.MENU_SLIDE_OUT);
             this._ammo_share.shown = true;
-            this.btnShowAmmo.label = LocalizationData.getName("hide_ammo");
+            this.btnShowAmmo.label = LocalizationData.getName("st_srp_magazines");
             if(this._tween)
             {
                this._tween.reset();
@@ -1493,7 +1500,7 @@ package survarium.player
          else
          {
             ExternalInterface.call("sound_play",UiSound.MENU_SLIDE_IN);
-            this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
+            this.btnShowAmmo.label = LocalizationData.getName("st_srp_magazines");
             if(this._tween)
             {
                this._tween.reset();
@@ -1950,7 +1957,7 @@ package survarium.player
 
       // The profiles' rename window for the loadout at `i`, its name shown at Accept
       // (ItemNames.renameLoadout). Empty is its stock name again, once it has one of its own.
-      private function renamePreset(i:int) : void
+      protected function renamePreset(i:int) : void
       {
          this.closePresetList();
          var number:int = i + 1;
@@ -2001,7 +2008,7 @@ package survarium.player
       private function onPresetRename(i:int, stageX:Number, stageY:Number) : Boolean
       {
          var icon:Sprite = this.presetRenameIcon(i);
-         return icon != null && icon.hitTestPoint(stageX,stageY,false);
+         return icon != null && icon.getBounds(stage).contains(stageX,stageY);
       }
       
       // The level (or why there is none), then the loadout's skill build ("": not known yet).
@@ -2128,14 +2135,15 @@ package survarium.player
          this.drawPresetTitle();
       }
       
-      // A press on the title opens or closes the list.
+      // Compare bounds in stage coordinates throughout. At a scaled lobby
+      // size hitTestPoint can miss even a press inside the title or pencil.
       private function onPanelPress(e:MouseEvent) : void
       {
          if(this._presetTitle == null || e.target != this && e.target != this._presetTitle)
          {
             return;
          }
-         if(this._presetTitle.hitTestPoint(e.stageX,e.stageY,false))
+         if(this._presetTitle.getBounds(stage).contains(e.stageX,e.stageY))
          {
             if(this._presetList != null)
             {
@@ -2157,7 +2165,7 @@ package survarium.player
          while(i < this._presetRows.length)
          {
             var row:DisplayObject = this._presetRows[i] as DisplayObject;
-            if(row.hitTestPoint(stageX,stageY,false))
+            if(row.getBounds(stage).contains(stageX,stageY))
             {
                if(this.onPresetRename(i,stageX,stageY))
                {
@@ -2175,6 +2183,10 @@ package survarium.player
       
       // The list under the title, its width, five rows, the active one
       // marked (see ROW_H).
+      protected function presetMenu(list:Sprite, width:int, height:int) : void
+      {
+      }
+
       private function openPresetList() : void
       {
          if(this._presetList != null || !this._presetsSeen || this._presetsLocked || stage == null)
@@ -2219,6 +2231,7 @@ package survarium.player
             this._presetRows.push(row);
             i++;
          }
+         presetMenu(list,TITLE_W,PRESET_COUNT * ROW_H + 2);
          list.addEventListener(MouseEvent.MOUSE_DOWN,this.onPresetListPress);
          this._presetList = list;
          this.fillPresetRows();

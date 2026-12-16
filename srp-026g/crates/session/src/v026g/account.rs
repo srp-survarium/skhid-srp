@@ -541,14 +541,14 @@ impl Account {
         Dictionary::shared().reputation_level(faction, self.reputation(faction))
     }
 
-    /// Adds reputation with a faction the lobby shows; returns the levels
-    /// reached by it. The points stop at what the wire's u16 holds.
+    /// Keep lifetime points across prestige cycles. Only the first climb
+    /// unlocks sellers, advances quest bands and sends unlock notices.
     pub fn add_reputation(&mut self, faction: u8, amount: u32) -> Vec<u8> {
         let before = self.reputation_level(faction);
         let Some(entry) = self.reputations.iter_mut().find(|(id, _)| *id == faction) else {
             return Vec::new();
         };
-        entry.1 = entry.1.saturating_add(amount).min(u32::from(u16::MAX));
+        entry.1 = entry.1.saturating_add(amount);
         (before + 1..=self.reputation_level(faction)).collect()
     }
 
@@ -1407,9 +1407,18 @@ mod tests {
         assert_eq!(account.reputation_level(1), 2);
         // Not a lobby faction.
         assert_eq!(account.add_reputation(9, 400), Vec::<u8>::new());
-        // What the wire's u16 holds.
-        account.add_reputation(3, u32::MAX);
-        assert_eq!(account.reputation(3), 65535);
+    }
+
+    #[test]
+    fn prestige_preserves_unlocks_and_excess_reputation() {
+        let mut account = Account::new("Alice");
+        assert_eq!(account.add_reputation(1, 3000), [1, 2, 3, 4, 5]);
+        assert!(account.add_reputation(1, 66_045).is_empty());
+        assert_eq!(account.reputation(1), 69_045);
+        assert_eq!(account.reputation_level(1), 5);
+        assert_eq!(account.reputation(2), 0);
+        account.add_reputation(1, u32::MAX);
+        assert_eq!(account.reputation(1), u32::MAX);
     }
 
     #[test]

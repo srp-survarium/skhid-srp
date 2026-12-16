@@ -197,17 +197,7 @@ package survarium.rooms
         {
             var made:Array = [];
             var y:Number = _h - FOOT_H;
-            var strip:Shape = new Shape();
-            strip.graphics.beginFill(0x07090A, 1);
-            strip.graphics.drawRect(1, y, _w - 2, 1);
-            strip.graphics.endFill();
-            strip.graphics.beginFill(0x2A2F34, 1);
-            strip.graphics.drawRect(1, y + 1, _w - 2, 1);
-            strip.graphics.endFill();
-            strip.graphics.beginFill(0x15181B, 1);
-            strip.graphics.drawRect(1, y + 2, _w - 2, FOOT_H - 3);
-            strip.graphics.endFill();
-            _content.addChild(strip);
+            footerStrip(y);
             var bw:Number = 170;
             var gap:Number = 12;
             var x:Number = at >= 0 ? at : (_w - buttons.length * bw - (buttons.length - 1) * gap) / 2;
@@ -223,6 +213,21 @@ package survarium.rooms
                 made.push(b);
             }
             return made;
+        }
+
+        internal function footerStrip(y:Number):void
+        {
+            var strip:Shape = new Shape();
+            strip.graphics.beginFill(0x07090A, 1);
+            strip.graphics.drawRect(1, y, _w - 2, 1);
+            strip.graphics.endFill();
+            strip.graphics.beginFill(0x2A2F34, 1);
+            strip.graphics.drawRect(1, y + 1, _w - 2, 1);
+            strip.graphics.endFill();
+            strip.graphics.beginFill(0x15181B, 1);
+            strip.graphics.drawRect(1, y + 2, _w - 2, FOOT_H - 3);
+            strip.graphics.endFill();
+            _content.addChild(strip);
         }
 
         // The game's own window close button (the inventory's, SquareVloseBtnChIL),
@@ -518,7 +523,19 @@ package survarium.rooms
                 try
                 {
                     var cls:Class = renderClass(level, weather);
-                    small = cover(new cls() as BitmapData, pw, ph, top);
+                    // These loading screens include matte rows inside the
+                    // bitmap. Crop the picture before fitting its aspect ratio.
+                    var source:BitmapData = new cls() as BitmapData;
+                    var first:int = cls == Level8_nightTile ? 10 : 0;
+                    var end:int = cls == Level_cop_close_combatTile ? 213 : source.height;
+                    if(first || end < source.height)
+                    {
+                        var picture:BitmapData = new BitmapData(source.width,end - first,false);
+                        picture.copyPixels(source,new flash.geom.Rectangle(0,first,source.width,end - first),new flash.geom.Point());
+                        source.dispose();
+                        source = picture;
+                    }
+                    small = cover(source,pw,ph,top);
                 }
                 catch (e:Error)
                 {

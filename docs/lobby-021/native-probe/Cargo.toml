@@ -1,0 +1,30 @@
+[package]
+name = "native-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "native-probe"
+path = "main.rs"
+
+[[bin]]
+name = "scan"
+path = "first.rs"
+
+[dependencies]
+miniz_oxide = "=0.8.9"
+zeno = "=0.3.3"
+zune-jpeg = "=0.4.21"
+
+[profile.dev]
+debug = 0
+
+[workspace]
+
+[workspace.lints.clippy]
+# Keep the six drawing signatures of the external renderer exactly as measured.
+too_many_arguments = "allow"
+
+[lints]
+workspace = true

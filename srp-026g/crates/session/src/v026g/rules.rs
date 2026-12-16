@@ -9,8 +9,8 @@
 //! - moves (`46 00`): 0.21d's rule, since the client sends the same list
 //!   the same way (`apply_profile_items` 0x2A5850 first moves every ammo
 //!   and pocket slot of the kit to the inventory, then the dialog's rows
-//!   back; PROVEN). The ammo dialog sends no purchase of its own, so
-//!   rounds wanted beyond the stack owned are bought here, by the clip.
+//!   back; PROVEN). Magazines are supplied with the kit for free. Other
+//!   consumables still use the shop's price and reputation rules.
 //! - the shop (`47 00/01/03/04`): `survarium::v026g::prices` (what the
 //!   client's own dialogs show).
 //! - skills (`48`): `survarium::v026g::skills` (the skills window's rules).
@@ -157,11 +157,10 @@ fn owned_stack(account: &Account, relocation: &Relocation) -> Option<u32> {
 /// `46 00`: move items between a kit's slots and the inventory, all of
 /// them or none.
 ///
-/// A stack moved into a slot names the rounds the slot takes (`count`) and
-/// the rounds wanted in all (`count_in_inventory`); what that is beyond the
-/// stack owned is bought first, by the clip, from whoever sells it
-/// ([`top_up`]). A stack moved in with no rounds leaves its slot empty: the
-/// client empties an ammo slot that way. A request that would leave an item
+/// Only the kit count matters for ammunition. Older clients also send
+/// a reserve quantity (`count_in_inventory`), still used by paid pocket
+/// supplies. [`top_up`] fills any shortfall before the move. A zero count
+/// clears the slot. A request that would leave an item
 /// type in two pockets of the kit is refused ([`ActionError::PocketTaken`]).
 pub fn move_items(
     account: &mut Account,
@@ -185,7 +184,11 @@ pub fn move_items(
             let have = owned_stack(&changed, &relocation)
                 .and_then(|item_id| changed.item(item_id))
                 .map_or(0, |item| item.condition_or_stack);
-            let wanted = relocation.count_in_inventory.max(relocation.count);
+            let wanted = if super::autobuy::is_ammo(relocation.dict_id) {
+                relocation.count
+            } else {
+                relocation.count_in_inventory.max(relocation.count)
+            };
             if wanted > have {
                 top_up(&mut changed, relocation.dict_id, wanted - have)?;
             }
@@ -385,12 +388,13 @@ fn relocate_covering(
 /// `InventoryList.MAX_FREE_ITEMS_COUNT`.
 pub const MAX_FREE_UNITS: u32 = 1000;
 
-/// What a step (a clip of ammo, else one item) of `dict_id` costs whoever
-/// may buy it: the price list's cost, or nothing for a stack whose
-/// `base_cost` is 0 and which the shop therefore does not list (the
-/// starting pistol's ammo) [choice: its price in the game's data is 0, so a
-/// refill costs that].
+/// Cost per step when filling a kit. Magazines are supplied on allocation
+/// regardless of seller, price or rank. Other supplies use the price list
+/// or the dictionary's free-stack rule.
 fn step_cost(account: &Account, dictionary: &Dictionary, dict_id: u16) -> Result<u32, ActionError> {
+    if super::autobuy::is_ammo(dict_id) {
+        return Ok(0);
+    }
     if let Some(record) = record_for(account, dict_id, 0)? {
         return Ok(record.cost);
     }
@@ -435,8 +439,7 @@ fn add_to_stack(account: &mut Account, dict_id: u16, units: u32) -> Result<u32, 
     }
 }
 
-/// Buys at least `missing` units of a stack, in whole steps: what the ammo
-/// dialog asks for beyond the stack owned.
+/// Supply the missing units in whole steps, up to the free-stack limit.
 fn top_up(account: &mut Account, dict_id: u16, missing: u32) -> Result<(), ActionError> {
     let dictionary = Dictionary::shared();
     let unit = shop_unit(dict_id);
@@ -465,8 +468,8 @@ fn top_up(account: &mut Account, dict_id: u16, missing: u32) -> Result<(), Actio
     Ok(())
 }
 
-/// `47 00`: buy `count` steps of an item (a clip of ammo, else one item)
-/// from `faction` (0: whoever lists it). With a `target_slot` that is a
+/// `47 00` buys `count` steps from `faction` (0 selects any seller).
+/// Magazines are only available through the kit. With a `target_slot` that is a
 /// kit's slot the first item bought goes into it (the client buys that way
 /// when an item is dragged from the shop onto the character). Returns what
 /// `83 47 00` lists.
@@ -481,6 +484,9 @@ pub fn buy(
 ) -> Result<Vec<Bought>, ActionError> {
     let dictionary = Dictionary::shared();
     let item = dictionary.item(dict_id).ok_or(ActionError::NotSold)?;
+    if super::autobuy::is_ammo(dict_id) {
+        return Err(ActionError::NotSold);
+    }
     // The client names a price record's own seller (0x288BC0 fills in the
     // first record's when the window gave none).
     let sellers = prices::sellers(dict_id);
@@ -557,8 +563,8 @@ pub fn shown_condition(condition: u32) -> u32 {
     ((condition + CONDITION_UNIT / 2) / CONDITION_UNIT).min(100)
 }
 
-/// `47 01`: sell `steps` of an item (clips of ammo; an item that is no
-/// stack is sold whole). The pay is what the lobby shows
+/// `47 01` sells `steps` of a tradable stack or a whole item. Free kit
+/// ammunition has no resale value. The pay is what the lobby shows
 /// ([`prices::sell_price`]): a quarter of the cost a step.
 pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, ActionError> {
     let dictionary = Dictionary::shared();
@@ -573,6 +579,10 @@ pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, Act
         .item(owned.dict_id)
         .ok_or(ActionError::NoSuchItem)?
         .is_stack;
+    // A free loadout allocation must never turn into sale proceeds.
+    if super::autobuy::is_ammo(dict_id) {
+        return Err(ActionError::NotSold);
+    }
     let (amount, pay) = if is_stack {
         let asked = u64::from(steps) * u64::from(shop_unit(owned.dict_id));
         let amount = asked.min(owned.condition_or_stack.into()) as u32;
@@ -2162,15 +2172,14 @@ mod tests {
     }
 
     #[test]
-    fn the_ammo_dialog_buys_what_is_missing() {
+    fn the_loadout_supplies_missing_magazines_without_silver() {
         let dictionary = Dictionary::shared();
         // A stack the shop lists: 5.45x39, 30 rounds a clip.
         let rounds = dict("ammo_5.45x39_7n6m");
-        let record = prices::price(rounds).unwrap();
         let unit = shop_unit(rounds);
         assert!(unit > 1);
         // Known to no seller: ammo needs no reputation level.
-        let mut account = rich(10_000);
+        let mut account = rich(0);
         // Not owned at all: the dialog names it with item id 0, in the
         // first ammo slot of the second weapon... which holds only ammo
         // that fits: use a slot the dictionary lets it into.
@@ -2194,7 +2203,7 @@ mod tests {
             .find(|item| item.dict_id == rounds)
             .unwrap();
         assert_eq!(stack.condition_or_stack, 2 * unit);
-        assert_eq!(account.generic_money, 10_000 - 2 * record.cost);
+        assert_eq!(account.generic_money, 0);
         assert_eq!(
             account.kits[0].slots[usize::from(slot)],
             Some(KitSlot {
@@ -2202,14 +2211,10 @@ mod tests {
                 count: wanted
             })
         );
-        // With no money for it nothing changes.
-        let mut poor = rich(record.cost - 1);
-        let before = poor.clone();
-        assert_eq!(
-            move_items(&mut poor, 1, &moves, NOW),
-            Err(ActionError::NotEnoughMoney)
-        );
-        assert_eq!(poor, before);
+        let id = stack.item_id;
+        let before = account.clone();
+        assert_eq!(sell(&mut account, id, 1), Err(ActionError::NotSold));
+        assert_eq!(account, before);
     }
 
     #[test]
@@ -2229,15 +2234,19 @@ mod tests {
             },
         ];
         move_items(&mut account, 1, &moves, NOW).unwrap();
-        // 70 missing: two clips of 50.
-        assert_eq!(account.item(ammo.item_id).unwrap().condition_or_stack, 150);
+        // The extra reserve requested by an old client is ignored.
+        assert_eq!(account.item(ammo.item_id).unwrap().condition_or_stack, 100);
         assert_eq!(account.kits[0].slots[8].unwrap().count, 100);
         assert_eq!(account.generic_money, money);
-        // Up to the client's limit for what is free, and no further.
-        let all = [Relocation {
+        // An oversized reserve cannot provision extra units.
+        let old = [Relocation {
             count_in_inventory: 5_000,
             ..relocation(&ammo, INVENTORY_SLOT, 8, 100)
         }];
+        move_items(&mut account, 1, &old, NOW).unwrap();
+        assert_eq!(account.item(ammo.item_id).unwrap().condition_or_stack, 100);
+        // Keep the existing safety limit for a free stack.
+        let all = [relocation(&ammo, INVENTORY_SLOT, 8, 5_000)];
         move_items(&mut account, 1, &all, NOW).unwrap();
         assert_eq!(
             account.item(ammo.item_id).unwrap().condition_or_stack,
@@ -2288,14 +2297,15 @@ mod tests {
     }
 
     #[test]
-    fn ammo_is_bought_by_the_clip() {
+    fn magazines_are_not_shop_purchases() {
         let rounds = dict("ammo_5.45x39_7n6m");
-        let record = prices::price(rounds).unwrap();
-        let unit = shop_unit(rounds);
         let mut account = rich_and_known(1_000);
-        let bought = buy(&mut account, rounds, 2, 0, INVENTORY_SLOT, 1, NOW).unwrap();
-        assert_eq!(bought[0].value, 2 * unit);
-        assert_eq!(account.generic_money, 1_000 - 2 * record.cost);
+        let before = account.clone();
+        assert_eq!(
+            buy(&mut account, rounds, 2, 0, INVENTORY_SLOT, 1, NOW),
+            Err(ActionError::NotSold)
+        );
+        assert_eq!(account, before);
     }
 
     /// The reputation a faction's `level` starts at.
@@ -2363,20 +2373,13 @@ mod tests {
             buy(&mut short, grenade, 1, 1, INVENTORY_SLOT, 1, NOW),
             Err(ActionError::SellerLevel { needs: 3, has: 2 })
         );
-        // Ammo needs no level: 12x70 slugs, the same two sellers, bought by
-        // an account known to neither, whichever seller the client names.
+        // A shared catalogue entry is still only a magazine choice.
         let slug = dict("ammo_12mm_slug");
-        let sellers: Vec<(u8, u8)> = prices::sellers(slug)
-            .iter()
-            .map(|record| (record.faction_id, record.level))
-            .collect();
-        assert_eq!(sellers, [(1, 0), (2, 0)]);
-        let cost = prices::price(slug).unwrap().cost;
         for faction in [0, 1, 2] {
-            let mut buyer = rich(10 * cost);
-            let bought = buy(&mut buyer, slug, 2, faction, INVENTORY_SLOT, 1, NOW).unwrap();
-            assert_eq!(bought[0].value, 2 * shop_unit(slug));
-            assert_eq!(buyer.generic_money, 8 * cost);
+            assert_eq!(
+                buy(&mut rich(10 * cost), slug, 2, faction, INVENTORY_SLOT, 1, NOW),
+                Err(ActionError::NotSold)
+            );
         }
         // A faction that does not sell it still does not.
         assert_eq!(
@@ -2616,16 +2619,10 @@ mod tests {
         assert_eq!((sold.amount, sold.money), (1, prices::price(pistol.dict_id).unwrap().cost / 4));
         assert_eq!(account.kits[0].slots[7], None);
         assert_eq!(account.kits[0].revision, revision + 1);
-        // Selling none of a stack is refused.
-        assert_eq!(
-            sell(&mut account, ammo.item_id, 0),
-            Err(ActionError::BadCount)
-        );
-        // The whole clip: the slot empties with it.
-        sell(&mut account, ammo.item_id, 1).unwrap();
-        assert_eq!(account.kits[0].slots[8], None);
-        // What is left is what a new account does not wear.
-        assert_eq!(account.inventory.len(), loadouts::starter_stash().len());
+        // Its magazine allocation is independent and has no sale action.
+        assert_eq!(sell(&mut account, ammo.item_id, 1), Err(ActionError::NotSold));
+        assert!(account.item(ammo.item_id).is_some());
+        assert_eq!(account.inventory.len(), loadouts::starter_stash().len() + 1);
     }
 
     /// Armour a kit wears sells as any item (the owner, 2026-11-27: the

@@ -635,7 +635,7 @@ pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
 /// - `ArmourSets.tsv`: a row an item that counts as a piece of a set ([`ArmourSets::piece`]: the
 ///   piece, its copies and its other forms), its set's key, the slot it is worn in and the set's
 ///   slots it covers, space-separated (the Keeper's closed helmet the mask's: [`ArmourSets::whole`]);
-/// - `Sets.tsv`: a row a set, in the table's order: its key and its pieces' `dict_id`s;
+/// - `Sets.tsv`: a row a set, in the table's order: its key, label key and pieces' `dict_id`s;
 /// - `SetBonusLines.tsv`: a row a line of a set's bonus, in the table's order: its modification,
 ///   the line the cards print for one (its icon, property and value, as `RollRows` has them) and
 ///   what it adds to the kit's block (the player modifier's index, the value), which the lobby
@@ -656,7 +656,7 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
             covers.join(" ")
         ));
     }
-    let mut names = String::from("set\tpieces\n");
+    let mut names = String::from("set\tlabel\tpieces\n");
     let mut lines = String::from(
         "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n",
     );
@@ -666,7 +666,7 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
             .iter()
             .map(|piece| piece.dict_id.to_string())
             .collect();
-        names.push_str(&format!("{}\t{}\n", set.key, ids.join(" ")));
+        names.push_str(&format!("{}\t{}\t{}\n", set.key, set.name_key(), ids.join(" ")));
         for line in set.bonus().map_or(&[][..], Bonus::lines) {
             let shown = modifications
                 .modification(line.modification)

@@ -320,7 +320,6 @@ package survarium.paperdoll
       
       override protected function handleMouseDown(e:MouseEvent) : void
       {
-         this.setState("down");
          var sfEvent:MouseEventEx = e as MouseEventEx;
          var mouseIdx:uint = sfEvent == null ? 0 : sfEvent.mouseIdx;
          var btnIdx:uint = sfEvent == null ? MouseEventEx.LEFT_BUTTON : sfEvent.buttonIdx;
@@ -328,6 +327,8 @@ package survarium.paperdoll
          {
             return;
          }
+         // A rejected press never gets a matching drag release.
+         this.setState("down");
          if(dragEnabled)
          {
             stage.addEventListener(MouseEvent.MOUSE_UP,this.handleMouseUp,false,0,true);

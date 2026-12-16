@@ -15,8 +15,8 @@ in silver will also get cheaper".
     (`is_premium`: sold one by one by seller 0, never by a faction, never worn by bots);
   - the seven bundles (`shop_offers`): their gold prices times 100, offered in silver (money
     type 0); premium time was too, until the premium account was removed on 2026-11-09 (`premium.md`);
-  - a nickname change: 25,000, what the rename voucher cost (`SRP_RENAME_COST` is silver,
-    `premium::DEFAULT_RENAME_COST`), paid in silver only;
+  - a nickname change is free by default (`premium::DEFAULT_RENAME_COST`). An operator
+    can set a price in silver with `SRP_RENAME_COST`.
   - a skills reset: free and without a question (the owner, 2026-11-08: "let's make skill reset
     free", "user presses reset and it resets by itself immediately", "there should be no
     confirmation at all"; it was 100 silver or 1 gold, after a dialog): the skills window's Reset

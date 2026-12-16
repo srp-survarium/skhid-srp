@@ -4297,6 +4297,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis još nije dostupan.
 st_srp_equipment069_snow_20_torso_7_name	Pancir Sneg-20
 st_srp_face	Lice
 st_srp_face_card	Lice %1$s
+st_srp_factions	Frakcije
 st_srp_form_edge_helmet_5_closed	Spusti vizir
 st_srp_form_edge_helmet_5_closed_back	Podigni vizir
 st_srp_form_rpd_bipod	Postavi dvonožac
@@ -4429,6 +4430,7 @@ st_srp_lobby_title	Lobi
 st_srp_login_account_hint	Nalog se pravi pri prvoj prijavi
 st_srp_login_ban_ends	Ističe u %1$s (za %2$s).
 st_srp_login_ban_forever	Zabrana je trajna.
+st_srp_magazines	Okviri
 st_srp_map_names_option	Imena na mapi
 st_srp_matches_another_joining	Drugi igrač se pridružuje
 st_srp_matches_balanced	Meč je već uravnotežen
@@ -4546,6 +4548,9 @@ st_srp_players_title	Igrači
 st_srp_points_spent	Potrošeni poeni
 st_srp_possible_modifiers	Mogući modifikatori
 st_srp_post_process_quality_hint	Upravlja sunčevim zracima i podacima o kretanju.\n+ Na visokom nivou senčenje manje treperi pri kretanju.\n- Minimum isključuje zamućenje pokreta. TAA može ostaviti tragove.
+st_srp_preview_details	Detalji
+st_srp_preview_match	U borbi
+st_srp_preview_neutral	Bez boje
 st_srp_pvb_at_limit	Već je pokrenut najveći dozvoljeni broj mečeva protiv botova, pokušaj ponovo za minut
 st_srp_pvb_at_limit_count	Već je pokrenut najveći dozvoljeni broj mečeva protiv botova (%1$s/%2$s), pokušaj ponovo za minut
 st_srp_pvb_busy	%1$s (zauzeto)
@@ -4650,6 +4655,7 @@ st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji
 st_srp_rooms_back	Nazad
+st_srp_rooms_bot_tab	Botovi
 st_srp_rooms_bots	Sa botovima
 st_srp_rooms_code_10	Vlasnik te je uklonio iz te sobe.
 st_srp_rooms_code_11	Prvo napusti tim klana.

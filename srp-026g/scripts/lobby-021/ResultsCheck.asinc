@@ -1,0 +1,64 @@
+private function resultLabels(labels:Object) : void
+{
+   var results:Object = {
+      label_teamA:"Allies",label_teamB:"Opponents",close:"Close",best:"Best",victory:"Victory",defeat:"Defeat",
+      title_0_player:"Player",title_1_player:"Shooter",title_2_player:"Support",title_3_player:"Explorer",
+      title_0_value_0:"Score",title_1_value_0:"Accuracy",title_1_value_1:"Shots",title_2_value_0:"Help",
+      title_2_value_1:"Healing",title_3_value_0:"Artifacts",title_3_value_1:"Items",
+      statistics_score_quests:"For completed missions",statistics_equipment_bonus:"Equipment bonus",
+      statistics_daily_bonus:"Daily bonus",money:"Money",experience:"Experience",reputation:"Reputation",
+      total:"Total",wasted:"Consumption",autobuy_money_ammo:"Ammunition",autobuy_money_consulabels:"Special equipment",
+      item_drop_chance_label:"Item drop chance",victory_screen_no_dropped_item:"You haven't found anything on the battlefield.",
+      treasure_map_advert:"Use the stash map to find more items.",buy_treasure_maps:"Buy stash maps"
+   };
+   for(var key:String in results) labels[key] = results[key];
+}
+
+// Feed the same result object twice, the second time for a private match
+// without rewards. This exercises the reused screen and its late cost data.
+private function resultsCheck() : void
+{
+   var report:Object = game.victory_screen;
+   if(frame == 940 || frame == 974)
+   {
+      var paid:Boolean = frame == 940;
+      if(paid)
+      {
+         game.close_active_window();
+         game.show_victory_screen();
+      }
+      else report.prepare();
+      var rows:Array = [];
+      for(var i:int = 0; i < (paid ? 20 : 10); ++i)
+         rows.push({id:i + 1,name:i == 2 ? "Stalker_37" : "Bot-" + (i + 1),rank:i == 2 ? 30 : 0,
+            team:i % 2 + 1,kills:20 - i,deaths:i,score:400 - i * 18});
+      var data:Object = {
+         match_id:paid ? 741 : 742,game_mode:4,match_result:paid ? 5 : 0,
+         team1_score:paid ? 88 : 0,team2_score:paid ? 61 : 3,players:rows,
+         title_0_player:"Bot-1",title_0_value_0:400,title_1_player:"Bot-2",title_1_value_0:23,title_1_value_1:34,
+         title_2_player:paid ? "Bot-4" : null,title_2_value_0:3,
+         title_3_player:"Bot-3",title_3_value_0:0,title_3_value_1:1,
+         score_components:[
+            {name:"Enemies killed",amount:[paid ? 18 : 0],money:[paid ? 550 : 0],experience:[paid ? 45 : 0],reputation:[paid ? 17 : 0],
+               profile_name:["Scout"],profile_play_time:["12:10"]},
+            {name:"Help ally",amount:[paid ? 4 : 0],money:[paid ? 60 : 0],experience:[paid ? 5 : 0],reputation:[paid ? 4 : 0]},
+            {name:"Match Activity Rewards",money:[paid ? 460 : 0],experience:[paid ? 140 : 0],reputation:[paid ? 5 : 0]}],
+         statistics_exp:paid ? {match_exp:190,premium_items_exp:[19],premium_items_bonus_exp:[10]} : {},
+         statistics_money:paid ? {match_money:1070,quest_money:[300],premium_items_money:[107],premium_items_bonus_money:[10]} : {},
+         statistics_reputation:paid ? {faction_id:1,match_rep:26,quest_rep:[12]} : {faction_id:1},
+         dropped_item:paid ? game.inventory_list.getItemDataByDictId(9003) : null,dropChance:paid ? 1 : 0,description:[]
+      };
+      report.setData(data);
+      if(!paid) report.noCard(data.match_id);
+      report.setSpendMoneyDetailed([],[]);
+   }
+   if(frame == 966 || frame == 1000)
+   {
+      check(!report.btnShare && !report.btnSave,"inactive sharing actions omitted");
+      check(!report.totalScore.section_3.wastedAmmo.visible,"no empty ammo charge");
+      check(report.totalScore.section_3.scoreTotal.money.text == (frame == 966 ? "1477" : "0"),"report totals");
+      check(report.searchIcon.visible == (frame == 966),"stash availability follows room");
+      capture(frame == 966 ? "results" : "results-quiet");
+   }
+   if(frame == 1008) report.closeWindow();
+}

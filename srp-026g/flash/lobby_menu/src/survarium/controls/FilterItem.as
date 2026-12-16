@@ -4,11 +4,9 @@ package survarium.controls
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
-   import flash.events.MouseEvent;
    import scaleform.clik.controls.Button;
    import scaleform.clik.data.ListData;
    import scaleform.clik.interfaces.IListItemRenderer;
-   import scaleform.gfx.MouseEventEx;
    
    public class FilterItem extends Button implements IListItemRenderer
    {
@@ -41,8 +39,6 @@ package survarium.controls
          super();
          _tooltipRendererName = "SrvProfileTipRenderer";
          buttonMode = true;
-         addEventListener(MouseEvent.CLICK,this.onClick);
-         addEventListener(MouseEvent.DOUBLE_CLICK,this.onClick);
       }
       
       override protected function initialize() : void
@@ -240,20 +236,6 @@ package survarium.controls
                this.itemIcon.visible = false;
                this.showDrawn(-1);
             }
-         }
-      }
-      
-      protected function onClick(event:MouseEventEx) : void
-      {
-         if(owner && event.buttonIdx == MouseEventEx.LEFT_BUTTON && !MainScene.isShift)
-         {
-            (owner as FilterList).deselectAll();
-            FilterList(owner).selectedIndex = this.index;
-         }
-         else
-         {
-            event.buttonIdx = MouseEventEx.LEFT_BUTTON;
-            super.handleMousePress(event);
          }
       }
       

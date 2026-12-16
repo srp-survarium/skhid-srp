@@ -7,184 +7,22 @@ package survarium.rooms
     import flash.events.Event;
     import flash.events.MouseEvent;
     import flash.text.TextField;
-    import flash.utils.getTimer;
-    import survarium.player.LocalPlayerProfile;
-    import survarium.controls.PlayerInfo;
-    import survarium.constants.RoomCode;
     import survarium.data.LocalizationData;
 
-    // Making a private room: required PIN, modes, and the pool's map and
-    // weather tiles. It opens as
-    // the player's last room made by hand, which the server keeps (`S1;F`,
-    // the owner's of 2026-10-20) and the window has had since the lobby
-    // came up (RoomsWindow._form; the owner's of 2026-10-25: opened filled,
-    // nothing applied after it is drawn); the defaults until then.
-    public class RoomsCreate
+    // The original 0.26 room layout. Both movies use the same form model.
+    public class RoomsCreate extends RoomForm
     {
-        private static const FORM_W:Number = 420;
+        private static const FORM_W:Number = RoomsSkin.FORM_WIDTH;
         private static const TRACK_X:Number = 14;
-
-        private var win:RoomsWindow;
-        private var look:RoomsLook;
-        // The pool's tiles out (by "level_weather") and the modes out.
-        private var _off:Object = {};
-        private var _modesOff:Object = {};
-        // What the create on its way makes (`kept`): the window's start
-        // once its room is made (`made`, Back pressed meanwhile too); none
-        // once it is refused or Play chosen instead (`notMade`).
-        private var _making:Object = null;
-        internal var _makePin:TextField;
-        // What was typed in it, kept across redraws (a tile clicked, a mode).
-        internal var _makePinText:String = "";
-        // With bots (the owner's of 2026-11-05): only the maps and modes the
-        // server's bots play are offered, the others greyed.
-        private var _bots:Boolean = false;
-        // Its team size, one the server offers (RoomsWindow._botSizes; the
-        // owner's of 2026-11-29: 10 v 10 too); 0 until the pool came.
-        private var _botSize:int = 0;
-        private var _createButton:Object;
 
         public function RoomsCreate(win:RoomsWindow)
         {
-            super();
-            this.win = win;
-            look = win.look;
-        }
-
-        internal function onNew(e:Event):void
-        {
-            // The maintenance rule: no room made (the server's; presets.md).
-            if (!LocalPlayerProfile.mayCreate())
-                return;
-            win._openedByPlayAt = 0;
-            win._view = "create";
-            win._code = RoomCode.NONE;
-            look._scrollPx = 0;
-            if (win._poolTotal < 0)
-                win.ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
-            start(win._form);
-            win.render();
-        }
-
-        // The window's start: the settings of the player's last room made
-        // by hand (`form`, RoomsWindow._form), or the defaults while the
-        // window has none: every mode, the pool without the experimental maps,
-        // no PIN. Its PIN pretyped (the owner's of 2026-11-19).
-        private function start(form:Object):void
-        {
-            if (form == null)
-            {
-                _modesOff = {};
-                _makePinText = "";
-                defaultPool();
-                return;
-            }
-            _off = copy(form.off);
-            _modesOff = copy(form.modesOff);
-            _makePinText = form.pin;
-        }
-
-        private static function copy(set:Object):Object
-        {
-            var out:Object = {};
-            for (var key:String in set)
-                out[key] = set[key];
-            return out;
-        }
-
-        // `S1;F` as the window keeps it (RoomsWindow._form), read against
-        // the pool: the modes out, and a tile out unless an entry of it is
-        // in (`bits`: entry `index` by bit `index % BITS_PER_CHUNK` of chunk
-        // `index / BITS_PER_CHUNK`); its PIN, "" unless of 4 digits (a server
-        // of before sends none).
-        internal function formOf(head:Array, bits:Array):Object
-        {
-            var pin:String = head.length > 8 ? String(head[8]) : "";
-            if (!/^[0-9]{4}$/.test(pin))
-                pin = "";
-            var modesOff:Object = {};
-            if (head.length > 7 && head[7] != "")
-            {
-                var modes:Array = String(head[7]).split(",");
-                for (var m:int = 0; m < modes.length; m++)
-                    modesOff[String(int(modes[m]))] = true;
-            }
-            var on:Object = {};
-            var i:int;
-            for (i = 0; i < win._pool.length; i++)
-            {
-                var p:Object = win._pool[i];
-                if (RoomsWire.bitIn(bits, p.index))
-                    on[p.level + "_" + p.weather] = true;
-            }
-            var off:Object = {};
-            for (i = 0; i < win._pool.length; i++)
-            {
-                var key:String = win._pool[i].level + "_" + win._pool[i].weather;
-                if (on[key] != true)
-                    off[key] = true;
-            }
-            return {"modesOff": modesOff, "off": off, "pin": pin};
-        }
-
-        // What the server keeps of the room being made (room_settings::
-        // of_room), as `formOf` reads it back: a tile in when an entry of it
-        // is in the pool made, a mode in when an entry of it is; its PIN.
-        private function kept(pin:String):Object
-        {
-            var tileIn:Object = {};
-            var modeIn:Object = {};
-            var i:int;
-            for (i = 0; i < win._pool.length; i++)
-            {
-                var p:Object = win._pool[i];
-                if (!chosen(p))
-                    continue;
-                tileIn[p.level + "_" + p.weather] = true;
-                modeIn[String(p.mode)] = true;
-            }
-            var off:Object = {};
-            var modesOff:Object = {};
-            for (i = 0; i < win._pool.length; i++)
-            {
-                var e:Object = win._pool[i];
-                var key:String = e.level + "_" + e.weather;
-                if (tileIn[key] != true)
-                    off[key] = true;
-                if (modeIn[String(e.mode)] != true)
-                    modesOff[String(e.mode)] = true;
-            }
-            return {"modesOff": modesOff, "off": off, "pin": pin};
-        }
-
-        // RoomsWindow: a room new to us, ours, came while a create was on
-        // its way. The server keeps the settings it was made with (room_remember):
-        // the window's next start, kept with them.
-        internal function made():void
-        {
-            if (_making != null)
-                win._form = _making;
-            _making = null;
-        }
-
-        // RoomsWindow: the create was refused (a code), or Play chosen
-        // instead: nothing was kept.
-        internal function notMade():void
-        {
-            _making = null;
-        }
-
-        private function onBack(e:Event):void
-        {
-            win._view = "list";
-            win._code = RoomCode.NONE;
-            look._scrollPx = 0;
-            win.render();
+            super(win);
         }
 
         internal function render():void
         {
-            var y:Number = 50;
+            var y:Number = RoomsSkin.FORM_TOP;
             look.text(look._content, win.say("st_srp_rooms_name").toUpperCase(), 14, y, 100, 12, RoomsLook.DIM);
             look.text(look._content, myName(), 110, y - 3, FORM_W - 110, 17, RoomsLook.LIGHT);
             y += 30;
@@ -193,14 +31,19 @@ package survarium.rooms
             _makePin.addEventListener(Event.CHANGE, onPinChange, false, 0, true);
             // With bots the PIN may stay empty: anyone joins from the list (the owner's of
             // 2026-12-07: "allow with bots rooms without pins").
-            RoomsLook.fitName(look.text(look._content, "", 190, y + 4, FORM_W - 190, 14, RoomsLook.GREY),
+            var hintX:Number = FORM_W < 360 ? 110 : 190;
+            if (hintX == 110)
+                y += 24;
+            RoomsLook.fitName(look.text(look._content, "", hintX, y + 4, FORM_W - hintX, 14, RoomsLook.GREY),
                 win.say(_bots ? "st_srp_rooms_pin_hint_bots" : "st_srp_rooms_pin_hint"), "");
             y += 38;
             // Only private rooms can be made by hand; public rooms grow
             // with Play's demand. A private room is started by its owner.
-            look.text(look._content, win.say("st_srp_rooms_private_room"), TRACK_X, y + 4, FORM_W - TRACK_X, 14, RoomsLook.GOLD);
-            // With bots, always there (the owner's of 2026-11-05).
-            y += 34;
+            var info:TextField = look.text(look._content, win.say("st_srp_rooms_private_room"),
+                TRACK_X, y + 4, FORM_W - TRACK_X, 14, RoomsLook.GOLD);
+            info.multiline = info.wordWrap = true;
+            info.height = Math.ceil(info.textHeight) + 6;
+            y += Math.max(34, info.height + 12);
             var botsToggle:Sprite = toggleRow(y, _bots, win.say("st_srp_rooms_bots"));
             botsToggle.addEventListener(MouseEvent.CLICK, onBotsToggle, false, 0, true);
             look.route(botsToggle, function(control:DisplayObject, e:MouseEvent):void
@@ -217,7 +60,9 @@ package survarium.rooms
                 y += 26;
                 for (var si:int = 0; si < win._botSizes.length; si++)
                 {
-                    var sizeBox:Sprite = sizeChoice(40 + si * 110, y, int(win._botSizes[si]));
+                    if (si > 0 && si % RoomsSkin.SIZE_COLUMNS == 0)
+                        y += 26;
+                    var sizeBox:Sprite = sizeChoice(40 + (si % RoomsSkin.SIZE_COLUMNS) * 110, y, int(win._botSizes[si]));
                     sizeBox.addEventListener(MouseEvent.CLICK, onSizeChoice, false, 0, true);
                     look.route(sizeBox, function(control:DisplayObject, e:MouseEvent):void
                     {
@@ -258,33 +103,12 @@ package survarium.rooms
                 y += 24;
             }
             win.message(look._h - RoomsLook.FOOT_H - 30);
-            var made:Array = look.footer([[win.say("st_srp_rooms_back"), onBack, null], [win.say("st_srp_rooms_create"), onCreate, null]]);
+            var made:Array = look.footer([[win.say("st_srp_rooms_back"), _back, null], [win.say("st_srp_rooms_create"), onCreate, null]]);
             // No map chosen: nothing to make, the button is off.
+            made[0].name = "roomBack";
             _createButton = made[1];
             _createButton.enabled = canMake();
             renderPool();
-        }
-
-        // Validate the PIN without replacing the focused input.
-        private function onPinChange(e:Event):void
-        {
-            if (_makePin == null)
-                return;
-            _makePinText = _makePin.text;
-            if (_createButton != null)
-                _createButton.enabled = canMake();
-        }
-
-        private function myName():String
-        {
-            try
-            {
-                return String(PlayerInfo.nickname);
-            }
-            catch (e:Error)
-            {
-            }
-            return "";
         }
 
         // The pool: a row a map, its checkbox and name, then a tile a weather
@@ -294,12 +118,8 @@ package survarium.rooms
         {
             var x0:Number = FORM_W + 24;
             var w:Number = look._w - x0 - 14;
-            var frame:Shape = new Shape();
-            frame.graphics.lineStyle(1, 0x26323C);
-            frame.graphics.beginFill(0x080C10, 0.78);
-            frame.graphics.drawRect(x0, 46, w, look._h - RoomsLook.FOOT_H - 52);
-            frame.graphics.endFill();
-            look._content.addChild(frame);
+            var top:Number = RoomsSkin.FORM_TOP - 4;
+            look.panel(x0, top, w, look._h - RoomsLook.FOOT_H - top - 6);
             var tiles:Array = poolTiles();
             var on:int = 0;
             var usable:int = 0;
@@ -311,10 +131,10 @@ package survarium.rooms
                         on++;
                 }
             look.text(look._content, win.say("st_srp_rooms_pool").toUpperCase() + ": " + on + " / " + usable,
-                x0 + 16, 58, 260, 16, RoomsLook.LIGHT);
-            look.text(look._content, win.say("st_srp_rooms_pool_hint"), x0 + 230, 60, w - 430, 14, RoomsLook.GREY);
-            look.button(look._content, win.say("st_srp_rooms_all"), x0 + w - 190, 54, 84, onAll, true);
-            look.button(look._content, win.say("st_srp_rooms_nothing"), x0 + w - 100, 54, 84, onAll, false);
+                x0 + 16, top + 12, 260, 16, RoomsLook.LIGHT);
+            look.text(look._content, win.say("st_srp_rooms_pool_hint"), x0 + 230, top + 14, w - 430, 14, RoomsLook.GREY);
+            look.button(look._content, win.say("st_srp_rooms_all"), x0 + w - 190, top + 8, 84, onAll, true);
+            look.button(look._content, win.say("st_srp_rooms_nothing"), x0 + w - 100, top + 8, 84, onAll, false);
             // The maps in the pool's order, each with its weathers.
             var rows:Array = [];
             var at:Object = {};
@@ -332,7 +152,7 @@ package survarium.rooms
             }
             // The map's name on its own line, its weathers' tiles under it,
             // as wide as the pool lets three be.
-            var top:Number = 94;
+            top += 48;
             var areaW:Number = w - 40;
             var cw:int = int((areaW - 4 - 2 * 10) / 3);
             var ch:int = int(cw * 9 / 16);
@@ -422,7 +242,7 @@ package survarium.rooms
             area.graphics.endFill();
             toggle.addChild(area);
             toggle.addChild(look.box(on));
-            look.text(toggle, label, 26, 12, FORM_W - 40, 16, RoomsLook.LIGHT);
+            RoomsLook.fitSize(look.text(toggle, label, 26, 12, FORM_W - 40, 16, RoomsLook.LIGHT), 12);
             toggle.buttonMode = true;
             toggle.mouseChildren = false;
             return toggle;
@@ -446,217 +266,6 @@ package survarium.rooms
             choice.buttonMode = true;
             choice.mouseChildren = false;
             return choice;
-        }
-
-        private function onSizeChoice(e:Event):void
-        {
-            chooseSize(int(e.currentTarget.name));
-        }
-
-        private function chooseSize(size:int):void
-        {
-            RoomsLook.clickSound();
-            _botSize = size;
-            win.render();
-        }
-
-        private function onBotsToggle(e:Event):void
-        {
-            flipBots();
-        }
-
-        // Turned on, it takes out every map and mode the bots play none of
-        // (the owner's of 2026-11-05: "all maps regimes are unclicked"); they
-        // stay out when it is turned off again.
-        private function flipBots():void
-        {
-            RoomsLook.clickSound();
-            _bots = !_bots;
-            if (_bots)
-            {
-                var tiles:Array = poolTiles();
-                for (var t:int = 0; t < tiles.length; t++)
-                    if (!tiles[t].bots)
-                        _off[tiles[t].key] = true;
-                var modes:Array = poolModes();
-                for (var m:int = 0; m < modes.length; m++)
-                    if (!modeHasBots(modes[m]))
-                        _modesOff[String(modes[m])] = true;
-            }
-            win.render();
-        }
-
-        // Whether the server's bots play an entry of the pool in `mode`.
-        private function modeHasBots(mode:int):Boolean
-        {
-            for (var i:int = 0; i < win._pool.length; i++)
-                if (win._pool[i].bots && int(win._pool[i].mode) == mode)
-                    return true;
-            return false;
-        }
-
-        // Whether a tile may be chosen: any, or with bots one they play.
-        private function tileUsable(tile:Object):Boolean
-        {
-            return !_bots || tile.bots;
-        }
-
-        private function onModeToggle(e:Event):void
-        {
-            flipMode(e.currentTarget.name);
-        }
-
-        private function flipMode(mode:String):void
-        {
-            RoomsLook.clickSound();
-            _modesOff[mode] = _modesOff[mode] != true;
-            win.render();
-        }
-
-        private function onMapRow(e:Event):void
-        {
-            RoomsLook.clickSound();
-            var level:String = e.currentTarget.name;
-            var tiles:Array = poolTiles();
-            var any:Boolean = false;
-            var i:int;
-            for (i = 0; i < tiles.length; i++)
-                if (String(tiles[i].level) == level && tiles[i].on && tileUsable(tiles[i]))
-                    any = true;
-            for (i = 0; i < tiles.length; i++)
-                if (String(tiles[i].level) == level && tileUsable(tiles[i]))
-                    _off[tiles[i].key] = any;
-            win.render();
-        }
-
-        // The modes of the pool's entries, in Modes.tsv's order.
-        private function poolModes():Array
-        {
-            var modes:Array = [];
-            for each (var row:Object in Modes.MODES)
-                for (var i:int = 0; i < win._pool.length; i++)
-                    if (int(win._pool[i].mode) == row.mode)
-                    {
-                        modes.push(row.mode);
-                        break;
-                    }
-            return modes;
-        }
-
-        // The pool's entries by map and weather: a tile takes all its modes.
-        private function poolTiles():Array
-        {
-            var tiles:Array = [];
-            var at:Object = {};
-            for (var i:int = 0; i < win._pool.length; i++)
-            {
-                var e:Object = win._pool[i];
-                var key:String = e.level + "_" + e.weather;
-                var tile:Object = at[key];
-                if (tile == null)
-                {
-                    tile = {"key": key, "level": e.level, "weather": e.weather, "extra": e.extra,
-                        "entries": [], "on": _off[key] != true, "bots": false};
-                    at[key] = tile;
-                    tiles.push(tile);
-                }
-                tile.entries.push(e);
-                if (e.bots)
-                    tile.bots = true;
-            }
-            return tiles;
-        }
-
-        // The default pool: the server's, the experimental maps out.
-        internal function defaultPool():void
-        {
-            _off = {};
-            for (var i:int = 0; i < win._pool.length; i++)
-                if (win._pool[i].extra)
-                    _off[win._pool[i].level + "_" + win._pool[i].weather] = true;
-        }
-
-        // A map chosen, the PIN typed (with bots, typed or empty), and with bots a team size.
-        private function canMake():Boolean
-        {
-            return poolChosen() && pinFits(_makePinText) && (!_bots || _botSize > 0);
-        }
-
-        private function pinFits(pin:String):Boolean
-        {
-            return /^[0-9]{4}$/.test(pin) || (_bots && pin == "");
-        }
-
-        // Whether the pool as chosen has an entry a create can name.
-        private function poolChosen():Boolean
-        {
-            for (var i:int = 0; i < win._pool.length; i++)
-                if (chosen(win._pool[i]))
-                    return true;
-            return false;
-        }
-
-        // Whether a pool entry is in the room made: its tile and its mode
-        // in, the bots play it when the room has them, and a bit a create
-        // can name it by.
-        private function chosen(p:Object):Boolean
-        {
-            return _off[p.level + "_" + p.weather] != true && _modesOff[String(p.mode)] != true && (!_bots || p.bots)
-                && p.index < RoomsWire.POOL_BITS;
-        }
-
-        private function onAll(e:Event):void
-        {
-            var on:Boolean = e.currentTarget.data == true;
-            var tiles:Array = poolTiles();
-            // With bots, the greyed tiles stay as they are.
-            for (var i:int = 0; i < tiles.length; i++)
-                if (tileUsable(tiles[i]))
-                    _off[tiles[i].key] = !on;
-            win.render();
-        }
-
-        private function onTile(e:Event):void
-        {
-            RoomsLook.clickSound();
-            var key:String = e.currentTarget.name;
-            _off[key] = _off[key] != true;
-            win.render();
-        }
-
-        private function onCreate(e:Event):void
-        {
-            // One at a time: a join's PIN and join are still on their way, or
-            // this create (the button greyed until its answer).
-            if (win._steps.length > 0 || win._busyAt != 0)
-                return;
-            var typedPin:String = _makePin != null ? _makePin.text : "";
-            if (!pinFits(typedPin))
-            {
-                win.pinRefused();
-                return;
-            }
-            win._code = RoomCode.NONE;
-            var picked:Array = [];
-            for (var i:int = 0; i < win._pool.length; i++)
-            {
-                var p:Object = win._pool[i];
-                if (chosen(p))
-                    picked.push(p.index);
-            }
-            if (!canMake() || picked.length == 0)
-            {
-                win.render();
-                return;
-            }
-            win.busy(e);
-            // The server keeps no settings of a room with bots (its pool is
-            // the bots' maps only): the window's start stays as it was.
-            _making = _bots ? null : kept(typedPin);
-            win._fastUntil = getTimer() + 5000;
-            // One request with all of it, answered with the state; given up
-            // after 6 s with no answer (RoomsWindow.onTimer, `_busyAt`).
-            RoomsWire.sendCreate(RoomsWire.createText(typedPin, _bots, _botSize, picked));
         }
     }
 }

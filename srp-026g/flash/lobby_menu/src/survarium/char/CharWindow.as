@@ -872,7 +872,7 @@ package survarium.char
          }
       }
       
-      private function onSkillUpdate(e:Event) : void
+      protected function onSkillUpdate(e:Event) : void
       {
          if(this._others)
          {
@@ -958,13 +958,15 @@ package survarium.char
 
       private function setSkillProgress(branchPoints:uint) : void
       {
-         this.progressIndicator.value = Math.min(this.indicatorPoints(branchPoints) + 1,this.progressIndicator.maximum - this.POINTS_PER_LEVEL);
+         var thresholds:Array = this.branchThresholds();
+         this.progressIndicator.value = Math.min(this.indicatorPoints(branchPoints,thresholds) + 1,this.progressIndicator.maximum - this.POINTS_PER_LEVEL);
          var unclockedData:Object = this.getBranchUnlockedLevel();
          var unlocked:uint = unclockedData.points;
          if(unclockedData.lastUnlocked == true)
          {
             this.progressIndicator.value = this.progressIndicator.maximum;
          }
+         displayTiers(thresholds,branchPoints);
          trace("setSkillProgress::",branchPoints,unlocked,"|",this.points_aviable);
          var l:uint = this._skillRenderers.length;
          for(var i:uint = 0; i < l; i++)
@@ -981,7 +983,12 @@ package survarium.char
       // a row's mark is reached at the branch points the tree gives that row, and between two rows
       // the bar moves evenly (stock rows ask 0/5/10/15/20, drawn as the points themselves; the
       // medical tree's 0/3/7/12/17 mark its rows at those points)
-      private function indicatorPoints(branchPoints:uint) : Number
+      protected function displayTiers(thresholds:Array, branchPoints:uint) : void
+      {
+         // The stock progress strip uses the interpolated position alone.
+      }
+
+      private function branchThresholds() : Array
       {
          var thresholds:Array = [];
          for each(var skillData:Object in this._skillList[this._activeSkillBranch])
@@ -991,6 +998,11 @@ package survarium.char
                thresholds[skillData.level] = skillData.branch_points;
             }
          }
+         return thresholds;
+      }
+
+      private function indicatorPoints(branchPoints:uint, thresholds:Array) : Number
+      {
          var rows:Array = [];
          for(var r:int = 0; r < thresholds.length; r++)
          {

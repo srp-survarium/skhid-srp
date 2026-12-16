@@ -44,6 +44,11 @@ package survarium.player
          this._area.graphics.beginFill(0,0.01);
          this._area.graphics.drawRect(0,0,bounds.width,bounds.height);
          this._area.graphics.endFill();
+         // Cover the empty slot caption under the lock, leaving its frame exposed.
+         this._tip.graphics.clear();
+         this._tip.graphics.beginFill(0x0b0909);
+         this._tip.graphics.drawRect(3,(bounds.height - 32) / 2,bounds.width - 6,32);
+         this._tip.graphics.endFill();
          doll.addChild(this._tip);
          this._area.validateNow();
          this._area.tooltipRendererName = "SrvProfileTipRendererStyled";
@@ -80,6 +85,7 @@ package survarium.player
          this._lock.mouseEnabled = false;
          this._lock.mouseChildren = false;
          this._tip = new Sprite();
+         this._tip.mouseEnabled = false;
          this._area = new ReasonsTip();
          this._area.focusable = false;
          this._tip.addChild(this._area);

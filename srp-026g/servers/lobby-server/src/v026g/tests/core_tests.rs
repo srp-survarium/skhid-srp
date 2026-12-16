@@ -3120,8 +3120,10 @@ fn a_nickname_is_checked_and_changed() {
         body.extend(voucher.to_le_bytes());
         (id, body)
     };
-    world.change(alice, |account| account.generic_money = 100_000);
-    let silver = world.account(alice).generic_money;
+    // Both changes must work with a zero balance at the default price.
+    let price = session::v026g::premium::settings().rename_cost;
+    let silver = 2 * price;
+    world.change(alice, |account| account.generic_money = silver);
     // A taken or bad name: the game's text, and nothing is paid.
     for name in ["Bob", "Al"] {
         world.ask(alice, rename(name, 0));
@@ -3132,7 +3134,6 @@ fn a_nickname_is_checked_and_changed() {
     }
     assert_eq!(world.account(alice).generic_money, silver);
 
-    // In silver: the voucher's 250 gold.
     world.ask(alice, rename("Alisa", 0));
     let decoded = world.take(alice);
     assert!(matches!(
@@ -3147,7 +3148,7 @@ fn a_nickname_is_checked_and_changed() {
         message,
         Decoded::Account(own) if own.body.name == "Alisa"
     )));
-    assert_eq!(told_money(&decoded), Some((silver - session::v026g::premium::settings().rename_cost, 0)));
+    assert_eq!(told_money(&decoded), Some((silver - price, 0)));
     assert_eq!(world.account(alice).name, "Alisa");
     // The store's name follows: others find the account by it, and the
     // old name is free.
@@ -3183,15 +3184,14 @@ fn a_nickname_is_checked_and_changed() {
     // And she signs in as before.
     assert_eq!(world.store.account_id_by_name("Alice"), Some(alice_id));
 
-    // A voucher's id from an old window is not kept: no vouchers, silver
-    // pays (the owner, 2026-11-08), and no voucher is taken.
+    // A voucher id from an old window leaves the price unchanged.
     world.ask(alice, rename("Alina", 77));
     let decoded = world.take(alice);
     assert!(matches!(
         decoded[0],
         Decoded::Permitted(Permitted::NicknameChanged { ticket_item_id: 0 })
     ));
-    assert_eq!(told_money(&decoded), Some((silver - 50_000, 0)));
+    assert_eq!(told_money(&decoded), Some((0, 0)));
     assert_eq!(world.account(alice).name, "Alina");
     world.assert_clean();
 }

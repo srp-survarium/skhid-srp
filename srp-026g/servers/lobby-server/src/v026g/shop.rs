@@ -162,7 +162,7 @@ impl Core<'_> {
             .then_some(NameRefusal::Taken)
     }
 
-    /// `49 04 <name> <u32>`: a new nickname, paid in silver.
+    /// `49 04 <name> <u32>` changes the nickname at the advertised price.
     pub(super) fn change_nickname(&mut self, who: &Who, nickname: &str) {
         let nickname = nickname.trim();
         let nickname = match names::Nickname::parse(nickname) {
@@ -195,7 +195,7 @@ impl Core<'_> {
         self.push_account(who);
     }
 
-    /// Refresh live names after either a paid rename or an administrator's
+    /// Refresh live names after either a player rename or an administrator's
     /// account change, including friends of an offline renamed account.
     pub(super) fn refresh_nickname(&mut self, account_id: u32) {
         if let Some(who) = self.who_is(account_id) {

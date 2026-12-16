@@ -58,7 +58,7 @@ impl Core<'_> {
             }
             M::QueryReputations => {
                 let reputations = wire::reputations(&who.account.locked());
-                self.send_made(addr, reputations);
+                self.send_reputations(addr, reputations);
             }
             // A start no ranking page asks for is srp's own request, and
             // none of the ranking's.
@@ -396,7 +396,7 @@ impl Core<'_> {
                         self.accounts.mark_dirty(who.account_id);
                         // The faction byte travels in 0x8E; then `83 4B`
                         // makes the client ask for its quests and services.
-                        self.send_made(addr, reputations);
+                        self.send_reputations(addr, reputations);
                         self.send(addr, lobby::permitted_quest_faction());
                         self.notify(who, &notices);
                     }

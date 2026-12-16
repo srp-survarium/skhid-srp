@@ -61,6 +61,12 @@ The 0x80 handler 0x26FAB0 sends it at @0x26FBEE. Before it, the handler:
 
 ## 2. Action requests
 
+Skhid supplies ammunition through the kit's `46 00`. The magazine selector
+converts whole magazines to the existing unit count and sends that count in
+both quantity fields. The server reads only the kit count for ammunition,
+supplies any shortfall for free and keeps these stacks at settlement. It rejects ammunition in `47 00` and `47 01`.
+The table below describes the stock client format.
+
 ### 2.1 Summary table
 
 The "0.21d" column gives the 0.21d message and the PDB symbol of its sender. Status: **=** means same body, **chg** means changed body, **NEW** means no 0.21d equivalent.

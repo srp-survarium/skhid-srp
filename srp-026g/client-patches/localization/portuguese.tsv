@@ -4297,6 +4297,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Descrição ainda não disponível.
 st_srp_equipment069_snow_20_torso_7_name	Colete "Neve-20"
 st_srp_face	Rosto
 st_srp_face_card	Rosto %1$s
+st_srp_factions	Facções
 st_srp_form_edge_helmet_5_closed	Fechar viseira
 st_srp_form_edge_helmet_5_closed_back	Abrir viseira
 st_srp_form_rpd_bipod	Instalar bipé
@@ -4429,6 +4430,7 @@ st_srp_lobby_title	Lobby
 st_srp_login_account_hint	A conta é criada no primeiro login
 st_srp_login_ban_ends	Termina em %1$s (daqui a %2$s).
 st_srp_login_ban_forever	O banimento é permanente.
+st_srp_magazines	Carregadores
 st_srp_map_names_option	Nomes no mapa
 st_srp_matches_another_joining	Outro jogador está entrando
 st_srp_matches_balanced	A partida já está equilibrada
@@ -4546,6 +4548,9 @@ st_srp_players_title	Jogadores
 st_srp_points_spent	Pontos gastos
 st_srp_possible_modifiers	Modificadores possíveis
 st_srp_post_process_quality_hint	Controla os raios de sol e os dados de movimento.\n+ A qualidade alta reduz a cintilação das sombras em movimento.\n- No mínimo, o desfoque de movimento é desativado e o TAA pode deixar rastros.
+st_srp_preview_details	Detalhes
+st_srp_preview_match	Na partida
+st_srp_preview_neutral	Sem cor
 st_srp_pvb_at_limit	Já há o máximo de partidas com bots ao mesmo tempo, tente de novo em um minuto
 st_srp_pvb_at_limit_count	Já há o máximo de partidas com bots ao mesmo tempo (%1$s/%2$s), tente de novo em um minuto
 st_srp_pvb_busy	%1$s (ocupado)
@@ -4650,6 +4655,7 @@ st_srp_rooms_all	Todos
 st_srp_rooms_all_rooms	Todas as salas
 st_srp_rooms_any	Qualquer
 st_srp_rooms_back	Voltar
+st_srp_rooms_bot_tab	Bots
 st_srp_rooms_bots	Com bots
 st_srp_rooms_code_10	O dono da sala removeu você.
 st_srp_rooms_code_11	Saia primeiro da equipe do clã.

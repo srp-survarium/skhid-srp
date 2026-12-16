@@ -413,6 +413,10 @@ package survarium.player
             for each(var g:Graphics in [this._rest[s].graphics,this._lift[s].graphics])
             {
                g.clear();
+               // A container has its own illuminated face. Only add the
+               // perk highlight on hover so that it remains identifiable.
+               if(_perk == CONTAINER && s == TAKEN && g == this._rest[s].graphics &&
+                  _slot is IContainerArtwork) continue;
                var line:Number = g == this._rest[s].graphics ? RoomsLook.YELLOW_HALF : 1;
                for each(var p:Array in edge)
                {

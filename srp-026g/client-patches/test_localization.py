@@ -246,6 +246,18 @@ class LocalizationTests(unittest.TestCase):
         for other in ('lobby_menu', 'login_menu', 'hud'):
             (self.root / 'flash' / other / 'src').mkdir(parents=True, exist_ok=True)
 
+    def test_inventory_form_checks_both_actions(self):
+        self.flash_fixture('lobby_menu', 'return "st_srp_form_" + form + (other ? "_back" : "");')
+        items = self.root / 'scripts/content-edit/items.tsv'
+        items.parent.mkdir(parents=True, exist_ok=True)
+        items.write_text('# items\nname\tform\nhelmet\t\nclosed\thelmet\n', encoding='utf-8')
+        keys = {'st_srp_form_closed'}
+        issues = audit_flash(self.root / 'flash', keys)['issues']
+        self.assertEqual(len(issues), 1)
+        self.assertIn('st_srp_form_closed_back', issues[0])
+        keys.add('st_srp_form_closed_back')
+        self.assertEqual(audit_flash(self.root / 'flash', keys), {'checked': 2, 'issues': []})
+
     def test_flash_check_catches_unknown_keys_and_movies_without_srp_texts(self):
         self.flash_fixture('lobby_menu', 'text = LocalizationData.format("st_srp_rooms_room", 1);')
         self.assertEqual(audit_flash(self.root / 'flash', {'st_srp_rooms_room'})['issues'], [])
@@ -259,6 +271,12 @@ class LocalizationTests(unittest.TestCase):
         self.flash_fixture('replay_player', 'text = LocalizationData.getName("st_srp_rooms_room");')
         issues = audit_flash(self.root / 'flash', {'st_srp_rooms_room'})['issues']
         self.assertTrue(any('the replay_player movie is not given' in issue for issue in issues))
+
+    def test_alternate_home_uses_the_lobby_dictionary(self):
+        self.flash_fixture('021d/lobby_menu', 'LocalizationData.getName("st_srp_rooms_bot_tab");')
+        self.assertEqual(audit_flash(self.root / 'flash', {'st_srp_rooms_bot_tab'})['issues'], [])
+        issues = audit_flash(self.root / 'flash', set())['issues']
+        self.assertTrue(any('st_srp_rooms_bot_tab is not in the dictionaries' in issue for issue in issues))
 
     def test_flash_check_takes_a_key_family(self):
         # a key ending in _ is a family the movie completes with a name the game gives
