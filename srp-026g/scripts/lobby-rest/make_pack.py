@@ -130,6 +130,11 @@ def ease(t):
     return x * x * (3 - 2 * x)
 
 
+def hip_position(world):
+    height = ease((world['Hips'][1][1] - .42) / .5)
+    return world['Hips'][1] @ TURN + [0, .057 * height, -.310 + .104 * height]
+
+
 def mix_rotation(a, b, t):
     if t == 0:
         return a
@@ -214,14 +219,13 @@ class Rig:
         start = np.array(clips.euler(self.rest[name][0]))
         return angles + math.tau * np.rint((start - angles[0]) / math.tau)
 
-    def transfer(self, src, phase, frame):
+    def transfer(self, src, phase, frame, seated_height, style, step_poles):
         world = clips.world_pose(src, self.donor_parents, src)
         basis = {bone: rotation @ world[key][0] @ TURN for bone, (key, rotation) in self.map.items()}
         # Keep the lobby stance at the two standing endpoints. The donor
         # starts in a long stride, then shifts weight one foot at a time.
         blend = ease((frame if phase == 'in' else 60 - frame) / 16) if phase != 'idle' else 1.
-        height = ease((world['Hips'][1][1] - .42) / .5)
-        hip = world['Hips'][1] @ TURN + [0, .057 * height, -.310 + .104 * height]
+        hip = hip_position(world)
         hip = self.stand['Hip'][1] * (1 - blend) + hip * blend
         if phase == 'in':
             # The source shifts backwards over a long stride, then springs
@@ -229,9 +233,13 @@ class Rig:
             # over the closer lobby foot anchors and lower the hips once.
             centre = self.stand['Hip'][1]
             hip[2] = centre[2] + (hip[2] - centre[2]) * (.45 + .55 * ease((frame - 22) / 18))
-            t = min(1., frame / 40)
-            height = centre[1] - .068 * t**2
-            hip[1] = height + (hip[1] - height) * ease((frame - 32) / 11)
+            # A late splice back into the donor caused two distinct
+            # drops. Follow a single velocity curve to the seated height.
+            # Free hands need no wait for the end of a stow.
+            wait = 20 if style in ('long', 'heavy') else 5
+            t = max(0., (frame - wait) / (60 - wait))
+            lower = .18 * ease(frame / 60) + .82 * t**3 * (10 + t * (6*t - 15))
+            hip[1] = centre[1] + (seated_height - centre[1]) * lower
         basis['Hip'] = mix_rotation(self.stand['Hip'][0], basis['Hip'], blend)
         ankles = {}
         for side in SIDES:
@@ -259,6 +267,8 @@ class Rig:
         for side, (ankle, offset) in ankles.items():
             up, knee, lower = side + 'UpLeg', side + 'Knee', side + 'Leg'
             pole = (world[lower][1] - world[up][1]) @ TURN
+            if phase == 'in' and side == 'Right' and frame in step_poles:
+                pole = step_poles[frame]
             # The near-straight leg's small sideways offsets make a poor
             # pole. Blend from the stock knee plane at the standing end.
             ref = self.stand[knee][1] - self.stand[up][1]
@@ -327,20 +337,17 @@ def wrist_offset(world, hand):
 def switch(rig, donor, phase, style):
     if style == 'empty':
         return [rig.rest.copy()]
+    if style == 'side':
+        idle = stock_clip(rig, donor / 'side' / SIDE / STAND.name, 275, 0)
+        return [upper(rig, clips.local_pose(idle, rig.names, 0))]
 
     base = stock_clip(rig, donor / 'stand' / STAND.parent / 'on_site_idle', 36, 0)
     base = clips.local_pose(base, rig.names, 0)
     hide = phase == 'in'
     stem = 'hands_only/hide' if hide else 'hands_only/show'
-    if style == 'side':
-        folder = donor / 'side' / SIDE
-        motion = stock_clip(rig, folder / stem, 36 if hide else 44, 1)
-        idle = stock_clip(rig, folder / STAND.name, 275, 0)
-        held = upper(rig, clips.local_pose(idle, rig.names, 0))
-    else:
-        folder = donor / 'stand' / STAND.parent
-        motion = stock_clip(rig, folder / stem, 40 if hide else 41, 1)
-        held = rig.rest
+    folder = donor / 'stand' / STAND.parent
+    motion = stock_clip(rig, folder / stem, 40 if hide else 41, 1)
+    held = rig.rest
     poses = []
     for delta in samples(rig.names, motion):
         stock = {n: (r @ delta[n][0], p + delta[n][1]) for n, (r, p) in base.items()}
@@ -351,8 +358,6 @@ def switch(rig, donor, phase, style):
         offset = rig.stand['Spin'][1] - world['Spin'][1]
         pose['Weapon'] = stock['Weapon'][0], stock['Weapon'][1] + offset @ rig.stand['Root'][0].T
         poses.append(pose)
-    if style == 'side':
-        return side_switch(rig, held, poses, hide)
 
     # Enter the vertical part of the sling arc directly from the relaxed
     # low carry. The first part of the stock clip assumes an aimed stance.
@@ -385,31 +390,6 @@ def switch(rig, donor, phase, style):
     return poses if hide else poses[::-1]
 
 
-def side_switch(rig, held, poses, hide):
-    # The lobby already holds this item at the character's side. Keep the
-    # stock hip-level part of the switch and leave the other arm relaxed.
-    # The match uses the item's own clip for its transform. In the lobby
-    # carry the item from the wrist until it reaches the hip instead.
-    if hide:
-        poses = poses[12:]
-    else:
-        poses = poses[:25][::-1]
-    start = clips.world_pose(held, rig.parents, rig.names)
-    relative = start['Weapon'][0] @ start['RightHand'][0].T
-    offset = wrist_offset(start, 'RightHand')
-    for frame, stock in enumerate(poses):
-        t = ease(frame / 10)
-        pose = mix_pose(held, stock, t)
-        for n in rig.upper:
-            if n.startswith('Left'):
-                pose[n] = held[n]
-        r, p = clips.world_pose(pose, rig.parents, rig.names)['RightHand']
-        r = relative @ r
-        pose['Weapon'] = r @ rig.stand['Root'][0].T, (p + offset @ r) @ rig.stand['Root'][0].T
-        poses[frame] = pose
-    return poses if hide else poses[::-1]
-
-
 def cues(phase, style):
     # Finish with the next lobby idle's own targets. In particular a
     # sidearm never has a left-hand target, even during the handoff.
@@ -421,33 +401,26 @@ def cues(phase, style):
         if style == 'heavy':
             return [(77, 2), (92, 2), (1, 0), (1, 0)]
         if style == 'side':
-            return [(1, 0), (75, 10), (1, 0), (75, 8)]
+            return [(1, 0), (59, 10), (1, 0), (59, 8)]
     return [(1, 0)] * 4
 
 
-def anchor(rig, side, home):
-    # Build a rigid attachment relative to a real joint on the standing
-    # model. The same transform then follows the chest or outer thigh
-    # through the steps, the crouch and the breathing cycle.
-    bone = 'RightUpLeg' if side else 'Chest'
-    r, p = rig.stand[bone]
-    if side:
-        held = clips.world_pose(home, rig.parents, rig.names)
-        rotation = held['Weapon'][0]
-        offset = np.array([.155, -.15, -.015])
-    else:
-        # Tilt the stock sling slightly outward to clear the backpack.
-        rotation = home['Weapon'][0] @ rig.stand['Root'][0].T @ clips.rotation((.38, 0, .18))
-        offset = np.array([.155, -.135, -.35])
-    return bone, rotation @ r.T, offset @ r.T
+def anchor(rig, home):
+    # The edge_assault_05 pack sits 22–26 cm behind the chest.
+    # Place the sling along its outer face and follow the chest as
+    # the character leans, steps and breathes.
+    r = rig.stand['Chest'][0]
+    rotation = home['Weapon'][0] @ rig.stand['Root'][0].T @ clips.rotation((.38, 0, .18))
+    offset = np.array([.105, -.075, -.255])
+    return rotation @ r.T, offset @ r.T
 
 
 def attach(rig, pose, mount, t):
     if t == 0:
         return
-    bone, rotation, offset = mount
+    rotation, offset = mount
     world = clips.world_pose(pose, rig.parents, rig.names)
-    r, p = world[bone]
+    r, p = world['Chest']
     root = world['Root'][0].T
     prev, pos = pose['Weapon']
     pose['Weapon'] = (mix_rotation(prev, rotation @ r @ root, t),
@@ -493,13 +466,10 @@ def camp(rig, poses, free, phase):
                 pose[name] = mix_rotation(free[name][0], r, lower), free[name][1] * (1 - lower) + p * lower
 
 
-def smooth_switch(rig, poses, style, down):
-    if len(poses) == 1:
-        return
+def smooth_switch(rig, poses, down):
     # One time kernel for the character and the carried prop. Work on
     # rotation bases so an Euler wrap can't send a wrist the long way.
-    hand = 'RightHand' if style == 'side' else 'LeftHand'
-    offsets = [wrist_offset(clips.world_pose(p, rig.parents, rig.names), hand) for p in poses]
+    offsets = [wrist_offset(clips.world_pose(p, rig.parents, rig.names), 'LeftHand') for p in poses]
     frames = np.arange(len(poses))
     delta = frames[:, None] - frames
 
@@ -530,9 +500,9 @@ def smooth_switch(rig, poses, style, down):
         if i in (0, len(poses) - 1):
             continue
         frame = i if down else frames[-1] - i
-        t = ease((frame - (6 if style == 'side' else 14)) / 6)
+        t = ease((frame - 14) / 6)
         world = clips.world_pose(pose, rig.parents, rig.names)
-        wrist = (world[hand][1] + offset @ world['Weapon'][0]) @ world['Root'][0].T
+        wrist = (world['LeftHand'][1] + offset @ world['Weapon'][0]) @ world['Root'][0].T
         pose['Weapon'] = pose['Weapon'][0], np.round(wrist * (1 - t) + pos * t, 9)
 
 
@@ -545,16 +515,25 @@ def convert(base, donor):
             raise ValueError(f'unexpected STK2 skeleton or duration in {phase}')
         source[phase] = list(samples(names, tracks))
     crouch = source['idle'][0]
-    mounts = {style: anchor(rig, style == 'side', switch(rig, donor, 'in', style)[-1 if style == 'long' else 0])
-              for style in ('long', 'side')}
+    # As the right foot lifts the nearly straight donor leg flicks
+    # sideways. Average the knee direction through this part of the step
+    # before solving for the planted toe. Leave the ankle tracks alone.
+    step_poles = {}
+    poles = []
+    for frame in source['in']:
+        world = clips.world_pose(frame, rig.donor_parents, frame)
+        poles.append((world['RightLeg'][1] - world['RightUpLeg'][1]) @ TURN)
+    for i in range(23, 46):
+        weight = ease(min(i - 22, 46 - i) / 5)
+        step_poles[i] = (1 - weight) * poles[i] + weight * np.mean(poles[i-3:i+4], axis=0)
+    seated_height = hip_position(clips.world_pose(crouch, rig.donor_parents, crouch))[1]
+    mount = anchor(rig, switch(rig, donor, 'in', 'long')[-1])
     for phase, style in [('in', 'long'), ('idle', 'long'), ('out', 'long'),
                          ('in', 'side'), ('out', 'side'), ('in', 'empty'), ('out', 'empty'),
-                         ('idle', 'side'), ('in', 'heavy'), ('out', 'heavy')]:
+                         ('in', 'heavy'), ('out', 'heavy')]:
         rig = base.stance(donor, style)
         frames = source[phase]
         poses = []
-        if phase != 'idle':
-            change = switch(rig, donor, phase, style)
         for i, frame in enumerate(frames):
             # The exports end a few frames apart. Join them in source
             # space, before solving the legs, so the toes remain planted.
@@ -563,33 +542,37 @@ def convert(base, donor):
                 t = ease(distance / 10)
                 frame = {n: (mix_rotation(crouch[n][0], r, t), (1 - t) * crouch[n][1] + t * p)
                          for n, (r, p) in frame.items()}
-            poses.append(rig.transfer(frame, phase, i))
-        mount = mounts['side' if style == 'side' else 'long']
-        if phase != 'idle':
-            # Leave the hands at rest while rising, reaching for the
-            # stowed prop only once the player is upright.
-            free = upper(rig, base.stance(donor, 'empty').rest)
-            camp(rig, poses, free, phase)
-            # Finish or begin the switch with relaxed hands at the sides.
-            down = phase == 'in'
-            for i, pose in enumerate(change):
-                at = len(change) - 1 - i if down else i
-                fade = ease(at / (10 if style == 'side' else 13))
-                for n in rig.upper:
-                    pose[n] = mix_rotation(free[n][0], pose[n][0], fade), pose[n][1]
-                attach(rig, pose, mount, 1 - ease(at / (15 if style == 'side' else 16)))
-            if style in ('long', 'heavy'):
-                release(rig, change, free, down)
-            smooth_switch(rig, change, style, down)
+            poses.append(rig.transfer(frame, phase, i, seated_height, style, step_poles))
+        if phase == 'idle':
             for pose in poses:
                 attach(rig, pose, mount, 1.)
-            poses = change + poses[1:] if down else poses[:-1] + change
-            # The preview player loops while it blends out. Give the
-            # next selection 0.8 seconds of the settled pose to blend over.
-            poses.extend([poses[-1]] * TAIL)
         else:
-            for pose in poses:
-                attach(rig, pose, mount, 1.)
+            down = phase == 'in'
+            if style in ('empty', 'side'):
+                # Use the actual standing pose on either end. The sidearm
+                # is hidden between the two picks, with no hip gesture.
+                free = switch(rig, donor, phase, style)[0]
+                camp(rig, poses, free, phase)
+                for i, pose in enumerate(poses):
+                    pose['Weapon'] = free['Weapon']
+                    attach(rig, pose, mount, ease((i if down else 60 - i) / 60))
+            else:
+                free = upper(rig, base.stance(donor, 'empty').rest)
+                camp(rig, poses, free, phase)
+                change = switch(rig, donor, phase, style)
+                for i, pose in enumerate(change):
+                    at = len(change) - 1 - i if down else i
+                    fade = ease(at / 13)
+                    for n in rig.upper:
+                        pose[n] = mix_rotation(free[n][0], pose[n][0], fade), pose[n][1]
+                    attach(rig, pose, mount, 1 - ease(at / 16))
+                release(rig, change, free, down)
+                smooth_switch(rig, change, down)
+                for pose in poses:
+                    attach(rig, pose, mount, 1.)
+                poses = change + poses[1:] if down else poses[:-1] + change
+            # Allow the next selection 0.8 seconds to take over.
+            poses.extend([poses[-1]] * TAIL)
         key = phase if style == 'long' else f'{phase}_{style}'
         yield key, encode(poses, rig, phase, style)
 
@@ -636,7 +619,7 @@ def pack(base, donor, out):
             file.write_bytes(data)
             operations.append(dict(op='add_file', path=str(path)))
             outputs.update(f'{hashlib.sha256(data).hexdigest()}  {path}\n'.encode())
-    manifest = dict(format_version=1, id='lobby-rest-stk2', version='5', target_build='0.26g',
+    manifest = dict(format_version=1, id='lobby-rest-stk2', version='6', target_build='0.26g',
                     description='STK2 camp squat, idle and stand transitions for the 0.26g lobby.',
                     operations=operations, notes=['SHA-256 of sha256sum lines in operation order ' + outputs.hexdigest()])
     data = (json.dumps(manifest, indent=2) + '\n').encode()

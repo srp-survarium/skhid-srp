@@ -23,6 +23,13 @@ use crate::raw;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actor(u32);
 
+impl Actor {
+    /// The renderer only compares identities. The actor is never dereferenced.
+    pub fn is_player(self, player: &super::world::Player<'_>) -> bool {
+        self.0 == player.this.address()
+    }
+}
+
 /// A clip by the motion in it: the length and a 64-bit hash of its curves, the part of its bytes
 /// that is the motion (a key; the clip may be gone when it is compared). The same motion is in
 /// several files: a weapon's own folder holds a copy of the AK family's clip
@@ -563,9 +570,8 @@ pub enum Carry { Long, Heavy, Sidearm, Empty }
 
 impl RestClip {
     fn select<T>(self, clips: &[T; resources::REST_CLIPS], carry: Carry) -> &T {
-        let [down, hold, up, side_down, side_up, empty_down, empty_up, side_hold, heavy_down, heavy_up] = clips;
+        let [down, hold, up, side_down, side_up, empty_down, empty_up, heavy_down, heavy_up] = clips;
         match (self, carry) {
-            (Self::Hold, Carry::Sidearm) => side_hold,
             (Self::Hold, _) => hold,
             (Self::Down, Carry::Heavy) => heavy_down,
             (Self::Up, Carry::Heavy) => heavy_up,
@@ -628,7 +634,6 @@ fn request(thread: &Thread, event: Request<RestSet>) -> bool {
             c"resources/animations/single/human/camp/sit_ground_foot_out_side",
             c"resources/animations/single/human/camp/sit_ground_foot_in_empty",
             c"resources/animations/single/human/camp/sit_ground_foot_out_empty",
-            c"resources/animations/single/human/camp/sit_ground_foot_idle_side",
             c"resources/animations/single/human/camp/sit_ground_foot_in_heavy",
             c"resources/animations/single/human/camp/sit_ground_foot_out_heavy",
         ], super::lobby_idle_on_rest_loaded_entry()),
@@ -679,9 +684,54 @@ pub fn unload_rest(ctx: &Context<'_>) {
     request(ctx.thread(), Request::Unload);
 }
 
-/// At lobby_idle.pick, use this player's selected slot for a single rest lexeme.
-/// The list and the player's inventory remain the game's.
-pub fn pick_rest(ctx: &Context<'_>, actor: Actor, clip: RestClip) -> Option<Carry> {
+/// A preview slot, valid only during the selecting hook. The native
+/// empty-hands selector has no weapon or hand targets to update.
+pub struct RestPick<'a> {
+    thread: &'a Thread,
+    entry: raw::PreviewClipEntry,
+    owner: PreviewOwner,
+}
+
+enum PreviewOwner {
+    Weapon(raw::Player, Carry),
+    EmptyHands,
+}
+
+impl RestPick<'_> {
+    pub fn carry(&self) -> Carry {
+        match self.owner {
+            PreviewOwner::Weapon(_, carry) => carry,
+            PreviewOwner::EmptyHands => Carry::Empty,
+        }
+    }
+
+    pub fn play(self, clip: RestClip) -> bool {
+        let carry = self.carry();
+        let thread = self.thread;
+        let loan = match self.owner {
+            PreviewOwner::Weapon(..) => Loan::Rest,
+            PreviewOwner::EmptyHands => Loan::Empty,
+        };
+        let lent = REST.with(thread, |state| match state {
+            Load::Ready(set) => set.get(thread).is_some_and(|clips| {
+                // SAFETY: the selector owns the slot until its taken hook.
+                // The set keeps the resource alive through the acquisition.
+                unsafe { lend(thread, self.entry, clip.select(clips, carry).0, loan) }
+            }),
+            _ => false,
+        });
+        if lent && let PreviewOwner::Weapon(player, _) = self.owner
+            && (clip != RestClip::Down || !matches!(carry, Carry::Long | Carry::Heavy))
+        {
+            // SAFETY: this selector's player is live throughout the hook.
+            // Only a two-handed stow needs staggered hand releases.
+            unsafe { give_hands(player, &Hands { ik: [HandTarget(5); 2], fingers: [FingerSet(4); 2] }) };
+        }
+        lent
+    }
+}
+
+pub fn weapon_pick<'a>(ctx: &'a Context<'_>, actor: Actor) -> Option<RestPick<'a>> {
     let thread = ctx.thread();
     let index = ctx.reg(Reg::Eax) as usize;
     // SAFETY: lobby_idle.pick, as in pick. The local player owns this preview list
@@ -710,27 +760,18 @@ pub fn pick_rest(ctx: &Context<'_>, actor: Actor, clip: RestClip) -> Option<Carr
         } else {
             Carry::Long
         };
-        let lent = REST.with(thread, |state| match state {
-            Load::Ready(set) => set.get(thread).is_some_and(|clips| lend(thread, list.at(index), clip.select(clips, carry).0, Loan::Rest)),
-            _ => false,
-        });
-        if lent && (clip != RestClip::Down || !matches!(carry, Carry::Long | Carry::Heavy)) {
-            // The entrance uses the stock switch's staggered hand releases.
-            // A replacement player may start directly in the rise, unarmed.
-            give_hands(player, &Hands { ik: [HandTarget(5); 2], fingers: [FingerSet(4); 2] });
-        }
-        lent.then_some(carry)
+        Some(RestPick { thread, entry: list.at(index), owner: PreviewOwner::Weapon(player, carry) })
     }
 }
 
 /// Frame of the requested rest clip in this player's mixing tree, before
 /// the tick. The tree can also contain the item and an outgoing preview.
-pub fn rest_frame(ctx: &Context<'_>, actor: Actor, clip: RestClip) -> Option<(Carry, u32)> {
+pub fn rest_frame(ctx: &Context<'_>, actor: Actor, clip: RestClip, carry: Carry) -> Option<u32> {
     let thread = ctx.thread();
     let wanted = REST.with(thread, |state| match state {
         Load::Ready(set) => {
             let clips = set.get(thread)?;
-            Some([Carry::Long, Carry::Heavy, Carry::Sidearm, Carry::Empty].map(|carry| (carry, clip.select(clips, carry).0.address())))
+            Some(clip.select(clips, carry).0.address())
         }
         _ => None,
     })?;
@@ -746,31 +787,24 @@ pub fn rest_frame(ctx: &Context<'_>, actor: Actor, clip: RestClip) -> Option<(Ca
             let state = states.at(at);
             let interval = state.node()?.intervals()?.at(*state.interval() as usize);
             let address = interval.clip()?.address();
-            let (carry, _) = wanted.into_iter().find(|&(_, resource)| resource == address)?;
-            Some((carry, (*state.seconds() * 30.0) as u32))
+            (address == wanted).then(|| (*state.seconds() * 30.0) as u32)
         })
     }
 }
 
 /// The unarmed player uses empty_hands::animation_expression, which
 /// chooses a slot directly instead of building a weapon preview state.
-pub fn empty_actor(ctx: &Context<'_>) -> Option<Actor> {
-    // SAFETY: EBX is the live empty_hands, whose user set at 0x29990E
-    // owns the active object for this entire selection.
-    unsafe { Some(Actor(raw::site::lobby_idle_empty_pick::hands(ctx)?.user()?.address())) }
-}
-
-pub fn pick_empty(ctx: &Context<'_>, clip: RestClip) -> bool {
-    let thread = ctx.thread();
-    // SAFETY: EDI is the slot selected by 0x29996C. Both branches at
-    // 0x299983 and 0x299996 reach empty_taken before a second selection.
-    // The set keeps the resource alive until the game takes its reference.
+pub fn empty_pick<'a>(ctx: &'a Context<'_>, actor: Actor) -> Option<RestPick<'a>> {
+    // SAFETY: EBX is the active empty_hands, the user is set at 0x29990E.
+    // EDI is its selected slot. Both branches reach empty_taken before
+    // another selection can reuse the slot.
     unsafe {
-        let Some(slot) = raw::site::lobby_idle_empty_pick::slot(ctx) else { return false };
-        REST.with(thread, |state| match state {
-            Load::Ready(set) => set.get(thread).is_some_and(|clips| lend(thread, slot, clip.select(clips, Carry::Empty).0, Loan::Empty)),
-            _ => false,
-        })
+        let hands = raw::site::lobby_idle_empty_pick::hands(ctx)?;
+        if hands.user()?.address() != actor.0 {
+            return None;
+        }
+        let entry = raw::site::lobby_idle_empty_pick::slot(ctx)?;
+        Some(RestPick { thread: ctx.thread(), entry, owner: PreviewOwner::EmptyHands })
     }
 }
 
@@ -892,7 +926,7 @@ mod tests {
         let mut state = Load::Empty;
         assert_eq!(load(&mut state, Request::Prepare), Work::Query);
         assert_eq!(load(&mut state, Request::Prepare), Work::Wait);
-        load(&mut state, Request::Finished(Some([3, 5, 7, 9, 11, 13, 15, 17, 19, 21])));
+        load(&mut state, Request::Finished(Some([3, 5, 7, 9, 11, 13, 15, 19, 21])));
         assert_eq!(load(&mut state, Request::Prepare), Work::Ready);
         let Load::Ready(clips) = &state else { panic!("no clips") };
         assert_eq!(*RestClip::Down.select(clips, Carry::Long), 3);
@@ -902,7 +936,10 @@ mod tests {
         assert_eq!(*RestClip::Up.select(clips, Carry::Sidearm), 11);
         assert_eq!(*RestClip::Down.select(clips, Carry::Empty), 13);
         assert_eq!(*RestClip::Up.select(clips, Carry::Empty), 15);
-        assert_eq!(load(&mut state, Request::Unload), Work::Release([3, 5, 7, 9, 11, 13, 15, 17, 19, 21]));
+        assert_eq!(*RestClip::Hold.select(clips, Carry::Sidearm), 5);
+        assert_eq!(*RestClip::Down.select(clips, Carry::Heavy), 19);
+        assert_eq!(*RestClip::Up.select(clips, Carry::Heavy), 21);
+        assert_eq!(load(&mut state, Request::Unload), Work::Release([3, 5, 7, 9, 11, 13, 15, 19, 21]));
         assert_eq!(load(&mut state, Request::Unload), Work::Wait);
         assert_eq!(state, Load::Empty);
     }

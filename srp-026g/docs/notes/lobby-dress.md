@@ -689,7 +689,7 @@ an item leaves the clock alone. A second copy of the same model counts
 as a change. The clock includes time spent waiting for a replacement
 player. Leaving for a match or unloading ends the idle period.
 
-At 295 seconds the client requests the ten [rest clips](../../scripts/lobby-rest/README.md)
+At 295 seconds the client requests the nine [rest clips](../../scripts/lobby-rest/README.md)
 together as managed skeleton clips. The native loader at 0x3ADAA0
 uses class 31h and the full `resources/animations/single/...` stem.
 The callback receives baked `skeleton_animation_data` (0x3B4F40). Its
@@ -726,9 +726,17 @@ Changing gear during the loop selects the appropriate rise for the new
 kit on both first picks when the gear change replaces the player.
 The rise also starts from the seated pose if the new kit has empty
 hands. A change during entry returns to the ordinary standing preview.
-The prop stays in the scene on the backpack or at the hip. The draw ends
-with the regular lobby's wrist and finger targets. Resetting both wrists
-to the item at the next pick pulled a pistol's free hand across the body.
+Two-handed items stay in the scene on the backpack. A sidearm uses
+a 60-frame descent and rise, without a separate holster action. Its
+two models leave the scene from the first rest pick through the rise.
+The renderer reads only the displayed actor and pose under the rest
+lock. It uses the same model removal and restoration as the artefact
+carry patch, including its cleanup if the actor is replaced. No engine
+calls run under the pose lock. The stance at the rise pick determines
+what should reappear, even if the player changed kits in the squat.
+The final wrist and finger targets match the regular lobby idle.
+Resetting both wrists to the item at the next pick pulled the free
+hand across the body.
 
 `SKHID_LOBBY_REST_TEST=on` uses ten seconds locally, preloading at five.
 `SKHID_LOBBY_TIMING=on` reports entry, frame of the handoff, first loop,

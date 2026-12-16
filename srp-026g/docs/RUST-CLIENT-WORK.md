@@ -8,12 +8,12 @@ Statuses distinguish implementation, host/native testing, real play and release.
 Implemented on `feat/lobby-rest-stk2` with the standing poses from #4074.
 The [lobby preview](notes/lobby-dress.md#resting-after-five-minutes-patch-282)
 uses a monotonic clock and the local character's equipment changes. The
-ten clips in `lobby-rest-stk2@5` cover an ordinary or low two-handed
+nine clips in `lobby-rest-stk2@6` cover an ordinary or low two-handed
 stance, a sidearm and empty hands. A long item follows the backpack.
-A sidearm follows the thigh. This affects no world, packet, simulation
+A sidearm disappears until the character stands again. This affects no world, packet, simulation
 or release revision.
 
-`tools/check patches-crate` passed 981 tests with 5 ignored and clean
+For @5, `tools/check patches-crate` passed 981 tests with 5 ignored and clean
 Clippy. `lobby-dress` passed 114 native assertions in Unicorn, including
 the two preview selectors, preload at 295 s, trigger at 300 s, complete
 resource sets, tracking the playing frame, gear changes, hand targets,
@@ -39,8 +39,32 @@ velocity fell from 51.7 to 18.7 mm per frame at 30 Hz. Tests cover
 both linear and angular acceleration and any second reach over the
 knees. `tools/test-patch` read back all eight changed transitions in
 local patch 108. Wine logged the stow and handoff to the loop at
-frame 100 (`srp_patches.2026-12-16_09-16-55.log`). Visual review of
-the transitions and backpack fit across outfits remains open. No release.
+frame 100 (`srp_patches.2026-12-16_09-16-55.log`).
+
+For @6, the reference backpack in the test kits sits 22–26 cm behind
+the standing chest. The mount moved from 35 to 25.5 cm and the sidearm
+now disappears for the entire rest. The two-second empty-handed descent
+peaks at 18.7 mm per frame, down from 35. The new checks require a
+single acceleration and slowdown and bound the peak speed. The first
+retime exposed a sideways knee flick at frame 35. Smoothing the donor
+knee direction before the leg solve kept the original foot targets.
+
+`tools/check patches-crate` passed 981 tests with 5 ignored and clean
+Clippy. `lobby-rest` rebuilt the 18 files, checked all four stances and
+reproduced the digest. `artefact-carry-native` passed the shared renderer
+path. `tools/test-patch` read back all nine changed splines in local
+patch 109. The previous sidearm loop in the test setup is unused.
+
+`lobby-dress` passed 112 native assertions, including both sidearm models
+leaving and returning exactly once. In Wine with the ten-second override,
+the two-handed descent switched to the loop at frame 101
+(`srp_patches.2026-12-16_09-33-41.log`). A separate local client began
+empty-handed, switched to the sidearm, then back to empty hands
+(`srp_patches.2026-12-16_09-39-08.log`). Both rises reached standing
+and each descent reached the loop. Handoffs at frames 60–63 under load
+were inside the 24-frame hold. These logs confirm playback. The final
+appearance and pack fit on other outfits still need visual review.
+No release.
 
 ## 2026-12-16 — Oxygen tank storage by item level
 

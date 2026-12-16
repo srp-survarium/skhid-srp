@@ -36,7 +36,7 @@ const PARTICLE_CLASS: u32 = 61;
 /// resources/animations/single/... stem (0x24AB47..62), as does single_animation_cook
 /// (0x3ADAE2, 0x3ADB84).
 const ANIMATION_CLASS: u32 = 0x31;
-pub(super) const REST_CLIPS: usize = 10;
+pub(super) const REST_CLIPS: usize = 9;
 /// A sound collection (sound_collection_cook: its class 102h, 0x5F4A3): a
 /// sound emitter that plays one of its items.
 pub const SOUND_COLLECTION_CLASS: u32 = 258;
@@ -257,8 +257,8 @@ impl<'t> QueryResults<'t> {
                     let loaded = r.loaded();
                     let clips = [
                         loaded.at(0).managed()?, loaded.at(1).managed()?, loaded.at(2).managed()?,
-                        loaded.at(3).managed()?, loaded.at(4).managed()?, loaded.at(5).managed()?, loaded.at(6).managed()?,
-                        loaded.at(7).managed()?, loaded.at(8).managed()?, loaded.at(9).managed()?,
+                        loaded.at(3).managed()?, loaded.at(4).managed()?, loaded.at(5).managed()?,
+                        loaded.at(6).managed()?, loaded.at(7).managed()?, loaded.at(8).managed()?,
                     ];
                     Some(clips.map(|clip| {
                         AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);

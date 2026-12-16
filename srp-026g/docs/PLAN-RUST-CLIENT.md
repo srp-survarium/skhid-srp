@@ -15,7 +15,7 @@ released. No release is authorized by this plan.
 ## Decisions and evidence
 
 - The [lobby preview](notes/lobby-dress.md#resting-after-five-minutes-patch-282)
-  owns its five-minute rest clock and ten managed animation clips. Equipment
+  owns its five-minute rest clock and nine managed animation clips. Equipment
   changes resume normal idles. This local presentation state stays out of
   matches and recordings. See the [work log](RUST-CLIENT-WORK.md) for coverage.
 

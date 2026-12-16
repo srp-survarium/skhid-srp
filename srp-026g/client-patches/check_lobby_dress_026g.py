@@ -412,8 +412,8 @@ class Lobby:
         return player
 
 
-REST = tuple(0x36000000 + 0x40000 * n for n in range(10))
-REST_IN, REST_IDLE, REST_OUT, SIDE_IN, SIDE_OUT, EMPTY_IN, EMPTY_OUT, SIDE_IDLE, HEAVY_IN, HEAVY_OUT = REST
+REST = tuple(0x36000000 + 0x40000 * n for n in range(9))
+REST_IN, REST_IDLE, REST_OUT, SIDE_IN, SIDE_OUT, EMPTY_IN, EMPTY_OUT, HEAVY_IN, HEAVY_OUT = REST
 STANDING = 0x36280000
 HELD = GEAR + 0x180000
 HELD_MODELS = (GEAR + 0x190000, GEAR + 0x191000)
@@ -555,10 +555,10 @@ def rest(data):
     out = []
     lobby = RestLobby(data)
     paths = [(b"resources/animations/single/human/camp/sit_ground_foot_" + suffix, 0x31)
-             for suffix in (b"in", b"idle", b"out", b"in_side", b"out_side", b"in_empty", b"out_empty", b"idle_side", b"in_heavy", b"out_heavy")]
+             for suffix in (b"in", b"idle", b"out", b"in_side", b"out_side", b"in_empty", b"out_empty", b"in_heavy", b"out_heavy")]
     out.append(("rest: standing before the five-second preload window",
                 lobby.at(294_999) == 0 and not lobby.rest_queries and lobby.pick() == STANDING))
-    out.append(("rest: request all ten managed animation stems together, once at 295 seconds",
+    out.append(("rest: request all nine managed animation stems together, once at 295 seconds",
                 lobby.at(295_000) == 0 and lobby.at(295_001) == 0 and [q[0] for q in lobby.rest_queries] == [paths]))
     lobby.finish_rest()
     out.append(("rest: all clip references held, no pin left, still standing just before five minutes",
@@ -601,38 +601,34 @@ def rest(data):
     out.append(("rest: a secondary weapon also asks for the rise, even when the first stays equipped",
                 lobby.at(610_550) == 1 and lobby.pick() == REST_OUT and lobby.at(615_100) == 0 and lobby.pick() == STANDING))
     lobby.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
-    out.append(("rest: unloading the lobby returns all ten references", lobby.refs() == [(1, 0)] * len(REST)))
+    out.append(("rest: unloading the lobby returns all nine references", lobby.refs() == [(1, 0)] * len(REST)))
 
     side = RestLobby(data)
     side.at(295_000)
     side.finish_rest()
-    out.append(("rest: one-handed preview uses the hip action with independent hands",
-                side.at(300_000) == 1 and side.pick(count=4) == SIDE_IN and side.hands() == [(5, 4)] * 2))
-    side.playing(SIDE_IN, 9)
-    out.append(("rest: the sidearm stays drawn until the wrist reaches the hip",
-                side.at(300_300) == 0 and not side.draw(False)))
-    side.playing(SIDE_IN, 10)
-    out.append(("rest: both models stay at the hip",
-                side.at(300_340) == 0 and not side.draw(False)))
-    side.playing(SIDE_IN, 84)
-    out.append(("rest: one-handed descent ends in the seated loop at the hip",
-                side.at(302_800) == 1 and side.pick(count=4) == SIDE_IDLE))
+    removed = [("scene_remove", model) for model in HELD_MODELS]
+    added = [("scene_add", model) for model in HELD_MODELS]
+    out.append(("rest: hide both sidearm models on entry, freeing the hands without a holster motion",
+                side.at(300_000) == 1 and side.pick(count=4) == SIDE_IN and side.hands() == [(5, 4)] * 2
+                and side.draw(True) == removed))
+    side.playing(SIDE_IN, 59)
+    out.append(("rest: both models stay out throughout the descent",
+                side.at(301_970) == 0 and not side.draw(True)))
+    side.playing(SIDE_IN, 60)
+    out.append(("rest: the sidearm stays hidden in the common seated loop",
+                side.at(302_000) == 1 and side.pick(count=4) == REST_IDLE and not side.draw(True)))
     side.view({0: TWIN_A, 7: GUN})
-    out.append(("rest: one-handed rise keeps the models in the scene",
-                side.at(303_000) == 1 and side.pick(count=4) == SIDE_OUT))
-    side.playing(SIDE_OUT, 68)
-    out.append(("rest: the hand reaches the hip before the sidearm appears",
-                side.at(305_270) == 0 and not side.draw(False)))
-    side.playing(SIDE_OUT, 69)
-    out.append(("rest: the sidearm returns in the right hand",
-                side.at(305_300) == 0 and not side.draw(False)))
-    side.playing(SIDE_OUT, 84)
-    # The draw's last cues leave one hand free and the other on its
-    # lobby locator. This pick must never snap both to the same item.
+    out.append(("rest: the sidearm stays hidden when the rise starts",
+                side.at(303_000) == 1 and side.pick(count=4) == SIDE_OUT and not side.draw(True)))
+    side.playing(SIDE_OUT, 59)
+    out.append(("rest: do not show the sidearm before the hand is back at rest",
+                side.at(304_970) == 0 and not side.draw(True)))
+    side.playing(SIDE_OUT, 60)
     word(side.cpu, HELD + 0x1A20 + 0x33C + 0x330, 3)
     word(side.cpu, HELD + 0x20F0 + 0x130C + 0x1304, 3)
-    out.append(("rest: the pistol's free hand stays free on the ordinary pick",
-                side.at(305_800) == 1 and side.pick(count=4) == STANDING and side.hands() == [(5, 4), (3, 3)]))
+    out.append(("rest: show both models once at the standing pick and leave the left hand free",
+                side.at(305_000) == 1 and side.pick(count=4) == STANDING and side.hands() == [(5, 4), (3, 3)]
+                and side.draw(False) == added and not side.draw(False)))
 
     heavy = RestLobby(data)
     heavy.at(295_000)

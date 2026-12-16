@@ -122,7 +122,7 @@ def check_phase(rig, files, phase, duration, engine):
         if style == 'heavy':
             cues = [(77, 2), (92, 2), (1, 0), (1, 0)]
         if style == 'side':
-            cues = [(1, 0), (75, 10), (1, 0), (75, 8)]
+            cues = [(1, 0), (59, 10), (1, 0), (59, 8)]
     assert events == [dict(name=name, type=2, knots=[frame], domains=[domain])
                       for name, (frame, domain) in zip(m.HANDS, cues)]
     event_check.check_events(engine, path, events, duration)
@@ -164,6 +164,15 @@ def check_transition(rig, donor, files, engine, idle, style, entrance, exit_fram
     start = (entrance - 60) * 4
     check_arms(down, start, 'in' + suffix)
     check_arms(up, 0, 'out' + suffix)
+    # The descent accelerates once and brakes once. A monotone position
+    # alone still allowed the hips to hesitate and then fall twice.
+    height = np.array([p['Hip'][1][1] for p in down[start:entrance * 4 + 1:4]])
+    speed = -np.diff(height)
+    peak = np.argmax(speed)
+    assert speed[peak] < (.020 if style in ('side', 'empty') else .026), style
+    assert np.abs(np.diff(speed)).max() < .002, style
+    assert np.diff(speed[:peak + 1]).min() > -.0001, style
+    assert np.diff(speed[peak:]).max() < .0001, style
     if style in ('long', 'heavy'):
         # The prop stays across the body until it swings upright. No
         # aimed pose between the relaxed idle and the shoulder pass.
@@ -171,27 +180,27 @@ def check_transition(rig, donor, files, engine, idle, style, entrance, exit_fram
             assert -pose['Weapon'][0][2, 2] < .51
         for pose in (down[33 * 4], up[60 * 4]):
             assert pose['Weapon'][1][2] < pose['Chest'][1][2] - .15
+        # The pack in the test kits sits 22–26 cm behind the chest.
+        # Check the resting mount in the upright character's frame.
+        offset = down[start]['Weapon'][1] - down[start]['Chest'][1]
+        assert -.27 < offset[2] < -.24 and .08 < offset[0] < .13, (style, offset)
+        mount = []
+        for pose in down[start:] + idle + up[:60 * 4 + 1]:
+            r, p = pose['Chest']
+            rot, pos = pose['Weapon']
+            mount.append(np.vstack((rot @ r.T, (pos - p) @ r.T)))
+        assert np.abs(np.array(mount) - mount[0]).max() < .004, style
     elif style == 'side':
-        # The wrist carries the prop to the hip with the left arm free.
-        for pose in down[:9 * 4 + 1] + up[75 * 4:]:
-            hand = pose['RightHand'][1]
-            assert .8 < hand[1] < 1.15 and pose['LeftHand'][1][0] < -.1
-            assert np.linalg.norm(pose['Weapon'][1] - hand) < .11
+        # No holster action on either side of the squat.
+        for pose in down[:15 * 4] + up[45 * 4:]:
+            assert pose['LeftHand'][1][0] < -.1
+            assert pose['RightHand'][1][0] > .1
     # The hands stay apart and low through the donor's backpack
     # gesture and while rising back to the relaxed standing position.
     for pose in down[start:start + 30 * 4] + up[42 * 4:60 * 4 + 1]:
         left, right = (pose[side + 'Hand'][1] for side in m.SIDES)
         assert max(left[1], right[1]) < pose['Chest'][1][1] - .15
         assert left[0] < -.12 and right[0] > .11
-    # Coordinates of the carried prop in its parent's basis must stay
-    # fixed throughout the descent, the resting loop and the rise.
-    bone = 'RightUpLeg' if style == 'side' else 'Chest'
-    mount = []
-    for pose in down[start:] + idle + up[:60 * 4 + 1]:
-        r, p = pose[bone]
-        rot, pos = pose['Weapon']
-        mount.append(np.vstack((rot @ r.T, (pos - p) @ r.T)))
-    assert np.abs(np.array(mount) - mount[0]).max() < .004, style
     for pose in down[:start + 1] + up[60 * 4:]:
         # The cubic tangent into the first step moves less than 0.1 mm.
         np.testing.assert_allclose(pose['Hip'][1], rig.stand['Hip'][1], atol=.0001)
@@ -201,8 +210,6 @@ def check_transition(rig, donor, files, engine, idle, style, entrance, exit_fram
                 tail = np.array([pose[name][i] for pose in frames[4 * end:]])
                 assert np.max(np.abs(tail - tail[0])) < 2e-6, name
     standing = clips.world_pose(m.switch(rig, donor, 'in', style)[0], rig.parents, rig.names)
-    if style == 'empty':
-        standing['Weapon'] = down[0]['Weapon']
     for end, start in [(standing, down[0]), (down[-1], idle[0]), (idle[-1], idle[0]),
                        (idle[-1], up[0]), (up[-1], standing)]:
         for name in rig.names:
@@ -221,13 +228,12 @@ def check(private, out):
     donor = private / 'lobby-rest'
     digest = m.pack(base, donor, out)
     manifest = (HERE.parents[2] / 'release/content.tsv').read_text()
-    assert f'pack\tlobby-rest-stk2@5\t{digest}\t' in manifest
+    assert f'pack\tlobby-rest-stk2@6\t{digest}\t' in manifest
     rig = m.Rig(base, donor)
     engine = event_check.engine(private / 'function-map/inputs/026g/survarium.exe')
     idle = check_phase(rig, out / 'files', 'idle', 50, engine)
-    side = check_phase(rig, out / 'files', 'idle_side', 50, engine)
-    for style, down, up in [('long', 100, 101), ('side', 84, 84), ('empty', 60, 60), ('heavy', 100, 101)]:
-        check_transition(rig, donor, out / 'files', engine, side if style == 'side' else idle, style, down, up)
+    for style, down, up in [('long', 100, 101), ('side', 60, 60), ('empty', 60, 60), ('heavy', 100, 101)]:
+        check_transition(rig, donor, out / 'files', engine, idle, style, down, up)
     print('Motion joins, momentum, the loop, hand releases, joint lengths and foot placement passed.')
 
 
