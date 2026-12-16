@@ -7,6 +7,9 @@
 //!   of the objective ([`super::objective::ObjectiveMap::carries`], the team's knowledge), never of a mode; a hurt
 //!   enemy is one hit from dying. The Cologne steal: a carrier walked past ten bots for 22 s and the first shot at him
 //!   came 11 s after the pickup.
+//! - **An invader** (Research, design 5.5): an enemy standing inside a unit not his team's (`UnitSpots::inside`, the
+//!   unit's owner on the HUD) counts `invader_bonus_m` nearer: his kill is an invader kill (10 points) and stops his
+//!   capture or neutralisation. Read off where the bot sees him, as a player sees a body in a unit's marked area.
 //! - **Hurt, as seen** ([`Wounds`]): an estimate from the bullets the team saw land, not a read of an enemy's
 //!   pools. A bot that fired at an enemy sees its own bullet hit him (a hit marker, a puff of blood) at once; its
 //!   teammates know after a callout's delay (`told_ms`). Each hit takes the weapon's nominal damage
@@ -17,6 +20,7 @@
 use super::view::{MatchView, Place};
 
 use super::know::TeamKnowledge;
+use super::unit_spots::UnitSpots;
 #[cfg(test)]
 use super::tuning::WorthTuning;
 
@@ -180,23 +184,31 @@ pub(super) struct Known {
     who: Place,
     /// How hurt the asking bot knows him ([`Wounds::hurt`]), `[0, 1]`.
     hurt: f32,
+    /// Inside a unit not his team's (Research): an invader.
+    invader: bool,
 }
 
 impl Known {
-    /// Every enemy of `mine` as the team's knowledge has him at `now`, for the bot `asker`.
+    /// Every enemy of `mine` as the team's knowledge has him at `now`, for the bot `asker`; with the match's units (`units`,
+    /// Research), whether he stands inside one his team does not own as the HUD shows them.
     pub(super) fn of_enemies(
         view: &MatchView,
         team: Option<&TeamKnowledge>,
+        units: Option<&UnitSpots>,
         (mine, asker): (u8, Place),
         now: u32,
         told_ms: u32,
     ) -> Vec<Self> {
+        let shown = view.research.as_ref().zip(units);
         view.enemies_of(mine)
             .filter(|enemy| enemy.alive)
             .map(|enemy| Self {
                 who: enemy.place,
                 hurt: team.map_or(0.0, |team| {
                     team.enemies.wounds.hurt(enemy.place, enemy.spawned, now, asker, told_ms)
+                }),
+                invader: shown.is_some_and(|(shown, units)| {
+                    shown.units.iter().enumerate().any(|(index, unit)| unit.owner != Some(enemy.team) && units.inside(index, enemy.feet))
                 }),
             })
             .collect()
@@ -211,6 +223,8 @@ pub(super) struct Worth<'a> {
     pub(super) known: &'a [Known],
     /// Worth of a fully hurt enemy, metres (`CombatTuning::wounded_bonus_m`).
     pub(super) hurt_m: f32,
+    /// Worth of an invader, metres (`CombatTuning::invader_bonus_m`).
+    pub(super) invader_m: f32,
 }
 
 /// What made the worth of a chosen enemy, the first of these that applies.
@@ -221,6 +235,8 @@ pub(super) enum Why {
     #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Actor,
     Hurt,
+    /// Inside a unit not his team's (Research).
+    Invader,
 }
 
 impl Why {
@@ -229,6 +245,7 @@ impl Why {
             Self::Threat => "objective threat (thief of the team's battery)",
             Self::Actor => "objective actor (carrier)",
             Self::Hurt => "hurt as the team saw it",
+            Self::Invader => "invader (inside a unit not his team's)",
         }
     }
 }
@@ -241,6 +258,7 @@ pub(super) struct WorthStats {
     pub(super) threat: u32,
     pub(super) actor: u32,
     pub(super) hurt: u32,
+    pub(super) invader: u32,
     /// ... of them, taken from another target held.
     pub(super) switched: u32,
     /// [FT2] Targets that would have been taken for their worth, passed over for a nearer enemy who has the bot in his
@@ -262,7 +280,7 @@ pub(super) struct WorthStats {
 impl WorthStats {
     #[cfg(test)]
     pub(super) fn total(&self) -> u32 {
-        self.threat + self.actor + self.hurt + self.held_off + self.pushes + self.glances
+        self.threat + self.actor + self.hurt + self.invader + self.held_off + self.pushes + self.glances
     }
 
     pub(super) fn count(&mut self, why: Why, switched: bool) {
@@ -270,6 +288,7 @@ impl WorthStats {
             Why::Threat => self.threat += 1,
             Why::Actor => self.actor += 1,
             Why::Hurt => self.hurt += 1,
+            Why::Invader => self.invader += 1,
         }
         self.switched += u32::from(switched);
     }
@@ -279,6 +298,7 @@ impl WorthStats {
         self.threat += other.threat;
         self.actor += other.actor;
         self.hurt += other.hurt;
+        self.invader += other.invader;
         self.switched += other.switched;
         self.held_off += other.held_off;
         self.pushes += other.pushes;
@@ -291,24 +311,33 @@ impl WorthStats {
 }
 
 impl Worth<'_> {
-    /// Why `who` is worth more than his distance: a hurt enemy as the team saw him get hurt.
+    /// Why `who` is worth more than his distance: an invader, else a hurt enemy as the team saw him get hurt.
     pub(super) fn why(&self, who: Place) -> Option<Why> {
         let _ = self.view.place(who)?;
-        (self.hurt_m > 0.0 && self.of(who) > 0.0).then_some(Why::Hurt)
+        let known = self.known.iter().find(|k| k.who == who);
+        if self.invader_m > 0.0 && known.is_some_and(|k| k.invader) {
+            return Some(Why::Invader);
+        }
+        (self.hurt_m > 0.0 && known.is_some_and(|k| k.hurt > 0.0)).then_some(Why::Hurt)
     }
 
-    /// Metres of nearness `who` counts for: his hurt.
+    /// Metres of nearness `who` counts for: his hurt, and being an invader.
     pub(super) fn of(&self, who: Place) -> f32 {
         if self.view.place(who).is_none() {
             return 0.0;
         }
-        let hurt = self.known.iter().find(|k| k.who == who).map_or(0.0, |k| k.hurt);
-        self.hurt_m * hurt
+        self.known
+            .iter()
+            .find(|k| k.who == who)
+            .map_or(0.0, |k| self.hurt_m * k.hurt + if k.invader { self.invader_m } else { 0.0 })
     }
 }
 
 /// No decision on an enemy the team has not seen or heard within this, ms (the fairness bound, [`super::fairness::UNSEEN_MS`]).
 pub(super) const SENSED_WITHIN_MS: u32 = super::fairness::UNSEEN_MS;
+
+#[cfg(test)]
+mod invader_tests;
 
 #[cfg(test)]
 mod tests {
