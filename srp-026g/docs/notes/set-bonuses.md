@@ -24,7 +24,11 @@ inferred them from config families, the English set words and, for back pieces, 
 tier), one piece a slot: of two in one slot, the Novice's field jacket with pouches
 (`stk2_novice_026_torso_v2`) and the Stalker's laced boots (`eq046_edge_boots_6`) were left out.
 
-The sets with a bonus:
+Each of the 21 sets at levels 1–6 and eight at levels 7–10 gives one bonus.
+[Equipment buffs](equipment-buffs.md) lists the bonuses and the changes to the pieces,
+including the difference between the two Hunter sets.
+
+The level 15 sets with a bonus are listed here.
 
 | Set | Pieces | Bonus (modification) |
 |---|---|---|
@@ -155,9 +159,9 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
 - A piece taken off takes the bonus with it at once (the account goes out again after every change
   of a kit).
 - **Bots**: a bot's kit in a whole set carries the bonus by the same rule
-  (`bot_skills::bot_kit_modifiers`). No bot kit of today's tables is a whole set.
-- **Pocket depth** (1170, the Heavy armour's): one function makes a kit's pockets, slots and ammo
-  bags, `loadouts::KitLayout::of_kit` (its worn items, their modifications, its skills; it adds the
+  (`bot_skills::bot_kit_modifiers`).
+- **Pocket depth** (1170) applies to Hunter at level 6 and Heavy armour at 15, among others.
+  One function makes a kit's pockets, slots and ammo bags, `loadouts::KitLayout::of_kit` (its worn items, their modifications, its skills; it adds the
   set's bonus of those same items, `loadouts::kit_block`), and every caller goes through it: a
   change of a kit, of its skills or of an item it wears (`Account`), the lobby's view of a kit and
   the site (`Account::kit_layout`), the new account's presets and the bots' kits
@@ -173,8 +177,8 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   another player's kit by patch 308), and the block it reads is the one the server sends, with the
   set's unit in it; between a move and the server's answer the exe trims by the old block, and the
   server keeps the kit to its own layout (`one-pocket-a-type.md`).
-- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14, the Pilgrim's): the block
-  carries it (`kit_block`, every path above), and the game counts a kit's containers of the block's
+- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14) applies to Animal skin,
+  OZK-UV and Pilgrim. The block carries it (`kit_block`, every path above), and the game counts a kit's containers of the block's
   float plus each worn item's, `apply_kit_parameter` of modifier 14: the lobby's `artifact_slots`
   (patch 199, `PaperDollBase.handleQuickSlots`, `ProfileSlot.artifactCount`), another player's kit
   (`fill_victory_screen_player`), the match's `inventory::setup_from_profile` (0x2FD1C3: from the

@@ -14,6 +14,10 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The lobby and server apply [Tank Pocket and Tank Depth](notes/technical-skills.md#tank-pocket-and-tank-depth-413-414)
+  using the worn tank's item level. The shared Rust calculation preserves learned
+  ranks across equipment changes. The kit and world formats are unchanged.
+
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
   time to select the same voice on each client and in replays. Playback stays local to the
   drawn body. The notice and simulation are unchanged.

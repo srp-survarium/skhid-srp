@@ -18,16 +18,13 @@ pub fn on_kit_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Tank Pocket (413) or Tank Depth (414) at the lobby's kit parameter: a kit with an oxygen tank
-/// among its worn items gets a pocket or +1 pocket size. Every kit pocket count of the game is the
+/// among its worn items gets the ranks that tank supports. Every kit pocket count of the game is the
 /// lobby's (the match takes the kit's pockets as the lobby filled them).
 pub fn on_kit_parameter(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(site) = technical::kit_parameter(ctx) else {
         return Flow::Continue;
     };
-    if !site.oxygen_tank {
-        return Flow::Continue;
-    }
-    let (pockets, size) = site.skills.tank_harness().pockets();
+    let (pockets, size) = site.skills.tank_harness().pockets(site.oxygen_tank);
     let added = match site.parameter {
         KitParameter::Pockets => pockets,
         KitParameter::PocketSize => size,

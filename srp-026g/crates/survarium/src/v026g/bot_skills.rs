@@ -554,10 +554,8 @@ pub fn wire_mods(mods: &[u32]) -> Vec<(u32, bool)> {
     mods.iter().map(|&id| (id, false)).collect()
 }
 
-/// What a player with `modifiers` (a kit's skills) carries in `kit` before
-/// being overburdened: `max_carried_weight` plus the skills' and the worn
-/// items' default modifications' `max_carried_weight` and the carry
-/// upgrades they wear (see the module).
+/// The carry limit includes the kit's `modifiers` (skills and whole-set bonus)
+/// and each worn item's default and rolled carry bonuses.
 pub fn carry_capacity(kit: &Loadout, modifiers: &[f32; MODIFIERS]) -> f32 {
     let items: f32 = kit
         .items
@@ -840,7 +838,7 @@ pub fn bot_kit_modifiers(kits: &[&Loadout], kit: usize) -> [f32; MODIFIERS] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::loadouts::{BotEquipment, BotMask, BotRole, BotTier, KitSwitches, RusherKit, bot_kits, bot_kits_in};
+    use crate::v026g::loadouts::{BotEquipment, BotMask, BotRole, BotTier, KitSwitches, RusherKit, bot_kits, bot_kits_in, kit_block};
     use crate::v026g::skills::SkillError;
 
     /// The rusher kits of `tier` the game data in use can make.
@@ -1192,10 +1190,8 @@ mod tests {
     }
 
     /// No bot kit is overburdened: every kit of every tier and role
-    /// weighs less than the capacity its skills give (the player's 30 kg and
-    /// Athlete's, 209: +2 kg a rank in the data of revisions 56 to 74, +1 kg
-    /// since revision 75, so 40 or 35 kg at its five ranks), and its skills
-    /// are those of its tier's gear level. Each kit's weight and capacity are
+    /// weighs less than the capacity its skills, set and pieces give, and
+    /// its skills are those of its tier's gear level. Weight and capacity are
     /// printed (`--nocapture`).
     #[test]
     fn no_bot_kit_is_over_its_capacity() {
@@ -1212,12 +1208,13 @@ mod tests {
                 (*tier.levels().end()).max(6),
                 "{tier} {role}"
             );
-            let modifiers = skills.modifiers_with(new);
-            // The player's and the skills' kilograms (Athlete's from the data), and at most 5 of the carry upgrades.
-            let base = item_params::player().max_carried_weight + modifiers[MAX_CARRIED_WEIGHT];
+            let skill_modifiers = skills.modifiers_with(new);
             for kit in kits {
+                // A complete set can add capacity before the items' own carry upgrades.
+                let modifiers = kit_block(&skill_modifiers, kit.items.iter().map(|item| item.dict_id));
+                let base = item_params::player().max_carried_weight + modifiers[MAX_CARRIED_WEIGHT];
                 let capacity = carry_capacity(kit, &modifiers);
-                println!("{tier} {role} new={new}: kit {:.2} kg, capacity {capacity:.2} kg (skills {base:.2})", kit.weight());
+                println!("{tier} {role} new={new}: kit {:.2} kg, capacity {capacity:.2} kg (skills and set {base:.2})", kit.weight());
                 assert!(capacity >= base, "{tier} {role}: {capacity} {base}");
                 assert!(capacity <= base + 5.0, "{tier} {role}: {capacity} {base}");
                 assert!(kit.weight() < capacity, "{tier} {role}: {} of {capacity}", kit.weight());
@@ -1327,10 +1324,12 @@ mod tests {
             let tier = equipment.tier;
             let owned = bot_kits_in(equipment, role, new, upgrades);
             let kits: Vec<&Loadout> = owned.iter().collect();
-            let modifiers = BotSkillTier::for_kits(&kits).modifiers_with(new);
+            let skills = BotSkillTier::for_kits(&kits).modifiers_with(new);
             let profile =
-                MatchProfile::from_loadouts("bot", 0, &kits, modifiers, Dictionary::shared(), 1);
+                MatchProfile::from_loadouts("bot", 0, &kits, skills, Dictionary::shared(), 1);
             for (k, kit) in kits.iter().enumerate() {
+                let modifiers = kit_block(&skills, kit.items.iter().map(|item| item.dict_id));
+                assert_eq!(profile.kits[k].modifiers, modifiers, "{tier} {role} kit {k}");
                 let capacity = carry_capacity(kit, &modifiers);
                 // The items' own movement speed (their default
                 // modifications and the upgrades they wear) and weight.

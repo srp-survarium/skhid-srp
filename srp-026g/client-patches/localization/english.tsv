@@ -4793,9 +4793,9 @@ st_srp_technical_411_description	Trap disarming speed:
 st_srp_technical_411_name	Sapper
 st_srp_technical_412_description	Hear the pin when an enemy nearby starts to throw a grenade.
 st_srp_technical_412_name	Sharp Ears
-st_srp_technical_413_description	With an oxygen tank in the kit:
+st_srp_technical_413_description	With an oxygen tank (max +1 for tanks at levels 1–6)
 st_srp_technical_413_name	Tank Pocket
-st_srp_technical_414_description	With an oxygen tank in the kit:
+st_srp_technical_414_description	With an oxygen tank (max +1 for tanks at levels 1–6)
 st_srp_technical_414_name	Tank Depth
 st_srp_technical_422_description	Pick up a live grenade near you with the use key and throw it back. Its fuse keeps running.
 st_srp_technical_422_name	Return to Sender
