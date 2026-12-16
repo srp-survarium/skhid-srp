@@ -681,7 +681,7 @@ Patches:
   a group's first ready item), unbound, one row each in the options'
   controls, ids 4Ah..59h; the game's action table moved into the
   arena (item_hotkeys_026g.asm, ITEM_HOTKEYS_TABLE_REFS) with them appended,
-  and the key binder's bindings 60h instead of 48h (ITEM_HOTKEYS_BINDER); at
+  and the key binder's bindings 66h instead of 48h (ITEM_HOTKEYS_BINDER); at
   the input builder's end (0x2421B0) a key of them that is present sets the
   quick-use bit of the first quick slot holding its item, as that slot's
   key does, before patch 78's chord. Only the input a key makes;
@@ -2770,7 +2770,13 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
                   (0x58, "st_use_next_artefact_action"),
                   (0x59, "st_use_next_medkit_action"),
                   (0x5A, "st_srp_scope_next_action"),     # patch 206's second sight switch, default Y
-                  (0x5B, "st_ptt_all_action"))            # patch 66's push-to-talk of the radio to all, default I
+                  (0x5B, "st_ptt_all_action"),            # patch 66's push-to-talk of the radio to all, default I
+                  (0x5C, "st_srp_reticle_next_action"),
+                  (0x5D, "st_srp_reticle_previous_action"),
+                  (0x5E, "st_srp_reticle_size_action"),
+                  (0x5F, "st_srp_reticle_colour_action"),
+                  (0x60, "st_srp_reticle_brighter_action"),
+                  (0x61, "st_srp_reticle_dimmer_action"))
 
 # A key per item type uses it (patch 149, README; client_patch.md section
 # 3.105; the rules: ../docs/notes/item-hotkeys.md). The game's action table (60
@@ -2778,7 +2784,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # ends where the key names' table begins (0xA74FA0), so its rows are moved:
 # `actions` (item_hotkeys_026g.asm, the arena's block item_hotkeys.data) is the
 # game's 60, sixteen more (ids 4Ah..59h, ITEM_HOTKEYS_BINDER below), patch 206's scope_next (5Ah,
-# default Y) and patch 66's ptt_all (5Bh, kind 8, default I). The four functions of the key binder that read the table by its
+# default Y) and patch 66's ptt_all (5Bh, kind 8, default I), then patch 396’s six reticle controls. The four functions of the key binder that read the table by its
 # address read `actions`: (site, its bytes, where in them the address is, the
 # row's field it names); the binder's construction compares its pointer with
 # the table's end (ITEM_HOTKEYS_TABLE_END), the other three count its bytes,
@@ -2791,7 +2797,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # is under a count.
 ITEM_HOTKEYS_TABLE = 0xA74AF0
 ITEM_HOTKEYS_GAME_ROWS = 60
-ITEM_HOTKEYS_ROWS = 78
+ITEM_HOTKEYS_ROWS = 84
 ITEM_HOTKEYS_TABLE_REFS = (
     (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
     (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]
@@ -2839,7 +2845,7 @@ def item_hotkeys_table_writes(linked):
 # 364h bytes). (site, its bytes, where in them the value is, its size, what it
 # is: "bytes" the bindings' size, "end" the game's place (the same), "object"
 # the allocation, "count" the bindings, "passes" bind_key's passes of 6.)
-ITEM_HOTKEYS_BINDINGS = 0x60
+ITEM_HOTKEYS_BINDINGS = 0x66
 ITEM_HOTKEYS_BINDER = (
     (0x1EA265, bytes.fromhex("b864030000"), 1, 4, "object"),          # the game's init: mov eax,364h / call alloc
     (0x207544, bytes.fromhex("6860030000"), 1, 4, "bytes"),            # the construction: push 360h (memset)

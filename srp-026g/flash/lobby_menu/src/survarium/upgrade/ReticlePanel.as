@@ -13,6 +13,7 @@ package survarium.upgrade
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.interfaces.IListItemRenderer;
    import scaleform.gfx.MouseEventEx;
+   import survarium.constants.ItemPlace;
    import survarium.controls.InventoryList;
    import survarium.controls.Modals;
    import survarium.data.ItemData;
@@ -27,10 +28,11 @@ package survarium.upgrade
       private static const INSET:int = 18;
       private static const INNER:int = WIDTH - 2 * INSET;
       private static const ROW:int = 105;
-      private static const KEYS:Array = ["PgUp / PgDn","End","Home","Ins / Del"];
+      private static const KEYS:Array = ["st_srp_reticle_key_pattern","st_srp_reticle_key_size","st_srp_reticle_key_colour","st_srp_reticle_key_brightness"];
 
       public var dialog:Sprite = new Sprite();
-      public var title:TextField;
+      public var shortcuts:Array = [];
+      public var buyButton:SightButton = new SightButton(INNER,46);
       public var itemName:TextField;
       public var closeButton:CloseButtonDef = new CloseButtonDef();
       public var hint:TextField;
@@ -46,7 +48,7 @@ package survarium.upgrade
       private var inventory:InventoryList;
       private var window:UpgradeWindow;
       private var previous:DataProvider;
-      private var selected:int;
+      private var selected:ItemData;
       private var scroll:Number;
       private var choice:ReticleChoice;
       private var dragStart:ReticleChoice;
@@ -59,8 +61,10 @@ package survarium.upgrade
          addChild(shield);
          addChild(dialog);
          dialog.addChild(rows);
-         title = SightButton.field(dialog,"reticleTitle",INSET,12,WIDTH - 70);
-         itemName = SightButton.field(dialog,"itemName",INSET,48,INNER);
+         itemName = SightButton.field(dialog,"itemName",INSET,12,WIDTH - 70);
+         buyButton.x = INSET;
+         buyButton.addEventListener(ButtonEvent.CLICK,onBuy);
+         dialog.addChild(buyButton);
          closeButton.setActualSize(36,36);
          closeButton.x = WIDTH - 46;
          closeButton.y = 10;
@@ -71,7 +75,7 @@ package survarium.upgrade
          {
             var slot:SightButton = new SightButton(148,56);
             slot.x = INSET + i * 152;
-            slot.y = 96;
+            slot.y = 64;
             slot.addEventListener(ButtonEvent.CLICK,onSlot);
             slot.caption.x = 48;
             slot.caption.width = 96;
@@ -85,7 +89,9 @@ package survarium.upgrade
             values[field] = SightButton.field(rows,"value" + field,INSET + 128,y0,INNER - 128);
             options[field] = [];
             var shortcut:TextField = SightButton.field(rows,"key" + field,INSET,y0 + 80,INNER);
-            SightButton.fit(shortcut,KEYS[field],0x81949F,15,"right");
+            shortcuts[field] = shortcut;
+            SightButton.fit(shortcut,"",0x91A7B2,16,"right");
+            LocalizationData.addTextField(shortcut,KEYS[field]);
          }
          slider.x = INSET;
          slider.y = ReticleChoice.BRIGHTNESS * ROW + 33;
@@ -105,7 +111,7 @@ package survarium.upgrade
          window = inventory.parent["modifierWindow"] as UpgradeWindow;
          var grid:TileListSmoothR = inventory.itemsTileList;
          previous = grid.dataProvider as DataProvider;
-         selected = grid.selectedIndex;
+         selected = previous && grid.selectedIndex >= 0 ? previous[grid.selectedIndex] as ItemData : null;
          scroll = grid.scrollPosition;
          for each(var key:String in ["player_profile","item_control","dragRegion"])
          {
@@ -131,10 +137,13 @@ package survarium.upgrade
 
       public function choose(item:ItemData) : void
       {
-         if(item === _current || !item || !item.reticle) return;
+         if(item === _current || !item) return;
+         var offer:ReticleChoice = inventory.reticleOffer(item);
+         if(!item.reticle && !offer) return;
          endBrightness();
          _current = item;
-         ExternalInterface.call("srp_inspect_reticle",item.itemId);
+         if(offer) preview(offer);
+         else ExternalInterface.call("srp_inspect_reticle",item.itemId);
          refresh();
       }
 
@@ -173,13 +182,14 @@ package survarium.upgrade
          var h:Number = MainScene.stageHeight;
          var top:Number = UpgradeWindow.columnTop(inventory);
          var right:Number = UpgradeWindow.columnRight(inventory);
-         var height:int = rows.y + 4 * ROW + 12;
+         buyButton.y = rows.y + slider.y + ROW - 31;
+         var height:int = buyButton.y + (buyButton.visible ? 58 : 10);
          dialog.graphics.clear();
          plate(0,0,WIDTH,height,0x03070A);
          plate(2,2,WIDTH - 4,height - 4,0x374850);
          plate(3,3,WIDTH - 6,height - 6,0x0F181E);
-         plate(3,3,WIDTH - 6,82,0x090F14);
-         plate(3,85,WIDTH - 6,1,0xB28D56);
+         plate(3,3,WIDTH - 6,50,0x090F14);
+         plate(3,53,WIDTH - 6,1,0xB28D56);
          dialog.scaleX = dialog.scaleY = Math.min(1,(h - top - 60) / height);
          dialog.x = Math.round(right - WIDTH * dialog.scaleX);
          dialog.y = top;
@@ -240,11 +250,13 @@ package survarium.upgrade
          grid.removeEventListener(MouseEvent.MOUSE_DOWN,pick,true);
          grid.removeEventListener(MouseEvent.CLICK,pick,true);
          grid.removeEventListener(MouseEvent.DOUBLE_CLICK,pick,true);
-         grid.dataProvider = previous;
-         grid.selectedIndex = selected;
+         _current = null;
+         inventory.resumeInventory();
+         grid.selectedIndex = selected && grid.dataProvider ? (grid.dataProvider as Array).indexOf(selected) : -1;
          grid.validateNow();
          grid.scrollPosition = scroll;
          previous = null;
+         selected = null;
          for each(var entry:Object in obscured)
          {
             entry.layer.visible = entry.visible;
@@ -263,7 +275,6 @@ package survarium.upgrade
             if(stage.focus && contains(stage.focus)) stage.focus = null;
          }
          if(parent) parent.removeChild(this);
-         _current = null;
          inventory = null;
          fitted = null;
          window = null;
@@ -292,19 +303,25 @@ package survarium.upgrade
             slot.chosen = item === _current;
             ReticlePreview.badge(slot,item.reticle,26,28,40);
          }
-         rows.y = hasSlots ? 166 : 102;
-         SightButton.fit(title,LocalizationData.getName("st_srp_reticle_title"),0xCED9DE,22,"left");
+         rows.y = hasSlots ? 134 : 70;
+         buyButton.visible = _current.descriptor == ItemPlace.SHOP;
+         if(buyButton.visible) buyButton.text = LocalizationData.getName("buy") + "   " + _current.cost;
          SightButton.fit(itemName,_current.name,0xF5D6A0,24,"left");
+         // A reply to a previous change can arrive during a drag or preview.
+         var live:ReticleChoice = buyButton.visible ? choice : _current.reticle;
+         show(dragStart ? live.choosing(ReticleChoice.BRIGHTNESS,choice.value(ReticleChoice.BRIGHTNESS)) : live);
          layout();
-         // A reply to a previous change can arrive while the slider is down.
-         show(dragStart ? _current.reticle.choosing(ReticleChoice.BRIGHTNESS,choice.value(ReticleChoice.BRIGHTNESS)) : _current.reticle);
       }
 
       private function show(value:ReticleChoice) : void
       {
          choice = value;
+         var extra:int = choice.count(ReticleChoice.PATTERN) > 8 ? 50 : 0;
+         slider.y = ReticleChoice.BRIGHTNESS * ROW + extra + 33;
          for each(var field:int in ReticleChoice.STEPPERS)
          {
+            labels[field].y = values[field].y = field * ROW + (field == ReticleChoice.PATTERN ? 0 : extra);
+            shortcuts[field].y = field * ROW + extra + 79;
             SightButton.fit(labels[field],LocalizationData.getName(ReticleChoice.labelKey(field)),0xB4C0C7,21,"left");
             SightButton.fit(values[field],choice.text(field),0xEFF3F2,22,"right");
             if(field == ReticleChoice.BRIGHTNESS) drawBrightness();
@@ -316,16 +333,16 @@ package survarium.upgrade
       {
          var buttons:Array = options[field];
          var n:int = choice.count(field);
-         var width:int = Math.floor((INNER + 4) / Math.min(n,8)) - 4;
-         var height:int = n > 8 ? 25 : 46;
+         var columns:int = n > 8 ? Math.ceil(n / 2) : n;
+         var width:int = Math.floor((INNER + 4) / columns) - 4;
+         var height:int = 46;
          if(buttons.length != n)
          {
             while(buttons.length) rows.removeChild(buttons.pop());
             for(var i:int = 0; i < n; i++)
             {
                var b:SightButton = new SightButton(width,height);
-               b.x = INSET + (i % 8) * (width + 4);
-               b.y = field * ROW + 31 + int(i / 8) * (height + 2);
+               b.x = INSET + (i % columns) * (width + 4);
                b.addEventListener(ButtonEvent.CLICK,onOption);
                rows.addChild(b);
                buttons.push(b);
@@ -340,6 +357,7 @@ package survarium.upgrade
          for(i = 0; i < n; i++)
          {
             b = buttons[i];
+            b.y = labels[field].y + 31 + int(i / columns) * (height + 4);
             b.chosen = choice.value(field) == i;
             icon = b.getChildByName("symbol") as Sprite;
             var option:ReticleChoice = choice.choosing(field,i);
@@ -413,7 +431,8 @@ package survarium.upgrade
          values[ReticleChoice.BRIGHTNESS].text = choice.text(ReticleChoice.BRIGHTNESS);
          drawBrightness();
          // Only the renderer needs intermediate values. Saving here rebuilds the inventory.
-         ExternalInterface.call("srp_inspect_brightness",_current.itemId,index);
+         if(_current.descriptor == ItemPlace.SHOP) preview(choice);
+         else ExternalInterface.call("srp_inspect_brightness",_current.itemId,index);
       }
 
       private function endBrightness(event:Event = null) : void
@@ -445,7 +464,38 @@ package survarium.upgrade
 
       private function save(next:ReticleChoice) : void
       {
-         LocalPlayerProfile.itemCall("srp_set_reticle",_current.itemId,next.value(0),next.value(1),next.value(2),next.value(3));
+         if(_current.descriptor == ItemPlace.SHOP) preview(next);
+         else send(_current.itemId,next);
+      }
+
+      private function preview(next:ReticleChoice) : void
+      {
+         choice = next;
+         ExternalInterface.call("srp_inspect_offer",_current.dictId,next.value(0),next.value(1),next.value(2),next.value(3));
+      }
+
+      private static function send(id:uint, next:ReticleChoice) : void
+      {
+         LocalPlayerProfile.itemCall("srp_set_reticle",id,next.value(0),next.value(1),next.value(2),next.value(3));
+      }
+
+      private function onBuy(e:ButtonEvent) : void
+      {
+         buy(_current);
+      }
+
+      public function buy(item:ItemData) : void
+      {
+         if(!inventory || !inventory.reticleOffer(item)) return;
+         choose(item);
+         endBrightness();
+         var chosen:ReticleChoice = choice;
+         inventory.buyForWindow(item,function(ids:Array):void
+         {
+            // The normal purchase queue resolves a guessed ID only after success
+            // and drops this call if the server refuses the purchase.
+            if(ids && ids.length) send(uint(ids[0]),chosen);
+         });
       }
    }
 }

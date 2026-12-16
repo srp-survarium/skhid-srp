@@ -12,7 +12,7 @@
 # - the inventory grid while editing, Esc and removal restoring the previous window;
 # - both fitted copy IDs for the 3D weapon, and badges without a redundant scope prefix;
 # - members out of the contract's bounds giving no panel (ReticleChoice.parse);
-# - every language's title, names and each pattern's and colour's text fitting their fields.
+# - every language's key hints, names and each pattern's and colour's text fitting their fields.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log,
 # reticle.png: the HK416's window with the panel).
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.

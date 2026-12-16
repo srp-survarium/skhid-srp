@@ -339,6 +339,10 @@ package
                 require(shown[i].name == WINDOW + "_row_" + expected[i].action_id, "row " + i + ": " + shown[i].name + ", not "
                     + expected[i].label);
             }
+            for (var reticle:int = 0x5C; reticle <= 0x61; reticle++)
+            {
+                require(body.getChildByName(WINDOW + "_row_" + reticle) != null,"reticle control " + reticle);
+            }
             // the three voice keys side by side in one column, by their reach: Talk nearby (37h), Talk on team radio
             // (47h), Talk to all (5Bh)
             var nearby:int = shown.map(function(s:*, i:int, a:Array):String { return s.name; }).indexOf(WINDOW + "_row_" + 0x37);

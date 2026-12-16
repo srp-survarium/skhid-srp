@@ -1880,7 +1880,7 @@ def test_voice(original, image, before):
 
 def test_item_hotkeys(original, image, before):
     """Check 149: a key per item type uses it (patch 149: the moved action
-    table, the key binder's 60h bindings, item_hotkeys.toml's hook at the input
+    table, the key binder's 66h bindings, item_hotkeys.toml's hook at the input
     builder's end). check_item_hotkeys_026g.py runs the binder's functions and
     the input builder on made-up objects beside the original."""
     stock = Image(original)
@@ -1902,8 +1902,8 @@ def test_item_hotkeys(original, image, before):
     expected = [changed.get(r[1], lambda r: r)(r) for r in table]
     # patch 149's sixteen; patch 206's scope_next after them, default kY (0x9FDCC8)
     # patch 66's ptt_all after it, kind 8, default kI (0x9FDD30, the lobby's inventory row's)
-    added = [row for row in P.CONTROLS_ADDED[5:] if row[0] not in (0x5A, 0x5B)]
-    scope = moved[game + len(added):]
+    added = [row for row in P.CONTROLS_ADDED[5:] if row[0] < 0x5A]
+    scope = moved[game + len(added):game + len(added) + 2]
     cstr = lambda va: image.read(va, 40).split(b"\0")[0]
     check(moved[:game] == expected and sum(a != b for a, b in zip(table, expected)) == len(changed)
           and [stock.read(va, len(key)) for va, key in ((0x9FDCA8, b"kH\0"), (0x9FDC1C, b"kF9\0"),
@@ -1914,7 +1914,16 @@ def test_item_hotkeys(original, image, before):
           and stock.read(0x9FDC70, 3) == b"kZ\0"
           and all(cstr(r[0]) == key[3:-7].encode() for r, (_, key) in zip(moved[game:], added))
           and [(cstr(r[0]), r[1], r[2], r[3], stock.read(r[4], 3)) for r in scope]
-          == [(b"scope_next", 0x5A, 5, 0, b"kY\0"), (b"ptt_all", 0x5B, 8, 0, b"kI\0")],
+          == [(b"scope_next", 0x5A, 5, 0, b"kY\0"), (b"ptt_all", 0x5B, 8, 0, b"kI\0")]
+          and [(cstr(r[0]), r[1], r[2], r[3], cstr(r[4])) for r in moved[game + len(added) + 2:]]
+          == [
+              (b"reticle_next", 0x5C, 5, 0, b"kPRIOR"),
+              (b"reticle_previous", 0x5D, 5, 0, b"kNEXT"),
+              (b"reticle_size", 0x5E, 5, 0, b"kEND"),
+              (b"reticle_colour", 0x5F, 5, 0, b"kHOME"),
+              (b"reticle_brighter", 0x60, 5, 0, b"kINSERT"),
+              (b"reticle_dimmer", 0x61, 5, 0, b"kDELETE"),
+          ],
           "the game's 60 rows (artefact's default key kH; hide_interface kF9, screenshot kF11, screenshot_no_ui "
           "kF12; ptt_nearby kind 8), then use_onyx .. use_next_medkit, 4Ah..59h, kinds 5, "
           "no toggle, no default key but use_oxygen_tank's kZ, scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, kI); each a row of "

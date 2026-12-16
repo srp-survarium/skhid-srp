@@ -13,7 +13,9 @@ With the editor open, click any owned copy in the grid to switch the model and
 controls in place. Right-click a copy for **Modification**, **Buy** or **Sell**.
 The two shortcuts appear when both fitted scopes are editable. Pattern, size and
 colour save on click. Brightness previews while dragging and saves once on release.
-All edits are free.
+All edits are free. The grid also shows a silver offer for each unlocked model
+you do not own. Click the offer to try a design on the workbench, then choose
+**Buy** and confirm the price to keep it. Switching away discards a trial.
 
 Drag with the same mouse buttons as in the weapon preview, scroll to zoom and double-click
 to reset. Esc or the X returns to the previous view. The choice follows that item to every
@@ -25,7 +27,8 @@ leaves the first one fitted. Each owned collimator shows its own mark above the 
 bottom right. The fitted slots and the floating weapon card show the corresponding marks.
 
 The owner confirmed both lobby and in-match editing on 2026-12-15. While aiming in first person,
-use these keys. A player's own binding takes priority.
+use the following defaults. All six actions are in **Settings → Controls** under the
+sight switch. The hints follow the applied bindings, including unbound actions.
 
 | Setting | Keys | Behaviour |
 |---|---|---|
@@ -34,7 +37,10 @@ use these keys. A player's own binding takes priority.
 | Colour | Home | Cycle the scope's colours |
 | Brightness | Insert / Delete | Raise / lower by one, limited to 0–10, default 6 |
 
-The ten shop collimators keep their individual lists. Built-in and magnified optics keep their
+Every shop collimator now offers all ten patterns and eight colours (red, green,
+blue, yellow, orange, cyan, magenta and white). The original lists in
+`reticles.tsv` stay first so existing defaults and saved indices keep their meaning.
+`edit.py` appends the remaining patterns and colours in a stable order. Built-in and magnified optics keep their
 original markings. The server and client use the lists in `data/srp_reticle` without hardcoded
 scope IDs. This is a local visual preference. It changes no match simulation, world or replay data.
 
@@ -158,7 +164,7 @@ its aimed model as it is.
 ```text
 data/srp_reticle {
     patterns: [ { name: "dot", model: "weapons/reticles_069/dot" }, ... ]   1..16, index 0 the default
-    sizes:    [ 1.0, 0.75, 0.5, 0.35 ]                                       1..8 scale factors, index 0 the default
+    sizes:    [ 1.0, 0.8, 0.6, 0.4 ]                                       1..8 scale factors, index 0 the default
     colours:  [ { name: "red", rgb: [1.0, 0.0, 0.0] }, ... ]                1..8, index 0 the default
 }
 ```
@@ -175,7 +181,7 @@ data/srp_reticle {
   to the emissive multiplier.
 - Index 0 of each list must look like today's reticle: the dot, or the EOTech ring, in red
   (every dot is red today). So red comes first on all ten, although 0.69d0 put green first on the
-  Docter, DeltaPoint, RSA-S and Walther; the owner can change the order in `reticles.tsv`.
+  Docter, DeltaPoint, RSA-S and Walther; changing those prefixes would remap existing choices.
 
 ### The server
 
@@ -306,9 +312,16 @@ srp_reticle = {
   predicted IDs. An account update refreshes the editor or closes it when the item
   disappears, changes kind or loses its reticle lists.
 - The editor uses the Modification column beside the inventory. It borrows the tile
-  list for owned copies and restores the previous list and selection on close. A
+  list for owned copies and silver offers and restores the previous list and selection on close. A
   fitted shortcut resolves the actual item ID, including a second copy of the same
   model. Selecting another item sends only a local preview request.
+- The first owned collimator carries `srp_reticle_offers` for unowned models in
+  the current A9. The list is omitted if none are missing. Each entry holds a model
+  ID and its default choice and lists. The shop supplies unlocked entries and
+  prices, with one tile per missing model. Eligible previews call `srp_inspect_offer`
+  with a model ID and four indices. The normal purchase queue associates the
+  chosen design with the confirmed copy and drops it on refusal. Only owned item
+  IDs reach the server's edit request.
 - Right-clicking a fitted module uses the window's normal Buy confirmation. An inventory
   row in the attachment window can also open Modification. A purchase leaves the existing
   slot intact. The miniatures reuse the editor's pattern drawing with a minimum stroke,
@@ -323,7 +336,8 @@ srp_reticle = {
   `frame_view`, drag, rotation matrix and wheel. The tick computes the same rows
   for a standalone item as it does for the held weapon. It uses a half-metre
   display for framing. The model and mark have fixed display scale and turn
-  around the model's bounding box centre. The wheel moves the camera through
+  around the model's bounding box centre. Use the complete model on the bench.
+  The aimed meshes for the RSA-S, CompM4 and PK-01 omit parts of their bodies. The wheel moves the camera through
   the room. A return request restores the previous weapon pose or inventory view.
   Closing (`srp_end_inspection`), deactivation and shutdown release the view. A late
   asset callback only fills the cache.
@@ -338,9 +352,9 @@ srp_reticle = {
   drag on release, focus loss, switching copies or closing the page.
 - The EOTech ring and XR308 are distinct patterns. XR308 has ticks at the upper dot
   and alternating marks beside the dots below. The small icon follows this layout.
-- The texts are `st_srp_reticle_title` ("Change reticle:", 0.69d0's words), `_pattern`, `_size`, `_colour`, `_brightness`,
-  `_switch`, `_preview_hint` and one key for each pattern and colour name, in the 12 languages of
-  `client-patches/localization/`.
+- The header contains the item name alone. The older title remains in the dictionaries
+  for local upgrades. Each label, pattern name, colour name, binding and shortcut
+  has a text in all 12 languages of `client-patches/localization/`.
 
 ## The drawing, as built [srp]
 
@@ -407,7 +421,10 @@ with its material appended once; the emission is set when it changes.
 
 ### In-match changes and checks
 
-The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes an unbound key down only.
+The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the six
+bound actions (5Ch through 61h). They use the game's controls and binding tables
+and have no simulation bits. Patch 212 expands the action placeholders in the editor
+and refreshes them on a binding change. Holds, releases and unrelated keys do nothing.
 It requires a live match, a connected lobby and an alive, inserted local player. The last
 aimed draw keeps the resolved scope item ID, its type and the weapon identity. The held
 weapon and scope must still match. The second model can stay present at the hip, so its aim progress is checked as well.
@@ -453,11 +470,6 @@ weapon in Attachments and Appearance. The weapon kept its angle and zoom. See
 
 Each of these is a content change once the first build is in place. Rough sizes:
 
-- **Every pattern and colour (blue too) on every collimator.** Only the `data/srp_reticle` lists in
-  the edit list change. This works because each reticle model is drawn at the optic's own reticle
-  place, and the size scale is an angle that does not depend on the optic. Size: S (an hour, plus a
-  look in the game).
-- **The PK-01VI** (2115) is one of the ten already.
 - **The magnified scopes' own reticles in other colours** (PSO-1 old and new, ACOG TA31 and TA01,
   Elcan, aperture, Leupold 3-7 and Mk4, 1P69). Their grid is a surface of their aimed model
   (`scope_aimgrid_s`, `scope_reddot_s`). Each scope would need:

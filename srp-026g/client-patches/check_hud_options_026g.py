@@ -733,7 +733,8 @@ def key_bindings(stock, ours, expect):
     actions = [int(row.split("\t")[1]) for row in rows]
     voice = actions.index(0x37) if 0x37 in actions else -1
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
-           and len(rows) == 63 and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
+           and len(rows) == 69 and actions[actions.index(0x5A) + 1:actions.index(0x5A) + 7] == list(range(0x5C, 0x62))
+           and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
            f"{len(rows)} rows (the voice keys together: {[hex(a) for a in actions[voice:voice + 3]]}), their keys "
            f"none yet, the hold rows' texts and the {len(holds)} holds, none bound, one string")

@@ -30,21 +30,37 @@ fn pivot(origin: &Affine, [x, y, z]: [f32; 3]) -> Affine {
 }
 
 #[derive(Clone, Copy)]
+enum Subject {
+    Owned { item: u32, prediction: Option<[u32; 4]> },
+    Offer { dict: u16, numbers: [u32; 4] },
+}
+
+impl Subject {
+    fn choice(self, thread: &Thread) -> Option<(u16, table::Drawn)> {
+        match self {
+            Self::Owned { item, prediction } => table::inspection(thread, item, prediction),
+            Self::Offer { dict, numbers } => Some((dict, table::offer(thread, dict, numbers)?)),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Editor {
-    item: u32,
+    subject: Subject,
     path: &'static CStr,
     origin: Affine,
     dragging: Option<table::Brightness>,
-    prediction: Option<[u32; 4]>,
 }
 
 impl Editor {
-    fn open(thread: &Thread, item: u32) -> Option<Self> {
-        let (dict, _) = table::inspection(thread, item, None)?;
+    fn open(thread: &Thread, subject: Subject) -> Option<Self> {
+        let (dict, _) = subject.choice(thread)?;
         let dict = DictId::new(dict)?;
         let module = attachments::modules(thread)?.guns().find_map(|gun| gun.fit(dict, Kind::Scope))?;
         let origin = draw::lens(&module)?.inverse()?;
-        Some(Self { item, path: module.aimed().unwrap_or(module.model()), origin, dragging: None, prediction: None })
+        // The aimed mesh omits geometry behind the first-person view on
+        // some models. The rotating workbench needs the complete body.
+        Some(Self { subject, path: module.model(), origin, dragging: None })
     }
 }
 
@@ -69,15 +85,27 @@ pub(super) fn input(call: &LobbyCall<'_>) -> bool {
         b"srp_end_inspection" => close(thread),
         b"srp_inspect_reticle" => {
             if let Some(item) = call.uint_argument(0) {
-                match Editor::open(thread, item) {
+                match Editor::open(thread, Subject::Owned { item, prediction: None }) {
                     Some(next) => EDITOR.set(thread, Some(next)),
                     None => close(thread),
                 }
             }
         }
+        b"srp_inspect_offer" => {
+            let offer = (|| {
+                let dict = u16::try_from(call.uint_argument(0)?).ok()?;
+                let numbers = [call.uint_argument(1)?, call.uint_argument(2)?, call.uint_argument(3)?, call.uint_argument(4)?];
+                Editor::open(thread, Subject::Offer { dict, numbers })
+            })();
+            match offer {
+                Some(next) => EDITOR.set(thread, Some(next)),
+                None => close(thread),
+            }
+        }
         b"srp_inspect_brightness" => {
             if let Some(editor) = EDITOR.get(thread)
-                && call.uint_argument(0) == Some(editor.item)
+                && let Subject::Owned { item, .. } = editor.subject
+                && call.uint_argument(0) == Some(item)
             {
                 let dragging = call.uint_argument(1)
                     .and_then(|n| u8::try_from(n).ok()).and_then(table::Brightness::new);
@@ -91,14 +119,21 @@ pub(super) fn input(call: &LobbyCall<'_>) -> bool {
 }
 
 pub(super) fn predict(thread: &Thread, item: u32, numbers: [u32; 4]) {
-    if let Some(editor) = EDITOR.get(thread).filter(|e| e.item == item) {
-        EDITOR.set(thread, Some(Editor { prediction: Some(numbers), dragging: None, ..editor }));
+    if let Some(mut editor) = EDITOR.get(thread)
+        && matches!(editor.subject, Subject::Owned { item: id, .. } if id == item)
+    {
+        editor.subject = Subject::Owned { item, prediction: Some(numbers) };
+        editor.dragging = None;
+        EDITOR.set(thread, Some(editor));
     }
 }
 
 pub(super) fn acknowledge(thread: &Thread) {
-    if let Some(editor) = EDITOR.get(thread) {
-        EDITOR.set(thread, Some(Editor { prediction: None, ..editor }));
+    if let Some(mut editor) = EDITOR.get(thread)
+        && let Subject::Owned { item, .. } = editor.subject
+    {
+        editor.subject = Subject::Owned { item, prediction: None };
+        EDITOR.set(thread, Some(editor));
     }
 }
 
@@ -140,7 +175,7 @@ pub fn on_body(results: QueryResults<'_>, tag: QueryTag) {
 pub fn view(camera: &LobbyCamera<'_>) {
     let thread = camera.thread();
     let Some(editor) = EDITOR.get(thread) else { return };
-    let Some((_, mut choice)) = table::inspection(thread, editor.item, editor.prediction) else {
+    let Some((_, mut choice)) = editor.subject.choice(thread) else {
         close(thread);
         return;
     };

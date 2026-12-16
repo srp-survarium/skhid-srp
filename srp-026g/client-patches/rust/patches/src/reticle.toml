@@ -6,7 +6,7 @@
 name = "reticle"
 patch = 396
 
-# Hold bindings take priority. Only unbound key presses reach the reticle.
+# Hold bindings take priority. Read only the binder's six reticle actions.
 [[hook]]
 site = "hold_keys.key"
 handler = "on_key"

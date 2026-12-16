@@ -4610,11 +4610,24 @@ st_srp_replay_title	Дивитися повтор
 st_srp_replay_waiting	Очікування: %1$s с.
 st_srp_reroll_description	Можна змінити будь-який модифікатор предмета, скільки завгодно разів. Потім оберіть один із трьох випадкових модифікаторів.
 st_srp_resolution_hint	Скільки пікселів малює гра.\n+ Вища: чіткіше зображення\n- Вища: нижча частота кадрів
+st_srp_reticle_brighter_action	Збільшити яскравість мітки
 st_srp_reticle_brightness	Яскравість
 st_srp_reticle_colour	Колір
+st_srp_reticle_colour_action	Змінити колір мітки
 st_srp_reticle_colour_blue	Синій
+st_srp_reticle_colour_cyan	Блакитний
 st_srp_reticle_colour_green	Зелений
+st_srp_reticle_colour_magenta	Пурпуровий
+st_srp_reticle_colour_orange	Помаранчевий
 st_srp_reticle_colour_red	Червоний
+st_srp_reticle_colour_white	Білий
+st_srp_reticle_colour_yellow	Жовтий
+st_srp_reticle_dimmer_action	Зменшити яскравість мітки
+st_srp_reticle_key_brightness	{RETICLE_BRIGHTER} / {RETICLE_DIMMER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Наступна мітка
 st_srp_reticle_pattern	Тип
 st_srp_reticle_pattern_cobra_cross	Хрест Кобри
 st_srp_reticle_pattern_cobra_tick	Кутик
@@ -4627,7 +4640,9 @@ st_srp_reticle_pattern_ncstar_bullseye	Мішень
 st_srp_reticle_pattern_ncstar_cross	Хрест
 st_srp_reticle_pattern_ncstar_starburst	Зірка
 st_srp_reticle_preview_hint	Тягніть для обертання   ·   Коліщатко для масштабу   ·   Подвійний клік для скидання
+st_srp_reticle_previous_action	Попередня мітка
 st_srp_reticle_size	Розмір
+st_srp_reticle_size_action	Змінити розмір мітки
 st_srp_reticle_switch	Змінити приціл під час прицілювання ({SCOPE_NEXT})
 st_srp_reticle_title	Зміни мітки:
 st_srp_rooms_all	Усі

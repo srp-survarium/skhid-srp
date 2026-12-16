@@ -31,6 +31,7 @@ package
       private static const DOT_SCOPE:int = 2150;
 
       private static const PLAIN_SCOPE:int = 2151;
+      private static const OFFER:int = 2152;
 
       // the HK416 (SecondSights rows), its scope (the DeltaPoint, with the choice) and second sight
       private static const WIDE_RIFLE:int = 2218;
@@ -66,7 +67,7 @@ package
       // the contract's names (data/srp_reticle)
       private static const ALL_PATTERNS:Array = ["dot","eotech_ring","eotech_xr308","ncstar_cross","ncstar_bullseye","ncstar_starburst","cobra_cross","cobra_tick","cobra_tick_dot","dppro_triangle"];
 
-      private static const ALL_COLOURS:Array = ["red","green","blue"];
+      private static const ALL_COLOURS:Array = ["red","green","blue","yellow","orange","cyan","magenta","white"];
 
       // the steppers (ReticleChoice.STEPPERS)
       private static const PATTERN:int = 0;
@@ -159,7 +160,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
-            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DOT_SCOPE,Category.SCOPES,"Collimator",0,0),item(PLAIN_SCOPE,Category.SCOPES,"Plain scope",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DOT_SCOPE,Category.SCOPES,"Collimator",0,0),item(PLAIN_SCOPE,Category.SCOPES,"Plain scope",0,0),item(OFFER,Category.SCOPES,"Unowned",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0)]);
             Window.addCompatibility(RIFLE,DOT_SCOPE);
             Window.addCompatibility(RIFLE,PLAIN_SCOPE);
             for each(var attachment:int in [OPTIC_A,OPTIC_B,DEVICE,GRIP])
@@ -169,7 +170,7 @@ package
             at = "the shop";
             shop = new (C("survarium.controls.GangShop"))();
             shop.registerItemDescriptor(descriptor);
-            shop.setupShopItems([RIFLE,ARMOUR,DOT_SCOPE,PLAIN_SCOPE,WIDE_RIFLE,OPTIC_A,OPTIC_B,DEVICE,GRIP].map(function(dictId:int, i:int, a:Array):Object
+            shop.setupShopItems([RIFLE,ARMOUR,DOT_SCOPE,PLAIN_SCOPE,OFFER,WIDE_RIFLE,OPTIC_A,OPTIC_B,DEVICE,GRIP].map(function(dictId:int, i:int, a:Array):Object
             {
                return {dictId:dictId,faction_id:0,level:0,cost:100,condition_or_stack:10000};
             }));
@@ -261,6 +262,10 @@ package
             {
                raw.srp_second_item = OPTIC_B_ID;
             }
+            if(pair[0] == DOT_ID)
+            {
+               raw.srp_reticle_offers = [{dictId:OFFER,pattern:0,size:0,colour:0,brightness:6,patterns:ALL_PATTERNS,sizes:4,colours:ALL_COLOURS}];
+            }
             list.push(raw);
          }
          inventory.setupInventoryData(list);
@@ -330,6 +335,7 @@ package
                case 2:
                   expectPanel("unattached item",["dot","1/4","red","6"]);
                   checkPlace(DOT_ID);
+                  checkOffer();
                   external().calls = [];
                   pickTile(OTHER_B_ID,true);
                   pickTile(DOT_ID);
@@ -480,6 +486,50 @@ package
          return ["srp_set_reticle",scope,pattern,size,colour,brightness].join(" ");
       }
 
+      private function checkOffer() : void
+      {
+         var grid:* = inventory.itemsTileList;
+         var tile:* = grid.getRendererAt(4);
+         require(tile && tile.data.dictId == OFFER && tile.data.cost == 100,"only the unowned silver offer follows the copies");
+         external().calls = [];
+         tile.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true));
+         var p:* = panel();
+         require(p.current === tile.data && p.buyButton.visible && p.buyButton.caption.text.indexOf("100") >= 0,"shop preview and price");
+         require(p.options[0].length == 10 && p.options[2].length == 8 && p.options[0][5].y > p.options[0][4].y,"two pattern rows, eight colours");
+         pick(COLOUR,7);
+         pick(PATTERN,9);
+         expectCalls("shop edits preview locally",["srp_inspect_offer " + OFFER + " 0 0 0 6","srp_inspect_offer " + OFFER + " 0 0 7 6","srp_inspect_offer " + OFFER + " 9 0 7 6"]);
+         var menu:* = C("survarium.controls.SrvContextMenu");
+         var mouse:* = new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK);
+         mouse.buttonIdx = 1;
+         tile.dispatchEvent(mouse);
+         var options:* = menu.visisble ? menu.getInstance().contextList.list.dataProvider : null;
+         require(options && options.length == 1 && options[0].name == "Buy","offer has only Buy");
+         var buy:Object = options[0];
+         menu.hide();
+         var purchase:Array;
+         domain.getDefinition("survarium.controls.GangShop").buyFunction = function(...args):Boolean
+         {
+            purchase = args;
+            return true;
+         };
+         external().calls = [];
+         buy.click_function();
+         require(purchase && purchase[2] == OFFER && purchase[6] == 100,"offer uses shop confirmation and silver price");
+         expectCalls("no edit before purchase",[]);
+         purchase[10]([99]);
+         expectCalls("the new ID receives the previewed choice",[call(99,9,0,7,6)]);
+         pickTile(DOT_ID);
+         require(!p.buyButton.visible,"return to a copy");
+         var bound:Object = text("english");
+         bound.st_srp_reticle_key_pattern = "F / E";
+         bound.st_srp_reticle_key_brightness = "M / unbound";
+         var loc:* = C("survarium.data.LocalizationData");
+         loc.setData(bound);
+         require(p.shortcuts[0].text == "F / E" && p.shortcuts[3].text == "M / unbound","rebinding refreshes the open editor");
+         loc.setData(text("english"));
+      }
+
       private function pickTile(id:int, menuClick:Boolean = false) : void
       {
          var grid:* = inventory.itemsTileList;
@@ -529,7 +579,7 @@ package
             require(p.values[i].text == wanted[i],what + ": value " + i + " is " + p.values[i].text);
             if(i < 3) require(p.options[i].length == p.current.reticle.count(i),what + ": choices " + i);
          }
-         require(p.title.text == data.st_srp_reticle_title && p.labels[0].text == data.st_srp_reticle_pattern && p.labels[1].text == data.st_srp_reticle_size && p.labels[2].text == data.st_srp_reticle_colour && p.labels[3].text == data.st_srp_reticle_brightness,what + ": the title and the names are the dictionary's");
+         require(p.dialog.getChildByName("reticleTitle") == null && p.labels[0].text == data.st_srp_reticle_pattern && p.labels[1].text == data.st_srp_reticle_size && p.labels[2].text == data.st_srp_reticle_colour && p.labels[3].text == data.st_srp_reticle_brightness,what + ": the names are the dictionary's");
       }
 
       private function external() : Object
@@ -703,7 +753,7 @@ package
          editor.dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK,true,false,120,160));
          expectCalls("wheel and reset do not edit the item",["srp_inspect_reset"]);
          var grid:* = inventory.itemsTileList;
-         require(grid.dataProvider.length == 4 && grid.dataProvider[grid.selectedIndex].itemId == id,"picker selects this copy");
+         require(grid.dataProvider.length == 5 && grid.dataProvider[grid.selectedIndex].itemId == id,"picker selects this copy");
          for(var row:int = 0; row < 4; row++)
          {
             var label:Rectangle = editor.labels[row].getBounds(lobby);
@@ -732,7 +782,7 @@ package
          editSlot(window.camoSlot);
          var p:* = panel();
          require(p.visible,name + ": the steppers shown");
-         fits(name,"title",p.title);
+         for each(var shortcut:TextField in p.shortcuts) fits(name,"shortcut",shortcut);
          fits(name,"preview controls",p.hint);
          for(var i:int = 0; i < 4; i++)
          {

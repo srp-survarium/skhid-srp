@@ -61,7 +61,17 @@ package survarium.upgrade
 
       public static function swatch(choice:ReticleChoice) : uint
       {
-         return choice.colourName == "green" ? 0x71FF57 : (choice.colourName == "blue" ? 0x55A5FF : 0xFF5047);
+         switch(choice.colourName)
+         {
+            case "green": return 0x71FF57;
+            case "blue": return 0x55A5FF;
+            case "yellow": return 0xFFEC4B;
+            case "orange": return 0xFF9438;
+            case "cyan": return 0x42F5FF;
+            case "magenta": return 0xFF57F2;
+            case "white": return 0xFFFFFF;
+         }
+         return 0xFF5047;
       }
 
       public function show(choice:ReticleChoice, compact:Boolean = false) : void

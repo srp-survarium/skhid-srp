@@ -389,7 +389,7 @@ def main():
     run.time(S.T + 500, 50_500)
     run.draw(weapon, S.WORLD, S.BONES)
     run.query()
-    report(not run.queries and run.key(0xC7) is None, "switched at the hip: no reticle or input")
+    report(not run.queries and run.key(0xC7, action=0x5F) is None, "switched at the hip: no reticle or input")
     run.put_floats(weapon + 0x5FC, [1.0])
     run.draw(weapon, S.WORLD, S.BONES)
     run.query()
@@ -399,25 +399,26 @@ def main():
     report(any(c[0] == "set" and c[-1] == (0.0, 20.0, 0.0, 1.0) for c in run.calls)
            and any(inst == instance and op == "add" for op, inst, _ in run.rendered),
            "the owned second sight's green dot added")
-    report(all(run.key(0xC7, kind=k) is None for k in (2, 3)) and run.key(0xC7, action=2) is None,
-           "up, hold and a bound key leave the choice alone")
+    report(all(run.key(0xC7, kind=k, action=0x5F) is None for k in (2, 3))
+           and run.key(0xC7, action=2) is None and run.key(0xC7) is None,
+           "up, hold, unbound and unrelated actions leave the choice alone")
     run.u32(client, 0x9FF344)
-    report(run.key(0xC7) is None, "no edits in a replay")
+    report(run.key(0xC7, action=0x5F) is None, "no edits in a replay")
     run.u32(client, 0x9FFB14)
     run.u32(run.player + 0x128, 0)
-    report(run.key(0xC7) is None, "no edits after switching away")
+    report(run.key(0xC7, action=0x5F) is None, "no edits after switching away")
     run.u32(run.player + 0x128, weapon)
-    for code, choice in [(0xC9, (1, 1, 1, 6)), (0xCF, (1, 2, 1, 6)), (0xC7, (1, 2, 0, 6)),
-                         (0xD2, (1, 2, 0, 7)), (0xD3, (1, 2, 0, 6)), (0xD1, (0, 2, 0, 6))]:
-        request = run.key(code)
+    for action, choice in [(0x5C, (1, 1, 1, 6)), (0x5E, (1, 2, 1, 6)), (0x5F, (1, 2, 0, 6)),
+                         (0x60, (1, 2, 0, 7)), (0x61, (1, 2, 0, 6)), (0x5D, (0, 2, 0, 6))]:
+        request = run.key(0x3F, action=action)  # rebound to F5
         report(request == (lobby, 2, SCOPE_ITEM, SCOPE_ITEM, *choice, 0x52000000),
-               f"key {code:#x} sends this scope's latest choice {choice}, even during loading ({request})")
+               f"action {action:#x} on F5 sends this scope's latest choice {choice}, even during loading ({request})")
         run.draw(weapon, S.WORLD, S.BONES)
     report(any(c[0] == "set" and c[-1] == (20.0, 0.0, 0.0, 1.0) for c in run.calls),
            "the updated red dot appears without an inventory echo")
     run.emu.mem_write(gun + 0x114, bytes([0]))
     run.draw(weapon, S.WORLD, S.BONES)
-    report(run.key(0xC7) is None and any(op == "remove" and inst == instance for op, inst, _ in run.rendered),
+    report(run.key(0xC7, action=0x5F) is None and any(op == "remove" and inst == instance for op, inst, _ in run.rendered),
            "out of first person: the reticle and its input leave")
 
     made = fitted(original, (AK, EOTECH, 0, 0))

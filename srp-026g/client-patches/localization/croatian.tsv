@@ -4610,11 +4610,24 @@ st_srp_replay_title	Gledaj snimku
 st_srp_replay_waiting	Čekanje: %1$s s.
 st_srp_reroll_description	Možete mijenjati bilo koji modifikator predmeta, neograničen broj puta. Zatim birate jedan od tri nasumična modifikatora.
 st_srp_resolution_hint	Koliko piksela igra crta.\n+ Veća: oštrija slika\n- Veća: manje slika u sekundi
+st_srp_reticle_brighter_action	Pojačaj svjetlinu končanice
 st_srp_reticle_brightness	Svjetlina
 st_srp_reticle_colour	Boja
+st_srp_reticle_colour_action	Promijeni boju končanice
 st_srp_reticle_colour_blue	Plava
+st_srp_reticle_colour_cyan	Tirkizna
 st_srp_reticle_colour_green	Zelena
+st_srp_reticle_colour_magenta	Purpurna
+st_srp_reticle_colour_orange	Narančasta
 st_srp_reticle_colour_red	Crvena
+st_srp_reticle_colour_white	Bijela
+st_srp_reticle_colour_yellow	Žuta
+st_srp_reticle_dimmer_action	Smanji svjetlinu končanice
+st_srp_reticle_key_brightness	{RETICLE_BRIGHTER} / {RETICLE_DIMMER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Sljedeća končanica
 st_srp_reticle_pattern	Vrsta
 st_srp_reticle_pattern_cobra_cross	Cobra križ
 st_srp_reticle_pattern_cobra_tick	Ševron
@@ -4627,7 +4640,9 @@ st_srp_reticle_pattern_ncstar_bullseye	Meta
 st_srp_reticle_pattern_ncstar_cross	Križ
 st_srp_reticle_pattern_ncstar_starburst	Zvijezda
 st_srp_reticle_preview_hint	Povucite za okretanje   ·   Kotačić za zumiranje   ·   Dvoklik za početni prikaz
+st_srp_reticle_previous_action	Prethodna končanica
 st_srp_reticle_size	Veličina
+st_srp_reticle_size_action	Promijeni veličinu končanice
 st_srp_reticle_switch	Promijeni ciljnik tijekom ciljanja ({SCOPE_NEXT})
 st_srp_reticle_title	Promjena končanice:
 st_srp_rooms_all	Svi

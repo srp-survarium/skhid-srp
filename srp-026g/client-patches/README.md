@@ -7858,10 +7858,10 @@ computes. The game's action table ends where the key names begin, so `item_hotke
 (block item_hotkeys.data) is the table again, the game's 60 rows (with the rows other patches change:
 artefact's default H, patch 78's; hide_interface, screenshot and screenshot_no_ui, patch 152's;
 ptt_nearby, patch 66's) and the sixteen (ids 4Ah..59h); `ITEM_HOTKEYS_TABLE_REFS` / `_END` / `_COUNTS` repoint the key
-binder's four readers of it. The binder's bindings (one per action id) grow from 48h to 60h:
+binder's four readers of it. The binder's bindings (one per action id) grow from 48h to 66h.
 `ITEM_HOTKEYS_BINDER` makes its allocation, construction, get_binded_action, bind_key's pass and
-the save's loop 60h, and moves its game pointer (+360h) after them. The rows are patch 62's
-`controls` (62 rows with patch 206's scope_next). `check_item_hotkeys_026g.py` runs the binder's functions and the whole input
+the save's loop 66h, and moves its game pointer (+360h) after them. The rows are patch 62's
+`controls` (69 rows including scope_next, ptt_all and the six reticle controls at 5Ch..61h). `check_item_hotkeys_026g.py` runs the binder's functions and the whole input
 builder in both exes (needs Unicorn); `docs/notes/client_patch.md` 3.105.
 
 ## The sync log (patch 210, unreleased)
@@ -7887,7 +7887,7 @@ keys out ("Press Y while aiming", "press F9"), right only for the default keys.
 - **`{NAME}` is the key of the action NAME.** `EXPAND_TEXT_NAMES` makes the jne at 0x1FF037 a jmp:
   every name goes to the path of an unknown one (0x1FF0AB), where the lohook
   `text_translator.expand_name` (`key_prompts.rs`, `vostok/key_text.rs`) finds the action of that
-  name (ASCII case aside) among the key binder's bindings (game+5344h, patch 149's 60h, each its
+  name (ASCII case aside) among the key binder's bindings (game+5344h, patch 149's table extended to 66h, each its
   action table row), takes its first key, else its second, names it as the game's Settings do
   (game_options 0x201CF0, the stock USE): the first row of the key names' table (0xA74FA0) with
   its code, that row's name translated ("kE" -> "E", "mouse1" -> "LMB", "kSPACE" -> "Leertaste"),

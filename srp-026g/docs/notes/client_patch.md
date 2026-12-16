@@ -6667,7 +6667,14 @@ with the lobby movie (menu+690h → +108h → +4):
 
 The three values live in rooms of the handler's frame that never move. Each one is released after
 the set with `engine_gfx_object_release` (0x78E610, slot +8, `ret 8`), as the game releases its
-own.
+own. The first owned collimator also gets an array named `srp_reticle_offers` when A9 has unowned
+models. Its entries are the same default choices and lists plus a `dictId`. Each uses the
+same GFx lifetime. The shop decides which of those entries have a current silver offer.
+
+**Controls.** The action table adds IDs 5Ch through 61h next to the switch in Settings.
+Patch 149's binder grows to 66h entries, keeping its loops over six bindings at a time.
+Patch 212 expands the editor's shortcut labels from the applied bindings. The input hook
+consumes the binding result for local cosmetics only. It adds no bits to the match input.
 
 **The call: `srp_set_reticle(item, pattern, size, colour, brightness)`** at `lobby.callback`
 (3.111's site). It runs at order 6, after patch 207. Each handles its own method. The arguments are read as 3.111 reads them. The request is sent through

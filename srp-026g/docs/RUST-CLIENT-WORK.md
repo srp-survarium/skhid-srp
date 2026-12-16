@@ -54,6 +54,35 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Silver offers and reticle controls (#2760)
+
+- Patch 396 reads the six configured actions at the existing input hook.
+  Controls has 69 rows, the binder 102 slots and the action table 84 rows.
+  Patch 212 supplies the live key names. The editor uses the item name alone
+  as its heading. Ten patterns and eight swatches on each of ten items keep
+  the earlier lists as prefixes. There is no new wire field or schema.
+- The first owned collimator carries the unowned A9 defaults for the movie
+  to match with unlocked silver offers. The preview has distinct owned and
+  shop subjects. The purchase queue applies the selected choice on success.
+  The workbench requests the full model. In pack @53 the RSA-S body has
+  913 vertices, the first-person body 512. CompM4 and PK-01 also have
+  reduced first-person bodies.
+- Passed individual checks for `item-hotkeys`, `key-prompts`, `hold-keys`,
+  `hud-options`, `keys-window`, `reticle`, `reticle-table`, `reticle-steppers`,
+  `patches-crate` (966 passed, 5 ignored, Clippy clean), `scope-reticles`,
+  `content-edit`, `localization`, `localization-harness`, `inventory-menu`,
+  `lobby-prediction`, `weapon-kit` and `lobby-reroll`. Ruffle checked the
+  open panel on rebinding, silver preview without saving, the price and
+  assigning the choice to the returned item ID. At 1280×720 some long
+  labels on the keyboard itself still clip. The complete rows are below it.
+  Unicorn checked all six actions reassigned to F5 one at a time.
+- The ignored lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors`
+  passed alone on `private/local-clients-reticle-panel/content-palette-109/server-game-data.db`.
+  The fullscreen setup has test revision 108 (`survarium_skhid.palette.exe`,
+  dictionaries and server data) plus patch 109 for the two menus. The
+  expanded picker and bindings have automated coverage only. Native testing
+  is pending while another desktop game is running. No release.
+
 ## 2026-12-16 — One workbench camera and local brightness preview (#2760)
 
 - Patch 45 now prepares both subjects with the same camera request, framing,

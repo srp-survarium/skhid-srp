@@ -14,7 +14,7 @@ In the config, `patterns`, `sizes` and `colours` are indexed tables, as is each 
 is a static model of pack weapon-modules (resource-porter's port-modules, RETICLE_PATTERNS), drawn
 by the exe at the optic's `aim` place. The sizes are 0.69d0's `ncstar_4_dot_04` .. `_01` quads'
 widths as ratios to `dot_04` (2.32, 1.86, 1.40 and 0.92 mm: 1, 0.80, 0.60, 0.40), the same scale for
-every pattern. The colours are 0.69d0's `reticle_colors`.
+every pattern. Each list keeps its previous indices, then adds the remaining options.
 """
 import json
 import re
@@ -24,14 +24,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / 'content-edit' / 'scope-reticles-1.json'
 MODELS = 'weapons/reticles_069'
-PATTERNS = {'dot', 'eotech_ring', 'eotech_xr308', 'ncstar_cross', 'ncstar_bullseye', 'ncstar_starburst',
-            'cobra_cross', 'cobra_tick', 'cobra_tick_dot', 'dppro_triangle'}
-COLOURS = {'red': [1.0, 0.0, 0.0], 'green': [0.0, 1.0, 0.0], 'blue': [0.0, 0.0, 1.0]}
+ORDER = ('dot', 'eotech_ring', 'eotech_xr308', 'ncstar_cross', 'ncstar_bullseye', 'ncstar_starburst',
+         'cobra_cross', 'cobra_tick', 'cobra_tick_dot', 'dppro_triangle')
+PATTERNS = set(ORDER)
+COLOURS = {
+    'red': [1.0, 0.0, 0.0], 'green': [0.0, 1.0, 0.0], 'blue': [0.0, 0.0, 1.0],
+    'yellow': [1.0, 1.0, 0.0], 'orange': [1.0, 0.22, 0.0], 'cyan': [0.0, 1.0, 1.0],
+    'magenta': [1.0, 0.0, 1.0], 'white': [1.0, 1.0, 1.0],
+}
 SIZES = [1.0, 0.8, 0.6, 0.4]
 NAME = re.compile(r'[a-z0-9_]{1,23}')
 ABOUT = ("The ten collimator scope items' reticle lists, data/srp_reticle {patterns, sizes, colours} "
          "(docs/notes/reticle-choice.md), from scripts/scope-reticles/reticles.tsv (made by edit.py): "
-         "0.69d0's possible_reticles and reticle_colors of each optic, its dot's four sizes the size list.")
+         "Ten patterns and eight colours with the original choices first, and four sizes.")
 
 
 def rows():
@@ -46,6 +51,11 @@ def rows():
             assert NAME.fullmatch(name), f'{item}: {name!r} is no name ([a-z0-9_], at most 23 bytes)'
         assert set(patterns) <= PATTERNS and len(set(patterns)) == len(patterns) <= 16, (item, patterns)
         assert set(colours) <= set(COLOURS) and len(set(colours)) == len(colours) <= 8, (item, colours)
+        # The saved choice is a pair of indices. Keep each model's original
+        # prefix (including its default) and append the remaining names once.
+        patterns += [p for p in ORDER if p not in patterns]
+        colours += [c for c in COLOURS if c not in colours]
+        assert len(patterns) == len(PATTERNS) <= 16 and len(colours) == len(COLOURS) <= 8
         out.append((int(dict_id), item, patterns, colours))
     assert len({r[0] for r in out}) == len(out), 'a scope twice'
     return out

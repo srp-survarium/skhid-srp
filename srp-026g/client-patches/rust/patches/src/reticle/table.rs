@@ -471,51 +471,81 @@ pub fn on_inventory_item(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let found = TABLE.with(ctx.thread(), |table| {
         let held = *table.item(item).filter(|held| held.dict == object.dict())?;
-        Some((held, *table.lists(held.dict)?))
+        Some((held, *table.lists(held.dict)?, table.items.as_slice().first()?.item == item))
     });
-    if let Some((held, lists)) = found {
-        let mut patterns = [c""; MAX_PATTERNS];
-        for (place, pattern) in patterns.iter_mut().zip(lists.patterns.as_slice()) {
-            *place = pattern.name.as_c_str();
-        }
-        let mut colours = [c""; MAX_COLOURS];
-        for (place, colour) in colours.iter_mut().zip(lists.colours.as_slice()) {
-            *place = colour.name.as_c_str();
-        }
-        let member = ReticleMember {
-            pattern: u32::from(held.choice.pattern),
-            size: u32::from(held.choice.size),
-            colour: u32::from(held.choice.colour),
-            brightness: u32::from(held.choice.brightness.get()),
-            patterns: &patterns[..lists.patterns.len],
-            sizes: lists.sizes.len as u32,
-            colours: &colours[..lists.colours.len],
-        };
-        if !object.give_reticle(&member) {
+    if let Some((held, lists, first)) = found {
+        if !lists.with_member(held.choice, |member| object.give_reticle(member)) {
             log::refusal(ctx.thread(), &[Piece::Text("reticle: scope item "), Piece::Dec(item),
                                          Piece::Text("'s srp_reticle not set (no AS3 object)")]);
+        }
+        if first {
+            give_offers(ctx.thread(), &object);
         }
     }
     Flow::Continue
 }
 
-/// The player's key handler after hold bindings. Leave all gameplay
-/// actions, holds and releases to their existing handlers. These keys
-/// never add an action to the input history or the world.
+/// Deliver each unowned model once per inventory. The movie intersects these
+/// with its unlocked silver offers. Never hold the game lock across GFx calls.
+fn give_offers(thread: &Thread, object: &InventoryItemObject<'_>) {
+    let mut offers = None;
+    for i in 0..MAX_SCOPES {
+        let Some((lists, owned)) = TABLE.with(thread, |table| {
+            let lists = table.lists.as_slice().get(i)?;
+            Some((*lists, table.items.as_slice().iter().any(|item| item.dict == lists.dict)))
+        }) else { break };
+        if owned {
+            continue;
+        }
+        if offers.is_none() {
+            offers = object.offers();
+        }
+        let Some(array) = offers.as_mut() else { break };
+        if !lists.with_member(Choice::DEFAULT, |member| array.add(lists.dict, member)) {
+            break;
+        }
+    }
+}
+
+impl Lists {
+    fn with_member(&self, choice: Choice, send: impl FnOnce(&ReticleMember<'_>) -> bool) -> bool {
+        let mut patterns = [c""; MAX_PATTERNS];
+        for (place, pattern) in patterns.iter_mut().zip(self.patterns.as_slice()) {
+            *place = pattern.name.as_c_str();
+        }
+        let mut colours = [c""; MAX_COLOURS];
+        for (place, colour) in colours.iter_mut().zip(self.colours.as_slice()) {
+            *place = colour.name.as_c_str();
+        }
+        let member = ReticleMember {
+            pattern: u32::from(choice.pattern),
+            size: u32::from(choice.size),
+            colour: u32::from(choice.colour),
+            brightness: u32::from(choice.brightness.get()),
+            patterns: &patterns[..self.patterns.len],
+            sizes: self.sizes.len as u32,
+            colours: &colours[..self.colours.len],
+        };
+        send(&member)
+    }
+}
+
+/// Only a press of a bound reticle action while aiming edits a preference.
+/// Hold bindings run first. The six actions have no world input bits.
 pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    use crate::vostok::{Action, Dik, KeyAction, KeyboardAction, LobbyInventory};
+    use crate::vostok::{Action, KeyAction, KeyboardAction, LobbyInventory};
 
     let Some(mut key) = KeyAction::at(ctx) else { return Flow::Continue };
-    if key.kind() != KeyboardAction::Down || key.action() != Action::NONE {
+    if key.kind() != KeyboardAction::Down {
         return Flow::Continue;
     }
-    let step = match key.keyboard_key() {
-        Some(Dik::PAGE_UP) => Step::Next,
-        Some(Dik::PAGE_DOWN) => Step::Previous,
-        Some(Dik::END) => Step::Size,
-        Some(Dik::HOME) => Step::Colour,
-        Some(Dik::INSERT) => Step::Brighter,
-        Some(Dik::DELETE) => Step::Dimmer,
+    let step = match key.action() {
+        Action::RETICLE_NEXT => Step::Next,
+        Action::RETICLE_PREVIOUS => Step::Previous,
+        Action::RETICLE_SIZE => Step::Size,
+        Action::RETICLE_COLOUR => Step::Colour,
+        Action::RETICLE_BRIGHTER => Step::Brighter,
+        Action::RETICLE_DIMMER => Step::Dimmer,
         _ => return Flow::Continue,
     };
     if let Some((inventory, weapon)) = LobbyInventory::during_play(key.handler())
@@ -527,7 +557,15 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The preview can only use an actual owned item and its validated choices.
+/// A shop preview has no inventory ID. Only a choice from this model's lists can be drawn.
+pub(super) fn offer(thread: &Thread, dict: u16, numbers: [u32; 4]) -> Option<Drawn> {
+    TABLE.with(thread, |table| {
+        let lists = table.lists(dict)?;
+        Choice::of(lists, numbers)?.drawn(lists)
+    })
+}
+
+/// An owned preview uses the item's validated choices.
 pub(super) fn inspection(thread: &Thread, item: u32, prediction: Option<[u32; 4]>) -> Option<(u16, Drawn)> {
     TABLE.with(thread, |table| {
         let held = table.item(item)?;

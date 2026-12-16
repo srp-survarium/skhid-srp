@@ -3,6 +3,7 @@
 # its colours (index 0 the default; red first on every scope, so nobody's dot changes until they choose: 0.69d0 had green first on the Docter, DeltaPoint, RSA-S and Walther), otherwise in 0.69d0's order (gameplay/game.options: possible_reticles,
 # reticle_colors; its dot's four sizes are the size list, the same for every scope). edit.py makes
 # ../content-edit/scope-reticles-1.json of it.
+# The rows set the stable prefixes. edit.py appends the remaining patterns and colours.
 # dict	item	patterns	colours
 2108	shop_scope_cobra_ekp_8	dot,cobra_cross,cobra_tick,cobra_tick_dot	red,green
 2109	shop_scope_eotech_552	eotech_ring,eotech_xr308,dot	red,green

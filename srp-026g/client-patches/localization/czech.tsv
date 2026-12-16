@@ -4610,11 +4610,24 @@ st_srp_replay_title	Přehrát záznam
 st_srp_replay_waiting	Čekání: %1$s s.
 st_srp_reroll_description	Kterýkoli bonus předmětu můžeš změnit, kolikrát chceš. Potom si vybereš jeden ze tří náhodných bonusů.
 st_srp_resolution_hint	Kolik pixelů hra vykresluje.\n+ Vyšší: ostřejší obraz\n- Vyšší: méně snímků za sekundu
+st_srp_reticle_brighter_action	Zvýšit jas obrazce
 st_srp_reticle_brightness	Jas
 st_srp_reticle_colour	Barva
+st_srp_reticle_colour_action	Změnit barvu obrazce
 st_srp_reticle_colour_blue	Modrá
+st_srp_reticle_colour_cyan	Azurová
 st_srp_reticle_colour_green	Zelená
+st_srp_reticle_colour_magenta	Purpurová
+st_srp_reticle_colour_orange	Oranžová
 st_srp_reticle_colour_red	Červená
+st_srp_reticle_colour_white	Bílá
+st_srp_reticle_colour_yellow	Žlutá
+st_srp_reticle_dimmer_action	Snížit jas obrazce
+st_srp_reticle_key_brightness	{RETICLE_BRIGHTER} / {RETICLE_DIMMER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Další obrazec
 st_srp_reticle_pattern	Typ
 st_srp_reticle_pattern_cobra_cross	Kříž Kobra
 st_srp_reticle_pattern_cobra_tick	Stříška
@@ -4627,7 +4640,9 @@ st_srp_reticle_pattern_ncstar_bullseye	Terč
 st_srp_reticle_pattern_ncstar_cross	Kříž
 st_srp_reticle_pattern_ncstar_starburst	Hvězdice
 st_srp_reticle_preview_hint	Tažením otáčíte   ·   Kolečkem přibližujete   ·   Dvojklik obnoví pohled
+st_srp_reticle_previous_action	Předchozí obrazec
 st_srp_reticle_size	Velikost
+st_srp_reticle_size_action	Změnit velikost obrazce
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})
 st_srp_reticle_title	Změna obrazce:
 st_srp_rooms_all	Všechny

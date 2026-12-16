@@ -72,14 +72,14 @@ def scope(dict_id, patterns, colours):
     return out
 
 
-def message(items):
+def message(items, second=NC_SCOPE):
     """A9's body as the server writes it (survarium::v026g::lobby::reticles)."""
     out = bytes([2]) + scope(COBRA, ["dot", "cobra_cross"], [RED, GREEN]) \
         + scope(NCSTAR, ["dot", "ncstar_bullseye", "ncstar_starburst"], [RED, GREEN, BLUE])
     out += struct.pack("<H", len(items))
     for item, dict_id, numbers in items:
         out += struct.pack("<IH", item, dict_id) + bytes(numbers)
-    return out + struct.pack("<HII", 1, uv.A, NC_SCOPE)
+    return out + (struct.pack("<HII", 1, uv.A, second) if second else struct.pack("<H", 0))
 
 
 GOOD = message([(SCOPE, COBRA, (1, 2, 1, 9)), (NC_SCOPE, NCSTAR, (0, 0, 0, 6))])
@@ -232,6 +232,17 @@ def main():
     report(weapon[1].get(ITEM_OBJECT) == {"srp_second_item": NC_SCOPE},
            "the weapon names its exact second sight on the movie object")
 
+    # Only the Cobra is owned. The other model gets a preview, with no item ID.
+    ours.dispatch(0xA9, message([(SCOPE, COBRA, (1, 2, 1, 9))], second=None))
+    made, members, elements, released, _, _ = ours.item(index[SCOPE])
+    array = members[ITEM_OBJECT]["srp_reticle_offers"][1]
+    offer = members[elements[array][0][1]]
+    report(offer["dictId"] == NCSTAR and "itemId" not in offer
+           and [offer[k] for k in ("pattern", "size", "colour", "brightness")] == [0, 0, 0, 6]
+           and elements[offer["colours"][1]] == {0: "red", 1: "green", 2: "blue"}
+           and len(elements[array]) == 1 and len(released) == len(made),
+           "one unowned model with its own defaults and colours, all movie handles released")
+    ours.dispatch(0xA9, GOOD)
     print("srp_set_reticle (lobby_menu::scaleform_callback 0x28C2C0)")
     uint = lambda n: (uv.GFX_UINT, n)
     event = lambda count: (uv.LOGIC, uv.CALLER, uv.TEXT, uv.ARGS, count, 0)

@@ -102,34 +102,79 @@ impl<'t> InventoryItemObject<'t> {
         // SAFETY: the frame's own item object, alive until the function releases it (0x2886B0).
         let target = unsafe { self.frame.object() };
         let Some(mut object) = movie.make(GFX_OBJECT) else { return false };
+        if !member.fill(&movie, object.value()) {
+            return false;
+        }
+        // SAFETY: target and the new object belong to the same live lobby movie.
+        unsafe { set_value_member(target, c"srp_reticle", object.value()) }
+    }
+
+    /// The one list of unowned models per inventory, on the first editable item.
+    pub fn offers(&self) -> Option<Offers<'_>> {
+        // SAFETY: same menu, frame and object lifetime as give_reticle.
+        let movie = unsafe { ui::movie_of(self.menu.movie())? };
+        let mut array = movie.make(GFX_ARRAY)?;
+        // SAFETY: both objects of the live movie on its thread, held through the call.
+        let set = unsafe { set_value_member(self.frame.object(), c"srp_reticle_offers", array.value()) };
+        set.then_some(Offers { movie, array, next: 0 })
+    }
+}
+
+/// A list of models, with no item ID that can be used to save a choice.
+pub struct Offers<'m> {
+    movie: ui::Movie<'m>,
+    array: ui::Held<'m>,
+    next: u32,
+}
+
+impl Offers<'_> {
+    pub fn add(&mut self, dict: u16, member: &ReticleMember<'_>) -> bool {
+        let Some(mut object) = self.movie.make(GFX_OBJECT) else { return false };
+        if !member.fill(&self.movie, object.value()) {
+            return false;
+        }
+        // SAFETY: the two objects are held here through both calls on the movie's thread.
+        let set = unsafe {
+            set_uint_member(object.value(), c"dictId", u32::from(dict))
+                && set_element(self.array.value(), self.next, object.value())
+        };
+        if set {
+            self.next += 1;
+        }
+        set
+    }
+}
+
+impl ReticleMember<'_> {
+    // Only called above with a freshly created object of this movie.
+    fn fill(&self, movie: &ui::Movie<'_>, object: raw::GfxValue) -> bool {
         let Some(mut patterns) = movie.make(GFX_ARRAY) else { return false };
         let Some(mut colours) = movie.make(GFX_ARRAY) else { return false };
         let mut room = raw::GfxValueStorage::zeroed();
         let uints = [
-            (c"pattern", member.pattern),
-            (c"size", member.size),
-            (c"colour", member.colour),
-            (c"brightness", member.brightness),
-            (c"sizes", member.sizes),
+            (c"pattern", self.pattern),
+            (c"size", self.size),
+            (c"colour", self.colour),
+            (c"brightness", self.brightness),
+            (c"sizes", self.sizes),
         ];
         // SAFETY: our live values of the lobby movie, and our rooms; the names C strings alive
         // for the calls (the movie copies a string where it is set).
         unsafe {
             for (name, number) in uints {
-                if !set_uint_member(object.value(), name, number) {
+                if !set_uint_member(object, name, number) {
                     return false;
                 }
             }
-            for (array, names) in [(&mut patterns, member.patterns), (&mut colours, member.colours)] {
+            for (array, names) in [(&mut patterns, self.patterns), (&mut colours, self.colours)] {
                 for (index, name) in names.iter().enumerate() {
                     if !set_element(array.value(), index as u32, string_value(&mut room, name)) {
                         return false;
                     }
                 }
             }
-            set_value_member(object.value(), c"patterns", patterns.value())
-                && set_value_member(object.value(), c"colours", colours.value())
-                && set_value_member(target, c"srp_reticle", object.value())
+            set_value_member(object, c"patterns", patterns.value())
+                && set_value_member(object, c"colours", colours.value())
         }
     }
 }

@@ -47,6 +47,13 @@ impl Action {
     /// item_hotkeys_026g.asm, default Y): the switch between a weapon's main
     /// and second sight.
     pub const SCOPE_NEXT: Action = Action(0x5A);
+    // Patch 396, in the same order as the Controls rows.
+    pub const RETICLE_NEXT: Action = Action(0x5C);
+    pub const RETICLE_PREVIOUS: Action = Action(0x5D);
+    pub const RETICLE_SIZE: Action = Action(0x5E);
+    pub const RETICLE_COLOUR: Action = Action(0x5F);
+    pub const RETICLE_BRIGHTER: Action = Action(0x60);
+    pub const RETICLE_DIMMER: Action = Action(0x61);
     /// The binder's answer for a key without an action (kNOTBINDED; the
     /// game's own test at 0x23FE39).
     pub const NONE: Action = Action(0x49);
@@ -340,10 +347,6 @@ impl<'t> KeyAction<'t> {
 
     pub fn kind(&self) -> KeyboardAction {
         self.kind
-    }
-
-    pub fn keyboard_key(&self) -> Option<super::Dik> {
-        super::Dik::of(self.key)
     }
 
     /// The action the key's own binding gives it, for the kinds the handler asks.
