@@ -109,9 +109,11 @@ impl CommanderPass<'_> {
                 // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
                 commits.push((bot.place, team::Commit::Held));
             } else if let Some(a) = bot.playing.assignment.as_ref()
-                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx))
+                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx) || r.capturing(a.target, &cx))
             {
-                // [A394 (b)] A take within reach, unseen, before its first press: finished first.
+                // [A394 (b)] A take within reach, unseen, before its first press: finished first. [Research] So is a
+                // capturer inside its unit with its team's ring running (design 5.2: kept against all but a heal, a
+                // retreat or a survival play).
                 commits.push((bot.place, team::Commit::Finish));
             } else if let Some(s) = state.suspended.iter().find(|s| s.place == bot.place) {
                 // [fix-team 2] Its held play waits for the interrupter it runs to be over.

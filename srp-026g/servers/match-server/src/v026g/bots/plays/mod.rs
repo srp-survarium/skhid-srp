@@ -29,6 +29,7 @@
 mod ambush;
 mod breach;
 mod buddy;
+mod capture;
 pub(super) mod clear_first;
 pub(super) mod collect;
 pub(super) mod cover_human;
@@ -215,6 +216,9 @@ plays! {
     /// [A324] The camper trap job's bot (`traps.camper_job`): to the way in of a place an enemy holds, crouched where that hides
     /// it, and stays there crouched while it puts a trap down.
     TrapSpot(trap_spot),
+    /// Research: capture a unit, neutralise an enemy's or restore one of ours, from a stand inside it or covering from a
+    /// watch spot (by its slot).
+    Capture(capture, slot),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -313,6 +317,8 @@ pub(super) enum TargetRef {
     /// the job's plays (K2) follow the spot as its place moves with his
     /// kills.
     ThreatSpot(u32),
+    /// Research: a unit, by its index in the config (`MapMode::research`, the HUD's order).
+    Unit(u8),
 }
 
 /// A play's claim that only one bot of a team may hold (research B1
@@ -799,6 +805,7 @@ impl Ctx<'_> {
                 .and_then(|side| self.enemy_side(side))
                 .and_then(|enemy| self.tactics.exits(enemy).get(index).copied()),
             TargetRef::ThreatSpot(id) => self.team.orders.threat.line(id).map(|l| l.at),
+            TargetRef::Unit(index) => self.memo.unit_spots()?.units().get(usize::from(index)).map(|unit| unit.station),
             TargetRef::Spawner(index) => self
                 .tactics
                 .world
@@ -1843,6 +1850,17 @@ impl Running {
         matches!(self, Self::Collect(state) if collect::finishing(state, target, cx))
     }
 
+    /// [Research] Whether this is a capturer inside its unit with its team's ring running (`capture::capturing`): held as a
+    /// finishing take is (`team::Commit::Finish`).
+    pub(super) fn capturing(&self, target: TargetRef, cx: &Ctx) -> bool {
+        matches!(self, Self::Capture(state) if capture::capturing(state, target, cx))
+    }
+
+    /// [Research] Whether this is a Capture on its stand: busy for the team's jobs (`capture::on_stand`).
+    pub(super) fn on_stand(&self) -> bool {
+        matches!(self, Self::Capture(state) if capture::on_stand(state))
+    }
+
     /// Whether the play is a hold still walking to the spot it holds from
     /// (`commit.hold_to_arrival`).
     pub(super) fn travelling(&self) -> bool {
@@ -1899,7 +1917,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
-        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot, _) => None,
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture, _) => None,
     }
 }
 

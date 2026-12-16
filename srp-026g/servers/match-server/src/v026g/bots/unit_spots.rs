@@ -189,7 +189,6 @@ impl UnitSpots {
     }
 
     /// The units' spots.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Research plays read them (Capture, Contest, UnitGuard); none does yet"))]
     pub(crate) fn units(&self) -> &[UnitSpot] {
         &self.units
     }
@@ -389,7 +388,7 @@ fn check_base(base: Arc<TacticsBase>, units: &Params) -> Result<String, String> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::plays::tests::Scenario;
@@ -481,7 +480,7 @@ mod tests {
 
     /// The test field with a damage zone round unit B (a 6 m sphere over its station) hitting `damage` (none: no known
     /// hit).
-    fn zone_over_b(damage: Option<mapdata::Damage>) -> Scenario {
+    pub(crate) fn zone_over_b(damage: Option<mapdata::Damage>) -> Scenario {
         use mapdata::{Rotation, Shape, Zone, ZoneKind};
         let mut s = Scenario::field(Mode::Research);
         let world = crate::v026g::bots::tactics::tests::field_with(|map| {

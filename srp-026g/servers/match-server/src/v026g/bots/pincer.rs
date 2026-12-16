@@ -62,7 +62,7 @@ fn plays(kind: PlayKind) -> bool {
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Escort | PlayKind::Sneak | PlayKind::Crossfire
         | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Heal
         | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
-        | PlayKind::TrapSpot => false,
+        | PlayKind::TrapSpot | PlayKind::Capture => false,
     }
 }
 
@@ -102,7 +102,7 @@ impl Objective {
             TargetRef::Spawner(i) => Self::Spawner(i),
             TargetRef::ThreatSpot(id) => Self::Spot(id),
             TargetRef::Place(p) => Self::Enemy(p),
-            TargetRef::Point(_) | TargetRef::None => Self::Point(goal),
+            TargetRef::Point(_) | TargetRef::Unit(_) | TargetRef::None => Self::Point(goal),
         }
     }
 
