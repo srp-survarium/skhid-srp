@@ -694,8 +694,9 @@ mod tests {
 
     /// [zone errand] On the built Research maps every unit is captured from a stand of no price, or from each side reaches
     /// a priced one by a crossing (straight, else routed over the zones' floors, as the memo's ask finds it): of its first
-    /// `stands_looked` priced stands, the cheapest whole capture with one inside, priced for each tier's respirator alone
-    /// (`BotTier::top_mask`, none at 4-5; the rest of a kit only adds armour), and whether it bears it at Research's spend
+    /// `stands_looked` priced stands, the cheapest whole capture with one inside, priced for each tier's role kits (their
+    /// armour items with the tier's respirator in the mask slot, `BotTier::top_mask`, as the bench dresses its bots; the
+    /// kits' skill modifiers, which live bots also wear, are not counted), and whether it bears it at Research's spend
     /// (level_03/day_5's C in toxic gas). Prints each.
     #[test]
     #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built Research maps); run alone"]
@@ -705,17 +706,28 @@ mod tests {
         use crate::v026g::bots::pools::Pools;
         use crate::v026g::bots::unit_spots::built_tactics;
         use crate::v026g::bots::zone_cost::{Budget, ZoneArmour};
-        use survarium::v026g::loadouts::{BotTier, Mask};
+        use survarium::v026g::loadouts::{BotRole, BotTier, Mask};
         let dir = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
         let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
         let tuning = crate::v026g::bots::tuning::LoadedTuning::from_env().unwrap().tuning().clone();
         let spend = tuning.take.zone_take.spend.spend(ZoneErrand::Capture);
         let looked = tuning.number(n::STANDS_LOOKED) as usize;
-        let tiers: Vec<(BotTier, std::sync::Arc<ZoneArmour>)> = [BotTier::Low, BotTier::Mid, BotTier::High]
+        // Each tier's role kits: their armour, the tier's respirator in the mask slot (1) where it has one.
+        let tiers: Vec<(BotTier, BotRole, std::sync::Arc<ZoneArmour>)> = [BotTier::Low, BotTier::Mid, BotTier::High]
             .into_iter()
-            .map(|tier| {
-                let mask = tier.top_mask().and_then(|Mask(name)| survarium::v026g::damage::armour_named(name)).map(|item| item.dict_id);
-                (tier, std::sync::Arc::new(ZoneArmour::of_items(mask)))
+            .flat_map(|tier| BotRole::ALL.into_iter().map(move |role| (tier, role)))
+            .map(|(tier, role)| {
+                let mask = tier.top_mask();
+                let names = tier
+                    .gear()
+                    .of(role)
+                    .armour
+                    .iter()
+                    .filter(|&&(slot, _)| slot != 1 || mask.is_none())
+                    .map(|&(_, name)| name)
+                    .chain(mask.map(|Mask(name)| name));
+                let ids: Vec<u16> = names.filter_map(survarium::v026g::damage::armour_named).map(|item| item.dict_id).collect();
+                (tier, role, std::sync::Arc::new(ZoneArmour::of_items(ids)))
             })
             .collect();
         let maps: Vec<_> = survarium::v026g::maps::all()
@@ -744,7 +756,7 @@ mod tests {
                 }
                 priced += 1;
                 for &side in &sides {
-                    for (tier, armour) in &tiers {
+                    for (tier, role, armour) in &tiers {
                         let budget = Budget::of_bot(1.0, Some(Pools::FULL), armour);
                         let crossing = |at: Vec3| {
                             crossing_to(&tactics, at, Some(side), 0.0, Some(armour), rules.hurt)
@@ -761,7 +773,7 @@ mod tests {
                         };
                         let cost = crossing.stay_cost(stay_s);
                         eprintln!(
-                            "{} (map {}) unit {index}, side {side}, tier {tier:?}: a {stay_s} s capture at {at:?} costs {cost:?}: {}",
+                            "{} (map {}) unit {index}, side {side}, {tier:?} {role:?}: a {stay_s} s capture at {at:?} costs {cost:?}: {}",
                             map.project,
                             map.id,
                             budget.reserve.refusal(cost, spend.share, spend.left).unwrap_or_else(|| "borne".to_owned())
