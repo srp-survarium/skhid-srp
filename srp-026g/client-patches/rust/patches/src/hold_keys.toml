@@ -23,6 +23,7 @@ order = 1
 [[hook]]
 site = "hold_keys.key"
 handler = "on_key"
+order = 0
 
 # on_after_processing's start: the frame's keys handed out, its input not built
 [[hook]]

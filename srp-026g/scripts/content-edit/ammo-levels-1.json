@@ -1,0 +1,75 @@
+{
+  "_about": "Additional level choices. PP-2000 (367) can stay at level 2 with 7N21 (71) when 7N31 moves to level 3. AK-74N (306) can reach level 3 with 7N22 (331). Keep all existing pairs so saved kits still work. FN FNC (2216) keeps its original level 2 setup and gains a dedicated level 3 choice (2268). The new item copies the standard option (2201), including its icon. The ammo, items and shop tables set its stats, price and sellers.",
+  "copy": [
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_5.56x45.options",
+      "from": "gameplay/items/weapons/ammo/ammo_5.56x45.options",
+      "to": "gameplay/items/weapons/ammo/ammo_5.56x45_fnc.options"
+    }
+  ],
+  "replace_string": [
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_5.56x45_fnc.options",
+      "from": "st_ammo_556x45_name",
+      "to": "st_srp_ammo_fnc_name"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_5.56x45_fnc.options",
+      "from": "st_ammo_556x45_description",
+      "to": "st_srp_ammo_fnc_desc"
+    }
+  ],
+  "add_entry": [
+    {
+      "files": "gameplay/db_static_dictionaries",
+      "list": "items_dict",
+      "after": {
+        "dict_id": 2267
+      },
+      "like": {
+        "dict_id": 2201
+      },
+      "values": {
+        "dict_id": 2268,
+        "name": "ammo_5.56x45_fnc",
+        "cfg_name": "gameplay/items/weapons/ammo/ammo_5.56x45_fnc.options",
+        "base_cost": 60
+      }
+    }
+  ],
+  "add_value": [
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "items_compatibility",
+      "key": "compatibility_367_71",
+      "value": {
+        "first_item": 367,
+        "second_item": 71
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "items_compatibility",
+      "key": "compatibility_306_331",
+      "value": {
+        "first_item": 306,
+        "second_item": 331
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "items_compatibility",
+      "key": "compatibility_2216_2268",
+      "value": {
+        "first_item": 2216,
+        "second_item": 2268
+      }
+    }
+  ]
+}

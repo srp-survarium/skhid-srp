@@ -161,7 +161,7 @@ fn all() -> &'static [Supply] {
                 Some(Supply {
                     item,
                     kind: Kind::of(params.class),
-                    level: params.item_level,
+                    level: params.equipment_level().number(),
                     card: card(&item.cfg_name),
                 })
             })

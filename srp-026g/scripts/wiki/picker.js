@@ -23,7 +23,7 @@ function WikiWeaponPicker(select, weapons, collator, words = {
     const source = weapon?.querySelector('img');
     return source ? make('img', {src: source.src, alt: '', width: 54, height: 26, loading: eager ? 'eager' : 'lazy'}) : make('span', {class: 'noimg'});
   };
-  const level = weapon => make('small', {}, Tf('lvl {n}', {n: weapon.dataset.level}));
+  const level = (item, shown = item.dataset.level) => make('small', {}, Tf('lvl {n}', {n: shown}));
   const button = make('button', {type: 'button', class: 'wpick-btn', id: `${select.id}-btn`,
     'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': `${select.id}-list`,
     'aria-labelledby': `${select.id}-label ${select.id}-value`});
@@ -113,11 +113,11 @@ function WikiWeaponPicker(select, weapons, collator, words = {
   host.addEventListener('focusout', event => { if (!host.contains(event.relatedTarget)) close(); });
   return {
     offer(ids) { offered = new Set(ids); },
-    paint() {
+    paint(shownLevel) {
       const selected = weapons.find(weapon => weapon.id === select.value);
       button.replaceChildren(...(selected ? [icon(selected)] : []),
         make('span', {class: 'n', id: `${select.id}-value`}, selected ? title(selected) : select.options[0].textContent),
-        ...(selected ? [level(selected)] : []));
+        ...(selected ? [level(selected, shownLevel)] : []));
       for (const option of options) option.element.setAttribute('aria-selected', String(option.weapon.id === select.value));
     }
   };

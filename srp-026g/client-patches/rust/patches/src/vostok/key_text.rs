@@ -33,10 +33,10 @@ use super::input::Action;
 use super::ui::{GameWorldUi, c_string, movie_of};
 use crate::raw;
 
-/// The key binder's bindings: patch 149's 60h (patch_026g.py's
+/// The key binder's bindings: patch 149's 66h (patch_026g.py's
 /// ITEM_HOTKEYS_BINDINGS: the binder's allocation, its construction and
 /// get_binded_action's count), one per action id.
-pub(super) const BINDINGS: usize = 0x60;
+pub(super) const BINDINGS: usize = 0x66;
 
 /// More rows than the key names' table has (135): a bound on its walk.
 const KEY_NAMES: usize = 0x200;
@@ -88,7 +88,7 @@ impl<'t> KeyBinder<'t> {
 
     /// The two keys' codes of binding `id`.
     fn codes(&self, id: usize) -> [Option<u32>; 2] {
-        // SAFETY: a binding of the live binder (id under its 60h); a key a row of the key names'
+        // SAFETY: a binding of the live binder (id under its 66h); a key a row of the key names'
         // table, static data.
         unsafe {
             let binding = self.this.binding().at(id);

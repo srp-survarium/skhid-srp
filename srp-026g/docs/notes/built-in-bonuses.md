@@ -130,9 +130,7 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
     the 30,000 for staying, the daily bonus's second pay or the quests. The most a kit gets: two
     guns +20 % silver, a jacket and trousers +40 % experience and +100 % reputation with their
     faction, what two premium guns and a premium jacket and trousers gave before; no new cap.
-    Against bots the rows' silver and experience are `SRP_PVB_PAY` of a match's (0.35, at most
-    level 11), and the bonus is of that; its reputation is a match's. It multiplies what a kit
-    earned: nothing in a match that pays nothing (a forfeited one against bots, a private room).
+    The same base rates apply against bots. A forfeited or private match pays nothing.
   - Roulette, Pistols and Arms Race pay none (their kits are not the account's); bots are not
     paid.
 

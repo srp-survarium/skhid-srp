@@ -14,9 +14,10 @@ use std::sync::OnceLock;
 use serde_json::{Map, Value, json};
 use session::v026g::level_stats::{self, LevelStats};
 use session::v026g::rooms::{self, Party};
-use session::v026g::{matchmaking, pay};
+use session::v026g::pay;
 
 use binary_config_parser::tree::ConfigValue;
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::artefacts::{self as artefact_data, Effects, RattleActive};
 use survarium::v026g::damage::{self, BodyPart};
@@ -1538,21 +1539,21 @@ pub(crate) struct Shown {
 /// lobby's own split ([`rooms::sides`], seed 0) deals them to.
 fn teams(players: &[Shown]) -> Vec<Value> {
     const ROOM: usize = 8;
-    (0..=matchmaking::highest_match_level())
-        .filter_map(|level| {
-            let level = level as u8;
+    EquipmentLevel::ALL.into_iter()
+        .filter_map(|tier| {
+            let level = tier.number();
             let mut here: Vec<&Shown> =
-                players.iter().filter(|p| { let kd = p.stats.at(level); kd.kills + kd.deaths > 0 }).collect();
-            here.sort_by_key(|p| { let kd = p.stats.at(level); std::cmp::Reverse(kd.kills + kd.deaths) });
+                players.iter().filter(|p| { let kd = p.stats.at_level(tier); kd.kills + kd.deaths > 0 }).collect();
+            here.sort_by_key(|p| { let kd = p.stats.at_level(tier); std::cmp::Reverse(kd.kills + kd.deaths) });
             here.truncate(ROOM);
             (here.len() >= 2).then(|| {
                 let parties: Vec<Party> =
-                    here.iter().map(|p| Party::new(vec![(p.id, p.stats.kd_at(level))])).collect();
+                    here.iter().map(|p| Party::new(vec![(p.id, p.stats.kd_at(tier.cap()))])).collect();
                 let [a, b] = rooms::sides(&parties, ROOM / 2, level_stats::DEFAULT_KD, 0);
                 json!({
                     "level": level,
                     "players": here.iter().map(|p| {
-                        let kd = p.stats.kd_at(level);
+                        let kd = p.stats.kd_at(tier.cap());
                         json!({
                             "id": p.id,
                             "name": p.name,
@@ -1567,28 +1568,21 @@ fn teams(players: &[Shown]) -> Vec<Value> {
         .collect()
 }
 
-/// What a kill pays at each match level a match can have (`session` `pay`, `rewards`): silver
-/// (the level's `money_k` × the server's money rate) and experience (`experience_k` × the
-/// experience rate), as a match against players pays it.
-fn pay_levels() -> Vec<[f64; 2]> {
-    let rate = pay::money_rate();
-    let experience = f64::from(pay::experience_rate());
-    Dictionary::shared()
-        .match_levels
-        .iter()
-        .enumerate()
-        .take(usize::from(matchmaking::highest_match_level()) + 1)
-        .map(|(level, row)| {
-            let money = pay::multiplier(row.money_k) * f64::from(rate.at(level as u16)) / 100.0;
-            [
-                pay::cell(pay::SRP_KILL.money, money),
-                pay::cell(
-                    pay::SRP_KILL.experience,
-                    pay::multiplier(row.experience_k) * experience,
-                ),
-            ]
-        })
-        .collect()
+/// Base pay for a kill at any equipment level.
+fn kill_pay() -> [f64; 2] {
+    let row = pay::multipliers();
+    let money = pay::multiplier(row.money_k) * f64::from(pay::money_rate()) / 100.0;
+    let experience = pay::multiplier(row.experience_k) * f64::from(pay::experience_rate());
+    [pay::cell(pay::SRP_KILL.money, money), pay::cell(pay::SRP_KILL.experience, experience)]
+}
+
+/// Craft costs still come from each item's config. Show their range per level.
+fn price_range(level: EquipmentLevel, cost: impl Fn(u8) -> u32) -> String {
+    let (low, high) = level.grades();
+    let mut prices = (low..=high).map(cost);
+    let first = prices.next().expect("each level includes its cap");
+    let (low, high) = prices.fold((first, first), |(low, high), n| (low.min(n), high.max(n)));
+    if low == high { low.to_string() } else { format!("{low}–{high}") }
 }
 
 /// Whether a player can still have the item: no retired copy (`srp_retired`), as the other wiki
@@ -1658,7 +1652,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 .item(w.dict_id)
                 .and_then(|i| modifiers::Group::of(i.category))
                 .map_or_else(String::new, |g| modifiers::text(lang, g.name_key())),
-            "level": item_params::item_params(w.dict_id).map_or(0, |p| p.item_level),
+            "level": item_params::item_params(w.dict_id).map_or(0, |p| p.equipment_level().number()),
             "w": {
                 "bullet_damage": w.bullet_damage,
                 "bullet_pierce": w.bullet_pierce,
@@ -1690,7 +1684,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 json!({
                     "name": modifiers::item_name(lang, a.dict_id),
                     "icon": dictionary.item(a.dict_id).and_then(|i| icons::url(IconSet::Item, &i.name)),
-                    "level": item_params::item_params(a.dict_id).map_or(0, |p| p.item_level),
+                    "level": item_params::item_params(a.dict_id).map_or(0, |p| p.equipment_level().number()),
                     "k_damage": a.k_damage,
                     "k_arp": a.k_arp,
                     "k_min_damage_amount": a.k_min_damage_amount,
@@ -1886,14 +1880,14 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "pools": g.affected.iter().filter_map(|&i| damage::human().parts.get(i)).filter(|p| p.health > 0.0)
                 .map(|p| json!({ "key": p.name, "name": pool_name(lang, &p.name), "health": p.health })).collect::<Vec<_>>(),
         })),
-        "pay": pay_levels(),
+        "pay": kill_pay(),
         "respawn": respawn(lang),
         "src": SOURCES.iter().map(|p| ((*p).to_owned(), sources(lang, p))).collect::<Map<String, Value>>(),
         "falls": falls(lang, player),
-        "prices": (0..=15u8)
+        "prices": EquipmentLevel::ALL.into_iter()
             .map(|level| {
                 let all = Modifications::shared();
-                [all.reroll.price(level), all.craft.price(level)]
+                [price_range(level, |g| all.reroll.price(g)), price_range(level, |g| all.craft.price(g))]
             })
             .collect::<Vec<_>>(),
         "drugs": {
@@ -2404,7 +2398,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
         card(
             &lang.t("Pay"),
             &[lang.tf(
-                "A kill: silver × the match level's factor; staying to the end: +{finish}",
+                "Finish bonus +{finish}",
                 &[("finish", &skills::thousands(lang, pay::FINISH_SILVER))],
             )],
             "",

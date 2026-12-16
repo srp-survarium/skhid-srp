@@ -72,8 +72,12 @@ lights.sh build ... --pcss /D PCSS_LIGHT_RADIUS=0.15f       # with an option of 
 write `<out dir>/shaders/sm_4_0/<family>.ps/<permutation>`: the shipped blob's include records with
 the new DXBC. That folder is what `release/build-patch` packs into a resources patch for a local test.
 
-The release manifest lists the ambient occlusion, its filter, temporal AA and sun shadow packs. The point and spot
-light variants above are local builds.
+The point and spot variants above are local builds. The manifest's `point-light-faces` pack
+starts with the programs in `three-maps-021-lighting@28`. Rebuild it with
+`tools/dev python3 srp-026g/shaders/point_light_pack.py <lighting pack folder> <new pack folder>`.
+The builder compiles the `SRP_POINT_FACE` test with and without SSDO and inserts it before the
+map selection in all eight shadowed point-light programs. This preserves the 0.21 lighting and
+the native fallback. See [the stencil measurements](../docs/notes/renderer-026g.md#point-light-face-overlap).
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 

@@ -3904,6 +3904,8 @@ st_srp_aim_movement	Movement while aiming
 st_srp_ammo069_23mm_r_desc	A 23 mm round stuffed with smallshot, for the KS-23M. Provides high damage against non-armoured targets.
 st_srp_ammo069_23mm_r_name	23x75R, smallshot
 st_srp_ammo_buckshot	Buckshot
+st_srp_ammo_fnc_desc	Exclusive to the FN FNC. Raises the kit to equipment level 3.
+st_srp_ammo_fnc_name	5.56x45 FNC III
 st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Slug
@@ -4374,15 +4376,15 @@ st_srp_inv_pocket_units_whole	All
 st_srp_inv_stamina_damage	Stamina damage
 st_srp_inv_throw_speed	Throw speed
 st_srp_inventory_search	Search
-st_srp_inventory_search_examples	+pocket, +slot, +ammo, +10
+st_srp_inventory_search_examples	+pocket, +slot, +ammo, +2
 st_srp_inventory_search_tip_bonus	items with both the ammo and pocket bonus
 st_srp_inventory_search_tip_bonus_example	+ammo +pocket
 st_srp_inventory_search_tip_faction	items sold by the Army or the Black Market
 st_srp_inventory_search_tip_faction_example	+army +black
 st_srp_inventory_search_tip_kind	helmets or boots
 st_srp_inventory_search_tip_kind_example	+helmet +boots
-st_srp_inventory_search_tip_level	items of level 10 or 11
-st_srp_inventory_search_tip_level_example	+10 +11
+st_srp_inventory_search_tip_level	items of level 2 or 3
+st_srp_inventory_search_tip_level_example	+2 +3
 st_srp_inventory_sell_duplicates	Sell duplicates
 st_srp_inventory_sell_duplicates_ask	Items to sell: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Never sells items with camouflage, a decal or attachments on them.
@@ -4610,6 +4612,40 @@ st_srp_replay_title	Watch replay
 st_srp_replay_waiting	Waiting: %1$s s.
 st_srp_reroll_description	You can change any modifier of an item, any number of times. You then choose one of three random modifiers.
 st_srp_resolution_hint	How many pixels the game draws.\n+ Higher: a sharper picture\n- Higher: lower frame rate
+st_srp_reticle_brighter_action	Brighten reticle
+st_srp_reticle_brightness	Brightness
+st_srp_reticle_colour	Color
+st_srp_reticle_colour_action	Reticle color
+st_srp_reticle_colour_blue	Blue
+st_srp_reticle_colour_cyan	Cyan
+st_srp_reticle_colour_green	Green
+st_srp_reticle_colour_magenta	Magenta
+st_srp_reticle_colour_orange	Orange
+st_srp_reticle_colour_red	Red
+st_srp_reticle_colour_white	White
+st_srp_reticle_colour_yellow	Yellow
+st_srp_reticle_dimmer_action	Dim reticle
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Next reticle
+st_srp_reticle_pattern	Type
+st_srp_reticle_pattern_cobra_cross	Cobra cross
+st_srp_reticle_pattern_cobra_tick	Chevron
+st_srp_reticle_pattern_cobra_tick_dot	Chevron and dot
+st_srp_reticle_pattern_dot	Dot
+st_srp_reticle_pattern_dppro_triangle	Triangle
+st_srp_reticle_pattern_eotech_ring	Ring
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Bullseye
+st_srp_reticle_pattern_ncstar_cross	Cross
+st_srp_reticle_pattern_ncstar_starburst	Starburst
+st_srp_reticle_preview_hint	Drag to rotate   ·   Scroll to zoom
+st_srp_reticle_size	Size
+st_srp_reticle_size_action	Reticle size
+st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})
+st_srp_reticle_title	Change reticle:
 st_srp_rooms_all	All
 st_srp_rooms_all_rooms	All rooms
 st_srp_rooms_any	Any
@@ -4793,9 +4829,9 @@ st_srp_technical_411_description	Trap disarming speed:
 st_srp_technical_411_name	Sapper
 st_srp_technical_412_description	Hear the pin when an enemy nearby starts to throw a grenade.
 st_srp_technical_412_name	Sharp Ears
-st_srp_technical_413_description	With an oxygen tank in the kit:
+st_srp_technical_413_description	With an oxygen tank (max +1 for tanks at level 1)
 st_srp_technical_413_name	Tank Pocket
-st_srp_technical_414_description	With an oxygen tank in the kit:
+st_srp_technical_414_description	With an oxygen tank (max +1 for tanks at level 1)
 st_srp_technical_414_name	Tank Depth
 st_srp_technical_422_description	Pick up a live grenade near you with the use key and throw it back. Its fuse keeps running.
 st_srp_technical_422_name	Return to Sender

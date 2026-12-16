@@ -2140,7 +2140,7 @@ fn a_players_kits_are_what_the_games_information_window_shows() {
     let kit = &kits[0];
     assert_eq!(kit["name"], "Night raid");
     let locked = account.locked().clone();
-    assert_eq!(kit["level"], matchmaking::kit_level(&locked, &locked.kits[0]));
+    assert_eq!(kit["level"], EquipmentLevel::from_grade(matchmaking::kit_level(&locked, &locked.kits[0])).number());
     // The gun: its modules unpacked from the game's records, its bonuses in
     // the lobby's colours, its rounds.
     let gun = &kit["weapons"][0];

@@ -1,5 +1,6 @@
 package survarium.controls
 {
+   import survarium.Util;
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
    import flash.display.InteractiveObject;
@@ -1507,7 +1508,7 @@ package survarium.controls
          this.matchesPutFit(rec,word,wordColour);
          if(int(row.matchLevel) >= 0)
          {
-            this.matchesPut(rec.level,this.matchesLevelWord() + " " + String(row.matchLevel),10266277);
+            this.matchesPut(rec.level,this.matchesLevelWord() + " " + String(Util.equipmentLevel(row.matchLevel)),10266277);
          }
          else
          {

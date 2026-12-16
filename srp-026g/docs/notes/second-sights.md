@@ -106,7 +106,7 @@ game.
 
 | site | VA | what |
 |---|---|---|
-| `input_builder.end` (order -1, first of the chain) | 0x2421B0 | scope_next (5Ah) down: bit 30 of the handler's mask (+33Ch), in that input only |
+| `input_builder.end` (order -1, first of the chain) | 0x2421B0 | scope_next (5Ah) down or a same-kit respawn request sets bit 30 of the handler's mask (+33Ch), in that input only |
 | `sights.press` | 0x2D877C | apply_new_input after process_quick_slots: bit 30 set in +330h and clear in the actions before ([esp+24h]), at the input's time ([ebp+8]): a press of the weapon held (+128h) when slot 7 or 10 holds it. Every game applies every player's input here |
 | `sights.tick` | 0x2E0A45 | weapon_core::tick's join (EBP the weapon, EBX the time): the end. Only the active item ticks |
 | `sights.deactivate` | 0x2E2DB0 | weapon_core::deactivate's entry (its user still set): the undo |
@@ -151,6 +151,22 @@ game.
   its main sight; a picked-up gun of the same kind keeps the slot's state. A respawn is a new life:
   both slots on their main sights. A gun on the ground has no state (the switch it had is undone at
   its deactivation; only a player's slots are saved).
+
+### Local view after a respawn
+
+Patch 206 remembers the selected view per weapon slot on the local player's
+current kit. The input builder reads the switch destination, including a
+manual switch back. A newer spawn on the same kit requests the side view
+once, when that slot is first held with the same gun and a second sight.
+The request and a simultaneous key press produce one bit 30. The usual
+500 ms switch applies. Holding the other slot first leaves its partner's
+request pending. A kit change clears both, even if the player switches
+back. Match close and lobby activation forget both choices.
+
+Only a living local match player contributes these inputs. The world still
+starts a life on main. The usual input carries the switch to peers and
+records it for playback. The preference is separate from the per-item
+[reticle design](reticle-choice.md), which survives changes of kit.
 
 ### The world bytes
 

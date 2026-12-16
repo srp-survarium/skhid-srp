@@ -3904,6 +3904,8 @@ st_srp_aim_movement	Хуткасць пры прыцэльванні
 st_srp_ammo069_23mm_r_desc	Патрон калібру 23 мм, снараджаны шротам, для КС-23М. Наносіць высокую шкоду па небраніраваных мэтах.
 st_srp_ammo069_23mm_r_name	23x75R, шрот
 st_srp_ammo_buckshot	Картэч
+st_srp_ammo_fnc_desc	Толькі для FN FNC. Павышае ўзровень рыштунку камплекта да 3.
+st_srp_ammo_fnc_name	5.56x45 FNC III
 st_srp_ammo_scar_ap_desc	Бранябойныя патроны 7.62x51 для FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Куля
@@ -4374,15 +4376,15 @@ st_srp_inv_pocket_units_whole	Усе
 st_srp_inv_stamina_damage	Шкода вынослівасці
 st_srp_inv_throw_speed	Хуткасць кідка
 st_srp_inventory_search	Пошук
-st_srp_inventory_search_examples	+кішэня, +слот, +патрон, +10
+st_srp_inventory_search_examples	+кішэня, +слот, +патрон, +2
 st_srp_inventory_search_tip_bonus	прадметы з бонусам і да патронаў, і да артэфактаў
 st_srp_inventory_search_tip_bonus_example	+патрон +артэфакт
 st_srp_inventory_search_tip_faction	тавары Арміі або Чорнага Рынку
 st_srp_inventory_search_tip_faction_example	+армія +чорны
 st_srp_inventory_search_tip_kind	шлемы або боты
 st_srp_inventory_search_tip_kind_example	+шлем +боты
-st_srp_inventory_search_tip_level	прадметы 10 або 11 узроўню
-st_srp_inventory_search_tip_level_example	+10 +11
+st_srp_inventory_search_tip_level	прадметы 2 або 3 узроўню
+st_srp_inventory_search_tip_level_example	+2 +3
 st_srp_inventory_sell_duplicates	Прадаць дублі
 st_srp_inventory_sell_duplicates_ask	Прадметаў на продаж: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Не прадае прадметы з камуфляжам, нашыўкай або абвесам.
@@ -4610,6 +4612,40 @@ st_srp_replay_title	Глядзець паўтор
 st_srp_replay_waiting	Чаканне: %1$s с.
 st_srp_reroll_description	Можна змяніць любы мадыфікатар прадмета, колькі заўгодна разоў. Потым выберыце адзін з трох выпадковых мадыфікатараў.
 st_srp_resolution_hint	Колькі пікселяў малюе гульня.\n+ Вышэй: выразнейшая выява\n- Вышэй: ніжэйшая частата кадраў
+st_srp_reticle_brighter_action	Павялічыць яркасць маркі
+st_srp_reticle_brightness	Яркасць
+st_srp_reticle_colour	Колер
+st_srp_reticle_colour_action	Змяніць колер маркі
+st_srp_reticle_colour_blue	Сіні
+st_srp_reticle_colour_cyan	Блакітны
+st_srp_reticle_colour_green	Зялёны
+st_srp_reticle_colour_magenta	Пурпурны
+st_srp_reticle_colour_orange	Аранжавы
+st_srp_reticle_colour_red	Чырвоны
+st_srp_reticle_colour_white	Белы
+st_srp_reticle_colour_yellow	Жоўты
+st_srp_reticle_dimmer_action	Паменшыць яркасць маркі
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Наступная марка
+st_srp_reticle_pattern	Тып маркі
+st_srp_reticle_pattern_cobra_cross	Крыж Кобры
+st_srp_reticle_pattern_cobra_tick	Вугалок
+st_srp_reticle_pattern_cobra_tick_dot	Вугалок з кропкай
+st_srp_reticle_pattern_dot	Кропка
+st_srp_reticle_pattern_dppro_triangle	Трохвугольнік
+st_srp_reticle_pattern_eotech_ring	Кальцо
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Мішэнь
+st_srp_reticle_pattern_ncstar_cross	Крыж
+st_srp_reticle_pattern_ncstar_starburst	Зорка
+st_srp_reticle_preview_hint	Цягніце для павароту   ·   Кола для маштабу
+st_srp_reticle_size	Памер
+st_srp_reticle_size_action	Змяніць памер маркі
+st_srp_reticle_switch	Змяніць прыцэл падчас прыцэльвання ({SCOPE_NEXT})
+st_srp_reticle_title	Змена маркі:
 st_srp_rooms_all	Усе
 st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы
@@ -4793,9 +4829,9 @@ st_srp_technical_411_description	Хуткасць абясшкоджвання �
 st_srp_technical_411_name	Сапёр
 st_srp_technical_412_description	Чуваць гук чэкі, калі вораг побач рыхтуе гранату.
 st_srp_technical_412_name	Чуйны слых
-st_srp_technical_413_description	З кіслародным балонам у камплекце:
+st_srp_technical_413_description	З кіслародным балонам (да +1 для балонаў 1 узр.)
 st_srp_technical_413_name	Кішэнь каля балона
-st_srp_technical_414_description	З кіслародным балонам у камплекце:
+st_srp_technical_414_description	З кіслародным балонам (да +1 для балонаў 1 узр.)
 st_srp_technical_414_name	Глыбокія кішэні
 st_srp_technical_422_description	Падніміце жывую гранату побач клавішай выкарыстання і кіньце яе назад. Запал працягвае гарэць.
 st_srp_technical_422_name	Назад адпраўніку

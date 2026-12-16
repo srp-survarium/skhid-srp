@@ -19,7 +19,7 @@ package survarium.controls
       {
          if(this.textFieldLevel)
          {
-            this.textFieldLevel.text = Util.getRomanNumeral(_data.itemLevel);
+            this.textFieldLevel.text = Util.getRomanNumeral(_data.equipmentLevel);
          }
          this.textFieldName.text = _data.name;
       }

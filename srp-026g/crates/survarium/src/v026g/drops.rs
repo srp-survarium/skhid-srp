@@ -65,6 +65,7 @@
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
 use super::dictionary::Dictionary;
+use super::equipment_level::EquipmentLevel;
 use super::item_params::{ItemParams, item_params, shop_unit};
 use super::prices::GOLD_IN_SILVER;
 use super::scopes::SCOPE_CATEGORY;
@@ -338,13 +339,9 @@ impl DropTable {
 }
 
 impl DropTable {
-    /// Whether a roll of this table drawn by `levels` ([`roll`]) can give
-    /// `drop`: an item of a category it rolls, that can drop, of a level the
-    /// weights can reach (any, for a category that goes by no level, and the
-    /// highest weighted at most for [`ItemLevels::AtMost`]), and as many of
-    /// it, of a rarity, as the item's own rarity lists give. Gold, which a
-    /// roll pays in silver, and silver are no such drop.
-    pub fn could_give(&self, dictionary: &Dictionary, drop: &Drop, levels: ItemLevels) -> bool {
+    /// Offline records contain no entry level. Check the possible rewards
+    /// across all three levels, including category, rarity and quantity.
+    pub fn could_give(&self, dictionary: &Dictionary, drop: &Drop) -> bool {
         let Some(item) = dictionary.item(drop.dict_id) else {
             return false;
         };
@@ -359,9 +356,7 @@ impl DropTable {
         {
             return false;
         }
-        let level = self.level_independent.contains(&item.category)
-            || levels.most().is_none_or(|most| params.item_level <= most);
-        let amount = if item.is_stack {
+        if item.is_stack {
             params
                 .stack_rarity
                 .get(usize::from(drop.rarity))
@@ -370,8 +365,7 @@ impl DropTable {
             // A list of none gives rarity 0 (`rolled`).
             drop.count == 1
                 && (params.gear_rarity.contains(&drop.rarity) || (params.gear_rarity.is_empty() && drop.rarity == 0))
-        };
-        level && amount
+        }
     }
 }
 
@@ -461,6 +455,49 @@ impl ItemLevels<'_> {
     }
 }
 
+/// Match rewards and cards roll a level once, before choosing a category.
+/// A sparse category (e.g. no level-one machine guns) cannot change the
+/// 90/10 split or send the roll outside its level. Cosmetics keep the same
+/// group weight and duplicate protection as the original table.
+pub fn match_drop(
+    table: &DropTable,
+    dictionary: &Dictionary,
+    owned: &[u16],
+    played: EquipmentLevel,
+    rng: &mut Rng,
+) -> Option<Drop> {
+    if unit(rng) >= table.item_chance() {
+        return None;
+    }
+    let level = if rng.below(10) == 0 { played.next() } else { played };
+    let mut groups = Vec::new();
+    for group in &table.categories {
+        if group.weight == 0 || group.categories == [NOTHING] {
+            continue;
+        }
+        let mut categories = Vec::new();
+        for &category in &group.categories {
+            let independent = table.level_independent.contains(&category);
+            let cosmetic = COSMETIC_CATEGORIES.contains(&category);
+            let items: Vec<_> = droppable(dictionary, category)
+                .filter(|item| independent || item.equipment_level() == level)
+                .filter(|item| !cosmetic || !owned.contains(&item.dict_id))
+                .collect();
+            if !items.is_empty() {
+                categories.push(items);
+            }
+        }
+        if !categories.is_empty() {
+            groups.push((group.weight, categories));
+        }
+    }
+    let weights: Vec<_> = groups.iter().map(|(weight, _)| *weight).collect();
+    let categories = &groups[rng.pick(&weights)?].1;
+    let items = &categories[rng.below(categories.len() as u32) as usize];
+    let weights: Vec<_> = items.iter().map(|item| item.drop_weight).collect();
+    Some(dropped(table, dictionary, items[rng.pick(&weights)?], rng))
+}
+
 /// One roll of `table` with the item level drawn by `levels`, with
 /// `bonus_percent` more chance of an item
 /// ([`PlaytimeDependence::bonus_percent`], or 0), for a player who has the
@@ -517,6 +554,28 @@ pub fn roll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_gear_is_nine_in_ten_here_and_one_in_ten_next() {
+        let dictionary = Dictionary::shared();
+        let mut table = Drops::shared().drop_card.clone();
+        table.categories.retain(|group| !group.categories.iter().any(|c| table.level_independent.contains(c)));
+        let mut rng = Rng::new(73);
+        for played in EquipmentLevel::ALL {
+            let mut higher = 0;
+            for _ in 0..2000 {
+                let item = match_drop(&table, dictionary, &[], played, &mut rng).unwrap();
+                let level = item_params(item.dict_id).unwrap().equipment_level();
+                assert!(level == played || level == played.next());
+                higher += u32::from(level > played);
+            }
+            if played == EquipmentLevel::Three {
+                assert_eq!(higher, 0);
+            } else {
+                assert!((150..=250).contains(&higher), "{played:?} rolled {higher}");
+            }
+        }
+    }
 
     #[test]
     fn reads_the_026g_drop_tables() {

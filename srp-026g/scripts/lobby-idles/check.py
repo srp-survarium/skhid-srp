@@ -11,6 +11,7 @@ import make_pack as m
 import clips
 import contact
 import event_check
+import stance
 import content_edit as ce
 
 
@@ -22,24 +23,31 @@ def sample(channel, time):
     return a + t * (b + t * (c + t * d))
 
 
-def check_steps(channels, bones, parents, start, end):
-    legs = ['object_movement', 'Root', 'Hip'] + [
-        side + part for side in ('Left', 'Right') for part in ('UpLeg', 'Knee', 'Leg', 'Foot', 'Toe')]
-
+def check_steps(channels, bones, parents, start, end, donor):
     def feet(t):
         local = {}
-        for bone in legs:
+        for bone in stance.BONES:
             v = [sample(c, t) for c in channels[bones.index(bone)][:6]]
             local[bone] = clips.rotation(v[3:]), np.array(v[:3])
-        world = clips.world_pose(local, parents, legs)
-        return np.array([world[n][1] for n in ('LeftFoot', 'LeftToe', 'RightFoot')])
+        world = clips.world_pose(local, parents, stance.BONES)
+        return np.array([world[n][1] for n in ('LeftFoot', 'RightFoot', 'LeftToe', 'RightToe')])
 
+    neutral = feet(0)
     for at in (start, end - m.BLEND):
-        step = np.array([feet(at + t) for t in range(m.BLEND + 1)])
-        assert np.max(np.linalg.norm(step[:, 2] - step[0, 2], axis=1)) < .005, step[:, 2]
-        heights = step[:, :2, 1]
-        assert np.all(heights >= heights[0] - .003), heights
-        assert np.all(heights[m.BLEND // 2] > heights[0] + .015), heights
+        step = np.array([feet(at + t / 2) for t in range(m.BLEND * 2 + 1)])
+        assert np.max(np.linalg.norm(step - neutral, axis=2)) < .002, (at, step - neutral)
+    # A real step within a motion must keep its size and its timing.
+    source = stance.channels(donor)
+
+    def ankles(t):
+        _, pose = stance.pose(source, parents, t)
+        return np.array([pose[name][1] for name in ('LeftFoot', 'RightFoot')])
+
+    first = ankles(0)
+    for t in range(int(donor.end) + 1):
+        moved = feet(start + m.BLEND + t)[:2] - neutral[:2]
+        error = np.linalg.norm(moved - (ankles(t) - first), axis=1)
+        assert np.max(error) < .0001, (t, error)
 
 
 def check_clips(base, donor, files, exe):
@@ -87,7 +95,7 @@ def check_clips(base, donor, files, exe):
         end = new.end + 2 * m.BLEND
         start = pause + (old.end if order == m.Order.OLD_FIRST else 0)
         assert duration == pause + end + (old.end if 'old' in order.value else 0)
-        check_steps(channels, old.bones, parents, start, start + end)
+        check_steps(channels, old.bones, parents, start, start + end, new)
         # Compare actual poses inside each motion, independently of its slot.
         parts = [(new, start + m.BLEND)]
         if 'old' in order.value:
@@ -152,7 +160,7 @@ def main(work, packs, out):
     modules = packs / 'weapon-modules-51'
     base, donor = work / 'base', work / 'donor069/overlay'
     sha = m.pack(base, donor, modules, out)
-    assert sha == rows['lobby-idles-069@4'], sha
+    assert sha == rows['lobby-idles-069@5'], sha
     check_clips(base, donor, out / 'files', work.parent / 'function-map/inputs/026g/survarium.exe')
     glove = contact.glove(base / m.GLOVE, clips.rotation, m.INDEX)
     paths = sorted((out / 'files').glob(m.MODELS))

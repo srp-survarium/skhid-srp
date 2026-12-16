@@ -312,8 +312,10 @@ package survarium.player
       {
          var bonuses:Array = [];
          if(item == null || !tank(item)) return bonuses;
-         var pockets:int = LocalPlayerProfile.technicalRank(413);
-         var size:int = LocalPlayerProfile.technicalRank(414);
+         // Match technical_skills::TankHarness.pockets for the tank on this card.
+         var limit:int = item.itemLevel >= 1 && item.itemLevel <= 6 ? 1 : 2;
+         var pockets:int = Math.min(limit,LocalPlayerProfile.technicalRank(413));
+         var size:int = Math.min(limit,LocalPlayerProfile.technicalRank(414));
          if(pockets > 0) bonuses.push({icon:3,prop_id:10,value:pockets});
          if(size > 0) bonuses.push({icon:17,prop_id:117,value:size});
          var steady:int = LocalPlayerProfile.technicalRank(403);
