@@ -14,7 +14,28 @@ test('Zubr wears the strongest armour roll on its own armour, with a separate he
   const mods = A.table(path.join(root, 'modifications.tsv'));
   const strongest = Math.max(...Object.values(mods).filter(m => m.kind === 'armor' && m.op === 1).map(m => m.value));
   assert.equal(mods['1004'].value, strongest);
-  const armour = A.table(path.join(root, 'armor.tsv'));
+  const items = A.table(path.join(root, 'items.tsv'));
+const ammoKey = name => name === 'ammo_9x19_7n21' ? 'ammo_9x19p_7n21' : name;
+const price = Object.fromEntries(Object.values(items).map(item => [ammoKey(item.name), item.base_cost]));
+const additions = require('../content-edit/ammo-levels-1.json');
+for (const {like, values} of additions.add_entry) {
+  assert.equal(items[values.dict_id].name, values.name);
+  assert.equal(items[values.dict_id].base_cost, values.base_cost);
+  const original = items[like.dict_id].name;
+  assert.ok(additions.copy.some(c => c.from.endsWith('/' + original + '.options') && c.to === values.cfg_name));
+  // The new item inherits the source's drag and lifetime until the next site build.
+  data.ammo[values.name] ??= data.ammo[original];
+}
+for (const edit of additions.add_value) {
+  assert.equal(edit.table, 'items_compatibility');
+  const key = 'wpn_' + items[edit.value.first_item].name;
+  const round = ammoKey(items[edit.value.second_item].name);
+  const choices = data.compat[key];
+  if (!choices.includes(round)) choices.push(round);
+  choices.sort((a, b) => price[a] - price[b] || a.localeCompare(b));
+  data.default_ammo[key] = choices[0];
+}
+const armour = A.table(path.join(root, 'armor.tsv'));
   const target = A.target().armour;
   assert.equal(target.front.ranged, armour['torso/renesanse_torso_6'].armor + strongest);
   assert.equal(target.brain.ranged, armour['helmet/renesanse_helmet_6'].armor + strongest);
@@ -41,7 +62,6 @@ test('a one-shot kill starts at zero; a round beyond drag lifetime never arrives
 });
 
 test('lower-band copies keep their base damage and level', () => {
-  const items = A.table(path.join(root, 'items.tsv'));
   for (const {name, like} of Object.values(items)) {
     const copy = stats[`wpn_${name}`];
     if (!like || !copy || copy.level < 1 || copy.level > 10) continue;
@@ -51,10 +71,31 @@ test('lower-band copies keep their base damage and level', () => {
   }
 });
 
-// The site supplies the released roster and its calculator's initial ammo choice.
-// The balance numbers come from this checkout, including the target's gear.
+// Start with the site's released roster. Apply new dictionary pairs before the
+// next site snapshot, following gen_calc_data.py's cheapest-first rule.
 const page = fs.readFileSync(path.resolve(__dirname, '../../servers/web-server/damage/calc.js'), 'utf8');
 const data = JSON.parse(page.match(/^const DATA = (.+);$/m)[1]);
+const items = A.table(path.join(root, 'items.tsv'));
+const ammoKey = name => name === 'ammo_9x19_7n21' ? 'ammo_9x19p_7n21' : name;
+const price = Object.fromEntries(Object.values(items).map(item => [ammoKey(item.name), item.base_cost]));
+const additions = require('../content-edit/ammo-levels-1.json');
+for (const {like, values} of additions.add_entry) {
+  assert.equal(items[values.dict_id].name, values.name);
+  assert.equal(items[values.dict_id].base_cost, values.base_cost);
+  const original = items[like.dict_id].name;
+  assert.ok(additions.copy.some(c => c.from.endsWith('/' + original + '.options') && c.to === values.cfg_name));
+  // The new item inherits the source's drag and lifetime until the next site build.
+  data.ammo[values.name] ??= data.ammo[original];
+}
+for (const edit of additions.add_value) {
+  assert.equal(edit.table, 'items_compatibility');
+  const key = 'wpn_' + items[edit.value.first_item].name;
+  const round = ammoKey(items[edit.value.second_item].name);
+  const choices = data.compat[key];
+  if (!choices.includes(round)) choices.push(round);
+  choices.sort((a, b) => price[a] - price[b] || a.localeCompare(b));
+  data.default_ammo[key] = choices[0];
+}
 const armour = A.table(path.join(root, 'armor.tsv'));
 const RIFLE = 8, SMG = 15, SIDEARM = 17;
 
@@ -89,6 +130,115 @@ function band(low, high) {
 }
 const bands = [band(1, 6), band(7, 10), band(11, 15)];
 const times = hits => hits.map(hit => hit.ttk);
+
+test('each level has its own sidearms and each works against that level’s armour', t => {
+  const pools = [
+    ['colt_m1911', 'fort_17', 'pm', 'tt_33'],
+    ['aps', 'cz_75', 'magnum', 'mp443'],
+    ['beretta93r', 'glock_17', 'mauser_m712'],
+  ];
+  for (const [i, rows] of bands.entries()) {
+    const pistols = rows.filter(r => r.category === SIDEARM);
+    assert.deepEqual(pistols.map(r => r.key.slice(4)).sort(), pools[i]);
+    for (const {key, w, front, head} of pistols) {
+      assert.equal(w.level, w.mm_level, key);
+      const scores = [front[10], front[20], front[40], head];
+      const medians = scores.map(hits => ms(median(times(hits))));
+      t.diagnostic([i + 1, key, 'median ms at 10/20/40 and helmet at 20', ...medians].join(' '));
+      assert.ok(front[20].every(hit => hit.shots <= w.magazine), key);
+    }
+  }
+});
+
+const playLevel = grade => grade <= 6 ? 1 : grade <= 10 ? 2 : 3;
+
+function loadedLevel(key, round) {
+  return playLevel(Math.max(stats[key].mm_level, ammos[round].mm_level));
+}
+
+test('Vityaz and MP5 have a choice at each equipment level', () => {
+  for (const key of ['wpn_vityaz', 'wpn_mp5a1']) {
+    assert.deepEqual(data.compat[key], ['ammo_9x19p_para', 'ammo_9x19p_7n21', 'ammo_9x19p_7n31']);
+    assert.deepEqual(data.compat[key].map(round => loadedLevel(key, round)), [1, 2, 3], key);
+  }
+});
+
+test('level upgrades and alternatives for loaded kits', () => {
+  for (const [key, expected] of [
+    ['wpn_fn_fnc', [2, 3]],
+    ['wpn_pp2000', [2, 3]],
+    ['wpn_ak_74n', [2, 2, 3]],
+    ['wpn_cz_75', [2, 2, 3]],
+    ['wpn_mp443', [2, 2, 3]],
+    ['wpn_sks', [1, 2]],
+    ['wpn_ots14', [3, 3, 3]],
+    ['wpn_vssk', [3, 3]],
+  ]) {
+    assert.deepEqual(data.compat[key].map(round => loadedLevel(key, round)).sort(), expected, key);
+  }
+});
+
+test('the FNC upgrade belongs only to the FNC and leaves its standard round available', () => {
+  const special = 'ammo_5.56x45_fnc';
+  assert.equal(data.default_ammo.wpn_fn_fnc, 'ammo_5.56x45');
+  assert.deepEqual(Object.keys(data.compat).filter(key => data.compat[key].includes(special)), ['wpn_fn_fnc']);
+  assert.ok(ammos[special].damage > ammos['ammo_5.56x45'].damage);
+  assert.ok(ammos[special].pierce > ammos['ammo_5.56x45'].pierce);
+});
+
+test('each changed range and minimum damage factor has a matching lobby card property', () => {
+  const cards = require('../content-edit/ammo-cards-1.json').add_entry;
+  for (const [key, round] of Object.entries(ammos)) {
+    assert.equal(round.near_k, round.far_k, key + ' needs one range factor for the card');
+    for (const [id, factor] of [[164, round.near_k], [176, round.far_damage_k]]) {
+      if (factor === 1) continue;
+      assert.ok(cards.some(row => row.files.endsWith('/' + key + '.options') && row.values.prop_id === id),
+        [key, 'missing property', id].join(' '));
+    }
+  }
+});
+
+test('standard ammo fits the base level and an upgrade costs a level or has a tradeoff', t => {
+  let pairs = 0, same = 0;
+  for (const [key, choices] of Object.entries(data.compat)) {
+    const w = stats[key];
+    const level = round => loadedLevel(key, round);
+    assert.equal(level(data.default_ammo[key]), playLevel(w.level), key);
+    // Compare 1 and 3 directly too, provided this weapon also offers level 2.
+    const levels = new Set(choices.map(level));
+    assert.equal(levels.size, Math.max(...levels) - Math.min(...levels) + 1, key + ' skips a level');
+    for (const [index, a] of choices.entries()) {
+      assert.equal(ammos[a].level, ammos[a].mm_level, a);
+      for (const b of choices.slice(index + 1)) {
+        ++pairs;
+        const higher = Math.max(level(a), level(b));
+        if (level(a) === level(b)) {
+          ++same;
+          // Different pellet patterns and time between shots are distinct mechanics.
+          if (ammos[a].pellets !== ammos[b].pellets || ammos[a].chamber_k !== ammos[b].chamber_k) continue;
+        }
+        const protection = [0, ...Object.values(armour)
+          .filter(p => playLevel(p.level) === higher && p.armor > 0).map(p => p.armor)];
+        const score = round => {
+          const ammo = A.ammo(ammos[round], round, data.ammo);
+          return [5, 15, 25, 40, 70, 100].flatMap(d => {
+            const hit = E.bulletAt(A.weapon(w), ammo, d);
+            return protection.map(p => hit.D * E.armourFactor(p, hit.P));
+          });
+        };
+        const left = score(a), right = score(b);
+        // An upgrade must offer a gain at its new level. Sidegrades need gains in both directions.
+        for (const [round, other, hits, peer] of [[a, b, left, right], [b, a, right, left]]) {
+          if (level(round) === higher) {
+            assert.ok(hits.some((n, i) => n > peer[i] * 1.01),
+              [key, round, 'has no advantage over', other, 'at level', higher].join(' '));
+          }
+        }
+      }
+    }
+  }
+  t.diagnostic([pairs, 'pairs,', pairs - same, 'change level,', same, 'same level'].join(' '));
+});
 
 test('same-band fights get longer from low to middle to high at 10 and 20 m', t => {
   for (const distance of [10, 20, 40]) {
@@ -128,7 +278,7 @@ function measures({w, front, head}) {
   ]);
 }
 
-test('each lower-band primary has a tradeoff against each same-band peer', t => {
+test('sidearms and lower-band primaries have a tradeoff against each same-level peer', t => {
   for (const [i, rows] of bands.entries()) {
     for (const sidearm of [false, true]) {
       const peers = rows.filter(r => (r.category === SIDEARM) === sidearm)
@@ -138,7 +288,7 @@ test('each lower-band primary has a tradeoff against each same-band peer', t => 
         for (const peer of peers) {
           if (peer.scores.every((n, k) => n <= scores[k]) && peer.scores.some((n, k) => n < scores[k])) {
             const overlap = `${key} matched or beaten by ${peer.key}`;
-            if (!sidearm && i < 2 && level > 0) assert.fail(overlap);
+            if (sidearm || (i < 2 && level > 0)) assert.fail(overlap);
             t.diagnostic(overlap);
           }
         }

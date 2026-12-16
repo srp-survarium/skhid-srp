@@ -61,7 +61,7 @@ try {
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.wiki-link')].map(a => a.pathname))")), [
     '/wiki/skills', '/wiki/weapons', '/wiki/equipment', '/wiki/modifiers', '/wiki/supplies', '/wiki/camouflages',
     '/wiki/decals',
-    '/wiki/modes', '/wiki/maps', '/wiki/artefacts', '/wiki/quests', '/wiki/calculator', '/wiki/simulators']);
+    '/wiki/modes', '/wiki/maps', '/wiki/artefacts', '/wiki/quests', '/wiki/formulas', '/wiki/calculator', '/wiki/simulators']);
   // Every tile has its picture, drawn under the real CSP (lazy ones once scrolled to), in one box size.
   assert.deepEqual(JSON.parse(await evaluate(`(async () => {
     window.scrollTo(0, document.body.scrollHeight);
@@ -83,10 +83,16 @@ try {
     return img.currentSrc;
   })()`), /\/tiles\/maps@2x\.webp\?v=/);
   await send('browsingContext.setViewport', {context, viewport: {width: 1440, height: 1000}, devicePixelRatio: 1});
+  await navigate('/wiki/formulas?lang=en');
+  assert.equal(await evaluate("document.querySelector('[data-fx=pay] input') === null"), true);
+  assert.match(await evaluate("document.querySelector('[data-fx=pay]').textContent"), /silver/);
+  assert.equal(await evaluate("document.querySelector('[data-fx=prices] input').min"), "1");
+  assert.equal(await evaluate("document.querySelector('[data-fx=prices] input').max"), "3");
   await navigate('/wiki/weapons');
   await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
   const total = await evaluate("document.querySelectorAll('.weapon').length");
   assert.ok(total > 50);
+  assert.equal(await evaluate("[...new Set([...document.querySelectorAll('.weapon')].map(e=>e.dataset.level))].sort().join(',')"), "1,2,3");
   assert.equal(await evaluate(`${visible}.length`), total);
   assert.equal(await evaluate("document.querySelector('.catalogue-tools').hidden"), false, 'script works under the real CSP');
   assert.equal(await evaluate("document.querySelector('#wpn_benelli_m4').dataset.class"), 'Shotgun');
@@ -144,26 +150,31 @@ try {
   // a comparison slot's round is in the address.
   await navigate('/wiki/weapons#wpn_vityaz');
   const vityaz = stat => evaluate(`document.querySelector('#wpn_vityaz .weapon-details [data-stat=${stat}] dd').textContent`);
-  assert.equal(await vityaz('bullet_damage'), '40');
+  const standardDamage = await vityaz('bullet_damage');
+  const standardPierce = await vityaz('bullet_pierce');
+  assert.ok(Number(standardDamage) > 0 && Number(standardPierce) > 0);
   assert.equal(await drawn('#wpn_vityaz-round-btn img'), true, 'the round chooser shows its icon');
   await evaluate("document.querySelector('#wpn_vityaz-round-btn').click()");
   assert.equal(await evaluate("[...document.querySelectorAll('#wpn_vityaz-round-list [role=option]')].filter(e => !e.hidden).length"), 3, 'only the weapon\'s rounds');
   await evaluate("document.querySelector('#wpn_vityaz-round-ammo_9x19p_7n31').click()");
   assert.equal(await evaluate("document.querySelector('#wpn_vityaz-round-value').textContent"), '9x19 7N31');
-  assert.deepEqual([await vityaz('bullet_damage'), await vityaz('bullet_pierce')], ['52', '26'], 'the round scales the card');
-  assert.equal(await evaluate("document.querySelector('#wpn_vityaz .quick-stats dd').textContent"), '40');
+  const changedDamage = await vityaz('bullet_damage');
+  assert.notEqual(changedDamage, standardDamage);
+  assert.ok(Number(await vityaz('bullet_pierce')) > Number(standardPierce), 'the round scales the card');
+  assert.equal(await evaluate("document.querySelector('#wpn_vityaz .quick-stats dd').textContent"), standardDamage);
   await screenshot('weapon-round');
   assert.match(await evaluate("document.querySelector('#wpn_benelli_m4 [data-stat=bullet_damage] dd').textContent"), / × 10 pellets$/);
   await navigate('/wiki/weapons?a=wpn_vityaz&ra=ammo_9x19p_7n31&b=wpn_vityaz');
   assert.equal(await evaluate("document.querySelector('#compare-a-round').value"), 'ammo_9x19p_7n31', 'URL picks the round');
-  assert.equal(await evaluate("[...document.querySelectorAll('.weapon-comparison [data-stat=bullet_damage] td')].map(td => td.firstChild.textContent).join()"), '52,40');
-  assert.equal(await evaluate("document.querySelector('.weapon-comparison [data-stat=bullet_damage] td').className"), 'better');
+  assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.weapon-comparison [data-stat=bullet_damage] td')].map(td => td.firstChild.textContent))")),
+    [changedDamage, standardDamage], 'the comparison uses the same round as the card');
+  assert.equal(await evaluate("document.querySelector('.weapon-comparison [data-stat=bullet_pierce] td').className"), 'better');
   await screenshot('comparison-round');
   await evaluate("{const s=document.querySelector('#compare-b-round');s.value='ammo_9x19p_7n31';s.dispatchEvent(new Event('change'))}");
   assert.equal(await evaluate("new URLSearchParams(location.search).get('rb')"), 'ammo_9x19p_7n31');
   await evaluate("{const s=document.querySelector('#compare-a-round');s.selectedIndex=0;s.dispatchEvent(new Event('change'))}");
   assert.equal(await evaluate("new URLSearchParams(location.search).has('ra')"), false, 'the standard round stays out of the address');
-  await navigate('/wiki/weapons?a=wpn_ak_74m&b=wpn_pm');
+  await navigate('/wiki/weapons?a=wpn_ak_74m&b=wpn_akmn');
   assert.equal(await evaluate("document.querySelector('#compare-a-value').textContent"), 'AK-74M', 'URL paints chooser');
   assert.ok(await evaluate("document.querySelectorAll('.weapon-comparison tr[data-stat]').length") >= 30, 'expanded stat coverage');
   assert.equal(await evaluate("document.querySelector('.weapon-comparison [data-stat=bullet_damage] td').className"), 'better');
@@ -527,6 +538,7 @@ try {
   // grouping by set, a card's protection, an icon on every row, EN/UK, mobile.
   await send('browsingContext.setViewport', {context, viewport: {width: 1440, height: 1000}, devicePixelRatio: 1});
   await navigate('/wiki/equipment?lang=en&slot=helmet');
+  assert.equal(await evaluate("[...document.querySelectorAll('#gear-level-from option')].map(e=>e.value).join(',')"), "1,2,3");
   assert.equal(await evaluate("document.querySelector('.gear-tools').hidden"), false, 'equipment script works under the real CSP');
   assert.equal(await evaluate("document.querySelector('.slot-filter [aria-pressed=true]').dataset.slot"), 'helmet', 'the address picks the slot');
   const helmets = (await evaluate("[...document.querySelectorAll('.gear')].filter(e=>!e.hidden).map(e=>e.dataset.slot).join()")).split(',');

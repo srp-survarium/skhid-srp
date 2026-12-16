@@ -16,6 +16,8 @@ const LANG = document.documentElement.lang || "en";
 // A game text `field` of `o` in the page's language (the game's own localization: `<field>_<code>`).
 const loc = (o, field) => o[`${field}_${LANG}`] || o[field];
 const nm = o => loc(o, "name");
+const equipmentLevel = ({ item_level: grade = 0 }) => grade <= 6 ? 1 : grade <= 10 ? 2 : 3;
+const loadedLevel = (weapon, round) => Math.max(equipmentLevel(weapon), equipmentLevel(DATA.ammo[round]));
 const M = Tc("unit", "m");
 const hp = x => (x * 100).toFixed(x * 100 >= 10 ? 1 : 2).replace(/\.0+$/, "");
 const pct = x => Math.round(x * 100) + "%";
@@ -58,7 +60,7 @@ const defaultAmmo = w => (DATA.default_ammo && DATA.default_ammo[w]) || ammoFor(
 // Each class's weapons by level, then name.
 function weaponGroups() {
   return CLASSES.map(([label, types]) => [label, Object.entries(DATA.weapons).filter(([, w]) => types.includes(w.type))
-    .sort((a, b) => (a[1].item_level || 0) - (b[1].item_level || 0) || nm(a[1]).localeCompare(nm(b[1])))]);
+    .sort((a, b) => equipmentLevel(a[1]) - equipmentLevel(b[1]) || nm(a[1]).localeCompare(nm(b[1])))]);
 }
 function fillWeapons() {
   const s = $("weapon"); s.innerHTML = "";
@@ -163,7 +165,7 @@ function makePicker(name, select, groups, searchable) {
 let weaponPicker = null, ammoPicker = null, ammoPickerFor = null;
 function buildWeaponPicker() {
   weaponPicker = makePicker("wpick", $("weapon"), weaponGroups().map(([label, items]) =>
-    [label, items.map(([k, w]) => [k, nm(w), Tf("lvl {n}", { n: w.item_level || 0 }), w.name])]), true);
+    [label, items.map(([k, w]) => [k, nm(w), Tf("lvl {n}", { n: equipmentLevel(w) }), w.name])]), true);
 }
 function paintWeaponPicker() {
   const w = DATA.weapons[state.weapon];
@@ -175,12 +177,13 @@ function fillAmmo() {
     // The weapon's ammo, in its own list.
     s.innerHTML = "";
     for (const k of ammoFor(state.weapon)) s.append(el("option", { value: k, text: nm(DATA.ammo[k]) }));
-    ammoPicker = makePicker("apick", s, [[null, ammoFor(state.weapon).map(k => [k, nm(DATA.ammo[k]), "", DATA.ammo[k].name])]], false);
+    ammoPicker = makePicker("apick", s, [[null, ammoFor(state.weapon).map(k => [k, nm(DATA.ammo[k]), Tf("lvl {n}", { n: loadedLevel(DATA.weapons[state.weapon], k) }), DATA.ammo[k].name])]], false);
     ammoPickerFor = state.weapon;
   }
   if (!ammoFor(state.weapon).includes(state.ammo)) state.ammo = defaultAmmo(state.weapon);
   s.value = state.ammo;
-  ammoPicker.paint(state.ammo, nm(DATA.ammo[state.ammo]));
+  const level = loadedLevel(DATA.weapons[state.weapon], state.ammo);
+  ammoPicker.paint(state.ammo, nm(DATA.ammo[state.ammo]) + " · " + Tf("lvl {n}", { n: level }));
 }
 
 // The weapon's numbers after its bonuses. Bonuses come from DATA.weapon_mods
@@ -222,7 +225,7 @@ function takenBy(slot) {
 }
 // A slot's items as the weapons are: by level, then name, with their icons.
 const slotItems = slot => Object.entries(DATA.armour).filter(([, a]) => a.slot === slot)
-  .sort((a, b) => (a[1].item_level || 0) - (b[1].item_level || 0) || nm(a[1]).localeCompare(nm(b[1])));
+  .sort((a, b) => equipmentLevel(a[1]) - equipmentLevel(b[1]) || nm(a[1]).localeCompare(nm(b[1])));
 const NONE = T("— none —");
 const slotPickers = {};
 function paintSlotPicker(slot) {
@@ -246,7 +249,7 @@ function fillArmour() {
     aim.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aimAtSlot(slot); } });
     box.append(el("div", { class: "slot", id: "slot-card-" + slot }, aim, sel, pick));
     slotPickers[slot] = makePicker("spick-" + slot, sel, [[null, [["", NONE, ""],
-      ...items.map(([k, a]) => [k, nm(a), Tf("lvl {n}", { n: a.item_level || 0 }), a.name])]]], true);
+      ...items.map(([k, a]) => [k, nm(a), Tf("lvl {n}", { n: equipmentLevel(a) }), a.name])]]], true);
     $("spick-" + slot + "-btn").setAttribute("aria-label", label);
   }
 }
@@ -683,13 +686,13 @@ function drawCompare(target) {
     rows.push(best);
   }
   const K = state.sort.k, dir = state.sort.dir;
-  const val = r => K === "name" ? nm(r.w) : K === "ammo" ? nm(DATA.ammo[r.ak]) : K === "level" ? r.w.item_level || 0 :
+  const val = r => K === "name" ? nm(r.w) : K === "ammo" ? nm(DATA.ammo[r.ak]) : K === "level" ? loadedLevel(r.w, r.ak) :
     K === "dmg" ? -r.f.v : K === "ttk" ? r.t : K === "rpm" ? -(r.w.rounds_per_minute || 0) : K === "pen" ? -r.b.P : r.sim.shots;
   rows.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "string" ? x.localeCompare(y) : (x - y) || (a.t - b.t)) * dir; });
   const th = (k, l) => `<th data-k="${k}">${l}${K === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`;
   let h = `<thead><tr>${th("name", T("Weapon"))}${th("level", T("Level"))}${th("ammo", T("Ammo"))}${th("pen", T("Pen. here"))}${th("dmg", T("Damage / hit"))}${th("shots", T("Hits to kill"))}${th("rpm", T("RPM"))}${th("ttk", T("Time to kill"))}</tr></thead><tbody>`;
   for (const r of rows) {
-    h += `<tr class="click${r.key === state.weapon ? " me" : ""}" data-w="${r.key}" data-a="${r.ak}"><td class="wname"><img class="wico" alt="" data-icon="${r.key}">${nm(r.w)}</td><td class="n">${r.w.item_level ?? "—"}</td><td>${nm(DATA.ammo[r.ak])}</td>
+    h += `<tr class="click${r.key === state.weapon ? " me" : ""}" data-w="${r.key}" data-a="${r.ak}"><td class="wname"><img class="wico" alt="" data-icon="${r.key}">${nm(r.w)}</td><td class="n">${loadedLevel(r.w, r.ak)}</td><td>${nm(DATA.ammo[r.ak])}</td>
       <td class="n">${hp(r.b.P)}</td><td class="n">${hp(r.f.v)}</td><td class="n"><b>${isFinite(r.sim.shots) ? r.sim.shots : "∞"}</b></td>
       <td class="n">${r.w.rounds_per_minute || "—"}</td><td class="n">${isFinite(r.t) ? fx(r.t, 2) + " " + Tc("unit", "s") : "—"}</td></tr>`;
   }

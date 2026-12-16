@@ -33,6 +33,7 @@ use session::v026g::level_stats;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::faces::{Face, Faces};
 use survarium::v026g::loadouts::{self, BotEquipment, BotRole, BotTier};
 use survarium::v026g::lobby::requests::id;
@@ -204,9 +205,7 @@ pub struct MatchSetup {
     pub pool: QueuePool,
     /// The map, the mode and a free-for-all's twist.
     pub played: Played,
-    /// The row of `match_levels_dict` the match's rewards are multiplied
-    /// by: the mean of its players' levels
-    /// (`session::v026g::matchmaking::match_level`).
+    /// Mean public equipment level encoded as a grade for the game and history.
     pub match_level: u16,
     pub players: Vec<MatchPlayer>,
     /// Against the server's bots (`pvb`, a room's with bots), a room's with
@@ -299,7 +298,7 @@ impl Running {
 /// counts for and the parts of that, at the match's equipment level
 /// `at`, and `, strong` at the end for a strong one (`level_stats::STRONG`).
 fn counted_player(account: &Account, counts: f64, strength: Strength, gear: u8, at: u8) -> String {
-    let there = account.level_stats.at(at);
+    let there = account.level_stats.at_level(EquipmentLevel::from_grade(at));
     let strong = if strength >= level_stats::STRONG {
         ", strong"
     } else {
@@ -692,7 +691,7 @@ impl Core<'_> {
         for &(player, ..) in joined {
             if let Some(account) = self.accounts.get(player.account_id) {
                 let gear = matchmaking::gear_level(&account.locked(), unix);
-                match_gear = self.results.raise_match_gear(ticket, gear);
+                match_gear = self.results.record_gear(ticket, player.account_id, gear);
             }
         }
         let mut said = Vec::new();
@@ -1095,9 +1094,9 @@ impl Core<'_> {
             .map(|seat| {
                 let account = self.accounts.get(seat.player.account_id)?;
                 let account = account.locked();
-                let level = matchmaking::level(&account, unix).min;
+                let level = matchmaking::gear_level(&account, unix);
                 levels.push(level);
-                gear = gear.max(matchmaking::gear_level(&account, unix));
+                gear = gear.max(level);
                 // A squad of one (its mate not in) plays as anyone alone.
                 let together = seat.squad != 0
                     && formed
@@ -1247,7 +1246,9 @@ impl Core<'_> {
         };
         match made {
             Ok((ticket, played)) => {
-                self.results.raise_match_gear(ticket.match_id, match_gear);
+                for (seat, grade) in formed.seats.iter().zip(&levels) {
+                    self.results.record_gear(ticket.match_id, seat.player.account_id, *grade);
+                }
                 let map_id = played.map().id;
                 let map = played.map().level;
                 log::info!(

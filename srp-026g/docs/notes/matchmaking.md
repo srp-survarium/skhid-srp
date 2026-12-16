@@ -1,5 +1,8 @@
 # 0.26g matchmaking: levels, teams, maps
 
+For the current player-facing levels, see [Three equipment levels](equipment-levels.md).
+The original numbers below are native grades.
+
 **Version scope:** client 0.26g build 2777 (no PDB; VAs are image VAs, base 0x10000) and srp's
 0.26g lobby. Written 2026-10-12.
 
@@ -579,7 +582,7 @@ movie (`lobby.md` §2.16.2); its Play then makes the match at once:
 - at most `SRP_PVB_MAX_MATCHES` (5) run at once, counting the choices held
   for players who have not pressed Play yet: the sixth is refused (code
   7), and each map's `free` in the status says how many more may start;
-- its rewards: a share of the silver and experience (`SRP_PVB_PAY`), the drop every time but for a score of 0,
+- the same base rewards as PvP, with a score and activity requirement for a drop,
   no quest, no daily bonus, no rating and no balance rating, and only for
   a match that came to its own end (the mode's rule or the time limit)
   with its player in it: one left, lost or stalled pays nothing, not even

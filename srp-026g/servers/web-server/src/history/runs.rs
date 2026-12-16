@@ -21,6 +21,7 @@ use std::num::NonZeroU8;
 
 use serde_json::{Value, json};
 use session::v026g::persist::history::{BotMatch, KeptMode, Winner};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::maps::{MapId, MatchMap};
 use survarium::v026g::twist::LobbyMode;
 
@@ -137,7 +138,7 @@ impl<'a> Run<'a> {
             "team_size": play.team_size,
             "party": self.of.humans.len(),
             "revision": play.conditions.revision.map(NonZeroU8::get),
-            "gear_level": play.conditions.gear_level,
+            "gear_level": play.conditions.gear_level.map(|grade| EquipmentLevel::from_grade(grade).number()),
             "ended_at": self.of.ended_at,
         })
     }

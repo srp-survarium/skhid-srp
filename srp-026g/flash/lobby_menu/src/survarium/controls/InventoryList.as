@@ -171,7 +171,7 @@ package survarium.controls
       
       // The lists' one order (the owner, 2026-11-02: "it should always be per level"; there is no sort
       // to choose): what can be bought first, then by level, the price last.
-      private static const LIST_ORDER:Array = ["buyValue","itemLevel","superCategory","category","dictId","rank","value","price","factionId"];
+      private static const LIST_ORDER:Array = ["buyValue","equipmentLevel","superCategory","category","dictId","rank","value","price","factionId"];
 
       // The search box (docs/notes/item-search.md), always there under the grid: the grid is
       // SEARCH_ROW shorter (the fade at its foot moves up with it), and the box sits in that row,
@@ -999,7 +999,7 @@ package survarium.controls
       
       protected function updateItemTipText(item:ItemData) : void
       {
-         var lvlTip:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.itemLevel.toString(),"gray") : "";
+         var lvlTip:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.equipmentLevel.toString(),"gray") : "";
          var tipStr:String = "" + ((item.rank) ? Util.styledChar(LocalizationData.getName("modified") + "\n","green") : "") + ((item.ammoText) ? LocalizationData.getName("ammo") + ":\n" + item.ammoText : "") + ((lvlTip) ? Util.styledChar(" \n","small") + lvlTip : "");
          item.tipText = tipStr;
       }
@@ -3554,7 +3554,7 @@ package survarium.controls
       // no defect, no line worse than none).
       private static function searchAdmits(query:SearchQuery, item:Object) : Boolean
       {
-         if(query.levels.length > 0 && query.levels.indexOf(int(item.itemLevel)) == -1)
+         if(query.levels.length > 0 && query.levels.indexOf(int(item.equipmentLevel)) == -1)
          {
             return false;
          }

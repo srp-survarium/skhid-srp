@@ -155,7 +155,7 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     assert_eq!(
         alone[0],
         format!(
-            "S1;R;{key};0;0;6;15;0;0;1;{};1;{serial};0;0;2;0",
+            "S1;R;{key};6;0;6;15;0;0;1;{};1;{serial};0;0;2;0",
             world.core.room_entries().len()
         )
     );
@@ -171,7 +171,7 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     let list = rows(&mut world, bob, ROOMS_LIST, 32);
     assert_eq!(list[0], "S1;L;1;0");
     // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free.
-    assert_eq!(list[1], format!("{key};0;0;6;1;0;0;0;0;Alice;0;11"));
+    assert_eq!(list[1], format!("{key};6;0;6;1;0;0;0;0;Alice;0;11"));
     let joined = rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
     assert_eq!(header(&joined)[MEMBERS], "2");
     assert_eq!(header(&joined)[OWNER], "0", "Bob does not own it");
@@ -321,7 +321,7 @@ fn play_puts_a_game_with_rooms_into_an_open_room() {
     // Its own equipment level (0), any max level, 8 v 8, 30 s.
     assert!(made[0].starts_with("S1;R;"), "{made:?}");
     let key = header(&made)[KEY].clone();
-    assert_eq!(&header(&made)[LEVEL..PHASE], ["0", "10", "8", "30"]);
+    assert_eq!(&header(&made)[LEVEL..PHASE], ["6", "10", "8", "30"]);
     world.ask(dave, request::play(1));
     world.advance(Duration::from_millis(100));
     let joined = state(&mut world, dave);
@@ -345,7 +345,7 @@ fn play_takes_the_nearest_room_within_its_bracket() {
         header(&state(world, index))[KEY].clone()
     };
     let low = play(&mut world, carol);
-    with_gear(&mut world, dave, 6);
+    with_gear(&mut world, dave, 9);
     assert_eq!(play(&mut world, dave), low, "the only room, however far");
     // Dave leaves and makes a room of his own: one low, one high.
     rows(&mut world, dave, ROOM_LEAVE, 1);
@@ -360,7 +360,7 @@ fn play_takes_the_nearest_room_within_its_bracket() {
     )
     .to_string();
     assert_ne!(high, low);
-    with_gear(&mut world, erin, 6);
+    with_gear(&mut world, erin, 9);
     assert_eq!(play(&mut world, erin), high);
     assert_eq!(play(&mut world, fay), low);
 }
@@ -735,7 +735,7 @@ fn a_max_level_keeps_higher_equipment_out() {
     world.advance(Duration::from_millis(100));
     let made = state(&mut world, bob);
     assert_ne!(header(&made)[KEY], key.to_string());
-    assert_eq!(&header(&made)[LEVEL..LEVEL + 2], ["5", "10"]);
+    assert_eq!(&header(&made)[LEVEL..LEVEL + 2], ["6", "10"]);
     // Nobody makes a room under its own equipment level.
     with_gear(&mut world, carol, 5);
     assert_eq!(
@@ -1238,7 +1238,7 @@ fn a_rooms_match_has_its_players_mean_level_and_counts_its_map() {
         panic!("{made:?}");
     };
     assert_eq!(*id, ticket);
-    assert_eq!(setup.match_level, 3);
+    assert_eq!(setup.match_level, 6);
     let map = setup.played.map().level;
     for player in [alice, bob] {
         let account = world.account(player);

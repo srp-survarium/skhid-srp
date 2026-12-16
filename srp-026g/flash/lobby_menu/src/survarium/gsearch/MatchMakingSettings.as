@@ -1,5 +1,6 @@
 package survarium.gsearch
 {
+   import survarium.Util;
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.events.Event;
@@ -606,8 +607,8 @@ package survarium.gsearch
       {
          if(why == PvbCode.GEAR_TOO_HIGH)
          {
-            var most:String = String(this.pvbMax);
-            return this.pvbGear >= 0 ? LocalizationData.format("st_srp_pvb_gear_max_yours",most,this.pvbGear)
+            var most:String = String(Util.equipmentLevel(this.pvbMax));
+            return this.pvbGear >= 0 ? LocalizationData.format("st_srp_pvb_gear_max_yours",most,Util.equipmentLevel(this.pvbGear))
                : LocalizationData.format("st_srp_pvb_gear_max",most);
          }
          if(why == PvbCode.AT_LIMIT)

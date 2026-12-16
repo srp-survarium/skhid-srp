@@ -549,7 +549,7 @@ package survarium.controls
             this.textFieldDescription.autoSize = TextFieldAutoSize.LEFT;
             this.textFieldDescription.visible = true;
          }
-         this.textFieldItemLevel.text = item.itemLevel > 0 ? LocalizationData.getName("clan_players_level_label") + " " + String(item.itemLevel) : "";
+         this.textFieldItemLevel.text = item.equipmentLevel > 0 ? LocalizationData.getName("clan_players_level_label") + " " + String(item.equipmentLevel) : "";
          trace("INFOCAT::",item.isStack,item.descriptor);
          if(item.isWeapon || item.superCategory == SuperCategory.ITEMS)
          {

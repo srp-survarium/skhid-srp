@@ -142,22 +142,16 @@ pub fn cell(plain: f64, k: f64) -> f64 {
     (plain * k + 1e-6).floor().max(0.0)
 }
 
-/// What the premium account added to a match's rows, half again of each
-/// of its three kinds, is in the three rates below for every account since
-/// 2026-11-09 (the owner: "essentially we should just increase numbers
-/// premium does"; there is no premium account, `docs/notes/premium.md`).
-///
-/// The owner's choice (2026-10-14): the percent of the original's silver a
-/// match's rows pay, by the match's level: 150 to level 5, ten more each
-/// level after, 220 from level 12; then half again of each (premium's).
-/// The kits' prices grow faster than `money_k` does
-/// (`progression_pace.md`: a tier's kit was 20 to 26 matches of silver up
-/// to tier 6 and 53 to 72 from tier 12), and past the top rate the
-/// faction's rank is what a player waits for. It was 120 at every level
-/// from 2026-10-13 and 80 from the start.
-pub const MONEY_RATES: [u32; 13] = [
-    225, 225, 225, 225, 225, 225, 240, 255, 270, 285, 300, 315, 330,
-];
+/// All paid matches use the original level-15 row, including quests.
+/// The dictionary also has rows above 15 that never paid a playable kit.
+pub fn multipliers() -> survarium::v026g::dictionary::MatchLevel {
+    *survarium::v026g::dictionary::Dictionary::shared()
+        .match_level(15)
+        .expect("the game data has the level-15 reward row")
+}
+
+/// Original level-15 silver rate, including the former premium bonus.
+pub const DEFAULT_MONEY_RATE: u32 = 330;
 /// The owner's choice (2026-10-14): a match's experience is paid twice
 /// over; then half again (premium's): three times. The account level was
 /// the longest road by far (`progression_pace.md`: level 20 after 67 hours
@@ -169,25 +163,6 @@ pub const DEFAULT_EXPERIENCE_RATE: u32 = 3;
 /// percent of the original's reputation a match's rows and its quests pay.
 /// The quests were no premium's, but share the rate.
 pub const DEFAULT_REPUTATION_RATE: u32 = 180;
-
-/// The percent of the original's silver the rows of a match pay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MoneyRate {
-    /// [`MONEY_RATES`], by the match's level.
-    ByLevel,
-    /// One percent at every level (`SRP_MONEY_RATE`).
-    Flat(u32),
-}
-
-impl MoneyRate {
-    /// The percent a match of `match_level` pays.
-    pub fn at(self, match_level: u16) -> u32 {
-        match self {
-            Self::ByLevel => MONEY_RATES[usize::from(match_level).min(MONEY_RATES.len() - 1)],
-            Self::Flat(percent) => percent,
-        }
-    }
-}
 
 fn setting(name: &str, default: u32, most: u32) -> u32 {
     match std::env::var(name) {
@@ -202,23 +177,10 @@ fn setting(name: &str, default: u32, most: u32) -> u32 {
     }
 }
 
-/// `SRP_MONEY_RATE`: one percent of the original's silver for the three
-/// rows of a match at every level, 1 to 1000; unset, [`MONEY_RATES`] by
-/// the match's level. Read once.
-pub fn money_rate() -> MoneyRate {
-    static RATE: std::sync::OnceLock<MoneyRate> = std::sync::OnceLock::new();
-    *RATE.get_or_init(|| match std::env::var("SRP_MONEY_RATE") {
-        Ok(value) => match value.trim().parse::<u32>() {
-            Ok(rate) if (1..=1000).contains(&rate) => MoneyRate::Flat(rate),
-            _ => {
-                log::error!(
-                    "SRP_MONEY_RATE is `{value}`; it must be 1 to 1000. Using the rates by match level"
-                );
-                MoneyRate::ByLevel
-            }
-        },
-        Err(_) => MoneyRate::ByLevel,
-    })
+/// The server's silver percentage is independent of equipment.
+pub fn money_rate() -> u32 {
+    static RATE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *RATE.get_or_init(|| setting("SRP_MONEY_RATE", DEFAULT_MONEY_RATE, 1000))
 }
 
 /// `SRP_EXPERIENCE_RATE`: what a match's experience is multiplied by, 1 to
