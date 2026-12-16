@@ -1669,9 +1669,10 @@ mod tests {
                 // The pockets' things (medkits, the radio and the grenades,
                 // or with the owner's kit bandages, traps or a grenade and
                 // the radio) in the open pockets, whichever kit is on.
-                let (pockets, _) = loadouts::pockets(loadouts::bot_kit(equipment, role));
+                let room = loadouts::BotPocketRoom::of_bot(equipment, role, loadouts::new_kit());
+                let pockets = room.open;
                 let held = if loadouts::new_kit() {
-                    loadouts::bot_pockets(role, pockets)
+                    loadouts::bot_pockets(role, room)
                 } else {
                     loadouts::BOT_POCKETS.to_vec()
                 };

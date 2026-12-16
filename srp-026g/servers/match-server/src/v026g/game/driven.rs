@@ -1884,8 +1884,9 @@ mod tests {
                 // What the owner's kit puts in the pockets the armour opens (`loadouts::bot_pockets`).
                 let equipment = BotEquipment { tier, rusher: RusherKit::Smg, mask: BotMask::Table };
                 let kit = &loadouts::bot_kits_in_stored(equipment, role, true, false, PocketStore::PerLife)[0];
-                let (open, _) = loadouts::pockets(kit);
-                let expect_new: u32 = loadouts::bot_pockets(role, open)
+                let room = loadouts::BotPocketRoom::of_bot(equipment, role, true);
+                assert_eq!(room.open, loadouts::pockets(kit).0, "{role:?} {tier:?}: the tests' skills open no pocket");
+                let expect_new: u32 = loadouts::bot_pockets(role, room)
                     .iter()
                     .filter(|item| item.name == BOT_GRENADE.name)
                     .map(|item| item.count)
