@@ -45,18 +45,23 @@ pub fn bots_play(mode: GameMode) -> bool {
     matches!(mode, GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout)
 }
 
-/// Bot choices in dictionary order. Require a playable source on this level
-/// in this mode too. Batteries and Blackout share project names and files.
+/// A listed port can have a different level id. Its exact source must be
+/// playable in the same place and mode.
 pub static MAPS: LazyLock<Vec<MapId>> = LazyLock::new(|| {
-    maps::playable()
+    let mut choices: Vec<_> = maps::playable()
         .filter(|map| bots_play(map.mode))
         .filter(|map| {
             PROJECTS.get(map.project).is_some_and(|&source| {
-                maps::playable_in(map.mode).any(|other| other.level == map.level && other.project == source)
+                maps::playable_in(map.mode).any(|other| other.project == source && other.place() == map.place())
             })
         })
-        .map(|map| map.id)
-        .collect()
+        .collect();
+    // School v0.21 rain has ids 1 and 2. Keep the existing menu first for
+    // older clients and group each new port's weathers in room menu order.
+    choices.sort_by_key(|map| {
+        (map.build == maps::Build::V021).then_some((map.level, maps::weather::list_place(map.weather)))
+    });
+    choices.into_iter().map(|map| map.id).collect()
 });
 
 /// Player choices, retaining each weather and mode's actual dictionary entry.

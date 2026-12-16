@@ -64,7 +64,7 @@ fn one_row(world: &mut World, index: usize, start: u32) -> (String, u32) {
 
 /// The status: its header and its map rows, each checked at its place.
 fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
-    let answers = answered(world, index, PVB_STATUS_START, 100);
+    let answers = answered(world, index, PVB_STATUS_START, u8::MAX);
     let [rows] = &answers[..] else {
         panic!("not one answer: {answers:?}");
     };
@@ -184,6 +184,38 @@ fn pvb_offers_and_launches_blackout_as_its_own_mode() {
     assert_eq!(pvb::bot_project(setup.played.map()), "level_01/day_2");
     assert_eq!(setup.played.mode(), survarium::v026g::maps::GameMode::Blackout);
     assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
+}
+
+/// The real dictionary contains the ports. Run alone as game data is global.
+#[test]
+#[ignore = "requires SRP_GAME_DATA with School and Chemical Plant v0.21"]
+fn v021_bot_choices_keep_the_selected_project_and_share_only_bot_files() {
+    use survarium::v026g::maps::{GameMode, weather};
+
+    survarium::v026g::game_data::init().unwrap();
+    let mut lobby = world_with(5);
+    let alice = lobby.connect("Alice");
+    let (_, rows) = status(&mut lobby, alice);
+    let listed: Vec<MapId> = rows.iter().map(|row| row.split(';').next().unwrap().parse().unwrap()).collect();
+    assert_eq!(listed, MAPS.as_slice());
+    for (level, original) in [(25, 2), (31, 4)] {
+        for mode in [GameMode::Batteries, GameMode::TeamDeathmatch, GameMode::Blackout] {
+            let source = maps::find(original, weather::DAY, mode).unwrap();
+            for sky in [weather::DAY, weather::EVENING, weather::RAIN] {
+                let map = maps::find(level, sky, mode).unwrap();
+                assert!(listed.contains(&map.id));
+                let mut world = world_with(5);
+                let player = world.connect("Alice");
+                let (ticket, _) = play_vs_bots(&mut world, player, 6, map.id);
+                let made = world.host.made.locked();
+                let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+                let played = setup.played.map();
+                assert_eq!(played.id, map.id);
+                assert_eq!(played.project, map.project);
+                assert_eq!(pvb::bot_project(played), source.project);
+            }
+        }
+    }
 }
 
 /// Each offered size: N - 1 bots with the player, N against it.

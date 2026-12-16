@@ -513,9 +513,10 @@ for the record):
 The match keeps the selected map id and weather project. Only bot data uses
 `session::v026g::pvb::bot_project`. Each line in
 [`bot-projects.tsv`](../../crates/session/src/v026g/bot-projects.tsv) lists an
-independent project first, then its verified equivalents, separated by tabs.
-Each project appears once. A choice requires a playable source in the same
-mode on the same level. The source supplies navigation, sight, tactics,
+independent project first, then the variants using it, separated by tabs.
+Each project appears once. A choice requires its listed source to be playable
+in the same mode and place. Ports can have a different level id.
+The source supplies navigation, sight, tactics,
 routes and vegetation. Losing its files disables the entire group for bots.
 
 The 16 original daytime projects cover 72 choices. All eight 0.26g maps offer day,
@@ -548,6 +549,20 @@ sources. Evening matches day after normalizing the project name. Rain
 adds two overhead bulbs and two shades on both layouts. The two rain
 pairs have reviewed digests. Both weather variants use the day vegetation.
 
+School and Chemical Plant v0.21 (levels 25 and 31) share the daytime
+0.26 layouts of levels 2 and 4 respectively. Each adds nine choices,
+bringing the total to 108 on the same 24 sources. The client loads the
+selected v0.21 project. The bots use the original navigation and sight
+data in all three weathers. The two ports keep separate map ids in match
+history and in the menu.
+
+All 457 sampled School waypoints and 471 Chemical Plant waypoints had
+ground nearby in each weather. This only checks the positions. Collision,
+spawns, hazard zones and battery locations differ, and rain adds lamps.
+Of the 79 School v0.21 bush positions without collision, 77 coincide with
+the 91 positions on the original. All five at Chemical Plant coincide.
+Check travel between waypoints, cover and battery returns in play.
+
 To check the list, dump all projects from the same mounted game resources
 with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and
 `SRP_GAME_DATA` to the corresponding server game data. Run the ignored
@@ -578,7 +593,7 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, with 30 choices each in Batteries, Team Deathmatch and Blackout.
+  10 a side, with 36 choices each in Batteries, Team Deathmatch and Blackout.
   Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its

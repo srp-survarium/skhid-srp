@@ -839,8 +839,8 @@ const BOT_MAP_OVER: &str = "a bot map's id over 999";
 pub const PVB_STATUS_VERSION: &str = "B1";
 /// The first field of the row of a choice's answer.
 pub const PVB_CHOOSE_VERSION: &str = "B2";
-/// The most maps one [`pvb_status`] lists.
-pub const PVB_MAP_ROWS: usize = RANKING_PAGE_ROWS - 1;
+/// The PvB menu requests a full u8 row count. The first row is the status header.
+pub const PVB_MAP_ROWS: usize = u8::MAX as usize - 1;
 /// Older menus request 32 rows and have no weather labels.
 const PVB_DAY_ONLY_ROWS: u8 = 32;
 

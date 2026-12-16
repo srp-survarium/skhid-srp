@@ -38,7 +38,8 @@ package survarium.gsearch
       
       public static const PVB_END:int = 2052000000;
       
-      public static const PVB_ROWS:int = 100;
+      // The status header and all map choices fit in one unsigned byte count.
+      public static const PVB_ROWS:int = 255;
       
       public static const PVB_WAIT_MS:int = 6000;
       
