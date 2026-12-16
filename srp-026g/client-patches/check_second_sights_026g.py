@@ -198,20 +198,20 @@ class Run(hide.Run):
     def deactivate(self, weapon=SIGHTED):
         return self.site(DEACTIVATE, (DEACTIVATE_AFTER,), {UC_X86_REG_ECX: weapon})
 
-    def save(self):
+    def save(self, player=PLAYER):
         """The state's end as base_player::serialize writes it: patch 78's bytes and what follows."""
         self.written = bytearray()
-        self.site(SAVE, (SAVE_AFTER,), {UC_X86_REG_EBX: PLAYER, UC_X86_REG_EDI: WRITER,
+        self.site(SAVE, (SAVE_AFTER,), {UC_X86_REG_EBX: player, UC_X86_REG_EDI: WRITER,
                                        UC_X86_REG_EBP: hide.STACK + 0xB000})
         return bytes(self.written)
 
-    def load(self, tail):
+    def load(self, tail, player=PLAYER):
         """base_player::deserialize's end over a state ending with `tail` (the reader at it): the
         bytes it read."""
         self.emu.mem_write(STATE, bytes(0x40) + tail)
         for at, value in ((0, STATE), (4, STATE + 0x40), (8, 0x40 + len(tail))):
             self.word(READER + at, value)
-        self.site(LOAD, (LOAD_AFTER,), {UC_X86_REG_EBX: PLAYER, UC_X86_REG_ESI: READER})
+        self.site(LOAD, (LOAD_AFTER,), {UC_X86_REG_EBX: player, UC_X86_REG_ESI: READER})
         return self.read(READER + 4) - (STATE + 0x40)
 
     def aim(self, read, now, aimed=1, progress=1.0, weapon=SIGHTED):
@@ -306,7 +306,37 @@ class PairedReload(reload.Machine):
         self.word(reload.WEAPON + 0x1000, self.model)
         self.initialize(picked=False)
 
+    def check_restored_exchange(self):
+        # A player joining during the return sees the same hand take on
+        # either side of the seat. The slot tag tells us if it committed.
+        self.spawned = SPAWNED + 6
+        self.start(12, 30)
+        assert self.picks(314)[0] == 0
+        self.seat()
+        self.end(reload.HANDLE)
+        self.finalize()
+        self.start(10, 12)
+        assert self.picks(314)[0] == 4
+        before = self.game.save(reload.PLAYER)
+        self.seat()
+        after = self.game.save(reload.PLAYER)
+        self.finalize()
+        assert before != after
+        for state, active, spare in [(after, 12, 10), (before, 10, 12)]:
+            self.start(active, spare)
+            self.finalize()
+            assert self.game.load(state, reload.PLAYER) == len(state)
+            self.deserialize(4)
+            assert self.picks(314)[0] == 4
+            self.seat()
+            assert self.ammo() == (12, 0, 10)
+            self.end(reload.HANDLE + 4)
+            self.finalize()
+            assert self.ammo() == (12, 0, 10)
+            self.draw(False, 5, (True, True))
+
     def check_cycle(self):
+        self.check_restored_exchange()
         # A partial return must exchange counts even when both magazines
         # would fit in one. The seat, a repeat and the end all agree.
         for life, remaining in enumerate([10, 23, 12, 1], start=2):

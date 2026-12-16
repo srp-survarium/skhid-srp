@@ -70,6 +70,18 @@ chooses default ammo for the kit being equipped in either slot.
   The paired test reproduced `22/0` on the previous executable. On the
   rebuilt client the same callbacks gave `12/10` and then `10/12` on
   all four paired models, even with repeated seat and end callbacks.
+  Client `957a72659164` passed 1,711 partial exchanges in model 2304,
+  including end-only loads. Restoring immediately before or after
+  the return still ended at `12/10` (`second-sights`, `8775a2752f9d`).
+  `patches-crate` passed 979 tests with five
+  ignored and Clippy clean. `second-sights`, `reload-commit`, `recoil`,
+  `upgrade-preview`, `lobby-dress`, `reticle` and the pickup script passed.
+  The new module pack includes the same reticle options as `409b160ac6`.
+* The integrated tree keeps the two simulation changes in one `next`
+  entry, as the replay reader requires. The replay tests and
+  `cargo:lobby-server` now pass. The session run passed 655 tests and
+  failed the existing account fixture for missing modification 1374.
+  All 185 validator tests passed. Clippy still flags `hit_report.rs:263`.
   No release.
 
 ## 2026-12-16 — Offline launch and sign-in

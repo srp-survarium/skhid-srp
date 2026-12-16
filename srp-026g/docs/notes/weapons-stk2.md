@@ -133,8 +133,9 @@ python3 -I srp-026g/scripts/weapons-stk2/build.py \
   --packs "$SKHID_PACKS_DIR" --modules 59 67 --decal-uv 34 43 --assets 13 --tir3 "$work/tir3" --textures "$work/atlas-original" \
   --clips "$work/refs/animations/single/weapons/srp_reload/wpn_ak_74m" \
   --unwrap "$HOME/.cache/weapon-own-camo-all/bin/unwrap-weapon"
+python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-67" 68 --texture-options
 python3 -I srp-026g/scripts/weapons-stk2/shop.py \
-  --modules "$SKHID_PACKS_DIR/weapon-modules-67/files" \
+  --modules "$SKHID_PACKS_DIR/weapon-modules-68/files" \
   --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-13/files" \
   --out "$SKHID_PACKS_DIR/weapon-parts-7"
 ```
@@ -171,7 +172,7 @@ python3 -I srp-026g/scripts/weapons-stk2/verify.py \
   --patch "$archives/resources.db.patch_97" --patch "$archives/resources.db.patch_98" \
   --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
 python3 -I srp-026g/scripts/weapons-stk2/contacts.py "$work/refs" \
-  "$SKHID_PACKS_DIR/weapon-modules-67/files" > "$work/contacts.tsv"
+  "$SKHID_PACKS_DIR/weapon-modules-68/files" > "$work/contacts.tsv"
 tools/dev cargo run --manifest-path srp-026g/Cargo.toml -p session \
   --example check-weapon-forms -- "$folder/server-game-data.db"
 ```
