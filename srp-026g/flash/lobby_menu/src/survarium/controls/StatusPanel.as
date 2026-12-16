@@ -71,6 +71,7 @@ package survarium.controls
       
       // the player level shown as the top-rank icon in place of its number
       private static const TOP_RANK_LEVEL:int = 100;
+      private var insignia:LevelInsignia;
       
       private var _anno_message:String = "";
       
@@ -382,11 +383,17 @@ package survarium.controls
       
       public function set player_level(value:uint) : void
       {
-         // one badge at a time: the icon at the top rank, the ring with the number below it
+         if(!insignia)
+         {
+            insignia = new LevelInsignia(this.panel_player.txLevel.ring.getBounds(this.panel_player));
+            insignia.name = "levelInsignia";
+            this.panel_player.addChild(insignia);
+         }
+         var extended:Boolean = insignia.show(value);
          var topRank:Boolean = value == TOP_RANK_LEVEL;
          this.panel_player.top_rank_icon.visible = topRank;
-         this.panel_player.txLevel.visible = !topRank;
-         this.panel_player.txLevel.text = topRank ? "" : value.toString();
+         this.panel_player.txLevel.visible = !topRank && !extended;
+         this.panel_player.txLevel.text = topRank || extended ? "" : value.toString();
       }
       
       public function set progress_hint(value:String) : void

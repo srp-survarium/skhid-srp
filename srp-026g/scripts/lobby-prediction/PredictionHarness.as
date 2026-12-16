@@ -196,6 +196,20 @@ package
                unlocked.push(element);
             };
             var status:* = new (C("SrvTopMenuContainer"))();
+            var panel:* = status.panel_player;
+            for(var level:int = 101; level <= 105; ++level)
+            {
+               status.player_level = level;
+               var insignia:* = panel.getChildByName("levelInsignia");
+               require(insignia && insignia.visible && insignia.width > 0 && !panel.txLevel.visible &&
+                  !panel.top_rank_icon.visible,"extended level " + level + " has its badge alone");
+            }
+            status.player_level = 100;
+            require(panel.top_rank_icon.visible && !insignia.visible && !panel.txLevel.visible,
+               "level 100 keeps the original top rank icon");
+            status.player_level = 99;
+            require(!panel.top_rank_icon.visible && !insignia.visible && panel.txLevel.visible &&
+               panel.txLevel.textField.text == "99","the numbered ring returns below 100");
             var tip:Class = C("survarium.player.ReasonsTip");
             for(var i:int = 0; i < status.panel_player.numChildren; i++)
             {

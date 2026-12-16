@@ -159,7 +159,7 @@ fn cost(level: u8) -> u32 {
 }
 
 /// The levels the table lists.
-const LISTED: [u8; 12] = [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+const LISTED: [u8; 17] = [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 101, 102, 103, 104, 105];
 
 /// The graph's box and plot area, in its own units.
 const WIDTH: f64 = 640.0;
@@ -169,12 +169,15 @@ const RIGHT: f64 = 620.0;
 const TOP: f64 = 14.0;
 const BOTTOM: f64 = 262.0;
 /// The graph's experience lines, apart.
-const STEP: u32 = 250_000;
+const STEP: u32 = 2_000_000;
 
 /// The levels section: a table of the experience some levels take (with the
 /// matches and hours each is at what a match is now) and a graph of the total.
 fn levels(lang: Lang, per_match: Option<PerMatch>) -> String {
-    let (first, step) = (cost(1), cost(2) - cost(1));
+    let totals = (0..=MAX_LEVEL)
+        .map(|level| level_start(level).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
     let lines = level_start(MAX_LEVEL).div_ceil(STEP);
     let y_max = f64::from(lines * STEP);
     let x = |level: u8| LEFT + (RIGHT - LEFT) * f64::from(level) / f64::from(MAX_LEVEL);
@@ -184,7 +187,7 @@ fn levels(lang: Lang, per_match: Option<PerMatch>) -> String {
         t if t >= 1_000_000 => format!("{}M", f64::from(t) / 1e6),
         t => format!("{}k", t / 1000),
     };
-    // For the skills' planner (skills.js): the formula, the last level and what a match is now.
+    // The planner reads the same XP thresholds as the graph.
     let play = per_match.map_or(String::new(), |per_match| {
         format!(
             " data-match-experience={} data-match-seconds={}",
@@ -194,7 +197,7 @@ fn levels(lang: Lang, per_match: Option<PerMatch>) -> String {
     let mut out = String::new();
     let _ = write!(
         out,
-        "<section class=levels data-first={first} data-step={step} data-max={MAX_LEVEL}{play}><h2>{}</h2><div class=levels-body><div class=levels-text>\
+        "<section class=levels data-totals=\"{totals}\" data-max={MAX_LEVEL}{play}><h2>{}</h2><div class=levels-body><div class=levels-text>\
          <div class=table-scroll><table class=protection><thead><tr><th>{}</th><th>{}</th>\
          <th>{}</th>{}</tr></thead><tbody>",
         lang.t("Levels"),
@@ -243,7 +246,7 @@ fn levels(lang: Lang, per_match: Option<PerMatch>) -> String {
             short(total)
         );
     }
-    for level in (0..=MAX_LEVEL).step_by(10) {
+    for level in (0..=MAX_LEVEL).step_by(10).chain([MAX_LEVEL]) {
         let _ = write!(
             out,
             "<text class=axis x={:.1} y={} text-anchor=middle>{level}</text>",
@@ -324,17 +327,13 @@ mod tests {
     }
 
     #[test]
-    fn the_formula_is_the_servers_table() {
-        let (first, step) = (cost(1), cost(2) - cost(1));
-        assert!(step.is_multiple_of(2), "the formula halves the step");
-        for level in 2..=MAX_LEVEL {
-            assert_eq!(cost(level), cost(level - 1) + step, "level {level}");
-        }
-        for level in 0..=MAX_LEVEL {
-            let l = u32::from(level);
-            let formula = first * l + step / 2 * l * l.saturating_sub(1);
-            assert_eq!(formula, level_start(level), "level {level}");
-        }
+    fn the_planner_uses_the_servers_table() {
+        let html = levels(Lang::En, None);
+        let totals = html.split_once("data-totals=\"").unwrap().1.split('"').next().unwrap();
+        let shown: Vec<u32> = totals.split(',').map(|s| s.parse().unwrap()).collect();
+        assert_eq!(shown, (0..=MAX_LEVEL).map(level_start).collect::<Vec<_>>());
+        assert_eq!(shown[105], 10_453_250);
+        assert!(html.contains("<th>101</th><td>75,750</td>"));
     }
 
     #[test]
