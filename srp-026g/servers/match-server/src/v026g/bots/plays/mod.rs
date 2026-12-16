@@ -642,7 +642,7 @@ pub(super) struct BotFacts<'a> {
     /// Target of a `Collect` play already committed inside `State::Take`, if any.
     pub(super) in_take: Option<TargetRef>,
     /// [Research] The unit of its running Capture while it still walks to its stand or watch spot
-    /// (`Running::capture_arriving`): it keeps that unit (`plays.capture.keep_unit`).
+    /// (`Running::capture_arriving`): it keeps that unit (`plays::capture::candidates`).
     pub(super) capture_arriving: Option<TargetRef>,
     /// Active shut landings for this bot (its own failed jumps/drops plus match dead links).
     pub(super) shut_landings: &'a [super::stuck::Shut],

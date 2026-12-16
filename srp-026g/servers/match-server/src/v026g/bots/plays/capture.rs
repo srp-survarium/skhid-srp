@@ -11,8 +11,8 @@
 //!   human of ours inside, design 5.6), and ours below full with no enemy known near both (the restore). The plan is the
 //!   bots': a human (the bench's stand-in) goes for any unit not ours. A bot already on a unit keeps it offered (the slot rule's inertia), so a
 //!   plan's change does not pull it off half-way. Nor does another unit: a bot walking to its Capture's stand or watch
-//!   spot is offered no other unit's Capture until it arrives (`keep_unit`, a bench switch), as a player committed to a
-//!   unit walks on to it.
+//!   spot is offered no other unit's Capture until it arrives, as a player committed to a unit walks on to it (the hops
+//!   between units on the way were 155 a match a side).
 //! - **Stands:** the map's, best first (`unit_spots.rs`: no zone, a band, then zones that switch; by cover, then away from
 //!   the station); one under zones that switch only while `Hazards::stand_allowed` holds there (`Ground::stood_on`).
 //! - **The zone errand** (design 5.2): with no such stand usable, a stand under zones on all match (`Ground::Priced`,
@@ -76,11 +76,6 @@ super::num::numbers! { Capture {
     /// way's bends).
     WAY_MPS = 4.0,
     GIVE_UP_S = 120.0,
-    /// [bench switch] 1: a bot walking to its Capture's stand or watch spot keeps its unit, offered no other unit's Capture
-    /// until it arrives (a player committed to a unit walks on to it; the slots cap a unit's bots); 0: every unit it may
-    /// take, the best by the margin (the plan's head-to-head: 155 hops between units a match a side, most on the way). A
-    /// head-to-head decides; the switch goes after.
-    KEEP_UNIT = 1.0,
 }}
 
 fn tuning() -> PlayTuning {
@@ -260,7 +255,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // The plan is the bots': a human (the bench's stand-in) goes for a unit of his own choice.
     let planned = cx.me.bot;
     // The unit of the Capture the bot still walks to: it keeps it, no other unit's is offered until it arrives.
-    let kept = cx.bot.capture_arriving.filter(|_| cx.num(n::KEEP_UNIT) >= 0.5);
+    let kept = cx.bot.capture_arriving;
     for (index, (unit, spot)) in shown.units.iter().zip(spots.units()).enumerate() {
         let target = TargetRef::Unit(index as u8);
         if kept.is_some_and(|kept| kept != target) {
@@ -659,8 +654,8 @@ mod tests {
     }
 
     /// A bot walking to its Capture's place keeps its unit: with every slot planned, one on its way to A's stand
-    /// is offered A's slots alone; arrived, every unit's again; with `keep_unit` off, every unit's on the way too. The way
-    /// to the stand, or to a watch spot farther than [`WATCH_M`], is the arriving.
+    /// is offered A's slots alone; arrived, every unit's again. The way to the stand, or to a watch spot farther than
+    /// [`WATCH_M`], is the arriving.
     #[test]
     fn a_bot_walking_to_its_capture_keeps_its_unit() {
         let every = |s: &Scenario| (0..3).all(|u| capture_targets(s).contains(&TargetRef::Unit(u)));
@@ -670,8 +665,6 @@ mod tests {
         assert!(every(&s), "arrived: {:?}", capture_targets(&s));
         s.capture_arriving = Some(TargetRef::Unit(0));
         assert!(capture_targets(&s).iter().all(|&t| t == TargetRef::Unit(0)), "{:?}", capture_targets(&s));
-        s.number(n::KEEP_UNIT, 0.0);
-        assert!(every(&s), "{:?}", capture_targets(&s));
         let floor = Floor { node: 0, at: Vec3::new(10.0, 0.0, 0.0), ground: Ground::Clear };
         assert!(arriving(&State::Going { stand: floor }, Vec3::ZERO));
         assert!(arriving(&State::Covering { watch: floor, since: 0 }, Vec3::ZERO));
