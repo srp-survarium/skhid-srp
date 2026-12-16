@@ -42,6 +42,22 @@ anomalies and artefact cores of every map and in level_01's and level_02's colli
 artefact cores. A release that adds a patch with map content dumps again with that patch added at its place in the table,
 and records the new recipe here.
 
+**The recipe since the base of revision 96 (2026-12-16, the Timed batteries' maps).** Players' `resources.db` is now
+the base `release/base.tsv` names (`resources.db.base_96`, the stock db and the patches to 96, compacted; sha256
+`db9073e7c19d…`) with `release/patches.tsv`'s patches over it (`patch_97` `88c57443de12…`, `patch_98`
+`66d3528c2807…`):
+
+```text
+mapdata-dump --db <resources.db.base_96> --patch <dir>/resources.db.patch_97 --patch <dir>/resources.db.patch_98 \
+    --out <dir> --project level_01/day_2 ... --project level_08/day_4
+```
+
+Dumped so at format 9, the 24 day projects (`day_2`, `day_3`, `day_4` of the eight levels) differ from the 2026-12-11
+recipe's dumps (stock + patches 12 to 77) only in the artefact cores, on every map: spawns, containers, battery
+spawners, stations, zones, anomalies, libraries, placements, the bullet world and the grid inputs are equal
+(`tests/format9_files.rs`). So every grid and sight tree keeps its name; only the tactics' names move (their key is the
+whole file).
+
 For drawing (heat maps of saved worlds), `mapdata-layout --out <dir>
 <file.mapdata>...` writes a top view per project: the top height and the
 number of floors per 0.5 m cell, of the floors a spawn reaches only
