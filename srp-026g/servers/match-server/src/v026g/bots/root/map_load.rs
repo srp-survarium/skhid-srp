@@ -104,7 +104,7 @@ impl Bots {
         let ray_m = self.tunings.match_wide().sense.use_ray_m;
         tactics.use_ray_m = ray_m;
         let asks = self.crossing_asks(&tactics);
-        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m);
+        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m, self.research_units.as_ref());
         self.loading = Some(Box::new(Loading { tactics, work }));
         format!("{summary}; the map's load runs in the polls before the bots enter")
     }

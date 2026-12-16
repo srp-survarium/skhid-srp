@@ -140,6 +140,8 @@ mod trap_know;
 mod trap_react;
 pub mod traps;
 pub mod tuning;
+// Research's units on the map: stands and watch spots, made at the map's load (`unit_spots.rs`).
+pub mod unit_spots;
 mod unreachable;
 pub(super) mod view;
 mod view_schedule;
@@ -475,6 +477,9 @@ pub(super) struct Bots {
     /// data has the map (`MapMode::container_teams`); without it, as the
     /// built map has them ([`Self::with_container_teams`]).
     container_teams: Option<[u8; 2]>,
+    /// Research's units as the match's map has them (`MapMode::research`), whose spots the map's load makes
+    /// ([`Self::set_research_units`]); none in another mode.
+    research_units: Option<research_rule::Params>,
     /// The static info's seed (`registry::static_id`): every anomaly's
     /// random stream starts from it (`anomalies.rs`).
     static_seed: u32,

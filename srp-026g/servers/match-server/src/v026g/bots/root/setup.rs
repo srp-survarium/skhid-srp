@@ -87,6 +87,7 @@ impl Bots {
             level,
             mode,
             container_teams: None,
+            research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
             tracker: Tracker::new(mode, teams, driven, Vec::new()).with_use_ray_m(tunings.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
@@ -258,6 +259,12 @@ impl Bots {
             self.features.weapons.resize(place + 1, None);
         }
         self.features.weapons[place] = weapon;
+    }
+
+    /// Research's units of the match's map (`MapMode::research`): the map's load makes their stands and watch spots
+    /// (`unit_spots.rs`). Before the map is ready.
+    pub(crate) fn set_research_units(&mut self, units: Option<&research_rule::Params>) {
+        self.research_units = units.copied();
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.

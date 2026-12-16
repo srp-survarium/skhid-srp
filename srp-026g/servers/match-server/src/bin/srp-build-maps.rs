@@ -27,6 +27,9 @@
 //! Each map is built and written, then a second store (a restart) must read every part back with the same digests;
 //! anything a restart would build again fails the run (exit 1), as does a map whose build takes longer than
 //! `SRP_BUILD_MAPS_LIMIT_S` (default 3 h). The built dir must be empty or absent, so every file in it is this build's.
+//! A Research map (a project the game data has in mode 5) is then checked with its units (`bots::unit_spots::check_built`:
+//! the stands and watch spots a match's load makes): every unit needs a stand both sides' spawns reach, else the run fails
+//! naming the unit; each config's line is printed (`<project>\tunit spots (map <id>): ...`).
 //!
 //! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`; `on`: this PC's folder, then the shared
 //! folder on the 0.26g host over ssh), every grid and sight tree the maps need is fetched from the
@@ -401,6 +404,20 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             }
         }
     }
+    // Research's maps: every unit has stands both sides reach (`bots::unit_spots`, as the match's load makes them), or the
+    // build fails naming the unit: a map the bots cannot capture on is no map for them.
+    let checks = store();
+    for project in &projects {
+        for map in survarium::v026g::maps::all().iter().filter(|map| map.project == project.as_str()) {
+            let Some(units) = map.research else {
+                continue;
+            };
+            let line = match_server::v026g::bots::unit_spots::check_built(&checks, project, units)
+                .map_err(|why| format!("{project} (map {}): its Research units: {why}", map.id))?;
+            println!("{project}\tunit spots (map {}): {line}", map.id);
+        }
+    }
+    drop(checks);
     for (name, tier) in &report.fetched {
         println!("cache\t{name}\tfetched from tier {tier}");
     }
