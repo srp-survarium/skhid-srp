@@ -185,9 +185,12 @@ fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
 }
 
 #[test]
-fn a_blackout_bot_vote_starts_the_selected_map_solo() {
+fn a_blackout_bot_vote_starts_the_selected_weather_solo() {
     let mut world = with_maps();
-    world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
+    world.core.settings.pvb.bot_maps = crate::v026g::pvb::offered_maps()
+        .filter(|map| map.weather == maps::weather::EVENING)
+        .map(|map| map.id)
+        .collect();
     let alice = world.connect("Alice");
     world.advance(Duration::from_secs(2));
     assert_level_ballots(&world.core.rooms);
@@ -199,6 +202,7 @@ fn a_blackout_bot_vote_starts_the_selected_map_solo() {
         .position(|card| card.bots() && card.played.mode() == maps::GameMode::Blackout)
         .unwrap();
     let selected = room.cards[vote].played;
+    assert_eq!(selected.map().weather, maps::weather::EVENING);
     rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
     rows(&mut world, alice, ROOM_VOTE_BASE + vote as u32, 1);
     room_match_starts(&mut world, &[alice], LONE_START);

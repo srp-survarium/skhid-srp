@@ -163,10 +163,12 @@ and the startup-memory entry in the work log.
 The lobby keeps mixed rooms at caps 6, 10 and 15 plus FFA-only. PLAY
 ranks eligible rooms by human count. The movie identifies bot and PvP
 cards and can offer a loadout change before entering an empty room.
-Public bot rounds reuse the growing roster protocol. Daytime Blackout is
-available in bot votes, private bot rooms and Player vs Bots. It uses
-the existing Batteries projects and bot awareness. The simulation
-and saved worlds are unchanged. Host checks and the movie harness cover
+Public bot rounds reuse the growing roster protocol. Public bot votes,
+private bot rooms and Player vs Bots offer all 72 map, weather and mode
+combinations on the eight original maps.
+The PvB status appends a weather id for alternate weathers. Older menus
+still request 32 rows and receive the daytime list. Blackout shares
+Batteries bot data and awareness. Simulation and saved worlds are unchanged. Host checks and the movie harness cover
 the new flows. A native multiplayer run and release are outstanding.
 See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
 

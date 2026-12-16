@@ -3167,7 +3167,11 @@ mod tests {
     #[test]
     fn a_mixed_ballot_deals_a_day_map_on_either_row() {
         let pool: Vec<MapId> = maps::playable().map(|map| map.id).collect();
-        let bot_pool: Vec<MapId> = super::super::pvb::MAPS.iter().copied().filter(|id| pool.contains(id)).take(4).collect();
+        let bot_pool: Vec<MapId> = maps::playable_in(maps::GameMode::Batteries)
+            .filter(|map| map.weather == maps::weather::DAY && super::super::pvb::MAPS.contains(&map.id))
+            .map(|map| map.id)
+            .take(4)
+            .collect();
         assert_eq!(bot_pool.len(), 4);
         let public = Door::Open { max_level: 15 };
         let mut rng = Rng::new(20_261_213);
@@ -3182,7 +3186,7 @@ mod tests {
             for row in [bots, pvp] {
                 assert_eq!(distinct(row.iter().map(|card| location(card.played.map().id))).len(), 4);
             }
-            day_pvp |= pvp.iter().any(|card| super::super::pvb::MAPS.contains(&card.played.map().id));
+            day_pvp |= pvp.iter().any(|card| bot_pool.contains(&card.played.map().id));
             on_both |= pvp.iter().any(|card| bots.iter().any(|bot| bot.played.map().id == card.played.map().id));
         }
         assert!(day_pvp && on_both);
