@@ -70,7 +70,6 @@ package survarium.controls
       private var _margin:uint = 3;
       
       // the player level shown as the top-rank icon in place of its number
-      private static const TOP_RANK_LEVEL:int = 100;
       private var insignia:LevelInsignia;
       
       private var _anno_message:String = "";
@@ -389,11 +388,9 @@ package survarium.controls
             insignia.name = "levelInsignia";
             this.panel_player.addChild(insignia);
          }
-         var extended:Boolean = insignia.show(value);
-         var topRank:Boolean = value == TOP_RANK_LEVEL;
-         this.panel_player.top_rank_icon.visible = topRank;
-         this.panel_player.txLevel.visible = !topRank && !extended;
-         this.panel_player.txLevel.text = topRank || extended ? "" : value.toString();
+         var badge:Boolean = insignia.show(value);
+         this.panel_player.txLevel.visible = !badge;
+         this.panel_player.txLevel.text = badge ? "" : value.toString();
       }
       
       public function set progress_hint(value:String) : void
@@ -594,8 +591,6 @@ package survarium.controls
          this.btn_off.addEventListener(MouseEvent.CLICK,this.onClickOff);
          this.playBtn.addEventListener(ButtonEvent.CLICK,this.play_button_clicked);
          addEventListener(Event.ENTER_FRAME,this.onEnterFrame);
-         this.panel_player.top_rank_icon.mouseEnabled = false;
-         this.panel_player.top_rank_icon.visible = false;
          this.lobbyGameSearch.mouseEnabled = false;
          this.lobbyGameSearch.visible = false;
          this.panel_player.addEventListener(MouseEvent.CLICK,this.showProfilesList);

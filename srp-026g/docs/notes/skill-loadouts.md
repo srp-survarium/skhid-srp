@@ -16,19 +16,20 @@ last section lists them for the owner).
 
 ## Account levels 101–105
 
-The original XP table and badges through level 100 are unchanged. Each
-additional level costs three times the previous step. The lobby uses the
-new insignia in the player's level ring. The planner reads cumulative XP
-from the server, including XP already earned above the old cap.
+The original XP table through level 100 is unchanged. Each additional
+level costs three times the previous step. The lobby keeps the numbered
+ring through level 99 and uses the [0.28 league emblems](lobby-source.md#league-emblems-for-levels-100105)
+from 100 to 105. The planner reads cumulative XP from the server,
+including XP already earned above the old cap.
 
 | Level | XP for this level | Cumulative XP | Badge |
 |---|---:|---:|---|
-| 100 | 25,250 | 1,287,500 | Original |
-| 101 | 75,750 | 1,363,250 | North |
-| 102 | 227,250 | 1,590,500 | Twin peaks |
-| 103 | 681,750 | 2,272,250 | Wings |
-| 104 | 2,045,250 | 4,317,500 | Lightning |
-| 105 | 6,135,750 | 10,453,250 | Star |
+| 100 | 25,250 | 1,287,500 | Newcomers |
+| 101 | 75,750 | 1,363,250 | Survivors |
+| 102 | 227,250 | 1,590,500 | Researchers |
+| 103 | 681,750 | 2,272,250 | Veterans |
+| 104 | 2,045,250 | 4,317,500 | Masters |
+| 105 | 6,135,750 | 10,453,250 | Legendary |
 
 Each account level grants one skill point per build. The existing reward
 rule gives 5,000 silver for reaching each of 101–104 and none at 105.
