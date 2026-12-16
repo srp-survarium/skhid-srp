@@ -100,6 +100,22 @@ impl Crossing {
         budget.reserve.refusal(cost, share, left)
     }
 
+    /// [Research] The way back out from the stand this crossing reaches.
+    pub(crate) fn way_out(&self) -> Cost {
+        self.leg_out
+    }
+
+    /// [Research] What a capture at the stand this crossing reaches costs: the way in and out and `stay_s` on the stand.
+    pub(crate) fn stay_cost(&self, stay_s: f32) -> Cost {
+        self.leg + self.leg_out + self.at_per_s * stay_s
+    }
+
+    /// [Research] Whether a bot with `budget` makes a capture at the stand this crossing reaches ([`Self::stay_cost`]): at
+    /// most `spend.share` of each pool, leaving `spend.left` (`ZoneErrand::Capture`'s).
+    pub(crate) fn bears_stay(&self, budget: &Budget, stay_s: f32, spend: Spend) -> bool {
+        self.refusal_by(budget, self.stay_cost(stay_s), spend.share, spend.left).is_none()
+    }
+
     fn fits_by(&self, budget: &Budget, cost: Cost, share: f32, left: f32) -> bool {
         let borne = self.refusal_by(budget, cost, share, left).is_none();
         #[cfg(test)]
@@ -155,11 +171,13 @@ pub(crate) fn zone_spend_rows(tuning: &crate::v026g::bots::tuning::Tuning) -> Zo
     tuning.take.zone_take.spend
 }
 
-/// [zone price] What `me`'s zone walk is for, from the match view ([`ZoneErrand`]): a carrier's way in, with the time left
-/// and its team's points over the other's; else a take, with the batteries outside the bases (any not in a container,
-/// as the human data counted them).
+/// [zone price] What `me`'s zone walk is for, from the match view ([`ZoneErrand`]): in Research a capture (the mode's one
+/// row); else a carrier's way in, with the time left and its team's points over the other's; else a take, with the
+/// batteries outside the bases (any not in a container, as the human data counted them).
 pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
-    if me.carrying.is_some() {
+    if view.research.is_some() {
+        ZoneErrand::Capture
+    } else if me.carrying.is_some() {
         let team = usize::from(me.team & 1);
         let score_gap = view.points[team] as f32 - view.points[1 - team] as f32;
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
@@ -614,7 +632,7 @@ impl Ctx<'_> {
 
     /// The rule of this team's tuning for crossings: how the motor's route is offered, whether the way out is priced,
     /// what a floor only the margin marks costs. A team's, never the match's (head-to-head runs differ per team).
-    pub(super) fn rules(&self) -> memo::RoutedRule {
+    pub(crate) fn rules(&self) -> memo::RoutedRule {
         memo::RoutedRule::of(&self.tuning.hazard, self.tactics.world.grid.body().radius)
     }
 

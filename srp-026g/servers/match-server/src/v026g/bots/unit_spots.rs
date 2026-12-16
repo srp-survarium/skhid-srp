@@ -17,14 +17,12 @@
 //!   map is no map for the bots; the zones that switch are known as a match knows them at its load (its anomalies
 //!   attached, `Bots::tactics_ready`), and a refusal counts what kept the unit's floors from being stands.
 
-use std::sync::Arc;
-
 use mapdata::{NodeId, Vec3};
 use research_rule::Params;
 
 use super::anomalies::Anomalies;
 use super::maps::{MapState, Maps};
-use super::tactics::{Tactics, TacticsBase};
+use super::tactics::Tactics;
 
 /// Cover: something this near the floor's chest height, metres.
 pub(crate) const COVER_M: f32 = 2.0;
@@ -380,22 +378,25 @@ const NOT_PREBUILT: &str = "not prebuilt: ";
 /// from `maps` (waiting for its load), its spots made at once. The units' line, or why the map is no map for the bots
 /// (`srp-build-maps`, after its build; the ignored test over the built maps).
 pub fn check_built(maps: &Maps, project: &str, units: &Params) -> Result<String, String> {
-    loop {
+    let tactics = built_tactics(maps, project)?;
+    UnitSpots::build(&tactics, units).check(&tactics, units)
+}
+
+/// The tactics of `project`'s built map in `maps`, as a match's load has them (`Bots::tactics_ready`): which zones switch
+/// is known once the anomalies are attached; before, every zone counts as on all match. Which switch does not hang on the
+/// seed, only when.
+pub(crate) fn built_tactics(maps: &Maps, project: &str) -> Result<Tactics, String> {
+    let base = loop {
         match maps.get(project) {
-            MapState::Ready(base) => return check_base(base, units),
+            MapState::Ready(base) => break base,
             MapState::Loading | MapState::Waiting(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
             MapState::Absent(why) => return Err(why),
             MapState::NotPrebuilt(unbuilt) => return Err(format!("{NOT_PREBUILT}{}", super::maps::not_prebuilt_line(project, &unbuilt))),
         }
-    }
-}
-
-fn check_base(base: Arc<TacticsBase>, units: &Params) -> Result<String, String> {
+    };
     let mut tactics = Tactics::of(base);
-    // As a match's load has them (`Bots::tactics_ready`): which zones switch is known once the anomalies are attached;
-    // before, every zone counts as on all match. Which switch does not hang on the seed, only when.
     tactics.hazards.attach(Anomalies::new(&tactics.world.map, 0));
-    UnitSpots::build(&tactics, units).check(&tactics, units)
+    Ok(tactics)
 }
 
 #[cfg(test)]

@@ -28,7 +28,8 @@
 //!   theirs): no plan; the restores of our units go on (`plays::capture`).
 //!
 //! The plan needs at most as many bots inside as the team has living; a bot left over covers a planned unit from a watch
-//! spot. A unit whose stands are all under zones on all match is no target until its capture is a zone errand. "Home first", "two when level", "the third when ahead" and "deny their third" come out of the one value.
+//! spot. A unit whose stands are all under zones on all match is no target while no living bot of the team bears its
+//! zone errand (`plays::capture::priced_stand_of`: its crossing and a capture's time in the zone at Research's spend). "Home first", "two when level", "the third when ahead" and "deny their third" come out of the one value.
 
 use mapdata::Vec3;
 use research_rule::{MAX_ZONES, MICRO, Params};
@@ -51,8 +52,8 @@ const WAY_MPS: f32 = 4.0;
 pub(crate) enum Station {
     /// The team's bots may go inside: it has a stand not under zones on all match.
     Open(Vec3),
-    /// Every stand under zones on all match (`unit_spots::Ground::Priced`, level_03/day_5's C): no target of the plan
-    /// until its capture is a zone errand; its owner still counts.
+    /// Every stand under zones on all match (`unit_spots::Ground::Priced`, level_03/day_5's C) and no living bot of the
+    /// team bears its zone errand now: no target of the plan; its owner still counts.
     Shut(Vec3),
 }
 
