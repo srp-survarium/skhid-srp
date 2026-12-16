@@ -1,19 +1,9 @@
 //! A stage of the commander pass (`commander.rs`): Research's team plan over the units (`research_plan.rs`), which the
 //! team's Captures read (`TeamOrders::research`).
 
-use super::super::research_plan::{self, PlanInput, ResearchPlan, Station};
-use super::super::unit_spots::{Ground, UnitSpot};
+use super::super::research_plan::{self, PlanInput, ResearchPlan};
 use super::super::{Vec3, plays};
 use super::CommanderPass;
-
-/// A unit's station for the plan: shut where every stand is under zones on all match.
-fn station_of(unit: &UnitSpot) -> Station {
-    if unit.stands.iter().any(|stand| !matches!(stand.ground, Ground::Priced { .. })) {
-        Station::Open(unit.station)
-    } else {
-        Station::Shut(unit.station)
-    }
-}
 
 /// The middle of `side`'s spawns on the ground: what every player knows of a map. None with no side or no spawn.
 fn home_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<Vec3> {
@@ -33,7 +23,7 @@ impl CommanderPass<'_> {
         };
         let plan = match (memo.unit_spots(), plays::capture::plan_tuning(tuning)) {
             (Some(spots), Some(capture)) => {
-                let stations: Vec<Station> = spots.units().iter().map(station_of).collect();
+                let stations: Vec<Vec3> = spots.units().iter().map(|unit| unit.station).collect();
                 // The team's living bots.
                 let team_bots: Vec<&super::super::Bot> =
                     self.bots.iter().flatten().filter(|b| b.team == team && b.life.entered.is_some()).collect();
