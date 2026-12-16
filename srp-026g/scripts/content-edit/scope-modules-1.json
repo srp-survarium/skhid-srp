@@ -9057,6 +9057,17 @@
     "gameplay/db_static_dictionaries"
    ],
    "table": "items_compatibility",
+   "key": "compatibility_212102227",
+   "value": {
+    "first_item": 2227,
+    "second_item": 2121
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
    "key": "compatibility_210902228",
    "value": {
     "first_item": 2228,
@@ -9138,6 +9149,17 @@
    "value": {
     "first_item": 2228,
     "second_item": 2120
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_212102228",
+   "value": {
+    "first_item": 2228,
+    "second_item": 2121
    }
   },
   {

@@ -1144,8 +1144,8 @@ fn the_shipped_table() {
     assert!(std::fs::read_to_string(&kept).unwrap() == irons, "scripts/weapon-modules/iron_sights.tsv is not the shipped table's");
 }
 
-/// The V2 uses the original 6x carriers, except on the four Vepr models
-/// where the front glass intersects the body. Check inherited fits too.
+/// The V2 uses the Saiga's medium carrier or the original 6x carrier.
+/// The four Vepr models intersect the front glass. Check inherited fits too.
 #[test]
 fn the_shipped_table_shared_6x() {
     let Some(path) = std::env::var_os("SRP_WEAPON_MODULES_TABLE") else { return };
@@ -1155,7 +1155,9 @@ fn the_shipped_table_shared_6x() {
     for gun in table.guns() {
         let id = gun.dict().get();
         let accepts = |scope| gun.fits().any(|m| m.dict().get() == scope && m.role() == Role::Fitted(Kind::Scope));
-        assert_eq!(accepts(2121), accepts(2119) && !matches!(id, 216 | 2244 | 3336 | 3351), "gun {id}");
+        let saiga = matches!(id, 2227 | 2228 | 3316 | 3359 | 3391);
+        let vepr = matches!(id, 216 | 2244 | 3336 | 3351);
+        assert_eq!(accepts(2121), saiga || (accepts(2119) && !vepr), "gun {id}");
         if !accepts(2121) {
             continue;
         }
@@ -1164,10 +1166,16 @@ fn the_shipped_table_shared_6x() {
             let Loadout::Bare(bare) = resolve(gun, wanted).unwrap() else { panic!("gun {id}, scope {scope}") };
             bare
         };
-        let (original, v2) = (fitted(2119), fitted(2121));
+        let reference = if saiga {
+            assert!(!accepts(2119), "only the V2 was added to Saiga {id}");
+            fitted(2110)
+        } else {
+            fitted(2119)
+        };
+        let v2 = fitted(2121);
         let frame = v2.optic.unwrap().frame;
-        assert_eq!(frame, original.optic.unwrap().frame);
-        assert!(v2.parts().map(|p| (p.model(), p.at)).eq(original.parts().map(|p| (p.model(), p.at))));
+        assert_eq!(frame, reference.optic.unwrap().frame);
+        assert!(v2.parts().map(|p| (p.model(), p.at)).eq(reference.parts().map(|p| (p.model(), p.at))));
         let eye = v2.eye.unwrap();
         assert_eq!(eye.relief(), Relief::Own);
         let placed = |p: Placement| Affine::HALF_TURN.then(&p.offset).then(&gun.pose(p.bone).unwrap());
@@ -1177,7 +1185,7 @@ fn the_shipped_table_shared_6x() {
         }
         count += 1;
     }
-    assert_eq!(count, 60); // 16 AK-74 configurations, 20 other shop items and 24 painted variants.
+    assert_eq!(count, 65); // 16 AK-74 configurations, 22 other shop items and 27 painted variants.
 }
 
 /// Switching forms preserves the entire kit. Resolve every combination, including
