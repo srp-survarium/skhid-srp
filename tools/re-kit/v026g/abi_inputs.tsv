@@ -7889,6 +7889,10 @@ va	name	location	role	basis
 0x002f76f0	survarium::player_profile::kit_weight	EAX	kit index (low byte)	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+4	profile	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+8	items dictionary	observed
+0x002f79a0	survarium::player_profile::kit_grade [descriptive]	AL	kit index (0x2F79A5, stride 704h)	observed
+0x002f79a0	survarium::player_profile::kit_grade [descriptive]	entry ESP+4	profile with 23 slot words per kit, skips empty stacks (0x2F7A26..0x2F7A3A)	observed
+0x002f79a0	survarium::player_profile::kit_grade [descriptive]	entry ESP+8	items dictionary for slots_weight and each entry's match_making_level at +385h	observed
+0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x289D58..0x289FDD	ESI inventory record, ESP+54h/+58h post-move weapon ids, ESP+5Ch menu. At 0x289F05 and 0x289F77 ECX is a compatible entry, BL clip_size, AL required_bags. Compare entry+384h against ESP+68h/+64h minima initialized to 100. A short stack can clear an earlier winner (0x289F3C and 0x289FAE).	observed
 0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	ESI	the list pushed to (buffer_vector<caster_model>: begin +0, end +4, capacity end +8; stage_shadow_direct's fixed_vector<caster_model,4096> rooms, 800Ch each)	observed
 0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	EDI	the caster copied (a caster_model, 8 bytes: its surface +0, its crosses-edge byte +4)	observed
 0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	EAX	the first caster_model of the list searched (stage_shadow_direct +60124h + 800Ch x cascade: the cascade's casters of the frame before)	observed

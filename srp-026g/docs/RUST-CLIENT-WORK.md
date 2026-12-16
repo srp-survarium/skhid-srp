@@ -3,6 +3,27 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Ammo choice when equipping a weapon
+
+Patch 397 changes [the automatic lobby choice](notes/equipment-levels.md#changing-levels-with-ammo)
+at both comparisons in `process_default_relocate_item`. The client uses
+the active kit after the weapon move. Manual choices, purchases, bag
+allocation and the network format are unchanged.
+
+`tools/check lobby-inventory-native` reproduced the report on the
+unmodified selection path (`9a68ed43eaa0`). A level 2 weapon in a level
+3 kit picked the level 2 stack while a compatible level 3 stack was
+available. The patched scan picked level 3. The final run
+(`4f5a6f8c4e49`) covered both slots, shared stacks, inventory order,
+insufficient quantities, fallback, alternate kits, outgoing slots and
+empty pockets. The harness runs the real scan with synthetic inventory
+and stubbed config values. `tools/check patches-crate` (`869c00cb484c`)
+passed Clippy and 975 tests with five ignored.
+
+Local executable built. No live play or release. Check the paper doll
+after equipping the same item in level 2 and level 3 kits, then confirm
+that a manual choice persists when the ammo dialog closes.
+
 ## 2026-12-16 — Reticle texture on first use
 
 The reported blurry cross cleared after cycling through the patterns

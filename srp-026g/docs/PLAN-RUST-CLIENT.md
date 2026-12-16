@@ -26,6 +26,11 @@ released. No release is authorized by this plan.
   time to select the same voice on each client and in replays. Playback stays local to the
   drawn body. The notice and simulation are unchanged.
 
+- 2026-12-16, [automatic ammo in the lobby](notes/equipment-levels.md#changing-levels-with-ammo)
+  (patch 397). The equip action ranks compatible stacks by the active
+  kit's level after the move. Unicorn exercised both slots. Local only,
+  awaiting a visual check in the lobby.
+
 - 2026-12-16, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
   The local follow-up restores the shared pixel constant after drawing a
   custom pattern. Unicorn verified colour isolation. The red lobby glass
