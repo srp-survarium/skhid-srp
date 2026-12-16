@@ -21,6 +21,21 @@ bounded by chamber time. Shotgun figures assume all pellets connect; the
 additional half-pellet column exposes that sensitivity. See the note before
 comparing theoretical shotgun and rifle results at distance.
 
+The same-band test in `tools/check weapon-balance` reports the median time
+to kill for each of the three [equipment bands](../../docs/notes/equipment-buffs.md#fight-length)
+at 10, 20 and 40 m. It takes the roster and initial ammo choices from the
+released calculator, and damage, timing and armour from the edit lists.
+It checks that lower bands have shorter medians at 10 and 20 m and that
+lower-band copies keep their base damage and level.
+
+The [playstyle checks](../../docs/notes/weapon-bands.md#playstyle-checks)
+compare SMG and assault rifle timings including aim, test the Ash-12 helmet
+result and flag peers that match or beat an item on every measured axis.
+The comparison covers starters, primaries and sidearms. Only overlaps
+between a changed primary and its peers fail the test. The Kashtan and FN FNC
+tests each sample 200 camera paths with the wiki model and this checkout's
+side growth settings, before the camera recovers.
+
 To reproduce the initial state, extract both tables from the base of the
 proposal; changing only the weapon table would leave the new KS-23 ammo active:
 

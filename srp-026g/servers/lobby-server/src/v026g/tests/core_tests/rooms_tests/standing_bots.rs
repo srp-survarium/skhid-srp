@@ -18,12 +18,40 @@ fn with_maps() -> World {
 
 /// Run alone because game data is initialized once per process.
 #[test]
-#[ignore = "requires SRP_GAME_DATA with all eight FFA variants"]
+#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and Vostok v0.11"]
 fn release_data_has_four_complete_ballots() {
+    use crate::v026g::pvb;
+
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
-    world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
-    assert_eq!(world.core.room_entries().iter().filter(|entry| entry.bots).count(), crate::v026g::pvb::MAPS.len());
+    let projects = session::v026g::pvb::bot_projects();
+    assert_eq!(projects.len(), 22);
+    let dir = std::env::temp_dir().join(format!("srp-vostok-maps-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for project in projects {
+        std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
+    }
+    let all = pvb::bot_maps(maps::playable(), &dir);
+    assert_eq!(all.len(), 81);
+    assert_eq!(all, pvb::MAPS.as_slice());
+    // Rain Batteries and Blackout share a file. Rain TDM and the other weathers stay available.
+    let rain = maps::find(33, maps::weather::RAIN, maps::GameMode::Batteries).unwrap();
+    std::fs::remove_file(dir.join(mapdata::format::file_name(rain.project))).unwrap();
+    let remaining = pvb::bot_maps(maps::playable(), &dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(remaining.len(), 79);
+    for map in pvb::offered_maps() {
+        assert_eq!(remaining.contains(&map.id), map.project != rain.project);
+    }
+    world.core.settings.pvb.bot_maps = all;
+    let entries = world.core.room_entries();
+    let vostok: Vec<_> = pvb::offered_maps().filter(|map| map.level == 33).collect();
+    assert_eq!(vostok.len(), 9);
+    for map in vostok {
+        assert_eq!(pvb::bot_project(map), map.project);
+        assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
+    }
+    assert_eq!(entries.iter().filter(|entry| entry.bots).count(), pvb::MAPS.len());
     world.advance(Duration::from_secs(2));
     let rooms = &world.core.rooms;
     assert_eq!(rooms.len(), 4);

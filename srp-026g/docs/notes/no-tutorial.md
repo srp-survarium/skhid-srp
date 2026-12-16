@@ -56,12 +56,12 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
     - **preset 2**, kept with the account, put on when the player chooses it, level 10 (until
       2026-12-05 preset 1, the owner's of 2026-10-24, at levels 7, 5 and 4; the owner's of
       2026-12-14: "a better backpack, hat and respirator (not Pathfinder ones)", "ak74-m, ump45
-      and sks"): the Helmet "Vityaz-S" (ren_helmet_2, level 9, armour 40: the most of a helmet
+      and sks"): the Helmet "Vityaz-S" (ren_helmet_2, level 9, armour 45: the most of a helmet
       at 10 or under; was the Novice's knit cap), the Assault mask (ren_mask_2, level 9, armour
       50: the most of a mask at 10 or under, the helmet's Shturm art; was the Amber
       respirator and its 1183), the Pathfinder bulletproof vest (scav_torso_7, level 9), the
-      Bundeswehr 35 L backpack (srp_mountain_rucksack, level 10, 0.5 kg: the Novice's
-      backpack's pocket and unit, 4 kg lighter), the Pathfinder pants, gloves and boots
+      Bundeswehr 35 L backpack (`srp_mountain_rucksack`, level 10, 0.5 kg, one pocket
+      and one unit of depth), the Pathfinder pants, gloves and boots
       (scav_legs_7, scav_gloves_7, eq046_scavenger_boots_7, level 9); one weapon, in weapon
       slot 1: kit 1 the AK-74M (3) with 5.45x39 7N10 (217, level 10), kit 2 the H&K UMP45
       (324, level 8) with .45 ACP (323, level 8), kit 3 the SKS (109, level 6) with 7.62x39
@@ -78,9 +78,10 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
       pants and boots; 0.26g's Army set is the last three), with the Army balaclava
       (army_026_mask, level 6) and the Paratrooper backpack (ren_back_8, level 6) where the
       outfit has none, and the AKM (80) with 7.62x39; both kits the Spiked gloves (bm_gloves_2,
-      level 5, armour 50, a 0.21d piece: no built-in bonus, so they roll the Pathfinder
-      gloves' two) and two pockets of one (the jacket's or the backpack's pocket): a medkit,
-      an antitoxin. Kit 3 is empty;
+      level 5, armour 54 with +8% stamina recovery) and one medkit and one antitoxin.
+      With the [equipment buffs](equipment-buffs.md), Hunter has two pockets of two
+      (the whole set adds one unit of depth). Army has four pockets of one
+      (pants add one pocket and the Paratrooper backpack adds two). Kit 3 is empty;
     - rounds: an ammo slot full, as the ammo window fills it, from the kit's bags (the
       player's 3, +1 from each Keeper of the Sun piece's default 1050, +1 from the Pathfinder
       vest's, +1 from the Military armored vest's and the Army pants'), a clip a bag;

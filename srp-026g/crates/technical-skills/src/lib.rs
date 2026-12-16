@@ -56,6 +56,22 @@ pub enum StackUnits {
     OneAndHalf,
 }
 
+/// The worn tank's item level determines how many harness ranks it supports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TankTier {
+    Basic,
+    Standard,
+}
+
+impl TankTier {
+    pub fn for_level(level: u32) -> Self {
+        match level {
+            1..=6 => Self::Basic,
+            _ => Self::Standard,
+        }
+    }
+}
+
 /// Row II's either/or pair: what an oxygen tank in the kit adds to its pockets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TankHarness {
@@ -86,9 +102,17 @@ impl TankHarness {
         }
     }
 
-    /// (pockets, pocket size) a kit with an oxygen tank gets.
-    pub fn pockets(self) -> (u8, u8) {
-        self.ranks()
+    /// Extra (pockets, pocket size) from the current tank. Keep the learned ranks
+    /// in the kit's modifier so changing tanks immediately restores the second rank.
+    pub fn pockets(self, tank: Option<TankTier>) -> (u8, u8) {
+        match tank {
+            None => (0, 0),
+            Some(TankTier::Basic) => {
+                let (pockets, size) = self.ranks();
+                (pockets.min(1), size.min(1))
+            }
+            Some(TankTier::Standard) => self.ranks(),
+        }
     }
 }
 
@@ -525,16 +549,37 @@ mod tests {
     }
 
     #[test]
+    fn tank_changes_limit_only_the_applied_harness_rank() {
+        for (skill, rank, full, basic) in [
+            (413, 0, (0, 0), (0, 0)),
+            (413, 1, (1, 0), (1, 0)),
+            (413, 2, (2, 0), (1, 0)),
+            (414, 1, (0, 1), (0, 1)),
+            (414, 2, (0, 2), (0, 1)),
+        ] {
+            let value = packed(&[(skill, rank)]);
+            let skills = Skills::parse(value).unwrap();
+            let harness = skills.tank_harness();
+            for level in [8, 1, 3, 6, 7, 14] {
+                let expected = if level <= 6 { basic } else { full };
+                assert_eq!(harness.pockets(Some(TankTier::for_level(level))), expected);
+            }
+            assert_eq!(harness.pockets(None), (0, 0));
+            assert_eq!(skills.pack(), value);
+        }
+    }
+
+    #[test]
     fn parses_what_the_tree_sums() {
         assert_eq!(Skills::parse(0.0), Some(Skills::default()));
         let value = packed(&[(401, 3), (404, 2), (414, 1), (444, 1), (441, 3), (443, 1), (433, 2)]);
         let s = Skills::parse(value).unwrap();
         assert_eq!(s.battery_take_speed(), 1.3);
         assert_eq!(s.friendly_blast(), 0.5);
-        assert_eq!(s.tank_harness().pockets(), (0, 1));
-        assert_eq!(Skills::parse(packed(&[(413, 1)])).unwrap().tank_harness().pockets(), (1, 0));
-        assert_eq!(Skills::parse(packed(&[(413, 2)])).unwrap().tank_harness().pockets(), (2, 0));
-        assert_eq!(Skills::parse(packed(&[(414, 2), (444, 1)])).unwrap().tank_harness().pockets(), (0, 2));
+        assert_eq!(s.tank_harness().pockets(Some(TankTier::Standard)), (0, 1));
+        assert_eq!(Skills::parse(packed(&[(413, 1)])).unwrap().tank_harness().pockets(Some(TankTier::Standard)), (1, 0));
+        assert_eq!(Skills::parse(packed(&[(413, 2)])).unwrap().tank_harness().pockets(Some(TankTier::Standard)), (2, 0));
+        assert_eq!(Skills::parse(packed(&[(414, 2), (444, 1)])).unwrap().tank_harness().pockets(Some(TankTier::Standard)), (0, 2));
         assert_eq!(s.toxic_smoke().get(), 3);
         assert_eq!(s.without_toxic_smoke().pack(), packed(&[(401, 3), (404, 2), (414, 1), (444, 1), (443, 1), (433, 2)]));
         assert!(s.scavenger() && s.bear_trap());

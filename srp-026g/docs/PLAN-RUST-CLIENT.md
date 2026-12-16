@@ -14,6 +14,14 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The lobby and server apply [Tank Pocket and Tank Depth](notes/technical-skills.md#tank-pocket-and-tank-depth-413-414)
+  using the worn tank's item level. The shared Rust calculation preserves learned
+  ranks across equipment changes. The kit and world formats are unchanged.
+
+- A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
+  time to select the same voice on each client and in replays. Playback stays local to the
+  drawn body. The notice and simulation are unchanged.
+
 - 2026-12-16, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
   Rust owns the ordered lobby table, validation, in-match key handling and rendering.
   The item editor uses the weapon workbench's camera, framing, wheel, drag and
@@ -40,10 +48,6 @@ released. No release is authorized by this plan.
   Host and executable tests cover local input and both renderer paths.
   Match simulation and world data are unchanged.
   Unreleased. See [the work log](RUST-CLIENT-WORK.md) for evidence and coverage limits.
-
-- A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
-  time to select the same voice on each client and in replays. Playback stays local to the
-  drawn body. The notice and simulation are unchanged.
 
 - First-person marks, both stock and customizable, use the foreground
   renderer once after bloom or before the plain copy (patch 386). Only
@@ -193,8 +197,8 @@ The lobby keeps mixed rooms at caps 6, 10 and 15 plus FFA-only. PLAY
 ranks eligible rooms by human count. The movie identifies bot and PvP
 cards and can offer a loadout change before entering an empty room.
 Public bot rounds reuse the growing roster protocol. Public bot votes,
-private bot rooms and Player vs Bots offer all 72 map, weather and mode
-combinations on the eight original maps.
+private bot rooms and Player vs Bots offer 81 map, weather and mode
+combinations on the eight original maps and Vostok v0.11.
 The PvB status appends a weather id for alternate weathers. Older menus
 still request 32 rows and receive the daytime list. Blackout shares
 Batteries bot data and awareness. Simulation and saved worlds are unchanged. Host checks and the movie harness cover

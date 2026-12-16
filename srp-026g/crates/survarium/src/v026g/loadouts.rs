@@ -255,6 +255,7 @@ pub const DEEP_POCKETS: u16 = 113;
 
 /// Tank Container, technical skill 445: one more artefact container with an oxygen tank worn.
 pub use technical_skills::TANK_CONTAINER;
+use technical_skills::TankTier;
 
 /// A perk that turns one slot of a kit into another, which each kit may take or decline by a
 /// click in the lobby (the owner, 2026-11-22): the kit that declines it carries its skill's
@@ -2801,8 +2802,13 @@ fn followed_capacity<T: Ord>(held: T, before: T, now: T) -> T {
 
 /// Whether `dict_id` is an oxygen tank: what Tank Pocket and Tank Depth need worn.
 pub fn is_oxygen_tank(dict_id: u16) -> bool {
-    item_params::item_params(dict_id)
-        .is_some_and(|params| params.class == item_params::ItemClass::OxygenTank)
+    oxygen_tank(dict_id).is_some()
+}
+
+fn oxygen_tank(dict_id: u16) -> Option<TankTier> {
+    let params = item_params::item_params(dict_id)?;
+    (params.class == item_params::ItemClass::OxygenTank)
+        .then(|| TankTier::for_level(u32::from(params.item_level)))
 }
 
 impl KitLayout {
@@ -2829,7 +2835,7 @@ impl KitLayout {
             modifications.extend(default_modifications(dict_id));
             modifications.extend(own);
         }
-        let oxygen_tank = dict_ids.iter().any(|&dict_id| is_oxygen_tank(dict_id));
+        let oxygen_tank = dict_ids.iter().copied().find_map(oxygen_tank);
         KitLayout::of_block(&modifications, &kit_block(skills, dict_ids), oxygen_tank)
     }
 
@@ -2851,7 +2857,7 @@ impl KitLayout {
                     .chain(item.modifications.iter().copied())
             })
             .collect();
-        let oxygen_tank = worn.iter().any(|item| is_oxygen_tank(item.dict_id));
+        let oxygen_tank = worn.iter().find_map(|item| oxygen_tank(item.dict_id));
         KitLayout::of_block(&modifications, &kit.modifiers, oxygen_tank)
     }
 
@@ -2868,15 +2874,12 @@ impl KitLayout {
     fn of_block(
         modifications: &[(u32, bool)],
         modifiers: &[f32; skills::MODIFIERS],
-        oxygen_tank: bool,
+        oxygen_tank: Option<TankTier>,
     ) -> KitLayout {
         use skills::slot_modifier::*;
         let technical =
             technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
-        let (harness_pockets, harness_size) = match oxygen_tank {
-            true => technical.tank_harness().pockets(),
-            false => (0, 0),
-        };
+        let (harness_pockets, harness_size) = technical.tank_harness().pockets(oxygen_tank);
         let total = |base: u32, parameter, skill: usize, harness: u8| {
             (base as f32 + added_by(modifications, parameter) + modifiers[skill] + f32::from(harness))
                 .max(0.0) as u32
@@ -3262,10 +3265,30 @@ mod tests {
         let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
         slots[pocket] = Some((medicine, 1));
         let kept = |modifiers, tank| KitLayout::of_block(&[], modifiers, tank).kept(&slots)[pocket];
-        assert_eq!(kept(&harness, true), Some((medicine, 1)));
+        assert_eq!(kept(&harness, Some(TankTier::Basic)), Some((medicine, 1)));
         // The skill taken back, or no tank worn: the pocket goes.
-        assert_eq!(kept(&none, true), None);
-        assert_eq!(kept(&harness, false), None);
+        assert_eq!(kept(&none, Some(TankTier::Basic)), None);
+        assert_eq!(kept(&harness, None), None);
+    }
+
+    #[test]
+    fn the_tank_limits_both_harness_skills_in_the_lobby_and_match() {
+        let dictionary = Dictionary::shared();
+        for (name, bonus) in [("scav_oxygen_1", 1), ("edge_back_3", 2), ("ren_back_5", 2)] {
+            let dict = dictionary.item_named(name).unwrap().dict_id;
+            let loadout = Loadout::from_names(dictionary, [(3, name)]).unwrap();
+            let mut skills = [0.0; skills::MODIFIERS];
+            let base = KitLayout::of_kit([(dict, None)], &skills);
+            for (digit, pockets, size) in [(6, bonus, 0), (7, 0, bonus)] {
+                skills[technical_skills::MODIFIER] = 2.0 * technical_skills::weight(digit) as f32;
+                let layout = KitLayout::of_kit([(dict, None)], &skills);
+                assert_eq!(layout.pockets(), base.pockets() + pockets, "{name}");
+                assert_eq!(layout.pocket_size(), base.pocket_size() + size, "{name}");
+                let profile = MatchProfile::from_loadouts("p", 0, &[&loadout], skills, dictionary, 1);
+                assert_eq!(KitLayout::of_match_kit(&profile.kits[0], &profile.items), layout);
+                assert_eq!(match_kit_skills(&profile.kits[0], &profile.items), skills);
+            }
+        }
     }
 
     /// The test data's OZK-18KB, whose bonus is a pocket's unit (1170, as the Heavy armour's):
@@ -3299,7 +3322,7 @@ mod tests {
         let layout = |pieces: &[(u8, &str)]| KitLayout::of_kit(pieces.iter().map(|&(_, name)| (dict(name), None)), &skills);
         let gear_only = |pieces: &[(u8, &str)]| {
             let modifications: Vec<(u32, bool)> = pieces.iter().flat_map(|&(_, name)| default_modifications(dict(name))).collect();
-            KitLayout::of_block(&modifications, &skills, false)
+            KitLayout::of_block(&modifications, &skills, None)
         };
         let whole = layout(&OZK);
         assert_eq!(whole.pocket_size(), gear_only(&OZK).pocket_size() + 1);
@@ -3340,7 +3363,7 @@ mod tests {
             .dict_id;
         let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
         slots[18] = Some((medicine, 1));
-        let worn = KitLayout::of_block(&[], &six, true);
+        let worn = KitLayout::of_block(&[], &six, Some(TankTier::Standard));
         assert_eq!(worn.pockets(), 6);
         assert_eq!(worn.kept(&slots)[18], slots[18]);
     }
@@ -3370,7 +3393,7 @@ mod tests {
             modifiers[skills::slot_modifier::POCKET_SLOTS] = 1.0;
             modifiers[skills::slot_modifier::POCKET_SLOT_SIZE] = size as f32 - 1.0;
             modifiers[technical_skills::MODIFIER] = technical;
-            let kept = KitLayout::of_block(&[], &modifiers, false).kept(&slots);
+            let kept = KitLayout::of_block(&[], &modifiers, None).kept(&slots);
             (kept[smokes].map(|(_, units)| units), kept[traps].map(|(_, units)| units))
         };
         let (toxic, bear) = (technical_skills::weight(13) as f32, -(technical_skills::LOW as f32));

@@ -3,6 +3,52 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Oxygen tank storage by item level
+
+In `feat/equipment-buffs` the existing lobby hook reads the tank's
+`parameters.item_level` and shares `TankHarness::pockets` with the server.
+Levels 1–6 apply at most one learned rank of Tank Pocket or Tank Depth.
+Tank Container stays independent. See [the tank table](notes/equipment-buffs.md#oxygen-tanks-with-full-skills).
+
+`tools/check` passed for `cargo:technical-skills` (26 tests), `cargo:survarium`
+(including the account and match layouts for level 3, 8 and 14 tanks) and
+`patches-crate` (950 tests, 5 ignored). The Ruffle `weapon-details` test
+checked the level 3, 6, 7 and 8 cards. The `player-kit` Unicorn check passed
+with a stand-in for `apply_kit_parameter`. It does not exercise the native
+config read in that function. The language dictionaries passed their checks.
+The separate Flash key scan in `localization` still flags the existing dynamic
+`st_srp_form_` prefix in `InventoryList.as`.
+
+The local quick build's patch digests matched the 138 edited armour
+configs (92 low, 46 middle). The Scavengers’ tank had 30 seconds and
+modifier 1103, Breeze had 100 seconds and no built-ins. Zarya retained
+its original 50 seconds and 1050 alone. The extra depth proposed for it
+would have stacked with Tank Depth for +3. The level 14 tanks were
+unchanged. The built Novice pack had 1050, 1030 and 1170. Paratrooper
+had 1031 alone, giving the Army starter kit four pockets of one unit.
+The same build contained all 51 expected primary damage changes, including
+15 retired copies. It also contained the revised aim and equip times,
+base spread and camera settings for Kashtan and FN FNC. Both
+`bot-skills-live` checks passed.
+All ten `weapon-balance` tests and the `wiki-model` check passed. See the
+[same-band comparison](notes/equipment-buffs.md#fight-length) and
+[handling changes](notes/weapon-bands.md#handling-changes).
+
+No match played or release made. In the lobby, switch between the level 3
+and level 8 tanks with two ranks learned, then remove the tank. Verify the
+extra pocket or depth goes from one to two to zero and the artifact slot
+stays until removal.
+
+## 2026-12-16 — Vostok v0.11 bot choices
+
+Level 33 adds six independent bot projects and nine choices in the
+existing status format. The revision 98 game database test found 81
+choices and four complete public ballots. Removing the rain Batteries
+file left 79 choices, excluding just rain Batteries and rain Blackout.
+The Ruffle `ffa-ui` check scrolled to rain on Vostok v0.11 in the
+27-row Team Deathmatch list. The wider lobby check still has three
+preset assertions expecting level 5. No native playtest or release.
+
 ## 2026-12-16 — Bot weather exceptions
 
 Extended `feat/bot-map-reuse` after `f012ad8614` to 72 choices on the same

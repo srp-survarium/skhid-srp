@@ -4827,9 +4827,9 @@ st_srp_technical_411_description	Szybkość rozbrajania pułapek:
 st_srp_technical_411_name	Saper
 st_srp_technical_412_description	Słyszysz zawleczkę, gdy pobliski wróg zaczyna rzucać granat.
 st_srp_technical_412_name	Czujne ucho
-st_srp_technical_413_description	Z butlą tlenową w zestawie:
+st_srp_technical_413_description	Z butlą tlenową (maks. +1 dla butli poz. 1–6)
 st_srp_technical_413_name	Kieszeń przy butli
-st_srp_technical_414_description	Z butlą tlenową w zestawie:
+st_srp_technical_414_description	Z butlą tlenową (maks. +1 dla butli poz. 1–6)
 st_srp_technical_414_name	Głębokie kieszenie
 st_srp_technical_422_description	Podnieś pobliski uzbrojony granat klawiszem użycia i odrzuć go. Zapalnik dalej się pali.
 st_srp_technical_422_name	Zwrot do nadawcy

@@ -941,7 +941,7 @@ class OtherTables(unittest.TestCase):
         ce.stats_write(category, columns, rows, files, 't')
         self.assertEqual(ce.items_of(files['a/gun.options'], 'default_modifications'), [2064])
 
-    def test_a_row_that_takes_a_bonus_out_and_puts_two_in_reads_back(self):
+    def test_two_bonuses_read_back_with_or_without_an_existing_list(self):
         columns = list(ce.STATS['armor']['columns'])
         cells = {'weight': '3', 'stamina_regen': '1103', 'experience': '1240'}
         with tempfile.TemporaryDirectory() as folder:
@@ -949,14 +949,17 @@ class OtherTables(unittest.TestCase):
             path = root / 'live/gameplay/items/armour/torso/t.options'
             path.parent.mkdir(parents=True)
             path.write_bytes(bytes(config({'parameters': {'weight': 3.0}, 'default_modifications': [1030]})))
-            (root / 'armor.tsv').write_text('armor\t' + '\t'.join(columns) + '\ntorso/t\t' +
-                                            '\t'.join(cells.get(c, '') for c in columns) + '\n')
+            path.with_name('bare.options').write_bytes(bytes(config({'parameters': {'weight': 3.0}})))
+            values = '\t'.join(cells.get(c, '') for c in columns)
+            (root / 'armor.tsv').write_text('armor\t' + '\t'.join(columns) +
+                                            f'\ntorso/t\t{values}\ntorso/bare\t{values}\n')
             result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()), str(root / 'armor.tsv'),
                                      str(root / 'live'), str(root / 'out')], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('0 unexpected differences', result.stdout)
-            out = bytearray((root / 'out/gameplay/items/armour/torso/t.options').read_bytes())
-            self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
+            for name in ('t', 'bare'):
+                out = bytearray((root / f'out/gameplay/items/armour/torso/{name}.options').read_bytes())
+                self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
 
     def test_masks_one_character_apart_differ(self):
         """A mask cell is text: a helmet's 40 characters with leading zeros fit a float, whose

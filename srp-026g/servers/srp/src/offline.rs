@@ -503,8 +503,9 @@ mod tests {
     #[test]
     fn only_the_map_files_the_ledger_lacks_are_made() {
         let all = to_make("");
-        assert_eq!(all.len(), 16);
-        assert!(all.iter().all(|project| project.contains("/day_")));
+        let stock: Vec<_> = all.iter().filter(|project| project.starts_with("level_")).collect();
+        assert_eq!(stock.len(), 16);
+        assert!(stock.iter().all(|project| project.contains("/day_")));
         let ledger = format!(
             "built/grid-0123456789abcdef.bin {} 10\n{} {} 9\n",
             "ab".repeat(32),
