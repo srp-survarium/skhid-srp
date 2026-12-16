@@ -1618,6 +1618,22 @@
 },
 {
 "game": {
+"en": "5.56x45 FNC III",
+"uk": "5.56x45 FNC III",
+"ru": "5.56x45 FNC III",
+"de": "5.56x45 FNC III",
+"pl": "5.56x45 FNC III",
+"sr": "5.56x45 FNC III",
+"cs": "5.56x45 FNC III",
+"hu": "5.56x45 FNC III",
+"fi": "5.56x45 FNC III",
+"be": "5.56x45 FNC III",
+"hr": "5.56x45 FNC III",
+"pt": "5.56x45 FNC III"
+}
+},
+{
+"game": {
 "en": "5.7x28",
 "uk": "5.7х28",
 "ru": "5.7х28",

@@ -9,6 +9,29 @@ release that made it what it is now.
 
 ---
 
+## 16 Dec, 09:20 — TODO: the owner's words (update required)
+
+<!-- Revision 99 (026g-rev99), released 2026-12-16 09:20 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #4047 Changelog: revision 98
+- TODO: #4058 Give level 6 bots their own Hunter and Renaissance Army kits
+- TODO: #4061 Offer daytime Blackout in bot votes, private rooms and Player vs Bots
+- TODO: #4062 Offer all 72 weather and mode choices on the original bot maps
+- TODO: #4064 Enable Vostok v0.11 in bot votes, rooms and Player vs Bots
+- TODO: #4067 Rebalance equipment and fight pacing at levels 1–6 and 7–10
+- TODO: #2760 Collimator reticle choice: pattern, size, colour and brightness
+- TODO: #4068 Stop shadowed point lights from flashing in the lobby and matches
+- TODO: #4070 Show equipment set progress and simplify the 0.26g lobby
+- TODO: #4071 Give the VSSK a 2.9-second tactical reload
+- TODO: #4072 Extend antitoxin to 20 seconds at the same recovery rate
+- TODO: #4073 Use three equipment levels with equal match pay, level-based drops and ammo upgrades
+- TODO: #4074 Mix lobby idle motions with quiet pauses and a shared standing pose
+- TODO: #4075 Raise level 1 Army back protection to 70
+- TODO: #4077 Match vest protection to visible armor and standardize Biker, Survivor and Loner
+- TODO: #4078 Show OFFLINE startup in the launcher and fix the rejected game argument
+- TODO: #4079 Refresh the server network range table for the release
+- TODO: #4076 Fix manifest order and the reticle texture config for the 0.26g build
+
 ## 15 Dec, 09:35 — Game update 98 (update required)
 
 <!-- Revision 98 (026g-rev98), released 2026-12-15 09:35 UTC. -->

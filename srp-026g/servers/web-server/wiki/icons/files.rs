@@ -774,6 +774,7 @@ files! {
     "items/ammo_5.45x39_7n6m.webp" => "image/webp",
     "items/ammo_5.56x45.webp" => "image/webp",
     "items/ammo_5.56x45_belt.webp" => "image/webp",
+    "items/ammo_5.56x45_fnc.webp" => "image/webp",
     "items/ammo_5.7x28.webp" => "image/webp",
     "items/ammo_6.5x39.webp" => "image/webp",
     "items/ammo_7.62x25.webp" => "image/webp",
