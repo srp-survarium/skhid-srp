@@ -465,7 +465,7 @@ mod tests {
         let answer = answer(&[run(retired), run(MAP)], &SOLO, &|_| true, Lang::En);
         let boards = answer["maps"].as_array().unwrap();
         let listed: Vec<u64> = boards.iter().map(|map| map["map_id"].as_u64().unwrap()).collect();
-        assert_eq!(listed, session::v026g::pvb::MAPS.map(|id| u64::from(id.get())), "the bots' maps alone");
+        assert_eq!(listed, session::v026g::pvb::MAPS.iter().map(|id| u64::from(id.get())).collect::<Vec<_>>(), "the bots' maps alone");
         assert!(boards.iter().all(|map| map["map"].is_string() && map["map_key"].is_string()));
         assert_eq!(boards[0]["fastest"].as_array().unwrap().len(), 1);
     }

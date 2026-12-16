@@ -62,12 +62,11 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
   - Each vote draws up to four ready Batteries, Team Deathmatch or Blackout bot maps
-    followed by up to four maps for humans from the whole pool. A card's row
-    is its own, dealt with it (`session::v026g::rooms::Row`), not its map's:
-    a day map may be on either row, or on both of one ballot (the owner's of
-    2026-12-13: "Let the day maps be both"), never twice in one row. On a
-    PvP card it is played humans-only, on a BOTS card with bots; a day map
-    whose bots' files are not ready is still a PvP card. The top row has gold
+    followed by up to four maps for humans from the whole pool. The row
+    of the chosen card (`session::v026g::rooms::Row`) determines whether bots play.
+    Each eligible map and weather may appear on both rows of one ballot, once
+    per row. A map whose bot files are unavailable remains eligible for PvP.
+    The top row has gold
     “With bots” labels. The lower row has blue “PvP” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
   - A player or lone squad must vote for bots. An empty vote, a human lead
@@ -379,7 +378,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       greyed and cannot be chosen while it is on, and the pool's count is of the rest. Turned
       off, they can be chosen again and stay unticked until ticked.
     - With Player vs Bots enabled (`SRP_PVB`), bots play Batteries, Team Deathmatch and Blackout
-      on the eight daytime levels with ready bot files. Blackout uses the same files as Batteries.
+      on the eight original levels in each [supported weather](player_bots.md#shared-bot-maps)
+      with ready bot files. Blackout uses the same files as Batteries.
       The server filters the selected pool to eligible maps and refuses an empty result (code 8).
     - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
       facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire

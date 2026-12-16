@@ -766,12 +766,21 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
             map_id: MapId::new(61),
             level: 1,
             mode: 2,
+            weather: 1,
+            free: 4,
+        },
+        PvbMap {
+            map_id: MapId::new(220),
+            level: 1,
+            mode: 6,
+            weather: 3,
             free: 4,
         },
         PvbMap {
             map_id: MapId::new(138),
             level: 8,
             mode: 4,
+            weather: 1,
             free: 0,
         },
     ];
@@ -788,6 +797,9 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
             ("138;8;4;0".into(), 2_050_000_002, 0, 0),
         ]
     );
+    let full = read(&mut client, pvb_status(&status, &maps, 100).unwrap());
+    assert_eq!(full.len(), 4);
+    assert_eq!(full[2].0, "220;1;6;4;3");
     // As many rows as asked for, the header always.
     assert_eq!(
         read(&mut client, pvb_status(&status, &maps, 2).unwrap()).len(),

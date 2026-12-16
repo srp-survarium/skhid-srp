@@ -366,15 +366,10 @@ fn to_make(ledger: &str) -> Vec<&'static str> {
         .lines()
         .filter_map(|line| line.split(' ').next())
         .collect();
-    let mut projects: Vec<&'static str> = session::v026g::pvb::MAPS
-        .iter()
-        .filter_map(|&map| survarium::v026g::maps::map_mode(map))
-        .map(|map| map.project)
+    session::v026g::pvb::bot_projects()
+        .into_iter()
         .filter(|project| !placed.contains(mapdata::format::file_name(project).as_str()))
-        .collect();
-    projects.sort_unstable();
-    projects.dedup();
-    projects
+        .collect()
 }
 
 /// A line a file: its name, size and modification time.
@@ -508,7 +503,8 @@ mod tests {
     #[test]
     fn only_the_map_files_the_ledger_lacks_are_made() {
         let all = to_make("");
-        assert!(all.len() > 1);
+        assert_eq!(all.len(), 16);
+        assert!(all.iter().all(|project| project.contains("/day_")));
         let ledger = format!(
             "built/grid-0123456789abcdef.bin {} 10\n{} {} 9\n",
             "ab".repeat(32),

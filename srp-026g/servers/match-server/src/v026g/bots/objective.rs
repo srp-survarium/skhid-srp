@@ -676,7 +676,7 @@ mod tests {
         // The data has maps of all three modes the bots play, and Blackout maps (as batteries).
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
         assert!(blackout > 0);
-        for id in session::v026g::pvb::MAPS {
+        for &id in session::v026g::pvb::MAPS.iter() {
             let map = maps::map_mode(id).expect("an offered map is in the data");
             assert!(ModeRules::for_match(map).is_ok(), "{id:?}");
         }

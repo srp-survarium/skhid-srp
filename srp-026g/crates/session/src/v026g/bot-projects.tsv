@@ -1,0 +1,19 @@
+# One independent bot project per line, then the weather variants that use it (tab-separated).
+# Only the first project needs files. Omit a variant to keep it unavailable.
+# Reviewed differences are pinned in servers/lobby-server/src/v026g/bot-project-exceptions.tsv.
+level_01/day_2	level_01/evening_2	level_01/rain_2
+level_01/day_4	level_01/evening_4	level_01/rain_4
+level_02/day_2	level_02/evening_2	level_02/rain_2
+level_02/day_4	level_02/evening_4	level_02/rain_4
+level_03/day_2	level_03/evening_2	level_03/rain_2
+level_03/day_4	level_03/evening_4	level_03/rain_4
+level_04/day_2	level_04/evening_2	level_04/rain_2
+level_04/day_4	level_04/evening_4	level_04/rain_4
+level_05/day_2	level_05/evening_2	level_05/rain_2
+level_05/day_4	level_05/evening_4	level_05/rain_4
+level_06/day_2	level_06/evening_2	level_06/rain_2
+level_06/day_4	level_06/evening_4	level_06/rain_4
+level_07/day_2	level_07/evening_2	level_07/rain_2
+level_07/day_4	level_07/evening_4	level_07/rain_4
+level_08/day_2	level_08/evening_2	level_08/prerain_2
+level_08/day_4	level_08/evening_4	level_08/prerain_4
