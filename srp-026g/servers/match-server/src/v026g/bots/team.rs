@@ -406,7 +406,7 @@ pub(super) fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort | PlayKind::Sneak
         | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Trade
         | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
-        | PlayKind::TrapSpot | PlayKind::Capture => false,
+        | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest => false,
     }
 }
 
@@ -433,7 +433,8 @@ fn team_role(c: &Candidate) -> bool {
         PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort
         | PlayKind::Sneak | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit
         | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station
-        | PlayKind::Raid | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture => false,
+        | PlayKind::Raid | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture
+        | PlayKind::Contest => false,
     }
 }
 
