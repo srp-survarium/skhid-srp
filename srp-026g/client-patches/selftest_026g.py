@@ -1922,6 +1922,7 @@ def test_item_hotkeys(original, image, before):
               (b"reticle_colour", 0x5E, 5, 0, b"kHOME"),
               (b"reticle_brighter", 0x5F, 5, 0, b"kINSERT"),
               (b"reticle_dimmer", 0x60, 5, 0, b"kDELETE"),
+              (b"reticle_previous", 0x61, 5, 0, b"kNEXT"),
           ],
           "the game's 60 rows (artefact's default key kH; hide_interface kF9, screenshot kF11, screenshot_no_ui "
           "kF12; ptt_nearby kind 8), then use_onyx .. use_next_medkit, 4Ah..59h, kinds 5, "

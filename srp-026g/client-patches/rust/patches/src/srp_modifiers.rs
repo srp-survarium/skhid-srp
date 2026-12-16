@@ -357,7 +357,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
-            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore => 0.0,
+            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore | ArtefactPower => 0.0,
         })
     }
 
@@ -562,6 +562,7 @@ mod tests {
                 "srp_grenade_throw_time_modifier",
                 "srp_crate_refill_time_modifier",
                 "srp_artefact_restore_modifier",
+                "srp_artefact_power_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
@@ -575,6 +576,7 @@ mod tests {
             (1422..=1424, names[6]),
             (1452..=1454, names[7]),
             (1460..=1460, names[8]),
+            (1490..=1490, names[9]),
         ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();

@@ -196,6 +196,26 @@ package
                unlocked.push(element);
             };
             var status:* = new (C("SrvTopMenuContainer"))();
+            var panel:* = status.panel_player;
+            var leagues:Array = ["Newcomers","Survivors","Researchers","Veterans","Masters","Legendary"];
+            var ring:* = panel.txLevel.ring.getBounds(panel);
+            for each(var level:int in [100,101,102,103,104,105,100])
+            {
+               status.player_level = level;
+               var insignia:* = panel.getChildByName("levelInsignia");
+               var badgeClass:Class = C("League028" + leagues[level - 100]);
+               require(insignia && insignia.visible && insignia.bitmapData is badgeClass &&
+                  !panel.txLevel.visible && !panel.top_rank_icon.visible,
+                  "level " + level + " shows only the " + leagues[level - 100] + " badge");
+               require(insignia.bitmapData.getPixel32(75,80) != 0 && insignia.width > 20 &&
+                  insignia.width <= ring.width && Math.abs(insignia.height - ring.height) < 0.1 &&
+                  Math.abs(insignia.x + insignia.width / 2 - ring.x - ring.width / 2) < 0.1 &&
+                  Math.abs(insignia.y + insignia.height / 2 - ring.y - ring.height / 2) < 0.1,
+                  "level " + level + " has artwork centred inside the level ring");
+            }
+            status.player_level = 99;
+            require(!panel.top_rank_icon.visible && !insignia.visible && panel.txLevel.visible &&
+               panel.txLevel.textField.text == "99","the numbered ring returns below 100");
             var tip:Class = C("survarium.player.ReasonsTip");
             for(var i:int = 0; i < status.panel_player.numChildren; i++)
             {

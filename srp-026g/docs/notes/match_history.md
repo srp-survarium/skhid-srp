@@ -764,9 +764,11 @@ stats page; `history/runs.rs`, drawn by the stats' script; its address keeps `by
 Play vs Bots, or a room made with bots) with its play kept, that came to its own end
 (`mode_rule` or `time_limit`; not deserted or stalled; a server stop settles nothing), whose
 humans were all on one side and all `whole`: one human a solo run, two or more a team run. Its
-time is `played_ms`; its kills its humans' together. A board is a map id and mode, every map the
-bots play (`pvb::MAPS`, their order) and any other the server offers that a run was on (a retired map has no board); side, team size, party,
-revision and equipment level are a run's columns, not boards. `fastest`: the runs their side won,
+time is `played_ms` and its kills are the humans' total. Each level and mode has one board.
+All weathers count together before ranking. Ported versions retain their own levels. Boards follow
+the bot menu order, then any other playable maps with qualifying runs. Retired maps have no board.
+`map_id` identifies the preferred weather (day first). Links to any of the board's `map_ids` open
+the same list. Each run shows side, team size, party, revision and equipment level. `fastest`: the runs their side won,
 the shortest first (ties: the earlier); `kills`: every run, a loss too, the most first (ties: the
 shorter, then the earlier). Each lists a player's (a group's: the same accounts in any order) best
 run once, 20 at most, of the revision and team size asked (all by default; nothing resets at a
@@ -775,7 +777,7 @@ Read from `MatchHistory::bot_runs` (every bot match with its play, kept until a 
 
 ```json
 {"runners":"solo","revision":null,"team_size":null,"revisions":[88,87],"team_sizes":[6,8],
- "maps":[{"map_id":61,"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Protective device",
+ "maps":[{"map_id":61,"map_ids":[61,63,65],"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Protective device",
           "mode_url":"…","rules":2,
           "fastest":[{"players":[{"id":1042,"name":"Sheep","clan":null}],"time_ms":312400,"kills":31,
                       "won":true,"side":0,"team_size":6,"party":1,"revision":88,"gear_level":12,

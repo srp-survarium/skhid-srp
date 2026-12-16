@@ -14,7 +14,11 @@ fn dict(name: &str) -> u16 {
 #[test]
 fn the_three_files_parse_to_what_the_dump_shows() {
     let data = Modifications::shared();
-    assert_eq!(data.modifications.len(), 148);
+    // The test archive's 148 rows plus the starter boots' armour bonus.
+    assert_eq!(data.modifications.len(), 149);
+    let boots = data.modification(1374).unwrap();
+    assert_eq!(boots.kind, 46);
+    assert_eq!(boots.shown.property, 180);
     assert_eq!(data.defects.len(), 20);
     // Sorted by id, each once.
     assert!(
@@ -57,15 +61,15 @@ fn the_three_files_parse_to_what_the_dump_shows() {
         armour.modifiers[0].path,
         "hit_params/body/hit_types/ranged/armor"
     );
-    // The last type, 40: the Fringe Settlers' reputation, which their body
+    // The last stock type, 40: the Fringe Settlers' reputation, which their body
     // armour and trousers roll (2026-12-07).
     let edge = data.modification(1280).unwrap();
     assert_eq!((edge.kind, edge.drop_weight), (40, 6.4));
-    // 40 types, 1..=40, but reliability's (10, 32), which srp's data lacks.
+    // Stock types except reliability (10, 32), plus the starter boots.
     let mut kinds: Vec<u8> = data.modifications.iter().map(|m| m.kind).collect();
     kinds.sort_unstable();
     kinds.dedup();
-    let expected: Vec<u8> = (1..=40).filter(|kind| ![10, 32].contains(kind)).collect();
+    let expected: Vec<u8> = (1..=40).filter(|kind| ![10, 32].contains(kind)).chain([46]).collect();
     assert_eq!(kinds, expected);
 
     let defect = data.defect(3000).unwrap();

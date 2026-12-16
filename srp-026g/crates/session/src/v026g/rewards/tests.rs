@@ -730,14 +730,18 @@ fn experience_reaches_levels_and_they_pay() {
     // Level 2 pays silver.
     let mut account = Account::new("Eve");
     assert_eq!(pay_levels(&mut account, 1250), (vec![1, 2], 500));
-    // The last level is the hundredth; it paid 250 gold: nothing now.
+    // Level 100 still gives no silver. Levels 101–104 pay the usual
+    // maximum, with the fifth step again giving just a skill point.
     let mut account = Account::new("Eve");
     account.exp_total = 1_287_499;
     assert_eq!(account.level(), 99);
     let silver = account.generic_money;
     assert_eq!(pay_levels(&mut account, 1), (vec![100], 0));
-    assert_eq!(pay_levels(&mut account, 1_000_000), (vec![], 0));
-    assert_eq!(account.generic_money, silver);
+    assert_eq!(pay_levels(&mut account, 1_000_000), (vec![101, 102, 103], 15_000));
+    assert_eq!(pay_levels(&mut account, 8_165_750), (vec![104, 105], 5_000));
+    assert_eq!(account.free_skill_points(), 105);
+    assert_eq!(pay_levels(&mut account, u32::MAX), (vec![], 0));
+    assert_eq!(account.generic_money, silver + 20_000);
 }
 
 #[test]

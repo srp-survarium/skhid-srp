@@ -3959,6 +3959,7 @@ st_srp_artefact_541_name	Ressonância
 st_srp_artefact_542_description	Artefatos ativados também funcionam em aliados vivos a até 6 m. "Eles brilham, você reluz"
 st_srp_artefact_542_name	Cascata
 st_srp_artefact_points	 pontos
+st_srp_artefact_power	Poder do artefato
 st_srp_artefact_restore	Poder do artefato restaurado
 st_srp_artefact_wear	Desgaste do artefato por ativação
 st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadura da arma.
@@ -3987,6 +3988,7 @@ st_srp_bonus_tip_ammo_bags	Munição reserva que você carrega
 st_srp_bonus_tip_anomaly_damage	Dano de anomalias em você
 st_srp_bonus_tip_armor	Proteção contra balas e golpes
 st_srp_bonus_tip_artifact_container	Quantos artefatos você pode carregar
+st_srp_bonus_tip_artifact_power	Aumenta o poder restante do artefato, mesmo acima de 100%
 st_srp_bonus_tip_artifact_recharge	Espera até um artefato funcionar de novo
 st_srp_bonus_tip_artifact_restore	Poder do artefato que volta sozinho
 st_srp_bonus_tip_artifact_wear	Poder do artefato que cada uso gasta
@@ -4642,7 +4644,7 @@ st_srp_reticle_colour_yellow	Amarelo
 st_srp_reticle_dimmer_action	Diminuir brilho do retículo
 st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Próximo retículo
 st_srp_reticle_pattern	Tipo
@@ -4657,6 +4659,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Alvo
 st_srp_reticle_pattern_ncstar_cross	Cruz
 st_srp_reticle_pattern_ncstar_starburst	Estrela
 st_srp_reticle_preview_hint	Arraste para girar   ·   Role para ampliar
+st_srp_reticle_previous_action	Retículo anterior
 st_srp_reticle_size	Tamanho
 st_srp_reticle_size_action	Alterar tamanho do retículo
 st_srp_reticle_switch	Trocar mira enquanto mira ({SCOPE_NEXT})

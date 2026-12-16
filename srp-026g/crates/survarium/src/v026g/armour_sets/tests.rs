@@ -799,16 +799,20 @@ fn a_dealt_kit_carries_the_srp_lines_of_the_set_it_is_dealt_only() {
 /// nothing in a container outside a match). A pocket and an ammo bag stay refused.
 #[test]
 fn an_artefact_container_is_a_bonus_of_the_whole_set_only() {
-    let sets = resolved(&TEST_SETS.replace("zubr_um4/bonus[1]\t1113", "zubr_um4/bonus[1]\t1040")).unwrap();
+    let rows = with_srp_rows(&[(1490, "srp_artefact_power_modifier", 0.15)]);
+    let table = TEST_SETS.replace("zubr_um4/bonus[1]\t1113", "zubr_um4/bonus[1]\t1040\nzubr_um4/bonus[2]\t1490");
+    let sets = resolved_with(&table, &rows).unwrap();
     let mut whole = [0.0; MODIFIERS];
     sets.add_bonus(worn(&ZUBR), &mut whole);
     assert_eq!(whole[slot_modifier::ARTEFACT_SLOTS], 1.0);
+    assert_eq!(SetLines::parse(whole[SET_MODIFIER]).unwrap().get(SrpModifier::ArtefactPower), 0.15);
     for off in 0..ZUBR.len() {
         let mut kit = worn(&ZUBR);
         kit.remove(off);
         let mut broken = [0.0; MODIFIERS];
         sets.add_bonus(kit, &mut broken);
         assert_eq!(broken[slot_modifier::ARTEFACT_SLOTS], 0.0, "without {}", ZUBR[off]);
+        assert_eq!(broken[SET_MODIFIER], 0.0);
     }
     for refused in [1030, 1050] {
         let table = TEST_SETS.replace("zubr_um4/bonus[1]\t1113", &format!("zubr_um4/bonus[1]\t{refused}"));

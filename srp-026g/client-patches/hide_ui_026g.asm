@@ -392,6 +392,8 @@ reticle_brighter_label:
     db "st_srp_reticle_brighter_action", 0
 reticle_dimmer_label:
     db "st_srp_reticle_dimmer_action", 0
+reticle_previous_label:
+    db "st_srp_reticle_previous_action", 0
 
 ; A row of the controls: the action, its label's key, the group, the type, and
 ; two empty buffer_strings (begin, end, the buffer's end; 32 bytes).
@@ -424,6 +426,7 @@ controls:                          ; the rows in the order the options list them
     CONTROL 0x29, 0x9FCC2C, 2, 1   ; st_aim_toggle_action
     CONTROL 0x5A, scope_next_label, 2, 1   ; st_srp_scope_next_action (Y): patch 206's second sight switch
     CONTROL 0x5C, reticle_next_label, 2, 1   ; st_srp_reticle_next_action
+    CONTROL 0x61, reticle_previous_label, 2, 1   ; st_srp_reticle_previous_action
     CONTROL 0x5D, reticle_size_label, 2, 1   ; st_srp_reticle_size_action
     CONTROL 0x5E, reticle_colour_label, 2, 1   ; st_srp_reticle_colour_action
     CONTROL 0x5F, reticle_brighter_label, 2, 1   ; st_srp_reticle_brighter_action

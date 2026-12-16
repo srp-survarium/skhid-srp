@@ -28,8 +28,10 @@ For a second setup, right-click the module in Inventory or in its fitted slot an
 leaves the first one fitted. Each owned collimator shows its own mark above the name at the
 bottom right. The fitted slots and the floating weapon card show the corresponding marks.
 
-In first person both mounted marks stay on their models when you lower the view.
-The five shortcuts below work with the view raised or lowered. They edit only the
+While waiting for players you can rotate the camera around your character
+and see both saved marks on the mounted sights. In first person both
+marks stay on their models when you lower the view.
+The six shortcuts below work with the view raised or lowered. They edit only the
 selected sight. After switching to the side sight, lowering the view keeps it selected.
 
 Lobby choices persist. Changes in a match stay with the same copy across deaths and
@@ -43,13 +45,13 @@ sight. Editing that pickup affects the next drop and leaves both accounts alone.
 If no player supplied a design, the model starts with its default.
 
 Pattern, size and colour each wrap after their last option. Brightness uses the same
-scale as the lobby slider and stops at either end. Rebind all five keys in
+scale as the lobby slider and stops at either end. Rebind all six keys in
 **Settings → Controls** under the sight switch. The editor shows the applied bindings,
 including unbound actions.
 
 | Setting | Default key | Behaviour |
 |---|---|---|
-| Pattern | Page Up | Cycle through the scope's patterns |
+| Pattern | Page Up / Page Down | Next / previous pattern, wrapping in both directions |
 | Size | End | Cycle 100%, 80%, 60%, 40% |
 | Colour | Home | Cycle the scope's colours |
 | Brightness | Insert / Delete | Raise / lower by one, limited to 0–10, default 6 |
@@ -392,6 +394,34 @@ srp_reticle = {
 
 ## The drawing, as built [srp]
 
+The lobby and a match can both have a mark on screen during a transition.
+The lobby, local third-person view and first-person view each have their
+own pair of model caches. The inspection view uses the lobby's first slot.
+World queries remember their destination until the callback,
+even when the user has left the view that requested the model. Only the
+first-person pair supplies the keyboard target.
+
+On 2026-12-16 the revision 99 disconnect dump showed one Cobra cross
+instance three times in the lobby's model vector and still submitted as
+a foreground mark. An instance has just one scene membership byte and
+one octree link. Reusing it across scenes could move or remove it through
+the wrong tree. The match crashed contracting an empty root at 0x39FD0.
+Both downloaded revision 99 dumps failed during an update at 0x3A6B2.
+In both, the moving object's node (EBP) had just one member, the first
+submitted reticle. The renderer needed to find a different object there.
+The third dump also preserved the reticle's own node pointer in a different
+tree. The same instance was linked into two trees with just one next pointer.
+
+| Report (local clock of the game) | Object being moved (ECX) | Node's first object (+24h) | Submitted model (+118h is its object) |
+|---|---|---|---|
+| 12:43:43 | 880596B0 | 850BCF80 | 850BCE68 |
+| 13:11:00 | 89040768 | 8531CEF8 | 8531CDE0 |
+
+Both use the revision 99 build's first submitted slot at 0A7D6858. In
+the 13:11 report the link at 813C10E4 points to the reticle whose own
+node is 84CC4BE4. The list ends there. Disconnect began at 13:11:00.423
+and the game logged the exception at 13:11:00.516.
+
 **The renderer's appended material (option a).** Each pattern has its own model asset.
 All patterns use the same material asset. The client sets colour, size and brightness
 on separate instances for marks that can appear together on the workbench.
@@ -474,6 +504,13 @@ retires its submitted instance. Both leave at `attachments.hidden`, `.culled`,
 patterns on demand on the game thread (`game.tick`) and keeps them for the
 process. Each material is appended once and updated only when its emission changes.
 
+The warmup orbit camera shows the local player's ordinary mounted models
+in the world pass. It resolves both designs from the same fitted copies as
+first person, even before any live design updates. The draw follows the
+visible model's projection throughout the match. On a camera change it
+retires the previous projection's marks before showing their replacements,
+including when the new models are still loading.
+
 **Colour during a draw.** The pixel shader skips assigning constants if
 the next surface uses the same table (0x3DAFB5). The original appended pass
 leaves its override in the shared buffer. At `forward.appended` (0x1AB534)
@@ -519,8 +556,8 @@ No world fields or input bits are added. Replay files do not record the relay.
 
 ### In-match changes and checks
 
-The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the five
-bound actions (5Ch through 60h). They use the game's controls and binding tables
+The keyboard handler at `hold_keys.key` (0x23FE37, order 1) takes presses of the six
+bound actions (5Ch through 61h). They use the game's controls and binding tables
 and have no simulation bits. Patch 212 expands the action placeholders in the editor
 and refreshes them on a binding change. Holds, releases and unrelated keys do nothing.
 It requires a live match and an alive, inserted local player. Only the
@@ -541,6 +578,9 @@ always reads the saved choice. Only a lobby edit sends `46 05`.
   the transition to the raised view, key presses during loading,
   no persistent save on a match key, an inventory refresh and both ways to clear the edits.
   Two copies with different choices exercise the newer copy in each weapon slot.
+  The orbit test checks the main mark's colour, size and placement across
+  two transforms, the transition to first person, a late second-sight
+  callback, hiding the weapon and isolation from the lobby.
 - `tools/check weapon-table` checks the native camera on both subjects, including
   the standalone item's pivot through both limits of wheel movement.
 - `tools/check reticle-table` covers the dispatcher, inventory member and lobby call.

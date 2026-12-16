@@ -9,7 +9,7 @@
 //! patch 252's, `tank_autostart`):
 //! at the input builder's end, before patch 78's chord reads the mask (the
 //! chain's order 0), each of them the builder would find (the test it makes
-//! for every bit: action_present, whatever the state) sets the quick-use bit
+//! for every bit: action_present, except Next Medkit on down only) sets the quick-use bit
 //! of the first quick slot whose item is of its type, in the game's order of
 //! the quick slots (the hud's). Nothing of that type: nothing. Only the input a
 //! key makes changes: a game without the patch plays the bits it relays.
@@ -19,7 +19,7 @@
 use artefact_carry::carry::QuickSlot;
 
 use crate::vostok::inventory::{DictId, ItemClass, QuickItem, Readiness};
-use crate::vostok::{Action, ActionMask, Context, Flow, InputHandler, NoExit};
+use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, InputHandler, NoExit};
 
 /// An item type a key uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +170,12 @@ fn quick_bits(pressed: impl Iterator<Item = ItemKey>, holds: impl Fn(QuickSlot) 
 /// exit too), before patch 78's chord.
 pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut handler) = InputHandler::at_builder_end(ctx) else { return Flow::Continue };
-    let mut pressed = ItemKey::ALL.into_iter().filter(|key| handler.action_present(key.action())).peekable();
+    let mut pressed = ItemKey::ALL.into_iter().filter(|key| match key {
+        // The first use immediately changes which medkit is ready. Resolving
+        // the key again on hold or release would start the next type too.
+        ItemKey::NextMedkit => handler.action_state(key.action()) == Some(ActionState::Down),
+        _ => handler.action_present(key.action()),
+    }).peekable();
     if pressed.peek().is_none() {
         return Flow::Continue;
     }

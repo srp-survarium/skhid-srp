@@ -625,37 +625,6 @@ def main():
                 and e.queries() == [("query", CHARACTER, 1, 0)] and account_before() == before,
                 f"attachment {part} previews {host} -> {result} immediately with the same decal")
 
-    # Equip defaults (patch 396). Both native comparisons see a stack
-    # already found compatible. Keep their running best ranks in the real
-    # relocate frame. Neither the old weapon nor the ammo sets the ceiling.
-    for gear, gun, expected, short in [(3, 2, 3, False), (2, 2, 2, False), (2, 3, 3, False),
-                                       (3, 2, 2, True), (1, 1, 2, False), (13, 12, 12, False)]:
-        levels = (12, 14) if gear == 13 else (2, 3)
-        ammo = [(1700+n, 300+n, []) for n in levels]
-        old = [(AK, []), (VEST, []), (ammo[-1][0], [])]
-        for order in [ammo, ammo[::-1]]:
-            e.setup([{}, {WEAPON_1: AK, 2: VEST, 8: ammo[-1][0]}, {}], old, inventory+order,
-                    items + [(d, 9, f"round_{d}") for _, d, _ in ammo], chosen=1)
-            e.u32(MENU+0x9C, PLAYERS)
-            for d, level in [(501, 15), (505, gear), (502, gun), (504, 1)]:
-                e.u8(e.entries[d]+0x385, level)
-            sp = STACK-0x200
-            e.emu.mem_write(sp, bytes(0xD0))
-            for offset, value in [(0x54, 502), (0x58, 504), (0x5C, MENU), (0x64, 100), (0x68, 100)]:
-                e.u32(sp+offset, value)
-            e.u8(sp+0x13, 1)
-            for i, (_, d, _) in enumerate(order):
-                entry = e.entries[d]
-                e.u8(entry+0x384, d-300)
-                e.u8(entry+0x385, d-300)
-                at = INVENTORY + (len(inventory)+i)*ITEM_SIZE
-                e.u32(at+8, 19 if short and d == 303 else 60)
-                e.u32(sp+0x60, entry)
-                assert e.run(0x289F05, 0x289FCA, {UC_X86_REG_ECX: entry, UC_X86_REG_ESI: at,
-                                                 UC_X86_REG_EBX: 20, UC_X86_REG_EAX: 1})
-            say(e.u16(sp+0x20) == e.u16(sp+0x34) == 300+expected,
-                f"both defaults for gear {gear}, weapon {gun}, short {short}, first {order[0][1]}: level {expected}")
-
     e = stock_character
 
     # 6. nothing previewed

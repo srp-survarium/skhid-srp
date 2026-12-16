@@ -3959,6 +3959,7 @@ st_srp_artefact_541_name	Rezonance
 st_srp_artefact_542_description	Aktivované artefakty působí i na živé spoluhráče do 6 m. "Oni září, ty zazáříš"
 st_srp_artefact_542_name	Kaskáda
 st_srp_artefact_points	 bodů
+st_srp_artefact_power	Síla artefaktu
 st_srp_artefact_restore	Obnova síly artefaktu
 st_srp_artefact_wear	Opotřebení artefaktu za aktivaci
 st_srp_attach_unfit	Nejde dohromady s úsťovým zařízením nebo rukojetí zbraně.
@@ -3987,6 +3988,7 @@ st_srp_bonus_tip_ammo_bags	Záložní munice, kterou neseš
 st_srp_bonus_tip_anomaly_damage	Poškození od anomálií, které dostáváš
 st_srp_bonus_tip_armor	Ochrana proti střelám a úderům
 st_srp_bonus_tip_artifact_container	Kolik artefaktů uneseš
+st_srp_bonus_tip_artifact_power	Zvyšuje zbývající sílu artefaktu i nad 100 %
 st_srp_bonus_tip_artifact_recharge	Čekání, než artefakt znovu zapůsobí
 st_srp_bonus_tip_artifact_restore	Síla artefaktu, která se sama vrací
 st_srp_bonus_tip_artifact_wear	Síla artefaktu, kterou vezme každé použití
@@ -4642,7 +4644,7 @@ st_srp_reticle_colour_yellow	Žlutá
 st_srp_reticle_dimmer_action	Snížit jas obrazce
 st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
 st_srp_reticle_key_colour	{RETICLE_COLOUR}
-st_srp_reticle_key_pattern	{RETICLE_NEXT}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
 st_srp_reticle_key_size	{RETICLE_SIZE}
 st_srp_reticle_next_action	Další obrazec
 st_srp_reticle_pattern	Typ
@@ -4657,6 +4659,7 @@ st_srp_reticle_pattern_ncstar_bullseye	Terč
 st_srp_reticle_pattern_ncstar_cross	Kříž
 st_srp_reticle_pattern_ncstar_starburst	Hvězdice
 st_srp_reticle_preview_hint	Tažením otáčíte   ·   Kolečkem přibližujete
+st_srp_reticle_previous_action	Předchozí obrazec
 st_srp_reticle_size	Velikost
 st_srp_reticle_size_action	Změnit velikost obrazce
 st_srp_reticle_switch	Přepnout optiku při míření ({SCOPE_NEXT})

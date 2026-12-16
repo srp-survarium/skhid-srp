@@ -37,10 +37,12 @@ pub enum SrpModifier {
     /// The Pilgrim container's restoration (1460): the share of full power its holder's worn
     /// artefacts get back per second of game time (patch 109).
     ArtefactRestore,
+    /// Full Pilgrim set. Multiplies the power remaining after wear.
+    ArtefactPower,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 9] = [
+    pub const ALL: [SrpModifier; 10] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
@@ -50,6 +52,7 @@ impl SrpModifier {
         SrpModifier::GrenadeThrowTime,
         SrpModifier::CrateRefillTime,
         SrpModifier::ArtefactRestore,
+        SrpModifier::ArtefactPower,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -64,6 +67,7 @@ impl SrpModifier {
             SrpModifier::GrenadeThrowTime => c"srp_grenade_throw_time_modifier",
             SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
             SrpModifier::ArtefactRestore => c"srp_artefact_restore_modifier",
+            SrpModifier::ArtefactPower => c"srp_artefact_power_modifier",
         }
     }
 
@@ -256,7 +260,8 @@ mod tests {
     fn a_modifier_that_is_no_packing_is_malformed() {
         // Not a whole number, negative, past 24 bits, a code past the kinds, steps without a kind,
         // a second line without a first.
-        for modifier in [0.5, -266.0, 16_777_216.0, f32::NAN, (10 << 8) as f32, 20.0, (266 << 12) as f32] {
+        let unknown = ((SrpModifier::ALL.len() + 1) << STEP_BITS) as f32;
+        for modifier in [0.5, -266.0, 16_777_216.0, f32::NAN, unknown, 20.0, (266 << 12) as f32] {
             assert_eq!(SetLines::parse(modifier), Err(Malformed), "{modifier}");
         }
     }

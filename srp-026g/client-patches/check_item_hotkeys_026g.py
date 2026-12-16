@@ -102,6 +102,7 @@ RETICLE = [
     ("reticle_colour", 0x5E, 5, 0, 0x9FDA80),
     ("reticle_brighter", 0x5F, 5, 0, 0x9FDA60),
     ("reticle_dimmer", 0x60, 5, 0, 0x9FDA58),
+    ("reticle_previous", 0x61, 5, 0, 0x9FDA68),
 ]
 SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
 PTT_ALL = ("ptt_all", 0x5B, 0x9FDD30)                # patch 66's push-to-talk of the radio to all, kind 8, kI
@@ -339,7 +340,7 @@ def main():
            f"`actions` ({actions:#x}): the game's {GAME_ROWS} rows (artefact kH, hide_interface kF9, screenshot kF11, "
            "screenshot_no_ui kF12, ptt_nearby kind 8), then the sixteen "
            "(4Ah..59h, kinds 5, no toggle, no default key), scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, "
-           "kI), five reticle actions with defaults; the game's table "
+           "kI), six reticle actions with defaults; the game's table "
            "unchanged in the build")
 
     print(f"the key binder's bindings: {BINDINGS:#x} (the game's 48h; 0x1EA265, 0x207540, 0x207D50, 0x207DC0, "
@@ -359,12 +360,12 @@ def main():
         want = row(stock, x)
         return y and row(patched, y) == built_row(want)
     report(all(same(i, x, y) for i, (x, y) in enumerate(zip(a[:0x48], b)))
-           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x61:])
+           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x62:])
            and all(actions <= y < actions + 20 * ROWS for y in b if y)
            and game_place(b_bytes, BINDINGS) == 0x12345678 and b_bytes[12 * BINDINGS + 4:] == b"\x5a" * (0x600 - 12 * BINDINGS - 4)
            and game_place(a_bytes, 0x48) == 0x12345678 and a_bytes[0x364:] == b"\x5a" * (0x600 - 0x364),
            f"the construction: {BINDINGS:#x} bindings cleared, every game id's description the same row as the "
-           "original's (in `actions`), 4Ah..60h theirs, 48h, 49h and 61h.. none; the game at "
+           "original's (in `actions`), 4Ah..61h theirs, 48h, 49h and 62h.. none; the game at "
            f"+{12 * BINDINGS:#x} (the original's +360h), nothing past it")
     names = [(patched.string(r[0]), r[1]) for r in moved]
     report(all(patched.id_to_name(action) == name for name, action in names)
@@ -405,11 +406,11 @@ def main():
     popped = patched.unbind("use_onyx")
     report(popped == 12 and patched.read(hide.BINDER + 12 * ONYX + 4) == 0 and patched.bound(dik(f5), 1)[0] == 0x49,
            "unbind `use_onyx` (0x207FF0) clears its key; F5 is no action's")
-    patched.bind("reticle_dimmer kF5")
-    report(patched.bound(dik(f5), 4) == (0x60, 0) and patched.bound(dik(f5), 2)[0] == 0x49,
+    patched.bind("reticle_previous kF5")
+    report(patched.bound(dik(f5), 4) == (0x61, 0) and patched.bound(dik(f5), 2)[0] == 0x49,
            "last reticle control binds to F5 in play only")
     patched.bind("reticle_next kF5")
-    report(patched.bound(dik(f5), 4) == (0x5C, 0) and patched.read(hide.BINDER + 12 * 0x60 + 4) == 0,
+    report(patched.bound(dik(f5), 4) == (0x5C, 0) and patched.read(hide.BINDER + 12 * 0x61 + 4) == 0,
            "reassigning F5 clears the last reticle control")
     for run in (stock, patched):
         run.construct(hide.BINDER)
@@ -470,14 +471,23 @@ def main():
             for state in (DOWN, HOLD, UP, None):
                 events = [] if state is None else [(action, state)]
                 mask, kept = patched.build(events, [action] if state is None else [])
-                want, stock_kept = stock.build([] if quick is None or state is None else [(quick, state)],
-                                               [quick] if quick and state is None else [])
+                use = None if name == "use_next_medkit" and state != DOWN else quick
+                want, stock_kept = stock.build([] if use is None or state is None else [(use, state)],
+                                               [use] if use and state is None else [])
                 ok = kept and stock_kept and mask == want and (quick is not None or mask == nothing)
                 wrong += not ok
                 if not ok:
                     print(f"  FAIL  {what}: {name} state {state}: {mask:#x}, the original's quick key {want:#x}")
         report(not wrong, f"{what}: " + ", ".join(f"{name} {'slot %d' % (want_slots[name] + 1) if want_slots[name] is not None else 'nothing'}"
                                                  for name, _ in GROUPS) + ", as the original's quick key")
+    # Readiness changes between the down and the up of the very same press.
+    medkit = dict(GROUPS)["use_next_medkit"]
+    patched.kit({13: (67, MEDKIT_VTABLE, {}), 14: (390, MEDKIT_VTABLE, {})}, [])
+    first, _ = patched.build([(medkit, DOWN)])
+    patched.kit({13: (67, MEDKIT_VTABLE, {ACTIVE: ("B", 1)}), 14: (390, MEDKIT_VTABLE, {})}, [])
+    later = [patched.build([(medkit, state)])[0] for state in (HOLD, UP, DOWN)]
+    report(first == 1 << 14 and later == [nothing, nothing, 1 << 15],
+           "one press uses just the first medkit, the next press selects the ready type")
     # two keys at once
     stock.kit(*KITS[0][1:])
     patched.kit(*KITS[0][1:])

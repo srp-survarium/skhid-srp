@@ -7327,6 +7327,14 @@ va	name	location	role	basis
 0x0003a1c0	vostok::collision::loose_oct_tree::move	ECX	the tree (vtable slot 2)	observed
 0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+4	the object: its new box from update_aabb, relinked (remove_impl<move_helper> 0x3A690), or erased and inserted again through the vtable (+4, +0) when the box leaves the tree's bounds	observed
 0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+8	the new local-to-world transform	observed
+0x00039f70	vostok::collision::loose_oct_tree::shrink_root	EAX	the tree whose root at +4 is replaced by its sole child (0x39FBE..0x39FD0)	observed
+0x0003a600	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>	EAX	the tree, its object count at +24h decremented	observed
+0x0003a600	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>	EDX	the object unlinked from its node (+20h) through the next pointer (+1Ch)	observed
+0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	EAX	the move helper (tree, object, transform), used to reinsert at 0x3A6C9	observed
+0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	ECX	the object unlinked from its node through the next pointer at 0x3A6B2	observed
+0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	entry ESP+4	the tree, its object count at +24h decremented	observed
+0x0014fed0	vostok::render::scene::update_model	EDI	the scene, its model tree at +9B7664h	observed
+0x0014fed0	vostok::render::scene::update_model	entry ESP+4	model instance by value, its object at +118h moved at 0x14FEFA, reference released on return	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	ECX	the tree (vtable slot 6: objects; +30h not set, nothing)	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+4	the type mask (an object is taken when its +28h has a bit of it)	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+8	the cuboid: six aabb_plane of 14h bytes (normal, d, corner bits)	observed
@@ -7889,6 +7897,10 @@ va	name	location	role	basis
 0x002f76f0	survarium::player_profile::kit_weight	EAX	kit index (low byte)	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+4	profile	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+8	items dictionary	observed
+0x002f79a0	survarium::player_profile::kit_grade [descriptive]	AL	kit index (0x2F79A5, stride 704h)	observed
+0x002f79a0	survarium::player_profile::kit_grade [descriptive]	entry ESP+4	profile with 23 slot words per kit, skips empty stacks (0x2F7A26..0x2F7A3A)	observed
+0x002f79a0	survarium::player_profile::kit_grade [descriptive]	entry ESP+8	items dictionary for slots_weight and each entry's match_making_level at +385h	observed
+0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x289D58..0x289FDD	ESI inventory record, ESP+54h/+58h post-move weapon ids, ESP+5Ch menu. At 0x289F05 and 0x289F77 ECX is a compatible entry, BL clip_size, AL required_bags. Compare entry+384h against ESP+68h/+64h minima initialized to 100. A short stack can clear an earlier winner (0x289F3C and 0x289FAE).	observed
 0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	ESI	the list pushed to (buffer_vector<caster_model>: begin +0, end +4, capacity end +8; stage_shadow_direct's fixed_vector<caster_model,4096> rooms, 800Ch each)	observed
 0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	EDI	the caster copied (a caster_model, 8 bytes: its surface +0, its crosses-edge byte +4)	observed
 0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	EAX	the first caster_model of the list searched (stage_shadow_direct +60124h + 800Ch x cascade: the cascade's casters of the frame before)	observed
@@ -8504,10 +8516,6 @@ va	name	location	role	basis
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+4	the target array, the array's own data (its GFx value's +8; its +20h the AS3 array, 0x798390)	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+8	the element's index	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+12	the element to set (a GFx value)	observed
-0x002f79a0	survarium::player_profile::kit_match_making_level [descriptive]	AL	kit index, stride 704h (0x2F79A5)	observed
-0x002f79a0	survarium::player_profile::kit_match_making_level [descriptive]	[esp+4]	player profile (0x2F79A1, slots at +98h)	observed
-0x002f79a0	survarium::player_profile::kit_match_making_level [descriptive]	[esp+8]	items dictionary (0x2F79AF, item_by_id at 0x2F7A21)	observed
-0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x289F05, 0x289F77	ECX ammo entry, ESI inventory record, BL clip units. ESP+54h/58h post-move weapon dict ids, +5Ch lobby menu. EDI set from entry+384h, lower wins	observed
 0x00244e10	survarium::weapon::draw	at 0x244F3F	EBX weapon, EDI game renderer, EBP+0Ch bones, EBP+10h count. Scene renderer at EDI+200064h, update_skeleton copies both sets from the same input at 0x244F5A	observed
 0x00159350	vostok::render::appended_material::apply_parameters [descriptive]	EAX	appended material with a vector of 0x48-byte parameter records	observed
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	EAX	constant host	observed

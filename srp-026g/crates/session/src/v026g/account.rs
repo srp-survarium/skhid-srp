@@ -30,10 +30,10 @@ use super::skill_builds::SkillBuilds;
 pub const KITS: usize = limits::KITS;
 /// Slots of a kit.
 pub const KIT_SLOTS: usize = limits::KIT_SLOTS;
-/// The highest level (PROVEN: the game's knowledge base, "the highest
-/// possible level of a character is the hundredth", and the wiki's reward
-/// table of February 2015, which ends at 100).
-pub const MAX_LEVEL: u8 = 100;
+/// The original table ends at 100. Five further levels each cost three
+/// times the previous step, starting with 3 × 25,250 XP.
+const CLASSIC_LEVELS: u8 = 100;
+pub const MAX_LEVEL: u8 = CLASSIC_LEVELS + 5;
 
 /// One upgrade on an item (`survarium::upgrade`): a camouflage or a decal
 /// (`super::items_rules`).
@@ -295,27 +295,29 @@ fn keep_into<S>(
     }
 }
 
-/// The level reached with `total` experience, where it starts and where
-/// the next one does. 0.21d's table (the wiki's: 500 for the first level,
-/// 250 more for each next), counted from level 0 as the wiki did: a 0.26g
-/// account's level is the skill points it has unlocked, so a new one has
-/// none. LIKELY (no table is in the client's data).
+/// The cost of reaching a level from the one below. The lobby progress
+/// packet also needs an upper bound when already at the cap.
+fn level_cost(level: u8) -> u32 {
+    let classic = level.min(CLASSIC_LEVELS);
+    v021d::results::experience_for_level(classic + 1) * 3_u32.pow(u32::from(level - classic))
+}
+
+/// Reached level, its XP threshold and the next threshold. A new
+/// account starts at zero and earns one skill point per level.
 pub fn level_at(total: u32) -> (u8, u32, u32) {
     let (mut level, mut start) = (0_u8, 0_u32);
-    let mut next = v021d::results::experience_for_level(2);
+    let mut next = level_cost(1);
     while total >= next && level < MAX_LEVEL {
         level += 1;
         start = next;
-        next = next.saturating_add(v021d::results::experience_for_level(level + 2));
+        next += level_cost(level + 1);
     }
     (level, start, next)
 }
 
 /// The experience where `level` starts ([`level_at`]'s table).
 pub fn level_start(level: u8) -> u32 {
-    (0..level.min(MAX_LEVEL)).fold(0, |start, below| {
-        start.saturating_add(v021d::results::experience_for_level(below + 2))
-    })
+    (1..=level.min(MAX_LEVEL)).map(level_cost).sum()
 }
 
 /// A name cut to what the client's 64-byte buffers take.
@@ -1380,7 +1382,13 @@ mod tests {
         // next, a hundred times.
         assert_eq!(level_at(1_287_499).0, 99);
         assert_eq!(level_at(1_287_500).0, 100);
-        for level in [0, 1, 2, 15, 16, 99, 100] {
+        for (level, start) in [(101, 1_363_250), (102, 1_590_500), (103, 2_272_250),
+                               (104, 4_317_500), (105, 10_453_250)] {
+            assert_eq!(level_at(start - 1), (level - 1, level_start(level - 1), start));
+            assert_eq!(level_start(level), start);
+            assert_eq!(level_cost(level), 3 * level_cost(level - 1));
+        }
+        for level in 0..=MAX_LEVEL {
             assert_eq!(level_at(level_start(level)).1, level_start(level));
             assert_eq!(level_at(level_start(level)).0, level);
         }

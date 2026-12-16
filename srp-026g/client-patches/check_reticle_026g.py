@@ -487,10 +487,33 @@ def main():
     report(any(op == "add" and inst == instance for op, inst, _ in rendered)
            and run.post_draws(instance) and run.byte(instance + 0x114) == 1,
            "the main mark follows the normal model at the hip in the foreground pass")
+    hip = next(at for op, inst, at in rendered if inst == instance and op == "add")
+    # The local player can already rotate the camera before a live design
+    # update. Keep the fitted copy and use the depth-tested world pass.
+    gun = run.u32(run.u32(weapon + 0x1810) + 0x108)
+    run.emu.mem_write(gun + 0x114, bytes([0]))
+    _, _, rendered = draw(run, weapon, W1)
+    report(any(op == "remove" and inst == instance for op, inst, _ in rendered)
+           and not run.post_draws(instance), "entering third person retires the foreground mark")
+    run.query()
+    _, orbit, _ = run.answer("reticle_on_other")
+    _, calls, rendered = draw(run, weapon, W1)
+    report(any(op == "add" and inst == orbit and A.close(at, hip, 1e-4) for op, inst, at in rendered)
+           and any(c[0] == "set" and c[-1] == (0.0, intensity(9), 0.0, 1.0) for c in calls)
+           and run.byte(orbit + 0x114) == 0 and not run.post_draws(orbit),
+           "the countdown shows the same green mark at the same size and position in the world")
+    _, _, rendered = draw(run, weapon, W2)
+    report(any(op == "update" and inst == orbit
+               and A.close(A.multiply(at, inverse(W2)), A.multiply(hip, inverse(W1)), 1e-4)
+               for op, inst, at in rendered), "the mark stays on the sight while rotating")
+    run.emu.mem_write(gun + 0x114, bytes([1]))
+    _, _, rendered = draw(run, weapon, W1)
+    report([(op, inst) for op, inst, _ in rendered if inst in (orbit, instance)]
+           == [("remove", orbit), ("add", instance)] and run.post_draws(instance),
+           "entering first person replaces the world mark without a hide event")
     run.hidden(weapon)
     # The character draws this weapon in the world, even as the lobby
     # clears the player. A foreground weapon here would be a hip view.
-    gun = run.u32(run.u32(weapon + 0x1810) + 0x108)
     run.emu.mem_write(gun + 0x114, bytes([0]))
     # An own paint selects a different body from the inventory item.
     # The displayed copy and the drawn item still identify the same gun.
@@ -498,13 +521,36 @@ def main():
     run.emu.mem_write(character + 0x18 + 0x1568 + 4, struct.pack("<H", 101))
     run.shim("on_character", character)
     _, calls, rendered = draw(run, weapon, W1)
-    report(any(op == "add" and inst == instance for op, inst, _ in rendered)
-           and run.byte(instance + 0x114) == 0,
+    report(not any(inst in (instance, orbit) for _, inst, _ in rendered),
+           "the lobby never submits the match's cached model")
+    run.query()
+    _, lobby_mark, _ = run.answer("reticle_on_other")
+    _, calls, rendered = draw(run, weapon, W1)
+    report(any(op == "add" and inst == lobby_mark for op, inst, _ in rendered)
+           and run.byte(lobby_mark + 0x114) == 0,
            "the character's painted model shows the mark in the lobby world pass")
+    # Keep the lobby scene alive across two trips to a match. Both want
+    # the very same shape. Only the match model can leave on disconnect.
+    for visit in range(2):
+        run.u32(character + 0xD2B8, 0)
+        run.shim("on_character", character)
+        _, held, _ = fitted(built, (AK, EOTECH, 0, 0), run)
+        _, _, rendered = draw(run, held, W2)
+        report([(op, inst) for op, inst, _ in rendered if inst in (instance, lobby_mark)] == [("add", instance)]
+               and run.byte(lobby_mark + 0x10D) == 1, f"match {visit + 1} adds its own mark alongside the lobby")
+        run.u32(character + 0xD2B8, player)
+        run.shim("on_character", character)
+        _, _, rendered = draw(run, weapon, W1)
+        report([(op, inst) for op, inst, _ in rendered if inst in (instance, lobby_mark)] == [("update", lobby_mark)],
+               "returning to the lobby moves its existing mark without adding another")
+        run.rendered = []
+        run.hidden(held)
+        report([(op, inst) for op, inst, _ in run.rendered if inst in (instance, lobby_mark)] == [("remove", instance)]
+               and run.byte(lobby_mark + 0x10D) == 1, "disconnect removes just the match mark")
     run.u32(character + 0xD2B8, 0)
     run.shim("on_character", character)
     _, _, rendered = draw(run, weapon, W1)
-    report(any(op == "remove" and inst == instance for op, inst, _ in rendered),
+    report(any(op == "remove" and inst == lobby_mark for op, inst, _ in rendered),
            "the held mark leaves with its character")
 
     made = fitted(built, (AK, PSO1, 0, 0))
@@ -632,7 +678,7 @@ def main():
     report(run.key(0xC7, action=0x5E) is None, "no edits after switching away")
     run.u32(run.player + 0x128, weapon)
     report(run.key(0xD1) is None, "unbound Page Down leaves the reticle alone")
-    for action in (0x5C, 0x5D, 0x5E, 0x5C):
+    for action in (0x61, 0x5D, 0x5E, 0x5C):
         report(run.key(0x3F, action=action) is None, f"action {action:#x} on F5 sends no lobby edit")
         run.draw(weapon, S.WORLD, S.BONES)
     report(any(c[0] == "set" and c[-1] == (intensity(6), 0.0, 0.0, 1.0) for c in run.calls),
@@ -668,7 +714,22 @@ def main():
     run.emu.mem_write(gun + 0x114, bytes([0]))
     run.draw(weapon, S.WORLD, S.BONES)
     report(run.key(0xC7, action=0x5E) is None and any(op == "remove" and inst == instance for op, inst, _ in run.rendered),
-           "out of first person: the reticle and its input leave")
+           "out of first person: the foreground mark and its input leave")
+    run.query()
+    run.emu.mem_write(gun + 0x114, bytes([1]))
+    run.draw(weapon, S.WORLD, S.BONES)
+    _, side_world, _ = run.answer("reticle_on_other")
+    run.draw(weapon, S.WORLD, S.BONES)
+    report(run.post_draws(instance) and not any(inst == side_world for _, inst, _ in run.rendered),
+           "a late third-person load leaves the foreground second sight alone")
+    run.emu.mem_write(gun + 0x114, bytes([0]))
+    run.draw(weapon, S.WORLD, S.BONES)
+    report(any(op == "add" and inst == side_world for op, inst, _ in run.rendered)
+           and not run.post_draws(side_world), "the second sight also has a world mark")
+    run.rendered = []
+    run.hidden(weapon)
+    report(any(op == "remove" and inst == side_world for op, inst, _ in run.rendered),
+           "hiding the weapon in third person removes its mark")
 
     made = fitted(original, (AK, EOTECH, 0, 0))
     if made is None:

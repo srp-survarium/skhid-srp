@@ -463,6 +463,12 @@ pub const SPRING_LISTS: [u32; 6] = [4, 49, 3, 19, 42, 13];
 /// Artifact Hunt's carrier's (patch 171: 2 health regeneration, 4 movement).
 pub const HOOKED_LISTS: [u32; 7] = [4, 49, 3, 19, 42, 13, 2];
 
+/// The set scales what the copy has left. Wear and restoration themselves
+/// stay in the copy's original units, including when it changes hands.
+pub fn effective_power(remaining: f32, bonus: f32) -> f32 {
+    remaining * (1.0 + bonus)
+}
+
 /// What an Onyx does to a hit it protects against (its protect 0x312BF0), read once from a
 /// carried Onyx: its passive's or its active's numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -932,6 +938,21 @@ pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilgrim_scales_remaining_power_and_onyx_protection() {
+        let fresh = effective_power(1.0, 0.15);
+        assert_eq!(fresh, 1.15);
+        assert!((effective_power(0.8, 0.15) - 0.92).abs() < 1e-6);
+        assert_eq!(effective_power(0.8, 0.0), 0.8);
+        let onyx = OnyxProtection {
+            damage_add: 0.0, damage_mul: 0.35, piercing_add: 0.0, piercing_mul: 0.35, absorb: Some(5.0),
+        };
+        let (damage, piercing) = onyx.at_power(fresh, 1.0, 1.0);
+        assert!((damage - 0.2525).abs() < 1e-6);
+        assert!((piercing - 0.2525).abs() < 1e-6);
+        assert_eq!(disabling_ms(10_000, fresh), 11_500);
+    }
 
     #[test]
     fn a_restoration_brings_power_back_at_its_share_per_second() {

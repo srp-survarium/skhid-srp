@@ -166,7 +166,7 @@ impl GameData {
         with_srp_tables(&mut data.files);
         with_pocket_units(&mut data.files);
         with_removed_kinds(&mut data.files);
-        with_pay_rolls(&mut data.files);
+        with_test_rolls(&mut data.files);
         with_blackout_maps(&mut data.files);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
@@ -796,8 +796,27 @@ fn table_rows<'a>(table: &'a str, name: &str) -> (usize, Vec<Vec<&'a str>>) {
     (column, lines.map(|line| line.split('\t').collect()).collect())
 }
 
-/// `files` with the pay bonuses' kinds ([`PAY_KINDS`]) rolling as live.
-fn with_pay_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
+/// The test archive predates the armour bonuses on the starter boots.
+/// Include the grant's rows so a saved account can resolve the same IDs on load.
+fn add_starter_rolls(rows: &mut Vec<ConfigValue>, grant: &super::new_account::NewAccount) {
+    let edits: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../scripts/content-edit/armour-bonuses-1.json"
+    ))
+    .expect("the armour bonus edits");
+    for edit in edits["append_entry"].as_array().expect("the new bonuses") {
+        let row = &edit["value"];
+        if edit["file"] == super::modifications::MODIFICATIONS_PATH
+            && edit["list"] == "modifications"
+            && grant.modifications.iter().any(|(_, id)| row["id"] == *id)
+        {
+            let config = binary_config_parser::BinaryConfig::parse_json(row);
+            rows.push(ConfigValue::parse(config.as_bytes()).expect("a starter bonus"));
+        }
+    }
+}
+
+/// The starter grant's armour bonuses and the live pay rolls ([`PAY_KINDS`]).
+fn with_test_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
     let (weight, rows) = table_rows(MODIFICATIONS_TABLE, "drop_weight");
     let weights: BTreeMap<i32, f32> = rows
         .iter()
@@ -813,6 +832,9 @@ fn with_pay_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
     else {
         panic!("{path} has modifications")
     };
+    let grant = super::new_account::NewAccount::parse(&files[super::new_account::PATH])
+        .expect("the starter grant");
+    add_starter_rolls(rows, &grant);
     for row in rows {
         let ConfigValue::Named(entries) = row else { panic!("a row") };
         let kind = entries

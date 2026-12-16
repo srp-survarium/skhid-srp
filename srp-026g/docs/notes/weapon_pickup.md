@@ -46,7 +46,9 @@
   `player.ammo_bags_count` of default.player (lobby+311Ch, 0x22112B) with
   the kit's modifier 16 (`ammo_bags`, apply_kit_parameter 0x2F7660,
   0x288E4B); a weapon put on gets one ammunition item it pairs with (the
-  stock choice is the lowest entry+384h with at least one clip owned), `(its bags
+  original game prefers the lowest entry+384h, patch 397 prefers the
+  [active kit's equipment level](equipment-levels.md#changing-levels-with-ammo),
+  at least a clip owned), `(its bags
   div required_bags) x clip_size` rounds of it (capped by what is owned),
   into one slot: slot 7's weapon slot 8, slot 10's slot 9; both weapons
   with different ammunition split the bags, slot 7's `min(int(0.7 x bags

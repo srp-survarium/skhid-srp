@@ -24,8 +24,27 @@ released. No release is authorized by this plan.
   accounts for rounds left in the first magazine. A final partial pair
   exchanges its two counts at the seat. The saved starting side lets the
   end event skip a second exchange, including across world restoration.
-  Equip defaults use the level of the new kit before its ammunition is filled.
+  All sixteen configurations use the same four attachment slots. The stock
+  is cosmetic. Equipment-level ammo selection stays with patch 397 on main.
   See the [work log](RUST-CLIENT-WORK.md) for native and corpus results.
+
+- The full [Pilgrim set](notes/artefacts.md#pilgrim-set) uses the existing
+  packed bonus in kit modifier 37. The holder scales remaining power by
+  1.15 for effects and quick slots. Onyx now reduces damage and piercing by
+  65% at ordinary full power. The simulation changes at the next release.
+
+- Next Medkit selects the first ready type only on key down. Unicorn
+  checked the first type becoming busy before hold and release, then a
+  second press selecting the next type.
+
+- Page Down cycles to the previous pattern on the currently selected
+  sight. Page Up retains its existing action ID. The editor shows both
+  bindings and the match sends no new input bits.
+
+- [Reticles](notes/reticle-choice.md) use distinct model instances for
+  the lobby, warmup orbit and first person. Both local views resolve the
+  same fitted copies. Unicorn exercised two returns to the same lobby with
+  both scenes alive. Live orbit and disconnect testing and release remain open.
 
 - [Offline sign-in](notes/offline-mode.md) requires the game process marker
   and the offline server endpoint. The game rejects unregistered switches.
@@ -38,6 +57,11 @@ released. No release is authorized by this plan.
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
   time to select the same voice on each client and in replays. Playback stays local to the
   drawn body. The notice and simulation are unchanged.
+
+- 2026-12-16, [automatic ammo in the lobby](notes/equipment-levels.md#changing-levels-with-ammo)
+  (patch 397). The equip action ranks compatible stacks by the active
+  kit's level after the move. Unicorn exercised both slots. Local only,
+  awaiting a visual check in the lobby.
 
 - 2026-12-16, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
   The local follow-up restores the shared pixel constant after drawing a

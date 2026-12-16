@@ -1,6 +1,6 @@
 //! The reticle's game side (`docs/notes/reticle-choice.md`, "The drawing"):
 //! a collimator's reticle is a model of the patch's own, in the scene exactly
-//! while the optic's aimed model is, drawn in the colour and brightness the
+//! while the optic is visible, drawn in the colour and brightness the
 //! player chose.
 //!
 //! - A pattern is a static model of pack `weapon-modules` (`weapons/reticles_069/<name>`), asked
@@ -262,6 +262,14 @@ pub struct DrawnGun<'t> {
     ctx: &'t Context<'t>,
 }
 
+/// An aimed optic can replace the weapon's normal model in first person.
+/// The orbit camera uses only the ordinary, depth-tested attachments.
+#[derive(Clone, Copy)]
+pub enum LocalView {
+    FirstPerson { main: Option<Affine> },
+    ThirdPerson,
+}
+
 impl<'t> DrawnGun<'t> {
     pub fn at_draw(ctx: &'t Context<'t>) -> Option<DrawnGun<'t>> {
         // SAFETY: the site's EBX is the weapon weapon::draw draws.
@@ -299,9 +307,13 @@ impl<'t> DrawnGun<'t> {
     }
 
     /// Mirror the attachment draw's scene membership and projection.
-    pub fn first_person(&self) -> bool {
+    pub fn local_view(&self) -> Option<LocalView> {
+        if let Some(aimed) = self.optic_aimed() {
+            return Some(LocalView::FirstPerson { main: Some(aimed) });
+        }
         // SAFETY: this is the live weapon of attachments.draw, after its model update.
-        unsafe { attachments::shown(self.weapon) }.is_some_and(|(foreground, _)| foreground != 0)
+        let (foreground, _) = unsafe { attachments::shown(self.weapon) }?;
+        Some(if foreground == 0 { LocalView::ThirdPerson } else { LocalView::FirstPerson { main: None } })
     }
 
     /// The normal models on a lowered weapon, a lobby preview or a teammate.
@@ -323,7 +335,7 @@ impl<'t> DrawnGun<'t> {
     /// The frame the optic's aimed model was put at this draw (+660h, the
     /// update at 0x245012), while it is in the scene (the local player's gun
     /// aimed in the first person).
-    pub fn optic_aimed(&self) -> Option<Affine> {
+    fn optic_aimed(&self) -> Option<Affine> {
         // SAFETY: the draw's live weapon; its optics object and their aimed
         // model holder are its own; +660h is its matrix, written by this draw.
         unsafe {
@@ -505,7 +517,7 @@ impl ReticleScene<'_> {
         }
     }
 
-    pub fn show_lobby_pattern(&self, pattern: Pattern, at: &Affine) {
+    pub fn show_world_pattern(&self, pattern: Pattern, at: &Affine) {
         self.show_lobby_model(pattern.model, at);
     }
 
