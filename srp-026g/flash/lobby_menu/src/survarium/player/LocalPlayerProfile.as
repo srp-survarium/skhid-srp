@@ -78,7 +78,7 @@ package survarium.player
       public var ammoContainer:MovieClip;
       
       private var _weightIndicator:WeightIndicator;
-      // The mark of the armour set the kit wears whole, left of the helmet, its bonus on hover.
+      // The nearest set's badge beside the helmet. Its tooltip previews the pieces and bonus.
       private var _setBonus:KitSetBonus;
 
       private var _weightC:Number = 0;
@@ -974,7 +974,7 @@ package survarium.player
             _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
          // Left of the helmet, from the cells' left side (the backpack's): the room the cells leave in the helmet's row.
          if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left);
-         _setBonus.show(ArmourSet.whole(this.wornDicts()));
+         _setBonus.showWorn(this.wornDicts());
       }
       
       // The dictionary ids of what the kit wears, slot by slot as the kit lists them.
@@ -1430,7 +1430,7 @@ package survarium.player
       {
          this.playerWeight.textFieldLabel.text = LocalizationData.getName("equipment_weight");
          if(_weightIndicator != null) _weightIndicator.refresh();
-         if(_setBonus != null) _setBonus.show(ArmourSet.whole(this.wornDicts()));
+         if(_setBonus != null) _setBonus.showWorn(this.wornDicts());
          this.ammoContainer.tx_total_label.text = LocalizationData.getName("equipment_cost");
          this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
          this.showPresetTitle();
