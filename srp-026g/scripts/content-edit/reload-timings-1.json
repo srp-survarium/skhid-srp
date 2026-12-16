@@ -1,5 +1,15 @@
 {
   "_comment": "Compile explicit reload/reload_empty seconds from weapon-stats.tsv into synchronized hands, item and event times. Apply after weapon-stats.tsv.",
+  "derive_tactical_reload": [
+    {
+      "file": "gameplay/items/weapons/wpn_vssk.options",
+      "frames": 199,
+      "cut": [114, 184],
+      "blend": 15.275,
+      "hands_sha256": "f237c408e2553f0bbbcec271db2da595930fa08d6f297219db8ec988a8952421",
+      "item_sha256": "01239c286519c922d3ceda9ead19864c60504853f8eabedae7cca12c36b7b0d4"
+    }
+  ],
   "retime_reload": [
     {
       "files": "gameplay/items/weapons/wpn_*.options"

@@ -50,6 +50,11 @@ produce the authored pair; no extra gameplay timer or executable hook is needed.
 The compiler also refreshes lobby property 162's empty/tactical ratio. Bots read
 the explicit pair from the same weapon config.
 
+For a single-clip reload listed in `derive_tactical_reload` in the same edit,
+the editor generates only the tactical hands and item clips and keeps the
+originals for empty. It switches state 303 to 314 and scales the new clips to
+the table's ratio. See [the VSSK cut](../../docs/notes/tactical-clips.md#vssk-vychlop).
+
 Change the two table cells for future tuning; do not edit generated animations.
 The paths remain stable across retunes. Such changes require a `next` simulation
 row and the normal `release/build-content` validation.
