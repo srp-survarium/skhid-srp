@@ -9,6 +9,10 @@ ranking, friends and chat symbols. Character, Clan, room creation and the
 workshop combine the original controls with the current game services. The
 release manifest still selects the shipping movies.
 
+Start with the [review checklist](review.md) for what the harness covers, which
+0.26g dialogs remain and the outstanding play tests. The release manifest
+does not isolate changes to shared classes and server rules.
+
 ## Building and trying Home
 
 The [builder](../../srp-026g/scripts/lobby-021/build.py) opens the original 0.21d
@@ -75,8 +79,8 @@ equipment window, and a Factions page that includes missions.
 Use the 0.21d originals and their decoded source under `srp-026g/flash/021d` at
 [24878796](https://github.com/srp-survarium/skhid-srp/tree/2487879637c93cff839dbed85aa975f06db46046/srp-026g/flash/021d)
 in [#4028](https://github.com/srp-survarium/skhid-srp/pull/4028) as the reference. Leave its
-experimental composite out. Use [cf01b311](https://github.com/srp-survarium/skhid-srp/tree/cf01b3111b6daf4661d47bf7bee9a9f66784d167/srp-026g/flash)
-for current behavior, including Skhid changes since stock 0.26g. The [route inventory](routes.md)
+experimental composite out. The initial route comparison used [cf01b311](https://github.com/srp-survarium/skhid-srp/tree/cf01b3111b6daf4661d47bf7bee9a9f66784d167/srp-026g/flash)
+for the behavior of 0.26g at the start of the redesign. The [route inventory](routes.md)
 maps the functions, including obsolete ones and calls carrying data for several pages.
 
 The [0.26g review](backports-026.md) lists fixes that can move independently
@@ -138,7 +142,7 @@ anchored to the edges. Keep the centre of the scene clear down to the chat strip
 
 Keep three round buttons on each side of Play. Activate Clan when available.
 Ranking reads Players. Open Face and Lobby together from the portrait. The faction panel
-opens Missions. The third button opens bot room creation.
+opens Factions. The third button opens bot room creation.
 
 ### Third button and the faction panel
 
@@ -291,7 +295,7 @@ effect of the transaction once. Results show the match's net change. The balance
 continues to update with the window closed.
 
 ```text
-  loadout I–V ▾                    selected item / comparison       Shop           Inventory    ×
+  loadout I–V ▾                    selected item / comparison       Inventory           Shop    ×
   [ 21 active slots       ]       [ two columns of properties ]    categories            silver
   [ pockets and shortcuts ]       [ modifiers and set effects ]    [ 185 × 133 ] [ … ] [ … ]
   [                       ]       [ context actions          ]    [     …     ] [ … ] [ … ]
@@ -399,8 +403,8 @@ The meter counts the points within the current rank. The account keeps every
 seller unlock and its existing quest difficulty. See [the server and movie
 contract](../../srp-026g/docs/notes/lobby.md#214-0x8e-reputations-old-0x36-09--proven-0x271740-021d-0x19e4cd).
 
-Show missions only inside Factions. Keep the existing quest data receiver off
-stage. The 1250 × 710 journal has four reputation cards on the left and a
+Show missions only inside Factions. The journal receives mission updates directly.
+The separate tracker was removed in [#4070](https://github.com/srp-survarium/skhid-srp/pull/4070). The 1250 × 710 journal has four reputation cards on the left and a
 scrolling list of illustrated objectives on the right. Each card shows the
 emblem, rank, prestige and progress. A check mark identifies the joined
 faction independently of the one being viewed. Apply reward multipliers once.
@@ -419,7 +423,7 @@ Use the former Map tab and R. Give [Rooms](../../srp-026g/docs/notes/rooms.md) t
 header, X, buttons and list controls. Chat can sit above it. Closing hides the page while
 preserving membership. Membership and selection are different states. Bots enters
 the same creation form as New room. Back, X and Esc end a Bots visit. Reopening Rooms shows the list. Apply the bots filter after loading account
-defaults. Retain compatible choices, disable unsupported ones and leave saved
+defaults. Retain compatible choices, hide unsupported maps and weather and leave saved
 settings unchanged on cancel. Never leave a room or queue just to open this form.
 
 | Page | Layout and return |

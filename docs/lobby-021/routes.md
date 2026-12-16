@@ -27,7 +27,7 @@ calls the executable makes or which services are enabled.
   different modes of one window, `Quests` opens Missions, `Clan` opens Clan, `Rating`
   opens Players, `FriendList` opens Friends and `PlayButton` controls Play. Rooms has its
   own path. Bots opens its creation form with the **With bots** option selected. The faction panel
-  owns the Missions shortcut. Preserve the external Shop and Quests routes when the
+  opens Factions, which contains missions. Preserve the external Shop and Quests routes when the
   centre tabs change. Keep activation acknowledgements, active mode and availability distinct.
   `InventoryTab.SHOP` is 0 and `INVENTORY` is 1. Never select by visual order alone.
 - [PlayerRanking.fillPlayers](../../srp-026g/flash/lobby_menu/src/survarium/controls/PlayerRanking.as)
@@ -40,6 +40,7 @@ calls the executable makes or which services are enabled.
 
 | First handler to recognize the reply | Who gets it |
 | --- | --- |
+| `GangShop.takePrestige` via `LobbyMenu.ranking_set_data` | Extended faction reputation totals before dispatch to Players |
 | `ItemNames.take` | Names on owned and viewed equipment |
 | `LocalPlayerProfile.answerTake` or `RerollPreview.take` | Pending equipment operation or preview of possible modifiers |
 | `PlayerSkills.take` | The inspected player's skills. Pair once with the following player detail. |

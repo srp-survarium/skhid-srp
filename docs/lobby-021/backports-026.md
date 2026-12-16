@@ -7,9 +7,9 @@ Keep both current versions. Use the existing 0.26g movie and artwork for
 these changes. The comparisons below concern control behavior and layout,
 independently of the renderer.
 
-## Local 0.26g cleanup
+## Merged 0.26g cleanup
 
-The separate `ui/026-lobby-cleanup` worktree changes the following elements.
+[PR #4070](https://github.com/srp-survarium/skhid-srp/pull/4070) merged these changes into `main` at `9951b34105`. The candidates below were outside that PR.
 
 | Element | Implementation | Player actions to preserve |
 | --- | --- | --- |

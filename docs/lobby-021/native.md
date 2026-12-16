@@ -27,9 +27,10 @@ On 2026-12-16 an isolated Rust program used the three upstream modules
 `swf`, `hud_draw` and `hud_fit` at the revision linked above. It read local
 movie bytes, used the serial draw paths and zune-jpeg, and wrote RGBA images
 instead of uploading textures. Neither the game nor a Flash VM ran in this test.
-The private review folder contains `rust-inventory.html` and the reproduction
-kit `rust-inventory-probe.zip`. The latter needs an upstream checkout and the
-owner's local movies. It includes neither.
+The [standalone reproduction kit](native-probe/README.md) takes a pinned
+upstream checkout and local movies. Both remain outside the repository.
+The reference hashes record the original experiment. Later lobby builds
+will have different movie hashes and can have different symbol IDs.
 
 For each named root below, the test called `parse_some` on that name alone,
 checked every ID returned by `Movie::references`, and drew frame zero. Counts

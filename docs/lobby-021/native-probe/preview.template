@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0.21d · Native inventory study</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--sheet:url(data:image/png;base64,ATLAS)}
+body{margin:0;background:#111416;color:#e8e4de;font:16px/1.5 system-ui,sans-serif}
+main{width:min(100% - 32px,1020px);margin:38px auto 50px}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,34px);line-height:1.25;letter-spacing:-.7px;font-weight:600}h2{font-size:18px;font-weight:600}
+p{color:#b4bdc3;margin-top:8px;max-width:79ch}header{margin-bottom:26px}
+small{display:block;color:#cca169;font-weight:600;font-size:12px;letter-spacing:1.8px;text-transform:uppercase;margin-bottom:8px}
+section{padding:21px 0;border-top:1px solid #35393c}
+form,.wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+form>div:first-child{max-width:350px}.mode{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap;font-size:14px}
+input{accent-color:#e4a858;margin:0 6px 0 0;vertical-align:-1px}label{cursor:pointer}
+.cards{display:flex;flex-wrap:wrap;justify-content:center;max-width:100%;margin-inline:auto}
+.tile{display:block;width:198px;height:154px;position:relative;background:var(--sheet) var(--x,0px) var(--y,0px) no-repeat}
+.tile input{position:absolute;opacity:0}
+.tile:has(input:focus-visible){outline:2px solid #efd6ac;outline-offset:-3px}
+.tile:hover{--x:-198px}.tile:has(:checked){--x:-594px}
+form:has(#edge:checked) .tile:has(:checked){--x:-792px}
+form .tile:active,form:has(#edge:checked) .tile:active{--x:-396px}
+.scroll{overflow:auto;margin:15px auto 0}
+.grid{display:grid;grid-template-columns:repeat(5,198px);width:max-content;margin:auto;text-align:center;color:#b4bdc3;font-size:14px}
+.grid em{font-style:normal;color:#e6b16e}
+.art{width:198px;height:174px;background:var(--sheet) var(--x) -462px no-repeat}
+.pair{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:center}
+aside{flex:1;min-width:min(100%,300px);max-width:530px}
+footer{color:#a6adb0;font-size:14px;padding-top:15px;border-top:1px solid #35393c}
+a{color:#dec196} strong{color:#eee4d3;font-weight:600}
+</style>
+<main>
+<header><small>Skhid &nbsp; / &nbsp; 0.21d &nbsp; / &nbsp; Offline test</small>
+<h1>Inventory drawn in Rust</h1>
+<p>Rust drew the cards from the original movie using its lettering, item art and star frames. This page switches between those images. It has no connection to a game account.</p></header>
+<section>
+<form autocomplete="off">
+<div><h2>Try a selection</h2><p>Hover, hold and release on a card. Switch the selected style to compare.</p>
+<div class="mode"><label><input id="edge" type="radio" name="style" checked>Edge only</label><label><input type="radio" name="style">Original fill</label></div></div>
+<div class="cards" role="group" aria-label="Sample inventory">
+<label class="tile"><input aria-label="Vest" type="radio" name="item"></label>
+<label class="tile" style="--y:-154px"><input aria-label="Gloves" type="radio" name="item"></label>
+<label class="tile" style="--y:-308px"><input aria-label="Jacket" type="radio" name="item" checked></label></div>
+</form>
+</section>
+<section>
+<h2>How the states compare</h2>
+<p>The original pressed and selected frames give identical pixels here. The last column changes only the outer two pixels, keeping the resting texture and the gold star intact.</p>
+<div class="scroll"><div class="grid">
+<span>Rest</span><span>Hover</span><span>Pressed</span><span>Selected</span><em>Selected · edge</em>
+<div class="tile" style="--x:0px;--y:-308px"></div>
+<div class="tile" style="--x:-198px;--y:-308px"></div>
+<div class="tile" style="--x:-396px;--y:-308px"></div>
+<div class="tile" style="--x:-594px;--y:-308px"></div>
+<div class="tile" style="--x:-792px;--y:-308px"></div>
+</div></div>
+</section>
+<section class="wrap"><aside>
+<h2>Other original controls</h2>
+<p>The Equipment tab changes its icon frame. The quick slot has a dedicated teal artifact layer and a separate highlight. Both can be read independently.</p></aside>
+<div class="pair">
+<div class="art" style="--x:0px" role="img" aria-label="Resting category and artifact slot"></div>
+<div class="art" style="--x:-594px" role="img" aria-label="Lit category and highlighted artifact slot"></div>
+</div>
+</section>
+<footer>Sample values and fixed frames. Rust produced the textures without Scaleform or ActionScript. The browser handles this demo’s input. Based on the
+<a href="https://github.com/hatemosphere/vostok-rs/blob/f1f3c6baad207e78ba41bcc02f40c725dbdf1aff/crates/game/src/hud_draw.rs">vostok-rs CPU renderer</a>.</footer>
+</main></html>
