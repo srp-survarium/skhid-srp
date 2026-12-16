@@ -89,7 +89,8 @@ chooses default ammo for the kit being equipped in either slot.
   `957a72659164` launched with 2304 and 2300 fitted. This is a private
   test build from before the release record. The AK-74 did not ship in 99.
   The combined tree built a byte-identical client and a new test server.
-  The running test server still has the pre-record replay entry.
+  The isolated setup launched both builds, most recently the server
+  with the separate pending entry and client `957a72659164`.
   The server checker read all 2,196 uploads against this build. All 188
   in five Tactical matches passed, including 29 in `0x5b1a91df`.
   All 722 refusals were from `local-clients-rel97`. No live recordings
