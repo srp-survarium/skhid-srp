@@ -49,3 +49,11 @@ pvb/sizes[1]	8
 pvb/sizes[2]	10
 pvb/default_size	8
 pvb/max_gear	15
+# Faction Wars supplies in pocket order, one list per equipment level and role.
+# A kit keeps the prefix its pockets can hold. The first entry is its only medkit.
+faction_wars/level_1/attack	military_medkit painkiller rgd-5
+faction_wars/level_1/support	military_medkit antitoxin base_trap
+faction_wars/level_2/attack	blackmarket_medkit bandages rgd-5
+faction_wars/level_2/support	science_medkit bandages base_trap
+faction_wars/level_3/attack	medkit painkiller rgd-5 bandages antitoxin base_trap
+faction_wars/level_3/support	medkit antitoxin base_trap bandages painkiller rgd-5

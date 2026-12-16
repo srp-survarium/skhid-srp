@@ -198,8 +198,18 @@ package
             kits.push({name:"kit " + (i + 1),state:0,level:5,enabled:true});
          }
          var words:Object = domain.getDefinition("survarium.data.LocalizationData") as Class;
-         words.setData({st_srp_hud_scavengers_faction:"Scavengers"});
+         words.setData({st_srp_hud_scavengers_faction:"Scavengers",st_srp_hud_faction_wars_attack:"Attack",st_srp_hud_faction_wars_support:"Support"});
          kits[0].name = kits[1].name = "st_srp_hud_scavengers_faction";
+         selector.setupProfiles(kits.slice(0,2));
+         if(kits[0].levelLabel != "Attack" || kits[1].levelLabel != "Support")
+            failures.push("Faction Wars kit roles");
+         call(function():void
+         {
+            selector.selectProfile(0);
+         });
+         selector.pickByKey(2);
+         if(selector.tabPage.selectedIndex != 0 || selector.tabPage.dataProvider.length != 2)
+            failures.push("Faction Wars must not expose a third personal kit");
          selector.setupProfiles(kits);
          if(selector.faction != "Scavengers" || kits[1].label != "«Scavengers 2»" || kits[2].label != "«kit 3»")
             failures.push("ordinary kit name or Faction Wars localized kit label");

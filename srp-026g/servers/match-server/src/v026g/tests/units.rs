@@ -164,7 +164,10 @@ fn faction_wars_keeps_each_sides_supplied_kit_for_late_joiners() {
     let before = registry.formed(id).unwrap();
     let first = &before.profiles;
     assert_ne!(first[0].items, original.items);
-    assert!(first.iter().all(|member| member.kits.len() == 3));
+    for member in first {
+        assert_eq!(member.kits.len(), 2);
+        assert_ne!(member.kits[0].slots[2], member.kits[1].slots[2]);
+    }
     assert_ne!(first[0].kits[0].name, first[1].kits[0].name);
     registry.set_admitting(id, 2, Ok(Instant::now() + Duration::from_secs(60)), LivePhase::Playing);
     registry.join_running_group(id, late).unwrap();
@@ -177,8 +180,11 @@ fn faction_wars_keeps_each_sides_supplied_kit_for_late_joiners() {
         let joiner = &options.players[team + 2];
         assert_eq!(initial.team, joiner.team);
         assert_eq!(initial.items, joiner.items);
-        assert_eq!(initial.kits[0].slots, joiner.kits[0].slots);
-        assert_eq!(initial.kits[0].name, joiner.kits[0].name);
+        assert_eq!(initial.kits.len(), joiner.kits.len());
+        for (original, joined) in initial.kits.iter().zip(&joiner.kits) {
+            assert_eq!(original.slots, joined.slots);
+            assert_eq!(original.name, joined.name);
+        }
     }
 }
 

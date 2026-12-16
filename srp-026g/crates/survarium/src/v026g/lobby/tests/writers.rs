@@ -800,6 +800,18 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     let full = read(&mut client, pvb_status(&status, &maps, 100).unwrap());
     assert_eq!(full.len(), 4);
     assert_eq!(full[2].0, "220;1;6;4;3");
+    // The full bot menu crosses the old page boundary. An old menu must
+    // never label a Faction Wars entry as an ordinary Batteries match.
+    let wars = PvbMap { map_id: MapId::new(720), mode: 21, ..maps[0] };
+    let mut expanded = vec![maps[0]; 99];
+    expanded.insert(0, wars);
+    expanded.push(wars);
+    let legacy = read(&mut client, pvb_status(&status, &expanded, 100).unwrap());
+    assert_eq!(legacy.len(), 100);
+    assert!(legacy.iter().skip(1).all(|row| row.0 == "61;1;2;4"));
+    let latest = read(&mut client, pvb_status(&status, &expanded, u8::MAX).unwrap());
+    assert_eq!(latest.len(), expanded.len() + 1);
+    assert_eq!(latest.last().unwrap().0, "720;1;21;4");
     // As many rows as asked for, the header always.
     assert_eq!(
         read(&mut client, pvb_status(&status, &maps, 2).unwrap()).len(),

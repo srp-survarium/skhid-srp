@@ -23,7 +23,7 @@ use survarium::v026g::keeper;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::catch_battery::HeldMs;
-use survarium::v026g::loadouts::BotPocketKit;
+use survarium::v026g::loadouts::{BotEquipment, BotPocketKit, BotRole, bot_equipment_of};
 use survarium::v026g::maps::{self, GameMode, Sides};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::players::Supplies;
@@ -248,15 +248,29 @@ pub(crate) struct Formed {
 pub(crate) enum Equipment {
     AsPlayed,
     ArmsRace(Box<arms_race::Race>),
-    FactionWars(faction_wars::Teams),
+    FactionWars {
+        teams: faction_wars::Teams,
+        /// Preserve the bots' personalities and skill tiers before the
+        /// faction replaces the role kits the lobby gave them.
+        bots: Vec<Option<(BotEquipment, BotRole)>>,
+    },
 }
 
 impl Equipment {
-    pub fn draw(played: Played, level: u16, seed: u32, tier: arms_race::Tier) -> Result<Self, CreateError> {
+    pub fn draw(
+        played: Played,
+        level: u16,
+        seed: u32,
+        tier: arms_race::Tier,
+        players: &[MatchPlayer],
+    ) -> Result<Self, CreateError> {
         match played.mode() {
-            GameMode::FactionWars => faction_wars::Teams::draw(level, seed)
-                .map(Self::FactionWars)
-                .ok_or(CreateError::NoFactions),
+            GameMode::FactionWars => Ok(Self::FactionWars {
+                teams: faction_wars::Teams::draw(level, seed).ok_or(CreateError::NoFactions)?,
+                bots: players.iter().map(|player| {
+                    if player.driven { bot_equipment_of(&player.profile) } else { None }
+                }).collect(),
+            }),
             GameMode::ArmsRace => race_of(played, seed, tier).map(|race| Self::ArmsRace(Box::new(race))),
             _ => Ok(Self::AsPlayed),
         }
@@ -265,7 +279,7 @@ impl Equipment {
     pub fn ladder(&self) -> Option<arms_race::Ladder> {
         match self {
             Self::ArmsRace(race) => Some(*race.ladder()),
-            Self::AsPlayed | Self::FactionWars(_) => None,
+            Self::AsPlayed | Self::FactionWars { .. } => None,
         }
     }
 
@@ -273,7 +287,7 @@ impl Equipment {
         match self {
             Self::AsPlayed => played.arm(profile),
             Self::ArmsRace(race) => arms_race::arm(profile, race),
-            Self::FactionWars(teams) => teams.arm(profile),
+            Self::FactionWars { teams, .. } => teams.arm(profile),
         }
     }
 }
@@ -621,8 +635,8 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // Check the offered map id and the bot rules independently. Blackout keeps
-        // its own identity in the match while the bots play Batteries.
+        // Check the offered map id and the bot rules independently. Both
+        // variants keep their own identity while the bots play Batteries.
         if setup.players.iter().any(|player| player.driven)
             && (!session::v026g::pvb::MAPS.contains(&map.id)
                 || crate::v026g::bots::objective::ModeRules::for_match(map).is_err())
@@ -690,7 +704,7 @@ impl MatchRegistry {
             .map(|player| (!player.driven).then_some(player.session_id))
             .collect();
         let keeper = keeper::draw(random());
-        let equipment = Equipment::draw(played, setup.match_level, random(), self.pool_race_tier)?;
+        let equipment = Equipment::draw(played, setup.match_level, random(), self.pool_race_tier, &setup.players)?;
         let ladder = equipment.ladder();
         let options = MatchOptions {
             players: setup

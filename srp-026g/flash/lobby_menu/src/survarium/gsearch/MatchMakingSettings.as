@@ -38,7 +38,7 @@ package survarium.gsearch
       
       public static const PVB_END:int = 2052000000;
       
-      public static const PVB_ROWS:int = 100;
+      public static const PVB_ROWS:int = 255;
       
       public static const PVB_WAIT_MS:int = 6000;
       
@@ -83,7 +83,7 @@ package survarium.gsearch
       // The map menu lists level and weather for the selected mode.
       public static const PVB_SIZE_ROWS:int = 3;
       
-      public static const PVB_MODE_ROWS:int = 3;
+      public static const PVB_MODE_ROWS:int = 4;
       
       public static const PVB_MAP_ROWS:int = 8;
       
@@ -569,6 +569,10 @@ package survarium.gsearch
       // Custom modes use the same localized names as room votes.
       protected function pvbModeName(mode:int) : String
       {
+         if(mode == GameMode.FACTION_WARS)
+         {
+            return LocalizationData.getName("st_srp_mode_faction_wars_short");
+         }
          if(mode == GameMode.BLACKOUT || mode == GameMode.FREE_FOR_ALL)
          {
             return RoomsText.modeName(mode);
@@ -772,10 +776,10 @@ package survarium.gsearch
          }
       }
       
-      // Keep Blackout separate even though it shares the Batteries levels.
+      // The three variants share projects but keep separate choices.
       protected function pvbKind(mode:int) : int
       {
-         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.BLACKOUT || mode == GameMode.FREE_FOR_ALL ? mode : GameMode.GATHER_VICTORY_ITEMS;
+         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL ? mode : GameMode.GATHER_VICTORY_ITEMS;
       }
       
       protected function pvbMapRow(id:int) : Object

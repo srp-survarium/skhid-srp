@@ -342,7 +342,19 @@ pub const TEST_SETS: &str = "key\tvalue\n\
     scout/pieces[1]\tren_legs_3\n\
     explorer/name\tst_edge_torso_3_name\n\
     explorer/pieces[0]\tedge_torso_3\n\
-    explorer/pieces[1]\tedge_legs_3\n";
+    explorer/pieces[1]\tedge_legs_3\n\
+    chemical/name\tst_scav_torso_2_name\n\
+    chemical/pieces[0]\tscav_torso_2\n\
+    chemical/pieces[1]\tscav_legs_2\n\
+    marodeur/name\tst_bm_torso_5_name\n\
+    marodeur/pieces[0]\tbm_torso_5\n\
+    marodeur/pieces[1]\tbm_legs_5\n\
+    shturm/name\tst_ren_torso_2_name\n\
+    shturm/pieces[0]\tren_torso_2\n\
+    shturm/pieces[1]\tren_legs_2\n\
+    stalker/name\tst_edge_torso_2_name\n\
+    stalker/pieces[0]\tedge_torso_2\n\
+    stalker/pieces[1]\tedge_legs_2\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and
@@ -1044,6 +1056,15 @@ fn with_pocket_units(files: &mut BTreeMap<String, Vec<u8>>) {
 /// dictionary has.
 fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
+        // The small 0.26g archive predates all three coloured medkits.
+        let stock;
+        let table = if *path == super::lobby::rooms::RULES_PATH {
+            stock = table.replace("military_medkit", "medkit")
+                .replace("science_medkit", "medkit").replace("blackmarket_medkit", "medkit");
+            &stock
+        } else {
+            *table
+        };
         files.insert((*path).to_owned(), key_value_config(table));
     }
     files.insert(super::armour_sets::PATH.to_owned(), key_value_config(TEST_SETS));

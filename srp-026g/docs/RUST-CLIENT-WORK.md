@@ -3,6 +3,28 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Faction Wars kits, bots and wiki
+
+Local branch `feat/faction-wars-sets` on `88664ca051`. [Mode 21](notes/faction-wars.md)
+issues Attack and Support profiles to players and bots. Each role matches
+the opposing primary by category and original grade. The wiki renders
+the same profiles before personal skills.
+
+Built the combined local quick patch and server data. Database SHA-256
+`1d5f0c6976fa689aa2e99e5c09939d20286b3864a67c9933dfefacc911e92bcf`.
+The mounted-data draw and ballot checks passed. The scoped match and lobby
+runs passed 8 and 41 tests respectively, with three lobby tests ignored.
+The native Blackout check passed before the role labels. Both UI harnesses
+passed with the labels. The web check reported unused translations for
+Attack and Support. Changed both calls to literal translation keys and
+built the server. No rerun after the owner asked to skip further tests.
+
+The local server offered 120 of 120 bot choices. Its wiki returned 32,
+20 and 24 kit cards for levels 1, 2 and 3. Started one client. No completed
+match verified and no deployment of this mode. Before combining with
+#4101 regenerate the map edits and IDs. That change uses 719–723 for
+five additional Blackout maps.
+
 ## 2026-12-16 — Chemical Plant v0.11
 
 [Chemical Plant](notes/chemical-v011.md) uses the v0.11 renderer for day,

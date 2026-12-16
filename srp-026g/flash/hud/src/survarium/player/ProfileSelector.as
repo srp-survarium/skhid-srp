@@ -117,6 +117,10 @@ package survarium.player
             else
             {
                this._profiles[i].levelLabel = this._profiles[i].state == ProfileState.INCOMPLETE ? "" : LocalizationData.getName("clan_players_level_label") + " " + Util.equipmentLevel(this._profiles[i].level).toString();
+               if(side && this._profiles.length == 2)
+               {
+                  this._profiles[i].levelLabel = LocalizationData.getName(i == 0 ? "st_srp_hud_faction_wars_attack" : "st_srp_hud_faction_wars_support");
+               }
                this._profiles[i].label = profileName;
                if(this._profiles[i].state == ProfileState.INCOMPLETE && this._profiles[i].hint_text)
                {

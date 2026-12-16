@@ -15,9 +15,11 @@ released. No release is authorized by this plan.
 ## Decisions and evidence
 
 - [Faction Wars](notes/faction-wars.md) uses the existing Blackout hooks for
-  matches and replays. The server supplies the three kits in ordinary match
-  profiles. The Rust client reads the interface policy from options tag 2.
-  The native and movie harnesses passed. Live play and release are pending.
+  matches and replays. The server supplies Attack and Support kits in ordinary
+  player and bot profiles. The Rust client reads the interface policy from
+  options tag 2. The native and movie harnesses passed. The local wiki
+  shows the same 19 draws as the server. A client was launched locally.
+  A completed playthrough and release remain unconfirmed.
 
 - The [AK-74 paired reload](notes/weapons-stk2.md) keeps the next turn per
   slot alongside sight selection, then on the drop and pending pickup.

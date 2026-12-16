@@ -64,7 +64,7 @@ fn one_row(world: &mut World, index: usize, start: u32) -> (String, u32) {
 
 /// The status: its header and its map rows, each checked at its place.
 fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
-    let answers = answered(world, index, PVB_STATUS_START, 100);
+    let answers = answered(world, index, PVB_STATUS_START, u8::MAX);
     let [rows] = &answers[..] else {
         panic!("not one answer: {answers:?}");
     };
@@ -183,6 +183,24 @@ fn pvb_offers_and_launches_blackout_as_its_own_mode() {
     assert_eq!(setup.played.map().project, "level_01/evening_2");
     assert_eq!(pvb::bot_project(setup.played.map()), "level_01/day_2");
     assert_eq!(setup.played.mode(), survarium::v026g::maps::GameMode::Blackout);
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
+}
+
+#[test]
+fn pvb_offers_and_launches_faction_wars_in_the_selected_weather() {
+    use survarium::v026g::maps::{self, GameMode, weather};
+
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let map = maps::find(1, weather::EVENING, GameMode::FactionWars).unwrap();
+    let (_, rows) = status(&mut world, alice);
+    assert!(rows.contains(&format!("{};1;21;5;3", map.id)));
+    let (ticket, _) = play_vs_bots(&mut world, alice, 6, map.id);
+    let made = world.host.made.locked();
+    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+    assert_eq!(setup.played.map().id, map.id);
+    assert_eq!(setup.played.mode(), GameMode::FactionWars);
+    assert_eq!(pvb::bot_project(setup.played.map()), "level_01/day_2");
     assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
 }
 

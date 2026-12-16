@@ -4331,7 +4331,9 @@ st_srp_hud_blackout_intro	Blackout: Bringe Batterien zum Gerät deines Teams. HU
 st_srp_hud_blackout_start	Blackout\nBringe Batterien zum Gerät deines Teams.\nHUD und Trefferanzeigen sind ausgeblendet. Halte Tab, um Munition und Gesundheit zu sehen.
 st_srp_hud_border_faction	Siedlung "Rand"
 st_srp_hud_catch_artifact_start	FFA: Fang das Artefakt\nFinde das Artefakt und halte es: Wer es als Erster insgesamt 3 Minuten hält, gewinnt!
+st_srp_hud_faction_wars_attack	Angriff
 st_srp_hud_faction_wars_start	Fraktionskriege\nBringe Batterien zum Gerät deines Teams.\nErkenne deine Mitspieler an der Uniform. Es gibt keine Teammarkierungen.
+st_srp_hud_faction_wars_support	Unterstützung
 st_srp_hud_freeze_draw	Unentschieden
 st_srp_hud_freeze_frozen	Eingefroren (%1$s)
 st_srp_hud_freeze_help	Friere alle Gegner ein, um die Runde zu gewinnen. Bleib neben einem eingefrorenen Teammitglied, um es aufzutauen.

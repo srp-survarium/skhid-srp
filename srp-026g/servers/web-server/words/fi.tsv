@@ -1325,3 +1325,8 @@ Shot heard at all up to ({level})	Laukauksen kuuluvuus ({level})
 dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, suulaitteen kanssa {bare}
 {name} (artefact)	{name} (artefakti)
+Faction Wars	Ryhmittymien sodat
+Attack	Hyökkäys
+Support	Tuki
+Compare faction kits, item slots and artifact containers at each level.	Vertaa ryhmittymien varusteita, esinepaikkoja ja artefaktisäiliöitä tasoittain.
+Both teams get two kits. These previews exclude personal skills.	Kumpikin joukkue saa kaksi varustekokonaisuutta. Esikatselu ei sisällä henkilökohtaisia taitoja.

@@ -81,8 +81,7 @@ impl Mode {
         }
     }
 
-    /// The mode the bots play a match of `game` in: the mode of its rules ([`Self::of_rules`]), so Blackout plays
-    /// as batteries (its rules are `BLACKOUT_RULES`).
+    /// Both Blackout and Faction Wars use the Batteries objective.
     fn of_game(game: GameMode) -> Result<Self, ModeError> {
         Self::of_rules(game.rules()).map_err(|_| ModeError::NotPlayed(game))
     }
@@ -267,7 +266,7 @@ impl HudLine {
     ];
 }
 
-/// HUD inputs available to bots. Blackout deliberately keeps full Batteries awareness
+/// HUD inputs available to bots. Both variants keep full Batteries awareness
 /// even where the player's HUD hides an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Hud {
@@ -290,7 +289,7 @@ impl Hud {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ModeRules {
     pub(crate) mode: Mode,
-    /// The original game mode, including Blackout when [`Mode::of_game`] selects Batteries.
+    /// The original game mode, including variants mapped to Batteries.
     game: GameMode,
     sides: Sides,
     score: Score,
@@ -641,7 +640,7 @@ mod tests {
     #[test]
     fn every_playable_map_gives_its_rules_or_a_named_refusal() {
         use survarium::v026g::maps;
-        let (mut seen, mut blackout) = (std::collections::BTreeSet::new(), 0);
+        let (mut seen, mut blackout, mut wars) = (std::collections::BTreeSet::new(), 0, 0);
         for map in maps::playable() {
             let id = map.id;
             match ModeRules::of(map) {
@@ -665,6 +664,10 @@ mod tests {
                     if map.mode == GameMode::Blackout {
                         blackout += 1;
                     }
+                    if map.mode == GameMode::FactionWars {
+                        assert_eq!(rules.mode, Mode::Batteries);
+                        wars += 1;
+                    }
                     seen.insert(rules.mode.id());
                 }
                 Err(ModeError::NotPlayed(mode)) => {
@@ -677,6 +680,7 @@ mod tests {
         // The data has maps of all three modes the bots play, and Blackout maps (as batteries).
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
         assert!(blackout > 0);
+        assert_eq!(wars, blackout);
         for &id in session::v026g::pvb::MAPS.iter() {
             let map = maps::map_mode(id).expect("an offered map is in the data");
             assert!(ModeRules::for_match(map).is_ok(), "{id:?}");

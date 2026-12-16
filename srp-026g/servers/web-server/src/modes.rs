@@ -636,6 +636,11 @@ pub(crate) fn body(lang: Lang, pools: &Pools) -> String {
         if mode == GameMode::FreeForAll {
             versions(lang, &mut sections);
         }
+        if mode == GameMode::FactionWars {
+            let _ = write!(sections, "<p><a href=\"{}?lang={code}\">{}</a></p>",
+                crate::faction_wars::PATH,
+                lang.t("Compare faction kits, item slots and artifact containers at each level."));
+        }
         sections.push_str("</section>");
     }
     index.push_str("</nav>");

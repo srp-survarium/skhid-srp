@@ -79,6 +79,7 @@ use survarium::v026g::loadouts::{
     BOT_AMMO_SLOTS, BotEquipment, BotMask, BotRole, BotTier, KitSwitches, Loadout, RusherKit, RusherKits, bot_kits,
     upgrades_on,
 };
+use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit};
 #[cfg(test)]
 use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modifications};
 #[cfg(test)]
@@ -1113,6 +1114,53 @@ impl Ammo {
 type ArmsTable = Vec<((BotTier, RusherKit, BotRole, usize), Option<Arms>)>;
 
 impl Arms {
+    /// An issued bot kit is already complete in the match options, including
+    /// its set bonus, ammo bags and the profile's actual stack storage.
+    pub(super) fn issued(items: &[MatchItem], kit: &MatchKit) -> Option<&'static Self> {
+        let held = |slot: usize| {
+            let (index, count) = kit.slots[slot]?;
+            Some((items.get(usize::from(index))?, u32::from(count)))
+        };
+        let (weapon, _) = held(7)?;
+        let (first, rounds) = held(8)?;
+        let mut reserve = first.condition_or_stack;
+        let rounds = match held(9) {
+            Some((second, extra)) => {
+                reserve += second.condition_or_stack;
+                rounds + extra
+            }
+            None => rounds,
+        };
+        let modifier = |name| {
+            let index = modifier_index(name).expect("a modifier of the 68");
+            survarium::v026g::bot_skills::kit_modifier(items, &kit.slots, &kit.modifiers, index)
+        };
+        let factors = Factors {
+            reload_speed: modifier("reload_speed"),
+            aim_time: modifier("aim_time"),
+            recoil: modifier("recoil"),
+            chamber_speed: modifier("chamber_a_round"),
+            chamber_round: survarium::v026g::damage::ammo().iter()
+                .find(|ammo| ammo.dict_id == first.dict_id)
+                .map_or(1.0, |ammo| ammo.chamber_time_k),
+        };
+        let name = &Dictionary::shared().item(weapon.dict_id)?.name;
+        let mods: Vec<_> = weapon.modifications.iter().map(|&(id, _)| id).collect();
+        let primary = gun_with_in(Table::process(), name, &mods, factors)?;
+        // As in gun_with_in, keep one entry per distinct combination. Only
+        // the server's finite catalogue and bot builds feed this cache.
+        static ISSUED: std::sync::Mutex<Vec<&'static Arms>> = std::sync::Mutex::new(Vec::new());
+        let mut issued = ISSUED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(&known) = issued.iter().find(|known| {
+            std::ptr::eq(known.primary.0, primary) && known.primary.1 == rounds && known.reserve == reserve
+        }) {
+            return Some(known);
+        }
+        let arms: &'static Arms = Box::leak(Box::new(Self { primary: (primary, rounds), pistol: None, reserve }));
+        issued.push(arms);
+        Some(arms)
+    }
+
     /// The `k`-th kit (0 on) of a bot of `role` with `equipment`
     /// (`loadouts::bot_kits`). No pistol: the bots carry none. `None` for
     /// a kit that is not there or a weapon not in the game data ([`guns`]).

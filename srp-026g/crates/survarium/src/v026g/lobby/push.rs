@@ -839,8 +839,10 @@ const BOT_MAP_OVER: &str = "a bot map's id over 999";
 pub const PVB_STATUS_VERSION: &str = "B1";
 /// The first field of the row of a choice's answer.
 pub const PVB_CHOOSE_VERSION: &str = "B2";
-/// The most maps one [`pvb_status`] lists.
-pub const PVB_MAP_ROWS: usize = RANKING_PAGE_ROWS - 1;
+/// One status header and the maps fit in the u8 row count of a 91 reply.
+pub const PVB_MAP_ROWS: usize = u8::MAX as usize - 1;
+/// The previous menu requests 100 rows and shows unknown modes as Batteries.
+const PVB_LEGACY_ROWS: u8 = 100;
 /// Older menus request 32 rows and have no weather labels.
 const PVB_DAY_ONLY_ROWS: u8 = 32;
 
@@ -924,6 +926,7 @@ pub struct PvbMap {
 ///   "<map_id>;<level>;<mode>;<free>[;<weather>]"`.
 ///
 /// Day omits weather. Requests for up to 32 rows get the original daytime list.
+/// Menus that know Faction Wars ask for the full u8 row count.
 /// At most `count` rows (the header always), and [`PVB_MAP_ROWS`] maps.
 /// The widest header is 47 bytes, a map 22: within [`limits::NAME`].
 pub fn pvb_status(
@@ -954,7 +957,11 @@ pub fn pvb_status(
     ))];
     let most = usize::from(count).saturating_sub(1);
     let day = super::super::maps::weather::DAY;
-    let visible = maps.iter().filter(|map| count > PVB_DAY_ONLY_ROWS || map.weather == day);
+    let wars = super::super::maps::GameMode::FactionWars.lobby_number();
+    let visible = maps.iter().filter(|map| {
+        (count > PVB_DAY_ONLY_ROWS || map.weather == day)
+            && (count > PVB_LEGACY_ROWS || map.mode != wars)
+    });
     rows.extend(visible.take(most).map(|map| {
         let mut name = format!("{};{};{};{}", map.map_id, map.level, map.mode, map.free);
         if map.weather != day {

@@ -1,52 +1,57 @@
-# Protective device: Faction Wars
+# Faction Wars
 
-Lobby mode 21 is a PvP room choice alongside [Blackout](blackout.md).
-It keeps the battery objective, spawns, timings, double points and forced
-HUD. Players identify their teammates by their uniforms. Each team gets
-a faction at the start of the match, independent of account membership.
-
-[Equipment by matchup](faction-wars-kits.md) lists the uniform pieces, pocket
-supplies and three kit choices for every draw on revision 98 game data.
+Mode 21 keeps [Blackout](blackout.md) battery objectives, timings and
+double points. Opponents and teammates must be distinguished by uniform.
+Both players and bots use the same two kits. The local wiki at
+`/wiki/faction-wars?lang=en&level=1` shows the actual draw pool for each
+level. [Equipment by matchup](faction-wars-kits.md) records the current
+choices and supply priorities.
 
 ## The draw
 
-The initial roster's rounded match level selects the equipment band.
-Level zero counts as a starter. The server builds eligible pairs once from
-the mounted game's complete armour sets, dictionary and Roulette item pool.
-Every piece must belong to the faction of the torso. Opposing sets have
-the same level. Each team gets three distinct choices from its own faction,
-matched by class and level in each slot. Different primary classes come
-first, then a different level of a shared class. The picker prefers levels
-closest to the uniform. Where only two primary choices match, a pair of
-same-level faction pistols can fill the third kit. This gives the low-band
-Renaissance Army and Fringe Settlers their AKM and SKS matchup.
+The initial roster's rounded match level selects equipment level 1, 2 or 3.
+A starter at level zero uses level 1. The server builds pairs from complete
+single-faction sets, the Roulette pool and the provisions in
+`scripts/content-edit/rooms.tsv`. Each eligible pair has the same chance.
+The server randomizes the sides and keeps the result for late joiners.
 
-Each eligible uniform pairing has an equal chance in its band. A second
-draw assigns the two sides. The server keeps both sets of kits for late
-joiners. Common pocket supplies are neutral and ammunition follows the
-existing supplied-kit rules. Skills still come from each player's profiles.
-The match replaces personal gear, including camouflage, and leaves account
-inventory and presets alone. Personal gear grants no reward bonuses and
-the account pays for none of the issued supplies.
+- Attack uniforms on opposing sides have the same original grade. Support
+  uses the most insulated chest in the faction at that equipment level.
+  A tie leaves the better protected chest for Attack.
+- Only a faction with one uniform at that level can use a second backpack.
+  The replacement must be neutral or from the same faction and in the same
+  equipment level. The kit is recalculated including any lost set bonus.
+- For each role, opposing primary items match in category and original
+  grade. The two roles prefer different categories. A draw with a backpack
+  substitution can reuse a single matching choice in both roles.
+- Compare all four uniforms pairwise before skills. Exclude a draw if a
+  uniform has any advantage without a disadvantage against another.
+  Compare protection by body part and hit type, weight, carry limit,
+  oxygen, pockets, pocket depth, ammunition bags, artifact containers,
+  artifact search time, movement, stamina recovery and respawn time.
+  This filter checks the measured attributes. Balance in actual play
+  still needs review.
+- Both teams use the same supply priorities per role. One medkit comes
+  first, then as many other items as the kit can hold. The wiki uses the
+  same match profiles with personal skills excluded.
 
-The revision 98 check found 20 eligible uniform pairings. The server
-recomputes them from game data at startup.
+The local build based on `88664ca051` offers 8, 5 and 6 draws respectively.
+The level 2 Scavengers use Pathfinder with a field radio for Attack and
+a Bundeswehr 35 L backpack for Support. Some faction combinations have no
+eligible draw at a given level.
 
-| Equipment levels | Eligible factions | Uniform pairings |
-| --- | --- | ---: |
-| 1–6 | Scavengers and Black Market | 8 |
-| 1–6 | Renaissance Army and Fringe Settlers | 4 |
-| 7–10 | Renaissance Army and Fringe Settlers | 3 |
-| 11–15 | Scavengers and Black Market | 3 |
-| 11–15 | Renaissance Army and Fringe Settlers | 2 |
+The match retains personal skills. It replaces gear and camouflage only in
+the match profile. Account inventory, supply counts and presets stay
+unchanged. Personal gear grants no reward bonuses in this mode.
 
-Class and level are a first balance pass. Compare both sides on the same
-map in play before tuning individual kits. Check how distinctive uniforms
-are at distance and whether any one kit dominates the other choices.
+Room creation, solo bot games and voting use the existing bot maps.
+Bots retain Blackout awareness, play the battery objective, start on Attack
+and can switch kits on respawn. Reserve supplies follow the issued kits.
 
 ## Interface and data
 
-The countdown and kit tabs name the local faction. The first three matches
+The countdown and kit tabs name the local faction. The tabs label the two
+roles Attack and Support. The first three matches
 have their own introduction. The roster and objectives on Tab remain
 available. The player icons movie hides overhead markers and names even
 on Tab or Alt. Both maps omit teammates, including squadmates and carriers.
@@ -59,8 +64,8 @@ interface policy when they read a new match. Replay profiles already
 contain the equipment. No new world records or simulation rules are needed.
 
 The edit list is generated by `scripts/mode-maps/make.py --faction-wars`
-from the dictionary and Blackout configs after their edits. It copies 38
-map and weather combinations to `faction_wars/`, using ids 710–747 from
+from the dictionary and Blackout configs after their edits. It copies 39
+map and weather combinations to `faction_wars/`, using ids 719–757 from
 `scripts/mode-maps/ids.tsv`. The map keeps battery rules and sets
 `mode.srp_variant` to `faction_wars`. Server startup checks every band
 when Faction Wars maps are present. A local pool can select only this
@@ -68,13 +73,8 @@ mode with `SRP_MATCH_MODES=21` once those maps are mounted.
 
 ## Verification
 
-- `cargo:survarium` covers the test archive's maps and supplied profiles.
-  The small archive has no third matching high-band choice. The separate
-  `faction_wars::tests::all_live_pairings` test uses `SRP_GAME_DATA` and
-  checks every pairing in both directions.
-- `cargo:match-server` includes a group joining a running match and the
-  serialized profiles of the initial and joining players.
-- `blackout-native` exercises both option readers, movie updates and Tab
-  in Unicorn. `blackout-ui` checks both movies in Ruffle, including
-  transitions back to Blackout and ordinary matches. `ffa-ui` exercises
-  the create window and vote card.
+The local game data check covers all eligible draws in both directions.
+The bot ballot check reads the same database. The native harness covers
+live and replay option readers and Tab. Ruffle covers the room and vote
+cards, labels and transitions to other modes. See the
+[work log](../RUST-CLIENT-WORK.md) for what has actually run.

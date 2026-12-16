@@ -42,11 +42,11 @@ pub fn bot_project(map: &MapMode) -> &'static str {
 
 /// Modes offered to players with bots. The match server also checks its objective rules.
 pub fn bots_play(mode: GameMode) -> bool {
-    matches!(mode, GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout)
+    matches!(mode, GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout | GameMode::FactionWars)
 }
 
 /// Bot choices in dictionary order. Require a playable source on this level
-/// in this mode too. Batteries and Blackout share project names and files.
+/// in this mode too. Batteries, Blackout and Faction Wars share projects.
 pub static MAPS: LazyLock<Vec<MapId>> = LazyLock::new(|| {
     maps::playable()
         .filter(|map| bots_play(map.mode))

@@ -241,7 +241,7 @@ class Ids:
             return self.kept[(*key, mode)]
         mine = [row[3] for row in self.rows if row[2] == mode]
         map_id = max(mine) + 1 if mine else {FT_MODE: FT_FIRST_ID, AH_MODE: AH_FIRST_ID, CTB_MODE: CTB_FIRST_ID,
-                                            AR_MODE: AR_FIRST_ID, FW_MODE: 710}[mode]
+                                            AR_MODE: AR_FIRST_ID, FW_MODE: 719}[mode]
         while map_id in self.used:
             map_id += 1
         row = (*key, mode, map_id, cfg)

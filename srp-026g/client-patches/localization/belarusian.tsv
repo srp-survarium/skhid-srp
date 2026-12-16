@@ -4331,7 +4331,9 @@ st_srp_hud_blackout_intro	Блэкаўт: нясіце батарэі да пр�
 st_srp_hud_blackout_start	Блэкаўт\nНясіце батарэі да прылады сваёй каманды.\nІнтэрфейс і маркеры траплянняў схаваныя. Утрымлівайце Tab, каб убачыць боезапас і здароўе.
 st_srp_hud_border_faction	Пасяленне "Край"
 st_srp_hud_catch_artifact_start	FFA: Злаві артэфакт\nЗнайдзіце артэфакт і ўтрымайце яго: перамагае той, хто першым пратрымае яго 3 хвіліны ў суме!
+st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Войны груповак\nНясіце батарэі да прылады сваёй каманды.\nПазнавайце сваіх па форме. Пазнак саюзнікаў няма.
+st_srp_hud_faction_wars_support	Падтрымка
 st_srp_hud_freeze_draw	Нічыя
 st_srp_hud_freeze_frozen	Замарожаны (%1$s)
 st_srp_hud_freeze_help	Замарозьце ўсіх супернікаў, каб выйграць раунд. Стойце побач з замарожаным саюзнікам, каб размарозіць яго.
