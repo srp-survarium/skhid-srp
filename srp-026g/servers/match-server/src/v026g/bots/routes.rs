@@ -1276,7 +1276,9 @@ mod tests {
     /// points land on floors and it leaves from its own side. Run with
     /// `SRP_MAPDATA_DIR` and `SRP_BOT_ROUTES` set, in release. Every mode with
     /// rows, Research's on its own maps (`level_NN_day_5`); a mode whose map
-    /// files the folder does not have is left out, and said.
+    /// files the folder does not have is left out, and said. Each map's world
+    /// as a match has it ([`match_world`]: with `SRP_BENCH_GRID_CACHE`, the
+    /// bench's cached grids).
     #[test]
     #[ignore = "needs the private map files and route table"]
     fn the_real_routes_land_on_the_real_maps_and_leave_from_their_own_side() {
@@ -1302,8 +1304,7 @@ mod tests {
                     eprintln!("level {level} mode {mode}: no map file, left out");
                     continue;
                 }
-                let map = mapdata::MapData::read(&path).unwrap();
-                let world = mapdata::World::build(map, mapdata::CELL, mapdata::Body::default());
+                let world = match_world(Path::new(&dir), &format!("level_{level:02}/day_{mode}"));
                 let mut tactics = Tactics::new(std::sync::Arc::new(world), 1.0);
                 let raw = table.for_map(level, mode);
                 points += raw.iter().map(|r| r.points.len()).sum::<usize>();
