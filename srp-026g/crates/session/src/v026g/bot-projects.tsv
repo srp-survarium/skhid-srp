@@ -17,3 +17,10 @@ level_07/day_2	level_07/evening_2	level_07/rain_2
 level_07/day_4	level_07/evening_4	level_07/rain_4
 level_08/day_2	level_08/evening_2	level_08/prerain_2
 level_08/day_4	level_08/evening_4	level_08/prerain_4
+# Vostok v0.11 has distinct collision in each weather. Blackout uses the Batteries project.
+v011w_level_03/day_2
+v011w_level_03/day_4
+v011w_level_03_evn/evening_2
+v011w_level_03_evn/evening_4
+v011w_level_03_rain/rain_2
+v011w_level_03_rain/rain_4

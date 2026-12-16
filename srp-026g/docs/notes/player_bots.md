@@ -518,7 +518,7 @@ Each project appears once. A choice requires a playable source in the same
 mode on the same level. The source supplies navigation, sight, tactics,
 routes and vegetation. Losing its files disables the entire group for bots.
 
-The 16 daytime projects cover 72 choices. All eight 0.26g maps offer day,
+The 16 original daytime projects cover 72 choices. All eight 0.26g maps offer day,
 evening and rain (before rain on level 8) in Batteries, Blackout and Team
 Deathmatch. Batteries and Blackout use the same projects.
 
@@ -526,13 +526,21 @@ Of the 32 alternate projects, 23 match their source after normalizing the
 project name. The other nine have [reviewed exceptions](../../servers/lobby-server/src/v026g/bot-project-exceptions.tsv).
 Bots still use daytime geometry for those choices.
 
-- Vostok adds one bulb in the evening and a bulb with a shade in rain.
+- The original Vostok adds one bulb in the evening and a bulb with a shade in rain.
 - Chemical Plant rain in Batteries and Blackout adds two bulbs and moves
   their shades vertically by 14 and 45 mm. Bots can miss these small obstructions.
 - Tarakanovsky Fort loses three groups of chemical barrels in evening and
   rain. Two are about 1 m high and one is about 1.8 m. Bots can go around
   empty space or expect cover there. The two weathers have identical
   layouts so they can share a separate source if dedicated files are built.
+
+Vostok v0.11 (level 33) adds nine choices, bringing the total to 81.
+Day, evening and rain have different collision, so each has separate
+Batteries and Team Deathmatch files. Blackout shares the Batteries files
+of its weather. This brings the source count to 22. Route preferences
+come from 27 matches on Vostok Redux (level 13). The 31 routes and 23
+high positions were checked against the level 33 grids in all three
+weathers. Redux itself stays out of the bot pool.
 
 To check the list, dump all projects from the same mounted game resources
 with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and run
@@ -563,7 +571,7 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, with 24 choices each in Batteries, Team Deathmatch and Blackout.
+  10 a side, with 27 choices each in Batteries, Team Deathmatch and Blackout.
   Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its
