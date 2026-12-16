@@ -98,7 +98,7 @@ class Table:
     def add_scope(self, eye, record, reference):
         """Use the existing 6x profile's per-slot exclusions and this optic's own eye."""
         profile_id = record['optics'][reference]['dict']
-        (profile_index, profile), = [(i, r) for i, r in enumerate(self.rows(MODULE)) if u16(r) == profile_id]
+        profile, = [r for r in self.rows(MODULE) if u16(r) == profile_id]
         attachments = list(self.rows(ATTACH, profile, 21))
         assert {SLOTS[a[0]] for a in attachments} == {'picatinny_scope_medium', 'picatinny_scope_long'}
         # The reticle and the camera share the same half-turned local frame.
@@ -109,10 +109,22 @@ class Table:
         module = (struct.pack('<HB', SCOPE_ID, 0) + self.text(SCOPE_MODEL)
                   + NO_TEXT + self.text(SCOPE_MODEL + '_aim') + at + NO_SPAN)
         index = self.append(MODULE, module)[:2]
+        self.share_scope(index, record, SHARED_BASES, reference)
+        # The Saiga has a medium carrier but no original 6x fit. Reuse
+        # its existing sight's carrier chain only, keeping the V2 eye.
+        self.share_scope(index, record, {2227}, 'aimpoint_compm4_collimator')
+        self.guns = {u16(row): row for row in self.rows(GUN)}
+        self.base = self.guns[BASE]
+
+    def share_scope(self, index, record, bases, reference):
+        """Copy the selected bodies' existing placement into the table and lobby plans."""
+        reference_id = record['optics'][reference]['dict']
+        reference_index, = [i for i, r in enumerate(self.rows(MODULE)) if u16(r) == reference_id]
         # Extend each distinct span once. Leave inherited (empty) spans
         # alone, including the premium variants with their own model.
         guns = list(self.rows(GUN))
-        shared = {u16(row) for row in guns if u16(guns[u16(row, 6)]) in SHARED_BASES}
+        shared = {u16(row) for row in guns if u16(guns[u16(row, 6)]) in bases}
+        assert bases <= shared
         spans = {}
         for i, row in enumerate(guns):
             if u16(row) not in shared or not u16(row, 26):
@@ -120,12 +132,10 @@ class Table:
             span = row[24:28]
             if span not in spans:
                 fits = list(self.rows(FIT, row, 24))
-                assert struct.pack('<H', profile_index) in fits
+                assert struct.pack('<H', reference_index) in fits and index not in fits
                 spans[span] = self.append(FIT, b''.join(fits) + index)
             start = i*SIZES[GUN] + 24
             self.sections[GUN][start:start+4] = spans[span]
-        self.guns = {u16(row): row for row in self.rows(GUN)}
-        self.base = self.guns[BASE]
 
         # The lobby derives item pairs from these plans. Keep the same
         # carrier chain as the reference on each individual model.
@@ -134,6 +144,7 @@ class Table:
         for name in donors:
             fits = record['guns'][name]['plan']['fits']
             source, = [f for f in fits if f['module'] == reference]
+            assert source['slot'] in ('picatinny_scope_medium', 'picatinny_scope_long')
             fits.append(dict(source, module=SCOPE))
 
     def add_gun(self, item, model, parts, seats, aim):

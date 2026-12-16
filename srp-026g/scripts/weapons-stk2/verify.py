@@ -44,7 +44,7 @@ def check_forms(get):
     def hosts_for(part):
         return {p['first_item'] for p in dictionary['items_compatibility'].values() if p['second_item'] == part}
 
-    assert hosts_for(2121) == hosts_for(2119) - {216, 2244}
+    assert hosts_for(2121) == (hosts_for(2119) - {216, 2244}) | {2227, 2228}
     for i, allowed in [(2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts), (2686, hosts)]:
         assert hosts_for(i) == set(allowed)
     names = [guns[i]['name'] for i in hosts]

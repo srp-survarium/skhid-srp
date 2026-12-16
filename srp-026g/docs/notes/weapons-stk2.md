@@ -59,10 +59,12 @@ whole body. A kit with a grip or muzzle device and no scope uses the bare
 body with stock sights. Both paths omit the carrier. The original front
 island of surface 04 stays on both bodies.
 
-Leupold V2 x6 (2121) fits all sixteen AK-74 configurations and 20 other shop
-items, including premium versions. Another 24 painted bodies inherit these
-fits. The shared models use the same carrier chains and slot exclusions as
-the original Leupold (2119). The four Vepr models are excluded because
+Leupold V2 x6 (2121) fits all sixteen AK-74 configurations and 22 other shop
+items, including premium versions. Another 27 painted bodies inherit these
+fits. The Saiga-12K and Saiga-12S use the existing medium carrier chain
+from item 2110, including on all three painted variants. The V2 keeps its
+own camera and reticle. The other models use the original Leupold (2119)
+carrier chains. The four Vepr models are excluded because
 their geometry enters the front glass. The bottom piece of the V2 mesh
 is centred under its two rings so it stays on the shorter carriers.
 The lobby reads the additional pairs from `scope-modules-1.json`. The
@@ -165,12 +167,12 @@ filesystem so unchanged files can be hard-linked.
 
 ```sh
 python3 -I srp-026g/scripts/weapons-stk2/build.py \
-  --packs "$SKHID_PACKS_DIR" --modules 59 74 --decal-uv 34 46 --assets 16 --tir3 "$work/tir3/3" --textures "$work/atlas-original" \
+  --packs "$SKHID_PACKS_DIR" --modules 59 76 --decal-uv 34 47 --assets 17 --tir3 "$work/tir3/3" --textures "$work/atlas-original" \
   --clips "$work/refs/animations/single/weapons/srp_reload/wpn_ak_74m" \
   --unwrap "$HOME/.cache/weapon-own-camo-all/bin/unwrap-weapon"
-python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-74" 75 --texture-options
+python3 -I srp-026g/scripts/scope-reticles/pack.py "$SKHID_PACKS_DIR/weapon-modules-76" 77 --texture-options
 python3 -I srp-026g/scripts/weapons-stk2/shop.py \
-  --modules "$SKHID_PACKS_DIR/weapon-modules-75/files" \
+  --modules "$SKHID_PACKS_DIR/weapon-modules-77/files" \
   --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-14/files" \
   --out "$SKHID_PACKS_DIR/weapon-parts-11"
 ```
@@ -232,6 +234,11 @@ or carrier triangles reached the glass or upper shell. The lens, reticle
 and centre dot stayed centred on the resolved camera. This check covered
 the static models with the scope fitted on its own.
 
+The same offline check passed on the five Saiga bodies in module pack 77.
+The lobby gained two pairs for the Saiga-12K and Saiga-12S. The three
+painted variants inherit those choices. Comparing all 255 models against
+pack 75 showed no changes to any other fit.
+
 ## Checking a local content build
 
 This change needs the composed tables and atlas. Use
@@ -246,7 +253,7 @@ python3 -I srp-026g/scripts/weapons-stk2/verify.py \
   --patch "$archives/resources.db.patch_97" --patch "$archives/resources.db.patch_98" \
   --patch "$archives/resources.db.patch_99" --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
 python3 -I srp-026g/scripts/weapons-stk2/contacts.py "$work/refs" \
-  "$SKHID_PACKS_DIR/weapon-modules-75/files" > "$work/contacts.tsv"
+  "$SKHID_PACKS_DIR/weapon-modules-77/files" > "$work/contacts.tsv"
 tools/dev cargo run --manifest-path srp-026g/Cargo.toml -p session \
   --example check-weapon-forms -- "$folder/server-game-data.db"
 ```
