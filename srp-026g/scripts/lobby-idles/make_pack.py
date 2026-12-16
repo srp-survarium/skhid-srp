@@ -50,8 +50,8 @@ PISTOL = [
     ('loby_2', 2, Order.OLD_FIRST), ('loby_4', 3, Order.NEW_FIRST),
 ]
 # Local rotations when the game releases its finger corrector.
-INDEX = {'RightIndex1': (.06, -.224, -.22), 'RightIndex2': (0, 0, .34),
-         'RightIndex3': (0, 0, .32)}
+INDEX = {'RightIndex1': (.06, -.26, -.13), 'RightIndex2': (0, 0, .22),
+         'RightIndex3': (0, 0, .17)}
 
 
 def slots():
@@ -182,7 +182,7 @@ def knuckle_angles(basis):
     axis = np.array([.15, -.26, 1.])
     x, y, z = (axis / np.linalg.norm(axis)) @ basis.T
     # Constrain the spread for steep wrist angles.
-    return (.06, np.clip(math.asin(z), -.46, .25), np.clip(math.atan2(-y, x), -.36, .21) - .10)
+    return (.06, np.clip(math.asin(z), -.46, .25), np.clip(math.atan2(-y, x), -.36, .21) - .025)
 
 
 def moving_index(motion, parents):
@@ -267,8 +267,8 @@ def index_pose(folder, glove, hand, knuckle):
 
     def pose(lift, flex):
         first = clips.rotation((x, y - lift, z + flex)) @ wrist
-        second = clips.rotation((0, 0, .41 + .30 * flex)) @ first
-        third = clips.rotation((0, 0, .37 + .15 * flex)) @ second
+        second = clips.rotation((0, 0, INDEX['RightIndex2'][2] + .16 * flex)) @ first
+        third = clips.rotation((0, 0, INDEX['RightIndex3'][2] + .08 * flex)) @ second
         b = base - .0395365 * first[0]
         c = b - .0296522 * second[0]
         return [(base, first), (b, second), (c, third)]
@@ -331,7 +331,7 @@ def pack(base, donor, modules, out):
         dest.write_bytes(after)
         operations.append(dict(op='replace_file', path=str(path), base_sha256=digest(before)))
         outputs.update(f'{digest(after)}  {path}\n'.encode())
-    manifest = dict(format_version=1, id='lobby-idles-069', version='2', target_build='0.26g',
+    manifest = dict(format_version=1, id='lobby-idles-069', version='3', target_build='0.26g',
                     description='Mixed 0.26g and 0.69d lobby previews and relaxed right index poses.',
                     requires=['weapon-modules'], operations=operations,
                     notes=['SHA-256 of sha256sum lines in operation order ' + outputs.hexdigest()])

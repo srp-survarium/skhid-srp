@@ -39,6 +39,12 @@ pad meets the near surface with about 1 mm of compression. Each body
 gets its own solve. Bone lengths stay fixed. Glove shapes vary, so one
 pose per body is a compromise for thin and padded gloves.
 
+Version 3 keeps the contact fit and reduces the curl at the two outer
+joints. The RPD's combined bend goes from 45.6 to 23.5 degrees. The
+contact search adjusts the base joint to put the pad back on the surface.
+The check measures the two local joint angles independently of the wrist
+and verifies the fit after the model data has been serialized.
+
 ## Rebuild
 
 Run from the repository root with Python and NumPy. The check uses two small
@@ -71,7 +77,7 @@ manifest also records a digest of every output in operation order.
 ```bash
 python3 -I "$script" --base "$work/base" --donor "$work/donor069/overlay" \
     --modules "$private/content-packs/weapon-modules-51" \
-    --out "$private/content-packs/lobby-idles-069-2"
+    --out "$private/content-packs/lobby-idles-069-3"
 tools/check lobby-idles
 ```
 
