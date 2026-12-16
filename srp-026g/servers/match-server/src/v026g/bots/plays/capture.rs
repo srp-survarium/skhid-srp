@@ -172,7 +172,7 @@ pub(crate) struct PlanTuning {
 }
 
 /// This play's tuning for the team's plan; none with `plan` off.
-pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::Tuning) -> Option<PlanTuning> {
+pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> Option<PlanTuning> {
     (tuning.number(n::PLAN) >= 0.5)
         .then(|| PlanTuning { near_m: tuning.number(n::ENEMY_NEAR_M), two_inside: tuning.number(n::TWO_INSIDE) >= 0.5 })
 }

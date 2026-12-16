@@ -120,6 +120,9 @@ Never how many enemies are inside, nor who.
 - `MatchView::research` → `plays::capture` (`plays/capture.rs`): which units are not ours or ours below full (the owner
   and the ring), whether the bot is inside by its team's places (on a stand not inside, it gives the stand up), and our
   capture running (crouched on the stand; `Running::capturing`, the slot rule's `Commit::Finish`).
+- `MatchView::research` → `research_plan::plan` (`research_plan.rs`, by the commander, `commander/research_plan.rs`):
+  each unit's owner and ring, the scores and the match's time left; with the mode's points table and capture times
+  (`research_rule::Params`, which every player knows), the units the team's Captures go for (`TeamOrders::research`).
 
 ## Open: reads of enemy truth no HUD gives
 

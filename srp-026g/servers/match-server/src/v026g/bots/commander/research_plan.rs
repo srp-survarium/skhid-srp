@@ -34,17 +34,13 @@ impl CommanderPass<'_> {
         let plan = match (memo.unit_spots(), plays::capture::plan_tuning(tuning)) {
             (Some(spots), Some(capture)) => {
                 let stations: Vec<Station> = spots.units().iter().map(station_of).collect();
-                // The team's living bots (the bench's stand-in is a human to the plays).
+                // The team's living bots.
+                let team_bots: Vec<&super::super::Bot> =
+                    self.bots.iter().flatten().filter(|b| b.team == team && b.life.entered.is_some()).collect();
+                // The bench's stand-in is a human to the plays: no Capture of the plan's.
                 #[cfg(test)]
-                let bench_human = self.bench_human;
-                #[cfg(not(test))]
-                let bench_human: Option<super::super::Place> = None;
-                let team_bots: Vec<&super::super::Bot> = self
-                    .bots
-                    .iter()
-                    .flatten()
-                    .filter(|b| b.team == team && b.life.entered.is_some() && bench_human != Some(b.place))
-                    .collect();
+                let team_bots: Vec<&super::super::Bot> =
+                    team_bots.into_iter().filter(|b| self.bench_human != Some(b.place)).collect();
                 let bots: Vec<Vec3> =
                     team_bots.iter().filter_map(|b| view.place(b.place).filter(|p| p.alive)).map(|p| p.feet).collect();
                 let side = team_bots.iter().find_map(|b| b.side);
