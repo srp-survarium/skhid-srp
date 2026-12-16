@@ -317,6 +317,7 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
+    use crate::v026g::bots::research_plan::{self, PlanInput, Station};
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::{field_units, zone_over_b};
     use crate::v026g::bots::view::{Mode, UnitsShown};
@@ -369,6 +370,18 @@ mod tests {
         s
     }
 
+    /// [`field`] with `plan` 0: every unit not ours, the nearest first (the plan's comparator).
+    fn nearest(hud: Hud) -> Scenario {
+        let mut s = field(hud);
+        s.number(n::PLAN, 0.0);
+        s
+    }
+
+    /// The bot's Captures, each its target and slot.
+    fn capture_slots(s: &Scenario) -> Vec<(TargetRef, u32)> {
+        s.candidates(0).iter().filter(|c| c.kind == PlayKind::Capture).filter_map(|c| Some((c.target, c.slot?.key))).collect()
+    }
+
     fn capture_targets(s: &Scenario) -> Vec<TargetRef> {
         s.candidates(0).iter().filter(|c| c.kind == PlayKind::Capture).map(|c| c.target).collect()
     }
@@ -378,18 +391,49 @@ mod tests {
         s.candidates(0).into_iter().find(|c| c.kind == PlayKind::Capture).map(|c| c.target)
     }
 
-    /// Neutral units: the nearest (A) is the bot's best Capture. A ours and full is no candidate: B, the next, is.
+    /// With `plan` 0, neutral units: the nearest (A) is the bot's best Capture. A ours and full is no candidate: B, the
+    /// next, is.
     #[test]
     fn a_bot_goes_for_the_nearest_unit_not_ours() {
-        let s = field(NEUTRAL);
+        let s = nearest(NEUTRAL);
         assert_eq!(best_capture(&s), Some(TargetRef::Unit(0)), "{:#?}", s.candidates(0));
-        let s = field(Hud { owners: [Some(Team::Zero), None, None], ..NEUTRAL });
+        let s = nearest(Hud { owners: [Some(Team::Zero), None, None], ..NEUTRAL });
         assert!(!capture_targets(&s).contains(&TargetRef::Unit(0)));
         assert_eq!(best_capture(&s), Some(TargetRef::Unit(1)));
         // Another mode's match has no units: no Capture.
         let mut s = Scenario::field(Mode::Batteries);
         s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
         assert!(capture_targets(&s).is_empty());
+    }
+
+    /// With `plan` on (the default) the units and slots are the team's plan's (`research_plan.rs`): none before the
+    /// commander made one; one bot at home and three neutral units, A's first slot. A bot already on another unit keeps it
+    /// offered, both slots (the slot rule's inertia).
+    #[test]
+    fn the_units_and_slots_are_the_teams_plan() {
+        let mut s = field(NEUTRAL);
+        assert!(capture_targets(&s).is_empty(), "{:#?}", s.candidates(0));
+        let params = field_units();
+        let stations: Vec<Station> =
+            s.memo.unit_spots().unwrap().units().iter().map(|unit| Station::Open(unit.station)).collect();
+        let home = s.view.places[0].feet;
+        let plan = research_plan::plan(&PlanInput {
+            params: &params,
+            shown: s.view.research.as_ref().unwrap(),
+            team: 0,
+            stations: &stations,
+            bots: &[home],
+            enemies: &[],
+            home,
+            time_left_s: s.view.time_left_s,
+            near_m: s.tuning.number(n::ENEMY_NEAR_M),
+            two_inside: false,
+        });
+        s.team.orders.research = plan;
+        assert_eq!(capture_slots(&s), [(TargetRef::Unit(0), 0)]);
+        s.current = Some((PlayKind::Capture, TargetRef::Unit(1), 0));
+        let offered = capture_slots(&s);
+        assert!(offered.contains(&(TargetRef::Unit(1), 2)) && offered.contains(&(TargetRef::Unit(1), 3)), "{offered:?}");
     }
 
     /// Our unit drained to half is restored, unless an enemy is known near it.
@@ -451,11 +495,12 @@ mod tests {
     }
 
     /// A unit whose stands are all under zones on all match (`Ground::Priced`) is offered to no bot until its capture is a
-    /// zone errand; one under a zone that switches is.
+    /// zone errand, with `plan` 0 too (the plan leaves it out itself); one under a zone that switches is.
     #[test]
     fn a_unit_with_priced_stands_only_is_not_offered() {
         let damage = mapdata::Damage { max_hit: 0.5, interval_ms: 1000, parts: 2, ..mapdata::Damage::default() };
         let mut s = with_units(zone_over_b(Some(damage)), NEUTRAL);
+        s.number(n::PLAN, 0.0);
         s.bot(0, 0, Vec3::new(40.0, 0.0, 10.0));
         assert!(!capture_targets(&s).contains(&TargetRef::Unit(1)));
         assert!(capture_targets(&s).contains(&TargetRef::Unit(0)));
