@@ -32,6 +32,7 @@ mod buddy;
 pub(super) mod capture;
 pub(super) mod clear_first;
 pub(super) mod collect;
+pub(super) mod contest;
 pub(super) mod cover_human;
 pub(super) mod crossfire;
 pub(super) mod cut;
@@ -219,6 +220,8 @@ plays! {
     /// Research: capture a unit, neutralise an enemy's or restore one of ours, from a stand inside it or covering from a
     /// watch spot (by its slot).
     Capture(capture, slot),
+    /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
+    Contest(contest),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -1934,7 +1937,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
-        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture, _) => None,
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest, _) => None,
     }
 }
 

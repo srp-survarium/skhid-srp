@@ -91,14 +91,14 @@ pub(super) const PLAY: Play = Play {
 const SLOTS: u32 = 2;
 /// On its stand: this near it, m. A stand may lie near the unit's edge (the far ones are best, `unit_spots`), so
 /// half a metre short of it may be outside the unit.
-const ON_STAND_M: f32 = 0.25;
+pub(super) const ON_STAND_M: f32 = 0.25;
 /// Pushed off its stand this far, it walks back onto it, m.
-const OFF_STAND_M: f32 = 0.4;
+pub(super) const OFF_STAND_M: f32 = 0.4;
 /// [zone errand] A priced stand's stay is weighed this far ahead, s: a step of the play and more.
 const STAY_CHECK_S: f32 = 1.0;
 
 /// The unit a target names, as the HUD shows it, and its spots.
-fn unit<'a>(cx: &'a Ctx, target: TargetRef) -> Option<(usize, &'a UnitShown, &'a UnitSpot)> {
+pub(super) fn unit<'a>(cx: &'a Ctx, target: TargetRef) -> Option<(usize, &'a UnitShown, &'a UnitSpot)> {
     let TargetRef::Unit(index) = target else {
         return None;
     };
@@ -125,7 +125,7 @@ fn enemies_near(cx: &Ctx, station: Vec3) -> bool {
 }
 
 /// Whether a floor of `ground` may be stood on now at no price (a stand or a watch spot, `Ground::stood_on`).
-fn usable(cx: &Ctx, node: NodeId, ground: Ground) -> bool {
+pub(super) fn usable(cx: &Ctx, node: NodeId, ground: Ground) -> bool {
     ground.stood_on(cx.tactics, node, cx.now)
 }
 
@@ -210,7 +210,7 @@ fn bears_staying(cx: &Ctx, stand: Floor) -> bool {
 }
 
 /// Of the first `stands_looked` spots (best first) usable now and reachable, the nearest by the way.
-fn nearest_usable(cx: &Ctx, spots: impl Iterator<Item = (NodeId, Vec3, Ground)>) -> Option<(NodeId, Vec3, Ground)> {
+pub(super) fn nearest_usable(cx: &Ctx, spots: impl Iterator<Item = (NodeId, Vec3, Ground)>) -> Option<(NodeId, Vec3, Ground)> {
     let looked = cx.num(n::STANDS_LOOKED) as usize;
     spots
         .filter(|&(node, at, ground)| usable(cx, node, ground) && cx.reachable(at, true))
@@ -270,9 +270,9 @@ pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> Option
 /// A floor the play stands on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Floor {
-    node: NodeId,
-    at: Vec3,
-    ground: Ground,
+    pub(super) node: NodeId,
+    pub(super) at: Vec3,
+    pub(super) ground: Ground,
 }
 
 impl Floor {
@@ -313,7 +313,7 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &m
 
 /// Where a capturer looks: the nearest enemy it knows of, else past the station away from its own team (its mates' middle,
 /// or its stand with none alive).
-fn watch_point(cx: &Ctx, station: Vec3, from: Vec3) -> Vec3 {
+pub(super) fn watch_point(cx: &Ctx, station: Vec3, from: Vec3) -> Vec3 {
     if let Some(track) = cx.threats().first() {
         return track.at;
     }

@@ -116,6 +116,26 @@ pub(crate) struct UnitBelief {
     pub(crate) since_ms: u32,
     /// Our places inside, by place (the HUD's larger circle for the bot inside, the teammates' markers).
     pub(crate) ours_inside: u32,
+    /// The attack on it, while it is ours and the HUD shows the enemies on it ([`Attack`]).
+    pub(crate) attack: Option<Attack>,
+}
+
+/// An attack on one of our units as the HUD tells it: from the first world that shows the enemies on it while it is ours
+/// (their neutralisation's "!", or the swords), through every change between those two, until it shows neither or the unit
+/// is no longer ours. One attack, whatever its timer and swords do: the team answers it once (`unit_answers.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Attack {
+    /// When the HUD first showed it (match ms).
+    pub(crate) since_ms: u32,
+}
+
+impl Attack {
+    /// The attack on a unit of `owner` the HUD shows as `seen` now (`now`), going on from `before` (the same unit's last
+    /// world): none unless the unit is ours and the enemies are on it.
+    fn of(owner: Option<Side>, seen: Seen, before: Option<Attack>, now: u32) -> Option<Self> {
+        let on_it = matches!(seen, Seen::Advancing { by: Advancer::Theirs { .. }, .. } | Seen::Contested);
+        (owner == Some(Side::Ours) && on_it).then(|| before.unwrap_or(Self { since_ms: now }))
+    }
 }
 
 /// The team's belief of every unit, in the config's order; empty outside Research.
@@ -126,7 +146,6 @@ pub(crate) struct UnitBeliefs {
 
 impl UnitBeliefs {
     /// The units as the team believes them now.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Research plays read it; none does yet"))]
     pub(crate) fn units(&self) -> &[UnitBelief] {
         &self.units
     }
@@ -140,17 +159,20 @@ impl UnitBeliefs {
             .enumerate()
             .map(|(i, unit)| {
                 let seen = seen(team, unit, shown.captures);
-                let since_ms = match before.get(i) {
-                    Some(was) if was.cp_id == unit.cp_id && was.seen.same_activity(seen) => was.since_ms,
+                let was = before.get(i).filter(|was| was.cp_id == unit.cp_id);
+                let since_ms = match was {
+                    Some(was) if was.seen.same_activity(seen) => was.since_ms,
                     _ => now,
                 };
+                let owner = unit.owner.map(|owner| Side::of(owner, team));
                 UnitBelief {
                     cp_id: unit.cp_id,
-                    owner: unit.owner.map(|owner| Side::of(owner, team)),
+                    owner,
                     ring: unit.ring.map(|ring| (Side::of(ring.team, team), ring.permille)),
                     seen,
                     since_ms,
                     ours_inside: unit.own_inside(team),
+                    attack: Attack::of(owner, seen, was.and_then(|was| was.attack), now),
                 }
             })
             .collect();
@@ -248,6 +270,43 @@ mod tests {
         inside(&mut r, 2, 1, 5, 1);
         beliefs.read(0, &UnitsShown::of(&r, &params()).unwrap(), 12_000);
         assert_eq!((beliefs.units()[2].seen, beliefs.units()[2].since_ms), (Seen::Contested, 12_000));
+    }
+
+    /// An attack on our unit lasts from the first world that shows the enemies on it, through the swords (one of ours
+    /// comes in) and back to their "!", until the HUD shows nothing there; a unit not ours is no attack of theirs.
+    #[test]
+    fn an_attack_on_our_unit_lasts_from_their_first_world_through_the_swords() {
+        use survarium::v026g::match_msgs::snapshot::Research;
+        let mut r = rule([0, 0]);
+        // B ours and full; C nobody's.
+        r.units[1].owner = 0;
+        r.units[1].taking = 0;
+        r.units[1].progress = rr::FULL;
+        let mut beliefs = UnitBeliefs::default();
+        let mut read = |r: &Research, now: u32| {
+            beliefs.read(0, &UnitsShown::of(r, &params()).unwrap(), now);
+            (beliefs.units()[1].attack, beliefs.units()[2].attack)
+        };
+        assert_eq!(read(&r, 1_000), (None, None));
+        // One of theirs comes into B (their "!" for us) and one into C.
+        inside(&mut r, 1, 1, 5, 1);
+        inside(&mut r, 2, 1, 6, 1);
+        r.units[2].taking = 1;
+        let since = Some(Attack { since_ms: 2_000 });
+        assert_eq!(read(&r, 2_000), (since, None));
+        // One of ours comes in: the swords, the same attack.
+        inside(&mut r, 1, 0, 0, 1);
+        assert_eq!(read(&r, 4_000).0, since);
+        // Ours dies there: their "!" again, the same attack.
+        r.units[1].counts[0] = 0;
+        r.units[1].inside[0] = 0;
+        assert_eq!(read(&r, 6_000).0, since);
+        // They leave: no attack; they come back: a new one.
+        r.units[1].counts[1] = 0;
+        r.units[1].inside[1] = 0;
+        assert_eq!(read(&r, 8_000).0, None);
+        inside(&mut r, 1, 1, 5, 1);
+        assert_eq!(read(&r, 9_000).0, Some(Attack { since_ms: 9_000 }));
     }
 
     /// On every recorded Research world (`SRP_RESEARCH_TABLES`: `srp-research-table`'s folders, each with its
