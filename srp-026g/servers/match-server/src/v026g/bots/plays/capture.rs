@@ -5,8 +5,7 @@
 //!
 //! - **Who:** each unit has two slots. The first goes inside on a stand. The second covers it from a watch spot with a line
 //!   to the station; it goes inside too on an enemy's unit with enemies known near it, where a second body shortens the
-//!   capture and two hold the unit against one, or with `two_inside` (a bench switch: "2 inside" against "1 inside + 1
-//!   cover"; the bench decides and the switch goes).
+//!   capture and two hold the unit against one (design 5.2: one inside and one covering).
 //! - **Which unit:** the team's plan over the units (`research_plan.rs`, design 5.1; the commander's, `TeamOrders::research`):
 //!   each unit it plans gets the slots it plans (one inside; two: inside, or one inside and a cover; the cover alone of a
 //!   human of ours inside, design 5.6), and ours below full with no enemy known near both (the restore). The plan is the
@@ -54,12 +53,6 @@ super::num::numbers! { Capture {
     /// A cover with no mate of its inside the unit this long ends, seconds.
     COVER_ALONE_S = 10.0,
     GIVE_UP_S = 120.0,
-    /// [bench switch, design 5.2] 1: the unit's second slot goes inside too; 0: it covers from a watch spot. The bench
-    /// compares the two; the one it keeps stays and the switch goes.
-    TWO_INSIDE = 0.0,
-    /// [bench switch, design 5.6] 1: a human of ours inside a unit is our capture in the team's plan; 0: the plan sees only
-    /// its bots. The bench's stand-in human run compares the two; the one it keeps stays and the switch goes.
-    HUMANS = 1.0,
 }}
 
 fn tuning() -> PlayTuning {
@@ -258,19 +251,11 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 pub(crate) struct PlanTuning {
     /// Enemies known within this of a unit's station are near it, m.
     pub(crate) near_m: f32,
-    /// The "2 inside" switch.
-    pub(crate) two_inside: bool,
-    /// Our humans inside count in the plan (the switch `humans`).
-    pub(crate) humans: bool,
 }
 
 /// This play's tuning for the team's plan.
 pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> PlanTuning {
-    PlanTuning {
-        near_m: tuning.number(n::ENEMY_NEAR_M),
-        two_inside: tuning.number(n::TWO_INSIDE) >= 0.5,
-        humans: tuning.number(n::HUMANS) >= 0.5,
-    }
+    PlanTuning { near_m: tuning.number(n::ENEMY_NEAR_M) }
 }
 
 /// A floor the play stands on.
@@ -306,7 +291,7 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &m
     };
     let second = slot.is_some_and(|slot| slot.key % SLOTS == 1);
     let enemys = unit.owner.is_some_and(|owner| owner != cx.me.team);
-    let inside = !second || cx.num(n::TWO_INSIDE) >= 0.5 || (enemys && enemies_near(cx, spot.station));
+    let inside = !second || (enemys && enemies_near(cx, spot.station));
     if inside {
         // The second inside takes another stand than the first's best; with none of no price, the zone errand's.
         let stands = spot.stands.iter().skip(usize::from(second)).map(|s| (s.node, s.at, s.ground));
@@ -550,7 +535,6 @@ mod tests {
             home,
             time_left_s: s.view.time_left_s,
             near_m: s.tuning.number(n::ENEMY_NEAR_M),
-            two_inside: false,
             humans_inside: &[],
         });
         s.team.orders.research = plan;
@@ -562,8 +546,8 @@ mod tests {
 
     /// [design 5.6] A human of ours inside A (the HUD shows his place there) is our capture: the team's plan, three bots at
     /// home, leaves A to him and offers its second slot alone, which covers him from a watch spot (the field's points table
-    /// pays for one unit owned, so B and C would earn nothing more). With `humans` off the plan sees only its bots: A's first
-    /// slot. A human goes for any unit not ours: the plan is the bots'.
+    /// pays for one unit owned, so B and C would earn nothing more). With none of ours inside, A's first slot. A human goes
+    /// for any unit not ours: the plan is the bots'.
     #[test]
     fn a_human_inside_is_left_his_unit_and_covered() {
         let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
@@ -584,7 +568,6 @@ mod tests {
                 home,
                 time_left_s: s.view.time_left_s,
                 near_m: s.tuning.number(n::ENEMY_NEAR_M),
-                two_inside: false,
                 humans_inside,
             })
         };
@@ -595,7 +578,7 @@ mod tests {
         s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
         let state = start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1));
         assert!(matches!(state, State::Covering { .. }), "{state:?}");
-        // Off: the plan sees only its bots.
+        // None of ours inside: the plan has only its bots.
         s.team.orders.research = plan_with(&s, &[]);
         assert!(capture_slots(&s).contains(&(TargetRef::Unit(0), 0)));
         // A human (no bot) with no plan: every unit not ours.
@@ -653,18 +636,15 @@ mod tests {
         assert_eq!((idle.crouch, idle.leash), (false, None));
     }
 
-    /// The second slot covers from a watch spot that sees the station; with the bench switch on it goes inside too.
+    /// The second slot covers from a watch spot that sees the station.
     #[test]
-    fn the_second_slot_covers_unless_two_go_inside() {
+    fn the_second_slot_covers_from_a_watch_spot() {
         let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
         s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
         let state = start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1));
         let State::Covering { watch, .. } = state else { panic!("{state:?}") };
         let a = &s.memo.unit_spots().unwrap().units()[0];
         assert!(a.watches.iter().any(|w| w.node == watch.node && w.sees_station), "{watch:?}");
-        s.number(n::TWO_INSIDE, 1.0);
-        let state = start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1));
-        assert!(matches!(state, State::Going { .. }), "{state:?}");
     }
 
     /// A unit ours and full ends the play at once; a capturer on its stand counts as capturing only inside with our ring

@@ -89,10 +89,7 @@ pub(crate) struct PlanInput<'a> {
     pub(crate) time_left_s: f32,
     /// Enemies known within this of a unit's station are near it, m (`plays::capture`'s `enemy_near_m`).
     pub(crate) near_m: f32,
-    /// The bench's "2 inside" switch (`plays.capture.two_inside`): two bots inside every planned unit.
-    pub(crate) two_inside: bool,
-    /// Our living humans inside each unit (the HUD's own places inside that are no bot), in the config's order; none with
-    /// the bench's switch `plays.capture.human` off.
+    /// Our living humans inside each unit (the HUD's own places inside that are no bot), in the config's order.
     pub(crate) humans_inside: &'a [u8],
 }
 
@@ -178,7 +175,7 @@ fn time_to(points: f32, rate: f32) -> f32 {
 
 /// The team's plan.
 pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
-    let PlanInput { params, shown, team, stations, bots, enemies, home, time_left_s, near_m, two_inside, humans_inside } = *input;
+    let PlanInput { params, shown, team, stations, bots, enemies, home, time_left_s, near_m, humans_inside } = *input;
     let count = shown.units.len().min(stations.len()).min(MAX_ZONES);
     if bots.is_empty() || count == 0 {
         return ResearchPlan::default();
@@ -225,7 +222,7 @@ pub(crate) fn plan(input: &PlanInput) -> ResearchPlan {
     // The bots sent inside: as many as the count planned inside wants beside our humans there, none into a unit they may
     // not enter.
     let bots_in = |u: usize| {
-        let planned: usize = if two_inside || (units[u].owner == Owner::Theirs && units[u].guarded) { 2 } else { 1 };
+        let planned: usize = if units[u].owner == Owner::Theirs && units[u].guarded { 2 } else { 1 };
         if units[u].open { planned.saturating_sub(units[u].humans) } else { 0 }
     };
     // The count inside: his humans with the bots sent.
@@ -358,7 +355,6 @@ pub(crate) mod tests {
             home: HOME,
             time_left_s,
             near_m: 25.0,
-            two_inside: false,
             humans_inside,
         };
         plan(&input)
