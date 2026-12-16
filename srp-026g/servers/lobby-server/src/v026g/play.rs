@@ -242,6 +242,8 @@ pub(super) struct Running {
     /// Its roster's sessions and teams, by place. The teams are the
     /// lobby's seating; what a place plays on is its [`Running::side`].
     pub seats: Vec<(u32, u8)>,
+    /// Held and dropped copies, for players joining in progress.
+    pub reticles: Vec<lobby::reticles::Shared>,
     /// By place: what its player counted for when it was seated, beside
     /// being there ([`strength_in`]).
     pub strengths: Vec<Strength>,
@@ -988,6 +990,9 @@ impl Core<'_> {
                         ticket.port
                     );
                 }
+                let seed = ticket.match_id | 0x8000_0000; // match_server::registry::static_id
+                let marks = self.matches[&match_id].reticles.clone();
+                self.send_all(addr, marks.into_iter().map(|shared| shared.message(seed)));
                 if let Some(ago) = self.host.rejoin_hold(ticket.match_id, index, now)
                     && let Some(player) = self.player(addr)
                 {
@@ -1329,6 +1334,7 @@ impl Core<'_> {
                             .into_iter()
                             .chain((1..=bot_teams.len()).map(server_bot_name))
                             .collect(),
+                        reticles: Vec::new(),
                         predicted_at: None,
                         server_bots: formed.seats.len()..formed.seats.len() + bots,
                         chat: Default::default(),

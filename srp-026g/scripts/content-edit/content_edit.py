@@ -87,6 +87,7 @@ Edits (edits.json):
                     numbers: a float2..float4, as a position), or an object (a named table of
                     those); a file that has the key already is refused. With "vectors": true, a
                     list of any other kind is an indexed table (of tables, say), as append_entry's.
+                    With "indexed": true every list is an indexed table, including numeric lists.
                     "copy_of": {"file", "path"} in place of "value": that config's value, as the
                     rows above leave it, whole (its tables and types); declare the file in _inputs
   "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
@@ -3118,15 +3119,17 @@ def main():
         written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file),
                                            lambda path: open(files[path], 'rb').read())
         bufs.update({p: data[p] for p in written})
-        for p, touched in lists.items():  # a rewritten list: its items past the old count added, past the new gone
-            source = bytearray(open(files[p], 'rb').read())
-            for lst in touched:
-                was, now = rec(source, find(source, lst[1:]))[4], rec(data[p], find(data[p], lst[1:]))[4]
+        for p, paths in written.items():
+            had = {} if p in made else {q: v for q, _, v in walk(bytearray(open(files[p], 'rb').read()))}
+            for lst in lists.get(p, ()):
+                # A second bonus can extend a list the first just created. Its whole path is
+                # added below. Only a pre-existing list has an old count to compare.
+                if lst not in had:
+                    continue
+                was, now = had[lst], rec(data[p], find(data[p], lst[1:]))[4]
                 grown.setdefault(p, {})[lst] = now - was
                 added.setdefault(p, []).extend('%s[%d]' % (lst, k) for k in range(was, now))
                 gone.setdefault(p, []).extend('%s[%d]' % (lst, k) for k in range(now, was))
-        for p, paths in written.items():
-            had = set() if p in made else {q for q, _, _ in walk(bytearray(open(files[p], 'rb').read()))}
             allowed.setdefault(p, set()).update(q for q in paths if q in had or p in made)
             for q in (q for q in paths if q not in had and p not in made and
                       not any(q.startswith(lst + '[') for lst in lists.get(p, ()))):
@@ -3297,7 +3300,9 @@ def main():
             source = bufs[q] if q in bufs else bytearray(open(files[q], 'rb').read())
             value = subtree(source, find(source, e['copy_of']['path']))
         else:
-            value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
+            value = e['value']
+            if e.get('vectors') or e.get('indexed'):
+                value = as_table(value, vectors=e.get('vectors', False))
         for p in e['files']:
             add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''

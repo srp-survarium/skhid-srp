@@ -41,14 +41,17 @@ handler = "on_loaded"
 [[hook]]
 site = "attachments.draw"
 handler = "on_draw"
+order = 0
 
 [[hook]]
 site = "attachments.culled"
 handler = "on_culled"
+order = 0
 
 [[hook]]
 site = "attachments.hidden"
 handler = "on_hidden"
+order = 0
 
 [[hook]]
 site = "attachments.hands"
@@ -97,6 +100,7 @@ handler = "on_view_end"
 [[hook]]
 site = "weapon_view.foreground"
 handler = "on_foreground"
+order = 0
 
 # patch 206's second sight in the first person (attachments/sights.rs): the eye
 # record blended between the two eyes, before patch 172 poses it (order 1)

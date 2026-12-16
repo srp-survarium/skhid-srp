@@ -240,6 +240,7 @@ package survarium.player
          drop_upgrade_item:[0,1],
          relocate_upgrade_item:[0,1],
          srp_set_upgrade_value:[0,1],
+         srp_set_reticle:[0],
          srp_switch_form:[0],
          srp_rename_item:[0],
          start_decal_edit:[0,1],

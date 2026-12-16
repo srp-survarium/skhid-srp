@@ -230,6 +230,9 @@ pub struct Account {
     /// The real server's: the end of the last offline match whose rewards it took
     /// ([`super::offline::take`]); none before the first.
     pub offline_cutoff: Option<super::offline::UnixTime>,
+    /// The reticle it chose for each of its scope items (`reticle-choice.md`): none until it
+    /// chooses one in the lobby.
+    pub reticles: super::reticles::ScopeReticles,
 }
 
 /// The pockets of a kit's `slots` ([`POCKET_SLOTS`]) holding an item type
@@ -369,6 +372,7 @@ impl Account {
             item_names: Default::default(),
             loadout_names: Default::default(),
             offline_cutoff: None,
+            reticles: Default::default(),
         };
         for worn in &loadout.items {
             let Some(entry) = dictionary.item(worn.dict_id) else {
@@ -691,6 +695,8 @@ impl Account {
         // An upgrade whose cosmetic is gone (sold) is no upgrade, and the
         // kits wearing the item it was on show another one.
         let stripped = super::items_rules::drop_gone_upgrades(&mut self.inventory);
+        // A scope item that is gone takes its reticle with it.
+        self.reticles.keep_owned(&self.inventory);
         let mut any = false;
         for index in 0..self.kits.len() {
             let mut slots = self.kits[index].slots;

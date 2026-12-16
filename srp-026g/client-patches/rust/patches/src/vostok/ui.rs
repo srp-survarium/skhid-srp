@@ -499,20 +499,87 @@ impl Movie<'_> {
     }
 }
 
+/// A GFx value's type of an AS3 Object and of an Array (Scaleform::GFx::Value's VT_Object,
+/// VT_Array), without the managed bit.
+pub(super) const GFX_OBJECT: u32 = 8;
+pub(super) const GFX_ARRAY: u32 = 9;
+
+/// `value`'s object interface when it is the AS3 one (its vtable 0x8FC288): the only interface
+/// whose slots these calls name.
+///
+/// # Safety
+/// `value` is a live GFx value.
+unsafe fn as3_interface(value: raw::GfxValue) -> Option<raw::GfxObjectInterface> {
+    // SAFETY: the caller's live value; the interface's vtable only read.
+    unsafe {
+        let interface = value.interface()?;
+        (*interface.vtable() == raw::image::AS3_OBJECT_INTERFACE).then_some(interface)
+    }
+}
+
+/// `object`'s member `name` is `value` (SetMember of the AS3 object interface, 0x7C6A20); false
+/// when `object` is no AS3 movie's value (nothing set) or the movie refused.
+///
+/// # Safety
+/// `object` and `value` are live GFx values of a movie on the hook's thread.
+pub(super) unsafe fn set_value_member(object: raw::GfxValue, name: &CStr, value: raw::GfxValue) -> bool {
+    // SAFETY: the caller's live values; the interface is the AS3 one, whose SetMember 0x7C6A20
+    // is that slot; the name a C string.
+    unsafe {
+        let Some(interface) = as3_interface(object) else { return false };
+        let display = u32::from(*object.kind() & 0x8F == 0x0A);
+        raw::engine_gfx_set_member(Some(interface), object.object(), name.as_ptr().cast(), Some(value), display) != 0
+    }
+}
+
+/// `array`'s element `index` is `value` (SetElement of the AS3 object interface, 0x798340; the
+/// array grows to it); false when `array` is no AS3 array.
+///
+/// # Safety
+/// `array` and `value` are live GFx values of a movie on the hook's thread.
+pub(super) unsafe fn set_element(array: raw::GfxValue, index: u32, value: raw::GfxValue) -> bool {
+    // SAFETY: the caller's live values; the interface is the AS3 one, whose SetElement 0x798340
+    // is its slot +34h; an array's own data its +8.
+    unsafe {
+        let Some(interface) = as3_interface(array) else { return false };
+        if *array.kind() & 0x3F != GFX_ARRAY {
+            return false;
+        }
+        raw::engine_gfx_set_element(Some(interface), array.object(), index, Some(value)) != 0
+    }
+}
+
+/// `room` holds the unmanaged string `text` (the movie copies it where it is set).
+///
+/// # Safety
+/// `text` outlives every use of the value.
+pub(super) unsafe fn string_value(room: &mut raw::GfxValueStorage, text: &CStr) -> raw::GfxValue {
+    let value = room.handle();
+    // SAFETY: our own room; the text the caller's.
+    unsafe {
+        *value.kind() = GFX_STRING;
+        value.set_text(text.as_ptr().cast::<u8>().cast_mut());
+    }
+    value
+}
+
 /// A GFx type's own bits (`kind & 8Fh`, Scaleform::GFx::Value's ValueType; the AS3 object
 /// interface's release switches on them, 0x78E617): an array, a display object.
 const GFX_TYPE: u32 = 0x8F;
-const GFX_ARRAY: u32 = 9;
 const GFX_DISPLAY_OBJECT: u32 = 0x0A;
 
 /// A GFx value an AS3 movie gave us (GetVariable, GetElement): an object it keeps a reference
 /// to for us, given back when this is dropped, so none outlives the hook that asked for it.
-struct Held<'m> {
+pub(super) struct Held<'m> {
     room: raw::GfxValueStorage,
     movie: PhantomData<&'m Thread>,
 }
 
 impl<'m> Held<'m> {
+    pub(super) fn value(&mut self) -> raw::GfxValue {
+        self.room.handle()
+    }
+
     fn empty() -> Held<'m> {
         Held { room: raw::GfxValueStorage::zeroed(), movie: PhantomData }
     }
@@ -743,5 +810,23 @@ impl<'t> GameWorldUi<'t> {
             this: unsafe { first.at(usize::from(id)) },
             thread: PhantomData,
         })
+    }
+}
+
+impl<'t> Movie<'t> {
+    /// An AS3 object or array owned by this movie. Held releases the reference
+    /// on every exit, including a failed construction or member assignment.
+    pub(super) fn make(&self, kind: u32) -> Option<Held<'t>> {
+        let mut held = Held::empty();
+        let value = held.room.handle();
+        // SAFETY: the live movie writes its result into our own empty value.
+        unsafe {
+            match kind {
+                GFX_OBJECT => raw::engine_movie_create_object(Some(self.this), Some(value), core::ptr::null(), None, 0),
+                GFX_ARRAY => raw::engine_movie_create_array(Some(self.this), Some(value)),
+                _ => return None,
+            }
+        }
+        (held.kind() == kind && held.as3().is_some()).then_some(held)
     }
 }

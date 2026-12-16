@@ -486,6 +486,34 @@ unsafe fn mirror(character: raw::LobbyCharacter, profile: raw::PlayerProfile, ki
     Ok(())
 }
 
+/// After the dress hook, the weapon in the local character's hands and
+/// its item in the shown kit. Squad characters leave this selection alone.
+/// A cached player may have been created for another copy of the same
+/// weapon, so its original profile is not the source of the item IDs.
+pub fn shown_weapon(ctx: &Context<'_>) -> Option<Option<(super::attachments::WeaponId, Worn)>> {
+    // SAFETY: the live character argument at the start of its update,
+    // with the same ownership check as frame().
+    let (_, character) = unsafe {
+        own_character(raw::site::lobby_dress_frame::frame(ctx).and_then(|frame| frame.character()))?
+    };
+    let shown = || {
+        // SAFETY: on the lobby thread the character owns its displayed
+        // profile, kit and player. Only compare the held object's identity.
+        unsafe {
+            if *character.workbench() != 0 {
+                return None;
+            }
+            let weapon = character.player()?.held_item()?.weapon();
+            let copy = character.copies().at(usize::from(*character.shown() % 3));
+            let kit = Kit::of(u32::from(*character.kit()))?;
+            let worn = target_of(copy, kit, 0)?.worn;
+            let item = worn[ARMOUR].or(worn[ARMOUR + 1])?;
+            Some((super::attachments::WeaponId::of(weapon), item))
+        }
+    };
+    Some(shown())
+}
+
 /// A frame of the lobby's own character, at `lobby_dress.frame`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Frame {

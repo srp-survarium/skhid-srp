@@ -1,0 +1,105 @@
+# Patch 396: a collimator's
+# reticle chosen per scope item (reticle/; docs/notes/reticle-choice.md, "The build's contract").
+# The table (reticle/table.rs): srp's A9 taken at the lobby's dispatcher before its jump table,
+# srp_set_reticle at the lobby movie's every call, each scope item's srp_reticle as the lobby
+# gives the movie its inventory.
+name = "reticle"
+patch = 396
+
+# Hold bindings take priority. Read only the binder's five reticle actions.
+[[hook]]
+site = "hold_keys.key"
+handler = "on_key"
+order = 1
+
+# Neither a new life nor a kit change closes a match.
+[[hook]]
+site = "match_recovery.close"
+handler = "on_match_close"
+order = 12
+
+[[hook]]
+site = "lobby_menu.activated"
+handler = "on_return"
+order = 10
+
+[[hook]]
+site = "lobby_client.dispatch"
+handler = "on_lobby_message"
+
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = 6
+
+[[hook]]
+site = "lobby_menu.inventory_item"
+handler = "on_inventory_item"
+
+# The drawing (reticle/draw.rs; the game's side vostok/reticle.rs): the chosen pattern's model in
+# the scene exactly while the optic's aimed model is, at its `aim` place, in the chosen colour
+# and brightness. After patch 161's draw, which put the second sight's aimed model in place.
+[[hook]]
+site = "attachments.draw"
+handler = "on_draw"
+order = 1
+
+[[hook]]
+site = "attachments.hidden"
+handler = "on_hidden"
+order = 1
+
+[[hook]]
+site = "attachments.culled"
+handler = "on_culled"
+order = 1
+
+[[hook]]
+site = "attachments.release"
+handler = "on_release"
+order = 2
+
+# a pattern's query, on the game's thread
+[[hook]]
+site = "game.tick"
+handler = "on_tick"
+order = 14
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_second"
+
+# After the lobby dress and idle hooks have selected the displayed player.
+[[hook]]
+site = "lobby_dress.frame"
+handler = "on_character"
+order = 6
+
+# The editor owns the stage only while this lobby is visible.
+[[hook]]
+site = "resources.query_done"
+handler = "on_body"
+
+[[hook]]
+site = "lobby_menu.deactivate"
+handler = "on_close"
+order = 3
+
+[[hook]]
+site = "game.clear_resources"
+handler = "on_shutdown"
+order = 4
+
+# Read the installed copies after movement and publish only changed marks.
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 12
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_other"

@@ -47,6 +47,9 @@ class Game:
             u.mem_write(base.IMAGE_BASE + rva, bytes(data[raw:raw + min(size, vs or size)]))
         u.mem_map(HEAP, 0xA0000)
         u.mem_map(STACK, 0x10000)
+        # The unbound Use placeholder consults the Rust hold map on this thread.
+        self.word(0x870118, STACK + 0xF000)
+        u.mem_write(STACK + 0xF000, bytes.fromhex("b8 01 00 00 00 c3"))
         self.text = STRINGS
         section = bytes(u.mem_read(SECTION, 64)).split(b"\0")[0]
         assert section, "no dictionary name at 0x9FC84C"

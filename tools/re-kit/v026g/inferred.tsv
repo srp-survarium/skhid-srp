@@ -4215,3 +4215,7 @@ va	status	ref_021d	name
 0x003c9670	inferred-high		vostok::render::shader_macros::add_bool_macro [descriptive]
 0x003c9730	inferred-high		vostok::render::shader_macros::add_vertex_input_type_macro [descriptive]
 0x003c97d0	inferred-high		vostok::render::shader_macros::add_number_macro [descriptive]
+0x00157fe0	inferred-medium		vostok::render::appended_material::appended_material [descriptive]
+0x001592e0	inferred-medium		vostok::render::appended_material::set_parameter [descriptive]
+0x00159350	inferred-medium		vostok::render::appended_material::apply_parameters [descriptive]
+0x00159ad0	inferred-medium		vostok::render::appended_material::apply_parameter [descriptive]
