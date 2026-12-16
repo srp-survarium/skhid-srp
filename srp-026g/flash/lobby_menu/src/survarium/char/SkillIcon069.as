@@ -129,8 +129,12 @@ package survarium.char
          }
          if(images[skill] == null) images[skill] = new type() as BitmapData;
          image.bitmapData = images[skill];
-         // Same 34-unit box as the renderer's scale calculation, with original aspect ratio.
-         image.width = image.height = 34;
+         // Coil II uses the inventory cell with its transparent side margins.
+         // Keep its aspect ratio and restore the square box when recycling.
+         image.height = skill == 535 ? 23 : 34;
+         image.width = skill == 535 ? image.height * image.bitmapData.width / image.bitmapData.height : 34;
+         image.x = -image.width / 2;
+         image.y = -image.height / 2;
          return true;
       }
    }
