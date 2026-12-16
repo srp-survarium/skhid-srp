@@ -13,12 +13,14 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 RELEASE = HERE.parents[2] / 'release'
-sys.path[:0] = [str(HERE.parent / 'battery-hit'), str(RELEASE)]
+sys.path[:0] = [str(HERE), str(HERE.parent / 'battery-hit'), str(RELEASE)]
 import clips
+import contact
 import config_compact
 import content_edit as ce
 
 RIG = Path('animations/skeletons/scavengers_01.skeleton')
+GLOVE = Path('models/character/human/scavengers/scavengers_03_hand.skinned_model')
 ROOT = Path('animations/single/weapons')
 DONOR = ROOT / 'base/player/3rd_view/lobby'
 MODELS = 'models/weapons/remodel_069/*/*.skinned_model/render/export_properties'
@@ -48,8 +50,8 @@ PISTOL = [
     ('loby_2', 2, Order.OLD_FIRST), ('loby_4', 3, Order.NEW_FIRST),
 ]
 # Local rotations when the game releases its finger corrector.
-INDEX = {'RightIndex1': (.06, -.224, -.12), 'RightIndex2': (0, 0, .10),
-         'RightIndex3': (0, 0, .08)}
+INDEX = {'RightIndex1': (.06, -.224, -.22), 'RightIndex2': (0, 0, .34),
+         'RightIndex3': (0, 0, .32)}
 
 
 def slots():
@@ -148,7 +150,9 @@ def mix_track(bone, axis, old, new, group, order):
 def mix_events(old, new, group, order):
     defaults = {'left_hand_ik': 10 if group == 'rifle' else 0, 'right_hand_ik': 10,
                 'left_hand_corrector': 8 if group == 'rifle' else 0, 'right_hand_corrector': 8}
-    changes = {name: {0: value} for name, value in defaults.items()}
+    # At zero the cyclic event iterator can wrap the channel back to
+    # the clip end before it has visited any of the later knots.
+    changes = {name: {1: value} for name, value in defaults.items()}
     at = 0
     for part in order.value:
         motion = old if part == 'old' else new
@@ -159,7 +163,7 @@ def mix_events(old, new, group, order):
         for event in motion.events:
             name = event['name']
             for t, value in zip(event['knots'], event['domains']):
-                changes[name][at + t] = value
+                changes[name][max(1, at + t)] = value
             # A release at the tail of a source must not leak into the next pose.
             changes[name][at + motion.end] = defaults[name]
         at += motion.end + (BLEND if part == 'new' else 0)
@@ -178,7 +182,7 @@ def knuckle_angles(basis):
     axis = np.array([.15, -.26, 1.])
     x, y, z = (axis / np.linalg.norm(axis)) @ basis.T
     # Constrain the spread for steep wrist angles.
-    return (.06, np.clip(math.asin(z), -.46, .25), np.clip(math.atan2(-y, x), -.36, .21))
+    return (.06, np.clip(math.asin(z), -.46, .25), np.clip(math.atan2(-y, x), -.36, .21) - .10)
 
 
 def moving_index(motion, parents):
@@ -256,24 +260,25 @@ def locators(buf):
     return table
 
 
-def index_pose(hand, knuckle):
-    # The model stores absolute transforms. The corrector derives parent-
-    # relative transforms, so rotate positions as well, keeping the lengths
-    # of the RightIndex2 and RightIndex3 offsets in the character rig.
-    basis = clips.rotation(hand['rotation'])
-    pos = np.array(knuckle['position'])
-    first = knuckle_angles(basis)
-    result = {}
-    for name, angle, length in [('RightIndex1', first, .0395365),
-                                ('RightIndex2', INDEX['RightIndex2'], .0296522),
-                                ('RightIndex3', INDEX['RightIndex3'], 0)]:
-        basis = clips.rotation(angle) @ basis
-        result[name] = dict(rotation=clips.euler(basis), position=pos.tolist())
-        pos -= length * basis[0]
-    return result
+def index_pose(folder, glove, hand, knuckle):
+    wrist = clips.rotation(hand['rotation'])
+    base = np.array(knuckle['position'])
+    x, y, z = knuckle_angles(wrist)
+
+    def pose(lift, flex):
+        first = clips.rotation((x, y - lift, z + flex)) @ wrist
+        second = clips.rotation((0, 0, .41 + .30 * flex)) @ first
+        third = clips.rotation((0, 0, .37 + .15 * flex)) @ second
+        b = base - .0395365 * first[0]
+        c = b - .0296522 * second[0]
+        return [(base, first), (b, second), (c, third)]
+
+    joints = contact.fit(contact.surface(folder, clips.rotation), glove, pose)
+    return {name: dict(rotation=clips.euler(r), position=p.tolist())
+            for name, (p, r) in zip(INDEX, joints)}
 
 
-def model(path, original):
+def model(path, original, folder, glove):
     buf = bytearray(original)
     table = locators(buf)
     # The lookup at 0x390560 selects a whole set by its wrist. Supplying
@@ -282,7 +287,7 @@ def model(path, original):
                                for i in range(1, 4)]
     suffix = '_lobby' if 'RightHand_lobby' in table else '_idle'
     pose = {name: table[name + suffix] for name in fingers}
-    index = index_pose(pose['RightHand'], pose['RightIndex1'])
+    index = index_pose(folder, glove, pose['RightHand'], pose['RightIndex1'])
     if suffix == '_idle':
         for name in fingers:
             dest = name + '_lobby'
@@ -306,6 +311,7 @@ def build(base, donor, modules):
         old = read(base / path)
         new = read(donor / DONOR / f'lobby_{group}_{number:02}.b-spline', donor=True) if number else None
         yield path, (base / path).read_bytes(), preview(old, new, group, order, parents)
+    glove = contact.glove(base / GLOVE, clips.rotation, INDEX)
     files = modules / 'files'
     models = sorted(files.glob(MODELS))
     if not models:
@@ -313,7 +319,7 @@ def build(base, donor, modules):
     for file in models:
         path = file.relative_to(files)
         data = file.read_bytes()
-        yield path, data, model(path, data)
+        yield path, data, model(path, data, file.parent.parent, glove)
 
 
 def pack(base, donor, modules, out):
@@ -325,7 +331,7 @@ def pack(base, donor, modules, out):
         dest.write_bytes(after)
         operations.append(dict(op='replace_file', path=str(path), base_sha256=digest(before)))
         outputs.update(f'{digest(after)}  {path}\n'.encode())
-    manifest = dict(format_version=1, id='lobby-idles-069', version='1', target_build='0.26g',
+    manifest = dict(format_version=1, id='lobby-idles-069', version='2', target_build='0.26g',
                     description='Mixed 0.26g and 0.69d lobby previews and relaxed right index poses.',
                     requires=['weapon-modules'], operations=operations,
                     notes=['SHA-256 of sha256sum lines in operation order ' + outputs.hexdigest()])
@@ -343,6 +349,8 @@ def main():
     args = parser.parse_args()
     if args.paths:
         print(RIG)
+        print(GLOVE / 'render/bind_pose')
+        print(GLOVE / 'render/scavengers_03_hand_s/converted_model')
         for folder, slot, *_ in slots():
             path = stock(folder, slot)
             print(path)

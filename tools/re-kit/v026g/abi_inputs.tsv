@@ -8478,3 +8478,8 @@ va	name	location	role	basis
 0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	CL	first view flag (0x3906F2)	observed
 0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	entry ESP+4	table of locator name formats, five pointers per view (0x3906F1)	observed
 0x00390560	vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]	entry ESP+8	set index within the view (0x3906E8)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	EAX	interval with resource at +0 and start seconds at +0Ch (0x3B4416..3B447E)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+4	animation node, +50h tested for wrapping at 0x3B46B6	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+8, entry ESP+0xC	current and limiting interval times in seconds (0x3B4404..3B440D)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x10, entry ESP+0x14, entry ESP+0x18	out event flags (u16), channel mask (u8) and domain (u8)	observed
+0x003b4400	vostok::animation::mixing::n_ary_tree_animation_event_iterator::next_event_in_interval	entry ESP+0x1C	mask of channels already visited at the current time (0x3B458A)	observed

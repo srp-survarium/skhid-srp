@@ -14,6 +14,15 @@ curves at each boundary. The original timing inside each motion stays intact.
 The four copies of `loby_6` share their curves so the lobby can carry a pose
 across a kit change. Each retains its own hand events.
 
+Mixed clips start their hand channels at frame 1 as in 0.69d. At frame 0
+the 0.26g event iterator (0x3B4400, node +50h zero) can wrap a consumed
+knot to the end of the clip before looking at later knots in that channel.
+In the first test pack the left wrist followed the item through the body.
+For example, the iterator skipped straight from 0 to 750 in the first
+rifle slot. With the new timing it visits 1, 78, 79, 374 and 375 before
+the end. The check runs the iterator in Unicorn with the cooked event
+times and checks which channels actually fire.
+
 The right index needs two edits. With the finger corrector off, the character
 uses the clip's joint rotations. In the first two new pistol motions the wrist
 turns during the release, so the first joint follows the changing wrist basis.
@@ -22,6 +31,13 @@ With correction on, event 8 selects the model's lobby locators. The selector at
 436 bodies in weapon-modules@51, 372 need a copy of the complete right-hand
 set under lobby names. The other 64 already have it. Only the three lobby index
 transforms change pose. The match locators stay intact.
+
+The first version used a common direction for every index finger. On
+the RPD the fingertip floated clear of the model. The new fit skins the
+stock scavengers_03 glove and bends the three joints together until the
+pad meets the near surface with about 1 mm of compression. Each body
+gets its own solve. Bone lengths stay fixed. Glove shapes vary, so one
+pose per body is a compromise for thin and padded gloves.
 
 ## Rebuild
 
@@ -55,14 +71,15 @@ manifest also records a digest of every output in operation order.
 ```bash
 python3 -I "$script" --base "$work/base" --donor "$work/donor069/overlay" \
     --modules "$private/content-packs/weapon-modules-51" \
-    --out "$private/content-packs/lobby-idles-069-1"
+    --out "$private/content-packs/lobby-idles-069-2"
 tools/check lobby-idles
 ```
 
 The check rebuilds the pack, checks its manifest hash and evaluates the
 transitions on the scavenger rig. It also checks the event values, shared
 motions, extension of the finger and preservation of the original model
-records. A local test that includes the ten models touched by
+records. It checks contact with the actual skinned vertices of the
+scavengers_03 glove. A local test that includes the ten models touched by
 `sight-alignment-1.json` needs those edits applied over the new model files
 before passing the composed files to `tools/test-patch`. A regular content
 build applies that list after the packs.
