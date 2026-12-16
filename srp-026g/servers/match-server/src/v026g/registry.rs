@@ -18,7 +18,7 @@ use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
 use session::v026g::match_kind::MatchKind;
 use session::v026g::replays::ReplayId;
-use survarium::v026g::arms_race;
+use survarium::v026g::{arms_race, faction_wars};
 use survarium::v026g::keeper;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
@@ -157,6 +157,7 @@ pub enum CreateError {
     StaticInfo(StaticInfoError),
     /// An Arms Race map, and the game data has no ladder to draw (srp refuses such data at start).
     NoLadder,
+    NoFactions,
 }
 
 impl std::fmt::Display for CreateError {
@@ -165,6 +166,7 @@ impl std::fmt::Display for CreateError {
             Self::Roster(players) => write!(f, "a roster of {players}"),
             Self::Map(id) => write!(f, "map id {id} cannot be played"),
             Self::NoLadder => f.write_str("no Arms Race ladder or kit in the game data"),
+            Self::NoFactions => f.write_str("no playable pair of factions in the game data"),
             Self::DuplicateSession(session) => {
                 write!(f, "session {session:#x} has two places")
             }
@@ -238,10 +240,42 @@ pub(crate) struct Formed {
     /// Keeper of the Artifacts' kind, drawn once when the match is made and written into every
     /// kit of every profile, a late joiner's too (`survarium::v026g::keeper`).
     pub keeper: keeper::Kind,
-    /// Arms Race's ladder and kit (`arms-race.md`), drawn once when the match is made: the ladder
-    /// written into the options (entry 11), the kit and the ladder into every profile, a late
-    /// joiner's too. Some exactly on a map of mode 20 ([`race_of`]).
-    pub race: Option<arms_race::Race>,
+    /// A match's equipment draw, kept for all later admissions.
+    pub equipment: Equipment,
+}
+
+#[derive(Clone)]
+pub(crate) enum Equipment {
+    AsPlayed,
+    ArmsRace(Box<arms_race::Race>),
+    FactionWars(faction_wars::Teams),
+}
+
+impl Equipment {
+    pub fn draw(played: Played, level: u16, seed: u32, tier: arms_race::Tier) -> Result<Self, CreateError> {
+        match played.mode() {
+            GameMode::FactionWars => faction_wars::Teams::draw(level, seed)
+                .map(Self::FactionWars)
+                .ok_or(CreateError::NoFactions),
+            GameMode::ArmsRace => race_of(played, seed, tier).map(|race| Self::ArmsRace(Box::new(race))),
+            _ => Ok(Self::AsPlayed),
+        }
+    }
+
+    pub fn ladder(&self) -> Option<arms_race::Ladder> {
+        match self {
+            Self::ArmsRace(race) => Some(*race.ladder()),
+            Self::AsPlayed | Self::FactionWars(_) => None,
+        }
+    }
+
+    pub fn arm(&self, played: Played, profile: &mut MatchProfile) {
+        match self {
+            Self::AsPlayed => played.arm(profile),
+            Self::ArmsRace(race) => arms_race::arm(profile, race),
+            Self::FactionWars(teams) => teams.arm(profile),
+        }
+    }
 }
 
 impl Formed {
@@ -253,18 +287,15 @@ impl Formed {
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
 /// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
-/// [`pool_race_tier`]); none on any other map. `None` as an error: the game data has no race (srp refused such data at start).
-pub(super) fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<Option<arms_race::Race>, CreateError> {
-    if played.mode() != GameMode::ArmsRace {
-        return Ok(None);
-    }
+/// [`pool_race_tier`]).
+fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms_race::Race, CreateError> {
     let mut state = u64::from(seed) | 1;
     let mut below = |n: usize| {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((state >> 33) as usize) % n.max(1)
     };
     let tier = played.race_tier().unwrap_or(pool_tier);
-    arms_race::Race::draw(tier, &mut below).map(Some).ok_or(CreateError::NoLadder)
+    arms_race::Race::draw(tier, &mut below).ok_or(CreateError::NoLadder)
 }
 
 /// The tier a pool's mode-20 match draws (only a local test's `SRP_MATCH_MODES=20` plays one; a
@@ -659,18 +690,15 @@ impl MatchRegistry {
             .map(|player| (!player.driven).then_some(player.session_id))
             .collect();
         let keeper = keeper::draw(random());
-        let race = race_of(played, random(), self.pool_race_tier)?;
-        let ladder = race.map(|race| *race.ladder());
+        let equipment = Equipment::draw(played, setup.match_level, random(), self.pool_race_tier)?;
+        let ladder = equipment.ladder();
         let options = MatchOptions {
             players: setup
                 .players
                 .into_iter()
                 .map(|player| {
                     let mut profile = player.profile;
-                    played.arm(&mut profile);
-                    if let Some(race) = &race {
-                        arms_race::arm(&mut profile, race);
-                    }
+                    equipment.arm(played, &mut profile);
                     keeper::give(&mut profile, keeper);
                     profile
                 })
@@ -715,7 +743,7 @@ impl MatchRegistry {
                 kind: setup.kind,
                 room_minimum: setup.room_minimum,
                 keeper,
-                race,
+                equipment,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -834,10 +862,7 @@ impl MatchRegistry {
         }
         next.profiles.extend(players.iter().map(|player| {
             let mut profile = player.profile.clone();
-            next.played.arm(&mut profile);
-            if let Some(race) = &next.race {
-                arms_race::arm(&mut profile, race);
-            }
+            next.equipment.arm(next.played, &mut profile);
             gift(&mut profile, next.keeper);
             profile
         }));
@@ -849,7 +874,7 @@ impl MatchRegistry {
                 match_level: next.match_level,
                 score_weights: next.score_weights,
                 privacy: privacy(next.kind),
-                ladder: next.race.map(|race| *race.ladder()),
+                ladder: next.equipment.ladder(),
                 start: next.start(),
             },
             Dictionary::shared(),

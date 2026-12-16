@@ -167,7 +167,8 @@ impl GameData {
         with_pocket_units(&mut data.files);
         with_removed_kinds(&mut data.files);
         with_test_rolls(&mut data.files);
-        with_blackout_maps(&mut data.files);
+        with_variant_maps(&mut data.files, BLACKOUT_EDITS);
+        with_variant_maps(&mut data.files, FACTION_WARS_EDITS);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
         with_faces(&mut data.files);
@@ -329,7 +330,19 @@ pub const TEST_SETS: &str = "key\tvalue\n\
     ozk_18kb/pieces[3]\tren_legs_5\n\
     ozk_18kb/pieces[4]\tren_gloves_5\n\
     ozk_18kb/pieces[5]\tren_boots_5\n\
-    ozk_18kb/bonus[0]\t1170\n";
+    ozk_18kb/bonus[0]\t1170\n\
+    survivor/name\tst_scav_torso_4_name\n\
+    survivor/pieces[0]\tscav_torso_4\n\
+    survivor/pieces[1]\tscav_legs_4\n\
+    thug/name\tst_bm_torso_2_name\n\
+    thug/pieces[0]\tbm_torso_2\n\
+    thug/pieces[1]\tbm_legs_2\n\
+    scout/name\tst_ren_torso_3_name\n\
+    scout/pieces[0]\tren_torso_3\n\
+    scout/pieces[1]\tren_legs_3\n\
+    explorer/name\tst_edge_torso_3_name\n\
+    explorer/pieces[0]\tedge_torso_3\n\
+    explorer/pieces[1]\tedge_legs_3\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and
@@ -348,10 +361,8 @@ const SHOP_TABLE: &str = include_str!("../../../../scripts/content-edit/shop.tsv
 /// its own battery configs.
 const BLACKOUT_EDITS: &str = include_str!("../../../../scripts/content-edit/blackout-mode-1.json");
 
-/// `files` with [`BLACKOUT_EDITS`]: for each `maps_dict` entry it appends
-/// whose battery config `files` has, a copy of that config at the entry's
-/// name, with the list's strings replaced and its values added, and the
-/// entry.
+const FACTION_WARS_EDITS: &str = include_str!("../../../../scripts/content-edit/faction-wars-maps-1.json");
+
 /// What a match of the test data checks (`resources_db::checked`): every
 /// project its `client_project` as the data has it, and a `startup.cfg` of
 /// the tests' own; the test archive has no vegetation.
@@ -369,7 +380,9 @@ fn with_checks(data: &mut GameData) {
     data.checked = checked;
 }
 
-fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
+/// Apply each variant to the maps the test archive has, following its
+/// copy sources, string replacements and added keys.
+fn with_variant_maps(files: &mut BTreeMap<String, Vec<u8>>, source: &str) {
     fn text(value: &serde_json::Value) -> String {
         value.as_str().expect("a text").to_owned()
     }
@@ -397,7 +410,7 @@ fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
         }
     }
     let edits: serde_json::Value =
-        serde_json::from_str(BLACKOUT_EDITS).expect("the edit list reads");
+        serde_json::from_str(source).expect("the edit list reads");
     let replaced: Vec<(String, String)> = list(&edits, "replace_string")
         .iter()
         .map(|each| (text(&each["from"]), text(&each["to"])))
@@ -418,8 +431,16 @@ fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
     };
     for entry in list(&edits, "append_entry") {
         let name = text(&entry["value"]["cfg_mode_name"]);
-        let base = name.trim_start_matches("blackout/");
-        let Some(bytes) = files.get(&format!("{}{base}", super::maps::GAME_MODES_DIR)) else {
+        let target = format!("{}{name}", super::maps::GAME_MODES_DIR);
+        let base = list(&edits, "copy")
+            .iter()
+            .find_map(|op| {
+                let from = op["files"].as_str()?;
+                let suffix = from.strip_prefix(op["from"].as_str()?)?;
+                (format!("{}{suffix}", op["to"].as_str()?) == target).then_some(from)
+            })
+            .expect("a copy for each variant");
+        let Some(bytes) = files.get(base) else {
             continue;
         };
         let mut config = ConfigValue::parse(bytes).expect("a battery config");
@@ -436,7 +457,7 @@ fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
             entries.push((key.clone(), ConfigValue::String(value.clone())));
         }
         let config = config.to_bytes().expect("a config");
-        files.insert(format!("{}{name}", super::maps::GAME_MODES_DIR), config);
+        files.insert(target, config);
         let id = entry["value"]["id"].as_i64().expect("an id");
         maps.push(ConfigValue::Named(vec![
             ("cfg_mode_name".into(), ConfigValue::String(name)),
@@ -1232,6 +1253,7 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     super::racket::check(data)?;
     super::cowboy::check(data)?;
     super::roulette::check(data)?;
+    super::faction_wars::check(data)?;
     super::pistols::check(data)?;
     super::arms_race::check(data)?;
     super::weapons::check(data)?;

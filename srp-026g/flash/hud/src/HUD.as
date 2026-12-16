@@ -788,13 +788,15 @@ package
          this._modeNotice.tell(shown);
       }
 
-      public function force_interface_hidden(forced:Boolean) : void
+      public function force_interface_hidden(forced:Boolean, factionWars:Boolean = false) : void
       {
          this._forcedView.forced = forced;
          this.showScores();
          this.setInterfaceHidden(forced);
+         this.minimap.factionWars = this.tabMinimap.factionWars = factionWars;
+         this._modeNotice.cancel(factionWars ? "blackout" : "faction_wars");
          if(forced)
-            this._modeNotice.begin("blackout");
+            this._modeNotice.begin(factionWars ? "faction_wars" : "blackout");
          else
             this._modeNotice.cancel("blackout");
          this.followModeNotice();
@@ -910,6 +912,8 @@ package
             }
          }
          this._profilePanel.profileSelector.setupProfiles(value);
+         if(this.minimap.factionWars)
+            this.set_pregame(this._pregameText);
       }
       
       public function fill_player_profile_items(value:Object) : void
@@ -1721,8 +1725,15 @@ package
       public function set_pregame(value:String) : void
       {
          this._pregameText = value;
-         ModeIntroText.pregame(this.pregameInfo.contextText,
-            null,value);
+         // Announce our own faction with the countdown, including after
+         // the introductory matches. No label follows a player in the world.
+         var side:String = this.minimap && this.minimap.factionWars ? this._profilePanel.profileSelector.faction : null;
+         if(side && value)
+         {
+            this.pregameInfo.contextText.multiline = true;
+            value = side + "\n" + value;
+         }
+         ModeIntroText.pregame(this.pregameInfo.contextText,null,value);
          if(this.pregameInfo.contextText.width > 400)
          {
             this.pregameInfo.contextText.x = 0;

@@ -1,5 +1,7 @@
 # Blackout
 
+[Faction Wars](faction-wars.md) is a separate choice with supplied faction equipment and hidden teammate markers.
+
 The owner (2026-10-24): "make a game with all ui disabled and players having color bands to
 distinguish teams… this is the new battery mode". The owner's changes of 2026-10-25 and
 2026-10-26 are in. Since 2026-10-28 it is a normal mode, with no server feature toggle.

@@ -10,6 +10,7 @@ package survarium.rooms
     import flash.geom.Matrix;
     import flash.text.TextField;
     import flash.utils.getTimer;
+    import survarium.constants.GameMode;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
     import survarium.constants.RoomKind;
@@ -557,7 +558,10 @@ package survarium.rooms
                 return cell;
 
             var mode:int = card.mode != 0 ? card.mode : entry.mode;
-            var label:TextField = look.text(cell, win.modeName(mode).toUpperCase(), 16, grid ? 10 : 13,
+            // The public grid shares this line with the vote count and selection mark.
+            var title:String = grid && mode == GameMode.FACTION_WARS ?
+                win.say("st_srp_mode_faction_wars_short") : win.modeName(mode);
+            var label:TextField = look.text(cell, title.toUpperCase(), 16, grid ? 10 : 13,
                 modeWidth, 13, 0xFFFFFF);
             label.y += RoomsLook.fitSize(label, CARD_MODE_SMALLEST) / 2;
             var tag:Shape = new Shape();

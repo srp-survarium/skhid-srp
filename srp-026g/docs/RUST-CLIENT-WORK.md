@@ -3,6 +3,37 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Protective device: Faction Wars
+
+Implemented on `feat/faction-wars` over `4b4dfa53e2`.
+[Mode 21](notes/faction-wars.md) keeps Blackout's rules and supplies three
+class- and level-matched kits per faction. The draw stays with the match.
+The countdown and kit tabs name the player's faction. Match and replay
+options select the stricter marker policy with tag 2, value 2. Saved
+worlds and simulation are unchanged.
+
+`cargo:survarium` passed with 631 library tests and 18 ignored.
+The separate `all_live_pairings` test passed on revision 98 server data
+SHA-256 `25f0e52e617aa7a4bb0c9f855781602e9f1d8c739cf6644812f3fef5a9d67a51`.
+It checked both directions of 12 low, 3 middle and 5 high uniform pairings.
+A matched pistol kit fills a missing third slot for the low-band Army
+and Fringe draw. The live test checks that AKM and SKS appear opposite
+each other. [Kit tables](notes/faction-wars-kits.md) record the draw.
+That data predates the new maps. The test archive exercised 24 map variants.
+The full match test run was stopped for thread load. A two-thread run of
+the registry unit and bot objective modules passed all 19 tests, including
+the late-join group. The 185 validator tests, `cargo:web-server`,
+`content-edit`, `patches-crate`, `blackout-native` and `blackout-ui` passed.
+The `ffa-ui` check passed after shortening the mode name on grid cards.
+Ruffle checked the selected card at 1280×720 and 1920×1080 across all
+12 languages.
+
+The session test run still lacks modification 1374. Three lobby preset
+tests expect level 5. The localization audit flags the existing
+`st_srp_form_` prefix in InventoryList. Strict Clippy reports existing
+findings in hit_report, rewards tests, the room list and bots.
+No combined content build, playtest, deployment or release.
+
 ## 2026-12-16 — AK-74 stock and attachment scrolling
 
 The [sixteen AK-74 models](notes/weapons-stk2.md) accept an independent

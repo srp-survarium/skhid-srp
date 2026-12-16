@@ -3841,6 +3841,15 @@ fn a_blackout_match_pays_its_points_twice() {
     assert_eq!(columns(&twice.full, 2), (2.0, 165, 245, 0));
     assert_eq!((once.reward.experience, once.reward.money), (132, 167));
     assert_eq!((twice.reward.experience, twice.reward.money), (265, 335));
+
+    blackout.mode = GameMode::FactionWars;
+    let wars = Results::new()
+        .settle(&blackout, &accounts(&players), &terms(), &mut Rng::new(1))
+        .unwrap();
+    let reward = &wars.players[0].reward;
+    assert_eq!((reward.score, reward.experience, reward.money), (70, 265, 335));
+    assert!(reward.supplies_used.is_empty());
+    assert!(Shared::of(&blackout, &terms()).kit_items(&Account::new("Alice"), 0).is_empty());
 }
 
 #[test]

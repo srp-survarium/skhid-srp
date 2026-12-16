@@ -156,6 +156,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::Batteries) => "protective-device",
         LobbyMode::Plain(GameMode::TimedBatteries) => "chargers",
         LobbyMode::Plain(GameMode::Blackout) => "blackout",
+        LobbyMode::Plain(GameMode::FactionWars) => "faction-wars",
         LobbyMode::Plain(GameMode::TeamDeathmatch) => "team-deathmatch",
         LobbyMode::Plain(GameMode::Research) => "research",
         LobbyMode::Plain(GameMode::FreeForAll) => "free-for-all",
@@ -179,10 +180,11 @@ const PLAIN_VERSION: &str = "plain";
 /// kinds, then the rest. Catch the Artifact is a free-for-all's version
 /// ([`versions`]: the owner, 2026-12-02, "it should be ffa: catch the
 /// battery").
-const MODES: [GameMode; 8] = [
+const MODES: [GameMode; 9] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
     GameMode::Blackout,
+    GameMode::FactionWars,
     GameMode::TeamDeathmatch,
     GameMode::Research,
     GameMode::FreeForAll,
@@ -268,10 +270,14 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             lang.tf("Time limit {0}: more batteries wins.", &[("0", &time)]),
             respawn_line,
         ],
-        GameMode::Blackout => vec![
+        GameMode::Blackout | GameMode::FactionWars => vec![
             lang.t("Protective device rules: batteries, no chargers."),
             lang.t("No interface: no ammo, health, crosshair or minimap."),
-            lang.t("Teammates' markers stay; enemies have none."),
+            if mode == GameMode::FactionWars {
+                lang.t("Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.")
+            } else {
+                lang.t("Teammates' markers stay; enemies have none.")
+            },
             lang.t("Hold Tab for ammo, body state, the clock and the team list."),
             lang.tf("First to {0} batteries wins.", &[("0", &batteries)]),
             lang.tf("Time limit {0}: more batteries wins.", &[("0", &time)]),

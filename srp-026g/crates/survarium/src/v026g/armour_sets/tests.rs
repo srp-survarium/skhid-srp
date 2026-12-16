@@ -362,7 +362,7 @@ fn a_table_that_is_no_set_is_refused() {
 #[test]
 fn a_table_of_other_keys_is_refused_naming_them() {
     let parse = |table: &str| SetsTable::parse(&key_value_config(table)).map(|table| table.sets);
-    assert_eq!(parse(TEST_SETS).map(|sets| sets.len()), Ok(3));
+    assert_eq!(parse(TEST_SETS).map(|sets| sets.len()), Ok(7));
     let without = |row: &str| -> String {
         TEST_SETS
             .lines()
@@ -478,8 +478,13 @@ fn the_lobbys_tables_are_the_sets() {
     assert_eq!(
         sets,
         format!(
-            "set\tpieces\nzubr_um4\t{}\nkeeper\t{keeper}\nozk_18kb\t{ozk}\n",
-            ids(&ZUBR)
+            "set\tpieces\nzubr_um4\t{}\nkeeper\t{keeper}\nozk_18kb\t{ozk}\n\
+             survivor\t{}\nthug\t{}\nscout\t{}\nexplorer\t{}\n",
+            ids(&ZUBR),
+            ids(&["scav_torso_4", "scav_legs_4"]),
+            ids(&["bm_torso_2", "bm_legs_2"]),
+            ids(&["ren_torso_3", "ren_legs_3"]),
+            ids(&["edge_torso_3", "edge_legs_3"])
         )
     );
     let line = |set: &str, id: u32, index: usize| {

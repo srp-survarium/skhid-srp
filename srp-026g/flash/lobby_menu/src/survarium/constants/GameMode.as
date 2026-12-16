@@ -18,6 +18,7 @@ package survarium.constants
       // Blackout ("Protective device: blackout", docs/notes/blackout.md): the lobby's own mode, its
       // matches the plain battery mode with no interface but the players' markers
       public static const BLACKOUT:int = 6;
+      public static const FACTION_WARS:int = 21;
       
       // Free for all: everyone for themselves, most kills wins (docs/notes/ffa.md); 7 is kept for
       // another mode

@@ -108,6 +108,25 @@ package survarium.controls
       protected var _rotable:Boolean = false;
       
       protected var _my_team:int = 1;
+
+      // Until the first local update the usual default team is only a guess.
+      // Faction Wars must not draw allies even on that first frame.
+      private var _teamKnown:Boolean = false;
+      private var _factionWars:Boolean = false;
+
+      public function get factionWars() : Boolean
+      {
+         return this._factionWars;
+      }
+
+      public function set factionWars(value:Boolean) : void
+      {
+         if(this._factionWars == value)
+            return;
+         this._factionWars = value;
+         if(this._data && !this._held)
+            this.setData(this._data);
+      }
       
       protected var _data:Object;
       
@@ -612,6 +631,7 @@ package survarium.controls
          }
          // no players to draw again (frozen, setArtefactHunt) until the next update
          this._data = null;
+         this._teamKnown = false;
          this._objects = new Dictionary(true);
          this._objects_static = new Dictionary(true);
          this._modeObjects = [];
@@ -646,6 +666,12 @@ package survarium.controls
          while(i < l)
          {
             _obj = this._data[i];
+            if(this._factionWars && !Boolean(_obj.is_local_player) && (!this._teamKnown || _obj.team == this._my_team))
+            {
+               // Skipping the update removes an existing icon in clear_objects, name included.
+               i++;
+               continue;
+            }
             tp = this.playerIcon(_obj);
             if(!(this._objects[_obj.player_id] is (this._icons[tp] as Class)))
             {
@@ -909,7 +935,11 @@ package survarium.controls
             this._held.local = [posX,posY,rot,team];
             return;
          }
+         var changed:Boolean = !this._teamKnown || this._my_team != team;
          this._my_team = team;
+         this._teamKnown = team <= 1;
+         if(this._factionWars && changed && this._data)
+            this.setData(this._data);
          if(this._centerPlayer)
          {
             this._px = posX * this._cx;

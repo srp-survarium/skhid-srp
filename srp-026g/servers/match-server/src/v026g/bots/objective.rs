@@ -616,6 +616,7 @@ mod tests {
             (G::FreeForAll, None, false),
             (G::FreezeTag, None, false),
             (G::Blackout, Some(Mode::Batteries), true),
+            (G::FactionWars, Some(Mode::Batteries), true),
             (G::ArtefactHunt, None, false),
             (G::CatchTheBattery, None, false),
             (G::ArmsRace, None, false),

@@ -429,6 +429,7 @@ pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
         LobbyMode::Plain(GameMode::TeamDeathmatch) => lang.t("Team Deathmatch"),
         LobbyMode::Plain(GameMode::Research) => lang.t("Research"),
         LobbyMode::Plain(GameMode::Blackout) => lang.t("Protective device: blackout"),
+        LobbyMode::Plain(GameMode::FactionWars) => lang.t("Protective device: Faction Wars"),
         LobbyMode::Plain(GameMode::FreeForAll) => lang.t("Free for all"),
         LobbyMode::Plain(GameMode::FreezeTag) => lang.t("Freeze Tag"),
         LobbyMode::Plain(GameMode::ArtefactHunt) => lang.t("Artifact Hunt"),
@@ -957,7 +958,7 @@ mod tests {
         for map in maps::playable().filter(|map| {
             !matches!(
                 map.mode,
-                maps::GameMode::Blackout | maps::GameMode::FreeForAll | maps::GameMode::ArtefactHunt
+                maps::GameMode::Blackout | maps::GameMode::FactionWars | maps::GameMode::FreeForAll | maps::GameMode::ArtefactHunt
             )
         }) {
             for lang in [Lang::En, Lang::Uk] {
