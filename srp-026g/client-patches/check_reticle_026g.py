@@ -86,14 +86,24 @@ def profile(run, player, weapon, gun, scope, value, slot=7):
     """The match profile for this slot, with one packed kit and its own item id."""
     inventory, body = run.block(0x200), run.block(0x4634)
     run.u32(player + 0x10C, inventory)
-    run.u32(inventory + 0x10C + slot * 4, weapon + 0x10)
     run.u32(player + 0x6B8, body)
     run.emu.mem_write(player + 0x115, bytes([0]))
     run.emu.mem_write(body + 0x57, bytes([1]))
-    run.emu.mem_write(body + 0x1564, bytes([1]))
-    run.u32(body + 0x98 + slot * 4, 0)
-    item = body + 0x1568
-    run.emu.mem_write(item, struct.pack("<IH", 53, gun))
+    equip(run, player, weapon, gun, scope, value, slot, 0)
+    return body
+
+
+def equip(run, player, weapon, gun, scope, value, slot, index):
+    """The inventory item's dictionary entry is independent of the model's srp_gun."""
+    inventory, body = run.u32(player + 0x10C), run.u32(player + 0x6B8)
+    entry = run.block(0x120)
+    run.u32(weapon + 0x26C, entry)
+    run.u32(entry, gun)
+    run.u32(inventory + 0x10C + slot * 4, weapon + 0x10)
+    run.emu.mem_write(body + 0x1564, bytes([index + 1]))
+    run.u32(body + 0x98 + slot * 4, index)
+    item = body + 0x1568 + 0xB4 * index
+    run.emu.mem_write(item, struct.pack("<IH", 53 + index, gun))
     record = item + 0x6C
     run.emu.mem_write(item + 0x60, struct.pack("<III", record, record + 24, record + 72))
     run.emu.mem_write(record, struct.pack("<IIQB", SCOPE_ITEM, scope, value, 3))
@@ -328,8 +338,8 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {what}")
 
-    def named(gun, scope):
-        return {"srp_gun": gun, "srp_scope": scope, "srp_muzzle": 0, "srp_grip": 0}
+    def named(gun, scope, muzzle, grip):
+        return {"srp_gun": gun, "srp_scope": scope, "srp_muzzle": muzzle, "srp_grip": grip}
 
     pattern = b"weapons/reticles_069/reticle"
     red, green = (2.5, 0., 0., 1.), (0., 4., 0., 1.)
@@ -346,18 +356,19 @@ def main():
 
     natives = 5      # the native requests of check_attachments_026g's config (NATIVE)
 
-    def fitted(data, key):
+    def fitted(data, key, run=None):
         """A weapon cooked with `key` fitted and called back, its optic's aimed model in the scene:
         the run, the weapon, the aimed model's instance."""
-        run = Run(data)
-        run.dictionary_configs(6, table)
+        if run is None:
+            run = Run(data)
+            run.dictionary_configs(6, table)
         case = cases[key]
         weapon, _ = run.weapon(4, [(1, A.translate(0.0, 0.042, -0.636)), (1, A.translate(0.0, 0.07, 0.02)),
                                    (0, A.translate(0.0, 0.08, 0.1))])
-        player = run.block(0x10000)
+        player = run.player
         run.u32(weapon + 8, player)
         run.emu.mem_write(player + 0x116, b"\1")
-        resource, _ = run.config(named(*key[:2]))
+        resource, _ = run.config(named(*key))
         if run.cook(resource, weapon) is None:
             return None
         parts = [run.part() for _ in case["parts"]] if isinstance(case, dict) else []
@@ -481,11 +492,15 @@ def main():
     # clears the player. A foreground weapon here would be a hip view.
     gun = run.u32(run.u32(weapon + 0x1810) + 0x108)
     run.emu.mem_write(gun + 0x114, bytes([0]))
+    # An own paint selects a different body from the inventory item.
+    # The displayed copy and the drawn item still identify the same gun.
+    run.u32(run.u32(weapon + 0x26C), 101)
+    run.emu.mem_write(character + 0x18 + 0x1568 + 4, struct.pack("<H", 101))
     run.shim("on_character", character)
     _, calls, rendered = draw(run, weapon, W1)
     report(any(op == "add" and inst == instance for op, inst, _ in rendered)
            and run.byte(instance + 0x114) == 0,
-           "the character's normal model shows the mark in the lobby world pass")
+           "the character's painted model shows the mark in the lobby world pass")
     run.u32(character + 0xD2B8, 0)
     run.shim("on_character", character)
     _, _, rendered = draw(run, weapon, W1)
@@ -524,6 +539,52 @@ def main():
         stopped, calls, rendered = draw(run, weapon, W1)
         run.query()
         report(calls == [] and run.queries == [], "a scope the table has no lists for: nothing drawn, nothing asked")
+
+    print("one owned collimator on two painted weapons")
+    # Use two sample table rows as the painted bodies. Their render keys
+    # differ from the inventory IDs while the scope item stays the same.
+    run, first, _ = fitted(built, (AK, EOTECH, 0, 0))
+    _, other, _ = fitted(built, (820, EOTECH, 0, 1438), run)
+    world = run.u32(first + 0x180C)
+    run.u32(other + 0x180C, world)
+    run.game = run.u32(world + 0x9C)
+    run.connect(first)
+    body = profile(run, run.player, first, 101, EOTECH, 0xA703000000000000 | AK)
+    equip(run, run.player, other, 102, EOTECH, 0xA703000000000000 | 820, 10, 1)
+    run.dispatch(message([(80, (1, 0, 0, 6)), (SCOPE_ITEM, (0, 1, 1, 9))]))
+    run.u32(run.player + 0x128, first)
+    draw(run, first, W1)
+    run.query()
+    _, mark, _ = run.answer()
+    _, calls, _ = draw(run, first, W1)
+    report(any(c[0] == "set" and c[-1] == (0., intensity(9), 0., 1.) for c in calls),
+           "the painted primary shows the fitted copy's green dot instead of the default red")
+    run.hidden(first)
+    run.u32(run.player + 0x128, other)
+    _, _, rendered = draw(run, other, W2)
+    report(any(op == "add" and inst == mark for op, inst, _ in rendered), "the second slot shows the shared dot")
+    run.key(0x3F, action=0x5F)
+    _, calls, _ = draw(run, other, W2)
+    report(any(c[0] == "set" and c[-1] == (0., intensity(10), 0., 1.) for c in calls),
+           "the shared copy remains editable on the other painted weapon")
+    run.hidden(other)
+    run.u32(run.player + 0x128, first)
+    run.emu.mem_write(body + 0x57, bytes([2]))
+    run.u32(body + 0x98 + 0x704 + 7 * 4, 0)
+    run.emu.mem_write(run.player + 0x115, bytes([1]))
+    _, calls, rendered = draw(run, first, W1)
+    report(not calls and any(op == "add" and inst == mark for op, inst, _ in rendered),
+           "the same copy in the next kit retains the edit through the switch")
+    run.key(0x3F, action=0x5E)
+    _, calls, _ = draw(run, first, W1)
+    report(any(c[0] == "set" and c[-1] == (intensity(10), 0., 0., 1.) for c in calls),
+           "the next kit accepts a colour change and keeps the edited brightness")
+    run.u32(body + 0x98 + 0x704 + 7 * 4, 1)
+    _, calls, _ = draw(run, first, W1)
+    run.key(0x3F, action=0x5E)
+    _, more, _ = draw(run, first, W1)
+    report(any(c[0] == "set" and c[-1] == (intensity(6), 0., 0., 1.) for c in calls) and not more,
+           "a different weapon in the profile slot still cannot select or edit a copy")
 
     print("second sight, temporary input and match exit")
     run = Run(built)

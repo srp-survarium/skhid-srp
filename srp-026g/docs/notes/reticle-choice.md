@@ -471,6 +471,15 @@ and first-person views. Other materials follow the original loop.
 
 ### Sharing a mark during a match
 
+A weapon-specific paint can supply its own `srp_gun` for the displayed
+body. That key selects the attachment transform. To find the fitted scope
+on a spawned weapon, match the slot's inventory entry against the active
+kit's profile record. First-person drawing also checks that the slot holds
+the drawn item. Publishing uses the same profile check. The lobby character
+checks the inventory entry when present and falls back to the model key
+for previews without one. A shared scope item keeps one choice across
+slots and kits. A mismatched profile record gives no edit target.
+
 The lobby connection carries the change in order with the player's other messages.
 `46 0E` carries a little-endian u32 static match ID, then a 12-byte mark.
 `A9 FF` carries the same ID, the u8 roster place assigned by the lobby and that mark.

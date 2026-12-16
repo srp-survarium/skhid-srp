@@ -33,12 +33,14 @@ use core::cell::UnsafeCell;
 use core::ffi::CStr;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use weapon_modules::Affine;
+use weapon_modules::{Affine, DictId};
+use weapon_pickup::WeaponSlot;
 use weapon_pickup::reticle::Sight;
 
 use super::attachments::{self, WeaponId};
 use super::carry_runtime::Scene;
 use super::context::Context;
+use super::inventory::KitSlots;
 use super::resources::{self, KeptModel, QueryCallback};
 use super::world::{floats, read};
 use super::{Lock, Thread};
@@ -281,16 +283,19 @@ impl<'t> DrawnGun<'t> {
         unsafe { self.weapon.user().is_some_and(|user| read(user.local()) != 0) }
     }
 
-    pub fn profile_item(&self, gun: u16) -> Option<(u32, super::upgrades::Records)> {
-        // SAFETY: the live weapon and its user at draw. Each occupied
-        // weapon slot holds its weapon's inventory item subobject.
-        let (user, slot) = unsafe {
-            let user = self.weapon.user()?;
-            let slots = user.inventory()?.slots();
-            let slot = [7, 10].into_iter().find(|&at| slots.at(at).item() == Some(self.weapon.item()))?;
-            (user, slot)
-        };
-        super::world::Player::of(self.ctx, Some(user))?.profile_item(slot, gun)
+    /// An own camouflage changes the model key (srp_gun). The inventory
+    /// entry still names the base weapon, just as the profile does.
+    pub fn inventory_gun(&self) -> Option<DictId> {
+        // SAFETY: the live weapon owns its item and the dictionary outlives the draw.
+        unsafe { DictId::new(read(self.weapon.item().entry()?.dict_id())) }
+    }
+
+    pub fn profile_item(&self) -> Option<(u32, super::upgrades::Records)> {
+        // SAFETY: at draw the weapon owns its item and retains its user, if any.
+        let (user, item) = unsafe { (self.weapon.user()?, self.weapon.item()) };
+        let slots = KitSlots::of_player(user, self.thread())?;
+        let slot = [WeaponSlot::First, WeaponSlot::Second].into_iter().find(|s| slots.item(s.slot()) == Some(item))?;
+        super::world::Player::of(self.ctx, Some(user))?.profile_item(slot, self.inventory_gun()?)
     }
 
     /// Mirror the attachment draw's scene membership and projection.
@@ -530,11 +535,14 @@ impl super::world::Player<'_> {
         (team <= 1).then_some(team)
     }
 
-    pub fn fitted_profile(&self, slot: weapon_pickup::WeaponSlot, gun: u16) -> Option<(u32, super::upgrades::Records)> {
-        self.profile_item(usize::from(slot.slot()), gun)
+    pub fn fitted_profile(&self, slot: WeaponSlot) -> Option<(u32, super::upgrades::Records)> {
+        let item = KitSlots::of_player(self.this, self.thread())?.item(slot.slot())?;
+        // SAFETY: the occupied slot retains its item and the dictionary owns the entry.
+        let gun = unsafe { DictId::new(read(item.entry()?.dict_id()))? };
+        self.profile_item(slot, gun)
     }
 
-    fn profile_item(&self, slot: usize, gun: u16) -> Option<(u32, super::upgrades::Records)> {
+    fn profile_item(&self, slot: WeaponSlot, gun: DictId) -> Option<(u32, super::upgrades::Records)> {
         // SAFETY: the user and its retained profile are alive for the hook.
         let (profile, kit) = unsafe { (self.this.profile()?, read(self.this.kit())) };
         // SAFETY: the user's live match profile, at most three kits and
@@ -543,7 +551,7 @@ impl super::world::Player<'_> {
             if kit >= read(profile.kit_count()).min(3) {
                 return None;
             }
-            let word = profile.kit_slots().at(usize::from(kit)).slots().at(slot);
+            let word = profile.kit_slots().at(usize::from(kit)).slots().at(usize::from(slot.slot()));
             let index = usize::from(read(word.item()));
             if index >= usize::from(read(profile.item_count()).min(69)) {
                 return None;
@@ -552,7 +560,7 @@ impl super::world::Player<'_> {
         };
         // SAFETY: this live profile record owns its bounded upgrade vector.
         unsafe {
-            if read(record.dict()) != gun {
+            if read(record.dict()) != gun.get() {
                 return None;
             }
             Some((read(record.id()), super::upgrades::read(record.upgrades())?))

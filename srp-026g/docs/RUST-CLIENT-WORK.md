@@ -3,6 +3,24 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Reticle settings on painted weapons
+
+Some weapon paints change `srp_gun` while the profile still names the base
+weapon. Using the model key for the profile check lost the fitted scope
+and its input target. The [drawing code](notes/reticle-choice.md#sharing-a-mark-during-a-match)
+now checks the inventory entry for the lobby character, first-person draw
+and publishing a spawned weapon's marks. Placement still uses the model.
+
+The new Unicorn case initially failed the saved colour and both edit
+checks (`tools/check reticle`, `16b1d3c95791`). The fixed build passed
+(`63b911fbbbd4`), including slot and kit switches, a painted lobby model
+and a mismatched profile record. `tools/check patches-crate`
+(`217370538186`) passed Clippy and 974 tests with five ignored.
+
+Local only. Verify a shared collimator on two painted weapons in a match.
+The separate report of a blurry mark clearing after cycling patterns
+still needs a rendering reproduction.
+
 ## 2026-12-16 — Reticle colour on later surfaces
 
 The revision 99 screenshots show red cabinet panels and window glass.
