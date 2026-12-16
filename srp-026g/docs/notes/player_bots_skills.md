@@ -187,7 +187,7 @@ The speed level is `movement_level`: 1 + 208's movement speed − 0.2 × (1 + `o
 | gear 13–15 | 25.05–30.20 kg | 35–37 kg | 4.8 kg |
 
 No skill of the bots' builds adds weight or takes capacity. The heaviest gear 6–10 kit loses 10.7 % of its speed to its
-weight with the skills before 2026-12-15 (level 0.913, no 202 or 208); with 208 and 202 at five (§7) it moves at 0.979.
+weight with the skills before 2026-12-15 (level 0.913, no 202 or 208); with 202 at five (§7) it moves at 0.929.
 The heaviest pieces of level 15 (the 20 kg Renaissance torso, the 35 kg Duty exoskeleton) cannot be worn whole with a
 rifle and its ammo. The test `no_bot_kit_is_over_its_capacity` walks every role's two kits. A tier kit added to
 `bot_kits` is checked against its row the same way.
@@ -264,7 +264,7 @@ match server's bots (`servers/match-server/src/v026g/bots/`) follow it.
 
 ## 7. The doubled builds (2026-12-15)
 
-The owner asked to at least double the bots' points. Each tier has a last block (`BotSkillTier::last`), spent after the
+The bots' points are at least doubled. Each tier has a last block (`BotSkillTier::last`), spent after the
 pouch and the medical block, whose points open its rows: on only with the owner's kit, the medical block, and a tree that
 has every skill of it (`bot_skills::last_block`; the tests' tree, 0.26g's own archive, has no medical, technical or
 artefact tab, so its builds stay as above). On the live tree the builds came to 70, 72 and 92 points (35, 36 and 46
@@ -274,7 +274,7 @@ gear 11–15 gives up its fillers for them. Each higher tier keeps what the lowe
 
 | new | points | what it gives | the bots |
 |---|---|---|---|
-| 208 ×5, 202 ×5 (gear 1–10) | 10 | +5 % speed, the weight's speed cost × 0.85 | followed (`movement_level`) |
+| 202 ×5 (gear 1–10) | 5 | the weight's speed cost × 0.85 | followed (`movement_level`) |
 | 112 Bear Arms | 1 | a slow weapon does not slow | followed (`kit_speeds`, the first guess too) |
 | 103 third rank | 1 | bolt and pump 4 % faster | followed (`guns::Factors`) |
 | 207 ×2 | 2 | fall damage −30 % | followed (modifier 30) |
@@ -289,12 +289,16 @@ gear 11–15 gives up its fillers for them. Each higher tier keeps what the lowe
 | 211 ×3 | 3 | a hit takes 30 % less stamina | passive |
 | 201 third rank (gear 1–5) | 1 | stamina spent −4 % | followed |
 | 205 ×2 (gear 6–15) | 2 | stamina after a kill | passive |
-| 502 ×5, 501 ×3, 512 ×2, 523 ×4 (gear 11–15) | 14 | Resistance, Forest Protection (bullets −20 % in an anomaly); 501 and 512 open 523 | passive; 502 followed in the zones' cost |
+| 502 ×5 (gear 1–10; gear 11–15 holds it) | 5 | Resistance | followed in the zones' cost |
+| 501 ×3, 512 ×2, 523 ×4 (gear 11–15) | 9 | Forest Protection (bullets −20 % in an anomaly); 501 and 512 open 523 | passive |
 
 - Left out: 321 Adrenalin (the body model drops a speed reading that far over the kit's), 214 (no sprint), 402 Dense Smoke (a cloud longer than the bots' model of it),
-  334 Full Recovery (322 excludes it; the owner chose Full Recovery until the pockets followed 322, then 322).
+  334 Full Recovery (322 excludes it, and the pockets follow 322's third medkit and bandage).
+- No 208 in gear 1–5 and 6–10: with it the gate bench's unplanned falls off the route
+  rose 12 % a kilometre walked (z 3.9; jumps failed per press unchanged), so its five points went to 502 ×5. It costs
+  the bench's bots 4.7 % of their kills a minute (they are 2.6 % slower). Gear 11–15 keeps 208, which it held before.
 - Gear 11–15's fillers (105, then 110) gave their points to the skills the bots' code learned; none is left since 203.
-  Gear 1–5 and 6–10 have no filler: those skills added their points on top (the owner: "at least double").
+  Gear 1–5 and 6–10 have no filler: those skills added their points on top, so those tiers end above double.
 - **Grenade power.** The game throws a grenade at `throw_power × max(0, 1 + S27)` along the view
   (`grenade_set_core::throw_grenade` 0x30A250, call 0x30A2DE). Every place's kits carry their S27 (`KitPockets`, from the
   profile's kit block and worn items), so the tracker flies every place's frags and smokes at it, and a bot plans its
@@ -310,8 +314,7 @@ gear 11–15 gives up its fillers for them. Each higher tier keeps what the lowe
   with five pockets carries a grenade too, and the smoke of the bot tuning goes in a free pocket where one is left
   (`KitSmoke::place`). Every bot kit is one the game's layout keeps (`every_bot_kit_is_kept_by_its_layout`, on the tests'
   data and on the players').
-- The speed band: the fastest bot of gear 6–10 is at most 1.156 with 208 and a weapon in hands (1.106 before), gear 1–5
-  1.12, inside the grids' 1.00–1.20; above the 1.11 the grids fly their jumps at, which the gate bench's stuck verdict at
-  gear 9–10 and 4–5 judges.
+- The speed band: the fastest bot is 1.1026 on revision 98 (1.1526 while gear 1–10 had 208), inside the grids' 1.00–1.20
+  and under the 1.11 the grids fly their jumps at.
 - Every packed rank is within the game's caps (`the_game_reads_every_rank`: modifiers 43 and 45 as `medical_skills.rs`
   parses them, 47 as `technical_skills::Skills::parse`, 40 as `artefact_skills.rs`).
