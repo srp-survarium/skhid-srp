@@ -121,7 +121,6 @@ va	status	ref_021d	name
 0x00039420	inferred-high	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
 0x00039450	inferred-medium	0x0002a153	vostok::collision::loose_oct_tree::remove_nodes
 0x0003a540	inferred-medium	0x0002af41	vostok::collision::loose_oct_tree::for_each
-0x0003a600	inferred-medium	0x0002af90	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>
 0x0003ac20	inferred-medium	0x0002b3f7	vostok::collision::aabb_object::aabb_query
 0x0003acf0	inferred-medium	0x0002b49d	vostok::collision::aabb_object::aabb_test
 0x0003ad50	inferred-medium	0x0002b4ec	vostok::collision::aabb_object::cuboid_test

@@ -498,13 +498,36 @@ def main():
     run.emu.mem_write(character + 0x18 + 0x1568 + 4, struct.pack("<H", 101))
     run.shim("on_character", character)
     _, calls, rendered = draw(run, weapon, W1)
-    report(any(op == "add" and inst == instance for op, inst, _ in rendered)
-           and run.byte(instance + 0x114) == 0,
+    report(not any(inst == instance for _, inst, _ in rendered),
+           "the lobby never submits the match's cached model")
+    run.query()
+    _, lobby_mark, _ = run.answer("reticle_on_other")
+    _, calls, rendered = draw(run, weapon, W1)
+    report(any(op == "add" and inst == lobby_mark for op, inst, _ in rendered)
+           and run.byte(lobby_mark + 0x114) == 0,
            "the character's painted model shows the mark in the lobby world pass")
+    # Keep the lobby scene alive across two trips to a match. Both want
+    # the very same shape. Only the match model can leave on disconnect.
+    for visit in range(2):
+        run.u32(character + 0xD2B8, 0)
+        run.shim("on_character", character)
+        _, held, _ = fitted(built, (AK, EOTECH, 0, 0), run)
+        _, _, rendered = draw(run, held, W2)
+        report([(op, inst) for op, inst, _ in rendered if inst in (instance, lobby_mark)] == [("add", instance)]
+               and run.byte(lobby_mark + 0x10D) == 1, f"match {visit + 1} adds its own mark alongside the lobby")
+        run.u32(character + 0xD2B8, player)
+        run.shim("on_character", character)
+        _, _, rendered = draw(run, weapon, W1)
+        report([(op, inst) for op, inst, _ in rendered if inst in (instance, lobby_mark)] == [("update", lobby_mark)],
+               "returning to the lobby moves its existing mark without adding another")
+        run.rendered = []
+        run.hidden(held)
+        report([(op, inst) for op, inst, _ in run.rendered if inst in (instance, lobby_mark)] == [("remove", instance)]
+               and run.byte(lobby_mark + 0x10D) == 1, "disconnect removes just the match mark")
     run.u32(character + 0xD2B8, 0)
     run.shim("on_character", character)
     _, _, rendered = draw(run, weapon, W1)
-    report(any(op == "remove" and inst == instance for op, inst, _ in rendered),
+    report(any(op == "remove" and inst == lobby_mark for op, inst, _ in rendered),
            "the held mark leaves with its character")
 
     made = fitted(built, (AK, PSO1, 0, 0))

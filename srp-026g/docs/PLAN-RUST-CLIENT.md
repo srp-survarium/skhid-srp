@@ -14,6 +14,10 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Reticles](notes/reticle-choice.md) use distinct lobby and match model
+  instances. Unicorn exercised two returns to the same lobby with both
+  scenes alive. Live disconnect testing and release remain open.
+
 - [Offline sign-in](notes/offline-mode.md) requires the game process marker
   and the offline server endpoint. The game rejects unregistered switches.
   Unicorn checked key selection and Wine reached the local lobby.

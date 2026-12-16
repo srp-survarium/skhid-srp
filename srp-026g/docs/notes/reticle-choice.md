@@ -392,6 +392,20 @@ srp_reticle = {
 
 ## The drawing, as built [srp]
 
+The lobby and a match can both have a mark on screen during a transition.
+Each has its own pair of model caches. The inspection view uses the lobby's
+first slot. World queries remember their destination until the callback,
+even when the user has left the view that requested the model. Only the
+first-person pair supplies the keyboard target.
+
+On 2026-12-16 the revision 99 disconnect dump showed one Cobra cross
+instance three times in the lobby's model vector and still submitted as
+a foreground mark. An instance has just one scene membership byte and
+one octree link. Reusing it across scenes could move or remove it through
+the wrong tree. The match crashed contracting an empty root at 0x39FD0.
+The other dump failed walking a missing object's link at 0x3A6B2 during
+an update. Its model could not be identified.
+
 **The renderer's appended material (option a).** Each pattern has its own model asset.
 All patterns use the same material asset. The client sets colour, size and brightness
 on separate instances for marks that can appear together on the workbench.

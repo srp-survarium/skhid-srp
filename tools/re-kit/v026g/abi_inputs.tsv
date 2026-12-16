@@ -7327,6 +7327,14 @@ va	name	location	role	basis
 0x0003a1c0	vostok::collision::loose_oct_tree::move	ECX	the tree (vtable slot 2)	observed
 0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+4	the object: its new box from update_aabb, relinked (remove_impl<move_helper> 0x3A690), or erased and inserted again through the vtable (+4, +0) when the box leaves the tree's bounds	observed
 0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+8	the new local-to-world transform	observed
+0x00039f70	vostok::collision::loose_oct_tree::shrink_root	EAX	the tree whose root at +4 is replaced by its sole child (0x39FBE..0x39FD0)	observed
+0x0003a600	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>	EAX	the tree, its object count at +24h decremented	observed
+0x0003a600	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>	EDX	the object unlinked from its node (+20h) through the next pointer (+1Ch)	observed
+0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	EAX	the move helper (tree, object, transform), used to reinsert at 0x3A6C9	observed
+0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	ECX	the object unlinked from its node through the next pointer at 0x3A6B2	observed
+0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	entry ESP+4	the tree, its object count at +24h decremented	observed
+0x0014fed0	vostok::render::scene::update_model	EDI	the scene, its model tree at +9B7664h	observed
+0x0014fed0	vostok::render::scene::update_model	entry ESP+4	model instance by value, its object at +118h moved at 0x14FEFA, reference released on return	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	ECX	the tree (vtable slot 6: objects; +30h not set, nothing)	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+4	the type mask (an object is taken when its +28h has a bit of it)	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+8	the cuboid: six aabb_plane of 14h bytes (normal, d, corner bits)	observed

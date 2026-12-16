@@ -3,6 +3,18 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Reticle scene ownership
+
+Separated the lobby and match model caches after a revision 99 disconnect
+left duplicate entries for a single reticle in the lobby scene. The second
+report also shows a broken model tree, with no identifiable resource name.
+The renderer and simulation are unchanged.
+
+Passed `tools/check reticle` (26b234463803, Unicorn, two match visits
+while the lobby retained its mark) and `tools/check patches-crate`
+(10cd3cb252c1, 975 passed, five ignored, Clippy clean). No live game
+or release. Still to verify in play with the same mark in both scenes.
+
 ## 2026-12-16 — Ammo choice when equipping a weapon
 
 Patch 397 changes [the automatic lobby choice](notes/equipment-levels.md#changing-levels-with-ammo)
