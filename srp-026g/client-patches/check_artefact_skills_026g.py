@@ -1512,6 +1512,19 @@ def check_restore(data):
             out.append((now, tick(m, PLAYER, now, step)))
         return out
 
+    # A full set adds kind 10, 30 half-percent steps, via kit modifier 37.
+    # Changing the kit scales the current power without changing the copy.
+    m = match({RESTORE: 0.0008})
+    spring = m.spring(PLAYER, 3)
+    packed = m.g.read(PLAYER + 0x6B8) + 0xF4 + 37 * 4
+    m.g.word(packed, bits((10 << 8) | 30))
+    close(m.getter(4), 1 + .05 * 1.15)
+    worn(m, spring, 1)
+    close(m.getter(4), 1 + .05 * .92)
+    m.g.word(packed, bits(0))
+    close(m.getter(4), 1 + .05 * .8)
+    assert uses(m, spring) == 1
+
     # 0.08 % of full power per second: full from nothing in 1250 s, the step from 80 % to full 250 s
     # (P). A Spring worn twice (64 %) comes back to 80 % at a multiple of 250 s (80 % is 1000 s of
     # the line, 0 past one) and to full 250 s later, its movement node with it, the animations

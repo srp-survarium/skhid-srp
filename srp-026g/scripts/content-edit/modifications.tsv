@@ -105,6 +105,7 @@ modifications	kind	value	op	drop_weight	stacks
 1482	parameters/stamina_loss_on_hit_modifier	-0.15	1	10	
 1483	parameters/stamina_loss_on_hit_modifier	-0.2	1	8	
 1484	parameters/stamina_loss_on_hit_modifier	-0.25	1	6.4	
+1490	parameters/srp_artefact_power_modifier	0.15	1	0	
 2002	parameters/stopping_power	0.04	1	10	
 2003	parameters/stopping_power	0.06	1	8	
 2004	parameters/stopping_power	0.08	1	6.4	

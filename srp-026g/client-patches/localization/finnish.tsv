@@ -3953,6 +3953,7 @@ st_srp_artefact_541_name	Resonanssi
 st_srp_artefact_542_description	Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. "He hehkuvat, sinä loistat"
 st_srp_artefact_542_name	Kaskadi
 st_srp_artefact_points	 pistettä
+st_srp_artefact_power	Artefaktin voima
 st_srp_artefact_restore	Artefaktin voiman palautus
 st_srp_artefact_wear	Artefaktin kuluminen aktivointia kohden
 st_srp_attach_unfit	Ei sovi aseen piipun suulaitteen tai kahvan kanssa.
@@ -3981,6 +3982,7 @@ st_srp_bonus_tip_ammo_bags	Varalla kantamasi ammukset
 st_srp_bonus_tip_anomaly_damage	Anomalioiden vahinko sinuun
 st_srp_bonus_tip_armor	Suoja luoteja ja iskuja vastaan
 st_srp_bonus_tip_artifact_container	Kuinka monta artefaktia voit kantaa
+st_srp_bonus_tip_artifact_power	Kasvattaa artefaktin jäljellä olevaa voimaa jopa yli 100 %:n
 st_srp_bonus_tip_artifact_recharge	Odotus, kunnes artefakti toimii taas
 st_srp_bonus_tip_artifact_restore	Artefaktin voima, joka palaa itsestään
 st_srp_bonus_tip_artifact_wear	Artefaktin voima, jonka jokainen käyttö vie

@@ -3953,6 +3953,7 @@ st_srp_artefact_541_name	Ressonância
 st_srp_artefact_542_description	Artefatos ativados também funcionam em aliados vivos a até 6 m. "Eles brilham, você reluz"
 st_srp_artefact_542_name	Cascata
 st_srp_artefact_points	 pontos
+st_srp_artefact_power	Poder do artefato
 st_srp_artefact_restore	Poder do artefato restaurado
 st_srp_artefact_wear	Desgaste do artefato por ativação
 st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadura da arma.
@@ -3981,6 +3982,7 @@ st_srp_bonus_tip_ammo_bags	Munição reserva que você carrega
 st_srp_bonus_tip_anomaly_damage	Dano de anomalias em você
 st_srp_bonus_tip_armor	Proteção contra balas e golpes
 st_srp_bonus_tip_artifact_container	Quantos artefatos você pode carregar
+st_srp_bonus_tip_artifact_power	Aumenta o poder restante do artefato, mesmo acima de 100%
 st_srp_bonus_tip_artifact_recharge	Espera até um artefato funcionar de novo
 st_srp_bonus_tip_artifact_restore	Poder do artefato que volta sozinho
 st_srp_bonus_tip_artifact_wear	Poder do artefato que cada uso gasta

@@ -3953,6 +3953,7 @@ st_srp_artefact_541_name	Rezonans
 st_srp_artefact_542_description	Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. "Oni lśnią, ty błyszczysz"
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 pkt
+st_srp_artefact_power	Moc artefaktu
 st_srp_artefact_restore	Odnowienie mocy artefaktu
 st_srp_artefact_wear	Zużycie artefaktu na aktywację
 st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
@@ -3981,6 +3982,7 @@ st_srp_bonus_tip_ammo_bags	Zapasowa amunicja, którą nosisz
 st_srp_bonus_tip_anomaly_damage	Obrażenia od anomalii, które otrzymujesz
 st_srp_bonus_tip_armor	Ochrona przed kulami i ciosami
 st_srp_bonus_tip_artifact_container	Ile artefaktów możesz nieść
+st_srp_bonus_tip_artifact_power	Zwiększa pozostałą moc artefaktu, nawet powyżej 100%
 st_srp_bonus_tip_artifact_recharge	Czas, zanim artefakt znów zadziała
 st_srp_bonus_tip_artifact_restore	Moc artefaktu, która wraca sama
 st_srp_bonus_tip_artifact_wear	Moc artefaktu zużywana przy każdym użyciu

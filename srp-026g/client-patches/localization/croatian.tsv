@@ -3953,6 +3953,7 @@ st_srp_artefact_541_name	Rezonancija
 st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. „Oni svijetle, vi blistate”
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 bodova
+st_srp_artefact_power	Snaga artefakta
 st_srp_artefact_restore	Obnova snage artefakta
 st_srp_artefact_wear	Trošenje artefakta po aktivaciji
 st_srp_attach_unfit	Ne ide uz nastavak cijevi ili rukohvat oružja.
@@ -3981,6 +3982,7 @@ st_srp_bonus_tip_ammo_bags	Rezervno streljivo koje nosiš
 st_srp_bonus_tip_anomaly_damage	Šteta koju trpiš od anomalija
 st_srp_bonus_tip_armor	Zaštita od metaka i udaraca
 st_srp_bonus_tip_artifact_container	Koliko artefakata možeš nositi
+st_srp_bonus_tip_artifact_power	Povećava preostalu snagu artefakta i iznad 100 %
 st_srp_bonus_tip_artifact_recharge	Čekanje dok artefakt opet ne proradi
 st_srp_bonus_tip_artifact_restore	Snaga artefakta koja se sama vraća
 st_srp_bonus_tip_artifact_wear	Snaga artefakta koju troši svaka upotreba

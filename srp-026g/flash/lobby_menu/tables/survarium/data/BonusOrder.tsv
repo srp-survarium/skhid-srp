@@ -55,6 +55,7 @@ lines	171	Regeneration delay	delay regeneration regen	REGEN	st_srp_bonus_tip_reg
 lines	172	Regeneration limit	limit regeneration regen	REGEN	st_srp_bonus_tip_regen_limit
 lines	175	Melee knockback	knockback melee stock	DAMAGE	st_srp_bonus_tip_knockback
 lines	178	Artifact wear per activation	wear artifact artefact	ARTIFACTS	st_srp_bonus_tip_artifact_wear
+lines	202	Artifact power	artifact artefact power strength	ARTIFACTS	st_srp_bonus_tip_artifact_power
 lines	190	Artifact power restored per 15 s	restore restored restoration artifact artefact power	ARTIFACTS	st_srp_bonus_tip_artifact_restore
 lines	126	Silver	silver received money	BOOSTERS	st_srp_bonus_tip_silver
 lines	130	Reputation: Renaissance Army	rep renaissance army reputation	BOOSTERS	st_srp_bonus_tip_reputation

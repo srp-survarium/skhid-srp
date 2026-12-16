@@ -89,7 +89,8 @@ pub struct Power(u32);
 
 impl Power {
     pub fn of(share: f32) -> Self {
-        Self((share.clamp(0.0, 1.0) * 1_000_000.0 + 0.5) as u32)
+        // The whole Pilgrim set can lift a fresh copy above 100%.
+        Self((share * 1_000_000.0 + 0.5) as u32)
     }
 }
 

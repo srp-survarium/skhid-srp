@@ -3,6 +3,28 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Pilgrim, Onyx and the level cap
+
+The full Pilgrim set adds 15% to effective power, including the HUD.
+Onyx at ordinary full charge reduces both incoming damage and piercing
+by 65%. The existing modifier slot carries the set bonus. No world fields
+changed. Added a pending simulation change for replay compatibility.
+
+Passed `tools/check` for artefact-wear (including the world round trip),
+srp-modifiers, quick-slot-activity, quick-slot-activity-hud, set-bonuses
+(6255c6e92815, installed FFDec), content-edit, localization,
+cargo:srp-modifier-kinds and patches-crate (976 passed, five ignored).
+cargo:survarium passed after adding the item-card order (442d2975c2af).
+The local executable through these changes has SHA-256
+`75efcf249c83c32ee2a886641bcbd7e02b4ffd5f43cbed3f294ea8fd718f1c88`.
+
+The five new levels passed lobby-prediction, skill-builds and
+cargo:web-server. For session, 655 tests passed and Clippy was clean.
+`an_account_loaded_from_the_file_is_not_given_the_starter_kit_again`
+still fails on missing modification 1374 in the sample data, as in the
+December 6 log cargo_session-eb6fa1457ddc. No full resource build,
+live play or release.
+
 ## 2026-12-16 — Two matching disconnect reports
 
 The third revision 99 dump prompted a recheck of both downloaded dumps.

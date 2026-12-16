@@ -222,6 +222,8 @@ def main():
     r.word(INVENTORY + 0x10c + 4*(POCKET - 1), 0)
     r.word(INVENTORY + 0x10c + 4*POCKET, 0)
     r.word(ITEM2, 0xA06084)                            # the image's Onyx vtable: a kind that wears
+    r.word(ITEM2 + 0x250, INVENTORY)
+    r.word(INVENTORY + 0x174, PLAYER + 0x108)
     r.emu.mem_write(ITEM2 + 0x27e, bytes([17]))
     for where, container in (('after', DATA + 0xe000), ('before', DATA + 0x100)):
         r.containers(container, [ITEM2])
@@ -230,6 +232,14 @@ def main():
             r.emu.mem_write(ITEM2 + 0x286, uses.to_bytes(2, "little"))
             power = round(1e6 * 0.8 ** uses)             # the copy's share of full power, in millionths
             assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 5, uses, 17, power)], where
+        # The whole Pilgrim set adds 30 half-percent steps of kind 10.
+        modifier = PROFILE + 2 * 0x704 + 0xf4 + 37 * 4
+        r.emu.mem_write(modifier, struct.pack("<f", (10 << 8) | 30))
+        for uses, power in [(0, 1150000), (1, 920000)]:
+            r.emu.mem_write(ITEM2 + 0x286, uses.to_bytes(2, "little"))
+            assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 5, uses, 17, power)], where
+        r.word(modifier, 0)
+        assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 5, 1, 17, 800000)], where
         r.word(container, 0)
         assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 0, 0, 0)], where
         print(f'ok native artefact container {where} the inventory: use count through and beyond the inline '

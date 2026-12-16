@@ -42,6 +42,20 @@ Client patch 54 (README section 54, client_patch.md section 3.51) and the table
 - Different kinds have their own keys and cooldowns: Onyx, Spring and Lifebone fire on their own.
 - Every game of the match computes this the same way (the press is an input).
 
+## Pilgrim set
+
+All six Pilgrim pieces together keep the extra container and multiply
+remaining power by 1.15. A fresh copy works at 115%, an 80% copy at 92%.
+Quick slots apply the same factor to the displayed restoration progress.
+The multiplier follows the current holder. Removing a piece or transferring
+the copy leaves its use count untouched. The container's existing restoration
+speed and the Artifact-master's wear rate are independent of this bonus.
+
+Resonance and Cascade use the source's power. Coil interference uses the
+Coil holder's bonus and reduces other kinds after their set bonus. A full
+Onyx II still prevents at most all fall damage. Larkspur II still stops at
+full stamina.
+
 ## Wear from activation
 
 Each combat artefact starts at full power. A successful activation spends one use of that copy.
@@ -104,17 +118,17 @@ the little-endian 16-bit count and the native state. Legacy snapshots decode at 
   and the HUD slot's fill (0x313880) is 100 - time left x 100 / it. Patch 54 only reads the time
   left (+28Ch).
 
-## Onyx (the owner, 2026-10-25: "nerf onyx to 3 seconds 50% damage reduction and every single new
-onyx gives +1 second to activation time"; then 60 %, not 50 %; then "let's buff Onyx to 75% when
-active")
+## Onyx
 
 - Passive as before: -5 % damage and piercing, each carried Onyx's adding up (x0.95 each).
-- Active: -75 % damage and piercing (`active/damage_mul` and `armor_piercing_mul` 0.1 -> 0.25) for
-  3 s, cooldown 60 s as before.
+- At full power, active Onyx reduces damage and piercing by 65% (both
+  multipliers 0.35) for 3 seconds, with a 60-second cooldown. The existing
+  absorption limit still applies. Before that limit, a fresh copy worn with
+  the Pilgrim set gives a 74.75% reduction.
 - Its key fires every ready Onyx; n fired together are each active 3 s + (n - 1) s (1 Onyx 3 s, 2
   Onyx 4 s, 3 Onyx 5 s) and end and cool down together. A cooling Onyx adds no time, nor a fifth
   (not fired: five ready Onyx are 6 s, as four).
-- Several active Onyx reduce a hit once (-75 %): only the first active Onyx of the slots takes its
+- Several active Onyx reduce a hit once. Only the first active Onyx of the slots takes its
   share; the others leave the hit as it is (before: x0.1 per active Onyx, all 3 s).
 - An Onyx in its passive (on its cooldown) beside an active one still gives its -5 %.
 - "Activation time" read as the active's duration: 0.26g has no delay before an Onyx works (the
@@ -343,10 +357,9 @@ should mix them just as retail does")
 
 ## Texts
 
-- The only texts: each artefact's pickup hint (the passive) and activation hint (the active), fixed
-  sentences in all language TSVs; no lobby card. `client-patches/localization/*.tsv` makes them say
-  the numbers above (Onyx's stock 10 % and 95 % were wrong too; its active 75 % for `%s` s since
-  2026-10-25).
+The pickup hint uses values from the passive config. The activation hint
+reports the actual duration. Each language has its own entries in
+`client-patches/localization/*.tsv`.
 
 ## Release
 

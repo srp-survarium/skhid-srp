@@ -317,6 +317,7 @@ pilgrim/pieces[3]	edge_legs_6
 pilgrim/pieces[4]	edge_gloves_6
 pilgrim/pieces[5]	edge_boots_6
 pilgrim/bonus[0]	1040
+pilgrim/bonus[1]	1490
 zubr_um4/name	st_srp_set_zubr_um4
 zubr_um4/pieces[0]	ren_helmet_6
 zubr_um4/pieces[1]	ren_torso_6

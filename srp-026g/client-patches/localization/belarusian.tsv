@@ -3953,6 +3953,7 @@ st_srp_artefact_541_name	Рэзананс
 st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 адз.
+st_srp_artefact_power	Сіла артэфакта
 st_srp_artefact_restore	Аднаўленне сілы артэфакта
 st_srp_artefact_wear	Знос артэфакта за актывацыю
 st_srp_attach_unfit	Не спалучаецца з дульнай прыладай або рукаяццю зброі.
@@ -3981,6 +3982,7 @@ st_srp_bonus_tip_ammo_bags	Запасныя патроны, якія вы няс
 st_srp_bonus_tip_anomaly_damage	Шкода вам ад анамалій
 st_srp_bonus_tip_armor	Абарона ад куль і удараў
 st_srp_bonus_tip_artifact_container	Колькі артэфактаў вы нясеце
+st_srp_bonus_tip_artifact_power	Павялічвае рэшткавую сілу артэфакта нават звыш 100%
 st_srp_bonus_tip_artifact_recharge	Чаканне, пакуль артэфакт зноў спрацуе
 st_srp_bonus_tip_artifact_restore	Сіла артэфакта, якая аднаўляецца сама
 st_srp_bonus_tip_artifact_wear	Сіла артэфакта, якую траціць кожнае ўжыванне
