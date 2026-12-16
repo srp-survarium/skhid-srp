@@ -7,12 +7,15 @@ Tags: PROVEN (read in the data or code named), LIKELY, OPEN, [srp] our choice.
 
 ## Player controls
 
-Select an owned collimator in Inventory and click **Modification**, or choose **Modification**
-from its right-click menu. The editor works even when the item is unequipped. A click on a
-fitted sight in Attachments opens the same workbench. Drag the model to turn it, use the
-wheel to zoom and double-click to return to the view through the glass. The controls on the
-right change that copy for free. Each step saves immediately. Esc or the X returns to the
-previous view. The choice follows that item to every weapon. Selling it clears the choice.
+Right-click an owned collimator in Inventory or a fitted slot in Attachments and choose
+**Modification**. Left-clicking a slot in Attachments still filters the inventory.
+With the editor open, click any owned copy in the grid or either fitted shortcut to
+switch the model and controls in place. Click a pattern, size or colour, or move the
+brightness slider. Changes are free and save immediately.
+
+Drag with the same mouse buttons as in the weapon preview, scroll to zoom and double-click
+to reset. Esc or the X returns to the previous view. The choice follows that item to every
+weapon. Selling it clears the choice.
 
 For a second setup, right-click the module in Inventory or in its fitted slot and choose
 **Buy**. Confirm the price, then choose **Modification** on the new copy. Buying a copy
@@ -243,7 +246,7 @@ u16 n second sights (0..1024) × { u32 weapon item id, u32 scope item id }
   without lists keeps its existing markings.
 - Patch 396 takes the combined arena limit from `0x3b0000` to `0x3c0000`. The item
   mapping and selection code grew the local executable by 8 KiB over the first PR build.
-  The 3D workbench added another 4 KiB.
+  The 3D editor added another 4 KiB and the combined workbench changes added 8 KiB.
 - **The window's side.**
   - `srp_set_reticle(item, pattern, size, colour, brightness)`, five AS3 uints (ints and Numbers
     are taken too). It is hooked at `lobby.callback` after patch 207's `srp_set_upgrade_value`
@@ -296,14 +299,14 @@ srp_reticle = {
 
 ### The movie (`srp-026g/flash/lobby_menu`)
 
-- The inventory button and context menu use the same Modification action. An owned item
-  with a `srp_reticle` member opens the editor directly. Ordinary modification rolls keep
-  their existing window and request. The inventory validates ownership and ignores predicted
-  item IDs. It refreshes the editor from both kinds of inventory update and closes it if the
-  item disappears, changes kind or loses its reticle lists.
-- Clicking a fitted sight keeps the slot filter and opens the same editor for that item's ID.
-  The dialog joins the lobby's modal stack so one Esc returns to the underlying page. Opening
-  Attachments or fitting an item alone leaves the editor closed.
+- The right-click menu opens Modification on a specific owned item. Regular modifier
+  rolls keep their window and button. The inventory validates ownership and ignores
+  predicted IDs. An account update refreshes the editor or closes it when the item
+  disappears, changes kind or loses its reticle lists.
+- The editor uses the Modification column beside the inventory. It borrows the tile
+  list for owned copies and restores the previous list and selection on close. A
+  fitted shortcut resolves the actual item ID, including a second copy of the same
+  model. Selecting another item sends only a local preview request.
 - Right-clicking a fitted module uses the window's normal Buy confirmation. An inventory
   row in the attachment window can also open Modification. A purchase leaves the existing
   slot intact. The miniatures reuse the editor's pattern drawing with a minimum stroke,
@@ -311,19 +314,19 @@ srp_reticle = {
   mouse events through to the tile. The weapon card puts each mark by its own sight name.
 - The separate Left/Right control stays on Attachments and shows the switch key
   (`{SCOPE_NEXT}`) when the second sight is fitted.
-- The editor lists the in-match keys beside the four values. Its header keeps a small
-  schematic mark visible even with the model turned sideways. The main preview is the
-  actual model and pattern in the lobby's render scene. Dragging, scrolling or resetting
-  sends only the local view to the client (`srp_inspect_reticle`). No inventory request
-  or temporary weapon is needed.
-- The editor borrows the camera before patch 45 advances its flight. The project supplies
-  the same workbench position and heading. The item's model comes from the modules table.
-  Its inverse eye transform places the glass at the pivot. The body and pattern turn and
-  zoom together. The same renderer, pattern cache and emission calculation serve both the
-  lobby and first-person view. Only the latter can have a gameplay input target.
-- Closing (`srp_end_inspection`), deactivation and shutdown remove both models and restore
-  the previous camera. A late resource callback only populates the cache.
-- A stepper wraps around its list. Brightness goes from 0 to 10 and does not wrap.
+- The page displays the in-match keys alongside the choices. Its reference for size
+  and brightness is the 3D model on the left. The inventory marks use a minimum stroke
+  to remain legible on a small tile.
+- The native editor (`srp_inspect_reticle`) uses patch 45's flight path, mouse buttons,
+  spin and tilt. Model and pattern rotate and zoom about the local bounding box centre.
+  The original weapon pose and the inventory camera are retained across the inspection.
+  Closing (`srp_end_inspection`), deactivation and shutdown release the view. A late
+  asset callback only fills the cache.
+- A weapon on the bench can be outside the active kit. `srp_bench_reticles` supplies
+  both owned item IDs. Each draw checks the fitted models and places the marks with
+  their normal lobby models. A separate instance for the second slot lets two copies
+  share a pattern with different colours and brightness. Only the first-person view
+  receives in-match key edits.
 - A step calls `srp_set_reticle` with all four values. The native preview shows the requested
   change immediately. The next account update supplies the saved values to both views.
 - The texts are `st_srp_reticle_title` ("Change reticle:", 0.69d0's words), `_pattern`, `_size`, `_colour`, `_brightness`,
@@ -332,9 +335,12 @@ srp_reticle = {
 
 ## The drawing, as built [srp]
 
-**Decision: (a), the renderer's appended material.** One model a pattern, one material for every
-pattern; colour, size and brightness are the exe's. Seen in a game (headless capture rig,
-`private/local-clients-reticle-choice/`, 2026-11-27; the AK-74M with the NcSTAR 4, the exe's table
+**The renderer's appended material (option a).** Each pattern has its own model asset.
+All patterns use the same material asset. The client sets colour, size and brightness
+on separate instances for marks that can appear together on the workbench.
+
+The first in-game check used the headless capture rig
+(`private/local-clients-reticle-choice/`, 2026-11-27; the AK-74M with the NcSTAR 4, the exe's table
 replaced by a stub that steps every 3 s; `captures/proof-a6/`, `sheet-centre-x2.png` the screen's
 middle 160 px of each picture): the red dot at size 1 and 0.4 (6 and 4 px across at 1280x720,
 centred within 0.5 px), the cross red then green, the green cross at brightness 0, 6 and 10
@@ -404,8 +410,8 @@ of view clears it. The client sends the same validated `46 05` value used from t
   Two copies with different choices exercise the newer copy in each weapon slot.
 - `tools/check reticle-table` covers the dispatcher, inventory member and lobby call.
   `tools/check reticle-steppers` checks tile reuse, the second of two copies, Buy for all
-  module kinds, both fitted slots, the floating card, drag, zoom, reset, closing the
-  editor and text fit in 12 languages in Ruffle.
+  module kinds, both fitted slots, the floating card, direct switching, slider endpoints,
+  closing the editor and text fit in 12 languages in Ruffle.
 - The lobby test `reticles_in_the_built_game_data_round_trip_through_both_editors` runs alone
   with `SRP_GAME_DATA` set to the built archive. Use the lobby-server library tests with that
   filter and `-- --ignored`. It enters and ends a simulated match and checks the resulting
@@ -423,8 +429,14 @@ EOTech 552 ring, XR308 and dot and the repurchased DeltaPoint's default red dot.
 The 3D workbench showed two different NcSTARs, the EOTech 552 and the DeltaPoint.
 After returning from the editor, the match showed the newer NcSTAR's green cross.
 A brightness change made in play appeared on that item in the lobby. The first copy
-kept its blue bullseye. See [the work log](../RUST-CLIENT-WORK.md) for the match IDs
-and limits of the checks.
+kept its blue bullseye.
+
+On the revised Modification page I switched between the owned copies in the grid
+and between the two fitted items using their shortcuts. Changing the DeltaPoint
+triangle to a dot updated the model, shortcut and tile. After switching back to
+the triangle and closing the editor, both marks were visible together on the
+weapon in Attachments and Appearance. The weapon kept its angle and zoom. See
+[the work log](../RUST-CLIENT-WORK.md) for the match IDs and limits of the checks.
 
 ## More optics and patterns later
 

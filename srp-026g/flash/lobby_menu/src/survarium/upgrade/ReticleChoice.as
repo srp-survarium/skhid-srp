@@ -130,7 +130,6 @@ package survarium.upgrade
       {
          var n:int = this.count(stepper);
          var next:int = this.value(stepper) + (direction < 0 ? -1 : 1);
-         var values:Array = null;
          if(stepper == BRIGHTNESS)
          {
             next = Math.max(0,Math.min(BRIGHTNESS_MAX,next));
@@ -139,11 +138,16 @@ package survarium.upgrade
          {
             next = (next % n + n) % n;
          }
-         if(next == this.value(stepper))
+         return choosing(stepper,next);
+      }
+
+      public function choosing(stepper:int, next:int) : ReticleChoice
+      {
+         if(next < 0 || next >= this.count(stepper) || next == this.value(stepper))
          {
             return this;
          }
-         values = this._values.concat();
+         var values:Array = this._values.concat();
          values[stepper] = next;
          return new ReticleChoice(values,this._patterns,this._sizes,this._colours);
       }

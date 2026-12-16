@@ -190,6 +190,22 @@ impl<'t> DrawnGun<'t> {
         }
     }
 
+    /// A lobby weapon shows the normal scope instance and normal second sight.
+    pub fn bench_frame(&self, kind: weapon_modules::Kind) -> Option<Affine> {
+        match kind {
+            weapon_modules::Kind::Scope => {
+                // SAFETY: the live draw has just placed the optics model
+                // with this weapon's transform. Only a visible model counts.
+                unsafe {
+                    let model = self.weapon.optics()?.model()?;
+                    Scene::has(model).then(|| Affine::from_matrix(&floats(self.weapon.transform())))
+                }
+            }
+            weapon_modules::Kind::SecondSight => attachments::sight_frame(self.ctx, attachments::Shown::Own),
+            _ => None,
+        }
+    }
+
     /// The frame the optic's aimed model was put at this draw (+660h, the
     /// update at 0x245012), while it is in the scene (the local player's gun
     /// aimed in the first person).
@@ -351,6 +367,20 @@ impl ReticleScene<'_> {
             );
         }
     }
+}
+
+/// Centre of the original static resource, independent of the last world transform.
+pub fn centre(model: KeptModel) -> Option<[f32; 3]> {
+    // SAFETY: KeptModel comes from the static model cook. Its retained
+    // instance owns the local AABB, copied as min xyz and max xyz.
+    let mut bounds = [0.; 6];
+    unsafe {
+        let instance = model.0.render_instance().instance()?.static_model();
+        raw::engine_static_model_bounds(Some(instance), bounds.as_mut_ptr());
+    }
+    let [x, y, z, a, b, c] = bounds;
+    (bounds.iter().all(|v| v.is_finite()) && x < a && y < b && z < c)
+        .then_some([(x + a) * 0.5, (y + b) * 0.5, (z + c) * 0.5])
 }
 
 impl ReticleScene<'_> {

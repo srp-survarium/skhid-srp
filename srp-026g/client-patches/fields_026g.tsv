@@ -364,7 +364,10 @@ skhid::weapon_table	target_x	0x8	f32	TARGET_X: the point's x the camera goes to 
 skhid::weapon_table	target_z	0xC	f32	TARGET_Z: the point's z
 skhid::weapon_table	target_yaw	0x10	f32	TARGET_YAW: the bench's view, the nearest turn of weapon_view to the camera's yaw; or the yaw kept, back
 skhid::weapon_table	target_pitch	0x14	f32	TARGET_PITCH: -0.25 at the bench; the pitch kept, back
+skhid::weapon_table	spin	0x20	f32	SPIN of patch 45, accumulated by its native drag handler
+skhid::weapon_table	tilt	0x24	f32	TILT of patch 45, clamped by the same handler
 skhid::weapon_table	request	0x2C	u32	REQUEST: +1 at every request of patch 45's camera (the table on, again, or off): the flight starts at a change
+skhid::weapon_table	length	0x30	f32	LENGTH of patch 45, framing and wheel limit retained while inspecting a single item
 skhid::weapon_table	target_zoom	0x4C	f32	TARGET_ZOOM: the bench's zoom (the original's 65 degrees whatever uro_fov), 1 back
 skhid::weapon_table	spot_height	0xA4	f32	SPOT.y of patch 45 (weapon_table_026g.asm). The item editor parks the weapon below the scene for the duration of its own preview.
 survarium::lobby_camera_ticker	menu	0x84	ptr<survarium::lobby_menu>	the camera's +88h: its lobby menu (the ctor's ecx, 0x283BEF)

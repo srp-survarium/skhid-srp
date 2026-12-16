@@ -326,42 +326,33 @@ package
                   editItem(DOT_ID);
                   break;
                case 2:
-                  expectPanel("unattached item",["dot","1/4","red","6"],[true,true,true,true],[true,true,true,true]);
+                  expectPanel("unattached item",["dot","1/4","red","6"]);
                   checkPlace(DOT_ID);
+                  external().calls = [];
+                  pickTile(OTHER_B_ID);
+                  pickTile(DOT_ID);
+                  expectCalls("switch inventory copies without leaving the workbench",["srp_inspect_reticle " + OTHER_B_ID,"srp_inspect_reticle " + DOT_ID]);
                   inventory.setPrimaryItem(inventory.getInventoryItem(PLAIN_ID));
                   require(panel().current.itemId == DOT_ID,"a selection change behind the dialog keeps its item");
                   break;
                case 3:
-                  // each step: all four values, the stepped one on or back, wrapping
                   external().calls = [];
-                  press(PATTERN,1);
-                  press(PATTERN,-1);
-                  press(SIZE,-1);
-                  press(SIZE,1);
-                  press(COLOUR,1);
-                  press(COLOUR,-1);
-                  press(BRIGHTNESS,1);
-                  press(BRIGHTNESS,-1);
-                  expectCalls("the steps from 0, 0, 0, 6",[call(DOT_ID,1,0,0,6),call(DOT_ID,2,0,0,6),call(DOT_ID,0,3,0,6),call(DOT_ID,0,1,0,6),call(DOT_ID,0,0,1,6),call(DOT_ID,0,0,1,6),call(DOT_ID,0,0,0,7),call(DOT_ID,0,0,0,5)]);
-                  expectPanel("after the steps, before the account",["dot","1/4","red","6"],[true,true,true,true],[true,true,true,true]);
-                  // the account brings the server's choice: the last pattern, size and colour, brightness 10
+                  pick(PATTERN,2);
+                  pick(SIZE,3);
+                  pick(COLOUR,1);
+                  brightness(10);
+                  expectCalls("choose all four values",[call(DOT_ID,2,0,0,6),call(DOT_ID,2,3,0,6),call(DOT_ID,2,3,1,6),call(DOT_ID,2,3,1,10)]);
                   members[DOT_ID] = dotMember(2,3,1,10);
                   account();
-                  expectPanel("the account's 2, 3, 1, 10",["eotech_xr308","4/4","green","10"],[true,true,true,true],[true,true,true,false]);
+                  expectPanel("the account's 2, 3, 1, 10",["eotech_xr308","4/4","green","10"]);
                   external().calls = [];
-                  press(BRIGHTNESS,1);
-                  press(PATTERN,1);
-                  press(SIZE,1);
-                  press(COLOUR,1);
-                  press(BRIGHTNESS,-1);
-                  expectCalls("the steps from 2, 3, 1, 10 (brightness 10 does not go on)",[call(DOT_ID,0,3,1,10),call(DOT_ID,2,0,1,10),call(DOT_ID,2,3,0,10),call(DOT_ID,2,3,1,9)]);
+                  brightness(10);
+                  brightness(0);
+                  brightness(0);
+                  expectCalls("slider ends",[call(DOT_ID,2,3,1,0)]);
                   members[DOT_ID] = dotMember(1,1,0,0);
                   account();
-                  expectPanel("the account's 1, 1, 0, 0",["eotech_ring","2/4","red","0"],[true,true,true,false],[true,true,true,true]);
-                  external().calls = [];
-                  press(BRIGHTNESS,-1);
-                  press(BRIGHTNESS,1);
-                  expectCalls("the steps from brightness 0 (it does not go below)",[call(DOT_ID,1,1,0,1)]);
+                  expectPanel("the account's 1, 1, 0, 0",["eotech_ring","2/4","red","0"]);
                   closeEditor();
                   open(RIFLE_ID,[kit(PLAIN_ID)]);
                   break;
@@ -374,7 +365,9 @@ package
                   doubleClick(DOT_ID);
                   require(window.camoSlot.data && window.camoSlot.data.itemId == DOT_ID && !inventory.editingReticle,"fitting an item does not open its editor");
                   window.camoSlot.dispatchEvent(new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK));
-                  expectPanel("the same item fitted",["eotech_ring","2/4","red","0"],[true,true,true,false],[true,true,true,true]);
+                  require(!inventory.editingReticle,"left click only filters");
+                  editSlot(window.camoSlot);
+                  expectPanel("the same item fitted",["eotech_ring","2/4","red","0"]);
                   domain.getDefinition("survarium.controls.Modals").escape();
                   require(!inventory.editingReticle && window.visible && window.camoSlot.visible,"Esc returns to Attachments");
                   turnPage();
@@ -387,7 +380,9 @@ package
                   require(!inventory.editingReticle,"armour has no editor");
                   // the HK416: the DeltaPoint as its scope (one colour), the device, the grip, the RSA-S as
                   // its second sight
+                  external().calls = [];
                   open(WIDE_ID,[wide(OPTIC_A_ID,DEVICE,GRIP,OPTIC_B,1)]);
+                  require(external().calls.indexOf("srp_bench_reticles " + WIDE_RIFLE + " " + OPTIC_A_ID + " " + OPTIC_B_ID) != -1,"preview receives both exact fitted IDs");
                   break;
                case 7:
                   require(window.camoSlot.visible && window.secondSightSlot.visible && window.muzzleSlot.visible && window.gripSlot.visible,"the HK416's four slots");
@@ -400,19 +395,21 @@ package
                   checkBuy(window.secondSightSlot,OPTIC_B);
                   var before:Rectangle = square(window.secondSightSlot);
                   window.camoSlot.dispatchEvent(new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK));
-                  expectPanel("the DeltaPoint",["dot","1/4","green","6"],[true,true,false,true],[true,true,false,true]);
+                  require(!inventory.editingReticle,"left click stays in Attachments");
+                  editSlot(window.camoSlot);
+                  expectPanel("the DeltaPoint",["dot","1/4","green","6"]);
                   external().calls = [];
-                  press(COLOUR,1);
-                  press(COLOUR,-1);
-                  press(PATTERN,-1);
-                  expectCalls("the DeltaPoint's steps (one colour: none)",[call(OPTIC_A_ID,1,0,0,6)]);
+                  pick(COLOUR,0);
+                  pick(PATTERN,1);
+                  expectCalls("the DeltaPoint's choices (one colour)",[call(OPTIC_A_ID,1,0,0,6)]);
                   checkPlace(OPTIC_A_ID);
-                  closeEditor();
-                  window.secondSightSlot.dispatchEvent(new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK));
-                  require(square(window.secondSightSlot).equals(before),"editing leaves the slot in place");
-                  expectPanel("the second sight",["dot","3/4","red","4"],[true,true,true,true],[true,true,true,true]);
                   external().calls = [];
-                  press(COLOUR,1);
+                  panel().slots[1].dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  expectCalls("switch directly to fitted second copy",["srp_inspect_reticle " + OPTIC_B_ID]);
+                  require(square(window.secondSightSlot).equals(before),"editing leaves the slot in place");
+                  expectPanel("the second sight",["dot","3/4","red","4"]);
+                  external().calls = [];
+                  pick(COLOUR,1);
                   expectCalls("the second sight edits its own item",[call(OPTIC_B_ID,0,2,1,4)]);
                   checkPlace(OPTIC_B_ID);
                   trace("RETICLE shot");
@@ -471,39 +468,43 @@ package
          return ["srp_set_reticle",scope,pattern,size,colour,brightness].join(" ");
       }
 
-      // An arrow's press, as CLIK's button dispatches it (a disabled one too: the panel ignores it).
-      private function press(stepper:int, direction:int) : void
+      private function pickTile(id:int) : void
       {
-         var arrow:* = direction > 0 ? panel().nextArrows[stepper] : panel().backArrows[stepper];
-         arrow.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+         var grid:* = inventory.itemsTileList;
+         for(var i:int = 0; i < grid.dataProvider.length; i++)
+         {
+            if(grid.dataProvider[i].itemId != id) continue;
+            var tile:* = grid.getRendererAt(i);
+            require(tile != null,"the owned item is on the page");
+            if(tile) tile.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true));
+            require(panel().current.itemId == id,"click switches to the selected item");
+            return;
+         }
+         require(false,"missing copy " + id);
       }
 
-      // The panel shown with these values (a pattern's and a colour's by their names' texts) and these
-      // arrows enabled, its title and names the language's.
-      private function expectPanel(what:String, shown:Array, back:Array, next:Array) : void
+      private function pick(field:int, index:int) : void
+      {
+         panel().options[field][index].dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+      }
+
+      private function brightness(index:int) : void
+      {
+         panel().slider.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,9 + index * 28.2,21));
+         stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP));
+      }
+
+      private function expectPanel(what:String, shown:Array) : void
       {
          var p:* = panel();
          var data:Object = ReticleText.DATA[ReticleText.LANGUAGES[0]];
-         var values:Array = p.values.map(function(f:TextField, i:int, a:Array):String
-         {
-            return f.text;
-         });
          var wanted:Array = [data["st_srp_reticle_pattern_" + shown[0]],shown[1],data["st_srp_reticle_colour_" + shown[2]],shown[3]];
-         var arrows:String = [0,1,2,3].map(function(i:int, x:int, a:Array):String
+         require(p.visible,what + ": page visible");
+         for(var i:int = 0; i < 4; i++)
          {
-            return (p.backArrows[i].enabled ? "<" : "-") + (p.nextArrows[i].enabled ? ">" : "-");
-         }).join(" ");
-         var wantedArrows:String = [0,1,2,3].map(function(i:int, x:int, a:Array):String
-         {
-            return (back[i] ? "<" : "-") + (next[i] ? ">" : "-");
-         }).join(" ");
-         trace("RETICLE " + what + ": " + (p.visible ? "shown" : "hidden") + ", \"" + p.title.text + "\", " + p.labels.map(function(f:TextField, i:int, a:Array):String
-         {
-            return f.text + " " + values[i];
-         }).join(", ") + "; arrows " + arrows);
-         require(p.visible,what + ": the steppers shown");
-         require(values.join("|") == wanted.join("|"),what + ": the values " + values.join(", ") + ", not " + wanted.join(", "));
-         require(arrows == wantedArrows,what + ": the arrows " + arrows + ", not " + wantedArrows);
+            require(p.values[i].text == wanted[i],what + ": value " + i + " is " + p.values[i].text);
+            if(i < 3) require(p.options[i].length == p.current.reticle.count(i),what + ": choices " + i);
+         }
          require(p.title.text == data.st_srp_reticle_title && p.labels[0].text == data.st_srp_reticle_pattern && p.labels[1].text == data.st_srp_reticle_size && p.labels[2].text == data.st_srp_reticle_colour && p.labels[3].text == data.st_srp_reticle_brightness,what + ": the title and the names are the dictionary's");
       }
 
@@ -567,6 +568,7 @@ package
          hint.data = weapon;
          var main:* = hint.getChildByName("reticleBadge");
          var second:* = hint.getChildByName("secondReticleBadge");
+         require(hint.textFieldDescription.text.indexOf(inventory.getInventoryItem(OPTIC_A_ID).name) == 0,"main scope name has no prefix");
          require(main && second && second.y > main.y,"the floating card identifies both fitted sights on separate lines");
          require(main.x + main.width / 2 < hint.textFieldDescription.x,"the marks leave room for the description");
          hint.data = inventory.getInventoryItem(OPTIC_B_ID);
@@ -618,15 +620,42 @@ package
          require(!inventory.editingReticle && slot.data.itemId == held,"Buy leaves the fitted module in place");
       }
 
+      private function editMenu() : void
+      {
+         var menu:* = C("survarium.controls.SrvContextMenu");
+         var options:* = menu.visisble ? menu.getInstance().contextList.list.dataProvider : null;
+         var edit:Object;
+         for(var i:int = 0; options && i < options.length; i++)
+         {
+            if(options[i].name == domain.getDefinition("survarium.data.LocalizationData").getName("btn_reroll_label")) edit = options[i];
+         }
+         menu.hide();
+         require(edit != null,"Modification is in the context menu");
+         if(edit) edit.click_function();
+      }
+
+      private function editSlot(slot:*) : void
+      {
+         var mouse:* = new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK);
+         mouse.buttonIdx = 1;
+         slot.dispatchEvent(mouse);
+         editMenu();
+      }
+
       private function editItem(id:int) : void
       {
          inventory.setPrimaryItem(inventory.getInventoryItem(id));
-         var button:* = inventory.itemControlPanel.btn_item_reroll;
-         require(button.enabled && button.visible,"Modification enabled for an owned collimator");
+         require(!inventory.itemControlPanel.btn_item_reroll.enabled,"no button entry for a collimator");
+         var tile:* = new (C("SrvInvRenderer"))();
+         lobby.addChild(tile);
+         tile.setData(inventory.getInventoryItem(id));
+         tile.validateNow();
+         inventory.showContextMenu(tile);
          external().calls = [];
-         button.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
-         expectCalls("open the item on the bench",["srp_inspect_reticle " + id + " 0 800 100"]);
-         require(inventory.editingReticle && panel().current.itemId == id,"the button opens this item");
+         editMenu();
+         expectCalls("open the item on the bench",["srp_inspect_reticle " + id]);
+         require(inventory.editingReticle && panel().current.itemId == id,"the context menu opens this copy");
+         lobby.removeChild(tile);
       }
 
       private function closeEditor() : void
@@ -642,32 +671,20 @@ package
       {
          var editor:* = panel();
          var bounds:Rectangle = editor.dialog.getBounds(lobby);
-         var lens:Rectangle = editor.preview.getBounds(lobby);
          require(editor.current.itemId == id && editor.itemName.text == inventory.getInventoryItem(id).name,"the title names the edited item");
-         require(bounds.left > stage.stageWidth * 0.55 && bounds.right <= stage.stageWidth && Math.abs(bounds.y + bounds.height / 2 - stage.stageHeight / 2) <= 2,"controls right of the workbench " + bounds);
-         require(bounds.containsRect(lens) && lens.width > 40,"the mark fits beside the title");
-         require(inventory.alpha == 0 && window.alpha == 0 && window.infoContainer.alpha == 0,"the workbench is clear");
-         external().calls = [];
-         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,120,160));
-         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE,true,false,180,180));
-         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP,true,false,180,180));
-         editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE,true,false,210,210));
-         var turns:Array = external().calls as Array;
-         require(turns.length == 1 && turns[0].indexOf("srp_inspect_reticle " + id + " ") == 0 && turns[0].split(" ")[2] > 0 && turns[0].split(" ")[3] > 800,"drag orbits this item until release");
-         editor.dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK,true,false,120,160));
+         require(bounds.left > 0 && bounds.right < inventory.x,"controls between model and inventory " + bounds);
+         require(inventory.alpha == 1 && window.alpha == 0 && window.infoContainer.alpha == 0,"inventory stays visible");
          external().calls = [];
          editor.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,120,160,null,false,false,false,false,1));
          editor.dispatchEvent(new MouseEvent(MouseEvent.DOUBLE_CLICK,true,false,120,160));
-         expectCalls("wheel and reset preview only",["srp_inspect_reticle " + id + " 0 800 110","srp_inspect_reticle " + id + " 0 800 100"]);
-         var bottom:Number = bounds.top;
+         expectCalls("wheel and reset do not edit the item",["srp_inspect_zoom 1","srp_inspect_reset"]);
+         var grid:* = inventory.itemsTileList;
+         require(grid.dataProvider.length == 4 && grid.dataProvider[grid.selectedIndex].itemId == id,"picker selects this copy");
          for(var row:int = 0; row < 4; row++)
          {
             var label:Rectangle = editor.labels[row].getBounds(lobby);
-            var back:Rectangle = editor.backArrows[row].getBounds(lobby);
-            var next:Rectangle = editor.nextArrows[row].getBounds(lobby);
             var value:Rectangle = editor.values[row].getBounds(lobby);
-            require(lens.bottom <= label.top && label.right <= back.left && back.top >= bottom && back.right <= value.left + 0.1 && value.right <= next.left + 0.1 && bounds.containsRect(next),"clear controls in row " + row);
-            bottom = back.bottom;
+            require(label.right <= value.left && bounds.containsRect(value),"clear controls in row " + row);
          }
       }
 
@@ -688,7 +705,7 @@ package
          open(WIDE_ID,[wide(OPTIC_A_ID,DEVICE,GRIP,OPTIC_B,1)]);
          fits(name,"second sight label",window.placement.sideLabel);
          fits(name,"switch key",window.placement.hint);
-         window.camoSlot.dispatchEvent(new (C("scaleform.gfx.MouseEventEx"))(MouseEvent.CLICK));
+         editSlot(window.camoSlot);
          var p:* = panel();
          require(p.visible,name + ": the steppers shown");
          fits(name,"title",p.title);

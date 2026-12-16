@@ -3,6 +3,31 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Switching copies on the Modification page (#2760)
+
+- Patch 396 uses patch 45's mouse buttons, spin, tilt and camera transition.
+  A model's local bounding box defines its pivot. The lobby sends the fitted item
+  IDs for a weapon preview, so each slot can draw its own mark outside the active
+  kit. The movie opens the editor only from the context menu and switches copies
+  without exiting the page. Inventory badges use a smaller dot.
+- Passed `patches-crate` (966 passed including the pivot and zoom test,
+  5 ignored), `reticle`, `reticle-table`, `attachments`, `second-sights-view`,
+  `upgrade-preview`, `reticle-steppers`, `inventory-menu`, `weapon-kit` and
+  `lobby-reroll`. Ruffle checked the controls and text in 12 languages. The
+  separate patch 45 test still has the baseline limitation recorded below.
+- In the 1280×720 Wine lobby, tested right-click entry from the inventory
+  and both fitted slots. Left-click in Attachments stayed on that page.
+  Switched between the two NcSTAR copies and the EOTech in the grid, and
+  between the NcSTAR and DeltaPoint using both fitted shortcuts. Checked both
+  drag buttons, wheel zoom, double-click reset, the brightness slider, dot and
+  triangle, Esc and X. The tilted and zoomed weapon returned at the same angle
+  and zoom. Both marks appeared together in Attachments and Appearance.
+- `private/local-clients-reticle-dot` uses `survarium_skhid.panel.exe` (SHA-256
+  prefix `81b0a89274e3`, test revision 104) and local movie patch 106. The isolated
+  test used the identical executable and movie (patch 107 in its own setup).
+  The full branch adds 20 KiB to the first PR executable. No further match
+  was played for this lobby change. No release or simulation change.
+
 ## 2026-12-16 — 3D reticle workbench (#2760)
 
 - Patch 396 now renders the owned collimator in the lobby's Attachments scene.
@@ -25,9 +50,9 @@ Statuses distinguish implementation, host/native testing, real play and release.
   raised its brightness from 6 to 7. Back in the lobby, the workbench showed 7 on
   item 92. I restored it to 6 and checked that item 88 still had its blue bullseye
   at 8. Duplicate copies in the second slot have Unicorn coverage only.
-- The stopped setup `private/local-clients-reticle-dot` uses test executable
+- This test used `private/local-clients-reticle-dot` with executable
   `survarium_skhid.orbit.exe` (SHA-256 prefix `d883cd73b822`) and dictionaries at
-  local revision 104 over release 98. Local patch 105 supplies the final movie.
+  local revision 104 over release 98. Local patch 105 supplied that movie.
   The workbench added 4 KiB to the executable. No release or simulation change.
 
 ## 2026-12-15 — Per-scope reticle choice (#2760)

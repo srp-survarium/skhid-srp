@@ -158,6 +158,7 @@ package
    import survarium.rooms.RoomsWindow;
    import survarium.upgrade.UpgradeSlot;
    import survarium.upgrade.UpgradeWindow;
+   import survarium.upgrade.ReticlePanel;
    
    public class LobbyMenu extends MovieClip
    {
@@ -1475,7 +1476,7 @@ package
       private function showItemHint(e:ListEvent) : void
       {
          this.dropCardRest();
-         if(!e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
+         if(this.inventory_list.editingReticle || !e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
          }
@@ -2830,7 +2831,9 @@ package
             return false;
          }
          var topMost:* = Extensions.getTopMostEntity(mouseX * scaleX,mouseY * scaleY,true);
-         if((topMost) && (!(topMost is DragRegion)) && !(topMost is Stage) && topMost != this._sceneFade)
+         // The reticle page's bare canvas takes wheel and reset events.
+         // Like DragRegion, it leaves native button drags to the game.
+         if((topMost) && !(topMost is ReticlePanel) && (!(topMost is DragRegion)) && !(topMost is Stage) && topMost != this._sceneFade)
          {
             return true;
          }

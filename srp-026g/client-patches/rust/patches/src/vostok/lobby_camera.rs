@@ -311,12 +311,17 @@ struct Inspection {
     distance_target: f32,
     speeds: [f32; 3],
     flight: u32,
-    suspended: Option<SuspendedWeapon>,
+    suspended: BenchState,
+    elapsed: f32,
     bench: CameraPose,
 }
 
 #[derive(Clone, Copy)]
-struct SuspendedWeapon {
+struct BenchState {
+    active: u32,
+    spin: f32,
+    tilt: f32,
+    length: f32,
     request: u32,
     height: f32,
 }
@@ -366,28 +371,59 @@ impl LobbyCamera<'_> {
         // places the weapon at SPOT each draw. Use the lobby decal editor's
         // hidden height until we return this particular weapon view.
         let suspended = unsafe {
-            (*table.table() != 0).then(|| {
-                let old = SuspendedWeapon { request: *table.request(), height: *table.spot_height() };
-                *table.spot_height() = -10.0;
-                old
-            })
+            let old = BenchState {
+                active: *table.table(), request: *table.request(), height: *table.spot_height(),
+                spin: *table.spin(), tilt: *table.tilt(), length: *table.length(),
+            };
+            // Enable precisely the table's left-button test, stock buttons,
+            // yaw/pitch accumulation and limits. is_table also checks the
+            // character's upgrade mode before placing a weapon.
+            *table.table() = 1;
+            *table.spot_height() = -10.0;
+            *table.length() = 0.0;
+            *table.spin() = 0.0;
+            *table.tilt() = 0.0;
+            old
         };
-        Some(Inspection { world, ticker: t, pose, distance_target: self.targets().distance, speeds, flight, suspended, bench })
+        Some(Inspection { world, ticker: t, pose, distance_target: self.targets().distance,
+                          speeds, flight, suspended, bench, elapsed: 0.0 })
     }
 
-    pub fn inspect(&mut self) -> Option<(CameraPose, super::reticle::ReticleScene<'_>)> {
-        let saved = match INSPECTION.get(self._thread) {
+    pub fn inspect(&mut self, dt: f32, flight: impl FnOnce(CameraPose, CameraPose, f32) -> CameraPose)
+        -> Option<(CameraPose, super::reticle::ReticleScene<'_>)>
+    {
+        let mut saved = match INSPECTION.get(self._thread) {
             Some(saved) => saved,
-            None => {
-                let saved = self.inspection()?;
-                INSPECTION.set(self._thread, Some(saved));
-                saved
-            }
+            None => self.inspection()?,
         };
-        self.set(&saved.bench, Steps::Held);
+        saved.elapsed += dt;
+        INSPECTION.set(self._thread, Some(saved));
+        let pose = flight(saved.pose, saved.bench, saved.elapsed);
+        self.set(&pose, Steps::Held);
         WeaponTableState::of(self._thread).set_flight(FlightWord::Moving);
         // SAFETY: the lobby owns this world through the hook, as above.
         Some((saved.bench, unsafe { super::reticle::of_scene(saved.world)? }))
+    }
+}
+
+/// The native drag handler is the sole source of both rotation angles.
+pub fn inspection_angles(thread: &Thread) -> (f32, f32) {
+    if INSPECTION.get(thread).is_none() {
+        return (0., 0.);
+    }
+    let table = raw::image::weapon_table();
+    // SAFETY: patch 45 owns these two floats on the game thread.
+    unsafe { (*table.spin(), *table.tilt()) }
+}
+
+pub fn reset_angles(thread: &Thread) {
+    if INSPECTION.get(thread).is_some() {
+        let table = raw::image::weapon_table();
+        // SAFETY: the active inspection has borrowed this thread's table.
+        unsafe {
+            *table.spin() = 0.;
+            *table.tilt() = 0.;
+        }
     }
 }
 
@@ -411,10 +447,13 @@ pub fn end_inspection(thread: &Thread, remove: impl FnOnce(&super::reticle::Reti
         *t.distance_speed() = saved.speeds[2];
         let table = raw::image::weapon_table();
         *table.flight() = saved.flight;
-        if let Some(old) = saved.suspended
-            && *table.request() == old.request
-        {
+        let old = saved.suspended;
+        if *table.request() == old.request {
+            *table.table() = old.active;
             *table.spot_height() = old.height;
+            *table.spin() = old.spin;
+            *table.tilt() = old.tilt;
+            *table.length() = old.length;
         }
     }
 }

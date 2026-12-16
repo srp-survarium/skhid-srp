@@ -7,14 +7,11 @@
 # makes the lobby movie's own upgrade window and inventory, fed as the exe feeds them (a collimator
 # scope item's srp_reticle member), and checks:
 # - a reused tile, the second of two copies, slot badges and right-click Buy for all module kinds;
-# - the item's Modification button, the same dialog from a fitted sight, no automatic editor on
-#   Attachments, no editor on a plain scope, removal closing the editor, Esc and the close button;
-# - each step's call: srp_set_reticle(scope item, pattern, size, colour, brightness), all four values,
-#   the one stepped one on or back; pattern, size and colour wrapping around their lists, brightness
-#   stopping at 0 and 10 (its arrow disabled there, a press sending nothing); a list of one: nothing;
-# - the panel showing what the account brings (the inventory again), not what a step asked for;
+# - RMB Modification in Inventory and Attachments, direct copy and slot switching, no auto-open;
+# - shape, size and colour choices, brightness slider endpoints and the four values sent;
+# - the inventory grid while editing, Esc and removal restoring the previous window;
+# - both fitted copy IDs for the 3D weapon, and badges without a redundant scope prefix;
 # - members out of the contract's bounds giving no panel (ReticleChoice.parse);
-# - the 3D workbench controls, wheel and reset, restored attachment and inventory panels;
 # - every language's title, names and each pattern's and colour's text fitting their fields.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log,
 # reticle.png: the HK416's window with the panel).

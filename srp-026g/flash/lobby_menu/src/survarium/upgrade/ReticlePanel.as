@@ -1,82 +1,95 @@
 package survarium.upgrade
 {
    import flash.display.DisplayObject;
-   import flash.display.DisplayObjectContainer;
-   import flash.external.ExternalInterface;
-   import flash.geom.Point;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.external.ExternalInterface;
+   import flash.geom.Point;
    import flash.text.TextField;
+   import scaleform.clik.controls.TileListSmoothR;
+   import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ButtonEvent;
+   import scaleform.clik.interfaces.IListItemRenderer;
+   import scaleform.gfx.MouseEventEx;
+   import survarium.controls.InventoryList;
    import survarium.controls.Modals;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.player.LocalPlayerProfile;
 
-   // One inventory item for the lifetime of the dialog, even if a refresh selects another tile.
-   // The inventory reuses its ItemData until that instance is removed or changes kind.
+   // The Modification column and the inventory grid form one page. Borrowing the list
+   // leaves the underlying weapon, its filters and its selected item intact.
    public class ReticlePanel extends Sprite
    {
-      private static const WIDTH:int = 598;
-      private static const HEIGHT:int = 436;
-      private static const ARROW:int = 40;
+      private static const WIDTH:int = 336;
+      private static const INSET:int = 18;
+      private static const INNER:int = WIDTH - 2 * INSET;
+      private static const ROW:int = 105;
       private static const KEYS:Array = ["PgUp / PgDn","End","Home","Ins / Del"];
 
       public var dialog:Sprite = new Sprite();
       public var title:TextField;
       public var itemName:TextField;
       public var closeButton:CloseButtonDef = new CloseButtonDef();
-      public var preview:ReticlePreview = new ReticlePreview();
       public var hint:TextField;
-      private var obscured:Array = [];
-      private var dragFrom:Point;
-      private var turn:int;
-      private var tilt:int;
-      private var zoom:int;
       public var labels:Array = [];
       public var values:Array = [];
-      public var backArrows:Array = [];
-      public var nextArrows:Array = [];
+      public var options:Array = [];
+      public var slots:Array = [];
+      public var slider:Sprite = new Sprite();
+      private var rows:Sprite = new Sprite();
+      private var shield:Sprite = new Sprite();
+      private var obscured:Array = [];
       private var _current:ItemData;
+      private var inventory:InventoryList;
+      private var window:UpgradeWindow;
+      private var previous:DataProvider;
+      private var selected:int;
+      private var scroll:Number;
+      private var choice:ReticleChoice;
+      private var fitted:Array;
 
       public function ReticlePanel()
       {
          super();
          name = "reticleEditor";
+         addChild(shield);
          addChild(dialog);
-         plate(0,0,WIDTH,HEIGHT,0x03070A);
-         plate(2,2,WIDTH - 4,HEIGHT - 4,0x415159);
-         plate(3,3,WIDTH - 6,HEIGHT - 6,0x10191F);
-         plate(3,3,WIDTH - 6,103,0x090F14);
-         plate(3,106,WIDTH - 6,1,0xD6A35D);
-         title = SightButton.field(dialog,"reticleTitle",112,16,382);
-         itemName = SightButton.field(dialog,"itemName",112,52,458);
+         dialog.addChild(rows);
+         title = SightButton.field(dialog,"reticleTitle",INSET,12,WIDTH - 70);
+         itemName = SightButton.field(dialog,"itemName",INSET,48,INNER);
          closeButton.setActualSize(36,36);
-         closeButton.x = WIDTH - 50;
-         closeButton.y = 14;
+         closeButton.x = WIDTH - 46;
+         closeButton.y = 10;
          closeButton.addEventListener(ButtonEvent.CLICK,close);
          dialog.addChild(closeButton);
-         preview.x = 55;
-         preview.y = 54;
-         preview.scaleX = preview.scaleY = 0.66;
-         dialog.addChild(preview);
-         plate(3,372,WIDTH - 6,61,0x090F14);
-         hint = SightButton.field(dialog,"previewHint",14,390,WIDTH - 28);
-         for each(var stepper:int in ReticleChoice.STEPPERS)
+         hint = SightButton.field(this,"previewHint",0,0,660);
+         for(var i:int = 0; i < 2; i++)
          {
-            var top:int = 125 + stepper * 62;
-            labels[stepper] = SightButton.field(dialog,"reticleLabel" + stepper,23,top + 7,150);
-            plate(185,top,244,46,0x070D11);
-            backArrows[stepper] = addArrow("reticleBack" + stepper,185,top,false);
-            values[stepper] = SightButton.field(dialog,"reticleValue" + stepper,185 + ARROW,top + 5,244 - 2 * ARROW);
-            nextArrows[stepper] = addArrow("reticleNext" + stepper,429 - ARROW,top,true);
-            SightButton.fit(SightButton.field(dialog,"key" + stepper,437,top + 9,141),KEYS[stepper],0x91A4B0,18);
+            var slot:SightButton = new SightButton(148,56);
+            slot.x = INSET + i * 152;
+            slot.y = 96;
+            slot.addEventListener(ButtonEvent.CLICK,onSlot);
+            slot.caption.x = 48;
+            slot.caption.width = 96;
+            slots.push(slot);
+            dialog.addChild(slot);
          }
-         doubleClickEnabled = true;
-         addEventListener(MouseEvent.MOUSE_DOWN,onDown);
-         addEventListener(MouseEvent.MOUSE_WHEEL,onWheel);
-         addEventListener(MouseEvent.DOUBLE_CLICK,onReset);
+         for each(var field:int in ReticleChoice.STEPPERS)
+         {
+            var y0:int = field * ROW;
+            labels[field] = SightButton.field(rows,"label" + field,INSET,y0,124);
+            values[field] = SightButton.field(rows,"value" + field,INSET + 128,y0,INNER - 128);
+            options[field] = [];
+            var shortcut:TextField = SightButton.field(rows,"key" + field,INSET,y0 + 80,INNER);
+            SightButton.fit(shortcut,KEYS[field],0x81949F,15,"right");
+         }
+         slider.x = INSET;
+         slider.y = ReticleChoice.BRIGHTNESS * ROW + 33;
+         slider.buttonMode = true;
+         slider.addEventListener(MouseEvent.MOUSE_DOWN,onBrightness);
+         rows.addChild(slider);
       }
 
       public function get current() : ItemData
@@ -84,30 +97,29 @@ package survarium.upgrade
          return _current;
       }
 
-      public function open(host:DisplayObjectContainer, item:ItemData) : void
+      public function open(list:InventoryList, item:ItemData) : void
       {
-         _current = item;
-         // Keep inventory objects and the attachment window alive for account updates.
-         // Only their drawing is obscured while the workbench fills the view.
-         for each(var key:String in ["inventory_list","player_profile","item_control","modifierWindow"])
+         inventory = list;
+         window = inventory.parent["modifierWindow"] as UpgradeWindow;
+         var grid:TileListSmoothR = inventory.itemsTileList;
+         previous = grid.dataProvider as DataProvider;
+         selected = grid.selectedIndex;
+         scroll = grid.scrollPosition;
+         for each(var key:String in ["player_profile","item_control","dragRegion"])
          {
-            if(key in host)
-            {
-               var layer:DisplayObject = host[key] as DisplayObject;
-               if(layer)
-               {
-                  obscure(layer);
-                  // The attachment hint is reparented to the lobby by UpgradeWindow.
-                  if(layer is UpgradeWindow) obscure(UpgradeWindow(layer).infoContainer);
-               }
-            }
+            if(key in inventory.parent) obscure(inventory.parent[key] as DisplayObject);
          }
-         host.addChild(this);
-         resetView();
+         if(window) window.alpha = window.infoContainer.alpha = 0;
+         inventory.parent.addChild(this);
+         // Presses select copies here. They cannot equip, remove or drag them.
+         grid.addEventListener(MouseEvent.MOUSE_DOWN,pick,true,100);
+         grid.addEventListener(MouseEvent.CLICK,pick,true,100);
+         grid.addEventListener(MouseEvent.DOUBLE_CLICK,pick,true,100);
          stage.addEventListener(Event.RESIZE,layout,false,-1);
-         stage.focus = this;
-         layout();
-         refresh();
+         doubleClickEnabled = true;
+         addEventListener(MouseEvent.MOUSE_WHEEL,onWheel);
+         addEventListener(MouseEvent.DOUBLE_CLICK,onReset);
+         choose(item);
          Modals.open(this,Modals.LOBBY,close,shown);
       }
 
@@ -116,127 +128,79 @@ package survarium.upgrade
          return stage != null && visible;
       }
 
+      public function choose(item:ItemData) : void
+      {
+         if(item === _current || !item || !item.reticle) return;
+         _current = item;
+         ExternalInterface.call("srp_inspect_reticle",item.itemId);
+         refresh();
+      }
+
+      private function pick(e:MouseEvent) : void
+      {
+         var target:DisplayObject = e.target as DisplayObject;
+         while(target && target != inventory.itemsTileList)
+         {
+            if(target is IListItemRenderer)
+            {
+               e.stopImmediatePropagation();
+               var mouse:MouseEventEx = e as MouseEventEx;
+               if(e.type == MouseEvent.CLICK && (!mouse || mouse.buttonIdx == MouseEventEx.LEFT_BUTTON))
+               {
+                  inventory.editReticle(Object(target).data as ItemData);
+               }
+               return;
+            }
+            target = target.parent;
+         }
+      }
+
+      private function onSlot(e:ButtonEvent) : void
+      {
+         inventory.editReticle(fitted[slots.indexOf(e.currentTarget)] as ItemData);
+      }
+
       private function layout(event:Event = null) : void
       {
          var w:Number = MainScene.stageWidth;
          var h:Number = MainScene.stageHeight;
+         var top:Number = UpgradeWindow.columnTop(inventory);
+         var right:Number = UpgradeWindow.columnRight(inventory);
+         var height:int = rows.y + 4 * ROW + 12;
+         dialog.graphics.clear();
+         plate(0,0,WIDTH,height,0x03070A);
+         plate(2,2,WIDTH - 4,height - 4,0x374850);
+         plate(3,3,WIDTH - 6,height - 6,0x0F181E);
+         plate(3,3,WIDTH - 6,82,0x090F14);
+         plate(3,85,WIDTH - 6,1,0xB28D56);
+         dialog.scaleX = dialog.scaleY = Math.min(1,(h - top - 60) / height);
+         dialog.x = Math.round(right - WIDTH * dialog.scaleX);
+         dialog.y = top;
+         hint.width = Math.min(660,dialog.x - 42);
+         hint.x = Math.round((dialog.x - hint.width) / 2);
+         hint.y = h - 112;
+         SightButton.fit(hint,LocalizationData.getName("st_srp_reticle_preview_hint"),0xDFE8ED,20);
          graphics.clear();
-         graphics.beginFill(0x020508,0.01);
-         graphics.drawRect(0,0,w,h);
+         graphics.beginFill(0x04090D,0.01);
+         graphics.drawRect(0,0,dialog.x,h);
          graphics.endFill();
-         dialog.scaleX = dialog.scaleY = Math.min(1,w * 0.34 / WIDTH,(h - 32) / HEIGHT);
-         dialog.x = Math.round(w - WIDTH * dialog.scaleX - Math.min(w * 0.048,112));
-         dialog.y = Math.round((h - HEIGHT * dialog.scaleY) / 2);
-      }
-
-      private function obscure(layer:DisplayObject) : void
-      {
-         if(layer)
-         {
-            obscured.push({layer:layer,alpha:layer.alpha});
-            layer.alpha = 0;
-         }
-      }
-
-      private function inspect() : void
-      {
-         if(_current)
-         {
-            ExternalInterface.call("srp_inspect_reticle",_current.itemId,turn,tilt,zoom);
-         }
-      }
-
-      private function resetView() : void
-      {
-         turn = 0;
-         tilt = 800;
-         zoom = 100;
-         inspect();
-      }
-
-      private function onReset(event:MouseEvent) : void
-      {
-         if(event.target == this) resetView();
-      }
-
-      private function onWheel(event:MouseEvent) : void
-      {
-         if(event.target != this || !event.delta) return;
-         zoom = Math.max(50,Math.min(160,zoom + (event.delta > 0 ? 10 : -10)));
-         inspect();
-         event.stopPropagation();
-      }
-
-      private function onDown(event:MouseEvent) : void
-      {
-         if(event.target != this) return;
-         dragFrom = new Point(event.stageX,event.stageY);
-         stage.addEventListener(MouseEvent.MOUSE_MOVE,onMove);
-         stage.addEventListener(MouseEvent.MOUSE_UP,stopDragView);
-         stage.addEventListener(Event.MOUSE_LEAVE,stopDragView);
-      }
-
-      private function onMove(event:MouseEvent) : void
-      {
-         var rate:Number = 3600 / stage.stageHeight;
-         turn = (turn + Math.round((event.stageX - dragFrom.x) * rate) % 3600 + 3600) % 3600;
-         tilt = Math.max(0,Math.min(1600,tilt + Math.round((event.stageY - dragFrom.y) * rate)));
-         dragFrom = new Point(event.stageX,event.stageY);
-         inspect();
-      }
-
-      private function stopDragView(event:Event = null) : void
-      {
-         if(stage)
-         {
-            stage.removeEventListener(MouseEvent.MOUSE_MOVE,onMove);
-            stage.removeEventListener(MouseEvent.MOUSE_UP,stopDragView);
-            stage.removeEventListener(Event.MOUSE_LEAVE,stopDragView);
-         }
-         dragFrom = null;
-      }
-
-      public function close(event:Event = null) : void
-      {
-         if(!_current) return;
-         stopDragView();
-         ExternalInterface.call("srp_end_inspection");
-         for each(var entry:Object in obscured)
-         {
-            entry.layer.alpha = entry.alpha;
-         }
-         obscured.length = 0;
-         Modals.leave(this);
-         if(stage)
-         {
-            stage.removeEventListener(Event.RESIZE,layout);
-            if(stage.focus && contains(stage.focus))
-            {
-               stage.focus = null;
-            }
-         }
-         if(parent)
-         {
-            parent.removeChild(this);
-         }
-         _current = null;
-      }
-
-      // The game previews a step at once. The server confirms the values below.
-      public function refresh() : void
-      {
-         var choice:ReticleChoice = _current.reticle;
-         SightButton.fit(title,LocalizationData.getName("st_srp_reticle_title"),0xCED9DE,23,"left");
-         SightButton.fit(itemName,_current.name,0xF5D6A0,25,"left");
-         SightButton.fit(hint,LocalizationData.getName("st_srp_reticle_preview_hint"),0xB4C0C7,19);
-         preview.show(choice,true);
-         for each(var stepper:int in ReticleChoice.STEPPERS)
-         {
-            SightButton.fit(labels[stepper],LocalizationData.getName(ReticleChoice.labelKey(stepper)),0xB4C0C7,22,"left");
-            SightButton.fit(values[stepper],choice.text(stepper),0xEFF3F2,24);
-            PageArrow(backArrows[stepper]).enabled = choice.canStep(stepper,-1);
-            PageArrow(nextArrows[stepper]).enabled = choice.canStep(stepper,1);
-         }
+         graphics.beginFill(0x04090D,0.78);
+         graphics.drawRect(hint.x - 8,hint.y - 7,hint.width + 16,44);
+         graphics.endFill();
+         // Block controls outside the column and the live tile grid.
+         shield.graphics.clear();
+         var grid:TileListSmoothR = inventory.itemsTileList;
+         var p:Point = globalToLocal(grid.localToGlobal(new Point()));
+         shield.graphics.beginFill(0,0.01);
+         shield.graphics.drawRect(0,0,w,100);
+         shield.graphics.drawRect(0,h - 60,w,60);
+         shield.graphics.drawRect(0,100,92,h - 160);
+         shield.graphics.drawRect(inventory.x + 580,100,w - inventory.x - 580,h - 160);
+         shield.graphics.endFill();
+         shield.graphics.beginFill(0x04090D,0.42);
+         shield.graphics.drawRect(inventory.x,inventory.y,580,p.y - inventory.y);
+         shield.graphics.drawRect(inventory.x,p.y + grid.height,580,Math.max(0,h - 60 - p.y - grid.height));
+         shield.graphics.endFill();
       }
 
       private function plate(x:int, y:int, w:int, h:int, colour:uint) : void
@@ -246,35 +210,218 @@ package survarium.upgrade
          dialog.graphics.endFill();
       }
 
-      private function addArrow(id:String, left:int, top:int, right:Boolean) : PageArrow
+      private function obscure(layer:DisplayObject) : void
       {
-         var arrow:PageArrow = new PageArrow();
-         arrow.name = id;
-         arrow.pointRight = right;
-         arrow.resizeArrow(ARROW,46);
-         arrow.x = left;
-         arrow.y = top;
-         arrow.addEventListener(ButtonEvent.CLICK,onArrow);
-         dialog.addChild(arrow);
-         return arrow;
+         if(layer)
+         {
+            obscured.push({layer:layer,visible:layer.visible});
+            layer.visible = false;
+         }
       }
 
-      private function onArrow(event:ButtonEvent) : void
+      private function onWheel(e:MouseEvent) : void
       {
-         var arrow:PageArrow = event.currentTarget as PageArrow;
-         var stepper:int = nextArrows.indexOf(arrow);
-         var direction:int = 1;
-         if(stepper < 0)
+         if(e.target == this && e.delta)
          {
-            stepper = backArrows.indexOf(arrow);
-            direction = -1;
+            ExternalInterface.call("srp_inspect_zoom",e.delta > 0 ? 1 : 0);
          }
-         if(stepper < 0 || !_current || !arrow.enabled || !_current.reticle.canStep(stepper,direction))
+      }
+
+      private function onReset(e:MouseEvent) : void
+      {
+         if(e.target == this) ExternalInterface.call("srp_inspect_reset");
+      }
+
+      public function close(event:Event = null) : void
+      {
+         if(!_current) return;
+         endBrightness();
+         ExternalInterface.call("srp_end_inspection");
+         var grid:TileListSmoothR = inventory.itemsTileList;
+         grid.removeEventListener(MouseEvent.MOUSE_DOWN,pick,true);
+         grid.removeEventListener(MouseEvent.CLICK,pick,true);
+         grid.removeEventListener(MouseEvent.DOUBLE_CLICK,pick,true);
+         grid.dataProvider = previous;
+         grid.selectedIndex = selected;
+         grid.validateNow();
+         grid.scrollPosition = scroll;
+         previous = null;
+         for each(var entry:Object in obscured)
          {
-            return;
+            entry.layer.visible = entry.visible;
          }
-         var choice:ReticleChoice = _current.reticle.stepped(stepper,direction);
-         LocalPlayerProfile.itemCall("srp_set_reticle",_current.itemId,choice.value(ReticleChoice.PATTERN),choice.value(ReticleChoice.SIZE),choice.value(ReticleChoice.COLOUR),choice.value(ReticleChoice.BRIGHTNESS));
+         obscured.length = 0;
+         if(window)
+         {
+            window.alpha = 1;
+            window.infoContainer.alpha = 1;
+         }
+         Modals.leave(this);
+         if(stage)
+         {
+            stage.removeEventListener(Event.RESIZE,layout);
+            removeEventListener(MouseEvent.MOUSE_WHEEL,onWheel);
+            removeEventListener(MouseEvent.DOUBLE_CLICK,onReset);
+            if(stage.focus && contains(stage.focus)) stage.focus = null;
+         }
+         if(parent) parent.removeChild(this);
+         _current = null;
+         inventory = null;
+         fitted = null;
+         window = null;
+      }
+
+      public function refresh() : void
+      {
+         var grid:TileListSmoothR = inventory.itemsTileList;
+         var items:DataProvider = inventory.reticleItems();
+         var same:Boolean = grid.dataProvider != previous && items.length == grid.dataProvider.length;
+         for(var i:int = 0; same && i < items.length; i++) same = items[i] === grid.dataProvider[i];
+         if(!same) grid.dataProvider = items;
+         else grid.dataProvider.invalidate();
+         grid.selectedIndex = (items as Array).indexOf(_current);
+         grid.validateNow();
+         fitted = window ? window.reticleSlots : [];
+         var hasSlots:Boolean = false;
+         for(i = 0; i < slots.length; i++)
+         {
+            var slot:SightButton = slots[i];
+            var item:ItemData = fitted[i] as ItemData;
+            slot.visible = item != null && item.reticle != null;
+            if(!slot.visible) continue;
+            hasSlots = true;
+            slot.text = LocalizationData.getName(i == 0 ? "st_srp_scope_slot" : "st_srp_second_sight");
+            slot.chosen = item === _current;
+            ReticlePreview.badge(slot,item.reticle,26,28,40);
+         }
+         rows.y = hasSlots ? 166 : 102;
+         SightButton.fit(title,LocalizationData.getName("st_srp_reticle_title"),0xCED9DE,22,"left");
+         SightButton.fit(itemName,_current.name,0xF5D6A0,24,"left");
+         layout();
+         show(_current.reticle);
+      }
+
+      private function show(value:ReticleChoice) : void
+      {
+         choice = value;
+         for each(var field:int in ReticleChoice.STEPPERS)
+         {
+            SightButton.fit(labels[field],LocalizationData.getName(ReticleChoice.labelKey(field)),0xB4C0C7,21,"left");
+            SightButton.fit(values[field],choice.text(field),0xEFF3F2,22,"right");
+            if(field == ReticleChoice.BRIGHTNESS) drawBrightness();
+            else drawOptions(field);
+         }
+      }
+
+      private function drawOptions(field:int) : void
+      {
+         var buttons:Array = options[field];
+         var n:int = choice.count(field);
+         var width:int = Math.floor((INNER + 4) / Math.min(n,8)) - 4;
+         var height:int = n > 8 ? 25 : 46;
+         if(buttons.length != n)
+         {
+            while(buttons.length) rows.removeChild(buttons.pop());
+            for(var i:int = 0; i < n; i++)
+            {
+               var b:SightButton = new SightButton(width,height);
+               b.x = INSET + (i % 8) * (width + 4);
+               b.y = field * ROW + 31 + int(i / 8) * (height + 2);
+               b.addEventListener(ButtonEvent.CLICK,onOption);
+               rows.addChild(b);
+               buttons.push(b);
+               var icon:Sprite = field == ReticleChoice.PATTERN ? new ReticlePreview(false) : new Sprite();
+               icon.mouseEnabled = icon.mouseChildren = false;
+               icon.name = "symbol";
+               icon.x = int(width / 2);
+               icon.y = int(height / 2) - 1;
+               b.addChild(icon);
+            }
+         }
+         for(i = 0; i < n; i++)
+         {
+            b = buttons[i];
+            b.chosen = choice.value(field) == i;
+            icon = b.getChildByName("symbol") as Sprite;
+            var option:ReticleChoice = choice.choosing(field,i);
+            icon.graphics.clear();
+            if(field == ReticleChoice.PATTERN)
+            {
+               icon.scaleX = icon.scaleY = Math.min(width - 6,height - 8) / 98;
+               ReticlePreview(icon).show(option.choosing(ReticleChoice.SIZE,0),true);
+            }
+            else if(field == ReticleChoice.SIZE)
+            {
+               icon.graphics.beginFill(b.chosen ? 0xF5D6A0 : 0xBDCDD5);
+               icon.graphics.drawCircle(0,0,10 - 6 * i / Math.max(1,n - 1));
+               icon.graphics.endFill();
+            }
+            else
+            {
+               icon.graphics.beginFill(ReticlePreview.swatch(option));
+               icon.graphics.drawRect(-Math.min(18,width / 3),-6,Math.min(36,2 * width / 3),12);
+               icon.graphics.endFill();
+            }
+         }
+      }
+
+      private function onOption(e:ButtonEvent) : void
+      {
+         for(var field:int = 0; field < ReticleChoice.BRIGHTNESS; field++)
+         {
+            var index:int = options[field].indexOf(e.currentTarget);
+            if(index >= 0) apply(field,index);
+         }
+      }
+
+      private function drawBrightness() : void
+      {
+         var x0:int = 9 + Math.round((INNER - 18) * choice.value(ReticleChoice.BRIGHTNESS) / 10);
+         slider.graphics.clear();
+         slider.graphics.beginFill(0x10191F);
+         slider.graphics.drawRect(0,0,INNER,44);
+         slider.graphics.endFill();
+         slider.graphics.beginFill(0x45535A);
+         slider.graphics.drawRect(9,19,INNER - 18,6);
+         for(var i:int = 0; i <= 10; i++) slider.graphics.drawRect(8 + Math.round((INNER - 18) * i / 10),31,2,5);
+         slider.graphics.endFill();
+         slider.graphics.beginFill(0xD6A35D);
+         slider.graphics.drawRect(9,19,x0 - 9,6);
+         slider.graphics.endFill();
+         slider.graphics.beginFill(0xF1DBAA);
+         slider.graphics.drawRect(x0 - 7,7,14,30);
+         slider.graphics.endFill();
+      }
+
+      private function onBrightness(e:MouseEvent) : void
+      {
+         stage.addEventListener(MouseEvent.MOUSE_MOVE,moveBrightness);
+         stage.addEventListener(MouseEvent.MOUSE_UP,endBrightness);
+         stage.addEventListener(Event.MOUSE_LEAVE,endBrightness);
+         moveBrightness(e);
+      }
+
+      private function moveBrightness(e:MouseEvent) : void
+      {
+         var local:Point = slider.globalToLocal(new Point(e.stageX,e.stageY));
+         apply(ReticleChoice.BRIGHTNESS,Math.max(0,Math.min(10,Math.round((local.x - 9) * 10 / (INNER - 18)))));
+      }
+
+      private function endBrightness(event:Event = null) : void
+      {
+         if(!stage) return;
+         stage.removeEventListener(MouseEvent.MOUSE_MOVE,moveBrightness);
+         stage.removeEventListener(MouseEvent.MOUSE_UP,endBrightness);
+         stage.removeEventListener(Event.MOUSE_LEAVE,endBrightness);
+      }
+
+      private function apply(field:int, index:int) : void
+      {
+         if(!_current) return;
+         var next:ReticleChoice = choice.choosing(field,index);
+         if(next === choice) return;
+         show(next);
+         LocalPlayerProfile.itemCall("srp_set_reticle",_current.itemId,next.value(0),next.value(1),next.value(2),next.value(3));
       }
    }
 }

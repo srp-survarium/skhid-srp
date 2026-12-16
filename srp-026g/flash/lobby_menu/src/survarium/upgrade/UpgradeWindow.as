@@ -4,6 +4,7 @@ package survarium.upgrade
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.external.ExternalInterface;
    import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -830,8 +831,8 @@ package survarium.upgrade
          this._data = itemData;
          this._openOn = page;
          this._hasChanges = false;
-         this.container.x = parent["inventory_list"].x - x - 190;
-         this.container.y = parent["inventory_list"].y - y + 40;
+         this.container.x = columnRight(this._inventory) - x - 184;
+         this.container.y = columnTop(this._inventory) - y;
          this.decalControl.x = (MainScene.stageWidth - this.decalControl.width - this.container.x + 320) / 2;
          this.decalControl.y = 160;
          this.infoContainer.x = (MainScene.stageWidth - this.infoContainer.width - this.container.x + 320) / 2;
@@ -839,6 +840,18 @@ package survarium.upgrade
          this.infoContainer.visible = true;
          hostDictId = Boolean(itemData) && isWeaponCategory(int(itemData.category)) ? int(itemData.dictId) : -1;
          this.updateData(resetSlots);
+         this.previewReticles();
+      }
+
+      // Each fitted copy has its own mark. The lobby's display player can
+      // preview a weapon outside the current kit, so send the window's IDs.
+      private function previewReticles() : void
+      {
+         if(hostDictId < 0 || !_data) return;
+         var main:ItemData = attachedScope(_data) as ItemData;
+         var second:ItemData = attachedIn(_data,CosmeticSlot.SECOND_SIGHT) as ItemData;
+         ExternalInterface.call("srp_bench_reticles",uint(hostDictId),
+            uint(main && main.reticle ? main.itemId : 0),uint(second && second.reticle ? second.itemId : 0));
       }
       
       private function updateData(resetSlots:Boolean = true) : void
@@ -986,6 +999,7 @@ package survarium.upgrade
          }
          this._data = item;
          this.keepHeldAttachments();
+         this.previewReticles();
       }
 
       // The account's update of the weapon the window shows: each attachment slot shows what the weapon
@@ -1117,6 +1131,23 @@ package survarium.upgrade
             return null;
          }
          return inventoryItem(uint(slot.data.itemId)) as ItemData;
+      }
+
+      // The reticle page replaces the slot column, keeping the open item's kit intact.
+      // Its shortcuts follow the actual fitted copies even when their models match.
+      public function get reticleSlots() : Array
+      {
+         return visible ? [fittedAttachment(camoSlot),fittedAttachment(secondSightSlot)] : [];
+      }
+
+      public static function columnRight(inventory:InventoryList) : Number
+      {
+         return inventory.x - 6;
+      }
+
+      public static function columnTop(inventory:InventoryList) : Number
+      {
+         return inventory.y + 40;
       }
 
       private function showPlacement() : void
@@ -1526,10 +1557,6 @@ package survarium.upgrade
             // the slot chosen: its own attachments bright in the list, the others dim (greyed)
             this._chosenSlot = slot;
             this._inventory.selectCategory([kind]);
-            if(kind == ItemCategory.SCOPES)
-            {
-               this._inventory.editReticle(this.fittedAttachment(slot));
-            }
          }
          else if(hostDictId >= 0 && event.target.name != "btnDrop")
          {

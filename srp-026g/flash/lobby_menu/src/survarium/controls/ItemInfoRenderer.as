@@ -411,7 +411,7 @@ package survarium.controls
             scope = UpgradeWindow.attachedScope(item);
             if(Boolean(scope))
             {
-               lines.push(LocalizationData.getName("scope_slot") + ": " + scope.name);
+               lines.push(scope.name);
             }
             else if(Boolean(UpgradeWindow.stockScopes[item.dictId]))
             {

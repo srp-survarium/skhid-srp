@@ -281,7 +281,9 @@ pub fn on_view(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some((mut camera, dt)) = LobbyCamera::at(ctx) else { return Flow::Continue };
     // A standalone inspection temporarily borrows this camera, even mid-flight.
-    if crate::reticle::preview::view(&mut camera) {
+    if crate::reticle::preview::view(&mut camera, dt, |from, to, elapsed| {
+        if elapsed >= DURATION { to } else { between(&from, &to, smoothstep(elapsed / DURATION)) }
+    }) {
         return Flow::Continue;
     }
     let mut table = WeaponTableState::of(thread);

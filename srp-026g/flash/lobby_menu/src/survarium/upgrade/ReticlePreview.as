@@ -37,10 +37,15 @@ package survarium.upgrade
          lens.show(choice,true);
       }
 
-      public function ReticlePreview()
+      public function ReticlePreview(glassVisible:Boolean = true)
       {
          super();
          mouseEnabled = mouseChildren = false;
+         if(!glassVisible)
+         {
+            addChild(mark);
+            return;
+         }
          var glass:Matrix = new Matrix();
          glass.createGradientBox(106,106,0,-53,-53);
          graphics.lineStyle(2,0x40525B);
@@ -54,11 +59,16 @@ package survarium.upgrade
          addChild(mark);
       }
 
+      public static function swatch(choice:ReticleChoice) : uint
+      {
+         return choice.colourName == "green" ? 0x71FF57 : (choice.colourName == "blue" ? 0x55A5FF : 0xFF5047);
+      }
+
       public function show(choice:ReticleChoice, compact:Boolean = false) : void
       {
          var g:Graphics = mark.graphics;
          var pattern:String = choice.patternName;
-         var colour:uint = choice.colourName == "green" ? 0x71FF57 : (choice.colourName == "blue" ? 0x55A5FF : 0xFF5047);
+         var colour:uint = swatch(choice);
          var light:Number = choice.value(ReticleChoice.BRIGHTNESS) / ReticleChoice.BRIGHTNESS_MAX;
          mark.alpha = compact ? 0.72 + light * 0.28 : 0.35 + light * 0.65;
          var size:Number = choice.value(ReticleChoice.SIZE) / Math.max(1,choice.count(ReticleChoice.SIZE) - 1);
@@ -122,7 +132,7 @@ package survarium.upgrade
          }
          g.lineStyle();
          g.beginFill(colour);
-         g.drawCircle(0,0,pattern == "dot" ? (compact ? 14 : 7) : (compact ? 6 : 3.5));
+         g.drawCircle(0,0,pattern == "dot" ? (compact ? 6 : 3) : (compact ? 5 : 3.5));
          g.endFill();
       }
 

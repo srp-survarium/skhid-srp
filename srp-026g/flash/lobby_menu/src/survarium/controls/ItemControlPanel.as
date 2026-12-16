@@ -203,7 +203,7 @@ package survarium.controls
          // A modification change has no wait (the owner, 2026-10-22): no timer on its button.
          this.btn_item_reroll.tipEnabled = false;
          this.btn_item_reroll.label = LocalizationData.getName("btn_reroll_label");
-         this.btn_item_reroll.enabled = !this._isShopItems && (this._rerollable || this._data.enabled && this._data.reticle != null);
+         this.btn_item_reroll.enabled = !this._isShopItems && this._rerollable && !this._data.reticle;
          this.btn_item_craft.enabled = ItemFactory.isItemCraftable(this._data);
          this.btn_item_craft.tipEnabled = false;
          this.btn_item_sell.data = {"name":this.btn_item_sell.label};

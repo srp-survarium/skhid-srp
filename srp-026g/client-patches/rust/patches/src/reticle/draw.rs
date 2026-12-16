@@ -205,10 +205,53 @@ impl<P: Copy + PartialEq> Patterns<P> {
 /// The game's patterns and the emission parameter, registered with the first append.
 struct Reticles {
     patterns: Patterns<Pattern>,
+    // Two copies can use the same pattern with different model parameters.
+    second: Patterns<Pattern>,
     emitter: Option<Emitter>,
 }
 
-static RETICLES: Lock<Reticles> = Lock::new(Reticles { patterns: Patterns::NEW, emitter: None });
+static RETICLES: Lock<Reticles> = Lock::new(Reticles { patterns: Patterns::NEW, second: Patterns::NEW, emitter: None });
+
+#[derive(Clone, Copy)]
+pub(super) struct Bench {
+    pub gun: u16,
+    pub main: Option<u32>,
+    pub second: Option<u32>,
+}
+
+static BENCH: Lock<Option<Bench>> = Lock::new(None);
+
+pub(super) fn set_bench(thread: &Thread, item: Option<Bench>) {
+    BENCH.with(thread, |bench| *bench = item);
+}
+
+/// Only the window knows the exact copies on an unequipped item. Check
+/// its selection against the actual models before giving the scene a mark.
+fn mounted(gun: &DrawnGun<'_>, bench: Bench) -> Option<[Option<Want>; 2]> {
+    let thread = gun.thread();
+    let named = attachments::kept(thread, gun.id())?.named;
+    if named.gun.get() != bench.gun {
+        return None;
+    }
+    let mark = |kind, item: Option<u32>, fitted: Option<DictId>| {
+        let dict = fitted?;
+        let (id, drawn) = table::inspection(thread, item?, None)?;
+        if id != dict.get() {
+            return None;
+        }
+        let lens = aim_place(thread, named.gun, dict, kind)?;
+        Some(Want {
+            scope: None,
+            model: drawn.model,
+            at: place(drawn.scale, &lens, &gun.bench_frame(kind)?),
+            emission: emission(drawn.rgb, drawn.brightness),
+        })
+    };
+    Some([
+        mark(Kind::Scope, bench.main, named.wanted.scope),
+        mark(Kind::SecondSight, bench.second, named.wanted.second_sight.map(|s| s.0)),
+    ])
+}
 
 /// What `gun`'s aimed optic shows this draw: the fitted optic's aimed model, else a second sight's,
 /// with its reticle from the table.
@@ -273,13 +316,17 @@ pub(super) fn lens(module: &weapon_modules::Module<'_>) -> Option<Affine> {
 /// but never give the editor a gameplay input target.
 pub(super) fn inspect(thread: &Thread, scene: &ReticleScene<'_>, want: Option<Want>) {
     RETICLES.with(thread, |reticles| {
-        let mut steps = reticles.patterns.draw_for(View::Lobby, want);
-        let show = steps.show.take();
-        run(scene, &mut reticles.emitter, steps);
-        if let Some((pattern, at)) = show {
-            scene.show_lobby_pattern(pattern, &at);
-        }
+        let steps = reticles.patterns.draw_for(View::Lobby, want);
+        show_lobby(scene, &mut reticles.emitter, steps);
     });
+}
+
+fn show_lobby(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, mut steps: Steps<Pattern>) {
+    let show = steps.show.take();
+    run(scene, emitter, steps);
+    if let Some((pattern, at)) = show {
+        scene.show_lobby_pattern(pattern, &at);
+    }
 }
 
 fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pattern>) {
@@ -304,8 +351,22 @@ fn run(scene: &ReticleScene<'_>, emitter: &mut Option<Emitter>, steps: Steps<Pat
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(gun) = DrawnGun::at_draw(ctx) else { return Flow::Continue };
     let Some(scene) = gun.scene() else { return Flow::Continue };
-    let want = wanted(&gun);
+    let bench = BENCH.with(gun.thread(), |bench| *bench);
+    let marks = bench.and_then(|selected| mounted(&gun, selected));
+    let want = if bench.is_none() { wanted(&gun) } else { None };
     RETICLES.with(gun.thread(), |reticles| {
+        if let Some([main, second]) = marks
+            && !reticles.patterns.aimed.is_some_and(|a| a.view == View::Lobby)
+        {
+            let first = reticles.patterns.draw(gun.id(), main);
+            let other = reticles.second.draw(gun.id(), second);
+            show_lobby(&scene, &mut reticles.emitter, first);
+            show_lobby(&scene, &mut reticles.emitter, other);
+            return;
+        }
+        if let Some(pattern) = reticles.second.leave(gun.id()) {
+            scene.hide(pattern);
+        }
         let steps = reticles.patterns.draw(gun.id(), want);
         run(&scene, &mut reticles.emitter, steps);
     });
@@ -314,8 +375,10 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 fn leave(thread: &Thread, weapon: WeaponId, scene: Option<&ReticleScene<'_>>) {
     RETICLES.with(thread, |reticles| {
-        if let (Some(pattern), Some(scene)) = (reticles.patterns.leave(weapon), scene) {
-            scene.hide(pattern);
+        for pattern in [reticles.patterns.leave(weapon), reticles.second.leave(weapon)].into_iter().flatten() {
+            if let Some(scene) = scene {
+                scene.hide(pattern);
+            }
         }
     });
 }
@@ -356,6 +419,9 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(model) = RETICLES.with(thread, |reticles| reticles.patterns.next_ask()) {
         reticle::ask(thread, model, crate::vostok::reticle_on_loaded_entry());
     }
+    if let Some(model) = RETICLES.with(thread, |reticles| reticles.second.next_ask()) {
+        reticle::ask(thread, model, crate::vostok::reticle_on_second_entry());
+    }
     Flow::Continue
 }
 
@@ -365,6 +431,14 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     if let Arrived::Assets(assets) = results.arrived(tag) {
         let pattern = reticle::arrived(&assets);
         RETICLES.with(thread, |reticles| reticles.patterns.arrived(pattern));
+    }
+}
+
+pub fn on_second(results: QueryResults<'_>, tag: QueryTag) {
+    let thread = results.thread();
+    if let Arrived::Assets(assets) = results.arrived(tag) {
+        let pattern = reticle::arrived(&assets);
+        RETICLES.with(thread, |reticles| reticles.second.arrived(pattern));
     }
 }
 

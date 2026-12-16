@@ -2151,6 +2151,7 @@ package survarium.controls
       
       override protected function onNewIndex(e:ListEvent) : void
       {
+         if(this.editingReticle) return;
          if(e.index != -1)
          {
             this.showChosen(e.itemData as ItemData);
@@ -2342,7 +2343,7 @@ package survarium.controls
       // inventory id, and an item can disappear between a menu opening and its click.
       public function editReticle(item:ItemData) : void
       {
-         if(!item || item.descriptor > ItemPlace.INVENTORY || !item.reticle || !this.owns(item.itemId) || this.editingReticle)
+         if(!item || item.descriptor > ItemPlace.INVENTORY || !item.reticle || !this.owns(item.itemId))
          {
             return;
          }
@@ -2356,7 +2357,28 @@ package survarium.controls
          {
             this._reticleEditor = new ReticlePanel();
          }
-         this._reticleEditor.open(parent,owned);
+         if(this.editingReticle)
+         {
+            this._reticleEditor.choose(owned);
+            return;
+         }
+         this._reticleEditor.open(this,owned);
+      }
+
+      // The same inventory grid becomes a picker while the reticle page is on top.
+      // No shop entries, pending purchases, or restriction to a particular weapon.
+      public function reticleItems() : DataProvider
+      {
+         var items:Array = [];
+         for each(var item:ItemData in this._inventoryItems)
+         {
+            if(item && item.enabled && item.reticle && !Guesses.guessedId(item.itemId) && this._inventoryItemsDict[item.itemId] === item)
+            {
+               items.push(item);
+            }
+         }
+         items.sortOn(["dictId","itemId"],Array.NUMERIC);
+         return new DataProvider(items);
       }
 
       private function refreshReticle() : void
@@ -3896,7 +3918,7 @@ package survarium.controls
       private function onItemDoubleClick(e:ListEvent) : void
       {
          trace("onItemDoubleClick::DOUBLE_CLICK");
-         if(itemsTileList.enabled == false)
+         if(this.editingReticle || itemsTileList.enabled == false)
          {
             return;
          }
@@ -4098,7 +4120,7 @@ package survarium.controls
                   {
                      options.push({
                         name:LocalizationData.getName("btn_reroll_label"),
-                        click_function:this.upgradeItem
+                        click_function:itemData.reticle ? function(e:* = null):void { editReticle(itemData as ItemData); } : this.upgradeItem
                      });
                   }
                   if(owned && this.isUpgradeable(itemData))
@@ -4364,6 +4386,7 @@ package survarium.controls
             var isWeapon:Boolean = options.weapons == WeaponHands.ALL || ItemFactory.getCategory(value.category) != SuperCategory.WEAPONS || (value.oneHanded && options.weapons == WeaponHands.ONE_HANDED || value.oneHanded == false && options.weapons == WeaponHands.TWO_HANDED);
             return (options.allTraders || isSeller(value,value.factionId)) && isWeapon && (isStacked(value)) && (!options.onlyEnabled || (isEnabled(value))) && !leftOutAsOwned(value) && UpgradeWindow.listsItem(value);
          }
+         if(this.editingReticle) return;
          var leftOutAsOwned:Function = this.hiddenAsOwned;
          if((this._filterItems))
          {

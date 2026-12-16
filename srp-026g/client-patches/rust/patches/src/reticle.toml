@@ -58,6 +58,10 @@ order = 14
 site = "resources.query_done"
 handler = "on_loaded"
 
+[[hook]]
+site = "resources.query_done"
+handler = "on_second"
+
 # The editor owns the stage only while this lobby is visible.
 [[hook]]
 site = "resources.query_done"
