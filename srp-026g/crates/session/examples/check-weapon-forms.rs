@@ -22,8 +22,8 @@ fn main() {
         assert_eq!((w.bullet_damage, w.aim_time), (donor.bullet_damage, donor.aim_time));
         let tune = w.recoil_tuning;
         let top = tune.growth.top.unwrap();
-        assert_eq!((tune.first_shot_scale, top.per_shot, top.limit), (0.72, 0.06, Some(1.44)));
-        assert_eq!(tune.first_shot_after_ms, 300);
+        assert_eq!((tune.first_shot_scale, top.per_shot, top.limit), (0.24, 0.30, Some(1.44)));
+        assert_eq!(tune.first_shot_after_ms, 200);
         assert!(tune.growth.left.is_none() && tune.growth.right.is_none());
         assert_eq!((w.left_recoil, w.right_recoil), (donor.left_recoil, donor.right_recoil));
     }

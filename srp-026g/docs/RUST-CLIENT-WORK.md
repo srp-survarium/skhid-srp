@@ -3,6 +3,15 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — AK-74 tap timing
+
+The [eight AK-74 configurations](notes/weapons-stk2.md) start at 0.24×.
+Upward recoil rises by 0.30 per shot and reaches 1.44× on shot five.
+The shared simulation checked 30 consecutive shots. A 199 ms gap kept
+the streak and gaps of 200 ms and 250 ms restarted it. The mounted
+config and server-data checks passed for all eight forms. The local
+overlay changes only these eight files. No release.
+
 ## 2026-12-16 — AK-74 shop attachments and paired reloads
 
 [Implementation and local checks](notes/weapons-stk2.md). The four parts
