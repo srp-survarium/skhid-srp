@@ -306,9 +306,6 @@ pub(super) struct Situation<'a> {
     pub(super) tempo: CombatTempo,
     /// [Research] The unit's stands a capturer's play leashed it to (`plays::Leash`, `leash.rs`); none for every other play.
     pub(super) leashed: Option<Leashed<'a>>,
-    /// [Research] The match's units (`unit_spots`): which enemies stand inside one not theirs (the worth's invaders); none
-    /// in another mode.
-    pub(super) units: Option<&'a super::unit_spots::UnitSpots>,
 }
 
 /// What a think looks at: the bot, its situation (the match view, the team's claims), its memory of the enemies, the time.
@@ -354,7 +351,6 @@ impl<'a> Situation<'a> {
             hit_source: HitSource::HealthFallback,
             tempo: CombatTempo::default(),
             leashed: None,
-            units: None,
         }
     }
 }
@@ -603,7 +599,7 @@ impl Reflex {
         if hit {
             self.hits.hit_at = Some(now);
         }
-        self.worth.known = Known::of_enemies(sit.view, sit.team, sit.units, (me.team, me.place), now, c.worth.told_ms);
+        self.worth.known = Known::of_enemies(sit.view, sit.team, (me.team, me.place), now, c.worth.told_ms);
         self.through.cover_rule = sit.cover;
         let hit_before = self.hits.hit_by;
         self.threats(me, sit.view, memory, now, hit, c);
