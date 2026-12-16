@@ -635,7 +635,7 @@ fn shot_reach_in(
 
 /// What a bot wears against a zone's hits (F2, `zone_cost.rs`): the armour among the items of its kit `kit` and that
 /// kit's modifiers (`ZoneArmour::of_kit`), as `HazardTuning::zone_pools` reads it.
-fn zone_armour_of(
+pub(crate) fn zone_armour_of(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     kit: usize,
 ) -> crate::v026g::bots::zone_cost::ZoneArmour {
