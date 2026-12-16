@@ -44,8 +44,10 @@ is disabled. The Keeper helmet still uses that operation.
   returns a legacy 2300 to 77 when the account has no bipod.
 
 The fourth attachment filter groups these five items under Other.
-The panel shows up to four full-size slots. The inventory scrollbar and
-mouse wheel move between rows. Dragging or fitting an item reveals its slot.
+The panel shows up to four full-size slots. Longer lists show the top
+11 pixels of the next slot below the fourth row. Like the inventory,
+the scrollbar uses 20 steps per row and a 500 ms Strong.easeOut tween.
+The thumb and slots move together. Dragging or fitting an item reveals its slot.
 The title and Confirm button stay in place.
 The scratch preview compares both the selected model and the ordinary
 upgrades. The lobby prepares adjacent models when the window opens,
@@ -209,6 +211,12 @@ eight configurations.
 * The session tests passed 655 cases. The starter-kit persistence case
   still encounters missing modification 1374 in the bundled game data,
   as in the earlier run before the scope change. Session Clippy passed.
+
+The final seven-slot layout passed the Ruffle check (`cc6ba8c0ffc3`).
+Its clipped area is 563 pixels high. Confirm starts at y=622. The check
+covers wheel motion over both the thumb and a slot, successive ticks,
+snapping after a partial drag, the next visible edge and all four positions.
+It also reads the four paired reload lines in all twelve languages.
 
 ## Checking a local content build
 

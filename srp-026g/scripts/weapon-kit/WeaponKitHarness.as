@@ -729,22 +729,26 @@ package
                   open(MODULE_RIFLE_ID,[]);
                   break;
                case 28:
-                  var scroll:* = window.container.getChildByName("attachmentScroll");
-                  var paneY:Number = window.container.y;
+                  scroll = window.container.getChildByName("attachmentScroll");
+                  paneY = window.container.y;
                   require(scroll != inventory.scrollBar && scroll.constructor == inventory.scrollBar.constructor,
                           "the inventory scrollbar symbol with an independent position");
-                  var inventoryPosition:Number = inventory.scrollBar.position;
+                  inventoryPosition = inventory.scrollBar.position;
                   checkRows(0,paneY);
+                  scroll.addEventListener(Event.SCROLL,observeMotion);
                   scroll.thumb.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,-3));
+                  wait = 45;
+                  break;
+               case 29:
+                  scroll.removeEventListener(Event.SCROLL,observeMotion);
+                  require(moving,"thumb and slots move through partial rows together");
                   checkRows(1,paneY);
                   require(inventory.scrollBar.position == inventoryPosition,"scrolling attachments leaves the inventory in place");
-                  scroll.position = 0;
-                  checkRows(0,paneY);
                   wheel(-3);
-                  checkRows(1,paneY);
-                  scroll.position = 2;
-                  checkRows(2,paneY);
                   wheel(-3);
+                  wait = 45;
+                  break;
+               case 30:
                   checkRows(3,paneY);
                   window.itemUpdated(inventory.getInventoryItem(MODULE_RIFLE_ID));
                   checkRows(3,paneY);
@@ -753,9 +757,15 @@ package
                   turnPage();
                   checkRows(3,paneY);
                   scroll.thumb.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,3));
+                  wait = 45;
+                  break;
+               case 31:
                   checkRows(2,paneY);
-                  wheel(3);
-                  wheel(3);
+                  scroll.position = 7;
+                  scroll.dispatchEvent(new Event(Event.COMPLETE));
+                  wait = 45;
+                  break;
+               case 32:
                   checkRows(0,paneY);
                   window.selectAgeements(Category.SCOPES,2686);
                   checkRows(3,paneY);
@@ -767,6 +777,9 @@ package
                   checkRows(0,paneY);
                   wheel(-3);
                   wheel(-3);
+                  wait = 45;
+                  break;
+               case 33:
                   checkRows(2,paneY);
                   require(window.reticleSlots[0] && window.reticleSlots[0].itemId == SCOPE_ID,"scrolled optics keep their reticle");
                   open(MODULE_RIFLE_ID,[]);
@@ -775,7 +788,7 @@ package
                   open(ARMOUR_ID,[]);
                   require(frame().height == 568,"armour restores the stock window after seven slots");
                   break;
-               case 29:
+               case 34:
                   inventory.setupInventoryData([owned(92682,2682)]);
                   checkPairedCard();
                   break;
@@ -1053,6 +1066,20 @@ package
          require(shown.join(",") == ids.join(","),what + ": " + shown.join(",") + ", not " + ids.join(","));
       }
 
+      private var scroll:*;
+      private var inventoryPosition:Number;
+      private var paneY:Number;
+      private var moving:Boolean;
+
+      private function observeMotion(e:Event) : void
+      {
+         if(scroll.position > 0 && scroll.position < 20)
+         {
+            var top:Number = window.camoSlot.y + 4;
+            moving = Math.abs(scroll.y - top - scroll.position * 138 / 20) <= 1;
+         }
+      }
+
       private function wheel(delta:int) : void
       {
          window.gripSlot.border.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,delta));
@@ -1089,11 +1116,11 @@ package
          var scroll:* = window.container.getChildByName("attachmentScroll");
          var bounds:Rectangle = frame();
          var footer:Rectangle = window.btnAccept.getBounds(window.container);
-         require(bounds.height == 646 && footer.y == 605 && window.container.y == paneY,"fixed four-row frame and footer");
+         require(bounds.height == 663 && footer.y == 622 && window.container.y == paneY,"fixed four-row frame and footer");
          scroll.validateNow();
          var bar:Rectangle = scroll.getBounds(window.container);
          trace("WEAPONKIT inventory scrollbar " + scroll + " at " + bar + " thumb " + scroll.thumb.y + " / " + scroll.thumb.height);
-         require(scroll.visible && scroll.position == first && scroll.thumb.visible,"scroll thumb at row " + first);
+         require(scroll.visible && scroll.position == first * 20 && scroll.thumb.visible,"scroll thumb at row " + first);
          require(bar.top >= 40 && bar.bottom <= footer.top && bounds.containsRect(bar),"scrollbar inside row area");
          require(Math.abs(scroll.thumb.y - scroll.track.y - first * scroll.availableHeight / (parts.length - 4)) <= 1,
                  "thumb follows the selected row");
@@ -1102,8 +1129,15 @@ package
          for(var i:int = 0; i < parts.length; i++)
          {
             var slot:* = parts[i];
-            require(slot.visible == (i >= first && i < first + 4),"row visibility at " + first + " for " + slot.name);
+            require(slot.visible == (i >= first && i <= first + 4),"row visibility at " + first + " for " + slot.name);
             if(!slot.visible) continue;
+            if(i == first + 4)
+            {
+               var clip:Rectangle = slot.parent.mask.getBounds(window.container);
+               var peek:Number = clip.bottom - (slot.y + 4);
+               require(peek >= 6 && peek <= 12 && clip.bottom <= footer.top,"clipped next slot above Confirm");
+               continue;
+            }
             var ring:Rectangle = square(slot);
             require(slot.actualScaleX == 1 && slot.actualScaleY == 1 && ring.top >= edge &&
                     bounds.containsRect(ring),"full-size slot inside frame " + slot.name);

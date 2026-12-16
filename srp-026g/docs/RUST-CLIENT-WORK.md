@@ -3,6 +3,23 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — AK-74 stock and attachment scrolling
+
+The [sixteen AK-74 models](notes/weapons-stk2.md) accept an independent
+stock in slot 10. The player tried the stock build (private local 103)
+with the new shop icon and four timing rows. The later scrollbar animation
+was checked in Ruffle (`weapon-kit`, `cc6ba8c0ffc3`). It has no in-game
+confirmation yet. No release.
+
+The combined tree on `3ead2f4992` keeps main's patch 397 for both weapon
+slots. The replay list has one pending row for both sets of changes.
+`patches-crate` passed 980 tests with five ignored and Clippy clean.
+`second-sights` (`826dbeac6c76`), `upgrade-preview` (`81d19aacaa81`)
+and `lobby-inventory-native` (`afba0a61a856`) passed. The session run
+passed 655 tests including all replay tests. Both this tree
+(`6f09c00cda31`) and clean main (`c60c04aa71b5`) failed the same starter
+account reload because item 44 cannot roll modification 1374.
+
 ## 2026-12-16 — Reticles on the local character during warmup
 
 The local third-person draw resolves both fitted copies with the same
@@ -204,6 +221,7 @@ chooses default ammo for the kit being equipped in either slot.
   on all 2,196 worlds and their mutated copies (39,528 verdicts).
   The new partial exchange has native test coverage.
   A two-client handoff still needs a play test.
+
 ## 2026-12-16 — Reticle texture on first use
 
 The reported blurry cross cleared after cycling through the patterns

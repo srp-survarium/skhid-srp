@@ -1,6 +1,8 @@
 package survarium.upgrade
 {
+   import fl.transitions.easing.Strong;
    import flash.display.DisplayObject;
+   import flash.display.Sprite;
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
@@ -12,6 +14,7 @@ package survarium.upgrade
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.DragSlot;
    import scaleform.clik.controls.ScrollBar;
+   import scaleform.clik.motion.Tween;
    import scaleform.clik.core.UIComponent;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.DragEvent;
@@ -233,6 +236,12 @@ package survarium.upgrade
       private static const ROWS:int = 4;
       private var _rowHeight:Number;
       private var _scroll:ScrollBar;
+      // TileListSmoothR moves the inventory by 20 scrollbar units per row.
+      private static const ROW_STEPS:int = 20;
+      private static const NEXT_SLOT:Number = 11;
+      private var _rowLayer:Sprite = new Sprite();
+      private var _rowMask:Sprite = new Sprite();
+      private var _scrollTween:Tween;
       private var _attachmentsExtra:Number = 0;
 
       // set while onItemDropped empties the slot an item is moved from: no drop is sent for it
@@ -871,7 +880,10 @@ package survarium.upgrade
             this._scroll.minThumbSize = inventory.scrollBar.minThumbSize;
             this._scroll.addEventListener(Event.SCROLL,this.onAttachmentScroll);
             this.container.addChild(this._scroll);
-            this.container.addEventListener(MouseEvent.MOUSE_WHEEL,this.wheelAttachments);
+            // Capture before the bar's own wheel handler can also advance it.
+            this.container.addEventListener(MouseEvent.MOUSE_WHEEL,this.wheelAttachments,true);
+            this._scroll.addEventListener(MouseEvent.MOUSE_DOWN,this.interruptScroll,true);
+            this._scroll.addEventListener(Event.COMPLETE,this.snapScroll);
          }
          btnCancel = this.container.btnCancel;
          btnAccept = this.btnCancel;
@@ -916,6 +928,9 @@ package survarium.upgrade
       public function setData(itemData:ItemData, resetSlots:Boolean = true, page:int = -1) : void
       {
          this.sizePane(0);
+         this.finishScroll();
+         this._rowLayer.mask = null;
+         this._rowMask.graphics.clear();
          this._scroll.visible = false;
          if(resetSlots) this._scroll.position = 0;
          this._data = itemData;
@@ -1179,12 +1194,47 @@ package survarium.upgrade
       private function wheelAttachments(event:MouseEvent) : void
       {
          if(!this._scroll.visible || event.delta == 0) return;
-         // CLIK already handles the wheel over the thumb, track and arrows.
-         if(!this._scroll.contains(event.target as DisplayObject))
-         {
-            this._scroll.position += event.delta < 0 ? 1 : -1;
-         }
          event.stopPropagation();
+         // Fast successive ticks accumulate from the requested row, even
+         // while the first tick is still moving the list.
+         var from:Number = this._scrollTween ? this._scrollTween.props.position : this._scroll.position;
+         this.scrollToRow(Math.round(from / ROW_STEPS) + (event.delta < 0 ? 1 : -1));
+      }
+
+      private function interruptScroll(event:MouseEvent = null) : void
+      {
+         if(!this._scrollTween) return;
+         this._scrollTween.paused = true;
+         this._scrollTween = null;
+      }
+
+      private function finishScroll() : void
+      {
+         if(!this._scrollTween) return;
+         var target:Number = this._scrollTween.props.position;
+         this.interruptScroll();
+         this._scroll.position = target;
+      }
+
+      private function snapScroll(event:Event) : void
+      {
+         if(this._scroll.visible) this.scrollToRow(Math.round(this._scroll.position / ROW_STEPS));
+      }
+
+      private function scrollToRow(row:int) : void
+      {
+         var target:int = Math.max(0,Math.min(row,this._attachmentSlots.length - ROWS)) * ROW_STEPS;
+         if(this._scrollTween && this._scrollTween.props.position == target) return;
+         this.interruptScroll();
+         if(target == this._scroll.position) return;
+         this._scrollTween = new Tween(500,this._scroll,{position:target},{
+            ease:Strong.easeOut,onComplete:this.scrollDone
+         });
+      }
+
+      private function scrollDone(tween:Tween) : void
+      {
+         this._scrollTween = null;
       }
 
       private function onAttachmentScroll(event:Event) : void
@@ -1201,8 +1251,8 @@ package survarium.upgrade
          for(var i:int = 0; i < this._attachmentSlots.length; i++)
          {
             var slot:UpgradeSlot = this._attachmentSlots[i];
-            var row:int = i - this._scroll.position;
-            slot.visible = row >= 0 && row < ROWS;
+            var row:Number = i - this._scroll.position / ROW_STEPS;
+            slot.visible = row > -1 && row < ROWS + (this._scroll.visible ? (ATTACHMENTS_MIN_GAP + NEXT_SLOT) / this._rowHeight : 0);
             if(slot.visible)
             {
                this.placeSlot(slot,[top[0],top[1] + row * this._rowHeight,top[2],top[3]]);
@@ -1215,8 +1265,10 @@ package survarium.upgrade
          if(!this._scroll.visible) return;
          var i:int = this._attachmentSlots.indexOf(slot);
          if(i < 0) return;
-         if(i < this._scroll.position) this._scroll.position = i;
-         else if(i >= this._scroll.position + ROWS) this._scroll.position = i - ROWS + 1;
+         this.finishScroll();
+         var first:Number = this._scroll.position / ROW_STEPS;
+         if(i < first) this._scroll.position = i * ROW_STEPS;
+         else if(i + 1 > first + ROWS) this._scroll.position = (i - ROWS + 1) * ROW_STEPS;
       }
 
       // Attachment geometry depends only on the slots available on this page. Fitting or selecting
@@ -1243,15 +1295,20 @@ package survarium.upgrade
          var gap:Number = this._attachmentSlots.length > 3 ? ATTACHMENTS_MIN_GAP : this._slotPlaces[this.decalSlot][1] - top[1] - foot;
          this._rowHeight = foot + gap;
          var rows:int = Math.min(ROWS,this._attachmentSlots.length);
-         this._attachmentsExtra = Math.max(0,top[1] + rows * this._rowHeight + SQUARE_TOP - gap - ATTACHMENTS_BOTTOM);
          var last:int = this._attachmentSlots.length - rows;
-         this._scroll.setScrollProperties(ROWS,0,last,1);
-         this._scroll.position = Math.min(this._scroll.position,last);
+         var clipHeight:Number = rows * this._rowHeight + (last > 0 ? NEXT_SLOT : -gap);
+         this._attachmentsExtra = Math.max(0,top[1] + SQUARE_TOP + clipHeight - ATTACHMENTS_BOTTOM);
+         this._scroll.setScrollProperties(ROWS * ROW_STEPS,0,last * ROW_STEPS,ROW_STEPS);
+         this._scroll.position = Math.min(this._scroll.position,last * ROW_STEPS);
          if(last > 0)
          {
             this._scroll.x = 183 - this._inventory.scrollBar.width;
             this._scroll.y = top[1] + SQUARE_TOP;
-            this._scroll.setSize(this._inventory.scrollBar.width,rows * this._rowHeight - gap);
+            this._scroll.setSize(this._inventory.scrollBar.width,clipHeight);
+            this._rowMask.graphics.beginFill(0);
+            this._rowMask.graphics.drawRect(0,this._scroll.y,this._scroll.x,clipHeight);
+            this._rowMask.graphics.endFill();
+            this._rowLayer.mask = this._rowMask;
          }
       }
 
@@ -1349,6 +1406,7 @@ package survarium.upgrade
          var attachments:Boolean = page == PAGE_ATTACHMENTS;
          var slot:UpgradeSlot = null;
          var hasAttachments:Boolean = this._attachmentSlots.length > 0;
+         this.finishScroll();
          this._page = page;
          this.sizePane(attachments ? this._attachmentsExtra : 0);
          if(selectFilter)
@@ -1556,6 +1614,7 @@ package survarium.upgrade
       
       public function closePopup() : void
       {
+         this.finishScroll();
          trace("closeUpgadePopup",this.decalControl.visible,visible);
          hostDictId = -1;
          this._chosenSlot = null;
@@ -1669,6 +1728,15 @@ package survarium.upgrade
                this._separator = shape;
             }
             child++;
+         }
+         // Keep slot coordinates in the original window space. Only this
+         // group is clipped, leaving the title, thumb and footer untouched.
+         this._rowLayer.mouseEnabled = this._rowMask.mouseEnabled = false;
+         this.container.addChild(this._rowLayer);
+         this.container.addChild(this._rowMask);
+         for each(var attachment:UpgradeSlot in this.weaponAttachmentSlots())
+         {
+            this._rowLayer.addChild(attachment);
          }
          addEventListener(MouseEvent.CLICK,this.onMouseItemClick);
          var i:uint = 0;
