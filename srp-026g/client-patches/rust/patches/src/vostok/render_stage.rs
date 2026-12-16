@@ -266,6 +266,30 @@ fn foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
     unsafe { super::ui::c_string(material.material_name(), 260) }.map(core::ffi::CStr::to_bytes)
 }
 
+/// The bounding sphere updated at set_transform (0x157EF0), in world
+/// space, and the foreground projection active for this very draw.
+pub struct MarkView {
+    pub sphere: [f32; 4],
+    pub view_projection: [f32; 16],
+    pub focal: [f32; 2],
+}
+
+pub fn mark_view(ctx: &Context<'_>) -> Option<MarkView> {
+    use super::world::floats;
+
+    // SAFETY: forward.reticle runs inside execute_foreground between
+    // foreground_begin and foreground_end. The stage and EBX surface are
+    // held for this draw on the render thread.
+    let (context, surface) = unsafe {
+        (raw::site::forward_reticle::frame(ctx)?.stage()?.context()?, raw::site::forward_reticle::surface(ctx)?)
+    };
+    // SAFETY: update_bounds writes four floats at +10h. Both matrices
+    // are 16 contiguous floats in the live renderer context.
+    let (sphere, view_projection, projection): (_, _, [f32; 16]) =
+        unsafe { (floats(surface.sphere()), floats(context.view_projection()), floats(context.projection())) };
+    Some(MarkView { sphere, view_projection, focal: [projection[0], projection[5]] })
+}
+
 /// Remove the temporal sample offset from a mark's projection only.
 /// Keep the weapon FOV, depth and shared world projection intact.
 pub fn centre_foreground(ctx: &Context<'_>) {
@@ -278,6 +302,7 @@ pub fn centre_foreground(ctx: &Context<'_>) {
     unsafe { frame.jitter_y().write(0.0) };
 }
 
+#[derive(Clone, Copy)]
 pub enum BeforeBlend {
     AfterBloom,
     Plain,

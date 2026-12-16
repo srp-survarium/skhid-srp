@@ -168,7 +168,7 @@ three were changed in a match with keys and remembered per module type in a loca
 
 ## The build's contract [srp]
 
-The client patch is 396. Pack `weapon-modules@56` supplies the models and
+The client patch is 396. Pack `weapon-modules@59` supplies the models and
 `scope-reticles-1.json` supplies the lists.
 
 ### The data: `data/srp_reticle` in a scope item's config
@@ -188,7 +188,7 @@ data/srp_reticle {
 
 - `name` is ASCII `[a-z0-9_]`, at most 23 bytes. The window's text for a pattern is
   `st_srp_reticle_pattern_<name>` and for a colour `st_srp_reticle_colour_<name>`.
-- `model` is a static model of pack `weapon-modules@56`. It is a quad lit by its own emission, centred at its
+- `model` is a static model of pack `weapon-modules@59`. It is a quad lit by its own emission, centred at its
   local origin, with its sight line along the model's +z as the aimed model's. Its size at scale 1.0
   is 0.69d0's. Its one material is `weapons/reticles_069/reticle`, whose `constant_emissive` and
   `constant_emissive_multiplier` are model parameters.
@@ -307,7 +307,7 @@ srp_reticle = {
   - The second sight uses the same part transform patch 161 submitted.
   - Models are queried when first needed and kept for the process.
 
-### The content (pack `weapon-modules@56`)
+### The content (pack `weapon-modules@59`)
 
 - 0.69d0's 13 reticle meshes as ten pattern models (the dot's four sizes are one model, the
   size list its scales), each as 0.69d0's (its origin the aiming point, its size 0.69d0's), under
@@ -322,13 +322,17 @@ srp_reticle = {
   ten fixed emitters zero-area triangles while preserving the original settings and surface names.
   An older archive still mounts the old surface when a patch omits it. Removing its settings alone
   made the native model reader reject all the materials and draw the sight body grey.
-- To build @56 run `python3 -I pack.py <packs>/weapon-modules-53 56 --smooth`
+- To build @59 run `python3 -I pack.py <packs>/weapon-modules-53 59 --smooth`
   with Rust 2024, NumPy and Pillow. `atlas.rs` draws each curve at four samples
   per old texel along each axis. Packing the tiles into 2048 × 2048 takes
   5.33 MiB for ten BC3 levels through 4 × 4. Each reduction averages the
   squared mask because the material samples both emission and transparency.
   `pack.py` rewrites only the UV pair in each vertex. The dot and the second
-  quad of the combined chevron still sample the centre of the bullseye.
+  quad of the combined chevron use a separate tile with four times the texels
+  on each axis. At the 128 × 128 level the dot spans 21.2 texels instead of
+  5.3. On the old tile the four middle samples all had alpha 122, producing
+  a flat square. The new one falls from 215 at the centre to 70 on the axis
+  and 13 on the diagonal at 18% of the quad width along each axis.
 
 ### The movie (`srp-026g/flash/lobby_menu`)
 
@@ -437,8 +441,9 @@ program of that switch set for every vertex input type.
 10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.
 The [foreground pass](renderer-026g.md#92-other-passes-one-line-each) draws both selectable and stock
 marks on the scene after bloom has sampled it. Only the mark draw drops the
-projection jitter. The original tone mapping and temporal filter still apply.
-The plain renderer draws just before its screen copy.
+projection jitter. Tone mapping still applies. `temporal-aa@19` reads up to
+two projected marks from the same frame and skips history for bright samples
+inside them. The plain renderer draws just before its screen copy.
 
 **The frame**: the module's `aim` locator of the modules table (the attach's eye; the porter
 refuses a collimator whose slots give two) at its origin, in the eye's axes (a locator's frame

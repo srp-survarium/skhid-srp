@@ -54,6 +54,29 @@ Session and server account tests still lack modification 1374 in the
 fixture. Clippy reported existing warnings in rewards, room list and bot
 code. No native match, deployment or release.
 
+## 2026-12-16 — Reticle history and the dot (#2760)
+
+- The owner saw the mark again on `3cc3c01ab0`, with a square yellow dot
+  and a one-frame trail on turns. The previous projection change had left
+  the colour in temporal history.
+- Patch 386 projects the current foreground surface bounds during the
+  visible draw. Patch 347 sends up to two bounds through unused bits of
+  `frame_index`. `temporal-aa@19` uses the current sample for bright pixels
+  there and gives them an invalid depth code. That expires their light
+  even if the mark moves, switches or disappears on the next frame.
+  Bright background pixels within those bounds can also lose temporal
+  filtering. A faint edge below the threshold may still blend.
+- `weapon-modules@59` gives the standalone and chevron dots a dedicated
+  tile. At 128 × 128 the dot quad now spans 21.2 texels instead of 5.3.
+- `patches-crate` passed 974 tests with five ignored and clean Clippy.
+  `first-person-occlusion` and `reticle` passed in Unicorn. `scope-reticles` passed.
+  `temporal-aa` rebuilt the pack and passed software D3D11, including
+  moving and removing two bright marks. The first run put the stationary
+  wire at 64–192, also reproduced with the previous @17 shader. Returning
+  invalid depth before the thin-detail case restored 102–133 on @19.
+- Local client built with test patch 113. No new play session or release.
+  Still to verify in motion on the owner's settings.
+
 ## 2026-12-16 — Restore the visible scene draw (#2760)
 
 - On 2c1449a1a5 the owner saw no mark through the glass even at rest in

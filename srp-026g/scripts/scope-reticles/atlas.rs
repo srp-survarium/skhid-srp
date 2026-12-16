@@ -55,6 +55,7 @@ fn mark(name: &str, x: f64, y: f64) -> f64 {
     let ring = |r: f64| 0.78 * coverage((radius - r).abs() - 1.02);
     let arms = |start, end| line(u.max(v), u.min(v), start, end);
     match name {
+        "dot" => dot(radius),
         "ncstar_bullseye" => dot(radius).max(ring(55.0)).max(arms(55.0, 119.0)),
         "ncstar_starburst" => dot(radius).max(ring(55.0)),
         "ncstar_cross" => dot(radius).max(arms(56.0, 119.0)),
@@ -131,11 +132,12 @@ fn main() {
         let name = fields.next().unwrap();
         let mut coord = || fields.next().unwrap().parse::<f64>().unwrap();
         let (cx, cy, half_width, half_height) = (coord(), coord(), coord(), coord());
+        let scale = coord();
         let range = |c: f64, r: f64| ((c - r) * SCALE) as usize..((c + r) * SCALE) as usize;
         let local = |p: usize, c: f64| (p as f64 + 0.5) / SCALE - c;
         for y in range(cy, half_height) {
             for x in range(cx, half_width) {
-                let v = mark(name, local(x, cx), local(y, cy));
+                let v = mark(name, local(x, cx) / scale, local(y, cy) / scale);
                 if v > 0.0 {
                     let pixel = &mut mask[y * SIDE + x];
                     assert_eq!(*pixel, 0.0, "overlap at {x},{y}");

@@ -1299,9 +1299,26 @@ selector. No surface pointer crosses calls.
 During this draw alone, after applying the weapon FOV, the hook at 0x13E0C2
 clears the two sample offsets at ESP+48h and +4Ch in the private projection
 copy. The other fourteen terms, shared projection, normal foreground calls
-and depth test stay intact. The mark still goes through tone mapping and
-temporal AA. Removing its subpixel offset does not change the filter's use
-of background motion through glass.
+and depth test stay intact. On 3cc3c01ab0 the owner saw the mark
+again, with a second image while turning. A steady projection alone still
+lets TAA move the previous frame's colour with the surface behind the glass.
+
+**Mark history** (`temporal-aa@19`). During that same draw, project the
+surface instance's world sphere (+10h, updated at 0x157EF0) with the
+foreground view-projection. The post-process takes up to two distinct
+bounds from this draw. The next join clears any unconsumed result.
+The TAA constant `frame_index` carries these in bits 3–15 and 18–30,
+leaving phase and reset/camera flags intact. Each field has five bits
+per screen coordinate in 32nds and three for the radius in 48ths of
+the height. Zero radius means absent. Round outwards including centre
+quantization, up to 7/48 of the height.
+
+For a sample with any output channel at least 0.5 inside a bound, the
+resolve takes the centre sample and writes stamp 64. Its zero depth
+code excludes the old colour at the next resolve. No history reset or
+camera change is needed when the mark moves or hides. This is a local
+approximation. Bright scenery inside a bound can bypass accumulation,
+and faint edges below the threshold still use the ordinary filter.
 
 For the shared custom material, the surface's model (+3Ch) must also be
 one of the two current first-person instances. Each mount retains its own

@@ -2,7 +2,7 @@
 """Layer the original reticle pack's patterns over the current module pack.
 
 python3 -I pack.py <packs>/weapon-modules-51 53
-python3 -I pack.py <packs>/weapon-modules-53 56 --smooth  (rustc on PATH and Python with NumPy and Pillow)
+python3 -I pack.py <packs>/weapon-modules-53 59 --smooth  (rustc on PATH and Python with NumPy and Pillow)
 Only the standalone patterns, atlas and material come from @12. Keep each existing
 surface in the mounted archives but give the old emitters zero area.
 """
@@ -64,9 +64,12 @@ def make(base, version):
 
 
 # (old centre, new centre, half extents) in units of the 1024-wide source.
-# The UVs now span 512 of these units at four texels per unit. The central
-# sample of the bullseye also serves dot and the second quad of tick_dot.
+# The UVs span 512 of these units at four texels per unit. Give the
+# standalone dot and the tick's dot their own padded tile. At 64 pixels
+# across the atlas the dot's quad now covers 10.6 texels instead of 2.6.
+DOT_SCALE = 4
 TILES = {
+    'dot': ((128, 128), (336, 432), (48, 48)),
     'ncstar_bullseye': ((128, 128), (128, 128), (128, 128)),
     'ncstar_cross': ((512, 384), (128, 384), (128, 128)),
     'ncstar_starburst': ((640, 128), (320, 72), (64, 64)),
@@ -76,7 +79,7 @@ TILES = {
     'cobra_tick': ((832, 129), (448, 272), (31, 30)),
     'dppro_triangle': ((928, 32), (448, 352), (12, 20)),
 }
-QUADS = {'dot': ('ncstar_bullseye',), 'cobra_tick_dot': ('cobra_tick', 'ncstar_bullseye')}
+QUADS = {'cobra_tick_dot': ('cobra_tick', 'dot')}
 ATLAS = Path('textures/weapons/reticles_069/collimator_reticles.dds')
 
 
@@ -88,10 +91,12 @@ def remap(name, data):
         raise ValueError(f'{name}: unexpected reticle vertices')
     out = bytearray(data)
     for i in range(count):
-        old, new, _ = TILES[quads[i // 4]]
+        tile = quads[i // 4]
+        old, new, _ = TILES[tile]
+        scale = DOT_SCALE if tile == 'dot' else 1
         at = 12 + i * 28 + 24
         uv = struct.unpack_from('<ee', data, at)
-        moved = [(v * 1024 - src + dst) / 512 for v, src, dst in zip(uv, old, new)]
+        moved = [((v * 1024 - src) * scale + dst) / 512 for v, src, dst in zip(uv, old, new)]
         if any(v < -0.00001 or v > 1.00001 for v in moved):
             raise ValueError(f'{name}: outside atlas at {moved}')
         struct.pack_into('<ee', out, at, *moved)
@@ -110,11 +115,12 @@ def smooth(base, version):
         (overlay / ATLAS).parent.mkdir(parents=True, exist_ok=True)
         generator = Path(work) / 'atlas'
         subprocess.run(['rustc', '--edition=2024', '-O', HERE / 'atlas.rs', '-o', generator], check=True)
-        layout = ''.join(f'{name} {x} {y} {w} {h}\n' for name, (_, (x, y), (w, h)) in TILES.items())
+        layout = ''.join(f'{name} {x} {y} {w} {h} {DOT_SCALE if name == "dot" else 1}\n'
+                         for name, (_, (x, y), (w, h)) in TILES.items())
         subprocess.run([generator, src / ATLAS, overlay / ATLAS], input=layout, text=True, check=True)
         subprocess.run([sys.executable, '-I', HERE.parent / 'weapon-modules/pack_over.py',
                         '--from', base, '--bundle', work, '--version', version,
-                        '--note', 'smooth selectable marks with filtered mip levels and repacked UVs'],
+                        '--note', 'filtered selectable marks with a separate padded dot tile'],
                        check=True)
 
 

@@ -28,7 +28,9 @@ released. No release is authorized by this plan.
   covered lowering the view and changing the side mark before raising it.
   The owner saw broken white lines in motion on the new atlas.
   The late draw on the resolved buffer gave an empty sight. The restored
-  scene draw with steady projection needs another in-game check.
+  scene draw showed the mark again, with a trail and a square yellow dot.
+  Patch 386 now projects each drawn mark for `temporal-aa@19`. The dot has
+  a dedicated tile in `weapon-modules@59`. Both changes await in-game review.
   The ordered lobby link shares live designs by roster place and acquisition.
   A pickup inherits both marks from the last holder. Teammate marks use
   separate world models. The host checks cover the relay and a second drop.
