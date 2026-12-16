@@ -52,6 +52,17 @@ The 0.10b engine source reconstruction has the same functions; each row above ma
 | a battery (`bt_dynamic_rigid_body`, a box) and its use ghost | 0xA18 / 0x418, 0x880 / 256 | no |
 | sensor ghosts (zones, anomalies, artefacts) | 1 / 32, 128 / 256 | no |
 
+**`m_colliding_with_player` (+205h) lasts until the body's next spawn** (PROVEN, 2026-12-16). In the exe, only these write it:
+- 1 at the enemy reset above (`bullet_physics_world::tick` 0x75811, 0x75848);
+- 0 in the controller's constructor (0x7B29C) and in its `initialize` (0x7F33F), called only from `base_player::initialize`
+  (0x2DACBE, the spawn's);
+- a world's saved value in its `deserialize` (0x7FBDC, from `base_player::deserialize` 0x2DB917, a world's load).
+
+Only `can_skip_player_step` (0x7C892) and `serialize` (0x7F8FE) read it. The live uploads agree: 18 live recordings of
+2026-10-26..11-12 (srp-rec-table's `rec_motion.csv`) have 45,915 player worlds, 369 of them flagged. Of the 34 flagged
+runs, 33 end with the body's death, 1 with a death and respawn between two worlds 5 s apart (its `inserted` moves), and 3
+at the recording's end; none clears while the body lives. The bench's stand-in keeps it so (`Body::colliding_with_player`).
+
 In all 16 projects the static bodies in the world 30-120 s after the start are exactly the project's
 placements: nothing static is added, removed or moved by then. Later in a match was not sampled.
 
