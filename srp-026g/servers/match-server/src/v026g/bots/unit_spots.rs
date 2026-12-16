@@ -132,9 +132,11 @@ pub(crate) struct UnitSpot {
 }
 
 /// Every unit's spots, in the config's order.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UnitSpots {
     pub(crate) units: Vec<UnitSpot>,
+    /// The rule's units these spots were made of: their shapes, for [`Self::inside`].
+    params: Params,
 }
 
 /// The letter of a unit's `cp_id`.
@@ -143,6 +145,12 @@ fn letter(cp_id: u32) -> char {
 }
 
 impl UnitSpots {
+    /// Whether a body standing on `feet` is inside unit `unit` by the rule (`research_rule::inside`, its half height): a
+    /// body a player sees standing in the unit's marked area.
+    pub(crate) fn inside(&self, unit: usize, feet: Vec3) -> bool {
+        unit < self.units.len() && research_rule::inside(&self.params, unit, &feet.to_array(), self.params.half_height)
+    }
+
     /// Every unit's spots at once ([`UnitSpotsBuild`] run to its end).
     pub(crate) fn build(tactics: &Tactics, params: &Params) -> Self {
         let mut build = UnitSpotsBuild::begin(params);
@@ -248,7 +256,7 @@ impl UnitSpotsBuild {
         loop {
             if self.work.is_none() {
                 if self.next >= units {
-                    return Some(UnitSpots { units: std::mem::take(&mut self.made) });
+                    return Some(UnitSpots { units: std::mem::take(&mut self.made), params: self.params });
                 }
                 self.work = Some(self.unit_work(tactics, self.next));
                 self.next += 1;

@@ -117,6 +117,9 @@ Never how many enemies are inside, nor who.
   the team's side, when its activity began, and the count of enemies advancing as the timer tells it (`Count::read`:
   the ring and the seconds against the mode's capture times, which every player knows).
 - `UnitsShown::scores` → `MatchView::points` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
+- `MatchView::research` → `worth::Known::of_enemies` (`worth.rs`, each think): the units' owners, with where the bot sees
+  an enemy and the units' shapes (`UnitSpots::inside`, the map's): an enemy standing inside a unit not his team's is an
+  invader, worth `invader_bonus_m` nearer in the choice of a target.
 - `MatchView::research` → `plays::capture` (`plays/capture.rs`): which units are not ours or ours below full (the owner
   and the ring), whether the bot is inside by its team's places (on a stand not inside, it gives the stand up), and our
   capture running (crouched on the stand; `Running::capturing`, the slot rule's `Commit::Finish`).

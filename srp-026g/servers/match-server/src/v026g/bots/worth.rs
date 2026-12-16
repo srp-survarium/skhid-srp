@@ -7,6 +7,9 @@
 //!   of the objective ([`super::objective::ObjectiveMap::carries`], the team's knowledge), never of a mode; a hurt
 //!   enemy is one hit from dying. The Cologne steal: a carrier walked past ten bots for 22 s and the first shot at him
 //!   came 11 s after the pickup.
+//! - **An invader** (Research, design 5.5): an enemy standing inside a unit not his team's (`UnitSpots::inside`, the
+//!   unit's owner on the HUD) counts `invader_bonus_m` nearer: his kill is an invader kill (10 points) and stops his
+//!   capture or neutralisation. Read off where the bot sees him, as a player sees a body in a unit's marked area.
 //! - **Hurt, as seen** ([`Wounds`]): an estimate from the bullets the team saw land, not a read of an enemy's
 //!   pools. A bot that fired at an enemy sees its own bullet hit him (a hit marker, a puff of blood) at once; its
 //!   teammates know after a callout's delay (`told_ms`). Each hit takes the weapon's nominal damage
@@ -17,6 +20,7 @@
 use super::view::{MatchView, Place};
 
 use super::know::TeamKnowledge;
+use super::unit_spots::UnitSpots;
 #[cfg(test)]
 use super::tuning::WorthTuning;
 
@@ -180,23 +184,31 @@ pub(super) struct Known {
     who: Place,
     /// How hurt the asking bot knows him ([`Wounds::hurt`]), `[0, 1]`.
     hurt: f32,
+    /// Inside a unit not his team's (Research): an invader.
+    invader: bool,
 }
 
 impl Known {
-    /// Every enemy of `mine` as the team's knowledge has him at `now`, for the bot `asker`.
+    /// Every enemy of `mine` as the team's knowledge has him at `now`, for the bot `asker`; with the match's units (`units`,
+    /// Research), whether he stands inside one his team does not own as the HUD shows them.
     pub(super) fn of_enemies(
         view: &MatchView,
         team: Option<&TeamKnowledge>,
+        units: Option<&UnitSpots>,
         (mine, asker): (u8, Place),
         now: u32,
         told_ms: u32,
     ) -> Vec<Self> {
+        let shown = view.research.as_ref().zip(units);
         view.enemies_of(mine)
             .filter(|enemy| enemy.alive)
             .map(|enemy| Self {
                 who: enemy.place,
                 hurt: team.map_or(0.0, |team| {
                     team.enemies.wounds.hurt(enemy.place, enemy.spawned, now, asker, told_ms)
+                }),
+                invader: shown.is_some_and(|(shown, units)| {
+                    shown.units.iter().enumerate().any(|(index, unit)| unit.owner != Some(enemy.team) && units.inside(index, enemy.feet))
                 }),
             })
             .collect()
@@ -211,6 +223,8 @@ pub(super) struct Worth<'a> {
     pub(super) known: &'a [Known],
     /// Worth of a fully hurt enemy, metres (`CombatTuning::wounded_bonus_m`).
     pub(super) hurt_m: f32,
+    /// Worth of an invader, metres (`CombatTuning::invader_bonus_m`).
+    pub(super) invader_m: f32,
 }
 
 /// What made the worth of a chosen enemy, the first of these that applies.
@@ -221,6 +235,8 @@ pub(super) enum Why {
     #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Actor,
     Hurt,
+    /// Inside a unit not his team's (Research).
+    Invader,
 }
 
 impl Why {
@@ -229,6 +245,7 @@ impl Why {
             Self::Threat => "objective threat (thief of the team's battery)",
             Self::Actor => "objective actor (carrier)",
             Self::Hurt => "hurt as the team saw it",
+            Self::Invader => "invader (inside a unit not his team's)",
         }
     }
 }
@@ -241,6 +258,7 @@ pub(super) struct WorthStats {
     pub(super) threat: u32,
     pub(super) actor: u32,
     pub(super) hurt: u32,
+    pub(super) invader: u32,
     /// ... of them, taken from another target held.
     pub(super) switched: u32,
     /// [FT2] Targets that would have been taken for their worth, passed over for a nearer enemy who has the bot in his
@@ -262,7 +280,7 @@ pub(super) struct WorthStats {
 impl WorthStats {
     #[cfg(test)]
     pub(super) fn total(&self) -> u32 {
-        self.threat + self.actor + self.hurt + self.held_off + self.pushes + self.glances
+        self.threat + self.actor + self.hurt + self.invader + self.held_off + self.pushes + self.glances
     }
 
     pub(super) fn count(&mut self, why: Why, switched: bool) {
@@ -270,6 +288,7 @@ impl WorthStats {
             Why::Threat => self.threat += 1,
             Why::Actor => self.actor += 1,
             Why::Hurt => self.hurt += 1,
+            Why::Invader => self.invader += 1,
         }
         self.switched += u32::from(switched);
     }
@@ -279,6 +298,7 @@ impl WorthStats {
         self.threat += other.threat;
         self.actor += other.actor;
         self.hurt += other.hurt;
+        self.invader += other.invader;
         self.switched += other.switched;
         self.held_off += other.held_off;
         self.pushes += other.pushes;
@@ -291,19 +311,25 @@ impl WorthStats {
 }
 
 impl Worth<'_> {
-    /// Why `who` is worth more than his distance: a hurt enemy as the team saw him get hurt.
+    /// Why `who` is worth more than his distance: an invader, else a hurt enemy as the team saw him get hurt.
     pub(super) fn why(&self, who: Place) -> Option<Why> {
         let _ = self.view.place(who)?;
-        (self.hurt_m > 0.0 && self.of(who) > 0.0).then_some(Why::Hurt)
+        let known = self.known.iter().find(|k| k.who == who);
+        if self.invader_m > 0.0 && known.is_some_and(|k| k.invader) {
+            return Some(Why::Invader);
+        }
+        (self.hurt_m > 0.0 && known.is_some_and(|k| k.hurt > 0.0)).then_some(Why::Hurt)
     }
 
-    /// Metres of nearness `who` counts for: his hurt.
+    /// Metres of nearness `who` counts for: his hurt, and being an invader.
     pub(super) fn of(&self, who: Place) -> f32 {
         if self.view.place(who).is_none() {
             return 0.0;
         }
-        let hurt = self.known.iter().find(|k| k.who == who).map_or(0.0, |k| k.hurt);
-        self.hurt_m * hurt
+        self.known
+            .iter()
+            .find(|k| k.who == who)
+            .map_or(0.0, |k| self.hurt_m * k.hurt + if k.invader { self.invader_m } else { 0.0 })
     }
 }
 
@@ -368,6 +394,45 @@ mod tests {
         assert!(w.may_push(7, 3, 6_000, 2), "claims run out");
         w.push_release(1);
         assert!(w.may_push(7, 3, 1_000, 2), "a push that ended frees its place at once");
+    }
+
+    /// [Research] An enemy standing inside a unit not his team's is an invader: worth `invader_m` more, for that reason
+    /// first; inside his own team's unit, or outside every unit, he is not. With no units (another mode) none is.
+    #[test]
+    fn an_enemy_inside_a_unit_not_his_is_an_invader() {
+        use crate::v026g::bots::Vec3;
+        use crate::v026g::bots::objective::Mode;
+        use crate::v026g::bots::plays::tests::Scenario;
+        use crate::v026g::bots::unit_spots::tests::field_units;
+        use crate::v026g::bots::view::UnitsShown;
+        use research_rule::{self as rr, Team};
+        let params = field_units();
+        let mut s = Scenario::field(Mode::Research);
+        let spots = UnitSpots::build(&s.tactics, &params);
+        // A (x 25) ours, B (x 40) theirs, C (x 55) nobody's; enemies of team 1: 1 in A, 2 in B, 3 in C, 4 in none.
+        let mut state = rr::State::ZERO;
+        rr::reset(&mut state, &params);
+        for (zone, owner) in state.zones.iter_mut().zip([Some(Team::Zero), Some(Team::One), None]) {
+            zone.owner = owner;
+            zone.capturing = owner;
+            zone.progress = if owner.is_some() { rr::FULL } else { 0 };
+        }
+        s.view.research = Some(UnitsShown::of_state(&state, &params));
+        s.bot(0, 0, Vec3::new(10.0, 0.0, 20.0));
+        for (place, x) in [(1, 25.0), (2, 40.0), (3, 55.0), (4, 70.0)] {
+            s.enemy(place, 1, Vec3::new(x, 0.0, 20.0), None);
+        }
+        let known = Known::of_enemies(&s.view, None, Some(&spots), (0, 0), s.view.clock, TOLD);
+        let invaders: Vec<Place> = known.iter().filter(|k| k.invader).map(|k| k.who).collect();
+        assert_eq!(invaders, [1, 3]);
+        let worth = Worth { view: &s.view, known: &known, hurt_m: 20.0, invader_m: 15.0 };
+        assert_eq!((worth.of(1), worth.why(1)), (15.0, Some(Why::Invader)));
+        assert_eq!((worth.of(2), worth.why(2)), (0.0, None));
+        assert_eq!((worth.of(4), worth.why(4)), (0.0, None));
+        // Off (0 m): no worth and no reason; with no units, no invader.
+        let off = Worth { invader_m: 0.0, ..worth };
+        assert_eq!((off.of(1), off.why(1)), (0.0, None));
+        assert!(Known::of_enemies(&s.view, None, None, (0, 0), s.view.clock, TOLD).iter().all(|k| !k.invader));
     }
 
     #[test]

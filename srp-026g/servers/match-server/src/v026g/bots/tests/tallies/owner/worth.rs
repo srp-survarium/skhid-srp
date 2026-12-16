@@ -63,7 +63,7 @@ struct Dropped {
 
 #[derive(Default)]
 pub(super) struct WorthCounts {
-    /// By place: the target at the last tick, the worth takings (threat + actor + hurt) at the last reading and the tick
+    /// By place: the target at the last tick, the worth takings (threat + actor + hurt + invader) at the last reading and the tick
     /// they last rose (the target a tick or two after the reflex took it), and the enemies who hurt it lately
     /// (shooter, tick).
     last_target: Vec<Option<Place>>,
@@ -129,7 +129,7 @@ impl Topic for WorthCounts {
             self.taken.resize(place + 1, 0);
             self.taken_at.resize(place + 1, None);
         }
-        let taken = stats.threat + stats.actor + stats.hurt;
+        let taken = stats.threat + stats.actor + stats.hurt + stats.invader;
         if taken > self.taken[place] {
             self.taken_at[place] = Some(tick);
         }
@@ -355,6 +355,7 @@ impl WorthCounts {
             "worth_target_objective_threat": w.threat,
             "worth_target_objective_actor": w.actor,
             "worth_target_hurt": w.hurt,
+            "worth_target_invader": w.invader,
             "worth_target_switched": w.switched,
             "worth_held_off_for_nearer_in_sights": w.held_off,
             "worth_pushes": w.pushes,
@@ -397,7 +398,7 @@ impl WorthCounts {
             "owner-test worth: carrier in a clear line of an enemy bot {:.1} bot-s, of them on another target {:.1} s ({:.1} %); hurt to pain {} lived {} ({:.1} %); \
              dropped by a hurt carrier {}: owners carry it again {} (mean {:.1} s), thief's side {} (mean {:.1} s), left {}; \
              blood first, {} exchanges: the one hit died {:.1} %, the one who hit died {:.1} %; \
-             targets taken for their worth: objective threat {}, objective actor {}, hurt {} ({} from another target); \
+             targets taken for their worth: objective threat {}, objective actor {}, hurt {}, invader {} ({} from another target); \
              passed over for a nearer enemy with the bot in his sights {}; \
              pushes {} (ended: time {}, seen again {}, another target {}); flank glances {}; targets taken with an objective actor out of the weapon's reach {}; \
              target switches for the worth {} ({} with a hurter in the line), other {} ({}); bot-ticks with a hurter in the line who is not the target {} (in the bot's sight {}), switches off a hurter in its sight: for the worth {} (by the age of his last hit: <1 s {}, 1-2 s {}, >2 s {}), other {} (<1 s {}, 1-2 s {}, >2 s {})",
@@ -419,6 +420,7 @@ impl WorthCounts {
             w.threat,
             w.actor,
             w.hurt,
+            w.invader,
             w.switched,
             w.held_off,
             w.pushes,
