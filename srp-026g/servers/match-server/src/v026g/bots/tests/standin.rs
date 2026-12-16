@@ -381,6 +381,10 @@ pub(crate) struct Body {
     /// Whether each of its three kits carries the radio (`respawn_booster`): the respawn booster works by being carried, so the delay
     /// of a death is the mode's time less the radio's only in a kit that has one ([`Game::set_radio_kits`]).
     pub(crate) radio: [bool; 3],
+    /// What each of its kits wears against a zone's hits, by kit ([`Game::set_zone_armours`]): its profile's, priced as the
+    /// live server prices a bot (`game::zone_armour_of`: the items and the kit's skills). None for a body with no profile,
+    /// which wears nothing against them.
+    pub(crate) zone_armour: Vec<Arc<crate::v026g::bots::zone_cost::ZoneArmour>>,
     pub(crate) carrying: Option<usize>,
     /// No shot before this tick: the weapon coming up after a drop
     /// ([`draw_ms`]).
@@ -918,6 +922,15 @@ impl Game {
         }
     }
 
+    /// What each bot's kits wear against a zone's hits, from the profiles (by place), as the live server prices its bots
+    /// (`game::zone_armour_of`: the kit's items and its skills' modifiers, Resistance and `anomaly_damage`): the routed zones
+    /// ([`Self::zone_tick_routed`]) hurt a body through the armour of the kit it is in.
+    pub(crate) fn set_zone_armours(&mut self, profiles: &[survarium::v026g::match_msgs::static_info::MatchProfile]) {
+        for (body, profile) in self.bodies.iter_mut().zip(profiles) {
+            body.zone_armour = (0..profile.kits.len()).map(|kit| Arc::new(crate::v026g::game::zone_armour_of(profile, kit))).collect();
+        }
+    }
+
     /// The frag grenades each bot's three kits hold, by place ([`standin_grenade::Stock`]): the first life's hand is filled at
     /// once. A match that does not call this carries a grenade for every throw.
     pub(crate) fn set_grenade_kits(&mut self, kits: &[[standin_grenade::KitGrenades; 3]]) {
@@ -1000,6 +1013,7 @@ impl Game {
             spawned: 0,
             shield: standin_protection::Shield::default(),
             radio: [true; 3],
+            zone_armour: Vec::new(),
             carrying: None,
             drawn_at: 0,
             moved: 0.0,
@@ -2987,7 +3001,7 @@ impl Game {
     }
 
     /// [`Self::zone_tick`] with the zones' hits going where the client sends them (`zone_cost.rs`): each zone's
-    /// hit a second, worked out for the armour the body wears (its kit's), goes to the body, the head, the
+    /// hit a second, worked out for the armour the body wears (its kit's, [`Self::set_zone_armours`]), goes to the body, the head, the
     /// infection (no regeneration) and the pain pools; the anomaly fields still hurt the body pool by their raw
     /// hit. A body dies where it stands when any of those pools runs out (the client kills at 0 in each).
     fn zone_tick_routed(&mut self, inside: &Hazards, on: &Hazards, baked: bool) {
@@ -3007,7 +3021,7 @@ impl Game {
             let Some(node) = self.world.grid.locate(body.feet, 1.0) else {
                 continue;
             };
-            let armour = super::standin_damage::zone_armour_of(self.damage.tier, self.damage.rusher, self.damage.mask, body.gun.item);
+            let armour = body.zone_armour.get(body.heal.kit()).cloned().unwrap_or_default();
             let centre = self.body_dose_point(place);
             let now = self.zone_now(node, inside, on, tick);
             let was_off = std::mem::replace(&mut self.bodies[place].zone_prev_off, now.in_shape && !now.any_active);

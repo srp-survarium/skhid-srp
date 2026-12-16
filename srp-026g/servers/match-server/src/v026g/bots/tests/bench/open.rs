@@ -63,6 +63,7 @@ impl<'a> MatchBench<'a> {
         game.set_grenade_kits(&roster.grenades);
         game.set_heal_kits(&roster.profiles);
         game.set_radio_kits(&roster.profiles);
+        game.set_zone_armours(&roster.profiles);
         set_speed_levels(&roster, &mut bots, &mut game);
         let camper_start_spot = set_camper(run, map, per_team, &mut bots, &mut game, &mut owner);
         let stood = Stood::start(teams.len());

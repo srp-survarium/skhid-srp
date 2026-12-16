@@ -70,7 +70,7 @@ impl Seats {
             bots.set_spawn_protection_ms(spawn_protection_ms);
             eprintln!("  spawn protection by team: {spawn_protection_ms:?} ms");
         }
-        give_zone_armour(&mut bots);
+        give_zone_armour(&mut bots, &roster);
         // Research: the units of the match's config, as the live server gives them (`game/driven.rs`): the map's load makes
         // their spots.
         bots.set_research_units(super::game::research_units(level, mode));
@@ -171,18 +171,17 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster) {
     bots.set_enemy_shots(roster.profiles.iter().map(|p| super::super::reflex::EnemyShot::of_profile(p, 0, 7)).collect());
 }
 
-/// The armour each bot wears against a zone's hits, as the stand-in's body wears it (the kit of the
-/// bench's tier and rusher kit that has the bot's gun): read only with `HazardTuning::zone_pools`
-/// routed, which also makes the stand-in's zones hurt the pools their hits take from.
-fn give_zone_armour(bots: &mut Bots) {
-    let model = super::super::standin_damage::Model::default();
-    for place in 0..bots.bots.len() {
-        let gun = bots.bots[place]
-            .as_ref()
-            .and_then(|bot| bot.gear.kits.get(bot.gear.kit).map(|kit| kit.0.primary.0.item));
-        if let Some(gun) = gun {
-            bots.set_zone_armour(place, super::super::standin_damage::zone_armour_of(model.tier, model.rusher, model.mask, gun));
-        }
+/// The armour each bot wears against a zone's hits, as the live server gives it (`game/driven.rs`): its profile's kit's
+/// (`game::zone_armour_of`, the kit's items and its skills' modifiers), the stand-in's body wearing the same
+/// ([`super::super::standin::Game::set_zone_armours`]), and every kit's for the crossings asked at the map's load. Read only
+/// with `HazardTuning::zone_pools` routed, which also makes the stand-in's zones hurt the pools their hits take from.
+fn give_zone_armour(bots: &mut Bots, roster: &BenchRoster) {
+    for (place, profile) in roster.profiles.iter().enumerate() {
+        let Some(kit) = bots.bots.get(place).and_then(Option::as_ref).map(|bot| bot.gear.kit) else {
+            continue;
+        };
+        bots.set_zone_armour(place, crate::v026g::game::zone_armour_of(profile, kit));
+        bots.set_kit_armours(place, (0..profile.kits.len()).map(|kit| crate::v026g::game::zone_armour_of(profile, kit)).collect());
     }
 }
 
