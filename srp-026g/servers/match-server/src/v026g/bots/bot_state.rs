@@ -638,6 +638,9 @@ pub(super) struct BotGear {
     /// The stamina rates of each of its kits, by the same index (`stamina::Rates::of_kit`); empty for a bot of no role
     /// (the light kit's then). A life's reckoning takes them with `think.stamina_rates` kit.
     pub(super) kit_rates: Vec<stamina::Rates>,
+    /// [faster hands] Its kits' technical skills (modifier 47 of its tier's skills, the same in every kit; none for a bot
+    /// of no role).
+    pub(super) technical: technical_skills::Skills,
     /// The rounds this life started with (what its kit's storage gave).
     pub(super) life_carried: u32,
     /// [Gap 15] [measure] Lives put in the world's kit in use, not the one it counted on ([`Bot::wear`]).
@@ -657,6 +660,7 @@ impl BotGear {
         Self {
             kits,
             kit_rates: Vec::new(),
+            technical: technical_skills::Skills::default(),
             life_carried,
             worn_kit_moves: 0,
             client_sway: recoil::ClientSway::Absent,
@@ -675,6 +679,8 @@ impl BotGear {
             kits,
             // Its kits' rates, by the kit.
             kit_rates: _,
+            // Its tier's skills.
+            technical: _,
             life_carried,
             worn_kit_moves: _,
             // The match's setting.

@@ -268,7 +268,8 @@ The owner asked to at least double the bots' points. Each tier has a last block 
 pouch and the medical block, whose points open its rows: on only with the owner's kit, the medical block, and a tree that
 has every skill of it (`bot_skills::last_block`; the tests' tree, 0.26g's own archive, has no medical, technical or
 artefact tab, so its builds stay as above). On the live tree the builds came to 70, 72 and 92 points (35, 36 and 46
-before); the skills the bots' code learned since add on top in gear 1–5 and 6–10 (71 and 73 with the pocket skills), and
+before); the skills the bots' code learned since add on top in gear 1–5 and 6–10 (74 and 76 with the pocket skills and
+Dexterous Hands), and
 gear 11–15 gives up its fillers for them. Each higher tier keeps what the lower has.
 
 | new | points | what it gives | the bots |
@@ -283,16 +284,22 @@ gear 11–15 gives up its fillers for them. Each higher tier keeps what the lowe
 | 322 Additional Medicine | 1 | a third medkit and a third bandage in their pockets | followed (the kit tables, below) |
 | 106 ×3, 107 ×3 | 6 | hip and moving spread −12 % | passive (only shots not aimed in) |
 | 113 Deep Pockets | 1 | one more pocket (no second weapon: no bot kit has one) | followed (the kit tables, below) |
+| 401 Dexterous Hands ×3 | 3 | the ammo crate's 3 s take in 2.3 s; a battery's take animation ×1.3 | followed (the crate's hold, `plays/resupply.rs`) |
 | 211 ×3 | 3 | a hit takes 30 % less stamina | passive |
 | 201 third rank (gear 1–5) | 1 | stamina spent −4 % | followed |
 | 205 ×2 (gear 6–15) | 2 | stamina after a kill | passive |
-| 110 ×3, 502 ×5, 501 ×3, 512 ×2, 523 ×4, 105 ×2 (gear 11–15) | 19 | injury penalty, Resistance, Forest Protection (bullets −20 % in an anomaly); 501, 512 and 105 are fillers | passive; 502 followed in the zones' cost |
+| 502 ×5, 501 ×3, 512 ×2, 523 ×4, 110 ×2 (gear 11–15) | 16 | Resistance, Forest Protection (bullets −20 % in an anomaly), injury penalty; 501 and 512 open 523 | passive; 502 followed in the zones' cost |
 
 - Left out: 203 grenade power (the bots plan every throw for the base speed), 321 Adrenalin (the body model drops a
   speed reading that far over the kit's), 214 (no sprint), 402 Dense Smoke (a cloud longer than the bots' model of it),
   334 Full Recovery (322 excludes it; the owner chose Full Recovery until the pockets followed 322, then 322).
-- Gear 11–15's last skill is its filler: it takes the points left, and a skill the bots' code learns takes it first (105,
-  then 110). Gear 1–5 and 6–10 have no filler: such a skill adds its points on top (the owner: "at least double").
+- Gear 11–15's last skills are its fillers: they take the points left, and a skill the bots' code learns takes them first
+  (105, then 110; since 401 no 105 is left). Gear 1–5 and 6–10 have no filler: such a skill adds its points on top (the
+  owner: "at least double").
+- **Faster hands.** The bots' guns take a weapon out and put it away in `show_time` and `hide_time` / (1 + modifier 22)
+  (skill 104, `guns::Factors::swap_speed`), so a battery's use waits the bot's own holster (`plays/zone_take.rs`), not the
+  longest of the game data's. The crate's hold is `HOLD_MS` as the client counts it with Dexterous Hands
+  (`technical_skills::Skills::crate_elapsed`: 3200 ms in 2462 at rank 3).
 - **The pockets** (`loadouts::BotPocketRoom`, `bot_pockets`): the room is what the game's kit layout of the bot's armour
   and its tier's skills opens (`KitLayout::of_kit`): Deep Pockets' pocket, and Additional Medicine's one more unit of a
   medicine. The pockets are filled in this order, as many as open (three at least): the medkits and the bandages to the

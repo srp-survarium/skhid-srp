@@ -318,6 +318,7 @@ impl Scenario {
                 dry: self.dry,
                 hit: self.hit,
                 ammo: self.ammo,
+                hands: crate::v026g::bots::guns::HandTimes::default(),
                 crossing: self.crossing,
                 held_choke: self.held_choke,
                 in_take: self.in_take,

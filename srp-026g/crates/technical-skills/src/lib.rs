@@ -366,6 +366,15 @@ impl Skills {
         self.dexterous_hands.pick([1.0, 1.1, 1.2, 1.3])
     }
 
+    /// Dexterous Hands (401): the milliseconds a take at an ammo crate lasts until [`Self::crate_ms`] counts `needed`:
+    /// the fewest whose count reaches it (its 3 s take 2728/2500/2308 ms; a server's bot holds the crate's key so long).
+    pub fn crate_elapsed(self, needed: u32) -> u32 {
+        match u32::from(self.dexterous_hands.0) {
+            0 => needed,
+            rank => needed.saturating_mul(10).div_ceil(10 + rank),
+        }
+    }
+
     /// Dexterous Hands (401): the milliseconds passed at an ammo crate count as this many (x (10 +
     /// rank) / 10, whole numbers: the same in every game), so its 3 s take 2728/2500/2308 ms.
     pub fn crate_ms(self, elapsed: u32) -> u32 {
@@ -649,6 +658,15 @@ mod tests {
         let done = |rank: u8| (0..=3_000).find(|&ms| hands(rank).crate_ms(ms) >= 3_000).unwrap();
         assert_eq!([done(0), done(1), done(2), done(3)], [3_000, 2_728, 2_500, 2_308]);
         assert_eq!(hands(3).crate_ms(u32::MAX), u32::MAX / 10);
+        // The take's length for a count: the first millisecond that reaches it.
+        for rank in 0..=3 {
+            for needed in [0, 1, 9, 10, 11, 3_000, 3_200, 12_345] {
+                let elapsed = hands(rank).crate_elapsed(needed);
+                assert!(hands(rank).crate_ms(elapsed) >= needed, "{rank} {needed}");
+                assert!(elapsed == 0 || hands(rank).crate_ms(elapsed - 1) < needed, "{rank} {needed}");
+            }
+            assert_eq!(hands(rank).crate_elapsed(3_000), done(rank));
+        }
     }
 
     #[test]
