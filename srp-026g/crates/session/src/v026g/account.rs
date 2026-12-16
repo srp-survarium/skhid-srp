@@ -690,8 +690,18 @@ impl Account {
         let dictionary = Dictionary::shared();
         // An upgrade whose cosmetic is gone (sold) is no upgrade, and the
         // kits wearing the item it was on show another one.
-        let stripped = super::items_rules::drop_gone_upgrades(&mut self.inventory);
-        let mut any = false;
+        let mut stripped = super::items_rules::drop_gone_upgrades(&mut self.inventory);
+        // Fitted body parts are shared by dict id, as a named grip is.
+        // Selling the final copy removes only that part from every wearer.
+        let missing: Vec<_> = dictionary.body_fits.iter()
+            .filter(|fit| !self.inventory.iter().any(|item| item.dict_id == fit.part.item)).collect();
+        for item in &mut self.inventory {
+            while let Some(fit) = missing.iter().find(|fit| fit.equipped == item.dict_id) {
+                item.dict_id = fit.bare;
+                stripped.push(item.item_id);
+            }
+        }
+        let mut any = !stripped.is_empty();
         for index in 0..self.kits.len() {
             let mut slots = self.kits[index].slots;
             for slot in &mut slots {

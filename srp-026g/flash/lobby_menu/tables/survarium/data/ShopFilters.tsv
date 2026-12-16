@@ -31,3 +31,4 @@ UPGRADES	20	vouchers	filter_vouchers	VOUCHERS
 UPGRADES	21	scope	filter_scope	SCOPES
 UPGRADES	22	muzzle	st_srp_muzzle_slot	MUZZLE_DEVICES
 UPGRADES	23	grip	st_srp_grip_slot	GRIPS
+UPGRADES	24	other_parts	st_other	OTHER_ATTACHMENTS

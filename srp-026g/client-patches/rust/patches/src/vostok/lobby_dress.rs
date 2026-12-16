@@ -812,7 +812,7 @@ impl Character<'_> {
     /// the game's setup_profile as [`Character::cook_player`] gives one. The records are those
     /// patch 48's apply makes of the module's click (weapon_kit's `Logical`), each dict id an
     /// item the account has.
-    pub fn cook_module(&self, kit: Kit, host: u32, records: &Records) -> Result<(), NotMade> {
+    pub fn cook_module(&self, kit: Kit, host: u32, looks: &Appearance) -> Result<(), NotMade> {
         let character = self.character;
         // SAFETY: the own character's frame, on the lobby's thread; the shown copy is a live
         // profile (read only); the copy is ours, its records written before anything reads it.
@@ -824,7 +824,13 @@ impl Character<'_> {
             let copy = ProfileCopy::duplicate(shown).map_err(|_| NotMade::NoMemory)?;
             let count = usize::from(*copy.0.item_count()).min(ITEMS);
             let record = (0..count).map(|i| copy.0.items().at(i)).find(|r| *r.id() == host).ok_or(NotMade::NoItem)?;
-            if !super::upgrades::set_records(record, records.as_slice()) {
+            if *record.dict() != looks.dict {
+                let dictionary = character.menu().and_then(|menu| menu.game()).and_then(|g| g.dictionary())
+                    .ok_or(NotMade::NoLobby)?;
+                raw::engine_item_by_id(Some(dictionary), u32::from(looks.dict)).ok_or(NotMade::NoItem)?;
+                *record.dict() = looks.dict;
+            }
+            if !super::upgrades::set_records(record, looks.upgrades.as_slice()) {
                 return Err(NotMade::Full);
             }
             self.setup_ours(copy.0, kit)

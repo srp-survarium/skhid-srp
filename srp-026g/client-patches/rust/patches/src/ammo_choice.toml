@@ -1,0 +1,11 @@
+# The lobby's automatic ammo fill when equipping a weapon.
+name = "ammo_choice"
+patch = 396
+
+[[hook]]
+site = "ammo_choice.primary"
+handler = "on_primary"
+
+[[hook]]
+site = "ammo_choice.secondary"
+handler = "on_secondary"

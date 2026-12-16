@@ -3901,6 +3901,8 @@ st_sr3m_bundle_name	Balíček SR-3M "Vikhr"
 st_sr3m_description	Popis zatím není k dispozici.
 st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Pohyb při míření
+st_srp_ak74_legs	Dvojnožka
+st_srp_ak74_legs_desc	AK-74 · Dvojnožka
 st_srp_ammo069_23mm_r_desc	Náboj ráže 23 mm s broky pro KS-23M. Způsobuje vysoké poškození neobrněným cílům.
 st_srp_ammo069_23mm_r_name	23x75R, broky
 st_srp_ammo_buckshot	Broky
@@ -4295,8 +4297,6 @@ st_srp_equipment069_snow_20_torso_7_desc	Popis zatím není k dispozici.
 st_srp_equipment069_snow_20_torso_7_name	Neprůstřelná vesta „Sníh-20“
 st_srp_face	Obličej
 st_srp_face_card	Obličej %1$s
-st_srp_form_ak74_tactical_carbine	Přepnout na karabinu
-st_srp_form_ak74_tactical_carbine_back	Vrátit dlouhou variantu
 st_srp_form_edge_helmet_5_closed	Sklopit hledí
 st_srp_form_edge_helmet_5_closed_back	Zvednout hledí
 st_srp_form_rpd_bipod	Nasadit dvojnožku
@@ -4429,6 +4429,8 @@ st_srp_lobby_title	Lobby
 st_srp_login_account_hint	Účet se vytvoří při prvním přihlášení
 st_srp_login_ban_ends	Skončí v %1$s (za %2$s).
 st_srp_login_ban_forever	Zákaz je trvalý.
+st_srp_long_barrel	Dlouhá hlaveň
+st_srp_long_barrel_desc	AK-74 · Dlouhá hlaveň
 st_srp_map_names_option	Jména na mapě
 st_srp_matches_another_joining	Připojuje se jiný hráč
 st_srp_matches_balanced	Zápas je už vyvážený
@@ -4528,6 +4530,9 @@ st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Hrát lze jen zápasy s boty a soukromé místnosti.
 st_srp_optics	Optika
 st_srp_options_hud	HUD:
+st_srp_paired_hint	První přebití je rychlé. Výměna obou zásobníků trvá déle.
+st_srp_paired_mag	Dvojitý zásobník
+st_srp_paired_mag_desc	AK-74 · První přebití je rychlé. Výměna obou zásobníků trvá déle.
 st_srp_particles_quality_hint	Osvětlení kouře a jisker.\n+ Při vyšší kvalitě osvětluje kouř více zdrojů světla.\n- Hustý kouř více zatěžuje grafickou kartu.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Ukazuje v zápase počet snímků a co ho omezuje.\n+ Napoví, kterou volbu snížit\n- Zabere trochu místa na obrazovce
@@ -4714,6 +4719,8 @@ st_srp_rooms_voting	Hlasování
 st_srp_rooms_waiting	Čekání na hráče
 st_srp_rooms_waiting_owner	Čekání na spuštění tvůrcem místnosti.
 st_srp_rooms_waiting_short	Čekání
+st_srp_rpd_legs	Dvojnožka
+st_srp_rpd_legs_desc	RPD · Dvojnožka
 st_srp_scope_next_action	Přepnout optiku
 st_srp_scope_screen_hint	Přetáhni optiku, úsťové zařízení nebo rukojeť z inventáře do jejich slotu
 st_srp_scope_slot	Optika
@@ -4909,10 +4916,8 @@ st_srp_weapon_view_red_dot	Kolimátor
 st_srp_weapon_view_scope	Puškohled
 st_srp_weapon_with_kit	S výbavou
 st_srp_weapon_with_kit_skills	S výbavou a dovednostmi
-st_srp_weaponstk2_ak74_tactical_carbine_desc	Modernizovaný AK-74 s krátkou hlavní, lištami a do strany sklopnou skeletovou pažbou na náboje 5.45x39. Střílí jednotlivě i automaticky.
-st_srp_weaponstk2_ak74_tactical_carbine_name	AK-74 Taktická karabina
-st_srp_weaponstk2_ak74_tactical_desc	Modernizovaný AK-74 s lištami, teleskopickou pažbou a dlouhou hlavní na náboje 5.45x39. Střílí jednotlivě i automaticky.
-st_srp_weaponstk2_ak74_tactical_name	AK-74 Taktický
+st_srp_weaponstk2_ak74_tactical_desc	Dlouhá hlaveň / Dvojitý zásobník. První přebití je rychlé. Výměna obou zásobníků trvá déle.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Nasadit celou sadu
 st_srp_weather_before_rain	před deštěm
 st_srp_weather_day	den

@@ -218,8 +218,40 @@ pub struct MatchLevel {
     pub reputation_k: f32,
 }
 
+/// Attachment slots which select a cooked model. The remaining attachments
+/// keep their existing kit slots. These do not consume additional wire records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum BodySlot {
+    Magazine = 7,
+    Barrel = 8,
+    Bipod = 9,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyPart {
+    pub slot: BodySlot,
+    pub item: u16,
+}
+
+/// A reversible change of one part. The other installed parts are the same
+/// at either end. Every id is supplied by the dictionary's srp_module_sets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BodyFit {
+    pub bare: u16,
+    pub equipped: u16,
+    pub part: BodyPart,
+}
+
+impl BodyFit {
+    fn contains(&self, id: u16) -> bool {
+        id == self.bare || id == self.equipped
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dictionary {
+    pub body_fits: Vec<BodyFit>,
     /// By `dict_id`.
     pub items: Vec<Item>,
     /// `(first_item, second_item)`: e.g. an ammo and a weapon that fires it.
@@ -406,11 +438,65 @@ impl Dictionary {
             .iter()
             .map(|(item, (_, form, _))| form.as_deref().map(|name| base(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
-        let items: Vec<Item> = entries
+        let mut items: Vec<Item> = entries
             .into_iter()
             .zip(likes.into_iter().zip(forms).zip(retired_for))
             .map(|((item, _), ((like, form_of), retired_for))| Item { like, form_of, retired_for, ..item })
             .collect();
+
+        // Equipped configurations are variants for rewards and weapon
+        // pools, but never a right-click switch. Older data has no sets.
+        let mut body_fits = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        if let Some(sets) = root.get("srp_module_sets") {
+            for row in sets.children() {
+                let base = int(row, "base")?;
+                let both = int(row, "both")?;
+                // Each named configuration differs from its neighbour by
+                // one owned module. Enumerate the axes in the data's order.
+                let legs = || -> Result<_, ConfigError> {
+                    Ok(BodyPart { slot: BodySlot::Bipod, item: int(row, "bipod")? })
+                };
+                let (ids, parts) = if row.get("magazine").is_some() {
+                    let mut ids = vec![base, int(row, "paired")?, int(row, "long")?, both];
+                    let mut parts = vec![
+                        BodyPart { slot: BodySlot::Magazine, item: int(row, "magazine")? },
+                        BodyPart { slot: BodySlot::Barrel, item: int(row, "barrel")? },
+                    ];
+                    if row.get("bipod").is_some() {
+                        for key in ["legs", "paired_legs", "long_legs", "all"] {
+                            ids.push(int(row, key)?);
+                        }
+                        parts.push(legs()?);
+                    }
+                    (ids, parts)
+                } else {
+                    (vec![base, both], vec![legs()?])
+                };
+                for (axis, &part) in parts.iter().enumerate() {
+                    if parts[..axis].iter().any(|other| other.item == part.item) {
+                        return Err(ConfigError("two slots name the same module".into()));
+                    }
+                    let bit = 1 << axis;
+                    for (n, &bare) in ids.iter().enumerate() {
+                        if n & bit == 0 {
+                            body_fits.push(BodyFit { bare, equipped: ids[n | bit], part });
+                        }
+                    }
+                }
+                let mut category = None;
+                for id in ids {
+                    let item = items.iter_mut().find(|i| i.dict_id == id)
+                        .ok_or_else(|| ConfigError(format!("unknown module configuration {id}")))?;
+                    if !seen.insert(id) || item.form_of.is_some_and(|parent| parent != base) || item.like.is_some()
+                        || item.is_stack || *category.get_or_insert(item.category) != item.category
+                    {
+                        return Err(ConfigError(format!("invalid module configuration {id}")));
+                    }
+                    item.form_of = (id != base).then_some(base);
+                }
+            }
+        }
 
         let pairs = rows(&root, "items_compatibility", |pair| {
             Ok((
@@ -423,6 +509,14 @@ impl Dictionary {
             .into_iter()
             .partition(|&(first, second)| known(first) && known(second));
         compatibility.sort_unstable();
+        for fit in &body_fits {
+            let part = fit.part.item;
+            if !items.iter().any(|i| i.dict_id == part && !i.is_stack && i.category == 22)
+                || [fit.bare, fit.equipped].iter().any(|&id| compatibility.binary_search(&(id, part)).is_err())
+            {
+                return Err(ConfigError(format!("missing attachment or compatibility for {part}")));
+            }
+        }
         let own_camouflages = OwnCamouflages::derive(&items, &compatibility);
         // A retired copy's look is its plain item's own camouflage: the one
         // thing it may be put on.
@@ -514,6 +608,7 @@ impl Dictionary {
         })?;
 
         Ok(Self {
+            body_fits,
             items,
             compatibility,
             dangling_compatibility,
@@ -535,9 +630,16 @@ impl Dictionary {
             .map(|index| &self.items[index])
     }
 
+    pub fn body_fit(&self, host: u16, part: u16) -> Option<&BodyFit> {
+        self.body_fits.iter().find(|fit| fit.part.item == part && fit.contains(host))
+    }
+
     /// The other form of the item `dict_id` (`srp_form`, either way): what
     /// the lobby's switch makes of it.
     pub fn other_form(&self, dict_id: u16) -> Option<u16> {
+        if self.body_fits.iter().any(|fit| fit.contains(dict_id)) {
+            return None;
+        }
         self.item(dict_id).and_then(|item| item.form_of).or_else(|| {
             self.items.iter().find(|item| item.form_of == Some(dict_id)).map(|item| item.dict_id)
         })

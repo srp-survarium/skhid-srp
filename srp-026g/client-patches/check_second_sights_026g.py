@@ -61,6 +61,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 import patch_026g as base
 import check_hide_ui_026g as hide
 import check_item_hotkeys_026g as hotkeys
+import check_reload_commit_026g as reload
 
 MADE, MADE_AFTER = 0x2DF0D0, 0x2DF0D5
 DESTROYED, DESTROYED_AFTER = 0x2DF570, 0x2DF578
@@ -232,6 +233,145 @@ class Run(hide.Run):
         return stopped, out[UC_X86_REG_EDX] & 0xFF, esp, out
 
 
+class PairedReload(reload.Machine):
+    """Run the actual config constructor, reload picks and commit on one game image."""
+
+    def __init__(self, built, model):
+        self.game = Run(built)
+        self.model = model
+        self.emu = self.game.emu
+        # The reload check uses the upper half of the same stack.
+        assert reload.STACK == hide.STACK
+        self.emu.mem_map(reload.STACK + 0x10000, 0x10000, UC_PROT_ALL)
+        self.game.made(reload.WEAPON, {"srp_gun": model, "srp_paired_mag": 1})
+        self.game.slots(reload.WEAPON, None)
+        self.emu.hook_add(UC_HOOK_CODE, self.skin, begin=0x22490, end=0x22490)
+
+    def skin(self, emu, *_):
+        # scene_renderer::update_skeleton copies both arrays synchronously.
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        ret, model, bones, other, count = struct.unpack("<5I", emu.mem_read(sp, 20))
+        assert emu.reg_read(UC_X86_REG_EDI) == DATA + 0xA0000
+        assert model == DATA + 0xA1108 and bones == other and count == 10
+        self.pose = bytes(emu.mem_read(bones, 64*count))
+        emu.reg_write(UC_X86_REG_ESP, sp + 20)
+        emu.reg_write(UC_X86_REG_EIP, ret)
+
+    def draw(self, turned, state, visible=None):
+        sp = DATA + 0xA2000
+        data = DATA + 0xA3000
+        matrices = struct.pack("<16f", *[float(i % 5 == 0) for i in range(16)]) * 10
+        # A rotated pose catches a slide in world space instead of local X.
+        if state == 5:
+            mag = struct.pack("<16f", 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, .125, 0, .25, 1)
+            matrices = matrices[:192] + mag + matrices[256:]
+        self.emu.mem_write(data, matrices)
+        self.word(reload.WEAPON + 0x1810, DATA + 0xA1000)
+        self.word(reload.WEAPON + 0x330, reload.STATE)
+        self.word(reload.STATE + 0x124, state)
+        self.word(sp + 0xC, data)
+        self.word(sp + 0x10, 10)
+        self.word(DATA + 0xA4000, DATA + 0xA0000)
+        self.pose = None
+        self.game.site(0x244F3F, (0x244F5F,), {UC_X86_REG_EBP: sp, UC_X86_REG_EBX: reload.WEAPON,
+                                             UC_X86_REG_EDI: DATA + 0xA4000 - 0x200064})
+        assert self.emu.mem_read(data, len(matrices)) == matrices
+        expected = bytearray(matrices)
+        if turned:
+            struct.pack_into("<f", expected, 192 + (13 if state == 5 else 12)*4, -.044 if state == 5 else .044)
+            struct.pack_into("<f", expected, 192 + 14*4, .264 if state == 5 else .014)
+        assert self.pose[64:192] == matrices[64:192] and self.pose[256:512] == matrices[256:512]
+        assert self.pose[576:] == matrices[576:]
+        mag = struct.unpack_from("<16f", expected, 192)
+        assert all(abs(a-b) < 1e-6 for a,b in zip(mag,struct.unpack_from("<16f",self.pose,192)))
+        if visible is not None:
+            for (bone, y, z), shown in zip([(8,-.0065478,.0405149), (0,0,.1442202)], visible):
+                actual = struct.unpack_from("<16f",self.pose,64*bone)
+                assert actual[:12] == mag[:12]
+                for i in range(3):
+                    want = mag[12+i] + (y if shown else y-.025)*mag[4+i] + z*mag[8+i]
+                    assert abs(actual[12+i]-want) < 1e-6, (bone, shown, actual, want)
+
+    def start(self, loaded, reserve=120):
+        self.setup(reload.RELOAD_VTABLES["314 (sound handler)"], loaded, reserve)
+        # setup clears the reload fixture up to INVENTORY. Give its player
+        # a life and the two weapon slots the constructor check uses.
+        player = reload.PLAYER
+        self.emu.mem_write(player + 0x114, bytes([PLACE, KIT]))
+        self.word(player + 0x120, INVENTORY + 0x2000)
+        self.word(player + 0x10C, INVENTORY)
+        self.word(player + 0x328, self.spawned)
+        self.word(reload.WEAPON + 0x10 + 0x25C, reload.WEAPON + 0x1000)
+        self.word(reload.WEAPON + 0x1000, self.model)
+        self.initialize(picked=False)
+
+    def check_cycle(self):
+        # 12/30 becomes 30/12. When the second is empty, the first
+        # comes back with those same 12. Neither event can duplicate them.
+        for life, left in enumerate([12, 0]):
+            # Independent starting pairs. The second test must not inherit
+            # the deliberately exhausted spare at the end of the first.
+            self.spawned = SPAWNED + life
+            self.start(left, 30)
+            index, item = self.picks(314)
+            assert (index, item) == (0 if left else 2, 0x164)
+            self.draw(False, 4, (bool(left), True))
+            self.seat()
+            assert self.ammo() == (30, 0, left), self.ammo()
+            self.draw(False, 4, (bool(left), True))
+            self.end(reload.HANDLE + index)
+            self.finalize()
+            self.draw(True, 5, (bool(left), True))
+            assert self.ammo() == (30, 0, left)
+            if left:
+                for cancel in [True, False]:
+                    self.start(0, left)
+                    assert self.picks(314) == (6, 0x168)
+                    self.draw(True, 3, (True, False))
+                    if cancel:
+                        self.finalize()
+                        assert self.ammo() == (0, 0, left)
+                        continue
+                    self.seat()
+                    self.end(reload.HANDLE + 6)
+                    self.finalize()
+                    self.draw(False, 3, (True, False))
+                    assert self.ammo() == (left, 0, 0)
+                    # A pickup grants a reserve stack but the visible
+                    # second magazine still belongs to the old pair.
+                    self.emu.mem_write(reload.AMMO + 0x260, struct.pack("<H", 30))
+                    self.draw(False, 3, (True, False))
+            else:
+                # A resupply does not put a round in the spent first.
+                self.start(0, 60)
+                assert self.picks(314) == (6, 0x168)
+                self.draw(True, 3, (False, False))
+                self.seat()
+                self.end(reload.HANDLE + 6)
+                self.finalize()
+                self.draw(False, 3, (True, True))
+        for loaded, index, item in [(12, 0, 0x164), (0, 6, 0x168), (0, 2, 0x164), (12, 4, 0x168)]:
+            want = (index, item)
+            self.start(loaded)
+            assert self.picks(314, posture=1) == want, (want, self.picks(314, posture=1))
+            self.finalize()  # cancelled before the commit, the same turn again
+            self.start(loaded)
+            assert self.picks(314) == want
+            self.draw(index >= 4, 3)
+            self.seat()
+            self.draw(False, 4)  # baked reload curve, never turned twice
+            assert self.picks(314, posture=1) == want
+            assert self.picks(314) == want
+            self.end(reload.HANDLE + index)
+            self.finalize()
+            self.draw(index < 4, 3)
+            self.draw(index < 4, 5)
+        self.start(12)
+        assert self.picks(314) == (0, 0x164)
+        self.finalize()
+        print("  ok paired reloads: four takes, cancellation, commit, posture and return to first")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -342,6 +482,8 @@ def main():
     a, b = stock.destroyed(SIGHTED), run.destroyed(SIGHTED)
     report(a == b and run.save()[CARRY:] == record(),
            "the weapon destroyed: no longer one of two sights, a press switches nothing; registers the original's")
+    for model in (2297, 2299, 2302, 2304):
+        PairedReload(built, model).check_cycle()
     print("all cases passed" if not failed else f"{failed} FAILED")
     sys.exit(1 if failed else 0)
 

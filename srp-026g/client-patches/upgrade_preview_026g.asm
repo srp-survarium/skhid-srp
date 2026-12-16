@@ -114,7 +114,8 @@ ORG CAVE
 %define HOST            0x00        ; the item the queue is of, 0 none
 %define COUNT           0x04        ; queued changes
 %define LAST_REV        0x08        ; the revision last given
-%define LAST_KIT        0x0C        ;   for this kit (-1: none)
+%define LAST_KIT        0x0C        ;   u16 kit index, FFFFh before a preview
+%define LAST_MODEL      0x0E        ;   u16 item dictionary id, including fitted body parts
 %define LAST_BYTES      0x10        ;   and these upgrades (bytes)
 %define STARTED         0x14        ; the lobby's time when its character's last query started
 %define MAKING_KIT      0x18        ;   and the kit it is of
@@ -340,7 +341,10 @@ find:
     or eax, 0x80000000
     mov [PREVIEW+SERIAL], eax
     mov [ebx+LAST_REV], eax
-    mov [ebx+LAST_KIT], edx
+    mov [ebx+LAST_KIT], dx
+    mov ax, [edi+ITEM_DICT]
+    mov [ebx+LAST_MODEL], ax
+    mov eax, [ebx+LAST_REV]
     push esi
     push edi
     mov esi, [edi+UPGRADES]
@@ -362,7 +366,7 @@ find:
 
 ; edi = a record, ebx = the state: the queue applied in order, as the
 ; server does. With patch 68 (kit_apply, written by the build): its
-; weapon_kit_preview_apply (cdecl: the record, the queue, its count; the Rust
+; weapon_kit_preview_apply (cdecl: record, queue, count, dictionary; the Rust
 ; patch weapon_kit), on the weapon kit's logical slots (decals 0 and 1,
 ; camouflage 2, scope 3, muzzle 4, grip 5), packed again into at most three
 ; records. Without it (a build with no arena): "put" (slot 0..3) leaves a
@@ -373,12 +377,20 @@ apply:
     cmp dword [kit_apply], 0
     je apply_plain
     pushad
+    ; As weapon_stash.lookup, EBP is the account's profile. The preview
+    ; may only switch the scratch model to a live dictionary entry.
+    mov eax, [ebp+0x1E56C0-0x1E6344]
+    test eax, eax
+    jz .no_dictionary
+    mov eax, [eax+0x53A4]
+.no_dictionary:
+    push eax
     push dword [ebx+COUNT]
     lea eax, [ebx+OPS]
     push eax
     push edi
     call [kit_apply]
-    add esp, 12
+    add esp, 16
     popad
     ret
 apply_plain:
@@ -460,7 +472,10 @@ take_off:
 ; register kept.
 same:
     pushad
-    cmp [ebx+LAST_KIT], edx
+    cmp [ebx+LAST_KIT], dx
+    jne .ret
+    mov ax, [edi+ITEM_DICT]
+    cmp [ebx+LAST_MODEL], ax
     jne .ret
     mov ecx, [edi+UPGRADES+4]
     mov esi, [edi+UPGRADES]

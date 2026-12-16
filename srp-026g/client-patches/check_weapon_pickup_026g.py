@@ -3005,11 +3005,50 @@ def join(patched, at, states, order=(3, 4, 5)):
 
 
 def death_drop(patched):
+    turned_pair_drops(patched)
     picked_gun_drops(patched)
     picked_into_slot_7(patched)
     own_gun_drops(patched)
     late_join_of_a_picked_drop(patched)
     there_and_back(patched)
+
+
+def turned_pair_drops(patched):
+    """Load a turned pair on A's body. B takes it, dies and leaves the same turn for C."""
+    for tag in (1, 2, 3):
+        check_pair_transfer(patched, tag)
+
+
+def check_pair_transfer(patched, tag):
+    version = 9 if tag == 1 else 10
+    r = Death(patched)
+    r.setup()
+    turned = bytearray(r.save(PLAYER))
+    turned[0] = version
+    turned[1] |= tag << 4
+    assert r.load(PLAYER, bytes(turned)) == RECORD
+    assert r.save(PLAYER) == turned
+    r.pick(switch=False)
+    b = r.picker
+    pending = r.save(b)
+    assert pending[0] == version and pending[19] >> 2 == tag, pending.hex()
+    assert r.load(b, pending) == RECORD
+    r.tick(player=b)
+    r.installed()
+    c = r.add_picker(4, GUN_ID + 2)
+    died = DIED + 5_000
+    (q,) = r.die(b, died)
+    dropped = r.save(b)
+    assert dropped[0] == version and dropped[1] >> 4 == tag, dropped.hex()
+    cooked, gun, _ = r.dressed_gun()
+    r.complete(q, cooked)
+    r.step(died + 100)
+    r.pick(target=3, picker=c.p, now=died + 2_000, switch=False)
+    pending = r.save(c.p)
+    assert pending[0] == version and pending[19] >> 2 == tag, pending.hex()
+    r.tick(player=c.p)
+    assert r.slot(c.inventory, 10) == gun + 0x10
+    print("ok a turned pair survives A's drop, B's pending switch restored, B's death and C's pickup")
 
 
 def picked_gun_drops(patched):

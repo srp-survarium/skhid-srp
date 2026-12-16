@@ -8469,3 +8469,8 @@ va	name	location	role	basis
 0x00297bc0	survarium::weapon_sound_effect::stop_sounds_on_state_finalize [descriptive]	ESI	the effect (a weapon sound handler state +158h..+170h)	observed
 0x00245d80	survarium::weapon::fx_history_find [descriptive]	entry ESP+12	the ring's oldest index (weapon+82Ch); ESP+20 past its newest (+828h); ESI the key {time, id, float}: a record of the same id and float within 49 ms is found (0x245DF9)	observed
 0x00157ef0	vostok::render::render_surface_instance::update_bounds [descriptive]	ESI	the render_surface_instance (set_transform 0x158D00: mov esi,[edi])	observed
+0x002f79a0	survarium::player_profile::kit_match_making_level [descriptive]	AL	kit index, stride 704h (0x2F79A5)	observed
+0x002f79a0	survarium::player_profile::kit_match_making_level [descriptive]	[esp+4]	player profile (0x2F79A1, slots at +98h)	observed
+0x002f79a0	survarium::player_profile::kit_match_making_level [descriptive]	[esp+8]	items dictionary (0x2F79AF, item_by_id at 0x2F7A21)	observed
+0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x289F05, 0x289F77	ECX ammo entry, ESI inventory record, BL clip units. ESP+54h/58h post-move weapon dict ids, +5Ch lobby menu. EDI set from entry+384h, lower wins	observed
+0x00244e10	survarium::weapon::draw	at 0x244F3F	EBX weapon, EDI game renderer, EBP+0Ch bones, EBP+10h count. Scene renderer at EDI+200064h, update_skeleton copies both sets from the same input at 0x244F5A	observed

@@ -3,6 +3,67 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — AK-74 shop attachments and paired reloads
+
+[Implementation and local checks](notes/weapons-stk2.md). The four parts
+use the usual upgrade requests and their own filter. The AK-74 has eight
+model combinations and the RPD has two. Each has a separate bipod.
+The paired magazine uses four hand takes and two item tracks. A commit
+sets the next turn. The quick exchange now spans frames 12 to 40 and
+the spare changes sides. The pose follows the drop and pickup.
+The shared sight and pickup decoders handle those records. Patch 396
+chooses default ammo for the kit being equipped in either slot.
+
+* `patches-crate` passed (955 tests, five ignored, Clippy clean).
+  `second-sights` exercised all four takes, cancellation, posture changes,
+  the pose after commit on all four paired models and the reload's own
+  animation. `reload-commit`
+  and `ffa-native` passed including the world round trips.
+  `check_weapon_pickup_026g.py` loaded a second-magazine drop and followed it through
+  the picker's pending switch restored from a save, death and another pickup.
+  The validator's 185 tests passed. Its test Clippy still flags the constant
+  assertion at `hit_report.rs:263`.
+* `world-check` accepted 477 of 671 local uploads including all 52 from
+  both earlier Tactical matches. The 194 rel97 uploads in five recordings
+  still fail at the game object parser. No live corpus was present.
+  `world-drift` found agreement on 671 uploads and their mutated copies
+  across all 20 chunks.
+  The new server checker accepted all 159 worlds from the four Tactical
+  matches including 102 from the latest recording, `0x0e702fc8`.
+* `cargo:survarium`, `cargo:weapon-modules`, `cargo:second-sight`,
+  `cargo:weapon-pickup`, `weapon-kit`, `localization`, `weapon-modules-fits`,
+  `weapon-iron-sights`, `weapon-modules-table`, `weapon-decal-uv` and
+  `content-edit` passed. The session fixture still lacks modification 1374
+  and three lobby preset tests still expect level 5.
+* The mounted local build matched 166 animation pairs and decoded 556
+  sounds. The model scan sampled 364 frames of paired reloads. On all four
+  paired models the incoming shell matches the previous one's position
+  within 0.01 mm, with the spare over 85 mm from its old position.
+  The in-memory account bought all four parts for 6,000 silver each. All
+  thirteen model changes passed both ways with two kits, 36 AK-74 or 27
+  RPD attachments individually and three together. Selling the fitted part
+  restored the previous model.
+* The first client with the new preview crashed at 0x1F00D4 on a magazine
+  removal. Its tracked assembly binary still passed three arguments, so
+  the dictionary lookup received the scratch record. The upgraded
+  `upgrade-preview` check reproduced it on the stale binary. With the
+  rebuilt section it passed all install and removal cases and the ammo
+  defaults, including descending levels, short stacks and reversed order.
+  `lobby-dress` passed. The Ruffle test (`ca941276c333`) checked all six
+  slots at the original scale, the footer strip and rule, Confirm at y=881
+  in the 922 px frame and the return to 568 px on armour.
+* The corrected client (`4d12b8ee932d`) was played in local match
+  `0x4072775b` with the long paired AK-74. The updated client
+  (`a663285102c7`) was played with both bipods fitted and the AK-74
+  equipped. The log shows item 2304 drawn, dropped at death and picked
+  back up after respawn. The saved RPD was 2300.
+* The next test client (`f13325a371f0`) uses the recessed top, glove
+  clearance and 2048 px materials. The native `second-sights` test
+  (`4e9ba3d86372`) covers all four paired builds including 12/30 to 30/12,
+  cancellation at 0/12, the return to 12/0 and an empty swap to 30/0.
+  `check_weapon_pickup_026g.py` passed the three non-default states
+  through a saved pending switch and a second death. No release.
+
 ## 2026-12-16 — Vostok v0.11 bot choices
 
 Level 33 adds six independent bot projects and nine choices in the

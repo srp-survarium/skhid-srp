@@ -1730,7 +1730,7 @@ fn affine_inverse(m: &[f32; 16]) -> Option<[f32; 16]> {
 /// `inventory` is a live cooked inventory of ours, its gun the game's in no
 /// way (not registered, not in hands).
 pub(in crate::vostok) unsafe fn place_lying(thread: Option<&Thread>, inventory: raw::Inventory, slot: WeaponSlot,
-                                            transform: &[f32; 16], ours: Models) -> Models {
+                                            reload: weapon_pickup::PairReload, transform: &[f32; 16], ours: Models) -> Models {
     use super::carry_runtime::Scene;
     unsafe {
         let Some((_, gun)) = cooked_gun(inventory, slot) else { return ours };
@@ -1765,7 +1765,12 @@ pub(in crate::vostok) unsafe fn place_lying(thread: Option<&Thread>, inventory: 
             let Some(inverse) = affine_inverse(&floats::<16>(begin.at(n).value())) else { return ours };
             *bone = inverse;
         }
-        let bones = &bones[..count];
+        let bones = &mut bones[..count];
+        if thread.is_some_and(|t|
+            crate::second_sights::paired(t, super::second_sight::WeaponId(weapon.address())))
+        {
+            crate::second_sights::pose_pair(bones, reload, crate::second_sights::PairPose::Dropped);
+        }
         let mut now = ours.0;
         Scene::as_world(model);
         scene.present(model, transform);

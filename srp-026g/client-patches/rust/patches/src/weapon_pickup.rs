@@ -65,7 +65,7 @@ use core::ffi::CStr;
 
 use world_frame::Frame;
 
-use weapon_pickup::{Drop as DropState, Handedness, Hands, Held, LadderGun, Lying, Ms, Pending, Pick, Picker, Place, Recipe,
+use weapon_pickup::{Drop as DropState, Handedness, Hands, Held, LadderGun, Lying, Ms, PairReload, Pending, Pick, Picker, Place, Recipe,
                     Record, WeaponSlot, PLACES};
 
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
@@ -1022,11 +1022,14 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
     }
     let body = Body { player: player.id(), spawned: player.spawned() };
     let now = Ms(player.time());
+    let holding = gun_cook::held_gun(player).zip(player.kit()).map(|(slot, kit)| {
+        (slot, kit, crate::second_sights::dropped(thread, player, slot))
+    });
     // Its drop replaces the one before (at most one a place).
     update_placed(thread, world, place, |r, b| {
-        r.drop = match (gun_cook::held_gun(player), player.kit()) {
+        r.drop = match holding {
             // Arms Race (mode 20, patch 279): no drop; a picked gun would be a second firearm.
-            (Some(slot), Some(kit)) if !crate::arms_race::running(thread) => r.death_drop(place, kit, slot),
+            Some((slot, kit, reload)) if !crate::arms_race::running(thread) => r.death_drop(place, kit, slot, reload),
             _ => DropState::None,
         };
         *b = Some(body);
@@ -1214,7 +1217,7 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
     let registered = native::register_pending(player, cook, recipe.slot(), ids.1, Select::Now).map_err(Why::Install)?;
     // As a weapon key: the switch is looked at this tick (the hide starts now).
     player.select_animations_now();
-    let pending = Pending { slot: into, from: target, pick: Pick { taken: Ms(player.time()), recipe }, magazine };
+    let pending = Pending { reload: gun.reload, slot: into, from: target, pick: Pick { taken: Ms(player.time()), recipe }, magazine };
     move_to(thread, cook, |_| At::Pending(Waiting { picker: player.id(), pending, registered, from }));
     mark_held(thread, cook, player.id(), false, pending.slot, pending.pick);
     update_record(thread, world, place, |r| r.pending = Some(pending));
@@ -1330,6 +1333,7 @@ fn switch(player: &Player<'_>, thread: &Thread) -> Option<bool> {
         r.set_pick(pending.slot, Some(Held { pick: pending.pick, own: installed.own_wear() }));
         r.pending = None;
     });
+    crate::second_sights::picked(thread, player, pending.slot, pending.reload);
     log_pick(Pickup::Switched, player, pending.slot, pending.pick, "");
     log_installed(player, pending.magazine, &installed);
     // Arms Race's ladder gun: its stack holds the weapon slot's bags at once,
@@ -1444,7 +1448,7 @@ fn start_ladder(player: &Player<'_>, thread: &Thread, world: WorldKey, place: Pl
     let registered = native::register_pending(player, cook, pick.recipe.slot(), ids.1, Select::Now).map_err(Why::Install)?;
     // As a weapon key: the switch is looked at this tick (the hide starts now).
     player.select_animations_now();
-    let pending = Pending { slot, from: place, pick, magazine: None };
+    let pending = Pending { reload: PairReload::Swap, slot, from: place, pick, magazine: None };
     move_to(thread, cook, |_| At::Pending(Waiting { picker: player.id(), pending, registered, from }));
     mark_held(thread, cook, player.id(), false, slot, pick);
     update_record(thread, world, place, |r| r.pending = Some(pending));
@@ -2096,8 +2100,8 @@ pub fn draw_drops(ctx: &Context<'_>, guns: &[Option<DroppedGun>; PLACES as usize
         if peer(viewer, place).is_none() {
             continue;
         }
-        let Some((cook, slot, of)) = dropped(thread, key, place, gun) else { continue };
-        if gun_cook::show(thread, cook, slot, &gun.transform) {
+        let Some((cook, slot, reload, of)) = dropped(thread, key, place, gun) else { continue };
+        if gun_cook::show(thread, cook, slot, reload, &gun.transform) {
             (*room, *body) = (Some(cook), Some(of));
         }
     }
@@ -2123,7 +2127,7 @@ fn switching_from(thread: &Thread, world: WorldKey, place: Place) -> bool {
 
 /// The copy of `place`'s drop to draw at `gun` (see [`draw_drops`]), its
 /// slot and its body; the prompt's pose made that one.
-fn dropped(thread: &Thread, world: WorldKey, place: Place, gun: DroppedGun) -> Option<(CookId, WeaponSlot, Body)> {
+fn dropped(thread: &Thread, world: WorldKey, place: Place, gun: DroppedGun) -> Option<(CookId, WeaponSlot, PairReload, Body)> {
     let (record, last) = placed_at(thread, world, place);
     let body = last.filter(|body| body.spawned == gun.life)?;
     let drop = match record.drop {
@@ -2142,7 +2146,7 @@ fn dropped(thread: &Thread, world: WorldKey, place: Place, gun: DroppedGun) -> O
     let pose = record.drop.available().and_then(|_| drop_box(thread, place, drop.recipe))
         .and_then(|model| GunPose::at(gun.transform, model));
     SEEN.with(thread, |seen| seen[usize::from(place.get())] = pose.map(|pose| Seen { body, pose }));
-    Some((cook, drop.recipe.slot(), body))
+    Some((cook, drop.recipe.slot(), drop.reload, body))
 }
 
 /// The pickup Use would send now: the place whose gun the local player

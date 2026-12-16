@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check both forms against the AK-74M in the final mounted archives.
+"""Check all eight builds against the AK-74M in the final mounted archives.
 
 Read the effective dictionary and the full animation and sound trees via
 srp-game-data. Optionally decode the audio and keep the inputs for contacts.py.
@@ -7,6 +7,7 @@ srp-game-data. Optionally decode the audio and keep the inputs for contacts.py.
 import argparse
 from collections import Counter
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -28,9 +29,17 @@ def walk(obj):
 
 def check_forms(get):
     dictionary = bcw.loads(get(['gameplay/db_static_dictionaries'])['gameplay/db_static_dictionaries'])
-    guns = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (3, 2296, 2297)}
-    assert guns[2297]['srp_form'] == guns[2296]['name'] == 'ak74_tactical'
-    assert guns[2297]['name'] == 'ak74_tactical_carbine'
+    hosts = [*range(2296, 2300), *range(2301, 2305)]
+    ids = [row['dict_id'] for row in dictionary['items_dict']]
+    assert [i for i in ids if 2296 <= i <= 2304] == list(range(2296, 2305)), 'model order'
+    guns = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] == 3 or r['dict_id'] in hosts}
+    assert dictionary['srp_module_sets']['ak74'] == dict(base=2296, paired=2297, long=2298, both=2299, magazine=2682, barrel=2683,
+                                                       bipod=2685, legs=2301, paired_legs=2302, long_legs=2303, all=2304)
+    assert all('srp_form' not in row for row in guns.values())
+    parts = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (2682, 2683, 2684, 2685)}
+    assert len(parts) == 4 and all(row['base_cost'] == 6000 for row in parts.values())
+    for i, allowed in [(2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts)]:
+        assert {p['first_item'] for p in dictionary['items_compatibility'].values() if p['second_item'] == i} == set(allowed)
     paths = {i: row['cfg_name'] for i, row in guns.items()}
     files = get(paths.values())
     base = bcw.loads(files[paths[3]])
@@ -40,21 +49,35 @@ def check_forms(get):
         pairs = dictionary['items_compatibility'].values()
         return {v for row in pairs if item in row.values() for v in row.values() if v != item}
 
-    for i, icon in [(2296, 100), (2297, 101)]:
+    for slot, i in enumerate(hosts):
+        icon = 100 if slot & 2 else 101
         other = bcw.loads(files[paths[i]])
         name = guns[i]['name']
         assert other['object']['model'] == f'weapons/remodel_069/{name}/{name}'
-        assert other['data'] == dict(base['data'], srp_gun=i)
+        data = dict(base['data'], srp_gun=i)
+        params = dict(base['parameters'])
+        if i != 2296:
+            params['drop_weight'] = 0
+        if slot & 1:
+            data['srp_paired_mag'] = 1
+            for key, value in [('reload_time', 2.0), ('reload_empty_time', 3.2)]:
+                assert abs(other['parameters'][key] - value) < 1e-5
+                params[key] = other['parameters'][key]
+            reload = other['states']['reload']
+            assert reload['user_animations'][:4] == reload['user_animations'][4:]
+            assert reload['sounds'] == base['states']['reload']['sounds']
+            paired = other
+            other = dict(other, states=dict(other['states'], reload=base['states']['reload']))
+        assert other['data'] == data
         assert other['ui_desc']['combat_log_icon'] == icon
         assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=i)
-        assert compatible(i) == compatible(3) - {3269}  # The AK-74M's own appearance.
-        assert other['parameters'] == (dict(base['parameters'], drop_weight=0) if i == 2297
-                                       else base['parameters'])
+        assert compatible(i) == (compatible(3) - {3269}) | {2682, 2683, 2685}  # The AK-74M's own appearance.
+        assert other['parameters'] == params
         assert other.keys() == base.keys()
         for key in base.keys() - {'ui_desc', 'object', 'data', 'parameters'}:
             assert other[key] == base[key], (name, key)
-        print(name, len(compatible(i)), 'compatible items, same states and handling')
-    return base, {paths[3]: files[paths[3]]}
+        print(name, len(compatible(i)), 'compatible items, matching handling and sounds')
+    return dict(base, paired=paired), files
 
 
 def animations(get, base, keep, output):
@@ -68,6 +91,20 @@ def animations(get, base, keep, output):
         tracks, _ = clips.parse_clip(keep[stem + '.b-spline'])
         assert tracks and len(tracks) == len(clips.parse_names(keep[stem + '.bones_names'])), stem
     print(len(stems), 'animation pairs, including', sum('srp_reload' in s for s in stems), 'reloads')
+    reload = base['paired']['states']['reload']
+    def read(stem):
+        return keep[stem.removeprefix('resources/') + '.b-spline']
+    takes = [read(stem) for stem in reload['user_animations'][:4]]
+    assert len(set(takes)) == 4
+    for i, (take, duration) in enumerate(zip(takes, [60, 96, 84, 120], strict=True)):
+        assert clips.clip_end(clips.parse_clip(take)[0]) == duration
+        item = read(reload['animations'][i//2])
+        cues = {c['name']: c['knots'] for c in clips.content.clip_parse(item)[3]}
+        sounds = cues['sound_events']
+        assert cues['reload_commit'] == sounds[1:2]
+        assert len([t for t in sounds if t < duration]) == (4 if i%2 else 2)
+        assert 0 < sounds[0] < sounds[1] < duration
+        print(f'take {i}: {duration}/30 s, seat {sounds[1]:.2f}, cues {len([t for t in sounds if t < duration])}')
     if output:
         hud = 'models/character/human/black_market/black_market_01_hand_hud.skinned_model/'
         keep.update(get(['animations/skeletons/weapons/ak_74.skeleton',
@@ -130,6 +167,15 @@ def main():
             return {p: (folder / p).read_bytes() for p in paths}
 
     base, refs = check_forms(get)
+    paths = [f'textures/weapons/ak74_tactical/ak74_tactical_{part:02}{suffix}.dds'
+             for part in (1, 2, 3, 4, 6) for suffix in ('', '_nmap', '_smap', '_fmap')]
+    for path, data in get(paths).items():
+        assert data[:4] == b'DDS ' and struct.unpack_from('<2I', data, 12) == (2048, 2048), path
+        assert struct.unpack_from('<I', data, 20)[0] == len(data)-128, path
+        assert struct.unpack_from('<I', data, 28)[0] == 10, path
+        assert data[84:88] == (b'DXT5' if '_nmap' in path else b'DXT1'), path
+        assert data[-1] == int('map.' not in path), path
+    print(len(paths), '2048 px material maps, ten mip levels')
     animations(get, base, refs, args.contacts)
     sounds(get, base['states'], args.ffmpeg)
 

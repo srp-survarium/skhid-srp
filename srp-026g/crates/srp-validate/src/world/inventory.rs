@@ -1389,6 +1389,12 @@ impl<'a> AfterItems<'a> {
         self.sights
     }
 
+    /// The next paired reload in this slot. A version-one slot starts on
+    /// Swap. Record::decode rejects unknown slot bits and version mismatches.
+    pub fn paired_reload(&self, slot: second_sight::WeaponSlot) -> Option<second_sight::PairReload> {
+        self.sights.map(|record| record.reload(slot))
+    }
+
     /// The sample restored before the next animation update. Absent in older
     /// worlds and before the first sample of this life.
     pub fn shared_spring(&self) -> Option<SharedSpringMovement> {

@@ -100,10 +100,57 @@ pub fn on_preview_apply(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut preview) = PreviewApply::at(ctx) else { return Flow::Continue };
     let Some(records) = preview.records() else { return Flow::Continue };
     if let Ok(mut logical) = Logical::unpack(records.as_slice()) {
-        apply(&mut logical, preview.changes());
+        let model = preview.changes().fold(preview.model(), |model, change| {
+            model_after(model, change).unwrap_or(model)
+        });
+        apply(&mut logical, preview.changes().filter(|&change| model_after(preview.model(), change).is_none()));
+        preview.set_model(model);
         preview.set(&logical.pack());
     }
     Flow::Continue
+}
+
+/// Preview equivalents of the movie's slots. Only the server decides
+/// ownership and accepts a change. Both directions use the same edge.
+struct Fit {
+    part: u32,
+    slot: u8,
+    bare: u16,
+    fitted: u16,
+}
+
+const FITS: [Fit; 13] = [
+    Fit { part: 2682, slot: 7, bare: 2296, fitted: 2297 },
+    Fit { part: 2682, slot: 7, bare: 2298, fitted: 2299 },
+    Fit { part: 2683, slot: 8, bare: 2296, fitted: 2298 },
+    Fit { part: 2683, slot: 8, bare: 2297, fitted: 2299 },
+    Fit { part: 2682, slot: 7, bare: 2301, fitted: 2302 },
+    Fit { part: 2682, slot: 7, bare: 2303, fitted: 2304 },
+    Fit { part: 2683, slot: 8, bare: 2301, fitted: 2303 },
+    Fit { part: 2683, slot: 8, bare: 2302, fitted: 2304 },
+    Fit { part: 2684, slot: 9, bare: 77, fitted: 2300 },
+    Fit { part: 2685, slot: 9, bare: 2296, fitted: 2301 },
+    Fit { part: 2685, slot: 9, bare: 2297, fitted: 2302 },
+    Fit { part: 2685, slot: 9, bare: 2298, fitted: 2303 },
+    Fit { part: 2685, slot: 9, bare: 2299, fitted: 2304 },
+];
+
+fn fits(current: u16) -> impl Iterator<Item = Fit> {
+    FITS.into_iter().filter(move |fit| current == fit.bare || current == fit.fitted)
+}
+
+/// Clicking an already predicted change again on confirmation is idempotent.
+pub(crate) fn model_after(current: u16, change: PreviewChange) -> Option<u16> {
+    fits(current).find_map(|fit| match change {
+        PreviewChange::Put { dict, slot, .. } if dict == fit.part && slot == fit.slot => Some(fit.fitted),
+        PreviewChange::TakeOff { dict, .. } if dict == fit.part => Some(fit.bare),
+        _ => None,
+    })
+}
+
+/// The models one click away, even if the shop's filter hides the part.
+pub(crate) fn alternate_models(current: u16) -> impl Iterator<Item = u16> {
+    fits(current).map(move |fit| if current == fit.bare { fit.fitted } else { fit.bare })
 }
 
 fn apply(logical: &mut Logical, changes: impl Iterator<Item = PreviewChange>) {
@@ -125,6 +172,20 @@ mod tests {
     use weapon_kit::Record;
 
     const MAGIC: u64 = 0xA7 << 56;
+
+    #[test]
+    fn preview_models_preserve_the_other_slot_and_repeat_on_confirmation() {
+        let put = |dict, slot| PreviewChange::Put { dict, slot, upgrade: 8 };
+        let off = |dict| PreviewChange::TakeOff { dict, upgrade: 8 };
+        for Fit { bare: start, fitted: end, part, slot } in FITS {
+            for id in [start, end] {
+                assert_eq!(model_after(id, put(part, slot)), Some(end));
+                assert_eq!(model_after(id, off(part)), Some(start));
+                assert_eq!(model_after(id, put(part, 3)), None);
+            }
+            assert_eq!(model_after(3, put(part, slot)), None);
+        }
+    }
 
     fn record(id: u32, dict: u32, value: u64, slot: u8) -> Record {
         Record { id, dict, value, slot }

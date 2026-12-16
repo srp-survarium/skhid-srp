@@ -46,7 +46,7 @@
   `player.ammo_bags_count` of default.player (lobby+311Ch, 0x22112B) with
   the kit's modifier 16 (`ammo_bags`, apply_kit_parameter 0x2F7660,
   0x288E4B); a weapon put on gets one ammunition item it pairs with (the
-  owned one of the lowest entry+384h, at least a clip owned), `(its bags
+  stock choice is the lowest entry+384h with at least one clip owned), `(its bags
   div required_bags) x clip_size` rounds of it (capped by what is owned),
   into one slot: slot 7's weapon slot 8, slot 10's slot 9; both weapons
   with different ammunition split the bags, slot 7's `min(int(0.7 x bags
@@ -175,6 +175,20 @@
   death), the record, the pickup, its restore and the crate (stage 2a), the
   ragdoll's gun, the prompt and the input builder's encoding (stage 2b) are
   built and checked under Unicorn; not run in a game yet.
+
+## Paired models and equip defaults (2026-12-16)
+
+The [AK-74 pair](weapons-stk2.md) keeps the next reload and pose on
+the dropped gun, including after the body leaves. The pending switch
+copies it to the new holder's slot. The record stays 29 bytes in
+versions 8, 9 and 10. The last two distinguish which magazine is
+visible and whether it is empty.
+
+Patch 396 changes the lobby's automatic fill in both slots. Among
+compatible owned stacks with at least one clip, it chooses the highest
+matchmaking level up to the kit's new level, excluding ammunition. If
+none fit, it takes the lowest available level. Equal levels keep inventory
+order. The ammo dialog, bag split and pickup refill rules stay the same.
 
 ## The drop's gun is its copy (built, not run in a game)
 

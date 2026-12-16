@@ -230,12 +230,32 @@ package
             Scene.stage = this;
             Scene.scaleFactor = 1;
             domain.getDefinition("survarium.data.LocalizationData").setData(text("english"));
-            at = "the Tactical form switch";
+            at = "AK-74 modules";
             var factory:Object = domain.getDefinition("survarium.item.ItemFactory");
-            require(factory.hasOtherForm(2296) && !factory.isOtherForm(2296),"Tactical is the base item");
-            require(factory.isOtherForm(2297) && !factory.hasOtherForm(2297),"Carbine is its other form");
-            require(factory.formName(2296) == "ak74_tactical_carbine" &&
-                    factory.formName(2297) == factory.formName(2296),"both directions use the same menu key");
+            for(var build:int = 0; build < 8; build++)
+            {
+               require(Window.moduleFit((build < 4 ? 2296 : 2297)+build) == build,"independent barrel and magazine");
+               require(factory.formName((build < 4 ? 2296 : 2297)+build) == null,"no context-menu switch");
+            }
+            require(Window.moduleFit(3) == -1,"AK-74M unchanged");
+            for each(var host:int in [2296,2297,2298,2299,2301,2302,2303,2304])
+            {
+               Window.addCompatibility(host,2682);
+               Window.addCompatibility(host,2683);
+               Window.addCompatibility(host,2685);
+               require(Window.slotTakes(host,9,2685),"AK-74 bipod");
+               require(Window.slotTakes(host,7,2682) && Window.slotTakes(host,8,2683),"AK-74 parts");
+               require(!Window.slotTakes(host,9,2684) && !Window.slotTakes(3,7,2682),"exclusive parts");
+            }
+            for each(host in [77,2300])
+            {
+               Window.addCompatibility(host,2684);
+               for each(var part:int in [2682,2683,2684,2685])
+               {
+                  require(Window.filterCategory({category:Category.SCOPES,dictId:part}) == Category.OTHER_ATTACHMENTS,"Other attachment filter");
+               }
+               require(Window.slotTakes(host,9,2684) && !Window.slotTakes(host,9,2685) && factory.formName(host) == null,"bipod in Attachments only");
+            }
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
             for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_paint","camo_big","vouchers","modifiers"])
@@ -704,6 +724,31 @@ package
                   // the window closed: no shop entry listed
                   inventory.selectCategory([Category.MUZZLE_DEVICES]);
                   require(!hasShopEntry(),"the window closed: the inventory lists no shop entry");
+                  // The same scope, muzzle, grip fixture with all three
+                  // model slots. Exercise the longest Attachments page.
+                  Window.addCompatibility(MODULE_RIFLE,2682);
+                  Window.addCompatibility(MODULE_RIFLE,2683);
+                  Window.addCompatibility(MODULE_RIFLE,2685);
+                  open(MODULE_RIFLE_ID,[]);
+                  break;
+               case 28:
+                  var extended:Rectangle = frame();
+                  var footer:Rectangle = window.btnAccept.getBounds(window.container);
+                  var edge:Number = 0;
+                  for each(var partSlot:* in [window.camoSlot,window.muzzleSlot,window.gripSlot,
+                                             window.pairSlot,window.barrelSlot,window.bipodSlot])
+                  {
+                     var ring:Rectangle = square(partSlot);
+                     trace("WEAPONKIT " + partSlot.name + " square " + ring + " label " + label(partSlot));
+                     require(partSlot.visible && partSlot.actualScaleX == 1 && partSlot.actualScaleY == 1 &&
+                             ring.top >= edge && extended.containsRect(ring),"six full-size slots inside the frame, " + partSlot.name + " " + ring);
+                     edge = label(partSlot).bottom;
+                  }
+                  require(edge <= footer.top && extended.containsRect(footer),"Confirm below all six slots");
+                  trace("WEAPONKIT six slots, frame " + extended + " Confirm " + footer);
+                  inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(ARMOUR_ID,ARMOUR)]);
+                  open(ARMOUR_ID,[]);
+                  require(frame().height == 568,"armour restores the stock window after six slots");
                   break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
@@ -873,6 +918,7 @@ package
       private function checkFourLayout() : void
       {
          var bounds:Rectangle = frame();
+         require(bounds && bounds.height > 568,"the attachment pane grows");
          var shown:Array = fourSlots();
          var confirm:Rectangle = window.btnAccept.getBounds(window.container);
          trace("WEAPONKIT the window's frame " + bounds + ", its Confirm button " + confirm + "; the HK416's Attachments: " + shown.map(function(s:*, i:int, a:Array):String
@@ -886,6 +932,7 @@ package
          {
             var a:Rectangle = square(shown[i]);
             var named:Rectangle = label(shown[i]);
+            require(shown[i].actualScaleX == 1 && shown[i].actualScaleY == 1,"attachment circles keep their size");
             require(bounds != null && bounds.containsRect(a) && bounds.containsRect(named) && named.bottom <= confirm.top,"the HK416's slot " + i + " " + a + " and its label " + named + " inside the window " + bounds + ", above Confirm " + confirm);
             if(i > 0)
             {
@@ -943,6 +990,7 @@ package
          for(var i:int = 0; i < shown.length; i++)
          {
             var a:Rectangle = square(shown[i]);
+            require(shown[i].actualScaleX == 1 && shown[i].actualScaleY == 1,"attachment circles keep their size");
             require(bounds != null && bounds.containsRect(a),"Attachments slot " + i + " " + a + " inside the window " + bounds);
             if(i > 0)
             {
@@ -1069,6 +1117,19 @@ package
                best = r;
             }
          }
+         // The movie's black band and rule are separate children. A tall
+         // frame alone leaves both running through an attachment slot.
+         var strips:int = 0;
+         for(i = 0; i < window.container.numChildren; i++)
+         {
+            child = window.container.getChildAt(i);
+            if(child.y >= 521 && child.width > 150 && !(child is C("scaleform.clik.core.UIComponent")))
+            {
+               require(Math.abs(child.y - (best.bottom - 42.5)) < 1,"footer follows the frame at " + child.y + " in " + best);
+               strips++;
+            }
+         }
+         require(strips == 2,"footer band and rule present");
          return best;
       }
 
@@ -1097,6 +1158,7 @@ package
          for(var i:int = 0; i < shown.length; i++)
          {
             var a:Rectangle = square(shown[i]);
+            require(shown[i].actualScaleX == 1 && shown[i].actualScaleY == 1,"attachment circles keep their size");
             require(bounds != null && bounds.containsRect(a),shown[i].name + " " + a + " inside the window " + bounds);
             for(var j:int = i + 1; j < shown.length; j++)
             {

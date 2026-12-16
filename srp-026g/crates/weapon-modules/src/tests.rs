@@ -1162,7 +1162,9 @@ fn the_shipped_table_tactical_forms() {
     let devices = choices(Kind::Muzzle);
     let grips = choices(Kind::Grip);
     assert_eq!((scopes.len(), devices.len(), grips.len()), (19, 12, 8));
-    for (id, name) in [(2296, "ak74_tactical"), (2297, "ak74_tactical_carbine")] {
+    for (id, name) in [(2296, "ak74_tactical"), (2297, "ak74_tactical_pair"), (2298, "ak74_tactical_long"), (2299, "ak74_tactical_long_pair"),
+                       (2301, "ak74_tactical_bipod"), (2302, "ak74_tactical_pair_bipod"),
+                       (2303, "ak74_tactical_long_bipod"), (2304, "ak74_tactical_long_pair_bipod")] {
         let body = gun(id);
         assert_eq!(fits(body), fits(gun(3)));
         assert!(body.bare().to_str().unwrap().ends_with(&std::format!("/{name}_bare")));
@@ -1188,7 +1190,7 @@ fn the_shipped_table_tactical_forms() {
                         let placed = Affine::HALF_TURN.then(&at.offset).then(&body.pose(at.bone).unwrap());
                         let seat = match optic.module.dict().get() {
                             2101 | 2102 => Affine::translation(-0.00026, 0.03289, 0.07045),
-                            _ if id == 2296 => Affine::translation(-0.00034, 0.09347, 0.0714),
+                            _ if matches!(id, 2298 | 2299 | 2303 | 2304) => Affine::translation(-0.00034, 0.09347, 0.0714),
                             _ => Affine::translation(-0.0007, 0.09347, 0.0714),
                         };
                         assert!(near(&placed, &seat), "{placed:?} vs {seat:?}");

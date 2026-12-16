@@ -14,6 +14,17 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The [AK-74 paired reload](notes/weapons-stk2.md) keeps the next turn per
+  slot alongside sight selection, then on the drop and pending pickup.
+  The hand track identifies a reload already in progress. The two clients
+  and server use the same record decoders. The model shows the active
+  magazine through the switch to a new owner. The spare moves across the
+  model, with the same local translation in the clip and drawn pose.
+  Both readers preserve which spare is empty. The native reserve stack
+  accounts for rounds left in the first magazine.
+  Equip defaults use the level of the new kit before its ammunition is filled.
+  See the [work log](RUST-CLIENT-WORK.md) for native and corpus results.
+
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
   time to select the same voice on each client and in replays. Playback stays local to the
   drawn body. The notice and simulation are unchanged.

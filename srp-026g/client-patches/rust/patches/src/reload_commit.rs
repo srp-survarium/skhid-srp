@@ -84,7 +84,7 @@ fn keep_saved(pick: Option<ClipPick<'_, '_>>) {
 
 /// State 314's weapon clips (`reload.pick_empty`).
 pub fn on_pick_empty(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    keep_saved(ClipPick::magazine(ctx));
+    if let Some(pick) = ClipPick::magazine(ctx) { pick.choose_magazine(); }
     Flow::Continue
 }
 
@@ -96,7 +96,7 @@ pub fn on_pick_two_shells(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// State 314's hands (`reload.pick_empty_hands`).
 pub fn on_pick_empty_hands(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    keep_saved(ClipPick::magazine_hands(ctx));
+    if let Some(pick) = ClipPick::magazine_hands(ctx) { pick.choose_magazine(); }
     Flow::Continue
 }
 

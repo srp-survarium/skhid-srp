@@ -21,6 +21,8 @@
 //! once ([`ChamberOnReload`]), so the commit needs no state of its own and a
 //! world needs nothing new.
 
+use ::second_sight::PairReload;
+use super::second_sight::{self, WeaponId};
 use super::context::Context;
 use super::hook::Thread;
 use super::world::{Player, read};
@@ -220,6 +222,41 @@ impl<'t> AnimationEvent<'t> {
     }
 }
 
+/// A live paired weapon's cycle. Do not look up a player or inventory
+/// until the constructor has identified a paired config.
+///
+/// # Safety
+/// Both handles belong to this reload and are live on this thread.
+unsafe fn paired_reload(thread: &Thread, weapon: raw::Weapon, state: raw::AnimationEndAwareState,
+                        committing: bool) -> Option<PairReload> {
+    if !crate::second_sights::paired(thread, WeaponId(weapon.address())) {
+        return None;
+    }
+    // SAFETY: the live reload's handles and user, as promised above.
+    let (holder, index, handles) = unsafe {
+        (second_sight::holder(thread, weapon)?.0, read(state.index_of_animation_to_wait()), read(state.animation_handles()))
+    };
+    let clip = saved_pair(index, handles, state.address());
+    let committed = if committing {
+        use crate::second_sights::Seated;
+        // SAFETY: this is the same live weapon and retained ammunition
+        // stack as the engine's load immediately following the callback.
+        let (loaded, capacity, reserve) = unsafe {
+            (read(weapon.loaded()), read(weapon.capacity()), weapon.retained_ammo().map_or(0, |a| read(a.count())))
+        };
+        let last = u16::from(loaded) + reserve <= u16::from(capacity);
+        match (clip, saved_clip(index, handles, state.address())) {
+            (Some(PairReload::Swap), Some(ReloadClip::First)) if !last => Some(Seated::TacticalSwap),
+            (Some(PairReload::Swap), Some(_)) => Some(Seated::EmptySwap),
+            (Some(_), Some(_)) if last => Some(Seated::LastReserve),
+            (Some(_), Some(_)) => Some(Seated::NewPair),
+            _ => None,
+        }
+    } else { None };
+    let next = crate::second_sights::reload(thread, &holder, committed);
+    Some(clip.unwrap_or(next))
+}
+
 /// The weapon of a reload's end, at its load (`reload.load_at_end`).
 pub struct ReloadLoad<'t> {
     weapon: raw::Weapon,
@@ -232,7 +269,9 @@ impl<'t> ReloadLoad<'t> {
         // SAFETY: the context is this site's, ECX the live reload state whose
         // weapon on_animation_end_impl reads next (0x310E41) and loads.
         unsafe {
-            let weapon = raw::site::reload_load_at_end::state(ctx)?.weapon()?;
+            let state = raw::site::reload_load_at_end::state(ctx)?;
+            let weapon = state.weapon()?;
+            paired_reload(ctx.thread(), weapon, state, true);
             let chamber = ChamberOnReload::parse(read(weapon.chamber_on_reload()), read(weapon.chamber()));
             Some(ReloadLoad { weapon, chamber, _thread: ctx.thread() })
         }
@@ -306,6 +345,14 @@ fn saved_clip(index: u8, handles: u32, state: u32) -> Option<ReloadClip> {
     Some(ReloadClip::of((offset / PICK_BYTES) & 1 == 1))
 }
 
+/// For paired configs only, the two normally identical posture banks
+/// hold the quick and slow takes. The saved handle owns both choices.
+fn saved_pair(index: u8, handles: u32, state: u32) -> Option<PairReload> {
+    saved_clip(index, handles, state)?;
+    let offset = (u32::from(index) * 4).wrapping_add(handles).wrapping_sub(state.wrapping_add(PICKS_OFFSET));
+    Some(if offset < 2 * PICK_BYTES { PairReload::Swap } else { PairReload::Replace })
+}
+
 /// Where a two-clip reload picks a clip set, and the register its pick is in
 /// there (sites_026g.tsv's reload.pick_*).
 #[derive(Clone, Copy)]
@@ -327,6 +374,7 @@ pub struct ClipPick<'c, 't> {
     ctx: &'c mut Context<'t>,
     register: super::Reg,
     saved: Option<ReloadClip>,
+    pair: Option<PairReload>,
     loaded: u8,
 }
 
@@ -349,7 +397,14 @@ impl<'c, 't> ClipPick<'c, 't> {
             (read(state.index_of_animation_to_wait()), read(state.animation_handles()), read(state.weapon()?.loaded()))
         };
         let saved = saved_clip(index, handles, state.address());
-        Some(ClipPick { ctx, register, saved, loaded })
+        let pair = match site {
+            // SAFETY: state 314 and its weapon are alive for both sites.
+            PickSite::Magazine | PickSite::MagazineHands => unsafe {
+                paired_reload(ctx.thread(), state.weapon()?, state, false)
+            },
+            PickSite::Shells | PickSite::ShellHands => None,
+        };
+        Some(ClipPick { ctx, register, saved, loaded, pair })
     }
 
     /// At `reload.pick_empty`: 314's weapon clips, before this pick is saved.
@@ -381,6 +436,21 @@ impl<'c, 't> ClipPick<'c, 't> {
     /// The weapon's rounds in the magazine now (+5E5h).
     pub fn loaded(&self) -> u8 {
         self.loaded
+    }
+
+    /// State 314 picks the pair of hands at +144h first (EBX for the
+    /// empty take, ECX for the bank). The item at +164h follows (EAX).
+    pub fn choose_magazine(self) {
+        use super::Reg;
+        let empty = self.saved.unwrap_or_else(|| ReloadClip::of(self.loaded == 0));
+        match (self.register, self.pair) {
+            (Reg::Ebx, Some(pair)) => {
+                self.ctx.set_reg(Reg::Ecx, u32::from(pair.second()));
+                self.choose(empty);
+            }
+            (Reg::Eax, Some(pair)) => self.choose(ReloadClip::of(pair.second())),
+            _ => self.choose(empty),
+        }
     }
 
     /// The pick the game's code goes on with.
@@ -424,6 +494,11 @@ mod tests {
         assert_eq!(saved_clip(4, handles, state), Some(ReloadClip::First));
         assert_eq!(saved_clip(6, handles, state), Some(ReloadClip::Second));
         assert_eq!(saved_clip(NOT_PICKED, handles, state), None);
+        assert_eq!(saved_pair(0, handles, state), Some(PairReload::Swap));
+        assert_eq!(saved_pair(2, handles, state), Some(PairReload::Swap));
+        assert_eq!(saved_pair(4, handles, state), Some(PairReload::Replace));
+        assert_eq!(saved_pair(6, handles, state), Some(PairReload::Replace));
+        assert_eq!(saved_pair(NOT_PICKED, handles, state), None);
         for index in [1, 3, 5, 7, 8, 0x20] {
             assert_eq!(saved_clip(index, handles, state), None, "{index}");
         }

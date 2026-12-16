@@ -60,8 +60,24 @@ impl Core<'_> {
 
     // ------------------------------------------------------- cosmetics
 
+    /// The queued loadout must keep its model and reload cycle.
+    fn busy_body_fit(&self, who: &Who, host: u32, upgrade: u32) -> bool {
+        if !self.player(who.addr).is_some_and(|p| p.queued_since.is_some()
+            || p.in_match.is_some_and(|id| self.matches.contains_key(&id))) {
+            return false;
+        }
+        let account = who.account.locked();
+        let (Some(item), Some(part)) = (account.item(host), account.item(upgrade)) else { return false };
+        Dictionary::shared().body_fit(item.dict_id, part.dict_id).is_some()
+            && account.kits.iter().any(|kit| kit.slot_of(host).is_some())
+    }
+
     /// `46 01 <kit> <host> <upgrade> <slot> <u64 0>`.
     pub(super) fn attach_upgrade(&mut self, who: &Who, host: u32, upgrade: u32, slot: u8) {
+        if self.busy_body_fit(who, host, upgrade) {
+            self.item_changed(who);
+            return;
+        }
         let attached =
             items_rules::attach_upgrade(&mut who.account.locked(), host, upgrade, slot);
         let weapon = self.is_weapon(who, host);
@@ -88,6 +104,10 @@ impl Core<'_> {
     /// `46 02 <kit> <upgrade> <host>` (the host is patch 30's).
     pub(super) fn detach_upgrade(&mut self, who: &Who, host: u32, upgrade: u32) {
         let weapon = self.is_weapon(who, host);
+        if self.busy_body_fit(who, host, upgrade) {
+            self.item_changed(who);
+            return;
+        }
         let detached = items_rules::detach_upgrade(&mut who.account.locked(), host, upgrade);
         match detached {
             Ok(_) if weapon => {}
