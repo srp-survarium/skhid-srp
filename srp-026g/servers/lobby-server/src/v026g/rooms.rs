@@ -81,6 +81,7 @@
 //! |---|---|---|
 //! | `SRP_ROOMS_EXTRA_MAPS` | (none) | `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps (one the game data cannot play is left out, with a warning) |
 
+use survarium::v026g::equipment_level::EquipmentLevel;
 use std::collections::{HashMap, HashSet};
 use udp_transport::relay::Peer;
 use std::time::{Duration, Instant};
@@ -2010,7 +2011,7 @@ impl Core<'_> {
                     map_id,
                     kind: room.spec.door.kind(),
                     name: self.room_name(room),
-                    bots: room.host.mixed().then(|| self.standing_bots(room, now)).unwrap_or(0),
+                    bots: if room.host.mixed() { self.standing_bots(room, now) } else { 0 },
                     free: room.free_places() as u8,
                 }
             })
@@ -2024,7 +2025,7 @@ impl Core<'_> {
         match room.host {
             Host::Player(maker) | Host::Overflow(maker) => self.name_of(maker).unwrap_or_default(),
             Host::Lobby => STANDING_NAME.to_owned(),
-            Host::Level => format!("Level {}", room.max_level()),
+            Host::Level => format!("Level {}", EquipmentLevel::from_grade(room.max_level()).number()),
         }
     }
 
@@ -2144,14 +2145,14 @@ impl Core<'_> {
         bracket: PublicBracket,
         places: usize,
     ) -> Option<u32> {
-        let mine = i32::from(self.level_of(account_id, quests::now()).min);
+        let mine = i32::from(EquipmentLevel::from_grade(self.level_of(account_id, quests::now()).min).number());
         self.rooms
             .open_rooms(account_id, gear, places)
             .filter(|room| bracket.contains(room))
             .filter(|room| self.rooms.queue_len(room.key) == 0)
             .min_by_key(|room| {
                 (
-                    (i32::from(self.room_level(room)) - mine).abs(),
+                    (i32::from(EquipmentLevel::from_grade(self.room_level(room)).number()) - mine).abs(),
                     std::cmp::Reverse(room.members.len()),
                     room.key,
                 )

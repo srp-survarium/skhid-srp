@@ -21,7 +21,7 @@ use session::v026g::offline::{
 use session::v026g::{Account, GameAccounts, pvb};
 use session::{LockExt, SessionStore, UserName};
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::drops::{Drops, ItemLevels, Rng, roll};
+use survarium::v026g::drops::{Drops, Rng, match_drop};
 use survarium::v026g::maps::MapId;
 
 /// Team Deathmatch on level_01, a map played against bots.
@@ -125,12 +125,11 @@ fn the_journal_is_taken_once_and_an_overlapping_match_is_refused() {
     journal.signed_in(local_id, &user_name, &digest).unwrap();
     let drop = (0..64)
         .find_map(|seed| {
-            roll(
+            match_drop(
                 &Drops::shared().drop_card,
                 Dictionary::shared(),
                 &[],
-                ItemLevels::AtMost(pvb::DropLevels::DEFAULT.weights()),
-                0,
+                survarium::v026g::equipment_level::EquipmentLevel::One,
                 &mut Rng::new(seed),
             )
         })

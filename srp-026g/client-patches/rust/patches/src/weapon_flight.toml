@@ -3,6 +3,7 @@
 # weapon at the bench. Only the decisions; the logic is weapon_flight.rs.
 name = "weapon_flight"
 patch = 45
+uses = ["reticle"]
 
 [[hook]]
 site = "lobby_camera.view"

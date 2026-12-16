@@ -71,6 +71,26 @@ unsafe fn weapon_slots(player: raw::Player) -> [(WeaponSlot, Option<raw::Item>);
 /// compared until a slot is found to hold it).
 unsafe fn holder_of(thread: &Thread, player: raw::Player, weapon: raw::Weapon) -> Option<Holder> {
     let key = Player { this: player, thread }.carry_key()?;
+    // SAFETY: same live player and weapon as the caller.
+    unsafe { slotted(key, player, weapon) }
+}
+
+/// The local life counts even when a new kit has nothing in hand yet.
+pub fn local(handler: &super::InputHandler<'_>) -> Option<(Key, Option<Holder>)> {
+    let player = handler.live_player()?;
+    let key = player.carry_key()?;
+    // SAFETY: the held object belongs to this live player. Only its
+    // identity is used until a weapon slot confirms its type.
+    let held = unsafe {
+        player.this.held_item().and_then(|item| slotted(key, player.this, item.weapon()))
+    };
+    Some((key, held))
+}
+
+/// # Safety
+/// `player` is live on this thread. `weapon` is an identity only until
+/// matched against a live item of one of this player's weapon slots.
+unsafe fn slotted(key: Key, player: raw::Player, weapon: raw::Weapon) -> Option<Holder> {
     // SAFETY: the caller's; the weapon's item is its address + 10h.
     let item = unsafe { weapon.item() };
     // SAFETY: as above.

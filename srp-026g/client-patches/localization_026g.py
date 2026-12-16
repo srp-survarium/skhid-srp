@@ -53,6 +53,11 @@ def flash_rows(keys, prefix=FLASH_PREFIX):
 # item_hotkeys_026g.asm's action table binds it to); check_localization_026g.py checks both against
 # that table, check_key_prompts_026g.py that the built exe's table has each action.
 KEY_ACTIONS = {'USE': 'kE', 'SCOPE_NEXT': 'kY', 'HIDE_INTERFACE': 'kF9',
+               'RETICLE_NEXT': 'kPRIOR',
+               'RETICLE_SIZE': 'kEND',
+               'RETICLE_COLOUR': 'kHOME',
+               'RETICLE_BRIGHTER': 'kINSERT',
+               'RETICLE_DIMMER': 'kDELETE',
                # the six quick keys, which the lobby's quick places show (docs/notes/quick-slots.md)
                'QUICK_USE_1': 'k3', 'QUICK_USE_2': 'k4', 'QUICK_USE_3': 'k5', 'QUICK_USE_4': 'k6',
                'QUICK_USE_5': 'k7', 'QUICK_USE_6': 'k8',

@@ -675,24 +675,20 @@ CARDS.steps = box => {
 
 CARDS.pay = box => {
   const out = el("p", { class: "fx-result" });
-  const top = DATA.pay.length - 1;
-  const paint = level => {
-    const [silver, xp] = DATA.pay[level];
-    out.textContent = Tf("A kill: {silver} silver, {xp} experience", { silver, xp });
-  };
-  box.append(row(T("Match level"), slider(0, top, 1, top, v => String(v), paint)), out);
-  paint(top);
+  const [silver, xp] = DATA.pay;
+  out.textContent = Tf("A kill: {silver} silver, {xp} experience", { silver, xp });
+  box.append(out);
 };
 
 // Reroll and upgrade prices by item level.
 CARDS.prices = box => {
   const out = el("p", { class: "fx-result" });
   const paint = level => {
-    const [reroll, upgrade] = DATA.prices[level];
+    const [reroll, upgrade] = DATA.prices[level - 1];
     out.textContent = Tf("Reroll {reroll}, upgrade {upgrade} silver", { reroll, upgrade });
   };
-  box.append(row(T("Item level"), slider(0, DATA.prices.length - 1, 1, 10, v => String(v), paint)), out);
-  paint(10);
+  box.append(row(T("Item level"), slider(1, DATA.prices.length, 1, 1, v => String(v), paint)), out);
+  paint(1);
 };
 
 // A room of real players at a match level: their K/D there, who is strong, and the sides the

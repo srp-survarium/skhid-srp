@@ -36,7 +36,7 @@ package
    // - the second sight (SecondSights, check.sh's derived/: the HK416 2218 with the optics 2112 and
    //   2116): a wide kit (kit_second, kit_side) shows its optic under the scope (the scope's own
    //   optic's dict id: the other item of it) and its side on the Left/Right toggle; all four slots
-   //   and the toggle inside the window; a side's press sends srp_set_upgrade_value(host, optic,
+   //   in the window, the toggle in the editor; a side's press sends srp_set_upgrade_value(host, optic,
    //   side) (HarnessExternal's calls) and shows at once, the account's update what the server holds;
    //   a kit whose own is the second sight; the slot chosen: what it takes bright, the rest dim, a
    //   double click into it, the side left; a weapon without rows has no second-sight slot;
@@ -304,6 +304,7 @@ package
             lobby.item_control = card;
             inventory = new (C("SrvInventoryReskin"))();
             inventory.name = "inventory_list";
+            inventory.x = 1110;
             lobby.inventory_list = inventory;
             lobby.addChild(inventory);
             lobby.addChild(card);
@@ -541,20 +542,12 @@ package
                   expectSide("the wide kit",1,3);
                   checkFourLayout();
                   require(Window.secondSightSide(inventory.getInventoryItem(WIDE_RIFLE_ID)) == 1 && Window.attachedIn(inventory.getInventoryItem(WIDE_RIFLE_ID),Slot.SECOND_SIGHT).itemId == OPTIC_A_HIGH_ID,"the weapon's card reads its second sight and side (attachedIn, secondSightSide)");
-                  require(window.infoContainer.infoDescr.text.indexOf(WeaponKitText.DATA.english.st_srp_second_sight_hint) != -1,"the hint names the second sight's switch");
-                  // the window right of the list for the picture (its place is the lobby's, outside the game
-                  // off the screen); put back after
-                  shotX = window.container.x;
-                  shotHintX = window.infoContainer.x;
-                  window.container.x = 640 - window.localToGlobal(new Point(0,0)).x;
-                  window.infoContainer.x = 860;
+                  require(window.placement.hint.text == WeaponKitText.DATA.english.st_srp_reticle_switch,"the editor names the second sight's switch");
                   trace("WEAPONKIT the window at " + window.x + "," + window.y + " visible " + window.visible + ", its container at " + window.container.x + "," + window.container.y + " visible " + window.container.visible + ", on the stage at " + window.container.localToGlobal(new Point(0,0)));
                   trace("WEAPONKIT shot second");
                   wait = 240;
                   break;
                case 20:
-                  window.container.x = shotX;
-                  window.infoContainer.x = shotHintX;
                   // the toggle: Left sends the place's value 0, the same side again nothing, Right 1
                   external().calls = [];
                   press(0);
@@ -876,23 +869,23 @@ package
       // A side button's press, as CLIK's button dispatches it.
       private function press(side:int) : void
       {
-         window.sideButtons[side].dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+         window.placement.sideButtons[side].dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
       }
 
       private function sideButtonsShown() : Boolean
       {
-         return window.sideButtons[0].visible || window.sideButtons[1].visible;
+         return window.placement.visible;
       }
 
       // The toggle shown, `side` chosen (the other not), each side enabled by the mask (1 left, 2 right).
       private function expectSide(what:String, side:int, sides:int) : void
       {
-         var b:Array = window.sideButtons;
+         var b:Array = window.placement.sideButtons;
          trace("WEAPONKIT " + what + ": the toggle " + b.map(function(x:*, i:int, a:Array):String
          {
-            return x.name + (x.visible ? "" : " hidden") + (x.chosen ? " chosen" : "") + (x.enabled ? "" : " disabled") + " " + x.face;
+            return x.name + (x.visible ? "" : " hidden") + (x.chosen ? " chosen" : "") + (x.enabled ? "" : " disabled");
          }).join(", "));
-         require(b[0].visible && b[1].visible,what + ": the toggle shown");
+         require(window.placement.visible && b[0].visible && b[1].visible,what + ": the toggle shown");
          require(b[side].chosen && !b[1 - side].chosen,what + ": side " + side + " chosen");
          require(b[0].enabled == ((sides & 1) != 0) && b[1].enabled == ((sides & 2) != 0),what + ": the sides " + sides + " enabled");
       }
@@ -913,8 +906,7 @@ package
          require(shown.join(",") == ids.join(","),what + ": " + shown.join(",") + ", not " + ids.join(","));
       }
 
-      // All four slots one under the other in the window, each label over the next square, the toggle
-      // under the second sight's label and over the device's square, all of it above the Confirm button.
+      // Even with no reticle lists, the side switch has its own space beside the slots.
       private function checkFourLayout() : void
       {
          var bounds:Rectangle = frame();
@@ -924,7 +916,7 @@ package
          trace("WEAPONKIT the window's frame " + bounds + ", its Confirm button " + confirm + "; the HK416's Attachments: " + shown.map(function(s:*, i:int, a:Array):String
          {
             return s.name + " at " + s.x + "," + s.y + " scale " + s.actualScaleX + " square " + square(s) + " label " + label(s);
-         }).join("; ") + "; the toggle " + window.sideButtons.map(function(b:*, i:int, a:Array):String
+         }).join("; ") + "; the toggle " + window.placement.sideButtons.map(function(b:*, i:int, a:Array):String
          {
             return b.name + " " + b.getBounds(window.container);
          }).join(", "));
@@ -940,14 +932,13 @@ package
                require(a.top >= above.bottom && Math.abs(a.x + a.width / 2 - (square(shown[i - 1]).x + square(shown[i - 1]).width / 2)) < 0.01,"the HK416's slot " + i + " " + a + " under slot " + (i - 1) + "'s label " + above + ", on its middle line");
             }
          }
-         var sight:Rectangle = label(window.secondSightSlot);
-         var device:Rectangle = square(window.muzzleSlot);
-         var left:Rectangle = window.sideButtons[0].getBounds(window.container);
-         var right:Rectangle = window.sideButtons[1].getBounds(window.container);
-         var middle:Number = square(window.secondSightSlot).x + square(window.secondSightSlot).width / 2;
-         require(left.top >= sight.bottom && left.bottom <= device.top && right.top == left.top,"the toggle " + left + " " + right + " between the second sight's label " + sight + " and the device's square " + device);
-         require(left.right <= right.left && Math.abs((left.left + right.right) / 2 - middle) <= 1,"the toggle's buttons side by side on the slots' middle line " + middle + ": " + left + " " + right);
-         require(bounds.containsRect(left) && bounds.containsRect(right),"the toggle inside the window");
+         var editor:* = window.placement;
+         var left:Rectangle = editor.sideButtons[0].getBounds(window.container);
+         var right:Rectangle = editor.sideButtons[1].getBounds(window.container);
+         require(editor.visible && !window.infoContainer.visible && !window.previewHint.visible,"only the side control strip is shown");
+         require(left.top == right.top && left.right <= right.left && right.right < bounds.left,"the two side buttons together, clear of the slots");
+         require(!inventory.editingReticle,"placement does not open the item editor");
+         require(left.left >= editor.sideLabel.getBounds(window.container).right && right.right <= editor.hint.getBounds(window.container).left,"side switch clear of its label and hint");
       }
 
       // The weapon kit's record as patch 68 gives it the movie.
@@ -1233,13 +1224,18 @@ package
                fits(language,page + " " + s.name + " label",s.textFieldLabel,s.name == "camoSlot");
             }
          }
+         if(window.previewHint.visible)
+         {
+            require(!window.infoContainer.visible && !window.placement.visible,"one workbench hint");
+            fits(language,page + " camera controls",window.previewHint.caption);
+         }
          if(window.infoContainer.visible)
          {
             fits(language,page + " hint",window.infoContainer.infoDescr);
          }
-         for each(var b:* in window.sideButtons)
+         for each(var b:* in window.placement.sideButtons)
          {
-            if(b.visible)
+            if(window.placement.visible && b.visible)
             {
                fits(language,page + " " + b.name,b.caption);
             }

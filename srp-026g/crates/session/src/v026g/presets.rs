@@ -429,6 +429,7 @@ pub fn offer(
     kits_play: bool,
     active: u8,
 ) -> Offer {
+    use survarium::v026g::equipment_level::EquipmentLevel;
     if kits_play && max_level == 0 {
         return Offer::None;
     }
@@ -453,7 +454,7 @@ pub fn offer(
     }
     match best {
         Some((preset, level)) if gear > max_level => Offer::Fits { preset, level },
-        Some((preset, level)) if level > gear => Offer::Higher { preset, level },
+        Some((preset, level)) if EquipmentLevel::from_grade(level) > EquipmentLevel::from_grade(gear) => Offer::Higher { preset, level },
         _ => Offer::None,
     }
 }

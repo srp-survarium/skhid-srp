@@ -583,11 +583,8 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   over as deserted (`game.rs` `check_pvb_stall`). A game that is gone
   ends it by `BOTS_ALONE` (45 s), one that waits for a world by the lost
   world rule, as before.
-- **Its pay.** A share (`SRP_PVB_PAY`, default 0.35) of the silver and
-  experience; the drop every time, as in any match (the owner, 2026-12-03:
-  the bots branch rolled it at the pay share since 2026-10-23, main only
-  from \#343's merge that day), but none for a score of 0
-  (`rewards.rs` `gives_drop`); no quest, no daily bonus; and as
+- [Base pay and equipment drops](equipment-levels.md) match PvP for qualifying finishes.
+  Bot matches count for no quests or daily bonus. As with
   every match against bots (a room's with bots too, `rooms.md`) it moves
   no rating and no balance rating. Its one player has no farm caps
   (`reward_caps.rs` `Farming`); a match against bots with a second human

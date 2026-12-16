@@ -73,8 +73,8 @@ reading chosen where the owner's list leaves it open (the owner may overrule it)
 | 1 | 0 | 404 | Blast Drill | 2 | damage from its own and teammates' grenades -25% (-50%) | exe |
 | 2 | 4 | 411 | Sapper | 3 | trap disarming +15% (+45%) | exe |
 | 2 | 4 | 412 | Sharp Ears | 1 | hear an enemy's pin pull nearby | exe |
-| 2 | 4 | 413 | Tank Pocket | 2 | with an oxygen tank: +1 pocket (+2); or Tank Depth | exe (lobby) + srp |
-| 2 | 4 | 414 | Tank Depth | 2 | with an oxygen tank: +1 pocket size (+2); or Tank Pocket | exe (lobby) + srp |
+| 2 | 4 | 413 | Tank Pocket | 2 | +1 pocket per rank, max +1 with a level 1–6 tank, exclusive with Tank Depth | exe (lobby) + srp |
+| 2 | 4 | 414 | Tank Depth | 2 | +1 pocket size per rank, max +1 with a level 1–6 tank, exclusive with Tank Pocket | exe (lobby) + srp |
 | 3 | 8 | 422 | Return to Sender | 1 | pick up a live grenade nearby and throw it back | exe + srp |
 | 3 | 8 | 423 | Trophy Trap | 1 | a disarmed trap, own or enemy, goes into the trap pocket; a kit without traps gets an empty slot for it | exe + srp |
 | 3 | 8 | 431 | Deep Breaths | 3 | sprint energy use while an oxygen tank is on -20/-30/-40% | exe |
@@ -120,6 +120,11 @@ booster's modifications; 29 the hand-kill marker.
 
 ## Tank Pocket and Tank Depth (413, 414)
 
+A tank at item levels 1–6 supports one rank of the chosen skill. Higher tanks support
+both. Only the applied bonus changes. Modifier 47 keeps both learned ranks when the tank
+is exchanged or removed. The tank's own modifiers and Tank Container apply independently,
+even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-tanks-with-full-skills).
+
 - Every kit pocket count of the game is the lobby's: the match takes a kit's pockets as the lobby
   filled them (srp sends them packed, `MatchKit::new`). The lobby asks
   `player_profile::apply_kit_parameter` (0x2F7660) for the pocket count (15) and size (17): the
@@ -127,12 +132,12 @@ booster's modifications; 29 the hand-kill marker.
 - Exe patch 180 (`technical_skills`) at its epilogue (site `medical.pocket_count`, 0x2F76E8,
   order 1, before the medical tree's clamp to six pockets of five, order 2): a kit whose worn slots
   (0..6) hold an item whose config's `data.type` is 1 (an oxygen tank, the inventory cook's
-  switch) gets a pocket a rank with Tank Pocket or a size a rank with Tank Depth (2 at most). The kit is
+  switch) uses its `parameters.item_level` and `technical_skills::TankHarness::pockets`. The kit is
   apply_kit_parameter's EBX (profile +58h + kit x 704h: its slot words at +40h, its modifiers at
   +9Ch), the items the profile's (+1568h, 0B4h each), the dictionary its third argument.
-- srp: `loadouts::KitLayout` counts the same pocket (an oxygen tank among the worn slots,
-  `ItemClass::OxygenTank`), so a skill change (`narrowed`) takes off what the pair opened only when
-  the pair goes, and never what the lobby's own limit allowed.
+- `loadouts::KitLayout` passes the worn `ItemClass::OxygenTank`'s tier to the same function
+  for both an account and a match kit. The lobby's `MatchEffects.tankBonuses` shows the
+  supported ranks for the item on each card, including a tank being compared.
 
 ## Tank Container (445)
 

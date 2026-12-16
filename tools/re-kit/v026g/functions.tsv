@@ -3149,4 +3149,7 @@ va	status	ref_021d	name
 0x00297bc0	observed		survarium::weapon_sound_effect::stop_sounds_on_state_finalize [descriptive]
 0x00245d80	observed		survarium::weapon::fx_history_find [descriptive]
 0x00157ef0	observed		vostok::render::render_surface_instance::update_bounds [descriptive]
+0x00274a00	reviewed		survarium::lobby_client::on_message_received
+0x00511710	observed		Scaleform::GFx::Movie::CreateArray
+0x00798340	observed		Scaleform::GFx::AS3ValueObjectInterface::SetElement
 0x002f79a0	observed		survarium::player_profile::kit_match_making_level [descriptive]

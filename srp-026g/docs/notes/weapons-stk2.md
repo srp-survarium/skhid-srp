@@ -5,6 +5,15 @@ the paired magazine (2682), full-length barrel (2683), RPD bipod (2684)
 and AK-74 bipod (2685) for 6,000 silver each. The AK-74M keeps its usual
 attachments and reloads.
 
+## Balance
+
+All eight AK-74 models inherit the final AK-74M tuning on main, including
+0.51 damage, 0.225 s aim time and 650 rounds per minute. The first shot
+scales recoil by 0.72. After that only the upward multiplier grows, by
+0.06 per shot to 1.44 at shot 13. The side ranges stay the AK-74M's and
+apply at full scale from shot two. A gap of at least 300 ms restarts the
+curve. The usual camera limit still applies.
+
 ## Lobby and profile
 
 | Inventory item | Neither | Paired magazine | Full-length barrel | Both |
@@ -60,10 +69,17 @@ in the first. Version 3 uses bits 2 and 3. The four values are the initial
 pair, second with rounds left in the first, second with an empty first
 and first again with an empty second. Both initial uses keep version 1.
 
-The existing stack counts any rounds left in the first magazine. For
-example, `12/30` becomes `30/12`. Once the second runs dry, the slow take
-returns the first with `12/0`. An empty swap from `0/30` ends at `30/0`.
-A saved handle cannot commit the same change twice. The close-up rim
+The reserve stack includes the rounds left in the first magazine. When
+only a partial spare remains, the seat exchanges the counts directly.
+For example, `12/30` becomes `30/12`. After firing 20, reloading at
+`10/12` gives `12/10`. Switching back gives `10/12`. If the second runs
+dry instead, the slow take returns the first with `12/0`. An empty
+swap from `0/30` ends at `30/0`. With a full replacement available the
+game still tops up from the stack. A clip whose saved starting side
+differs from the current side has already committed. Its later events
+skip the load and still finish the reload.
+
+The close-up rim
 and recessed floor follow the pair. Two independent gold details use
 previously unweighted bones 8 and 0 in the draw copy. A spent magazine
 hides its detail inside the opaque shell.
@@ -114,13 +130,13 @@ filesystem so unchanged files can be hard-linked.
 
 ```sh
 python3 -I srp-026g/scripts/weapons-stk2/build.py \
-  --packs "$SKHID_PACKS_DIR" --modules 51 63 --decal-uv 34 42 --assets 12 --tir3 "$work/tir3" --textures "$work/atlas-original" \
+  --packs "$SKHID_PACKS_DIR" --modules 59 67 --decal-uv 34 43 --assets 13 --tir3 "$work/tir3" --textures "$work/atlas-original" \
   --clips "$work/refs/animations/single/weapons/srp_reload/wpn_ak_74m" \
   --unwrap "$HOME/.cache/weapon-own-camo-all/bin/unwrap-weapon"
 python3 -I srp-026g/scripts/weapons-stk2/shop.py \
-  --modules "$SKHID_PACKS_DIR/weapon-modules-63/files" \
-  --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-12/files" \
-  --out "$SKHID_PACKS_DIR/weapon-parts-6"
+  --modules "$SKHID_PACKS_DIR/weapon-modules-67/files" \
+  --stock "$work/rpd" --art "$SKHID_PACKS_DIR/weapons-stk2-13/files" \
+  --out "$SKHID_PACKS_DIR/weapon-parts-7"
 ```
 
 Use the mounted tree saved by the verification step below, including
@@ -155,7 +171,7 @@ python3 -I srp-026g/scripts/weapons-stk2/verify.py \
   --patch "$archives/resources.db.patch_97" --patch "$archives/resources.db.patch_98" \
   --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
 python3 -I srp-026g/scripts/weapons-stk2/contacts.py "$work/refs" \
-  "$SKHID_PACKS_DIR/weapon-modules-63/files" > "$work/contacts.tsv"
+  "$SKHID_PACKS_DIR/weapon-modules-67/files" > "$work/contacts.tsv"
 tools/dev cargo run --manifest-path srp-026g/Cargo.toml -p session \
   --example check-weapon-forms -- "$folder/server-game-data.db"
 ```

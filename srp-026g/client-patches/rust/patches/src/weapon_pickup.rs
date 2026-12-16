@@ -407,6 +407,17 @@ fn record_at(thread: &Thread, world: WorldKey, place: Place) -> Record {
     placed_at(thread, world, place).0
 }
 
+/// Only the acquisition time identifies a borrowed copy. The same
+/// model and even the same recipe can be picked up more than once.
+pub fn acquired(player: &Player<'_>, slot: WeaponSlot) -> Option<weapon_pickup::reticle::Acquired> {
+    use weapon_pickup::reticle::Acquired;
+    let (world, place) = located(player)?;
+    Some(match record_at(player.thread(), world, place).pick(slot) {
+        Some(pick) => Acquired::Pickup(pick.taken),
+        None => Acquired::Spawn(Ms(player.spawned())),
+    })
+}
+
 /// The place's record and its last death's body.
 fn placed_at(thread: &Thread, world: WorldKey, place: Place) -> (Record, Option<Body>) {
     RECORDS.with(thread, |records| match records[usize::from(place.get())] {
@@ -1034,7 +1045,11 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
         };
         *b = Some(body);
     });
-    let recipe = record_at(thread, world, place).drop.available().map(|gun| gun.recipe);
+    let dropped = record_at(thread, world, place).drop.available();
+    if let Some(gun) = dropped && let Some(source) = acquired(player, gun.held) && let Some(seed) = player.match_id() {
+        crate::reticle::live::dropped(thread, seed.get(), place, body.spawned, gun.held, source);
+    }
+    let recipe = dropped.map(|gun| gun.recipe);
     let this = |d: DropOf| d.body == body.player && d.life == Some(body.spawned);
     // A rollback replaying the death finds its copy.
     if let Some(recipe) = recipe && body_drop(thread, place, recipe).is_some_and(|(_, d)| this(d)) {
@@ -1334,6 +1349,11 @@ fn switch(player: &Player<'_>, thread: &Thread) -> Option<bool> {
         r.pending = None;
     });
     crate::second_sights::picked(thread, player, pending.slot, pending.reload);
+    if matches!(pending.pick.recipe, Recipe::Kit(_)) && let Some(seed) = player.match_id() {
+        use weapon_pickup::reticle::{Acquired, CopyId};
+        let copy = CopyId { slot: pending.slot, acquired: Acquired::Pickup(pending.pick.taken) };
+        crate::reticle::live::picked(thread, seed.get(), place, copy, from.place, from.life);
+    }
     log_pick(Pickup::Switched, player, pending.slot, pending.pick, "");
     log_installed(player, pending.magazine, &installed);
     // Arms Race's ladder gun: its stack holds the weapon slot's bags at once,

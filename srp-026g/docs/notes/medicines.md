@@ -132,11 +132,11 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
   sets radiation_sickness (7): the infection pool's are poisoning below full and death at 0, and radiation
   and toxic hits both give poisoning (0 of 698,871 saved worlds hold affect 7; 53,231 hold poisoning,
   `drugs_zones_artefacts.md`). Yellow's removal of 7 does nothing.
-- The antitoxin keeps its own place: the light cure (0.1 kg) that also halves toxic damage for
-  its active time: 15 s (the owner, 2026-11-20: "it should last 15 seconds"; 10 s before), its
-  50 % of the infection pool spread over them (the total is the config's, the rate follows the
-  time). The one antitoxin of the data: `gameplay/items/drugs/antitoxin.options` (item 82), 0.26g's
-  own; no pack adds another. A bullet does not stop it (drug-interrupt.md).
+- After a 1 s delay the antitoxin (item 82, 0.1 kg) halves toxic damage for 20 s and
+  restores 1/30 of the infection pool per second. Extending the active time from 15 s
+  to 20 s raises the total in `scripts/content-edit/medicines.tsv` from 1/2 to 2/3.
+  The game reads `gameplay/items/drugs/antitoxin.options`. A bullet does not stop it
+  (drug-interrupt.md).
 - A press takes the unit at once; a press while the same item is active is ignored and spends nothing
   (`medkit::action` 0x33D70A); the heal starts at the first tick past the delay, and the wounds go then
   (0x33D86D).

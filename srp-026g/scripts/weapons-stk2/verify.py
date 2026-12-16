@@ -43,6 +43,12 @@ def check_forms(get):
     paths = {i: row['cfg_name'] for i, row in guns.items()}
     files = get(paths.values())
     base = bcw.loads(files[paths[3]])
+    # Inherit the current balance of the AK-74M, then check our curve
+    # on every combination without changing the donor or the side ranges.
+    expected = dict(first_shot_recoil_scale=.72, top_recoil_growth=.06, top_recoil_growth_limit=1.44)
+    assert not base['recoil'].keys() & expected.keys()
+    assert abs(base['parameters']['bullet_damage'] - .51) < 1e-6
+    assert abs(base['parameters']['aim_time'] - .225) < 1e-6
     views = dictionary['srp_weapon_views']
 
     def compatible(item):
@@ -55,6 +61,10 @@ def check_forms(get):
         name = guns[i]['name']
         assert other['object']['model'] == f'weapons/remodel_069/{name}/{name}'
         data = dict(base['data'], srp_gun=i)
+        curve = other['recoil']
+        assert curve.keys() == base['recoil'].keys() | expected.keys()
+        assert all(abs(curve[key] - v) < 1e-6 for key, v in expected.items())
+        assert all(curve[key] == v for key, v in base['recoil'].items())
         params = dict(base['parameters'])
         if i != 2296:
             params['drop_weight'] = 0
@@ -74,9 +84,9 @@ def check_forms(get):
         assert compatible(i) == (compatible(3) - {3269}) | {2682, 2683, 2685}  # The AK-74M's own appearance.
         assert other['parameters'] == params
         assert other.keys() == base.keys()
-        for key in base.keys() - {'ui_desc', 'object', 'data', 'parameters'}:
+        for key in base.keys() - {'ui_desc', 'object', 'data', 'parameters', 'recoil'}:
             assert other[key] == base[key], (name, key)
-        print(name, len(compatible(i)), 'compatible items, matching handling and sounds')
+        print(name, len(compatible(i)), 'compatible items, rising vertical recoil, matching base stats and sounds')
     return dict(base, paired=paired), files
 
 

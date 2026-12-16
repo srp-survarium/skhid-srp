@@ -1,5 +1,6 @@
 package survarium.rooms
 {
+   import survarium.Util;
     import flash.display.Bitmap;
     import flash.display.DisplayObject;
     import flash.display.Shape;
@@ -121,7 +122,7 @@ package survarium.rooms
                 // A long name cut to its column, as the members' names are.
                 RoomsLook.fitName(look.text(row, "", 10, 10, columnW(0, tw) - 10, 17, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT),
                     RoomKind.marks(room.kind).concat([room.name]).join(" · "), "");
-                look.text(row, String(room.level), columnX(1, tw), 10, columnW(1, tw), 17, RoomsLook.LIGHT);
+                look.text(row, String(Util.equipmentLevel(room.level)), columnX(1, tw), 10, columnW(1, tw), 17, RoomsLook.LIGHT);
                 // A private room has no max level: its cell empty.
                 look.text(row, RoomKind.isPrivate(room.kind) ? "" : win.levelText(room.max), columnX(2, tw), 10, columnW(2, tw), 17, RoomsLook.LIGHT);
                 var e:Object = win.entry(room.map);
@@ -223,7 +224,7 @@ package survarium.rooms
                 return;
             var e:Object = win.entry(room.map);
             // A private room has no max level (the owner's of 2026-10-26).
-            var facts:Array = [[win.say("st_srp_rooms_level"), String(room.level)]];
+            var facts:Array = [[win.say("st_srp_rooms_level"), String(Util.equipmentLevel(room.level))]];
             if (!RoomKind.isPrivate(room.kind))
                 facts.push([win.say("st_srp_rooms_max"), win.levelText(room.max)]);
             facts.push([win.say("st_srp_rooms_players"), RoomsLook.fill(room, room.players)],
@@ -359,7 +360,7 @@ package survarium.rooms
             box.addChild(row);
             var top:Number = int((rowH - size - 4) / 2);
             // The level in its own column, right-aligned: never under the name.
-            look.text(row, String(m.gear), 4, top + 1, 22, size - 1, m.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
+            look.text(row, String(Util.equipmentLevel(m.gear)), 4, top + 1, 22, size - 1, m.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
             var nameX:Number = 30;
             if (m.fit != RoomFit.YES)
             {

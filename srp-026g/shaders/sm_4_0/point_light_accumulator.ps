@@ -1,7 +1,7 @@
 // point_light_accumulator.ps for Survarium 0.26g, reconstructed from the shipped blobs.
 // Permutation string ____A_B___________________C : A = shadow quality (0..3), B = SSDO, C = shadowed.
 // Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D SHADOW_QUALITY=A /D USE_SSDO=B /D SHADOWED=C [/D PCSS=1]
-// Without PCSS it compiles to the shipped blobs (12 of 16 byte-identical, 4 differ in the place of one mov).
+// Without PCSS or SRP_POINT_FACE it compiles to the stock blobs (12 identical, 4 differ by one mov).
 #ifndef SHADOW_QUALITY
 #define SHADOW_QUALITY 3
 #endif
@@ -167,6 +167,20 @@ light_accumulator main( pixel_shader_input input )
 	eye_ray.xy				= eye_ray_xy/s_eye_ray_corner.z;
 	eye_ray.z				= 1.0f;
 	float3 position			= eye_ray*depth;
+
+#if SHADOWED && SRP_POINT_FACE
+	// Each of the six additive draws owns one 90 degree pyramid. If its stencil
+	// admits a receiver in another face, the same lamp can light it twice.
+	// Test the receiver before the shadow bias. Row 3 is the face's signed
+	// world axis, so it must be the largest component towards the receiver.
+	float3 ray = mul( (float3x3)m_V2W, position - light_position );
+	float forward = dot( view_to_light_matrix[3].xyz, ray );
+	float dominant = max( abs( ray.x ), max( abs( ray.y ), abs( ray.z ) ) );
+	// Leave a pixel at the shared edges to the rasterizer (including TAA
+	// jitter). Return black so the draw still performs its stencil operation.
+	if ( forward + 2.0f*depth*screen_res.w < dominant )
+		return (light_accumulator)0;
+#endif
 
 	float2 encoded			= t_normal.SampleLevel( s_normal, tc, 0 ).xy*4.0f - 2.0f;
 	float f					= dot( encoded, encoded );

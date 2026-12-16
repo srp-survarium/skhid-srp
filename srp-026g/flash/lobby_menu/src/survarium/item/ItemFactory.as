@@ -1,5 +1,6 @@
 package survarium.item
 {
+   import flash.display.BitmapData;
    import flash.utils.Dictionary;
    import survarium.Util;
    import survarium.constants.Reward;
@@ -319,6 +320,30 @@ package survarium.item
          return new ItemData();
       }
       
+      // An inventory or ranking icon. Use the cell the inventory draws it from (ItemFactory.createBaseItem), whole. The exe gives
+      // an item its config's `ui_desc.icon` as `icon_row` and `icon_column`, from 1 (no `icon`), on its
+      // kind's sheet, column by column. Its pixels are never read: the game's Scaleform gives nothing back
+      // from a cell (getColorBoundsRect, copyPixels), so a cut picture was empty in every row. Null for an
+      // item the game data has not, or without a cell. Shared: draw from it, never change it.
+      public static function inventoryIcon(dictId:int) : BitmapData
+      {
+         var items:ItemDescriptor = ItemDescriptor.getItemDescriptor("InventoryItems");
+         if(dictId <= 0 || items == null || items.categoryOf(dictId) < 0)
+         {
+            return null;
+         }
+         var description:Object = items.getItemDescription(dictId);
+         var row:int = int(description.icon_row);
+         var column:int = int(description.icon_column);
+         var kind:int = ItemFactory.getCategory(int(description.category));
+         var sheet:IconContainer = IconContainer.getInstance(kind == SuperCategory.WEAPONS ? "weapons" : (kind == SuperCategory.EQUIPMENT ? "equipment" : "consumables"));
+         if(sheet == null || row < 1 || column < 1)
+         {
+            return null;
+         }
+         return sheet.iconData((column - 1) * sheet.rows + row - 1);
+      }
+
       public function createBaseItem(dictId:uint) : ItemData
       {
          trace("factory::",this._itemDescriptor);
@@ -711,7 +736,7 @@ package survarium.item
       
       protected function updateItemTipText(item:ItemData) : void
       {
-         var levelText:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.itemLevel.toString(),"gray") : "";
+         var levelText:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.equipmentLevel.toString(),"gray") : "";
          var tip:String = Util.styledChar(item.name,"white") + "\n" + (item.rank ? Util.styledChar(LocalizationData.getName("modified") + "\n","green") : "") + (item.ammoText ? LocalizationData.getName("ammo") + ":\n" + item.ammoText : "") + (levelText ? Util.styledChar(" \n","small") + levelText : "");
          item.tipText = tip;
       }

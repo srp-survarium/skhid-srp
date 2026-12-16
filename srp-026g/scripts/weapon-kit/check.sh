@@ -24,7 +24,7 @@
 #   the account's update; a weapon that takes grips alone: its grip slot at the top;
 # - the second sight (SecondSights, of derived/: the HK416's rows): a wide kit's optic in its slot under the
 #   scope's (the scope's own optic's dict id: the other item of it), its side's Left/Right toggle
-#   under its square, the four slots and the toggle inside the window; a press of a side sends
+#   in the editor and all four slots inside the window; a press of a side sends
 #   srp_set_upgrade_value(host, optic, side) and shows it at once, the account's update the side the
 #   server holds; a kit whose own is the second sight; the slot chosen: its optics bright, the
 #   rest dim, a double click into it; a weapon without rows: no such slot; second.png, the window
@@ -76,6 +76,8 @@ KEYS = {'btn_upgrade_label': 'st_btn_upgrade_label', 'scope_window_title': 'st_s
         'st_srp_scope_slot': 'st_srp_scope_slot', 'st_srp_muzzle_slot': 'st_srp_muzzle_slot',
         'st_srp_grip_slot': 'st_srp_grip_slot', 'st_srp_second_sight': 'st_srp_second_sight',
         'st_srp_side_left': 'st_srp_side_left', 'st_srp_side_right': 'st_srp_side_right',
+        'st_srp_reticle_switch': 'st_srp_reticle_switch',
+        'st_srp_reticle_preview_hint': 'st_srp_reticle_preview_hint',
         'st_srp_second_sight_hint': 'st_srp_second_sight_hint'}
 languages = [name for name, *_ in LANGUAGES]
 data = {}

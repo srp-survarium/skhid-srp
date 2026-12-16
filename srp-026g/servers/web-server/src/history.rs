@@ -21,6 +21,7 @@ use session::v026g::persist::history::{
     Presence, Totals, TotalsKey, WeaponRanking, WeaponTotals, Winner,
 };
 use session::v026g::replays::{Replays, Status};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps;
 
@@ -983,7 +984,7 @@ fn answer(
                         "player": named(&best.player),
                         "match": best.summary.id,
                         "ended_at": best.summary.info.ended_at,
-                        "level": best.summary.info.match_level,
+                        "level": EquipmentLevel::from_match(best.summary.info.match_level).number(),
                         "score": best.line.score,
                         "kills": best.line.kills,
                         "deaths": best.line.deaths,
@@ -1311,7 +1312,7 @@ fn match_summary(summary: &MatchSummary, lang: Lang) -> Value {
         "ended_at": info.ended_at,
         "duration_s": info.duration_ms.div_ceil(1000),
         "map_id": info.map_id.get(),
-        "level": info.match_level,
+        "level": EquipmentLevel::from_match(info.match_level).number(),
         "winner": winner(info.winner),
         "team_points": info.team_points,
         "players": summary.players,

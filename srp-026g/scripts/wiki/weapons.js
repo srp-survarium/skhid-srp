@@ -114,6 +114,7 @@
       chooser.offer(roundsOf.get(weapon.id).map(round => round.id)); chooser.paint();
     });
     select.addEventListener('change', () => {
+      weapon.querySelector('.loaded-level').textContent = slots.loadedLevel(weapon.id, select.value);
       const rows = new Map(statsFor(weapon.id, select.value).flatMap(section => section.rows).map(row => [row.id, row]));
       for (const row of weapon.querySelectorAll('.weapon-details [data-stat]')) {
         const stat = rows.get(row.dataset.stat);

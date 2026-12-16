@@ -1,4 +1,4 @@
-//! Patch 396. Equip defaults use this kit's level. Leave the ammo dialog,
+//! Patch 397. Equip defaults use this kit's level. Leave the ammo dialog,
 //! stock ownership, clip count and the two weapons' bag split to the game.
 #![forbid(unsafe_code)]
 

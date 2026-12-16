@@ -15,6 +15,18 @@ fn main() {
     game_data::init_from(&PathBuf::from(path)).expect("server game data");
     let dictionary = Dictionary::shared();
     let modules = Modules::shared();
+    let donor = survarium::v026g::weapons::weapon(3).unwrap();
+    assert_eq!((donor.bullet_damage, donor.aim_time), (0.51, 0.225));
+    for id in (2296..=2299).chain(2301..=2304) {
+        let w = survarium::v026g::weapons::weapon(id).unwrap();
+        assert_eq!((w.bullet_damage, w.aim_time), (donor.bullet_damage, donor.aim_time));
+        let tune = w.recoil_tuning;
+        let top = tune.growth.top.unwrap();
+        assert_eq!((tune.first_shot_scale, top.per_shot, top.limit), (0.72, 0.06, Some(1.44)));
+        assert_eq!(tune.first_shot_after_ms, 300);
+        assert!(tune.growth.left.is_none() && tune.growth.right.is_none());
+        assert_eq!((w.left_recoil, w.right_recoil), (donor.left_recoil, donor.right_recoil));
+    }
     assert_eq!(dictionary.body_fits.len(), 13);
     for fit in &dictionary.body_fits {
         let start = fit.bare;

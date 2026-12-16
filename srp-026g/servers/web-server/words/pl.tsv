@@ -492,9 +492,7 @@ Each kit a gun of another class, with random bonuses and attachments.	W każdym 
 {0} % of deals: pistols only.	{0} % rozdań: tylko pistolety.
 Everyone plays his own kits.	Każdy gra swoimi zestawami.
 Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Wszyscy grają tymi samymi {0} losowymi zestawami, w każdym jeden pistolet; trzeci zestaw zostaje pusty.
-Pistols of levels {0}: {1}.	Pistolety poziomów {0}: {1}.
-A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Pokój losuje przedziały do swojego poziomu; pokój powyżej poziomu 10 gra 0–5 lub 6–10.
-Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.	Dwa różne pistolety z przedziału, pancerz poziomów {0}, z losowymi bonusami i dodatkami.
+Two different pistols of the band, level {0} armour, with random bonuses and attachments.	Dwa różne pistolety z przedziału, pancerz poziomu {0}, z losowymi bonusami i dodatkami.
 {0} % of FFA cards.	{0} % kart FFA.
 FFA: Roulette	FFA: Ruletka
 FFA: Pistols	FFA: Pistolety
@@ -1142,7 +1140,7 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 # The wiki's formulas (src/formulas.rs)
 A body part takes {damage}	Część ciała dostaje {damage}
 A bullet that takes health ends the heal; not {0}'s	Pocisk, który zabrał zdrowie, przerywa leczenie; {0} nie
-A kill: silver × the match level's factor; staying to the end: +{finish}	Zabójstwo: srebro × współczynnik poziomu meczu; do końca meczu: +{finish}
+Finish bonus +{finish}	Premia za ukończenie +{finish}
 A kill: {silver} silver, {xp} experience	Zabójstwo: {silver} srebra, {xp} doświadczenia
 A weapon's own rolls first, then gear, skills and artefacts	Najpierw własne modyfikatory broni, potem wyposażenie, umiejętności i artefakty
 After	Po

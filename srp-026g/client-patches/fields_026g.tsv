@@ -358,14 +358,19 @@ survarium::lobby_camera_ticker	height_speed	0xE0	f32	the camera's +E4h: the heig
 survarium::lobby_camera_ticker	distance_speed	0xE4	f32	the camera's +E8h: the distance's step speed (the ctor's 3.0, the wheel's 3.0 at 0x28409E; the setter's)
 survarium::lobby_camera_tick_frame	dt	0x10	f32	lobby_camera::tick's frame time (s, at most 0.1), at its ESP+10h from 0x283F3x to past 0x2840F2 (no push between)
 survarium::image	weapon_table	0xA428F00	obj<skhid::weapon_table>	patch 45's state (weapon_table_026g.asm's STATE: .srpd+WEAPON_TABLE_STATE_OFFSET, patch_026g.py): the interface between its NASM (the weapon at the bench) and the Rust camera flight (weapon_flight.rs)
-skhid::weapon_table	table	0x0	u32	TABLE: 1 while the window's weapon is at the bench (patch 45's camera, its NASM's alone)
+skhid::weapon_table	table	0x0	u32	TABLE: 0 off, 1 weapon, 2 opening an item, 3 item at the bench
 skhid::weapon_table	flight	0x4	u32	FLIGHT: the camera flight's (weapon_flight.rs, its alone): 0 the stock camera, 1 moving, 2 resting at the bench; the NASM reads it (no ray, the wheel's farthest)
 skhid::weapon_table	target_x	0x8	f32	TARGET_X: the point's x the camera goes to (the spot's, or 0 back)
 skhid::weapon_table	target_z	0xC	f32	TARGET_Z: the point's z
 skhid::weapon_table	target_yaw	0x10	f32	TARGET_YAW: the bench's view, the nearest turn of weapon_view to the camera's yaw; or the yaw kept, back
 skhid::weapon_table	target_pitch	0x14	f32	TARGET_PITCH: -0.25 at the bench; the pitch kept, back
+skhid::weapon_table	spin	0x20	f32	SPIN of patch 45, accumulated by its native drag handler
+skhid::weapon_table	tilt	0x24	f32	TILT of patch 45, clamped by the same handler
 skhid::weapon_table	request	0x2C	u32	REQUEST: +1 at every request of patch 45's camera (the table on, again, or off): the flight starts at a change
+skhid::weapon_table	length	0x30	f32	LENGTH of patch 45, framing and wheel limit retained while inspecting a single item
 skhid::weapon_table	target_zoom	0x4C	f32	TARGET_ZOOM: the bench's zoom (the original's 65 degrees whatever uro_fov), 1 back
+skhid::weapon_table	bench_matrix	0x50	obj<vostok::float4x4>	Patch 45 rotation at the view hook and the held model transform at draw.
+skhid::weapon_table	spot_height	0xA4	f32	SPOT.y of patch 45 (weapon_table_026g.asm). The item editor parks the weapon below the scene for the duration of its own preview.
 survarium::lobby_camera_ticker	menu	0x84	ptr<survarium::lobby_menu>	the camera's +88h: its lobby menu (the ctor's ecx, 0x283BEF)
 survarium::lobby_menu	movie	0x690	ptr<vostok::ui::movie_holder>	its movie's holder: [[+690h]+108h]+4 the lobby movie (fill_squad_info 0x2277E1, root.show_squad; the tutorial's root.clean_highlight 0x2A4FF6)
 survarium::lobby_menu	character	0x694	ptr<survarium::lobby_character>	the lobby's own character, at (0, 0, 0) (made at 0x21CCD2, kept at 0x21CCE6; patch 32's MENU_CHARACTER)
@@ -2154,6 +2159,8 @@ vostok::render::weapon_draw_command	weapon_focal_y	0x14	f32	patch 161 in base_co
 vostok::render::weapon_draw_params	command	-0x98	obj<vostok::render::weapon_draw_command>	inline params of the queued draw command, passed by its execute thunk 0x28460
 vostok::render::foreground_frame	projection_x	0x28	f32	first diagonal element of foreground_begin's private stack copy of the projection
 vostok::render::foreground_frame	projection_y	0x3C	f32	second diagonal element of the same projection (element 5)
+vostok::render::foreground_frame	jitter_x	0x48	f32	element 8 of the projection copy on foreground_begin's stack at 0x13E0C2, x offset added by push_jittering
+vostok::render::foreground_frame	jitter_y	0x4C	f32	element 9 of that copy, y offset added by push_jittering
 vostok::render::motion_vector_draw_frame	current	0x28	f32	render_models' (0x1B18B0) copy of a surface's matrix this frame, 16 f32 (from its +50h, then 0x149D10): stored as the frame before's for the next frame (0x1B19DC, 0x1B19F5), inverted for the constant [view+13Ch] (0x1B1A8A)
 vostok::render::motion_vector_draw_frame	previous	0xF0	f32	the surface's previous transform, 16 f32: its world matrix of the frame before (the scene view's map +25374h) times the view matrix of the frame before (the stage's +10h; 0xEE700 at 0x1B1A15), uploaded as the constant [view+138h] (0x1B1A28..0x1B1A78): a static surface's shader projects its model-space position through it with this frame's projection
 vostok::render::motion_vector_draw_frame	stage	0x138	ptr<vostok::render::stage_postprocess>	render_models' first argument (accumulate_motion_vectors' stage, 0x1B1DE9 and 0x1B1DFD)
@@ -2297,8 +2304,15 @@ scaleform::d3d1x_readback	known	0x3	u8	(0x2260B03) 1 once Map has asked the devi
 scaleform::image	readback_supported	0xADD3C4	obj<scaleform::d3d1x_readback_answer>	the dword (aligned) around the answer (.data, 1 until Map sets it at 0x2BD55D)
 scaleform::d3d1x_readback_answer	supported	0x3	u8	(0xADD3C7) 1 the device's feature level is 10.0 or higher (0x2BD555): Map copies the texture into its staging texture (context CopyResource +0BCh, 0x2BD5A0) before it is written; 0 it does not
 vostok::render::effect_ready_frame	variant_masks	0x40	u32	on_effect_ready 0x1363C0's ESP+40h at its exit (its fourth argument): query_effects' second array, the variant masks (0x136175: new[] of the requests' count of u32 from the render's allocator, an 8-byte header before it: count, 4); read only at 0x13651A, by value
+vostok::render::stage_forward	context	0x4	ptr<vostok::render::renderer_context>	the renderer context execute_foreground reads at 0x1AB76D, with the foreground projection pushed for both render_forward_models calls
 vostok::render::stage_forward	mode	0x94	u32	the constructor's argument: 0 the opaque forward stage (slot 15, emission), 1 the sky's (slot 13) (stage_forward::execute 0x1AB957, 0x1ABAFB, 0x1ABBE9)
 vostok::render::opaque_models_entry	surface	0x0	ptr<vostok::render::render_surface_instance>	an entry of the list render_opaque_models (0x1AB5A0) draws: a G-buffer surface of the frame (scene view +84ACh..+84B0h, the first person's with the world's), read at 0x1AB685 (mov edi,[edx])
+vostok::render::stage_postprocess	owner	0x8	ptr<vostok::render::stage_owner>	the renderer that owns the stages (0x1B2962, same owner as stage_foreground at 0x1AF372)
+vostok::render::stage_owner	stages	0x150	ptr<vostok::render::render_stages>	renderer's stage vector (0x1AF375)
+vostok::render::render_stages	forward	0x3C	ptr<vostok::render::stage_forward>	slot 15, used by stage_foreground::execute for its first-person forward pass (0x1AF381)
+vostok::render::forward_models_frame	stage	0x8	ptr<vostok::render::stage_forward>	first stack argument, forwarded to render_forward_model at 0x1AB4AD
+vostok::render::image	forward_late_first_return	0x1AB88F	u8	stage_forward::execute_foreground after its first call to render_forward_models
+vostok::render::image	forward_late_second_return	0x1AB89D	u8	stage_forward::execute_foreground after its second call to render_forward_models
 vostok::render::forward_models_frame	return_address	0x4	u32	render_forward_models (0x1AB340) keeps EBP before aligning ESP. Its caller identifies the pass even when slots 15 and 22 use the same stage.
 vostok::render::image	forward_sky_foreground_return	0x1ABB2C	u8	stage_forward::execute, slot 13, after the first-person call at 0x1ABB27
 vostok::render::image	forward_opaque_foreground_return	0x1ABDA5	u8	stage_forward::execute, slot 15, after the first-person call at 0x1ABDA0
@@ -2906,6 +2920,19 @@ vostok::render::stage_visibility	manager	0x14	ptr<vostok::render::hw_hiz_occlusi
 vostok::render::hw_hiz_occlusion_manager	test_view	0x10C	f32	the view the bounds are tested with, 16 f32: render_model_bounds sets it as the bounds pass's constant (0x1D7D5F) and then keeps the context's +4E18h there for its next call (0x1D7DE8); stock, so the camera of the last pass, not of the depth copied at the next (the frame before's)
 vostok::render::hw_hiz_occlusion_manager	test_projection	0x14C	f32	the projection the bounds are tested with, 16 f32 (0x1D7D80; kept from the context's +4F58h at 0x1D7DFD)
 vostok::render::hw_hiz_occlusion_manager	test_view_projection	0x18C	f32	the view-projection the bounds are tested with, 16 f32 (0x1D7DA2; kept from the context's +5098h at 0x1D7E0E)
+vostok::render::render_material_parameter	id	0x0	u32	the shader constant's id, written by the render thread when the parameter is registered (world::register_material_parameter 0x1185E9; 0x3C8BC0 looks the name up)
+vostok::render::render_material_parameter	name	0x4	ptr<u8>	the shader constant's name, a C string kept for the process (the player's sphere_color, 0x1F1CC7)
+vostok::render::render_material_parameter	kind	0x8	u32	the value's type: 1 float4, 2 float3, 4 float (the player's handles, 0x1F1C4C..0x1F1D44)
+vostok::render::render_material_parameter	size	0xC	size	{id, name, kind}: the player keeps three in the allocator's memory for its life (+F484h..+F494h); register_material_parameter's command and set_model_material_parameter's keep its address
+survarium::lobby_dispatch_frame	reader	0xC	ptr<vostok::buffer_reader>	lobby_client::on_message_received's second argument ([ebp+0Ch], by its frame pointer): the message's reader, its cursor at the body (the 0x82 case reads its first field there, 0x274A46)
+survarium::setup_inventory_frame	object	-0x6C	obj<scaleform::gfx_value>	[ebp-6Ch]: the inventory item's AS3 object (CreateObject 0x28864C), filled by 0x287E30, put into the items' array at 0x288693 and released at 0x2886B0
+vostok::render::material_effects_instance	references	0xD0	u32	its reference count (append_model_material takes one, lock xadd at 0x2503C; the appended entry +90Ch keeps it, 0x158002)
+vostok::render::surface_vector	begin	0x0	ptr<vostok::render::surface_slot>	a buffer_vector of surface instances over a caller's room, as set_transform's alloca (0x158CD5..0x158CE2): the first
+vostok::render::surface_vector	end	0x4	ptr<vostok::render::surface_slot>	past the last pushed
+vostok::render::surface_vector	capacity	0x8	ptr<vostok::render::surface_slot>	past the room
+vostok::render::surface_vector	size	0xC	size	{begin, end, capacity}
+vostok::render::model_material_slot	effects	0x0	ptr<vostok::render::material_effects_instance>	the appended material's effects, read on submission (0x25034)
+vostok::render::model_material_slot	size	0x4	size	a material effects pointer
 survarium::ammo_choice_frame	primary	0x54	u32	first weapon dictionary id after the move, compared at 0x289E3F
 survarium::ammo_choice_frame	secondary	0x58	u32	second weapon dictionary id after the move, compared at 0x289E86
 survarium::ammo_choice_frame	menu	0x5C	ptr<survarium::lobby_menu>	menu saved by 0x288D8B, read by 0x289DD0

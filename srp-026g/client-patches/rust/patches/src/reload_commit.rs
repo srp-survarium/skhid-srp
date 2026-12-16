@@ -8,7 +8,8 @@
 //! - Left after: the new magazine counts. At the event the reload loads the
 //!   magazine as its end does (a top-up from the stack: what stays of the old
 //!   one is in it, nothing lost), and its end, when it comes, loads again,
-//!   which changes nothing.
+//!   which changes nothing. A final paired swap exchanges the two counts
+//!   at the seat and skips the top-up on both callbacks.
 //! - The event is the content's: each magazine reload clip's own seat sound
 //!   (content_edit.py reload_commit), as 0.69d0 loads at its clips' `shoot`
 //!   event. A clip without it loads at its end, as before.
@@ -52,8 +53,11 @@ pub fn on_finalize(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The reload's load, at its end or its event (`reload.load_at_end`).
-pub fn on_load_at_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(load) = ReloadLoad::at(ctx) {
+pub fn on_load_at_end(ctx: &mut Context<'_>) -> Flow<crate::vostok::ReloadCommitOnLoadAtEndExit> {
+    if let Some(mut load) = ReloadLoad::at(ctx) {
+        if load.keep_pair_counts() {
+            return Flow::Exit(crate::vostok::ReloadCommitOnLoadAtEndExit::KeepCounts);
+        }
         match load.chamber() {
             ChamberOnReload::Chambered => load.unchamber(),
             ChamberOnReload::No | ChamberOnReload::Empty => {}

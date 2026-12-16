@@ -14,6 +14,7 @@ use std::cmp::Ordering;
 use serde_json::{Value, json};
 use session::v026g::account::{Account, Item};
 use session::v026g::{items_rules, matchmaking, wire};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::{ItemDescr, Upgrade};
@@ -206,7 +207,7 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
             json!({
                 // Empty: the page names it by its place, as the game does.
                 "name": Some(&kit.name).filter(|name| !name.is_empty()),
-                "level": matchmaking::kit_level(account, own),
+                "level": EquipmentLevel::from_grade(matchmaking::kit_level(account, own)).number(),
                 "totals": totals(&profile_items, &slots, &kit.modifiers, lang),
                 // The totals have it already: it is in the kit's modifiers.
                 "set_bonus": set_bonus(&worn, lang),
@@ -388,7 +389,7 @@ fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
         "custom_name": account.item(descr.item_id).and_then(custom_name),
         "icon": known.and_then(|item| icons::url(IconSet::Item, &item.name)),
         // None for an item of no level (ammunition, supplies).
-        "level": params.map(|params| params.item_level).filter(|&level| level > 0),
+        "level": params.filter(|params| wiki.is_some() || params.item_level > 0).map(|p| p.equipment_level().number()),
         "wiki": wiki,
         "modules": modules(dict_id, &descr.upgrades, lang),
         "bonuses": bonuses(descr, lang),

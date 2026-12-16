@@ -140,12 +140,12 @@ PERF_HOOKS = [
 # 19. OFFLINE, left of PLAY: Facebook's control (gone since 8) with PLAY's
 # pictures cut to its size and its caption painted where CREATE ACCOUNT's
 # was; its click starts `updater_skhid.exe offline` with PLAY's game
-# arguments (offline_tail) and closes the launcher as PLAY does
+# arguments (offline_tail) and keeps the launcher open through startup
 # (launcher_values_026g.asm, "OFFLINE"). Nothing enables or disables it.
 # Its entries follow the perf menu's; no relocation is under any.
 OFFLINE_HOOKS = [
     (0x1AE61, "e8e276ffff", "call", "launcher_form: Facebook's control is OFFLINE, PLAY's pictures cut to its size"),
-    (0x1BD16, "837c240400", "jmp", "Facebook's click is OFFLINE's: updater_skhid.exe offline, then the launcher closes"),
+    (0x1BD16, "837c240400", "jmp", "Facebook's click is OFFLINE's: updater_skhid.exe offline on the launcher pipe"),
     (0x1BA64, "e8b37dffff", "call", "draw_button_texts: CREATE ACCOUNT's caption is OFFLINE's"),
 ]
 # 20. The bots' data under PLAY: the updater's states 8 and 9 after its 14
@@ -170,22 +170,30 @@ DOWNLOAD_HOOKS = [
 LOG_HOOKS = [
     (0x11000, "558bec81ec", "jmp", "get_user_data_folder: the launcher's log folder is the game's logs"),
 ]
+# 23. Reuse the launcher pipe and download line while starting OFFLINE.
+STARTUP_HOOKS = [
+    (0x15AE6, "8db7e12d0000", "jmp", "on_updater_connected: OFFLINE pressed while connecting"),
+    (0x16213, "83bbd82d00000f", "jmp", "on_updater_disconnect: hand the pipe over to OFFLINE"),
+    (0x15752, "8d8514ffffff", "jmp", "start_updater: after accept, run the requested updater"),
+    (0x16179, "8bbec42d0000", "jmp", "an update finishing during OFFLINE cannot turn PLAY on"),
+]
 ENTRY_HOOKS = (LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS + OFFLINE_HOOKS
-               + DOWNLOAD_HOOKS + LOG_HOOKS)
+               + DOWNLOAD_HOOKS + LOG_HOOKS + STARTUP_HOOKS)
 # on_updater_message's dispatch table (0x1609E, `jmp [0x1609E + (id-1)*4]`):
-# message 0A's entry (it pointed at the handlers' common end, as 0B..0D
+# message 0A's entry (it pointed at the handlers' common end, as 0D
 # still do) becomes the entry after the hooks' (`route_message`). A
 # relocated dword, and it stays one.
 ROUTE_TABLE = (0x160C2, 0x16093, "on_updater_message: message 0A is what the relay box shows")
 ROUTE_ENTRY = len(ENTRY_HOOKS)
 # Message 0B's (`count_message`), the entry after it.
 COUNT_TABLE = (0x160C6, 0x16093, "on_updater_message: message 0B is which file of how many")
-MESSAGE_TABLES = [ROUTE_TABLE, COUNT_TABLE]     # their entries from ROUTE_ENTRY, in this order
+OFFLINE_TABLE = (0x160CA, 0x16093, "on_updater_message: message 0C is OFFLINE startup progress")
+MESSAGE_TABLES = [ROUTE_TABLE, COUNT_TABLE, OFFLINE_TABLE]     # their entries from ROUTE_ENTRY, in this order
 # The relay row's state (launcher_values_026g.asm RELAY_STATE, 0x4A800..
 # 0x4A810) is in .data past its last variable: its VirtualSize grows into
 # the page that was already there, zero and unused. The file count (FILE_COUNT,
-# 0x4A810..0x4A814) follows it.
-DATA_SECTION = (2, b".data\0\0\0", 0x67FC, 0x6814)
+# 0x4A810..0x4A814) follows it, then offline phase and elapsed seconds.
+DATA_SECTION = (2, b".data\0\0\0", 0x67FC, 0x681C)
 
 # 19. OFFLINE's place: left of PLAY (694, 9; 189 by 65), as high as PLAY, a
 # gap of OFFLINE_GAP between them; the status line ends STATUS_GAP before it.

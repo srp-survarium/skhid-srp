@@ -55,7 +55,7 @@ harness_compile "$here/ItemSearchHarness.as" 1280,720 -source-path+="$work"
 # The native Scaleform placements Ruffle refuses, so the list's named children exist.
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf"
 harness_display 1280x720
-harness_run ItemSearchHarness.log -p low --width 1280 --height 720 ItemSearchHarness.swf
+harness_run ItemSearchHarness.log -p low --dummy-external-interface --width 1280 --height 720 ItemSearchHarness.swf
 wait_for ItemSearchHarness.log 'ITEMSEARCH RESULT' || true
 harness_stop
 harness_report 'ITEMSEARCH .*' ItemSearchHarness.log

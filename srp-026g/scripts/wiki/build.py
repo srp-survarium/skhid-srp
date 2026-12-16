@@ -22,6 +22,11 @@ SITE = HERE.parents[1] / "servers" / "web-server"
 CLASSES = {8: "Assault rifle", 16: "Machine gun", 15: "Submachine gun", 14: "Shotgun", 13: "Sniper rifle", 17: "Pistol"}
 
 
+def equipment_level(item):
+    grade = item["item_level"]
+    return 1 if grade <= 6 else 2 if grade <= 10 else 3
+
+
 def number(value):
     return f"{value:.3f}".rstrip("0").rstrip(".")
 
@@ -234,7 +239,7 @@ class Page:
         for key in sorted({k for keys in data["compat"].values() for k in keys}):
             ammo = data["ammo"][key]
             icon = data.get("icons", {}).get(key)
-            out.append(f'<div id="{esc(key)}" data-class="{self.t("Rounds")}" data-level="{ammo["item_level"]}" data-title="{esc(self.round_name(key))}" data-search-name="{esc(ammo["name"])}">'
+            out.append(f'<div id="{esc(key)}" data-class="{self.t("Rounds")}" data-level="{equipment_level(ammo)}" data-title="{esc(self.round_name(key))}" data-search-name="{esc(ammo["name"])}">'
                        + (f'<img src="{esc(icon)}" alt="" loading="lazy">' if icon else '') + '</div>')
         out.append('</div>')
         return "".join(out)
@@ -271,7 +276,7 @@ def render_simulators(data, script_url):
                   "dispersion": w.get("dispersion", {}), "double_handed": w["double_handed"],
                   **({"shot": w["shot"]} if "shot" in w else {})}
         icon = data.get("icons", {}).get(key)
-        out.append(f'<div id="{esc(key)}" data-class="{esc(page.class_of(w))}" data-level="{w["item_level"]}" data-title="{esc(page.title(w))}" '
+        out.append(f'<div id="{esc(key)}" data-class="{esc(page.class_of(w))}" data-level="{equipment_level(w)}" data-title="{esc(page.title(w))}" '
                    f'data-search-name="{esc(w["name"])}" data-rounds="{page.texts.attribute_json(rounds)}" data-recoil="{esc(json.dumps(recoil))}">'
                    + (f'<img src="{esc(icon)}" alt="" loading="lazy">' if icon else '') + '</div>')
     out.append('</div>')
@@ -332,7 +337,7 @@ def render(data, script_url):
         fired = sections(w, data["ammo"][data["default_ammo"][key]], page.texts)
         damage = next(row for section in fired for row in section["rows"] if row["id"] == "bullet_damage")
         # data-name: what the list's search and its sort by name read (in the reader's language).
-        attrs = {"name": name, "search-name": w["name"], "premium": int(bool(w.get("premium"))), "class": cls, "level": w["item_level"],
+        attrs = {"name": name, "search-name": w["name"], "premium": int(bool(w.get("premium"))), "class": cls, "level": equipment_level(w),
                  "damage": damage["values"][0], "rpm": w["rounds_per_minute"], "weight": w["weight"]}
         fires = rounds(key)
         out.append(f'<details class="weapon" id="{esc(key)}" ' + " ".join(f'data-{k}="{esc(str(v))}"' for k, v in attrs.items())
@@ -343,7 +348,7 @@ def render(data, script_url):
             out.append(f'<img class="weapon-image" src="{esc(icon)}" alt="" width="128" height="64" loading="lazy">')
         else:
             out.append('<span class="weapon-image" aria-hidden="true"></span>')
-        out.append(f'<span class="weapon-title"><strong>{esc(name)}</strong><span>{esc(cls)} · {t("Level")} {number(w["item_level"])}</span></span>')
+        out.append(f'<span class="weapon-title"><strong>{esc(name)}</strong><span>{esc(cls)} · {t("Level")} <span class="loaded-level">{equipment_level(w)}</span></span>')
         out.append('<dl class="quick-stats">' + f'<div><dt title="{t("Damage")}">{t("Damage")}</dt><dd>{esc(damage["text"])}</dd></div>'
                    + stat(t("Fire rate"), w["rounds_per_minute"], t("rpm", "unit"))
                    + stat(t("Magazine"), w["magazine_capacity"])

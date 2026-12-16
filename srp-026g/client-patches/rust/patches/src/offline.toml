@@ -1,5 +1,5 @@
 # Patch 389: offline mode, the game's side (docs/notes/offline-mode.md): with
-# -skhid_offline on the command line, patch 139 signs in with the offline
+# SKHID_OFFLINE=1 and the local endpoint, patch 139 signs in with the offline
 # server's key (offline.rs hands it the key at the start), and the lobby movie is told
 # it is offline. The sites are sites_026g.tsv's; the logic is offline.rs.
 name = "offline"

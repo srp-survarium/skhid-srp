@@ -26,8 +26,8 @@ function weapon(r) {
   return {bullet_damage:r.damage, bullet_pierce:r.pierce, min_damage_amount:r.far_damage,
     max_damage_distance:r.near_m, min_damage_distance:r.far_m};
 }
-function ammo(r, key) {
-  const a = REF.ammo[key];
+function ammo(r, key, reference = REF.ammo) {
+  const a = reference[key];
   if (!a || !r) throw new Error(`Missing ammunition: ${key}`);
   return {k_damage:r.damage, k_arp:r.pierce, k_min_damage_amount:r.far_damage_k,
     k_max_damage_distance:r.near_k, k_min_damage_distance:r.far_k,

@@ -184,7 +184,7 @@ copies it to the new holder's slot. The record stays 29 bytes in
 versions 8, 9 and 10. The last two distinguish which magazine is
 visible and whether it is empty.
 
-Patch 396 changes the lobby's automatic fill in both slots. Among
+Patch 397 changes the lobby's automatic fill in both slots. Among
 compatible owned stacks with at least one clip, it chooses the highest
 matchmaking level up to the kit's new level, excluding ammunition. If
 none fit, it takes the lowest available level. Equal levels keep inventory

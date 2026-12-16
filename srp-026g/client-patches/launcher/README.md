@@ -112,7 +112,7 @@ installs whenever the ZIP's checksum changes.
    it passes no `-localization=`: the game's language is the one chosen in
    its Settings (user.cfg). OFFLINE, left of PLAY and always enabled,
    starts `updater_skhid.exe offline` instead, which plays against bots on
-   a server on this computer (patch 19), and the launcher closes.
+   a local server. Startup uses the download line until the game starts (patches 19 and 23).
 7. The language button (EN, UA, RU, DE, PL, SR, CS, HU, FI, BE, HR, PT) opens a
    menu of every language of the game, each by its own name, the current
    one checked. A pick is the game's language: it is written to the game's
@@ -947,13 +947,8 @@ left, always enabled; PLAY stays online only.
   they are user.cfg's language beside texts in the locale's.
 - **Always enabled:** nothing calls `set_play_button_active` for it, so its click works in every state
   of the updater: an error, "Server maintenance...", a download.
-- **A click** starts `"<the launcher's folder>\updater_skhid.exe" offline <PLAY's game arguments>`
-  in the launcher's folder (CreateProcessW) and closes the launcher (`PostQuitMessage(0)`, as PLAY).
-  PLAY's game arguments are the launcher's `arguments` (a relay build's without their `play`), written
-  by `patch_launcher_026g.py` into the last 192 bytes of the new code (`offline_tail`). When the updater
-  cannot be started the launcher's box of patch 10 says "Cannot start updater_skhid.exe. Copy the files
-  again." and the launcher stays. What the updater does then: `../../../client/updater/README.md`,
-  "Offline".
+- **A click** switches the launcher to offline startup (patch 23). The game options in
+  `offline_tail` are PLAY's arguments without a relay build's leading `play`.
 - **Where:** Facebook's control (form+670h, out of sight since 8) is the button; its rect (0x458B4) is
   static (its initializer 0x3A72B returns at once; right and bottom at 0x458BC). launcher_form loads
   PLAY's PNGs into CREATE ACCOUNT's slots (form+A4h, B0h, BCh: `push 2` and the "PNG" string at
@@ -970,8 +965,7 @@ left, always enabled; PLAY stays online only.
   built anew): the text the string tables give, on Windows the thread's UI language's and under Wine
   the locale's with another language in user.cfg, into the three pictures, the font deleted, the
   registers and stack kept; the click's command line and folder (plain, relay, a folder outside every
-  ANSI code page), both handles closed and the launcher quitting, the box when the start fails or the
-  path does not fit. `selftest_launcher_026g.py` (3e, 3f: the tail and the relocated type operands; 7:
+  ANSI code page), both handles closed, a second click ignored and startup failure. `selftest_launcher_026g.py` (3e, 3f: the tail and the relocated type operands; 7:
   the resources unchanged but string 0xC3 of the five tables) and the other checks still pass. Run in
   the real launcher under Wine (2026-12-13, headless, no updater beside it): OFFLINE with an en-US
   locale and `localization russian`, ОФЛАЙН with a ru-RU locale. Not run on Windows.
@@ -1082,6 +1076,15 @@ download has finished the speed is still shown.
   the launcher without this patch. `selftest_launcher_026g.py`, `check_file_count_026g.py` and
   `check_install_status_026g.py` still pass. Not run in a launcher window, not run on Windows.
 
+### 23. Offline startup on the download line
+
+OFFLINE disables PLAY and Enter, stops the update watch and starts
+`updater_skhid.exe offline <game options> "<pipe>"` on a fresh launcher pipe.
+The status line shows the phase and elapsed time. It hides the previous download's
+speed, file count and bar. Closing the launcher cancels startup. The updater
+sends `02 0F` and disconnects once it has started the game. A failure before
+that handoff lets the launcher resume its update watch.
+
 ## The pipe, in short
 
 The launcher makes `\\.\pipe\vostok_updater_pipe-Survarium`, then starts the
@@ -1103,6 +1106,7 @@ and that many bytes, the first being its type.
 | `02 0F` and the pipe closed | the launcher closes |
 | `0A <view>` | the "Relay" row (patch 16): hidden until then |
 | `0B <file> <of>` (two 16-bit numbers) | "(5/69)" after "... left" while downloading (patch 17); `0B 00 00 00 00`: no count |
+| `0C <phase> <seconds>` | Offline rewards sync (1) or server startup (2), elapsed seconds as a little-endian u32 |
 | `13 <seconds>` | after `02 16`: "The server is restarting. Next try in <seconds> s." (patch 16); `13 00`: "Server maintenance..." again |
 
 The launcher says `1B` (stop) when its window is closed, `22`, `23` or `24`

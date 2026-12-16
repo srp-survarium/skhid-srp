@@ -222,59 +222,86 @@ impl<'t> AnimationEvent<'t> {
     }
 }
 
-/// A live paired weapon's cycle. Do not look up a player or inventory
-/// until the constructor has identified a paired config.
+/// Don't look up a player or inventory until the constructor has
+/// identified a paired config.
 ///
 /// # Safety
-/// Both handles belong to this reload and are live on this thread.
-unsafe fn paired_reload(thread: &Thread, weapon: raw::Weapon, state: raw::AnimationEndAwareState,
-                        committing: bool) -> Option<PairReload> {
+/// The weapon belongs to this live reload on the game's thread.
+unsafe fn pair_holder(thread: &Thread, weapon: raw::Weapon) -> Option<second_sight::Holder> {
     if !crate::second_sights::paired(thread, WeaponId(weapon.address())) {
         return None;
     }
-    // SAFETY: the live reload's handles and user, as promised above.
-    let (holder, index, handles) = unsafe {
-        (second_sight::holder(thread, weapon)?.0, read(state.index_of_animation_to_wait()), read(state.animation_handles()))
-    };
-    let clip = saved_pair(index, handles, state.address());
-    let committed = if committing {
-        use crate::second_sights::Seated;
-        // SAFETY: this is the same live weapon and retained ammunition
-        // stack as the engine's load immediately following the callback.
-        let (loaded, capacity, reserve) = unsafe {
-            (read(weapon.loaded()), read(weapon.capacity()), weapon.retained_ammo().map_or(0, |a| read(a.count())))
-        };
-        let last = u16::from(loaded) + reserve <= u16::from(capacity);
-        match (clip, saved_clip(index, handles, state.address())) {
-            (Some(PairReload::Swap), Some(ReloadClip::First)) if !last => Some(Seated::TacticalSwap),
-            (Some(PairReload::Swap), Some(_)) => Some(Seated::EmptySwap),
-            (Some(_), Some(_)) if last => Some(Seated::LastReserve),
-            (Some(_), Some(_)) => Some(Seated::NewPair),
-            _ => None,
-        }
-    } else { None };
-    let next = crate::second_sights::reload(thread, &holder, committed);
-    Some(clip.unwrap_or(next))
+    // SAFETY: the live reload's weapon and its user, as promised above.
+    Some(unsafe { second_sight::holder(thread, weapon)? }.0)
 }
 
 /// The weapon of a reload's end, at its load (`reload.load_at_end`).
-pub struct ReloadLoad<'t> {
+pub struct ReloadLoad<'c, 't> {
+    ctx: &'c mut Context<'t>,
+    state: raw::AnimationEndAwareState,
     weapon: raw::Weapon,
     chamber: ChamberOnReload,
-    _thread: &'t Thread,
 }
 
-impl<'t> ReloadLoad<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<ReloadLoad<'t>> {
+impl<'c, 't> ReloadLoad<'c, 't> {
+    pub fn at(ctx: &'c mut Context<'t>) -> Option<ReloadLoad<'c, 't>> {
         // SAFETY: the context is this site's, ECX the live reload state whose
         // weapon on_animation_end_impl reads next (0x310E41) and loads.
         unsafe {
             let state = raw::site::reload_load_at_end::state(ctx)?;
             let weapon = state.weapon()?;
-            paired_reload(ctx.thread(), weapon, state, true);
             let chamber = ChamberOnReload::parse(read(weapon.chamber_on_reload()), read(weapon.chamber()));
-            Some(ReloadLoad { weapon, chamber, _thread: ctx.thread() })
+            Some(ReloadLoad { ctx, state, weapon, chamber })
         }
+    }
+
+    /// The clip records the starting side even across a world read. Once
+    /// the slot has changed sides, the end callback only finishes the clip.
+    pub fn keep_pair_counts(&mut self) -> bool {
+        use crate::second_sights::{self, PairLoad};
+        if self.chamber != ChamberOnReload::No {
+            return false;
+        }
+        let thread = self.ctx.thread();
+        // SAFETY: at() holds the active state and its weapon through this call.
+        let Some(holder) = (unsafe { pair_holder(thread, self.weapon) }) else { return false };
+        // SAFETY: the reload owns both the handle table and its index.
+        let (index, handles) = unsafe {
+            (read(self.state.index_of_animation_to_wait()), read(self.state.animation_handles()))
+        };
+        let Some(clip) = saved_pair(index, handles, self.state.address()) else { return false };
+        // SAFETY: the weapon retains this stack throughout the synchronous
+        // load, as in load_magazine. A paired build uses stack ammunition.
+        let (loaded, capacity, stack) = unsafe {
+            (read(self.weapon.loaded()), read(self.weapon.capacity()), self.weapon.retained_ammo())
+        };
+        let Some(stack) = stack else { return false };
+        // SAFETY: this is the live retained stack above.
+        let reserve = unsafe { read(stack.count()) };
+        let current = second_sights::reload(thread, &holder, None);
+        match PairLoad::plan(current, clip, loaded, capacity, reserve) {
+            PairLoad::TopUp(seated) => {
+                second_sights::reload(thread, &holder, Some(seated));
+                return false;
+            }
+            PairLoad::Exchange { seated, incoming } => {
+                // SAFETY: this site owns the load. Write the same two
+                // counts and invalidate the same weight as 0x2E1871..B2.
+                unsafe {
+                    *self.weapon.loaded() = incoming;
+                    *stack.count() = u16::from(loaded);
+                    if loaded != incoming && let Some(inventory) = stack.inventory() {
+                        *inventory.weight_dirty() = 1;
+                    }
+                }
+                second_sights::reload(thread, &holder, Some(seated));
+            }
+            PairLoad::AlreadySeated => {}
+        }
+        // Replay the displaced mov esi,[ecx+120h]. The reset, auto-reload
+        // flag and done byte still run after the skipped stock top-up.
+        self.ctx.set_reg(super::Reg::Esi, self.weapon.address());
+        true
     }
 
     pub fn chamber(&self) -> ChamberOnReload {
@@ -400,7 +427,11 @@ impl<'c, 't> ClipPick<'c, 't> {
         let pair = match site {
             // SAFETY: state 314 and its weapon are alive for both sites.
             PickSite::Magazine | PickSite::MagazineHands => unsafe {
-                paired_reload(ctx.thread(), state.weapon()?, state, false)
+                pair_holder(ctx.thread(), state.weapon()?).map(|holder| {
+                    saved_pair(index, handles, state.address()).unwrap_or_else(|| {
+                        crate::second_sights::reload(ctx.thread(), &holder, None)
+                    })
+                })
             },
             PickSite::Shells | PickSite::ShellHands => None,
         };

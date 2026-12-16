@@ -1,5 +1,6 @@
 package survarium.rooms
 {
+   import survarium.Util;
     import flash.display.DisplayObject;
     import flash.display.Sprite;
     import flash.events.Event;
@@ -1128,7 +1129,7 @@ package survarium.rooms
         // A level of 0 is any level.
         internal function levelText(level:int):String
         {
-            return level == RoomsWire.LEVEL_ANY ? say("st_srp_rooms_any") : String(level);
+            return level == RoomsWire.LEVEL_ANY ? say("st_srp_rooms_any") : String(Util.equipmentLevel(level));
         }
 
         // A listed room's state: waiting (for how many more), the countdown,
@@ -1444,10 +1445,10 @@ package survarium.rooms
             box.graphics.drawRect(x + 1, y + 1, w - 2, h - 2);
             box.graphics.endFill();
             look._content.addChild(box);
-            var text:String = _offer.kind == 4 ? LocalizationData.format("st_srp_rooms_offer_manual", _offer.max, _offer.gear)
-                : _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), _offer.level)
+            var text:String = _offer.kind == 4 ? LocalizationData.format("st_srp_rooms_offer_manual", Util.equipmentLevel(_offer.max), Util.equipmentLevel(_offer.gear))
+                : _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), Util.equipmentLevel(_offer.level))
                 : LocalizationData.format(_offer.kind == 1 ? "st_srp_rooms_offer_higher" : "st_srp_rooms_offer_fits",
-                    _offer.max, _offer.gear, LocalPlayerProfile.loadoutName(_offer.preset), _offer.level);
+                    Util.equipmentLevel(_offer.max), Util.equipmentLevel(_offer.gear), LocalPlayerProfile.loadoutName(_offer.preset), Util.equipmentLevel(_offer.level));
             var tf:TextField = look.text(look._content, "", x + 20, y + 18, w - 40, 15, RoomsLook.LIGHT, "center");
             tf.multiline = true;
             tf.wordWrap = true;
@@ -1456,7 +1457,7 @@ package survarium.rooms
             if (_offer.target)
             {
                 var players:String = say("st_srp_rooms_players");
-                var choice:String = say("st_srp_rooms_level") + " " + _offer.max + "  ·  " + players + " " + _offer.players;
+                var choice:String = say("st_srp_rooms_level") + " " + Util.equipmentLevel(_offer.max) + "  ·  " + players + " " + _offer.players;
                 if (_offer.waitForSeat)
                     choice += "  ·  " + say("st_srp_rooms_queue");
                 RoomsLook.fitSize(look.text(look._content, choice, x + 20, y + 80, w - 40, 16, RoomsLook.GOLD, "center"), 12);
