@@ -6,7 +6,7 @@
 use super::{Context, Reg};
 use super::ui::{Movie, movie_of};
 use crate::raw;
-use srp_validate::world::WearRate;
+use srp_validate::world::{ArtefactWear, WearRate};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Milliseconds(u32);
@@ -50,7 +50,7 @@ pub enum Observed {
     Stopped { drug: DrugId },
     /// The holder's oxygen tank while its Oxygen Rush runs (patch 180).
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    Artefact { id: u8, power: Power },
     /// An artefact a Coil disables (patch 109; docs/notes/coil.md), whatever its kind.
     Disabled,
 }
@@ -77,20 +77,24 @@ pub enum Shown {
     Interrupted,
     /// An oxygen tank whose Oxygen Rush runs: its native countdown in Spring's blue.
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    Artefact { id: u8, power: Power },
     /// An artefact a Coil disables (patch 109; docs/notes/coil.md): the slot's icon grey.
     Disabled,
 }
 
-/// A copy's shown power in millionths of full (the movie's unit): a restoring copy's climbs between
-/// the powers of its use count (patch 109's restoration line).
+/// The power available at the current wear level, plus any recovery meter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Power(u32);
+pub struct Power {
+    wear: ArtefactWear,
+    rate: WearRate,
+    millionths: u32,
+    progress: Option<u8>,
+}
 
 impl Power {
-    pub fn of(share: f32) -> Self {
-        // The whole Pilgrim set can lift a fresh copy above 100%.
-        Self((share * 1_000_000.0 + 0.5) as u32)
+    pub(super) fn of(wear: ArtefactWear, rate: WearRate, bonus: f32, progress: Option<u8>) -> Self {
+        let share = crate::artefact_skills::effective_power(wear.power(rate), bonus);
+        Self { wear, rate, millionths: (share * 1_000_000.0 + 0.5) as u32, progress }
     }
 }
 
@@ -104,9 +108,9 @@ impl Shown {
             Self::Boosted => [4, 0, 0],
             Self::Disabled => [7, 0, 0],
             // The movie's wear phases: 5 keeps 80 % per use, 6 90 % (the Artifact-master).
-            Self::Artefact { id, wear, rate, .. } => {
-                let phase = match rate { WearRate::Standard => 5, WearRate::Master => 6 };
-                [phase, u32::from(wear.uses()), u32::from(id)]
+            Self::Artefact { id, power } => {
+                let phase = match power.rate { WearRate::Standard => 5, WearRate::Master => 6 };
+                [phase, u32::from(power.wear.uses()), u32::from(id)]
             }
         }
     }
@@ -166,7 +170,7 @@ impl<'t> QuickSlotActivity<'t> {
                 _ if *player.alive() != 0 => match super::inventory::Inventory::of_player(player, ctx.thread()) {
                     Some(inv) if inv.slot_disabled(index as u32) => Observed::Disabled,
                     inv => inv.and_then(|inv| inv.slot_wear(index as u32))
-                        .map_or(Observed::Idle, |(id, wear, rate, power)| Observed::Artefact { id, wear, rate, power: Power::of(power) }),
+                        .map_or(Observed::Idle, |(id, power)| Observed::Artefact { id, power }),
                 },
                 _ => Observed::Idle,
             };
@@ -191,9 +195,12 @@ impl<'t> QuickSlotActivity<'t> {
     pub fn publish(self, shown: Shown) {
         let [phase, remaining, duration] = shown.arguments();
         let method = c"root.set_quick_slot_activity";
-        // A worn copy's power after them (patch 109's restoration line).
+        // The optional sixth argument carries recovery separately from power.
         match shown {
-            Shown::Artefact { power, .. } => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration, power.0]),
+            Shown::Artefact { power, .. } => match power.progress {
+                Some(percent) => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration, power.millionths, u32::from(percent)]),
+                None => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration, power.millionths]),
+            },
             _ => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration]),
         };
     }
@@ -218,6 +225,18 @@ impl Course {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilgrim_power_only_changes_when_a_use_is_spent_or_restored() {
+        let master = |uses, progress| Power::of(ArtefactWear::new(uses), WearRate::Master, 0.15, progress);
+        assert_eq!(master(0, None).millionths, 1_150_000);
+        for progress in [None, Some(0), Some(22), Some(39), Some(99)] {
+            assert_eq!(master(1, progress).millionths, 1_035_000);
+            assert_eq!(master(2, progress).millionths, 931_500);
+        }
+        assert_eq!(Power::of(ArtefactWear::new(1), WearRate::Standard, 0.15, Some(39)).millionths, 920_000);
+    }
+
     const D: DrugId = DrugId(0x1000);
     fn shown(active: bool, delay: u32, remaining: u32, duration: u32) -> [u32; 3] {
         match Observed::parse(D, active, delay, remaining, duration) {

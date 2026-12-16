@@ -22,6 +22,7 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 import check_hide_ui_026g as hide
+from check_artefacts_026g import config_bytes
 
 DATA, PLAYER, INVENTORY, ITEM, PROFILE = 0x30000000, 0x30001000, 0x30003000, 0x30005000, 0x30008000
 ITEM2, FIRST = 0x3000A000, 0x3000C000
@@ -244,5 +245,27 @@ def main():
         assert r.update(False, 0, 0, cell=0, slot=index) == [(0, 0, 0, 0)], where
         print(f'ok native artefact container {where} the inventory: use count through and beyond the inline '
               'snapshot range, then cleared on replacement')
+
+    # One Onyx after one use. Run the armour and booster hooks on their real
+    # modifier keys so the whole kit reaches the native quick-slot callback.
+    r.containers(container, [ITEM2])
+    r.emu.mem_write(modifier, struct.pack("<f", (10 << 8) | 30))
+    bag, master, config = DATA + 0x6000, DATA + 0x7000, DATA + 0xf000
+    sp = hide.STACK + 0x8000
+    r.emu.mem_write(config, config_bytes({'parameters': {'srp_artefact_restore_modifier': 0.0008}}, config))
+    r.word(sp + 4, bag)
+    r.word(sp + 8, config)
+    r.run(0x33EAA0, (0x33EAAA,), sp, dict(hide.GAME))
+    r.run(0x33F3B4, (0x33F3BC,), sp, {UC_X86_REG_EDI: bag, UC_X86_REG_EAX: PLAYER})
+    r.emu.mem_write(config, config_bytes({'parameters': {'srp_artefact_wear_modifier': 1.0}}, config))
+    r.run(0x33F690, (0x33F696,), sp, {UC_X86_REG_EDI: master, UC_X86_REG_EAX: config})
+    r.run(0x33F9A4, (0x33F9AC,), sp, {UC_X86_REG_EDI: master, UC_X86_REG_EAX: PLAYER})
+    r.word(ITEM2 + 0x280, 3)
+    for now, progress in [(0, 0), (27_500, 22), (49_000, 39), (124_999, 99)]:
+        got = r.update(False, 0, 0, cell=0, slot=index, time=now)
+        assert got == [(0, 6, 1, 17, 1035000, progress)], (now, got)
+    r.emu.mem_write(ITEM2 + 0x286, bytes(2))
+    assert r.update(False, 0, 0, cell=0, slot=index, time=125_000) == [(0, 6, 0, 17, 1150000)]
+    print('ok Pilgrim and Artifact-master: 103.5% until the use is restored, progress separate')
 
 if __name__ == '__main__': main()

@@ -564,6 +564,14 @@ pub struct Restoration {
     full_ms: core::num::NonZeroU32,
 }
 
+/// Position between two discrete uses, in milliseconds of the restoration clock.
+/// Only the progress bar uses this interpolation. Effects use the spent count.
+struct RestorationStep {
+    start: u32,
+    at: u32,
+    end: u32,
+}
+
 impl Restoration {
     /// A kit's restoration of `share` of full power per second (its items' summed modifier); none
     /// at or below 0.
@@ -625,18 +633,22 @@ impl Restoration {
         }
     }
 
-    /// A resting copy's share of full power at `now` (its holder's time, every use up to it
-    /// given back): the line, its level plus what it has made up towards the use that comes back
-    /// next, reached at that use's instant. Shown in the quick slot only; the world keeps the count.
-    pub fn line(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> f32 {
+    fn step(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> RestorationStep {
         let uses = wear.uses().min(self.empty(rate) + 1);
         if uses == 0 {
-            return 1.0;
+            let full = self.full_ms.get();
+            return RestorationStep { start: full, at: full, end: full };
         }
         let next = now.0.wrapping_add(1);
         let (above, level) = (self.level(uses - 1, rate), self.level(uses, rate));
         let left = self.wait(uses, rate, next) + 1;
-        above.saturating_sub(left).max(level) as f32 / self.full_ms.get() as f32
+        RestorationStep { start: level, at: above.saturating_sub(left).max(level), end: above }
+    }
+
+    /// Percent of the current step. The use count changes when the step finishes.
+    pub fn progress(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> Option<u8> {
+        let RestorationStep { start, at, end } = self.step(wear, rate, now);
+        (end > start).then(|| (100.0 * f64::from(at - start) / f64::from(end - start)) as u8)
     }
 
     /// The ms from `first` to the first instant at or after it at which a copy's `uses`-th use
@@ -1037,10 +1049,13 @@ mod tests {
     }
 
     #[test]
-    fn the_shown_line_climbs_to_each_use_as_it_comes_back() {
+    fn the_restoration_meter_climbs_to_each_use_as_it_comes_back() {
         use WearRate::{Master, Standard};
         let one = Restoration::per_second(0.0008).unwrap();
-        let line = |rate, uses, now| one.line(ArtefactWear::new(uses), rate, GameTime(now)) * 1_250_000.0;
+        let line = |rate, uses, now| one.step(ArtefactWear::new(uses), rate, GameTime(now)).at as f32;
+        assert_eq!(one.progress(ArtefactWear::FRESH, Master, GameTime(49_000)), None);
+        assert_eq!(one.progress(ArtefactWear::new(1), Master, GameTime(49_000)), Some(39));
+        assert_eq!(one.progress(ArtefactWear::new(1), Master, GameTime(124_999)), Some(99));
         // Three spent, back at 50 s, 250 s and 500 s: the line reaches each level a ms before.
         assert_eq!([line(Standard, 3, 0), line(Standard, 3, 49_999)], [750_000.0, 799_999.0]);
         assert_eq!([line(Standard, 2, 50_000), line(Standard, 2, 249_999)], [800_000.0, 999_999.0]);
@@ -1055,7 +1070,7 @@ mod tests {
         assert_eq!((after.uses(), line(Master, after.uses(), 70_125)), (4, 820_125.0));
         // Spend it again immediately. The next return is a whole period away,
         // so the display stays at the fifth level until the line catches up.
-        assert_eq!(one.line(five, Master, GameTime(70_125)), 738_112.0 / 1_250_000.0);
+        assert_eq!(one.step(five, Master, GameTime(70_125)).at, 738_112);
         // Ticked and shown together, the line only climbs, and to full.
         let (mut uses, mut shown) = (3, 0.0);
         for now in (50..=500_000).step_by(50) {

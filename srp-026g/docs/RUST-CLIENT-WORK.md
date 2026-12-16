@@ -3,6 +3,21 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Artefact power and restoration in the HUD
+
+The client sends [power from wear](notes/artefacts.md#pilgrim-set) and a
+separate optional recovery percentage. The HUD rounds power to tenths and
+draws recovery as a bar. Match effects, restoration timing and saves are unchanged.
+
+`tools/check patches-crate`, `tools/check quick-slot-activity` and
+`tools/check quick-slot-activity-hud` passed. With full Pilgrim and
+Artifact-master the native callback gave 1,035,000 millionths for one spent
+Onyx use at 0, 27,500, 49,000 and 124,999 ms, with 0, 22, 39 and 99 percent
+progress. With the count reset it gave 1,150,000 and omitted progress.
+Ruffle checked the active value, cooldown transition, 103.5% and 93.2%
+labels and clearing the bar. No match played or release made. Ship both
+the client and HUD movie and verify the bar in play.
+
 ## 2026-12-16 — School and Chemical Plant v0.21 bot choices
 
 The [bot map list](notes/player_bots.md#shared-bot-maps) adds 18 choices

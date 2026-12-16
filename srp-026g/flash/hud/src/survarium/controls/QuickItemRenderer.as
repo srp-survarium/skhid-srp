@@ -1,6 +1,7 @@
 package survarium.controls
 {
    import flash.display.MovieClip;
+   import flash.display.Shape;
    import flash.display.Sprite;
    import flash.filters.GlowFilter;
    import flash.text.TextField;
@@ -78,6 +79,8 @@ package survarium.controls
       private var _timerFilters:Array;
 
       private var _boostedFilters:Array;
+
+      private var _recovery:Shape;
       
       public function QuickItemRenderer()
       {
@@ -251,6 +254,7 @@ package survarium.controls
          var sec:int;
          var contentContainer:MovieClip;
          var grayIcon:Icon;
+         this.showRecovery(_data && _data.is_artefact ? _data.recovery : null);
          if(_data != null)
          {
             trace("QIR::",_data.is_artefact);
@@ -469,6 +473,35 @@ package survarium.controls
       private function showKey(text:String) : void
       {
          _keyBox = oneLine(this.keyBind,_keyBox,text);
+      }
+
+      // The percentage is usable power. The thin line fills toward the next
+      // restored use. A renderer can be reused for a different slot or item.
+      private function showRecovery(percent:Object) : void
+      {
+         if(percent == null)
+         {
+            if(_recovery) _recovery.visible = false;
+            return;
+         }
+         if(!_recovery)
+         {
+            _recovery = new Shape();
+            _recovery.name = "artefactRecovery";
+            addChild(_recovery);
+         }
+         var cell:Rectangle = this.background != null ? this.background.getBounds(this) : this.artifact_background.getBounds(this);
+         var barWidth:Number = Math.max(1,Math.floor(cell.width) - 8);
+         _recovery.x = Math.round(cell.left) + 4;
+         _recovery.y = Math.round(cell.bottom) - 4;
+         _recovery.graphics.clear();
+         _recovery.graphics.beginFill(0x07121A,0.85);
+         _recovery.graphics.drawRect(0,0,barWidth,3);
+         _recovery.graphics.endFill();
+         _recovery.graphics.beginFill(Colors.SPEED_BOOST);
+         _recovery.graphics.drawRect(0,0,Math.floor(barWidth * Number(percent) / 100),2);
+         _recovery.graphics.endFill();
+         _recovery.visible = true;
       }
 
       private function showCount(text:String) : void

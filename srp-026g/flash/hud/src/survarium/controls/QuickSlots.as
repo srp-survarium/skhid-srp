@@ -53,11 +53,11 @@ package survarium.controls
       // power: in millionths of full, as the hook sends it.
       public static function powerLabel(power:uint) : String
       {
-         var percent:Number = power / 10000;
-         return percent < 1 ? "<1%" : Math.round(percent) + "%";
+         // Round millionths directly so 115% with 90% retained reads 103.5%.
+         return power < 10000 ? "<1%" : Math.round(power / 1000) / 10 + "%";
       }
 
-      public function setActivity(slot:uint, phase:uint, remaining:uint, duration:uint, power:uint = 0) : Boolean
+      public function setActivity(slot:uint, phase:uint, remaining:uint, duration:uint, power:uint = 0, recovery:Object = null) : Boolean
       {
          if(slot > TANK_CELL) return false;
          var seconds:uint = phase == 2 ? Math.ceil(remaining / 1000) : 0;
@@ -72,9 +72,10 @@ package survarium.controls
             var label:String = powerLabel(power);
             if(copy && old.uses == remaining)
             {
-               // The same uses: a restoring copy's power climbs (patch 109) between them.
-               var changed:Boolean = old.power != label;
+               // Recovery advances independently of the power of the next use.
+               var changed:Boolean = old.power != label || old.recovery !== recovery;
                old.power = label;
+               old.recovery = recovery;
                // previous: the power shown before the drop; since: when the switch began (null
                // while the copy is still active).
                if(old.previous && old.since == null)
@@ -95,7 +96,7 @@ package survarium.controls
                return _nativeSlots[slot] ? renderSlot(presentation(_nativeSlots[slot])) : false;
             }
             var shown:String = copy ? (old.previous && old.since == null ? old.previous : old.power) : null;
-            _activities[slot] = {phase:phase, kept:kept, uses:remaining, power:label, id:duration,
+            _activities[slot] = {phase:phase, kept:kept, uses:remaining, power:label, recovery:recovery, id:duration,
                previous:copy && old.uses < remaining && shown != label ? shown : null, since:null};
             return _nativeSlots[slot] ? renderSlot(presentation(_nativeSlots[slot])) : false;
          }
@@ -117,6 +118,7 @@ package survarium.controls
             var switching:Boolean = activity.previous && activity.since != null;
             result.wearPower = activity.previous && !switching ? activity.previous : activity.power;
             result.previousPower = switching ? activity.previous : null;
+            result.recovery = activity.recovery;
          }
          else if(activity && activity.phase == ACTIVITY_BOOSTED && !nativeSlot.is_artefact)
          {
@@ -224,7 +226,7 @@ package survarium.controls
                else
                {
                   origin = this._slots_items[i];
-                  if(_p.icon == origin.icon_id && _p.count == origin.count && _p.is_artefact == origin.is_artefact && _p.timer == origin.timer && _p.cooldown == origin.cooldown && _p.enabled == origin.enabled && _p.hotkey == origin.hotkey && _p.activityPhase == origin.activityPhase && _p.activitySeconds == origin.activitySeconds && _p.wearPower == origin.wearPower && _p.previousPower == origin.previousPower)
+                  if(_p.icon == origin.icon_id && _p.count == origin.count && _p.is_artefact == origin.is_artefact && _p.timer == origin.timer && _p.cooldown == origin.cooldown && _p.enabled == origin.enabled && _p.hotkey == origin.hotkey && _p.activityPhase == origin.activityPhase && _p.activitySeconds == origin.activitySeconds && _p.wearPower == origin.wearPower && _p.previousPower == origin.previousPower && _p.recovery === origin.recovery)
                   {
                      return false;
                   }
@@ -391,6 +393,7 @@ package survarium.controls
             activityPhase:value.activityPhase,
             activitySeconds:value.activitySeconds,
             wearPower:value.wearPower,
+            recovery:value.recovery,
             previousPower:value.previousPower,
             is_artefact:value.is_artefact
          };

@@ -232,15 +232,13 @@ impl<'t> Inventory<'t> {
         held && super::artefact_skills::disabled(self.thread, self.player)
     }
 
-    /// The artefact quick slot `slot` holds, of a kind that wears: its id, wear, rate and shown
-    /// share of full power.
-    pub(super) fn slot_wear(&self, slot: u32) -> Option<(u8, srp_validate::world::ArtefactWear, srp_validate::world::WearRate, f32)> {
+    /// ID and display snapshot of the wearable artefact in this quick slot.
+    pub(super) fn slot_wear(&self, slot: u32) -> Option<(u8, super::consumable::Power)> {
         let QuickPlace::Container(index) = self.place_of_slot(slot)? else { return None };
         let item = self.item_in(index)?;
         super::artefact_skills::worn_kind(item).then_some(())?;
         // SAFETY: the live container holds this registered artefact.
-        Some((unsafe { *item.id() }, super::artefact_skills::wear(item), super::artefact_skills::rate(self.thread, item),
-            super::artefact_skills::shown_power(self.thread, item)))
+        Some((unsafe { *item.id() }, super::artefact_skills::shown_power(self.thread, item)))
     }
 
     /// The item quick-use ordinal `quick` holds, as the hud shows it

@@ -690,33 +690,28 @@ fn holder_rate(thread: &Thread, player: raw::Player) -> WearRate {
     if master { WearRate::Master } else { WearRate::Standard }
 }
 
-/// The rate a copy wears at: its holder's, the standard one in no inventory.
-pub(super) fn rate(thread: &Thread, item: raw::Artefact) -> WearRate {
-    holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player))
-}
-
 fn holder_power(thread: &Thread, player: raw::Player, remaining: f32) -> f32 {
     let bonus = super::srp_modifiers::of(thread, player, SrpModifier::ArtefactPower);
     crate::artefact_skills::effective_power(remaining, bonus)
 }
 
-/// A copy's share of full power as its quick slot shows it: on the restoration's line
-/// ([`Restoration::line`] at its holder's time) for a resting copy whose living holder's kit
-/// restores, as [`restore`] gives the uses back; its wear's power for any other.
-pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> f32 {
+/// Read wear and holder once. Only a resting, living holder gets the progress
+/// meter. Its value never contributes to the percentage for the next use.
+pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> super::consumable::Power {
+    use super::consumable::Power;
     let wear = wear(item);
-    let Some(player) = holder(item) else { return wear.power(WearRate::Standard) };
+    let Some(player) = holder(item) else { return Power::of(wear, WearRate::Standard, 0.0, None) };
     let rate = holder_rate(thread, player);
+    let bonus = super::srp_modifiers::of(thread, player, SrpModifier::ArtefactPower);
     // SAFETY: the live copy's own state.
     let resting = State::parse(unsafe { *item.state() }) == State::Passive;
     // SAFETY: the holder's alive byte.
-    let restoring = (resting && unsafe { *player.alive() } != 0).then_some(player).and_then(|player| {
+    let progress = (resting && wear != ArtefactWear::FRESH && unsafe { *player.alive() } != 0).then_some(player).and_then(|player| {
         let restoration = Restoration::per_second(super::srp_modifiers::of(thread, player, SrpModifier::ArtefactRestore))?;
         // SAFETY: the holder's time, set at each of its ticks (0x2DAA7F), as `restore`'s EDI.
-        Some((restoration, GameTime(unsafe { *player.time() })))
+        restoration.progress(wear, rate, GameTime(unsafe { *player.time() }))
     });
-    let remaining = restoring.map_or(wear.power(rate), |(restoration, now)| restoration.line(wear, rate, now));
-    holder_power(thread, player, remaining)
+    Power::of(wear, rate, bonus, progress)
 }
 
 /// A copy's power in `phase`: its wear's at its holder's rate, times what the Interference of the

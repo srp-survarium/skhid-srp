@@ -46,7 +46,9 @@ Client patch 54 (README section 54, client_patch.md section 3.51) and the table
 
 All six Pilgrim pieces together keep the extra container and multiply
 remaining power by 1.15. A fresh copy works at 115%, an 80% copy at 92%.
-Quick slots apply the same factor to the displayed restoration progress.
+With Artifact-master the quick slot reads 115%, 103.5% and 93.2% after
+zero, one and two uses without restoration. A thin blue bar shows progress
+toward the next restored use separately.
 The multiplier follows the current holder. Removing a piece or transferring
 the copy leaves its use count untouched. The container's existing restoration
 speed and the Artifact-master's wear rate are independent of this bonus.
@@ -73,8 +75,10 @@ once). Larkspur II's energy is its power's share of the whole bar, capped at ful
 Resonance and Cascade use the source copy's power. Each worn activation plays a particle effect
 with its emission scaled to the nearest 8-bit intensity in both views, including its light emitter.
 
-The quick slot shows passive and next-use power rounded to the nearest percent, and shows
-`<1%` below one percent. While the copy is active it keeps the power it fires with; the change (`100% -> 80%`, plain ASCII: the cell's Open Sans Condensed Bold has no arrow, U+2192, nor does any copy in the game) shows briefly once its cooldown starts (the owner, 2026-11-26). No
+The quick slot rounds passive and next-use power to the nearest tenth of a percentage point,
+omits trailing zeros and shows `<1%` below one percent. While the copy is active it keeps the
+power it fires with. The change (`100% -> 80%`, plain ASCII because the cell's Open Sans
+Condensed Bold has no U+2192) shows briefly once cooldown starts (the owner, 2026-11-26). No
 hint text (the owner removed it, 2026-11-26). The count lives at +286h and permits further activations even at the native counter's
 maximum. Counts below 32 use bits 3..7 of the saved state byte. Larger counts use FF followed by
 the little-endian 16-bit count and the native state. Legacy snapshots decode at full strength. The simulation-change entry gates replay playback.
@@ -288,7 +292,8 @@ should mix them just as retail does")
   1 250 000 ms exactly at 0.0008, so every level and step below is whole ms with no rounding (0.07
   %/s would have been 1 428 571.43 ms).
 - No artefact has a number of uses: each use keeps 80 % of the power (90 % at the Artifact-master's)
-  and the quick slot shows kept^uses. So "0.08 %" is of full power, the same for every kind, and a
+  and the quick slot shows kept^uses times the holder's power multiplier.
+  The "0.08 %" is of base full power, the same for every kind, and a
   use comes back when that power is made up: the step from `n` spent to `n - 1` takes 1250 s x
   (kept^(n-1) - kept^n), at 80 % 250 s x 0.8^(n-1):
 
@@ -302,7 +307,7 @@ should mix them just as retail does")
   | 10 (10.7 %) | 34 s | 1116 s |
 
   At the Artifact-master's 90 %: 125, 112.5, 101.25, 91, 82 s ... (one spent full in 125 s, three
-  in 339 s, ten in 814 s). Each step is whole in the world; the quick slot shows the line (below).
+  in 339 s, ten in 814 s). The world restores whole uses. The quick slot shows progress between them.
 - What is stored: nothing new. A copy's level is the time the line takes from no power to its power
   (1 250 000 ms x kept^uses, each step rounded down to the ms, `Restoration::level`); the use from
   `n` to `n - 1` comes back at the instants t of a player's tick time (EDI at `battery.carrier_tick`
@@ -327,15 +332,15 @@ should mix them just as retail does")
 - The Artifact-master: his rate's steps (above), the power 0.9^uses. A copy passed between a holder
   with and one without the booster keeps its count and takes the other's steps. Resonance and
   Cascade read the source copy's count, so a shared copy is restored with its holder's.
-- What the player sees: the quick slot shows the line at each update (every 40 ms, update_ui
-  0x23B200 calling update_local_player_state 0x23B740): a resting copy of a restoring holder at
-  level(uses - 1) less the ms to that use's instant, never below its level (`Restoration::line`,
-  `vostok::artefact_skills::shown_power`, sent as the fifth argument of `set_quick_slot_activity`
-  in millionths of full), so the percent climbs a point every 12.5 s and reaches the level above as
-  the use comes back; any other copy kept^uses. Until 2026-12-12 it showed kept^uses alone and
-  jumped a whole use at a time, minutes apart (the owner: "ui is updated only like once a minute").
-  The first use after a use or a pause may show part of its step at once (its instant is 0 to P
-  away). A lower count is drawn at once (the "100% -> 80%" switch only follows a use, `QuickSlots.as`). The movement of a
+- Every 40 ms, `update_ui` (0x23B200) calls `update_local_player_state` (0x23B740).
+  `vostok::artefact_skills::shown_power` supplies the current wear level with the holder's
+  bonus as the fifth argument of `set_quick_slot_activity`, in millionths of full power.
+  A resting copy eligible for restoration also supplies a sixth argument for the bar.
+  `Restoration::progress` reports the whole percentage of the current step completed,
+  from 0 to 99. The remaining time comes from the shared clock above, so the bar can
+  start partly filled. With one use spent and Artifact-master, 49 s into a 125 s period
+  gives 39% progress. With full Pilgrim the number stays at 103.5% until the use returns.
+  A lower count is drawn at once (the "100% -> 80%" switch only follows a use, `QuickSlots.as`). The movement of a
   restored Spring changes at the holder's next selection of animations, which the restoration asks
   for that tick (+33Eh), as Resonance does. Onyx and Lifebone read their power where they apply it.
 - The card: "Artifact power restored: +0.08%/s" (property 190, made like movement speed's 105,
