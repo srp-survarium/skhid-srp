@@ -508,6 +508,32 @@ for the record):
   game's, as when a human carrier quits; a carrier is not chosen, but the
   carrier is the bots' guess.
 
+### Shared bot maps
+
+The match keeps the selected map id and weather project. Only bot data uses
+`session::v026g::pvb::bot_project`. Each line in
+[`bot-projects.tsv`](../../crates/session/src/v026g/bot-projects.tsv) lists an
+independent project first, then its verified equivalents, separated by tabs.
+Each project appears once. A choice requires a playable source in the same
+mode on the same level. The source supplies navigation, sight, tactics,
+routes and vegetation. Losing its files disables the entire group for bots.
+
+The 16 existing daytime projects cover 58 choices across three modes.
+Batteries and Blackout use the same projects. For both layouts, levels 1, 2,
+6, 7 and 8 also offer evening and rain (before rain on level 8). Chemical
+Plant adds evening in all modes and rain in Team Deathmatch. Lamp collision
+differs in Chemical Plant rain in the Batteries layout and on Vostok.
+Fort loses three groups of collidable barrels in evening and rain. A variant
+with a different layout can start a separate line once it has its own files.
+For example, Fort evening and rain could share one new source per layout.
+
+To verify a group, dump its projects and all other listed projects from
+the same mounted game resources with `mapdata-dump`. Set
+`SRP_BOT_PROJECT_DUMPS` to that directory and run the ignored lobby test
+`equivalent_projects_have_identical_map_data`. It compares the full serialized
+maps after replacing only the project name. Also compare the projects' foliage
+records in `bot-foliage.json` before adding a new equivalent.
+
 ## 7. Behaviour
 
 What bots should do in a match, built on this data (senses, plays such as
@@ -528,8 +554,7 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, with 24 choices across eight daytime levels in Batteries, Team Deathmatch
-  and Blackout. Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
+  10 a side, with 19 choices in Batteries, 20 in Team Deathmatch and 19 in Blackout. Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its
   uploads are trusted on its word alone (one voucher, as with a test bot),

@@ -3220,7 +3220,7 @@ fn a_private_bot_room_can_select_blackout_alone() {
     let mut world = World::new();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
-    let blackout = MapId::new(219);
+    let blackout = maps::find(1, maps::weather::RAIN, maps::GameMode::Blackout).unwrap().id;
     let entries = world.core.room_entries();
     let index = entries.iter().position(|entry| entry.map_id == blackout && entry.bots).unwrap();
     let alice = world.connect("Alice");
@@ -3293,7 +3293,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     });
     // Only supported PvB maps whose built files exist are reported as ready.
     let ready = world.core.settings.pvb.bot_maps_ready();
-    assert_eq!(ready, [bat_id, tdm_id, blackout]);
+    assert_eq!(ready, [bat_id, tdm_id, blackout, evening]);
 
     let index_of = |id: MapId| {
         entries
@@ -3304,7 +3304,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
 
     let alice = world.connect("Alice");
     // Only unsupported maps/modes: refused with code 8 (Bad), no room created.
-    for bad_id in [unoffered_bat_or_tdm, evening, ffa, timed] {
+    for bad_id in [unoffered_bat_or_tdm, ffa, timed] {
         let create = RoomCreate {
             pin: Some(1111),
             kind: PrivateKind::WithBots { size: 8 },
@@ -3337,7 +3337,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     assert!(room.pool.contains(&bat_id) && room.pool.contains(&tdm_id));
     assert!(!room.pool.contains(&unoffered_bat_or_tdm));
     assert!(room.pool.contains(&blackout));
-    assert!(!room.pool.contains(&evening));
+    assert!(room.pool.contains(&evening));
     assert!(!room.pool.contains(&ffa));
     assert!(!room.pool.contains(&timed));
 

@@ -26,43 +26,69 @@
 //!   of the drop table's row of the match level. `SRP_PVB_MAX_DROP_LEVEL`,
 //!   the match-level cap it replaced, is read no more: set, it is a warning.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use survarium::v026g::drops::{DropTable, ItemLevels};
-use survarium::v026g::maps::MapId;
+use survarium::v026g::maps::{self, GameMode, MapId, MapMode};
 
 use super::match_kind::PaidAs;
 
-/// Daytime maps for Player vs Bots, public bot votes and private bot rooms,
-/// in menu order by `maps_dict` id. Blackout shares each Batteries project's
-/// bot files but keeps its own map id throughout selection and launch.
-pub const MAPS: [MapId; 24] = [
-    // Batteries
-    MapId::new(61),
-    MapId::new(67),
-    MapId::new(73),
-    MapId::new(79),
-    MapId::new(85),
-    MapId::new(91),
-    MapId::new(97),
-    MapId::new(103),
-    // Team Deathmatch
-    MapId::new(117),
-    MapId::new(120),
-    MapId::new(123),
-    MapId::new(126),
-    MapId::new(129),
-    MapId::new(132),
-    MapId::new(135),
-    MapId::new(138),
-    // Blackout
-    MapId::new(219),
-    MapId::new(222),
-    MapId::new(225),
-    MapId::new(228),
-    MapId::new(231),
-    MapId::new(234),
-    MapId::new(237),
-    MapId::new(240),
-];
+/// Each project belongs to exactly one group. Every member points directly
+/// at the first project, including the first itself. No chains or cycles.
+static PROJECTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    let mut projects = HashMap::new();
+    for row in include_str!("bot-projects.tsv").lines() {
+        if row.is_empty() || row.starts_with('#') {
+            continue;
+        }
+        let source = row.split_once('\t').map_or(row, |(first, _)| first);
+        for project in row.split('\t') {
+            assert!(!project.is_empty(), "empty bot project in {row}");
+            let previous = projects.insert(project, source);
+            assert!(previous.is_none(), "repeated bot project {project}");
+        }
+    }
+    projects
+});
+
+/// Resolve only bot assets. The game, room, ballot and match history all
+/// retain the selected map. Unlisted projects used in local runs stand alone.
+pub fn bot_project(map: &MapMode) -> &'static str {
+    PROJECTS.get(map.project).copied().unwrap_or(map.project)
+}
+
+/// Modes offered to players with bots. The match server also checks its objective rules.
+pub fn bots_play(mode: GameMode) -> bool {
+    matches!(mode, GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout)
+}
+
+/// Bot choices in dictionary order. Require a playable source on this level
+/// in this mode too. Batteries and Blackout share project names and files.
+pub static MAPS: LazyLock<Vec<MapId>> = LazyLock::new(|| {
+    maps::playable()
+        .filter(|map| bots_play(map.mode))
+        .filter(|map| {
+            PROJECTS.get(map.project).is_some_and(|&source| {
+                maps::playable_in(map.mode).any(|other| other.level == map.level && other.project == source)
+            })
+        })
+        .map(|map| map.id)
+        .collect()
+});
+
+/// Player choices, retaining each weather and mode's actual dictionary entry.
+pub fn offered_maps() -> impl Iterator<Item = &'static MapMode> {
+    MAPS.iter().filter_map(|&id| maps::map_mode(id))
+}
+
+/// All source projects needed by the server and offline updater, once each.
+pub fn bot_projects() -> Vec<&'static str> {
+    let mut sources: Vec<_> = offered_maps().map(bot_project).collect();
+    sources.sort_unstable();
+    sources.dedup();
+    sources
+}
 
 /// `SRP_PVB_MAX_MATCHES` when unset.
 pub const DEFAULT_MAX_MATCHES: usize = 5;

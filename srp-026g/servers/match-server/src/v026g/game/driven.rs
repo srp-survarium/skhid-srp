@@ -268,7 +268,7 @@ impl Walkers {
             )
         );
         log::info!("Match {id:#x}: {}", switch_log::env_switches());
-        let project = formed.played.map().project;
+        let project = session::v026g::pvb::bot_project(formed.played.map());
         maps.request(project);
         let teams: Vec<u8> = formed.places.iter().map(|place| place.team).collect();
         let bots: Vec<_> = formed

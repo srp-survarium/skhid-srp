@@ -155,8 +155,8 @@ fn server_bots_only_play_the_supported_pvb_maps() {
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
     let unoffered = maps::playable_in(GameMode::Blackout)
-        .find(|map| map.weather != maps::weather::DAY)
-        .expect("a Blackout map in another weather")
+        .find(|map| !MAPS.contains(&map.id))
+        .expect("a Blackout map without a matching bot layout")
         .id;
 
     for kind in [
@@ -164,7 +164,7 @@ fn server_bots_only_play_the_supported_pvb_maps() {
         MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
         MatchKind::WithBots(BotsFrom::Standing),
     ] {
-        for map_id in MAPS {
+        for &map_id in MAPS.iter() {
             let mut ok = seated(5, map_id, &[3, 4]);
             ok.kind = kind;
             let ticket = registry.create(ok).expect("supported bot map");

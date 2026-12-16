@@ -274,11 +274,11 @@ impl Game {
     /// only for an `82` the game acts on: one that names the id of the last
     /// static info it took is dropped by it.
     fn connect_to_match(&mut self, server: SocketAddr) {
-        self.connect_to_match_of(server, 2);
+        self.connect_to_match_of(server, 2, MAP);
     }
 
     /// [`Game::connect_to_match`] of a match of `players` places.
-    fn connect_to_match_of(&mut self, server: SocketAddr, players: usize) {
+    fn connect_to_match_of(&mut self, server: SocketAddr, players: usize, map: survarium::v026g::maps::MapId) {
         let (match_id, session) = self
             .find(|message| match message {
                 Decoded::ConnectToMatch {
@@ -297,9 +297,9 @@ impl Game {
             self.static_id
         );
         let mut client = if survarium::v026g::match_msgs::late_join::spoken_by(self.revision) {
-            MatchClient::growing(session, players, MAP)
+            MatchClient::growing(session, players, map)
         } else {
-            MatchClient::new(session, true, players, MAP)
+            MatchClient::new(session, true, players, map)
         };
         // Every tick is reported here (see the top of the file).
         client.no_hashes = true;
@@ -1775,7 +1775,7 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         in_lobby(games[0])
     });
     solo.take();
-    solo.ask(request::ranking(PVB_STATUS_START, 32));
+    solo.ask(request::ranking(PVB_STATUS_START, 100));
     until(&mut [&mut solo], SOON, "the status", |games| {
         reserved_rows(games[0], PVB_STATUS_START).is_some()
     });
@@ -1794,17 +1794,20 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     assert!(rows.iter().any(|row| row.0 == "117;1;4;5"), "{rows:?}");
     assert!(rows.iter().any(|row| row.0 == "219;1;6;5"), "{rows:?}");
     assert!(rows.iter().any(|row| row.0 == "240;8;6;5"), "{rows:?}");
+    assert!(rows.iter().any(|row| row.0 == "220;1;6;5;3"), "{rows:?}");
     assert!(
         rows[1..].iter().all(|row| row.0.split(';').nth(2) != Some("8")),
         "{rows:?}"
     );
 
-    let start = pvb_choice_start(6, MAP).expect("a bot map");
+    let evening = survarium::v026g::maps::MapId::new(118);
+    assert!(rows.iter().any(|row| row.0 == "118;1;4;5;3"), "{rows:?}");
+    let start = pvb_choice_start(6, evening).expect("a bot map");
     solo.ask(request::ranking(start, 1));
     until(&mut [&mut solo], SOON, "the choice", |games| {
         reserved_rows(games[0], start).is_some()
     });
-    assert_eq!(reserved_rows(&solo, start).unwrap()[0].0, "B2;ok;6;117");
+    assert_eq!(reserved_rows(&solo, start).unwrap()[0].0, "B2;ok;6;118");
     solo.ask(request::play(1));
     until(&mut [&mut solo], SOON, "connect_to_match", |games| {
         games[0].has(|message| matches!(message, Decoded::ConnectToMatch { .. }))
@@ -1818,12 +1821,13 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     assert_eq!(team, 0);
     assert_eq!(stack.registry.match_count(), 1);
 
-    solo.connect_to_match_of(stack.match_addr, 12);
+    solo.connect_to_match_of(stack.match_addr, 12, evening);
     until(&mut [&mut solo], SOON, "the static info", |games| {
         games[0].of_match().model.options.is_some()
     });
     let options = solo.of_match().model.options.clone().unwrap();
     assert_eq!(options.players.len(), 12);
+    assert_eq!(options.map.map().id, evening);
     assert_eq!(options.players[0].name, "E2ePvb");
     let on = |team: u8| {
         options

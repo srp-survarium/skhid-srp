@@ -145,13 +145,16 @@ package
             return out;
         }
 
-        // The server's status (B1: allowed, sizes 3 to 5) and its maps "<map>;<level>;<mode>;<free>":
-        // The three daytime bot modes, plus the synthetic free for all rows.
+        // The B1 status and map rows, with optional weather after the free count.
+        // The bot modes, two weathers and synthetic free for all rows.
         private function bots():void
         {
             var rows:Array = [];
-            var sent:Array = ["B1;0;3;5;3.4.5;4;61;0;5", "61;1;2;1", "67;2;2;1", "117;1;4;1", "120;2;4;1",
-                "219;1;6;1", "222;2;6;1", "12;1;" + FREE_FOR_ALL + ";1", "15;2;" + FREE_FOR_ALL + ";1"];
+            var sent:Array = ["B1;0;3;5;3.4.5;4;61;0;5", "61;1;2;1", "67;2;2;1", "69;2;2;1;3", "117;1;4;1", "118;1;4;1;3", "119;1;4;1;2", "120;2;4;1", "121;2;4;1;3", "122;2;4;1;2",
+                "123;3;4;1", "126;4;4;1", "127;4;4;1;3", "128;4;4;1;2", "129;5;4;1",
+                "132;6;4;1", "133;6;4;1;3", "134;6;4;1;2", "135;7;4;1", "136;7;4;1;3", "137;7;4;1;2",
+                "138;8;4;1", "139;8;4;1;3", "140;8;4;1;5",
+                "219;1;6;1", "222;2;6;1", "223;2;6;1;3", "12;1;" + FREE_FOR_ALL + ";1", "15;2;" + FREE_FOR_ALL + ";1"];
             for (var i:int = 0; i < sent.length; ++i)
                 rows.push({nickname: sent[i], place: 2050000000 + i, ranking: 0, ranking_diff: 0});
             require(domain.getDefinition("survarium.gsearch.MatchMakingSettings").pvbTake(rows), "the status taken");
@@ -160,21 +163,39 @@ package
             require(modes.length == 4 && modes[0].split("=")[1] == "2" && modes[1].split("=")[1] == "4"
                 && modes[2] == "Protective device: blackout=6"
                 && modes[3] == "Free for all=" + FREE_FOR_ALL, "the bot modes: " + menus[1].rows);
-            require(menus[2].rows == "Rudnya=61, School=67", "the bot maps of the first mode: " + menus[2].rows);
-            // Choose School, then switch to Blackout and keep the same level with its new id.
+            require(menus[2].rows == "Rudnya=61, School=67, School · evening=69", "the bot maps of the first mode: " + menus[2].rows);
+            // Choose School in the evening, then keep both choices in Blackout.
             var ListEvent:Class = domain.getDefinition("scaleform.clik.events.ListEvent") as Class;
-            menus[2].menu.selectedIndex = 1;
-            menus[2].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 1));
+            menus[2].menu.selectedIndex = 2;
+            menus[2].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 2));
             menus[1].menu.selectedIndex = 2;
             menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 2));
             menus = botMenus();
-            require(menus[2].rows == "Rudnya=219, School=222" && menus[2].menu.selectedIndex == 1,
+            require(menus[2].rows == "Rudnya=219, School=222, School · evening=223" && menus[2].menu.selectedIndex == 2,
                 "the Blackout map selection: " + menus[2].rows);
             menus[1].menu.selectedIndex = 3;
             menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 3));
             menus = botMenus();
-            require(menus[2].rows == "Rudnya=12, School=15", "the bot maps of free for all: " + menus[2].rows);
+            require(menus[2].rows == "Rudnya=12, School=15" && menus[2].menu.selectedIndex == 1, "day fallback in free for all: " + menus[2].rows);
             trace("RESULTS Player vs Bots: modes " + menus[1].rows + "; free for all's maps " + menus[2].rows);
+
+            // The longest list must scroll as far as the last weather.
+            menus[1].menu.selectedIndex = 1;
+            menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 1));
+            var mapMenu:* = botMenus()[2].menu;
+            require(mapMenu.dataProvider.length == 20 && mapMenu.menuRowCount == 8, "all weather rows in a short list");
+            mapMenu.open();
+            var popups:* = domain.getDefinition("scaleform.clik.managers.PopUpManager");
+            var host:* = popups.layer || mapMenu.stage;
+            var canvas:* = host.getChildAt(host.numChildren - 1);
+            var list:* = canvas.getChildAt(canvas.numChildren - 1);
+            list.validateNow();
+            require(list.scrollBar != null, "the bot map menu has a scrollbar");
+            list.scrollPosition = 12;
+            list.validateNow();
+            require(list.scrollPosition == 12 && list.dataProvider[19].label.indexOf("before rain") >= 0,
+                "the last weather is reachable");
+            mapMenu.close();
         }
 
         // A free for all's rows: `count` players, A, B, C... by standing (A the most kills), the

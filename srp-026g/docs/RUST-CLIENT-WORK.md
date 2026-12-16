@@ -3,6 +3,38 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Bot map weather choices
+
+Implemented on `feat/bot-map-reuse` from `4b4dfa53e2`. Public bot cards,
+private rooms and Player vs Bots offer 58 choices backed by 16 projects.
+Only the bots resolve project equivalents. Players and match history keep
+the selected id. The updated lobby requests 100 B1 rows and reads an optional
+weather id. A 32-row request still receives the 24 daytime choices.
+Release needs the server and lobby movie. Existing bot data, executable,
+simulation and saved worlds are unchanged.
+
+Compared 48 project dumps from local base 96 with patches 97 and 98.
+The ignored lobby test `equivalent_projects_have_identical_map_data`
+confirmed all 23 aliases after normalizing only the project name. Foliage
+also matched. The remaining nine projects differ in collision. See
+[shared bot maps](notes/player_bots.md#shared-bot-maps) for the exceptions.
+
+The isolated ballot test passed against local game data SHA-256
+`25f0e52e617aa7a4bb0c9f855781602e9f1d8c739cf6644812f3fef5a9d67a51`.
+It checked all 58 room choices and the four public ballots. The focused
+lobby and session runs passed 155 and 48 tests, including an evening
+Blackout vote and a rainy private room. All 28 match registry and objective
+tests passed with two test threads. The offline updater test confirmed
+16 source projects. The server end-to-end test played
+Rudnya evening (118) through results and checked the client's map id.
+`cargo:survarium` and `cargo:web-server` passed. Ruffle checked the
+weather labels, mode changes, fallback and scrolling to choice 20.
+
+The wider lobby suite still expects level 5 in three preset tests.
+Session and server account tests still lack modification 1374 in the
+fixture. Clippy reported existing warnings in rewards, room list and bot
+code. No native match, deployment or release.
+
 ## 2026-12-16 — Blackout with bots
 
 Implemented on `feat/blackout-bots` from `58b5c4c5be`. The eight daytime

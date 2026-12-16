@@ -37,7 +37,7 @@ package survarium.gsearch
       
       public static const PVB_END:int = 2052000000;
       
-      public static const PVB_ROWS:int = 32;
+      public static const PVB_ROWS:int = 100;
       
       public static const PVB_WAIT_MS:int = 6000;
       
@@ -79,12 +79,12 @@ package survarium.gsearch
       // the map level picked first: Rudnya (pvbLevelName)
       public static const PVB_LEVEL_DEFAULT:int = 1;
       
-      // The map menu lists only the levels for the selected mode.
+      // The map menu lists level and weather for the selected mode.
       public static const PVB_SIZE_ROWS:int = 3;
       
       public static const PVB_MODE_ROWS:int = 3;
       
-      public static const PVB_MAP_ROWS:int = 16;
+      public static const PVB_MAP_ROWS:int = 8;
       
       // the demo menus' "no answer" rows (PVB_DEMO)
       public static const PVB_DEMO_STATUS_NO_ANSWER:int = 10;
@@ -581,14 +581,20 @@ package survarium.gsearch
          return word;
       }
       
-      protected function pvbMapName(row:Object) : String
+      protected function pvbMapLabel(row:Object) : String
       {
          var name:String = this.pvbLevelName(int(row.level));
          if(name.length == 0)
          {
             name = "#" + String(row.id);
          }
-         return name + " · " + this.pvbModeName(int(row.mode));
+         var weather:String = RoomsText.weatherName(int(row.weather));
+         return int(row.weather) > 1 && weather.length > 0 ? name + " · " + weather : name;
+      }
+
+      protected function pvbMapName(row:Object) : String
+      {
+         return this.pvbMapLabel(row) + " · " + this.pvbModeName(int(row.mode));
       }
       
       protected function pvbSizeName(size:int) : String
@@ -806,7 +812,8 @@ package survarium.gsearch
                {
                   first = this.pvbMaps[i];
                }
-               if(!same && int(this.pvbMaps[i].level) == level)
+               // Keep the weather across mode changes. The first map for the level is the fallback.
+               if(int(this.pvbMaps[i].level) == level && (!same || (row && this.pvbMaps[i].weather == row.weather)))
                {
                   same = this.pvbMaps[i];
                }
@@ -928,11 +935,7 @@ package survarium.gsearch
          while(i < this.pvbLevelRows.length)
          {
             row = this.pvbLevelRows[i];
-            label = this.pvbLevelName(int(row.level));
-            if(label.length == 0)
-            {
-               label = "#" + String(row.id);
-            }
+            label = this.pvbMapLabel(row);
             if(int(row.free) == 0 && this.pvbCode == PvbCode.ALLOWED)
             {
                label = LocalizationData.format("st_srp_pvb_busy",label);
@@ -947,7 +950,8 @@ package survarium.gsearch
             }
             i++;
          }
-         this.pvbMapMenu.menuRowCount = rows.length > 0 ? (rows.length > MatchMakingSettings.PVB_MAP_ROWS ? MatchMakingSettings.PVB_MAP_ROWS : rows.length) : 1;
+         this.pvbMapMenu.menuRowCount = Math.max(1,Math.min(rows.length,MatchMakingSettings.PVB_MAP_ROWS));
+         this.pvbMapMenu.scrollBar = rows.length > MatchMakingSettings.PVB_MAP_ROWS ? "SrvScrollBarSkinned" : "";
          this.pvbMapMenu.dataProvider = new DataProvider(rows);
          this.pvbMapMenu.selectedIndex = at;
          this.pvbMapMenu.invalidateSelectedIndex();
@@ -1305,7 +1309,8 @@ package survarium.gsearch
                         "id":this.pvbNumber(row[0]),
                         "level":this.pvbNumber(row[1]),
                         "mode":this.pvbNumber(row[2]),
-                        "free":this.pvbNumber(row[3])
+                        "free":this.pvbNumber(row[3]),
+                        "weather":row.length > 4 ? this.pvbNumber(row[4]) : 1
                      });
                   }
                }

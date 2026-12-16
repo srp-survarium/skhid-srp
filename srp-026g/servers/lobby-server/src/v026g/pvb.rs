@@ -84,7 +84,7 @@ use super::core::{Core, Who};
 pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
 /// The same maps are eligible for the PvB menu, public bot votes and private bot rooms.
-pub use session::v026g::pvb::MAPS;
+pub use session::v026g::pvb::{MAPS, bot_project, bots_play, offered_maps};
 /// Default `SRP_PVB_MAX_TEAM_SIZE`: at most 8 players per side (8 v 8) unless overridden.
 pub const DEFAULT_MAX_TEAM_SIZE: u8 = 8;
 /// Default `SRP_PVB_AFK_COOLDOWN_S`: 5 minutes before a player kicked for
@@ -164,7 +164,7 @@ impl MapFiles {
     pub fn ready(&self, map: &MapMode) -> Result<(), String> {
         match self {
             Self::Unchecked => Ok(()),
-            Self::Checked(built) => built.ready(map.project),
+            Self::Checked(built) => built.ready(bot_project(map)),
         }
     }
 }
@@ -386,30 +386,15 @@ fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
     }
 }
 
-/// Offered maps with a bot map file in `dir` (`SRP_MAPDATA_DIR`). A single
-/// project file covers both Batteries and Blackout on the same level.
+/// Offered maps whose shared bot project has a file in `dir` (`SRP_MAPDATA_DIR`).
 pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Path) -> Vec<MapId> {
     maps.filter(|map| {
         MAPS.contains(&map.id)
             && bots_play(map.mode)
-            && dir.join(mapdata::format::file_name(map.project)).is_file()
+            && dir.join(mapdata::format::file_name(bot_project(map))).is_file()
     })
     .map(|map| map.id)
     .collect()
-}
-
-/// Modes offered with bots, also checked by the match server's `ModeRules::for_match`.
-pub fn bots_play(mode: maps::GameMode) -> bool {
-    matches!(mode, maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch | maps::GameMode::Blackout)
-}
-
-/// The offered maps as the dictionary has them: [`MAPS`], each with its
-/// bots' map file in the release's bot data (`release/bot-data.tsv`). No
-/// free-for-all: its maps are projects of their own (`ffa.md`), which have
-/// no bots' map file, and the bots do not play it for now (the owner,
-/// 2026-11-13).
-pub fn offered_maps() -> impl Iterator<Item = &'static MapMode> {
-    MAPS.iter().filter_map(|&id| maps::map_mode(id))
 }
 
 /// A choice held for a player's Play.
@@ -558,6 +543,7 @@ impl Core<'_> {
                 map_id: map.id,
                 level: map.level,
                 mode: map.mode.lobby_number(),
+                weather: map.weather,
                 free,
             })
             .collect();
@@ -667,7 +653,7 @@ impl Core<'_> {
             return Ok(map_id);
         }
         let why = maps::map_mode(map_id).map_or_else(|| "no such map".to_owned(), |map| files.ready(map).err().unwrap_or_default());
-        std::iter::once(DEFAULT_MAP).chain(MAPS).find(|&id| ready(id)).ok_or(why)
+        std::iter::once(DEFAULT_MAP).chain(MAPS.iter().copied()).find(|&id| ready(id)).ok_or(why)
     }
 
     /// Play with a choice held (`hold`, live): the rule is checked again,
@@ -759,16 +745,14 @@ impl Core<'_> {
 mod tests {
     use super::*;
 
-    /// The three menu modes on all eight daytime levels. Each Blackout
-    /// choice must use the corresponding Batteries project's files.
     #[test]
-    fn the_bot_maps_cover_each_day_in_all_three_modes() {
+    fn the_bot_choices_use_verified_layouts_in_all_three_modes() {
         assert_eq!(offered_maps().count(), MAPS.len());
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
             assert!(map.is_playable(), "{} is not playable", map.id);
-            assert_eq!(map.weather, maps::weather::DAY, "{} is not day", map.id);
-            // The owner's list, as it is.
+            let source = maps::find(map.level, maps::weather::DAY, map.mode).unwrap();
+            assert_eq!(bot_project(map), source.project);
             assert_eq!(map.id, MAPS[n]);
             assert!(bots_play(map.mode), "{} is mode {:?}", map.id, map.mode);
             assert!(
@@ -777,17 +761,27 @@ mod tests {
                 map.id,
                 map.level
             );
-            assert!(seen.insert((map.level, map.mode)), "{} twice", map.id);
+            assert!(seen.insert((map.level, map.mode, map.weather)), "{} twice", map.id);
             if map.mode == maps::GameMode::Blackout {
                 let twin = maps::find(map.level, map.weather, maps::GameMode::Batteries).unwrap();
                 assert!(MAPS.contains(&twin.id));
                 assert_eq!(map.project, twin.project);
             }
         }
+        assert_eq!(seen.len(), 58);
         assert!(seen.len() <= survarium::v026g::lobby::PVB_MAP_ROWS);
         for level in 1..=8 {
             for mode in [maps::GameMode::Batteries, maps::GameMode::TeamDeathmatch, maps::GameMode::Blackout] {
-                assert!(seen.contains(&(level, mode)), "missing level {level} in {mode:?}");
+                let mut expected = vec![maps::weather::DAY];
+                if !matches!(level, 3 | 5) {
+                    expected.push(maps::weather::EVENING);
+                    if level != 4 || mode == maps::GameMode::TeamDeathmatch {
+                        expected.push(if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN });
+                    }
+                }
+                for weather in expected {
+                    assert!(seen.contains(&(level, mode, weather)), "missing {level} {mode:?} {weather}");
+                }
             }
         }
         for london in [181, 182, 183] {
@@ -820,32 +814,44 @@ mod tests {
         assert!(config.bot_maps.is_empty());
     }
 
-    /// Only the offered maps with a bot file are eligible. Here only the
-    /// non-Blackout maps supply files, including the shared Batteries projects.
+    /// Compare fresh mapdata-dump files from one resource set, before
+    /// committing equivalent projects. Only the project name may differ.
+    #[test]
+    #[ignore = "requires SRP_BOT_PROJECT_DUMPS with all original project dumps"]
+    fn equivalent_projects_have_identical_map_data() {
+        let dir = std::path::PathBuf::from(std::env::var_os("SRP_BOT_PROJECT_DUMPS").unwrap());
+        let load = |project: &str| {
+            let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).unwrap();
+            assert_eq!(map.project, project);
+            map
+        };
+        let mut checked = std::collections::HashSet::new();
+        for map in offered_maps() {
+            let source = bot_project(map);
+            if source != map.project && checked.insert(map.project) {
+                let mut variant = load(map.project);
+                variant.project = source.to_owned();
+                assert!(variant.to_bytes() == load(source).to_bytes(), "{} differs from {source}", map.project);
+            }
+        }
+        assert_eq!(checked.len(), 23);
+    }
+
+    /// The sixteen original files also cover all equivalent projects.
     #[test]
     fn the_bots_play_their_modes_maps_with_a_file() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let with_file: Vec<&MapMode> = maps::playable()
-            .filter(|map| map.mode != maps::GameMode::Blackout)
+            .filter(|map| map.mode != maps::GameMode::Blackout && map.weather == maps::weather::DAY)
             .collect();
         for map in &with_file {
             std::fs::write(dir.join(mapdata::format::file_name(map.project)), b"").unwrap();
         }
         let found = bot_maps(maps::playable(), &dir);
         std::fs::remove_dir_all(&dir).unwrap();
-        let expected: Vec<MapId> = maps::playable()
-            .filter(|map| {
-                MAPS.contains(&map.id)
-                    && with_file.iter().any(|other| other.project == map.project)
-            })
-            .map(|map| map.id)
-            .collect();
-        assert!(!found.is_empty());
-        assert_eq!(found, expected);
-        assert!(found.iter().all(|id| MAPS.contains(id)));
-        // Playable maps outside the offered maps (evening,
-        // rain, London, 0.21, STALKER) are excluded even with a file on disk.
+        assert_eq!(found, MAPS.as_slice());
+        // Other layouts remain unavailable even if a file exists.
         let unoffered_tdm: Vec<MapId> = maps::playable_in(maps::GameMode::TeamDeathmatch)
             .filter(|map| !MAPS.contains(&map.id))
             .map(|map| map.id)
@@ -863,14 +869,13 @@ mod tests {
             ..Config::default()
         };
         assert!(disabled.bot_maps_ready().is_empty());
-        // Free for All stays unavailable. Only the eight daytime Blackout
-        // maps are offered, even with files for the other weathers.
+        // Free for All stays unavailable. Blackout shares Batteries files.
         let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
         let free_for_all = of(maps::GameMode::FreeForAll);
         assert!(!free_for_all.is_empty());
         assert!(free_for_all.iter().all(|id| !found.contains(id)));
         let blackout = of(maps::GameMode::Blackout);
-        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), 8);
+        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), 19);
         assert!(blackout.iter().all(|id| found.contains(id) == MAPS.contains(id)));
     }
 

@@ -360,14 +360,14 @@ Code: `push.rs` `matches_now` / `join_answer` / `JoinCode`, `dispatch.rs` `reser
 
 Requests (`request_players_range(start, count)`, `int` arguments, as §2.16.1):
 
-- `start == 2 050 000 000` (`PVB_STATUS_START`), `count` 32: the status, asked when the panel opens.
+- `start == 2 050 000 000` (`PVB_STATUS_START`), `count` 100 requests the status when the panel opens.
 - `start == 2 051 000 000 + size × 1000 + map_id` (`PVB_CHOOSE_BASE`; up to 2 051 999 999, `PVB_CHOOSE_LAST`), `count` 1: the choice of `size` players a side on the `maps_dict` id `map_id`.
 - Both are reserved starts (§2.16.1): an srp without the mode answers neither, and the movie takes no answer within 6 s as "not offered".
 
 Reply to the status: one `91`, both numbers 0 in every row, at most `count` rows (the header always):
 
 - row 0, `place = 2 050 000 000`: `B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default map>;<running>;<max matches>`, `sizes` joined by `.`. Example: `B1;0;3;5;6.8.10;8;61;2;5` (allowed; the player's equipment level 3 of at most 5; sizes 6, 8, 10, 8 first; Rudnya batteries first; 2 bot matches of at most 5).
-- Map rows start at `i = 1`, with `place = 2 050 000 000 + i` and `<map_id>;<level>;<mode>;<free>`. `free` is how many more matches against bots may start now, zero with the mode off. The movie shows the server's list of up to 24 choices on daytime levels 1 to 8 in Batteries (2), Team Deathmatch (4) and Blackout (6).
+- Map rows start at `i = 1`, with `place = 2 050 000 000 + i` and `<map_id>;<level>;<mode>;<free>[;<weather>]`. `free` is how many more matches against bots may start now, zero with the mode off. Day (1) omits the last field. The movie labels the other choices with the same weather names as rooms. It keeps the weather when switching modes if available, then falls back to the first weather on the same level. Requests for up to 32 rows retain the original daytime list for older movies.
 
 Reply to a choice: one `91` with one row at the start asked:
 
