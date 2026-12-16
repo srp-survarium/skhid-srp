@@ -693,6 +693,22 @@ mod tests {
                             .map(|crossing| (stand.at, crossing.stay_cost(stay_s)))
                     });
                     eprintln!("{} (map {}) unit {index}, side {side}: {borne:?} (a {stay_s} s capture)", map.project, map.id);
+                    if borne.is_none() {
+                        // Why each stand looked at is not borne: no straight crossing to it, or the pool that refuses.
+                        for stand in unit.stands.iter().take(looked) {
+                            let per_s = tactics.hazards.hurt_cost_per_s(&tactics.world.grid, stand.node, Some(&armour), hurt);
+                            let why = match crossing_to(&tactics, stand.at, Some(side), 0.0, Some(&armour), hurt) {
+                                None => "no straight crossing".to_owned(),
+                                Some(crossing) => format!(
+                                    "leg {:?}, in all {:?}: {:?}",
+                                    crossing.leg,
+                                    crossing.stay_cost(stay_s),
+                                    budget.reserve.refusal(crossing.stay_cost(stay_s), spend.share, spend.left)
+                                ),
+                            };
+                            eprintln!("  stand {:?} {:?}, {per_s:?} a second: {why}", stand.at, stand.ground);
+                        }
+                    }
                     assert!(borne.is_some(), "{} unit {index}: no priced stand side {side} bears", map.project);
                 }
             }
