@@ -105,7 +105,7 @@ unsafe fn slotted(key: Key, player: raw::Player, weapon: raw::Weapon) -> Option<
 ///
 /// # Safety
 /// `weapon` is a live weapon on the hook's thread.
-unsafe fn holder(thread: &Thread, weapon: raw::Weapon) -> Option<(Holder, GameTime)> {
+pub(super) unsafe fn holder(thread: &Thread, weapon: raw::Weapon) -> Option<(Holder, GameTime)> {
     // SAFETY: the caller's: its user (0 once deactivated), its tick's time.
     unsafe {
         let user = weapon.user()?;
@@ -162,28 +162,30 @@ pub fn deactivated(ctx: &Context<'_>) -> Option<Holder> {
 ///
 /// # Safety
 /// `root` is a live weapon config's root.
-unsafe fn sights_of(root: raw::EngineCfg) -> Sights {
+unsafe fn sights_of(root: raw::EngineCfg) -> (Sights, bool) {
     // SAFETY: the caller's.
     let Some(data) = unsafe { ConfigValue::read(root) }.ok().and_then(|root| root.table().ok())
         .and_then(|root| root.get(c"data").ok().flatten()).and_then(|data| data.table().ok()) else {
-        return Sights::One;
+        return (Sights::One, false);
     };
     let integer = |key| data.get(key).ok().flatten().and_then(|value| value.integer().ok());
-    match (integer(c"srp_second_sight"), integer(c"srp_second_side")) {
+    let sights = match (integer(c"srp_second_sight"), integer(c"srp_second_side")) {
         (Some(optic), Some(0 | 1)) if optic != 0 => Sights::Two,
         _ => Sights::One,
-    }
+    };
+    (sights, integer(c"srp_paired_mag") == Some(1))
 }
 
 /// The weapon `sights.made` makes, and what its config gives it.
-pub fn made(ctx: &Context<'_>) -> Option<(WeaponId, Sights)> {
+pub fn made(ctx: &Context<'_>) -> Option<(WeaponId, Sights, bool)> {
     // SAFETY: the site's ESP is weapon_core::weapon_core's entry frame: the
     // weapon's address (identity) and its config's root, the cook's, alive
     // for the constructor.
     unsafe {
         let frame = raw::site::sights_made::frame(ctx)?;
         let weapon = WeaponId(read(frame.weapon()));
-        Some((weapon, frame.config().map_or(Sights::One, |root| sights_of(root))))
+        let (sights, paired) = frame.config().map_or((Sights::One, false), |root| sights_of(root));
+        Some((weapon, sights, paired))
     }
 }
 
@@ -260,6 +262,14 @@ unsafe fn guns(player: raw::Player) -> [Option<DictId>; 2] {
     unsafe { weapon_slots(player) }.map(|(_, item)| item.and_then(|item| unsafe { gun_of(item) }))
 }
 
+/// The installed gun, including a borrowed one as soon as the switch succeeds.
+pub fn installed(player: &Player<'_>, slot: WeaponSlot) -> Option<DictId> {
+    // SAFETY: the live player's two weapon slots and the item they hold.
+    let item = unsafe { weapon_slots(player.this) }.into_iter().find(|(s, _)| *s == slot)?.1?;
+    // SAFETY: the slot's item is live for this synchronous query.
+    unsafe { gun_of(item) }
+}
+
 pub fn saving(ctx: &Context<'_>) -> Option<Saving> {
     // SAFETY: base_player::serialize's epilogue: EBX its live player.
     let player = unsafe { raw::site::carry_save::player(ctx) }?;
@@ -323,4 +333,52 @@ pub(in crate::vostok) unsafe fn sight(thread: &Thread, weapon: raw::Weapon) -> O
 pub(in crate::vostok) unsafe fn sight_at(thread: &Thread, weapon: raw::Weapon, now: GameTime) -> Option<View> {
     // SAFETY: the caller's: its user.
     unsafe { crate::second_sights::view(thread, &holder_of(thread, weapon.user()?, weapon)?, now) }
+}
+
+/// weapon::draw at its skeleton submission. A reload has its own moving
+/// pose, including which end starts up. All other states use the last
+/// committed end. Never write into the animation player's shared matrices.
+pub fn submit_second_magazine(ctx: &mut Context<'_>) -> bool {
+    use crate::second_sights::{PairPose, orientation, paired, pose_pair};
+    use raw::site::sights_pair_pose as site;
+    // SAFETY: the draw's live weapon. Only registered paired models have
+    // this ten-bone rig. The native draw has these same frame arguments.
+    let Some(weapon) = (unsafe { site::weapon(ctx) }) else { return false };
+    if !paired(ctx.thread(), WeaponId(weapon.address())) {
+        return false;
+    }
+    // SAFETY: the state belongs to this weapon and the player holds it
+    // for the draw. State id 4 is reload (0x30FC76).
+    let Some((held, pose)) = (unsafe {
+        let loaded = read(weapon.loaded());
+        let reserve = weapon.retained_ammo().map_or(0, |a| read(a.count()));
+        let draw = if weapon.state().is_some_and(|s| read(s.id()) == 4) {
+            PairPose::Animated { loaded, reserve }
+        } else {
+            PairPose::Held { loaded, reserve }
+        };
+        holder(ctx.thread(), weapon).map(|(held, _)| (held, draw))
+    }) else { return false };
+    let turn = orientation(ctx.thread(), &held);
+    // SAFETY: the same arguments and references which weapon::draw reads
+    // next at 0x244F3F..0x244F5A. They remain live for the submission.
+    let (Some(frame), Some(scene), Some(model)) = (unsafe {
+        (site::frame(ctx), site::renderer(ctx).and_then(|r| r.scene_renderer()), weapon.model())
+    }) else { return false };
+    // SAFETY: this is draw's input array of count 4x4 matrices. Read only
+    // when the count agrees, into private memory for this draw.
+    let mut bones = unsafe {
+        if read(frame.bone_count()) != 10 || frame.bones().is_null() {
+            return false;
+        }
+        frame.bones().cast::<[[f32; 16]; 10]>().read_unaligned()
+    };
+    pose_pair(&mut bones, turn, pose);
+    // SAFETY: the generated binding copies all ten matrices into the
+    // render command before returning, as in Scene::skin.
+    unsafe {
+        raw::engine_update_skeleton(Some(scene), Some(model.skinned()), bones.as_ptr().cast(), bones.as_ptr().cast(), 10);
+    }
+    ctx.set_reg(Reg::Edi, scene.address());
+    true
 }

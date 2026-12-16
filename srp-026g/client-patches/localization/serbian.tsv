@@ -3822,6 +3822,8 @@ st_shop_scope_pso_1_old_description	Nišan sa uvećanjem x4.
 st_shop_scope_pso_1_old_name	Optički nišan PSO-1 O, x4
 st_shop_scope_pu_3_5x_description	Nišan sa uvećanjem x3,5.
 st_shop_scope_pu_3_5x_name	Optički nišan PU, x3,5
+st_shop_scope_stk2_ak74_description	AK-74 · Nišan sa uvećanjem x6
+st_shop_scope_stk2_ak74_name	Optički nišan AK-74, 6x
 st_shop_showcase	Glavno
 st_short_clan_string	Ime je prekratko.
 st_show_ammo	Prikaži municiju
@@ -3901,6 +3903,10 @@ st_sr3m_bundle_name	Paket SR-3M Vihr
 st_sr3m_description	Opis još nije dostupan.
 st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Kretanje tokom nišanjenja
+st_srp_ak74_legs	Dvonožac
+st_srp_ak74_legs_desc	AK-74 · Dvonožac
+st_srp_ak74_stock	Drugi kundak
+st_srp_ak74_stock_desc	AK-74 · Drugi kundak
 st_srp_ammo069_23mm_r_desc	Metak kalibra 23 mm sa sitnom sačmom, za KS-23M. Nanosi veliku štetu neoklopljenim metama.
 st_srp_ammo069_23mm_r_name	23x75R, sačma
 st_srp_ammo_buckshot	Sačma
@@ -4431,6 +4437,8 @@ st_srp_lobby_title	Lobi
 st_srp_login_account_hint	Nalog se pravi pri prvoj prijavi
 st_srp_login_ban_ends	Ističe u %1$s (za %2$s).
 st_srp_login_ban_forever	Zabrana je trajna.
+st_srp_long_barrel	Duga cev
+st_srp_long_barrel_desc	AK-74 · Duga cev
 st_srp_map_names_option	Imena na mapi
 st_srp_matches_another_joining	Drugi igrač se pridružuje
 st_srp_matches_balanced	Meč je već uravnotežen
@@ -4530,6 +4538,13 @@ st_srp_offline_badge	OFLAJN
 st_srp_offline_note	Dostupni su samo mečevi protiv botova i privatne sobe.
 st_srp_optics	Optika
 st_srp_options_hud	HUD:
+st_srp_paired_hint	Prvo punjenje je brzo. Zamena oba okvira traje duže.
+st_srp_paired_mag	Dvostruki okvir
+st_srp_paired_mag_desc	AK-74 · Prvo punjenje je brzo. Zamena oba okvira traje duže.
+st_srp_paired_new_empty	Novi par · prazno
+st_srp_paired_new_tactical	Novi par · takt.
+st_srp_paired_swap_empty	Zamena · prazno
+st_srp_paired_swap_tactical	Zamena · takt.
 st_srp_particles_quality_hint	Osvetljenje dima i varnica.\n+ Na višim nivoima više izvora svetlosti osvetljava dim.\n- Gust dim više opterećuje grafičku karticu.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Prikazuje u meču broj slika i šta ga ograničava.\n+ Pokazuje koju opciju da smanjiš\n- Zauzima malo mesta na ekranu
@@ -4751,6 +4766,8 @@ st_srp_rooms_voting	Glasanje
 st_srp_rooms_waiting	Čekanje igrača
 st_srp_rooms_waiting_owner	Čekanje da kreator pokrene meč.
 st_srp_rooms_waiting_short	Čekanje
+st_srp_rpd_legs	Dvonožac
+st_srp_rpd_legs_desc	RPD · Dvonožac
 st_srp_scope_next_action	Promeni nišan
 st_srp_scope_screen_hint	Prevucite nišan, nastavak cevi ili rukohvat iz inventara na njegovo mesto.
 st_srp_scope_slot	Optika
@@ -4946,6 +4963,8 @@ st_srp_weapon_view_red_dot	Kolimator
 st_srp_weapon_view_scope	Optika
 st_srp_weapon_with_kit	Sa kompletom
 st_srp_weapon_with_kit_skills	Sa kompletom i veštinama
+st_srp_weaponstk2_ak74_tactical_desc	Duga cev / Dvostruki okvir. Prvo punjenje je brzo. Zamena oba okvira traje duže.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Obuci ceo komplet
 st_srp_weather_before_rain	pred kišu
 st_srp_weather_day	dan

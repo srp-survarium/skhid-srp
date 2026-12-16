@@ -196,11 +196,62 @@ pub enum Drop {
     Taken(Dropped),
 }
 
+/// The paired model at rest. The ammunition stack already owns all
+/// remaining rounds, including any left in the first magazine. Never add
+/// those to the stack a second time when the first one comes back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PairReload {
+    /// First active, second available.
+    #[default]
+    Swap,
+    /// Second active after a tactical swap. The first still has rounds.
+    Replace,
+    /// Second active after an empty swap.
+    ReplaceEmpty,
+    /// First active again on the final reserve. The second is empty.
+    Returned,
+}
+
+impl PairReload {
+    pub const fn second(self) -> bool {
+        matches!(self, Self::Replace | Self::ReplaceEmpty)
+    }
+
+    pub const fn tag(self) -> u8 {
+        match self {
+            Self::Swap => 0,
+            Self::Replace => 1,
+            Self::ReplaceEmpty => 2,
+            Self::Returned => 3,
+        }
+    }
+
+    pub const fn from_tag(tag: u8) -> Option<Self> {
+        match tag {
+            0 => Some(Self::Swap),
+            1 => Some(Self::Replace),
+            2 => Some(Self::ReplaceEmpty),
+            3 => Some(Self::Returned),
+            _ => None,
+        }
+    }
+
+    /// The shortest wire format that describes both records.
+    pub const fn version_step(self) -> u8 {
+        match self {
+            Self::Swap => 0,
+            Self::Replace => 1,
+            Self::ReplaceEmpty | Self::Returned => 2,
+        }
+    }
+}
+
 /// A drop's gun: the recipe its copy is cooked from (the gun in the dead
 /// player's hands: one it picked, or its own), the weapon slot it held it
 /// in, and where it lies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Dropped {
+    pub reload: PairReload,
     pub recipe: Recipe,
     pub held: WeaponSlot,
     pub lying: Lying,
@@ -266,17 +317,19 @@ impl Drop {
             Drop::Open(gun) => (1, gun),
             Drop::Taken(gun) => (2, gun),
         };
-        [tag | gun.held.bit() << 2 | u8::from(gun.lying == Lying::Alone) << 3, Record::recipe_byte(gun.recipe)]
+        [tag | gun.held.bit() << 2 | u8::from(gun.lying == Lying::Alone) << 3
+            | gun.reload.tag() << 4, Record::recipe_byte(gun.recipe)]
     }
 
     /// None for bytes [`encode`](Self::encode) does not write.
     fn decode(tag: u8, recipe: u8) -> Option<Drop> {
         let gun = || Some(Dropped {
+            reload: PairReload::from_tag(tag >> 4)?,
             recipe: Record::recipe_of(recipe)?,
             held: WeaponSlot::from_bit(tag >> 2 & 1),
             lying: if tag & 8 != 0 { Lying::Alone } else { Lying::OnBody },
         });
-        match (tag & 3, tag >> 4) {
+        match (tag & 3, tag >> 6) {
             (0, 0) if tag == 0 && recipe == 0 => Some(Drop::None),
             (1, 0) => Some(Drop::Open(gun()?)),
             (2, 0) => Some(Drop::Taken(gun()?)),
@@ -352,6 +405,8 @@ pub struct Pick {
 /// donor's gun not there at the command) are fixed at the command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pending {
+    /// Captured at the command, even if the body disappears before the switch.
+    pub reload: PairReload,
     pub slot: WeaponSlot,
     pub from: Place,
     pub pick: Pick,
@@ -427,7 +482,13 @@ impl Record {
     /// for it; 6 had no pending pickup's place; 5 had no wear; 4 had the own
     /// kit's counts).
     pub const BYTES: usize = 29;
-    const VERSION: u8 = 8;
+    // The drop uses bits 4..5 of byte 1, the pending pickup bits 2..3
+    // of byte 19. Version 9 has a second active, 10 an empty spare.
+    fn version(&self) -> u8 {
+        let drop = self.drop.gun().map_or(0, |g| g.reload.version_step());
+        let pending = self.pending.map_or(0, |p| p.reload.version_step());
+        8 + drop.max(pending)
+    }
 
     pub fn pick(&self, slot: WeaponSlot) -> Option<Pick> {
         self.held(slot).map(|h| h.pick)
@@ -445,9 +506,9 @@ impl Record {
     /// gun, the one picked into the slot if one was (the owner, 2026-11-02:
     /// a player who dies holding a picked gun drops that gun, of the pick's
     /// recipe), else the slot's own gun of `kit`; on its body.
-    pub fn death_drop(&self, place: Place, kit: Kit, slot: WeaponSlot) -> Drop {
+    pub fn death_drop(&self, place: Place, kit: Kit, slot: WeaponSlot, reload: PairReload) -> Drop {
         let recipe = self.pick(slot).map_or(Recipe::Kit(KitGun { place, kit, slot }), |pick| pick.recipe);
-        Drop::Open(Dropped { recipe, held: slot, lying: Lying::OnBody })
+        Drop::Open(Dropped { recipe, held: slot, lying: Lying::OnBody, reload })
     }
 
     /// The record after base_player::remove(1) (a respawn, a snapshot's
@@ -501,7 +562,7 @@ impl Record {
 
     pub fn encode(self) -> [u8; Self::BYTES] {
         let mut out = [0u8; Self::BYTES];
-        out[0] = Self::VERSION;
+        out[0] = self.version();
         [out[1], out[28]] = self.drop.encode();
         for ((at, wear), held) in [2, 7].into_iter().zip([20, 24]).zip(self.picks) {
             if let Some(h) = held {
@@ -512,9 +573,10 @@ impl Record {
         if let Some(p) = self.pending {
             out[12] = (1 + p.slot.bit()) | p.from.0 << 2;
             Self::encode_pick(&mut out[13..18], p.pick);
+            out[19] = p.reload.tag() << 2;
             if let Some((loaded, chamber)) = p.magazine {
                 out[18] = loaded;
-                out[19] = 1 | u8::from(chamber) << 1;
+                out[19] |= 1 | u8::from(chamber) << 1;
             }
         }
         out
@@ -524,19 +586,17 @@ impl Record {
     /// refused (None): an unknown version or tag, a value out of range, or
     /// a tick without a pick.
     pub fn decode(bytes: [u8; Self::BYTES]) -> Option<Record> {
-        if bytes[0] != Self::VERSION {
-            return None;
-        }
         let drop = Drop::decode(bytes[1], bytes[28])?;
         let pending = match (bytes[12] & 3, bytes[12] >> 2, Self::decode_pick(&bytes[13..18])?, bytes[18], bytes[19]) {
             (0, 0, None, 0, 0) => None,
             (tag @ 1..=2, from, Some(pick), loaded, flags) => Some(Pending {
+                reload: PairReload::from_tag(flags >> 2)?,
                 slot: WeaponSlot::from_bit(tag - 1),
                 from: Place::new(from)?,
                 pick,
-                magazine: match flags {
+                magazine: match flags & 3 {
                     0 if loaded == 0 => None,
-                    1 | 3 => Some((loaded, flags == 3)),
+                    1 | 3 => Some((loaded, flags & 2 != 0)),
                     _ => return None,
                 },
             }),
@@ -550,7 +610,8 @@ impl Record {
             }
         };
         let picks = [held(2, 20)?, held(7, 24)?];
-        Some(Record { drop, picks, pending })
+        let record = Record { drop, picks, pending };
+        (bytes[0] == record.version()).then_some(record)
     }
 }
 
@@ -809,7 +870,7 @@ mod tests {
     #[test]
     fn a_drop_is_open_until_it_is_taken_and_stays_until_the_next_death() {
         let recipe = Recipe::Kit(KitGun { place: Place::new(5).unwrap(), kit: Kit::new(1).unwrap(), slot: WeaponSlot::Second });
-        let gun = Dropped { recipe, held: WeaponSlot::Second, lying: Lying::OnBody };
+        let gun = Dropped { reload: PairReload::Swap, recipe, held: WeaponSlot::Second, lying: Lying::OnBody };
         let drop = Drop::Open(gun);
         assert_eq!(drop.available(), Some(gun));
         assert_eq!(drop.taken(), Drop::Taken(gun));
@@ -833,19 +894,19 @@ mod tests {
         let picked = Recipe::Kit(KitGun { place: donor, kit: donor_kit, slot: WeaponSlot::Second });
         let pick = Some(Held { pick: Pick { taken: Ms(9), recipe: picked }, own: Wear::of(1.0) });
         let holding = Record { drop: Drop::None, picks: [None, pick], pending: None };
-        let open = |recipe, held| Drop::Open(Dropped { recipe, held, lying: Lying::OnBody });
-        assert_eq!(holding.death_drop(me, own_kit, WeaponSlot::Second), open(picked, WeaponSlot::Second),
+        let open = |recipe, held| Drop::Open(Dropped { reload: PairReload::Swap, recipe, held, lying: Lying::OnBody });
+        assert_eq!(holding.death_drop(me, own_kit, WeaponSlot::Second, PairReload::Swap), open(picked, WeaponSlot::Second),
                    "the gun picked into the slot held");
-        assert_eq!(holding.death_drop(me, own_kit, WeaponSlot::First),
+        assert_eq!(holding.death_drop(me, own_kit, WeaponSlot::First, PairReload::Swap),
                    open(Recipe::Kit(KitGun { place: me, kit: own_kit, slot: WeaponSlot::First }), WeaponSlot::First), "the other slot's own gun");
         let picked_into_7 = Record { picks: [pick, None], ..holding };
-        assert_eq!(picked_into_7.death_drop(me, own_kit, WeaponSlot::First), open(picked, WeaponSlot::First),
+        assert_eq!(picked_into_7.death_drop(me, own_kit, WeaponSlot::First, PairReload::Swap), open(picked, WeaponSlot::First),
                    "a slot-10 gun picked into slot 7: cooked in slot 10");
         // The respawn: the picks end, the drop stays alone, its recipe its own.
-        let dead = Record { drop: holding.death_drop(me, own_kit, WeaponSlot::Second), ..holding };
+        let dead = Record { drop: holding.death_drop(me, own_kit, WeaponSlot::Second, PairReload::Swap), ..holding };
         let respawned = dead.respawned();
         assert_eq!(respawned.picks, [None; 2]);
-        assert_eq!(respawned.drop, Drop::Open(Dropped { recipe: picked, held: WeaponSlot::Second, lying: Lying::Alone }));
+        assert_eq!(respawned.drop, Drop::Open(Dropped { reload: PairReload::Swap, recipe: picked, held: WeaponSlot::Second, lying: Lying::Alone }));
         assert_eq!(Record::decode(respawned.encode()), Some(respawned));
     }
 
@@ -853,9 +914,9 @@ mod tests {
     fn records_round_trip_and_refuse_anything_else() {
         let recipe = Recipe::Kit(KitGun { place: Place::new(19).unwrap(), kit: Kit::new(2).unwrap(), slot: WeaponSlot::Second });
         let pick = Pick { taken: Ms(78_112), recipe };
-        let waiting = |slot, magazine| Some(Pending { slot, from: Place::new(7).unwrap(), pick: Pick { taken: Ms(90_001), recipe },
+        let waiting = |slot, magazine| Some(Pending { reload: PairReload::Swap, slot, from: Place::new(7).unwrap(), pick: Pick { taken: Ms(90_001), recipe },
                                                       magazine });
-        let gun = |held, lying| Dropped { recipe: Recipe::Kit(KitGun { place: Place::new(4).unwrap(), kit: Kit::new(1).unwrap(), slot: held }),
+        let gun = |held, lying| Dropped { reload: PairReload::Swap, recipe: Recipe::Kit(KitGun { place: Place::new(4).unwrap(), kit: Kit::new(1).unwrap(), slot: held }),
                                           held, lying };
         let cases = [
             Record::EMPTY,
@@ -878,6 +939,35 @@ mod tests {
         assert_eq!(cases[4].encode()[12..20], [2 | 7 << 2, 20 | 2 << 5 | 1 << 7, 0x91, 0x5F, 1, 0, 17, 3],
                    "slot 10 from place 7, the pick, 17 + chamber");
         assert_eq!(cases[1].encode()[20..28], [0x66, 0x66, 0x66, 0x3F, 0, 0, 0, 0], "slot 7's own wear 0.9, slot 10 none");
+        let mut handed = cases[4];
+        handed.pending.as_mut().unwrap().reload = PairReload::Replace;
+        assert_eq!(handed.encode()[19], 7);
+        assert_eq!(Record::decode(handed.encode()), Some(handed));
+        let drop = Record::EMPTY.death_drop(Place::new(0).unwrap(), Kit::new(0).unwrap(),
+                                            WeaponSlot::First, PairReload::Replace);
+        let dropped = Record { drop, ..Record::EMPTY }.respawned();
+        assert_eq!(dropped.drop.taken().reopened(), dropped.drop);
+        assert_eq!(dropped.drop.available().unwrap().reload, PairReload::Replace);
+        assert_eq!(dropped.encode()[0..2], [9, 25]);
+        assert_eq!(Record::decode(dropped.encode()), Some(dropped));
+        for reload in [PairReload::ReplaceEmpty, PairReload::Returned] {
+            handed.pending.as_mut().unwrap().reload = reload;
+            let drop = Record::EMPTY.death_drop(Place::new(0).unwrap(), Kit::new(0).unwrap(), WeaponSlot::First, reload);
+            let dropped = Record { drop, ..Record::EMPTY }.respawned();
+            for record in [handed, dropped] {
+                let mut bytes = record.encode();
+                assert_eq!(bytes[0], 10);
+                assert_eq!(Record::decode(bytes), Some(record));
+                bytes[0] = 9;
+                assert_eq!(Record::decode(bytes), None);
+            }
+        }
+        let mut bad = dropped.encode();
+        bad[0] = 8;
+        assert_eq!(Record::decode(bad), None);
+        let mut bad = cases[1].encode();
+        bad[0] = 9;
+        assert_eq!(Record::decode(bad), None);
         let mut old = cases[1].encode();
         old[0] = 7;
         assert_eq!(Record::decode(old), None, "version 7 (a drop ended at its body's removal) is not read");
@@ -914,7 +1004,7 @@ mod tests {
         let switching = Record {
             drop: Drop::None,
             picks: [Some(held), None],
-            pending: Some(Pending { slot: WeaponSlot::First, from: Place::new(4).unwrap(),
+            pending: Some(Pending { reload: PairReload::Swap, slot: WeaponSlot::First, from: Place::new(4).unwrap(),
                                     pick: Pick { taken: Ms(80_000), recipe: gun(14) }, magazine: None }),
         };
         assert_eq!(Record::decode(switching.encode()), Some(switching));
@@ -934,13 +1024,13 @@ mod tests {
                               rule: CarryRule::OneDoubleHanded };
         let donor = Place::new(4).unwrap();
         let kit = Kit::new(2).unwrap();
-        let drop = Drop::Open(Dropped { recipe: Recipe::Kit(KitGun { place: donor, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
+        let drop = Drop::Open(Dropped { reload: PairReload::Swap, recipe: Recipe::Kit(KitGun { place: donor, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
                                         lying: Lying::OnBody });
         let rifle = |_| Handedness::Two;
         assert_eq!(decide(picker, drop, rifle), Ok(WeaponSlot::Second), "the slot in hands");
         assert_eq!(decide(picker, drop.taken(), rifle), Err(Refusal::NotAvailable));
         assert_eq!(decide(picker, Drop::None, rifle), Err(Refusal::NotAvailable), "its body gone");
-        let own = Drop::Open(Dropped { recipe: Recipe::Kit(KitGun { place: me, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
+        let own = Drop::Open(Dropped { reload: PairReload::Swap, recipe: Recipe::Kit(KitGun { place: me, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
                                        lying: Lying::Alone });
         assert_eq!(decide(picker, own, rifle), Ok(WeaponSlot::Second), "its own drop (the owner, 2026-11-05)");
         assert_eq!(decide(Picker { alive: false, ..picker }, drop, rifle), Err(Refusal::Dead));
@@ -953,7 +1043,7 @@ mod tests {
         let picker = Picker { place: Place::new(1).unwrap(), alive: true, hands: Hands::Gun(WeaponSlot::Second),
                               other: Some(Handedness::One), rule: CarryRule::OneDoubleHanded };
         let (donor, kit) = (Place::new(4).unwrap(), Kit::new(0).unwrap());
-        let drop = Drop::Open(Dropped { recipe: Recipe::Kit(KitGun { place: donor, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
+        let drop = Drop::Open(Dropped { reload: PairReload::Swap, recipe: Recipe::Kit(KitGun { place: donor, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
                                         lying: Lying::OnBody });
         let (rifle, pistol) = (|_| Handedness::Two, |_| Handedness::One);
         // Any gun for any gun: a rifle for the held pistol beside a pistol.

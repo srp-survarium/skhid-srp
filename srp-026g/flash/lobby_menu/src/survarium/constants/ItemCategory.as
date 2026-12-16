@@ -98,6 +98,8 @@ package survarium.constants
       public static const MUZZLE_DEVICES:int = 101;
       
       public static const GRIPS:int = 102;
+
+      public static const OTHER_ATTACHMENTS:int = 103;
       
       public function ItemCategory()
       {

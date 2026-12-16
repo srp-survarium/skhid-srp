@@ -29,6 +29,7 @@ use core::ffi::{c_void, CStr};
 use core::sync::atomic::{AtomicU32, Ordering};
 
 pub use weapon_pickup::{Kit, WeaponSlot};
+use weapon_pickup::PairReload;
 
 use super::pickup::{made_guns, place_lying, remove_lying, Models};
 use super::world::{read, ItemId, Player};
@@ -227,26 +228,27 @@ struct CookedInventory {
 #[derive(Clone, Copy)]
 enum Drawn {
     Hidden,
-    Lying { slot: WeaponSlot, models: Models },
+    Lying { slot: WeaponSlot, reload: PairReload, models: Models },
 }
 
 impl Drawn {
     /// The one transition: drawn lying at `want` (its slot and transform,
     /// placed or moved there) or not, from what is drawn now; idempotent, a
     /// second hide does nothing.
-    fn to(self, thread: Option<&Thread>, inventory: raw::Inventory, want: Option<(WeaponSlot, &[f32; 16])>) -> Drawn {
+    fn to(self, thread: Option<&Thread>, inventory: raw::Inventory, want: Option<(WeaponSlot, PairReload, &[f32; 16])>) -> Drawn {
         // SAFETY (each call): our live cooked inventory (the caller's ticket);
         // only the models we placed are removed.
-        let (slot, models) = match (self, want) {
+        let (slot, reload, models) = match (self, want) {
             (Drawn::Hidden, None) => return Drawn::Hidden,
-            (Drawn::Lying { slot, models }, Some((s, t))) if slot == s => (s, unsafe { place_lying(thread, inventory, s, t, models) }),
-            (Drawn::Lying { slot, models }, want) => {
+            (Drawn::Lying { slot, reload, models }, Some((s, r, t))) if slot == s && reload == r =>
+                (s, r, unsafe { place_lying(thread, inventory, s, r, t, models) }),
+            (Drawn::Lying { slot, models, .. }, want) => {
                 unsafe { remove_lying(thread, inventory, slot, models) };
                 return Drawn::Hidden.to(thread, inventory, want);
             }
-            (Drawn::Hidden, Some((s, t))) => (s, unsafe { place_lying(thread, inventory, s, t, Models::NONE) }),
+            (Drawn::Hidden, Some((s, r, t))) => (s, r, unsafe { place_lying(thread, inventory, s, r, t, Models::NONE) }),
         };
-        if models == Models::NONE { Drawn::Hidden } else { Drawn::Lying { slot, models } }
+        if models == Models::NONE { Drawn::Hidden } else { Drawn::Lying { slot, reload, models } }
     }
 }
 
@@ -410,10 +412,10 @@ pub fn is_made_gun(thread: &Thread, gun: ItemId) -> bool {
 /// `transform` (moved there when drawn elsewhere); false when it is not made
 /// or nothing could be placed (no world, no model or binds, or the game has
 /// it in the scene).
-pub fn show(thread: &Thread, id: CookId, slot: WeaponSlot, transform: &[f32; 16]) -> bool {
+pub fn show(thread: &Thread, id: CookId, slot: WeaponSlot, reload: PairReload, transform: &[f32; 16]) -> bool {
     TABLE.with(thread, |table| match &mut table.tickets[usize::from(id.index)] {
         Ticket::Made { generation, cooked, .. } if *generation == id.generation => {
-            cooked.drawn = cooked.drawn.to(Some(thread), cooked.inventory, Some((slot, transform)));
+            cooked.drawn = cooked.drawn.to(Some(thread), cooked.inventory, Some((slot, reload, transform)));
             matches!(cooked.drawn, Drawn::Lying { .. })
         }
         _ => false,

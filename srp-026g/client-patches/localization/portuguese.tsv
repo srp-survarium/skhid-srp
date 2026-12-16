@@ -3822,6 +3822,8 @@ st_shop_scope_pso_1_old_description	Mira com 4x de ampliação
 st_shop_scope_pso_1_old_name	Mira óptica PSO-1 O, 4x
 st_shop_scope_pu_3_5x_description	Mira com 3.5x de ampliação
 st_shop_scope_pu_3_5x_name	Mira óptica PU, 3.5x
+st_shop_scope_stk2_ak74_description	AK-74 · Mira com 6x de ampliação
+st_shop_scope_stk2_ak74_name	Mira óptica AK-74, 6x
 st_shop_showcase	Principal
 st_short_clan_string	O nome é muito curto
 st_show_ammo	Mostrar munição
@@ -3901,6 +3903,10 @@ st_sr3m_bundle_name	Pacote SR-3M "Vikhr"
 st_sr3m_description	Descrição ainda não disponível.
 st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Movimento ao mirar
+st_srp_ak74_legs	Bipé
+st_srp_ak74_legs_desc	AK-74 · Bipé
+st_srp_ak74_stock	Coronha alternativa
+st_srp_ak74_stock_desc	AK-74 · Coronha alternativa
 st_srp_ammo069_23mm_r_desc	Cartucho de 23 mm carregado com chumbo, para a KS-23M. Causa alto dano contra alvos sem armadura.
 st_srp_ammo069_23mm_r_name	23x75R, chumbo
 st_srp_ammo_buckshot	Chumbo grosso
@@ -4431,6 +4437,8 @@ st_srp_lobby_title	Lobby
 st_srp_login_account_hint	A conta é criada no primeiro login
 st_srp_login_ban_ends	Termina em %1$s (daqui a %2$s).
 st_srp_login_ban_forever	O banimento é permanente.
+st_srp_long_barrel	Cano longo
+st_srp_long_barrel_desc	AK-74 · Cano longo
 st_srp_map_names_option	Nomes no mapa
 st_srp_matches_another_joining	Outro jogador está entrando
 st_srp_matches_balanced	A partida já está equilibrada
@@ -4530,6 +4538,13 @@ st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Só dá para jogar partidas contra bots e salas privadas.
 st_srp_optics	Óptica
 st_srp_options_hud	HUD:
+st_srp_paired_hint	A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
+st_srp_paired_mag	Carregador duplo
+st_srp_paired_mag_desc	AK-74 · A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
+st_srp_paired_new_empty	Novo par · vazio
+st_srp_paired_new_tactical	Novo par · tática
+st_srp_paired_swap_empty	Troca · vazio
+st_srp_paired_swap_tactical	Troca · tática
 st_srp_particles_quality_hint	Iluminação de fumaça e faíscas.\n+ Em níveis mais altos, mais fontes de luz iluminam a fumaça.\n- Fumaça densa exige mais da placa de vídeo.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Mostra na partida o FPS e o que o limita.\n+ Mostra qual opção baixar\n- Ocupa um pouco de espaço na tela
@@ -4751,6 +4766,8 @@ st_srp_rooms_voting	Votação
 st_srp_rooms_waiting	Aguardando jogadores
 st_srp_rooms_waiting_owner	Aguardando o criador iniciar.
 st_srp_rooms_waiting_short	Aguardando
+st_srp_rpd_legs	Bipé
+st_srp_rpd_legs_desc	RPD · Bipé
 st_srp_scope_next_action	Trocar mira
 st_srp_scope_screen_hint	Arraste uma mira, um dispositivo de boca ou uma empunhadura do inventário para o espaço correspondente
 st_srp_scope_slot	Mira
@@ -4946,6 +4963,8 @@ st_srp_weapon_view_red_dot	Ponto verm.
 st_srp_weapon_view_scope	Luneta
 st_srp_weapon_with_kit	Com kit
 st_srp_weapon_with_kit_skills	Com kit e habilidades
+st_srp_weaponstk2_ak74_tactical_desc	Cano longo / Carregador duplo. A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Equipar conjunto completo
 st_srp_weather_before_rain	antes da chuva
 st_srp_weather_day	dia

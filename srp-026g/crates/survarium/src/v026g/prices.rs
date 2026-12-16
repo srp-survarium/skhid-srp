@@ -352,10 +352,9 @@ pub fn sellers_of(dictionary: &Dictionary, item: &Item, params: &ItemParams) -> 
     sellers_of_with(dictionary, Modules::shared(), item, params)
 }
 
-/// [`sellers_of`] with `modules`: a category-22 item with a price is sold
-/// by seller 0 at level 0 when some gun takes it as a module (a scope, a
-/// muzzle device, a grip: [`Modules::is_module`]); no other category-22
-/// item is (0.26g's own three scopes, a retired scope variant).
+/// Seller 0 offers priced category-22 attachments at level 0. A fit
+/// comes from the modules table or from a dictionary model change.
+/// Retired scope variants and 0.26g's three original scopes have neither.
 pub fn sellers_of_with(
     dictionary: &Dictionary,
     modules: &Modules,
@@ -369,7 +368,9 @@ pub fn sellers_of_with(
         return camo_shop(&item.cfg_name).map_or_else(Vec::new, |faction| vec![(faction, 0)]);
     }
     if item.category == SCOPE_CATEGORY {
-        return if item.base_cost != 0 && modules.is_module(item.dict_id) {
+        let fits = modules.is_module(item.dict_id)
+            || dictionary.body_fits.iter().any(|fit| fit.part.item == item.dict_id);
+        return if item.base_cost != 0 && fits {
             vec![(0, 0)]
         } else {
             Vec::new()

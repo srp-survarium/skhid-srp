@@ -183,6 +183,9 @@ class Emu:
         esp = emu.reg_read(UC_X86_REG_ESP)
         if address == ITEM_BY_ID:
             dict_id = self.u32(esp + 4)
+            # A stale preview caller passed just three arguments, leaving the
+            # item record in place of the dictionary on a paired-model change.
+            assert emu.reg_read(UC_X86_REG_EAX) == DICTIONARY, (dict_id, hex(emu.reg_read(UC_X86_REG_EAX)))
             self.calls.append(("item_by_id", emu.reg_read(UC_X86_REG_EAX), dict_id))
             self.ret(self.entries.get(dict_id, 0), 4)
         elif address == ALLOCATION_NAME:
@@ -602,6 +605,25 @@ def main():
     say(kit and stash,
         "a scope's record holds the scope item's own dict id (the AK's PSO-1 2101, made again at once); a rifle "
         "only in the stash, shown in the chosen kit's hands, its ACOG 2102")
+
+    # Same ordinary upgrades before and after each click. Only the model
+    # changes. This must not wait for a later grip or scope click.
+    ak = [*range(2296, 2300), *range(2301, 2313)]
+    models = [(n, RIFLE, f"form_{n}") for n in [*ak, 77, 2300]]
+    changes = [(77, 2684, 9, 2300)]
+    for bit, part, slot in [(1, 2682, 7), (2, 2683, 8), (4, 2685, 9), (8, 2686, 10)]:
+        changes.extend((start, part, slot, ak[n | bit]) for n, start in enumerate(ak) if not n & bit)
+    for start, part, slot, end in changes:
+        for host, result in [(start, end), (end, start)]:
+            extra = [(part, SCOPE_CATEGORY, f"part_{part}")]
+            owned = [(AK, host, inventory[0][2]), *inventory[1:], (1607, part, [])]
+            e.setup(kits, table, owned, items + models + extra, chosen=1, window=AK)
+            before = account_before()
+            kept = e.relocate(AK, 1607, slot) if host == start else e.drop(AK, 1607)
+            rec = e.table_record(e.copy(1), AK)
+            say(kept and rec is not None and e.u16(rec + 4) == result and e.upgrades(rec) == [(DECAL, 603, 0)]
+                and e.queries() == [("query", CHARACTER, 1, 0)] and account_before() == before,
+                f"attachment {part} previews {host} -> {result} immediately with the same decal")
 
     e = stock_character
 

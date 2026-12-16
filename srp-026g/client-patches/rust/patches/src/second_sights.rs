@@ -28,7 +28,7 @@
 
 #![forbid(unsafe_code)]
 
-use second_sight::{Event, GameTime, Record, Sight, Sights, State, View, WeaponSlot};
+use second_sight::{Event, GameTime, PairReload, Record, Sight, Sights, State, View, WeaponSlot};
 use srp_validate::world::DictId;
 
 use crate::vostok::carry_runtime::Key;
@@ -40,6 +40,7 @@ use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, GameCell, In
 struct Slot {
     gun: Option<DictId>,
     state: State,
+    reload: PairReload,
 }
 
 /// A player's sights.
@@ -75,13 +76,14 @@ const LIVES: usize = 60;
 /// Every game's sights: the weapons that have two, and each player's states.
 pub struct Table {
     two: [Option<WeaponId>; WEAPONS],
+    paired: [Option<WeaponId>; WEAPONS],
     lives: [Option<Life>; LIVES],
     /// A weapon with a second sight had no room (said once in the log).
     full: bool,
 }
 
 impl Table {
-    pub const NEW: Table = Table { two: [None; WEAPONS], lives: [None; LIVES], full: false };
+    pub const NEW: Table = Table { two: [None; WEAPONS], paired: [None; WEAPONS], lives: [None; LIVES], full: false };
 
     fn sights(&self, weapon: WeaponId) -> Sights {
         if self.two.contains(&Some(weapon)) { Sights::Two } else { Sights::One }
@@ -89,8 +91,12 @@ impl Table {
 
     /// `weapon` is made with `sights` (a weapon made anew at an address is
     /// nothing of the one before it). False when it has two and no room.
-    fn made(&mut self, weapon: WeaponId, sights: Sights) -> bool {
+    fn made(&mut self, weapon: WeaponId, sights: Sights, paired: bool) -> bool {
         self.gone(weapon);
+        if paired {
+            let Some(slot) = self.paired.iter_mut().find(|at| at.is_none()) else { return false };
+            *slot = Some(weapon);
+        }
         if sights == Sights::One {
             return true;
         }
@@ -104,7 +110,7 @@ impl Table {
     }
 
     fn gone(&mut self, weapon: WeaponId) {
-        for at in self.two.iter_mut().filter(|at| **at == Some(weapon)) {
+        for at in self.two.iter_mut().chain(self.paired.iter_mut()).filter(|at| **at == Some(weapon)) {
             *at = None;
         }
     }
@@ -114,7 +120,7 @@ impl Table {
     fn life(&mut self, player: Key) -> &mut Kept {
         let at = &mut self.lives[player.index];
         if at.is_none_or(|life| life.player != player) {
-            *at = Some(Life { player, kept: Kept::Kept([Slot { gun: None, state: State::MAIN }; 2]) });
+            *at = Some(Life { player, kept: Kept::Kept([Slot { gun: None, state: State::MAIN, reload: PairReload::Swap }; 2]) });
         }
         &mut at.as_mut().expect("just set").kept
     }
@@ -131,12 +137,45 @@ impl Table {
         }
     }
 
+    fn next_reload(&self, who: Key, slot: WeaponSlot, gun: Option<DictId>) -> PairReload {
+        if let Some(Life { player, kept: Kept::Kept(slots) }) = self.lives[who.index]
+            && player == who && slots[index(slot)].gun == gun
+        {
+            return slots[index(slot)].reload;
+        }
+        PairReload::Swap
+    }
+
+    fn install(&mut self, who: Key, slot: WeaponSlot, gun: Option<DictId>, reload: PairReload) {
+        if let Kept::Kept(slots) = self.life(who) {
+            let at = &mut slots[index(slot)];
+            if at.gun == gun {
+                at.reload = reload;
+            } else {
+                *at = Slot { gun, state: State::MAIN, reload };
+            }
+        }
+    }
+
+    fn reload(&mut self, holder: &Holder, committed: Option<Seated>) -> PairReload {
+        let Kept::Kept(slots) = self.life(holder.player) else { return PairReload::Swap };
+        let slot = &mut slots[index(holder.slot)];
+        if slot.gun != holder.gun {
+            *slot = Slot { gun: holder.gun, state: State::MAIN, reload: PairReload::Swap };
+        }
+        if let Some(seated) = committed {
+            slot.reload = seated.next(slot.reload);
+        }
+        slot.reload
+    }
+
     /// `event` for the weapon `holder` names.
     fn step(&mut self, holder: &Holder, event: Event) {
         let sights = self.sights(holder.weapon);
         let state = self.state(holder);
+        let reload = self.reload(holder, None);
         if let Kept::Kept(slots) = self.life(holder.player) {
-            slots[index(holder.slot)] = Slot { gun: holder.gun, state: state.step(sights, event) };
+            slots[index(holder.slot)] = Slot { gun: holder.gun, state: state.step(sights, event), reload };
         }
     }
 
@@ -148,7 +187,8 @@ impl Table {
             let kept = slots[index(slot)];
             if kept.gun == guns[index(slot)] { kept.state } else { State::MAIN }
         };
-        Some(Record::new(state(WeaponSlot::First), state(WeaponSlot::Second)))
+        let reload = [0, 1].map(|i| if slots[i].gun == guns[i] { slots[i].reload } else { PairReload::Swap });
+        Some(Record::new(state(WeaponSlot::First), state(WeaponSlot::Second)).with_reload(reload))
     }
 
     /// `player`'s state was loaded, its slots holding `guns`, with `record`
@@ -156,7 +196,7 @@ impl Table {
     fn load(&mut self, player: Key, guns: [Option<DictId>; 2], record: Option<Record>) {
         let kept = match record {
             Some(record) => Kept::Kept([WeaponSlot::First, WeaponSlot::Second]
-                .map(|slot| Slot { gun: guns[index(slot)], state: record.get(slot) })),
+                .map(|slot| Slot { gun: guns[index(slot)], state: record.get(slot), reload: record.reload(slot) })),
             None => Kept::Unkept,
         };
         self.lives[player.index] = Some(Life { player, kept });
@@ -168,6 +208,134 @@ impl Table {
 }
 
 static SIGHTS: Lock<Table> = Lock::new(Table::NEW);
+
+pub(crate) fn paired(thread: &Thread, weapon: WeaponId) -> bool {
+    SIGHTS.with(thread, |table| table.paired.contains(&Some(weapon)))
+}
+
+pub(crate) fn reload(thread: &Thread, holder: &Holder, committed: Option<Seated>) -> PairReload {
+    SIGHTS.with(thread, |table| table.reload(holder, committed))
+}
+
+/// Read without creating or changing a life, including on the draw thread.
+pub(crate) fn orientation(thread: &Thread, holder: &Holder) -> PairReload {
+    SIGHTS.with(thread, |table| table.next_reload(holder.player, holder.slot, holder.gun))
+}
+
+pub(crate) fn dropped(thread: &Thread, player: &crate::vostok::world::Player<'_>, slot: WeaponSlot) -> PairReload {
+    let Some(who) = player.carry_key() else { return PairReload::Swap };
+    let gun = game::installed(player, slot);
+    SIGHTS.with(thread, |table| table.next_reload(who, slot, gun))
+}
+
+pub(crate) fn picked(thread: &Thread, player: &crate::vostok::world::Player<'_>, slot: WeaponSlot, reload: PairReload) {
+    let Some(who) = player.carry_key() else { return };
+    let gun = game::installed(player, slot);
+    SIGHTS.with(thread, |table| table.install(who, slot, gun, reload));
+}
+
+/// The animation stores the original side. The slot stores the live one.
+/// When the last spare is partial it is the entire reserve stack. Exchange
+/// it intact, even if both magazines together would fit into one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PairLoad {
+    AlreadySeated,
+    Exchange { seated: Seated, incoming: u8 },
+    TopUp(Seated),
+}
+
+impl PairLoad {
+    pub(crate) fn plan(current: PairReload, clip: PairReload, loaded: u8, capacity: u8, reserve: u16) -> Self {
+        if current.second() != clip.second() {
+            return Self::AlreadySeated;
+        }
+        let seated = match (current.second(), loaded) {
+            (false, 0) => Seated::EmptySwap,
+            (false, _) => Seated::TacticalSwap,
+            (true, 0) if reserve <= u16::from(capacity) => Seated::LastReserve,
+            (true, _) => Seated::NewPair,
+        };
+        if matches!(current, PairReload::Swap | PairReload::Replace)
+            && reserve > 0 && reserve < u16::from(capacity)
+        {
+            Self::Exchange { seated, incoming: reserve as u8 }
+        } else {
+            Self::TopUp(seated)
+        }
+    }
+}
+
+/// Which magazine the committed take leaves in the gun.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Seated {
+    TacticalSwap,
+    EmptySwap,
+    NewPair,
+    LastReserve,
+}
+
+impl Seated {
+    /// The end of a clip can repeat its seat with different ammo counts.
+    /// Once the same side is in place neither callback can change it.
+    fn next(self, before: PairReload) -> PairReload {
+        match (before.second(), self) {
+            (false, Self::TacticalSwap) => PairReload::Replace,
+            (false, Self::EmptySwap) => PairReload::ReplaceEmpty,
+            (true, Self::NewPair) => PairReload::Swap,
+            (true, Self::LastReserve) => PairReload::Returned,
+            _ => before,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum PairPose {
+    Dropped,
+    Held { loaded: u8, reserve: u16 },
+    Animated { loaded: u8, reserve: u16 },
+}
+
+/// Bones 8 and 0 have no other vertices in this rig. Copy the animated
+/// magazine matrix into each detail's bind frame and move an empty
+/// detail inside the opaque shell. Only the render command sees this.
+pub(crate) fn pose_pair(bones: &mut [[f32; 16]], turn: PairReload, pose: PairPose) {
+    let [second, _, _, mag, _, _, _, _, first, _] = bones else { return };
+    let spare_loaded = matches!(turn, PairReload::Swap | PairReload::Replace);
+    let (active, spare) = match pose {
+        PairPose::Dropped => (true, spare_loaded),
+        PairPose::Held { loaded, reserve } | PairPose::Animated { loaded, reserve } => {
+            (loaded > 0, reserve > 0 && spare_loaded)
+        }
+    };
+    let (left, right) = if turn.second() {
+        // The item clip supplies its own movement, including the stagger.
+        if !matches!(pose, PairPose::Animated { .. }) {
+            for i in 0..4 {
+                mag[12 + i] += 0.044 * mag[i] + 0.014 * mag[8 + i];
+            }
+        }
+        (spare, active)
+    } else {
+        (active, spare)
+    };
+    // bind[detail] * inverse(bind[magazin]) is a translation. The
+    // asset verifier checks these offsets against the donor skeleton.
+    for (out, visible, y, z) in [(first, left, -0.0065478, 0.0405149), (second, right, 0., 0.1442202)] {
+        *out = *mag;
+        let down = if visible { y } else { y - 0.025 };
+        for i in 0..4 {
+            out[12 + i] += down * mag[4 + i] + z * mag[8 + i];
+        }
+    }
+}
+
+pub fn on_pair_pose(ctx: &mut Context<'_>) -> Flow<crate::vostok::SecondSightsOnPairPoseExit> {
+    if game::submit_second_magazine(ctx) {
+        Flow::Exit(crate::vostok::SecondSightsOnPairPoseExit::Submitted)
+    } else {
+        Flow::Continue
+    }
+}
 
 /// What the view shows of the weapon `holder` names at `now`: `None` for a
 /// weapon with no second sight (vostok's `second_sight::sight`).
@@ -282,16 +450,16 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// weapon_core::weapon_core: whether the weapon has a second sight.
 pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((weapon, sights)) = game::made(ctx) {
+    if let Some((weapon, sights, paired)) = game::made(ctx) {
         let said = SIGHTS.with(ctx.thread(), |table| {
-            let room = table.made(weapon, sights);
+            let room = table.made(weapon, sights, paired);
             let first = !room && !table.full;
             table.full |= !room;
             first
         });
         if said {
             crate::vostok::log::line(&[crate::vostok::log::Piece::Text(
-                "second_sights: no room for another weapon with a second sight; it switches nothing",
+                "second_sights: no room for another configured weapon",
             )]);
         }
     }
@@ -388,7 +556,7 @@ mod tests {
 
     fn table() -> Table {
         let mut table = Table::NEW;
-        assert!(table.made(SIGHTED, Sights::Two) && table.made(PLAIN, Sights::One));
+        assert!(table.made(SIGHTED, Sights::Two, false) && table.made(PLAIN, Sights::One, false));
         table
     }
 
@@ -477,8 +645,8 @@ mod tests {
         // destroyed: an address made anew is nothing of the weapon before it
         table.gone(SIGHTED);
         assert_eq!(table.sights(SIGHTED), Sights::One);
-        assert!(table.made(SIGHTED, Sights::Two));
-        assert!(table.made(SIGHTED, Sights::One));
+        assert!(table.made(SIGHTED, Sights::Two, false));
+        assert!(table.made(SIGHTED, Sights::One, false));
         assert_eq!(table.sights(SIGHTED), Sights::One);
     }
 
@@ -515,14 +683,47 @@ mod tests {
     }
 
     #[test]
+    fn a_pick_inherits_the_drop_even_when_replacing_an_identical_gun() {
+        let mut table = table();
+        let held = holder(PLAIN, WeaponSlot::First, AK, 1);
+        table.install(held.player, held.slot, held.gun, PairReload::Replace);
+        assert_eq!(table.next_reload(held.player, held.slot, held.gun), PairReload::Replace);
+        assert_eq!(table.record(held.player, [held.gun, None]).unwrap().reload(held.slot), PairReload::Replace);
+        table.install(held.player, held.slot, held.gun, PairReload::Swap);
+        assert_eq!(table.next_reload(held.player, held.slot, held.gun), PairReload::Swap);
+    }
+
+    #[test]
+    fn two_magazines_advance_at_the_seat_and_survive_a_world() {
+        let mut table = table();
+        let held = holder(PLAIN, WeaponSlot::First, AK, 1);
+        assert!(table.made(PLAIN, Sights::One, true));
+        assert_eq!(table.reload(&held, None), PairReload::Swap);
+        for _ in 0..2 {
+            assert_eq!(table.reload(&held, Some(Seated::TacticalSwap)), PairReload::Replace);
+        }
+        let guns = [DictId::new(AK), None];
+        let saved = table.record(key(1), guns).unwrap();
+        let mut table = Table::NEW;
+        table.load(key(1), guns, Record::decode(&saved.encode()));
+        table.step(&held, Event::Deactivate);
+        assert_eq!(table.reload(&held, None), PairReload::Replace);
+        let other = holder(PLAIN, WeaponSlot::Second, AK, 1);
+        assert_eq!(table.reload(&other, None), PairReload::Swap);
+        assert_eq!(table.reload(&held, Some(Seated::NewPair)), PairReload::Swap);
+        table.reload(&held, Some(Seated::TacticalSwap));
+        assert_eq!(table.reload(&holder(PLAIN, WeaponSlot::First, AK, 2), None), PairReload::Swap);
+    }
+
+    #[test]
     fn the_weapons_room_is_bounded() {
         let mut table = Table::NEW;
         for n in 0..WEAPONS as u32 {
-            assert!(table.made(WeaponId::numbered(n), Sights::Two));
+            assert!(table.made(WeaponId::numbered(n), Sights::Two, false));
         }
-        assert!(!table.made(WeaponId::numbered(9999), Sights::Two));
-        assert!(table.made(WeaponId::numbered(9999), Sights::One));
+        assert!(!table.made(WeaponId::numbered(9999), Sights::Two, false));
+        assert!(table.made(WeaponId::numbered(9999), Sights::One, false));
         table.gone(WeaponId::numbered(3));
-        assert!(table.made(WeaponId::numbered(9999), Sights::Two));
+        assert!(table.made(WeaponId::numbered(9999), Sights::Two, false));
     }
 }

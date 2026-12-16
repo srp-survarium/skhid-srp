@@ -306,6 +306,7 @@ impl PreviewChange {
 /// entry): the window's weapon's record, which patch 48 builds the lobby's
 /// character from, and the changes it queued, read once.
 pub struct PreviewApply<'t> {
+    frame: raw::PreviewApplyFrame,
     item: raw::ItemRecord,
     changes: [Option<PreviewChange>; MAX_CHANGES],
     _thread: &'t Thread,
@@ -317,7 +318,7 @@ impl<'t> PreviewApply<'t> {
         // ESP, patch 48's scratch record and its state's queue of `count`
         // changes (at most five, 0Ch each), alive for the call on the lobby's
         // thread.
-        let (item, changes) = unsafe {
+        let (frame, item, changes) = unsafe {
             let frame = raw::site::weapon_kit_preview_apply::frame(ctx)?;
             let item = frame.item()?;
             let count = (*frame.count() as usize).min(MAX_CHANGES);
@@ -332,15 +333,35 @@ impl<'t> PreviewApply<'t> {
                     });
                 }
             }
-            (item, changes)
+            (frame, item, changes)
         };
-        Some(PreviewApply { item, changes, _thread: ctx.thread() })
+        Some(PreviewApply { frame, item, changes, _thread: ctx.thread() })
     }
 
     /// The record's upgrade records.
     pub fn records(&self) -> Option<Records> {
         // SAFETY: patch 48's live scratch record.
         unsafe { read(self.item.upgrades()) }
+    }
+
+    pub fn model(&self) -> u16 {
+        // SAFETY: the live scratch item for this invocation.
+        unsafe { *self.item.dict() }
+    }
+
+    pub fn set_model(&mut self, model: u16) {
+        if self.model() == model {
+            return;
+        }
+        // SAFETY: the account dictionary lives throughout this preview.
+        // Only a model resolved by the game's own lookup enters the copy.
+        unsafe {
+            if let Some(dictionary) = self.frame.dictionary()
+                && raw::engine_item_by_id(Some(dictionary), u32::from(model)).is_some()
+            {
+                *self.item.dict() = model;
+            }
+        }
     }
 
     /// The queued changes, oldest first.

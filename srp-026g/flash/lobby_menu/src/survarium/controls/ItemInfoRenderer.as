@@ -99,7 +99,7 @@ package survarium.controls
       private var _detailsText:ItemDetailsView;
       private var _detailsMode:String = "none";
 
-      // A muzzle device's or a grip's card: its stats are bonus lines under the title, and the guns it
+      // An attachment's card: its stats are bonus lines under the title, and the guns it
       // fits (textFieldDescription) a section of their own under them.
       private var _listBelow:Boolean = false;
       
@@ -279,6 +279,20 @@ package survarium.controls
             var properties:PropertiesDescriptor = PropertiesDescriptor.getPropertiesDescriptor("properties");
             for each(var stat:Object in UpgradeWindow.attachmentStats(int(_data.dictId)))
             {
+               if(stat.frames)
+               {
+                  // The paired reload alternates clips. These are elapsed times, never a roll
+                  // to add to the weapon. Each delta compares like with like at base speed.
+                  var delta:int = int(stat.frames) - int(stat.baseFrames);
+                  var duration:String = LocalizationData.format("st_srp_unit_seconds",(stat.frames / 30).toFixed(1));
+                  var difference:String = LocalizationData.format("st_srp_unit_seconds",(delta > 0 ? "+" : "") + (delta / 30).toFixed(1));
+                  defaultModifiers.push({
+                     icon:icons.getIcon(stat.icon),
+                     label:LocalizationData.getName(stat.label) + ": " + duration + " " + Util.styledChar("(" + difference + ")",delta < 0 ? "green" : "red"),
+                     name:LocalizationData.getName("st_srp_paired_hint")
+                  });
+                  continue;
+               }
                if(Boolean(stat.label))
                {
                   // a line with no stat (a flash hider's): its icon and its words
@@ -447,7 +461,7 @@ package survarium.controls
          {
             return null;
          }
-         // a device's or a grip's stats are its bonus lines (sortModifiers), not its description's words
+         // an attachment's stats are its bonus lines (sortModifiers), not its description's words
          if(!ownCamouflage && Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
          {
             hint = item.itemDescription;

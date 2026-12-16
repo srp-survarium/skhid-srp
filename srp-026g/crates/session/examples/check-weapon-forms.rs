@@ -1,0 +1,113 @@
+//! Exercise the lobby's real upgrade and form-switch rules on an in-memory
+//! account. Run with the composed server-game-data.db as the only argument.
+#![forbid(unsafe_code)]
+
+use std::path::PathBuf;
+
+use session::v026g::{Account, KitSlot, items_rules, rules};
+use survarium::v026g::lobby::requests::INVENTORY_SLOT;
+use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::game_data;
+use survarium::v026g::weapon_modules::{Kind, Modules, slot_of};
+
+fn main() {
+    let path = std::env::args_os().nth(1).expect("expected server-game-data.db");
+    game_data::init_from(&PathBuf::from(path)).expect("server game data");
+    let dictionary = Dictionary::shared();
+    let modules = Modules::shared();
+    let donor = survarium::v026g::weapons::weapon(3).unwrap();
+    let scope = (2121, Kind::Scope);
+    assert!(!modules.fits(3).contains(&scope));
+    assert!(!modules.fits(77).contains(&scope));
+    assert_eq!((donor.bullet_damage, donor.aim_time), (0.51, 0.225));
+    for id in (2296..=2299).chain(2301..=2312) {
+        assert!(modules.fits(id).contains(&scope));
+        let w = survarium::v026g::weapons::weapon(id).unwrap();
+        assert_eq!((w.bullet_damage, w.aim_time), (donor.bullet_damage, donor.aim_time));
+        let tune = w.recoil_tuning;
+        let top = tune.growth.top.unwrap();
+        assert_eq!((tune.first_shot_scale, top.per_shot, top.limit), (0.24, 0.30, Some(1.44)));
+        assert_eq!(tune.first_shot_after_ms, 200);
+        assert!(tune.growth.left.is_none() && tune.growth.right.is_none());
+        assert_eq!((w.left_recoil, w.right_recoil), (donor.left_recoil, donor.right_recoil));
+    }
+    assert_eq!(dictionary.body_fits.len(), 33);
+    for fit in &dictionary.body_fits {
+        let start = fit.bare;
+        let end = fit.equipped;
+        let fits = modules.fits(start);
+        assert!(!fits.is_empty());
+        assert_eq!(fits, modules.fits(end));
+        assert_eq!(dictionary.other_form(start), None);
+        assert_eq!(dictionary.other_form(end), None);
+        {
+            let mut account = Account::new("forms");
+            account.generic_money = 100_000;
+            let mut part_id = None;
+            for part in dictionary.body_fits.iter().map(|fit| fit.part) {
+                if account.inventory.iter().any(|item| item.dict_id == part.item) {
+                    continue;
+                }
+                let silver = account.generic_money;
+                let bought = rules::buy(&mut account, part.item, 1, 0, INVENTORY_SLOT, 0, 0).expect("shop purchase");
+                assert_eq!(silver - account.generic_money, 6_000);
+                let id = bought[0].item_id;
+                if part == fit.part {
+                    part_id = Some(id);
+                }
+            }
+            // Some starting models already wear a part. Own it first, since
+            // buying runs sync_kits and strips any unowned configuration.
+            let host = account.add_item(start, 83);
+            assert!(items_rules::switch_form(&mut account, dictionary, host, false).is_err());
+            let part_id = part_id.unwrap();
+            let slot = fit.part.slot as u8;
+            assert!(items_rules::attach_upgrade(&mut account, host, part_id, 3).is_err());
+            let other = account.add_item(3, 83); // the AK-74M is not a host for these parts
+            assert!(items_rules::attach_upgrade(&mut account, other, part_id, slot).is_err());
+            let held = Some(KitSlot { item_id: host, count: 1 });
+            assert!(account.kits.len() >= 2);
+            for kit in account.kits.iter_mut().take(2) {
+                kit.slots[7] = held;
+            }
+            account.sync_kits();
+            let combined = [Kind::Scope, Kind::Muzzle, Kind::Grip]
+                .into_iter()
+                .filter_map(|kind| fits.iter().find(|(_, k)| *k == kind).copied())
+                .collect::<Vec<_>>();
+            for kit in fits.iter().map(std::slice::from_ref).chain([combined.as_slice()]) {
+                let mut parts = Vec::new();
+                for &(id, kind) in kit {
+                    let part = if (id, kind) == scope {
+                        let silver = account.generic_money;
+                        let bought = rules::buy(&mut account, id, 1, 0, INVENTORY_SLOT, 0, 0).expect("STK2 6x purchase");
+                        assert_eq!(silver - account.generic_money, 17_000);
+                        bought[0].item_id
+                    } else {
+                        account.add_item(id, 100)
+                    };
+                    items_rules::attach_upgrade(&mut account, host, part, slot_of(kind)).expect("install");
+                    parts.push(part);
+                }
+                let before = account.item(host).unwrap().clone();
+                assert_eq!(before.upgrades.len(), kit.len());
+                assert_eq!(before.dict_id, start);
+                items_rules::attach_upgrade(&mut account, host, part_id, slot).unwrap();
+                let mut expected = before.clone();
+                expected.dict_id = end;
+                assert_eq!(account.item(host), Some(&expected));
+                assert!(account.kits.iter().take(2).all(|kit| kit.slots[7] == held));
+                items_rules::detach_upgrade(&mut account, host, part_id).unwrap();
+                assert_eq!(account.item(host), Some(&before));
+                for part in parts {
+                    items_rules::detach_upgrade(&mut account, host, part).expect("remove");
+                }
+                assert!(account.item(host).unwrap().upgrades.is_empty());
+            }
+            items_rules::attach_upgrade(&mut account, host, part_id, slot).unwrap();
+            rules::sell(&mut account, part_id, 1).expect("sell the fitted part");
+            assert_eq!(account.item(host).unwrap().dict_id, start);
+            println!("{start} -> {end} -> {start}, {} individual modules and {} together", fits.len(), combined.len());
+        }
+    }
+}

@@ -217,6 +217,8 @@ const fn end(pressed: GameTime) -> GameTime {
     pressed.after(SWITCH_MS)
 }
 
+pub use weapon_pickup::PairReload;
+
 /// The sights of a player's two weapon slots as a world holds them: client
 /// patch 206 appends one to a player's state, after patch 78's carry
 /// snapshot (`base_player::serialize` 0x2DAF60's epilogue).
@@ -226,7 +228,8 @@ const fn end(pressed: GameTime) -> GameTime {
 ///   u8  0 settled on the main sight, 1 on the second,
 ///       2 switching to the second, 3 to the main
 ///   u32 the press's time when switching, else 0
-/// u8  version (1), the record's last byte
+/// u8  version (1 initially, 2 for a second, 3 with an empty spare)
+/// The paired state occupies bits 2..3 of each slot tag.
 /// ```
 ///
 /// The version is last so that a state can be read from its end
@@ -237,6 +240,7 @@ const fn end(pressed: GameTime) -> GameTime {
 pub struct Record {
     first: State,
     second: State,
+    reload: [PairReload; 2],
 }
 
 impl Record {
@@ -245,10 +249,22 @@ impl Record {
     /// Its version, its last byte.
     pub const VERSION: u8 = 1;
     /// Both slots on their main sight.
-    pub const MAIN: Record = Record { first: State::MAIN, second: State::MAIN };
+    pub const MAIN: Record = Record::new(State::MAIN, State::MAIN);
 
     pub const fn new(first: State, second: State) -> Record {
-        Record { first, second }
+        Record { first, second, reload: [PairReload::Swap; 2] }
+    }
+
+    pub const fn with_reload(mut self, reload: [PairReload; 2]) -> Self {
+        self.reload = reload;
+        self
+    }
+
+    pub const fn reload(&self, slot: WeaponSlot) -> PairReload {
+        match slot {
+            WeaponSlot::First => self.reload[0],
+            WeaponSlot::Second => self.reload[1],
+        }
     }
 
     /// The state of the weapon in `slot`.
@@ -268,19 +284,23 @@ impl Record {
                 State::Switching { to: Sight::Second, pressed } => (2, pressed.0),
                 State::Switching { to: Sight::Main, pressed } => (3, pressed.0),
             };
-            out[at] = tag;
+            out[at] = tag | self.reload[at / 5].tag() << 2;
             out[at + 1..at + 5].copy_from_slice(&pressed.to_le_bytes());
         }
-        out[Record::BYTES - 1] = Record::VERSION;
+        out[Record::BYTES - 1] = self.version();
         out
     }
 
+    fn version(&self) -> u8 {
+        Self::VERSION + self.reload[0].version_step().max(self.reload[1].version_step())
+    }
+
     /// The record of `bytes`, `None` for any bytes [`Record::encode`] does
-    /// not make (another version, a tag past 3, a time on a settled sight).
+    /// not make (another version, an unknown tag, a time on a settled sight).
     pub fn decode(bytes: &[u8; Record::BYTES]) -> Option<Record> {
         let state = |at: usize| {
             let pressed = u32::from_le_bytes([bytes[at + 1], bytes[at + 2], bytes[at + 3], bytes[at + 4]]);
-            match (bytes[at], pressed) {
+            match (bytes[at] & 3, pressed) {
                 (0, 0) => Some(State::Settled(Sight::Main)),
                 (1, 0) => Some(State::Settled(Sight::Second)),
                 (2, pressed) => Some(State::Switching { to: Sight::Second, pressed: GameTime(pressed) }),
@@ -288,10 +308,9 @@ impl Record {
                 _ => None,
             }
         };
-        if bytes[Record::BYTES - 1] != Record::VERSION {
-            return None;
-        }
-        Some(Record { first: state(0)?, second: state(5)? })
+        let reload = [PairReload::from_tag(bytes[0] >> 2)?, PairReload::from_tag(bytes[5] >> 2)?];
+        let record = Record::new(state(0)?, state(5)?).with_reload(reload);
+        (bytes[Record::BYTES - 1] == record.version()).then_some(record)
     }
 
     /// `state` split before the record it ends with, `None` when its last
@@ -402,12 +421,31 @@ mod tests {
         assert_eq!(Record::decode(&bytes), Some(record));
         assert_eq!(record.get(WeaponSlot::First), State::Settled(Sight::Second));
         assert_eq!(Record::decode(&Record::MAIN.encode()), Some(Record::MAIN));
-        // another version, a tag past 3, a time on a settled sight (slot 7's second, slot 10's main)
+        // another version, an unknown tag, a time on a settled sight (slot 7's second, slot 10's main)
         for (at, byte) in [(10, 2), (10, 0), (0, 4), (1, 1), (5, 0)] {
             let mut bad = bytes;
             bad[at] = byte;
             assert_eq!(Record::decode(&bad), None, "byte {at} = {byte}");
         }
+    }
+
+    #[test]
+    fn paired_reload_roundtrips_with_a_sight_and_rejects_noncanonical_tags() {
+        let record = Record::new(State::MAIN, press(State::MAIN, T.0))
+            .with_reload([PairReload::Replace, PairReload::Swap]);
+        let mut bytes = record.encode();
+        assert_eq!((bytes[0], bytes[5], bytes[10]), (4, 2, 2));
+        assert_eq!(Record::decode(&bytes), Some(record));
+        bytes[0] = 8;
+        assert_eq!(Record::decode(&bytes), None);
+        bytes[0] = 0;
+        assert_eq!(Record::decode(&bytes), None);
+        let dry = record.with_reload([PairReload::ReplaceEmpty, PairReload::Returned]);
+        bytes = dry.encode();
+        assert_eq!((bytes[0], bytes[5], bytes[10]), (8, 14, 3));
+        assert_eq!(Record::decode(&bytes), Some(dry));
+        bytes[0] |= 16;
+        assert_eq!(Record::decode(&bytes), None);
     }
 
     #[test]

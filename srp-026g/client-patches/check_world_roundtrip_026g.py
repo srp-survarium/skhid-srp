@@ -328,8 +328,12 @@ def walk(body):
 def carry_at(state):
     """Find the carry version before either optional player snapshot extension."""
     def sights(record):
-        tags_ok = all(record[at] < 4 and (record[at] >= 2 or record[at + 1:at + 5] == bytes(4)) for at in (0, 5))
-        return record[-1] == 1 and tags_ok
+        # Each slot packs the paired magazine state above its sight.
+        # Accept the shortest version for those two tags, like Record::decode.
+        tags = [record[at] >> 2 for at in (0, 5)]
+        version = 1 + min(2, max(tags))
+        return (max(tags) < 4 and record[-1] == version and
+                all(record[at] & 2 or record[at + 1:at + 5] == bytes(4) for at in (0, 5)))
 
     ends = [len(state)]
     if state.endswith(b'\x53') and len(state) >= CARRY + 5:
@@ -375,7 +379,10 @@ def with_extensions(body, now, sights, spring, turn):
         state = prefix + state[carry:carry + CARRY]
         if sights:
             first, second = ((1, 0), (2, now - 30)) if place % 2 == 0 else ((3, now - 30), (0, 0))
-            state += struct.pack("<BIBIB", *first, *second, 1)
+            if sights == "empty spare":
+                state += struct.pack("<BIBIB", first[0] | 8, first[1], second[0] | 12, second[1], 3)
+            else:
+                state += struct.pack("<BIBIB", *first, *second, 1)
         if spring:
             state += struct.pack("<fB", 0.1 if place % 2 else 0.0, 0x53)
         out += body[at:start - 2] + struct.pack("<H", len(state)) + state
@@ -391,6 +398,10 @@ def migrate(body, version, size):
         state = bytes(body[start:end])
         if state[2] == V4 != version:
             state = state[:2] + from_v4(state[2:2 + V4_BYTES], place, version, size) + state[2 + V4_BYTES:]
+        elif (version, size) == (8, 29) and state[2] in (9, 10):
+            # Same layout, with live paired drop and pending tags. The
+            # executable has to read and return the exact recorded bytes.
+            pass
         elif state[2] != version:
             sys.exit(f"a world's record of version {state[2]}: the exe writes {version}, from_v4 converts 4 only")
         out += body[at:start - 2] + struct.pack("<H", len(state)) + state
@@ -683,7 +694,7 @@ def main():
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
     variants = [("recorded player tails", [(name, now, body, body) for name, now, body in loaded])]
-    for sights, spring, turn in itertools.product((False, True), (False, True), (False, True, "step", "feet", "settling")):
+    for sights, spring, turn in itertools.product((False, True, "empty spare"), (False, True), (False, True, "step", "feet", "settling")):
         fixtures = [(name, now, with_extensions(body, now, sights, spring, turn),
                      with_extensions(body, now, sights, spring, SAVED_AS.get(turn, turn)))
                     for name, now, body in loaded]

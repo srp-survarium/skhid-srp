@@ -1,6 +1,8 @@
 package survarium.upgrade
 {
+   import fl.transitions.easing.Strong;
    import flash.display.DisplayObject;
+   import flash.display.Sprite;
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
@@ -11,6 +13,8 @@ package survarium.upgrade
    import flash.utils.Dictionary;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.DragSlot;
+   import scaleform.clik.controls.ScrollBar;
+   import scaleform.clik.motion.Tween;
    import scaleform.clik.core.UIComponent;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.DragEvent;
@@ -22,6 +26,7 @@ package survarium.upgrade
    import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
    import survarium.data.AttachmentStats;
+   import survarium.data.PairedReload;
    import survarium.data.ModuleKinds;
    import survarium.data.SecondSights;
    import survarium.data.Guesses;
@@ -97,6 +102,53 @@ package survarium.upgrade
       // The side switch takes the place of the camera hint.
       public var previewHint:PreviewHint = new PreviewHint();
       public var placement:SecondSightPanel;
+
+      // These slots are represented by the equipped model in a profile.
+      public static const PAIR:int = 7;
+      public static const BARREL:int = 8;
+      public static const BIPOD:int = 9;
+      public static const STOCK:int = 10;
+      private static const AK_PARTS:Array = [2682,2683,2685,2686];
+      private static const RPD_BIPOD:int = 2684;
+      public var pairSlot:UpgradeSlot;
+      public var barrelSlot:UpgradeSlot;
+      public var bipodSlot:UpgradeSlot;
+      public var stockSlot:UpgradeSlot;
+
+      public static function moduleFit(dictId:int) : int
+      {
+         return [2296,2297,2298,2299,2301,2302,2303,2304,2305,2306,2307,2308,2309,2310,2311,2312].indexOf(dictId);
+      }
+
+      private static function installed(dictId:int, slot:int) : Boolean
+      {
+         if(dictId == 2300)
+         {
+            return slot == BIPOD;
+         }
+         var fit:int = moduleFit(dictId);
+         return fit >= 0 && (fit & (1 << (slot - PAIR))) != 0;
+      }
+
+      // Reconstruct installed parts from the confirmed model. The same
+      // owned attachment may be shared by multiple weapons, like a grip.
+      private static function fitted(item:Object) : Array
+      {
+         var upgrades:Array = kitUpgrades(item.upgrades as Array,uint(item.secondSightItem));
+         var part:Object = null;
+         for(var slot:int = PAIR; slot <= STOCK; slot++)
+         {
+            if(installed(int(item.dictId),slot))
+            {
+               part = inventoryItemOf(item.dictId == 2300 ? RPD_BIPOD : AK_PARTS[slot - PAIR]);
+               if(part)
+               {
+                  upgrades.push({id:uint(part.itemId),param:slot});
+               }
+            }
+         }
+         return upgrades;
+      }
 
       protected var _slotAgreements:Object = {
          3:[ItemCategory.CAMOUFLAGES],
@@ -176,6 +228,21 @@ package survarium.upgrade
       protected var _pageNext:PageArrow;
 
       protected var _separator:DisplayObject;
+      private var _frameArt:DisplayObject;
+      private var _frameHeight:Number;
+      // The movie draws the footer strip and its top rule separately
+      // from both the window background and the Confirm button.
+      private var _footerYs:Dictionary = new Dictionary();
+      private static const ROWS:int = 4;
+      private var _rowHeight:Number;
+      private var _scroll:ScrollBar;
+      // TileListSmoothR moves the inventory by 20 scrollbar units per row.
+      private static const ROW_STEPS:int = 20;
+      private static const NEXT_SLOT:Number = 11;
+      private var _rowLayer:Sprite = new Sprite();
+      private var _rowMask:Sprite = new Sprite();
+      private var _scrollTween:Tween;
+      private var _attachmentsExtra:Number = 0;
 
       // set while onItemDropped empties the slot an item is moved from: no drop is sent for it
       private var _moving:Boolean = false;
@@ -286,6 +353,14 @@ package survarium.upgrade
       public static function attachmentSlot(dictId:int) : int
       {
          var row:Object = null;
+         if(dictId == RPD_BIPOD)
+         {
+            return BIPOD;
+         }
+         if(AK_PARTS.indexOf(dictId) >= 0)
+         {
+            return PAIR + AK_PARTS.indexOf(dictId);
+         }
          if(dictId >= ItemDictId.SHOP_SCOPE_FIRST && dictId <= ItemDictId.SHOP_SCOPE_LAST)
          {
             return CosmeticSlot.CAMOUFLAGE;
@@ -310,6 +385,10 @@ package survarium.upgrade
       public static function filterCategory(item:Object) : int
       {
          var slot:int = int(item.category) == ItemCategory.SCOPES ? attachmentSlot(int(item.dictId)) : -1;
+         if(slot >= PAIR)
+         {
+            return ItemCategory.OTHER_ATTACHMENTS;
+         }
          return slot == CosmeticSlot.MUZZLE ? ItemCategory.MUZZLE_DEVICES : (slot == CosmeticSlot.GRIP ? ItemCategory.GRIPS : int(item.category));
       }
 
@@ -659,7 +738,7 @@ package survarium.upgrade
          {
             return null;
          }
-         for each(upgrade in kitUpgrades(item.upgrades as Array,uint(item.secondSightItem)))
+         for each(upgrade in fitted(item))
          {
             if(Boolean(upgrade) && int(upgrade.param) == slot)
             {
@@ -677,7 +756,7 @@ package survarium.upgrade
          {
             return SightPlace.LEFT;
          }
-         for each(upgrade in kitUpgrades(item.upgrades as Array,uint(item.secondSightItem)))
+         for each(upgrade in fitted(item))
          {
             if(Boolean(upgrade) && int(upgrade.param) == CosmeticSlot.SECOND_SIGHT)
             {
@@ -697,6 +776,7 @@ package survarium.upgrade
          if(!_stats)
          {
             _stats = new Dictionary();
+            _stats[AK_PARTS[0]] = PairedReload.times;
             for each(row in AttachmentStats.stats)
             {
                if(!_stats[row.dict])
@@ -787,6 +867,24 @@ package survarium.upgrade
       public function setInventory(inventory:InventoryList) : void
       {
          _inventory = inventory;
+         // Instantiate the exact timeline symbol the inventory uses. Each
+         // list has its own track, thumb, wheel handling and scroll range.
+         if(!this._scroll)
+         {
+            var barClass:Class = Object(inventory.scrollBar).constructor as Class;
+            this._scroll = new barClass();
+            this._scroll.name = "attachmentScroll";
+            this._scroll.visible = false;
+            this._scroll.tabEnabled = false;
+            this._scroll.trackMode = inventory.scrollBar.trackMode;
+            this._scroll.minThumbSize = inventory.scrollBar.minThumbSize;
+            this._scroll.addEventListener(Event.SCROLL,this.onAttachmentScroll);
+            this.container.addChild(this._scroll);
+            // Capture before the bar's own wheel handler can also advance it.
+            this.container.addEventListener(MouseEvent.MOUSE_WHEEL,this.wheelAttachments,true);
+            this._scroll.addEventListener(MouseEvent.MOUSE_DOWN,this.interruptScroll,true);
+            this._scroll.addEventListener(Event.COMPLETE,this.snapScroll);
+         }
          btnCancel = this.container.btnCancel;
          btnAccept = this.btnCancel;
          this.btnAccept.addEventListener(ButtonEvent.CLICK,this.acceptChanges);
@@ -829,6 +927,12 @@ package survarium.upgrade
       // window's own choice (the attachments when the weapon takes any)
       public function setData(itemData:ItemData, resetSlots:Boolean = true, page:int = -1) : void
       {
+         this.sizePane(0);
+         this.finishScroll();
+         this._rowLayer.mask = null;
+         this._rowMask.graphics.clear();
+         this._scroll.visible = false;
+         if(resetSlots) this._scroll.position = 0;
          this._data = itemData;
          this._openOn = page;
          this._hasChanges = false;
@@ -872,6 +976,7 @@ package survarium.upgrade
             this.decalSlot1.visible = this._data.decalAvailable > 1;
             this.decalSlot2.visible = this._data.decalAvailable > 2;
             this.camoSlot.visible = this._data.camoAvailable > 0;
+            this.pairSlot.visible = this.barrelSlot.visible = this.bipodSlot.visible = this.stockSlot.visible = false;
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
             this.showPlacement();
             if(resetSlots)
@@ -913,6 +1018,10 @@ package survarium.upgrade
                this.muzzleSlot.label = LocalizationData.getName("st_srp_muzzle_slot");
                this.gripSlot.label = LocalizationData.getName("st_srp_grip_slot");
                this.secondSightSlot.label = LocalizationData.getName("st_srp_second_sight");
+               this.pairSlot.label = LocalizationData.getName("st_srp_paired_mag");
+               this.barrelSlot.label = LocalizationData.getName("st_srp_long_barrel");
+               this.stockSlot.label = LocalizationData.getName("st_srp_ak74_stock");
+               this.bipodSlot.label = LocalizationData.getName(moduleFit(hostDictId) >= 0 ? "st_srp_ak74_legs" : "st_srp_rpd_legs");
                this.decalSlot2.label = LocalizationData.getName("camo_slot");
                this.decalSlot2.contentCanvas.scaleX = this.decalSlot2.contentCanvas.scaleY = 1;
             }
@@ -928,13 +1037,13 @@ package survarium.upgrade
                this.onLocal(null);
                this.infoContainer.y = MainScene.stageHeight - this.infoContainer.height - 100;
             }
-            if(resetSlots || this._data.upgrades.length == 0)
+            if(resetSlots || hostDictId < 0 && this._data.upgrades.length == 0)
             {
                this.cleanSlots();
             }
             if(Boolean(this._data.upgrades) && resetSlots)
             {
-               upgrades = hostDictId >= 0 ? kitUpgrades(this._data.upgrades,this._data.secondSightItem) : this._data.upgrades;
+               upgrades = hostDictId >= 0 ? fitted(this._data) : this._data.upgrades;
                upgradeCount = int(upgrades.length);
                i = 0;
                while(i < upgradeCount)
@@ -983,6 +1092,7 @@ package survarium.upgrade
          else
          {
             this.decalSlot2.visible = this.decalSlot1.visible = this.decalSlot.visible = this.camoSlot.visible = false;
+            this.pairSlot.visible = this.barrelSlot.visible = this.bipodSlot.visible = this.stockSlot.visible = false;
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
             this.decalSlot2.data = this.decalSlot1.data = this.decalSlot.data = this.camoSlot.data = null;
             this.muzzleSlot.data = this.gripSlot.data = this.secondSightSlot.data = null;
@@ -999,6 +1109,11 @@ package survarium.upgrade
          {
             return;
          }
+         if(hostDictId != item.dictId)
+         {
+            this.setData(item,false);
+            return;
+         }
          this._data = item;
          this.keepHeldAttachments();
          this.previewReticles();
@@ -1012,7 +1127,7 @@ package survarium.upgrade
          var slot:UpgradeSlot = null;
          var upgrade:Object = null;
          var held:uint = 0;
-         var upgrades:Array = kitUpgrades(this._data.upgrades,this._data.secondSightItem);
+         var upgrades:Array = fitted(this._data);
          for each(slot in this.weaponAttachmentSlots())
          {
             if(slot in this._buying)
@@ -1052,7 +1167,108 @@ package survarium.upgrade
       // (both optics), the muzzle device, the grip.
       protected function weaponAttachmentSlots() : Array
       {
-         return [this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot];
+         return [this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot,this.pairSlot,this.barrelSlot,this.bipodSlot,this.stockSlot];
+      }
+
+      // Preserve the movie's full-size circles and text. Only the background
+      // and footer grow. The Appearance and armour pages use the stock frame.
+      private function sizePane(extra:Number) : void
+      {
+         if(!this._frameArt)
+         {
+            return;
+         }
+         this._frameArt.height = this._frameHeight + extra;
+         for(var part:Object in this._footerYs)
+         {
+            part.y = this._footerYs[part] + extra;
+         }
+         var top:Number = parent["inventory_list"].y + 40;
+         if(extra > 0 && MainScene.stageHeight > 0)
+         {
+            top = Math.max(4,Math.min(top,MainScene.stageHeight - this._frameArt.height - 4));
+         }
+         this.container.y = top - y;
+      }
+
+      private function wheelAttachments(event:MouseEvent) : void
+      {
+         if(!this._scroll.visible || event.delta == 0) return;
+         event.stopPropagation();
+         // Fast successive ticks accumulate from the requested row, even
+         // while the first tick is still moving the list.
+         var from:Number = this._scrollTween ? this._scrollTween.props.position : this._scroll.position;
+         this.scrollToRow(Math.round(from / ROW_STEPS) + (event.delta < 0 ? 1 : -1));
+      }
+
+      private function interruptScroll(event:MouseEvent = null) : void
+      {
+         if(!this._scrollTween) return;
+         this._scrollTween.paused = true;
+         this._scrollTween = null;
+      }
+
+      private function finishScroll() : void
+      {
+         if(!this._scrollTween) return;
+         var target:Number = this._scrollTween.props.position;
+         this.interruptScroll();
+         this._scroll.position = target;
+      }
+
+      private function snapScroll(event:Event) : void
+      {
+         if(this._scroll.visible) this.scrollToRow(Math.round(this._scroll.position / ROW_STEPS));
+      }
+
+      private function scrollToRow(row:int) : void
+      {
+         var target:int = Math.max(0,Math.min(row,this._attachmentSlots.length - ROWS)) * ROW_STEPS;
+         if(this._scrollTween && this._scrollTween.props.position == target) return;
+         this.interruptScroll();
+         if(target == this._scroll.position) return;
+         this._scrollTween = new Tween(500,this._scroll,{position:target},{
+            ease:Strong.easeOut,onComplete:this.scrollDone
+         });
+      }
+
+      private function scrollDone(tween:Tween) : void
+      {
+         this._scrollTween = null;
+      }
+
+      private function onAttachmentScroll(event:Event) : void
+      {
+         if(this._scroll.visible) this.showAttachmentRows();
+      }
+
+      // Offscreen slots keep their data and still participate in fitting,
+      // purchases and reticle edits. The scrollbar owns the first row.
+      private function showAttachmentRows() : void
+      {
+         if(this.cardSlot) this.onItemOut(null);
+         var top:Array = this._slotPlaces[this.decalSlot1];
+         for(var i:int = 0; i < this._attachmentSlots.length; i++)
+         {
+            var slot:UpgradeSlot = this._attachmentSlots[i];
+            var row:Number = i - this._scroll.position / ROW_STEPS;
+            slot.visible = row > -1 && row < ROWS + (this._scroll.visible ? (ATTACHMENTS_MIN_GAP + NEXT_SLOT) / this._rowHeight : 0);
+            if(slot.visible)
+            {
+               this.placeSlot(slot,[top[0],top[1] + row * this._rowHeight,top[2],top[3]]);
+            }
+         }
+      }
+
+      private function revealAttachment(slot:UpgradeSlot) : void
+      {
+         if(!this._scroll.visible) return;
+         var i:int = this._attachmentSlots.indexOf(slot);
+         if(i < 0) return;
+         this.finishScroll();
+         var first:Number = this._scroll.position / ROW_STEPS;
+         if(i < first) this._scroll.position = i * ROW_STEPS;
+         else if(i + 1 > first + ROWS) this._scroll.position = (i - ROWS + 1) * ROW_STEPS;
       }
 
       // Attachment geometry depends only on the slots available on this page. Fitting or selecting
@@ -1061,14 +1277,6 @@ package survarium.upgrade
       {
          var i:uint = 0;
          var slot:UpgradeSlot = null;
-         var top:Array = null;
-         var step:Number = 0;
-         var y:Number = 0;
-         var foot:Number = LABEL_BOTTOM - SQUARE_TOP;
-         var middle:Number = SQUARE_LEFT + SQUARE_SIZE / 2;
-         var gap:Number = 0;
-         var scale:Number = 1;
-         var count:int = 0;
          if(!this._slotPlaces)
          {
             this._slotPlaces = new Dictionary();
@@ -1082,29 +1290,25 @@ package survarium.upgrade
          this.placeSlot(this.decalSlot,this._slotPlaces[this.decalSlot1]);
          this.placeSlot(this.decalSlot1,this._slotPlaces[this.decalSlot]);
          this.placeSlot(this.decalSlot2,this._slotPlaces[this.camoSlot]);
-         top = this._slotPlaces[this.decalSlot1];
-         step = this._slotPlaces[this.decalSlot][1] - top[1];
-         if(this._attachmentSlots.length == 0)
+         var top:Array = this._slotPlaces[this.decalSlot1];
+         var foot:Number = LABEL_BOTTOM - SQUARE_TOP;
+         var gap:Number = this._attachmentSlots.length > 3 ? ATTACHMENTS_MIN_GAP : this._slotPlaces[this.decalSlot][1] - top[1] - foot;
+         this._rowHeight = foot + gap;
+         var rows:int = Math.min(ROWS,this._attachmentSlots.length);
+         var last:int = this._attachmentSlots.length - rows;
+         var clipHeight:Number = rows * this._rowHeight + (last > 0 ? NEXT_SLOT : -gap);
+         this._attachmentsExtra = Math.max(0,top[1] + SQUARE_TOP + clipHeight - ATTACHMENTS_BOTTOM);
+         this._scroll.setScrollProperties(ROWS * ROW_STEPS,0,last * ROW_STEPS,ROW_STEPS);
+         this._scroll.position = Math.min(this._scroll.position,last * ROW_STEPS);
+         if(last > 0)
          {
-            return;
-         }
-         count = this._attachmentSlots.length;
-         gap = step - foot;
-         // too many for armour's spacing: the least gap, and the slots smaller if even that is too much,
-         // on the same middle line, the top square where it was
-         if(top[1] + SQUARE_TOP + count * foot + (count - 1) * gap > ATTACHMENTS_BOTTOM)
-         {
-            gap = ATTACHMENTS_MIN_GAP;
-            scale = Math.min(1,(ATTACHMENTS_BOTTOM - top[1] - SQUARE_TOP - (count - 1) * gap) / (count * foot));
-         }
-         y = top[1] + SQUARE_TOP;
-         i = 0;
-         while(i < count)
-         {
-            slot = this._attachmentSlots[i];
-            this.placeSlot(slot,[top[0] + middle - middle * scale,y - SQUARE_TOP * scale,top[2] * scale,top[3] * scale]);
-            y += foot * scale + gap;
-            i++;
+            this._scroll.x = 183 - this._inventory.scrollBar.width;
+            this._scroll.y = top[1] + SQUARE_TOP;
+            this._scroll.setSize(this._inventory.scrollBar.width,clipHeight);
+            this._rowMask.graphics.beginFill(0);
+            this._rowMask.graphics.drawRect(0,this._scroll.y,this._scroll.x,clipHeight);
+            this._rowMask.graphics.endFill();
+            this._rowLayer.mask = this._rowMask;
          }
       }
 
@@ -1128,7 +1332,7 @@ package survarium.upgrade
 
       private function fittedAttachment(slot:UpgradeSlot) : ItemData
       {
-         if(!this._data || hostDictId < 0 || this._page != PAGE_ATTACHMENTS || !slot.visible || !slot.data)
+         if(!this._data || hostDictId < 0 || this._page != PAGE_ATTACHMENTS || this._attachmentSlots.indexOf(slot) < 0 || !slot.data)
          {
             return null;
          }
@@ -1202,15 +1406,19 @@ package survarium.upgrade
          var attachments:Boolean = page == PAGE_ATTACHMENTS;
          var slot:UpgradeSlot = null;
          var hasAttachments:Boolean = this._attachmentSlots.length > 0;
+         this.finishScroll();
          this._page = page;
+         this.sizePane(attachments ? this._attachmentsExtra : 0);
          if(selectFilter)
          {
             this._chosenSlot = null;
          }
          for each(slot in this.weaponAttachmentSlots())
          {
-            slot.visible = attachments && this._attachmentSlots.indexOf(slot) != -1;
+            slot.visible = false;
          }
+         this._scroll.visible = attachments && this._attachmentSlots.length > ROWS;
+         if(attachments) this.showAttachmentRows();
          this.showPlacement();
          this.decalSlot.visible = !attachments && this.weaponDecals() > 0;
          this.decalSlot1.visible = !attachments && this.weaponDecals() > 1;
@@ -1222,7 +1430,7 @@ package survarium.upgrade
          this.showTitle(LocalizationData.getName(attachments ? "scope_window_title" : "btn_upgrade_label"),hasAttachments && this._hasAppearance);
          if(selectFilter && Boolean(this._inventory))
          {
-            this._inventory.selectCategory(attachments ? [ItemCategory.SCOPES,ItemCategory.MUZZLE_DEVICES,ItemCategory.GRIPS] : [ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
+            this._inventory.selectCategory(attachments ? [ItemCategory.SCOPES,ItemCategory.MUZZLE_DEVICES,ItemCategory.GRIPS,ItemCategory.OTHER_ATTACHMENTS] : [ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
          }
       }
 
@@ -1315,6 +1523,19 @@ package survarium.upgrade
       {
          trace("UW::selectAgeements",category,dictId,this._slots);
          var i:int = 0;
+         if(this._scroll.visible)
+         {
+            var target:UpgradeSlot = null;
+            for each(var slot:UpgradeSlot in this._attachmentSlots)
+            {
+               if(this.takes(slot,category,dictId))
+               {
+                  target = slot;
+                  if(slot.visible) break;
+               }
+            }
+            if(target) this.revealAttachment(target);
+         }
          while(i < this._slots.length)
          {
             this._slots[i].highlighted = this.takes(this._slots[i],category,dictId);
@@ -1327,7 +1548,7 @@ package survarium.upgrade
       // the slots' categories (_slotAgreements, the game's restrictions added).
       protected function takes(slot:UpgradeSlot, category:int, dictId:int) : Boolean
       {
-         if(!slot.visible || !slot.enabled)
+         if(!slot.enabled || (this._scroll.visible ? this._attachmentSlots.indexOf(slot) < 0 : !slot.visible))
          {
             return false;
          }
@@ -1393,6 +1614,7 @@ package survarium.upgrade
       
       public function closePopup() : void
       {
+         this.finishScroll();
          trace("closeUpgadePopup",this.decalControl.visible,visible);
          hostDictId = -1;
          this._chosenSlot = null;
@@ -1455,6 +1677,10 @@ package survarium.upgrade
          this.muzzleSlot = this.addAttachmentSlot(CosmeticSlot.MUZZLE);
          this.gripSlot = this.addAttachmentSlot(CosmeticSlot.GRIP);
          this.secondSightSlot = this.addAttachmentSlot(CosmeticSlot.SECOND_SIGHT);
+         this.pairSlot = this.addAttachmentSlot(PAIR);
+         this.barrelSlot = this.addAttachmentSlot(BARREL);
+         this.bipodSlot = this.addAttachmentSlot(BIPOD);
+         this.stockSlot = this.addAttachmentSlot(STOCK);
          this.placement = new SecondSightPanel();
          for each(var sideButton:SightButton in this.placement.sideButtons)
          {
@@ -1479,19 +1705,38 @@ package survarium.upgrade
          this.decalSlot.setTransitionSize(95,105);
          this.decalSlot1.setTransitionSize(95,105);
          this.decalSlot2.setTransitionSize(95,105);
-         this._slots.push(this.decalSlot,this.decalSlot1,this.decalSlot2,this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot);
+         this._slots.push(this.decalSlot,this.decalSlot1,this.decalSlot2,this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot,this.pairSlot,this.barrelSlot,this.bipodSlot,this.stockSlot);
          this._pagePrev = this.addPageArrow(PAGE_PREV_X,false);
          this._pageNext = this.addPageArrow(PAGE_NEXT_X,true);
+         this._footerYs[this.btnCancel] = this.btnCancel.y;
          var child:int = 0;
          var shape:DisplayObject;
          while(child < this.container.numChildren)
          {
             shape = this.container.getChildAt(child);
+            if(!(shape is UIComponent) && shape.height >= ATTACHMENTS_BOTTOM && (!this._frameArt || shape.height > this._frameArt.height))
+            {
+               this._frameArt = shape;
+               this._frameHeight = shape.height;
+            }
+            if(!(shape is UIComponent) && shape.y >= ATTACHMENTS_BOTTOM)
+            {
+               this._footerYs[shape] = shape.y;
+            }
             if(!(shape is UIComponent) && Math.abs(shape.y - SEPARATOR_Y) < 0.5 && shape.height < SEPARATOR_MAX_HEIGHT)
             {
                this._separator = shape;
             }
             child++;
+         }
+         // Keep slot coordinates in the original window space. Only this
+         // group is clipped, leaving the title, thumb and footer untouched.
+         this._rowLayer.mouseEnabled = this._rowMask.mouseEnabled = false;
+         this.container.addChild(this._rowLayer);
+         this.container.addChild(this._rowMask);
+         for each(var attachment:UpgradeSlot in this.weaponAttachmentSlots())
+         {
+            this._rowLayer.addChild(attachment);
          }
          addEventListener(MouseEvent.CLICK,this.onMouseItemClick);
          var i:uint = 0;
@@ -1573,13 +1818,17 @@ package survarium.upgrade
       // The Upgrades filter of a weapon's attachment slot (ShopFilters), -1 for any other slot.
       private function attachmentFilter(slot:UpgradeSlot) : int
       {
+         if(slot.index >= PAIR)
+         {
+            return ItemCategory.OTHER_ATTACHMENTS;
+         }
          return slot == this.camoSlot || slot == this.secondSightSlot ? ItemCategory.SCOPES : (slot == this.muzzleSlot ? ItemCategory.MUZZLE_DEVICES : (slot == this.gripSlot ? ItemCategory.GRIPS : -1));
       }
       
       // What goes in a weapon's slot: its camouflage, its scope or a decal.
       protected function weaponSlotCategory(slot:UpgradeSlot) : int
       {
-         return slot == this.decalSlot2 ? ItemCategory.CAMOUFLAGES : (slot == this.camoSlot || slot == this.secondSightSlot || slot == this.muzzleSlot || slot == this.gripSlot ? ItemCategory.SCOPES : ItemCategory.DECALS);
+         return slot == this.decalSlot2 ? ItemCategory.CAMOUFLAGES : (slot == this.camoSlot || slot == this.secondSightSlot || slot == this.muzzleSlot || slot == this.gripSlot || slot.index >= PAIR ? ItemCategory.SCOPES : ItemCategory.DECALS);
       }
 
       // A slot the movie's window does not place: the scope slot's own (SrvModifierRendererSk), hidden
@@ -1587,7 +1836,7 @@ package survarium.upgrade
       protected function addAttachmentSlot(index:int) : UpgradeSlot
       {
          var slot:UpgradeSlot = new SrvModifierRendererSk();
-         slot.name = index == CosmeticSlot.MUZZLE ? "muzzleSlot" : (index == CosmeticSlot.GRIP ? "gripSlot" : "secondSightSlot");
+         slot.name = index >= PAIR ? "partSlot" + index : index == CosmeticSlot.MUZZLE ? "muzzleSlot" : (index == CosmeticSlot.GRIP ? "gripSlot" : "secondSightSlot");
          slot.index = index;
          slot.x = this.camoSlot.x;
          slot.y = this.camoSlot.y;
@@ -1723,6 +1972,10 @@ package survarium.upgrade
          this.muzzleSlot.label = LocalizationData.getName("st_srp_muzzle_slot");
          this.gripSlot.label = LocalizationData.getName("st_srp_grip_slot");
          this.secondSightSlot.label = LocalizationData.getName("st_srp_second_sight");
+         this.pairSlot.label = LocalizationData.getName("st_srp_paired_mag");
+         this.barrelSlot.label = LocalizationData.getName("st_srp_long_barrel");
+         this.stockSlot.label = LocalizationData.getName("st_srp_ak74_stock");
+         this.bipodSlot.label = LocalizationData.getName(moduleFit(hostDictId) >= 0 ? "st_srp_ak74_legs" : "st_srp_rpd_legs");
          if(this._data && hostDictId >= 0)
          {
             this.showPlacement();
@@ -1894,6 +2147,7 @@ package survarium.upgrade
          {
             return;
          }
+         this.revealAttachment(slot);
          // a second sight put in the empty slot goes on the left (the server's), one in its place keeps
          // the side
          if(slot == this.secondSightSlot && !slot.data)

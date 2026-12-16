@@ -1,4 +1,7 @@
-# An item's two forms in the lobby: the Keeper's visor, the RPD's bipod
+# An item's two forms in the lobby
+
+The [AK-74 parts and RPD bipod](weapons-stk2.md) use the attachment shop.
+The right-click switch remains available for the Keeper helmet.
 
 The owner's rules (2026-12-02) for the "Keeper" helmet (`edge_helmet_5`, 202) and its closed form
 (`edge_helmet_5_closed`, 1820, the resource-porter pack `keeper-closed`).
@@ -34,11 +37,11 @@ The owner's rules (2026-12-02) for the "Keeper" helmet (`edge_helmet_5`, 202) an
 
 ## The RPD's bipod
 
-The owner, 2026-12-14: the RPD with the bipod it had in the early builds, switched as the Keeper's
-visor, cosmetic. The RPD (`rpd`, 77) has a second form, `rpd_bipod` (2300): the same gun with 0.23h's
-bipod. Right-click on it offers to attach or remove the bipod; everything above holds (the same item,
-its condition, rolls, fitted scope, muzzle device, grip, camouflage, decals and name, its places in
-the kits; the lobby only; not sold; selling either pays the RPD's price).
+The RPD (`rpd`, 77) has a second model, `rpd_bipod` (2300), with 0.23h's
+bipod. The player buys the bipod (2684) in the attachment shop and fits
+it in the upgrade window. This replaces the original free lobby switch.
+The same item keeps its condition, rolls, other attachments and kit slots.
+Selling either build pays the RPD's price.
 
 - **The bipod.** 0.23h is the first build with an RPD (0.21d has none); its mesh has the bipod,
   unfolded, on the rig's two leg bones (`bn_nozhka01`, `bn_nozhka02`) under the gas block. 0.26g
