@@ -19,9 +19,6 @@ use crate::v026g::bots::know::{Advancer, Seen};
 use crate::v026g::bots::unit_answers::AnswerTuning;
 
 super::num::numbers! { Contest {
-    /// [bench switch, design 5.3] 1: the team answers attacks on its units; 0: it does not (R6's baseline, the bench's
-    /// OFF arm). The bench decides; the switch goes.
-    CONTEST = 1.0,
     /// The chance a team answers an attack on one of its units: one draw an attack (fitted to the humans' table).
     ANSWER_CHANCE = 0.55,
     /// A bot notices an attack this long after the HUD first shows it, at least, s.
@@ -60,14 +57,14 @@ pub(super) const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-/// What the team's answers (`unit_answers.rs`) read of this play's tuning; none with `contest` off.
-pub(crate) fn answer_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> Option<AnswerTuning> {
+/// What the team's answers (`unit_answers.rs`) read of this play's tuning.
+pub(crate) fn answer_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> AnswerTuning {
     let ms = |s: f32| (s.max(0.0) * 1000.0) as u32;
-    (tuning.number(n::CONTEST) >= 0.5).then(|| AnswerTuning {
+    AnswerTuning {
         chance: tuning.number(n::ANSWER_CHANCE),
         notice_ms: (ms(tuning.number(n::NOTICE_MIN_S)), ms(tuning.number(n::NOTICE_MAX_S))),
         answerers: tuning.number(n::ANSWERERS).max(0.0) as usize,
-    })
+    }
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
@@ -236,8 +233,7 @@ mod tests {
         s.candidates(0).iter().filter(|c| c.kind == PlayKind::Contest).map(|c| c.target).collect()
     }
 
-    /// An attack on our unit is a Contest of the bot the team sends, once it has noticed it; none before the team's answers,
-    /// and with `contest` off the commander makes none.
+    /// An attack on our unit is a Contest of the bot the team sends, once it has noticed it; none before the team's answers.
     #[test]
     fn the_team_sends_its_answerer_once_it_notices() {
         let mut s = field();
@@ -246,9 +242,6 @@ mod tests {
         assert!(contests(&s).is_empty(), "not noticed yet");
         s.view.clock += 1_000;
         assert_eq!(contests(&s), [TargetRef::Unit(0)]);
-        assert!(answer_tuning(&s.tuning).is_some());
-        s.number(n::CONTEST, 0.0);
-        assert_eq!(answer_tuning(&s.tuning), None);
     }
 
     /// An answerer watches the unit from a watch spot outside it, crouched, while the timer has time; with less than
