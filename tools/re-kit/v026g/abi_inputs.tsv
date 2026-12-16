@@ -8500,3 +8500,11 @@ va	name	location	role	basis
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+4	the target array, the array's own data (its GFx value's +8; its +20h the AS3 array, 0x798390)	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+8	the element's index	observed
 0x00798340	Scaleform::GFx::AS3ValueObjectInterface::SetElement	entry ESP+12	the element to set (a GFx value)	observed
+0x003b4f40	vostok::animation::skeleton_animation_data::create_in_place	ESI	output buffer, returned at 0x3B50C2 after writing its header and channels	observed
+0x003b4f40	vostok::animation::skeleton_animation_data::create_in_place	entry ESP+4	source spline, with bone count +110h, events +112h, type +113h and tracks +114h (0x3B4F54, 0x3B4FE6, 0x3B50A9)	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	EDI	event count and relative offset in the baked animation (ESI+8 at 0x3B50B0)	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+4	source event records, 16 bytes each at 0x3A86A7	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+8	destination after the polynomial data, 44-byte event records followed by domain values and times	observed
+0x00299930	survarium::empty_hands::animation_expression	ECX	empty_hands object with user +158h, clip list +15Ch and count +160h	observed
+0x00299930	survarium::empty_hands::animation_expression	entry ESP+4	expression result at [ebp+8] (0x299AC8)	observed
+0x00299930	survarium::empty_hands::animation_expression	entry ESP+8	lexeme allocation buffer at [ebp+0Ch] (0x299A2A)	observed

@@ -2865,7 +2865,7 @@ va	status	ref_021d	name
 0x003a80b0	inferred-medium	0x00259b11	vostok::animation::engineAnimEvaluate
 0x003a84a0	inferred-medium	0x0024ca39	vostok::animation::event_channel::create_in_place_internals
 0x003a85c0	inferred-medium	0x0024cab9	vostok::animation::animation_event_channels::get_channel_id
-0x003a8620	inferred-medium	0x0024caf9	vostok::animation::animation_event_channels::create_in_place_internals
+0x003a8620	inferred-high	0x0024caf9	vostok::animation::animation_event_channels::create_in_place_internals
 0x003aaa40	inferred-medium	0x0025a47b	boost::detail::function::functor_manager<boost::_bi::bind_t<void,void (__cdecl*)(vostok::resources::queries_result &,vostok::resources::query_result_for_cook *),boost::_bi::list2<boost::arg<1>,boost::_bi::value<vostok::resources::query_result_for_cook *> > > >::manager
 0x003aaed0	inferred-medium	0x0025a71f	vostok::animation::make_interpolator
 0x003aafc0	inferred-medium	0x0025a7ae	vostok::animation::skeleton_animation_scene_cook::on_animation_loaded
@@ -4221,3 +4221,4 @@ va	status	ref_021d	name
 0x001592e0	inferred-medium		vostok::render::appended_material::set_parameter [descriptive]
 0x00159350	inferred-medium		vostok::render::appended_material::apply_parameters [descriptive]
 0x00159ad0	inferred-medium		vostok::render::appended_material::apply_parameter [descriptive]
+0x00299930	inferred-high		survarium::empty_hands::animation_expression [descriptive]

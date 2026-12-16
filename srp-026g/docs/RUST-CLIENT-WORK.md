@@ -3,6 +3,45 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — Five-minute lobby rest
+
+Implemented on `feat/lobby-rest-stk2` with the standing poses from #4074.
+The [lobby preview](notes/lobby-dress.md#resting-after-five-minutes-patch-282)
+uses a monotonic clock and the local character's equipment changes. The
+ten clips in `lobby-rest-stk2@5` cover an ordinary or low two-handed
+stance, a sidearm and empty hands. A long item follows the backpack.
+A sidearm follows the thigh. This affects no world, packet, simulation
+or release revision.
+
+`tools/check patches-crate` passed 981 tests with 5 ignored and clean
+Clippy. `lobby-dress` passed 114 native assertions in Unicorn, including
+the two preview selectors, preload at 295 s, trigger at 300 s, complete
+resource sets, tracking the playing frame, gear changes, hand targets,
+and unload during a query. `artefact-carry-native` passed after removing
+the lobby model-hiding hook.
+
+Local Wine runs exposed two independent issues. The loader delivers
+baked class 31h resources and an empty-handed player selects outside
+the weapon preview. With the loader fixed, the original 300 s run
+entered the squat at 07:15:38 UTC, looped, then rose on a kit change
+(`srp_patches.2026-12-16_08-10-20.log`). With both selectors and
+the ten-second override, the @4 run logged an empty-handed descent
+at frame 60, a sidearm rise and descent at 84, a two-handed rise and
+descent at 101, then an empty-handed rise and descent at 60
+(`srp_patches.2026-12-16_09-03-35.log`).
+
+For @5, `tools/check lobby-rest` rebuilt all 20 files, checked the
+native hand events and sampled the exported splines. The left wrist
+went 180 mm across the character centre line during the @4 rise.
+The new rise peaks at 7.3 mm at the resting pose. Across the two
+standard long-item switches, the peak frame-to-frame change in wrist
+velocity fell from 51.7 to 18.7 mm per frame at 30 Hz. Tests cover
+both linear and angular acceleration and any second reach over the
+knees. `tools/test-patch` read back all eight changed transitions in
+local patch 108. Wine logged the stow and handoff to the loop at
+frame 100 (`srp_patches.2026-12-16_09-16-55.log`). Visual review of
+the transitions and backpack fit across outfits remains open. No release.
+
 ## 2026-12-16 — Oxygen tank storage by item level
 
 In `feat/equipment-buffs` the existing lobby hook reads the tank's

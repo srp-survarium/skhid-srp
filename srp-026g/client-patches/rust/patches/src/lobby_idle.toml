@@ -4,7 +4,7 @@
 name = "lobby_idle"
 patch = 282
 
-# The lobby's three full-body rest clips, loaded in one query.
+# The lobby's full-body rest clips, loaded in one query.
 [[hook]]
 site = "resources.query_done"
 handler = "on_rest_loaded"
@@ -48,3 +48,12 @@ order = 5
 site = "lobby_dress.frame"
 handler = "on_update"
 order = 0
+
+# Empty hands build their own expression outside the weapon's preview selector.
+[[hook]]
+site = "lobby_idle.empty_pick"
+handler = "on_empty_pick"
+
+[[hook]]
+site = "lobby_idle.empty_taken"
+handler = "on_empty_taken"

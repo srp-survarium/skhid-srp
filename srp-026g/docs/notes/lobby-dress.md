@@ -679,6 +679,63 @@ TT-33 and AK-family weapons say "the old clip goes on in the new player, 518 ms 
 9002) into its interval" and then "the new weapon's own clip picked, blended in over the old one";
 Mosin to PPSh "the clip playing goes on". The game ran to the end of the bench.
 
+## Resting after five minutes (patch 282)
+
+The local character starts a real-time clock when the first player appears.
+A new kit or an item ID change in any of the seven armour or two weapon
+slots resets it. Patch 300 compares the resolved target on both the movie
+and server paths. Repeating the kit, changing a pocket or hovering over
+an item leaves the clock alone. A second copy of the same model counts
+as a change. The clock includes time spent waiting for a replacement
+player. Leaving for a match or unloading ends the idle period.
+
+At 295 seconds the client requests the ten [rest clips](../../scripts/lobby-rest/README.md)
+together as managed skeleton clips. The native loader at 0x3ADAA0
+uses class 31h and the full `resources/animations/single/...` stem.
+The callback receives baked `skeleton_animation_data` (0x3B4F40). Its
+28-byte header has the event count at +8, bone count at +10h, track
+offset at +14h and kind at +18h. Each of the four single-knot events has
+a 44-byte descriptor and five bytes of data. The event offset is relative
+to the event count. Checking the four-byte source header here rejected
+all three valid resources in the first Wine run. The native regression
+uses the observed header layout and sample sizes from the initial
+three clips. It tests a source header separately. The callback keeps one reference per clip only for a
+complete set.
+A missing set leaves normal previews playing. A query outstanding at
+unload returns its references in its callback.
+
+At 300 seconds the displayed player selects again once the whole set is
+ready. Two selectors can supply that player. The weapon preview borrows
+one list entry until the lexeme owns its reference. The selector uses
+the list and the selected resource name to distinguish rifle, heavy and
+sidearm stances. The character with both slots empty uses the separate
+`empty_hands` object that `player::initialize` installs at 0x1F25B9.
+Its vtable 0xA0BA6C points to 0x299930 at +34h. That code chooses a
+managed clip from +15Ch and +160h. The unarmed hook compares the user
+at +158h with the displayed player, lends EDI's chosen slot at 0x299977
+and restores it at 0x2999AB after the reference acquisition at 0x2999A3.
+An unarmed player never reaches the weapon preview's pick hook.
+
+The transition clips are full movements, with 24 extra frames of the
+last pose. The frame hook follows the active clip's interval in the
+player's mixing tree. When the motion finishes, the next selection
+has 0.8 seconds to take over before the outgoing clip would wrap.
+The mixer takes 0.3 seconds. The seated loop repeats until a gear change.
+
+Changing gear during the loop selects the appropriate rise for the new
+kit on both first picks when the gear change replaces the player.
+The rise also starts from the seated pose if the new kit has empty
+hands. A change during entry returns to the ordinary standing preview.
+The prop stays in the scene on the backpack or at the hip. The draw ends
+with the regular lobby's wrist and finger targets. Resetting both wrists
+to the item at the next pick pulled a pistol's free hand across the body.
+
+`SKHID_LOBBY_REST_TEST=on` uses ten seconds locally, preloading at five.
+`SKHID_LOBBY_TIMING=on` reports entry, frame of the handoff, first loop,
+rise and return to the regular preview. `tools/check lobby-rest` checks
+the actual motion data and `tools/check lobby-dress` runs both selectors
+with a simulated performance counter and stand-in clip resources.
+
 ## Not built
 
 - **A mixing tree carried over a swap.** Patch 282 (above) carries the idle clip instead. Read in

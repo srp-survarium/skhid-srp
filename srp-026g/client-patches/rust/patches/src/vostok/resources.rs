@@ -36,6 +36,7 @@ const PARTICLE_CLASS: u32 = 61;
 /// resources/animations/single/... stem (0x24AB47..62), as does single_animation_cook
 /// (0x3ADAE2, 0x3ADB84).
 const ANIMATION_CLASS: u32 = 0x31;
+pub(super) const REST_CLIPS: usize = 10;
 /// A sound collection (sound_collection_cook: its class 102h, 0x5F4A3): a
 /// sound emitter that plays one of its items.
 pub const SOUND_COLLECTION_CLASS: u32 = 258;
@@ -126,8 +127,8 @@ pub enum Arrived {
     Particles(ArrivedParticles),
     /// A model and its particles, each kept for the process.
     Assets(ArrivedAssets),
-    /// All three animations or none. Their references belong to the recipient.
-    Animations(Option<[Animation; 3]>),
+    /// All rest animations or none. Their references belong to the recipient.
+    Animations(Option<[Animation; REST_CLIPS]>),
 }
 
 /// One reference to a managed animation, released with its owner on the game's thread.
@@ -249,12 +250,16 @@ impl<'t> QueryResults<'t> {
                     // SAFETY: the reference just taken is the Emitter's.
                     Emitter::owning(emitter)
                 })),
-                QueryTag::Animations => Arrived::Animations(first.filter(|r| *r.count() == 3).and_then(|r| {
+                QueryTag::Animations => Arrived::Animations(first.filter(|r| *r.count() as usize == REST_CLIPS).and_then(|r| {
                     // The single-animation cook takes the clip from +128h (0x3ADC38)
-                    // and increments its managed count +DCh (0x3ADC57..62). The three
+                    // and increments its managed count +DCh (0x3ADC57..62). All
                     // results are alive for this call. Acquire only a complete set.
                     let loaded = r.loaded();
-                    let clips = [loaded.at(0).managed()?, loaded.at(1).managed()?, loaded.at(2).managed()?];
+                    let clips = [
+                        loaded.at(0).managed()?, loaded.at(1).managed()?, loaded.at(2).managed()?,
+                        loaded.at(3).managed()?, loaded.at(4).managed()?, loaded.at(5).managed()?, loaded.at(6).managed()?,
+                        loaded.at(7).managed()?, loaded.at(8).managed()?, loaded.at(9).managed()?,
+                    ];
                     Some(clips.map(|clip| {
                         AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);
                         Animation(clip)
@@ -412,8 +417,8 @@ pub fn query_particles<const N: usize>(_: &Thread, paths: &[&CStr; N], callback:
     query_set(paths, PARTICLE_CLASS, QueryTag::Particles, callback);
 }
 
-/// The three full-body clips of the lobby rest, in order.
-pub(super) fn query_animations(_: &Thread, paths: &[&CStr; 3], callback: QueryCallback) {
+/// The lobby rest transitions and their common loop, in order.
+pub(super) fn query_animations(_: &Thread, paths: &[&CStr; REST_CLIPS], callback: QueryCallback) {
     query_set(paths, ANIMATION_CLASS, QueryTag::Animations, callback);
 }
 

@@ -14,6 +14,11 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The [lobby preview](notes/lobby-dress.md#resting-after-five-minutes-patch-282)
+  owns its five-minute rest clock and ten managed animation clips. Equipment
+  changes resume normal idles. This local presentation state stays out of
+  matches and recordings. See the [work log](RUST-CLIENT-WORK.md) for coverage.
+
 - The lobby and server apply [Tank Pocket and Tank Depth](notes/technical-skills.md#tank-pocket-and-tank-depth-413-414)
   using the worn tank's item level. The shared Rust calculation preserves learned
   ranks across equipment changes. The kit and world formats are unchanged.

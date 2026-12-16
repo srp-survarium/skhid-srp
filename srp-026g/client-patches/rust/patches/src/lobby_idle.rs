@@ -141,6 +141,7 @@ fn said(ctx: &Context<'_>, what: &[Piece]) {
 
 pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     TIMED.set(ctx.thread(), lobby_inventory::timing_asked(ctx.thread()));
+    rest::start(ctx.thread());
     Flow::Continue
 }
 
@@ -192,7 +193,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// weapon's or the held one; a player in the held clip picks its weapon's own.
 pub fn on_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if rest::pick(ctx) {
+    if rest::pick(ctx, rest::Selector::Weapon) {
         IDLE.set(thread, Idle::Quiet);
         return Flow::Continue;
     }
@@ -248,6 +249,18 @@ pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
             said(ctx, &[Piece::Text("lobby idle: the clip playing picked, from its start (its interval or time not the new lexeme's)")]);
         }
     }
+    Flow::Continue
+}
+
+pub fn on_empty_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if rest::pick(ctx, rest::Selector::Empty) {
+        IDLE.set(ctx.thread(), Idle::Quiet);
+    }
+    Flow::Continue
+}
+
+pub fn on_empty_taken(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    engine::empty_taken(ctx.thread());
     Flow::Continue
 }
 

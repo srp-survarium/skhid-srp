@@ -412,8 +412,7 @@ pub fn on_weapon(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactCarryOnWe
     // A dead body's weapon is drawn natively (its optics update their
     // models): its models go back here before it, unless it died carrying,
     // when they stay out and the native draw is skipped, as while alive.
-    // The local lobby preview uses the same reversible removal while resting.
-    let hide = crate::lobby_idle::rest::hidden(ctx.thread(), &player) || if player.alive() {
+    let hide = if player.alive() {
         machine(&player, ctx).presentation(player.carry_time()).hide_weapon
     } else {
         // Patch 85: a taken drop's gun, and a borrowed gun, are hidden too.

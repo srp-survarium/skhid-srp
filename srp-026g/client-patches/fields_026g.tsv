@@ -2932,3 +2932,4 @@ vostok::render::surface_vector	capacity	0x8	ptr<vostok::render::surface_slot>	pa
 vostok::render::surface_vector	size	0xC	size	{begin, end, capacity}
 vostok::render::model_material_slot	effects	0x0	ptr<vostok::render::material_effects_instance>	the appended material's effects, read on submission (0x25034)
 vostok::render::model_material_slot	size	0x4	size	a material effects pointer
+survarium::empty_hands	user	0x158	ptr<survarium::player>	empty_hands::set_user stores its player here at 0x29990E

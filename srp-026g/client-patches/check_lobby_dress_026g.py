@@ -412,8 +412,9 @@ class Lobby:
         return player
 
 
-REST_IN, REST_IDLE, REST_OUT, STANDING = (0x36000000 + 0x10000 * n for n in range(4))
-REST = (REST_IN, REST_IDLE, REST_OUT)
+REST = tuple(0x36000000 + 0x40000 * n for n in range(10))
+REST_IN, REST_IDLE, REST_OUT, SIDE_IN, SIDE_OUT, EMPTY_IN, EMPTY_OUT, SIDE_IDLE, HEAVY_IN, HEAVY_OUT = REST
+STANDING = 0x36280000
 HELD = GEAR + 0x180000
 HELD_MODELS = (GEAR + 0x190000, GEAR + 0x191000)
 
@@ -426,17 +427,17 @@ class RestLobby(Lobby):
         cpu = self.cpu
         self.ms = 100_000                         # an existing process when the lobby opens
         self.rest_queries = []
-        cpu.mem_map(REST_IN, 0x40000, UC_PROT_ALL)
-        # A full 70-bone clip with a constant cubic for every track. The
-        # callback pins it with the game's own 0x3DD990, then unpins it.
-        channel = struct.pack("<I", 5) + b"".join(struct.pack("<ff", t, 0.) for t in (0., 0., 0., 0., 60.))
-        spline = struct.pack("<HBB", 70, 0, 0) + bytes(70 * 0x48) + channel * (70 * 9)
+        cpu.mem_map(REST_IN, 0x300000, UC_PROT_ALL)
+        # Class 31h yields a baked animation (0x3B4F40), not the file
+        # header. Use the actual sizes and event offsets observed in Wine.
+        # Only the header is read here. pick() supplies the lexeme.
         for resource in (*REST, STANDING):
+            size, offset = {REST_IDLE: (100184, 0x1868C), REST_OUT: (229024, 0x37DD4)}.get(resource, (227844, 0x37938))
             node = resource + 0x100
             word(cpu, resource + 0xDC, 1)
             word(cpu, resource + 0xD4, node)
-            word(cpu, resource + 0x5C, len(spline))
-            cpu.mem_write(node + 0x34, spline)
+            word(cpu, resource + 0x5C, size)
+            cpu.mem_write(node + 0x34, struct.pack("<7I", 28, 70, 4, offset, 70, 0x13CC, 0))
         self.actor = self.first({0: HELMET_A, 7: GUN})
         cpu.mem_write(self.actor + 0x33C, b"\1")
         word(cpu, self.actor + 0x128, HELD)
@@ -489,7 +490,21 @@ class RestLobby(Lobby):
         self.cpu.mem_write(site, b"\0")
         return value
 
-    def pick(self, other=None):
+    def playing(self, clip, frame):
+        """One item clip followed by the character's preview in the actual mixing tree."""
+        cpu = self.cpu
+        states = TREE + 0xA00
+        word(cpu, TREE + 0x10, states)
+        word(cpu, TREE + 0x20, 2)
+        for i, resource in enumerate((STANDING, clip)):
+            state, node, interval = states + 0xB0 * i, TREE + 0xC00 + 0x80 * i, TREE + 0xD00 + 0x40 * i
+            word(cpu, state + 0xA8, node)
+            word(cpu, state + 0x5C, 1)
+            cpu.mem_write(state + 0x64, struct.pack("<f", (frame + .01) / 30 if i else 5.0))
+            word(cpu, node + 0x18, interval)
+            word(cpu, interval + 0x14, resource)
+
+    def pick(self, other=None, count=9):
         """A pick of slot 1, through the game's own exchange of the reference at +38h.
         Supply the resulting lexeme's first interval, then run the start hook."""
         cpu = self.cpu
@@ -498,7 +513,7 @@ class RestLobby(Lobby):
         word(cpu, state + 0x18, selector)
         word(cpu, selector + 0x44, other or self.actor)
         word(cpu, state + 0x30, slots)
-        word(cpu, state + 0x34, 2)
+        word(cpu, state + 0x34, count)
         word(cpu, slots + 4, STANDING)
         self.run(0x296D1E, 0x296D68, ebx=state, eax=1)
         picked = u32(cpu, state + 0x38)
@@ -509,6 +524,17 @@ class RestLobby(Lobby):
         self.run(0x296E29, 0x296E30, ebx=state, edi=parameters)
         assert u32(cpu, slots + 4) == STANDING
         return picked
+
+    def pick_empty(self, other=None):
+        """Unarmed players select outside player_logic_preview_state.
+        Run through the empty_hands slot read and reference acquisition."""
+        cpu = self.cpu
+        slot = TREE + 0x980
+        word(cpu, HELD + 0x158, other or self.actor)
+        word(cpu, slot, STANDING)
+        self.run(0x299977, 0x2999B3, ebx=HELD, edi=slot, esi=0)
+        assert u32(cpu, slot) == STANDING
+        return cpu.reg_read(x.UC_X86_REG_ESI)
 
     def hands(self):
         return [(u32(self.cpu, HELD + 0x1A20 + n * 0x33C + 0x330), u32(self.cpu, HELD + 0x20F0 + n * 0x130C + 0x1304))
@@ -529,51 +555,124 @@ def rest(data):
     out = []
     lobby = RestLobby(data)
     paths = [(b"resources/animations/single/human/camp/sit_ground_foot_" + suffix, 0x31)
-             for suffix in (b"in", b"idle", b"out")]
+             for suffix in (b"in", b"idle", b"out", b"in_side", b"out_side", b"in_empty", b"out_empty", b"idle_side", b"in_heavy", b"out_heavy")]
     out.append(("rest: standing before the five-second preload window",
                 lobby.at(294_999) == 0 and not lobby.rest_queries and lobby.pick() == STANDING))
-    out.append(("rest: request the three managed animation stems together, once at 295 seconds",
+    out.append(("rest: request all ten managed animation stems together, once at 295 seconds",
                 lobby.at(295_000) == 0 and lobby.at(295_001) == 0 and [q[0] for q in lobby.rest_queries] == [paths]))
     lobby.finish_rest()
     out.append(("rest: all clip references held, no pin left, still standing just before five minutes",
-                lobby.refs() == [(2, 0)] * 3 and lobby.at(299_999) == 0 and lobby.pick() == STANDING))
+                lobby.refs() == [(2, 0)] * len(REST) and lobby.at(299_999) == 0 and lobby.pick() == STANDING))
     out.append(("rest: select again at five minutes, leaving another player's selection untouched",
                 lobby.at(300_000) == 1 and lobby.pick(lobby.player()) == STANDING and lobby.pick() == REST_IN))
-    out.append(("rest: a lobby draw removes both visible models and skips the held item, no second removal",
-                lobby.draw(True) == [("scene_remove", model) for model in HELD_MODELS] and not lobby.draw(True)))
-    out.append(("rest: hands follow the character, the next two picks keep the squat",
-                lobby.hands() == [(5, 4)] * 2 and lobby.at(302_000) == 0
-                and lobby.pick() == REST_IDLE and lobby.at(304_000) == 0 and lobby.pick() == REST_IDLE))
+    lobby.playing(REST_IN, 32)
+    out.append(("rest: hands still follow switch events and both models stay drawn until the back",
+                lobby.hands() == [(0, 0)] * 2 and lobby.at(301_480) == 0 and not lobby.draw(False)))
+    lobby.playing(REST_IN, 33)
+    out.append(("rest: both models stay on the backpack through the descent",
+                lobby.at(301_500) == 0 and not lobby.draw(False)))
+    lobby.playing(REST_IN, 99)
+    out.append(("rest: even a long frame leaves the descent running until the animation reaches its tail",
+                lobby.at(304_000) == 0 and not lobby.draw(False)))
+    lobby.playing(REST_IN, 100)
+    out.append(("rest: blend into the loop before the entrance wraps and keep both hands free",
+                lobby.at(304_040) == 1 and lobby.pick() == REST_IDLE and lobby.hands() == [(5, 4)] * 2
+                and lobby.at(305_800) == 0 and lobby.pick() == REST_IDLE))
     lobby.view({0: HELMET_A, 7: GUN, 13: MEDKIT})
     out.append(("rest: an item in a pocket leaves the same player squatting",
                 lobby.at(306_000) == 0 and lobby.pick() == REST_IDLE))
     # A different item of the same appearance neither cooks nor replaces a player.
     lobby.view({0: TWIN_A, 7: GUN})
-    out.append(("rest: armour changed in place, stand up then return to the ordinary clip and constructed hand targets",
-                lobby.at(306_000) == 1 and lobby.shown() == lobby.actor and lobby.pick() == REST_OUT
-                and not lobby.draw(True) and lobby.at(308_000) == 0 and lobby.pick() == STANDING and lobby.hands() == [(4, 0)] * 2))
-    out.append(("rest: restore both models at the next ordinary draw, once",
-                lobby.draw(False) == [("scene_add", model) for model in HELD_MODELS] and not lobby.draw(False)))
+    out.append(("rest: armour changed in place, stand up with both models on the backpack",
+                lobby.at(306_000) == 1 and lobby.shown() == lobby.actor and lobby.pick() == REST_OUT and not lobby.draw(False)))
+    lobby.playing(REST_OUT, 59)
+    out.append(("rest: finish rising before reaching back", lobby.at(307_980) == 0 and not lobby.draw(False)))
+    lobby.playing(REST_OUT, 60)
+    out.append(("rest: both models stay in the scene during the draw",
+                lobby.at(308_000) == 0 and not lobby.draw(False)))
+    lobby.playing(REST_OUT, 101)
+    out.append(("rest: blend back into the ordinary clip without an instant hand reset before the rise wraps",
+                lobby.at(309_780) == 1 and lobby.pick() == STANDING and lobby.hands() == [(5, 4)] * 2))
     out.append(("rest: the equipment change restarts the full five minutes without another query",
                 lobby.at(605_999) == 0 and lobby.at(606_000) == 1 and not lobby.rest_queries
-                and lobby.pick() == REST_IN and lobby.at(608_000) == 0 and lobby.pick() == REST_IDLE))
+                and lobby.pick() == REST_IN and lobby.at(610_540) == 0 and lobby.pick() == REST_IDLE))
+    lobby.playing(REST_IDLE, 0)
     lobby.view({0: TWIN_A, 7: GUN, 10: PISTOL})
     out.append(("rest: a secondary weapon also asks for the rise, even when the first stays equipped",
-                lobby.at(608_000) == 1 and lobby.pick() == REST_OUT and lobby.at(610_000) == 0 and lobby.pick() == STANDING))
+                lobby.at(610_550) == 1 and lobby.pick() == REST_OUT and lobby.at(615_100) == 0 and lobby.pick() == STANDING))
     lobby.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
-    out.append(("rest: unloading the lobby returns all three references", lobby.refs() == [(1, 0)] * 3))
+    out.append(("rest: unloading the lobby returns all ten references", lobby.refs() == [(1, 0)] * len(REST)))
+
+    side = RestLobby(data)
+    side.at(295_000)
+    side.finish_rest()
+    out.append(("rest: one-handed preview uses the hip action with independent hands",
+                side.at(300_000) == 1 and side.pick(count=4) == SIDE_IN and side.hands() == [(5, 4)] * 2))
+    side.playing(SIDE_IN, 9)
+    out.append(("rest: the sidearm stays drawn until the wrist reaches the hip",
+                side.at(300_300) == 0 and not side.draw(False)))
+    side.playing(SIDE_IN, 10)
+    out.append(("rest: both models stay at the hip",
+                side.at(300_340) == 0 and not side.draw(False)))
+    side.playing(SIDE_IN, 84)
+    out.append(("rest: one-handed descent ends in the seated loop at the hip",
+                side.at(302_800) == 1 and side.pick(count=4) == SIDE_IDLE))
+    side.view({0: TWIN_A, 7: GUN})
+    out.append(("rest: one-handed rise keeps the models in the scene",
+                side.at(303_000) == 1 and side.pick(count=4) == SIDE_OUT))
+    side.playing(SIDE_OUT, 68)
+    out.append(("rest: the hand reaches the hip before the sidearm appears",
+                side.at(305_270) == 0 and not side.draw(False)))
+    side.playing(SIDE_OUT, 69)
+    out.append(("rest: the sidearm returns in the right hand",
+                side.at(305_300) == 0 and not side.draw(False)))
+    side.playing(SIDE_OUT, 84)
+    # The draw's last cues leave one hand free and the other on its
+    # lobby locator. This pick must never snap both to the same item.
+    word(side.cpu, HELD + 0x1A20 + 0x33C + 0x330, 3)
+    word(side.cpu, HELD + 0x20F0 + 0x130C + 0x1304, 3)
+    out.append(("rest: the pistol's free hand stays free on the ordinary pick",
+                side.at(305_800) == 1 and side.pick(count=4) == STANDING and side.hands() == [(5, 4), (3, 3)]))
+
+    heavy = RestLobby(data)
+    heavy.at(295_000)
+    heavy.finish_rest()
+    out.append(("rest: the heavy list uses its own low carry",
+                heavy.at(300_000) == 1 and heavy.pick(count=2) == HEAVY_IN))
+
+    empty = RestLobby(data)
+    word(empty.cpu, HELD, 0xA0BA6C)
+    empty.at(295_000)
+    empty.finish_rest()
+    out.append(("rest: the native unarmed selector skips the switch on the displayed player alone",
+                empty.at(300_000) == 1 and empty.pick_empty(empty.player()) == STANDING and empty.pick_empty() == EMPTY_IN))
+    empty.playing(EMPTY_IN, 60)
+    out.append(("rest: sit down in two seconds with empty hands",
+                empty.at(302_000) == 1 and empty.pick_empty() == REST_IDLE))
+    empty.view({0: TWIN_A, 7: GUN})
+    out.append(("rest: no held item skips the draw on the rise too",
+                empty.at(303_000) == 1 and empty.pick_empty() == EMPTY_OUT))
+    empty.playing(EMPTY_OUT, 60)
+    out.append(("rest: stand normally with empty hands",
+                empty.at(305_000) == 1 and empty.pick_empty() == STANDING))
 
     missing = RestLobby(data)
     missing.at(295_000)
-    missing.finish_rest((REST_IN, REST_IDLE, 0))
+    missing.finish_rest((*REST[:-1], 0))
     out.append(("rest: missing rise keeps the standing idle, without a partial set or repeated requests",
-                missing.at(300_000) == 0 and missing.pick() == STANDING and missing.refs() == [(1, 0)] * 3
+                missing.at(300_000) == 0 and missing.pick() == STANDING and missing.refs() == [(1, 0)] * len(REST)
                 and not missing.rest_queries))
+    unbaked = RestLobby(data)
+    unbaked.at(295_000)
+    unbaked.cpu.mem_write(REST_IDLE + 0x134, struct.pack("<HBB", 70, 4, 0))
+    unbaked.finish_rest()
+    out.append(("rest: an unconverted disk header releases the whole set and keeps the standing preview",
+                unbaked.at(300_000) == 0 and unbaked.pick() == STANDING and unbaked.refs() == [(1, 0)] * len(REST)))
     late = RestLobby(data)
     late.at(295_000)
     late.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
     late.finish_rest()
-    out.append(("rest: a query that ends after unload releases every clip", late.refs() == [(1, 0)] * 3))
+    out.append(("rest: a query that ends after unload releases every clip", late.refs() == [(1, 0)] * len(REST)))
     return out
 
 
