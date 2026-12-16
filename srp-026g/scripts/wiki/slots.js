@@ -8,6 +8,10 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
   const roundPickers = ['a', 'b'].map(side => document.getElementById(`compare-${side}-round`));
   // Every round's chooser entry (its icon, name and level).
   const roundEntries = [...document.querySelectorAll('#round-options > div')];
+  // Keep the catalogue and its sorting at the base level. A selected
+  // weapon shows the level it contributes to the kit with this round.
+  const loadedLevel = (id, round) => id ? Math.max(
+    document.getElementById(id).dataset.level, document.getElementById(round).dataset.level) : undefined;
   const roundWords = {search: T('Search rounds'), none: T('No rounds match.')};
   const choosers = pickers.map(select => WikiWeaponPicker(select, weapons, collator));
   const roundChoosers = roundPickers.map(select => WikiWeaponPicker(select, roundEntries, collator, roundWords));
@@ -22,7 +26,8 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
   }
   function refresh() {
     pickers.forEach((picker, side) => fillRounds(side, picker.value, roundPickers[side].value));
-    for (const chooser of [...choosers, ...roundChoosers]) chooser.paint();
+    choosers.forEach((chooser, side) => chooser.paint(loadedLevel(pickers[side].value, roundPickers[side].value)));
+    for (const chooser of roundChoosers) chooser.paint();
     const url = new URL(location.href);
     const round = side => roundPickers[side].selectedIndex > 0 ? roundPickers[side].value : '';
     const keys = [['a', pickers[0].value], ['b', pickers[1].value], ['ra', round(0)], ['rb', round(1)]];
@@ -45,7 +50,7 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
     fillRounds(side, pickers[side].value, query.get(round));
   });
   return {
-    roundEntries, roundWords, refresh,
+    roundEntries, roundWords, loadedLevel, refresh,
     // [{id, round}] of A and B, '' for an empty slot.
     sides: () => pickers.map((picker, side) => ({id: picker.value, round: roundPickers[side].value})),
     choose(side, id) { pickers[side].value = id; refresh(); },

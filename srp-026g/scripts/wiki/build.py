@@ -348,7 +348,7 @@ def render(data, script_url):
             out.append(f'<img class="weapon-image" src="{esc(icon)}" alt="" width="128" height="64" loading="lazy">')
         else:
             out.append('<span class="weapon-image" aria-hidden="true"></span>')
-        out.append(f'<span class="weapon-title"><strong>{esc(name)}</strong><span>{esc(cls)} · {t("Level")} {equipment_level(w)}</span></span>')
+        out.append(f'<span class="weapon-title"><strong>{esc(name)}</strong><span>{esc(cls)} · {t("Level")} <span class="loaded-level">{equipment_level(w)}</span></span>')
         out.append('<dl class="quick-stats">' + f'<div><dt title="{t("Damage")}">{t("Damage")}</dt><dd>{esc(damage["text"])}</dd></div>'
                    + stat(t("Fire rate"), w["rounds_per_minute"], t("rpm", "unit"))
                    + stat(t("Magazine"), w["magazine_capacity"])

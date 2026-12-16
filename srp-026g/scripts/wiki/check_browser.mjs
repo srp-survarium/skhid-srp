@@ -158,6 +158,9 @@ try {
   assert.equal(await evaluate("[...document.querySelectorAll('#wpn_vityaz-round-list [role=option]')].filter(e => !e.hidden).length"), 3, 'only the weapon\'s rounds');
   await evaluate("document.querySelector('#wpn_vityaz-round-ammo_9x19p_7n31').click()");
   assert.equal(await evaluate("document.querySelector('#wpn_vityaz-round-value').textContent"), '9x19 7N31');
+  const upgradedLevel = await evaluate("document.getElementById('ammo_9x19p_7n31').dataset.level");
+  assert.ok(Number(upgradedLevel) > 1);
+  assert.equal(await evaluate("document.querySelector('#wpn_vityaz .loaded-level').textContent"), upgradedLevel);
   const changedDamage = await vityaz('bullet_damage');
   assert.notEqual(changedDamage, standardDamage);
   assert.ok(Number(await vityaz('bullet_pierce')) > Number(standardPierce), 'the round scales the card');
@@ -166,6 +169,8 @@ try {
   assert.match(await evaluate("document.querySelector('#wpn_benelli_m4 [data-stat=bullet_damage] dd').textContent"), / × 10 pellets$/);
   await navigate('/wiki/weapons?a=wpn_vityaz&ra=ammo_9x19p_7n31&b=wpn_vityaz');
   assert.equal(await evaluate("document.querySelector('#compare-a-round').value"), 'ammo_9x19p_7n31', 'URL picks the round');
+  assert.equal(await evaluate("document.querySelector('#compare-a-btn small').textContent"), 'lvl ' + upgradedLevel);
+  assert.equal(await evaluate("document.querySelector('#compare-b-btn small').textContent"), 'lvl 1');
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.weapon-comparison [data-stat=bullet_damage] td')].map(td => td.firstChild.textContent))")),
     [changedDamage, standardDamage], 'the comparison uses the same round as the card');
   assert.equal(await evaluate("document.querySelector('.weapon-comparison [data-stat=bullet_pierce] td').className"), 'better');
