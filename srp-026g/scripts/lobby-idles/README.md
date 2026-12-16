@@ -2,8 +2,11 @@
 
 The preview still picks from nine rifle slots, four pistol slots or two heavy
 slots. Keeping these counts avoids adding records to item configs already at
-the 0.26g reader's limit. The two motionless rifle clips and the extra copy of
-`loby_5` give three new motions their own slots. The other six rifle and four
+the 0.26g reader's limit. In version 4 every selection begins in a still pose.
+The two original rifle stills last 400 and 450 frames (13⅓ and 15 seconds).
+Other selections pause for 10 seconds, or 8 seconds for the heavy pair.
+The two stills and the extra copy of `loby_5` give three new motions their
+own slots. The other six rifle and four
 pistol slots each play one motion from each build. Which plays first varies by
 slot. The heavy pair already has the same motion in both builds.
 
@@ -19,7 +22,7 @@ the 0.26g event iterator (0x3B4400, node +50h zero) can wrap a consumed
 knot to the end of the clip before looking at later knots in that channel.
 In the first test pack the left wrist followed the item through the body.
 For example, the iterator skipped straight from 0 to 750 in the first
-rifle slot. With the new timing it visits 1, 78, 79, 374 and 375 before
+rifle slot. With the 400-frame pause it visits 1, 478, 479, 774 and 775 before
 the end. The check runs the iterator in Unicorn with the cooked event
 times and checks which channels actually fire.
 
@@ -77,7 +80,7 @@ manifest also records a digest of every output in operation order.
 ```bash
 python3 -I "$script" --base "$work/base" --donor "$work/donor069/overlay" \
     --modules "$private/content-packs/weapon-modules-51" \
-    --out "$private/content-packs/lobby-idles-069-3"
+    --out "$private/content-packs/lobby-idles-069-4"
 tools/check lobby-idles
 ```
 

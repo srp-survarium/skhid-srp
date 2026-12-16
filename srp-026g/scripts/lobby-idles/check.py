@@ -56,11 +56,17 @@ def check_clips(base, donor, files, exe):
         if slot == 'loby_6':
             copies.add(m.digest(raw))
         duration = clips.clip_end(channels)
+        pause = m.pause_frames(group, slot)
+        assert 240 <= pause <= 450
+        if group == 'rifle' and slot in ('loby', 'loby_3'):
+            assert pause == old.end
         event_check.check_events(iterator, path, events, duration)
         for bone, axes in zip(old.bones, channels):
             for i, c in enumerate(axes):
                 assert c.knots == sorted(c.knots) and c.knots[-1] == duration
                 assert len(c.knots) == len(c.points) and all(map(math.isfinite, c.points))
+                assert c.knots[4] >= pause and len(set(c.points[:4])) == 1, (path, bone, i)
+                assert abs(sample(c, pause) - sample(c, 0)) < 1e-5, (path, bone, i)
                 if bone in m.INDEX and 3 <= i < 6:
                     limit = .5 if bone == 'RightIndex1' else .25
                     assert max(map(abs, c.points[:-1])) < limit, (path, bone, i)
@@ -70,20 +76,22 @@ def check_clips(base, donor, files, exe):
                         delta = math.remainder(delta, math.tau)
                     assert abs(delta) < .001, (path, bone, i, delta)
         if group == 'heavy':
-            assert events == old.events and duration == old.end
+            assert events == old.events and duration == pause + old.end
             for i, track in enumerate(ce._spline_tracks(raw)):
                 if old.bones[i // 9] not in m.INDEX:
-                    assert track == old.tracks[i]
+                    source = clips.Channel(*old.tracks[i])
+                    for t in (0, old.end * .37, old.end * .8, old.end):
+                        assert abs(sample(clips.Channel(*track), pause + t) - sample(source, t)) < 1e-5
             continue
         new = m.read(donor / m.DONOR / f'lobby_{group}_{number:02}.b-spline', donor=True)
         end = new.end + 2 * m.BLEND
-        start = old.end if order == m.Order.OLD_FIRST else 0
-        assert duration == end + (old.end if 'old' in order.value else 0)
+        start = pause + (old.end if order == m.Order.OLD_FIRST else 0)
+        assert duration == pause + end + (old.end if 'old' in order.value else 0)
         check_steps(channels, old.bones, parents, start, start + end)
         # Compare actual poses inside each motion, independently of its slot.
         parts = [(new, start + m.BLEND)]
         if 'old' in order.value:
-            parts.append((old, end if order == m.Order.NEW_FIRST else 0))
+            parts.append((old, pause + (end if order == m.Order.NEW_FIRST else 0)))
         for source, at in parts:
             for name in ('Head', 'LeftHand', 'RightHand', 'Weapon'):
                 i = old.bones.index(name)
@@ -144,7 +152,7 @@ def main(work, packs, out):
     modules = packs / 'weapon-modules-51'
     base, donor = work / 'base', work / 'donor069/overlay'
     sha = m.pack(base, donor, modules, out)
-    assert sha == rows['lobby-idles-069@3'], sha
+    assert sha == rows['lobby-idles-069@4'], sha
     check_clips(base, donor, out / 'files', work.parent / 'function-map/inputs/026g/survarium.exe')
     glove = contact.glove(base / m.GLOVE, clips.rotation, m.INDEX)
     paths = sorted((out / 'files').glob(m.MODELS))

@@ -147,13 +147,13 @@ def mix_track(bone, axis, old, new, group, order):
     return concatenate(parts)
 
 
-def mix_events(old, new, group, order):
+def mix_events(old, new, group, order, pause):
     defaults = {'left_hand_ik': 10 if group == 'rifle' else 0, 'right_hand_ik': 10,
                 'left_hand_corrector': 8 if group == 'rifle' else 0, 'right_hand_corrector': 8}
     # At zero the cyclic event iterator can wrap the channel back to
     # the clip end before it has visited any of the later knots.
     changes = {name: {1: value} for name, value in defaults.items()}
-    at = 0
+    at = pause
     for part in order.value:
         motion = old if part == 'old' else new
         if part == 'new':
@@ -216,7 +216,15 @@ def moving_index(motion, parents):
     return {i: clips.Channel.bezier(times, v) for i, v in enumerate(zip(*angles), 3)}
 
 
-def preview(old, new, group, order, parents):
+def pause_frames(group, slot):
+    # Keep both original rifle stills at full length. Start every other
+    # selection in its own neutral stance at 30 frames per second.
+    if group == 'rifle' and slot in ('loby', 'loby_3'):
+        return 400 if slot == 'loby' else 450
+    return 240 if group == 'heavy' else 300
+
+
+def preview(old, new, group, order, parents, pause):
     if (new is None) != (order == Order.OLD):
         raise ValueError('unexpected motion order')
     if new and new.bones != old.bones:
@@ -241,8 +249,9 @@ def preview(old, new, group, order, parents):
             track = mix_track(bone, axis, source, new.tracks[i], group, order)
         else:
             track = source
-        tracks.append(track)
-    events = mix_events(old, new, group, order) if new else old.events
+        still = clips.Channel.constant(track[1][0], pause)
+        tracks.append(concatenate([(still.knots, still.points), track]))
+    events = mix_events(old, new, group, order, pause) if new else old.events
     count = len(old.bones)
     head = ce.CLIP_HEAD.pack(count, len(events), 0) + bytes(count * ce.CLIP_BONE)
     headers = [struct.pack('<8xHBB4x', len(e['knots']), len(e['domains']), e['type']) for e in events]
@@ -310,7 +319,8 @@ def build(base, donor, modules):
         path = stock(folder, slot)
         old = read(base / path)
         new = read(donor / DONOR / f'lobby_{group}_{number:02}.b-spline', donor=True) if number else None
-        yield path, (base / path).read_bytes(), preview(old, new, group, order, parents)
+        yield path, (base / path).read_bytes(), preview(
+            old, new, group, order, parents, pause_frames(group, slot))
     glove = contact.glove(base / GLOVE, clips.rotation, INDEX)
     files = modules / 'files'
     models = sorted(files.glob(MODELS))
@@ -331,7 +341,7 @@ def pack(base, donor, modules, out):
         dest.write_bytes(after)
         operations.append(dict(op='replace_file', path=str(path), base_sha256=digest(before)))
         outputs.update(f'{digest(after)}  {path}\n'.encode())
-    manifest = dict(format_version=1, id='lobby-idles-069', version='3', target_build='0.26g',
+    manifest = dict(format_version=1, id='lobby-idles-069', version='4', target_build='0.26g',
                     description='Mixed 0.26g and 0.69d lobby previews and relaxed right index poses.',
                     requires=['weapon-modules'], operations=operations,
                     notes=['SHA-256 of sha256sum lines in operation order ' + outputs.hexdigest()])
