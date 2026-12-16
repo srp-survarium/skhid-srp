@@ -134,6 +134,7 @@ mod standin_hunter;
 mod standin_jump;
 mod standin_level;
 mod standin_protection;
+mod standin_research;
 mod standin_slide;
 mod standin_smoke;
 mod standin_stagger;

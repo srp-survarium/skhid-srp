@@ -37,6 +37,21 @@ pub(super) fn timed_rule(run: &Run, map: &MapBench, per_team: usize) -> Option<s
     })
 }
 
+/// Research by the game's rule (`standin_research.rs`): the units and numbers of the map's config, every player entered.
+pub(super) fn research_rule(map: &MapBench, per_team: usize) -> Option<super::super::standin_research::ResearchRule> {
+    let MapBench { level, mode, .. } = *map;
+    (mode == RuleMode::Research).then(|| {
+        let params = research_units(level, mode).expect("the Research config of the map, with its units");
+        eprintln!("  research: {} units, goal {} points", params.zone_count, params.target / research_rule::MICRO);
+        super::super::standin_research::ResearchRule::new(params, 2 * per_team)
+    })
+}
+
+/// The units of the map's config of `mode` (none but in Research: `MapMode::research`).
+pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static research_rule::Params> {
+    survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.research)
+}
+
 /// The stand-in game, with the match's rules and the run's models.
 pub(super) fn stand_in_game(run: &Run, map: &MapBench, per_team: usize, seats: &mut Seats) -> Game {
     let Seats { ref teams, ref mut bots, protection_on, spawn_protection_ms, .. } = *seats;
@@ -55,6 +70,7 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, per_team: usize, seats: &
         tickets,
         timed,
     );
+    game.research = research_rule(map, per_team);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
     if protection_on {
