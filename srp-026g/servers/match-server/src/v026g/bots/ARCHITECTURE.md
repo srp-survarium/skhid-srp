@@ -89,6 +89,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `lane_ahead.rs`: the one "known lane ahead" test for crossing decisions.
 - `dead_links.rs`: the match's dead links: grid jumps and drops that bodies failed too often.
 - `unit_spots.rs`: Research's units on the map: each unit's stands (floors inside it a walk gets to, with what zones they are under (`Ground`: none, a band, zones that switch, stood on while they are off, or zones on all match of a known hit, at a price; a zone of no known hit refuses the floor) and their cover) and watch spots (3-10 m off it, with their cover and whether they see the station), made once a match at the map's load (`plays::memo::MapLoad`) from the match's units, and the build check `srp-build-maps` runs (`check_built`: every unit has a stand both sides reach). No file, no key.
+- `unit_spots/`: `unit_spots/tests.rs`, the unit tests of `unit_spots.rs`.
 - `unreachable.rs`: the one owner of the goals with no way to them: a bot's (`NoWayMemory`: the goal it holds off and why, those proven, and its failed searches' cool-down) and its team's (`TeamNoWays`).
 
 ### Senses and knowledge
@@ -105,6 +106,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `grenade_threat.rs`: stepping out of a live grenade the bot knows of.
 - `artefact_know.rs`: what the bots know of the artefact places (knowledge only, no pickup).
 - `worth.rs`: what a seen enemy is worth shooting first, beyond how near he is.
+- `research_plan.rs`: Research's team plan over the units (which units the team's Captures go for, and how many bots each), scored by the points each plan is expected to earn from what the HUD shows; made by the commander (`commander/research_plan.rs`), kept in `TeamOrders::research`, read by `plays::capture`.
 
 ### Hands and legs: motor, reflex, unstick
 

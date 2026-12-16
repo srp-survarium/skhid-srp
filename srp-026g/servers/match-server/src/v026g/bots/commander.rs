@@ -5,6 +5,7 @@ mod clock;
 mod comeback;
 mod partners;
 mod preempt;
+mod research_plan;
 mod running_plays;
 mod sightings;
 mod support;
@@ -60,6 +61,8 @@ struct CommanderPass<'a> {
     opening_pass: bool,
     /// Whether the other team's bodies all count as humans for the team's lanes ([`Bots::bench_enemy_human_lanes`]).
     enemy_human_lanes: bool,
+    /// Research's units (`MapMode::research`); none in another mode.
+    research_units: Option<&'a research_rule::Params>,
     #[cfg(test)]
     bench_human: Option<Place>,
     #[cfg(test)]
@@ -97,6 +100,7 @@ const COMMANDER_STAGES: &[fn(&mut CommanderPass<'_>)] = &[
     |pass| pass.stage_team_push(),
     |pass| pass.stage_team_strike(),
     |pass| pass.stage_swing(),
+    |pass| pass.stage_research_plan(),
     |pass| pass.stage_candidates(),
     |pass| pass.stage_comeback(),
     |pass| pass.stage_preempt(),
@@ -177,6 +181,7 @@ impl Bots {
             mode: self.mode,
             opening_pass: self.opening_pass,
             enemy_human_lanes,
+            research_units: self.research_units.as_ref(),
             #[cfg(test)]
             bench_human: self.bench_human,
             #[cfg(test)]
