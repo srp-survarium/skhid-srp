@@ -587,13 +587,13 @@ pub(crate) struct SkillTuning {
     pub(crate) max: f32,
     /// [A244] By the bots' tier ([`BotTier`]), its bracket: where a team's
     /// skill starts, and the floor and the ceiling the self-balancing keeps
-    /// it between (the owner, 2026-11-01: players of level 0-5 skill 0.0-0.6
-    /// from 0.3; 6-10 0.2-0.8 from 0.5; 11-15 0.3-0.9 from 0.6). On A243's
+    /// it between (players of level 0-6 skill 0.0-0.6
+    /// from 0.3; 7-10 0.2-0.8 from 0.5; 11-15 0.3-0.9 from 0.6). On A243's
     /// line a skill is a hit rate (automatics 10.2 % at 0 to 18-20 % at 1),
     /// so a ceiling caps how well a tier's bots shoot. Before A244 (and
     /// `all_off/skill.json`): 4-5 from 0.6, floor 0.3; 9-10 from 0.75, floor 0.5;
     /// 13-15 from 0.85, floor 0.65; one ceiling, `max`, for every tier.
-    pub(crate) tiers: BTreeMap<BotTier, TierSkill>,
+    pub(crate) tiers: BTreeMap<SkillBracket, TierSkill>,
     /// One step's size before damping (`step / min(steps, 10)`).
     pub(crate) step: f32,
     /// The dead band of K/D against humans.
@@ -705,9 +705,9 @@ impl Default for SkillTuning {
             min: 0.0,
             max: 1.0,
             tiers: [
-                (BotTier::Low, TierSkill { start: 0.3, min: 0.0, max: 0.6 }),
-                (BotTier::Mid, TierSkill { start: 0.5, min: 0.2, max: 0.8 }),
-                (BotTier::High, TierSkill { start: 0.6, min: 0.3, max: 0.9 }),
+                (SkillBracket::Low, TierSkill { start: 0.3, min: 0.0, max: 0.6 }),
+                (SkillBracket::Mid, TierSkill { start: 0.5, min: 0.2, max: 0.8 }),
+                (SkillBracket::High, TierSkill { start: 0.6, min: 0.3, max: 0.9 }),
             ]
             .into_iter()
             .collect(),
@@ -722,12 +722,36 @@ impl Default for SkillTuning {
     }
 }
 
+/// Difficulty has three independently tunable brackets. Keep the existing
+/// configuration keys when the two lower equipment tiers play together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum SkillBracket {
+    #[serde(rename = "4-5")]
+    Low,
+    #[serde(rename = "9-10")]
+    Mid,
+    #[serde(rename = "13-15")]
+    High,
+}
+
+impl SkillBracket {
+    pub(super) const ALL: [Self; 3] = [Self::Low, Self::Mid, Self::High];
+}
+
 impl SkillTuning {
     /// A team of bots of `tier`'s bracket: the tier's row, else `start`,
     /// `min` and `max`; the ceiling at most `max`, the floor at most the
     /// ceiling, the start between them.
     pub(crate) fn of_tier(&self, tier: BotTier) -> TierSkill {
-        let row = self.tiers.get(&tier).copied().unwrap_or(TierSkill {
+        self.bracket(match tier {
+            BotTier::Low | BotTier::Six => SkillBracket::Low,
+            BotTier::Mid => SkillBracket::Mid,
+            BotTier::High => SkillBracket::High,
+        })
+    }
+
+    pub(super) fn bracket(&self, bracket: SkillBracket) -> TierSkill {
+        let row = self.tiers.get(&bracket).copied().unwrap_or(TierSkill {
             start: self.start,
             min: self.min,
             max: self.max,

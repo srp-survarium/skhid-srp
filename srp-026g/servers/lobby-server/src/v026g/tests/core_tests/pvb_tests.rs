@@ -165,6 +165,20 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     world.assert_clean();
 }
 
+#[test]
+fn pvb_offers_and_launches_blackout_as_its_own_mode() {
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let (_, maps) = status(&mut world, alice);
+    assert!(maps.iter().any(|row| row == "219;1;6;5"));
+    let (ticket, _) = play_vs_bots(&mut world, alice, 6, MapId::new(219));
+    let made = world.host.made.locked();
+    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+    assert_eq!(setup.played.map().id, MapId::new(219));
+    assert_eq!(setup.played.mode(), survarium::v026g::maps::GameMode::Blackout);
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
+}
+
 /// Each offered size: N - 1 bots with the player, N against it.
 #[test]
 fn every_size_has_its_bots_on_both_sides() {
@@ -338,6 +352,7 @@ fn the_bots_wear_the_equipment_of_the_players_tier() {
     for (gear, tier) in [
         (3, BotTier::Low),
         (5, BotTier::Low),
+        (6, BotTier::Six),
         (8, BotTier::Mid),
         (12, BotTier::High),
         (15, BotTier::High),

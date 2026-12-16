@@ -904,12 +904,13 @@ package
          var names:Array = [["S1","R",1008,2,15,8,30,voting ? 3 : 2,124,0,8,humans,1008,0,0,1,0,bots,4].join(";")];
          if(voting)
          {
-            var maps:Array = [61,67,73,79,86,92,98,104];
+            var maps:Array = [219,67,73,79,86,92,98,104];
             var pool:Array = ["S1;M;8;0"];
             for(var c:int = 0; c < maps.length; c++)
             {
-               pool.push([c,maps[c],c + 1,1,2,0,c < 4 ? 1 : 0].join(";"));
-               names.push(["C",c,maps[c],0,0,2].join(";"));
+               var mode:int = c == 0 ? 6 : 2;
+               pool.push([c,maps[c],c + 1,1,mode,0,c < 4 ? 1 : 0].join(";"));
+               names.push(["C",c,maps[c],0,0,mode].join(";"));
             }
             tell(pool);
          }
@@ -931,6 +932,10 @@ package
                var expected:String = int(tile.name) < 4 ? "WITH BOTS" : "PvP";
                if(!labels.some(function(t:*, ... rest):Boolean { return t.text == expected; }))
                   failures.push("mixed vote card " + tile.name + " missing " + expected);
+               if(int(tile.name) == 0 && !labels.some(function(t:*, ... rest):Boolean {
+                  return t.text == "PROTECTIVE DEVICE: BLACKOUT";
+               }))
+                  failures.push("mixed vote missing the Blackout bot card");
             }
             if(cards.length == 8 && cards[4].y >= cards[0].y)
                failures.push("mixed vote must put PvP maps above bot maps");
@@ -1546,7 +1551,7 @@ package
       {
          if(createText("With bots") == null)
             failures.push("create: no With bots with no bots' map");
-         tell(["S1;M;2;0;6.8.10;8", "0;61;1;1;2;0;1", "1;117;2;1;4;0;0"]);
+         tell(["S1;M;2;0;6.8.10;8", "0;219;1;1;6;0;1", "1;120;2;1;4;0;0"]);
          var toggle:Object = createText("With bots");
          if(toggle == null)
          {
@@ -1557,6 +1562,9 @@ package
          toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
          // Team Deathmatch's row and level 2's map: the bots play neither.
          createGreyed("create, with bots", 2, "1 / 1");
+         var blackout:Object = createText("Protective device: blackout");
+         if(blackout == null || blackout.parent.alpha < 1)
+            failures.push("create, with bots: Blackout must be selectable");
          var sizes:Array = ["6 vs 6", "8 vs 8", "10 vs 10"].filter(function(s:String, i:int, a:Array):Boolean
          {
             return createText(s) != null;
@@ -1568,7 +1576,7 @@ package
          // With bots the PIN may stay empty (the owner's of 2026-12-07): Create on with none, off
          // with a PIN of fewer than 4 digits, on with 4.
          typePin("");
-         createShows("create, with bots, no PIN", true);
+         createShows("create, Blackout with bots, no PIN", true);
          typePin("12");
          createShows("create, with bots, short PIN", false);
          typePin("1234");

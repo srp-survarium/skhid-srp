@@ -22,7 +22,7 @@
 //!    other (`play::server_bot_teams`), on the map chosen. The bots wear
 //!    the equipment of the player's tier (`loadouts::BotTier::of_gear` of
 //!    its equipment level, `matchmaking::gear_level`: 0-5 → bots of level
-//!    4-5, 6-10 → 9-10, 11-15 → 13-15; `docs/notes/pvb-tiers.md`). No rule
+//!    4-5, 6 → 6, 7-10 → 9-10, 11-15 → 13-15; `docs/notes/pvb-tiers.md`). No rule
 //!    of two parties, of levels or of a gather window; the play counts towards no
 //!    map rotation. A Play whose hold ran out within [`EXPIRED_REFUSED`]
 //!    is refused (`st_cant_change_ready_state`) and never goes into a
@@ -83,11 +83,7 @@ use super::core::{Core, Who};
 /// Play-like press it could not carry out (the clan team's ready, `clans`).
 pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
-/// The maps offered against the server's bots ([`session::v026g::pvb::MAPS`]):
-/// the day of each of the eight levels in batteries (mode 2: 61 Rudnya to 103)
-/// and in Team Deathmatch (mode 4: 117 to 138). The movie shows only the maps
-/// the status lists, and private rooms with bots are restricted to these same
-/// 16 maps.
+/// The same maps are eligible for the PvB menu, public bot votes and private bot rooms.
 pub use session::v026g::pvb::MAPS;
 /// Default `SRP_PVB_MAX_TEAM_SIZE`: at most 8 players per side (8 v 8) unless overridden.
 pub const DEFAULT_MAX_TEAM_SIZE: u8 = 8;
@@ -390,12 +386,8 @@ fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
     }
 }
 
-/// The maps of `maps` the server's bots play: only the offered Player vs Bots
-/// maps ([`MAPS`]) in the modes they play (batteries and Team Deathmatch: not
-/// timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Catch
-/// the Battery or Blackout, nor evening/rain/other levels outside [`MAPS`])
-/// and with a bots' map in `dir` (`SRP_MAPDATA_DIR`, the match server's:
-/// without one its bots only run their script).
+/// Offered maps with a bot map file in `dir` (`SRP_MAPDATA_DIR`). A single
+/// project file covers both Batteries and Blackout on the same level.
 pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Path) -> Vec<MapId> {
     maps.filter(|map| {
         MAPS.contains(&map.id)
@@ -406,10 +398,9 @@ pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Pa
     .collect()
 }
 
-/// Whether the server's bots play `mode` ([`bot_maps`]): batteries and Team Deathmatch; the match server refuses them
-/// in any other (`bots::objective::ModeRules::for_match`), timed batteries too.
+/// Modes offered with bots, also checked by the match server's `ModeRules::for_match`.
 pub fn bots_play(mode: maps::GameMode) -> bool {
-    matches!(mode, maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch)
+    matches!(mode, maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch | maps::GameMode::Blackout)
 }
 
 /// The offered maps as the dictionary has them: [`MAPS`], each with its
@@ -768,12 +759,10 @@ impl Core<'_> {
 mod tests {
     use super::*;
 
-    /// The owner's list: the day of each level in batteries and in Team
-    /// Deathmatch, every one playable on this server's data; no London
-    /// (level 9: maps 181 to 183), no level 88, no timed batteries and no
-    /// free-for-all.
+    /// The three menu modes on all eight daytime levels. Each Blackout
+    /// choice must use the corresponding Batteries project's files.
     #[test]
-    fn the_maps_are_the_days_of_batteries_and_team_deathmatch_and_playable() {
+    fn the_bot_maps_cover_each_day_in_all_three_modes() {
         assert_eq!(offered_maps().count(), MAPS.len());
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
@@ -781,15 +770,7 @@ mod tests {
             assert_eq!(map.weather, maps::weather::DAY, "{} is not day", map.id);
             // The owner's list, as it is.
             assert_eq!(map.id, MAPS[n]);
-            assert!(
-                matches!(
-                    map.mode,
-                    maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch
-                ),
-                "{} is mode {:?}",
-                map.id,
-                map.mode
-            );
+            assert!(bots_play(map.mode), "{} is mode {:?}", map.id, map.mode);
             assert!(
                 (1..=8).contains(&map.level),
                 "{} is level {}",
@@ -797,6 +778,17 @@ mod tests {
                 map.level
             );
             assert!(seen.insert((map.level, map.mode)), "{} twice", map.id);
+            if map.mode == maps::GameMode::Blackout {
+                let twin = maps::find(map.level, map.weather, maps::GameMode::Batteries).unwrap();
+                assert!(MAPS.contains(&twin.id));
+                assert_eq!(map.project, twin.project);
+            }
+        }
+        assert!(seen.len() <= survarium::v026g::lobby::PVB_MAP_ROWS);
+        for level in 1..=8 {
+            for mode in [maps::GameMode::Batteries, maps::GameMode::TeamDeathmatch, maps::GameMode::Blackout] {
+                assert!(seen.contains(&(level, mode)), "missing level {level} in {mode:?}");
+            }
         }
         for london in [181, 182, 183] {
             assert!(!MAPS.contains(&MapId::new(london)));
@@ -828,15 +820,14 @@ mod tests {
         assert!(config.bot_maps.is_empty());
     }
 
-    /// The bots play only the 16 offered PvB maps ([`MAPS`]) in their modes with
-    /// a bots' map file, nothing else: every map has one here but those in
-    /// batteries.
+    /// Only the offered maps with a bot file are eligible. Here only the
+    /// non-Blackout maps supply files, including the shared Batteries projects.
     #[test]
     fn the_bots_play_their_modes_maps_with_a_file() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let with_file: Vec<&MapMode> = maps::playable()
-            .filter(|map| map.mode != maps::GameMode::Batteries)
+            .filter(|map| map.mode != maps::GameMode::Blackout)
             .collect();
         for map in &with_file {
             std::fs::write(dir.join(mapdata::format::file_name(map.project)), b"").unwrap();
@@ -846,10 +837,6 @@ mod tests {
         let expected: Vec<MapId> = maps::playable()
             .filter(|map| {
                 MAPS.contains(&map.id)
-                    && matches!(
-                        map.mode,
-                        maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch
-                    )
                     && with_file.iter().any(|other| other.project == map.project)
             })
             .map(|map| map.id)
@@ -857,7 +844,7 @@ mod tests {
         assert!(!found.is_empty());
         assert_eq!(found, expected);
         assert!(found.iter().all(|id| MAPS.contains(id)));
-        // Playable Batteries/TDM maps outside the 16 offered maps (evening,
+        // Playable maps outside the offered maps (evening,
         // rain, London, 0.21, STALKER) are excluded even with a file on disk.
         let unoffered_tdm: Vec<MapId> = maps::playable_in(maps::GameMode::TeamDeathmatch)
             .filter(|map| !MAPS.contains(&map.id))
@@ -876,13 +863,15 @@ mod tests {
             ..Config::default()
         };
         assert!(disabled.bot_maps_ready().is_empty());
-        // A free-for-all is none of their modes (the match server refuses
-        // bots in one), nor Blackout, file or no file.
+        // Free for All stays unavailable. Only the eight daytime Blackout
+        // maps are offered, even with files for the other weathers.
         let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
         let free_for_all = of(maps::GameMode::FreeForAll);
         assert!(!free_for_all.is_empty());
         assert!(free_for_all.iter().all(|id| !found.contains(id)));
-        assert!(of(maps::GameMode::Blackout).iter().all(|id| !found.contains(id)));
+        let blackout = of(maps::GameMode::Blackout);
+        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), 8);
+        assert!(blackout.iter().all(|id| found.contains(id) == MAPS.contains(id)));
     }
 
     /// Timed batteries are none of the bots' modes (the match server refuses

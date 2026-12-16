@@ -167,12 +167,14 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
-### Public room voting (2026-12-13)
+### Public room voting (2026-12-16)
 
-The lobby keeps mixed rooms at caps 5, 10 and 15 plus FFA-only. PLAY
+The lobby keeps mixed rooms at caps 6, 10 and 15 plus FFA-only. PLAY
 ranks eligible rooms by human count. The movie identifies bot and PvP
 cards and can offer a loadout change before entering an empty room.
-Public bot rounds reuse the growing roster protocol. The simulation
+Public bot rounds reuse the growing roster protocol. Daytime Blackout is
+available in bot votes, private bot rooms and Player vs Bots. It uses
+the existing Batteries projects and bot awareness. The simulation
 and saved worlds are unchanged. Host checks and the movie harness cover
 the new flows. A native multiplayer run and release are outstanding.
 See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).

@@ -1,11 +1,9 @@
 # The bots' HUD ledger
 
-Every input the bots read that a human gets from the HUD, not from their own eyes and ears. One section per HUD
-element, named as the `HudLine` it is in `objective.rs` (`Hud`, `ModeRules::hud`): a mode whose humans lack an element
-hides its line, and the bots must lose that input too. Today no mode hides one: Blackout's own lines (its humans have no
-score bar, kill feed, minimap, world battery marks or hit markers: `docs/notes/blackout.md`) wait for the owner's word,
-and Blackout plays as batteries. A test (`objective.rs`, `the_hud_ledger_names_every_line`) keeps this file and
-`HudLine` in step.
+This ledger lists the inputs bots read that players get from the HUD. Each section corresponds to a
+`HudLine` in `objective.rs`. Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
+The visibility notes below describe the player's HUD (`docs/notes/blackout.md`).
+`the_hud_ledger_names_every_line` checks the section names and full bot visibility in every supported mode.
 
 Each entry: where the input comes from (the `MatchView` or knowledge field), where it enters the bots' knowledge or
 decisions, and its main readers. Functions, not line numbers.
@@ -63,7 +61,7 @@ Teammates' positions and their death spots. Blackout keeps them.
 
 ## `Minimap`
 
-Spotted enemies and the charging stations on the minimap. Blackout hides it. Apart from the stations below, the inventory for this
+Spotted enemies and the charging stations on the minimap. Blackout keeps spotted enemies on the Tab map. Apart from the stations below, the inventory for this
 ledger found no input of the bots read from it beyond what the other lines name (the battery marks are their own line); a spotted
 enemy is the bot's own sight or a callout (`sense.rs`, `know.rs`).
 
@@ -75,7 +73,7 @@ enemy is the bot's own sight or a callout (`sense.rs`, `know.rs`).
 
 ## `BatteryMarks`
 
-The world marks of the batteries the team has spotted. Blackout hides them.
+The world marks of the batteries the team has spotted. Blackout keeps the marks on the Tab map only.
 
 - `MatchView::marks` (each battery's spotted mask) → `TeamKnowledge::hud_update_on` (from `facts.rs`) →
   `KnownBattery::hud` → `TeamKnowledge::battery`, the push targets, `batteries_unaccounted`, the spawner checks, Collect,
@@ -97,7 +95,7 @@ The marker that one's own bullet landed. Blackout hides it.
 
 ## `TabScreen`
 
-The Tab screen: time left, kills and streaks, who is a bot. Blackout keeps it.
+The Tab screen shows time left, kills and streaks, and who is a bot. Blackout hides scores and kill counts.
 
 - Enemy kills and streaks → PairUp, the commander's top-enemy focus.
 - The bot flag of a place → `know.rs` (humans' lanes), `MatchSignals`.

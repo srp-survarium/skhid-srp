@@ -235,8 +235,7 @@ pub(crate) enum Spawns {
     Clock { every_ms: u32, give_ms: u32, stations: u32 },
 }
 
-/// One HUD element whose inputs the bots read (`bots/HUD-LEDGER.md`, a section each): a mode whose humans lack it hides
-/// it, and the bots lose those inputs too.
+/// One HUD element whose inputs the bots read (one section each in `bots/HUD-LEDGER.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
 enum HudLine {
@@ -268,8 +267,8 @@ impl HudLine {
     ];
 }
 
-/// What a mode's HUD shows its humans: the [`HudLine`]s it hides. No mode hides one yet: Blackout's lines (the score
-/// bar, kill feed, minimap, battery marks and hit markers) wait for the owner's word, and Blackout plays as batteries.
+/// HUD inputs available to bots. Blackout deliberately keeps full Batteries awareness
+/// even where the player's HUD hides an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Hud {
     hidden: &'static [HudLine],
@@ -291,8 +290,7 @@ impl Hud {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ModeRules {
     pub(crate) mode: Mode,
-    /// The map's mode, its variant kept: a Blackout match plays as batteries ([`Mode::of_game`]), and this tells it
-    /// apart for what a Blackout human lacks (the HUD ledger).
+    /// The original game mode, including Blackout when [`Mode::of_game`] selects Batteries.
     game: GameMode,
     sides: Sides,
     score: Score,

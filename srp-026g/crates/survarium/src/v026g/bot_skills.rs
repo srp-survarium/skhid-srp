@@ -81,10 +81,10 @@ pub struct BotSkillTier {
 /// they are the way to skill 109.
 #[rustfmt::skip]
 pub const BOT_SKILL_TIERS: [BotSkillTier; 3] = [
-    // Gear 1 to 5 (the starting roles): aim time, stamina regeneration,
+    // Gear 1 to 6 (the starting roles): aim time, stamina regeneration,
     // the carry.
-    BotSkillTier { up_to_gear_level: 5, intent: SkillIntent { want: &[101, 204, 209], open: &[201], points: 15 } },
-    // Gear 6 to 10: and stamina spent.
+    BotSkillTier { up_to_gear_level: 6, intent: SkillIntent { want: &[101, 204, 209], open: &[201], points: 15 } },
+    // Gear 7 to 10: and stamina spent.
     BotSkillTier { up_to_gear_level: 10, intent: SkillIntent { want: &[101, 201, 204, 209], open: &[], points: 20 } },
     // Gear 11 to 15: and movement speed and the overweight penalty.
     BotSkillTier { up_to_gear_level: 15, intent: SkillIntent { want: &[101, 201, 204, 209, 202, 208], open: &[], points: 30 } },
@@ -1039,7 +1039,7 @@ mod tests {
         }
         // The tiers by the kits' gear level.
         let tier = |gear| BotSkillTier::for_gear_level(gear).up_to_gear_level;
-        assert_eq!([tier(0), tier(5), tier(6), tier(10), tier(11), tier(15), tier(16)], [5, 5, 10, 10, 15, 15, 15]);
+        assert_eq!([tier(0), tier(5), tier(6), tier(7), tier(10), tier(11), tier(15), tier(16)], [6, 6, 6, 10, 10, 15, 15, 15]);
         builds
     }
 
@@ -1209,7 +1209,7 @@ mod tests {
             let skills = BotSkillTier::for_kits(&kits);
             assert_eq!(
                 skills.up_to_gear_level,
-                *tier.levels().end(),
+                (*tier.levels().end()).max(6),
                 "{tier} {role}"
             );
             let modifiers = skills.modifiers_with(new);
