@@ -247,8 +247,9 @@ The lobby keeps mixed rooms at caps 6, 10 and 15 plus FFA-only. PLAY
 ranks eligible rooms by human count. The movie identifies bot and PvP
 cards and can offer a loadout change before entering an empty room.
 Public bot rounds reuse the growing roster protocol. Public bot votes,
-private bot rooms and Player vs Bots offer 81 map, weather and mode
-combinations on the eight original maps and Vostok v0.11.
+private bot rooms and Player vs Bots offer 90 map, weather and mode
+combinations on the eight original maps, Vostok v0.11 and Chemical Plant
+v0.11. Chemical Plant shares two day layouts across all three weathers.
 The PvB status appends a weather id for alternate weathers. Older menus
 still request 32 rows and receive the daytime list. Blackout shares
 Batteries bot data and awareness. Simulation and saved worlds are unchanged. Host checks and the movie harness cover

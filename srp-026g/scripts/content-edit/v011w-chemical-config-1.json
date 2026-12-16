@@ -1,0 +1,15 @@
+{
+ "_about": "Chemical Plant v0.11 on level 12. Copy the two day configs with their music before modes.tsv sets the weather and match parameters. The projects and maps_dict rows follow in v011w-chemical-weathers-1.json.",
+ "copy": [
+  {"files": "gameplay/game_modes/v011e_level_04_day_2.options", "from": "gameplay/game_modes/v011e_level_04_day_2.options", "to": "gameplay/game_modes/v011e_level_04_evn_2.options"},
+  {"files": "gameplay/game_modes/v011e_level_04_day_4.options", "from": "gameplay/game_modes/v011e_level_04_day_4.options", "to": "gameplay/game_modes/v011e_level_04_evn_4.options"},
+  {"files": "gameplay/game_modes/v011e_level_04_day_2.options", "from": "gameplay/game_modes/v011e_level_04_day_2.options", "to": "gameplay/game_modes/v011e_level_04_rain_2.options"},
+  {"files": "gameplay/game_modes/v011e_level_04_day_4.options", "from": "gameplay/game_modes/v011e_level_04_day_4.options", "to": "gameplay/game_modes/v011e_level_04_rain_4.options"}
+ ],
+ "set_string": [
+  {"file": "gameplay/game_modes/v011e_level_04_evn_2.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_2", "to": "v011e_level_04/evening_2"},
+  {"file": "gameplay/game_modes/v011e_level_04_evn_4.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_4", "to": "v011e_level_04/evening_4"},
+  {"file": "gameplay/game_modes/v011e_level_04_rain_2.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_2", "to": "v011e_level_04/rain_2"},
+  {"file": "gameplay/game_modes/v011e_level_04_rain_4.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_4", "to": "v011e_level_04/rain_4"}
+ ]
+}

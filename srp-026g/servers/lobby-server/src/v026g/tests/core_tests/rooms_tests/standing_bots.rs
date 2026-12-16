@@ -18,38 +18,51 @@ fn with_maps() -> World {
 
 /// Run alone because game data is initialized once per process.
 #[test]
-#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and Vostok v0.11"]
+#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and both v0.11 maps in all three weathers"]
 fn release_data_has_four_complete_ballots() {
     use crate::v026g::pvb;
 
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     let projects = session::v026g::pvb::bot_projects();
-    assert_eq!(projects.len(), 22);
-    let dir = std::env::temp_dir().join(format!("srp-vostok-maps-{}", std::process::id()));
+    assert_eq!(projects.len(), 24);
+    let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for project in projects {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(maps::playable(), &dir);
-    assert_eq!(all.len(), 81);
+    assert_eq!(all.len(), 90);
     assert_eq!(all, pvb::MAPS.as_slice());
-    // Rain Batteries and Blackout share a file. Rain TDM and the other weathers stay available.
-    let rain = maps::find(33, maps::weather::RAIN, maps::GameMode::Batteries).unwrap();
-    std::fs::remove_file(dir.join(mapdata::format::file_name(rain.project))).unwrap();
-    let remaining = pvb::bot_maps(maps::playable(), &dir);
-    std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!(remaining.len(), 79);
-    for map in pvb::offered_maps() {
-        assert_eq!(remaining.contains(&map.id), map.project != rain.project);
+    // Vostok has independent weather files. Chemical Plant shares day across
+    // the three weathers, with Blackout using the Batteries file in each.
+    for (level, weather, mode, lost) in [
+        (33, maps::weather::RAIN, maps::GameMode::Batteries, 2),
+        (12, maps::weather::DAY, maps::GameMode::Batteries, 6),
+        (12, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 3),
+    ] {
+        let source = maps::find(level, weather, mode).unwrap().project;
+        let file = dir.join(mapdata::format::file_name(source));
+        std::fs::remove_file(&file).unwrap();
+        let remaining = pvb::bot_maps(maps::playable(), &dir);
+        assert_eq!(remaining.len(), all.len() - lost);
+        for map in pvb::offered_maps() {
+            assert_eq!(remaining.contains(&map.id), pvb::bot_project(map) != source);
+        }
+        std::fs::write(file, b"").unwrap();
     }
+    std::fs::remove_dir_all(&dir).unwrap();
     world.core.settings.pvb.bot_maps = all;
     let entries = world.core.room_entries();
-    let vostok: Vec<_> = pvb::offered_maps().filter(|map| map.level == 33).collect();
-    assert_eq!(vostok.len(), 9);
-    for map in vostok {
-        assert_eq!(pvb::bot_project(map), map.project);
-        assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
+    for level in [12, 33] {
+        let choices: Vec<_> = pvb::offered_maps().filter(|map| map.level == level).collect();
+        assert_eq!(choices.len(), 9);
+        for map in choices {
+            let weather = if level == 12 { maps::weather::DAY } else { map.weather };
+            let source = maps::find(level, weather, map.mode).unwrap();
+            assert_eq!(pvb::bot_project(map), source.project);
+            assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
+        }
     }
     assert_eq!(entries.iter().filter(|entry| entry.bots).count(), pvb::MAPS.len());
     world.advance(Duration::from_secs(2));

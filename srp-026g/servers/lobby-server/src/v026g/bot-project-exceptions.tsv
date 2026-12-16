@@ -11,3 +11,6 @@ level_05/day_2	level_05/evening_2	981b945db9c8f1ae47f23ad3c1491365
 level_05/day_2	level_05/rain_2	981b945db9c8f1ae47f23ad3c1491365
 level_05/day_4	level_05/evening_4	d8568ba2b44e56c4f329d8d94f79ae51
 level_05/day_4	level_05/rain_4	d8568ba2b44e56c4f329d8d94f79ae51
+# Chemical Plant v0.11 rain adds two shades and two bulbs over covered walkways.
+v011e_level_04/day_2	v011e_level_04/rain_2	e1284c1ca57977475fcf2639831bae16
+v011e_level_04/day_4	v011e_level_04/rain_4	861e953d400334b104813f2c92cef58c

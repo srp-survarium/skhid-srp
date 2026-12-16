@@ -1,0 +1,14 @@
+{
+ "_about": "Retire the nine Vostok Radar Station v0.11-skhid choices on level 13. Level 33 already has all nine modes. Chemical Plant day on level 12 keeps its IDs and takes the original 0.11e renderer in place.",
+ "remove_entry": [
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "v011e_level_03_day_2.options", "id": 208}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "v011e_level_03_day_4.options", "id": 209}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "blackout/v011e_level_03_day_2.options", "id": 247}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "v011e_level_03_day_5.options", "id": 249}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "ffa/v011e_level_03_day_8.options", "id": 168}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "freeze/v011e_level_03_day_4.options", "id": 433}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "artefact_hunt/v011e_level_03_day_ah.options", "id": 334}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "catch_battery/v011e_level_03_day_8.options", "id": 628}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"cfg_mode_name": "arms_race/v011e_level_03_day_8.options", "id": 678}}
+ ]
+}

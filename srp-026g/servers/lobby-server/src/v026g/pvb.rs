@@ -759,7 +759,7 @@ mod tests {
             assert_eq!(map.id, MAPS[n]);
             assert!(bots_play(map.mode), "{} is mode {:?}", map.id, map.mode);
             assert!(
-                matches!(map.level, 1..=8 | 33),
+                matches!(map.level, 1..=8 | 12 | 33),
                 "{} is level {}",
                 map.id,
                 map.level
@@ -773,7 +773,14 @@ mod tests {
         }
         assert!(seen.len() <= survarium::v026g::lobby::PVB_MAP_ROWS);
         let vostok = maps::find(33, maps::weather::DAY, maps::GameMode::Batteries);
-        assert_eq!(seen.len(), if vostok.is_some() { 81 } else { 72 });
+        // The older test archive can have just the daytime Chemical Plant.
+        // Check each playable choice against the dictionary independently of the aliases.
+        let mut expected = if vostok.is_some() { 81 } else { 72 };
+        for map in maps::playable().filter(|map| map.level == 12 && bots_play(map.mode)) {
+            assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
+            expected += 1;
+        }
+        assert_eq!(seen.len(), expected);
         for level in (1..=8).chain(vostok.map(|map| map.level)) {
             for mode in [maps::GameMode::Batteries, maps::GameMode::TeamDeathmatch, maps::GameMode::Blackout] {
                 let rain = if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN };
@@ -815,8 +822,9 @@ mod tests {
     /// apart from its project name or have both complete dumps reviewed.
     /// Any change to either side of an exception requires another review.
     #[test]
-    #[ignore = "requires SRP_BOT_PROJECT_DUMPS with all original project dumps"]
+    #[ignore = "run alone with matching SRP_GAME_DATA and SRP_BOT_PROJECT_DUMPS"]
     fn shared_projects_have_only_reviewed_differences() {
+        survarium::v026g::game_data::init().unwrap();
         let dir = std::path::PathBuf::from(std::env::var_os("SRP_BOT_PROJECT_DUMPS").unwrap());
         let load = |project: &str| {
             let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).unwrap();
@@ -841,7 +849,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(checked.len(), 32);
+        assert_eq!(checked.len(), 36);
         differences.sort_unstable();
         let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
             .lines()

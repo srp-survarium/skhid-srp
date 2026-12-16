@@ -1,0 +1,203 @@
+{
+ "_about": "Chemical Plant v0.11 shipped only in daylight. Keep its final projects, all eight modes and the shared vegetation. Take the environment and renderer profile together from Vostok v0.11, and all 16 probe volumes with their cubemaps plus the three weather sounds from Chemical Plant v0.21. Keep the rest of the 0.11 client objects in their slots for the lamp bindings.",
+ "_inputs": [
+  {"files": "projects/v011w_level_03_evn/evening_4/client_project"},
+  {"files": "projects/v021d_level_04/evening_4/client_project"},
+  {"files": "projects/v011w_level_03_rain/rain_4/client_project"},
+  {"files": "projects/v021d_level_04/rain_4/client_project"}
+ ],
+ "copy": [
+  {"files": "projects/v011e_level_04/day_2/client_project", "from": "projects/v011e_level_04/day_2/client_project", "to": "projects/v011e_level_04/evening_2/client_project"},
+  {"files": "projects/v011e_level_04/day_4/client_project", "from": "projects/v011e_level_04/day_4/client_project", "to": "projects/v011e_level_04/evening_4/client_project"},
+  {"files": "projects/v011e_level_04/day_8/client_project", "from": "projects/v011e_level_04/day_8/client_project", "to": "projects/v011e_level_04/evening_8/client_project"},
+  {"files": "projects/v011e_level_04/day_ah/client_project", "from": "projects/v011e_level_04/day_ah/client_project", "to": "projects/v011e_level_04/evening_ah/client_project"},
+  {"files": "gameplay/game_modes/blackout/v011e_level_04_day_2.options", "from": "gameplay/game_modes/blackout/v011e_level_04_day_2.options", "to": "gameplay/game_modes/blackout/v011e_level_04_evn_2.options"},
+  {"files": "gameplay/game_modes/ffa/v011e_level_04_day_8.options", "from": "gameplay/game_modes/ffa/v011e_level_04_day_8.options", "to": "gameplay/game_modes/ffa/v011e_level_04_evn_8.options"},
+  {"files": "gameplay/game_modes/freeze/v011e_level_04_day_4.options", "from": "gameplay/game_modes/freeze/v011e_level_04_day_4.options", "to": "gameplay/game_modes/freeze/v011e_level_04_evn_4.options"},
+  {"files": "gameplay/game_modes/artefact_hunt/v011e_level_04_day_ah.options", "from": "gameplay/game_modes/artefact_hunt/v011e_level_04_day_ah.options", "to": "gameplay/game_modes/artefact_hunt/v011e_level_04_evn_ah.options"},
+  {"files": "gameplay/game_modes/catch_battery/v011e_level_04_day_8.options", "from": "gameplay/game_modes/catch_battery/v011e_level_04_day_8.options", "to": "gameplay/game_modes/catch_battery/v011e_level_04_evn_8.options"},
+  {"files": "gameplay/game_modes/arms_race/v011e_level_04_day_8.options", "from": "gameplay/game_modes/arms_race/v011e_level_04_day_8.options", "to": "gameplay/game_modes/arms_race/v011e_level_04_evn_8.options"},
+  {"files": "projects/v011e_level_04/day_2/client_project", "from": "projects/v011e_level_04/day_2/client_project", "to": "projects/v011e_level_04/rain_2/client_project"},
+  {"files": "projects/v011e_level_04/day_4/client_project", "from": "projects/v011e_level_04/day_4/client_project", "to": "projects/v011e_level_04/rain_4/client_project"},
+  {"files": "projects/v011e_level_04/day_8/client_project", "from": "projects/v011e_level_04/day_8/client_project", "to": "projects/v011e_level_04/rain_8/client_project"},
+  {"files": "projects/v011e_level_04/day_ah/client_project", "from": "projects/v011e_level_04/day_ah/client_project", "to": "projects/v011e_level_04/rain_ah/client_project"},
+  {"files": "gameplay/game_modes/blackout/v011e_level_04_day_2.options", "from": "gameplay/game_modes/blackout/v011e_level_04_day_2.options", "to": "gameplay/game_modes/blackout/v011e_level_04_rain_2.options"},
+  {"files": "gameplay/game_modes/ffa/v011e_level_04_day_8.options", "from": "gameplay/game_modes/ffa/v011e_level_04_day_8.options", "to": "gameplay/game_modes/ffa/v011e_level_04_rain_8.options"},
+  {"files": "gameplay/game_modes/freeze/v011e_level_04_day_4.options", "from": "gameplay/game_modes/freeze/v011e_level_04_day_4.options", "to": "gameplay/game_modes/freeze/v011e_level_04_rain_4.options"},
+  {"files": "gameplay/game_modes/artefact_hunt/v011e_level_04_day_ah.options", "from": "gameplay/game_modes/artefact_hunt/v011e_level_04_day_ah.options", "to": "gameplay/game_modes/artefact_hunt/v011e_level_04_rain_ah.options"},
+  {"files": "gameplay/game_modes/catch_battery/v011e_level_04_day_8.options", "from": "gameplay/game_modes/catch_battery/v011e_level_04_day_8.options", "to": "gameplay/game_modes/catch_battery/v011e_level_04_rain_8.options"},
+  {"files": "gameplay/game_modes/arms_race/v011e_level_04_day_8.options", "from": "gameplay/game_modes/arms_race/v011e_level_04_day_8.options", "to": "gameplay/game_modes/arms_race/v011e_level_04_rain_8.options"}
+ ],
+ "copy_entries": [
+  {
+   "source": "projects/v011w_level_03_evn/evening_4/client_project",
+   "files": [
+    "projects/v011e_level_04/evening_2/client_project",
+    "projects/v011e_level_04/evening_4/client_project",
+    "projects/v011e_level_04/evening_8/client_project",
+    "projects/v011e_level_04/evening_ah/client_project"
+   ],
+   "list": "client_objects",
+   "where": {
+    "game_object_type": "environment"
+   },
+   "expected_count": 1,
+   "action": "replace"
+  },
+  {
+   "source": "projects/v021d_level_04/evening_4/client_project",
+   "files": [
+    "projects/v011e_level_04/evening_2/client_project",
+    "projects/v011e_level_04/evening_4/client_project",
+    "projects/v011e_level_04/evening_8/client_project",
+    "projects/v011e_level_04/evening_ah/client_project"
+   ],
+   "list": "client_objects",
+   "where": {
+    "game_object_type": "environment_probe"
+   },
+   "expected_count": 16,
+   "action": "replace"
+  },
+  {
+   "source": "projects/v021d_level_04/evening_4/client_project",
+   "files": [
+    "projects/v011e_level_04/evening_2/client_project",
+    "projects/v011e_level_04/evening_4/client_project",
+    "projects/v011e_level_04/evening_8/client_project",
+    "projects/v011e_level_04/evening_ah/client_project"
+   ],
+   "list": "client_objects",
+   "where": {
+    "game_object_type": "object_sound",
+    "layer": "evening"
+   },
+   "expected_count": 3,
+   "action": "append"
+  },
+  {
+   "source": "projects/v011w_level_03_rain/rain_4/client_project",
+   "files": [
+    "projects/v011e_level_04/rain_2/client_project",
+    "projects/v011e_level_04/rain_4/client_project",
+    "projects/v011e_level_04/rain_8/client_project",
+    "projects/v011e_level_04/rain_ah/client_project"
+   ],
+   "list": "client_objects",
+   "where": {
+    "game_object_type": "environment"
+   },
+   "expected_count": 1,
+   "action": "replace"
+  },
+  {
+   "source": "projects/v021d_level_04/rain_4/client_project",
+   "files": [
+    "projects/v011e_level_04/rain_2/client_project",
+    "projects/v011e_level_04/rain_4/client_project",
+    "projects/v011e_level_04/rain_8/client_project",
+    "projects/v011e_level_04/rain_ah/client_project"
+   ],
+   "list": "client_objects",
+   "where": {
+    "game_object_type": "environment_probe"
+   },
+   "expected_count": 16,
+   "action": "replace"
+  },
+  {
+   "source": "projects/v021d_level_04/rain_4/client_project",
+   "files": [
+    "projects/v011e_level_04/rain_2/client_project",
+    "projects/v011e_level_04/rain_4/client_project",
+    "projects/v011e_level_04/rain_8/client_project",
+    "projects/v011e_level_04/rain_ah/client_project"
+   ],
+   "list": "client_objects",
+   "where": {
+    "game_object_type": "object_sound",
+    "layer": "rain"
+   },
+   "expected_count": 3,
+   "action": "append"
+  }
+ ],
+ "add_value": [
+  {
+   "files": [
+    "projects/v011e_level_04/evening_2/client_project",
+    "projects/v011e_level_04/evening_4/client_project",
+    "projects/v011e_level_04/evening_8/client_project",
+    "projects/v011e_level_04/evening_ah/client_project"
+   ],
+   "table": "",
+   "key": "srp_renderer_v011w",
+   "copy_of": {
+    "file": "projects/v011w_level_03_evn/evening_4/client_project",
+    "path": "srp_renderer_v011w"
+   }
+  },
+  {
+   "files": [
+    "projects/v011e_level_04/rain_2/client_project",
+    "projects/v011e_level_04/rain_4/client_project",
+    "projects/v011e_level_04/rain_8/client_project",
+    "projects/v011e_level_04/rain_ah/client_project"
+   ],
+   "table": "",
+   "key": "srp_renderer_v011w",
+   "copy_of": {
+    "file": "projects/v011w_level_03_rain/rain_4/client_project",
+    "path": "srp_renderer_v011w"
+   }
+  }
+ ],
+ "set_string": [
+  {"file": "gameplay/game_modes/blackout/v011e_level_04_evn_2.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_2", "to": "v011e_level_04/evening_2"},
+  {"file": "gameplay/game_modes/ffa/v011e_level_04_evn_8.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_8", "to": "v011e_level_04/evening_8"},
+  {"file": "gameplay/game_modes/freeze/v011e_level_04_evn_4.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_4", "to": "v011e_level_04/evening_4"},
+  {"file": "gameplay/game_modes/artefact_hunt/v011e_level_04_evn_ah.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_ah", "to": "v011e_level_04/evening_ah"},
+  {"file": "gameplay/game_modes/artefact_hunt/v011e_level_04_evn_ah.options", "path": "mode/name", "from": "v011e_level_04_day_ah", "to": "v011e_level_04_evn_ah"},
+  {"file": "gameplay/game_modes/catch_battery/v011e_level_04_evn_8.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_8", "to": "v011e_level_04/evening_8"},
+  {"file": "gameplay/game_modes/arms_race/v011e_level_04_evn_8.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_8", "to": "v011e_level_04/evening_8"},
+  {"file": "gameplay/game_modes/blackout/v011e_level_04_rain_2.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_2", "to": "v011e_level_04/rain_2"},
+  {"file": "gameplay/game_modes/ffa/v011e_level_04_rain_8.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_8", "to": "v011e_level_04/rain_8"},
+  {"file": "gameplay/game_modes/freeze/v011e_level_04_rain_4.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_4", "to": "v011e_level_04/rain_4"},
+  {"file": "gameplay/game_modes/artefact_hunt/v011e_level_04_rain_ah.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_ah", "to": "v011e_level_04/rain_ah"},
+  {"file": "gameplay/game_modes/artefact_hunt/v011e_level_04_rain_ah.options", "path": "mode/name", "from": "v011e_level_04_day_ah", "to": "v011e_level_04_rain_ah"},
+  {"file": "gameplay/game_modes/catch_battery/v011e_level_04_rain_8.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_8", "to": "v011e_level_04/rain_8"},
+  {"file": "gameplay/game_modes/arms_race/v011e_level_04_rain_8.options", "path": "mode/match_making_params/map_name", "from": "v011e_level_04/day_8", "to": "v011e_level_04/rain_8"}
+ ],
+ "set": [
+  {"file": "gameplay/game_modes/blackout/v011e_level_04_evn_2.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 3},
+  {"file": "gameplay/game_modes/ffa/v011e_level_04_evn_8.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 3},
+  {"file": "gameplay/game_modes/freeze/v011e_level_04_evn_4.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 3},
+  {"file": "gameplay/game_modes/artefact_hunt/v011e_level_04_evn_ah.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 3},
+  {"file": "gameplay/game_modes/catch_battery/v011e_level_04_evn_8.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 3},
+  {"file": "gameplay/game_modes/arms_race/v011e_level_04_evn_8.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 3},
+  {"file": "gameplay/game_modes/blackout/v011e_level_04_rain_2.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 2},
+  {"file": "gameplay/game_modes/ffa/v011e_level_04_rain_8.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 2},
+  {"file": "gameplay/game_modes/freeze/v011e_level_04_rain_4.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 2},
+  {"file": "gameplay/game_modes/artefact_hunt/v011e_level_04_rain_ah.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 2},
+  {"file": "gameplay/game_modes/catch_battery/v011e_level_04_rain_8.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 2},
+  {"file": "gameplay/game_modes/arms_race/v011e_level_04_rain_8.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 2}
+ ],
+ "add_entry": [
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 206}, "values": {"cfg_mode_name": "v011e_level_04_evn_2.options", "id": 282}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 207}, "values": {"cfg_mode_name": "v011e_level_04_evn_4.options", "id": 283}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 246}, "values": {"cfg_mode_name": "blackout/v011e_level_04_evn_2.options", "id": 707}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 167}, "values": {"cfg_mode_name": "ffa/v011e_level_04_evn_8.options", "id": 709}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 432}, "values": {"cfg_mode_name": "freeze/v011e_level_04_evn_4.options", "id": 711}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 333}, "values": {"cfg_mode_name": "artefact_hunt/v011e_level_04_evn_ah.options", "id": 713}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 627}, "values": {"cfg_mode_name": "catch_battery/v011e_level_04_evn_8.options", "id": 715}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 677}, "values": {"cfg_mode_name": "arms_race/v011e_level_04_evn_8.options", "id": 717}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 206}, "values": {"cfg_mode_name": "v011e_level_04_rain_2.options", "id": 284}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 207}, "values": {"cfg_mode_name": "v011e_level_04_rain_4.options", "id": 285}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 246}, "values": {"cfg_mode_name": "blackout/v011e_level_04_rain_2.options", "id": 708}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 167}, "values": {"cfg_mode_name": "ffa/v011e_level_04_rain_8.options", "id": 710}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 432}, "values": {"cfg_mode_name": "freeze/v011e_level_04_rain_4.options", "id": 712}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 333}, "values": {"cfg_mode_name": "artefact_hunt/v011e_level_04_rain_ah.options", "id": 714}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 627}, "values": {"cfg_mode_name": "catch_battery/v011e_level_04_rain_8.options", "id": 716}, "expected_files": 1},
+  {"files": "gameplay/db_static_dictionaries", "list": "maps_dict", "at_end": true, "like": {"id": 677}, "values": {"cfg_mode_name": "arms_race/v011e_level_04_rain_8.options", "id": 718}, "expected_files": 1}
+ ]
+}
