@@ -596,12 +596,12 @@ items	name	base_cost	premium	like	start	form	retired
 1875	stk2_loner_026_boots	5780	false				
 1876	stk2_loner_026_hand	5230	false				
 1877	srp_mountain_rucksack	35000	false				
-1878	eq069_snow_20_torso_7	66500	false				
-1879	eq069_snow_20_legs_7	33250	false				
-1880	eq069_snow_20_gloves_7	16630	false				
-1881	eq069_snow_20_boots_7	16630	false				
+1878	eq069_snow_20_torso_7	66500	false	eq046_renesanse_torso_7			camo_own_eq069_snow_20_torso_7
+1879	eq069_snow_20_legs_7	33250	false	eq046_renesanse_legs_7			camo_own_eq069_snow_20_legs_7
+1880	eq069_snow_20_gloves_7	16630	false	eq046_renesanse_gloves_7			camo_own_eq069_snow_20_gloves_7
+1881	eq069_snow_20_boots_7	16630	false	eq046_renesanse_boots_7			camo_own_eq069_snow_20_boots_7
 1882	eq069_league_shadow_mask	23630	false				
-1883	eq069_snow_20_helmet_7	39080	false				
+1883	eq069_snow_20_helmet_7	39080	false	eq046_renesanse_helmet_7			camo_own_eq069_snow_20_helmet_7
 1884	decals_7_10	30000	true				
 1885	decals_7_23	30000	true				
 1886	decals_7_24	30000	true				
@@ -1442,6 +1442,11 @@ items	name	base_cost	premium	like	start	form	retired
 3420	camo_own_edge_torso_5_special	1	false				
 3421	camo_own_edge_legs_5_special	1	false				
 3422	camo_own_eq046_blackmarket_torso_2_premium	1	false				
+3423	camo_own_eq069_snow_20_torso_7	1	false				
+3424	camo_own_eq069_snow_20_legs_7	1	false				
+3425	camo_own_eq069_snow_20_gloves_7	1	false				
+3426	camo_own_eq069_snow_20_boots_7	1	false				
+3427	camo_own_eq069_snow_20_helmet_7	1	false				
 5001	decals_num_0001	0	true				
 5002	decals_num_0002	0	true				
 5003	decals_num_0003	0	true				

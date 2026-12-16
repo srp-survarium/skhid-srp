@@ -11,14 +11,14 @@ usage: python3 make_pack.py --data <folder> --icons <folder> --site <web-server 
          gameplay/items/upgrades/camouflages/premium/camo_new_year.options (its sha256 is checked),
          the item config every camouflage is made of.
 --icons  the copies' lobby icons, <copy's dict id>.png (171 x 83, the equipment atlas's: the packs
-         equipment-029 and equipment-046 have them).
+         equipment-029, equipment-046 and equipment-069 have them).
 --site   the site's icons (srp-026g/servers/web-server/wiki/icons): paints/<camouflage>.webp is
          written there, the copy's items/<copy>.webp as it is, for the wiki's own block.
 
-camouflages.tsv is the source: a row an item, the live piece it goes on and the premium copy whose
+camouflages.tsv is the source: a row an item, the live piece it goes on and the retired copy whose
 look it is. A copy is its piece in a texture of its own, drawn by models of its own (`<model>_prem`,
 the plain mesh with its own material), which players have since the packs equipment-029 and
-equipment-046. The item's modification sets each block's `base_model` of the piece's config
+equipment-046, or equipment-069 for Snow-20. The item's modification sets each block's `base_model` of the piece's config
 (`data`, `data_full`, `data_long`, `data_short`, `data_medium`) to the copy's, so the game draws the
 piece as the copy, with no bake: the player cook asks for a worn item's config with its upgrades'
 modifications (0x2042a0, make_item_config_request 0x2F14C0) and
@@ -54,7 +54,7 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
 PACK_ID = 'armour-own-camo'
-VERSION = '2'
+VERSION = '3'
 # After the weapons' own (3260..3399): the icon's cell follows from the id by the camouflage atlas's
 # rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -198,19 +198,29 @@ def main():
     if args.out.exists():
         sys.exit(f'{args.out} is already there')
     items = dictionary((args.data / DICTIONARY).read_bytes())
+    # A non-premium copy (Snow-20) has no srp_premium block. Check every mapping against
+    # the same retirement table the server uses when it grants the look to an owner.
+    with (HERE.parent / 'content-edit' / 'items.tsv').open(encoding='utf-8', newline='') as stream:
+        table = csv.DictReader((line for line in stream if not line.startswith('#')), delimiter='\t')
+        by_name = {item['name']: item for item in table}
     ops, entries, pairs, notes = [], [], [], []
     icon_ops = [{'op': 'atlas_icons_add', 'swf': MOVIE, 'symbol': symbol, 'icons': []} for symbol, _, _ in SHEETS]
     for row in rows():
-        if row['name'] in items:
-            sys.exit(f'{row["name"]}: the dictionary has it already')
+        retired = by_name[row['copy']]
+        if retired['like'] != row['piece'] or retired['retired'] != row['name']:
+            sys.exit(f'{row["copy"]}: items.tsv does not retire it to {row["piece"]} with {row["name"]}')
+        config = CONFIGS + row['name'] + '.options'
+        if row['name'] in items and items[row['name']] != (row['id'], config):
+            sys.exit(f'{row["name"]}: the dictionary has a different item by that name')
+        if int(by_name[row['name']]['items']) != row['id']:
+            sys.exit(f'{row["name"]}: different id in items.tsv')
         (piece_id, piece_cfg), (copy_id, copy_cfg) = items[row['piece']], items[row['copy']]
         piece_buf, copy_buf = (args.data / piece_cfg).read_bytes(), (args.data / copy_cfg).read_bytes()
         copy = leaves(copy_buf)
-        if copy.get('/srp_premium/plain_item') != piece_id:
+        if (retired['premium'] == 'true' or '/srp_premium/plain_item' in copy) and copy.get('/srp_premium/plain_item') != piece_id:
             sys.exit(f'{row["copy"]} is no copy of {row["piece"]}')
         modifiers = models(leaves(piece_buf), copy, row['name'])
         name_key = copy['/ui_desc/text_descriptions/name'].decode()
-        config = CONFIGS + row['name'] + '.options'
         (args.out / 'files' / config).parent.mkdir(parents=True, exist_ok=True)
         (args.out / 'files' / config).write_bytes(item_config(template, row, name_key, modifiers))
         ops.append({'op': 'add_file', 'path': config})
@@ -235,7 +245,7 @@ def main():
     ops.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': entries})
     ops.extend(icon_ops)
     manifest = dict(format_version=1, id=PACK_ID, version=VERSION, target_build='0.26g',
-                    description="The armour pieces' own camouflages: each a piece in the look of its retired premium copy",
+                    description="The armour pieces' own camouflages: each a piece in the look of its retired copy",
                     operations=ops, server={'items': [{'dict_id': entry['dict_id']} for entry in entries]},
                     notes=notes)
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + '\n').encode()
