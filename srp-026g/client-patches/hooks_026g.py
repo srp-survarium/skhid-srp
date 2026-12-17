@@ -552,21 +552,234 @@ def span_bytes(patch_name, site, exe):
     return bytes(exe(site["va"], site["span"]))
 
 
+# What a lohook's entry keeps for the game across its handler: the flags and
+# the eight registers (pushfd, pushad: the Context's Regs), and the
+# floating-point machine one of two ways, in an area of MACHINE_AREA bytes
+# (16-aligned) whose xmm0..7 the Context reads and writes (Frame.xmm, 16
+# bytes a register):
+#   the full save    fxsave/fxrstor: all of it, as every entry did until
+#                    2026-12-17. For a site where the x87 stack holds a value
+#                    (its TOP is not 0), a site x87_room cannot clear, and an
+#                    `entry` (our own code's call, no site to read).
+#   the light save   what a handler can change where the x87 stack is empty:
+#                    xmm0..7, MXCSR (loaded back whole, its sticky flags too),
+#                    the x87 control word, and the x87 status word, compared
+#                    after the handler and, where it changed, loaded back
+#                    (fldenv, every register empty as it was).
+# Not kept by the light save, and read by no instruction of the game: the
+# contents of the empty x87 registers (reading one is a stack fault) and the
+# x87 last-instruction and operand pointers (FIP, FDP, FOP: an x87 exception
+# handler's, and the game masks every x87 exception).
+# One save routine and one restore for all the entries (machine_routines):
+# a call and its ret cost the entry under a nanosecond, an inline copy would
+# cost the arena some 120 bytes a site.
+MACHINE_AREA = 512                      # fxsave's; the light save takes 160
+LIGHT = {"cw": 128, "sw": 132, "tw": 136, "pointers": 140, "mxcsr": 156}   # xmm0..7 at 0; fldenv's image at cw
+SAVE, SAVE_FULL, RESTORE = "machine_save", "machine_save_full", "machine_restore"
+X87_EMPTY = 0xFFFF                      # the tag word of an empty x87 stack
+
+
+def machine_routines():
+    """The NASM of the save and restore every lohook and entry calls. A save
+    takes the area at its caller's ESP (16-aligned) and leaves EDI on its
+    xmm0 (Frame.xmm) and ESI 0 for the light save or the fxsave area; the
+    restore takes both, and keeps EAX (the Flow code)."""
+    sw, cw, mxcsr = LIGHT["sw"], LIGHT["cw"], LIGHT["mxcsr"]
+    return [
+        f"global {SAVE}", f"{SAVE}:",                  # the light save, or the full one where a value is live
+        "    lea edi, [esp + 4]",
+        "    fnstsw ax",
+        "    test ah, 0x38",                            # the x87 stack's TOP: 0 for an empty stack
+        f"    jnz {SAVE_FULL}",
+        *(f"    movaps [edi + {16 * i}], xmm{i}" for i in range(8)),
+        f"    fnstcw [edi + {cw}]", f"    mov [edi + {sw}], ax", f"    stmxcsr [edi + {mxcsr}]",
+        "    xor esi, esi", "    ret",
+        f"global {SAVE_FULL}", f"{SAVE_FULL}:",
+        "    lea esi, [esp + 4]", "    fxsave [esi]", "    lea edi, [esi + 160]", "    ret",   # xmm0 at 160
+        f"global {RESTORE}", f"{RESTORE}:",
+        "    test esi, esi", f"    jnz {RESTORE}_full",
+        "    mov ecx, eax",
+        "    fnstsw ax", f"    cmp ax, [edi + {sw}]", f"    jne {RESTORE}_status",
+        f"{RESTORE}_status_kept:",
+        f"    fldcw [edi + {cw}]", f"    ldmxcsr [edi + {mxcsr}]",
+        *(f"    movaps xmm{i}, [edi + {16 * i}]" for i in range(8)),
+        "    mov eax, ecx", "    ret",
+        f"{RESTORE}_full:", "    fxrstor [esi]", "    ret",
+        f"{RESTORE}_status:",                           # the handler changed the status word: the site's back
+        f"    mov dword [edi + {LIGHT['tw']}], {X87_EMPTY:#x}", "    xor edx, edx",
+        *(f"    mov [edi + {LIGHT['pointers'] + 4 * i}], edx" for i in range(4)),
+        f"    fldenv [edi + {cw}]", f"    jmp {RESTORE}_status_kept"]
+
+
+# The light save is right only where the x87 stack is empty: a handler may
+# push values there, and the light save keeps none of its registers. The
+# save's own test sees the stack's TOP, which is 0 for an empty stack and
+# for a full one (eight values); x87_room rules out a full one by the game's
+# code after the site. In the original's code from the site on, d values
+# pushed less popped: a push at d bounds the site's count by 7 - d (compiled
+# code never overflows the stack), a call at d makes it -d (the ABI: an empty
+# stack at a call), a ret at d at most 1 - d (a float result). Each way on
+# needs a bound of 7 or less. A compiler helper takes x87 values: one whose
+# first x87 instruction reads the stack bounds nothing, one that pushes first
+# bounds by 7 - d, so a direct call bounds only at d >= 0. (A function that
+# takes x87 values reads or pushes before it calls anything.)
+_X87_OPS = {
+    **dict.fromkeys(("fnstsw", "fstsw", "fnstcw", "fstcw", "fldcw", "fnclex", "fclex", "wait", "fwait", "fnop",
+                     "fnstenv", "fstenv", "fxsave"), None),
+    **dict.fromkeys(("fninit", "finit", "frstor", "fldenv", "fxrstor", "fincstp", "fdecstp", "ffree", "fnsave",
+                     "fsave", "xrstor", "emms", "femms"), "state"),
+    **dict.fromkeys(("fld1", "fldz", "fldpi", "fldl2e", "fldl2t", "fldlg2", "fldln2", "fild", "fbld"), "push"),
+    **dict.fromkeys(("fxtract", "fsincos", "fptan"), "push-read"),
+    **dict.fromkeys(("fcompp", "fucompp"), "pop2"),
+    **dict.fromkeys(("fstp", "fistp", "fisttp", "fbstp", "fcomp", "fucomp", "ficomp", "fcomip", "fucomip", "faddp",
+                     "fsubp", "fsubrp", "fmulp", "fdivp", "fdivrp", "fpatan", "fyl2x", "fyl2xp1", "ffreep"), "pop1"),
+}
+_BRANCH = re.compile(r"(call|jmp|j[a-z]+|loop[a-z]*)\s+(?:near |short )?(0x[0-9a-f]+)")
+_SWITCH = re.compile(r"jmp (?:dword )?\[e[a-z]{2}\*4\+(0x[0-9a-f]+)\]")
+_DECODED = {}
+
+
+def _instruction(read, va):
+    """(length, text) of the original's instruction at `va` (ndisasm, a
+    window at a time, kept per reader), or None outside its sections."""
+    known = _DECODED.setdefault(read, {})
+    if va not in known:
+        for size in (0x400, 0x40):
+            try:
+                window = bytes(read(va, size))
+                break
+            except Bad:
+                continue
+        else:
+            return None
+        tool = os.path.join(os.environ.get("NASM_DIR", ""), "ndisasm")
+        out = subprocess.run([tool, "-b", "32", "-o", str(va), "-"], input=window, capture_output=True,
+                             check=True, timeout=30).stdout.decode()
+        rows = [(int(p[0], 16), p[2]) for p in (line.split(None, 2) for line in out.splitlines())
+                if len(p) == 3 and not p[0].startswith("-")]
+        for (at, text), (following, _) in zip(rows, rows[1:]):
+            if following > va + size - 16:              # the window's end may cut an instruction
+                break
+            known.setdefault(at, (following - at, text))
+    return known.get(va)
+
+
+def _x87_effect(text):
+    op = text.split()[0]
+    if re.search(r"\bmm[0-7]\b", text):
+        return "state"                                  # MMX: the x87 registers as its own
+    if op == "fld":
+        return "push-read" if re.match(r"fld\s+st", text) else "push"
+    return _X87_OPS.get(op, "read" if op.startswith("f") and op not in ("fs",) else None)
+
+
+def _x87_walk(read, start, callee=False, limit=4000):
+    """None when every way on from `start` settles (x87_room's bounds; for a
+    `callee`, a fresh push, a call or a ret before any x87 instruction that
+    reads the stack), else why not."""
+    todo, seen = [(start, 0)], {}
+    while todo:
+        va, d = todo.pop()
+        while True:
+            if va in seen:
+                if seen[va] != d:
+                    return f"{va:#x} is reached with two stack depths"
+                break
+            if len(seen) >= limit:
+                return f"more than {limit} instructions on from {start:#x}"
+            seen[va] = d
+            got = _instruction(read, va)
+            if got is None:
+                return f"{va:#x} is outside the original's code"
+            length, text = got
+            text = " ".join(w for w in text.split() if w not in ("rep", "repe", "repz", "bnd"))
+            op = text.split()[0] if text else ""
+            effect = _x87_effect(text) if text else None
+            if callee:
+                if effect == "push":
+                    break
+                if effect is not None:
+                    return f"{va:#x} {text} reads the x87 stack first"
+            elif effect == "state":
+                return f"{va:#x} {text} changes the x87 stack's state"
+            elif effect in ("push", "push-read"):
+                if d >= 0:
+                    break                               # at most 7 - d values at the site
+                d += 1
+            elif effect in ("pop1", "pop2"):
+                d -= 1 if effect == "pop1" else 2
+            if op in ("ret", "retn", "int3", "ud2", "hlt"):
+                if op.startswith("ret") and not callee and d < -6:
+                    return f"{va:#x}: a ret {-d} values below the site"
+                break
+            branch = _BRANCH.fullmatch(text)
+            switch = _SWITCH.fullmatch(text)
+            if op == "call" or (op == "jmp" and branch is None and switch is None):
+                # a call, or a tail jump through a register or an import: an empty stack (the ABI)
+                if callee:
+                    break
+                if branch:                              # a direct call: a helper's first push bounds by 7 - d
+                    takes = _x87_walk(read, int(branch[2], 16), callee=True)
+                    if takes:
+                        return f"{va:#x} {text}, which may take x87 values: {takes}"
+                    if d < 0:
+                        return f"{va:#x}: a call {-d} values below the site"
+                elif d < -7:
+                    return f"{va:#x}: a call {-d} values below the site"
+                break
+            if switch:
+                cases = _switch_cases(read, va, int(switch[1], 16))
+                if not cases:
+                    return f"{va:#x} {text}: no cases found"
+                todo += [(case, d) for case in cases]
+                break
+            if op == "jmp":
+                va = int(branch[2], 16)
+                continue
+            if branch and (op.startswith("j") or op.startswith("loop")):
+                todo.append((int(branch[2], 16), d))
+            va += length
+    return None
+
+
+def _switch_cases(read, jump, table):
+    """A compiler's jump table's cases: its dwords from the start while each
+    is a place within 128 KiB of the jump (every case is; reading on past the
+    table only adds ways to check)."""
+    cases = []
+    while True:
+        try:
+            case = struct.unpack("<I", bytes(read(table + 4 * len(cases), 4)))[0]
+        except Bad:
+            return cases
+        if abs(case - jump) >= 0x20000:
+            return cases
+        cases.append(case)
+
+
+def x87_room(read, va):
+    """None when the x87 stack at the site `va` holds at most 7 values (the
+    light save's condition with its TOP test), else why that is not shown."""
+    return _x87_walk(read, va)
+
+
 def lohook_hook(patch, row, sites, exe=None):
     """A `[[lohook]]`: a detour at the site's span (read from the exe,
     branch-free so Continue can replay it). The handler gets a Context and
-    returns a Flow; the site's `exits` name the jump targets."""
+    returns a Flow; the site's `exits` name the jump targets. The entry's
+    save is the light one where x87_room clears the site."""
     name = patch["name"]
     site = site_of(name, "lohook", row, sites)
     span = span_bytes(name, site, exe)
     if len(span) < 5:
         raise Bad(f"{name}: the lohook span at {site['va']:#x} is {len(span)} bytes; a jump needs 5")
     _branch_free(span, f"{name} lohook at {site['va']:#x}")
+    full = x87_room(exe or default_exe(), site["va"])
     return {"patch": name, "patch_no": patch["patch"], "kind": "lohook", "site": site["va"],
             "site_name": site["site"], "original": span, "handler": row["handler"], "what": site["what"],
             "exits": site["exits"], "order": row.get("order"), "install": ("lohook", 0xE9),
             "entry": f"{name}_{row['handler']}", "shim": f"hook_{name}_{row['handler']}",
-            "only": only_of(name, row, site)}
+            "only": only_of(name, row, site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
 
 
 class ElementIndex(NamedTuple):
@@ -636,10 +849,40 @@ def gate_name(h):
     return f"{h['patch']}_gate_{h['gate']}"
 
 
+# The machine saved: the dispatch slot (the dword the `only` index takes) and
+# the flags are pushed before; ebp -> Regs ([ebp+36] the slot); the area at
+# the aligned ESP; the Frame {regs, xmm} pushed with ESP aligned to 16 at the
+# shim's call; EAX its Flow code after the restore.
+def saved(save, shim):
+    return ["    pushad", "    cld", "    mov ebp, esp",
+            f"    sub esp, {MACHINE_AREA}", "    and esp, -16",
+            f"    call {save}",                          # edi -> xmm0, esi: which save
+            "    sub esp, 4", "    push edi", "    push ebp", "    push esp",
+            f"    call {shim}", f"    call {RESTORE}"]
+
+
+# The bytes before an entry's call of its save (`saved`'s pushad, cld, mov
+# ebp,esp, sub esp,MACHINE_AREA, and esp,-16): where a check finds that call
+# to count an entry's saves.
+SAVE_PREFIX = bytes.fromhex("60fc89e581ec") + struct.pack("<I", MACHINE_AREA) + bytes.fromhex("83e4f0")
+
+
+def save_call(code):
+    """The offset of the save's call in an entry's bytes `code`."""
+    return code.index(SAVE_PREFIX) + len(SAVE_PREFIX)
+
+
+# The machine's registers and flags back, the dispatch slot dropped: the
+# site's ESP, for a jump on.
+LEAVE = ["    mov esp, ebp", "    popad", "    popfd", "    lea esp, [esp + 4]"]
+
+
 def lohook_entry(h):
-    """The NASM of a lohook entry: save, call the shim, take its Flow code,
-    restore, and jump where it says (the replay stub, past the span, or an
-    exit). Reached by a jump from the site; leaves esp as it was."""
+    """The NASM of a lohook entry: save the machine (h["save"]), call the
+    shim, restore, and jump where its Flow code says: into the replay of the
+    span right after (Continue), past the span (Skip) or to a named exit,
+    each a direct jump with the site's registers, flags and ESP. Reached by
+    a jump from the site."""
     e, past = h["entry"], h["site"] + len(h["original"])
     lines = [f"global {e}", f"extern {h['shim']}", f"{e}:"]
     if h.get("gate"):
@@ -675,24 +918,14 @@ def lohook_entry(h):
         lines += [f"extern {h['filter']}", "    pushfd", f"    call {h['filter']}",
                   f"    jc {e}_enter", "    popfd", f"    jmp {e}_replay",
                   f"{e}_enter:", "    popfd"]
-    lines += [*save, "    pushad", "    cld",
-             "    mov ebp, esp",                        # ebp -> Regs; [ebp+36] the slot
-             "    sub esp, 512", "    and esp, -16", "    fxsave [esp]", "    mov edi, esp",
-             "    sub esp, 8", "    and esp, -16",      # the Context Frame {regs, fxsave}
-             "    mov [esp], ebp", "    mov [esp+4], edi",
-             "    mov eax, esp", "    sub esp, 12", "    push eax",
-             f"    call {h['shim']}",                   # eax = the Flow code
-             f"    mov edx, {e}_replay",                # 0: Continue
-             "    cmp eax, 0", f"    je {e}_go",
-             f"    mov edx, {past:#x}",                 # 1: Skip
-             "    cmp eax, 1", f"    je {e}_go"]
-    for i, (_, addr) in enumerate(h["exits"]):          # 2 + i: the named exits
-        lines += [f"    mov edx, {addr:#x}", f"    cmp eax, {2 + i}", f"    je {e}_go"]
-    lines += ["    ud2",                                # an undeclared Flow: a bug
-              f"{e}_go:", "    mov [ebp + 36], edx",
-              "    fxrstor [edi]", "    mov esp, ebp", "    popad", "    popfd", "    ret",
-              f"{e}_replay:", "    db " + ", ".join(f"0x{b:02x}" for b in h["original"]), f"    jmp {past:#x}"]
-    return lines
+    lines += [*save, *saved(h["save"], h["shim"]),
+              "    test eax, eax", f"    jnz {e}_other",      # 0: Continue, the replay right after
+              *LEAVE,
+              f"{e}_replay:", "    db " + ", ".join(f"0x{b:02x}" for b in h["original"]), f"    jmp {past:#x}",
+              f"{e}_other:"]
+    for code, target in enumerate([past] + [addr for _, addr in h["exits"]], 1):     # 1: Skip, 2 + i: the exits
+        lines += [f"    cmp eax, {code}", f"    jne {e}_not_{code}", *LEAVE, f"    jmp {target:#x}", f"{e}_not_{code}:"]
+    return lines + ["    ud2"]                         # an undeclared Flow: a bug
 
 
 def entry_hook(patch, row, sites):
@@ -713,25 +946,18 @@ def entry_hook(patch, row, sites):
 
 
 def entry_template(h):
-    """The NASM of an entry: a lohook's save (the same frame, so the
-    Context's site ESP is the caller's: the return address, then the
-    arguments) with the stack aligned to 16 at the shim's call, then the
-    machine restored and a `ret` to the caller. A Flow other than Continue
-    is a bug (ud2)."""
+    """The NASM of an entry: a lohook's save, the full one (our own code calls
+    it, no site to clear for the light save; the same frame, so the Context's
+    site ESP is the caller's: the return address, then the arguments), with
+    the stack aligned to 16 at the shim's call, then the machine restored and
+    a `ret` to the caller. A Flow other than Continue is a bug (ud2)."""
     e = h["entry"]
     return [f"global {e}", f"extern {h['shim']}", f"{e}:",
             "    lea esp, [esp - 4]",                   # a lohook's dispatch slot: the same Regs frame
-            "    pushfd", "    pushad", "    cld",
-            "    mov ebp, esp",
-            "    sub esp, 512", "    and esp, -16", "    fxsave [esp]", "    mov edi, esp",
-            "    sub esp, 8", "    and esp, -16",
-            "    mov [esp], ebp", "    mov [esp+4], edi",
-            "    mov eax, esp", "    sub esp, 12", "    push eax",
-            f"    call {h['shim']}",
-            "    cmp eax, 0", f"    je {e}_go",
+            "    pushfd", *saved(SAVE_FULL, h["shim"]),
+            "    test eax, eax", f"    jz {e}_go",
             "    ud2",
-            f"{e}_go:", "    fxrstor [edi]", "    mov esp, ebp", "    popad", "    popfd",
-            "    lea esp, [esp + 4]", "    ret"]
+            f"{e}_go:", *LEAVE, "    ret"]
 
 
 def code_hook(patch, row, sites, exe=None):
@@ -811,7 +1037,8 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
                 if not re.fullmatch(r"[a-z][a-z0-9_]*[.]asm", str(row.get("source", ""))):
                     raise Bad(f"{patch['name']}: a native filter needs a NASM source")
                 out[-1]["filter"] = symbol
-    entries = [h["entry"] for h in out] + [symbol for h in out for _, symbol in h.get("variants", ())]
+    entries = ([h["entry"] for h in out] + [symbol for h in out for _, symbol in h.get("variants", ())]
+               + [SAVE, SAVE_FULL, RESTORE])
     if len(set(entries)) != len(entries):
         raise Bad("two hooks with the same entry symbol")
     # Sharing an exact lohook site is explicit and ordered. Partial overlaps,
@@ -994,7 +1221,7 @@ def rs_text(hs, tables=()):
                 f"pub extern \"C\" fn {h['shim']}(frame: &mut Frame) -> u32 {{",
                 *found,
                 f"    // SAFETY: only the entry `{h['entry']}` calls this, {whence},",
-                "    // on the game's thread; `frame` is its saved registers and fxsave area.",
+                "    // on the game's thread; `frame` is its saved registers and xmm0..7.",
                 "    let mut ctx = unsafe { Context::new(frame) };",
                 f"    match {call} {{",
                 *arms,
@@ -1198,12 +1425,15 @@ def asm_text(hs, tables=(), exe=None):
              "; patches.code (with the crate); link_026g.py installs each site.",
              "bits 32",
              "section .text",
-             '%include "rust_hook_026g.inc"']
+             '%include "rust_hook_026g.inc"',
+             "", "; The machine save and restore of the lohooks and entries (hooks_026g.py, MACHINE_AREA)."]
+    lines += machine_routines()
     for h in hs:
         if h["kind"] == "code":
             continue                                   # its own .asm source, not generated here
         if h["kind"] == "lohook":
-            lines += ["", f"; {h['site']:#x} {h['what']}: lohook -> {h['entry']}"] + lohook_entry(h)
+            why = f" (the full save: {h['full_save_why']})" if h["save"] == SAVE_FULL else ""
+            lines += ["", f"; {h['site']:#x} {h['what']}: lohook -> {h['entry']}{why}"] + lohook_entry(h)
             continue
         if h["kind"] == "entry":
             lines += ["", f"; {h['site_name']} {h['what']}: entry -> {h['entry']}"] + entry_template(h)

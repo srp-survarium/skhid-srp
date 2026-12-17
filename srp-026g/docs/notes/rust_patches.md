@@ -160,8 +160,9 @@ hook's named exits, so a continuation is never return-address arithmetic in
 Rust. An exit is a jump inside the host function or a `host_return { pop,
 value }`.
 
-Every `lohook`/`splice` entry saves and restores the full register, flag and
-FPU/SSE state (`fxsave`/`fxrstor`); the result register the row declares is
+Every `lohook` entry keeps the registers, the flags and the floating-point
+state across its handler (what is saved, and how, is below: "What a lohook
+entry keeps"); the result register the row declares is
 written into the saved state (or `st0` loaded) on the way out. A `call`/
 `pointer` entry wraps a call boundary, where the host already treats
 `eax`/`ecx`/`edx`/xmm as clobbered, so it only aligns the stack, passes the
@@ -200,10 +201,10 @@ same lock so a late tick cannot undo the reset.
 
 Patch 203 starts a tier at the ungated probe head. Only tiered probes need
 the technique and loop-end handlers. The final pass changes the state back
-to Native. The probe-tiers check counts the linked entries' FPU saves in a
+to Native. The probe-tiers check counts the linked entries' machine saves in a
 tiered scene and again in a native scene using the same state.
 
-**Filtered** (`only = { <held> = "<CONST>" }` on a lohook of its own site): the entry calls its handler only while the site's register `<held>` (a `name=REGISTER:u32` of the site's `holds`) is one of the values of the patch's constant `CONST` (a `[u32; N]`, each below 256). The shim file makes their bit set (`vostok::hook::Only`, exported as `<entry>_only`); the entry tests the register against it (`pushfd`, `cmp`, `bt`, `popfd`) before it saves anything, and for any other value jumps straight to the site's replayed bytes. For a site of a hot function whose handler acts on a few values only: patch 109's modifier getters, where the machine save (`fxsave`/`fxrstor`) of every call was most of their cost. The handler still does nothing for the other values (it is the definition; the filter only spares the call). The self-test's test_rust_hooks checks the test comes first.
+**Filtered** (`only = { <held> = "<CONST>" }` on a lohook of its own site): the entry calls its handler only while the site's register `<held>` (a `name=REGISTER:u32` of the site's `holds`) is one of the values of the patch's constant `CONST` (a `[u32; N]`, each below 256). The shim file makes their bit set (`vostok::hook::Only`, exported as `<entry>_only`); the entry tests the register against it (`pushfd`, `cmp`, `bt`, `popfd`) before it saves anything, and for any other value jumps straight to the site's replayed bytes. For a site of a hot function whose handler acts on a few values only: patch 109's modifier getters, where the machine save (`fxsave`/`fxrstor` until 2026-12-17) of every call was most of their cost. The handler still does nothing for the other values (it is the definition; the filter only spares the call). The self-test's test_rust_hooks checks the test comes first.
 
 **Installed on demand** (`install = "on_demand"` on a `code` hook or a lohook
 of its own site): the hook is generated and linked as any other, but the build
@@ -312,10 +313,10 @@ kept, the right bytes cleaned):
   with a byte limit (the escape hatch for what no typed kind fits);
 - `lohook`: a detour jumped to from a span (>= 5 bytes, branch-free so
   Continue can replay it). The entry saves the flags, the registers and the
-  whole FPU/SSE state (`fxsave`), hands the handler a `Context` over them,
-  and takes its `Flow`: Continue (replay the span, go on), Skip, or a named
-  `Exit` (a generated `enum`, the entry jumps there). It reloads everything
-  (`fxrstor`, `popad`/`popfd`), so what the handler wrote is what the game's
+  floating-point state ("What a lohook entry keeps"), hands the handler a
+  `Context` over them, and takes its `Flow`: Continue (replay the span, go
+  on), Skip, or a named `Exit` (a generated `enum`), each a direct jump. It
+  loads everything back, so what the handler wrote is what the game's
   code gets. check_hooks_026g.py checks Continue replays and is transparent,
   a Context register write applies, Skip does not replay, and Exit jumps to
   the named address; the generated shim compiles against the `Context`/`Flow`
@@ -371,14 +372,47 @@ offset by EBP); a data VA the code compares with (a vtable) is a row of the
 kind `<...>::image`, generated as a constant (an object there, `obj<kind>`,
 as its handle). A slot whose kind is not known stays a plain `u32`.
 
-**fxsave on `lohook`/`splice`, not `call`/`pointer`/`callback` (the owner's
-rule, kept).** A `lohook` and a `splice` are true detours: the game does not
-expect any register or FPU/SSE state to change across them, so their entries
-save and restore all of it. A `call`, `pointer`, `vtable` or `callback`
+**The machine kept on a `lohook`, not on a `call`/`pointer`/`callback` (the
+owner's rule, kept).** A `lohook` is a true detour: the game does not
+expect any register or FPU/SSE state to change across it, so its entry
+keeps all of it. A `call`, `pointer`, `vtable` or `callback`
 entry wraps a call boundary, where the host already treats EAX/ECX/EDX and
 the XMM registers as clobbered and the callee-saved ones as kept; its entry
 only aligns the stack, passes the arguments and cleans up as the function
-did, so it adds no `fxsave`.
+did, so it saves nothing more.
+
+**What a lohook entry keeps** (hooks_026g.py, `MACHINE_AREA`; since
+2026-12-17). The flags and the eight registers (`pushfd`, `pushad`: the
+Context's `Regs`), and the floating-point state one of two ways, by one save
+routine and one restore that every entry calls (`machine_save`,
+`machine_restore`):
+- the light save, where the x87 stack is empty: xmm0..7, MXCSR (loaded back
+  whole, its sticky flags too), the x87 control word, and the x87 status
+  word, compared after the handler and, where the handler changed it (an
+  engine function's float result, a conversion), loaded back with `fldenv`
+  and every register empty, as it was. 60 TSC ticks an entry around an empty
+  handler where `fxsave`/`fxrstor` took 288 (16 against 78 ns on a Ryzen 9
+  5900X; `performance-026g.md`);
+- the full save (`fxsave`/`fxrstor`, everything, as every entry did before):
+  where the x87 stack's TOP is not 0 at the entry (the save's own test), at a
+  site `x87_room` cannot clear, and for an `entry` (our own code's call).
+The light save keeps no x87 register, so it needs an empty stack. TOP 0 is
+an empty stack or a full one (eight values); `x87_room` rules out the full
+one for each site when the entry is generated, from the original's code on
+from the site: a push there bounds the stack's values by seven (compiled code
+never overflows it), a call makes it empty (the ABI), a ret leaves at most a
+float; a way on that reaches none of them, or calls a function that reads the
+x87 stack first (a compiler helper, or one the walk cannot follow), leaves
+the site with the full save. Not kept by the light save, and read by no
+instruction of the game: the contents of the empty x87 registers (reading one
+is a stack fault) and the x87 last-instruction and operand pointers (an x87
+exception handler's; the game masks every x87 exception).
+`check_hook_entry_026g.py` runs every generated entry against the entry as
+generated before, in Unicorn, over random machines (x87 stacks of 0 to 8
+values, both MXCSR settings), every Flow and a stub handler that writes
+through the Context and works the SSE and x87 state: equal in everything
+else; the stacks of eight values at a light save's site differ, as they
+must, where the handler works the x87 stack.
 
 ## 4. Writing a patch, by the example
 
