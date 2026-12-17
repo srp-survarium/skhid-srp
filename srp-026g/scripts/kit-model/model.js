@@ -81,7 +81,12 @@ function kit(keys, bonus = {}, gold = false) {
   // While the tank is on: Deep Breaths, sprint cost -40%; Steady Breath, sway -20%; Oxygen Rush, +10% speed
   // for 20 s after every 20 s of use.
   const tank = keys.map(key => pieces[key]).find(p => p && p.oxygen && p.slot === 'back');
-  if (tank) { k.tank = tank; add('artefact_slots', 1); add('pocket_slots', tank.level === 1 ? 1 : 2); }
+  // Pockets and artefact containers share six quick places, and a pocket holds five units at most
+  // (docs/notes/technical-skills.md): the tank's ranks go to pockets while there is room, else to depth.
+  if (tank) { k.tank = tank; add('artefact_slots', 1); const ranks = tank.level === 1 ? 1 : 2;
+    add(k.m.pocket_slots + ranks + k.m.artefact_slots <= 6 ? 'pocket_slots' : 'pocket_slot_size', ranks); }
+  k.m.pocket_slots = Math.min(6, k.m.pocket_slots); k.m.pocket_slot_size = Math.min(5, k.m.pocket_slot_size);
+  k.m.artefact_slots = Math.min(k.m.artefact_slots, 6 - k.m.pocket_slots);
   const parts = ['body', 'legs', 'head', 'hands', 'feet'].map(x => k.iso[x] || 0);
   k.isoMean = mean(parts); k.isoMin = Math.min(...parts);
   // Anomaly damage taken, averaged over the five covered parts, with r ranks of Resistance.
@@ -139,7 +144,7 @@ const modText = m => Object.entries(m).filter(([k, v]) => !(k in BASE) && v).map
 
 P('# Kit model report\n');
 P(`Tables: \`${path.relative(process.cwd(), DIR)}\`. Base kit: ${BASE.pocket_slots} pocket of ${BASE.pocket_slot_size}, ${BASE.ammo_bags} ammo bags, no artefact container.`);
-P("A kit with an oxygen tank is counted with the tank's skills: one more artefact container and one more pocket (two with a level 2 or 3 tank).");
+P("A kit with an oxygen tank is counted with the tank's skills: one more artefact container and one more pocket (two with a level 2 or 3 tank), or pocket depth when the six quick places are full. Pockets and containers are capped at six places together, a pocket at five units.");
 P('Hits are chest hits at 20 m with default ammo unless said. "Gold" is every piece with its three strongest rolls.\n');
 
 for (const L of [1, 2, 3]) {

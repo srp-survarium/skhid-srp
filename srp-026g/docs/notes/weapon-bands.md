@@ -108,7 +108,7 @@ NeoStead pair) take its numbers. Recoil columns are the recoil pass's (section 8
 | Lancaster | Reload 2.0 → 1.8 s, aim 0.27 → 0.225 s | The fastest reload of the doubles (it tied the TOZ-66), within 25% at 10 m |
 | TOZ-34, Lancaster, MP-153, Remington 870, NeoStead | Buckshot down to 40% by 25 m (was 70% by 30 m) | The new vests would make buckshot one shot at 20 m |
 | NeoStead 2000 | Pump 0.6 → 0.45 s | Its 12 shells in a close fight; the fastest pump |
-| TOZ-122, Remington 700 | Damage 1.26 → 1.15, pierce 0.45 → 0.30 | One hit under 0.43, two on Reinforced, Corsair's front and Army |
+| TOZ-122, Remington 700 | Damage 1.26 → 1.15, pierce 0.45 → 0.30, damage kept at range 0.7 → 0.8 | One hit under 0.43, two on Reinforced, Corsair's front and Army |
 | Mosin (starter) | Pierce 0.40 → 0.35 | It would one-shot Reinforced (0.45), which the bought bolt rifles do not |
 
 AKM and SKS keep their numbers (rule 12); AKMSU, SOK-94, PPSh-41 and the Drum need nothing.
@@ -128,10 +128,12 @@ AKM and SKS keep their numbers (rule 12); AKMSU, SOK-94, PPSh-41 and the Drum ne
 
 | Weapon | Before → after | Why |
 |---|---|---|
-| KRISS Vector | 1000 → 1100 rounds a minute | Close-range king: the P90 (a Laser) was faster at 10 m |
+| KRISS Vector | 1000 → 1090 rounds a minute (with a +10% fire rate roll it stays under 1200, one shot a 50 ms step) | Close-range king: the P90 (a Laser) was faster at 10 m |
 | VHS-2 | Damage 0.50 → 0.46 | A Laser pays in damage (five hits); it beat the FAMAS on every measure |
 | FAMAS | 900 → 1000 rounds a minute | Its role, fast fire: 0.93 s at 10 m, so the VHS-2 no longer beats it on every measure |
-| MSBS Radon | Full damage 35 → 40 m | Longest reach: four hits at 40 m, the level's best rifle there |
+| MSBS Radon | Damage 0.50 → 0.49 | A Laser pays: without it the Radon was the level's best rifle at 10, 20 and 40 m |
+| FN Minimi | 800 → 650 rounds a minute | A Laser pays: at 800 it killed faster than the median rifle with 100 rounds |
+| L85A2 (level 2) | Damage 0.49 → 0.43 | Already the tightest recoil of its level; on the lighter level 2 vests it needed three hits and was the fastest primary at every range |
 | 9A-91 | Damage 0.50 → 0.55 | A close rifle with 20 rounds and a Wild kick: three hits to 20 m, 1.18 kills a magazine |
 | SR-3M Vikhr | Aim 0.225 → 0.2 s | Moves like an SMG; within 25% at 10 m (the Groza keeps the quicker 0.18 s) |
 | Groza | Reload 3.17 → 3.0 s | Its small magazine's cover (the one change to a unique) |
