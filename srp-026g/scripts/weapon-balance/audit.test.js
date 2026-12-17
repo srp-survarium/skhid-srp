@@ -451,3 +451,27 @@ test('Tappers barely move for their first shots, then climb steeper than their o
     assert.ok(Math.max(...taps.map(f => f.vertical)) <= .4 * w.top_max, key);
   }
 });
+
+// Each tuned character's weapons, by the Normal gun of their class and level they are measured against
+// (its recoil at the weapon's own fire rate and magazine).
+const CHARACTERS = {
+  Tapper: {wpn_ak_74u:'wpn_akmn', wpn_ak_74n:'wpn_ak_74m', wpn_vepr:'wpn_ak_74m', wpn_ak_12:'wpn_hk416', wpn_rpk:'wpn_fort_401'},
+  'S curve': {wpn_vityaz:'wpn_kiparis', wpn_mp7:'wpn_kriss_vector', wpn_val:'wpn_hk416'},
+  Laser: {wpn_kedr:'wpn_kiparis', wpn_mp5a1:'wpn_kiparis', wpn_pp2000:'wpn_kiparis', wpn_l85a2:'wpn_ak_74m',
+    wpn_fn_p90:'wpn_kriss_vector', wpn_a545:'wpn_hk416', wpn_vhs_2:'wpn_hk416', wpn_msbs_carbine:'wpn_hk416',
+    wpn_fn_minimi:'wpn_fort_401', wpn_vss:'wpn_hk416', wpn_vsk_94:'wpn_hk416'},
+  Wild: {wpn_ppsh_drum:'wpn_kiparis', wpn_akmsu:'wpn_akmn', wpn_vz58:'wpn_ak_74m', wpn_a9_91:'wpn_hk416', wpn_sr3m:'wpn_hk416'},
+};
+const normalOf = (character, key) => withRecoilOf(stats[key], stats[CHARACTERS[character][key]]);
+
+test('Lasers move the camera at most 0.6 as far as a Normal gun of their class at the same fire rate', t => {
+  const offset = w => {
+    const model = recoilModel(w), shots = Math.min(20, w.magazine);
+    return meanOf(SEEDS.flatMap(seed => shotCamera(model, shots, seed).map(([v, h]) => Math.hypot(v * 60 / 63.735, sideDegrees(h)))));
+  };
+  for (const key of Object.keys(CHARACTERS.Laser)) {
+    const share = offset(stats[key]) / offset(normalOf('Laser', key));
+    t.diagnostic(`${key}: ${share.toFixed(2)} of ${CHARACTERS.Laser[key]}'s camera movement over 20 rounds`);
+    assert.ok(share <= .6, key);
+  }
+});
