@@ -75,8 +75,8 @@ with it, so a Drum players own keeps its item record (rolls, paint, modification
   the next sync of the kits: at each load, before the repairs, an account holding a form of its own
   without its parts is given them, one each (`items_rules::own_forms_parts`; owning them, it gets
   none again).
-- It is paired with the drum alone, so the PPSh's own paint (3312, the PPSh's rig) does not go over
-  to it: the server refuses the drum on a PPSh wearing it.
+- It is paired with the drum alone. The Drum's own paint (3312, "PPSh event", its rig and drum) goes
+  on it alone, not on the PPSh: with the paint on, the drum stays on (below).
 
 ## Sets
 
@@ -110,12 +110,33 @@ What a gun could not take:
 - A part of the gun's own model in that slot (each gun's own magazine, the AKMSU's handguard and
   frame stock, the AKM's wooden grip on the AKMSU).
 
-The combinations the server refuses (the worn part takes the place of what carried the module; the
-part does not go on while it is fitted, nor the module while the part is):
+## What a part stands in the way of
 
-- L85A2 and M4A1 with their tactical forend: no second sight (Leupold DeltaPoint, Hensoldt RSAS).
-- P90 with the ACM forend: no AEK-919K brake or NightBrake flash hider (the M12x1 L devices, 2601, 2625).
-- AKMSU with the Zenit B-11: no optic (0.69d0 mounts it on the B-19, which stands on the B-11).
+The server refuses a part that goes on or comes off into a form that does not hold what the gun
+holds (`items_rules.rs` `form_holds`). The Attachments window shows each case before it is asked,
+from the lobby table `PartExcludes` (`srp-lobby-tables`, `weapon_modules::lobby_part_excludes`: the
+same rule, one thing of the kit at a time; the table is refused when the answer would depend on
+the set's other parts, a second sight's side or two modules together, so the window and the server
+agree):
+
+- `excludes`: the worn part takes the place of what carried a module.
+  - L85A2 and M4A1 with their tactical forend: no second sight (Leupold DeltaPoint, Hensoldt RSAS;
+    as scopes they fit).
+  - P90 with the ACM forend: no AEK-919K brake or NightBrake flash hider (2601, 2625).
+  - AKMSU with the Zenit B-11: no optic (0.69d0 mounts it on the B-19, which stands on the B-11).
+- `needs`: the PPSh's drum while the Drum's own paint (3312) is on: the PPSh does not take it.
+
+In the window (`UpgradeWindow.inTheWay`, as for an attachment that does not fit the weapon: dimmed,
+no drag, no double click, no drop on a slot, nothing sent):
+
+- a part with a thing it excludes fitted, and that thing (in that slot) with the part on, are dim in
+  the list, their card's red line "Not with the <the fitted one> fitted" (`st_srp_not_with`);
+- a part a fitted thing needs stays in its slot: no drop button, no drag out, no other part over
+  it; its card in the slot "Stays on with the <thing> fitted" (`st_srp_stays_with`);
+- Cancel takes things off before parts and puts parts back before things.
+
+Selling the last copy of a part still takes it off every wearer; what the form without it does not
+hold comes off with it (the Drum's paint), as a load takes it off (`Account::sync_kits`).
 
 ## Magazines
 

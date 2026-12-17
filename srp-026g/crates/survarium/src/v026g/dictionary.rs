@@ -101,6 +101,11 @@ impl OwnCamouflages {
             .map(|&(_, host)| host)
     }
 
+    /// The camouflages that are `host`'s own.
+    pub fn of(&self, host: u16) -> impl Iterator<Item = u16> + '_ {
+        self.0.iter().filter(move |&&(_, of)| of == host).map(|&(own, _)| own)
+    }
+
     /// An explicit pair allows a model replacement even on a piece without
     /// paintable surfaces. Only regular paint needs `camo_available`.
     pub fn goes_on(&self, camouflage: u16, host: u16, paintable: bool) -> bool {
@@ -308,7 +313,7 @@ impl PartSet {
     }
 
     /// `form` with `part` going on or off: None when no slot of the set takes it.
-    fn fit(&self, form: u16, part: u16) -> Option<PartFit> {
+    pub fn fit(&self, form: u16, part: u16) -> Option<PartFit> {
         let index = self.forms.iter().position(|&id| id == form)?;
         let (axis, choice) = self
             .slots

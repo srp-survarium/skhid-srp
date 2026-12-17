@@ -363,6 +363,171 @@ pub fn lobby_part_sets<F: GameFiles + ?Sized>(files: &F) -> Result<[(&'static st
     Ok([("PartSlots.tsv", slots), ("PartForms.tsv", forms)])
 }
 
+/// What of a weapon's kit a part of its set may stand in the way of: a module as its kind (a second
+/// sight on a side) or a paint that is the weapon's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KitThing {
+    Module(u16, Kind, Option<Side>),
+    Paint(u16),
+}
+
+impl KitThing {
+    fn dict(self) -> u16 {
+        match self {
+            Self::Module(dict, ..) | Self::Paint(dict) => dict,
+        }
+    }
+
+    /// The upgrade slot it is in (the Attachments window's).
+    fn slot(self) -> u8 {
+        match self {
+            Self::Module(_, kind, _) => slot_of(kind),
+            Self::Paint(_) => super::modifications::WEAPON_CAMO_SLOT,
+        }
+    }
+}
+
+/// What a part does to one thing of the kit, on a form without the part and the form with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WithPart {
+    /// Held on both.
+    Kept,
+    /// Held without the part only: the part does not go on while it is fitted, nor it while the
+    /// part is worn.
+    Excludes,
+    /// Held with the part only: the part does not come off while it is fitted.
+    Needs,
+}
+
+/// The lobby's `PartExcludes.tsv` of the game's files (`flash/lobby_menu/movie.json`, `derived`;
+/// `srp-lobby-tables`): what keeps a part of a set off a weapon of the set as it stands, by the
+/// server's rule (`session`'s `items_rules::form_holds`) one thing of the kit at a time, so the
+/// Attachments window shows it before a player asks. A row of `excludes`: a set (its base item), a
+/// part and a module or own paint in an upgrade slot (an optic may be a scope and a second sight)
+/// that a form of the set holds without the part and not with it; of `needs`: one that a form holds
+/// with the part only. Refused, with the reason, when the answer
+/// depends on the set's other parts or a second sight's side, when two modules a form holds each
+/// with the part do not go together with it, or when a set's forms take other paints or decals:
+/// the table would not say what the server does.
+pub fn lobby_part_excludes<F: GameFiles + ?Sized>(files: &F) -> Result<(&'static str, String), GameDataError> {
+    let path = super::dictionary::PATH;
+    let dictionary = files
+        .file(path)
+        .ok_or_else(|| GameDataError(format!("no {path}")))
+        .and_then(|bytes| Dictionary::parse(bytes).map_err(|why| GameDataError(format!("{path}: {}", why.0))))?;
+    let modules = Modules::of(files)
+        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?
+        .with_forms(&dictionary);
+    let fitted = |things: &[KitThing]| {
+        things.iter().fold(Fitted::default(), |fitted, thing| match *thing {
+            KitThing::Module(module, kind, side) => {
+                let fitted = fitted.with(kind, Some(module));
+                side.map_or(fitted, |side| fitted.on_side(side))
+            }
+            KitThing::Paint(_) => fitted,
+        })
+    };
+    let holds = |form: u16, thing: KitThing| match thing {
+        KitThing::Module(module, kind, _) => modules.takes(form, module, kind) && modules.check(form, fitted(&[thing])).is_ok(),
+        KitThing::Paint(paint) => dictionary.own_camouflages.goes_on(paint, form, true),
+    };
+    let paints_and_decals = |form: u16| -> Result<(bool, bool), GameDataError> {
+        let cfg = dictionary.item(form).map(|item| item.cfg_name.as_str()).ok_or_else(|| GameDataError(format!("no item {form}")))?;
+        let config = game_data::config(files, cfg)?.ok_or_else(|| GameDataError(format!("no {cfg}")))?;
+        let mods = super::modifications::ItemMods::from_config(form, &config).map_err(|why| GameDataError(format!("{cfg}: {}", why.0)))?;
+        Ok(mods.map_or((false, false), |mods| (mods.camo, mods.decal)))
+    };
+    let mut excludes = Vec::new();
+    let mut needs = Vec::new();
+    for set in &dictionary.part_sets {
+        let base = set.base();
+        let flags = paints_and_decals(base)?;
+        for &form in &set.forms {
+            if paints_and_decals(form)? != flags {
+                return Err(GameDataError(format!("set {base}: form {form} takes other paints or decals than its base")));
+            }
+        }
+        let mut things: Vec<KitThing> = Vec::new();
+        for &form in &set.forms {
+            for (module, kind) in modules.fits(form) {
+                let sides: &[Option<Side>] = if kind == Kind::SecondSight { &[Some(Side::Left), Some(Side::Right)] } else { &[None] };
+                things.extend(sides.iter().map(|&side| KitThing::Module(module, kind, side)));
+            }
+            things.extend(dictionary.own_camouflages.of(form).map(KitThing::Paint));
+        }
+        let mut unique = Vec::new();
+        for thing in things {
+            if !unique.contains(&thing) {
+                unique.push(thing);
+            }
+        }
+        let things = unique;
+        // (part, thing's dict id, its slot): what the part does to it, the same from every form and side
+        let mut seen: Vec<((u16, u16, u8), WithPart)> = Vec::new();
+        for &without in &set.forms {
+            for part in set.slots.iter().flat_map(|slot| slot.parts.iter().copied()) {
+                let Some(with) = set.fit(without, part).map(|fit| fit.on).filter(|&on| on != without) else {
+                    continue;
+                };
+                let mut kept = Vec::new();
+                for &thing in &things {
+                    let outcome = match (holds(without, thing), holds(with, thing)) {
+                        (true, true) => WithPart::Kept,
+                        (true, false) => WithPart::Excludes,
+                        (false, true) => WithPart::Needs,
+                        (false, false) => continue,
+                    };
+                    if outcome == WithPart::Kept && matches!(thing, KitThing::Module(..)) {
+                        kept.push(thing);
+                    }
+                    let key = (part, thing.dict(), thing.slot());
+                    match seen.iter().find(|(seen_key, _)| *seen_key == key) {
+                        Some(&(_, earlier)) if earlier != outcome => {
+                            return Err(GameDataError(format!(
+                                "set {base}: part {part} and {} in slot {} are {earlier:?} on one form or side and {outcome:?} on another",
+                                thing.dict(),
+                                thing.slot()
+                            )));
+                        }
+                        Some(_) => {}
+                        None => seen.push((key, outcome)),
+                    }
+                }
+                // two modules each kept with the part go together with it as they do without it
+                for (i, &first) in kept.iter().enumerate() {
+                    for &second in &kept[i + 1..] {
+                        let (KitThing::Module(_, a, _), KitThing::Module(_, b, _)) = (first, second) else { continue };
+                        let both = [first, second];
+                        if a != b && modules.check(without, fitted(&both)).is_ok() && modules.check(with, fitted(&both)).is_err() {
+                            return Err(GameDataError(format!(
+                                "set {base}: part {part} keeps {} and {} each but not together",
+                                first.dict(),
+                                second.dict()
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+        for ((part, thing, slot), outcome) in seen {
+            match outcome {
+                WithPart::Kept => {}
+                WithPart::Excludes => excludes.push((base, part, thing, slot)),
+                WithPart::Needs => needs.push((base, part, thing, slot)),
+            }
+        }
+    }
+    excludes.sort_unstable();
+    needs.sort_unstable();
+    let mut text = String::from("list\tset:int\tpart:int\tthing:int\tslot:int\n");
+    for (list, rows) in [("excludes", &excludes), ("needs", &needs)] {
+        for (set, part, thing, slot) in rows {
+            text.push_str(&format!("{list}\t{set}\t{part}\t{thing}\t{slot}\n"));
+        }
+    }
+    Ok(("PartExcludes.tsv", text))
+}
+
 /// Tables made up for tests, this crate's and the crates' that use it.
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures {

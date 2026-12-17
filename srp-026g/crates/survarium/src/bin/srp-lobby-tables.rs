@@ -3,7 +3,8 @@
 //! roll (`survarium::v026g::modifications::lobby_rolls`: `ItemRolls.tsv`, `RollKinds.tsv`), the
 //! weapons' second sights (`survarium::v026g::weapon_modules::lobby_second_sights`:
 //! `SecondSights.tsv`), the weapons' part sets (`survarium::v026g::weapon_modules::lobby_part_sets`:
-//! `PartSlots.tsv`, `PartForms.tsv`), the body's regeneration (`survarium::v026g::damage::lobby_regeneration`:
+//! `PartSlots.tsv`, `PartForms.tsv`) and what keeps a part off
+//! (`survarium::v026g::weapon_modules::lobby_part_excludes`: `PartExcludes.tsv`), the body's regeneration (`survarium::v026g::damage::lobby_regeneration`:
 //! `Regeneration.tsv`), the walls a weapon's bullet gets through (`survarium::v026g::damage::lobby_pierce`:
 //! `WallTiers.tsv`, `BulletPierce.tsv`) and the armour sets (`survarium::v026g::armour_sets::lobby_armour_sets`:
 //! `ArmourSets.tsv`, `Sets.tsv`, `SetBonusLines.tsv`) and the maps the rooms name and draw
@@ -23,7 +24,7 @@ use survarium::v026g::game_data::LaidFiles;
 use survarium::v026g::maps::lobby_maps;
 use survarium::v026g::modifications::lobby_rolls;
 use survarium::v026g::sounds::lobby_shot_reach;
-use survarium::v026g::weapon_modules::{lobby_part_sets, lobby_second_sights};
+use survarium::v026g::weapon_modules::{lobby_part_excludes, lobby_part_sets, lobby_second_sights};
 
 const USAGE: &str = "usage: srp-lobby-tables --db <resources.db> [--patch <resources.db.patch_<n>>]... \
                      [--dir <folder>] --out <folder>";
@@ -66,12 +67,13 @@ fn main() {
     let rolls = lobby_rolls(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let sights = lobby_second_sights(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let part_sets = lobby_part_sets(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
+    let excludes = lobby_part_excludes(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let regeneration = lobby_regeneration(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let pierce = lobby_pierce(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let sets = lobby_armour_sets(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let maps = lobby_maps(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let shots = lobby_shot_reach(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
-    let tables = rolls.into_iter().chain([sights, regeneration, maps, shots]).chain(pierce).chain(sets).chain(part_sets);
+    let tables = rolls.into_iter().chain([sights, excludes, regeneration, maps, shots]).chain(pierce).chain(sets).chain(part_sets);
     std::fs::create_dir_all(&out).unwrap_or_else(|error| fail(1, &format!("{}: {error}", out.display())));
     for (name, text) in tables {
         let path = out.join(name);

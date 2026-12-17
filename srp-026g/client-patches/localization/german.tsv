@@ -4570,6 +4570,7 @@ st_srp_mouse_lock_option	Vertikale Empfindlichkeit koppeln
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit
 st_srp_muzzle_slot	Mündungsaufsatz
 st_srp_no_muzzle_flash	Kein Mündungsfeuer
+st_srp_not_with	Nicht zusammen mit: %1$s
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Spielbar sind nur Bot-Matches und private Räume.
 st_srp_optics	Optik
@@ -4626,6 +4627,7 @@ st_srp_part_valmet_rk62_long_tactical_forend_desc	Handschutz
 st_srp_part_winchester_1894_shell_holder_desc	Schaft
 st_srp_part_winchester_1894_speedcharger_desc	Spannhebel
 st_srp_particles_quality_hint	Beleuchtung von Rauch und Funken.\n+ Auf höheren Stufen beleuchten mehr Lichtquellen den Rauch.\n- Dichter Rauch belastet die Grafikkarte stärker.
+st_srp_parts_locked	Nicht während der Spielsuche oder im Spiel
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Zeigt im Match die Bildrate und was sie begrenzt.\n+ Zeigt, welche Einstellung man senken sollte\n- Braucht etwas Platz auf dem Bildschirm
 st_srp_perf_readout_option	Leistungsanzeige
@@ -4915,6 +4917,7 @@ st_srp_speed_label	Tempo
 st_srp_speed_title	Bewegungstempo: %1$s
 st_srp_stamina_hit_loss	Ausdauerverlust durch Treffer
 st_srp_static_minimap_option	Statische Minikarte
+st_srp_stays_with	Bleibt dran, solange montiert: %1$s
 st_srp_tank_autostart_option	Sauerstoff bei Wiedergeburt starten
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Geschwindigkeit beim Aufheben von Batterien und beim Auffüllen an der Munitionskiste:

@@ -4570,6 +4570,7 @@ st_srp_mouse_lock_option	Zamknout svislou citlivost
 st_srp_mouse_vertical_option	Svislá citlivost
 st_srp_muzzle_slot	Úsťové zařízení
 st_srp_no_muzzle_flash	Bez záblesku
+st_srp_not_with	Nejde spolu s: %1$s
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Hrát lze jen zápasy s boty a soukromé místnosti.
 st_srp_optics	Optika
@@ -4626,6 +4627,7 @@ st_srp_part_valmet_rk62_long_tactical_forend_desc	Předpažbí
 st_srp_part_winchester_1894_shell_holder_desc	Pažba
 st_srp_part_winchester_1894_speedcharger_desc	Napínací páka
 st_srp_particles_quality_hint	Osvětlení kouře a jisker.\n+ Při vyšší kvalitě osvětluje kouř více zdrojů světla.\n- Hustý kouř více zatěžuje grafickou kartu.
+st_srp_parts_locked	Ne při hledání zápasu ani v zápase
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Ukazuje v zápase počet snímků a co ho omezuje.\n+ Napoví, kterou volbu snížit\n- Zabere trochu místa na obrazovce
 st_srp_perf_readout_option	Ukazatel výkonu
@@ -4915,6 +4917,7 @@ st_srp_speed_label	Rychlost
 st_srp_speed_title	Rychlost pohybu: %1$s
 st_srp_stamina_hit_loss	Ztráta výdrže od zásahů
 st_srp_static_minimap_option	Pevná minimapa
+st_srp_stays_with	Zůstává, dokud je nasazeno: %1$s
 st_srp_tank_autostart_option	Zapnout kyslík při oživení
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Rychlost sebrání baterie a doplnění u bedny s municí:

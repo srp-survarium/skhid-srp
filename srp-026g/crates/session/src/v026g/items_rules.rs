@@ -850,12 +850,10 @@ pub fn attach_upgrade_with(
     })
 }
 
-/// Update the same inventory item in every kit that wears it. The active
-/// model identifies its fitted parts even after a profile reload.
 /// Whether the form `form` holds what the gun `now` holds: every cosmetic and module in the slot
-/// it has (a form of its own, the PPSh's Drum, takes none of the PPSh's own paint) and the modules
-/// by the gun's rules (a worn forend stays on while a grip stands on its rail). A part goes on or
-/// off only so.
+/// it has (the Drum's own paint only with the drum on) and the modules by the gun's rules (the
+/// AKMSU's Zenit B-11 forend takes the place of its optics' mount). A part goes on or off only so;
+/// the lobby shows each case before it is asked (`weapon_modules::lobby_part_excludes`).
 fn form_holds(modules: &Modules, now: u16, form: u16, upgrades: &[Upgrade]) -> bool {
     let kept = |held: &Upgrade| {
         u16::try_from(held.a).is_ok_and(|dict| {
@@ -866,6 +864,8 @@ fn form_holds(modules: &Modules, now: u16, form: u16, upgrades: &[Upgrade]) -> b
     upgrades.iter().all(kept) && modules.check(form, fitted_modules(modules, form, upgrades)).is_ok()
 }
 
+/// Update the same inventory item in every kit that wears it. The active
+/// model identifies its fitted parts even after a profile reload.
 fn fit_body(account: &mut Account, host: u32, target: u16) {
     let item = account.item_mut(host).expect("the host was found above");
     if item.dict_id != target {

@@ -18,6 +18,7 @@
     "survarium/data/SecondSights": {"fits": ["weapon:int", "optic:int", "sides:int"]},
     "survarium/data/PartSlots": {"slots": ["set:int", "slot:int", "label:String", "parts:String"]},
     "survarium/data/PartForms": {"forms": ["set:int", "form:int"]},
+    "survarium/data/PartExcludes": {"excludes": ["set:int", "part:int", "thing:int", "slot:int"], "needs": ["set:int", "part:int", "thing:int", "slot:int"]},
     "survarium/data/Regeneration": ["pool", "delay", "speed", "limit"],
     "survarium/data/WallTiers": ["rank", "key", "armour"],
     "survarium/data/BulletPierce": ["dict_id", "item", "pierce", "wall"],
