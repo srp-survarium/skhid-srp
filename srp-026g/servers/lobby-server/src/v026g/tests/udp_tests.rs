@@ -236,7 +236,8 @@ fn a_client_signs_in_over_udp_and_shops() {
             0x9C, 0x9D, 0x9B, 0x85, 0x91, 0x91, 0x91, 0x91, 0xA3, 0xA3, 0x99
         ]
     );
-    assert_eq!(alice.client.model.inventory().len(), 5);
+    // The three free weapons, then every round (`session::v026g::rounds`).
+    assert_eq!(alice.client.model.inventory().len(), 3 + session::v026g::rounds::all().len());
     let decoded = alice.take();
     assert!(decoded.iter().any(|message| matches!(
         message,

@@ -4,11 +4,13 @@ The owner, 2026-12-17: "let's simplify ammo, no need for ammo to be bought at al
 enough, it doesn't cost anything, the only way ammo matters is which one you choose"; "and lobby ui
 needs to change to no longer sell ammo too"; "you just refill to your pockets", "that's it".
 
-Code: `session::v026g::rounds` (the rounds, their ids, the load's conversion), `account::item`,
-`rules::move_items` and `check_play`, `autobuy`, `wire::inventory`; `survarium::v026g::prices`
-(no ammo record), `drops` (no ammo drop), `loadouts::STARTER_STASH`, `new_account` (no `rounds`);
-the lobby movie's `InventoryList`, `FiltersWindow`, `SuperCategory`, `AmmoShareControll`,
-`AmmoShareElement`, `VictoryScreen`; the web server's admin give.
+Code: `survarium::v026g::rounds` (which ammunition is a round), `session::v026g::rounds` (the
+rounds' stacks and ids, the load's conversion), `account::item`, `rules::move_items` and
+`check_play`, `autobuy`, `wire::inventory`, `moderation::plan_take`; `survarium::v026g::prices`
+(no ammo record), `drops` (no ammo drop), `roulette` (the twists deal rounds),
+`loadouts::STARTER_STASH`, `new_account` (no `rounds`); the lobby movie's `InventoryList`,
+`FiltersWindow`, `SuperCategory`, `AmmoShareControll`, `AmmoShareElement`, `ItemControlPanel`,
+`VictoryScreen`; the web server's admin give.
 
 ## How it worked (to 2026-12-17)
 
@@ -45,20 +47,22 @@ the lobby movie's `InventoryList`, `FiltersWindow`, `SuperCategory`, `AmmoShareC
 
 ## How it works now
 
-- **Every round is every account's.** A round is any ammunition of the game data a shop sold
-  before (none retired or `not_sold`; no premium ammunition exists): all 41 of the live data. It is owned by no
-  account: not in the inventory, never bought, sold, given, dropped or used up. `rounds::all()` is
-  one full stack of each, [`STOCK`] units, under the id `0x6F000000 + dict id` (an account's own
-  items count from 1; the movie's guessed ids start at 0x70000000). `Account::item` finds it, so a
-  kit's slot names a round as it names an owned item, and the account body, the inventory push and
-  the match profile carry it like any stack.
+- **Every round is every account's.** A round is any ammunition stack of the game data still in
+  the game (none retired or `not_sold`): every one a shop sold before, all 41 of the live data. It
+  is owned by no account: not in the inventory, never bought, sold, given, dropped, taken or used
+  up. `rounds::all()` is one full stack of each, `rounds::STOCK` units, under the id
+  `0x6F000000 + dict id` (an account's own items count from 1; the movie's guessed ids start at
+  0x70000000). `Account::item` finds it, so a kit's slot names a round as it names an owned item,
+  and the account body, the inventory push and the match profile carry it like any stack; every
+  action on what an account owns (a sale, a take, a craft, a rename, an upgrade, a modification, a
+  form, a drop card) refuses it.
 - **The choice stays.** A kit's ammo slot takes any round that fits the slot (the game data's slot
   rules), in the units asked, held to the kit's ammo bags as before (`KitLayout`); its weight counts
   in the kit's weight as before (a clip's weight a clip). Play needs each weapon's category minimum
   of compatible rounds in the kit (the client's own check, 0x2F7DA0, whose owned half a full stack
   always meets). A round's grade still sets its kit's equipment level (`matchmaking::kit_level`); no
   level gates a round, as none did.
-- **The store.** [`STOCK`] = 100,000 is what the lobby sees owned and the match's store of the
+- **The store.** `rounds::STOCK` = 100,000 is what the lobby sees owned and the match's store of the
   round: every life and every crate fill the kit's slots in full, as they did for a player with
   enough, and no match spends it (the most one weapon fired in a recorded match is 7,410; 99 % of
   65,942 fired under 1,000; the twists' stores pass 100,000 in matches). Inside a match nothing
@@ -77,7 +81,18 @@ the lobby movie's `InventoryList`, `FiltersWindow`, `SuperCategory`, `AmmoShareC
   offered on a round. Putting a weapon on, the game fills its ammo from the rounds (patch 397 picks
   the kit's level, as before among owned stacks). The item card of a round shows what it does. No new
   text.
-- **The admin's give** refuses ammunition ("Every account has every round").
+- **The admin's give** refuses ammunition ("Every account has every round"); its take lists and
+  takes owned items only.
+
+## From the 0.21 lobby work (#4083, open)
+
+Its decisions are kept: no Ammo category or tab, ammunition out of every list, purchase and sale,
+the kit's rounds free whatever the silver, a match taking none, the ammo window without its storage
+field. Its code is the 0.21 movie's (its tab mapping, the magazine drawer and its
+`st_srp_magazines` text) and is not taken. Decided otherwise: it kept the stacks as owned items,
+topped up for nothing to what the kit takes when the kit is saved; the match's store is the owned
+stack, so a life would leave the next one short. Here a round is no item at all, its stack full,
+and the stacks of before are converted at load.
 
 ## The stacks players held
 
@@ -90,7 +105,7 @@ for them [my pick, the owner's to override]: about 30,600 silver an account at t
 ## Picks the owner may override
 
 - No pay-back for the stacks (above).
-- [`STOCK`] 100,000 (the in-match store never runs dry) rather than the 1,000 a new account was
+- `rounds::STOCK` 100,000 (the in-match store never runs dry) rather than the 1,000 a new account was
   given (which a heavy gunner could fire through in a long match: 379 weapons of 65,942 did).
 - No ammunition is a reward or drop: none was, so nothing becomes anything else; the drop rule
   leaves ammo out should a table name it. A new account's `rounds 1000` is gone with nothing in its

@@ -2558,7 +2558,7 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
         assert_eq!(told, Some((account.generic_money, 0)));
         assert_eq!(
             world.clients[client].1.model.inventory().len(),
-            account.inventory.len()
+            account.inventory.len() + session::v026g::rounds::all().len()
         );
     }
     // Alice won with three kills: paid.
@@ -2733,7 +2733,7 @@ fn assert_card_used(world: &mut World, player: usize, card: u32, left: u32) {
     assert!(dropped < inventory && inventory < account);
     assert_eq!(
         world.clients[player].1.model.inventory().len(),
-        world.account(player).inventory.len()
+        world.account(player).inventory.len() + session::v026g::rounds::all().len()
     );
 }
 

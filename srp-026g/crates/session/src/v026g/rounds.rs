@@ -49,7 +49,7 @@ pub fn item_id(dict_id: u16) -> u32 {
 pub fn all() -> &'static [Item] {
     static ROUNDS: OnceLock<Vec<Item>> = OnceLock::new();
     ROUNDS.get_or_init(|| {
-        Dictionary::shared()
+        let mut rounds: Vec<Item> = Dictionary::shared()
             .items
             .iter()
             .filter(|item| is_round(item))
@@ -62,7 +62,9 @@ pub fn all() -> &'static [Item] {
                 reroll: Reroll::default(),
                 roll_seed: 0,
             })
-            .collect()
+            .collect();
+        rounds.sort_by_key(|round| round.dict_id);
+        rounds
     })
 }
 
@@ -166,6 +168,31 @@ mod tests {
         assert_eq!(by_id(item_id(dict("ak_74m"))), None);
         assert_eq!(by_id(FIRST_ID - 1), None);
         assert_eq!(by_id(FIRST_ID + 0x1_0000), None);
+    }
+
+    /// A kit names a round as an owned item, but no action on what the account owns takes one:
+    /// nothing a client sends gets anything of a round but the round in a kit.
+    #[test]
+    fn no_action_on_owned_items_takes_a_round() {
+        use crate::v026g::{items_rules, moderation, rewards, rules};
+        let mut account = Account::new("Alice");
+        account.generic_money = 1_000_000;
+        let round = account.kits[0].slots[8].unwrap().item_id;
+        let pistol = account.kits[0].slots[7].unwrap().item_id;
+        let camo = account.add_item(dict("camo_city"), survarium::v026g::lobby::FULL_CONDITION);
+        let before = account.clone();
+        assert_eq!(rules::sell(&mut account, round, 1), Err(rules::ActionError::NoSuchItem));
+        assert_eq!(rules::rename_item(&mut account, round, "x"), Err(rules::ActionError::NotRenamable));
+        assert!(items_rules::craft(&mut account, pistol, round, false).is_err());
+        assert!(items_rules::craft(&mut account, round, pistol, false).is_err());
+        assert!(items_rules::attach_upgrade(&mut account, round, camo, 3).is_err());
+        assert!(items_rules::attach_upgrade(&mut account, pistol, round, 3).is_err());
+        assert!(items_rules::reroll(&mut account, round, 1004).is_err());
+        assert!(items_rules::switch_form(&mut account, Dictionary::shared(), round, false).is_err());
+        assert_eq!(items_rules::roll_modifications(&mut account, round, 3, &mut survarium::v026g::drops::Rng::new(1)), 0);
+        assert!(rewards::use_drop_card(&mut account, round, 5, &mut survarium::v026g::drops::Rng::new(1)).is_err());
+        assert!(moderation::plan_take(&account, &[moderation::Pick { item_id: round, units: None }]).is_err());
+        assert_eq!(account, before);
     }
 
     #[test]

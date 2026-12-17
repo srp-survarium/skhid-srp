@@ -104,10 +104,12 @@ type Held = (u32, Vec<(u32, bool)>, Vec<(u32, u8)>);
 /// upgrades (a weapon's as they are sent, packed: the weapon kit).
 #[track_caller]
 fn assert_same_items(world: &mut World, index: usize) {
+    // What it owns, then every round (`session::v026g::rounds`).
     let mut held: Vec<Held> = world
         .account(index)
         .inventory
         .iter()
+        .chain(session::v026g::rounds::all())
         .map(|item| {
             (
                 item.item_id,

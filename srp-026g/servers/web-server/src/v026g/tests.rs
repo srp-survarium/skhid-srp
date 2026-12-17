@@ -1831,7 +1831,11 @@ fn items_are_listed_previewed_and_taken_off_every_kit() {
         let account = world.accounts.get(id).unwrap();
         let mut account = account.locked();
         let pistol = account.inventory[0].item_id;
-        let ammo = account.inventory[1].clone();
+        // Five medkits, one in the first kit's pocket.
+        let medkit = Dictionary::shared().item_named("medkit").unwrap().dict_id;
+        let medkits = account.add_item(medkit, 5);
+        account.kits[0].slots[13] = Some(session::v026g::account::KitSlot { item_id: medkits, count: 1 });
+        let ammo = account.item(medkits).unwrap().clone();
         // The pistol is worn by every kit.
         let slot = account.kits[0].slot_of(pistol).unwrap();
         let worn = account.kits[0].slots[slot];
@@ -2010,10 +2014,10 @@ fn a_used_confirm_changes_nothing_even_once_the_account_is_back() {
     // Items alike: part of a stack, the stack made whole again.
     let (ammo, units) = {
         let account = world.accounts.get(id).unwrap();
-        let account = account.locked();
-        let ammo = &account.inventory[1];
-        assert!(Dictionary::shared().is_stack(ammo.dict_id));
-        (ammo.item_id, ammo.condition_or_stack)
+        let mut account = account.locked();
+        let medkit = Dictionary::shared().item_named("medkit").unwrap().dict_id;
+        let medkits = account.add_item(medkit, 5);
+        (medkits, 5)
     };
     let ammo_text = ammo.to_string();
     let ammo_units = format!("u{ammo}");

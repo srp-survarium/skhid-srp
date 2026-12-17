@@ -579,7 +579,10 @@ fn two_new_players_sign_in_shop_play_a_match_and_are_paid() {
         if !Dictionary::shared().is_stack(record.dict_id) {
             assert_eq!(item.condition_or_stack, FULL_CONDITION);
         }
-        assert_eq!(alice.lobby.model.inventory().len(), account.inventory.len());
+        assert_eq!(
+            alice.lobby.model.inventory().len(),
+            account.inventory.len() + session::v026g::rounds::all().len()
+        );
     }
     alice.assert_clean();
 
