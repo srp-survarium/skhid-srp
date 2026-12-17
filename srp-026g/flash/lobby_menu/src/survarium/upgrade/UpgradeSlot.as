@@ -380,6 +380,25 @@ package survarium.upgrade
          return this._lastData;
       }
       
+      // A part a fitted thing needs (UpgradeWindow.keepNeededParts): it stays in the slot, with no drop
+      // button and no drag out.
+      private var _kept:Boolean = false;
+
+      public function get kept() : Boolean
+      {
+         return this._kept;
+      }
+
+      public function set kept(value:Boolean) : void
+      {
+         this._kept = value;
+         dragEnabled = !value;
+         if(this.btnDrop)
+         {
+            this.btnDrop.visible = Boolean(_data) && !value;
+         }
+      }
+
       public function dropSlot() : void
       {
          if(!this.data)
@@ -447,7 +466,7 @@ package survarium.upgrade
             if(Boolean(this.btnChange))
             {
                this.btnChange.visible = true;
-               this.btnDrop.visible = true;
+               this.btnDrop.visible = !this._kept;
             }
             content = _data.icon;
             slotSize = 140;
@@ -542,7 +561,10 @@ package survarium.upgrade
       
       private function onDropClicked(event:ButtonEvent) : void
       {
-         this.dropSlot();
+         if(!this._kept)
+         {
+            this.dropSlot();
+         }
       }
       
       override protected function draw() : void

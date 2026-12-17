@@ -1,5 +1,5 @@
 {
- "_about": "The RPD's bipod form's config (docs/notes/visor-switch.md, \"The RPD's bipod\"; its dictionary row is rpd-bipod-item-1.json's): the RPD's as every list above leaves it, so it shoots, reloads and sounds as the RPD does, at the end of the manifest and outside the weapon tables' folder (srp refuses a form whose numbers are not its base's: a later list that changes the RPD goes before this one); its model the form's whole body and data/srp_gun its record of the modules table (pack weapon-modules, scripts/weapon-modules/bipod.py); never dropped, as the closed Keeper (it exists only by attaching the bipod to an RPD); its weapon view (srp_weapon_views) the RPD's.",
+ "_about": "The RPD's bipod form's config (docs/notes/visor-switch.md, \"The RPD's bipod\"; its dictionary row is rpd-bipod-item-1.json's): the RPD's as every list above leaves it, so it shoots, reloads and sounds as the RPD does, at the end of the manifest and outside the weapon tables' folder (srp refuses a form whose numbers are not its base's: a later list that changes the RPD goes before this one); its model the form's whole body and data/srp_gun its record of the modules table (pack weapon-modules, scripts/weapon-modules/bipod.py); never dropped, as the closed Keeper (it exists only by attaching the bipod to an RPD); its weapon view the RPD's (the client takes a form's base's row of srp_weapon_views, through srp_module_sets).",
  "copy": [
   {
    "files": "gameplay/items/weapons/wpn_rpd.options",
@@ -27,20 +27,6 @@
    "path": "parameters/drop_weight",
    "from": 70,
    "to": 0
-  }
- ],
- "add_value": [
-  {
-   "files": [
-    "gameplay/db_static_dictionaries"
-   ],
-   "table": "srp_weapon_views",
-   "key": "wpn_rpd_bipod",
-   "value": {
-    "gun": 2300,
-    "aim_offset_026g": 0.1,
-    "fov": [1.0, 0.5]
-   }
   }
  ]
 }

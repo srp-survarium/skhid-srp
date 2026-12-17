@@ -100,6 +100,8 @@ pub mod world_check;
 // patch 278: a resync's world carries its replay
 pub mod world_replay;
 pub mod weapon_kit;
+// the dictionary's part sets, for the lobby's preview (patch 48) and warm models
+pub mod part_sets;
 pub mod music;
 pub mod room_acoustics;
 // patch 144: the Settings' Game slider
