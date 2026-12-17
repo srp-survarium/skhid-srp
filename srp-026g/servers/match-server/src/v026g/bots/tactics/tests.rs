@@ -455,10 +455,38 @@ fn routes_keep_out_of_the_other_sides_spawn_area_unless_bound_for_its_container(
 fn the_base_and_its_digest_are_fixed() {
     let base = TacticsBase::build(field(), 1.0);
     assert_eq!(base.digest(), PINNED_FIELD);
-    assert_eq!(TACTICS_ALGO, 5);
+    assert_eq!(TACTICS_ALGO, 6);
 }
 
 const PINNED_FIELD: u64 = 12_819_751_969_917_451_692;
+
+/// A side's exits when their spawns' centre is a floor no walk reaches: side 1's spawns ring a closed pen (3 m walls
+/// round (75, 15), as on level_02 a hut the side's spawns ring), so no way from side 0 ends there. Side 0's way out still
+/// heads toward them as far as the ground goes: its exits are there (before, a side with every such walk failed had none,
+/// and the other team's bots had no exit of it to hold).
+#[test]
+fn a_side_has_exits_when_their_spawns_centre_is_shut_in() {
+    let swap = |t: mapdata::Triangle| mapdata::Triangle { v: t.v.map(|p| Vec3::new(p.z, p.y, p.x)), walker: t.walker };
+    let wall_z = |z: f32, x0: f32, x1: f32| wall_x(z, x0, x1).map(swap);
+    let mut pen: Vec<mapdata::Triangle> = Vec::new();
+    pen.extend(wall_x(72.0, 12.0, 18.0));
+    pen.extend(wall_x(78.0, 12.0, 18.0));
+    pen.extend(wall_z(12.0, 72.0, 78.0));
+    pen.extend(wall_z(18.0, 72.0, 78.0));
+    let base = TacticsBase::build(field_with_solids(&pen, |_| {}), 1.0);
+    let grid = &base.world.grid;
+    let from = grid.locate(Vec3::new(5.0, 0.0, 10.0), 1.5).expect("side 0's spawn floor");
+    let centre = grid.locate(Vec3::new(75.0, 0.0, 15.0), LOCATE_M).expect("a floor in the pen");
+    assert!(path::plan_where(grid, from, centre, |_| true).is_none(), "the pen is shut");
+    let exits = base.exits(0);
+    assert!(!exits.is_empty(), "side 0 has no exits");
+    for exit in exits {
+        assert!(!base.in_spawn_area(*exit, None));
+        assert!(exit.distance_xz(Vec3::new(5.0, 0.0, 15.0)) < 62.0, "{exit:?}");
+    }
+    // Side 1's own way out (to side 0's open spawns) is the plain search's, as before.
+    assert!(!base.exits(1).is_empty());
+}
 
 #[test]
 fn a_written_base_reads_back_the_same_and_a_damaged_one_is_refused() {
