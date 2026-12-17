@@ -13,6 +13,7 @@ pub mod damage;
 pub mod cowboy;
 pub mod dictionary;
 pub mod faces;
+pub mod faction_wars;
 pub mod drops;
 pub mod equipment_level;
 pub mod game_data;

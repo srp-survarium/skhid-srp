@@ -32,6 +32,27 @@ package survarium.player
          this.selectedTabGlow.visible = false;
       }
       
+      // Supplied Faction Wars kits carry the faction's dictionary key.
+      // Keep ordinary profile names literal, including names with markup.
+      private function factionName(name:String) : String
+      {
+         switch(name)
+         {
+            case "st_srp_hud_scavengers_faction":
+            case "st_srp_hud_black_market_faction":
+            case "st_srp_hud_renaissance_faction":
+            case "st_srp_hud_border_faction":
+               return LocalizationData.getName(name);
+            default:
+               return null;
+         }
+      }
+
+      public function get faction() : String
+      {
+         return _profiles && _profiles.length ? factionName(_profiles[0].name) : null;
+      }
+
       public function getSelectedProfileData() : Object
       {
          return this._profiles[this._selectedProfile];
@@ -85,7 +106,8 @@ package survarium.player
          while(i < this._profiles.length)
          {
             this._profiles[i].index = i;
-            profileName = "«" + Util.escapeHtml(this._profiles[i].name) + "»";
+            var side:String = factionName(this._profiles[i].name);
+            profileName = "«" + Util.escapeHtml(side ? side + " " + (i + 1) : this._profiles[i].name) + "»";
             if(this._profiles[i].state == ProfileState.PREMIUM_ONLY)
             {
                this._profiles[i].label = Util.styledChar(Util.escapeHtml(this._profiles[i].name),"highlight");
@@ -95,6 +117,10 @@ package survarium.player
             else
             {
                this._profiles[i].levelLabel = this._profiles[i].state == ProfileState.INCOMPLETE ? "" : LocalizationData.getName("clan_players_level_label") + " " + Util.equipmentLevel(this._profiles[i].level).toString();
+               if(side && this._profiles.length == 2)
+               {
+                  this._profiles[i].levelLabel = LocalizationData.getName(i == 0 ? "st_srp_hud_faction_wars_attack" : "st_srp_hud_faction_wars_support");
+               }
                this._profiles[i].label = profileName;
                if(this._profiles[i].state == ProfileState.INCOMPLETE && this._profiles[i].hint_text)
                {

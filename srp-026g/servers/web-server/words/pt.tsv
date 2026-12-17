@@ -990,6 +990,8 @@ Protective device: chargers	Pegue a Bateria: carregadores
 Team Deathmatch	Mata-Mata em Equipe
 Research	Captura de Ponto
 Protective device: blackout	Pegue a Bateria: blecaute
+Protective device: Faction Wars	Pegue a Bateria: Guerras de facções
+Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.	Cada equipe recebe o equipamento de uma facção. Reconheça os aliados pelo uniforme. Eles não têm marcadores.
 Free for all	Todos contra Todos
 Freeze Tag	Pique-Congela
 Artifact Hunt	Caça ao Artefato
@@ -1323,3 +1325,8 @@ Shot heard at all up to ({level})	Tiro ouvido até ({level})
 dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, com dispositivo de boca {bare}
 {name} (artefact)	{name} (artefato)
+Faction Wars	Guerras de facções
+Attack	Ataque
+Support	Apoio
+Compare faction kits, item slots and artifact containers at each level.	Compare os conjuntos das facções, espaços para itens e recipientes de artefatos em cada nível.
+Both teams get two kits. These previews exclude personal skills.	Cada equipe recebe dois conjuntos. A prévia não inclui habilidades pessoais.

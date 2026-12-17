@@ -49,3 +49,20 @@ pvb/sizes[1]	8
 pvb/sizes[2]	10
 pvb/default_size	8
 pvb/max_gear	15
+# Faction Wars supplies in pocket order, one list per equipment level and role.
+# A kit keeps the prefix its pockets can hold. The first entry is its only medkit.
+faction_wars/level_1/attack	military_medkit painkiller rgd-5
+faction_wars/level_1/support	military_medkit antitoxin base_trap
+faction_wars/level_2/attack	blackmarket_medkit bandages rgd-5
+faction_wars/level_2/support	science_medkit bandages base_trap
+faction_wars/level_3/attack	medkit painkiller rgd-5 bandages antitoxin base_trap
+faction_wars/level_3/support	medkit antitoxin base_trap bandages painkiller rgd-5
+# Guns that are each other's match whatever the factions (gun=gun): a side whose opponent
+# carries one carries the other, also a neutral one.
+faction_wars/counterparts	akmn=sks svd=svu_a g3sg1=socom16
+# The owner's own guns for two factions at a level, in place of the computed ones:
+# <a>_vs_<b> (scavengers, black_market, renaissance, border), then gun=gun gun=gun: Attack's two,
+# then Support's, the first of each <a>'s. Any primary of the game, of any level and faction.
+faction_wars/level_2/black_market_vs_border	fn_fnc=vepr rem_700=sv_98
+faction_wars/level_3/renaissance_vs_border	ak_12=scar_h svd=svu_a
+faction_wars/level_3/scavengers_vs_border	famas=ash_12 kriss_vector=fn_p90

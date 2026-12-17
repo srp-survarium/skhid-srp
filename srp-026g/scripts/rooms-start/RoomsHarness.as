@@ -338,8 +338,12 @@ package
             var selectedLongMode:Array = normal.concat();
             selectedLongMode[1] = "C;1;62;14;1;3";
             selectedLongMode[7] = "C;7;43;0;0;8";
+            var selectedFactionWars:Array = normal.concat();
+            selectedFactionWars[2] = "C;2;63;14;1;21";
+            selectedFactionWars[7] = "C;7;43;0;0;8";
             for each(var s:Array in [["public, full", false, false, 3, null, normal],
                ["public, long mode selected", false, false, 3, null, selectedLongMode],
+               ["public, Faction Wars selected", false, false, 3, null, selectedFactionWars],
                ["private, owner", true, true, 0, "01010", null],
                ["FFA-only, vote of eight", false, false, 3, null, eight]])
             {
@@ -454,8 +458,8 @@ package
             Loc.setData(say);
             // The pool the cards and rows name: long map names, the longest weather, every mode (the
             // create window's ticks).
-            tell(["S1;M;7;0","0;61;5;5;2;0","1;62;13;5;3;1","2;63;12;3;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
-               "5;12;7;1;8;0","6;300;1;1;13;0"]);
+            tell(["S1;M;9;0","0;61;5;5;2;0","1;62;13;5;3;1","2;63;12;3;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
+               "5;12;7;1;8;0","6;300;1;1;13;0","7;710;1;1;21;0","8;301;1;1;12;0"]);
             var states:Array = [
                ["private, owner", 1001, true, true, 0, "01010", 0, []],
                ["private, member", 1002, true, false, 0, "01010", 0, []],
@@ -528,15 +532,15 @@ package
                   var modes:Array = [];
                   for each(var tick:* in ticks)
                      modes.push(tick.name);
-                  if(modes.slice(0, 7).join() != "2,3,6,4,5,8,13")
+                  if(modes.slice(0, 9).join() != "2,3,6,21,4,5,12,8,13")
                      failures.push(language + ": the create window's mode ticks " + modes.join());
-                  // the seven of them above the window's foot (its Create button, in the same box; the
+                  // the nine of them above the window's foot (its Create button, in the same box; the
                   // window here is as low as it gets, RoomsWindow.MIN_H)
                   var formButtons:Array = [];
                   walk(win,[],[],0,0,formButtons);
                   for each(var foot:* in formButtons)
-                     if(foot.label == say.st_srp_rooms_create && ticks.length >= 7 && (foot.parent != ticks[6].parent
-                        || ticks[6].y + ticks[6].getBounds(ticks[6]).bottom > foot.y))
+                     if(foot.label == say.st_srp_rooms_create && ticks.length >= 9 && (foot.parent != ticks[8].parent
+                        || ticks[8].y + ticks[8].getBounds(ticks[8]).bottom > foot.y))
                         failures.push(language + ": the create window's last mode tick reaches its foot");
                }
          }
@@ -1376,6 +1380,10 @@ package
                }
             return null;
          };
+         tell(["S1;M;2;0","0;61;5;5;3;0","1;710;1;1;21;0"]);
+         tellRoom(1003, false, false, 3, null, 0, [], ["C;0;61;2;1;3","C;1;710;1;0;21"]);
+         if(tagOf("PROTECTIVE DEVICE: FACTION WARS") == null)
+            failures.push("missing Faction Wars vote card");
          // Card 1 (map 62): Blackout first, then the plain protective device.
          tell(["S1;M;2;0","0;61;5;5;3;0","1;62;13;5;6;0"]);
          tellRoom(1003, false, false, 3, null, 0, []);
