@@ -66,6 +66,7 @@ fn the_options_of_every_map_are_accepted() {
         }
     }
     // The test archive's: Research's maps come with a pack.
+    assert!(modes.contains(&maps::GameMode::FactionWars), "{modes:?}");
     assert!(modes.contains(&maps::GameMode::Blackout), "{modes:?}");
     assert!(modes.contains(&maps::GameMode::FreeForAll), "{modes:?}");
     assert!(modes.len() >= 5, "{modes:?}");
@@ -79,6 +80,23 @@ fn options_on(map: maps::MatchMap) -> info::MatchOptions {
         options.players[0].team = maps::free_for_all_team(0);
     }
     options
+}
+
+#[test]
+fn faction_wars_has_a_distinct_blackout_policy() {
+    let data = Data(Dictionary::shared());
+    let map = maps::playable_in(maps::GameMode::FactionWars).next().unwrap();
+    let options = options_on(maps::MatchMap::of(map.id).unwrap());
+    let mut bytes = info::options_bytes(&options, data.0).unwrap();
+    assert!(bytes.ends_with(b"\x02\x01\x02\x07\x01\x00"));
+    assert_eq!(messages::options(&bytes, &data), Ok(1));
+    assert_eq!(info::parse_options(&bytes, data.0), Ok(options));
+    let policy = bytes.len() - 4;
+    bytes[policy] = 1;
+    assert!(info::parse_options(&bytes, data.0).is_err(), "ordinary Blackout on a Faction Wars map");
+    bytes[policy] = 3;
+    assert!(messages::options(&bytes, &data).is_err());
+    assert!(info::parse_options(&bytes, data.0).is_err());
 }
 
 /// A free-for-all's options: each place on its own side, and srp's entry

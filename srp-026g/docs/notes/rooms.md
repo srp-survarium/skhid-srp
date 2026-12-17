@@ -496,7 +496,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - a maintenance within 30 min: "Server maintenance soon: no new joins." (5)
   - the match ending (its mode's rule, its result): "The match is ending: you'll play the next one." (6)
   - no game of the match can give a joiner a world now: their last worlds were refused by the
-    match server's check (`match.md` §36), until one passes again: "The match can't take
+    match server's check (`match.md` §36), until one passes again, or they kept newcomers out
+    by not installing their places (`match.md` §33), until another game comes: "The match can't take
     players now. You'll join the next match." (8, since 2026-11-07). The member stays in its
     room and plays its next match, as for 7; it goes in sooner if an upload passes first.
   - its own kit or gear unfit: the red mark's text, as before a match (no seconds either).

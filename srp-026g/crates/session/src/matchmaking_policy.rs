@@ -40,7 +40,8 @@ pub enum Closed {
     Full,
     /// Every game a joiner could take its first world from had its last
     /// world refused by the match server's check: none can be had until
-    /// one passes again (`match.md` section 36).
+    /// one passes again (`match.md` section 36); or kept newcomers out by
+    /// not installing their places, until another game comes (section 33).
     NoWorld,
 }
 

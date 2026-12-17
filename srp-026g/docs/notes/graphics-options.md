@@ -14,10 +14,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 16 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then Renderer, Performance readout and 3D render scale.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -83,3 +83,20 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   Motion blur says), no sun rays; the AO's temporal filter works only at High. Motion blur's three
   levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
 - Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
+- **Occlusion culling: Accurate or Fast** (the owner, 2026-12-17, on #4142's cost: "someone might take it
+  for fine framerate"; renderer-026g.md 5.7). The right column's last row, a list under Reduce input lag
+  (`SrpRendererChoice.occlusion`, as 3D render scale's; it opens upward), kept in user.cfg as
+  `srp_occlusion accurate|fast` (patch 83, `hud_options::Occlusion`), Accurate when the line is missing. It
+  applies at once: patch 392's two render-thread hooks read the saved choice at each call.
+  - Accurate: a world surface the hi-Z answered hidden stays left out only while the camera's step from the
+    answer's camera is one the answer holds for: what was behind a corner is drawn the frame one steps out.
+  - Fast: whatever the step, as revision 100: fewer surfaces drawn while moving, and what is behind a corner
+    (a player standing still there too) can show a few frames late as one steps out. Measured for main
+    before #4142 against #4142 (5.7, 2560x1440, the render thread): sprinting 0.30 ms less on School, 0.06 ms
+    on London. Fast with this exe was not measured.
+  - In both, a surface is left out only on an answer of its own, about a view it was in, and a thing that
+    moved since its test (a player who moves or turns) is drawn the frame it moves.
+  - Texts `st_srp_occlusion` (the label), `_accurate`, `_fast` and `_hint` in every dictionary. English:
+    "Occlusion culling", "Accurate", "Fast"; "Skips drawing what walls hide. + Fast: a little higher frame
+    rate while you move. - Fast: what is behind a corner can appear a few frames late". Not checked in the
+    Ruffle harness (its place, the label's width in every language, the tip).

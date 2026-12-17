@@ -436,13 +436,14 @@ pub enum LobbyMode {
 
 impl LobbyMode {
     /// Every one.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Plain(GameMode::Batteries),
         Self::Plain(GameMode::TimedBatteries),
         Self::Plain(GameMode::TeamDeathmatch),
         Self::Plain(GameMode::Research),
         Self::Plain(GameMode::FreeForAll),
         Self::Plain(GameMode::Blackout),
+        Self::Plain(GameMode::FactionWars),
         Self::Plain(GameMode::FreezeTag),
         Self::Plain(GameMode::ArtefactHunt),
         Self::Plain(GameMode::CatchTheBattery),
@@ -516,6 +517,7 @@ impl LobbyMode {
             Self::Plain(GameMode::TeamDeathmatch) => "st_srp_mode_team_deathmatch",
             Self::Plain(GameMode::Research) => "st_srp_mode_research",
             Self::Plain(GameMode::Blackout) => "st_srp_mode_blackout",
+            Self::Plain(GameMode::FactionWars) => "st_srp_mode_faction_wars",
             Self::Plain(GameMode::FreeForAll) => "st_srp_mode_free_for_all",
             Self::Plain(GameMode::FreezeTag) => "st_srp_mode_freeze_tag",
             Self::Plain(GameMode::ArtefactHunt) => "st_srp_mode_artefact_hunt",

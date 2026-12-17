@@ -152,6 +152,43 @@ fn blackout_is_the_static_info_entry_on_its_battery_map() {
 }
 
 #[test]
+fn faction_wars_keeps_each_sides_supplied_kit_for_late_joiners() {
+    use crate::v026g::registry::LivePhase;
+    use std::time::{Duration, Instant};
+    let registry = MatchRegistry::new("127.0.0.1", 1236);
+    let map = maps::find(1, maps::weather::DAY, GameMode::FactionWars).unwrap();
+    let mut made = setup(4, map.id);
+    let late = made.players.split_off(2);
+    let original = made.players[0].profile.clone();
+    let id = registry.create_growing(made).unwrap().match_id;
+    let before = registry.formed(id).unwrap();
+    let first = &before.profiles;
+    assert_ne!(first[0].items, original.items);
+    for member in first {
+        assert_eq!(member.kits.len(), 2);
+        assert_ne!(member.kits[0].slots[2], member.kits[1].slots[2]);
+    }
+    assert_ne!(first[0].kits[0].name, first[1].kits[0].name);
+    registry.set_admitting(id, 2, Ok(Instant::now() + Duration::from_secs(60)), LivePhase::Playing);
+    registry.join_running_group(id, late).unwrap();
+    let formed = registry.formed(id).unwrap();
+    let options = parse_options(formed.info.options(), Dictionary::shared()).unwrap();
+    assert_eq!(options.map.mode(), GameMode::FactionWars);
+    assert_eq!(options.players, formed.profiles);
+    assert_eq!(&options.players[..2], &first[..]);
+    for (team, initial) in first.iter().enumerate() {
+        let joiner = &options.players[team + 2];
+        assert_eq!(initial.team, joiner.team);
+        assert_eq!(initial.items, joiner.items);
+        assert_eq!(initial.kits.len(), joiner.kits.len());
+        for (original, joined) in initial.kits.iter().zip(&joiner.kits) {
+            assert_eq!(original.slots, joined.slots);
+            assert_eq!(original.name, joined.name);
+        }
+    }
+}
+
+#[test]
 fn the_settings_and_their_defaults() {
     assert_eq!(parse_late_inputs(None), LateInputs::Relay);
     assert_eq!(parse_late_inputs(Some("relay")), LateInputs::Relay);

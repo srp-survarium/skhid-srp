@@ -238,7 +238,7 @@ impl NearMove {
 }
 
 impl super::features::Feature for BotState {
-    fn new_life(&mut self, _life: &super::features::Life) {
+    fn new_life(&mut self, life: &super::features::Life) {
         let Self {
             habit,
             // Taken at its next think.
@@ -293,6 +293,7 @@ impl super::features::Feature for BotState {
             near_moves.clear();
         }
         habit.new_life();
+        habit.wear(life.kit);
         react.new_life();
         *pass_wait = None;
         *pressed_at = None;

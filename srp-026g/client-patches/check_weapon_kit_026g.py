@@ -40,7 +40,9 @@ are, the arena with them.
   record's nothing, nor an object of another interface; ecx, eax and the
   stack as the original's.
 - patch 48's apply (upgrade_preview_026g.asm, its kit_apply dword the build
-  wrote) on made-up records and queues: the records afterwards are those
+  wrote) on made-up records and queues, EBP the made-up lobby client's own
+  profile (its game's items dictionary the made-up one, which the apply
+  passes on): the records afterwards are those
   this file's model of the server's packing gives (decals in slots 0 and 1,
   the kit), at most three, the registers kept; malformed records stay.
 - the inventory's is_attached_to: setup_inventory_data (0x288520) from its
@@ -48,7 +50,9 @@ are, the arena with them.
   (0x28B0F0) and lookup, on a made-up lobby client and inventory; the
   item-to-Flash function (0x287E30) a stub that writes down each item and
   the host it was given, Scaleform's CreateArray, CreateObject and PushBack
-  stubs. A scoped weapon whose kit names a camouflage: the camouflage (the
+  stubs, GetCurrentThreadId (its import, which the patches' locks ask, as
+  patch reticle's hook at 0x28867F) a stub that answers one thread. A scoped
+  weapon whose kit names a camouflage: the camouflage (the
   lowest item id of that dict id) is attached to the weapon (the original:
   to nothing), its decal and scope as in the original, a second item of the
   same camouflage and an unworn one to nothing.
@@ -69,6 +73,7 @@ CREATE_OBJECT, CREATE_ARRAY = 0x511700, 0x511710
 GET_QUERY, ITEM_BY_ID, CHILD = 0x2F2060, 0x1F0090, 0x0F6B10
 BRIDGE_SITE, BRIDGE_BACK = 0x2882E3, 0x2882E9
 AS3_INTERFACE, SET_MEMBER = 0x8FC288, 0x7C6A20   # the AS3 object interface's vtable, its SetMember (slot 5)
+THREAD_ID_IMPORT, LOBBY_THREAD = 0x870118, 0x1234  # GetCurrentThreadId's import slot (engine_026g.tsv); the id it gives
 ROOM = 0xC0                            # weapon_kit_026g.asm: seven records and their vector
 ROOM_LIST = 0xA8                       # the vector after the seven records (fields_026g.tsv)
 EXPANDED = 7
@@ -84,6 +89,10 @@ KIT_ORDER = (3, 2, 4, 5, 6)            # the kit's own: the first of scope, camo
 
 STACK, STOP = 0x21000000, 0x21100000
 MENU, CLIENT = 0x32000000, 0x34000000
+GAME = MENU + 0x100                    # the menu's game (lobby_menu +9Ch)
+# The lobby client's own profile and its game, and the game's items dictionary (fields_026g.tsv):
+# patch 48's apply runs with EBP the profile and passes [[EBP-0C84h]+53A4h] on.
+OWN_PROFILE, CLIENT_GAME, GAME_DICTIONARY = 0x1E6344, 0x1E56C0, 0x53A4
 DICTIONARY, ENTRIES, CONFIGS, ITEM, QUERY, GFX = 0x30000000, 0x30010000, 0x30020000, 0x30030000, 0x30040000, \
     0x30050000
 REGS = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
@@ -254,8 +263,9 @@ class Run:
             emu.mem_map(at, 0x10000, UC_PROT_ALL)
         emu.mem_map(STACK - 0x20000, 0x40000, UC_PROT_ALL)
         for at in (GET_QUERY, ITEM_BY_ID, CHILD, GFX + 0x100, SET_MEMBER, ITEM_TO_FLASH, CREATE_OBJECT, CREATE_ARRAY,
-                   GFX + 0x110, GFX + 0x120, GFX + 0x130):
+                   GFX + 0x110, GFX + 0x120, GFX + 0x130, GFX + 0x140):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=at, end=at)
+        emu.mem_write(THREAD_ID_IMPORT, struct.pack("<I", GFX + 0x140))
         self.stops = ()
         emu.hook_add(UC_HOOK_CODE, self.stop)
         self.children, self.items, self.refuse, self.set_members, self.attached = {}, {}, False, [], []
@@ -304,6 +314,8 @@ class Run:
             self.ret(CLIENT, 0)
         elif address == GFX + 0x130:        # release: ret 8
             self.ret(0, 8)
+        elif address == GFX + 0x140:        # GetCurrentThreadId (stdcall, no argument)
+            self.ret(LOBBY_THREAD, 0)
         else:                               # SetMember(data, name, &value, display): thiscall, ret 16
             data, name, value, display = (self.u32(sp + 4 * i) for i in range(1, 5))
             self.set_members.append((emu.reg_read(UC_X86_REG_ECX), data, self.text(name).decode(),
@@ -434,8 +446,8 @@ class Run:
         0x287E30 was given}."""
         emu = self.emu
         emu.mem_write(MENU, bytes(0x1000))
-        self.u32(MENU + 0x9C, MENU + 0x100)
-        self.u32(MENU + 0x100 + 0x53AC, MENU + 0x200)
+        self.u32(MENU + 0x9C, GAME)
+        self.u32(GAME + 0x53AC, MENU + 0x200)
         self.u32(MENU + 0x200, MENU + 0x300)
         self.u32(MENU + 0x300 + 0x3C, GFX + 0x120)
         self.u32(MENU + 0x690, MENU + 0x400)
@@ -461,9 +473,11 @@ class Run:
                                                          UC_X86_REG_EDI: 0x44444444, UC_X86_REG_EBP: 0x22222222})
         return self.stopped, dict(self.attached)
 
-    # patch 48's apply: edi the item record, ebx its state
+    # patch 48's apply: edi the item record, ebx its state, ebp the account's profile
     def preview_apply(self, apply_va, state, records, changes):
         emu = self.emu
+        self.u32(CLIENT + CLIENT_GAME, GAME)
+        self.u32(GAME + GAME_DICTIONARY, DICTIONARY)
         self.records(ITEM, records)
         emu.mem_write(state, bytes(0xA0))
         self.u32(state + 4, len(changes))
@@ -473,7 +487,7 @@ class Run:
         self.u32(sp, STOP)
         regs, esp = self.run(apply_va, (STOP,), sp,
                              {UC_X86_REG_EDI: ITEM, UC_X86_REG_EBX: state, UC_X86_REG_ESI: 0x33333333,
-                              UC_X86_REG_EBP: 0x22222222, UC_X86_REG_EAX: 0x0A0A0A0A,
+                              UC_X86_REG_EBP: CLIENT + OWN_PROFILE, UC_X86_REG_EAX: 0x0A0A0A0A,
                               UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_EDX: 0x0D0D0D0D})
         return self.stopped, esp - sp, regs, self.read_records(ITEM + 0x60)
 
@@ -635,7 +649,7 @@ def main():
         stopped, moved, regs, got = patched.preview_apply(apply_va, state, records, changes)
         want = apply(records, changes)
         kept = regs[UC_X86_REG_EDI] == ITEM and regs[UC_X86_REG_EBX] == state and regs[UC_X86_REG_ESI] == 0x33333333 \
-            and regs[UC_X86_REG_EBP] == 0x22222222 and regs[UC_X86_REG_EAX] == 0x0A0A0A0A \
+            and regs[UC_X86_REG_EBP] == CLIENT + OWN_PROFILE and regs[UC_X86_REG_EAX] == 0x0A0A0A0A \
             and regs[UC_X86_REG_ECX] == 0x0C0C0C0C and regs[UC_X86_REG_EDX] == 0x0D0D0D0D
         report(stopped == STOP and moved == 4 and kept and got == want == literal and len(got) <= 3,
                f"{name}: {len(got)} record(s) as the model and as written here, every register kept")

@@ -227,8 +227,8 @@ package survarium.rooms
                 }
             }
             y += 38;
-            // The modes the server's pool offers, in Modes.tsv's order: the three kinds
-            // of protective device apart (plain, chargers, blackout), team
+            // The modes the server's pool offers, in Modes.tsv's order: the four kinds
+            // of protective device apart (plain, chargers, blackout, faction wars), team
             // deathmatch, Research and free for all; a mode out takes all its
             // entries out of the pool. Rows of 24 px: four fit where three of 30 did.
             look.text(look._content, win.say("st_srp_rooms_modes").toUpperCase(), 14, y, 260, 12, RoomsLook.DIM);

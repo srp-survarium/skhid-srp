@@ -495,7 +495,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         reader.skip(4).map_err(short)?;
         // Entries `{tag, len, bytes}`, each tag once: the whole map id's
         // `{4, 2, id}` (over a byte, its low byte the options' byte),
-        // Blackout's `{2, 1, 1}`, Freeze Tag's `{6, 1, 1}` or a
+        // Blackout's `{2, 1, 1}`, Faction Wars' `{2, 1, 2}`, Freeze Tag's `{6, 1, 1}` or a
         // free-for-all's `{3, 2, kills to win}` (a u16, never 0) or Catch the
         // Battery's `{10, 1, 1}` or Arms Race's `{11, 91, the ladder}`, one of which a roster of own sides has, the faces' `{5, roster, a face a place}`
         // (not every one face 0; a face the game's data does not list is
@@ -516,7 +516,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                     let id = u16::from_le_bytes([*low, *high]);
                     id > u16::from(u8::MAX) && *low == map_byte && wide.replace(id).is_none()
                 }
-                [2 | 6, 1, 1, ..] => {
+                [2, 1, 1 | 2, ..] | [6, 1, 1, ..] => {
                     noticed = true;
                     !own_sides && !core::mem::replace(&mut mode, true)
                 }
