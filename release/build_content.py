@@ -1579,7 +1579,7 @@ def own_content_edit():
     return module
 
 
-def stats_checks(rows, base, players, world, tree, compared, cache):
+def stats_checks(rows, base, players, world, tree, compared, cache, drops):
     """Per content_edit.STATS category: each config (or list entry) is its table row, its cards follow
     it, and a changed match column needs the `next` row of SIMULATION_CHANGES. A category's findings
     are cached by the bytes of its configs, its table and what players have of them; within it, a
@@ -1594,7 +1594,8 @@ def stats_checks(rows, base, players, world, tree, compared, cache):
     for category_name, category in ce.STATS.items():
         paths = ce.stats_paths(category, known)
         table = tables.get(f'{category_name}.tsv')
-        changed = [p for p in paths if p in world and compared[p][0] in ('differs', 'new')]
+        # A config a drop row retires is never packed: no match plays with it.
+        changed = [p for p in paths if p in world and compared[p][0] in ('differs', 'new') and not drops.covers(p)]
         digests, _ = base.digests([p for p in paths if p not in world])
         theirs, _ = players.digests([p for p in changed if compared[p][0] == 'differs'])
         key = Cache.key('stats', category_name, sources, sha256(table.read_bytes()) if table else None,
@@ -2272,7 +2273,7 @@ def main():
                 players = Layers(game, cache, reader, live,
                                  {'resources.db': args.stock_sha256} | dict(offered))
             with timed('the stats checks'):
-                stats_checks(rows, base_layers, players, world, args.tree, compared, cache)
+                stats_checks(rows, base_layers, players, world, args.tree, compared, cache, drops)
             players.save()
             for path in dropped:
                 world.remove(path)
