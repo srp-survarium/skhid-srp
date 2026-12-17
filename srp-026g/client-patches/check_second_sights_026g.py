@@ -144,12 +144,17 @@ class Run(hide.Run):
         return at
 
     def value(self, v, at=None):
-        """A node of `v`: an int, a float, a dict (a table, its children by name) or a list (an
-        array, its children in a row), at `at` or in a block of its own."""
+        """A node of `v`: an int, a float, a dict (a table, its children by name), a list of floats
+        (a float vector) or another list (an array, its children in a row), at `at` or in a block
+        of its own."""
         at = self.block(0x18) if at is None else at
         kind, data, count = 1, v, 0
         if isinstance(v, float):
             kind, data = 2, struct.unpack("<I", struct.pack("<f", v))[0]
+        elif isinstance(v, list) and all(isinstance(x, float) for x in v):
+            # a float2..float4 (content_edit's "vectors"): its floats, relocated
+            kind, data, count = 4 + len(v), self.block(4 * len(v)), 4 * len(v)
+            self.emu.mem_write(data, struct.pack(f"<{len(v)}f", *v))
         elif isinstance(v, (dict, list)):
             kind, data, count = (3 if isinstance(v, dict) else 4), self.block(0x18 * max(1, len(v))), len(v)
         self.word(at, data)

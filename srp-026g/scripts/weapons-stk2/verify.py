@@ -21,9 +21,12 @@ import clips
 
 
 def f32(value):
-    """`value` as a binary config stores it: each float rounded to 32 bits."""
+    """`value` as a binary config stores it and bcw reads it: each float rounded to 32 bits, a list of
+    numbers a vector (a tuple; the edit's "vectors")."""
     if isinstance(value, float):
         return struct.unpack('<f', struct.pack('<f', value))[0]
+    if isinstance(value, list) and all(isinstance(v, float) for v in value):
+        return tuple(f32(v) for v in value)
     if isinstance(value, list):
         return [f32(v) for v in value]
     if isinstance(value, dict):

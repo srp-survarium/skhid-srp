@@ -168,24 +168,14 @@ pub enum Pair {
 }
 
 /// `data/srp_pair`: `bones` (the model's count), `magazine` (the pair's bone),
-/// `shift` (three numbers, m), `rounds` (the first's and the second's, each
-/// `bone` and `offset`, three numbers) and, a model with a fresh pair of its
-/// own, `incoming` (its bone).
+/// `shift` (a float3, m), `rounds` (the first's and the second's, each `bone`
+/// and `offset`, a float3) and, a model with a fresh pair of its own,
+/// `incoming` (its bone).
 fn pair_of(data: &ConfigTable<'_>) -> Pair {
     use crate::second_sights::{PairRig, Rounds};
     let Ok(Some(pair)) = data.get(c"srp_pair") else { return Pair::None };
     let bone = |value: ConfigValue<'_>| value.integer().ok().and_then(|n| usize::try_from(n).ok());
-    let three = |value: ConfigValue<'_>| -> Option<[f32; 3]> {
-        let entries = value.entries().ok()?;
-        let mut out = [0.0; 3];
-        if entries.len() != out.len() {
-            return None;
-        }
-        for (at, value) in out.iter_mut().zip(entries.iter()) {
-            *at = value.ok()?.number().ok()?;
-        }
-        Some(out)
-    };
+    let three = |value: ConfigValue<'_>| value.vector().ok();
     let rig = || -> Option<PairRig> {
         let pair = pair.table().ok()?;
         let field = |name: &CStr| pair.get(name).ok().flatten();

@@ -29,8 +29,8 @@
   {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "parameters/reload_empty_time", "from": 3.6, "to": 3.4}
  ],
  "add_value": [
-  {"files": ["gameplay/items/weapons/forms/wpn_a545_pair.options"], "table": "data", "key": "srp_pair", "value": {"bones": 12, "magazine": 4, "shift": [0.044, 0.0, 0.0], "rounds": [{"bone": 7, "offset": [0.0, 0.0, 0.0]}, {"bone": 9, "offset": [0.0, 0.0, 0.0]}], "incoming": 5}},
-  {"files": ["gameplay/items/weapons/forms/wpn_a545_pair.options"], "table": "data", "key": "srp_paints", "value": [{"paint": 3266, "gun": 2314, "model": "weapons/remodel_069/a545_newyear2018_pair/a545_newyear2018_pair"}]},
+  {"files": ["gameplay/items/weapons/forms/wpn_a545_pair.options"], "table": "data", "key": "srp_pair", "vectors": true, "value": {"bones": 12, "magazine": 4, "shift": [0.044, 0.0, 0.0], "rounds": [{"bone": 7, "offset": [0.0, 0.0, 0.0]}, {"bone": 9, "offset": [0.0, 0.0, 0.0]}], "incoming": 5}},
+  {"files": ["gameplay/items/weapons/forms/wpn_a545_pair.options"], "table": "data", "key": "srp_paints", "vectors": true, "value": [{"paint": 3266, "gun": 2314, "model": "weapons/remodel_069/a545_newyear2018_pair/a545_newyear2018_pair"}]},
   {"files": ["gameplay/db_static_dictionaries"], "table": "srp_weapon_views", "key": "wpn_a545_pair", "value": {"gun": 2313, "aim_offset_026g": 0.15, "fov": [1.0, 0.5]}},
   {"files": ["gameplay/db_static_dictionaries"], "table": "srp_module_sets", "key": "a545", "value": {"base": 220, "paired": 2313, "magazine": 2682}},
   {"files": ["gameplay/db_static_dictionaries"], "table": "items_compatibility", "key": "compatibility_268200220", "value": {"first_item": 220, "second_item": 2682}},
