@@ -93,7 +93,13 @@ and can switch kits on respawn. Reserve supplies follow the issued kits.
 The countdown and kit tabs name the local faction. While Tab is held, "Your
 faction" and its name stand under the match timer (the owner, 2026-12-17:
 "UI should make it obvious which faction you are on though when you tab in
-a match"). The tabs label the two
+a match"), the faction's emblem over them ("this should show icon too of the
+faction"): the game's own, the lobby's faction rank message's
+(`flash/hud/bitmaps/FactionEmblem*.png`, its pixels as they are), the tallest
+52 of the hud's 1080 units high (its own 69 px at 2560 x 1440). The kits' first name is the faction's
+dictionary key (`ProfileSelector.factionId`); the countdown and the kit tabs
+show the name alone. The rooms' cards tag the mode white (`Modes.tsv`; the
+owner, 2026-12-17: "ffa uses yellow"). The tabs label the two
 roles Attack and Support. The first three matches
 have their own introduction. The roster and objectives on Tab remain
 available. The player icons movie hides overhead markers and names even
