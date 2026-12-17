@@ -3680,3 +3680,4 @@ va	name	source	ret_cleanup	result
 0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	manual	8	none; the corner (+50h, +60h, +70h) with the largest dot with the direction, 16 bytes
 0x00090330	btTriangleShape::btTriangleShape	manual	4	none; vtable 0x9E4254, type 1, scaling (1, 1, 1), margin 0.04 (the caller sets its own after), the three corners at +50h, +60h, +70h
 0x000a5b10	btCapsuleShape::getAabb	manual	12	none; half extents the radius (implicit dims [(up + 2) % 3]) on every axis, plus the half height (dims[up]) on up, plus the margin (vtable +28h) on each, through the basis' absolute values, around the origin
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	manual	20	the fraction (ST0); the concave shapes' bridge (vtable 0x9E4830): a hit at or under the result callback's closest (+0E0h, then +4; comiss / jb at 0xA2B5C) goes to its addSingleResult with normalInWorldSpace false, else no call

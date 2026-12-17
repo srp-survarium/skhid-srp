@@ -401,7 +401,6 @@ va	status	ref_021d	name
 0x00083f80	inferred-high		btQuaternion::getIdentity
 0x000a14c0	inferred-medium	0x00220975	vostok::physics::closest_ray_result_callback::`scalar deleting destructor'
 0x000a14e0	inferred-medium		btCollisionWorld::objectQuerySingle
-0x000a2b30	inferred-medium		BridgeTriangleConvexcastCallback::reportHit
 0x000a33a0	inferred-high		btCollisionWorld::rayTest
 0x000a3420	inferred-medium		btSingleSweepCallback::btSingleSweepCallback
 0x000a3660	inferred-medium		btSingleSweepCallback::process

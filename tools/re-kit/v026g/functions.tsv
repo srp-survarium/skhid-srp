@@ -3170,3 +3170,4 @@ va	status	ref_021d	name
 0x0008fe60	reviewed		btTriangleShape::localGetSupportingVertexWithoutMargin
 0x00090330	reviewed		btTriangleShape::btTriangleShape
 0x000a5b10	reviewed		btCapsuleShape::getAabb
+0x000a2b30	reviewed		BridgeTriangleConvexcastCallback::reportHit

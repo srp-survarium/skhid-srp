@@ -1,40 +1,47 @@
 #!/usr/bin/env python3
-"""Patch 403: btTriangleConvexcastCallback::processTriangle (0xB8670), with
-its call of btContinuousConvexCollision::calcTimeOfImpact (0xB9320), in the
-original exe and in the built one (Unicorn), on the same inputs: character
-controller sweeps (the capsule standing and crouched, the move test's
-cylinder, a sphere) along and against floors, walls, slopes, steps, edges,
-slivers, points and far triangles, starting clear, touching and inside,
-zero-length; under a rotated mesh or a rotated cast (the game's function);
-corners, margins and radii past the bound (the game's function); random
-ones; every x87 and MXCSR mode the game or a careless one could run. For
-each: every hit reported (the whole convex result, its shape info, the
-normal flag), the answer and the cast result and simplex solver bytes
-where calcTimeOfImpact returns, the callee-saved registers, the stack, the
-x87 stack and control word, the MXCSR's modes, and which path ran. Then the
-algebra the fast path stands on, on the game's own functions:
-integrateTransform leaves the identity's bits for every lambda in (0, 1]
-and calculateVelocity gives an angular velocity of +0 on identity bases."""
+"""Patches 403 and 404: btTriangleConvexcastCallback::processTriangle
+(0xB8670), with its call of btContinuousConvexCollision::calcTimeOfImpact
+(0xB9320), in the original exe and in the built one (Unicorn), on the same
+inputs: character controller sweeps (the capsule standing and crouched, the
+move test's cylinder, a sphere) along and against floors, walls, slopes,
+steps, edges, slivers, points and far triangles, starting clear, touching
+and inside, zero-length; under a rotated mesh or a rotated cast (the game's
+function); corners, margins and radii past the bound (the game's function);
+many triangles and objects with the closest hit first, last and between;
+random ones; every x87 and MXCSR mode the game or a careless one could run.
+Each sweep's triangles run one after another on the stack the one before
+left. For each: every hit reported (the whole convex result, its shape
+info, the normal flag), the callee-saved registers, the stack, the x87
+stack and control word, the MXCSR's modes, which path ran; the answer and
+the cast result and simplex solver bytes where calcTimeOfImpact returns,
+the same unless patch 404 answered no hit where the game's answer was not
+reported (and then, the solver's leftovers aside, what each later call
+wrote). Then the algebra the fast path stands on, on the game's own
+functions: integrateTransform leaves the identity's bits for every lambda in
+(0, 1] and calculateVelocity gives an angular velocity of +0 on identity
+bases; and that a processTriangle call reads no stack byte it did not write
+but the solver's used-vertices word (0xB8696)."""
 import argparse
 import math
 import random
 import struct
 from pathlib import Path
 
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn import x86_const as x
 
 import patch_026g as patch
 
 PROCESS_TRIANGLE, SITE, TOI, TOI_RETURN = 0xB8670, 0xB876D, 0xB9320, 0xB8772
-CALCULATE_VELOCITY, INTEGRATE, DISC = 0x72EB0, 0x8B2D0, 0x8E570
+CALCULATE_VELOCITY, INTEGRATE, DISC, CLOSEST_POINTS = 0x72EB0, 0x8B2D0, 0x8E570, 0xB8900
 CAPSULE, CYLINDER, SPHERE, TRIANGLE = 0xA5E20, 0xA9D40, 0x74210, 0x90330
-BRIDGE_VTABLE = 0x9E4820
+BRIDGE_VTABLE, CONCAVE_BRIDGE, BASE_CALLBACK, CAST_RESULT = 0x9E4820, 0x9E4830, 0x9E4E70, 0x9E47D8
+USED_VERTICES_READ = 0xB8696
 STACK, STACK_SIZE = 0x30000000, 0x40000
 DATA = 0x40000000
 STUBS = 0x50000000
 RETURN, ALLOC, FREE, ADD = STUBS + 0xF00, STUBS + 0x100, STUBS + 0x200, STUBS + 0x300
-RESULT_VTABLE, DISC_STUB, DISC_OUT = STUBS + 0x400, STUBS + 0x500, DATA + 0x90
+RESULT_VTABLE, DISC_STUB, DISC_OUT, NO_POINTS = STUBS + 0x400, STUBS + 0x500, DATA + 0x90, STUBS + 0x600
 SHAPE, RESULT, CALLBACK, CORNERS, TRIANGLE_SHAPE = DATA + 0x100, DATA + 0x300, DATA + 0x400, DATA + 0x600, DATA + 0x700
 SAVED = {x.UC_X86_REG_EBX: 0xB0B0B0B0, x.UC_X86_REG_ESI: 0x51515151, x.UC_X86_REG_EDI: 0xD1D1D1D1,
          x.UC_X86_REG_EBP: 0xEBEBEBEB}
@@ -95,13 +102,23 @@ class Machine:
         cpu.mem_write(ADD, bytes.fromhex("8b442404 f30f104030 f30f114104 d94030 c20800"))
         cpu.mem_write(RESULT_VTABLE, struct.pack("<4I", 0, 0, ADD, 0))
         cpu.mem_write(RETURN, b"\xf4")
+        cpu.mem_write(NO_POINTS, b"\xc2\x08\x00")    # computeClosestPoints finding nothing: ret 8
         # call getAngularMotionDisc, fstp dword [DISC_OUT], ret: the radius as calcTimeOfImpact stores it (0xB9396)
         cpu.mem_write(DISC_STUB, b"\xe8" + struct.pack("<i", DISC - (DISC_STUB + 5)) + b"\xd9\x1d"
                       + struct.pack("<I", DISC_OUT) + b"\xc3")
         cpu.hook_add(UC_HOOK_CODE, self.added, begin=ADD, end=ADD)
         cpu.hook_add(UC_HOOK_CODE, self.answered, begin=TOI_RETURN, end=TOI_RETURN)
         cpu.hook_add(UC_HOOK_CODE, self.stock, begin=TOI, end=TOI)
+        cpu.hook_add(UC_HOOK_CODE, self.closest_points, begin=CLOSEST_POINTS, end=CLOSEST_POINTS)
         self.patched = patched
+        self.points, self.nothing_at = 0, None
+
+    def closest_points(self, cpu, _address, _size, _data):
+        # the sweep's `nothing_at`-th closest points find nothing, in both exes: a round's failure (reportFailure(-1)),
+        # which finite rounds past patch 404's cut do not reach in a made case
+        self.points += 1
+        if self.points == self.nothing_at:
+            cpu.reg_write(x.UC_X86_REG_EIP, NO_POINTS)
 
     def added(self, cpu, _address, _size, _data):
         sp = cpu.reg_read(x.UC_X86_REG_ESP)
@@ -143,8 +160,10 @@ class Machine:
     def call(self, va, args=(), regs=None, garbage=0):
         cpu = self.cpu
         sp = STACK + STACK_SIZE - 0x100
-        # the stack below holds what earlier code left: the same bytes in both exes, or other ones
-        cpu.mem_write(sp - GARBAGE, PATTERNS[garbage % len(PATTERNS)])
+        # the stack below holds what earlier code left: the same bytes in both exes, or other ones; or (None)
+        # what the call before left
+        if garbage is not None:
+            cpu.mem_write(sp - GARBAGE, PATTERNS[garbage % len(PATTERNS)])
         cpu.mem_write(sp, struct.pack("<I", RETURN) + b"".join(struct.pack("<I", a) for a in args))
         for reg, value in {**SCRATCH, **SAVED, **(regs or {})}.items():
             cpu.reg_write(reg, value)
@@ -166,38 +185,78 @@ class Machine:
             self.call(SPHERE, (bits(dims[0]),), {x.UC_X86_REG_EAX: SHAPE})
 
     def sweep(self, case, mode, garbage):
-        """processTriangle for each triangle of the case, one callback; what it did."""
+        """processTriangle for each triangle of each object of the case, as convexSweepTest does: a bridge
+        callback an object, its hitFraction the result callback's closest when the object starts; the
+        triangles one after another on what the one before left on the stack. What it did."""
         cpu = self.cpu
         self.modes(*mode)
         self.shape(*case.shape)
         for at, value in case.pokes:
             cpu.mem_write(SHAPE + at, value)
-        callback = bytearray(0xF0)
-        struct.pack_into("<II", callback, 0, BRIDGE_VTABLE, SHAPE)
-        callback[0x10:0xD0] = case.start + case.end + case.mesh
-        struct.pack_into("<3f", callback, 0xD0, case.hit_fraction, case.margin, case.allowed)
-        struct.pack_into("<III", callback, 0xE0, RESULT, 0x0BC0BC0B, 0x00ABCDEF)
-        cpu.mem_write(CALLBACK, bytes(callback))
         cpu.mem_write(RESULT, struct.pack("<If", RESULT_VTABLE, case.closest) + bytes(0x18))
-        self.events, self.stock_calls = [], 0
-        for index, corners in enumerate(case.triangles):
-            cpu.mem_write(CORNERS, b"".join(struct.pack("<4I", *c, 0x7FC0DEAD) for c in corners))
-            sp = self.call(PROCESS_TRIANGLE, (CORNERS, 3, index), {x.UC_X86_REG_ECX: CALLBACK}, garbage)
-            assert cpu.reg_read(x.UC_X86_REG_ESP) == sp + 16
-            assert all(cpu.reg_read(reg) == value for reg, value in SAVED.items())
-            assert cpu.reg_read(x.UC_X86_REG_FPSW) & 0x3800 == 0 and cpu.reg_read(x.UC_X86_REG_FPTAG) == 0xFFFF
-            self.events.append(("after", cpu.reg_read(x.UC_X86_REG_FPCW), cpu.reg_read(x.UC_X86_REG_MXCSR) & ~0x3F))
-        return (self.events, bytes(cpu.mem_read(CALLBACK, 0xF0)), bytes(cpu.mem_read(RESULT, 0x20)),
-                bytes(cpu.mem_read(SHAPE, 0x60)))
+        self.events, self.stock_calls, self.points = [], 0, 0
+        for number, (mesh, triangles) in enumerate(case.objects):
+            closest, = struct.unpack("<f", cpu.mem_read(RESULT + 4, 4))
+            callback = bytearray(0xF0)
+            struct.pack_into("<II", callback, 0, case.bridge, SHAPE)
+            callback[0x10:0xD0] = case.start + case.end + mesh
+            struct.pack_into("<3f", callback, 0xD0, case.hit_fraction if number == 0 else closest, case.margin,
+                             case.allowed)
+            struct.pack_into("<III", callback, 0xE0, RESULT, 0x0BC0BC0B + number, 0x00ABCDEF)
+            cpu.mem_write(CALLBACK, bytes(callback))
+            for index, corners in enumerate(triangles):
+                cpu.mem_write(CORNERS, b"".join(struct.pack("<4I", *c, 0x7FC0DEAD) for c in corners))
+                sp = self.call(PROCESS_TRIANGLE, (CORNERS, 3, index), {x.UC_X86_REG_ECX: CALLBACK},
+                               garbage if number == index == 0 else None)
+                assert cpu.reg_read(x.UC_X86_REG_ESP) == sp + 16
+                assert all(cpu.reg_read(reg) == value for reg, value in SAVED.items())
+                assert cpu.reg_read(x.UC_X86_REG_FPSW) & 0x3800 == 0 and cpu.reg_read(x.UC_X86_REG_FPTAG) == 0xFFFF
+                self.events.append(("after", cpu.reg_read(x.UC_X86_REG_FPCW),
+                                    cpu.reg_read(x.UC_X86_REG_MXCSR) & ~0x3F, bytes(cpu.mem_read(CALLBACK, 0xF0))))
+        return (self.events, bytes(cpu.mem_read(RESULT, 0x20)), bytes(cpu.mem_read(SHAPE, 0x60)))
+
+
+def compare(expected, got):
+    """The original's run against the built one's: the same hits, registers, objects and, call by call, the same
+    answer, cast result and solver where calcTimeOfImpact returns, unless the built one answered no hit where the
+    original's answer was not reported (patch 404's cut). After a cut the solver and the frame hold other leftovers:
+    then what each call wrote. The number of cuts."""
+    (expected_events, *expected_objects), (got_events, *got_objects) = expected, got
+    assert expected_objects == got_objects
+
+    def calls(events):
+        out, call = [], []
+        for event in events:
+            call.append(event)
+            if event[0] == "after":
+                out.append(call)
+                call = []
+        return out
+
+    cuts, parted = 0, False
+    for before, after in zip(calls(expected_events), calls(got_events), strict=True):
+        assert [e for e in before if e[0] != "toi"] == [e for e in after if e[0] != "toi"]
+        (_, *toi_before), = [e for e in before if e[0] == "toi"]
+        (_, *toi_after), = [e for e in after if e[0] == "toi"]
+        if toi_before == toi_after:
+            continue
+        reported = any(e[0] == "hit" for e in before)
+        if toi_after[0] == 0 and not reported:
+            cuts += 1
+            parted = True
+            continue
+        assert parted and Machine.written(([("toi", *toi_before)],))[0] == Machine.written(([("toi", *toi_after)],))[0]
+    return cuts
 
 
 class Case:
     def __init__(self, shape, start, end, triangles, mesh=None, hit_fraction=1.0, closest=1.0, margin=0.0,
-                 allowed=0.0, pokes=(), fast=True):
-        self.shape, self.triangles, self.pokes, self.fast = shape, triangles, pokes, fast
+                 allowed=0.0, pokes=(), fast=True, more=(), bridge=BRIDGE_VTABLE):
+        self.shape, self.pokes, self.fast, self.bridge = shape, pokes, fast, bridge
         self.start = start if isinstance(start, bytes) else transform(origin=start)
         self.end = end if isinstance(end, bytes) else transform(origin=end)
-        self.mesh = mesh or transform()
+        self.objects = [(mesh or transform(), triangles), *more]
+        self.triangles = [t for _, ts in self.objects for t in ts]
         self.hit_fraction, self.closest, self.margin, self.allowed = hit_fraction, closest, margin, allowed
 
 
@@ -285,6 +344,9 @@ def made_cases():
                               allowed=allowed))
         # an allowed penetration that keeps the distance over the band: 64 rounds, then reportFailure(-2)
         cases.append(Case(shape, (0.0, 1.0, 0.0), (0.3, 1.0 - 1e11, 0.0), floor(), allowed=1e9))
+        # a way mostly across the floor's normal: the first round lands 1e11 m off, past the collector's 1e9 m,
+        # no closest points: reportFailure(-1)
+        cases.append(Case(shape, (0.0, lift + 0.1, 0.0), (1e12, lift - 0.9, 0.0), floor()))
         for fraction in (0.0, 0.3, float("nan")):
             cases.append(Case(shape, (0.0, lift + 0.4, 0.0), (0.0, lift - 0.4, 0.0), stairs, hit_fraction=fraction,
                               closest=fraction))
@@ -327,6 +389,32 @@ def random_cases(rng, count):
                          tuple(rng.uniform(-0.5, 0.5) for _ in range(3)))
         cases.append(Case(shape, start, end, triangles, mesh=mesh, hit_fraction=rng.choice((1.0, 1.0, 0.5)),
                           margin=rng.choice((0.0, 0.0, 0.0, 0.04)), fast=None if not rotated else False))
+    return cases
+
+
+def many_cases():
+    """Many triangles and objects, the closest hit first, last and between: under one bridge, each object under its
+    own (its hitFraction the closest when it starts), some rotated; starting on the top floor (every later object
+    refused); the concave shapes' bridge too."""
+    cases = []
+    floors = [floor(-0.05 * k, 2.0) for k in range(5)]
+    walls = [[tri((0.3 + 0.1 * k, -1.0, -2.0), (0.3 + 0.1 * k, 3.0, -2.0), (0.3 + 0.1 * k, -1.0, 2.0))]
+             for k in range(5)]
+    for shape in SHAPES:
+        lift = 1.0 if shape[0] != "sphere" else 0.5
+        rest = {STANDING: 0.9, CROUCHED: 0.55, MOVE_TEST: 0.9, HEAD: 0.38}[shape] + 0.0004   # on the top floor
+        for order in ((0, 1, 2, 3, 4), (4, 3, 2, 1, 0), (2, 4, 0, 3, 1), (3, 0, 4, 1, 2)):
+            for bridge in (BRIDGE_VTABLE, CONCAVE_BRIDGE):
+                down = [t for k in order for t in floors[k]]
+                cases.append(Case(shape, (0.0, lift + 0.3, 0.0), (0.0, lift - 0.4, 0.0), down, bridge=bridge))
+                cases.append(Case(shape, (0.0, rest, 0.0), (0.0, rest - 0.4, 0.0), down, bridge=bridge))
+                cases.append(Case(shape, (-0.3, lift, 0.0), (0.6, lift, 0.0), [t for k in order for t in walls[k]],
+                                  bridge=bridge))
+                objects = [(transform(rotation(0.6) if k == 3 else IDENTITY, (0.0, -0.05 * k, 0.0)), floor(0.0, 2.0))
+                           for k in order]
+                for start in (lift + 0.3, rest):
+                    cases.append(Case(shape, (0.0, start, 0.0), (0.0, start - 0.7, 0.0), objects[0][1],
+                                      mesh=objects[0][0], more=objects[1:], bridge=bridge, fast=None))
     return cases
 
 
@@ -384,31 +472,85 @@ def triangle_disc(cpu, corners, margin):
 
 
 def check_entry(linked):
-    """The patch's function called as processTriangle calls calcTimeOfImpact, with a debug drawer in the cast result
-    (processTriangle's is 0) or a rotated cast: it reaches the game's function with the caller's ECX and stack."""
+    """The patch's function called as processTriangle calls calcTimeOfImpact (EDI its callback): with a debug drawer
+    in the cast result (processTriangle's is 0), a cast result or a callback of another class, or a rotated cast it
+    reaches the game's function with the caller's ECX and stack; with a hitFraction not over +0 or a closest under
+    +0 (NaN too) it answers no hit at once, for any basis, without the game's function."""
     cpu = linked.cpu
     site = bytes(cpu.mem_read(SITE, 5))
     entry = SITE + 5 + struct.unpack_from("<i", site, 1)[0]
-    caster, result, transforms = DATA + 0x2000, DATA + 0x2100, DATA + 0x2200
+    caster, result, transforms, bridge, results = DATA + 0x2000, DATA + 0x2100, DATA + 0x2200, DATA + 0x2400, DATA + 0x2600
     linked.shape(*STANDING)
     linked.cpu.mem_write(CORNERS, b"".join(struct.pack("<4f", *c, 0.0) for c in ((0, 0, 0), (1, 0, 0), (0, 0, 1))))
     linked.call(TRIANGLE, (TRIANGLE_SHAPE,), {x.UC_X86_REG_ESI: CORNERS, x.UC_X86_REG_EDX: CORNERS + 16,
                                                x.UC_X86_REG_ECX: CORNERS + 32})
     cpu.mem_write(caster, struct.pack("<6I", 0x9E4E80, DATA + 0x2800, DATA + 0x2900, SHAPE, TRIANGLE_SHAPE, 0))
-    for drawer, basis in ((DATA + 0x2A00, IDENTITY), (0, rotation(0.5))):
-        cpu.mem_write(result, struct.pack("<I", 0x9E47D8) + bytes(0xAC) + struct.pack("<fIf", 1.0, drawer, 0.0))
+    nan = float("nan")
+    for drawer, kind, callback, basis, hit, closest, stops in (
+            (DATA + 0x2A00, CAST_RESULT, BRIDGE_VTABLE, IDENTITY, 1.0, 1.0, TOI),
+            (0, 0x9E47CC, BRIDGE_VTABLE, IDENTITY, 1.0, 1.0, TOI),
+            (0, CAST_RESULT, BASE_CALLBACK, IDENTITY, 1.0, 1.0, TOI),
+            (0, CAST_RESULT, BRIDGE_VTABLE, rotation(0.5), 1.0, 1.0, TOI),
+            (0, CAST_RESULT, CONCAVE_BRIDGE, rotation(0.5), 1.0, 1.0, TOI),
+            *((0, CAST_RESULT, bridge_class, basis, hit, closest, TOI_RETURN)
+              for bridge_class in (BRIDGE_VTABLE, CONCAVE_BRIDGE) for basis in (IDENTITY, rotation(0.5))
+              for hit, closest in ((0.0, 1.0), (-0.0, 1.0), (-1.0, 1.0), (nan, 1.0), (1.0, -1e-30), (1.0, nan)))):
+        cpu.mem_write(result, struct.pack("<I", kind) + bytes(0xAC) + struct.pack("<fIf", 1.0, drawer, 0.0))
         cpu.mem_write(transforms, transform(basis, (0.0, 1.0, 0.0)) + transform(basis, (0.0, 0.5, 0.0))
                       + transform() + transform())
+        cpu.mem_write(results, struct.pack("<If", RESULT_VTABLE, closest))
+        cpu.mem_write(bridge, struct.pack("<I", callback) + bytes(0xCC) + struct.pack("<fffIII", hit, 0.0, 0.0, 0,
+                                                                                         results, 0))
         sp = STACK + STACK_SIZE - 0x100
         frame = struct.pack("<6I", TOI_RETURN, transforms, transforms + 0x40, transforms + 0x80, transforms + 0xC0,
                             result)
         cpu.mem_write(sp, frame)
-        for reg, value in {**SCRATCH, **SAVED, x.UC_X86_REG_ECX: caster, x.UC_X86_REG_ESP: sp}.items():
+        linked.points = 0
+        regs = {**SCRATCH, **SAVED, x.UC_X86_REG_ECX: caster, x.UC_X86_REG_EDI: bridge, x.UC_X86_REG_ESP: sp}
+        for reg, value in regs.items():
             cpu.reg_write(reg, value)
-        cpu.emu_start(entry, TOI, count=10_000)
-        assert cpu.reg_read(x.UC_X86_REG_EIP) == TOI and cpu.reg_read(x.UC_X86_REG_ESP) == sp
-        assert cpu.reg_read(x.UC_X86_REG_ECX) == caster and bytes(cpu.mem_read(sp, len(frame))) == frame
-        assert all(cpu.reg_read(reg) == value for reg, value in SAVED.items())
+        cpu.emu_start(entry, stops, count=10_000)
+        assert cpu.reg_read(x.UC_X86_REG_EIP) == stops and linked.points == 0
+        saved = {**SAVED, x.UC_X86_REG_EDI: bridge}
+        assert all(cpu.reg_read(reg) == value for reg, value in saved.items())
+        if stops == TOI:
+            assert cpu.reg_read(x.UC_X86_REG_ESP) == sp and cpu.reg_read(x.UC_X86_REG_ECX) == caster
+            assert bytes(cpu.mem_read(sp, len(frame))) == frame
+        else:
+            assert cpu.reg_read(x.UC_X86_REG_ESP) == sp + 0x18 and cpu.reg_read(x.UC_X86_REG_EAX) & 0xFF == 0
+
+
+def check_unwritten_reads(machine, cases):
+    """Each processTriangle call of the built exe on these sweeps reads no stack byte it has not written itself,
+    but the simplex solver's used-vertices word (0xB8696, of which the game reads its four used bits only): what a
+    call cut short leaves there is never read. The triangles run."""
+    sp = STACK + STACK_SIZE - 0x100
+    written, unwritten, state = bytearray(GARBAGE), set(), {"on": False}
+
+    def wrote(_cpu, _access, address, size, _value, _data):
+        if state["on"]:
+            written[address - (sp - GARBAGE):address - (sp - GARBAGE) + size] = b"\x01" * size
+
+    def read(cpu, _access, address, size, _value, _data):
+        if state["on"] and not all(written[address - (sp - GARBAGE):address - (sp - GARBAGE) + size]):
+            unwritten.add(cpu.reg_read(x.UC_X86_REG_EIP))
+
+    def started(_cpu, _address, _size, _data):
+        written[:] = bytes(GARBAGE)
+        state["on"] = True
+
+    hooks = [machine.cpu.hook_add(UC_HOOK_MEM_WRITE, wrote, begin=sp - GARBAGE, end=sp - 1),
+             machine.cpu.hook_add(UC_HOOK_MEM_READ, read, begin=sp - GARBAGE, end=sp - 1),
+             machine.cpu.hook_add(UC_HOOK_CODE, started, begin=PROCESS_TRIANGLE, end=PROCESS_TRIANGLE)]
+    triangles = 0
+    for number, case in enumerate(cases):
+        machine.sweep(case, GAME_MODES, number)
+        state["on"] = False
+        triangles += len(case.triangles)
+    for hook in hooks:
+        machine.cpu.hook_del(hook)
+    assert unwritten <= {USED_VERTICES_READ}, sorted(hex(e) for e in unwritten)
+    return triangles
 
 
 def check(original, built):
@@ -416,23 +558,32 @@ def check(original, built):
     check_entry(linked)
     algebra = check_algebra(stock)
     rng = random.Random(4031)
-    cases = made_cases() + random_cases(rng, 400)
-    counts = {"fast": 0, "stock": 0, "hits": 0, "triangles": 0, "runs": 0}
+    cases = made_cases() + many_cases() + random_cases(rng, 400)
+    counts = {"fast": 0, "stock": 0, "hits": 0, "triangles": 0, "runs": 0, "cuts": 0, "points": [0, 0]}
     for number, case in enumerate(cases):
         for mode in (MODES if number % 3 == 0 or case.fast is False else (GAME_MODES, MODES[number % len(MODES)])):
             expected = stock.sweep(case, mode, number)
+            counts["points"][0] += stock.points
             got = linked.sweep(case, mode, number)
-            assert got == expected, (number, hex(mode[1]))
-            # the stack below holds other bytes in the built exe's run: what it writes is the same again
-            assert Machine.written(linked.sweep(case, mode, number + 1)) == Machine.written(expected), (number, "stack")
+            counts["points"][1] += linked.points
+            counts["cuts"] += compare(expected, got)
             fast = linked.stock_calls == 0
+            # the stack below holds other bytes in the built exe's run: what it writes is the same again
+            again = linked.sweep(case, mode, number + 1)
+            assert Machine.written(again) == Machine.written(got), (number, "stack")
             expect = case.fast(mode) if callable(case.fast) else case.fast
             assert expect in (None, fast), (number, fast)
             counts["fast" if fast else "stock"] += 1
             counts["hits"] += sum(1 for e in expected[0] if e[0] == "hit")
             counts["triangles"] += len(case.triangles)
             counts["runs"] += 1
-    return algebra, len(cases), counts
+    # a round's closest points finding nothing (reportFailure(-1)), the same stand-in in both exes
+    for number, case in enumerate(made_cases()[:40]):
+        stock.nothing_at = linked.nothing_at = 2
+        counts["cuts"] += compare(stock.sweep(case, GAME_MODES, number), linked.sweep(case, GAME_MODES, number))
+    stock.nothing_at = linked.nothing_at = None
+    reads = check_unwritten_reads(linked, many_cases() + made_cases()[::3])
+    return algebra, len(cases), counts, reads
 
 
 def main():
@@ -447,11 +598,13 @@ def main():
         section = Path(patch.default_bin("section")).read_bytes()
         late_join = Path(patch.late_join_bin()).read_bytes()
         built, _ = patch.build(original, "section", section, None, late_join)
-    (checked, bounded), cases, c = check(original, bytes(built))
+    (checked, bounded), cases, c, reads = check(original, bytes(built))
     print(f"integrateTransform keeps the identity's basis on {checked} lambdas, the triangle's radius is finite on "
-          f"{bounded} bounded triangles; {cases} sweeps, {c['runs']} runs "
-          f"({c['fast']} on the fast path, {c['stock']} on the game's function), {c['triangles']} triangles, "
-          f"{c['hits']} hits: the original's and the built processTriangle agree")
+          f"{bounded} bounded triangles; {cases} sweeps, {c['runs']} runs ({c['fast']} on the fast path, {c['stock']} "
+          f"on the game's function), {c['triangles']} triangles, {c['hits']} hits: the original's and the built "
+          f"processTriangle agree; {c['cuts']} answers cut short, closest points made {c['points'][0]} -> "
+          f"{c['points'][1]} times; {reads} triangles read no stack byte they did not write but the solver's "
+          f"used-vertices word")
 
 
 if __name__ == "__main__":
