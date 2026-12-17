@@ -69,6 +69,22 @@ record, bake.free, finish).
 - game::exit from its start, through the branch that skips its delete
   (0x1051E0 failing): every bake on the GPU completed, logged; then a bake
   is the stock one.
+- starts in turn (on_textures_loaded from its entry, render_bake and the
+  material's stage stubbed; a match shown: the game world's active byte):
+  of 4 bakes loaded in one frame whose starts spend the 2 ms, the first
+  drawn and issued with no Flush of its own, the others held before their
+  draw (the function returns, nothing drawn or finished, the copy's
+  references, the model and the texture kept), the frame's dispatch one
+  Flush; one started at each next frame's dispatch, oldest first, with its
+  own copy, a Flush at that dispatch's end; then all completed, patch 70's
+  waiter given its texture; cheap starts all in their frame, one Flush;
+  the lobby (no match shown), no frame yet or one 200 ms old: none held,
+  each start its own Flush after its last copy; past 64 held, a bake
+  starts at once; one held 3 s starts past the budget; the match no longer
+  shown: the held ones start at the next dispatch; game::exit starts them;
+  SKHID_BAKE_LOG=on: a line for the frame (its starts, Flushes, held);
+  =unpaced: nothing held, each start's every Flush (the draw's, one a mip
+  and a level, the last copy's).
 """
 import struct
 import sys
@@ -92,9 +108,13 @@ APPLY_PASS, BIND, CONSTANTS, FILL, RESET = 0x3D7230, 0x3D6960, 0x132A90, 0x11D95
 APPENDF, PHYSICAL, CONVERT, FROM_MEMORY = 0xE4590, 0x1051E0, 0x12780, 0x3BD030
 MT_ALLOC, MT_FREE, RENDER_FREE, MAKE_SAVE, TRIM = 0x106EF0, 0x106FC0, 0x1539D0, 0x109ED0, 0x131F90
 BLOCK_FREE, DESTROY_COPY = 0x1015E0, 0x29C40
+TEXTURES_LOADED, RENDER_BAKE, STAGE = 0x12E510, 0x131590, 0x16B070   # on_textures_loaded, render_bake, the stage's look-up
+RENDER_FLUSH, RENDER_FLUSHED = 0x131A07, 0x131A18    # render_bake's Flush (render_bake.flush) and past its call
+STAGE_FLAG = 0x1F1D991             # 0: the material's stage by 0x16B070
+ENGINE_WORLD = 0x1F1D310           # the engine world's global: +2D0h its game, whose game world (+18h) is active (+0D4h)
 DESCRIPTOR_ALLOCATED = 0x109F6F    # allocate_save_descriptor's mt_allocate returns here
 SAVE_FREED = 0x10A050              # save_descriptor::~save_descriptor (save.freed)
-QPC, QPF, THREAD_ID = 0x870158, 0x870150, 0x870118
+QPC, QPF, THREAD_ID, GET_ENV = 0x870158, 0x870150, 0x870118, 0x8701B4
 SAVE_COUNTER = 0x1B3A2AC
 WAS_STILL_DRAWING, DEVICE_REMOVED = 0x887A000A, 0x887A0005
 NO_WAIT = 0x100000
@@ -110,6 +130,10 @@ NAME = "renesanse_heavy_com_tank_01_torso_s1d"
 # bake_async's IN_FLIGHT and bake_gpu's SAVES
 PLACES = 16
 SAVES = 256
+# bake_async's START_BUDGET, HELD and WAIT_MAX
+START_BUDGET_MS = 2
+HELD = 64
+WAIT_MAX_MS = 3000
 PATH = cache.PREFIX + NAME + ".dds"
 
 
@@ -171,6 +195,19 @@ class Game(cache.Game):
         self.emu.reg_write(UC_X86_REG_FS, 1 << 3)
         for segment in (UC_X86_REG_SS, UC_X86_REG_DS, UC_X86_REG_ES):
             self.emu.reg_write(segment, 2 << 3)
+        # on_textures_loaded's draw: the stage the material gives (+2Ch, its references +0D0h), render_bake's
+        # targets by surface
+        self.render_targets = {}
+        self.stage = self.new(0x40)
+        stage = self.new(0x100)
+        self.word(stage + 0xD0, 5)
+        self.word(self.stage + 0x2C, stage)
+        self.emu.mem_write(STAGE_FLAG, b"\0")
+        # the engine world and its game: the game world shown or not (show_match)
+        self.engine = self.new(0x400)
+        self.game_object = self.new(0x200)
+        self.word(self.engine + 0x2D0, self.game_object)
+        self.word(ENGINE_WORLD, self.engine)
         self.qpcs = []                     # (return address, value) of each QueryPerformanceCounter
         self.timed = []                    # (the compress ms, its timer's start, scale) at 0x12F014
         self.emu.hook_add(UC_HOOK_CODE, self.compress_timed, begin=COMPRESS_TIMED, end=COMPRESS_TIMED)
@@ -180,14 +217,20 @@ class Game(cache.Game):
                          (APPENDF, "appendf"), (PHYSICAL, "physical"), (CONVERT, "convert"),
                          (FROM_MEMORY, "from memory"), (MT_ALLOC, "mt alloc"), (MT_FREE, "mt free"),
                          (RENDER_FREE, "render free"), (MAKE_SAVE, "make save"), (TRIM, "trim"),
-                         (BLOCK_FREE, "block free"), (DESTROY_COPY, "destroy copy")):
+                         (BLOCK_FREE, "block free"), (DESTROY_COPY, "destroy copy"), (RENDER_BAKE, "render bake"),
+                         (STAGE, "stage")):
             self.stubs[va] = name
+        self.environment = {}              # the process's variables (GetEnvironmentVariableA)
         for slot, name in ((QPC, "QueryPerformanceCounter"), (QPF, "QueryPerformanceFrequency"),
-                           (THREAD_ID, "GetCurrentThreadId")):
+                           (THREAD_ID, "GetCurrentThreadId"), (GET_ENV, "GetEnvironmentVariableA")):
             stub = cache.STUBS + 0x900 + 0x10 * len(self.tracked)
             self.tracked[name] = stub
             self.word(slot, stub)
             self.stubs[stub] = name
+
+    def show_match(self, shown):
+        """The game world active (a match shown) or not (the lobby, a load)."""
+        self.emu.mem_write(self.game_object + 0x18 + 0xD4, b"\1" if shown else b"\0")
 
     def compress_timed(self, emu, address, size, user):
         sp = emu.reg_read(UC_X86_REG_ESP)
@@ -227,6 +270,9 @@ class Game(cache.Game):
         return {t for t, info in self.textures.items() if info["usage"] == 3}
 
     def code(self, emu, address, size, user):
+        if address in self.stop_at:
+            emu.emu_stop()
+            return
         name = self.stubs.get(address)
         if name == "GetCurrentThreadId":             # this game's threads (the cache's Game has one)
             self.returns(self.thread_id)
@@ -320,8 +366,15 @@ class Game(cache.Game):
         elif name == "trim":
             self.returns(0, 4)
         elif name == "destroy copy":                 # on_textures_loaded's parameters copy; `ret 4`
-            self.calls[-1] = (name, arg(0))
+            self.calls[-1] = (name, arg(0), self.read(arg(0) + 0x40))     # its first layer's first texture
             self.returns(0, 4)
+        elif name == "render bake":                  # cook, texture, &targets, surface, &copy, type; `ret 18h`
+            self.calls[-1] = (name, arg(3), self.read(arg(4) + 0x40), arg(5))
+            for k in range(4):
+                self.word(arg(2) + 4 * k, self.read(self.render_targets.get(arg(3), 0) + 4 * k))
+            self.returns(0, 0x18)
+        elif name == "stage":                        # ESI the stages, the id; `ret 4`: +2Ch the stage
+            self.returns(self.stage, 4)
         elif name == "GetType":                      # this, &type
             self.word(arg(1), 3)
             self.returns(0, 8)
@@ -356,6 +409,11 @@ class Game(cache.Game):
             self.word(arg(0), self.qpc & 0xFFFFFFFF)
             self.word(arg(0) + 4, self.qpc >> 32)
             self.returns(1, 4)
+        elif name == "GetEnvironmentVariableA":       # name, buffer, size: the length, 0 for none
+            value = self.environment.get(self.text(arg(0)), "").encode()
+            if value and len(value) < arg(2):
+                self.emu.mem_write(arg(1), value + b"\0")
+            self.returns(len(value) if len(value) < arg(2) else len(value) + 1, 0xC)
         elif name == "QueryPerformanceFrequency":
             self.word(arg(0), 1_000_000)
             self.word(arg(0) + 4, 0)
@@ -439,6 +497,72 @@ def process(game, bake):
     eip, esp = g.run(PROCESS, sp, regs, count=20_000_000)
     kept = all(g.emu.reg_read(r) == v for r, v in regs.items() if r != UC_X86_REG_EAX)
     return eip == cache.STOP and esp == sp + 4 + 40 and kept, g.calls[before:]
+
+
+class Loaded:
+    """on_textures_loaded's arguments for a bake: its layers' queries_result
+    (one result: a texture resource for the first decal layer's first slot),
+    the surface's own texture, the layers' buffer, the parameters (its name
+    a buffer_string at +7A8h) and the surface (its material's stage)."""
+    def __init__(self, game, bake):
+        g = self.game = game
+        self.bake = bake
+        self.resource = g.new(0x100)                 # the layer's texture: a resource_ptr's count +0DCh
+        g.word(self.resource + 0xDC, 5)
+        self.results = g.new(0x400)                  # +20h the query, +38h one result at +128h
+        g.word(self.results + 0x20, bake.query)
+        g.word(self.results + 0x38, 1)
+        g.word(self.results + 0x128, self.resource)
+        self.layers = g.new(0x200) + 8               # one layer; freed (block free) at -8
+        g.emu.mem_write(self.layers + 0x158, bytes([0, 0, 0, 0]))     # layer 0, slot 0, no camouflage, no occlusion
+        self.texture = g.new(0x200)                  # the surface's own texture: +4 references, its size, pair, value
+        g.word(self.texture + 4, 3)
+        for at, value in ((0x48, bake.size), (0x4C, bake.size), (0x38, 0x5A1), (0x3C, 0x5A2), (0x34, 0x7A1)):
+            g.word(self.texture + at, value)
+        name = g.new(0x110)
+        g.emu.mem_write(name, bake.name.encode() + b"\0")
+        g.word(bake.parameters + 0x7A8, name)
+        g.word(bake.parameters + 0x7AC, name + len(bake.name))
+        material = g.new(0x60)
+        g.word(material + 0x1C, 1)
+        g.word(bake.surface + 0x38, material)
+        g.render_targets[bake.surface] = bake.targets
+
+
+def textures_loaded(game, loaded):
+    """on_textures_loaded from its entry, as its query's callback runs it
+    (ECX the cook), to its `ret 18h`: (back with the registers kept, calls)."""
+    g, bake = game, loaded.bake
+    sp = cache.STACK + 0xA8000
+    g.word(sp, cache.STOP)
+    for i, value in enumerate((loaded.results, loaded.texture, bake.dds_size, loaded.layers, bake.parameters,
+                               bake.surface)):
+        g.word(sp + 4 + 4 * i, value)
+    before = len(g.calls)
+    regs = {UC_X86_REG_ECX: cache.COOK, UC_X86_REG_EBX: 0xB1, UC_X86_REG_ESI: 0x51, UC_X86_REG_EDI: 0xD1,
+            UC_X86_REG_EBP: 0xEB9}
+    eip, esp = g.run(TEXTURES_LOADED, sp, regs, count=40_000_000)
+    kept = all(g.emu.reg_read(r) == v for r, v in regs.items() if r != UC_X86_REG_ECX)
+    return eip == cache.STOP and esp == sp + 4 + 0x18 and kept, g.calls[before:]
+
+
+def drawn(calls):
+    """The surfaces render_bake drew, in order."""
+    return [c[1] for c in names(calls, "render bake")]
+
+
+def flushes(game, calls):
+    return len([c for c in calls if c == ("Flush", game.context)])
+
+
+def playing(built, environment=None):
+    """A game of the build in a match (its game world shown) whose main
+    thread has ticked a frame, SKHID_BAKE_LOG as given."""
+    game = Game(bytes(built))
+    game.environment = environment or {}
+    game.show_match(True)
+    assert tick(game)
+    return game
 
 
 def dispatched(game):
@@ -563,8 +687,9 @@ def main():
            f"the levels drawn (make_mips: {bake.levels - 1} targets) and compressed ({bake.levels} block targets, "
            f"{len(stagings)} stagings copied to, none mapped)")
     last_copy = max(i for i, c in enumerate(calls) if c[0] == "copy2D")
-    report(any(c == ("Flush", game.context) for c in calls[last_copy:]),
-           "the immediate context flushed after the last level's copy to its staging")
+    report(any(c == ("Flush", game.context) for c in calls[last_copy:]) and flushes(game, calls) == 1,
+           "the immediate context flushed once, after the last level's copy to its staging (make_mips' and "
+           "compress_mip's Flush a level skipped)")
     ok, calls = dispatched(game)
     maps = names(calls, "Map")
     report(ok and maps == [("Map", stagings[-1], NO_WAIT)] and not names(calls, "Unmap")
@@ -892,6 +1017,185 @@ def main():
            "a done bake behind a busy one: nothing finished while the older is busy (one no-wait Map), then both, "
            "the older first")
 
+    print(f"starts in turn: a frame starts bakes while {START_BUDGET_MS} ms last, the rest wait, oldest first")
+    game = playing(built)
+    game.qpc_step = 1000                     # 1 ms a read: one start (its draw and issue) spends the budget
+    bakes = [Bake(game, name=f"{NAME}_turn_{i}") for i in range(4)]
+    loads = [Loaded(game, b) for b in bakes]
+    shared = cache.PREFIX + bakes[1].name + ".dds"
+    game.lookup(shared, bakes[1].query, bakes[1].surface, bakes[1].parameters, bakes[1].model)
+    w_query, w_surface, w_parameters, w_model = cache.Objects(game).request(0)
+    waiting = game.lookup(shared, w_query, w_surface, w_parameters, w_model)
+    game.log.clear()
+    asked = [textures_loaded(game, load) for load in loads]
+    first_ok, first = asked[0]
+    report(first_ok and drawn(first) == [bakes[0].surface] and not names(first, "finish")
+           and game.read(bakes[0].model + 0xD0) == 6 and len(names(first, "create texture")) > 0
+           and flushes(game, first) == 0,
+           "4 bakes' textures loaded in one frame, a match shown: the first drawn at once (render_bake) and issued, "
+           "its query not finished, no Flush of its own (on_textures_loaded's skipped, none after its last copy)")
+    held = asked[1:]
+    report(all(ok and not drawn(calls) and not names(calls, "finish") and not names(calls, "destroy copy")
+               and not names(calls, "create texture") and flushes(game, calls) == 0 for ok, calls in held)
+           and all(game.read(b.model + 0xD0) == 6 and game.read(load.resource + 0xDC) == 6
+                   and game.read(load.texture + 4) == 3 for b, load in zip(bakes[1:], loads[1:]))
+           and any("held for its turn" in line for line in game.log),
+           "the other 3 held before their draw: on_textures_loaded returns (ret 18h, registers kept), nothing drawn "
+           "or issued, no query finished, their copies not destroyed (each layer texture's reference kept, 6), each "
+           "model held (6), each surface texture's reference moved to the hold (3 again), logged: "
+           + "; ".join(game.log))
+    report(waiting[0] == "waits", "patch 70: a second query of the held bake's path waits on it")
+    ok, calls = dispatched(game)
+    report(ok and not drawn(calls) and flushes(game, calls) == 1,
+           "the same frame's dispatch: its budget spent, nothing started; one Flush submits the first's work")
+    order = []
+    for _ in range(4):
+        tick(game)
+        ok, calls = dispatched(game)
+        order.append((ok, drawn(calls), [c[2] for c in names(calls, "render bake")],
+                      [c[2] for c in names(calls, "destroy copy")], names(calls, "finish"), flushes(game, calls)))
+    report(all(o[0] for o in order) and [o[1] for o in order] == [[b.surface] for b in bakes[1:]] + [[]]
+           and [o[2] for o in order[:3]] == [[load.resource] for load in loads[1:]]
+           and [o[3] for o in order[:3]] == [[load.resource] for load in loads[1:]]
+           and not any(o[4] for o in order) and [o[5] for o in order] == [1, 1, 1, 0],
+           "the next frames' dispatches: one start each, oldest first, drawn with its own copy back (render_bake's "
+           "copy holds its layer texture; the copy destroyed once, at its call's end), issued, its query not "
+           "finished, one Flush at the dispatch's end; then none")
+    game.done.update(game.stagings())
+    game.qpc_step = 10                       # completions inside their 1.5 ms
+    tick(game)
+    ok, calls = dispatched(game)
+    texture = game.read(bakes[1].surface)
+    report(ok and set(finishes(calls, SUCCESS)) == {b.query for b in bakes} | {w_query}
+           and texture != 0 and game.read(w_surface) == texture and all(game.read(b.model + 0xD0) == 5 for b in bakes),
+           "the GPU done: all 4 completed, the held one's waiter given its texture, every model let go")
+    game = playing(built)
+    game.qpc_step = 10                       # 10 us a read: every start inside the budget
+    bakes = [Bake(game, name=f"{NAME}_spare_{i}") for i in range(4)]
+    asked = [textures_loaded(game, Loaded(game, b)) for b in bakes]
+    ok, calls = dispatched(game)
+    report(all(a for a, _ in asked) and [drawn(c) for _, c in asked] == [[b.surface] for b in bakes]
+           and sum(flushes(game, c) for _, c in asked) == 0 and ok and flushes(game, calls) == 1,
+           f"the same 4 with starts of tens of us: all started in their frame (its {START_BUDGET_MS} ms not spent), "
+           "none flushing, one Flush at their dispatch's end")
+
+    print("not paced: nothing held, each start its own Flush")
+    for what, game in (("the lobby (no match shown)", fresh(built)), ("before any frame", Game(bytes(built))),
+                       ("a frame 200 ms old", playing(built))):
+        game.qpc_step = 1000
+        if what == "before any frame":
+            game.show_match(True)
+        if what == "a frame 200 ms old":
+            game.qpc += 200_000
+        bakes = [Bake(game, name=f"{NAME}_load_{i}") for i in range(3)]
+        asked = [textures_loaded(game, Loaded(game, b)) for b in bakes]
+        ok, calls = dispatched(game)
+        report(all(a for a, _ in asked) and [drawn(c) for _, c in asked] == [[b.surface] for b in bakes]
+               and [flushes(game, c) for _, c in asked] == [2, 2, 2] and ok and flushes(game, calls) == 0,
+               f"{what}: 3 bakes asked, each drawn and issued at once, "
+               "each with on_textures_loaded's Flush and one after its last copy, none at the dispatch's end")
+
+    print("render_bake's Flush (render_bake is a stub above)")
+    game = playing(built)
+    game.qpc_step = 10
+    sp = cache.STACK + 0xD6000
+    regs = {UC_X86_REG_ECX: game.device, UC_X86_REG_EBX: 0xB1, UC_X86_REG_ESI: 0x51, UC_X86_REG_EDI: 0xD1,
+            UC_X86_REG_EBP: 0xEB9}
+    before = len(game.calls)
+    eip, esp = game.run(RENDER_FLUSH, sp, regs, until=[RENDER_FLUSHED])
+    report(eip == RENDER_FLUSHED and esp == sp and flushes(game, game.calls[before:]) == 1,
+           "no start under way: render_bake's Flush made (its push and call as stock, ESP back at 0x131A18)")
+    bake = Bake(game, name=f"{NAME}_render")
+    load = Loaded(game, bake)
+    entry = cache.STACK + 0xA8000
+    game.word(entry, cache.STOP)
+    for i, value in enumerate((load.results, load.texture, bake.dds_size, load.layers, bake.parameters,
+                               bake.surface)):
+        game.word(entry + 4 + 4 * i, value)
+    at, _ = game.run(TEXTURES_LOADED, entry, {UC_X86_REG_ECX: cache.COOK}, until=[RENDER_BAKE], count=40_000_000)
+    before = len(game.calls)
+    eip, esp = game.run(RENDER_FLUSH, sp, regs, until=[RENDER_FLUSHED])
+    kept = all(game.emu.reg_read(r) == v for r, v in regs.items() if r != UC_X86_REG_ECX)
+    report(at == RENDER_BAKE and eip == RENDER_FLUSHED and esp == sp and kept
+           and flushes(game, game.calls[before:]) == 0,
+           "a start in the budget under way (on_textures_loaded stopped at render_bake's entry): render_bake's Flush "
+           "skipped to 0x131A18, ESP and EBX, ESI, EDI, EBP as at the site")
+
+    print(f"the bound: {HELD} held at most")
+    game = playing(built)
+    game.qpc_step = 1000
+    bakes = [Bake(game, name=f"{NAME}_bound_{i}") for i in range(HELD + 2)]
+    asked = [textures_loaded(game, Loaded(game, b)) for b in bakes]
+    report(all(a for a, _ in asked) and drawn(asked[0][1]) == [bakes[0].surface]
+           and not any(drawn(c) for _, c in asked[1:HELD + 1])
+           and drawn(asked[HELD + 1][1]) == [bakes[HELD + 1].surface] and flushes(game, asked[HELD + 1][1]) == 2,
+           f"{HELD + 2} asked in one frame: the first started, {HELD} held, the next started at once with its own "
+           "Flushes (never dropped, never asked again)")
+
+    print(f"a bake held {WAIT_MAX_MS} ms starts whatever the budget")
+    for waited, want in ((10, 1), (3100, 2)):
+        game = playing(built)
+        game.qpc_step = 1000
+        bakes = [Bake(game, name=f"{NAME}_old_{i}") for i in range(3)]
+        for b in bakes:
+            textures_loaded(game, Loaded(game, b))
+        game.qpc += waited * 1000
+        tick(game)
+        ok, calls = dispatched(game)
+        report(ok and drawn(calls) == [b.surface for b in bakes[1:1 + want]],
+               f"2 held, {waited} ms later a frame's dispatch: {want} started (the second "
+               + ("waits for the next frame's budget)" if want == 1 else f"held {WAIT_MAX_MS} ms, started past it)"))
+
+    print("the match no longer shown: the held bakes start")
+    game = playing(built)
+    game.qpc_step = 1000
+    bakes = [Bake(game, name=f"{NAME}_end_{i}") for i in range(3)]
+    for b in bakes:
+        textures_loaded(game, Loaded(game, b))
+    dispatched(game)
+    game.show_match(False)
+    tick(game)
+    ok, calls = dispatched(game)
+    report(ok and drawn(calls) == [b.surface for b in bakes[1:]] and flushes(game, calls) == 4,
+           "2 held, the game world no longer active (the match's end): the next dispatch starts both at once, "
+           "oldest first, each with its own Flushes")
+
+    print("game::exit with bakes held")
+    game = playing(built)
+    game.qpc_step = 1000
+    bakes = [Bake(game, name=f"{NAME}_exit_{i}") for i in range(2)]
+    for b in bakes:
+        textures_loaded(game, Loaded(game, b))
+    ok, calls = exiting(game)
+    report(ok and drawn(calls) == [bakes[1].surface] and set(finishes(calls, SUCCESS)) >= {b.query for b in bakes},
+           "game::exit: the held bake started (the stock bake then) and every bake completed")
+
+    print("SKHID_BAKE_LOG")
+    game = playing(built, {"SKHID_BAKE_LOG": "on"})
+    game.qpc_step = 1000
+    bakes = [Bake(game, name=f"{NAME}_log_{i}") for i in range(2)]
+    for b in bakes:
+        textures_loaded(game, Loaded(game, b))
+    dispatched(game)
+    tick(game)
+    frame = [line for line in game.log if "bake frame:" in line]
+    report(any("SKHID_BAKE_LOG on" in line for line in game.log) and len(frame) == 1
+           and ", starts 1 " in frame[0] and ", flushes 1," in frame[0] and ", held 1, waiting 1" in frame[0],
+           "on: a line for the frame (1 start, 1 Flush, 1 held, 1 waiting): " + "; ".join(frame))
+    game = playing(built, {"SKHID_BAKE_LOG": "unpaced"})
+    game.qpc_step = 1000
+    bakes = [Bake(game, name=f"{NAME}_unpaced_{i}") for i in range(3)]
+    asked = [textures_loaded(game, Loaded(game, b)) for b in bakes]
+    each = 1 + (bakes[0].levels - 1) + bakes[0].levels + 1
+    dispatched(game)
+    tick(game)
+    frame = [line for line in game.log if "bake frame:" in line]
+    report(all(a for a, _ in asked) and [drawn(c) for _, c in asked] == [[b.surface] for b in bakes]
+           and [flushes(game, c) for _, c in asked] == [each] * 3 and len(frame) == 1
+           and f", starts 3 " in frame[0] and f", flushes {3 * each}," in frame[0],
+           f"unpaced: a match shown, all 3 started at once, each with its {each} Flushes (on_textures_loaded's, "
+           f"one a mip and a level, after its last copy), as before: " + "; ".join(frame))
+
     print("game::exit")
     game = fresh(built)
     game.qpc_step = 10
@@ -908,8 +1212,9 @@ def main():
     ok, calls = process(game, bakes[8])
     maps = names(calls, "Map")
     report(ok and len(maps) == 1 + bakes[8].levels and all(f == 0 for _, _, f in maps)
-           and finishes(calls, SUCCESS) == [bakes[8].query],
-           "after the exit, a bake is the stock one (its blocking Maps, finished)")
+           and finishes(calls, SUCCESS) == [bakes[8].query]
+           and flushes(game, calls) == 1 + (bakes[8].levels - 1) + bakes[8].levels,
+           "after the exit, a bake is the stock one (its blocking Maps, its Flush a mip and a level, finished)")
     print("all cases passed" if not failed else f"{failed} case(s) failed")
     sys.exit(1 if failed else 0)
 
