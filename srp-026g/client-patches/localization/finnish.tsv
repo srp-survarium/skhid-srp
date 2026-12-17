@@ -4341,6 +4341,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Kuvausta ei vielä ole.
 st_srp_equipment069_snow_20_torso_7_name	Lumi-20-suojaliivi
 st_srp_face	Kasvot
 st_srp_face_card	Kasvot %1$s
+st_srp_faction_wars_description	Tuo akkuja joukkueesi laitteelle. Kumpikin joukkue saa yhden ryhmittymän varusteet. Tunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
 st_srp_form_edge_helmet_5_closed	Laske visiiri
 st_srp_form_edge_helmet_5_closed_back	Nosta visiiri
 st_srp_form_rpd_bipod	Kiinnitä kaksijalka
@@ -4361,9 +4362,15 @@ st_srp_hold_time_option	Pitkän painalluksen kesto, s
 st_srp_hud_add_friend	Lisää kaveriksi
 st_srp_hud_artefact_hunt_carrying	Kannat artefaktia
 st_srp_hud_artefact_hunt_sudden_death	Äkkikuolema
+st_srp_hud_black_market_faction	Musta pörssi
 st_srp_hud_blackout_intro	Blackout: tuo akkuja joukkueesi laitteelle. Käyttöliittymä ja osumamerkit on piilotettu eläytymisen vuoksi. Pidä Tab pohjassa: ammukset, terveys, chat; kuolleena varustesarjan valinta.
 st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöliittymä ja osumamerkit on piilotettu. Pidä Tab pohjassa nähdäksesi ammukset ja terveyden.
+st_srp_hud_border_faction	Raja-asukkaat
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
+st_srp_hud_faction_wars_attack	Hyökkäys
+st_srp_hud_faction_wars_side	Ryhmittymäsi
+st_srp_hud_faction_wars_start	Ryhmittymien sodat\nTuo akkuja joukkueesi laitteelle.\nTunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
+st_srp_hud_faction_wars_support	Tuki
 st_srp_hud_freeze_draw	Tasapeli
 st_srp_hud_freeze_frozen	Jäässä (%1$s)
 st_srp_hud_freeze_help	Jäädytä kaikki vastustajat voittaaksesi erän. Seiso jäätyneen joukkuetoverin vieressä sulattaaksesi hänet.
@@ -4402,6 +4409,8 @@ st_srp_hud_perf_limit_vsync	Rajoittaa: pystytahdistus
 st_srp_hud_perf_memory	Näyttömuisti: %1$s/%2$s Gt
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Huonoin %3$s s aikana: %1$s FPS, kuva %2$s ms
+st_srp_hud_renaissance_faction	Uudestisyntymän armeija
+st_srp_hud_scavengers_faction	Haaskaajat
 st_srp_hud_unmute	Poista mykistys
 st_srp_hud_unmuted	Mykistys poistettu
 st_srp_hud_voice_mute	Mykistä ääni
@@ -4553,6 +4562,8 @@ st_srp_mode_catch_the_battery	FFA: Nappaa artefakti
 st_srp_mode_chargers	Suojalaite: laturit
 st_srp_mode_cowboy	FFA: Saluuna
 st_srp_mode_cowboy_winchester	FFA: Saluuna (Winchester)
+st_srp_mode_faction_wars	Suojalaite: Ryhmittymien sodat
+st_srp_mode_faction_wars_short	Ryhmittymien sodat
 st_srp_mode_free_for_all	Kaikki kaikkia vastaan
 st_srp_mode_freeze_tag	Jäädytys
 st_srp_mode_pistols	FFA: Pistoolit
@@ -4571,6 +4582,10 @@ st_srp_mouse_vertical_option	Pystyherkkyys
 st_srp_muzzle_slot	Piipun suulaite
 st_srp_no_muzzle_flash	Ei suuliekkiä
 st_srp_not_with	Ei yhdessä tämän kanssa: %1$s
+st_srp_occlusion	Peitettyjen karsinta
+st_srp_occlusion_accurate	Tarkka
+st_srp_occlusion_fast	Nopea
+st_srp_occlusion_hint	Jättää piirtämättä sen, minkä seinät peittävät.\n+ Nopea: hieman korkeampi kuvataajuus liikkuessa\n- Nopea: kulman takana oleva voi näkyä muutaman kuvan myöhässä
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Pelattavissa ovat vain bottiottelut ja yksityiset huoneet.
 st_srp_optics	Optiikka

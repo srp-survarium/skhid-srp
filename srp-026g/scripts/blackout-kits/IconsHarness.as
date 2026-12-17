@@ -111,6 +111,14 @@ package
             expect("Blackout",true,false);
             movie.hide_interface(true);
             expect("Blackout, F11 (hide_interface) pressed: it does nothing",true,false);
+            movie.force_interface_hidden(true,true);
+            expect("Faction Wars",false,false);
+            movie.hide_interface(false);
+            movie.set_player_name_visible(1,true);
+            expect("Faction Wars with names and the interface requested",false,false);
+            movie.force_interface_hidden(true);
+            expect("Blackout after Faction Wars",true,false);
+            movie.force_interface_hidden(true,true);
             movie.force_interface_hidden(false);
             expect("the next plain match",true,true);
             finish(failures.length ? "fail: " + failures.join("; ") : "pass");

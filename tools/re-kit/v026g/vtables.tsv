@@ -478,3 +478,14 @@ vtable	slot	va	class	base	basis
 0x00a21514	0x14	0x0031ad50	vostok::particle::particle_action_rotation_over_lifetime	vostok::particle::particle_action	observed: RTTI .?AVparticle_action_rotation_over_lifetime@particle@vostok@@, slot +8 the actions' shared 0x372A60; particle_emitter_instance::tick's update_when_position_ready, the same once the particle is moved (call eax at 0x3606F8)
 0x00a21554	0x10	0x0036a1d0	vostok::particle::particle_action_rotation_over_velocity	vostok::particle::particle_action	observed: RTTI .?AVparticle_action_rotation_over_velocity@particle@vostok@@, slot +8 the actions' shared 0x372A60; particle_emitter_instance::tick's update, for each visible action and live particle (call eax at 0x35F1EA)
 0x00a21554	0x14	0x0031ad50	vostok::particle::particle_action_rotation_over_velocity	vostok::particle::particle_action	observed: RTTI .?AVparticle_action_rotation_over_velocity@particle@vostok@@, slot +8 the actions' shared 0x372A60; particle_emitter_instance::tick's update_when_position_ready, the same once the particle is moved (call eax at 0x3606F8)
+0x009e4254	0x04	0x00074170	btTriangleShape	btCollisionShape	observed: stored by the constructor 0x90330 (processTriangle's triangle); getAabb, a jump to vtable +48h (getAabbSlow)
+0x009e4254	0x08	0x0008e400	btTriangleShape	btCollisionShape	observed: getBoundingSphere, the box under the identity
+0x009e4254	0x0c	0x0008e570	btTriangleShape	btCollisionShape	observed: getAngularMotionDisc, called by calcTimeOfImpact 0xB9394
+0x009e4254	0x28	0x00074190	btTriangleShape	btConvexInternalShape	observed: getMargin, +30h
+0x009e4254	0x38	0x0008e290	btTriangleShape	btConvexInternalShape	observed: localGetSupportingVertex, with the margin
+0x009e4254	0x3c	0x0008fe60	btTriangleShape	btConvexInternalShape	observed: localGetSupportingVertexWithoutMargin, the corner of the largest dot
+0x009e4254	0x48	0x0008df60	btTriangleShape	btConvexInternalShape	observed: getAabbSlow, six supports
+0x009e4830	0x04	0x000b8670	BridgeTriangleConvexcastCallback	btTriangleConvexcastCallback	observed: the concave shapes' bridge, made at 0xA2B13 (objectQuerySingle's other concave shapes); processTriangle
+0x009e4830	0x08	0x000a2b30	BridgeTriangleConvexcastCallback	btTriangleConvexcastCallback	observed: reportHit as 0xA2A40's, its normal not in world space (push 0)
+0x009e47d8	0x00	0x00075af0	btConvexCast::CastResult	btConvexCast::CastResult	observed: stored by processTriangle 0xB8755 on its cast result; DebugDraw, a ret 4
+0x009e47d8	0x08	0x0015a4b0	btConvexCast::CastResult	btConvexCast::CastResult	observed: reportFailure, a ret 8

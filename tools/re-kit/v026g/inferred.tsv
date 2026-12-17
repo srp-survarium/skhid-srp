@@ -402,7 +402,6 @@ va	status	ref_021d	name
 0x00083f80	inferred-high		btQuaternion::getIdentity
 0x000a14c0	inferred-medium	0x00220975	vostok::physics::closest_ray_result_callback::`scalar deleting destructor'
 0x000a14e0	inferred-medium		btCollisionWorld::objectQuerySingle
-0x000a2b30	inferred-medium		BridgeTriangleConvexcastCallback::reportHit
 0x000a33a0	inferred-high		btCollisionWorld::rayTest
 0x000a3420	inferred-medium		btSingleSweepCallback::btSingleSweepCallback
 0x000a3660	inferred-medium		btSingleSweepCallback::process
@@ -437,6 +436,7 @@ va	status	ref_021d	name
 0x000e3220	inferred-medium	0x000af8af	vostok::core::initialize_console
 0x000e3820	inferred-medium	0x000afc13	vostok::threading::initialize_core_count
 0x000e39c0	inferred-medium	0x000afd89	vostok::threading::initialize_core_affinity
+0x000e3bc0	inferred-medium		vostok::threading::current_thread_index [descriptive]
 0x000e3ee0	inferred-medium	0x000b0fb5	vostok::core::initialize
 0x000e4560	inferred-medium	0x000aff90	vostok::buffer_string::operator+=
 0x000e45b0	inferred-high		vostok::buffer_string::appendf
@@ -4227,3 +4227,5 @@ va	status	ref_021d	name
 0x001297e0	inferred-medium		vostok::render::skeleton_combined_model_instance_cook::on_bake_finished
 0x0031ad50	inferred-high		vostok::particle::particle_action::update
 0x0031ad50	inferred-high		vostok::particle::particle_action::update_when_position_ready
+0x00391e10	inferred-high		vostok::animation::animation_player::compact_event_channels [descriptive]
+0x00391db0	inferred-high		vostok::animation::animation_player::destroy_event_channels [descriptive]

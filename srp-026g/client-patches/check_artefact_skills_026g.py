@@ -36,6 +36,7 @@ Usage: python check_artefact_skills_026g.py ORIGINAL_EXE
 import struct
 import sys
 from unicorn.x86_const import *  # noqa: F403
+import hooks_026g
 import patch_026g as base
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
@@ -1602,7 +1603,7 @@ def check_modifier_filter(data):
     g = m.g
     site = 0x2D5C46
     entry = (site + 5 + g.read(site + 1)) & 0xFFFFFFFF
-    save = entry + bytes(g.emu.mem_read(entry, 96)).index(bytes.fromhex("0f ae 04 24"))
+    save = entry + hooks_026g.save_call(bytes(g.emu.mem_read(entry, 128)))
     saves = []
 
     def saved(emu, *_):

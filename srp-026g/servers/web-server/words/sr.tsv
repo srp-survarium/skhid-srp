@@ -990,6 +990,8 @@ Protective device: chargers	Zaštitni uređaj: punjači
 Team Deathmatch	Timska eliminacija
 Research	Istraživanje
 Protective device: blackout	Zaštitni uređaj: zamračenje
+Protective device: Faction Wars	Zaštitni uređaj: Ratovi frakcija
+Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.	Svaki tim dobija opremu jedne frakcije. Prepoznaj saigrače po uniformama. Nema oznaka saigrača.
 Free for all	Svako protiv svakoga
 Freeze Tag	Zamrzavanje
 Artifact Hunt	Lov na artefakt
@@ -1323,3 +1325,8 @@ Shot heard at all up to ({level})	Pucanj se uopšte čuje do ({level})
 dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, sa nastavkom cevi {bare}
 {name} (artefact)	{name} (artefakt)
+Faction Wars	Ratovi frakcija
+Attack	Napad
+Support	Podrška
+Compare faction kits, item slots and artifact containers at each level.	Uporedi komplete frakcija, mesta za predmete i spremnike za artefakte na svakom nivou.
+Both teams get two kits. These previews exclude personal skills.	Oba tima dobijaju po dva kompleta. Prikaz ne uključuje lične veštine.

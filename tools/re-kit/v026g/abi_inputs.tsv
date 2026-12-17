@@ -1151,7 +1151,7 @@ va	name	location	role	basis
 0x0013bac0	vostok::render::renderer::setup_render_output_window	stack+4	output-window resource passed by value	inferred
 0x0013bac0	vostok::render::renderer::setup_render_output_window	stack+8	normalized viewport rectangle reference	inferred
 0x0013bca0	vostok::render::renderer::execute_stages	EDI	renderer receiver; its 27-slot stage vector (+150h/+154h) runs in slot order, each non-null stage through vtable+4 (0x13BDA3..0x13BEBC)	observed
-0x0013bed0	vostok::render::renderer::fill_opaque_models	EAX	renderer receiver	inferred
+0x0013bed0	vostok::render::renderer::fill_opaque_models	EAX	renderer receiver; refills the opaque list (its context +1D4h's scene view +4170h, +84ACh..+84B0h) from the camera list (+44A0h..+44A4h), in its order, with every surface whose material (0x16B070, or 0x34D7D0 and the default table 0x1E1B7BC) has a G-buffer effect +2Ch (0x13BEDC..0x13BF42)	observed
 0x0013bf50	vostok::render::renderer::sort_models_by_distance	ECX	model pointer vector	inferred
 0x0013bf50	vostok::render::renderer::sort_models_by_distance	EAX	renderer receiver	inferred
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	EDI	sorting entry under construction	inferred
@@ -1867,7 +1867,7 @@ va	name	location	role	basis
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+4	forward stage receiver	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+8	material type selector	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+12	foreground classification byte	observed
-0x001ab5a0	vostok::render::stage_forward::render_opaque_models	stack+4	forward stage receiver; a material whose byte +0 is set and whose G-buffer effect +2Ch exists is drawn with technique 6, its emission (0x1AB6C1..0x1AB6E8)	observed
+0x001ab5a0	vostok::render::stage_forward::render_opaque_models	stack+4	forward stage receiver; walks every entry of its context's (+4) scene view list +84ACh..+84B0h (fill_opaque_models' opaque list), looking each material up (0x1AB68A..0x1AB6BA) before its test; a material whose byte +0 is set and whose G-buffer effect +2Ch exists is drawn with technique 6, its emission (0x1AB6C1..0x1AB6E8)	observed
 0x001ab750	vostok::render::stage_forward::execute_foreground	ECX	forward stage receiver, slot 15 at 0x1AF381 through 0x1AF38B, saved in ESI at 0x1AB766	observed
 0x001ab900	vostok::render::stage_forward::execute	ECX	forward stage receiver	inferred
 0x001ac640	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate> [descriptive]	entry ESP+4	the first surface-instance pointer to look at: the slot after the one __find_if found (stage_forward::execute 0x1ABA2F)	observed
@@ -1940,6 +1940,7 @@ va	name	location	role	basis
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	ESI	visibility stage receiver	inferred
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	dword [ESP+0Ch] after 0x1B79D7	the hi-Z query index counter of the pass, 0 at 0x1B79D7, passed in EDI to each get_results_and_prepare_bounds_*; the models' function runs first (0x1B79DF), so a surface of the camera list takes its place in the list as its index	observed
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	byte [[ESI+14h]+0E4h]	set: the manager has no results, and the results buffer [ESI+1Ch] (10000h bytes) is filled with 0FFh, every answer visible (0x1B79A6..0x1B79C5)	observed
+0x001b79a0	vostok::render::stage_visibility::occlusion_culling	dword [ESI+20h]	the last query's bound count, stored at 0x1B7A58 before process_culling; execute_stage passes it and [ESI+1Ch] to quary_and_get_results_if_ready (0x1B6A3F..0x1B6A4A)	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+4	stage_visibility owner	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+8	address of advancing 16-byte output pointer	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	EDI	address of accumulated index/count	observed
@@ -4251,6 +4252,12 @@ va	name	location	role	basis
 0x003d5ac0	vostok::render::textures_handler<0>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
 0x003d5b50	vostok::render::textures_handler<2>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
 0x003d5c90	vostok::render::textures_handler<1>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
+0x003d5be0	vostok::render::textures_handler<>::reset	ESI	the textures handler (lea esi,[edi+1720h], 0x11BC79)	observed
+0x003d6430	vostok::render::textures_handler<>::assign	EDX	the textures handler (lea edx,[edi+1720h], 0x3DAFEC)	observed
+0x003d6430	vostok::render::textures_handler<>::assign	ESI	the new texture list, or 0 (compared with backend +1720h, 0x3DAFE6)	observed
+0x003d6b10	vostok::render::textures_handler<>::fill_changes_buffer	entry ESP+4	the textures handler: its list (+0) and first entry (+4) read	observed
+0x003d6b10	vostok::render::textures_handler<>::fill_changes_buffer	entry ESP+8	the views written, +0Ch of the first argument (lea esi,[ebx+0Ch], 0x3D5C9F): one per slot of the list	observed
+0x003d6b10	vostok::render::textures_handler<>::fill_changes_buffer	entry ESP+12	where the list's size (count of entries) is stored	observed
 0x003d5d20	vostok::render::samplers_handler<0>::apply	EAX	sampler handler receiver	observed
 0x003d5e10	vostok::render::samplers_handler<2>::apply	EAX	sampler handler receiver	observed
 0x003d5ea0	vostok::render::samplers_handler<1>::apply	EAX	sampler handler receiver	observed
@@ -6509,6 +6516,7 @@ va	name	location	role	basis
 0x003570a0	vostok::physics::bt_static_rigid_body::get_triangle_material	ECX	the static body (this; +10h its shape) [bots branch: bt_static_rigid_body (+10h its bt_collision_shape)]	observed
 0x003570a0	vostok::physics::bt_static_rigid_body::get_triangle_material	entry ESP+4	the triangle index of a mesh hit, or the primitive's of a compound one (ray result +20h) [bots branch: s32 triangle or child shape index]	observed
 0x003570a0	vostok::physics::bt_static_rigid_body::get_triangle_material	entry ESP+8	byte: the index is a compound child's (ray result +24h) [bots branch: bool is_shape_index]	observed
+0x00080420	vostok::ring_buffer<257>::clear [descriptive]	ECX	the ring	observed
 0x00082590	vostok::physics::collision_shape_cook::translate_query	ECX	the cook (+20h byte: with game materials, the game's 1)	observed
 0x00082590	vostok::physics::collision_shape_cook::translate_query	entry ESP+4	the query (+0F8h / +0FCh its name)	observed
 0x00083600	vostok::physics::collision_shape_cook::create_primitives_shape	ESI	binary_config_value const* the primitives (rows of 18h bytes, count at +16h)	observed
@@ -6517,13 +6525,54 @@ va	name	location	role	basis
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	ECX	the callback	observed
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+4	the LocalConvexResult: +0 the object, +4 the shape info or null, +10h the normal, +20h the point, +30h the fraction	observed
 0x00084810	vostok::physics::character_step_down_sweep_test_callback::get_normal_via_ray_test	EAX	the callback	observed
+0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	ESI	the ring	observed
+0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
+0x00085360	vostok::physics::step_down_sweep_cache::insert [descriptive]	ESI	the ring	observed
+0x00085360	vostok::physics::step_down_sweep_cache::insert [descriptive]	ECX	the key (20h bytes)	observed
+0x00085360	vostok::physics::step_down_sweep_cache::insert [descriptive]	EAX	the result (30h bytes)	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
+0x00085920	vostok::physics::slide_sweep_cache::key_equal [descriptive]	EDX	a slot (its key)	observed
+0x00085920	vostok::physics::slide_sweep_cache::key_equal [descriptive]	ECX	the key	observed
 0x000868d0	vostok::physics::character_up_sweep_test_callback::character_up_sweep_test_callback	ECX	&from	observed
 0x000868d0	vostok::physics::character_up_sweep_test_callback::character_up_sweep_test_callback	EDX	&dir	observed
 0x00086bf0	vostok::physics::bullet_character_controller::up_sweep_test	EDI	&from	observed
+0x00086e80	vostok::physics::up_sweep_cache::find	ESI	the ring	observed
+0x00086e80	vostok::physics::up_sweep_cache::find	EAX	the key (20h bytes)	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x000873c0	vostok::physics::bullet_character_controller::stand_up_sweep_test	EDI	&from	observed
+0x00087640	vostok::physics::stand_up_sweep_cache::find	ESI	the ring	observed
+0x00087640	vostok::physics::stand_up_sweep_cache::find	EAX	the key (10h bytes)	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x00087b60	vostok::physics::character_controller_jump_tester::convex_sweep_test	ESI	the tester (inside the controller): +5058h the cast shape, +5060h the btCollisionWorld it sweeps (0x87C44, 0x87C4F)	observed
+0x00087d50	vostok::physics::jump_sweep_cache::find [descriptive]	ESI	the ring	observed
+0x00087d50	vostok::physics::jump_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
+0x00088830	vostok::physics::jump_vertical_sweep_cache::find [descriptive]	ESI	the ring	observed
+0x00088830	vostok::physics::jump_vertical_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x00088cb0	vostok::physics::bullet_character_controller::slide_sweep_test	EAX	the sweeper	observed
 0x00088cb0	vostok::physics::bullet_character_controller::slide_sweep_test	EDI	&to	observed
+0x00088f20	vostok::physics::slide_sweep_cache::find	ESI	the ring	observed
+0x00088f20	vostok::physics::slide_sweep_cache::find	EAX	the key (30h bytes)	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x0032d4e0	survarium::bullet::check_collision	EBP at 0x32D5EE	the manager's physics world (+98h): the bullet's ray is its vtable+48h ray_test with filter group 10h and mask 48h (pushed at 0x32D5F3, 0x32D5F1), the bullet (EDI) and 1: collision objects of cgroup & 8 whose cmask has 10h, and hit models (40h)	observed
 0x00057560	vostok::sound::sound_scene::get_listenet_position	EAX	the sound scene: its listener position, an atomic half3 at +120h, read by a locked cmpxchg8b that leaves it as it is	observed
 0x00057560	vostok::sound::sound_scene::get_listenet_position	ESI	the out float3: the position as three floats	observed
@@ -8572,3 +8621,35 @@ va	name	location	role	basis
 0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+4	the emitter instance	observed
 0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+8	the particle	observed
 0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+12	the time delta (float)	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	ECX	the convex shape	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	entry ESP+4	const btTransform* the transform	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	entry ESP+8	btVector3* aabbMin out	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	entry ESP+12	btVector3* aabbMax out	observed
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	ECX	the convex shape	observed
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	entry ESP+4	btVector3* the result out	observed
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	entry ESP+8	const btVector3* the direction	observed
+0x0008e400	btCollisionShape::getBoundingSphere	ECX	the collision shape	observed
+0x0008e400	btCollisionShape::getBoundingSphere	entry ESP+4	btVector3* the centre out	observed
+0x0008e400	btCollisionShape::getBoundingSphere	entry ESP+8	float* the radius out	observed
+0x0008e570	btCollisionShape::getAngularMotionDisc	ECX	the collision shape (calcTimeOfImpact calls it through vtable +0Ch, 0xB9380 and 0xB9394)	observed
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	ECX	the btTriangleShape	observed
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	entry ESP+4	btVector3* the result out	observed
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	entry ESP+8	const btVector3* the direction	observed
+0x00090330	btTriangleShape::btTriangleShape	ESI	the first corner (processTriangle's triangle[0], 0xB867D)	observed
+0x00090330	btTriangleShape::btTriangleShape	EDX	the second corner (lea edx,[esi+10h], 0xB868D)	observed
+0x00090330	btTriangleShape::btTriangleShape	ECX	the third corner (lea ecx,[esi+20h], 0xB868A)	observed
+0x00090330	btTriangleShape::btTriangleShape	entry ESP+4	the shape's room (processTriangle's frame +0F0h)	observed
+0x000a5b10	btCapsuleShape::getAabb	ECX	the btCapsuleShape	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+4	const btTransform* the transform	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+8	btVector3* aabbMin out	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+12	btVector3* aabbMax out	observed
+0x00391e10	vostok::animation::animation_player::compact_event_channels [descriptive]	entry ESP+4	the event channels (animation player +750h); called by unsubscribe_event_channel outside a dispatch (+E114h 0) whenever the channel exists, a subscription disabled or not (0x3922E5), and at a dispatch's end when an unsubscribe in it cleared +E116h (0x391586, 0x39184F)	observed
+0x00391db0	vostok::animation::animation_player::destroy_event_channels [descriptive]	EAX	the first channel of a list (the buffer's +E108h, or compact_event_channels' copies on its stack); base_player::deserialize empties the player's at 0x2DB685	observed
+0x00102370	vostok::resources::resources_manager::dispatch_callbacks	ECX	the resources manager (0x1B3A2A0)	observed
+0x00102370	vostok::resources::resources_manager::dispatch_callbacks	entry ESP+4	finalizing_thread (a byte): passed to the walks, which then make no resource and run no callback	observed
+0x00103460	vostok::resources::resources_manager::create_resources<to_create_resource>	EAX	the queries popped off the thread's to_create_resource (linked by +270h); each made by do_create_resource 0x1096C0 (EAX the query, push 0), or failed as canceled when finalizing	observed
+0x00103460	vostok::resources::resources_manager::create_resources<to_create_resource>	entry ESP+4	finalizing_thread (a byte)	observed
+0x000e7710	vostok::resources::queries_result::end_and_delete_self	EAX	the finished queries_result (the dispatch's walk, 0x1024A0..0x1024A7): unless finalizing or cancelled (+44h) its callback (+0, invoke 0x205E0 at 0xE774B), then push_to_grm_cache; always destroyed and freed through its allocator (+28h)	observed
+0x000e7710	vostok::resources::queries_result::end_and_delete_self	entry ESP+4	finalizing_thread (a byte): set, no callback runs	observed
+0x000fbed0	vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear	ESI	the list: +0 count, +8 its mutex, +24h first, +28h last (a thread_local_data's finished_queries, 0x102495; its fs tasks +30h, 0x102431)	observed
+0x000e0a60	vostok::threading::mutex::lock	entry ESP+4	the mutex (a CRITICAL_SECTION); left by LeaveCriticalSection directly ([8700CCh])	observed

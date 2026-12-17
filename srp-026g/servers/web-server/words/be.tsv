@@ -990,6 +990,8 @@ Protective device: chargers	Ахоўная прылада: зараднікі
 Team Deathmatch	Камандны бой
 Research	Даследаванне
 Protective device: blackout	Ахоўная прылада: блэкаўт
+Protective device: Faction Wars	Ахоўная прылада: Войны груповак
+Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.	Кожная каманда атрымлівае рыштунак адной групоўкі. Пазнавайце сваіх па форме. Пазнак саюзнікаў няма.
 Free for all	Усе супраць усіх
 Freeze Tag	Замарозка
 Artifact Hunt	Паляванне на артэфакт
@@ -1323,3 +1325,8 @@ Shot heard at all up to ({level})	Стрэл чуваць наогул да ({le
 dB	дБ	unit
 {own}, with a muzzle device {bare}	{own}, з дульнай прыладай {bare}
 {name} (artefact)	{name} (артэфакт)
+Faction Wars	Войны груповак
+Attack	Атака
+Support	Падтрымка
+Compare faction kits, item slots and artifact containers at each level.	Параўнайце камплекты фракцый, слоты прадметаў і кантэйнеры для артэфактаў на кожным узроўні.
+Both teams get two kits. These previews exclude personal skills.	Абедзве каманды атрымліваюць па два камплекты. Асабістыя навыкі тут не ўлічваюцца.

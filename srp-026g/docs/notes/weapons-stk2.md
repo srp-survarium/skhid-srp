@@ -11,8 +11,11 @@ All sixteen AK-74 models inherit the final AK-74M tuning on main, including
 0.51 damage, 0.225 s aim time and 650 rounds per minute. The first shot
 scales recoil by 0.24. After that only the upward multiplier grows, by
 0.30 per shot to 1.44 at shot 5. The side ranges stay the AK-74M's and
-apply at full scale from shot two. A gap of at least 200 ms restarts the
-curve. The usual camera limit still applies.
+apply at full scale from shot two. A gap of at least 150 ms restarts the
+curve (200 ms until 2026-12-17; the owner: "buff ak74 next shot should start
+somewhat faster so clicking makes even more sense"; the gap between two
+shots of a held trigger is 92 ms at 650 rounds per minute, so automatic fire
+still climbs). The usual camera limit still applies.
 
 ## Lobby and profile
 

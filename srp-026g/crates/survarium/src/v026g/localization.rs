@@ -168,7 +168,7 @@ mod tests {
         for map in super::super::maps::playable().filter(|map| {
             !matches!(
                 map.mode,
-                GameMode::Blackout | GameMode::FreeForAll | GameMode::ArtefactHunt
+                GameMode::Blackout | GameMode::FactionWars | GameMode::FreeForAll | GameMode::ArtefactHunt
             )
         }) {
             for language in [Language::English, Language::Ukrainian] {

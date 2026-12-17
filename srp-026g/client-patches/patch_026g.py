@@ -3013,6 +3013,16 @@ POSITION_PRECISION = (
     (0x162952 + 41, b"\x05", b"\x02"),
 )
 
+# The hi-Z's depth with its nearest and its spread beside its farthest (patch 392,
+# renderer-026g.md 5.7). hw_hiz_occlusion_manager's constructor (0x1D6AA0) makes its depth levels
+# R16_FLOAT (DXGI 54): the work targets (0x1D6C3D), the mip chain (0x1D6D79), its staging copy
+# (0x1D6DC4) and the chain's level targets (0x1D6E8D). R16G16B16A16_FLOAT (10) holds the farthest in
+# x as before (what the post-process's t_hiz_depth reads) and the nearest and the spread in y and z
+# (pack hiz-travel's programs); bytes_per_pixel's table (0x162952) gives 10 eight bytes. No
+# relocation is under the pushes.
+HIZ_DEPTH_RANGE = tuple((va, bytes.fromhex("6a36"), bytes.fromhex("6a0a"))
+                        for va in (0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D))
+
 # create_targets passes its HDR colour format to new_rt for target 18,
 # $user$object_motion_vectors. R11G11B10_FLOAT loses negative velocities.
 # Use the engine's signed RGBA16_FLOAT format (10) on both feature paths.
@@ -3086,6 +3096,36 @@ MAP_ID_READERS = tuple(
 # taken. The shot, its queue, the animation and the sounds are the original's.
 # No relocation is under the site.
 EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e98d000000"))
+
+# The controllers' sweep caches step to the next slot without a division (patch 409, README "The
+# controllers' sweep caches without a division"). A character controller keeps nine caches of its
+# sweeps (constructor 0x7B150, +210h to +26670h): rings of 257 slots, head +0, tail +4, the slots
+# from +8, a key of floats and the sweep's result. Each find (0x85310 step down, 0x86E80 up,
+# 0x87640 stand up, 0x87D50 and 0x88830 the jumps, 0x88F20 move and slide) runs STLport's find_if
+# (0x854A0, 0x86FB0, 0x87770, 0x87DA0, 0x888F0, 0x88FF0) from the tail to the head and answers the
+# first, oldest, slot whose key floats all compare equal (ucomiss). Every step to the next slot was
+# (index + 1) % 257 by a div, and the next slot's address waited on it: a miss of a full ring was
+# 256 divs in a row. Each step is now inc / cmp 101h / jne / xor, the same index for every index a
+# ring holds (0..256: the constructor stores 0, insert and the clear 0x80420 only % 257 results);
+# the div's other outputs (EAX, and ESI or ECX 101h) are overwritten before any read on every path.
+# 0x88FF0's step from EDI (0x8924D) has no room for the branch: lea eax,[edi+1] / cmp eax,101h /
+# sbb edx,edx / and edx,eax. The slots, the compares and their order are the original's, and so
+# are the answer, the registers and the flags at find's return (check_sweep_cache_026g.py). No
+# relocation is under the sites.
+SWEEP_CACHE_DIV = bytes.fromhex("8d4201" "33d2" "be01010000" "f7f6")      # lea eax,[edx+1] / xor edx,edx / mov esi,101h / div esi
+SWEEP_CACHE_DIV_ECX = bytes.fromhex("8d4201" "33d2" "b901010000" "f7f1")  # the same through ECX
+SWEEP_CACHE_WRAP = bytes.fromhex("42" "81fa01010000" "7503" "33d2" "90")  # inc edx / cmp edx,101h / jne +3 / xor edx,edx / nop
+SWEEP_CACHE_STEPS = tuple(
+    (va, SWEEP_CACHE_DIV, SWEEP_CACHE_WRAP) for va in (
+        0x85576, 0x855FB, 0x85680, 0x85701, 0x857F0, 0x85876,      # step down, find_if 0x854A0
+        0x87077, 0x870ED, 0x87163, 0x871D5, 0x872B5, 0x8732C,      # up, 0x86FB0
+        0x87819, 0x87871, 0x878C9, 0x8791D, 0x879D7, 0x87A30,      # stand up, 0x87770
+        0x87E85, 0x87F19, 0x87FAD, 0x8803D, 0x8813B, 0x881D0,      # jump, 0x87DA0
+        0x889A8, 0x88A0F, 0x88A76, 0x88AD9, 0x88BA6, 0x88C0E)      # vertical jump, 0x888F0
+) + tuple((va, SWEEP_CACHE_DIV_ECX, SWEEP_CACHE_WRAP) for va in (0x890E4, 0x89187, 0x89226, 0x89369, 0x8940D)) + (
+    (0x8924D, bytes.fromhex("33d2" "8d4701" "b901010000" "f7f1"),      # move and slide, 0x88FF0
+     bytes.fromhex("8d4701" "3d01010000" "1bd2" "23d0")),
+)
 
 # A world's load without the items dictionary (patch 372, README "A world's load without the items
 # dictionary"; client_patch.md 3.146). player_profile::deserialize_dynamic (0x2F7D40: every player of
@@ -3515,6 +3555,9 @@ INSTALLS[0x3606C5] = (JUMP, "particle_emitter_instance::tick's actions' second u
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)
+# Patch 410 (the Rust patch texture_apply's code hook, texture_apply_026g.asm)
+INSTALLS[0x3D5C90] = (ENTRY, "textures_handler<1>::apply: texture_apply, the same views bound with one "
+                             "PSSetShaderResources per run of slots, no memset", None, None)
 # Patch 383 (ogg_page_crc's code hook, ogg_page_crc_026g.asm)
 INSTALLS[0x3453F0] = (ENTRY, "ogg_page_checksum_set: eight bytes at a time, same page checksum", None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
@@ -3534,6 +3577,13 @@ INSTALLS[0x660D8] = (JUMP, "ogg_utils::decompress: continue from a matching init
 # Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)
+# Patch 408 (the Rust patch weapon_activate's code hooks, weapon_activate_026g.asm): a held weapon's activation
+INSTALLS[0x392AE0] = (ENTRY, "hand_to_weapon_ik_solver::set_weapon_locators: weapon_activate_locators, one scan of "
+                             "render_model's locators a hand, the same records; any other model the original's",
+                      None, None)
+INSTALLS[0x391E10] = (ENTRY, "the event channels' compact_callbacks: weapon_activate_compact, the same records from "
+                             "one copy of the buffer; a cloned function or a cursor outside the buffer the original's",
+                      None, None)
 # Patch 387, the signed output loop in ov_read_filter.
 INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
 # Compound ray traversal (patch 264). The expanded frame is restored by the game's EBP epilogue.
@@ -3551,6 +3601,10 @@ INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the
 INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, None)
 INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
 
+# Patch 385's pass test in first_person_emission_026g.asm.
+INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
+                            "kept, else the span", None, None)
+
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
                             "then the stock slab test at 0xC3676", None, None)
@@ -3561,6 +3615,10 @@ INSTALLS[0x8D9BB] = (JUMP, "btConvexShape::localGetSupportVertexWithoutMarginNon
 # Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
 INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
                             "stack", None, None)
+# Patch 403 (the Rust patch sweep_toi's code hook, sweep_toi_026g.asm)
+INSTALLS[0xB876D] = (CALLEE, "btTriangleConvexcastCallback::processTriangle's calcTimeOfImpact: sweep_toi, the same "
+                             "time of impact without the rotation math when all four bases are the identity's", None,
+                     None)
 # Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
 INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
                               "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)
@@ -5211,6 +5269,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
                     patch(data, *change)
+                for change in HIZ_DEPTH_RANGE:
+                    patch(data, *change)
                 patch(data, *SIGNED_OBJECT_MOTION)
                 patch(data, *TAA_HISTORY_RGBA)
                 patch(data, *STREAMING_MIP_AHEAD)
@@ -5231,6 +5291,10 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for change in GRAPHICS_DATA:
                     patch_section_value(data, *change)
                 patch(data, *EXPAND_TEXT_NAMES)
+                for change in SWEEP_CACHE_STEPS:
+                    patch(data, *change)
+                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in SWEEP_CACHE_STEPS]):
+                    sys.exit("a base relocation under a sweep cache's step")
                 for change in BATTERY_COOK_REQUESTS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in BATTERY_COOK_REQUESTS]):

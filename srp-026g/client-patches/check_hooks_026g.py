@@ -277,9 +277,10 @@ LOHOOK_PAST = 0xB900000         # the lohook span's reconvergence (site + len), 
 
 
 def run_lohook(h, stub_src, until, regs=None, flags=0x202):
-    """Assemble a lohook entry (hooks_026g.lohook_entry) with a stub shim and
-    run it from the entry to `until`, returning the machine state."""
-    entry_src = "\n".join(hooks_026g.lohook_entry(h)) + "\n"
+    """Assemble a lohook entry (hooks_026g.lohook_entry, with the machine
+    save and restore it calls) with a stub shim and run it from the entry to
+    `until`, returning the machine state."""
+    entry_src = "\n".join(hooks_026g.lohook_entry(h) + hooks_026g.machine_routines()) + "\n"
     blob, labels = assemble(entry_src, stub_src)
     m = Machine(bytes(ORIGINAL), blob, TEST_VA)
     m.uc.mem_map(LOHOOK_PAST & ~0xFFF, 0x1000, UC_PROT_ALL)
@@ -295,11 +296,17 @@ def run_lohook(h, stub_src, until, regs=None, flags=0x202):
 
 
 def test_lohook():
+    for save in (hooks_026g.SAVE, hooks_026g.SAVE_FULL):
+        print(f"  with {save}")
+        lohook_saved(save)
+
+
+def lohook_saved(save):
     span = bytes.fromhex("b834120000")                 # mov eax, 0x1234 (5 bytes, branch-free)
     site = LOHOOK_PAST - len(span)
     nop = b"\x90" * 5
     base = dict(patch="fix", patch_no=0, kind="lohook", site=site, handler="h",
-                entry="fix_h", shim="hook_fix_h", what="x", exits=[], install=("lohook", 0xE9))
+                entry="fix_h", shim="hook_fix_h", what="x", exits=[], install=("lohook", 0xE9), save=save)
     noop_stub = "global hook_fix_h\nhook_fix_h:\n    xor eax, eax\n    ret\n"      # Continue, nothing changed
     # Continue replays the span: eax becomes 0x1234, the callee-saved kept
     out = run_lohook(dict(base, original=span), noop_stub, LOHOOK_PAST)
@@ -353,7 +360,7 @@ def test_entry():
             "    mov eax, [eax+12]\n    add eax, 8\n"                    # Regs.esp + 8: the site's ESP
             f"    mov ecx, [eax+4]\n    mov [{seen + 4:#x}], ecx\n"      # its first argument
             "    xor eax, eax\n    ret\n")
-    blob, labels = assemble("\n".join(hooks_026g.entry_template(h)) + "\n", stub)
+    blob, labels = assemble("\n".join(hooks_026g.entry_template(h) + hooks_026g.machine_routines()) + "\n", stub)
     for skew in (0, 4, 8, 12):
         m = Machine(bytes(ORIGINAL), blob, TEST_VA)
         uc = m.uc

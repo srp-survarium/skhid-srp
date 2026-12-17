@@ -15,7 +15,7 @@ records each call. The original runs the same way and must do what it did:
   the reader at ebp-2Ch) to 0x27B932, and a replay's chunk 1 from 0x1F094C
   (the reader made at esp+14h, the options at [esp+40h]) to its `ret 8`:
   the options' +57870h holds "SRBO" for srp's block with tag 2 and one byte
-  1 (alone, after another entry, after an unknown tag), zeros for none,
+  1 or 2 (alone, after another entry, after an unknown tag), zeros for none,
   another value or length, a short block or another magic; the original
   leaves it; esi, edi, ebp and the stack as the game's code leaves them;
 - the markers' feed: update_ui's `push edi / call 0x23AA10` (0x23B206) to
@@ -265,10 +265,13 @@ def main():
         print(f"  {'ok' if ok else 'FAIL'}  {text}")
 
     on = srpx((2, b"\x01"))
+    wars = srpx((4, b"\xc6\x02"), (2, b"\x02"))
     print("the options read (process_static_match_info 0x27B92D, a replay's chunk 1 0x1F0971)")
     cases = [
         ("no block", b"", False),
         ("Blackout", on, True),
+        ("Faction Wars", wars, True),
+        ("unknown policy", srpx((2, b"\x03")), False),
         ("another entry (team damage's), then Blackout", srpx((1, bytes(12)), (2, b"\x01")), True),
         ("an unknown tag, then Blackout", srpx((9, b"xyz"), (2, b"\x01")), True),
         ("another entry alone", srpx((1, bytes(12))), False),
@@ -311,6 +314,10 @@ def main():
         ("the next frame, the movie taking it", None, None, M, False, told(M, 1)),
         ("the frame after", None, None, M, False, []),
         ("no icons' movie", None, None, 0, False, []),
+        ("Faction Wars hides players too", wars, None, M, False,
+         [(movie, "root.force_interface_hidden", (1, 1)) for movie in (hide.HUD_MOVIE, M)]),
+        ("Tab in Faction Wars", None, 1, M, False, []),
+        ("regular Blackout restores markers", on, None, M, False, hud(1) + told(M, 1)),
         ("the next match without", b"", None, M, False, hud(0) + told(M, 0)),
     ]
     for name, block, tab, icons, refuses, want in frames:
@@ -383,6 +390,10 @@ def main():
     report(patched.name_visible(0, 0, 0, 1) == (0, 0x20, True),
            "a new match resets Tab: no stale forced teammate name")
 
+    patched.replay(empty_options(wars))
+    patched.tab(1)
+    report(patched.name_visible(0, 0, 0, 1) == (0, 0x20, True),
+           "Tab in a Faction Wars replay never forces teammate names")
     if failed:
         sys.exit(f"{failed} case(s) failed")
     print("all cases passed")

@@ -288,11 +288,10 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
     };
     // Even an empty Arms Race replay needs a ladder and the corresponding
     // profile. A fixed seed keeps repeated captures of this map identical.
-    let race = super::registry::race_of(Played::plain(map), 1, arms_race::Tier::Full)
+    let played = Played::plain(map);
+    let equipment = super::registry::Equipment::draw(played, 1, 1, arms_race::Tier::Full, &[])
         .map_err(|error| error.to_string())?;
-    if let Some(race) = &race {
-        arms_race::arm(&mut nobody, race);
-    }
+    equipment.arm(played, &mut nobody);
     let options = static_info::MatchOptions {
         players: vec![nobody],
         map,
@@ -300,7 +299,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         match_level: 1,
         score_weights: static_info::score_weights(map.map().mode.rules()),
         privacy: static_info::Privacy::Public,
-        ladder: race.map(|race| *race.ladder()),
+        ladder: equipment.ladder(),
         start: static_info::Start::Countdown,
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())

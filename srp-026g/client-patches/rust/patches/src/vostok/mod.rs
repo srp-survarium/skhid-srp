@@ -275,6 +275,7 @@ pub mod effect;
 pub mod animation_id;
 pub mod bake_gpu;
 pub mod bake_hold;
+pub mod dispatch;
 pub mod deserialize;
 pub mod effect_presenter;
 pub mod input_lists;

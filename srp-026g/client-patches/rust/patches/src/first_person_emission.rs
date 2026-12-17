@@ -18,20 +18,13 @@
 //! The stage's own call now draws the world's surfaces, and the first
 //! person's are drawn in its first-person pass, after foreground_begin, as
 //! its forward models are: the glow is on the gun, under the hands. Third
-//! person and the lobby were right and stay so.
+//! person and the lobby were right and stay so. Which call draws a surface
+//! is first_person_emission_026g.asm's, at the top of the stage's loop.
 
 #![forbid(unsafe_code)]
 
 use crate::vostok::emission;
-use crate::vostok::{Context, FirstPersonEmissionOnSurfaceExit, Flow, NoExit};
-
-/// `emission.surface`: a surface of the other pass is left to it.
-pub fn on_surface(ctx: &mut Context<'_>) -> Flow<FirstPersonEmissionOnSurfaceExit> {
-    match emission::draws_entry(ctx) {
-        Some(false) => Flow::Exit(FirstPersonEmissionOnSurfaceExit::Skipped),
-        _ => Flow::Continue,
-    }
-}
+use crate::vostok::{Context, Flow, NoExit};
 
 /// `emission.first_person`: the first person's emission, in its pass.
 pub fn on_first_person(ctx: &mut Context<'_>) -> Flow<NoExit> {

@@ -197,7 +197,22 @@ package
          {
             kits.push({name:"kit " + (i + 1),state:0,level:5,enabled:true});
          }
+         var words:Object = domain.getDefinition("survarium.data.LocalizationData") as Class;
+         words.setData({st_srp_hud_scavengers_faction:"Scavengers",st_srp_hud_faction_wars_attack:"Attack",st_srp_hud_faction_wars_support:"Support"});
+         kits[0].name = kits[1].name = "st_srp_hud_scavengers_faction";
+         selector.setupProfiles(kits.slice(0,2));
+         if(kits[0].levelLabel != "Attack" || kits[1].levelLabel != "Support")
+            failures.push("Faction Wars kit roles");
+         call(function():void
+         {
+            selector.selectProfile(0);
+         });
+         selector.pickByKey(2);
+         if(selector.tabPage.selectedIndex != 0 || selector.tabPage.dataProvider.length != 2)
+            failures.push("Faction Wars must not expose a third personal kit");
          selector.setupProfiles(kits);
+         if(selector.faction != "Scavengers" || kits[1].label != "«Scavengers 2»" || kits[2].label != "«kit 3»")
+            failures.push("ordinary kit name or Faction Wars localized kit label");
          // a pick: the tabs' index change that ProfileSelector.onProfileSelected takes to the exe
          // (profile_changed; Ruffle has no ExternalInterface, so it is counted before, by priority)
          selector.tabPage.addEventListener("clikIndexChange",function(e:Event):void
@@ -441,7 +456,7 @@ package
             Object(event).buttonIdx = 1;
             DisplayObject(row).dispatchEvent(event);
             trace("KITS a right-click on a kept row: the menu " + menu.state + ", shown " + shown(DisplayObject(menu)) + ", asked " + menuCalls.join(",") + "; the row's scores shown " + scores);
-            if(menu.state != "open" || !shown(DisplayObject(menu)) || menuCalls.join(",") != "srp_player_menu 3" || scores)
+            if(menu.state != "open" || !shown(DisplayObject(menu)) || menuCalls.join(",") != "srp_voice_menu 3,srp_player_menu 3" || scores)
             {
                failures.push("the kept list's row: menu " + menu.state + ", shown " + shown(DisplayObject(menu)) + ", asked " + menuCalls.join(",") + ", scores shown " + scores);
             }
@@ -452,6 +467,24 @@ package
          }
          try
          {
+            var ally:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("PlayerBlue") as Class;
+            var foe:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("PlayerRed") as Class;
+            var dots:Array = [{player_id:1,team:0,player_pos_x:10,player_pos_y:10,type:0},
+                              {player_id:2,team:1,player_pos_x:15,player_pos_y:15,type:0}];
+            list.minimap.factionWars = true;
+            list.minimap.setPlayersData(dots);
+            if(find(list.minimap,ally) || find(list.minimap,foe))
+               failures.push("Faction Wars revealed a place before the local team was known");
+            list.minimap.updatePlayerPos(10,10,0,0);
+            list.minimap.namesShown = true;
+            if(find(list.minimap,ally) || !find(list.minimap,foe))
+               failures.push("Faction Wars should keep only the spotted enemy");
+            list.minimap.factionWars = false;
+            if(!find(list.minimap,ally))
+               failures.push("Blackout should restore the teammate on the Tab map");
+            list.minimap.factionWars = true;
+            if(find(list.minimap,ally))
+               failures.push("Faction Wars kept the previous teammate marker");
             list.minimap.setObjectData([{id:40,type:"artifact",pos_x:10,pos_y:10}]);
             var battery:DisplayObject = find(list.minimap,loader.contentLoaderInfo.applicationDomain.getDefinition("ArtifactArrow") as Class);
             trace("KITS the Tab map's marked battery: drawn " + (battery != null) + ", shown " + (battery != null && shown(battery)));

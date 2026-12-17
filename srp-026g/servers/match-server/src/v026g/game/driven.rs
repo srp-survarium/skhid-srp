@@ -61,6 +61,7 @@ use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
+use crate::v026g::registry::Equipment;
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
 /// the clients' upload: two of them, 30 to 60 KB each [LIKELY, the worlds saved]). While a bot waits to see its
@@ -271,11 +272,10 @@ impl Walkers {
         let project = session::v026g::pvb::bot_project(formed.played.map());
         maps.request(project);
         let teams: Vec<u8> = formed.places.iter().map(|place| place.team).collect();
-        let bots: Vec<_> = formed
-            .profiles
-            .iter()
-            .map(survarium::v026g::loadouts::bot_equipment_of)
-            .collect();
+        let bots = match &formed.equipment {
+            Equipment::FactionWars { bots, .. } => bots.clone(),
+            _ => formed.profiles.iter().map(survarium::v026g::loadouts::bot_equipment_of).collect(),
+        };
         let roles: Vec<Option<&str>> = bots
             .iter()
             .map(|bot| bot.map(|(_, role)| role.name()))
@@ -330,21 +330,28 @@ impl Walkers {
             .map(|profile| survarium::v026g::bot_skills::profile_kit_speeds(profile, 0))
             .collect();
         let speed_kits = kit_speeds.iter().map(|s| s.as_ref().map(|_| (0u8, None))).collect();
+        let bots = Bots::new_with(
+            id,
+            rules.mode,
+            formed.played.map().level,
+            &teams,
+            &driven,
+            &roles,
+            crate::v026g::bots::tuning::TeamTunings::new(tuning),
+            trace,
+        )
+        .with_container_teams(formed.played.map().container_teams)
+        // [A241] The players' clients sway the bots' aimed automatic shots as their own.
+        .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
+        let bots = match &formed.equipment {
+            Equipment::FactionWars { .. } => {
+                let tier = equipments.iter().flatten().map(|equipment| equipment.tier).max().unwrap_or_default();
+                bots.with_faction_kits(&formed.profiles, tier)?
+            }
+            _ => bots.with_tiers(&equipments),
+        };
         Some(Self {
-            bots: Bots::new_with(
-                id,
-                rules.mode,
-                formed.played.map().level,
-                &teams,
-                &driven,
-                &roles,
-                crate::v026g::bots::tuning::TeamTunings::new(tuning),
-                trace,
-            )
-            .with_container_teams(formed.played.map().container_teams)
-            // [A241] The players' clients sway the bots' aimed automatic shots as their own.
-            .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live)
-            .with_tiers(&equipments),
+            bots,
             maps,
             project,
             station_draw: rules.items.and_then(|items| match items {
