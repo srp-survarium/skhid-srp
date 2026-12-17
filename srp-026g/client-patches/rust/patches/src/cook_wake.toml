@@ -1,0 +1,12 @@
+# Patch 402: a resource sent to the resources thread to create wakes that thread, as the cooker
+# is woken for its own (cook_wake_026g.asm; docs/notes/performance-026g.md, "The resources thread
+# woken for what it is to create"). Only the decision: the site and the code.
+name = "cook_wake"
+patch = 402
+
+# resources_manager::add_resource_to_create 0x1030C0, its push onto another thread's list
+[[hook]]
+site = "resources.create_queued"
+source = "cook_wake_026g.asm"
+symbol = "cook_wake_queued"
+limit = 32
