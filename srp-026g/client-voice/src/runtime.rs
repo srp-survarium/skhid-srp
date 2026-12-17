@@ -64,6 +64,40 @@ impl BufferOrder {
     }
 }
 
+/// The HELLO's period: every 250 ms until the relay's WELCOME (it knows the
+/// seat's IP only once the match connection that `sv_start` begins is made),
+/// then every 2 s.
+pub(crate) const fn hello_every(welcomed: bool) -> u32 {
+    if welcomed { 2_000 } else { 250 }
+}
+
+/// The longest the worker waits while it is busy (the playback open, a
+/// microphone open, the microphone test under way) should no buffer come
+/// back first: longer than a frame, so that the buffers' own return (every
+/// 20 ms) is what wakes it, and well within the playback's queue (80 ms) and
+/// the capture's (320 ms), so that a driver that never signalled would lose
+/// nothing. It also keeps the microphone test's own times (its 10 s, a
+/// notice's 2 s, the seconds its button shows).
+pub(crate) const BUSY_MS: u32 = 30;
+
+/// While a speaker's utterance waits for its frames (`Core::waiting`), the
+/// worker takes the playback's frames on this clock, as it did all along,
+/// and not as each buffer comes back: a datagram that comes just after a
+/// buffer came back then still goes into it. (Taken at each buffer's return,
+/// the first sound of an utterance came 4 ms later on average under Wine.)
+pub(crate) const WAITING_MS: u32 = 5;
+
+/// How long the worker waits after a pass at `now`, at most: until the first
+/// of `due` (times of its clock; one already past, not at all), and no longer
+/// than [`BUSY_MS`] while `busy`; None: until something wakes it. The game's
+/// calls, a datagram and the devices' buffers wake it sooner.
+pub(crate) fn wait_ms(now: u32, due: impl IntoIterator<Item = u32>, busy: bool) -> Option<u32> {
+    due.into_iter()
+        .map(|at| (at.wrapping_sub(now) as i32).max(0) as u32)
+        .chain(busy.then_some(BUSY_MS))
+        .min()
+}
+
 /// How often the drop log writes at most.
 pub(crate) const DROP_LOG_MS: u32 = 10_000;
 
@@ -166,14 +200,14 @@ pub(crate) unsafe fn host_arg<'a>(host: *const std::ffi::c_char) -> Option<&'a s
 
 #[cfg(windows)]
 mod platform {
-    use super::{DropLog, TalkAction, TalkState, host_arg};
+    use super::{BUSY_MS, DropLog, TalkAction, TalkState, WAITING_MS, hello_every, host_arg, wait_ms};
     use crate::{
         Core, Encoder, FRAME, Heard, Hearing, Preprocessor, SLOTS, Sender,
         mic_test::{Ask, Devices, Door, Event, Shown, Test},
         microphone::{self, Device},
         radio::unit,
         receiver::Master,
-        windows::{self, Input, Output},
+        windows::{self, Datagrams, Input, Output, Signal},
         wire::{self, Message},
     };
     use voice_abi::{Channel, Microphone, MicrophoneId};
@@ -244,11 +278,14 @@ mod platform {
         test: AtomicU32,
         /// What the game asks of the microphone test, for this worker.
         door: Mutex<Door>,
+        /// Set by the game's calls the worker acts on at once: the stop,
+        /// push-to-talk, the settings, a mute, an ask of the test.
+        wake: Signal,
     }
     impl Status {
         /// `asked`: what the worker finds asked at its first pass.
-        fn new(asked: Option<Ask>) -> Self {
-            Self {
+        fn new(asked: Option<Ask>) -> Option<Self> {
+            Some(Self {
                 stop: AtomicBool::new(false),
                 slot: AtomicI32::new(-1),
                 heard: AtomicU32::new(0),
@@ -256,7 +293,15 @@ mod platform {
                 ids: std::array::from_fn(|_| AtomicU32::new(0)),
                 test: AtomicU32::new(Shown::Idle.word()),
                 door: Mutex::new(Door::Open(asked)),
-            }
+                wake: Signal::new()?,
+            })
+        }
+        /// The game's ask of the test, and the worker woken for it. False:
+        /// the worker has left.
+        fn ask(&self, ask: Ask) -> bool {
+            let taken = self.door().ask(ask);
+            self.wake.set();
+            taken
         }
         fn door(&self) -> MutexGuard<'_, Door> {
             self.door.lock().unwrap_or_else(|error| error.into_inner())
@@ -283,6 +328,14 @@ mod platform {
     // Reconnecting to the same match must not reuse an utterance id that
     // listeners already closed. Only the one active worker increments this.
     static NEXT_UTTERANCE: AtomicU32 = AtomicU32::new(1);
+    /// The worker woken for a change of the game's controls that it acts on
+    /// at once (push-to-talk, the microphone or hearing switched, a mute).
+    fn wake() {
+        let state = SESSION.lock().unwrap_or_else(|error| error.into_inner());
+        if let Lifecycle::Running(Session { status, .. }) | Lifecycle::Testing { status, .. } = &*state {
+            status.wake.set();
+        }
+    }
 
     /// The calling worker above the game's own threads: it captures and
     /// plays 20 ms at a time, and a game that takes every core must not hold
@@ -312,6 +365,7 @@ mod platform {
             Lifecycle::Running(Session { status, worker, .. })
             | Lifecycle::Testing { status, worker } => {
                 status.stop.store(true, SeqCst);
+                status.wake.set();
                 let deadline = Instant::now() + Duration::from_secs(3);
                 while !worker.is_finished() && Instant::now() < deadline {
                     thread::sleep(Duration::from_millis(5));
@@ -332,14 +386,16 @@ mod platform {
         }
     }
 
-    /// The worker's WinMM devices as the microphone test finds them.
-    struct Winmm {
+    /// The worker's WinMM devices as the microphone test finds them: a
+    /// microphone it opens signals the worker's `signal`.
+    struct Winmm<'s> {
         playback: bool,
+        signal: &'s Signal,
     }
-    impl Devices for Winmm {
-        type Microphone = Input;
-        fn microphone(&mut self) -> Option<Input> {
-            Input::open(microphone_device()).ok()
+    impl<'s> Devices for Winmm<'s> {
+        type Microphone = Input<'s>;
+        fn microphone(&mut self) -> Option<Input<'s>> {
+            Input::open(microphone_device(), self.signal).ok()
         }
         fn playback(&self) -> bool {
             self.playback
@@ -347,8 +403,15 @@ mod platform {
     }
     /// A pass of the microphone test: what the game asked of it since the
     /// last, then what its microphone captured and what is due.
-    fn test_pass(test: &mut Test<Input>, status: &Status, now: u32, playback: bool, talking: bool) {
-        let mut devices = Winmm { playback };
+    fn test_pass<'s>(
+        test: &mut Test<Input<'s>>,
+        status: &Status,
+        signal: &'s Signal,
+        now: u32,
+        playback: bool,
+        talking: bool,
+    ) {
+        let mut devices = Winmm { playback, signal };
         // The door is not held while the test opens or closes a device.
         let asked = status.door().take();
         match asked {
@@ -364,21 +427,22 @@ mod platform {
     }
     /// The worker of a microphone test with no match (the lobby): the two
     /// devices and the test, no socket and nothing of the relay. It leaves
-    /// when the test is over, closing its devices on its own thread.
-    fn run_test(status: Arc<Status>) {
+    /// when the test is over, closing its devices on its own thread. Its
+    /// devices' buffers (`devices`) and the game's asks wake it.
+    fn run_test(status: Arc<Status>, devices: Signal) {
         raise_priority();
         let clock = Instant::now();
         let mut test = Test::Idle;
         let mut master = Master::new();
         // None: the press finds no playback device, and the button says so.
-        let mut output = Output::open().ok();
+        let mut output = Output::open(&devices).ok();
         while !status.stop.load(SeqCst) {
             let now = clock.elapsed().as_millis() as u32;
-            test_pass(&mut test, &status, now, output.is_some(), false);
+            test_pass(&mut test, &status, &devices, now, output.is_some(), false);
             if let Some(device) = &mut output {
-                let mut devices = Winmm { playback: true };
+                let mut test_devices = Winmm { playback: true, signal: &devices };
                 let play = || {
-                    let own = test.apply(Event::Play, now, &mut devices);
+                    let own = test.apply(Event::Play, now, &mut test_devices);
                     master.centred(&own.unwrap_or([0.; FRAME]))
                 };
                 if device.pump(play).is_err() {
@@ -391,13 +455,23 @@ mod platform {
                 thread::sleep(Duration::from_millis(100));
                 break;
             }
-            thread::sleep(Duration::from_millis(5));
+            windows::wait([&status.wake, &devices], Some(BUSY_MS));
         }
         status.test.store(Shown::Idle.word(), SeqCst);
     }
 
+    /// A match's worker. Between passes it waits: for the game's calls it
+    /// acts on at once (`status.wake`), a datagram, its devices' buffers
+    /// (`devices`: the playback's every 20 ms, and the microphone's while
+    /// it is open; while a speaker waits for its frames, the playback's
+    /// 5 ms clock in their place: [`WAITING_MS`]) and the next thing due on
+    /// its clock. The playback is fed
+    /// all along, silence too: paused while nothing played, its restart put
+    /// the next voice heard 20 ms later under Wine (voice-chat.md, "The
+    /// worker's waits").
     fn run(
-        socket: UdpSocket,
+        datagrams: Datagrams,
+        devices: Signal,
         session: u32,
         status: Arc<Status>,
         mut core: Core,
@@ -406,6 +480,7 @@ mod platform {
     ) {
         raise_priority();
         let clock = Instant::now();
+        let socket = &datagrams.socket;
         let mut sender = Sender::new(session, NEXT_UTTERANCE.load(SeqCst) as u16);
         let mut talk = TalkState::Idle;
         let mut input: Option<Input> = None;
@@ -483,18 +558,16 @@ mod platform {
             if let Some(line) = drops.line(now, core.stats().undecodable) {
                 say(&line);
             }
-            // Until WELCOME every 250 ms: the relay knows the seat's IP only
-            // once the match connection that sv_start begins is made.
-            let every = if status.slot.load(SeqCst) < 0 { 250 } else { 2_000 };
+            let every = hello_every(status.slot.load(SeqCst) >= 0);
             if CONTROL.hello.swap(false, SeqCst)
                 || last_hello.is_none_or(|last| now.wrapping_sub(last) >= every)
             {
-                send(&socket, &wire::hello(session, hears, muted));
+                send(socket, &wire::hello(session, hears, muted));
                 last_hello = Some(now);
             }
 
             if output.is_none() && output_retry.is_none_or(|last| now.wrapping_sub(last) >= 5_000) {
-                match Output::open() {
+                match Output::open(&devices) {
                     Ok(device) => output = Some(device),
                     Err(_) => {
                         output_retry = Some(now);
@@ -502,6 +575,8 @@ mod platform {
                     }
                 }
             }
+            // How each place is heard is read here, at the playback's pace;
+            // nothing wakes the worker for it (sv_hear, each frame of the game).
             let hearing = *CONTROL
                 .hearing
                 .lock()
@@ -510,9 +585,9 @@ mod platform {
             if let Some(device) = &mut output {
                 // The microphone test's playback under the voices: nothing
                 // of the test goes anywhere else from here.
-                let mut devices = Winmm { playback: true };
+                let mut test_devices = Winmm { playback: true, signal: &devices };
                 let mix = || {
-                    let own = test.apply(Event::Play, now, &mut devices);
+                    let own = test.apply(Event::Play, now, &mut test_devices);
                     core.mix_over(own.as_ref(), level, &hearing, now)
                 };
                 if device.pump(mix).is_err() {
@@ -540,21 +615,21 @@ mod platform {
             status.heard.store(core.talking(&hearing, now), SeqCst);
 
             let held = Channel::of_ptt(CONTROL.ptt.load(SeqCst));
-            test_pass(&mut test, &status, now, output.is_some(), held.is_some());
+            test_pass(&mut test, &status, &devices, now, output.is_some(), held.is_some());
             let action = talk.update(now, held, CONTROL.mic.load(SeqCst));
             if matches!(action, TalkAction::Start(_)) {
                 // Talking wins: the test ends, and its capture device is
                 // closed before the transmission opens its own.
                 let playback = output.is_some();
-                test.apply(Event::Talk, now, &mut Winmm { playback });
+                test.apply(Event::Talk, now, &mut Winmm { playback, signal: &devices });
             }
             match action {
-                TalkAction::Start(channel) => match Input::open(microphone_device()) {
+                TalkAction::Start(channel) => match Input::open(microphone_device(), &devices) {
                     Ok(device) => {
                         input = Some(device);
                         status.transmitting.store(true, SeqCst);
                         ending = None;
-                        send(&socket, &sender.start(now, channel));
+                        send(socket, &sender.start(now, channel));
                         NEXT_UTTERANCE.fetch_add(1, SeqCst);
                     }
                     Err(_) => {
@@ -565,10 +640,10 @@ mod platform {
                 TalkAction::Stop | TalkAction::Cap => {
                     status.transmitting.store(false, SeqCst);
                     if let Some(bytes) = sender.flush() {
-                        send(&socket, &bytes);
+                        send(socket, &bytes);
                     }
                     if let Some(bytes) = sender.end() {
-                        send(&socket, &bytes);
+                        send(socket, &bytes);
                         ending = Some((bytes, 2, now.wrapping_add(30)));
                     }
                     // Close on release: no buffered microphone samples from
@@ -583,16 +658,16 @@ mod platform {
                     if let Ok(frame) = encoder.encode(&pcm)
                         && let Some(bytes) = sender.frame(&frame)
                     {
-                        send(&socket, &bytes);
+                        send(socket, &bytes);
                     }
                 });
                 if result.is_err() {
                     status.transmitting.store(false, SeqCst);
                     if let Some(bytes) = sender.flush() {
-                        send(&socket, &bytes);
+                        send(socket, &bytes);
                     }
                     if let Some(bytes) = sender.end() {
-                        send(&socket, &bytes);
+                        send(socket, &bytes);
                     }
                     input = None;
                     talk = TalkState::WaitingForRelease;
@@ -602,7 +677,7 @@ mod platform {
             if let Some((bytes, remaining, due)) = &mut ending
                 && (now.wrapping_sub(*due) as i32) >= 0
             {
-                send(&socket, bytes);
+                send(socket, bytes);
                 *remaining -= 1;
                 *due = now.wrapping_add(30);
                 if *remaining == 0 {
@@ -610,13 +685,32 @@ mod platform {
                 }
             }
             status.test.store(test.shown(now).word(), SeqCst);
-            thread::sleep(Duration::from_millis(5));
+            // Busy while a device is open or the test is under way: their
+            // buffers come back every frame. And the clock: the next HELLO,
+            // an END's repeat, without an output device its retry and the
+            // mix's clock, and while a speaker waits for its frames the
+            // playback's (WAITING_MS) in place of its buffers' return.
+            let waiting = output.is_some() && core.waiting();
+            let due = [
+                last_hello.map(|last: u32| last.wrapping_add(every)),
+                ending.as_ref().map(|&(_, _, due)| due),
+                output_retry.filter(|_| output.is_none()).map(|last| last.wrapping_add(5_000)),
+                output.is_none().then_some(next_mix),
+                waiting.then(|| now.wrapping_add(WAITING_MS)),
+            ];
+            let busy = output.is_some() || input.is_some() || !test.is_idle();
+            let ms = wait_ms(now, due.into_iter().flatten(), busy);
+            if waiting {
+                windows::wait([&status.wake, &datagrams.signal], ms);
+            } else {
+                windows::wait([&status.wake, &datagrams.signal, &devices], ms);
+            }
         }
         if let Some(bytes) = sender.flush() {
-            send(&socket, &bytes);
+            send(socket, &bytes);
         }
         if let Some(bytes) = sender.end() {
-            send(&socket, &bytes);
+            send(socket, &bytes);
         }
         status.transmitting.store(false, SeqCst);
         // Devices, codec and socket are dropped on their owning worker.
@@ -683,6 +777,9 @@ mod platform {
         if socket.connect(address).is_err() || socket.set_nonblocking(true).is_err() {
             return 5;
         }
+        let Some(datagrams) = Datagrams::new(socket) else {
+            return 5;
+        };
         let Ok(core) = Core::new() else {
             return 6;
         };
@@ -695,12 +792,14 @@ mod platform {
         if !pin() {
             return 7;
         }
-        let status = Arc::new(Status::new(None));
+        let (Some(status), Some(devices)) = (Status::new(None), Signal::new()) else {
+            return 7;
+        };
+        let status = Arc::new(status);
         let worker_status = Arc::clone(&status);
-        let Ok(worker) = thread::Builder::new()
-            .name("skhid-voice".into())
-            .spawn(move || run(socket, session, worker_status, core, encoder, preprocessor))
-        else {
+        let Ok(worker) = thread::Builder::new().name("skhid-voice".into()).spawn(move || {
+            run(datagrams, devices, session, worker_status, core, encoder, preprocessor)
+        }) else {
             return 7;
         };
         *state = Lifecycle::Running(Session {
@@ -720,15 +819,24 @@ mod platform {
     /// channel's word.
     #[unsafe(no_mangle)]
     pub extern "C" fn sv_ptt(held: i32) {
-        CONTROL.ptt.store(held, SeqCst);
+        if CONTROL.ptt.swap(held, SeqCst) != held {
+            wake();
+        }
     }
+    /// The "Voice chat" volume (0..1; 0 hears nothing) and "Use microphone".
+    /// The worker is woken when either switch changes; the volume itself is
+    /// read as it mixes.
     #[unsafe(no_mangle)]
     pub extern "C" fn sv_settings(volume: f32, mic_on: i32) {
         let level = unit(volume);
         let previous = f32::from_bits(CONTROL.volume.swap(level.to_bits(), SeqCst));
-        CONTROL.mic.store(mic_on != 0, SeqCst);
-        if (previous > 0.0) != (level > 0.0) {
+        let mic = CONTROL.mic.swap(mic_on != 0, SeqCst) != (mic_on != 0);
+        let hears = (previous > 0.0) != (level > 0.0);
+        if hears {
             CONTROL.hello.store(true, SeqCst);
+        }
+        if hears || mic {
+            wake();
         }
     }
     /// How the slot is heard from now on (`voice_abi::Hear`): its 10 m
@@ -749,6 +857,7 @@ mod platform {
     pub extern "C" fn sv_mute(mask: u32) {
         if CONTROL.muted.swap(mask, SeqCst) != mask {
             CONTROL.hello.store(true, SeqCst);
+            wake();
         }
     }
     // Both sides compile against the same signature table; changing an export
@@ -873,7 +982,7 @@ mod platform {
         let mut state = SESSION.lock().unwrap_or_else(|error| error.into_inner());
         let taken = match &*state {
             Lifecycle::Running(Session { status, .. }) | Lifecycle::Testing { status, .. } => {
-                status.door().ask(ask)
+                status.ask(ask)
             }
             Lifecycle::Stopped => false,
             Lifecycle::Broken => return,
@@ -884,11 +993,15 @@ mod platform {
         // No worker, or one that has left as its test was over (it closes
         // its devices by itself; its handle goes here): a new one, which
         // finds the press at its first pass.
-        let status = Arc::new(Status::new(Some(ask)));
+        let (Some(status), Some(devices)) = (Status::new(Some(ask)), Signal::new()) else {
+            *state = Lifecycle::Stopped;
+            return;
+        };
+        let status = Arc::new(status);
         let worker_status = Arc::clone(&status);
         *state = match thread::Builder::new()
             .name("skhid-voice-test".into())
-            .spawn(move || run_test(worker_status))
+            .spawn(move || run_test(worker_status, devices))
         {
             Ok(worker) => Lifecycle::Testing { status, worker },
             Err(_) => Lifecycle::Stopped,
@@ -901,7 +1014,7 @@ mod platform {
         if let Lifecycle::Running(Session { status, .. }) | Lifecycle::Testing { status, .. } =
             &*state
         {
-            status.door().ask(Ask::Stop);
+            status.ask(Ask::Stop);
         }
     }
     /// What the test does now, as its button shows it ([`Shown::word`]).
@@ -975,5 +1088,242 @@ mod tests {
         assert_eq!(state.update(u32::MAX - 5, RADIO, true), START);
         assert_eq!(state.update(29_993, RADIO, true), TalkAction::None);
         assert_eq!(state.update(29_994, RADIO, true), TalkAction::Cap);
+    }
+
+    use crate::{Core, Encoder, FRAME, Hearing, Stereo, tests::voiced, wire::Message};
+    use std::collections::VecDeque;
+
+    #[test]
+    fn the_wait_is_until_the_first_thing_due() {
+        // Nothing busy: the next HELLO, wherever the clock is (also across
+        // its wrap).
+        assert_eq!(wait_ms(1_000, [3_000], false), Some(2_000));
+        assert_eq!(wait_ms(u32::MAX - 100, [1_899], false), Some(2_000));
+        assert_eq!(wait_ms(1_000, [3_000, 1_030], false), Some(30));
+        // Something past due: at once.
+        assert_eq!(wait_ms(1_000, [3_000, 990], false), Some(0));
+        // Busy: a frame and a half at most, sooner when something is due.
+        assert_eq!(wait_ms(1_000, [3_000], true), Some(BUSY_MS));
+        assert_eq!(wait_ms(1_000, [1_010], true), Some(10));
+        // Nothing at all (the microphone test's own worker is always busy).
+        assert_eq!(wait_ms(1_000, [], false), None);
+        assert_eq!(hello_every(false), 250);
+        assert_eq!(hello_every(true), 2_000);
+    }
+
+    /// What a scripted match brings the worker, each at its time: the
+    /// relay's datagrams (its answer to each HELLO apart) and the game's calls.
+    #[derive(Clone)]
+    enum Scripted {
+        Datagram(Message),
+        Key(Option<Channel>),
+        Stop,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Woke {
+        Start,
+        /// A call of the game (`status.wake`).
+        Game,
+        /// A datagram (the socket's signal).
+        Datagram,
+        /// A buffer of the playback (or the microphone) back.
+        Device,
+        /// The wait's limit.
+        Clock,
+    }
+    #[derive(Default)]
+    struct Paced {
+        passes: Vec<(u32, Woke)>,
+        hellos: Vec<u32>,
+        /// When a speaker came into the talking list.
+        heard: Vec<u32>,
+        /// When a push-to-talk's microphone was opened.
+        talked: Vec<u32>,
+        /// Each frame of the mix given to the playback, by the time its
+        /// buffer came back.
+        given: Vec<(u32, Stereo)>,
+    }
+    /// The match worker's passes over `script` until `end` (or its stop),
+    /// paced as `platform::run` paces them, with made-up signals and devices:
+    /// it wakes at once for a datagram or a call of the game (the socket's
+    /// and `status.wake`), for the playback's buffers every 20 ms (it is fed
+    /// all along; the microphone's, while it is open, here on the same
+    /// grid) but while a speaker waits for its frames, and when [`wait_ms`]
+    /// says. The relay answers each HELLO 15 ms
+    /// later. What stands in for Windows here is the signals: that a datagram
+    /// or a call does set them is the DLL's, run under Wine (voice-chat.md,
+    /// "The worker's waits").
+    fn paced(script: Vec<(u32, Scripted)>, end: u32) -> Paced {
+        let mut script = VecDeque::from(script);
+        let mut answers = VecDeque::new();
+        let mut core = Core::new().unwrap();
+        let (mut talk, mut held) = (TalkState::Idle, None);
+        // An END's two repeats: how many are left, and when the next is due.
+        let mut ending: Option<(u8, u32)> = None;
+        let (mut welcomed, mut last_hello) = (false, None::<u32>);
+        let mut talking = 0;
+        let mut paced = Paced::default();
+        let (mut before, mut now, mut woke) = (0, 0, Woke::Start);
+        while now < end {
+            paced.passes.push((now, woke));
+            while answers.front().is_some_and(|&at| at <= now) {
+                answers.pop_front();
+                welcomed = true;
+            }
+            while let Some(&(at, _)) = script.front()
+                && at <= now
+            {
+                match script.pop_front().unwrap().1 {
+                    Scripted::Datagram(message) => core.receive(&message, at),
+                    Scripted::Key(key) => held = key,
+                    Scripted::Stop => return paced,
+                }
+            }
+            let every = hello_every(welcomed);
+            if last_hello.is_none_or(|last| now - last >= every) {
+                paced.hellos.push(now);
+                last_hello = Some(now);
+                answers.push_back(now + 15);
+            }
+            for slot in before / 20..now / 20 {
+                paced.given.push(((slot + 1) * 20, core.mix(1., &Hearing::UNITY, now)));
+            }
+            let heard = core.talking(&Hearing::UNITY, now);
+            if heard != 0 && talking == 0 {
+                paced.heard.push(now);
+            }
+            talking = heard;
+            match talk.update(now, held, true) {
+                TalkAction::Start(_) => paced.talked.push(now),
+                TalkAction::Stop | TalkAction::Cap => ending = Some((2, now + 30)),
+                TalkAction::None => (),
+            }
+            if let Some((left, due)) = ending
+                && due <= now
+            {
+                ending = (left > 1).then_some((left - 1, now + 30));
+            }
+            let waiting = core.waiting();
+            let due = [
+                Some(last_hello.unwrap() + every),
+                ending.map(|(_, due)| due),
+                waiting.then_some(now + WAITING_MS),
+            ];
+            let ms = wait_ms(now, due.into_iter().flatten(), true);
+            let next = [
+                ms.map(|ms| (now + ms, Woke::Clock)),
+                (!waiting).then_some(((now / 20 + 1) * 20, Woke::Device)),
+                answers.front().map(|&at| (at, Woke::Datagram)),
+                script.front().map(|(at, scripted)| {
+                    (*at, if matches!(scripted, Scripted::Datagram(_)) { Woke::Datagram } else { Woke::Game })
+                }),
+            ];
+            // The first; of two at once, the signal's.
+            (before, (now, woke)) = (now, next.into_iter().flatten().min_by_key(|&(at, woke)| (at, woke == Woke::Clock)).unwrap());
+        }
+        paced
+    }
+
+    #[test]
+    fn an_idle_minute_wakes_the_worker_at_the_playbacks_pace() {
+        let paced = paced(Vec::new(), 60_000);
+        // A HELLO every 2 s once the relay has answered (every 250 ms
+        // before), in a pass of the playback's buffers.
+        assert_eq!(paced.hellos, (0..30).map(|n| n * 2_000).collect::<Vec<_>>());
+        // The playback's 50 buffers a second and the relay's 30 answers:
+        // 3 030 passes, where a pass every 5 ms was 12 000. The limit of the
+        // wait never comes first.
+        assert_eq!(paced.passes.len(), 3_030);
+        assert!(paced.passes.iter().all(|&(at, woke)| match woke {
+            Woke::Start => at == 0,
+            Woke::Device => at % 20 == 0,
+            Woke::Datagram => at % 2_000 == 15,
+            Woke::Game | Woke::Clock => false,
+        }));
+    }
+
+    #[test]
+    fn a_datagram_a_key_and_the_stop_are_taken_in_the_pass_they_wake() {
+        let start = Message::RelayStart { slot: 4, utt: 1, channel: Channel::Radio, ms: 0 };
+        let script = vec![
+            (10_007, Scripted::Datagram(start)),
+            (20_103, Scripted::Key(Some(Channel::Near))),
+            (20_603, Scripted::Key(None)),
+            (30_011, Scripted::Stop),
+        ];
+        let paced = paced(script, 60_000);
+        let woke = |at| paced.passes.iter().find(|&&(pass, _)| pass == at).map(|&(_, woke)| woke);
+        // A speaker's START: a pass at once, which lists it as talking.
+        assert_eq!((woke(10_007), paced.heard.as_slice()), (Some(Woke::Datagram), &[10_007][..]));
+        // The key: a pass at once, which opens the microphone; it is let go
+        // in the pass of its release.
+        assert_eq!((woke(20_103), paced.talked.as_slice()), (Some(Woke::Game), &[20_103][..]));
+        assert_eq!(woke(20_603), Some(Woke::Game));
+        // The clock wakes it while the START waits for its frames (the 1 s
+        // until it times out, every 5 ms), and for the END's two repeats.
+        let clock: Vec<_> = paced.passes.iter().filter(|&&(_, woke)| woke == Woke::Clock).map(|&(at, _)| at).collect();
+        assert!(clock.iter().all(|&at| (10_007..11_030).contains(&at) || at == 20_633 || at == 20_663), "{clock:?}");
+        assert_eq!(clock.iter().filter(|&&at| at > 11_030).count(), 2);
+        assert!(clock.iter().filter(|&&at| at < 11_030).count() > 190);
+        // The stop: its pass is the last.
+        assert_eq!(paced.passes.last(), Some(&(30_011, Woke::Game)));
+    }
+
+    /// The same datagrams in the loop of before: a pass every 5 ms from
+    /// `phase`, each taking the datagrams come by then and giving the
+    /// playback's buffers back since the last pass a frame each.
+    fn polled(script: &[(u32, Scripted)], end: u32, phase: u32) -> Vec<(u32, Stereo)> {
+        let mut core = Core::new().unwrap();
+        let mut given = Vec::new();
+        let mut items = script.iter().peekable();
+        let mut before = 0;
+        for now in (phase..end).step_by(5) {
+            while let Some((_, scripted)) = items.next_if(|&&(at, _)| at <= now) {
+                if let Scripted::Datagram(message) = scripted {
+                    core.receive(message, now);
+                }
+            }
+            for slot in before / 20..now / 20 {
+                given.push(((slot + 1) * 20, core.mix(1., &Hearing::UNITY, now)));
+            }
+            before = now;
+        }
+        given
+    }
+    fn first_sound(given: &[(u32, Stereo)]) -> u32 {
+        given.iter().find(|&&(_, frame)| frame != [[0; 2]; FRAME]).unwrap().0
+    }
+
+    #[test]
+    fn an_utterance_is_heard_from_no_later_a_buffer_than_before() {
+        let mut encoder = Encoder::new().unwrap();
+        let frames: Vec<_> = (0..20).map(|n| encoder.encode(&voiced(n, 8000., 8)).unwrap()).collect();
+        let audio = |seq: u16| {
+            let frames = frames[usize::from(seq) * 2..usize::from(seq) * 2 + 2].to_vec();
+            Scripted::Datagram(Message::RelayAudio { slot: 3, utt: 1, channel: Channel::Near, seq, frames })
+        };
+        // Its second AUDIO (the one that lets it play) at each ms of a
+        // buffer's 20. Neither loop's 5 ms is in step with the buffers: the
+        // one of before runs from wherever it is (`phase`), ours from the
+        // START (`offset`). Over the five of each, the first sound is in the
+        // same buffers or earlier ones: ours also takes the buffers back at
+        // the datagram's own pass. (Taken at each buffer's return instead,
+        // one that came a few ms after it was passed by: 4 ms later on
+        // average under Wine.)
+        for late in 0..20 {
+            let mut ours = 0;
+            let mut before = 0;
+            for shift in 0..5 {
+                let start = Message::RelayStart { slot: 3, utt: 1, channel: Channel::Near, ms: 0 };
+                let mut script = vec![(1_000 + shift, Scripted::Datagram(start)), (1_000 + shift, audio(0))];
+                script.extend((1..10).map(|seq| (1_020 + late + 40 * (u32::from(seq) - 1), audio(seq))));
+                let first = first_sound(&paced(script.clone(), 2_000).given);
+                // At most the buffer after the one it came in.
+                assert!(first <= 1_040, "{late}: {first}");
+                ours += first;
+                before += first_sound(&polled(&script, 2_000, shift));
+            }
+            assert!(ours <= before, "second AUDIO {late} ms after a buffer: {ours} against {before}");
+        }
     }
 }
