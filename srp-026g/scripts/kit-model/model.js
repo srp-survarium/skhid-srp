@@ -52,6 +52,8 @@ for (const r of rows('sets.tsv').slice(1)) {
 }
 
 // A kit: pieces by slot, a set bonus if the pieces are one whole set, optional best rolls.
+// Isolation a rank of Resistance adds: 0.05 in the game today, 0.03 in the design (KIT_MODEL_RESISTANCE).
+const RESISTANCE = +(process.env.KIT_MODEL_RESISTANCE || 0.05);
 const BASE = { pocket_slots: 1, pocket_slot_size: 1, ammo_bags: 3, artefact_slots: 0 };
 function kit(keys, bonus = {}, gold = false) {
   const k = { kg: 0, oxygen: 0, zone: { chest: 0, back: 0, arms: 0, legs: 0, head: 0, hands: 0, feet: 0 }, iso: {}, m: { ...BASE } };
@@ -63,7 +65,7 @@ function kit(keys, bonus = {}, gold = false) {
     if (gold) { // the three strongest rolls of the kinds that change a fight
       const pick = ['armor', 'isolation', 'back_armor', ...p.rolls.filter(x => !['armor', 'isolation', 'back_armor'].includes(x))].filter(x => p.rolls.includes(x)).slice(0, 3);
       for (const kind of pick) { const best = rolls[kind].reduce((x, y) => Math.abs(y) > Math.abs(x) ? y : x);
-        if (kind === 'armor') a += best; else if (kind === 'isolation') iso += best * p.iso; else if (kind === 'back_armor') back += best; else add(kind, best); }
+        if (kind === 'armor') a += best; else if (kind === 'isolation') iso += best; else if (kind === 'back_armor') back += best; else add(kind, best); }
     }
     if (p.slot === 'torso') { k.zone.chest = a; k.zone.back += back + (a - p.armor); k.zone.arms = p.arms + (a - p.armor); k.iso.body = iso; }
     if (p.slot === 'back') k.zone.back += (gold && p.rolls.includes('back_armor')) ? back : 0;
@@ -76,8 +78,8 @@ function kit(keys, bonus = {}, gold = false) {
   for (const [kind, v] of Object.entries(bonus)) add(kind, v);
   const parts = ['body', 'legs', 'head', 'hands', 'feet'].map(x => k.iso[x] || 0);
   k.isoMean = mean(parts); k.isoMin = Math.min(...parts);
-  // Anomaly damage taken, averaged over the five covered parts, with r ranks of Resistance (+0.05 each).
-  k.anomaly = r => mean(parts.map(x => 1 - Math.min(1, x + 0.05 * r)));
+  // Anomaly damage taken, averaged over the five covered parts, with r ranks of Resistance.
+  k.anomaly = r => mean(parts.map(x => 1 - Math.min(1, x + RESISTANCE * r)));
   k.units = k.m.pocket_slots * k.m.pocket_slot_size;
   return k;
 }
