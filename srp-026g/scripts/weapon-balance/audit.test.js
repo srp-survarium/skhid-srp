@@ -475,3 +475,19 @@ test('Lasers move the camera at most 0.6 as far as a Normal gun of their class a
     assert.ok(share <= .6, key);
   }
 });
+
+// Wild: side kicks of either direction, several times a Normal gun's, still on a torso at 10 m from the hip.
+test('Wild guns kick sideways at random, four times as wide as a Normal gun, and keep 10 rounds on a torso at 10 m', t => {
+  const sides = (w, firing) => SEEDS.map(seed => shotCamera(recoilModel(w), 10, seed, firing).map(p => sideDegrees(p[1])));
+  const rms = paths => Math.sqrt(meanOf(paths.map(p => p[9] ** 2)));
+  const torso = Math.atan(.2 / 10) * 180 / Math.PI;
+  for (const key of Object.keys(CHARACTERS.Wild)) {
+    const wild = sides(stats[key], {}), normal = sides(normalOf('Wild', key), {});
+    const left = wild.filter(p => p[9] < 0).length / wild.length;
+    const hip = meanOf(sides(stats[key], {aim:'hip'}).map(p => p.filter(h => Math.abs(h) <= torso).length / 10));
+    t.diagnostic(`${key}: side ${rms(wild).toFixed(2)}° after 10 shots against ${rms(normal).toFixed(2)}°, ${Math.round(100 * left)}% to the left, ${Math.round(100 * hip)}% of 10 hip rounds inside 0.4 m at 10 m`);
+    assert.ok(left >= .35 && left <= .65, key);
+    assert.ok(rms(wild) >= 4 * rms(normal), key);
+    assert.ok(hip >= .95, key);
+  }
+});
