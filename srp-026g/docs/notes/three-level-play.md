@@ -173,8 +173,8 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
   container become crouch speed +8% (Animal skin) and sprint cost -6% (OZK-UV).
 - The protective suits (Chemical protection, OZK-UV, and OZK-18KB at level 3) are one line: even
   armour and isolation, nothing outstanding, good pockets, and nothing to do with artefacts.
-- Artefacts belong to no one faction. Each level has a pure artefact set (Hunter, Explorer,
-  Pilgrim) and artefact mixes from the others: the Scavengers' Quilted jacket at level 1, the Black
+- The Fringe is the faction most on artefacts: each level's pure artefact set is theirs (Hunter,
+  Explorer, Pilgrim). The others have a bit of it without being built around it: the Scavengers' Quilted jacket at level 1, the Black
   Market's Watchman at level 2, the Black Market's Omicron, Keeper and both exoskeletons at level 3.
 - Pockets fall on two sets only, by one unit of depth each: Novice (3 x 3 to 3 x 2) and Chemical
   protection (2 x 2 to 2 x 1). Every other set keeps what it has.
