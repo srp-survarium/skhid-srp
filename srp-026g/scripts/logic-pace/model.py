@@ -1,5 +1,6 @@
-"""The logic thread's tick started just in time (patch 349 with its setting off;
-docs/notes/low-latency.md, "Just in time"), against the stock wait: a timing model.
+"""The logic thread's tick started just in time (patch 349 with its setting off and
+SKHID_LOGIC_JUST_IN_TIME=on; docs/notes/low-latency.md, "Just in time"), against the stock wait: a
+timing model.
 
 The recurrence, read from engine_world::logic (0x1A390):
 - the logic may start tick f+1 once it has ended tick f and the render has ended frame f-1 (the lead

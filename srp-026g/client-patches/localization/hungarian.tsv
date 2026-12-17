@@ -4545,6 +4545,10 @@ st_srp_mouse_lock_option	Függőleges érzékenység rögzítése
 st_srp_mouse_vertical_option	Függőleges érzékenység
 st_srp_muzzle_slot	Csőszájeszköz
 st_srp_no_muzzle_flash	Nincs torkolattűz
+st_srp_occlusion	Kitakart tárgyak
+st_srp_occlusion_accurate	Pontos
+st_srp_occlusion_fast	Gyors
+st_srp_occlusion_hint	Nem rajzolja ki, amit falak takarnak.\n+ Gyors: kicsit magasabb FPS mozgás közben\n- Gyors: ami a sarok mögött van, néhány képkockával később jelenhet meg
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Csak botmeccsek és privát szobák érhetők el.
 st_srp_optics	Távcsövek

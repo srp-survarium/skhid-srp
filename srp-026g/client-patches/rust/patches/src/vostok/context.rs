@@ -1,8 +1,8 @@
 //! A `lohook`'s context: the machine where a mid-code detour sits, and what
 //! it does next ([`Flow`]). The generated NASM entry (rust_patches.md) saves
-//! every register, the flags and the FPU/SSE state (`fxsave`), fills a
-//! [`Frame`], calls the handler, applies what it wrote and takes its
-//! [`Flow`]. A handler names a general register by [`Reg`], reads a stack
+//! every register, the flags and the floating-point state a handler can
+//! change (hooks_026g.py, `MACHINE_AREA`), fills a [`Frame`], calls the
+//! handler, applies what it wrote and takes its [`Flow`]. A handler names a general register by [`Reg`], reads a stack
 //! dword or a typed frame local, sets the flags for a following `jcc`, and
 //! writes an XMM register as the overwritten instructions' result.
 //!
@@ -27,14 +27,15 @@ pub enum Flag {
 }
 
 /// The two pointers the generated `lohook` entry hands its shim: the
-/// registers it saved (`pushfd`/`pushad`, as [`Regs`]) and its 512-byte
-/// `fxsave` area (the FPU/SSE state; xmm0 at offset 160, 16 bytes each). The
-/// entry reloads both (`fxrstor`, `popad`/`popfd`), so what the handler
-/// writes through [`Context`] is what the game's code after the detour gets.
+/// registers it saved (`pushfd`/`pushad`, as [`Regs`]) and xmm0..7 as it
+/// saved them (16 bytes each, in its light save's area or its `fxsave`
+/// area). The entry loads both back (`popad`/`popfd` and its restore), so
+/// what the handler writes through [`Context`] is what the game's code after
+/// the detour gets.
 #[repr(C)]
 pub struct Frame {
     pub regs: *mut Regs,
-    pub fxsave: *mut u8,
+    pub xmm: *mut u8,
 }
 
 impl Frame {
@@ -50,8 +51,6 @@ impl Frame {
     }
 }
 
-const XMM0: usize = 160;        // xmm0's offset in the fxsave area; 16 bytes each
-
 /// The machine at a `lohook`, borrowing the hook's [`Thread`].
 pub struct Context<'t> {
     frame: &'t mut Frame,
@@ -61,7 +60,7 @@ pub struct Context<'t> {
 impl<'t> Context<'t> {
     /// # Safety
     /// Called by a generated `lohook` shim: `frame`'s pointers are its
-    /// entry's saved registers and fxsave area, on the game's thread.
+    /// entry's saved registers and xmm0..7, on the game's thread.
     pub unsafe fn new(frame: &'t mut Frame) -> Context<'t> {
         // SAFETY: the shim's contract is this function's.
         Context { frame, thread: unsafe { Thread::new() } }
@@ -134,12 +133,12 @@ impl<'t> Context<'t> {
 
     fn xmm(&self, index: usize) -> *mut u8 {
         assert!(index < 8, "xmm0..7");
-        // SAFETY: new's contract: `fxsave` is the entry's 512-byte area.
-        unsafe { self.frame.fxsave.add(XMM0 + 16 * index) }
+        // SAFETY: new's contract: `xmm` is the entry's eight saved registers.
+        unsafe { self.frame.xmm.add(16 * index) }
     }
 
     pub fn xmm_f32(&self, index: usize) -> f32 {
-        // SAFETY: the fxsave area holds 16 bytes per xmm register.
+        // SAFETY: the saved area holds 16 bytes per xmm register.
         unsafe { self.xmm(index).cast::<f32>().read_unaligned() }
     }
 
@@ -211,9 +210,9 @@ mod tests {
     #[test]
     fn registers_flags_and_xmm() {
         let mut regs = Regs { edi: 0, esi: 0, ebp: 0, esp: 0, ebx: 0, edx: 0, ecx: 0, eax: 0, eflags: 0 };
-        let mut fxsave = [0u8; 512];
-        let mut frame = Frame { regs: &mut regs, fxsave: fxsave.as_mut_ptr() };
-        // SAFETY: the test owns the registers and the fxsave area, and stands
+        let mut xmm = [0u8; 128];
+        let mut frame = Frame { regs: &mut regs, xmm: xmm.as_mut_ptr() };
+        // SAFETY: the test owns the registers and the xmm area, and stands
         // in for the thread.
         let mut ctx = unsafe { Context::new(&mut frame) };
         ctx.set_reg(Reg::Eax, 0x1234_56FF);
@@ -226,7 +225,7 @@ mod tests {
         ctx.set_xmm_f32(3, 1.5);
         assert_eq!(ctx.xmm_f32(3), 1.5);
         assert_eq!(regs.eax, 0x1234_5601);
-        // xmm3 lives at fxsave + 160 + 48
-        assert_eq!(f32::from_le_bytes(fxsave[208..212].try_into().unwrap()), 1.5);
+        // xmm3 lives at xmm + 48
+        assert_eq!(f32::from_le_bytes(xmm[48..52].try_into().unwrap()), 1.5);
     }
 }

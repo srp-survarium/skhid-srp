@@ -574,16 +574,19 @@ impl Game {
     }
 
     /// The match has its world, and every game it could take a new one
-    /// from had its last judged upload refused: a joiner would get none
-    /// (`Closed::NoWorld`) until one passes.
+    /// from had its last judged upload refused, or is waited for by no
+    /// newcomer (`late_join::InstallWait::Never`: it would not install the
+    /// joiner's place): a joiner would get none (`Closed::NoWorld`) until
+    /// one passes, or another game comes.
     pub(super) fn no_world_to_give(&self) -> bool {
         let sources = self.possible_sources(usize::MAX);
         self.snapshot.is_some()
             && !sources.is_empty()
             && sources.iter().all(|&source| {
-                self.peers[source]
-                    .as_ref()
-                    .is_some_and(|peer| !peer.upload_standing.passing())
+                self.install_waits[source] == late_join::InstallWait::Never
+                    || self.peers[source]
+                        .as_ref()
+                        .is_some_and(|peer| !peer.upload_standing.passing())
             })
     }
 }

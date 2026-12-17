@@ -4545,6 +4545,10 @@ st_srp_mouse_lock_option	Зафіксаваць вертыкальную адч�
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада
 st_srp_no_muzzle_flash	Без успышкі
+st_srp_occlusion	Адсячэнне схаванага
+st_srp_occlusion_accurate	Дакладнае
+st_srp_occlusion_fast	Хуткае
+st_srp_occlusion_hint	Не малюе тое, што схавана за сценамі.\n+ Хуткае: крыху вышэйшая частата кадраў у руху\n- Хуткае: тое, што за вуглом, можа з’явіцца на некалькі кадраў пазней
 st_srp_offline_badge	АФЛАЙН
 st_srp_offline_note	Даступныя толькі матчы з ботамі і прыватныя пакоі.
 st_srp_optics	Оптыка

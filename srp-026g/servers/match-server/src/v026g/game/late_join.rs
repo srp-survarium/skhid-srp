@@ -34,9 +34,9 @@ const JOINER_ABSENT: Duration = Duration::from_secs(20);
 /// after it was asked to, and after the newcomer's own game loaded and
 /// began to wait, is let go (it comes again with the whole roster), not the
 /// newcomer: live, 2026-10-19, one game kept a newcomer waiting until it
-/// timed out, and then the match took nobody. Only an outlier: another game
-/// of the match has the place, and the slow ones are fewer than half of the
-/// match's games (`drop_slow_games`). Games a few seconds apart are usual
+/// timed out, and then the match took nobody. Only an outlier, or a game
+/// that kept a newcomer out before ([`InstallWait`], `drop_slow_games`).
+/// Games a few seconds apart are usual
 /// (`games_that_install_a_place_seconds_apart_…`).
 const INSTALL_GRACE: Duration = Duration::from_secs(15);
 /// A game still loading (from its connection on) is waited for this long at
@@ -62,6 +62,60 @@ pub(super) enum LoadWait {
     /// Let go once for loading behind (`loaded_behind`): waited for from
     /// then on.
     Always,
+}
+
+/// By place: whether a newcomer waits for its game to install the
+/// newcomer's place ([`INSTALL_GRACE`], `drop_slow_games`). A place that
+/// cannot be installed fails on every game, a game that cannot install
+/// fails for every place: one failure in a match of one or two games, or
+/// with half of its games or more as slow, does not tell them apart; the
+/// same game failing a second newcomer does. Whether a game does it on
+/// purpose or is broken makes no difference to the newcomer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum InstallWait {
+    /// It kept no newcomer past the grace: waited for that long, and let go
+    /// past it only as an outlier.
+    Grace,
+    /// It kept the newcomer of `place` past the grace and was not let go for
+    /// it (no other game had the place, or half of the games or more were as
+    /// slow: the place may be the trouble). Another newcomer gets the grace.
+    Kept { place: usize },
+    /// It was let go as an outlier, or kept a second newcomer past the
+    /// grace: it is the common factor. No newcomer waits for it: lacking a
+    /// waiting newcomer's place that another game has, it is let go (it
+    /// comes again with the whole roster). The match's world is in its
+    /// games alone, so with no other game to give a joiner one the match
+    /// takes none (`no_world_to_give`).
+    Never,
+}
+
+/// A waiting newcomer's place a game lacks, as `drop_slow_games` sees it.
+struct Lacks {
+    place: usize,
+    /// [`INSTALL_GRACE`] is over since both its proposal and the
+    /// newcomer's wait began.
+    overdue: bool,
+    /// Another game has the place: without this one, the newcomer still has
+    /// a world to take.
+    elsewhere: bool,
+    /// The games overdue for a place another has are fewer than half of the
+    /// match's.
+    few_slow: bool,
+}
+
+impl InstallWait {
+    /// Its wait once it lacks a waiting newcomer's place, and whether it is
+    /// let go for it.
+    fn next(self, lacks: &Lacks) -> (Self, bool) {
+        let wait = match (self, lacks.overdue) {
+            (Self::Grace, true) => Self::Kept { place: lacks.place },
+            (Self::Kept { place }, true) if place != lacks.place => Self::Never,
+            (wait, _) => wait,
+        };
+        let let_go =
+            lacks.elsewhere && (wait == Self::Never || (lacks.overdue && lacks.few_slow));
+        (if let_go { Self::Never } else { wait }, let_go)
+    }
 }
 
 pub(super) struct LoadingProfile {
@@ -333,6 +387,7 @@ impl Game {
             self.best_streaks.push(0);
             self.kit_changes.push(0);
             self.load_waits.push(LoadWait::First);
+            self.install_waits.push(InstallWait::Grace);
             self.push_driven_place(formed.places[place].team);
             self.admissions.push(Some(Admission::new(now)));
         }
@@ -380,8 +435,9 @@ impl Game {
             return Some(Closed::Full);
         }
         // Every game a joiner could take its world from had its last world
-        // refused: it would wait for one in vain (`refused_worlds`), until
-        // a game's upload passes again.
+        // refused (`refused_worlds`), until a game's upload passes again, or
+        // would not install its place (`InstallWait::Never`): it would wait
+        // for one in vain.
         if self.no_world_to_give() {
             return Some(Closed::NoWorld);
         }
@@ -861,11 +917,13 @@ impl Game {
     /// behind. A game of the match that has not installed a place whose
     /// newcomer's game has loaded and waits, [`INSTALL_GRACE`] after both
     /// its proposal and that wait began, is let go (it comes again with the
-    /// whole roster) — but only an outlier: another game of the match has
-    /// installed that place, and the slow ones are fewer than half of the
-    /// match's games. When none has it, or most are slow, the place is the
-    /// trouble: nobody is let go, and the newcomer runs out by its own time.
-    /// A place whose game is away waits for nobody ([`JOINER_ABSENT`]).
+    /// whole roster) as an outlier: another game of the match has installed
+    /// that place, and the slow ones are fewer than half of the match's
+    /// games. When none has it, or half or more are slow, the place may be
+    /// the trouble: nobody is let go for it, and the newcomer runs out by
+    /// its own time. A game that keeps a second newcomer past the grace, or
+    /// was let go as an outlier, is waited for no more ([`InstallWait`]). A
+    /// place whose game is away waits for nobody ([`JOINER_ABSENT`]).
     fn drop_slow_games(&mut self, count: usize, now: Instant) {
         let first = self.formed.initial_players;
         let coming: Vec<usize> = (first..count).filter(|&place| self.coming(place)).collect();
@@ -927,7 +985,7 @@ impl Game {
                         .is_some_and(|p| p.stage != Stage::Gone && p.resources_loaded)
             })
             .collect();
-        let mut slow = Vec::new();
+        let mut lacking = Vec::new();
         for &index in &games {
             let peer = self.peers[index].as_ref().unwrap();
             // The first waiting place it does not have yet (an earlier one
@@ -941,41 +999,69 @@ impl Game {
             let Some(asked) = peer.preparing.as_ref().map(|p| p.since) else {
                 continue;
             };
-            let has_it = games.iter().any(|&other| {
+            let elsewhere = games.iter().any(|&other| {
                 other != index
                     && self.peers[other]
                         .as_ref()
                         .is_some_and(|p| p.installed_roster > place)
             });
-            if has_it && now.saturating_duration_since(asked.max(since)) >= INSTALL_GRACE {
-                slow.push((index, place));
+            let overdue = now.saturating_duration_since(asked.max(since)) >= INSTALL_GRACE;
+            lacking.push((index, place, overdue, elsewhere));
+        }
+        let slow = lacking
+            .iter()
+            .filter(|&&(_, _, overdue, elsewhere)| overdue && elsewhere)
+            .count();
+        let few_slow = slow * 2 < games.len();
+        for (index, place, overdue, elsewhere) in lacking {
+            let lacks = Lacks {
+                place,
+                overdue,
+                elsewhere,
+                few_slow,
+            };
+            let wait = self.install_waits[index];
+            let (next, let_go) = wait.next(&lacks);
+            self.install_waits[index] = next;
+            let (id, grace) = (self.id, INSTALL_GRACE.as_secs());
+            if let_go {
+                log::warn!(
+                    "Match {id:#x}: player {index} has not installed new place {place}{}; it is \
+                     let go, to come again with the whole roster, and newcomers wait for it no \
+                     more",
+                    match wait {
+                        InstallWait::Grace => format!(" in {grace} s"),
+                        InstallWait::Kept { place: first } => {
+                            format!(" in {grace} s, nor new place {first} before")
+                        }
+                        InstallWait::Never => {
+                            ", which another game has; it kept newcomers out before".to_owned()
+                        }
+                    }
+                );
+                if let Some(peer) = self.peers[index].as_mut() {
+                    peer.transport.disconnect(now);
+                }
+                self.leave(index, now);
+                continue;
             }
-        }
-        if slow.is_empty() {
-            return;
-        }
-        if slow.len() * 2 >= games.len() {
-            log::debug!(
-                "Match {:#x}: {} of its {} games have not installed a new place in {} s; none is \
-                 let go for it",
-                self.id,
-                slow.len(),
-                games.len(),
-                INSTALL_GRACE.as_secs()
-            );
-            return;
-        }
-        for (index, place) in slow {
-            log::warn!(
-                "Match {:#x}: player {index} has not installed new place {place} in {} s; it is \
-                 let go, to come again with the whole roster",
-                self.id,
-                INSTALL_GRACE.as_secs()
-            );
-            if let Some(peer) = self.peers[index].as_mut() {
-                peer.transport.disconnect(now);
+            match (wait, next) {
+                (InstallWait::Grace, InstallWait::Kept { .. }) => log::warn!(
+                    "Match {id:#x}: player {index} has not installed new place {place} in {grace} \
+                     s; not let go for it, as {}: the place may be the trouble",
+                    if elsewhere {
+                        format!("{slow} of the match's {} games are as late", games.len())
+                    } else {
+                        "no other game has it".to_owned()
+                    }
+                ),
+                (InstallWait::Kept { place: first }, InstallWait::Never) => log::warn!(
+                    "Match {id:#x}: player {index} has not installed new place {place} in {grace} \
+                     s, nor new place {first} before; newcomers wait for it no more, and while no \
+                     other game can give a joiner a world the match takes none"
+                ),
+                _ => {}
             }
-            self.leave(index, now);
         }
     }
 

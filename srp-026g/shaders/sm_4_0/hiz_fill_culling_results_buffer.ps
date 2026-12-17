@@ -1,0 +1,262 @@
+// hiz_fill_culling_results_buffer.ps for Survarium 0.26g: the hi-Z test of one bound (a sphere),
+// its result a byte of the R8 result target (renderer-026g.md 5.7; exe patch 392). Compile:
+// fxc /Zpr /O3 /T ps_4_0 /E main
+//
+// The depth is the frame before's (x the farthest, y the nearest of each texel's pixels:
+// hiz_copy_scene_depth.ps), and prev_V, prev_P, prev_VP the camera it was drawn with. The answer
+// is used frames later, from wherever the camera is by then. A turn changes nothing of what hides
+// what; a step does. A step D (view space) moves an occluder at view depth zo across a bound at zs
+// by (D.z s - D.x) (1/(zo - D.z) - 1/(zs - D.z)) of tan in x (s the tan of the place on the
+// screen), and so in y: at most T sqrt(1 + s^2) (1/(zo - T) - 1/(zs - T)) for a step of T, toward
+// one side, the step's. So the bound stays hidden after the step if what covered it, and as far
+// again toward the side the occluders come from, is all nearer than it: an occluder near the
+// camera uncovers much for a small step, a far one little, and a wall's inside nothing.
+//
+// 255: visible (the shipped test, unchanged: some of the bound seen from that camera, or
+// unknown: its square partly off the screen, which a turn brings in). Otherwise hidden, and the
+// byte says for each quadrant the occluders may come from (bits 2q..2q+1, q = x | y << 1: x 1 from
+// view +x, y 1 from view +y) how far a step it stays hidden: 0 the farthest of LEVELS, 1 the next,
+// 2 the nearest, 3 none (hidden from that camera only; a bound so in every quadrant is 254, as
+// 255 is visible, and 254 is read so, the first quadrant's nearest level given up). 0, hidden in
+// every quadrant for the farthest step, is the only byte the game's
+// readers of lights, grass, decals, particles, probes and portals take as occluded; patch 392
+// reads every quadrant for a world model's surface and leaves it out only while the camera's step
+// from prev_V's stays within what its quadrant holds (vostok/occlusion.rs `Level`, the same).
+
+static const float LEVELS[3] = { 0.2f, 0.4f, 0.8f };
+
+uniform float4		rasterize_size;
+uniform float3x4	prev_V;
+uniform float4x4	prev_VP;
+uniform float4x4	prev_P;
+
+cbuffer static_globals
+{
+	float4x4	m_P;
+	float4x4	m_VP;
+	float3x4	m_V;
+	float3x4	m_V2W;
+	float4		screen_res;
+	float4		atmosphere_parameters0;
+	float4		atmosphere_parameters1;
+	float4		atmosphere_parameters2;
+	float4		atmosphere_parameters3;
+	float4		near_far_invn_invf;
+	float3		eye_position;
+	float3		eye_direction;
+	float3		to_sun_direction;
+	float3		to_sun_direction_view_space;
+	float3		sun_color;
+	float		cascaded_shadow_map_pixel_size;
+	float		scene_time;
+}
+
+uniform sampler	s_accumulator;
+uniform sampler	s_hiz_oc;
+Texture2D		hiz_depth_texture;
+
+struct v2p_hiz_culling
+{
+	float4	hpos	: SV_Position;
+	float4	sphere	: TEXCOORD0;
+};
+
+float2 project( float3 position )
+{
+	float4	projected	= mul( prev_VP, float4( position, 1.0f ) );
+	return	projected.xy/projected.w*float2( 0.5f, -0.5f ) + 0.5f;
+}
+
+// The shipped test: whether some of the square uv0 (top left) .. uv3 (bottom right) is not
+// covered by nearer depth, its 4 x 4 grid at mip - 2 past mip 3, its corners at mip below.
+bool seen( float2 uv0, float2 uv1, float2 uv2, float2 uv3, int mip, float nearest )
+{
+	bool	found	= false;
+	if ( mip > 3 )
+	{
+		int		level	= mip - 2;
+		float	dx		= abs( uv1.x - uv0.x )*0.25f;
+		float	dy		= abs( uv3.y - uv1.y )*0.25f;
+		for ( int j = 0; j < 4 && !found; ++j )
+		{
+			for ( int i = 0; i < 4 && !found; ++i )
+			{
+				float4	a	= uv0.xyxy + float4( dx*i, dy*j, dx*( i + 1 ), dy*j );
+				float4	b	= uv0.xyxy + float4( dx*i, dy*( j + 1 ), dx*( i + 1 ), dy*( j + 1 ) );
+				float	d0, d1, d2, d3;
+				if ( level < 7 )
+				{
+					d0	= hiz_depth_texture.SampleLevel( s_accumulator, a.xy, level ).x;
+					d1	= hiz_depth_texture.SampleLevel( s_accumulator, a.zw, level ).x;
+					d2	= hiz_depth_texture.SampleLevel( s_accumulator, b.xy, level ).x;
+					d3	= hiz_depth_texture.SampleLevel( s_accumulator, b.zw, level ).x;
+				}
+				else
+				{
+					d0	= hiz_depth_texture.SampleLevel( s_hiz_oc, a.xy, level ).x;
+					d1	= hiz_depth_texture.SampleLevel( s_hiz_oc, a.zw, level ).x;
+					d2	= hiz_depth_texture.SampleLevel( s_hiz_oc, b.xy, level ).x;
+					d3	= hiz_depth_texture.SampleLevel( s_hiz_oc, b.zw, level ).x;
+				}
+				found	= max( max( d0, d1 ), max( d2, d3 ) ) >= nearest;
+			}
+		}
+	}
+	else
+	{
+		float	d0	= hiz_depth_texture.SampleLevel( s_accumulator, uv0, mip ).x;
+		float	d1	= hiz_depth_texture.SampleLevel( s_accumulator, uv1, mip ).x;
+		float	d2	= hiz_depth_texture.SampleLevel( s_accumulator, uv2, mip ).x;
+		float	d3	= hiz_depth_texture.SampleLevel( s_accumulator, uv3, mip ).x;
+		found		= max( max( d0, d1 ), max( d2, d3 ) ) >= nearest;
+	}
+	return	found;
+}
+
+// The farthest (x) and nearest (y) depth over every texel the rectangle lo .. hi (uv) touches, and
+// the most apart (z) of them, read exactly (Load): its corners at the level where it spans at most
+// two texels a side, or a 5 x 5 grid two levels finer. A rectangle wider than the last level's
+// texel: unknown (far, 0, far apart).
+float3 depth_range( float2 lo, float2 hi )
+{
+	float	size	= max( ( hi.x - lo.x )*rasterize_size.x, ( hi.y - lo.y )*rasterize_size.y );
+	int		mip		= (int)max( ceil( log2( max( size, 1.0f ) ) ), 0.0f );
+	if ( mip > 8 )
+		return float3( 65504.0f, 0.0f, 65504.0f );
+	int		level	= mip > 3 ? mip - 2 : mip;
+	int		points	= mip > 3 ? 5 : 2;
+	float2	texels	= rasterize_size.xy/exp2( level );
+	float3	range	= float3( 0.0f, 65504.0f, 0.0f );
+	for ( int j = 0; j < points; ++j )
+	{
+		for ( int i = 0; i < points; ++i )
+		{
+			float2	uv		= lerp( lo, hi, float2( i, j )/( points - 1 ) );
+			int2	texel	= clamp( int2( floor( uv*texels ) ), int2( 0, 0 ), int2( texels ) - 1 );
+			float3	depth	= hiz_depth_texture.Load( int3( texel, level ) ).xyz;
+			range			= float3( max( range.x, depth.x ), min( range.y, depth.y ), max( range.z, depth.z ) );
+		}
+	}
+	return range;
+}
+
+// Whether the bound stays hidden after a step of up to `travel` from prev_V's camera with the
+// occluders coming from `side` (view x, y: -1 or 1): its square lo .. hi grown that way by what an
+// occluder over the grown square can move across it, the grown square inside the screen, every
+// depth over it nearer than `nearest`, and no two of its depths so far apart that the step opens a
+// gap of a pixel between them (where an edge in front uncovers what was behind it, which the depth
+// does not hold). `occluder` is the nearest depth seen so far over the square, made nearer as the
+// square grows.
+bool hidden_after( float travel, float2 side, float2 lo, float2 hi, float nearest, float farthest, inout float occluder )
+{
+	float2	half_scale	= 0.5f*float2( prev_P[0][0], prev_P[1][1] );
+	// uv's y runs down the screen, view y up
+	float2	toward_lo	= float2( side.x < 0.0f, side.y > 0.0f );
+	float2	toward_hi	= float2( side.x > 0.0f, side.y < 0.0f );
+	float2	glo			= lo;
+	float2	ghi			= hi;
+	bool	held		= false;
+	bool	done		= false;
+	for ( int round = 0; round < 3 && !done; ++round )
+	{
+		if ( occluder - travel <= 0.0f || nearest - travel <= 0.0f )
+		{
+			done		= true;
+		}
+		else
+		{
+			float	parallax	= travel*( 1.0f/( occluder - travel ) - 1.0f/( farthest - travel ) );
+			// the screen place's tan, its most over the square as grown so far
+			float2	edge		= max( abs( glo*2.0f - 1.0f ), abs( ghi*2.0f - 1.0f ) )/( 2.0f*half_scale );
+			float2	grow		= parallax*sqrt( 1.0f + edge*edge )*half_scale;
+			glo					= lo - grow*toward_lo;
+			ghi					= hi + grow*toward_hi;
+			if ( any( glo < 0.0f ) || any( ghi > 1.0f ) )
+			{
+				done			= true;
+			}
+			else
+			{
+				float3	range	= depth_range( glo, ghi );
+				float2	gap		= travel*range.z*sqrt( 1.0f + edge*edge )*half_scale;
+				if ( range.x >= nearest || gap.x > screen_res.z || gap.y > screen_res.w )
+				{
+					done		= true;
+				}
+				else if ( range.y >= occluder )
+				{
+					held		= true;
+					done		= true;
+				}
+				else
+				{
+					occluder	= range.y;
+				}
+			}
+		}
+	}
+	return	held;
+}
+
+float4 main( v2p_hiz_culling I ) : SV_TARGET
+{
+	float3	center			= I.sphere.xyz;
+	float	radius			= I.sphere.w;
+
+	float3	view_center		= mul( prev_V, float4( center, 1.0f ) );
+
+	if ( mul( prev_P, float4( view_center, 1.0f ) ).z < 0.0f )
+		return	1.0f;
+
+	float3	to_eye			= eye_position - center;
+	float	distance		= length( to_eye );
+
+	float3	up				= prev_V[1].xyz;
+	float3	right			= cross( to_eye, up );
+	right					= right*rsqrt( dot( right, right ) );
+
+	float	extent			= distance*tan( asin( radius/distance ) );
+
+	float3	top				= up*extent + center;
+	float2	uv0				= project( top - right*extent );
+	float2	uv1				= project( top + right*extent );
+
+	float	size			= length( uv0 - uv1 )*max( rasterize_size.x, rasterize_size.y );
+	float	mip				= min( max( ceil( log2( size ) ), 0.0f ), 10.0f );
+	int		level			= (int)mip;
+	if ( level > 8 )
+		return	1.0f;
+
+	float3	bottom			= -up*extent + center;
+	float2	uv3				= project( bottom + right*extent );
+	float	nearest			= view_center.z - view_center.z*rsqrt( dot( view_center, view_center ) )*radius;
+	float2	uv2				= project( bottom - right*extent );
+
+	float2	lo				= min( min( uv0, uv1 ), min( uv2, uv3 ) );
+	float2	hi				= max( max( uv0, uv1 ), max( uv2, uv3 ) );
+	if ( any( lo < 0.0f ) || any( hi > 1.0f ) )
+		return	1.0f;
+
+	if ( seen( uv0, uv1, uv2, uv3, level, nearest ) )
+		return	1.0f;
+
+	// Hidden from prev_V's camera: for how far a step, the occluders coming from each quadrant.
+	float	sphere_near		= view_center.z - radius;
+	float	sphere_far		= view_center.z + radius;
+	float	occluder		= depth_range( lo, hi ).y;
+	uint	answer			= 0;
+	for ( int q = 0; q < 4; ++q )
+	{
+		float2	side		= float2( ( q & 1 ) ? 1.0f : -1.0f, ( q & 2 ) ? 1.0f : -1.0f );
+		float	nearer		= occluder;
+		uint	held		= 0;
+		for ( int l = 0; l < 3 && held == (uint)l; ++l )
+		{
+			if ( hidden_after( LEVELS[l], side, lo, hi, sphere_near, sphere_far, nearer ) )
+				held		= l + 1;
+		}
+		answer				|= ( 3 - held ) << ( 2*q );
+	}
+	// hidden from prev_V's camera alone, in every quadrant: 254, not 255 (visible)
+	return	min( answer, 254 )/255.0f;
+}
