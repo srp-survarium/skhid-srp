@@ -6,9 +6,10 @@
 //! record (`Record::death_drop`: a picked gun's recipe, else the slot's
 //! own gun), or a kept idle copy of the recipe re-used: the drop of that body
 //! (by place: a place has one body). Untaken (never registered nor in
-//! hands), it is freed once its body left the world; a copy ever registered
-//! or in hands is kept until its last holder is destroyed, and re-used for
-//! the next drop of its recipe from its donor.
+//! hands), it is kept once its drop has been over for 10 s (past any
+//! rollback), at most [`KEPT`], until its donor is destroyed; a copy ever
+//! registered or in hands is kept until its last holder is destroyed. Both
+//! are re-used for the next drop of their recipe from their donor.
 //!
 //! What a match computes (the same on every client, in replays, rollbacks
 //! and late joins):
@@ -114,16 +115,16 @@ enum Lies {
     Current,
     /// It ended at that simulation time: the place's next death replaced
     /// it, or its player left the match. A rollback can still bring it back
-    /// (a loaded record with it open), so an untaken copy is kept
+    /// (a loaded record with it open), so an untaken copy stays its gun
     /// [`KEEP_GONE_MS`] past it.
     Ended { at: Ms },
 }
 
-/// How long an untaken drop's copy outlives its drop's end: past any
-/// rollback (a client's history is a second, patch 353; 128 items with
-/// -debug_hash_mismatch, 6.4 s), so that a pickup replayed by a rollback
-/// across the end finds it on every client and never cooks or waits in a
-/// tick.
+/// How long an untaken drop's copy stays its drop's after the drop's end
+/// (then it is [`At::Kept`]): past any rollback (a client's history is a
+/// second, patch 353; 128 items with -debug_hash_mismatch, 6.4 s), so that a
+/// pickup replayed by a rollback across the end finds it on every client and
+/// never cooks or waits in a tick.
 const KEEP_GONE_MS: u32 = 10_000;
 
 /// Where a cooked gun is.
@@ -145,6 +146,35 @@ enum At {
     /// that names it again (the entry's `last` pick) or the donor's next drop
     /// (never freed mid-match).
     LetGo { from: DropOf },
+    /// Never registered nor in hands, its drop over `since` (its end) by
+    /// [`KEEP_GONE_MS`] or more: past any rollback, in no drop, nothing of the
+    /// game ever saw it. The next drop of its recipe from its donor takes it
+    /// ([`reuse`]) instead of a cook (the owner, 2026-12-17; freed here
+    /// before). No rollback or loaded record reaches it ([`revive`],
+    /// [`body_drop`] and [`let_go`] look at drops). Freed past [`KEPT`] (the
+    /// longest kept first), for a cook's ticket, with its donor (its departure,
+    /// the match's end).
+    Kept { since: Ms },
+}
+
+/// The most copies [`At::Kept`] at once: 32 of about 80 KiB each (the owner's
+/// memory profile: the survarium arena's weapon, profile copy and states, the
+/// render arena's model, material-effects and particle instances), 2.5 MiB of
+/// arenas committed at the start, no address space. The owner's 100 logs
+/// replayed: 45 kept at most in a match (34 recipes); 9,364 deaths' cooks
+/// become 2,903 (2,899 with no bound).
+const KEPT: usize = 32;
+
+impl At {
+    /// An untaken copy's (`history` Fresh) drop's end, once [`KEEP_GONE_MS`]
+    /// past it at `now`: the copy leaves its drop then ([`after_move`]: kept,
+    /// or freed when it has no gun made).
+    fn past_reach(self, history: History, now: Ms) -> Option<Ms> {
+        match (self, history) {
+            (At::Drop(DropOf { lies: Lies::Ended { at }, .. }), History::Fresh) if now.since(at) >= KEEP_GONE_MS => Some(at),
+            _ => None,
+        }
+    }
 }
 
 /// A gun registered as `picker`'s pending object, waiting for the weapon
@@ -216,8 +246,9 @@ impl Served {
 /// keep-and-reuse model, 2026-11-01).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum History {
-    /// Never registered nor in hands: an untaken drop's, freed once its
-    /// body leaves the world (nothing of the game ever saw it).
+    /// Never registered nor in hands: an untaken drop's, kept once its drop
+    /// has been over for [`KEEP_GONE_MS`] ([`At::Kept`]; nothing of the game
+    /// ever saw it).
     Fresh,
     /// Was registered as `holder`'s pending object.
     Registered { holder: PlayerId },
@@ -1086,7 +1117,7 @@ fn end_drop(thread: &Thread, place: Place, now: Ms) {
     CACHE.with(thread, |cache| {
         for e in cache.iter_mut().flatten() {
             let (At::Drop(d) | At::Pending(Waiting { from: d, .. }) | At::Overdue(Waiting { from: d, .. })
-                 | At::Held { from: d, .. } | At::LetGo { from: d, .. }) = &mut e.at;
+                 | At::Held { from: d, .. } | At::LetGo { from: d, .. }) = &mut e.at else { continue };
             if d.place == place && d.lies == Lies::Current {
                 d.lies = Lies::Ended { at: now };
             }
@@ -1121,15 +1152,41 @@ fn revive(thread: &Thread, place: Place, was: impl Fn(DropOf) -> bool, recipe: R
     })
 }
 
-/// An idle kept copy of `recipe` cooked from `donor` (let go, or back in a
-/// drop whose body left the world: in no one's hands, pending or live drop)
-/// becomes the drop `from`'s gun; its address. Its magazine and ammunition
-/// are set again by the pickup's switch (Ammo::grant), as for a new cook's.
+/// A copy a death's drop of its recipe may take, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Spare {
+    /// Once registered or in hands, now idle: let go, or back in an ended
+    /// drop (kept until its holder's destruction anyway).
+    Idle,
+    /// [`At::Kept`].
+    Kept,
+}
+
+impl At {
+    /// Whether a copy here, with `history`, is a [`Spare`]: never one in a
+    /// drop still its place's, pending or in hands, nor an untaken drop's
+    /// copy before it is kept (a rollback can still bring its drop back).
+    fn spare(self, history: History) -> Option<Spare> {
+        match (self, history) {
+            (At::Kept { .. }, _) => Some(Spare::Kept),
+            (At::LetGo { .. } | At::Drop(DropOf { lies: Lies::Ended { .. }, .. }), History::Registered { .. } | History::Used { .. }) =>
+                Some(Spare::Idle),
+            _ => None,
+        }
+    }
+}
+
+/// A spare copy of `recipe` cooked from `donor` ([`At::spare`]: an idle one
+/// first, else a kept one) becomes the drop `from`'s gun; its address. Its
+/// magazine and ammunition are set again by the pickup's switch
+/// (Ammo::grant), as for a new cook's.
 fn reuse(thread: &Thread, donor: PlayerId, recipe: Recipe, from: DropOf) -> Option<ItemId> {
     let id = CACHE.with(thread, |cache| {
-        let e = cache.iter_mut().flatten().find(|e| e.donor == donor && e.recipe == recipe && e.history != History::Fresh
-            && matches!(e.at, At::LetGo { .. } | At::Drop(DropOf { lies: Lies::Ended { .. }, .. }))
-            && !native::stray(thread, e.gun.id(), recipe.slot()))?;
+        let (_, e) = cache.iter_mut().flatten()
+            .filter(|e| e.donor == donor && e.recipe == recipe)
+            .filter_map(|e| Some((e.at.spare(e.history)?, e)))
+            .filter(|(_, e)| !native::stray(thread, e.gun.id(), recipe.slot()))
+            .min_by_key(|&(spare, _)| spare)?;
         e.at = At::Drop(from);
         Some(e.gun.id())
     })?;
@@ -1620,7 +1677,7 @@ pub fn release_ladder_spares(thread: &Thread) {
     LAST_REGISTERED_GUN.set(thread, 0);
     LADDER_WAITED.set(thread, [None; PLACES as usize]);
     LADDER_SAID.set(thread, [None; PLACES as usize]);
-    release_where(thread, |e| matches!(e.recipe, Recipe::Ladder(_)) && e.history == History::Fresh);
+    release_where(thread, &mut |e| matches!(e.recipe, Recipe::Ladder(_)) && e.history == History::Fresh);
 }
 
 /// The player to cook `recipe` from: its place's player of its kit, its
@@ -1682,7 +1739,7 @@ fn ask(player: &Player<'_>, thread: &Thread, recipe: Recipe, at: At) -> Option<C
     };
     forget_other_matches(thread, of);
     let memory = gun_cook::memory(thread).map(|(used, _)| used);
-    let started = match recipe {
+    let start = || match recipe {
         Recipe::Kit(g) => gun_cook::start(player, g.kit, g.slot),
         // The match's ladder (patch 142's read of the options): the gun's and
         // its ammunition's items in every profile.
@@ -1693,6 +1750,13 @@ fn ask(player: &Player<'_>, thread: &Thread, recipe: Recipe, at: At) -> Option<C
             Some((gun, ammo)) => gun_cook::start_ladder(player, gun, ammo),
             None => Err(Refusal::NoContext),
         },
+    };
+    // A kept copy never costs a cook its ticket.
+    let started = loop {
+        match start() {
+            Err(Refusal::NoTicket) if free_kept_past(thread, Ms(player.time()), 0) => {}
+            started => break started,
+        }
     };
     let gun = match started {
         Ok(gun) => gun,
@@ -1804,15 +1868,15 @@ fn wait_for(thread: &Thread, id: CookId, recipe: Recipe, how: Dispatch, deadline
 fn forget_other_matches(thread: &Thread, current: MatchId) {
     if CACHE.with(thread, |cache| cache.iter().flatten().any(|e| e.of != current)) {
         log(&[Text("a new match "), Hex(current.get()), Text(": the copies of the match before are freed")]);
-        release_where(thread, |e| e.of != current);
+        release_where(thread, &mut |e| e.of != current);
     }
 }
 
-fn release_where(thread: &Thread, mut gone: impl FnMut(&Entry) -> bool) {
+fn release_where(thread: &Thread, gone: &mut dyn FnMut(&Entry) -> bool) {
     loop {
         // One at a time, each dropped outside the lock (the cooked
         // inventory's own teardown).
-        let taken = CACHE.with(thread, |cache| cache.take(&mut gone));
+        let taken = CACHE.with(thread, |cache| cache.take(&mut *gone));
         match taken {
             Some(entry) => {
                 let address = native::gun_id(thread, entry.gun.id(), entry.recipe.slot()).map_or(0, ItemId::address);
@@ -1829,11 +1893,33 @@ fn release_where(thread: &Thread, mut gone: impl FnMut(&Entry) -> bool) {
     }
 }
 
+/// Of `copies` (a key and where it is), the one [`At::Kept`] longest at
+/// `now`, when more than `limit` are kept.
+fn longest_kept<K: Copy>(copies: impl Iterator<Item = (K, At)>, now: Ms, limit: usize) -> Option<K> {
+    let (kept, longest) = copies.fold((0, None), |(n, longest): (usize, Option<(K, u32)>), (key, at)| match at {
+        At::Kept { since } if longest.is_none_or(|(_, age)| now.since(since) > age) => (n + 1, Some((key, now.since(since)))),
+        At::Kept { .. } => (n + 1, longest),
+        _ => (n, longest),
+    });
+    longest.filter(|_| kept > limit).map(|(key, _)| key)
+}
+
+/// The copy kept longest freed when more than `limit` are kept; false when
+/// none was.
+fn free_kept_past(thread: &Thread, now: Ms, limit: usize) -> bool {
+    let Some(id) = CACHE.with(thread, |cache| {
+        longest_kept(cache.iter().flatten().map(|e| (e.gun.id(), e.at)), now, limit)
+    }) else { return false };
+    release_where(thread, &mut |e| e.gun.id() == id);
+    true
+}
+
 /// Once a frame after the simulation's move (composed from ragdoll's
 /// `game_world.after_move`): a late join's install has had its frame's
 /// callbacks; finished cooks are logged; a drop's gun that was never
-/// registered nor in hands is freed once its body left the world (nothing
-/// of the game ever saw it). No other copy is freed mid-match.
+/// registered nor in hands is kept once its drop has been over for
+/// [`KEEP_GONE_MS`] (nothing of the game ever saw it), the longest kept
+/// freed past [`KEPT`]. No other copy is freed mid-match.
 pub fn after_move(ctx: &Context<'_>) {
     let thread = ctx.thread();
     PLAYER_MADE.store(false, Ordering::Release);
@@ -1846,8 +1932,17 @@ pub fn after_move(ctx: &Context<'_>) {
         diagnose_world(thread, key);
     }
     let Some(now) = world.as_ref().and_then(gun_cook::world_time).map(Ms) else { return };
-    release_where(thread, |e| e.history == History::Fresh && matches!(e.at,
-        At::Drop(DropOf { lies: Lies::Ended { at }, .. }) if now.since(at) >= KEEP_GONE_MS));
+    CACHE.with(thread, |cache| {
+        for e in cache.iter_mut().flatten() {
+            if let Some(since) = e.at.past_reach(e.history, now)
+                && native::gun_id(thread, e.gun.id(), e.recipe.slot()).is_some() {
+                e.at = At::Kept { since };
+            }
+        }
+    });
+    // A failed cook or one still running goes, as every untaken copy went here before.
+    release_where(thread, &mut |e| e.at.past_reach(e.history, now).is_some());
+    while free_kept_past(thread, now, KEPT) {}
 }
 
 fn log_finished(thread: &Thread) {
@@ -1902,9 +1997,9 @@ pub fn on_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
         if let Some((world, place)) = located(&player) {
             forget_placed(thread, world, place);
         }
-        // Its untaken drops' guns, and every copy it was the last holder of
-        // (let go, or back in a drop): the game destroys its own objects
-        // with it; nothing of it refers to them after.
+        // Its untaken drops' guns, the kept copies cooked from it, and every
+        // copy it was the last holder of (let go, or back in a drop): the game
+        // destroys its own objects with it; nothing of it refers to them after.
         let gone = player.id();
         // A copy it last held that now lies in another body's drop (re-used
         // for it) is that drop's: kept, that body's player its holder now.
@@ -1916,8 +2011,9 @@ pub fn on_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 }
             }
         });
-        release_where(thread, |e| match (e.history.holder(), e.at) {
+        release_where(thread, &mut |e| match (e.history.holder(), e.at) {
             (None, At::Drop(d)) => d.body == gone,
+            (None, At::Kept { .. }) => e.donor == gone,
             (Some(holder), At::LetGo { .. } | At::Drop(_)) => holder == gone,
             _ => false,
         });
@@ -2818,6 +2914,54 @@ mod tests {
         assert_eq!(slots.take(|_| true), Some(6));
         assert_eq!(slots.iter().count(), 0);
         assert!(slots.slots.iter().all(Option::is_none));
+    }
+
+    fn drop_of(lies: Lies) -> DropOf {
+        DropOf { place: Place::new(5).unwrap(), body: PlayerId::for_test(0x5000), life: Some(4_000), lies }
+    }
+
+    #[test]
+    fn an_untaken_copy_is_kept_once_its_drop_is_past_any_rollback() {
+        let end = Ms(u32::MAX - 5);
+        let at = |ms: u32| Ms(end.0.wrapping_add(ms));
+        let ended = At::Drop(drop_of(Lies::Ended { at: end }));
+        assert_eq!(ended.past_reach(History::Fresh, at(KEEP_GONE_MS - 1)), None,
+                   "a rollback can still bring its drop back: still its drop's");
+        assert_eq!(ended.past_reach(History::Fresh, at(KEEP_GONE_MS)), Some(end), "kept since its drop's end");
+        let current = At::Drop(drop_of(Lies::Current));
+        assert_eq!(current.past_reach(History::Fresh, at(600_000)), None,
+                   "a drop still its place's (its body respawned or not) is never kept");
+        let used = History::Used { holder: PlayerId::for_test(0x6000) };
+        assert_eq!(ended.past_reach(used, at(600_000)), None, "a copy once in hands stays (idle until its holder's end)");
+        assert_eq!(At::Kept { since: Ms(7) }.past_reach(History::Fresh, at(600_000)), None, "kept once");
+    }
+
+    #[test]
+    fn a_death_takes_an_idle_copy_then_a_kept_one_never_one_in_use() {
+        let used = History::Used { holder: PlayerId::for_test(0x6000) };
+        let registered = History::Registered { holder: PlayerId::for_test(0x6000) };
+        let ended = At::Drop(drop_of(Lies::Ended { at: Ms(100) }));
+        let current = At::Drop(drop_of(Lies::Current));
+        let let_go = At::LetGo { from: drop_of(Lies::Ended { at: Ms(100) }) };
+        assert_eq!(At::Kept { since: Ms(100) }.spare(History::Fresh), Some(Spare::Kept));
+        assert_eq!(let_go.spare(used), Some(Spare::Idle));
+        assert_eq!(ended.spare(registered), Some(Spare::Idle));
+        assert_eq!(ended.spare(History::Fresh), None, "untaken, its drop ended inside a rollback's reach");
+        assert_eq!(current.spare(History::Fresh), None, "a live drop's gun");
+        assert_eq!(current.spare(used), None, "a live drop's gun (a cancelled pickup's)");
+        assert!(Spare::Idle < Spare::Kept, "today's idle copies first");
+    }
+
+    #[test]
+    fn past_the_bound_the_longest_kept_goes() {
+        let now = Ms(100_000);
+        let copies = [(1, At::Kept { since: Ms(50_000) }), (2, At::Drop(drop_of(Lies::Current))),
+                      (3, At::Kept { since: Ms(u32::MAX - 20_000) }), (4, At::Kept { since: Ms(80_000) })];
+        let longest = |limit| longest_kept(copies.iter().copied(), now, limit);
+        assert_eq!(longest(3), None, "three kept: within the bound");
+        assert_eq!(longest(2), Some(3), "its drop ended before the clock wrapped: the longest");
+        assert_eq!(longest(0), Some(3), "a cook's ticket");
+        assert_eq!(longest_kept(copies[1..2].iter().copied(), now, 0), None, "none kept");
     }
 
     const IDENTITY: [f32; 16] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.];

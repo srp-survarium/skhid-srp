@@ -4826,10 +4826,16 @@ completion a boost member callback (0x27D280). A replayed death finds it; a
 copy is never freed mid-match once it was registered or in hands (the
 engine keeps raw pointers to a weapon, e.g. a bullet's +0Ch/+40h): it lives
 until its last holder is destroyed, and an idle one is its donor's next
-drop's gun with the same kit and slot. An untaken copy is freed at the frame
-after its body left the world (base_player::remove(1)). 192 tickets: 120
-recipes at most plus 60 in use. A pickup whose gun is not in yet waits on
-dispatch_callbacks (0xE5AB0), at most 2 s.
+drop's gun with the same kit and slot. An untaken copy stays its drop's
+until 10 s after the drop ended (the place's next death; past any
+rollback), then is kept for its recipe's next drop (the owner, 2026-12-17;
+it was freed then): at most 32 kept, the longest kept freed first, one
+freed whenever a cook finds no ticket, all with their donor (its departure,
+the match's end); a copy with no gun made is freed then as before. Replayed
+through the owner's 100 logs: 9,364 deaths' cooks become 2,903 (per match
+median 54 to 21, worst 255 to 64). 192 tickets: 120 recipes at most plus 60
+in use. A pickup whose gun is not in yet waits on dispatch_callbacks
+(0xE5AB0), at most 2 s.
 
 **The record** (`weapon_pickup::Record`, 48 bytes, version 4) after each
 player state's two kit indices (`pickup.save` 0x2DAF70, `pickup.load`
