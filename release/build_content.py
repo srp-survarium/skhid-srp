@@ -1586,6 +1586,79 @@ def own_content_edit():
     return module
 
 
+def generated_part_stats(specs, base, world):
+    """The part sets are the stats table for their hidden modifications. Check each whole native
+    row and the dictionary against the declarations and final gun configs. A cell of
+    modifications.tsv cannot express a type-3 pair, integer array paths or animation banks."""
+    import tempfile
+    ce = own_content_edit()
+    if not specs:
+        return set()
+    dictionary = world.data(ce.DICTIONARY)
+    mods = world.data(ce.MODIFICATIONS)
+    items = {ce.value_of(dictionary, ce.find(dictionary, 'dict_id', r)):
+             ce.value_of(dictionary, ce.find(dictionary, 'cfg_name', r))
+             for r in ce.children(dictionary, ce.find(dictionary, 'items_dict'))}
+    targets = ce.stats_targets(ce.STATS['modifications'], {ce.MODIFICATIONS: mods})
+    inputs = {items[s['base']] for s in specs}
+    inputs.update(name + suffix for s in specs for link in s['modifications']
+                  for names in link.get('retime', {}).values() for name in names
+                  for suffix in ('.bones_names', '.b-spline'))
+    originals = base.game.get(base.archives, sorted(p for p in inputs if p not in world))
+
+    def read(path):
+        return world.data(path) if path in world else originals[path]
+
+    def check(buf, off, expected, label):
+        # Compare typed trees, including float bits. Offsets can move during compaction.
+        data = bytearray(24)
+        data[:24] = ce.value_record(data, ce.append(data, b'\0'), '', ce.as_table(expected))
+        if ce.walk(data) != ce.walk(buf, off):
+            raise Problem(f'{label} differs from its part set')
+
+    sets, checked, clips = {}, set(), {}
+    with tempfile.TemporaryDirectory() as folder:
+        for spec in specs:
+            source = read(items[spec['base']])
+            slots = {part: s for s in spec['slots'] for part in s['parts']}
+            fits = []
+            for link in spec['modifications']:
+                row = str(link['id'])
+                if row in checked or len(targets.get(row, [])) != 1:
+                    raise Problem(f'part modification {row} missing or duplicated')
+                # The PPSh drum has its own retimed bank. Rebuild it from the named source clips.
+                files = {}
+                for names in link.get('retime', {}).values():
+                    for name in names:
+                        for suffix in ('.bones_names', '.b-spline'):
+                            path = name + suffix
+                            files[path] = Path(folder) / str(len(files))
+                            files[path].write_bytes(read(path))
+                fit, native = ce.part_modification(spec, slots[link['part']], link, source, files, clips)
+                check(mods, targets[row][0][1], native, f'part modification {row}')
+                checked.add(row)
+                fits.append(fit)
+            sets[spec['key']] = {k: spec[k] for k in ('base', 'slots', 'legacy', 'bodies') if spec.get(k)}
+            sets[spec['key']]['modifications'] = fits
+    for path, data in clips.items():
+        if world.data(path) != data:
+            raise Problem(f'{path} differs from its magazine reload')
+    check(dictionary, ce.find(dictionary, 'srp_module_sets'), sets, 'the dictionary')
+    for row, places in targets.items():
+        if row not in checked and any(ce.child(mods, off, 'srp_part') is not None for _, off in places):
+            raise Problem(f'part modification {row} without a part set')
+    print(f'weapon parts: {len(checked)} native modifications and {len(sets)} sets match the edit lists')
+    return checked
+
+
+def part_match_values(buf):
+    """Type-3 pairs are tables. stats_moved's ordinary value column sees only "(a table)"."""
+    ce = own_content_edit()
+    return {ce.cell_text(buf, ce.find(buf, 'id', off)): ce.walk(buf, ce.find(buf, 'modifiers', off))
+            for off in ce.children(buf, ce.find(buf, 'modifications'))
+            if ce.child(buf, off, 'srp_part') is not None}
+
+
 def stats_checks(rows, base, players, world, tree, compared, cache, drops):
     """Per content_edit.STATS category: each config (or list entry) is its table row, its cards follow
     it, and a changed match column needs the `next` row of SIMULATION_CHANGES. A category's findings
@@ -1594,9 +1667,20 @@ def stats_checks(rows, base, players, world, tree, compared, cache, drops):
     lines by its bytes, so that a changed config checks its row and its cards again, not every one."""
     ce = own_content_edit()
     sources = [files_digest([Path(ce.__file__)]), code_digest(stats_checks), sys.version]
+    # STK2 clones a fully tuned gun after weapon-stats.tsv has run. Check
+    # every column of the result, including the later recoil keys.
+    late_weapons = [edits_dir(tree) / name for kind, name, *_ in rows
+                    if kind == 'edit' and name == 'weapons-stk2-config-1.json']
+    sources.append(code_digest(late_weapon_rows, files_digest(late_weapons)))
     tables = {name: edits_dir(tree) / name for kind, name, source, _, _ in rows
               if kind == 'edit' and source == '-' and name.endswith('.tsv')}
     problems, moved = [], []
+    specs = [spec for kind, name, *_ in rows if kind == 'edit' and name.endswith('.json')
+             for spec in json.loads((edits_dir(tree) / name).read_bytes()).get('part_sets', [])]
+    try:
+        checked = generated_part_stats(specs, base, world)
+    except (KeyError, ValueError) as why:
+        raise Problem(f'weapon part stats: {why}') from None
     known = set(base.of) | set(world)
     for category_name, category in ce.STATS.items():
         paths = ce.stats_paths(category, known)
@@ -1606,6 +1690,7 @@ def stats_checks(rows, base, players, world, tree, compared, cache, drops):
         digests, _ = base.digests([p for p in paths if p not in world])
         theirs, _ = players.digests([p for p in changed if compared[p][0] == 'differs'])
         key = Cache.key('stats', category_name, sources, sha256(table.read_bytes()) if table else None,
+                        (sorted(checked), code_digest(part_match_values)) if category_name == 'modifications' else None,
                         [(p, world.sha256(p) if p in world else digests[p]) for p in paths],
                         [(p, compared[p][0], theirs.get(p)) for p in changed])
         found = cache.get(key)
@@ -1616,7 +1701,11 @@ def stats_checks(rows, base, players, world, tree, compared, cache, drops):
             configs = {p: bytearray(b) for p, b in base.game.get(base.archives, [p for p in paths if p not in world]).items()}
             configs.update({p: bytearray(world.data(p)) for p in paths if p in world})
             targets = ce.stats_targets(category, configs)
+            if category_name == 'modifications':
+                targets = {row: places for row, places in targets.items() if row not in checked}
             _, columns, table_rows = ce.read_stats(str(table)) if table else (None, category.get('columns', {}), None)
+            if category_name == 'weapon-stats' and table:
+                late_weapon_rows(category, columns, table_rows, late_weapons)
             digest_of = {p: world.sha256(p) if p in world else digests[p] for p in paths}
             parts_key = Cache.key('stats rows and cards', category_name, sources)
             stored, fresh = (cache.get(parts_key) or ({}, {}))[1], {}
@@ -1651,6 +1740,11 @@ def stats_checks(rows, base, players, world, tree, compared, cache, drops):
             try:
                 found['moved'] = ce.stats_moved(category, columns, {p: bytearray(b) for p, b in had.items()},
                                                 {p: configs[p] for p in changed})
+                if category_name == 'modifications' and ce.MODIFICATIONS in changed:
+                    old = part_match_values(had[ce.MODIFICATIONS]) if ce.MODIFICATIONS in had else {}
+                    new = part_match_values(configs[ce.MODIFICATIONS])
+                    found['moved'] += [f'part modification {row} modifiers' for row in sorted(old.keys() & new.keys())
+                                       if old[row] != new[row]]
             except ValueError as why:
                 found['moved'] = []
                 found['problems'].append(f'{category_name}: {why}')
@@ -1677,6 +1771,31 @@ def stats_checks(rows, base, players, world, tree, compared, cache, drops):
                       f'{SIMULATION_CHANGES} has no `next` row')
     print(f'{len(moved)} value(s) a match computes with differ from players\': {SIMULATION_CHANGES} has '
           'its `next` row')
+
+
+def late_weapon_rows(category, columns, table_rows, edits):
+    """Check a gun copied after the stats table against the donor's row
+    and the recoil keys explicitly added by its content edit."""
+    recoil = {path: name for name, path in columns.items()
+              if isinstance(path, str) and path.startswith('recoil/')}
+    for path in edits:
+        spec = json.loads(path.read_text(encoding='utf-8'))
+        for copy in spec['copy']:
+            base, gun = (Path(copy[key]).stem for key in ('from', 'to'))
+            if base not in table_rows or gun in table_rows:
+                raise Problem(f'{path.name}: expected a new weapon {gun} from a known donor {base}')
+            cells = table_rows[base].copy()
+            for addition in spec['add_value']:
+                if addition['table'] != 'recoil' or copy['to'] not in addition['files']:
+                    continue
+                key = 'recoil/' + addition['key']
+                if key not in recoil:
+                    raise Problem(f'{path.name}: {key} has no weapon-stats column')
+                cells[recoil[key]] = str(addition['value'])
+            problems = category['refuse'](cells)
+            if problems:
+                raise Problem(f"{path.name}: {gun}: {', '.join(problems)}")
+            table_rows[gun] = cells
 
 
 def lamp_check(world, cache):

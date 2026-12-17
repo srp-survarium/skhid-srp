@@ -221,3 +221,16 @@ synthetic gun and checks that its identity and base config stay intact.
 A comparison against the mounted v101 data matched all 353 historical
 selections and both reload times for all 150 selections with changed
 magazine capacity. `tools/check reload-commit` covers the native cook.
+
+`tools/check weapon-part-stats` exercises the content build's check for
+generated modifications. A hidden modification can contain several
+operations with typed paths and values. The build compares its whole row,
+the dictionary fit and any retimed clips to the declared part set and
+the final gun config. Every remaining modification still needs its row
+in `modifications.tsv`. A changed nested reload factor counts as a change
+to the simulation.
+
+The AK-74 config is copied after the stats table has tuned its donor. The
+build checks every column against the AK-74M row with the four explicit
+recoil overrides from `weapons-stk2-config-1.json`. Both variants retain
+their ordinary card and simulation checks.
