@@ -30,6 +30,16 @@ sides and keeps the result for late joiners.
   bonus.
 - The two kits of a side carry different guns ("noone would want to have
   only ash-12 as a weapon choice"). Pistols are not primaries.
+- A row `faction_wars/level_<n>/<a>_vs_<b>` of `rooms.tsv` gives the owner's
+  own guns for two factions at a level, `gun=gun gun=gun`: Attack's two, then
+  Support's, the first of each `<a>`'s. Any primary of the game, of any level
+  and faction: the Fringe's SCAR-H against the AK-12, its P90 beside the
+  Ash-12, the Remington 700 against the SV-98. It replaces the computed guns
+  of that matchup. The server refuses a row that names no primary, and a
+  matchup whose named guns cannot be carried.
+- Without a row, each side gets one properly automatic gun: a rifle, a
+  submachine gun or a machine gun of 600 rounds a minute and a magazine
+  of 20.
 - `faction_wars/counterparts` of `rooms.tsv` names the guns that are each
   other's match whatever the factions (`gun=gun`): AKM and SKS, SVD and SVU,
   G3SG/1 and SOCOM 16 ("it should always be socom vs g3"). A named pair comes

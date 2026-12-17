@@ -19,11 +19,11 @@ A faction wears the same two uniforms at a level whatever the opponent; its guns
 
 | Faction | Attack | Support | Opponent | Attack | Support |
 | --- | --- | --- | --- | --- | --- |
-| Scavengers | Pathfinder, L85A2 (2/0) | Pathfinder, AK-74N (3/1) | Black Market | Viper, FN FNC (2/0) | Watchman, Valmet Rk.62 (3/1) |
-| Scavengers | Pathfinder, L85A2 (2/0) | Pathfinder, AK-74N (3/1) | The Renaissance Army | Shturm, AK-74M (2/0) | Scout, AK-74 (2/1) |
-| Scavengers | Pathfinder, L85A2 (2/0) | Pathfinder, AK-74N (3/1) | The Fringe Settlers | Warrior, PP-2000 (2/0) | Explorer, Vepr (2/2) |
+| Scavengers | Pathfinder, AK-74N (2/0) | Pathfinder, L85A2 (3/1) | Black Market | Viper, Valmet Rk.62 (2/0) | Watchman, FN FNC (3/1) |
+| Scavengers | Pathfinder, AK-74N (2/0) | Pathfinder, L85A2 (3/1) | The Renaissance Army | Shturm, AK-74M (2/0) | Scout, AK-74 (2/1) |
+| Scavengers | Pathfinder, AK-74N (2/0) | Pathfinder, L85A2 (3/1) | The Fringe Settlers | Warrior, Vepr (2/0) | Explorer, PP-2000 (2/2) |
 | Black Market | Viper, Valmet Rk.62 (2/0) | Watchman, FN FNC (3/1) | The Renaissance Army | Shturm, AK-74M (2/0) | Scout, AK-74 (2/1) |
-| Black Market | Viper, FN FNC (2/0) | Watchman, Winchester Model 1894 (3/1) | The Fringe Settlers | Warrior, Vepr (2/0) | Explorer, SV-98 (2/2) |
+| Black Market | Viper, FN FNC (2/0) | Watchman, Remington 700 (3/1) | The Fringe Settlers | Warrior, Vepr (2/0) | Explorer, SV-98 (2/2) |
 | The Renaissance Army | Shturm, AK-74M (2/0) | Scout, SR-2M "Veresk" (2/1) | The Fringe Settlers | Warrior, Vepr (2/0) | Explorer, PP-2000 (2/2) |
 
 ## Level 3
@@ -32,10 +32,10 @@ A faction wears the same two uniforms at a level whatever the opponent; its guns
 | --- | --- | --- | --- | --- | --- |
 | Scavengers | Nomad, SOCOM 16 (2/0) | Firefighter, KRISS Vector (2/1) | Black Market | Heavy armour, H&K G3SG/1 (4/0) | Omicron, FN P90 (3/1) |
 | Scavengers | Nomad, FAMAS (2/0) | Firefighter, MSBS Radon (2/1) | The Renaissance Army | Zubr UM-4, AK-12 (2/0) | OZK-18KB, FN SCAR-H (3/1) |
-| Scavengers | Nomad, FAMAS (2/0) | Firefighter, KRISS Vector (2/1) | The Fringe Settlers | Freedom, Ash-12 (3/1) | Pilgrim, SVU (3/3) |
+| Scavengers | Nomad, FAMAS (2/0) | Firefighter, KRISS Vector (2/1) | The Fringe Settlers | Freedom, Ash-12 (3/1) | Pilgrim, FN P90 (3/3) |
 | Black Market | Heavy armour, H&K 416A5 (4/0) | Omicron, H&K G3SG/1 (3/1) | The Renaissance Army | Zubr UM-4, AK-12 (2/0) | OZK-18KB, SOCOM 16 (3/1) |
-| Black Market | Heavy armour, H&K G3SG/1 (4/0) | Omicron, Pancor Jackhammer (3/1) | The Fringe Settlers | Freedom, SOCOM 16 (3/1) | Pilgrim, Saiga-12K (3/3) |
-| The Renaissance Army | Zubr UM-4, AK-12 (2/0) | OZK-18KB, SVD (3/1) | The Fringe Settlers | Freedom, Ash-12 (3/1) | Pilgrim, SVU (3/3) |
+| Black Market | Heavy armour, H&K 416A5 (4/0) | Omicron, H&K G3SG/1 (3/1) | The Fringe Settlers | Freedom, Fort-401 (3/1) | Pilgrim, SOCOM 16 (3/3) |
+| The Renaissance Army | Zubr UM-4, AK-12 (2/0) | OZK-18KB, SVD (3/1) | The Fringe Settlers | Freedom, FN SCAR-H (3/1) | Pilgrim, SVU (3/3) |
 
 ## Supplies
 
