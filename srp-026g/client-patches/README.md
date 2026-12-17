@@ -325,6 +325,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/offscreen_sounds.rs`, `src/offscreen_sounds.toml`, `src/vostok/offscreen_sounds.rs`, `sites_026g.tsv` (`weapon.culled_draw`), `engine_026g.tsv` (`engine_process_delayed_callbacks`) | Patch 394: an off-screen player's gun plays its waiting sounds and effects on time (`../docs/notes/weapon-death.md`, "Shots that trail or drop"): weapon::on_culled_player_draw (the culled player's held weapon, each frame) drains the weapon's delayed callbacks as weapon::draw does, process(weapon+9FCh, weapon+5A4h). Undrained, an off-screen shooter's chained shots played one a shot, never caught up, and past 4 waiting were dropped; a burst's last ones played at his next shot or in view. |
 | `delayed_catch_up_026g.asm`, `rust/patches/src/delayed_catch_up.toml`, `sites_026g.tsv` (`delayed.chain_shift`), `patch_026g.py` (INSTALLS 0x245904) | Patch 395: a weapon's waiting sounds and effects keep their own times when one plays late (`../docs/notes/weapon-death.md`, "Shots that trail or drop"): process (0x245860) moves a chain by now less its head's due after playing the head; the shift is 0 now for a head played late (a frame of 50 ms and more, a hitch), so a late frame no longer delays the rest of a burst for good nor makes add drop the new shots past 2 (one's own gun) or 4 waiting. |
 | `cook_wake_026g.asm`, `rust/patches/src/cook_wake.toml`, `sites_026g.tsv` (`resources.create_queued`), `engine_026g.tsv` (`engine_wakeup_thread_by_id`), `patch_026g.py` (INSTALLS 0x103125), `check_cook_wake_026g.py` | Patch 402: a resource sent to the resources thread to create wakes that thread (`../docs/notes/performance-026g.md`, "The resources thread woken for what it is to create"; #3719): resources_manager::add_resource_to_create (0x1030C0) put a query whose data was ready on its creation thread's own list and woke only the cooker, so each texture, binary config, skeleton or collision the resources thread creates, sent from its own turn after it had dispatched that list (a decompressed file) or from another thread, waited for its next turn, up to 300 ms. Now the push is followed by the engine's wakeup_thread_by_id_if_needed (0xF84D0) for that thread, as the manager's other hand-offs do; an idle game wakes it no more often. `tools/check cook-wake`. |
+| `rust/patches/src/dispatch_pace.rs`, `src/dispatch_pace.toml`, `src/vostok/dispatch.rs`, `src/vostok/gun_cook.rs` (`Awaiting`), `src/weapon_pickup.rs` (`wait_for`), `sites_026g.tsv` (`resources.create_next`, `resources.query_ready`, `resources.queries_ended`), `fields_026g.tsv` (`thread_local_data`, `finished_list`, `create_list`, `next_ready`, `next_queued`, `dispatch_callbacks_frame`, `dispatch_frame`, the image's `dispatch_return` and `frame_dispatch_return`), `check_dispatch_pace_026g.py` | Patch 411: while a match is shown, engine_world::tick's dispatch makes resources and ends finished queries for 2 ms of a frame, one of each list at least; the rest wait at the front of their lists for the next frames, in their order (README "A shown match's resources on a budget"; #3598). Every other dispatch is the game's, and so is this one with no match shown, while a thread waits for a gun cook, with `SKHID_DISPATCH_LOG=unpaced`, or once the frame thread was kept 1.5 s behind lately. `SKHID_DISPATCH_LOG=on` writes a line a frame. Not exact in time: a joiner's parts are made some frames later; nothing a match computes. `tools/check dispatch-pace` |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `rust/patches/src/static_mesh_uv.toml`, `static_mesh_uv_026g.asm`, `sites_026g.tsv` (`static_surface.uv_records`), `check_static_mesh_uv_026g.py` | Patch 356: static_render_surface::load's position and UV records for the streaming factor (0x16EC08..0x16EC5A) two vertices at a time in SSE2, the halves widened exactly in the lanes instead of a call each and a checked push a vertex ("A static surface's UV records, two vertices at a time" below); the same bytes; its check runs the loop in both exes (Unicorn; `tools/check static-mesh-uv`) |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
@@ -10728,3 +10729,87 @@ miss, about the patch's. A hash index beside each ring (a C prototype of its loo
 59 ticks, but needs a table beside each of a match's 144 rings, hooks in the four inserts and the
 clear, and the compare's equality (a denormal as 0 under DAZ) in its hash; not done. The frame-time
 gain is not measured in a game. Not run in a game.
+
+## A shown match's resources on a budget (patch 411, unreleased)
+
+The frame thread's dispatch (engine_world::tick calls resources::dispatch_callbacks at 0x13CE0, which
+calls resources_manager::dispatch_callbacks 0x102370) pops two lists of its thread whole: its
+to_create_resource (0x10246C), whose queries create_resources (0x103460) makes one after the other
+(do_create_resource 0x1096C0: an effect compiled, its D3D shaders made), and its finished_queries
+(0x102497), each ended in turn by end_and_delete_self (0xE7710: its callback, the one that makes a
+model's surfaces, a skin, a player). It does all of them in that call. A played match without a
+join makes nothing there; a join makes every game in the match compile 24 to 173 effects (228 to
+1,552 passes), 9 to 44 pixel shaders and 52 to 293 buffers on its frame thread (counted in the
+owner's memory profiles, `private/perf-search-20261217/first-use.md`). Patch 121 paces bake
+completions and #4125 bake starts; nothing else on this path was paced. #3717 put a budget on one
+callback (finish_model_creation) with a queue of its own and was closed unmeasured on a live join.
+
+Patch 411 (`dispatch_pace`, `vostok::dispatch`) hooks the two walks' heads (`resources.create_next`
+0x103470, `resources.query_ready` 0x1024A0) and their end (`resources.queries_ended` 0x1024B2), and
+acts only in engine_world::tick's per-frame dispatch: the one whose dispatch_callbacks frame returns
+into 0xE5B01 and whose caller's into 0x13CE5. While a match is shown, an item goes now while 2 ms
+of the dispatch's items last, from its first item, and one item of each list always goes, whatever
+it costs (an item is never split). Otherwise the item and the rest of its walk go back to the front
+of the thread's list, under the list's lock, as its push_front would put them (first, last, count),
+and the walk ends there (the sites' `left` exits). Newer items pushed by other threads stay behind
+them. The next frame's dispatch, or any other dispatch of the thread, walks them first, in their
+order. No queue of ours: a query that waits is in the list it was in, as one that came later.
+
+Every other dispatch is the game's: a wait loop (query_resources_and_wait, process_static_match_info,
+patch 85's waits), a match's load and the lobby (no match shown), another thread's, and the exit's
+finalizing one. The per-frame one is the game's too while a thread waits for a gun cook (weapon_pickup's
+`wait_for`, whose models this thread makes), with `SKHID_DISPATCH_LOG=unpaced`, and once the frame
+thread was kept behind 1.5 s lately. The hold grows, from one per-frame dispatch's end to the next,
+by the time between them when the first left items, and comes back at a twentieth of real time. So in
+any span T the frame thread is kept behind at most 1.5 s + T/20 + one frame: 2.3 s over the server's
+15 s `INSTALL_GRACE` at 30 frames a second, 2.8 s over 25 s (a newcomer's load at the 90th percentile,
+8.4 s, before that grace starts). A newcomer's install waits for these queries and is put off by no
+more. With #4125's 3 s for a held bake start, at most about 5.8 s of the 15 s in all.
+
+Why a query left in its list is safe (read against the 0.10b sources, `resources_manager_user_thread.cpp`,
+`resources_manager_cook.cpp`, `intrusive_list_inline.h`):
+
+- A popped chain is reached only by its walk (the list's head was cleared under its lock), and each
+  walk reads an item's next before it dispatches the item. The item at the walk's head and the ones
+  after it are alive and undispatched, as the walk itself assumes.
+- Nothing else reads those lists but their pushes (on_query_finished 0xF8910, add_resource_to_create
+  0x1030C0), the pops and emptiness tests (thread_can_exit). A list left non-empty keeps the thread's
+  work counted: a wait loop and the exit's finalizing dispatch drain it as they drain a late query.
+- Order: within a list, the original's. Between the lists of one dispatch, a finished query is
+  never waiting for a creation of the same pop: its creation would have had to finish first on the
+  resources thread. Two separate queries are never guaranteed one dispatch; the resources thread
+  pushes each on its own. Results asked together are one queries_result and one callback, which is
+  never split.
+- Drawn equals hit: a model is delivered only when its material effects' callback finishes it, a
+  skin after its models and bakes, the player after its skin and inventory (#4125's reading), and a
+  late joiner's place is installed in its cook's callback; the server lets the newcomer in only once
+  every game answered "installed". A delay of any of these delays everything after it, never the
+  order.
+- Nothing a match computes changes: the install is an event the server orders. A game that installs
+  later makes the newcomer enter later for everyone, as a slower machine does. No
+  `simulation_changes.tsv` row.
+
+Not exact in time, by design: in a shown match, a resource made or a callback run in the frame
+thread's dispatch can come one or more frames later than in the original, within the bound above. A
+player can see a joiner or a dead player's dropped gun appear a few frames later; the memory
+profiles show nothing else made in a played match.
+
+`SKHID_DISPATCH_LOG=on` writes a line to `srp_patches.log` for each per-frame dispatch of a shown
+match with items: `dispatch frame: us <from its first item>, made <n> us <their time> left <n>,
+ended <n> us <their time> left <n>, largest us <the longest item>, held ms <the hold>, <how>` (`paced`,
+or `held`, `awaited`, `unpaced` for one made all at once). `unpaced` writes the same lines and makes
+everything at once, as the original does, so one exe gives both runs. Nothing is measured in a game
+yet.
+
+`tools/check dispatch-pace` (`check_dispatch_pace_026g.py`) runs dispatch_callbacks from
+resources::dispatch_callbacks in the original and the build, with the game's own pops, walks and list
+mutex, on made-up queries of different costs (do_create_resource and end_and_delete_self stubs that
+move the clock). With no match shown, from a wait loop in a shown match, and unpaced, both make and end
+all 32 queries in one call in the same order and leave the lists, the callee-saved registers and the
+stack alike. In a shown match's per-frame dispatches, 11 queries made and 17 ended (two creations and
+three ends pushed after the first frame, one creation pushed by another thread during it) take 8
+frames, one of each list a frame at least and none started past 2 ms, the rest at the front of their
+lists after each call (first, last and count right, every lock left). Each is dispatched once, in the
+original's order. A backlog of 600 creations of 3 ms at 30 frames a second goes one a frame for 45
+frames (1.63 s), then the 555 left at once (`held`). In Unicorn, an idle per-frame dispatch runs 358
+instructions more than the original's (patch 411's end hook and patch 121's), a wait loop's 206 more.
