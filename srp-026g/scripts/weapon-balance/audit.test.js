@@ -428,3 +428,26 @@ for (const [key, name, early, middle, first] of [
     }
   });
 }
+
+// Tappers: a run's first shots barely move the camera, then it climbs steeper than the same kicks under
+// the game's own rule (the weapon without its run keys); a pause of first_shot_after starts a new run.
+// The M4A1 keeps its own milder run of 2026-12-14.
+test('Tappers barely move for their first shots, then climb steeper than their own kick; a pause starts flat again', t => {
+  const plainKeys = Object.fromEntries(Object.entries(RECOIL_KEYS)
+    .filter(([column]) => !['first_shot', 'first_shot_after', 'top_growth', 'top_growth_limit'].includes(column)));
+  for (const [key, flat] of [['wpn_ak_74u', 4], ['wpn_ak_74n', 4], ['wpn_vepr', 3], ['wpn_ak_12', 4], ['wpn_rpk', 4]]) {
+    const w = stats[key], tapper = recoilModel(w), plain = recoilModel(w, plainKeys);
+    const climb = model => {
+      const paths = SEEDS.map(seed => shotCamera(model, 12, seed));
+      return Array.from({length:12}, (_, k) => meanOf(paths.map(p => p[k][0])));
+    };
+    const a = climb(tapper), b = climb(plain);
+    const start = a[flat - 1] / b[flat - 1], steeper = (a[11] - a[5]) / (b[11] - b[5]);
+    t.diagnostic(`${key}: shot ${flat} at ${start.toFixed(2)} of its plain kick, shots 6 to 12 climb ${steeper.toFixed(2)} times as steep`);
+    assert.ok(start <= .4, key);
+    assert.ok(steeper >= 1.4, key);
+    // Taps a run's pause apart: each one kicks as a run's first.
+    const taps = WeaponRecoil.simulate(tapper, 6, 1, {}, w.first_shot_after + .05).frames;
+    assert.ok(Math.max(...taps.map(f => f.vertical)) <= .4 * w.top_max, key);
+  }
+});
