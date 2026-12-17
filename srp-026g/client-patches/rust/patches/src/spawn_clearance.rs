@@ -1,4 +1,4 @@
-//! Patch 413: a respawn point is not given while a body stands on it or a
+//! Patch 414: a respawn point is not given while a body stands on it or a
 //! point given at the same select is within a body's reach of it (the
 //! owner, 2026-12-17: "teammates can sometimes spawn one inside another";
 //! docs/notes/rules_and_score.md, "The respawn").

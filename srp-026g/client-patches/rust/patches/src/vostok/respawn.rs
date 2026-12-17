@@ -13,7 +13,7 @@
 //! The maps a free-for-all is played on have no resupply zones (content
 //! edit no-ammo-crates-1): the zones' own code is the game's.
 //!
-//! Teams 0 and 1 keep the game's selection; patch 413 (spawn_clearance)
+//! Teams 0 and 1 keep the game's selection; patch 414 (spawn_clearance)
 //! reads two of its steps: a point's test before the game's clear test
 //! (`respawn.point_test`, [`PointTest`]) and the take of a shuffled
 //! candidate (`respawn.point_take`, [`PointTake`]).

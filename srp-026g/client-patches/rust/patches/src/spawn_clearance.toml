@@ -1,7 +1,7 @@
-# Patch 413: a respawn point with a body on it, or a point given at the same select within a body's
+# Patch 414: a respawn point with a body on it, or a point given at the same select within a body's
 # reach of it, is not given (spawn_clearance.rs; docs/notes/rules_and_score.md, "The respawn").
 name = "spawn_clearance"
-patch = 413
+patch = 414
 
 # select_respawn_points of teams 0 and 1: a point with a body of the living vector within reach is
 # refused as the game's clear test refuses one

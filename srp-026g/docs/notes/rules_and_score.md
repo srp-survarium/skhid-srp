@@ -42,7 +42,7 @@ these rules in the lockstep; the server only relays entries and inputs and ends 
     Artifact Hunt's level_05 (team 1: one pair) and level_08 (team 1: five pairs), every weather; STALKER's training
     camp (Team Deathmatch, Freeze Tag) gives both teams the same 47 places. Every other pair of a team's points is 1.0 m
     apart or more (1.15 m on the stock maps).
-  - **A point is not given with a body on it** (exe patch 413, `spawn_clearance`; the owner, 2026-12-17: "I am not sure
+  - **A point is not given with a body on it** (exe patch 414, `spawn_clearance`; the owner, 2026-12-17: "I am not sure
     how spawn points for tdm/batteries/research are now chosen but teammates can sometimes spawn one inside another").
     Before the clear test a point with a body of the living vector, of either team, less than 1 m away on the ground and
     2 m in height (two bodies of 0.38 m radius touch at 0.76 m; the body is 1.8 m tall) is refused as the clear test

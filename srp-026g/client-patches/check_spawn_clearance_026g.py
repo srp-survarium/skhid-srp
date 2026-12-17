@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 413 (spawn_clearance): a respawn point of teams 0 and 1 is not given
+"""Patch 414 (spawn_clearance): a respawn point of teams 0 and 1 is not given
 while a body stands within a body's reach of it (1 m across, 2 m in height),
 nor a second time at one select within that reach of a point given before.
 
