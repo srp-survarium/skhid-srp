@@ -6547,6 +6547,22 @@ by the pool; with the caches flushed before each 217 to 237 Âµs and 173 to 176 Â
 (`../docs/notes/client_patch.md` section 3.79): 0.02 to 0.05 ms an update, less than the 0.15 ms
 #3682 expected. Not run in a game.
 
+**Idle launches in pairs** (2026-12-17, #3611 and #3667). Every frame with nothing in flight or
+loaded, process_streaming launches the streaming worker: the records' update on the render thread
+(0.45 ms a frame in the rev87 16-player replay) and update_wanted_mips on a task-pool thread (1.3 to
+1.5 ms a launch), which works out every texture's mips again whether anything changed or not. Its
+answer depends on the eye's distance to each instance, not on where the view looks. A sixth lohook
+(`streaming.launch`, 0x1540CA, in process_streaming before its update) holds such a frame: it goes
+where the game goes with no streamable texture, so no update, no batch and no launch, and the last
+answer waits in its vector for the next launch, as it does while textures are in flight. Held only
+while streaming is idle: a scene's first launch, a launch whose eye is more than 2 m from the last's
+(a camera cut, the test patch 182 uses), the launch after either, and the two launches after
+anything loaded are the game's, at once. Otherwise launches come in pairs on two frames, the second
+taking the first's answer, a pair at most `HOLD_MS` (50 ms) after the last. So a mip the view comes to
+need while the eye moves less than 2 m and nothing loads is asked for up to 50 ms later; patch 327
+already asks for it one mip early. Checked: the transition function's tests, the exe built. Not
+measured, not run in a game.
+
 ## Streamed textures one mip ahead (patch 327, unreleased)
 
 The owner, 2026-12-09, at Distance detail Maximum: while walking "different things load" and "mip

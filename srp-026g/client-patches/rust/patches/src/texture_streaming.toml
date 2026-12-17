@@ -1,8 +1,15 @@
 # Patch 137, texture streaming's per-frame bookkeeping in Rust (client_patch.md 3.79): two
 # functions the render thread runs every frame, each whole in Rust, by a lohook at its start
-# that leaves by its `ret`; the statistics' sums done only while the statistics are drawn.
+# that leaves by its `ret`; the statistics' sums done only while the statistics are drawn; an
+# idle streaming's launches held between pairs.
 name = "texture_streaming"
 patch = 137
+
+# scene::process_streaming (0x154020) before its update: a frame that would launch the
+# streaming worker while streaming is idle returns instead, up to HOLD_MS after the last.
+[[hook]]
+site = "streaming.launch"
+handler = "on_launch"
 
 # scene::update_streaming_data (0x155980): every streaming record rewritten from its proxy.
 [[hook]]

@@ -21,7 +21,8 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::log::{Piece, Piece::*, parts};
-use crate::vostok::texture_pool::{Batch, Dispatch, Level, NoSlot, Pool, PoolRef, Requests, SceneKey, Want};
+use crate::vostok::streaming::SceneKey;
+use crate::vostok::texture_pool::{Batch, Dispatch, Level, NoSlot, Pool, PoolRef, Requests, Want};
 use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, TexturePoolOnNoSlotExit, Thread};
@@ -308,18 +309,23 @@ enum View {
 
 impl View {
     fn advance(last: Option<Self>, eye: [f32; 3]) -> (Self, bool) {
-        // Use the sun shadow cut distance (2 m), measured here between
-        // launches. A busy streamer can go several frames between them.
-        const CUT_METRES: f32 = 2.0;
         let Some(view) = last else { return (Self::Steady(eye), false) };
         let (Self::Steady(old) | Self::Cut(old)) = view;
-        let [x, y, z] = [eye[0] - old[0], eye[1] - old[1], eye[2] - old[2]];
-        if x * x + y * y + z * z > CUT_METRES * CUT_METRES {
+        if cut(old, eye) {
             (Self::Cut(eye), false)
         } else {
             (Self::Steady(eye), matches!(view, Self::Cut(_)))
         }
     }
+}
+
+/// A camera cut between two launches: the eye moved more than the sun shadow cut distance
+/// (2 m). A busy streamer can go several frames between launches; patch 137 holds an idle one
+/// up to its HOLD_MS (50 ms), in which a player's eye moves far less than 2 m.
+pub(crate) fn cut(from: [f32; 3], to: [f32; 3]) -> bool {
+    const CUT_METRES: f32 = 2.0;
+    let [x, y, z] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    x * x + y * y + z * z > CUT_METRES * CUT_METRES
 }
 
 static VIEW: Lock<Option<(SceneKey, View)>> = Lock::new(None);

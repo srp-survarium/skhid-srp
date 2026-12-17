@@ -873,7 +873,8 @@ fn log_rest(thread: &Thread, pose: Option<usize>, rest: Rest, ms: u32, frames: u
 }
 
 /// `streaming.update` (the drawing thread, each frame with streamable
-/// textures): whether streaming has anything in flight or loaded.
+/// textures that patch 137 does not hold, so a held frame is no launch here):
+/// whether streaming has anything in flight or loaded.
 pub fn on_streaming(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if STARTED.load(Ordering::Acquire) != ON {
         return Flow::Continue;

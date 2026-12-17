@@ -8523,3 +8523,4 @@ va	name	location	role	basis
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	entry ESP+4	parameter bytes	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	EAX	pixel constants handler at backend +16DCh	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	ECX	shader constant table or null	observed
+0x001c2120	vostok::render::texture_streaming_async_worker::update_wanted_mips	worker+0xA0	the request vector (the scene's +98054Ch, 64h bytes a request): emptied at the start (0x1C2135) and one request pushed for every streamable texture (0x1C2379), whatever changed; do_work sorts it (0x1C2660) and the next launch frame's process_streaming keeps those whose wanted mips (+8) differ from the resident (+4) (0x156320)	observed
