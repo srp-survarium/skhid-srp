@@ -22,6 +22,10 @@ package survarium.modes
       // Its time left, under it.
       protected var _times:Array = [];
 
+      // The part of its ring it was last drawn with (NaN none yet): a redraw tessellates the shape
+      // anew, so it is drawn only when that changes (#3629).
+      protected var _drawn:Array = [];
+
       protected var _font:TextField;
 
       protected var _state:CatchBatteryState;
@@ -43,6 +47,7 @@ package survarium.modes
             pip.addChild(new Shape());
             addChild(pip);
             this._pips.push(pip);
+            this._drawn.push(NaN);
             var time:TextField = ArtefactHuntLook.text(this._font,16);
             addChild(time);
             this._times.push(time);
@@ -56,28 +61,50 @@ package survarium.modes
          visible = false;
       }
 
+      // Every HUD frame: each write only when it changes what shows (#3629); the places are whole
+      // pixels, read back as written.
       public function tick(now:int) : void
       {
          var s:CatchBatteryState = this._state;
          var count:int = s == null ? 0 : s.batteries.length;
-         visible = count > 0;
+         if(visible != count > 0)
+         {
+            visible = count > 0;
+         }
          for(var i:int = 0; i < this._pips.length; i++)
          {
             var pip:Sprite = this._pips[i];
             var time:TextField = this._times[i];
-            pip.visible = i < count;
-            time.visible = false;
-            if(!pip.visible)
+            var shown:Boolean = i < count;
+            if(pip.visible != shown)
+            {
+               pip.visible = shown;
+            }
+            var timed:Boolean = shown && s.returning;
+            if(time.visible != timed)
+            {
+               time.visible = timed;
+            }
+            if(!shown)
             {
                continue;
             }
             var left:Number = s.leftAt(s.batteries[i],now);
-            var circle:Shape = Shape(pip.getChildAt(0));
-            pip.x = (i - (count - 1) / 2) * ResearchUnits.SPACING;
-            circle.graphics.clear();
-            ArtefactHuntLook.drawPip(circle.graphics,ArtefactHuntLook.NOBODY,0.9,s.returning ? left / s.returnWhole : 0);
-            ArtefactHuntLook.drawOrb(circle.graphics,ArtefactHuntLook.RADIUS * 0.62,true);
-            if(!s.returning)
+            var x:Number = (i - (count - 1) / 2) * ResearchUnits.SPACING;
+            if(pip.x != x)
+            {
+               pip.x = x;
+            }
+            var part:Number = s.returning ? left / s.returnWhole : 0;
+            if(part != this._drawn[i])
+            {
+               var circle:Shape = Shape(pip.getChildAt(0));
+               circle.graphics.clear();
+               ArtefactHuntLook.drawPip(circle.graphics,ArtefactHuntLook.NOBODY,0.9,part);
+               ArtefactHuntLook.drawOrb(circle.graphics,ArtefactHuntLook.RADIUS * 0.62,true);
+               this._drawn[i] = part;
+            }
+            if(!timed)
             {
                continue;
             }
@@ -86,9 +113,16 @@ package survarium.modes
             {
                time.text = text;
             }
-            time.visible = true;
-            time.x = Math.round(pip.x - time.width / 2);
-            time.y = Math.round(ArtefactHuntLook.RADIUS + ArtefactHuntLook.RING + GAP);
+            x = Math.round(pip.x - time.width / 2);
+            if(time.x != x)
+            {
+               time.x = x;
+            }
+            var y:Number = Math.round(ArtefactHuntLook.RADIUS + ArtefactHuntLook.RING + GAP);
+            if(time.y != y)
+            {
+               time.y = y;
+            }
          }
       }
 

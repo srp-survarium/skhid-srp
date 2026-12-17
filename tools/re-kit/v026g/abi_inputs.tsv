@@ -8553,3 +8553,5 @@ va	name	location	role	basis
 0x001763a0	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]	entry ESP+8	the destination	observed
 0x001763a0	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]	entry ESP+0xC	the predicate by value, 16 bytes	observed
 0x00150460	vostok::render::scene::clear_surfaces_in_frustum [descriptive]	EAX	the scene (renderer::render 0x13D317: [esp+1Ch])	observed
+0x00236a00	survarium::game_world_ui::set_match_time	EAX	the match time in whole seconds (hud+28h, update_ui 0x23B37A; inside the checksummed hud state, so update_ui draws the hud again at least once a second): minutes and seconds by /60 at 0x236A27, 0 an empty text	observed
+0x00236a00	survarium::game_world_ui::set_match_time	entry ESP+4	the hud ([+8] the hud movie, 0x236A84)	observed
