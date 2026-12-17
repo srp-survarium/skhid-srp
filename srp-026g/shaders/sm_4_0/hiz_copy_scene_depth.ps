@@ -1,0 +1,82 @@
+// hiz_copy_scene_depth.ps for Survarium 0.26g: the hi-Z's base level (renderer-026g.md 5.7), from
+// the frame's linear view depth; exe patch 392 makes the target R16G16B16A16_FLOAT.
+// x: the farthest of the 3 x 3 pixels around the texel's middle, as the shipped program (its
+//    samples in its order);
+// y: the nearest of them: how near an occluder over the texel is, so how far it moves across what
+//    it hides when the camera steps;
+// z: how far apart (in 1/depth) the nearest and the farthest of the texel and its eight
+//    neighbours' middles are: a step of T opens a gap of up to T z (tan) between them where one
+//    edge passes in front of another, and what was behind the nearer shows through it.
+// Compile: fxc /Zpr /O3 /T ps_4_0 /E main
+cbuffer static_globals
+{
+	float4x4	m_P;
+	float4x4	m_VP;
+	float3x4	m_V;
+	float3x4	m_V2W;
+	float4		screen_res;
+	float4		atmosphere_parameters0;
+	float4		atmosphere_parameters1;
+	float4		atmosphere_parameters2;
+	float4		atmosphere_parameters3;
+	float4		near_far_invn_invf;
+	float3		eye_position;
+	float3		eye_direction;
+	float3		to_sun_direction;
+	float3		to_sun_direction_view_space;
+	float3		sun_color;
+	float		cascaded_shadow_map_pixel_size;
+	float		scene_time;
+}
+
+uniform sampler	s_position;
+Texture2D		t_position;
+
+struct v2p_hiz_copy
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float depth_at( float2 tc, float2 offset )
+{
+	return t_position.SampleLevel( s_position, tc + offset, 0 ).x;
+}
+
+float4 main( v2p_hiz_copy I ) : SV_TARGET
+{
+	float2	pixel	= screen_res.zw;
+	float d[9] = {
+		depth_at( I.tc, pixel*float2(  1.0f,  1.0f ) ),
+		depth_at( I.tc, pixel*float2(  0.0f,  0.0f ) ),
+		depth_at( I.tc, pixel*float2(  1.0f,  0.0f ) ),
+		depth_at( I.tc, pixel*float2(  1.0f, -1.0f ) ),
+		depth_at( I.tc, pixel*float2(  0.0f,  1.0f ) ),
+		depth_at( I.tc, pixel*float2(  0.0f, -1.0f ) ),
+		depth_at( I.tc, pixel*float2( -1.0f,  1.0f ) ),
+		depth_at( I.tc, pixel*float2( -1.0f,  0.0f ) ),
+		depth_at( I.tc, pixel*float2( -1.0f, -1.0f ) )
+	};
+	float farthest	= d[0];
+	float nearest	= d[0];
+	[unroll] for ( int i = 1; i < 9; ++i )
+	{
+		farthest	= max( farthest, d[i] );
+		nearest		= min( nearest, d[i] );
+	}
+	// the neighbouring texels' middles: a texel of this target a step of the quad's tc
+	float2	texel	= float2( ddx( I.tc ).x, ddy( I.tc ).y );
+	float	wide_far	= farthest;
+	float	wide_near	= nearest;
+	[unroll] for ( int j = -1; j <= 1; ++j )
+	{
+		[unroll] for ( int k = -1; k <= 1; ++k )
+		{
+			float	n	= depth_at( I.tc, texel*float2( k, j ) );
+			wide_far	= max( wide_far, n );
+			wide_near	= min( wide_near, n );
+		}
+	}
+	float	apart	= 1.0f/max( wide_near, 0.01f ) - 1.0f/max( wide_far, 0.01f );
+	return float4( farthest, nearest, apart, 0.0f );
+}

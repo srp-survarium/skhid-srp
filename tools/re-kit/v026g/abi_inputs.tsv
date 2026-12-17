@@ -1940,6 +1940,7 @@ va	name	location	role	basis
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	ESI	visibility stage receiver	inferred
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	dword [ESP+0Ch] after 0x1B79D7	the hi-Z query index counter of the pass, 0 at 0x1B79D7, passed in EDI to each get_results_and_prepare_bounds_*; the models' function runs first (0x1B79DF), so a surface of the camera list takes its place in the list as its index	observed
 0x001b79a0	vostok::render::stage_visibility::occlusion_culling	byte [[ESI+14h]+0E4h]	set: the manager has no results, and the results buffer [ESI+1Ch] (10000h bytes) is filled with 0FFh, every answer visible (0x1B79A6..0x1B79C5)	observed
+0x001b79a0	vostok::render::stage_visibility::occlusion_culling	dword [ESI+20h]	the last query's bound count, stored at 0x1B7A58 before process_culling; execute_stage passes it and [ESI+1Ch] to quary_and_get_results_if_ready (0x1B6A3F..0x1B6A4A)	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+4	stage_visibility owner	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	entry ESP+8	address of advancing 16-byte output pointer	observed
 0x001b7a70	vostok::render::stage_visibility::get_results_and_prepare_bounds_models	EDI	address of accumulated index/count	observed

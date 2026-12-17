@@ -1090,6 +1090,89 @@ and the patch keeps the manager's three matrices the frame's every frame (`hiz.c
 `occlusion::keep_depth_camera`): the next pass tests the depth with the camera it was drawn
 with. A pass's places are 4096, as the list (32 KiB).
 
+**Stepping out past a corner (revision 100).** The owner, 2026-12-17, School of 0.21d (map 174,
+eye 38.549 17.783 142.165, yaw 181.4): "when i pick this corner those items are not visible for a
+frame". An answer of its own is still about the camera of the depth it tested, and is used from the
+pass that reads it to the next: with passes every second frame, three and four frames after that
+camera. A turn changes nothing of what hides what; a step does. Measured (capture bursts at his
+place, 1280x720, his settings, `SKHID_HIZ=log,pass2`: a pass only every second frame whose results
+came in, as in play; against the same camera path with `SKHID_HIZ=log,off`, the hi-Z off; pixels
+whose 5x5-blurred luma differs by more than 8 of 255, in blobs of 20 or more): strafing right out
+past the corner at 3 m/s and 75 frames a second, the main build left the corridor's mattress, bar,
+ball and crate out in frames 9 to 12 (339, 174 to 186, 192 and 183 pixels at the far end of the
+corridor), at 5.3 m/s in frames 6 to 8 (259 to 465); the camera was 120 to 160 mm (282 mm
+sprinting) from the answers' camera. Nothing else differed but a fire's flames.
+
+The rule (patch 392 with pack `hiz-travel`). A step D (in the view of the answer's camera) moves an
+occluder at view depth zo across a bound's point at depth zs and screen tan s by
+(D.z s - D.x)(1/(zo - D.z) - 1/(zs - D.z)) in x (and so in y): toward one side, the more the nearer
+the occluder. So a bound stays hidden after the step if what covered it, and as far again toward
+the side its occluders come from, is all nearer than it, and no two depths there are so far apart
+that the step opens a gap between them (an edge in front passing off what the depth does not hold:
+School's corner wall passing off the corridor's far end). The depth levels keep, beside the
+farthest (x, as stock), the nearest depth (y) and how far apart in 1/depth a texel and its
+neighbours are (z); exe patch 392 makes them R16G16B16A16_FLOAT (the four format pushes of the
+manager's constructor, 0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D; bytes_per_pixel gives 10 eight
+bytes). The test (`hiz_fill_culling_results_buffer.ps`) keeps the shipped test for the depth's
+own camera, calls a bound whose square is partly off that screen visible (a turn brings what is
+off it in), and for a hidden bound writes, for each quadrant its occluders may come from, the
+farthest of 0.2, 0.4 and 0.8 m of step it holds for (2 bits each; 255 visible; a bound hidden for the depth's camera alone in every quadrant is 254, which reads so: pack hiz-travel@1 wrote 255 for it, so that build drew such bounds even standing still). Patch 392 reads the
+byte at the pass, keeps the camera of each query's depth (the frame's eye, +54A4h, and view,
++4E18h), and each frame (and at the pass, for what it stores) takes the camera's step from the
+answers' camera in that camera's view: the side its occluders come from, from the step and the
+bound's place, and how far (`model_occlusion::holds`). A world surface is left out only while its
+answer holds for that. Every other kind's bound is stored as stock (occluded when hidden from the
+depth's camera), so lights, grass, decals, particles and portals cull as before.
+
+Measured with the rule (same bursts): the corridor's things drawn in every frame, walking and
+sprinting. The render thread's time (a local build timing visibility's start, 0x1B6A10, to the
+stages' end, render.debug_lines 0x13D9C1; the GPU's not measured: headless frames are the dummy X
+driver's present) and the surfaces drawn of those in view, 2560x1440, his settings, a pass every
+second frame; standing still (30 frames) and sprinting ahead at 5.3 m/s, 75 frames a second (88
+frames), medians (worst):
+
+```
+                      render thread ms           drawn / in view
+                      still        sprint        still        sprint
+School, his corridor
+  main (rev 100)      3.75 (5.3)   5.28 (16.4)    225/1225     225/1195
+  rule                4.42 (6.5)   5.58 (7.6)     273/1225    1092/1195
+  hi-Z off            5.83 (7.8)   5.56 (7.6)    1225/1225    1195/1195
+London (v0.42), (40, 14, 20) yaw 180, over the town
+  main                5.80 (7.3)   6.31 (8.3)     871/1312     818/1231
+  rule                6.39 (7.8)   6.37 (8.7)     901/1312    1174/1231
+  hi-Z off            8.85 (38.5)  6.91 (11.2)   1312/1312    1231/1231
+```
+
+So moving, the rule draws nearly what the hi-Z off draws (the gap check gives up most occluders
+when the camera moves 0.2 m an answer), and the render thread pays 0.06 to 0.3 ms more than main
+(0.4 to 1.8 % of a 60 fps frame, 1 to 4 % of 144 fps); standing still 0.6 to 0.7 ms more (the
+rule's own work a frame, and bounds partly off the screen drawn). The GPU's share of drawing more
+was not measured.
+
+Things that move on their own. An answer is also about the bound its query tested, at the place it had
+in that pass's frame: get_results_and_prepare_bounds_models makes it from the surface's render
+surface's box (+38h, its +20h) under the surface's world matrix (+50h), 0x1B7AC2..0x1B7B8B (the box
+transformed by 0xF1FD0, then its centre and half diagonal). A thing that has moved since is not
+what the answer is about. So each place keeps what its tested bound was made of (`BoundKey`: the 6
+box floats and the 16 matrix floats, bit for bit through a 64-bit hash), and a world surface is
+left out only while its bound now is the one tested; at a pass an answer about another bound is
+stored visible. The static world's bounds are bit-identical frame to frame. A player's surfaces are
+in the camera's list too, and the seen loop that follows the hook (0x1B6A90..0x1B6ABB) marks a model
+seen (+110h, which player::mt_draw reads for its cull) from the same +61h the filter reads, so the
+body and its animation follow this one rule: a body stepping out from cover is drawn the frame it
+moves (or turns), a body moving behind a wall is always drawn, a body standing still is left out
+as before. A skinned surface's box does not follow the pose: skeleton_render_model_instance::update
+(0x15A4F0) only calls each mesh's update (vtable +14h, 0x75AF0, `ret 4`; 0.10b's rebuilt the
+render surface's box from the bones there), and the pose grows the instance's own box (+62B8h,
+update_render_matrices 0x15A590) instead, which the hi-Z does not read. So a crouched body's tested
+bound is the mesh's whole box (its standing height) under its matrix: standing up behind low cover
+is inside what was tested, and a change of pose alone neither redraws a body nor needs to.
+
+The diagnostics: `SKHID_HIZ` (comma separated) `log` a line a frame (the list, what it leaves out,
+the step, the frame's time, a pass's answers), `pass2`, `off`, `travelNNN` (NNN mm added to every
+step, to the right).
+
 ## 6. Composition and emission
 
 ### 6.1 Composition (`stage_composition::execute` 0x1A8170)
