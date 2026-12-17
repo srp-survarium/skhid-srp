@@ -31,7 +31,8 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 19 | **Every number is a lever**: falloff, bullet speed, damage, pierce, fire rate, magazine, reload, aim time, spread, weight. None is fixed. | owner |
 | 20 | **Min-maxing is possible**: a player can go all in on speed, on artefacts, on sound or on armour, and it shows. | owner |
 | 21 | **It is a shooter first.** Bonuses that win fights come first; isolation is chosen by almost no one and only matters when it reaches 100%. | owner |
-| 22 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 22 | **An oxygen tank is always played with its skills**, is strong with them, and is balanced with them in mind: it is another way to play. | owner |
+| 23 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -79,6 +80,7 @@ replace them. A sniper rifle's real measure, one hit to the head, is not in the 
 | **Pockets x depth, ordinary set** | 1 x 1 to 2 x 2 | 2 x 1 to 2 x 2 | 2 x 1 to 3 x 2 |
 | **Pockets x depth, pockets set** | 3 x 2 | 3 x 3 | 4 x 4 |
 | **Ammo bags** (rule 13: never scarce) | 3–5; a vest and a backpack can each roll +1 | 3–6; same rolls | 4–8; same rolls |
+| **Oxygen** (with the tank's skills, rule 22) | One tank, 30 s; +1 pocket | 50 s and 100 s; +2 pockets | 120 s and 140 s; +2 pockets |
 | **Full set weight** | 5–16 kg | 12–19 kg | 10–35 kg |
 | **Weapon classes** | no machine gun; the PPSh is the volume gun | one machine gun | four machine guns |
 | **Recoil characters per class** | two | two or three | all seven |
@@ -126,7 +128,8 @@ which rule 1 overrides.
 
 ## 4. Armour playstyles and counters
 
-The first seven are the owner's. Mobile and Gunfighter name what many sets already are.
+The first seven are the owner's, and Oxygen is his too (rule 22). Mobile and Gunfighter name what
+many sets already are.
 
 | Playstyle | What it buys | What it pays | Beats | Loses to |
 |---|---|---|---|---|
@@ -139,6 +142,7 @@ The first seven are the owner's. Mobile and Gunfighter name what many sets alrea
 | **Isolation** | Standing in anomalies (fully only at level 3) | Armour for its weight outside them | Anyone who follows it into an anomaly | Fights in the open |
 | **Mobile** | Speed, sprint cost, backpedal | Armour, pockets | Heavy in the open, sniper rifles | Chest in a corridor |
 | **Gunfighter** | Aim time, recoil, reload, spread | Pockets, isolation | Equal armour in a duel | Heavy, numbers |
+| **Oxygen** | While the tank is on: sprint cost -40%, sway -20%, +10% speed for 20 s after every 20 s; always one more container and one or two more pockets | The backpack slot, 4 to 7 kg, and 13 skill points; it ends when the air does | Anyone it can outrun or outlast for its seconds | A fight that lasts longer than the tank |
 
 ## 5. Sets
 
@@ -186,7 +190,7 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 | Set | Gr. | Playstyle | Armour now | Armour new | Iso now | Iso new | Pockets | Art. | Signature |
 |---|---:|---|---|---|---:|---:|---|---:|---|
-| Explorer | 8 | **Artefact** + **Isolation** | 60/60/60 | 45/45/45 | 0.60–0.65 | 0.50 | 2 x 2 | 3 | The anomaly suit: two containers and one from the set, Breeze's 100 s of oxygen |
+| Explorer | 8 | **Artefact** + **Isolation** | 60/60/60 | 45/45/45 | 0.60–0.65 | 0.50 | 4 x 2 | 3 | The anomaly suit: two containers and the tank's one, four pockets with the tank's skill, Breeze's 100 s of oxygen |
 | Scout | 8 | **Chest** + Mobile | 73/64/39 | 75/55/35 | 0.40–0.50 | 0.20 | 2 x 1 | 0 | Sokol's front plate, speed |
 | Viper | 8 | **Mobile** | 65/65/65 | 55/55/55 | 0.10 | 0.10 | 2 x 1 | 0 | Backpedal, speed, speed while aiming |
 | Pathfinder | 9 | **Back** + Silent | 60/82/65 | 55/80/60 | 0.20 | 0.20 | 2 x 2 | 0 | Rear panel, quiet steps |
@@ -197,7 +201,10 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 - The light kits get lighter: Explorer and Stalker now have less armour than level 1's heaviest,
   and pay it for containers, isolation and quiet.
-- Explorer's set bonus becomes one artefact container (it was pocket depth); its pack keeps none.
+- Explorer keeps its set bonus (pocket depth). With its Breeze tank's skills it has three containers
+  and four pockets of two, which is level 2's artefact set without adding anything.
+- Pockets and containers in these tables count a tank's skills (rule 22): Scout's Zarya gives it
+  four pockets and a container, OZK-18KB's UKV-1 five pockets of three and a container.
 - The largest change is isolation: Scout and Watchman lose theirs, Explorer keeps the top.
 
 ### Level 3 (grades 11–15)

@@ -76,6 +76,12 @@ function kit(keys, bonus = {}, gold = false) {
     if (p.slot === 'boots') { k.zone.feet = a; k.iso.feet = iso; }
   }
   for (const [kind, v] of Object.entries(bonus)) add(kind, v);
+  // An oxygen tank is always played with its skills (the owner, 2026-12-17): Tank Container's artefact
+  // container and Tank Pocket's pockets, one rank with a level 1 tank, two above (docs/notes/technical-skills.md).
+  // While the tank is on: Deep Breaths, sprint cost -40%; Steady Breath, sway -20%; Oxygen Rush, +10% speed
+  // for 20 s after every 20 s of use.
+  const tank = keys.map(key => pieces[key]).find(p => p && p.oxygen && p.slot === 'back');
+  if (tank) { k.tank = tank; add('artefact_slots', 1); add('pocket_slots', tank.level === 1 ? 1 : 2); }
   const parts = ['body', 'legs', 'head', 'hands', 'feet'].map(x => k.iso[x] || 0);
   k.isoMean = mean(parts); k.isoMin = Math.min(...parts);
   // Anomaly damage taken, averaged over the five covered parts, with r ranks of Resistance.
@@ -127,6 +133,7 @@ const modText = m => Object.entries(m).filter(([k, v]) => !(k in BASE) && v).map
 
 P('# Kit model report\n');
 P(`Tables: \`${path.relative(process.cwd(), DIR)}\`. Base kit: ${BASE.pocket_slots} pocket of ${BASE.pocket_slot_size}, ${BASE.ammo_bags} ammo bags, no artefact container.`);
+P("A kit with an oxygen tank is counted with the tank's skills: one more artefact container and one more pocket (two with a level 2 or 3 tank).");
 P('Hits are chest hits at 20 m with default ammo unless said. "Gold" is every piece with its three strongest rolls.\n');
 
 for (const L of [1, 2, 3]) {
@@ -135,12 +142,12 @@ for (const L of [1, 2, 3]) {
   const medHits = (list, zone, a) => list.length ? median(list.map(g => hits(g, zone, a))) : NaN;
   P(`## Level ${L}\n`);
   P('### Sets\n');
-  P('| Set | Gr. | Kg | Chest | Back | Arms | Legs | Head | Iso mean | Anomaly dmg, 0 / 5 Resistance | Pockets | Bags | Art. | SMG | Rifle | Shotgun | Sniper | Gold chest | Gold SMG | Bonuses | Set bonus |');
-  P('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|');
+  P('| Set | Gr. | Kg | Chest | Back | Arms | Legs | Head | Iso mean | Anomaly dmg, 0 / 5 Resistance | Pockets | Bags | Art. | Oxygen | SMG | Rifle | Shotgun | Sniper | Gold chest | Gold SMG | Bonuses | Set bonus |');
+  P('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|');
   const list = Object.values(sets).map(s => ({ s, g: Math.max(...s.pieces.map(k => pieces[k].grade)) })).filter(x => level(x.g) === L && x.g > 0).sort((a, b) => a.g - b.g);
   for (const { s, g } of list) {
     const k = kit(s.pieces, s.bonus), gk = kit(s.pieces, s.bonus, true), z = k.zone;
-    P(`| ${s.name} | ${g} | ${f2(k.kg)} | ${f2(z.chest)} | ${f2(z.back)} | ${f2(z.arms)} | ${f2(z.legs)} | ${f2(z.head)} | ${f2(k.isoMean)} | ${pct(k.anomaly(0))} / ${pct(k.anomaly(5))} | ${k.m.pocket_slots} x ${k.m.pocket_slot_size} | ${k.m.ammo_bags} | ${k.m.artefact_slots} | ${f2(medHits(cls('SMG'), 'front', z.chest))} | ${f2(medHits(cls('Rifle'), 'front', z.chest))} | ${f2(medHits(cls('Shotgun'), 'front', z.chest))} | ${f2(medHits(cls('Sniper'), 'front', z.chest))} | ${f2(gk.zone.chest)} | ${f2(medHits(cls('SMG'), 'front', gk.zone.chest))} | ${modText(kit(s.pieces).m)} | ${Object.entries(s.bonus).map(([kd, v]) => `${kd} ${v > 0 ? "+" : ""}${f2(v)}`).join(", ")} |`);
+    P(`| ${s.name} | ${g} | ${f2(k.kg)} | ${f2(z.chest)} | ${f2(z.back)} | ${f2(z.arms)} | ${f2(z.legs)} | ${f2(z.head)} | ${f2(k.isoMean)} | ${pct(k.anomaly(0))} / ${pct(k.anomaly(5))} | ${k.m.pocket_slots} x ${k.m.pocket_slot_size} | ${k.m.ammo_bags} | ${k.m.artefact_slots} | ${k.tank ? k.oxygen + ' s' : '-'} | ${f2(medHits(cls('SMG'), 'front', z.chest))} | ${f2(medHits(cls('Rifle'), 'front', z.chest))} | ${f2(medHits(cls('Shotgun'), 'front', z.chest))} | ${f2(medHits(cls('Sniper'), 'front', z.chest))} | ${f2(gk.zone.chest)} | ${f2(medHits(cls('SMG'), 'front', gk.zone.chest))} | ${modText(kit(s.pieces).m)} | ${Object.entries(s.bonus).map(([kd, v]) => `${kd} ${v > 0 ? "+" : ""}${f2(v)}`).join(", ")} |`);
   }
   // Rule 5: a whole set against the best mixed kit, axis by axis.
   P('\n### A whole set against the best mixed kit\n');

@@ -194,8 +194,8 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   another player's kit by patch 308), and the block it reads is the one the server sends, with the
   set's unit in it; between a move and the server's answer the exe trims by the old block, and the
   server keeps the kit to its own layout (`one-pocket-a-type.md`).
-- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14) applies to Explorer and
-  Pilgrim (Animal skin and OZK-UV gave one until 2026-12-17). The block carries it (`kit_block`,
+- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14) applies to Pilgrim
+  (Animal skin and OZK-UV gave one until 2026-12-17). The block carries it (`kit_block`,
   every path above), and the game counts a kit's containers of the block's
   float plus each worn item's, `apply_kit_parameter` of modifier 14: the lobby's `artifact_slots`
   (patch 199, `PaperDollBase.handleQuickSlots`, `ProfileSlot.artifactCount`), another player's kit
