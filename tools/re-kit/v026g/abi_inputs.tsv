@@ -1,4 +1,5 @@
 va	name	location	role	basis
+0x000110b0	vostok::threading::simple_lock::lock	entry ESP+4	the lock: +0 its count (taken again on its owner's thread: one more), +4 its owner's thread id (0 free)	observed
 0x00011170	vostok::intrusive_ptr<shared_string>::assign	EDI	the holder written (lea edi,[esp+10h] / call 11170h, 0x18FF46)	observed
 0x00011170	vostok::intrusive_ptr<shared_string>::assign	EAX	the string put in it, its count raised (0x18FF41 -> 0x18FF4E)	observed
 0x00011540	vostok::intrusive_ptr<render_model_instance>::release	ECX	the intrusive pointer (count at +0D0h)	observed
@@ -4238,6 +4239,12 @@ va	name	location	role	basis
 0x003d4560	vostok::render::hw_buffer_pool::changed	ECX	pool	inferred
 0x003d4590	vostok::render::hw_buffer_pool::sync	EAX	pool	inferred
 0x003d45d0	vostok::render::hw_buffer_pool::total_allocated_memory	EAX	pool	inferred
+0x003d47a0	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase	ESI	the vector (a chunk's ranges, the chunk's +0)	observed
+0x003d47a0	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase	EAX	where the first range's iterator is	observed
+0x003d47a0	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase	entry ESP+4	where the end's iterator is	observed
+0x003d4820	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>	ECX	first	observed
+0x003d4820	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>	EDI	last	observed
+0x003d4820	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>	ESI	the range looked for (12 bytes)	observed
 0x003d5910	vostok::render::constants_handler<0>::apply	EAX	constant-buffer handler receiver	observed
 0x003d59a0	vostok::render::constants_handler<2>::apply	EAX	constant-buffer handler receiver	observed
 0x003d5a30	vostok::render::constants_handler<1>::apply	EAX	constant-buffer handler receiver	observed
