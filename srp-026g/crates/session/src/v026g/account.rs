@@ -708,13 +708,19 @@ impl Account {
         // kits wearing the item it was on show another one.
         let mut stripped = super::items_rules::drop_gone_upgrades(&mut self.inventory);
         // Fitted body parts are shared by dict id, as a named grip is.
-        // Selling the final copy removes only that part from every wearer.
-        let missing: Vec<_> = dictionary.body_fits.iter()
-            .filter(|fit| !self.inventory.iter().any(|item| item.dict_id == fit.part.item)).collect();
+        // Selling the final copy removes only that part from every wearer,
+        // and what the form without it does not hold comes off with it (the
+        // Drum's own paint, with the drum), as a load takes it off.
+        let owned: std::collections::BTreeSet<u16> = self.inventory.iter().map(|item| item.dict_id).collect();
         for item in &mut self.inventory {
-            while let Some(fit) = missing.iter().find(|fit| fit.equipped == item.dict_id) {
-                item.dict_id = fit.bare;
-                stripped.push(item.item_id);
+            for (_, part) in dictionary.parts_of(item.dict_id) {
+                if !owned.contains(&part)
+                    && let Some(fit) = dictionary.part_fit(item.dict_id, part)
+                {
+                    item.dict_id = fit.off;
+                    super::items_rules::make_safe(item);
+                    stripped.push(item.item_id);
+                }
             }
         }
         self.reticles.keep_owned(&self.inventory);

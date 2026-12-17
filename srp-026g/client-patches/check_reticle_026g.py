@@ -121,7 +121,7 @@ def inverse(m):
 
 class Run(S.Run):
     def __init__(self, data):
-        super().__init__(data, (A.SAMPLE / "sample-v4.srpm").read_bytes())
+        super().__init__(data, (A.SAMPLE / "sample-v5.srpm").read_bytes())
         self.calls, self.queries = [], []
         for at in (REGISTER, SET_PARAMETER, APPEND, SURFACES, QUERY):
             self.emu.hook_add(UC_HOOK_CODE, self.render_stub, begin=at, end=at)
@@ -329,7 +329,7 @@ def main():
     late_join = open(base.late_join_bin(), "rb").read()
     built, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None, late_join)
     built = bytes(built)
-    table = (A.SAMPLE / "sample-v4.srpm").read_bytes()
+    table = (A.SAMPLE / "sample-v5.srpm").read_bytes()
     cases = A.loadouts()
     failed = 0
 

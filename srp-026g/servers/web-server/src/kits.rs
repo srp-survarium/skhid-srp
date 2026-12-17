@@ -369,9 +369,12 @@ fn set_bonus(worn: &[u16], lang: Lang) -> Vec<Value> {
 
 /// An item of a kit: its name (and the one its owner gave it), picture,
 /// level, where the wiki has it, its modules and its bonuses (built in, rolled).
+/// A form of a part set is its gun's picture and wiki entry, its parts among
+/// its modules.
 fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
     let dict_id = descr.dict_id;
     let known = Dictionary::shared().item(dict_id);
+    let gun = Dictionary::shared().item(Dictionary::shared().base_of(dict_id));
     let params = item_params::item_params(dict_id);
     let wiki = known
         .and_then(|item| Group::of(item.category))
@@ -384,10 +387,10 @@ fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
         });
     json!({
         "id": dict_id,
-        "key": known.map(|item| item.name.as_str()),
+        "key": gun.map(|item| item.name.as_str()),
         "name": known.map(|_| modifiers::item_name(lang, dict_id)),
         "custom_name": account.item(descr.item_id).and_then(custom_name),
-        "icon": known.and_then(|item| icons::url(IconSet::Item, &item.name)),
+        "icon": gun.and_then(|item| icons::url(IconSet::Item, &item.name)),
         // None for an item of no level (ammunition, supplies).
         "level": params.filter(|params| wiki.is_some() || params.item_level > 0).map(|p| p.equipment_level().number()),
         "wiki": wiki,
@@ -474,7 +477,24 @@ fn modules(dict_id: u16, upgrades: &[Upgrade], lang: Lang) -> Vec<Value> {
                 "icon": icon,
             })
         })
+        .chain(parts(dict_id, lang))
         .collect()
+}
+
+/// The parts a form of a part set wears, each under its slot's label (`Dictionary::parts_of`).
+fn parts(dict_id: u16, lang: Lang) -> impl Iterator<Item = Value> {
+    let dictionary = Dictionary::shared();
+    let set = dictionary.part_set(dict_id);
+    dictionary.parts_of(dict_id).into_iter().map(move |(slot, part)| {
+        let label = set
+            .and_then(|set| set.slots.iter().find(|at| at.slot == slot))
+            .map_or_else(String::new, |at| modifiers::text(lang, &at.label));
+        json!({
+            "label": label,
+            "name": modifiers::item_name(lang, part),
+            "icon": dictionary.item(part).and_then(|item| icons::url(IconSet::Item, &item.name)),
+        })
+    })
 }
 
 /// The item's bonus lines as its lobby card has them, in its two lists: what it

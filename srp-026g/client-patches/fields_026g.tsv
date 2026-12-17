@@ -372,6 +372,7 @@ skhid::weapon_table	length	0x30	f32	LENGTH of patch 45, framing and wheel limit 
 skhid::weapon_table	target_zoom	0x4C	f32	TARGET_ZOOM: the bench's zoom (the original's 65 degrees whatever uro_fov), 1 back
 skhid::weapon_table	bench_matrix	0x50	obj<vostok::float4x4>	Patch 45 rotation at the view hook and the held model transform at draw.
 skhid::weapon_table	spot_height	0xA4	f32	SPOT.y of patch 45 (weapon_table_026g.asm). The item editor parks the weapon below the scene for the duration of its own preview.
+skhid::weapon_table	form_bases	0xBC	u32	FORM_BASES of patch 45 (weapon_table_026g.asm): the part sets' forms with their bases (vostok/part_sets.rs writes them at each dictionary), its MIDDLES' guns' forms theirs; 0 none
 survarium::lobby_camera_ticker	menu	0x84	ptr<survarium::lobby_menu>	the camera's +88h: its lobby menu (the ctor's ecx, 0x283BEF)
 survarium::lobby_menu	movie	0x690	ptr<vostok::ui::movie_holder>	its movie's holder: [[+690h]+108h]+4 the lobby movie (fill_squad_info 0x2277E1, root.show_squad; the tutorial's root.clean_highlight 0x2A4FF6)
 survarium::lobby_menu	character	0x694	ptr<survarium::lobby_character>	the lobby's own character, at (0, 0, 0) (made at 0x21CCD2, kept at 0x21CCE6; patch 32's MENU_CHARACTER)
@@ -1265,6 +1266,8 @@ vostok::memory::video_memory	detected_low	0x0	u32	the video memory detected (a u
 vostok::memory::video_memory	budget_low	0x8	u32	the engine's video memory budget (a u64: its low word; its "video memory stats for engine" size)
 vostok::memory::video_memory	budget_high	0xC	u32	the engine's video memory budget (a u64: its high word)
 vostok::memory::allocate_arenas_frame	regions	0x11CC	ptr<vostok::memory::region_list>	platform::allocate_arenas' third argument (0xE9580: entry ESP+14h, past the 11A8h of its frame and four pushes; mov ecx,[esp+11DCh] at 0xE9885 under four pushes): allocate_region's list of the fixed arenas to reserve, [ebp-10h] there (0xE11D3)
+vostok::memory::desirable_resources_frame	floor_low	0x38	u32	calculate_desirable_resource_arenas' (0xE8DC0) third argument, a u64 at entry ESP+10h (past the function's 18h and four pushes), its low word: the resource arenas' floor in bytes (minimum_resources_memory_size, 768 MiB by patch 37), the same at its three calls (0xE99C6, 0xE9AED, 0xE9D7F); its checks 0xE8F87..0xE8FBA, 0xE9076..0xE90AB, the key's max 0xE9132..0xE913E
+vostok::memory::desirable_resources_frame	floor_high	0x3C	u32	the floor's high word (entry ESP+14h)
 vostok::memory::region_list	begin	0x0	ptr<vostok::memory::region>	a buffer_vector<platform::region>'s first region (allocate_region's alloca, 0xE116D..0xE117C)
 vostok::memory::region_list	end	0x4	ptr<vostok::memory::region>	past its last region (push_back 0xE2280 moves it; allocate_arenas 0xE8430 pops the empty ones; the loop at 0xE12A1 walks to it)
 vostok::memory::region	size	0x10	size	platform::region: {u64 size, address, data} (0.10b memory_platform.h; allocate_region fills [ebp-40h]..[ebp-34h] at 0xE11A9..0xE11AF, the fixed sum steps 10h at 0xE98A9)
@@ -1494,7 +1497,10 @@ survarium::respawn_select_frame	due	0xC	ptr<survarium::player_vector>	that team'
 survarium::respawn_select_frame	living	0x10	ptr<survarium::player_vector>	the living players (ebp+10h, given to 0x2F4800)
 survarium::respawn_select_frame	time	0x18	u32	the tick's time, ms (ebp+18h)
 survarium::respawn_select_frame	chosen	0x1C	ptr<survarium::respawn_point_vector>	the chosen points, one for each due player in order (ebp+1Ch; the tick spawns the first that many)
-survarium::respawn_point_vector	begin	0x0	u32	a vector of point pointers: its first (filled by push_back 0x3174C0)
+survarium::respawn_point_vector	begin	0x0	ptr<survarium::respawn_point_slot>	a vector of point pointers: its first (filled by push_back 0x3174C0)
+survarium::respawn_point_vector	end	0x4	ptr<survarium::respawn_point_slot>	its end (push_back 0x3174C0 writes the point there and moves it on by 4)
+survarium::respawn_point_slot	point	0x0	ptr<survarium::respawn_point_core>	a point of the vector
+survarium::respawn_point_slot	size	0x4	size	a pointer
 survarium::game_world_ui	viewed_place	0x24	u8	the hud state's first byte (the state is +24h..+2D8h, hashed by update_ui 0x23B2D2): the place of the network client's player (+4), 0FFh none; game_world::tick writes it each frame (0x1F7F82) before the rules fill the state (game_world_core::fill_match_hud_state 0x2D36B0)
 survarium::game_world_ui	seconds_left	0x28	u32	the hud state's +4: the match's whole seconds left while the time rule is in process, 0 once its time is over (timelimit_rule::fill_match_hud_state 0x267B4F, 0x267BA3)
 survarium::game_world_ui	pregame	0x15C	u8	the hud state's +138h: 1 while the time rule waits or counts down, 0 in process (timelimit_rule::fill_match_hud_state 0x267C6A, 0x267B91; update_ui's pregame test 0x23B307)

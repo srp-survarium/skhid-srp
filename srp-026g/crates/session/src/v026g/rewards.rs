@@ -1921,12 +1921,16 @@ impl<'a> Judged<'a> {
     }
 
     /// What a player did with each weapon, as its games counted it, if the
-    /// result's numbers can be used.
+    /// result's numbers can be used. A form of a part set counts as its gun
+    /// (`Dictionary::base_of`): two of one gun, as a picked-up other form,
+    /// add up (the longest kill: the longer).
     fn weapons(&self, player: &PlayerResult) -> BTreeMap<u16, history::WeaponCounts> {
         if !self.trusted {
             return BTreeMap::new();
         }
-        player
+        let dictionary = Dictionary::shared();
+        let mut weapons: BTreeMap<u16, history::WeaponCounts> = BTreeMap::new();
+        for (dict_id, counts) in player
             .weapons
             .iter()
             .map(|weapon| {
@@ -1943,9 +1947,13 @@ impl<'a> Judged<'a> {
                     longest_kill_dm: u64::from(weapon.longest_kill_dm),
                     held_ms: u64::from(weapon.held_ms),
                 };
-                (weapon.dict_id, counts)
+                (dictionary.base_of(weapon.dict_id), counts)
             })
-            .collect()
+        {
+            let kept = weapons.entry(dict_id).or_default();
+            *kept = kept.and(counts);
+        }
+        weapons
     }
 }
 
@@ -2358,7 +2366,7 @@ impl<'a> Shared<'a> {
             .filter_map(|(slot, held)| {
                 Some(history::KitItem {
                     slot: history::GearSlot::of(slot)?,
-                    dict_id: account.item(held.as_ref()?.item_id)?.dict_id,
+                    dict_id: Dictionary::shared().base_of(account.item(held.as_ref()?.item_id)?.dict_id),
                 })
             })
             .collect()

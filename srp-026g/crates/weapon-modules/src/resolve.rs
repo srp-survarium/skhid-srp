@@ -1,20 +1,23 @@
 //! A gun and what a player fitted to it, to what stands where. 0.69d's own
 //! attach rules, total over their inputs:
 //!
-//! 1. Nothing fitted: the gun is drawn [`Loadout::Whole`], as it always was.
-//! 2. Else the gun's own parts stand in their slots, and each fitted module
-//!    goes in the first slot it names that the gun with its own parts has;
-//!    if it has none, in the first it names that the gun has carriers for,
-//!    and those carriers come with it. Each kind is placed against the gun
-//!    as it is with nothing fitted, so where a scope sits never depends on
-//!    the grip.
+//! 1. Nothing fitted and no part worn: the gun is drawn [`Loadout::Whole`],
+//!    as it always was.
+//! 2. Else the gun's own parts stand in their slots, each part the weapon
+//!    item wears ([`Look`]) in place of the gun's own in the first slot it
+//!    names that the gun has: that is the gun as the item is. Each fitted
+//!    module goes in the first slot it names that this gun has (a part worn
+//!    brings its slots: a grip stands on a worn forend's rail); if it has
+//!    none, in the first it names that the gun has carriers for, and those
+//!    carriers come with it. Each kind is placed against the gun as it is
+//!    with nothing fitted, so where a scope sits never depends on the grip.
 //! 3. A module or carrier takes the place of the gun's own part in its
-//!    slot. Two kinds that need one carrier share it.
+//!    slot, never of a part worn. Two kinds that need one carrier share it.
 //! 4. Every part's rules then apply: the gun's own part in a slot a part
 //!    closes goes (and whatever own part stood on it), a part in a slot a
 //!    part alters shows its alternative shape, and the eye, the fire point
 //!    and the shot effect are the last part's that sets them, a fitted
-//!    module's over a carrier's over the gun's own.
+//!    module's over a carrier's or a worn part's over the gun's own.
 //! 5. A second sight's eye is never the eye: it is the second one, which the
 //!    player switches to (0.69d's `aim_3`, `aim_4` beside `aim`), at the
 //!    plane of the gun's own eye as 0.69d's `plane_slot` puts it.
@@ -65,9 +68,40 @@ pub fn iron_sights(gun: Gun<'_>) -> Option<f32> {
     to_plane(&posed(&gun, &gun.own_aim())?, &posed(&gun, &gun.eye_plane()?)?)
 }
 
-/// The parts of one gun at most: its own, a chain of carriers a kind, the
-/// fitted modules.
-const MAX_PARTS: usize = MAX_STOCK + Kind::ALL.len() * MAX_CHAIN + Kind::ALL.len();
+/// The parts a weapon item wears, at most: one a slot of the lobby's (a
+/// forend, a pistol grip, a charging handle, a magazine, a stock) and one
+/// more.
+pub const MAX_LOOK: usize = 6;
+
+/// The parts of one gun at most: its own, the parts worn, a chain of
+/// carriers a kind, the fitted modules.
+const MAX_PARTS: usize = MAX_STOCK + MAX_LOOK + Kind::ALL.len() * MAX_CHAIN + Kind::ALL.len();
+
+/// The parts a weapon item wears in place of the gun's own, by dict id (its
+/// config's `data/srp_parts`): its look and nothing else. Each is a
+/// [`Role::Look`] module the gun takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Look([Option<DictId>; MAX_LOOK]);
+
+impl Look {
+    /// The parts, in their order; None for more than [`MAX_LOOK`].
+    pub fn of(parts: impl IntoIterator<Item = DictId>) -> Option<Look> {
+        let mut look = Look::default();
+        let mut places = look.0.iter_mut();
+        for part in parts {
+            *places.next()? = Some(part);
+        }
+        Some(look)
+    }
+
+    pub fn parts(&self) -> impl Iterator<Item = DictId> + '_ {
+        self.0.iter().flatten().copied()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.parts().next().is_none()
+    }
+}
 
 /// The side of the gun a second sight goes on (the weapon kit's side of
 /// slot 6): 0.69d's `angled_collim_short_l` or `_r`, on the offset rail on
@@ -89,7 +123,8 @@ impl Side {
     }
 }
 
-/// What a player fitted, by dict id (the weapon kit's slots 3, 4, 5 and 6).
+/// What a player fitted, by dict id (the weapon kit's slots 3, 4, 5 and 6),
+/// and the parts the weapon item wears.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wanted {
     pub scope: Option<DictId>,
@@ -97,6 +132,7 @@ pub struct Wanted {
     pub grip: Option<DictId>,
     /// The second sight and its side.
     pub second_sight: Option<(DictId, Side)>,
+    pub look: Look,
 }
 
 impl Wanted {
@@ -127,8 +163,11 @@ pub enum Refusal {
     /// The gun has none of the slots the module names and no carrier that
     /// brings one.
     NoSlot(Kind),
-    /// The slot is another fitted module's, or its carrier's.
+    /// The slot is another fitted module's, its carrier's or a worn part's.
     Taken(SlotId),
+    /// The gun wears no part of that dict id, or has none of the slots it
+    /// names.
+    NoPart(DictId),
     /// The slot's part was displaced by another fitted module's carrier.
     Unseated(SlotId),
     /// The fitted sight keeps the gun's eye relief, and its line of sight
@@ -363,12 +402,12 @@ impl<'t> Build<'t> {
         }
     }
 
-    /// The last part's value, a fitted module's over a carrier's over the
-    /// gun's own.
+    /// The last part's value, a fitted module's over a carrier's or a worn
+    /// part's over the gun's own.
     fn last<T>(&self, of: impl Fn(&Placed<'t>) -> Option<T>) -> Option<T> {
         let rank = |role: Role| match role {
             Role::Stock => 0,
-            Role::Carrier => 1,
+            Role::Carrier | Role::Look => 1,
             Role::Fitted(_) => 2,
         };
         self.live().filter_map(|(_, part)| Some((rank(part.role), of(part)?))).max_by_key(|(rank, _)| *rank).map(|(_, value)| value)
@@ -442,12 +481,17 @@ pub(crate) fn stock_stands(gun: Gun<'_>) -> bool {
     Build::stock(gun).is_ok()
 }
 
-/// What to draw for `gun` with `wanted` fitted, or why it cannot be.
+/// What to draw for `gun` with `wanted` fitted and worn, or why it cannot be.
 pub fn resolve<'t>(gun: Gun<'t>, wanted: Wanted) -> Result<Loadout<'t>, Refusal> {
     if wanted == Wanted::default() {
         return Ok(Loadout::Whole);
     }
     let mut build = Build::stock(gun)?;
+    for dict in wanted.look.parts() {
+        let module = gun.part(dict).ok_or(Refusal::NoPart(dict))?;
+        let attach = module.attaches().find(|attach| build.frame(attach.slot()).is_some()).ok_or(Refusal::NoPart(dict))?;
+        build.seat(module, attach, Role::Look)?;
+    }
     let mut fitted = [None; Kind::ALL.len()];
     for (kind, place) in Kind::ALL.into_iter().zip(&mut fitted) {
         let Some(dict) = wanted.of(kind) else { continue };

@@ -100,6 +100,8 @@ pub mod world_check;
 // patch 278: a resync's world carries its replay
 pub mod world_replay;
 pub mod weapon_kit;
+// the dictionary's part sets, for the lobby's preview (patch 48) and warm models
+pub mod part_sets;
 pub mod music;
 pub mod room_acoustics;
 // patch 144: the Settings' Game slider
@@ -262,6 +264,8 @@ pub mod quiet_log;
 
 pub mod replay_file;
 pub mod free_for_all;
+// patch 414: a respawn point is not given with a body on it
+pub mod spawn_clearance;
 // patches 142, 171 and 270: the start line of srp's modes
 pub mod mode_welcome;
 pub mod freeze_tag;
@@ -362,6 +366,8 @@ pub mod model_sort;
 pub mod cook_room;
 // patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena
 pub mod file_tables;
+// patch 413: the resource arenas are their floor on every PC; an adapter reporting little video memory no longer gives them the driver's room
+pub mod resource_floor;
 // patch 396: a collimator's reticle chosen per scope item (the server's table, the lobby's
 // steppers, the aimed view's drawing)
 pub mod reticle;

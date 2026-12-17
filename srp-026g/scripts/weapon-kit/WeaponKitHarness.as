@@ -238,10 +238,15 @@ package
             var factory:Object = domain.getDefinition("survarium.item.ItemFactory");
             for(var build:int = 0; build < 16; build++)
             {
-               require(Window.moduleFit((build < 4 ? 2296 : 2297)+build) == build,"independent AK-74 parts");
-               require(factory.formName((build < 4 ? 2296 : 2297)+build) == null,"no context-menu switch");
+               var form:int = (build < 4 ? 2296 : 2297) + build;
+               var parts:Array = [2682,2683,2685,2686];
+               for(var bit:int = 0; bit < 4; bit++)
+               {
+                  require(Window.heldPart(form,7 + bit) == ((build & (1 << bit)) != 0 ? parts[bit] : 0),"independent AK-74 parts");
+               }
+               require(factory.formName(form) == null,"no context-menu switch");
             }
-            require(Window.moduleFit(3) == -1,"AK-74M unchanged");
+            require(Window.heldPart(3,7) == 0 && Window.heldPart(2300,9) == 2684,"AK-74M unchanged, the RPD's bipod");
             for each(var host:int in [2296,2297,2298,2299,2301,2302,2303,2304,2305,2306,2307,2308,2309,2310,2311,2312])
             {
                Window.addCompatibility(host,2682);
@@ -776,7 +781,7 @@ package
                   checkRows(0,paneY);
                   window.selectAgeements(Category.SCOPES,2686);
                   checkRows(3,paneY);
-                  require(window.stockSlot.highlighted,"drag reveals the last compatible slot");
+                  require(window.partSlots[3].highlighted,"drag reveals the last compatible slot");
                   window.deselectAgeements();
                   require(Window.nearSlot(inventory.getInventoryItem(SCOPE_ID)) == Slot.CAMOUFLAGE,"preview finds offscreen optics");
                   checkRows(3,paneY);
@@ -1130,8 +1135,7 @@ package
 
       private function checkRows(first:int, paneY:Number) : void
       {
-         var parts:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot,
-                            window.pairSlot,window.barrelSlot,window.bipodSlot,window.stockSlot];
+         var parts:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot].concat(window.partSlots.slice(0,4));
          var scroll:* = window.container.getChildByName("attachmentScroll");
          var bounds:Rectangle = frame();
          var footer:Rectangle = window.btnAccept.getBounds(window.container);

@@ -608,7 +608,16 @@ impl SqliteGameRepository {
         &mut self,
         retired: &[history::CopyToPlain],
     ) -> Result<Option<Vec<(history::CopyToPlain, history::PlainRows)>>, PersistError> {
-        history::retired_to_plain(&mut self.connection, retired)
+        history::retired_to_plain(&mut self.connection, history::RETIRED_MADE_PLAIN, retired)
+    }
+
+    /// Every row of the history that names a form of a part set made its base's, once in the
+    /// database's life (`history::FORMS_MADE_BASE`): a gun's numbers whatever parts it wore.
+    pub fn history_forms_to_base_once(
+        &mut self,
+        forms: &[history::CopyToPlain],
+    ) -> Result<Option<Vec<(history::CopyToPlain, history::PlainRows)>>, PersistError> {
+        history::retired_to_plain(&mut self.connection, history::FORMS_MADE_BASE, forms)
     }
 }
 

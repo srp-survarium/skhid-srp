@@ -26,7 +26,8 @@ const SKS: BoneMask = BoneMask::of(&[2, 3, 4, 5, 6, 7, 8, 13, 14, 16, 17]);
 /// The guns whose idle parks a part where the bench shows it (every gun of
 /// the live data posed in its 3rd-view idle, 2026-12-12): the dict id and
 /// the part's bones, in the render model's bind_pose order, which every
-/// body and paint of the gun shares.
+/// body and paint of the gun shares, and every form of its part set (its
+/// bare body's, the same rig).
 const PARKED: [(u16, BoneMask); 14] = [
     (90, BoneMask::of(&[6])),     // winchester_1894: bn_patron
     (109, SKS),                   // sks
@@ -49,10 +50,12 @@ pub fn parked(gun: DictId) -> Option<BoneMask> {
     PARKED.iter().find(|(id, _)| *id == gun.get()).map(|&(_, mask)| mask)
 }
 
-/// `carry.weapon`: the bench's weapon without its parked parts.
+/// `carry.weapon`: the bench's weapon without its parked parts; a form of a
+/// part set's are its gun's.
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<WeaponBenchOnDrawExit> {
     if let Some(weapon) = BenchWeapon::at(ctx)
-        && let Some(mask) = weapon.gun().and_then(parked)
+        && let Some(gun) = weapon.gun()
+        && let Some(mask) = DictId::new(crate::vostok::part_sets::with(|sets| sets.base_of(gun.get()))).and_then(parked)
     {
         weapon.collapse(mask);
     }

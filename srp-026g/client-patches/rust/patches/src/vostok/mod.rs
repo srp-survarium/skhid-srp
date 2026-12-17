@@ -256,6 +256,7 @@ pub mod recoil;
 pub mod wall_pierce;
 pub mod rounds;
 pub mod sight_view;
+pub mod part_sets;
 pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
 
 pub mod medical;

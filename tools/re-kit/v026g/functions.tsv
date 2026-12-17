@@ -3219,3 +3219,6 @@ va	status	ref_021d	name
 0x00265690	reviewed		survarium::lobby_character::on_decal_collision_loaded [descriptive]
 0x0026d130	reviewed		survarium::lobby_menu::mouse_ray [descriptive]
 0x002845c0	reviewed		survarium::lobby_camera::set_target [descriptive]
+0x002f43a0	reviewed		survarium::players_checker::update [descriptive]
+0x002f4800	reviewed		survarium::respawn_point_core::is_free [descriptive]
+0x003171d0	reviewed		survarium::player_respawn_rule_base::select_respawn_points [descriptive]

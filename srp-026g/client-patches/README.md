@@ -209,6 +209,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/ban_time.rs`, `src/ban_time.toml`, `src/vostok/login.rs` (`BanStatusText`), `src/vostok/clock.rs` (`FileTime`), `../crates/ban-reason` | Patch 116: a banned account's sign-in shows srp's reason, when the ban ends and how long it has left, from what srp's login server sends after a ban's code; two lohooks, at the sign-in answer and at set_status's built text |
 | `rust/patches/src/sign_in_cipher.rs`, `src/sign_in_cipher.toml`, `src/vostok/openssl.rs`, `../crates/sign-in-cipher`, `check_sign_in_cipher_026g.py` | Patch 139: the sign-in's password goes through srp's own cipher where the game's protocol had TLS; five lohooks, the user name's answer and OpenSSL's SSL_connect, SSL_read, SSL_write and SSL_get_error after their prologue; its check runs a sign-in through the patched exe against Python's `cryptography` (needs it and Unicorn) |
 | `rust/patches/src/free_for_all.rs`, `src/free_for_all.toml`, `src/vostok/respawn.rs`, `src/vostok/ui.rs` (`MatchClock`, the hud state), `check_free_for_all_026g.py` | Patch 142: a free-for-all (mode 8), each player his own side: he respawns alone at one of all clear points of the map's team-2 group, the hud movie gets his kills, the most kills and the kill target (`root.set_ffa_progress`), and the match's start and end their messages; twelve lohooks (the KD death event, the respawn tick's batching and selection, the respawn rule's save, load and a place's entry (each place's last two spawn points), a point's protection read, the options' two reads, update_player_icons' start, initialize_match's start, the welcome's mark); its check runs them in the patched exe with the game's own code around, the original beside (needs Unicorn) |
+| `rust/patches/src/spawn_clearance.rs`, `src/spawn_clearance.toml`, `src/vostok/respawn.rs` (`PointTest`, `PointTake`), `sites_026g.tsv` (`respawn.point_test`, `respawn.point_take`), `fields_026g.tsv` (`respawn_point_vector`, `respawn_point_slot`), `check_spawn_clearance_026g.py` | Patch 414: a respawn point of teams 0 and 1 is not given with a body on it: select_respawn_points refuses a point with a body of the tick's living vector less than 1 m across and 2 m in height from it, whatever its radii (0x317250, before the game's clear test), and leaves a shuffled candidate that near a point taken before at the same select (0x31733D); a due player with no point waits a tick, as the game's rule does with none free ("Spawns clear of bodies" below; `../docs/notes/rules_and_score.md`, "The respawn"). The draw and the saved state are the game's; its check runs the whole select in both exes (needs Unicorn) |
 | `rust/patches/src/mode_welcome.rs`, `src/mode_welcome.toml` | Patches 142, 171, 270 and 279: the start line of srp's modes, one hook at `game_world_ui.welcome` (0x23B36A, after patch 88's): each mode says whether the match is its own and what its line needs (`Welcome`: Free for all's kills, Artifact Hunt, Catch the Artifact's held time as m:ss, Arms Race), and the dictionary's `st_start_match_welcome_message_<mode>` is shown with its `%1$s` for 6 s, as the game's welcome; the game's own modes (2, 3, 4; Research's 5 by `research_026g.asm`) keep the exe's; its tests are the crate's, its sites `check_free_for_all_026g.py`'s, `check_artefact_hunt_026g.py`'s and `check_catch_battery_026g.py`'s |
 | `rust/patches/src/battery_hit.rs`, `src/battery_hit.toml`, `src/vostok/battery.rs`, `check_battery_hit_026g.py` | Patch 143: a battery's carrier hits with it, two strikes in turn (the ram, the shove): five states appended to the battery's machine (each strike's swing and recovery: take states over the content's authored clips, 0.2 s and 0.35 s; the shove's own carry before them, so the carry the machine stands in is the strike that comes next) entered from a carry by the melee key, fsm::tick leaving a swing striking with the gun-stock hit's bullet (the impact; a battery put away never strikes); two lohooks (the cook's callback after initialize_logic, fsm::tick's taken transition), a runtime callback (carry -> swing's predicate), a runtime vtable copy (the swing's may-be-put-away) and four filtered lohooks where a bullet reads its deactivated gun's user or posture (the gun's player and its battery's posture instead); a lohook giving a strike's kill the kill feed's battery icon (200); and the battery cook's request buffer given room for 64 (three displacements of process_loading_victory_item_core 0x2FA050, BATTERY_COOK_REQUESTS in patch_026g.py: the stock room of 20 takes three states); its check runs them inside initialize_logic, fsm::tick, emit_bullet, bullet::tick, deactivate and a save and load (needs Unicorn) |
 | `rust/patches/src/artefact_skills.rs`, `src/artefact_skills.toml`, `src/vostok/artefact_skills.rs`, `check_artefact_skills_026g.py`, `src/artefact_keeper.rs`, `src/artefact_keeper.toml`, `src/vostok/keeper.rs`, `check_artefact_keeper_026g.py`, `src/artefact_courier.rs`, `src/artefact_courier.toml`, `src/vostok/courier.rs`, `check_artefact_courier_026g.py` | Patch 109: the artefact tree's skills the exe computes (`../docs/notes/artefact-skills.md`), their ranks packed in kit modifier 40; Resistance (+0.05 armour a rank against the anomalous hit types, 0x32A083), Onyx II (the landing 0x2D8220), Larkspur II (the activation 0x313333), Spring II (patch 54's reload nodes, its entry), Resonance and Cascade (the aura at the getters 0x2D5AE6 / 0x2D5C18, the protectors 0x32A020, the regeneration 0x32A53F), Keeper of the Artifacts (a Keeper gets a dormant artefact of the match's kind from the map's hidden pool at the match's start, into its first empty container, once a match: register_artefacts 0x31B8E0, the player's tick 0x2DAAD3), Courier (a respawn into another kit takes the dead kit's artefacts into the new kit's empty containers: the respawn rule's spawn 0x316DDA / 0x316EAB); their checks run the game's code for each (needs Unicorn) |
@@ -314,6 +315,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/texture_apply.toml`, `texture_apply_026g.asm`, `engine_026g.tsv` (`engine_fill_ps_texture_views`, `engine_context_ps_set_shader_resources`), `sites_026g.tsv` (`ps_textures.apply`), `check_texture_apply_026g.py` | Patch 410: textures_handler<1>::apply (0x3D5C90), the pixel program's textures at each changed list, without its 512-byte memset and with one PSSetShaderResources per run of consecutive slots instead of one per slot ("The pixel program's textures sent in runs of slots" below); the same views bound to the same slots; its check runs the handler's own operations in both exes with a recording context (Unicorn; `tools/check texture-apply`) |
 | `rust/patches/src/ogg_page_crc.toml`, `ogg_page_crc_026g.asm`, `check_ogg_page_crc_026g.py` | Patch 383 computes the Ogg page checksum eight bytes at a time. The page reader still rejects a bad checksum. The original and patched routines are compared in Unicorn. |
 | `rust/patches/src/file_tables.rs`, `src/file_tables.toml`, `src/vostok/file_tables.rs`, `sites_026g.tsv` (`archive_mount.table_asked`, `free_node.table_freed`), `engine_026g.tsv` (`engine_archive_sign_size`), `fields_026g.tsv` (`mt_region.start`), `check_file_tables_026g.py` | Patch 379: each mounted archive's file table (37 MiB for 74 archives, more with every content revision) is taken from the multithreaded arena, whose pages are reserved and committed at the start and never all used, not from the resources (unmanaged) arena, which reached 238.5 of its 256 MiB (README "The archives' file tables are in the multithreaded arena"; `tools/check file-tables`). The same bytes at another address, the block sized for the signature the mounter reads after the table; freed to the arena it lies in. No address space spent or gained; nothing a match computes |
+| `rust/patches/src/resource_floor.rs`, `src/resource_floor.toml`, `src/vostok/startup_arenas.rs` (`resource_floor`), `sites_026g.tsv` (`memory.resource_cap`), `fields_026g.tsv` (`desirable_resources_frame`), `check_startup_memory_026g.py` | Patch 413: the resource arenas are their floor, 512 + 256 MiB, on every PC, as on every PC whose adapter reports 2 GiB; an adapter that reports less (an integrated GPU's 512 MiB) no longer gives them the address space the video driver needs, where the game could not create its shaders at the start (README "The resource arenas at their floor"). `-max_resources_size` still sets them. The video budget is the original's |
 | `rust/patches/src/vorbis_pcm.toml`, `vorbis_pcm_026g.asm`, `check_vorbis_pcm_026g.py` | Patch 387 packs signed 16-bit mono and stereo samples with SSE2 when both rounding modes are nearest and exceptions are masked. Other formats and modes retain their original conversion. |
 | `vorbis_words_026g.asm`, `check_vorbis_words_026g.py` | Patch 381 builds the left-aligned decoder words in one pass. See [measurements and equivalence](../docs/notes/performance-026g.md#vorbis-decode-codewords-on-school). |
 | `rust/patches/src/vorbis_seek.toml`, `vorbis_seek_026g.asm`, `check_vorbis_seek_026g.py` | Patch 388 skips the seek before a sequential sound buffer refill when an initialized, seekable single-stream decoder is already at the requested nonzero sample. Rewinds and position changes still seek. |
@@ -10840,3 +10842,92 @@ of the piece, the shown kit's helmet, trousers or else vest (its part record, a 
 A look only: no `simulation_changes.tsv` row. Checked: `cargo test -p patches helmet_decal`; the exe
 built. Not run in a game. The reasoning: `../docs/notes/client_patch.md` 3.152,
 `../docs/notes/helmet-decals.md`.
+
+
+## The resource arenas at their floor (patch 413, unreleased)
+
+The game reserves its arenas at its start (`platform::allocate_arenas` 0xE9580) and sizes the two
+resource arenas from what is left of the 32-bit address space: `calculate_desirable_resource_arenas`
+(0xE8DC0) takes the free address space less "engine(fixed)" (the fixed arenas and 2 MiB a stack
+term), less the video memory the adapter reports (at most 2 GiB, and at most 0.9 of that space or
+what leaves the floor), and gives the rest to the resource arenas, at least their floor
+(`minimum_resources_memory_size`, 768 MiB by patch 37), split 2:1. What it does not give them is left
+to the video driver; the engine never reserves it. An adapter reporting 2 GiB leaves the arenas at
+the floor on every PC (512 + 256 MiB in every players' log here, the budget 1554 to 1605 MiB). An
+integrated GPU reports its dedicated memory, often 512 MiB, and then the arenas take the rest.
+
+Two reports (2026-11-30 to 2026-12-12) are such starts. A laptop (Radeon 610M, 8 threads, 16 GB,
+Windows 11) stopped at every start one second after the renderer started: `CreateVertexShader hr ==
+8007000e` (E_OUTOFMEMORY) on a different shader each time, then "Shader is not created"
+(create_xs_hw_impl<ps_data>, int3 0x3C37F6). Its startup dump: the free address space 4037455872
+bytes, the engine's arenas 3466985464 of them with resource arenas of 1288503296 + 644218880, the
+video budget 536870912. Left beside the arenas: 560.0 MiB, where a PC reporting 2 GiB has about
+1635 MiB. The other PC (Windows 10) has the same texture pool as the laptop (47.72 MB, quality
+offset 2: the render's sizes for a 512 MiB budget) and stopped at the E_OUTOFMEMORY assert of
+create_xs_hw_impl<vs_data> (int3 0x3C2944). Neither could load dbghelp.dll for a dump. The native
+arithmetic on the laptop's dump gives its arenas to the byte: (4037455872 - 1567817720 - 536870912)
+aligned down to 64 KiB is 1932722176, "engine(fixed)" being its arenas less the resource arenas, less
+the "CRT allocator" (a static of the image) and plus (8 x 2 + 8) x 2 MiB.
+
+Under Wine, headless (2026-12-17, the revision 100 exe to the login screen, a closed port as the
+server, an RTX 3060 Ti): reporting 2 GiB, the arenas 512 + 256 MiB and at most 2613 MiB of the
+address space below 4 GiB in use; with `-max_video_memory=512` the laptop's layout (1381105664 +
+690487296, budget 512 MiB, the same 47.72 MB pool) and 3800 MiB in use, 296 MiB left; adding
+`-max_resources_size=768`, 512 + 256 and 2605 MiB. Wine's start had 4243 MB free, 206 MB more than
+the laptop's Windows, and its driver stack less to map: no crash there, but the same squeeze.
+
+The patch (`resource_floor`, one lohook; `vostok::startup_arenas::resource_floor`): at
+`memory.resource_cap` (0xE90F5), where the engine sets the cap of the answer to none (`or ebx,-1` /
+`or ebp,-1`, skipped) before it reads `-max_resources_size`, the cap is the floor, the function's own
+argument. The answer is min(size, cap), and the size is never under the floor: the resource arenas
+are 512 + 256 MiB at all three sizings (0xE99C6, 0xE9AED, 0xE9D7F). A given `-max_resources_size`
+sets the cap as before (raised to the floor, 0xEA900). The video budget the function stores (+38h),
+and so the render's automatic sizes, are the original's.
+
+- **What changes:** on a PC whose adapter reports at least the free address space less
+  "engine(fixed)" less 768 MiB (1554 to 1605 MiB in the players' logs here), nothing: its arenas were
+  the floor. On one that reports less, the
+  resource arenas lose what they had over 768 MiB, and the address space beside them gets it: 1075.2
+  MiB on the laptop, left as on a PC with a large card. The first sizing (with the least video memory,
+  320 MiB) reserves the floor at once, where it reserved more and shrank it after the adapter was
+  asked. Nothing a match computes; no row in `../crates/session/src/v026g/simulation_changes.tsv`.
+- **Checked:** `check_startup_memory_026g.py` runs calculate_desirable_resource_arenas whole in
+  Unicorn on the laptop's statistics: the original answers 1932722176 bytes (its dump's arenas) and a
+  512 MiB budget, the build 805306368 and the same budget; reporting 2 GiB, both the floor; with
+  `-max_resources_size` 2048, 1024 and 256, both the same. The patches crate's tests and Clippy.
+  Under Wine, this build with `-max_video_memory=512`: the arenas 512 + 256 MiB, the engine's arenas
+  2339569656 bytes (as a 2 GiB card's), the budget 512 MiB and the 47.72 MB pool, at most 2625 MiB of
+  the address space below 4 GiB in use at the login screen. **Not run** on Windows nor on an
+  integrated GPU; not played.
+## Spawns clear of bodies (patch 414, unreleased)
+
+The owner, 2026-12-17: "teammates can sometimes spawn one inside another" (Team Deathmatch, the battery
+modes, Research). The respawn rule's select_respawn_points (0x3171D0) of teams 0 and 1 keeps a point whose
+zone checkers count nobody and that its clear test (0x2F4800) passes: no body of the tick's living vector
+nearer in 3D than the point's `ally_check_radius` or `enemy_check_radius`. The stock maps' 0.8 and 1.2 m
+hold a standing body off (no spawn onto one in 124,959 spawns of the recordings); but London (v0.42) has
+0.349 m, London (v0.32)'s team 1 0.5 m, the v0.11 ports' points none (their zones do the work), a body
+above or below a point is outside the radius's sphere and inside the new body's height, and Artifact Hunt's
+level_05 and level_08 have two points at one place in team 1's group, both given at one select.
+
+Patch 414's two lohooks (`spawn_clearance.rs`, `vostok::respawn`), in the game's own loop:
+
+- `respawn.point_test` (0x317250, after the zone checkers, before the clear test's pushes): a point with a
+  body of the living vector (either team, the dead in the world too: what the clear test measures, from the
+  feet, player+43Ch) less than 1 m away on the ground and 2 m in height goes to the loop's next point
+  (0x317270), where the checkers' and the clear test's refusals go;
+- `respawn.point_take` (0x31733D, the k-th shuffled candidate in EAX, before its push_back 0x3174C0): one
+  that near a point already on the chosen vector is not pushed (0x317349, the loop's increment).
+
+A due player left with no point waits for the next tick (+50 ms) as with no free point, and is then measured
+against the bodies that came. The candidates are the game's less the refused ones, so the shuffle, the sort
+and the rule's generator (saved in every world) run as the game's on them; nothing new is saved. The distance
+is single precision (subss, mulss, addss, andps, comiss; no square root), so every game of a match computes
+the same; every game of a match needs the patch, and a replay recorded before it plays out otherwise
+(`simulation_changes.tsv`). A free-for-all's selection (patch 142, team 2 and up) never reaches the two
+sites. Not covered: team 1's select at the tick team 0 spawned (one living vector for both; only the STALKER
+training camp's shared points meet it, enemies) and a body walking into a fresh one, which the recordings
+show in 0.56 % of spawns, mostly bots. Checked: `cargo test -p patches spawn_clearance` and
+`check_spawn_clearance_026g.py` (the whole select in both exes: the live data's London, School, Artifact Hunt
+and level_06 cases, every point taken, 300 random selects against the original on the kept points). Not run
+in a game.

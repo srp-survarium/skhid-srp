@@ -25,6 +25,41 @@ these rules in the lockstep; the server only relays entries and inputs and ends 
   to the enemy beyond the radius** (0.8 and 1.2 m on the stock maps; 20 to 60 m on one ported Team Deathmatch map).
   Counted: the draw replayed from a world's seed gives the point used in 49,250 of 49,256 clean cases; bodies spawn
   as near an enemy as the average point of their team (a mean 83.2 m against 83.2).
+  - The steps, read 2026-12-17 (teams 0 and 1; a free-for-all's own sides are patch 142's): for each point of the team's
+    group in map order (0x317216..0x317278) its two zone checkers (`players_checker`, +28h allies, +2Ch enemies) are
+    updated (vtable+30h, 0x2F43A0: the objects inside the point's `ally_zones` or `enemy_zones` collision geometries of
+    the checker's team counted into +20h) and a count not 0 refuses the point; then the clear test (0x2F4800): no body
+    of the tick's living vector (every place's player in the world, +33Fh, the dead too, but the ones due at this tick)
+    nearer in 3D, from his feet (+43Ch), than `ally_check_radius` (+30h, a mate) or `enemy_check_radius` (+34h); a key
+    the point lacks is 0, which refuses nothing (0x2F4444). The kept points are shuffled (0x3175C0), sorted by priority
+    (+18h, the highest first; 0x3177A0, 0x317930), and the due players take the first ones, each point once (0x317334).
+    The tick builds the living vector once and selects team 0, spawns its due, then selects team 1 (0x31693C..0x316A02):
+    team 1's select does not see team 0's bodies of the same tick.
+  - The live maps' points (game data of revision 100): the stock maps and the v0.21 and STALKER ports 0.8 / 1.2 m and
+    empty zones; London (v0.42) 0.349 m for both; London (v0.32) 1.0 / 1.5 m for team 0 and 0.5 / 0.5 m for team 1; the
+    v0.11 ports (Vostok Radar Station, Chemical Plant) no radius, a zone each instead (a 0.72 x 2 x 0.85 m box on the
+    point for the allies, the base's box for the enemies; their counts do rise in live worlds). Two points at one place:
+    Artifact Hunt's level_05 (team 1: one pair) and level_08 (team 1: five pairs), every weather; STALKER's training
+    camp (Team Deathmatch, Freeze Tag) gives both teams the same 47 places. Every other pair of a team's points is 1.0 m
+    apart or more (1.15 m on the stock maps).
+  - **A point is not given with a body on it** (exe patch 414, `spawn_clearance`; the owner, 2026-12-17: "I am not sure
+    how spawn points for tdm/batteries/research are now chosen but teammates can sometimes spawn one inside another").
+    Before the clear test a point with a body of the living vector, of either team, less than 1 m away on the ground and
+    2 m in height (two bodies of 0.38 m radius touch at 0.76 m; the body is 1.8 m tall) is refused as the clear test
+    refuses one, whatever its radii; at the take, a candidate that near a point taken before at the same select is left.
+    A due player with no point waits for the next tick (50 ms) and tries again, the game's own rule when no point is
+    free: every point taken, nobody is placed until one is clear, and nothing goes inside a body. The draw, the order
+    and the saved state are the game's. Still possible: team 1's select at the tick team 0 spawned at the same place
+    (the training camp's shared points); a body that walks into a fresh one after the spawn.
+  - What the recordings show (1,767 recorded matches, live ones of 2026-11-03..12-12 and local tests to 12-16, read with
+    the match server's recording reader; a spawn's point known where the body's first world, within 1 s, puts it within
+    0.15 m of a point of its team): of 124,959 such spawns none was given with a body standing still (the same place in
+    the worlds before and after) less than 0.76 m from the point. In 698 (0.56 %; Team Deathmatch 558 of 80,322,
+    batteries 131 of 37,543, Research 5 of 3,471, timed batteries 3 of 3,045) another body (a mate in 697) was inside
+    the new one while it still stood on its point: 656 with a bot, and the other body, placed between the worlds around
+    the spawn, 0.8 m or more from the point at the spawn in 504 of 521: it walked in after the spawn. One on London
+    (v0.42) matches the radius: two players 0.15 m apart on one point 0.75 s after the second's spawn, the first spawned
+    0.7 s before (2026-12-11, Team Deathmatch).
 - A spawn takes the kit chosen for the next life, resets the body and the damage model, and sets the protection.
 - **The stations of the timed battery mode** (`match_time_vi_spawn_rule`, read 2026-12-11; the code:
   `mapdata::stations`, the stand-in's rule `bots/tests/standin_timed.rs`):

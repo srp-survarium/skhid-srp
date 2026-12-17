@@ -223,6 +223,9 @@ ORG CAVE
 %define VIEW            0xB0        ; float: the yaw the camera looks at the spot from
 %define TURN_COS        0xB4        ; cos and sin of the bench's turn R = VIEW + pi/2 (0 in the classic
 %define TURN_SIN        0xB8        ;   lobby, whose camera looks along +x); SPOT..TURN_SIN hold while TABLE is 1
+%define FORM_BASES      0xBC        ; the part sets' forms (the client's, vostok/part_sets.rs, at each
+                                    ; dictionary; 0 none): a block of a dword count, then that many
+                                    ; {word form, word its set's base}: MIDDLES' guns' forms are theirs
 %define CONST(label)    ((label) - STATE)
 %define FC(label)       ((label) - wide)    ; frame_view's constants, from ebx
 
@@ -808,6 +811,23 @@ middle:
     jae .model
     imul eax, eax, ITEM_SIZE
     movzx eax, word [ecx+eax+ITEM_TABLE+4]
+    ; a form of a part set is its gun (FORM_BASES)
+    mov ecx, [edi+FORM_BASES]
+    test ecx, ecx
+    jz .look
+    mov edx, [ecx]
+    add ecx, 4
+.base:
+    test edx, edx
+    jz .look
+    cmp ax, [ecx]
+    je .based
+    add ecx, 4
+    dec edx
+    jmp .base
+.based:
+    movzx eax, word [ecx+2]
+.look:
     lea edx, [edi+CONST(middles)]
 .find:
     movzx ecx, word [edx]

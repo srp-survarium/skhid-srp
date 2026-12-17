@@ -341,15 +341,16 @@ pub fn sellers_of_with(
     item: &Item,
     params: &ItemParams,
 ) -> Vec<(u8, u8)> {
-    if item.is_premium || is_not_sold(item) {
+    // A form of a part set but its base: its parts make it (`dictionary::PartSet`).
+    let form = dictionary.part_set(item.dict_id).is_some_and(|set| set.base() != item.dict_id);
+    if item.is_premium || is_not_sold(item) || form {
         return Vec::new();
     }
     if is_shop_camo(item, params) {
         return camo_shop(&item.cfg_name).map_or_else(Vec::new, |faction| vec![(faction, 0)]);
     }
     if item.category == SCOPE_CATEGORY {
-        let fits = modules.is_module(item.dict_id)
-            || dictionary.body_fits.iter().any(|fit| fit.part.item == item.dict_id);
+        let fits = modules.is_module(item.dict_id) || dictionary.is_part(item.dict_id);
         return if item.base_cost != 0 && fits {
             vec![(0, 0)]
         } else {
