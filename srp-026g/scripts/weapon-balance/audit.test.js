@@ -144,15 +144,16 @@ function loadedLevel(key, round) {
   return playLevel(Math.max(stats[key].mm_level, ammos[round].mm_level));
 }
 
-test('Army has the highest level 1 chest and back protection and the original exposed forearms', () => {
+test('Army has the level 1 top chest and back at once, with 0.21d\'s 0.50 and the exposed forearms', () => {
   const name = 'torso/renesanse_torso_1';
   const army = armour[name];
   assert.equal(playLevel(army.mm_level), 1);
-  assert.deepEqual([army.armor, army.back, army.arms], [0.7, 0.7, 0.01]);
+  assert.deepEqual([army.armor, army.back, army.arms], [0.5, 0.5, 0.01]);
   for (const [other, piece] of Object.entries(armour)) {
     if (other !== name && other.startsWith('torso/') && playLevel(piece.mm_level) === 1) {
-      assert.ok(army.armor > piece.armor, other);
-      assert.ok(army.back > piece.back, other);
+      // The chest specialist (Corsair) ties its chest, the back one (Hunter jacket) its back.
+      assert.ok(army.armor >= piece.armor && army.back >= piece.back, other);
+      assert.ok(army.armor > piece.armor || army.back > piece.back, other);
     }
   }
 });
@@ -279,17 +280,13 @@ test('median fight length increases across levels at 10 and 20 m for both chest 
   }
 });
 
-test('only the three two-shot matchups against Army require a reload at 40 and 70 m', () => {
-  for (const [level, rows] of bands.entries()) {
+test('no matchup against a vest of its own level requires a reload', () => {
+  // The two-shot doubles needed one against Army's 0.70 at 40 and 70 m; its 0.21d 0.50 takes two.
+  for (const rows of bands) {
     for (const distance of [10, 20, 40, 70]) {
       const reloads = rows.flatMap(({key, w, front}) => front[distance]
-        .filter(hit => hit.shots > w.magazine).map(hit => {
-          assert.equal(hit.piece, armour['torso/renesanse_torso_1']);
-          return [key, hit.shots];
-        })).sort();
-      const expected = level === 0 && distance >= 40
-        ? [['wpn_izh_27_lancaster', 3], ['wpn_toz_34', 3], ['wpn_toz_66', 3]] : [];
-      assert.deepEqual(reloads, expected);
+        .filter(hit => hit.shots > w.magazine).map(hit => [key, hit.shots]));
+      assert.deepEqual(reloads, [], `${distance} m`);
     }
   }
 });
