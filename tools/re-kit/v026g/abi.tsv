@@ -3690,3 +3690,10 @@ va	name	source	ret_cleanup	result
 0x001268c0	vostok::render::skeleton_model_instance_cook::bake_decals	manual	0	
 0x0031ad50	vostok::particle::particle_action::update	manual	12	none; `ret 0Ch` alone (a COMDAT fold shared by many classes): particle_action's +10h and +14h, the +10h of 19 of the 35 action classes and the +14h of 34 (vtables.tsv)
 0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	manual	12	none; the one action +14h that is not 0x31AD50: the particle's light (the particle engine's, 0x35DCB0), rendering only
+0x0008df60	btConvexInternalShape::getAabbSlow	manual	12	none; aabbMin and aabbMax: per axis the transformed support (vtable +38h) along +axis and -axis times the basis, plus and minus the margin (vtable +28h)
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	manual	8	EAX the result: the support without margin (vtable +3Ch) plus the direction made unit times the margin (vtable +28h) when the margin is not 0 ((-1, -1, -1) for a direction under FLT_EPSILON squared)
+0x0008e400	btCollisionShape::getBoundingSphere	manual	8	none; the shape's box under the identity (vtable +4): radius |max - min| 0.5 (x87 sqrt, stored as a float), centre (min + max) 0.5
+0x0008e570	btCollisionShape::getAngularMotionDisc	manual	0	ST0: the bounding sphere's radius plus its centre's length (vtable +8, then x87 sqrt; not rounded to a float)
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	manual	8	none; the corner (+50h, +60h, +70h) with the largest dot with the direction, 16 bytes
+0x00090330	btTriangleShape::btTriangleShape	manual	4	none; vtable 0x9E4254, type 1, scaling (1, 1, 1), margin 0.04 (the caller sets its own after), the three corners at +50h, +60h, +70h
+0x000a5b10	btCapsuleShape::getAabb	manual	12	none; half extents the radius (implicit dims [(up + 2) % 3]) on every axis, plus the half height (dims[up]) on up, plus the margin (vtable +28h) on each, through the basis' absolute values, around the origin

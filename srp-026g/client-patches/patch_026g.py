@@ -3561,6 +3561,10 @@ INSTALLS[0x8D9BB] = (JUMP, "btConvexShape::localGetSupportVertexWithoutMarginNon
 # Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
 INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
                             "stack", None, None)
+# Patch 403 (the Rust patch sweep_toi's code hook, sweep_toi_026g.asm)
+INSTALLS[0xB876D] = (CALLEE, "btTriangleConvexcastCallback::processTriangle's calcTimeOfImpact: sweep_toi, the same "
+                             "time of impact without the rotation math when all four bases are the identity's", None,
+                     None)
 # Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
 INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
                               "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)

@@ -3171,3 +3171,11 @@ va	status	ref_021d	name
 0x00176560	reviewed		stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate>
 0x001763a0	reviewed		stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]
 0x00150460	reviewed		vostok::render::scene::clear_surfaces_in_frustum [descriptive]
+0x00074170	reviewed		btTriangleShape::getAabb
+0x0008df60	reviewed		btConvexInternalShape::getAabbSlow
+0x0008e290	reviewed		btConvexInternalShape::localGetSupportingVertex
+0x0008e400	reviewed		btCollisionShape::getBoundingSphere
+0x0008e570	reviewed		btCollisionShape::getAngularMotionDisc
+0x0008fe60	reviewed		btTriangleShape::localGetSupportingVertexWithoutMargin
+0x00090330	reviewed		btTriangleShape::btTriangleShape
+0x000a5b10	reviewed		btCapsuleShape::getAabb
