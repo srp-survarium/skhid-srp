@@ -9,6 +9,7 @@ package survarium.player
    import scaleform.clik.events.IndexEvent;
    import survarium.Util;
    import survarium.constants.Events;
+   import survarium.constants.Faction;
    import survarium.constants.ProfileState;
    import survarium.data.LocalizationData;
    
@@ -32,25 +33,39 @@ package survarium.player
          this.selectedTabGlow.visible = false;
       }
       
-      // Supplied Faction Wars kits carry the faction's dictionary key.
-      // Keep ordinary profile names literal, including names with markup.
-      private function factionName(name:String) : String
+      // Supplied Faction Wars kits carry the faction's dictionary key: its faction, Faction.NONE for
+      // ordinary profile names (kept literal, including names with markup).
+      private static function kitFaction(name:String) : int
       {
          switch(name)
          {
             case "st_srp_hud_scavengers_faction":
+               return Faction.SCAVENGERS;
             case "st_srp_hud_black_market_faction":
+               return Faction.BLACK_MARKET;
             case "st_srp_hud_renaissance_faction":
+               return Faction.RENAISSANCE;
             case "st_srp_hud_border_faction":
-               return LocalizationData.getName(name);
+               return Faction.BORDER;
             default:
-               return null;
+               return Faction.NONE;
          }
+      }
+
+      private function factionName(name:String) : String
+      {
+         return kitFaction(name) != Faction.NONE ? LocalizationData.getName(name) : null;
       }
 
       public function get faction() : String
       {
          return _profiles && _profiles.length ? factionName(_profiles[0].name) : null;
+      }
+
+      // The supplied kits' faction (its emblem), Faction.NONE with the player's own kits.
+      public function get factionId() : int
+      {
+         return _profiles && _profiles.length ? kitFaction(_profiles[0].name) : Faction.NONE;
       }
 
       public function getSelectedProfileData() : Object
