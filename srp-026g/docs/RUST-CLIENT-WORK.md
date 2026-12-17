@@ -23,6 +23,14 @@ The content build needed the two fixes of `fix/compare-streams-files`
 (merged here): `srp-game-data compare` held every made file in memory, and
 configs that drop rows retire counted as match changes.
 
+The same day, on the owner's reading of the wiki page, the draw became
+[six matchups a level](notes/faction-wars.md#the-draw): every two factions
+meet, one pair of uniforms a faction and level, no exoskeletons, three
+medkits, a Support container, the owner's guns for a matchup as rows of
+`rooms.tsv`, and the faction named on Tab. Built again (quick content and
+server) and served by the local wiki; the draw module's four tests passed
+on the built data. Still no match played.
+
 ## 2026-12-16 — School and Chemical Plant v0.21 bot choices
 
 The [bot map list](notes/player_bots.md#shared-bot-maps) adds 18 choices

@@ -90,7 +90,10 @@ and can switch kits on respawn. Reserve supplies follow the issued kits.
 
 ## Interface and data
 
-The countdown and kit tabs name the local faction. The tabs label the two
+The countdown and kit tabs name the local faction. While Tab is held, "Your
+faction" and its name stand under the match timer (the owner, 2026-12-17:
+"UI should make it obvious which faction you are on though when you tab in
+a match"). The tabs label the two
 roles Attack and Support. The first three matches
 have their own introduction. The roster and objectives on Tab remain
 available. The player icons movie hides overhead markers and names even
