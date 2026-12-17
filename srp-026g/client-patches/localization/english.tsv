@@ -4332,6 +4332,7 @@ st_srp_hud_blackout_start	Blackout\nBring batteries to your team’s device.\nHU
 st_srp_hud_border_faction	The Fringe Settlers
 st_srp_hud_catch_artifact_start	FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!
 st_srp_hud_faction_wars_attack	Attack
+st_srp_hud_faction_wars_side	Your faction
 st_srp_hud_faction_wars_start	Faction Wars\nBring batteries to your team’s device.\nRecognize teammates by their uniforms. There are no teammate markers.
 st_srp_hud_faction_wars_support	Support
 st_srp_hud_freeze_draw	Draw

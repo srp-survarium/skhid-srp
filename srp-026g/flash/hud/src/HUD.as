@@ -55,6 +55,7 @@ package
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.CatchBatteryRow;
    import survarium.modes.CatchBatteryState;
+   import survarium.modes.FactionSide;
    import survarium.modes.FfaProgress;
    import survarium.modes.FrozenPlaces;
    import survarium.modes.RevealedPlaces;
@@ -488,6 +489,8 @@ package
          this.pregameInfo.premiumMembers.parent.removeChild(this.pregameInfo.premiumMembers);
          this._modeNotice = new ModeNotice(this.pregameInfo.contextText);
          addChild(this._modeNotice);
+         this._factionSide = new FactionSide(this.pregameInfo.contextText);
+         addChild(this._factionSide);
          damageDebug = new SrvDebugDamage();
          addChild(this.damageDebug);
          this.damageDebug.visible = false;
@@ -691,6 +694,8 @@ package
       private var _keptLayer:KeptLayer;
 
       private var _forcedView:ForcedView;
+      // Faction Wars: our faction, named on Tab.
+      private var _factionSide:FactionSide;
 
       // A key's hold charging, on its quick slot or round the crosshair (srp_hold_charge).
       private var _slotCharge:HoldCharge;
@@ -801,6 +806,16 @@ package
             this._modeNotice.cancel("blackout");
          this.followModeNotice();
          this.set_pregame(this._pregameText);
+         if(!factionWars)
+            this.showFactionSide(false);
+      }
+
+      // Under the timer, and under the mode's notice while that shows.
+      private function showFactionSide(tab:Boolean) : void
+      {
+         var side:String = tab && this.minimap.factionWars ? this._profilePanel.profileSelector.faction : null;
+         var top:Number = this._modeNotice.shown ? Math.max(this.underTimer(),this.modeNoticeFloor()) : this.underTimer();
+         this._factionSide.show(LocalizationData.getName("st_srp_hud_faction_wars_side"),side,this.stageWidth,top);
       }
 
       public function interface_forced() : Boolean
@@ -820,12 +835,12 @@ package
       {
          if(this._profilePanel.visible)
          {
-            return [this.matchTime(),this.chat,this.voiceSpeakers,this.player_list,this._profilePanel];
+            return [this.matchTime(),this._factionSide,this.chat,this.voiceSpeakers,this.player_list,this._profilePanel];
          }
          // Ammo and the body doll share a size-dependent, bottom-right layout.
          // Keep their owner intact: removing either child changes its bounds
          // and a reflow can push the other child beyond the viewport.
-         return [this.playerInfo,this.quick_slots,this.matchTime(),this.chat,this.voiceSpeakers,this.player_list];
+         return [this.playerInfo,this.quick_slots,this.matchTime(),this._factionSide,this.chat,this.voiceSpeakers,this.player_list];
       }
 
       private function keptWhileTyping() : Array
@@ -1667,6 +1682,7 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
+         this.showFactionSide(bool);
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }

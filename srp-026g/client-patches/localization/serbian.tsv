@@ -4332,6 +4332,7 @@ st_srp_hud_blackout_start	Zamračenje\nDonesi baterije do uređaja svog tima.\nI
 st_srp_hud_border_faction	Naseljenici sa oboda
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
 st_srp_hud_faction_wars_attack	Napad
+st_srp_hud_faction_wars_side	Tvoja frakcija
 st_srp_hud_faction_wars_start	Ratovi frakcija\nDonesi baterije do uređaja svog tima.\nPrepoznaj saigrače po uniformama. Nema oznaka saigrača.
 st_srp_hud_faction_wars_support	Podrška
 st_srp_hud_freeze_draw	Nerešeno

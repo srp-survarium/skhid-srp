@@ -4332,6 +4332,7 @@ st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\
 st_srp_hud_border_faction	Colonos da Margem
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
 st_srp_hud_faction_wars_attack	Ataque
+st_srp_hud_faction_wars_side	Sua facção
 st_srp_hud_faction_wars_start	Guerras de facções\nLeve baterias ao dispositivo da sua equipe.\nReconheça os aliados pelo uniforme. Eles não têm marcadores.
 st_srp_hud_faction_wars_support	Apoio
 st_srp_hud_freeze_draw	Empate
