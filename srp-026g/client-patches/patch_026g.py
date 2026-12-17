@@ -3600,6 +3600,15 @@ INSTALLS[0x261130] = (JUMP, "options_item_int::initialize: the index no further 
                       "filtering's counted from 3", None, None)
 INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Texture filtering's index + 3; "
                       "the original's flags made again", None, None)
+# patch 407 (the Rust patch minimap_on_change's code hooks, minimap_on_change_026g.asm)
+INSTALLS[0x23947E] = (CALLEE, "update_minimap_players' CreateArray: minimap_on_change_array, the recorder's array and "
+                              "the pass's local key", None, None)
+INSTALLS[0x239591] = (CALLEE, "update_minimap_players' CreateObject: minimap_on_change_object, the recorder's object",
+                      None, None)
+INSTALLS[0x2399B5] = (CALLEE, "update_minimap_players' Invoke of root.update_players: minimap_on_change_send, the "
+                              "recorded calls into the movie when the pass is new to it", None, None)
+INSTALLS[0x234AAA] = (CALLEE, "initialize_match's memset of the icon rows: minimap_on_change_match forgets what the "
+                              "movie was sent, then memset itself", None, None)
 # patch 395 (delayed_catch_up_026g.asm)
 INSTALLS[0x245904] = (JUMP, "delayed_callbacks_queue::process 0x245860 after a chain's head played: delayed_chain_shift "
                       "makes the shift 0 for a head played late and goes on at the chain's loop 0x245910", None, None)
@@ -3676,6 +3685,15 @@ INSTALLED_VTABLES = (
         10: (RESEARCH_CHECK, "driven: the cook's create and size through translate 0x2F4290's calls"),
     }),
     ("Research's rule's link resolver", "research.code", "rn_resolver_vtable", None, 1, 0, {}),
+    # Patch 407 (minimap_on_change_026g.asm): the object interface of the values update_minimap_players
+    # builds while its pass is recorded, the AS3 values' (Scaleform::GFx::AS3ValueObjectInterface) up
+    # to SetElement, its SetMember and SetElement ours.
+    ("patch 407's recorder interface", "patches.code", "minimap_on_change_recorder_vtable", 0x8FC288, 14, 2, {
+        5: ("check_minimap_on_change_026g.py", "driven: slot 5, SetMember(object, name, value, display), through "
+                                               "update_minimap_players 0x2395D4"),
+        13: ("check_minimap_on_change_026g.py", "driven: slot 13, SetElement(array, index, value), through "
+                                                "update_minimap_players 0x239901"),
+    }),
 
 ) + hooks_026g.installed_vtables()
 # What our code hands the game at run time to call later (a callback, a
@@ -3888,6 +3906,8 @@ ARENA = (
     ArenaBlock("patches.state", "state", 0x1000, ("rust/patches/Cargo.toml",)),
     # patch 254: the tank's hud cell's cache (tank_place_026g.asm)
     ArenaBlock("tank_place.state", "state", 0x10, ("tank_place_026g.asm",)),
+    # patch 407: the record of the minimap's players last sent (minimap_on_change_026g.asm)
+    ArenaBlock("minimap_on_change.state", "state", 0x10, ("minimap_on_change_026g.asm",)),
     # patch 98: the history item's six world sections on the heap
     ArenaBlock("world_sections.code", "code", 0x1000, ("world_sections_026g.asm",)),
     # patch 125: the TLS callback and the DLL notification Windows calls, and the TLS directory's callback list

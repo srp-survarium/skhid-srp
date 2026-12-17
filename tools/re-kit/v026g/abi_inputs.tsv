@@ -4974,9 +4974,9 @@ va	name	location	role	basis
 0x0023dec0	survarium::base_game_scene::point_to_screen	entry ESP+12	the screen position out, float2 in pixels from the top left	observed
 0x0023aa10	survarium::game_world_ui::update_player_icons	entry ESP+4	the game_world_ui; called first thing by update_ui (0x23B207), every frame, before its gates	observed
 0x0023b200	survarium::game_world_ui::update_ui	EAX	the game_world_ui (kept in edi)	observed
-0x0023b200	survarium::game_world_ui::update_ui	entry ESP+4	the frame's ms (x 0.001 at 0x91A8F0: the movies' advance, vtable +5Ch)	observed
+0x0023b200	survarium::game_world_ui::update_ui	entry ESP+4	not a frame's time: [game+584Ch] (this frame's ms of the game's performance clock, game::tick 0x1EC954) less the hud's +2D8h as it was before this tick's world events (game_world::tick reads it at 0x1F7FB4 as [game_world+4D4h], before process_world_events 0x1FB660, and subtracts at 0x1F801E): +2D8h is the last sealed world event's time ([event+24h], on_world_event 0x23B713), on the match's clock; x 0.001 (0x91A8F0) it is the dt of the player icons' Advance (0x23B241) and of the hud's between-ticks Advance (0x23B27C). MovieImpl::Advance with frameCatchUpCount 0 runs at most one SWF frame a call (0x51FB2C..0x51FB78: the time left kept modulo the frame time), so a large dt adds no frame	observed
 0x0023b200	survarium::game_world_ui::update_ui	entry ESP+8	the time in ms: under 28h past [ui+33Ch] the rest of the hud waits (0x23B249..0x23B252); past that, the hud's part runs only when a checksum of the hud state [ui+24h..2D8h) differs from [ui+2E0h] (0x23B2CD..0x23B301)	observed
-0x0023b200	survarium::game_world_ui::update_ui	entry ESP+12 low byte	inside the 40 ms: nonzero advances the hud movie too, zero returns at once (0x23B254)	observed
+0x0023b200	survarium::game_world_ui::update_ui	entry ESP+12 low byte	1 when a world event was sealed this tick ([game_world+4D4h] changed across process_world_events: setnz at 0x1F8016); inside the 40 ms nonzero advances the hud movie too (0x23B27C), zero returns at once (0x23B254); past the 40 ms its slot takes the ms since the last tick (0x23B287) and the hud is advanced once (0x23B4D5), never twice	observed
 0x0023b200	survarium::game_world_ui::update_ui	[EAX+8h], [EAX+0Ch], [EAX+10h], [EAX+14h]	the match's movies, as game_world loads them (0x1F8F0E..0x1F8FA7): hud, cursor, player_icons, replay_player. player_icons is advanced at every call (0x23B214); the hud inside the 40 ms only with ESP+12 set, else once per 40 ms with the time since (0x23B4BC); replay_player (made only in a replay: game_world loads it when the game's replay reader +53C8h is set, 0x1F8F9E) once per 40 ms whether shown or not (0x23B4D7); the cursor once per 40 ms while [ui+2DCh] (0x23B507). No other movie is advanced in a match: the lobby's (lobby_menu::update_ui 0x220A00) only from lobby_menu::tick (0x21D660), the active scene's	observed
 0x001e8da0	survarium::delete_folder	EAX	the folder's physical path, a buffer_string (begin +0, end +4); SHFileOperationA FO_DELETE, flags 414h	observed
 0x00131ed0	vostok::render::camouflage_decal_texture_type_baker_cook::find_baked_texture	EAX	the baker cook (its list at +230h)	observed
@@ -8523,3 +8523,10 @@ va	name	location	role	basis
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	entry ESP+4	parameter bytes	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	EAX	pixel constants handler at backend +16DCh	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	ECX	shader constant table or null	observed
+0x002af770	Scaleform::GFx::Value::SetBoolean	ESI	the value (released first when managed, through its interface +8; then type 2, its byte)	observed
+0x002af770	Scaleform::GFx::Value::SetBoolean	entry ESP+4 low byte	the bool (update_minimap_players' is_squad_player, 0x2398D0)	observed
+0x002af840	Scaleform::GFx::Value::SetNumber	ESI	the value (released first when managed; then type 5, the f64)	observed
+0x002af840	Scaleform::GFx::Value::SetNumber	entry ESP+4	an f32, widened (cvtps2pd; update_minimap_local_player's y and rotation, 0x239B03, 0x239B1E)	observed
+0x002af880	Scaleform::GFx::Value::SetMember	EAX	the object's value: its interface's SetMember (vtable +14h) with its data and display = (type & 8Fh) == 0Ah	observed
+0x002af880	Scaleform::GFx::Value::SetMember	entry ESP+4	the member's name	observed
+0x002af880	Scaleform::GFx::Value::SetMember	entry ESP+8	the value set	observed

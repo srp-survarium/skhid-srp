@@ -1,0 +1,35 @@
+# Patch 407: the minimap's players are sent to the hud movie only when what it would be sent
+# changed (minimap_on_change_026g.asm; README "The minimap's players sent on a change (patch 407)").
+# Only the decisions: the sites and the code.
+name = "minimap_on_change"
+patch = 407
+
+# update_minimap_players' movie calls: recorded, then sent at its Invoke when new
+[[hook]]
+site = "minimap_players.create_array"
+source = "minimap_on_change_026g.asm"
+symbol = "minimap_on_change_array"
+opcode = 0xE8
+limit = 80
+
+[[hook]]
+site = "minimap_players.create_object"
+source = "minimap_on_change_026g.asm"
+symbol = "minimap_on_change_object"
+opcode = 0xE8
+limit = 48
+
+[[hook]]
+site = "minimap_players.send"
+source = "minimap_on_change_026g.asm"
+symbol = "minimap_on_change_send"
+opcode = 0xE8
+limit = 320
+
+# a match's start, before its root.reset clears the movie's minimap: the next pass is sent
+[[hook]]
+site = "initialize_match.icon_rows"
+source = "minimap_on_change_026g.asm"
+symbol = "minimap_on_change_match"
+opcode = 0xE8
+limit = 16

@@ -4215,3 +4215,6 @@ va	status	ref_021d	name
 0x00390560	inferred-high		vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]
 0x00157fe0	inferred-medium		vostok::render::appended_material::appended_material [descriptive]
 0x001592e0	inferred-medium		vostok::render::appended_material::set_parameter [descriptive]
+0x002af770	inferred-high		Scaleform::GFx::Value::SetBoolean
+0x002af840	inferred-high		Scaleform::GFx::Value::SetNumber
+0x002af880	inferred-high		Scaleform::GFx::Value::SetMember
