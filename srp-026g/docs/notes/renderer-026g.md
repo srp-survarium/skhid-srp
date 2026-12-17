@@ -1090,6 +1090,54 @@ and the patch keeps the manager's three matrices the frame's every frame (`hiz.c
 `occlusion::keep_depth_camera`): the next pass tests the depth with the camera it was drawn
 with. A pass's places are 4096, as the list (32 KiB).
 
+**Stepping out past a corner (revision 100).** The owner, 2026-12-17, School of 0.21d (map 174,
+eye 38.549 17.783 142.165, yaw 181.4): "when i pick this corner those items are not visible for a
+frame". An answer of its own is still about the camera of the depth it tested, and is used from the
+pass that reads it to the next: with passes every second frame, three and four frames after that
+camera. A turn changes nothing of what hides what; a step does. Measured (capture bursts at his
+place, 1280x720, his settings, `SKHID_HIZ=log,pass2`: a pass only every second frame whose results
+came in, as in play; against the same camera path with `SKHID_HIZ=log,off`, the hi-Z off; pixels
+whose 5x5-blurred luma differs by more than 8 of 255, in blobs of 20 or more): strafing right out
+past the corner at 3 m/s and 75 frames a second, the main build left the corridor's mattress, bar,
+ball and crate out in frames 9 to 12 (339, 174 to 186, 192 and 183 pixels at the far end of the
+corridor), at 5.3 m/s in frames 6 to 8 (259 to 465); the camera was 120 to 160 mm (282 mm
+sprinting) from the answers' camera. Nothing else differed but a fire's flames.
+
+The rule (patch 392 with pack `hiz-travel`). A step D (in the view of the answer's camera) moves an
+occluder at view depth zo across a bound's point at depth zs and screen tan s by
+(D.z s - D.x)(1/(zo - D.z) - 1/(zs - D.z)) in x (and so in y): toward one side, the more the nearer
+the occluder. So a bound stays hidden after the step if what covered it, and as far again toward
+the side its occluders come from, is all nearer than it, and no two depths there are so far apart
+that the step opens a gap between them (an edge in front passing off what the depth does not hold:
+School's corner wall passing off the corridor's far end). The depth levels keep, beside the
+farthest (x, as stock), the nearest depth (y) and how far apart in 1/depth a texel and its
+neighbours are (z); exe patch 392 makes them R16G16B16A16_FLOAT (the four format pushes of the
+manager's constructor, 0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D; bytes_per_pixel gives 10 eight
+bytes). The test (`hiz_fill_culling_results_buffer.ps`) keeps the shipped test for the depth's
+own camera, calls a bound whose square is partly off that screen visible (a turn brings what is
+off it in), and for a hidden bound writes, for each quadrant its occluders may come from, the
+farthest of 0.2, 0.4 and 0.8 m of step it holds for (2 bits each; 255 visible). Patch 392 reads the
+byte at the pass, keeps the camera of each query's depth (the frame's eye, +54A4h, and view,
++4E18h), and each frame (and at the pass, for what it stores) takes the camera's step from the
+answers' camera in that camera's view: the side its occluders come from, from the step and the
+bound's place, and how far (`model_occlusion::holds`). A world surface is left out only while its
+answer holds for that. Every other kind's bound is stored as stock (occluded when hidden from the
+depth's camera), so lights, grass, decals, particles and portals cull as before.
+
+Measured with the rule (same bursts): the corridor's things drawn in every frame, walking and
+sprinting; of 1224 surfaces in the camera's list, drawn on average 950 while walking and 1127 while
+sprinting (the main build 223, the hi-Z off 1224). Still, it culls as stock. The cost in frame time
+was not measured: headless captures present through Xorg's dummy driver (about 24 ms a frame at
+1280x720 and 94 at 2560x1440 whatever is drawn); at School standing still the render thread took
+6.45 ms a frame with the hi-Z on and 6.15 with it off (patch 286's readout, 26 seconds each).
+
+Limits. Things that move on their own are not covered: a player's surfaces are in the camera's
+list too (player::mt_draw draws a model only if the seen loop marked it, 0x1B6AA0), so another
+player stepping out from behind cover is left out until an answer about his new place arrives, two
+or three frames (not measured: a capture has no players). The diagnostics: `SKHID_HIZ` (comma
+separated) `log` a line a frame (the list, what it leaves out, the step, the frame's time, a pass's
+answers), `pass2`, `off`, `travelNNN` (NNN mm added to every step, to the right).
+
 ## 6. Composition and emission
 
 ### 6.1 Composition (`stage_composition::execute` 0x1A8170)

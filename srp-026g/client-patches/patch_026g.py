@@ -3013,6 +3013,16 @@ POSITION_PRECISION = (
     (0x162952 + 41, b"\x05", b"\x02"),
 )
 
+# The hi-Z's depth with its nearest and its spread beside its farthest (patch 392,
+# renderer-026g.md 5.7). hw_hiz_occlusion_manager's constructor (0x1D6AA0) makes its depth levels
+# R16_FLOAT (DXGI 54): the work targets (0x1D6C3D), the mip chain (0x1D6D79), its staging copy
+# (0x1D6DC4) and the chain's level targets (0x1D6E8D). R16G16B16A16_FLOAT (10) holds the farthest in
+# x as before (what the post-process's t_hiz_depth reads) and the nearest and the spread in y and z
+# (pack hiz-travel's programs); bytes_per_pixel's table (0x162952) gives 10 eight bytes. No
+# relocation is under the pushes.
+HIZ_DEPTH_RANGE = tuple((va, bytes.fromhex("6a36"), bytes.fromhex("6a0a"))
+                        for va in (0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D))
+
 # create_targets passes its HDR colour format to new_rt for target 18,
 # $user$object_motion_vectors. R11G11B10_FLOAT loses negative velocities.
 # Use the engine's signed RGBA16_FLOAT format (10) on both feature paths.
@@ -5209,6 +5219,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
+                    patch(data, *change)
+                for change in HIZ_DEPTH_RANGE:
                     patch(data, *change)
                 patch(data, *SIGNED_OBJECT_MOTION)
                 patch(data, *TAA_HISTORY_RGBA)
