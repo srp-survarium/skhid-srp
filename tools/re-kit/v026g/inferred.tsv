@@ -436,6 +436,7 @@ va	status	ref_021d	name
 0x000e3220	inferred-medium	0x000af8af	vostok::core::initialize_console
 0x000e3820	inferred-medium	0x000afc13	vostok::threading::initialize_core_count
 0x000e39c0	inferred-medium	0x000afd89	vostok::threading::initialize_core_affinity
+0x000e3bc0	inferred-medium		vostok::threading::current_thread_index [descriptive]
 0x000e3ee0	inferred-medium	0x000b0fb5	vostok::core::initialize
 0x000e4560	inferred-medium	0x000aff90	vostok::buffer_string::operator+=
 0x000e45b0	inferred-high		vostok::buffer_string::appendf

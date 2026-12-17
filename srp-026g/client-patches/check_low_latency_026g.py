@@ -9,8 +9,9 @@ beside the original exe.
 Requires Python `unicorn`. check_hud_options_026g.py's harness (the console
 variables registered by on_configs_loaded's start, 0x1EA210, patch 83's
 `srp_dxvk_low_latency` among them, set as a user.cfg line sets it: its
-cc_bool's byte), kernel32's CreateEventA, SetEvent, WaitForSingleObject and
-Sleep stubbed. The game's own code runs:
+cc_bool's byte), kernel32's CreateEventA, SetEvent, WaitForSingleObject,
+Sleep and QueryPerformanceCounter (a clock the check sets) stubbed. The
+game's own code runs:
 
 1. engine_world::logic after its tick (0x1A3F3 to the wait 0x1A41F or on
    0x1A5AC; the engine world in EBP: its render world +2B8h, that one's
@@ -35,7 +36,15 @@ Sleep stubbed. The game's own code runs:
 5. the log: "on" at the first tick with the setting on, "off" when it goes
    off again, nothing in a game that never had it on; with
    SKHID_LOW_LATENCY_STATS=1, every 1000 ticks a line of how far the logic
-   was ahead of the render after its tick.
+   was ahead of the render after its tick;
+6. the tick started just in time (the setting off): the two tests and the
+   render's end of a frame in turn as engine_world::logic and end_frame_logic
+   meet them, with ticks of 1 ms, render frames of 10 ms and the wait's turns
+   of 1 ms on the clock: no test lets the logic go where the original's would
+   wait; once measured, ticks are held where the original's would go, each
+   in before the render ends the frame before it; with
+   SKHID_LOGIC_JUST_IN_TIME=off every test is the original's, with the
+   setting on every test is the lead none's.
 """
 import struct
 import sys
@@ -59,7 +68,9 @@ RENDER_WORLD = ENGINE + 0x1000
 RENDERER = ENGINE + 0x2000    # engine::renderer: its +0 the render engine world
 RENDER_ENGINE = ENGINE + 0x3000
 CALLS = ENGINE + 0x4000       # the logic thread's apc calls: +28h a call queued
+CLOCK = ENGINE + 0x5000       # QueryPerformanceCounter's value (10 MHz, the harness's QueryPerformanceFrequency)
 STUBS = ENGINE + 0x8000
+MS = 10_000                   # the clock's ticks a millisecond
 EVENT = 0x4E4E
 WRAP = 1 << 32
 
@@ -78,6 +89,15 @@ class Game(hud.Run):
         self.word(RENDER_WORLD + 0x164, RENDERER)
         self.word(RENDERER, RENDER_ENGINE)
         self.word(RENDER_WORLD + 0x160, RENDER_ENGINE)
+        # QueryPerformanceCounter: the 8 bytes at CLOCK
+        clock = STUBS + 0x100
+        self.emu.mem_write(clock, b"\x8B\x44\x24\x04" + b"\x8B\x0D" + struct.pack("<I", CLOCK) + b"\x89\x08"
+                           + b"\x8B\x0D" + struct.pack("<I", CLOCK + 4) + b"\x89\x48\x04"
+                           + b"\xB8\x01\x00\x00\x00\xC2\x04\x00")
+        self.word(0x870158, clock)
+
+    def clock(self, ticks):
+        self.emu.mem_write(CLOCK, struct.pack("<Q", ticks))
 
     def pace_import(self, emu, address, size, name):
         sp = emu.reg_read(UC_X86_REG_ESP)
@@ -151,6 +171,38 @@ def stock_lead(ticked, rendered):
 
 def none_lead(ticked, rendered):
     return "on" if ticked % WRAP <= rendered % WRAP else "wait"
+
+
+def paced(game, value_at, on, frames=60):
+    """engine_world::logic's tests and end_frame_logic in turn, as the two threads meet them: tick f
+    takes 1 ms from the test that let it go, the render ends frame f 10 ms after it ended f-1 and
+    tick f is in, the wait's turns take 1 ms. Each test: (frame, the stock's verdict, ours); and the
+    ticks' ends against the render's end of the frame before them."""
+    game.setting(value_at, on)
+    lead = none_lead if on else stock_lead
+    tests, in_time, pending, ends = [], [], [], {0: 0}
+    rendered = now = 0
+    for f in range(1, frames):
+        now += MS
+        ends[f] = max(ends[f - 1], now) + 10 * MS
+        pending.append((ends[f], f))
+        if f >= 2:
+            in_time.append((f, now <= ends[f - 1]))
+        site = TICK_END
+        while True:
+            for end, n in sorted(p for p in pending if p[0] <= now):
+                game.clock(end)
+                assert game.frame(n - 1)[0] == n
+                rendered = n
+                pending.remove((end, n))
+            game.clock(now)
+            got, kept = game.lead(site, f, rendered)
+            assert kept
+            tests.append((f, lead(f, rendered), got))
+            if got == "on":
+                break
+            site, now = AGAIN, now + MS
+    return tests, in_time
 
 
 def main():
@@ -240,12 +292,35 @@ def main():
     logged = counted.logged.decode(errors="replace")
     line = [l.split("srp: ", 1)[-1] for l in logged.splitlines() if "ticks (lead" in l]
     report(line == ["low latency: 1000 ticks (lead none): the logic ahead of the render after its tick by "
-                    "0 frames 250, 1 500, 2 250, more 0"], f"the line: {line}")
+                    "0 frames 250, 1 500, 2 250, more 0; 0 frames of 0 us, the tick in 0 us after the frame "
+                    "before ended; input to its frame's end 0 us (worst 0); held 0, late 0"], f"the line: {line}")
     quiet = Game(built)
     at = low_latency_value(quiet)
     for i in range(1000):
         quiet.lead(TICK_END, 11, 10)
     report(quiet.logged.count(b"low latency") == 0, "without it, and never on: no line of the patch's")
+
+    print("6. the tick started just in time (ticks of 1 ms, render frames of 10 ms, turns of 1 ms)")
+    timed = Game(built)
+    tests, in_time = paced(timed, low_latency_value(timed), 0)
+    earlier = [t for t in tests if t[1] == "wait" and t[2] == "on"]
+    held = [t for t in tests if t[1] == "on" and t[2] == "wait"]
+    held_frames = sorted({f for f, _, _ in held})
+    late = [f for f, ok in in_time if f > 25 and not ok]
+    report(not earlier, f"off: no test lets the logic go where the original's waits ({earlier[:3]})")
+    report(len(held_frames) > 30 and held_frames[0] > 16 and not late,
+           f"off: ticks held in {len(held_frames)} frames from frame {held_frames[:1]}, "
+           f"each in before the render ended the frame before it (late: {late[:5]})")
+    stocked = Game(built)
+    stocked.env = {"SKHID_LOGIC_JUST_IN_TIME": "off"}
+    tests, _ = paced(stocked, low_latency_value(stocked), 0)
+    differ = [t for t in tests if t[1] != t[2]]
+    report(not differ and stocked.logged.count(b"SKHID_LOGIC_JUST_IN_TIME=off") == 1,
+           f"SKHID_LOGIC_JUST_IN_TIME=off: every test the original's ({len(tests)} tests, differing {differ[:3]})")
+    lagless = Game(built)
+    tests, _ = paced(lagless, low_latency_value(lagless), 1)
+    differ = [t for t in tests if t[1] != t[2]]
+    report(not differ, f"the setting on: every test the lead none's ({len(tests)} tests, differing {differ[:3]})")
 
     if failed:
         sys.exit(f"FAIL: {failed}")
