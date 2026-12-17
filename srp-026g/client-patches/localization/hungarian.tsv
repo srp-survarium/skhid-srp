@@ -166,7 +166,7 @@ st_ak74u_description	Az AK74 rövidített változata, 5.45x39 lőszerrel. Kis m�
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Az AK74 rövidített változata, 5.45x39 lőszerrel. Kis mérete miatt széles körben használták az ejtőernyősök, a belügyminisztérium és biztonsági szolgálatok. Egyes és sorozatlövésre képes.
 st_ak74u_premium_name	AKS-74U Corsair
-st_ak_545x39_backelite_30_round_mag_name	5.45х39 magazine, 30 rd., bakelite
+st_ak_545x39_backelite_30_round_mag_name	5.45x39 magazine, 30 rd., bakelite
 st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Visszarúgás -3%. Célzási idő +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 taktikai markolat
@@ -3483,7 +3483,7 @@ st_rdgm_descr	Kézi füstgránát. Sűrű füstfüggönyt von, amely elrejti a m
 st_rdgm_name	RDG-M füstgránát
 st_reach_level	elérte a következő <green>szintet</green>:
 st_ready	Kész
-st_redheat_ak_forend_name	АК Redheat tactical forend
+st_redheat_ak_forend_name	AK Redheat tactical forend
 st_refill_ammo_btn	Alkalmazás
 st_refill_ammo_label	Lőszer
 st_regen_booster_description	Régi katonai fejadag. A FÁK-országok hadseregei sikerrel használták a válság előtt. Gyorsítja az anyagcserét, és még egész finom is.
@@ -3669,7 +3669,7 @@ st_right_strafe_action	Oldalazás jobbra
 st_round_restart_in	A kör újraindul:
 st_rpd_description	A leírás még nem érhető el.
 st_rpd_name	RPD
-st_rpk_74m_545x39_45_round_mag_name	5.45х39 magazine, 45 rd., plastic
+st_rpk_74m_545x39_45_round_mag_name	5.45x39 magazine, 45 rd., plastic
 st_rpk_description	A leírás még nem érhető el.
 st_rpk_name	RPK-74M
 st_saiga_12_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. Az Izsmas az 1990-es években készítette Kalasnyikov-alapon vadászatra és biztonsági szolgálatoknak. A K változat rövid csövű, behajtható tussal. Szekrénytáras, csak egyes lövés.

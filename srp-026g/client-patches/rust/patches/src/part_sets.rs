@@ -12,10 +12,10 @@ use weapon_modules::forms::Radix;
 
 /// The sets, slots, parts a slot and forms a set the game keeps, at most:
 /// past them a set is left out with a line (`vostok::part_sets`).
-pub const MAX_SETS: usize = 48;
+pub const MAX_SETS: usize = 40;
 pub const MAX_SLOTS: usize = 6;
-pub const MAX_SLOT_PARTS: usize = 8;
-pub const MAX_FORMS: usize = 128;
+pub const MAX_SLOT_PARTS: usize = 6;
+pub const MAX_FORMS: usize = 64;
 
 /// One slot of a set: the window's slot and its parts, the first `count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -166,7 +166,7 @@ st_ak74u_description	AK74:n lyhennetty versio, kaliiperi 5.45x39. Pienen koon vu
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	AK74:n lyhennetty versio, kaliiperi 5.45x39. Pienen koon vuoksi merijalkaväen, sisäministeriön ja turvallisuusviranomaisten käytössä. Kerta- ja sarjatuli.
 st_ak74u_premium_name	AKS-74U Corsair
-st_ak_545x39_backelite_30_round_mag_name	5.45х39 magazine, 30 rd., bakelite
+st_ak_545x39_backelite_30_round_mag_name	5.45x39 magazine, 30 rd., bakelite
 st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Rekyyli -3%. Tähtäysaika +1%.
 st_ak_zenit_rk2_foregrip_name	Taktinen kahva Zenit RK-2
@@ -3483,7 +3483,7 @@ st_rdgm_descr	Savukäsikranaatti. Levittää sakean savuverhon, joka kätkee lii
 st_rdgm_name	RDG-M-savukranaatti
 st_reach_level	saavutti <green>tason</green>
 st_ready	Valmis
-st_redheat_ak_forend_name	АК Redheat tactical forend
+st_redheat_ak_forend_name	AK Redheat tactical forend
 st_refill_ammo_btn	Käytä
 st_refill_ammo_label	Ammukset
 st_regen_booster_description	Vanhoja armeijan muona-annoksia. IVY-maiden armeijoiden käytössä ennen kriisiä. Kiihdyttävät aineenvaihduntaa ja maistuvat yhä melko hyviltä.
@@ -3669,7 +3669,7 @@ st_right_strafe_action	Liiku oikealle
 st_round_restart_in	Erä alkaa uudelleen:
 st_rpd_description	Kuvausta ei vielä ole.
 st_rpd_name	RPD
-st_rpk_74m_545x39_45_round_mag_name	5.45х39 magazine, 45 rd., plastic
+st_rpk_74m_545x39_45_round_mag_name	5.45x39 magazine, 45 rd., plastic
 st_rpk_description	Kuvausta ei vielä ole.
 st_rpk_name	RPK-74M
 st_saiga_12_description	Venäläinen itselataava 12 kaliiperin haulikko. Ižmašin 1990-luvun Kalašnikov-pohjainen malli metsästykseen ja turvallisuuspalveluille. K-versiossa lyhyt piippu ja taittoperä. Laatikkolipas. Vain kertatuli.

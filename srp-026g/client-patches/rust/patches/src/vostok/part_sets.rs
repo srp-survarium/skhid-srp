@@ -7,24 +7,50 @@ use crate::raw;
 
 use super::config::{ConfigEntries, ConfigError, ConfigValue};
 use super::context::Context;
+use super::gun_cook::allocator;
 use super::log::{Piece, line};
 use super::world::read;
 use super::Lock;
 
-static SETS: Lock<Sets> = Lock::new(Sets::NONE);
+/// The sets, in memory of the game's allocator (the arena keeps a pointer:
+/// its own room is the game's address space, `ARENA_LIMIT`), made at the
+/// first dictionary and written again at each.
+static SETS: Lock<Option<&'static mut Sets>> = Lock::new(None);
+const LABEL: &core::ffi::CStr = c"srp part sets";
 
 /// `attachments.dictionary_configs`: the sets of the dictionary being made,
 /// in place of the last one's (a game without them: none).
 pub fn load(ctx: &Context<'_>) {
     let sets = sets(ctx).unwrap_or(Sets::NONE);
-    SETS.with(ctx.thread(), |kept| *kept = sets);
+    SETS.with(ctx.thread(), |kept| match kept {
+        Some(kept) => **kept = sets,
+        None => *kept = room().map(|room| {
+            *room = sets;
+            room
+        }),
+    });
 }
 
-/// `f` of the sets, from the lobby's thread inside a hook (patch 48's apply,
-/// the lobby dress's step): the sets are written once a dictionary, and
-/// nothing reads them while it holds another lock of its own.
+/// Room for the sets, never freed: the game's allocator's, alive from before any cook.
+fn room() -> Option<&'static mut Sets> {
+    // SAFETY: a fresh block of the size and alignment of Sets (the allocator's blocks are 16-byte
+    // aligned), written once before it is read; nothing frees it.
+    unsafe {
+        let memory = raw::engine_malloc(allocator()?, core::mem::size_of::<Sets>() as u32, LABEL.as_ptr().cast());
+        let room = core::ptr::NonNull::new(memory.cast::<Sets>())?;
+        room.write(Sets::NONE);
+        Some(&mut *room.as_ptr())
+    }
+}
+
+/// `f` of the sets (none before a dictionary was made), from the lobby's thread inside a hook
+/// (patch 48's apply, the lobby dress's step): the sets are written once a dictionary, and nothing
+/// reads them while it holds another lock of its own.
 pub fn with<R>(f: impl FnOnce(&Sets) -> R) -> R {
-    SETS.with_current(|sets| f(sets))
+    SETS.with_current(|sets| match sets {
+        Some(sets) => f(sets),
+        None => f(&Sets::NONE),
+    })
 }
 
 fn sets(ctx: &Context<'_>) -> Option<Sets> {

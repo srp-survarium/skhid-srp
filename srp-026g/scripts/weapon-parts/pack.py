@@ -13,7 +13,11 @@ kind `part`, table version 5). Of each of its guns and paints the new version ta
   record keeps its `fits_of`); every other fit, carrier and slot of the source's record stays;
 - its bare body at a fresh path, `<bare>_parts` (the source's bare body keeps its render surfaces of
   the parts it no longer draws, which vostok-port pack patch and the renderer refuse beside a
-  settings that lists them no more; docs/notes/remodel-069.md);
+  settings that lists them no more; docs/notes/remodel-069.md): the source's bare body without the
+  surfaces the bundle's lacks (a part a gun bakes is its own surfaces), every other file and the
+  materials its settings name the source's (a hand-painted paint's are painted.py's, laid over the
+  port), so nothing else of it changes; a bundle's bare body with a surface the source's lacks, or
+  another mesh of a surface both have, is refused;
 - the models, materials and textures the source pack lacks (the new parts'); a file the source
   has stays the source's, and one the bundle makes otherwise is listed.
 
@@ -32,6 +36,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import srpm  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'content-edit'))
+import content_edit  # noqa: E402
 
 TABLE = 'gameplay/weapon_modules.srpm'
 
@@ -66,6 +72,41 @@ def merge_table(source, bundle, renamed):
     return out.bytes(), changed
 
 
+def bare_parts(files, have, bundle, head, fresh):
+    """{path: bytes} of the bare body at `fresh`: the source's at `head` without the render surfaces
+    the bundle's lacks, its settings without them (its LOD lists' and material settings' rows)."""
+    mine = sorted(p for p in have if p.startswith(head))
+    if not mine:
+        sys.exit(f'{head}: the source has no such bare body')
+    surfaces = lambda paths: {p[len(head) + len('render/'):].split('/')[0] for p in paths
+                              if p.startswith(head + 'render/') and p.count('/') > (head + 'render/').count('/')}
+    theirs = {f.relative_to(bundle).as_posix() for f in (bundle / head).rglob('*') if f.is_file()}
+    kept, gone = surfaces(theirs), surfaces(mine) - surfaces(theirs)
+    if kept - surfaces(mine):
+        sys.exit(f"{head}: the bundle's bare body has surfaces the source's lacks: {sorted(kept - surfaces(mine))}")
+    for surface in kept:
+        path = f'{head}render/{surface}/converted_model'
+        if (files / path).read_bytes() != (bundle / path).read_bytes():
+            sys.exit(f"{path}: the bundle's mesh is another than the source's")
+    settings = bytearray((files / (head + 'settings')).read_bytes())
+    lods = content_edit.find(settings, 'lod_hierrarchy')
+    for lod in content_edit.children(settings, lods):
+        name = content_edit.name_at(settings, content_edit.rec(settings, lod)[1]).decode()
+        listed = content_edit.items_of(settings, f'lod_hierrarchy/{name}/surfaces')
+        for surface in gone & set(listed):
+            content_edit.remove_item(settings, f'lod_hierrarchy/{name}/surfaces', surface)
+    for surface in sorted(gone):
+        if not content_edit.remove_key(settings, f'material_settings/{surface}'):
+            sys.exit(f'{head}settings: no material settings of {surface}')
+    out = {}
+    for path in mine:
+        rest = path[len(head):]
+        if rest.startswith('render/') and rest.split('/')[1] in gone:
+            continue
+        out[fresh + rest] = bytes(settings) if rest == 'settings' else (files / path).read_bytes()
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--from', dest='src', type=Path, required=True)
@@ -84,23 +125,19 @@ def main():
     have = {op['path'] for op in spec['operations'] if op['op'] == 'add_file'}
     table, changed = merge_table((files / TABLE).read_bytes(), (bundle / TABLE).read_bytes(), renamed)
     adds, other = {}, []
+    bares = {f'models/{bare}.skinned_model/': bare for bare in renamed}
     for f in sorted(p for p in bundle.rglob('*') if p.is_file()):
         path = f.relative_to(bundle).as_posix()
-        if path == TABLE:
+        if path == TABLE or any(path.startswith(head) for head in bares):
             continue
-        for bare, fresh in renamed.items():
-            head = f'models/{bare}.skinned_model/'
-            if path.startswith(head):
-                path = f'models/{fresh}.skinned_model/' + path[len(head):]
-                break
-        else:
-            if path in have:
-                if (files / path).read_bytes() != f.read_bytes():
-                    other.append(path)
-                continue
         if path in have:
-            sys.exit(f'{path}: the source has it already')
+            if (files / path).read_bytes() != f.read_bytes():
+                other.append(path)
+            continue
         adds[path] = f
+    made = {}
+    for head, bare in bares.items():
+        made.update(bare_parts(files, have, bundle, head, f'models/{renamed[bare]}.skinned_model/'))
     work = dest.with_name(dest.name + '.making')
     if work.exists():
         shutil.rmtree(work)
@@ -115,9 +152,13 @@ def main():
         to = work / 'files' / path
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(f, to)
+    for path, data in made.items():
+        to = work / 'files' / path
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_bytes(data)
     spec['version'] = args.version
     spec['description'] += f'; @{args.version}: {args.note}'
-    spec['operations'] += [{'op': 'add_file', 'path': path} for path in sorted(adds)]
+    spec['operations'] += [{'op': 'add_file', 'path': path} for path in sorted(set(adds) | set(made))]
     (work / 'pack.json').write_text(json.dumps(spec, indent=2) + '\n')
     # the record: the source's, the bundle's guns' plans and bodies over it
     kept = json.loads((src.parent / f'{src.name}.modules-069d.json').read_text())

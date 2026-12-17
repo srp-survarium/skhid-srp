@@ -166,7 +166,7 @@ st_ak74u_description	Die verkürzte Modifikation des Automaten AK74 unter der Mu
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Die verkürzte Modifikation des Automaten AK74 unter der Munition 5.45N...39. Dank den Umfängen, wurde von den militärischen Landetruppen, das Innenministerium und den Schutzstrukturen breit verwendet. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_ak74u_premium_name	AKS-74U "der Korsar"
-st_ak_545x39_backelite_30_round_mag_name	5,45х39 Magazin, 30 Schuss, Bakelit
+st_ak_545x39_backelite_30_round_mag_name	5,45x39 Magazin, 30 Schuss, Bakelit
 st_ak_midwest_extended_tactical_forend_name	Midwest ex. taktischer Vorderschaft
 st_ak_zenit_rk2_foregrip_desc	Rückstoß -3%. Zielzeit +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 Taktischer Griff
@@ -3483,7 +3483,7 @@ st_rdgm_descr	Rauchhandgranate. Legt einen dichten Sichtschutz, der Bewegungen v
 st_rdgm_name	Rauchgranate RDG-M
 st_reach_level	<green>Stufe </green> erreicht
 st_ready	Bereit
-st_redheat_ak_forend_name	АК Redheat taktischer Vorderschaft
+st_redheat_ak_forend_name	AK Redheat taktischer Vorderschaft
 st_refill_ammo_btn	Umbenennen
 st_refill_ammo_label	Ausrüstung
 st_regen_booster_description	Alte armee- Ration wurde Erfolgreich von den Armeen der GUS-Staaten in der Vorkrisenperiode verwendet. Erhöht den Metabolismus, dabei ziemlich lecker.
@@ -3669,7 +3669,7 @@ st_right_strafe_action	Schritt nach Rechts
 st_round_restart_in	Runde beginnt erneut in
 st_rpd_description	Description is not ready!!!
 st_rpd_name	RPD
-st_rpk_74m_545x39_45_round_mag_name	5,45х39 Magazin, 45 Schuss, ABS
+st_rpk_74m_545x39_45_round_mag_name	5,45x39 Magazin, 45 Schuss, ABS
 st_rpk_description	RPD
 st_rpk_name	RPK-74M
 st_saiga_12_description	Russische Selbstladeflinte, Kaliber 12. In den 1990er Jahren von Ischmasch auf dem Kalaschnikow-System für Jagd und Sicherheitsdienste gebaut; die Version K hat einen kurzen Lauf und einen Klappschaft. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.

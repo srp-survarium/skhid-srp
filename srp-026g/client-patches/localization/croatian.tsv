@@ -166,7 +166,7 @@ st_ak74u_description	Skraćena inačica puške AK74, streljivo: 5.45x39. Zbog sv
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Skraćena inačica puške AK74, streljivo: 5.45x39. Zbog svojih dimenzija koristili su je marinci, Ministarstvo unutarnjih poslova i sigurnosne službe. Omogućuje pojedinačnu i rafalnu paljbu.
 st_ak74u_premium_name	AKS-74U Corsair
-st_ak_545x39_backelite_30_round_mag_name	5.45х39 magazine, 30 rd., bakelite
+st_ak_545x39_backelite_30_round_mag_name	5.45x39 magazine, 30 rd., bakelite
 st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Trzaj -3%. Vrijeme ciljanja +1%.
 st_ak_zenit_rk2_foregrip_name	Taktički rukohvat Zenit RK-2
@@ -3483,7 +3483,7 @@ st_rdgm_descr	Ručna dimna granata. Stvara gustu zavjesu koja skriva kretanje.
 st_rdgm_name	Dimna granata RDG-M
 st_reach_level	dosegnuo je <green>razinu</green>
 st_ready	Spreman
-st_redheat_ak_forend_name	АК Redheat tactical forend
+st_redheat_ak_forend_name	AK Redheat tactical forend
 st_refill_ammo_btn	Primijeni
 st_refill_ammo_label	Streljivo
 st_regen_booster_description	Stari vojni obroci. Vojske zemalja ZND-a uspješno su ih koristile prije krize. Ubrzavaju metabolizam, a pritom su prilično ukusni.
@@ -3669,7 +3669,7 @@ st_right_strafe_action	Kretanje udesno
 st_round_restart_in	Runda ponovno počinje za
 st_rpd_description	Opis još nije dostupan.
 st_rpd_name	RPD
-st_rpk_74m_545x39_45_round_mag_name	5.45х39 magazine, 45 rd., plastic
+st_rpk_74m_545x39_45_round_mag_name	5.45x39 magazine, 45 rd., plastic
 st_rpk_description	Opis još nije dostupan.
 st_rpk_name	RPK-74M
 st_saiga_12_description	Ruska poluautomatska sačmarica kalibra 12. Ižmaš ju je razvio 1990-ih na sustavu Kalašnjikov za lov i zaštitarske službe. Inačica K ima kratku cijev i sklopivi kundak. Kutijasti spremnik. Samo pojedinačna paljba.

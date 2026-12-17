@@ -93,6 +93,10 @@ WORDS = {
                    'Carregador, {} munições'),
 }
 KIND_ORDER = list(KINDS)
+CYRILLIC = ('russian', 'ukrainian', 'belarusian')
+# 0.69d0's English names write some Latin letters in their Cyrillic look-alikes ("5.45х39", "АК"),
+# which a Latin table refuses (check_localization_026g.py): the Latin letter.
+LOOK_ALIKES = str.maketrans('хХаАсСеЕоОрРкКмМнНтТвВ', 'xXaAcCeEoOpPkKmMHHTTBB')
 
 
 def read_tsv(path):
@@ -307,7 +311,7 @@ def write_texts(donor, worn, module_of, kind_of):
             name = own.get('strings.' + name_key(module)) or english.get('strings.' + name_key(module))
             if not name:
                 sys.exit(f'{module}: no name in 0.69d0')
-            texts[name_key(module)] = name.strip()
+            texts[name_key(module)] = name.strip() if language in CYRILLIC else name.strip().translate(LOOK_ALIKES)
             kind = kind_of[part]
             texts[desc_key(module)] = (words[5].format(size_of(module)) if kind == 'magazine'
                                        else words[KIND_ORDER.index(kind)])
