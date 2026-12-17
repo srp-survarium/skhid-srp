@@ -3141,6 +3141,7 @@ va	name	source	ret_cleanup	result
 0x0003a600	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>	manual	0	void
 0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	manual	4	void
 0x0014fed0	vostok::render::scene::update_model	manual	4	void
+0x0014fe60	vostok::render::scene::add_model	manual	4	void
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: the results grew (0 when the tree is empty)
 0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: 0 (cuboid_object::process counts no vector)
 0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	void
