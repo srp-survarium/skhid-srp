@@ -24,6 +24,10 @@ sides and keeps the result for late joiners.
   protected on a tie. Attack wears its highest-grade set of the others, the
   better protected on a tie. A further Attack set stands in only where the
   one before it has no draw.
+- The two sides never both wear an exoskeleton (a suit that covers the legs
+  too): Duty's and Freedom's are one model in two paints, and "at a distance
+  they all look the same" (the owner, 2026-12-17). Today only the Fringe's
+  Freedom is issued.
 - Only a faction with one uniform at that level uses a second backpack for
   Support. The replacement must be neutral or from the same faction and in
   the same equipment level. The kit is recalculated including any lost set

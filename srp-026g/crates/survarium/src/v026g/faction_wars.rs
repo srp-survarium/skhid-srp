@@ -253,6 +253,12 @@ impl Uniform {
         EquipmentLevel::from_grade(self.grade)
     }
 
+    /// A suit that covers the legs too: Duty's and Freedom's are one model in two paints, and
+    /// "at a distance they all look the same" (the owner, 2026-12-17).
+    fn exoskeleton(&self) -> bool {
+        self.armour[2].is_some_and(|suit| covered_slots(suit.piece).contains(&4))
+    }
+
     /// Keep a single-set faction recognizable. Only its own or neutral packs
     /// in this equipment level can replace its back piece. The normal layout
     /// calculation removes a set bonus if the original pack was required.
@@ -531,8 +537,12 @@ impl Pair {
                     let picked = picked(
                         game_data::shared(), *level, left.combat.faction, right.combat.faction, &arsenal, false,
                     )?;
+                    // Never an exoskeleton on both sides: the uniforms are how the teams are told apart.
+                    let exoskeleton = |roles: &Roles| roles.combat.exoskeleton() || roles.anomaly.exoskeleton();
                     let mut meetings: Vec<(usize, usize)> = (0..ours.len())
-                        .flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).collect();
+                        .flat_map(|i| (0..theirs.len()).map(move |j| (i, j)))
+                        .filter(|&(i, j)| !(exoskeleton(&ours[i]) && exoskeleton(&theirs[j])))
+                        .collect();
                     meetings.sort_by_key(|&(i, j)| (i + j, i));
                     pairs.extend(meetings.into_iter().find_map(|(i, j)| {
                         Pair::of(&ours[i], &theirs[j], &provisions[level], &named, picked)
