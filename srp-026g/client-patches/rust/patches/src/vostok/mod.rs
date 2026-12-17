@@ -260,6 +260,7 @@ pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Hel
 
 pub mod medical;
 pub mod artefact_skills;
+pub mod artefact_sense;
 pub mod technical;
 pub mod technical_sharp_ears;
 pub mod weapon_death;

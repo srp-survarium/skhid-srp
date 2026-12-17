@@ -3206,3 +3206,8 @@ va	status	ref_021d	name
 0x000e7710	observed		vostok::resources::queries_result::end_and_delete_self
 0x000fbed0	observed		vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear
 0x000e0a60	observed		vostok::threading::mutex::lock
+0x0025e800	reviewed	0x00194fc4	survarium::artefact_cook::query_for_derived_resources
+0x0025ebb0	reviewed		survarium::artefact<artefact_spring_core>::update_client_state
+0x0025f100	reviewed		survarium::artefact<artefact_lifebone_core>::update_client_state
+0x0025f640	reviewed		survarium::artefact<artefact_onyx_core>::update_client_state
+0x0025fb80	reviewed		survarium::artefact<artefact_rattle_core>::update_client_state

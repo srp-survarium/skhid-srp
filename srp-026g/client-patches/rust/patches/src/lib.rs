@@ -150,6 +150,7 @@ pub mod technical_smoke;
 pub mod hand_kill;
 pub mod trap_stock_hit;
 pub mod forest_glow;
+pub mod artefact_sense;
 
 pub mod animation_id_log;
 pub mod input_check;
