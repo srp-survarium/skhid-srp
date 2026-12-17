@@ -1,5 +1,5 @@
-//! The logic's tick started just in time (patch 349 with its setting off;
-//! docs/notes/low-latency.md, "Just in time").
+//! The logic's tick started just in time (patch 349 with its setting off and
+//! `SKHID_LOGIC_JUST_IN_TIME=on`; docs/notes/low-latency.md, "Just in time").
 //!
 //! With the lead of one frame the logic may tick frame n+1 once the render
 //! has ended n-1, and the render takes n+1's commands when it has ended n.
@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn the_stock_path_never_holds() {
-        // the setting on (its lead none) or SKHID_LOGIC_JUST_IN_TIME=off: Path::Stock
+        // the setting on (its lead none), or SKHID_LOGIC_JUST_IN_TIME not on (the default): Path::Stock
         let mut game = Game::new(Path::Stock);
         for _ in 0..60 {
             game.frame(MS, 10 * MS, MS);
