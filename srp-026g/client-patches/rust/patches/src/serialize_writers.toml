@@ -1,0 +1,33 @@
+# Patch 405: a world's field writers append a field without their frame when
+# the dump is off and the buffer has room, the same bytes
+# (serialize_writers_026g.asm). Only the decisions: the sites and the code.
+name = "serialize_writers"
+patch = 405
+
+# buffer_writer::w<unsigned int> 0x1F48A0, 123 calls
+[[hook]]
+site = "buffer_writer.w_u32"
+source = "serialize_writers_026g.asm"
+symbol = "serialize_write_u32"
+limit = 80
+
+# buffer_writer::w<float> 0x804E0, 61 calls
+[[hook]]
+site = "buffer_writer.w_float"
+source = "serialize_writers_026g.asm"
+symbol = "serialize_write_float"
+limit = 80
+
+# buffer_writer::w<unsigned char> 0x1F3DE0, 90 calls
+[[hook]]
+site = "buffer_writer.w_u8"
+source = "serialize_writers_026g.asm"
+symbol = "serialize_write_u8"
+limit = 80
+
+# buffer_writer::w<bool> 0x80FA0, 62 calls
+[[hook]]
+site = "buffer_writer.w_bool"
+source = "serialize_writers_026g.asm"
+symbol = "serialize_write_bool"
+limit = 80

@@ -285,6 +285,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/animation_layers.toml`, `animation_layers_026g.asm`, `check_animation_layers_026g.py` | Patch 296: computed_local_bone_matrix (0x3B23A0), a bone of a pose, walks the pose's animations once for the bone and makes each layer from the ones that reach it, not one walk a layer, three allocations a walk and the three mixes for an empty layer; the same floats (a `code` hook, the game's own join of the layers); its check runs the function with and without the hook in the same build on made-up poses (needs Unicorn) |
 | `rust/patches/src/quaternion_angles.toml`, `quaternion_angles_026g.asm`, `test_quaternion_angles_026g.c` | Patch 299: quaternion::quaternion(float3 angles) (0xED2E0), every animation of every bone, makes its six sines and cosines in one pass, the x and y halves in the lanes of SSE2 doubles, one reduction a half for both kernels: patch 136's floats (its six `call` hooks dropped), the game's halving and combination (a `code` hook); its native test checks every float against the x87, `check_animation_math_026g.py` the function in both exes (needs Unicorn) |
 | `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
+| `rust/patches/src/serialize_writers.toml`, `serialize_writers_026g.asm`, `check_serialize_writers_026g.py` | Patch 405: a world's field writers buffer_writer::w<unsigned int> (0x1F48A0), w<float> (0x804E0), w<unsigned char> (0x1F3DE0) and w<bool> (0x80FA0), 336 calls in the exe, append a field without their frame when the hash-mismatch dump is off and the buffer has room ("A world's field writers without their frame" below); the same bytes, registers and flags (four `code` hooks at their entries); its check runs the four in both exes (Unicorn; `tools/check serialize-writers`) |
 | `rust/patches/src/config_key_crc.toml`, `config_key_crc_026g.asm`, `check_config_key_crc_026g.py` | Patch 358: binary_config_value::operator[] (0xF6B10) and value_exists (0xF6C00) start a key's CRC at 0xFFFFFFFF instead of reversing that constant bit by bit, about 3.8 million lookups on a map's load ("A config key's CRC seed without its reverse" below); the same hash, the same search; its check runs both functions in both exes (Unicorn; `tools/check config-key-crc`) |
 | `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/render_repeats.toml`, `render_repeats_026g.asm`, `check_render_repeats_026g.py` | Patch 399: the sun cascades' cull by the nearer cascade (remove_if 0x176280 at 0x1753B6) asks its predicate once a run of surfaces of one model and transform, and the frame's clear of the surfaces' in-frustum byte (0x150460) writes a static model's bytes from its surface array without the virtual get_surfaces, the same lists and bytes (two `code` hooks); its check runs both in both exes with the game's predicate and models (needs Unicorn) |
@@ -8583,6 +8584,41 @@ keys ending at an unmapped page, the saved registers and the stack. Natively, ev
 the stock Rudnya and School day_4 client projects looked up with both functions (41,791 pointers,
 all the authored records), 8 alternating pairs on a reserved core: 1.72 -> 0.93 ms a sweep on Rudnya, 2.54 -> 1.38 ms on School, about 23 ns a call
 (`private/perf-simd-20261211/config-load/`).
+
+## A world's field writers without their frame (patch 405, unreleased)
+
+A world's capture writes its fields one at a time through the typed writers of `buffer_writer`:
+w<unsigned int> (0x1F48A0, 123 calls in the exe), w<float> (0x804E0, 61), w<unsigned char>
+(0x1F3DE0, 90) and w<bool> (0x80FA0, 62, stored 00 or FFh); EAX the value's address, the writer and
+four names for the hash-mismatch dump pushed, `ret 14h`. Each aligns a 64-byte frame and saves three
+registers; records the field for the dump when 0x1F1D32C (`-debug_hash_mismatch`) and 0x1F1D32D
+(set while a kept state is loaded) are both set; calls mutable_buffer::resize (0x7AB30) with the
+size plus the width, which within the capacity only sets the size and past it grows the buffer
+(to the size asked from empty, else doubling); stores the value at the old size; and logs the field
+when 0x1F1D32E is set, a byte the game never writes. 44 instructions for a four-byte field; a
+player's place is about 300 of them a capture (#3707).
+
+The patch (`serialize_writers_026g.asm`, four `code` hooks of the Rust patch serialize_writers at
+the writers' entries) appends the field itself when 0x1F1D32C and 0x1F1D32E are clear and the size
+plus the width is within the capacity: the same reads and writes of the writer, its buffer and the
+value, in the stock's order (the buffer read again through the writer after the size, a bool's
+value before it), and EAX, ECX, EDX and the flags as the stock leaves them (the data, the value as
+stored, the writer; its last compare). Any other state (a growth, the dump, the log) runs the stock
+function from its prologue's end. ECX and EDX are written before the stock reads them; EAX is
+untouched until the patch's own way is taken.
+
+What a match computes is unchanged, the same bytes: no `simulation_changes.tsv` row, the world's
+format and its check untouched. `check_serialize_writers_026g.py` (Unicorn, both exes): 49,626
+calls in 3,700 sequences (buffers from empty and grown, of a capacity of 0 to 64, with no allocator,
+sizes of 2^31 and more that wrap or whose growth is refused, values that are the buffer's own size,
+capacity or data or the bytes being written, every debug byte set and clear; 41,968 by the patch,
+7,658 by the stock's way): the same registers, flags, writes outside the stack in order, reads
+between writes, stub calls and buffers after every call, 0 differ. Instructions a field: 44 -> 19
+(u32, float), 44 -> 21 (u8), 48 -> 23 (bool); a 300-field block of 936 bytes: 13,344 -> 5,948.
+Natively, the exe's code at its addresses and each field a call as the game's call sites make it,
+20,000 alternating trials on one reserved core of a Ryzen 9 5900X: the block 4,921 -> 2,886 median
+TSC ticks (the call sites' own pushes and calls 1,480), 11.5 -> 4.7 ticks a field beyond them, the
+same bytes. Not run in a game; the frame time is not measured.
 
 ## The frustum test, four planes at a time (patch 220, unreleased)
 

@@ -3488,6 +3488,15 @@ INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)
+# Patch 405 (the Rust patch serialize_writers' code hooks, serialize_writers_026g.asm)
+INSTALLS[0x1F48A0] = (ENTRY, "buffer_writer::w<unsigned int>: serialize_write_u32, the field appended without the "
+                             "frame with the dump off and room in the buffer, else the stock function", None, None)
+INSTALLS[0x804E0] = (ENTRY, "buffer_writer::w<float>: serialize_write_float, the field appended without the frame "
+                            "with the dump off and room in the buffer, else the stock function", None, None)
+INSTALLS[0x1F3DE0] = (ENTRY, "buffer_writer::w<unsigned char>: serialize_write_u8, the field appended without the "
+                             "frame with the dump off and room in the buffer, else the stock function", None, None)
+INSTALLS[0x80FA0] = (ENTRY, "buffer_writer::w<bool>: serialize_write_bool, the field appended without the frame "
+                            "with the dump off and room in the buffer, else the stock function", None, None)
 # Patch 358 (the Rust patch config_key_crc's code hooks, config_key_crc_026g.asm)
 INSTALLS[0xF6B2B] = (JUMP, "binary_config_value::operator[]: the key's CRC seed 0xFFFFFFFF in EBX, then the "
                            "table's initializer at 0xF6B51", None, None)
