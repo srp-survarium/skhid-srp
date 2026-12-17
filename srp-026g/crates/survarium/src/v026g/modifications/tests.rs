@@ -158,9 +158,14 @@ fn the_item_masks_are_the_configs() {
             .windows(2)
             .all(|pair| pair[0].dict_id < pair[1].dict_id)
     );
-    // No item names a type that has no modification or defect.
+    // The starter boots' bonus (46) must survive saving and loading.
+    assert_ne!(item_mods(dict("edge_boots_5")).unwrap().modifications & (1 << 46), 0);
+    // No item names a type that has no modification or defect, including
+    // the holes left by retired kinds below the last stock type.
+    let available = Modifications::shared().modifications.iter()
+        .fold(0_u64, |mask, row| mask | (1 << row.kind));
     for item in all_item_mods() {
-        assert_eq!(item.modifications >> 41, 0);
+        assert_eq!(item.modifications & !available, 0, "item {}", item.dict_id);
         assert_eq!(item.defects >> 21, 0);
         assert_eq!(item.modifications & 1, 0);
     }
