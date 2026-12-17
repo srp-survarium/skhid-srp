@@ -177,38 +177,38 @@ reduce the distance at which footsteps can be heard. Slowing and stamina loss re
 
 | Level | Set | Armour and isolation | Added to pieces | Whole set |
 |---:|---|---|---|---|
-| 1 | Animal skin | vest 10→20, pants 10→20, boots 10→20; isolation 15→10 (vest, pants, boots) | pants +10% crouch speed, boots 12% quieter steps | −6% sprint cost |
+| 1 | Animal skin | vest 10→20, pants 10→20, boots 10→20; isolation 15→5 (vest, pants, boots) | pants +10% crouch speed, boots 12% quieter steps | −6% sprint cost |
 | 1 | Biker | chest 15→20, back and forearms 10→20, pants 10→20, gloves 10→20, boots 10→19; isolation boots 0→5 | pants +10% backward speed, boots +5% speed while aiming | −10% slowing |
 | 1 | Private | vest 15→25, pants 10→25, boots 15→26; isolation boots 0→5 | vest −12% blast damage, pants +1 pocket, boots +8% stamina recovery | −15% stamina lost on hit |
-| 1 | Quilted jacket | vest 10→20, pants 10→20, gloves 10→20, boots 10→19; isolation boots 5→10 | pack +1 pocket depth, pants +1 pocket, boots −8% sprint cost | 10% quieter steps |
+| 1 | Quilted jacket | vest 10→20, pants 10→20, gloves 10→20, boots 10→19; isolation 10→5 (vest, pants, gloves) | pack +1 pocket depth, pants +1 pocket, boots −8% sprint cost | 10% quieter steps |
 | 3 | Bandit | vest 35→28, pants 30→28 | vest +1 pocket depth, pants +10% backward speed | +8% crouch speed |
-| 3 | Chemical protection | mask 10→27; isolation mask 30→25, vest 50→25, pants 50→25, gloves 50→25, boots 50→25 | vest +1 pocket, vest without its artifact container, pants without its pocket depth, boots −8% sprint cost | −10% blast damage |
-| 3 | Hunter | chest 30→25, back 30→50, forearms 30, pants 30→28; isolation vest 20→10, pants 20→10 | vest +1 artifact container | −15% artifact search time |
-| 3 | OZK-UV | vest 25→28, pants 25→28, gloves 25→28, boots 25→28; isolation 40→15 (vest, pants, gloves, boots) | boots 12% quieter steps | −6% sprint cost |
-| 3 | Survivor | vest 30→28, forearms 10→28, pants 30→28 | — | health recovery starts 0.5 s sooner |
+| 3 | Chemical protection | mask 10→27; isolation mask 30→15, vest 50→15, pants 50→15, gloves 50→15, boots 50→15 | vest +1 pocket, vest without its artifact container, pants without its pocket depth, boots −8% sprint cost | −10% blast damage |
+| 3 | Hunter | chest 30→25, back 30→50, forearms 30, pants 30→28; isolation vest 20→5, pants 20→5 | vest +1 artifact container | −15% artifact search time |
+| 3 | OZK-UV | vest 25→28, pants 25→28, gloves 25→28, boots 25→28; isolation 40→10 (vest, pants, gloves, boots) | boots 12% quieter steps | −6% sprint cost |
+| 3 | Survivor | vest 30→28, forearms 10→28, pants 30→28; isolation vest 10→5, pants 10→5 | — | health recovery starts 0.5 s sooner |
 | 3 | Thug | vest 35→30, pants 35→30 | vest −12% slowing | −15% crate refill time |
-| 4 | Light armored vest | vest 40→30, pants 40→30, boots 30→28; isolation pants 15→10 | vest +1 pocket | −10% slowing |
-| 4 | Marodeur | helmet 25→32, vest 40→38, pants 40→38, gloves 40→36; isolation 30→10 (helmet, vest, pants, gloves) | pants +10% crouch speed | +1 pocket depth |
-| 4 | Novice | hood 20→24, vest 40→34, pants 40→34, gloves 35→31, boots 35→32; isolation hood 20→10, vest 30→10, pants 20→10, gloves 25→10 | pack +1 ammo bag, pants without its pocket depth | −15% stamina lost on hit |
+| 4 | Light armored vest | vest 40→30, pants 40→30, boots 30→28; isolation vest 10→5, pants 15→5, boots 10→5 | vest +1 pocket | −10% slowing |
+| 4 | Marodeur | helmet 25→32, vest 40→38, pants 40→38, gloves 40→36; isolation 30→5 (helmet, vest, pants, gloves) | pants +10% crouch speed | +1 pocket depth |
+| 4 | Novice | hood 20→24, vest 40→34, pants 40→34, gloves 35→31, boots 35→32; isolation hood 20→5, vest 30→5, pants 20→5, gloves 25→5, boots 10→5 | pack +1 ammo bag, pants without its pocket depth | −15% stamina lost on hit |
 | 5 | Corsair | chest 55→50, back 55→30, forearms 55→15, boots 55→32; isolation boots 10→5 | vest +1 pocket, vest −12% blast damage, boots +5% speed while aiming | +1 kg carry limit |
-| 5 | Reinforced | vest 50→45, pants 50→45, gloves 50→45, boots 55→46 | vest −12% blast damage, pants +1 pocket | −15% stamina lost on hit |
-| 5 | Saboteur | vest 45→30, pants 45→30, gloves 45→30, boots 45→30; isolation 20→10 (vest, pants, gloves, boots) | boots 12% quieter steps | +8% crouch speed |
+| 5 | Reinforced | vest 50→45, pants 50→45, gloves 50→45, boots 55→46; isolation 10→5 (vest, pants, gloves, boots) | vest −12% blast damage, pants +1 pocket | −15% stamina lost on hit |
+| 5 | Saboteur | vest 45→30, pants 45→30, gloves 45→30, boots 45→30; isolation 20→5 (vest, pants, gloves, boots) | boots 12% quieter steps | +8% crouch speed |
 | 6 | Army | vest 60→50, forearms 1, pants 60→42, boots 60→42; isolation pants 10→5, boots 10→5 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
 | 6 | Bomber | vest 55→33, pants 50→33, boots 50→37; isolation pants 10→5, boots 10→5 | — | +8% backward speed |
-| 6 | Hunter | hood 20→26, mask 20→30, vest 50→40, pants 50→40, boots 50→40; isolation hood 20→10, mask 50→20, vest 20→10, pants 20→10, boots 20→10 | — | +1 pocket depth |
-| 6 | Loner | vest 60→42, forearms 30→42, pants 55→40, gloves 50→37, boots 55→40; isolation vest 5→10, pants 15→10, gloves 15→10, boots 15→10 | — | −15% crate refill time |
-| 6 | Paratrooper | helmet 25→30, vest 55→38, pants 55→38; isolation helmet 0→10 | pack +1 pocket → +2 pockets | −6% sprint cost |
+| 6 | Hunter | hood 20→26, mask 20→30, vest 50→40, pants 50→40, boots 50→40; isolation hood 20→5, mask 50→10, vest 20→5, pants 20→5, boots 20→5 | — | +1 pocket depth |
+| 6 | Loner | vest 60→42, forearms 30→42, pants 55→40, gloves 50→37, boots 55→40; isolation 15→5 (pants, gloves, boots) | — | −15% crate refill time |
+| 6 | Paratrooper | helmet 25→30, vest 55→38, pants 55→38; isolation helmet 0→5, vest 10→5, pants 10→5 | pack +1 pocket → +2 pockets | −6% sprint cost |
 
 ## Levels 7–10
 
 | Level | Set | Armour and isolation | Added to pieces | Whole set |
 |---:|---|---|---|---|
-| 8 | Explorer | hat 20→35, mask 30→42, vest 50→45, pants 50→45, gloves 50→45, boots 50→45; isolation hat 40→55, mask 65→55, vest 65→55, pants 60→55, gloves 60→55, boots 60→55 | vest +1 pocket, pants +10% crouch speed, boots 12% quieter steps | +1 artifact container |
+| 8 | Explorer | hat 20→35, mask 30→42, vest 50→45, pants 50→45, gloves 50→45, boots 50→45; isolation hat 40→50, mask 65→50, vest 65→50, pants 60→50, gloves 60→50, boots 60→50 | vest +1 pocket, pants +10% crouch speed, boots 12% quieter steps | +1 artifact container |
 | 8 | Scout | helmet 30→37, mask 25→41, Sokol chest 60→75, back 60→55, forearms 50→35, pants 50→58, gloves 50→58, boots 50→58; isolation helmet 40→20, mask 50→40, vest 45→20, pants 40→20, gloves 40→20, boots 40→20 | — | −15% stamina lost on hit |
 | 8 | Viper | helmet 35→41, vest 65→55, pants 65→55, boots 65→55 | pants +10% backward speed | +4% speed while aiming |
 | 9 | Pathfinder | helmet 35→38, chest 65→55, back 65→80, forearms 65→60, pants 65→60, gloves 65→60, boots 65→60; isolation helmet 15→20 | pack +1 pocket depth, pants +8% stamina recovery | 10% quieter steps |
 | 9 | Shturm | helmet 40→45, vest 70→72, pants 70→72, gloves 70→72; isolation mask 5→10, vest 15→10, gloves 2→10 | vest −12% slowing, pants +2 kg carry limit | +1 pocket depth |
-| 9 | Stalker | helmet 35→39, vest 60→50, pants 60→50, gloves 60→50, boots 60→50; isolation 20→25 (vest, pants, boots) | boots 12% quieter steps | +1 pocket depth |
+| 9 | Stalker | helmet 35→39, vest 60→50, pants 60→50, gloves 60→50, boots 60→50; isolation helmet 25→20, gloves 25→20 | boots 12% quieter steps | +1 pocket depth |
 | 9 | Warrior | helmet 35→40, vest 60→65, pants 60→65, gloves 60→65 | vest −12% blast damage | −10% slowing |
 | 9 | Watchman | helmet 30→36, vest 60→58, pants 60→58, gloves 60→58, boots 60→58; isolation helmet 35→20, vest 30→20, pants 30→20, gloves 30→20, boots 30→20 | pack +1 artifact container, pack +8% stamina recovery | +1 kg carry limit |
 
@@ -216,24 +216,24 @@ reduce the distance at which footsteps can be heard. Slowing and stamina loss re
 
 | Level | Piece | Change |
 |---:|---|---|
-| 2 | Novice's knit cap | Armour 10→21 |
+| 2 | Novice's knit cap | Armour 10→21, isolation 10→5 |
 | 3 | Marodeur container | +2 kg carry limit |
 | 3 | Oxygen tank | +8% stamina recovery |
 | 3 | Biker's helmet | Armour 20→29 |
-| 3 | Scavenger hood | Armour 10→20, isolation 40→10 |
+| 3 | Scavenger hood | Armour 10→20, isolation 40→5 |
 | 3 | Balaclava | Armour 25→29 |
 | 3 | Buff | Armour 25→28 |
 | 4 | Ropers | Armour 35→31 |
 | 4 | Mounting helmet | Armour 20→27 |
-| 4 | Novice's field jacket with pouches | Armour 40→34, isolation 20→10 |
+| 4 | Novice's field jacket with pouches | Armour 40→34, isolation 20→5 |
 | 5 | Medic's bag | −12% blast damage |
-| 5 | Spiked gloves | Armour 50→36, +8% stamina recovery |
+| 5 | Spiked gloves | Armour 50→36, isolation 10→5, +8% stamina recovery |
 | 5 | Biker pants | Armour 55→38 |
 | 5 | Corsair mask | Armour 35→37 |
-| 5 | Keffiyeh | Isolation 5→15 |
+| 5 | Keffiyeh | Isolation 5→10 |
 | 8 | Bandit balaclava | Armour 40→44 |
 | 8 | 3-Hole Balaclava | Armour 40→45 |
-| 9 | Stalker's laced boots | Armour 45→61, +5% speed while aiming |
+| 9 | Stalker's laced boots | Armour 45→50, isolation 25→20, +5% speed while aiming |
 | 9 | Assault gloves | Armour 60→65 |
 | 10 | Protective mask | Weight 1.5→1.4 kg |
 
