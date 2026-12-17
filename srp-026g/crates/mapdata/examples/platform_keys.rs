@@ -36,7 +36,7 @@ impl Numbers {
     /// within pi, a third over the reductions' ranges (to 200 rad).
     fn angle(&mut self) -> f32 {
         match self.next() % 3 {
-            0 => ((self.within(-3.1416, 3.1416) * 1000.0) as i32) as f32 / 1000.0,
+            0 => ((self.within(-std::f32::consts::PI, std::f32::consts::PI) * 1000.0) as i32) as f32 / 1000.0,
             1 => self.within(-std::f32::consts::PI, std::f32::consts::PI),
             _ => self.within(-200.0, 200.0),
         }
