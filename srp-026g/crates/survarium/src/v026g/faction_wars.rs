@@ -26,8 +26,9 @@ const KIT_COUNT: usize = 2;
 /// or the least where the kit would not be carried so.
 const POCKET_DEPTH: u32 = 3;
 const POCKET_DEPTH_LEAST: u32 = 2;
-/// A Support kit carries artifacts: at least this many containers, and as many as the
-/// opposing Support (the owner, 2026-12-17, on a Support of none against one of two).
+/// A Support kit carries artifacts: at least this many containers (the owner, 2026-12-17, on a
+/// Support of none against one of two; "it is fine for firefighter to be less on artifacts"
+/// than Pilgrim's three).
 const SUPPORT_CONTAINERS: u32 = 1;
 /// When the two roles' classes differ, Attack takes the one listed first.
 const ATTACK_CLASSES: [u8; 5] = [
@@ -78,6 +79,23 @@ impl Provisions {
     }
 }
 
+/// The guns the owner named as each other's match, whatever the factions (2026-12-17: "it
+/// should always be socom vs g3"): `faction_wars/counterparts` of the rules, `gun=gun` a pair.
+/// `None` for a pair with a gun this game data does not have ([`check`] refuses it where the
+/// mode is played).
+fn counterparts(data: &GameData) -> Result<Vec<Option<[u16; 2]>>, GameDataError> {
+    let config = game_data::config(data, RULES_PATH)?;
+    let list = config.as_ref()
+        .and_then(|cfg| cfg.get("faction_wars")?.get("counterparts")?.as_str())
+        .unwrap_or_default();
+    list.split_ascii_whitespace().map(|pair| {
+        let gun = |name: &str| Dictionary::shared().item_named(name).map(|item| item.dict_id);
+        pair.split_once('=')
+            .map(|(a, b)| Some([gun(a)?, gun(b)?]))
+            .ok_or_else(|| GameDataError(format!("{RULES_PATH}: invalid Faction Wars counterparts {pair}")))
+    }).collect()
+}
+
 
 /// What makes two guns of one class play alike (the owner, 2026-12-17: the SVD faces the SVU,
 /// not the Vychlop).
@@ -85,6 +103,8 @@ impl Provisions {
 struct Handling {
     class: u8,
     grade: u8,
+    /// No faction's own.
+    neutral: bool,
     ammo: u16,
     damage: f32,
     rate: f32,
@@ -97,6 +117,7 @@ impl Handling {
         let handling = Self {
             class: Dictionary::shared().item(gun.gun)?.category,
             grade: item_params(gun.gun)?.match_making_level,
+            neutral: item_params(gun.gun)?.faction == 0,
             ammo: gun.ammo.ammo,
             damage: shot.damage?,
             rate: shot.rounds_per_minute?,
@@ -148,13 +169,9 @@ impl Uniform {
             .filter(move |main| item_params(main.gun).is_some_and(|gun| gun.faction == faction))
             .filter_map(|main| Some((*main, Handling::of(main, weapons)?)))
             .filter(|(_, handling)| handling.class != category::PISTOLS);
-        let mut guns: Vec<_> = primaries(id).collect();
-        // Two kits, two guns (the owner, 2026-12-17: "noone would want to have only ash-12 as a
-        // weapon choice"): a faction with one primary of its own at this level takes the
-        // neutral ones too.
-        if guns.len() < KIT_COUNT {
-            guns.extend(primaries(0));
-        }
+        // Its own, and the neutral ones: taken as a named counterpart, or where its own leave
+        // a side one gun for both kits.
+        let guns: Vec<_> = primaries(id).chain(primaries(0)).collect();
         Self::equipped(faction, set.level(), armour, guns)
     }
 
@@ -205,16 +222,12 @@ impl Uniform {
         }).collect()
     }
 
-    fn bare(&self, main: roulette::Gun, pockets: Supplies) -> Dealt {
-        Dealt { main, armour: self.armour, pockets }
-    }
-
     /// The kit as issued: pockets [`POCKET_DEPTH`] deep, else [`POCKET_DEPTH_LEAST`],
     /// `containers` artifact containers at least, then carried ([`roulette::relieved`]). `None`
     /// when its pieces cannot take that.
     fn kit(&self, main: roulette::Gun, pockets: Supplies, containers: u32) -> Option<Dealt> {
         (POCKET_DEPTH_LEAST..=POCKET_DEPTH).rev().find_map(|depth| {
-            let kit = raised(self.bare(main, pockets), POCKET_DEPTH_PATH, depth, pocket_depth)?;
+            let kit = raised(Dealt { main, armour: self.armour, pockets }, POCKET_DEPTH_PATH, depth, pocket_depth)?;
             let kit = roulette::relieved(raised(kit, CONTAINERS_PATH, containers, self::containers)?);
             kit.fits().then_some(kit)
         })
@@ -350,16 +363,21 @@ struct Pair {
 struct Duel {
     guns: [roulette::Gun; 2],
     classes: [u8; 2],
+    /// Named each other's match in the rules.
+    named: bool,
+    neutral: u8,
     off: u8,
     apart: f32,
 }
 
-fn duels(left: &Uniform, right: &Uniform) -> Vec<Duel> {
+fn duels(left: &Uniform, right: &Uniform, named: &[[u16; 2]]) -> Vec<Duel> {
     let top = left.guns.iter().chain(&right.guns).map(|(_, gun)| gun.grade).max().unwrap_or(0);
     left.guns.iter().flat_map(|(a, ours)| {
         right.guns.iter().map(move |(b, theirs)| Duel {
             guns: [*a, *b],
             classes: [ours.class, theirs.class],
+            named: named.contains(&[a.gun, b.gun]) || named.contains(&[b.gun, a.gun]),
+            neutral: u8::from(ours.neutral) + u8::from(theirs.neutral),
             off: (top - ours.grade) + (top - theirs.grade),
             apart: ours.apart(theirs),
         })
@@ -367,39 +385,40 @@ fn duels(left: &Uniform, right: &Uniform) -> Vec<Duel> {
 }
 
 impl Pair {
-    /// The two kits of a side carry different guns, and in each role both sides play the same
-    /// class: the first before the second where the factions share one class only. Then two
-    /// classes before one class twice, Attack's class before Support's in [`ATTACK_CLASSES`],
-    /// the guns of the highest original grades (the AKM against the SKS, as the owner asked on
-    /// 2026-12-16 and 12-17), and the two that play most alike. The first such plan whose four kits are carried and balanced.
-    fn of(left: &Roles, right: &Roles, supplies: &Provisions) -> Option<Self> {
+    /// The two kits of a side carry different guns. A named counterpart comes before any other
+    /// pair of guns. In each role both sides play the same class: the first before the second
+    /// where the factions share one class only. Then two classes before one class twice,
+    /// Attack's class before Support's in [`ATTACK_CLASSES`], the factions' own guns before
+    /// neutral ones, the guns of the highest original grades, and the two that play most alike.
+    /// The first such plan whose four kits are carried and balanced.
+    fn of(left: &Roles, right: &Roles, supplies: &Provisions, named: &[[u16; 2]]) -> Option<Self> {
         let level = left.combat.level();
         if level != right.combat.level() || left.combat.faction.id == right.combat.faction.id {
             return None;
         }
         let rank = |class: u8| ATTACK_CLASSES.iter().position(|&each| each == class);
-        let anomaly = duels(&left.anomaly, &right.anomaly);
-        let mut plans: Vec<(Duel, Duel)> = duels(&left.combat, &right.combat).into_iter()
+        let anomaly = duels(&left.anomaly, &right.anomaly, named);
+        let mut plans: Vec<(Duel, Duel)> = duels(&left.combat, &right.combat, named).into_iter()
             .flat_map(|attack| anomaly.iter().map(move |&support| (attack, support)))
             .collect();
         plans.sort_by(|a, b| {
             let key = |(attack, support): &(Duel, Duel)| (
                 (0..2).filter(|&side| attack.guns[side] == support.guns[side]).count(),
+                [attack, support].into_iter().filter(|duel| !duel.named).count(),
                 [attack, support].into_iter().filter(|duel| duel.classes[0] != duel.classes[1]).count(),
                 attack.classes == support.classes,
                 rank(attack.classes[0]) > rank(support.classes[0]),
+                attack.neutral + support.neutral,
                 attack.off + support.off,
             );
             key(a).cmp(&key(b)).then_with(|| (a.0.apart + a.1.apart).total_cmp(&(b.0.apart + b.1.apart)))
         });
-        let carried = [left, right].map(|roles| containers(&roles.anomaly.bare(roles.anomaly.guns[0].0, supplies.support)));
-        let least = carried.into_iter().max().unwrap_or(0).max(SUPPORT_CONTAINERS);
         plans.into_iter().find_map(|(attack, support)| {
             let side = |roles: &Roles, n: usize| Some(Side {
                 faction: roles.combat.faction,
                 kits: [
                     roles.combat.kit(attack.guns[n], supplies.attack, 0)?,
-                    roles.anomaly.kit(support.guns[n], supplies.support, least)?,
+                    roles.anomaly.kit(support.guns[n], supplies.support, SUPPORT_CONTAINERS)?,
                 ],
             });
             let sides = [side(left, 0)?, side(right, 1)?];
@@ -412,6 +431,7 @@ impl Pair {
         static PAIRS: OnceLock<Result<Vec<Pair>, GameDataError>> = OnceLock::new();
         PAIRS.get_or_init(|| {
             let provisions = Provisions::load(game_data::shared())?;
+            let named: Vec<_> = counterparts(game_data::shared())?.into_iter().flatten().collect();
             let weapons = super::weapon::derive(game_data::shared(), Dictionary::shared())?;
             let uniforms: Vec<_> = ArmourSets::shared().sets().iter()
                 .filter_map(|set| Uniform::of(set, &weapons)).collect();
@@ -439,7 +459,7 @@ impl Pair {
                     let mut meetings: Vec<(usize, usize)> = (0..ours.len())
                         .flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).collect();
                     meetings.sort_by_key(|&(i, j)| (i + j, i));
-                    pairs.extend(meetings.into_iter().find_map(|(i, j)| Pair::of(&ours[i], &theirs[j], &provisions[level])));
+                    pairs.extend(meetings.into_iter().find_map(|(i, j)| Pair::of(&ours[i], &theirs[j], &provisions[level], &named)));
                 }
             }
             Ok(pairs)
@@ -509,6 +529,9 @@ impl Teams {
 
 pub fn check(data: &GameData) -> Result<(), GameDataError> {
     if super::maps::playable_in(super::maps::GameMode::FactionWars).next().is_some() {
+        if counterparts(data)?.contains(&None) {
+            return Err(GameDataError(format!("{}: {RULES_PATH}: a Faction Wars counterpart is no item", data.origin)));
+        }
         // The owner, 2026-12-17: "all factions should fight all others too".
         // Of the factions that field a uniform at any level.
         let mut factions: Vec<u8> = Pair::all()?.iter().flat_map(Pair::factions).collect();
@@ -554,7 +577,6 @@ mod tests {
             class_level(b.armour[2].unwrap().piece);
             assert!(a.fits() && b.fits());
         }
-        assert_eq!(containers(&left.kits[1]), containers(&right.kits[1]));
         for (team, side) in teams.0.iter().enumerate() {
             let provisions = Provisions::load(game_data::shared()).unwrap();
             let preset = &provisions[&band];

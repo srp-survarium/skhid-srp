@@ -57,3 +57,6 @@ faction_wars/level_2/attack	blackmarket_medkit bandages rgd-5
 faction_wars/level_2/support	science_medkit bandages base_trap
 faction_wars/level_3/attack	medkit painkiller rgd-5 bandages antitoxin base_trap
 faction_wars/level_3/support	medkit antitoxin base_trap bandages painkiller rgd-5
+# Guns that are each other's match whatever the factions (gun=gun): a side whose opponent
+# carries one carries the other, also a neutral one.
+faction_wars/counterparts	akmn=sks svd=svu_a g3sg1=socom16
