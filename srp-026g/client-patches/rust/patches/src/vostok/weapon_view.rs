@@ -5,14 +5,15 @@
 //! scene's draw command carries to the render thread (`weapon_view.submit`,
 //! read back at `weapon_view.begin`) and the foreground pass's projection
 //! (`weapon_view.foreground`); the guns' profiles, the dictionary's
-//! `srp_weapon_views` ([`load_profiles`]); patch 219's eye move at the hands'
+//! `srp_weapon_views` ([`load_profiles`]; a form of a part set without a row of its own takes its
+//! base's, `part_sets`); patch 219's eye move at the hands'
 //! aim alignment (`hands_ik.aim_alignment`, `hands_ik.aim_aligned`); a
 //! pistol's place at the hip, its `Weapon` bone before the hand IK
 //! (`hands_ik.placed`, [`placing`]).
 use core::{marker::PhantomData, mem, ptr::NonNull, slice};
 use weapon_modules::DictId;
 use super::{Context, Lock, attachments::{self, Named, WeaponId}, config::{ConfigError, ConfigValue}, gun_cook::{allocator, free}, log::{Piece, line}, world::{Skeleton, floats, read, write_floats}};
-use crate::{attachments::view::{Focal, GunView, HipPlace, Profile}, raw};
+use crate::{attachments::view::{Focal, GunView, HipPlace, Profile}, part_sets::Sets, raw};
 
 /// A scene view by its address: compared, never read through.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,8 +107,9 @@ fn row(value: Result<ConfigValue<'_>, ConfigError>) -> Result<(DictId, GunView),
 
 impl Profiles {
     /// The rows of the dictionary at `attachments.dictionary_configs`; a row
-    /// that is not one is left out with a line.
-    fn load(ctx: &Context<'_>) -> Result<Self, NoViews> {
+    /// that is not one is left out with a line. A form of `sets` without a
+    /// row of its own gets its base's.
+    fn load(ctx: &Context<'_>, sets: &Sets) -> Result<Self, NoViews> {
         // SAFETY: the site's ESP, on_configs_loaded's entry.
         let frame = unsafe { raw::site::attachments_dictionary_configs::frame(ctx) }.ok_or(NoViews::NotThere)?;
         // SAFETY: [esp+4], its queries_result, alive while the callback runs
@@ -128,9 +130,10 @@ impl Profiles {
         let root = unsafe { ConfigValue::read(root) }.and_then(ConfigValue::table).map_err(|_| NoViews::NotThere)?;
         let views = root.get(c"srp_weapon_views").map_err(|_| NoViews::Malformed)?.ok_or(NoViews::NotThere)?;
         let entries = views.table().map_err(|_| NoViews::Malformed)?.entries();
-        let size = u32::try_from(entries.len().max(1) * mem::size_of::<(DictId, GunView)>()).map_err(|_| NoViews::Malformed)?;
+        let rows = entries.len() + sets.bases().count();
+        let size = u32::try_from(rows.max(1) * mem::size_of::<(DictId, GunView)>()).map_err(|_| NoViews::Malformed)?;
         let allocator = allocator().ok_or(NoViews::OutOfMemory)?;
-        // SAFETY: the game's allocator, alive from before any cook; room for a row an entry.
+        // SAFETY: the game's allocator, alive from before any cook; room for a row an entry and a form.
         let memory = unsafe { raw::engine_malloc(allocator, size, c"srp weapon views".as_ptr().cast()) };
         let mut profiles = Self { first: NonNull::new(memory.cast()).ok_or(NoViews::OutOfMemory)?, len: 0 };
         for (index, value) in entries.iter().enumerate() {
@@ -149,6 +152,19 @@ impl Profiles {
                 }
                 Err(why) => refused(index, why),
             }
+        }
+        for (form, base) in sets.bases() {
+            let (Some(form), Some(base)) = (DictId::new(form), DictId::new(base)) else { continue };
+            if profiles.get(form).is_some() {
+                continue;
+            }
+            let Some(view) = profiles.get(base) else { continue };
+            // SAFETY: row `len` of the block's rows (an entry's or a form's, fewer written).
+            let at = unsafe { profiles.first.add(profiles.len) };
+            // SAFETY: that row, unwritten, written once.
+            unsafe { at.write((form, view)) };
+            profiles.len += 1;
+            profiles.rows().sort_unstable_by_key(|(gun, _)| *gun);
         }
         Ok(profiles)
     }
@@ -187,7 +203,7 @@ static PROFILES: Lock<Option<Profiles>> = Lock::new(None);
 /// `attachments.dictionary_configs`: the profiles of the dictionary being
 /// made, in place of the last one's (a game without them: none).
 pub(crate) fn load_profiles(ctx: &Context<'_>) {
-    let profiles = match Profiles::load(ctx) {
+    let profiles = match super::part_sets::with_made(ctx, |sets| Profiles::load(ctx, sets)) {
         Ok(profiles) => Some(profiles),
         Err(why) => {
             match why {

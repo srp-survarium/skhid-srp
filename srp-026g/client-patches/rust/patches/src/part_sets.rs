@@ -166,6 +166,15 @@ impl Sets {
     pub fn neighbours(&self, form: u16) -> impl Iterator<Item = u16> + '_ {
         self.of(form).into_iter().flat_map(move |set| set.neighbours(form))
     }
+
+    /// Every form but a set's base, with its set's base: what a form takes of its base where the
+    /// dictionary gives it nothing of its own (its first-person view, `vostok::weapon_view`).
+    pub fn bases(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+        self.sets.iter().flatten().flat_map(|set| {
+            let base = set.forms()[0];
+            set.forms()[1..].iter().map(move |&form| (form, base))
+        })
+    }
 }
 
 /// The AK-74's set (its four parts of one choice each) and the RPD's bipod, as the dictionary has
@@ -206,6 +215,7 @@ mod tests {
         );
         assert_eq!(sets.neighbours(104).collect::<std::vec::Vec<_>>(), [103, 105, 101]);
         assert_eq!(sets.fits(7).count(), 0);
+        assert_eq!(sets.bases().collect::<std::vec::Vec<_>>(), [(101, 1), (102, 1), (103, 1), (104, 1), (105, 1)]);
     }
 
     #[test]

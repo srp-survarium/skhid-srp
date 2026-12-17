@@ -137,9 +137,10 @@ pub fn on_dictionary_requests(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// items_dictionary_cook::on_configs_loaded's entry (0x2C8AA0).
 pub fn on_dictionary_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    // the sets first: a form's view is its base's where it has none of its own
+    crate::vostok::part_sets::load(ctx);
     crate::vostok::weapon_view::load_profiles(ctx);
     crate::vostok::sight_view::load_views(ctx);
-    crate::vostok::part_sets::load(ctx);
     if let Err(why) = attachments::arrived(ctx) {
         attachments::refused(why);
     }

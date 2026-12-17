@@ -53,6 +53,14 @@ pub fn with<R>(f: impl FnOnce(&Sets) -> R) -> R {
     })
 }
 
+/// `f` of the sets of the dictionary being made, at `attachments.dictionary_configs` after [`load`].
+pub fn with_made<R>(ctx: &Context<'_>, f: impl FnOnce(&Sets) -> R) -> R {
+    SETS.with(ctx.thread(), |sets| match sets {
+        Some(sets) => f(sets),
+        None => f(&Sets::NONE),
+    })
+}
+
 /// The sets as a dictionary would give them, for the tests of their readers (one set of sets for
 /// the whole test run).
 #[cfg(test)]

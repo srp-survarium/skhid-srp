@@ -90,7 +90,11 @@ def check_forms(get):
             other = dict(other, states=dict(other['states'], reload=base['states']['reload']))
         assert other['data'] == data
         assert other['ui_desc']['combat_log_icon'] == icon
-        assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=i)
+        # the base's row is the AK-74M's; a form has none and takes the base's (srp_module_sets)
+        if i == 2296:
+            assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=i)
+        else:
+            assert not any(row['gun'] == i for row in views.values())
         assert compatible(i) == (compatible(3) - {3269}) | {2682, 2683, 2685, 2686}  # The AK-74M's own appearance.
         assert other['parameters'] == params
         assert other.keys() == base.keys()
