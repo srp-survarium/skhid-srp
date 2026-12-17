@@ -119,46 +119,35 @@ pub(super) fn idle_removed_text(name: &str, language: Option<u8>) -> String {
     }
 }
 
-/// System chat notice when a player is kicked from a bot match and placed on
-/// PvB re-queue cooldown.
+/// The player may rejoin an existing room as soon as the kick frees the seat.
 pub(super) fn pvb_kicked_cooldown_text(cooldown_s: u64, language: Option<u8>) -> String {
-    match language {
-        Some(1) => format!(
-            "Вы исключены из матча с ботами за бездействие. Повторный вход в PvB доступен через {cooldown_s} с."
-        ),
-        Some(2) => format!(
-            "Вас виключено з матчу з ботами за бездіяльність. Повторний вхід у PvB доступний через {cooldown_s} с."
-        ),
-        Some(3) => format!(
-            "Du wurdest wegen Inaktivität aus dem Bot-Match entfernt. PvB-Abklingzeit: {cooldown_s} s."
-        ),
-        Some(4) => format!(
-            "Zostałeś wyrzucony z meczu z botami za brak aktywności. Ponowne wejście do PvB za {cooldown_s} s."
-        ),
-        _ => format!(
-            "You were kicked from the bot match for inactivity. PvB re-queue cooldown: {cooldown_s}s."
-        ),
-    }
+    let notice = match language {
+        Some(1) => "Вас исключили за AFK. В комнату можно вернуться сразу.",
+        Some(2) => "Вас виключено за AFK. У кімнату можна повернутися одразу.",
+        Some(3) => "Wegen Inaktivität entfernt. Du kannst Räumen sofort wieder beitreten.",
+        Some(4) => "Usunięto cię za bezczynność. Możesz od razu wrócić do pokoju.",
+        _ => "You were kicked for inactivity. You can rejoin rooms now.",
+    };
+    format!("{notice} {}", pvb_cooldown_text(cooldown_s, language))
 }
 
-/// System chat notice when a player tries to start a solo PvB match or a
-/// private room with bots while on PvB AFK cooldown.
+/// A player tried to start solo PvB or create a bot room during the cooldown.
 pub(super) fn pvb_cooldown_text(remaining_s: u64, language: Option<u8>) -> String {
     match language {
         Some(1) => format!(
-            "Бои с ботами временно недоступны после кика за бездействие (осталось {remaining_s} с)."
+            "Одиночный PvB и создание комнат с ботами доступны через {remaining_s} с."
         ),
         Some(2) => format!(
-            "Бої з ботами тимчасово недоступні після кіку за бездіяльність (залишилось {remaining_s} с)."
+            "Одиночний PvB та створення кімнат із ботами доступні через {remaining_s} с."
         ),
         Some(3) => format!(
-            "Bot-Matches sind nach einem Inaktivitäts-Kick noch {remaining_s} s gesperrt."
+            "In {remaining_s} s kannst du wieder allein gegen Bots spielen oder einen Bot-Raum erstellen."
         ),
         Some(4) => format!(
-            "Mecze z botami są tymczasowo zablokowane po wyrzuceniu za brak aktywności (pozostało {remaining_s} s)."
+            "Za {remaining_s} s możesz znów zagrać solo z botami lub utworzyć pokój z botami."
         ),
         _ => format!(
-            "Bot matches are on cooldown after an inactivity kick ({remaining_s}s remaining)."
+            "The cooldown for solo PvB and bot room creation ends in {remaining_s}s."
         ),
     }
 }

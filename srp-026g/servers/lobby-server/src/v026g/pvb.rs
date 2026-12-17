@@ -87,7 +87,7 @@ pub use session::v026g::pvb::{MAPS, bot_project, bots_play, offered_maps};
 /// Default `SRP_PVB_MAX_TEAM_SIZE`: at most 8 players per side (8 v 8) unless overridden.
 pub const DEFAULT_MAX_TEAM_SIZE: u8 = 8;
 /// Default `SRP_PVB_AFK_COOLDOWN_S`: 5 minutes before a player kicked for
-/// inactivity in a bot match may start another bot match or bot room.
+/// inactivity in a bot match may start solo PvB or create a bot room.
 pub const DEFAULT_AFK_COOLDOWN_S: u64 = 300;
 /// The map the movie shows first (the team sizes and the size it shows first: `PvbRules`).
 pub const DEFAULT_MAP: MapId = MapId::new(61);

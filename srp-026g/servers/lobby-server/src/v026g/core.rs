@@ -243,8 +243,8 @@ pub(super) struct Core<'a> {
     /// account, kept a while after they ran out (`pvb`).
     pub pvb_holds: HashMap<u32, super::pvb::Hold>,
     /// Per-account PvB re-queue cooldown after an AFK/zero-activity kick from a
-    /// bot match: until this instant, solo PvB and private rooms with bots are
-    /// refused (`SRP_PVB_AFK_COOLDOWN_S`).
+    /// bot match. Until this instant the player cannot start solo PvB or
+    /// create a bot room (`SRP_PVB_AFK_COOLDOWN_S`). Joining is unaffected.
     pub pvb_cooldowns: HashMap<u32, Instant>,
     /// The match against bots being made, by the queue's match id: what
     /// it was chosen with (`pvb`, `play::launch`).
