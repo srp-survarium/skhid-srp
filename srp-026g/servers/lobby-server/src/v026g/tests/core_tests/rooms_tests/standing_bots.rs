@@ -18,7 +18,7 @@ fn with_maps() -> World {
 
 /// Run alone because game data is initialized once per process.
 #[test]
-#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and the v0.11 and v0.21 bot maps in all three weathers"]
+#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and both v0.11 maps in all three weathers"]
 fn release_data_has_four_complete_ballots() {
     use crate::v026g::pvb;
 
@@ -32,7 +32,7 @@ fn release_data_has_four_complete_ballots() {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(pvb::offered_maps(), &dir);
-    assert_eq!(all.len(), 108);
+    assert_eq!(all.len(), 90);
     assert_eq!(all, pvb::MAPS.as_slice());
     // Vostok has independent weather files. Chemical Plant shares day across
     // the three weathers, with Blackout using the Batteries file in each.
@@ -40,9 +40,6 @@ fn release_data_has_four_complete_ballots() {
         (33, maps::weather::RAIN, maps::GameMode::Batteries, 2),
         (12, maps::weather::DAY, maps::GameMode::Batteries, 6),
         (12, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 3),
-        // The originals and their v0.21 ports both lose the same source.
-        (2, maps::weather::DAY, maps::GameMode::Batteries, 12),
-        (4, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 6),
     ] {
         let source = maps::find(level, weather, mode).unwrap().project;
         let file = dir.join(mapdata::format::file_name(source));
@@ -57,12 +54,12 @@ fn release_data_has_four_complete_ballots() {
     std::fs::remove_dir_all(&dir).unwrap();
     world.core.settings.pvb.bot_maps = all;
     let entries = world.core.room_entries();
-    for (level, original) in [(12, 12), (33, 33), (25, 2), (31, 4)] {
+    for level in [12, 33] {
         let choices: Vec<_> = pvb::offered_maps().filter(|map| map.level == level).collect();
         assert_eq!(choices.len(), 9);
         for map in choices {
             let weather = if level == 33 { map.weather } else { maps::weather::DAY };
-            let source = maps::find(original, weather, map.mode).unwrap();
+            let source = maps::find(level, weather, map.mode).unwrap();
             assert_eq!(pvb::bot_project(map), source.project);
             assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
         }

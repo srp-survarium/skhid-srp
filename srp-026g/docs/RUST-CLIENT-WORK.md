@@ -3,6 +3,15 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — School and Chemical Plant v0.21 leave the bot list
+
+Played on revision 100 (the owner): bots carried batteries to the enemy base
+on Chemical Plant v0.21. Cause, read from the two `client_project` files: the
+port's containers have each other's ids, and its use boxes stand 1 to 3 m
+from 0.26g's ([player bots](notes/player_bots.md#shared-bot-maps)). The 18
+choices are out of `bot-projects.tsv`: 90 choices on the same 24 sources, no
+bot file changes. Implemented; not built, tested or released.
+
 ## 2026-12-16 — School and Chemical Plant v0.21 bot choices
 
 The [bot map list](notes/player_bots.md#shared-bot-maps) adds 18 choices

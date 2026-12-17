@@ -247,13 +247,14 @@ The lobby keeps mixed rooms at caps 6, 10 and 15 plus FFA-only. PLAY
 ranks eligible rooms by human count. The movie identifies bot and PvP
 cards and can offer a loadout change before entering an empty room.
 Public bot rounds reuse the growing roster protocol. Public bot votes,
-private bot rooms and Player vs Bots offer 108 map, weather and mode
-combinations on the eight originals, Vostok and Chemical Plant v0.11,
-and School and Chemical Plant v0.21. Both v0.21 ports use the corresponding
-0.26 day bot layouts. The menu requests 255 rows to fit all 108 choices and
-the status header. Older requests for 32 rows still select daytime maps.
+private bot rooms and Player vs Bots offer 90 map, weather and mode
+combinations on the eight originals and Vostok and Chemical Plant v0.11.
+School and Chemical Plant v0.21 left the list on 2026-12-17: on the 0.26
+day layouts the bots carried batteries to the enemy base
+([player bots](notes/player_bots.md), "Shared bot maps"). The menu requests
+255 rows. Older requests for 32 rows still select daytime maps.
 Blackout shares Batteries bot data and awareness. Simulation and saved
-worlds are unchanged. The combined list and v0.21 routes await testing.
+worlds are unchanged.
 See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
 
 ### Keeper items (PR #369)

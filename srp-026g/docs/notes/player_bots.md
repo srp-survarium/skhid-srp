@@ -549,19 +549,24 @@ sources. Evening matches day after normalizing the project name. Rain
 adds two overhead bulbs and two shades on both layouts. The two rain
 pairs have reviewed digests. Both weather variants use the day vegetation.
 
-School and Chemical Plant v0.21 (levels 25 and 31) share the daytime
-0.26 layouts of levels 2 and 4 respectively. Each adds nine choices,
-bringing the total to 108 on the same 24 sources. The client loads the
-selected v0.21 project. The bots use the original navigation and sight
-data in all three weathers. The two ports keep separate map ids in match
-history and in the menu.
+School and Chemical Plant v0.21 (levels 25 and 31) are not listed. From
+2026-12-16 (revision 100) they shared the daytime 0.26 layouts of levels 2
+and 4, and the bots carried batteries to the enemy base on Chemical Plant
+v0.21. Its two containers have each other's ids there (0.26g: id 0 is
+team 1's; v0.21: id 0 is team 0's). The bots took a container's team from
+the played map and its place from the shared file. The use boxes also
+stand elsewhere, and a bot aims its use at the shared file's box:
 
-All 457 sampled School waypoints and 471 Chemical Plant waypoints had
-ground nearby in each weather. This only checks the positions. Collision,
-spawns, hazard zones and battery locations differ, and rain adds lamps.
-Of the 79 School v0.21 bush positions without collision, 77 coincide with
-the 91 positions on the original. All five at Chemical Plant coincide.
-Check travel between waypoints, cover and battery returns in play.
+| container | 0.26g box centre | v0.21 box centre | apart |
+| --- | --- | --- | --- |
+| School, team 0 | 25.0, 16.7, 156.9 | 25.3, 16.3, 156.0 | 1.0 m |
+| School, team 1 | 17.1, 16.5, 51.2 | 16.1, 16.3, 51.0 | 1.0 m |
+| Chemical Plant, team 0 | -31.0, 3.1, 40.4 | -31.4, 2.6, 41.5 | 1.2 m |
+| Chemical Plant, team 1 | 71.3, 4.7, 54.4 | 70.5, 4.3, 57.5 | 3.2 m |
+
+Collision, spawns, hazard zones and battery sites differ as well. A port
+with its own geometry needs its own files, as Vostok v0.11 has, or the
+played project's objects given to the bots.
 
 To check the list, dump all projects from the same mounted game resources
 with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and

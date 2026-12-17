@@ -751,8 +751,6 @@ mod tests {
             assert!(map.is_playable(), "{} is not playable", map.id);
             let (level, weather) = match map.level {
                 1..=8 | 12 => (map.level, maps::weather::DAY),
-                25 => (2, maps::weather::DAY),
-                31 => (4, maps::weather::DAY),
                 33 => (33, map.weather),
                 _ => panic!("{} is level {}", map.id, map.level),
             };
@@ -772,7 +770,7 @@ mod tests {
         // Older game data may have only some of the ported modes and weathers.
         // Check each playable choice against the dictionary independently of the aliases.
         let mut expected = if vostok.is_some() { 81 } else { 72 };
-        for map in maps::playable().filter(|map| matches!(map.level, 12 | 25 | 31) && bots_play(map.mode)) {
+        for map in maps::playable().filter(|map| map.level == 12 && bots_play(map.mode)) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
         }
@@ -845,7 +843,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(checked.len(), 48);
+        assert_eq!(checked.len(), 36);
         differences.sort_unstable();
         let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
             .lines()
