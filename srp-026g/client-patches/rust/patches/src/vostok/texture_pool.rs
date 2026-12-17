@@ -18,6 +18,7 @@ use core::ptr::null;
 
 use super::back_buffer::{succeeded, Desc};
 use super::context::Context;
+use super::streaming::SceneKey;
 use super::world::read;
 use crate::raw;
 
@@ -453,10 +454,6 @@ unsafe fn node_of(node: Option<raw::TexturePoolNode>, pool: PoolRef, depth: u32)
     }
 }
 
-/// Identity only. No scene pointer survives a call to the renderer.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct SceneKey(u32);
-
 /// The render thread has joined the worker and assigned slots. Only plain
 /// requests are in this vector. The reference-counted load records are built
 /// later, in this order, at 0x1544B0.
@@ -468,13 +465,15 @@ pub struct Dispatch<'a> {
 impl<'a> Dispatch<'a> {
     pub fn at_site(ctx: &'a Context<'a>) -> Option<(Self, SceneKey, [f32; 3])> {
         use raw::site::streaming_dispatch as site;
-        // SAFETY: ESI is the scene's request vector and EBP the live process_streaming frame.
-        // Its by-value eye goes to the next worker, even with no requests.
+        // SAFETY: ESI is the scene's request vector and EBP the live process_streaming frame
+        // (its scene argument still at +8 here, 0x1543D0). Its by-value eye goes to the next
+        // worker, even with no requests.
         unsafe {
             let frame = site::frame(ctx)?;
             let list = site::list(ctx)?;
+            let scene = frame.scene()?;
             let eye = [read(frame.eye_x()), read(frame.eye_y()), read(frame.eye_z())];
-            Some((Self { list, site: ctx }, SceneKey(list.address()), eye))
+            Some((Self { list, site: ctx }, SceneKey::of(scene), eye))
         }
     }
 

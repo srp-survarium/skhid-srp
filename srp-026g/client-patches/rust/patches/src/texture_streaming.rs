@@ -18,16 +18,112 @@
 //!   still listed and their proxies without freeing either. Here both are freed first, so
 //!   every taken slot of the records' pool is a listed record, and a scene with many records
 //!   finds them in the pool's order instead of by each texture's list.
+//! - scene::process_streaming (0x154020): every frame with nothing in flight or loaded it
+//!   rewrites every record and launches the worker that works out every texture's mips from
+//!   them (update_wanted_mips 0x1C2120, 1.3 to 1.5 ms of a pool thread). Here, while
+//!   streaming is idle, the launches come in pairs on two frames, the second taking the
+//!   first's answer, at most [`HOLD_MS`] apart ([`step`]).
 //!
 //! Every value written is the native's, bit for bit, NaNs included: the x87's rules are
 //! [`x87`]'s. check_texture_streaming_026g.py runs both in the original and the build.
 #![forbid(unsafe_code)]
 
-use crate::vostok::streaming::{self, Aabb, Needle, Proxy, Record, Surface};
+use crate::vostok::clock::RealTime;
+use crate::vostok::streaming::{self, Aabb, Needle, Proxy, Record, SceneKey, Surface, Turn};
 use crate::vostok::{
-    Context, Flow, NoExit, TextureStreamingOnPendingRemoveExit, TextureStreamingOnTextureMemoryExit,
-    TextureStreamingOnUpdateExit,
+    Context, Flow, Lock, NoExit, TextureStreamingOnLaunchExit, TextureStreamingOnPendingRemoveExit,
+    TextureStreamingOnTextureMemoryExit, TextureStreamingOnUpdateExit,
 };
+
+/// How long idle streaming waits from a pair of launches to the next: a mip the view comes to
+/// need while nothing loads is asked for this much (and a frame) later at most, half that on
+/// average (the pair's second launch takes what the first found).
+const HOLD_MS: u32 = 50;
+
+/// process_streaming before its update (`streaming.launch`): a frame that would launch the
+/// worker returns instead, as with nothing streamable, when [`step`] holds it.
+pub fn on_launch(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnLaunchExit> {
+    let Some((turn, scene, eye)) = streaming::before_update(ctx) else { return Flow::Continue };
+    let thread = ctx.thread();
+    let event = match turn {
+        Turn::Finish => Event::Busy,
+        Turn::Launch => Event::Idle { scene, eye, now: RealTime::now(thread) },
+    };
+    match LAUNCHES.with(thread, |last| {
+        let (next, frame) = step(*last, event);
+        *last = next;
+        frame
+    }) {
+        Frame::Game => Flow::Continue,
+        Frame::Held => Flow::Exit(TextureStreamingOnLaunchExit::Held),
+    }
+}
+
+/// The streaming worker's last launch, the render thread's.
+static LAUNCHES: Lock<Option<Launched>> = Lock::new(None);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Launched {
+    scene: SceneKey,
+    /// The eye it was for.
+    eye: [f32; 3],
+    next: Next,
+}
+
+/// When the next launch may come.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Next {
+    /// Streaming loaded since: two at once, the first taking the answer worked out before those
+    /// loads, the second the one after them (the next round, as the game's).
+    Twice,
+    /// One at once, to take the last one's answer: a scene's first, a cut's (the view new), or
+    /// the first of a pair.
+    Once,
+    /// The last was the second of a pair, at this moment: the next [`HOLD_MS`] after it, or at
+    /// a cut.
+    Held(RealTime),
+}
+
+/// What a frame of process_streaming brings.
+#[derive(Clone, Copy, Debug)]
+enum Event {
+    /// A streamed texture in flight or a loaded one not yet made: the game launches nothing.
+    Busy,
+    /// Nothing in flight or loaded: the game would launch the worker for `eye`.
+    Idle { scene: SceneKey, eye: [f32; 3], now: RealTime },
+    /// clear_streaming, a match's end.
+    Cleared,
+}
+
+/// What process_streaming does this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Frame {
+    /// Its own way.
+    Game,
+    /// Returns at once: no update, no slots, no launch.
+    Held,
+}
+
+/// The launches' timing: a launch is held only while the last was the second of a pair, less
+/// than [`HOLD_MS`] ago, in the same scene, the eye within a cut (patch 182's, 2 m) of its, and
+/// nothing loaded since; so a scene's start, a cut and every round of loads launch as the game.
+fn step(last: Option<Launched>, event: Event) -> (Option<Launched>, Frame) {
+    match event {
+        Event::Busy => (last.map(|launched| Launched { next: Next::Twice, ..launched }), Frame::Game),
+        Event::Cleared => (None, Frame::Game),
+        Event::Idle { scene, eye, now } => {
+            let launch = |next| (Some(Launched { scene, eye, next }), Frame::Game);
+            match last.filter(|launched| launched.scene == scene) {
+                None => launch(Next::Once),
+                Some(launched) if crate::texture_pool::cut(launched.eye, eye) => launch(Next::Once),
+                Some(Launched { next: Next::Twice, .. }) => launch(Next::Once),
+                Some(Launched { next: Next::Once, .. }) => launch(Next::Held(now)),
+                Some(Launched { next: Next::Held(at), .. }) if now.since(at) >= HOLD_MS => launch(Next::Once),
+                Some(_) => (last, Frame::Held),
+            }
+        }
+    }
+}
 
 /// update_streaming_data's start: the whole function on a frame that launches the streaming
 /// worker, the records' one reader; on another frame nothing (the next launch's update rewrites
@@ -77,6 +173,7 @@ pub fn on_pool_statistics(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the proxies back to the render's allocator (the game leaves both taken for good).
 pub fn on_clear(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::texture_pool::clear_view(ctx.thread());
+    LAUNCHES.with(ctx.thread(), |last| *last = step(*last, Event::Cleared).0);
     streaming::release_at_clear(ctx);
     Flow::Continue
 }
@@ -192,6 +289,47 @@ mod tests {
         assert_eq!(decal.sphere[..3], [3.0, 3.0, 7.0]);
         assert_eq!(decal.sphere[3], (16.0f32 + 1.0 + 4.0).sqrt());
         assert_eq!(decal.texel_factor, 2.0);
+    }
+
+    /// The frames process_streaming runs for `events`, held or its own.
+    fn frames(events: impl IntoIterator<Item = Event>) -> Vec<Frame> {
+        let mut last = None;
+        events.into_iter().map(|event| {
+            let (next, frame) = step(last, event);
+            last = next;
+            frame
+        }).collect()
+    }
+
+    fn idle(ms: u32, eye: [f32; 3]) -> Event {
+        Event::Idle { scene: SceneKey::at(0x1000), eye, now: RealTime::at(ms) }
+    }
+
+    #[test]
+    fn idle_launches_come_in_pairs_hold_ms_apart() {
+        use Frame::{Game as G, Held as H};
+        // 8 ms frames, the eye walking 5 cm a frame: launched at 0 and 8, held to 8 + 50
+        let walk = (0..18).map(|i| idle(8 * i, [0.05 * i as f32, 0.0, 0.0]));
+        assert_eq!(frames(walk), [G, G, H, H, H, H, H, H, G, G, H, H, H, H, H, H, G, G]);
+        // across the clock's wrap
+        let wrap = [u32::MAX - 15, u32::MAX - 7, 30, 43].map(|ms| idle(ms, [0.0; 3]));
+        assert_eq!(frames(wrap), [G, G, H, G]);
+    }
+
+    #[test]
+    fn a_cut_loads_and_a_new_scene_launch_at_once() {
+        use Frame::{Game as G, Held as H};
+        let settled = [idle(0, [0.0; 3]), idle(10, [0.0; 3]), idle(20, [0.0; 3])];
+        // a cut (more than 2 m from the last launch's eye): it and the next at once
+        let cut = [idle(30, [0.0, 0.0, 2.5]), idle(40, [0.0, 0.0, 2.5]), idle(50, [0.0, 0.0, 2.5])];
+        assert_eq!(frames(settled.into_iter().chain(cut)), [G, G, H, G, G, H]);
+        // textures in flight: the two launches after them at once
+        let busy = [Event::Busy, Event::Busy, idle(40, [0.0; 3]), idle(50, [0.0; 3]), idle(60, [0.0; 3])];
+        assert_eq!(frames(settled.into_iter().chain(busy)), [G, G, H, G, G, G, G, H]);
+        // another scene, and the same after a match's end
+        let other = Event::Idle { scene: SceneKey::at(0x2000), eye: [0.0; 3], now: RealTime::at(30) };
+        assert_eq!(frames(settled.into_iter().chain([other])), [G, G, H, G]);
+        assert_eq!(frames(settled.into_iter().chain([Event::Cleared, idle(30, [0.0; 3])])), [G, G, H, G, G]);
     }
 
     #[test]
