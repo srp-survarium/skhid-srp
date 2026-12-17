@@ -8,6 +8,7 @@ package survarium.controls
    import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ListEvent;
    import survarium.constants.TeamSide;
+   import survarium.modes.FactionHeader;
    import survarium.modes.FrozenPlaces;
    
    public class PlayerList extends MovieClip
@@ -52,6 +53,10 @@ package survarium.controls
 
       // PlayerListz's authored lists each fit ten 30 px rows (twenty match places).
       private static const COLUMN_ROWS:int = 10;
+
+      // Faction Wars (HUD.showTeamFactions): the columns' headers, our team's and the enemy's
+      // (headColumns); none before the first match.
+      private var _factionHeaders:Array = [];
 
       public var team1:TextField;
       
@@ -144,10 +149,7 @@ package survarium.controls
       public function set ranked(value:Boolean) : void
       {
          _ranked = value;
-         if(this.team1 && this.team2)
-         {
-            this.team1.visible = this.team2.visible = !value;
-         }
+         this.showTeamNames();
          if(this._players)
          {
             this.splitTeams();
@@ -297,16 +299,53 @@ package survarium.controls
       }
       
       // The columns' headers: the icons the timeline puts over each list, every child but the team
-      // names and the two lists.
+      // names, the two lists and the factions' headers.
       private function showHeaders(shown:Boolean) : void
       {
          for(var i:int = 0; i < numChildren; i++)
          {
             var child:DisplayObject = getChildAt(i);
-            if(child != this.team1 && child != this.team2 && child != this.team1list && child != this.team2list)
+            if(child != this.team1 && child != this.team2 && child != this.team1list && child != this.team2list
+               && this._factionHeaders.indexOf(child) == -1)
             {
                child.visible = shown;
             }
+         }
+      }
+
+      // Faction Wars: each column headed by its team's faction (FactionHeader, shown or not by the
+      // hud), at the column's left edge on the line of the team's name, over its first row; the
+      // teams' names give way to them while they show.
+      public function headColumns(ally:FactionHeader, enemy:FactionHeader) : void
+      {
+         _factionHeaders = [ally,enemy];
+         this.head(ally,this.team1list,this.team1);
+         this.head(enemy,this.team2list,this.team2);
+         this.showTeamNames();
+      }
+
+      private function head(header:FactionHeader, column:DisplayObject, title:TextField) : void
+      {
+         if(header.parent != this)
+         {
+            addChild(header);
+         }
+         header.fit(column.width);
+         header.x = column.x;
+         header.y = title != null ? title.y + (title.height - header.height) / 2 : column.y - header.height;
+      }
+
+      // The teams' names: not ranked (a free-for-all), nor while the factions head the columns.
+      private function showTeamNames() : void
+      {
+         if(this.team1 && this.team2)
+         {
+            var headed:Boolean = false;
+            for each(var header:DisplayObject in this._factionHeaders)
+            {
+               headed = headed || header.visible;
+            }
+            this.team1.visible = this.team2.visible = !this._ranked && !headed;
          }
       }
       

@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Блекаут\nНесіть батареї до пр�
 st_srp_hud_border_faction	Поселення "Край"
 st_srp_hud_catch_artifact_start	FFA: Злови артефакт\nЗнайдіть артефакт і втримайте його: перемагає той, хто першим протримає його 3 хвилини загалом!
 st_srp_hud_faction_wars_attack	Атака
-st_srp_hud_faction_wars_side	Ваше угруповання
 st_srp_hud_faction_wars_start	Війни угруповань\nНесіть батареї до пристрою своєї команди.\nРозпізнавайте своїх за формою. Позначок союзників немає.
 st_srp_hud_faction_wars_support	Підтримка
 st_srp_hud_freeze_draw	Нічия

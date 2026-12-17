@@ -12,6 +12,7 @@ package survarium.player
    import survarium.constants.Faction;
    import survarium.constants.ProfileState;
    import survarium.data.LocalizationData;
+   import survarium.modes.WarFaction;
    
    public class ProfileSelector extends MovieClip
    {
@@ -33,28 +34,12 @@ package survarium.player
          this.selectedTabGlow.visible = false;
       }
       
-      // Supplied Faction Wars kits carry the faction's dictionary key: its faction, Faction.NONE for
-      // ordinary profile names (kept literal, including names with markup).
-      private static function kitFaction(name:String) : int
-      {
-         switch(name)
-         {
-            case "st_srp_hud_scavengers_faction":
-               return Faction.SCAVENGERS;
-            case "st_srp_hud_black_market_faction":
-               return Faction.BLACK_MARKET;
-            case "st_srp_hud_renaissance_faction":
-               return Faction.RENAISSANCE;
-            case "st_srp_hud_border_faction":
-               return Faction.BORDER;
-            default:
-               return Faction.NONE;
-         }
-      }
-
+      // Supplied Faction Wars kits carry the faction's dictionary key (WarFaction.ofKitName): its
+      // name; null for ordinary profile names (kept literal, including names with markup).
       private function factionName(name:String) : String
       {
-         return kitFaction(name) != Faction.NONE ? LocalizationData.getName(name) : null;
+         var faction:int = WarFaction.ofKitName(name);
+         return faction != Faction.NONE ? WarFaction.name(faction) : null;
       }
 
       public function get faction() : String
@@ -62,10 +47,10 @@ package survarium.player
          return _profiles && _profiles.length ? factionName(_profiles[0].name) : null;
       }
 
-      // The supplied kits' faction (its emblem), Faction.NONE with the player's own kits.
+      // The supplied kits' faction, Faction.NONE with the player's own kits.
       public function get factionId() : int
       {
-         return _profiles && _profiles.length ? kitFaction(_profiles[0].name) : Faction.NONE;
+         return _profiles && _profiles.length ? WarFaction.ofKitName(_profiles[0].name) : Faction.NONE;
       }
 
       public function getSelectedProfileData() : Object

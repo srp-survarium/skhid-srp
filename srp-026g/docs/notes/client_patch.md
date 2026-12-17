@@ -1816,7 +1816,9 @@ The owner's report (2026-10-25, revision 33): short freezes in matches at ~100 f
   `input_builder.end`: the input is the game's, Tab or not). Its state is the crate's
   (`patches.state`). No other patch is touched: patch 63's 0x1F0F30, Research's 0x23B207 and patch
   62's sites stay theirs alone. Movies: the hud's and the player icons' `force_interface_hidden`
-  (forced, `hide_interface` does nothing: F11 and a match's reset leave it). No content of its own.
+  (forced, `hide_interface` does nothing: F11 and a match's reset leave it); in Faction Wars the
+  hud's `srp_faction_wars_teams` too, the two factions of the entry `{2, 3, 2, a, b}`
+  (`faction-wars.md`). No content of its own.
 - **Checked:** selftest check 65; `check_blackout_026g.py` (Unicorn, from the game's code before each
   site to past it, the original beside); `cargo test` (rust/); `scripts/blackout-kits/check.sh`
   (Ruffle). **Not run in a game.**

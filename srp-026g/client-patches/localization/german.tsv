@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Blackout\nBringe Batterien zum Gerät deines Teams.\nH
 st_srp_hud_border_faction	Siedlung "Rand"
 st_srp_hud_catch_artifact_start	FFA: Fang das Artefakt\nFinde das Artefakt und halte es: Wer es als Erster insgesamt 3 Minuten hält, gewinnt!
 st_srp_hud_faction_wars_attack	Angriff
-st_srp_hud_faction_wars_side	Deine Fraktion
 st_srp_hud_faction_wars_start	Fraktionskriege\nBringe Batterien zum Gerät deines Teams.\nErkenne deine Mitspieler an der Uniform. Es gibt keine Teammarkierungen.
 st_srp_hud_faction_wars_support	Unterstützung
 st_srp_hud_freeze_draw	Unentschieden
