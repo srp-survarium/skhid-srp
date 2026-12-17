@@ -8572,3 +8572,25 @@ va	name	location	role	basis
 0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+4	the emitter instance	observed
 0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+8	the particle	observed
 0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+12	the time delta (float)	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	ECX	the convex shape	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	entry ESP+4	const btTransform* the transform	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	entry ESP+8	btVector3* aabbMin out	observed
+0x0008df60	btConvexInternalShape::getAabbSlow	entry ESP+12	btVector3* aabbMax out	observed
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	ECX	the convex shape	observed
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	entry ESP+4	btVector3* the result out	observed
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	entry ESP+8	const btVector3* the direction	observed
+0x0008e400	btCollisionShape::getBoundingSphere	ECX	the collision shape	observed
+0x0008e400	btCollisionShape::getBoundingSphere	entry ESP+4	btVector3* the centre out	observed
+0x0008e400	btCollisionShape::getBoundingSphere	entry ESP+8	float* the radius out	observed
+0x0008e570	btCollisionShape::getAngularMotionDisc	ECX	the collision shape (calcTimeOfImpact calls it through vtable +0Ch, 0xB9380 and 0xB9394)	observed
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	ECX	the btTriangleShape	observed
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	entry ESP+4	btVector3* the result out	observed
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	entry ESP+8	const btVector3* the direction	observed
+0x00090330	btTriangleShape::btTriangleShape	ESI	the first corner (processTriangle's triangle[0], 0xB867D)	observed
+0x00090330	btTriangleShape::btTriangleShape	EDX	the second corner (lea edx,[esi+10h], 0xB868D)	observed
+0x00090330	btTriangleShape::btTriangleShape	ECX	the third corner (lea ecx,[esi+20h], 0xB868A)	observed
+0x00090330	btTriangleShape::btTriangleShape	entry ESP+4	the shape's room (processTriangle's frame +0F0h)	observed
+0x000a5b10	btCapsuleShape::getAabb	ECX	the btCapsuleShape	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+4	const btTransform* the transform	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+8	btVector3* aabbMin out	observed
+0x000a5b10	btCapsuleShape::getAabb	entry ESP+12	btVector3* aabbMax out	observed
