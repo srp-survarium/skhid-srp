@@ -1,8 +1,9 @@
 # Equipment and fight length at levels 1–6 and 7–10
 
-Chest protection rises from **10–60 to 40–70** in the low band and from **50–70 to 60–73**
-in the middle band. Army leads the first band on chest and back. In the middle band
-Sokol from the Scout set leads on chest, Pathfinder on back and Shturm has 70 on all three zones.
+Since [three levels, three games](three-level-play.md) (2026-12-17) chest protection is **20–50**
+in the low band, 0.21d's range, and **45–75** in the middle band; the bands overlap. In the low
+band Corsair leads on chest, the Hunter jacket on back, and Army ties both. In the middle band
+Sokol from the Scout set leads on chest, Pathfinder on back and Shturm has 72 on all three zones.
 Primary damage rises by 5% at levels 1–6 and 2% at levels 7–10, rounded to the
 nearest point on the 100-point scale. The [weapon table](../../scripts/content-edit/weapon-stats.tsv)
 changes 36 distinct primaries and 15 retired copies. The [weapon change list](weapon-bands.md)
@@ -14,8 +15,9 @@ for later adjustments, including level 3 vests. A primary keeps its new damage e
 a higher-level kit.
 
 A piece keeps its built-ins in a mixed kit. Each of the 29 sets below grants one extra
-effect while complete. A set bonus uses a different modifier from any of its pieces'
-built-ins. For bonuses with several roll strengths, the set gives the smallest roll.
+effect while complete. For bonuses with several roll strengths, the set gives the smallest roll,
+and with it a set may equal the best mixed kit of its level on its own playstyle's measure, never
+pass it ([three-level-play.md](three-level-play.md#6-set-bonuses) section 6).
 An extra pocket comes from a piece. Extra **depth** gives one more unit in each pocket.
 
 ## How the three bands play
@@ -97,7 +99,7 @@ Both Fringe sets are called Hunter in the lobby. The level 3 jacket and pants
 (`hunter_jacket`, models `edge_fighter_02`) are the two pieces from
 [equipment-029](../../scripts/equipment-029/items.tsv). They get an artifact container
 on the jacket and a faster search together. The shell on the back identifies the
-version with 40 chest, 66 back and 46 arm protection.
+version with 25 chest, 50 back and 30 arm protection.
 
 The level 6 set (`hunter`, models `edge_hunter_01`) needs the hood, Malachite respirator,
 jacket, Dar 2M container, pants and boots. Its **+1 pocket depth** takes its two pockets
@@ -107,21 +109,23 @@ the set bonus even if the replacement has its own depth bonus.
 ## Tradeoffs to try
 
 - The level 4 Novice pack adds a pocket, one unit of depth and an ammo bag. With
-  the complete Novice set, that gives three pockets of three units and four ammo bags.
+  the complete Novice set, that gives three pockets of two units and four ammo bags.
 - The level 6 Paratrooper pack gives two pockets at 2.5 kg. It trades depth for
   variety. In the level 6 starter preset, the Army kit with this pack can carry
   four different items, one unit apiece. Hunter can carry two units of each of two
   items. Both kits still start with the same supplies.
-- Chemical protection keeps its artifact container on the vest. OZK-UV gets one only
-  while complete. Its quieter boots still work if you swap the rest for heavier pieces.
+- The protective suits carry no artifact container: Chemical protection's vest has none and
+  OZK-UV's whole set gives −6% sprint cost. OZK-UV's quieter boots still work if you swap the
+  rest for heavier pieces.
 - Watchman already has three pockets of three units. Its 4 kg pack now restores stamina
-  faster and the whole set adds 1 kg to the carry limit. The lighter Bundeswehr pack
-  keeps the same pocket space at 0.5 kg but loses both perks.
+  faster and carries an artifact container, and the whole set adds 1 kg to the carry limit.
+  The lighter Bundeswehr pack keeps the same pocket space at 0.5 kg but loses those perks.
 
 ## Back equipment at levels 1–6
 
 These are the built-in bonuses on each piece, before skills, rolls and set bonuses.
-Each extra unit of depth applies to every open pocket.
+Each extra unit of depth applies to every open pocket. Every pack and tank here can also roll
++1 ammo bag (the two packs that shorten the respawn time, at levels 9 and 14, do not).
 
 | Level | Item | Weight | Pockets | Depth | Other benefits |
 |---:|---|---:|---:|---:|---|
@@ -156,7 +160,7 @@ the second rank if learned. The level 14 tanks are unchanged.
 At level 8, Zarya offers an extra ammo bag and weighs half a kilo less.
 Breeze gives twice as much time with Steady Breath and Deep Breaths.
 Both tanks give up to +2 depth with Tank Depth. Wearing the complete Explorer
-set with Breeze adds another +1 depth from the set.
+set with Breeze adds an artifact container from the set.
 With uninterrupted use, Oxygen Rush starts or refreshes at 20, 40 and 50
 seconds on Zarya and at 20, 40, 60, 80 and 100 seconds on Breeze. Running
 out exactly on a 20-second interval triggers it once.
@@ -164,67 +168,67 @@ See [technical skills](technical-skills.md).
 
 ## Reading the tables
 
-Armour uses the points shown on the card. Only changes are listed. Vest armour covers
-the front and back, and the forearms unless listed separately. The last column needs the
-whole set. The other changes work on their own. Quieter steps reduce the distance at
-which footsteps can be heard. Slowing and stamina loss refer to hits.
+Armour uses the points shown on the card. Only changes from the stock game to now are
+listed. Vest armour covers the front and back, and the forearms unless listed separately.
+The last column needs the whole set. The other changes work on their own. Quieter steps
+reduce the distance at which footsteps can be heard. Slowing and stamina loss refer to hits.
 
 ## Levels 1–6
 
 | Level | Set | Armour and isolation | Added to pieces | Whole set |
 |---:|---|---|---|---|
-| 1 | Animal skin | vest 10→40, pants 10→40, boots 10→40 | pants +10% crouch speed, boots 12% quieter steps | +1 artifact container |
-| 1 | Biker | vest 15→43, forearms 10→43, pants 10→42, gloves 10→42, boots 10→41 | pants +10% backward speed, boots +5% speed while aiming | −10% slowing |
-| 1 | Private | vest 15→45, pants 10→44, boots 15→45 | vest −12% blast damage, pants +1 pocket, boots +8% stamina recovery | −15% stamina lost on hit |
-| 1 | Quilted jacket | vest 10→41, pants 10→41, gloves 10→41, boots 10→40 | pack +1 pocket depth, pants +1 pocket, boots −8% sprint cost | 10% quieter steps |
-| 3 | Bandit | vest 35→48, pants 30→47 | vest +1 pocket depth, pants +10% backward speed | +8% crouch speed |
-| 3 | Chemical protection | mask 10→27, vest 20→40, pants 20→40, gloves 20→40, boots 20→40 | vest +1 pocket, boots −8% sprint cost | −10% blast damage |
-| 3 | Hunter | chest 30→40, back 30→66, forearms 30→46, pants 30→45 | vest +1 artifact container | −15% artifact search time |
-| 3 | OZK-UV | vest 25→44, pants 25→44, gloves 25→44, boots 25→44 | boots 12% quieter steps | +1 artifact container |
-| 3 | Survivor | vest 30→46, forearms 10→46, pants 30→45 | — | health recovery starts 0.5 s sooner |
-| 3 | Thug | vest 35→50, pants 35→49 | vest −12% slowing | −15% crate refill time |
-| 4 | Light armored vest | vest 40→52, pants 40→51, boots 30→49 | vest +1 pocket | −10% slowing |
-| 4 | Marodeur | helmet 25→32, vest 40→50, pants 40→50, gloves 40→48 | pants +10% crouch speed | +1 pocket depth |
-| 4 | Novice | hood 20→24, hood isolation 20→25, vest 40→49, pants 40→48, gloves 35→45, boots 35→46, boots isolation 10→18 | pack +1 ammo bag | −15% stamina lost on hit |
-| 5 | Corsair | chest 55→63, forearms 55→30 | vest +1 pocket, vest −12% blast damage, boots +5% speed while aiming | +1 kg carry limit |
-| 5 | Reinforced | vest 50→54, pants 50→54, gloves 50→54 | vest −12% blast damage, pants +1 pocket | −15% stamina lost on hit |
-| 5 | Saboteur | vest 45→51, pants 45→50, gloves 45→50, boots 45→50 | boots 12% quieter steps | +8% crouch speed |
-| 6 | Army | chest and back 60→70, forearms 1 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
-| 6 | Bomber | boots 50→54 | — | +8% backward speed |
-| 6 | Hunter | hood 20→26, mask 20→30, vest 50→53, pants 50→53, boots 50→53 | — | +1 pocket depth |
-| 6 | Loner | forearms 30→60, gloves 50→52 | — | −15% crate refill time |
-| 6 | Paratrooper | helmet 25→30 | pack goes from +1 to +2 pockets | −6% sprint cost |
+| 1 | Animal skin | vest 10→20, pants 10→20, boots 10→20; isolation 15→10 (vest, pants, boots) | pants +10% crouch speed, boots 12% quieter steps | −6% sprint cost |
+| 1 | Biker | chest 15→20, back and forearms 10→20, pants 10→20, gloves 10→20, boots 10→19; isolation boots 0→5 | pants +10% backward speed, boots +5% speed while aiming | −10% slowing |
+| 1 | Private | vest 15→25, pants 10→25, boots 15→26; isolation boots 0→5 | vest −12% blast damage, pants +1 pocket, boots +8% stamina recovery | −15% stamina lost on hit |
+| 1 | Quilted jacket | vest 10→20, pants 10→20, gloves 10→20, boots 10→19; isolation boots 5→10 | pack +1 pocket depth, pants +1 pocket, boots −8% sprint cost | 10% quieter steps |
+| 3 | Bandit | vest 35→28, pants 30→28 | vest +1 pocket depth, pants +10% backward speed | +8% crouch speed |
+| 3 | Chemical protection | mask 10→27; isolation mask 30→25, vest 50→25, pants 50→25, gloves 50→25, boots 50→25 | vest +1 pocket, vest without its artifact container, pants without its pocket depth, boots −8% sprint cost | −10% blast damage |
+| 3 | Hunter | chest 30→25, back 30→50, forearms 30, pants 30→28; isolation vest 20→10, pants 20→10 | vest +1 artifact container | −15% artifact search time |
+| 3 | OZK-UV | vest 25→28, pants 25→28, gloves 25→28, boots 25→28; isolation 40→15 (vest, pants, gloves, boots) | boots 12% quieter steps | −6% sprint cost |
+| 3 | Survivor | vest 30→28, forearms 10→28, pants 30→28 | — | health recovery starts 0.5 s sooner |
+| 3 | Thug | vest 35→30, pants 35→30 | vest −12% slowing | −15% crate refill time |
+| 4 | Light armored vest | vest 40→30, pants 40→30, boots 30→28; isolation pants 15→10 | vest +1 pocket | −10% slowing |
+| 4 | Marodeur | helmet 25→32, vest 40→38, pants 40→38, gloves 40→36; isolation 30→10 (helmet, vest, pants, gloves) | pants +10% crouch speed | +1 pocket depth |
+| 4 | Novice | hood 20→24, vest 40→34, pants 40→34, gloves 35→31, boots 35→32; isolation hood 20→10, vest 30→10, pants 20→10, gloves 25→10 | pack +1 ammo bag, pants without its pocket depth | −15% stamina lost on hit |
+| 5 | Corsair | chest 55→50, back 55→30, forearms 55→15, boots 55→32; isolation boots 10→5 | vest +1 pocket, vest −12% blast damage, boots +5% speed while aiming | +1 kg carry limit |
+| 5 | Reinforced | vest 50→45, pants 50→45, gloves 50→45, boots 55→46 | vest −12% blast damage, pants +1 pocket | −15% stamina lost on hit |
+| 5 | Saboteur | vest 45→30, pants 45→30, gloves 45→30, boots 45→30; isolation 20→10 (vest, pants, gloves, boots) | boots 12% quieter steps | +8% crouch speed |
+| 6 | Army | vest 60→50, forearms 1, pants 60→42, boots 60→42; isolation pants 10→5, boots 10→5 | vest −12% slowing, pants +1 pocket | +1 kg carry limit |
+| 6 | Bomber | vest 55→33, pants 50→33, boots 50→37; isolation pants 10→5, boots 10→5 | — | +8% backward speed |
+| 6 | Hunter | hood 20→26, mask 20→30, vest 50→40, pants 50→40, boots 50→40; isolation hood 20→10, mask 50→20, vest 20→10, pants 20→10, boots 20→10 | — | +1 pocket depth |
+| 6 | Loner | vest 60→42, forearms 30→42, pants 55→40, gloves 50→37, boots 55→40; isolation vest 5→10, pants 15→10, gloves 15→10, boots 15→10 | — | −15% crate refill time |
+| 6 | Paratrooper | helmet 25→30, vest 55→38, pants 55→38; isolation helmet 0→10 | pack +1 pocket → +2 pockets | −6% sprint cost |
 
 ## Levels 7–10
 
 | Level | Set | Armour and isolation | Added to pieces | Whole set |
 |---:|---|---|---|---|
-| 8 | Explorer | hat 20→35, mask 30→42, vest 50→60, pants 50→60, gloves 50→60, boots 50→60 | Breeze oxygen 80→100 s, vest +1 pocket, pants +10% crouch speed, boots 12% quieter steps | +1 pocket depth |
-| 8 | Scout | helmet 30→37, mask 25→41, Sokol chest 60→73, back 60→64, forearms 50→39, pants 50→60, gloves 50→60, boots 50→60 | — | −15% stamina lost on hit |
-| 8 | Viper | helmet 35→41 | pants +10% backward speed | +4% speed while aiming |
-| 9 | Pathfinder | helmet 35→38, chest 65→60, back 65→82 | pack +1 pocket depth, pants +8% stamina recovery | 10% quieter steps |
-| 9 | Shturm | helmet 40→45, mask isolation 5→10 | vest −12% slowing, pants +2 kg carry limit | +1 pocket depth |
-| 9 | Stalker | helmet 35→39, vest 60→63, pants 60→63, gloves 60→63, boots 60→63 | boots 12% quieter steps | +1 pocket depth |
-| 9 | Warrior | helmet 35→40, vest 60→66, pants 60→66, gloves 60→66 | vest −12% blast damage | −10% slowing |
-| 9 | Watchman | helmet 30→36, vest 60→64, pants 60→64, gloves 60→64, boots 60→64 | pack +8% stamina recovery | +1 kg carry limit |
+| 8 | Explorer | hat 20→35, mask 30→42, vest 50→45, pants 50→45, gloves 50→45, boots 50→45; isolation hat 40→55, mask 65→55, vest 65→55, pants 60→55, gloves 60→55, boots 60→55 | vest +1 pocket, pants +10% crouch speed, boots 12% quieter steps | +1 artifact container |
+| 8 | Scout | helmet 30→37, mask 25→41, Sokol chest 60→75, back 60→55, forearms 50→35, pants 50→58, gloves 50→58, boots 50→58; isolation helmet 40→20, mask 50→40, vest 45→20, pants 40→20, gloves 40→20, boots 40→20 | — | −15% stamina lost on hit |
+| 8 | Viper | helmet 35→41, vest 65→55, pants 65→55, boots 65→55 | pants +10% backward speed | +4% speed while aiming |
+| 9 | Pathfinder | helmet 35→38, chest 65→55, back 65→80, forearms 65→60, pants 65→60, gloves 65→60, boots 65→60; isolation helmet 15→20 | pack +1 pocket depth, pants +8% stamina recovery | 10% quieter steps |
+| 9 | Shturm | helmet 40→45, vest 70→72, pants 70→72, gloves 70→72; isolation mask 5→10, vest 15→10, gloves 2→10 | vest −12% slowing, pants +2 kg carry limit | +1 pocket depth |
+| 9 | Stalker | helmet 35→39, vest 60→50, pants 60→50, gloves 60→50, boots 60→50; isolation 20→25 (vest, pants, boots) | boots 12% quieter steps | +1 pocket depth |
+| 9 | Warrior | helmet 35→40, vest 60→65, pants 60→65, gloves 60→65 | vest −12% blast damage | −10% slowing |
+| 9 | Watchman | helmet 30→36, vest 60→58, pants 60→58, gloves 60→58, boots 60→58; isolation helmet 35→20, vest 30→20, pants 30→20, gloves 30→20, boots 30→20 | pack +1 artifact container, pack +8% stamina recovery | +1 kg carry limit |
 
 ## Pieces outside sets
 
-| Level | Piece | Buff |
+| Level | Piece | Change |
 |---:|---|---|
 | 2 | Novice's knit cap | Armour 10→21 |
 | 3 | Marodeur container | +2 kg carry limit |
 | 3 | Oxygen tank | +8% stamina recovery |
 | 3 | Biker's helmet | Armour 20→29 |
-| 3 | Scavenger hood | Armour 10→20 |
+| 3 | Scavenger hood | Armour 10→20, isolation 40→10 |
 | 3 | Balaclava | Armour 25→29 |
 | 3 | Buff | Armour 25→28 |
-| 4 | Ropers | Armour 35→49 |
+| 4 | Ropers | Armour 35→31 |
 | 4 | Mounting helmet | Armour 20→27 |
-| 4 | Novice's field jacket with pouches | Armour 40→50 |
+| 4 | Novice's field jacket with pouches | Armour 40→34, isolation 20→10 |
 | 5 | Medic's bag | −12% blast damage |
-| 5 | Spiked gloves | Armour 50→54, +8% stamina recovery |
-| 5 | Biker pants | Armour 55→56 |
+| 5 | Spiked gloves | Armour 50→36, +8% stamina recovery |
+| 5 | Biker pants | Armour 55→38 |
 | 5 | Corsair mask | Armour 35→37 |
 | 5 | Keffiyeh | Isolation 5→15 |
 | 8 | Bandit balaclava | Armour 40→44 |
@@ -235,13 +239,14 @@ which footsteps can be heard. Slowing and stamina loss refer to hits.
 
 ## Scope
 
-[armor.tsv](../../scripts/content-edit/armor.tsv) changes 123 base pieces and 15 matching
-copies. The comparison groups base pieces by slot and band and considers weight, armour by
-zone, isolation, oxygen duration and built-in bonuses. Each piece has a tradeoff on those
-numbers. This comparison excludes skills, rolls and set bonuses. The tank table above
-also shows the fully skilled case. Neither comparison predicts match win rates.
+[armor.tsv](../../scripts/content-edit/armor.tsv) holds the numbers: these tables compare it
+with the stock game after the buffs of 2026-12-16 and the three-level pass of 2026-12-17. The
+comparison groups base pieces by slot and band and considers weight, armour by zone,
+isolation, oxygen duration and built-in bonuses. Each piece has a tradeoff on those numbers.
+This comparison excludes skills, rolls and set bonuses. The tank table above also shows the
+fully skilled case. Neither comparison predicts match win rates.
 
 [sets.tsv](../../scripts/content-edit/sets.tsv) supplies the bonuses through the existing
-[whole-set rules](set-bonuses.md). The six level 15 bonuses are unchanged. The replay
-boundary comes from the item changes, which affect older kits even with their original
-set bonuses recorded.
+[whole-set rules](set-bonuses.md). Every level 11–15 set has a bonus since the three-level
+pass. The replay boundary comes from the item changes, which affect older kits even with their
+original set bonuses recorded.
