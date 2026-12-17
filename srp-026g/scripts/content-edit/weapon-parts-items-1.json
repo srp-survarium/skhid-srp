@@ -1,0 +1,548 @@
+{
+ "_about": "The parts guns wear (scripts/weapon-parts/parts.py; docs/notes/weapon-parts.md): each part's item, made like the AK-74's paired magazine (2682), and each set's forms' rows; before items.tsv.",
+ "copy": [
+  {
+   "files": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "from": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "to": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options"
+  },
+  {
+   "files": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "from": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "to": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options"
+  },
+  {
+   "files": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "from": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "to": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options"
+  },
+  {
+   "files": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "from": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "to": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options"
+  },
+  {
+   "files": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "from": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "to": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options"
+  },
+  {
+   "files": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "from": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "to": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options"
+  },
+  {
+   "files": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "from": "gameplay/items/attachments/parts/srp_paired_mag.options",
+   "to": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options"
+  }
+ ],
+ "add_entry": [
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "items_dict",
+   "after": {
+    "dict_id": 2686
+   },
+   "like": {
+    "dict_id": 2682
+   },
+   "values": {
+    "dict_id": 2702,
+    "name": "srp_part_ak_545x39_backelite_30_round_mag",
+    "cfg_name": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "items_dict",
+   "after": {
+    "dict_id": 2702
+   },
+   "like": {
+    "dict_id": 2682
+   },
+   "values": {
+    "dict_id": 2705,
+    "name": "srp_part_ak_midwest_extended_tactical_forend",
+    "cfg_name": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "items_dict",
+   "after": {
+    "dict_id": 2705
+   },
+   "like": {
+    "dict_id": 2682
+   },
+   "values": {
+    "dict_id": 2706,
+    "name": "srp_part_ak_zenit_rk3_pistolgrip",
+    "cfg_name": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "items_dict",
+   "after": {
+    "dict_id": 2706
+   },
+   "like": {
+    "dict_id": 2682
+   },
+   "values": {
+    "dict_id": 2708,
+    "name": "srp_part_akm_sb8_wood_pistolgrip",
+    "cfg_name": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "items_dict",
+   "after": {
+    "dict_id": 2708
+   },
+   "like": {
+    "dict_id": 2682
+   },
+   "values": {
+    "dict_id": 2711,
+    "name": "srp_part_armacon_charging_handle",
+    "cfg_name": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "items_dict",
+   "after": {
+    "dict_id": 2711
+   },
+   "like": {
+    "dict_id": 2682
+   },
+   "values": {
+    "dict_id": 2732,
+    "name": "srp_part_redheat_ak_forend",
+    "cfg_name": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "items_dict",
+   "after": {
+    "dict_id": 2732
+   },
+   "like": {
+    "dict_id": 2682
+   },
+   "values": {
+    "dict_id": 2734,
+    "name": "srp_part_rpk_74m_545x39_45_round_mag",
+    "cfg_name": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options"
+   }
+  }
+ ],
+ "set_string": [
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "ui_desc/text_descriptions/name",
+   "from": "st_srp_paired_mag",
+   "to": "st_ak_545x39_backelite_30_round_mag_name"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "ui_desc/text_descriptions/description",
+   "from": "st_srp_paired_mag_desc",
+   "to": "st_srp_part_ak_545x39_backelite_30_round_mag_desc"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "data/idle_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/mags/ak_545x39_backelite_30_round_mag"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "data/aimed_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/mags/ak_545x39_backelite_30_round_mag"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "ui_desc/text_descriptions/name",
+   "from": "st_srp_paired_mag",
+   "to": "st_ak_midwest_extended_tactical_forend_name"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "ui_desc/text_descriptions/description",
+   "from": "st_srp_paired_mag_desc",
+   "to": "st_srp_part_ak_midwest_extended_tactical_forend_desc"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "data/idle_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/forends_handguards/ak_midwest_extended_tactical_forend"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "data/aimed_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/forends_handguards/ak_midwest_extended_tactical_forend"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "ui_desc/text_descriptions/name",
+   "from": "st_srp_paired_mag",
+   "to": "st_ak_zenit_rk3_pistolgrip_name"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "ui_desc/text_descriptions/description",
+   "from": "st_srp_paired_mag_desc",
+   "to": "st_srp_part_ak_zenit_rk3_pistolgrip_desc"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "data/idle_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/pistolgrips/ak_zenit_rk3_pistolgrip"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "data/aimed_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/pistolgrips/ak_zenit_rk3_pistolgrip"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "ui_desc/text_descriptions/name",
+   "from": "st_srp_paired_mag",
+   "to": "st_akm_sb8_wood_pistolgrip_name"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "ui_desc/text_descriptions/description",
+   "from": "st_srp_paired_mag_desc",
+   "to": "st_srp_part_akm_sb8_wood_pistolgrip_desc"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "data/idle_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/pistolgrips/akm_sb8_wood_pistolgrip"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "data/aimed_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/pistolgrips/akm_sb8_wood_pistolgrip"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "ui_desc/text_descriptions/name",
+   "from": "st_srp_paired_mag",
+   "to": "st_armacon_charging_handle_name"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "ui_desc/text_descriptions/description",
+   "from": "st_srp_paired_mag_desc",
+   "to": "st_srp_part_armacon_charging_handle_desc"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "data/idle_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/bolts/armacon_charging_handle"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "data/aimed_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/bolts/armacon_charging_handle"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "ui_desc/text_descriptions/name",
+   "from": "st_srp_paired_mag",
+   "to": "st_redheat_ak_forend_name"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "ui_desc/text_descriptions/description",
+   "from": "st_srp_paired_mag_desc",
+   "to": "st_srp_part_redheat_ak_forend_desc"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "data/idle_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/forends_handguards/redheat_ak_forend"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "data/aimed_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/forends_handguards/redheat_ak_forend"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "ui_desc/text_descriptions/name",
+   "from": "st_srp_paired_mag",
+   "to": "st_rpk_74m_545x39_45_round_mag_name"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "ui_desc/text_descriptions/description",
+   "from": "st_srp_paired_mag_desc",
+   "to": "st_srp_part_rpk_74m_545x39_45_round_mag_desc"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "data/idle_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/mags/rpk_74m_545x39_45_round_mag"
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "data/aimed_model",
+   "from": "weapons/modules_069/stk2/shop_paired_mag",
+   "to": "weapons/modules_069/mags/rpk_74m_545x39_45_round_mag"
+  }
+ ],
+ "set": [
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "parameters/modification",
+   "from": 997682,
+   "to": 997702
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "modifications[0]/id",
+   "from": 997682,
+   "to": 997702
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "ui_desc/icon[0]",
+   "from": 11,
+   "to": 1
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_545x39_backelite_30_round_mag.options",
+   "path": "ui_desc/icon[1]",
+   "from": 8,
+   "to": 9
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "parameters/modification",
+   "from": 997682,
+   "to": 997705
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "modifications[0]/id",
+   "from": 997682,
+   "to": 997705
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "ui_desc/icon[0]",
+   "from": 11,
+   "to": 2
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_midwest_extended_tactical_forend.options",
+   "path": "ui_desc/icon[1]",
+   "from": 8,
+   "to": 9
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "parameters/modification",
+   "from": 997682,
+   "to": 997706
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "modifications[0]/id",
+   "from": 997682,
+   "to": 997706
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "ui_desc/icon[0]",
+   "from": 11,
+   "to": 3
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_ak_zenit_rk3_pistolgrip.options",
+   "path": "ui_desc/icon[1]",
+   "from": 8,
+   "to": 9
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "parameters/modification",
+   "from": 997682,
+   "to": 997708
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "modifications[0]/id",
+   "from": 997682,
+   "to": 997708
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "ui_desc/icon[0]",
+   "from": 11,
+   "to": 4
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_akm_sb8_wood_pistolgrip.options",
+   "path": "ui_desc/icon[1]",
+   "from": 8,
+   "to": 9
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "parameters/modification",
+   "from": 997682,
+   "to": 997711
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "modifications[0]/id",
+   "from": 997682,
+   "to": 997711
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "ui_desc/icon[0]",
+   "from": 11,
+   "to": 5
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_armacon_charging_handle.options",
+   "path": "ui_desc/icon[1]",
+   "from": 8,
+   "to": 9
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "parameters/modification",
+   "from": 997682,
+   "to": 997732
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "modifications[0]/id",
+   "from": 997682,
+   "to": 997732
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "ui_desc/icon[0]",
+   "from": 11,
+   "to": 6
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_redheat_ak_forend.options",
+   "path": "ui_desc/icon[1]",
+   "from": 8,
+   "to": 9
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "parameters/modification",
+   "from": 997682,
+   "to": 997734
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "modifications[0]/id",
+   "from": 997682,
+   "to": 997734
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "ui_desc/icon[0]",
+   "from": 11,
+   "to": 7
+  },
+  {
+   "file": "gameplay/items/attachments/parts/srp_part_rpk_74m_545x39_45_round_mag.options",
+   "path": "ui_desc/icon[1]",
+   "from": 8,
+   "to": 9
+  }
+ ],
+ "part_forms": [
+  {
+   "file": "gameplay/db_static_dictionaries",
+   "base": 3,
+   "forms": [
+    3501,
+    3502,
+    3503,
+    3504,
+    3505,
+    3506,
+    3507,
+    3508,
+    3509,
+    3510,
+    3511,
+    3512,
+    3513,
+    3514,
+    3515,
+    3516,
+    3517,
+    3518,
+    3519,
+    3520,
+    3521,
+    3522,
+    3523,
+    3524,
+    3525,
+    3526,
+    3527,
+    3528,
+    3529,
+    3530,
+    3531,
+    3532,
+    3533,
+    3534,
+    3535,
+    3536,
+    3537,
+    3538,
+    3539,
+    3540,
+    3541,
+    3542,
+    3543,
+    3544,
+    3545,
+    3546,
+    3547,
+    3548,
+    3549,
+    3550,
+    3551,
+    3552,
+    3553
+   ]
+  }
+ ]
+}

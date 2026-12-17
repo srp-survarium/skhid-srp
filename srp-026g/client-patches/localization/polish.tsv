@@ -166,8 +166,12 @@ st_ak74u_description	Skrócona wersja karabinku AK-74, amunicja: 5.45х39. Dzię
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Skrócona wersja karabinku AK-74, amunicja: 5.45x39. Dzięki jego niewielkim rozmiarom wykorzystywany był przez piechotę morską, MSW i funkcjonariuszy ochrony. Posiada tryb ognia pojedynczego i ciągłego.
 st_ak74u_premium_name	AKS-74U Korsar
+st_ak_545x39_backelite_30_round_mag_name	Magazynek 5.45x39, 30 poc., bakelit
+st_ak_midwest_extended_tactical_forend_name	Wydł. taktyczny uchwyt przedni Midwest
 st_ak_zenit_rk2_foregrip_desc	Odrzut -3%. Czas celowania +1%.
 st_ak_zenit_rk2_foregrip_name	Chwyt taktyczny Zenit RK-2
+st_ak_zenit_rk3_pistolgrip_name	Chwyt pistoletu Zenit RK-3
+st_akm_sb8_wood_pistolgrip_name	Chwyt pistoletu AKM, Sklejka
 st_akmn_description	Automat Kałasznikowa, dostosowany do pocisków 7.62×39 mm. Dzięki solidnym pociskom broń znajduje zastosowanie także obecnie. Posiada tryb ognia pojedynczego i ciągłego.
 st_akmn_name	AKM
 st_akmn_premium_2_description	Automat Kałasznikowa, dostosowany do pocisków 7.62×39 mm. Dzięki solidnym pociskom broń znajduje zastosowanie także obecnie. Posiada tryb ognia pojedynczego i ciągłego.
@@ -272,6 +276,7 @@ st_antitoxin_name	Antytoksyny
 st_apply_changes_msg	Zastosować wybrane ustawienia?
 st_aps_description	OPIS NIE JEST GOTOWY!!!
 st_aps_name	APS
+st_armacon_charging_handle_name	Napinacz AKS74U
 st_army_026_mask_desc	Kominiarka z jednym szerokim otworem na oczy z anulowanego S.T.A.L.K.E.R. 2.
 st_army_026_mask_name	Kominiarka wojskowa
 st_artcontainer_time_corr_perc_name	Czas zbierania artefaktów
@@ -3478,6 +3483,7 @@ st_rdgm_descr	Ręczny granat dymny. Stawia gęstą zasłonę, która ukrywa ruch
 st_rdgm_name	Granat dymny RDG-M
 st_reach_level	osiągnął <green>Poziom</green>
 st_ready	Gotowy
+st_redheat_ak_forend_name	Taktyczny uchwyt przedni AK Redheat
 st_refill_ammo_btn	Zastosuj
 st_refill_ammo_label	Amunicja
 st_regen_booster_description	Stare, wojskowe racje żywnościowe. Stosowane z powodzeniem w armiach krajów WNP w czasach przed kryzysem. Pobudzają metabolizm i są całkiem smaczne.
@@ -3663,6 +3669,7 @@ st_right_strafe_action	Krok w prawo
 st_round_restart_in	Restart rundy za
 st_rpd_description	OPIS NIE JEST GOTOWY
 st_rpd_name	RPD
+st_rpk_74m_545x39_45_round_mag_name	Magazynek 5.45x39, 45 poc., plastikowy
 st_rpk_description	OPIS NIE JEST GOTOWY
 st_rpk_name	RPK-74M
 st_saiga_12_description	Rosyjska strzelba samopowtarzalna kalibru 12. Zbudowana w zakładach Iżmasz na bazie systemu Kałasznikowa w latach 90. do polowań i dla służb ochrony; wersja K ma krótką lufę i składaną kolbę. Wyposażona w magazynek pudełkowy. Tylko ogień pojedynczy.
@@ -4545,6 +4552,18 @@ st_srp_paired_new_empty	Nowa para · pusty
 st_srp_paired_new_tactical	Nowa para · takt.
 st_srp_paired_swap_empty	Zmiana · pusty
 st_srp_paired_swap_tactical	Zmiana · takt.
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Magazynek, 30 naboi
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Łoże
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Chwyt pistoletowy
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Chwyt pistoletowy
+st_srp_part_armacon_charging_handle_desc	Rączka zamka
+st_srp_part_forend	Łoże
+st_srp_part_handle	Rączka zamka
+st_srp_part_magazine	Magazynek
+st_srp_part_pistol_grip	Chwyt pistoletowy
+st_srp_part_redheat_ak_forend_desc	Łoże
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Magazynek, 45 naboi
+st_srp_part_stock	Kolba
 st_srp_particles_quality_hint	Oświetlenie dymu i iskier.\n+ Przy wyższej jakości więcej źródeł światła oświetla dym.\n- Gęsty dym bardziej obciąża kartę graficzną.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Pokazuje w meczu liczbę klatek i co ją ogranicza.\n+ Podpowiada, którą opcję obniżyć\n- Zajmuje trochę miejsca na ekranie

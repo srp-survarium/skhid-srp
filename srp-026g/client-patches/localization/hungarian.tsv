@@ -166,8 +166,12 @@ st_ak74u_description	Az AK74 rövidített változata, 5.45x39 lőszerrel. Kis m�
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Az AK74 rövidített változata, 5.45x39 lőszerrel. Kis mérete miatt széles körben használták az ejtőernyősök, a belügyminisztérium és biztonsági szolgálatok. Egyes és sorozatlövésre képes.
 st_ak74u_premium_name	AKS-74U Corsair
+st_ak_545x39_backelite_30_round_mag_name	5.45х39 magazine, 30 rd., bakelite
+st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Visszarúgás -3%. Célzási idő +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 taktikai markolat
+st_ak_zenit_rk3_pistolgrip_name	Zenit RK-3 pistol grip
+st_akm_sb8_wood_pistolgrip_name	AKM pistol grip, plywood
 st_akmn_description	7.62x39 mm-es lőszerhez módosított Kalasnyikov gépkarabély. Ereje és megbízhatósága ma is hasznos fegyverré teszi. Egyes és sorozatlövésre képes.
 st_akmn_name	AKM
 st_akmn_premium_2_description	7.62x39 mm-es lőszerhez módosított Kalasnyikov gépkarabély. Ereje és megbízhatósága ma is hasznos fegyverré teszi. Egyes és sorozatlövésre képes.
@@ -272,6 +276,7 @@ st_antitoxin_name	Antitoxin
 st_apply_changes_msg	Alkalmazod a beállításokat?
 st_aps_description	A leírás még nem érhető el.
 st_aps_name	APS
+st_armacon_charging_handle_name	Armacon AKM charging handle
 st_army_026_mask_desc	Egyetlen széles szemnyílású maszk a törölt S.T.A.L.K.E.R. 2-ből.
 st_army_026_mask_name	Katonai maszk
 st_artcontainer_time_corr_perc_name	Begyűjtési idő
@@ -3478,6 +3483,7 @@ st_rdgm_descr	Kézi füstgránát. Sűrű füstfüggönyt von, amely elrejti a m
 st_rdgm_name	RDG-M füstgránát
 st_reach_level	elérte a következő <green>szintet</green>:
 st_ready	Kész
+st_redheat_ak_forend_name	АК Redheat tactical forend
 st_refill_ammo_btn	Alkalmazás
 st_refill_ammo_label	Lőszer
 st_regen_booster_description	Régi katonai fejadag. A FÁK-országok hadseregei sikerrel használták a válság előtt. Gyorsítja az anyagcserét, és még egész finom is.
@@ -3663,6 +3669,7 @@ st_right_strafe_action	Oldalazás jobbra
 st_round_restart_in	A kör újraindul:
 st_rpd_description	A leírás még nem érhető el.
 st_rpd_name	RPD
+st_rpk_74m_545x39_45_round_mag_name	5.45х39 magazine, 45 rd., plastic
 st_rpk_description	A leírás még nem érhető el.
 st_rpk_name	RPK-74M
 st_saiga_12_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. Az Izsmas az 1990-es években készítette Kalasnyikov-alapon vadászatra és biztonsági szolgálatoknak. A K változat rövid csövű, behajtható tussal. Szekrénytáras, csak egyes lövés.
@@ -4545,6 +4552,18 @@ st_srp_paired_new_empty	Új pár · üres
 st_srp_paired_new_tactical	Új pár · takt.
 st_srp_paired_swap_empty	Váltás · üres
 st_srp_paired_swap_tactical	Váltás · takt.
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Tár, 30 töltény
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Előagy
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Pisztolymarkolat
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Pisztolymarkolat
+st_srp_part_armacon_charging_handle_desc	Felhúzókar
+st_srp_part_forend	Előagy
+st_srp_part_handle	Felhúzókar
+st_srp_part_magazine	Tár
+st_srp_part_pistol_grip	Pisztolymarkolat
+st_srp_part_redheat_ak_forend_desc	Előagy
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Tár, 45 töltény
+st_srp_part_stock	Tus
 st_srp_particles_quality_hint	A füst és a szikrák megvilágítása.\n+ Magasabb szinten több fényforrás világítja meg a füstöt.\n- A sűrű füst jobban terheli a videokártyát.
 st_srp_percent_per_second	%/mp
 st_srp_perf_readout_hint	Meccs közben mutatja a képkockaszámot és azt, mi korlátozza.\n+ Megmutatja, melyik beállítást érdemes csökkenteni\n- Kevés helyet foglal a képernyőn

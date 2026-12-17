@@ -166,8 +166,12 @@ st_ak74u_description	Укорочена модифікація автомата 
 st_ak74u_name	АКC-74У
 st_ak74u_premium_description	Укорочена модифікація автомата АК74 під набій 5.45х39. Завдяки своїм розмірам широко використовувався десантниками, МВС й охоронними структурами. Підтримує одиничний і автоматичний режими стрільби.
 st_ak74u_premium_name	АКС-74У "Корсар"
+st_ak_545x39_backelite_30_round_mag_name	Магазин 5.45х39, 30 наб., бакеліт
+st_ak_midwest_extended_tactical_forend_name	Тактична цівка Midwest ex.
 st_ak_zenit_rk2_foregrip_desc	Віддача -3%. Час прицілювання +1%.
 st_ak_zenit_rk2_foregrip_name	Тактичне рукiв'я Зеніт РК-2
+st_ak_zenit_rk3_pistolgrip_name	Пістолетне рукiв'я Зеніт РК-3
+st_akm_sb8_wood_pistolgrip_name	Пістолетне рукiв'я АКМ, фанера
 st_akmn_description	Автомат Калашникова, модернізований під патрон 7.62 мм. Завдяки потужному набою не втрачає актуальності й у наш час. Підтримує одиничний і автоматичний режими стрільби.
 st_akmn_name	АКМ
 st_akmn_premium_2_description	Автомат Калашникова, модернізований під патрон 7.62 мм. Завдяки потужному набою не втрачає актуальності й у наш час. Підтримує одиничний і автоматичний режими стрільби.
@@ -272,6 +276,7 @@ st_antitoxin_name	Антитоксин
 st_apply_changes_msg	Ви бажаєте застосувати зміни?
 st_aps_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_aps_name	АПС
+st_armacon_charging_handle_name	Рукоятка перезарядження АКМ Armacon
 st_army_026_mask_desc	Балаклава з одним широким вирізом для очей зі скасованого S.T.A.L.K.E.R. 2.
 st_army_026_mask_name	Армійська балаклава
 st_artcontainer_time_corr_perc_name	Час пошуку
@@ -3478,6 +3483,7 @@ st_rdgm_descr	Ручна димова граната. Ставить щільн�
 st_rdgm_name	Димова граната РДГ-М
 st_reach_level	досяг <green>Рівня</green>
 st_ready	Готовий
+st_redheat_ak_forend_name	Тактична цівка АК Redheat
 st_refill_ammo_btn	Підтвердити
 st_refill_ammo_label	Боєзапас
 st_regen_booster_description	Старий армійський сухпайок. Успішно застосовувався арміями країн СНД в докризовий період. Підвищує метаболізм, при цьому досить смачний.
@@ -3663,6 +3669,7 @@ st_right_strafe_action	Крок праворуч
 st_round_restart_in	До рестарту раунда залишилось
 st_rpd_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_rpd_name	РПД
+st_rpk_74m_545x39_45_round_mag_name	Магазин 5.45х39, 45 наб., пластик
 st_rpk_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_rpk_name	РПК-74М
 st_saiga_12_description	Російська самозарядна рушниця 12 калібру. Створена на «Іжмаші» на основі системи Калашникова в 90-х роках для полювання і служб охорони; версія K має короткий ствол і складаний приклад. Обладнана коробчастим магазином. Лише одиничний вогонь.
@@ -4545,6 +4552,18 @@ st_srp_paired_new_empty	Нова пара · пусто
 st_srp_paired_new_tactical	Нова пара · такт.
 st_srp_paired_swap_empty	Зміна · порожньо
 st_srp_paired_swap_tactical	Зміна · такт.
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Магазин, 30 наб.
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Цівка
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Пістолетне руків'я
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Пістолетне руків'я
+st_srp_part_armacon_charging_handle_desc	Рукоятка затвора
+st_srp_part_forend	Цівка
+st_srp_part_handle	Рукоятка затвора
+st_srp_part_magazine	Магазин
+st_srp_part_pistol_grip	Пістолетне руків'я
+st_srp_part_redheat_ak_forend_desc	Цівка
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Магазин, 45 наб.
+st_srp_part_stock	Приклад
 st_srp_particles_quality_hint	Як світло падає на дим та іскри.\n+ Що вища якість, то більше джерел світла освітлюють дим.\n- Густий дим потребує більше ресурсів відеокарти.
 st_srp_percent_per_second	%/с
 st_srp_perf_readout_hint	Показує частоту кадрів і що її обмежує під час матчу.\n+ Підказує, яке налаштування знизити\n- Займає трохи місця на екрані

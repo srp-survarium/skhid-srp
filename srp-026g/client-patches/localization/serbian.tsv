@@ -166,8 +166,12 @@ st_ak74u_description	Skraćena verzija AK74 kalibra 5,45x39. Zbog malih dimenzij
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Skraćena verzija AK74 kalibra 5,45x39. Zbog dimenzija koristile su je pomorske, policijske i bezbednosne jedinice. Podržava pojedinačnu i rafalnu paljbu.
 st_ak74u_premium_name	AKS-74U Corsair
+st_ak_545x39_backelite_30_round_mag_name	5.45х39 magazine, 30 rd., bakelite
+st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Trzaj -3%. Vreme nišanjenja +1%.
 st_ak_zenit_rk2_foregrip_name	Taktička drška Zenit RK-2
+st_ak_zenit_rk3_pistolgrip_name	Zenit RK-3 pistol grip
+st_akm_sb8_wood_pistolgrip_name	AKM pistol grip, plywood
 st_akmn_description	Jurišna puška Kalašnjikov prilagođena municiji 7,62x39. Snaga i pouzdanost čine je korisnom i danas. Podržava pojedinačnu i automatsku paljbu.
 st_akmn_name	AKM
 st_akmn_premium_2_description	Jurišna puška Kalašnjikov kalibra 7,62x39. Snaga i pouzdanost čine je korisnom i danas. Podržava pojedinačnu i automatsku paljbu.
@@ -272,6 +276,7 @@ st_antitoxin_name	Protivotrov
 st_apply_changes_msg	Želite li da primenite podešavanja?
 st_aps_description	Opis još nije dostupan.
 st_aps_name	APS
+st_armacon_charging_handle_name	Armacon AKM charging handle
 st_army_026_mask_desc	Vojna potkapa sa jednim širokim prorezom za oči, iz otkazanog projekta S.T.A.L.K.E.R. 2.
 st_army_026_mask_name	Vojna potkapa
 st_artcontainer_time_corr_perc_name	Vreme sakupljanja
@@ -3478,6 +3483,7 @@ st_rdgm_descr	Ručna dimna granata. Postavlja gustu zavesu koja skriva kretanje.
 st_rdgm_name	Dimna granata RDG-M
 st_reach_level	je dostigao <green>nivo</green>
 st_ready	Spreman
+st_redheat_ak_forend_name	АК Redheat tactical forend
 st_refill_ammo_btn	Primeni
 st_refill_ammo_label	Municija
 st_regen_booster_description	Stari vojni obroci, korišćeni u zemljama ZND-a pre krize. Ubrzavaju metabolizam i još uvek su ukusni.
@@ -3663,6 +3669,7 @@ st_right_strafe_action	Kreći se udesno
 st_round_restart_in	Runda počinje ponovo za
 st_rpd_description	Opis još nije dostupan.
 st_rpd_name	RPD
+st_rpk_74m_545x39_45_round_mag_name	5.45х39 magazine, 45 rd., plastic
 st_rpk_description	Opis još nije dostupan.
 st_rpk_name	RPK-74M
 st_saiga_12_description	Ruska poluautomatska sačmarica kalibra 12, razvijena devedesetih u Ižmašu na sistemu Kalašnjikova za lov i obezbeđenje. Verzija K ima kratku cev i preklopni kundak. Napaja se iz kutijastog okvira. Samo pojedinačna paljba.
@@ -4545,6 +4552,18 @@ st_srp_paired_new_empty	Novi par · prazno
 st_srp_paired_new_tactical	Novi par · takt.
 st_srp_paired_swap_empty	Zamena · prazno
 st_srp_paired_swap_tactical	Zamena · takt.
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Okvir, 30 metaka
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Obloga cevi
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Pištoljski rukohvat
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Pištoljski rukohvat
+st_srp_part_armacon_charging_handle_desc	Ručica zatvarača
+st_srp_part_forend	Obloga cevi
+st_srp_part_handle	Ručica zatvarača
+st_srp_part_magazine	Okvir
+st_srp_part_pistol_grip	Pištoljski rukohvat
+st_srp_part_redheat_ak_forend_desc	Obloga cevi
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Okvir, 45 metaka
+st_srp_part_stock	Kundak
 st_srp_particles_quality_hint	Osvetljenje dima i varnica.\n+ Na višim nivoima više izvora svetlosti osvetljava dim.\n- Gust dim više opterećuje grafičku karticu.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Prikazuje u meču broj slika i šta ga ograničava.\n+ Pokazuje koju opciju da smanjiš\n- Zauzima malo mesta na ekranu
