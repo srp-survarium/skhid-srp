@@ -8863,7 +8863,7 @@ margins past the bound, shape A's radius overflowing; 400 random) in six x87 and
 hit reported, the answer, the cast result and the simplex solver where calcTimeOfImpact returns, the
 registers, the x87 stack and the modes, the same with the stack below holding other bytes, and
 which path each took. On the game's own functions it checks integrateTransform's identity basis on
-20,256 lambdas in (0, 1] and the triangle's radius finite at the bound with every sign.
+2,352 lambdas in (0, 1] and the triangle's radius finite at the bound with every sign, in each mode.
 
 Natively on a Ryzen 9 5900X (a reserved core), the built exe's processTriangle with its call
 toggled, on 9,600 controller-like sweeps (step down, forward, step up, the move test's cylinder)

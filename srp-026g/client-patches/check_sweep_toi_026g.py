@@ -337,7 +337,7 @@ def check_algebra(cpu):
     lambdas += [single(rng.random()) for _ in range(2000)] + [single(rng.random() * 1e-6) for _ in range(200)]
     rows = struct.pack("<12f", *IDENTITY)
     cur, lin, ang, out = DATA + 0x1000, DATA + 0x1080, DATA + 0x1090, DATA + 0x1100
-    checked = 0
+    checked = bounded = 0
     for mode in MODES:
         cpu.modes(*mode)
         for t in lambdas:
@@ -367,10 +367,10 @@ def check_algebra(cpu):
         for signs in range(1 << 10):
             values = [(-1.0 if signs >> i & 1 else 1.0) * 2.0 ** 58 for i in range(10)]
             assert math.isfinite(triangle_disc(cpu, values[:9], values[9]))
-            checked += 1
+            bounded += 1
         if mode[0] & 0xC00 == 0 and mode[1] & 0x6000 == 0:
             assert not math.isfinite(triangle_disc(cpu, [2.0 ** 64, 0, 0, -2.0 ** 64, 0, 0, 0, 2.0 ** 64, 0], 0.0))
-    return checked
+    return checked, bounded
 
 
 def triangle_disc(cpu, corners, margin):
@@ -414,7 +414,7 @@ def check_entry(linked):
 def check(original, built):
     stock, linked = Machine(original, False), Machine(built, True)
     check_entry(linked)
-    checked = check_algebra(stock)
+    algebra = check_algebra(stock)
     rng = random.Random(4031)
     cases = made_cases() + random_cases(rng, 400)
     counts = {"fast": 0, "stock": 0, "hits": 0, "triangles": 0, "runs": 0}
@@ -432,7 +432,7 @@ def check(original, built):
             counts["hits"] += sum(1 for e in expected[0] if e[0] == "hit")
             counts["triangles"] += len(case.triangles)
             counts["runs"] += 1
-    return checked, len(cases), counts
+    return algebra, len(cases), counts
 
 
 def main():
@@ -447,8 +447,9 @@ def main():
         section = Path(patch.default_bin("section")).read_bytes()
         late_join = Path(patch.late_join_bin()).read_bytes()
         built, _ = patch.build(original, "section", section, None, late_join)
-    checked, cases, c = check(original, bytes(built))
-    print(f"integrateTransform keeps the identity's basis on {checked} lambdas; {cases} sweeps, {c['runs']} runs "
+    (checked, bounded), cases, c = check(original, bytes(built))
+    print(f"integrateTransform keeps the identity's basis on {checked} lambdas, the triangle's radius is finite on "
+          f"{bounded} bounded triangles; {cases} sweeps, {c['runs']} runs "
           f"({c['fast']} on the fast path, {c['stock']} on the game's function), {c['triangles']} triangles, "
           f"{c['hits']} hits: the original's and the built processTriangle agree")
 
