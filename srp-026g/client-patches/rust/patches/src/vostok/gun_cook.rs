@@ -578,22 +578,22 @@ fn cook(player: &Player<'_>, kit: Kit, copy: impl FnOnce(raw::PlayerProfile) -> 
     Ok(Gun { id })
 }
 
-/// The threads waiting for a cook now ([`Waiting`]).
+/// The threads waiting for a cook now ([`Awaiting`]).
 static WAITS: AtomicU32 = AtomicU32::new(0);
 
 /// A thread's wait for a cook (it runs [`dispatch_callbacks`] until the cook
 /// is made): counted while it lasts. A gun's models are made by the frame
 /// thread's dispatch, which patch 411 does not pace while one waits.
-pub struct Waiting(());
+pub struct Awaiting(());
 
-impl Waiting {
-    pub fn begin(_: &Thread) -> Waiting {
+impl Awaiting {
+    pub fn begin(_: &Thread) -> Awaiting {
         WAITS.fetch_add(1, Ordering::Relaxed);
-        Waiting(())
+        Awaiting(())
     }
 }
 
-impl Drop for Waiting {
+impl Drop for Awaiting {
     fn drop(&mut self) {
         WAITS.fetch_sub(1, Ordering::Relaxed);
     }
