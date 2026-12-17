@@ -5974,6 +5974,10 @@ va	name	location	role	basis
 0x0005c1f0	vostok::sound::sound_instance_proxy_internal::get_position	ESI	the float3 out	observed
 0x0005c280	vostok::sound::sound_scene::notify_listener2	entry ESP+4	the sound scene (its listener +120h; only when +2FAh is set, sound_scene::tick 0x57C9C)	observed
 0x0005c280	vostok::sound::sound_scene::notify_listener2	entry ESP+8	the ms since the last tick (passed to calculate_hdr_audio_frame 0x5C7A0 in EAX): the sound thread	observed
+0x0005c280	vostok::sound::sound_scene::notify_listener2	at 0x5C35D	EDI the propagator, EDX the sample options (+10h pan_3d), CL input channels, XMM0 listener distance, [EBP+8] scene. For a point the native pan goes directly to a mono matrix at 0x5C5FF. Stereo floors each gain at 0.25 (0x5C3E2)	observed
+0x0005dc40	vostok::sound::voice_bridge::set_output_matrix_impl	ESI	voice bridge (+8 input channels, +10h XAudio2 voice, +28h output channels, +30h cached matrix)	observed
+0x0005dc40	vostok::sound::voice_bridge::set_output_matrix_impl	ECX	pointer to the two mono gains or four stereo gains passed to SetOutputMatrix (vtable +40h at 0x5DCDD or 0x5DDB4)	observed
+0x0005dc40	vostok::sound::voice_bridge::set_output_matrix_impl	AL	nonzero to push the matrix even if the cached gains agree	observed
 0x000633f0	vostok::sound::voice_bridge::set_volume_impl	EAX	the sound_voice (not the bridge: +24h its not-started byte, +14h its voice_bridge: +10h the IXAudio2SourceVoice, +2Ch the volume set)	observed
 0x000633f0	vostok::sound::voice_bridge::set_volume_impl	entry ESP+4	the volume, float (notify_listener2: options volume_k x amplitude, 0x5C73A..0x5C73E)	observed
 0x00064f80	vostok::sound::sound_scene::new_point_sound_instance_proxy	EDI	the sound scene (its proxy allocator +188h, new_helper 0x65450)	observed
