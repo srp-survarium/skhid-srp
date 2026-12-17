@@ -1,4 +1,5 @@
 va	name	source	ret_cleanup	result
+0x000110b0	vostok::threading::simple_lock::lock	manual	4	
 0x00011170	vostok::intrusive_ptr<shared_string>::assign	manual	0	
 0x00011540	vostok::intrusive_ptr<render_model_instance>::release	manual	0	
 0x000127c0	vostok::buffer_string::assign	manual	0	
@@ -1823,6 +1824,8 @@ va	name	source	ret_cleanup	result
 0x003d4560	vostok::render::hw_buffer_pool::changed	manual	0	AL: Any dirty chunk
 0x003d4590	vostok::render::hw_buffer_pool::sync	manual	0	EAX: Count of cleared dirty chunks
 0x003d45d0	vostok::render::hw_buffer_pool::total_allocated_memory	manual	0	EDX:EAX: Unsigned64 chunk capacity total
+0x003d47a0	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase	manual	4	
+0x003d4820	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>	manual	0	EAX: the first range equal to the value, else last
 0x003d5910	vostok::render::constants_handler<0>::apply	manual	0	
 0x003d59a0	vostok::render::constants_handler<2>::apply	manual	0	
 0x003d5a30	vostok::render::constants_handler<1>::apply	manual	0	
@@ -2628,6 +2631,9 @@ va	name	source	ret_cleanup	result
 0x00013ca0	vostok::engine::engine_world::tick	manual	0	none; once a frame from the main loop (0.10b engine_world::run): g_debug_single_thread's resources tick, resources::dispatch_callbacks (0x13CE0), the render world's +2C8h and +2C4h ticks between more dispatches, logic_tick (0x1A030) when single-core; apc's wait loops dispatch without it
 0x00109bd0	vostok::resources::query_result::finish_translated_query	manual	0	none; finish_query_impl's end for a translate cook (the cook's +18h bit 8, 0xF0E55): set_deleter_object_if_needed (0x109AA0); a save (+0E0h not 0) clears +2C0h's 200000h and goes to the save list (0xF8A40 on 0x1B5A6F8), else the guard +2D8h down and at 0 on_created_resource (0x103140); the result (+104h) is not read here
 0x00103140	vostok::resources::resources_manager::on_created_resource	manual	0	none; result +104h 4 (requery): +100h 0, the guard +2D8h 1, +2C0h's 4100h (processed request path, translated) cleared, +14Ch 0, push_new_query (0x103D10), the resources thread woken (SetEvent [1B5A678h]); any other result (2, postponed, too): the created list (0xF8A40 on 0x1B5A6C8), woken
+0x000f84d0	vostok::resources::resources_manager::wakeup_thread_by_id_if_needed	manual	0	
+0x000f8a40	vostok::intrusive_list<vostok::resources::query_result,vostok::resources::query_result *,624,vostok::threading::mutex,vostok::size_policy,vostok::no_debug_policy>::push_back	manual	4	
+0x001030c0	vostok::resources::resources_manager::add_resource_to_create	manual	0	
 0x003cfdb0	vostok::render::res_render_output::apply_fullscreen_state	manual	4	
 0x003cfe20	vostok::render::res_render_output::goto_fullscreen	manual	0	none; with +EFh 0 (not in its fullscreen state), the window ([+E4h]) the focus (GetFocus) and not minimized (IsIconic): its swap chain's SetFullscreenState(+EDh 0, fullscreen_output 0x3CFAF0) through vtable +28h, +EFh 1 when that succeeded
 0x003cfe80	vostok::render::res_render_output::minimize	manual	0	none; a fullscreen output only (+EDh 0): +EFh 0, SetFullscreenState(FALSE, the monitor's output), ShowWindow(SW_FORCEMINIMIZE) only when that succeeds (DXGI and DXVK refuse FALSE with an output: never)
@@ -3142,6 +3148,7 @@ va	name	source	ret_cleanup	result
 0x0003a600	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>	manual	0	void
 0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	manual	4	void
 0x0014fed0	vostok::render::scene::update_model	manual	4	void
+0x0014fe60	vostok::render::scene::add_model	manual	4	void
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: the results grew (0 when the tree is empty)
 0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: 0 (cuboid_object::process counts no vector)
 0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	void
@@ -3219,7 +3226,7 @@ va	name	source	ret_cleanup	result
 0x0008a170	btAlignedFreeDefault	manual	0	none (cdecl: the block); [0xA7AAF4] holds this function's address (sAlignedFreeFunc)
 0x0008b2d0	btTransformUtil::integrateTransform	manual		none; ECX = the transform, EAX = the linear velocity, EDI = the angular velocity, stack: the step, the result: origin + velocity * step, then the rotation by a quaternion (exact for an identity basis and no angular velocity: every recorded cast of the controller)
 0x0008d4c0	convexHullSupport	manual		the out vector (cdecl stack: out, the points, their count); ECX = the local scaling, EDX = the direction: the point with the largest dot ((x + z) + y, first best -1e18) times the scaling. 0x8D680's cases 4 (points +8Ch, count +84h) and 5 (points +80h, count +84h) go here; neither occurs in the controller's recorded casts
-0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	manual	8	none; ECX = the shape, stack: the result, the direction. By the shape's type +4 (index bytes 0x8DD28, targets 0x8DD08): 0 box 0x8D6CA, 1 triangle 0x8D72C (corners +50h, +60h, +70h; dots (y + z) + x), 8 sphere 0x8D6A8 (zero), 10 capsule 0x8D9BB (radius = dims[(up+2)%3] of +20h, half height dims[up], scaling +10h, margin +30h, up +40h; each end ((s*v)*r + pos) - v*margin), 13 cylinder 0x8D816 (radius and half height of +20h, up +40h; neither margin nor scaling), else the virtual call at vtable +3Ch
+0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	manual	8	EAX = the result (every case; the caller 0x8DE91 reads it); ECX = the shape, stack: the result, the direction. By the shape's type +4 (index bytes 0x8DD28, targets 0x8DD08): 0 box 0x8D6CA, 1 triangle 0x8D72C (corners +50h, +60h, +70h; dots (y + z) + x), 8 sphere 0x8D6A8 (zero), 10 capsule 0x8D9BB (radius = dims[(up+2)%3] of +20h, the index by idiv 3 at 0x8D9D8, half height dims[up], scaling +10h, margin +30h, up +40h; lenSqr (x*x + z*z) + y*y under 0.0001 (0xA2D840) the direction (1, 0, 0), else made unit in the x87 at 0x8DA76: vostok::math::sqrt 0x38960, fld1 / fdivrp, three fmul each stored and read back; the two ends from 0x8DAC1, each end ((s*v)*r + pos) - v*margin; patch 401 replaces 0x8D9BB..0x8DAC1), 13 cylinder 0x8D816 (radius and half height of +20h, up +40h; neither margin nor scaling), else the virtual call at vtable +3Ch
 0x0008dd40	btConvexShape::localGetSupportVertexNonVirtual	manual	8	EAX = the result; ECX = the shape, stack: the result, the direction. A direction whose squared length is under 2^-46 (0xA2DA9C) becomes (-1, -1, -1); made unit; the support 0x8D680 of it plus the unit direction times the margin, the margin by the shape's type +4 (switch 0x8DE17, index bytes 0x8DEE0): +30h, a sphere's (type 8) +20h times +10h, else the virtual getMargin (+28h)
 0x000684c9	vorbis_staticbook_unpack	manual	0	EAX: unpacked static codebook, or null on failure
 0x0006cd6c	res0_look	manual	0	EAX: initialized residue lookup
@@ -3674,3 +3681,21 @@ va	name	source	ret_cleanup	result
 0x00159350	vostok::render::appended_material::apply_parameters [descriptive]	manual	0	Applies each override in the appended material
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	manual	4	Copies the bound pixel constant and counts a parameter write
 0x003d6830	vostok::render::constants_handler<1>::assign	manual	0	Binds the pixel constant table and writes its defaults
+0x00173fc0	vostok::render::remove_model_if_fully_in_frustum_predicate::operator()	manual	0	AL 1 when the surface's model box (its virtual get_aabb +54h, moved by aabb::modify with the surface's transform +50h) and that box moved by the predicate's xyz x 100 (0xA710D0) are both inside the cuboid (cuboid::test_inexact 1); then +1 in [[226048Ch]+38E8h]; else 0
+0x00176280	stlp_std::remove_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]	manual	0	EAX: the new end: find_if 0x176560, then remove_copy_if 0x1763A0 from the found one; the list's kept surfaces moved forward in order, the rest past the new end as they were
+0x00176560	stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate>	manual	0	EAX: the first surface pointer the predicate says yes to, else the end (4x unrolled)
+0x001763a0	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]	manual	0	EAX: the end of what it wrote: each surface the predicate says no to copied to the destination in order
+0x00150460	vostok::render::scene::clear_surfaces_in_frustum [descriptive]	manual	0	void: for each model of the scene's list (+9B358Ch..+9B3590h) its virtual get_surfaces (+58h: the identity 0x2261898, the zero eye 0x2261888, all LODs AAh, mask 1) into a 400h-byte buffer, then the byte +62h of each listed surface 0
+0x00236a00	survarium::game_world_ui::set_match_time	manual	4	none: root.set_match_time of the hud movie with "%02d:%02d" of the seconds, "" for 0
+0x00029c40	vostok::render::camouflage_decal_texture_type_cook_parameters_copy::~copy	manual	4	
+0x001268c0	vostok::render::skeleton_model_instance_cook::bake_decals	manual	0	
+0x0031ad50	vostok::particle::particle_action::update	manual	12	none; `ret 0Ch` alone (a COMDAT fold shared by many classes): particle_action's +10h and +14h, the +10h of 19 of the 35 action classes and the +14h of 34 (vtables.tsv)
+0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	manual	12	none; the one action +14h that is not 0x31AD50: the particle's light (the particle engine's, 0x35DCB0), rendering only
+0x0008df60	btConvexInternalShape::getAabbSlow	manual	12	none; aabbMin and aabbMax: per axis the transformed support (vtable +38h) along +axis and -axis times the basis, plus and minus the margin (vtable +28h)
+0x0008e290	btConvexInternalShape::localGetSupportingVertex	manual	8	EAX the result: the support without margin (vtable +3Ch) plus the direction made unit times the margin (vtable +28h) when the margin is not 0 ((-1, -1, -1) for a direction under FLT_EPSILON squared)
+0x0008e400	btCollisionShape::getBoundingSphere	manual	8	none; the shape's box under the identity (vtable +4): radius |max - min| 0.5 (x87 sqrt, stored as a float), centre (min + max) 0.5
+0x0008e570	btCollisionShape::getAngularMotionDisc	manual	0	ST0: the bounding sphere's radius plus its centre's length (vtable +8, then x87 sqrt; not rounded to a float)
+0x0008fe60	btTriangleShape::localGetSupportingVertexWithoutMargin	manual	8	none; the corner (+50h, +60h, +70h) with the largest dot with the direction, 16 bytes
+0x00090330	btTriangleShape::btTriangleShape	manual	4	none; vtable 0x9E4254, type 1, scaling (1, 1, 1), margin 0.04 (the caller sets its own after), the three corners at +50h, +60h, +70h
+0x000a5b10	btCapsuleShape::getAabb	manual	12	none; half extents the radius (implicit dims [(up + 2) % 3]) on every axis, plus the half height (dims[up]) on up, plus the margin (vtable +28h) on each, through the basis' absolute values, around the origin
+0x000a2b30	BridgeTriangleConvexcastCallback::reportHit	manual	20	the fraction (ST0); the concave shapes' bridge (vtable 0x9E4830): a hit at or under the result callback's closest (+0E0h, then +4; comiss / jb at 0xA2B5C) goes to its addSingleResult with normalInWorldSpace false, else no call

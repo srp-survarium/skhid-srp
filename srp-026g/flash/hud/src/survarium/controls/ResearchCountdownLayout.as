@@ -45,6 +45,7 @@ package survarium.controls
          this._alignH = pregame.layoutData.alignH;
          this._alignV = pregame.layoutData.alignV;
          pregame.layoutData.alignH = pregame.layoutData.alignV = "none";
+         style(pregame.contextText);
       }
 
       private static function save(field:TextField) : Object
@@ -67,6 +68,9 @@ package survarium.controls
          field.filters = [new GlowFilter(0,0.9,3,3,3)];
       }
 
+      // Every frame of the mode (HUD.onResearchFrame): each write only when it changes what shows, as
+      // a write marks the text or the sprite changed for the renderer (#3629). The places are whole
+      // pixels, so the values read back are the ones written.
       public function place(units:TopRow) : void
       {
          var hud:DisplayObjectContainer = units.parent;
@@ -77,27 +81,55 @@ package survarium.controls
          // Read the engine's value, not the asynchronously validated textField.
          // This sibling inherits the score indicator's visibility/transform,
          // but is unaffected by the native label's animation or constraints.
-         respawn.visible = false;
+         if(respawn.visible)
+         {
+            respawn.visible = false;
+         }
          var text:String = respawn.text == null ? "" : respawn.text;
          if(this._respawnText.text != text)
          {
             this._respawnText.text = text;
          }
-         this._respawnText.visible = text.length > 0;
-         style(this._pregame.contextText);
+         if(this._respawnText.visible != text.length > 0)
+         {
+            this._respawnText.visible = text.length > 0;
+         }
+         // HUD.set_pregame lays the text out anew (ModeIntroText.pregame: autoSize LEFT, its wrap),
+         // its text taking the styled default format: styled again then, as it is from the start.
+         var context:TextField = this._pregame.contextText;
+         if(context.autoSize != TextFieldAutoSize.CENTER || context.wordWrap)
+         {
+            style(context);
+         }
          var bottom:Number = hud.globalToLocal(units.localToGlobal(new Point(0,units.contentBottom))).y + 4;
-         var bounds:Rectangle = this._pregame.contextText.getBounds(this._pregame);
-         this._pregame.x = Math.round(units.x - bounds.x - bounds.width / 2);
-         this._pregame.y = Math.round(bottom - bounds.y);
+         var bounds:Rectangle = context.getBounds(this._pregame);
+         var x:Number = Math.round(units.x - bounds.x - bounds.width / 2);
+         if(this._pregame.x != x)
+         {
+            this._pregame.x = x;
+         }
+         var y:Number = Math.round(bottom - bounds.y);
+         if(this._pregame.y != y)
+         {
+            this._pregame.y = y;
+         }
          // If the engine sends both labels during a transition, use two
          // rows instead of drawing them on top of one another.
-         if(this._pregame.visible && this._pregame.contextText.length > 0)
+         if(this._pregame.visible && context.length > 0)
          {
             bottom += bounds.height + 6;
          }
          var anchor:Point = respawn.parent.globalToLocal(hud.localToGlobal(new Point(units.x,bottom)));
-         this._respawnText.x = Math.round(anchor.x - this._respawnText.width / 2);
-         this._respawnText.y = Math.round(anchor.y);
+         x = Math.round(anchor.x - this._respawnText.width / 2);
+         if(this._respawnText.x != x)
+         {
+            this._respawnText.x = x;
+         }
+         y = Math.round(anchor.y);
+         if(this._respawnText.y != y)
+         {
+            this._respawnText.y = y;
+         }
       }
 
       public function restore() : void

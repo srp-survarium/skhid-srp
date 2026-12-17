@@ -2959,3 +2959,24 @@ vostok::render::surface_vector	size	0xC	size	{begin, end, capacity}
 vostok::render::model_material_slot	effects	0x0	ptr<vostok::render::material_effects_instance>	the appended material's effects, read on submission (0x25034)
 vostok::render::model_material_slot	size	0x4	size	a material effects pointer
 survarium::weapon_draw_frame	bone_count	0x10	u32	weapon::draw reads the submitted matrix count at 0x244F3F
+vostok::render::on_textures_loaded_frame	results	0x8	ptr<vostok::resources::queries_result>	[ebp+8h]: the queries_result of the layers' textures (on_textures_loaded 0x12E510, a queries_result callback); after 0x12E909 only its +20h is read (0x12E9FB, 0x12EAE7)
+vostok::render::on_textures_loaded_frame	texture	0xC	ptr<vostok::render::res_texture>	[ebp+0Ch]: the surface's own texture of the type, one reference the bind holds (its +4; released at the end, 0x12EA31's 0x1191A0); 0x12E5B7..0x12E605 read its size and pair
+vostok::render::on_textures_loaded_frame	size	0x10	u32	[ebp+10h]: the bake's DDS size (process_compression's argument 4, 0x12E9EF)
+vostok::render::on_textures_loaded_frame	surface	0x1C	ptr<vostok::render::render_surface_instance>	[ebp+1Ch]: the surface the bake is for (render_bake's and process_compression's, 0x12E909)
+vostok::resources::queries_result	cook_query	0x20	ptr<vostok::resources::query_result_for_cook>	the query whose cook asked for these (query_resources' argument: on_base_texture_loaded 0x12E482 passes the bake's type query; on_textures_loaded finishes it through process_compression, 0x12E9FB)
+vostok::render::bake_draw_stack	width	0x2C	u32	on_textures_loaded's [esp+2Ch] (ESP at 0x12E605 and 0x12E909, no push pending): the bake's width, from its texture (0x12E5DF)
+vostok::render::bake_draw_stack	height	0x30	u32	its [esp+30h]: the height (0x12E5F3)
+vostok::render::bake_draw_stack	value	0x34	u32	its [esp+34h]: the texture's +34h, process_compression's argument 8 (0x12E60C, 0x12E9DD)
+vostok::render::bake_draw_stack	kind	0x38	u32	its [esp+38h]: the bake's type, 0 d 1 n 2 f 3 s (0x12E5C0; render_bake's and process_compression's, 0x12E997)
+vostok::render::bake_draw_stack	extent_width	0x3C	u32	its [esp+3Ch]: the width again, process_compression's EAX points here (0x12E5E3, 0x12EA09)
+vostok::render::bake_draw_stack	extent_height	0x40	u32	its [esp+40h]: the height again (0x12E5F7)
+vostok::render::bake_draw_stack	cook	0x44	ptr<vostok::render::camouflage_decal_texture_type_baker_cook>	its [esp+44h]: the cook, ECX at the entry (0x12E526; render_bake's and process_compression's first argument, 0x12E9CA)
+vostok::render::bake_draw_stack	pair_first	0x58	u32	its [esp+58h]: the texture's +38h (0x12E5FE), the pair process_compression forwards (argument 7, 0x12E9EA)
+vostok::render::bake_draw_stack	pair_second	0x5C	u32	its [esp+5Ch]: the texture's +3Ch (0x12E608)
+vostok::render::bake_draw_stack	copy	0x80	obj<vostok::render::bake_copy>	its [esp+80h]: the parameters' copy (constructed by 0x12EB50, filled from the layers' textures by 0x12E632..0x12E882, destroyed by 0x29C40 at 0x12EA2C / 0x12EB01 / 0x12EB24); render_bake's and process_compression's argument 6
+vostok::render::bake_copy	slots	0x0	u8	the copy's first F0h bytes: two decal layers of 50h (40h of values, then four texture references at +40h) and the camouflage's 40h of values at +A0h and four texture references at +E0h, as the layers' loop fills them (0x12E6EA, 0x12E81B, 0x12E6B5, 0x12E7F7); a reference is a resource_ptr (its count +0DCh, let go by 0x11450)
+vostok::render::bake_copy	occlusion	0x130	u8	its +130h: one more texture reference (0x12E76B) and the layer's float at +134h (0x12E6E1): 8 bytes the loop fills; +F0h..+12Fh (the parameters' +750h matrix, 0x12E5AB), +138h (0x12E5B0) and the name from +13Ch (0x12E559) are the prologue's, from the parameters
+vostok::render::bake_copy	size	0x250	size	on_textures_loaded's copy of the cook parameters (0x12EB50 builds it: its name's buffer_string inline at +13Ch..+24Ch); ~ 0x29C40 lets its 13 texture references go and nothing else
+vostok::render::bake_results	cook_query	0x20	ptr<vostok::resources::query_result_for_cook>	a held bake's stand-in for its queries_result when on_textures_loaded is called again (patch 121): the bake's query, as vostok::resources::queries_result's +20h (all that is read of it past 0x12E909)
+vostok::render::bake_results	count	0x38	u32	0: no results, so its layers' loop (0x12E5BD, 0x12E612) takes nothing; the held copy's references come back at bake.redraw
+vostok::render::bake_results	size	0x40	size	the stand-in's bytes (the fields it is read for, +20h and +38h)

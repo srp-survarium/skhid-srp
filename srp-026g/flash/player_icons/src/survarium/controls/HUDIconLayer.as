@@ -174,11 +174,9 @@ package survarium.controls
             }
             else
             {
-               marker.x = Number(values[at + 2]);
-               marker.y = Number(values[at + 3]) - ResearchMarker.LIFT;
                advancingAt = aimAt + 1 + i;
                marker.update(uint(values[at]),uint(values[at + 5]),uint(values[at + 6]),Number(values[at + 7]),Number(values[at + 8]),uint(values[at + 9]) != 0,ownTeam,Number(values[at + 4]),contested < values.length && uint(values[contested]) != 0,advancingAt < values.length ? uint(values[advancingAt]) : ResearchMarker.NO_TEAM);
-               marker.visible = true;
+               marker.place(Number(values[at + 2]),Number(values[at + 3]) - ResearchMarker.LIFT);
             }
             i++;
          }
