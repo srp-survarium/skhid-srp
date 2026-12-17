@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the four mono point sounds for Sense of Nature (#4218).
 
-Run with --stock <extracted stock 0.26g files> --out <packs>/artefact-sense-mono-1
+Run with --stock <extracted stock 0.26g files> --out <packs>/artefact-sense-mono-2
 and ffmpeg with libvorbis on PATH. Add --check to reproduce the pack in memory
 and compare it with an existing build, including the decoded RMS envelopes.
 """
@@ -17,6 +17,9 @@ scripts = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('music_pack', scripts / 'music/make_pack.py')
 music = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(music)
+spec = importlib.util.spec_from_file_location('content_edit', scripts / 'content-edit/content_edit.py')
+edit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(edit)
 
 SAMPLES = {
     'artefact_appear_01': '3232a37e4d7fbae3c767abecc3e12d0dade45bd393268a07e1862172f78111f7',
@@ -42,8 +45,13 @@ def build(stock):
         path = f'sounds/single/artefacts/sense/{name}.high'
         files[path + '.ogg'] = ogg
         files[path + '.rms'] = music.rms_cache(ogg)
+        # The porter validates each pack before the content edits run. Include
+        # the 0.26g options here so every recording has its playback settings.
+        options = bytearray(src.with_name(name + '.raw_options').read_bytes())
+        edit.set_string(options, 'options/spl_preset', 'artefact_appear', 'artefact_sense')
+        files[f'sounds/single/artefacts/sense/{name}.raw_options'] = options
     pack = {
-        'format_version': 1, 'id': 'artefact-sense-mono', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'artefact-sense-mono', 'version': '2', 'target_build': '0.26g',
         'description': 'Sense of Nature point sounds for patch 111, mono close and distant recordings.',
         'operations': [{'op': 'add_file', 'path': path} for path in sorted(files)],
         'notes': ['Made by srp-026g/scripts/artefact-sense/make_pack.py from stock 0.26g stereo recordings.'],

@@ -21,7 +21,7 @@ list copies them, and exe patch 111 plays the copies on the skilled player's own
 - artefacts/artefact_appear_sense: the birth's sound heard to 75 m. The composite's two distance
   bands and the spl curve reach three times as far. Its volume stays audible through the far band
   and fades over the final metre. The pack artefact-sense-mono supplies the recordings
-  and RMS envelopes. Only the sound options, collections, composite and SPL are copied here.
+  with their RMS envelopes and playback options. This edit copies the collections, composite and SPL.
 """
 import importlib.util
 import json
@@ -203,18 +203,14 @@ def make(live):
         vectors, bools = glimmer_edits(stock)
         edits['set_vector'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in vectors]
         edits['set_bool'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in bools]
-    # The sound options, collections and composite name the mono pack's recordings.
+    # The collections and composite name the mono pack's recordings.
     edits['copy'] += [
-        {'files': 'sounds/single/artefacts/default/artefact_appear_*.raw_options', 'from': 'sounds/single/artefacts/default/',
-         'to': 'sounds/single/artefacts/sense/'},
         {'files': 'sounds/collections/artefacts/default_appear/*', 'from': 'sounds/collections/artefacts/default_appear/',
          'to': 'sounds/collections/artefacts/sense_appear/'},
         {'files': STOCK_COMPOSITE, 'from': STOCK_COMPOSITE, 'to': SENSE_COMPOSITE},
         {'files': STOCK_SPL, 'from': STOCK_SPL, 'to': SENSE_SPL},
     ]
     edits['replace_string'] += [
-        {'files': 'sounds/single/artefacts/sense/*.raw_options', 'from': 'artefact_appear', 'to': 'artefact_sense'},
-    ] + [
         {'files': 'sounds/collections/artefacts/sense_appear/*', 'from': 'artefacts/default/' + sample,
          'to': 'artefacts/sense/' + sample} for sample in SAMPLES
     ] + [

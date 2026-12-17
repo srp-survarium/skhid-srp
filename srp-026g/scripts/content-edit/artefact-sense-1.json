@@ -4,13 +4,11 @@
   {"files": "particles/fx/artifacts/emergence_spring.particle", "from": "particles/fx/artifacts/emergence_spring.particle", "to": "particles/fx/artifacts/gifts_of_nature_spring.particle"},
   {"files": "particles/fx/artifacts/emergence_zhivokost_single.particle", "from": "particles/fx/artifacts/emergence_zhivokost_single.particle", "to": "particles/fx/artifacts/gifts_of_nature_zhivokost_single.particle"},
   {"files": "particles/fx/artifacts/emergence_onix.particle", "from": "particles/fx/artifacts/emergence_onix.particle", "to": "particles/fx/artifacts/gifts_of_nature_onix.particle"},
-  {"files": "sounds/single/artefacts/default/artefact_appear_*.raw_options", "from": "sounds/single/artefacts/default/", "to": "sounds/single/artefacts/sense/"},
   {"files": "sounds/collections/artefacts/default_appear/*", "from": "sounds/collections/artefacts/default_appear/", "to": "sounds/collections/artefacts/sense_appear/"},
   {"files": "sounds/composite/artefacts/artefact_appear_default.composite_sound", "from": "sounds/composite/artefacts/artefact_appear_default.composite_sound", "to": "sounds/composite/artefacts/artefact_appear_sense.composite_sound"},
   {"files": "sounds/spl/artefact_appear.spl", "from": "sounds/spl/artefact_appear.spl", "to": "sounds/spl/artefact_sense.spl"}
  ],
  "replace_string": [
-  {"files": "sounds/single/artefacts/sense/*.raw_options", "from": "artefact_appear", "to": "artefact_sense"},
   {"files": "sounds/collections/artefacts/sense_appear/*", "from": "artefacts/default/artefact_appear_01", "to": "artefacts/sense/artefact_appear_01"},
   {"files": "sounds/collections/artefacts/sense_appear/*", "from": "artefacts/default/artefact_appear_02", "to": "artefacts/sense/artefact_appear_02"},
   {"files": "sounds/collections/artefacts/sense_appear/*", "from": "artefacts/default/artefact_appear_distant_01", "to": "artefacts/sense/artefact_appear_distant_01"},
