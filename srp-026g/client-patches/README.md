@@ -286,6 +286,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
 | `rust/patches/src/config_key_crc.toml`, `config_key_crc_026g.asm`, `check_config_key_crc_026g.py` | Patch 358: binary_config_value::operator[] (0xF6B10) and value_exists (0xF6C00) start a key's CRC at 0xFFFFFFFF instead of reversing that constant bit by bit, about 3.8 million lookups on a map's load ("A config key's CRC seed without its reverse" below); the same hash, the same search; its check runs both functions in both exes (Unicorn; `tools/check config-key-crc`) |
 | `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
+| `rust/patches/src/render_repeats.toml`, `render_repeats_026g.asm`, `check_render_repeats_026g.py` | Patch 399: the sun cascades' cull by the nearer cascade (remove_if 0x176280 at 0x1753B6) asks its predicate once a run of surfaces of one model and transform, and the frame's clear of the surfaces' in-frustum byte (0x150460) writes a static model's bytes from its surface array without the virtual get_surfaces, the same lists and bytes (two `code` hooks); its check runs both in both exes with the game's predicate and models (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
 | `rust/patches/src/tank_place.toml`, `tank_place_026g.asm`, `check_tank_place_026g.py` | Patch 254: six quick places in all, the oxygen tank's among them (`../docs/notes/quick-slots.md`; the owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks"): inventory::setup_from_profile's count of the artefact containers (min(artefact slots, 13h - the first quick slot with no item)) is at most 12h - that slot with an oxygen tank in the back slot (its vtable 0xA1C874), so the tank and every container have a quick key; one `code` hook at the count's store (0x2FD29F, back at 0x2FD2A5); its check runs setup_from_profile's end in both exes for every first slot and count, the back empty, a backpack, a tank (needs Unicorn). srp fills five pockets at most beside a tank (`KitLayout`) |
 | `rust/patches/src/quick_keys.rs`, `src/quick_keys.toml`, `quick_keys_026g.asm`, `src/vostok/quick_keys.rs`, `../crates/quick-order` | Patch 256: any quick place on any quick key (`../docs/notes/quick-slots.md`, "Any place on any key"; the owner, 2026-11-29: "the idea is to move them all around somehow"): srp's options carry each kit's order (srp's block entry 9, `quick_order::Order`); the local game maps the six quick keys' bits to the walk ordinals of their places at the input builder's end (before patches 252, 206, 149, 78: the input stays the game's ordinals, nothing of the match changes) and draws hud cell n from the place on key n (quick_slots.activity before patch 77; a key without a place an empty cell, game_world_ui::clear_quick_slot 0x23A380; a `code` hook at 0x23B79B lets the loop pass the walk's end) |
@@ -8339,6 +8340,59 @@ Every caster goes to the same list as before.
 Rendering only: nothing a match computes. Checked with `check_shadow_caster_find_026g.py`
 (Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played; the kept
 byte's saving not measured.
+
+## The previous cascade's cull and the frame's clear, once a model (patch 399, unreleased)
+
+Two walks of the render thread asked the same question once for each surface of a model (#3623,
+measured at revision 87, 16 players):
+
+- **The previous cascade's cull** (0.31 ms a frame with all it calls, 0.18 ms at 5 players). For sun
+  cascades 1 to 3, with `r_csm_cull_in_previous_cascade` (0xA71A36, on), prepare_visibile_objects
+  (0x1750C0) leaves out each surface the nearer cascade holds whole: remove_if (0x176280) with
+  remove_model_if_fully_in_frustum_predicate (0x173FC0), which gets the surface's model box (its
+  virtual get_aabb), moves it by the surface's transform (aabb::modify, patch 235) and tests it and the
+  box moved along the sun against the nearer cascade's frustum (cuboid::test_inexact, patch 220).
+  Of the surface it reads only the model (+3Ch) and the transform (+50h); a model's surfaces share both
+  and the cull lists them one after another.
+- **The frame's clear of the in-frustum byte** (0.13 to 0.155 ms a frame, with the scene's size).
+  Before the visibility stage renderer::render (0x13D31B) clears the byte +62h, which frustum_culling
+  sets on the surfaces it selects and the texture streaming reads, on every surface of every model in
+  the scene that the camera may draw (mask bit 1): 0x150460 asks each model through the virtual
+  get_surfaces (all LODs, mask 1) into a buffer, a push_back each.
+
+Patch 399 (`render_repeats_026g.asm`, two `code` hooks):
+
+- `shadow_direct.previous_cascade_cull` (0x1753B6, prepare's `call 0x176280`): the same walk, each
+  surface in order and the kept ones written forward as remove_copy_if writes them, but a surface
+  whose model and transform are the last asked surface's takes that answer, and a yes counts in the
+  render statistics (`[[226048Ch]+38E8h]`) as the predicate's own does. The answer lives for one walk,
+  on the walk's stack. Nothing can change it there: the predicate (the sun, the nearer cascade's
+  frustum) is the walk's; prepare runs inside the render thread's frame, after the scene's commands,
+  so no model moves and none is made or freed (every model in the list is held by the scene, which
+  lets one go only by a command); with `r_async_shadow_culling` the cascades' walks run on the task
+  pool at once, each with its own.
+- `scene.clear_in_frustum` (0x1504FC, the clear's virtual call): a model whose get_surfaces is
+  static_render_model_instance's (0x16F390), which with all LODs lists its surface array (+298h, the
+  count the byte +294h, 64h bytes each) in order, the surfaces whose mask has bit 1, gets its bytes
+  written straight from that array: the same bytes in the same order. Any other kind is asked as
+  before. Only static models (the issue's option (a)); clearing just the surfaces frustum_culling set
+  is not done: a model freed between that cull and the next frame's clear would have a byte of freed
+  memory written.
+
+Not done: select_lod (0x16EEC0, 0.05 to 0.08 ms a frame) runs again for a model in each
+select_models call of a frame (the camera's two and each cascade's). Its answer depends on the
+camera's matrix and eye, the model's transform and two values the game thread writes at any moment
+(patch 40's field-of-view factor, which follows the aim, and the Distance detail setting), and with
+`r_async_shadow_culling` it is asked on several threads at once: an exact memo needs all of that in
+its key and a table the task threads share, not an easy change.
+
+Rendering only, the same lists and bytes: no `simulation_changes.tsv` row. `check_render_repeats_026g.py`
+(Unicorn, both exes; `tools/check render-repeats`): the cull over 65 lists of 0 to 4096 surfaces of
+static, skeleton and user models (the new end, every word of the list, the yes count, the registers;
+the original asked the predicate 23943 times, the build 4455, on made-up runs), the clear over 26
+scenes (every byte of the models and surfaces, the statics; 1683 calls of the static get_surfaces in the
+original, none in the build). Not measured in the game: how many surfaces a run holds in a real
+cascade, and so the frame time saved.
 
 ## The armour rolls of movement (patch 228, unreleased)
 

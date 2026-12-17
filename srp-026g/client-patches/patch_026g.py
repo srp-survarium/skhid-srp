@@ -3475,6 +3475,12 @@ INSTALLS[0x3453F0] = (ENTRY, "ogg_page_checksum_set: eight bytes at a time, same
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
+# Patch 399 (the Rust patch render_repeats's code hooks, render_repeats_026g.asm)
+INSTALLS[0x1753B6] = (CALLEE, "prepare_visibile_objects' remove_if of the surfaces the nearer cascade holds whole: "
+                              "previous_cascade_remove_if, the predicate asked once a run of one model and "
+                              "transform", None, None)
+INSTALLS[0x1504FC] = (JUMP, "the frame's clear of the surfaces' in-frustum byte: scene_clear_static_in_frustum, a "
+                            "static model's from its surface array, then the loop's step at 0x15053D", None, None)
 # Patch 356 (the Rust patch static_mesh_uv's code hook, static_mesh_uv_026g.asm)
 INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: static_mesh_uv, two vertices at a time, "
                             "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
