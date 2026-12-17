@@ -33,13 +33,14 @@ order = 0
 site = "compress_mip.readback"
 handler = "on_readback"
 
-# each resources dispatch: the bakes the GPU has done finished, the
+# each resources dispatch: the bakes the GPU has done finished, the held
+# bakes whose turn has come started, the starts' work submitted, the
 # postponed queries made again
 [[hook]]
 site = "resources.dispatched"
 handler = "on_dispatched"
 
-# engine_world::tick: a new frame, a new budget for finishing bakes
+# engine_world::tick: a new frame, new budgets for starting and finishing bakes
 [[hook]]
 site = "engine.tick"
 handler = "on_frame"
@@ -55,3 +56,33 @@ site = "save.freed"
 handler = "on_save_freed"
 # before patch 70's (bake_cache.toml, order 1)
 order = 0
+
+# on_textures_loaded before its draw: a bake starts now or waits its turn
+[[hook]]
+site = "bake.draw"
+handler = "on_draw"
+
+# on_textures_loaded's prologue done: a held bake's start, back to its draw
+[[hook]]
+site = "bake.redraw"
+handler = "on_redraw"
+
+# the Flushes of a bake's start: on_textures_loaded's before its draw and
+# render_bake's after it (left to the dispatch's end for a start in the
+# frame's budget), make_mips' and compress_mip's per level (skipped in
+# patch 121's compress)
+[[hook]]
+site = "bake.draw_flush"
+handler = "on_draw_flush"
+
+[[hook]]
+site = "render_bake.flush"
+handler = "on_render_flush"
+
+[[hook]]
+site = "make_mips.flush"
+handler = "on_mips_flush"
+
+[[hook]]
+site = "compress_mip.flush"
+handler = "on_level_flush"

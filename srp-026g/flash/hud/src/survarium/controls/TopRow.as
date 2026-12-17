@@ -9,6 +9,13 @@ package survarium.controls
    // content (ResearchCountdownLayout, contentBottom).
    public class TopRow extends Sprite
    {
+      // The x centreIndicator last gave the indicator and what it read back then (NaN none yet):
+      // the same x on an indicator nothing else moved since is not written again (#3629). The
+      // layout moves it too (a mode without the row centres it), so it is read back.
+      private static var _centredTo:Number = NaN;
+
+      private static var _centredAt:Number = NaN;
+
       public function TopRow()
       {
          super();
@@ -24,14 +31,28 @@ package survarium.controls
          }
          centreIndicator(indicator,centre);
          var anchor:Point = parent.globalToLocal(indicator.localToGlobal(new Point(centre,top)));
-         x = Math.round(anchor.x);
-         y = Math.round(anchor.y);
+         // whole pixels, read back as written
+         if(x != Math.round(anchor.x))
+         {
+            x = Math.round(anchor.x);
+         }
+         if(y != Math.round(anchor.y))
+         {
+            y = Math.round(anchor.y);
+         }
       }
 
       public static function centreIndicator(indicator:DisplayObject, centre:Number) : void
       {
          var middle:Point = indicator.parent.globalToLocal(new Point(indicator.stage.stageWidth / 2,0));
-         indicator.x = middle.x - centre * indicator.scaleX;
+         var to:Number = middle.x - centre * indicator.scaleX;
+         if(to == _centredTo && indicator.x == _centredAt)
+         {
+            return;
+         }
+         indicator.x = to;
+         _centredTo = to;
+         _centredAt = indicator.x;
       }
 
       // The bottom of what shows, in the row's own space (DisplayObject.getBounds counts hidden

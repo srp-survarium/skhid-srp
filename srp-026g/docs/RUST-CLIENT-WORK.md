@@ -3,6 +3,34 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Faction Wars on main after revision 100
+
+Merged main `6ad6f8d32c` into `feat/faction-wars-sets`. #4101 took ids
+719–723 for five more Blackout maps, so the unreleased Faction Wars rows of
+`ids.tsv` and `faction-wars-maps-1.json` were made again by
+`make.py --faction-wars` from the live dictionary and Blackout configs
+(base 96 with patches 97–100): 44 maps, ids 724–767.
+
+**Built, not played.** `tools/test-build 101 --shared --slow` made the exe,
+the debug server and the quick content (patch 101, server data SHA-256
+`3211e5d4172361c77610f4778d4d055bc4c2149544de11b16a3f79c1f64e997b`).
+The local server started on it, offered 144 of 144 bot choices and served
+`/wiki/faction-wars` with 8, 5 and 6 draws (32, 20 and 24 kit cards) for
+levels 1, 2 and 3, the same pairings as on 12-16. No check or test run, no
+client started, no match played, not released.
+
+The content build needed the two fixes of `fix/compare-streams-files`
+(merged here): `srp-game-data compare` held every made file in memory, and
+configs that drop rows retire counted as match changes.
+
+The same day, on the owner's reading of the wiki page, the draw became
+[six matchups a level](notes/faction-wars.md#the-draw): every two factions
+meet, one pair of uniforms a faction and level, no exoskeletons, three
+medkits, a Support container, the owner's guns for a matchup as rows of
+`rooms.tsv`, and the faction named on Tab. Built again (quick content and
+server) and served by the local wiki; the draw module's four tests passed
+on the built data. Still no match played.
+
 ## 2026-12-16 — Artefact power and restoration in the HUD
 
 The client sends [power from wear](notes/artefacts.md#pilgrim-set) and a
@@ -31,6 +59,28 @@ launcher timed out before opening a client. No combined build, playtest
 or release. The release-data checks cover the 18 lobby choices, shared
 file availability and map differences. Verify both ports in play, including
 rain, battery pickup and the return to each base.
+
+## 2026-12-16 — Faction Wars kits, bots and wiki
+
+Local branch `feat/faction-wars-sets` on `88664ca051`. [Mode 21](notes/faction-wars.md)
+issues Attack and Support profiles to players and bots. Each role matches
+the opposing primary by category and original grade. The wiki renders
+the same profiles before personal skills.
+
+Built the combined local quick patch and server data. Database SHA-256
+`1d5f0c6976fa689aa2e99e5c09939d20286b3864a67c9933dfefacc911e92bcf`.
+The mounted-data draw and ballot checks passed. The scoped match and lobby
+runs passed 8 and 41 tests respectively, with three lobby tests ignored.
+The native Blackout check passed before the role labels. Both UI harnesses
+passed with the labels. The web check reported unused translations for
+Attack and Support. Changed both calls to literal translation keys and
+built the server. No rerun after the owner asked to skip further tests.
+
+The local server offered 120 of 120 bot choices. Its wiki returned 32,
+20 and 24 kit cards for levels 1, 2 and 3. Started one client. No completed
+match verified and no deployment of this mode. Before combining with
+#4101 regenerate the map edits and IDs. That change uses 719–723 for
+five additional Blackout maps.
 
 ## 2026-12-16 — Chemical Plant v0.11
 
@@ -62,6 +112,37 @@ An isolated server accepted all 24 Chemical Plant choices and offered
 the nine bot choices with just the two day files and their prebuilds.
 The ten changed files passed SHA-256 verification in private staging.
 No native bot match, release or change to the running game server.
+
+## 2026-12-16 — Protective device: Faction Wars
+
+Implemented on `feat/faction-wars` over `4b4dfa53e2`.
+[Mode 21](notes/faction-wars.md) keeps Blackout's rules and supplies three
+class- and level-matched kits per faction. The draw stays with the match.
+The countdown and kit tabs name the player's faction. Match and replay
+options select the stricter marker policy with tag 2, value 2. Saved
+worlds and simulation are unchanged.
+
+`cargo:survarium` passed with 631 library tests and 18 ignored.
+The separate `all_live_pairings` test passed on revision 98 server data
+SHA-256 `25f0e52e617aa7a4bb0c9f855781602e9f1d8c739cf6644812f3fef5a9d67a51`.
+It checked both directions of 12 low, 3 middle and 5 high uniform pairings.
+A matched pistol kit fills a missing third slot for the low-band Army
+and Fringe draw. The live test checks that AKM and SKS appear opposite
+each other. [Kit tables](notes/faction-wars-kits.md) record the draw.
+That data predates the new maps. The test archive exercised 24 map variants.
+The full match test run was stopped for thread load. A two-thread run of
+the registry unit and bot objective modules passed all 19 tests, including
+the late-join group. The 185 validator tests, `cargo:web-server`,
+`content-edit`, `patches-crate`, `blackout-native` and `blackout-ui` passed.
+The `ffa-ui` check passed after shortening the mode name on grid cards.
+Ruffle checked the selected card at 1280×720 and 1920×1080 across all
+12 languages.
+
+The session test run still lacks modification 1374. Three lobby preset
+tests expect level 5. The localization audit flags the existing
+`st_srp_form_` prefix in InventoryList. Strict Clippy reports existing
+findings in hit_report, rewards tests, the room list and bots.
+No combined content build, playtest, deployment or release.
 
 ## 2026-12-16 — AK-74 stock and attachment scrolling
 

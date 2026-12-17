@@ -1,0 +1,12 @@
+# Patch 410: the pixel program's textures sent in runs of slots, without the
+# memset, the same views bound (texture_apply_026g.asm). Only the decisions:
+# the site and the code.
+name = "texture_apply"
+patch = 410
+
+# vostok::render::textures_handler<1>::apply 0x3D5C90, whole
+[[hook]]
+site = "ps_textures.apply"
+source = "texture_apply_026g.asm"
+symbol = "texture_apply"
+limit = 192

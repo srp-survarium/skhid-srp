@@ -7,6 +7,7 @@ use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::loadouts::BotRole;
 use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::loadouts::RusherKits;
+use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::super::control::Driver;
 use super::super::encode::Encoder;
@@ -126,6 +127,7 @@ impl Bot {
             return;
         }
         self.gear.kits = kits;
+        self.gear.reserves = bot_state::Reserves::PerKit;
         self.gear.kit_rates = self.role.map_or_else(Vec::new, |role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
             // The kits `kits_of` kept (those with arms), in its order.
@@ -143,12 +145,39 @@ impl Bot {
             let fall = survarium::v026g::skills::modifier_index("fall_damage").expect("a modifier of the 68");
             (1.0 + modifiers[fall]).max(0.0)
         });
-        self.gear.kit = 0;
-        self.gear.kit_chosen = 0;
         // The traps its kit carries (none in the old pockets): the habit is told at the spawn.
         self.features.traps.habit = traps::Habit::of_kit(self.role.and_then(|role| {
             survarium::v026g::loadouts::bot_trap(survarium::v026g::loadouts::bot_kit(equipment, role))
         }));
+        self.start_armed();
+    }
+
+    /// Equip the exact two kits the server issued. The bot's role still
+    /// determines its personality, independently of the team's uniforms.
+    pub(super) fn arm_faction(&mut self, profile: &MatchProfile) -> Option<()> {
+        let [combat, anomaly] = profile.kits.as_slice() else { return None };
+        let items = &profile.items;
+        let arms = [guns::Arms::issued(items, combat)?, guns::Arms::issued(items, anomaly)?];
+        self.gear.kits = arms.into_iter().map(|kit| (kit, kit.reserve)).collect();
+        let ammo = |kit: &survarium::v026g::match_msgs::static_info::MatchKit| {
+            [8, 9].map(|slot| kit.slots[slot].map(|(index, _)| index))
+        };
+        self.gear.reserves = if ammo(combat) == ammo(anomaly) {
+            bot_state::Reserves::Shared
+        } else {
+            bot_state::Reserves::PerKit
+        };
+        self.gear.kit_rates = profile.kits.iter().map(|kit| stamina::Rates::issued(items, kit)).collect();
+        let fall = survarium::v026g::skills::modifier_index("fall_damage").expect("a modifier of the 68");
+        self.hits.fall_scale = Some((1.0 + combat.modifiers[fall]).max(0.0));
+        self.features.traps.habit = traps::Habit::issued(profile)?;
+        self.start_armed();
+        Some(())
+    }
+
+    fn start_armed(&mut self) {
+        self.gear.kit = 0;
+        self.gear.kit_chosen = 0;
         let (arms, reserve) = self.gear.kits[0];
         self.gear.life_carried = reserve.min(arms.primary.1);
         self.features.weapon_mods.0.add(&self.reflex.mod_counts());
@@ -168,6 +197,7 @@ impl Bot {
             return false;
         };
         self.gear.kit = kit;
+        self.features.traps.habit.wear(kit);
         self.gear.life_carried = left.min(arms.primary.1);
         self.reflex.rearm(arms, self.gear.life_carried);
         self.gear.worn_kit_moves += 1;
@@ -241,7 +271,7 @@ impl Bot {
         let Some(&(_, left)) = self.gear.kits.get(i) else {
             return 0;
         };
-        if i == self.gear.kit {
+        if i == self.gear.kit || self.gear.reserves == bot_state::Reserves::Shared {
             left.saturating_sub(self.gear.life_carried.saturating_sub(self.reflex.left()))
         } else {
             left

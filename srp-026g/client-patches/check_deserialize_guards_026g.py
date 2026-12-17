@@ -10,7 +10,7 @@ an anomaly/artefact vector or call a null FSM state.
 import argparse
 import re
 import struct
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import *
 import patch_026g as base
 from check_world_check_026g import Run, WORLD, STACK, STUBS, FRAME
@@ -67,7 +67,7 @@ LAYOUTS = {0x24B700: (0x13C, 5), 0x24B760: (0x144, 5), 0x24B7C0: (0x144, 9), 0x2
            0x24B880: (0x140, 4), 0x24B8C0: (0x138, 5), 0x24B920: (0x144, 4)}
 # A page of its own: the state's table ends at its end, so a read past the
 # handles faults.
-EDGE = 0x45000000
+EDGE = 0x46000000
 # Every other reader of the throw state's set: the pull substate's load of
 # it for pull_pin (stopping at pull_pin's entry, or at the store of its
 # result), pull_pin itself to its first reference (0x30A1DA, after
@@ -113,7 +113,7 @@ class GuardRun(Run):
         self.matched = None
         for at in set(MATCHED.values()) | {WAIT_RETURN}:
             self.emu.hook_add(UC_HOOK_CODE, self.wait_stop, begin=at, end=at)
-        self.emu.mem_map(EDGE, 0x1000, UC_PROT_ALL)
+        self.map(EDGE, 0x1000, "check_deserialize_guards' EDGE")
 
     def wait_stop(self, emu, address, size, _):
         """A callback's match (when that is the one awaited) or its return."""

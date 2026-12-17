@@ -663,6 +663,14 @@ impl Core {
     pub fn stats(&self) -> Stats {
         self.stats
     }
+    /// Whether a speaker's utterance waits for its frames (its jitter buffer
+    /// filling, at its start or after an underrun): the next datagram may
+    /// make it play.
+    pub fn waiting(&self) -> bool {
+        self.speakers.iter().any(|s| {
+            matches!(&s.state, State::Open(u) if matches!(u.phase, Phase::Buffering | Phase::Rebuffering))
+        })
+    }
     pub fn reset(&mut self) {
         for s in &mut self.speakers {
             s.state = State::Closed(None);

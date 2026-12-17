@@ -8,6 +8,9 @@ The baseline is `3dcc065f2`, after revision 76. It includes the earlier animatio
 | --- | --- | --- |
 | Evaluate a bone's nine animation channels | 288 → 219 median TSC ticks | Native i386 evaluator on 59 cooked clips and 45 sample times. An ordered two-knot channel with current interval zero goes straight to the stock cubic. In a separate sample of three replays, 171 of 233 mapped domain-search samples were in two-knot channels. |
 | Traverse a quantized triangle mesh | 79.82M → 50.89M median TSC ticks per batch | Whole i386 walker over 24 game mesh assets with generated trees and 3,072 constructed casts, eight passes per batch. Patch 262 expands the two XYZ corners with SSE2. All batches produced the same 75,368 callbacks and order hash. |
+| Sweep a controller's shape against one mesh triangle (processTriangle with its time of impact) | 12,264 → 10,959 median TSC ticks | Native i386, the built exe's image at its own addresses, its call at 0xB876D toggled; 9,600 controller-like sweeps from 300 random floor points of each stock map 01 to 08 against the 68,039 walker-mesh triangles their boxes meet (78 % under an identity basis), 12 batches a build on a reserved core of a Ryzen 9 5900X; the same 9,424 hits. Patch 403 skips calculateVelocity, the triangle's angular motion disc and integrateTransform's rotation when all four bases are the identity's. |
+| The same, with patch 404 too | 12,812 → 9,774 median TSC ticks; closest-point queries 83,878 → 70,856 | The same harness and sweeps in another session (each session's own original baseline). Patch 404 stops a triangle's conservative advancement once lambda is past the callback's hitFraction or its result callback's closest fraction, and makes no query at all when neither allows a hit at 0; the query count is Unicorn's on the same sweeps. The same 9,424 hits. |
+| Activate a held weapon at a world load (set_weapon_locators and the unsubscribe's compact_callbacks, patch 408) | 29,421 → 1,954 instructions a set_weapon_locators call; 4,507 → 1,557 a compaction of 9 channels and 12 subscriptions | Unicorn instruction counts, the built exe's own functions against the patch's on the same inputs: the 465 skinned weapon models of a content build (36 to 143 locators), and a player's channels at weapon::activate's unsubscribe (4 to 12 channels: 1,745 → 607 to 6,685 → 2,375). Every `rep movsd` iteration counts. The same records and buffer bytes on 1,500 made-up models and 400 channel sets. Frame time unmeasured. |
 | Post a living player's bones to the renderer | 804 → 391 median TSC ticks for a stock rig, 1,681 → 818 for an extended rig | Native hook with renderer submission stubbed, 500,000 calls per trial. Checking the rig before copying avoids reading the stock rig's 4,416-byte palette. The extended rig copies directly into the outgoing palette. The living player also skips the corpse-state lock. |
 | Parse one world frame | 4.399 → 2.255 µs on x86-64, 6.256 → 3.466 µs on i686 | CPU time over 501 captured worlds, 100 passes per trial, with alternating builds. The animation reader advances past fixed-width fields together and examines just the float exponent while consuming the full value. On 259,233 original and mutated inputs both parsers returned identical slot and section extents or identical refusals. |
 | Answer a bot's obstruction query | 322 → 132 ms on School, 418 → 150 ms on London, 197 → 100 ms on Mamayev Kurgan | Medians for 40,000 generated floor-to-floor rays per geometry. Shot clearance, cover and battery use stop at the first blocking triangle. All 120,000 Boolean answers matched. |
@@ -260,6 +263,33 @@ each traversing 1,024 synthetic boxes 512 times at camera scale 1. Every
 pair improved and all final factors matched. Frame time also depends on
 how many surfaces need an update.
 
+## Screen factors spread over five frames (#3674, patch 398)
+
+The 11-30 experiment above replaced only the loop's division by five: the
+loop's own cost. This change is about which frame the refreshes land on.
+`scene::calculate_screen_factors` (0x150270) refreshes a model's factors one
+frame in five by a byte of the model (`+25Ch`, 0 from the constructor at
+0x159287; no other code reads or writes it). Models that come into the scene
+on the same frame share a phase, so the level's models refresh together. In
+the rev87 MangoHud logs at 5 and 16 players one frame in five was about
+0.9 ms longer, and the frame-time autocorrelation peaked at lags 5 and 10
+only (#3674).
+
+The serial loop now treats the byte as a countdown. 0 means a new model: it
+is refreshed at once, as before, and takes a phase from its place in the
+list (5, 4, 3, 2, 1). A model at 1 is refreshed and goes back to 5; 2 to 5
+count down. A model is refreshed on its first frame, again within five
+frames, then every fifth frame; a level's models are spread over the five
+frames. The original also refreshed twice in a row when the byte wrapped at
+256; the new loop does not. The task path behind
+`r_screen_factors_calculation_with_tasks` (off by default) is unchanged.
+`check_screen_factor_phases_026g.py` runs the function in Unicorn for 300
+frames over a list of about 200 models that grows at its end and shrinks in
+the middle. With the original, one frame in five refreshes 203 models and
+the other four refresh 0 to 7. With the build, every frame refreshes a fifth
+of the list to within 1.4 models, plus the models new on that frame. No
+frame-time run with the change.
+
 ## Hardware counters in the 16-player replay (#3708, 2026-12-13)
 
 Investigate the render thread first in this scene. In the first 45-second
@@ -351,3 +381,123 @@ part of the match. The copy has variable length. Multiplying the reserved
 buffer size by the number of players would overstate the actual bytes
 copied. Neither the size logger nor query recording was enabled for the
 hardware counter runs.
+
+## The resources thread woken for what it is to create (patch 402, #3719)
+
+The resources thread and the cooker sleep on an event between their turns, up to 300 ms
+(engine_world::resources_thread 0x1BD10 waits what is left of 300 ms at 0x1BE2A,
+engine_world::cooker_thread 0x1BE60 300 ms at 0x1BEA0). #3719 read the lobby's measurement
+(patch 300, `lobby-dress.md`) as "a queued query does not wake them". The exe says otherwise,
+with one exception (read 2026-12-17 against the 0.10b sources, `resources_manager*.cpp`):
+
+- Every other hand-off of the resources manager to these threads sets the event:
+  query_resources_impl after it pushed new queries (0x102275), push_to_translate_query
+  (0x1025F0), on_query_finished (0xF8910), on_created_resource (0x103140), the decompressed
+  files (0x1032F0), the files to save, the fs tasks, and the allocation and delete lists
+  through wakeup_thread_by_id_if_needed (0xF84D0). The cooker's own lists (the files to
+  decompress 0xF0C0C, the cooker's branch of add_resource_to_create 0x1030FD) always wake it.
+- add_resource_to_create (0x1030C0), which every query whose data is ready goes through
+  (send_to_create_resource 0x108E60), puts a query whose cook creates on another thread than
+  the cooker on that thread's thread_local_data `to_create_resource` (+60h) and wakes no one
+  (0x103118). The resources thread is the creation thread of textures, binary configs,
+  skeletons and collision (their cooks in the 0.10b sources). It sends many of them to create
+  from its own turn after it has dispatched that list (resources_thread_tick 0xF93E0:
+  dispatch_callbacks at 0xF9708, then the allocation lists 0xF9713 and
+  dispatch_decompressed_resources 0xF9750), or another thread does. Each waited for the
+  thread's next turn, up to 300 ms, before its creation began. A compressed file goes
+  read, decompressed by the cooker (which wakes the resources thread), dispatched, then this
+  wait; a join chains several such files (the kit's configs, the models' textures).
+
+Patch 402 (`cook_wake_026g.asm`, at 0x103125): the push, then that thread woken by the engine's
+own wakeup_thread_by_id_if_needed (the resources thread's event; nothing for the main thread or
+another, which dispatches its lists every frame). The cooker's branch is the game's.
+
+- An idle match sends nothing to create, so nothing more is woken: the resources thread turns
+  every 300 ms as before, its turn doing the same fixed work. While resources are made it turns
+  once more after each send (an event set while it is busy ends its next wait at once; several
+  sets before that wait are one). No retry loop goes through add_resource_to_create: a query is
+  sent to create once (a requery, and the out-of-memory requery, go through push_new_query,
+  unchanged).
+- The cooker needs nothing: what is queued for it wakes it.
+- The main thread: what the resources thread creates now ends as its data comes in instead of
+  together at the next turn, so the queries' callbacks reach the main thread's dispatch (three a
+  frame) spread over frames rather than in one. The model cooks and bakes after them keep their
+  own budgets (patches 121, 277). Not measured.
+- Patch 300's lobby hurry (both threads' waits 2 ms while the lobby's character is cooked) came
+  before this was found, and is kept. The waits it removed match this one; with patch 402 it may
+  no longer be needed: `SKHID_LOBBY_TIMING=on`'s click-to-shown times with and without it would
+  tell (626 and 643 ms with it, 1592 and 1362 ms before).
+
+Check: `tools/check cook-wake` (Unicorn, the original's and the patched add_resource_to_create
+for a cook of the resources thread, of another thread and of the cooker: the same lists, the
+resources thread's event set after the push for its own). The join latency (#3719 asks for the
+time from `Prepare` to the INSTALLED ack in a match with joins) is not measured.
+
+## The emission pass's surface test (patch 385), 2026-12-17
+
+`stage_forward::render_opaque_models` (0x1AB5A0) walks every opaque surface of the frame
+(scene view +84ACh, filled by `renderer::fill_opaque_models` 0x13BED0 from the camera list),
+not only those that emit: it tests the emission after its material lookup. Patch 385 (revision
+95) runs it twice a frame and decided at the top of its loop which pass draws each surface with
+a Rust lohook, so every opaque surface entered Rust twice a frame, each entry with pushfd,
+pushad, fxsave and their restores. The test is now NASM (`first_person_emission_026g.asm`,
+two byte tests and the pass byte, every register kept).
+
+Unicorn, a made-up list of 1000 surfaces (12 first-person), each stubbed call counted as one
+instruction (`check_first_person_emission_026g.py` with main's build as the second exe):
+
+| Instructions an entry | World's pass | First person's pass |
+| --- | ---: | ---: |
+| Original (one call, no patch 385) | 22.3 | - |
+| Rust lohook (revision 95 to 100) | 73.1 (52.1 in the arena, with an fxsave and an fxrstor) | 60.2 (55.0) |
+| NASM | 36.0 (15.0 in the arena) | 18.3 (13.0) |
+
+Both builds draw the same surfaces with the same calls in the same order, with the same
+registers and flags at every exit of the loop and the same memory after. The list's size in a
+frame was not counted; the per-surface entries of patches 44 and 213 measured in the 16-player
+replay (#3613, #3678) put it at several hundred to about 1500. No frame time was measured.
+
+## The lohook entry's machine save, 2026-12-17
+
+Every Rust lohook (794 sites) and the 13 entries our own code calls saved the floating-point machine with `fxsave` and loaded it back with `fxrstor`, 512
+bytes each way, and left through a `ret` to an address it had stored, which the processor's
+return prediction misses. Two search lanes of 2026-12-17 measured the entry at 77 ns around an
+empty handler, 59 of them `fxsave` and `fxrstor` (`private/perf-search-20261217/`). The entry now
+keeps the floating-point state a handler can change, exactly (`rust_patches.md`, "What a lohook
+entry keeps"), by one save and one restore routine all entries call, and leaves every Flow by a
+direct jump. 790 sites have the light save; 4 keep the full one: `gun.melee_falloff_user`, where
+an x87 value is live (its `fld1` before the site; `battery_hit.toml` says so too), and three whose
+way on calls `memcpy` or `memmove`, whose jump tables the walk does not read.
+
+Native i686, Ryzen 9 5900X pinned (`~/.cache/skhid-heavy/run --measure`), the entries as
+`hooks_026g.py` generates them before and after around a stub handler, a 5-byte span, medians of
+15 trials of 2 million entries, TSC ticks an entry (3.7 GHz):
+
+| Entry | Before | After |
+| --- | ---: | ---: |
+| An empty handler, Continue (the x87 stack empty) | 288 | 60 |
+| An empty handler, Skip | 286 | 59 |
+| The handler stores an x87 value (`fld1`, `fstp`) | 287 | 60 |
+| The handler changes the x87 status word (`fnclex`): `fldenv` back | 326 | 181 |
+| An x87 value live at the site (the full save) | 286 | 271 |
+| A site `x87_room` cannot clear (the full save) | - | 256 |
+| No hook (the span alone) | 6 | 6 |
+
+So 78 ns an entry before, 16 after (an earlier run of the same: 299 and 62 ticks). Sources and
+results: `private/perf-search-20261217/hook-entry/` in the main checkout (`entry_cases.py`).
+
+What the light save costs beyond saving nothing (the same bench, shared routines): the x87
+status word kept exactly (its `fnstsw` at the exit and the compare) 9 ticks, MXCSR loaded back
+whole 7, the TOP test that picks the save 8. The routines' call and return cost under a tick
+against the same instructions inline (77.8 against 76.6 ticks in an earlier form), and the
+inline copy would have cost some 120 bytes a site.
+
+Bytes: a plain entry is 76 bytes and its span (86 before), one with an exit 94 (96), an
+`entry` 54 (67); the routines 191 bytes once. `patches.code` is 5,888 bytes smaller: the arena
+has 23,332 bytes left where main (69e13a123e) has 15,140.
+
+How often: the lane's count from the code, about 2,400 full-save entries a frame in a full live
+match at 100 fps (within a factor of two; not counted in a game), makes about 0.15 ms a frame
+on this processor, on the logic and render threads both. Not measured in a game: the
+Performance readout's logic- and render-thread times in the same replay, the build before
+against this one.

@@ -55,6 +55,7 @@ package
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.CatchBatteryRow;
    import survarium.modes.CatchBatteryState;
+   import survarium.modes.FactionSide;
    import survarium.modes.FfaProgress;
    import survarium.modes.FrozenPlaces;
    import survarium.modes.RevealedPlaces;
@@ -488,6 +489,8 @@ package
          this.pregameInfo.premiumMembers.parent.removeChild(this.pregameInfo.premiumMembers);
          this._modeNotice = new ModeNotice(this.pregameInfo.contextText);
          addChild(this._modeNotice);
+         this._factionSide = new FactionSide(this.pregameInfo.contextText);
+         addChild(this._factionSide);
          damageDebug = new SrvDebugDamage();
          addChild(this.damageDebug);
          this.damageDebug.visible = false;
@@ -691,6 +694,8 @@ package
       private var _keptLayer:KeptLayer;
 
       private var _forcedView:ForcedView;
+      // Faction Wars: our faction, named on Tab.
+      private var _factionSide:FactionSide;
 
       // A key's hold charging, on its quick slot or round the crosshair (srp_hold_charge).
       private var _slotCharge:HoldCharge;
@@ -788,17 +793,29 @@ package
          this._modeNotice.tell(shown);
       }
 
-      public function force_interface_hidden(forced:Boolean) : void
+      public function force_interface_hidden(forced:Boolean, factionWars:Boolean = false) : void
       {
          this._forcedView.forced = forced;
          this.showScores();
          this.setInterfaceHidden(forced);
+         this.minimap.factionWars = this.tabMinimap.factionWars = factionWars;
+         this._modeNotice.cancel(factionWars ? "blackout" : "faction_wars");
          if(forced)
-            this._modeNotice.begin("blackout");
+            this._modeNotice.begin(factionWars ? "faction_wars" : "blackout");
          else
             this._modeNotice.cancel("blackout");
          this.followModeNotice();
          this.set_pregame(this._pregameText);
+         if(!factionWars)
+            this.showFactionSide(false);
+      }
+
+      // Under the timer, and under the mode's notice while that shows.
+      private function showFactionSide(tab:Boolean) : void
+      {
+         var side:String = tab && this.minimap.factionWars ? this._profilePanel.profileSelector.faction : null;
+         var top:Number = this._modeNotice.shown ? Math.max(this.underTimer(),this.modeNoticeFloor()) : this.underTimer();
+         this._factionSide.show(LocalizationData.getName("st_srp_hud_faction_wars_side"),side,this.stageWidth,top);
       }
 
       public function interface_forced() : Boolean
@@ -818,12 +835,12 @@ package
       {
          if(this._profilePanel.visible)
          {
-            return [this.matchTime(),this.chat,this.voiceSpeakers,this.player_list,this._profilePanel];
+            return [this.matchTime(),this._factionSide,this.chat,this.voiceSpeakers,this.player_list,this._profilePanel];
          }
          // Ammo and the body doll share a size-dependent, bottom-right layout.
          // Keep their owner intact: removing either child changes its bounds
          // and a reflow can push the other child beyond the viewport.
-         return [this.playerInfo,this.quick_slots,this.matchTime(),this.chat,this.voiceSpeakers,this.player_list];
+         return [this.playerInfo,this.quick_slots,this.matchTime(),this._factionSide,this.chat,this.voiceSpeakers,this.player_list];
       }
 
       private function keptWhileTyping() : Array
@@ -910,6 +927,8 @@ package
             }
          }
          this._profilePanel.profileSelector.setupProfiles(value);
+         if(this.minimap.factionWars)
+            this.set_pregame(this._pregameText);
       }
       
       public function fill_player_profile_items(value:Object) : void
@@ -1663,6 +1682,7 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
+         this.showFactionSide(bool);
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }
@@ -1721,8 +1741,15 @@ package
       public function set_pregame(value:String) : void
       {
          this._pregameText = value;
-         ModeIntroText.pregame(this.pregameInfo.contextText,
-            null,value);
+         // Announce our own faction with the countdown, including after
+         // the introductory matches. No label follows a player in the world.
+         var side:String = this.minimap && this.minimap.factionWars ? this._profilePanel.profileSelector.faction : null;
+         if(side && value)
+         {
+            this.pregameInfo.contextText.multiline = true;
+            value = side + "\n" + value;
+         }
+         ModeIntroText.pregame(this.pregameInfo.contextText,null,value);
          if(this.pregameInfo.contextText.width > 400)
          {
             this.pregameInfo.contextText.x = 0;

@@ -990,6 +990,8 @@ Protective device: chargers	Ochranné zařízení: nabíječky
 Team Deathmatch	Týmový deathmatch
 Research	Výzkum
 Protective device: blackout	Ochranné zařízení: výpadek
+Protective device: Faction Wars	Ochranné zařízení: Války frakcí
+Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.	Každý tým dostane vybavení jedné frakce. Spoluhráče poznáte podle uniforem. Značky spoluhráčů jsou skryté.
 Free for all	Každý proti každému
 Freeze Tag	Zmrazování
 Artifact Hunt	Lov na artefakt
@@ -1323,3 +1325,8 @@ Shot heard at all up to ({level})	Výstřel vůbec slyšet do ({level})
 dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, s úsťovým zařízením {bare}
 {name} (artefact)	{name} (artefakt)
+Faction Wars	Války frakcí
+Attack	Útok
+Support	Podpora
+Compare faction kits, item slots and artifact containers at each level.	Porovnejte sady frakcí, místa na předměty a kontejnery na artefakty na každé úrovni.
+Both teams get two kits. These previews exclude personal skills.	Oba týmy dostanou dvě sady. Náhledy nezahrnují osobní dovednosti.

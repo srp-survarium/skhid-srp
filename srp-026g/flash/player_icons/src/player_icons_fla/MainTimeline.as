@@ -67,14 +67,14 @@ package player_icons_fla
       // The interface forced hidden for a match (exe patch 62's hide_ui_force, Blackout; docs/notes/blackout.md):
       // the match's objects' markers (HUDIconLayer.FIRST_OBJECT on: the batteries and the like) hidden, the
       // players' markers shown as in a plain match (the teammates'; an enemy's never, HUDIconLayer.canShow).
-      // Kept for frame 1's layer when told before it.
-      public function force_interface_hidden(forced:Boolean) : void
+      // In Faction Wars hide the root too, including names, carriers and late marker updates.
+      public function force_interface_hidden(forced:Boolean, factionWars:Boolean = false) : void
       {
-         this.objectsForced = forced;
-         if(forced)
+         if(forced || this.objectsForced)
          {
-            visible = true;
+            visible = !factionWars;
          }
+         this.objectsForced = forced;
          this.applyForced();
       }
 
