@@ -1160,10 +1160,12 @@ def part_requests(built, table, report):
     for gun, model in ((77, AK_ID), (2079, 2079), (77, AK_ID)):
         data = {"srp_gun": gun, "srp_part_9": 2684, "srp_scope": 1755, "srp_muzzle": 1415}
         got = run.cook(run.config(data)[0], run.block(0x4800))
-        report(got is not None and got[1] and (f"weapons/gun_{model}/bare", 16) in got[0]
-               and any(path.endswith("/pso_1_scope_aim") for path, _ in got[0])
-               and any(path.endswith("/zenit_dtk3_m24x15_muzzlebrake") for path, _ in got[0]),
-               f"bipod, own paint, bipod again: body {model} with optic and muzzle")
+        accessory = [] if not got else [path.rsplit("/", 1)[-1] for path, kind in got[0] if kind == 15]
+        # The main scope's own cook loads its models from this config.
+        report(got is not None and got[1]
+               and got[0][:2] == [(SCOPE_ITEMS[1755], 0x4D), (f"weapons/gun_{model}/bare", 16)]
+               and accessory == ["ak74_plastic_forend", "zenit_dtk3_m24x15_muzzlebrake"],
+               f"bipod, own paint, bipod again: body {model} with optic and muzzle ({accessory})")
 
 
 def main():
