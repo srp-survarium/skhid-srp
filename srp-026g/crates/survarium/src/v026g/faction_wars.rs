@@ -97,14 +97,57 @@ fn counterparts(data: &GameData) -> Result<Vec<Option<[u16; 2]>>, GameDataError>
 }
 
 
+/// The short name of a faction in the rules' keys: `renaissance` of `st_renaissance_faction`.
+fn short(faction: &Faction) -> &str {
+    faction.name.trim_start_matches("st_").trim_end_matches("_faction")
+}
+
+/// The owner's own guns for two factions at a level, which replace the computed ones
+/// (2026-12-17: the Fringe carries the SCAR-H against the AK-12, the Remington faces the SV-98):
+/// `faction_wars/level_<n>/<a>_vs_<b>` of the rules, `gun=gun gun=gun`, Attack's two then
+/// Support's, the first of each `<a>`'s. Any primary of the game, of any level and faction.
+/// Returned with `left`'s guns first. `None` without the row, and for a row with a gun this
+/// game data does not have unless `strict` ([`check`], where the mode is played).
+fn picked(
+    data: &GameData, level: EquipmentLevel, left: &Faction, right: &Faction, arsenal: &[(roulette::Gun, Handling)],
+    strict: bool,
+) -> Result<Option<[[roulette::Gun; 2]; 2]>, GameDataError> {
+    let config = game_data::config(data, RULES_PATH)?;
+    let rows = config.as_ref().and_then(|cfg| cfg.get("faction_wars")?.get(&format!("level_{}", level.number())));
+    let row = |a: &Faction, b: &Faction| {
+        let key = format!("{}_vs_{}", short(a), short(b));
+        Some((key.clone(), rows?.get(&key)?.as_str()?))
+    };
+    let Some((key, list, swapped)) = row(left, right).map(|(key, list)| (key, list, false))
+        .or_else(|| row(right, left).map(|(key, list)| (key, list, true)))
+    else {
+        return Ok(None);
+    };
+    let bad = |why: &str| GameDataError(format!("{RULES_PATH}: faction_wars/level_{}/{key}: {why}", level.number()));
+    let gun = |name: &str| arsenal.iter().find(|(gun, _)| {
+        Dictionary::shared().item(gun.gun).is_some_and(|item| item.name == name)
+    }).map(|(gun, _)| *gun);
+    let mut duels = Vec::new();
+    for pair in list.split_ascii_whitespace() {
+        let (a, b) = pair.split_once('=').ok_or_else(|| bad("a duel is gun=gun"))?;
+        match (gun(a), gun(b)) {
+            (Some(a), Some(b)) => duels.push(if swapped { [b, a] } else { [a, b] }),
+            _ if strict => return Err(bad(&format!("{pair} names no primary"))),
+            _ => return Ok(None),
+        }
+    }
+    <[[roulette::Gun; 2]; 2]>::try_from(duels).map(Some).map_err(|_| bad("two duels, Attack's then Support's"))
+}
+
 /// What makes two guns of one class play alike (the owner, 2026-12-17: the SVD faces the SVU,
 /// not the Vychlop).
 #[derive(Clone, Copy)]
 struct Handling {
     class: u8,
     grade: u8,
-    /// No faction's own.
-    neutral: bool,
+    level: EquipmentLevel,
+    /// 0 for no faction's own.
+    faction: u8,
     ammo: u16,
     damage: f32,
     rate: f32,
@@ -112,18 +155,28 @@ struct Handling {
 }
 
 impl Handling {
-    fn of(gun: &roulette::Gun, weapons: &[Weapon]) -> Option<Self> {
+    fn of(gun: &roulette::Gun, weapons: &[Weapon], level: EquipmentLevel) -> Option<Self> {
         let shot = weapons.iter().find(|weapon| weapon.dict_id == gun.gun)?;
         let handling = Self {
             class: Dictionary::shared().item(gun.gun)?.category,
             grade: item_params(gun.gun)?.match_making_level,
-            neutral: item_params(gun.gun)?.faction == 0,
+            level,
+            faction: item_params(gun.gun)?.faction,
             ammo: gun.ammo.ammo,
             damage: shot.damage?,
             rate: shot.rounds_per_minute?,
             magazine: shot.magazine? as f32,
         };
         (handling.damage > 0.0 && handling.rate > 0.0 && handling.magazine > 0.0).then_some(handling)
+    }
+
+    /// "Something properly automatic" (the owner, 2026-12-17, of a side with an Ash-12 and an
+    /// SVU): a rifle, a submachine gun or a machine gun of 600 rounds a minute and a magazine
+    /// of 20.
+    fn automatic(&self) -> bool {
+        matches!(self.class, category::ASSAULT_RIFLES | category::SMGS | category::MACHINE_GUNS)
+            && self.rate >= 600.0
+            && self.magazine >= 20.0
     }
 
     /// Zero for the same handling: the ratios of damage, rate of fire and magazine, and one
@@ -135,6 +188,14 @@ impl Handling {
             + ratio(self.rate, other.rate)
             + ratio(self.magazine, other.magazine)
     }
+}
+
+/// Every primary of the game with its equipment level: the Roulette pools' guns but the pistols.
+fn arsenal(weapons: &[Weapon]) -> Vec<(roulette::Gun, Handling)> {
+    Band::ALL.into_iter().flat_map(|band| {
+        Pool::shared().band(band).guns()
+            .filter_map(move |main| Some((*main, Handling::of(main, weapons, band.equipment_level())?)))
+    }).filter(|(_, handling)| handling.class != category::PISTOLS).collect()
 }
 
 #[derive(Clone)]
@@ -149,7 +210,7 @@ struct Uniform {
 }
 
 impl Uniform {
-    fn of(set: &ArmourSet, weapons: &[Weapon]) -> Option<Self> {
+    fn of(set: &ArmourSet, arsenal: &[(roulette::Gun, Handling)]) -> Option<Self> {
         let torso = set.pieces().iter().find(|piece| piece.slot == 2)?;
         let id = item_params(torso.dict_id)?.faction;
         let dictionary = Dictionary::shared();
@@ -164,14 +225,12 @@ impl Uniform {
                 bonuses: Default::default(),
             });
         }
-        let band = Band::ALL.into_iter().find(|b| b.equipment_level() == EquipmentLevel::from_grade(set.level()))?;
-        let primaries = |faction: u8| Pool::shared().band(band).guns()
-            .filter(move |main| item_params(main.gun).is_some_and(|gun| gun.faction == faction))
-            .filter_map(|main| Some((*main, Handling::of(main, weapons)?)))
-            .filter(|(_, handling)| handling.class != category::PISTOLS);
-        // Its own, and the neutral ones: taken as a named counterpart, or where its own leave
-        // a side one gun for both kits.
-        let guns: Vec<_> = primaries(id).chain(primaries(0)).collect();
+        // Its own of this level, and the neutral ones: taken as a named counterpart, or where
+        // its own leave a side one gun for both kits.
+        let level = EquipmentLevel::from_grade(set.level());
+        let guns: Vec<_> = arsenal.iter().copied()
+            .filter(|(_, gun)| gun.level == level && (gun.faction == id || gun.faction == 0))
+            .collect();
         Self::equipped(faction, set.level(), armour, guns)
     }
 
@@ -366,6 +425,7 @@ struct Duel {
     /// Named each other's match in the rules.
     named: bool,
     neutral: u8,
+    automatic: [bool; 2],
     off: u8,
     apart: f32,
 }
@@ -377,7 +437,8 @@ fn duels(left: &Uniform, right: &Uniform, named: &[[u16; 2]]) -> Vec<Duel> {
             guns: [*a, *b],
             classes: [ours.class, theirs.class],
             named: named.contains(&[a.gun, b.gun]) || named.contains(&[b.gun, a.gun]),
-            neutral: u8::from(ours.neutral) + u8::from(theirs.neutral),
+            neutral: u8::from(ours.faction == 0) + u8::from(theirs.faction == 0),
+            automatic: [ours.automatic(), theirs.automatic()],
             off: (top - ours.grade) + (top - theirs.grade),
             apart: ours.apart(theirs),
         })
@@ -385,13 +446,18 @@ fn duels(left: &Uniform, right: &Uniform, named: &[[u16; 2]]) -> Vec<Duel> {
 }
 
 impl Pair {
-    /// The two kits of a side carry different guns. A named counterpart comes before any other
+    /// The owner's own guns for the two factions where the rules have them ([`picked`]). Else:
+    /// the two kits of a side carry different guns, one of them properly automatic
+    /// ([`Handling::automatic`]). A named counterpart comes before any other
     /// pair of guns, and a faction's own guns before a neutral one that is no named counterpart.
     /// In each role both sides play the same class: the first before the second where the
     /// factions share one class only. Then two classes before one class twice, Attack's class
     /// before Support's in [`ATTACK_CLASSES`], the guns of the highest original grades, and the
     /// two that play most alike. The first such plan whose four kits are carried and balanced.
-    fn of(left: &Roles, right: &Roles, supplies: &Provisions, named: &[[u16; 2]]) -> Option<Self> {
+    fn of(
+        left: &Roles, right: &Roles, supplies: &Provisions, named: &[[u16; 2]],
+        picked: Option<[[roulette::Gun; 2]; 2]>,
+    ) -> Option<Self> {
         let level = left.combat.level();
         if level != right.combat.level() || left.combat.faction.id == right.combat.faction.id {
             return None;
@@ -404,6 +470,7 @@ impl Pair {
         plans.sort_by(|a, b| {
             let key = |(attack, support): &(Duel, Duel)| (
                 (0..2).filter(|&side| attack.guns[side] == support.guns[side]).count(),
+                (0..2).filter(|&side| !attack.automatic[side] && !support.automatic[side]).count(),
                 [attack, support].into_iter().filter(|duel| !duel.named).count(),
                 [attack, support].into_iter().filter(|duel| !duel.named).map(|duel| duel.neutral).sum::<u8>(),
                 [attack, support].into_iter().filter(|duel| duel.classes[0] != duel.classes[1]).count(),
@@ -413,12 +480,16 @@ impl Pair {
             );
             key(a).cmp(&key(b)).then_with(|| (a.0.apart + a.1.apart).total_cmp(&(b.0.apart + b.1.apart)))
         });
-        plans.into_iter().find_map(|(attack, support)| {
+        let plans: Vec<[[roulette::Gun; 2]; 2]> = match picked {
+            Some(guns) => vec![guns],
+            None => plans.into_iter().map(|(attack, support)| [attack.guns, support.guns]).collect(),
+        };
+        plans.into_iter().find_map(|[attack, support]| {
             let side = |roles: &Roles, n: usize| Some(Side {
                 faction: roles.combat.faction,
                 kits: [
-                    roles.combat.kit(attack.guns[n], supplies.attack, 0)?,
-                    roles.anomaly.kit(support.guns[n], supplies.support, SUPPORT_CONTAINERS)?,
+                    roles.combat.kit(attack[n], supplies.attack, 0)?,
+                    roles.anomaly.kit(support[n], supplies.support, SUPPORT_CONTAINERS)?,
                 ],
             });
             let sides = [side(left, 0)?, side(right, 1)?];
@@ -432,9 +503,9 @@ impl Pair {
         PAIRS.get_or_init(|| {
             let provisions = Provisions::load(game_data::shared())?;
             let named: Vec<_> = counterparts(game_data::shared())?.into_iter().flatten().collect();
-            let weapons = super::weapon::derive(game_data::shared(), Dictionary::shared())?;
+            let arsenal = arsenal(&super::weapon::derive(game_data::shared(), Dictionary::shared())?);
             let uniforms: Vec<_> = ArmourSets::shared().sets().iter()
-                .filter_map(|set| Uniform::of(set, &weapons)).collect();
+                .filter_map(|set| Uniform::of(set, &arsenal)).collect();
             // One pair of uniforms for a faction at a level, to balance and to keep in the head
             // (the owner, 2026-12-17): Support wears its most insulated set, the less protected
             // on a tie, Attack its highest-grade set of the others, the better protected on a
@@ -456,10 +527,16 @@ impl Pair {
             let mut pairs = Vec::new();
             for (n, (level, ours)) in teams.iter().enumerate() {
                 for (_, theirs) in teams[n + 1..].iter().filter(|(other, _)| other == level) {
+                    let (Some(left), Some(right)) = (ours.first(), theirs.first()) else { continue };
+                    let picked = picked(
+                        game_data::shared(), *level, left.combat.faction, right.combat.faction, &arsenal, false,
+                    )?;
                     let mut meetings: Vec<(usize, usize)> = (0..ours.len())
                         .flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).collect();
                     meetings.sort_by_key(|&(i, j)| (i + j, i));
-                    pairs.extend(meetings.into_iter().find_map(|(i, j)| Pair::of(&ours[i], &theirs[j], &provisions[level], &named)));
+                    pairs.extend(meetings.into_iter().find_map(|(i, j)| {
+                        Pair::of(&ours[i], &theirs[j], &provisions[level], &named, picked)
+                    }));
                 }
             }
             Ok(pairs)
@@ -537,9 +614,12 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
         let mut factions: Vec<u8> = Pair::all()?.iter().flat_map(Pair::factions).collect();
         factions.sort_unstable();
         factions.dedup();
+        let arsenal = arsenal(&super::weapon::derive(data, Dictionary::shared())?);
+        let faction = |id: u8| Dictionary::shared().factions.iter().find(|f| f.id == id).expect("a draw's faction");
         for level in EquipmentLevel::ALL {
             for (n, &left) in factions.iter().enumerate() {
                 for &right in &factions[n + 1..] {
+                    picked(data, level, faction(left), faction(right), &arsenal, true)?;
                     if !Pair::all()?.iter().any(|pair| pair.level == level && pair.factions() == [left, right]) {
                         return Err(GameDataError(format!(
                             "{}: Faction Wars has no draw of faction {left} against {right} at level {}",

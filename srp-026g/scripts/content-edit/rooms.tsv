@@ -60,3 +60,9 @@ faction_wars/level_3/support	medkit antitoxin base_trap bandages painkiller rgd-
 # Guns that are each other's match whatever the factions (gun=gun): a side whose opponent
 # carries one carries the other, also a neutral one.
 faction_wars/counterparts	akmn=sks svd=svu_a g3sg1=socom16
+# The owner's own guns for two factions at a level, in place of the computed ones:
+# <a>_vs_<b> (scavengers, black_market, renaissance, border), then gun=gun gun=gun: Attack's two,
+# then Support's, the first of each <a>'s. Any primary of the game, of any level and faction.
+faction_wars/level_2/black_market_vs_border	fn_fnc=vepr rem_700=sv_98
+faction_wars/level_3/renaissance_vs_border	ak_12=scar_h svd=svu_a
+faction_wars/level_3/scavengers_vs_border	famas=ash_12 kriss_vector=fn_p90
