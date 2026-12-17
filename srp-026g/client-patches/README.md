@@ -244,7 +244,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `hiz_answers_026g.asm`, `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): two straight stores and one Rust hook at the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `hiz_answers_026g.asm`, `rust/patches/src/first_person_occlusion.toml`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a NASM hook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
-| `rust/patches/src/model_occlusion.rs`, `src/model_occlusion.toml`, `src/vostok/occlusion.rs` (`CameraSurfaces`) | Patch 392: the hi-Z occlusion leaves a world surface out only on an answer of its own, from a test of a view it was in (`../docs/notes/renderer-026g.md` 5.7; the owner, revision 97, level_05's tunnel: walls and trees missing for a frame or two when turning round a corner): a surface coming into view kept the occluded answer it had when last in view, then read another surface's at its old index, then that of a test of the view before, where it was off screen. Two lohooks: `hiz.camera_list` (0x1B6A6D, every frame after the culling) keeps the last pass's places (each index's surface, and whether its query tested a view it was in) while their surfaces stay in the camera's list and shows a surface without one; `hiz.models_pass` (0x1B79A0, occlusion_culling's start) gives a surface whose place is not its own one, tested in view, the index -1, which the pass stores visible; and `hiz.camera_list` keeps the hi-Z test's camera (the manager's +10Ch, +14Ch, +18Ch, which render_model_bounds otherwise keeps from the last pass) the frame's, so a pass tests the depth of the frame before with that frame's camera when passes are frames apart (a GPU that is behind). Rendering only |
+| `rust/patches/src/model_occlusion.rs`, `src/model_occlusion.toml`, `src/vostok/occlusion.rs` (`CameraSurfaces`, `QueryResults`, `View`, `Tolerance`), `patch_026g.py` (`HIZ_DEPTH_RANGE`) Revision 100's School corner (the owner, 2026-12-17: the corridor's things missing for frames as he steps out past it): an answer is about the camera of its depth, used three or four frames later; with pack `hiz-travel` (srp-026g/shaders/hiz_*.ps) the test says of a hidden bound how far a step it holds for, toward each quadrant its occluders may come from (its byte: 2 bits a quadrant, 255 visible; the depth levels keep the nearest depth and the spread beside the farthest, R16G16B16A16_FLOAT by the four format pushes of the manager's constructor 0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D), `hiz.models_pass` reads it and keeps each query's camera, and a world surface is left out only while the camera's step from the answers' camera is one its answer holds for (`holds`) and its bound (`BoundKey`: its render surface's box +38h/+20h and world matrix +50h, as 0x1B7AC2 makes it) is the one its query tested, so a player stepping out from cover is drawn the frame he moves; every other kind's bound is stored as stock. `SKHID_HIZ` (`log`, `pass2`, `off`, `travelNNN`) is the diagnostics' switch; `hiz.models_pass` gained the exit `skip` for `pass2`. | Patch 392: the hi-Z occlusion leaves a world surface out only on an answer of its own, from a test of a view it was in (`../docs/notes/renderer-026g.md` 5.7; the owner, revision 97, level_05's tunnel: walls and trees missing for a frame or two when turning round a corner): a surface coming into view kept the occluded answer it had when last in view, then read another surface's at its old index, then that of a test of the view before, where it was off screen. Two lohooks: `hiz.camera_list` (0x1B6A6D, every frame after the culling) keeps the last pass's places (each index's surface, and whether its query tested a view it was in) while their surfaces stay in the camera's list and shows a surface without one; `hiz.models_pass` (0x1B79A0, occlusion_culling's start) gives a surface whose place is not its own one, tested in view, the index -1, which the pass stores visible; and `hiz.camera_list` keeps the hi-Z test's camera (the manager's +10Ch, +14Ch, +18Ch, which render_model_bounds otherwise keeps from the last pass) the frame's, so a pass tests the depth of the frame before with that frame's camera when passes are frames apart (a GPU that is behind). Rendering only |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
 | `rust/patches/src/scaleform_staging.rs`, `src/scaleform_staging.toml`, `src/vostok/scaleform_staging.rs` | Patch 253: a Flash texture's staging copy is let go once MappedTexture::Unmap (0x2BD720) has copied it into the texture (`scaleform.texture_unmapped` 0x2BD82B); MappedTexture::Map makes it again the next time (its slot 0), as it does the first time. The copies held system memory for every image the Flash UI uploads |
 | `rust/patches/src/flash_decode.rs`, `src/flash_decode.toml`, `src/vostok/scaleform_image.rs`, `check_flash_decode_026g.py` | Patch 378: the lobby's, main menu's and login movies' embedded bitmaps and the hud's minimaps keep their compressed bytes and are decoded into their texture when it is first made, not all at the movie's load (`scaleform.image_decode_only` 0x5225AB, inside ImageSource::IsDecodeOnlyImageCompatible); the hud's other bitmaps and every other image as the game does |
@@ -4825,10 +4825,16 @@ completion a boost member callback (0x27D280). A replayed death finds it; a
 copy is never freed mid-match once it was registered or in hands (the
 engine keeps raw pointers to a weapon, e.g. a bullet's +0Ch/+40h): it lives
 until its last holder is destroyed, and an idle one is its donor's next
-drop's gun with the same kit and slot. An untaken copy is freed at the frame
-after its body left the world (base_player::remove(1)). 192 tickets: 120
-recipes at most plus 60 in use. A pickup whose gun is not in yet waits on
-dispatch_callbacks (0xE5AB0), at most 2 s.
+drop's gun with the same kit and slot. An untaken copy stays its drop's
+until 10 s after the drop ended (the place's next death; past any
+rollback), then is kept for its recipe's next drop (the owner, 2026-12-17;
+it was freed then): at most 32 kept, the longest kept freed first, one
+freed whenever a cook finds no ticket, all with their donor (its departure,
+the match's end); a copy with no gun made is freed then as before. Replayed
+through the owner's 100 logs: 9,364 deaths' cooks become 2,903 (per match
+median 54 to 21, worst 255 to 64). 192 tickets: 120 recipes at most plus 60
+in use. A pickup whose gun is not in yet waits on dispatch_callbacks
+(0xE5AB0), at most 2 s.
 
 **The record** (`weapon_pickup::Record`, 48 bytes, version 4) after each
 player state's two kit indices (`pickup.save` 0x2DAF70, `pickup.load`
@@ -10213,7 +10219,9 @@ either renderer:
   auto-reset event (CreateEventA, new library row 0x8700EC), made at the first such wait;
   `render.frame_ended` (0x1F1B6, end_frame_logic after its count went up, the render thread) sets it
   once it exists. Windows refusing it: one log line, the Sleep.
-- Off: the game's tests and Sleep, each tick started just in time (`low_latency/pace.rs`,
+- Off: the game's tests and Sleep, as revision 100's. With `SKHID_LOGIC_JUST_IN_TIME=on` in the game's
+  environment (off by default: the owner, 2026-12-17, changes input timing only once he has played it)
+  each tick started just in time (`low_latency/pace.rs`,
   `../docs/notes/low-latency.md` "Just in time"): where the render has ended the frame before and the
   test would let the tick go, it is made to wait (the register two under the frames ticked) until the
   render's end of that frame plus the shortest of its last 16 frames, less the longest tick and turn
@@ -10221,14 +10229,14 @@ either renderer:
   locks, Sleep(1), unlocks) run meanwhile. No hold without 16 ticks, turns and render frames measured,
   none for 16 frames after a held tick that came late, none after a tick, turn or frame of 100 ms (all
   forgotten). `render.frame_ended` tells its count (render world +160h's +28h, now in the site's
-  `holds`: `vostok::render::frame_count`) and the counter under a lock. `SKHID_LOGIC_JUST_IN_TIME=off`:
-  the stock wait. The model (`../scripts/logic-pace/model.py`): the mean and 99th percentile frame the
-  stock's; the input on screen 0.1 to 2.2 ms fresher at a CPU-limited 120 to 185 fps (steady ticks the
+  `holds`: `vostok::render::frame_count`) and the counter under a lock. The model
+  (`../scripts/logic-pace/model.py`): the mean and 99th percentile frame the stock's; the input on screen 0.1 to 2.2 ms fresher at a CPU-limited 120 to 185 fps (steady ticks the
   most), 1.8 to 2.4 on a slow PC, 4.5 to 5.1 with a 60 fps limit, nothing with 16 places live.
 - Log: `low latency: on/off`; `SKHID_LOW_LATENCY_STATS=1` a line every 1000 logic frames of the logic's
   lead after its tick, the render's frame, the tick's lateness against it, the input's age at its
-  frame's end and the ticks held and late, the windows taking the stock wait and the just-in-time start
-  by turns.
+  frame's end and the ticks held and late; by itself it changes nothing. With `SKHID_LOGIC_JUST_IN_TIME=on`
+  too the windows take the stock wait and the just-in-time start by turns: an A/B run, which the log's
+  first line of the patch's says.
 - Nothing a match computes (no simulation_changes row). `tools/check low-latency` (Unicorn) and
   `cargo test -p patches low_latency`. Not run on Windows; not played.
 
