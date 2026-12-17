@@ -3,15 +3,11 @@ package survarium.ammo
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.FocusEvent;
-   import flash.text.TextField;
    import scaleform.clik.controls.Button;
    import scaleform.clik.core.UIComponent;
-   import survarium.data.LocalizationData;
    
    public class AmmoContainer extends UIComponent
    {
-      
-      public var tx_total_label:TextField;
       
       public var btn_apply:Button;
       
@@ -30,7 +26,12 @@ package survarium.ammo
          mask = this.maskSprite;
          addEventListener(FocusEvent.FOCUS_IN,this.onFocusIn);
          addEventListener(FocusEvent.FOCUS_OUT,this.onFocusIn);
-         LocalizationData.addTextField(this.tx_total_label,"ff_ammo_total_cost_label");
+         // The total cost row ("Total cost:", the silver with its coin, the gold and the plus between):
+         // no round costs anything (docs/notes/ammo.md). Off the window.
+         for each(var row:String in ["tx_total_label","labelCostR","labelCostP","plusSprite"])
+         {
+            removeChild(getChildByName(row));
+         }
       }
       
       private function onFocusIn(event:FocusEvent) : void

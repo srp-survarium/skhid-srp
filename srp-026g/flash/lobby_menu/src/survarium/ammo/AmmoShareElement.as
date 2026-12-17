@@ -15,13 +15,9 @@ package survarium.ammo
    import scaleform.clik.events.ListEvent;
    import scaleform.clik.events.SliderEvent;
    import survarium.constants.Colors;
-   import survarium.constants.SuperCategory;
    import survarium.controls.IconRenderer;
-   import survarium.controls.NumericStepperSrv;
-   import survarium.controls.PlayerInfo;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
-   import survarium.item.ItemFactory;
    
    public class AmmoShareElement extends UIComponent
    {
@@ -59,8 +55,6 @@ package survarium.ammo
       
       public var backpack_label:Label;
       
-      public var stepper_storage:NumericStepperSrv;
-      
       public var background_tx:TextField;
       
       public var lock:Sprite;
@@ -71,15 +65,11 @@ package survarium.ammo
       
       public var textFieldEquipped:TextField;
       
-      public var textFieldStorage:TextField;
-      
       public var lock_mc:Sprite;
       
       public var hintButton:ToolTip;
       
       protected var _ignoreChange:Boolean = false;
-      
-      protected var _item_price:uint = 0;
       
       protected var _maxWeight:Number = 0;
       
@@ -101,8 +91,12 @@ package survarium.ammo
       public function AmmoShareElement()
       {
          super();
-         this.textFieldEquipped.visible = this.textFieldStorage.visible = false;
-         this.backpack_label.visible = this.stepper_storage.visible = this.slider.visible = false;
+         // The stock's stepper and its "Storage" label: no one owns, buys or stores a round
+         // (docs/notes/ammo.md). Off the element.
+         removeChild(getChildByName("stepper_storage"));
+         removeChild(getChildByName("textFieldStorage"));
+         this.textFieldEquipped.visible = false;
+         this.backpack_label.visible = this.slider.visible = false;
          this.stepper_backpack.visible = false;
          this.lock_mc.visible = false;
          this.weaponSlot.visible = false;
@@ -137,11 +131,8 @@ package survarium.ammo
       public function setData(item:ItemData = null, applyCount:Boolean = false) : void
       {
          gotoAndStop(2);
-         // A round has no stock: every account has it, full and free (docs/notes/ammo.md). Its
-         // row shows what the kit takes, no storage to buy into; a pocket's stack shows both.
-         var stocked:Boolean = ItemFactory.getCategory(item.category) != SuperCategory.AMMO;
+         // A round's row: what the kit's places take of it, as many as the bags hold (docs/notes/ammo.md).
          this.textFieldEquipped.visible = true;
-         this.textFieldStorage.visible = this.stepper_storage.visible = stocked;
          mouseChildren = true;
          mouseEnabled = true;
          this.backpack_label.visible = this.slider.visible = true;
@@ -162,7 +153,6 @@ package survarium.ammo
          copy.weight = item.weight;
          copy.slotTarget = item.slotTarget;
          copy.weaponTarget = item.weaponTarget;
-         copy.cost = item.cost;
          copy.clipsInBag = item.clipsInBag;
          copy.canBuy = item.canBuy;
          copy.unlockLevelLabel = item.unlockLevelLabel;
@@ -171,7 +161,6 @@ package survarium.ammo
          _data = copy;
          _cardItem = item;
          var unlocked:Boolean = !(item.canBuy == false && this._data.value == 0);
-         _item_price = this._data.cost;
          _clipSize = copy.clipSize;
          _clipsInBag = copy.clipsInBag;
          this.textField.text = copy.name;
@@ -182,41 +171,23 @@ package survarium.ammo
          this.slider.enabled = true;
          this.weaponSlot.content = this._data.icon;
          this.slider.removeEventListener(SliderEvent.VALUE_CHANGE,this.onElementSlider);
-         var ownedCount:int = this._data.value;
+         // the clips the kit's bags hold, the round's clip at a time
          _max = int(int(this.available * this._clipsInBag) * this._clipSize);
-         if(!this._data.canBuy)
-         {
-            _max = Math.min(this._max,int(int(ownedCount / this._clipSize) * this._clipSize));
-         }
-         trace("ASE::max:",this._max,this.available,this._clipsInBag,this._clipSize,this._data.canBuy,this.index,"inv::",ownedCount,this._data.count);
+         trace("ASE::max:",this._max,this.available,this._clipsInBag,this._clipSize,this.index,this._data.count);
          focusable = true;
          _ignoreChange = true;
-         this.stepper_storage.editable = true;
-         this.stepper_storage.minimum = this._data.value;
-         this.stepper_storage.maximum = this._item_price == 0 ? PlayerInfo.MAX_FREE_ITEMS_COUNT : uint.MAX_VALUE;
-         this.stepper_storage.stepSize = this._clipSize;
          this.stepper_backpack.minimum = 0;
          this.stepper_backpack.maximum = this._max;
          this.stepper_backpack.stepSize = this._clipSize;
          this.stepper_backpack.invalidateData();
          this.stepper_backpack.enabled = unlocked;
-         this.stepper_storage.enabled = unlocked;
          this.stepper_backpack.focusable = unlocked;
-         this.stepper_storage.focusable = unlocked;
-         this.stepper_storage.mouseEnabled = unlocked;
          this.stepper_backpack.mouseEnabled = unlocked;
-         this.stepper_storage.mouseChildren = unlocked;
          this.stepper_backpack.mouseChildren = unlocked;
          this.slider.enabled = unlocked;
          this.slider.minimum = 0;
          this.slider.maximum = this._max;
-         this.slider.available = Math.min(this.clips(ownedCount),this._max);
          this.slider.total = this._max;
-         this.slider.minimum_storage = ownedCount;
-         if(this.slider.value_storage != ownedCount)
-         {
-            this.slider.value_storage = ownedCount;
-         }
          this.slider.maxSize = this.available;
          this.slider.snapInterval = this._clipSize;
          if(applyCount)
@@ -332,8 +303,7 @@ package survarium.ammo
          }
          var freeWeight:Number = int((this.available - usedSlots) * this._clipsInBag) * this._data.weight;
          var capacity:int = Math.max(int(freeWeight / this._data.weight) * this._clipSize,0);
-         this.slider.available = Math.min(this.clips(this._data.value),capacity);
-         var newTotal:int = this.clips(Math.max(this.slider.available,capacity));
+         var newTotal:int = this.clips(capacity);
          if(this.slider.total != newTotal)
          {
             this.slider.total = newTotal;
@@ -345,17 +315,6 @@ package survarium.ammo
                this.slider.value = this.slider.total;
             }
          }
-      }
-      
-      public function get_required_price() : uint
-      {
-         if(!this._data)
-         {
-            return 0;
-         }
-         var clipsToBuy:Number = Math.max(0,(this.slider.value_storage - this._data.value) / this.slider.snapInterval);
-         trace("get_required_price::",clipsToBuy,this._item_price);
-         return clipsToBuy * this._item_price;
       }
       
       public function selectNewAmmo(event:ListEvent) : void
@@ -381,27 +340,6 @@ package survarium.ammo
          dispatchEvent(new Event(Event.CHANGE));
       }
       
-      public function updateStorage() : void
-      {
-         if(!this._data)
-         {
-            return;
-         }
-         if(!this._data.canBuy)
-         {
-            this.stepper_storage.maximum = this._data.value - this.slider.value;
-         }
-         else if(this._item_price)
-         {
-            this.stepper_storage.maximum = this._data.value - this.slider.value + this._data.clipSize * int((PlayerInfo.genericMoney - (this._owner as AmmoShareLite).getCost(this)) / this._item_price);
-         }
-         else
-         {
-            this.stepper_storage.maximum = PlayerInfo.MAX_FREE_ITEMS_COUNT - this.stepper_backpack.value;
-         }
-         this.stepper_storage.invalidateData();
-      }
-      
       // The round the element shows, null for an empty one.
       public function get cardItem() : ItemData { return _cardItem; }
 
@@ -422,29 +360,20 @@ package survarium.ammo
          this.ammoHintArea.addEventListener(MouseEvent.ROLL_OUT,this.onCardOut);
          this.stepper_backpack.visible = false;
          this.stepper_backpack.addEventListener(IndexEvent.INDEX_CHANGE,this.stepperChange);
-         this.stepper_storage.addEventListener(IndexEvent.INDEX_CHANGE,this.stepperChange);
          this.slider.addEventListener(SliderEvent.VALUE_CHANGE,this.updateText);
          this.slider.addEventListener(SliderEvent.VALUE_CHANGE,this.onElementSlider);
-         this.backpack_label.visible = this.stepper_storage.visible = this._data != null;
+         this.backpack_label.visible = this._data != null;
          if(this.background_tx)
          {
             this.background_tx.text = LocalizationData.getName("ammo_label");
          }
          this.textFieldEquipped.text = LocalizationData.getName("ammo_equipped_label");
-         this.textFieldStorage.text = LocalizationData.getName("ammo_storage_label");
          this.lock.mouseEnabled = this.textFieldLock2.mouseEnabled = this.textFieldLock.mouseEnabled = false;
       }
       
       protected function stepperChange(event:Event) : void
       {
-         if(event.target == this.stepper_backpack)
-         {
-            this.slider.value = event.target.value;
-         }
-         else if(event.target == this.stepper_storage)
-         {
-            this.slider.value_storage = event.target.value + this.slider.value;
-         }
+         this.slider.value = event.target.value;
       }
       
       protected function onElementSlider(event:SliderEvent) : void
@@ -456,11 +385,11 @@ package survarium.ammo
          }
          if(this._owner is AmmoShareLite)
          {
-            trace("ammo_count_updated",uint(this.slider.value),uint(this.slider.available));
-            ExternalInterface.call("ammo_count_updated",uint(this.slider.value),uint(this.slider.available));
+            trace("ammo_count_updated",uint(this.slider.value),uint(this.slider.total));
+            ExternalInterface.call("ammo_count_updated",uint(this.slider.value),uint(this.slider.total));
             ammoShare = this._owner as AmmoShareLite;
             ammoShare.reflow(this);
-            if(this._ignoreChange && this.get_required_price() == 0)
+            if(this._ignoreChange)
             {
                return;
             }
@@ -475,7 +404,6 @@ package survarium.ammo
          {
             return;
          }
-         this.updateStorage();
          this.updateSteppers();
       }
       
@@ -488,8 +416,6 @@ package survarium.ammo
       {
          this.stepper_backpack.value = this.slider.value;
          this.backpack_label.text = String(this.slider.value);
-         this.stepper_storage.minimum = this._data.value - this.slider.value;
-         this.stepper_storage.value = this.slider.value_storage - this.slider.value;
       }
    }
 }

@@ -70,12 +70,11 @@ package survarium.controls
          this.slider.bonusEmptyTint = BONUS_EMPTY_TINT;
          this.slider.maximum = Math.max(5,units);
          this.slider.snapInterval = slotSize;
-         this.slider.available = capacity;
          this.slider.total = Math.min(totalCount * slotSize,int(capacity / slotSize) * slotSize);
          var loadedCount:int = Math.min(_data.value,totalCount) * slotSize;
          this.slider.value = loadedCount;
          this.textCount.text = "x" + loadedCount.toString();
-         trace("SLIDER_INFO",totalCount,this.slider.value,this.slider.maximum,this.slider.total,this.slider.available,this.slider.snapInterval);
+         trace("SLIDER_INFO",totalCount,this.slider.value,this.slider.maximum,this.slider.total,this.slider.snapInterval);
          this.slider.mouseEnabled = isEquipped;
          this.slider.mouseChildren = isEquipped;
          this.slider.invalidateSettings();
