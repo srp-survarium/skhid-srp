@@ -3515,6 +3515,9 @@ INSTALLS[0x3606C5] = (JUMP, "particle_emitter_instance::tick's actions' second u
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)
+# Patch 410 (the Rust patch texture_apply's code hook, texture_apply_026g.asm)
+INSTALLS[0x3D5C90] = (ENTRY, "textures_handler<1>::apply: texture_apply, the same views bound with one "
+                             "PSSetShaderResources per run of slots, no memset", None, None)
 # Patch 383 (ogg_page_crc's code hook, ogg_page_crc_026g.asm)
 INSTALLS[0x3453F0] = (ENTRY, "ogg_page_checksum_set: eight bytes at a time, same page checksum", None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
