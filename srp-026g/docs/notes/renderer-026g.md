@@ -1150,7 +1150,9 @@ the post-process (section 10: bloom, eye adaptation, tone curve, LUT). PROVEN. N
 by albedo or by light.
 
 **The first person.** The surfaces are the G-buffer's list (scene view +84ACh, the first person's
-with the world's), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
+with the world's: every surface of the camera's list whose material has a G-buffer effect, in its
+order, `renderer::fill_opaque_models` 0x13BED0; the loop tests the emission after its material
+lookup, so it runs for each of them), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
 stage's `foreground_begin` (0x1ABD91): a first-person surface's emission at the world's projection
 and depth range, where its G-buffer (0x177C9E..0x177CB6) and its forward models (0x1ABD91..0x1ABDA8)
 are drawn at the first person's own (the weapon view's angle, the depth 0 to renderer +0A8h). Nothing

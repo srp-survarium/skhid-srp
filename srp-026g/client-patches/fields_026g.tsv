@@ -2330,7 +2330,6 @@ scaleform::d3d1x_readback_answer	supported	0x3	u8	(0xADD3C7) 1 the device's feat
 vostok::render::effect_ready_frame	variant_masks	0x40	u32	on_effect_ready 0x1363C0's ESP+40h at its exit (its fourth argument): query_effects' second array, the variant masks (0x136175: new[] of the requests' count of u32 from the render's allocator, an 8-byte header before it: count, 4); read only at 0x13651A, by value
 vostok::render::stage_forward	context	0x4	ptr<vostok::render::renderer_context>	the renderer context execute_foreground reads at 0x1AB76D, with the foreground projection pushed for both render_forward_models calls
 vostok::render::stage_forward	mode	0x94	u32	the constructor's argument: 0 the opaque forward stage (slot 15, emission), 1 the sky's (slot 13) (stage_forward::execute 0x1AB957, 0x1ABAFB, 0x1ABBE9)
-vostok::render::opaque_models_entry	surface	0x0	ptr<vostok::render::render_surface_instance>	an entry of the list render_opaque_models (0x1AB5A0) draws: a G-buffer surface of the frame (scene view +84ACh..+84B0h, the first person's with the world's), read at 0x1AB685 (mov edi,[edx])
 vostok::render::stage_postprocess	owner	0x8	ptr<vostok::render::stage_owner>	the renderer that owns the stages (0x1B2962, same owner as stage_foreground at 0x1AF372)
 vostok::render::stage_owner	stages	0x150	ptr<vostok::render::render_stages>	renderer's stage vector (0x1AF375)
 vostok::render::render_stages	forward	0x3C	ptr<vostok::render::stage_forward>	slot 15, used by stage_foreground::execute for its first-person forward pass (0x1AF381)

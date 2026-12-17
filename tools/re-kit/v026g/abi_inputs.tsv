@@ -1151,7 +1151,7 @@ va	name	location	role	basis
 0x0013bac0	vostok::render::renderer::setup_render_output_window	stack+4	output-window resource passed by value	inferred
 0x0013bac0	vostok::render::renderer::setup_render_output_window	stack+8	normalized viewport rectangle reference	inferred
 0x0013bca0	vostok::render::renderer::execute_stages	EDI	renderer receiver; its 27-slot stage vector (+150h/+154h) runs in slot order, each non-null stage through vtable+4 (0x13BDA3..0x13BEBC)	observed
-0x0013bed0	vostok::render::renderer::fill_opaque_models	EAX	renderer receiver	inferred
+0x0013bed0	vostok::render::renderer::fill_opaque_models	EAX	renderer receiver; refills the opaque list (its context +1D4h's scene view +4170h, +84ACh..+84B0h) from the camera list (+44A0h..+44A4h), in its order, with every surface whose material (0x16B070, or 0x34D7D0 and the default table 0x1E1B7BC) has a G-buffer effect +2Ch (0x13BEDC..0x13BF42)	observed
 0x0013bf50	vostok::render::renderer::sort_models_by_distance	ECX	model pointer vector	inferred
 0x0013bf50	vostok::render::renderer::sort_models_by_distance	EAX	renderer receiver	inferred
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	EDI	sorting entry under construction	inferred
@@ -1867,7 +1867,7 @@ va	name	location	role	basis
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+4	forward stage receiver	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+8	material type selector	observed
 0x001ab340	vostok::render::stage_forward::render_forward_models	stack+12	foreground classification byte	observed
-0x001ab5a0	vostok::render::stage_forward::render_opaque_models	stack+4	forward stage receiver; a material whose byte +0 is set and whose G-buffer effect +2Ch exists is drawn with technique 6, its emission (0x1AB6C1..0x1AB6E8)	observed
+0x001ab5a0	vostok::render::stage_forward::render_opaque_models	stack+4	forward stage receiver; walks every entry of its context's (+4) scene view list +84ACh..+84B0h (fill_opaque_models' opaque list), looking each material up (0x1AB68A..0x1AB6BA) before its test; a material whose byte +0 is set and whose G-buffer effect +2Ch exists is drawn with technique 6, its emission (0x1AB6C1..0x1AB6E8)	observed
 0x001ab750	vostok::render::stage_forward::execute_foreground	ECX	forward stage receiver, slot 15 at 0x1AF381 through 0x1AF38B, saved in ESI at 0x1AB766	observed
 0x001ab900	vostok::render::stage_forward::execute	ECX	forward stage receiver	inferred
 0x001ac640	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate> [descriptive]	entry ESP+4	the first surface-instance pointer to look at: the slot after the one __find_if found (stage_forward::execute 0x1ABA2F)	observed
