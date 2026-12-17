@@ -1,0 +1,95 @@
+{
+ "_about": "A single decal on a helmet (the owner, 2026-12-17; srp-026g/docs/notes/helmet-decals.md): every helmet config but the two exoskeleton helmets gets parameters/decal_available true and an empty data/decals table, where a decal upgrade appends {texture, its place} and the character's cook bakes it into the helmet's own surface (part_name), as a vest's. The two ported pieces that had the flag false (the Novice hat, the STK2 hood) have it set. The server lets a decal into slot 0 alone of an arm_hlmt item (modifications::HELMET_DECAL_SLOTS) and the lobby shows that one slot (UpgradeWindow.as). The Duty and Freedom exoskeleton helmets are left out: their models share a file name (duty_03_head in two folders), which the game names an item's baked textures after, so one would wear the other's (stk2-outfits.md, Decals). After every list that makes a helmet config.",
+ "add_value": [
+  {
+   "files": [
+    "gameplay/items/armour/helmet/blackmarket_helmet_1.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_5.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_6.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_8.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_9.options",
+    "gameplay/items/armour/helmet/edge_helmet_1.options",
+    "gameplay/items/armour/helmet/edge_helmet_3.options",
+    "gameplay/items/armour/helmet/edge_helmet_4.options",
+    "gameplay/items/armour/helmet/edge_helmet_5.options",
+    "gameplay/items/armour/helmet/edge_helmet_5_closed.options",
+    "gameplay/items/armour/helmet/edge_helmet_6.options",
+    "gameplay/items/armour/helmet/edge_helmet_7.options",
+    "gameplay/items/armour/helmet/eq046_blackmarket_helmet_10.options",
+    "gameplay/items/armour/helmet/eq046_blackmarket_helmet_7.options",
+    "gameplay/items/armour/helmet/eq046_edge_helmet_6.options",
+    "gameplay/items/armour/helmet/eq046_edge_helmet_7.options",
+    "gameplay/items/armour/helmet/eq046_renesanse_helmet_7.options",
+    "gameplay/items/armour/helmet/eq069_snow_20_helmet_7.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_1.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_2.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_3.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_4.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_5.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_6.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_10.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_3.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_5.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_7.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_8.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_9.options"
+   ],
+   "table": "parameters",
+   "key": "decal_available",
+   "value": true
+  },
+  {
+   "files": [
+    "gameplay/items/armour/helmet/blackmarket_helmet_1.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_5.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_6.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_8.options",
+    "gameplay/items/armour/helmet/blackmarket_helmet_9.options",
+    "gameplay/items/armour/helmet/edge_helmet_1.options",
+    "gameplay/items/armour/helmet/edge_helmet_3.options",
+    "gameplay/items/armour/helmet/edge_helmet_4.options",
+    "gameplay/items/armour/helmet/edge_helmet_5.options",
+    "gameplay/items/armour/helmet/edge_helmet_5_closed.options",
+    "gameplay/items/armour/helmet/edge_helmet_6.options",
+    "gameplay/items/armour/helmet/edge_helmet_7.options",
+    "gameplay/items/armour/helmet/eq046_blackmarket_helmet_10.options",
+    "gameplay/items/armour/helmet/eq046_blackmarket_helmet_7.options",
+    "gameplay/items/armour/helmet/eq046_edge_helmet_6.options",
+    "gameplay/items/armour/helmet/eq046_edge_helmet_7.options",
+    "gameplay/items/armour/helmet/eq046_renesanse_helmet_7.options",
+    "gameplay/items/armour/helmet/eq069_snow_20_helmet_7.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_1.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_2.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_3.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_4.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_5.options",
+    "gameplay/items/armour/helmet/renesanse_helmet_6.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_10.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_3.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_5.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_7.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_8.options",
+    "gameplay/items/armour/helmet/scavenger_helmet_9.options",
+    "gameplay/items/armour/helmet/novice_026.options",
+    "gameplay/items/armour/helmet/stk2_novice_026_hood.options"
+   ],
+   "table": "data",
+   "key": "decals",
+   "value": {}
+  }
+ ],
+ "set_bool": [
+  {
+   "file": "gameplay/items/armour/helmet/novice_026.options",
+   "path": "parameters/decal_available",
+   "from": false,
+   "to": true
+  },
+  {
+   "file": "gameplay/items/armour/helmet/stk2_novice_026_hood.options",
+   "path": "parameters/decal_available",
+   "from": false,
+   "to": true
+  }
+ ]
+}

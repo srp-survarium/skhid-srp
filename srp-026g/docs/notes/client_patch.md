@@ -6744,3 +6744,61 @@ selected sight on a same-kit respawn through one ordinary input. Patch 386 draws
 stock and selectable marks on the scene after bloom or before the plain
 copy when effects are off. Only their draw drops the projection jitter. See
 `reticle-choice.md` for the drawing, controls and tests.
+
+### 3.152 A decal on a helmet in the lobby's editor (written 2026-12-17, README patch 412; the rules: `helmet-decals.md`) — PROVEN in the code; built, not played
+
+The content gives the helmets `decal_available` and an empty `data/decals`; the server one slot. What the
+exe needed (all read in the original exe):
+
+- **The surface** (start_decal_edit 0x2636B0, 0x263757..0x26379B). The editor bakes on the part record
+  at the character's +D52Eh (bake_decals 0x264762 gives it to the bake as the model's surface, +794h of
+  the camouflage_decal_cook_parameters). The stock writes the shown copy's (+18h + [+D2B4h] x 4634h)
+  +460Bh when its kit's ([+D2B5h] x 704h) trousers word (+0C0h of the character, profile +98h + slot 4 x 4)
+  names an item record (profile +1568h, B4h each) whose id is the host, else +4609h. The records are the
+  cook's (`profile_skin_visual_cook::on_configs_loaded`: `mov [profile + turn + 4608h], dl` at 0x2054BC,
+  the turn's kit slot from the table 0xA79870: 5, 2, 6, 4, 0, 1, 3 for gloves, vest, boots, trousers,
+  helmet, mask, back; the record index of the piece's first model, `part_name`), so +4609h is the vest's,
+  +460Bh the trousers', +460Ch the helmet's. A helmet's decal went to the vest.
+- **The pick** (pick_decal_place 0x264960: the cursor's ray, mouse_ray 0x26D130, against the collision
+  scene's group and mask 20h, vtable+48h of +D2C0h). The only body there is the base character's
+  collision model (`models/character/human/static/base_character/base_character.model/collision`, made
+  at 0x265690's 0x26580D, put at the character's +8h unturned, added by start_item_upgrade 0x265EFC):
+  962 vertices, the highest y 1.5457 m, the neck's top. No point of a helmet (1.53..1.88 m in the bind
+  pose) can be picked; a pick on the shoulders projects across the chest.
+- **The camera** (start_item_upgrade 0x265DE0, every upgrade window: 0x265E12..0x265E59): the setter's
+  look-at height 0.8 m for the shown kit's trousers, else 1.3 m.
+- Nothing else of the path assumes the vest or the trousers: the bake (0x2641A0) takes +D52Eh and the
+  host's merged `data/decals`; the accept (0x263950), the markers (0x265F80) and the preview (0x265980,
+  0x265860) take the host's records and the edit's place. A match's character bakes `data/decals` of
+  every piece alike: the decal block 0x204E4A..0x204F23 (the bake flag +C04h set for each entry at
+  0x204F23) is reached for every non-empty kit slot; the only test of the slot is the entry's key
+  (0x204B1D: `data_<model_type>` for the torso and the pants), and decals are read from `data` always.
+
+**The patch** (`helmet_decal.rs`, `vostok/decal_edit.rs`; three lohooks):
+
+- `decal_edit.surface` (0x263757, `mov ebx,0FFFFh`, exit `chosen` 0x26379B): the piece of the shown kit
+  the host is (helmet, trousers or vest, by the slot words 0, 4 and 2 and the records' ids; the kit below
+  3, the index below the copy's item count), else the vest; +D52Eh = the shown copy's part record of
+  that piece's turn. EBX's upper bytes, EAX, EDX and EDI are written before they are read after 0x26379B.
+- `decal_edit.camera` (0x265E12, the trousers test, exit `chosen` 0x265E5C): the same piece by the
+  window's item (EDI); EAX the lobby camera (menu+10Ch) and XMM0 its height: 1.3, 0.8, or 1.69 for the
+  helmet. XMM3 (1.3, stored as the lobby's focus after the setter) is untouched.
+- `decal_edit.pick` (0x2649AD, after the ray test; exits `hit` 0x2649B5 and `miss` 0x2649F8): a place's
+  pick (mask 20h, no user id asked) in an edit (+D514h) whose host is the shown kit's helmet is a ray
+  against a ball about the head: centre the character's +8h + (0, 1.69, 0), radius 0.19 m (the helmets'
+  render boxes, `export_properties`, x -0.15..0.16, y 1.39..1.88, z -0.21..0.19, most 1.53..1.85 and
+  0.13 to a side). Its near point and outward normal go to the frame's result (+28h, +38h), which the hit
+  path copies to the outs; a ray that passes it misses (AL 0). The bake projects the place along the
+  normal reversed, 0.75 m each way, onto the first surface its projector sees (3.44), the helmet's shell.
+  Every other pick (the markers' 800h, a vest's or trousers' place) is the stock's.
+- No site holds an address or a relocation, nothing aims inside one; no other patch writes them
+  (patch 47's sites are 0x263938, 0x265999, 0x2659B2, 0x2641A0, 0x264F4D, 0x265C20; patch 32's 0x265E73).
+
+**Limits.** A helmet's decal gets no marker: place_decal_markers casts from the decal's place along its
+direction against the base character's collision only (0x26613E), which a ray through the head misses (a
+place on the crown, cast downwards, puts its marker on the neck's top); the window's "change" edits it. A
+window of a helmet the shown kit does not wear looks at the chest (the weapon stash dresses it only at the
+setter's call, 0x265E73, after the choice). How a helmet's UVs are laid out (mirrored halves would show a
+decal twice) is the model's and was not read. Checked: `cargo test -p patches helmet_decal` (the choice,
+the heights, the ball's hits and misses), the exe built with the three sites (their bytes checked by the
+generator); not run in a game.

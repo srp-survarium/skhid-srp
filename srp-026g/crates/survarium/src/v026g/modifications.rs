@@ -161,6 +161,10 @@ pub const DECAL_SLOTS: [u8; 2] = [0, 1];
 /// most three records (the client keeps three an item, `limits::UPGRADES`;
 /// client patch 68 reads the kit). Patch 47 bakes both decals.
 pub const WEAPON_DECAL_SLOTS: [u8; 2] = [0, 1];
+/// [srp] A helmet's one decal slot (the owner, 2026-12-17: "a single decal on
+/// helmet"; `docs/notes/helmet-decals.md`). The lobby shows one
+/// (`UpgradeWindow.as`, `HELMET_DECALS`).
+pub const HELMET_DECAL_SLOTS: [u8; 1] = [0];
 pub const CAMO_SLOT: u8 = 3;
 /// [srp] The camouflage's slot on a weapon (one whose config has
 /// `camo_available`, `srp-026g/scripts/weapon-camo`): 2, since a weapon's 3
@@ -177,6 +181,19 @@ pub fn camo_slot(kind: &str) -> u8 {
         WEAPON_CAMO_SLOT
     } else {
         CAMO_SLOT
+    }
+}
+
+/// The decal slots of an item of type `kind` whose config has
+/// `decal_available`: a helmet's (`arm_hlmt`) [`HELMET_DECAL_SLOTS`], a
+/// weapon's [`WEAPON_DECAL_SLOTS`], any other item's [`DECAL_SLOTS`].
+pub fn decal_slots(kind: &str) -> &'static [u8] {
+    if kind == "arm_hlmt" {
+        &HELMET_DECAL_SLOTS
+    } else if is_weapon_kind(kind) {
+        &WEAPON_DECAL_SLOTS
+    } else {
+        &DECAL_SLOTS
     }
 }
 
@@ -683,8 +700,8 @@ pub fn upgrade_slots_with(
 /// The slots a cosmetic of type `upgrade_kind` goes into on `host`, an item
 /// of type `host_kind`: a camouflage (`*_camo`) into [`CAMO_SLOT`] of one
 /// with `camo_available` or an explicit pair ([`WEAPON_CAMO_SLOT`] on a weapon, [`camo_slot`]),
-/// a decal (`*_decl`) into the [`DECAL_SLOTS`] of one with
-/// `decal_available` ([`WEAPON_DECAL_SLOTS`] on a weapon).
+/// a decal (`*_decl`) into the [`decal_slots`] of one with
+/// `decal_available`.
 fn cosmetic_slots(
     host: &ItemMods,
     host_kind: &str,
@@ -699,11 +716,7 @@ fn cosmetic_slots(
             &[CAMO_SLOT]
         }
     } else if upgrade_kind.ends_with("_decl") && host.decal {
-        if is_weapon_kind(host_kind) {
-            &WEAPON_DECAL_SLOTS
-        } else {
-            &DECAL_SLOTS
-        }
+        decal_slots(host_kind)
     } else {
         &[]
     }

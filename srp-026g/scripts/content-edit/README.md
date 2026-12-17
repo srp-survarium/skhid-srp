@@ -542,3 +542,11 @@ Its row is after every list that copies these projects, so it names each core of
 Applied to the live projects of revision 100 (`content_edit.py`): 54 files edited, the 86 values
 above, 0 unexpected differences; a byte comparison finds no other byte changed. Changes the
 simulation (`simulation_changes.tsv`).
+## helmet-decals-1.json (2026-12-17)
+
+| change | why |
+|---|---|
+| 32 helmet configs (all but the Duty and Freedom exoskeleton helmets): `parameters/decal_available` true (added to 30, set on the Novice hat and the STK2 hood, ported with it false) and an empty `data/decals` table | one decal on a helmet (`../../docs/notes/helmet-decals.md`): the flag opens the lobby's window and the server's slot 0, the table is where a decal's modification appends its texture and place for the character's cook |
+
+Applied with `--check` to the live files of revision 100 (base_96 and patches 97 to 100): 32 files
+edited, 0 unexpected differences.

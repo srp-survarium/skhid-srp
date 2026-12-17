@@ -10826,3 +10826,17 @@ lists after each call (first, last and count right, every lock left). Each is di
 original's order. A backlog of 600 creations of 3 ms at 30 frames a second goes one a frame for 45
 frames (1.63 s), then the 555 left at once (`held`). In Unicorn, an idle per-frame dispatch runs 358
 instructions more than the original's (patch 411's end hook and patch 121's), a wait loop's 206 more.
+## A decal on a helmet in the lobby's editor (patch 412, unreleased)
+
+The owner, 2026-12-17: a single decal on a helmet. The content gives the helmets `decal_available` and
+`data/decals` (`helmet-decals-1.json`), the server one slot. The lobby's decal editor knew the vest and
+the trousers only: a helmet's decal was baked on the vest's surface (start_decal_edit's +D52Eh,
+0x263757..0x26379B), the window's camera looked at the chest, and its pick (the base character's
+collision model, which ends at the neck, 1.55 m) had nothing on the head. Patch 412's three lohooks
+(`helmet_decal.rs`): `decal_edit.surface` (0x263757) and `decal_edit.camera` (0x265E12) take one choice
+of the piece, the shown kit's helmet, trousers or else vest (its part record, a look-at height of 1.69,
+0.8 or 1.3 m); `decal_edit.pick` (0x2649AD) picks a helmet's place on a ball about the head (1.69 m up,
+0.19 m), which the bake projects onto the helmet's shell. A match bakes a helmet's decals as any piece's.
+A look only: no `simulation_changes.tsv` row. Checked: `cargo test -p patches helmet_decal`; the exe
+built. Not run in a game. The reasoning: `../docs/notes/client_patch.md` 3.152,
+`../docs/notes/helmet-decals.md`.
