@@ -304,6 +304,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/history_depth.rs`, `src/history_depth.toml`, `sites_026g.tsv` (`match_core.history_sized`), `check_history_depth_026g.py` | Patch 353: a game keeps 21 states of its world, a second, where it kept 11 (README "A second of kept worlds"; `../docs/notes/resync_line_loss.md`; `tools/check history-depth`): the server's answer on an own input that came late is taken up to 950 ms after the input's tick, not 450. The event horizon stays 500 ms; nothing a match computes |
 | `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
 | `rust/patches/src/cook_room.rs`, `src/cook_room.toml`, `src/vostok/cook_room.rs`, `sites_026g.tsv` (`cook.room_made`, `memory.fixed_counted`), `fields_026g.tsv` (`cook_room`, `pvp_match_core_cook`, `region_list`), `check_history_depth_026g.py` | Patch 355: the match core's cook keeps 24 MiB of its 112 MiB room in the image's data; the resources helper, survarium and network arenas (80 MiB) are made in the rest, not reserved and committed at the start (README "The cook's room hosts three arenas"). They stay in "engine(fixed)", so the resource arenas and the video budget are the original's; a world's count of kept states is at most the 31 the room holds (`-debug_hash_mismatch`'s 128 too). Nothing a match computes |
+| `rust/patches/src/texture_apply.toml`, `texture_apply_026g.asm`, `engine_026g.tsv` (`engine_fill_ps_texture_views`, `engine_context_ps_set_shader_resources`), `sites_026g.tsv` (`ps_textures.apply`), `check_texture_apply_026g.py` | Patch 410: textures_handler<1>::apply (0x3D5C90), the pixel program's textures at each changed list, without its 512-byte memset and with one PSSetShaderResources per run of consecutive slots instead of one per slot ("The pixel program's textures sent in runs of slots" below); the same views bound to the same slots; its check runs the handler's own operations in both exes with a recording context (Unicorn; `tools/check texture-apply`) |
 | `rust/patches/src/ogg_page_crc.toml`, `ogg_page_crc_026g.asm`, `check_ogg_page_crc_026g.py` | Patch 383 computes the Ogg page checksum eight bytes at a time. The page reader still rejects a bad checksum. The original and patched routines are compared in Unicorn. |
 | `rust/patches/src/file_tables.rs`, `src/file_tables.toml`, `src/vostok/file_tables.rs`, `sites_026g.tsv` (`archive_mount.table_asked`, `free_node.table_freed`), `engine_026g.tsv` (`engine_archive_sign_size`), `fields_026g.tsv` (`mt_region.start`), `check_file_tables_026g.py` | Patch 379: each mounted archive's file table (37 MiB for 74 archives, more with every content revision) is taken from the multithreaded arena, whose pages are reserved and committed at the start and never all used, not from the resources (unmanaged) arena, which reached 238.5 of its 256 MiB (README "The archives' file tables are in the multithreaded arena"; `tools/check file-tables`). The same bytes at another address, the block sized for the signature the mounter reads after the table; freed to the arena it lies in. No address space spent or gained; nothing a match computes |
 | `rust/patches/src/vorbis_pcm.toml`, `vorbis_pcm_026g.asm`, `check_vorbis_pcm_026g.py` | Patch 387 packs signed 16-bit mono and stereo samples with SSE2 when both rounding modes are nearest and exceptions are masked. Other formats and modes retain their original conversion. |
@@ -8797,6 +8798,85 @@ registers. Natively, the exe's code at its addresses on every path of the stock 
 every file name with its parent's hash as the seed (159,865 hashes, all equal to the original's):
 the original against the built exe in 8 alternating pairs on a reserved core, 35.96 -> 5.83 ms a sweep,
 225 -> 36 ns a hash: about 95 ms less a load (`private/perf-simd-20261211/vfs-path-hash/`).
+
+## The pixel program's textures sent in runs of slots (patch 410, unreleased)
+
+backend::flush (0x3C8CB0) sends the pixel program's textures with textures_handler<1>::apply
+(0x3D5C90) whenever the bound texture list changed (backend +6Dh: another list, a draw's own
+textures through set_overwrite, backend::reset). The handler (backend +1720h) memsets its 128 views
+(+0Ch, 512 bytes), fill_changes_buffer (0x3D6B10) writes the list's views into them, and then it
+calls PSSetShaderResources(i, 1, &views[i]) once for every slot that is not 0. In the rev87
+16-player replay (#3670) the D3D calls under it were 198 of 8,723 render-thread samples, about
+0.19 ms a frame on DXVK, the memset about 0.03 ms.
+
+The patch (`texture_apply_026g.asm`, a `code` hook of the Rust patch texture_apply) is the whole
+function. It calls fill_changes_buffer as the game does, then sends each run of consecutive slots
+that are not 0 with one PSSetShaderResources(first, n, &views[first]): the same views to the same
+slots, in the same order, as n calls of one (d3d11.h; DXVK binds each slot of a range as it would a
+single one, a view of a texture bound as a target included). A 0 entry ends a run and is
+sent to no slot, as in the game: a slot the list leaves 0, or past its end, keeps what it had. The
+views sent are stored at +20Ch as the game does, and +4 and +8 become 0.
+
+There is no memset: every entry the loop reads is one fill_changes_buffer has just written. The 128
+views still end as the game's, 0 past the list: only the previous apply's fill can have left an
+entry that is not 0, and +8 is at least the size of every list the handler held since (assign
+0x3D6430 raises it to the old and the new list's size, backend::reset to the old one's,
+set_overwrite 0x3D6960 to its slot + 1; only apply and the handler's reset 0x3D5BE0 make it 0),
+so the patch zeroes the
+entries from the list's size to +8 only (none unless the list got shorter). Rendering only: no
+`simulation_changes.tsv` row.
+
+Not done: the issue's second step, a slot sent only when it differs from the view the handler last
+sent there (+20Ch, which the game writes and never reads). That copy is the slot's view only while
+nothing else changes the slot, and three things do between two applies without zeroing it: binding
+a texture as a render target or depth buffer unbinds its views from every slot (D3D11, DXVK alike;
+backend::flush's OMSetRenderTargets, 0x3C8D8D), a view sent while its texture is bound as a target
+is bound as 0 and comes back only when it is sent again after the target changed (also when
+backend::flush_rt_views, 0x1AE200, unbinds the targets), and buffers_handler<1>::apply (0x3D6120)
+binds the pixel program's buffers into the same 128 slots. The other writers keep it right:
+backend::reset unbinds all 128 slots and zeroes the copy, flush_rt_views unbinds slots 0 to 3 and
+zeroes theirs, and Scaleform's texture binds and targets (TextureManager::SetSamplerState
+0x2BDB10, HAL::PushRenderTarget, PopRenderTarget, CreateTempRenderTarget, drawUncachedFilter) are
+all made in flash_renderer::present (0x2AF0F0), whose one caller renderer::render_flash_ui is
+followed by backend::reset (0x13DB57). No call through the context in the exe (every vtable call
+on the device's +180h, and every COM-shaped call at the context's binding slots) or in the arena
+binds an unordered access view, calls ClearState but at the device's destruction, or runs a
+command list. So the second step needs the copy zeroed at those three places as well (three more
+hooks, each with a model of D3D's own unbinding in its check), and its gain over this patch is not
+known: DXVK itself skips a slot that holds the view already, so what is left of a re-sent slot
+there is the call, which runs already cut; how many slots are re-sent needs a count in the game.
+
+`tools/check texture-apply` (Unicorn, both exes) runs 6,000 applies amid random steps of the
+handler's own code (assign of lists growing, shrinking, with 0 entries, the same again or sharing
+most views; set_overwrite with a bound program of 64 named textures; the handler's reset;
+fill_changes_buffer for real) with a context that records PSSetShaderResources: after each
+apply the slots written and their views, all 128 slots, the handler (its list, +4, +8, the 128
+views, the views sent, its private list) and every list are the original's, and EBX, ESI, EDI,
+EBP, ESP and the caller's stack are kept. Not compared: EAX, ECX, EDX, the flags and XMM0, which
+the original's memset writes (volatile; backend::flush, the only caller, writes XMM0 at 0x3C9203
+before it reads it). Per apply (instructions, the context's own not counted; context calls),
+original and patched:
+
+| the list (after another one) | instructions | calls |
+|---|---|---|
+| 1 texture | 361 / 112 | 1 / 1 |
+| 2 textures | 397 / 142 | 2 / 1 |
+| 4 textures | 469 / 202 | 4 / 1 |
+| 8 textures | 613 / 322 | 8 / 1 |
+| 16 textures | 901 / 562 | 16 / 1 |
+| 4 textures, a 0 among them | 484 / 248 | 4 / 2 |
+| 16 textures, a 0 among them | 916 / 608 | 16 / 2 |
+| 8 textures, every other entry 0 | 718 / 644 | 8 / 8 |
+| 16 textures, every other entry 0 | 1,126 / 1,252 | 16 / 16 |
+| 4 textures after a list of 16 | 469 / 217 | 4 / 1 |
+| no list | 317 / 71 | 0 / 0 |
+| the 6,000 random applies | 3,683,575 / 2,136,371 | 40,769 / 9,533 |
+
+A list whose every other entry is 0 has no runs to join: the same calls, each through the engine
+library's thunk, a few instructions more than the original's.
+
+The calls themselves (DXVK's, or Windows' D3D11 runtime's) are not in these counts, and the frame
+time is not measured in the game.
 
 ## Wine WoW64 startup memory (patch 267, unreleased)
 

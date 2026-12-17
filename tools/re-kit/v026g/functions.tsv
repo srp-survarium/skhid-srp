@@ -1688,6 +1688,9 @@ va	status	ref_021d	name
 0x003d5ac0	reviewed	0x002770ba	vostok::render::textures_handler<0>::apply
 0x003d5b50	reviewed	0x002771a6	vostok::render::textures_handler<2>::apply
 0x003d5c90	reviewed	0x0027721e	vostok::render::textures_handler<1>::apply
+0x003d5be0	reviewed		vostok::render::textures_handler<>::reset
+0x003d6430	reviewed		vostok::render::textures_handler<>::assign
+0x003d6b10	reviewed		vostok::render::textures_handler<>::fill_changes_buffer
 0x003d5d20	reviewed	0x00277296	vostok::render::samplers_handler<0>::apply
 0x003d5e10	reviewed	0x00277331	vostok::render::samplers_handler<2>::apply
 0x003d5ea0	reviewed	0x002773cf	vostok::render::samplers_handler<1>::apply

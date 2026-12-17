@@ -4244,6 +4244,12 @@ va	name	location	role	basis
 0x003d5ac0	vostok::render::textures_handler<0>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
 0x003d5b50	vostok::render::textures_handler<2>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
 0x003d5c90	vostok::render::textures_handler<1>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
+0x003d5be0	vostok::render::textures_handler<>::reset	ESI	the textures handler (lea esi,[edi+1720h], 0x11BC79)	observed
+0x003d6430	vostok::render::textures_handler<>::assign	EDX	the textures handler (lea edx,[edi+1720h], 0x3DAFEC)	observed
+0x003d6430	vostok::render::textures_handler<>::assign	ESI	the new texture list, or 0 (compared with backend +1720h, 0x3DAFE6)	observed
+0x003d6b10	vostok::render::textures_handler<>::fill_changes_buffer	entry ESP+4	the textures handler: its list (+0) and first entry (+4) read	observed
+0x003d6b10	vostok::render::textures_handler<>::fill_changes_buffer	entry ESP+8	the views written, +0Ch of the first argument (lea esi,[ebx+0Ch], 0x3D5C9F): one per slot of the list	observed
+0x003d6b10	vostok::render::textures_handler<>::fill_changes_buffer	entry ESP+12	where the list's size (count of entries) is stored	observed
 0x003d5d20	vostok::render::samplers_handler<0>::apply	EAX	sampler handler receiver	observed
 0x003d5e10	vostok::render::samplers_handler<2>::apply	EAX	sampler handler receiver	observed
 0x003d5ea0	vostok::render::samplers_handler<1>::apply	EAX	sampler handler receiver	observed
