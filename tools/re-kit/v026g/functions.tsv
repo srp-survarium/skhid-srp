@@ -3163,3 +3163,8 @@ va	status	ref_021d	name
 0x00159350	observed		vostok::render::appended_material::apply_parameters [descriptive]
 0x00159ad0	observed		vostok::render::appended_material::apply_parameter [descriptive]
 0x003d6830	observed		vostok::render::constants_handler<1>::assign
+0x00173fc0	reviewed	0x001081cd	vostok::render::remove_model_if_fully_in_frustum_predicate::operator()
+0x00176280	reviewed		stlp_std::remove_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]
+0x00176560	reviewed		stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate>
+0x001763a0	reviewed		stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]
+0x00150460	reviewed		vostok::render::scene::clear_surfaces_in_frustum [descriptive]
