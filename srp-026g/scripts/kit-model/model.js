@@ -1,0 +1,196 @@
+'use strict';
+// Development model of the three equipment levels (docs/notes/three-level-play.md).
+// Reads the content tables and the calculator's data; changes nothing in the game.
+//   node scripts/kit-model/model.js [tables dir] > report.md
+const fs = require('node:fs'), path = require('node:path');
+const ROOT = path.resolve(__dirname, '..');
+const DIR = (require.main === module && process.argv[2]) || path.join(ROOT, 'content-edit');
+const E = require('../damage-calc/engine.js'), A = require('../weapon-balance/audit.js');
+const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, '../servers/web-server/damage/calc.js'), 'utf8').match(/^const DATA = (.+);$/m)[1]);
+const rows = (f, dir = DIR) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(l => l && !l.startsWith('#')).map(l => l.split('\t'));
+const level = g => g <= 6 ? 1 : g <= 10 ? 2 : 3;
+const median = v => { const s = [...v].sort((a, b) => a - b), m = Math.floor(s.length / 2); return s.length ? (s[m] + s[s.length - 1 - m]) / 2 : NaN; };
+const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
+const short = k => k.replace('parameters/', '').replace('_modifier', '').replace('srp_', '').replace('hit_params/back/hit_types/ranged/armor', 'back_armor');
+// What the game's modifier names mean to a player, where the name misleads.
+const LABEL = { artefact_synergy: 'hit_slow', engineer_success_chance: 'regen_delay', 'data/amount_time_sec': 'oxygen_s', ano_armor: 'isolation', mask_ano_armor: 'mask_isolation' };
+const label = k => LABEL[short(k)] || short(k);
+
+const mods = {}; for (const r of rows('modifications.tsv').slice(1)) mods[r[0]] = { kind: label(r[1]), value: +r[2], drop: +r[4] };
+const typeKind = {}; for (const r of rows('types.tsv', __dirname).slice(1)) typeKind[r[0]] = label(r[1]);
+const rolls = {}; // kind -> strengths that drop
+for (const m of Object.values(mods)) if (m.drop > 0 && !(rolls[m.kind] || []).includes(m.value)) (rolls[m.kind] = rolls[m.kind] || []).push(m.value);
+
+// Pieces
+const AR = rows('armor.tsv'), H = AR[0]; const col = n => H.indexOf(n);
+const pieces = {};
+for (const r of AR.slice(1)) {
+  const [slot, name] = r[0].split('/'); const grade = +r[col('level')] || 0;
+  const p = { key: r[0], slot, name, grade, level: level(grade), kg: +r[col('weight')] || 0, armor: +r[1] || 0, iso: +r[col('ano')] || 0,
+    back: r[col('back')] === '' ? +r[1] || 0 : +r[col('back')], arms: r[col('arms')] === '' ? +r[1] || 0 : +r[col('arms')],
+    oxygen: +r[col('oxygen_s')] || 0, built: {}, rolls: [], copy: /_premium$|_special$/.test(name) };
+  for (let i = col('mods') + 1; i < H.length; i++) { const m = mods[r[i]]; if (m) p.built[m.kind] = (p.built[m.kind] || 0) + m.value; }
+  const mask = r[col('mods')] || '';
+  for (let i = 0; i < mask.length; i++) if (mask[i] === '1') { const k = typeKind[i + 1]; if (k && rolls[k] && (p.built[k] === undefined || k === 'ammo_bags')) p.rolls.push(k); }
+  pieces[r[0]] = p;
+}
+const byName = {}; for (const k in pieces) byName[pieces[k].name] = byName[pieces[k].name] || k;
+const PRE = { bm: 'blackmarket', ren: 'renesanse', scav: 'scavenger' };
+function find(n) {
+  n = n.replace('edge_hunter_', 'edge_').replace('scav_toro_', 'scav_torso_').replace('scav_boot_', 'scav_boots_');
+  const ex = n.match(/^(duty|freedom)_exo_(helmet|suit|gloves|boots)$/);
+  if (ex) return ({ helmet: 'helmet', suit: 'torso', gloves: 'gloves', boots: 'boots' })[ex[2]] + '/' + ex[1] + '_exo_026';
+  for (const s of ['torso', 'legs', 'helmet', 'mask', 'gloves', 'boots', 'back']) if (pieces[s + '/' + n]) return s + '/' + n;
+  const p = n.split('_')[0]; if (PRE[p] && byName[n.replace(p + '_', PRE[p] + '_')]) return byName[n.replace(p + '_', PRE[p] + '_')];
+  return byName[n] || null;
+}
+const sets = {};
+for (const r of rows('sets.tsv').slice(1)) {
+  const [s, f] = r[0].split('/'); sets[s] = sets[s] || { name: s, pieces: [], bonus: {} };
+  if (f.startsWith('pieces')) { const k = find(r[1]); if (!k) throw new Error('no armour row for ' + r[1]); sets[s].pieces.push(k); pieces[k].set = s; }
+  if (f.startsWith('bonus') && mods[r[1]]) sets[s].bonus[mods[r[1]].kind] = (sets[s].bonus[mods[r[1]].kind] || 0) + mods[r[1]].value;
+}
+
+// A kit: pieces by slot, a set bonus if the pieces are one whole set, optional best rolls.
+const BASE = { pocket_slots: 1, pocket_slot_size: 1, ammo_bags: 3, artefact_slots: 0 };
+function kit(keys, bonus = {}, gold = false) {
+  const k = { kg: 0, oxygen: 0, zone: { chest: 0, back: 0, arms: 0, legs: 0, head: 0, hands: 0, feet: 0 }, iso: {}, m: { ...BASE } };
+  const add = (kind, v) => { k.m[kind] = (k.m[kind] || 0) + v; };
+  for (const key of keys) {
+    const p = pieces[key]; if (!p) continue; k.kg += p.kg; k.oxygen += p.oxygen;
+    let a = p.armor, iso = p.iso, back = p.back;
+    for (const [kind, v] of Object.entries(p.built)) add(kind, v);
+    if (gold) { // the three strongest rolls of the kinds that change a fight
+      const pick = ['armor', 'isolation', 'back_armor', ...p.rolls.filter(x => !['armor', 'isolation', 'back_armor'].includes(x))].filter(x => p.rolls.includes(x)).slice(0, 3);
+      for (const kind of pick) { const best = rolls[kind].reduce((x, y) => Math.abs(y) > Math.abs(x) ? y : x);
+        if (kind === 'armor') a += best; else if (kind === 'isolation') iso += best * p.iso; else if (kind === 'back_armor') back += best; else add(kind, best); }
+    }
+    if (p.slot === 'torso') { k.zone.chest = a; k.zone.back += back + (a - p.armor); k.zone.arms = p.arms + (a - p.armor); k.iso.body = iso; }
+    if (p.slot === 'back') k.zone.back += (gold && p.rolls.includes('back_armor')) ? back : 0;
+    if (p.slot === 'legs') { k.zone.legs = a; k.iso.legs = iso; }
+    if (p.slot === 'helmet') { k.zone.head = a; k.iso.head = iso; }
+    if (p.slot === 'mask') { k.iso.face = iso; }
+    if (p.slot === 'gloves') { k.zone.hands = a; k.iso.hands = iso; }
+    if (p.slot === 'boots') { k.zone.feet = a; k.iso.feet = iso; }
+  }
+  for (const [kind, v] of Object.entries(bonus)) add(kind, v);
+  const parts = ['body', 'legs', 'head', 'hands', 'feet'].map(x => k.iso[x] || 0);
+  k.isoMean = mean(parts); k.isoMin = Math.min(...parts);
+  // Anomaly damage taken, averaged over the five covered parts, with r ranks of Resistance (+0.05 each).
+  k.anomaly = r => mean(parts.map(x => 1 - Math.min(1, x + 0.05 * r)));
+  k.units = k.m.pocket_slots * k.m.pocket_slot_size;
+  return k;
+}
+
+// Weapons
+const stats = A.table(path.join(DIR, 'weapon-stats.tsv')), ammos = A.table(path.join(DIR, 'ammo.tsv'));
+const CLASS = { 8: 'Rifle', 13: 'Sniper', 14: 'Shotgun', 15: 'SMG', 16: 'MG', 17: 'Pistol' };
+const guns = Object.keys(DATA.weapons).filter(k => stats[k] && stats[k].level && ammos[DATA.default_ammo[k]]).map(k => {
+  const w = stats[k], round = DATA.default_ammo[k];
+  return { key: k, name: DATA.weapons[k].name, w, cls: CLASS[DATA.weapons[k].category], level: level(w.level), ammo: A.ammo(ammos[round], round, DATA.ammo) };
+});
+const target = (zone, a) => E.makeTarget({ body: DATA.body, armour: { [zone]: { ranged: a } } });
+const hits = (g, zone, a, d = 20) => { const r = A.evaluate(g.w, g.ammo, d, zone, null, target(zone, a)); return Number.isFinite(r.shots) ? r.shots : 99; };
+const ACC = { 10: 0.35, 20: 0.25, 40: 0.15, 70: 0.08 };
+const interval = g => A.interval(g.w);
+// Aimed single shots land more often than automatic fire: sniper rifles twice, shotgun cones half again.
+const CLASS_ACC = { Sniper: 2, Shotgun: 1.5 };
+const acc = (g, d) => Math.min(0.9, ACC[d] * (CLASS_ACC[g.cls] || 1));
+// Aim, then the rounds a kill takes at that accuracy, with a reload for each magazine emptied on the way.
+function killTime(g, a, d) {
+  const h = hits(g, 'front', a, d); if (h > 90) return { time: NaN, rounds: NaN };
+  const rounds = Math.ceil(h / acc(g, d));
+  const reload = g.w.reload_empty ?? g.w.reload;
+  return { rounds, time: g.w.aim_time + (rounds - 1) * interval(g) + Math.floor((rounds - 1) / g.w.magazine) * reload };
+}
+
+const out = []; const P = s => out.push(s);
+const f2 = v => Number.isFinite(v) ? (Math.round(v * 100) / 100).toString() : '-';
+const pct = v => Math.round(v * 100) + '%';
+const modText = m => Object.entries(m).filter(([k, v]) => !(k in BASE) && v).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${f2(v)}`).join(', ');
+
+P('# Kit model report\n');
+P(`Tables: \`${path.relative(process.cwd(), DIR)}\`. Base kit: ${BASE.pocket_slots} pocket of ${BASE.pocket_slot_size}, ${BASE.ammo_bags} ammo bags, no artefact container.`);
+P('Hits are chest hits at 20 m with default ammo unless said. "Gold" is every piece with its three strongest rolls.\n');
+
+for (const L of [1, 2, 3]) {
+  const own = guns.filter(g => g.level === L && g.cls !== 'Pistol');
+  const cls = c => own.filter(g => g.cls === c);
+  const medHits = (list, zone, a) => list.length ? median(list.map(g => hits(g, zone, a))) : NaN;
+  P(`## Level ${L}\n`);
+  P('### Sets\n');
+  P('| Set | Gr. | Kg | Chest | Back | Arms | Legs | Head | Iso mean | Anomaly dmg, 0 / 5 Resistance | Pockets | Bags | Art. | SMG | Rifle | Shotgun | Sniper | Gold chest | Gold SMG | Bonuses | Set bonus |');
+  P('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|');
+  const list = Object.values(sets).map(s => ({ s, g: Math.max(...s.pieces.map(k => pieces[k].grade)) })).filter(x => level(x.g) === L && x.g > 0).sort((a, b) => a.g - b.g);
+  for (const { s, g } of list) {
+    const k = kit(s.pieces, s.bonus), gk = kit(s.pieces, s.bonus, true), z = k.zone;
+    P(`| ${s.name} | ${g} | ${f2(k.kg)} | ${f2(z.chest)} | ${f2(z.back)} | ${f2(z.arms)} | ${f2(z.legs)} | ${f2(z.head)} | ${f2(k.isoMean)} | ${pct(k.anomaly(0))} / ${pct(k.anomaly(5))} | ${k.m.pocket_slots} x ${k.m.pocket_slot_size} | ${k.m.ammo_bags} | ${k.m.artefact_slots} | ${f2(medHits(cls('SMG'), 'front', z.chest))} | ${f2(medHits(cls('Rifle'), 'front', z.chest))} | ${f2(medHits(cls('Shotgun'), 'front', z.chest))} | ${f2(medHits(cls('Sniper'), 'front', z.chest))} | ${f2(gk.zone.chest)} | ${f2(medHits(cls('SMG'), 'front', gk.zone.chest))} | ${modText(kit(s.pieces).m)} | ${Object.entries(s.bonus).map(([kd, v]) => `${kd} ${v > 0 ? "+" : ""}${f2(v)}`).join(", ")} |`);
+  }
+  // Rule 5: a whole set against the best mixed kit, axis by axis.
+  P('\n### A whole set against the best mixed kit\n');
+  P('The best mixed kit takes, slot by slot, the level\'s best piece for that one measure (copies left out).\n');
+  P('| Measure | Best mixed kit | Best set, no bonus | Best set, with bonus | Set |');
+  P('|---|---:|---:|---:|---|');
+  const pool = Object.values(pieces).filter(p => p.level === L && p.grade > 0 && !p.copy);
+  const SLOTS = ['torso', 'legs', 'helmet', 'mask', 'gloves', 'boots', 'back'];
+  const AX = [
+    ['Chest armour', p => p.slot === 'torso' ? p.armor : 0, k => k.zone.chest],
+    ['Back armour', p => p.slot === 'torso' ? p.back : 0, k => k.zone.back],
+    ['Isolation, mean', p => p.iso, k => k.isoMean],
+    ['Pocket units', null, k => k.units, ['pocket_slots', 'pocket_slot_size']],
+    ['Ammo bags', null, k => k.m.ammo_bags, ['ammo_bags']],
+    ['Artefact containers', null, k => k.m.artefact_slots, ['artefact_slots']],
+    ['Movement speed', null, k => k.m.movement_speed || 0, ['movement_speed']],
+    ['Quiet steps', null, k => k.m.quiet_steps || 0, ['quiet_steps']],
+    ['Crouch speed', null, k => k.m.crouch_speed || 0, ['crouch_speed']],
+    ['Backpedal speed', null, k => k.m.backpedal_speed || 0, ['backpedal_speed']],
+    ['Sprint cost', null, k => -(k.m.stamina_spending_speed || 0), ['stamina_spending_speed']],
+    ['Aim time', null, k => -(k.m.aim_time || 0), ['aim_time']],
+    ['Recoil', null, k => -(k.m.recoil || 0), ['recoil']],
+    ['Reload speed', null, k => k.m.reload_speed || 0, ['reload_speed']],
+    ['Blast damage', null, k => -(k.m.blast_damage || 0), ['blast_damage']],
+    ['Lightest full kit, kg', p => -p.kg, k => -k.kg],
+  ];
+  for (const [name, score, value, kinds] of AX) {
+    const sc = score || (p => kinds.reduce((a, kd) => a + Math.abs(p.built[kd] || 0), 0));
+    const mix = SLOTS.map(sl => pool.filter(p => p.slot === sl).sort((a, b) => sc(b) - sc(a) || a.kg - b.kg)[0]).filter(Boolean).map(p => p.key);
+    const best = (withBonus) => list.map(({ s }) => ({ s, v: value(kit(s.pieces, withBonus ? s.bonus : {})) })).sort((a, b) => b.v - a.v)[0];
+    const a = best(false), b = best(true);
+    P(`| ${name} | ${f2(Math.abs(value(kit(mix))))} | ${a ? f2(Math.abs(a.v)) : '-'} | ${b ? f2(Math.abs(b.v)) : '-'} | ${b ? b.s.name : '-'} |`);
+  }
+  // Rolls by slot
+  P('\n### What each slot can roll\n');
+  P('| Slot | Kinds (strengths) |'); P('|---|---|');
+  for (const sl of SLOTS) {
+    const kinds = new Map();
+    for (const p of pool.filter(p => p.slot === sl)) for (const kd of p.rolls) kinds.set(kd, (kinds.get(kd) || 0) + 1);
+    const n = pool.filter(p => p.slot === sl).length;
+    P(`| ${sl} (${n}) | ${[...kinds].map(([kd, c]) => `${kd} ${rolls[kd].map(f2).join('/')}${c < n ? ` (${c} of ${n})` : ''}`).join('; ')} |`);
+  }
+  // Weapons
+  const vests = pool.filter(p => p.slot === 'torso').map(p => p.armor).sort((a, b) => a - b);
+  const light = vests[0], mid = median(vests), heavy = vests[vests.length - 1];
+  const nextVests = Object.values(pieces).filter(p => p.level === L + 1 && p.slot === 'torso' && !p.copy).map(p => p.armor);
+  const nextMid = nextVests.length ? median(nextVests) : NaN;
+  P(`\n### Weapons\n\nVests of the level: lightest ${f2(light)}, median ${f2(mid)}, heaviest ${f2(heavy)}${nextVests.length ? `; next level's median ${f2(nextMid)}` : ''}.`);
+  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m; sniper rifles twice that, shotguns half again), with aim time and reloads, without a recoil character.\n');
+  P('| Weapon | Class | Gr. | Hits: light / median / heavy | Next level | Rounds at 20 m | Magazine | Kills a magazine | Kill time 10 m | 20 m | 40 m | 70 m | Ammo |');
+  P('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+  const t = (g, d) => { const k = killTime(g, mid, d); return Number.isFinite(k.time) ? f2(k.time) + ' s' : '-'; };
+  for (const g of own.sort((a, b) => a.cls.localeCompare(b.cls) || a.w.level - b.w.level)) {
+    const h = hits(g, 'front', mid), n = killTime(g, mid, 20).rounds;
+    P(`| ${g.name} | ${g.cls} | ${g.w.level} | ${hits(g, 'front', light)} / ${h} / ${hits(g, 'front', heavy)} | ${nextVests.length ? hits(g, 'front', nextMid) : '-'} | ${n} | ${g.w.magazine} | ${f2(g.w.magazine / n)} | ${t(g, 10)} | ${t(g, 20)} | ${t(g, 40)} | ${t(g, 70)} | ${(DATA.compat[g.key] || []).length} |`);
+  }
+  P('\n| Class | Weapons | Median kill time 10 m | 20 m | 40 m | 70 m |'); P('|---|---:|---:|---:|---:|---:|');
+  for (const c of ['SMG', 'Rifle', 'Shotgun', 'Sniper', 'MG']) { const l = cls(c); if (!l.length) continue;
+    const mt = d => { const v = l.map(g => killTime(g, mid, d).time).filter(Number.isFinite); return v.length ? f2(median(v)) + ' s' : '-'; };
+    P(`| ${c} | ${l.length} | ${mt(10)} | ${mt(20)} | ${mt(40)} | ${mt(70)} |`); }
+  // Pieces outside sets
+  P('\n### Pieces outside sets\n'); P('| Piece | Gr. | Kg | Armour | Iso | Built in |'); P('|---|---:|---:|---:|---:|---|');
+  for (const p of pool.filter(p => !p.set).sort((a, b) => a.slot.localeCompare(b.slot) || a.grade - b.grade)) P(`| ${p.key} | ${p.grade} | ${f2(p.kg)} | ${f2(p.armor)} | ${f2(p.iso)} | ${modText(p.built)}${p.oxygen ? `, oxygen ${p.oxygen} s` : ''} |`);
+  P('');
+}
+P('## Boosters\n'); P('| Booster | Effects |'); P('|---|---|');
+const BR = rows('boosters.tsv'); for (const r of BR.slice(1)) P(`| ${r[0]} | ${r.slice(2).map(id => mods[id] ? `${mods[id].kind} ${mods[id].value > 0 ? '+' : ''}${f2(mods[id].value)}` : '').filter(Boolean).join(', ')} |`);
+if (require.main === module) process.stdout.write(out.join('\n') + '\n');
+module.exports = { sets, pieces, guns, kit };
