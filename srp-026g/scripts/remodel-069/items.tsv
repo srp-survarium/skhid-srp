@@ -56,7 +56,6 @@ pkp_pecheneg	gameplay/items/weapons/wpn_pkp_pecheneg.options	weapons/pkp_pechene
 pm	gameplay/items/weapons/wpn_pm.options	weapons/pm/pm	pm	weapons/remodel_069/pm/pm
 pp2000	gameplay/items/weapons/wpn_pp2000.options	weapons/pp2000/pp2000	pp2000	weapons/remodel_069/pp2000/pp2000
 ppsh	gameplay/items/weapons/wpn_ppsh.options	weapons/ppsh/ppsh	ppsh	weapons/remodel_069/ppsh/ppsh
-ppsh_drum	gameplay/items/weapons/wpn_ppsh_drum.options	weapons/smg/ppsh/ppsh	ppsh_drum	weapons/remodel_069/ppsh_drum/ppsh_drum
 rem_700	gameplay/items/weapons/wpn_rem_700.options	weapons/rem_700	rem_700	weapons/remodel_069/rem_700/rem_700
 rem_700_premium	gameplay/items/weapons/wpn_rem_700_premium.options	weapons/rem_700_camo_st	rem_700_premium	weapons/remodel_069/rem_700_premium/rem_700_premium
 rem_870	gameplay/items/weapons/wpn_rem_870.options	weapons/rem_870	rem_870	weapons/remodel_069/rem_870/rem_870

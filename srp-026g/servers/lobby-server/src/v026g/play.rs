@@ -1698,6 +1698,7 @@ mod tests {
                 score_weights: SCORE_WEIGHTS,
                 privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
                 ladder: None,
+                factions: None,
                 start: survarium::v026g::match_msgs::static_info::Start::Countdown,
             };
             let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
@@ -1790,6 +1791,7 @@ mod tests {
             score_weights: SCORE_WEIGHTS,
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             ladder: None,
+            factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
@@ -1897,6 +1899,7 @@ mod tests {
             score_weights: SCORE_WEIGHTS,
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             ladder: None,
+            factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");

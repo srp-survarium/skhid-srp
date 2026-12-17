@@ -870,22 +870,6 @@
 },
 {
 "game": {
-"en": "PPSH-41 \"Drum\"",
-"uk": "ППШ-41 «Диск»",
-"ru": "ППШ-41 «Диск»",
-"de": "PPSH-41 „Trommel“",
-"pl": "PPSz-41 „Bęben”",
-"sr": "PPSH-41 „Doboš“",
-"cs": "PPSH-41 „Buben“",
-"hu": "PPSH-41 „Dob”",
-"fi": "PPSH-41 ”Rumpu”",
-"be": "ППШ-41 «Дыск»",
-"hr": "PPSH-41 „Bubanj”",
-"pt": "PPSH-41 \"Tambor\""
-}
-},
-{
-"game": {
 "en": "Pancor Jackhammer",
 "uk": "Pancor Jackhammer",
 "ru": "Pancor Jackhammer",

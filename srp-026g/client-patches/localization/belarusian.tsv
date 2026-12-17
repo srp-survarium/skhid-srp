@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Працягласць актыўнага эфе
 st_srp_artefact_512_name	Веданне артэфактаў
 st_srp_artefact_513_description	Пасіўныя артэфакты бачныя як ззянне на нагах гульцоў, у тым ліку вашых.
 st_srp_artefact_513_name	Артэфактны зрок
-st_srp_artefact_514_description	Артэфакты, што чакаюць у анамаліях, успыхваюць для вас кожныя 12 с.
+st_srp_artefact_514_description	Артэфакты, што чакаюць у анамаліях, успыхваюць для вас кожныя 6 с.
 st_srp_artefact_514_name	Дары прыроды
 st_srp_artefact_521_description	Матч пачынаецца з выпадковым артэфактам у кантэйнеры; від адзін на ўвесь матч.
 st_srp_artefact_521_name	Захавальнік артэфактаў
@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Блэкаўт\nНясіце батарэі да пр�
 st_srp_hud_border_faction	Пасяленне "Край"
 st_srp_hud_catch_artifact_start	FFA: Злаві артэфакт\nЗнайдзіце артэфакт і ўтрымайце яго: перамагае той, хто першым пратрымае яго 3 хвіліны ў суме!
 st_srp_hud_faction_wars_attack	Атака
-st_srp_hud_faction_wars_side	Ваша групоўка
 st_srp_hud_faction_wars_start	Войны груповак\nНясіце батарэі да прылады сваёй каманды.\nПазнавайце сваіх па форме. Пазнак саюзнікаў няма.
 st_srp_hud_faction_wars_support	Падтрымка
 st_srp_hud_freeze_draw	Нічыя
@@ -5024,8 +5023,6 @@ st_srp_weapon069_ks_23m_desc	Расійскі помпавы карабін па
 st_srp_weapon069_ks_23m_name	КС-23М
 st_srp_weapon069_mauser_m712_desc	Нямецкі аўтаматычны пісталет пад патрон 7.62×25. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_srp_weapon069_mauser_m712_name	Маўзер M.712
-st_srp_weapon069_ppsh_drum_desc	Пісталет-кулямёт Шпагіна з дыскавым магазінам, патрон 7.62×25. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
-st_srp_weapon069_ppsh_drum_name	ППШ-41 «Дыск»
 st_srp_weapon_aim_zoom	Базавае павелічэнне
 st_srp_weapon_chamber	Дасыланне патрона
 st_srp_weapon_draw_time	Час даставання

@@ -564,7 +564,7 @@
   },
   "ppsh": {
    "rig": {
-    "live": "models/weapons/ppsh/ppsh.skinned_model"
+    "live": "models/weapons/smg/ppsh/ppsh.skinned_model"
    },
    "separable": [],
    "bake": [],
@@ -572,14 +572,6 @@
    "links": [
     "ppsh_762x25_71_round_mag"
    ]
-  },
-  "ppsh_drum": {
-   "rig": {
-    "live": "models/weapons/smg/ppsh/ppsh.skinned_model"
-   },
-   "separable": [],
-   "bake": [],
-   "model_path": "weapons/remodel_069/ppsh_drum/ppsh_drum"
   },
   "rem_700": {
    "rig": {

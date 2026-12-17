@@ -5,7 +5,7 @@
    "files": "gameplay/db_static_dictionaries",
    "list": "items_dict",
    "after": {
-    "dict_id": 2295
+    "dict_id": 2294
    },
    "like": {
     "dict_id": 77

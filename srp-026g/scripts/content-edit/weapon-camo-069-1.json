@@ -1,5 +1,5 @@
 {
- "_about": "The six 0.69d0 weapons of pack weapons-069 (docs/notes/weapons-069.md) wear a camouflage and a decal as the live weapons do (weapon-camo-1 and weapon-decals-1 for them): parameters/camo_available and a data table with camo_scale 4.0 (client patch 44; their _aoac masks are pack weapons-069-camo, from scripts/weapons-069/camo.tsv), parameters/decal_available and an empty data/decals (client patch 47).",
+ "_about": "The five 0.69d0 weapons of pack weapons-069 (docs/notes/weapons-069.md) wear a camouflage and a decal as the live weapons do (weapon-camo-1 and weapon-decals-1 for them): parameters/camo_available and a data table with camo_scale 4.0 (client patch 44; their _aoac masks are pack weapons-069-camo, from scripts/weapons-069/camo.tsv), parameters/decal_available and an empty data/decals (client patch 47).",
  "add_value": [
   {
    "files": [
@@ -7,8 +7,7 @@
     "gameplay/items/weapons/wpn_famas.options",
     "gameplay/items/weapons/wpn_g3sg1.options",
     "gameplay/items/weapons/wpn_ks_23m.options",
-    "gameplay/items/weapons/wpn_mauser_m712.options",
-    "gameplay/items/weapons/wpn_ppsh_drum.options"
+    "gameplay/items/weapons/wpn_mauser_m712.options"
    ],
    "table": "parameters",
    "key": "camo_available",
@@ -20,8 +19,7 @@
     "gameplay/items/weapons/wpn_famas.options",
     "gameplay/items/weapons/wpn_g3sg1.options",
     "gameplay/items/weapons/wpn_ks_23m.options",
-    "gameplay/items/weapons/wpn_mauser_m712.options",
-    "gameplay/items/weapons/wpn_ppsh_drum.options"
+    "gameplay/items/weapons/wpn_mauser_m712.options"
    ],
    "table": "",
    "key": "data",
@@ -35,8 +33,7 @@
     "gameplay/items/weapons/wpn_famas.options",
     "gameplay/items/weapons/wpn_g3sg1.options",
     "gameplay/items/weapons/wpn_ks_23m.options",
-    "gameplay/items/weapons/wpn_mauser_m712.options",
-    "gameplay/items/weapons/wpn_ppsh_drum.options"
+    "gameplay/items/weapons/wpn_mauser_m712.options"
    ],
    "table": "parameters",
    "key": "decal_available",
@@ -48,8 +45,7 @@
     "gameplay/items/weapons/wpn_famas.options",
     "gameplay/items/weapons/wpn_g3sg1.options",
     "gameplay/items/weapons/wpn_ks_23m.options",
-    "gameplay/items/weapons/wpn_mauser_m712.options",
-    "gameplay/items/weapons/wpn_ppsh_drum.options"
+    "gameplay/items/weapons/wpn_mauser_m712.options"
    ],
    "table": "data",
    "key": "decals",

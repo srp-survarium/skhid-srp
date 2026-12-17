@@ -67,7 +67,10 @@ older file under the same name, the port moves 0.69d0's to a name of its own (th
 - FAMAS: the live Ash-12 rig and its idle and fire clips (0.69d0 plays them too), 0.69d0's draw,
   holster (with their sound) and reload; the M4A1 firing mix.
 - PPSH-41 "Drum": 0.69d0's own PPSh rig, clips and hand points: the drum grip, the left wrist on
-  the drum's front (the live PPSh's points held the box magazine's place).
+  the drum's front (the live PPSh's points held the box magazine's place). Since 2026-12-17 the PPSh
+  (106) is on this rig with these clips, its box magazine's reload 0.69d0's own, and the Drum is
+  retired: an owned one is the PPSh wearing the drum part, a magazine like any (weapon-parts.md, "The
+  PPSh and its drum"); @20 makes no Drum item.
 - The drum sits in the magazine slot as 0.69d0 draws it (@15): across the gun (14.8 cm wide, 5.4 cm
   along the bore), its neck in the well where the live box magazine's is (within 1 cm, as 0.69d0's
   own 30-round box), its rounds along the bore. Both of 0.69d0's PPSh magazines are authored in the

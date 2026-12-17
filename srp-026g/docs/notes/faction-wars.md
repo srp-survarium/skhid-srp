@@ -1,8 +1,11 @@
 # Faction Wars
 
-Mode 21 keeps [Blackout](blackout.md) battery objectives, timings and
-double points. Opponents and teammates must be distinguished by uniform.
-Both players and bots use the same two kits. The local wiki at
+Mode 21 is [Blackout](blackout.md) with one difference (the owner,
+2026-12-17): "the only difference is that your teammates don't have markers
+any longer (not in a map and not in game ui)". Everything else is Blackout's:
+its battery objectives, timings and double points, and its Tab view, the Tab
+list with both teams' names included. Opponents and teammates must be
+distinguished by uniform. Both players and bots use the same two kits. The local wiki at
 `/wiki/faction-wars?lang=en&level=1` shows the actual draw pool for each
 level. [Equipment by matchup](faction-wars-kits.md) records the current
 choices and supply priorities.
@@ -76,6 +79,44 @@ sides and keeps the result for late joiners.
   comes first, then as many other items as the kit can hold. The wiki uses
   the same match profiles with personal skills excluded.
 
+## Bonuses
+
+The owner, 2026-12-17, after playing the mode: "they felt slow, I think
+everyone should get +3 speed on all armor that can get it and another
+bonuses at random (but for everone the same)". Every issued armour piece is
+fully modified (three modifications, "gold"):
+
+- The kit's own needs come first, as before: its pocket depth, containers
+  and weight relief.
+- Then movement speed +3 % (1114, the kind's top strength) on every piece
+  that takes it: the vest, the trousers and the boots. A piece that comes
+  with movement speed built in cannot roll it and keeps its own: +2 % on the
+  Hunter's, Pathfinder's, Viper's, Watchman's and Keeper's boots and the
+  Scout's trousers and boots, +3 % on the Nomad's trousers and boots. So a
+  kit has +6 % (no trousers or no boots: Corsair, Marodeur, Shturm, Warrior)
+  to +9 %. The rules name it: `faction_wars/armour_bonuses[]` of
+  `scripts/content-edit/rooms.tsv`, modifications' ids.
+- Then the piece's other free places are drawn from what it rolls, by drop
+  weight, kind and strength as any roll. Never a pay bonus (silver,
+  experience, reputation: this mode's pay counts no worn item), nor one that
+  would leave the kit overloaded (an ammo bag's rounds).
+- The same for everyone (my reading): one draw for each kit of each side, so
+  every player and bot, late joiners too, wears the same pieces. A role's
+  pieces of one slot on the two sides draw together, the same modification
+  (kind and strength) while both take one; then each fills its places alone
+  (a slot only one side wears, a kind only one piece rolls).
+- Fixed per matchup, not per match (my pick: the simpler one the draw code
+  supports). The generator is seeded by the level and the two factions, so
+  a matchup's kits are the same in every match and the wiki shows them.
+- After the balance filter (my pick): the filter judges the uniforms
+  themselves, so the 18 draws stay as they were.
+- Guns unchanged: an issued gun carries no rolled bonus and no module, only
+  its config's built-in ones.
+
+The wiki lists each kit's armour bonuses under its pieces, each
+modification once with the number of pieces that carry it. In the match,
+the item cards show them as on any rolled item.
+
 The local build on main `6ad6f8d32c` (revision 100 content) has 18 draws,
 six at each level. The level 2 Scavengers have one set, Pathfinder, and one
 rifle of their own, the L85A2, beside the neutral AK-74N.
@@ -90,21 +131,43 @@ and can switch kits on respawn. Reserve supplies follow the issued kits.
 
 ## Interface and data
 
-The countdown and kit tabs name the local faction. While Tab is held, "Your
-faction" and its name stand under the match timer (the owner, 2026-12-17:
-"UI should make it obvious which faction you are on though when you tab in
-a match"). The tabs label the two
-roles Attack and Support. The first three matches
-have their own introduction. The roster and objectives on Tab remain
-available. The player icons movie hides overhead markers and names even
-on Tab or Alt. Both maps omit teammates, including squadmates and carriers.
-They wait for the local team before drawing other players. The local
-position, spotted enemies and objective marks remain.
+The countdown and kit tabs name the local faction. On Tab each team's
+column of the Tab list is headed by its faction (the owner, 2026-12-17: "UI
+should make it obvious which faction you are on though when you tab in a
+match"; "icon for your team is your faction + name and icon for enemy team
+above their names left bound is their faction name + icon"): the faction's
+emblem, then its name, on one line from the column's left edge, on the line of
+the team's name, which gives way to it (`FactionHeader`, `PlayerList.headColumns`).
+The emblems are the game's own, the lobby's faction rank message's
+(`flash/hud/bitmaps/FactionEmblem*.png`, its pixels as they are), the tallest
+a row (30 of the hud's 1080 units) high; a name too long for its column is
+set smaller until it fits. Our faction is the one our kits carry as their
+name (`ProfileSelector.factionId`); the enemy's is the match's other one.
+Without both factions (a match recorded before they were sent, a replay
+without our kits) the teams' names stay. The rooms' cards tag the mode white
+(`Modes.tsv`; the owner, 2026-12-17: "ffa uses yellow"). The tabs label the
+two roles Attack and Support. The first three matches have their own
+introduction.
 
-The options block uses tag 2 with one byte. Value 1 selects Blackout and
-value 2 selects Faction Wars. Both live and replay readers reset their
-interface policy when they read a new match. Replay profiles already
-contain the equipment. No new world records or simulation rules are needed.
+Teammates have no markers: the player icons movie shows none over their
+heads, nor their names, also on Tab or Alt (Blackout shows a teammate's
+marker, and his name on Tab); both maps omit teammates, squadmates and
+carriers included, and wait for the local team before drawing other players.
+The local position, spotted enemies and objective marks remain, as in
+Blackout.
+
+The options block uses tag 2. `{2, 1, 1}` selects Blackout and
+`{2, 3, 2, team 0's faction, team 1's}` Faction Wars, its two factions the
+match server's draw (`static_info::MatchOptions::factions`, from
+`faction_wars::Teams`, a late joiner's static info the same); exe patch 65
+gives them to the hud (`root.srp_faction_wars_teams`) right after
+`force_interface_hidden`. A match recorded before they were sent has
+`{2, 1, 2}`, which still reads as Faction Wars without them. The clients'
+check (`srp-validate` `messages::options`) and the server's reader take
+two different factions of 1 to 4 (`static_info::WAR_FACTIONS`). Both live
+and replay readers reset their interface policy when they read a new
+match. Replay profiles already contain the equipment. No new world records
+or simulation rules are needed.
 
 The edit list is generated by `scripts/mode-maps/make.py --faction-wars`
 from the dictionary and Blackout configs after their edits. It copies 44

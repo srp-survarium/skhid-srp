@@ -344,12 +344,62 @@ def pack(base, donor, modules, out):
     return digest(data)
 
 
+# The versions over the one built from weapon-modules@51 (pack()): each for a weapon-modules version
+# whose bodies changed, with the bodies new to it that stand for a body of the earlier one.
+OVER = {
+    # weapon-modules@82: the PPSh on 0.69d0's rig (its whole body's locators the Drum's), its event
+    # paint's bodies with the box magazine at fresh paths (docs/notes/weapon-parts.md)
+    '6': ('weapon-modules-82', ['models/weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017_box.skinned_model/render/export_properties',
+                                'models/weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017_box_bare.skinned_model/render/export_properties']),
+}
+
+
+def over(previous, base, modules, out, version):
+    """The pack `previous` (pack()'s, or an earlier over()'s) as `version` of OVER for its weapon-modules
+    `modules`: a body replacement whose input `modules` has otherwise made again from that input, and
+    each body OVER names made as every body is; every other replacement `previous`'s, byte for byte."""
+    _, bodies = OVER[version]
+    glove = contact.glove(base / GLOVE, clips.rotation, INDEX)
+    files = modules / 'files'
+    spec = json.loads((previous / 'pack.json').read_text())
+    operations, outputs, made = [], hashlib.sha256(), []
+    for op in spec['operations'] + [dict(op='replace_file', path=path) for path in bodies]:
+        path = Path(op['path'])
+        dest = out / 'files' / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        before = (files / path).read_bytes() if path.match(MODELS) else None
+        if before is None or op.get('base_sha256') == digest(before):
+            if 'base_sha256' not in op:
+                raise ValueError(f'{path}: a body OVER names is no body of {modules}')
+            after = (previous / 'files' / path).read_bytes()
+        else:
+            after = model(path, before, (files / path).parent.parent, glove)
+            op = dict(op, base_sha256=digest(before))
+            made.append(path)
+        dest.write_bytes(after)
+        operations.append(op)
+        outputs.update(f'{digest(after)}  {path}\n'.encode())
+    manifest = dict(spec, version=version, operations=operations,
+                    notes=['SHA-256 of sha256sum lines in operation order ' + outputs.hexdigest(),
+                           f'over {spec["version"]} for {OVER[version][0]}: made again ' + ', '.join(map(str, made))])
+    data = (json.dumps(manifest, indent=2) + '\n').encode()
+    (out / 'pack.json').write_bytes(data)
+    print(f'{len(made)} bodies made again, pack.json SHA-256 {digest(data)}')
+    return digest(data), made
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--paths', action='store_true', help='print stock input paths for srp-game-data get')
-    for key in ['base', 'donor', 'modules', 'out']:
+    for key in ['base', 'donor', 'modules', 'out', 'over']:
         parser.add_argument('--' + key, type=Path)
+    parser.add_argument('--version', help='with --over: the version of OVER to make')
     args = parser.parse_args()
+    if args.over:
+        if not all((args.base, args.modules, args.out, args.version)):
+            parser.error('--over requires --base, --modules, --out and --version')
+        over(args.over, args.base, args.modules, args.out, args.version)
+        return
     if args.paths:
         print(RIG)
         print(GLOVE / 'render/bind_pose')

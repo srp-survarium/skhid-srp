@@ -1,0 +1,18 @@
+{
+ "format_version": 1,
+ "id": "ppsh-reload-069",
+ "donor_build": "0.69d0",
+ "guns": [
+  {
+   "config": "gameplay/items/weapons/wpn_ppsh.options",
+   "donor_item": "ppsh",
+   "states": [
+    "reload"
+   ],
+   "folder": [
+    "ppsh",
+    "ppsh_drum"
+   ]
+  }
+ ]
+}

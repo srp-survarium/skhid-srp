@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Doba trvání aktivního účinku artefaktů:
 st_srp_artefact_512_name	Znalost artefaktů
 st_srp_artefact_513_description	Pasivní artefakty vidíte jako záři na nohách hráčů, včetně vašich.
 st_srp_artefact_513_name	Artefaktový zrak
-st_srp_artefact_514_description	Artefakty čekající v anomáliích pro tebe každých 12 s zablesknou.
+st_srp_artefact_514_description	Artefakty čekající v anomáliích pro tebe každých 6 s zablesknou.
 st_srp_artefact_514_name	Dary přírody
 st_srp_artefact_521_description	Zápas začíná s náhodným artefaktem v kontejneru; jeden druh pro všechny v zápase.
 st_srp_artefact_521_name	Strážce artefaktů
@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Blackout\nNoste baterie k zařízení svého týmu.\nR
 st_srp_hud_border_faction	Osadníci okraje
 st_srp_hud_catch_artifact_start	FFA: Chyť artefakt\nNajdi artefakt a udrž ho: vyhrává ten, kdo ho jako první udrží celkem 3 minuty!
 st_srp_hud_faction_wars_attack	Útok
-st_srp_hud_faction_wars_side	Vaše frakce
 st_srp_hud_faction_wars_start	Války frakcí\nNoste baterie k zařízení svého týmu.\nSpoluhráče poznáte podle uniforem. Značky spoluhráčů jsou skryté.
 st_srp_hud_faction_wars_support	Podpora
 st_srp_hud_freeze_draw	Remíza
@@ -5024,8 +5023,6 @@ st_srp_weapon069_ks_23m_desc	Ruský opakovací karabinový brokovník na náboje
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Německá samočinná pistole na náboje 7.62x25. Střílí jednotlivě i automaticky.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Špaginův samopal s bubnovým zásobníkem, náboje 7.62x25. Střílí jednotlivě i automaticky.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 „Buben“
 st_srp_weapon_aim_zoom	Základní zvětšení
 st_srp_weapon_chamber	Nabití do komory
 st_srp_weapon_draw_time	Doba tasení

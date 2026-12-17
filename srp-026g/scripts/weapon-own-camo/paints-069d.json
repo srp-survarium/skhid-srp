@@ -530,7 +530,16 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017"
+   "model_path": "weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017_box",
+   "plain": {
+    "item": "ppsh",
+    "drop": [
+     "ppsh_762x25_71_round_event_09_05_2017_mag"
+    ],
+    "add": [
+     "ppsh_762x25_30_round_mag"
+    ]
+   }
   },
   "rem_700_summer17": {
    "rig": {

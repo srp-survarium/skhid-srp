@@ -57,6 +57,10 @@ faction_wars/level_2/attack	blackmarket_medkit bandages rgd-5
 faction_wars/level_2/support	science_medkit bandages base_trap
 faction_wars/level_3/attack	medkit painkiller rgd-5 bandages antitoxin base_trap
 faction_wars/level_3/support	medkit antitoxin base_trap bandages painkiller rgd-5
+# Modifications every issued armour piece has where it takes them (the owner, 2026-12-17: "+3 speed
+# on all armor that can get it"): 1114, movement speed +3 %. The server fills the pieces' other
+# places at random, the same for everyone (docs/notes/faction-wars.md).
+faction_wars/armour_bonuses[0]	1114
 # Guns that are each other's match whatever the factions (gun=gun): a side whose opponent
 # carries one carries the other, also a neutral one.
 faction_wars/counterparts	akmn=sks svd=svu_a g3sg1=socom16

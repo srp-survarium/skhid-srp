@@ -42,8 +42,6 @@ package survarium.ammo
       
       public var aviableWeight:Number = 0;
       
-      protected var _updateFunction:Function;
-      
       protected var _softUpdate:Boolean = false;
       
       protected var _slotsN:int = 0;
@@ -82,9 +80,6 @@ package survarium.ammo
       
       protected var _btn_cancel:Button;
       
-      protected var _totalPrice:uint = 0;
-      
-      
       protected var _unsetted_slot:int = 0;
       
       protected var _emptyElements:Array = new Array();
@@ -112,11 +107,6 @@ package survarium.ammo
       {
          _itemCard = itemCard;
          _itemCard.addEventListener(Event.COMPLETE,getInstance().acceptItemCard);
-      }
-      
-      public function set updateFunction(value:Function) : void
-      {
-         _updateFunction = value;
       }
       
       public function registerWeightTextField(weightField:TextField) : void
@@ -416,11 +406,9 @@ package survarium.ammo
             }
             i++;
          }
-         _totalPrice = 0;
          for(i = 0; i < count; i++)
          {
             element = this._elemetns[i];
-            _totalPrice += element.get_required_price();
             if(element.group == GROUP_ITEMS)
             {
                continue;
@@ -447,17 +435,6 @@ package survarium.ammo
                   element.setCount(otherCount,false);
                }
             }
-         }
-         if(this._updateFunction is Function)
-         {
-            this._updateFunction(this._totalPrice);
-         }
-         j = 0;
-         while(j < count)
-         {
-            element = this._elemetns[j];
-            element.updateStorage();
-            j++;
          }
          _isReflow = false;
          trace("reflow_end");
@@ -561,10 +538,6 @@ package survarium.ammo
          trace("ASL::apply_profile_items");
          ExternalInterface.call("apply_profile_items",this._relocateArray);
          this.clear();
-         if(this._updateFunction is Function)
-         {
-            this._updateFunction(0);
-         }
          this._btn_yes.enabled = this._btn_cancel.enabled = false;
       }
       
@@ -671,17 +644,7 @@ package survarium.ammo
       
       internal function checkApplyButton() : void
       {
-         trace("checkApplyButton",this._totalPrice);
-         if(this._totalPrice > PlayerInfo.genericMoney)
-         {
-            this._btn_yes.enabled = false;
-            this._btn_cancel.enabled = false;
-         }
-         else
-         {
-            this._btn_yes.enabled = true;
-            this._btn_cancel.enabled = true;
-         }
+         this._btn_yes.enabled = this._btn_cancel.enabled = true;
       }
       
       internal function getCount(exclude:AmmoShareElement) : Number
@@ -706,23 +669,6 @@ package survarium.ammo
             }
          }
          return count;
-      }
-      
-      internal function getCost(exclude:AmmoShareElement) : Number
-      {
-         var cost:Number = 0;
-         var i:int = 0;
-         var element:AmmoShareElement;
-         while(i < this._elemetns.length)
-         {
-            element = this._elemetns[i];
-            if(element.index != exclude.index)
-            {
-               cost += element.get_required_price();
-            }
-            i++;
-         }
-         return cost;
       }
       
       protected function config(event:Event) : void
@@ -883,7 +829,6 @@ package survarium.ammo
          var sourceSlotId:uint;
          var moveCount:uint;
          var move:Object;
-         var inventoryCount:uint;
          if(ammo)
          {
             itemId = ammo.itemId == -1 || Guesses.guessedId(uint(ammo.itemId)) ? 0 : (ammo.itemId);
@@ -892,14 +837,12 @@ package survarium.ammo
             targetSlotId = element.index;
             sourceSlotId = ammo.source_slot != undefined ? (ammo.source_slot) : ItemPlace.INVENTORY;
             moveCount = element.slider.position;
-            inventoryCount = (element.slider.value_storage);
-            trace("prepare relocate:",element.name,"target:",targetSlotId,"source:",sourceSlotId,"count:",moveCount,inventoryCount,"name",ammo.name,element.pair,itemId,ammo.itemId);
-            if(inventoryCount)
-            {
-               move = Relocation.move(profileId,itemId,dictId,sourceSlotId,targetSlotId,moveCount);
-               move.count_in_inventory = inventoryCount;
-               this._relocateArray.push(move);
-            }
+            trace("prepare relocate:",element.name,"target:",targetSlotId,"source:",sourceSlotId,"count:",moveCount,"name",ammo.name,element.pair,itemId,ammo.itemId);
+            // A round is no one's and costs nothing (docs/notes/ammo.md): the units wanted in all are
+            // the place's, nothing to buy or keep beyond them.
+            move = Relocation.move(profileId,itemId,dictId,sourceSlotId,targetSlotId,moveCount);
+            move.count_in_inventory = moveCount;
+            this._relocateArray.push(move);
          }
       }
       

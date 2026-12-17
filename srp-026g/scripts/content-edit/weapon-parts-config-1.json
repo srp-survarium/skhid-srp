@@ -62,9 +62,6 @@
    "files": "gameplay/items/weapons/wpn_ppsh.options"
   },
   {
-   "files": "gameplay/items/weapons/wpn_ppsh_drum.options"
-  },
-  {
    "files": "gameplay/items/weapons/wpn_rpk.options"
   },
   {
@@ -93,6 +90,30 @@
   },
   {
    "files": "gameplay/items/weapons/wpn_winchester_1894.options"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_drum_magazine.b-spline"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_drum_magazine.bones_names"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_tactic_drum_magazine.b-spline"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_tactic_drum_magazine.bones_names"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine.b-spline"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine.bones_names"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine.b-spline"
+  },
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine.bones_names"
   },
   {
    "files": "animations/single/weapons/srp_reload/wpn_ak_12/*"
@@ -469,13 +490,22 @@
    ],
    "forms": [
     106,
-    2295
-   ],
-   "own": [
-    2295
+    3853
    ],
    "magazines": {
     "2740": 71
+   },
+   "clips": {
+    "2740": {
+     "hands": [
+      "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine",
+      "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine"
+     ],
+     "item": [
+      "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_tactic_drum_magazine",
+      "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_drum_magazine"
+     ]
+    }
    },
    "reload_by_size": 0.5
   },

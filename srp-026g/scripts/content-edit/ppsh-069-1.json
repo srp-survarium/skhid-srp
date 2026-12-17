@@ -1,0 +1,282 @@
+{
+ "_about": "The one PPSh (106) is 0.69d0's (docs/notes/weapon-parts.md, \"The PPSh and its drum\"): its states (idle, fire, show, hide and reload: the clips, sounds and state types) 0.69d0's PPSh's as pack weapons-069 ported them (its clips under ppsh_drum/), on whose rig its body is (weapon-modules@82), and its lobby preview the same; its reload 0.69d0's box magazine's two clips (pack ppsh-reload-069), which reload-timings-1.json times to weapon-stats.tsv's 2.775 / 3.7 s. A PPSh wearing the drum plays the drum's own clips (weapon-parts-config-1.json clips). And the PPSh event paint (3312) is drawn on it as its body with the box magazine, ppsh_event_09_05_2017_box (weapon-modules@82; the drum a part under it too): weapon-own-camo's make_pack.py, which writes the paint's config, refuses the parts' record since weapon-modules@80 (the AK-74N '82's fits), so its body is set here. Before weapon-stats.tsv.",
+ "set_value": [
+  {
+   "files": [
+    "gameplay/items/weapons/wpn_ppsh.options"
+   ],
+   "path": "states",
+   "value": {
+    "show": {
+     "state_type": 300,
+     "user_animations": [
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/show",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/show",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/show",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/show"
+     ],
+     "animations": [
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/show"
+     ],
+     "sounds": {
+      "first_view": [
+       [
+        258,
+        "weapons/show_hide_aimed_states_069/show_state"
+       ]
+      ],
+      "third_view": [
+       [
+        258,
+        "weapons/show_hide_aimed_states_069/show_state_m"
+       ]
+      ],
+      "stop_sounds_on_state_finalize": false,
+      "simultaneous_sounds_queue_size": 1
+     }
+    },
+    "throw_grenade": {
+     "state_type": 316,
+     "pull_pin_substate": {
+      "user_animations": [
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_swing",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_swing",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_swing",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_swing"
+      ],
+      "sounds": {
+       "first_view": [
+        [
+         256,
+         "weapons/grenade_throw/grenade_pin_out_01"
+        ]
+       ],
+       "third_view": [
+        [
+         256,
+         "weapons/grenade_throw/grenade_pin_out_01"
+        ]
+       ],
+       "stop_sounds_on_state_finalize": false,
+       "simultaneous_sounds_queue_size": 5
+      }
+     },
+     "throw_substate": {
+      "user_animations": [
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_throw",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_throw",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_throw",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_throw"
+      ],
+      "sounds": {
+       "first_view": [
+        [
+         258,
+         "material/steps_walk"
+        ],
+        [
+         258,
+         "weapons/grenade_throw/grenade_wear"
+        ],
+        [
+         258,
+         "weapons/grenade_throw/grenade_second_pin_out"
+        ]
+       ],
+       "third_view": [
+        [
+         258,
+         "material/steps_walk"
+        ],
+        [
+         258,
+         "weapons/grenade_throw/grenade_wear"
+        ],
+        [
+         258,
+         "weapons/grenade_throw/grenade_second_pin_out"
+        ]
+       ],
+       "stop_sounds_on_state_finalize": false,
+       "simultaneous_sounds_queue_size": 5
+      }
+     },
+     "idle_substate": {
+      "user_animations": [
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_idle",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_idle",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_idle",
+       "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/grenade/grenade_idle"
+      ]
+     }
+    },
+    "fire": {
+     "state_type": 315,
+     "user_animations": [
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/shoot"
+     ],
+     "animations": [
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/shoot",
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/shoot_empty"
+     ],
+     "sounds": {
+      "first_view": [
+       [
+        257,
+        "weapons/ppsh_069"
+       ]
+      ],
+      "third_view": [
+       [
+        257,
+        "weapons/ppsh_069_m"
+       ]
+      ],
+      "stop_sounds_on_state_finalize": false,
+      "simultaneous_sounds_queue_size": 2
+     }
+    },
+    "reload": {
+     "state_type": 314,
+     "user_animations": [
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload"
+     ],
+     "animations": [
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/reload_tactic",
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/reload"
+     ],
+     "sounds": {
+      "first_view": [
+       [
+        256,
+        "weapons/ppsh_069/ppsh_mag_out"
+       ],
+       [
+        258,
+        "weapons/ppsh_069/ppsh_mag_in"
+       ],
+       [
+        258,
+        "weapons/ppsh_069/ppsh_reload"
+       ]
+      ],
+      "third_view": [
+       [
+        256,
+        "weapons/ppsh_069/m/reload/ppsh_mag_out"
+       ],
+       [
+        256,
+        "weapons/ppsh_069/m/reload/ppsh_mag_in"
+       ],
+       [
+        256,
+        "weapons/ppsh_069/m/reload/ppsh_reload_1"
+       ]
+      ],
+      "stop_sounds_on_state_finalize": false,
+      "simultaneous_sounds_queue_size": 3
+     }
+    },
+    "hide": {
+     "state_type": 301,
+     "user_animations": [
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/hide",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/hide",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/hide",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/hide"
+     ],
+     "animations": [
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/hide"
+     ],
+     "sounds": {
+      "first_view": [
+       [
+        258,
+        "weapons/show_hide_aimed_states_069/show_state"
+       ]
+      ],
+      "third_view": [
+       [
+        258,
+        "weapons/show_hide_aimed_states_069/show_state_m"
+       ]
+      ],
+      "stop_sounds_on_state_finalize": false,
+      "simultaneous_sounds_queue_size": 1
+     }
+    },
+    "melee": {
+     "state_type": 321,
+     "user_animations": [
+      "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/kick",
+      "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/kick_sprint",
+      "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/kick",
+      "resources/animations/single/weapons/ak/player/stand/3rd_view/on_site/hands_only/kick_sprint"
+     ],
+     "sounds": {
+      "first_view": [
+       [
+        258,
+        "weapons/melee/melee_rifle"
+       ]
+      ],
+      "third_view": [
+       [
+        258,
+        "weapons/melee/melee_rifle"
+       ]
+      ],
+      "stop_sounds_on_state_finalize": false,
+      "simultaneous_sounds_queue_size": 3
+     }
+    },
+    "idle": {
+     "state_type": 313,
+     "user_animations": [
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle",
+      "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/idle"
+     ],
+     "animations": [
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/idle",
+      "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/idle_empty"
+     ]
+    }
+   }
+  }
+ ],
+ "set_string": [
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "user_animations_in_place/preview_item",
+   "from": "resources/animations/single/weapons/ppsh/item/stand/3rd_view/preview",
+   "to": "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/idle"
+  },
+  {
+   "file": "gameplay/items/upgrades/camouflages/own/camo_own_ppsh_event_09_05_2017.options",
+   "path": "modifications[0]/modifiers[0]/value",
+   "from": "weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017",
+   "to": "weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017_box"
+  }
+ ]
+}

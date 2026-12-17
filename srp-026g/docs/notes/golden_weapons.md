@@ -31,6 +31,9 @@
 > the item tables list none. Their dictionary entries and configs stay, for old replays and worlds
 > (a match computes nothing new: no `next` row). Dry run:
 > `cargo run -p session --example retired-items -- <srp.db> <server-game-data.db>`.
+> The PPSh-41 "Drum" (2295) is retired the same way since 2026-12-17: its plain item is the PPSh
+> wearing the drum part (3853), a form of the PPSh's set, and the load's `forms_parts` gives its owner
+> the drum (`weapon-parts.md`, "The PPSh and its drum").
 > What differed from the plain gun (they go anyway, the owner's word): since the 0.69d remodel each
 > of the six `*_premium` has its own camouflage texture (`*_camo` materials of weapons-069/weapon-modules);
 > Kiparis zoom 1.2 (plain 1.1) and a first-view hide clip; Uzi top recoil 0.8-1.0, power 0.5 (plain

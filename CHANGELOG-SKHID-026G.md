@@ -9,6 +9,76 @@ release that made it what it is now.
 
 ---
 
+## 17 Dec, 15:45 — TODO: the owner's words (update required)
+
+<!-- Revision 101 (026g-rev101), released 2026-12-17 15:45 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #4127 Arena limit: the next 64 KiB
+- TODO: #4116 Screen factors refreshed over five frames, not one
+- TODO: #4117 Hold idle texture-streaming launches (50 ms)
+- TODO: #4118 Shadow cull and surface clear: once a model
+- TODO: #4119 Resources thread wakes for what it must create
+- TODO: #4120 GJK capsule support: no idiv or x87 chain, same bits
+- TODO: #4121 Cheaper field writes in world captures
+- TODO: #4122 Geometry share: hash buffers once, no table scans
+- TODO: #4123 HUD: write display properties only when they change
+- TODO: #4125 Bake starts: 2 ms a frame in a match, one Flush
+- TODO: #4126 Particles: no calls to the actions' empty updates
+- TODO: #4128 Patch 403: sweeps skip rotation math on identity bases
+- TODO: #4131 Patch 404: sweeps stop past the closest hit
+- TODO: #4132 Pixel textures bound in runs of slots, no memset
+- TODO: #4133 Controller sweep caches: no division per slot
+- TODO: #4134 Logic tick started just in time: fresher input, same fps
+- TODO: #4135 Patch 408: cheaper weapon re-activation on world loads
+- TODO: #4137 Patch 385: emission pass test without a Rust entry
+- TODO: #4138 Voice worker: wake on its buffers, not every 5 ms
+- TODO: #4141 Just-in-time tick: off unless asked for
+- TODO: #4142 Hi-Z: nothing missing when stepping out from a corner
+- TODO: #4148 checks.tsv: one sweep-toi row
+- TODO: #4147 Patch 85: re-use untaken drop guns, 3x fewer cooks
+- TODO: #4149 Join freeze: a frame makes resources for 2 ms
+- TODO: #4150 Rust hook entries: 78 ns to 16 ns each
+- TODO: #4151 Hi-Z: the rule's hooks cost a fifth of what they did
+- TODO: #4152 Graphics option: occlusion culling Accurate or Fast
+- TODO: #4153 Checks: deserialize guards and weapon kit run again
+- TODO: #4154 Late joins: a game that keeps newcomers out is waited for no more
+- TODO: #4139 Content build: compare in bounded memory, retired maps are no match change
+- TODO: #4140 Protective device: Faction Wars
+- TODO: #4156 Hi-Z: a slope is no gap, steps for high frame rates
+- TODO: #4158 sweep-toi check: capsules at 53/64-bit x87
+- TODO: #4160 White Falcon: AK-74 skin study
+- TODO: #4162 AK-74: recoil restarts after 150 ms
+- TODO: #4163 Checks: message check and receipts run again
+- TODO: #4164 Pilgrim set: no extra artifact container
+- TODO: #4155 Long thunder of 0.20e
+- TODO: #4161 Quick slot: one artefact power number
+- TODO: #4165 Alpha brick hit
+- TODO: #4159 v0.21 maps: artefacts respawn at every try
+- TODO: #4157 Artefact tree: Sense of Nature and Gifts of Nature
+- TODO: #4130 One decal on a helmet
+- TODO: #4124 0.69 parts: forends, grips, handles, magazines, stocks
+- TODO: #4166 Patch 413: resource arenas at their floor
+- TODO: #4167 Spawns never inside a body
+- TODO: #4168 Retired items out of the dictionary
+- TODO: #4169 Free ammo: choose a round, never buy it
+- TODO: #4171 Patch 45: the bench table's source matches its section again
+- TODO: #4172 weapon-modules@81: no file another pack makes
+- TODO: #4173 Parts: the content build passes
+- TODO: #4174 Local clients: wait longer for the debug server
+- TODO: #4175 Brick hit out until its particle loads
+- TODO: #4176 Alpha brick hit, fixed
+- TODO: #4177 Offline mode: the bots' map keys on i686 Windows are Linux's (0 of 16 maps offered since rev 97)
+- TODO: #4178 PPSh: one gun, the Drum a form
+- TODO: #4179 Gifts of Nature: every 6 s, a little stronger
+- TODO: #4180 Brick hit out again
+- TODO: #4181 Faction emblem on Tab, white Faction Wars tag
+- TODO: #4182 Alpha brick hit, dust fixed
+- TODO: #4183 Ammo window: no storage, no cost
+- TODO: #4184 PPSh: the drum a plain magazine, the Drum retired
+- TODO: #4185 Faction Wars: speed +3 % and full armour bonuses
+- TODO: #4186 Factions on the Tab list
+- TODO: #4187 Drop the retired Drum's config
+
 ## 16 Dec, 15:46 — TODO: the owner's words (update required)
 
 <!-- Revision 100 (026g-rev100), released 2026-12-16 15:46 UTC. To be worded for players; what it shipped: -->

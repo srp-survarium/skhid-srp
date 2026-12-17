@@ -451,14 +451,6 @@
   },
   {
    "files": [
-    "gameplay/items/weapons/wpn_ppsh_drum.options"
-   ],
-   "table": "data",
-   "key": "srp_gun",
-   "value": 2295
-  },
-  {
-   "files": [
     "gameplay/items/weapons/wpn_rem_700.options"
    ],
    "table": "data",

@@ -696,6 +696,7 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fw-item img { max-width:100%; max-height:50px; object-fit:contain }
 .fw-item:hover,.fw-item:focus-visible { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent) }
 .fw-item b { position:absolute; bottom:0; right:0; padding:1px 3px; background:var(--panel); font:700 .72rem var(--data) }
+.fw-kit .gear-bonuses { margin-top:8px; gap:3px 10px }
 .fw-main { display:flex; gap:6px; align-items:center; margin:10px 0; font:700 .85rem var(--display) }
 .fw-main .fw-item { width:44%; flex:none }
 .fw-capacity { display:grid; gap:4px; font-size:.8rem; margin:12px 0 8px; color:var(--ink-2) }

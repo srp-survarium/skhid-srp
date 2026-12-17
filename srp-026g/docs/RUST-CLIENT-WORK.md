@@ -3,6 +3,22 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Faction Wars: the factions on the Tab list
+
+The owner: "icon for your team is your faction + name and icon for enemy team
+above their names left bound is their faction name + icon". The match's
+options now carry the draw's two factions, team 0's and team 1's, in the
+Faction Wars entry (`{2, 3, 2, a, b}`; `{2, 1, 2}` still reads, without them),
+from `faction_wars::Teams` through `MatchOptions::factions`; srp-validate's
+clients' check takes two different factions of 1 to 4. Patch 65
+(`blackout.rs`) gives them to the hud (`root.srp_faction_wars_teams`) after
+`force_interface_hidden`, and the hud heads each column of the Tab list with
+its team's emblem and name ([faction-wars.md](notes/faction-wars.md),
+"Interface and data"). The centred "Your faction" on Tab (#4181) is gone.
+
+**Implemented only.** By the owner's word for this change nothing was built,
+compiled or run: no cargo build or test, no movie build, no Ruffle, no game.
+
 ## 2026-12-17 — The artefact quick slot's one number
 
 The owner on revision 100: "artefact opwer display is broken right now"; on

@@ -1773,7 +1773,8 @@ pub(super) fn recount_few_players(
 pub(super) const RETIRED_MADE_PLAIN: &str = "history_retired_made_plain_2";
 
 /// The `g26_meta` key [`retired_to_plain`] sets once it made every row of a form of a part set
-/// (the AK-74's, the RPD's bipod, the PPSh's Drum, the parts 0.69d0 guns wear) its base's.
+/// (the AK-74's, the RPD's bipod, the parts 0.69d0 guns wear; the retired PPSh-41 "Drum", the
+/// PPSh wearing the drum) its base's.
 pub(super) const FORMS_MADE_BASE: &str = "history_forms_made_base";
 
 /// A copy no longer in the game and the plain item an owned one is made
@@ -1786,13 +1787,14 @@ pub struct CopyToPlain {
 
 impl CopyToPlain {
     /// Every form of a part set of `dictionary` and its base (`Item::form_of`): the history counts
-    /// a form as its gun, as `rewards` records it.
+    /// a form as its gun, as `rewards` records it; and every retired item an owned one of which is a
+    /// form now (the PPSh-41 "Drum", the PPSh wearing the drum) and that form's base.
     pub fn forms(dictionary: &Dictionary) -> Vec<Self> {
-        dictionary
-            .items
-            .iter()
-            .filter_map(|item| Some(Self { copy: item.dict_id, plain: item.form_of? }))
-            .collect()
+        let forms = dictionary.items.iter().filter_map(|item| Some(Self { copy: item.dict_id, plain: item.form_of? }));
+        let retired = survarium::v026g::retired_items::COPIES.iter().filter_map(|retired| {
+            Some(Self { copy: retired.copy, plain: dictionary.item(retired.plain)?.form_of? })
+        });
+        forms.chain(retired).collect()
     }
 
     /// Every copy no longer in the game, by its id.

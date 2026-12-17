@@ -56,7 +56,6 @@ wpn_pkp_pecheneg	pkp_pecheneg	2	false	257:weapons/pkp_pecheneg 257:weapons/pkp_p
 wpn_pm	pm	2	false	257:weapons/pm 257:weapons/pm_silencer	257:weapons/pm_m 257:weapons/pm_silencer_m
 wpn_pp2000	pp2000	2	false	257:weapons/pp2000 257:weapons/pp2000_silencer	257:weapons/pp2000_m 257:weapons/pp2000_silencer
 wpn_ppsh	ppsh	2	false	257:weapons/ppsh 257:weapons/mp7_silencer	257:weapons/ppsh_m 257:weapons/mp7_silencer_m
-wpn_ppsh_drum	ppsh_drum	2	false	257:weapons/ppsh 257:weapons/mp7_silencer	257:weapons/ppsh_m 257:weapons/mp7_silencer_m
 wpn_rem_700	rem_700	2	false	257:weapons/rem_700 257:weapons/rem_700_silencer	257:weapons/rem_700_m 257:weapons/rem_700_silencer_m
 wpn_rem_700_premium	rem_700_premium	2	false	257:weapons/rem_700 257:weapons/rem_700_silencer	257:weapons/rem_700_m 257:weapons/rem_700_silencer_m
 wpn_rem_870	rem_870	4	false	257:weapons/rem_870 258:weapons/remington_870/remington_870_reload_in 256:weapons/remington_870/remington_870_shell_out 258:weapons/remington_870/remington_870_reload_out 257:weapons/vepr_12_silencer 258:weapons/remington_870/remington_870_reload_in 256:weapons/remington_870/remington_870_shell_out 258:weapons/remington_870/remington_870_reload_out	257:weapons/rem_870_m 256:weapons/remington_870/m/remington_870_reload_1 256:weapons/remington_870/m/remington_870_shell_out 256:weapons/remington_870/m/remington_870_reload_2 257:weapons/vepr_12_silencer_m 256:weapons/remington_870/m/remington_870_reload_1 256:weapons/remington_870/m/remington_870_shell_out 256:weapons/remington_870/m/remington_870_reload_2

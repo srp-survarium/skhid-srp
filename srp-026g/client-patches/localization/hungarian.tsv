@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Az artefaktumok aktív hatásának időtartama:
 st_srp_artefact_512_name	Artefaktumismeret
 st_srp_artefact_513_description	A passzív artefaktumok ragyogásként látszanak a játékosok lábán, a tiéden is.
 st_srp_artefact_513_name	Artefaktumlátás
-st_srp_artefact_514_description	Az anomáliákban váró artefaktumok 12 másodpercenként felvillannak számodra.
+st_srp_artefact_514_description	Az anomáliákban váró artefaktumok 6 másodpercenként felvillannak számodra.
 st_srp_artefact_514_name	A természet ajándékai
 st_srp_artefact_521_description	A meccset egy véletlen artefaktummal kezded a tárolóban; egy fajta mindenkinek a meccsen.
 st_srp_artefact_521_name	Az artefaktumok őrzője
@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Blackout\nVigyél akkumulátorokat a csapatod készül
 st_srp_hud_border_faction	Peremvidéki telepesek
 st_srp_hud_catch_artifact_start	FFA: Kapd el az artefaktumot\nTaláld meg az artefaktumot, és tartsd meg: az nyer, aki elsőként összesen 3 percig tartja!
 st_srp_hud_faction_wars_attack	Támadás
-st_srp_hud_faction_wars_side	A frakciód
 st_srp_hud_faction_wars_start	Frakcióháborúk\nVigyél akkumulátorokat a csapatod készülékéhez.\nAz egyenruhájukról ismerheted fel a társaidat. Nincsenek csapattársjelölők.
 st_srp_hud_faction_wars_support	Támogatás
 st_srp_hud_freeze_draw	Döntetlen
@@ -5024,8 +5023,6 @@ st_srp_weapon069_ks_23m_desc	Orosz pumpás karabély, 23x75R lőszerrel. Csőtá
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Német gépipisztoly, 7.62x25 lőszerrel. Egyes és sorozatlövésre képes.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Spagin géppisztolya dobtárral, 7.62x25 lőszerrel. Egyes és sorozatlövésre képes.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 „Dob”
 st_srp_weapon_aim_zoom	Alap célzási nagyítás
 st_srp_weapon_chamber	Csőre töltési idő
 st_srp_weapon_draw_time	Elővételi idő

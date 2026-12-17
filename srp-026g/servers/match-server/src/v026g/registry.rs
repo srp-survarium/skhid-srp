@@ -284,6 +284,14 @@ impl Equipment {
         }
     }
 
+    /// A Faction Wars match's two factions, which its options carry to every game.
+    pub fn factions(&self) -> Option<[u8; 2]> {
+        match self {
+            Self::FactionWars { teams, .. } => Some(teams.factions()),
+            Self::AsPlayed | Self::ArmsRace(_) => None,
+        }
+    }
+
     pub fn arm(&self, played: Played, profile: &mut MatchProfile) {
         match self {
             Self::AsPlayed => played.arm(profile),
@@ -725,6 +733,7 @@ impl MatchRegistry {
             score_weights,
             privacy: privacy(setup.kind),
             ladder,
+            factions: equipment.factions(),
             start: Start::of_roster(places.len()),
         };
         let info =
@@ -891,6 +900,7 @@ impl MatchRegistry {
                 score_weights: next.score_weights,
                 privacy: privacy(next.kind),
                 ladder: next.equipment.ladder(),
+                factions: next.equipment.factions(),
                 start: next.start(),
             },
             Dictionary::shared(),

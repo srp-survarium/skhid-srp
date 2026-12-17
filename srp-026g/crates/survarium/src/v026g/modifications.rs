@@ -296,6 +296,17 @@ impl Modification {
     pub fn rolls(&self) -> bool {
         self.drop_weight > 0.0
     }
+
+    /// It changes a match's pay, nothing of play: silver, experience or
+    /// reputation ([`Modifications::bonuses`]).
+    pub fn pays(&self) -> bool {
+        self.modifiers.iter().any(|modifier| {
+            matches!(
+                modifier.path.as_str(),
+                "parameters/money_bonus" | "parameters/experience_bonus" | "parameters/reputation_bonus"
+            )
+        })
+    }
 }
 
 /// A row of `defects`.
@@ -505,7 +516,7 @@ fn silver_prices(root: &ConfigValue, key: &str) -> Result<[u16; PRICE_LEVELS], C
 
 /// A `drop_weight` as a whole weight for [`Rng::pick`] (4.096 is the
 /// finest).
-fn weight(drop_weight: f32) -> u32 {
+pub(super) fn weight(drop_weight: f32) -> u32 {
     (drop_weight * 1000.0).round().max(0.0) as u32
 }
 

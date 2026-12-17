@@ -578,9 +578,9 @@
     "gameplay/db_static_dictionaries"
    ],
    "table": "items_compatibility",
-   "key": "compatibility_331202295",
+   "key": "compatibility_331200106",
    "value": {
-    "first_item": 2295,
+    "first_item": 106,
     "second_item": 3312
    }
   },

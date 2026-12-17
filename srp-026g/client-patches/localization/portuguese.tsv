@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Duração dos efeitos ativos de artefatos:
 st_srp_artefact_512_name	Conhecimento de Artefatos
 st_srp_artefact_513_description	Veja artefatos passivos como um brilho nas pernas dos jogadores, incluindo as suas.
 st_srp_artefact_513_name	Visão de Artefatos
-st_srp_artefact_514_description	Artefatos à espera em anomalias brilham para você a cada 12 s.
+st_srp_artefact_514_description	Artefatos à espera em anomalias brilham para você a cada 6 s.
 st_srp_artefact_514_name	Dádivas da Natureza
 st_srp_artefact_521_description	Comece a partida com um artefato aleatório em um recipiente; o mesmo tipo para todos na partida.
 st_srp_artefact_521_name	Guardião de Artefatos
@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\
 st_srp_hud_border_faction	Colonos da Margem
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
 st_srp_hud_faction_wars_attack	Ataque
-st_srp_hud_faction_wars_side	Sua facção
 st_srp_hud_faction_wars_start	Guerras de facções\nLeve baterias ao dispositivo da sua equipe.\nReconheça os aliados pelo uniforme. Eles não têm marcadores.
 st_srp_hud_faction_wars_support	Apoio
 st_srp_hud_freeze_draw	Empate
@@ -5024,8 +5023,6 @@ st_srp_weapon069_ks_23m_desc	Carabina russa de ação de bomba, munição: 23x75
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Pistola automática alemã, munição: 7.62x25. Possui modo de disparo único e automático.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Submetralhadora Shpagin com carregador tambor, munição: 7.62x25. Possui modo de disparo único e automático.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 "Tambor"
 st_srp_weapon_aim_zoom	Zoom base da mira
 st_srp_weapon_chamber	Tempo de engatilhar
 st_srp_weapon_draw_time	Tempo para sacar

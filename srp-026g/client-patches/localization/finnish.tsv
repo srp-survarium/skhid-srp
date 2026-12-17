@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Artefaktien aktiivisen vaikutuksen kesto:
 st_srp_artefact_512_name	Artefaktien tuntemus
 st_srp_artefact_513_description	Näet passiiviset artefaktit hehkuna pelaajien jaloissa, myös omissasi.
 st_srp_artefact_513_name	Artefaktinäkö
-st_srp_artefact_514_description	Anomalioissa odottavat artefaktit välähtävät sinulle 12 sekunnin välein.
+st_srp_artefact_514_description	Anomalioissa odottavat artefaktit välähtävät sinulle 6 sekunnin välein.
 st_srp_artefact_514_name	Luonnon lahjat
 st_srp_artefact_521_description	Ottelu alkaa satunnaisella artefaktilla säiliössä; sama laji kaikille ottelussa.
 st_srp_artefact_521_name	Artefaktien vartija
@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöl
 st_srp_hud_border_faction	Raja-asukkaat
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
 st_srp_hud_faction_wars_attack	Hyökkäys
-st_srp_hud_faction_wars_side	Ryhmittymäsi
 st_srp_hud_faction_wars_start	Ryhmittymien sodat\nTuo akkuja joukkueesi laitteelle.\nTunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
 st_srp_hud_faction_wars_support	Tuki
 st_srp_hud_freeze_draw	Tasapeli
@@ -5024,8 +5023,6 @@ st_srp_weapon069_ks_23m_desc	Venäläinen pumppukarbiini, kaliiperi 23x75R. Putk
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Saksalainen sarjatulipistooli, kaliiperi 7.62x25. Kerta- ja sarjatuli.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Špaginin konepistooli rumpulippaalla, kaliiperi 7.62x25. Kerta- ja sarjatuli.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 ”Rumpu”
 st_srp_weapon_aim_zoom	Tähtäyksen perussuurennus
 st_srp_weapon_chamber	Latausliikkeen kesto
 st_srp_weapon_draw_time	Esillenottoaika
