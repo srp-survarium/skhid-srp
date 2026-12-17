@@ -560,7 +560,7 @@ chooses each.
   gifts_of_nature_<kind>` at its container's transform (get_transform, the birth's own).
   All of them at once: the anomalies pulse.
 - "Slightly less pronounced" (my pick, 0.7): the kind's stock birth with each emitter's rate
-  times 0.7 (an emitter that only bursts, the haze and the smoke, whose burst count the edit list
+  times 0.85 (an emitter that only bursts, the haze and the smoke, whose burst count the edit list
   cannot reach (its key is `Burst[0]`): its particles' size times 0.7), its light's intensity
   times 0.85 and the light without shadows (up to six such lights every 6 s); no sound and no
   growing model (the stock birth's). About 5 s of light and rays every 6 s: nearly always lit.
