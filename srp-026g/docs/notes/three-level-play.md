@@ -495,8 +495,8 @@ two against Reinforced, Corsair's front and Army, which is what Heavy and Chest 
 
 | Weapon | Class | Role | Recoil |
 |---|---|---|---|
-| SR-2M Veresk | SMG | Fastest fire, short reload | S curve |
-| UMP45 | SMG | Three hits, slow fire | Kicker |
+| SR-2M Veresk | SMG | Fastest fire, short reload | Normal |
+| UMP45 | SMG | Three hits, slow fire, quick aim | Normal |
 | PP-2000 | SMG | Compact; ammo to level 3 | Laser |
 | AK-74N | Rifle | Tap rifle; ammo to level 3 | Tapper |
 | AK-74M | Rifle | The level's standard, quick aim | Normal |
