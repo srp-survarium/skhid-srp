@@ -3486,6 +3486,12 @@ saturation (0.35) and value (0.92) of the hud's own green (`Colors.GREEN`, its s
 too on the nose", a flat fill not in the hud's style. Phase 0 gives the countdown
 its own colour and filters back. Nothing new is saved.
 
+Phases 5 and 6 (patch 109, a worn artefact at 80 % or 90 % kept per use): its
+count and a fifth argument, its one number in millionths of full
+(`artefacts.md`, "What the player sees"). For a restoring copy the per-slot
+state also keeps its id, the instant its next use is back and when it was first
+seen so: the number climbs from its power then to its power at that instant.
+
 ### Lobby weight explanation
 
 `weight_ui_026g.c`/`.asm` live in the linked `weight_ui.code` and

@@ -4309,6 +4309,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis nie jest jeszcze dostępny.
 st_srp_equipment069_snow_20_torso_7_name	Kamizelka kuloodporna "Śnieg-20"
 st_srp_face	Twarz
 st_srp_face_card	Twarz %1$s
+st_srp_faction_wars_description	Przynoś baterie do urządzenia swojej drużyny. Każda drużyna otrzymuje sprzęt jednej frakcji. Rozpoznawaj sojuszników po mundurach. Nie mają znaczników.
 st_srp_form_edge_helmet_5_closed	Zamknij przyłbicę
 st_srp_form_edge_helmet_5_closed_back	Otwórz przyłbicę
 st_srp_form_rpd_bipod	Zamontuj dwójnóg
@@ -4329,9 +4330,15 @@ st_srp_hold_time_option	Czas przytrzymania klawisza, s
 st_srp_hud_add_friend	Dodaj do znajomych
 st_srp_hud_artefact_hunt_carrying	Niesiesz artefakt
 st_srp_hud_artefact_hunt_sudden_death	Nagła śmierć
+st_srp_hud_black_market_faction	Czarny Rynek
 st_srp_hud_blackout_intro	Blackout: przynoś baterie do urządzenia swojej drużyny. Interfejs i znaczniki trafień są ukryte dla większej immersji. Przytrzymaj Tab: amunicja, zdrowie, czat; po śmierci — wybór zestawu.
 st_srp_hud_blackout_start	Blackout\nPrzynoś baterie do urządzenia swojej drużyny.\nInterfejs i znaczniki trafień są ukryte. Przytrzymaj Tab, aby sprawdzić amunicję i zdrowie.
+st_srp_hud_border_faction	Osadnicy Skraju
 st_srp_hud_catch_artifact_start	FFA: Złap artefakt\nZnajdź artefakt i utrzymaj go: wygrywa ten, kto pierwszy utrzyma go łącznie przez 3 minuty!
+st_srp_hud_faction_wars_attack	Atak
+st_srp_hud_faction_wars_side	Twoja frakcja
+st_srp_hud_faction_wars_start	Wojny frakcji\nPrzynoś baterie do urządzenia swojej drużyny.\nRozpoznawaj sojuszników po mundurach. Nie mają znaczników.
+st_srp_hud_faction_wars_support	Wsparcie
 st_srp_hud_freeze_draw	Remis
 st_srp_hud_freeze_frozen	Zamrożony (%1$s)
 st_srp_hud_freeze_help	Zamroź wszystkich przeciwników, aby wygrać rundę. Stój obok zamrożonego sojusznika, aby go odmrozić.
@@ -4370,6 +4377,8 @@ st_srp_hud_perf_limit_vsync	Ogranicza: synchronizacja pionowa
 st_srp_hud_perf_memory	Pamięć wideo: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Najgorzej w %3$s s: %1$s FPS, klatka %2$s ms
+st_srp_hud_renaissance_faction	Armia Odrodzenia
+st_srp_hud_scavengers_faction	Włóczędzy
 st_srp_hud_unmute	Włącz czat
 st_srp_hud_unmuted	Czat włączony
 st_srp_hud_voice_mute	Wycisz głos
@@ -4521,6 +4530,8 @@ st_srp_mode_catch_the_battery	FFA: Złap artefakt
 st_srp_mode_chargers	Urządzenie ochronne: ładowarki
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
+st_srp_mode_faction_wars	Urządzenie ochronne: Wojny frakcji
+st_srp_mode_faction_wars_short	Wojny frakcji
 st_srp_mode_free_for_all	Każdy na każdego
 st_srp_mode_freeze_tag	Zamrażanie
 st_srp_mode_pistols	FFA: Pistolety
@@ -4538,6 +4549,10 @@ st_srp_mouse_lock_option	Zablokuj czułość pionową
 st_srp_mouse_vertical_option	Czułość pionowa
 st_srp_muzzle_slot	Nasadka lufy
 st_srp_no_muzzle_flash	Brak błysku
+st_srp_occlusion	Ukrywanie zasłoniętych
+st_srp_occlusion_accurate	Dokładne
+st_srp_occlusion_fast	Szybkie
+st_srp_occlusion_hint	Nie rysuje tego, co zasłaniają ściany.\n+ Szybkie: nieco wyższy FPS w ruchu\n- Szybkie: to, co za rogiem, może pojawić się kilka klatek później
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Dostępne są tylko mecze z botami i pokoje prywatne.
 st_srp_optics	Optyka

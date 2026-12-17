@@ -26,6 +26,7 @@
 
 use survarium::v026g::bot_skills;
 use survarium::v026g::loadouts::Loadout;
+use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit};
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 
 use crate::v026g::drive::key;
@@ -83,6 +84,22 @@ impl Rates {
             weight: survarium::v026g::item_params::player().max_carried_weight_spending_speed_modifier * t,
             skill: modifiers[index("stamina_spending_speed_skill")] + items("stamina_spending_speed_skill_modifier"),
             regeneration: modifiers[index("stamina_regeneration_speed")] + items("stamina_regeneration_speed_modifier"),
+        }
+    }
+
+    /// The issued uniform's actual items, upgrades, skills and set bonus.
+    pub(super) fn issued(items: &[MatchItem], kit: &MatchKit) -> Self {
+        let modifier = |name| {
+            let index = modifier_index(name).expect("a modifier of the 68");
+            bot_skills::kit_modifier(items, &kit.slots, &kit.modifiers, index)
+        };
+        let carry = bot_skills::kit_carry(items, &kit.slots, &kit.modifiers);
+        Self {
+            spending: modifier("stamina_spending_speed"),
+            weight: survarium::v026g::item_params::player().max_carried_weight_spending_speed_modifier
+                * bot_skills::weight_cost(carry.weight, carry.capacity),
+            skill: modifier("stamina_spending_speed_skill"),
+            regeneration: modifier("stamina_regeneration_speed"),
         }
     }
 

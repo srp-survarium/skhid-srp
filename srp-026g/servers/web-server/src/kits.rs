@@ -224,7 +224,7 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
 /// What one of the kit's six quick places shows in the lobby's paper doll
 /// (`PaperDollBase.handleQuickSlots`, the information window's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum QuickPlace {
+pub(crate) enum QuickPlace {
     /// An open pocket and what it holds, if anything (profile slot 13 + its place).
     Pocket(Option<usize>),
     /// An artefact container (found in a match, so empty in a kit).
@@ -238,7 +238,7 @@ enum QuickPlace {
 /// places the held pockets leave), in the last free places of the ones shown.
 /// `held(place)` says whether pocket `place` holds an item. The rest are not
 /// drawn. A worn oxygen tank has no quick place (only the back slot's).
-fn quick_places(pockets: usize, containers: usize, held: impl Fn(usize) -> bool) -> Vec<(usize, QuickPlace)> {
+pub(crate) fn quick_places(pockets: usize, containers: usize, held: impl Fn(usize) -> bool) -> Vec<(usize, QuickPlace)> {
     const PLACES: usize = POCKETS.len();
     let pockets = pockets.min(PLACES);
     let empty: Vec<usize> = (0..PLACES).filter(|&place| place >= pockets || !held(place)).collect();

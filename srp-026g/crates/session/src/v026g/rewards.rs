@@ -454,6 +454,13 @@ pub struct MatchResult {
 pub const BLACKOUT_FACTOR: f64 = 2.0;
 
 impl MatchResult {
+    /// These modes replace all worn items before the match. The account's
+    /// gear earns no bonuses and its supplies cannot have been spent.
+    fn supplied(&self) -> bool {
+        matches!(self.mode, GameMode::ArmsRace | GameMode::FactionWars)
+            || self.twist.is_some_and(|twist| !twist.keeps_own_items())
+    }
+
     /// The result with each account's latest place only: a player that
     /// left the match by its own word and came into it again is a new
     /// place, and the place it left counts for nothing, as if it was not
@@ -1838,6 +1845,7 @@ impl<'a> Judged<'a> {
                 | GameMode::Research
                 | GameMode::FreezeTag
                 | GameMode::Blackout
+                | GameMode::FactionWars
                 | GameMode::ArtefactHunt => {
                     Winners::Team(result.winner.filter(|&winner| trusted && winner <= DRAW))
                 }
@@ -2340,7 +2348,7 @@ impl<'a> Shared<'a> {
     /// ([`history::GearSlot`]): its items by slot. None in a twist's match:
     /// its kits were not the account's own.
     fn kit_items(&self, account: &Account, index: usize) -> Vec<history::KitItem> {
-        if self.result.twist.is_some() {
+        if self.result.mode == GameMode::FactionWars || self.result.twist.is_some() {
             return Vec::new();
         }
         account.kits[index]
@@ -2417,7 +2425,7 @@ impl<'a> Shared<'a> {
 
     /// What a point is worth: twice in a Blackout match.
     fn points_factor(&self) -> f64 {
-        if self.result.mode == GameMode::Blackout {
+        if matches!(self.result.mode, GameMode::Blackout | GameMode::FactionWars) {
             BLACKOUT_FACTOR
         } else {
             1.0
@@ -2668,9 +2676,7 @@ impl<'a> Shared<'a> {
             let respawns = total(&events, event::DEATH)
                 .saturating_add(u32::from(player.kit_changes))
                 .saturating_add(u32::from(self.result.round_starts));
-            // An Arms Race's kits held nothing of the account's: the race's one kit and the ladder, nobody's
-            // (`survarium::v026g::arms_race::arm`), as Roulette's and Pistols'.
-            reward.supplies_used = if self.result.mode == GameMode::ArmsRace {
+            reward.supplies_used = if self.result.supplied() {
                 Vec::new()
             } else {
                 super::autobuy::used(account, player.supplies.as_ref(), &shots, respawns, self.result.twist)
@@ -2770,10 +2776,10 @@ impl<'a> Shared<'a> {
             // items" column. [GUESS: the
             // three bytes are the percents.]
             // None in Roulette, Pistols and Arms Race: their kits were not the account's.
-            let gear = match self.result.twist {
-                _ if self.result.mode == GameMode::ArmsRace => survarium::v026g::modifications::Bonuses::default(),
-                Some(twist) if !twist.keeps_own_items() => survarium::v026g::modifications::Bonuses::default(),
-                _ => items_rules::kit_bonuses(account, kit),
+            let gear = if self.result.supplied() {
+                survarium::v026g::modifications::Bonuses::default()
+            } else {
+                items_rules::kit_bonuses(account, kit)
             };
             let gear_reputation = match faction {
                 1..=4 => gear.reputation[usize::from(faction) - 1],

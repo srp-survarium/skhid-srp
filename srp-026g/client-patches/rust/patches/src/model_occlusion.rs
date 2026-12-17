@@ -36,9 +36,13 @@
 //! keeps what that bound was made of (`BoundKey`), and a surface whose bound has changed since (a
 //! body that moved or turned) is drawn, the frame it changes. First-person surfaces keep patch
 //! 213's rule, lights and probes patch 190's.
+//!
+//! The camera's step rule is the Graphics tab's "Occlusion culling": Accurate (the default) keeps
+//! it; Fast drops it, a hidden answer of its own holding whatever the step (`holds_at`).
 
 #![forbid(unsafe_code)]
 
+use crate::hud_options::Occlusion;
 use crate::vostok::clock;
 use crate::vostok::log::{line, Piece, Piece::*};
 use crate::vostok::memory_profile::environment;
@@ -270,11 +274,24 @@ fn holds(tolerance: Tolerance, step: [f32; 3], centre: [f32; 3], radius: f32) ->
 /// Whether the surface at `at`, hidden with `tolerance` for the bound `tested`, stays hidden at
 /// this frame's step: its bound is still the one tested (a thing that moved, turned or changed
 /// since is not what the answer is about) and the answer holds for the camera's step.
-fn still_hidden(list: &impl Listing, at: usize, tested: Option<BoundKey>, tolerance: Tolerance, step: Option<(View, [f32; 3])>) -> bool {
-    tested.is_some() && list.bound(at) == tested && step.is_some_and(|(view, step)| {
-        let [x, y, z, radius] = list.sphere(at);
-        holds(tolerance, step, view.point([x, y, z]), radius)
-    })
+fn still_hidden(list: &impl Listing, at: usize, tested: Option<BoundKey>, tolerance: Tolerance, step: Option<(View, [f32; 3])>,
+    occlusion: Occlusion) -> bool {
+    tested.is_some() && list.bound(at) == tested && holds_at(list, at, tolerance, step, occlusion)
+}
+
+/// Whether a hidden answer about the surface at `at`'s bound holds for this frame's step: always
+/// for no step (no need to read where the bound is). With the Graphics tab's Accurate occlusion
+/// culling; with Fast, whatever the step.
+fn holds_at(list: &impl Listing, at: usize, tolerance: Tolerance, step: Option<(View, [f32; 3])>, occlusion: Occlusion) -> bool {
+    match occlusion {
+        Occlusion::Accurate => step.is_some_and(|(view, step)| {
+            step == [0.0; 3] || {
+                let [x, y, z, radius] = list.sphere(at);
+                holds(tolerance, step, view.point([x, y, z]), radius)
+            }
+        }),
+        Occlusion::Fast => true,
+    }
 }
 
 /// The last pass's places.
@@ -302,7 +319,7 @@ impl Kept {
     /// is not in the list goes; a surface is drawn unless it has a place whose hidden answer
     /// holds for the camera's step from the answer's. `view` is the frame's, which the next
     /// pass's query tests.
-    fn frame(&mut self, list: &impl Listing, view: Option<View>, extra: f32) {
+    fn frame(&mut self, list: &impl Listing, view: Option<View>, extra: f32, occlusion: Occlusion) {
         let step = step(&self.cameras, view, extra);
         let mut seen = Places::NONE;
         for at in 0..list.len() {
@@ -311,7 +328,7 @@ impl Kept {
                 seen.add(index);
             }
             let hidden = place.and_then(|(_, place)| Some((place.bound, place.hidden?)));
-            if !hidden.is_some_and(|(tested, tolerance)| still_hidden(list, at, tested, tolerance, step)) {
+            if !hidden.is_some_and(|(tested, tolerance)| still_hidden(list, at, tested, tolerance, step, occlusion)) {
                 list.show(at);
             }
         }
@@ -327,7 +344,7 @@ impl Kept {
     /// in view, and is stored occluded only while its hidden answer holds for the camera's step.
     /// Then the places of this pass: each surface's index is its position in the list, and its
     /// query tests the frame before's view, which a surface with a place was in.
-    fn pass(&mut self, list: &impl Listing, results: &impl Results, view: Option<View>, extra: f32) -> Tally {
+    fn pass(&mut self, list: &impl Listing, results: &impl Results, view: Option<View>, extra: f32, occlusion: Occlusion) -> Tally {
         assert!(list.len() <= PLACES, "the camera's list holds at most 4096 surfaces");
         // The last query's models were its first `len` bounds (one a place); the rest are the
         // other kinds', whose readers keep the shipped test's answer.
@@ -336,16 +353,20 @@ impl Kept {
         let step = step(&self.cameras, view, extra);
         let mut tally = Tally::NONE;
         let mut had_place = Places::NONE;
+        // Each surface's bound now, read once: what its answer is compared with, and what the
+        // query sent now tests.
+        let mut bounds = [None::<BoundKey>; PLACES];
         let mut hidden = [None::<Tolerance>; PLACES];
-        for (at, hidden) in hidden.iter_mut().enumerate().take(list.len()) {
+        for (at, (hidden, bound)) in hidden.iter_mut().zip(bounds.iter_mut()).enumerate().take(list.len()) {
             let place = self.place_of(list, at);
+            *bound = list.bound(at);
             let own = place.filter(|(_, place)| place.tested == Tested::InView).map(|(index, place)| (QueryIndex(index as u32), place.bound));
             match own.and_then(|(index, tested)| Some((index, tested, results.get(index)?))) {
                 Some((index, tested, QueryAnswer::Hidden(tolerance))) => {
                     // Kept for the frames to the next pass only about the bound the query tested,
                     // which is this one's then.
-                    *hidden = (tested.is_some() && tested == list.bound(at)).then_some(tolerance);
-                    let holds = still_hidden(list, at, tested, tolerance, step);
+                    *hidden = (tested.is_some() && tested == *bound).then_some(tolerance);
+                    let holds = hidden.is_some() && holds_at(list, at, tolerance, step, occlusion);
                     tally.hidden += 1;
                     tally.held += u32::from(holds);
                     results.set(index, if holds { Store::Occluded } else { Store::Visible });
@@ -361,9 +382,9 @@ impl Kept {
             }
         }
         self.len = list.len();
-        for (at, hidden) in hidden.into_iter().enumerate().take(self.len) {
+        for (at, (hidden, bound)) in hidden.into_iter().zip(bounds).enumerate().take(self.len) {
             let tested = if had_place.has(at) { Tested::InView } else { Tested::OutOfView };
-            self.places[at] = Some(Place { surface: list.id(at), tested, bound: list.bound(at), hidden });
+            self.places[at] = Some(Place { surface: list.id(at), tested, bound, hidden });
         }
         tally
     }
@@ -468,7 +489,8 @@ pub fn on_models_pass(ctx: &mut Context<'_>) -> Flow<ModelOcclusionOnModelsPassE
     }
     if let Some(pass) = ModelsPass::at(ctx) {
         let extra = switches.extra_mm as f32 / 1000.0;
-        let tally = KEPT.with(thread, |kept| kept.pass(&pass.surfaces, &pass.results, pass.view, extra));
+        let occlusion = Occlusion::saved(thread);
+        let tally = KEPT.with(thread, |kept| kept.pass(&pass.surfaces, &pass.results, pass.view, extra, occlusion));
         DIAG.with(thread, |diag| diag.passed = Some(tally));
     }
     Flow::Continue
@@ -484,9 +506,10 @@ pub fn on_camera_list(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     if let Some(frame) = CameraList::at(ctx) {
         let extra = switches.extra_mm as f32 / 1000.0;
+        let occlusion = Occlusion::saved(thread);
         let step = KEPT.with(thread, |kept| {
             let step = step(&kept.cameras, frame.view, extra);
-            kept.frame(&frame.surfaces, frame.view, extra);
+            kept.frame(&frame.surfaces, frame.view, extra, occlusion);
             step
         });
         if switches.log {
@@ -632,7 +655,7 @@ mod tests {
         Tolerance::test([Some(Level::Far); 4])
     }
 
-    /// Hidden for a step of up to 0.2 m with the occluders coming from +x (either y), else for none.
+    /// Hidden for a step of up to 75 mm with the occluders coming from +x (either y), else for none.
     fn from_right_near() -> Tolerance {
         Tolerance::test([None, Some(Level::Near), None, Some(Level::Near)])
     }
@@ -640,10 +663,14 @@ mod tests {
     /// One frame with results with the camera at `view`: the hook, the native pass, the GPU's
     /// answers to the query sent, the frame hook.
     fn frame_with_pass(kept: &mut Kept, fake: &Fake, view: View, answers: &dyn Fn(u32) -> QueryAnswer) {
-        kept.pass(fake, fake, Some(view), 0.0);
+        frame_with_pass_as(kept, fake, view, answers, Occlusion::Accurate);
+    }
+
+    fn frame_with_pass_as(kept: &mut Kept, fake: &Fake, view: View, answers: &dyn Fn(u32) -> QueryAnswer, occlusion: Occlusion) {
+        kept.pass(fake, fake, Some(view), 0.0, occlusion);
         fake.native_pass();
         fake.answer(answers);
-        kept.frame(fake, Some(view), 0.0);
+        kept.frame(fake, Some(view), 0.0, occlusion);
     }
 
     fn hidden(tolerance: Tolerance) -> impl Fn(u32) -> QueryAnswer {
@@ -673,8 +700,8 @@ mod tests {
         // A bound straight ahead: a step to the right (+x) moves the occluders left across it, so
         // they come from its right; a step to the left brings them from its left.
         let centre = [0.0, 0.0, 10.0];
-        assert!(holds(from_right_near(), [0.15, 0.0, 0.0], centre, 0.5));
-        assert!(!holds(from_right_near(), [0.25, 0.0, 0.0], centre, 0.5));
+        assert!(holds(from_right_near(), [0.05, 0.0, 0.0], centre, 0.5));
+        assert!(!holds(from_right_near(), [0.1, 0.0, 0.0], centre, 0.5));
         assert!(!holds(from_right_near(), [-0.05, 0.0, 0.0], centre, 0.5));
         // A level step moves nothing across it in y: either quadrant on that side holds.
         assert!(holds(Tolerance::test([None, None, None, Some(Level::Near)]), [0.05, 0.0, 0.0], centre, 0.5));
@@ -701,11 +728,11 @@ mod tests {
         // A bound right of the middle: walking ahead its occluders move outward, right across it,
         // so they come from its left (toward the middle).
         let from_left = Tolerance::test([Some(Level::Mid), None, Some(Level::Mid), None]);
-        assert!(holds(from_left, [0.0, 0.0, 0.3], [5.0, 0.0, 10.0], 0.5));
-        assert!(!holds(from_right_near(), [0.0, 0.0, 0.3], [5.0, 0.0, 10.0], 0.5));
+        assert!(holds(from_left, [0.0, 0.0, 0.12], [5.0, 0.0, 10.0], 0.5));
+        assert!(!holds(from_right_near(), [0.0, 0.0, 0.12], [5.0, 0.0, 10.0], 0.5));
         // A bound across the middle: from both sides, the worse of the two.
-        assert!(!holds(from_left, [0.0, 0.0, 0.3], [0.0, 0.0, 10.0], 0.5));
-        assert!(holds(Tolerance::test([Some(Level::Mid); 4]), [0.0, 0.0, 0.3], [0.0, 0.0, 10.0], 0.5));
+        assert!(!holds(from_left, [0.0, 0.0, 0.12], [0.0, 0.0, 10.0], 0.5));
+        assert!(holds(Tolerance::test([Some(Level::Mid); 4]), [0.0, 0.0, 0.12], [0.0, 0.0, 10.0], 0.5));
     }
 
     #[test]
@@ -717,14 +744,37 @@ mod tests {
             frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(from_right_near()));
         }
         assert!(!fake.drawn(0x10));
-        // 150 mm to the right of the answer's camera: the occluders come from the right, within 0.2.
-        kept.frame(&fake, Some(at_x(0.15)), 0.0);
+        // 50 mm to the right of the answer's camera: the occluders come from the right, within 75.
+        kept.frame(&fake, Some(at_x(0.05)), 0.0, Occlusion::Accurate);
         assert!(!fake.drawn(0x10));
-        // 250 mm: past it, drawn, and still at the next pass, whose answer is of a camera as far.
-        kept.frame(&fake, Some(at_x(0.25)), 0.0);
+        // 100 mm: past it, drawn, and still at the next pass, whose answer is of a camera as far.
+        kept.frame(&fake, Some(at_x(0.1)), 0.0, Occlusion::Accurate);
         assert!(fake.drawn(0x10));
-        kept.pass(&fake, &fake, Some(at_x(0.3)), 0.0);
+        kept.pass(&fake, &fake, Some(at_x(0.12)), 0.0, Occlusion::Accurate);
         fake.native_pass();
+        assert!(fake.drawn(0x10));
+    }
+
+    #[test]
+    fn fast_holds_a_hidden_answer_whatever_the_step_but_not_one_about_a_thing_that_moved() {
+        let mut kept = Kept::NONE;
+        let mut fake = Fake::new();
+        fake.view(&[0x10, 0x20]);
+        for _ in 0..3 {
+            frame_with_pass_as(&mut kept, &fake, at_x(0.0), &hidden(from_right_near()), Occlusion::Fast);
+        }
+        assert!(!fake.drawn(0x10) && !fake.drawn(0x20));
+        // 250 mm to the right, past what the answer holds for: left out still, and at the next pass.
+        kept.frame(&fake, Some(at_x(0.25)), 0.0, Occlusion::Fast);
+        kept.pass(&fake, &fake, Some(at_x(0.3)), 0.0, Occlusion::Fast);
+        fake.native_pass();
+        assert!(!fake.drawn(0x10) && !fake.drawn(0x20));
+        // A thing that moved is drawn the frame it moves.
+        fake.move_bound(0x20, 2);
+        kept.frame(&fake, Some(at_x(0.3)), 0.0, Occlusion::Fast);
+        assert!(fake.drawn(0x20) && !fake.drawn(0x10));
+        // Accurate picked: the step past what it holds for draws it the next frame.
+        kept.frame(&fake, Some(at_x(0.3)), 0.0, Occlusion::Accurate);
         assert!(fake.drawn(0x10));
     }
 
@@ -739,7 +789,7 @@ mod tests {
         assert!(!fake.drawn(0x10) && !fake.drawn(0x20));
         // A frame without results, the camera still: the one that moved is drawn, the still one not.
         fake.move_bound(0x10, 2);
-        kept.frame(&fake, Some(at_x(0.0)), 0.0);
+        kept.frame(&fake, Some(at_x(0.0)), 0.0, Occlusion::Accurate);
         assert!(fake.drawn(0x10) && !fake.drawn(0x20));
         // The next pass reads an answer about the old bound: drawn still; the still one left out.
         frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
@@ -759,7 +809,7 @@ mod tests {
             if frame % 2 == 0 {
                 frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
             } else {
-                kept.frame(&fake, Some(at_x(0.0)), 0.0);
+                kept.frame(&fake, Some(at_x(0.0)), 0.0, Occlusion::Accurate);
             }
             assert!(fake.drawn(0x10));
         }
@@ -771,10 +821,10 @@ mod tests {
         let mut fake = Fake::new();
         fake.view(&[0x10]);
         for _ in 0..3 {
-            kept.pass(&fake, &fake, None, 0.0);
+            kept.pass(&fake, &fake, None, 0.0, Occlusion::Accurate);
             fake.native_pass();
             fake.answer(&hidden(robust()));
-            kept.frame(&fake, None, 0.0);
+            kept.frame(&fake, None, 0.0, Occlusion::Accurate);
         }
         assert!(fake.drawn(0x10));
     }
@@ -793,7 +843,7 @@ mod tests {
         frame_with_pass(&mut kept, &fake, at_x(0.0), &visible);
         // Back: a frame without results keeps its old occluded answer, a pass its old index.
         fake.view(&[0x20, 0x30, 0x10]);
-        kept.frame(&fake, Some(at_x(0.0)), 0.0);
+        kept.frame(&fake, Some(at_x(0.0)), 0.0, Occlusion::Accurate);
         assert!(fake.drawn(0x10));
         frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
         assert!(fake.drawn(0x10));
@@ -813,9 +863,9 @@ mod tests {
         }
         // Frames without results: 0x10 leaves and comes back.
         fake.view(&[0x20]);
-        kept.frame(&fake, Some(at_x(0.0)), 0.0);
+        kept.frame(&fake, Some(at_x(0.0)), 0.0, Occlusion::Accurate);
         fake.view(&[0x10, 0x20]);
-        kept.frame(&fake, Some(at_x(0.0)), 0.0);
+        kept.frame(&fake, Some(at_x(0.0)), 0.0, Occlusion::Accurate);
         assert!(fake.drawn(0x10));
         assert!(!fake.drawn(0x20));
         frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
@@ -852,7 +902,7 @@ mod tests {
         let mut fake = Fake::new();
         let ids: Vec<u32> = (1..=PLACES as u32 + 1).map(|i| i * 16).collect();
         fake.view(&ids);
-        kept.pass(&fake, &fake, Some(at_x(0.0)), 0.0);
+        kept.pass(&fake, &fake, Some(at_x(0.0)), 0.0, Occlusion::Accurate);
     }
 
     #[test]

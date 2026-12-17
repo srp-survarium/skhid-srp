@@ -41,6 +41,10 @@ package
         public var limit:SrpFrameLimit;
         public static const RENDER_SCALE:String = "srp_render_scale";
         public var renderScale:SrpGraphicsList;
+        // "Occlusion culling" (exe patch 392, docs/notes/graphics-options.md): Accurate or Fast, at once; the right
+        // column's last row (Settings.placePerfReadout), its list opening up.
+        public static const OCCLUSION:String = "srp_occlusion";
+        public var occlusion:SrpGraphicsList;
         public var borderless:SrpBorderless;
         public var lowLatency:SrpCheckOption;
         private var content:MovieClip;
@@ -73,6 +77,8 @@ package
             vulkan = new SrpVulkanOptions(content);
             limit = new SrpFrameLimit(content);
             renderScale = new SrpGraphicsList(content, RENDER_SCALE, "_srp_render_scale");
+            occlusion = new SrpGraphicsList(content, OCCLUSION, "_srp_occlusion");
+            occlusion.menu.menuDirection = "up";
             borderless = new SrpBorderless(content);
             lowLatency = new SrpCheckOption(content, LOW_LATENCY, 0, 0, VIDEO_FRAME);
             note = SrpLanguage.text(SrpLanguage.noteFormat(content), 280, NOTE_ROOM);
@@ -118,6 +124,7 @@ package
             vulkan.listen(handler);
             limit.listen(handler);
             renderScale.listen(handler);
+            occlusion.listen(handler);
             borderless.listen(handler);
             lowLatency.box.addEventListener(Event.SELECT, handler);
         }
@@ -144,6 +151,7 @@ package
         {
             content.setChildIndex(note, content.numChildren - 1);
             content.setChildIndex(renderScale.menu, content.numChildren - 1);
+            content.setChildIndex(occlusion.menu, content.numChildren - 1);
             content.setChildIndex(limit.menu, content.numChildren - 1);
             content.setChildIndex(borderless.box, content.numChildren - 1);
             lowLatency.place();
@@ -157,6 +165,7 @@ package
                 vulkan.ask();
                 SrpExe.call(SrpFrameLimit.NAME, null);
                 SrpExe.call(RENDER_SCALE, null);
+                SrpExe.call(OCCLUSION, null);
                 SrpExe.call(SrpBorderless.NAME, null);
                 SrpExe.call("srp_hud_texts", null);
             }
@@ -188,6 +197,12 @@ package
         {
             if (values[0] == RENDER_SCALE) {
                 renderScale.answer(values);
+                show();
+                return;
+            }
+            if (values[0] == OCCLUSION)
+            {
+                occlusion.answer(values);
                 show();
                 return;
             }
@@ -229,15 +244,15 @@ package
         // The answer's name is the list's or an option's.
         public static function named(name:String):Boolean
         {
-            return name == NAME || name == RENDER_SCALE || name == SrpFrameLimit.NAME || name == SrpBorderless.NAME || name == LOW_LATENCY
-                || SrpVulkanOptions.named(name);
+            return name == NAME || name == RENDER_SCALE || name == OCCLUSION || name == SrpFrameLimit.NAME || name == SrpBorderless.NAME
+                || name == LOW_LATENCY || SrpVulkanOptions.named(name);
         }
 
         // The choice is not the saved one, or an option is not: a change for Apply.
         public function get pending():Boolean
         {
-            return saved != "" && state() != saved || vulkan.pending || renderScale.pending || limit.pending || borderless.pending
-                || lowLatency.pending;
+            return saved != "" && state() != saved || vulkan.pending || renderScale.pending || occlusion.pending || limit.pending
+                || borderless.pending || lowLatency.pending;
         }
 
         // Apply: the choice and the options become the saved ones (the exe
@@ -247,6 +262,7 @@ package
             vulkan.save();
             limit.save();
             renderScale.save();
+            occlusion.save();
             borderless.save();
             lowLatency.save();
             if (saved != "" && state() != saved)
@@ -264,6 +280,7 @@ package
             vulkan.revert();
             limit.revert();
             renderScale.revert();
+            occlusion.revert();
             borderless.revert();
             lowLatency.revert();
             show();
@@ -293,6 +310,7 @@ package
             vulkan.show(menu.visible, menu.selectedIndex == DXVK);
             limit.menu.visible = menu.visible && limit.ready;
             renderScale.menu.visible = menu.visible && renderScale.ready;
+            occlusion.menu.visible = menu.visible && occlusion.ready;
             borderless.box.visible = menu.visible && borderless.ready;
             lowLatency.box.visible = menu.visible && lowLatency.ready;
             note.visible = menu.visible && (saved != running || vulkan.restart || renderScale.restart || limit.restart || borderless.restart)

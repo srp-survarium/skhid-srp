@@ -2,20 +2,20 @@
 """Native receipt lifecycle: rejection, successful load, floods, numbered handshake refusals,
 a full pool (the receipt waits for a frame with room) and teardown."""
 import argparse
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import *
 import patch_026g as base
-from check_message_check_026g import MessageRun, END
+from check_message_check_026g import MessageRun, END, BAD_INPUT
 from check_world_check_026g import CLIENT, HOLDER, POOL, PACKET, FRAME, STUBS, state, body, player, sections, EPILOGUE, LOADED
 
 GAME_TICK, AFTER_TICK = 0x1EC8EC, 0x1EC8F2   # the game.tick site, the instruction after its six bytes
-TICKING = 0x45000000                         # a game whose network client (+53ACh) is CLIENT
+TICKING = 0x46000000                         # a game whose network client (+53ACh) is CLIENT
 
 def frame(run):
     """One frame: game.tick on a game of CLIENT. The receipts it sent, as
     their (generation, outcome) bytes."""
     if not getattr(run, "ticking", False):
-        run.emu.mem_map(TICKING, 0x10000, UC_PROT_ALL); run.word(TICKING+0x53AC, CLIENT)
+        run.map(TICKING, 0x10000, "check_packet_recovery's TICKING"); run.word(TICKING+0x53AC, CLIENT)
         run.emu.hook_add(UC_HOOK_CODE, run.stop, begin=AFTER_TICK, end=AFTER_TICK); run.ticking = True
     at,_,_ = run.start(GAME_TICK, {UC_X86_REG_EBX: TICKING}, FRAME-0x100)
     assert at==AFTER_TICK and not run.calls, (hex(at or 0), run.calls)
@@ -26,10 +26,9 @@ def main():
     original=open(args.exe,'rb').read()
     built,_=base.build(original,'section',open(base.default_bin('section'),'rb').read(),None,open(base.late_join_bin(),'rb').read())
     run=MessageRun(bytes(built));run.advance=0;run.tick_step=0;run.ticks=100
-    bad=(0xeb,b'\0'*6+b'\0\0\0\x40')
     logs=0
     for _ in range(1000):
-        at,_,_=run.message(*bad)
+        at,_,_=run.message(*BAD_INPUT)
         assert at==END and not run.calls and not run.receipts
         logs+=len(run.lines)
     assert logs==1,logs

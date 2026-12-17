@@ -4309,6 +4309,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Descrição ainda não disponível.
 st_srp_equipment069_snow_20_torso_7_name	Colete "Neve-20"
 st_srp_face	Rosto
 st_srp_face_card	Rosto %1$s
+st_srp_faction_wars_description	Leve baterias ao dispositivo da sua equipe. Cada equipe recebe o equipamento de uma facção. Reconheça os aliados pelo uniforme. Eles não têm marcadores.
 st_srp_form_edge_helmet_5_closed	Fechar viseira
 st_srp_form_edge_helmet_5_closed_back	Abrir viseira
 st_srp_form_rpd_bipod	Instalar bipé
@@ -4329,9 +4330,15 @@ st_srp_hold_time_option	Tempo de segurar a tecla, s
 st_srp_hud_add_friend	Adicionar amigo
 st_srp_hud_artefact_hunt_carrying	Você está com o artefato
 st_srp_hud_artefact_hunt_sudden_death	Morte súbita
+st_srp_hud_black_market_faction	Mercado Negro
 st_srp_hud_blackout_intro	Blackout: leve baterias ao dispositivo da sua equipe. HUD e indicadores de acerto ficam ocultos para mais imersão. Segure Tab para ver munição, vida e chat e, quando morto, escolher o kit.
 st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\nHUD e indicadores de acerto ficam ocultos. Segure Tab para ver munição e vida.
+st_srp_hud_border_faction	Colonos da Margem
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
+st_srp_hud_faction_wars_attack	Ataque
+st_srp_hud_faction_wars_side	Sua facção
+st_srp_hud_faction_wars_start	Guerras de facções\nLeve baterias ao dispositivo da sua equipe.\nReconheça os aliados pelo uniforme. Eles não têm marcadores.
+st_srp_hud_faction_wars_support	Apoio
 st_srp_hud_freeze_draw	Empate
 st_srp_hud_freeze_frozen	Congelado (%1$s)
 st_srp_hud_freeze_help	Congele todos os adversários para vencer a rodada. Fique ao lado de um aliado congelado para descongelá-lo.
@@ -4370,6 +4377,8 @@ st_srp_hud_perf_limit_vsync	Limite: sincronização vertical
 st_srp_hud_perf_memory	Memória de vídeo: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Pior em %3$s s: %1$s FPS, quadro %2$s ms
+st_srp_hud_renaissance_faction	Exército da Renascença
+st_srp_hud_scavengers_faction	Coletores
 st_srp_hud_unmute	Reativar chat
 st_srp_hud_unmuted	Chat reativado
 st_srp_hud_voice_mute	Silenciar voz
@@ -4521,6 +4530,8 @@ st_srp_mode_catch_the_battery	FFA: Pegue o artefato
 st_srp_mode_chargers	Pegue a Bateria: carregadores
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
+st_srp_mode_faction_wars	Pegue a Bateria: Guerras de facções
+st_srp_mode_faction_wars_short	Guerras de facções
 st_srp_mode_free_for_all	Todos contra Todos
 st_srp_mode_freeze_tag	Pique-Congela
 st_srp_mode_pistols	FFA: Pistolas
@@ -4538,6 +4549,10 @@ st_srp_mouse_lock_option	Travar sensibilidade vertical
 st_srp_mouse_vertical_option	Sensibilidade vertical
 st_srp_muzzle_slot	Disp. de boca
 st_srp_no_muzzle_flash	Sem clarão
+st_srp_occlusion	Descarte por oclusão
+st_srp_occlusion_accurate	Preciso
+st_srp_occlusion_fast	Rápido
+st_srp_occlusion_hint	Não desenha o que as paredes escondem.\n+ Rápido: FPS um pouco maior em movimento\n- Rápido: o que está atrás de uma esquina pode aparecer alguns quadros depois
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Só dá para jogar partidas contra bots e salas privadas.
 st_srp_optics	Óptica

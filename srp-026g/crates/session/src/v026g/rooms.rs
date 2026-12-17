@@ -116,7 +116,11 @@ const _: () = assert!(
 /// free-for-all of any twist). No mode is on two cards while the pool has
 /// another (the owner's of 2026-11-15, [`Left::take`]); when a mode must
 /// come again, these come last. The one place that names them.
-pub const ONE_CARD_AT_MOST: [maps::GameMode; 2] = [maps::GameMode::Blackout, maps::GameMode::FreeForAll];
+pub const ONE_CARD_AT_MOST: [maps::GameMode; 3] = [
+    maps::GameMode::Blackout,
+    maps::GameMode::FactionWars,
+    maps::GameMode::FreeForAll,
+];
 /// The pool entries one piece of a draft carries (the wire's).
 pub const DRAFT_CHUNK: usize = survarium::v026g::lobby::rooms::BITS_PER_CHUNK as usize;
 /// The pieces a draft has at most (the wire's).

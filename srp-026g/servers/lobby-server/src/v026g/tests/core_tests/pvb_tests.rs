@@ -186,6 +186,24 @@ fn pvb_offers_and_launches_blackout_as_its_own_mode() {
     assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
 }
 
+#[test]
+fn pvb_offers_and_launches_faction_wars_in_the_selected_weather() {
+    use survarium::v026g::maps::{self, GameMode, weather};
+
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let map = maps::find(1, weather::EVENING, GameMode::FactionWars).unwrap();
+    let (_, rows) = status(&mut world, alice);
+    assert!(rows.contains(&format!("{};1;21;5;3", map.id)));
+    let (ticket, _) = play_vs_bots(&mut world, alice, 6, map.id);
+    let made = world.host.made.locked();
+    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+    assert_eq!(setup.played.map().id, map.id);
+    assert_eq!(setup.played.mode(), GameMode::FactionWars);
+    assert_eq!(pvb::bot_project(setup.played.map()), "level_01/day_2");
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
+}
+
 /// The real dictionary contains the ports. Run alone as game data is global.
 #[test]
 #[ignore = "requires SRP_GAME_DATA with School and Chemical Plant v0.21"]
@@ -199,7 +217,7 @@ fn v021_bot_choices_keep_the_selected_project_and_share_only_bot_files() {
     let listed: Vec<MapId> = rows.iter().map(|row| row.split(';').next().unwrap().parse().unwrap()).collect();
     assert_eq!(listed, MAPS.as_slice());
     for (level, original) in [(25, 2), (31, 4)] {
-        for mode in [GameMode::Batteries, GameMode::TeamDeathmatch, GameMode::Blackout] {
+        for mode in [GameMode::Batteries, GameMode::TeamDeathmatch, GameMode::Blackout, GameMode::FactionWars] {
             let source = maps::find(original, weather::DAY, mode).unwrap();
             for sky in [weather::DAY, weather::EVENING, weather::RAIN] {
                 let map = maps::find(level, sky, mode).unwrap();

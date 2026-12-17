@@ -232,7 +232,7 @@ pub(crate) struct Model {
     toxic: f32,
 }
 
-pub(crate) const MODELS: [Model; 4] = [
+pub(crate) const MODELS: [Model; Drug::ALL.len()] = [
     Model {
         drug: Drug::Medkit,
         delay_s: 2.0,
@@ -280,6 +280,25 @@ pub(crate) const MODELS: [Model; 4] = [
             (Group::Hands, 1.0),
             (Group::Legs, 1.0),
             (Group::Pain, 0.5),
+        ],
+        since_rev40: &[],
+        toxic: 1.0,
+    },
+    Model {
+        drug: Drug::BlackMarket,
+        delay_s: 2.0,
+        active_s: 1.0,
+        totals: &[(Group::Body, 1.0), (Group::Head, 1.0), (Group::Pain, 1.0)],
+        since_rev40: &[],
+        toxic: 1.0,
+    },
+    Model {
+        drug: Drug::Science,
+        delay_s: 2.0,
+        active_s: 3.0,
+        totals: &[
+            (Group::Body, 1.0), (Group::Head, 1.0), (Group::Hands, 1.0),
+            (Group::Legs, 1.0), (Group::Pain, 0.5), (Group::Infection, 1.0),
         ],
         since_rev40: &[],
         toxic: 1.0,
@@ -526,7 +545,7 @@ impl Heal {
     pub(crate) fn medkits(&self) -> (u16, u16) {
         self.kits[self.kit]
             .iter()
-            .filter(|slot| matches!(slot.drug, Drug::Medkit | Drug::Military))
+            .filter(|slot| slot.drug.is_medkit())
             .fold((0, 0), |(hand, store), slot| {
                 (hand + slot.hand, store + slot.store)
             })

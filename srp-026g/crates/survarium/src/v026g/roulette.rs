@@ -156,7 +156,7 @@ impl Bonuses {
 
     /// With `id` in its first free place, when it has one and `dict_id` takes `id` beside the
     /// ones it holds ([`Modifications::fits`]); else `None`.
-    fn with(self, dict_id: u16, id: u32) -> Option<Self> {
+    pub(super) fn with(self, dict_id: u16, id: u32) -> Option<Self> {
         let held: Vec<u32> = self.ids().collect();
         let free = self.0.iter().position(Option::is_none)?;
         Modifications::shared().fits(dict_id, &held, id).then(|| {
@@ -658,7 +658,7 @@ const RELIEF_CARRY: f32 = 3.0;
 
 /// The game data's modification that changes `path` by `value` and nothing else, the lowest id
 /// of such ([`check`] refuses data without the two of [`relieved`]).
-fn modification_of(path: &str, value: f32) -> Option<u32> {
+pub(super) fn modification_of(path: &str, value: f32) -> Option<u32> {
     let table = Modifications::shared();
     (0..=u32::from(u16::MAX))
         .filter_map(|id| table.modification(id))

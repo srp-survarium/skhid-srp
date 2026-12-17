@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::{Archive, Error, MAX_PATH, write::write};
 
@@ -28,6 +28,20 @@ fn content(what: impl Into<String>) -> Error {
 
 /// Every file under `dir`, by its archive path, with its bytes.
 pub fn files_of(dir: &Path) -> Result<Files, Error> {
+    paths_of(dir)?
+        .into_iter()
+        .map(|(archive_path, path)| Ok((archive_path, read(&path)?)))
+        .collect()
+}
+
+/// A file of the folder, whole.
+pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(path).map_err(|cause| content(format!("{}: {cause}", path.display())))
+}
+
+/// Where every file under `dir` is, by its archive path: for a folder read
+/// one file at a time (a content build's is larger than memory).
+pub fn paths_of(dir: &Path) -> Result<BTreeMap<String, PathBuf>, Error> {
     let mut files = BTreeMap::new();
     if !std::fs::metadata(dir)
         .map_err(|cause| content(format!("{}: {cause}", dir.display())))?
@@ -42,7 +56,7 @@ pub fn files_of(dir: &Path) -> Result<Files, Error> {
     Ok(files)
 }
 
-fn add(dir: &Path, prefix: &str, files: &mut Files) -> Result<(), Error> {
+fn add(dir: &Path, prefix: &str, files: &mut BTreeMap<String, PathBuf>) -> Result<(), Error> {
     let at = |path: &Path, cause: std::io::Error| content(format!("{}: {cause}", path.display()));
     let mut empty = true;
     for entry in std::fs::read_dir(dir).map_err(|cause| at(dir, cause))? {
@@ -79,8 +93,7 @@ fn add(dir: &Path, prefix: &str, files: &mut Files) -> Result<(), Error> {
         if kind.is_dir() {
             add(&path, &format!("{archive_path}/"), files)?;
         } else if kind.is_file() {
-            let bytes = std::fs::read(&path).map_err(|cause| at(&path, cause))?;
-            files.insert(archive_path, bytes);
+            files.insert(archive_path, path);
         } else {
             return Err(content(format!(
                 "{}: not a plain file or folder (a link?)",

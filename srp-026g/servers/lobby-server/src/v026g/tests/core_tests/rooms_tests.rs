@@ -3215,14 +3215,23 @@ fn a_room_with_bots_without_a_pin_is_joined_from_the_list() {
 
 #[test]
 fn a_private_bot_room_can_select_blackout_alone() {
+    private_bot_room_selects_mode(maps::GameMode::Blackout);
+}
+
+#[test]
+fn a_private_bot_room_can_select_faction_wars_alone() {
+    private_bot_room_selects_mode(maps::GameMode::FactionWars);
+}
+
+fn private_bot_room_selects_mode(mode: maps::GameMode) {
     use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
 
     let mut world = World::new();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
-    let blackout = maps::find(5, maps::weather::RAIN, maps::GameMode::Blackout).unwrap().id;
+    let selected = maps::find(5, maps::weather::RAIN, mode).unwrap().id;
     let entries = world.core.room_entries();
-    let index = entries.iter().position(|entry| entry.map_id == blackout && entry.bots).unwrap();
+    let index = entries.iter().position(|entry| entry.map_id == selected && entry.bots).unwrap();
     let alice = world.connect("Alice");
     let create = RoomCreate {
         pin: None,
@@ -3231,13 +3240,13 @@ fn a_private_bot_room_can_select_blackout_alone() {
     };
     let answers = create_in_one(&mut world, alice, &create.text());
     let key = header(&answers[0])[KEY].parse().unwrap();
-    assert_eq!(world.core.rooms.get(key).unwrap().pool, [blackout]);
-    sent_to_match(&press_start(&mut world, alice)).expect("solo Blackout with bots");
+    assert_eq!(world.core.rooms.get(key).unwrap().pool, [selected]);
+    sent_to_match(&press_start(&mut world, alice)).expect("solo with bots");
     let made = world.host.made.locked();
     let setup = &made.last().unwrap().1;
     assert!(setup.kind.vs_bots());
-    assert_eq!(setup.played.map().id, blackout);
-    assert_eq!(setup.played.mode(), maps::GameMode::Blackout);
+    assert_eq!(setup.played.map().id, selected);
+    assert_eq!(setup.played.mode(), mode);
     assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
 }
 
