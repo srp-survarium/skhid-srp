@@ -1,0 +1,41 @@
+# Patch 111: Sense of Nature (503) and Gifts of Nature (514) (artefact-skills.md). Only the
+# decisions: which sites, and the handlers. The sites are sites_026g.tsv's; the logic is
+# artefact_sense.rs.
+name = "artefact_sense"
+patch = 111
+
+# each artefact class's client update, right after the stock birth (its particle and sound): the
+# birth's sound heard to 75 m, for a player with Sense of Nature
+[[hook]]
+site = "sense.spring_birth"
+handler = "on_spring_birth"
+
+[[hook]]
+site = "sense.lifebone_birth"
+handler = "on_lifebone_birth"
+
+[[hook]]
+site = "sense.onyx_birth"
+handler = "on_onyx_birth"
+
+[[hook]]
+site = "sense.rattle_birth"
+handler = "on_rattle_birth"
+
+# a match frame after the simulation's move (after every other handler of the site, orders 0 to
+# 12): the copies asked for at the first one whose player has either skill; Gifts of Nature's pulse
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 13
+
+# the match's scene left: the copies played in it removed (after every other handler, 1 to 10)
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 11
+
+# the copies' queries: the particles and the sound kept
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"

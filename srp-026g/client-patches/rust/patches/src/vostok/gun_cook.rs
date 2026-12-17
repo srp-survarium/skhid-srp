@@ -77,7 +77,8 @@ const LABEL: &CStr = c"srp pickup gun";
 /// 20 places x 3 kits x 2 weapon slots = 120 at most (40..60 in practice);
 /// a recipe needs another copy only while its copies are all in use, and at
 /// most 60 are in use at once (two held a player, one drop a body): 180.
-/// 192 so that no pickup is refused for want of a ticket.
+/// 192 so that no pickup is refused for want of a ticket (an untaken drop's
+/// copy kept for its recipe's next drop gives its ticket up to a cook).
 pub const TICKETS: usize = 192;
 
 /// The resources' allocator (the global every query passes).
@@ -575,6 +576,32 @@ fn cook(player: &Player<'_>, kit: Kit, copy: impl FnOnce(raw::PlayerProfile) -> 
             (&mut user as *mut *mut c_void).cast(), core::ptr::null_mut(), 1);
     }
     Ok(Gun { id })
+}
+
+/// The threads waiting for a cook now ([`Awaiting`]).
+static WAITS: AtomicU32 = AtomicU32::new(0);
+
+/// A thread's wait for a cook (it runs [`dispatch_callbacks`] until the cook
+/// is made): counted while it lasts. A gun's models are made by the frame
+/// thread's dispatch, which patch 411 does not pace while one waits.
+pub struct Awaiting(());
+
+impl Awaiting {
+    pub fn begin(_: &Thread) -> Awaiting {
+        WAITS.fetch_add(1, Ordering::Relaxed);
+        Awaiting(())
+    }
+}
+
+impl Drop for Awaiting {
+    fn drop(&mut self) {
+        WAITS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Whether a thread waits for a cook now.
+pub fn awaited(_: &Thread) -> bool {
+    WAITS.load(Ordering::Relaxed) > 0
 }
 
 /// The game's `resources::dispatch_callbacks` (0xE5AB0) on this thread: the

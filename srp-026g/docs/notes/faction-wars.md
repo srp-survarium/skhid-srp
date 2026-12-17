@@ -1,0 +1,123 @@
+# Faction Wars
+
+Mode 21 keeps [Blackout](blackout.md) battery objectives, timings and
+double points. Opponents and teammates must be distinguished by uniform.
+Both players and bots use the same two kits. The local wiki at
+`/wiki/faction-wars?lang=en&level=1` shows the actual draw pool for each
+level. [Equipment by matchup](faction-wars-kits.md) records the current
+choices and supply priorities.
+
+## The draw
+
+The initial roster's rounded match level selects equipment level 1, 2 or 3.
+A starter at level zero uses level 1. The server builds the draws from complete
+single-faction sets, the Roulette pool and the provisions in
+`scripts/content-edit/rooms.tsv`. It picks two factions, each pairing of
+factions as likely as another, then one of their draws, randomizes the
+sides and keeps the result for late joiners.
+
+- Every two factions meet at every equipment level (the owner, 2026-12-17).
+  The server refuses game data where a pairing has no draw.
+- A faction has one pair of uniforms at a level, so that the mode can be
+  balanced and kept in the head (the owner, 2026-12-17): six draws a level.
+  Support wears the faction's most insulated set of the level, the less
+  protected on a tie. Attack wears its highest-grade set of the others, the
+  better protected on a tie. A further Attack set stands in only where the
+  one before it has no draw.
+- No exoskeleton is a uniform of the mode (a suit that covers the legs too):
+  Duty's and Freedom's are one model in two paints, and "at a distance they
+  all look the same" (the owner, 2026-12-17).
+- Only a faction with one uniform at that level uses a second backpack for
+  Support. The replacement must be neutral or from the same faction and in
+  the same equipment level. The kit is recalculated including any lost set
+  bonus.
+- The two kits of a side carry different guns ("noone would want to have
+  only ash-12 as a weapon choice"). Pistols are not primaries.
+- A row `faction_wars/level_<n>/<a>_vs_<b>` of `rooms.tsv` gives the owner's
+  own guns for two factions at a level, `gun=gun gun=gun`: Attack's two, then
+  Support's, the first of each `<a>`'s. Any primary of the game, of any level
+  and faction: the Fringe's SCAR-H against the AK-12, its P90 beside the
+  Ash-12, the Remington 700 against the SV-98. It replaces the computed guns
+  of that matchup. The server refuses a row that names no primary, and a
+  matchup whose named guns cannot be carried.
+- Without a row, each side gets one properly automatic gun: a rifle, a
+  submachine gun or a machine gun of 600 rounds a minute and a magazine
+  of 20.
+- `faction_wars/counterparts` of `rooms.tsv` names the guns that are each
+  other's match whatever the factions (`gun=gun`): AKM and SKS, SVD and SVU,
+  G3SG/1 and SOCOM 16 ("it should always be socom vs g3"). A named pair comes
+  before any other pairing. The server refuses a name that is no item.
+- A faction carries its own guns. It takes a neutral one only as a named
+  counterpart (the SOCOM 16 against the G3), or where its own would leave a
+  side the same gun in both kits (the level 2 Scavengers' AK-74N).
+- Otherwise both sides carry the same weapon class in a role where the
+  factions share enough classes, else the first role does. Two classes come
+  before one class in both roles. Attack takes rifles, machine guns,
+  shotguns, submachine guns and sniper rifles in that order of preference.
+  Among the plans left, the guns of the highest original grades come first,
+  then the two factions' guns that play most alike: the same cartridge, then
+  the nearest damage, rate of fire and magazine.
+- Pockets are three deep before skills, so a kit holds three medkits (two
+  where three could not be carried). A Support kit has at least one artifact
+  container and otherwise its own: the Firefighter may carry fewer than the
+  Pilgrim's three. Both come from the game's own modifications on a worn
+  piece (pocket depth 1170 and 1171, containers 1040 and 1041), as
+  Roulette's weight reliefs do.
+- A kit a player without skills cannot carry is not issued: the plan after
+  it is tried.
+- Compare all four uniforms pairwise before skills. Exclude a draw if a
+  uniform has any advantage without a disadvantage against another.
+  Compare protection by body part and hit type, weight, carry limit,
+  oxygen, pockets, pocket depth, ammunition bags, artifact containers,
+  artifact search time, movement, stamina recovery and respawn time.
+  This filter checks the measured attributes. Balance in actual play
+  still needs review.
+- Both teams use the same supply priorities per role. One type of medkit
+  comes first, then as many other items as the kit can hold. The wiki uses
+  the same match profiles with personal skills excluded.
+
+The local build on main `6ad6f8d32c` (revision 100 content) has 18 draws,
+six at each level. The level 2 Scavengers have one set, Pathfinder, and one
+rifle of their own, the L85A2, beside the neutral AK-74N.
+
+The match retains personal skills. It replaces gear and camouflage only in
+the match profile. Account inventory, supply counts and presets stay
+unchanged. Personal gear grants no reward bonuses in this mode.
+
+Room creation, solo bot games and voting use the existing bot maps.
+Bots retain Blackout awareness, play the battery objective, start on Attack
+and can switch kits on respawn. Reserve supplies follow the issued kits.
+
+## Interface and data
+
+The countdown and kit tabs name the local faction. While Tab is held, "Your
+faction" and its name stand under the match timer (the owner, 2026-12-17:
+"UI should make it obvious which faction you are on though when you tab in
+a match"). The tabs label the two
+roles Attack and Support. The first three matches
+have their own introduction. The roster and objectives on Tab remain
+available. The player icons movie hides overhead markers and names even
+on Tab or Alt. Both maps omit teammates, including squadmates and carriers.
+They wait for the local team before drawing other players. The local
+position, spotted enemies and objective marks remain.
+
+The options block uses tag 2 with one byte. Value 1 selects Blackout and
+value 2 selects Faction Wars. Both live and replay readers reset their
+interface policy when they read a new match. Replay profiles already
+contain the equipment. No new world records or simulation rules are needed.
+
+The edit list is generated by `scripts/mode-maps/make.py --faction-wars`
+from the dictionary and Blackout configs after their edits. It copies 44
+map and weather combinations to `faction_wars/`, using ids 724–767 from
+`scripts/mode-maps/ids.tsv`. The map keeps battery rules and sets
+`mode.srp_variant` to `faction_wars`. Server startup checks every band
+when Faction Wars maps are present. A local pool can select only this
+mode with `SRP_MATCH_MODES=21` once those maps are mounted.
+
+## Verification
+
+The local game data check covers all eligible draws in both directions.
+The bot ballot check reads the same database. The native harness covers
+live and replay option readers and Tab. Ruffle covers the room and vote
+cards, labels and transitions to other modes. See the
+[work log](../RUST-CLIENT-WORK.md) for what has actually run.

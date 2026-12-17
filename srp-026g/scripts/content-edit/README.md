@@ -530,6 +530,18 @@ the pack's models, so it comes after the pack
 
 A view-only change: no simulation row.
 
+## v021d-artefact-chance-1.json (2026-12-17)
+
+| change | why |
+|---|---|
+| On the six v0.21 ports (`v021d_level_01` to `06`), every weather and every mode's project: `artefacts_respawn_chance` 1 (`set_entry` of `client_objects` by `full_name`) on each `generic_anomaly_core` that gives artefacts (`artefacts_enabled` true, containers, a cap): Rudnya's swamp anomalies 1 and 2, School's fruit and stalactite anomalies, Chemical Plant's toxic moss anomaly and Tarakanovsky Fort's anomaly 0.5 -> 1, Mamayev Kurgan's acid and fire anomalies 0.6 -> 1; 86 cores of 54 projects | the owner (2026-12-17): "also make 0.21 maps respawn arts with 100% rate": each try of a core to spawn an artefact (`spawn_artefact` 0x31B6C0, once a respawn time and its variation) gives one, where it gave one in two (0.6: three in five) |
+| Artifact Hunt's projects (`<weather>_ah`) too | the mode keeps the maps' anomalies and their artefacts (`../../docs/notes/artefact_hunt.md`); its own artefact (`vi_spawn_time`, its spawners) has no chance |
+| Not touched: Vostok Radar Station's three cores that give artefacts (1 already), the cores whose artefacts are off (`artefacts_enabled` false: Rudnya's swamp anomalies 3 to 7, Vostok's two antenna electros), Keeper's hidden pool (`srp/artefact_keeper/pool`: no container, a cap of 0, chance 0 by design, artefact-keeper-1) | the first spawn, respawn time and variation, cap, containers and artefacts of every core stay |
+
+Its row is after every list that copies these projects, so it names each core of each project.
+Applied to the live projects of revision 100 (`content_edit.py`): 54 files edited, the 86 values
+above, 0 unexpected differences; a byte comparison finds no other byte changed. Changes the
+simulation (`simulation_changes.tsv`).
 ## helmet-decals-1.json (2026-12-17)
 
 | change | why |

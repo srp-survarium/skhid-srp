@@ -342,10 +342,11 @@ fn version_of(mode: KeptMode) -> KeptMode {
 /// protective device's three kinds together, then Team Deathmatch, Research,
 /// Freeze Tag, the free-for-all, Artifact Hunt, Catch the Artifact and Arms Race (the owner, 2026-11-26:
 /// "Blackout next to the other Protective Device").
-const MODE_ORDER: [GameMode; 10] = [
+const MODE_ORDER: [GameMode; 11] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
     GameMode::Blackout,
+    GameMode::FactionWars,
     GameMode::TeamDeathmatch,
     GameMode::Research,
     GameMode::FreezeTag,
@@ -1045,6 +1046,7 @@ mod tests {
                 "Protective device",
                 "Protective device: chargers",
                 "Protective device: blackout",
+                "Protective device: Faction Wars",
                 "Team Deathmatch",
                 "Research",
                 "Freeze Tag",

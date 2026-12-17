@@ -990,6 +990,8 @@ Protective device: chargers	Védelmi berendezés: töltők
 Team Deathmatch	Csapatos deathmatch
 Research	Kutatás
 Protective device: blackout	Védelmi berendezés: áramszünet
+Protective device: Faction Wars	Védelmi berendezés: Frakcióháborúk
+Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.	Minden csapat egy frakció felszerelését kapja. Az egyenruhájukról ismerheted fel a társaidat. Nincsenek csapattársjelölők.
 Free for all	Mindenki mindenki ellen
 Freeze Tag	Fagyasztó fogó
 Artifact Hunt	Artefaktumvadászat
@@ -1323,3 +1325,8 @@ Shot heard at all up to ({level})	Lövés hallótávolsága ({level})
 dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, csőszájeszközzel {bare}
 {name} (artefact)	{name} (artefaktum)
+Faction Wars	Frakcióháborúk
+Attack	Támadás
+Support	Támogatás
+Compare faction kits, item slots and artifact containers at each level.	Hasonlítsd össze szintenként a frakciók felszereléseit, tárgyhelyeit és az ereklyetárolókat.
+Both teams get two kits. These previews exclude personal skills.	Mindkét csapat két felszerelést kap. Az előnézet nem számol az egyéni képességekkel.

@@ -1,0 +1,15 @@
+// hiz_downsample_depth.ps for Survarium 0.26g: a level of the hi-Z from the one above
+// (renderer-026g.md 5.7). x: the farthest of the four texels, as the shipped program; y: the nearest;
+// z: the most apart (hiz_copy_scene_depth.ps). Compile: fxc /Zpr /O3 /T ps_4_0 /E main
+Texture2D	hiz_depth_texture;
+
+float4 main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 ) : SV_TARGET
+{
+	uint3	coord	= uint3( uint2( hpos.xy )*2, 0 );
+	float3	a		= hiz_depth_texture.Load( coord, int2( 0, 0 ) ).xyz;
+	float3	b		= hiz_depth_texture.Load( coord, int2( 1, 0 ) ).xyz;
+	float3	c		= hiz_depth_texture.Load( coord, int2( 0, 1 ) ).xyz;
+	float3	d		= hiz_depth_texture.Load( coord, int2( 1, 1 ) ).xyz;
+	return float4( max( max( a.x, b.x ), max( c.x, d.x ) ), min( min( a.y, b.y ), min( c.y, d.y ) ),
+		max( max( a.z, b.z ), max( c.z, d.z ) ), 0.0f );
+}

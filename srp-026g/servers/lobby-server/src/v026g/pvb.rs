@@ -744,7 +744,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_bot_choices_use_verified_layouts_in_all_three_modes() {
+    fn the_bot_choices_use_verified_layouts_in_all_four_modes() {
         assert_eq!(offered_maps().count(), MAPS.len());
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
@@ -761,7 +761,7 @@ mod tests {
             assert_eq!(map.id, MAPS[n]);
             assert!(bots_play(map.mode), "{} is mode {:?}", map.id, map.mode);
             assert!(seen.insert((map.level, map.mode, map.weather)), "{} twice", map.id);
-            if map.mode == maps::GameMode::Blackout {
+            if matches!(map.mode, maps::GameMode::Blackout | maps::GameMode::FactionWars) {
                 let twin = maps::find(map.level, map.weather, maps::GameMode::Batteries).unwrap();
                 assert!(MAPS.contains(&twin.id));
                 assert_eq!(map.project, twin.project);
@@ -771,14 +771,20 @@ mod tests {
         let vostok = maps::find(33, maps::weather::DAY, maps::GameMode::Batteries);
         // Older game data may have only some of the ported modes and weathers.
         // Check each playable choice against the dictionary independently of the aliases.
-        let mut expected = if vostok.is_some() { 81 } else { 72 };
+        let modes = [
+            maps::GameMode::Batteries,
+            maps::GameMode::TeamDeathmatch,
+            maps::GameMode::Blackout,
+            maps::GameMode::FactionWars,
+        ];
+        let mut expected = (8 + usize::from(vostok.is_some())) * 3 * modes.len();
         for map in maps::playable().filter(|map| matches!(map.level, 12 | 25 | 31) && bots_play(map.mode)) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
         }
         assert_eq!(seen.len(), expected);
         for level in (1..=8).chain(vostok.map(|map| map.level)) {
-            for mode in [maps::GameMode::Batteries, maps::GameMode::TeamDeathmatch, maps::GameMode::Blackout] {
+            for mode in modes {
                 let rain = if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN };
                 for weather in [maps::weather::DAY, maps::weather::EVENING, rain] {
                     assert!(seen.contains(&(level, mode, weather)), "missing {level} {mode:?} {weather}");
@@ -885,14 +891,16 @@ mod tests {
             ..Config::default()
         };
         assert!(disabled.bot_maps_ready().is_empty());
-        // Free for All stays unavailable. Blackout shares Batteries files.
+        // Free for All stays unavailable. Both variants share Batteries files.
         let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
         let free_for_all = of(maps::GameMode::FreeForAll);
         assert!(!free_for_all.is_empty());
         assert!(free_for_all.iter().all(|id| !found.contains(id)));
-        let blackout = of(maps::GameMode::Blackout);
-        assert_eq!(blackout.iter().filter(|id| found.contains(id)).count(), found.len() / 3);
-        assert!(blackout.iter().all(|id| found.contains(id) == MAPS.contains(id)));
+        for mode in [maps::GameMode::Blackout, maps::GameMode::FactionWars] {
+            let variants = of(mode);
+            assert_eq!(variants.iter().filter(|id| found.contains(id)).count(), found.len() / 4);
+            assert!(variants.iter().all(|id| found.contains(id) == MAPS.contains(id)));
+        }
     }
 
     /// Timed batteries are none of the bots' modes (the match server refuses

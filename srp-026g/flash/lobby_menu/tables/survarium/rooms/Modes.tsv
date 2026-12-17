@@ -2,7 +2,7 @@
 # Blackout's 6 and a free-for-all's twists, which have no config of their own, srp's: survarium
 # twist.rs `LobbyMode`). The lobby build makes it the class survarium.rooms.Modes
 # (tools/actionscript/README.md, "Tables"); srp's tests and the site read it too.
-# MODES: each mode in the rooms' create window's order (the protective device's three kinds together,
+# MODES: each mode in the rooms' create window's order (the protective device's four kinds together,
 #   the owner, 2026-10-26; Blackout next to them, 2026-11-26; the twists after the modes a pool
 #   offers): its name's key (RoomsText.modeName) and its tag's colour on a room's card (RoomsLook.modeColour,
 #   hex; none: the default blue). Every version dealt on a free-for-all card has the same yellow tag.
@@ -11,6 +11,7 @@ list	mode:int	name:String	colour:String
 MODES	2	st_srp_mode_protective_device	
 MODES	3	st_srp_mode_chargers	
 MODES	6	st_srp_mode_blackout	E8EEF2
+MODES	21	st_srp_mode_faction_wars	E0B66A
 MODES	4	st_srp_mode_team_deathmatch	B23A2A
 MODES	5	st_srp_mode_research	6E9A3C
 MODES	12	st_srp_mode_freeze_tag	

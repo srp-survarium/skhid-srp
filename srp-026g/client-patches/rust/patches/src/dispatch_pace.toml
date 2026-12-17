@@ -1,0 +1,19 @@
+# Patch 411: while a match is shown, a frame makes its resources for at most 2 ms; the rest wait in
+# their lists for the next frames, in their order (dispatch_pace.rs, vostok::dispatch).
+name = "dispatch_pace"
+patch = 411
+
+# create_resources at a query: in the per-frame dispatch, made now or left with the rest
+[[hook]]
+site = "resources.create_next"
+handler = "on_create"
+
+# the finished queries' walk at one: in the per-frame dispatch, ended now or left with the rest
+[[hook]]
+site = "resources.query_ready"
+handler = "on_ready"
+
+# the walks over: the per-frame dispatch's hold and line
+[[hook]]
+site = "resources.queries_ended"
+handler = "on_ended"

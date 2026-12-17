@@ -9,9 +9,10 @@
 //! while the render still draws frame N.
 //!
 //! Here: the two tests seen as [`LeadTest`]s, whose allowed lead a patch
-//! sets, and the render's end of a frame told to the waiting logic by an
-//! event ([`Wake`]), so a wait for it ends with it rather than at the next
-//! poll.
+//! sets or which it makes wait (a tick held back), the render's end of a
+//! frame told to the waiting logic by an event ([`Wake`]), so a wait for it
+//! ends with it rather than at the next poll, and the render's frames ended
+//! read at that end ([`frames_ended`]).
 
 use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut};
@@ -31,6 +32,16 @@ pub enum Lead {
     /// None: the logic ticks a frame only once the render has ended the one
     /// before (its Present returned). Retail 0.69d0's "Minimize input lag".
     None,
+}
+
+impl Lead {
+    /// The frames the logic may be past the render's frames ended.
+    pub fn frames(self) -> u32 {
+        match self {
+            Lead::OneFrame => 1,
+            Lead::None => 0,
+        }
+    }
 }
 
 /// engine_world::logic's test of its lead over the render, right before it
@@ -91,6 +102,21 @@ impl<'c, 't> LeadTest<'c, 't> {
             };
             Some(*world.logic_frame_id())
         }
+    }
+
+    /// Whether the game's test, `lead` allowed, lets the logic tick on: its
+    /// unsigned compare (`jbe`) of the frames ticked with the frames ended
+    /// plus the lead, wrapping as the game's ids do.
+    pub fn goes(&self, ticked: u32, lead: Lead) -> bool {
+        ticked <= self.rendered().wrapping_add(lead.frames())
+    }
+
+    /// Makes the test wait whatever the render has ended (the tick held
+    /// back): the register two under the frames ticked, so after the game's
+    /// `inc` the compare (ticked at most ticked less one) fails. At frames
+    /// ticked 0 no value does (the compare is unsigned): that tick goes.
+    pub fn hold(&mut self, ticked: u32) {
+        self.ctx.set_reg(self.site.reg(), ticked.wrapping_sub(2));
     }
 
     /// Lets the test allow `lead`: the game's `inc` then makes the compare
@@ -157,6 +183,15 @@ impl Wake {
         // closes.
         unsafe { (raw::engine_wait_for_single_object)(self.0.as_ptr(), milliseconds) };
     }
+}
+
+/// The render's frames ended, right after end_frame_logic counted one more
+/// (`render.frame_ended`, 0x1F1B6).
+pub fn frames_ended(ctx: &Context<'_>) -> Option<u32> {
+    // SAFETY: EAX is end_frame_logic's render world +160h at this site
+    // (0x1F1AD), the object whose +28h it has just added one to (0x1F1B3)
+    // on this, the render thread; it lives as long as the render world.
+    unsafe { raw::site::render_frame_ended::frames(ctx).map(|frames| *frames.ended()) }
 }
 
 /// The render ended a frame (its frames-ended count just went up): the

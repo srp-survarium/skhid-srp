@@ -36,7 +36,15 @@ QPC, QPF = 0x870158, 0x870150                                            # Query
 # clock read from the wrong slot stands still, and its refusals' log lines
 # after the first are dropped (each case expects one).
 TICK_COUNT, PROCESS_ID = 0x870090, 0x8701B8
+# Imports that find nothing here (their slot: their arguments, their answer): the hooks after the
+# receipt at a world's load (patches 125, 126 and 218) find no memory region, no module and no file.
+ABSENT = {0x870168: (3, 0),            # VirtualQuery(address, &info, size)
+          0x87003C: (1, 0),            # GetModuleHandleA(name)
+          0x870238: (2, 0xFFFFFFFF)}   # FindFirstFileA(pattern, &data): INVALID_HANDLE_VALUE
 BREADCRUMB_CHECK = int.from_bytes(b"BRCS", "little")                     # vostok/breadcrumbs.rs CHECK
+# The 0xE0 carriers a game sends on its match link, by their magic: a world receipt (patch 97,
+# srp_validate::recovery::MAGIC), kept in `receipts`, or a client report (patch 126 on, report::MAGIC).
+RECEIPT, REPORT = bytes([255] * 6 + [1, 0]), bytes([255] * 6 + [3, 0])
 CLIENT, GAME, READER = 0x40000000, 0x40400000, 0x40500000
 WORLD, STACK, STUBS = 0x41000000, 0x42000000, 0x43000000
 HOLDER, POOL, PACKET = 0x44000000, 0x44100000, 0x44200000
@@ -73,14 +81,16 @@ class Run:
         self.loaded = loaded
         self.refusal_log = None
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
-        for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
-            start = base.IMAGE_BASE + rva
-            emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
+        self.mapped = []
+        for name, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
+            start, section = base.IMAGE_BASE + rva, name.rstrip(b"\0").decode()
+            self.map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, f"the image's {section}")
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
-        for at, size in ((CLIENT, 0x200000), (GAME, 0x20000), (READER, 0x1000), (WORLD, WORLD_ROOM),
-                         (STACK, STACK_ROOM), (STUBS, 0x1000), (HOLDER, 0x60000), (POOL, 0x1000), (PACKET, 0x1000),
-                         (REGISTRY, 0x11000)):
-            emu.mem_map(at, size, UC_PROT_ALL)
+        for at, size, user in ((CLIENT, 0x200000, "CLIENT"), (GAME, 0x20000, "GAME"), (READER, 0x1000, "READER"),
+                               (WORLD, WORLD_ROOM, "WORLD"), (STACK, STACK_ROOM, "STACK"), (STUBS, 0x1000, "STUBS"),
+                               (HOLDER, 0x60000, "HOLDER"), (POOL, 0x1000, "POOL"), (PACKET, 0x1000, "PACKET"),
+                               (REGISTRY, 0x11000, "REGISTRY")):
+            self.map(at, size, f"check_world_check's {user}")
         self.word(GAME + 0x19238, REGISTRY)
         self.registry(CLIP_IDS)
         self.word(CLIENT + 0x1F1C40, GAME)
@@ -106,12 +116,25 @@ class Run:
                            (QPC, STUBS + 0x50), (QPF, STUBS + 0x60),  # the crash report's ring
                            (PROCESS_ID, STUBS + 0x70)):
             self.word(slot, stub)
+        for i, slot in enumerate(ABSENT):
+            self.word(slot, STUBS + 0x300 + 0x10 * i)
+            emu.hook_add(UC_HOOK_CODE, self.absent, begin=STUBS + 0x300 + 0x10 * i, end=STUBS + 0x300 + 0x10 * i,
+                         user_data=ABSENT[slot])
         for address in (LOAD, CLOSE, 0x279FE0, 0x27A2A0, 0x7AC10, STUBS, STUBS + 0x10, STUBS + 0x20, STUBS + 0x30, STUBS + 0x40,
                         STUBS + 0x50, STUBS + 0x60, STUBS + 0x70):
             handle = emu.hook_add(UC_HOOK_CODE, self.stub, begin=address, end=address)
             if address == CLOSE: self.close_stub = handle
         for address in (self.loaded, EPILOGUE):
             emu.hook_add(UC_HOOK_CODE, self.stop, begin=address, end=address)
+
+    def map(self, at, size, user):
+        """Map `size` bytes at `at` for `user`. Every fixture built on this Run picks its addresses by
+        hand, so a region another user holds already is refused, naming both."""
+        for start, end, other in self.mapped:
+            if at < end and start < at + size:
+                raise ValueError(f"{user} at {at:#x}..{at + size:#x} overlaps {other} at {start:#x}..{end:#x}")
+        self.emu.mem_map(at, size, UC_PROT_ALL)
+        self.mapped.append((at, at + size, user))
 
     def registry(self, ids):
         """The registry numbered with `ids` pairs (their entries are never read)."""
@@ -183,13 +206,17 @@ class Run:
             self.word(PACKET+0x98, 0x40)
             pops, result = 4, PACKET
         elif address == 0x7AC10:
-            assert args[0] == PACKET+0x2a8 and emu.reg_read(UC_X86_REG_EDI) == 20
-            self.pending_packet = bytes(emu.mem_read(args[1], 20))
+            assert args[0] == PACKET+0x2a8
+            self.pending_packet = bytes(emu.mem_read(args[1], emu.reg_read(UC_X86_REG_EDI)))
             pops, result = 8, 0
         elif address == 0x27A2A0:
             assert emu.reg_read(UC_X86_REG_ECX) == HOLDER and args[0] == PACKET
             assert not self.read(PACKET+0x98) & 0x40
-            self.receipts.append(self.pending_packet)
+            carrier = self.pending_packet
+            if carrier[:8] == RECEIPT and len(carrier) == 20:
+                self.receipts.append(carrier)
+            else:
+                assert carrier[:8] == REPORT, carrier[:16].hex()
             pops, result = 4, 0
         elif address == CLOSE:              # thiscall (reason), ret 4
             self.calls.append(("close", emu.reg_read(UC_X86_REG_ECX), args[0]))
@@ -216,6 +243,12 @@ class Run:
             pops, result = 4, 1
         emu.reg_write(UC_X86_REG_EAX, result)
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
+    def absent(self, emu, address, size, stub):
+        (count, answer), sp = stub, emu.reg_read(UC_X86_REG_ESP)
+        emu.reg_write(UC_X86_REG_EAX, answer)
+        emu.reg_write(UC_X86_REG_ESP, sp + 4 + 4 * count)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
     def stop(self, emu, address, size, _):

@@ -21,7 +21,7 @@ use crate::built::{Built, Script};
 use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
 use crate::{
-    ContentType, Lang, Response, artefacts, damage, equipment, escape, formulas, maps, modes,
+    ContentType, Lang, Response, artefacts, damage, equipment, escape, faction_wars, formulas, maps, modes,
     modifiers, quests, skills, supplies,
 };
 
@@ -167,7 +167,7 @@ fn section(lang: Lang, path: &str, name: &str, line: &str, picture: &Picture) ->
 /// camouflages and decals that dress them), then where and how (modes, maps,
 /// the artefacts found there, quests), then the tools. Each with its address,
 /// name, line and picture.
-fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 14] {
+fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 15] {
     let item = |name: &str| Picture::Image(icons::url(IconSet::Item, name));
     let tile = |name: &str| {
         Picture::Dense(
@@ -239,6 +239,14 @@ fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 14] {
                     .map(|icon| icons::url(IconSet::Mode, icon))
                     .to_vec(),
             ),
+        ),
+        (
+            faction_wars::PATH,
+            lang.t("Faction Wars"),
+            lang.t("Compare faction kits, item slots and artifact containers at each level."),
+            Picture::Icons(Dictionary::shared().factions.iter().map(|faction| {
+                icons::url(IconSet::Faction, &faction.id.to_string())
+            }).collect()),
         ),
         (
             maps::PATH,
@@ -409,6 +417,8 @@ pub(crate) fn page(
         (lang.t("Simulators"), SIMULATORS_PAGE.page(lang))
     } else if path == skills::PATH {
         (lang.t("Skills"), skills::body(lang, now))
+    } else if path == faction_wars::PATH {
+        (lang.t("Faction Wars"), faction_wars::body(lang, query))
     } else if path == quests::PATH {
         (lang.t("Quests"), quests::body(lang))
     } else if path == formulas::PATH {

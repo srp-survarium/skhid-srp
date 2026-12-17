@@ -1299,6 +1299,9 @@ pub(crate) struct Game {
     /// By place: whether a game of it loading long is left behind
     /// (`late_join::LOADING_GRACE`).
     load_waits: Vec<late_join::LoadWait>,
+    /// By place: whether a newcomer waits for its game to install the
+    /// newcomer's place (`late_join::INSTALL_GRACE`).
+    install_waits: Vec<late_join::InstallWait>,
     /// The end has come: waiting for a last snapshot since then.
     ending: Option<(Instant, MatchEnd)>,
     finished_at: Option<Instant>,
@@ -1390,6 +1393,7 @@ impl Game {
             kill_pairs: kill_cap::Pairs::default(),
             kit_changes: vec![0; players],
             load_waits: vec![late_join::LoadWait::First; players],
+            install_waits: vec![late_join::InstallWait::Grace; players],
             ending: None,
             finished_at: None,
             empty_since: Some(now),

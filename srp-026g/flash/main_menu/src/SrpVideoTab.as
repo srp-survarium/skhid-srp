@@ -53,7 +53,8 @@ package
         public static const UNREAD:Array = ["_texture_q", "_geometry_q", "_decorations"];
 
         // The rows whose hints follow the two checkboxes' in root.srp_hud_texts, in its order (patch 83's
-        // TEXTS): the tab's own controls by name, then Renderer, Performance readout and 3D render scale.
+        // TEXTS): the tab's own controls by name, then Renderer, Performance readout, 3D render scale and
+        // Occlusion culling.
         public static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering"];
@@ -67,7 +68,7 @@ package
             {
                 controls.push(content[name]);
             }
-            controls.push(renderer.menu, readout, renderer.renderScale.menu);
+            controls.push(renderer.menu, readout, renderer.renderScale.menu, renderer.occlusion.menu);
             for (var i:int = 0; i < controls.length && i < texts.length; i++)
             {
                 if (controls[i] is ToolTip)

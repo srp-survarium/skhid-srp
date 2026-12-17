@@ -147,6 +147,13 @@ impl<'t> GameWorld<'t> {
         }
     }
 
+    /// The newest simulation time the core has played (its maximum_time: a rollback plays again
+    /// up to it, never back past it); none without a match.
+    pub fn newest_time(&self) -> Option<super::types::GameTime> {
+        // SAFETY: the world, its match and the core inside it, alive for the hook; a plain word.
+        unsafe { Some(super::types::GameTime(read(self.this.pvp_match()?.core().maximum_time()))) }
+    }
+
     /// The places in the match now (the core's, core_active_player 0x2D0AD4);
     /// none without a match.
     pub fn places_in_match(&self) -> Option<Places> {
@@ -1038,6 +1045,23 @@ impl<'t> ArtefactPlace<'t> {
             Some(1) => PlaceState::Appearing,
             Some(2) => PlaceState::Ready,
             _ => PlaceState::Empty,
+        }
+    }
+
+    /// The artefact waiting in it to be taken (its state 2): its kind and the place's transform as
+    /// the artefacts' clients draw it there (its usable object's get_transform, vtable +44h: 0x2F8440, the first use
+    /// geometry's: the stock birth's and the model's, update_client_state 0x25EC1B); none for an
+    /// empty place, one still appearing and a kind no artefact vtable names.
+    pub fn waiting(&self) -> Option<(artefact_carry::keeper::Kind, [f32; 16])> {
+        // SAFETY: the container, alive with its anomaly (the project's); the artefact it holds, a
+        // reference of the container's; get_transform writes the 16 f32 of our matrix and reads
+        // the container's own geometry, on the thread that steps the world.
+        unsafe {
+            let artefact = self.this.artefact().filter(|artefact| read(artefact.state()) == 2)?;
+            let kind = super::artefact::kind(artefact.item())?;
+            let mut transform = [0.0f32; 16];
+            raw::engine_usable_transform(Some(self.this.usable()), transform.as_mut_ptr());
+            Some((kind, transform))
         }
     }
 

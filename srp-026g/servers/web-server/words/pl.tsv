@@ -990,6 +990,8 @@ Protective device: chargers	Urządzenie ochronne: ładowarki
 Team Deathmatch	Walka drużynowa
 Research	Badania
 Protective device: blackout	Urządzenie ochronne: blackout
+Protective device: Faction Wars	Urządzenie ochronne: Wojny frakcji
+Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.	Każda drużyna otrzymuje sprzęt jednej frakcji. Rozpoznawaj sojuszników po mundurach. Nie mają znaczników.
 Free for all	Każdy na każdego
 Freeze Tag	Zamrażanie
 Artifact Hunt	Poszukiwanie artefaktów
@@ -1323,3 +1325,8 @@ Shot heard at all up to ({level})	Strzał w ogóle słychać do ({level})
 dB	dB	unit
 {own}, with a muzzle device {bare}	{own}, z nasadką lufy {bare}
 {name} (artefact)	{name} (artefakt)
+Faction Wars	Wojny frakcji
+Attack	Atak
+Support	Wsparcie
+Compare faction kits, item slots and artifact containers at each level.	Porównaj zestawy frakcji, miejsca na przedmioty i pojemniki na artefakty na każdym poziomie.
+Both teams get two kits. These previews exclude personal skills.	Obie drużyny dostają po dwa zestawy. Podgląd nie uwzględnia umiejętności gracza.

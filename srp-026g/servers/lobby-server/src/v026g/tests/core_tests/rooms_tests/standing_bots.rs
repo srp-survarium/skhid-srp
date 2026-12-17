@@ -32,13 +32,13 @@ fn release_data_has_four_complete_ballots() {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(pvb::offered_maps(), &dir);
-    assert_eq!(all.len(), 108);
+    assert_eq!(all.len(), 144);
     assert_eq!(all, pvb::MAPS.as_slice());
     // Vostok has independent weather files. Chemical Plant shares day across
-    // the three weathers, with Blackout using the Batteries file in each.
+    // the three weathers. Both variants use the Batteries file in each.
     for (level, weather, mode, lost) in [
-        (33, maps::weather::RAIN, maps::GameMode::Batteries, 2),
-        (12, maps::weather::DAY, maps::GameMode::Batteries, 6),
+        (33, maps::weather::RAIN, maps::GameMode::Batteries, 3),
+        (12, maps::weather::DAY, maps::GameMode::Batteries, 9),
         (12, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 3),
         // The originals and their v0.21 ports both lose the same source.
         (2, maps::weather::DAY, maps::GameMode::Batteries, 12),
@@ -59,7 +59,7 @@ fn release_data_has_four_complete_ballots() {
     let entries = world.core.room_entries();
     for (level, original) in [(12, 12), (33, 33), (25, 2), (31, 4)] {
         let choices: Vec<_> = pvb::offered_maps().filter(|map| map.level == level).collect();
-        assert_eq!(choices.len(), 9);
+        assert_eq!(choices.len(), 12);
         for map in choices {
             let weather = if level == 33 { map.weather } else { maps::weather::DAY };
             let source = maps::find(original, weather, map.mode).unwrap();
@@ -84,8 +84,10 @@ fn assert_level_ballots(rooms: &session::v026g::rooms::Rooms) {
         for (index, &card) in room.cards.iter().enumerate() {
             assert_eq!(card.bots(), index < 4);
         }
-        let blackout = room.cards.iter().filter(|card| card.bots() && card.played.mode() == maps::GameMode::Blackout);
-        assert_eq!(blackout.count(), 1, "level {cap} bot row");
+        for mode in [maps::GameMode::Blackout, maps::GameMode::FactionWars] {
+            let choices = room.cards.iter().filter(|card| card.bots() && card.played.mode() == mode);
+            assert_eq!(choices.count(), 1, "level {cap} bot row for {mode:?}");
+        }
     }
 }
 
@@ -230,6 +232,15 @@ fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
 
 #[test]
 fn a_blackout_bot_vote_starts_the_selected_weather_solo() {
+    bot_vote_starts_solo(maps::GameMode::Blackout);
+}
+
+#[test]
+fn a_faction_wars_bot_vote_starts_the_selected_weather_solo() {
+    bot_vote_starts_solo(maps::GameMode::FactionWars);
+}
+
+fn bot_vote_starts_solo(mode: maps::GameMode) {
     let mut world = with_maps();
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::offered_maps()
         .filter(|map| map.weather == maps::weather::EVENING)
@@ -243,7 +254,7 @@ fn a_blackout_bot_vote_starts_the_selected_weather_solo() {
     let vote = room
         .cards
         .iter()
-        .position(|card| card.bots() && card.played.mode() == maps::GameMode::Blackout)
+        .position(|card| card.bots() && card.played.mode() == mode)
         .unwrap();
     let selected = room.cards[vote].played;
     assert_eq!(selected.map().weather, maps::weather::EVENING);

@@ -150,6 +150,7 @@ pub mod technical_smoke;
 pub mod hand_kill;
 pub mod trap_stock_hit;
 pub mod forest_glow;
+pub mod artefact_sense;
 
 pub mod animation_id_log;
 pub mod input_check;
@@ -172,6 +173,8 @@ pub mod scaleform_staging;
 pub mod flash_decode;
 pub mod effect_ready;
 pub mod pool_upload;
+// patch 411: a shown match's frame makes its resources for at most 2 ms
+pub mod dispatch_pace;
 pub mod particle_room;
 
 pub mod message_check;

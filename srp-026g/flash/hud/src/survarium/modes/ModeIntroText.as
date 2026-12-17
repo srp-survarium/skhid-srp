@@ -11,6 +11,7 @@ package survarium.modes
       // (mode 12) and Catch the Artifact's (mode 19).
       private static const START:Object = {
          "blackout":"st_srp_hud_blackout_start",
+         "faction_wars":"st_srp_hud_faction_wars_start",
          "freeze_tag":"st_srp_hud_freeze_start",
          "catch_artifact":"st_srp_hud_catch_artifact_start"
       };

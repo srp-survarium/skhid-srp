@@ -1198,7 +1198,8 @@ impl Core<'_> {
             // mode of each for himself (this match is of two teams, up to 20 players).
             (None, None) => {
                 let drawn = |map: &&maps::MapMode| {
-                    map.mode != maps::GameMode::Blackout && map.mode.sides() == maps::Sides::Teams
+                    !matches!(map.mode, maps::GameMode::Blackout | maps::GameMode::FactionWars)
+                        && map.mode.sides() == maps::Sides::Teams
                 };
                 let pool: Vec<maps::MapId> = self
                     .settings

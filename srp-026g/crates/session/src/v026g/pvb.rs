@@ -42,7 +42,7 @@ pub fn bot_project(map: &MapMode) -> &'static str {
 
 /// Modes offered to players with bots. The match server also checks its objective rules.
 pub fn bots_play(mode: GameMode) -> bool {
-    matches!(mode, GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout)
+    matches!(mode, GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout | GameMode::FactionWars)
 }
 
 /// A listed port can have a different level id. Its exact source must be

@@ -344,6 +344,8 @@ pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Habit {
     kit: Option<TrapKit>,
+    /// When the two issued kits have different trap pockets, in profile order.
+    issued: Option<[Option<TrapKit>; 2]>,
     /// Traps left in the pocket this life.
     pub(super) left: u8,
     /// [Gap 11] When it last let go of one this life (the tick's time); `None`: not yet. A world made before
@@ -452,6 +454,7 @@ impl Habit {
     pub(super) fn none() -> Self {
         Self {
             kit: None,
+            issued: None,
             left: 0,
             counted: None,
             placed_life: 0,
@@ -469,14 +472,36 @@ impl Habit {
         Self {
             kit: Some(kit),
             left: kit.count,
-            counted: None,
-            placed_life: 0,
-            state: State::Idle,
-            placed_total: 0,
-            died_placing: 0,
-            world_read: 0,
-            world_changed: 0,
-            outcomes: LookOutcomes::default(),
+            ..Self::none()
+        }
+    }
+
+    /// Read the issued pockets, including the quick key each kit actually assigns.
+    pub(crate) fn issued(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> Option<Self> {
+        use super::super::pockets::{ProfilePockets, quick_use_of};
+        use crate::v026g::drive::key;
+
+        let pockets = ProfilePockets::of_profile(profile, true)?;
+        let [combat, anomaly] = pockets.kits() else { return None };
+        let kits = [combat, anomaly].map(|kit| {
+            let trap = kit.iter().flatten().find(|p| p.name == survarium::v026g::loadouts::BOT_TRAP.name)?;
+            Some(TrapKit {
+                key: key::QUICK[quick_use_of(kit, trap.slot)?],
+                count: trap.units.min(u16::from(u8::MAX)) as u8,
+            })
+        });
+        let mut habit = kits[0].map_or_else(Self::none, Self::carry);
+        habit.issued = (kits[0] != kits[1]).then_some(kits);
+        Some(habit)
+    }
+
+    /// A spawn or the world's correction of the kit in use. Keep the match totals.
+    pub(crate) fn wear(&mut self, kit: usize) {
+        if let Some(issued) = self.issued {
+            self.kit = issued.get(kit).copied().flatten();
+            self.left = self.kit.map_or(0, |trap| trap.count);
+            self.counted = None;
+            self.state = State::Idle;
         }
     }
 
@@ -519,6 +544,7 @@ impl Habit {
         let Self {
             // The match's: read here.
             kit,
+            issued: _,
             left,
             counted,
             placed_life,

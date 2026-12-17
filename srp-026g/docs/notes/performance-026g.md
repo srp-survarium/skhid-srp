@@ -8,6 +8,9 @@ The baseline is `3dcc065f2`, after revision 76. It includes the earlier animatio
 | --- | --- | --- |
 | Evaluate a bone's nine animation channels | 288 → 219 median TSC ticks | Native i386 evaluator on 59 cooked clips and 45 sample times. An ordered two-knot channel with current interval zero goes straight to the stock cubic. In a separate sample of three replays, 171 of 233 mapped domain-search samples were in two-knot channels. |
 | Traverse a quantized triangle mesh | 79.82M → 50.89M median TSC ticks per batch | Whole i386 walker over 24 game mesh assets with generated trees and 3,072 constructed casts, eight passes per batch. Patch 262 expands the two XYZ corners with SSE2. All batches produced the same 75,368 callbacks and order hash. |
+| Sweep a controller's shape against one mesh triangle (processTriangle with its time of impact) | 12,264 → 10,959 median TSC ticks | Native i386, the built exe's image at its own addresses, its call at 0xB876D toggled; 9,600 controller-like sweeps from 300 random floor points of each stock map 01 to 08 against the 68,039 walker-mesh triangles their boxes meet (78 % under an identity basis), 12 batches a build on a reserved core of a Ryzen 9 5900X; the same 9,424 hits. Patch 403 skips calculateVelocity, the triangle's angular motion disc and integrateTransform's rotation when all four bases are the identity's. |
+| The same, with patch 404 too | 12,812 → 9,774 median TSC ticks; closest-point queries 83,878 → 70,856 | The same harness and sweeps in another session (each session's own original baseline). Patch 404 stops a triangle's conservative advancement once lambda is past the callback's hitFraction or its result callback's closest fraction, and makes no query at all when neither allows a hit at 0; the query count is Unicorn's on the same sweeps. The same 9,424 hits. |
+| Activate a held weapon at a world load (set_weapon_locators and the unsubscribe's compact_callbacks, patch 408) | 29,421 → 1,954 instructions a set_weapon_locators call; 4,507 → 1,557 a compaction of 9 channels and 12 subscriptions | Unicorn instruction counts, the built exe's own functions against the patch's on the same inputs: the 465 skinned weapon models of a content build (36 to 143 locators), and a player's channels at weapon::activate's unsubscribe (4 to 12 channels: 1,745 → 607 to 6,685 → 2,375). Every `rep movsd` iteration counts. The same records and buffer bytes on 1,500 made-up models and 400 channel sets. Frame time unmeasured. |
 | Post a living player's bones to the renderer | 804 → 391 median TSC ticks for a stock rig, 1,681 → 818 for an extended rig | Native hook with renderer submission stubbed, 500,000 calls per trial. Checking the rig before copying avoids reading the stock rig's 4,416-byte palette. The extended rig copies directly into the outgoing palette. The living player also skips the corpse-state lock. |
 | Parse one world frame | 4.399 → 2.255 µs on x86-64, 6.256 → 3.466 µs on i686 | CPU time over 501 captured worlds, 100 passes per trial, with alternating builds. The animation reader advances past fixed-width fields together and examines just the float exponent while consuming the full value. On 259,233 original and mutated inputs both parsers returned identical slot and section extents or identical refusals. |
 | Answer a bot's obstruction query | 322 → 132 ms on School, 418 → 150 ms on London, 197 → 100 ms on Mamayev Kurgan | Medians for 40,000 generated floor-to-floor rays per geometry. Shot clearance, cover and battery use stop at the first blocking triangle. All 120,000 Boolean answers matched. |
@@ -429,3 +432,72 @@ Check: `tools/check cook-wake` (Unicorn, the original's and the patched add_reso
 for a cook of the resources thread, of another thread and of the cooker: the same lists, the
 resources thread's event set after the push for its own). The join latency (#3719 asks for the
 time from `Prepare` to the INSTALLED ack in a match with joins) is not measured.
+
+## The emission pass's surface test (patch 385), 2026-12-17
+
+`stage_forward::render_opaque_models` (0x1AB5A0) walks every opaque surface of the frame
+(scene view +84ACh, filled by `renderer::fill_opaque_models` 0x13BED0 from the camera list),
+not only those that emit: it tests the emission after its material lookup. Patch 385 (revision
+95) runs it twice a frame and decided at the top of its loop which pass draws each surface with
+a Rust lohook, so every opaque surface entered Rust twice a frame, each entry with pushfd,
+pushad, fxsave and their restores. The test is now NASM (`first_person_emission_026g.asm`,
+two byte tests and the pass byte, every register kept).
+
+Unicorn, a made-up list of 1000 surfaces (12 first-person), each stubbed call counted as one
+instruction (`check_first_person_emission_026g.py` with main's build as the second exe):
+
+| Instructions an entry | World's pass | First person's pass |
+| --- | ---: | ---: |
+| Original (one call, no patch 385) | 22.3 | - |
+| Rust lohook (revision 95 to 100) | 73.1 (52.1 in the arena, with an fxsave and an fxrstor) | 60.2 (55.0) |
+| NASM | 36.0 (15.0 in the arena) | 18.3 (13.0) |
+
+Both builds draw the same surfaces with the same calls in the same order, with the same
+registers and flags at every exit of the loop and the same memory after. The list's size in a
+frame was not counted; the per-surface entries of patches 44 and 213 measured in the 16-player
+replay (#3613, #3678) put it at several hundred to about 1500. No frame time was measured.
+
+## The lohook entry's machine save, 2026-12-17
+
+Every Rust lohook (794 sites) and the 13 entries our own code calls saved the floating-point machine with `fxsave` and loaded it back with `fxrstor`, 512
+bytes each way, and left through a `ret` to an address it had stored, which the processor's
+return prediction misses. Two search lanes of 2026-12-17 measured the entry at 77 ns around an
+empty handler, 59 of them `fxsave` and `fxrstor` (`private/perf-search-20261217/`). The entry now
+keeps the floating-point state a handler can change, exactly (`rust_patches.md`, "What a lohook
+entry keeps"), by one save and one restore routine all entries call, and leaves every Flow by a
+direct jump. 790 sites have the light save; 4 keep the full one: `gun.melee_falloff_user`, where
+an x87 value is live (its `fld1` before the site; `battery_hit.toml` says so too), and three whose
+way on calls `memcpy` or `memmove`, whose jump tables the walk does not read.
+
+Native i686, Ryzen 9 5900X pinned (`~/.cache/skhid-heavy/run --measure`), the entries as
+`hooks_026g.py` generates them before and after around a stub handler, a 5-byte span, medians of
+15 trials of 2 million entries, TSC ticks an entry (3.7 GHz):
+
+| Entry | Before | After |
+| --- | ---: | ---: |
+| An empty handler, Continue (the x87 stack empty) | 288 | 60 |
+| An empty handler, Skip | 286 | 59 |
+| The handler stores an x87 value (`fld1`, `fstp`) | 287 | 60 |
+| The handler changes the x87 status word (`fnclex`): `fldenv` back | 326 | 181 |
+| An x87 value live at the site (the full save) | 286 | 271 |
+| A site `x87_room` cannot clear (the full save) | - | 256 |
+| No hook (the span alone) | 6 | 6 |
+
+So 78 ns an entry before, 16 after (an earlier run of the same: 299 and 62 ticks). Sources and
+results: `private/perf-search-20261217/hook-entry/` in the main checkout (`entry_cases.py`).
+
+What the light save costs beyond saving nothing (the same bench, shared routines): the x87
+status word kept exactly (its `fnstsw` at the exit and the compare) 9 ticks, MXCSR loaded back
+whole 7, the TOP test that picks the save 8. The routines' call and return cost under a tick
+against the same instructions inline (77.8 against 76.6 ticks in an earlier form), and the
+inline copy would have cost some 120 bytes a site.
+
+Bytes: a plain entry is 76 bytes and its span (86 before), one with an exit 94 (96), an
+`entry` 54 (67); the routines 191 bytes once. `patches.code` is 5,888 bytes smaller: the arena
+has 23,332 bytes left where main (69e13a123e) has 15,140.
+
+How often: the lane's count from the code, about 2,400 full-save entries a frame in a full live
+match at 100 fps (within a factor of two; not counted in a game), makes about 0.15 ms a frame
+on this processor, on the logic and render threads both. Not measured in a game: the
+Performance readout's logic- and render-thread times in the same replay, the build before
+against this one.

@@ -233,7 +233,10 @@ fn the_maps_played_are_playable_ones_of_the_modes_asked_for() {
     assert!(!blackout.is_empty());
     let free_for_all = map_pool(&[maps::GameMode::FreeForAll], &[]);
     assert!(!free_for_all.is_empty());
-    let mut every = [all, blackout, free_for_all].concat();
+    assert_eq!(parse_modes("21"), Some(vec![maps::GameMode::FactionWars]));
+    let wars = map_pool(&[maps::GameMode::FactionWars], &[]);
+    assert_eq!(wars.len(), blackout.len());
+    let mut every = [all, blackout, wars, free_for_all].concat();
     every.sort_unstable();
     assert_eq!(settings.maps, every);
 }
