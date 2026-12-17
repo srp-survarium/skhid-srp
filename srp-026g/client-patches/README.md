@@ -228,6 +228,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
+| `rust/patches/src/sweep_toi.toml`, `sweep_toi_026g.asm`, `sites_026g.tsv` (`triangle_cast.time_of_impact`), `check_sweep_toi_026g.py` | Patch 403: a triangle's time of impact for a sweep whose four bases are the identity's, without calculateVelocity, the triangle's angular motion disc and integrateTransform's rotation ("A triangle's time of impact without the rotation math" below); the same answers; its check runs processTriangle in both exes (Unicorn; `tools/check sweep-toi`) |
 | `rust/patches/src/compound_sweep_stack.toml`, `compound_sweep_stack_026g.asm`, `check_compound_sweep_stack_026g.py` | Patch 268 gives compound convex sweeps 64 frame-local pending-node slots and retains heap growth. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
 | `rust/patches/src/recoil.rs`, `src/recoil.toml`, `src/vostok/recoil.rs`, `../crates/recoil`, `check_recoil_026g.py` | Patch 274: the recoil calculator's shot (0x331C50) and tick (0x331A50) are the `recoil` crate's rule, their whole bodies (lohooks at their starts, out by their own `ret` and `ret 4`). A kick arrives whole whatever the rate of fire (the game lost up to a tick of each), and the controller's way back starts once the weapon could have fired again and `compensation_delay` more, not between the shots of a held trigger. A weapon's `recoil` config may say `compensation_delay`, `kick_time`, `recoil_limit`, `side_recoil_limit`, `shake_recoil_limit` (a limit of 0: none, every kick whole), `first_shot_recoil_scale`, `first_shot_reset_time`, `top_`, `left_` and `right_recoil_growth` and their `_limit` (a run's ramp of each drawn kick from the first shot's scale), `aimed_recoil_scale` and `crouch_recoil_scale`: read at weapon_core's constructor after the game's recoil loader (`recoil.loaded`, 0x2DF2AF), kept by the weapon until its destructor (`sights.destroyed`, after patch 206's). A world saves, after a shot's recoil fields, a byte more: where in its run the last shot was, written at serialize's end (`recoil.saved`, 0x3320AB) and read after deserialize's shot fields (`recoil.world_loaded`, 0x332135); srp-validate's `Shot` reads it. The match server's bots run the same crate. Its check runs every tick and shot of made-up weapons in the patched exe against the rule, and saves and loads the streak (needs Unicorn; `../docs/notes/recoil.md`). Simulation change. |
@@ -8820,6 +8821,55 @@ The final detour displaces the relocation at 0xA5AEC.
 `tools/check compound-sweep-stack` runs the original and linked walker on the
 same trees. It checks ordered callbacks, register and stack restoration,
 allocation counters, nested sweeps, repeated growth and rebased cleanup.
+
+## A triangle's time of impact without the rotation math (patch 403, unreleased)
+
+Every convex sweep against a triangle mesh (the character controllers' step down, forward and
+stand tests above all) runs btTriangleConvexcastCallback::processTriangle (0xB8670) on each
+triangle its box meets, and that runs btContinuousConvexCollision::calcTimeOfImpact (0xB9320).
+Before its first closest points the function makes both shapes' velocities (calculateVelocity
+0x72EB0 twice: a 3x3 inverse, getRotation, sqrt and acos) and angular motion discs
+(getAngularMotionDisc 0x8E570; the triangle's through getAabbSlow's six support calls), and every
+round it integrates both transforms with their rotation (integrateTransform 0x8B2D0): 169 samples
+of the logic thread in a 16-player replay of revision 87 (#3624).
+
+The sweeps cast with the identity's basis at both ends, and most meshes' world transforms have it.
+Patch 403 (`sweep_toi_026g.asm`, a `code` hook of the Rust patch sweep_toi) takes processTriangle's
+call (0xB876D, the function's only direct caller). When all four bases are the identity's bits,
+the triangle's corners and margin are within 2^58 and the cast result has no debug drawer, it runs
+the game's function, in its frame, with three parts replaced:
+- the linear velocities are the same subtractions and products by 1 / 1.0; the angular ones +0
+  (calculateDiffAxisAngle reads only the bases, and on the identity's its angle is +0);
+- maxAngularProjectedVelocity, |angA| rA + |angB| rB, is +0. In the game it is +0 or -0 whenever
+  both radii are finite, and it is only added to a length compared with 0 or a projection compared
+  with FLT_EPSILON and then divided by: the two zeros give the same bits. Shape A's radius is still
+  the game's call, checked finite; the triangle's is finite under the bound (its box under the
+  identity within 2^60), so it is not made;
+- for a lambda in (0, 1], every ordered one past the loop's exits, the interpolated transforms are
+  what integrateTransform leaves: the identity's rows with +0 w, and the origin from + v lambda by
+  the same operations. A NaN lambda takes the game's integrateTransform.
+Everything else is the game's code operation for operation: the same closest points on the same
+transforms, the same result. Any other input (a basis not the identity's, a shape past the bound,
+a drawer, a radius of shape A that is not finite) goes to the game's function. No arithmetic moves
+between the x87 and SSE: the replaced values are exact constants. calcTimeOfImpact's other callers,
+in objectQuerySingle's convex branch (0xA15D2, 0xA1C4A), keep the game's function.
+
+The same sweeps: no `simulation_changes.tsv` row. `check_sweep_toi_026g.py` (Unicorn, both exes;
+`tools/check sweep-toi`) runs processTriangle on 900 sweeps (the standing and crouched capsule, the
+move test's cylinder, a sphere; floors, steps, slopes, walls, edges, points, segments, needles, far
+and tiny triangles, starting clear, touching and inside, zero-length, grazing, 64 rounds, NaN and
+infinite ways; rotated meshes and casts, bases one bit or a sign off the identity's, corners and
+margins past the bound, shape A's radius overflowing; 400 random) in six x87 and MXCSR modes: every
+hit reported, the answer, the cast result and the simplex solver where calcTimeOfImpact returns, the
+registers, the x87 stack and the modes, the same with the stack below holding other bytes, and
+which path each took. On the game's own functions it checks integrateTransform's identity basis on
+20,256 lambdas in (0, 1] and the triangle's radius finite at the bound with every sign.
+
+Natively on a Ryzen 9 5900X (a reserved core), the built exe's processTriangle with its call
+toggled, on 9,600 controller-like sweeps (step down, forward, step up, the move test's cylinder)
+from 300 random floor points of each stock map 01 to 08 against the walker meshes' triangles their
+boxes meet (68,039 triangles, 78 % of them under an identity basis): the same 9,424 hits, median of
+12 batches 12,264 -> 10,959 TSC ticks a triangle (10.6 % less).
 
 ## An aim held into a round-by-round reload (patch 272, unreleased)
 

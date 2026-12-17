@@ -3162,3 +3162,11 @@ va	status	ref_021d	name
 0x00159350	observed		vostok::render::appended_material::apply_parameters [descriptive]
 0x00159ad0	observed		vostok::render::appended_material::apply_parameter [descriptive]
 0x003d6830	observed		vostok::render::constants_handler<1>::assign
+0x00074170	reviewed		btTriangleShape::getAabb
+0x0008df60	reviewed		btConvexInternalShape::getAabbSlow
+0x0008e290	reviewed		btConvexInternalShape::localGetSupportingVertex
+0x0008e400	reviewed		btCollisionShape::getBoundingSphere
+0x0008e570	reviewed		btCollisionShape::getAngularMotionDisc
+0x0008fe60	reviewed		btTriangleShape::localGetSupportingVertexWithoutMargin
+0x00090330	reviewed		btTriangleShape::btTriangleShape
+0x000a5b10	reviewed		btCapsuleShape::getAabb
