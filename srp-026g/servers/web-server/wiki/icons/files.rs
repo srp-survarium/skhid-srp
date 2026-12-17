@@ -1940,6 +1940,7 @@ files! {
     "paints/camo_own_glock_17_hw2017.webp" => "image/webp",
     "paints/camo_own_glock_17_hw2017_premium.webp" => "image/webp",
     "paints/camo_own_glock_17_leagues_08_2017.webp" => "image/webp",
+    "paints/camo_own_hk416_red_dusk.webp" => "image/webp",
     "paints/camo_own_hk416_stpatricksday2018.webp" => "image/webp",
     "paints/camo_own_izh_27_lancaster_premium_2.webp" => "image/webp",
     "paints/camo_own_izh_27_spring.webp" => "image/webp",

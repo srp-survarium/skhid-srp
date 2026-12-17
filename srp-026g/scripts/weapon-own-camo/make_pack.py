@@ -33,7 +33,7 @@ dictionary rows and the icons (the camouflage atlas's 140 px cells, as every cam
 in the paint, the site's picture; @10 and before, a disc and a square of the paint's texture). ../content-edit/weapon-own-camo-1.json, written beside, pairs each with its weapon in
 items_compatibility: the pair is what makes it that weapon's own, for srp (survarium::v026g::dictionary::OwnCamouflages) and for the lobby (UpgradeWindow.ownCamouflages).
 
-A body must take its weapon's fits as they are (the record's fits_like, the weapon's own): srp accepts
+A body must take every fit of its weapon (takes_weapon_fits): srp accepts
 a fit by the weapon, the game resolves it by the body's record.
 """
 import argparse
@@ -50,7 +50,7 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '27'
+VERSION = '28'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -148,6 +148,30 @@ class Bodies:
         raise FileNotFoundError(relative)
 
 
+def takes_weapon_fits(guns, weapon, body):
+    """The server offers the plain gun's fits. Every one must work on the painted body.
+
+    In v5 a donor paint can also take a part the plain gun already wears, e.g. the AK-74N's
+    bakelite grip. This gives it a separate fit owner. The extra part is never offered.
+    """
+    if body['fits_like'] == weapon['fits_like']:
+        return True
+    plain = guns[weapon['fits_like']]['plan']
+    paint = guns[body['fits_like']]['plan']
+    if plain['slots'] != paint['slots'] or plain['carriers'] != paint['carriers']:
+        return False
+    if not all(fit in paint['fits'] for fit in plain['fits']):
+        return False
+    for extra in paint['fits']:
+        if extra in plain['fits']:
+            continue
+        if not isinstance(extra['kind'], dict) or 'part' not in extra['kind']:
+            return False
+        if not any(r['module'] == extra['module'] and r['kind'] == extra['kind'] for r in plain['refused']):
+            return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--template', required=True, type=Path)
@@ -171,10 +195,14 @@ def main():
             sys.exit(f'{row["name"]}: the table\'s record is {paints.get(row["name"])}, not [{row["id"]}, {row["body"]}]')
         weapon, body = record['guns'][donor_of[row['weapon']]], record['guns'][row['body']]
         # The NeoStead 2000 takes the fits of its premium copy, 0.69d0's base gun: the body's.
-        if body['fits_like'] != weapon['fits_like']:
+        if not takes_weapon_fits(record['guns'], weapon, body):
             sys.exit(f'{row["name"]}: {row["body"]} takes the fits of {body["fits_like"]}, not of {row["weapon"]}')
         config = CONFIGS + row['name'] + '.options'
-        data = item_config(template, row, body['model'], row['id'])
+        # ppsh-069-1.json applies the box magazine after the pack. Preserve its input.
+        model = body['model']
+        if row['name'] == 'camo_own_ppsh_event_09_05_2017':
+            model = model.removesuffix('_box')
+        data = item_config(template, row, model, row['id'])
         (args.out / 'files' / config).parent.mkdir(parents=True, exist_ok=True)
         (args.out / 'files' / config).write_bytes(data)
         ops.append({'op': 'add_file', 'path': config})
