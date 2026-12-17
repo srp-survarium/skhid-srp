@@ -26,7 +26,7 @@ animal_skin/name	st_srp_set_animal_skin
 animal_skin/pieces[0]	edge_torso_0
 animal_skin/pieces[1]	edge_legs_0
 animal_skin/pieces[2]	edge_boots_0
-animal_skin/bonus[0]	1040
+animal_skin/bonus[0]	1162
 biker/name	st_srp_set_biker
 biker/pieces[0]	bm_torso_1
 biker/pieces[1]	bm_legs_1
@@ -65,7 +65,7 @@ ozk_uv/pieces[0]	eq046_renesanse_torso_3
 ozk_uv/pieces[1]	eq046_renesanse_legs_3
 ozk_uv/pieces[2]	eq046_renesanse_gloves_3
 ozk_uv/pieces[3]	eq046_renesanse_boots_3
-ozk_uv/bonus[0]	1040
+ozk_uv/bonus[0]	1162
 survivor/name	st_srp_set_survivor
 survivor/pieces[0]	scav_torso_4
 survivor/pieces[1]	scav_legs_4
@@ -147,7 +147,7 @@ explorer/pieces[3]	edge_back_3
 explorer/pieces[4]	edge_legs_3
 explorer/pieces[5]	edge_gloves_3
 explorer/pieces[6]	edge_boots_3
-explorer/bonus[0]	1170
+explorer/bonus[0]	1040
 scout/name	st_srp_set_scout
 scout/pieces[0]	ren_helmet_3
 scout/pieces[1]	ren_mask_3
@@ -208,6 +208,7 @@ sniper/pieces[2]	eq046_renesanse_torso_7
 sniper/pieces[3]	eq046_renesanse_legs_7
 sniper/pieces[4]	eq046_renesanse_gloves_7
 sniper/pieces[5]	eq046_renesanse_boots_7
+sniper/bonus[0]	1211
 combat/name	st_srp_set_combat
 combat/pieces[0]	scav_helmet_8
 combat/pieces[1]	scav_toro_8
@@ -215,18 +216,21 @@ combat/pieces[2]	scav_back_8
 combat/pieces[3]	scav_legs_8
 combat/pieces[4]	scav_gloves_8
 combat/pieces[5]	scav_boots_8
+combat/bonus[0]	1452
 leshy/name	st_srp_set_leshy
 leshy/pieces[0]	edge_helmet_4
 leshy/pieces[1]	edge_torso_4
 leshy/pieces[2]	edge_legs_4
 leshy/pieces[3]	edge_gloves_4
 leshy/pieces[4]	edge_boots_4
+leshy/bonus[0]	1111
 molot_um2/name	st_srp_set_molot_um2
 molot_um2/pieces[0]	ren_helmet_4
 molot_um2/pieces[1]	ren_torso_4
 molot_um2/pieces[2]	ren_legs_4
 molot_um2/pieces[3]	ren_gloves_4
 molot_um2/pieces[4]	ren_boots_4
+molot_um2/bonus[0]	1482
 omicron/name	st_srp_set_omicron
 omicron/pieces[0]	bm_helmet_8
 omicron/pieces[1]	bm_mask_8
@@ -235,6 +239,7 @@ omicron/pieces[3]	bm_back_8
 omicron/pieces[4]	bm_legs_8
 omicron/pieces[5]	bm_gloves_8
 omicron/pieces[6]	bm_boots_8
+omicron/bonus[0]	1291
 veles/name	st_srp_set_veles
 veles/pieces[0]	eq046_edge_helmet_7
 veles/pieces[1]	eq046_edge_mask_7
@@ -242,6 +247,7 @@ veles/pieces[2]	eq046_edge_torso_7
 veles/pieces[3]	eq046_edge_legs_7
 veles/pieces[4]	eq046_edge_gloves_7
 veles/pieces[5]	eq046_edge_boots_7
+veles/bonus[0]	1372
 firefighter/name	st_srp_set_firefighter
 firefighter/pieces[0]	scav_helmet_9
 firefighter/pieces[1]	scav_mask_9
@@ -249,6 +255,7 @@ firefighter/pieces[2]	scav_toro_9
 firefighter/pieces[3]	scav_legs_9
 firefighter/pieces[4]	scav_gloves_9
 firefighter/pieces[5]	scav_boot_9
+firefighter/bonus[0]	1402
 keeper/name	st_srp_set_keeper
 keeper/pieces[0]	edge_helmet_5
 keeper/pieces[1]	edge_mask_5
@@ -257,6 +264,7 @@ keeper/pieces[3]	edge_back_5
 keeper/pieces[4]	edge_legs_5
 keeper/pieces[5]	edge_gloves_5
 keeper/pieces[6]	edge_boots_5
+keeper/bonus[0]	1310
 mercenary/name	st_srp_set_mercenary
 mercenary/pieces[0]	bm_helmet_9
 mercenary/pieces[1]	bm_torso_9
@@ -264,6 +272,7 @@ mercenary/pieces[2]	bm_back_9
 mercenary/pieces[3]	bm_legs_9
 mercenary/pieces[4]	bm_gloves_9
 mercenary/pieces[5]	bm_boots_9
+mercenary/bonus[0]	1162
 ozk_18kb/name	st_srp_set_ozk_18kb
 ozk_18kb/pieces[0]	ren_helmet_5
 ozk_18kb/pieces[1]	ren_mask_5
@@ -272,6 +281,7 @@ ozk_18kb/pieces[3]	ren_back_5
 ozk_18kb/pieces[4]	ren_legs_5
 ozk_18kb/pieces[5]	ren_gloves_5
 ozk_18kb/pieces[6]	ren_boots_5
+ozk_18kb/bonus[0]	1170
 duty/name	st_srp_set_duty
 duty/pieces[0]	duty_exo_helmet
 duty/pieces[1]	duty_exo_suit
