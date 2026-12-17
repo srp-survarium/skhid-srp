@@ -21,19 +21,21 @@ sides and keeps the result for late joiners.
 
 - Every two factions meet at every equipment level (the owner, 2026-12-17).
   The server refuses game data where a pairing has no draw.
-- A faction has one pair of uniforms at a level, so that the mode can be
-  balanced and kept in the head (the owner, 2026-12-17): six draws a level.
-  Support wears the faction's most insulated set of the level, the less
-  protected on a tie. Attack wears its highest-grade set of the others, the
-  better protected on a tie. A further Attack set stands in only where the
-  one before it has no draw.
+- Attack and Support wear the same complete uniform, including the backpack,
+  markings and all armour modifications (#4202). Pick once per faction and
+  level, before matching opponents. Prefer a set with a second pocket for
+  the role's own supplies beside the medkit. Among those, take the best
+  insulated set, the less protected one on a tie, as Support did in v101.
+- A faction's regular shop camouflage covers its vest and trousers. The
+  first such pattern in the game's price list gives Scavengers grey fabric,
+  Black Market black leather and Renaissance green in v101. The Fringe
+  sells no regular pattern and keeps its original finish. Each team also
+  wears its own first-rank badge in the first decal slot on the vest and
+  helmet, wherever supported (#4203). All markings use the same fit check
+  and default placement as a lobby attachment.
 - No exoskeleton is a uniform of the mode (a suit that covers the legs too):
   Duty's and Freedom's are one model in two paints, and "at a distance they
   all look the same" (the owner, 2026-12-17).
-- Only a faction with one uniform at that level uses a second backpack for
-  Support. The replacement must be neutral or from the same faction and in
-  the same equipment level. The kit is recalculated including any lost set
-  bonus.
 - The two kits of a side carry different guns ("noone would want to have
   only ash-12 as a weapon choice"). Pistols are not primaries.
 - A row `faction_wars/level_<n>/<a>_vs_<b>` of `rooms.tsv` gives the owner's
@@ -60,15 +62,15 @@ sides and keeps the result for late joiners.
   Among the plans left, the guns of the highest original grades come first,
   then the two factions' guns that play most alike: the same cartridge, then
   the nearest damage, rate of fire and magazine.
-- Pockets are three deep before skills, so a kit holds three medkits (two
-  where three could not be carried). A Support kit has at least one artifact
-  container and otherwise its own: the Firefighter may carry fewer than the
-  Pilgrim's three. Both come from the game's own modifications on a worn
-  piece (pocket depth 1170 and 1171, containers 1040 and 1041), as
-  Roulette's weight reliefs do.
+- Raise the uniform's pocket depth to three before skills, or two if the
+  heavier load would exceed the carry limit. Keep a deeper pocket if the
+  set already has one. Both roles have at least one artifact container.
+  Pocket depth and extra containers come from the game's own modifications
+  on a worn piece (1170 and 1171 for depth, 1040 and 1041 for containers).
+  Weight relief needed for either load stays on the common set.
 - A kit a player without skills cannot carry is not issued: the plan after
   it is tried.
-- Compare all four uniforms pairwise before skills. Exclude a draw if a
+- Compare the two uniforms before skills. Exclude a draw if a
   uniform has any advantage without a disadvantage against another.
   Compare protection by body part and hit type, weight, carry limit,
   oxygen, pockets, pocket depth, ammunition bags, artifact containers,
@@ -90,19 +92,16 @@ fully modified (three modifications, "gold"):
   and weight relief.
 - Then movement speed +3 % (1114, the kind's top strength) on every piece
   that takes it: the vest, the trousers and the boots. A piece that comes
-  with movement speed built in cannot roll it and keeps its own: +2 % on the
-  Hunter's, Pathfinder's, Viper's, Watchman's and Keeper's boots and the
-  Scout's trousers and boots, +3 % on the Nomad's trousers and boots. So a
-  kit has +6 % (no trousers or no boots: Corsair, Marodeur, Shturm, Warrior)
-  to +9 %. The rules name it: `faction_wars/armour_bonuses[]` of
+  with movement speed built in cannot roll it and keeps its own. The
+  rules name the modification in `faction_wars/armour_bonuses[]` of
   `scripts/content-edit/rooms.tsv`, modifications' ids.
 - Then the piece's other free places are drawn from what it rolls, by drop
   weight, kind and strength as any roll. Never a pay bonus (silver,
   experience, reputation: this mode's pay counts no worn item), nor one that
   would leave the kit overloaded (an ammo bag's rounds).
-- The same for everyone (my reading): one draw for each kit of each side, so
-  every player and bot, late joiners too, wears the same pieces. A role's
-  pieces of one slot on the two sides draw together, the same modification
+- One draw per side, shared by both roles. Every player and bot on a team,
+  late joiners too, wears the same pieces. The two sides' pieces of one slot
+  draw together, the same modification
   (kind and strength) while both take one; then each fills its places alone
   (a slot only one side wears, a kind only one piece rolls).
 - Fixed per matchup, not per match (my pick: the simpler one the draw code
@@ -110,16 +109,20 @@ fully modified (three modifications, "gold"):
   a matchup's kits are the same in every match and the wiki shows them.
 - After the balance filter (my pick): the filter judges the uniforms
   themselves, so the 18 draws stay as they were.
-- Guns unchanged: an issued gun carries no rolled bonus and no module, only
-  its config's built-in ones.
+- Guns retain their built-in bonuses. Each carries a scope, muzzle device
+  and grip where supported (#4201). Factory optics stay mounted. The same
+  seeded draw fits each remaining slot from the game's modules table in
+  that order, checking compatibility with everything already on the gun.
+  Scopes of 4× and above use Roulette's reduced weight. No magazine or
+  other weapon form changes.
 
 The wiki lists each kit's armour bonuses under its pieces, each
 modification once with the number of pieces that carry it. In the match,
 the item cards show them as on any rolled item.
 
-The local build on main `6ad6f8d32c` (revision 100 content) has 18 draws,
-six at each level. The level 2 Scavengers have one set, Pathfinder, and one
-rifle of their own, the L85A2, beside the neutral AK-74N.
+The v101 archive has 18 draws, six at each level. The level 2 Scavengers
+wear Pathfinder and have one rifle of their own, the L85A2, beside the
+neutral AK-74N.
 
 The match retains personal skills. It replaces gear and camouflage only in
 the match profile. Account inventory, supply counts and presets stay
