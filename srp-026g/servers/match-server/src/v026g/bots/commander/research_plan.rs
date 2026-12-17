@@ -45,7 +45,6 @@ impl CommanderPass<'_> {
         let (Some(params), Some(shown)) = (research_units, view.research.as_ref()) else {
             return;
         };
-        let capture = plays::capture::plan_tuning(tuning);
         let plan = match memo.unit_spots() {
             Some(_) => {
                 // The team's living bots.
@@ -80,7 +79,7 @@ impl CommanderPass<'_> {
                         enemies: &self.known_enemies(team),
                         home,
                         time_left_s: view.time_left_s,
-                        near_m: capture.near_m,
+                        numbers: plays::capture::plan_numbers(tuning),
                         humans_inside: &humans_inside,
                     }),
                     None => ResearchPlan::default(),

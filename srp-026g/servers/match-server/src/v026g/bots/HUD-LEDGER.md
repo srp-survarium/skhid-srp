@@ -114,8 +114,7 @@ Never how many enemies are inside, nor who.
   rule's counts and the other team's roster stop there: the view has the time left and the swords they give, and each
   team's own places inside.
 - `MatchView::research` → `TeamKnowledge::units` (`know/units.rs`, `UnitBeliefs::read`, from `facts.rs`): each unit from
-  the team's side, when its activity began, and the count of enemies advancing as the timer tells it (`Count::read`:
-  the ring and the seconds against the mode's capture times, which every player knows).
+  the team's side, when its activity began, and an attack on one of ours.
 - `UnitsShown::scores` → `MatchView::points` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
 - `MatchView::research` → `plays::capture` (`plays/capture.rs`): which units are not ours or ours below full (the owner
   and the ring), whether the bot is inside by its team's places (on a stand not inside, it gives the stand up), and our

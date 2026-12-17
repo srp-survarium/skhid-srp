@@ -221,8 +221,6 @@ pub(super) enum Why {
     #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Actor,
     Hurt,
-    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
-    Invader,
 }
 
 impl Why {
@@ -231,7 +229,6 @@ impl Why {
             Self::Threat => "objective threat (thief of the team's battery)",
             Self::Actor => "objective actor (carrier)",
             Self::Hurt => "hurt as the team saw it",
-            Self::Invader => "invader (inside a unit not his team's)",
         }
     }
 }
@@ -244,7 +241,6 @@ pub(super) struct WorthStats {
     pub(super) threat: u32,
     pub(super) actor: u32,
     pub(super) hurt: u32,
-    pub(super) invader: u32,
     /// ... of them, taken from another target held.
     pub(super) switched: u32,
     /// [FT2] Targets that would have been taken for their worth, passed over for a nearer enemy who has the bot in his
@@ -266,7 +262,7 @@ pub(super) struct WorthStats {
 impl WorthStats {
     #[cfg(test)]
     pub(super) fn total(&self) -> u32 {
-        self.threat + self.actor + self.hurt + self.invader + self.held_off + self.pushes + self.glances
+        self.threat + self.actor + self.hurt + self.held_off + self.pushes + self.glances
     }
 
     pub(super) fn count(&mut self, why: Why, switched: bool) {
@@ -274,7 +270,6 @@ impl WorthStats {
             Why::Threat => self.threat += 1,
             Why::Actor => self.actor += 1,
             Why::Hurt => self.hurt += 1,
-            Why::Invader => self.invader += 1,
         }
         self.switched += u32::from(switched);
     }
@@ -284,7 +279,6 @@ impl WorthStats {
         self.threat += other.threat;
         self.actor += other.actor;
         self.hurt += other.hurt;
-        self.invader += other.invader;
         self.switched += other.switched;
         self.held_off += other.held_off;
         self.pushes += other.pushes;

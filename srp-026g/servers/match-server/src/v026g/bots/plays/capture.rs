@@ -48,10 +48,31 @@ super::num::numbers! { Capture {
     ENEMY_NEAR_M = 25.0,
     /// The stands (and watch spots) looked at for a start, best first: of those usable now and reachable, the nearest.
     STANDS_LOOKED = 8.0,
-    /// On its stand this long and not inside by its team's HUD, it gives the stand up, seconds.
-    NOT_INSIDE_S = 3.0,
     /// A cover with no mate of its inside the unit this long ends, seconds.
     COVER_ALONE_S = 10.0,
+    /// A bot going inside takes a stand at least this far across from each stand a mate holds or goes to in the unit, m (a
+    /// body's width and more: one bot a stand).
+    STAND_APART_M = 2.0,
+    /// [the team's plan, `research_plan.rs`] The study's chance a capture succeeds (revision 37+): of a neutral unit with one
+    /// inside at its start ...
+    P_NEUTRAL_SOLO = 0.57,
+    /// ... with two or more,
+    P_NEUTRAL_PAIR = 0.80,
+    /// ... of an enemy's unit with one,
+    P_ENEMYS_SOLO = 0.27,
+    /// ... with two or more,
+    P_ENEMYS_PAIR = 0.45,
+    /// ... and of an enemy's unit taken alone with an enemy known near it at its start.
+    P_ENEMYS_GUARDED = 0.16,
+    /// [the team's plan] How long humans keep a unit they took, s: the study's median for the unit nearest their spawn ...
+    HOLD_NEAREST_S = 115.0,
+    /// ... the middle one,
+    HOLD_MIDDLE_S = 110.0,
+    /// ... and the farthest.
+    HOLD_FARTHEST_S = 70.0,
+    /// [the team's plan, the team's answers] A bot's way to a unit: the straight distance at this pace, m/s (a run, less the
+    /// way's bends).
+    WAY_MPS = 4.0,
     GIVE_UP_S = 120.0,
 }}
 
@@ -88,6 +109,10 @@ const SLOTS: u32 = research_plan::SLOTS as u32;
 pub(super) const ON_STAND_M: f32 = 0.25;
 /// Pushed off its stand this far, it walks back onto it, m.
 pub(super) const OFF_STAND_M: f32 = 0.4;
+/// On its stand this long and not inside by its team's HUD, it gives the stand up, ms: two of the PvB server's world periods
+/// at their longest (`v026g::DEFAULT_PVB_WORLD_MS`; `SRP_PVB_WORLD_MS` sets them at most that), so one world missed or late
+/// is no failure. "Inside" comes with a trusted world (`motor/forecast.rs` holds its press for two periods so).
+const NOT_INSIDE_MS: u32 = 2 * crate::v026g::DEFAULT_PVB_WORLD_MS;
 /// [zone errand] A priced stand's stay is weighed this far ahead, s: a step of the play and more.
 const STAY_CHECK_S: f32 = 1.0;
 
@@ -246,16 +271,16 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
 }
 
-/// What the team's plan (`research_plan.rs`) reads of this play's tuning.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct PlanTuning {
-    /// Enemies known within this of a unit's station are near it, m.
-    pub(crate) near_m: f32,
-}
-
-/// This play's tuning for the team's plan.
-pub(crate) fn plan_tuning(tuning: &crate::v026g::bots::tuning::Tuning) -> PlanTuning {
-    PlanTuning { near_m: tuning.number(n::ENEMY_NEAR_M) }
+/// The team's plan's numbers (`research_plan.rs`), this play's.
+pub(crate) fn plan_numbers(tuning: &crate::v026g::bots::tuning::Tuning) -> research_plan::PlanNumbers {
+    research_plan::PlanNumbers {
+        near_m: tuning.number(n::ENEMY_NEAR_M),
+        p_neutral: [tuning.number(n::P_NEUTRAL_SOLO), tuning.number(n::P_NEUTRAL_PAIR)],
+        p_enemys: [tuning.number(n::P_ENEMYS_SOLO), tuning.number(n::P_ENEMYS_PAIR)],
+        p_enemys_guarded: tuning.number(n::P_ENEMYS_GUARDED),
+        hold_s: [tuning.number(n::HOLD_NEAREST_S), tuning.number(n::HOLD_MIDDLE_S), tuning.number(n::HOLD_FARTHEST_S)],
+        way_mps: tuning.number(n::WAY_MPS),
+    }
 }
 
 /// A floor the play stands on.
@@ -293,8 +318,21 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &m
     let enemys = unit.owner.is_some_and(|owner| owner != cx.me.team);
     let inside = !second || (enemys && enemies_near(cx, spot.station));
     if inside {
-        // The second inside takes another stand than the first's best; with none of no price, the zone errand's.
-        let stands = spot.stands.iter().skip(usize::from(second)).map(|s| (s.node, s.at, s.ground));
+        // A stand apart from each mate's in the unit (one bot a stand); with none of no price, the zone errand's.
+        let apart_m = cx.num(n::STAND_APART_M);
+        let mates: Vec<Vec3> = cx
+            .team
+            .running
+            .capture_stands
+            .iter()
+            .filter(|&&(place, unit, _)| place != cx.me.place && usize::from(unit) == index)
+            .map(|&(_, _, at)| at)
+            .collect();
+        let stands = spot
+            .stands
+            .iter()
+            .filter(|s| mates.iter().all(|mate| mate.distance_xz(s.at) >= apart_m))
+            .map(|s| (s.node, s.at, s.ground));
         let free = nearest_usable(cx, stands).map(|(node, at, ground)| Floor { node, at, ground });
         return free.or_else(|| priced_stand(cx, index, spot, usize::from(second))).map_or(State::Unplaced, |stand| State::Going { stand });
     }
@@ -351,7 +389,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             if stand.priced() && !bears_staying(cx, stand) {
                 return Step::Done("its pools would not bear more on its stand");
             }
-            if !inside && cx.now >= since + (cx.num(n::NOT_INSIDE_S) * 1000.0) as u32 {
+            if !inside && cx.now >= since + NOT_INSIDE_MS {
                 return Step::Failed("on its stand and not inside");
             }
             hold(stand, unit, inside.then_some(index as u8), spot.station, cx)
@@ -411,6 +449,14 @@ pub(super) fn capturing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
         && unit(cx, target).is_some_and(|(_, unit, _)| {
             unit.own_inside(cx.me.team) >> cx.me.place & 1 != 0 && advancing_by(unit, cx.me.team)
         })
+}
+
+/// The stand a running Capture holds or goes to; none for a cover.
+pub(super) fn stand_of(state: &State) -> Option<Vec3> {
+    match state {
+        State::Going { stand } | State::Holding { stand, .. } => Some(stand.at),
+        State::Covering { .. } | State::Unplaced => None,
+    }
 }
 
 /// Whether a running Capture holds a stand (on it, inside or not yet): busy for the team's jobs.
@@ -534,7 +580,7 @@ mod tests {
             enemies: &[],
             home,
             time_left_s: s.view.time_left_s,
-            near_m: s.tuning.number(n::ENEMY_NEAR_M),
+            numbers: plan_numbers(&s.tuning),
             humans_inside: &[],
         });
         s.team.orders.research = plan;
@@ -567,7 +613,7 @@ mod tests {
                 enemies: &[],
                 home,
                 time_left_s: s.view.time_left_s,
-                near_m: s.tuning.number(n::ENEMY_NEAR_M),
+                numbers: plan_numbers(&s.tuning),
                 humans_inside,
             })
         };
@@ -634,6 +680,24 @@ mod tests {
         let neutral = shown(&field_units(), NEUTRAL);
         let idle = intent(hold(floor, &neutral.units[0], Some(0), a.station, &cx));
         assert_eq!((idle.crouch, idle.leash), (false, None));
+    }
+
+    /// One bot a stand: a bot going inside takes a stand `stand_apart_m` or more across from each stand a mate in the unit
+    /// holds or goes to (the commander's `capture_stands`); a mate on another unit is no matter.
+    #[test]
+    fn a_bot_going_inside_keeps_apart_from_its_mates_stands() {
+        let mut s = field(NEUTRAL);
+        s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 0 });
+        let stand_of = |s: &Scenario| match start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1)) {
+            State::Going { stand } => stand.at,
+            state => panic!("{state:?}"),
+        };
+        let alone = stand_of(&s);
+        s.team.running.capture_stands = vec![(5, 1, alone)];
+        assert_eq!(stand_of(&s), alone, "a mate on another unit");
+        s.team.running.capture_stands = vec![(5, 0, alone)];
+        let apart = stand_of(&s);
+        assert!(apart.distance_xz(alone) >= s.tuning.number(n::STAND_APART_M), "{apart:?} by {alone:?}");
     }
 
     /// The second slot covers from a watch spot that sees the station.

@@ -293,7 +293,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.dangers.offers.last(role).map(|offer| (role, offer)));
-                let busy = job_busy(b, objective.busy_with_objective(p), p.health, playing.is_some(), strike, now);
+                let busy = job_busy(b, objective.busy_with_objective(p, b.playing.running.as_ref()), p.health, playing.is_some(), strike, now);
                 if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
                     log::trace!("commander: team {team} bot {} not free for jobs at {now} ms ({why})", b.place);
                 }

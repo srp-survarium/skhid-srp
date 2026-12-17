@@ -597,6 +597,9 @@ pub(super) struct PlaysRunning {
     pub(super) posts: Vec<(Place, super::plays::PlayKind)>,
     /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
     pub(super) raiders: Vec<(Place, Vec3)>,
+    /// [Research] The team's bots running a Capture inside a unit, the unit and the stand each holds or goes to (the
+    /// commander's): a stand of a new one keeps apart from them (`plays::capture::start`, one bot a stand).
+    pub(super) capture_stands: Vec<(Place, u8, Vec3)>,
 }
 
 /// The team's fights now and who answers them (the commander's).

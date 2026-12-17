@@ -11,6 +11,9 @@ use super::super::tactics::SpotQuery;
 use super::super::tuning::CombatTuning;
 use super::super::view::{Place, PlaceView, still_eye};
 use super::{CombatTempo, Override, Reflex, Situation, ThinkView};
+
+/// The floors a cover, hide or peek search weighs: off the leash the ring's samples, on it the unit's nearest stands.
+const SPOT_SAMPLES: usize = 48;
 use super::stats::hit_marks;
 
 /// Fast cover dwell during a committed push/strike or paired duel on the same target: halves the
@@ -232,11 +235,11 @@ impl Reflex {
             };
             let spot = match sit.leashed {
                 // On a leash: the unit's stands, nearest first.
-                Some(leashed) => leashed.stands(tactics, me.feet, now).into_iter().find(|&at| covered(at)),
+                Some(leashed) => leashed.stands(tactics, me.feet, now, SPOT_SAMPLES).into_iter().find(|&at| covered(at)),
                 None => {
                     let query = SpotQuery {
                         side: sit.side,
-                        samples: 48,
+                        samples: SPOT_SAMPLES,
                         ..SpotQuery::ring(me.feet, hide_m.0, hide_m.1)
                     };
                     // Every floor sampled, nearest first (no rays in `spots`
@@ -285,7 +288,7 @@ impl Reflex {
         let spot = match sit.leashed {
             // On a leash: the nearest of the unit's stands out of his fire.
             Some(leashed) => leashed
-                .stands(tactics, me.feet, now)
+                .stands(tactics, me.feet, now, SPOT_SAMPLES)
                 .into_iter()
                 .find(|&at| !tactics.shot_reaches(sit.cover, still_eye(enemy, false), still_eye(at, false))),
             None => {
@@ -293,7 +296,7 @@ impl Reflex {
                     out_of_fire_of: Some(enemy),
                     cover: sit.cover,
                     side: sit.side,
-                    samples: 48,
+                    samples: SPOT_SAMPLES,
                     ..SpotQuery::ring(me.feet, hide_m.0, hide_m.1)
                 };
                 tactics.spots(&query, now, 1, rng).first().map(|spot| spot.at)
@@ -388,7 +391,7 @@ impl Reflex {
         let spot = match sit.leashed {
             // On a leash: the nearest of the unit's stands out of the known line's fire and each other's.
             Some(leashed) => leashed
-                .stands(tactics, me.feet, now)
+                .stands(tactics, me.feet, now, SPOT_SAMPLES)
                 .into_iter()
                 .find(|&spot| out_of_fire(spot, &[(who, at)]) && out_of_fire(spot, &lines)),
             None => {
@@ -396,7 +399,7 @@ impl Reflex {
                     out_of_fire_of: Some(at),
                     cover: sit.cover,
                     side: sit.side,
-                    samples: 48,
+                    samples: SPOT_SAMPLES,
                     ..SpotQuery::ring(me.feet, c.hide_m.0, c.hide_m.1)
                 };
                 // Every floor sampled, the nearest first (the query's own test is the first one's).
@@ -508,14 +511,14 @@ impl Reflex {
                     let another = |spot: Vec3| last.is_none_or(|last| another_angle(enemy, last, spot, c));
                     let spot = match sit.leashed {
                         // On a leash: the nearest of the unit's stands that sees him, at another angle.
-                        Some(leashed) => leashed.stands(tactics, at, now).into_iter().find(|&spot| {
+                        Some(leashed) => leashed.stands(tactics, at, now, SPOT_SAMPLES).into_iter().find(|&spot| {
                             another(spot) && tactics.sees(still_eye(spot, true), enemy + Vec3::new(0.0, 1.0, 0.0))
                         }),
                         None => {
                             let query = SpotQuery {
                                 sight_to: Some(enemy),
                                 side: sit.side,
-                                samples: 48,
+                                samples: SPOT_SAMPLES,
                                 ..SpotQuery::ring(at, c.peek_m.0, c.peek_m.1)
                             };
                             tactics.spots(&query, now, 8, rng).into_iter().map(|spot| spot.at).find(|&spot| another(spot))

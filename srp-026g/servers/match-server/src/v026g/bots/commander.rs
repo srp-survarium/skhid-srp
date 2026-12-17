@@ -21,7 +21,7 @@ mod unit_answers;
 use super::{
     Assignment, Bot, BotFacts, Bots, CheatClock, MatchSignals, MatchView, Mode, Mods, Note, Place,
     PlaceView, Rng, Skill, Tactics, TeamFeatures, TeamKnowledge, Tuning, Vec3,
-    breach, plays, reflex, tactics, team, threat, tuning, view, walks_crossing,
+    breach, objective, plays, reflex, tactics, team, threat, tuning, view, walks_crossing,
 };
 
 /// A team's shared state: knowledge, modifiers, skill, the commander's
@@ -544,15 +544,23 @@ fn strike_free(b: &Bot, breaches: &[breach::Breach], jobs: &[threat::Job], now: 
     !in_fight && !zone_walk && !in_breach && !in_job
 }
 
-/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `actor`: it is busy
-/// with the objective, the battery carrier ([`objective::ObjectiveMap::busy_with_objective`]); `health`: its body's;
+/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `objective`: what
+/// keeps it busy with the objective ([`objective::ObjectiveMap::busy_with_objective`]: carrying first, holding a Research
+/// unit's stand with the held plays); `health`: its body's;
 /// `playing`: it runs the job play of a role it holds; `strike`: the team's TDM strike. Carrying, dry or on a zone walk, no
 /// bot is free; a bot on its job's play is free otherwise; one not on it is not while on Retreat, in a strike role, on
 /// another held play or at low health.
-fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::tdm_strike::TdmStrike, now: u32) -> Option<threat::Busy> {
+fn job_busy(
+    b: &Bot,
+    objective: Option<objective::ObjectiveBusy>,
+    health: f32,
+    playing: bool,
+    strike: &super::tdm_strike::TdmStrike,
+    now: u32,
+) -> Option<threat::Busy> {
     use super::threat::Busy;
     let running = b.playing.assignment.as_ref().filter(|_| !playing);
-    if actor {
+    if objective == Some(objective::ObjectiveBusy::Carrying) {
         Some(Busy::Carrier)
     } else if b.reflex.dry() {
         Some(Busy::Dry)
@@ -568,7 +576,7 @@ fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::td
         Some(Busy::Strike)
     } else if running.is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
         || (running.is_some() && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In))
-        || (running.is_some() && b.playing.running.as_ref().is_some_and(plays::Running::on_stand))
+        || (running.is_some() && objective == Some(objective::ObjectiveBusy::Holding))
     {
         // Locked into a non-job `Commit::Held` play (Collect, Raid, LateDenial, CoverHuman, a pincer under way), or on a
         // Research unit's stand (a capture the team counts on).
@@ -1405,19 +1413,23 @@ mod tests {
         let idle = TdmStrike::Idle;
         let target = StrikeTarget::HeldLine { id: 47, shooter: 0, at: Vec3::new(27.3, 1.5, 117.7) };
         let strike = TdmStrike::Gather { target, members: vec![6, 8], gather_at: Vec3::new(41.4, 1.8, 92.1), since: 448_331 };
-        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), None);
-        assert_eq!(job_busy(&bot, false, 1.0, false, &strike, 455_258), Some(Busy::Strike));
+        assert_eq!(job_busy(&bot, None, 1.0, false, &idle, 455_258), None);
+        assert_eq!(job_busy(&bot, None, 1.0, false, &strike, 455_258), Some(Busy::Strike));
         bot.playing.assignment = Some(running(PlayKind::Retreat, TargetRef::None));
-        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), Some(Busy::Retreat));
+        assert_eq!(job_busy(&bot, None, 1.0, false, &idle, 455_258), Some(Busy::Retreat));
         // On its job's play (a Flank of the spot it holds the Flanker role of): free, whatever the strike says.
         bot.playing.assignment = Some(running(PlayKind::Flank, TargetRef::ThreatSpot(47)));
-        assert_eq!(job_busy(&bot, false, 0.3, true, &strike, 455_258), None);
+        assert_eq!(job_busy(&bot, None, 0.3, true, &strike, 455_258), None);
         // The old reasons keep their order: a carrier first; a held play (the Flank on a held spot it is not the job's bot
         // for) before low health.
-        assert_eq!(job_busy(&bot, true, 1.0, true, &strike, 455_258), Some(Busy::Carrier));
-        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
+        assert_eq!(job_busy(&bot, Some(objective::ObjectiveBusy::Carrying), 1.0, true, &strike, 455_258), Some(Busy::Carrier));
+        assert_eq!(job_busy(&bot, None, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
+        // A Research capturer on its unit's stand (the objective's question, its play's answer): a held play.
+        bot.playing.assignment = Some(running(PlayKind::Capture, TargetRef::Unit(0)));
+        assert_eq!(job_busy(&bot, Some(objective::ObjectiveBusy::Holding), 1.0, false, &idle, 455_258), Some(Busy::HeldPlay));
+        assert_eq!(job_busy(&bot, None, 1.0, false, &idle, 455_258), None);
         bot.playing.assignment = None;
-        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
+        assert_eq!(job_busy(&bot, None, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
     }
 
     /// [PL3] The TDM strike recruits no bot holding a Flank job's role (7ddf8190: the Flanker of spot 47, given the role at

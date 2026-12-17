@@ -51,7 +51,7 @@ pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, StationsInPlay,
     close_fix_contact, eye_height, still_eye,
 };
-pub(crate) use research::{CaptureTimes, Ring, Shown, UnitShown, UnitsShown};
+pub(crate) use research::{Shown, UnitShown, UnitsShown};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;

@@ -97,7 +97,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `sense.rs`: what a bot sees and hears at a think: the only way enemy facts reach it besides callouts and cheats.
 - `cheats.rs`: the small cheats, all here; they give only `Source::Cheat` percepts, which the motor cannot aim at.
 - `know.rs`: what a team knows (`TeamKnowledge`), and the names other files use of `know/`. Every enemy fact carries the sense it came by.
-- `know/`: parts split out of `know.rs`: `know/memory.rs` (what one bot knows of each enemy: `Source`, `Memory`), `know/lanes.rs` (each enemy human's lanes: `HumanLanes`), `know/region_field.rs` (the danger of the map's regions), `know/units.rs` (the team's belief of Research's units: `UnitBeliefs`, the timer's count, an attack on one of ours); `know/tests.rs` holds the unit tests.
+- `know/`: parts split out of `know.rs`: `know/memory.rs` (what one bot knows of each enemy: `Source`, `Memory`), `know/lanes.rs` (each enemy human's lanes: `HumanLanes`), `know/region_field.rs` (the danger of the map's regions), `know/units.rs` (the team's belief of Research's units: `UnitBeliefs`, an attack on one of ours); `know/tests.rs` holds the unit tests.
 - `fairness.rs`: the bench's fairness count: decisions that read an enemy position the team had not sensed in 15 s.
 - `threat.rs`: threat spots: where a shooter killed the team's bots from, so routes keep out of his line.
 - `threat/`: parts split out of `threat.rs`: `threat/spots.rs` (the spots and what a held one covers), `threat/jobs.rs` (the team's jobs on held spots), `threat/exposure.rs` (a route through covered ground), `threat/counts.rs` (the bench's counts and a job's offers); `threat/tests.rs` holds the unit tests of `threat.rs`.
@@ -383,8 +383,9 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    `Mode::by_mode()` with its field in `ByMode` (the plays that have a number per mode then need theirs).
 2. Answer every `ObjectiveMap` question for it: `has_items`, `score`, `may_respawn`, `home_spots`, the body questions
    (`carries`, `keeps_way`, `shaky_slot`, `busy_with_objective`, `escorted`: each the battery carrier today; a mode whose
-   scoring act is a play's state answers `busy_with_objective` from that play too, a body running it at the objective
-   being busy for the commander's jobs and pre-emption, and the others for no body), `refills_on_a_clock`, `clock`,
+   scoring act is a play's state answers `busy_with_objective` from that play too, through `objective::AtObjective` on
+   `plays::Running` (Research's capturer on its stand), a body running it at the objective being busy for the
+   commander's jobs and pre-emption, and the others for no body), `refills_on_a_clock`, `clock`,
    `tickets`, `score_gap`,
    `enemy_spent`; and `TeamObjectiveView`.
 3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)

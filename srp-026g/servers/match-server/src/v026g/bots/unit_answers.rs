@@ -23,9 +23,6 @@ use super::know::{Advancer, Attack, Seen, UnitBelief};
 use super::rng::Rng;
 use super::view::Place;
 
-/// A bot's way to a unit: the straight distance at this pace, m/s (a run, less the way's bends; `research_plan`'s).
-const WAY_MPS: f32 = 4.0;
-
 /// What the answers read of the team's tuning (`plays::contest::answer_tuning`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct AnswerTuning {
@@ -35,6 +32,8 @@ pub(crate) struct AnswerTuning {
     pub(crate) notice_ms: (u32, u32),
     /// How many bots answer an attack.
     pub(crate) answerers: usize,
+    /// A bot's way to a unit: the straight distance at this pace, m/s (Capture's `way_mps`, the plan's too).
+    pub(crate) way_mps: f32,
 }
 
 /// What the answers are made of: the team's belief of its units and its bots.
@@ -105,11 +104,11 @@ pub(crate) fn answers(input: &AnswerInput) -> Answers {
         let keep: Vec<Place> = answering.iter().filter(|&&(_, u)| u == index).map(|&(place, _)| place).take(tuning.answerers).collect();
         // The seconds before the unit falls: none with the swords.
         let left_s = match unit.seen {
-            Seen::Advancing { by: Advancer::Theirs { .. }, left_s } => Some(f32::from(left_s.get())),
+            Seen::Advancing { by: Advancer::Theirs, left_s } => Some(f32::from(left_s.get())),
             _ => None,
         };
         let in_time = |place: Place, at: Vec3| {
-            let ready_s = notices(place).saturating_sub(now) as f32 / 1000.0 + at.distance_xz(station) / WAY_MPS;
+            let ready_s = notices(place).saturating_sub(now) as f32 / 1000.0 + at.distance_xz(station) / tuning.way_mps;
             left_s.is_none_or(|left_s| ready_s <= left_s)
         };
         let mut others: Vec<(Place, f32)> = free
@@ -137,7 +136,7 @@ mod tests {
     use crate::v026g::bots::view::research::tests::{inside, params, rule};
     use research_rule as rr;
 
-    const TUNING: AnswerTuning = AnswerTuning { chance: 1.0, notice_ms: (1_000, 5_000), answerers: 2 };
+    const TUNING: AnswerTuning = AnswerTuning { chance: 1.0, notice_ms: (1_000, 5_000), answerers: 2, way_mps: 4.0 };
     /// A notice of none: the way alone against the timer.
     const NO_NOTICE: AnswerTuning = AnswerTuning { notice_ms: (0, 0), ..TUNING };
     /// A, B and C: B at x 100.
