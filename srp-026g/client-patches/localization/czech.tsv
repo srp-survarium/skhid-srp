@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Ruský opakovací karabinový brokovník na náboje
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Německá samočinná pistole na náboje 7.62x25. Střílí jednotlivě i automaticky.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Špaginův samopal s bubnovým zásobníkem, náboje 7.62x25. Střílí jednotlivě i automaticky.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 „Buben“
 st_srp_weapon_aim_zoom	Základní zvětšení
 st_srp_weapon_chamber	Nabití do komory
 st_srp_weapon_draw_time	Doba tasení

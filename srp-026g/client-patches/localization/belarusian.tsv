@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Расійскі помпавы карабін па
 st_srp_weapon069_ks_23m_name	КС-23М
 st_srp_weapon069_mauser_m712_desc	Нямецкі аўтаматычны пісталет пад патрон 7.62×25. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_srp_weapon069_mauser_m712_name	Маўзер M.712
-st_srp_weapon069_ppsh_drum_desc	Пісталет-кулямёт Шпагіна з дыскавым магазінам, патрон 7.62×25. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
-st_srp_weapon069_ppsh_drum_name	ППШ-41 «Дыск»
 st_srp_weapon_aim_zoom	Базавае павелічэнне
 st_srp_weapon_chamber	Дасыланне патрона
 st_srp_weapon_draw_time	Час даставання

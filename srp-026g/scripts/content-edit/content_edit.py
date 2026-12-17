@@ -118,10 +118,9 @@ Edits (edits.json):
                     the forms of a part set (below) but its base, each a row of the dictionary `file`'s
                     items_dict made like the base's: `<base name>_parts_<its dict id>`, its config
                     gameplay/items/weapons/forms/<base config>_parts_<its dict id>.options (part_sets
-                    makes it); the rows go in together at the list's end, a form that is an item
-                    already (the PPSh-41 "Drum", 2295, sold as a gun before its drum was a part) made
-                    anew in its place. Before items.tsv, which gives every item its row
-  "part_sets":      [{"file", "key", "slots", "forms", "magazines", "reloads", "reload_by_size"}]
+                    makes it); the rows go in together at the list's end. Before items.tsv, which
+                    gives every item its row
+  "part_sets":      [{"file", "key", "slots", "forms", "magazines", "clips", "reload_by_size"}]
                     a weapon whose look is a choice of parts, one a slot (srp's
                     survarium::v026g::dictionary::PartSet; scripts/weapon-parts): the dictionary
                     `file` gets the set at srp_module_sets/<key> ({slots: [{slot, label, parts}],
@@ -135,16 +134,17 @@ Edits (edits.json):
                     many, its reload_time and reload_empty_time times 1 + reload_by_size x (size /
                     base size - 1), its reload clips retimed to them (retime_reload's: declare the
                     base's clips in _inputs; and its base's config) and its card's magazine and
-                    reload lines those. A magazine of `reloads` ({part: a weapon config}) reloads as
-                    that config does instead: the form takes its states/reload (clips, sounds), its
-                    reload_time and its reload_empty_time or none, and its card's reload lines
-                    (the PPSh's drum: 0.69d0's PPSh with the drum, pack weapons-069's config;
-                    declare it in _inputs)
-  "copy_value":     [{"source", "files", "path"}]
-                    the value at `path` (a named key) of each of `files` made the source config's at
-                    the same path, every native type kept (the one PPSh's states: its clips, sounds
-                    and state types, those of the port of 0.69d0's PPSh). Declare the source in
-                    _inputs. Runs just after copy_entries, before individual edits.
+                    reload lines those. A magazine of `clips` ({part: {"hands": [tactical, empty],
+                    "item": [tactical, empty]}}, resource paths) brings its own reload clips, which
+                    the gun's cannot handle (the PPSh's drum, 0.69d0's): they are the form's reload
+                    clips, retimed the same way, the magazine's commit channel
+                    (reload-commit-1.json's) on its item clips (declare them in _inputs)
+  "set_value":      [{"files", "path", "value"}]
+                    the value at `path` (a named key) of each of `files` made `value`, as add_value
+                    makes one (an object a named table, a list an indexed one, a number its JSON
+                    type: 1 an int, 1.0 a float), whatever it was (the one PPSh's states, 0.69d0's:
+                    its clips, sounds and state types). Runs just after copy_entries, before
+                    individual edits.
   "copy_entries":   [{"source", "files", "list", "where", "expected_count", "action"}]
                     take the matching records of a source list in order, preserving native types.
                     In each file's same list, "replace" fills exactly as many matching slots without
@@ -670,38 +670,27 @@ def insert_values(buf, toff, values):
                   cnt + len(new))
 
 
-def part_forms(edits, buf, added, grown, gone):
+def part_forms(edits, buf, added, grown):
     """edits' "part_forms" (the docstring's)."""
     for e in edits.get('part_forms', []):
         d = buf(e['file'])
         items = find(d, 'items_dict')
         kids = children(d, items)
-        rows = {value_of(d, find(d, 'dict_id', c)): k for k, c in enumerate(kids)}
-        base = kids[rows[e['base']]]
+        rows = {value_of(d, find(d, 'dict_id', c)): c for c in kids}
+        base = rows[e['base']]
         base_name, base_cfg = value_of(d, find(d, 'name', base)), value_of(d, find(d, 'cfg_name', base))
         stem = os.path.basename(base_cfg).removesuffix('.options')
-        if len(set(e['forms'])) != len(e['forms']) or e['base'] in e['forms']:
-            raise ValueError('part_forms %s: a form twice, or the base' % e['base'])
-        records = [bytes(d[k:k + 24]) for k in kids]
-        made, new = [], []
-        for form in e['forms']:
-            entry = REC.pack(copied_table(d, base, {'dict_id': form, 'name': '%s_parts_%d' % (base_name, form),
-                                                    'cfg_name': PART_FORM_CONFIG % (stem, form)}, 'items_dict'),
-                             *rec(d, base)[1:])
-            if form in rows:
-                records[rows[form]] = entry
-                made.append(rows[form])
-            else:
-                new.append(entry)
+        if any(form in rows for form in e['forms']) or len(set(e['forms'])) != len(e['forms']):
+            raise ValueError('part_forms %s: a form is an item already, or twice' % e['base'])
+        entries = [REC.pack(copied_table(d, base, {'dict_id': form, 'name': '%s_parts_%d' % (base_name, form),
+                                                   'cfg_name': PART_FORM_CONFIG % (stem, form)}, 'items_dict'),
+                            *rec(d, base)[1:]) for form in e['forms']]
         dd, i, c, ty, cnt = rec(d, items)
-        REC.pack_into(d, items, append_array(d, records + new), i, c, ty, cnt + len(new))
-        paths = ['/items_dict[%d]' % k for k in made + list(range(len(kids), len(kids) + len(new)))]
-        added.setdefault(e['file'], []).extend(paths)
-        gone.setdefault(e['file'], []).extend(paths[:len(made)])
+        REC.pack_into(d, items, append_array(d, [bytes(d[k:k + 24]) for k in kids] + entries), i, c, ty, cnt + len(entries))
+        added.setdefault(e['file'], []).extend('/items_dict[%d]' % k for k in range(len(kids), len(kids) + len(entries)))
         grown.setdefault(e['file'], {}).setdefault('/items_dict', 0)
-        grown[e['file']]['/items_dict'] += len(new)
-        print('part forms of %s: %d items, %d of them items before, made anew in their place'
-              % (base_name, len(e['forms']), len(made)))
+        grown[e['file']]['/items_dict'] += len(entries)
+        print('part forms of %s: %d items' % (base_name, len(entries)))
 
 
 # A form's config (part_forms, part_sets): its base's config's name and its own dict id.
@@ -729,9 +718,9 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, gone, clip
         source = read(base_cfg, e['key'])
         capacity = value_of(source, find(source, 'parameters/magazine_capacity'))
         sizes = {int(k): v for k, v in e.get('magazines', {}).items()}
-        reloads = {int(k): read(cfg, e['key']) for k, cfg in e.get('reloads', {}).items()}
-        if set(reloads) - set(sizes):
-            raise ValueError('part_sets %s: a reload of no magazine of the set' % e['key'])
+        own_clips = {int(k): v for k, v in e.get('clips', {}).items()}
+        if set(own_clips) - set(sizes):
+            raise ValueError('part_sets %s: clips of no magazine of the set' % e['key'])
         for n, form in enumerate(forms[1:], 1):
             cfg = value_of(d, find(d, 'cfg_name', rows[form]))
             if cfg in files or cfg in bufs:
@@ -749,46 +738,35 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, gone, clip
                 set_number(b, 'parameters/drop_weight', drop, 0)
                 allowed.setdefault(cfg, set()).add('/parameters/drop_weight')
             size = next((sizes[part] for part in worn if part in sizes), capacity)
-            own = next((reloads[part] for part in worn if part in reloads), None)
+            own = next((own_clips[part] for part in worn if part in own_clips), None)
             if size == capacity and own is None:
-                continue
-            card = weapon_card(bytearray(source))
-            set_number(b, 'parameters/magazine_capacity', capacity, size)
-            changed = ['/parameters/magazine_capacity', set_prop(b, 134, card[134], number_text(size))]
-            if own is not None:
-                # a magazine with a reload of its own: that config's reload state and times, its card's lines
-                copy_value(b, own, 'states/reload')
-                added.setdefault(cfg, []).append('/states/reload')
-                gone.setdefault(cfg, []).append('/states/reload')
-                for key in ('parameters/reload_time', 'parameters/reload_empty_time'):
-                    mine, theirs = number_at(b, key), number_at(own, key)
-                    if theirs is None and mine is not None:
-                        remove_key(b, key)
-                        gone[cfg].append('/' + key)
-                        table = '/' + key.rpartition('/')[0]
-                        grown.setdefault(cfg, {})[table] = grown[cfg].get(table, 0) - 1
-                    elif theirs is not None and mine is not None:
-                        set_number(b, key, mine, theirs, as_float=True)
-                        changed.append('/' + key)
-                    elif theirs is not None:
-                        raise ValueError('part_sets %s: %s has %s, its base none' % (e['key'], cfg, key))
-                for line in (138, 162):
-                    mine, theirs = prop_text(b, line), prop_text(own, line)
-                    if mine != theirs:
-                        changed.append(set_prop(b, line, mine, theirs))
-                allowed.setdefault(cfg, set()).update(changed)
                 continue
             # a magazine of another size: its reload by the set's rule, the clips retimed to it
             by = 1 + e['reload_by_size'] * (size / capacity - 1)
+            card = weapon_card(bytearray(source))
+            set_number(b, 'parameters/magazine_capacity', capacity, size)
+            changed = ['/parameters/magazine_capacity', set_prop(b, 134, card[134], number_text(size))]
             for key in ('parameters/reload_time', 'parameters/reload_empty_time'):
                 old = number_at(b, key)
                 if old is not None:
                     set_number(b, key, old, round(old * by, 6), as_float=True)
                     changed.append('/' + key)
             changed.append(set_prop(b, 138, card[138], number_text(round(value_of(b, find(b, 'parameters/reload_time')), 3))))
+            if own is not None:
+                # the magazine's own clips in the reload's lists, a tactical and an empty one each
+                for key, theirs in (('user_animations', own['hands']), ('animations', own['item'])):
+                    for i, off in enumerate(children(b, find(b, 'states/reload/' + key))):
+                        path = f'states/reload/{key}[{i}]'
+                        edit_text(b, path, value_of(b, off), 'resources/' + theirs[i % 2])
+                        changed.append('/' + path)
             assets, written = retime_reload(b, os.path.basename(cfg).removesuffix('.options'), read_asset)
             if set(assets) & (set(files) | set(clips)):
                 raise ValueError('part_sets: conflicting clips for ' + cfg)
+            if own is not None:
+                # no config of the rows above plays them: reload-commit-1.json did not commit them
+                for clip, seat in reload_commit_seats(b, lambda path: bytes(assets[path])).items():
+                    assets[clip] = bytearray(assets[clip])
+                    commit_reload(assets[clip], seat)
             clips.update(assets)
             allowed.setdefault(cfg, set()).update(changed + written)
         # what the base is paired with, every form is; every form takes each part
@@ -886,13 +864,13 @@ def number_at(buf, path):
         return None
 
 
-def copy_value(buf, source, path):
-    """The value at `path` made the config `source`'s at the same path, its native types kept: the
-    record in its place (its name, the table's order), what it holds appended."""
+def set_value(buf, path, value):
+    """The value at `path` made `value` (add_value's JSON): the record in its place (its name, the
+    table's order), what it holds appended."""
     off, name = find(buf, path), path.rpartition('/')[2]
     if '[' in name:
-        raise ValueError('%s: copy_value takes a named key' % path)
-    buf[off:off + 24] = value_record(buf, rec(buf, off)[1], name, subtree(source, find(source, path)))
+        raise ValueError('%s: set_value takes a named key' % path)
+    buf[off:off + 24] = value_record(buf, rec(buf, off)[1], name, as_table(value))
 
 
 def add_value(buf, table, key, value):
@@ -2755,6 +2733,13 @@ def f32(values):
     return [struct.unpack('<f', struct.pack('<f', v))[0] for v in values]
 
 
+def commit_reload(buf, seat):
+    """The item reload clip `buf` with the channel client patch 205 loads the magazine at, its knot at
+    `seat` (reload_commit_seats')."""
+    add_event_channel(buf, clip_parse(buf)[3], {'name': RELOAD_COMMIT, 'type': RELOAD_COMMIT_TYPE, 'knots': [seat],
+                                               'domains': [RELOAD_COMMIT_SEATED]})
+
+
 def add_event_channel(buf, frm, add):
     """`buf` with the event channel `add` after the channels `frm` (its live ones, checked)."""
     start, heads, tracks, channels, pads = clip_parse(buf)
@@ -3414,13 +3399,12 @@ def main():
                 grown.setdefault(p, {}).setdefault(table, 0)
                 grown[p][table] += len(paths)
             print(f'copy_entries {p}{table}: {e["action"]} {len(paths)} from {e["source"]}')
-    for e in edits.get('copy_value', []):
-        source = Path(files[e['source']]).read_bytes()
+    for e in edits.get('set_value', []):
         for p in e['files']:
-            copy_value(buf(p), source, e['path'])
+            set_value(buf(p), e['path'], e['value'])
             added.setdefault(p, []).append('/' + e['path'])
             gone.setdefault(p, []).append('/' + e['path'])
-            print(f'copy_value {p} {e["path"]}: {e["source"]}\'s')
+            print(f'set_value {p} {e["path"]}')
     prefixed = {}
     for e in edits.get('scale', []):
         n = 0
@@ -3594,7 +3578,7 @@ def main():
             added.setdefault(p, []).extend(sorted(new_keys - old_keys))
             grown.setdefault(p, {})['/strings'] = len(new_keys) - len(old_keys)
             print('localization %s: %d keys, no fallback' % (p, len(new_keys)))
-    part_forms(edits, buf, added, grown, gone)
+    part_forms(edits, buf, added, grown)
     for e in edits.get('add_entry', []):
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
@@ -3776,9 +3760,7 @@ def main():
             raise ValueError('reload_commit: no magazine reload')
         for clip, (seat, _) in sorted(seats.items()):
             buf = bytearray(live_clip(clip))
-            live = clip_parse(buf)[3]
-            add_event_channel(buf, live, {'name': RELOAD_COMMIT, 'type': RELOAD_COMMIT_TYPE, 'knots': [seat],
-                                          'domains': [RELOAD_COMMIT_SEATED]})
+            commit_reload(buf, seat)
             clips[clip] = buf
         print('reload commit: %d clips of %d configs' % (len(seats), len(paths)))
     for e in edits.get('make_held_flower', []):

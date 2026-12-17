@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Russian pump-action carbine, ammo: 23x75R. Equipped
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	German machine pistol, ammo: 7.62x25. Supports single shot and automatic fire modes.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Shpagin submachine gun with a drum magazine, ammo: 7.62x25. Supports single shot and automatic fire modes.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 "Drum"
 st_srp_weapon_aim_zoom	Base aim zoom
 st_srp_weapon_chamber	Chambering time
 st_srp_weapon_draw_time	Draw time

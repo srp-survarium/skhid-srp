@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Російський помповий карабі�
 st_srp_weapon069_ks_23m_name	КС-23М
 st_srp_weapon069_mauser_m712_desc	Німецький автоматичний пістолет під набій 7.62×25. Підтримує одиничний і автоматичний режими стрільби.
 st_srp_weapon069_mauser_m712_name	Маузер M.712
-st_srp_weapon069_ppsh_drum_desc	Пістолет-кулемет Шпагіна з дисковим магазином, набій 7.62×25. Підтримує одиничний і автоматичний режими стрільби.
-st_srp_weapon069_ppsh_drum_name	ППШ-41 «Диск»
 st_srp_weapon_aim_zoom	Базове збільшення
 st_srp_weapon_chamber	Досилання набою
 st_srp_weapon_draw_time	Час діставання

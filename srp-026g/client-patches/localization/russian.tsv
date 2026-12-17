@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Российский помповый караби�
 st_srp_weapon069_ks_23m_name	КС-23М
 st_srp_weapon069_mauser_m712_desc	Немецкий автоматический пистолет под патрон 7.62×25. Поддерживает одиночный и автоматический режим стрельбы.
 st_srp_weapon069_mauser_m712_name	Маузер M.712
-st_srp_weapon069_ppsh_drum_desc	Пистолет-пулемет Шпагина с дисковым магазином, патрон 7.62×25. Поддерживает одиночный и автоматический режим стрельбы.
-st_srp_weapon069_ppsh_drum_name	ППШ-41 «Диск»
 st_srp_weapon_aim_zoom	Базовое увеличение
 st_srp_weapon_chamber	Досылка патрона
 st_srp_weapon_draw_time	Время доставания

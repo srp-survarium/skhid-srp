@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Carabina russa de ação de bomba, munição: 23x75
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Pistola automática alemã, munição: 7.62x25. Possui modo de disparo único e automático.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Submetralhadora Shpagin com carregador tambor, munição: 7.62x25. Possui modo de disparo único e automático.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 "Tambor"
 st_srp_weapon_aim_zoom	Zoom base da mira
 st_srp_weapon_chamber	Tempo de engatilhar
 st_srp_weapon_draw_time	Tempo para sacar

@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Rosyjski karabinek z zamkiem przesuwnym, amunicja: 
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Niemiecki pistolet maszynowy, amunicja: 7,62x25. Ogień pojedynczy i ciągły.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Pistolet maszynowy Szpagina z magazynkiem bębnowym, amunicja: 7,62x25. Ogień pojedynczy i ciągły.
-st_srp_weapon069_ppsh_drum_name	PPSz-41 „Bęben”
 st_srp_weapon_aim_zoom	Bazowe przybliżenie
 st_srp_weapon_chamber	Czas repetowania
 st_srp_weapon_draw_time	Czas wyciągnięcia

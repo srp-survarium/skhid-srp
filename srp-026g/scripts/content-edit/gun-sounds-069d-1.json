@@ -779,18 +779,6 @@
    "to": "v069d/weapons/ppsh_m"
   },
   {
-   "file": "gameplay/items/weapons/wpn_ppsh_drum.options",
-   "path": "states/fire/sounds/first_view[0][1]",
-   "from": "weapons/ppsh_069",
-   "to": "v069d/weapons/ppsh"
-  },
-  {
-   "file": "gameplay/items/weapons/wpn_ppsh_drum.options",
-   "path": "states/fire/sounds/third_view[0][1]",
-   "from": "weapons/ppsh_069_m",
-   "to": "v069d/weapons/ppsh_m"
-  },
-  {
    "file": "gameplay/items/weapons/wpn_rem_700.options",
    "path": "states/fire/sounds/first_view[0][1]",
    "from": "weapons/rem_700",
