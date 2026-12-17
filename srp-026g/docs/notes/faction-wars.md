@@ -35,7 +35,7 @@ The server randomizes the sides and keeps the result for late joiners.
   first, then as many other items as the kit can hold. The wiki uses the
   same match profiles with personal skills excluded.
 
-The local build based on `88664ca051` offers 8, 5 and 6 draws respectively.
+The local build on main `6ad6f8d32c` (revision 100 content) offers 8, 5 and 6 draws respectively.
 The level 2 Scavengers use Pathfinder with a field radio for Attack and
 a Bundeswehr 35 L backpack for Support. Some faction combinations have no
 eligible draw at a given level.

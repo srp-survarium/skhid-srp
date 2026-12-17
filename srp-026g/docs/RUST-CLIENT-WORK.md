@@ -3,6 +3,26 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Faction Wars on main after revision 100
+
+Merged main `6ad6f8d32c` into `feat/faction-wars-sets`. #4101 took ids
+719–723 for five more Blackout maps, so the unreleased Faction Wars rows of
+`ids.tsv` and `faction-wars-maps-1.json` were made again by
+`make.py --faction-wars` from the live dictionary and Blackout configs
+(base 96 with patches 97–100): 44 maps, ids 724–767.
+
+**Built, not played.** `tools/test-build 101 --shared --slow` made the exe,
+the debug server and the quick content (patch 101, server data SHA-256
+`3211e5d4172361c77610f4778d4d055bc4c2149544de11b16a3f79c1f64e997b`).
+The local server started on it, offered 144 of 144 bot choices and served
+`/wiki/faction-wars` with 8, 5 and 6 draws (32, 20 and 24 kit cards) for
+levels 1, 2 and 3, the same pairings as on 12-16. No check or test run, no
+client started, no match played, not released.
+
+The content build needed the two fixes of `fix/compare-streams-files`
+(merged here): `srp-game-data compare` held every made file in memory, and
+configs that drop rows retire counted as match changes.
+
 ## 2026-12-16 — School and Chemical Plant v0.21 bot choices
 
 The [bot map list](notes/player_bots.md#shared-bot-maps) adds 18 choices
@@ -16,6 +36,7 @@ launcher timed out before opening a client. No combined build, playtest
 or release. The release-data checks cover the 18 lobby choices, shared
 file availability and map differences. Verify both ports in play, including
 rain, battery pickup and the return to each base.
+
 ## 2026-12-16 — Faction Wars kits, bots and wiki
 
 Local branch `feat/faction-wars-sets` on `88664ca051`. [Mode 21](notes/faction-wars.md)

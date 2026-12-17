@@ -1,6 +1,6 @@
 # Faction Wars equipment by matchup
 
-Open [Faction Wars](/wiki/faction-wars?lang=en&level=1) on the local wiki for the issued items, their quantities and the two roles. The table below records the 19 eligible draws on the local build based on `88664ca051`. The server picks one draw for the starting equipment level and randomly assigns its sides. Map and weather do not affect the draw.
+Open [Faction Wars](/wiki/faction-wars?lang=en&level=1) on the local wiki for the issued items, their quantities and the two roles. The table below records the 19 eligible draws on the local build on main `6ad6f8d32c` (revision 100 content). The server picks one draw for the starting equipment level and randomly assigns its sides. Map and weather do not affect the draw.
 
 Each cell gives **item slots / artifact containers** before personal skills. The Hunter support kit uses the jacket set. The Pathfinder kits use different backpacks.
 
