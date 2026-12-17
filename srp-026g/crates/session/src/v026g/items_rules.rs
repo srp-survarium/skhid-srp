@@ -331,9 +331,10 @@ pub fn retired_items_to_plain_with(account: &mut Account, copy_of: impl Fn(u16) 
 }
 
 /// Gives `account` the parts of each form it holds that it lacks, one of each: a form is its base
-/// wearing its parts, and one held without them is an item from before its part was one (the
-/// PPSh-41 "Drum", 2295, a shop gun until the drum was a part: the PPSh with the drum), which the
-/// repairs (`Account::sync_kits`, which takes an unowned part off its wearers) would make its base.
+/// wearing its parts, and one held without them was an item before its part was one (a PPSh-41
+/// "Drum", a shop gun until the drum was a part, is the PPSh wearing it from
+/// [`retired_items_to_plain`]), which the repairs (`Account::sync_kits`, which takes an unowned
+/// part off its wearers) would make its base.
 /// Run at each load, before the repairs (`GameAccounts::with_repository`); an account owning the
 /// parts gets none, so a second run changes nothing. Returns each part given, its dict id and item.
 pub fn forms_parts(account: &mut Account) -> Vec<(u16, u32)> {

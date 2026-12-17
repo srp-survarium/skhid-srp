@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Russischer Vorderschaftrepetierer, Munition: 23x75R
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Deutsche Maschinenpistole, Munition: 7,62x25. Einzel- und Dauerfeuer.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Schpagin-Maschinenpistole mit Trommelmagazin, Munition: 7,62x25. Einzel- und Dauerfeuer.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 „Trommel“
 st_srp_weapon_aim_zoom	Basis-Zielzoom
 st_srp_weapon_chamber	Repetierzeit
 st_srp_weapon_draw_time	Ziehzeit

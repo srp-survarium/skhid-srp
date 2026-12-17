@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Ruski repetirajući karabin, streljivo: 23x75R. Ima
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Njemački automatski pištolj, streljivo: 7.62x25. Omogućuje pojedinačnu i automatsku paljbu.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Kratka strojnica Špagin s bubnjem, streljivo: 7.62x25. Omogućuje pojedinačnu i automatsku paljbu.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 „Bubanj”
 st_srp_weapon_aim_zoom	Osnovno povećanje pri ciljanju
 st_srp_weapon_chamber	Vrijeme repetiranja
 st_srp_weapon_draw_time	Vrijeme izvlačenja

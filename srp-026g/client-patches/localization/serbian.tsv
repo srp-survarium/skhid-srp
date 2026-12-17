@@ -5024,8 +5024,6 @@ st_srp_weapon069_ks_23m_desc	Ruski pumparica-karabin, municija 23x75R. Opremljen
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Nemački automatski pištolj, municija 7,62x25. Podržava pojedinačnu i automatsku paljbu.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Automat Špagin sa dobošastim okvirom, municija 7,62x25. Podržava pojedinačnu i automatsku paljbu.
-st_srp_weapon069_ppsh_drum_name	PPSH-41 „Doboš“
 st_srp_weapon_aim_zoom	Osnovno uvećanje
 st_srp_weapon_chamber	Vreme repetiranja
 st_srp_weapon_draw_time	Vreme vađenja
