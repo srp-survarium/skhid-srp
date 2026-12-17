@@ -1,0 +1,8 @@
+{
+ "_about": "A bullet striking brick plays the 0.1.1e alpha's brick effect (the owner, 2026-12-17, on the old builds' cut content: the alpha's own brick hit, where live plays the grey concrete one), pack alpha-brick-hit@3: particles/ported/v011e/material_hits/brick_in (small bricks, brick chaos, fallen dust). The alpha plays a pair's one effect at every hit of a front face (0.1.1e bullet::collide_front_face, its call at 0x0058efa9, before it pierces, stops or glances off) and none where the bullet leaves; so the pair bullet x brick (7 x 31; brick_walkable 66 pairs as brick, its base_material) takes it on entry, stop and ricochet, and keeps live's empty exit effect, its brick decals, its gravel_hits sound and its orientation. A pair holds no number a match computes (ricochet, pierce and armour are the materials' own, game.materials): only what is drawn and heard changes.",
+ "set_entry": [
+  {"file": "game_materials/material.pairs", "list": "pairs", "where": {"mtrl_1_id": 7, "mtrl_2_id": 31},
+   "from": {"particle_in": "fx/material_hits/concrete", "collision_particle": "fx/material_hits/concrete", "reflection_particle": "fx/material_hits/concrete", "particle_out": ""},
+   "to": {"particle_in": "ported/v011e/material_hits/brick_in", "collision_particle": "ported/v011e/material_hits/brick_in", "reflection_particle": "ported/v011e/material_hits/brick_in"}}
+ ]
+}
