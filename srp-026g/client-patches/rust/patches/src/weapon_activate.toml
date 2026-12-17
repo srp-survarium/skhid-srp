@@ -1,0 +1,18 @@
+# Patch 408: a held weapon's activation at every world load for less work, the
+# same bytes (weapon_activate_026g.asm). Only the decisions: the sites and the code.
+name = "weapon_activate"
+patch = 408
+
+# hand_to_weapon_ik_solver::set_weapon_locators 0x392AE0, whole: one scan of the model's locators a hand
+[[hook]]
+site = "ik_solver.set_weapon_locators"
+source = "weapon_activate_026g.asm"
+symbol = "weapon_activate_locators"
+limit = 512
+
+# the animation event channels' compact_callbacks 0x391E10, whole: the records rewritten from one copy
+[[hook]]
+site = "event_channels.compact"
+source = "weapon_activate_026g.asm"
+symbol = "weapon_activate_compact"
+limit = 768
