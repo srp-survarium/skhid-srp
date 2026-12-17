@@ -568,7 +568,10 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/ppsh/ppsh"
+   "model_path": "weapons/remodel_069/ppsh/ppsh",
+   "links": [
+    "ppsh_762x25_71_round_mag"
+   ]
   },
   "ppsh_drum": {
    "rig": {

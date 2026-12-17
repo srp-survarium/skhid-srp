@@ -445,6 +445,10 @@ def survey(args):
     weapon_of = {pair["second_item"]: pair["first_item"] for pair in dictionary["items_compatibility"].values()
                  if items.get(pair["second_item"], {}).get("name", "").startswith("camo_own_")}
     aimed_factor = {view["gun"]: view["fov"][1] for view in dictionary["srp_weapon_views"].values()}
+    # a form of a part set without a row of its own is viewed as its base (the client's weapon_view)
+    for part_set in dictionary.get("srp_module_sets", {}).values():
+        for form in part_set["forms"][1:]:
+            aimed_factor.setdefault(form, aimed_factor.get(part_set["forms"][0], 1.0))
     rows = []
     for row in catalog(args.live):
         if row["scope_file"] is None:

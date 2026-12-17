@@ -510,6 +510,12 @@ package survarium.controls
                hint += (hint.length > 0 ? "\n" : "") + LocalizationData.getName("installed_on") + ": " + names.join(", ");
             }
          }
+         // what a fitted thing of the window's weapon does to it there: keeps it out, or (in a slot) on
+         var blocked:String = UpgradeWindow.cardBlock(item);
+         if(blocked != null)
+         {
+            hint += (hint.length > 0 ? "\n" : "") + Util.styledChar(blocked,"red");
+         }
          return hint.length > 0 ? hint : null;
       }
       

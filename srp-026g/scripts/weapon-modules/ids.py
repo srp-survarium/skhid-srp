@@ -14,6 +14,9 @@ changed, a number never given to another module.
 - A muzzle device or grip 0.69d0 sells (it rolls stats on it) that fits a gun of ours takes the next
   number from 2601 that the dictionary and this table do not use, in the order of 0.69d0's ids,
   muzzle devices first. (2601-2635 are the parked muzzle port's, kept for the same modules.)
+- A part a weapon wears for its look (the plan's `Part(...)` fits: a forend, a pistol grip, a
+  charging handle, a magazine, a stock; ../weapon-parts) takes the next number from 2701 the same
+  way, kind `part`.
 Without --write it only says what it would add.
 
 usage: python3 -I ids.py ModuleKinds | AttachmentStats
@@ -30,6 +33,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 FIRST = 2601
+PART_FIRST = 2701
 HEAD = ('# The fitted modules\' dict ids (ids.py; append-only): 0.69d0 module, our dict id, its kind, our item.\n'
         '# No item is made for an id no gun takes in the built table; the id stays taken: 2652-2655 (the VSSK\'s\n'
         '# barrels, its suppressor in other shapes), 2667, 2669, 2670 (the OTs-14\'s and the SR-3M\'s own foregrips).\n'
@@ -120,11 +124,11 @@ def main():
     items = cfgs.config(live / 'gameplay/db_static_dictionaries')['items_dict']
     by_name = {r['name']: r['dict_id'] for r in items}
     used = set(by_name.values()) | {int(r[1]) for r in rows}
-    fits = {'muzzle': set(), 'grip': set(), 'scope': set()}
+    fits = {'muzzle': set(), 'grip': set(), 'scope': set(), 'part': set()}
     for line in plan.read_text().splitlines():
         words = line.split()
-        if words[:1] == ['fit']:
-            fits[words[1].lower()].add(words[2])
+        if words[:1] == ['fit'] and words[1] != 'SecondSight':
+            fits[words[1].split('(')[0].lower()].add(words[2])
     new = []
     for line in (HERE.parent / 'scope-fits/optics.tsv').read_text().splitlines():
         if not line or line.startswith('#'):
@@ -135,7 +139,9 @@ def main():
                 print(f'{module} ({item}): fits no gun of the plan', file=sys.stderr)
             new.append([module, str(by_name[item]), 'scope', item])
     next_id = FIRST
-    for kind in ('muzzle', 'grip'):
+    for kind in ('muzzle', 'grip', 'part'):
+        if kind == 'part':
+            next_id = PART_FIRST
         for module in sorted(fits[kind] - have):
             while next_id in used:
                 next_id += 1

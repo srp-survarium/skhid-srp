@@ -347,6 +347,30 @@ pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionar
     Retirement { made, looks }
 }
 
+/// Gives `account` the parts of each form of its own it holds without them ([`PartSet::own`]: the
+/// PPSh's Drum, bought as a gun before its drum was a part), one of each, so the repairs
+/// (`Account::sync_kits`, which takes an unowned part off its wearers) leave the form as it is.
+/// Run at each load, before the repairs (`GameAccounts::with_repository`); an account owning the
+/// parts gets none, so a second run changes nothing. Returns each part given, its dict id and item.
+///
+/// [`PartSet::own`]: survarium::v026g::dictionary::PartSet::own
+pub fn own_forms_parts(account: &mut Account) -> Vec<(u16, u32)> {
+    let dictionary = Dictionary::shared();
+    let held: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
+    let mut given = Vec::new();
+    for dict_id in held {
+        let Some(set) = dictionary.part_set(dict_id).filter(|set| set.is_own(dict_id)) else {
+            continue;
+        };
+        for (_, part) in set.parts(dict_id) {
+            if !account.inventory.iter().any(|item| item.dict_id == part) {
+                given.push((part, account.add_item(part, FULL_CONDITION)));
+            }
+        }
+    }
+    given
+}
+
 /// Gives `account` the camouflage `look` (its own one, else a new one) and
 /// puts it on each of `hosts` whose camouflage slot is empty: one
 /// camouflage on any number of items, as any cosmetic.
@@ -750,11 +774,14 @@ pub fn attach_upgrade_with(
         .item(upgrade_item_id)
         .ok_or(ItemError::Upgrade("no such cosmetic"))?;
     let upgrade_dict = upgrade.dict_id;
-    if let Some(fit) = Dictionary::shared().body_fit(host.dict_id, upgrade_dict) {
-        if slot != fit.part.slot as u8 {
+    if let Some(fit) = Dictionary::shared().part_fit(host.dict_id, upgrade_dict) {
+        if slot != fit.slot as u8 {
             return Err(ItemError::Upgrade("the part does not fit this slot"));
         }
-        fit_body(account, host_item_id, fit.equipped);
+        if !form_holds(modules, host.dict_id, fit.on, &host.upgrades) {
+            return Err(ItemError::Unfit);
+        }
+        fit_body(account, host_item_id, fit.on);
         return Ok(Attached { host_item_id, upgrade_item_id, slot, value: 0, detach_first: false });
     }
     if !modifications::upgrade_slots_with(modules, host.dict_id, upgrade_dict).contains(&slot) {
@@ -823,6 +850,20 @@ pub fn attach_upgrade_with(
     })
 }
 
+/// Whether the form `form` holds what the gun `now` holds: every cosmetic and module in the slot
+/// it has (the Drum's own paint only with the drum on) and the modules by the gun's rules (the
+/// AKMSU's Zenit B-11 forend takes the place of its optics' mount). A part goes on or off only so;
+/// the lobby shows each case before it is asked (`weapon_modules::lobby_part_excludes`).
+fn form_holds(modules: &Modules, now: u16, form: u16, upgrades: &[Upgrade]) -> bool {
+    let kept = |held: &Upgrade| {
+        u16::try_from(held.a).is_ok_and(|dict| {
+            !modifications::upgrade_slots_with(modules, now, dict).contains(&held.param)
+                || modifications::upgrade_slots_with(modules, form, dict).contains(&held.param)
+        })
+    };
+    upgrades.iter().all(kept) && modules.check(form, fitted_modules(modules, form, upgrades)).is_ok()
+}
+
 /// Update the same inventory item in every kit that wears it. The active
 /// model identifies its fitted parts even after a profile reload.
 fn fit_body(account: &mut Account, host: u32, target: u16) {
@@ -868,9 +909,12 @@ pub fn detach_upgrade(
 ) -> Result<Detached, ItemError> {
     let Some(part) = account.item(upgrade_item_id) else { return Ok(Detached::Gone) };
     if let Some(host) = account.item(host_item_id)
-        && let Some(fit) = Dictionary::shared().body_fit(host.dict_id, part.dict_id)
+        && let Some(fit) = Dictionary::shared().part_fit(host.dict_id, part.dict_id)
     {
-        fit_body(account, host_item_id, fit.bare);
+        if !form_holds(Modules::shared(), host.dict_id, fit.off, &host.upgrades) {
+            return Err(ItemError::Unfit);
+        }
+        fit_body(account, host_item_id, fit.off);
         return Ok(Detached::Off);
     }
     let host_item_id = if host_item_id == 0 {

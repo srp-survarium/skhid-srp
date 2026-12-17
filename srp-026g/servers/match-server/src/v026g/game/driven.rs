@@ -631,8 +631,7 @@ fn shot_reach_in(
     let kit = profile.kits.get(kit)?;
     let (index, _) = (*kit.slots.get(slot)?)?;
     let item = profile.items.get(usize::from(index))?;
-    let dictionary = survarium::v026g::dictionary::Dictionary::shared();
-    crate::v026g::bots::shot_reach::reach_of(&dictionary.item(item.dict_id)?.cfg_name)
+    crate::v026g::bots::shot_reach::reach_of_item(survarium::v026g::dictionary::Dictionary::shared(), item.dict_id)
 }
 
 /// What a bot wears against a zone's hits (F2, `zone_cost.rs`): the armour among the items of its kit `kit` and that

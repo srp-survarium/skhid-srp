@@ -16,7 +16,7 @@
 //! stock       3  slot u8, module u16
 //! carriers    5  the slot it brings u8, span of links
 //! links       3  module u16, the slot it goes in u8
-//! fits        2  module u16
+//! fits        2  module u16 (a fit, or a part the gun may wear)
 //! modules    29  dict u16, role u8, texts: model, alternative model, aimed
 //!                model, spans: attaches, hand (0 or 1)
 //! attaches   23  slot u8, spans: adds, points, alters, closes, text: effect
@@ -46,8 +46,9 @@ pub const MAGIC: [u8; 4] = *b"SRPM";
 /// 2: a gun names its bare body's model. 3: a gun has its own eye, and an
 /// attach's eye may keep that eye's plane (0.69d's `plane_slot`). 4: a
 /// module may be a second sight (role 5, [`Kind::SecondSight`]); a version 3
-/// table is read as one without any.
-pub const VERSION: u16 = 4;
+/// table is read as one without any. 5: a gun's fits may be parts a weapon
+/// item wears (role 6, [`Role::Look`]); an older table has none.
+pub const VERSION: u16 = 5;
 /// The oldest version read.
 pub const OLDEST: u16 = 3;
 /// A gun's own parts that are modules, at most.
@@ -113,9 +114,10 @@ pub enum GunFault {
     /// one for its slot, or the last link does not bring the slot.
     Carrier(SlotId),
     CarrierTwice(SlotId),
-    /// A fit: no such module, or one nobody fits (a carrier, a stock part).
+    /// A fit: no such module, or one nobody fits or wears (a carrier, a
+    /// stock part).
     Fit,
-    /// Two fits of one dict id as one kind.
+    /// Two fits of one dict id as one kind (or as parts worn).
     FitTwice(DictId),
     /// A fit or a stock part keeps the eye in the gun's eye plane
     /// ([`AttachEye::InGunPlane`]) and the gun has no `body_aim` slot.
@@ -353,8 +355,13 @@ impl<'a> Table<'a> {
                 break;
             }
             self.check_module(index).map_err(|fault| Malformed::Module { module: index, fault })?;
-            let second = self.module_at(index).is_some_and(|module| module.role == Role::Fitted(Kind::SecondSight));
-            if second && version < 4 {
+            // the first version with the module's role
+            let since = match self.module_at(index).map(|module| module.role) {
+                Some(Role::Fitted(Kind::SecondSight)) => 4,
+                Some(Role::Look) => 5,
+                _ => OLDEST,
+            };
+            if version < since {
                 return Err(Malformed::Version(version));
             }
         }
@@ -474,7 +481,7 @@ impl<'a> Table<'a> {
             }
         }
         for (nth, bytes) in gun.fits.records().enumerate() {
-            let module = self.fit(bytes).filter(|module| matches!(module.role, Role::Fitted(_))).ok_or(F::Fit)?;
+            let module = self.fit(bytes).filter(|module| matches!(module.role, Role::Fitted(_) | Role::Look)).ok_or(F::Fit)?;
             // One optic may be a gun's scope and its second sight: one fit a dict id and kind.
             let same = |earlier: &Module<'_>| earlier.dict == module.dict && earlier.role == module.role;
             if gun.fits.records().take(nth).filter_map(|bytes| self.fit(bytes)).any(|earlier| same(&earlier)) {
@@ -618,7 +625,8 @@ impl<'t> Gun<'t> {
         Some(links.records().filter_map(move |bytes| table.link(bytes)))
     }
 
-    /// What it may be fitted with: its own fits, or its base gun's.
+    /// What it may be fitted with and the parts it may wear ([`Role::Look`]):
+    /// its own fits, or its base gun's.
     pub fn fits(&self) -> impl Iterator<Item = Module<'t>> + use<'t> {
         let table = self.table;
         let owner = if self.fits_of == self.index { Some(*self) } else { table.gun_at(self.fits_of) };
@@ -628,6 +636,11 @@ impl<'t> Gun<'t> {
     /// The module of that dict id it takes as a `kind`.
     pub fn fit(&self, dict: DictId, kind: Kind) -> Option<Module<'t>> {
         self.fits().find(|module| module.dict == dict && module.role == Role::Fitted(kind))
+    }
+
+    /// The part of that dict id it may wear.
+    pub fn part(&self, dict: DictId) -> Option<Module<'t>> {
+        self.fits().find(|module| module.dict == dict && module.role == Role::Look)
     }
 }
 

@@ -11,7 +11,8 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
   camoed where they should"; 2026-12-01: "not all parts are applied"). Bare stay only
   - what a fit replaces: the gun's own muzzle device, detachable suppressor, detachable sights and
     barrel nut, and the Glock 17's barrel, as a fitted module is drawn plain (below). The gun's own
-    handguard is painted, though a fit replaces it. The 9A-91's and the VSK-94's suppressor is
+    handguard, pistol grip, magazine and stock are painted, though a fit or a part it wears replaces
+    them (weapon-parts.md): they are the gun's own look. The 9A-91's and the VSK-94's suppressor is
     painted too: it is drawn with the texels of the receiver's cover, and one mask cannot paint the
     one and leave the other;
   - cartridges, in a magazine, a belt or loose.

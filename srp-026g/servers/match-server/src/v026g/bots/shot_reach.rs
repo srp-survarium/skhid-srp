@@ -65,6 +65,13 @@ pub(crate) fn reach_of(cfg_name: &str) -> Option<f32> {
         .map(|i| rows[i].1)
 }
 
+/// The reach of the weapon item `dict_id`: its config's row, else (a form of a part set, whose
+/// config's sounds are its gun's) its gun's (`Dictionary::base_of`).
+pub(crate) fn reach_of_item(dictionary: &survarium::v026g::dictionary::Dictionary, dict_id: u16) -> Option<f32> {
+    let item = dictionary.item(dict_id)?;
+    reach_of(&item.cfg_name).or_else(|| reach_of(&dictionary.item(dictionary.base_of(dict_id))?.cfg_name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,7 +153,7 @@ mod tests {
         let dictionary = survarium::v026g::dictionary::Dictionary::shared();
         let silent: Vec<String> = survarium::v026g::weapons::all()
             .iter()
-            .filter(|w| dictionary.item(w.dict_id).is_none_or(|item| reach_of(&item.cfg_name).is_none()))
+            .filter(|w| reach_of_item(dictionary, w.dict_id).is_none())
             .map(|w| w.name.to_owned())
             .collect();
         assert!(silent.is_empty(), "no row in shot_reach.tsv for {silent:?}");

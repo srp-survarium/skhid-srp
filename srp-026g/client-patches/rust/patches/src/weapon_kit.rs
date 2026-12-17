@@ -31,6 +31,8 @@
 
 use weapon_kit::{Kit, KitSlot, Logical, Slot};
 
+use crate::part_sets::Sets;
+
 use crate::vostok::{AttachedPairs, Context, CookQuery, Flow, FlashUpgrade, NoExit, PreviewApply, PreviewChange};
 
 /// translate_query after it copied its query (0x2F1776).
@@ -110,47 +112,38 @@ pub fn on_preview_apply(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Preview equivalents of the movie's slots. Only the server decides
-/// ownership and accepts a change. Both directions use the same edge.
-struct Fit {
-    part: u32,
-    slot: u8,
-    bare: u16,
-    fitted: u16,
-}
-
-// The index is the movie's moduleFit mask. The RPD shares the bipod
-// slot and has its own part. A preview is always a single-bit change.
-const AK_MODELS: [u16; 16] = [
-    2296, 2297, 2298, 2299, 2301, 2302, 2303, 2304,
-    2305, 2306, 2307, 2308, 2309, 2310, 2311, 2312,
-];
-const AK_PARTS: [(u32, u8); 4] = [(2682, 7), (2683, 8), (2685, 9), (2686, 10)];
-
-fn fits(current: u16) -> impl Iterator<Item = Fit> {
-    let ak = AK_MODELS.iter().position(|&id| id == current);
-    let rpd = matches!(current, 77 | 2300).then_some(Fit { part: 2684, slot: 9, bare: 77, fitted: 2300 });
-    rpd.into_iter().chain(ak.into_iter().flat_map(|mask| {
-        AK_PARTS.into_iter().enumerate().map(move |(axis, (part, slot))| {
-            let bit = 1 << axis;
-            Fit { part, slot, bare: AK_MODELS[mask & !bit], fitted: AK_MODELS[mask | bit] }
-        })
-    }))
-}
-
-/// Clicking an already predicted change again on confirmation is idempotent.
+/// A part of a set going on or off: the form it makes, as srp's attach and
+/// detach make it (`items_rules::attach_upgrade_in`): on in its own slot,
+/// off when the form holds it (else the same form). None for any other
+/// change. Clicking an already predicted change again on confirmation is
+/// idempotent. Only the server decides ownership and accepts a change.
 pub(crate) fn model_after(current: u16, change: PreviewChange) -> Option<u16> {
-    fits(current).find_map(|fit| match change {
-        PreviewChange::Put { dict, slot, .. } if dict == fit.part && slot == fit.slot => Some(fit.fitted),
-        PreviewChange::TakeOff { dict, .. } if dict == fit.part => Some(fit.bare),
+    crate::vostok::part_sets::with(|sets| after(sets, current, change))
+}
+
+fn after(sets: &Sets, current: u16, change: PreviewChange) -> Option<u16> {
+    sets.fits(current).find_map(|fit| match change {
+        PreviewChange::Put { dict, slot, .. } if dict == u32::from(fit.part) && slot == fit.slot => Some(fit.on),
+        PreviewChange::TakeOff { dict, .. } if dict == u32::from(fit.part) => Some(fit.off),
         _ => None,
     })
 }
 
-/// The models one click away, even if the shop's filter hides the part.
+/// The forms one click away, even if the shop's filter hides the part: at
+/// most [`ALTERNATES`] (the lobby dress keeps a bit a change).
 pub(crate) fn alternate_models(current: u16) -> impl Iterator<Item = u16> {
-    fits(current).map(move |fit| if current == fit.bare { fit.fitted } else { fit.bare })
+    let mut out = [None; ALTERNATES];
+    crate::vostok::part_sets::with(|sets| {
+        for (place, form) in out.iter_mut().zip(sets.neighbours(current)) {
+            *place = Some(form);
+        }
+    });
+    out.into_iter().flatten()
 }
+
+/// The alternates a form has at most: every part of its set's slots and
+/// none (more than any set the dictionary gives).
+pub(crate) const ALTERNATES: usize = 32;
 
 fn apply(logical: &mut Logical, changes: impl Iterator<Item = PreviewChange>) {
     for change in changes {
@@ -172,19 +165,28 @@ mod tests {
 
     const MAGIC: u64 = 0xA7 << 56;
 
+    /// The AK-74's set (its four parts of one choice each) and the RPD's bipod: each change of a
+    /// part is a single slot's, repeated on confirmation alike.
     #[test]
     fn preview_models_preserve_the_other_slot_and_repeat_on_confirmation() {
+        let sets = crate::part_sets::stk2_and_rpd();
         let put = |dict, slot| PreviewChange::Put { dict, slot, upgrade: 8 };
         let off = |dict| PreviewChange::TakeOff { dict, upgrade: 8 };
-        let models = AK_MODELS.into_iter().chain([77, 2300]);
-        for Fit { bare: start, fitted: end, part, slot } in models.flat_map(fits) {
-            for id in [start, end] {
-                assert_eq!(model_after(id, put(part, slot)), Some(end));
-                assert_eq!(model_after(id, off(part)), Some(start));
-                assert_eq!(model_after(id, put(part, 3)), None);
+        let forms = (2296..=2299).chain(2301..=2312).chain([77, 2300]);
+        for form in forms {
+            for fit in sets.fits(form).collect::<std::vec::Vec<_>>() {
+                let part = u32::from(fit.part);
+                for id in [fit.off, fit.on] {
+                    assert_eq!(after(&sets, id, put(part, fit.slot)), Some(fit.on));
+                    assert_eq!(after(&sets, id, off(part)), Some(fit.off));
+                    assert_eq!(after(&sets, id, put(part, 3)), None);
+                }
+                assert_eq!(after(&sets, 3, put(part, fit.slot)), None);
             }
-            assert_eq!(model_after(3, put(part, slot)), None);
         }
+        assert_eq!(after(&sets, 2296, put(2686, 10)), Some(2305));
+        assert_eq!(after(&sets, 2312, off(2682)), Some(2311));
+        assert_eq!(after(&sets, 77, put(2684, 9)), Some(2300));
     }
 
     fn record(id: u32, dict: u32, value: u64, slot: u8) -> Record {

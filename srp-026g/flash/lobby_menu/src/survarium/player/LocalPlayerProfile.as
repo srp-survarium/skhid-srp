@@ -31,6 +31,7 @@ package survarium.player
    import survarium.controls.Transient;
    import survarium.controls.PlayerProfileBase;
    import survarium.controls.PlayerInfo;
+   import survarium.upgrade.UpgradeWindow;
    import survarium.data.ItemData;
    import survarium.data.Guesses;
    import survarium.item.RerollPreview;
@@ -470,6 +471,13 @@ package survarium.player
       // The kits locked (as the paper doll and the ammo button): no preset
       // chosen.
       private var _presetsLocked:Boolean = false;
+
+      // The kits locked (waiting for a match, in one): no part goes on or off a weapon either
+      // (UpgradeWindow.inTheWay; the server's busy_body_fit).
+      public static function get kitsLocked() : Boolean
+      {
+         return me != null && me._presetsLocked;
+      }
       
       public function LocalPlayerProfile()
       {
@@ -2434,6 +2442,10 @@ package survarium.player
       private function lockPresets(locked:Boolean) : void
       {
          this._presetsLocked = locked;
+         if(UpgradeWindow.instance != null)
+         {
+            UpgradeWindow.instance.keepNeededParts();
+         }
          if(locked)
          {
             this.closePresetList();

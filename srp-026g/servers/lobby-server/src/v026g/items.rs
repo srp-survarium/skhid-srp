@@ -106,7 +106,7 @@ impl Core<'_> {
         }
         let account = who.account.locked();
         let (Some(item), Some(part)) = (account.item(host), account.item(upgrade)) else { return false };
-        Dictionary::shared().body_fit(item.dict_id, part.dict_id).is_some()
+        Dictionary::shared().part_fit(item.dict_id, part.dict_id).is_some()
             && account.kits.iter().any(|kit| kit.slot_of(host).is_some())
     }
 
