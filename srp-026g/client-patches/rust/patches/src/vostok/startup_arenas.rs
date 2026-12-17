@@ -15,6 +15,17 @@ pub(crate) fn region_bounds(ctx: &Context<'_>) -> Option<(u32, u64)> {
     }
 }
 
+/// The resource arenas' floor in bytes, the argument
+/// calculate_desirable_resource_arenas sizes them against.
+pub(crate) fn resource_floor(ctx: &Context<'_>) -> Option<u64> {
+    // SAFETY: this generated site frame is calculate_desirable_resource_arenas'
+    // own, on the main thread at the process's start; its argument words.
+    unsafe {
+        let frame = raw::site::memory_resource_cap::frame(ctx)?;
+        Some(u64::from(read(frame.floor_low())) | u64::from(read(frame.floor_high())) << 32)
+    }
+}
+
 /// Tests only the last block of a 32-bit large-address-aware process. Reserve
 /// without committing pages, then immediately return the reservation to the OS.
 pub(crate) fn can_reserve_top_block() -> bool {
