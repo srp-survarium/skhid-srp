@@ -3726,3 +3726,4 @@ va	name	source	ret_cleanup	result
 0x000e0a60	vostok::threading::mutex::lock	manual	4	void: the CRITICAL_SECTION entered (TryEnterCriticalSection [0A7A978h] times, then EnterCriticalSection; the thread pool told when [0A86734h])
 0x00265f80	survarium::lobby_character::place_decal_markers	manual	8	
 0x00265690	survarium::lobby_character::on_decal_collision_loaded [descriptive]	manual	4	
+0x002f43a0	survarium::players_checker::update	manual	8	none; +20h (a byte) the count of the objects inside it (its list +8..+0Ch, after collision_geometry_subscriber's update 0x3078D0) whose player's team ([obj+0Ch] vfn +8, then +6B8h, +45ECh) is the checker's (+24h): a respawn point's allies or enemies inside its ally_zones or enemy_zones geometries

@@ -1494,7 +1494,10 @@ survarium::respawn_select_frame	due	0xC	ptr<survarium::player_vector>	that team'
 survarium::respawn_select_frame	living	0x10	ptr<survarium::player_vector>	the living players (ebp+10h, given to 0x2F4800)
 survarium::respawn_select_frame	time	0x18	u32	the tick's time, ms (ebp+18h)
 survarium::respawn_select_frame	chosen	0x1C	ptr<survarium::respawn_point_vector>	the chosen points, one for each due player in order (ebp+1Ch; the tick spawns the first that many)
-survarium::respawn_point_vector	begin	0x0	u32	a vector of point pointers: its first (filled by push_back 0x3174C0)
+survarium::respawn_point_vector	begin	0x0	ptr<survarium::respawn_point_slot>	a vector of point pointers: its first (filled by push_back 0x3174C0)
+survarium::respawn_point_vector	end	0x4	ptr<survarium::respawn_point_slot>	its end (push_back 0x3174C0 writes the point there and moves it on by 4)
+survarium::respawn_point_slot	point	0x0	ptr<survarium::respawn_point_core>	a point of the vector
+survarium::respawn_point_slot	size	0x4	size	a pointer
 survarium::game_world_ui	viewed_place	0x24	u8	the hud state's first byte (the state is +24h..+2D8h, hashed by update_ui 0x23B2D2): the place of the network client's player (+4), 0FFh none; game_world::tick writes it each frame (0x1F7F82) before the rules fill the state (game_world_core::fill_match_hud_state 0x2D36B0)
 survarium::game_world_ui	seconds_left	0x28	u32	the hud state's +4: the match's whole seconds left while the time rule is in process, 0 once its time is over (timelimit_rule::fill_match_hud_state 0x267B4F, 0x267BA3)
 survarium::game_world_ui	pregame	0x15C	u8	the hud state's +138h: 1 while the time rule waits or counts down, 0 in process (timelimit_rule::fill_match_hud_state 0x267C6A, 0x267B91; update_ui's pregame test 0x23B307)

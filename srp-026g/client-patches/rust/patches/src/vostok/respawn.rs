@@ -13,6 +13,11 @@
 //! The maps a free-for-all is played on have no resupply zones (content
 //! edit no-ammo-crates-1): the zones' own code is the game's.
 //!
+//! Teams 0 and 1 keep the game's selection; patch 413 (spawn_clearance)
+//! reads two of its steps: a point's test before the game's clear test
+//! (`respawn.point_test`, [`PointTest`]) and the take of a shuffled
+//! candidate (`respawn.point_take`, [`PointTake`]).
+//!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
 use super::context::{Context, Reg};
@@ -173,23 +178,7 @@ impl<'t> RespawnSelect<'t> {
     /// clear test measures from (0x2F483A: the transform his collision
     /// object gives, 0x1F17C0, its +30h).
     pub fn living(&self) -> impl Iterator<Item = [f32; 3]> + '_ {
-        // SAFETY: the frame's living vector, its begin..end players alive for
-        // the hook (the tick holds a reference on each).
-        let (first, count) = unsafe {
-            match self.frame.living() {
-                Some(living) => match (living.begin(), living.end()) {
-                    (Some(first), Some(end)) => (Some(first), end.index_from(first).unwrap_or(0)),
-                    _ => (None, 0),
-                },
-                None => (None, 0),
-            }
-        };
-        first.into_iter().flat_map(move |first| {
-            (0..count).filter_map(move |i| {
-                // SAFETY: i is under the vector's count; the player is alive.
-                unsafe { Some(floats::<3>(first.at(i).player()?.feet())) }
-            })
-        })
+        standing(self.frame, self._thread)
     }
 
     /// The places in the match now: the bits of the world core the tick
@@ -241,6 +230,114 @@ impl<'t> RespawnSelect<'t> {
         // SAFETY: the frame's chosen vector, alive for the hook; push_back
         // copies the pointer from our local.
         unsafe { raw::engine_respawn_points_push(self.frame.chosen(), &mut chosen) }
+    }
+}
+
+/// Where each player of a select's living vector stands, in the vector's
+/// order: the translation of his simulated transform (+43Ch), which the
+/// game's own clear test measures from (0x2F483A: the transform his
+/// collision object gives, 0x1F17C0, its +30h). The vector is every place's
+/// player in the world (+33Fh) but the ones due at this tick, the dead in
+/// the world too (the tick 0x3168D9).
+fn standing<'t>(frame: raw::RespawnSelectFrame, _thread: &'t Thread) -> impl Iterator<Item = [f32; 3]> + 't {
+    // SAFETY: the frame's living vector, its begin..end players alive for
+    // the hook (the tick holds a reference on each).
+    let (first, count) = unsafe {
+        match frame.living() {
+            Some(living) => match (living.begin(), living.end()) {
+                (Some(first), Some(end)) => (Some(first), end.index_from(first).unwrap_or(0)),
+                _ => (None, 0),
+            },
+            None => (None, 0),
+        }
+    };
+    first.into_iter().flat_map(move |first| {
+        (0..count).filter_map(move |i| {
+            // SAFETY: i is under the vector's count; the player is alive.
+            unsafe { Some(floats::<3>(first.at(i).player()?.feet())) }
+        })
+    })
+}
+
+/// A point's position.
+fn position_of(point: raw::RespawnPointCore, _thread: &Thread) -> [f32; 3] {
+    // SAFETY: a point of the rule's groups, alive with the rule.
+    unsafe { floats::<3>(point.position()) }
+}
+
+/// At `respawn.point_test` (select_respawn_points of team 0 or 1, a point
+/// its zone checkers did not refuse, before the game's clear test 0x2F4800):
+/// the point and where the tick's living players stand.
+pub struct PointTest<'t> {
+    point: raw::RespawnPointCore,
+    frame: raw::RespawnSelectFrame,
+    thread: &'t Thread,
+}
+
+impl<'t> PointTest<'t> {
+    pub fn at(ctx: &'t Context<'_>) -> Option<PointTest<'t>> {
+        use raw::site::respawn_point_test as site;
+        // SAFETY: the context is this site's: ESI the point of the group the
+        // select walks, EBP the frame of its select_respawn_points, alive
+        // while it runs on the game's thread.
+        let (point, frame) = unsafe { (site::point(ctx)?, site::frame(ctx)?) };
+        Some(PointTest { point, frame, thread: ctx.thread() })
+    }
+
+    pub fn position(&self) -> [f32; 3] {
+        position_of(self.point, self.thread)
+    }
+
+    /// Where each body the game's clear test measures stands.
+    pub fn bodies(&self) -> impl Iterator<Item = [f32; 3]> + 't {
+        standing(self.frame, self.thread)
+    }
+}
+
+/// At `respawn.point_take` (select_respawn_points of team 0 or 1, about to
+/// push its next candidate onto the chosen vector): the candidate and the
+/// points chosen before it at this select.
+pub struct PointTake<'t> {
+    point: raw::RespawnPointCore,
+    frame: raw::RespawnSelectFrame,
+    thread: &'t Thread,
+}
+
+impl<'t> PointTake<'t> {
+    pub fn at(ctx: &'t Context<'_>) -> Option<PointTake<'t>> {
+        use raw::site::respawn_point_take as site;
+        // SAFETY: the context is this site's: EAX the candidate (a point of
+        // the group), EBP the frame of its select_respawn_points, alive while
+        // it runs on the game's thread.
+        let (point, frame) = unsafe { (site::point(ctx)?, site::frame(ctx)?) };
+        Some(PointTake { point, frame, thread: ctx.thread() })
+    }
+
+    pub fn position(&self) -> [f32; 3] {
+        position_of(self.point, self.thread)
+    }
+
+    /// The positions of the points already on the chosen vector.
+    pub fn chosen(&self) -> impl Iterator<Item = [f32; 3]> + 't {
+        let thread = self.thread;
+        // SAFETY: the frame's chosen vector, its begin..end the points
+        // push_back put there at this select, alive with the rule.
+        let (first, count) = unsafe {
+            match self.frame.chosen() {
+                Some(chosen) => match (chosen.begin(), chosen.end()) {
+                    (Some(first), Some(end)) => (Some(first), end.index_from(first).unwrap_or(0)),
+                    _ => (None, 0),
+                },
+                None => (None, 0),
+            }
+        };
+        first.into_iter().flat_map(move |first| {
+            (0..count).filter_map(move |i| {
+                // SAFETY: i is under the vector's count; the slot holds a point of the group.
+                let point = unsafe { first.at(i).point()? };
+                Some(position_of(point, thread))
+            })
+        })
     }
 }
 

@@ -1,0 +1,16 @@
+# Patch 413: a respawn point with a body on it, or a point given at the same select within a body's
+# reach of it, is not given (spawn_clearance.rs; docs/notes/rules_and_score.md, "The respawn").
+name = "spawn_clearance"
+patch = 413
+
+# select_respawn_points of teams 0 and 1: a point with a body of the living vector within reach is
+# refused as the game's clear test refuses one
+[[hook]]
+site = "respawn.point_test"
+handler = "on_test"
+
+# its take of the shuffled candidates: one within reach of a point taken before at this select is
+# left, and the due player it was for waits for the next tick, as when no point is free
+[[hook]]
+site = "respawn.point_take"
+handler = "on_take"

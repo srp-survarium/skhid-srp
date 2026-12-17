@@ -262,6 +262,8 @@ pub mod quiet_log;
 
 pub mod replay_file;
 pub mod free_for_all;
+// patch 413: a respawn point is not given with a body on it
+pub mod spawn_clearance;
 // patches 142, 171 and 270: the start line of srp's modes
 pub mod mode_welcome;
 pub mod freeze_tag;
