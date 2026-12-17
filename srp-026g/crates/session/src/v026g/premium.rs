@@ -6,7 +6,7 @@
 //!   premium", "no premium state anywhere should exist", "essentially we
 //!   should just increase numbers premium does"): what it paid, half again
 //!   of a match's rows, every account is paid, by the rates
-//!   (`pay::MONEY_RATES`, `pay::DEFAULT_EXPERIENCE_RATE`,
+//!   (`pay::DEFAULT_MONEY_RATE`, `pay::DEFAULT_EXPERIENCE_RATE`,
 //!   `pay::DEFAULT_REPUTATION_RATE`); nothing sells, gives or shows premium
 //!   time (`docs/notes/premium.md`).
 //! - **The shop offers no bundle** (the owner, 2026-12-04: "we need to also
@@ -52,8 +52,8 @@ pub struct Settings {
     /// `SRP_RENAME_COST`: silver for a nickname change (0x8D's fourth
     /// price). Default: [`DEFAULT_RENAME_COST`].
     pub rename_cost: u32,
-    /// `SRP_AMMO_USE=off`: a match takes no ammo off the account
-    /// ([`super::autobuy`]).
+    /// `SRP_AMMO_USE=off`: a match takes no supplies off the account (its
+    /// name is of before rounds, which no match takes: [`super::autobuy`]).
     pub ammo_use: bool,
 }
 
@@ -174,10 +174,6 @@ pub fn buy_item(
 mod tests {
     use super::*;
 
-    fn dict(name: &str) -> u16 {
-        Dictionary::shared().item_named(name).unwrap().dict_id
-    }
-
     fn rich(silver: u32) -> Account {
         let mut account = Account::new("Alice");
         account.generic_money = silver;
@@ -219,9 +215,8 @@ mod tests {
         assert_eq!(bad, Settings::default());
     }
 
-    /// A premium item still in the game is bought on its own for its
-    /// silver; a copy no longer in the game is sold neither way (every
-    /// golden weapon since 2026-12-06).
+    /// A premium item is bought on its own for its silver; an id no longer in
+    /// the game (`retired_items`) is sold neither way.
     #[test]
     fn a_premium_item_is_bought_on_its_own_and_a_retired_one_is_not() {
         let mut account = rich(300_000);
@@ -231,13 +226,10 @@ mod tests {
         assert_eq!(account.generic_money, 300_000 - offer.cost);
         assert_eq!(account.item(bought[0].item_id).unwrap().dict_id, offer.dict_id);
         let before = account.clone();
-        for name in ["vss_premium", "scav_torso_4_premium", "kiparis_premium", "sr3m_premium"] {
-            assert!(!sells(dict(name)), "{name}");
-            assert_eq!(
-                buy_item(&mut account, dict(name), 1, INVENTORY_SLOT, kit, 0),
-                Err(ActionError::NotSold),
-                "{name}"
-            );
+        // vss_premium, scav_torso_4_premium, kiparis_premium, sr3m_premium.
+        for copy in [335, 345, 332, 336] {
+            assert!(!sells(copy), "{copy}");
+            assert!(buy_item(&mut account, copy, 1, INVENTORY_SLOT, kit, 0).is_err(), "{copy}");
         }
         assert_eq!(account, before);
     }

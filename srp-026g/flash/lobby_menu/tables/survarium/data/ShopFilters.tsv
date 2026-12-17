@@ -17,11 +17,6 @@ WEAPONS	10	avtomat	filter_assault_rifle	ASSAULT_RIFLES
 WEAPONS	11	pulemet	filter_machine_gun	MACHINE_GUNS
 WEAPONS	12	drobovik	filter_shotgun	SHOTGUNS
 WEAPONS	13	snaiperka	filter_sniper_rifle	SNIPER_RIFLES
-AMMO	8	ammo_1	filter_ammo_pistol	PISTOL_AMMO
-AMMO	10	ammo_3	filter_ammo_assault_rifle	ASSAULT_RIFLE_AMMO
-AMMO	11	ammo_4	filter_ammo_machine_gun	MACHINE_GUN_AMMO
-AMMO	12	ammo_5	filter_ammo_shotgun	SHOTGUN_AMMO
-AMMO	13	ammo_6	filter_ammo_sniper_rifle	SNIPER_RIFLE_AMMO
 ITEMS	14	medkit	filter_medkit	MEDKITS
 ITEMS	15	traps	filter_mine	BOOBY_TRAPS
 ITEMS	16	grenade	filter_grenade	GRENADES
@@ -31,3 +26,4 @@ UPGRADES	20	vouchers	filter_vouchers	VOUCHERS
 UPGRADES	21	scope	filter_scope	SCOPES
 UPGRADES	22	muzzle	st_srp_muzzle_slot	MUZZLE_DEVICES
 UPGRADES	23	grip	st_srp_grip_slot	GRIPS
+UPGRADES	24	other_parts	st_other	OTHER_ATTACHMENTS

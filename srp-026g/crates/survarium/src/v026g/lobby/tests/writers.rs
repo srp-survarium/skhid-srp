@@ -766,12 +766,21 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
             map_id: MapId::new(61),
             level: 1,
             mode: 2,
+            weather: 1,
+            free: 4,
+        },
+        PvbMap {
+            map_id: MapId::new(220),
+            level: 1,
+            mode: 6,
+            weather: 3,
             free: 4,
         },
         PvbMap {
             map_id: MapId::new(138),
             level: 8,
             mode: 4,
+            weather: 1,
             free: 0,
         },
     ];
@@ -788,6 +797,21 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
             ("138;8;4;0".into(), 2_050_000_002, 0, 0),
         ]
     );
+    let full = read(&mut client, pvb_status(&status, &maps, 100).unwrap());
+    assert_eq!(full.len(), 4);
+    assert_eq!(full[2].0, "220;1;6;4;3");
+    // The full bot menu crosses the old page boundary. An old menu must
+    // never label a Faction Wars entry as an ordinary Batteries match.
+    let wars = PvbMap { map_id: MapId::new(720), mode: 21, ..maps[0] };
+    let mut expanded = vec![maps[0]; 99];
+    expanded.insert(0, wars);
+    expanded.push(wars);
+    let legacy = read(&mut client, pvb_status(&status, &expanded, 100).unwrap());
+    assert_eq!(legacy.len(), 100);
+    assert!(legacy.iter().skip(1).all(|row| row.0 == "61;1;2;4"));
+    let latest = read(&mut client, pvb_status(&status, &expanded, u8::MAX).unwrap());
+    assert_eq!(latest.len(), expanded.len() + 1);
+    assert_eq!(latest.last().unwrap().0, "720;1;21;4");
     // As many rows as asked for, the header always.
     assert_eq!(
         read(&mut client, pvb_status(&status, &maps, 2).unwrap()).len(),
@@ -797,6 +821,13 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         read(&mut client, pvb_status(&status, &maps, 0).unwrap()).len(),
         1
     );
+    // The bot menu can request more rows than a regular ranking page.
+    let choices = [maps[0]; PVB_MAP_ROWS];
+    for count in [100, u8::MAX] {
+        let rows = read(&mut client, pvb_status(&status, &choices, count).unwrap());
+        assert_eq!(rows.len(), usize::from(count));
+        assert_eq!(rows.last().unwrap().1, PVB_STATUS_START + u32::from(count) - 1);
+    }
     assert!(pvb_status(&status, &[maps[0]; PVB_MAP_ROWS + 1], 32).is_err());
     let wide = PvbStatus {
         numbers: widest,
@@ -1723,7 +1754,7 @@ fn the_account_says_autobuy_is_on() {
 fn a_shop_record_is_laid_out_as_the_client_reads_it() {
     // A bundle as srp offered them until 2026-12-04 (the shop offers none
     // now, `shop_offers`): the AK-74N's (9), kind 1, 1500 gold in silver
-    // (money type 0), two items: the rifle (dict 338, 1) and its ammo
+    // (money type 0), two items: the rifle (dict 306, 1) and its ammo
     // (dict 7, 2000), each an item of the inventory (0 at +0x20 of the
     // item).
     let item = |dict_id: u32, amount: u32| ShopRecordItem {
@@ -1737,7 +1768,7 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
             ui_key: 8,
             kind: 1,
             value: 200_000,
-            items: vec![item(352, 1), item(354, 1), item(333, 1), item(7, 2_000)],
+            items: vec![item(351, 1), item(353, 1), item(55, 1), item(7, 2_000)],
             money_type: 0,
         },
         ShopRecord {
@@ -1745,7 +1776,7 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
             ui_key: 9,
             kind: 1,
             value: 150_000,
-            items: vec![item(338, 1), item(7, 2_000)],
+            items: vec![item(306, 1), item(7, 2_000)],
             money_type: 0,
         },
     ];
@@ -1776,7 +1807,7 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
             u32_at(1, 0x18 + 0x0C),
             u32_at(1, 0x18 + 0x20)
         ],
-        [338, 1, 0]
+        [306, 1, 0]
     );
     assert_eq!(
         [

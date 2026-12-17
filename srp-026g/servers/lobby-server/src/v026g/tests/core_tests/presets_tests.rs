@@ -145,7 +145,8 @@ fn the_title_lists_the_presets_and_chooses_the_active_one() {
     let (lists, _) = asked(&mut world, alice, PRESETS_FIRST);
     assert_eq!(lists[0][..3], ["P2;L;0;0;2;0;-1", "1;1;0;1", "2;1;5;1"]);
     let ammo = world.account(alice).kits[0].slots[9].unwrap().item_id;
-    assert_eq!(uses(&lists[0]), [(pistol, 3), (rounds, 3), (ammo, 2)]);
+    // By item id: the 5.45 round's (dict 7) before the pistol's (dict 50).
+    assert_eq!(uses(&lists[0]), [(pistol, 3), (ammo, 2), (rounds, 3)]);
 
     // Back to 1, then 2: each its own kits, nothing bought, sold or made.
     assert_eq!(choose(&mut world, alice, 1)[0], "P2;L;1;1;1;0;-1");
@@ -282,20 +283,20 @@ fn a_room_allowing_more_than_the_kits_offers_a_higher_preset() {
         &mut world,
         alice,
         RoomSpec {
-            max_level: 7,
+            max_level: 10,
             ..spec(8)
         },
         None,
     );
     let open = create(&mut world, frank, spec(8), None);
-    // Carol made preset 3 of level 5, and plays preset 1, her starter.
+    // Carol made preset 3 of level 2, and plays preset 1, her starter.
     copied_into(&mut world, carol, 3);
-    with_gear(&mut world, carol, 5);
+    with_gear(&mut world, carol, 9);
     choose(&mut world, carol, 1);
     assert_eq!(gear(&world, carol), 0);
     assert_eq!(
         rows(&mut world, carol, ROOM_OFFER_BASE + key, 1),
-        [format!("S1;O;{key};1;3;5;0;7;0")]
+        [format!("S1;O;{key};1;3;9;0;10;0")]
     );
     // A room of any max level offers nothing.
     assert_eq!(
@@ -399,13 +400,13 @@ fn play_offers_a_preset_for_the_room_it_would_take() {
         },
         None,
     );
-    // Erin: preset 2 of level 5; she plays preset 1, her starter.
+    // Erin: preset 2 of level 2; she plays preset 1, her starter.
     copied_into(&mut world, erin, 2);
-    with_gear(&mut world, erin, 5);
+    with_gear(&mut world, erin, 9);
     choose(&mut world, erin, 1);
     assert_eq!(
         rows(&mut world, erin, ROOM_OFFER_BASE, 1),
-        [format!("S1;O;{key};1;2;5;0;10;0")]
+        [format!("S1;O;{key};1;2;9;0;10;0")]
     );
     // "Switch and enter": preset 2 active, then Play, which takes that room.
     let (lists, _) = asked(&mut world, erin, ROOM_PRESET_BASE + 100_000);
@@ -414,11 +415,11 @@ fn play_offers_a_preset_for_the_room_it_would_take() {
         lists[1][0].starts_with(&format!("S1;R;{key};")),
         "{lists:?}"
     );
-    assert_eq!(gear(&world, erin), 5);
+    assert_eq!(gear(&world, erin), 9);
     // In a room: Play offers nothing.
     assert_eq!(
         rows(&mut world, erin, ROOM_OFFER_BASE, 1),
-        ["S1;O;0;0;0;0;5;0;0"]
+        ["S1;O;0;0;0;0;9;0;0"]
     );
 }
 
@@ -630,7 +631,7 @@ fn play_offers_a_populated_lower_room_instead_of_an_empty_one() {
     two_presets(&mut world, pat, 15, 5);
     assert_eq!(
         rows(&mut world, pat, ROOM_OFFER_BASE, 1),
-        [format!("S1;O;{low};2;2;5;15;5;2;1")]
+        [format!("S1;O;{low};2;2;5;15;6;2;1")]
     );
     assert_eq!(gear(&world, pat), 15);
     rows(&mut world, pat, ROOM_PLAY, 1);
@@ -651,7 +652,7 @@ fn no_saved_preset_still_explains_the_busy_rooms_gear_limit() {
     with_gear(&mut world, pat, 15);
     assert_eq!(
         rows(&mut world, pat, ROOM_OFFER_BASE, 1),
-        [format!("S1;O;{low};4;0;0;15;5;3;16")]
+        [format!("S1;O;{low};4;0;0;15;6;3;16")]
     );
     rows(&mut world, pat, ROOM_PLAY, 1);
     assert_eq!(gear(&world, pat), 15);
@@ -660,7 +661,7 @@ fn no_saved_preset_still_explains_the_busy_rooms_gear_limit() {
 
 #[test]
 fn full_alternate_room_offers_a_queue_in_both_directions() {
-    for (cap, active, saved, kind) in [(15, 5, 14, 1), (5, 15, 5, 2)] {
+    for (cap, active, saved, kind) in [(15, 5, 14, 1), (6, 15, 5, 2)] {
         let mut world = mixed_world();
         let full = full_room(&mut world, "Full", cap);
         let pat = world.connect("Pat");

@@ -50,6 +50,7 @@ mod cosmetics;
 mod damage;
 mod encoding;
 mod equipment;
+mod faction_wars;
 mod formulas;
 mod game_log;
 mod history;
@@ -1012,6 +1013,7 @@ impl Web {
                 | wiki::SIMULATORS
                 | wiki::MODIFIERS
                 | wiki::EQUIPMENT
+                | faction_wars::PATH
                 | supplies::PATH
                 | cosmetics::CAMOUFLAGES
                 | cosmetics::DECALS
@@ -1341,6 +1343,7 @@ impl Web {
                 | wiki::SIMULATORS
                 | wiki::MODIFIERS
                 | wiki::EQUIPMENT
+                | faction_wars::PATH
                 | supplies::PATH
                 | cosmetics::CAMOUFLAGES
                 | cosmetics::DECALS
@@ -2704,7 +2707,7 @@ fn admin_extras_026g(
              <button>{}</button></div>",
             ACCOUNT_FIELD,
             lang.t("Item: its id in the 0.26g dictionary, or its exact name"),
-            lang.t("Count (rounds for ammo; up to 8 of anything else)"),
+            lang.t("Count (units of a stack; up to 8 of anything else)"),
             lang.t("Give"),
         )
     } else {

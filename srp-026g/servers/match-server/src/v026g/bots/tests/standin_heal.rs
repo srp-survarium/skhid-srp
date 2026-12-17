@@ -18,8 +18,8 @@
 //!   pain over the same course ([`MEDKIT_PAIN_TOTAL`]); the bandages of revision 32
 //!   (`origin/main:srp-026g/scripts/content-edit/bandages-1.json`) 1 s then
 //!   1 s, 1.0 on hands and legs, 0.35 on the body, 0.14 on the head, 0.35 on
-//!   the pain; the antitoxin 1 s then 15 s (`scripts/content-edit/medicines.tsv`;
-//!   10 s before revision 69), 0.5 in all on the infection (1/30 a second), and a toxic hit on the infection pool is halved while it is
+//!   the pain. The antitoxin takes 1 s, then restores 2/3 of the infection pool
+//!   over 20 s (1/30 a second). A toxic hit on the infection pool is halved while it is
 //!   active (PROVEN: `reduce_damage` 0x33DB30 with `drugs/antitoxin.options`
 //!   infection, `toxic`, 0.5; s4-effects `notes-effects.md`);
 //! - a use is not cancelled by its player; a death ends it, and since
@@ -232,7 +232,7 @@ pub(crate) struct Model {
     toxic: f32,
 }
 
-pub(crate) const MODELS: [Model; 4] = [
+pub(crate) const MODELS: [Model; Drug::ALL.len()] = [
     Model {
         drug: Drug::Medkit,
         delay_s: 2.0,
@@ -263,8 +263,8 @@ pub(crate) const MODELS: [Model; 4] = [
     Model {
         drug: Drug::Antitoxin,
         delay_s: 1.0,
-        active_s: 15.0,
-        totals: &[(Group::Infection, 0.5)],
+        active_s: 20.0,
+        totals: &[(Group::Infection, 2.0 / 3.0)],
         since_rev40: &[],
         toxic: 0.5,
     },
@@ -280,6 +280,25 @@ pub(crate) const MODELS: [Model; 4] = [
             (Group::Hands, 1.0),
             (Group::Legs, 1.0),
             (Group::Pain, 0.5),
+        ],
+        since_rev40: &[],
+        toxic: 1.0,
+    },
+    Model {
+        drug: Drug::BlackMarket,
+        delay_s: 2.0,
+        active_s: 1.0,
+        totals: &[(Group::Body, 1.0), (Group::Head, 1.0), (Group::Pain, 1.0)],
+        since_rev40: &[],
+        toxic: 1.0,
+    },
+    Model {
+        drug: Drug::Science,
+        delay_s: 2.0,
+        active_s: 3.0,
+        totals: &[
+            (Group::Body, 1.0), (Group::Head, 1.0), (Group::Hands, 1.0),
+            (Group::Legs, 1.0), (Group::Pain, 0.5), (Group::Infection, 1.0),
         ],
         since_rev40: &[],
         toxic: 1.0,
@@ -526,7 +545,7 @@ impl Heal {
     pub(crate) fn medkits(&self) -> (u16, u16) {
         self.kits[self.kit]
             .iter()
-            .filter(|slot| matches!(slot.drug, Drug::Medkit | Drug::Military))
+            .filter(|slot| slot.drug.is_medkit())
             .fold((0, 0), |(hand, store), slot| {
                 (hand + slot.hand, store + slot.store)
             })
@@ -872,14 +891,15 @@ mod tests {
         assert_eq!(heal2.press(2, 0), Pressed::Used(Drug::Antitoxin));
         assert_eq!(heal2.toxic_factor(500), 1.0, "not yet");
         assert_eq!(heal2.toxic_factor(5_000), 0.5, "halved while active");
-        assert_eq!(heal2.toxic_factor(11_500), 0.5, "still active at 11 s (15 s since revision 69)");
-        assert_eq!(heal2.toxic_factor(16_500), 1.0, "over after 16 s");
-        // [A306] Its 0.5 spread over the 15 s: 1/30 a second; 3 s of it after the 1 s delay (the passes 1 000 .. 3 950,
-        // [`active`]), then the whole course.
+        assert_eq!(heal2.toxic_factor(20_950), 0.5, "last active tick");
+        assert_eq!(heal2.toxic_factor(21_000), 1.0, "over after the delay and 20 s");
+        // [A306] The original 15 s still restore half the pool. The extra 5 s add another sixth.
         run(&mut heal2, &mut pools, 0, 3_950);
         assert!((pools.infection - 0.4).abs() < 1e-3, "{}", pools.infection);
-        run(&mut heal2, &mut pools, 3_950, 13_000);
+        run(&mut heal2, &mut pools, 3_950, 12_000);
         assert!((pools.infection - 0.8).abs() < 1e-3, "{}", pools.infection);
+        run(&mut heal2, &mut pools, 15_950, 5_050);
+        assert!((pools.infection - (0.3 + 2.0 / 3.0)).abs() < 1e-3, "{}", pools.infection);
         assert_eq!(pools.body, 0.4);
     }
 
@@ -902,8 +922,9 @@ mod tests {
         assert_eq!(heal.shot(4_000), vec![(Drug::Medkit, Stopped::Active)], "only the medkit stops");
         assert_eq!(heal.toxic_factor(10_000), 0.5, "the antitoxin still halves a toxic hit");
         let before = pools.infection;
-        run(&mut heal, &mut pools, 4_000, 13_000);
-        assert!((pools.infection - 0.8).abs() < 1e-3 && pools.infection > before, "{before} -> {}", pools.infection);
+        run(&mut heal, &mut pools, 4_000, 17_000);
+        assert!(pools.infection > before, "{before} -> {}", pools.infection);
+        assert!((pools.infection - (0.3 + 2.0 / 3.0)).abs() < 1e-3, "{}", pools.infection);
     }
 
     #[test]
@@ -1020,7 +1041,7 @@ mod tests {
             model_of(drug).rates_now().filter(|&(g, _)| g == group).map(|(_, r)| r).sum::<f32>()
         };
         assert!((rate(Drug::Medkit, Group::Body) - 1.0 / 2.5).abs() < 1e-6);
-        assert!((rate(Drug::Antitoxin, Group::Infection) - 0.5 / 15.0).abs() < 1e-6);
+        assert!((rate(Drug::Antitoxin, Group::Infection) - 1.0 / 30.0).abs() < 1e-6);
         assert!((rate(Drug::Bandages, Group::Hands) - 1.0).abs() < 1e-6);
         let medkit = model_of(Drug::Medkit);
         assert!((rate(Drug::Medkit, Group::Body) * medkit.active_s - medkit.total(Pool::Body)).abs() < 1e-6);
@@ -1038,7 +1059,7 @@ mod tests {
         let bandages = model_of(Drug::Bandages);
         assert_eq!((bandages.delay_s, bandages.active_s), (1.0, 1.0));
         let antitoxin = model_of(Drug::Antitoxin);
-        assert_eq!((antitoxin.delay_s, antitoxin.active_s), (1.0, 15.0));
+        assert_eq!((antitoxin.delay_s, antitoxin.active_s), (1.0, 20.0));
         for item in &ITEMS {
             let model = model_of(item.drug);
             assert_eq!(

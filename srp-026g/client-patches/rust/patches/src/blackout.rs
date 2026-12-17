@@ -5,14 +5,14 @@
 //! - the match's options read (`static_info.options_read`, after the 0xE4's
 //!   match_options::deserialize; `replay.options_read`, after a replay's
 //!   chunk 1's): srp's block after the squads ("SRPX", tagged entries) may
-//!   hold tag 2, one byte 1. The options keep a mark of it (+57870h) and the
+//!   hold tag 2, one byte 1 (Blackout) or 2 (Faction Wars). The options keep a mark of it (+57870h) and the
 //!   patch the match's flag, before the match's world is made;
 //! - each frame's player icons update (`player_icons.update_start`): the hud
 //!   movie and the player icons movie are told the forced interface
 //!   (`root.force_interface_hidden`: the hud keeps the pre-match countdown and
 //!   its Tab view, the Tab list by names with its map among it, HUD.as; the
 //!   icons hide the match's objects' markers and keep the players', the
-//!   teammates' as in a plain match), once for each change of a movie or of
+//!   teammates' as in a plain match, hidden too in Faction Wars), once for each change of a movie or of
 //!   the state;
 //! - the game world's keys (`keyboard.tab_state`): Tab's state, and in a
 //!   Blackout match the key goes on as with Tab up (the game's list keeps
@@ -33,20 +33,29 @@ use crate::vostok::{Context, Flow, GameCell, GameWorldUi, Movie, NameVisibility,
 
 /// srp's block after the options: its magic, then `{u8 tag, u8 len, bytes}`.
 const SRPX: [u8; 4] = *b"SRPX";
-/// The Blackout entry: one byte, 1.
+/// Tag 2 names the forced HUD and its marker policy.
 const TAG_BLACKOUT: u8 = 2;
 
-/// What a movie was last told: which movie (0 none) and the forced state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Interface {
+    Normal,
+    Blackout,
+    FactionWars,
+}
+
+impl Interface {
+    fn forced(self) -> bool {
+        self != Self::Normal
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Told {
     movie: usize,
-    forced: bool,
+    interface: Interface,
 }
 
-const NONE_TOLD: Told = Told { movie: 0, forced: false };
-
-/// The options last read (a match's or a replay's) are a Blackout match's.
-static BLACKOUT: GameCell<bool> = GameCell::new(false);
+static INTERFACE: GameCell<Interface> = GameCell::new(Interface::Normal);
 /// Tab, as the game world's keys last reported it; a new match starts up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TabState {
@@ -59,39 +68,38 @@ impl TabState {
 }
 
 static TAB: GameCell<TabState> = GameCell::new(TabState::Up);
-static HUD_TOLD: GameCell<Told> = GameCell::new(NONE_TOLD);
-static ICONS_TOLD: GameCell<Told> = GameCell::new(NONE_TOLD);
+static HUD_TOLD: GameCell<Option<Told>> = GameCell::new(None);
+static ICONS_TOLD: GameCell<Option<Told>> = GameCell::new(None);
 
-/// Whether srp's block (the bytes after the options' squads) says Blackout:
-/// its magic, then entries; an entry of another tag or length is stepped
-/// over, a cut one ends the block.
-pub fn blackout_in(mut rest: Reader) -> bool {
-    if rest.array::<4>() != Some(SRPX) {
-        return false;
-    }
-    let mut on = false;
-    while let (Some(tag), Some(len)) = (rest.u8(), rest.u8()) {
-        let Some(entry) = rest.take(usize::from(len)) else { break };
-        if tag == TAG_BLACKOUT && entry == [1] {
-            on = true;
+/// The options of a match or replay. Unknown tags are skipped and a cut
+/// entry ends the block.
+fn interface_in(mut rest: Reader) -> Interface {
+    if rest.array::<4>() == Some(SRPX) {
+        while let (Some(tag), Some(len)) = (rest.u8(), rest.u8()) {
+            let Some(entry) = rest.take(usize::from(len)) else { break };
+            match (tag, entry) {
+                (TAG_BLACKOUT, [1]) => return Interface::Blackout,
+                (TAG_BLACKOUT, [2]) => return Interface::FactionWars,
+                _ => {}
+            }
         }
     }
-    on
+    Interface::Normal
 }
 
 fn options_read(thread: &Thread, read: Option<OptionsRead>, replay: bool) -> Flow<NoExit> {
-    let mut on = false;
-    if let Some(mut read) = read {
-        on = blackout_in(read.rest());
-        read.set_blackout_mark(on);
-        breadcrumbs::record(thread, Crumb::Match { replay, context: read.context(on) });
-    }
-    BLACKOUT.set(thread, on);
+    let interface = read.map_or(Interface::Normal, |mut read| {
+        let interface = interface_in(read.rest());
+        read.set_blackout_mark(interface.forced());
+        breadcrumbs::record(thread, Crumb::Match { replay, context: read.context(interface.forced()) });
+        interface
+    });
+    INTERFACE.set(thread, interface);
     TAB.set(thread, TabState::Up);
     // A new match can allocate its movies at the same addresses as the
     // previous match. Their new roots must receive the forced state again.
-    HUD_TOLD.set(thread, NONE_TOLD);
-    ICONS_TOLD.set(thread, NONE_TOLD);
+    HUD_TOLD.set(thread, None);
+    ICONS_TOLD.set(thread, None);
     Flow::Continue
 }
 
@@ -105,13 +113,20 @@ pub fn on_replay_options(ctx: &mut Context) -> Flow<NoExit> {
     options_read(ctx.thread(), OptionsRead::at_replay(ctx), true)
 }
 
-/// `movie` told `root.force_interface_hidden(forced)` when it is another
-/// movie or another state than `cell` last told, and again while the movie
-/// does not take it.
-fn tell(thread: &Thread, cell: &GameCell<Told>, movie: Option<Movie>, forced: bool) {
+/// A replacement movie or a new match must see the whole policy. Retry
+/// until the movie root is ready. The second argument defaults to false.
+fn tell(thread: &Thread, cell: &GameCell<Option<Told>>, movie: Option<Movie>, interface: Interface) {
     let Some(movie) = movie else { return };
-    let now = Told { movie: movie.id(), forced };
-    if cell.get(thread) != now && movie.invoke_bool(c"root.force_interface_hidden", forced) {
+    let now = Some(Told { movie: movie.id(), interface });
+    if cell.get(thread) == now {
+        return;
+    }
+    let method = c"root.force_interface_hidden";
+    let taken = match interface {
+        Interface::FactionWars => movie.invoke_bools(method, [true, true]),
+        other => movie.invoke_bool(method, other.forced()),
+    };
+    if taken {
         cell.set(thread, now);
     }
 }
@@ -121,9 +136,9 @@ pub fn on_update_icons(ctx: &mut Context) -> Flow<NoExit> {
     crate::artefact_carry::on_hud(ctx);
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
     let thread = ctx.thread();
-    let forced = BLACKOUT.get(thread);
+    let interface = INTERFACE.get(thread);
     for (cell, movie) in [(&HUD_TOLD, ui.hud_movie()), (&ICONS_TOLD, ui.icons_movie())] {
-        tell(thread, cell, movie, forced);
+        tell(thread, cell, movie, interface);
     }
     Flow::Continue
 }
@@ -131,7 +146,7 @@ pub fn on_update_icons(ctx: &mut Context) -> Flow<NoExit> {
 /// on_keyboard_action after its ask of Tab (0x25CD2C). In a Blackout match
 /// the key goes on as with Tab up.
 pub fn on_tab(ctx: &mut Context) -> Flow<NoExit> {
-    let blackout = BLACKOUT.get(ctx.thread());
+    let blackout = INTERFACE.get(ctx.thread()).forced();
     let down = {
         let mut key = TabTest::at(ctx);
         let down = key.tab_down();
@@ -147,7 +162,7 @@ pub fn on_tab(ctx: &mut Context) -> Flow<NoExit> {
 /// render_name's Alt/crosshair result, after the game's visibility checks.
 /// Tab reveals teammate names only; the game's other name decisions survive.
 pub fn on_name_visibility(ctx: &mut Context) -> Flow<NoExit> {
-    if BLACKOUT.get(ctx.thread()) && TAB.get(ctx.thread()) == TabState::Down
+    if INTERFACE.get(ctx.thread()) == Interface::Blackout && TAB.get(ctx.thread()) == TabState::Down
         && let Some(name) = NameVisibility::for_teammate(ctx)
     {
         name.show();
@@ -160,11 +175,14 @@ mod tests {
     use super::*;
 
     fn block(bytes: &[u8]) -> bool {
-        blackout_in(Reader::new(bytes))
+        interface_in(Reader::new(bytes)).forced()
     }
 
     #[test]
     fn the_block() {
+        assert_eq!(interface_in(Reader::new(b"SRPX\x02\x01\x01")), Interface::Blackout);
+        assert_eq!(interface_in(Reader::new(b"SRPX\x04\x02\xc6\x02\x02\x01\x02")), Interface::FactionWars);
+        assert!(!block(b"SRPX\x02\x01\x03"));
         assert!(block(b"SRPX\x02\x01\x01"));
         assert!(block(b"SRPX\x01\x0c\0\0\x40\x40\x8f\xc2\x2b\x3f\0\0\0\x40\x02\x01\x01"));
         assert!(block(b"SRPX\x09\x03xyz\x02\x01\x01"));

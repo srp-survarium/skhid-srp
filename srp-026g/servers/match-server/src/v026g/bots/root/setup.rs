@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::super::cheats::CheatClock;
 use super::super::commander::TeamState;
@@ -190,6 +191,15 @@ impl Bots {
             Some(tier) => self.with_tier(tier),
             None => self,
         }
+    }
+
+    /// The lobby chose a skill tier and personality for each bot before
+    /// Faction Wars replaced the initial gear with the team's two kits.
+    pub(crate) fn with_faction_kits(mut self, profiles: &[MatchProfile], tier: BotTier) -> Option<Self> {
+        for bot in self.bots.iter_mut().flatten() {
+            bot.arm_faction(profiles.get(bot.place)?)?;
+        }
+        Some(self.with_tier(tier))
     }
 
     /// The speed level each place's profile gives, by place

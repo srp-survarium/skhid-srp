@@ -29,6 +29,7 @@ use core::ffi::{c_void, CStr};
 use core::sync::atomic::{AtomicU32, Ordering};
 
 pub use weapon_pickup::{Kit, WeaponSlot};
+use weapon_pickup::PairReload;
 
 use super::pickup::{made_guns, place_lying, remove_lying, Models};
 use super::world::{read, ItemId, Player};
@@ -76,7 +77,8 @@ const LABEL: &CStr = c"srp pickup gun";
 /// 20 places x 3 kits x 2 weapon slots = 120 at most (40..60 in practice);
 /// a recipe needs another copy only while its copies are all in use, and at
 /// most 60 are in use at once (two held a player, one drop a body): 180.
-/// 192 so that no pickup is refused for want of a ticket.
+/// 192 so that no pickup is refused for want of a ticket (an untaken drop's
+/// copy kept for its recipe's next drop gives its ticket up to a cook).
 pub const TICKETS: usize = 192;
 
 /// The resources' allocator (the global every query passes).
@@ -227,26 +229,27 @@ struct CookedInventory {
 #[derive(Clone, Copy)]
 enum Drawn {
     Hidden,
-    Lying { slot: WeaponSlot, models: Models },
+    Lying { slot: WeaponSlot, reload: PairReload, models: Models },
 }
 
 impl Drawn {
     /// The one transition: drawn lying at `want` (its slot and transform,
     /// placed or moved there) or not, from what is drawn now; idempotent, a
     /// second hide does nothing.
-    fn to(self, thread: Option<&Thread>, inventory: raw::Inventory, want: Option<(WeaponSlot, &[f32; 16])>) -> Drawn {
+    fn to(self, thread: Option<&Thread>, inventory: raw::Inventory, want: Option<(WeaponSlot, PairReload, &[f32; 16])>) -> Drawn {
         // SAFETY (each call): our live cooked inventory (the caller's ticket);
         // only the models we placed are removed.
-        let (slot, models) = match (self, want) {
+        let (slot, reload, models) = match (self, want) {
             (Drawn::Hidden, None) => return Drawn::Hidden,
-            (Drawn::Lying { slot, models }, Some((s, t))) if slot == s => (s, unsafe { place_lying(thread, inventory, s, t, models) }),
-            (Drawn::Lying { slot, models }, want) => {
+            (Drawn::Lying { slot, reload, models }, Some((s, r, t))) if slot == s && reload == r =>
+                (s, r, unsafe { place_lying(thread, inventory, s, r, t, models) }),
+            (Drawn::Lying { slot, models, .. }, want) => {
                 unsafe { remove_lying(thread, inventory, slot, models) };
                 return Drawn::Hidden.to(thread, inventory, want);
             }
-            (Drawn::Hidden, Some((s, t))) => (s, unsafe { place_lying(thread, inventory, s, t, Models::NONE) }),
+            (Drawn::Hidden, Some((s, r, t))) => (s, r, unsafe { place_lying(thread, inventory, s, r, t, Models::NONE) }),
         };
-        if models == Models::NONE { Drawn::Hidden } else { Drawn::Lying { slot, models } }
+        if models == Models::NONE { Drawn::Hidden } else { Drawn::Lying { slot, reload, models } }
     }
 }
 
@@ -410,10 +413,10 @@ pub fn is_made_gun(thread: &Thread, gun: ItemId) -> bool {
 /// `transform` (moved there when drawn elsewhere); false when it is not made
 /// or nothing could be placed (no world, no model or binds, or the game has
 /// it in the scene).
-pub fn show(thread: &Thread, id: CookId, slot: WeaponSlot, transform: &[f32; 16]) -> bool {
+pub fn show(thread: &Thread, id: CookId, slot: WeaponSlot, reload: PairReload, transform: &[f32; 16]) -> bool {
     TABLE.with(thread, |table| match &mut table.tickets[usize::from(id.index)] {
         Ticket::Made { generation, cooked, .. } if *generation == id.generation => {
-            cooked.drawn = cooked.drawn.to(Some(thread), cooked.inventory, Some((slot, transform)));
+            cooked.drawn = cooked.drawn.to(Some(thread), cooked.inventory, Some((slot, reload, transform)));
             matches!(cooked.drawn, Drawn::Lying { .. })
         }
         _ => false,
@@ -573,6 +576,32 @@ fn cook(player: &Player<'_>, kit: Kit, copy: impl FnOnce(raw::PlayerProfile) -> 
             (&mut user as *mut *mut c_void).cast(), core::ptr::null_mut(), 1);
     }
     Ok(Gun { id })
+}
+
+/// The threads waiting for a cook now ([`Awaiting`]).
+static WAITS: AtomicU32 = AtomicU32::new(0);
+
+/// A thread's wait for a cook (it runs [`dispatch_callbacks`] until the cook
+/// is made): counted while it lasts. A gun's models are made by the frame
+/// thread's dispatch, which patch 411 does not pace while one waits.
+pub struct Awaiting(());
+
+impl Awaiting {
+    pub fn begin(_: &Thread) -> Awaiting {
+        WAITS.fetch_add(1, Ordering::Relaxed);
+        Awaiting(())
+    }
+}
+
+impl Drop for Awaiting {
+    fn drop(&mut self) {
+        WAITS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Whether a thread waits for a cook now.
+pub fn awaited(_: &Thread) -> bool {
+    WAITS.load(Ordering::Relaxed) > 0
 }
 
 /// The game's `resources::dispatch_callbacks` (0xE5AB0) on this thread: the

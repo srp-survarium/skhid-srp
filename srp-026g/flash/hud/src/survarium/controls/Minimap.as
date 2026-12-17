@@ -108,6 +108,25 @@ package survarium.controls
       protected var _rotable:Boolean = false;
       
       protected var _my_team:int = 1;
+
+      // Until the first local update the usual default team is only a guess.
+      // Faction Wars must not draw allies even on that first frame.
+      private var _teamKnown:Boolean = false;
+      private var _factionWars:Boolean = false;
+
+      public function get factionWars() : Boolean
+      {
+         return this._factionWars;
+      }
+
+      public function set factionWars(value:Boolean) : void
+      {
+         if(this._factionWars == value)
+            return;
+         this._factionWars = value;
+         if(this._data && !this._held)
+            this.setData(this._data);
+      }
       
       protected var _data:Object;
       
@@ -169,6 +188,22 @@ package survarium.controls
       // the last players' (setPlayersData) and the local player's (updatePlayerPos) and draws them
       // when it shows again. Null while the map follows every update.
       private var _held:HeldUpdates = null;
+
+      // The numbers last written to the map's ground (update_objects), its turn (minimapRotation) and
+      // the local player's arrow (updatePlayerPos, update_objectsRotation); NaN none yet. Each is
+      // written again only when it changes: an update in which nothing moved leaves the map as it was
+      // for the renderer (#3629). Only these functions write them.
+      private var _groundX:Number = NaN;
+
+      private var _groundY:Number = NaN;
+
+      private var _turn:Number = NaN;
+
+      private var _arrowX:Number = NaN;
+
+      private var _arrowY:Number = NaN;
+
+      private var _arrowTurn:Number = NaN;
       
       public function Minimap()
       {
@@ -612,6 +647,7 @@ package survarium.controls
          }
          // no players to draw again (frozen, setArtefactHunt) until the next update
          this._data = null;
+         this._teamKnown = false;
          this._objects = new Dictionary(true);
          this._objects_static = new Dictionary(true);
          this._modeObjects = [];
@@ -646,6 +682,12 @@ package survarium.controls
          while(i < l)
          {
             _obj = this._data[i];
+            if(this._factionWars && !Boolean(_obj.is_local_player) && (!this._teamKnown || _obj.team == this._my_team))
+            {
+               // Skipping the update removes an existing icon in clear_objects, name included.
+               i++;
+               continue;
+            }
             tp = this.playerIcon(_obj);
             if(!(this._objects[_obj.player_id] is (this._icons[tp] as Class)))
             {
@@ -783,9 +825,12 @@ package survarium.controls
       
       public function set minimapRotation(value:Number) : void
       {
-         this.minimap.rotation = int(value);
-         this.minimap.player.rotation = -this.minimap.rotation;
-         this.compass_border.rotation = this.minimap.rotation;
+         if(int(value) != this._turn)
+         {
+            this.minimap.rotation = int(value);
+            this.compass_border.rotation = this.minimap.rotation;
+            this._turn = int(value);
+         }
          this.update_objectsRotation();
       }
       
@@ -906,10 +951,14 @@ package survarium.controls
       {
          if(this._held)
          {
-            this._held.local = [posX,posY,rot,team];
+            this._held.keepLocal(posX,posY,rot,team);
             return;
          }
+         var changed:Boolean = !this._teamKnown || this._my_team != team;
          this._my_team = team;
+         this._teamKnown = team <= 1;
+         if(this._factionWars && changed && this._data)
+            this.setData(this._data);
          if(this._centerPlayer)
          {
             this._px = posX * this._cx;
@@ -917,8 +966,7 @@ package survarium.controls
          }
          else
          {
-            this.minimap.player.x = -this._map_ox + posX * this._cx;
-            this.minimap.player.y = -this._map_oy + posY * this._cy;
+            this.placeArrow(-this._map_ox + posX * this._cx,-this._map_oy + posY * this._cy);
             this._px = posX * this._cx;
             this._py = posY * this._cy;
          }
@@ -928,25 +976,68 @@ package survarium.controls
          }
          else
          {
-            this.minimap.player.rotation = -rot * this.to_dir;
+            this.turnArrow(-rot * this.to_dir);
          }
          this.update_objects();
+      }
+
+      private function placeArrow(x:Number, y:Number) : void
+      {
+         if(x != this._arrowX)
+         {
+            this.minimap.player.x = x;
+            this._arrowX = x;
+         }
+         if(y != this._arrowY)
+         {
+            this.minimap.player.y = y;
+            this._arrowY = y;
+         }
+      }
+
+      private function turnArrow(rotation:Number) : void
+      {
+         if(rotation != this._arrowTurn)
+         {
+            this.minimap.player.rotation = rotation;
+            this._arrowTurn = rotation;
+         }
+      }
+
+      private function placeGround(x:Number, y:Number) : void
+      {
+         if(x != this._groundX)
+         {
+            this.minimap.map_ground.x = x;
+            this._groundX = x;
+         }
+         if(y != this._groundY)
+         {
+            this.minimap.map_ground.y = y;
+            this._groundY = y;
+         }
       }
       
       public function update_objectsRotation() : void
       {
          var _inst:MinimapObject = null;
+         var turn:Number;
          var i:int = 0;
          while(i < this._renderers.length)
          {
             if(this._renderers[i])
             {
                _inst = this._renderers[i];
-               _inst.rotation = -this.minimap.rotation + _inst.rotation_value;
+               turn = -this.minimap.rotation + _inst.rotation_value;
+               if(turn != _inst.turned)
+               {
+                  _inst.rotation = turn;
+                  _inst.turned = turn;
+               }
             }
             i++;
          }
-         this.minimap.player.rotation = -this.minimap.rotation;
+         this.turnArrow(-this.minimap.rotation);
       }
       
       public function updateObjectPos(_id:int, posX:Number, posY:Number, rot:Number, target:Dictionary) : void
@@ -979,19 +1070,21 @@ package survarium.controls
          return (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2);
       }
       
+      // Every local player's and players' update (25 a second each): an icon given the place it was
+      // given last stays where that put it, on the edge too (#3629).
       protected function update_objects() : void
       {
          var _inst:MinimapObject = null;
          var _dir:Number = NaN;
+         var placeX:Number;
+         var placeY:Number;
          if(this._centerPlayer)
          {
-            this.minimap.map_ground.x = -this._px + this._map_ox;
-            this.minimap.map_ground.y = -this._py + this._map_oy;
+            this.placeGround(-this._px + this._map_ox,-this._py + this._map_oy);
          }
          else
          {
-            this.minimap.map_ground.x = 0;
-            this.minimap.map_ground.y = 0;
+            this.placeGround(0,0);
          }
          var i:int = 0;
          while(i < this._renderers.length)
@@ -999,24 +1092,31 @@ package survarium.controls
             _inst = this._renderers[i];
             if(this._centerPlayer)
             {
-               _inst.x = _inst.xx * this._cx - this._px;
-               _inst.y = _inst.yy * this._cy - this._py;
+               placeX = _inst.xx * this._cx - this._px;
+               placeY = _inst.yy * this._cy - this._py;
             }
             else
             {
-               _inst.x = -this._map_ox + _inst.xx * this._cx;
-               _inst.y = -this._map_oy + _inst.yy * this._cy;
+               placeX = -this._map_ox + _inst.xx * this._cx;
+               placeY = -this._map_oy + _inst.yy * this._cy;
             }
             trace("updatePosistion::",_inst);
             _inst.updated = false;
-            if(this._centerPlayer)
+            if(placeX != _inst.placedX || placeY != _inst.placedY)
             {
-               if(_inst is MinimapObjectBasix && this.point_distance(_inst.x,_inst.y,0,0) > 11025)
+               _inst.x = placeX;
+               _inst.y = placeY;
+               if(this._centerPlayer)
                {
-                  _dir = this.point_direction(_inst.x,_inst.y,0,0);
-                  _inst.x = this.len_x(105,_dir);
-                  _inst.y = this.len_y(105,_dir);
+                  if(_inst is MinimapObjectBasix && this.point_distance(_inst.x,_inst.y,0,0) > 11025)
+                  {
+                     _dir = this.point_direction(_inst.x,_inst.y,0,0);
+                     _inst.x = this.len_x(105,_dir);
+                     _inst.y = this.len_y(105,_dir);
+                  }
                }
+               _inst.placedX = placeX;
+               _inst.placedY = placeY;
             }
             i++;
          }
@@ -1094,4 +1194,18 @@ class HeldUpdates
    public var players:Object = null;
 
    public var local:Array = null;
+
+   // The local player's last update, in the one array a hold keeps: none made each update.
+   public function keepLocal(x:Number, y:Number, rotation:Number, team:uint) : void
+   {
+      if(this.local == null)
+      {
+         this.local = [x,y,rotation,team];
+         return;
+      }
+      this.local[0] = x;
+      this.local[1] = y;
+      this.local[2] = rotation;
+      this.local[3] = team;
+   }
 }

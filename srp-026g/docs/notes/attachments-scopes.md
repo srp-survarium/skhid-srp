@@ -8,13 +8,17 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
 
 ## What a scope is now
 
-- **One item an optic.** A shop scope item (dict ids 2101-2120, twenty of them) is the optic: its
+- **One item an optic.** A shop scope item (dict ids 2101-2121) is the optic: its
   config's `data/idle_model` and `data/aimed_model` are the optic's own pair of models of the pack
   `weapon-modules` (0.69d0's, their origin the frame of the slot the optic goes in), and its
   modification adds `data/srp_scope` = its own dict id to the weapon that wears its record
   (`scripts/content-edit/scope-modules-1.json`, made by `scripts/scope-fits/modules_edit.py` from
   the pack's record; the items' zoom, prices, texts and icons stay; the modification's id is
   994000 + the item's dict id, the fitted items' rule).
+  The [Leupold V2 x6](weapons-stk2.md) (2121) has its own models in the
+  same module pack. Its item config comes from `weapon-parts`, with its
+  original sixteen pairs in `weapons-stk2-items-1.json` and the additional
+  pairs generated in `scope-modules-1.json`.
 - **The record** on a weapon is `{scope item id, the scope item's own dict id, 0, 3}`. No variant
   ids. The game's cook takes `data/srp_scope` as the scope item in place of the gun's own
   `addons/rifle_scope_dict_id` (patch 161, the core's), so a gun's default optic stays in its
@@ -44,6 +48,11 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
   angle from any eye; and leaves the aimed model's first-person lens out, as every released
   collimator has it. A magnified scope's reticle is its aimed model's own (`scope_aimgrid_s`,
   `scope_reddot_s`).
+- **Magnified grids.** The lines and numbers are geometry. The imported material mapped
+  `editor/default_069` and its normal map onto them. Aperture x3 spans the entire checkerboard,
+  so the lines looked broken against the sky. `scope-grid-1.json` restores patch 19's solid
+  black `weapons/loc2/scope_aimgrid`, the material the older Aperture models used. Only the
+  grid material binding changes. The lens, red dot and collimator patterns remain separate.
 - **The reticle's material** (pack version 8): the players' emitter (`weapons/loc2/collimator_glowing_dot_red`,
   patch 21's: red, 20 times, `constant_transparency` 0.3) without its fade by the view's angle, as
   `weapons/modules_069/collimator_glowing_dot_red` (the one setting that differs). The fade
@@ -193,9 +202,9 @@ that makes less (`release/content.tsv`'s header); nothing is taken from a player
   scope item's adds to `data`, and patch 161's two sites stand before the game's own look at
   `addons` (`attachments.scope_dict`, `attachments.scope_result`).
 - **Not retired: the base patches' own variants**, 166 (99 `fit_`, 67 `fitn_`) and five `loc_`
-  entries. A base row is a published patch taken as it is; taking an entry out of the dictionary
-  needs an edit operation `content_edit.py` does not have (an entry of an indexed table). They are
-  entries nothing uses: not sold (no gun takes them as a module), never dropped (category 22), no
+  entries; of them the 31 `fitn_` of the copies no longer in the game left the dictionary on
+  2026-12-17 (`content-edit/retired-items-1.json`, `remove_entry`; [golden_weapons.md](golden_weapons.md)).
+  The others are entries nothing uses: not sold (no gun takes them as a module), never dropped (category 22), no
   record names them after an account's first load.
 - **The server** needs nothing more: a variant's dict id is only in the scopes' records of accounts
   saved up to release 68, which the load rewrites before anything reads them. An account that

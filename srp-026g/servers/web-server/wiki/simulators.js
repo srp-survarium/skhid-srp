@@ -396,7 +396,7 @@ function WikiWeaponPicker(select, weapons, collator, words = {
     const source = weapon?.querySelector('img');
     return source ? make('img', {src: source.src, alt: '', width: 54, height: 26, loading: eager ? 'eager' : 'lazy'}) : make('span', {class: 'noimg'});
   };
-  const level = weapon => make('small', {}, Tf('lvl {n}', {n: weapon.dataset.level}));
+  const level = (item, shown = item.dataset.level) => make('small', {}, Tf('lvl {n}', {n: shown}));
   const button = make('button', {type: 'button', class: 'wpick-btn', id: `${select.id}-btn`,
     'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': `${select.id}-list`,
     'aria-labelledby': `${select.id}-label ${select.id}-value`});
@@ -486,11 +486,11 @@ function WikiWeaponPicker(select, weapons, collator, words = {
   host.addEventListener('focusout', event => { if (!host.contains(event.relatedTarget)) close(); });
   return {
     offer(ids) { offered = new Set(ids); },
-    paint() {
+    paint(shownLevel) {
       const selected = weapons.find(weapon => weapon.id === select.value);
       button.replaceChildren(...(selected ? [icon(selected)] : []),
         make('span', {class: 'n', id: `${select.id}-value`}, selected ? title(selected) : select.options[0].textContent),
-        ...(selected ? [level(selected)] : []));
+        ...(selected ? [level(selected, shownLevel)] : []));
       for (const option of options) option.element.setAttribute('aria-selected', String(option.weapon.id === select.value));
     }
   };
@@ -506,6 +506,10 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
   const roundPickers = ['a', 'b'].map(side => document.getElementById(`compare-${side}-round`));
   // Every round's chooser entry (its icon, name and level).
   const roundEntries = [...document.querySelectorAll('#round-options > div')];
+  // Keep the catalogue and its sorting at the base level. A selected
+  // weapon shows the level it contributes to the kit with this round.
+  const loadedLevel = (id, round) => id ? Math.max(
+    document.getElementById(id).dataset.level, document.getElementById(round).dataset.level) : undefined;
   const roundWords = {search: T('Search rounds'), none: T('No rounds match.')};
   const choosers = pickers.map(select => WikiWeaponPicker(select, weapons, collator));
   const roundChoosers = roundPickers.map(select => WikiWeaponPicker(select, roundEntries, collator, roundWords));
@@ -520,7 +524,8 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
   }
   function refresh() {
     pickers.forEach((picker, side) => fillRounds(side, picker.value, roundPickers[side].value));
-    for (const chooser of [...choosers, ...roundChoosers]) chooser.paint();
+    choosers.forEach((chooser, side) => chooser.paint(loadedLevel(pickers[side].value, roundPickers[side].value)));
+    for (const chooser of roundChoosers) chooser.paint();
     const url = new URL(location.href);
     const round = side => roundPickers[side].selectedIndex > 0 ? roundPickers[side].value : '';
     const keys = [['a', pickers[0].value], ['b', pickers[1].value], ['ra', round(0)], ['rb', round(1)]];
@@ -543,7 +548,7 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
     fillRounds(side, pickers[side].value, query.get(round));
   });
   return {
-    roundEntries, roundWords, refresh,
+    roundEntries, roundWords, loadedLevel, refresh,
     // [{id, round}] of A and B, '' for an empty slot.
     sides: () => pickers.map((picker, side) => ({id: picker.value, round: roundPickers[side].value})),
     choose(side, id) { pickers[side].value = id; refresh(); },

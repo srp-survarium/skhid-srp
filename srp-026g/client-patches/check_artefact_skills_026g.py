@@ -36,6 +36,7 @@ Usage: python check_artefact_skills_026g.py ORIGINAL_EXE
 import struct
 import sys
 from unicorn.x86_const import *  # noqa: F403
+import hooks_026g
 import patch_026g as base
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
@@ -1512,6 +1513,19 @@ def check_restore(data):
             out.append((now, tick(m, PLAYER, now, step)))
         return out
 
+    # A full set adds kind 10, 30 half-percent steps, via kit modifier 37.
+    # Changing the kit scales the current power without changing the copy.
+    m = match({RESTORE: 0.0008})
+    spring = m.spring(PLAYER, 3)
+    packed = m.g.read(PLAYER + 0x6B8) + 0xF4 + 37 * 4
+    m.g.word(packed, bits((10 << 8) | 30))
+    close(m.getter(4), 1 + .05 * 1.15)
+    worn(m, spring, 1)
+    close(m.getter(4), 1 + .05 * .92)
+    m.g.word(packed, bits(0))
+    close(m.getter(4), 1 + .05 * .8)
+    assert uses(m, spring) == 1
+
     # 0.08 % of full power per second: full from nothing in 1250 s, the step from 80 % to full 250 s
     # (P). A Spring worn twice (64 %) comes back to 80 % at a multiple of 250 s (80 % is 1000 s of
     # the line, 0 past one) and to full 250 s later, its movement node with it, the animations
@@ -1589,7 +1603,7 @@ def check_modifier_filter(data):
     g = m.g
     site = 0x2D5C46
     entry = (site + 5 + g.read(site + 1)) & 0xFFFFFFFF
-    save = entry + bytes(g.emu.mem_read(entry, 96)).index(bytes.fromhex("0f ae 04 24"))
+    save = entry + hooks_026g.save_call(bytes(g.emu.mem_read(entry, 128)))
     saves = []
 
     def saved(emu, *_):

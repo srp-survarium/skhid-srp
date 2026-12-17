@@ -1,0 +1,10 @@
+name = "kit_ammo"
+patch = 397
+
+[[hook]]
+site = "relocate_ammo.primary"
+handler = "on_primary"
+
+[[hook]]
+site = "relocate_ammo.secondary"
+handler = "on_secondary"

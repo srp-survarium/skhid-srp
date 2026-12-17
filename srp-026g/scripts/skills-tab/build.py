@@ -305,7 +305,11 @@ def icons(args, raw, work, tree, out):
         icon = art(cid, frame)
         if kind == "image":
             # SkillIcon069 fits its bitmap to the icon set's box.
-            icon = icon.resize(frame_size, Image.LANCZOS)
+            size = frame_size
+            if skill == 535:  # The Coil inventory cell in the 34-unit frame.
+                height = round(frame_size[1] * 23 / 34)
+                size = (round(height * icon.width / icon.height), height)
+            icon = icon.resize(size, Image.LANCZOS)
         icon = centred(icon)
         icon.putalpha(Image.fromarray(numpy.minimum(numpy.asarray(icon.getchannel("A")), numpy.asarray(mask))))
         canvas = Image.alpha_composite(canvas, icon)

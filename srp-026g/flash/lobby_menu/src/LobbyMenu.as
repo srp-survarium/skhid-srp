@@ -154,10 +154,10 @@ package
    import survarium.player.WeightEffects;
    import survarium.player.KitModifiers;
    import survarium.player.ProfileSelector;
-   import survarium.quest.QuestList;
    import survarium.rooms.RoomsWindow;
    import survarium.upgrade.UpgradeSlot;
    import survarium.upgrade.UpgradeWindow;
+   import survarium.upgrade.ReticlePanel;
    
    public class LobbyMenu extends MovieClip
    {
@@ -278,9 +278,7 @@ package
       public var clanWindow:ClanWindow;
       
       public var squadList:SquadList;
-      
-      public var questList:QuestList;
-      
+
       public var notificationList:NotificationListScrollContent;
       
       public var notificationListTemp:NotificationList;
@@ -925,10 +923,6 @@ package
          trace("handleTopWindowEnabled::",e);
          var index:int = this.getWindowIndex(e.target as Sprite);
          this.topMenu.lockIndex(index,false);
-         if(this.topMenu.QUESTS_INDEX == index)
-         {
-            this.questList.enabled = true;
-         }
       }
       
       private function handleTopWindowDisabled(e:Event) : void
@@ -936,10 +930,6 @@ package
          trace("handleTopWindowDisabled::",e);
          var index:int = this.getWindowIndex(e.target as Sprite);
          this.topMenu.lockIndex(index,true);
-         if(this.topMenu.QUESTS_INDEX == index)
-         {
-            this.questList.enabled = false;
-         }
       }
       
       private function handleTopWindowActivated(e:Event) : void
@@ -1084,9 +1074,7 @@ package
          this.questWindow.addEventListener(QuestWindow.GOTO_SHOP,this.showFactionInShop);
          squadList = new SrvSquadPanel();
          this.squadList.setFriendsList(this.friendsMenu);
-         questList = new SrvQuestsPanel();
          playerLoadingIndicator = new LoadingIndicator();
-         this.questWindow.register_external_renderer(this.questList);
          this.chat.tapPageRenderer = this.bottom_panel.tabsBar;
          this.shop_list.registerReputationsContainer(this.questWindow);
          addChild(this.dragRegion);
@@ -1103,7 +1091,6 @@ package
          addChild(this.lobbyGameLoad);
          addChild(this.shop_list);
          addChild(this.clanWindow);
-         addChild(this.questList);
          addChild(this.squadList);
          addChild(this.questWindow);
          addChild(this.inventory_list);
@@ -1201,7 +1188,6 @@ package
          };
          this.player_profile.showMoney = this.showMoney;
          this.player_profile.paperDoll.ammoControl = this._ammoControl;
-         this.player_profile.paperDoll.ammoControl.registerShop(this.shop_list);
          this.player_profile.paperDoll.ammoControl.registerInventory(this.inventory_list);
          this.shop_list.registerItemDescriptor(this._itemDescriptor);
          this.shop_list.registerBuyFunction(this.try_buy_item);
@@ -1213,7 +1199,6 @@ package
          this.player_profile.resetRerollWindow = this.item_control.resetRerollWindow;
          this.player_profile.inventoryDrawn = this.inventoryDrawn;
          this.player_profile.showSync = this.statusPanel.showPending;
-         this.statusPanel.addEventListener(StatusPanel.SHOW_DAILY_MESSAGE,this.show_daily_reward_window_on_event);
          this.statusPanel.addEventListener(StatusPanel.MATCH_SETTINGS,this.onMatchSettigsToggle);
          this.statusPanel.addEventListener(StatusPanel.LAID_OUT,this.onStatusPanelLaidOut);
          this.statusPanel.addEventListener(StatusPanel.LOBBY_WINDOW,this.onLobbyWindow);
@@ -1325,11 +1310,6 @@ package
       public function exit_decal_edit() : void
       {
          this.modifierWindow.exitDecalEdit();
-      }
-      
-      private function show_daily_reward_window_on_event(e:Event) : void
-      {
-         this.show_daily_reward_window();
       }
       
       private function showPdItemHint(e:ListEvent) : void
@@ -1475,7 +1455,7 @@ package
       private function showItemHint(e:ListEvent) : void
       {
          this.dropCardRest();
-         if(!e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
+         if(this.inventory_list.editingReticle || !e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
          }
@@ -1815,8 +1795,8 @@ package
       {
          if(target != this.craftWindow || !target.acceptsResult(id)) return;
          // The exe names the donor's dictionary entry; the upgraded item is
-         // the window's first one, which differs for a golden item upgraded
-         // with its plain item (ItemFactory.isCraftDonor).
+         // the window's first one, which differs for an item upgraded with
+         // another form of it (ItemFactory.isCraftDonor).
          var main:Object = this.craftWindow ? this.craftWindow.dragItemSlot1.data : null;
          var itemData:ItemData = this.inventory_list.createItem(main ? main.dictId : value.dict_id);
          if((value.modifiers))
@@ -2830,7 +2810,9 @@ package
             return false;
          }
          var topMost:* = Extensions.getTopMostEntity(mouseX * scaleX,mouseY * scaleY,true);
-         if((topMost) && (!(topMost is DragRegion)) && !(topMost is Stage) && topMost != this._sceneFade)
+         // The reticle page's bare canvas takes wheel and reset events.
+         // Like DragRegion, it leaves native button drags to the game.
+         if((topMost) && !(topMost is ReticlePanel) && (!(topMost is DragRegion)) && !(topMost is Stage) && topMost != this._sceneFade)
          {
             return true;
          }
@@ -3109,7 +3091,7 @@ package
       
       public function has_active_message() : Boolean
       {
-         return Message.isAnyMessage() != -1 || MainScene.activePop != null;
+         return Message.isAnyMessage() != -1 || MainScene.activePop != null || (this.inventory_list && this.inventory_list.editingReticle);
       }
       
       // The exe asks this on every key (0x26CB80) and, on Esc, calls close_active_window when it
@@ -3303,15 +3285,10 @@ package
       
       public function set_daily_bonus_data(value:Object) : void
       {
-         var progress:int;
+         // Keep the game's daily reward dialog independent of the lobby header.
          _dailyBonusData = value;
-         if((value))
-         {
-            progress = (value.data[value.current_day - 1]) ? (value.data[value.current_day - 1].progress) : 0;
-            this.statusPanel.set_day_progress(progress);
-         }
       }
-      
+
       public function show_daily_reward_window(value:Boolean = true) : void
       {
          if(!this._dailyBonusData)
@@ -4543,9 +4520,6 @@ package
          this.squadList.layoutData = new LayoutData();
          this.squadList.layoutData.alignH = "left";
          this.squadList.layoutData.offsetH = -5;
-         this.questList.layoutData = new LayoutData();
-         this.questList.layoutData.alignH = "right";
-         this.questList.layoutData.offsetH = 16;
          this.item_control.layoutData = new LayoutData();
          this.item_control.layoutData.alignH = "center";
          this.item_control.layoutData.offsetH = 0;
@@ -4721,7 +4695,6 @@ package
          this.playerLoadingIndicator.y = stageHeight / 2;
          this._layout.setScaleFactor(scaleFactor);
          this.updateTournamentPosition();
-         trace("squadList.y = questList.y",this.squadList.y,this.questList.y);
       }
       
       public function set_quest_reward_multiplier(valueReputation:Number, valueMoney:Number) : void
@@ -5363,27 +5336,21 @@ package
          return true;
       }
       
-      // The rooms window while open: over the side panels (the lobby adds
-      // them again over it, and their hidden areas then take its clicks);
-      // the chat stays over it (the owner's of 2026-10-19), and so do the
+      // Keep Squad behind an open room when the lobby adds it again. Its
+      // hidden area would otherwise take clicks meant for the room.
+      // The chat stays over it (the owner's of 2026-10-19), and so do the
       // notifications that come up by themselves (notificationListTemp: a
       // match's report after the results, the owner's of 2026-11-07).
       public function layerRoomsWindow(window:DisplayObject) : void
       {
          survarium.rooms.RoomLayers.belowResults(window,this.victory_screen,this._back_back);
-         var panels:Array = [this.squadList,this.questList];
-         for(var i:int = 0; i < panels.length; i++)
+         if(this.squadList != null && this.squadList.parent == this && getChildIndex(this.squadList) > getChildIndex(window))
          {
-            var panel:DisplayObject = panels[i] as DisplayObject;
-            if(panel != null && panel.parent == this && getChildIndex(panel) > getChildIndex(window))
-            {
-               // Move the persistent side panel back, not the room forward:
-               // a window opened more recently (History, for example) stays above.
-               setChildIndex(panel,getChildIndex(window));
-            }
+            // Moving Squad back keeps a newer window such as History above the room.
+            setChildIndex(this.squadList,getChildIndex(window));
          }
          var above:Array = [this.chat,this.notificationListTemp];
-         for(i = 0; i < above.length; i++)
+         for(var i:int = 0; i < above.length; i++)
          {
             var over:DisplayObject = above[i] as DisplayObject;
             if(over != null && over.parent == this && getChildIndex(over) < getChildIndex(window))

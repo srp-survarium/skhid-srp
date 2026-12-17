@@ -41,8 +41,7 @@ pub enum PaidAs {
     /// Nothing to anyone in it, and its screen takes no drop card (the
     /// owner's of 2026-10-20; `docs/notes/rooms.md`).
     PrivateRoom,
-    /// [`super::rewards::Terms::pvb_pay`] of its silver and experience,
-    /// rewards and drops at a capped level, no quest, daily bonus or balance
+    /// Same base payout and item levels. No quest, daily bonus or balance
     /// rating (a bot in it or none); its screen takes a drop card.
     WithBots,
 }

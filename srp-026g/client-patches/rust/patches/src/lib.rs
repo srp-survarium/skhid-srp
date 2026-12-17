@@ -100,6 +100,8 @@ pub mod world_check;
 // patch 278: a resync's world carries its replay
 pub mod world_replay;
 pub mod weapon_kit;
+// the dictionary's part sets, for the lobby's preview (patch 48) and warm models
+pub mod part_sets;
 pub mod music;
 pub mod room_acoustics;
 // patch 144: the Settings' Game slider
@@ -150,6 +152,7 @@ pub mod technical_smoke;
 pub mod hand_kill;
 pub mod trap_stock_hit;
 pub mod forest_glow;
+pub mod artefact_sense;
 
 pub mod animation_id_log;
 pub mod input_check;
@@ -172,6 +175,8 @@ pub mod scaleform_staging;
 pub mod flash_decode;
 pub mod effect_ready;
 pub mod pool_upload;
+// patch 411: a shown match's frame makes its resources for at most 2 ms
+pub mod dispatch_pace;
 pub mod particle_room;
 
 pub mod message_check;
@@ -187,7 +192,7 @@ pub mod hud_cursor;
 pub mod voice;
 pub mod ban_time;
 pub mod sign_in_cipher;
-// patch 389: offline mode: -skhid_offline signs in to the offline server, the lobby says so
+// patch 389: offline mode: SKHID_OFFLINE=1 signs in to the offline server, the lobby says so
 pub mod offline;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;
@@ -259,6 +264,8 @@ pub mod quiet_log;
 
 pub mod replay_file;
 pub mod free_for_all;
+// patch 414: a respawn point is not given with a body on it
+pub mod spawn_clearance;
 // patches 142, 171 and 270: the start line of srp's modes
 pub mod mode_welcome;
 pub mod freeze_tag;
@@ -327,6 +334,8 @@ pub mod switch_form;
 pub mod rename_item;
 pub mod item_roll;
 pub mod lobby_inventory;
+// patch 397: choose automatic ammo at the equipped kit's level
+pub mod kit_ammo;
 // patch 300: an armour piece put on in the lobby shows at once on the character already there
 pub mod lobby_dress;
 // patch 282: the lobby's idle goes on over a swap of the character's player when the new weapon has the clip
@@ -357,3 +366,11 @@ pub mod model_sort;
 pub mod cook_room;
 // patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena
 pub mod file_tables;
+// patch 413: the resource arenas are their floor on every PC; an adapter reporting little video memory no longer gives them the driver's room
+pub mod resource_floor;
+// patch 396: a collimator's reticle chosen per scope item (the server's table, the lobby's
+// steppers, the aimed view's drawing)
+pub mod reticle;
+// patch 412: the lobby's decal editor works on the shown kit's helmet (its surface, the camera, the
+// place's pick on the head)
+pub mod helmet_decal;

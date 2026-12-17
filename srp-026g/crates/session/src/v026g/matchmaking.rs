@@ -16,12 +16,11 @@
 //!    keeps no rating (removed 2026-12-08), and the number the client takes
 //!    for one never reaches a row that adds anything (`push::player_row`).
 //!
-//! **The match's level** is an index into `match_levels_dict`, the reward
-//! multipliers: [choice] the mean of its players' levels, rounded (the
-//! client shows each player the multipliers of its own level, 0x2CAB60;
-//! what the original server took for a match of mixed levels is not in the
-//! client).
+//! Public levels group grades 0–6, 7–10 and 11–15. The native kit values
+//! and stored grades stay readable. Match averages use public levels and
+//! write the matching room cap so that old and new records agree.
 
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params::item_params;
 
@@ -85,30 +84,17 @@ pub fn level_of(gear_level: u8) -> Level {
     }
 }
 
-/// The level of a match of players of these levels: their mean, rounded,
-/// as an index into `match_levels_dict`. 0 with no players.
-pub fn match_level(levels: &[u8]) -> u16 {
-    if levels.is_empty() {
+/// Average the public levels, then encode the resulting level as a room
+/// cap in the existing protocol and match history. Zero means an empty room.
+pub fn match_level(grades: &[u8]) -> u16 {
+    if grades.is_empty() {
         return 0;
     }
-    let sum: usize = levels.iter().map(|&level| usize::from(level)).sum();
-    let mean = (2 * sum + levels.len()) / (2 * levels.len());
-    let last = Dictionary::shared().match_levels.len().saturating_sub(1);
-    mean.min(last) as u16
-}
-
-/// The highest level a match can have: [`match_level`] of players all at
-/// the highest level (step 4's highest `item_level_min`).
-pub fn highest_match_level() -> u16 {
-    let highest = Dictionary::shared()
-        .match_maker
-        .items_levels_modifiers
-        .iter()
-        .map(|row| row.item_level_min)
-        .max()
-        .unwrap_or(0)
-        .min(u32::from(u8::MAX)) as u8;
-    match_level(&[highest])
+    let sum: usize = grades.iter()
+        .map(|&grade| usize::from(EquipmentLevel::from_grade(grade).number()))
+        .sum();
+    let mean = (sum + grades.len() / 2) / grades.len();
+    u16::from(EquipmentLevel::ALL[mean - 1].cap())
 }
 
 /// How many matches the account was put in on the map `level`
@@ -188,13 +174,10 @@ mod tests {
                 .match_making_level,
             5
         );
-        let ammo = put(&mut account, 0, 9, "ammo_5.45x39_7n6m", 30);
+        put(&mut account, 0, 9, "ammo_5.45x39_7n6m", 30);
         assert_eq!(kit_level(&account, &account.kits[0]), 5);
-        // None in the slot, or none left of the stack: no gear.
+        // None in the slot: no gear. A round itself is never short (`rounds`).
         account.kits[0].slots[9].as_mut().unwrap().count = 0;
-        assert_eq!(kit_level(&account, &account.kits[0]), 0);
-        account.kits[0].slots[9].as_mut().unwrap().count = 30;
-        account.item_mut(ammo).unwrap().condition_or_stack = 0;
         assert_eq!(kit_level(&account, &account.kits[0]), 0);
     }
 
@@ -228,21 +211,13 @@ mod tests {
     #[test]
     fn a_match_is_of_its_players_mean_level() {
         assert_eq!(match_level(&[]), 0);
-        assert_eq!(match_level(&[0, 0]), 0);
-        assert_eq!(match_level(&[7]), 7);
-        assert_eq!(match_level(&[0, 15]), 8);
-        assert_eq!(match_level(&[0, 0, 1]), 0);
-        assert_eq!(match_level(&[0, 1, 1]), 1);
+        assert_eq!(match_level(&[0, 0]), 6);
+        assert_eq!(match_level(&[1, 6]), 6);
+        assert_eq!(match_level(&[7]), 10);
+        assert_eq!(match_level(&[1, 7]), 10);
+        assert_eq!(match_level(&[0, 15]), 10);
+        assert_eq!(match_level(&[10, 11]), 15);
         assert_eq!(match_level(&[15; 16]), 15);
-        // Never past the multipliers' last row.
-        assert_eq!(match_level(&[200, 200]), 20);
-        // The highest gear (15) is the highest level.
-        assert_eq!(highest_match_level(), 15);
-        assert!(
-            Dictionary::shared()
-                .match_level(usize::from(match_level(&[15, 15])))
-                .is_some()
-        );
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! The technical tree's native sites (patch 180, technical-skills.md): a kit's packed skills
 //! (modifier 47, parsed by the `technical-skills` crate) and what each site reads of the game.
-use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankUse};
+use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier, TankUse};
 
-use super::config::{ConfigError, ConfigValue};
+use super::config::ConfigValue;
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::sync::Lock;
@@ -38,19 +38,21 @@ const NO_ITEM: u16 = 0xFFFF;
 /// `data.type` of an oxygen tank (the inventory cook's switch 0x31F660: 1, `oxygen_tank`).
 const OXYGEN_TANK: u32 = 1;
 
-/// An item config's `data.type`, none without one.
+/// A worn tank's tier, from the same item config as the server's item parameters.
 ///
 /// # Safety
 /// `entry` is a live dictionary entry; its config lives with the dictionary.
-unsafe fn item_type(entry: raw::ItemEntry) -> Option<u32> {
-    let kind = || -> Result<u32, ConfigError> {
-        // SAFETY: the entry's config holder and root table live with the dictionary.
-        let root = unsafe { entry.config().and_then(|c| c.root()) }.ok_or(ConfigError::Missing)?;
-        // SAFETY: the dictionary keeps the item configs loaded while the lobby runs.
-        let data = unsafe { ConfigValue::read(root) }?.table()?.required(c"data")?.table()?;
-        data.required(c"type")?.integer()
-    };
-    kind().ok()
+unsafe fn oxygen_tank(entry: raw::ItemEntry) -> Option<TankTier> {
+    // SAFETY: the entry's config holder and root table live with the dictionary.
+    let root = unsafe { entry.config().and_then(|c| c.root()) }?;
+    // SAFETY: the dictionary keeps the item configs loaded while the lobby runs.
+    let config = unsafe { ConfigValue::read(root) }.ok()?.table().ok()?;
+    let data = config.required(c"data").ok()?.table().ok()?;
+    if data.required(c"type").ok()?.integer().ok()? != OXYGEN_TANK {
+        return None;
+    }
+    let params = config.required(c"parameters").ok()?.table().ok()?;
+    Some(TankTier::for_level(params.required(c"item_level").ok()?.integer().ok()?))
 }
 
 /// Which lobby kit parameter an apply_kit_parameter computed.
@@ -73,11 +75,11 @@ impl KitParameter {
 }
 
 /// The lobby's kit parameter at apply_kit_parameter's epilogue (`medical.pocket_count`, the medical tree's clamp after it): which
-/// one, the kit's technical skills and whether one of its worn items is an oxygen tank.
+/// one, the kit's technical skills and the tier of its worn oxygen tank, if any.
 pub struct KitParameterSite {
     pub parameter: KitParameter,
     pub skills: Skills,
-    pub oxygen_tank: bool,
+    pub oxygen_tank: Option<TankTier>,
 }
 
 /// The site's view; none for a parameter the tank skills do not touch.
@@ -91,15 +93,14 @@ pub fn kit_parameter(ctx: &Context<'_>) -> Option<KitParameterSite> {
         let (kit, profile, frame) = (site::kit(ctx)?, site::profile(ctx)?, site::frame(ctx)?);
         let dictionary = frame.dictionary();
         let slots = kit.slots().slots();
-        let oxygen_tank = WORN.into_iter().any(|slot| {
+        let oxygen_tank = WORN.into_iter().find_map(|slot| {
             let index = read(slots.at(slot).item());
             if index == NO_ITEM {
-                return false;
+                return None;
             }
             let dict = read(profile.items().at(usize::from(index)).dict());
             raw::engine_item_by_id(dictionary, u32::from(dict))
-                .and_then(|entry| item_type(entry))
-                .is_some_and(|kind| kind == OXYGEN_TANK)
+                .and_then(|entry| oxygen_tank(entry))
         });
         Some(KitParameterSite { parameter, skills: parse(kit.modifiers()), oxygen_tank })
     }

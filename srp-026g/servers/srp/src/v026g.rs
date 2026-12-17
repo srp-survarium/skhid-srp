@@ -615,9 +615,7 @@ impl Stack {
         // store, its tuning at the start). The match server builds no map at load.
         // A lobby left `Unchecked` (`Options::local`, the end-to-end tests: no match files) stays so.
         if options.lobby.pvb.enabled && options.lobby.pvb.map_files != lobby::pvb::MapFiles::Unchecked {
-            let mut projects: Vec<&str> = lobby::pvb::offered_maps().map(|map| map.project).collect();
-            projects.sort_unstable();
-            projects.dedup();
+            let projects = session::v026g::pvb::bot_projects();
             let started = std::time::Instant::now();
             let (dir, files) = matches::bot_map_files(options.match_folders.mapdata.as_ref(), &projects, bot_tuning.at_start());
             log::info!("srp: the bots' maps' built files of {} maps named in {:.1} s", projects.len(), started.elapsed().as_secs_f32());
@@ -972,11 +970,11 @@ fn bot_data_files(
         return Vec::new();
     };
     let mut files = Vec::new();
-    for map in lobby::pvb::offered_maps().filter(|map| map.is_playable() && built.ready(map.project).is_ok()) {
-        let name = mapdata::format::file_name(map.project);
+    for source in session::v026g::pvb::bot_projects().into_iter().filter(|source| built.ready(source).is_ok()) {
+        let name = mapdata::format::file_name(source);
         files.push((name.clone(), dir.join(&name)));
         if let (Some(built_dir), Some((_, Ok(names)))) =
-            (&built.dir, built.files.iter().find(|(project, _)| project == map.project))
+            (&built.dir, built.files.iter().find(|(project, _)| project == source))
         {
             files.extend(names.iter().map(|name| (format!("built/{name}"), built_dir.join(name))));
         }

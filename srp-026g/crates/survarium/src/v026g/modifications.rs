@@ -91,7 +91,7 @@
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
-use super::dictionary::Dictionary;
+use super::dictionary::{Dictionary, OwnCamouflages};
 use super::drops::Rng;
 use super::game_data::{GameDataError, GameFiles};
 use super::item_params::item_params;
@@ -161,6 +161,10 @@ pub const DECAL_SLOTS: [u8; 2] = [0, 1];
 /// most three records (the client keeps three an item, `limits::UPGRADES`;
 /// client patch 68 reads the kit). Patch 47 bakes both decals.
 pub const WEAPON_DECAL_SLOTS: [u8; 2] = [0, 1];
+/// [srp] A helmet's one decal slot (the owner, 2026-12-17: "a single decal on
+/// helmet"; `docs/notes/helmet-decals.md`). The lobby shows one
+/// (`UpgradeWindow.as`, `HELMET_DECALS`).
+pub const HELMET_DECAL_SLOTS: [u8; 1] = [0];
 pub const CAMO_SLOT: u8 = 3;
 /// [srp] The camouflage's slot on a weapon (one whose config has
 /// `camo_available`, `srp-026g/scripts/weapon-camo`): 2, since a weapon's 3
@@ -177,6 +181,19 @@ pub fn camo_slot(kind: &str) -> u8 {
         WEAPON_CAMO_SLOT
     } else {
         CAMO_SLOT
+    }
+}
+
+/// The decal slots of an item of type `kind` whose config has
+/// `decal_available`: a helmet's (`arm_hlmt`) [`HELMET_DECAL_SLOTS`], a
+/// weapon's [`WEAPON_DECAL_SLOTS`], any other item's [`DECAL_SLOTS`].
+pub fn decal_slots(kind: &str) -> &'static [u8] {
+    if kind == "arm_hlmt" {
+        &HELMET_DECAL_SLOTS
+    } else if is_weapon_kind(kind) {
+        &WEAPON_DECAL_SLOTS
+    } else {
+        &DECAL_SLOTS
     }
 }
 
@@ -644,7 +661,7 @@ pub fn upgrade_slots(host_dict_id: u16, upgrade_dict_id: u16) -> &'static [u8] {
 /// `*_decl`) into the [`DECAL_SLOTS`] of one with `decal_available`. Empty:
 /// it does not go on. [srp] A camouflage `items_compatibility` pairs with
 /// weapons or armour pieces is theirs alone ([`OwnCamouflages`](super::dictionary::OwnCamouflages));
-/// any other goes on any such item.
+/// that pair allows the item's own look even without `camo_available`.
 ///
 /// An upgrade's record holds the upgrade item's own dict id, so these are
 /// also the slots a record of that dict id may be in.
@@ -670,31 +687,36 @@ pub fn upgrade_slots_with(
     if upgrade.modification == 0 {
         return &[];
     }
-    if !Dictionary::shared().own_camouflages.goes_on(upgrade_dict_id, host_dict_id) {
-        return &[];
-    }
     let host_kind = item_params(host_dict_id).map_or("", |params| params.kind);
-    cosmetic_slots(host, host_kind, upgrade.kind)
+    cosmetic_slots(
+        host,
+        host_kind,
+        upgrade.kind,
+        upgrade_dict_id,
+        &Dictionary::shared().own_camouflages,
+    )
 }
 
 /// The slots a cosmetic of type `upgrade_kind` goes into on `host`, an item
 /// of type `host_kind`: a camouflage (`*_camo`) into [`CAMO_SLOT`] of one
-/// with `camo_available` ([`WEAPON_CAMO_SLOT`] on a weapon, [`camo_slot`]),
-/// a decal (`*_decl`) into the [`DECAL_SLOTS`] of one with
-/// `decal_available` ([`WEAPON_DECAL_SLOTS`] on a weapon).
-pub fn cosmetic_slots(host: &ItemMods, host_kind: &str, upgrade_kind: &str) -> &'static [u8] {
-    if upgrade_kind.ends_with("_camo") && host.camo {
+/// with `camo_available` or an explicit pair ([`WEAPON_CAMO_SLOT`] on a weapon, [`camo_slot`]),
+/// a decal (`*_decl`) into the [`decal_slots`] of one with
+/// `decal_available`.
+fn cosmetic_slots(
+    host: &ItemMods,
+    host_kind: &str,
+    upgrade_kind: &str,
+    upgrade_id: u16,
+    looks: &OwnCamouflages,
+) -> &'static [u8] {
+    if upgrade_kind.ends_with("_camo") && looks.goes_on(upgrade_id, host.dict_id, host.camo) {
         if camo_slot(host_kind) == WEAPON_CAMO_SLOT {
             &[WEAPON_CAMO_SLOT]
         } else {
             &[CAMO_SLOT]
         }
     } else if upgrade_kind.ends_with("_decl") && host.decal {
-        if is_weapon_kind(host_kind) {
-            &WEAPON_DECAL_SLOTS
-        } else {
-            &DECAL_SLOTS
-        }
+        decal_slots(host_kind)
     } else {
         &[]
     }
@@ -967,9 +989,7 @@ impl Modifications {
     }
 
     /// What the modifications of one item add to a match's pay: its own
-    /// and its defaults (in the game's data the premium copies of weapons
-    /// and armour carried 1230..=1280 as defaults; srp makes them their own
-    /// modifications, `super::golden`).
+    /// and its defaults.
     pub fn bonuses(&self, dict_id: u16, modifications: &[(u32, bool)]) -> Bonuses {
         let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
         let own = modifications

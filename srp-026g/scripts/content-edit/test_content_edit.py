@@ -64,6 +64,117 @@ def value(data, path):
 
 
 class MapEditorEdits(unittest.TestCase):
+    def test_copy_entries_keeps_indices_and_types(self):
+        source = config({'objects': [
+            {'kind': 'probe', 'position': (1., 2., 3.), 'textures': {'default': 'sky'}},
+            {'kind': 'lamp'},
+            {'kind': 'probe', 'samples': [1, 2, 3], 'radius': 1.5},
+            {'kind': 'sound', 'layer': 'rain'}, {'kind': 'sound', 'layer': 'day'}]})
+        data = config({'objects': [{'kind': 'probe'}, {'kind': 'lamp', 'id': 42}, {'kind': 'probe'}]})
+        original = bytes(source)
+        lamp = ce.walk(data, ce.find(data, 'objects[1]'))
+        ce.copy_entries(data, source, 'objects', {'kind': 'probe'}, 2, 'replace')
+        ce.copy_entries(data, source, 'objects', {'kind': 'sound', 'layer': 'rain'}, 1, 'append')
+        self.assertEqual(len(ce.children(data, ce.find(data, 'objects'))), 4)
+        self.assertEqual(ce.walk(data, ce.find(data, 'objects[1]')), lamp)
+        for i in (0, 2, 3):
+            path = f'objects[{i}]'
+            self.assertEqual(ce.walk(data, ce.find(data, path)), ce.walk(source, ce.find(source, path)))
+        self.assertEqual(bytes(source), original)
+
+    def test_copy_entries_refuses_stale_or_duplicate_groups_before_writing(self):
+        source = config({'objects': [{'kind': 'probe'}]})
+        for n, count, action in [(0, 1, 'replace'), (2, 1, 'replace'), (1, 2, 'replace'),
+                                 (1, 1, 'append'), (0, 0, 'append'), (1, 1, 'unknown')]:
+            data = config({'objects': [{'kind': 'probe'}] * n})
+            before = bytes(data)
+            with self.assertRaises(ValueError):
+                ce.copy_entries(data, source, 'objects', {'kind': 'probe'}, count, action)
+            self.assertEqual(bytes(data), before)
+
+    def test_chemical_projects_pair_each_weather_with_its_own_donors(self):
+        # Exercise the actual project edits through the command line and its difference check.
+        recipe = json.loads(Path(ce.__file__).with_name('v011w-chemical-weathers-1.json').read_text())
+        edits = {key: recipe[key] for key in ('copy_entries', 'add_value')}
+        edits['copy'] = [row for row in recipe['copy'] if row['files'].startswith('projects/')]
+        modes = ('2', '4', '8', 'ah')
+        lamp = {'game_object_type': 'light', 'id': 42}
+        factory = {'game_object_type': 'object_sound', 'layer': 'factory'}
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def project(path, objects, **other):
+                file = root / 'live/projects' / path / 'client_project'
+                file.parent.mkdir(parents=True)
+                file.write_bytes(config(dict(client_objects=objects, **other)))
+
+            day = [{'game_object_type': 'environment'}, lamp]
+            day.extend([{'game_object_type': 'environment_probe', 'texture': 'day'}] * 16)
+            for mode in modes:
+                project(f'v011e_level_04/day_{mode}', [*day, factory], mode=mode)
+            expected = {}
+            for weather, suffix in [('evening', 'evn'), ('rain', 'rain')]:
+                profile = {'sun_tint': (1., 2., 3.), 'name': weather}
+                env = {'game_object_type': 'environment', 'sky': weather}
+                probes = [{'game_object_type': 'environment_probe', 'texture': f'{weather}-{i}'}
+                          for i in range(16)]
+                sounds = [{'game_object_type': 'object_sound', 'layer': weather, 'id': i} for i in range(3)]
+                project(f'v011w_level_03_{suffix}/{weather}_4', [env], srp_renderer_v011w=profile)
+                project(f'v021d_level_04/{weather}_4', [factory, *probes, *sounds])
+                for mode in modes:
+                    expected[f'{weather}_{mode}'] = config({
+                        'client_objects': [env, lamp, *probes, factory, *sounds],
+                        'mode': mode, 'srp_renderer_v011w': profile})
+
+            (root / 'edits.json').write_text(json.dumps(edits))
+            result = subprocess.run([sys.executable, ce.__file__, root / 'edits.json', root / 'live', root / 'out'],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            for name, want in expected.items():
+                actual = (root / 'out/projects/v011e_level_04' / name / 'client_project').read_bytes()
+                self.assertEqual(ce.walk(actual), ce.walk(want), name)
+
+    def test_chemical_side_buildings_have_local_spawn_checks(self):
+        edits = Path(ce.__file__).with_name('v011w-chemical-spawns-1.json')
+        origin = (0., 0., 0.)
+        zone = {'collision_geometries': [{'name': 'old base'}]}
+        points = [dict(point_id=i, team=i // 22, priority=2, invulnerability_time=6,
+                       name=str(i), full_name=str(i), position=origin, rotation=origin,
+                       ally_zones=zone, enemy_zones=zone) for i in range(44)]
+        boxes = [dict(game_object_type='collision_geometry', name='old', position=origin,
+                      full_name=f'logic/team{team}/respawn_collision({n})',
+                      meshes=[dict(position=origin, scale=(.36, 1., .425))])
+                 for team, n in [(1, 6), (2, 4)]]
+        source = config(dict(server_objects=dict(respawn_points=points), client_objects=boxes))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for mode in ('2', '4', '8', 'ah'):
+                file = root / 'live/projects/v011e_level_04' / f'day_{mode}' / 'client_project'
+                file.parent.mkdir(parents=True)
+                file.write_bytes(source)
+            result = subprocess.run([sys.executable, ce.__file__, edits, root / 'live', root / 'out'],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            out = root / 'out/projects/v011e_level_04'
+            self.assertEqual({p.name for p in out.iterdir()}, {'day_2', 'day_4', 'day_ah'})
+            for file in out.glob('*/client_project'):
+                data = file.read_bytes()
+                path = 'server_objects/respawn_points'
+                self.assertEqual(len(ce.children(data, ce.find(data, path))), 52)
+                added = {value(data, f'client_objects[{i}]/full_name'): value(data, f'client_objects[{i}]/position')
+                         for i in range(2, 12)}
+                self.assertEqual(len(added), 10)
+                for i in range(44, 52):
+                    point = f'{path}[{i}]'
+                    self.assertEqual(value(data, point + '/point_id'), i)
+                    self.assertEqual(value(data, point + '/team'), (i - 44) // 4)
+                    self.assertEqual(value(data, point + '/invulnerability_time'), 6)
+                    ally = value(data, point + '/ally_zones/collision_geometries[0]/name')
+                    enemy = value(data, point + '/enemy_zones/collision_geometries[0]/name')
+                    self.assertEqual(added[ally], value(data, point + '/position'))
+                    self.assertIn(enemy, added)
+
     def test_set_string_changes_one_key_not_its_twin(self):
         # a gun whose skeleton names the same path as its model (the HK416's, 52 guns)
         data = config({'object': {'model': 'weapons/hk416/hk416', 'skeleton': 'weapons/hk416/hk416'}})
@@ -227,6 +338,21 @@ class MapEditorEdits(unittest.TestCase):
         was = {p[len('/data'):]: (t, v) for p, t, v in ce.walk(source) if p.startswith('/data/')}
         now = {p: (t, v) for p, t, v in ce.walk(data) if p.startswith(('/damage_protection', '/activity_time_sec'))}
         self.assertEqual(now, was)
+
+    def test_add_value_indexed_takes_lists_as_indexed_tables(self):
+        """A scope's data/srp_reticle (scope-reticles-1): with "indexed", a list is an indexed table (of
+        named tables, of floats), including the colour triples."""
+        data = fixture()
+        reticle = {'patterns': [{'name': 'dot', 'model': 'weapons/reticles_069/dot'}], 'sizes': [1.0, 0.8, 0.6, 0.4],
+                 'colours': [{'name': 'red', 'rgb': [1.0, 0.0, 0.0]}]}
+        ce.add_value(data, '', 'srp_reticle', ce.as_table(reticle))
+        rows = {p: (t, v) for p, t, v in ce.walk(data)}
+        self.assertEqual(rows['/srp_reticle/sizes'][0], ce.T_INDEXED)
+        self.assertEqual(ce.rec(data, ce.find(data, 'srp_reticle/sizes'))[4], 4)
+        self.assertTrue(ce.same(value(data, 'srp_reticle/sizes[1]'), 0.8))
+        self.assertEqual(value(data, 'srp_reticle/patterns[0]/model'), 'weapons/reticles_069/dot')
+        self.assertEqual(rows['/srp_reticle/colours[0]/rgb'][0], ce.T_INDEXED)
+        self.assertEqual(value(data, 'srp_reticle/colours[0]/rgb[0]'), 1.0)
 
     def test_modifier_retarget_by_its_path(self):
         """A modification's modifiers differ only in their `path`: `where` takes a path in the entry."""
@@ -881,6 +1007,34 @@ class OtherTables(unittest.TestCase):
                 ce.armour_card(torso(arms, lines))
 
 
+    def test_vest_card_edits_cover_exactly_the_vests_with_distinct_zones(self):
+        folder = Path(__file__).parent
+        _, _, rows = ce.read_stats(str(folder / 'armor.tsv'))
+        edits = json.loads((folder / 'armour-zones-1.json').read_text())
+        vests = {f'gameplay/items/armour/{name}.options': row for name, row in rows.items()
+                 if name.startswith('torso/') and len({row['armor'], row['back'], row['arms']}) > 1}
+        self.assertCountEqual([e['file'] for e in edits['set_entry']], vests.keys())
+        self.assertCountEqual([e['files'] for e in edits['add_entry']
+                               if e['files'].startswith('gameplay/items/armour/torso/')],
+                              list(vests) * 2)
+        for edit in edits['set_entry']:
+            path = edit['file']
+            with self.subTest(path=path):
+                row = vests[path]
+                zones = {'front': row['armor'], 'back': row['back'],
+                         'left_forearm': row['arms'], 'right_forearm': row['arms']}
+                vest = config({'hit_params': {k: {'hit_types': {'ranged': {'armor': float(v)}}}
+                                              for k, v in zones.items()},
+                               'parameters': {'weight': float(row['weight'])},
+                               'ui_desc': {'props_list': [{'prop_id': 6, 'prop_value': '0'}]}})
+                ce.set_entry(vest, edit['list'], edit['where'], edit['from'], edit['to'])
+                for add in edits['add_entry']:
+                    if add['files'] == path:
+                        ce.add_entry(vest, add['list'], add['after'], add['like'], add['values'])
+                card = ce.armour_card(vest)
+                self.assertEqual([card[p] for p in (194, 195, 196)],
+                                 [str(round(100 * float(row[k]))) for k in ('armor', 'back', 'arms')])
+
     def test_an_armour_rows_built_ins_are_kept_in_the_columns_order(self):
         """The card lists them as the config does: ammo bags first, as every piece has them."""
         category = ce.STATS['armor']
@@ -926,7 +1080,7 @@ class OtherTables(unittest.TestCase):
         ce.stats_write(category, columns, rows, files, 't')
         self.assertEqual(ce.items_of(files['a/gun.options'], 'default_modifications'), [2064])
 
-    def test_a_row_that_takes_a_bonus_out_and_puts_two_in_reads_back(self):
+    def test_two_bonuses_read_back_with_or_without_an_existing_list(self):
         columns = list(ce.STATS['armor']['columns'])
         cells = {'weight': '3', 'stamina_regen': '1103', 'experience': '1240'}
         with tempfile.TemporaryDirectory() as folder:
@@ -934,14 +1088,17 @@ class OtherTables(unittest.TestCase):
             path = root / 'live/gameplay/items/armour/torso/t.options'
             path.parent.mkdir(parents=True)
             path.write_bytes(bytes(config({'parameters': {'weight': 3.0}, 'default_modifications': [1030]})))
-            (root / 'armor.tsv').write_text('armor\t' + '\t'.join(columns) + '\ntorso/t\t' +
-                                            '\t'.join(cells.get(c, '') for c in columns) + '\n')
+            path.with_name('bare.options').write_bytes(bytes(config({'parameters': {'weight': 3.0}})))
+            values = '\t'.join(cells.get(c, '') for c in columns)
+            (root / 'armor.tsv').write_text('armor\t' + '\t'.join(columns) +
+                                            f'\ntorso/t\t{values}\ntorso/bare\t{values}\n')
             result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()), str(root / 'armor.tsv'),
                                      str(root / 'live'), str(root / 'out')], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('0 unexpected differences', result.stdout)
-            out = bytearray((root / 'out/gameplay/items/armour/torso/t.options').read_bytes())
-            self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
+            for name in ('t', 'bare'):
+                out = bytearray((root / f'out/gameplay/items/armour/torso/{name}.options').read_bytes())
+                self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
 
     def test_masks_one_character_apart_differ(self):
         """A mask cell is text: a helmet's 40 characters with leading zeros fit a float, whose
@@ -989,11 +1146,10 @@ class OtherTables(unittest.TestCase):
         ce.set_number(medkit, 'data/activity_time_sec', 3, 6)
         self.assertEqual(ce.medicine_card(medkit), {**expected, 18: '6.0'})
 
-    def test_an_items_row_gives_a_copy_its_plain_item_starting_ids_and_retirement(self):
-        dictionary = config({'items_dict': [{'dict_id': 1, 'name': 'jacket', 'base_cost': 900, 'is_premium': 0},
-                                            {'dict_id': 2, 'name': 'jacket_premium', 'base_cost': 500, 'is_premium': 1}]})
-        text = ('items\tname\tbase_cost\tpremium\tlike\tstart\tform\tretired\n1\tjacket\t900\t0\t\t\t\t\n'
-                '2\tjacket_premium\t500\t1\tjacket\t1240 1250\t\ttrue\n')
+    def test_an_items_row_gives_a_form_its_base_item(self):
+        dictionary = config({'items_dict': [{'dict_id': 1, 'name': 'rpd', 'base_cost': 900, 'is_premium': 0},
+                                            {'dict_id': 2, 'name': 'rpd_bipod', 'base_cost': 900, 'is_premium': 0}]})
+        text = 'items\tname\tbase_cost\tpremium\tform\n1\trpd\t900\t0\t\n2\trpd_bipod\t900\t0\trpd\n'
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / 'live/gameplay').mkdir(parents=True)
@@ -1004,18 +1160,12 @@ class OtherTables(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('0 unexpected differences', result.stdout)
             out = bytearray((root / 'out' / ce.DICTIONARY).read_bytes())
-        self.assertEqual((value(out, 'items_dict[1]/srp_like'), ce.items_of(out, 'items_dict[1]/srp_start')),
-                         ('jacket', [1240, 1250]))
-        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_like'), [])
-        self.assertEqual(ce.rec(out, ce.find(out, 'items_dict[1]/srp_retired'))[3], ce.T_BOOL)
-        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_retired'), [])
+        self.assertEqual(value(out, 'items_dict[1]/srp_form'), 'rpd')
+        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_form'), [])
         category = ce.STATS['items']
         columns, rows = read_table(category, text)
         files = {ce.DICTIONARY: out}
         self.assertEqual(ce.stats_problems(category, columns, rows, ce.stats_targets(category, files), files, 't'), [])
-        rows['2']['start'] = '1240'
-        with self.assertRaisesRegex(ValueError, 'srp_start: written only into an entry without it'):
-            ce.stats_write(category, columns, rows, files, 't')
 
 
 if __name__ == '__main__':

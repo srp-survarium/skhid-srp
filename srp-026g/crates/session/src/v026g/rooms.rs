@@ -116,7 +116,11 @@ const _: () = assert!(
 /// free-for-all of any twist). No mode is on two cards while the pool has
 /// another (the owner's of 2026-11-15, [`Left::take`]); when a mode must
 /// come again, these come last. The one place that names them.
-pub const ONE_CARD_AT_MOST: [maps::GameMode; 2] = [maps::GameMode::Blackout, maps::GameMode::FreeForAll];
+pub const ONE_CARD_AT_MOST: [maps::GameMode; 3] = [
+    maps::GameMode::Blackout,
+    maps::GameMode::FactionWars,
+    maps::GameMode::FreeForAll,
+];
 /// The pool entries one piece of a draft carries (the wire's).
 pub const DRAFT_CHUNK: usize = survarium::v026g::lobby::rooms::BITS_PER_CHUNK as usize;
 /// The pieces a draft has at most (the wire's).
@@ -3167,7 +3171,11 @@ mod tests {
     #[test]
     fn a_mixed_ballot_deals_a_day_map_on_either_row() {
         let pool: Vec<MapId> = maps::playable().map(|map| map.id).collect();
-        let bot_pool: Vec<MapId> = super::super::pvb::MAPS.iter().copied().filter(|id| pool.contains(id)).take(4).collect();
+        let bot_pool: Vec<MapId> = maps::playable_in(maps::GameMode::Batteries)
+            .filter(|map| map.weather == maps::weather::DAY && super::super::pvb::MAPS.contains(&map.id))
+            .map(|map| map.id)
+            .take(4)
+            .collect();
         assert_eq!(bot_pool.len(), 4);
         let public = Door::Open { max_level: 15 };
         let mut rng = Rng::new(20_261_213);
@@ -3182,7 +3190,7 @@ mod tests {
             for row in [bots, pvp] {
                 assert_eq!(distinct(row.iter().map(|card| location(card.played.map().id))).len(), 4);
             }
-            day_pvp |= pvp.iter().any(|card| super::super::pvb::MAPS.contains(&card.played.map().id));
+            day_pvp |= pvp.iter().any(|card| bot_pool.contains(&card.played.map().id));
             on_both |= pvp.iter().any(|card| bots.iter().any(|bot| bot.played.map().id == card.played.map().id));
         }
         assert!(day_pvp && on_both);

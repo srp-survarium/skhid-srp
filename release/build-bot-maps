@@ -166,8 +166,8 @@ fi
 # The offered maps: the list's mapdata/<level>_<weather>.mapdata rows, as srp's projects.
 projects=()
 for path in "${BD_PATH[@]}"; do
-    [[ $path =~ ^mapdata/(level_[0-9]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
-    projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}")
+    project=$(bot_map_project "$path") || continue
+    projects+=("$project")
 done
 ((${#projects[@]})) || die "release/bot-data.tsv lists no mapdata/*.mapdata"
 

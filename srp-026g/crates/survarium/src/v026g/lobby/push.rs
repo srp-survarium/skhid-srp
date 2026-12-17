@@ -839,8 +839,12 @@ const BOT_MAP_OVER: &str = "a bot map's id over 999";
 pub const PVB_STATUS_VERSION: &str = "B1";
 /// The first field of the row of a choice's answer.
 pub const PVB_CHOOSE_VERSION: &str = "B2";
-/// The most maps one [`pvb_status`] lists.
-pub const PVB_MAP_ROWS: usize = 31;
+/// One status header and the maps fit in the u8 row count of a 91 reply.
+pub const PVB_MAP_ROWS: usize = u8::MAX as usize - 1;
+/// The previous menu requests 100 rows and shows unknown modes as Batteries.
+const PVB_LEGACY_ROWS: u8 = 100;
+/// Older menus request 32 rows and have no weather labels.
+const PVB_DAY_ONLY_ROWS: u8 = 32;
 
 /// Whether the asker may start a match against the server's bots now, and
 /// if not why: the `code` of [`pvb_status`]'s header and of
@@ -907,6 +911,7 @@ pub struct PvbMap {
     /// `maps::MapMode`'s level and mode.
     pub level: u8,
     pub mode: u8,
+    pub weather: u8,
     /// How many more matches against bots may start on it now; 0: none.
     pub free: u32,
 }
@@ -918,10 +923,12 @@ pub struct PvbMap {
 ///   "B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default
 ///   map>;<running>;<max matches>"`, `sizes` joined by `.` (`6.8.10`);
 /// - row `i` from 1, a map: `place = PVB_STATUS_START + i`, `name =
-///   "<map_id>;<level>;<mode>;<free>"`.
+///   "<map_id>;<level>;<mode>;<free>[;<weather>]"`.
 ///
+/// Day omits weather. Requests for up to 32 rows get the original daytime list.
+/// Menus that know Faction Wars, timed batteries and Research ask for the full u8 row count.
 /// At most `count` rows (the header always), and [`PVB_MAP_ROWS`] maps.
-/// The widest header is 47 bytes, a map 18: within [`limits::NAME`].
+/// The widest header is 47 bytes, a map 22: within [`limits::NAME`].
 pub fn pvb_status(
     status: &PvbStatus,
     maps: &[PvbMap],
@@ -949,11 +956,25 @@ pub fn pvb_status(
         numbers.max_matches
     ))];
     let most = usize::from(count).saturating_sub(1);
-    rows.extend(maps.iter().take(most).map(|map| {
-        row(format!(
-            "{};{};{};{}",
-            map.map_id, map.level, map.mode, map.free
-        ))
+    let day = super::super::maps::weather::DAY;
+    // The modes only the menus that ask for every row know: older menus would show them as Batteries.
+    let newer = [
+        super::super::maps::GameMode::FactionWars,
+        super::super::maps::GameMode::TimedBatteries,
+        super::super::maps::GameMode::Research,
+    ]
+    .map(super::super::maps::GameMode::lobby_number);
+    let visible = maps.iter().filter(|map| {
+        (count > PVB_DAY_ONLY_ROWS || map.weather == day)
+            && (count > PVB_LEGACY_ROWS || !newer.contains(&map.mode))
+    });
+    rows.extend(visible.take(most).map(|map| {
+        let mut name = format!("{};{};{};{}", map.map_id, map.level, map.mode, map.free);
+        if map.weather != day {
+            name.push(';');
+            name.push_str(&map.weather.to_string());
+        }
+        row(name)
     }));
     let placed: Vec<(u32, &Ranked)> = rows
         .iter()

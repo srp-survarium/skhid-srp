@@ -1,0 +1,10 @@
+{
+  "_about": "The crosshair lines are mesh geometry. Use patch 19's solid black grid material instead of the imported editor checkerboard. Leave the lens and illuminated dot alone.",
+  "replace_string": [
+    {
+      "files": "models/weapons/modules_069/*_aim.model/settings",
+      "from": "weapons/modules/scopes/scope_aimgrid",
+      "to": "weapons/loc2/scope_aimgrid"
+    }
+  ]
+}

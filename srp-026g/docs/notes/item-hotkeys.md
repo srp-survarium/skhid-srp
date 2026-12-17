@@ -55,14 +55,16 @@ the next).
     of the 4 of its kind that count (patch 109: a copy past them never fires). A cooling Onyx, or
     a fifth Onyx, is skipped for a ready Spring.
   - the medkits: the bandages and the four medkits (not the antitoxin, not the painkiller), ready:
-    not in use (its activity, the use delay included) and not used up.
+    not in use (its activity, the use delay included) and not used up. Next medkit
+    resolves only on key down. If the first type becomes busy during this press,
+    a second type waits for another press.
   - none ready in the six quick slots: nothing happens.
 - **Next grenade is G:** the game's throw_grenade already throws the first grenade pocket that is
   no empty stack (first_grenade_set_slot 0x2FE8B0), the same rule; its Controls label is now
   "Next grenade" in every language (`st_throw_grenade_action`; the action, its key G and what it
   does unchanged).
 - **Two keys at once:** both quick bits.
-- **A held key follows its type:** it is looked up again each tick, as the bits are made.
+- **Other held keys follow their type** and are looked up each tick as the bits are made.
 
 ## Client only
 
@@ -77,7 +79,7 @@ the next).
   the sixteen. The game's table ends where the key names begin, so it cannot grow in place. The
   rows other patches change are changed there (patch 78's H, patch 152's screenshot keys and F9,
   patch 66's ptt_nearby); the game's own rows are no longer read.
-- **The key binder's bindings grown**, 48h to 60h: the binder's own allocation made bigger, its
+- **The key binder's bindings grown**, 48h to 60h and then 66h for patch 396. The binder has a larger allocation, its
   array grown in place and its game pointer (+360h) moved after it, every reader repointed.
   Ours are ids 4Ah..59h; 48h and 49h stay the game's "none" values.
 - **The input:** at the input builder's end, before patch 78's chord (`item_hotkeys.rs`). Ready is

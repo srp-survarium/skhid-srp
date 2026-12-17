@@ -36,6 +36,7 @@ va	status	ref_021d	name
 0x0001b9b0	inferred-medium	0x00017293	vostok::fs_new::asynchronous_device_interface::~asynchronous_device_interface
 0x0001bb00	inferred-medium	0x0001739d	boost::detail::function::void_function_obj_invoker0<boost::_bi::bind_t<void,boost::_mfi::mf2<void,vostok::engine::engine_world,enum vostok::apc::threads_enum,vostok::engine::device_ticker const &>,boost::_bi::list3<boost::_bi::value<vostok::engine::engine_world *>,boost::_bi::value<enum vostok::apc::threads_enum>,boost::_bi::value<vostok::engine::device_ticker> > >,void>::invoke
 0x0001be60	inferred-medium	0x0001745f	vostok::engine::engine_world::cooker_thread
+0x0001bd10	inferred-high		vostok::engine::engine_world::resources_thread
 0x0001c410	inferred-medium		vostok::memory::mt_free
 0x0001c6a0	inferred-medium		vostok::memory::mt_allocate
 0x0001c6f0	inferred-medium	0x000178a4	vostok::engine::console::`scalar deleting destructor'
@@ -121,7 +122,6 @@ va	status	ref_021d	name
 0x00039420	inferred-high	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
 0x00039450	inferred-medium	0x0002a153	vostok::collision::loose_oct_tree::remove_nodes
 0x0003a540	inferred-medium	0x0002af41	vostok::collision::loose_oct_tree::for_each
-0x0003a600	inferred-medium	0x0002af90	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>
 0x0003ac20	inferred-medium	0x0002b3f7	vostok::collision::aabb_object::aabb_query
 0x0003acf0	inferred-medium	0x0002b49d	vostok::collision::aabb_object::aabb_test
 0x0003ad50	inferred-medium	0x0002b4ec	vostok::collision::aabb_object::cuboid_test
@@ -272,6 +272,7 @@ va	status	ref_021d	name
 0x0005f3c0	inferred-medium	0x000446d5	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<88288,vostok::threading::single_threading_policy>::node>::allocate
 0x0005f480	inferred-high		vostok::sound::sound_collection_cook::sound_collection_cook
 0x0005f600	inferred-medium	0x00044803	vostok::sound::sound_collection_cook::collection_config_loaded
+0x0005fa10	inferred-medium		vostok::sound::sound_collection_cook::sub_sounds_loaded (reads collection.sound_items, each item: start_offset (absent: 0), start_offset_max (absent: start_offset), end_delay (absent: 0), end_delay_max (absent: end_delay), enabled (absent: true), each by value_exists 0xF6C00 then the value 0xF6B10; the item's sound and those to 0x63B70)
 0x0005fcb0	inferred-medium	0x00044d79	vostok::buffer_vector<vostok::resources::request>::push_back
 0x000626d0	inferred-medium		vostok::sound::spl_query_finished_callback
 0x00062f10	inferred-medium	0x00046a49	vostok::sound::sound_scene_cook::translate_query
@@ -402,7 +403,6 @@ va	status	ref_021d	name
 0x00083f80	inferred-high		btQuaternion::getIdentity
 0x000a14c0	inferred-medium	0x00220975	vostok::physics::closest_ray_result_callback::`scalar deleting destructor'
 0x000a14e0	inferred-medium		btCollisionWorld::objectQuerySingle
-0x000a2b30	inferred-medium		BridgeTriangleConvexcastCallback::reportHit
 0x000a33a0	inferred-high		btCollisionWorld::rayTest
 0x000a3420	inferred-medium		btSingleSweepCallback::btSingleSweepCallback
 0x000a3660	inferred-medium		btSingleSweepCallback::process
@@ -437,6 +437,7 @@ va	status	ref_021d	name
 0x000e3220	inferred-medium	0x000af8af	vostok::core::initialize_console
 0x000e3820	inferred-medium	0x000afc13	vostok::threading::initialize_core_count
 0x000e39c0	inferred-medium	0x000afd89	vostok::threading::initialize_core_affinity
+0x000e3bc0	inferred-medium		vostok::threading::current_thread_index [descriptive]
 0x000e3ee0	inferred-medium	0x000b0fb5	vostok::core::initialize
 0x000e4560	inferred-medium	0x000aff90	vostok::buffer_string::operator+=
 0x000e45b0	inferred-high		vostok::buffer_string::appendf
@@ -587,6 +588,7 @@ va	status	ref_021d	name
 0x000f8670	inferred-medium	0x000bf770	vostok::resources::resources_manager::delete_name_registry_entries
 0x000f8710	inferred-medium	0x000bf7c8	vostok::resources::resources_manager::get_thread_local_data
 0x000f8910	inferred-medium	0x000bf956	vostok::resources::resources_manager::on_query_finished
+0x000f8a40	inferred-high		vostok::intrusive_list<vostok::resources::query_result,vostok::resources::query_result *,624,vostok::threading::mutex,vostok::size_policy,vostok::no_debug_policy>::push_back
 0x000f8aa0	inferred-medium	0x000bfac2	vostok::intrusive_list<vostok::resources::query_result,vostok::resources::query_result *,624,vostok::threading::mutex,vostok::size_policy,vostok::no_debug_policy>::pop_all_and_clear
 0x000f9d80	inferred-medium	0x000c06c2	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf1<void,vostok::resources::resources_manager,vostok::vfs::base_node<1> *>,boost::_bi::list2<boost::_bi::value<vostok::resources::resources_manager *>,boost::arg<1> > > >::manager
 0x000f9e30	inferred-medium	0x000c07a7	vostok::resources::game_resources_manager::query_finished_callback
@@ -620,6 +622,10 @@ va	status	ref_021d	name
 0x00102510	inferred-medium	0x000c69c8	vostok::resources::resources_manager::dispatch_fs_tasks_callbacks
 0x00102e30	inferred-medium	0x000c6f92	vostok::resources::resources_manager::unregister_cook
 0x00103380	inferred-medium		vostok::resources::resources_manager::cooker_thread_tick
+0x000f93e0	inferred-high		vostok::resources::resources_manager::resources_thread_tick
+0x00102ff0	inferred-high		vostok::resources::resources_manager::dispatch_decompressed_resources
+0x001030c0	inferred-high		vostok::resources::resources_manager::add_resource_to_create
+0x00108e60	inferred-high		vostok::resources::query_result::send_to_create_resource
 0x001033d0	inferred-medium	0x000c7210	vostok::buffer_vector<vostok::resources::cook_base *>::push_back
 0x00103ff0	inferred-medium	0x000c7ba6	vostok::journaling::journal::journal
 0x001044f0	inferred-medium	0x000c7fd9	vostok::resources::query_result_for_cook::query_result_for_cook
@@ -1665,7 +1671,6 @@ va	status	ref_021d	name
 0x00287cc0	inferred-medium		survarium::lobby_menu::update_inventory_item
 0x00288520	inferred-medium	0x00173dd2	survarium::lobby_menu::fill_inventory_contents
 0x00288730	inferred-medium	0x00174199	survarium::lobby_menu::fill_compatibilities_and_restrictions
-0x00288d60	inferred-medium		survarium::lobby_menu::process_default_relocate_item
 0x0028b540	inferred-medium	0x00175e13	survarium::lobby_menu::fill_friend_list
 0x0028b910	inferred-medium	0x00175f6c	survarium::lobby_menu::fill_ignore_list
 0x0028bbf0	inferred-medium	0x001760a8	survarium::lobby_menu::fill_found_players
@@ -3500,7 +3505,6 @@ va	status	ref_021d	name
 0x003d6300	inferred-medium		vostok::render::constants_handler<0>::assign
 0x003d63f0	inferred-medium		vostok::render::constants_handler<>::update_buffers
 0x003d6640	inferred-medium		vostok::render::constants_handler<2>::assign
-0x003d6830	inferred-medium		vostok::render::constants_handler<1>::assign
 0x00038960	inferred-medium		vostok::math::sqrt
 0x00038ff0	inferred-medium		vostok::math::sin
 0x00039000	inferred-medium		vostok::math::cos
@@ -3915,7 +3919,6 @@ va	status	ref_021d	name
 0x00316470	inferred-medium		survarium::tdm_rule_core::protect_players [descriptive]
 0x001c8a10	inferred-medium	0x0013d2a6	vostok::render::potential_request::calc_priority
 0x00176340	inferred-high		stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::remove_invisible_models_predicate> [descriptive]
-0x00173fc0	inferred-high	0x001081cd	vostok::render::remove_model_if_fully_in_frustum_predicate::operator()
 0x001740d0	inferred-high	0x001082aa	vostok::render::remove_model_if_shadow_not_it_frustum_predicate::operator()
 0x002dbe50	inferred-high		survarium::base_player::subscribe_to_actions
 0x002dbe90	inferred-high		survarium::base_player::unsubscribe_from_actions
@@ -4069,7 +4072,6 @@ va	status	ref_021d	name
 0x0010fdf0	inferred-high		vostok::resources::device_manager::open_file
 0x0010ff50	inferred-high		vostok::resources::device_manager::do_async_operation
 0x003554a0	inferred-high		vostok::fs_new::asynchronous_device_interface::query_custom_operation
-0x003e17d0	inferred-medium		vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]
 0x003e2350	inferred-medium		boost::bind of vostok::render::read_file_chunk for the 80h-byte DDS header [descriptive]
 0x00392860	inferred-high		vostok::animation::hand_to_weapon_ik_solver::hand::hand [descriptive]
 0x00390210	inferred-high		vostok::animation::fingers_to_weapon_corrector::hand::hand [descriptive]
@@ -4215,3 +4217,21 @@ va	status	ref_021d	name
 0x003c9670	inferred-high		vostok::render::shader_macros::add_bool_macro [descriptive]
 0x003c9730	inferred-high		vostok::render::shader_macros::add_vertex_input_type_macro [descriptive]
 0x003c97d0	inferred-high		vostok::render::shader_macros::add_number_macro [descriptive]
+0x00296ab0	inferred-high		survarium::player_logic_preview_state::player_logic_preview_state
+0x00390560	inferred-high		vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]
+0x00157fe0	inferred-medium		vostok::render::appended_material::appended_material [descriptive]
+0x001592e0	inferred-medium		vostok::render::appended_material::set_parameter [descriptive]
+0x00029c40	inferred-medium		vostok::render::camouflage_decal_texture_type_cook_parameters_copy::~copy
+0x0012eb50	inferred-medium		vostok::render::camouflage_decal_texture_type_cook_parameters_copy::copy
+0x00134450	inferred-medium		vostok::render::camouflage_decal_baker_cook::on_type_textures_baked
+0x00134600	inferred-medium		vostok::render::camouflage_decal_baker_cook::new_type_parameters
+0x001297e0	inferred-medium		vostok::render::skeleton_combined_model_instance_cook::on_bake_finished
+0x0031ad50	inferred-high		vostok::particle::particle_action::update
+0x0031ad50	inferred-high		vostok::particle::particle_action::update_when_position_ready
+0x00391e10	inferred-high		vostok::animation::animation_player::compact_event_channels [descriptive]
+0x00391db0	inferred-high		vostok::animation::animation_player::destroy_event_channels [descriptive]
+0x000ff0a0	inferred-high		vostok::platform::is_wow64_process [descriptive]
+0x000ff100	inferred-high		vostok::platform::is_address_space_2gb [descriptive]
+0x000e25e0	inferred-high		vostok::math::min<u64> [descriptive]
+0x000ea900	inferred-high		vostok::math::max<u64> [descriptive]
+0x001062b0	inferred-medium		vostok::platform::get_adapter_video_memory [descriptive]

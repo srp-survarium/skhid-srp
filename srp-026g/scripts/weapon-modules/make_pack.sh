@@ -77,8 +77,8 @@ for gun, plain in paints.get("plain", {}).items():
     spec["guns"][gun]["plain"] = plain
 json.dump(spec, open(sys.argv[3], "w"), indent=1)' "$here/../remodel-069/remodel-069d.json" \
     "$here/../weapon-own-camo/paints-069d.json" "$work/spec/remodel-069d.json"
-# Hand-painted bodies and collections are added over the finished port (painted.py), as the RPD's
-# bipod form is (bipod.py).
+# Over the finished port, apply the hand-painted bodies and collections (painted.py),
+# the RPD's bipod form (bipod.py) and the Tactical forms (../weapons-stk2/build.py).
 python3 -I "$here/../weapon-own-camo/hand_painted.py" >"$work/spec/donor-paints.tsv"
 "$port" port-modules --id "$id" --donor-spec "$work/spec/remodel-069d.json" \
     --items "$here/../remodel-069/items.tsv" --paints "$work/spec/donor-paints.tsv" \

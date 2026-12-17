@@ -486,6 +486,34 @@ unsafe fn mirror(character: raw::LobbyCharacter, profile: raw::PlayerProfile, ki
     Ok(())
 }
 
+/// After the dress hook, the weapon in the local character's hands and
+/// its item in the shown kit. Squad characters leave this selection alone.
+/// A cached player may have been created for another copy of the same
+/// weapon, so its original profile is not the source of the item IDs.
+pub fn shown_weapon(ctx: &Context<'_>) -> Option<Option<(super::attachments::WeaponId, Worn)>> {
+    // SAFETY: the live character argument at the start of its update,
+    // with the same ownership check as frame().
+    let (_, character) = unsafe {
+        own_character(raw::site::lobby_dress_frame::frame(ctx).and_then(|frame| frame.character()))?
+    };
+    let shown = || {
+        // SAFETY: on the lobby thread the character owns its displayed
+        // profile, kit and player. Only compare the held object's identity.
+        unsafe {
+            if *character.workbench() != 0 {
+                return None;
+            }
+            let weapon = character.player()?.held_item()?.weapon();
+            let copy = character.copies().at(usize::from(*character.shown() % 3));
+            let kit = Kit::of(u32::from(*character.kit()))?;
+            let worn = target_of(copy, kit, 0)?.worn;
+            let item = worn[ARMOUR].or(worn[ARMOUR + 1])?;
+            Some((super::attachments::WeaponId::of(weapon), item))
+        }
+    };
+    Some(shown())
+}
+
 /// A frame of the lobby's own character, at `lobby_dress.frame`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -812,7 +840,7 @@ impl Character<'_> {
     /// the game's setup_profile as [`Character::cook_player`] gives one. The records are those
     /// patch 48's apply makes of the module's click (weapon_kit's `Logical`), each dict id an
     /// item the account has.
-    pub fn cook_module(&self, kit: Kit, host: u32, records: &Records) -> Result<(), NotMade> {
+    pub fn cook_module(&self, kit: Kit, host: u32, looks: &Appearance) -> Result<(), NotMade> {
         let character = self.character;
         // SAFETY: the own character's frame, on the lobby's thread; the shown copy is a live
         // profile (read only); the copy is ours, its records written before anything reads it.
@@ -824,7 +852,13 @@ impl Character<'_> {
             let copy = ProfileCopy::duplicate(shown).map_err(|_| NotMade::NoMemory)?;
             let count = usize::from(*copy.0.item_count()).min(ITEMS);
             let record = (0..count).map(|i| copy.0.items().at(i)).find(|r| *r.id() == host).ok_or(NotMade::NoItem)?;
-            if !super::upgrades::set_records(record, records.as_slice()) {
+            if *record.dict() != looks.dict {
+                let dictionary = character.menu().and_then(|menu| menu.game()).and_then(|g| g.dictionary())
+                    .ok_or(NotMade::NoLobby)?;
+                raw::engine_item_by_id(Some(dictionary), u32::from(looks.dict)).ok_or(NotMade::NoItem)?;
+                *record.dict() = looks.dict;
+            }
+            if !super::upgrades::set_records(record, looks.upgrades.as_slice()) {
                 return Err(NotMade::Full);
             }
             self.setup_ours(copy.0, kit)

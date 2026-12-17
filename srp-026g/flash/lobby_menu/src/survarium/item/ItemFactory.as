@@ -1,5 +1,6 @@
 package survarium.item
 {
+   import flash.display.BitmapData;
    import flash.utils.Dictionary;
    import survarium.Util;
    import survarium.constants.Reward;
@@ -9,7 +10,6 @@ package survarium.item
    import survarium.data.ItemData;
    import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
-   import survarium.data.ModificationValues;
    import survarium.data.PropertiesDescriptor;
    import survarium.interfaces.IItemFactory;
    import survarium.upgrade.UpgradeWindow;
@@ -19,7 +19,6 @@ package survarium.item
    import survarium.constants.ItemDictId;
    import survarium.constants.ItemPlace;
    import survarium.constants.ItemRank;
-   import survarium.constants.ModificationState;
    import survarium.constants.ModifierType;
    import survarium.constants.QuickSlotSize;
    import survarium.constants.SuperCategory;
@@ -161,8 +160,8 @@ package survarium.item
          return category == ItemCategory.SCOPES ? SuperCategory.UPGRADES : getCategory(category);
       }
       
-      // ItemCopies by list and dict id (items.tsv's like, start and form, as srp reads them from its
-      // game data: the build makes the table of it): {of: the plain or base item, start}.
+      // ItemCopies' forms by dict id (items.tsv's form, as srp reads it from its game data: the build
+      // makes the table of it): "form" by the form's, "base" by its base item's.
       private static var _copies:Object;
       
       private static function copies(list:String) : Dictionary
@@ -170,11 +169,7 @@ package survarium.item
          var row:Object = null;
          if(!_copies)
          {
-            _copies = {"copy":new Dictionary(),"form":new Dictionary(),"base":new Dictionary()};
-            for each(row in ItemCopies.copy)
-            {
-               _copies.copy[row.dict] = row;
-            }
+            _copies = {"form":new Dictionary(),"base":new Dictionary()};
             for each(row in ItemCopies.form)
             {
                _copies.form[row.dict] = row;
@@ -182,13 +177,6 @@ package survarium.item
             }
          }
          return _copies[list];
-      }
-      
-      // A golden item: a golden weapon or a premium armour piece, a copy of its plain item
-      // (golden::is_golden).
-      public static function isGolden(dictId:int) : Boolean
-      {
-         return copies("copy")[dictId] != null;
       }
       
       // Whether the item is another form of one (the closed Keeper), and whether one is another
@@ -208,90 +196,22 @@ package survarium.item
       public static function formName(dictId:int) : String
       {
          var row:Object = copies("form")[dictId] || copies("base")[dictId];
-         return row == null ? null : String(row.name);
+         return row == null || row.name == "rpd_bipod" ? null : String(row.name);
       }
       
-      // A golden item's plain item, another form's base item (the closed Keeper's open one);
-      // anything else itself.
+      // Another form's base item (the closed Keeper's open one); anything else itself.
       public static function plainOf(dictId:int) : int
       {
          var row:Object = copies("form")[dictId];
-         if(row != null)
-         {
-            dictId = row.of;
-         }
-         row = copies("copy")[dictId];
          return row == null ? dictId : int(row.of);
       }
       
-      // The bonuses srp gives a new golden item as its own first modifications
-      // (golden::starting_modifications), as the exe gives the movie a modification ({state, icon,
-      // name, props} from its ui_desc; the name is unused for a modification): [id, icon, prop_id] a
-      // line, its value the game's own (bonusValue: scripts/content-edit/modifications.tsv, the one
-      // place it is written). A test holds these to the data (survarium::v026g::golden::tests).
-      public static const BONUS_UI:Array = [
-         [1230,66,126], // silver
-         [1240,65,127], // experience
-         [1250,67,128], // reputation with the Scavengers
-         [1260,68,129], // reputation with the Black Market
-         [1270,69,130], // reputation with the Renaissance Army
-         [1280,70,131] // reputation with the Fringe Settlers
-      ];
-      
-      // A BONUS_UI row's value, its card line's text: the modification's value (ModificationValues,
-      // made by the build from modifications.tsv), two decimals as the game's own rows (0.20).
-      public static function bonusValue(row:Array) : String
-      {
-         return Util.fixed(Number(ModificationValues.value[String(row[0])]),2,true);
-      }
-      
-      // Modification id as the exe gives it to the movie, of BONUS_UI; null for another id.
-      public static function bonusModifier(id:int) : Object
-      {
-         var row:Array;
-         for each(row in BONUS_UI)
-         {
-            if(row[0] == id)
-            {
-               return {
-                  state:ModificationState.MODIFICATION,
-                  icon:row[1],
-                  props:[{
-                     prop_id:row[2],
-                     prop_value:bonusValue(row)
-                  }]
-               };
-            }
-         }
-         return null;
-      }
-      
-      // The modifications of its own a new item of dictId has, as srp gives them
-      // (golden::starting_modifications: its `start`, the silver bonus for a golden weapon, its
-      // premium bonuses for a premium armour piece), none for anything else. For entries of items not
-      // owned (the shop's, a bundle's contents); an owned item has the server's.
-      public static function startingModifiers(dictId:int) : Array
-      {
-         var row:Object = copies("copy")[dictId];
-         var modifiers:Array = [];
-         var id:String = null;
-         for each(id in row == null ? [] : String(row.start).split(" "))
-         {
-            if(id != "")
-            {
-               modifiers.push(bonusModifier(int(id)));
-            }
-         }
-         return modifiers;
-      }
-      
       // Whether an item of donorDictId may be used up to upgrade one of
-      // itemDictId, as the server has it (golden::may_donate): the same
-      // item, or any copy of the same plain item, both ways (a golden item
-      // for a plain one too: owner 2026-10-22).
+      // itemDictId, as the server has it (items_rules::may_donate): the same
+      // item, or another form of it, both ways.
       public static function isCraftDonor(donorDictId:int, itemDictId:int) : Boolean
       {
-         return donorDictId == itemDictId || plainOf(donorDictId) == plainOf(itemDictId);
+         return plainOf(donorDictId) == plainOf(itemDictId);
       }
       
       // Skhid: not with three modifications (rank MAX; the server refuses its craft): the item
@@ -319,6 +239,30 @@ package survarium.item
          return new ItemData();
       }
       
+      // An inventory or ranking icon. Use the cell the inventory draws it from (ItemFactory.createBaseItem), whole. The exe gives
+      // an item its config's `ui_desc.icon` as `icon_row` and `icon_column`, from 1 (no `icon`), on its
+      // kind's sheet, column by column. Its pixels are never read: the game's Scaleform gives nothing back
+      // from a cell (getColorBoundsRect, copyPixels), so a cut picture was empty in every row. Null for an
+      // item the game data has not, or without a cell. Shared: draw from it, never change it.
+      public static function inventoryIcon(dictId:int) : BitmapData
+      {
+         var items:ItemDescriptor = ItemDescriptor.getItemDescriptor("InventoryItems");
+         if(dictId <= 0 || items == null || items.categoryOf(dictId) < 0)
+         {
+            return null;
+         }
+         var description:Object = items.getItemDescription(dictId);
+         var row:int = int(description.icon_row);
+         var column:int = int(description.icon_column);
+         var kind:int = ItemFactory.getCategory(int(description.category));
+         var sheet:IconContainer = IconContainer.getInstance(kind == SuperCategory.WEAPONS ? "weapons" : (kind == SuperCategory.EQUIPMENT ? "equipment" : "consumables"));
+         if(sheet == null || row < 1 || column < 1)
+         {
+            return null;
+         }
+         return sheet.iconData((column - 1) * sheet.rows + row - 1);
+      }
+
       public function createBaseItem(dictId:uint) : ItemData
       {
          trace("factory::",this._itemDescriptor);
@@ -402,8 +346,7 @@ package survarium.item
          item.modifiers = description.modifiers;
          item.modifiersDefault = description.modifiers;
          item.rank = description.rarity_level;
-         // A golden item keeps its gold background with no descriptor rarity.
-         item.fromBundle = item.rank > 0 || isGolden(dictId);
+         item.fromBundle = item.rank > 0;
          var defaultCount:uint = item.modifiersDefault.length;
          var i:uint = 0;
          while(i < defaultCount)
@@ -711,7 +654,7 @@ package survarium.item
       
       protected function updateItemTipText(item:ItemData) : void
       {
-         var levelText:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.itemLevel.toString(),"gray") : "";
+         var levelText:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.equipmentLevel.toString(),"gray") : "";
          var tip:String = Util.styledChar(item.name,"white") + "\n" + (item.rank ? Util.styledChar(LocalizationData.getName("modified") + "\n","green") : "") + (item.ammoText ? LocalizationData.getName("ammo") + ":\n" + item.ammoText : "") + (levelText ? Util.styledChar(" \n","small") + levelText : "");
          item.tipText = tip;
       }

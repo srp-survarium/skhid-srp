@@ -43,9 +43,10 @@ fn own_skill(kind: Kind) -> u16 {
 }
 
 /// The artefact tree's other skills that change how artefacts are found, carried or fired
-/// (docs/notes/artefact-skills.md): Quick Hands, Knowledge of Artifacts, Artifact Sight,
-/// Keeper of the Artifacts, Artifact Container, Courier, Resonance, Cascade.
-const SKILLS: [u16; 8] = [501, 512, 513, 521, 522, 534, 541, 542];
+/// (docs/notes/artefact-skills.md): Quick Hands, Sense of Nature, Knowledge of Artifacts,
+/// Artifact Sight, Gifts of Nature, Keeper of the Artifacts, Artifact Container, Courier,
+/// Resonance, Cascade.
+const SKILLS: [u16; 10] = [501, 503, 512, 513, 514, 521, 522, 534, 541, 542];
 
 /// An artefact's name in `lang`: its pickup hint's first sentence without the language's word
 /// for an artefact ("Onyx artifact.", "Артефакт Оникс."); a language without the text has the
@@ -177,7 +178,6 @@ fn restoration() -> Option<(u16, f32)> {
     Dictionary::shared()
         .items
         .iter()
-        .filter(|item| item.retired_for.is_none())
         .find_map(|item| {
             let share = loadouts::default_modifier(item.dict_id, RESTORE);
             (share > 0.0).then_some((item.dict_id, share))

@@ -297,6 +297,15 @@ package survarium.player
          // the icons scaled to the text (the native row's font and skin as they are).
          var w:Number = _heading.width + 12;
          var y:Number = placeHeading(_heading,2);
+         var pieces:Sprite;
+         if(effects is KitSetBonus)
+         {
+            pieces = KitSetBonus(effects).progress.icons(330);
+            pieces.y = y + GAP;
+            addChild(pieces);
+            w = Math.max(w,pieces.width + 16);
+            y += pieces.height + GAP * 3;
+         }
          var entries:Array = effects.rows();
          var nextSection:int = 0;
          var wide:Boolean = false;
@@ -357,6 +366,7 @@ package survarium.player
          _body.width = _background.width - 4;
          _body.height = _background.height - 4;
          _heading.x = (_background.width - _heading.width) / 2;
+         if(pieces != null) pieces.x = Math.round((_background.width - pieces.width) / 2 - pieces.getBounds(pieces).left);
          for each(var sectionHeading:MovieClip in _sections) sectionHeading.x = _heading.x;
          _laidOut = true;
          if(!fitGroups()) return;

@@ -6,6 +6,7 @@ package survarium.controls
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.geom.Rectangle;
    import flash.text.StyleSheet;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
@@ -30,6 +31,8 @@ package survarium.controls
    import survarium.data.LocalizationData;
    import survarium.upgrade.UpgradeWindow;
    import survarium.upgrade.SightPlace;
+   import survarium.upgrade.ReticleChoice;
+   import survarium.upgrade.ReticlePreview;
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemPlace;
@@ -96,7 +99,7 @@ package survarium.controls
       private var _detailsText:ItemDetailsView;
       private var _detailsMode:String = "none";
 
-      // A muzzle device's or a grip's card: its stats are bonus lines under the title, and the guns it
+      // An attachment's card: its stats are bonus lines under the title, and the guns it
       // fits (textFieldDescription) a section of their own under them.
       private var _listBelow:Boolean = false;
       
@@ -276,6 +279,20 @@ package survarium.controls
             var properties:PropertiesDescriptor = PropertiesDescriptor.getPropertiesDescriptor("properties");
             for each(var stat:Object in UpgradeWindow.attachmentStats(int(_data.dictId)))
             {
+               if(stat.frames)
+               {
+                  // The paired reload alternates clips. These are elapsed times, never a roll
+                  // to add to the weapon. Each delta compares like with like at base speed.
+                  var delta:int = int(stat.frames) - int(stat.baseFrames);
+                  var duration:String = LocalizationData.format("st_srp_unit_seconds",(stat.frames / 30).toFixed(1));
+                  var difference:String = LocalizationData.format("st_srp_unit_seconds",(delta > 0 ? "+" : "") + (delta / 30).toFixed(1));
+                  defaultModifiers.push({
+                     icon:icons.getIcon(stat.icon),
+                     label:LocalizationData.getName(stat.label) + ": " + duration + " " + Util.styledChar("(" + difference + ")",delta < 0 ? "green" : "red"),
+                     name:LocalizationData.getName("st_srp_paired_hint")
+                  });
+                  continue;
+               }
                if(Boolean(stat.label))
                {
                   // a line with no stat (a flash hider's): its icon and its words
@@ -364,6 +381,37 @@ package survarium.controls
          this.textFieldStatus.visible = show;
       }
       
+      // A badge beside each fitted sight on the floating weapon card. Locate the
+      // second row after wrapping the first, which can span several translated lines.
+      private function showReticles(item:ItemData) : void
+      {
+         var scope:ItemData = item && item.isWeapon ? UpgradeWindow.attachedScope(item) as ItemData : item;
+         var second:ItemData = item && item.isWeapon ? UpgradeWindow.attachedIn(item,CosmeticSlot.SECOND_SIGHT) as ItemData : null;
+         var mainChoice:ReticleChoice = scope && scope.descriptor <= ItemPlace.INVENTORY ? scope.reticle : null;
+         var secondChoice:ReticleChoice = second ? second.reticle : null;
+         var field:TextField = textFieldDescription;
+         // The label's visual centre is 10.5 units below the field top.
+         // Keep that baseline independent of the badge diameter.
+         var centre:Number = field.visible ? field.y + 10.5 : 44;
+         var next:Number = centre;
+         if(mainChoice || secondChoice)
+         {
+            field.x = 41;
+            field.width = 204;
+            if(secondChoice && (scope || UpgradeWindow.stockScopes[item.dictId]))
+            {
+               var start:int = field.text.search(/[\r\n]/) + 1;
+               var first:Rectangle = field.getCharBoundaries(0);
+               var bounds:Rectangle = start > 0 ? field.getCharBoundaries(start) : null;
+               next += first && bounds && bounds.y > first.y ? bounds.y - first.y : field.getLineMetrics(0).height;
+            }
+         }
+         // Leave a gap even for adjacent unwrapped sight names.
+         var diameter:Number = mainChoice && secondChoice && next > centre + 1 ? Math.min(24,next - centre - 1) : 24;
+         ReticlePreview.badge(this,mainChoice,22,centre,diameter);
+         ReticlePreview.badge(this,secondChoice,22,next,diameter,"secondReticleBadge");
+      }
+
       protected function scopeHintText(item:ItemData) : String
       {
          var scope:Object = null;
@@ -382,7 +430,7 @@ package survarium.controls
             scope = UpgradeWindow.attachedScope(item);
             if(Boolean(scope))
             {
-               lines.push(LocalizationData.getName("scope_slot") + ": " + scope.name);
+               lines.push(scope.name);
             }
             else if(Boolean(UpgradeWindow.stockScopes[item.dictId]))
             {
@@ -413,7 +461,7 @@ package survarium.controls
          {
             return null;
          }
-         // a device's or a grip's stats are its bonus lines (sortModifiers), not its description's words
+         // an attachment's stats are its bonus lines (sortModifiers), not its description's words
          if(!ownCamouflage && Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
          {
             hint = item.itemDescription;
@@ -462,6 +510,12 @@ package survarium.controls
                hint += (hint.length > 0 ? "\n" : "") + LocalizationData.getName("installed_on") + ": " + names.join(", ");
             }
          }
+         // what a fitted thing of the window's weapon does to it there: keeps it out, or (in a slot) on
+         var blocked:String = UpgradeWindow.cardBlock(item);
+         if(blocked != null)
+         {
+            hint += (hint.length > 0 ? "\n" : "") + Util.styledChar(blocked,"red");
+         }
          return hint.length > 0 ? hint : null;
       }
       
@@ -475,6 +529,7 @@ package survarium.controls
          updateDetailsText();
          if(!item)
          {
+            this.showReticles(null);
             return;
          }
          trace(this.itemName,this.itemAmmoName,this.textFieldDescription,this.topBlackContainer);
@@ -497,12 +552,6 @@ package survarium.controls
          else
          {
             nameColor = Colors.LIGHT_GRAY;
-         }
-         // Skhid: a premium copy's name is its own colour, whatever its rank; gold is three rolled
-         // bonuses (golden_weapons.md, premium_armour.md)
-         if(ItemFactory.isGolden(item.dictId))
-         {
-            nameColor = Colors.PREMIUM;
          }
          this.itemName.textField.textColor = nameColor;
          this.itemName.fittedText = item.name;
@@ -549,7 +598,8 @@ package survarium.controls
             this.textFieldDescription.autoSize = TextFieldAutoSize.LEFT;
             this.textFieldDescription.visible = true;
          }
-         this.textFieldItemLevel.text = item.itemLevel > 0 ? LocalizationData.getName("clan_players_level_label") + " " + String(item.itemLevel) : "";
+         this.showReticles(item);
+         this.textFieldItemLevel.text = item.equipmentLevel > 0 ? LocalizationData.getName("clan_players_level_label") + " " + String(item.equipmentLevel) : "";
          trace("INFOCAT::",item.isStack,item.descriptor);
          if(item.isWeapon || item.superCategory == SuperCategory.ITEMS)
          {
@@ -607,6 +657,7 @@ package survarium.controls
 
       private function naturalHeaderHeight() : Number
       {
+         if(getChildByName("reticleBadge") && !textFieldDescription.visible) return 60;
          return textFieldDescription.visible && !_listBelow ? textFieldDescription.y + textFieldDescription.height : (itemAmmoName.visible ? 55 : 37);
       }
 

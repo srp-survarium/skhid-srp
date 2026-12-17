@@ -13,6 +13,7 @@ package survarium.controls
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemPlace;
    import survarium.constants.ProfileSlot;
+   import survarium.upgrade.UpgradeWindow;
    
    public class DragRegion extends DragSlot
    {
@@ -75,11 +76,14 @@ package survarium.controls
       private function tryRelocateCamo(camo:ItemData) : void
       {
          var paperDoll:IPaperDoll = _playerProfile.profileItems;
-         var weapon:ItemData = paperDoll.getSlotAt(ProfileSlot.BODY).data as ItemData;
-         if(weapon && weapon.camoAvailable)
+         // Regular paint still targets the vest. A skin names its own piece.
+         var own:Boolean = UpgradeWindow.isOwnCamouflage(camo.dictId);
+         for(var slot:int = own ? ProfileSlot.HEAD : ProfileSlot.BODY; slot <= (own ? ProfileSlot.FOOT : ProfileSlot.BODY); slot++)
          {
-            trace("relocate_upgrade_item_on_drop",weapon.itemId,uint(camo.itemId),uint(CosmeticSlot.CAMOUFLAGE));
-            LocalPlayerProfile.itemCall("relocate_upgrade_item",weapon.itemId,uint(camo.itemId),uint(CosmeticSlot.CAMOUFLAGE));
+            var piece:ItemData = paperDoll.getSlotAt(slot).data as ItemData;
+            if(!piece || !UpgradeWindow.camouflageGoesOn(piece,camo.dictId)) continue;
+            LocalPlayerProfile.itemCall("relocate_upgrade_item",piece.itemId,uint(camo.itemId),uint(CosmeticSlot.CAMOUFLAGE));
+            return;
          }
       }
    }

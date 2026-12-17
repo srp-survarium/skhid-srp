@@ -492,7 +492,7 @@ Evidence: the 0.26g exe (VAs) and `flash_movies/lobby_menu.swf` decompiled with 
 (`tools/re-kit/common/ffdec`; class and line of the decompiled ActionScript given).
 
 - **Ammo `base_cost` is per clip, not per round. PROVEN for the client's own use of it;
-  LIKELY for the server's price list.**
+  LIKELY for the server's price list.** (No ammo is sold since 2026-12-17: [ammo.md](ammo.md).)
   - The exe gives `base_cost` (dictionary_item+0x230, read at 0x2C919F) to the lobby as the
     item descriptor's `cost` (0x286950; member name string 0xA015C4).
   - The buy/sell dialog's price is for one slider step, and ammo's step is its `clip_size`
@@ -533,11 +533,10 @@ Evidence: the 0.26g exe (VAs) and `flash_movies/lobby_menu.swf` decompiled with 
   and the Amber respirator at Scavengers 2; Fort 17 at Renaissance 2, APS at Edge 2; the
   "Marodeur" container at Black Market 4 (config: Scavengers); ammo, drugs, the trap and
   grenades by the factions at ranks, an item two factions sold having two records; the
-  boosters and the 9x19 7N21 (on no list) stay with seller 0. **Since 2026-10-13 ammo
-  needs no rank** (the owner's choice, as the game from 0.27a on; `AMMO_NEEDS_RANK`): its
-  records keep their sellers and carry level 0, which the lobby shows as buyable at any
-  reputation (`canBuy = _unlockedLevel[seller] >= level`). A buy goes through any seller
-  of the item whose rank the account has [srp's choice].
+  boosters and the 9x19 7N21 (on no list) stay with seller 0. From 2026-10-13 ammo
+  needed no rank (the owner's choice, as the game from 0.27a on), and **since 2026-12-17 no
+  ammo is sold**: every round is every account's ([ammo.md](ammo.md)). A buy goes through any
+  seller of the item whose rank the account has [srp's choice].
 - **The factions' camouflages, the Vityaz and the Lancaster (2026-10-17, the owner's rules;
   `prices.rs`):**
   - **A faction's own camouflage is sold by that faction, at no rank, for its `base_cost` in

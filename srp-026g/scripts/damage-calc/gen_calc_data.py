@@ -60,11 +60,9 @@ def key_of(file):
 
 
 def files(prefix):
-    """The configs under `prefix` the dictionary lists, but a retired copy's (srp_retired: no longer
-    in the game, an owned one is its plain item)."""
+    """The configs under `prefix` the dictionary lists."""
     return sorted(f for f in os.listdir(source)
-                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg
-                  and not by_cfg[cfg_of(f)].get("srp_retired"))
+                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg)
 
 
 def r(value, digits=6):

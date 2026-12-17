@@ -4,6 +4,7 @@
 //! world as the game has it at that moment; nothing kept.
 use super::{
     Context, Lock, Reg, Thread,
+    consumable::Strength,
     medical::{Player, kit_modifiers, name_equal},
     roster::Roster,
     types::GameTime,
@@ -215,7 +216,8 @@ fn interference(thread: &Thread, core: raw::CoreWorld, player: raw::Player) -> I
             // SAFETY: a Coil (its vtable checked): patch 59's object, its own two floats.
             let (reach, share) = unsafe { (*coil.rattle().passive_reach(), *coil.rattle().interference()) };
             if Reach::of(reach).holds(distance) {
-                taken.offer(share * phase_wear(coil, Phase::Passive).power(rate(thread, coil)));
+                let worn = phase_wear(coil, Phase::Passive).power(holder_rate(thread, carrier.get()));
+                taken.offer(share * holder_power(thread, carrier.get(), worn));
             }
         }
     }
@@ -371,7 +373,7 @@ fn landing_power(thread: &Thread, player: raw::Player) -> f32 {
 
 pub fn lands_unhurt(ctx: &Context<'_>) -> bool {
     // SAFETY: the landing's ECX is its live player.
-    unsafe { raw::site::artefact_landing::player(ctx) }.is_some_and(|player| landing_power(ctx.thread(), player) == 1.0)
+    unsafe { raw::site::artefact_landing::player(ctx) }.is_some_and(|player| landing_power(ctx.thread(), player) >= 1.0)
 }
 
 /// Larkspur II: a Larkspur's actual activation (never a restore) fills its holder's stamina, and
@@ -694,20 +696,34 @@ pub(super) fn rate(thread: &Thread, item: raw::Artefact) -> WearRate {
     holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player))
 }
 
-/// A copy's share of full power as its quick slot shows it: on the restoration's line
-/// ([`Restoration::line`] at its holder's time) for a resting copy whose living holder's kit
-/// restores, as [`restore`] gives the uses back; its wear's power for any other.
-pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> f32 {
-    let (wear, rate) = (wear(item), rate(thread, item));
+fn holder_power(thread: &Thread, player: raw::Player, remaining: f32) -> f32 {
+    let bonus = super::srp_modifiers::of(thread, player, SrpModifier::ArtefactPower);
+    crate::artefact_skills::effective_power(remaining, bonus)
+}
+
+/// A copy's power as its quick slot shows it, with the count it is shown at: its wear's at its
+/// holder's rate with its holder's bonus, as the effects have it ([`power`] before a Coil's
+/// Interference); while active the count and power it fires with; resting on a living holder whose
+/// kit restores, also its power once its next use is back and when ([`Restoration::next_use`] at
+/// its holder's time, as [`restore`] gives it back).
+pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> (ArtefactWear, Strength) {
+    let wear = wear(item);
+    let Some(player) = holder(item) else { return (wear, Strength::steady(wear.power(WearRate::Standard))) };
+    let rate = holder_rate(thread, player);
+    let share = |wear: ArtefactWear| holder_power(thread, player, wear.power(rate));
     // SAFETY: the live copy's own state.
-    let resting = State::parse(unsafe { *item.state() }) == State::Passive;
+    let state = State::parse(unsafe { *item.state() });
+    if state == State::Active {
+        return (wear.firing(), Strength::steady(share(wear.firing())));
+    }
     // SAFETY: the holder's alive byte.
-    let restoring = holder(item).filter(|&player| resting && unsafe { *player.alive() } != 0).and_then(|player| {
+    let next = (state == State::Passive && unsafe { *player.alive() } != 0).then_some(player).and_then(|player| {
         let restoration = Restoration::per_second(super::srp_modifiers::of(thread, player, SrpModifier::ArtefactRestore))?;
         // SAFETY: the holder's time, set at each of its ticks (0x2DAA7F), as `restore`'s EDI.
-        Some((restoration, GameTime(unsafe { *player.time() })))
+        restoration.next_use(wear, rate, GameTime(unsafe { *player.time() }))
     });
-    restoring.map_or(wear.power(rate), |(restoration, now)| restoration.line(wear, rate, now))
+    let strength = next.map_or(Strength::steady(share(wear)), |(next, ms)| Strength::restoring(share(wear), share(next), ms));
+    (wear, strength)
 }
 
 /// A copy's power in `phase`: its wear's at its holder's rate, times what the Interference of the
@@ -716,19 +732,20 @@ pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> f32 {
 /// ([`disabled`]). What every effect a copy gives is scaled by: a copy worn to 90 % near one Coil
 /// works at 81 %.
 pub(super) fn power(thread: &Thread, item: raw::Artefact, phase: Phase) -> f32 {
-    let worn = phase_wear(item, phase).power(rate(thread, item));
+    let wear = phase_wear(item, phase);
     let Some(player) = holder(item) else {
-        return worn;
+        return wear.power(WearRate::Standard);
     };
     if disabled(thread, player) {
         return 0.0;
     }
+    let strength = holder_power(thread, player, wear.power(holder_rate(thread, player)));
     if artefact_kind(item) == Some(keeper::Kind::Coil) {
-        return worn;
+        return strength;
     }
     // SAFETY: the live holder's world core (0 in the lobby).
     let kept = unsafe { player.world_core() }.map_or(1.0, |core| interference(thread, core, player).kept());
-    worn * kept
+    strength * kept
 }
 
 fn spring_value(index: u32, value: f32, power: f32) -> f32 {
@@ -1252,13 +1269,13 @@ pub fn wear_glow(ctx: &mut Context<'_>) -> bool {
 pub fn fall(ctx: &mut Context<'_>) {
     // SAFETY: the native landing owns its player in EDI.
     if let Some(player) = unsafe { raw::site::artefact_fall::player(ctx) } {
-        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * (1.0 - landing_power(ctx.thread(), player)));
+        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * (1.0 - landing_power(ctx.thread(), player)).max(0.0));
     }
 }
 
 pub fn fatal_fall(ctx: &mut Context<'_>) {
     // SAFETY: the native landing owns its player in EDI.
     if let Some(player) = unsafe { raw::site::artefact_fatal_fall::player(ctx) } {
-        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * (1.0 - landing_power(ctx.thread(), player)));
+        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * (1.0 - landing_power(ctx.thread(), player)).max(0.0));
     }
 }

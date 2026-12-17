@@ -230,6 +230,10 @@ class Table:
                 e.reg_write(UC_X86_REG_ESP, sp + 4)
 
             emu.hook_add(UC_HOOK_CODE, over_ui, begin=OVER_UI, end=OVER_UI)
+        # The Rust view hook uses the thread ID for its state lock. As in
+        # check_camera_walls, supply the import the Windows loader resolves.
+        lobby.word(0x870118 + delta, STUBS + 0x110)
+        emu.mem_write(STUBS + 0x110, bytes.fromhex("b8 01 00 00 00 c3"))
         self.box = HOOKED[key]
         self.box["matrices"].clear()
         self.box["stops"] = set()
@@ -943,6 +947,33 @@ def main():
 
         def product(a, b):
             return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+
+        # A standalone item has no held player to draw it. Its tick must
+        # supply the same rotation rows and move the camera on wheel input.
+        item = Table(patched, delta)
+        item.lobby.word(item.state + TABLE, 2)
+        for _ in range(90):
+            item.frame()
+        assert (item.flag(TABLE), item.flag(FLIGHT), item.flag(REQUEST)) == (3, RESTING, 1)
+        distance, side = frame(0.5)[:2]
+        assert math.isclose(item.f(CAMERA + DISTANCE), distance, abs_tol=1e-5)
+        assert math.isclose(item.f(CAMERA + SIDE), side, abs_tol=1e-5)
+        centre = on_screen(item, 65.0, 16 / 9, BENCH)[:2]
+        item.set_f(CAMERA + TURN_YAW, 0.3)
+        item.set_f(CAMERA + TURN_PITCH, -0.2)
+        item.frame()
+        expected = product(rot_y(0.3), rot_z(-0.2))
+        for move, stop in ((-0.2, NEAR_VIEW), (0.3, distance + 0.5)):
+            for n in range(180):
+                item.set_f(CAMERA + WHEEL, move if n < 12 else 0.)
+                item.frame()
+                point = on_screen(item, 65.0, 16 / 9, BENCH)[:2]
+                assert max(abs(a - b) for a, b in zip(point, centre)) < 1e-4, point
+                for i, row in enumerate(expected):
+                    got = struct.unpack("<3f", item.emu.mem_read(item.state + BENCH_MATRIX + 16 * i, 12))
+                    assert all(abs(a - b) < 1e-5 for a, b in zip(got, row)), (got, row)
+            assert math.isclose(item.f(CAMERA + DISTANCE), stop, abs_tol=1e-5)
+        say("a standalone item uses the bench rotation and keeps its pivot while the camera glides in and out")
 
         turned = []
         for spot, view in (((-1.2, 1.1, 2.4), 0.0), ((0.5, 0.95, -3.1), math.pi), ((2.0, 1.4, 0.3), 3),

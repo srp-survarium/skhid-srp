@@ -24,6 +24,7 @@
 //! It grows with what the patches need, and no further.
 
 pub mod attachments;
+pub mod reticle;
 pub mod reload;
 pub mod weapon_view;
 pub mod weapon_animations;
@@ -81,6 +82,7 @@ pub mod lobby_menu;
 mod lobby_call;
 pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, Loadout, NotGiven, NotSent, WireName};
 pub mod login;
+pub mod scope_reticle;
 pub mod openssl;
 pub mod mouse;
 pub mod mouse_device;
@@ -254,10 +256,12 @@ pub mod recoil;
 pub mod wall_pierce;
 pub mod rounds;
 pub mod sight_view;
+pub mod part_sets;
 pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
 
 pub mod medical;
 pub mod artefact_skills;
+pub mod artefact_sense;
 pub mod technical;
 pub mod technical_sharp_ears;
 pub mod weapon_death;
@@ -271,6 +275,8 @@ pub mod courier;
 pub mod effect;
 pub mod animation_id;
 pub mod bake_gpu;
+pub mod bake_hold;
+pub mod dispatch;
 pub mod deserialize;
 pub mod effect_presenter;
 pub mod input_lists;
@@ -294,7 +300,9 @@ pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};
 pub(crate) mod startup_arenas;
 pub mod item_roll;
 pub mod lobby_inventory;
+pub mod kit_ammo;
 pub mod lobby_dress;
+pub mod decal_edit;
 pub mod lobby_idle;
 
 pub mod render_size;

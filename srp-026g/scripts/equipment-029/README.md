@@ -37,11 +37,9 @@ protection and default modifications exactly, with zero random-drop weight.
 They receive +5% experience and +5% reputation with their faction as their
 first two owned modifications, following the existing premium system.
 Keeper of the Sun uses this same rule in place of its donor combat bonuses.
-Each premium piece's row of `scripts/content-edit/items.tsv` names its plain
-item (`like`) and bonus IDs (`start`); the server reads them from the
-dictionary. The lobby's build makes its `ItemCopies` of the same rows
-(`scripts/content-edit/item_copies.py`, movie.json `made`); `check_pack.py`
-holds the pack's `srp_premium` to them.
+The premium pieces are retired since revision 90 (their entries left the
+dictionary with `content-edit/retired-items-1.json`; an owned one is its plain
+piece in its look, `docs/notes/premium_armour.md`).
 
 The donor models, textures, sounds and item icons are retained. Native
 equipment data type 4 replaces donor type 5. Omicron's mask keeps the player's
@@ -98,8 +96,7 @@ No revision is reserved by this content change.
 
 `check_pack.py` checks all 84 configs, exact premium/plain combat parity,
 native parameter vocabulary, card values, icon collisions, six localization
-tables and the generated Flash mapping. srp refuses a malformed `like` or
-`start` at start (`dictionary`, `golden::check`).
+tables and the generated Flash mapping.
 Run `cargo test -p survarium` and `cargo clippy -p survarium --all-targets`
 under `nix develop` in `srp-026g`.
 
@@ -113,10 +110,7 @@ are reviewed separately in BALANCE.md. This does not claim equal win rates.
 
 Validate the resource dependencies with the porter's `validate-overlay`,
 then build the complete content manifest. Check its `server-game-data.db`
-with `srp-check-game-data`. Extract the resulting `flash_movies/lobby_menu.swf`
-and run `bash srp-026g/scripts/equipment-029/check_ui.sh <movie> <work-dir>`
-under the Nix shell: it checks premium bonuses and crafting relationships in
-the compiled movie using CPU-only Ruffle on a separate virtual display.
+with `srp-check-game-data`.
 
 These checks do not establish clothing fit or animation quality in the game.
 An in-game fitting pass, especially Omicron's mask/head combination, remains

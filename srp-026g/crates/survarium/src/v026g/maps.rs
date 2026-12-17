@@ -196,6 +196,8 @@ pub enum GameMode {
     /// of [`BLACKOUT_RULES`], the static info's Blackout entry (exe patch
     /// 65) and its own pay.
     Blackout,
+    /// Blackout with supplied faction kits and no teammate markers.
+    FactionWars,
     ArtefactHunt,
     CatchTheBattery,
     /// "FFA: Arms Race" (`docs/notes/arms-race.md`).
@@ -204,7 +206,10 @@ pub enum GameMode {
 
 /// srp's variants of a config's rules, by `mode.srp_variant`, and the
 /// rules each plays.
-pub const VARIANTS: [(&str, GameMode); 1] = [("blackout", GameMode::Blackout)];
+pub const VARIANTS: [(&str, GameMode); 2] = [
+    ("blackout", GameMode::Blackout),
+    ("faction_wars", GameMode::FactionWars),
+];
 
 impl GameMode {
     /// A config's mode: `None` for rules srp does not play; an error for a
@@ -232,7 +237,7 @@ impl GameMode {
             Self::Research => RuleMode::Research,
             Self::FreeForAll => RuleMode::FreeForAll,
             Self::FreezeTag => RuleMode::FreezeTag,
-            Self::Blackout => BLACKOUT_RULES,
+            Self::Blackout | Self::FactionWars => BLACKOUT_RULES,
             Self::ArtefactHunt => RuleMode::ArtefactHunt,
             Self::CatchTheBattery => RuleMode::CatchTheBattery,
             Self::ArmsRace => RuleMode::ArmsRace,
@@ -245,11 +250,11 @@ impl GameMode {
     }
 
     /// Its number in the lobby (the rooms' pool, cards and rows, the room
-    /// settings' modes left out, `SRP_MATCH_MODES`): its rules', 6 for
-    /// Blackout.
+    /// settings' modes left out, `SRP_MATCH_MODES`): its rules', except for the battery variants.
     pub const fn lobby_number(self) -> u8 {
         match self {
             Self::Blackout => 6,
+            Self::FactionWars => 21,
             other => other.rules().number(),
         }
     }
@@ -260,7 +265,7 @@ impl GameMode {
     }
 
     /// Every mode.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Batteries,
         Self::TimedBatteries,
         Self::TeamDeathmatch,
@@ -268,6 +273,7 @@ impl GameMode {
         Self::FreeForAll,
         Self::FreezeTag,
         Self::Blackout,
+        Self::FactionWars,
         Self::ArtefactHunt,
         Self::CatchTheBattery,
         Self::ArmsRace,
@@ -279,6 +285,7 @@ impl GameMode {
     pub const fn notice(self) -> Option<ModeNotice> {
         match self {
             Self::Blackout => Some(ModeNotice::Blackout),
+            Self::FactionWars => Some(ModeNotice::FactionWars),
             Self::FreezeTag => Some(ModeNotice::FreezeTag),
             Self::CatchTheBattery => Some(ModeNotice::CatchTheArtifact),
             Self::Batteries
@@ -298,6 +305,7 @@ impl GameMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ModeNotice {
     Blackout,
+    FactionWars,
     FreezeTag,
     /// Catch the Artifact's (mode 19).
     CatchTheArtifact,
@@ -305,13 +313,14 @@ pub enum ModeNotice {
 
 impl ModeNotice {
     /// Every one.
-    pub const ALL: [Self; 3] = [Self::Blackout, Self::FreezeTag, Self::CatchTheArtifact];
+    pub const ALL: [Self; 4] = [Self::Blackout, Self::FactionWars, Self::FreezeTag, Self::CatchTheArtifact];
 
     /// Its name where it is kept (`g26_mode_introductions.mode`), as the
     /// hud names it (`ModeIntroText`).
     pub const fn key(self) -> &'static str {
         match self {
             Self::Blackout => "blackout",
+            Self::FactionWars => "faction_wars",
             Self::FreezeTag => "freeze_tag",
             Self::CatchTheArtifact => "catch_artifact",
         }
@@ -1497,6 +1506,13 @@ mod tests {
         assert_eq!(ids, (219..=242).collect::<Vec<u16>>());
         for map in blackout {
             let twin = find(map.level, map.weather, GameMode::Batteries).unwrap();
+            let wars = find(map.level, map.weather, GameMode::FactionWars).unwrap();
+            assert_eq!(wars.config, format!("faction_wars/{}", twin.config));
+            assert_eq!((wars.project, wars.rules), (twin.project, twin.rules));
+            assert_eq!(wars.mode.rules(), BLACKOUT_RULES);
+            assert_eq!(wars.mode.lobby_number(), 21);
+            assert_eq!(wars.mode_name_key, "st_srp_mode_faction_wars");
+            assert_eq!(wars.container_teams, twin.container_teams);
             assert_eq!(map.config, format!("blackout/{}", twin.config));
             assert_eq!((map.project, map.rules), (twin.project, twin.rules));
             assert_eq!(map.mode.rules(), BLACKOUT_RULES);
@@ -1533,10 +1549,10 @@ mod tests {
         assert_eq!(ids(GameMode::Batteries), mode_2);
         assert_eq!(ids(GameMode::TimedBatteries), mode_3);
         assert_eq!(ids(GameMode::TeamDeathmatch), mode_4);
-        // And Blackout's 24, one for each battery map, and a free-for-all
+        // And 24 each of Blackout and Faction Wars, and a free-for-all
         // for each Team Deathmatch map (`ffa_ids`).
         assert_eq!(ids(GameMode::FreeForAll), ffa_ids());
-        assert_eq!(playable().count(), 72 + 24 + 24);
+        assert_eq!(playable().count(), 72 + 3 * 24);
         for bad in [11, 45, 107, 108, 114, 115].into_iter().chain(141..=151) {
             assert!(playable().all(|map| map.id.get() != bad), "{bad}");
         }
@@ -1544,11 +1560,11 @@ mod tests {
         for missing in [114, 141, 142].into_iter().chain(143..=151) {
             assert!(map_mode(MapId::new(missing)).is_none(), "{missing}");
         }
-        // 15 ids a level: 3 weathers × 3 modes, and in each weather Blackout
+        // 18 ids a level: 3 weathers × 3 modes, and in each weather both battery variants
         // and a free-for-all.
         for level in 1..=8 {
-            assert_eq!(playable().filter(|map| map.level == level).count(), 15);
-            for mode in [GameMode::Blackout, GameMode::FreeForAll] {
+            assert_eq!(playable().filter(|map| map.level == level).count(), 18);
+            for mode in [GameMode::Blackout, GameMode::FactionWars, GameMode::FreeForAll] {
                 let of_mode = playable_in(mode).filter(|map| map.level == level).count();
                 assert_eq!(of_mode, 3, "level {level}, {mode:?}");
             }
@@ -1580,7 +1596,7 @@ mod tests {
         // free-for-all's: its own copy of its Team Deathmatch map's,
         // `the_free_for_alls_play_on_their_own_projects`).
         for map in playable()
-            .filter(|map| !matches!(map.mode, GameMode::Blackout | GameMode::FreeForAll))
+            .filter(|map| !matches!(map.mode, GameMode::Blackout | GameMode::FactionWars | GameMode::FreeForAll))
         {
             let weather = match map.weather {
                 weather::DAY => "day",
@@ -1842,7 +1858,7 @@ mod tests {
             assert!(!playable_in(game_mode).contains(&added.id.get()));
             assert_eq!(playable_in(game_mode), ids(game_mode));
         }
-        assert_eq!(table.iter().filter(|map| map.is_playable()).count(), 73 + 24 + 24);
+        assert_eq!(table.iter().filter(|map| map.is_playable()).count(), 73 + 3 * 24);
     }
 
     /// The data's ids are 32-bit: one over a byte is a map as any other

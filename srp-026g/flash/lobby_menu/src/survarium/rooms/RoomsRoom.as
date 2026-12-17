@@ -1,5 +1,6 @@
 package survarium.rooms
 {
+   import survarium.Util;
     import flash.display.DisplayObject;
     import flash.display.GradientType;
     import flash.display.Shape;
@@ -9,6 +10,7 @@ package survarium.rooms
     import flash.geom.Matrix;
     import flash.text.TextField;
     import flash.utils.getTimer;
+    import survarium.constants.GameMode;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
     import survarium.constants.RoomKind;
@@ -75,7 +77,7 @@ package survarium.rooms
             var room:Object = win._room;
             // A private room has no size or max level of its own (the owner's
             // of 2026-10-26).
-            var info:String = win.say("st_srp_rooms_level") + " " + String(room.level)
+            var info:String = win.say("st_srp_rooms_level") + " " + String(Util.equipmentLevel(room.level))
                 + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max) + "  ·  " + room.size + " v " + room.size)
                 + [""].concat(RoomKind.marks(room.kind)).join("  ·  ");
             look.text(look._content, info, 16, 50, look._w - 32, 15, RoomsLook.GREY);
@@ -188,7 +190,7 @@ package survarium.rooms
                 // whose it is and how full.
                 var room_w:Number = made[0].x - 28;
                 var fy:Number = look._h - RoomsLook.FOOT_H;
-                look.text(look._content, LocalizationData.format("st_srp_rooms_switch_why", to.max), 16, fy + 5, room_w, 13, RoomsLook.GOLD);
+                look.text(look._content, LocalizationData.format("st_srp_rooms_switch_why", Util.equipmentLevel(to.max)), 16, fy + 5, room_w, 13, RoomsLook.GOLD);
                 look.text(look._content, LocalizationData.format("st_srp_rooms_switch_who", to.name, to.players + " / " + to.size * 2),
                     16, fy + 24, room_w, 12, RoomsLook.GREY);
                 }
@@ -229,7 +231,7 @@ package survarium.rooms
             _roomHits.push({"control": hitArea, "name": member.name, "place": m,
                 "how": LobbyMenu.PLAYER_INFO_BY_ROOM_PLACE,
                 "player": m + RoomsWire.MEMBERS_MAX * (int(room.serial) % RoomsWire.KICK_CHECKS)});
-            look.text(inner, String(member.gear), mx, my + mid + 1, 26, 14, member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
+            look.text(inner, String(Util.equipmentLevel(member.gear)), mx, my + mid + 1, 26, 14, member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
             // A red mark: this kit cannot play the next match as it is
             // now; the match starts without it and takes it out of the room.
             var nameX:Number = mx + 34;
@@ -556,7 +558,10 @@ package survarium.rooms
                 return cell;
 
             var mode:int = card.mode != 0 ? card.mode : entry.mode;
-            var label:TextField = look.text(cell, win.modeName(mode).toUpperCase(), 16, grid ? 10 : 13,
+            // The public grid shares this line with the vote count and selection mark.
+            var title:String = grid && mode == GameMode.FACTION_WARS ?
+                win.say("st_srp_mode_faction_wars_short") : win.modeName(mode);
+            var label:TextField = look.text(cell, title.toUpperCase(), 16, grid ? 10 : 13,
                 modeWidth, 13, 0xFFFFFF);
             label.y += RoomsLook.fitSize(label, CARD_MODE_SMALLEST) / 2;
             var tag:Shape = new Shape();

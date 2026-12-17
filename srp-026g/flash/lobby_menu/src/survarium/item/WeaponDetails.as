@@ -289,8 +289,17 @@ package survarium.item
             result.push({kind:"stat",id:id,label:label,value:"–",child:child,comparison:{kind:"neutral"}});
             return;
          }
-         var changed:Boolean = before != null && stat[2](before) && stat[3](before) != stat[3](round);
-         result.push({kind:"stat",id:id,label:label,value:changed ? stat[3](before) + MatchEffects.ARROW + stat[3](round) : stat[3](round),
+         var value:String = stat[3](round);
+         var original:String = before != null && stat[2](before) ? stat[3](before) : null;
+         var changed:Boolean = original != null && original != value;
+         if(changed)
+         {
+            // Repeat the material only when it changes, e.g. "Concrete · 81% -> 52%".
+            if(stat[0] == PierceLine.ID && before.pierce.key == round.pierce.key)
+               value = LocalizationData.format("st_srp_unit_percent",round.pierce.percent);
+            value = original + MatchEffects.ARROW + value;
+         }
+         result.push({kind:"stat",id:id,label:label,value:value,
             verdict:changed ? MatchEffects.verdict(stat[4](before),stat[4](round),true) : null,child:child,
             comparison:isNaN(against) ? {kind:"neutral"} : {kind:"higher",value:stat[4](round),against:against}});
       }

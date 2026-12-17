@@ -299,3 +299,136 @@ impl<'t> WeaponTableState<'t> {
         unsafe { *self.state.flight() = word as u32 }
     }
 }
+
+/// A standalone item borrows patch 45's table. Only the data needed to
+/// return to the previous subject lives here. The camera, its flight,
+/// the wheel and drag input continue to run exactly once per tick.
+#[derive(Clone, Copy)]
+struct Inspection {
+    world: raw::GameWorld,
+    ticker: raw::LobbyCameraTicker,
+    previous: TableRequest,
+    targets: StepTargets,
+    pose: CameraPose,
+    height: f32,
+    spin: f32,
+    tilt: f32,
+    length: f32,
+    first_distance: Option<f32>,
+}
+
+static INSPECTION: super::GameCell<Option<Inspection>> = super::GameCell::new(None);
+
+// TABLE values shared with weapon_table_026g.asm. The tick reads the
+// project's spot and computes the same framing as a newly opened weapon.
+const OPEN_ITEM: u32 = 2;
+const AT_ITEM: u32 = 3;
+
+impl LobbyCamera<'_> {
+    fn open_inspection(&self) -> Option<Inspection> {
+        let menu = self.menu()?;
+        // SAFETY: the lobby menu owns the active character during this tick.
+        let world = unsafe { menu.character()?.player()?.game_world()? };
+        let table = raw::image::weapon_table();
+        let previous = WeaponTableState::of(self._thread).request();
+        let targets = self.targets();
+        let pose = self.pose();
+        // SAFETY: patch 45's permanent state on the same thread. Its next
+        // tick sees OPEN_ITEM before it applies the wheel or drag.
+        unsafe {
+            let saved = Inspection {
+                world, ticker: self.ticker, previous, targets, pose, first_distance: None,
+                height: *table.spot_height(), spin: *table.spin(), tilt: *table.tilt(), length: *table.length(),
+            };
+            *table.table() = OPEN_ITEM;
+            Some(saved)
+        }
+    }
+
+    pub fn inspect(&self) -> Option<(weapon_modules::Affine, super::reticle::ReticleScene<'_>)> {
+        let mut saved = match INSPECTION.get(self._thread) {
+            Some(saved) => saved,
+            None => {
+                let saved = self.open_inspection()?;
+                INSPECTION.set(self._thread, Some(saved));
+                return None;
+            }
+        };
+        let table = raw::image::weapon_table();
+        // SAFETY: patch 45's tick precedes the view hook and writes all
+        // sixteen floats of the matrix on the AT_ITEM path.
+        let mut transform = unsafe {
+            if *table.table() != AT_ITEM {
+                return None;
+            }
+            weapon_modules::Affine::from_matrix(&super::world::floats(table.bench_matrix().value()))
+        };
+        let targets = self.targets();
+        if saved.first_distance.is_none() {
+            saved.first_distance = Some(targets.distance);
+            INSPECTION.set(self._thread, Some(saved));
+        }
+        let request = WeaponTableState::of(self._thread).request();
+        transform.t = [request.x, targets.height, request.z];
+        // SAFETY: the menu keeps its world until the teardown hook.
+        Some((transform, unsafe { super::reticle::of_scene(saved.world)? }))
+    }
+}
+
+/// Reset the table's input, letting the same flight glide to the framing
+/// distance. Switching items does not call this.
+pub fn reset_inspection(thread: &Thread) {
+    let Some(saved) = INSPECTION.get(thread) else { return };
+    let Some(distance) = saved.first_distance else { return };
+    let table = raw::image::weapon_table();
+    // SAFETY: the menu still owns the ticker. Only patch 45 reads these
+    // values, on this thread, while it has the item on its bench.
+    unsafe {
+        if *table.table() == AT_ITEM {
+            *table.spin() = 0.;
+            *table.tilt() = 0.;
+            *saved.ticker.distance_target() = distance;
+        }
+    }
+}
+
+/// Give the flight a normal return request, even if the opening flight
+/// has not yet finished. A newer native request already owns its targets.
+pub fn end_inspection(thread: &Thread, remove: impl FnOnce(&super::reticle::ReticleScene<'_>)) {
+    let Some(saved) = INSPECTION.get(thread) else { return };
+    INSPECTION.set(thread, None);
+    // SAFETY: both close and the menu's teardown hooks run before the
+    // world and its camera are destroyed.
+    if let Some(scene) = unsafe { super::reticle::of_scene(saved.world) } {
+        remove(&scene);
+    }
+    let table = raw::image::weapon_table();
+    let t = saved.ticker;
+    let previous = saved.previous;
+    // SAFETY: the saved ticker and permanent table belong to this hook's
+    // thread. Restore the underlying weapon's pose before its next draw.
+    unsafe {
+        let subject = *table.table();
+        if !matches!(subject, OPEN_ITEM | AT_ITEM) {
+            return;
+        }
+        *table.table() = u32::from(previous.table_on);
+        if subject == OPEN_ITEM {
+            return;
+        }
+        *table.spot_height() = saved.height;
+        *table.spin() = saved.spin;
+        *table.tilt() = saved.tilt;
+        *table.length() = saved.length;
+        *t.height_target() = saved.targets.height;
+        *t.side_target() = saved.targets.side;
+        *t.distance_target() = saved.targets.distance;
+        let home = saved.pose;
+        *table.target_x() = if previous.table_on { previous.x } else { home.point.x };
+        *table.target_z() = if previous.table_on { previous.z } else { home.point.z };
+        *table.target_yaw() = if previous.table_on { previous.yaw } else { home.yaw };
+        *table.target_pitch() = if previous.table_on { previous.pitch } else { home.pitch };
+        *table.target_zoom() = if previous.table_on { previous.zoom } else { home.zoom };
+        *table.request() = (*table.request()).wrapping_add(1);
+    }
+}

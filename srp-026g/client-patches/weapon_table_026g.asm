@@ -195,7 +195,10 @@ ORG CAVE
 %define T_FLOAT3        7
 
 ; The state, at STATE
-%define TABLE           0x00        ; 1: the weapon is at the bench
+%define TABLE           0x00        ; 0: off, 1: weapon, 2: opening an item, 3: item
+%define OPEN_ITEM       2
+%define AT_ITEM         3
+%define PREVIEW_NEAR    8           ; patch 32's near clamp, shared by both subjects
 %define FLIGHT          0x04        ; the camera flight's (weapon_flight.rs, its alone): 0 the stock camera,
                                     ; 1 moving (there or back), 2 resting at the bench
 %define TARGET_X        0x08        ; the camera's targets: point x, point z, yaw, pitch
@@ -220,6 +223,9 @@ ORG CAVE
 %define VIEW            0xB0        ; float: the yaw the camera looks at the spot from
 %define TURN_COS        0xB4        ; cos and sin of the bench's turn R = VIEW + pi/2 (0 in the classic
 %define TURN_SIN        0xB8        ;   lobby, whose camera looks along +x); SPOT..TURN_SIN hold while TABLE is 1
+%define FORM_BASES      0xBC        ; the part sets' forms (the client's, vostok/part_sets.rs, at each
+                                    ; dictionary; 0 none): a block of a dword count, then that many
+                                    ; {word form, word its set's base}: MIDDLES' guns' forms are theirs
 %define CONST(label)    ((label) - STATE)
 %define FC(label)       ((label) - wide)    ; frame_view's constants, from ebx
 
@@ -257,6 +263,33 @@ camera:
 .again:
     lea ecx, [eax+1]
     mov [edi+TABLE], ecx
+    call .prepare
+    movss xmm0, [ebx+FC(one)]    ; framed for a 1 m weapon until its own is known
+    call frame_view                 ; xmm1 the distance, xmm2 the side angle
+    movss [esp+32+4], xmm2          ; the setter's side angle: the weapon's place on the screen
+    movss xmm0, [edi+SPOT+4]
+    jmp .set
+.off:
+    cmp dword [edi+TABLE], 0
+    je .set
+    xor eax, eax
+    mov [edi+TABLE], eax            ; the flight flies the camera back
+    inc dword [edi+REQUEST]
+    mov ecx, [ebx+FC(one)]
+    mov [edi+TARGET_ZOOM], ecx      ; the player's field of view again
+    mov [edi+TARGET_X], eax
+    mov [edi+TARGET_Z], eax
+    mov eax, [edi+SAVED_YAW]
+    mov [edi+TARGET_YAW], eax
+    mov eax, [edi+SAVED_PITCH]
+    mov [edi+TARGET_PITCH], eax
+.set:
+    popad
+    jmp CAMERA_SET
+
+; Common to both subjects. esi is the camera, edi the table, ebx the
+; constants and eax zero. Set up the usual flight to the project's spot.
+.prepare:
     inc dword [edi+REQUEST]         ; the flight (weapon_flight.rs) flies there from the next tick
     mov [edi+SPIN], eax
     mov [edi+TILT], eax
@@ -289,28 +322,7 @@ camera:
     fadd dword [esi+YAW]
     fstp dword [edi+TARGET_YAW]
     fstp st0
-    movss xmm0, [ebx+FC(one)]    ; framed for a 1 m weapon until its own is known
-    call frame_view                 ; xmm1 the distance, xmm2 the side angle
-    movss [esp+32+4], xmm2          ; the setter's side angle: the weapon's place on the screen
-    movss xmm0, [edi+SPOT+4]
-    jmp .set
-.off:
-    cmp dword [edi+TABLE], 0
-    je .set
-    xor eax, eax
-    mov [edi+TABLE], eax            ; the flight flies the camera back
-    inc dword [edi+REQUEST]
-    mov ecx, [ebx+FC(one)]
-    mov [edi+TARGET_ZOOM], ecx      ; the player's field of view again
-    mov [edi+TARGET_X], eax
-    mov [edi+TARGET_Z], eax
-    mov eax, [edi+SAVED_YAW]
-    mov [edi+TARGET_YAW], eax
-    mov eax, [edi+SAVED_PITCH]
-    mov [edi+TARGET_PITCH], eax
-.set:
-    popad
-    jmp CAMERA_SET
+    ret
 
 ; The lobby's weapon spot (docs/notes/lobby-scenes.md): its project's
 ; srp_lobby/weapon (a float3) and srp_lobby/weapon_view (a float or an int,
@@ -428,10 +440,35 @@ tick:
     je .out                         ; the table off: nothing of the camera's here
     lea esi, [ebx-4]                ; the camera
     lea ebp, [edi+CONST(wide)]      ; ebp: the constants (FC)
+    cmp dword [edi+TABLE], OPEN_ITEM
+    jne .subject
+    call spot
+    test eax, eax
+    jnz .item
+    mov [edi+TABLE], eax            ; no workbench in this lobby
+    jmp .out
+.item:
+    mov ebx, ebp
+    xor eax, eax
+    call camera.prepare
+    mov eax, [edi+SPOT+4]
+    mov [esi+HEIGHT_TARGET], eax
+    mov dword [edi+SPOT+4], __float32__(-10.0) ; park any underlying weapon
+    mov dword [edi+TABLE], AT_ITEM
+    mov dword [edi+LENGTH], __float32__(-0.5)  ; half-metre display, measured by frame_view
+.subject:
+    cmp dword [edi+TABLE], AT_ITEM
+    jne .frame
+    mov dword [edi + PREVIEW - STATE + PREVIEW_NEAR], 1
+.frame:
     cmp dword [edi+LENGTH], 0
     jge .framed
     movss xmm0, [edi+LENGTH]        ; the weapon drawn there (- its length): framed for it, gliding there
     call frame_view
+    cmp dword [edi+TABLE], AT_ITEM
+    jne .distance
+    movss [esi+SIDE_TARGET], xmm2
+.distance:
     movss [esi+DISTANCE_TARGET], xmm1
     movss xmm0, xmm1                ; the wheel's farthest: max(FAR_SHARE d, d + FAR_REACH)
     mulss xmm0, [ebp+FC(far_share)]
@@ -450,6 +487,11 @@ tick:
     xor eax, eax
     mov [esi+TURN_YAW], eax
     mov [esi+TURN_PITCH], eax
+    cmp dword [edi+TABLE], AT_ITEM
+    jne .out
+    ; The view hook consumes these rows before the next weapon draw.
+    lea eax, [edi+BENCH_MATRIX]
+    call bench_rotation
 .out:
     movups xmm1, [esp]
     movups xmm2, [esp+16]
@@ -646,6 +688,36 @@ matrix:
     mov dword [edi+READY], 1        ; the window's weapon is at the bench
     call middle
     lea eax, [ebp+MATRIX]
+    call bench_rotation
+    push edx
+    mov edx, eax
+    movups xmm0, [edi+MIDDLE]       ; row 3: SPOT - middle * the rows (w 1)
+    call transform
+    movups xmm1, [edi+SPOT]
+    subps xmm1, xmm0
+    movups [eax+30h], xmm1
+    lea edx, [edi+BENCH_MATRIX]     ; the interface: the transform drawn with, and a new stamp
+    movups xmm0, [eax]
+    movups [edx], xmm0
+    movups xmm0, [eax+10h]
+    movups [edx+10h], xmm0
+    movups xmm0, [eax+20h]
+    movups [edx+20h], xmm0
+    movups [edx+30h], xmm1
+    inc dword [edi+STAMP]
+    pop edx
+    movups xmm0, [esp]
+    movups xmm1, [esp+16]
+    movups xmm2, [esp+32]
+    movups xmm3, [esp+48]
+    add esp, 64+4                   ; eax: the transform
+    pop edi
+    add dword [esp], DRAW_ITEM - MATRIX_RET
+    ret
+
+; The weapon and a standalone item both use these rows. eax is a
+; writable 4x4, edi the table. Keeps every register but xmm0.
+bench_rotation:
     ; rows (v * M): rotY(spin) * rotZ(tilt), then the middle of the model
     ; at SPOT
     fld dword [edi+SPIN]
@@ -691,28 +763,7 @@ matrix:
 .turn:
     call turn
 .turned:
-    movups xmm0, [edi+MIDDLE]       ; row 3: SPOT - middle * the rows (w 1)
-    call transform
-    movups xmm1, [edi+SPOT]
-    subps xmm1, xmm0
-    movups [eax+30h], xmm1
-    lea edx, [edi+BENCH_MATRIX]     ; the interface: the transform drawn with, and a new stamp
-    movups xmm0, [eax]
-    movups [edx], xmm0
-    movups xmm0, [eax+10h]
-    movups [edx+10h], xmm0
-    movups xmm0, [eax+20h]
-    movups [edx+20h], xmm0
-    movups [edx+30h], xmm1
-    inc dword [edi+STAMP]
     pop edx
-    movups xmm0, [esp]
-    movups xmm1, [esp+16]
-    movups xmm2, [esp+32]
-    movups xmm3, [esp+48]
-    add esp, 64+4                   ; eax: the transform
-    pop edi
-    add dword [esp], DRAW_ITEM - MATRIX_RET
     ret
 
 ; The weapon's middle in its model's space to MIDDLE (x, y, z, 0). edi = the
@@ -760,6 +811,23 @@ middle:
     jae .model
     imul eax, eax, ITEM_SIZE
     movzx eax, word [ecx+eax+ITEM_TABLE+4]
+    ; a form of a part set is its gun (FORM_BASES)
+    mov ecx, [edi+FORM_BASES]
+    test ecx, ecx
+    jz .look
+    mov edx, [ecx]
+    add ecx, 4
+.base:
+    test edx, edx
+    jz .look
+    cmp ax, [ecx]
+    je .based
+    add ecx, 4
+    dec edx
+    jmp .base
+.based:
+    movzx eax, word [ecx+2]
+.look:
     lea edx, [edi+CONST(middles)]
 .find:
     movzx ecx, word [edx]

@@ -175,7 +175,6 @@ package
             shop.registerItemDescriptor(descriptor);
             shop.setupShopItems([]);
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             Profile.exe = function(... call):*

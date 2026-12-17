@@ -62,6 +62,10 @@ Edits (edits.json):
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
+  "derive_tactical_reload": [{"file", "frames", "cut", "blend", "hands_sha256", "item_sha256"}]
+                    a one-clip reload in retime_reload: keep the empty clip and derive the tactical
+                    hands and item from it. Replace the frames between the two cut points with a
+                    smooth return lasting blend frames, dropping the sounds of the removed motion.
   "reload_commit":  [{"files" (glob)}]               each item reload clip of a magazine reload
                     (state 303, 311, 314) gets the `reload_commit` channel: one knot, domain 1, at
                     the clip's own seat sound (reload_seat: the last sound event of a magazine,
@@ -87,6 +91,7 @@ Edits (edits.json):
                     numbers: a float2..float4, as a position), or an object (a named table of
                     those); a file that has the key already is refused. With "vectors": true, a
                     list of any other kind is an indexed table (of tables, say), as append_entry's.
+                    With "indexed": true every list is an indexed table, including numeric lists.
                     "copy_of": {"file", "path"} in place of "value": that config's value, as the
                     rows above leave it, whole (its tables and types); declare the file in _inputs
   "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
@@ -109,6 +114,37 @@ Edits (edits.json):
                                                        with `from`) is also a new file at `to` + the rest
                                                        of its path, a path no live file has; applied first,
                                                        the globs below see the copies
+  "part_forms":     [{"file", "base", "forms"}]
+                    the forms of a part set (below) but its base, each a row of the dictionary `file`'s
+                    items_dict made like the base's: `<base name>_parts_<its dict id>`, its config
+                    gameplay/items/weapons/forms/<base config>_parts_<its dict id>.options (part_sets
+                    makes it); the rows go in together at the list's end. Before items.tsv, which
+                    gives every item its row
+  "part_sets":      [{"file", "key", "slots", "forms", "own", "magazines", "reload_by_size"}]
+                    a weapon whose look is a choice of parts, one a slot (srp's
+                    survarium::v026g::dictionary::PartSet; scripts/weapon-parts): the dictionary
+                    `file` gets the set at srp_module_sets/<key> ({slots: [{slot, label, parts}],
+                    forms}, as the server and the lobby read it, the first form the base item); each
+                    other form (part_forms' row) its config, the base's as the rows above leave it,
+                    with data/srp_parts (the parts it wears, which client patch 161 draws) and
+                    drop_weight 0 (a part makes it, no drop gives it);
+                    items_compatibility pairs each form with whatever the base is paired with and
+                    every form with each part, in together. A form wearing a magazine of `magazines`
+                    ({part: its size}) of another size than the base's magazine_capacity holds that
+                    many, its reload_time and reload_empty_time times 1 + reload_by_size x (size /
+                    base size - 1), its reload clips retimed to them (retime_reload's: declare the
+                    base's clips in _inputs; and its base's config, and an own form's) and its card's
+                    magazine and reload lines those. A form of `own` is an item of its own (the
+                    PPSh's Drum: its own config, rig and clips;
+                    no part_forms row): its config keeps its rig, clips, body, magazine and reload
+                    (OWN_FORM_KEEPS) and takes every other number of OWN_FORM_TABLES, its card's
+                    lines and its name from its base, drop_weight 0; it is paired with the parts
+                    alone, and the set names it in `own`
+  "copy_entries":   [{"source", "files", "list", "where", "expected_count", "action"}]
+                    take the matching records of a source list in order, preserving native types.
+                    In each file's same list, "replace" fills exactly as many matching slots without
+                    moving any neighbours. "append" requires no matches and puts them at the end.
+                    Declare the source in _inputs. Runs just after copy, before individual edits.
   "localization":   "relative/path/to/tsv/folder"
                     compile every registered language from its complete TSV dictionary;
                     preserve all source keys, check formats and the native text buffer limit;
@@ -598,6 +634,184 @@ def copied_table(buf, table, values, path):
     return append_array(buf, recs)
 
 
+def part_set_choices(slots, index):
+    """The parts a form at `index` of a set of `slots` wears (the mixed radix of
+    weapon_modules::forms: a slot's choice 0 none, n its nth part), in the slots' order."""
+    worn, stride = [], 1
+    for slot in slots:
+        choice = index // stride % (len(slot['parts']) + 1)
+        if choice:
+            worn.append(slot['parts'][choice - 1])
+        stride *= len(slot['parts']) + 1
+    return worn
+
+
+def insert_values(buf, toff, values):
+    """Keys of the named table at `toff`, each value_record's of its value, put in all at once in
+    their places by name CRC (one new array)."""
+    assert rec(buf, toff)[3] == T_NAMED, 'not a named table'
+    kids = [bytes(buf[c:c + 24]) for c in children(buf, toff)]
+    taken = {REC.unpack(r)[2] for r in kids}
+    new = []
+    for key, value in values:
+        record = value_record(buf, append(buf, key.encode() + b'\0'), key, value)
+        crc = REC.unpack(record)[2]
+        if crc in taken:
+            raise ValueError('%s: its CRC is taken' % key)
+        taken.add(crc)
+        new.append(record)
+    d, i, c, ty, cnt = rec(buf, toff)
+    REC.pack_into(buf, toff, append_array(buf, sorted(kids + new, key=lambda r: REC.unpack(r)[2])), i, c, ty,
+                  cnt + len(new))
+
+
+def part_forms(edits, buf, added, grown):
+    """edits' "part_forms" (the docstring's)."""
+    for e in edits.get('part_forms', []):
+        d = buf(e['file'])
+        items = find(d, 'items_dict')
+        kids = children(d, items)
+        rows = {value_of(d, find(d, 'dict_id', c)): c for c in kids}
+        base = rows[e['base']]
+        base_name, base_cfg = value_of(d, find(d, 'name', base)), value_of(d, find(d, 'cfg_name', base))
+        stem = os.path.basename(base_cfg).removesuffix('.options')
+        if any(form in rows for form in e['forms']) or len(set(e['forms'])) != len(e['forms']):
+            raise ValueError('part_forms %s: a form is an item already, or twice' % e['base'])
+        entries = [REC.pack(copied_table(d, base, {'dict_id': form, 'name': '%s_parts_%d' % (base_name, form),
+                                                   'cfg_name': PART_FORM_CONFIG % (stem, form)}, 'items_dict'),
+                            *rec(d, base)[1:]) for form in e['forms']]
+        dd, i, c, ty, cnt = rec(d, items)
+        REC.pack_into(d, items, append_array(d, [bytes(d[k:k + 24]) for k in kids] + entries), i, c, ty, cnt + len(entries))
+        added.setdefault(e['file'], []).extend('/items_dict[%d]' % k for k in range(len(kids), len(kids) + len(entries)))
+        grown.setdefault(e['file'], {}).setdefault('/items_dict', 0)
+        grown[e['file']]['/items_dict'] += len(entries)
+        print('part forms of %s: %d items' % (base_name, len(entries)))
+
+
+# A form's config (part_forms, part_sets): its base's config's name and its own dict id.
+PART_FORM_CONFIG = 'gameplay/items/weapons/forms/%s_parts_%d.options'
+# A form of its own (part_sets' `own`) is its base with a part: a part gives no stats, so it takes
+# every number of these tables from its base but what its magazine, its clips and its own model's
+# sight make (OWN_FORM_KEEPS), and its base's name.
+OWN_FORM_TABLES = ('parameters', 'recoil', 'dispersion', 'breath_vibration')
+OWN_FORM_KEEPS = {'/parameters/magazine_capacity', '/parameters/reload_time', '/parameters/reload_empty_time',
+                  '/parameters/aim_offset', '/parameters/drop_weight'}
+OWN_FORM_NAMES = ('ui_desc/text_descriptions/name', 'ui_desc/text_descriptions/description')
+
+
+def own_form(b, source, changed):
+    """The config `b` of a form of its own made its base `source`'s numbers, card and name (the
+    constants above), drop_weight 0; each path changed added to `changed`."""
+    numbers = lambda buf: {path: (t, raw) for path, t, raw in walk(buf)
+                           if t in (T_INT, T_FLOAT) and path.split('/')[1] in OWN_FORM_TABLES}
+    before, mine = weapon_card(bytearray(b)), numbers(b)
+    for path, (t, raw) in numbers(source).items():
+        if path in OWN_FORM_KEEPS or path not in mine:
+            continue
+        old, new = as_number(*mine[path]), as_number(t, raw)
+        if old != new:
+            set_number(b, path[1:], old, new, as_float=t == T_FLOAT)
+            changed.add(path)
+    drop = value_of(b, find(b, 'parameters/drop_weight'))
+    if drop:
+        set_number(b, 'parameters/drop_weight', drop, 0)
+        changed.add('/parameters/drop_weight')
+    for prop, text in weapon_card(b).items():
+        if text != before[prop]:
+            changed.add(set_prop(b, prop, before[prop], text))
+    for path in OWN_FORM_NAMES:
+        old, new = value_of(b, find(b, path)), value_of(source, find(source, path))
+        if old != new:
+            set_string(b, path, old, new)
+            changed.add('/' + path)
+
+
+def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
+    """edits' "part_sets" (the docstring's)."""
+    read_asset = lambda path: bytes(clips[path]) if path in clips else Path(files[path]).read_bytes()
+    for e in edits.get('part_sets', []):
+        d = buf(e['file'])
+        slots, forms, own = e['slots'], e['forms'], e.get('own', [])
+        if any(form not in forms[1:] for form in own):
+            raise ValueError('part_sets %s: an own form is no form of the set but its base' % e['key'])
+        choices = 1
+        for slot in slots:
+            choices *= len(slot['parts']) + 1
+        if len(forms) != choices or len(set(forms)) != len(forms):
+            raise ValueError('part_sets %s: %d forms for %d choices' % (e['key'], len(forms), choices))
+        rows = {value_of(d, find(d, 'dict_id', c)): c for c in children(d, find(d, 'items_dict'))}
+        base_cfg = value_of(d, find(d, 'cfg_name', rows[forms[0]]))
+        # read, not edited: as the rows above leave it
+        if base_cfg not in bufs and base_cfg not in files:
+            raise ValueError('part_sets %s: %s is no input (declare it in _inputs)' % (e['key'], base_cfg))
+        source = bytes(bufs[base_cfg]) if base_cfg in bufs else Path(files[base_cfg]).read_bytes()
+        capacity = value_of(source, find(source, 'parameters/magazine_capacity'))
+        sizes = {int(k): v for k, v in e.get('magazines', {}).items()}
+        for n, form in enumerate(forms[1:], 1):
+            cfg = value_of(d, find(d, 'cfg_name', rows[form]))
+            if form in own:
+                own_form(buf(cfg), source, allowed.setdefault(cfg, set()))
+                continue
+            if cfg in files or cfg in bufs:
+                raise ValueError('part_sets: %s is already there' % cfg)
+            copies[cfg] = base_cfg
+            b = bufs[cfg] = bytearray(source)
+            worn = part_set_choices(slots, n)
+            insert_value(b, find(b, 'data'), 'srp_parts', as_table(worn))
+            added.setdefault(cfg, []).append('/data/srp_parts')
+            grown.setdefault(cfg, {}).setdefault('/data', 0)
+            grown[cfg]['/data'] += 1
+            # a form is made by fitting a part: no drop gives one
+            drop = value_of(b, find(b, 'parameters/drop_weight'))
+            if drop:
+                set_number(b, 'parameters/drop_weight', drop, 0)
+                allowed.setdefault(cfg, set()).add('/parameters/drop_weight')
+            size = next((sizes[part] for part in worn if part in sizes), capacity)
+            if size == capacity:
+                continue
+            # a magazine of another size: its reload by the set's rule, the clips retimed to it
+            by = 1 + e['reload_by_size'] * (size / capacity - 1)
+            set_number(b, 'parameters/magazine_capacity', capacity, size)
+            changed = ['/parameters/magazine_capacity']
+            for key in ('parameters/reload_time', 'parameters/reload_empty_time'):
+                try:
+                    old = value_of(b, find(b, key))
+                except KeyError:
+                    continue
+                set_number(b, key, old, round(old * by, 6), as_float=True)
+                changed.append('/' + key)
+            card = weapon_card(bytearray(source))
+            changed.append(set_prop(b, 134, card[134], number_text(size)))
+            changed.append(set_prop(b, 138, card[138], number_text(round(value_of(b, find(b, 'parameters/reload_time')), 3))))
+            assets, written = retime_reload(b, os.path.basename(cfg).removesuffix('.options'), read_asset)
+            if set(assets) & (set(files) | set(clips)):
+                raise ValueError('part_sets: conflicting clips for ' + cfg)
+            clips.update(assets)
+            allowed.setdefault(cfg, set()).update(changed + written)
+        # what the base is paired with, every form is; every form takes each part
+        pairs = find(d, 'items_compatibility')
+        have = set()
+        for row in children(d, pairs):
+            have.add((value_of(d, find(d, 'first_item', row)), value_of(d, find(d, 'second_item', row))))
+        parts = [part for slot in slots for part in slot['parts']]
+        others = sorted(({b2 for a2, b2 in have if a2 == forms[0]} | {a2 for a2, b2 in have if b2 == forms[0]}) - set(parts))
+        new = [(form, other) for form in forms[1:] if form not in own for other in others]
+        new += [(form, part) for form in forms for part in parts]
+        new = [pair for pair in new if pair not in have and pair[::-1] not in have]
+        values = [('compatibility_%d%05d' % (second, first), {'first_item': first, 'second_item': second}) for first, second in new]
+        insert_values(d, pairs, values)
+        added.setdefault(e['file'], []).extend('/items_compatibility/' + key for key, _ in values)
+        grown.setdefault(e['file'], {}).setdefault('/items_compatibility', 0)
+        grown[e['file']]['/items_compatibility'] += len(values)
+        value = as_table({'slots': [{'slot': x['slot'], 'label': x['label'], 'parts': x['parts']} for x in slots],
+                          'forms': forms, **({'own': own} if own else {})})
+        insert_value(d, find(d, 'srp_module_sets'), e['key'], value)
+        added[e['file']].append('/srp_module_sets/' + e['key'])
+        grown[e['file']].setdefault('/srp_module_sets', 0)
+        grown[e['file']]['/srp_module_sets'] += 1
+        print('part set %s: %d forms, %d pairs' % (e['key'], len(forms), len(values)))
+
+
 def add_key(buf, table, key, text):
     """A new text `key` of the named table `table`, in its place by name CRC."""
     toff = find(buf, table)
@@ -719,6 +933,40 @@ def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
     records.append(value_record(buf, 0, '', as_table(value, vectors)))
     REC.pack_into(buf, off, append_array(buf, records), name, crc, kind, count + 1)
     return count
+
+
+def copy_entries(buf, source, path, where, expected_count, action):
+    """Keep object indices stable when taking a group of records from another config."""
+    def selected(data, off):
+        if rec(data, off)[3] != T_INDEXED:
+            raise ValueError(f'{path}: expected an indexed table')
+        return [i for i, c in enumerate(children(data, off)) if matches(data, c, where)]
+
+    if not where or expected_count <= 0 or action not in ('replace', 'append'):
+        raise ValueError(f'{path}: need a filter, a positive count and replace or append')
+    src, dst = find(source, path), find(buf, path)
+    take, slots = selected(source, src), selected(buf, dst)
+    want = expected_count if action == 'replace' else 0
+    if len(take) != expected_count or len(slots) != want:
+        raise ValueError(f'{path}: {where} matched {len(take)} source and {len(slots)} target entries, '
+                         f'expected {expected_count} and {want}')
+    source_items = children(source, src)
+    entries = [source_items[i] for i in take]
+    records = [value_record(buf, 0, '', subtree(source, c)) for c in entries]
+    targets = children(buf, dst)
+    if action == 'append':
+        slots = range(len(targets), len(targets) + len(records))
+        existing = [bytes(buf[c:c + 24]) for c in targets]
+        _, name, crc, kind, count = rec(buf, dst)
+        REC.pack_into(buf, dst, append_array(buf, existing + records), name, crc, kind, count + len(records))
+        targets = children(buf, dst)
+    else:
+        for i, record in zip(slots, records):
+            buf[targets[i]:targets[i] + 24] = record
+    for i, c in zip(slots, entries):
+        if walk(buf, targets[i]) != walk(source, c):
+            raise ValueError(f'{path}[{i}]: copied record differs from its source')
+    return slots
 
 
 def items_of(buf, path):
@@ -1216,21 +1464,6 @@ def shown_value():
     return Derived('', read, write)
 
 
-def id_list(key):
-    """An indexed table of ids `key` of a list entry (an items_dict entry's srp_start): its ids, a space
-    between; written into an entry that lacks it."""
-    def read(buf, entry):
-        off = child(buf, entry, key)
-        return '' if off is None else ' '.join(cell_text(buf, c) for c in children(buf, off))
-
-    def write(buf, entry, cell):
-        if child(buf, entry, key) is not None or not cell:
-            raise ValueError('%s: written only into an entry without it, from a cell of ids' % key)
-        insert_value(buf, entry, key, dict(enumerate(int(i) for i in cell.split())))
-        return ['/' + key], []
-    return Derived('', read, write)
-
-
 # Pool maxima for medicine card percentages, from 0.26g's human_hit_params.
 POOLS = {'limbs': 0.5, 'left_hand': 0.5, 'right_hand': 0.5, 'left_leg': 0.5,
          'right_leg': 0.5, 'body': 1, 'head': 0.4, 'pain': 1, 'infection': 1}
@@ -1626,16 +1859,12 @@ STATS = {
     # What a whole set adds goes into its kit's modifier block, which a recording carries: no
     # match column.
     'sets': {'configs': 'gameplay/srp/sets.options', 'match': set()},
-    # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
-    # of its own a new item comes with; `form`: the item this one is another form of (its name, the
-    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item (`true`, or
-    # the camouflage that is its look, given once).
-    # srp reads them from the dictionary.
+    # `form`: the item this one is another form of (its name, the lobby's switch); srp reads it from the
+    # dictionary.
     'items': {
         'configs': DICTIONARY + '#items_dict[dict_id]',
-        'columns': {'name': 'name', 'base_cost': 'base_cost', 'premium': 'is_premium', 'like': 'srp_like',
-                    'start': id_list('srp_start'), 'form': 'srp_form', 'retired': 'srp_retired'},
-        'add': {'like', 'form', 'retired'},
+        'columns': {'name': 'name', 'base_cost': 'base_cost', 'premium': 'is_premium', 'form': 'srp_form'},
+        'add': {'form'},
         'match': set(),
     },
 }
@@ -2428,7 +2657,7 @@ def retime_reload(config, weapon, read_asset):
         for i, name in enumerate(names):
             source = name.removeprefix('resources/')
             stem = f'animations/single/weapons/srp_reload/{weapon}/{label}_{i}'
-            if source.startswith('animations/single/weapons/srp_reload/'):
+            if source.startswith(f'animations/single/weapons/srp_reload/{weapon}/'):
                 raise ValueError('reload retiming must start from the original clips')
             assets[stem + '.b-spline'] = retime_clip(read_asset(source + '.b-spline'), scales[i % 2])
             assets[stem + '.bones_names'] = read_asset(source + '.bones_names')
@@ -2638,6 +2867,34 @@ def _general_segments(knots, points):
     return out
 
 
+def _split_segments(segs, s):
+    """Split a piecewise cubic at s, preserving both halves in the original time domain."""
+    before, after = [], []
+    for a, b, P in segs:
+        if b <= s:
+            before.append((a, b, P))
+        elif a >= s:
+            after.append((a, b, P))
+        else:  # de Casteljau at s
+            u = (s - a) / (b - a)
+            lerp = lambda x, y: x + (y - x) * u
+            p01, p12, p23 = lerp(P[0], P[1]), lerp(P[1], P[2]), lerp(P[2], P[3])
+            p012, p123 = lerp(p01, p12), lerp(p12, p23)
+            mid = lerp(p012, p123)
+            before.append((a, s, [P[0], p01, p012, mid]))
+            after.append((s, b, [mid, p123, p23, P[3]]))
+    return before, after
+
+
+def _bezier_track(segments, unused):
+    """The game's knot and point arrays for contiguous cubic Bezier segments."""
+    knots, points = [segments[0][0]] * 4, [segments[0][2][0]]
+    for i, (_, end, P) in enumerate(segments):
+        points += P[1:]
+        knots += [end] * (3 if i < len(segments) - 1 else 1)
+    return knots, points + [unused]
+
+
 def _rotate_track(knots, points, s, length, root):
     """One track started at `s` (0 < s < length); `root`: a root translation, its value re-based so that
     the loop's travel is kept. Returns (knots, points, the old loop seam's mismatch)."""
@@ -2646,31 +2903,98 @@ def _rotate_track(knots, points, s, length, root):
     segs = _bezier_segments(knots, points) or _general_segments(knots, points)
     if not segs or segs[0][0] != 0 or segs[-1][1] != length:
         raise ValueError('rotate_clip: a track does not span the clip (0..%g)' % length)
-    head, tail = [], []  # the old [s, end] first, then the old [0, s]
-    for a, b, P in segs:
-        if b <= s:
-            tail.append((a, b, P))
-        elif a >= s:
-            head.append((a, b, P))
-        else:  # de Casteljau at s
-            u = (s - a) / (b - a)
-            lerp = lambda x, y: x + (y - x) * u
-            p01, p12, p23 = lerp(P[0], P[1]), lerp(P[1], P[2]), lerp(P[2], P[3])
-            p012, p123 = lerp(p01, p12), lerp(p12, p23)
-            mid = lerp(p012, p123)
-            tail.append((a, s, [P[0], p01, p012, mid]))
-            head.append((s, b, [mid, p123, p23, P[3]]))
+    tail, head = _split_segments(segs, s)
     f0, fs, fl = segs[0][2][0], head[0][2][0], segs[-1][2][3]
     lift_head, lift_tail = (f0 - fs, fl - fs) if root else (0.0, 0.0)
     new = [(a - s, b - s, [p + lift_head for p in P]) for a, b, P in head] \
         + [(a + length - s, b + length - s, [p + lift_tail for p in P]) for a, b, P in tail]
     seam = abs((fl + lift_head) - (f0 + lift_tail))
-    out_k, out_p = [new[0][0]] * 4, [new[0][2][0]]
-    for i, (a, b, P) in enumerate(new):
-        out_p += P[1:]
-        out_k += [b] * (3 if i < len(new) - 1 else 1)
-    out_p.append(points[-1])  # the unused last point, as it was
-    return out_k, out_p, seam
+    return (*_bezier_track(new, points[-1]), seam)
+
+
+def tactical_clip(source, frames, cut, blend):
+    """Keep the original motion either side of the cut and match both poses and velocities at the joins."""
+    start, heads, tracks, channels, _ = clip_parse(source)
+    leave, resume = cut
+    skip = resume - leave - blend
+    if not (0 < leave < resume < frames and 0 < blend < resume - leave):
+        raise ValueError('invalid tactical reload cut')
+    curves = []
+    for knots, points in _spline_tracks(tracks):
+        segs = _bezier_segments(knots, points) or _general_segments(knots, points)
+        if not segs or segs[0][0] != 0 or segs[-1][1] != frames:
+            raise ValueError('tactical reload: hands and item must span the same frames')
+        before, rest = _split_segments(segs, leave)
+        _, after = _split_segments(rest, resume)
+        a, _, left = before[-1]
+        _, b, right = after[0]
+        # A cubic's end velocity is three times the last control edge divided by its duration.
+        p = left[3] + (left[3] - left[2]) * blend / (leave - a)
+        q = right[0] - (right[1] - right[0]) * blend / (b - resume)
+        bridge = (leave, leave + blend, [left[3], p, q, right[0]])
+        shifted = [(a - skip, b - skip, P) for a, b, P in after]
+        curves.append(_bezier_track(before + [bridge] + shifted, points[-1]))
+
+    for i, channel in enumerate(channels):
+        knots = channel['knots']
+        if channel['type'] != 2 or len(knots) != len(channel['domains']):
+            raise ValueError('tactical reload: expected point events')
+        if channel['name'] == 'sound_events':
+            # Domain 255 plays the next sound. Only a suffix can be removed without reindexing.
+            count = sum(t <= leave for t in knots)
+            if not count or any(t >= resume for t in knots):
+                raise ValueError('tactical reload: expected only trailing sounds in the cut')
+            channel['knots'] = knots[:count]
+            channel['domains'] = channel['domains'][:count]
+            heads[i] = heads[i][:8] + struct.pack('<HB', count, count) + heads[i][11:]
+        else:
+            if any(leave < t < resume for t in knots):
+                raise ValueError('tactical reload: cut would drop ' + channel['name'])
+            channel['knots'] = [t - skip if t >= resume else t for t in knots]
+    return clip_bytes(start, heads, _spline_bytes(curves), channels, [])
+
+
+def derive_tactical_reload(config, spec, read_asset):
+    """Give a state-303 reload a shorter option. State 314 normalizes both clips by the first
+    hands clip, so scale just the new pair to the authored ratio and keep the empty assets intact."""
+    tactical = value_of(config, find(config, 'parameters/reload_time'))
+    empty = value_of(config, find(config, 'parameters/reload_empty_time'))
+    if not 0 < tactical < empty or not math.isfinite(empty):
+        raise ValueError('expected a shorter tactical reload and a finite empty reload')
+    set_number(config, 'states/reload/state_type', 303, 314)
+    written = ['/states/reload/state_type']
+    assets = {}
+    for key, count, digest in [('user_animations', 4, 'hands_sha256'), ('animations', 1, 'item_sha256')]:
+        path = 'states/reload/' + key
+        names = items_of(config, path)
+        if len(names) != count or len(set(names)) != 1 or not names[0].startswith('resources/animations/'):
+            raise ValueError(f'{path}: expected one common reload clip')
+        source = names[0].removeprefix('resources/')
+        target = source + '_tactic'
+        original = read_asset(source + '.b-spline')
+        if hashlib.sha256(original).hexdigest() != spec[digest]:
+            raise ValueError('tactical reload: source changed at ' + source)
+        clip = tactical_clip(original, spec['frames'], spec['cut'], spec['blend'])
+        scale = (spec['frames'] * tactical / empty) / clip_end(clip_parse(clip)[2])
+        assets[target + '.b-spline'] = retime_clip(clip, scale)
+        assets[target + '.bones_names'] = read_asset(source + '.bones_names')
+        off = find(config, path)
+        _, name, crc, kind, _ = rec(config, off)
+        pair = ['resources/' + target, names[0]]
+        data, _, _, _, size = REC.unpack(value_record(config, 0, '', as_table(pair * count)))
+        REC.pack_into(config, off, data, name, crc, kind, size)
+        written.extend(f'/{path}[{i}]' for i in range(count))
+
+    def read(path):
+        return assets[path] if path in assets else read_asset(path)
+
+    ratio = reload_clip_ratio(config, read)
+    if not math.isclose(ratio, empty / tactical, rel_tol=1e-6):
+        raise ValueError('tactical reload did not reproduce the explicit durations')
+    reload_commit_seats(config, read)
+    # The stats table saw a single clip. Add the ratio in its usual place on the card.
+    written.extend(write_card(config, {162: format(ratio, '.9g')}, WEAPON_CARD_ORDER) or [])
+    return assets, written
 
 
 def _knots_kept(carried, frames, length):
@@ -3056,6 +3380,20 @@ def main():
             bufs[q] = bytearray(open(files[p], 'rb').read())
             n += 1
         print('copy %s -> %s: %d files' % (e['files'], e['to'], n))
+    shifts, added, grown, gone = {}, {}, {}, {}
+    for e in edits.get('copy_entries', []):
+        source = Path(files[e['source']]).read_bytes()
+        table = '/' + e['list']
+        for p in e['files']:
+            slots = copy_entries(buf(p), source, e['list'], e['where'], e['expected_count'], e['action'])
+            paths = [f'{table}[{i}]' for i in slots]
+            added.setdefault(p, []).extend(paths)
+            if e['action'] == 'replace':
+                gone.setdefault(p, []).extend(paths)
+            else:
+                grown.setdefault(p, {}).setdefault(table, 0)
+                grown[p][table] += len(paths)
+            print(f'copy_entries {p}{table}: {e["action"]} {len(paths)} from {e["source"]}')
     prefixed = {}
     for e in edits.get('scale', []):
         n = 0
@@ -3110,23 +3448,23 @@ def main():
         allowed.setdefault(e['file'], set()).update(paths)
         remade.setdefault(e['file'], set()).update(
             q for q in paths if rec(buf(e['file']), find(buf(e['file']), q[1:]))[3] == T_INDEXED)
-    shifts, added, grown = {}, {}, {}  # grown: file -> table -> entries added (less those removed)
-    gone = {}
     if stats is not None:
         category, columns, rows = stats
         data = {p: bytearray(open(files[p], 'rb').read()) for p in stats_paths(category, files)}
         written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file),
                                            lambda path: open(files[path], 'rb').read())
         bufs.update({p: data[p] for p in written})
-        for p, touched in lists.items():  # a rewritten list: its items past the old count added, past the new gone
-            source = bytearray(open(files[p], 'rb').read())
-            for lst in touched:
-                was, now = rec(source, find(source, lst[1:]))[4], rec(data[p], find(data[p], lst[1:]))[4]
+        for p, paths in written.items():
+            had = {} if p in made else {q: v for q, _, v in walk(bytearray(open(files[p], 'rb').read()))}
+            for lst in lists.get(p, ()):
+                # A second bonus can extend a list the first just created. Its whole path is
+                # added below. Only a pre-existing list has an old count to compare.
+                if lst not in had:
+                    continue
+                was, now = had[lst], rec(data[p], find(data[p], lst[1:]))[4]
                 grown.setdefault(p, {})[lst] = now - was
                 added.setdefault(p, []).extend('%s[%d]' % (lst, k) for k in range(was, now))
                 gone.setdefault(p, []).extend('%s[%d]' % (lst, k) for k in range(now, was))
-        for p, paths in written.items():
-            had = set() if p in made else {q for q, _, _ in walk(bytearray(open(files[p], 'rb').read()))}
             allowed.setdefault(p, set()).update(q for q in paths if q in had or p in made)
             for q in (q for q in paths if q not in had and p not in made and
                       not any(q.startswith(lst + '[') for lst in lists.get(p, ()))):
@@ -3229,6 +3567,7 @@ def main():
             added.setdefault(p, []).extend(sorted(new_keys - old_keys))
             grown.setdefault(p, {})['/strings'] = len(new_keys) - len(old_keys)
             print('localization %s: %d keys, no fallback' % (p, len(new_keys)))
+    part_forms(edits, buf, added, grown)
     for e in edits.get('add_entry', []):
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
@@ -3297,7 +3636,9 @@ def main():
             source = bufs[q] if q in bufs else bytearray(open(files[q], 'rb').read())
             value = subtree(source, find(source, e['copy_of']['path']))
         else:
-            value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
+            value = e['value']
+            if e.get('vectors') or e.get('indexed'):
+                value = as_table(value, vectors=e.get('vectors', False))
         for p in e['files']:
             add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''
@@ -3364,14 +3705,24 @@ def main():
         print('sort %s by %s: %d of %d entries moved' % (e['list'], e['key'],
                                                           sum(new != old for old, new in enumerate(moved)), len(moved)))
     clips = {}  # animation clips: not configs, so add_event_channel reads them back itself
+    part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips)
+    derive = {e['file']: e for e in edits.get('derive_tactical_reload', [])}
     for e in edits.get('retime_reload', []):
         paths = sorted(fnmatch.filter(files, e['files']))
         if not paths:
             raise ValueError('retime_reload: no matching weapons')
         for p in paths:
             b = bytearray(open(files[p], 'rb').read())
-            assets, written = retime_reload(b, os.path.basename(p).removesuffix('.options'),
-                                           lambda path: open(files[path], 'rb').read())
+            read_asset = lambda path: Path(files[path]).read_bytes()
+            if p in derive:
+                assets, written = derive_tactical_reload(b, derive.pop(p), read_asset)
+                for lst, count in (('states/reload/user_animations', 4), ('states/reload/animations', 1),
+                                   ('ui_desc/props_list', 1)):
+                    end = len(children(b, find(b, lst)))
+                    grown.setdefault(p, {})['/' + lst] = count
+                    added.setdefault(p, []).extend(f'/{lst}[{i}]' for i in range(end - count, end))
+            else:
+                assets, written = retime_reload(b, os.path.basename(p).removesuffix('.options'), read_asset)
             if not assets:
                 continue
             if p in bufs or set(assets) & (set(files) | set(clips)):
@@ -3380,6 +3731,8 @@ def main():
             allowed.setdefault(p, set()).update(written)
             clips.update(assets)
             print('retimed reload %s: %d private animation resources' % (p, len(assets)))
+    if derive:
+        raise ValueError('derive_tactical_reload outside retime_reload: ' + ', '.join(derive))
     for e in edits.get('reload_commit', []):
         paths = sorted(fnmatch.filter(files, e['files']))
         if not paths:

@@ -209,7 +209,7 @@ fn a_client_away_through_its_match_comes_back_to_the_lobby_after_it() {
     // Carol and Dave are of a level far from Alice's: Carol makes a room of
     // her own, and Dave's Play takes it, the room nearest his level.
     for player in [carol, dave] {
-        super::pvb_tests::with_gear(&mut world, player, 6);
+        super::pvb_tests::with_gear(&mut world, player, 9);
     }
     let (first, alice_team) = world.match_of(alice, bob);
     super::rooms_tests::create(

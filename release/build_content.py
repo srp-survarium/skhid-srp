@@ -1472,8 +1472,26 @@ def type_entry(path):
     return {'made': refused_config(ctc, walk, path, data, 'made') if config else None,
             'previous': refused_config(ctc, walk, path, previous[path], 'previous')
             if config and path in previous else None,
-            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], TYPE_ALLOWLIST,
+            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], type_allowlist(path),
                                     job['keys'].get(path, {}), TYPE_CHANGES)}
+
+
+@functools.cache
+def part_form_config():
+    """content_edit.py's PART_FORM_CONFIG as a pattern: a form of a part set's config, its group its
+    base's config's stem."""
+    form = re.escape(own_content_edit().PART_FORM_CONFIG)
+    return re.compile(form.replace('%s', '(.+)').replace('%d', r'\d+'))
+
+
+def type_allowlist(path):
+    """TYPE_ALLOWLIST, and for a form of a part set (its base's config with its parts, content_edit.py
+    part_sets) its base's rows as its own."""
+    form = part_form_config().fullmatch(path)
+    if form is None:
+        return TYPE_ALLOWLIST
+    return TYPE_ALLOWLIST | {(path, structural): why for (file, structural), why in TYPE_ALLOWLIST.items()
+                             if Path(file).stem == form[1]}
 
 
 def refused_config(ctc, walk, path, data, label):
@@ -1504,7 +1522,8 @@ def type_check(rows, tree, base, world, cache, whole):
     own = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'content-edit'
     walk = ctc.load_walk(str(own))
     sources = [files_digest([Path(spec.origin), own / 'content_edit.py']),
-               code_digest(type_check, type_entry, refused_config, sorted(TYPE_ALLOWLIST.items()),
+               code_digest(type_check, type_entry, refused_config, type_allowlist, part_form_config,
+                           sorted(TYPE_ALLOWLIST.items()),
                            sorted(TYPE_CHANGES.items())), sys.version]
     try:
         keys = ctc.list_keys(json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
@@ -1579,7 +1598,7 @@ def own_content_edit():
     return module
 
 
-def stats_checks(rows, base, players, world, tree, compared, cache):
+def stats_checks(rows, base, players, world, tree, compared, cache, drops):
     """Per content_edit.STATS category: each config (or list entry) is its table row, its cards follow
     it, and a changed match column needs the `next` row of SIMULATION_CHANGES. A category's findings
     are cached by the bytes of its configs, its table and what players have of them; within it, a
@@ -1594,7 +1613,8 @@ def stats_checks(rows, base, players, world, tree, compared, cache):
     for category_name, category in ce.STATS.items():
         paths = ce.stats_paths(category, known)
         table = tables.get(f'{category_name}.tsv')
-        changed = [p for p in paths if p in world and compared[p][0] in ('differs', 'new')]
+        # A config a drop row retires is never packed: no match plays with it.
+        changed = [p for p in paths if p in world and compared[p][0] in ('differs', 'new') and not drops.covers(p)]
         digests, _ = base.digests([p for p in paths if p not in world])
         theirs, _ = players.digests([p for p in changed if compared[p][0] == 'differs'])
         key = Cache.key('stats', category_name, sources, sha256(table.read_bytes()) if table else None,
@@ -2272,7 +2292,7 @@ def main():
                 players = Layers(game, cache, reader, live,
                                  {'resources.db': args.stock_sha256} | dict(offered))
             with timed('the stats checks'):
-                stats_checks(rows, base_layers, players, world, args.tree, compared, cache)
+                stats_checks(rows, base_layers, players, world, args.tree, compared, cache, drops)
             players.save()
             for path in dropped:
                 world.remove(path)

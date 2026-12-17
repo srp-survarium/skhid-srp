@@ -1,33 +1,92 @@
 //! Owned WinMM devices. A header and its PCM storage stay at stable heap
-//! addresses until the driver returns them and unprepares the header. And
-//! the capture devices as Windows lists them, for the options' Microphone
-//! list.
+//! addresses until the driver returns them and unprepares the header. The
+//! events the worker waits on. And the capture devices as Windows lists
+//! them, for the options' Microphone list.
 use crate::{
     FRAME, RATE, Stereo,
     microphone::{Device, Found},
     runtime::BufferOrder,
 };
-use std::{cell::UnsafeCell, ffi::c_void, mem::size_of, ptr, ptr::NonNull};
+use std::{
+    cell::UnsafeCell, ffi::c_void, marker::PhantomData, mem::size_of, net::UdpSocket,
+    os::windows::io::AsRawSocket, ptr, ptr::NonNull,
+};
 use voice_abi::MicrophoneId;
 use windows_sys::{
     Win32::{
-        Foundation::PROPERTYKEY,
+        Foundation::{CloseHandle, HANDLE, PROPERTYKEY},
         Media::{
             Audio::*,
             Multimedia::{DRV_QUERYFUNCTIONINSTANCEID, DRV_QUERYFUNCTIONINSTANCEIDSIZE},
         },
+        Networking::WinSock::{FD_READ, WSAEventSelect},
         System::{
             Com::{
                 CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
                 CoUninitialize, STGM_READ,
                 StructuredStorage::{PROPVARIANT, PropVariantClear},
             },
+            Threading::{CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects},
             Variant::VT_LPWSTR,
         },
     },
     core::{GUID, HRESULT},
 };
 
+/// An event the worker waits on (auto-reset): set by the game's calls, by
+/// the socket as a datagram comes, or by a device as a buffer comes back.
+pub struct Signal(HANDLE);
+// SAFETY: an event is a kernel object, set and waited on from any thread;
+// the handle is this value's until it is dropped.
+unsafe impl Send for Signal {}
+unsafe impl Sync for Signal {}
+impl Signal {
+    pub fn new() -> Option<Self> {
+        // SAFETY: no attributes and no name; auto-reset, not set.
+        let handle = unsafe { CreateEventW(ptr::null(), 0, 0, ptr::null()) };
+        (!handle.is_null()).then_some(Self(handle))
+    }
+    pub fn set(&self) {
+        // SAFETY: this value's live event.
+        unsafe { SetEvent(self.0) };
+    }
+}
+impl Drop for Signal {
+    fn drop(&mut self) {
+        // SAFETY: the handle is this value's, and nothing else closes it.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// Until one of `signals` is set (it is then reset), or `ms` pass (None:
+/// no limit).
+pub fn wait<const N: usize>(signals: [&Signal; N], ms: Option<u32>) {
+    let handles = signals.map(|signal| signal.0);
+    // SAFETY: live events, borrowed for the call. With valid handles the
+    // wait cannot fail; its answer (which one, or the time) is not needed.
+    unsafe { WaitForMultipleObjects(N as u32, handles.as_ptr(), 0, ms.unwrap_or(INFINITE)) };
+}
+
+/// The voice socket and the event its datagrams set. A receive re-arms the
+/// event (WSAEventSelect's FD_READ), so a datagram that comes after the
+/// receives that emptied the socket sets it again.
+pub struct Datagrams {
+    // Dropped first: the socket is closed before its event.
+    pub socket: UdpSocket,
+    pub signal: Signal,
+}
+impl Datagrams {
+    pub fn new(socket: UdpSocket) -> Option<Self> {
+        let signal = Signal::new()?;
+        // SAFETY: the socket and the event are live, and the event outlives
+        // the socket (field order). It also makes the socket non-blocking,
+        // as it already is.
+        let error = unsafe {
+            WSAEventSelect(socket.as_raw_socket() as usize, signal.0 as isize, FD_READ as i32)
+        };
+        (error == 0).then_some(Self { socket, signal })
+    }
+}
 /// The playback's queue: 80 ms, what the mix is played behind.
 const BUFFERS: usize = 4;
 /// The capture's queue: 320 ms. A microphone whose driver hands its sound
@@ -85,17 +144,22 @@ fn format(channels: u16) -> WAVEFORMATEX {
     }
 }
 
-pub struct Output {
+/// The playback device: Windows' default, 16 kHz stereo. Each buffer it
+/// plays out sets the signal it was opened with, which outlives it.
+pub struct Output<'s> {
     handle: HWAVEOUT,
     buffers: [Option<Box<Buffer<Stereo>>>; BUFFERS],
     order: BufferOrder,
+    signal: PhantomData<&'s Signal>,
 }
-impl Output {
-    pub fn open() -> Result<Self, u32> {
+impl<'s> Output<'s> {
+    pub fn open(signal: &'s Signal) -> Result<Self, u32> {
         let mut handle = ptr::null_mut();
-        // SAFETY: output and format are valid for the call; no callback is used.
-        let error =
-            unsafe { waveOutOpen(&mut handle, WAVE_MAPPER, &format(2), 0, 0, CALLBACK_NULL) };
+        // SAFETY: output and format are valid for the call; the event is
+        // live for as long as the device (the borrow).
+        let error = unsafe {
+            waveOutOpen(&mut handle, WAVE_MAPPER, &format(2), signal.0 as usize, 0, CALLBACK_EVENT)
+        };
         if error != 0 {
             return Err(error);
         }
@@ -103,6 +167,7 @@ impl Output {
             handle,
             buffers: std::array::from_fn(|_| None),
             order: BufferOrder::new(0),
+            signal: PhantomData,
         };
         for index in 0..BUFFERS {
             let mut buffer = Buffer::new([[0; 2]; FRAME]);
@@ -153,7 +218,7 @@ impl Output {
         Ok(())
     }
 }
-impl Drop for Output {
+impl Drop for Output<'_> {
     fn drop(&mut self) {
         // SAFETY: the handle belongs to this device, and every header remains
         // allocated until reset and unprepare return ownership to us.
@@ -176,21 +241,27 @@ impl Drop for Output {
     }
 }
 
-pub struct Input {
+/// A capture device, 16 kHz mono. Each buffer it fills sets the signal it
+/// was opened with, which outlives it.
+pub struct Input<'s> {
     handle: HWAVEIN,
     buffers: [Option<Box<Buffer<[i16; FRAME]>>>; CAPTURE_BUFFERS],
     order: BufferOrder,
+    signal: PhantomData<&'s Signal>,
 }
-impl Input {
+impl<'s> Input<'s> {
     /// Opens WinMM's device of that number, or Windows' default.
-    pub fn open(device: Device) -> Result<Self, u32> {
+    pub fn open(device: Device, signal: &'s Signal) -> Result<Self, u32> {
         let number = match device {
             Device::Default => WAVE_MAPPER,
             Device::Number(number) => number,
         };
         let mut handle = ptr::null_mut();
-        // SAFETY: valid output pointer and PCM format, no callback.
-        let error = unsafe { waveInOpen(&mut handle, number, &format(1), 0, 0, CALLBACK_NULL) };
+        // SAFETY: valid output pointer and PCM format; the event is live for
+        // as long as the device (the borrow).
+        let error = unsafe {
+            waveInOpen(&mut handle, number, &format(1), signal.0 as usize, 0, CALLBACK_EVENT)
+        };
         if error != 0 {
             return Err(error);
         }
@@ -198,6 +269,7 @@ impl Input {
             handle,
             buffers: std::array::from_fn(|_| None),
             order: BufferOrder::new(0),
+            signal: PhantomData,
         };
         for index in 0..CAPTURE_BUFFERS {
             let mut buffer = Buffer::new([0; FRAME]);
@@ -252,12 +324,12 @@ impl Input {
         Ok(())
     }
 }
-impl crate::mic_test::Microphone for Input {
+impl crate::mic_test::Microphone for Input<'_> {
     fn capture(&mut self, frame: impl FnMut([i16; FRAME])) -> Result<(), u32> {
         self.pump(frame)
     }
 }
-impl Drop for Input {
+impl Drop for Input<'_> {
     fn drop(&mut self) {
         // SAFETY: reset returns the queued headers before unpreparing them.
         unsafe {

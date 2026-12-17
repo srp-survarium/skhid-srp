@@ -158,7 +158,6 @@ package
             inventory.registerItemDescriptor(descriptor);
             profile.registerInventory(inventory);
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             // The texts come after the movie is built, as the game sends them (set_localization_data).

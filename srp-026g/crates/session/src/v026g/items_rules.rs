@@ -87,23 +87,9 @@
 //!   client drops it).
 //!   [LIKELY] The donor is another of the same item: the client's result
 //!   window shows the *donor's* dictionary entry as the upgraded item
-//!   (0x275B84 → 0x29F770 `dict_id`). [srp, the owner's rule of
-//!   2026-10-21] A golden weapon takes its plain weapon, or a golden
-//!   weapon of the same plain weapon, as its donor and stays golden (the
-//!   lobby shows the item, not the donor); [the owner's rule of
-//!   2026-10-22] a plain weapon takes a golden one too, which is used up
-//!   ([`golden::may_donate`]).
+//!   (0x275B84 → 0x29F770 `dict_id`). [srp] Another form of the item (the
+//!   closed Keeper of the open one) is a donor too ([`may_donate`]).
 //!   [srp] The modification gained is rolled as a drop's are.
-//! - **Golden weapons** ([`golden`], the owner's rule of 2026-10-21): the
-//!   silver bonus is the item's own first modification, given when it is
-//!   made ([`Account::add_item`]); it rerolls, crafts and counts for the
-//!   rank as any modification.
-//! - **Premium armour** ([`golden::armour_bonuses`], the owner's rule of
-//!   2026-10-22): the same, with its two premium bonuses (+20 % experience,
-//!   +50 % reputation with its faction; +5 % each in 0.26g, the owner's
-//!   of 2026-11-08) as its own first modifications;
-//!   its plain piece and it are donors for each other as a golden weapon
-//!   and its plain weapon are.
 //! - **No repair, no wear, no defects** (the owner, 2026-11-08: "we don't
 //!   have repair in the game at all"): `47 03` is no request, a match wears
 //!   nothing and no item gets a defect, so every item stays whole.
@@ -121,12 +107,13 @@
 
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::drops::Rng;
-use survarium::v026g::golden;
+use survarium::v026g::retired_items::{self, Retired};
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::lobby::requests::KEEP_OLD_MODIFICATION;
 use survarium::v026g::lobby::{Crafted, FULL_CONDITION, limits};
 use survarium::v026g::modifications::{self, Bonuses, MAX_RANK, Modifications, RerollChoices};
 use survarium::v026g::retired_rolls;
+use survarium::v026g::reticles::{Numbers, Reticle, Reticles};
 use survarium::v026g::scopes::{SCOPE_CATEGORY, SCOPE_SLOT};
 use survarium::v026g::weapon_kit;
 use survarium::v026g::weapon_modules::{self, Fitted, Kind, Modules};
@@ -292,32 +279,29 @@ impl Retirement {
 }
 
 /// Makes each owned item of a copy no longer in the game its plain item
-/// (`survarium`'s `Item::retired_for`, the data's `srp_retired`; the
-/// owner, 2026-12-04 and 2026-12-06): the item keeps its id, its
-/// modifications (a copy's bonuses among them), its upgrades (camouflage,
-/// decals, modules), its reroll and its kits' slots, which hold item ids; a
-/// preset's slot, which holds the dict id too, takes the plain one. An
-/// account that owned the copy and its plain item has two of the plain item.
-/// A copy with a look (the plain item's own camouflage that looks as the
-/// copy did) gives it once: the account's own one, else a new one, put on
-/// each item it made plain whose camouflage slot is empty
-/// ([`attach_upgrade`]), else left in the inventory. Run at each load,
-/// before the other migrations and the repairs
-/// (`GameAccounts::with_repository`), which take off what the plain item
-/// does not fit. A plain item is never retired (the dictionary refuses a
-/// `srp_like` that names a copy), so a second run changes nothing.
+/// ([`retired_items`]; the owner, 2026-12-04 to 2026-12-16): the item keeps
+/// its id, its modifications (a copy's bonuses among them), its upgrades
+/// (camouflage, decals, modules), its reroll and its kits' slots, which hold
+/// item ids; a preset's slot, which holds the dict id too, takes the plain
+/// one. An account that owned the copy and its plain item has two of the
+/// plain item. A copy with a look (the plain item's own camouflage that looks
+/// as the copy did) gives it once: the account's own one, else a new one, put
+/// on each item it made plain whose camouflage slot is empty
+/// ([`attach_upgrade`]), else left in the inventory. Run at each load, before
+/// the other migrations and the repairs (`GameAccounts::with_repository`),
+/// which take off what the plain item does not fit. A plain item is never a
+/// copy, so a second run changes nothing.
 pub fn retired_items_to_plain(account: &mut Account) -> Retirement {
-    retired_items_to_plain_with(account, Dictionary::shared())
+    retired_items_to_plain_with(account, |dict_id| retired_items::copy_of(dict_id).copied())
 }
 
-/// [`retired_items_to_plain`] by `dictionary`.
-pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionary) -> Retirement {
-    let retired = |dict_id: u16| dictionary.item(dict_id).and_then(|item| item.retired_for);
+/// [`retired_items_to_plain`] by `copy_of`.
+pub fn retired_items_to_plain_with(account: &mut Account, copy_of: impl Fn(u16) -> Option<Retired>) -> Retirement {
     let mut made = Vec::new();
     // Each look, with the items made plain that bring it, in order.
     let mut looks: Vec<(u16, Vec<u32>)> = Vec::new();
     for item in &mut account.inventory {
-        let Some(retirement) = retired(item.dict_id) else {
+        let Some(retirement) = copy_of(item.dict_id) else {
             continue;
         };
         made.push(MadePlain { item_id: item.item_id, old: item.dict_id, new: retirement.plain });
@@ -335,7 +319,7 @@ pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionar
         .flatten()
         .flat_map(|preset| preset.kits.iter_mut().flatten().flatten());
     for slot in slots {
-        if let Some(retirement) = retired(slot.dict_id) {
+        if let Some(retirement) = copy_of(slot.dict_id) {
             slot.dict_id = retirement.plain;
         }
     }
@@ -344,6 +328,30 @@ pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionar
         .map(|(look, hosts)| give_look(account, look, &hosts))
         .collect();
     Retirement { made, looks }
+}
+
+/// Gives `account` the parts of each form of its own it holds without them ([`PartSet::own`]: the
+/// PPSh's Drum, bought as a gun before its drum was a part), one of each, so the repairs
+/// (`Account::sync_kits`, which takes an unowned part off its wearers) leave the form as it is.
+/// Run at each load, before the repairs (`GameAccounts::with_repository`); an account owning the
+/// parts gets none, so a second run changes nothing. Returns each part given, its dict id and item.
+///
+/// [`PartSet::own`]: survarium::v026g::dictionary::PartSet::own
+pub fn own_forms_parts(account: &mut Account) -> Vec<(u16, u32)> {
+    let dictionary = Dictionary::shared();
+    let held: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
+    let mut given = Vec::new();
+    for dict_id in held {
+        let Some(set) = dictionary.part_set(dict_id).filter(|set| set.is_own(dict_id)) else {
+            continue;
+        };
+        for (_, part) in set.parts(dict_id) {
+            if !account.inventory.iter().any(|item| item.dict_id == part) {
+                given.push((part, account.add_item(part, FULL_CONDITION)));
+            }
+        }
+    }
+    given
 }
 
 /// Gives `account` the camouflage `look` (its own one, else a new one) and
@@ -749,6 +757,16 @@ pub fn attach_upgrade_with(
         .item(upgrade_item_id)
         .ok_or(ItemError::Upgrade("no such cosmetic"))?;
     let upgrade_dict = upgrade.dict_id;
+    if let Some(fit) = Dictionary::shared().part_fit(host.dict_id, upgrade_dict) {
+        if slot != fit.slot as u8 {
+            return Err(ItemError::Upgrade("the part does not fit this slot"));
+        }
+        if !form_holds(modules, host.dict_id, fit.on, &host.upgrades) {
+            return Err(ItemError::Unfit);
+        }
+        fit_body(account, host_item_id, fit.on);
+        return Ok(Attached { host_item_id, upgrade_item_id, slot, value: 0, detach_first: false });
+    }
     if !modifications::upgrade_slots_with(modules, host.dict_id, upgrade_dict).contains(&slot) {
         return Err(ItemError::Upgrade("it does not go into that slot"));
     }
@@ -815,6 +833,30 @@ pub fn attach_upgrade_with(
     })
 }
 
+/// Whether the form `form` holds what the gun `now` holds: every cosmetic and module in the slot
+/// it has (the Drum's own paint only with the drum on) and the modules by the gun's rules (the
+/// AKMSU's Zenit B-11 forend takes the place of its optics' mount). A part goes on or off only so;
+/// the lobby shows each case before it is asked (`weapon_modules::lobby_part_excludes`).
+fn form_holds(modules: &Modules, now: u16, form: u16, upgrades: &[Upgrade]) -> bool {
+    let kept = |held: &Upgrade| {
+        u16::try_from(held.a).is_ok_and(|dict| {
+            !modifications::upgrade_slots_with(modules, now, dict).contains(&held.param)
+                || modifications::upgrade_slots_with(modules, form, dict).contains(&held.param)
+        })
+    };
+    upgrades.iter().all(kept) && modules.check(form, fitted_modules(modules, form, upgrades)).is_ok()
+}
+
+/// Update the same inventory item in every kit that wears it. The active
+/// model identifies its fitted parts even after a profile reload.
+fn fit_body(account: &mut Account, host: u32, target: u16) {
+    let item = account.item_mut(host).expect("the host was found above");
+    if item.dict_id != target {
+        item.dict_id = target;
+        bump_kits_wearing(account, host);
+    }
+}
+
 /// What `46 02` did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Detached {
@@ -848,8 +890,15 @@ pub fn detach_upgrade(
     host_item_id: u32,
     upgrade_item_id: u32,
 ) -> Result<Detached, ItemError> {
-    if account.item(upgrade_item_id).is_none() {
-        return Ok(Detached::Gone);
+    let Some(part) = account.item(upgrade_item_id) else { return Ok(Detached::Gone) };
+    if let Some(host) = account.item(host_item_id)
+        && let Some(fit) = Dictionary::shared().part_fit(host.dict_id, part.dict_id)
+    {
+        if !form_holds(Modules::shared(), host.dict_id, fit.off, &host.upgrades) {
+            return Err(ItemError::Unfit);
+        }
+        fit_body(account, host_item_id, fit.off);
+        return Ok(Detached::Off);
     }
     let host_item_id = if host_item_id == 0 {
         account
@@ -883,31 +932,113 @@ pub fn detach_upgrade(
     Ok(Detached::Off)
 }
 
+/// What a `46 05` did ([`place_upgrade`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placed {
+    /// A cosmetic's value on its host (the decal editor's place, a second sight's side). `weapon`
+    /// when the host is a weapon: the client's copy is the inventory's, and its lobby shows the
+    /// weapon with the new value only when it is sent the account (patch 47 bakes the decal when
+    /// the weapon is built).
+    Upgrade { weapon: bool },
+    /// A scope item's reticle ([`super::reticles`]): the client sees it in the account's `A9`.
+    Reticle,
+}
+
+/// A `46 05 <kit> <host> <upgrade> <u64>` parsed against the account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Placement {
+    /// srp's: the host is the upgrade, a scope item with reticle lists, and the value a
+    /// reticle its lists hold (`reticles::Numbers::of_value`).
+    SetReticle { item_id: u32, reticle: Reticle },
+    /// The decal editor's (and patch 207's second sight's side): a value for a cosmetic on an
+    /// item.
+    Value { host_item_id: u32, upgrade_item_id: u32, value: u64 },
+}
+
+/// The request's meaning. An item is never its own cosmetic, so a host that is the upgrade is
+/// a reticle or nothing.
+fn placement(
+    account: &Account,
+    reticles: &Reticles,
+    host_item_id: u32,
+    upgrade_item_id: u32,
+    value: u64,
+) -> Result<Placement, ItemError> {
+    if host_item_id != upgrade_item_id {
+        return Ok(Placement::Value {
+            host_item_id,
+            upgrade_item_id,
+            value,
+        });
+    }
+    let item = account
+        .item(host_item_id)
+        .ok_or(ItemError::Upgrade("a reticle for an item the account lacks"))?;
+    let lists = reticles
+        .of(item.dict_id)
+        .ok_or(ItemError::Upgrade("a reticle for an item with no reticle lists"))?;
+    let reticle = Numbers::of_value(value)
+        .and_then(|numbers| lists.reticle(numbers))
+        .ok_or(ItemError::Upgrade("a reticle its scope's lists do not hold"))?;
+    Ok(Placement::SetReticle {
+        item_id: host_item_id,
+        reticle,
+    })
+}
+
 /// `46 05 <kit> <host> <upgrade> <u64>`: the decal editor's value for a
 /// cosmetic on an item (the client has written it into its own copy, and
-/// expects no answer). Each item wearing the cosmetic has its own. True
-/// when the host is a weapon: the client's copy is the inventory's, and
-/// its lobby shows the weapon with the new place only when it is sent the
-/// account (patch 47 bakes the decal when the weapon is built).
+/// expects no answer; each item wearing the cosmetic has its own), or srp's
+/// reticle of a scope item (host and upgrade the scope item).
 pub fn place_upgrade(
     account: &mut Account,
     host_item_id: u32,
     upgrade_item_id: u32,
     value: u64,
-) -> Result<bool, ItemError> {
-    place_upgrade_with(account, Modules::shared(), host_item_id, upgrade_item_id, value)
+) -> Result<Placed, ItemError> {
+    place_upgrade_with(
+        account,
+        Modules::shared(),
+        Reticles::shared(),
+        host_item_id,
+        upgrade_item_id,
+        value,
+    )
 }
 
-/// [`place_upgrade`] with `modules`. A weapon's second sight's value is its
+/// [`place_upgrade`] with `modules` and `reticles`. A weapon's second sight's value is its
 /// side (0 left, 1 right): another value is refused, and so is a side the
-/// weapon cannot hold it on with what it holds ([`Modules::check`]).
+/// weapon cannot hold it on with what it holds ([`Modules::check`]). A reticle is refused unless
+/// the item is a scope item of the account with lists that hold it.
 pub fn place_upgrade_with(
+    account: &mut Account,
+    modules: &Modules,
+    reticles: &Reticles,
+    host_item_id: u32,
+    upgrade_item_id: u32,
+    value: u64,
+) -> Result<Placed, ItemError> {
+    match placement(account, reticles, host_item_id, upgrade_item_id, value)? {
+        Placement::SetReticle { item_id, reticle } => {
+            account.reticles.choose(item_id, reticle);
+            Ok(Placed::Reticle)
+        }
+        Placement::Value {
+            host_item_id,
+            upgrade_item_id,
+            value,
+        } => place_value(account, modules, host_item_id, upgrade_item_id, value),
+    }
+}
+
+/// A cosmetic's value on its host.
+fn place_value(
     account: &mut Account,
     modules: &Modules,
     host_item_id: u32,
     upgrade_item_id: u32,
     value: u64,
-) -> Result<bool, ItemError> {
+) -> Result<Placed, ItemError> {
     if let Some(host) = account.item(host_item_id)
         && is_weapon(host.dict_id)
         && host.upgrades.iter().any(|held| held.id == upgrade_item_id && held.param == weapon_modules::slot_of(Kind::SecondSight))
@@ -931,7 +1062,7 @@ pub fn place_upgrade_with(
     let weapon = account
         .item(host_item_id)
         .is_some_and(|host| is_weapon(host.dict_id));
-    Ok(weapon)
+    Ok(Placed::Upgrade { weapon })
 }
 
 // -------------------------------------------------------------- reroll
@@ -1117,6 +1248,14 @@ pub fn choose_modifier(
 
 // --------------------------------------------------------------- craft
 
+/// Whether an item of `donor` may be used up to upgrade one of `item`: another of the same item,
+/// or another form of it (the closed Keeper for the open one, both ways). The lobby's craft window
+/// lists the same (`ItemFactory.isCraftDonor`).
+fn may_donate(donor: u16, item: u16) -> bool {
+    let base = |dict_id: u16| Dictionary::shared().item(dict_id).and_then(|item| item.form_of).unwrap_or(dict_id);
+    base(donor) == base(item)
+}
+
 /// `46 09 <item> <donor>`: upgrade an item with a donor. `Err` is
 /// why it is refused, for the log: the client is told with
 /// [`Crafted::Failed`] (its window waits for an `83 46 09`). `queued`:
@@ -1135,7 +1274,7 @@ pub fn craft(
     if !is_gear(item) || !is_gear(donor) {
         return Err("not an item with modifications");
     }
-    if !golden::may_donate(donor.dict_id, item.dict_id) {
+    if !may_donate(donor.dict_id, item.dict_id) {
         return Err("the donor is another item");
     }
     if item.reroll.offer.is_some() {
@@ -1218,8 +1357,7 @@ pub fn switch_form(
 // ------------------------------------------------- matches and drops
 
 /// Gives a new item its modifications by the rarity a drop rolled: as many
-/// as the rarity, those it came with (a golden weapon's silver bonus)
-/// counted; returns the rank the lobby shows for it (the item's
+/// as the rarity; returns the rank the lobby shows for it (the item's
 /// `base_rarity_level` and its modifications, 3 at most).
 pub fn roll_modifications(account: &mut Account, item_id: u32, rarity: u8, rng: &mut Rng) -> u8 {
     let Some(item) = account.item_mut(item_id) else {
@@ -1239,8 +1377,7 @@ pub fn roll_modifications(account: &mut Account, item_id: u32, rarity: u8, rng: 
 }
 
 /// What the items of the kit at `kit_index` add to a match's pay: the sum of
-/// their silver, experience and reputation bonuses (the kept premium copies'
-/// given ones and the same rolled), each item once.
+/// their silver, experience and reputation bonuses, each item once.
 pub fn kit_bonuses(account: &Account, kit_index: usize) -> Bonuses {
     let table = Modifications::shared();
     let mut total = Bonuses::default();

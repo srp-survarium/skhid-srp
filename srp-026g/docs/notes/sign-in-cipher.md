@@ -60,10 +60,8 @@ nothing, the server's hello being new each time.
   the file stays in the players' download.
 - The key the game seals to is `sign_in_cipher::SKHID`, or `OFFLINE` (the
   offline server's, `docs/notes/offline-mode.md`) when the game was started
-  with `-skhid_offline` on its command line (patch 389,
-  `client-patches/rust/patches/src/offline.rs`: the engine's own copy of the
-  command line, parsed once at the game's start, `configs.start`, which hands
-  the key over: `seal_to`).
+  with `SKHID_OFFLINE=1` and a single `-server=127.0.0.1:47234`. Patch 389
+  reads both at `configs.start` and hands the key to `seal_to`.
 
 ## One version
 
@@ -80,9 +78,8 @@ older game is told "outdated version" at the plain step and updates.
   `cryptography`): the patched exe's four functions run a sign-in against
   that library's X25519, HKDF and ChaCha20-Poly1305 (a key made for the
   run, put where the exe holds `SKHID`), and each failure fails with one
-  queued error; with `-skhid_offline` in the engine's command line a fresh
-  game seals to the offline key (another made for the run, where the exe
-  holds `OFFLINE`), with the key in a quoted value or with a value to Skhid's.
+  queued error. The offline key opens a fresh sign-in only when the marker
+  and local endpoint are both present.
 - Played 2026-11-10: two games (Wine) signed in to a server on another
   machine over the internet, registered their accounts and played a match.
   No Windows game and no player behind a blocking provider has tried it.

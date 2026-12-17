@@ -35,6 +35,7 @@ use survarium::v026g::game_data::GameDataError;
 use survarium::v026g::lobby::ItemDescr;
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::quests::Quests;
+use survarium::v026g::retired_items;
 use survarium::v026g::retired_rolls;
 use survarium::v026g::tables::{self, Named};
 
@@ -62,10 +63,12 @@ impl Lacking {
         self.items.is_empty() && self.modifications.is_empty() && self.quests.is_empty()
     }
 
+    /// An item; a copy no longer in the game is none missing: the load makes it its plain item
+    /// (`items_rules::retired_items_to_plain`, `rewards::retired_items_to_plain`).
     fn item(&mut self, dict_id: u32, place: &str) {
-        let known = u16::try_from(dict_id)
-            .ok()
-            .is_some_and(|dict_id| Dictionary::shared().item(dict_id).is_some());
+        let known = u16::try_from(dict_id).ok().is_some_and(|dict_id| {
+            Dictionary::shared().item(dict_id).is_some() || retired_items::copy_of(dict_id).is_some()
+        });
         if !known {
             note(&mut self.items, dict_id, place);
         }
@@ -196,12 +199,10 @@ impl fmt::Display for Lacking {
 }
 
 /// Every item this crate's code names (the game's files do not): the drop
-/// card, buckshot, the grenade of the grenade quests. See
-/// [`check_code`].
+/// card and the grenade of the grenade quests. See [`check_code`].
 pub fn named_items() -> Vec<Named> {
     vec![
         ("rewards::DROP_CARD", super::rewards::DROP_CARD),
-        ("autobuy::BUCKSHOT", super::autobuy::BUCKSHOT),
         ("quests::GRENADE", super::quests::GRENADE),
     ]
 }
@@ -244,19 +245,19 @@ mod tests {
         assert_eq!(check_code(), Ok(()));
     }
 
-    /// Data without the drop card or buckshot: named, with where.
+    /// Data without the drop card or the quests' grenade: named, with where.
     #[test]
     fn an_item_the_lobby_code_names_and_the_data_lacks_is_named() {
         let mut dictionary = Dictionary::shared().clone();
         dictionary.items.retain(|item| {
             item.name != super::super::rewards::DROP_CARD
-                && item.name != super::super::autobuy::BUCKSHOT
+                && item.name != super::super::quests::GRENADE
         });
         assert_eq!(
             tables::lacking(&dictionary, &named_items()),
             [
                 "rewards::DROP_CARD drop_card",
-                "autobuy::BUCKSHOT ammo_12mm_buck",
+                format!("quests::GRENADE {}", super::super::quests::GRENADE).as_str(),
             ]
         );
     }

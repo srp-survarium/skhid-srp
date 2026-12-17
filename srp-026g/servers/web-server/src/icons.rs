@@ -142,8 +142,10 @@ mod tests {
                 modifications::item_mods(item.dict_id).is_some_and(|mods| mods.modifications != 0);
             let built_in = item_params::item_params(item.dict_id)
                 .is_some_and(|params| !params.default_modifications.is_empty());
+            // a form of a part set is drawn as its gun (kits.rs)
             if (rolls || built_in)
                 && GROUPS.contains(&item.category)
+                && item.form_of.is_none()
                 && url(IconSet::Item, &item.name).is_none()
             {
                 missing.push(item.name.as_str());

@@ -87,7 +87,7 @@
 //!   (0: it ends with the link);
 //! - `SRP_PACKET_LOG=<dir>`: the transport's raw datagram log (the sign-in's
 //!   session id is left out of it);
-//! - `SRP_PVB` (default on), `SRP_PVB_MAX_MATCHES` (5), `SRP_PVB_PAY` (0.35),
+//! - `SRP_PVB` (default on), `SRP_PVB_MAX_MATCHES` (5),
 //!   `SRP_PVB_STALL_S` (60), `SRP_PVB_RUSHER_KIT` (the owner's kits),
 //!   `SRP_PVB_MASKS` (top): "Player vs Bots" (`pvb`, whose module says what
 //!   each does and which server reads it); its highest equipment level and
@@ -152,7 +152,7 @@ pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_
 /// weather (the owner, 2026-12-02: "it should be ffa: catch the battery"; `twist::SHARES`). Named
 /// in `SRP_MATCH_MODES` (19), its maps are a pool's as a mode of their own: a local test's way to
 /// play one at will.
-const DEFAULT_MODES: [maps::GameMode; 8] = [
+const DEFAULT_MODES: [maps::GameMode; 9] = [
     maps::GameMode::Batteries,
     maps::GameMode::TimedBatteries,
     maps::GameMode::TeamDeathmatch,
@@ -160,6 +160,7 @@ const DEFAULT_MODES: [maps::GameMode; 8] = [
     maps::GameMode::FreeForAll,
     maps::GameMode::FreezeTag,
     maps::GameMode::Blackout,
+    maps::GameMode::FactionWars,
     maps::GameMode::ArtefactHunt,
 ];
 /// A silent client keeps its link this long: what the store calls a game
@@ -243,7 +244,7 @@ impl Settings {
         let modes = match var("SRP_MATCH_MODES") {
             Some(value) => parse_modes(&value).unwrap_or_else(|| {
                 log::error!(
-                    "SRP_MATCH_MODES is `{value}`; it must list modes of 2 to 8, 12, 13 or 19 (6 Blackout, 8 free \
+                    "SRP_MATCH_MODES is `{value}`; it must list modes of 2 to 6, 8, 12, 13, 19, 20 or 21 (6 Blackout, 8 free \
                      for all, 12 Freeze Tag, 13 Artifact Hunt, 19 Catch the Battery's maps as a mode of their \
                      own, for a test). Using the default modes"
                 );
@@ -378,7 +379,7 @@ fn parse_weight(value: &str) -> Option<f64> {
         .filter(|weight| weight.is_finite() && (0.0..=1000.0).contains(weight))
 }
 
-/// `SRP_MATCH_MODES`: modes by their lobby numbers, 2 to 8, 12, 13 and 19 (6 Blackout, 8 free for
+/// `SRP_MATCH_MODES`: modes by their lobby numbers, 2 to 6, 8, 12, 13, 19, 20 and 21 (6 Blackout, 8 free for
 /// all, 12 Freeze Tag, 13 Artifact Hunt, 19 Catch the Battery's maps as a mode of their own, which
 /// no default pool has: [`DEFAULT_MODES`];
 /// `maps::GameMode::lobby_number`), at least one.

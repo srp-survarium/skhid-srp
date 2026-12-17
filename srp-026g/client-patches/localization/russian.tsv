@@ -158,6 +158,7 @@ st_ak12_premium_description	Российский автомат нового п�
 st_ak12_premium_name	АК-12М1
 st_ak74m_description	Модернизированный вариант автомата Калашникова под боеприпас 5.45х39. Был принят на вооружение и заслужил хорошую репутацию среди вооруженных сил. Поддерживает одиночный и автоматический режим стрельбы.
 st_ak74m_name	АК-74М
+st_ak74n_545x39_30_round_backelite_mag_name	Магазин 5.45x39, 30 патр., бакелит
 st_ak74n_bundle_descr	<white>Содержит следующие предметы:\n— Улучшенный "АК-74Н".\n— 2000 патронов 5.45x39 7Н6М.</white>
 st_ak74n_bundle_name	Набор "АК-74Н"
 st_ak74n_description	ОПИСАНИЕ НЕ ГОТОВО
@@ -166,14 +167,22 @@ st_ak74u_description	Укороченная модификация автома�
 st_ak74u_name	АКC-74У
 st_ak74u_premium_description	Укороченная модификация автомата АК74 под боеприпас 5.45х39. Благодаря своим размерам, широко использовался десантниками, МВД и охранными структурами. Поддерживает одиночный и автоматический режим стрельбы.
 st_ak74u_premium_name	АКС-74У "Корсар"
+st_ak_545x39_backelite_30_round_mag_name	Магазин 5.45х39, 30 патр., бакелит
+st_ak_545x39_plastic_30_round_mag_name	Магазин 5.45х39, 30 патр., пластик
+st_ak_midwest_extended_tactical_forend_name	Тактическое цевьё Midwest ex.
 st_ak_zenit_rk2_foregrip_desc	Отдача -3%. Время прицеливания +1%.
 st_ak_zenit_rk2_foregrip_name	Тактическая рукоять Зенит РК-2
+st_ak_zenit_rk3_pistolgrip_name	Пистолетная рукоять, Зенит РК-3
+st_akm_bakelite_pistolgrip_name	Пистолетная рукоять АКМ, бакелит
+st_akm_sb8_wood_pistolgrip_name	Пистолетная рукоять АКМ, фанера
 st_akmn_description	Автомат Калашникова модернизированный под 7.62×39мм патрон. Благодаря мощному патрону не теряет своей актуальности и в на ше время. Поддерживает одиночный и автоматический режим стрельбы.
 st_akmn_name	АКМ
 st_akmn_premium_2_description	Автомат Калашникова модернизированный под 7.62×39мм патрон. Благодаря мощному патрону не теряет своей актуальности и в на ше время. Поддерживает одиночный и автоматический режим стрельбы.
 st_akmn_premium_2_name	АКМ "Мститель"
 st_akmn_premium_description	Автомат Калашникова модернизированный под 7.62×39мм патрон. Благодаря мощному патрону не теряет своей актуальности и в на ше время. Поддерживает одиночный и автоматический режим стрельбы.
 st_akmn_premium_name	АКМ обр. 65г.
+st_akms_fabdefence_adapter_buttstock_name	Кронштейн АКМС FAB-Defense
+st_aks74u_zenit_b11_forend_name	Цевьё Зенит Б-11
 st_all_factions	Все продавцы
 st_all_quests	Показать все задания
 st_already_as_reserve_in_team	Игрок уже состоит в резерве.
@@ -272,6 +281,7 @@ st_antitoxin_name	Антитоксин
 st_apply_changes_msg	Вы хотите применить настройки?
 st_aps_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_aps_name	АПС
+st_armacon_charging_handle_name	Рукоять перезарядки АКМ Armacon
 st_army_026_mask_desc	Балаклава с одной широкой прорезью для глаз из отменённого S.T.A.L.K.E.R. 2.
 st_army_026_mask_name	Армейская балаклава
 st_artcontainer_time_corr_perc_name	Время поиска
@@ -2595,6 +2605,7 @@ st_empty_ammo_message	Недостаточно патронов!
 st_empty_clan_string	Введите имя клана
 st_empty_name_string	Введите имя
 st_enable_seeding_in_lobby_option	Разрешить раздачу
+st_enfieldl85a2_tactical_forend_name	Тактическое цевьё L85A2
 st_eng_active_time_desc	Время действия активированных устройств повышается.
 st_eng_active_time_name	Время действия
 st_eng_electronic_desc	Обучает обращению с новейшими электронным устройствами и прототипами.
@@ -2644,6 +2655,7 @@ st_exp_reward_match	Получено опыта за матч
 st_exp_reward_premium	Бонус за премиум
 st_experience	Опыт
 st_experience_modifier	Получаемый опыт
+st_fabdefence_ak47quadrail_forend_name	Тактическое цевьё FAB-Defense AK-47
 st_fabdefence_miki_foregrip_desc	Отдача -3%. Время прицеливания +1%.
 st_fabdefence_miki_foregrip_name	Рукоять FAB-Defense MIKI
 st_fabdefence_ptk_foregrip_desc	Отдача -3.5%. Время прицеливания +1.2%.
@@ -2766,6 +2778,7 @@ st_gandp_ris_foregrip_name	Рукоять G&P RIS
 st_general_volume_option	Общий
 st_generic_money_name	Рубли
 st_geometry_quality_option	Качество геометрии
+st_glock17_9x19_33_round_mag_name	Магазин 9x19, 33 патр.
 st_glock_17_description	Австрийский пистолет с полимерной рамкой, патрон: 9x19. Этот переделан для автоматического огня.
 st_glock_17_name	Glock 17
 st_go_to_knowledge_base_message	База знаний будет открыта в окне браузера
@@ -2791,6 +2804,8 @@ st_hk_mp7_silencer_description	Немецкое оружие самооборо�
 st_hk_mp7_silencer_name	H&K MP7A1
 st_hk_mp7_silencer_special_description	Немецкое оружие самообороны под боеприпас 4.6х30, версия MP7A1 с глушителем. Разработка Heckler & Koch под собственный бронебойный патрон; служит в бундесвере и полиции. Огонь: одиночный и автоматический.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Легенда"
+st_hkmp7_30_round_mag_name	Магазин H&K MP7 4.6x30, 30 патр.
+st_hkmp7_40_round_mag_name	Магазин H&K MP7 4.6x30, 40 патр.
 st_hold_artifact_action	Держать артефакт
 st_hour_short	ч.
 st_hud_tutorial_frame_0_text_1	Управление камерой
@@ -2924,8 +2939,11 @@ st_knw_protecting_desc	Находясь в аномалии, вы получае
 st_knw_protecting_name	Защита аномалии
 st_knw_synergy_desc	Сила артефактов растет пропорционально их количеству.
 st_knw_synergy_name	Синергия
+st_krebs_vepr_forend_name	Тактическое цевьё Krebs
 st_kriss_vector_description	Американский пистолет-пулемет под боеприпас .45 ACP. Представлен KRISS в 2000-х; затвор при отдаче уходит вниз, что уменьшает подброс ствола. Коллиматор Walther Competition II. Огонь: одиночный, с отсечкой очереди и автоматический.
 st_kriss_vector_name	KRISS Vector
+st_ks_23_frame_buttstock_name	Рамочный приклад КС-23М
+st_ks_23_original_buttstock_name	Приклад КС-23М
 st_l85a2_description	Британская штурмовая винтовка схемы буллпап, патрон: 5,56x45. Штатная винтовка британской армии.
 st_l85a2_name	L85A2
 st_label_invites	Приглашения
@@ -2937,6 +2955,7 @@ st_label_support	Системные сообщения
 st_label_teamA	Союзники
 st_label_teamB	Противники
 st_label_time_average	Время ожидания:
+st_lct_pk151_forend_name	Цевьё PK-151
 st_leave_button	Покинуть
 st_leave_clan_message	Вы уверены, что хотите покинуть клан?
 st_leave_clan_money_message	Вы уверены, что хотите покинуть клан? Серебро, внесенное на счет регистрации, будет утрачено.
@@ -2986,10 +3005,14 @@ st_login_menu_status_user_not_confirmed	Ваш аккаунт не подтве�
 st_login_str	E-mail
 st_lost_modifier	Потерянный модификатор:
 st_loyalty_bonus_rep	Бонус за лояльность
+st_m4_556x45_30_round_mag_name	Магазин M4A1 5.56x45, 30 патр., металл
 st_m4a1_description	Американский карабин под боеприпас 5.56х45. Укороченная и облегченная версия винтовки M16, принята армией США в 90-х годах; вариант M4A1 стреляет очередями и служит в силах специальных операций. Огонь: одиночный и автоматический.
 st_m4a1_name	М4А1
+st_m4a1_tactical_forend_name	Тактическое цевьё M4A1
 st_magnum_description	Револьвер калибра .357 Магнум. Впервые был представлен в 1955 году. Некоторые считают, что это один из лучших представителей своего класса. Отличается мягким спуском и высокой точность.
 st_magnum_name	Кольт Питон
+st_magpul_556x45_20_round_mag_name	Магазин Magpul 5.56x45, 20 патр.
+st_magpul_556x45_40_round_mag_name	Магазин Magpul 5.56x45, 40 патр.
 st_magpul_afg1_foregrip_desc	Отдача -3.5%. Время прицеливания +1.2%.
 st_magpul_afg1_foregrip_name	Рукоять AFG-1
 st_maintenance	Началось техническое обслуживание серверов. Приложение будет закрыто.
@@ -3019,6 +3042,8 @@ st_match_settings_checkbox_training_match	Тренировочный бой
 st_match_settings_checkbox_training_match_hint	Режим тренировочной комнаты
 st_match_settings_clan_match	Клановый бой
 st_match_time_is_up	Время матча истекло!
+st_mauser_m712_20round_mag_name	Магазин 7.63x25, 20 патр.
+st_mauser_m712_buttstock_name	Приклад-кобура Mauser M.712
 st_mauser_m712_foregrip_desc	Отдача -3.5%. Время прицеливания +1.2%.
 st_mauser_m712_foregrip_name	Рукоять Mauser M.712
 st_max_carried_weight_description	Переносимый вес:
@@ -3091,6 +3116,8 @@ st_modified	Модифицировано
 st_modifier_reroll_description	Вы можете изменять только один модификатор на предмете, но неограниченное количество раз. При изменении модификатора, вам будет предложено выбрать один из трех случайных модификаторов.
 st_modifier_reroll_timer_description	За серебро доступна только одна попытка в 6 часов.
 st_module_is_installed_on	Модуль установлен на
+st_molot_12x76_4_round_mag_name	Магазин 12x76, 5 патр.
+st_molot_12x76_8_round_mag_name	Магазин 12x76, 8 патр.
 st_money	Деньги
 st_money_modifier	Получаемое серебро
 st_money_reward_match	Доход за бой
@@ -3120,6 +3147,7 @@ st_mp443_description	Российский армейский пистолет, �
 st_mp443_name	МР-443 «Грач»
 st_mp5a1_description	Немецкий пистолет-пулемёт, патрон: 9x19. Классика полиции и спецподразделений с роликовым затвором.
 st_mp5a1_name	H&K MP5
+st_mp5a1_tactical_forend_name	Тактическое цевьё H&K MP5
 st_msbs_carbine_description	Польский модульный карабин под боеприпас 5.56х45. Создан в 2010-х Военно-технической академией и заводом Fabryka Broni; на вооружении польской армии как Grot. Прицел EOTech 552. Огонь: одиночный, с отсечкой очереди и автоматический.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Раскачивание прицела
@@ -3315,6 +3343,7 @@ st_options_video	Графика
 st_options_voice	Голос:
 st_options_volume	Громкость:
 st_other	Другое
+st_ots144a_tactical_handguard_name	Тактическое цевьё ОЦ-14
 st_ots14_description	Российский автомат схемы буллпап под боеприпас 9х39. Создан в ЦКИБ СОО в 1990-х на основе АКС-74У для спецподразделений. Огонь: одиночный и автоматический.
 st_ots14_name	ОЦ-14 "Гроза"
 st_oust_commander	Сменить командира
@@ -3322,6 +3351,7 @@ st_overweight_penalty_description	Влияние веса на скорость 
 st_overweight_penalty_name	Упаковщик
 st_oxygen_tank_description	Самодельный кислородный баллон, собраный умельцами в лагере Бродяг. Дыхательная смесь хранится в сжатом, несжиженном виде.
 st_oxygen_tank_name	Кислородный баллон
+st_p90_acm_forend_name	Тактическое цевьё ACM FN P90
 st_pain_healt_correction_perc_name	Болевой порог
 st_paperdoll_btn_ammo	Патроны
 st_paperdoll_btn_fix	Починить
@@ -3384,6 +3414,7 @@ st_points_earned	Ваш уровень
 st_post_process_options	Качество постпроцессов
 st_pp2000_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_pp2000_name	ПП-2000
+st_ppsh_762x25_71_round_mag_name	Дисковый магазин ППШ 7.62х25, 71 патр.
 st_ppsh_description	Легендарное оружие победы, пистолет пулемет системы Шпагина. В отдельных государствах использовался до конца 80-х годов. Оснащен секторным магазином.
 st_ppsh_name	ППШ-41
 st_premium	Премиум
@@ -3478,6 +3509,8 @@ st_rdgm_descr	Ручная дымовая граната. Ставит плот�
 st_rdgm_name	Дымовая граната РДГ-М
 st_reach_level	достиг <green>Уровня</green>
 st_ready	Готов
+st_redheat_ak_forend_name	Тактическое цевьё АК Redheat
+st_redheat_aks74u_custom_forend_name	Тактическое цевьё RedHeat АКС-74У
 st_refill_ammo_btn	Применить
 st_refill_ammo_label	Боезапас
 st_regen_booster_description	Старый армейский сухпаек. Успешно применялся армиями стран СНГ в докризисный период. Повышает метаболизм, при этом довольно вкусный.
@@ -3663,6 +3696,8 @@ st_right_strafe_action	Шаг вправо
 st_round_restart_in	До рестарта раунда осталось
 st_rpd_description	ОПИСАНИЕ НЕ ГОТОВО
 st_rpd_name	РПД
+st_rpk_74m_545x39_45_round_mag_name	Магазин 5.45х39, 45 патр., пластик
+st_rpk_762x39_40_round_bakelite_mag_name	Магазин РПК 7.62х39, 40 патр., бакелит
 st_rpk_description	ОПИСАНИЕ НЕ ГОТОВО
 st_rpk_name	РПК-74М
 st_saiga_12_description	Российское самозарядное ружье 12 калибра. Создано на «Ижмаше» на основе системы Калашникова в 90-х годах для охоты и служб охраны; версия К имеет короткий ствол и складной приклад. Оснащено коробчатым магазином. Только одиночный огонь.
@@ -3822,6 +3857,8 @@ st_shop_scope_pso_1_old_description	Четырехкратный оптичес�
 st_shop_scope_pso_1_old_name	Оптический прицел ПСО-1 О, x4
 st_shop_scope_pu_3_5x_description	Оптический прицел х3.5
 st_shop_scope_pu_3_5x_name	Оптический прицел ПУ, x3.5
+st_shop_scope_stk2_ak74_description	Шестикратный оптический прицел
+st_shop_scope_stk2_ak74_name	Leupold V2 x6
 st_shop_showcase	Главная
 st_short_clan_string	Слишком короткое имя
 st_show_ammo	Показать аммуницию
@@ -3843,6 +3880,7 @@ st_sks_premium_2_description	Самозарядный карабин Симон�
 st_sks_premium_2_name	СКС "Стрела"
 st_sks_premium_description	Самозарядный карабин Симонова под патрон 7.62×39мм. Поступил на вооружение советской армии в 1949 году, но был вытеснен автоматическим оружием. Оснащен несъемным магазином.
 st_sks_premium_name	СКС-МФ
+st_sks_tactical_forend_name	Тактическое цевьё СКС
 st_slide1_button_accept_label	Далее
 st_slide1_text	Приветствуем, выживший. Вам посчастливилось пережить конец света. После недель скитаний вы, наконец, сумели добраться до мест, которые еще не успел поглотить Лес.
 st_slide1_text_enter_name	Какое имя вы выберете себе в этом новом мире?
@@ -3901,9 +3939,15 @@ st_sr3m_bundle_name	Набор СР-3М "Вихрь"
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО
 st_sr3m_name	СР-3М "Вихрь"
 st_srp_aim_movement	Скорость в прицеле
+st_srp_ak74_legs	Сошки
+st_srp_ak74_legs_desc	AK-74 · Сошки
+st_srp_ak74_stock	Другой приклад
+st_srp_ak74_stock_desc	AK-74 · Другой приклад
 st_srp_ammo069_23mm_r_desc	Патрон калибра 23 мм, снаряженный дробью, для КС-23М. Наносит высокий урон по небронированным целям.
 st_srp_ammo069_23mm_r_name	23x75R, дробь
 st_srp_ammo_buckshot	Картечь
+st_srp_ammo_fnc_desc	Только для FN FNC. Повышает уровень снаряжения комплекта до 3.
+st_srp_ammo_fnc_name	5.56x45 FNC III
 st_srp_ammo_scar_ap_desc	Бронебойные патроны 7.62x51 для FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Пуля
@@ -3926,10 +3970,14 @@ st_srp_artefact_501_description	Время сбора артефакта:
 st_srp_artefact_501_name	Быстрые руки
 st_srp_artefact_502_description	Изоляция от аномалий:
 st_srp_artefact_502_name	Стойкость
+st_srp_artefact_503_description	Вы слышите рождение артефакта на расстоянии до 75 м.
+st_srp_artefact_503_name	Чувство природы
 st_srp_artefact_512_description	Длительность активного эффекта артефактов:
 st_srp_artefact_512_name	Знание артефактов
 st_srp_artefact_513_description	Пассивные артефакты видны как свечение на ногах игроков, включая ваши.
 st_srp_artefact_513_name	Артефактное зрение
+st_srp_artefact_514_description	Артефакты, ждущие в аномалиях, вспыхивают для вас каждые 12 с.
+st_srp_artefact_514_name	Дары природы
 st_srp_artefact_521_description	Матч начинается со случайным артефактом в контейнере; вид один на весь матч.
 st_srp_artefact_521_name	Хранитель артефактов
 st_srp_artefact_522_description	Один карман становится контейнером для артефакта.
@@ -3951,6 +3999,7 @@ st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активированные артефакты действуют и на живых союзников в радиусе 6 м. "Они сияют, а ты блистаешь"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 ед.
+st_srp_artefact_power	Сила артефакта
 st_srp_artefact_restore	Восстановление силы артефакта
 st_srp_artefact_wear	Износ артефакта за активацию
 st_srp_attach_unfit	Не сочетается с дульным устройством или рукояткой оружия.
@@ -3979,6 +4028,7 @@ st_srp_bonus_tip_ammo_bags	Запасные патроны, которые вы 
 st_srp_bonus_tip_anomaly_damage	Урон вам от аномалий
 st_srp_bonus_tip_armor	Защита от пуль и ударов
 st_srp_bonus_tip_artifact_container	Сколько артефактов вы несёте
+st_srp_bonus_tip_artifact_power	Увеличивает оставшуюся силу артефакта даже сверх 100%
 st_srp_bonus_tip_artifact_recharge	Ожидание, пока артефакт снова сработает
 st_srp_bonus_tip_artifact_restore	Сила артефакта, которая восстанавливается сама
 st_srp_bonus_tip_artifact_wear	Сила артефакта, которую тратит каждое применение
@@ -4295,6 +4345,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Описание пока недост�
 st_srp_equipment069_snow_20_torso_7_name	Бронежилет "Снег-20"
 st_srp_face	Лицо
 st_srp_face_card	Лицо %1$s
+st_srp_faction_wars_description	Несите батареи к устройству своей команды. Каждая команда получает снаряжение одной группировки. Узнавайте своих по форме. Меток союзников нет.
 st_srp_form_edge_helmet_5_closed	Опустить забрало
 st_srp_form_edge_helmet_5_closed_back	Поднять забрало
 st_srp_form_rpd_bipod	Установить сошки
@@ -4315,9 +4366,15 @@ st_srp_hold_time_option	Время удержания клавиши, с
 st_srp_hud_add_friend	Добавить в друзья
 st_srp_hud_artefact_hunt_carrying	Вы несёте артефакт
 st_srp_hud_artefact_hunt_sudden_death	Внезапная смерть
+st_srp_hud_black_market_faction	Чёрный Рынок
 st_srp_hud_blackout_intro	Блэкаут: несите батареи к устройству своей команды. Интерфейс и маркеры попаданий скрыты для погружения. Удерживайте Tab: боезапас, здоровье, чат; после смерти — выбор комплекта.
 st_srp_hud_blackout_start	Блэкаут\nНесите батареи к устройству своей команды.\nИнтерфейс и маркеры попаданий скрыты. Удерживайте Tab, чтобы увидеть боезапас и здоровье.
+st_srp_hud_border_faction	Поселение "Край"
 st_srp_hud_catch_artifact_start	FFA: Поймай артефакт\nНайдите артефакт и удержите его: побеждает тот, кто первым продержит его 3 минуты в сумме!
+st_srp_hud_faction_wars_attack	Атака
+st_srp_hud_faction_wars_side	Ваша группировка
+st_srp_hud_faction_wars_start	Войны группировок\nНесите батареи к устройству своей команды.\nУзнавайте своих по форме. Меток союзников нет.
+st_srp_hud_faction_wars_support	Поддержка
 st_srp_hud_freeze_draw	Ничья
 st_srp_hud_freeze_frozen	Заморожен (%1$s)
 st_srp_hud_freeze_help	Заморозьте всех противников, чтобы выиграть раунд. Стойте рядом с замороженным союзником, чтобы разморозить его.
@@ -4356,6 +4413,8 @@ st_srp_hud_perf_limit_vsync	Ограничивает: вертикальная �
 st_srp_hud_perf_memory	Видеопамять: %1$s/%2$s ГБ
 st_srp_hud_perf_ms	%1$s мс
 st_srp_hud_perf_worst	Худшее за %3$s с: %1$s FPS, кадр %2$s мс
+st_srp_hud_renaissance_faction	Армия Возрождения
+st_srp_hud_scavengers_faction	Бродяги
 st_srp_hud_unmute	Включить чат
 st_srp_hud_unmuted	Чат включён
 st_srp_hud_voice_mute	Заглушить голос
@@ -4374,15 +4433,15 @@ st_srp_inv_pocket_units_whole	Все
 st_srp_inv_stamina_damage	Урон выносливости
 st_srp_inv_throw_speed	Скорость броска
 st_srp_inventory_search	Поиск
-st_srp_inventory_search_examples	+карман, +слот, +патрон, +10
+st_srp_inventory_search_examples	+карман, +слот, +патрон, +2
 st_srp_inventory_search_tip_bonus	предметы с бонусом и к патронам, и к карманам
 st_srp_inventory_search_tip_bonus_example	+патрон +карман
 st_srp_inventory_search_tip_faction	товары Армии или Чёрного Рынка
 st_srp_inventory_search_tip_faction_example	+армия +чёрный
 st_srp_inventory_search_tip_kind	шлемы или ботинки
 st_srp_inventory_search_tip_kind_example	+шлем +ботинки
-st_srp_inventory_search_tip_level	предметы 10 или 11 уровня
-st_srp_inventory_search_tip_level_example	+10 +11
+st_srp_inventory_search_tip_level	предметы 2 или 3 уровня
+st_srp_inventory_search_tip_level_example	+2 +3
 st_srp_inventory_sell_duplicates	Продать дубли
 st_srp_inventory_sell_duplicates_ask	Предметов на продажу: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Не продаёт предметы с камуфляжем, нашивкой или обвесом.
@@ -4427,6 +4486,8 @@ st_srp_lobby_title	Лобби
 st_srp_login_account_hint	Аккаунт создаётся при первом входе
 st_srp_login_ban_ends	Закончится в %1$s (через %2$s).
 st_srp_login_ban_forever	Бан бессрочный.
+st_srp_long_barrel	Длинный ствол
+st_srp_long_barrel_desc	AK-74 · Длинный ствол
 st_srp_map_names_option	Имена на карте
 st_srp_matches_another_joining	Другой игрок уже присоединяется
 st_srp_matches_balanced	Матч уже сбалансирован
@@ -4505,6 +4566,8 @@ st_srp_mode_catch_the_battery	FFA: Поймай артефакт
 st_srp_mode_chargers	Защитное устройство: зарядники
 st_srp_mode_cowboy	FFA: Салун
 st_srp_mode_cowboy_winchester	FFA: Салун (Винчестер)
+st_srp_mode_faction_wars	Защитное устройство: Войны группировок
+st_srp_mode_faction_wars_short	Войны группировок
 st_srp_mode_free_for_all	Все против всех
 st_srp_mode_freeze_tag	Заморозка
 st_srp_mode_pistols	FFA: Пистолеты
@@ -4522,11 +4585,68 @@ st_srp_mouse_lock_option	Зафиксировать вертикальную ч�
 st_srp_mouse_vertical_option	Вертикальная чувствительность
 st_srp_muzzle_slot	Дульная насадка
 st_srp_no_muzzle_flash	Без вспышки
+st_srp_not_with	Не ставится вместе с: %1$s
+st_srp_occlusion	Отсечение скрытого
+st_srp_occlusion_accurate	Точное
+st_srp_occlusion_fast	Быстрое
+st_srp_occlusion_hint	Не рисует то, что скрыто стенами.\n+ Быстрое: чуть выше частота кадров в движении\n- Быстрое: то, что за углом, может появиться на несколько кадров позже
 st_srp_offline_badge	ОФЛАЙН
 st_srp_offline_note	Доступны только матчи с ботами и приватные комнаты.
 st_srp_optics	Оптика
 st_srp_options_hud	Интерфейс боя:
+st_srp_paired_hint	Первая перезарядка быстрая. Замена пары магазинов занимает больше времени.
+st_srp_paired_mag	Спаренный магазин
+st_srp_paired_mag_desc	AK-74 · Первая перезарядка быстрая. Замена пары магазинов занимает больше времени.
+st_srp_paired_new_empty	Новая пара · пусто
+st_srp_paired_new_tactical	Новая пара · такт.
+st_srp_paired_swap_empty	Смена · пусто
+st_srp_paired_swap_tactical	Смена · такт.
+st_srp_part_ak74n_545x39_30_round_backelite_mag_desc	Магазин, 30 патр.
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Магазин, 30 патр.
+st_srp_part_ak_545x39_plastic_30_round_mag_desc	Магазин, 30 патр.
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Цевьё
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Пистолетная рукоятка
+st_srp_part_akm_bakelite_pistolgrip_desc	Пистолетная рукоятка
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Пистолетная рукоятка
+st_srp_part_akms_fabdefence_adapter_buttstock_desc	Приклад
+st_srp_part_aks74u_zenit_b11_forend_desc	Цевьё
+st_srp_part_armacon_charging_handle_desc	Рукоятка затвора
+st_srp_part_enfieldl85a2_tactical_forend_desc	Цевьё
+st_srp_part_fabdefence_ak47quadrail_forend_desc	Цевьё
+st_srp_part_forend	Цевьё
+st_srp_part_glock17_9x19_33_round_mag_desc	Магазин, 33 патр.
+st_srp_part_handle	Рукоятка затвора
+st_srp_part_hkmp7_30_round_mag_desc	Магазин, 30 патр.
+st_srp_part_hkmp7_40_round_mag_desc	Магазин, 40 патр.
+st_srp_part_krebs_vepr_forend_desc	Цевьё
+st_srp_part_ks_23_frame_buttstock_desc	Приклад
+st_srp_part_ks_23_original_buttstock_desc	Приклад
+st_srp_part_lct_pk151_forend_desc	Цевьё
+st_srp_part_m4_556x45_30_round_mag_desc	Магазин, 30 патр.
+st_srp_part_m4a1_tactical_forend_desc	Цевьё
+st_srp_part_magazine	Магазин
+st_srp_part_magpul_556x45_20_round_mag_desc	Магазин, 20 патр.
+st_srp_part_magpul_556x45_40_round_mag_desc	Магазин, 40 патр.
+st_srp_part_mauser_m712_20round_mag_desc	Магазин, 20 патр.
+st_srp_part_mauser_m712_buttstock_desc	Приклад
+st_srp_part_molot_12x76_4_round_mag_desc	Магазин, 4 патр.
+st_srp_part_molot_12x76_8_round_mag_desc	Магазин, 8 патр.
+st_srp_part_mp5a1_tactical_forend_desc	Цевьё
+st_srp_part_ots144a_tactical_handguard_desc	Цевьё
+st_srp_part_p90_acm_forend_desc	Цевьё
+st_srp_part_pistol_grip	Пистолетная рукоятка
+st_srp_part_ppsh_762x25_71_round_mag_desc	Магазин, 71 патр.
+st_srp_part_redheat_ak_forend_desc	Цевьё
+st_srp_part_redheat_aks74u_custom_forend_desc	Цевьё
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Магазин, 45 патр.
+st_srp_part_rpk_762x39_40_round_bakelite_mag_desc	Магазин, 40 патр.
+st_srp_part_sks_tactical_forend_desc	Цевьё
+st_srp_part_stock	Приклад
+st_srp_part_valmet_rk62_long_tactical_forend_desc	Цевьё
+st_srp_part_winchester_1894_shell_holder_desc	Приклад
+st_srp_part_winchester_1894_speedcharger_desc	Рукоятка затвора
 st_srp_particles_quality_hint	Как свет падает на дым и искры.\n+ Чем выше качество, тем больше источников света освещают дым.\n- Густой дым требует больше ресурсов видеокарты.
+st_srp_parts_locked	Нельзя, пока идёт поиск матча или бой
 st_srp_percent_per_second	%/с
 st_srp_perf_readout_hint	Показывает частоту кадров и что её ограничивает в матче.\n+ Подсказывает, какую настройку снизить\n- Занимает немного места на экране
 st_srp_perf_readout_option	Показатели производительности
@@ -4610,6 +4730,41 @@ st_srp_replay_title	Смотреть повтор
 st_srp_replay_waiting	Ожидание: %1$s с.
 st_srp_reroll_description	Можно изменить любой модификатор предмета, сколько угодно раз. Затем выберите один из трёх случайных модификаторов.
 st_srp_resolution_hint	Сколько пикселей рисует игра.\n+ Выше: более чёткая картинка\n- Выше: ниже частота кадров
+st_srp_reticle_brighter_action	Увеличить яркость метки
+st_srp_reticle_brightness	Яркость
+st_srp_reticle_colour	Цвет
+st_srp_reticle_colour_action	Изменить цвет метки
+st_srp_reticle_colour_blue	Синий
+st_srp_reticle_colour_cyan	Бирюзовый
+st_srp_reticle_colour_green	Зелёный
+st_srp_reticle_colour_magenta	Пурпурный
+st_srp_reticle_colour_orange	Оранжевый
+st_srp_reticle_colour_red	Красный
+st_srp_reticle_colour_white	Белый
+st_srp_reticle_colour_yellow	Жёлтый
+st_srp_reticle_dimmer_action	Уменьшить яркость метки
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Следующая метка
+st_srp_reticle_pattern	Тип метки
+st_srp_reticle_pattern_cobra_cross	Крест Кобры
+st_srp_reticle_pattern_cobra_tick	Уголок
+st_srp_reticle_pattern_cobra_tick_dot	Уголок с точкой
+st_srp_reticle_pattern_dot	Точка
+st_srp_reticle_pattern_dppro_triangle	Треугольник
+st_srp_reticle_pattern_eotech_ring	Кольцо
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Мишень
+st_srp_reticle_pattern_ncstar_cross	Крест
+st_srp_reticle_pattern_ncstar_starburst	Звезда
+st_srp_reticle_preview_hint	Тяните для поворота   ·   Колесо для масштаба
+st_srp_reticle_previous_action	Предыдущая метка
+st_srp_reticle_size	Размер
+st_srp_reticle_size_action	Изменить размер метки
+st_srp_reticle_switch	Сменить прицел во время прицеливания ({SCOPE_NEXT})
+st_srp_reticle_title	Изменение метки:
 st_srp_rooms_all	Все
 st_srp_rooms_all_rooms	Все комнаты
 st_srp_rooms_any	Любой
@@ -4712,6 +4867,8 @@ st_srp_rooms_voting	Голосование
 st_srp_rooms_waiting	Ждём игроков
 st_srp_rooms_waiting_owner	Ждём, пока создатель начнёт.
 st_srp_rooms_waiting_short	Ожидание
+st_srp_rpd_legs	Сошки
+st_srp_rpd_legs_desc	RPD · Сошки
 st_srp_scope_next_action	Сменить прицел
 st_srp_scope_screen_hint	Перетяните прицел, дульное устройство или рукоятку из вашего инвентаря в его слот
 st_srp_scope_slot	Прицел
@@ -4779,6 +4936,7 @@ st_srp_speed_label	Скорость
 st_srp_speed_title	Скорость движения: %1$s
 st_srp_stamina_hit_loss	Потеря выносливости от попаданий
 st_srp_static_minimap_option	Статическая миникарта
+st_srp_stays_with	Не снимается, пока стоит: %1$s
 st_srp_tank_autostart_option	Включать баллон при возрождении
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Скорость подбора батареи и пополнения у ящика с боеприпасами:
@@ -4793,9 +4951,9 @@ st_srp_technical_411_description	Скорость обезвреживания �
 st_srp_technical_411_name	Сапёр
 st_srp_technical_412_description	Слышен звук чеки, когда враг рядом готовит гранату.
 st_srp_technical_412_name	Чуткий слух
-st_srp_technical_413_description	С кислородным баллоном в комплекте:
+st_srp_technical_413_description	С кислородным баллоном (до +1 для баллонов 1 ур.)
 st_srp_technical_413_name	Карман у баллона
-st_srp_technical_414_description	С кислородным баллоном в комплекте:
+st_srp_technical_414_description	С кислородным баллоном (до +1 для баллонов 1 ур.)
 st_srp_technical_414_name	Глубокие карманы
 st_srp_technical_422_description	Подберите живую гранату рядом клавишей использования и бросьте её обратно. Запал продолжает гореть.
 st_srp_technical_422_name	Обратно отправителю
@@ -4907,6 +5065,8 @@ st_srp_weapon_view_red_dot	Коллиматор
 st_srp_weapon_view_scope	Оптика
 st_srp_weapon_with_kit	С комплектом
 st_srp_weapon_with_kit_skills	С комплектом и навыками
+st_srp_weaponstk2_ak74_tactical_desc	Длинный ствол / Спаренный магазин. Первая перезарядка быстрая. Замена пары магазинов занимает больше времени.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Надеть весь комплект
 st_srp_weather_before_rain	перед дождём
 st_srp_weather_day	день
@@ -5092,6 +5252,7 @@ st_val_description	ОПИСАНИЕ НЕ ГОТОВО
 st_val_name	АС "Вал"
 st_valmet_description	Финская штурмовая винтовка под боеприпас 7.62х39. Создана фирмами Valmet и Sako на основе АК, принята армией Финляндии в 1962 году (отсюда название). Точна и надежна в арктических условиях. Огонь: одиночный и автоматический.
 st_valmet_name	Valmet Rk.62
+st_valmet_rk62_long_tactical_forend_name	Тактическое цевьё Valmet Rk.62
 st_vepr_12_description	Российское самозарядное ружье 12 калибра. Выпускается заводом «Молот» на усиленной коробке пулемета РПК; создано в 2000-х для спорта, охоты и охраны. Только одиночный огонь.
 st_vepr_12_name	Вепрь-12
 st_vepr_12_premium_description	Российское самозарядное ружье 12 калибра. Выпускается заводом «Молот» на усиленной коробке пулемета РПК; создано в 2000-х для спорта, охоты и охраны. Только одиночный огонь.
@@ -5144,6 +5305,8 @@ st_weight_booster_description	Протеин, содержащий необхо�
 st_weight_booster_name	Протеин "Аномальная сила"
 st_winchester1894_description	Разработанная американским конструктором в далеком 1894 году, данная винтовка выпускалась до 2006 года, что позволило стать одной из самых известных и популярных охотничьих винтовок. Оснащена трубчатым магазином.
 st_winchester1894_name	Winchester 1894
+st_winchester_1894_shell_holder_name	Патронташ Winchester 1894
+st_winchester_1894_speedcharger_name	Накладка на рукоять перезарядки Winchester 1894
 st_wrong_skill_points_count	Неверное количество умений
 st_wrong_symbol_clan_string	Строка содержит непечатный символ
 st_you_have_no_voucher_for_premium	У вас нет билета активации премиум аккаунта.

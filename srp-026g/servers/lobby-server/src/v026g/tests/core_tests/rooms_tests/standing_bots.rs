@@ -18,23 +18,78 @@ fn with_maps() -> World {
 
 /// Run alone because game data is initialized once per process.
 #[test]
-#[ignore = "requires SRP_GAME_DATA with all eight FFA variants"]
+#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and the v0.11 and v0.21 bot maps in all three weathers"]
 fn release_data_has_four_complete_ballots() {
+    use crate::v026g::pvb;
+
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
-    world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
+    let projects = session::v026g::pvb::bot_projects();
+    assert_eq!(projects.len(), 24);
+    let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for project in projects {
+        std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
+    }
+    let all = pvb::bot_maps(pvb::offered_maps(), &dir);
+    assert_eq!(all.len(), 144);
+    assert_eq!(all, pvb::MAPS.as_slice());
+    // Vostok has independent weather files. Chemical Plant shares day across
+    // the three weathers. Both variants use the Batteries file in each.
+    for (level, weather, mode, lost) in [
+        (33, maps::weather::RAIN, maps::GameMode::Batteries, 3),
+        (12, maps::weather::DAY, maps::GameMode::Batteries, 9),
+        (12, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 3),
+        // The originals and their v0.21 ports both lose the same source.
+        (2, maps::weather::DAY, maps::GameMode::Batteries, 12),
+        (4, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 6),
+    ] {
+        let source = maps::find(level, weather, mode).unwrap().project;
+        let file = dir.join(mapdata::format::file_name(source));
+        std::fs::remove_file(&file).unwrap();
+        let remaining = pvb::bot_maps(pvb::offered_maps(), &dir);
+        assert_eq!(remaining.len(), all.len() - lost);
+        for map in pvb::offered_maps() {
+            assert_eq!(remaining.contains(&map.id), pvb::bot_project(map) != source);
+        }
+        std::fs::write(file, b"").unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    world.core.settings.pvb.bot_maps = all;
+    let entries = world.core.room_entries();
+    for (level, original) in [(12, 12), (33, 33), (25, 2), (31, 4)] {
+        let choices: Vec<_> = pvb::offered_maps().filter(|map| map.level == level).collect();
+        assert_eq!(choices.len(), 12);
+        for map in choices {
+            let weather = if level == 33 { map.weather } else { maps::weather::DAY };
+            let source = maps::find(original, weather, map.mode).unwrap();
+            assert_eq!(pvb::bot_project(map), source.project);
+            assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
+        }
+    }
+    assert_eq!(entries.iter().filter(|entry| entry.bots).count(), pvb::MAPS.len());
     world.advance(Duration::from_secs(2));
     let rooms = &world.core.rooms;
     assert_eq!(rooms.len(), 4);
     let ffa = rooms.standing().unwrap();
     assert_eq!(ffa.cards.len(), 8, "{:?}", ffa.cards);
     assert!(!ffa.is_public());
+    assert_level_ballots(rooms);
+}
+
+fn assert_level_ballots(rooms: &session::v026g::rooms::Rooms) {
     for cap in [6, 10, 15] {
         let room = rooms.level_room(cap).unwrap();
         assert_eq!(room.cards.len(), 8);
         for (index, &card) in room.cards.iter().enumerate() {
             assert_eq!(card.bots(), index < 4);
         }
+        // The bot row's four cards show four of the bots' six modes, each once (the draw takes a mode no card shows).
+        let mut modes: Vec<_> = room.cards.iter().filter(|card| card.bots()).map(|card| card.played.mode()).collect();
+        assert!(modes.iter().all(|&mode| crate::v026g::pvb::bots_play(mode)), "level {cap}: {modes:?}");
+        modes.sort_by_key(|mode| mode.lobby_number());
+        modes.dedup();
+        assert_eq!(modes.len(), 4, "level {cap} bot row: four modes");
     }
 }
 
@@ -50,7 +105,7 @@ fn three_permanent_levels_and_ffa_but_play_only_fills_level_rooms() {
         .iter()
         .map(|row| row.split(';').nth(9).unwrap())
         .collect();
-    assert_eq!(names, ["Level 15", "Level 10", "Level 6", "FFA-only"]);
+    assert_eq!(names, ["Level 3", "Level 2", "Level 1", "FFA-only"]);
     let ffa = world.core.rooms.standing().unwrap();
     // The test data can omit the two standalone FFA variants.
     assert!((6..=8).contains(&ffa.cards.len()));
@@ -174,6 +229,98 @@ fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
         assert_eq!(setup.played.map().id, map);
         assert_eq!(setup.kind, kind);
         assert_eq!(setup.players.iter().filter(|p| p.driven).count(), driven);
+    }
+}
+
+#[test]
+fn a_blackout_bot_vote_starts_the_selected_weather_solo() {
+    bot_vote_starts_solo(maps::GameMode::Blackout);
+}
+
+#[test]
+fn a_faction_wars_bot_vote_starts_the_selected_weather_solo() {
+    bot_vote_starts_solo(maps::GameMode::FactionWars);
+}
+
+fn bot_vote_starts_solo(mode: maps::GameMode) {
+    let mut world = with_maps();
+    // The battery and Team Deathmatch modes only (no timed batteries or Research): the bot row's four cards are then
+    // one a mode, the variant's among them.
+    world.core.settings.pvb.bot_maps = crate::v026g::pvb::offered_maps()
+        .filter(|map| map.weather == maps::weather::EVENING)
+        .filter(|map| !matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research))
+        .map(|map| map.id)
+        .collect();
+    let alice = world.connect("Alice");
+    world.advance(Duration::from_secs(2));
+    assert_level_ballots(&world.core.rooms);
+    let room = world.core.rooms.level_room(6).unwrap();
+    let key = room.key;
+    let vote = room
+        .cards
+        .iter()
+        .position(|card| card.bots() && card.played.mode() == mode)
+        .unwrap();
+    let selected = room.cards[vote].played;
+    assert_eq!(selected.map().weather, maps::weather::EVENING);
+    rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    rows(&mut world, alice, ROOM_VOTE_BASE + vote as u32, 1);
+    room_match_starts(&mut world, &[alice], LONE_START);
+    let made = world.host.made.locked();
+    let setup = &made[0].1;
+    assert_eq!(setup.played, selected);
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Standing));
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 9);
+}
+
+#[test]
+fn level_six_bot_vote_equips_every_kit_for_the_room() {
+    use survarium::v026g::item_params::item_params;
+    use survarium::v026g::loadouts::{BotRole, BotTier, bot_of};
+
+    for gear in [3, 6] {
+        let mut world = with_maps();
+        let alice = world.connect("Alice");
+        with_gear(&mut world, alice, gear);
+        world.advance(Duration::from_secs(2));
+        let key = world.core.rooms.level_room(6).unwrap().key;
+        rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+        rows(&mut world, alice, ROOM_VOTE_BASE, 1);
+        room_match_starts(&mut world, &[alice], LONE_START);
+        let made = world.host.made.locked();
+        let mut roles = Vec::new();
+        for bot in made[0].1.players.iter().filter(|player| player.driven) {
+            let profile = &bot.profile;
+            let (tier, role) = bot_of(profile).expect("a bot the match server recognises");
+            assert_eq!(tier, BotTier::Six);
+            roles.push(role);
+            // The seven clothing slots, in 0.21d dictionary order by slot.
+            let hunter = [86, 102, 83, 87, 84, 40, 85];
+            let army = [60, 43, 58, 49, 59, 41, 62];
+            let (expected, outfit) = match role {
+                BotRole::Flanker => ("kiparis", hunter),
+                BotRole::Rusher => ("akmn", army),
+                BotRole::Support => ("ak_74u", army),
+                BotRole::Camper => ("sks", hunter),
+            };
+            assert_eq!(profile.kits.len(), 3);
+            let (index, _) = profile.kits[0].slots[7].unwrap();
+            let weapon = profile.items[usize::from(index)].dict_id;
+            assert_eq!(Dictionary::shared().item(weapon).unwrap().name, expected);
+            for kit in &profile.kits {
+                let worn = std::array::from_fn(|slot| {
+                    let (index, _) = kit.slots[slot].unwrap();
+                    profile.items[usize::from(index)].dict_id
+                });
+                assert_eq!(worn, outfit, "{role}");
+                let levels = kit.slots.iter().flatten().map(|&(i, _)| {
+                    item_params(profile.items[usize::from(i)].dict_id).unwrap().match_making_level
+                });
+                assert_eq!(levels.max(), Some(6), "{role}");
+            }
+        }
+        assert_eq!(roles.len(), 9);
+        assert!(BotRole::ALL.iter().all(|role| roles.contains(role)));
     }
 }
 
@@ -366,7 +513,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     // Listed as its one human and the 9 bots beside her, with the 10 places a join takes: 6 more
     // (to 8 a side), then 4 bots' (the owner's of 2026-12-14: players, bots apart, free places).
     let list = rows(&mut world, alice, ROOMS_LIST, 32);
-    let row: Vec<&str> = list.iter().find(|row| row.contains(";Level 15;")).unwrap().split(';').collect();
+    let row: Vec<&str> = list.iter().find(|row| row.contains(";Level 3;")).unwrap().split(';').collect();
     assert_eq!((row[4], row[10], row[11]), ("1", "9", "10"), "{row:?}");
     {
         let made = world.host.made.locked();
@@ -430,7 +577,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     world.host.live.locked().get_mut(&ticket).unwrap().present = present;
     let list = rows(&mut world, waiting, ROOMS_LIST, 32);
     assert!(
-        list.iter().any(|row| row.ends_with(";Level 15;5;0")),
+        list.iter().any(|row| row.ends_with(";Level 3;5;0")),
         "{list:?}"
     );
     rows(&mut world, waiting, ROOM_JOIN_BASE + key, 1);

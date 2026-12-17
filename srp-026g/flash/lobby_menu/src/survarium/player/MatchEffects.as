@@ -75,12 +75,6 @@ package survarium.player
          }
       }
 
-      // The card's line saying what is on.
-      public function get label() : String
-      {
-         return LocalizationData.getName(_kit != null ? "st_srp_weapon_with_kit_skills" : "st_srp_weapon_with_kit");
-      }
-
       // Whether Alt shows an item's card as a match has it: a weapon's, a medicine's, a grenade's or
       // a trap's, and that of a piece with an isolation line (armour).
       public static function covers(item:Object) : Boolean
@@ -312,8 +306,10 @@ package survarium.player
       {
          var bonuses:Array = [];
          if(item == null || !tank(item)) return bonuses;
-         var pockets:int = LocalPlayerProfile.technicalRank(413);
-         var size:int = LocalPlayerProfile.technicalRank(414);
+         // Match technical_skills::TankHarness.pockets for the tank on this card.
+         var limit:int = item.itemLevel >= 1 && item.itemLevel <= 6 ? 1 : 2;
+         var pockets:int = Math.min(limit,LocalPlayerProfile.technicalRank(413));
+         var size:int = Math.min(limit,LocalPlayerProfile.technicalRank(414));
          if(pockets > 0) bonuses.push({icon:3,prop_id:10,value:pockets});
          if(size > 0) bonuses.push({icon:17,prop_id:117,value:size});
          var steady:int = LocalPlayerProfile.technicalRank(403);

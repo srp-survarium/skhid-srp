@@ -1045,7 +1045,8 @@
     function draw(data) {
       const modes = data ? [...new Set(data.maps.map(map => map.mode))] : [];
       // The map asked for stays asked for when a filter's answer lacks it (the first map shown).
-      const chosen = data && (data.maps.find(map => map.map_id === state.map) || data.maps[0]);
+      // Links to the former weather-specific boards open the shared map.
+      const chosen = data && (data.maps.find(map => map.map_id === state.map || map.map_ids?.includes(state.map)) || data.maps[0]);
       remember();
       const mode = chosen && chosen.mode;
       const ofMode = data ? data.maps.filter(map => map.mode === mode) : [];

@@ -33,6 +33,7 @@ use session::v026g::level_stats;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::faces::{Face, Faces};
 use survarium::v026g::loadouts::{self, BotEquipment, BotRole, BotTier};
 use survarium::v026g::lobby::requests::id;
@@ -157,11 +158,8 @@ fn server_bot_name(n: usize) -> String {
 /// tier (`loadouts::bot_kits`):
 /// each another weapon in slot 7 with its own ammo, as much as the kit's
 /// ammo bags hold and six lives of it in storage (`BOT_AMMO_LIVES`); the
-/// role's armour, which opens three or four pockets of two, and in them
-/// two medkits, two bandages, two bear traps (a grenade and no traps for the
-/// support) and the radio where a pocket is left
-/// (`loadouts::bot_pockets`). Its kits carry the skills of
-/// its kits' gear level (`bot_skills::BOT_SKILL_TIERS`), as a player's
+/// role's armour and the supplies that fit its pockets. Each kit carries
+/// the skills of its gear level (`bot_skills::BOT_SKILL_TIERS`), as a player's
 /// carry the player's. The match server reads the equipment and the role
 /// back from the profile (`loadouts::bot_equipment_of`). The profile is
 /// `loadouts::bot_profile`, which the real-map bench builds its bots' from
@@ -207,9 +205,7 @@ pub struct MatchSetup {
     pub pool: QueuePool,
     /// The map, the mode and a free-for-all's twist.
     pub played: Played,
-    /// The row of `match_levels_dict` the match's rewards are multiplied
-    /// by: the mean of its players' levels
-    /// (`session::v026g::matchmaking::match_level`).
+    /// Mean public equipment level encoded as a grade for the game and history.
     pub match_level: u16,
     pub players: Vec<MatchPlayer>,
     /// Against the server's bots (`pvb`, a room's with bots), a room's with
@@ -245,6 +241,8 @@ pub(super) struct Running {
     /// Its roster's sessions and teams, by place. The teams are the
     /// lobby's seating; what a place plays on is its [`Running::side`].
     pub seats: Vec<(u32, u8)>,
+    /// Held and dropped copies, for players joining in progress.
+    pub reticles: Vec<lobby::reticles::Shared>,
     /// By place: what its player counted for when it was seated, beside
     /// being there ([`strength_in`]).
     pub strengths: Vec<Strength>,
@@ -302,7 +300,7 @@ impl Running {
 /// counts for and the parts of that, at the match's equipment level
 /// `at`, and `, strong` at the end for a strong one (`level_stats::STRONG`).
 fn counted_player(account: &Account, counts: f64, strength: Strength, gear: u8, at: u8) -> String {
-    let there = account.level_stats.at(at);
+    let there = account.level_stats.at_level(EquipmentLevel::from_grade(at));
     let strong = if strength >= level_stats::STRONG {
         ", strong"
     } else {
@@ -695,7 +693,7 @@ impl Core<'_> {
         for &(player, ..) in joined {
             if let Some(account) = self.accounts.get(player.account_id) {
                 let gear = matchmaking::gear_level(&account.locked(), unix);
-                match_gear = self.results.raise_match_gear(ticket, gear);
+                match_gear = self.results.record_gear(ticket, player.account_id, gear);
             }
         }
         let mut said = Vec::new();
@@ -991,6 +989,9 @@ impl Core<'_> {
                         ticket.port
                     );
                 }
+                let seed = ticket.match_id | 0x8000_0000; // match_server::registry::static_id
+                let marks = self.matches[&match_id].reticles.clone();
+                self.send_all(addr, marks.into_iter().map(|shared| shared.message(seed)));
                 if let Some(ago) = self.host.rejoin_hold(ticket.match_id, index, now)
                     && let Some(player) = self.player(addr)
                 {
@@ -1098,9 +1099,9 @@ impl Core<'_> {
             .map(|seat| {
                 let account = self.accounts.get(seat.player.account_id)?;
                 let account = account.locked();
-                let level = matchmaking::level(&account, unix).min;
+                let level = matchmaking::gear_level(&account, unix);
                 levels.push(level);
-                gear = gear.max(matchmaking::gear_level(&account, unix));
+                gear = gear.max(level);
                 // A squad of one (its mate not in) plays as anyone alone.
                 let together = seat.squad != 0
                     && formed
@@ -1163,7 +1164,12 @@ impl Core<'_> {
         // TEST ONLY: a client test may choose the roles (`client_test.rs`).
         #[cfg(feature = "client-test")]
         let bot_roles = super::client_test::roles(pvb.map(|choice| (choice.size, choice.map_id)), &bot_teams, bot_roles);
-        let bot_tier = BotTier::of_gear(gear);
+        // The level 6 room keeps its own outfits even when the first
+        // players are below the cap and a level 6 player joins in play.
+        let bot_tier = match room {
+            Some(RoomLaunch { max_level: 6, .. }) => BotTier::Six,
+            _ => BotTier::of_gear(gear),
+        };
         let bot_equipment = BotEquipment::of(bot_tier, self.settings.pvb.rusher_kits);
         if bots > 0 {
             log::info!(
@@ -1188,11 +1194,12 @@ impl Core<'_> {
             (Some(choice), _) => plain(choice.map_id),
             (None, Some(played)) => (played.map().id, Some(played)),
             // Neither a room's nor against bots: a map of the pool drawn at
-            // random, never Blackout (a room's mode only, by its card) nor a
+            // random, never Blackout (chosen explicitly in a room or PvB) nor a
             // mode of each for himself (this match is of two teams, up to 20 players).
             (None, None) => {
                 let drawn = |map: &&maps::MapMode| {
-                    map.mode != maps::GameMode::Blackout && map.mode.sides() == maps::Sides::Teams
+                    !matches!(map.mode, maps::GameMode::Blackout | maps::GameMode::FactionWars)
+                        && map.mode.sides() == maps::Sides::Teams
                 };
                 let pool: Vec<maps::MapId> = self
                     .settings
@@ -1245,7 +1252,9 @@ impl Core<'_> {
         };
         match made {
             Ok((ticket, played)) => {
-                self.results.raise_match_gear(ticket.match_id, match_gear);
+                for (seat, grade) in formed.seats.iter().zip(&levels) {
+                    self.results.record_gear(ticket.match_id, seat.player.account_id, *grade);
+                }
                 let map_id = played.map().id;
                 let map = played.map().level;
                 log::info!(
@@ -1327,6 +1336,7 @@ impl Core<'_> {
                             .into_iter()
                             .chain((1..=bot_teams.len()).map(server_bot_name))
                             .collect(),
+                        reticles: Vec::new(),
                         predicted_at: None,
                         server_bots: formed.seats.len()..formed.seats.len() + bots,
                         chat: Default::default(),
@@ -1666,18 +1676,16 @@ mod tests {
                         }
                     }
                 }
-                // The pockets' things (medkits, the radio and the grenades,
-                // or with the owner's kit bandages, traps or a grenade and
-                // the radio) in the open pockets, whichever kit is on.
-                let room = loadouts::BotPocketRoom::of_bot(equipment, role, loadouts::new_kit());
-                let pockets = room.open;
-                let held = if loadouts::new_kit() {
-                    loadouts::bot_pockets(role, room)
-                } else {
-                    loadouts::BOT_POCKETS.to_vec()
-                };
-                for item in held {
-                    assert!(loadouts::POCKET_SLOTS[..pockets as usize].contains(&item.slot));
+                // Check the actual profile against the slots the armour opens.
+                for kit in &profile.kits {
+                    let layout = loadouts::KitLayout::of_match_kit(kit, &profile.items);
+                    for (n, &slot) in loadouts::POCKET_SLOTS.iter().enumerate() {
+                        if let Some((index, count)) = kit.slots[usize::from(slot)] {
+                            assert!(n < layout.pockets() as usize, "{tier} {role} slot {slot}");
+                            let item = &profile.items[usize::from(index)];
+                            assert!(u32::from(count) <= layout.pocket_cells(item.dict_id).capacity);
+                        }
+                    }
                 }
             }
             // The client's reader takes the profiles as they are, and the

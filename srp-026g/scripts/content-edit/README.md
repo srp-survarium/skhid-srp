@@ -50,6 +50,11 @@ produce the authored pair; no extra gameplay timer or executable hook is needed.
 The compiler also refreshes lobby property 162's empty/tactical ratio. Bots read
 the explicit pair from the same weapon config.
 
+For a single-clip reload listed in `derive_tactical_reload` in the same edit,
+the editor generates only the tactical hands and item clips and keeps the
+originals for empty. It switches state 303 to 314 and scales the new clips to
+the table's ratio. See [the VSSK cut](../../docs/notes/tactical-clips.md#vssk-vychlop).
+
 Change the two table cells for future tuning; do not edit generated animations.
 The paths remain stable across retunes. Such changes require a `next` simulation
 row and the normal `release/build-content` validation.
@@ -524,3 +529,24 @@ the pack's models, so it comes after the pack
 | an `items_compatibility` row (`compatibility_<scope><weapon>`) for each pair of the table, but the 169 whose row a base patch's dictionary has (`../scope-fits/released-pairs.tsv` less `retired-variants.tsv`) | the lobby movie greys a scope by these rows |
 
 A view-only change: no simulation row.
+
+## v021d-artefact-chance-1.json (2026-12-17)
+
+| change | why |
+|---|---|
+| On the six v0.21 ports (`v021d_level_01` to `06`), every weather and every mode's project: `artefacts_respawn_chance` 1 (`set_entry` of `client_objects` by `full_name`) on each `generic_anomaly_core` that gives artefacts (`artefacts_enabled` true, containers, a cap): Rudnya's swamp anomalies 1 and 2, School's fruit and stalactite anomalies, Chemical Plant's toxic moss anomaly and Tarakanovsky Fort's anomaly 0.5 -> 1, Mamayev Kurgan's acid and fire anomalies 0.6 -> 1; 86 cores of 54 projects | the owner (2026-12-17): "also make 0.21 maps respawn arts with 100% rate": each try of a core to spawn an artefact (`spawn_artefact` 0x31B6C0, once a respawn time and its variation) gives one, where it gave one in two (0.6: three in five) |
+| Artifact Hunt's projects (`<weather>_ah`) too | the mode keeps the maps' anomalies and their artefacts (`../../docs/notes/artefact_hunt.md`); its own artefact (`vi_spawn_time`, its spawners) has no chance |
+| Not touched: Vostok Radar Station's three cores that give artefacts (1 already), the cores whose artefacts are off (`artefacts_enabled` false: Rudnya's swamp anomalies 3 to 7, Vostok's two antenna electros), Keeper's hidden pool (`srp/artefact_keeper/pool`: no container, a cap of 0, chance 0 by design, artefact-keeper-1) | the first spawn, respawn time and variation, cap, containers and artefacts of every core stay |
+
+Its row is after every list that copies these projects, so it names each core of each project.
+Applied to the live projects of revision 100 (`content_edit.py`): 54 files edited, the 86 values
+above, 0 unexpected differences; a byte comparison finds no other byte changed. Changes the
+simulation (`simulation_changes.tsv`).
+## helmet-decals-1.json (2026-12-17)
+
+| change | why |
+|---|---|
+| 32 helmet configs (all but the Duty and Freedom exoskeleton helmets): `parameters/decal_available` true (added to 30, set on the Novice hat and the STK2 hood, ported with it false) and an empty `data/decals` table | one decal on a helmet (`../../docs/notes/helmet-decals.md`): the flag opens the lobby's window and the server's slot 0, the table is where a decal's modification appends its texture and place for the character's cook |
+
+Applied with `--check` to the live files of revision 100 (base_96 and patches 97 to 100): 32 files
+edited, 0 unexpected differences.

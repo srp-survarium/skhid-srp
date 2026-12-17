@@ -172,23 +172,42 @@ package {
     case 300: check("45",false); normal = slots.slots_list.getRendererAt(0).count_timer.textColor; normalFilters = slots.slots_list.getRendererAt(0).count_timer.filters; if(normal == BOOST_TEXT) failures.push("the countdown is blue already"); if(normalFilters.length == 0) failures.push("the countdown has no shadow"); slots.setActivity(1,4,0,0); break;
     case 310: check("45",false); timerColour(BOOST_TEXT); slots.fillSlot(tank(44)); break;
     case 320: check("44",false); timerColour(BOOST_TEXT); slots.setActivity(1,0,0,0); break;
-    case 330: check("44",false); timerColour(normal); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,0,7,1000000); break;
+    case 330: check("44",false); timerColour(normal); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,0,7,1150000); break;
+    // The use is paid at the press: while the copy is active the hook tells the count and power it
+    // fires with; the count after the use comes once its cooldown starts.
     case 340:
-     if(slots.slots_list.getRendererAt(0).count.text != "100%") failures.push("fresh artifact power");
-     slots.setActivity(1,5,1,7,800000); break;
-    // The use is paid at the press: while the copy is active, the power it fires with.
+     if(slots.slots_list.getRendererAt(0).count.text != "115%") failures.push("fresh Pilgrim artifact power");
+     slots.setActivity(1,5,0,7,1150000); break;
     case 341:
-     if(slots.slots_list.getRendererAt(0).count.text != "100%") failures.push("wear switch while active");
+     if(slots.slots_list.getRendererAt(0).count.text != "115%") failures.push("power while active");
      check("12",false);
      var cooling:Object = item(1,true,true); cooling.cooldown = 50; cooling.timer = 0; slots.fillSlot(cooling);
-     slots.setActivity(1,5,1,7,800000); break;
-    case 342:
+     slots.setActivity(1,5,1,7,920000); break;
+    case 342: slots.setActivity(1,5,1,7,920000); break;
+    case 343:
      var label:Object = slots.slots_list.getRendererAt(0).count;
      if(label.textWidth + 4 > label.width || label.numLines != 1) failures.push("clipped wear label: " + label.textWidth + " / " + label.width + ", " + label.numLines + " lines");
      // plain ASCII: the cell's Open Sans Condensed Bold has no U+2192
-     if(label.text != "100% -> 80%") failures.push("wear transition on cooldown");
+     if(label.text != "115% -> 92%") failures.push("wear transition on cooldown: " + label.text);
      if(label.x < 0 || label.x + label.width > 78) failures.push("wear label outside its cell: " + label.x + " + " + label.width);
-     check("",true); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,4,9,409600); break;
+     check("",true);
+     // The Artifact-master's copy restoring with the whole set: 110% on its climb to the next use.
+     var climbing:Object = item(1,true,true); climbing.timer = 0; slots.fillSlot(climbing);
+     slots.setActivity(1,6,1,17,1100000); break;
+    // Pressed mid-climb: it fires with its power after one use (103.5%), not the climb's.
+    case 344:
+     if(slots.slots_list.getRendererAt(0).count.text != "110%") failures.push("restoring Pilgrim power");
+     slots.fillSlot(item(1,true,true)); slots.setActivity(1,6,1,17,1035000); break;
+    case 345:
+     if(slots.slots_list.getRendererAt(0).count.text != "104%") failures.push("power fired with mid-climb");
+     var cooled:Object = item(1,true,true); cooled.cooldown = 50; cooled.timer = 0; slots.fillSlot(cooled);
+     slots.setActivity(1,6,2,17,931500); break;
+    case 346: slots.setActivity(1,6,2,17,931500); break;
+    case 347:
+     label = slots.slots_list.getRendererAt(0).count;
+     if(label.text != "104% -> 93%" || label.textWidth + 4 > label.width || label.numLines != 1)
+       failures.push("Artifact-master wear transition " + label.text + " width " + label.textWidth + " / " + label.width);
+     slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,4,9,409600); break;
     case 350:
      if(slots.slots_list.getRendererAt(0).count.text != "41%") failures.push("replacement artifact power");
      slots.setActivity(1,6,4,9,656100); break;

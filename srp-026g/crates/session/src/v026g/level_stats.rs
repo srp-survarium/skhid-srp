@@ -8,7 +8,7 @@
 //!   and deaths of its rated matches (`rewards::settle`), and of its public
 //!   matches against the server's bots what it did to their other humans
 //!   alone ([`AgainstHumans`]), each at that match's level, the highest gear
-//!   level of its players (`rewards::Results::raise_match_gear`).
+//!   level of its players (`rewards::Results::record_gear`).
 //! - **Its K/D at a level** ([`LevelStats::kd_at`]): the level's damped
 //!   toward the overall one, `(kills + PRIOR_DEATHS * overall) / (deaths +
 //!   PRIOR_DEATHS)`, the overall being every level's kills and deaths
@@ -21,6 +21,7 @@
 //! - **The server's bots** count [`BOT_STRENGTH`].
 
 use crate::Strength;
+use survarium::v026g::equipment_level::EquipmentLevel;
 
 /// What a level of no deaths, or an account of none, leans on: one kill a
 /// death.
@@ -136,6 +137,13 @@ impl LevelStats {
             .map_or_else(KillsDeaths::default, |(_, row)| *row)
     }
 
+    /// Combine the stored grade rows without rewriting past matches.
+    pub fn at_level(&self, level: EquipmentLevel) -> KillsDeaths {
+        self.levels.iter()
+            .filter(|(grade, _)| EquipmentLevel::from_grade(*grade) == level)
+            .fold(KillsDeaths::default(), |sum, (_, row)| sum.plus(*row))
+    }
+
     /// The kills and deaths of every level.
     pub fn overall(&self) -> KillsDeaths {
         self.levels
@@ -163,7 +171,7 @@ impl LevelStats {
     /// toward [`DEFAULT_KD`]. Never below 0.
     pub fn kd_at(&self, level: u8) -> Strength {
         let overall = self.overall().damped(DEFAULT_KD);
-        self.at(level).damped(overall)
+        self.at_level(EquipmentLevel::from_grade(level)).damped(overall)
     }
 }
 
@@ -225,6 +233,15 @@ mod tests {
             Strength::from_milli(2600)
         );
         assert_eq!(in_squad(Strength::ZERO), Strength::ZERO);
+    }
+
+    #[test]
+    fn old_grades_share_the_same_level_without_changing_the_saved_rows() {
+        let stats = played(&[(1, 8, 2), (6, 4, 3), (7, 0, 10)]);
+        assert_eq!(stats.at_level(EquipmentLevel::One), kd(12, 5));
+        assert_eq!(stats.kd_at(1), stats.kd_at(6));
+        assert_ne!(stats.kd_at(6), stats.kd_at(7));
+        assert_eq!(stats.at(6), kd(4, 3));
     }
 
     #[test]

@@ -14,6 +14,7 @@ use std::cmp::Ordering;
 use serde_json::{Value, json};
 use session::v026g::account::{Account, Item};
 use session::v026g::{items_rules, matchmaking, wire};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::{ItemDescr, Upgrade};
@@ -21,7 +22,7 @@ use survarium::v026g::match_msgs::static_info::MatchItem;
 use survarium::v026g::modifications::{self, Modification, Modifications};
 use survarium::v026g::skills::{MODIFIERS, slot_modifier};
 use survarium::v026g::ui_properties::{Change, UiProperties, UiProperty};
-use survarium::v026g::{bot_skills, damage, golden, item_params, scopes, weapon_kit};
+use survarium::v026g::{bot_skills, damage, item_params, scopes, weapon_kit};
 
 use crate::Lang;
 use crate::cosmetics::{self, Page};
@@ -206,7 +207,7 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
             json!({
                 // Empty: the page names it by its place, as the game does.
                 "name": Some(&kit.name).filter(|name| !name.is_empty()),
-                "level": matchmaking::kit_level(account, own),
+                "level": EquipmentLevel::from_grade(matchmaking::kit_level(account, own)).number(),
                 "totals": totals(&profile_items, &slots, &kit.modifiers, lang),
                 // The totals have it already: it is in the kit's modifiers.
                 "set_bonus": set_bonus(&worn, lang),
@@ -223,7 +224,7 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
 /// What one of the kit's six quick places shows in the lobby's paper doll
 /// (`PaperDollBase.handleQuickSlots`, the information window's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum QuickPlace {
+pub(crate) enum QuickPlace {
     /// An open pocket and what it holds, if anything (profile slot 13 + its place).
     Pocket(Option<usize>),
     /// An artefact container (found in a match, so empty in a kit).
@@ -237,7 +238,7 @@ enum QuickPlace {
 /// places the held pockets leave), in the last free places of the ones shown.
 /// `held(place)` says whether pocket `place` holds an item. The rest are not
 /// drawn. A worn oxygen tank has no quick place (only the back slot's).
-fn quick_places(pockets: usize, containers: usize, held: impl Fn(usize) -> bool) -> Vec<(usize, QuickPlace)> {
+pub(crate) fn quick_places(pockets: usize, containers: usize, held: impl Fn(usize) -> bool) -> Vec<(usize, QuickPlace)> {
     const PLACES: usize = POCKETS.len();
     let pockets = pockets.min(PLACES);
     let empty: Vec<usize> = (0..PLACES).filter(|&place| place >= pockets || !held(place)).collect();
@@ -368,9 +369,12 @@ fn set_bonus(worn: &[u16], lang: Lang) -> Vec<Value> {
 
 /// An item of a kit: its name (and the one its owner gave it), picture,
 /// level, where the wiki has it, its modules and its bonuses (built in, rolled).
+/// A form of a part set is its gun's picture and wiki entry, its parts among
+/// its modules.
 fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
     let dict_id = descr.dict_id;
     let known = Dictionary::shared().item(dict_id);
+    let gun = Dictionary::shared().item(Dictionary::shared().base_of(dict_id));
     let params = item_params::item_params(dict_id);
     let wiki = known
         .and_then(|item| Group::of(item.category))
@@ -383,12 +387,12 @@ fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
         });
     json!({
         "id": dict_id,
-        "key": known.map(|item| item.name.as_str()),
+        "key": gun.map(|item| item.name.as_str()),
         "name": known.map(|_| modifiers::item_name(lang, dict_id)),
         "custom_name": account.item(descr.item_id).and_then(custom_name),
-        "icon": known.and_then(|item| icons::url(IconSet::Item, &item.name)),
+        "icon": gun.and_then(|item| icons::url(IconSet::Item, &item.name)),
         // None for an item of no level (ammunition, supplies).
-        "level": params.map(|params| params.item_level).filter(|&level| level > 0),
+        "level": params.filter(|params| wiki.is_some() || params.item_level > 0).map(|p| p.equipment_level().number()),
         "wiki": wiki,
         "modules": modules(dict_id, &descr.upgrades, lang),
         "bonuses": bonuses(descr, lang),
@@ -403,7 +407,6 @@ fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
 enum Rarity {
     Plain,
     Rank(u8),
-    Premium,
 }
 
 impl Rarity {
@@ -413,19 +416,14 @@ impl Rarity {
             Self::Rank(1) => Some("rank-1"),
             Self::Rank(2) => Some("rank-2"),
             Self::Rank(_) => Some("rank-3"),
-            Self::Premium => Some("premium"),
         }
     }
 }
 
 /// An item's [`Rarity`]: the exe's `rarity_level`, `min(3, base_rarity_level +`
 /// the modifications it rolled (not its defects nor its config's built-ins,
-/// which the item does not carry); `docs/notes/lobby.md` §2.6), or premium for a
-/// golden copy ([`golden::is_golden`]).
+/// which the item does not carry); `docs/notes/lobby.md` §2.6).
 fn rarity(descr: &ItemDescr) -> Rarity {
-    if golden::is_golden(descr.dict_id) {
-        return Rarity::Premium;
-    }
     let base = item_params::item_params(descr.dict_id).map_or(0, |params| params.base_rarity_level);
     let rolled = descr.modifications.iter().filter(|held| !held.state).count();
     match (usize::from(base) + rolled).min(3) {
@@ -473,7 +471,24 @@ fn modules(dict_id: u16, upgrades: &[Upgrade], lang: Lang) -> Vec<Value> {
                 "icon": icon,
             })
         })
+        .chain(parts(dict_id, lang))
         .collect()
+}
+
+/// The parts a form of a part set wears, each under its slot's label (`Dictionary::parts_of`).
+fn parts(dict_id: u16, lang: Lang) -> impl Iterator<Item = Value> {
+    let dictionary = Dictionary::shared();
+    let set = dictionary.part_set(dict_id);
+    dictionary.parts_of(dict_id).into_iter().map(move |(slot, part)| {
+        let label = set
+            .and_then(|set| set.slots.iter().find(|at| at.slot == slot))
+            .map_or_else(String::new, |at| modifiers::text(lang, &at.label));
+        json!({
+            "label": label,
+            "name": modifiers::item_name(lang, part),
+            "icon": dictionary.item(part).and_then(|item| icons::url(IconSet::Item, &item.name)),
+        })
+    })
 }
 
 /// The item's bonus lines as its lobby card has them, in its two lists: what it

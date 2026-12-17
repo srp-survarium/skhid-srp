@@ -7,14 +7,11 @@
 //! with FFDec, and the exe):
 //! - The exe hands `base_cost` to the lobby as the item descriptor's `cost`
 //!   (0x286950, member name at 0xA015C4). PROVEN.
-//! - **A stack's price is for one step of the slider, and ammo's step is a
-//!   clip** (`MessageAsk.update_slider`: `_step = clip_size`;
-//!   `onSliderUpdate`: `slider / _step * _price`). The lobby uses the
-//!   descriptor's `cost` this way when selling
-//!   (`InventoryList.sellObject`: `cost / 4` a step), so ammo's `base_cost`
-//!   is **per clip**, not per round. PROVEN for the client's use of it;
-//!   that the original server charged `base_cost` a clip in its price list
-//!   is LIKELY (the same dialog and step show the shop's price).
+//! - **A stack's price is for one step of the slider** (`MessageAsk.update_slider`:
+//!   `_step = clip_size`, 1 for anything but ammo; `onSliderUpdate`:
+//!   `slider / _step * _price`). Ammo is not sold: every round is every
+//!   account's (`session::v026g::rounds`, `docs/notes/ammo.md`), so every
+//!   step the shop sells is one unit.
 //! - Selling gives a quarter: `cost / 4`, times `condition / 100` for an item
 //!   that is no stack (`InventoryList.sellObject`, `ItemCard`). PROVEN (what
 //!   the client shows; the server pays).
@@ -73,13 +70,11 @@
 //! - a supply whose config names a faction (the coloured medkits,
 //!   `docs/notes/medicines.md`; no stock supply names one): by that faction
 //!   at the rule's level, as gear;
-//! - ammo: by the factions of [`ShopRules`], **at no rank** by the owner's
-//!   choice ([`AMMO_NEEDS_RANK`]). 0.26 sold ammo at a rank (patch note
-//!   0.26c) and 0.27a took that back ("Purchase of ammunition no longer
-//!   requires reputation"); the ranks of the time stay in the table;
-//! - the boosters (the wiki's "Independent Traders") and the one ammo on no
-//!   list of the time (9x19 7N21): seller 0 and level 0 [choice for the
-//!   7N21: unknown, so sold to everyone as before];
+//! - ammo: not at all. Every round is every account's, free and full (the
+//!   owner, 2026-12-17: "no need for ammo to be bought at all";
+//!   `session::v026g::rounds`). It was sold by the factions of the time's
+//!   lists to everyone at no rank (the owner, 2026-10-13, as 0.27a);
+//! - the boosters (the wiki's "Independent Traders"): seller 0 and level 0;
 //! - the factions' own camouflages ([`is_shop_camo`]): the faction whose
 //!   folder the config is in ([`CAMO_SHOPS`]), at level 0, for `base_cost`
 //!   [the owner's choice, 2026-10-17];
@@ -88,8 +83,8 @@
 //!   [`ShopRules`] (the faction badges, each by its faction at the rank it
 //!   is named after) or else by seller 0 at no rank (the rank badges), for
 //!   `base_cost` [the owner's choice, 2026-11-07: vanity, so dear];
-//! - not listed: anything else with `base_cost` 0 (their ammo is listed at
-//!   no cost, see [`sellers_of_with`]; artefacts, money, the New Year 2015 camouflage), premium
+//! - not listed: anything else with `base_cost` 0 (artefacts, money, the New Year 2015
+//!   camouflage), premium
 //!   items (they belong to the premium shop, 0x95, or are sold one by one
 //!   by seller 0, `shop_offers`), artefacts (as 0.21d), vouchers,
 //!   the other decals and the drop camouflages;
@@ -123,9 +118,9 @@ pub const GOLD_IN_SILVER: u32 = 100;
 /// 0.26g faction ids (`factions_dict`), as 0.21d's.
 pub use crate::prices::faction;
 
-/// The categories listed with no seller: ammo (9, 18..=21), drugs and
-/// boosters (10), traps (11) and grenades (24).
-const SUPPLIES: [u8; 8] = [9, 10, 11, 18, 19, 20, 21, 24];
+/// The categories listed with no seller: drugs and boosters (10), traps (11)
+/// and grenades (24). Ammo (9, 18..=21) is not sold.
+const SUPPLIES: [u8; 3] = [10, 11, 24];
 /// Weapons (8, 13..=17) and armour (1..=7).
 const GEAR: [u8; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17];
 /// Camouflages.
@@ -192,7 +187,7 @@ pub fn camo_shop(cfg_name: &str) -> Option<u8> {
 /// One record of the price list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PriceItem {
-    /// For one item; for ammo, one clip ([`super::item_params::shop_unit`]).
+    /// For one item, or one unit of a stack.
     pub cost: u32,
     pub dict_id: u16,
     /// The reputation level with `faction_id` that buying needs.
@@ -231,8 +226,7 @@ const SELLERS: [(&str, u8); 4] = [
 /// it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShopRule {
-    /// `(seller, reputation level)`, by seller: an ammo's levels are not
-    /// asked for ([`AMMO_NEEDS_RANK`]).
+    /// `(seller, reputation level)`, by seller.
     Sellers(Vec<(u8, u8)>),
     /// No shop sells it, neither a faction nor the premium list.
     NotSold,
@@ -301,19 +295,6 @@ impl ShopRules {
     }
 }
 
-/// Whether buying ammo needs the seller's rank of [`ShopRules`]. The
-/// owner's choice (2026-10-13): no, every ammo is sold to everyone, as the
-/// game itself did from 0.27a on. The sellers stay, so the ammo stays in
-/// its factions' shop tabs.
-///
-/// What the client does with a record at level 0 (`lobby_menu.swf`): it is
-/// buyable whatever the player's level with the seller
-/// (`GangShop.setupShopItems`: `canBuy = _unlockedLevel[seller] >=
-/// sellerLevel`, levels start at 0), so the shop shows no lock and the
-/// kit's ammo window, which copies `canBuy` from the shop's item, lets the
-/// stack grow. PROVEN in the ActionScript.
-pub const AMMO_NEEDS_RANK: bool = false;
-
 /// The reputation level with its faction that buying an item of
 /// `item_level` needs (the module's rule), within the faction's levels.
 ///
@@ -346,30 +327,31 @@ fn top_level(dictionary: &Dictionary, faction_id: u8) -> u8 {
 /// seller. A shop camouflage by its folder's faction at level 0
 /// ([`is_shop_camo`]); scopes, muzzle devices and grips by the game data's
 /// modules table ([`sellers_of_with`]); else
-/// [`ShopRules`] first, else the module's rule; ammo at level 0
-/// ([`AMMO_NEEDS_RANK`]).
+/// [`ShopRules`] first, else the module's rule.
 pub fn sellers_of(dictionary: &Dictionary, item: &Item, params: &ItemParams) -> Vec<(u8, u8)> {
     sellers_of_with(dictionary, Modules::shared(), item, params)
 }
 
-/// [`sellers_of`] with `modules`: a category-22 item with a price is sold
-/// by seller 0 at level 0 when some gun takes it as a module (a scope, a
-/// muzzle device, a grip: [`Modules::is_module`]); no other category-22
-/// item is (0.26g's own three scopes, a retired scope variant).
+/// Seller 0 offers priced category-22 attachments at level 0. A fit
+/// comes from the modules table or from a dictionary model change.
+/// Retired scope variants and 0.26g's three original scopes have neither.
 pub fn sellers_of_with(
     dictionary: &Dictionary,
     modules: &Modules,
     item: &Item,
     params: &ItemParams,
 ) -> Vec<(u8, u8)> {
-    if item.is_premium || is_not_sold(item) {
+    // A form of a part set but its base: its parts make it (`dictionary::PartSet`).
+    let form = dictionary.part_set(item.dict_id).is_some_and(|set| set.base() != item.dict_id);
+    if item.is_premium || is_not_sold(item) || form {
         return Vec::new();
     }
     if is_shop_camo(item, params) {
         return camo_shop(&item.cfg_name).map_or_else(Vec::new, |faction| vec![(faction, 0)]);
     }
     if item.category == SCOPE_CATEGORY {
-        return if item.base_cost != 0 && modules.is_module(item.dict_id) {
+        let fits = modules.is_module(item.dict_id) || dictionary.is_part(item.dict_id);
+        return if item.base_cost != 0 && fits {
             vec![(0, 0)]
         } else {
             Vec::new()
@@ -377,39 +359,23 @@ pub fn sellers_of_with(
     }
     let gear = GEAR.contains(&item.category) || is_badge(item, params);
     let supply = SUPPLIES.contains(&item.category) && item.is_stack;
-    if item.base_cost == 0 {
-        // A free supply (the starting weapons' ammo) is listed at no cost by
-        // seller 0, who sells to everyone: the client lets a player add to a
-        // stack only when the price list has the item (`canBuy`, set by
-        // `GangShop.setupShopItems`), and for a price of 0 it allows up to
-        // `MAX_FREE_ITEMS_COUNT` (1000) units (`AmmoShareElement.updateStorage`).
-        // Without the record the ammo window's storage field is locked (seen
-        // in the first live session, 2026-10-12).
-        return if supply { vec![(0, 0)] } else { Vec::new() };
-    }
-    if !gear && !supply {
+    if item.base_cost == 0 || !(gear || supply) {
         return Vec::new();
     }
-    let ranked = AMMO_NEEDS_RANK || params.kind != "ammo";
-    let rank = |level: u8| if ranked { level } else { 0 };
     match ShopRules::shared().rule(item.dict_id) {
-        Some(ShopRule::Sellers(sellers)) => sellers
-            .iter()
-            .map(|&(seller, level)| (seller, rank(level)))
-            .collect(),
+        Some(ShopRule::Sellers(sellers)) => sellers.clone(),
         // By the faction its config names (a supply's: the coloured
         // medkits) at the rule's level; of no faction, seller 0 at none.
-        _ => {
-            let level = seller_level(dictionary, params.faction, params.item_level);
-            vec![(params.faction, rank(level))]
-        }
+        _ => vec![(
+            params.faction,
+            seller_level(dictionary, params.faction, params.item_level),
+        )],
     }
 }
 
-/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]), or it is no
-/// longer in the game ([`Item::retired_for`]).
+/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]).
 pub fn is_not_sold(item: &Item) -> bool {
-    item.retired_for.is_some() || ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
+    ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
 }
 
 fn listed<'a>(
@@ -505,18 +471,16 @@ pub fn record_for(
 }
 
 /// What buying `steps` of `dict_id` costs, or `None` if it is not sold.
-/// A step is the shop's unit ([`super::item_params::shop_unit`]): a clip of
-/// ammo, else one item. The buy dialog sends its count in steps
-/// (`MessageAsk`: `count = slider / _step`; PROVEN, `lobby_menu.swf`), so
-/// the buyer gets `steps * shop_unit` units.
+/// A step is one item, or one unit of a stack: the buy dialog sends its
+/// count in steps (`MessageAsk`: `count = slider / _step`; PROVEN,
+/// `lobby_menu.swf`), and only ammo had a step of more (a clip).
 pub fn buy_cost(dict_id: u16, steps: u32) -> Option<u64> {
     price(dict_id).map(|price| u64::from(price.cost) * u64::from(steps))
 }
 
 /// What the lobby shows for selling `steps` of `dict_id`: a quarter of its
-/// cost a step (a step: a clip of ammo, else one item;
-/// [`super::item_params::shop_unit`]). Items never wear (no repair, the
-/// owner 2026-11-08), so their condition counts for nothing.
+/// cost a step (one item, or one unit of a stack). Items never wear (no
+/// repair, the owner 2026-11-08), so their condition counts for nothing.
 pub fn sell_price(dictionary: &Dictionary, dict_id: u16, steps: u32) -> u64 {
     dictionary
         .item(dict_id)
@@ -589,12 +553,9 @@ mod tests {
             let item = dictionary.item(record.dict_id).unwrap();
             assert_eq!(record.cost, item.base_cost, "{}", item.name);
             assert!(!item.is_premium, "{}", item.name);
-            // Only a stack is listed for nothing (the starting ammo).
-            assert!(
-                record.cost > 0 || (item.is_stack && record.faction_id == 0),
-                "{}",
-                item.name
-            );
+            // Nothing for nothing; a step of one unit (no ammo, no clips).
+            assert!(record.cost > 0, "{}", item.name);
+            assert_eq!(super::super::item_params::shop_unit(record.dict_id), 1, "{}", item.name);
             assert!(record.faction_id <= 4, "{}", item.name);
             // The config's faction sells its gear, but for the exceptions.
             let params = item_params(record.dict_id).unwrap();
@@ -634,14 +595,7 @@ mod tests {
         for item in &dictionary.items {
             match ShopRules::shared().rule(item.dict_id) {
                 Some(ShopRule::Sellers(listed)) => {
-                    // Ammo: the listed sellers, at no rank.
-                    let ammo =
-                        !AMMO_NEEDS_RANK && item_params(item.dict_id).unwrap().kind == "ammo";
-                    let expected: Vec<(u8, u8)> = listed
-                        .iter()
-                        .map(|&(seller, level)| (seller, if ammo { 0 } else { level }))
-                        .collect();
-                    assert_eq!(sold_by(&item.name), expected, "{}", item.name);
+                    assert_eq!(sold_by(&item.name), *listed, "{}", item.name);
                     sellers_ruled += 1;
                 }
                 Some(ShopRule::NotSold) => {
@@ -650,11 +604,11 @@ mod tests {
                 None => {}
             }
         }
-        assert!(sellers_ruled > 40, "{sellers_ruled}");
+        assert!(sellers_ruled > 20, "{sellers_ruled}");
     }
 
     #[test]
-    fn every_ammo_is_sold_to_everyone() {
+    fn no_ammo_is_sold() {
         let dictionary = Dictionary::shared();
         let ammo: Vec<&Item> = dictionary
             .items
@@ -662,27 +616,14 @@ mod tests {
             .filter(|item| item_params(item.dict_id).is_some_and(|params| params.kind == "ammo"))
             .collect();
         assert_eq!(ammo.len(), 29);
-        // Known to nobody.
-        let nobody = |_: u8| 0;
         for item in ammo {
-            let records = sellers(item.dict_id);
-            assert!(!records.is_empty(), "{}", item.name);
-            assert!(records.iter().all(|r| r.level == 0), "{}", item.name);
-            // Whichever seller the client names.
-            for seller in 0..=4 {
-                assert!(
-                    matches!(record_for(item.dict_id, seller, nobody), Ok(Some(_))),
-                    "{} from {seller}",
-                    item.name
-                );
-            }
+            assert!(sellers(item.dict_id).is_empty(), "{}", item.name);
+            assert_eq!(buy_cost(item.dict_id, 1), None, "{}", item.name);
         }
-        // Nothing else lost its rank: of the records with a faction, only
-        // ammo and the shop camouflages are at level 0.
+        // Of the records with a faction, only the shop camouflages are at level 0.
         for record in price_list().iter().filter(|r| r.faction_id != 0) {
             let kind = item_params(record.dict_id).unwrap().kind;
-            let unranked = kind == "ammo" || kind == SHOP_CAMO;
-            assert_eq!(record.level == 0, unranked, "{}", record.dict_id);
+            assert_eq!(record.level == 0, kind == SHOP_CAMO, "{}", record.dict_id);
         }
     }
 
@@ -714,7 +655,6 @@ mod tests {
         );
         assert_eq!(seller(record_for(id("tt_33"), 0, nobody)), Ok(Some(0)));
         assert_eq!(seller(record_for(id("sr3m"), 0, nobody)), Ok(Some(0)));
-        assert_eq!(seller(record_for(id("sr3m_premium"), 0, both)), Ok(None));
     }
 
     #[test]
@@ -805,16 +745,6 @@ mod tests {
         assert_eq!(
             sellers_of(dictionary, medkit, &named(faction::EDGE)),
             [(faction::SCAVENGERS, 3)]
-        );
-        // Ammo of a faction needs no rank.
-        let ammo = ItemParams {
-            kind: "ammo",
-            item_level: 9,
-            ..named(faction::BLACK_MARKET)
-        };
-        assert_eq!(
-            sellers_of(dictionary, &coloured, &ammo),
-            [(faction::BLACK_MARKET, 0)]
         );
     }
 

@@ -158,6 +158,7 @@ st_ak12_premium_description	Ruska jurišna puška nove generacije Kalašnjikova.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Savremena verzija Kalašnjikova kalibra 5,45x39. Usvojena je u vojsci i stekla dobar ugled. Podržava pojedinačnu i rafalnu paljbu.
 st_ak74m_name	AK-74M
+st_ak74n_545x39_30_round_backelite_mag_name	5.45x39 magazine, 30 rnd., bakelite
 st_ak74n_bundle_descr	<white>Paket sadrži:\n- Unapređeni AK-74N.\n- 2000 metaka 5.45x39 7N6M.</white>\n
 st_ak74n_bundle_name	Paket AK-74N
 st_ak74n_description	Opis još nije dostupan.
@@ -166,14 +167,22 @@ st_ak74u_description	Skraćena verzija AK74 kalibra 5,45x39. Zbog malih dimenzij
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Skraćena verzija AK74 kalibra 5,45x39. Zbog dimenzija koristile su je pomorske, policijske i bezbednosne jedinice. Podržava pojedinačnu i rafalnu paljbu.
 st_ak74u_premium_name	AKS-74U Corsair
+st_ak_545x39_backelite_30_round_mag_name	5.45x39 magazine, 30 rd., bakelite
+st_ak_545x39_plastic_30_round_mag_name	5.45x39 magazine, 30 rd., plastic
+st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Trzaj -3%. Vreme nišanjenja +1%.
 st_ak_zenit_rk2_foregrip_name	Taktička drška Zenit RK-2
+st_ak_zenit_rk3_pistolgrip_name	Zenit RK-3 pistol grip
+st_akm_bakelite_pistolgrip_name	AKM pistol grip, bakelite
+st_akm_sb8_wood_pistolgrip_name	AKM pistol grip, plywood
 st_akmn_description	Jurišna puška Kalašnjikov prilagođena municiji 7,62x39. Snaga i pouzdanost čine je korisnom i danas. Podržava pojedinačnu i automatsku paljbu.
 st_akmn_name	AKM
 st_akmn_premium_2_description	Jurišna puška Kalašnjikov kalibra 7,62x39. Snaga i pouzdanost čine je korisnom i danas. Podržava pojedinačnu i automatsku paljbu.
 st_akmn_premium_2_name	AKM "Avenger"
 st_akmn_premium_description	Jurišna puška Kalašnjikov kalibra 7,62x39. Snaga i pouzdanost čine je korisnom i danas. Podržava pojedinačnu i automatsku paljbu.
 st_akmn_premium_name	AKM '65
+st_akms_fabdefence_adapter_buttstock_name	AKMS FAB-Defense bracket
+st_aks74u_zenit_b11_forend_name	Zenit B-11 forend
 st_all_factions	Svi trgovci
 st_all_quests	Prikaži sve zadatke
 st_already_as_reserve_in_team	Igrač je već u rezervi.
@@ -272,6 +281,7 @@ st_antitoxin_name	Protivotrov
 st_apply_changes_msg	Želite li da primenite podešavanja?
 st_aps_description	Opis još nije dostupan.
 st_aps_name	APS
+st_armacon_charging_handle_name	Armacon AKM charging handle
 st_army_026_mask_desc	Vojna potkapa sa jednim širokim prorezom za oči, iz otkazanog projekta S.T.A.L.K.E.R. 2.
 st_army_026_mask_name	Vojna potkapa
 st_artcontainer_time_corr_perc_name	Vreme sakupljanja
@@ -2595,6 +2605,7 @@ st_empty_ammo_message	Nema dovoljno municije!
 st_empty_clan_string	Unesite ime klana
 st_empty_name_string	Unesite ime
 st_enable_seeding_in_lobby_option	Omogući deljenje datoteka
+st_enfieldl85a2_tactical_forend_name	L85A2 tactical forend
 st_eng_active_time_desc	Produžava vreme rada aktiviranih uređaja.
 st_eng_active_time_name	Trajanje
 st_eng_electronic_desc	Omogućava upotrebu najnovijih elektronskih uređaja i prototipova.
@@ -2644,6 +2655,7 @@ st_exp_reward_match	Stečeno iskustvo
 st_exp_reward_premium	Premijum bonus
 st_experience	Iskustvo
 st_experience_modifier	Dobijeno iskustvo
+st_fabdefence_ak47quadrail_forend_name	AK-47 FAB-Defense tactical forend
 st_fabdefence_miki_foregrip_desc	Trzaj -3%. Vreme nišanjenja +1%.
 st_fabdefence_miki_foregrip_name	Prednja drška FAB-Defense MIKI
 st_fabdefence_ptk_foregrip_desc	Trzaj -3.5%. Vreme nišanjenja +1.2%.
@@ -2766,6 +2778,7 @@ st_gandp_ris_foregrip_name	Prednja drška G&P RIS
 st_general_volume_option	Glavna jačina zvuka
 st_generic_money_name	Rublje
 st_geometry_quality_option	Kvalitet geometrije
+st_glock17_9x19_33_round_mag_name	9x19 magazine, 33 rnd.
 st_glock_17_description	Austrijski pištolj sa polimernim ramom, municija: 9x19. Ovaj je prerađen za automatsku paljbu.
 st_glock_17_name	Glock 17
 st_go_to_knowledge_base_message	Baza znanja će se otvoriti u novom prozoru pregledača.
@@ -2791,6 +2804,8 @@ st_hk_mp7_silencer_description	Nemačko oružje za ličnu odbranu kalibra 4,6x30
 st_hk_mp7_silencer_name	H&K MP7A1
 st_hk_mp7_silencer_special_description	Nemačko oružje za ličnu odbranu MP7A1 kalibra 4,6x30 sa prigušivačem i probojnom municijom. Koriste ga Bundesver i policijske specijalne jedinice. Pojedinačna i automatska paljba.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
+st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 magazine, 30 rd.
+st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 magazine, 40 rd.
 st_hold_artifact_action	Drži artefakt
 st_hour_short	č.
 st_hud_tutorial_frame_0_text_1	Upravljanje kamerom
@@ -2924,8 +2939,11 @@ st_knw_protecting_desc	U anomaliji dobijate dodatnu zaštitu od metaka i eksploz
 st_knw_protecting_name	Štit anomalije
 st_knw_synergy_desc	Snaga artefakata raste sa njihovim brojem.
 st_knw_synergy_name	Sinergija
+st_krebs_vepr_forend_name	Krebs tactical forend
 st_kriss_vector_description	Američki automat kalibra .45 ACP, uveden tokom 2000-ih. Sistem trzaja usmerava zatvarač nadole i smanjuje podizanje cevi. Ima nišan Walther Competition II. Podržava pojedinačnu, rafalnu i automatsku paljbu.
 st_kriss_vector_name	KRISS Vector
+st_ks_23_frame_buttstock_name	KS-23M frame stock
+st_ks_23_original_buttstock_name	KS-23M stock
 st_l85a2_description	Britanska jurišna puška bulpap konstrukcije, municija: 5,56x45. Standardna puška britanske vojske.
 st_l85a2_name	L85A2
 st_label_invites	Pozivi
@@ -2937,6 +2955,7 @@ st_label_support	Sistemske poruke
 st_label_teamA	Saveznici
 st_label_teamB	Protivnici
 st_label_time_average	Vreme čekanja:
+st_lct_pk151_forend_name	PK-151 forend
 st_leave_button	Napusti
 st_leave_clan_message	Želite li zaista da napustite klan?
 st_leave_clan_money_message	Želite li zaista da napustite klan? Srebro uplaćeno za registraciju biće izgubljeno.
@@ -2986,10 +3005,14 @@ st_login_menu_status_user_not_confirmed	Nalog nije potvrđen. Potvrdite ga putem
 st_login_str	E-pošta
 st_lost_modifier	Izgubljeni modifikator
 st_loyalty_bonus_rep	Bonus za odanost
+st_m4_556x45_30_round_mag_name	5.56x45 M4A1 magazine, 30 rd., metal
 st_m4a1_description	Američki karabin kalibra 5,56x45, kraća i lakša verzija M16 usvojena devedesetih. M4A1 omogućava automatsku paljbu i koriste ga specijalne jedinice. Pojedinačna i automatska paljba.
 st_m4a1_name	M4A1
+st_m4a1_tactical_forend_name	M4A1 tactical forend
 st_magnum_description	Revolver kalibra .357 Magnum, uveden 1955. Mnogi ga smatraju jednim od najboljih u klasi. Odlikuju ga gladak okidač i velika preciznost.
 st_magnum_name	Colt Python
+st_magpul_556x45_20_round_mag_name	5.56x45 Magpul magazine, 20 rd.
+st_magpul_556x45_40_round_mag_name	5.56x45 Magpul magazine, 40 rd.
 st_magpul_afg1_foregrip_desc	Trzaj -3.5%. Vreme nišanjenja +1.2%.
 st_magpul_afg1_foregrip_name	Prednja drška AFG-1
 st_maintenance	U toku je održavanje servera. Program će se zatvoriti.
@@ -3019,6 +3042,8 @@ st_match_settings_checkbox_training_match	Trening meč
 st_match_settings_checkbox_training_match_hint	Soba za trening
 st_match_settings_clan_match	Klanski meč
 st_match_time_is_up	Vreme meča je isteklo!
+st_mauser_m712_20round_mag_name	7.63x25 magazine, 20 rnd.
+st_mauser_m712_buttstock_name	Mauser M.712 stock-holster
 st_mauser_m712_foregrip_desc	Trzaj -3.5%. Vreme nišanjenja +1.2%.
 st_mauser_m712_foregrip_name	Drška Mauser M.712
 st_max_carried_weight_description	Nosivost:
@@ -3091,6 +3116,8 @@ st_modified	Izmenjeno
 st_modifier_reroll_description	Na predmetu možete menjati samo jedan modifikator, ali neograničen broj puta. Pri promeni birate jedan od tri nasumična modifikatora.
 st_modifier_reroll_timer_description	Plaćanje srebrom omogućava jedan pokušaj na svakih 6 sati.
 st_module_is_installed_on	Modul je postavljen na
+st_molot_12x76_4_round_mag_name	magazine 12x76, 5 rd.
+st_molot_12x76_8_round_mag_name	magazine 12x76, 8 rd.
 st_money	Novac
 st_money_modifier	Dobijeno srebro
 st_money_reward_match	Nagrada za meč
@@ -3120,6 +3147,7 @@ st_mp443_description	Ruski vojni pištolj, municija: 9x19. Uveden 2003. godine k
 st_mp443_name	MP-443 Grach
 st_mp5a1_description	Nemački automat, municija: 9x19. Klasik policije i specijalnih jedinica, sa zatvaračem na valjke.
 st_mp5a1_name	H&K MP5
+st_mp5a1_tactical_forend_name	H&K MP5 tactical forend
 st_msbs_carbine_description	Poljski modularni karabin kalibra 5,56x45. Razvili su ga Vojnotehnički univerzitet u Varšavi i fabrika oružja u Radomu tokom 2010-ih. Vojska ga je usvojila kao Grot. Ima EOTech 552. Pojedinačna, rafalna i automatska paljba.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Ljuljanje nišana
@@ -3315,6 +3343,7 @@ st_options_video	Grafika
 st_options_voice	Glas:
 st_options_volume	Jačina zvuka:
 st_other	Ostalo
+st_ots144a_tactical_handguard_name	OTs-14 tactical forend
 st_ots14_description	Ruska bulpap jurišna puška kalibra 9x39, koju je CKIB SOO 1990-ih napravio na osnovi AKS-74U za specijalne jedinice. Pojedinačna i automatska paljba.
 st_ots14_name	OC-14 "Groza"
 st_oust_commander	Promeni komandanta
@@ -3322,6 +3351,7 @@ st_overweight_penalty_description	Uticaj težine na brzinu kretanja:
 st_overweight_penalty_name	Nosač
 st_oxygen_tank_description	Boca sa kiseonikom ručno izrađena u logoru Sakupljača. Gas za disanje čuva se pod pritiskom, bez utečnjavanja.
 st_oxygen_tank_name	Boca sa kiseonikom
+st_p90_acm_forend_name	ACM FN P90 tactical forend
 st_pain_healt_correction_perc_name	Prag bola
 st_paperdoll_btn_ammo	Municija
 st_paperdoll_btn_fix	Popravi
@@ -3384,6 +3414,7 @@ st_points_earned	Vaš nivo
 st_post_process_options	Kvalitet naknadne obrade
 st_pp2000_description	Opis još nije dostupan.
 st_pp2000_name	PP-2000
+st_ppsh_762x25_71_round_mag_name	PPSH 7.62x25 drum magazine, 71 rd.
 st_ppsh_description	Automat Špagin, legendarno oružje pobede. U nekim zemljama korišćen je do kraja osamdesetih. Opremljen je kutijastim okvirom.
 st_ppsh_name	PPSH-41
 st_premium	Premijum
@@ -3478,6 +3509,8 @@ st_rdgm_descr	Ručna dimna granata. Postavlja gustu zavesu koja skriva kretanje.
 st_rdgm_name	Dimna granata RDG-M
 st_reach_level	je dostigao <green>nivo</green>
 st_ready	Spreman
+st_redheat_ak_forend_name	AK Redheat tactical forend
+st_redheat_aks74u_custom_forend_name	AKS-74U RedHeat tactical forend
 st_refill_ammo_btn	Primeni
 st_refill_ammo_label	Municija
 st_regen_booster_description	Stari vojni obroci, korišćeni u zemljama ZND-a pre krize. Ubrzavaju metabolizam i još uvek su ukusni.
@@ -3663,6 +3696,8 @@ st_right_strafe_action	Kreći se udesno
 st_round_restart_in	Runda počinje ponovo za
 st_rpd_description	Opis još nije dostupan.
 st_rpd_name	RPD
+st_rpk_74m_545x39_45_round_mag_name	5.45x39 magazine, 45 rd., plastic
+st_rpk_762x39_40_round_bakelite_mag_name	7.62x39 RPK magazine, 40 rd., bakelite
 st_rpk_description	Opis još nije dostupan.
 st_rpk_name	RPK-74M
 st_saiga_12_description	Ruska poluautomatska sačmarica kalibra 12, razvijena devedesetih u Ižmašu na sistemu Kalašnjikova za lov i obezbeđenje. Verzija K ima kratku cev i preklopni kundak. Napaja se iz kutijastog okvira. Samo pojedinačna paljba.
@@ -3822,6 +3857,8 @@ st_shop_scope_pso_1_old_description	Nišan sa uvećanjem x4.
 st_shop_scope_pso_1_old_name	Optički nišan PSO-1 O, x4
 st_shop_scope_pu_3_5x_description	Nišan sa uvećanjem x3,5.
 st_shop_scope_pu_3_5x_name	Optički nišan PU, x3,5
+st_shop_scope_stk2_ak74_description	Nišan sa uvećanjem x6
+st_shop_scope_stk2_ak74_name	Leupold V2 x6
 st_shop_showcase	Glavno
 st_short_clan_string	Ime je prekratko.
 st_show_ammo	Prikaži municiju
@@ -3843,6 +3880,7 @@ st_sks_premium_2_description	Poluautomatski karabin Simonov kalibra 7,62x39, usv
 st_sks_premium_2_name	SKS "Arrow Head"
 st_sks_premium_description	Poluautomatski karabin Simonov kalibra 7,62x39, usvojen u sovjetskoj vojsci 1949. Kasnije su ga zamenile automatske puške. Ima nepokretni magacin.
 st_sks_premium_name	SKS-MF
+st_sks_tactical_forend_name	SKS tactical forend
 st_slide1_button_accept_label	Dalje
 st_slide1_text	Zdravo, preživeli. Imao si sreće da preživiš kraj sveta. Posle nedelja lutanja konačno si stigao do mesta koja Šuma još nije progutala.
 st_slide1_text_enter_name	Koje ime biraš u novom svetu?
@@ -3901,9 +3939,15 @@ st_sr3m_bundle_name	Paket SR-3M Vihr
 st_sr3m_description	Opis još nije dostupan.
 st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Kretanje tokom nišanjenja
+st_srp_ak74_legs	Dvonožac
+st_srp_ak74_legs_desc	AK-74 · Dvonožac
+st_srp_ak74_stock	Drugi kundak
+st_srp_ak74_stock_desc	AK-74 · Drugi kundak
 st_srp_ammo069_23mm_r_desc	Metak kalibra 23 mm sa sitnom sačmom, za KS-23M. Nanosi veliku štetu neoklopljenim metama.
 st_srp_ammo069_23mm_r_name	23x75R, sačma
 st_srp_ammo_buckshot	Sačma
+st_srp_ammo_fnc_desc	Samo za FN FNC. Podiže nivo opreme kompleta na 3.
+st_srp_ammo_fnc_name	5.56x45 FNC III
 st_srp_ammo_scar_ap_desc	Pancirni meci 7,62x51 za FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Kugla
@@ -3926,10 +3970,14 @@ st_srp_artefact_501_description	Vreme sakupljanja artefakta:
 st_srp_artefact_501_name	Brze ruke
 st_srp_artefact_502_description	Izolacija od anomalija:
 st_srp_artefact_502_name	Otpornost
+st_srp_artefact_503_description	Čuješ rađanje artefakta do 75 m daleko.
+st_srp_artefact_503_name	Osećaj za prirodu
 st_srp_artefact_512_description	Trajanje aktivnog efekta artefakata:
 st_srp_artefact_512_name	Poznavanje artefakata
 st_srp_artefact_513_description	Pasivni artefakti vide se kao sjaj na nogama igrača, uključujući tvoje.
 st_srp_artefact_513_name	Artefaktni vid
+st_srp_artefact_514_description	Artefakti koji čekaju u anomalijama bljesnu za tebe svakih 12 s.
+st_srp_artefact_514_name	Darovi prirode
 st_srp_artefact_521_description	Meč počinje sa nasumičnim artefaktom u kontejneru; jedna vrsta za sve u meču.
 st_srp_artefact_521_name	Čuvar artefakata
 st_srp_artefact_522_description	Jedan džep postaje kontejner za artefakt.
@@ -3951,6 +3999,7 @@ st_srp_artefact_541_name	Rezonanca
 st_srp_artefact_542_description	Aktivirani artefakti deluju i na žive saigrače u krugu od 6 m. "Oni sijaju, ti blistaš"
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 poena
+st_srp_artefact_power	Snaga artefakta
 st_srp_artefact_restore	Obnova snage artefakta
 st_srp_artefact_wear	Trošenje artefakta po aktivaciji
 st_srp_attach_unfit	Ne ide uz nastavak cevi ili rukohvat oružja.
@@ -3979,6 +4028,7 @@ st_srp_bonus_tip_ammo_bags	Rezervna municija koju nosiš
 st_srp_bonus_tip_anomaly_damage	Šteta koju trpiš od anomalija
 st_srp_bonus_tip_armor	Zaštita od metaka i udaraca
 st_srp_bonus_tip_artifact_container	Koliko artefakata možeš da nosiš
+st_srp_bonus_tip_artifact_power	Povećava preostalu snagu artefakta i preko 100%
 st_srp_bonus_tip_artifact_recharge	Čekanje dok artefakt opet ne proradi
 st_srp_bonus_tip_artifact_restore	Snaga artefakta koja se sama vraća
 st_srp_bonus_tip_artifact_wear	Snaga artefakta koju troši svaka upotreba
@@ -4295,6 +4345,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis još nije dostupan.
 st_srp_equipment069_snow_20_torso_7_name	Pancir Sneg-20
 st_srp_face	Lice
 st_srp_face_card	Lice %1$s
+st_srp_faction_wars_description	Donesi baterije do uređaja svog tima. Svaki tim dobija opremu jedne frakcije. Prepoznaj saigrače po uniformama. Nema oznaka saigrača.
 st_srp_form_edge_helmet_5_closed	Spusti vizir
 st_srp_form_edge_helmet_5_closed_back	Podigni vizir
 st_srp_form_rpd_bipod	Postavi dvonožac
@@ -4315,9 +4366,15 @@ st_srp_hold_time_option	Vreme držanja tastera, s
 st_srp_hud_add_friend	Dodaj u prijatelje
 st_srp_hud_artefact_hunt_carrying	Nosite artefakt
 st_srp_hud_artefact_hunt_sudden_death	Iznenadna smrt
+st_srp_hud_black_market_faction	Crno tržište
 st_srp_hud_blackout_intro	Zamračenje: donesi baterije do uređaja svog tima. Interfejs i oznake pogodaka su skriveni radi uživljavanja. Drži Tab: municija, zdravlje, čet; posle smrti — izbor opreme.
 st_srp_hud_blackout_start	Zamračenje\nDonesi baterije do uređaja svog tima.\nInterfejs i oznake pogodaka su skriveni. Drži Tab da vidiš municiju i zdravlje.
+st_srp_hud_border_faction	Naseljenici sa oboda
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
+st_srp_hud_faction_wars_attack	Napad
+st_srp_hud_faction_wars_side	Tvoja frakcija
+st_srp_hud_faction_wars_start	Ratovi frakcija\nDonesi baterije do uređaja svog tima.\nPrepoznaj saigrače po uniformama. Nema oznaka saigrača.
+st_srp_hud_faction_wars_support	Podrška
 st_srp_hud_freeze_draw	Nerešeno
 st_srp_hud_freeze_frozen	Zamrznut (%1$s)
 st_srp_hud_freeze_help	Zamrzni sve protivnike da dobiješ rundu. Stoj pored zamrznutog saigrača da ga odmrzneš.
@@ -4356,6 +4413,8 @@ st_srp_hud_perf_limit_vsync	Ograničava: vertikalna sinhronizacija
 st_srp_hud_perf_memory	Video memorija: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Najgore u %3$s s: %1$s FPS, frejm %2$s ms
+st_srp_hud_renaissance_faction	Vojska preporoda
+st_srp_hud_scavengers_faction	Sakupljači
 st_srp_hud_unmute	Uključi čet
 st_srp_hud_unmuted	Čet uključen
 st_srp_hud_voice_mute	Utišaj glas
@@ -4374,15 +4433,15 @@ st_srp_inv_pocket_units_whole	Sva
 st_srp_inv_stamina_damage	Šteta izdržljivosti
 st_srp_inv_throw_speed	Brzina bacanja
 st_srp_inventory_search	Pretraga
-st_srp_inventory_search_examples	+džep, +mesta, +torbice, +10
+st_srp_inventory_search_examples	+džep, +mesta, +torbice, +2
 st_srp_inventory_search_tip_bonus	predmeti sa bonusom za torbice i za džepove
 st_srp_inventory_search_tip_bonus_example	+torbice +džep
 st_srp_inventory_search_tip_faction	predmeti Vojske ili Crnog tržišta
 st_srp_inventory_search_tip_faction_example	+vojska +crno
 st_srp_inventory_search_tip_kind	šlemovi ili čizme
 st_srp_inventory_search_tip_kind_example	+šlem +čizme
-st_srp_inventory_search_tip_level	predmeti nivoa 10 ili 11
-st_srp_inventory_search_tip_level_example	+10 +11
+st_srp_inventory_search_tip_level	predmeti nivoa 2 ili 3
+st_srp_inventory_search_tip_level_example	+2 +3
 st_srp_inventory_sell_duplicates	Prodaj duplikate
 st_srp_inventory_sell_duplicates_ask	Predmeta za prodaju: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Nikad ne prodaje predmete sa kamuflažom, oznakom ili dodacima.
@@ -4427,6 +4486,8 @@ st_srp_lobby_title	Lobi
 st_srp_login_account_hint	Nalog se pravi pri prvoj prijavi
 st_srp_login_ban_ends	Ističe u %1$s (za %2$s).
 st_srp_login_ban_forever	Zabrana je trajna.
+st_srp_long_barrel	Duga cev
+st_srp_long_barrel_desc	AK-74 · Duga cev
 st_srp_map_names_option	Imena na mapi
 st_srp_matches_another_joining	Drugi igrač se pridružuje
 st_srp_matches_balanced	Meč je već uravnotežen
@@ -4505,6 +4566,8 @@ st_srp_mode_catch_the_battery	FFA: Uhvati artefakt
 st_srp_mode_chargers	Zaštitni uređaj: punjači
 st_srp_mode_cowboy	FFA: Salun
 st_srp_mode_cowboy_winchester	FFA: Salun (Winchester)
+st_srp_mode_faction_wars	Zaštitni uređaj: Ratovi frakcija
+st_srp_mode_faction_wars_short	Ratovi frakcija
 st_srp_mode_free_for_all	Svako protiv svakoga
 st_srp_mode_freeze_tag	Zamrzavanje
 st_srp_mode_pistols	FFA: Pištolji
@@ -4522,11 +4585,68 @@ st_srp_mouse_lock_option	Zaključaj vertikalnu osetljivost
 st_srp_mouse_vertical_option	Vertikalna osetljivost
 st_srp_muzzle_slot	Nastavak cevi
 st_srp_no_muzzle_flash	Bez bljeska
+st_srp_not_with	Ne ide zajedno sa: %1$s
+st_srp_occlusion	Skrivanje zaklonjenog
+st_srp_occlusion_accurate	Tačno
+st_srp_occlusion_fast	Brzo
+st_srp_occlusion_hint	Ne iscrtava ono što zidovi zaklanjaju.\n+ Brzo: malo veći FPS u kretanju\n- Brzo: ono iza ugla može da se pojavi nekoliko kadrova kasnije
 st_srp_offline_badge	OFLAJN
 st_srp_offline_note	Dostupni su samo mečevi protiv botova i privatne sobe.
 st_srp_optics	Optika
 st_srp_options_hud	HUD:
+st_srp_paired_hint	Prvo punjenje je brzo. Zamena oba okvira traje duže.
+st_srp_paired_mag	Dvostruki okvir
+st_srp_paired_mag_desc	AK-74 · Prvo punjenje je brzo. Zamena oba okvira traje duže.
+st_srp_paired_new_empty	Novi par · prazno
+st_srp_paired_new_tactical	Novi par · takt.
+st_srp_paired_swap_empty	Zamena · prazno
+st_srp_paired_swap_tactical	Zamena · takt.
+st_srp_part_ak74n_545x39_30_round_backelite_mag_desc	Okvir, 30 metaka
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Okvir, 30 metaka
+st_srp_part_ak_545x39_plastic_30_round_mag_desc	Okvir, 30 metaka
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Obloga cevi
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Pištoljski rukohvat
+st_srp_part_akm_bakelite_pistolgrip_desc	Pištoljski rukohvat
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Pištoljski rukohvat
+st_srp_part_akms_fabdefence_adapter_buttstock_desc	Kundak
+st_srp_part_aks74u_zenit_b11_forend_desc	Obloga cevi
+st_srp_part_armacon_charging_handle_desc	Ručica zatvarača
+st_srp_part_enfieldl85a2_tactical_forend_desc	Obloga cevi
+st_srp_part_fabdefence_ak47quadrail_forend_desc	Obloga cevi
+st_srp_part_forend	Obloga cevi
+st_srp_part_glock17_9x19_33_round_mag_desc	Okvir, 33 metaka
+st_srp_part_handle	Ručica zatvarača
+st_srp_part_hkmp7_30_round_mag_desc	Okvir, 30 metaka
+st_srp_part_hkmp7_40_round_mag_desc	Okvir, 40 metaka
+st_srp_part_krebs_vepr_forend_desc	Obloga cevi
+st_srp_part_ks_23_frame_buttstock_desc	Kundak
+st_srp_part_ks_23_original_buttstock_desc	Kundak
+st_srp_part_lct_pk151_forend_desc	Obloga cevi
+st_srp_part_m4_556x45_30_round_mag_desc	Okvir, 30 metaka
+st_srp_part_m4a1_tactical_forend_desc	Obloga cevi
+st_srp_part_magazine	Okvir
+st_srp_part_magpul_556x45_20_round_mag_desc	Okvir, 20 metaka
+st_srp_part_magpul_556x45_40_round_mag_desc	Okvir, 40 metaka
+st_srp_part_mauser_m712_20round_mag_desc	Okvir, 20 metaka
+st_srp_part_mauser_m712_buttstock_desc	Kundak
+st_srp_part_molot_12x76_4_round_mag_desc	Okvir, 4 metaka
+st_srp_part_molot_12x76_8_round_mag_desc	Okvir, 8 metaka
+st_srp_part_mp5a1_tactical_forend_desc	Obloga cevi
+st_srp_part_ots144a_tactical_handguard_desc	Obloga cevi
+st_srp_part_p90_acm_forend_desc	Obloga cevi
+st_srp_part_pistol_grip	Pištoljski rukohvat
+st_srp_part_ppsh_762x25_71_round_mag_desc	Okvir, 71 metaka
+st_srp_part_redheat_ak_forend_desc	Obloga cevi
+st_srp_part_redheat_aks74u_custom_forend_desc	Obloga cevi
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Okvir, 45 metaka
+st_srp_part_rpk_762x39_40_round_bakelite_mag_desc	Okvir, 40 metaka
+st_srp_part_sks_tactical_forend_desc	Obloga cevi
+st_srp_part_stock	Kundak
+st_srp_part_valmet_rk62_long_tactical_forend_desc	Obloga cevi
+st_srp_part_winchester_1894_shell_holder_desc	Kundak
+st_srp_part_winchester_1894_speedcharger_desc	Ručica zatvarača
 st_srp_particles_quality_hint	Osvetljenje dima i varnica.\n+ Na višim nivoima više izvora svetlosti osvetljava dim.\n- Gust dim više opterećuje grafičku karticu.
+st_srp_parts_locked	Ne tokom traženja meča ni u meču
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Prikazuje u meču broj slika i šta ga ograničava.\n+ Pokazuje koju opciju da smanjiš\n- Zauzima malo mesta na ekranu
 st_srp_perf_readout_option	Prikaz performansi
@@ -4610,6 +4730,41 @@ st_srp_replay_title	Gledaj snimak
 st_srp_replay_waiting	Čekanje: %1$s s.
 st_srp_reroll_description	Možeš promeniti bilo koji modifikator predmeta neograničen broj puta. Zatim biraš jedan od tri nasumična modifikatora.
 st_srp_resolution_hint	Koliko piksela igra crta.\n+ Veća: oštrija slika\n- Veća: manje slika u sekundi
+st_srp_reticle_brighter_action	Pojačaj osvetljenost končanice
+st_srp_reticle_brightness	Svetlina
+st_srp_reticle_colour	Boja
+st_srp_reticle_colour_action	Promeni boju končanice
+st_srp_reticle_colour_blue	Plava
+st_srp_reticle_colour_cyan	Tirkizna
+st_srp_reticle_colour_green	Zelena
+st_srp_reticle_colour_magenta	Purpurna
+st_srp_reticle_colour_orange	Narandžasta
+st_srp_reticle_colour_red	Crvena
+st_srp_reticle_colour_white	Bela
+st_srp_reticle_colour_yellow	Žuta
+st_srp_reticle_dimmer_action	Smanji osvetljenost končanice
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Sledeća končanica
+st_srp_reticle_pattern	Vrsta
+st_srp_reticle_pattern_cobra_cross	Kobra krst
+st_srp_reticle_pattern_cobra_tick	Ševron
+st_srp_reticle_pattern_cobra_tick_dot	Ševron sa tačkom
+st_srp_reticle_pattern_dot	Tačka
+st_srp_reticle_pattern_dppro_triangle	Trougao
+st_srp_reticle_pattern_eotech_ring	Prsten
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Meta
+st_srp_reticle_pattern_ncstar_cross	Krst
+st_srp_reticle_pattern_ncstar_starburst	Zvezda
+st_srp_reticle_preview_hint	Prevucite za rotaciju   ·   Točkić za zumiranje
+st_srp_reticle_previous_action	Prethodna končanica
+st_srp_reticle_size	Veličina
+st_srp_reticle_size_action	Promeni veličinu končanice
+st_srp_reticle_switch	Promeni nišan tokom nišanjenja ({SCOPE_NEXT})
+st_srp_reticle_title	Promena končanice:
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji
@@ -4712,6 +4867,8 @@ st_srp_rooms_voting	Glasanje
 st_srp_rooms_waiting	Čekanje igrača
 st_srp_rooms_waiting_owner	Čekanje da kreator pokrene meč.
 st_srp_rooms_waiting_short	Čekanje
+st_srp_rpd_legs	Dvonožac
+st_srp_rpd_legs_desc	RPD · Dvonožac
 st_srp_scope_next_action	Promeni nišan
 st_srp_scope_screen_hint	Prevucite nišan, nastavak cevi ili rukohvat iz inventara na njegovo mesto.
 st_srp_scope_slot	Optika
@@ -4779,6 +4936,7 @@ st_srp_speed_label	Brzina
 st_srp_speed_title	Brzina kretanja: %1$s
 st_srp_stamina_hit_loss	Gubitak izdržljivosti od pogodaka
 st_srp_static_minimap_option	Statična mini-mapa
+st_srp_stays_with	Ostaje dok je postavljeno: %1$s
 st_srp_tank_autostart_option	Uključi bocu kiseonika pri pojavljivanju
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Brzina podizanja baterije i dopune kod sanduka s municijom:
@@ -4793,9 +4951,9 @@ st_srp_technical_411_description	Brzina razoružavanja zamki:
 st_srp_technical_411_name	Saper
 st_srp_technical_412_description	Čuješ osigurač kada neprijatelj u blizini počne da baca granatu.
 st_srp_technical_412_name	Oštar sluh
-st_srp_technical_413_description	Sa bocom s kiseonikom u kompletu:
+st_srp_technical_413_description	Sa bocom s kiseonikom (najviše +1 za boce nivoa 1)
 st_srp_technical_413_name	Džep kod boce
-st_srp_technical_414_description	Sa bocom s kiseonikom u kompletu:
+st_srp_technical_414_description	Sa bocom s kiseonikom (najviše +1 za boce nivoa 1)
 st_srp_technical_414_name	Duboki džepovi
 st_srp_technical_422_description	Podigni aktiviranu granatu u blizini tasterom za korišćenje i baci je nazad. Upaljač i dalje gori.
 st_srp_technical_422_name	Vrati pošiljaocu
@@ -4907,6 +5065,8 @@ st_srp_weapon_view_red_dot	Kolimator
 st_srp_weapon_view_scope	Optika
 st_srp_weapon_with_kit	Sa kompletom
 st_srp_weapon_with_kit_skills	Sa kompletom i veštinama
+st_srp_weaponstk2_ak74_tactical_desc	Duga cev / Dvostruki okvir. Prvo punjenje je brzo. Zamena oba okvira traje duže.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Obuci ceo komplet
 st_srp_weather_before_rain	pred kišu
 st_srp_weather_day	dan
@@ -5092,6 +5252,7 @@ st_val_description	Opis još nije dostupan.
 st_val_name	AS "Val"
 st_valmet_description	Finska jurišna puška kalibra 7,62x39, zasnovana na Kalašnjikovu. Valmet i Sako su je razvili, a vojska usvojila 1962. Poznata je po preciznosti i pouzdanosti u arktičkim uslovima. Pojedinačna i automatska paljba.
 st_valmet_name	Valmet Rk.62
+st_valmet_rk62_long_tactical_forend_name	Valmet Rk.62 tactical forend
 st_vepr_12_description	Ruska poluautomatska sačmarica kalibra 12, proizvedena u Molotu na ojačanom sanduku RPK-a. Uvedena tokom 2000-ih za sport, lov i obezbeđenje. Samo pojedinačna paljba.
 st_vepr_12_name	Vepr-12
 st_vepr_12_premium_description	Ruska poluautomatska sačmarica kalibra 12 na ojačanom sanduku RPK-a. Molot ju je uveo tokom 2000-ih za sport, lov i obezbeđenje. Samo pojedinačna paljba.
@@ -5144,6 +5305,8 @@ st_weight_booster_description	Proteinski dodatak sa hranljivim materijama potreb
 st_weight_booster_name	Proteinski dodatak - Anomalna snaga
 st_winchester1894_description	Puška koju je američki konstruktor razvio 1894, a proizvodila se do 2006. Jedna od najpoznatijih lovačkih pušaka. Repetira se polugom i ima cevasti magacin.
 st_winchester1894_name	Winchester Model 1894
+st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
+st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
 st_wrong_skill_points_count	Pogrešan broj poena veština
 st_wrong_symbol_clan_string	Tekst sadrži znak koji ne može da se prikaže.
 st_you_have_no_voucher_for_premium	Nemate vaučer za aktiviranje premijum naloga.

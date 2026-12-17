@@ -745,7 +745,7 @@ pub enum Privacy {
 /// srp's block after the options: its magic, then tagged entries
 /// `{u8 tag, u8 len, len bytes}`.
 pub const SRPX_MAGIC: &[u8; 4] = b"SRPX";
-/// The entry of a Blackout map's options ([`maps::GameMode::Blackout`]): one byte, 1.
+/// Blackout's interface policy, 1 for regular Blackout and 2 for Faction Wars.
 pub const SRPX_BLACKOUT: u8 = 2;
 /// The entry of a free-for-all's options ([`maps::GameMode::FreeForAll`]):
 /// the kills that win (`kills_to_win`), a u16, never 0. The client's
@@ -1471,6 +1471,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
                 id.over_a_byte() && wide.replace(id).is_none()
             }
             (SRPX_BLACKOUT, [1]) => block.replace(SrpBlock::Blackout).is_none(),
+            (SRPX_BLACKOUT, [2]) => block.replace(SrpBlock::FactionWars).is_none(),
             (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
             (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
             (SRPX_ARMS_RACE, entry) => super::super::arms_race::Ladder::parse(entry)
@@ -1545,6 +1546,7 @@ fn write_srp_block(
     match block {
         SrpBlock::Plain => {}
         SrpBlock::Blackout => entries.extend([SRPX_BLACKOUT, 1, 1]),
+        SrpBlock::FactionWars => entries.extend([SRPX_BLACKOUT, 1, 2]),
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
         SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
         SrpBlock::ArmsRace(ladder) => {
@@ -1592,6 +1594,7 @@ enum SrpBlock {
     FreezeTag,
     /// [`SRPX_BLACKOUT`].
     Blackout,
+    FactionWars,
     /// [`SRPX_FREE_FOR_ALL`].
     FreeForAll { kills_to_win: u16 },
     /// [`SRPX_CATCH_BATTERY`].
@@ -1609,6 +1612,7 @@ impl SrpBlock {
         }
         Some(match map.mode() {
             maps::GameMode::Blackout => Self::Blackout,
+            maps::GameMode::FactionWars => Self::FactionWars,
             maps::GameMode::FreezeTag => Self::FreezeTag,
             maps::GameMode::FreeForAll => Self::FreeForAll {
                 kills_to_win: u16::try_from(map.map().kills_to_win).unwrap_or(u16::MAX),

@@ -300,6 +300,9 @@ try {
   const bots = answered['bot-runs'];
   const shownMap = bots.maps[0];
   assert.ok(shownMap.fastest.length > 0, 'the preview has runs on the first map');
+  const mapNames = bots.maps.filter(map => map.mode === shownMap.mode).map(map => map.map);
+  assert.equal(new Set(mapNames).size, mapNames.length, 'one board per map across all weathers');
+  assert.equal(await count('.stats-runs-list select option'), mapNames.length, 'one choice per board');
   const listTable = selector => evaluate(`JSON.stringify([...document.querySelectorAll('#stats .stats-table')[1]?.querySelectorAll(${JSON.stringify(selector)}) ?? []].map(e => e.textContent))`).then(JSON.parse);
   const choose = label => evaluate(`[...document.querySelectorAll('.stats-runs-choices button, .stats-runs-list button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
   const holders = JSON.parse(await evaluate(`JSON.stringify([...document.querySelector('#stats .stats-table').querySelectorAll('tbody .stats-under')]
@@ -360,6 +363,11 @@ try {
   }
   await navigate(`/speedruns${await evaluate('location.search')}`);
   await keeps('a reload');
+  const variants = bots.maps.find(map => map.map_id === school(kept.mode)).map_ids;
+  const variant = variants.find(id => id !== school(kept.mode));
+  assert.ok(variant, 'the preview includes another weather for School');
+  await navigate(`/speedruns?lang=en&map=${variant}`);
+  assert.equal(await evaluate(`${selects}[0].value`), String(school(kept.mode)), 'a weather link selects its map');
   await navigate('/stats');
   assert.equal(await count('.stats-runs-choices'), 0, 'nothing of it on the stats');
 
@@ -615,10 +623,15 @@ try {
 
   // A player: nothing moves while it loads; 15 matches, then 8 older.
   await navigate('/stats?player=Sheep&lang=en', 'interactive');
-  assert.equal(await count('.stats-panels dd'), 28, 'the panels are drawn before their data');
+  const playerFields = () => cells('.stats-panels dt');
+  const loadingFields = await playerFields();
+  const panelSizes = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('.stats-panels section')]
+    .map(section => section.querySelectorAll('dd').length))`));
+  assert.deepEqual(panelSizes, [10, 13, 4], 'overall, in matches and last 30 days are drawn before their data');
   assert.equal(await count('.stats-favourites .stats-table tbody tr'), 10, 'five empty rows of each favourite while they load');
   const loading = await top(0);
   await settled();
+  assert.deepEqual(await playerFields(), loadingFields, 'the loaded player keeps the same fields in the same order');
   assert.equal(await top(0), loading, 'the card does not move (the favourites have their own rows only)');
   assert.equal(await text('#stats-title'), 'Sheep');
   assert.equal(await evaluate("[...document.querySelectorAll('.stats-panels dt')].find(e => e.textContent === 'Clan').nextSibling.textContent"), '[SKH]');

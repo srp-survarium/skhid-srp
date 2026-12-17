@@ -6,16 +6,12 @@
 #   <path under the volume's data folder>  <sha256>  <size>  [<name in $SKHID_BOT_DATA>]
 # The fourth column is only for a benched file that is called otherwise there.
 #
-# The maps the lobby offers (lobby-server v026g/pvb.rs MAPS: the day map of
-# all 8 levels in batteries (mode 2) and in team deathmatch (mode 4), the
-# files the benches read), the routes table every bench read (routes-3d.json,
-# the 3D table: play 17, Cut, Crossfire, the K1 spots; on main srp reads a
-# routes table only when SRP_BOT_ROUTES names it (driven.rs): it has no default
-# file and takes format 1 only, routes-3d.json is format 2, so the file is put
-# in the volume now and read once the bots' tiers branch lands (its default file
-# <MAPDATA>/bot-routes.json, formats 1 and 2); the 16 .mapdata files take effect
-# at once), the foliage (#544: mapdata/bot-foliage.json) and the grass
-# (mapdata/bot-grass.json, made by scripts/foliage-volumes/foliage_volumes.py --grass).
+# Each source in crates/session/src/v026g/bot-projects.tsv needs a .mapdata
+# file, grid, sight tree and tactics. Blackout shares Batteries files.
+# The eight original levels share across weathers. Vostok v0.11 has six
+# sources of its own. Its routes, foliage and grass extend the shared tables.
+# Chemical Plant v0.11 shares two day layouts across weathers and extends
+# the foliage and grass tables.
 # Add a file with `release/bot-data add <folder> <path>[=<name>]`, change one
 # with --replace, and commit the list with the change that was benched.
 mapdata/level_01_day_2.mapdata	234a12d646ade0f9b6147444dbd185db0a66634a774dbe087547cabab81d9aad	14058343
@@ -34,9 +30,6 @@ mapdata/level_07_day_2.mapdata	681a24664f8e3d52c5ac961cdd5d7ec251e9879c50bb85021
 mapdata/level_07_day_4.mapdata	7678684facc94fc39e892bd6563c45dccc6208e4ea6a2a5f6f95d5d9c4c2b973	16783864
 mapdata/level_08_day_2.mapdata	abeb1d694346df5fac6a6404dc039098e97421d7dd5d7b80fd39471aa93ba65d	9889126
 mapdata/level_08_day_4.mapdata	c1c710522893b98e3f2f6514135d6550d7c652b3aa5e960de722bad1a4ca94a5	9474859
-mapdata/bot-routes.json	b07a84c1e3945402ecf9c879a35c9010288e6af2f7b438c5e920262aec951c83	740572
-mapdata/bot-foliage.json	ea9845f5bf312b0a384e321e4c0b7c935eb6afcfd263b18bca1696085faba49c	825160
-mapdata/bot-grass.json	e6d9fbd00addfe4540055bf635000b5f8f0d96c1b8337ee712be4e3eee6f927c	1412806
 mapdata/level_01_day_3.mapdata	e589c14bba457af29d00a596e2d869d9fc78a70cfea1b5cdf06ed3811136b179	14071690
 mapdata/level_02_day_3.mapdata	36a9ce616b2ad649dbe44396efc3d19ef54dbf9a707906325f05d240fb1e07ba	13734745
 mapdata/level_03_day_3.mapdata	720a3ae9472687470e25f155e997cc1e2dde130b87d957daed15faf7e67c47fa	14274011
@@ -45,6 +38,9 @@ mapdata/level_05_day_3.mapdata	db8a1e6db149ac0ad171b1c53f79106d719e6ce60d732c607
 mapdata/level_06_day_3.mapdata	7699168a1adbe6560ce7ccc0acb1660e30d5dab33445a245fad086296271ba84	21305603
 mapdata/level_07_day_3.mapdata	930f601a49eaa2425e2dce456b254e039430d65439c2bc81397c13d57b93d4bc	17522953
 mapdata/level_08_day_3.mapdata	2a18987565274c2a6bcd3a2332b92cbc29009ab06f4916d4647b8a6e6c379a31	10120169
+mapdata/bot-routes.json	12aa433909d570a6789afb07c405b236eba5bd30fc84511fe19e88ab8105bc8a	453673	v011w/mapdata/bot-routes.json
+mapdata/bot-foliage.json	3e4be792c8f0a0ea1810d75193de4c2403e1336e2a8658a21ce642843ec95878	826545	chemical-011-3cbb522f014d/mapdata/bot-foliage.json
+mapdata/bot-grass.json	01ae323b346984b823ef19f50bdb9916c5b90fb1484b985ef46ed76ebcd140a6	1885022	chemical-011-3cbb522f014d/mapdata/bot-grass.json
 mapdata/built/grid-0361922bfd14cc3d.bin	18a3ef19c161a8d70891d9dfbc8298a4a0e049c5699e29863e1ea63be185140e	32250639
 mapdata/built/grid-054aee98c1bc7926.bin	b6f017f88a82aacf4763820d76d7f4b47031efda2afdd817e9b42a21dba9e8cb	10766834
 mapdata/built/grid-14aff85873b9a2c7.bin	b6fe1f6a25991ed253f3860398d03ff78b9f349dc15b9c8888f30caf97409b54	24320462
@@ -114,3 +110,51 @@ mapdata/built/tactics-c40d809c65765ea8.bin	c8e58f93ab43bfbbff16505ced991994b1a0d
 mapdata/built/tactics-ce442d9be67f95b0.bin	e52dde7526047280251e4505cb6cbd74a4b5ae770d15877a18c7524f2642158f	6268629
 mapdata/built/tactics-d4a73d79b7cdd483.bin	f9283255e35075b302b89a7cfd89e8eb9489d94ef5796f2a4b3c882dc1f0570c	7185823
 mapdata/built/tactics-e52496c1b796e7a8.bin	5ffc5b0f21271aa5ee58a5946cd67afae81ee13d9b83bbcb313002fcf00801f0	8099430
+mapdata/built/tactics-0140e16ca42b6a4e.bin	bfa29951a2a27cae481967b450898f4254148c58911f24df28551ce81032f516	4863659
+mapdata/built/tactics-018f82d337822f1c.bin	ca70c6a855ecad5da383a0b2228f6334d86a176c2e68f9676a113dcefaf1ac96	8098956
+mapdata/built/tactics-10bbade5cce6fe3e.bin	d2b73b7464113f5433f50783af7b3120adbb933e7def0928e342c03b5b47591a	9807923
+mapdata/built/tactics-12dadde2185a4401.bin	ffcbd90ae497b6076da327ccc54ef6116870ff5017217dc22b9e05c575a5e6f0	8097318
+mapdata/built/tactics-18ba4fa3f994a84b.bin	3c684de949e84563f9859db0a649723d6d75b56860a365b4efd25956bdd5de63	7098166
+mapdata/built/tactics-274c9b47fc906490.bin	9c9e90b5c428156889c4f63d1bdcade5b510d51edab75f3716fe8ed85b7e900d	9733072
+mapdata/built/tactics-31bfa42b64ecfc5e.bin	19311bfdbc89fa21f523ea3e99b910a8c9a5e70004379ed55e44649ea1864249	7185823
+mapdata/built/tactics-35525b0ef9e4d200.bin	344f570365ac496af597b6e4dd45ed855d27f0ff376d93f23db0f45c3a89da76	2095747
+mapdata/built/tactics-48e8f634255c93bb.bin	77584df52f928fe7fe51d5f790845dfdb7fb3be745c895b03acc41ace288cfba	9857473
+mapdata/built/tactics-d11a3a47b155c68d.bin	b82042b467f8629a631ffa2e2f2db50c2f69b6204aa3bde0823ef32e5afd1f3f	9886390
+mapdata/built/tactics-d130eba3614d7892.bin	2f9a3af9dc9c62983edbc5058bc64f84c314f960398f3e30fbc43a939e76eb4c	3196734
+mapdata/built/tactics-d17c401d52d23fe2.bin	1adaa25b42d8251ec10ae90b96c281861708eba109558705fc1b9e4ebf7e185a	3199529
+mapdata/built/tactics-d83f25d57c902fd1.bin	c82b520e588f57946deb7b0f53e4cdd6c0e88fe84696ac32c130fc387a3eb14b	4892463
+mapdata/built/tactics-dfde405e31383430.bin	fb0ceefd6b96e77b9140a07b352385b0765f9cc2c45f9daf5c34c57b241b0754	6225023
+mapdata/built/tactics-e3916f166c48d2fe.bin	92f636183812866c3bdb23b3a7fe76aa47ede55b7486a7a43fbb115df6347db6	2091105
+mapdata/built/tactics-f06e72e112bf1b3f.bin	24ecd533732dc9cf34aa3c5b42188d1096ebb906538926593f025cecad075296	6268629
+mapdata/built/grid-0d9fa63a1e667b55.bin	b2dd7eb61f936f998983b80f3235f3ea170973d103a72ae2318407a4e6f7ea71	33842601
+mapdata/built/grid-330e779271262d1f.bin	6645997a8c57ba2ca33f074124ecf6057abd82689716aa86b7f4f7336d619fd4	33852115
+mapdata/built/grid-34d4d39d7066e2af.bin	32754a42af27ff29e265f745db84cea6f29ed68143da06c54cb46ef37cfe6e75	33844318
+mapdata/built/grid-5a5d6ba06d943c8c.bin	1f74ea21b12b93504c80c06fb42da047a66b84c9390e06432fed45556e18b912	33800982
+mapdata/built/grid-8eaa601dea1e4c72.bin	5c1f472f24547c07be788cd59d3751c481fc87dae62d8013ab81433f16cc7e27	33802699
+mapdata/built/grid-adbc6de919026a99.bin	b4d452383b9dc9ae80f7200d67d16002d4b4ebb13e3561c7db3fa5544edce3bc	33850398
+mapdata/built/sight-06ed5dc7bec39625.bin	5375da0a17ff23b670ec14a899f35680b5287124b3b8bf2eab36cf6844e17212	33065176
+mapdata/built/sight-5660eb4cdd83a4f3.bin	0ee21be08bd1d1ef3f73000047eaa281a1c6e8b6ffc5a3d3c56eb756abc8204b	32986104
+mapdata/built/sight-9b096d230aa835a4.bin	061b0ba62cee38cb1fec1d85c472b4153644847a186e733c62d012f058cb3405	32371736
+mapdata/built/sight-a91971e97988fa5b.bin	f7495ff0b34871f15b41f540d483070af48d123a00980d2446ab148ac9eeba8e	32903128
+mapdata/built/sight-a97d4d9bcd56242a.bin	161e135da30326d9b29e6f49d683879f96ee3441965a18467af2dc1ceb66bca1	32208920
+mapdata/built/sight-e4b0f10d87454220.bin	6483a5157d0886a908b14e030daa56300476a1dfadc69258164ccc0db5bccda9	32823864
+mapdata/built/tactics-260b0bc479ac14c1.bin	c7001799bb8268ab19b3345c93df9c043c183fe6de2d959067246dd97e818bc5	6779450
+mapdata/built/tactics-57eea09e5cb887e5.bin	9e01926a952af4a315221cf00f8bb528e5e33221f2428ac81f1ea2bfb285f5d5	6778433
+mapdata/built/tactics-8dc038102d419e9f.bin	58d549d5bff8c3b80ed9d9cf74570037b0eda5a5e341ec9fe654014f7a7f7795	6788741
+mapdata/built/tactics-beb9dcb9f3cbb08d.bin	5b06fdc124611df6435757679a323b99331d72c2e2422d28c8b0248ce4c5995e	6788387
+mapdata/built/tactics-d5372cdfd76681be.bin	71582d277aaa73b47f21d416ab2767dc97b3eba92d85c0438a881c1658045318	6787574
+mapdata/built/tactics-e4fed50bd4f97beb.bin	e73465b39ceb220cc728b5204fde7a1da1d3325932a9ffac31ee77cba19350e4	6787620
+mapdata/v011w_level_03_day_2.mapdata	fb034ac6abd49acb257b003cbe12a88cbb9455b051eef8b8a6789ed0a87a33d2	12643688
+mapdata/v011w_level_03_day_4.mapdata	29eadd83d3aca9e683aa2e2fd59dc69bd4e599ee209d8a58b833b42230eec6bf	12621408
+mapdata/v011w_level_03_evn_evening_2.mapdata	fe3f911f7811115e1b8c717155c9169094b076b2d4a2876573c8f69903091b65	12673404
+mapdata/v011w_level_03_evn_evening_4.mapdata	42c6fbdfe4fdc5894e29be92d74c31ddc7bea2d5fcc6f7f8b4c8cf13250bbaf5	12651124
+mapdata/v011w_level_03_rain_rain_2.mapdata	ced47e866033e20d2d2341e90725c1c05a8cb72c9d822848bf3797170e39c23d	12491288
+mapdata/v011w_level_03_rain_rain_4.mapdata	ab4a079e345ef834ef052eca95f1b8a2733baf4b742e3483e9de7a585164058c	12469008
+mapdata/built/grid-88941b3434ec3339.bin	86e4e84bf5fab75961b9b4d159f73c3cdde676a9f88cbe54330dcc5c4d83b42e	19140970
+mapdata/built/grid-c9fc1f52ee6c15ba.bin	84560352a287ee631bc76092c2965af3f841ff283ca4f3d16c18db94a243327e	18698737
+mapdata/built/sight-7039333ef2b68ac6.bin	c645189c996eae5382cd82d8eb6a9b6c5da7b03f99f828f7ffdc2dbd45806a38	29614960
+mapdata/built/sight-c962f70af73ad298.bin	d724a8ca29c4fc426bb5b7704dbf06791e52543795d4ead4fa34056d4942f571	29449264
+mapdata/built/tactics-58e363b72305673b.bin	f6267db528d2631550f53d677fb0490b56cc13e7dcb7b762e314b2bd3bea0dfe	4570341
+mapdata/built/tactics-9b2e581bd39053b4.bin	1aa9db4656ad0c40a077a38660d9efc040fcbd2cd6484c0d7a02b3dd96b747f9	4365491
+mapdata/v011e_level_04_day_2.mapdata	6898b653979b9770d16e99a8255600946d5cbce884300dae476aaa085e35e0e6	13348140
+mapdata/v011e_level_04_day_4.mapdata	85d380bd8175891b1b754c28977e344b1bd98f1459b4291557e4f17bfd3ee17d	13325563

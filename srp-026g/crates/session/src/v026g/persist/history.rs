@@ -835,6 +835,23 @@ pub struct WeaponCounts {
 }
 
 impl WeaponCounts {
+    /// Both added up, as the totals add them: the longest kill the longer.
+    pub fn and(self, other: Self) -> Self {
+        Self {
+            kills: self.kills + other.kills,
+            headshots: self.headshots + other.headshots,
+            wall_kills: self.wall_kills + other.wall_kills,
+            ricochet_kills: self.ricochet_kills + other.ricochet_kills,
+            deaths: self.deaths + other.deaths,
+            shots: self.shots + other.shots,
+            hits: self.hits + other.hits,
+            damage: self.damage + other.damage,
+            kill_distance_dm: self.kill_distance_dm + other.kill_distance_dm,
+            longest_kill_dm: self.longest_kill_dm.max(other.longest_kill_dm),
+            held_ms: self.held_ms + other.held_ms,
+        }
+    }
+
     /// The counters in the order of [`WEAPON`].
     fn values(&self) -> [u64; WEAPON_COLUMNS] {
         [
@@ -1750,12 +1767,17 @@ pub(super) fn recount_few_players(
 
 /// The `g26_meta` key that says the history's rows of retired copies were
 /// made their plain items' ([`retired_to_plain`]); its value: the rows
-/// changed.
-pub(super) const RETIRED_MADE_PLAIN: &str = "history_retired_made_plain";
+/// changed. The first pass (`history_retired_made_plain`, revision 91) ran
+/// before the Snow-20 pieces were retired (revision 100): this one makes
+/// theirs plain too.
+pub(super) const RETIRED_MADE_PLAIN: &str = "history_retired_made_plain_2";
+
+/// The `g26_meta` key [`retired_to_plain`] sets once it made every row of a form of a part set
+/// (the AK-74's, the RPD's bipod, the PPSh's Drum, the parts 0.69d0 guns wear) its base's.
+pub(super) const FORMS_MADE_BASE: &str = "history_forms_made_base";
 
 /// A copy no longer in the game and the plain item an owned one is made
-/// (`survarium`'s `Item::retired_for`). A plain item is never a copy: the
-/// dictionary refuses a `srp_like` that names one.
+/// (`survarium`'s `retired_items`). A plain item is never a copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CopyToPlain {
     pub copy: u16,
@@ -1763,15 +1785,21 @@ pub struct CopyToPlain {
 }
 
 impl CopyToPlain {
-    /// Every retired copy of `dictionary`, by its id.
-    pub fn of(dictionary: &Dictionary) -> Vec<Self> {
+    /// Every form of a part set of `dictionary` and its base (`Item::form_of`): the history counts
+    /// a form as its gun, as `rewards` records it.
+    pub fn forms(dictionary: &Dictionary) -> Vec<Self> {
         dictionary
             .items
             .iter()
-            .filter_map(|item| {
-                let retired = item.retired_for?;
-                Some(Self { copy: item.dict_id, plain: retired.plain })
-            })
+            .filter_map(|item| Some(Self { copy: item.dict_id, plain: item.form_of? }))
+            .collect()
+    }
+
+    /// Every copy no longer in the game, by its id.
+    pub fn all() -> Vec<Self> {
+        survarium::v026g::retired_items::COPIES
+            .iter()
+            .map(|retired| Self { copy: retired.copy, plain: retired.plain })
             .collect()
     }
 }
@@ -1810,14 +1838,16 @@ impl PlainRows {
 /// nothing. A new match names no copy: an owned one is its plain item from
 /// the account's load (`items_rules::retired_items_to_plain`). Returns each
 /// copy that had rows, with them.
+/// With [`FORMS_MADE_BASE`] for `mark`, the forms' rows made their bases' the same way.
 pub(super) fn retired_to_plain(
     connection: &mut Connection,
+    mark: &str,
     retired: &[CopyToPlain],
 ) -> Result<Option<Vec<(CopyToPlain, PlainRows)>>, PersistError> {
     let transaction = connection.transaction()?;
     let done: bool = transaction.query_row(
         "SELECT EXISTS (SELECT 1 FROM g26_meta WHERE key = ?1)",
-        [RETIRED_MADE_PLAIN],
+        [mark],
         |row| row.get(0),
     )?;
     if done {
@@ -1905,7 +1935,7 @@ pub(super) fn retired_to_plain(
     let changed: usize = made.iter().map(|(_, rows)| rows.changed()).sum();
     transaction.execute(
         "INSERT INTO g26_meta (key, value) VALUES (?1, ?2)",
-        params![RETIRED_MADE_PLAIN, changed as i64],
+        params![mark, changed as i64],
     )?;
     transaction.commit()?;
     Ok(Some(made))

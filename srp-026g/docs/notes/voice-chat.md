@@ -918,6 +918,72 @@ sounded as 5 m away in the open.
   whether the game's own sounds are occluded at all (if not, the voice is the one sound a wall
   dulls). A line of sight is not sound: an open door a step aside does not let the voice round.
 
+## The worker's waits (2026-12-17; built, not played)
+
+Until then the DLL's worker (a match's, and the lobby test's own) slept 5 ms between passes,
+talking or not: 200 wake-ups a second for the whole match, above the game's threads
+(`THREAD_PRIORITY_HIGHEST`, "Steadier sound"), each a read of the socket and a look at the
+playback's buffers (#3668).
+
+- **What wakes it now.** It waits (`WaitForMultipleObjects`) on three events:
+  - the game's calls it acts on at once (`Status::wake`): push-to-talk, "Use microphone", the
+    volume going to or from 0, a mute, the test's asks, the stop. `sv_hear` (every frame) wakes
+    nothing: how each place is heard is read at the playback's pace;
+  - the socket's datagrams (`WSAEventSelect`, FD_READ; each read re-arms it);
+  - its devices' buffers (WinMM's `CALLBACK_EVENT`, one event for the playback and the
+    microphone).
+
+  Its clock wakes it too: for the next HELLO, an END's repeat, and without an output device its
+  retry and the mix's 20 ms. While a device is open or the test runs, it waits 30 ms at most
+  (`BUSY_MS`) in case a driver never signals (the playback's queue is 80 ms, the capture's 320).
+- **While a speaker waits for its frames** (its jitter buffer filling, at an utterance's start or
+  after an underrun: `Core::waiting`), the worker takes the playback's frames on a 5 ms clock, as
+  before (`WAITING_MS`), and at each datagram, not as each buffer comes back. Taken as each buffer
+  came back, a datagram arriving a few ms after a buffer's return (the one that lets the
+  utterance play) waited for the next buffer, 20 ms later. The 5 ms loop, being a few ms late,
+  had still put it in. Over 20 utterances under Wine the first sound came 105.8 ms after the
+  START, against 102.0 ms with the old DLL. This waiting lasts a few tens of ms an utterance.
+- **What a second costs now.** A second of a match where nobody talks is the playback's 50
+  buffers, plus a HELLO every 2 s and the relay's answer: about 51 passes, where there were 200.
+  A player who talks adds its microphone's 50; one who hears adds the datagrams (25 a talker).
+- **The playback stays fed** with silence while nothing plays, as before. Pausing it (all it held
+  being silence) and restarting it at the next START was built and taken out. Under Wine with
+  PulseAudio the restart made the first sound of each utterance come about 23 ms later. Over five
+  utterances it came 117 to 130 ms after the START, against 93 to 109 ms with the old DLL and 98
+  to 113 ms fed all along. What a restart costs on Windows is not known. The first frame heard
+  after silence must come no later than before; with the pause, the worker would have slept from
+  one HELLO to the next.
+- **Measured under Wine 11.8, never the game.** A scratch rig drove the DLL, with a fake relay on
+  127.0.0.1 that answers each HELLO, sound into a private PulseAudio null sink, and its monitor as
+  the microphone. Old DLL against new:
+  - an idle minute (50 s of it): the worker thread's voluntary context switches 1348 a second,
+    now 157 (each pass is about three of Wine's server calls); its CPU 0.63 s, now 0.13 s. The
+    whole process's switches 2103 a second, now 863: most of what is left is Wine's own audio
+    threads;
+  - each utterance's first sound (20 of them, a 1 s tone): 93 to 113 ms after its START, mean
+    101.8, now 88 to 108, mean 99.6; each whole (1000 ms); at its first samples no step larger
+    than the tone's own (no click);
+  - a START heard (in `sv_talking`): 0.2 to 5.4 ms after it was sent (mean 2.8), now 0.15 to
+    0.45 (mean 0.21);
+  - push-to-talk's START sent 3.0 and 5.0 ms after the key, now 2.2 and 0.9; END 1.3 and 2.2 ms
+    after the release, now 0.2;
+  - capture: 49 AUDIO in 2 s held, before and now;
+  - HELLOs every 1999 to 2005 ms, now 2000 to 2001;
+  - `sv_stop` back in 5 to 11 ms, before and now (the worker's teardown of its devices and the
+    join's 5 ms poll); without the wake it would have taken up to 2 s;
+  - `smoke_voice.exe` passes with both.
+- **Not measured.** Windows. A game: no frame time is claimed, as a pass is microseconds of work
+  and the issue found nothing measurable on a PC with free cores. A microphone that hands its
+  sound over in bursts (the 2026-11-14 case): its buffers now wake the worker as each one comes
+  back.
+- **Tests** (`cargo test -p skhid-voice`, `runtime`):
+  - how long the worker waits;
+  - an idle minute paced as the worker paces it: 3 030 passes, 12 000 before;
+  - a datagram, a key and the stop, each taken in the pass it wakes;
+  - an utterance heard from no later a buffer than in the loop of before, for its second AUDIO at
+    each ms of a buffer's 20 and each phase of the two loops' 5 ms (taken as each buffer comes
+    back instead, the test fails).
+
 ## Bandwidth
 
 - Talking: Opus 16 kbps, 2 frames of 20 ms per datagram (about 80 bytes of audio + 10 header +
@@ -1030,7 +1096,9 @@ As built:
 
   `Press` is the button (with the two sliders, and whether push-to-talk is held), `Stop` the
   options closed or on another tab or a match loading or over, `Talk` push-to-talk starting a
-  transmission, `Pass` a pass of the worker (every 5 ms), `Play` the playback device taking its
+  transmission, `Pass` a pass of the worker (every 5 ms; since 2026-12-17 as its devices'
+  buffers come back, 30 ms apart at most while the test runs: "The worker at rest"), `Play` the
+  playback device taking its
   next 20 ms. A state that goes takes what it holds with it: the capture device is closed, the
   recording freed.
 - **The capture device and push-to-talk.** `Recording` owns the open device and nothing else has

@@ -62,7 +62,7 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
   Spring II, Onyx II and Larkspur II; artefact-skills.md), modifier 40 bit 15: its holder's Coils
   weaken only enemies (`artefact_skills::Weakens`, the carrier's current kit). A teammate is a
   player of the same team (0 or 1, `Player::ally`): in Free for All and Arms Race everyone is an
-  enemy. Icon 0.69d0's anomaly/13 (a figure in lightning beside a blue crystal).
+  enemy. The skill uses the Coil's inventory icon.
 
 ## Active: the disabling
 

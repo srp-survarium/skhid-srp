@@ -166,8 +166,9 @@ impl GameData {
         with_srp_tables(&mut data.files);
         with_pocket_units(&mut data.files);
         with_removed_kinds(&mut data.files);
-        with_pay_rolls(&mut data.files);
-        with_blackout_maps(&mut data.files);
+        with_test_rolls(&mut data.files);
+        with_variant_maps(&mut data.files, BLACKOUT_EDITS);
+        with_variant_maps(&mut data.files, FACTION_WARS_EDITS);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
         with_faces(&mut data.files);
@@ -329,11 +330,34 @@ pub const TEST_SETS: &str = "key\tvalue\n\
     ozk_18kb/pieces[3]\tren_legs_5\n\
     ozk_18kb/pieces[4]\tren_gloves_5\n\
     ozk_18kb/pieces[5]\tren_boots_5\n\
-    ozk_18kb/bonus[0]\t1170\n";
+    ozk_18kb/bonus[0]\t1170\n\
+    survivor/name\tst_scav_torso_4_name\n\
+    survivor/pieces[0]\tscav_torso_4\n\
+    survivor/pieces[1]\tscav_legs_4\n\
+    thug/name\tst_bm_torso_2_name\n\
+    thug/pieces[0]\tbm_torso_2\n\
+    thug/pieces[1]\tbm_legs_2\n\
+    scout/name\tst_ren_torso_3_name\n\
+    scout/pieces[0]\tren_torso_3\n\
+    scout/pieces[1]\tren_legs_3\n\
+    explorer/name\tst_edge_torso_3_name\n\
+    explorer/pieces[0]\tedge_torso_3\n\
+    explorer/pieces[1]\tedge_legs_3\n\
+    chemical/name\tst_scav_torso_2_name\n\
+    chemical/pieces[0]\tscav_torso_2\n\
+    chemical/pieces[1]\tscav_legs_2\n\
+    marodeur/name\tst_bm_torso_5_name\n\
+    marodeur/pieces[0]\tbm_torso_5\n\
+    marodeur/pieces[1]\tbm_legs_5\n\
+    shturm/name\tst_ren_torso_2_name\n\
+    shturm/pieces[0]\tren_torso_2\n\
+    shturm/pieces[1]\tren_legs_2\n\
+    stalker/name\tst_edge_torso_2_name\n\
+    stalker/pieces[0]\tedge_torso_2\n\
+    stalker/pieces[1]\tedge_legs_2\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
-/// into the content patch: their price and srp's keys, `srp_like` and
-/// `srp_start`.
+/// into the content patch: their price.
 const ITEMS_TABLE: &str = include_str!("../../../../scripts/content-edit/items.tsv");
 
 /// The grenades' and the trap's stats; srp reads one of its columns, the
@@ -348,10 +372,8 @@ const SHOP_TABLE: &str = include_str!("../../../../scripts/content-edit/shop.tsv
 /// its own battery configs.
 const BLACKOUT_EDITS: &str = include_str!("../../../../scripts/content-edit/blackout-mode-1.json");
 
-/// `files` with [`BLACKOUT_EDITS`]: for each `maps_dict` entry it appends
-/// whose battery config `files` has, a copy of that config at the entry's
-/// name, with the list's strings replaced and its values added, and the
-/// entry.
+const FACTION_WARS_EDITS: &str = include_str!("../../../../scripts/content-edit/faction-wars-maps-1.json");
+
 /// What a match of the test data checks (`resources_db::checked`): every
 /// project its `client_project` as the data has it, and a `startup.cfg` of
 /// the tests' own; the test archive has no vegetation.
@@ -369,7 +391,9 @@ fn with_checks(data: &mut GameData) {
     data.checked = checked;
 }
 
-fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
+/// Apply each variant to the maps the test archive has, following its
+/// copy sources, string replacements and added keys.
+fn with_variant_maps(files: &mut BTreeMap<String, Vec<u8>>, source: &str) {
     fn text(value: &serde_json::Value) -> String {
         value.as_str().expect("a text").to_owned()
     }
@@ -397,7 +421,7 @@ fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
         }
     }
     let edits: serde_json::Value =
-        serde_json::from_str(BLACKOUT_EDITS).expect("the edit list reads");
+        serde_json::from_str(source).expect("the edit list reads");
     let replaced: Vec<(String, String)> = list(&edits, "replace_string")
         .iter()
         .map(|each| (text(&each["from"]), text(&each["to"])))
@@ -418,8 +442,16 @@ fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
     };
     for entry in list(&edits, "append_entry") {
         let name = text(&entry["value"]["cfg_mode_name"]);
-        let base = name.trim_start_matches("blackout/");
-        let Some(bytes) = files.get(&format!("{}{base}", super::maps::GAME_MODES_DIR)) else {
+        let target = format!("{}{name}", super::maps::GAME_MODES_DIR);
+        let base = list(&edits, "copy")
+            .iter()
+            .find_map(|op| {
+                let from = op["files"].as_str()?;
+                let suffix = from.strip_prefix(op["from"].as_str()?)?;
+                (format!("{}{suffix}", op["to"].as_str()?) == target).then_some(from)
+            })
+            .expect("a copy for each variant");
+        let Some(bytes) = files.get(base) else {
             continue;
         };
         let mut config = ConfigValue::parse(bytes).expect("a battery config");
@@ -436,7 +468,7 @@ fn with_blackout_maps(files: &mut BTreeMap<String, Vec<u8>>) {
             entries.push((key.clone(), ConfigValue::String(value.clone())));
         }
         let config = config.to_bytes().expect("a config");
-        files.insert(format!("{}{name}", super::maps::GAME_MODES_DIR), config);
+        files.insert(target, config);
         let id = entry["value"]["id"].as_i64().expect("an id");
         maps.push(ConfigValue::Named(vec![
             ("cfg_mode_name".into(), ConfigValue::String(name)),
@@ -796,8 +828,51 @@ fn table_rows<'a>(table: &'a str, name: &str) -> (usize, Vec<Vec<&'a str>>) {
     (column, lines.map(|line| line.split('\t').collect()).collect())
 }
 
-/// `files` with the pay bonuses' kinds ([`PAY_KINDS`]) rolling as live.
-fn with_pay_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
+/// The test archive predates the armour bonuses on the starter boots.
+/// Load each granted bonus together with the property its tooltip names.
+fn add_starter_rolls(rows: &mut Vec<ConfigValue>, files: &mut BTreeMap<String, Vec<u8>>) {
+    let grant = super::new_account::NewAccount::parse(&files[super::new_account::PATH])
+        .expect("the starter grant");
+    let edits: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../scripts/content-edit/armour-bonuses-1.json"
+    ))
+    .expect("the armour bonus edits");
+    let path = super::ui_properties::PATH;
+    let mut params = ConfigValue::parse(&files[path]).expect("the static game parameters");
+    let ConfigValue::Named(sections) = &mut params else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(properties))) =
+        sections.iter_mut().find(|(name, _)| name == "ui_properties")
+    else {
+        panic!("{path} has ui_properties")
+    };
+    for edit in edits["append_entry"].as_array().expect("the new bonuses") {
+        let row = &edit["value"];
+        if edit["file"] == super::modifications::MODIFICATIONS_PATH
+            && edit["list"] == "modifications"
+            && grant.modifications.iter().any(|(_, id)| row["id"] == *id)
+        {
+            let config = binary_config_parser::BinaryConfig::parse_json(row);
+            rows.push(ConfigValue::parse(config.as_bytes()).expect("a starter bonus"));
+            for prop in row["ui_desc"]["props_list"].as_array().expect("bonus properties") {
+                let id = prop["prop_id"].as_i64().expect("property id");
+                if properties.iter().any(|entry| entry.i32_at("prop_id").is_ok_and(|n| i64::from(n) == id)) {
+                    continue;
+                }
+                let values = edits["add_entry"].as_array().expect("new properties").iter()
+                    .find(|entry| entry["list"] == "ui_properties" && entry["values"]["prop_id"] == id)
+                    .expect("the bonus's property");
+                let config = binary_config_parser::BinaryConfig::parse_json(&values["values"]);
+                properties.push(ConfigValue::parse(config.as_bytes()).expect("a bonus property"));
+            }
+        }
+    }
+    files.insert(path.to_owned(), params.to_bytes().expect("static game parameters"));
+}
+
+/// The starter grant's armour bonuses and the live pay rolls ([`PAY_KINDS`]).
+fn with_test_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
     let (weight, rows) = table_rows(MODIFICATIONS_TABLE, "drop_weight");
     let weights: BTreeMap<i32, f32> = rows
         .iter()
@@ -813,6 +888,7 @@ fn with_pay_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
     else {
         panic!("{path} has modifications")
     };
+    add_starter_rolls(rows, files);
     for row in rows {
         let ConfigValue::Named(entries) = row else { panic!("a row") };
         let kind = entries
@@ -976,9 +1052,18 @@ fn with_pocket_units(files: &mut BTreeMap<String, Vec<u8>>) {
 
 /// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`], [`TEST_SETS`]) and the
 /// dictionary's entries as [`ITEMS_TABLE`] has them, for the items the
-/// dictionary has.
+/// dictionary has, less those no longer in the game (`retired-items-1.json`).
 fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
+        // The small 0.26g archive predates all three coloured medkits.
+        let stock;
+        let table = if *path == super::lobby::rooms::RULES_PATH {
+            stock = table.replace("military_medkit", "medkit")
+                .replace("science_medkit", "medkit").replace("blackmarket_medkit", "medkit");
+            &stock
+        } else {
+            *table
+        };
         files.insert((*path).to_owned(), key_value_config(table));
     }
     files.insert(super::armour_sets::PATH.to_owned(), key_value_config(TEST_SETS));
@@ -987,8 +1072,7 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
     let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
     let column = |name| head.iter().position(|c| *c == name).expect(name);
-    let (cost, like, start, retired) =
-        (column("base_cost"), column("like"), column("start"), column("retired"));
+    let cost = column("base_cost");
     let rows: BTreeMap<i32, Vec<&str>> = lines
         .map(|line| {
             let cells: Vec<&str> = line.split('\t').collect();
@@ -1000,39 +1084,33 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     let ConfigValue::Named(sections) = &mut dictionary else {
         panic!("the dictionary is a named table")
     };
+    // As the content takes them out (retired-items-1.json, -2.json): their entries and their pairs.
+    let retired = |id: i32| u16::try_from(id).is_ok_and(super::retired_items::is_retired);
+    let names_retired = |pair: &ConfigValue| {
+        ["first_item", "second_item"].iter().any(|key| pair.get(key).and_then(ConfigValue::as_i32).is_some_and(retired))
+    };
+    for (name, section) in sections.iter_mut() {
+        if let (true, ConfigValue::Named(pairs)) = (name == "items_compatibility", section) {
+            pairs.retain(|(_, pair)| !names_retired(pair));
+        }
+    }
     let Some((_, ConfigValue::Indexed(entries))) =
         sections.iter_mut().find(|(name, _)| name == "items_dict")
     else {
         panic!("the dictionary has items_dict")
     };
+    let id = |entry: &ConfigValue| entry.get("dict_id").and_then(ConfigValue::as_i32);
+    entries.retain(|entry| !id(entry).is_some_and(retired));
     let names: Vec<String> = entries
         .iter()
         .filter_map(|entry| entry.get("name").and_then(ConfigValue::as_str).map(str::to_owned))
         .collect();
     for entry in entries {
-        let id = entry.get("dict_id").and_then(ConfigValue::as_i32);
-        let (Some(row), ConfigValue::Named(keys)) = (id.and_then(|id| rows.get(&id)), entry) else {
+        let (Some(row), ConfigValue::Named(keys)) = (id(entry).and_then(|id| rows.get(&id)), entry) else {
             continue;
         };
         for (_, value) in keys.iter_mut().filter(|(key, _)| key == "base_cost") {
             *value = ConfigValue::Integer(row[cost].parse().expect("a price"));
-        }
-        if !row[like].is_empty() {
-            keys.push(("srp_like".into(), ConfigValue::String(row[like].into())));
-        }
-        if !row[start].is_empty() {
-            let ids = row[start].split(' ').map(|id| id.parse().expect("an id"));
-            let ids = ids.map(ConfigValue::Integer).collect();
-            keys.push(("srp_start".into(), ConfigValue::Indexed(ids)));
-        }
-        // `true`, or the copy's look: a camouflage the test data may lack
-        // (a pack's), then retired as `true`.
-        match row[retired] {
-            "" => {}
-            look if names.iter().any(|name| name == look) => {
-                keys.push(("srp_retired".into(), ConfigValue::String(look.into())));
-            }
-            _ => keys.push(("srp_retired".into(), ConfigValue::Boolean(true))),
         }
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));
@@ -1156,8 +1234,8 @@ pub fn from_env() -> Result<GameData, GameDataError> {
 
 /// Reads the game's files ([`from_env`]), makes them this process's, and
 /// derives every table from them and checks it ([`super::tables::check`]),
-/// and that the golden weapons and the premium armour have their patches
-/// ([`super::golden::check`]).
+/// and that no item has an id of one no longer in the game
+/// ([`super::retired_items::check`]).
 /// `srp` calls it before anything else: whatever is wrong stops it here.
 /// The files are the process's before the check, so that a table one
 /// parser takes from another ([`super::item_params::all`] and the like) is
@@ -1182,12 +1260,13 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     let data = shared();
     super::tables::check(data)?;
     super::new_account::check_data(data)?;
-    super::golden::check(data)?;
+    super::retired_items::check(super::dictionary::Dictionary::shared())?;
     super::retired_rolls::check(data)?;
     super::keeper::check(data)?;
     super::racket::check(data)?;
     super::cowboy::check(data)?;
     super::roulette::check(data)?;
+    super::faction_wars::check(data)?;
     super::pistols::check(data)?;
     super::arms_race::check(data)?;
     super::weapons::check(data)?;

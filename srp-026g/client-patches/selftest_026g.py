@@ -666,32 +666,11 @@ def instruction(image, va):
     return cache.get(va)
 
 
-def lohook_returns(image, entry):
-    """A generated lohook's final ret dispatches a saved continuation, not
-    the enclosing function's return address. Follow every literal Flow target
-    from the built bytes, including replay and named exits. Ordinary generated
-    callable entries have a different restore sequence and still return normally.
-    """
-    rows = ndisasm(image.read(entry, 0x100), entry)
-    texts = [text for _, _, text in rows]
-    if texts[:5] != ["lea esp,[esp-0x4]", "pushf", "pusha", "cld", "mov ebp,esp"]:
-        return None
-    end = next((i for i, text in enumerate(texts) if text.startswith("ret")), None)
-    if end is None or texts[max(0, end-5):end] != [
-            "mov [ebp+0x24],edx", "fxrstor [edi]", "mov esp,ebp", "popa", "popf"]:
-        return None
-    targets = [int(text.removeprefix("mov edx,"), 16) for text in texts[:end]
-               if re.fullmatch(r"mov edx,0x[0-9a-f]+", text)]
-    if texts[end] != "ret" or len(targets) < 2 or "ud2" not in texts[:end]:
-        return (), f"{entry:#x}: malformed generated continuation dispatch"
-    return targets, None
-
-
 def function_pops(image, entry, limit=20000):
     """The bytes the function at `entry` pops: every `ret n` reachable from
     its entry, its branches followed (a body split by the compiler, a tail
-    jump into the game too; a jump to a generated lohook entry goes on where
-    the entry can send it, lohook_dispatch), its calls stepped over.
+    jump into the game too; a generated lohook entry, which jumps on to the
+    replay, past the site or an exit), its calls stepped over.
     ({n, ...}, [what could not be followed])."""
     todo, seen, found, lost = [entry], set(), set(), []
     while todo and len(seen) < limit:
@@ -703,14 +682,6 @@ def function_pops(image, entry, limit=20000):
                 lost.append(f"{va:#x}: outside the image")
                 break
             length, text = got
-            if text == "lea esp,[esp-0x4]":
-                dispatch = lohook_returns(image, va)
-                if dispatch is not None:
-                    targets, error = dispatch
-                    todo.extend(targets)
-                    if error is not None:
-                        lost.append(error)
-                    break
             words = text.split()
             while words and words[0] in ("rep", "repe", "repz", "repne", "repnz", "bnd"):
                 words = words[1:]                          # `rep ret`, `bnd ret`: a ret
@@ -729,10 +700,6 @@ def function_pops(image, entry, limit=20000):
                     else:
                         lost.append(f"{va:#x}: {text}")
                     break
-                ways = lohook_dispatch(image, target)
-                if ways is not None:                       # a generated lohook entry: its `ret` is a jump
-                    todo.extend(ways)
-                    break
                 va = target
                 continue
             if (op.startswith("j") or op.startswith("loop")) and target is not None:
@@ -741,29 +708,6 @@ def function_pops(image, entry, limit=20000):
     if todo or len(seen) >= limit:
         lost.append(f"{entry:#x}: more than {limit} instructions, not all followed")
     return found, lost
-
-
-def lohook_dispatch(image, va):
-    """Where a generated lohook entry at `va` (hooks_026g.lohook_entry) goes
-    on, or None for any other code. Its `lea esp,[esp-4]` makes a slot that
-    `mov [ebp+24h],edx` fills with one of its `mov edx,<address>` (the
-    replay, past the site, a named exit), and its last `ret` pops that slot
-    alone: a jump that leaves esp as the site had it, not a return of the
-    function the site is in (patch 54's artefact_base::action through the
-    medical skills' lohook at 0x313333)."""
-    prologue = ["lea esp,[esp-0x4]", "pushf", "pusha", "cld", "mov ebp,esp"]
-    epilogue = ["mov [ebp+0x24],edx", "fxrstor [edi]", "mov esp,ebp", "popa", "popf", "ret"]
-    texts, at = [], va
-    while len(texts) < 64 and (not texts or texts[-1] != "ret"):
-        got = instruction(image, at)
-        if got is None:
-            return None
-        texts.append(got[1])
-        at += got[0]
-    if texts[:5] != prologue or texts[-6:] != epilogue:
-        return None
-    ways = [int(t.split(",")[1], 16) for t in texts if re.fullmatch(r"mov edx,0x[0-9a-f]+", t)]
-    return ways or None
 
 
 def popped(image, start, end):
@@ -1703,10 +1647,11 @@ def test_weapon_kit(original, image, before):
     linked = P.arena()
     entry = linked.symbols[P.WEAPON_KIT_PREVIEW_APPLY]
     listing = [t for _, _, t in ndisasm(image.read(entry, 0x50), entry)]
+    listing = listing[:listing.index("ret") + 1] if "ret" in listing else listing     # the entry alone
     shim = linked.symbols["hook_weapon_kit_on_preview_apply"]
-    calls = [i for i, t in enumerate(listing) if t.startswith("call ")]
+    calls = [i for i, t in enumerate(listing) if t == f"call {shim:#x}"]
     aligned = [i for i, t in enumerate(listing) if t == "and esp,byte -0x10"]
-    check(calls and listing[calls[0]] == f"call {shim:#x}" and aligned and aligned[-1] < calls[0]
+    check(calls and aligned and aligned[-1] < calls[0]
           and listing[0] == "lea esp,[esp-0x4]" and "ret" in listing,
           f"patch 48's call goes to the generated entry {P.WEAPON_KIT_PREVIEW_APPLY} ({entry:#x}), which aligns "
           "the stack to 16 before it calls the Rust shim and returns with `ret`")
@@ -1880,7 +1825,7 @@ def test_voice(original, image, before):
 
 def test_item_hotkeys(original, image, before):
     """Check 149: a key per item type uses it (patch 149: the moved action
-    table, the key binder's 60h bindings, item_hotkeys.toml's hook at the input
+    table, the key binder's 66h bindings, item_hotkeys.toml's hook at the input
     builder's end). check_item_hotkeys_026g.py runs the binder's functions and
     the input builder on made-up objects beside the original."""
     stock = Image(original)
@@ -1902,8 +1847,8 @@ def test_item_hotkeys(original, image, before):
     expected = [changed.get(r[1], lambda r: r)(r) for r in table]
     # patch 149's sixteen; patch 206's scope_next after them, default kY (0x9FDCC8)
     # patch 66's ptt_all after it, kind 8, default kI (0x9FDD30, the lobby's inventory row's)
-    added = [row for row in P.CONTROLS_ADDED[5:] if row[0] not in (0x5A, 0x5B)]
-    scope = moved[game + len(added):]
+    added = [row for row in P.CONTROLS_ADDED[5:] if row[0] < 0x5A]
+    scope = moved[game + len(added):game + len(added) + 2]
     cstr = lambda va: image.read(va, 40).split(b"\0")[0]
     check(moved[:game] == expected and sum(a != b for a, b in zip(table, expected)) == len(changed)
           and [stock.read(va, len(key)) for va, key in ((0x9FDCA8, b"kH\0"), (0x9FDC1C, b"kF9\0"),
@@ -1914,7 +1859,16 @@ def test_item_hotkeys(original, image, before):
           and stock.read(0x9FDC70, 3) == b"kZ\0"
           and all(cstr(r[0]) == key[3:-7].encode() for r, (_, key) in zip(moved[game:], added))
           and [(cstr(r[0]), r[1], r[2], r[3], stock.read(r[4], 3)) for r in scope]
-          == [(b"scope_next", 0x5A, 5, 0, b"kY\0"), (b"ptt_all", 0x5B, 8, 0, b"kI\0")],
+          == [(b"scope_next", 0x5A, 5, 0, b"kY\0"), (b"ptt_all", 0x5B, 8, 0, b"kI\0")]
+          and [(cstr(r[0]), r[1], r[2], r[3], cstr(r[4])) for r in moved[game + len(added) + 2:]]
+          == [
+              (b"reticle_next", 0x5C, 5, 0, b"kPRIOR"),
+              (b"reticle_size", 0x5D, 5, 0, b"kEND"),
+              (b"reticle_colour", 0x5E, 5, 0, b"kHOME"),
+              (b"reticle_brighter", 0x5F, 5, 0, b"kINSERT"),
+              (b"reticle_dimmer", 0x60, 5, 0, b"kDELETE"),
+              (b"reticle_previous", 0x61, 5, 0, b"kNEXT"),
+          ],
           "the game's 60 rows (artefact's default key kH; hide_interface kF9, screenshot kF11, screenshot_no_ui "
           "kF12; ptt_nearby kind 8), then use_onyx .. use_next_medkit, 4Ah..59h, kinds 5, "
           "no toggle, no default key but use_oxygen_tank's kZ, scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, kI); each a row of "
@@ -2664,34 +2618,33 @@ def case_labels(path):
 
 
 def test_lohook_call_shapes():
-    """The continuation ret must not mask a bad native exit or a broken shim."""
-    h = {"entry": "generated", "shim": "fake_shim", "site": 0x1000,
-         "original": b"\x90" * 5, "exits": [("done", 0x1100)]}
-    lines = P.hooks_026g.lohook_entry(h)
-    # Flat NASM defines the shim locally; the generator emits ELF externs.
-    lines = [line for line in lines if not line.startswith(("global ", "extern "))]
-    asm = "bits 32\norg 0x1000\njmp generated\nret 8\ntimes 0x100-($-$$) db 0x90\nret 8\n"
-    asm += "\n".join(lines) + "\nfake_shim: ret\n"
-    with tempfile.TemporaryDirectory(prefix="srp-lohook-flow-") as folder:
-        source, output = os.path.join(folder, "flow.asm"), os.path.join(folder, "flow.bin")
-        with open(source, "w") as stream:
-            stream.write(asm)
-        subprocess.run([tool("nasm"), "-f", "bin", source, "-o", output], check=True)
-        code = open(output, "rb").read()
-    class Bytes:
-        def __init__(self, code): self.code = code + b"\xcc" * 0x400
-        def read(self, va, size):
-            if not 0x1000 <= va < 0x1000 + len(self.code): raise ValueError(va)
-            return self.code[va-0x1000:va-0x1000+size]
-    check(function_pops(Bytes(code), 0x1000) == ({8}, []),
-          "lohook dispatch ret follows replay/skip/exit to the native ret 8")
-    bad = bytearray(code); bad[0x101] = 4
-    found, lost = function_pops(Bytes(bad), 0x1000)
-    check(found == {4, 8} and not lost, "a wrong native exit behind a lohook is still rejected")
-    tail = code.index(bytes.fromhex("8955240fae0f89ec619dc3")) + 10
-    bad = bytearray(code); bad[tail:tail+3] = bytes.fromhex("c20800")
-    _, lost = function_pops(Bytes(bad), 0x1000)
-    check(bool(lost), "a lohook dispatch ret 8 cannot masquerade as the enclosing function's ret 8")
+    """A lohook's entry jumps on (into the replay, past the site, to an
+    exit), with either save: the call-shape walk follows it to the native
+    rets and still finds a wrong one behind it."""
+    for save in (P.hooks_026g.SAVE, P.hooks_026g.SAVE_FULL):
+        h = {"entry": "generated", "shim": "fake_shim", "site": 0x1000, "save": save,
+             "original": b"\x90" * 5, "exits": [("done", 0x1100)]}
+        lines = P.hooks_026g.lohook_entry(h) + P.hooks_026g.machine_routines()
+        # Flat NASM defines the shim locally; the generator emits ELF externs.
+        lines = [line for line in lines if not line.startswith(("global ", "extern "))]
+        asm = "bits 32\norg 0x1000\njmp generated\nret 8\ntimes 0x100-($-$$) db 0x90\nret 8\n"
+        asm += "\n".join(lines) + "\nfake_shim: ret\n"
+        with tempfile.TemporaryDirectory(prefix="srp-lohook-flow-") as folder:
+            source, output = os.path.join(folder, "flow.asm"), os.path.join(folder, "flow.bin")
+            with open(source, "w") as stream:
+                stream.write(asm)
+            subprocess.run([tool("nasm"), "-f", "bin", source, "-o", output], check=True)
+            code = open(output, "rb").read()
+        class Bytes:
+            def __init__(self, code): self.code = code + b"\xcc" * 0x400
+            def read(self, va, size):
+                if not 0x1000 <= va < 0x1000 + len(self.code): raise ValueError(va)
+                return self.code[va-0x1000:va-0x1000+size]
+        check(function_pops(Bytes(code), 0x1000) == ({8}, []),
+              f"a lohook entry ({save}) is followed through its replay, skip and exit to the native ret 8")
+        bad = bytearray(code); bad[0x101] = 4
+        found, lost = function_pops(Bytes(bad), 0x1000)
+        check(found == {4, 8} and not lost, f"a wrong native exit behind a lohook ({save}) is still rejected")
 
 
 def test_call_shapes_negative(original):

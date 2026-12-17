@@ -39,6 +39,7 @@ pub mod offline;
 mod presets;
 mod faces;
 mod results;
+mod reticles;
 mod room_settings;
 mod skill_builds;
 
@@ -210,6 +211,8 @@ const MIGRATIONS: &[&str] = &[
     // 37: those matches counted in the totals' matches of the humans who
     // fought each other in them (`history`).
     history::MIXED_MATCHES_MIGRATION,
+    // 38: the reticle each account chose for each of its scope items (`reticles`).
+    reticles::MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -312,17 +315,6 @@ pub trait GameRepository: Send {
     fn history(&self) -> Result<Option<history::MatchHistory>, PersistError> {
         Ok(None)
     }
-    /// Whether what is done to the accounts once under `key` was done and
-    /// its accounts written ([`Self::mark_done`]). (A repository that keeps
-    /// no marks: never.)
-    fn is_done(&mut self, _key: &str) -> Result<bool, PersistError> {
-        Ok(false)
-    }
-    /// Marks `key` done: called only after the accounts it changed were
-    /// written, so a crash between leaves it to be done again, whole.
-    fn mark_done(&mut self, _key: &str) -> Result<(), PersistError> {
-        Ok(())
-    }
 }
 
 /// Accounts kept in memory. Clones share one set, so a test can keep one
@@ -343,8 +335,6 @@ pub struct MemoryGameRepository {
     gate: Arc<Mutex<()>>,
     /// Account writes waiting at the gate now.
     held: Arc<std::sync::atomic::AtomicUsize>,
-    /// The keys marked done ([`GameRepository::mark_done`]).
-    done: Arc<Mutex<std::collections::BTreeSet<String>>>,
 }
 
 impl MemoryGameRepository {
@@ -446,15 +436,6 @@ impl GameRepository for MemoryGameRepository {
 
     fn describe(&self) -> String {
         "memory".to_owned()
-    }
-
-    fn is_done(&mut self, key: &str) -> Result<bool, PersistError> {
-        Ok(self.done.locked().contains(key))
-    }
-
-    fn mark_done(&mut self, key: &str) -> Result<(), PersistError> {
-        self.done.locked().insert(key.to_owned());
-        Ok(())
     }
 
     fn load_clans(&mut self) -> Result<Vec<Clan>, PersistError> {
@@ -605,7 +586,16 @@ impl SqliteGameRepository {
         &mut self,
         retired: &[history::CopyToPlain],
     ) -> Result<Option<Vec<(history::CopyToPlain, history::PlainRows)>>, PersistError> {
-        history::retired_to_plain(&mut self.connection, retired)
+        history::retired_to_plain(&mut self.connection, history::RETIRED_MADE_PLAIN, retired)
+    }
+
+    /// Every row of the history that names a form of a part set made its base's, once in the
+    /// database's life (`history::FORMS_MADE_BASE`): a gun's numbers whatever parts it wore.
+    pub fn history_forms_to_base_once(
+        &mut self,
+        forms: &[history::CopyToPlain],
+    ) -> Result<Option<Vec<(history::CopyToPlain, history::PlainRows)>>, PersistError> {
+        history::retired_to_plain(&mut self.connection, history::FORMS_MADE_BASE, forms)
     }
 }
 
@@ -764,6 +754,7 @@ impl GameRepository for SqliteGameRepository {
                         item_names: Default::default(),
                         loadout_names: Default::default(),
                         offline_cutoff: None,
+                        reticles: Default::default(),
                     },
                 ))
             })?;
@@ -905,6 +896,13 @@ impl GameRepository for SqliteGameRepository {
                 })?;
                 account.quest_cooldowns = rows.collect::<Result<_, _>>()?;
             }
+            // After the inventory: a choice is held against its item's scope lists.
+            account.reticles = reticles::load(
+                &transaction,
+                account_id,
+                &account.inventory,
+                survarium::v026g::reticles::Reticles::shared(),
+            )?;
         }
         transaction.commit()?;
         Ok(accounts)
@@ -919,22 +917,6 @@ impl GameRepository for SqliteGameRepository {
 
     fn describe(&self) -> String {
         self.path.display().to_string()
-    }
-
-    fn is_done(&mut self, key: &str) -> Result<bool, PersistError> {
-        Ok(self
-            .connection
-            .query_row("SELECT 1 FROM g26_meta WHERE key = ?1", [key], |_| Ok(()))
-            .optional()?
-            .is_some())
-    }
-
-    fn mark_done(&mut self, key: &str) -> Result<(), PersistError> {
-        self.connection.execute(
-            "INSERT OR IGNORE INTO g26_meta (key, value) VALUES (?1, 1)",
-            [key],
-        )?;
-        Ok(())
     }
 
     fn load_clans(&mut self) -> Result<Vec<Clan>, PersistError> {
@@ -1073,6 +1055,7 @@ fn write_account(
     item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
     item_names::save_loadouts(transaction, account_id, &account.loadout_names)?;
     offline::save(transaction, account_id, account.offline_cutoff)?;
+    reticles::save(transaction, account_id, &account.reticles)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)
@@ -1427,15 +1410,19 @@ mod tests {
         let store = open();
         let (account, made) = store.sign_up(5, "Alice");
         assert!(made);
-        // It spends silver and rounds, and an item its first kit wears is gone.
+        // It spends silver and medkits, and an item its first kit wears is gone.
         let played = {
             let mut account = account.locked();
             assert_eq!(account.generic_money, grant.silver);
             account.generic_money = 1_234;
+            let medkit = survarium::v026g::dictionary::Dictionary::shared()
+                .item_named("medkit")
+                .unwrap()
+                .dict_id;
             let stack = account
                 .inventory
                 .iter_mut()
-                .find(|item| item.condition_or_stack == grant.rounds)
+                .find(|item| item.dict_id == medkit)
                 .unwrap();
             stack.condition_or_stack = 7;
             let worn = account.kits[0].slots.iter().flatten().next().unwrap().item_id;

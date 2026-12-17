@@ -31,6 +31,7 @@ package survarium.player
    import survarium.controls.Transient;
    import survarium.controls.PlayerProfileBase;
    import survarium.controls.PlayerInfo;
+   import survarium.upgrade.UpgradeWindow;
    import survarium.data.ItemData;
    import survarium.data.Guesses;
    import survarium.item.RerollPreview;
@@ -78,7 +79,7 @@ package survarium.player
       public var ammoContainer:MovieClip;
       
       private var _weightIndicator:WeightIndicator;
-      // The mark of the armour set the kit wears whole, left of the helmet, its bonus on hover.
+      // The nearest set's badge beside the helmet. Its tooltip previews the pieces and bonus.
       private var _setBonus:KitSetBonus;
 
       private var _weightC:Number = 0;
@@ -103,7 +104,7 @@ package survarium.player
       protected var _convertedItems:Array;
       // Kit presets (presets.md, the owner's of 2026-10-23): five sets of the
       // three kits, one active. The panel's title is the switcher: it names
-      // the active preset ("Loadout 2 · Lvl. 15": players see "Loadout"),
+      // the active preset ("Loadout 2 · Lvl. 3": players see "Loadout"),
       // and a press on it opens the
       // five under it; a press on one chooses it. The active one is the kits:
       // choosing another puts it on, and every change of the kits is the
@@ -240,6 +241,7 @@ package survarium.player
          drop_upgrade_item:[0,1],
          relocate_upgrade_item:[0,1],
          srp_set_upgrade_value:[0,1],
+         srp_set_reticle:[0],
          srp_switch_form:[0],
          srp_rename_item:[0],
          start_decal_edit:[0,1],
@@ -469,6 +471,13 @@ package survarium.player
       // The kits locked (as the paper doll and the ammo button): no preset
       // chosen.
       private var _presetsLocked:Boolean = false;
+
+      // The kits locked (waiting for a match, in one): no part goes on or off a weapon either
+      // (UpgradeWindow.inTheWay; the server's busy_body_fit).
+      public static function get kitsLocked() : Boolean
+      {
+         return me != null && me._presetsLocked;
+      }
       
       public function LocalPlayerProfile()
       {
@@ -973,7 +982,7 @@ package survarium.player
             _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
          // Left of the helmet, from the cells' left side (the backpack's): the room the cells leave in the helmet's row.
          if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left);
-         _setBonus.show(ArmourSet.whole(this.wornDicts()));
+         _setBonus.showWorn(this.wornDicts());
       }
       
       // The dictionary ids of what the kit wears, slot by slot as the kit lists them.
@@ -1429,7 +1438,7 @@ package survarium.player
       {
          this.playerWeight.textFieldLabel.text = LocalizationData.getName("equipment_weight");
          if(_weightIndicator != null) _weightIndicator.refresh();
-         if(_setBonus != null) _setBonus.show(ArmourSet.whole(this.wornDicts()));
+         if(_setBonus != null) _setBonus.showWorn(this.wornDicts());
          this.ammoContainer.tx_total_label.text = LocalizationData.getName("equipment_cost");
          this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
          this.showPresetTitle();
@@ -1910,7 +1919,7 @@ package survarium.player
          this.askServer(PRESETS_FIRST);
       }
       
-      // "Loadout 2 · Lvl. 15": the name, then the level (the list's rows name the skill build too).
+      // "Loadout 2 · Lvl. 3": the name, then the level (the list's rows name the skill build too).
       private function presetLabel(i:int) : String
       {
          var detail:String = this.presetGear(i);
@@ -2038,7 +2047,7 @@ package survarium.player
             return LocalizationData.getName("st_srp_loadout_unfit");
          }
          // The kit tabs' own word ("Lvl.").
-         return LocalizationData.getName("clan_players_level_label") + " " + preset.level;
+         return LocalizationData.getName("clan_players_level_label") + " " + Util.equipmentLevel(preset.level);
       }
       
       // The preset the title names: the one chosen while unanswered.
@@ -2433,6 +2442,10 @@ package survarium.player
       private function lockPresets(locked:Boolean) : void
       {
          this._presetsLocked = locked;
+         if(UpgradeWindow.instance != null)
+         {
+            UpgradeWindow.instance.keepNeededParts();
+         }
          if(locked)
          {
             this.closePresetList();

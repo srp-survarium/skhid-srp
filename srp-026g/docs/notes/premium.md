@@ -23,8 +23,8 @@
 >   window, no premium row or "activate premium" button on the results screen (whose totals are the
 >   rows, the daily and the items blocks), no premium-only kit; the HUD's pregame "premium players"
 >   box is gone.
-> - **Kept**: premium items (golden weapons, premium armour, decals, the bundles and their
->   bonuses) are items and stay.
+> - **Kept**: premium items (decals, camouflages) are items and stay. The golden weapons and the
+>   premium armour are gone ([golden_weapons.md](golden_weapons.md)), the bundles too (below).
 > - Release: no compensation; an account with premium time left loses nothing it was paid (every
 >   account is now paid as premium was). Replays are not affected (pay is not the simulation).
 >
@@ -116,11 +116,10 @@ The owner, 2026-11-10: "internally autobuy is always on". The stock kit window h
 
 - **Auto-repair is gone** (the owner, 2026-10-23: wear is gone; no repair at all since 2026-11-08). The results screen's "Repair cost" row stays hidden.
 - **Autobuy has no box and no setting**; it works for every account.
-  - **After a match** (`session::v026g::autobuy`): what the match used is taken off the stacks (the player's block of the last trusted snapshot when the match server read it, held to what the counters and the kit allow; else the bullets counter for a kit with one kind of ammo; `SRP_AMMO_USE=off` takes nothing) and bought back in whole steps of the shop (a clip of ammo, one of anything else) at the shop's price, from the silver the account has then, the match's pay included.
-  - **Too little silver:** it buys the whole steps the silver pays for, item by item in the order they were used, and the rest stays used up (the stack shrinks; a stack at 0 leaves the stash and its slot). With no silver nothing is bought. No debt, no notice beyond the results screen's rows.
+  - **After a match** (`session::v026g::autobuy`): what the match used of the pockets' stacks is taken off them (the player's block of the last trusted snapshot when the match server read it, held to what the kit allows; without it nothing; `SRP_AMMO_USE=off` takes nothing) and bought back one by one at the shop's price, from the silver the account has then, the match's pay included. A round is every account's and never used up ([ammo.md](ammo.md), 2026-12-17; until then ammo was taken and bought back by the clip).
+  - **Too little silver:** it buys what the silver pays for, item by item in the order they were used, and the rest stays used up (the stack shrinks; a stack at 0 leaves the stash and its slot). With no silver nothing is bought. No debt, no notice beyond the results screen's rows.
   - **What the account may not buy** (an item of a seller whose level it lacks) is not bought.
-  - **For nothing:** a stack the game prices at nothing (the starting pistol's ammo) is refilled without silver.
-  - **The results screen** lists the silver spent ("Spent", "Ammunition", "Special equipment"), from the three lists that end `89` (the third, repairs, always empty); its money total is net of them.
+  - **The results screen** lists the silver spent ("Spent", "Special equipment"), from the three lists that end `89` (the first, ammunition, and the third, repairs, always empty, their rows hidden); its money total is net of them.
 - **The lobby:** the box is gone from the character panel. The original movie's graphics still place it and the auto-repair box, so `LocalPlayerProfile.init` hides both (their fields stay for the placed instances); the Regeneration box has their place ([regeneration-box.md](regeneration-box.md)). `LobbyMenu.set_autobuy` stays as the exe's call and does nothing. The ammo window no longer sets `auto_buy` on its moves and `fill_auto_buy_items` is out: the exe has neither string, so it never read the one or called the other, and ticked or not the lobby behaved the same but for the box.
 - **The exe** is unchanged; `autobuy_changed` (0x288CD0, the sender of `49 01`) has no caller in the movie now, so the request is never sent.
 - **The server:** `87` carries 1 (autobuy on, no repair), as it did for an account with the box ticked. No `49 01` (`ClientMessage::SetAutobuy` is out; such a request would be logged as unread, as any unknown one) and no `83 49 01`. `Account::autobuy` is out.
@@ -189,7 +188,7 @@ PROVEN: the state becomes `state_choose_faction` when the account has no quest f
 | `SRP_PREMIUM_DISCOUNT` | gone with premium (2026-11-09); was 0 | percent off premium time, offered by `A9` / `A8`; 0 offers none |
 | `SRP_PREMIUM_OFFER_SECONDS` | gone with premium (2026-11-09); was 3600 | how long the offer after a match stands |
 | `SRP_RENAME_COST` | 25000 | silver for a nickname change |
-| `SRP_AMMO_USE` | on | `off`: a match takes nothing off the stacks |
+| `SRP_AMMO_USE` | on | `off`: a match takes nothing off the stacks (rounds never: [ammo.md](ammo.md)) |
 
 ## 9. Open
 

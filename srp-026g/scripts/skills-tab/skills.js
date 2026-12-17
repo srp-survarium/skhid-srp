@@ -39,6 +39,7 @@ for (const s of [...skills.values()].sort((a, b) => a.row - b.row || a.id - b.id
   branches.get(s.branch).push(s);
 }
 const levels = document.querySelector(".levels")?.dataset ?? {};
+const totals = (levels.totals ?? "").split(",").map(Number);
 const lastLevel = Number(levels.max) || Infinity;
 const bar = document.querySelector(".skill-plan");
 const given = document.querySelector(".skill-trees").dataset.build;
@@ -124,11 +125,10 @@ function draw() {
   bar.querySelector('[data-plan="points"]').textContent = number(points);
   bar.querySelector('[data-plan="level"]').textContent = number(points);
   bar.querySelector('[data-plan="reset"]').disabled = !points;
-  // The level's experience (account::level_start: first × L + step / 2 × L × (L − 1)), and so
-  // the matches and hours it is at what a match is now.
+  // Use the server's thresholds, including the exponential steps above 100.
   const play = bar.querySelector('[data-plan="play"]'), exp = Number(levels.matchExperience);
   if (points && exp) {
-    const total = Number(levels.first) * points + Number(levels.step) / 2 * points * (points - 1);
+    const total = totals[points];
     const tenths = Math.ceil(total * Number(levels.matchSeconds) * 10 / (exp * 3600));
     const hours = tenths < 100 ? number(tenths / 10, 1) : number(Math.ceil(tenths / 10));
     play.textContent = `≈ ${number(Math.ceil(total / exp))} ${play.dataset.matches} · ≈ ${hours} ${play.dataset.hours}`;

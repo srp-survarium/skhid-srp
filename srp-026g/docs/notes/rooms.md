@@ -61,13 +61,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
-  - Each vote draws up to four ready Team Deathmatch or Batteries bot maps
-    followed by up to four maps for humans from the whole pool. A card's row
-    is its own, dealt with it (`session::v026g::rooms::Row`), not its map's:
-    a day map may be on either row, or on both of one ballot (the owner's of
-    2026-12-13: "Let the day maps be both"), never twice in one row. On a
-    PvP card it is played humans-only, on a BOTS card with bots; a day map
-    whose bots' files are not ready is still a PvP card. The top row has gold
+  - Each vote draws up to four ready Batteries, Team Deathmatch or Blackout bot maps
+    followed by up to four maps for humans from the whole pool. The row
+    of the chosen card (`session::v026g::rooms::Row`) determines whether bots play.
+    Each eligible map and weather may appear on both rows of one ballot, once
+    per row. A map whose bot files are unavailable remains eligible for PvP.
+    The top row has gold
     “With bots” labels. The lower row has blue “PvP” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
   - A player or lone squad must vote for bots. An empty vote, a human lead
@@ -378,10 +377,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       unclicked"). Turned on, it unticks every mode and map the bots play none of; they are
       greyed and cannot be chosen while it is on, and the pool's count is of the rest. Turned
       off, they can be chosen again and stay unticked until ticked.
-    - The bots play batteries, timed batteries and Team Deathmatch (not Research, which the
-      match server refuses them, nor Blackout, which Play vs Bots never offered) on a map with a
-      bots' map file in `SRP_MAPDATA_DIR`, and only with Player vs Bots on (`SRP_PVB`). The
-      server keeps only those maps of the pool sent; none of them: refused (code 8).
+    - With Player vs Bots enabled (`SRP_PVB`), bots play Batteries, Team Deathmatch and Blackout
+      on the eight original levels in each [supported weather](player_bots.md#shared-bot-maps)
+      with ready bot files. Blackout uses the same files as Batteries.
+      The server filters the selected pool to eligible maps and refuses an empty result (code 8).
     - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
       facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire
       (`RoomKind { entry, players }`). Turned on, "With bots" leaves the PIN field optional, its
@@ -414,9 +413,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
         profiles); the bot would vanish from the Tab list.
     - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many (or the
       mode off), Start does nothing (logged).
-    - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
-      rewards"), not as a PIN room: `SRP_PVB_PAY` of silver and experience, rewards at level 7
-      at most, no quest, daily bonus or balance rating (`MatchKind::WithBots`, as Play vs Bots); its
+    - It pays as Player vs Bots with the [common rates](equipment-levels.md).
+      It grants no quest, daily bonus or balance rating. Its
       results screen takes a drop card (`drop_cards.md`). The kind decides, not its bots: a
       room its members fill has none and still moves no balance rating (the owner's of 2026-11-29:
       "play vs bots is always its enum"). With more than one player in it, the match server
@@ -498,7 +496,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - a maintenance within 30 min: "Server maintenance soon: no new joins." (5)
   - the match ending (its mode's rule, its result): "The match is ending: you'll play the next one." (6)
   - no game of the match can give a joiner a world now: their last worlds were refused by the
-    match server's check (`match.md` §36), until one passes again: "The match can't take
+    match server's check (`match.md` §36), until one passes again, or they kept newcomers out
+    by not installing their places (`match.md` §33), until another game comes: "The match can't take
     players now. You'll join the next match." (8, since 2026-11-07). The member stays in its
     room and plays its next match, as for 7; it goes in sooner if an upload passes first.
   - its own kit or gear unfit: the red mark's text, as before a match (no seconds either).

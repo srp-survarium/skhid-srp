@@ -17,7 +17,8 @@ package
    // - a medkit with money for 12: 12; with none: the slider at 0 and Buy off, as before;
    // - a medkit dropped on a pocket: 30 too (12 with money for 12): the pocket takes its size, the
    //   rest stays in the inventory (LobbyMenu.relocate_to_paperdoll; not checked here);
-   // - a booster (fills a whole pocket), ammo (one clip), a helmet (no slider): as before;
+   // - a booster (fills a whole pocket), a helmet (no slider): as before (no ammo is sold,
+   //   docs/notes/ammo.md);
    // - what a pocket of 0..5 units holds (PlayerInfo.pocketUnits, docs/notes/one-pocket-a-type.md):
    //   its size of a medkit, one booster, half its size of RGD-5s (card property 166: 2), at least one.
    // Prints "BUY30 ..." lines, "BUY30 SHOT dialog-30" while the medkit's dialog at 30 is shown for
@@ -32,13 +33,9 @@ package
 
       private static const BOOSTER:int = 340;
 
-      private static const AMMO:int = 20;
-
       private static const HELMET:int = 9103;
 
       private static const MEDKIT_COST:int = 20;
-
-      private static const AMMO_CLIP:int = 20;
 
       private static const POCKET_SIZE:int = 5;
 
@@ -113,13 +110,12 @@ package
                item(GRENADE,"GRENADES","RGD-5",true,false,0,[{prop_id:166,prop_value:"2"}]),
                item(TRAP,"BOOBY_TRAPS","Trap",true,false),
                item(BOOSTER,"MEDKITS","Tornado Energy Drink",true,true),
-               item(AMMO,"PISTOL_AMMO","9x18",true,false,AMMO_CLIP),
                item(HELMET,"HELMETS","Helmet",false,false)]);
             lobby._itemDescriptor = descriptor;
             at = "the shop";
             var shop:* = new (C("survarium.controls.GangShop"))();
             shop.registerItemDescriptor(descriptor);
-            shop.setupShopItems([offer(MEDKIT,MEDKIT_COST),offer(GRENADE,30),offer(TRAP,20),offer(BOOSTER,1500),offer(AMMO,60),offer(HELMET,500)]);
+            shop.setupShopItems([offer(MEDKIT,MEDKIT_COST),offer(GRENADE,30),offer(TRAP,20),offer(BOOSTER,1500),offer(HELMET,500)]);
             lobby.shop_list = shop;
             at = "the inventory";
             domain.getDefinition("survarium.controls.SrvContextMenu").registerStage(stage,lobby);
@@ -138,7 +134,6 @@ package
             inventory.registerItemDescriptor(descriptor);
             profile.registerInventory(inventory);
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             at = "the boxes";
@@ -222,7 +217,6 @@ package
             {what:"a medkit dropped on a pocket, money for 12",money:12 * MEDKIT_COST,dictId:MEDKIT,target:pocket,count:-1,price:MEDKIT_COST,seller:1,count_want:12,total_want:12 * MEDKIT_COST},
             // as before: one step
             {what:"the menu's Buy, a booster",money:plenty,dictId:BOOSTER,target:inventory,count:1,price:1500,seller:1,count_want:1,total_want:1500},
-            {what:"the menu's Buy, ammo",money:plenty,dictId:AMMO,target:inventory,count:1,price:60,seller:1,count_want:AMMO_CLIP,total_want:60},
             {what:"the menu's Buy, a helmet",money:plenty,dictId:HELMET,target:inventory,count:1,price:500,seller:1,count_want:null,total_want:null}];
       }
 

@@ -65,7 +65,7 @@
 ; st_screenshot_action and st_screenshot_no_ui_action, and patch 149's
 ; sixteen (use_onyx .. use_next_medkit, no default key,
 ; labelled st_use_<item>_action); patch_026g.py points the six functions at
-; it and makes their counts 3Fh (patch 206's scope_next too). The rows stand in the order the options list
+; it and makes their counts 44h (patch 206's scope_next too). The rows stand in the order the options list
 ; them: the movie (Settings.as) puts each row in its group's list (game, lobby,
 ; chat) in the table's order, and nothing takes a row by its place (the movie,
 ; root.set_keybind and the six functions name a row by its action, user.cfg
@@ -382,6 +382,18 @@ use_next_medkit_label:
 
 scope_next_label:
     db "st_srp_scope_next_action", 0
+reticle_next_label:
+    db "st_srp_reticle_next_action", 0
+reticle_size_label:
+    db "st_srp_reticle_size_action", 0
+reticle_colour_label:
+    db "st_srp_reticle_colour_action", 0
+reticle_brighter_label:
+    db "st_srp_reticle_brighter_action", 0
+reticle_dimmer_label:
+    db "st_srp_reticle_dimmer_action", 0
+reticle_previous_label:
+    db "st_srp_reticle_previous_action", 0
 
 ; A row of the controls: the action, its label's key, the group, the type, and
 ; two empty buffer_strings (begin, end, the buffer's end; 32 bytes).
@@ -413,6 +425,12 @@ controls:                          ; the rows in the order the options list them
     CONTROL 0x28, 0x9FCAA0, 2, 1   ; st_weapon_aim_action
     CONTROL 0x29, 0x9FCC2C, 2, 1   ; st_aim_toggle_action
     CONTROL 0x5A, scope_next_label, 2, 1   ; st_srp_scope_next_action (Y): patch 206's second sight switch
+    CONTROL 0x5C, reticle_next_label, 2, 1   ; st_srp_reticle_next_action
+    CONTROL 0x61, reticle_previous_label, 2, 1   ; st_srp_reticle_previous_action
+    CONTROL 0x5D, reticle_size_label, 2, 1   ; st_srp_reticle_size_action
+    CONTROL 0x5E, reticle_colour_label, 2, 1   ; st_srp_reticle_colour_action
+    CONTROL 0x5F, reticle_brighter_label, 2, 1   ; st_srp_reticle_brighter_action
+    CONTROL 0x60, reticle_dimmer_label, 2, 1   ; st_srp_reticle_dimmer_action
     CONTROL 0x2A, 0x9FCA88, 2, 1   ; st_dealy_breath_action
     CONTROL 0x27, 0x9FCAB8, 2, 1   ; st_weapon_reload_action
     CONTROL 0x09, 0x9FCBE4, 2, 1   ; st_next_fire_queue_action

@@ -315,7 +315,7 @@ Code: `crates/session/src/v026g/pay.rs` (every number, each with its tag) and `r
 
 (money / experience / reputation.)
 
-**The rule.** Each cell of a row = its plain amount × the match level's multiplier, **rounded down after multiplying** (PROVEN by SHOT2: 8 × 10 × 10.17 = 813.6 → 813; 8 × 1 × 1.7 = 13.6 → 13; 19 × 25 × 10.17 = 4830.75 → 4830; 19 × 3 × 1.7 = 96.9 → 96; 19 × 1.7 = 32.3 → 32). The multipliers are used as the data's decimals (the file's f32 for 1.05 is a hair under 1.05).
+**Original rule.** Each cell of a row = its plain amount × the match level's multiplier, **rounded down after multiplying** (PROVEN by SHOT2: 8 × 10 × 10.17 = 813.6 → 813; 8 × 1 × 1.7 = 13.6 → 13; 19 × 25 × 10.17 = 4830.75 → 4830; 19 × 3 × 1.7 = 96.9 → 96; 19 × 1.7 = 32.3 → 32). The multipliers are used as the data's decimals (the file's f32 for 1.05 is a hair under 1.05).
 
 | Row | Plain amount | Tag |
 |---|---|---|
@@ -325,14 +325,14 @@ Code: `crates/session/src/v026g/pay.rs` (every number, each with its tag) and `r
 
 - **Other score** = the score of the events of the row itself (every event that is no kill and no help; `event_categories` value 2), with the weights the match was played with. For a player whose helps are all assists that is "score − 10 a kill − 5 an assist", which is how both screens were read.
 - **A match not won** (lost, drawn, or with no known result) and played to the end pays half of the fixed part and the same for each point; **a player who left early** gets nothing of the fixed part. The owner's choice (2026-10-12), until a lost match's screen is seen.
-- **Rates** (srp's): the rows' silver × the percent of the match's level (`pay::MONEY_RATES`: 225 to level 5, fifteen more a level, 330 from level 12, since 2026-11-09, when premium's half went into them; the owner's 150 to 220 of 2026-10-14 before; 120 at every level from 2026-10-13, 80 before; `SRP_MONEY_RATE` sets one percent for every level); their experience × `SRP_EXPERIENCE_RATE` (default 3 since 2026-11-09; 2 from 2026-10-14; 1, the original's pace, before); their reputation × `SRP_REPUTATION_RATE` percent (default 180 since 2026-11-09; 120 before). §13, `premium.md`.
+- All levels use the original level-15 rates. Default silver is 330%, experience is tripled and reputation is 180%.
 - **30,000 silver for staying to the end** (since 2026-11-13, §17), flat, on top of the rows.
 - **Daily bonus** = the rows' experience and reputation once more, no silver; **premium** = half of the rows, of all three, not of the daily bonus; total = rows + daily + premium (PROVEN: SHOT1's 188 + 188 + 94 = 470, 26 + 26 + 13 = 65; SHOT2's 379 + 189 = 568).
 - **The money total is net of expenses in the client** (PROVEN, `VictoryScreen.updateMoney`): it adds the autobuy and repair lists of the inventory push (0x89) to the sum of the rows, quests and bonus blocks. 0x97 carries the gross rows; SHOT2's 9784 = 10707 + 5353 − 6276.
 - **The "x18" of SHOT1** against 17 kills on its scoreboard: the row's events are 0 (kill) and 4 (team kill), so the 18th is LIKELY a team kill, which paid nothing. It does not explain the lesser kind of kill (ten of them). srp's amount counts kills only [choice].
 - **Score weights** (`static_info.rs` `SCORE_WEIGHTS`): kill 10, assist 5, stolen battery 35 (the wiki of February 2015; the stolen battery is event 17, LIKELY); the others are srp's 0.21d choices divided by ten. A Research match (mode 5) is sent and paid with three others (`static_info::RESEARCH_WEIGHTS`, 0.27d's awards): a capture (event 6) and a neutralisation (event 18) 30 for a whole one, a "kill invader" (event 10) 10. Its battery rules do not apply there: no per-match cap of the battery events (`battery_credit.md`), no drop chance a battery, no battery quests.
-- **Quests**: a quest's silver × `money_k` and its reputation × `reputation_k` of the match it was completed in (that the level matters is PROVEN, patch note 0.23h; these multipliers LIKELY), each rounded down; its reputation twice in one of the day's doubled victories (LIKELY, patch note 0.25a). A 0.26g quest awards no experience. The silver rate does not touch a quest's silver; `SRP_REPUTATION_RATE` does raise its reputation (× the percent, in the same rounding down, before the doubling).
-- **The drop** (the owner's of 2026-11-04): every player who finished a match finds one item, rolled as a drop card is (`drop_card_drop` at the match's drop level): a weapon, an armour piece, or a camouflage or decal not owned yet, whole; never money, a voucher or ammo. The four f32 of §1.3 are sent as 1, 0, 0, 0.
+- Quest silver and reputation use the level-15 multipliers. Reputation also receives the reputation rate and applicable daily bonus.
+- Each qualifying player receives one full item. See [equipment levels](equipment-levels.md) for the roll and card rules.
   Each roll gives 35% weapons, 35% armour and 30% camouflages and decals (the owner's of 2026-12-07, `camouflage-drop-rates-1.json`): one group, whose category is picked evenly among those that still have an item the player does not own (15% each while both do; a player who owns every droppable decal gets camouflages at 30%). Only when both are exhausted is the group skipped, and the roll divided between armour and weapons.
 - **Levels**: 100 is the highest; reaching it pays 250 gold (the wiki's table). **Rating**: none since 2026-12-08 (`match_history.md`, "The rating"); it started at 100 for a new 0.26g account (LIKELY).
 - **The seven days** (`bonus.rs`): a day counts when its three victories are made, a day missed or not made does not reset the run, and the reward comes with the third victory of the seventh such day (patch notes 0.24a, 0.24c). `SRP_DAILY_BONUS=off` turns the bonus off (no 0x99 is sent); `SRP_DAILY_BONUS_RESET_HOUR` moves the start of a bonus day.
@@ -447,42 +447,15 @@ battery cap's handling of battery quests is unchanged. The silver floor still us
 median of human finishers' **post-cap** base pay; its score eligibility uses the ordinary score.
 See `kill_cap.md` and `research_mode.md` for thresholds.
 
-## 16. PvE reward ceiling (owner's choice, 2026-10-28; 11 since 2026-11-29)
+## 16. One payout for all equipment levels
 
-Since 2026-11-29 PvE settles at `min(actual match level, 11)` with `SRP_PVB_PAY` 0.35 by default
-(the owner: level 11 "but make the multiplier cut a bit more"). At 11: 7.52 / 1.5 / 1.5 and 315 %
-silver, so against level 7 at half pay, experience is about the same (x1.01) and silver about a
-third more (x1.31); reputation, which the share does not touch, x1.15. Until then, as below.
+[Equipment levels and drops](equipment-levels.md) applies to PvP and PvB. Both use
+`pay::multipliers()` for the original level-15 row, the same event weights and the same
+finish bonus. The older tables and screenshots above document the history of the rates.
 
-PvE settled match rewards at `min(actual match level, 7)` (`pvb::MAX_REWARD_LEVEL`). One effective
-level in `Shared` selects both the dictionary's money/experience/reputation multipliers and the
-silver rate. At seven these are 4.97 / 1.3 / 1.3 and 255% silver with the default by-level rates
-(170% until 2026-11-09, when premium's half went into them). The usual `SRP_PVB_PAY` share (default
-50% for silver and experience) still applies.
-Lower-tier PvE and all PvP retain their normal level scaling. Equipment, bot kits and the actual
-match level are unchanged; this is a payment ceiling, not a change to combat simulation.
-
-The supplied 128/7 bot-match screenshot paid 49,992 base silver plus 24,996 premium = 74,988.
-At the ceiling, its silver scales by `(4.97 * 1.7) / (10.17 * 2.2)`, about 28.3k including premium,
-subject to per-cell rounding. No live balance is changed retroactively. The floor uses these
-capped base rewards; a sole human already earns their own median and gets no floor addition.
-
-**Drops (owner's choice, 2026-11-01; levels 12 to 14 since 2026-12-12).** The end-of-match drop of
-PvE draws its item level from `SRP_PVB_DROP_LEVELS` (`pvb::DropLevels`, `pvb::drop_weights`), not
-from the drop table's row of the match level: by default 12, 13 and 14 at 40 %, 40 % and 20 %,
-never 15, whatever the match's level (the owner, 2026-12-12: "increase bot rewards to lvl13 (so
-that they can rarely give lvl14, but not 15)", and 14 more often than a row's 10 %). The rest of
-the roll is the table's as for any match: the category, the items of that level, the rarity; but a
-category with no item of the level drawn falls back to the nearest level at or below 14 (the highest
-weighted; `drops::ItemLevels::AtMost`), never above, where a match of players' takes either side. From
-2026-11-29 to then it was the row of `min(match level, 11)` (`SRP_PVB_MAX_DROP_LEVEL`, now read no
-more): item levels 9, 10 and 11 at 45 %, 45 % and 10 %; before 2026-11-29 the row of 7. The pay's
-cap (`SRP_PVB_MAX_REWARD_LEVEL`) is apart and unchanged. PvP drops roll at the match's own level.
-It is given every time, as in PvP, but not to a player whose score in the match is 0 (the owner,
-2026-12-03; `Shared::gives_drop`); `SRP_PVB_PAY` does not touch it.
-A drop card used on a PvE match's results screen draws the same levels (`pvb::drop_weights`, the
-report's `PaidAs::WithBots`, kept as `vs_bots`; a report kept before it has none and is read as
-PvP). A room with bots' match is the same `WithBots` as Play vs Bots'.
+Every qualifying finish and every card rolls `drops::match_drop`. The player's entry
+level determines the 90/10 equipment split. Bot matches still require a nonzero score
+and the action threshold, prorated for late joins.
 
 ## 17. 30,000 for staying to the end, and kills twice (the owner's, 2026-11-13)
 
@@ -492,7 +465,7 @@ experience "double too".
 
 - **30,000 silver** (`pay::FINISH_SILVER`, `Terms::finish_silver`) to every player who stayed to
   the end of a match that pays: flat, at every match level, won or lost, however late it came, in
-  every mode (Player vs Bots and Blackout too). No rate, level, `SRP_PVB_PAY` share or Blackout
+  every mode (Player vs Bots and Blackout too). No rate, level or Blackout
   factor touches it; the floor (§14) is still of the rows alone, and the premium items' bonus does
   not count it. It is in the main kit's activity cell ("Match Activity Rewards"), as the floor is,
   so the screen's silver total has it. None for a player who left, a room with a PIN, a match

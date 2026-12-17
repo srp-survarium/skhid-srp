@@ -513,6 +513,43 @@ surface is one shadow-map texel there. Softness exists only as `shadow_map_size_
 texel) and as `shadow_transparency`. The normal offset is 24 / `shadow_map_size` metres
 (9 cm for a 256 map, 2.3 cm for 1024): it detaches contact shadows a little. PROVEN.
 
+#### Point light face overlap
+
+OBSERVED on revision 98, classic lobby, 2560×1440, shadow quality 3, Wine and DXVK on a
+GeForce RTX 3060 Ti. Staying still through loading sometimes produced a bright flash. In a TAA
+run the same floor sample near (2072, 1360) had the following median values. The last column
+is the green component of `accum_diffuse` after both draws of the second face.
+
+| Frames | Stencil after the −X mask | Before −X | After −X | After −Y |
+|---|---|---:|---:|---:|
+| 385 ordinary | 0x81 | 0.057 | 0.057 | 0.744 |
+| 3 bright | 0x7e | 0.057 | 0.730 | 1.398 |
+
+The light position, face transform and floor depth matched the same jitter phase eight frames
+earlier. The −X back-face draw added the lamp once and −Y added it again. The jump preceded
+exposure and TAA. It also occurred with FXAA and with ambient occlusion off. The cause of the
+intermittent stencil result is still unknown.
+
+`point-light-faces` checks the surface position before the normal offset. Rotate the vector from
+the lamp to the surface from view to world space. Row 3 of `view_to_light_matrix` supplies the
+signed face axis. Its dot product must reach the vector's largest absolute component within
+`2 * view_depth / render_height` to leave rasterized edges to the stencil. At the sampled floor
+point the vector was approximately (−0.19, −2.74, 0.80), well inside −Y. Returning black outside
+the face leaves the stencil updates intact. The test precedes both the 0.21 weather selection and
+the native fallback. Unshadowed spheres and spots keep their original programs.
+
+For a repeatable comparison in the local client, a temporary D3D11 trace reversed the depth
+comparison for just this lamp's −X mask for eight frames out of 32. It restored the state
+before the accumulator draw. With the released shader the incorrect stencil led to a second
+contribution on all 34 affected frames. With the new programs the sampled diffuse value was
+unchanged across the −X draws on all 56 affected frames at FXAA / 150% and 56 at TAA / 100%.
+The −Y face continued to light the floor. The trace is outside the game and the pack.
+
+With ordinary masks, no frame exceeded its run's median scene luminance by 8% across 421
+lit lobby frames at TAA / 100%, 378 at FXAA / 150% and 294 at FXAA / 150% with AO and SSDO
+off. The same held in an empty map 129 replay at (49.50, 10.10, 21.80) looking along
+(0.07, 0.55, 0.90), vertical FOV 65°. The new program ran on all 380 measured frames there.
+
 ### 4.5 The sun's cascades and their cache (`stage_shadow_direct::execute` 0x172E30)
 
 Four cascades (`m_num_shadow_cascades`, options +C4h), each a light-space orthographic map placed
@@ -526,7 +563,8 @@ each frame) is under the cascade's threshold (options +68h.. x a quality factor)
 `r_csm_cull_in_previous_cascade` (0xA71A36, on) one the nearer cascade holds whole (0x173FC0, its
 box and the box moved along the sun); `r_csm_cull_shadow_outside_frustum` (0x1F1D9A5) a third
 (0x1740D0). Each entry keeps whether it crosses the cascade's edge (`test_inexact` 3; 1 inside, 2
-outside). PROVEN (instructions read).
+outside). PROVEN (instructions read). Patch 399 asks 0x173FC0 once for each run of surfaces of one
+model and transform, the answer the same (it reads of a surface only those two).
 
 **The cache (`r_use_csm_scrolling`, 0xA71ACF, on).** A cascade keeps the depth of its static
 casters from frame to frame. Two maps a cascade: the cache (+80C0Ch + 4 x i) and the frame's map
@@ -1052,6 +1090,151 @@ and the patch keeps the manager's three matrices the frame's every frame (`hiz.c
 `occlusion::keep_depth_camera`): the next pass tests the depth with the camera it was drawn
 with. A pass's places are 4096, as the list (32 KiB).
 
+**Stepping out past a corner (revision 100).** The owner, 2026-12-17, School of 0.21d (map 174,
+eye 38.549 17.783 142.165, yaw 181.4): "when i pick this corner those items are not visible for a
+frame". An answer of its own is still about the camera of the depth it tested, and is used from the
+pass that reads it to the next: with passes every second frame, three and four frames after that
+camera. A turn changes nothing of what hides what; a step does. Measured (capture bursts at his
+place, 1280x720, his settings, `SKHID_HIZ=log,pass2`: a pass only every second frame whose results
+came in, as in play; against the same camera path with `SKHID_HIZ=log,off`, the hi-Z off; pixels
+whose 5x5-blurred luma differs by more than 8 of 255, in blobs of 20 or more): strafing right out
+past the corner at 3 m/s and 75 frames a second, the main build left the corridor's mattress, bar,
+ball and crate out in frames 9 to 12 (339, 174 to 186, 192 and 183 pixels at the far end of the
+corridor), at 5.3 m/s in frames 6 to 8 (259 to 465); the camera was 120 to 160 mm (282 mm
+sprinting) from the answers' camera. Nothing else differed but a fire's flames.
+
+The rule (patch 392 with pack `hiz-travel`). A step D (in the view of the answer's camera) moves an
+occluder at view depth zo across a bound's point at depth zs and screen tan s by
+(D.z s - D.x)(1/(zo - D.z) - 1/(zs - D.z)) in x (and so in y): toward one side, the more the nearer
+the occluder. So a bound stays hidden after the step if what covered it, and as far again toward
+the side its occluders come from, is all nearer than it, and no jump of depth there opens into a
+gap (an edge in front passing off what the depth does not hold: School's corner wall passing off
+the corridor's far end). The depth levels keep, beside the farthest (x, as stock), the nearest
+depth (y) and the largest jump in 1/depth between neighbouring samples (z, below); exe patch 392 makes them R16G16B16A16_FLOAT (the four format pushes of the
+manager's constructor, 0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D; bytes_per_pixel gives 10 eight
+bytes). The test (`hiz_fill_culling_results_buffer.ps`) keeps the shipped test for the depth's
+own camera, calls a bound whose square is partly off that screen visible (a turn brings what is
+off it in), and for a hidden bound writes, for each quadrant its occluders may come from, the
+farthest of 0.075, 0.15 and 0.35 m of step it holds for (pack hiz-travel@1 and @2: 0.2, 0.4 and 0.8; 2 bits each; 255 visible; a bound hidden for the depth's camera alone in every quadrant is 254, which reads so: pack hiz-travel@1 wrote 255 for it, so that build drew such bounds even standing still). Patch 392 reads the
+byte at the pass, keeps the camera of each query's depth (the frame's eye, +54A4h, and view,
++4E18h), and each frame (and at the pass, for what it stores) takes the camera's step from the
+answers' camera in that camera's view: the side its occluders come from, from the step and the
+bound's place, and how far (`model_occlusion::holds`). A world surface is left out only while its
+answer holds for that. Every other kind's bound is stored as stock (occluded when hidden from the
+depth's camera), so lights, grass, decals, particles and portals cull as before.
+
+Measured with the rule (same bursts): the corridor's things drawn in every frame, walking and
+sprinting.
+
+The render thread's cost (2026-12-17, a local build timing visibility's start, 0x1B6A10, to the
+stages' end, render.debug_lines 0x13D9C1, and each hook of the rule; the GPU's not measured: headless
+frames are the dummy X driver's present). 2560x1440, his settings, a pass every second frame;
+standing still (30 frames) and sprinting ahead at 5.3 m/s, 75 frames a second (88 frames). "total"
+is the median of the render thread's frame (a busy machine: it varies by up to 1 ms from run to run,
+mostly in the stages), "rule" the mean a frame of the rule's own hooks (`hiz.models_pass`,
+`hiz.camera_list`), drawn the median of surfaces drawn of those in view:
+
+```
+                               still                        sprint
+                               total  rule   drawn           total  rule   drawn
+School, his corridor
+  main before #4142            3.41   0.02    225/1225       3.55   0.03    225/1195
+  main with #4142              3.88   0.44    273/1225       5.32   0.60   1092/1195
+  the hooks made cheaper       3.54   0.11    273/1225       5.34   0.24   1092/1195
+London (v0.42), (40, 14, 20) yaw 180, over the town
+  main before #4142            5.87   0.02    871/1312       5.86   0.03    818/1231
+  main with #4142              5.81   0.29    901/1312       5.94   0.36   1174/1231
+  the hooks made cheaper       6.72   0.12    901/1312       7.25   0.19   1174/1231
+```
+
+Where #4142's own cost went (pass frames and every frame measured apart): a pass took 0.63 ms
+(School) and 0.51 (London) against 0.015 before it, and every frame's hook 0.23 and 0.12 ms against
+0.017. Most of it was the bound's key (`BoundKey`), made of every surface's box and matrix three times
+a pass and of every hidden surface's each frame: a byte-wise 64-bit FNV (a 64-bit multiply a byte on
+this i686 code) over two memory blocks a surface that the frame had not touched. Now the key is
+made once a pass (a 32 KiB array on the stack), of the render surface's address (its box is its for
+its life) and the matrix, with 32-bit multiplies a word; the step's maths is skipped for no step.
+A pass 0.10 and 0.15 ms, a frame 0.08 and 0.07: the rule's hooks 0.09 to 0.10 ms a frame over
+before standing still, 0.17 to 0.21 sprinting. #4142 measured its "main" with its own exe and
+the shipped shaders (its hooks included); against main before it, sprinting at School it costs
+1.8 ms, of which 1.3 the stages drawing 870 more surfaces: what the rule draws, not overhead.
+
+Why moving kept so little hidden, and what pack hiz-travel@3 changes (2026-12-17). A local build of
+the test writing for each quadrant why the 0.2 m step failed (sprinting, 44 passes) found 25 %
+(School) and 28 % (London) of the models' hidden bounds holding in some quadrant, a quadrant failing
+on the gap check in 70 to 74 %, and on the grown square leaving the screen in 0 to 4 %. That check
+read how far apart the depths of a texel and its neighbours were, so a wall or floor seen at a slant
+counted as an edge. Two changes, the rule otherwise as before:
+
+- The gap is the largest jump. A surface seen at a slant is one occluder: a step moves it whole and
+  opens no gap in it. Over a plane 1/depth is affine in the screen's place, so it fits the plane
+  through a 3 x 3 grid's middle and its central differences exactly (the copy takes two grids: the
+  pixels round the texel's middle, and the middles of the texel and its eight neighbours). A jump
+  of J between any two neighbouring samples leaves a sample at least J/2 off that plane (along a row
+  through the middle the misfit at its ends is half the second difference, which the jump makes J;
+  a corner sample alone is J off), so twice the largest misfit is at least J; so is the spread of
+  all the samples, the old measure, and z is the smaller of the two, with 1 % for its 16-bit store.
+  A jump between two texels' grids lies in one of them, and the levels keep the largest. So z is at
+  least every jump the old z was, which is what a step can open, and no larger than the old z.
+- The levels. An answer is used three or four frames after its camera (a pass every second frame),
+  so its step is a speed times four frames at most: 0.075, 0.15 and 0.35 m keep a 5.3 m/s sprint
+  within the first from 283 frames a second, the second from 141, the third from 61 (a 3.7 m/s
+  walk from 200, 100 and 43). Slower, or a fall, steps past the last and the bound is drawn, as one
+  past 0.8 m was. The byte's coding is the same (2 bits a quadrant, 254, 255); the exe reads the new
+  metres (`Level`), and exe and pack ship together.
+
+Nothing the rule drew before is left out now: a bound held for a level is still one whose square,
+grown by what its occluders can move for that step, is covered by nearer depth with no jump that the
+step opens into a pixel's gap; the jumps counted are at least the ones counted before at every
+sample, and the CPU still compares the camera's real step with the level, so a smaller level only
+adds what holds for smaller steps. Measured: the owner's corner (bursts at 1280x720, a pass every
+second frame, against the hi-Z off): nothing at the corridor's things in any frame, walking or
+sprinting (the corner's own edge and a fire's flames differ, as before). Sprinting ahead, his
+settings, 2560x1440, a pass every second frame:
+
+```
+                               0.2 m holds   drawn while sprinting      held at the pass's step
+                               (any quad.)    75 fps        300 fps       75 fps     300 fps
+School   hiz-travel@2 (main)       25 %      1094/1195     1103/1218       14 %       13 %
+         hiz-travel@3              47 %      1003/1195      632/1218       24 %       62 %
+London   hiz-travel@2 (main)       28 %      1174/1231     1195/1283       15 %       21 %
+         hiz-travel@3              28 %      1161/1231     1092/1283       18 %       46 %
+```
+
+London over the town keeps failing on the gap check in 70 % of a quadrant's tests at 0.2 m: there
+the jumps are real (roofs and walls in front of farther ones). The render thread's frame (medians, a
+busy machine): School still 4.56 -> 4.20 ms, sprint 5.53 -> 5.37; London still 6.48 -> 6.20, sprint
+6.15 -> 6.33; sprinting at 300 frames a second, School 6.56 -> 6.14, London 6.37 -> 6.83; the rule's
+hooks 0.10 to 0.30 ms a frame in both.
+
+Things that move on their own. An answer is also about the bound its query tested, at the place it had
+in that pass's frame: get_results_and_prepare_bounds_models makes it from the surface's render
+surface's box (+38h, its +20h) under the surface's world matrix (+50h), 0x1B7AC2..0x1B7B8B (the box
+transformed by 0xF1FD0, then its centre and half diagonal). A thing that has moved since is not
+what the answer is about. So each place keeps what its tested bound was made of (`BoundKey`: its
+render surface and the 16 matrix floats, bit for bit through a 64-bit hash), and a world surface is
+left out only while its bound now is the one tested; at a pass an answer about another bound is
+stored visible. The static world's bounds are bit-identical frame to frame. A player's surfaces are
+in the camera's list too, and the seen loop that follows the hook (0x1B6A90..0x1B6ABB) marks a model
+seen (+110h, which player::mt_draw reads for its cull) from the same +61h the filter reads, so the
+body and its animation follow this one rule: a body stepping out from cover is drawn the frame it
+moves (or turns), a body moving behind a wall is always drawn, a body standing still is left out
+as before. A skinned surface's box does not follow the pose: skeleton_render_model_instance::update
+(0x15A4F0) only calls each mesh's update (vtable +14h, 0x75AF0, `ret 4`; 0.10b's rebuilt the
+render surface's box from the bones there), and the pose grows the instance's own box (+62B8h,
+update_render_matrices 0x15A590) instead, which the hi-Z does not read. So a crouched body's tested
+bound is the mesh's whole box (its standing height) under its matrix: standing up behind low cover
+is inside what was tested, and a change of pose alone neither redraws a body nor needs to.
+
+The camera-step rule is a Graphics option (graphics-options.md, "Occlusion culling"): Accurate, the
+default, as above; Fast leaves a hidden answer of its own holding whatever the step, as revision 100
+did (`model_occlusion::holds_at`). The other two rules stay in both: an answer of its own about a
+view it was in, about the bound now there.
+
+The diagnostics: `SKHID_HIZ` (comma separated) `log` a line a frame (the list, what it leaves out,
+the step, the frame's time, a pass's answers), `pass2`, `off`, `travelNNN` (NNN mm added to every
+step, to the right).
+
 ## 6. Composition and emission
 
 ### 6.1 Composition (`stage_composition::execute` 0x1A8170)
@@ -1112,7 +1295,9 @@ the post-process (section 10: bloom, eye adaptation, tone curve, LUT). PROVEN. N
 by albedo or by light.
 
 **The first person.** The surfaces are the G-buffer's list (scene view +84ACh, the first person's
-with the world's), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
+with the world's: every surface of the camera's list whose material has a G-buffer effect, in its
+order, `renderer::fill_opaque_models` 0x13BED0; the loop tests the emission after its material
+lookup, so it runs for each of them), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
 stage's `foreground_begin` (0x1ABD91): a first-person surface's emission at the world's projection
 and depth range, where its G-buffer (0x177C9E..0x177CB6) and its forward models (0x1ABD91..0x1ABDA8)
 are drawn at the first person's own (the weapon view's angle, the depth 0 to renderer +0A8h). Nothing
@@ -1273,20 +1458,67 @@ over the same list (0x1AB82C), this time drawing both first-person groups at
 0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
 and one after. A displacement at its screen position can separate them.
 
-`forward.reticle` at 0x1AB433 runs on the foreground branch only. Only the two
+`forward.reticle` at 0x1AB433 runs on the foreground branch only. The two
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
 joining the pass mismatch at 0x1AB570 with ESI still the current list slot.
-The late pass uses the same stage as slot 15, so testing the stage alone
-would also remove its dot. Glass, paint, lighting and the emission draw
-(6.2) retain their original paths.
+The two slot 22 groups (returns 0x1AB88F and 0x1AB89D) also skip it and
+request one foreground draw of the marks. Glass, paint, lighting and the
+emission draw (6.2) retain their original paths.
+
+**Reticle stability.** A turn on 14a99bea99 showed broken radial lines and a
+second edge. The experiment in 2c1449a1a5 drew at 0x1B3344 on the resolved
+colour target. The target and projection checks passed in Unicorn but in
+play the glass stayed empty even at rest. The check stops before the GPU
+submission. It cannot establish that the pixels reach the screen.
+
+The marks now use the same scene colour and depth bindings as the visible
+14a99bea99 build. Both bloom paths meet at 0x1B29D3 after the combine into
+target 39 and before colour grading. With post-processing disabled the draw
+precedes the plain screen copy at 0x1B172E. For each draw the post-process
+stage's renderer (+8) supplies its stage vector (+150h). Only when slot 15
+(+3Ch) matches the requesting stage does the patch call its
+`execute_foreground` again. The native call restores the frame and depth
+targets, copies the view's list and runs both groups. Only marks reach the
+selector. No surface pointer crosses calls.
+
+During this draw alone, after applying the weapon FOV, the hook at 0x13E0C2
+clears the two sample offsets at ESP+48h and +4Ch in the private projection
+copy. The other fourteen terms, shared projection, normal foreground calls
+and depth test stay intact. On 3cc3c01ab0 the owner saw the mark
+again, with a second image while turning. A steady projection alone still
+lets TAA move the previous frame's colour with the surface behind the glass.
+
+**Mark history** (`temporal-aa@19`). During that same draw, project the
+surface instance's world sphere (+10h, updated at 0x157EF0) with the
+foreground view-projection. The post-process takes up to two distinct
+bounds from this draw. The next join clears any unconsumed result.
+The TAA constant `frame_index` carries these in bits 3–15 and 18–30,
+leaving phase and reset/camera flags intact. Each field has five bits
+per screen coordinate in 32nds and three for the radius in 48ths of
+the height. Zero radius means absent. Round outwards including centre
+quantization, up to 7/48 of the height.
+
+For a sample with any output channel at least 0.5 inside a bound, the
+resolve takes the centre sample and writes stamp 64. Its zero depth
+code excludes the old colour at the next resolve. No history reset or
+camera change is needed when the mark moves or hides. This is a local
+approximation. Bright scenery inside a bound can bypass accumulation,
+and faint edges below the threshold still use the ordinary filter.
+
+For the shared custom material, the surface's model (+3Ch) must also be
+one of the two current first-person instances. Each mount retains its own
+identity while visible, including at the hip. Hiding or releasing an instance
+retires that identity. The game publishes just the pair of identities under
+a separate lock so the render thread never waits for the game's pattern cache.
 
 The material cook formats `resources/material_instances/%s.material`
 (0x1354E4, 0x9EE870) and copies the query key into the material name
 (0x135636..0x135654). `on_effect_ready` copies that key to the effects
 instance's inline string (0x136428..0x13643E, buffer +114h, 260 bytes).
-The aimed models of `weapon-modules@50` use three keys for the dot or
-ring, grid and red centre. `scope_reticle.rs` also recognises the older
-loc2 dot. An unknown or missing material keeps the original draw.
+The 19 aimed models in `weapon-modules@53` reference three keys for the
+dot or ring, grid and red centre. `scope_reticle.rs` also recognises the
+older loc2 dot and the separate selectable pattern material. An unknown or
+missing material keeps its original draw and is skipped in the extra pass.
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 

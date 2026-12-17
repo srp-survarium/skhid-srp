@@ -274,11 +274,11 @@ impl Game {
     /// only for an `82` the game acts on: one that names the id of the last
     /// static info it took is dropped by it.
     fn connect_to_match(&mut self, server: SocketAddr) {
-        self.connect_to_match_of(server, 2);
+        self.connect_to_match_of(server, 2, MAP);
     }
 
     /// [`Game::connect_to_match`] of a match of `players` places.
-    fn connect_to_match_of(&mut self, server: SocketAddr, players: usize) {
+    fn connect_to_match_of(&mut self, server: SocketAddr, players: usize, map: survarium::v026g::maps::MapId) {
         let (match_id, session) = self
             .find(|message| match message {
                 Decoded::ConnectToMatch {
@@ -297,9 +297,9 @@ impl Game {
             self.static_id
         );
         let mut client = if survarium::v026g::match_msgs::late_join::spoken_by(self.revision) {
-            MatchClient::growing(session, players, MAP)
+            MatchClient::growing(session, players, map)
         } else {
-            MatchClient::new(session, true, players, MAP)
+            MatchClient::new(session, true, players, map)
         };
         // Every tick is reported here (see the top of the file).
         client.no_hashes = true;
@@ -498,8 +498,9 @@ fn two_new_players_sign_in_shop_play_a_match_and_are_paid() {
     for game in [&alice, &bob] {
         assert!(game.lobby.model.is_signed_in());
         assert_eq!(game.lobby.ids[0], 0x80, "{}", game.name);
-        // The starter: the three free weapons, every ammo and the starter
-        // kit (`session::v026g::tutorial`), as the server holds it.
+        // The starter: the three free weapons and the starter kit
+        // (`session::v026g::tutorial`), as the server holds it, then every
+        // round (`session::v026g::rounds`).
         let owned = stack
             .accounts
             .get(account_id(&stack, game.name))
@@ -507,9 +508,9 @@ fn two_new_players_sign_in_shop_play_a_match_and_are_paid() {
             .locked()
             .inventory
             .len();
-        let ammo = session::v026g::tutorial::starter_ammo(Dictionary::shared()).len();
-        assert!(owned > 3 + ammo, "{owned}");
-        assert_eq!(game.lobby.model.inventory().len(), owned);
+        assert!(owned > 3, "{owned}");
+        let rounds = session::v026g::rounds::all().len();
+        assert_eq!(game.lobby.model.inventory().len(), owned + rounds);
         assert!(game.has(|message| matches!(
             message,
             Decoded::Account(own) if own.body.name == game.name && own.body.kits.len() == 3
@@ -578,7 +579,10 @@ fn two_new_players_sign_in_shop_play_a_match_and_are_paid() {
         if !Dictionary::shared().is_stack(record.dict_id) {
             assert_eq!(item.condition_or_stack, FULL_CONDITION);
         }
-        assert_eq!(alice.lobby.model.inventory().len(), account.inventory.len());
+        assert_eq!(
+            alice.lobby.model.inventory().len(),
+            account.inventory.len() + session::v026g::rounds::all().len()
+        );
     }
     alice.assert_clean();
 
@@ -1775,7 +1779,7 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         in_lobby(games[0])
     });
     solo.take();
-    solo.ask(request::ranking(PVB_STATUS_START, 32));
+    solo.ask(request::ranking(PVB_STATUS_START, u8::MAX));
     until(&mut [&mut solo], SOON, "the status", |games| {
         reserved_rows(games[0], PVB_STATUS_START).is_some()
     });
@@ -1789,22 +1793,26 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         account.kits.iter().map(level).max().unwrap()
     };
     assert_eq!(rows[0].0, format!("B1;0;{gear};15;6.8;8;61;0;5"));
-    // The header and the offered maps (`pvb::MAPS`) the test data has (it has no Research pack); no free-for-all: the
-    // server's bots play none (`pvb::bots_play`, the match server's `bots::objective::Mode::of_rules`).
-    assert_eq!(rows.len(), 1 + lobby_server::v026g::pvb::offered_maps().count());
-    assert_eq!(rows.len(), 1 + 24);
+    // The header and every offered map (`pvb::MAPS`, every bot mode) in a single status response.
+    assert_eq!(rows.len(), 1 + session::v026g::pvb::MAPS.len());
     assert!(rows.iter().any(|row| row.0 == "117;1;4;5"), "{rows:?}");
+    assert!(rows.iter().any(|row| row.0 == "219;1;6;5"), "{rows:?}");
+    assert!(rows.iter().any(|row| row.0 == "240;8;6;5"), "{rows:?}");
+    assert!(rows.iter().any(|row| row.0 == "220;1;6;5;3"), "{rows:?}");
+    assert!(rows.iter().any(|row| row.0.ends_with(";1;21;5;3")), "{rows:?}");
     assert!(
         rows[1..].iter().all(|row| row.0.split(';').nth(2) != Some("8")),
         "{rows:?}"
     );
 
-    let start = pvb_choice_start(6, MAP).expect("a bot map");
+    let vostok_rain = survarium::v026g::maps::MapId::new(125);
+    assert!(rows.iter().any(|row| row.0 == "125;3;4;5;2"), "{rows:?}");
+    let start = pvb_choice_start(6, vostok_rain).expect("a bot map");
     solo.ask(request::ranking(start, 1));
     until(&mut [&mut solo], SOON, "the choice", |games| {
         reserved_rows(games[0], start).is_some()
     });
-    assert_eq!(reserved_rows(&solo, start).unwrap()[0].0, "B2;ok;6;117");
+    assert_eq!(reserved_rows(&solo, start).unwrap()[0].0, "B2;ok;6;125");
     solo.ask(request::play(1));
     until(&mut [&mut solo], SOON, "connect_to_match", |games| {
         games[0].has(|message| matches!(message, Decoded::ConnectToMatch { .. }))
@@ -1818,12 +1826,13 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     assert_eq!(team, 0);
     assert_eq!(stack.registry.match_count(), 1);
 
-    solo.connect_to_match_of(stack.match_addr, 12);
+    solo.connect_to_match_of(stack.match_addr, 12, vostok_rain);
     until(&mut [&mut solo], SOON, "the static info", |games| {
         games[0].of_match().model.options.is_some()
     });
     let options = solo.of_match().model.options.clone().unwrap();
     assert_eq!(options.players.len(), 12);
+    assert_eq!(options.map.map().id, vostok_rain);
     assert_eq!(options.players[0].name, "E2ePvb");
     let on = |team: u8| {
         options

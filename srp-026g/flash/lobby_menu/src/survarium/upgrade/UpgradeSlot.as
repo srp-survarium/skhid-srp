@@ -6,6 +6,7 @@ package survarium.upgrade
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.text.TextField;
+   import survarium.data.ItemData;
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.DragSlot;
@@ -379,6 +380,25 @@ package survarium.upgrade
          return this._lastData;
       }
       
+      // A part a fitted thing needs (UpgradeWindow.keepNeededParts): it stays in the slot, with no drop
+      // button and no drag out.
+      private var _kept:Boolean = false;
+
+      public function get kept() : Boolean
+      {
+         return this._kept;
+      }
+
+      public function set kept(value:Boolean) : void
+      {
+         this._kept = value;
+         dragEnabled = !value;
+         if(this.btnDrop)
+         {
+            this.btnDrop.visible = Boolean(_data) && !value;
+         }
+      }
+
       public function dropSlot() : void
       {
          if(!this.data)
@@ -430,8 +450,15 @@ package survarium.upgrade
          return "[UpgradeSlot " + name + "]";
       }
       
+      public function refreshReticle() : void
+      {
+         var item:ItemData = _data && _data.itemId ? UpgradeWindow.inventoryItem(uint(_data.itemId)) as ItemData : null;
+         ReticlePreview.badge(this,item ? item.reticle : null,79,91,38);
+      }
+
       protected function updateSlot() : void
       {
+         this.refreshReticle();
          var slotSize:int = 0;
          var iconScale:Number = NaN;
          if(_data != null)
@@ -439,7 +466,7 @@ package survarium.upgrade
             if(Boolean(this.btnChange))
             {
                this.btnChange.visible = true;
-               this.btnDrop.visible = true;
+               this.btnDrop.visible = !this._kept;
             }
             content = _data.icon;
             slotSize = 140;
@@ -534,7 +561,10 @@ package survarium.upgrade
       
       private function onDropClicked(event:ButtonEvent) : void
       {
-         this.dropSlot();
+         if(!this._kept)
+         {
+            this.dropSlot();
+         }
       }
       
       override protected function draw() : void

@@ -1,8 +1,12 @@
 # Vostok Radar Station 0.11e day, evening and rain
 
+[Chemical Plant v0.11](chemical-v011.md) uses the same evening and rain
+environments and renderer profiles with its own plant probes.
+
 ## Building and comparing Vostok
 
-Keep the existing day on level 13. Level 33 is the three 0.11e projects. Close Combat
+The level 13 day remains a layout source. Its nine lobby choices retire with
+the Chemical Plant daylight update. Level 33 has the three 0.11e projects. Close Combat
 already uses 250, so the three Research configs use 704–706.
 
 | Mode | Day | Evening | Rain |

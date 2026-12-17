@@ -124,8 +124,8 @@ impl OpenPlay {
 /// Racket 40, Roulette 10 (my pick, the same day); plain 50 and Racket 40 without Roulette; the
 /// Winchester 15 from 2026-11-15 ("winchester should become 5% again on FFA"), Saloon 10 at first
 /// ("cowboy version should be rare with only 10% chance"). Racket's gun is its room's (`racket`,
-/// `Gun::of_room`), Roulette's band one its room allows (`roulette::Band::draw`), Pistols' 0-5 or
-/// 6-10 alone (`pistols::Band::draw`), Catch the Battery only on a map that has its own
+/// `Gun::of_room`), both Roulette and Pistols draw a level their room allows
+/// (`roulette::Band::draw`), Catch the Battery only on a map that has its own
 /// ([`catch_the_battery_map`]), Arms Race only on a map that has its own in a room of a cap it has
 /// a tier for (`arms_race::Tier::of_room`).
 pub const SHARES: [(Pick, u32); 8] = [
@@ -353,7 +353,7 @@ pub enum Twist {
     /// allows ([`super::roulette`]); "FFA: Roulette" in the lobby, whatever the band.
     Roulette,
     /// Every kit one of a pair of two, each a pistol, the same for every player, of a level band
-    /// (0-5 or 6-10) its room allows, the third kit not loaded ([`super::pistols`]); "FFA:
+    /// its room allows, the third kit not loaded ([`super::pistols`]); "FFA:
     /// Pistols" in the lobby.
     Pistols,
 }
@@ -398,18 +398,6 @@ impl Armed {
         LobbyMode::of(GameMode::FreeForAll, Some(self)).number()
     }
 
-    /// The stacks it gives, which its match never charges (`session::v026g::autobuy`): nobody's,
-    /// though an account may own the same kind. Roulette's: every stack of its hand; Pistols':
-    /// of its pair.
-    pub fn gives(self) -> Vec<u16> {
-        match self {
-            Self::Racket(gun) => vec![super::racket::Arms::shared(gun).ammo],
-            Self::Cowboy(variation) => super::cowboy::Guns::shared().ammo(variation),
-            Self::Roulette(hand) => hand.stacks(),
-            Self::Pistols(pair) => pair.stacks(),
-        }
-    }
-
     /// `profile`'s kits as it arms them.
     pub fn arm(self, profile: &mut MatchProfile) {
         match self {
@@ -436,13 +424,14 @@ pub enum LobbyMode {
 
 impl LobbyMode {
     /// Every one.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Plain(GameMode::Batteries),
         Self::Plain(GameMode::TimedBatteries),
         Self::Plain(GameMode::TeamDeathmatch),
         Self::Plain(GameMode::Research),
         Self::Plain(GameMode::FreeForAll),
         Self::Plain(GameMode::Blackout),
+        Self::Plain(GameMode::FactionWars),
         Self::Plain(GameMode::FreezeTag),
         Self::Plain(GameMode::ArtefactHunt),
         Self::Plain(GameMode::CatchTheBattery),
@@ -516,6 +505,7 @@ impl LobbyMode {
             Self::Plain(GameMode::TeamDeathmatch) => "st_srp_mode_team_deathmatch",
             Self::Plain(GameMode::Research) => "st_srp_mode_research",
             Self::Plain(GameMode::Blackout) => "st_srp_mode_blackout",
+            Self::Plain(GameMode::FactionWars) => "st_srp_mode_faction_wars",
             Self::Plain(GameMode::FreeForAll) => "st_srp_mode_free_for_all",
             Self::Plain(GameMode::FreezeTag) => "st_srp_mode_freeze_tag",
             Self::Plain(GameMode::ArtefactHunt) => "st_srp_mode_artefact_hunt",
@@ -896,11 +886,11 @@ mod tests {
         ] {
             assert!((got - want).abs() < 1.5, "{what}: {got:.2} % of {CARDS} cards, its share {want} %");
         }
-        // Pistols' bands in a level-15 room: 0-5 or 6-10, half each, never 11-15.
-        assert_eq!(bands.keys().copied().collect::<Vec<u8>>(), [5, 10]);
+        // A level 3 room offers all three levels with the same probability.
+        assert_eq!(bands.keys().copied().collect::<Vec<u8>>(), [6, 10, 15]);
         let pistols = *seen.get(&18).unwrap() as f64;
         for (&top, &cards) in &bands {
-            assert!((cards as f64 / pistols - 0.5).abs() < 0.06, "band to {top}: {cards} of {pistols}");
+            assert!((cards as f64 / pistols - 1.0 / 3.0).abs() < 0.06, "band to {top}: {cards} of {pistols}");
         }
     }
 }

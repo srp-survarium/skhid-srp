@@ -32,11 +32,9 @@
 //!
 //! [choice] Which of the three a new player wore is not known. srp's first
 //! kit wears what it always did, the TT-33 and a clip in weapon slot 1, and
-//! the Mosin, a clip for it and the PPSh-41 lie in the inventory for the
-//! player to put on. A kit with one kind of ammo is also the one whose
-//! ammo use the match counters prove (`session::v026g::autobuy`). The free
-//! ammo is one clip each; more of it costs nothing
-//! (`session::v026g::rules`).
+//! the Mosin and the PPSh-41 lie in the inventory for the player to put on.
+//! Every round is every account's (`session::v026g::rounds`): nothing of
+//! the ammo is owned.
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
@@ -70,9 +68,8 @@ pub mod category {
 pub const STARTER: [(u8, &str); 2] = [(7, "tt_33"), (8, "ammo_7.62x25")];
 
 /// What the stock account owns besides what it wears ([`STARTER`]): the Mosin
-/// carbine with a clip of its free ammo, and the PPSh-41, which fires the
-/// TT-33's ammo.
-pub const STARTER_STASH: [&str; 3] = ["mosin_nagant", "ammo_7.62x54r_old", "ppsh"];
+/// carbine and the PPSh-41, which fires the TT-33's ammo.
+pub const STARTER_STASH: [&str; 2] = ["mosin_nagant", "ppsh"];
 
 /// What a slot of a loadout holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,25 +204,14 @@ pub fn starter() -> &'static Loadout {
     })
 }
 
-/// What a new account owns unworn ([`STARTER_STASH`]): `(dict id, units)`,
-/// a clip of a stack, 1 of an item that is no stack.
-pub fn starter_stash() -> &'static [(u16, u32)] {
-    static SHARED: std::sync::OnceLock<Vec<(u16, u32)>> = std::sync::OnceLock::new();
+/// What a new account owns unworn ([`STARTER_STASH`]), by dict id.
+pub fn starter_stash() -> &'static [u16] {
+    static SHARED: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
     SHARED.get_or_init(|| {
         let dictionary = Dictionary::shared();
         STARTER_STASH
             .iter()
-            .map(|name| {
-                let item = dictionary
-                    .item_named(name)
-                    .expect("the starter items exist");
-                let units = if item.is_stack {
-                    item_params::shop_unit(item.dict_id)
-                } else {
-                    1
-                };
-                (item.dict_id, units)
-            })
+            .map(|name| dictionary.item_named(name).expect("the starter items exist").dict_id)
             .collect()
     })
 }
@@ -255,6 +241,7 @@ pub const DEEP_POCKETS: u16 = 113;
 
 /// Tank Container, technical skill 445: one more artefact container with an oxygen tank worn.
 pub use technical_skills::TANK_CONTAINER;
+use technical_skills::TankTier;
 
 /// A perk that turns one slot of a kit into another, which each kit may take or decline by a
 /// click in the lobby (the owner, 2026-11-22): the kit that declines it carries its skill's
@@ -673,7 +660,7 @@ pub enum KitSmoke {
 /// the owner, 2026-10-29, "Measure, then match" the live players' frag share. Live players carry a frag in 37.5 % of their
 /// lives, 1.72 units when they do, whatever the primary weapon (assault rifle 40 %, submachine gun 35 %, bolt rifle 33 %,
 /// `traces-20261028/frag-share-humans.md`, 39,547 lives); the owner's kit carries one unit, in the support only (25 % of the
-/// bots, and the support's fourth pocket is open in every tier).
+/// bots in tiers with a fourth support pocket, which excludes level 6).
 ///
 /// The roles' shares of a team ([`BotRole::share`]) are flanker 30 %, rusher 30 %, support 25 %, camper 15 %.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
@@ -931,8 +918,8 @@ pub const BOT_SMOKE: BotKitItem = kit_item("rdg-m", 18, 1, None);
 
 /// Two medkits ("Medikit", `st_base_medkit_name`; `drugs`, heals 1, item
 /// level 3, 20 silver) in the first pocket: quick use 1, as the first
-/// filled slot of [`QUICK_USE_ORDER`]. Two: a pocket's size in every
-/// bot's kit (one pocket an item type, `one-pocket-a-type.md`).
+/// filled slot of [`QUICK_USE_ORDER`]. One in the small pockets
+/// of level 6 and two elsewhere (one pocket an item type, `one-pocket-a-type.md`).
 pub const BOT_MEDKIT: BotKitItem = kit_item("medkit", 13, 2, Some(QUICK_USE_FIRST_BIT));
 
 /// The radio (`respawn_booster`, "Radio", `st_respawn_booster_name`; a
@@ -1076,11 +1063,8 @@ fn process_kit() -> bool {
     })
 }
 
-/// What every kit of the match server's own bots had in its pockets before
-/// the owner's kit ([`new_kit`], off unless set: still these), whatever its
-/// tier and role: medkits, the radio and grenades, a pocket's worth of each. The
-/// role's armour opens three pockets of two in every tier ([`pockets`]).
-/// [`bot_pockets`] is what they carry now.
+/// Pocket order before the owner's kit. Both orders are limited by
+/// the outfit's pocket count and size in [`bot_pockets`].
 pub const BOT_POCKETS: [BotKitItem; 3] = [BOT_MEDKIT, BOT_RADIO, BOT_GRENADE];
 
 /// Whether the bots' armour carries [`BOT_UPGRADES`]: **on unless
@@ -1115,17 +1099,22 @@ fn process_upgrades() -> bool {
 /// matches, mean strength of the upgrade where a piece has it): movement
 /// speed on 4 / 6 / 12 % of the pieces (strength 1.8 / 2.7 / 2.7), gear
 /// weight on 6 / 10 / 15 % (0.8 / 1.6 / 1.8), carry on 4 / 3 / 6 % (1.9 /
-/// 1.5 / 2.2), stamina spent on 2 / 4 / 6 %. One upgrade a bot at 4-5, two
-/// at 9-10 and 13-15; the lighter roles (flanker, rusher) take speed (the
+/// 1.5 / 2.2), stamina spent on 2 / 4 / 6 %. At level 6 both outfits take
+/// one weight reduction on the torso. In the other tiers, one upgrade
+/// at 4-5 and two at 9-10 and 13-15. The lighter roles (flanker, rusher) take speed (the
 /// torso) and stamina (the boots), the heavier (support, camper) carry (the
 /// legs) and weight (the torso), which gives back some of what their kit
 /// weighs. The slots, not the pieces, so that a swap of a piece for
 /// another that takes them keeps the row (the test checks every one fits).
-pub const BOT_UPGRADES: [(BotTier, BotRole, u8, &[u32]); 20] = [
+pub const BOT_UPGRADES: [(BotTier, BotRole, u8, &[u32]); 24] = [
     (BotTier::Low, BotRole::Flanker, 2, &[1113]),
     (BotTier::Low, BotRole::Rusher, 2, &[1113]),
     (BotTier::Low, BotRole::Support, 2, &[1062]),
     (BotTier::Low, BotRole::Camper, 2, &[1062]),
+    (BotTier::Six, BotRole::Flanker, 2, &[1062]),
+    (BotTier::Six, BotRole::Rusher, 2, &[1062]),
+    (BotTier::Six, BotRole::Support, 2, &[1062]),
+    (BotTier::Six, BotRole::Camper, 2, &[1062]),
     (BotTier::Mid, BotRole::Flanker, 2, &[1113]),
     (BotTier::Mid, BotRole::Flanker, 6, &[1162]),
     (BotTier::Mid, BotRole::Rusher, 2, &[1113]),
@@ -1188,10 +1177,10 @@ pub fn bot_upgrades_with(tier: BotTier, role: BotRole, slot: u8, on: bool) -> &'
 /// ammo it fires (as many rounds as the kit's ammo bags hold:
 /// [`ammo_max`]) and the armour, by profile slot (0 helmet, 1 mask,
 /// 2 torso, 3 back, 4 legs, 5 gloves, 6 boots). **The tier tables
-/// ([`TIER_4_5`], [`TIER_9_10`], [`TIER_13_15`]) are the one place to
+/// ([`TIER_4_5`], [`TIER_6`], [`TIER_9_10`], [`TIER_13_15`]) are the one place to
 /// change a bot's weapon or armour**; the tests check every kit made of
 /// them (the slots, the tier's levels, the ammo fits the weapon, the
-/// pockets, the carry limit, four different ammo types a tier).
+/// pockets, the carry limit, distinct ammo across each bot's kits).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoleGear {
     pub weapon: &'static str,
@@ -1478,7 +1467,7 @@ impl RusherKits {
     /// [`RusherKit::Control`]).
     pub fn of(self, tier: BotTier) -> RusherKit {
         match tier {
-            BotTier::Low => RusherKit::Control,
+            BotTier::Low | BotTier::Six => RusherKit::Control,
             BotTier::Mid => self.mid,
             BotTier::High => self.high,
         }
@@ -1538,7 +1527,7 @@ impl BotEquipment {
 ///   buckshot (`ammo_12mm_buck`, level 1); Scavengers' `scav_torso_1`
 ///   (level 1, 3 kg, an ammo bag more) and `scav_boots_1`.
 /// - Camper: the Remington 700 (`rem_700`, bolt action, the sniper
-///   category 13, level 5) with `ammo_7.62x51_ap` (level 5);
+///   category 13, grade 5) with the standard round (the AP upgrade raises the kit to level 2);
 ///   `scav_torso_2` (level 3, 6 kg) and `bm_helmet_1`.
 pub const TIER_4_5: TierGear = TierGear {
     flanker: RoleGear {
@@ -1574,7 +1563,7 @@ pub const TIER_4_5: TierGear = TierGear {
     rusher_options: &[],
     camper: RoleGear {
         weapon: "rem_700",
-        ammo: "ammo_7.62x51_ap",
+        ammo: "ammo_7.62x51",
         armour: &[
             (0, "bm_helmet_1"),
             (2, "scav_torso_2"),
@@ -1582,6 +1571,40 @@ pub const TIER_4_5: TierGear = TierGear {
             (4, "bm_legs_5"),
         ],
     },
+};
+
+/// The level 6 room's 0.21d outfits. The Hunter set with Spiked gloves,
+/// and the Renaissance Army outfit with the Scavenger accessories of
+/// 0.21d's profile 0 (srp-021d/docs/notes/sprint.md). All seven slots
+/// in each use pieces present in 0.21d's item dictionary.
+pub const TIER_6: TierGear = {
+    const HUNTER: &[(u8, &str)] = &[
+        (0, "edge_hunter_helmet_1"),
+        (1, "edge_resp_1"),
+        (2, "edge_hunter_torso_1"),
+        (3, "edge_hunter_back_1"),
+        (4, "edge_hunter_legs_1"),
+        (5, "bm_gloves_2"),
+        (6, "edge_hunter_boots_1"),
+    ];
+    const ARMY: &[(u8, &str)] = &[
+        (0, "ren_helmet_1"),
+        (1, "scav_resp_1"),
+        (2, "ren_torso_1"),
+        (3, "scav_back_1"),
+        (4, "ren_legs_1"),
+        (5, "scav_gloves_1"),
+        (6, "ren_boots_1"),
+    ];
+    // Rusher and camper never appear together in BotRole::kit_roles.
+    // They can share an ammo item without sharing a bot's reserves.
+    TierGear {
+        flanker: RoleGear { weapon: "kiparis", ammo: "ammo_9x18_makarov", armour: HUNTER },
+        support: RoleGear { weapon: "ak_74u", ammo: "ammo_5.45x39_7n6m", armour: ARMY },
+        rusher: RoleGear { weapon: "akmn", ammo: "ammo_7.62x39", armour: ARMY },
+        rusher_options: &[],
+        camper: RoleGear { weapon: "sks", ammo: "ammo_7.62x39", armour: HUNTER },
+    }
 };
 
 /// The armour of the 9-10 rusher's kits but the old table's: that of
@@ -1627,7 +1650,7 @@ const RUSHER_SHOTGUN_ARMOUR_13_15: &[(u8, &str)] = &[
     (6, "edge_boots_2"),
 ];
 
-/// Bots against players of equipment level 6 to 10: items of level 10 at
+/// Bots against players of equipment level 7 to 10: items of level 10 at
 /// most, each kit of level 9 or 10 (`matchmaking::kit_level`: its highest
 /// item), none premium. The pockets as in [`TIER_4_5`]: `bm_back_1` and a
 /// piece with `pocket_slots_modifier` +1 (`ren_torso_3`, `ren_torso_2`
@@ -1635,9 +1658,9 @@ const RUSHER_SHOTGUN_ARMOUR_13_15: &[(u8, &str)] = &[
 /// (`edge_hunter_torso_1`, level 6, 6 kg) and the support's (`ren_torso_3`,
 /// level 8, 6.5 kg) open a fourth pocket each; the other two roles keep
 /// three.
-/// - Flanker: the PP-2000 (`pp2000`, SMG, level 9, the highest SMG; 20
-///   rounds, 750 a minute) with `ammo_9x19p_7n31` (level 9, the only
-///   ammo it fires); Renaissance's `ren_torso_3` (level 8, 6.5 kg, a
+/// - Flanker: the PP-2000 with 7N21 to stay at equipment level 2.
+///   Older dictionaries only offer 7N31 at that level.
+///   Renaissance's `ren_torso_3` (level 8, 6.5 kg, a
 ///   pocket more) and light Edge pieces of level 8-9.
 /// - Support: the AKMN (`akmn`, assault rifle, level 6; the top players'
 ///   pick at these levels) with `ammo_7.62x39_7n23` (level 9); Renaissance's
@@ -1661,7 +1684,7 @@ const RUSHER_SHOTGUN_ARMOUR_13_15: &[(u8, &str)] = &[
 pub const TIER_9_10: TierGear = TierGear {
     flanker: RoleGear {
         weapon: "pp2000",
-        ammo: "ammo_9x19p_7n31",
+        ammo: "ammo_9x19_7n21",
         armour: &[
             (0, "edge_helmet_3"),
             (2, "ren_torso_3"),
@@ -1889,7 +1912,7 @@ pub const TIER_13_15: TierGear = TierGear {
 /// The equipment of the server's bots, picked by the equipment level of
 /// the players they play against (`matchmaking::gear_level`, the highest
 /// of a match's players: the owner's of 2026-10-23). In the bots'
-/// tuning JSON by its band: `"4-5"`, `"9-10"`, `"13-15"`.
+/// bench settings by its band: `"4-5"`, `"6"`, `"9-10"`, `"13-15"`.
 #[derive(
     Clone,
     Copy,
@@ -1908,7 +1931,10 @@ pub enum BotTier {
     #[default]
     #[serde(rename = "4-5")]
     Low,
-    /// Players of level 6 to 10: bots of level 9-10 ([`TIER_9_10`]).
+    /// The level 6 room and players of level 6 ([`TIER_6`]).
+    #[serde(rename = "6")]
+    Six,
+    /// Players of level 7 to 10: bots of level 9-10 ([`TIER_9_10`]).
     #[serde(rename = "9-10")]
     Mid,
     /// Players of level 11 to 15: bots of level 13-15 ([`TIER_13_15`]).
@@ -1917,13 +1943,16 @@ pub enum BotTier {
 }
 
 impl BotTier {
-    pub const ALL: [BotTier; 3] = [BotTier::Low, BotTier::Mid, BotTier::High];
+    // Keep the original three first. A lookup by weapon alone (the
+    // reflex's weapon_pierce_of) must still find the 9-10 AKM first.
+    pub const ALL: [BotTier; 4] = [Self::Low, Self::Mid, Self::High, Self::Six];
 
     /// The tier for players whose highest equipment level is `gear`.
     pub fn of_gear(gear: u8) -> Self {
         match gear {
             0..=5 => BotTier::Low,
-            6..=10 => BotTier::Mid,
+            6 => BotTier::Six,
+            7..=10 => BotTier::Mid,
             _ => BotTier::High,
         }
     }
@@ -1932,16 +1961,31 @@ impl BotTier {
     pub fn levels(self) -> std::ops::RangeInclusive<u8> {
         match self {
             BotTier::Low => 4..=5,
+            BotTier::Six => 6..=6,
             BotTier::Mid => 9..=10,
             BotTier::High => 13..=15,
         }
     }
 
+    /// Before ammo-levels-1, the PP-2000 had just one choice. Keep the
+    /// previous loadout when serving a dictionary from that period.
+    fn mid_gear(dictionary: &Dictionary) -> TierGear {
+        let mut gear = TIER_9_10;
+        let flanker = &mut gear.flanker;
+        let pair = dictionary.item_named(flanker.weapon).zip(dictionary.item_named(flanker.ammo));
+        if !pair.is_some_and(|(gun, ammo)| dictionary.compatible(gun.dict_id, ammo.dict_id)) {
+            flanker.ammo = "ammo_9x19p_7n31";
+        }
+        gear
+    }
+
     /// Its table.
     pub fn gear(self) -> &'static TierGear {
+        static MID: std::sync::OnceLock<TierGear> = std::sync::OnceLock::new();
         match self {
             BotTier::Low => &TIER_4_5,
-            BotTier::Mid => &TIER_9_10,
+            BotTier::Six => &TIER_6,
+            BotTier::Mid => MID.get_or_init(|| Self::mid_gear(Dictionary::shared())),
             BotTier::High => &TIER_13_15,
         }
     }
@@ -1953,17 +1997,16 @@ impl BotTier {
     /// 0.50 and 0.65.
     pub fn top_mask(self) -> Option<Mask> {
         match self {
-            BotTier::Low => None,
+            BotTier::Low | BotTier::Six => None,
             BotTier::Mid => Some(Mask("ren_mask_3")),
             BotTier::High => Some(Mask("edge_resp_3")),
         }
     }
 
-    /// The kits its rusher can wear ([`RusherKit`]): the lowest tier has
-    /// its one table.
+    /// The two lower tiers keep their table's rusher with every setting.
     pub fn rusher_kits(self) -> &'static [RusherKit] {
         match self {
-            BotTier::Low => &[RusherKit::Control],
+            BotTier::Low | BotTier::Six => &[RusherKit::Control],
             BotTier::Mid | BotTier::High => &RusherKit::ALL,
         }
     }
@@ -1971,6 +2014,7 @@ impl BotTier {
     pub fn name(self) -> &'static str {
         match self {
             BotTier::Low => "4-5",
+            BotTier::Six => "6",
             BotTier::Mid => "9-10",
             BotTier::High => "13-15",
         }
@@ -2169,27 +2213,26 @@ fn worn(equipment: BotEquipment, role: BotRole, new: bool) -> Vec<(u8, &'static 
     armour
 }
 
-/// The room a bot's pockets have ([`bot_pockets`]): what the game's layout of its kit ([`KitLayout::of_kit`]: its
-/// armour, and its tier's skills, [`BotSkillTier::modifiers_with`]) opens and lets a pocket hold.
+/// The room a bot's pockets have ([`bot_pockets`]): what the game's layout of its kit ([`bot_layout`]: its outfit, with
+/// any complete set bonus, and its tier's skills, [`BotSkillTier::modifiers_with`]) opens and lets a pocket hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BotPocketRoom {
-    /// The open pockets: the armour's and Deep Pockets' (113, modifier 15 `pocket_slots`: one more), at most
-    /// [`MAX_POCKETS`].
+    /// The open pockets: the outfit's (the 0.21d Army kit opens one, the Hunter two) and Deep Pockets' (113, modifier 15
+    /// `pocket_slots`: one more), at most [`MAX_POCKETS`].
     pub open: u32,
     /// The units of a medicine (the medkit, the bandages) a pocket holds: its size, and one more with Additional Medicine
     /// (322, bit 15 of modifier 43, [`KitLayout::pocket_cells`]), at most [`MAX_POCKET_UNITS`].
     pub medicine: u32,
+    /// The units of anything else a pocket holds: the outfit's pocket depth ([`KitLayout::pocket_size`]).
+    pub size: u32,
 }
 
 impl BotPocketRoom {
     /// The room of a bot of `tier` wearing `armour` (the names of its pieces), with the owner's kit `new` or without.
     pub fn of<'a>(tier: BotTier, armour: impl IntoIterator<Item = &'a str>, new: bool) -> Self {
-        let dictionary = Dictionary::shared();
-        let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers_with(new);
-        let worn = armour.into_iter().filter_map(|name| dictionary.item_named(name)).map(|item| (item.dict_id, None));
-        let layout = KitLayout::of_kit(worn, &skills);
-        let medkit = dictionary.item_named(BOT_MEDKIT.name).map_or(0, |item| item.dict_id);
-        Self { open: layout.pockets(), medicine: layout.pocket_cells(medkit).capacity }
+        let layout = bot_layout(tier, armour, new);
+        let medkit = Dictionary::shared().item_named(BOT_MEDKIT.name).map_or(0, |item| item.dict_id);
+        Self { open: layout.pockets(), medicine: layout.pocket_cells(medkit).capacity, size: layout.pocket_size() }
     }
 
     /// The room of the pockets of a bot of `role` with `equipment` and the owner's kit `new`: its armour's ([`worn`]).
@@ -2198,32 +2241,52 @@ impl BotPocketRoom {
     }
 }
 
-/// The pockets a bot of `role` fills in `room` ([`BotPocketRoom`]), the owner's kit of 2026-10-26: a pocket of medkits,
-/// one of bandages, then two bear traps for the roles that place them ([`BotRole::carries_traps`]), then the radio, then
-/// one RGD-5, as many as the pockets open (three at least). The radio, which works by being carried, takes the last pocket
-/// filled. So three pockets give a trap role its traps and the support the radio; a fourth gives a trap role the radio and
-/// the support its grenade; a fifth (Deep Pockets) gives a trap role a grenade too. The quick-use keys are the medkit's
-/// (rank 1), the bandages' (2) and the trap's (3), and the grenade is thrown with [`GRENADE_BIT`].
-pub fn bot_pockets(role: BotRole, room: BotPocketRoom) -> Vec<BotKitItem> {
+/// The game's layout of the kit of a bot of `role` with `equipment` and the owner's kit `new` ([`bot_layout`]): what its
+/// pockets open and hold, its skills included.
+pub fn bot_kit_layout(equipment: BotEquipment, role: BotRole, new: bool) -> KitLayout {
+    bot_layout(equipment.tier, worn(equipment, role, new).into_iter().map(|(_, name)| name), new)
+}
+
+/// The pockets a bot of `role` fills in `room` ([`BotPocketRoom`]), in quick-key order, only the pockets the outfit and
+/// the skills open. The owner's kit of 2026-10-26 (`new`): a pocket of medkits, one of bandages, then two bear traps for
+/// the roles that place them ([`BotRole::carries_traps`]), then the radio, then one RGD-5. The radio, which works by being
+/// carried, takes the last pocket filled. So one pocket (the 0.21d Army kit) holds the medkits, two (the Hunter) the
+/// bandages too; three give a trap role its traps and the support the radio; a fourth gives a trap role the radio and the
+/// support its grenade; a fifth (Deep Pockets) gives a trap role a grenade too. The quick-use keys are the medkit's (rank
+/// 1), the bandages' (2) and the trap's (3), and the grenade is thrown with [`GRENADE_BIT`]. Without the owner's kit:
+/// [`BOT_POCKETS`] in the open pockets. A medicine stack fills its pocket ([`BotPocketRoom::medicine`]); any other stack is
+/// at most the pocket's depth.
+pub fn bot_pockets(role: BotRole, room: BotPocketRoom, new: bool) -> Vec<BotKitItem> {
     let one_grenade = BotKitItem {
         count: 1,
         ..BOT_GRENADE
     };
-    let medicine = |item: BotKitItem| BotKitItem { count: room.medicine, ..item };
-    let mut wanted = vec![medicine(BOT_MEDKIT), medicine(BOT_BANDAGES)];
-    if role.carries_traps() {
-        wanted.push(BOT_TRAP);
-    }
-    wanted.extend([BOT_RADIO, one_grenade]);
-    wanted.truncate((room.open as usize).max(3));
-    if let Some(at) = wanted.iter().position(|item| item.name == BOT_RADIO.name) {
-        let radio = wanted.remove(at);
-        wanted.push(radio);
-    }
+    let is_medicine = |item: &BotKitItem| item.name == BOT_MEDKIT.name || item.name == BOT_BANDAGES.name;
+    let wanted = if new {
+        let medicine = |item: BotKitItem| BotKitItem { count: room.medicine, ..item };
+        let mut wanted = vec![medicine(BOT_MEDKIT), medicine(BOT_BANDAGES)];
+        if role.carries_traps() {
+            wanted.push(BOT_TRAP);
+        }
+        wanted.extend([BOT_RADIO, one_grenade]);
+        wanted.truncate(room.open as usize);
+        if let Some(at) = wanted.iter().position(|item| item.name == BOT_RADIO.name) {
+            let radio = wanted.remove(at);
+            wanted.push(radio);
+        }
+        wanted
+    } else {
+        BOT_POCKETS.to_vec()
+    };
     wanted
         .into_iter()
         .zip(POCKET_SLOTS)
-        .map(|(item, slot)| BotKitItem { slot, ..item })
+        .take(room.open as usize)
+        .map(|(item, slot)| BotKitItem {
+            slot,
+            count: item.count.min(if is_medicine(&item) { room.medicine } else { room.size }),
+            ..item
+        })
         .collect()
 }
 
@@ -2237,6 +2300,18 @@ pub fn bot_trap(kit: &Loadout) -> Option<(u32, u8)> {
             && dictionary.item(item.dict_id).is_some_and(|each| each.name == BOT_TRAP.name)
     })?;
     BOT_TRAP.input_bit.map(|bit| (item.count, bit))
+}
+
+/// The outfit's pocket count and depth, with any complete set bonus, and what the skills of `tier`'s bots add (113 Deep
+/// Pockets' pocket, 322 Additional Medicine's unit: [`BotSkillTier::modifiers_with`], the owner's kit `new` or not).
+/// Optional upgrades add none.
+fn bot_layout<'a>(tier: BotTier, armour: impl IntoIterator<Item = &'a str>, new: bool) -> KitLayout {
+    let dictionary = Dictionary::shared();
+    let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers_with(new);
+    let worn = armour
+        .into_iter()
+        .filter_map(|name| dictionary.item_named(name).map(|item| (item.dict_id, None)));
+    KitLayout::of_kit(worn, &skills)
 }
 
 /// Every piece of the `k`-th kit (0 on) of a bot of `role` with `equipment`
@@ -2269,6 +2344,17 @@ pub fn bot_kit_items_in(
     new: bool,
     upgrades: bool,
 ) -> Vec<BotKitItem> {
+    kit_items(equipment, role, k, new, upgrades, BotPocketKit::default())
+}
+
+fn kit_items(
+    equipment: BotEquipment,
+    role: BotRole,
+    k: usize,
+    new: bool,
+    upgrades: bool,
+    kit: BotPocketKit,
+) -> Vec<BotKitItem> {
     let tier = equipment.tier;
     let rusher = equipment.rusher.worn_in(tier);
     let arms = tier.gear().of_kit(role.kit_roles()[k], rusher);
@@ -2288,12 +2374,13 @@ pub fn bot_kit_items_in(
         mods: bot_upgrades_with(tier, role, slot, upgrades),
         ..kit_item(name, slot, 1, None)
     }));
+    let room = BotPocketRoom::of(tier, names(), new);
+    items.extend(bot_pockets(role, room, new));
+    // The smoke must follow any grenades in the finished kit.
     if new {
-        items.extend(bot_pockets(role, BotPocketRoom::of(tier, names(), new)));
-    } else {
-        items.extend(BOT_POCKETS);
+        items = kit.medkit.apply(kit.frags.apply(role, items));
     }
-    items
+    kit.smoke.place(items, room.open).0
 }
 
 /// The grenades a kit starts a life with: the units of its grenade
@@ -2365,16 +2452,8 @@ pub fn bot_kits_in_kit(
     kit: BotPocketKit,
 ) -> [Loadout; 3] {
     std::array::from_fn(|k| {
-        let items = bot_kit_items_in(equipment, role, k, new, upgrades);
-        let open = BotPocketRoom::of(
-            equipment.tier,
-            items.iter().filter(|item| !POCKET_SLOTS.contains(&item.slot)).map(|item| item.name),
-            new,
-        )
-        .open;
-        // The frags are the owner's kit's (the old kit gives every role two), before the smoke so it goes after every grenade.
-        let items = if new { kit.medkit.apply(kit.frags.apply(role, items)) } else { items };
-        bot_loadout(&kit.smoke.place(items, open).0, kit.store)
+        let items = kit_items(equipment, role, k, new, upgrades, kit);
+        bot_loadout(&items, kit.store)
     })
 }
 
@@ -2405,8 +2484,8 @@ pub fn bot_kits_kit(equipment: BotEquipment, role: BotRole, kit: BotPocketKit) -
             BotMask::Table
         },
     };
-    // The enums count up in the order of their `ALL`. This is the slot of a process-wide cache, not an id
-    // that leaves the process.
+    // Each enum has contiguous discriminants starting at zero. They index
+    // a process-wide cache and never leave the process.
     let index = ((equipment.tier as usize * BotRole::ALL.len() + role as usize)
         * RusherKit::ALL.len()
         + equipment.rusher as usize)
@@ -2448,7 +2527,8 @@ pub fn bot_equipment_of(profile: &MatchProfile) -> Option<(BotEquipment, BotRole
                 .collect()
         })
         .collect();
-    let first = held.first()?;
+    let weapon = held.first()?.iter().find(|&&(slot, _)| slot == 7)?.1;
+    let dictionary = Dictionary::shared();
     let exact = BotTier::ALL
         .into_iter()
         .flat_map(|tier| BotRole::ALL.into_iter().map(move |role| (tier, role)))
@@ -2456,6 +2536,12 @@ pub fn bot_equipment_of(profile: &MatchProfile) -> Option<(BotEquipment, BotRole
             candidate_equipments(tier, role)
                 .into_iter()
                 .find(|&equipment| {
+                    // A shared primary can belong to several tiers. Only build
+                    // the pocket variations for candidates with this primary.
+                    let primary = tier.gear().of_kit(role, equipment.rusher).weapon;
+                    if dictionary.item_named(primary).is_none_or(|item| item.dict_id != weapon) {
+                        return false;
+                    }
                     // With or without a smoke ([`KitSmoke`]) and with the frags of any choice ([`KitFrags`]): the storage
                     // changes no item, the smoke and a camper's frag do.
                     KitSmoke::ALL.into_iter().any(|smoke| {
@@ -2477,8 +2563,6 @@ pub fn bot_equipment_of(profile: &MatchProfile) -> Option<(BotEquipment, BotRole
     if exact.is_some() {
         return exact;
     }
-    let weapon = first.iter().find(|&&(slot, _)| slot == 7)?.1;
-    let dictionary = Dictionary::shared();
     BotRole::ALL
         .into_iter()
         .find(|role| {
@@ -2768,8 +2852,13 @@ fn followed_capacity<T: Ord>(held: T, before: T, now: T) -> T {
 
 /// Whether `dict_id` is an oxygen tank: what Tank Pocket and Tank Depth need worn.
 pub fn is_oxygen_tank(dict_id: u16) -> bool {
-    item_params::item_params(dict_id)
-        .is_some_and(|params| params.class == item_params::ItemClass::OxygenTank)
+    oxygen_tank(dict_id).is_some()
+}
+
+fn oxygen_tank(dict_id: u16) -> Option<TankTier> {
+    let params = item_params::item_params(dict_id)?;
+    (params.class == item_params::ItemClass::OxygenTank)
+        .then(|| TankTier::for_level(u32::from(params.item_level)))
 }
 
 impl KitLayout {
@@ -2796,7 +2885,7 @@ impl KitLayout {
             modifications.extend(default_modifications(dict_id));
             modifications.extend(own);
         }
-        let oxygen_tank = dict_ids.iter().any(|&dict_id| is_oxygen_tank(dict_id));
+        let oxygen_tank = dict_ids.iter().copied().find_map(oxygen_tank);
         KitLayout::of_block(&modifications, &kit_block(skills, dict_ids), oxygen_tank)
     }
 
@@ -2818,7 +2907,7 @@ impl KitLayout {
                     .chain(item.modifications.iter().copied())
             })
             .collect();
-        let oxygen_tank = worn.iter().any(|item| is_oxygen_tank(item.dict_id));
+        let oxygen_tank = worn.iter().find_map(|item| oxygen_tank(item.dict_id));
         KitLayout::of_block(&modifications, &kit.modifiers, oxygen_tank)
     }
 
@@ -2835,15 +2924,12 @@ impl KitLayout {
     fn of_block(
         modifications: &[(u32, bool)],
         modifiers: &[f32; skills::MODIFIERS],
-        oxygen_tank: bool,
+        oxygen_tank: Option<TankTier>,
     ) -> KitLayout {
         use skills::slot_modifier::*;
         let technical =
             technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
-        let (harness_pockets, harness_size) = match oxygen_tank {
-            true => technical.tank_harness().pockets(),
-            false => (0, 0),
-        };
+        let (harness_pockets, harness_size) = technical.tank_harness().pockets(oxygen_tank);
         let total = |base: u32, parameter, skill: usize, harness: u8| {
             (base as f32 + added_by(modifications, parameter) + modifiers[skill] + f32::from(harness))
                 .max(0.0) as u32
@@ -3229,10 +3315,30 @@ mod tests {
         let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
         slots[pocket] = Some((medicine, 1));
         let kept = |modifiers, tank| KitLayout::of_block(&[], modifiers, tank).kept(&slots)[pocket];
-        assert_eq!(kept(&harness, true), Some((medicine, 1)));
+        assert_eq!(kept(&harness, Some(TankTier::Basic)), Some((medicine, 1)));
         // The skill taken back, or no tank worn: the pocket goes.
-        assert_eq!(kept(&none, true), None);
-        assert_eq!(kept(&harness, false), None);
+        assert_eq!(kept(&none, Some(TankTier::Basic)), None);
+        assert_eq!(kept(&harness, None), None);
+    }
+
+    #[test]
+    fn the_tank_limits_both_harness_skills_in_the_lobby_and_match() {
+        let dictionary = Dictionary::shared();
+        for (name, bonus) in [("scav_oxygen_1", 1), ("edge_back_3", 2), ("ren_back_5", 2)] {
+            let dict = dictionary.item_named(name).unwrap().dict_id;
+            let loadout = Loadout::from_names(dictionary, [(3, name)]).unwrap();
+            let mut skills = [0.0; skills::MODIFIERS];
+            let base = KitLayout::of_kit([(dict, None)], &skills);
+            for (digit, pockets, size) in [(6, bonus, 0), (7, 0, bonus)] {
+                skills[technical_skills::MODIFIER] = 2.0 * technical_skills::weight(digit) as f32;
+                let layout = KitLayout::of_kit([(dict, None)], &skills);
+                assert_eq!(layout.pockets(), base.pockets() + pockets, "{name}");
+                assert_eq!(layout.pocket_size(), base.pocket_size() + size, "{name}");
+                let profile = MatchProfile::from_loadouts("p", 0, &[&loadout], skills, dictionary, 1);
+                assert_eq!(KitLayout::of_match_kit(&profile.kits[0], &profile.items), layout);
+                assert_eq!(match_kit_skills(&profile.kits[0], &profile.items), skills);
+            }
+        }
     }
 
     /// The test data's OZK-18KB, whose bonus is a pocket's unit (1170, as the Heavy armour's):
@@ -3266,7 +3372,7 @@ mod tests {
         let layout = |pieces: &[(u8, &str)]| KitLayout::of_kit(pieces.iter().map(|&(_, name)| (dict(name), None)), &skills);
         let gear_only = |pieces: &[(u8, &str)]| {
             let modifications: Vec<(u32, bool)> = pieces.iter().flat_map(|&(_, name)| default_modifications(dict(name))).collect();
-            KitLayout::of_block(&modifications, &skills, false)
+            KitLayout::of_block(&modifications, &skills, None)
         };
         let whole = layout(&OZK);
         assert_eq!(whole.pocket_size(), gear_only(&OZK).pocket_size() + 1);
@@ -3307,7 +3413,7 @@ mod tests {
             .dict_id;
         let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
         slots[18] = Some((medicine, 1));
-        let worn = KitLayout::of_block(&[], &six, true);
+        let worn = KitLayout::of_block(&[], &six, Some(TankTier::Standard));
         assert_eq!(worn.pockets(), 6);
         assert_eq!(worn.kept(&slots)[18], slots[18]);
     }
@@ -3337,7 +3443,7 @@ mod tests {
             modifiers[skills::slot_modifier::POCKET_SLOTS] = 1.0;
             modifiers[skills::slot_modifier::POCKET_SLOT_SIZE] = size as f32 - 1.0;
             modifiers[technical_skills::MODIFIER] = technical;
-            let kept = KitLayout::of_block(&[], &modifiers, false).kept(&slots);
+            let kept = KitLayout::of_block(&[], &modifiers, None).kept(&slots);
             (kept[smokes].map(|(_, units)| units), kept[traps].map(|(_, units)| units))
         };
         let (toxic, bear) = (technical_skills::weight(13) as f32, -(technical_skills::LOW as f32));
@@ -3427,23 +3533,17 @@ mod tests {
         assert_eq!(name(pistol.dict_id), "tt_33");
         assert_eq!((pistol.count, ammo.count), (1, 50));
         assert!(dictionary.compatible(pistol.dict_id, ammo.dict_id));
-        // In the inventory: the Mosin and a clip, and the PPSh-41, which
-        // fires the pistol's ammo. Each weapon fits both weapon slots.
+        // In the inventory: the Mosin and the PPSh-41, which fires the
+        // pistol's ammo. Each weapon fits both weapon slots.
         let stash = starter_stash();
-        let stashed: Vec<(&str, u32)> = stash
-            .iter()
-            .map(|&(dict_id, units)| (name(dict_id), units))
-            .collect();
-        assert_eq!(
-            stashed,
-            [("mosin_nagant", 1), ("ammo_7.62x54r_old", 10), ("ppsh", 1)]
-        );
-        assert!(dictionary.compatible(stash[0].0, stash[1].0));
-        assert!(dictionary.compatible(stash[2].0, ammo.dict_id));
-        for weapon in [stash[0].0, stash[2].0] {
+        let stashed: Vec<&str> = stash.iter().map(|&dict_id| name(dict_id)).collect();
+        assert_eq!(stashed, ["mosin_nagant", "ppsh"]);
+        let mosin_ammo = dictionary.item_named("ammo_7.62x54r_old").unwrap().dict_id;
+        assert!(dictionary.compatible(stash[0], mosin_ammo));
+        assert!(dictionary.compatible(stash[1], ammo.dict_id));
+        for &weapon in stash {
             assert!(dictionary.fits(weapon, 7) && dictionary.fits(weapon, 10));
         }
-        assert!(dictionary.fits(stash[1].0, 8) && dictionary.fits(stash[1].0, 11));
         // The heaviest kit of them (the PPSh-41, the Mosin and a clip for
         // each) is far under the carry limit.
         let heaviest = Loadout::from_names(
@@ -3460,7 +3560,8 @@ mod tests {
         // All are of level 0; the ammo is free (the weapons have the owner's
         // prices), and it is all the ammo of level 0 that is.
         let mut owned: Vec<u16> = starter.items.iter().map(|item| item.dict_id).collect();
-        owned.extend(stash.iter().map(|&(dict_id, _)| dict_id));
+        owned.extend(stash);
+        owned.push(mosin_ammo);
         owned.sort_unstable();
         for &dict_id in &owned {
             assert_eq!(item_params::item_params(dict_id).unwrap().item_level, 0);
@@ -3615,7 +3716,8 @@ mod tests {
         for (gear, tier) in [
             (0, BotTier::Low),
             (5, BotTier::Low),
-            (6, BotTier::Mid),
+            (6, BotTier::Six),
+            (7, BotTier::Mid),
             (10, BotTier::Mid),
             (11, BotTier::High),
             (15, BotTier::High),
@@ -3623,6 +3725,9 @@ mod tests {
             assert_eq!(BotTier::of_gear(gear), tier, "{gear}");
         }
         assert_eq!(BotTier::Low.levels(), 4..=5);
+        assert_eq!(BotTier::Six.levels(), 6..=6);
+        // Bots::with_tiers uses the greatest tier for team difficulty.
+        assert!(BotTier::Low < BotTier::Six && BotTier::Six < BotTier::Mid);
         assert_eq!(BotTier::Mid.levels(), 9..=10);
         assert_eq!(BotTier::High.levels(), 13..=15);
     }
@@ -3674,6 +3779,18 @@ mod tests {
                 limit + BotSkillTier::for_gear_level(*tier.levels().end()).modifiers()[5];
             assert!(kit.weight() <= capacity, "{at}: {} kg", kit.weight());
         }
+    }
+
+    #[test]
+    fn level_two_flanker_follows_the_dictionarys_ammo_choices() {
+        let mut dictionary = Dictionary::shared().clone();
+        let gun = dictionary.item_named("pp2000").unwrap().dict_id;
+        let ammo = dictionary.item_named("ammo_9x19_7n21").unwrap().dict_id;
+        dictionary.compatibility.retain(|&pair| pair != (gun, ammo) && pair != (ammo, gun));
+        assert_eq!(BotTier::mid_gear(&dictionary).flanker.ammo, "ammo_9x19p_7n31");
+        dictionary.compatibility.push((gun, ammo));
+        dictionary.compatibility.sort_unstable();
+        assert_eq!(BotTier::mid_gear(&dictionary).flanker.ammo, "ammo_9x19_7n21");
     }
 
     /// The owner's of 2026-10-23: each kit its own ammo, maxed. The slot
@@ -3751,15 +3868,15 @@ mod tests {
     fn every_bot_has_three_kits_of_different_weapons_and_ammo() {
         for tier in BotTier::ALL {
             for rusher in made_kits(tier) {
-                // The four roles' ammo differ in each tier, whichever kit
-                // the rusher wears.
+                // Only level 6 shares an ammo type across two roles. The
+                // pairwise assertions below cover all three kits per bot.
                 let mut ammo: Vec<&str> = BotRole::ALL
                     .iter()
                     .map(|&role| tier.gear().of_kit(role, rusher).ammo)
                     .collect();
                 ammo.sort_unstable();
                 ammo.dedup();
-                assert_eq!(ammo.len(), 4, "{tier} {}", rusher.name());
+                assert_eq!(ammo.len(), if tier == BotTier::Six { 3 } else { 4 }, "{tier} {}", rusher.name());
                 let equipment = BotEquipment { tier, rusher, mask: BotMask::Table };
                 for (role, new) in BotRole::ALL
                     .into_iter()
@@ -3851,17 +3968,20 @@ mod tests {
     }
 
     /// [`bot_pockets`] fills its room in order: the medicine to the room's units, a trap role's traps, the radio (always
-    /// last), then a grenade; three pockets at least.
+    /// last), then a grenade; only the pockets the room opens (the 0.21d kits open one or two).
     #[test]
     fn a_bots_pockets_fill_their_room_in_order() {
         let names = |role, open, medicine| -> Vec<(u8, &str, u32)> {
-            bot_pockets(role, BotPocketRoom { open, medicine }).iter().map(|item| (item.slot, item.name, item.count)).collect()
+            bot_pockets(role, BotPocketRoom { open, medicine, size: 2 }, true)
+                .iter()
+                .map(|item| (item.slot, item.name, item.count))
+                .collect()
         };
         let (m, b, t, r, g) = (BOT_MEDKIT.name, BOT_BANDAGES.name, BOT_TRAP.name, BOT_RADIO.name, BOT_GRENADE.name);
-        for open in [1, 3] {
-            assert_eq!(names(BotRole::Flanker, open, 2), [(13, m, 2), (14, b, 2), (15, t, 2)]);
-            assert_eq!(names(BotRole::Support, open, 2), [(13, m, 2), (14, b, 2), (15, r, 1)]);
-        }
+        assert_eq!(names(BotRole::Flanker, 1, 2), [(13, m, 2)]);
+        assert_eq!(names(BotRole::Support, 2, 2), [(13, m, 2), (14, b, 2)]);
+        assert_eq!(names(BotRole::Flanker, 3, 2), [(13, m, 2), (14, b, 2), (15, t, 2)]);
+        assert_eq!(names(BotRole::Support, 3, 2), [(13, m, 2), (14, b, 2), (15, r, 1)]);
         assert_eq!(names(BotRole::Flanker, 4, 2), [(13, m, 2), (14, b, 2), (15, t, 2), (16, r, 1)]);
         assert_eq!(names(BotRole::Support, 4, 2), [(13, m, 2), (14, b, 2), (15, g, 1), (16, r, 1)]);
         // A fifth pocket (Deep Pockets): a trap role's grenade, before the radio; the support has nothing more to fill.
@@ -3879,21 +3999,23 @@ mod tests {
             let (equipment, role, k) = (*equipment, *role, *k);
             let tier = equipment.tier;
             let at = named(equipment, role, k);
-            // Three pockets at least, of two: a pocket's worth of medkits,
-            // bandages and traps (one pocket a type); the support's
-            // grenade is one unit, by the owner's rule.
             let (count, size) = pockets(kit);
-            assert!(count >= 3, "{at}: {count} pockets");
-            assert_eq!(size, 2, "{at}");
             let armour = tier_armour(equipment, role);
-            assert_eq!(count, BotPocketRoom::of(tier, armour.iter().copied(), true).open, "{at}");
+            let layout = bot_layout(tier, armour.iter().copied(), true);
+            assert_eq!((count, size), (layout.pockets(), layout.pocket_size()), "{at}");
             let fourth = matches!(
                 (tier, role),
                 (BotTier::High, _)
                     | (BotTier::Mid, BotRole::Rusher | BotRole::Support)
                     | (BotTier::Low, BotRole::Support)
             );
-            assert_eq!(count, if fourth { 4 } else { 3 }, "{at}");
+            let expected = match (tier, role) {
+                (BotTier::Six, BotRole::Rusher | BotRole::Support) => (1, 1),
+                (BotTier::Six, BotRole::Flanker | BotRole::Camper) => (2, 1),
+                _ if fourth => (4, 2),
+                _ => (3, 2),
+            };
+            assert_eq!((count, size), expected, "{at}");
             let open = &POCKET_SLOTS[..count as usize];
             for item in kit
                 .items
@@ -3949,8 +4071,8 @@ mod tests {
                     .iter()
                     .any(|item| params(item.dict_id).kind == kind)
             };
-            assert_eq!(has("booster"), !role.carries_traps() || fourth, "{at}");
-            assert_eq!(has("trap"), role.carries_traps(), "{at}");
+            assert_eq!(has("booster"), count >= 3 && (!role.carries_traps() || fourth), "{at}");
+            assert_eq!(has("trap"), count >= 3 && role.carries_traps(), "{at}");
             // The keys are the ranks among the filled pockets that are no
             // booster: the medkit 1, the bandages 2, the trap 3.
             let mut rank = 0_u8;
@@ -4055,6 +4177,8 @@ mod tests {
         let rusher = |tier: BotTier, kit| tier.gear().rusher_gear(kit).weapon;
         assert_eq!(rusher(BotTier::Low, RusherKit::Control), "mp_153");
         assert_eq!(BotTier::Low.rusher_kits(), [RusherKit::Control]);
+        assert_eq!(rusher(BotTier::Six, RusherKit::Control), "akmn");
+        assert_eq!(BotTier::Six.rusher_kits(), [RusherKit::Control]);
         for (tier, smg, alt) in [
             (BotTier::Mid, "sr2m", "ump45"),
             (BotTier::High, "fn_p90", "kriss_vector"),
@@ -4082,7 +4206,9 @@ mod tests {
                     let old = bot_kit_items_with(eq(tier), role, k, false);
                     let new = bot_kit_items_with(eq(tier), role, k, true);
                     // The pockets: medkits, radio, grenades, as before.
-                    assert_eq!(&old[old.len() - 3..], BOT_POCKETS, "{at}");
+                    if tier != BotTier::Six {
+                        assert_eq!(&old[old.len() - 3..], BOT_POCKETS, "{at}");
+                    }
                     // The ammo: skill 109's bag less.
                     let rounds = |items: &[BotKitItem]| {
                         items.iter().find(|item| item.slot == 8).unwrap().count
@@ -4108,9 +4234,13 @@ mod tests {
                             assert!(legacy.contains(&(before.1, now.1)), "{at}: {before:?}");
                         }
                     }
-                    // Today's kit opens exactly the three pockets it fills.
-                    let opened = BotPocketRoom::of(tier, a_old.iter().map(|&(_, name)| name), false).open;
-                    assert!(opened >= 3, "{at}");
+                    let layout = bot_layout(tier, a_old.iter().map(|&(_, name)| name), false);
+                    let held = old.iter().filter(|item| POCKET_SLOTS.contains(&item.slot));
+                    assert_eq!(held.clone().count(), BOT_POCKETS.len().min(layout.pockets() as usize), "{at}");
+                    for (item, expected) in held.zip(BOT_POCKETS) {
+                        assert_eq!(item.name, expected.name, "{at}");
+                        assert_eq!(item.count, expected.count.min(layout.pocket_size()), "{at}");
+                    }
                     for item in &old {
                         assert!(dictionary.item_named(item.name).is_some(), "{at}");
                     }
@@ -4168,7 +4298,7 @@ mod tests {
                     .sum();
                 assert_eq!(
                     upgrades,
-                    if tier == BotTier::Low { 1 } else { 2 },
+                    if matches!(tier, BotTier::Low | BotTier::Six) { 1 } else { 2 },
                     "{tier} {role}"
                 );
             }
@@ -4308,7 +4438,7 @@ mod tests {
     fn a_kit_says_which_traps_it_carries() {
         for (equipment, role, k, kit) in &every_kit_in(true, false) {
             let at = named(*equipment, *role, *k);
-            let wanted = role.carries_traps().then_some((2, QUICK_USE_FIRST_BIT + 2));
+            let wanted = (role.carries_traps() && equipment.tier != BotTier::Six).then_some((2, QUICK_USE_FIRST_BIT + 2));
             assert_eq!(bot_trap(kit), wanted, "{at}");
         }
         for (equipment, role, k, kit) in &every_kit_in(false, false) {
@@ -4340,7 +4470,12 @@ mod tests {
             let gear = tier.gear();
             assert!(is(gear.flanker.weapon, &[8, 15]), "{tier}");
             assert!(is(gear.support.weapon, &[8]), "{tier}");
-            assert!(is(gear.camper.weapon, &[13]), "{tier}");
+            if tier == BotTier::Six {
+                assert_eq!(gear.camper.weapon, "sks");
+                assert!(is(gear.camper.weapon, &[8]));
+            } else {
+                assert!(is(gear.camper.weapon, &[13]), "{tier}");
+            }
         }
         the_rushers_weapons_are_the_tables();
         assert_eq!(params("vityaz").kind, "wpn_smg");
@@ -5226,7 +5361,11 @@ mod tests {
                         };
                         assert_eq!(outside(before), outside(after), "{at}");
                         let frag_units = |held: &[(u8, String, u32)]| held.iter().filter(|(_, n, _)| n == BOT_GRENADE.name).map(|(_, _, c)| *c).sum::<u32>();
-                        assert_eq!(frag_units(&after_pockets), frags.units(role), "{at}: units");
+                        let units = |choice: KitFrags| match (tier, role) {
+                            (BotTier::Six, BotRole::Support) => 0,
+                            _ => choice.units(role),
+                        };
+                        assert_eq!(frag_units(&after_pockets), units(frags), "{at}: units");
                         // Legal: one item a pocket, within the pocket's size, in the pockets the armour opens.
                         let (open, size) = pockets_of(after);
                         let slots: Vec<u8> = after_pockets.iter().map(|(s, _, _)| *s).collect();
@@ -5235,7 +5374,7 @@ mod tests {
                         assert_eq!(slots, unique, "{at}: two items in a pocket");
                         assert!(after_pockets.iter().all(|(s, _, c)| POCKET_SLOTS[..open as usize].contains(s) && *c <= size), "{at}: {after_pockets:?}");
                         let changed = before_pockets != after_pockets;
-                        assert_eq!(changed, matches!(role, BotRole::Support | BotRole::Camper) && frags.units(role) != KitFrags::Off.units(role) || role == BotRole::Camper && frags == KitFrags::SupportAndCamper, "{at}");
+                        assert_eq!(changed, matches!(role, BotRole::Support | BotRole::Camper) && units(frags) != units(KitFrags::Off) || role == BotRole::Camper && frags == KitFrags::SupportAndCamper, "{at}");
                         if role == BotRole::Camper && frags == KitFrags::SupportAndCamper {
                             // The bandages' pocket holds the frag, the trap stays the third key.
                             let slot_of = |held: &[(u8, String, u32)], n: &str| held.iter().find(|(_, x, _)| x == n).map(|(s, _, _)| *s);

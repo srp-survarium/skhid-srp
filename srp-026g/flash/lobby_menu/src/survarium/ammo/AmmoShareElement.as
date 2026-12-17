@@ -15,11 +15,13 @@ package survarium.ammo
    import scaleform.clik.events.ListEvent;
    import scaleform.clik.events.SliderEvent;
    import survarium.constants.Colors;
+   import survarium.constants.SuperCategory;
    import survarium.controls.IconRenderer;
    import survarium.controls.NumericStepperSrv;
    import survarium.controls.PlayerInfo;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
+   import survarium.item.ItemFactory;
    
    public class AmmoShareElement extends UIComponent
    {
@@ -135,10 +137,14 @@ package survarium.ammo
       public function setData(item:ItemData = null, applyCount:Boolean = false) : void
       {
          gotoAndStop(2);
-         this.textFieldEquipped.visible = this.textFieldStorage.visible = true;
+         // A round has no stock: every account has it, full and free (docs/notes/ammo.md). Its
+         // row shows what the kit takes, no storage to buy into; a pocket's stack shows both.
+         var stocked:Boolean = ItemFactory.getCategory(item.category) != SuperCategory.AMMO;
+         this.textFieldEquipped.visible = true;
+         this.textFieldStorage.visible = this.stepper_storage.visible = stocked;
          mouseChildren = true;
          mouseEnabled = true;
-         this.backpack_label.visible = this.stepper_storage.visible = this.slider.visible = true;
+         this.backpack_label.visible = this.slider.visible = true;
          this.weaponSlot.visible = true;
          var copy:ItemData = new ItemData();
          copy.name = item.name;

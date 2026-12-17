@@ -104,10 +104,12 @@ type Held = (u32, Vec<(u32, bool)>, Vec<(u32, u8)>);
 /// upgrades (a weapon's as they are sent, packed: the weapon kit).
 #[track_caller]
 fn assert_same_items(world: &mut World, index: usize) {
+    // What it owns, then every round (`session::v026g::rounds`).
     let mut held: Vec<Held> = world
         .account(index)
         .inventory
         .iter()
+        .chain(session::v026g::rounds::all())
         .map(|item| {
             (
                 item.item_id,
@@ -188,7 +190,7 @@ fn a_camouflage_and_decals_go_on_a_vest() {
     let decal = give(&mut world, alice, &decal_name, &[]);
 
     world.ask(alice, ask::attach(vest, camo, 3));
-    assert_eq!(world.client(alice).ids, [0x83, 0x89, 0x87, 0x8B]);
+    assert_eq!(world.client(alice).ids, [0x83, 0xA9, 0x89, 0x87, 0x8B]);
     let decoded = world.take(alice);
     assert_eq!(
         decoded[0],
@@ -650,7 +652,7 @@ fn a_weapons_upgrade_change_is_answered_with_the_inventory_alone() {
     assert_eq!(weapon_kit::unpack(&sent).map(|logical| logical.len()), Ok(4));
 
     world.ask(alice, ask::detach(rifle, camo));
-    assert_eq!(world.client(alice).ids, [0x89, 0x87, 0x8B]);
+    assert_eq!(world.client(alice).ids, [0xA9, 0x89, 0x87, 0x8B]);
     world.take(alice);
     assert_same_items(&mut world, alice);
     let held = world
@@ -1065,7 +1067,7 @@ fn an_item_is_crafted_with_a_donor() {
     // gold chances; its 50 gold in silver; the stock window's gold byte
     // pays silver too).
     world.ask(alice, ask::craft(rifle, donor, true));
-    assert_eq!(world.client(alice).ids, [0x83, 0x89, 0x87, 0x8B]);
+    assert_eq!(world.client(alice).ids, [0x83, 0xA9, 0x89, 0x87, 0x8B]);
     let decoded = world.take(alice);
     let Decoded::Permitted(Permitted::Crafted {
         item_id,
@@ -1126,7 +1128,7 @@ fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
     };
 
     world.ask(alice, ask::choose(torso, ARMOUR, 0));
-    assert_eq!(world.client(alice).ids, [0x83, 0x89, 0x87, 0x8B]);
+    assert_eq!(world.client(alice).ids, [0x83, 0xA9, 0x89, 0x87, 0x8B]);
     let decoded = world.take(alice);
     assert!(matches!(
         decoded[0],
@@ -1138,7 +1140,7 @@ fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
 
     world.change(alice, |account| offer(account, AMMO_BAG, ARMOUR));
     world.ask(alice, ask::choose(torso, AMMO_BAG, 0));
-    assert_eq!(world.client(alice).ids, [0x83, 0x89, 0x87, 0x8B]);
+    assert_eq!(world.client(alice).ids, [0x83, 0xA9, 0x89, 0x87, 0x8B]);
     assert_eq!(sent_rounds(&world.take(alice)), Some(3 * clip));
     assert_eq!(world.account(alice).kits[0].slots[8].unwrap().count, 3 * clip);
 
@@ -1152,5 +1154,101 @@ fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
     assert_eq!(world.client(alice).ids, [0x83]);
     world.take(alice);
     assert_same_items(&mut world, alice);
+    world.assert_clean();
+}
+
+/// `46 05` with a scope item as host and upgrade is a reticle (`session::v026g::reticles`): the
+/// test data's scopes have no lists, so it is refused, and the client gets the reticles, the
+/// inventory and the account to put its steppers right.
+#[test]
+fn a_reticle_for_a_scope_without_lists_is_refused_with_the_account() {
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    let mut scope = 0;
+    world.change(alice, |account| {
+        scope = account.add_item(69, FULL_CONDITION);
+    });
+    world.take(alice);
+    let value = survarium::v026g::reticles::Reticle::DEFAULT.value();
+    world.ask(alice, ask::place(scope, scope, value));
+    assert_eq!(world.client(alice).ids, [0x84, 0xA9, 0x89, 0x87, 0x8B]);
+    world.take(alice);
+    assert_eq!(world.account(alice).reticles.chosen().count(), 0);
+    world.assert_clean();
+}
+
+/// Run alone with SRP_GAME_DATA pointing at the built content. The stock
+/// test archive has no selectable scopes. Initialising the real dictionary
+/// is process-wide, so it cannot share the stock tests' process.
+#[test]
+#[ignore = "requires server-game-data.db built with scope-reticles-1"]
+fn reticles_in_the_built_game_data_keep_the_lobby_choice_after_a_match() {
+    use survarium::v026g::reticles::{Numbers, Reticles};
+
+    survarium::v026g::game_data::init().unwrap();
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let mut scopes = Vec::new();
+    world.change(alice, |account| {
+        for (dict, lists) in Reticles::shared().iter() {
+            let item = account.add_item(dict, FULL_CONDITION);
+            let choice = Numbers {
+                pattern: (lists.patterns().len() - 1) as u8,
+                size: (lists.sizes().len() - 1) as u8,
+                colour: (lists.colours().len() - 1) as u8,
+                brightness: 10,
+            };
+            scopes.push((item, dict, choice));
+        }
+    });
+    assert_eq!(scopes.len(), 10);
+    for &(item, dict, choice) in &scopes {
+        world.ask(alice, ask::place(item, item, choice.value()));
+        let received = world.take(alice);
+        assert!(received.iter().any(|message| matches!(message,
+            Decoded::ScopeReticles { lists, items, .. }
+                if lists.len() == scopes.len() && items.contains(&(item, dict, choice))
+        )));
+    }
+    let (match_id, team) = world.match_of(alice, bob);
+    let seed = match_id | 0x8000_0000;
+    let (item, dict, saved) = scopes[0];
+    let [lo, hi] = dict.to_le_bytes();
+    let share = |seed: u32, brightness| {
+        let mut bytes = vec![0x0e];
+        bytes.extend(seed.to_le_bytes());
+        bytes.extend([7, 3, 42, 0, 0, 0, lo, hi, saved.pattern, saved.size, saved.colour, brightness]);
+        (0x46, bytes)
+    };
+    world.ask(alice, share(seed ^ 1, 7));
+    world.ask(alice, share(seed, 11));
+    assert!(world.take(bob).iter().all(|m| !matches!(m, Decoded::MatchReticle { .. })));
+    world.ask(alice, share(seed, 7));
+    assert!(world.take(bob).iter().any(|m| matches!(m,
+        Decoded::MatchReticle { seed: game, shared }
+            if *game == seed && shared.mark.dict == dict
+                && shared.mark.numbers == [saved.pattern, saved.size, saved.colour, 7]
+    )));
+    assert_eq!(world.account(alice).reticles.of(item).numbers(), saved);
+    // Older builds sent persistent edit requests even during a match.
+    for &(item, _, choice) in &scopes {
+        for brightness in [9, 8, 7] {
+            let next = Numbers { brightness, ..choice };
+            world.ask(alice, ask::place(item, item, next.value()));
+            let ids = &world.client(alice).ids;
+            assert!(!ids.contains(&0xA9) && !ids.contains(&0x89), "{ids:?}");
+            world.take(alice);
+            assert_eq!(world.account(alice).reticles.of(item).numbers(), choice);
+        }
+    }
+    world.end_match(match_id, team);
+    world.settle();
+    let messages = world.take(alice);
+    assert!(messages.iter().any(|message| matches!(message,
+        Decoded::ScopeReticles { items, .. } if scopes.iter().all(|&(item, dict, choice)| {
+            items.contains(&(item, dict, choice))
+        })
+    )));
     world.assert_clean();
 }

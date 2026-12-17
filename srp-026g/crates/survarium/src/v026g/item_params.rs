@@ -12,6 +12,7 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::{Artefact, Chamber, GunState};
 
 use super::dictionary::Dictionary;
+use super::equipment_level::EquipmentLevel;
 use super::game_data::{GameDataError, GameFiles};
 
 /// The most default modifications an item may have. The client keeps them in a `buffer_vector<u32>`
@@ -407,25 +408,8 @@ pub fn derive<F: GameFiles + ?Sized>(
                 item.dict_id, item.name
             ))
         })?;
-        let mut row = ItemParams::from_config(item.dict_id, &config)
+        let row = ItemParams::from_config(item.dict_id, &config)
             .map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
-        // The owner's rule (`super::golden`): a golden weapon has no
-        // default bonus and no base rarity, a premium armour piece only its
-        // plain piece's default and no base rarity, as their patched configs
-        // say (srp refuses other data at start, `golden::check`).
-        if super::golden::is_golden_weapon_item(item) {
-            row.default_modifications = &[];
-            row.base_rarity_level = 0;
-        } else if let Some(bonuses) = super::golden::armour_bonuses_of(item) {
-            let plain: Vec<u32> = row
-                .default_modifications
-                .iter()
-                .copied()
-                .filter(|id| !bonuses.contains(id))
-                .collect();
-            row.default_modifications = leak(plain);
-            row.base_rarity_level = 0;
-        }
         rows.push(row);
     }
     rows.sort_by_key(|row| row.dict_id);
@@ -493,6 +477,10 @@ fn leak<T>(list: Vec<T>) -> &'static [T] {
 }
 
 impl ItemParams {
+    pub fn equipment_level(&self) -> EquipmentLevel {
+        EquipmentLevel::from_grade(self.item_level)
+    }
+
     /// The row of an item's config (`gameplay/items/**.options`):
     /// `parameters.*` by the same names (`type` is `kind`), a missing one 0,
     /// the config's own `default_modifications`, and the slots of
@@ -697,8 +685,8 @@ mod tests {
     #[test]
     fn every_dictionary_item_has_parameters() {
         let dictionary = Dictionary::shared();
-        // 0.26g's 384, and the Bandit balaclava of the test patch 15.
-        assert_eq!(all().len(), 385);
+        // 0.26g's 384 less its eleven premium copies, and the Bandit balaclava of the test patch 15.
+        assert_eq!(all().len(), 374);
         assert!(all().windows(2).all(|w| w[0].dict_id < w[1].dict_id));
         for item in &dictionary.items {
             let params = item_params(item.dict_id).unwrap();
@@ -799,14 +787,14 @@ mod tests {
         // Money has five rarities, [`super::super::drops`].
         assert_eq!(item_params(214).unwrap().stack_rarity.len(), 5);
         assert_eq!(item_params(215).unwrap().stack_rarity[4], (50, 50));
-        // Armour comes with its modifications: 83 of 0.26g's, but for the
-        // seven golden weapons, whose go (`super::super::golden`).
+        // Armour comes with its modifications: 83 of 0.26g's, less its
+        // eleven premium copies (`super::super::retired_items`).
         assert_eq!(
             all()
                 .iter()
                 .filter(|params| !params.default_modifications.is_empty())
                 .count(),
-            83 - 7
+            83 - 11
         );
     }
 

@@ -947,15 +947,9 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   - Nothing else changes: armour, pockets, artefacts, skills, a loud gun and its ammo.
   - srp refuses to start on data without `ak_12` or `ak_74n`, or without its ammo, one it fires
     (`compatible`) that every ammo slot takes, with a clip.
-- **Pay:** as any free-for-all. The ammo used is counted from the trusted world's stacks, which are
-  the match's; the ammo left out of the match is not in them, so not charged.
-  - The ammo the twist gives (`twist::Armed::gives`, of the match's: Racket's `ammo_6.5x39` or,
-    in a level-10 room, `ammo_5.45x39_7n10`; Saloon's `ammo_.30-30` and `ammo_.357m`, the Colt
-    alone's `ammo_.357m`) is
-    nobody's and never charged, though an account owns that kind too: its own stack's use in
-    that match is not charged either (the world's stacks are counted by kind).
-  - Without a trusted block a twisted match charges no ammo (`autobuy::used`): the shot counters
-    were of guns the account's kits do not hold.
+- **Pay:** as any free-for-all. No ammunition is charged: every round is every account's
+  ([ammo.md](ammo.md), 2026-12-17; until then the ammo the twist gave, Racket's `ammo_6.5x39`
+  or `ammo_5.45x39_7n10` and Saloon's `.30-30` and `.357m`, was excluded from the charge).
   - The kit's items' bonuses pay as the account's kit has them: a premium or golden gun a twist
     replaced still pays its bonus (the owner, 2026-11-14: "fine").
 - **Not yet:** the website's "matches now" tab and the rooms list say Free for all for a twisted

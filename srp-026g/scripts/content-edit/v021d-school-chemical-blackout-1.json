@@ -1,0 +1,27 @@
+{
+ "_about": "Complete Blackout on School and Chemical Plant v0.21 from each weather’s Batteries config. School day already has id 9.",
+ "copy": [
+  {"files": "gameplay/game_modes/v021d_level_02_evn_2.options", "from": "gameplay/game_modes/", "to": "gameplay/game_modes/blackout/"},
+  {"files": "gameplay/game_modes/v021d_level_02_rain_2.options", "from": "gameplay/game_modes/", "to": "gameplay/game_modes/blackout/"},
+  {"files": "gameplay/game_modes/v021d_level_04_day_2.options", "from": "gameplay/game_modes/", "to": "gameplay/game_modes/blackout/"},
+  {"files": "gameplay/game_modes/v021d_level_04_evn_2.options", "from": "gameplay/game_modes/", "to": "gameplay/game_modes/blackout/"},
+  {"files": "gameplay/game_modes/v021d_level_04_rain_2.options", "from": "gameplay/game_modes/", "to": "gameplay/game_modes/blackout/"}
+ ],
+ "replace_string": [
+  {"files": "gameplay/game_modes/blackout/v021d_level_02_evn_2.options", "from": "st_mode_02_name", "to": "st_srp_mode_blackout"},
+  {"files": "gameplay/game_modes/blackout/v021d_level_02_rain_2.options", "from": "st_mode_02_name", "to": "st_srp_mode_blackout"},
+  {"files": "gameplay/game_modes/blackout/v021d_level_04_day_2.options", "from": "st_mode_02_name", "to": "st_srp_mode_blackout"},
+  {"files": "gameplay/game_modes/blackout/v021d_level_04_evn_2.options", "from": "st_mode_02_name", "to": "st_srp_mode_blackout"},
+  {"files": "gameplay/game_modes/blackout/v021d_level_04_rain_2.options", "from": "st_mode_02_name", "to": "st_srp_mode_blackout"}
+ ],
+ "append_entry": [
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "unique_key": "id", "value": {"cfg_mode_name": "blackout/v021d_level_02_evn_2.options", "id": 719}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "unique_key": "id", "value": {"cfg_mode_name": "blackout/v021d_level_02_rain_2.options", "id": 720}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "unique_key": "id", "value": {"cfg_mode_name": "blackout/v021d_level_04_day_2.options", "id": 721}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "unique_key": "id", "value": {"cfg_mode_name": "blackout/v021d_level_04_evn_2.options", "id": 722}},
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "unique_key": "id", "value": {"cfg_mode_name": "blackout/v021d_level_04_rain_2.options", "id": 723}}
+ ],
+ "add_value": [
+  {"files": ["gameplay/game_modes/blackout/v021d_level_02_evn_2.options", "gameplay/game_modes/blackout/v021d_level_02_rain_2.options", "gameplay/game_modes/blackout/v021d_level_04_day_2.options", "gameplay/game_modes/blackout/v021d_level_04_evn_2.options", "gameplay/game_modes/blackout/v021d_level_04_rain_2.options"], "table": "mode", "key": "srp_variant", "value": "blackout"}
+ ]
+}

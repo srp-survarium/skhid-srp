@@ -38,8 +38,7 @@
 //! 25 gold each, the match's tutorial 50 gold. **A new account starts**
 //! with what the game data's table says
 //! ([`survarium::v026g::new_account`]): its
-//! level and skills, money, the rounds of every ammo
-//! ([`starter_ammo`]), its reputation and quest faction, what it owns and
+//! level and skills, money, its reputation and quest faction, what it owns and
 //! what its three kits wear (the owner's of 2026-10-19, 2026-10-24 and
 //! 2026-11-06, `docs/notes/no-tutorial.md`). It is the account's state
 //! when the client first hears of it: no window, no notice.
@@ -74,20 +73,6 @@ pub const ALL_DONE: u32 = flag::NICKNAME
     | flag::BATTLE_NOTES
     | flag::GAME_WORLD
     | flag::SKIPPED;
-
-/// Where the ammo lives: every item of the dictionary under it is ammo.
-pub const AMMO_CONFIGS: &str = "gameplay/items/weapons/ammo/";
-
-/// Every ammo a player can own: the dictionary's stacks under
-/// [`AMMO_CONFIGS`], ported weapons' too, by dict id.
-pub fn starter_ammo(dictionary: &Dictionary) -> Vec<u16> {
-    dictionary
-        .items
-        .iter()
-        .filter(|item| item.is_stack && item.cfg_name.starts_with(AMMO_CONFIGS))
-        .map(|item| item.dict_id)
-        .collect()
-}
 
 /// The ammo bags of a kit whose worn items have `modifications` (their
 /// defaults and their own): the player's (`default.player`
@@ -176,8 +161,8 @@ pub fn granted(name: &str) -> Account {
 }
 
 /// A new account's start, before its client first hears of it
-/// ([`new_account`]): its level and skills, its money, the rounds of every
-/// ammo, the faction's reputation level and its quests (the tutorial ended
+/// ([`new_account`]): its level and skills, its money (every round is every
+/// account's: [`super::rounds`]), the faction's reputation level and its quests (the tutorial ended
 /// in the faction's choice; the owner's of 2026-10-19: never neutral), what
 /// it owns and what its three kits wear ([`wear_starter_kit`]).
 pub fn signup_grant(account: &mut Account) {
@@ -210,16 +195,6 @@ pub fn signup_grant_with(account: &mut Account, starter_kit: bool) {
         // Build 1, every loadout's (`skill-loadouts.md`).
         account.skill_builds = super::skill_builds::SkillBuilds::single(grant.skills.clone());
     }
-    for dict_id in starter_ammo(dictionary) {
-        let owned = account
-            .inventory
-            .iter()
-            .find(|item| item.dict_id == dict_id)
-            .map_or(0, |item| item.condition_or_stack);
-        if owned < grant.rounds {
-            account.add_to_stack(dict_id, grant.rounds - owned);
-        }
-    }
     if starter_kit {
         wear_starter_kit(account, dictionary);
     }
@@ -230,9 +205,9 @@ pub fn signup_grant_with(account: &mut Account, starter_kit: bool) {
 /// presets' kits each kept as that preset ([`presets::snapshot`]), then
 /// preset 1's, the kits. Each item worn is bought once and every kit and
 /// preset that wears it names that one, as a player's own kits share the
-/// inventory; a stack worn is the one owned: an ammo slot filled to the
-/// most its share of the kit's bags takes ([`starter_slot_bags`],
-/// [`full_rounds`]), a pocket with what one of the preset's `pocket_units` holds of it. Every item
+/// inventory; a pocket's stack is the one owned, with what one of the preset's `pocket_units`
+/// holds of it, and an ammo slot takes its round ([`super::rounds`]) filled to the most its share
+/// of the kit's bags takes ([`starter_slot_bags`], [`full_rounds`]). Every item
 /// given, owned or worn, has the modifications of its own the grant names
 /// for it (`NewAccount::modifications`) before a kit wears it (they may
 /// open a pocket), and wears the camouflage it names for it
@@ -325,8 +300,7 @@ pub fn wear_starter_kit(account: &mut Account, dictionary: &Dictionary) {
                     )
                 } else {
                     let bags = starter_slot_bags(dictionary, preset, kit, slot);
-                    let rounds = full_rounds(item.dict_id, bags);
-                    (account.add_to_stack(item.dict_id, 0), rounds)
+                    (super::rounds::item_id(item.dict_id), full_rounds(item.dict_id, bags))
                 };
                 moves.push(Relocation {
                     item_id,

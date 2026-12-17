@@ -107,6 +107,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `artefact_know.rs`: what the bots know of the artefact places (knowledge only, no pickup).
 - `worth.rs`: what a seen enemy is worth shooting first, beyond how near he is (hurt as the team saw it).
 - `research_plan.rs`: Research's team plan over the units (which units the team's Captures go for, and how many bots each), scored by the points each plan is expected to earn from what the HUD shows; made by the commander (`commander/research_plan.rs`), kept in `TeamOrders::research`, read by `plays::capture`. A human of ours inside a unit is our capture in it: the bots leave his unit to him, cover him or join him.
+- `research_plan/`: `research_plan/tests.rs`, the unit tests of `research_plan.rs` (a file of their own: they take Capture's tuned numbers, a layer above the plan).
 - `unit_answers.rs`: Research's answers to the attacks on the team's units (whether the team answers an attack, one draw an attack; each answerer's notice delay; the nearest that can be there before the unit falls), from the team's belief of its units (`know/units.rs`, `UnitBelief::attack`); made by the commander (`commander/unit_answers.rs`), kept in `TeamOrders::answers`, read by `plays::contest`.
 
 ### Hands and legs: motor, reflex, unstick
@@ -392,9 +393,10 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    and `may_respawn(view, team)` each answer one thing, from the mode's `Shape`. A mode with items but no tickets, or
    with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)
    for what the new mode means by it.
-4. Offer it only once it is benched: its row (the mode and its eight days) joins `session::v026g::pvb::MODES`, which
-   gives `pvb::MAPS` and `pvb::bots_play` (the lobby's). `registry.rs` refuses a match with server bots on a map outside
-   that list, and in a mode `ModeRules::of` refuses. `tests/pvb_modes.rs` then fails by name for each place the mode is
+4. Offer it only once it is benched: the mode joins `session::v026g::pvb::bots_play` (the lobby's) and its projects
+   (their own lines, or a variant of a benched project) join `crates/session/src/v026g/bot-projects.tsv`; together they
+   give `pvb::MAPS`. `registry.rs` refuses a match with server bots on a map outside that list, and in a mode
+   `ModeRules::of` refuses. `tests/pvb_modes.rs` then fails by name for each place the mode is
    still missing: `Mode::ALL`, `run-ab.sh`'s cells, the lobby menu's mode rows (`MatchMakingSettings.as`, `Modes.tsv`).
 5. The new field of `ByMode` does not compile until every play that has a number by mode names its own: a `WEIGHT_<MODE>` in
    the play's `numbers!` and its place in `WEIGHT` (Flank, Crossfire, HoldExit, Cut), and the mode's hold times in `HOLD_S`

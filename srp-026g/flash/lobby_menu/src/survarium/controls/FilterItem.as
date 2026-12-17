@@ -1,6 +1,7 @@
 package survarium.controls
 {
    import flash.display.Bitmap;
+   import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
@@ -32,7 +33,7 @@ package survarium.controls
       // stand (34.75, 12), under the button's own colour states as they are.
       private static const DRAWN:Object = {21:FilterIconScope,22:FilterIconMuzzle,23:FilterIconGrip};
 
-      private var _drawn:Bitmap;
+      private var _drawn:DisplayObject;
 
       private var _drawnIcon:int = -1;
       
@@ -152,7 +153,7 @@ package survarium.controls
             if(_data)
             {
                this.itemIcon.visible = true;
-               this.itemIcon.gotoAndStop(300 + _data.icon);
+               this.itemIcon.gotoAndStop(_data.icon == 24 ? 321 : 300 + _data.icon);
                this.showDrawn(int(_data.icon));
             }
             else
@@ -177,11 +178,27 @@ package survarium.controls
          }
          this._drawn = null;
          var art:Class = DRAWN[icon] as Class;
-         if(!art)
+         if(icon == 24)
+         {
+            // Other attachments share a three-dot glyph in the button's own colour state.
+            var dots:Sprite = new Sprite();
+            dots.mouseEnabled = false;
+            dots.graphics.beginFill(0xFFFFFF);
+            for(var i:int = 0; i < 3; i++)
+            {
+               dots.graphics.drawCircle(2 + 8 * i,2,2);
+            }
+            dots.graphics.endFill();
+            this._drawn = dots;
+         }
+         else if(art)
+         {
+            this._drawn = new Bitmap(new art(),"auto",true);
+         }
+         else
          {
             return;
          }
-         this._drawn = new Bitmap(new art(),"auto",true);
          this._drawn.x = Math.round(34.75 - (this._drawn.width - 1) / 2);
          this._drawn.y = Math.round(12 - (this._drawn.height - 1) / 2);
          this.itemIcon.addChild(this._drawn);
@@ -231,7 +248,7 @@ package survarium.controls
             if(_data)
             {
                this.itemIcon.visible = true;
-               this.itemIcon.gotoAndStop(300 + _data.icon);
+               this.itemIcon.gotoAndStop(_data.icon == 24 ? 321 : 300 + _data.icon);
                this.showDrawn(int(_data.icon));
             }
             else

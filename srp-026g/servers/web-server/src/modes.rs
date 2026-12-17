@@ -18,6 +18,7 @@ use std::fmt::Write;
 
 use srp_validate::world::freeze;
 use survarium::v026g::arms_race;
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::cowboy::{self, Variation};
 use survarium::v026g::dictionary::{Dictionary, MapId};
 use survarium::v026g::item_params;
@@ -155,6 +156,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::Batteries) => "protective-device",
         LobbyMode::Plain(GameMode::TimedBatteries) => "chargers",
         LobbyMode::Plain(GameMode::Blackout) => "blackout",
+        LobbyMode::Plain(GameMode::FactionWars) => "faction-wars",
         LobbyMode::Plain(GameMode::TeamDeathmatch) => "team-deathmatch",
         LobbyMode::Plain(GameMode::Research) => "research",
         LobbyMode::Plain(GameMode::FreeForAll) => "free-for-all",
@@ -178,10 +180,11 @@ const PLAIN_VERSION: &str = "plain";
 /// kinds, then the rest. Catch the Artifact is a free-for-all's version
 /// ([`versions`]: the owner, 2026-12-02, "it should be ffa: catch the
 /// battery").
-const MODES: [GameMode; 8] = [
+const MODES: [GameMode; 9] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
     GameMode::Blackout,
+    GameMode::FactionWars,
     GameMode::TeamDeathmatch,
     GameMode::Research,
     GameMode::FreeForAll,
@@ -267,10 +270,14 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             lang.tf("Time limit {0}: more batteries wins.", &[("0", &time)]),
             respawn_line,
         ],
-        GameMode::Blackout => vec![
+        GameMode::Blackout | GameMode::FactionWars => vec![
             lang.t("Protective device rules: batteries, no chargers."),
             lang.t("No interface: no ammo, health, crosshair or minimap."),
-            lang.t("Teammates' markers stay; enemies have none."),
+            if mode == GameMode::FactionWars {
+                lang.t("Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.")
+            } else {
+                lang.t("Teammates' markers stay; enemies have none.")
+            },
             lang.t("Hold Tab for ammo, body state, the clock and the team list."),
             lang.tf("First to {0} batteries wins.", &[("0", &batteries)]),
             lang.tf("Time limit {0}: more batteries wins.", &[("0", &time)]),
@@ -441,6 +448,7 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
                 .filter(|&level| Gun::of_room(level) == Gun::Ak74n)
                 .max()
                 .unwrap_or(0);
+            let up_to = EquipmentLevel::from_grade(up_to).number();
             let swapped = lang.tf(
                 "Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).",
                 &[("0", &gun(Gun::Ak74n)), ("1", &up_to), ("2", &gun(Gun::Ak12))],
@@ -464,10 +472,7 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
         LobbyMode::Roulette(_) => {
             let bands: Vec<String> = Band::ALL
                 .iter()
-                .map(|band| {
-                    let (low, top) = band.levels();
-                    format!("{low}–{top}")
-                })
+                .map(|band| band.equipment_level().number().to_string())
                 .collect();
             vec![
                 lang.tf("Everyone plays the same {0} random kits.", &[("0", &roulette::KITS)]),
@@ -485,24 +490,24 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
                 "Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.",
                 &[("0", &pistols::KITS)],
             )];
-            // Each band's pistols, as the data has them.
-            // 0-5 and 6-10 alone: an 11-15 room plays one of them (the owner, 2026-11-27).
-            lines.extend(pistols::Band::ALL.iter().map(|&band| {
-                let (low, top) = band.levels();
+            // List each item once at its own level, even when it fills a sparse pool above it.
+            for band in pistols::Band::ALL {
+                let level = band.equipment_level();
                 let names: Vec<String> = pistols::pistols(band)
                     .into_iter()
+                    .filter(|&gun| survarium::v026g::item_params::item_params(gun)
+                        .is_some_and(|p| p.equipment_level() == level))
                     .map(|gun| escape(&item_name(lang, gun)))
                     .collect();
-                lang.tf(
-                    "Pistols of levels {0}: {1}.",
-                    &[("0", &format!("{low}–{top}")), ("1", &names.join(", "))],
-                )
-            }));
-            lines.push(lang.t("A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10."));
-            let (low, top) = (pistols::ARMOUR.start(), pistols::ARMOUR.end());
+                if !names.is_empty() {
+                    lines.push(format!("{} {} · {}", lang.t("Level"), level.number(), names.join(", ")));
+                }
+            }
+            lines.push(lang.t("A room draws bands up to its level."));
+            let armour = EquipmentLevel::from_grade(*pistols::ARMOUR.end()).number();
             lines.push(lang.tf(
-                "Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.",
-                &[("0", &format!("{low}–{top}"))],
+                "Two different pistols of the band, level {0} armour, with random bonuses and attachments.",
+                &[("0", &armour)],
             ));
             lines
         }
@@ -631,6 +636,11 @@ pub(crate) fn body(lang: Lang, pools: &Pools) -> String {
         if mode == GameMode::FreeForAll {
             versions(lang, &mut sections);
         }
+        if mode == GameMode::FactionWars {
+            let _ = write!(sections, "<p><a href=\"{}?lang={code}\">{}</a></p>",
+                crate::faction_wars::PATH,
+                lang.t("Compare faction kits, item slots and artifact containers at each level."));
+        }
         sections.push_str("</section>");
     }
     index.push_str("</nav>");
@@ -680,7 +690,7 @@ mod tests {
     fn the_rackets_rules_are_a_sentence() {
         let rules = version_rules(Lang::En, LobbyMode::Racket);
         assert!(rules[0].starts_with("Everyone fights with an assault rifle: "), "{rules:?}");
-        assert!(rules[0].contains("(rooms up to level 10)") && rules[0].contains("(higher rooms)"), "{rules:?}");
+        assert!(rules[0].contains("(rooms up to level 2)") && rules[0].contains("(higher rooms)"), "{rules:?}");
         assert!(rules.iter().all(|rule| !rule.contains(racket::SIGHT)), "{rules:?}");
         assert_eq!(
             rules.len(),
@@ -726,7 +736,7 @@ mod tests {
         assert!(plain.starts_with(&format!("<h3>{icon}alt=\"\">Free for all</h3>")), "Free for All's own icon: {plain:.200}");
         let pistols = page.split_once("<section class=mode-version id=pistols>").unwrap().1;
         assert!(pistols.contains("src=\"/wiki/icons/modes/twist-18.webp"), "{pistols:.200}");
-        assert!(pistols.contains(">FFA: Pistols</h3><ul class=mode-rules><li>5 % of FFA cards.</li><li>Everyone plays the same 2 random kits, each with one pistol; the third kit stays empty.</li><li>Pistols of levels 0–5: TT-33, "), "{pistols:.600}");
+        assert!(pistols.contains(">FFA: Pistols</h3><ul class=mode-rules><li>5 % of FFA cards.</li><li>Everyone plays the same 2 random kits, each with one pistol; the third kit stays empty.</li><li>Level 1 · TT-33, "), "{pistols:.600}");
         assert!(!page.contains("Kashtan"), "the Kashtan is no pistol");
     }
 }

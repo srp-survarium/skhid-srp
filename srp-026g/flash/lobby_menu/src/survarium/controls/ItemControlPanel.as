@@ -18,6 +18,7 @@ package survarium.controls
    import survarium.constants.ItemPrice;
    import survarium.constants.ModificationState;
    import survarium.constants.ProfileSlot;
+   import survarium.constants.SuperCategory;
    
    public class ItemControlPanel extends MovieClip
    {
@@ -203,7 +204,7 @@ package survarium.controls
          // A modification change has no wait (the owner, 2026-10-22): no timer on its button.
          this.btn_item_reroll.tipEnabled = false;
          this.btn_item_reroll.label = LocalizationData.getName("btn_reroll_label");
-         this.btn_item_reroll.enabled = this._rerollable && !this._isShopItems;
+         this.btn_item_reroll.enabled = !this._isShopItems && this._rerollable && !this._data.reticle;
          this.btn_item_craft.enabled = ItemFactory.isItemCraftable(this._data);
          this.btn_item_craft.tipEnabled = false;
          this.btn_item_sell.data = {"name":this.btn_item_sell.label};
@@ -223,7 +224,7 @@ package survarium.controls
          {
             maxCount = Math.min(MAX_COUNT_STEPS * this._step,this._data.isStack ? this._data.value : 1);
          }
-         this.btn_item_upgrade.enabled = !this._isShopItems && !this._isStack && this.isUpgradeable(this._data) && this._data.enabled;
+         this.btn_item_upgrade.enabled = !this._isShopItems && !this._isStack && UpgradeWindow.isUpgradeable(this._data) && this._data.enabled;
          this.btn_item_upgrade.alpha = this.btn_item_upgrade.enabled ? 1 : 0.5;
          this.btn_item_upgrade.label = UpgradeWindow.isWeaponCategory(int(this._data.category)) ? LocalizationData.getName("scope_window_title") : LocalizationData.getName("btn_upgrade_label");
          if(this._isQuickSlot || this._isStack)
@@ -237,11 +238,6 @@ package survarium.controls
          this.sortButton();
       }
       
-      private function isUpgradeable(item:Object) : Boolean
-      {
-         var category:int = int(item.category);
-         return (category == ItemCategory.BODY_ARMOR || category == ItemCategory.HELMETS || category == ItemCategory.PANTS || category == ItemCategory.RIGS) && (Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable)) || UpgradeWindow.isWeaponCategory(category) && (UpgradeWindow.hasAttachments(int(item.dictId)) || Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable));
-      }
       
       public function checkButtonEnabled(event:Event = null) : void
       {
@@ -255,7 +251,8 @@ package survarium.controls
          var buyUnlocked:Boolean = !this._inventory.getElelementLocked(LobbyMenu.SHOP_ELEMNENT_ID);
          var sellUnlocked:Boolean = !this._inventory.getElelementLocked(LobbyMenu.INVENTORY_ELEMNENT_ID);
          var canAfford:Boolean = PlayerInfo.genericMoney >= this._data.cost;
-         this.btn_item_sell.enabled = this._data.enabled && sellUnlocked;
+         // a round is no one's to sell (docs/notes/ammo.md)
+         this.btn_item_sell.enabled = this._data.enabled && sellUnlocked && this._data.superCategory != SuperCategory.AMMO;
          this.btn_item_buy.enabled = this._data.canBuy && buyUnlocked && canAfford;
          this.btnSellBig.enabled = this.btn_item_buy.enabled;
          this.btnSellBig.alpha = this.btnSellBig.enabled ? 1 : 0.5;

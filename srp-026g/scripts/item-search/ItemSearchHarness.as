@@ -127,10 +127,10 @@ package
             ITEMS = [[RIFLE,"AK-74M",Category.ASSAULT_RIFLES,10,3,[],[mod(115,-0.1)]],
                [RIG_A,"Rig A",Category.RIGS,10,1,[mod(20,2),mod(117,1)],[]],
                [RIG_B,"Rig B",Category.RIGS,11,2,[mod(20,1),mod(117,1),mod(15,2)],[]],
-               [VEST,"Vest",Category.BODY_ARMOR,12,3,[mod(9,1)],[mod(6,-5,1)]],
+               [VEST,"Vest",Category.BODY_ARMOR,6,3,[mod(9,1)],[mod(6,-5,1)]],
                [MOSIN,"Mosin",Category.ASSAULT_RIFLES,11,0,[mod(105,-0.05)],[mod(102,-0.1)]],
                [HELMET,"Hood",Category.HELMETS,10,4,[mod(10,1)],[mod(6,2)]],
-               [BOOTS,"Shoes",Category.BOOTS,12,0,[],[]]];
+               [BOOTS,"Shoes",Category.BOOTS,1,0,[],[]]];
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("item-search-check");
             descriptor.setItemsDictionary(ITEMS.map(function(row:Array, i:int, a:Array):Object
             {
@@ -164,7 +164,6 @@ package
             inventory.registerItemDescriptor(descriptor);
             profile.registerInventory(inventory);
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             addEventListener(Event.ENTER_FRAME,this.tick);
@@ -267,17 +266,18 @@ package
                   expect("+pocket +ammo +black",["Rig B"],false);
                   expect("+pocket +scavenger",["Rig A"],false);
                   expect("+pocket +scav",["Rig A"],false);
-                  expect("+10",["AK-74M","Rig A","Hood"],false);
-                  expect("+10 +11",["AK-74M","Rig A","Rig B","Mosin","Hood"],false);
-                  expect("+10+11 rig",["Rig A","Rig B"],false);
-                  expect("ak+10",["AK-74M"],false);
-                  expect("ak +10 +ammo",[],false);
-                  expect("rig +10 +ammo",["Rig A"],false);
+                  expect("+1",["Vest","Shoes"],false);
+                  expect("+2",["AK-74M","Rig A","Hood"],false);
+                  expect("+2 +3",["AK-74M","Rig A","Rig B","Mosin","Hood"],false);
+                  expect("+2+3 rig",["Rig A","Rig B"],false);
+                  expect("ak+2",["AK-74M"],false);
+                  expect("ak +2 +ammo",[],false);
+                  expect("rig +2 +ammo",["Rig A"],false);
                   expect("+army",["AK-74M","Vest"],false);
                   expect("+army +scav",["AK-74M","Rig A","Vest"],false);
                   expect("+independent",["Mosin","Shoes"],false);
                   expect("+army +recoil",["AK-74M"],false);
-                  expect("+army +11",[],false);
+                  expect("+army +3",[],false);
                   // armour: the Armor bonus (a rolled one on the hood; the vest's is a defect), not a kind
                   expect("+armor",["Hood"],false);
                   expect("+armour",["Hood"],false);
@@ -296,7 +296,7 @@ package
                   expect("+hel",["Hood"],false);
                   expect("+helmets",["Hood"],false);
                   expect("+helmet +boots",["Hood","Shoes"],false);
-                  expect("+helmet +boots +12",["Shoes"],false);
+                  expect("+helmet +boots +1",["Shoes"],false);
                   expect("+boots +army",[],false);
                   expect("+vest",["Vest"],false);
                   expect("+rig +scavenger",["Rig A"],false);
@@ -304,7 +304,7 @@ package
                   // a plain number is a part of a name, never a level (owner 2026-11-06)
                   expect("10",[],false);
                   expect("74",["AK-74M"],false);
-                  expect("+11 74",[],false);
+                  expect("+3 74",[],false);
                   // the pointer over the empty box: the tip after the game's delay (300 ms)
                   type("");
                   tipLayer = new Sprite();
@@ -354,12 +354,13 @@ package
                   // the hint's examples (owner 2026-11-06): exactly the pocket, the slot, the ammo and
                   // a level, each finding what it names
                   var hint:Array = plusWords(t.st_srp_inventory_search_examples);
-                  require(hint.length == 4 && hint[3] == "+10" && String(t.st_srp_inventory_search_examples).split(",").length == 4,name + ": the hint is four + words: " + t.st_srp_inventory_search_examples);
+                  require(hint.length == 4 && hint[3] == "+2" && String(t.st_srp_inventory_search_examples).split(",").length == 4,name + ": the hint is four + words: " + t.st_srp_inventory_search_examples);
                   expect(hint[0],["Rig A","Rig B"],false,name + " hint");
                   expect(hint[1],["Hood"],false,name + " hint");
                   expect(hint[2],["Rig A","Rig B"],false,name + " hint");
                   expect(hint[3],["AK-74M","Rig A","Hood"],false,name + " hint");
-                  // the tip's examples
+                  // The level example combines two levels in every language.
+                  expect(t.st_srp_inventory_search_tip_level_example,["AK-74M","Rig A","Rig B","Mosin","Hood"],false,name + " levels");
                   var bonus:Array = plusWords(t.st_srp_inventory_search_tip_bonus_example);
                   for each(var w:String in bonus)
                   {

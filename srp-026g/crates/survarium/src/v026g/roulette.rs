@@ -8,6 +8,7 @@ use std::fmt;
 
 use super::dictionary::{Dictionary, Item, PROFILE_SLOTS};
 use super::drops::{Drops, Rng};
+use super::equipment_level::EquipmentLevel;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::{self, ItemClass};
 use super::loadouts::{self, KitLayout, POCKET_SLOTS, category};
@@ -59,29 +60,27 @@ const POCKET_FILL: u32 = 100;
 /// profile (its items' are 1 up), as an owned module's is no item of the profile.
 pub(super) const RECORD_IDS: u32 = 1_000_000;
 
-/// A level band: every gun and armour piece of a hand is of one (the owner, 2026-11-22: "it should
-/// be either lvl1 to 5, lvl6 to 10, lvl11 to 15"; level 0 with the low one, his of the same day),
-/// by the item's `match_making_level`, the rooms' measure of a kit.
+/// The three Roulette deals share the room and item grade boundaries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Band {
-    /// 0 to 5.
     Low,
-    /// 6 to 10.
     Mid,
-    /// 11 to 15.
     High,
 }
 
 impl Band {
     pub const ALL: [Self; 3] = [Self::Low, Self::Mid, Self::High];
 
-    /// Its lowest and its highest level.
-    pub const fn levels(self) -> (u8, u8) {
+    pub const fn equipment_level(self) -> EquipmentLevel {
         match self {
-            Self::Low => (0, 5),
-            Self::Mid => (6, 10),
-            Self::High => (11, 15),
+            Self::Low => EquipmentLevel::One,
+            Self::Mid => EquipmentLevel::Two,
+            Self::High => EquipmentLevel::Three,
         }
+    }
+
+    pub const fn levels(self) -> (u8, u8) {
+        self.equipment_level().grades()
     }
 
     pub const fn top(self) -> u8 {
@@ -157,7 +156,7 @@ impl Bonuses {
 
     /// With `id` in its first free place, when it has one and `dict_id` takes `id` beside the
     /// ones it holds ([`Modifications::fits`]); else `None`.
-    fn with(self, dict_id: u16, id: u32) -> Option<Self> {
+    pub(super) fn with(self, dict_id: u16, id: u32) -> Option<Self> {
         let held: Vec<u32> = self.ids().collect();
         let free = self.0.iter().position(Option::is_none)?;
         Modifications::shared().fits(dict_id, &held, id).then(|| {
@@ -409,28 +408,6 @@ impl Hand {
     pub fn kits(&self) -> &[Dealt; KITS] {
         &self.kits
     }
-
-    /// Every stack it deals: the guns' ammo and the pocket items.
-    pub fn stacks(&self) -> Vec<u16> {
-        stacks(&self.kits)
-    }
-}
-
-/// Every stack `kits` deal: the guns' ammo and the pocket items, each once.
-pub(super) fn stacks(kits: &[Dealt]) -> Vec<u16> {
-    let mut stacks: Vec<u16> = kits
-        .iter()
-        .flat_map(|kit| {
-            kit.main
-                .ammo()
-                .map(|ammo| ammo.ammo)
-                .chain(kit.pockets.into_iter().flatten())
-                .collect::<Vec<u16>>()
-        })
-        .collect();
-    stacks.sort_unstable();
-    stacks.dedup();
-    stacks
 }
 
 /// Its band and its main guns, by name: what a log line says of it.
@@ -496,9 +473,8 @@ fn class(dict_id: u16) -> Option<ItemClass> {
 pub(super) struct BandPool {
     /// Each main-gun class the band has, its guns (no bonuses yet).
     classes: Vec<Vec<Gun>>,
-    /// The band's pistols, else those of the highest band under it that has some (11-15's are the
-    /// level-14 Glock 17 and Mauser M.712): a pistol hand's guns, and FFA: Pistols'
-    /// (`super::pistols`); none, no pistol hand. A pistol is a gun of the pistols' category (17)
+    /// The band's pistols, or the closest lower pool for a legacy archive
+    /// with none in this band. A pistol is in category 17 and
     /// held in one hand (not
     /// `double_handed`): the AEK-919K "Kashtan", whose config's `type` is a pistol's (`wpn_pstl`),
     /// is a submachine gun of both (category 15, two hands), and no pistol (the owner,
@@ -660,7 +636,7 @@ const RELIEF_CARRY: f32 = 3.0;
 
 /// The game data's modification that changes `path` by `value` and nothing else, the lowest id
 /// of such ([`check`] refuses data without the two of [`relieved`]).
-fn modification_of(path: &str, value: f32) -> Option<u32> {
+pub(super) fn modification_of(path: &str, value: f32) -> Option<u32> {
     let table = Modifications::shared();
     (0..=u32::from(u16::MAX))
         .filter_map(|id| table.modification(id))
@@ -705,16 +681,14 @@ pub(super) fn is_medkit(item: &Item) -> bool {
     matches!(class(item.dict_id), Some(ItemClass::Medkit { .. })) && item.name.ends_with("medkit")
 }
 
-/// The ammunitions the shop offers (sold, or a premium item, sold for silver as any) that `gun`
-/// fires and its ammo `slot` takes, with their levels, pellets and clips.
+/// The rounds ([`super::rounds::is_round`]) that `gun` fires and its ammo `slot` takes, with
+/// their levels, pellets and clips.
 fn offered_ammo(dictionary: &Dictionary, gun: u16, slot: u8) -> Vec<(u8, u32, Ammo)> {
     dictionary
         .items
         .iter()
         .filter(|ammo| {
-            ammo.like.is_none()
-                && (ammo.is_premium || prices::price(ammo.dict_id).is_some())
-                && ammo.is_stack
+            super::rounds::is_round(ammo)
                 && class(ammo.dict_id) == Some(ItemClass::Ammunition)
                 && dictionary.compatible(gun, ammo.dict_id)
                 && dictionary.fits(ammo.dict_id, slot)
@@ -734,8 +708,8 @@ fn offered_ammo(dictionary: &Dictionary, gun: u16, slot: u8) -> Vec<(u8, u32, Am
         .collect()
 }
 
-/// Every ammunition the shop offers for `gun` in weapon 1's ammo slot, in dict id order: Arms
-/// Race draws one of them for each ladder gun.
+/// Every round for `gun` in weapon 1's ammo slot, in dict id order: Arms Race draws one of them
+/// for each ladder gun.
 pub(super) fn sold_ammo(gun: u16) -> Vec<Ammo> {
     offered_ammo(Dictionary::shared(), gun, MAIN.1[0]).into_iter().map(|(_, _, ammo)| ammo).collect()
 }
@@ -749,15 +723,11 @@ pub(super) struct Pool {
 impl Pool {
     /// The pools of `dictionary`'s items that are dealt, or what a band lacks for a hand: three
     /// main-gun classes, a medkit, a grenade. The guns, the armour and the modules are
-    /// every such item of the dictionary that is no golden or premium copy of another (the owner,
-    /// 2026-11-22: the guns no shop sells too, the VSS, the SR-3M, the SOCOM 16); the ammunition
-    /// and the pocket items those the shop offers (sold, or a premium item, sold for silver as any).
+    /// every such item of the dictionary (the owner, 2026-11-22: the guns no shop sells too, the VSS,
+    /// the SR-3M, the SOCOM 16); the ammunition the rounds; the pocket items those the shop offers
+    /// (sold, or a premium item, sold for silver as any).
     fn of(dictionary: &Dictionary) -> Result<Self, String> {
-        let gear: Vec<&Item> = dictionary
-            .items
-            .iter()
-            .filter(|item| item.like.is_none())
-            .collect();
+        let gear: Vec<&Item> = dictionary.items.iter().collect();
         let offered: Vec<&Item> = gear
             .iter()
             .copied()
@@ -790,7 +760,8 @@ impl Pool {
                         && level(item.dict_id).is_some_and(|level| levels.holds(level))
                 })
                 .filter_map(|item| {
-                    let ammo = ammo_of(item.dict_id, ammo_slots[0]);
+                    let mut ammo = ammo_of(item.dict_id, ammo_slots[0]);
+                    ammo.retain(|(grade, _, _)| *grade <= levels.top());
                     // A shotgun its highest buckshot and its highest slug, any other gun its
                     // highest round.
                     let (first, second) = if category == category::SHOTGUNS {
@@ -1013,6 +984,8 @@ pub(super) mod tests {
         assert_eq!(allowed(15), Band::ALL);
         assert_eq!(allowed(0), Band::ALL);
         assert_eq!(allowed(10), [Band::Low, Band::Mid]);
+        assert_eq!(allowed(6), [Band::Low]);
+        assert!(!Band::Mid.holds(6) && Band::Low.holds(6));
         assert!(allowed(4).is_empty());
         assert_eq!(Band::draw(4, &mut rolls(1)), None);
     }
@@ -1053,7 +1026,8 @@ pub(super) mod tests {
                 arm(&mut profile, &hand);
                 static_info::check_sent(0, &profile, dictionary).unwrap();
                 for kit in &profile.kits {
-                    let worn = (0..=7).filter_map(|slot| kit.slots[slot]);
+                    // Include both ammo slots. A higher-level round can lift a kit.
+                    let worn = (0..=9).filter_map(|slot| kit.slots[slot]);
                     for (at, _) in worn {
                         let level = level(profile.items[usize::from(at)].dict_id).unwrap();
                         assert!(level <= band.top(), "{hand:?}: level {level}");

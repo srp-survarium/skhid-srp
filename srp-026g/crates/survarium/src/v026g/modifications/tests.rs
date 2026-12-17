@@ -14,7 +14,11 @@ fn dict(name: &str) -> u16 {
 #[test]
 fn the_three_files_parse_to_what_the_dump_shows() {
     let data = Modifications::shared();
-    assert_eq!(data.modifications.len(), 148);
+    // The test archive's 148 rows plus the starter boots' armour bonus.
+    assert_eq!(data.modifications.len(), 149);
+    let boots = data.modification(1374).unwrap();
+    assert_eq!(boots.kind, 46);
+    assert_eq!(boots.shown.property, 180);
     assert_eq!(data.defects.len(), 20);
     // Sorted by id, each once.
     assert!(
@@ -57,15 +61,15 @@ fn the_three_files_parse_to_what_the_dump_shows() {
         armour.modifiers[0].path,
         "hit_params/body/hit_types/ranged/armor"
     );
-    // The last type, 40: the Fringe Settlers' reputation, which their body
+    // The last stock type, 40: the Fringe Settlers' reputation, which their body
     // armour and trousers roll (2026-12-07).
     let edge = data.modification(1280).unwrap();
     assert_eq!((edge.kind, edge.drop_weight), (40, 6.4));
-    // 40 types, 1..=40, but reliability's (10, 32), which srp's data lacks.
+    // Stock types except reliability (10, 32), plus the starter boots.
     let mut kinds: Vec<u8> = data.modifications.iter().map(|m| m.kind).collect();
     kinds.sort_unstable();
     kinds.dedup();
-    let expected: Vec<u8> = (1..=40).filter(|kind| ![10, 32].contains(kind)).collect();
+    let expected: Vec<u8> = (1..=40).filter(|kind| ![10, 32].contains(kind)).chain([46]).collect();
     assert_eq!(kinds, expected);
 
     let defect = data.defect(3000).unwrap();
@@ -146,8 +150,8 @@ fn the_item_masks_are_the_configs() {
     // Nothing for ammo or a camouflage itself.
     assert_eq!(item_mods(dict("ammo_7.62x25")), None);
     assert_eq!(item_mods(dict("camo_city")), None);
-    // 47 items take cosmetics: the vests and the trousers.
-    assert_eq!(all_item_mods().iter().filter(|item| item.camo).count(), 47);
+    // 43 items take cosmetics: the vests and the trousers.
+    assert_eq!(all_item_mods().iter().filter(|item| item.camo).count(), 43);
     assert!(all_item_mods().iter().all(|item| item.camo == item.decal));
     assert!(
         all_item_mods()
@@ -209,10 +213,12 @@ fn a_weapon_wears_two_decals_beside_its_camouflage_and_scope() {
         camo: true,
         decal: true,
     };
-    assert_eq!(cosmetic_slots(&rifle, "wpn_aslt", "drp_decl"), [0, 1]);
-    assert_eq!(cosmetic_slots(&rifle, "wpn_pistol", "prm_decl"), [0, 1]);
+    let looks = OwnCamouflages::default();
+    let generic = |host, kind, upgrade| cosmetic_slots(host, kind, upgrade, 2800, &looks);
+    assert_eq!(generic(&rifle, "wpn_aslt", "drp_decl"), [0, 1]);
+    assert_eq!(generic(&rifle, "wpn_pistol", "prm_decl"), [0, 1]);
     assert_eq!(
-        cosmetic_slots(&rifle, "wpn_aslt", "drp_camo"),
+        generic(&rifle, "wpn_aslt", "drp_camo"),
         [WEAPON_CAMO_SLOT]
     );
     // The window's four slots are apart, logical slots of the weapon kit,
@@ -231,17 +237,35 @@ fn a_weapon_wears_two_decals_beside_its_camouflage_and_scope() {
         dict_id: 2,
         ..rifle
     };
-    assert_eq!(cosmetic_slots(&vest, "arm_tors", "drp_decl"), DECAL_SLOTS);
-    assert_eq!(cosmetic_slots(&vest, "arm_tors", "drp_camo"), [CAMO_SLOT]);
+    assert_eq!(generic(&vest, "arm_tors", "drp_decl"), DECAL_SLOTS);
+    assert_eq!(generic(&vest, "arm_hlmt", "drp_decl"), HELMET_DECAL_SLOTS);
+    assert_eq!(generic(&vest, "arm_tors", "drp_camo"), [CAMO_SLOT]);
     let plain = ItemMods {
         camo: false,
         decal: false,
         ..rifle
     };
-    assert!(cosmetic_slots(&plain, "wpn_aslt", "drp_decl").is_empty());
-    assert!(cosmetic_slots(&plain, "wpn_aslt", "drp_camo").is_empty());
-    assert!(cosmetic_slots(&rifle, "wpn_aslt", "wpn_aslt").is_empty());
+    assert!(generic(&plain, "wpn_aslt", "drp_decl").is_empty());
+    assert!(generic(&plain, "wpn_aslt", "drp_camo").is_empty());
+    assert!(generic(&rifle, "wpn_aslt", "wpn_aslt").is_empty());
     assert!(is_weapon_kind("wpn_smg") && !is_weapon_kind("arm_tors") && !is_weapon_kind(""));
+}
+
+#[test]
+fn an_unpaintable_piece_takes_only_its_own_look() {
+    let dictionary = Dictionary::shared();
+    let gloves = dictionary.items.iter().find(|item| item.category == 6).unwrap();
+    let skin = dictionary.items.iter().find(|item| item.category == 25).unwrap();
+    let looks = OwnCamouflages::derive(&dictionary.items, &[(gloves.dict_id, skin.dict_id)]);
+    let host = ItemMods {
+        dict_id: gloves.dict_id,
+        camo: false,
+        decal: false,
+        ..*item_mods(gloves.dict_id).unwrap()
+    };
+    let slots = |id| cosmetic_slots(&host, "arm_hand", "drp_camo", id, &looks);
+    assert_eq!(slots(skin.dict_id), [CAMO_SLOT]);
+    assert!(slots(skin.dict_id + 1).is_empty());
 }
 
 #[test]
@@ -249,9 +273,9 @@ fn a_scope_goes_on_a_weapon_the_modules_table_fits_it_to() {
     use crate::v026g::scopes::fixtures::{self, COBRA, LONE_SCOPE, PSO_1};
     use crate::v026g::weapon_modules::Modules;
     let modules = fixtures::modules();
-    let (ak, ak_premium, svd) = (dict("ak_74n"), dict("ak_74n_premium"), dict("svd"));
+    let (ak, aks, svd) = (dict("ak_74n"), dict("ak_74u"), dict("svd"));
     let (vest, camo) = (dict("edge_torso_2"), dict("camo_city"));
-    for weapon in [ak, ak_premium] {
+    for weapon in [ak, aks] {
         assert_eq!(upgrade_slots_with(modules, weapon, PSO_1), [SCOPE_SLOT]);
         assert_eq!(upgrade_slots_with(modules, weapon, COBRA), [SCOPE_SLOT]);
     }
@@ -414,8 +438,7 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
 }
 
 /// The pay bonuses roll (the owner, 2026-12-07; `modifications.tsv`, the
-/// masks of `weapon-stats.tsv` and `armor.tsv`), each the one row of its kind
-/// the premium copies come with: silver +10 % (1230) on every gun; experience
+/// masks of `weapon-stats.tsv` and `armor.tsv`), each the one row of its kind: silver +10 % (1230) on every gun; experience
 /// +20 % (1240) and +50 % reputation with the piece's own faction (1250 to
 /// 1280) on body armour and trousers. A piece holding one rolls no other of
 /// its kind.
@@ -448,11 +471,8 @@ fn the_pay_bonuses_roll_on_guns_and_on_body_armour_and_trousers() {
         } else {
             Vec::new()
         };
-        // Less what it comes with of its own (a premium copy's start).
-        let expected: Vec<u32> = expected.into_iter().filter(|id| !item.start.contains(id)).collect();
-        let held: Vec<u32> = item.start.clone();
         let rolls: Vec<u32> = data
-            .candidates(item.dict_id, &held)
+            .candidates(item.dict_id, &[])
             .iter()
             .map(|row| row.id)
             .filter(|id| (1230..=1280).contains(id))
@@ -768,7 +788,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
         );
         rolling += usize::from(types > 0);
     }
-    assert!(rolling > 150, "{rolling}");
+    assert!(rolling > 140, "{rolling}");
     // The pieces the packs add (not in the test archive): their table masks alone.
     let known: std::collections::BTreeSet<&str> = dictionary
         .items
@@ -992,7 +1012,7 @@ fn the_lobbys_tables_are_the_servers_rolls() {
             item.dict_id
         );
     }
-    assert!(listed.len() > 150, "{}", listed.len());
+    assert!(listed.len() > 140, "{}", listed.len());
     // Every kind listed has its row.
     let rows: Vec<&str> = kinds.lines().skip(1).collect();
     for kind in listed.values().flatten() {

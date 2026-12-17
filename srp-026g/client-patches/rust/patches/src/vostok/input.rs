@@ -47,6 +47,13 @@ impl Action {
     /// item_hotkeys_026g.asm, default Y): the switch between a weapon's main
     /// and second sight.
     pub const SCOPE_NEXT: Action = Action(0x5A);
+    // Patch 396, in the same order as the Controls rows.
+    pub const RETICLE_NEXT: Action = Action(0x5C);
+    pub const RETICLE_SIZE: Action = Action(0x5D);
+    pub const RETICLE_COLOUR: Action = Action(0x5E);
+    pub const RETICLE_BRIGHTER: Action = Action(0x5F);
+    pub const RETICLE_DIMMER: Action = Action(0x60);
+    pub const RETICLE_PREVIOUS: Action = Action(0x61);
     /// The binder's answer for a key without an action (kNOTBINDED; the
     /// game's own test at 0x23FE39).
     pub const NONE: Action = Action(0x49);
@@ -183,6 +190,25 @@ impl<'t> Handle<'t> for InputHandler<'t> {
 }
 
 impl<'t> InputHandler<'t> {
+    /// Only a live match's own player can make local selections.
+    pub fn live_player(&self) -> Option<super::world::Player<'t>> {
+        let client = self.game_world()?.network_client()?;
+        if client.playback() != super::world::Playback::Match {
+            return None;
+        }
+        let player = client.local_player()?;
+        (player.inserted() && player.alive()).then_some(player)
+    }
+
+    /// Identity only, compared with the last draw.
+    pub fn live_held_weapon(&self) -> Option<super::attachments::WeaponId> {
+        let player = self.live_player()?;
+        // SAFETY: this live player's held object is only compared by identity.
+        // No weapon fields are read, even when it holds a different object.
+        let held = unsafe { player.this.held_item()?.weapon() };
+        Some(super::attachments::WeaponId::of(held))
+    }
+
     /// At `input_builder.end` (process_first_person_mode's epilogue).
     pub fn at_builder_end(ctx: &'t super::Context<'_>) -> Option<InputHandler<'t>> {
         // SAFETY: the context is this site's: the handler building the input,

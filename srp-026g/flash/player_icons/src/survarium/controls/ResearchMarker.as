@@ -68,7 +68,24 @@ package survarium.controls
 
       protected var _alert:ResearchAlert;
 
-      protected var _drawn:String = "";
+      // What the icon was last drawn with, its scale and place last given (NaN none yet): each is
+      // written again only when it changes, as a redraw tessellates the icon anew and a write marks
+      // it changed for the renderer (#3629). Only update and place write them.
+      protected var _cpId:uint;
+
+      protected var _owner:uint;
+
+      protected var _capturing:uint;
+
+      protected var _progress:Number = NaN;
+
+      protected var _ownTeam:uint;
+
+      protected var _scale:Number = NaN;
+
+      protected var _placedX:Number = NaN;
+
+      protected var _placedY:Number = NaN;
 
       public function ResearchMarker()
       {
@@ -197,12 +214,21 @@ package survarium.controls
       public function update(cpId:uint, owner:uint, capturing:uint, progress:Number, left:Number, inside:Boolean, ownTeam:uint, metres:Number, contested:Boolean, advancing:uint = NO_TEAM) : void
       {
          var near:Number = Math.max(0,Math.min(1,(metres - NEAR) / (FAR - NEAR)));
-         var drawn:String = [cpId,owner,capturing,progress,ownTeam].join(",");
          var g:Graphics;
-         scaleX = scaleY = (1 - (1 - SMALLEST) * near) * (inside ? SIZE_INSIDE : SIZE) / (2 * (RADIUS + RING));
-         if(drawn != this._drawn)
+         var scale:Number = (1 - (1 - SMALLEST) * near) * (inside ? SIZE_INSIDE : SIZE) / (2 * (RADIUS + RING));
+         if(scale != this._scale)
          {
-            this._drawn = drawn;
+            scaleX = scaleY = scale;
+            this._scale = scale;
+         }
+         if(cpId != this._cpId || owner != this._owner || capturing != this._capturing || progress != this._progress
+            || ownTeam != this._ownTeam)
+         {
+            this._cpId = cpId;
+            this._owner = owner;
+            this._capturing = capturing;
+            this._progress = progress;
+            this._ownTeam = ownTeam;
             g = this._icon.graphics;
             g.clear();
             g.lineStyle(1.5,colourOf(owner,ownTeam),1);
@@ -216,14 +242,39 @@ package survarium.controls
             }
             drawLetter(g,cpId,RADIUS);
          }
-         this._active.visible = inside;
+         if(this._active.visible != inside)
+         {
+            this._active.visible = inside;
+         }
          this._alert.setState(ResearchAlert.forCapture(ownTeam,advancing,left,contested));
+      }
+
+      // The unit's point on the screen (HUDIconLayer.research_markers), and shown.
+      public function place(x:Number, y:Number) : void
+      {
+         if(x != this._placedX)
+         {
+            this.x = x;
+            this._placedX = x;
+         }
+         if(y != this._placedY)
+         {
+            this.y = y;
+            this._placedY = y;
+         }
+         if(!visible)
+         {
+            visible = true;
+         }
       }
 
       // Hide stale activity when a unit leaves the screen or the match ends.
       public function hide() : void
       {
-         visible = false;
+         if(visible)
+         {
+            visible = false;
+         }
          this._alert.setState(ResearchAlert.NONE);
       }
    }

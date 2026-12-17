@@ -32,14 +32,12 @@ package survarium.controls
       
       private static const WEAPON_FILTERS:int = 1;
       
-      private static const AMMO_FILTERS:int = 2;
+      private static const ITEM_FILTERS:int = 2;
       
-      private static const ITEM_FILTERS:int = 3;
-      
-      private static const UPGRADE_FILTERS:int = 4;
+      private static const UPGRADE_FILTERS:int = 3;
       
       // the "all" tab's (empty) list
-      private static const NO_FILTERS:int = 5;
+      private static const NO_FILTERS:int = 4;
       
       public var mainTabBar:ButtonBar = new ButtonBar();
       
@@ -119,11 +117,6 @@ package survarium.controls
             index:4,
             enabled:SuperCategory.WEAPONS == category || category == SuperCategory.NO_FOCUS
          },{
-            name:LocalizationData.getName("filter_ammo"),
-            icon:4,
-            index:5,
-            enabled:SuperCategory.AMMO == category || category == SuperCategory.NO_FOCUS
-         },{
             name:LocalizationData.getName("filter_items"),
             icon:5,
             index:3,
@@ -190,7 +183,6 @@ package survarium.controls
          removeEventListener(Event.RENDER,this.init);
          this.optionControl.filterList.registerDataProvider(EQUIPMENT_FILTERS,new DataProvider(filterRows(ShopFilters.EQUIPMENT)));
          this.optionControl.filterList.registerDataProvider(WEAPON_FILTERS,new DataProvider(filterRows(ShopFilters.WEAPONS)));
-         this.optionControl.filterList.registerDataProvider(AMMO_FILTERS,new DataProvider(filterRows(ShopFilters.AMMO)));
          this.optionControl.filterList.registerDataProvider(ITEM_FILTERS,new DataProvider(filterRows(ShopFilters.ITEMS)));
          this.optionControl.filterList.registerDataProvider(UPGRADE_FILTERS,new DataProvider(filterRows(ShopFilters.UPGRADES)));
          this.optionControl.filterList.registerDataProvider(NO_FILTERS,new DataProvider([]));
@@ -211,10 +203,6 @@ package survarium.controls
             "name":LocalizationData.getName("filter_weapons"),
             "icon":3,
             "index":4
-         },{
-            "name":LocalizationData.getName("filter_ammo"),
-            "icon":4,
-            "index":5
          },{
             "name":LocalizationData.getName("filter_items"),
             "icon":5,
@@ -258,10 +246,6 @@ package survarium.controls
          else if(this.inventoryTabPage.selectedIndex == SuperCategory.WEAPONS)
          {
             this.optionControl.filterList.setDataProvider(WEAPON_FILTERS);
-         }
-         else if(this.inventoryTabPage.selectedIndex == SuperCategory.AMMO)
-         {
-            this.optionControl.filterList.setDataProvider(AMMO_FILTERS);
          }
          else if(this.inventoryTabPage.selectedIndex == SuperCategory.ITEMS)
          {

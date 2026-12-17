@@ -420,6 +420,13 @@ build_maps_bin() {
     printf '%s\n' "$ROOT/srp-026g/target/release/srp-build-maps"
 }
 
+# The final two components of a dump's name are <weather>_<mode>.
+# Everything before them is the project folder, including version and weather prefixes.
+bot_map_project() {
+    [[ $1 =~ ^mapdata/([a-z0-9_]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || return 1
+    printf '%s/%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+}
+
 # The built files (mapdata/built/<name>) the server reads each offered map
 # of the bots' data list from (its mapdata/<level>_<weather>.mapdata rows),
 # by the keys this checkout's srp-build-maps computes (--files: nothing is
@@ -434,8 +441,8 @@ bot_maps_built_check() {
     local projects=()
     [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
     for path in "${BD_PATH[@]}"; do
-        [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
-        projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}")
+        project=$(bot_map_project "$path") || continue
+        projects+=("$project")
     done
     ((${#projects[@]})) || return 0
     names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${projects[@]}" 2>"$log") || {
@@ -484,8 +491,8 @@ pvb_volume_check() {
     local projects=() files=() bad=0 readable=() missing=()
     [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
     for path in "${BD_PATH[@]}"; do
-        [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
-        projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}") files+=("$path")
+        project=$(bot_map_project "$path") || continue
+        projects+=("$project") files+=("$path")
     done
     ((${#projects[@]})) || { say "no offered map in release/bot-data.tsv"; return 1; }
     # shellcheck disable=SC2016 # the host's shell expands it

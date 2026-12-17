@@ -16,6 +16,9 @@
 
 use std::ops::{Add, Mul, Neg, Sub};
 
+mod portable_trig;
+pub use portable_trig::sin_cos_portable;
+
 /// A point or direction in the map frame (metres).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec3 {
@@ -171,11 +174,12 @@ impl Rotation {
 
     /// `math::create_rotation(float3 const& angles)`
     /// (`math_float4x4_inline.h:253`): `Rx(a.x) · Ry(a.y) · Rz(a.z)` for row
-    /// vectors, so x turns first.
+    /// vectors, so x turns first. The sines and cosines are [`sin_cos_portable`]'s: the placed triangles, and so the grid and
+    /// sight keys, are the same on every target (the offline server is i686 Windows).
     pub fn from_angles(angles: Vec3) -> Self {
-        let (xs, xc) = angles.x.sin_cos();
-        let (ys, yc) = angles.y.sin_cos();
-        let (zs, zc) = angles.z.sin_cos();
+        let (xs, xc) = sin_cos_portable(angles.x);
+        let (ys, yc) = sin_cos_portable(angles.y);
+        let (zs, zc) = sin_cos_portable(angles.z);
         Self {
             i: Vec3::new(yc * zc, -yc * zs, ys),
             j: Vec3::new(ys * xs * zc + xc * zs, -xs * ys * zs + xc * zc, -xs * yc),

@@ -23,9 +23,11 @@ on a made-up player, game world, game, network client, match and profile:
 - the completion (the game's invoker 0x202300 with the queries_result): the
   inventory kept (one reference more), the recipe freed; the frame's step
   (game_world.after_move 0x1F7C3C, ragdoll's handler composing
-  weapon_pickup::after_move) logs it made; kept while the body is in the world,
-  never registered nor in hands, given back at the frame after base_player::remove(1) takes it out (0x0E0210
-  at its last reference), the profile copy destroyed and freed;
+  weapon_pickup::after_move) logs it made; kept while its drop lasts and 10 s
+  after it ended, never registered nor in hands; then, with no gun made (this
+  inventory has none), given back (0x0E0210 at its last reference), the
+  profile copy destroyed and freed; with its gun, kept for its recipe's next
+  drop (`kept_copies`: re-used, bounded, freed with its donor);
 - an empty result: FAILED, the recipe and the profile given back;
 - the donor destroyed (player.destroy 0x1F2100) while the cook runs: the cook
   is abandoned and its completion gives everything back; destroyed after it
@@ -379,7 +381,8 @@ def main():
     print("ok the completion through the game's boost invoker 0x202300: the gun kept (one reference), the recipe freed, logged made with its ms and memory; "
           "kept while its body is in the world (60 s), past its respawn (10 min on: the drop stays until the player "
           "dies again), and 10 s past its next death, which ends it (a rollback can bring it back); never "
-          "registered nor in hands, given back after; every allocation freed once")
+          "registered nor in hands and no gun made in it, given back after (one with its gun is kept: "
+          "kept_copies); every allocation freed once")
 
     # The last reference: the native release; a new life dies again: a new cook.
     r.player(spawned=SPAWNED + 9000)
@@ -452,6 +455,7 @@ def main():
     linger(patched)
     one_tick(patched)
     one_current_copy(patched)
+    kept_copies(patched)
     drawn_alone(patched)
     a_destroyed_places_record_does_not_reach_the_next_match(patched)
 
@@ -3005,11 +3009,50 @@ def join(patched, at, states, order=(3, 4, 5)):
 
 
 def death_drop(patched):
+    turned_pair_drops(patched)
     picked_gun_drops(patched)
     picked_into_slot_7(patched)
     own_gun_drops(patched)
     late_join_of_a_picked_drop(patched)
     there_and_back(patched)
+
+
+def turned_pair_drops(patched):
+    """Load a turned pair on A's body. B takes it, dies and leaves the same turn for C."""
+    for tag in (1, 2, 3):
+        check_pair_transfer(patched, tag)
+
+
+def check_pair_transfer(patched, tag):
+    version = 9 if tag == 1 else 10
+    r = Death(patched)
+    r.setup()
+    turned = bytearray(r.save(PLAYER))
+    turned[0] = version
+    turned[1] |= tag << 4
+    assert r.load(PLAYER, bytes(turned)) == RECORD
+    assert r.save(PLAYER) == turned
+    r.pick(switch=False)
+    b = r.picker
+    pending = r.save(b)
+    assert pending[0] == version and pending[19] >> 2 == tag, pending.hex()
+    assert r.load(b, pending) == RECORD
+    r.tick(player=b)
+    r.installed()
+    c = r.add_picker(4, GUN_ID + 2)
+    died = DIED + 5_000
+    (q,) = r.die(b, died)
+    dropped = r.save(b)
+    assert dropped[0] == version and dropped[1] >> 4 == tag, dropped.hex()
+    cooked, gun, _ = r.dressed_gun()
+    r.complete(q, cooked)
+    r.step(died + 100)
+    r.pick(target=3, picker=c.p, now=died + 2_000, switch=False)
+    pending = r.save(c.p)
+    assert pending[0] == version and pending[19] >> 2 == tag, pending.hex()
+    r.tick(player=c.p)
+    assert r.slot(c.inventory, 10) == gun + 0x10
+    print("ok a turned pair survives A's drop, B's pending switch restored, B's death and C's pickup")
 
 
 def picked_gun_drops(patched):
@@ -3362,8 +3405,9 @@ def picked_after_the_respawn(patched):
 
 def replaced_by_the_next_death(patched):
     """A's drop (its slot-10 gun) stays past its respawn; A dies again holding its slot-7 gun: that is its drop
-    now (at most one a place), the old copy, never held, freed 10 s after it ended. A rollback across the second
-    death brings the old drop back (its copy, no cook) and the death replayed brings the new one back (no cook)."""
+    now (at most one a place), the old copy, never held, kept 10 s after it ended (for its recipe's next drop:
+    `kept_copies`). A rollback across the second death brings the old drop back (its copy, no cook) and the
+    death replayed brings the new one back (no cook)."""
     second = DIED + 30_000
 
     def died_twice():
@@ -3391,13 +3435,15 @@ def replaced_by_the_next_death(patched):
     assert r.save(PLAYER) == replaced, "the second death's drop replaces the first"
     r.step(second + 100)
     assert r.read(old_inv + 0xD0) == 2, "freed inside a rollback's reach of its end"
+    r.log.clear()
     r.step(second + 10_100)
-    assert r.read(old_inv + 0xD0) == 1, "the replaced drop's copy, never held, freed past the rollback margin"
+    assert r.read(old_inv + 0xD0) == 2 and not any("freeing" in l for l in r.log), \
+        "the replaced drop's copy, never held, kept past the rollback margin"
     r.queries = []
     r.pick(now=second + 11_000, switch=False)
     assert r.queries == [] and r.read(r.registry + 4 * PENDING_ID) == new_gun, r.log
     print("ok the next death replaces the drop (slot 7's gun now): the pickup takes its copy; the old copy, never "
-          "held, freed 10 s after its end")
+          "held, kept 10 s after its end")
 
     # A rollback across the second death: the old drop's copy its drop again; replayed to the death (the
     # pickup undone), the death again finds its own copy.
@@ -3564,6 +3610,148 @@ def one_current_copy(patched):
     r.pick(now=DIED + 9_000, switch=False)
     assert r.queries == [] and r.read(r.registry + 4 * PENDING_ID) == first, r.log
     print("ok a rollback across the pickup and the second death: the first drop and its copy again, no cook")
+
+
+# ---- kept copies: an untaken drop's copy past any rollback re-used (the owner, 2026-12-17) ----------------
+
+KEPT = 32                                           # weapon_pickup.rs's bound
+
+
+def dies_again(r, slot, spawned, died, place=PLACE, kit=KIT):
+    """A (PLAYER) in a new life `spawned` at `place` with `kit` dies at `died` holding its own gun in `slot`
+    (None: nothing): the cooks it asked for."""
+    if slot is None:
+        r.player(held=0, spawned=spawned)
+    else:
+        r.player(slot=slot, spawned=spawned)
+    r.emu.mem_write(PLAYER + 0x114, bytes([place, kit]))
+    r.word(PLAYER + 0x324, died)
+    r.queries = []
+    r.death()
+    return r.queries
+
+
+def cooked_in(r, slot):
+    """A cooked inventory with its gun in `slot` (7 or 10), its ammunition in 11: (inventory, gun)."""
+    inv, gun, ammo = r.cooked_gun()
+    if slot == 7:
+        for item, at in ((gun + 0x10, 7), (ammo, 11)):
+            r.word(inv + 0x10C + 4 * at, item)
+            r.word(item + 0x254, at)
+        r.word(inv + 0x10C + 4 * 10, 0)
+    return inv, gun
+
+
+def kept_copies(patched):
+    kept_for_the_next_drop(patched)
+    kept_past_the_bound(patched)
+
+
+def kept_for_the_next_drop(patched):
+    """A's first drop's copy (kit 1 slot 10), never taken, is kept once its drop has been over for 10 s (it was
+    freed then). A's next drop of another recipe (slot 7) cooks; the next of the same recipe takes the kept
+    copy (no cook) while B holds the second drop's copy, which is never re-used; B dies holding that pick: a
+    second live drop of the recipe, its own copy (a cook). The deaths replayed and rolled back across find the
+    copies they had."""
+    r = Death(patched)
+    r.setup()
+    first, first_gun = r.cooked, r.new_gun
+    second, third, fourth = DIED + 30_000, DIED + 70_000, DIED + 110_000
+    r.remove(PLAYER, DIED + 8_000)
+    r.log.clear()
+    (q,) = dies_again(r, 10, DIED + 8_000, second)
+    assert len(r.asked((PLACE, KIT, 10))) == 1, ("its first drop ended now, inside a rollback's reach: a cook", r.log)
+    held, held_gun = cooked_in(r, 10)
+    r.complete(q, held)
+    r.pick(now=second + 1_000)
+    assert r.slot(r.inventory, 10) == held_gun + 0x10, r.log
+    r.step(second + 9_999)
+    r.step(second + 10_000)
+    assert r.read(first + 0xD0) == 2 and not any("freeing" in l for l in r.log), "kept, not freed"
+    print("ok an untaken drop's copy is kept (not freed) once its drop has been over for 10 s; the next drop's "
+          "copy, B's now")
+
+    r.remove(PLAYER, second + 8_000)
+    r.log.clear()
+    (q,) = dies_again(r, 7, second + 8_000, third)
+    assert r.asked((PLACE, KIT, 7)) and not any("re-using" in l for l in r.log), "another recipe: a cook"
+    other, _ = cooked_in(r, 7)
+    r.complete(q, other)
+    r.remove(PLAYER, third + 8_000)
+    before = r.save(PLAYER)
+    r.log.clear()
+    assert dies_again(r, 10, third + 8_000, fourth) == [], ("the kept copy is the drop's gun: no cook", r.log)
+    assert any("re-using a kept copy of the gun of place 5 kit 1 slot 10 for the drop of place 5: gun %#x" % first_gun
+               in l for l in r.log), r.log
+    assert r.save(PLAYER) == record(("open", 1, A_GUN))
+    assert r.slot(r.inventory, 10) == held_gun + 0x10, "B's copy stays in its hands"
+    print("ok a death of another recipe cooks; the next of the kept copy's recipe takes it (no cook, logged), not "
+          "the copy B holds")
+
+    # Replayed, and rolled back across and replayed: the same copy, no cook.
+    r.death()
+    assert r.queries == [], r.log
+    r.load(PLAYER, before)
+    r.queries = []
+    r.death()
+    assert r.queries == [] and r.save(PLAYER) == record(("open", 1, A_GUN)), r.log
+    # B dies holding the second drop's copy: the recipe's second live drop gets a copy of its own.
+    c = r.add_picker(4, GUN_ID + 2)
+    b_died = fourth + 2_000
+    before_b = r.save(r.picker)
+    r.log.clear()
+    (q,) = r.die(r.picker, b_died)
+    assert r.asked((PLACE, KIT, 10)) and not any("re-using" in l for l in r.log), \
+        ("A's drop has the kept copy, B's hands the other: a cook", r.log)
+    own, own_gun = cooked_in(r, 10)
+    r.complete(q, own)
+    r.load(r.picker, before_b)
+    assert r.die(r.picker, b_died + 30) == [], "B's death replayed finds its copy"
+    r.step(b_died + 100)
+    r.queries = []
+    r.pick(target=PLACE, picker=c.p, now=b_died + 1_000, switch=False)
+    assert r.queries == [] and r.read(r.registry + 4 * reserved(4, "pending")) == first_gun, \
+        ("A's drop is the kept copy", hex(r.read(r.registry + 4 * reserved(4, "pending"))))
+    assert r.slot(own, 10) == own_gun + 0x10 and r.read(first + 0xD0) == 2
+    print("ok its death replayed and rolled back across finds the kept copy; B dies holding the other: the "
+          "recipe's second live drop has its own copy (a cook), B's death replayed too; C's pickup of A's drop takes "
+          "the kept copy")
+
+
+def kept_past_the_bound(patched):
+    """Forty untaken drops (twenty places, each dying with its slot-7 gun, its slot-10 gun, then nothing), all
+    over for 10 s: the 32 whose drops ended last are kept, the 8 kept longest freed. A death of another kit
+    cooks; one of a kept copy's recipe takes it. The donor's destruction (its departure; every player at the
+    match's end) frees every copy cooked from it."""
+    r = Death(patched)
+    r.match()
+    cooks, life, t = [], 1_000, 20_000
+    for place in range(20):
+        for slot in (7, 10, None):
+            life, t = life + 2_000, t + 1_000
+            asked = dies_again(r, slot, life, t, place=place)
+            assert len(asked) == (0 if slot is None else 1), (place, slot, r.log)
+            if slot is not None:
+                inv, _ = cooked_in(r, slot)
+                r.complete(asked[0], inv)
+                cooks.append(inv)
+    r.log.clear()
+    r.step(t + 10_000)
+    freed = [n for n, inv in enumerate(cooks) if r.read(inv + 0xD0) == 1]
+    assert freed == list(range(len(cooks) - KEPT)), freed
+    assert sum("freeing the cook" in l for l in r.log) == len(cooks) - KEPT, r.log
+    print("ok forty copies past any rollback: the %d whose drops ended last kept, the %d kept longest freed"
+          % (KEPT, len(cooks) - KEPT))
+
+    life, t = life + 2_000, t + 20_000
+    assert len(dies_again(r, 10, life, t, place=10, kit=2)) == 1, "another kit of a kept copy's place: a cook"
+    r.complete(r.queries[0], cooked_in(r, 10)[0])
+    r.log.clear()
+    life, t = life + 2_000, t + 1_000
+    assert dies_again(r, 10, life, t, place=10) == [] and any("re-using a kept copy" in l for l in r.log), r.log
+    r.destroy()
+    assert all(r.read(inv + 0xD0) == 1 for inv in cooks) and r.live == {}, {hex(k): v for k, v in r.live.items()}
+    print("ok another kit cooks, a kept copy's recipe takes it; the donor's destruction frees every copy")
 
 
 def sights(run):
@@ -3806,11 +3994,11 @@ def drawn_alone(patched):
     g.step()
     g.word(PLAYER + 0x324, second)
     g.death()
-    g.step(second + 10_100)                     # the old copy freed past the margin: nothing left to remove
+    g.step(second + 10_100)                     # the old copy kept past the margin: nothing left to remove
     g.took()
     assert not g.in_scene(copy)
     print("ok the next death takes the old copy out at the next frame, once; a rollback across it and the death "
-          "replayed draw nothing stale; freed past the margin with nothing to remove")
+          "replayed draw nothing stale; kept past the margin with nothing to remove")
 
     # A departure: hidden at the next frame, no prompt, its pickup refused (as in every game); drawn again
     # if the place comes back; the match's end frees the copy with nothing stale left to remove.

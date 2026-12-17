@@ -15,6 +15,10 @@ the patch reads it as it reads a game's; the stubs are patch 28's check's
 the constant and texture setters, end_pass, ...) and set_alpha_blend; pow
 runs as it is.
 
+For the reticle atlas also check both set_texture requests and pass their
+mip count to the DDS range calculation at 0x3E17D0 with no quality bias.
+Texture scheduling, GPU uploads and sampling are outside this check.
+
 Each material must give, in the build, the original's calls in order and
 with the same values but for:
 - the configuration compile_begin is given: byte 0Dh bit 6 (CONFIG_USE_OLTA)
@@ -89,6 +93,10 @@ class Run(scroll.Run):
             return self.probe_stub(emu, address, name, taken)
         if self.real_setters:
             return self.setter_stub(emu, address, name, taken)
+        if name == "set_texture":
+            sp = emu.reg_read(UC_X86_REG_ESP)
+            path = self.read(sp + 12)
+            self.texture_requests.append((self.text(path) if path else None, self.read(sp + 16) & 255, self.read(sp + 20)))
         if name != "set_alpha_blend":
             return super().stub(emu, address, size, user)
         sp = emu.reg_read(UC_X86_REG_ESP)
@@ -226,9 +234,26 @@ class Run(scroll.Run):
         self.nodes[root] = values
         return root
 
-    def compile_at(self, entry, material):
+    def atlas_range(self, mips):
+        """The game's DDS mip selection on a ten-level BC3 atlas."""
+        header = bytearray(128)
+        struct.pack_into("<4s7I", header, 0, b"DDS ", 124, 0xA100F, 2048, 2048, 0x555551, 0, 10)
+        struct.pack_into("<II4s", header, 76, 32, 4, b"DXT5")
+        struct.pack_into("<I", header, 108, 0x401008)
+        dds, out = self.alloc(bytes(header)), self.alloc(bytes(16))
+        sp = scroll.STACK + 0x70000
+        self.emu.mem_write(sp, struct.pack("<7I", scroll.STOP_AT, dds, out + 4, out + 8, out + 12, mips, 0))
+        self.emu.reg_write(UC_X86_REG_ECX, out)
+        self.emu.reg_write(UC_X86_REG_ESP, sp)
+        self.emu.emu_start(0x3E17D0 + self.delta, scroll.STOP_AT, count=10000)
+        if self.emu.reg_read(UC_X86_REG_EIP) != scroll.STOP_AT:
+            raise scroll.Failed("DDS mip selection did not return")
+        return self.read(dds + 16), self.read(dds + 12), self.read(dds + 28)
+
+    def compile_at(self, entry, material, vertex_type=0):
         emu = self.emu
-        pass_ = self.alloc(struct.pack("<III", 0, 0, 0xFFFFFFFF))
+        self.texture_requests = []
+        pass_ = self.alloc(struct.pack("<III", vertex_type, 0, 0xFFFFFFFF))
         sp = scroll.STACK + 0x80000
         for value in (pass_, material, scroll.COMPILER, scroll.STOP_AT):
             sp -= 4
@@ -352,6 +377,33 @@ def main():
         say(ok, f"{name}: byte 0Dh {cfg_before[0x0D]:#04x} -> {cfg_after[0x0D]:#04x}, {shown}, "
                 f"{len(got)} calls as the original's otherwise"
                 + ("" if ok else f"\n     got  {got}\n     want {wanted}\n     ours {from_code}"))
+
+    # Patch 396. Both samplers of the reticle material use the same atlas.
+    # The stock compile already requests all mips for vertex type 7.
+    atlas = "weapons/reticles_069/collimator_reticles"
+    for label, colour, mask, vertex_type, pinned in (
+        ("reticle", atlas, atlas, 0, True),
+        ("non-streamed pass", atlas, atlas, 7, True),
+        ("different mask", atlas, "fx/sand_t", 0, False),
+        ("different colour", "fx/sand_e", atlas, 0, False),
+        ("similar name", atlas + "_other", atlas + "_other", 0, False),
+    ):
+        try:
+            requests = []
+            for image in (original, data):
+                run = Run(image, 0)
+                keys = forward(texture_emissive=colour, texture_transparency=mask)
+                run.compile_at(FORWARD, run.material(keys), vertex_type)
+                requests.append([req[1:] for req in run.texture_requests if req[0] in (colour, mask)])
+            before, after = requests
+            full, streamed = [(0, 0xFFFFFFFF)] * 2, [(1, 5)] * 2
+            ok = before == (full if vertex_type == 7 else streamed) and after == (full if pinned else before)
+            say(ok, f"forward {label}, (stream, mip count) {before} -> {after}")
+            if label == "reticle" and ok:
+                ranges = [run.atlas_range(req[0][1]) for req in requests]
+                say(ranges == [(64, 64, 5), (2048, 2048, 10)], f"reticle DDS (width, height, mips) {ranges}")
+        except scroll.Failed as error:
+            say(False, f"forward {label}: {error}")
 
     # The first value of a name stands: the game's setters on a made-up compiler.
     try:

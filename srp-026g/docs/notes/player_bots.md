@@ -508,6 +508,71 @@ for the record):
   game's, as when a human carrier quits; a carrier is not chosen, but the
   carrier is the bots' guess.
 
+### Shared bot maps
+
+The match keeps the selected map id and weather project. Only bot data uses
+`session::v026g::pvb::bot_project`. Each line in
+[`bot-projects.tsv`](../../crates/session/src/v026g/bot-projects.tsv) lists an
+independent project first, then the variants using it, separated by tabs.
+Each project appears once. A choice requires its listed source to be playable
+in the same mode and place. Ports can have a different level id.
+The source supplies navigation, sight, tactics,
+routes and vegetation. Losing its files disables the entire group for bots.
+
+The 16 original daytime projects cover 72 choices. All eight 0.26g maps offer day,
+evening and rain (before rain on level 8) in Batteries, Blackout and Team
+Deathmatch. Batteries and Blackout use the same projects.
+
+Of the 32 alternate projects, 23 match their source after normalizing the
+project name. The other nine have [reviewed exceptions](../../servers/lobby-server/src/v026g/bot-project-exceptions.tsv).
+Bots still use daytime geometry for those choices.
+
+- The original Vostok adds one bulb in the evening and a bulb with a shade in rain.
+- Chemical Plant rain in Batteries and Blackout adds two bulbs and moves
+  their shades vertically by 14 and 45 mm. Bots can miss these small obstructions.
+- Tarakanovsky Fort loses three groups of chemical barrels in evening and
+  rain. Two are about 1 m high and one is about 1.8 m. Bots can go around
+  empty space or expect cover there. The two weathers have identical
+  layouts so they can share a separate source if dedicated files are built.
+
+Vostok v0.11 (level 33) adds nine choices, bringing the total to 81.
+Day, evening and rain have different collision, so each has separate
+Batteries and Team Deathmatch files. Blackout shares the Batteries files
+of its weather. This brings the source count to 22. Route preferences
+come from 27 matches on Vostok Redux (level 13). The 31 routes and 23
+high positions were checked against the level 33 grids in all three
+weathers. Redux itself stays out of the bot pool.
+
+[Chemical Plant v0.11](chemical-v011.md) (level 12) adds nine choices
+from two daytime projects, bringing the totals to 90 choices and 24
+sources. Evening matches day after normalizing the project name. Rain
+adds two overhead bulbs and two shades on both layouts. The two rain
+pairs have reviewed digests. Both weather variants use the day vegetation.
+
+School and Chemical Plant v0.21 (levels 25 and 31) share the daytime
+0.26 layouts of levels 2 and 4 respectively. Each adds nine choices,
+bringing the total to 108 on the same 24 sources. The client loads the
+selected v0.21 project. The bots use the original navigation and sight
+data in all three weathers. The two ports keep separate map ids in match
+history and in the menu.
+
+All 457 sampled School waypoints and 471 Chemical Plant waypoints had
+ground nearby in each weather. This only checks the positions. Collision,
+spawns, hazard zones and battery locations differ, and rain adds lamps.
+Of the 79 School v0.21 bush positions without collision, 77 coincide with
+the 91 positions on the original. All five at Chemical Plant coincide.
+Check travel between waypoints, cover and battery returns in play.
+
+To check the list, dump all projects from the same mounted game resources
+with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and
+`SRP_GAME_DATA` to the corresponding server game data. Run the ignored
+lobby test `shared_projects_have_only_reviewed_differences` alone.
+It compares the serialized maps after normalizing only the project name.
+For an exception the test checks a digest of both complete dumps. Adding,
+changing or removing a difference requires reviewing that pair. The check
+runs on demand and the server loads only the source files. Also compare
+the projects' foliage records in `bot-foliage.json` before sharing a layout.
+
 ## 7. Behaviour
 
 What bots should do in a match, built on this data (senses, plays such as
@@ -528,8 +593,8 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, on one of 16 maps (the day of each level, batteries and Team
-  Deathmatch). Its teams are fixed: no late joiner.
+  10 a side, with 36 choices each in Batteries, Team Deathmatch and Blackout.
+  Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its
   uploads are trusted on its word alone (one voucher, as with a test bot),
@@ -540,11 +605,8 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   over as deserted (`game.rs` `check_pvb_stall`). A game that is gone
   ends it by `BOTS_ALONE` (45 s), one that waits for a world by the lost
   world rule, as before.
-- **Its pay.** A share (`SRP_PVB_PAY`, default 0.35) of the silver and
-  experience; the drop every time, as in any match (the owner, 2026-12-03:
-  the bots branch rolled it at the pay share since 2026-10-23, main only
-  from \#343's merge that day), but none for a score of 0
-  (`rewards.rs` `gives_drop`); no quest, no daily bonus; and as
+- [Base pay and equipment drops](equipment-levels.md) match PvP for qualifying finishes.
+  Bot matches count for no quests or daily bonus. As with
   every match against bots (a room's with bots too, `rooms.md`) it moves
   no rating and no balance rating. Its one player has no farm caps
   (`reward_caps.rs` `Farming`); a match against bots with a second human

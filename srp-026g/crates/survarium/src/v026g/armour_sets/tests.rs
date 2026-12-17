@@ -154,49 +154,6 @@ fn a_mask_the_set_lists_is_a_piece() {
     assert_eq!(sets.whole(with_mask).map(ArmourSet::key), Some("ozk_18kb"));
 }
 
-/// A premium copy of a piece counts as the piece: the Survivor's vest and pants with their
-/// premium copies (`scav_torso_4_premium`, `scav_legs_4_premium`: items.tsv's `like`).
-#[test]
-fn a_copy_of_a_piece_counts_as_the_piece() {
-    let survivor = "key\tvalue\n\
-        survivor/name\tst_scav_torso_4_name\n\
-        survivor/pieces[0]\tscav_torso_4\n\
-        survivor/pieces[1]\tscav_legs_4\n";
-    let sets = resolved(survivor).unwrap();
-    let dictionary = Dictionary::shared();
-    assert_eq!(
-        dictionary.item_named("scav_torso_4_premium").unwrap().like,
-        Some(dict("scav_torso_4"))
-    );
-    for kit in [
-        ["scav_torso_4", "scav_legs_4"],
-        ["scav_torso_4_premium", "scav_legs_4"],
-        ["scav_torso_4_premium", "scav_legs_4_premium"],
-    ] {
-        assert_eq!(
-            sets.whole(worn(&kit)).map(ArmourSet::key),
-            Some("survivor"),
-            "{kit:?}"
-        );
-    }
-    let (set, piece) = sets.piece(dict("scav_torso_4_premium")).unwrap();
-    assert_eq!(
-        (set.key(), piece),
-        (
-            "survivor",
-            Piece {
-                dict_id: dict("scav_torso_4"),
-                slot: 2
-            }
-        )
-    );
-    // The copy and its plain piece are one piece: the two together are not the pants too.
-    assert!(
-        sets.whole(worn(&["scav_torso_4", "scav_torso_4_premium"]))
-            .is_none()
-    );
-}
-
 /// An exoskeleton's set is four pieces: its suit is one, worn in the vest's slot, and leaves the
 /// backpack's and the pants' slots empty. The four worn are the whole set (the ids are the live
 /// data's Duty pieces: the test data has no exoskeleton; `on_the_live_data` holds the table to it).
@@ -309,7 +266,7 @@ fn a_table_that_is_no_set_is_refused() {
             "ren_mask_5",
             "`ren_mask_5` dresses slot 1, as `ren_helmet_6` does",
         ),
-        ("ren_boots_6", "scav_torso_4_premium", "is a copy or a form"),
+        ("ren_boots_6", "scav_torso_4_premium", "no item `scav_torso_4_premium`"),
         ("\t1113", "\t999999", "no modification 999999"),
         ("\t1113", "\t1124", "modification 1124 twice"),
         // A pocket, an ammo bag, armour and an item's weight: no bonus.
@@ -362,7 +319,7 @@ fn a_table_that_is_no_set_is_refused() {
 #[test]
 fn a_table_of_other_keys_is_refused_naming_them() {
     let parse = |table: &str| SetsTable::parse(&key_value_config(table)).map(|table| table.sets);
-    assert_eq!(parse(TEST_SETS).map(|sets| sets.len()), Ok(3));
+    assert_eq!(parse(TEST_SETS).map(|sets| sets.len()), Ok(11));
     let without = |row: &str| -> String {
         TEST_SETS
             .lines()
@@ -478,8 +435,18 @@ fn the_lobbys_tables_are_the_sets() {
     assert_eq!(
         sets,
         format!(
-            "set\tpieces\nzubr_um4\t{}\nkeeper\t{keeper}\nozk_18kb\t{ozk}\n",
-            ids(&ZUBR)
+            "set\tpieces\nzubr_um4\t{}\nkeeper\t{keeper}\nozk_18kb\t{ozk}\n\
+             survivor\t{}\nthug\t{}\nscout\t{}\nexplorer\t{}\n\
+             chemical\t{}\nmarodeur\t{}\nshturm\t{}\nstalker\t{}\n",
+            ids(&ZUBR),
+            ids(&["scav_torso_4", "scav_legs_4"]),
+            ids(&["bm_torso_2", "bm_legs_2"]),
+            ids(&["ren_torso_3", "ren_legs_3"]),
+            ids(&["edge_torso_3", "edge_legs_3"]),
+            ids(&["scav_torso_2", "scav_legs_2"]),
+            ids(&["bm_torso_5", "bm_legs_5"]),
+            ids(&["ren_torso_2", "ren_legs_2"]),
+            ids(&["edge_torso_2", "edge_legs_2"])
         )
     );
     let line = |set: &str, id: u32, index: usize| {
@@ -799,16 +766,20 @@ fn a_dealt_kit_carries_the_srp_lines_of_the_set_it_is_dealt_only() {
 /// nothing in a container outside a match). A pocket and an ammo bag stay refused.
 #[test]
 fn an_artefact_container_is_a_bonus_of_the_whole_set_only() {
-    let sets = resolved(&TEST_SETS.replace("zubr_um4/bonus[1]\t1113", "zubr_um4/bonus[1]\t1040")).unwrap();
+    let rows = with_srp_rows(&[(1490, "srp_artefact_power_modifier", 0.15)]);
+    let table = TEST_SETS.replace("zubr_um4/bonus[1]\t1113", "zubr_um4/bonus[1]\t1040\nzubr_um4/bonus[2]\t1490");
+    let sets = resolved_with(&table, &rows).unwrap();
     let mut whole = [0.0; MODIFIERS];
     sets.add_bonus(worn(&ZUBR), &mut whole);
     assert_eq!(whole[slot_modifier::ARTEFACT_SLOTS], 1.0);
+    assert_eq!(SetLines::parse(whole[SET_MODIFIER]).unwrap().get(SrpModifier::ArtefactPower), 0.15);
     for off in 0..ZUBR.len() {
         let mut kit = worn(&ZUBR);
         kit.remove(off);
         let mut broken = [0.0; MODIFIERS];
         sets.add_bonus(kit, &mut broken);
         assert_eq!(broken[slot_modifier::ARTEFACT_SLOTS], 0.0, "without {}", ZUBR[off]);
+        assert_eq!(broken[SET_MODIFIER], 0.0);
     }
     for refused in [1030, 1050] {
         let table = TEST_SETS.replace("zubr_um4/bonus[1]\t1113", &format!("zubr_um4/bonus[1]\t{refused}"));

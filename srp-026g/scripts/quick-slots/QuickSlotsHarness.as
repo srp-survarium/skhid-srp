@@ -94,7 +94,6 @@ package {
     profile.registerInventory(inventory);
     var shop:*=new (C("survarium.controls.GangShop"))();
     profile.paperDoll.ammoControl=new (C("survarium.ammo.AmmoShareControll"))();
-    profile.paperDoll.ammoControl.registerShop(shop);
     profile.paperDoll.ammoControl.registerInventory(inventory);
     doll=profile.paperDoll;
     Profile=domain.getDefinition("survarium.player.LocalPlayerProfile");

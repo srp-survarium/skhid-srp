@@ -62,7 +62,6 @@ package survarium.controls
       
       protected var _factionBonus:Array = [];
       
-      protected var _ammoItems:Array;
       
       protected var _new_objects:Array = [];
       
@@ -157,38 +156,16 @@ package survarium.controls
          _inventory = value;
       }
       
-      public function forEachAmmo(value:Function) : void
-      {
-         var items:uint = this._ammoItems.length;
-         trace("GS:forEachAmmo::",items);
-         for(var i:uint = 0; i < items; i++)
-         {
-            if((value(this._ammoItems[i])))
-            {
-               break;
-            }
-         }
-      }
-      
       public function setupShopItems(p:Array) : void
       {
 
 
          trace("setupShopItems::",p.length);
          var objects:Array = [];
-         if((this._ammoItems))
-         {
-            this._ammoItems.length = 0;
-         }
-         _ammoItems = new Array();
          var l:uint = p.length;
          for(var i:uint = 0; i < l; i++)
          {
             var item:ItemData = this.createItem(p[i].dictId);
-            if(item.isStack && item.superCategory == SuperCategory.AMMO)
-            {
-               this._ammoItems.push(item);
-            }
             var seller:int = p[i].faction_id != undefined ? (p[i].faction_id) : (p[i].seller);
             if(p[i].double_handed != undefined)
             {
@@ -196,13 +173,12 @@ package survarium.controls
             }
             item.sellerLevel = p[i].level;
             item.factionId = seller;
-            // A golden item's entry shows the bonuses it is bought with.
-            item.modifiers = ItemFactory.startingModifiers(item.dictId).concat(item.modifiersDefault);
+            item.modifiers = item.modifiersDefault;
             if(!this._items[seller])
             {
                this._items[seller] = [];
             }
-            var lvlTip:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.itemLevel.toString(),"gray") : "";
+            var lvlTip:String = item.superCategory != SuperCategory.UPGRADES ? Util.styledChar(LocalizationData.getName("equipment_level") + " - " + item.equipmentLevel.toString(),"gray") : "";
             var tipStr:String = item.name + "\n" + (item.category == ItemCategory.VOUCHERS ? "" : "") + ((item.rank) ? Util.styledChar(LocalizationData.getName("modified") + "\n","green") : "") + ((item.ammoText) ? LocalizationData.getName("ammo") + ":\n" + item.ammoText : "") + ((lvlTip) ? Util.styledChar(" \n","small") + lvlTip : "");
             item.tipText = tipStr;
             trace("setupShopItem::",p[i].dictId,item.name,"lockLabel::",this._names[seller][item.sellerLevel],"level::",seller,item.sellerLevel,"sc:",item.superCategory,"faction:",p[i].faction_id,p[i].seller,"mods::",item.modifiers,"cost::",p[i].cost,"cat",item.category);

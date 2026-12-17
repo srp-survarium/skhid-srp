@@ -158,6 +158,7 @@ st_ak12_premium_description	Russian assault rifle of the new Kalashnikov generat
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	A modern version of Kalashnikov submachine gun, ammo: 5,45x39. Was adopted and gained good reputation among the armed forces. Supports single and burst shooting.
 st_ak74m_name	AK-74M
+st_ak74n_545x39_30_round_backelite_mag_name	5.45x39 magazine, 30 rnd., bakelite
 st_ak74n_bundle_descr	<white>Contains the following items:\n- Improved "AK-74N".\n- 2000 rounds of 5.45x39 7N6M ammo.</white>\n
 st_ak74n_bundle_name	"AK-74N" bundle
 st_ak74n_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -166,14 +167,22 @@ st_ak74u_description	A shortened version of AK74 submachine gun, ammo: 5.45х39.
 st_ak74u_name	AKS-74U
 st_ak74u_premium_description	A shortened version of AK74 submachine gun, ammo: 5.45x39. Thanks to its size, it was used by marines, MIA and security organizations. Supports single and burst shooting.
 st_ak74u_premium_name	AKS-74U Corsair
+st_ak_545x39_backelite_30_round_mag_name	5.45x39 magazine, 30 rd., bakelite
+st_ak_545x39_plastic_30_round_mag_name	5.45x39 magazine, 30 rd., plastic
+st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Recoil -3%. Aim time +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 tactical grip
+st_ak_zenit_rk3_pistolgrip_name	Zenit RK-3 pistol grip
+st_akm_bakelite_pistolgrip_name	AKM pistol grip, bakelite
+st_akm_sb8_wood_pistolgrip_name	AKM pistol grip, plywood
 st_akmn_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes.
 st_akmn_name	AKM
 st_akmn_premium_2_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes.
 st_akmn_premium_2_name	AKM "Avenger"
 st_akmn_premium_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes.
 st_akmn_premium_name	AKM '65
+st_akms_fabdefence_adapter_buttstock_name	AKMS FAB-Defense bracket
+st_aks74u_zenit_b11_forend_name	Zenit B-11 forend
 st_all_factions	All traders
 st_all_quests	Show all quests
 st_already_as_reserve_in_team	The player is already in reserve
@@ -272,6 +281,7 @@ st_antitoxin_name	Antitoxin
 st_apply_changes_msg	Would you like to apply the settings?
 st_aps_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_aps_name	APS
+st_armacon_charging_handle_name	Armacon AKM charging handle
 st_army_026_mask_desc	A balaclava with one wide eye slit, from the cancelled S.T.A.L.K.E.R. 2.
 st_army_026_mask_name	Army balaclava
 st_artcontainer_time_corr_perc_name	Collection time
@@ -2595,6 +2605,7 @@ st_empty_ammo_message	Insufficient ammo!
 st_empty_clan_string	Enter clan name
 st_empty_name_string	Enter name
 st_enable_seeding_in_lobby_option	Enable seeding
+st_enfieldl85a2_tactical_forend_name	L85A2 tactical forend
 st_eng_active_time_desc	The operating time for the activated devices increases.
 st_eng_active_time_name	Duration
 st_eng_electronic_desc	Trains you to handle the most up-to-date electronic devices and prototypes.
@@ -2644,6 +2655,7 @@ st_exp_reward_match	Experience gained
 st_exp_reward_premium	Premium bonus
 st_experience	Experience
 st_experience_modifier	Experience received
+st_fabdefence_ak47quadrail_forend_name	AK-47 FAB-Defense tactical forend
 st_fabdefence_miki_foregrip_desc	Recoil -3%. Aim time +1%.
 st_fabdefence_miki_foregrip_name	FAB-Defense MIKI foregrip
 st_fabdefence_ptk_foregrip_desc	Recoil -3.5%. Aim time +1.2%.
@@ -2766,6 +2778,7 @@ st_gandp_ris_foregrip_name	G&P RIS foregrip
 st_general_volume_option	Master
 st_generic_money_name	Rubles
 st_geometry_quality_option	Geometry quality
+st_glock17_9x19_33_round_mag_name	9x19 magazine, 33 rnd.
 st_glock_17_description	Austrian polymer-framed pistol, ammo: 9x19. This one is converted to fully automatic fire.
 st_glock_17_name	Glock 17
 st_go_to_knowledge_base_message	The knowledge base will open in new browser window.
@@ -2791,6 +2804,8 @@ st_hk_mp7_silencer_description	German personal defence weapon, ammo: 4.6x30, her
 st_hk_mp7_silencer_name	H&K MP7A1
 st_hk_mp7_silencer_special_description	German personal defence weapon, ammo: 4.6x30, here in the MP7A1 version with a sound suppressor. Developed by Heckler & Koch together with its own armour-piercing cartridge and used by the Bundeswehr and police special units. Supports single and automatic fire.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
+st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 magazine, 30 rd.
+st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 magazine, 40 rd.
 st_hold_artifact_action	Hold artifact
 st_hour_short	h.
 st_hud_tutorial_frame_0_text_1	Camera controls
@@ -2924,8 +2939,11 @@ st_knw_protecting_desc	When in anomaly you gain extra protection from fire arms 
 st_knw_protecting_name	Anomaly shield
 st_knw_synergy_desc	The power of artifacts grows in proportion to their amount.
 st_knw_synergy_name	Synergy
+st_krebs_vepr_forend_name	Krebs tactical forend
 st_kriss_vector_description	American submachine gun, ammo: .45 ACP. Introduced by KRISS in the 2000s; its recoil system moves the bolt downwards, which keeps the muzzle from climbing. This one carries a Walther Competition II collimator sight. Supports single, burst and automatic fire.
 st_kriss_vector_name	KRISS Vector
+st_ks_23_frame_buttstock_name	KS-23M frame stock
+st_ks_23_original_buttstock_name	KS-23M stock
 st_l85a2_description	British bullpup assault rifle, ammo: 5.56x45. The standard rifle of the British Army.
 st_l85a2_name	L85A2
 st_label_invites	Invites
@@ -2937,6 +2955,7 @@ st_label_support	System messages
 st_label_teamA	Allies
 st_label_teamB	Opponents
 st_label_time_average	Waiting time:
+st_lct_pk151_forend_name	PK-151 forend
 st_leave_button	Leave
 st_leave_clan_message	Are you sure you want to leave the clan?
 st_leave_clan_money_message	Are you sure you want to leave the clan? The silver deposited on the registration account will be lost.
@@ -2986,10 +3005,14 @@ st_login_menu_status_user_not_confirmed	Your account is not verified. Use link t
 st_login_str	E-mail
 st_lost_modifier	Lost modifier
 st_loyalty_bonus_rep	Loyalty bonus
+st_m4_556x45_30_round_mag_name	5.56x45 M4A1 magazine, 30 rd., metal
 st_m4a1_description	American carbine, ammo: 5.56x45. A shortened, lighter development of the M16 rifle, adopted by the US armed forces in the 1990s; the M4A1 version fires fully automatic and is used by special forces. Supports single and automatic fire.
 st_m4a1_name	M4A1
+st_m4a1_tactical_forend_name	M4A1 tactical forend
 st_magnum_description	A revolver of .357 Magnum caliber. It was introduced in 1955. Some believe it is one of the best in its class. Stands out with its smooth release and high precision.
 st_magnum_name	Colt Python
+st_magpul_556x45_20_round_mag_name	5.56x45 Magpul magazine, 20 rd.
+st_magpul_556x45_40_round_mag_name	5.56x45 Magpul magazine, 40 rd.
 st_magpul_afg1_foregrip_desc	Recoil -3.5%. Aim time +1.2%.
 st_magpul_afg1_foregrip_name	AFG-1 foregrip
 st_maintenance	Servers technical maintenance is in progress. The application will close.
@@ -3019,6 +3042,8 @@ st_match_settings_checkbox_training_match	Training match
 st_match_settings_checkbox_training_match_hint	Training room mode
 st_match_settings_clan_match	Clan match
 st_match_time_is_up	Match time is over!
+st_mauser_m712_20round_mag_name	7.63x25 magazine, 20 rnd.
+st_mauser_m712_buttstock_name	Mauser M.712 stock-holster
 st_mauser_m712_foregrip_desc	Recoil -3.5%. Aim time +1.2%.
 st_mauser_m712_foregrip_name	Mauser M.712 grip
 st_max_carried_weight_description	Portable weight:
@@ -3091,6 +3116,8 @@ st_modified	Modified
 st_modifier_reroll_description	You can change only one modifier on an item but an unlimited number of times. When you change the modifier you will be prompted to choose one of three random modifiers.
 st_modifier_reroll_timer_description	Only one attempt in 6 hours is available when paying with silver.
 st_module_is_installed_on	The module is installed on
+st_molot_12x76_4_round_mag_name	magazine 12x76, 5 rd.
+st_molot_12x76_8_round_mag_name	magazine 12x76, 8 rd.
 st_money	Money
 st_money_modifier	Silver received
 st_money_reward_match	Match reward
@@ -3120,6 +3147,7 @@ st_mp443_description	Russian army pistol, ammo: 9x19. Adopted in 2003 to replace
 st_mp443_name	MP-443 Grach
 st_mp5a1_description	German submachine gun, ammo: 9x19. The classic of police and special forces, with a roller-delayed bolt.
 st_mp5a1_name	H&K MP5
+st_mp5a1_tactical_forend_name	H&K MP5 tactical forend
 st_msbs_carbine_description	Polish modular carbine, ammo: 5.56x45. Developed in the 2010s by the Military University of Technology in Warsaw and the Fabryka Broni in Radom; adopted by the Polish army as the Grot. This one carries an EOTech 552 holographic sight. Supports single, burst and automatic fire.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Sight sway
@@ -3315,6 +3343,7 @@ st_options_video	Graphics
 st_options_voice	Voice:
 st_options_volume	Volume:
 st_other	Other
+st_ots144a_tactical_handguard_name	OTs-14 tactical forend
 st_ots14_description	Russian bullpup assault rifle, ammo: 9x39. Built by TsKIB SOO in the 1990s on the AKS-74U for special units. Single and automatic fire.
 st_ots14_name	OTs-14 "Groza"
 st_oust_commander	Change commander
@@ -3322,6 +3351,7 @@ st_overweight_penalty_description	The influence of weight on movement speed:
 st_overweight_penalty_name	Packrat
 st_oxygen_tank_description	Oxygen tank, hand-made by artisans in the Scavengers' camp. The breathing gas is stored in the compressed, non-liquified form.
 st_oxygen_tank_name	Oxygen tank
+st_p90_acm_forend_name	ACM FN P90 tactical forend
 st_pain_healt_correction_perc_name	Pain threshold
 st_paperdoll_btn_ammo	Ammo
 st_paperdoll_btn_fix	Fix
@@ -3384,6 +3414,7 @@ st_points_earned	Your level
 st_post_process_options	Postprocessing quality
 st_pp2000_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_pp2000_name	PP-2000
+st_ppsh_762x25_71_round_mag_name	PPSH 7.62x25 drum magazine, 71 rd.
 st_ppsh_description	Shpagin submachine gun, the legendary weapon of victory. In certain countries it was used up to late 1980s. Equipped with a box magazine.
 st_ppsh_name	PPSH-41
 st_premium	Premium
@@ -3478,6 +3509,8 @@ st_rdgm_descr	Hand smoke grenade. Lays a thick screen that hides movement.
 st_rdgm_name	Smoke grenade RDG-M
 st_reach_level	reached <green>Level</green>
 st_ready	Ready
+st_redheat_ak_forend_name	AK Redheat tactical forend
+st_redheat_aks74u_custom_forend_name	AKS-74U RedHeat tactical forend
 st_refill_ammo_btn	Apply
 st_refill_ammo_label	Ammo
 st_regen_booster_description	Old army rations. Successfully used by the armies of the CIS countries in the pre-crisis period. Increases metabolism while still being quite tasty.
@@ -3663,6 +3696,8 @@ st_right_strafe_action	Strafe right
 st_round_restart_in	Round restarts in
 st_rpd_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_rpd_name	RPD
+st_rpk_74m_545x39_45_round_mag_name	5.45x39 magazine, 45 rd., plastic
+st_rpk_762x39_40_round_bakelite_mag_name	7.62x39 RPK magazine, 40 rd., bakelite
 st_rpk_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_rpk_name	RPK-74M
 st_saiga_12_description	Russian self-loading shotgun, 12 gauge. Built by Izhmash on the Kalashnikov system in the 1990s for hunting and security services; the K version has a short barrel and a folding stock. Equipped with a box magazine. Single shots only.
@@ -3822,6 +3857,8 @@ st_shop_scope_pso_1_old_description	Scope with x4 magnification
 st_shop_scope_pso_1_old_name	PSO-1 O optical sight, x4
 st_shop_scope_pu_3_5x_description	Scope with x3.5 magnification
 st_shop_scope_pu_3_5x_name	PU optical sight, x3.5
+st_shop_scope_stk2_ak74_description	Scope with x6 magnification
+st_shop_scope_stk2_ak74_name	Leupold V2 x6
 st_shop_showcase	Main
 st_short_clan_string	The name is too short
 st_show_ammo	Show ammo 
@@ -3843,6 +3880,7 @@ st_sks_premium_2_description	Semi-automatic Simonov carbine, chambered for 7.62x
 st_sks_premium_2_name	SKS "Arrow Head"
 st_sks_premium_description	Semi-automatic Simonov carbine, chambered for 7.62x39 ammunition. Was adopted by Soviet army in 1949, but later superseded by automatic rifles. Equipped with a non-removable magazine.
 st_sks_premium_name	SKS-MF
+st_sks_tactical_forend_name	SKS tactical forend
 st_slide1_button_accept_label	Next
 st_slide1_text	Hello, Survivor. You were lucky to survive the end of the world. After weeks of wandering, you finally managed to get to places that have not yet been absorbed by the Forest.
 st_slide1_text_enter_name	What name will you choose in the new world?
@@ -3901,9 +3939,15 @@ st_sr3m_bundle_name	SR-3M "Vikhr" bundle
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	SR-3M "Vikhr"
 st_srp_aim_movement	Movement while aiming
+st_srp_ak74_legs	Bipod
+st_srp_ak74_legs_desc	AK-74 · Bipod
+st_srp_ak74_stock	Alternate stock
+st_srp_ak74_stock_desc	AK-74 · Alternate stock
 st_srp_ammo069_23mm_r_desc	A 23 mm round stuffed with smallshot, for the KS-23M. Provides high damage against non-armoured targets.
 st_srp_ammo069_23mm_r_name	23x75R, smallshot
 st_srp_ammo_buckshot	Buckshot
+st_srp_ammo_fnc_desc	Exclusive to the FN FNC. Raises the kit to equipment level 3.
+st_srp_ammo_fnc_name	5.56x45 FNC III
 st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Slug
@@ -3926,10 +3970,14 @@ st_srp_artefact_501_description	Time to collect an artifact:
 st_srp_artefact_501_name	Quick Hands
 st_srp_artefact_502_description	Isolation against anomalies:
 st_srp_artefact_502_name	Resistance
+st_srp_artefact_503_description	You hear an artifact being born up to 75 m away.
+st_srp_artefact_503_name	Sense of Nature
 st_srp_artefact_512_description	Duration of active artifact effects:
 st_srp_artefact_512_name	Knowledge of Artifacts
 st_srp_artefact_513_description	See passive artifacts as a glow on players' legs, your own included.
 st_srp_artefact_513_name	Artifact Sight
+st_srp_artefact_514_description	Artifacts waiting in anomalies flash for you every 12 s.
+st_srp_artefact_514_name	Gifts of Nature
 st_srp_artefact_521_description	Start the match with a random artifact in a container; one kind for everyone in the match.
 st_srp_artefact_521_name	Keeper of the Artifacts
 st_srp_artefact_522_description	One pocket becomes an artifact container.
@@ -3951,6 +3999,7 @@ st_srp_artefact_541_name	Resonance
 st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"
 st_srp_artefact_542_name	Cascade
 st_srp_artefact_points	 points
+st_srp_artefact_power	Artifact power
 st_srp_artefact_restore	Artifact power restored
 st_srp_artefact_wear	Artifact wear per activation
 st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
@@ -3979,6 +4028,7 @@ st_srp_bonus_tip_ammo_bags	Spare ammunition you can carry
 st_srp_bonus_tip_anomaly_damage	Damage anomalies do to you
 st_srp_bonus_tip_armor	Protection against bullets and blows
 st_srp_bonus_tip_artifact_container	Artifacts you can carry
+st_srp_bonus_tip_artifact_power	Multiplies remaining artifact power, even above 100%
 st_srp_bonus_tip_artifact_recharge	Wait before an artifact works again
 st_srp_bonus_tip_artifact_restore	Artifact power that comes back by itself
 st_srp_bonus_tip_artifact_wear	Artifact power each use takes
@@ -4295,6 +4345,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Description not available yet.
 st_srp_equipment069_snow_20_torso_7_name	Snow-20 Vest
 st_srp_face	Face
 st_srp_face_card	Face %1$s
+st_srp_faction_wars_description	Bring batteries to your team’s device. Each team gets one faction’s gear. Recognize teammates by their uniforms. There are no teammate markers.
 st_srp_form_edge_helmet_5_closed	Close visor
 st_srp_form_edge_helmet_5_closed_back	Open visor
 st_srp_form_rpd_bipod	Attach bipod
@@ -4315,9 +4366,15 @@ st_srp_hold_time_option	Key hold time, s
 st_srp_hud_add_friend	Add to friends
 st_srp_hud_artefact_hunt_carrying	You carry the artifact
 st_srp_hud_artefact_hunt_sudden_death	Sudden death
+st_srp_hud_black_market_faction	Black Market
 st_srp_hud_blackout_intro	Blackout: bring batteries to your team’s device. HUD and hitmarkers are hidden for immersion. Hold Tab for ammo, health, chat and kit selection when dead.
 st_srp_hud_blackout_start	Blackout\nBring batteries to your team’s device.\nHUD and hit markers are hidden. Hold Tab to check ammo and health.
+st_srp_hud_border_faction	The Fringe Settlers
 st_srp_hud_catch_artifact_start	FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!
+st_srp_hud_faction_wars_attack	Attack
+st_srp_hud_faction_wars_side	Your faction
+st_srp_hud_faction_wars_start	Faction Wars\nBring batteries to your team’s device.\nRecognize teammates by their uniforms. There are no teammate markers.
+st_srp_hud_faction_wars_support	Support
 st_srp_hud_freeze_draw	Draw
 st_srp_hud_freeze_frozen	Frozen (%1$s)
 st_srp_hud_freeze_help	Freeze every opponent to win a round. Stand next to a frozen teammate to thaw them.
@@ -4356,6 +4413,8 @@ st_srp_hud_perf_limit_vsync	Limit: vertical sync
 st_srp_hud_perf_memory	Video memory: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
+st_srp_hud_renaissance_faction	The Renaissance Army
+st_srp_hud_scavengers_faction	Scavengers
 st_srp_hud_unmute	Unmute chat
 st_srp_hud_unmuted	Chat unmuted
 st_srp_hud_voice_mute	Mute voice
@@ -4374,15 +4433,15 @@ st_srp_inv_pocket_units_whole	All
 st_srp_inv_stamina_damage	Stamina damage
 st_srp_inv_throw_speed	Throw speed
 st_srp_inventory_search	Search
-st_srp_inventory_search_examples	+pocket, +slot, +ammo, +10
+st_srp_inventory_search_examples	+pocket, +slot, +ammo, +2
 st_srp_inventory_search_tip_bonus	items with both the ammo and pocket bonus
 st_srp_inventory_search_tip_bonus_example	+ammo +pocket
 st_srp_inventory_search_tip_faction	items sold by the Army or the Black Market
 st_srp_inventory_search_tip_faction_example	+army +black
 st_srp_inventory_search_tip_kind	helmets or boots
 st_srp_inventory_search_tip_kind_example	+helmet +boots
-st_srp_inventory_search_tip_level	items of level 10 or 11
-st_srp_inventory_search_tip_level_example	+10 +11
+st_srp_inventory_search_tip_level	items of level 2 or 3
+st_srp_inventory_search_tip_level_example	+2 +3
 st_srp_inventory_sell_duplicates	Sell duplicates
 st_srp_inventory_sell_duplicates_ask	Items to sell: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Never sells items with camouflage, a decal or attachments on them.
@@ -4427,6 +4486,8 @@ st_srp_lobby_title	Lobby
 st_srp_login_account_hint	Account created on first sign-in
 st_srp_login_ban_ends	Ends at %1$s (in %2$s).
 st_srp_login_ban_forever	The ban is permanent.
+st_srp_long_barrel	Full-length barrel
+st_srp_long_barrel_desc	AK-74 · Full-length barrel
 st_srp_map_names_option	Names on map
 st_srp_matches_another_joining	Another player is joining
 st_srp_matches_balanced	Match is already balanced
@@ -4505,6 +4566,8 @@ st_srp_mode_catch_the_battery	FFA: Catch the Artifact
 st_srp_mode_chargers	Protective device: chargers
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
+st_srp_mode_faction_wars	Protective device: Faction Wars
+st_srp_mode_faction_wars_short	Faction Wars
 st_srp_mode_free_for_all	Free for all
 st_srp_mode_freeze_tag	Freeze Tag
 st_srp_mode_pistols	FFA: Pistols
@@ -4522,11 +4585,68 @@ st_srp_mouse_lock_option	Lock vertical sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity
 st_srp_muzzle_slot	Muzzle device
 st_srp_no_muzzle_flash	No muzzle flash
+st_srp_not_with	Not with the %1$s fitted
+st_srp_occlusion	Occlusion culling
+st_srp_occlusion_accurate	Accurate
+st_srp_occlusion_fast	Fast
+st_srp_occlusion_hint	Skips drawing what walls hide.\n+ Fast: a little higher frame rate while you move\n- Fast: what is behind a corner can appear a few frames late
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Only bot matches and private rooms can be played.
 st_srp_optics	Optics
 st_srp_options_hud	HUD:
+st_srp_paired_hint	The first reload swaps magazines quickly. Replacing the pair takes longer.
+st_srp_paired_mag	Paired magazine
+st_srp_paired_mag_desc	AK-74 · The first reload swaps magazines quickly. Replacing the pair takes longer.
+st_srp_paired_new_empty	New pair · empty
+st_srp_paired_new_tactical	New pair · tactical
+st_srp_paired_swap_empty	Swap · empty
+st_srp_paired_swap_tactical	Swap · tactical
+st_srp_part_ak74n_545x39_30_round_backelite_mag_desc	Magazine, 30 rounds
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Magazine, 30 rounds
+st_srp_part_ak_545x39_plastic_30_round_mag_desc	Magazine, 30 rounds
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Forend
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Pistol grip
+st_srp_part_akm_bakelite_pistolgrip_desc	Pistol grip
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Pistol grip
+st_srp_part_akms_fabdefence_adapter_buttstock_desc	Stock
+st_srp_part_aks74u_zenit_b11_forend_desc	Forend
+st_srp_part_armacon_charging_handle_desc	Charging handle
+st_srp_part_enfieldl85a2_tactical_forend_desc	Forend
+st_srp_part_fabdefence_ak47quadrail_forend_desc	Forend
+st_srp_part_forend	Forend
+st_srp_part_glock17_9x19_33_round_mag_desc	Magazine, 33 rounds
+st_srp_part_handle	Charging handle
+st_srp_part_hkmp7_30_round_mag_desc	Magazine, 30 rounds
+st_srp_part_hkmp7_40_round_mag_desc	Magazine, 40 rounds
+st_srp_part_krebs_vepr_forend_desc	Forend
+st_srp_part_ks_23_frame_buttstock_desc	Stock
+st_srp_part_ks_23_original_buttstock_desc	Stock
+st_srp_part_lct_pk151_forend_desc	Forend
+st_srp_part_m4_556x45_30_round_mag_desc	Magazine, 30 rounds
+st_srp_part_m4a1_tactical_forend_desc	Forend
+st_srp_part_magazine	Magazine
+st_srp_part_magpul_556x45_20_round_mag_desc	Magazine, 20 rounds
+st_srp_part_magpul_556x45_40_round_mag_desc	Magazine, 40 rounds
+st_srp_part_mauser_m712_20round_mag_desc	Magazine, 20 rounds
+st_srp_part_mauser_m712_buttstock_desc	Stock
+st_srp_part_molot_12x76_4_round_mag_desc	Magazine, 4 rounds
+st_srp_part_molot_12x76_8_round_mag_desc	Magazine, 8 rounds
+st_srp_part_mp5a1_tactical_forend_desc	Forend
+st_srp_part_ots144a_tactical_handguard_desc	Forend
+st_srp_part_p90_acm_forend_desc	Forend
+st_srp_part_pistol_grip	Pistol grip
+st_srp_part_ppsh_762x25_71_round_mag_desc	Magazine, 71 rounds
+st_srp_part_redheat_ak_forend_desc	Forend
+st_srp_part_redheat_aks74u_custom_forend_desc	Forend
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Magazine, 45 rounds
+st_srp_part_rpk_762x39_40_round_bakelite_mag_desc	Magazine, 40 rounds
+st_srp_part_sks_tactical_forend_desc	Forend
+st_srp_part_stock	Stock
+st_srp_part_valmet_rk62_long_tactical_forend_desc	Forend
+st_srp_part_winchester_1894_shell_holder_desc	Stock
+st_srp_part_winchester_1894_speedcharger_desc	Charging handle
 st_srp_particles_quality_hint	Controls how lights affect smoke and sparks.\n+ Higher settings let more lights illuminate smoke.\n- Dense effects take more work to draw.
+st_srp_parts_locked	Not while waiting for a match or in one
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Shows the frame rate and what limits it during a match.\n+ Tells you which setting to lower\n- Takes a little room on the screen
 st_srp_perf_readout_option	Performance readout
@@ -4610,6 +4730,41 @@ st_srp_replay_title	Watch replay
 st_srp_replay_waiting	Waiting: %1$s s.
 st_srp_reroll_description	You can change any modifier of an item, any number of times. You then choose one of three random modifiers.
 st_srp_resolution_hint	How many pixels the game draws.\n+ Higher: a sharper picture\n- Higher: lower frame rate
+st_srp_reticle_brighter_action	Brighten reticle
+st_srp_reticle_brightness	Brightness
+st_srp_reticle_colour	Color
+st_srp_reticle_colour_action	Reticle color
+st_srp_reticle_colour_blue	Blue
+st_srp_reticle_colour_cyan	Cyan
+st_srp_reticle_colour_green	Green
+st_srp_reticle_colour_magenta	Magenta
+st_srp_reticle_colour_orange	Orange
+st_srp_reticle_colour_red	Red
+st_srp_reticle_colour_white	White
+st_srp_reticle_colour_yellow	Yellow
+st_srp_reticle_dimmer_action	Dim reticle
+st_srp_reticle_key_brightness	- {RETICLE_DIMMER}    + {RETICLE_BRIGHTER}
+st_srp_reticle_key_colour	{RETICLE_COLOUR}
+st_srp_reticle_key_pattern	{RETICLE_NEXT} / {RETICLE_PREVIOUS}
+st_srp_reticle_key_size	{RETICLE_SIZE}
+st_srp_reticle_next_action	Next reticle
+st_srp_reticle_pattern	Type
+st_srp_reticle_pattern_cobra_cross	Cobra cross
+st_srp_reticle_pattern_cobra_tick	Chevron
+st_srp_reticle_pattern_cobra_tick_dot	Chevron and dot
+st_srp_reticle_pattern_dot	Dot
+st_srp_reticle_pattern_dppro_triangle	Triangle
+st_srp_reticle_pattern_eotech_ring	Ring
+st_srp_reticle_pattern_eotech_xr308	XR308
+st_srp_reticle_pattern_ncstar_bullseye	Bullseye
+st_srp_reticle_pattern_ncstar_cross	Cross
+st_srp_reticle_pattern_ncstar_starburst	Starburst
+st_srp_reticle_preview_hint	Drag to rotate   ·   Scroll to zoom
+st_srp_reticle_previous_action	Previous reticle
+st_srp_reticle_size	Size
+st_srp_reticle_size_action	Reticle size
+st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})
+st_srp_reticle_title	Change reticle:
 st_srp_rooms_all	All
 st_srp_rooms_all_rooms	All rooms
 st_srp_rooms_any	Any
@@ -4712,6 +4867,8 @@ st_srp_rooms_voting	Map vote
 st_srp_rooms_waiting	Waiting for players
 st_srp_rooms_waiting_owner	Waiting for the creator to start.
 st_srp_rooms_waiting_short	Waiting
+st_srp_rpd_legs	Bipod
+st_srp_rpd_legs_desc	RPD · Bipod
 st_srp_scope_next_action	Switch sight
 st_srp_scope_screen_hint	Drag a scope, a muzzle device or a grip from your inventory into its slot
 st_srp_scope_slot	Optics
@@ -4779,6 +4936,7 @@ st_srp_speed_label	Speed
 st_srp_speed_title	Movement speed: %1$s
 st_srp_stamina_hit_loss	Stamina loss from hits
 st_srp_static_minimap_option	Static minimap
+st_srp_stays_with	Stays on with the %1$s fitted
 st_srp_tank_autostart_option	Start oxygen tank on respawn
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Battery pick-up and ammo crate resupply speed:
@@ -4793,9 +4951,9 @@ st_srp_technical_411_description	Trap disarming speed:
 st_srp_technical_411_name	Sapper
 st_srp_technical_412_description	Hear the pin when an enemy nearby starts to throw a grenade.
 st_srp_technical_412_name	Sharp Ears
-st_srp_technical_413_description	With an oxygen tank in the kit:
+st_srp_technical_413_description	With an oxygen tank (max +1 for tanks at level 1)
 st_srp_technical_413_name	Tank Pocket
-st_srp_technical_414_description	With an oxygen tank in the kit:
+st_srp_technical_414_description	With an oxygen tank (max +1 for tanks at level 1)
 st_srp_technical_414_name	Tank Depth
 st_srp_technical_422_description	Pick up a live grenade near you with the use key and throw it back. Its fuse keeps running.
 st_srp_technical_422_name	Return to Sender
@@ -4907,6 +5065,8 @@ st_srp_weapon_view_red_dot	Red dot
 st_srp_weapon_view_scope	Scope
 st_srp_weapon_with_kit	With kit
 st_srp_weapon_with_kit_skills	With kit and skills
+st_srp_weaponstk2_ak74_tactical_desc	Full-length barrel / Paired magazine. The first reload swaps magazines quickly. Replacing the pair takes longer.
+st_srp_weaponstk2_ak74_tactical_name	AK-74
 st_srp_wear_set	Equip whole set
 st_srp_weather_before_rain	before rain
 st_srp_weather_day	day
@@ -5092,6 +5252,7 @@ st_val_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_val_name	AS "Val"
 st_valmet_description	Finnish assault rifle, ammo: 7.62x39. Built on the Kalashnikov design by Valmet and Sako and adopted by the Finnish Defence Forces in 1962, which gave it its name. Known for its accuracy and reliability in arctic conditions. Supports single and automatic fire.
 st_valmet_name	Valmet Rk.62
+st_valmet_rk62_long_tactical_forend_name	Valmet Rk.62 tactical forend
 st_vepr_12_description	Russian self-loading shotgun, 12 gauge. Made by the Molot plant in Vyatskiye Polyany on the reinforced RPK machine gun receiver; introduced in the 2000s for sport shooting, hunting and security services. Equipped with a box magazine. Single shots only.
 st_vepr_12_name	Vepr-12
 st_vepr_12_premium_description	Russian self-loading shotgun, 12 gauge. Made by the Molot plant in Vyatskiye Polyany on the reinforced RPK machine gun receiver; introduced in the 2000s for sport shooting, hunting and security services. Equipped with a box magazine. Single shots only.
@@ -5144,6 +5305,8 @@ st_weight_booster_description	Protein containing essential nutrients for muscle 
 st_weight_booster_name	Anomalous Force Protein
 st_winchester1894_description	Developed by an American engineer in 1894, this rifle was manufactured by up to 2006 which made it one of the most well-known and popular hunting rifles. Lever-action with a tube magazine.
 st_winchester1894_name	Winchester Model 1894
+st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
+st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
 st_wrong_skill_points_count	Wrong number of skill points
 st_wrong_symbol_clan_string	The string contains non-printable character
 st_you_have_no_voucher_for_premium	You don't have a Premium activation voucher

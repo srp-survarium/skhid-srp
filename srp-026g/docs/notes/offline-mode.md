@@ -1,6 +1,6 @@
 # Offline mode: playing against bots without the server
 
-Status: merged 2026-12-13, not yet played or released.
+Offline startup was tested through the lobby under Wine on 2026-12-16. The fix is unreleased.
 
 The owner's design, 2026-12-13:
 
@@ -32,7 +32,7 @@ The owner's design, 2026-12-13:
  launcher_skhid.exe --OFFLINE--> updater_skhid.exe offline
                                    |  1. srp_offline.exe sync   (when the real server answers)
                                    |  2. srp_offline.exe serve  (127.0.0.1, until the game exits)
-                                   |  3. survarium_skhid.exe -server=127.0.0.1:47234 -skhid_offline
+                                   |  3. survarium_skhid.exe -server=127.0.0.1:47234
                                    v
  game --sign-in (offline key)--> srp_offline: local account copy, bot matches, reward journal
  srp_offline --sync (sealed, real key)--> real login server: checks, applies, answers with the account
@@ -176,23 +176,11 @@ GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), o
 
 ### 3. The game
 
-- `-skhid_offline` on the game's command line: patch 139 signs in with `sign_in_cipher::OFFLINE`
-  in the place of `SKHID`.
-- The lobby shows, at all times, that the game is offline: a strong OFFLINE badge in the top bar and
-  a line saying that only bot matches and private rooms can be played (the owner, 2026-12-13: not
-  the rewards' sync). Every language the launcher has.
-
-Built (exe patch 389, `client-patches/rust/patches/src/offline.rs`; not played):
-
-- **The flag.** The engine keeps the command line after the program's name in a buffer_string of its
-  own (`fields_026g.tsv` `vostok::core::image command_line`, 0xA7DDD0, written once at the start by
-  0xDE300 from `GetCommandLineA`, never written after). At the game's start (`configs.start`, before
-  the login screen) patch 389 parses it once into `Server::{Skhid, Offline}`, parting its keys as
-  the engine parts them (0xDF020): offline with the key `-skhid_offline` (or `--skhid_offline`)
-  without a value; inside a quoted value, with a value, or in capitals it is not. The engine skips
-  a key it has not registered (0xDEE6A), so the game starts with it as without. It hands patch 139
-  the key there (`sign_in_cipher::seal_to`), which every sign-in seals to. An offline game logs `offline mode (-skhid_offline): signs in to the
-  offline server` in `srp_patches.log`.
+- **Sign-in.** The game rejects the unregistered `-skhid_offline` switch before login.
+  The updater now sets `SKHID_OFFLINE=1` in the game's environment. At `configs.start`,
+  patch 389 reads it and the engine's command line once. Only that marker and a single
+  `-server=127.0.0.1:47234` select the offline lobby and `sign_in_cipher::OFFLINE` for
+  patch 139. Other launches keep `SKHID`.
 - **The lobby.** At the lobby camera's tick (`lobby_camera.view`, after patch 81's) an offline game
   calls the lobby movie's `root.srp_offline()`, once a movie (its id kept; the movie lives the
   game's life). The movie
@@ -203,25 +191,21 @@ Built (exe patch 389, `client-patches/rust/patches/src/offline.rs`; not played):
   and the line `st_srp_offline_note` ("Only bot matches and private rooms can be played."), in the
   twelve dictionaries. The top bar is made in the movie's constructor, before the exe can tell it.
   Nothing changes online.
-- **Checked.** `cargo test offline` (the parse) in `client-patches/rust`;
-  `check_sign_in_cipher_026g.py` (Unicorn: a fresh game with `-skhid_offline` in the engine's buffer
-  seals its sign-in to the offline key, one without, with a value or inside a quoted value to
-  Skhid's, and the log line); the movie built; `scripts/offline-lobby/shots.sh` renders the top bar
-  in Ruffle (online, offline, offline with the match search, with the server's notices, Russian and
-  Portuguese). Not run: the game.
+- **Checked.** Rust parser tests and `check_sign_in_cipher_026g.py` cover the marker,
+  endpoint and choice of key. An isolated Wine run reached the local lobby and exited cleanly.
 
 ### 4. The launcher and the updater
 
 - The OFFLINE button: a control of the patched launcher, left of PLAY, smaller than or the same as
   PLAY, in PLAY's style. Always enabled, also while the updater shows an error or "Server
-  maintenance". A click starts `updater_skhid.exe offline` and closes the launcher, as PLAY does.
-- Launcher patches 19 (the button: Facebook's old control with PLAY's pictures cut to 136 px) and
-  20 (the bar of the updater's downloads after PLAY is on).
+  maintenance". A click stops the update watch and hands a fresh pipe to
+  `updater_skhid.exe offline`. Launcher patch 23 shows sync or server startup and elapsed
+  time on the download line. Closing the launcher cancels startup.
 - `updater_skhid.exe offline`: never downloads, never takes the install lock, and refuses the folders
   PLAY refuses (`patches::ready`), with PLAY's box, or one without `srp_offline.exe`. Runs
   `srp_offline.exe sync` when the real address is known, then `serve` with its stdin and stdout as
-  pipes, waits (a box with the time spent and Cancel) for the line `ready` on its stdout, starts the
-  game with PLAY's arguments and `-server=127.0.0.1:47234 -skhid_offline`, waits for it to exit,
+  pipes, waits for `ready` on stdout, then starts the game as in section 3.
+  The launcher closes once the game starts. The updater waits for the game to exit,
   then closes the server's input and waits for it to exit. The sequence is one state machine,
   `updater_logic::offline`.
 - The bots' data: in the launcher's 10 s watch, while the server answers, the updater brings
@@ -246,3 +230,14 @@ DLLs (kernel32, ntdll, advapi32, ws2_32, bcrypt, bcryptprimitives, api-ms-win-co
 - `bcrypt.lib` is not among the pinned MSVC libraries, and that download can no longer be made
   again (Microsoft's manifest of today has no x86 SDK libraries for it): the script makes the import
   library of its one function with `llvm-dlltool`.
+- The environment is `servers/srp/offline-env.sh`, which `tools/checks/offline_keys.sh` builds with too.
+- The built files are named by keys of floats the exe derives itself (the placed triangles' bits,
+  `mapdata::World::map_grid_key`, `mapdata::sight_key`), so the exe must derive them to the bit as
+  the Linux build that made the files. A libm call does not: 32-bit MSVC has no `sinf`, LLVM rounds
+  the CRT's `sin(double)`, and glibc's `sinf` is up to 0.56 ulp off, so 79 of the live maps' 3,533
+  placement angles placed otherwise, every grid and sight key moved, and revisions 97 and 98 offered
+  "0 of 16 maps" offline (2026-12-17). The placements' sines and cosines are
+  `mapdata::math::sin_cos_portable`: glibc's algorithm in plain IEEE operations, the same bits on
+  every target and the Linux keys as before. The `offline-keys` check builds mapdata's `platform_keys`
+  example for both and wants the same keys (synthetic maps; `SRP_OFFLINE_KEYS_MAPS=<folder>` adds a
+  player's `.mapdata`).

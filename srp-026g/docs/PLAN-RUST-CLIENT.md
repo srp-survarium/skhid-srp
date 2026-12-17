@@ -14,12 +14,105 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Faction Wars](notes/faction-wars.md) uses the existing Blackout hooks for
+  matches and replays. The server supplies Attack and Support kits in ordinary
+  player and bot profiles. The Rust client reads the interface policy from
+  options tag 2. The native and movie harnesses passed. The local wiki
+  shows the same 19 draws as the server. A client was launched locally.
+  A completed playthrough and release remain unconfirmed.
+
+- The [AK-74 paired reload](notes/weapons-stk2.md) keeps the next turn per
+  slot alongside sight selection, then on the drop and pending pickup.
+  The hand track identifies a reload already in progress. The two clients
+  and server use the same record decoders. The model shows the active
+  magazine through the switch to a new owner. The spare moves across the
+  model, with the same local translation in the clip and drawn pose.
+  Both readers preserve which spare is empty. The native reserve stack
+  accounts for rounds left in the first magazine. A final partial pair
+  exchanges its two counts at the seat. The saved starting side lets the
+  end event skip a second exchange, including across world restoration.
+  All sixteen configurations use the same four attachment slots. The stock
+  is cosmetic. Equipment-level ammo selection stays with patch 397 on main.
+  See the [work log](RUST-CLIENT-WORK.md) for native and corpus results.
+
+- The full [Pilgrim set](notes/artefacts.md#pilgrim-set) uses the existing
+  packed bonus in kit modifier 37. The holder scales remaining power by
+  1.15 for effects and quick slots. Onyx now reduces damage and piercing by
+  65% at ordinary full power. Revision 100 shipped these changes. The quick
+  slot's one number (PR #4161, display only, unreleased) is the power its
+  effects have; a restoring copy's climbs from it to the next use's power,
+  reaching it as the use returns. Ship the exe; the HUD movie is unchanged.
+
+- Next Medkit selects the first ready type only on key down. Unicorn
+  checked the first type becoming busy before hold and release, then a
+  second press selecting the next type.
+
+- Page Down cycles to the previous pattern on the currently selected
+  sight. Page Up retains its existing action ID. The editor shows both
+  bindings and the match sends no new input bits.
+
+- [Reticles](notes/reticle-choice.md) use distinct model instances for
+  the lobby, warmup orbit and first person. Both local views resolve the
+  same fitted copies. Unicorn exercised two returns to the same lobby with
+  both scenes alive. Live orbit and disconnect testing and release remain open.
+
+- [Offline sign-in](notes/offline-mode.md) requires the game process marker
+  and the offline server endpoint. The game rejects unregistered switches.
+  Unicorn checked key selection and Wine reached the local lobby.
+
+- The lobby and server apply [Tank Pocket and Tank Depth](notes/technical-skills.md#tank-pocket-and-tank-depth-413-414)
+  using the worn tank's item level. The shared Rust calculation preserves learned
+  ranks across equipment changes. The kit and world formats are unchanged.
+
 - A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
   time to select the same voice on each client and in replays. Playback stays local to the
   drawn body. The notice and simulation are unchanged.
 
-- First-person reticles use the late foreground draw alone. The [work log](RUST-CLIENT-WORK.md)
-  records the native check and its limits. This is a rendering change only.
+- 2026-12-16, [automatic ammo in the lobby](notes/equipment-levels.md#changing-levels-with-ammo)
+  (patch 397). The equip action ranks compatible stacks by the active
+  kit's level after the move. Unicorn exercised both slots. Local only,
+  awaiting a visual check in the lobby.
+
+- 2026-12-16, [scope reticles](notes/reticle-choice.md) (#2760, patch 396).
+  The local follow-up restores the shared pixel constant after drawing a
+  custom pattern. Unicorn verified colour isolation. The red lobby glass
+  reported on revision 99 still needs visual confirmation.
+  A second local fix uses the inventory weapon to find the fitted scope
+  when a skin replaces the model. Unicorn covered two painted weapons
+  sharing one scope across slots and kits. In-game verification is pending.
+  The local build also requests the full reticle atlas on first use.
+  The DDS check confirmed the change in initial resolution. Check the
+  sharpness of the first pattern in a running match.
+  Rust owns the ordered lobby table, validation, in-match key handling and rendering.
+  The item editor uses the weapon workbench's camera, framing, wheel, drag and
+  rotation code. The slider previews brightness locally and saves on release.
+  Three rebindable actions cycle pattern, size and colour. Two more raise and
+  lower brightness by one within 0–10. The editor previews shop offers
+  by model and saves by confirmed inventory ID. The workbench uses the complete
+  model for rotation. The preview and the lobby character use the saved marks.
+  A copy's match edits survive respawns and kit switches until match exit.
+  The two first-person marks follow the visible models at the hip as well
+  as in the raised view. Only the selected sight accepts edits. Unicorn
+  covered lowering the view and changing the side mark before raising it.
+  The owner saw broken white lines in motion on the new atlas.
+  The late draw on the resolved buffer gave an empty sight. The restored
+  scene draw showed the mark again, with a trail and a square yellow dot.
+  Patch 386 now projects each drawn mark for `temporal-aa@19`. The dot has
+  a dedicated tile in `weapon-modules@59`. Both changes await in-game review.
+  The ordered lobby link shares live designs by roster place and acquisition.
+  A pickup inherits both marks from the last holder. Teammate marks use
+  separate world models. The host checks cover the relay and a second drop.
+  Multiplayer visuals still need an in-game check.
+  The active sight is separate. Patch 206 requests a normal switch once on a
+  same-kit respawn and forgets the preference on kit change or match exit.
+  Host and executable tests cover local input and both renderer paths.
+  Match simulation and world data are unchanged.
+  Unreleased. See [the work log](RUST-CLIENT-WORK.md) for evidence and coverage limits.
+
+- First-person marks, both stock and customizable, use the foreground
+  renderer once after bloom or before the plain copy (patch 386). Only
+  the marks use a foreground projection without temporal sample offsets.
+  The [work log](RUST-CLIENT-WORK.md) records the checks and their limits.
 
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the
@@ -158,14 +251,19 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
-### Public room voting (2026-12-13)
+### Public room voting (2026-12-16)
 
-The lobby keeps mixed rooms at caps 5, 10 and 15 plus FFA-only. PLAY
+The lobby keeps mixed rooms at caps 6, 10 and 15 plus FFA-only. PLAY
 ranks eligible rooms by human count. The movie identifies bot and PvP
 cards and can offer a loadout change before entering an empty room.
-Public bot rounds reuse the growing roster protocol. The simulation
-and saved worlds are unchanged. Host checks and the movie harness cover
-the new flows. A native multiplayer run and release are outstanding.
+Public bot rounds reuse the growing roster protocol. Public bot votes,
+private bot rooms and Player vs Bots offer 108 map, weather and mode
+combinations on the eight originals, Vostok and Chemical Plant v0.11,
+and School and Chemical Plant v0.21. Both v0.21 ports use the corresponding
+0.26 day bot layouts. The menu requests 255 rows to fit all 108 choices and
+the status header. Older requests for 32 rows still select daytime maps.
+Blackout shares Batteries bot data and awareness. Simulation and saved
+worlds are unchanged. The combined list and v0.21 routes await testing.
 See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
 
 ### Keeper items (PR #369)

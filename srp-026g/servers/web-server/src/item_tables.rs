@@ -83,7 +83,7 @@ pub fn equipment() -> String {
     };
     pieces.sort_by(|a, b| {
         let rank = |group| order.iter().position(|&slot| slot == slot_of(group));
-        (rank(a.3), a.1.item_level, &a.0.name).cmp(&(rank(b.3), b.1.item_level, &b.0.name))
+        (rank(a.3), a.1.equipment_level().number(), &a.0.name).cmp(&(rank(b.3), b.1.equipment_level().number(), &b.0.name))
     });
     let rows = pieces
         .into_iter()
@@ -115,7 +115,7 @@ pub fn equipment() -> String {
                 item.name.clone(),
                 modifiers::item_name(Lang::En, item.dict_id),
                 slot_of(group).to_owned(),
-                params.item_level.to_string(),
+                params.equipment_level().number().to_string(),
                 equipment::faction_name(Lang::En, params.faction),
                 yes(dictionary
                     .item(item.dict_id)
@@ -169,7 +169,7 @@ pub fn weapons() -> Result<String, GameDataError> {
     for weapon in all {
         let (Some(item), Some(params)) = (
             // A gun's other form (the RPD with its bipod) shoots as that gun: its row is the gun's.
-            dictionary.item(weapon.dict_id).filter(|item| item.retired_for.is_none() && item.form_of.is_none()),
+            dictionary.item(weapon.dict_id).filter(|item| item.form_of.is_none()),
             item_params::item_params(weapon.dict_id),
         ) else {
             continue;
@@ -177,7 +177,7 @@ pub fn weapons() -> Result<String, GameDataError> {
         let Some(group) = Group::of(item.category) else {
             continue;
         };
-        rows.push((group, params.item_level, item.name.clone(), weapon));
+        rows.push((group, params.equipment_level().number(), item.name.clone(), weapon));
     }
     rows.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
     let percent = |value: Option<f32>| maybe(value, |value| number(value * 100.0));

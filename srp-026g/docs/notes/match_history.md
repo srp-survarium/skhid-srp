@@ -293,13 +293,14 @@ top weapon in matches in leaderboards to highest weapon kills".
 
 ## Retired copies in the history
 
-A copy no longer in the game (`srp_retired`: the premium and golden weapons and armour, the SV-1367
-Dusk, the MP7A1 and its Legend) is its plain item on every account since its load. The owner,
+A copy no longer in the game (`survarium::v026g::retired_items`: the premium and golden weapons and
+armour, the SV-1367 Dusk, the MP7A1 and its Legend, the Snow-20 pieces) is its plain item on every account since its load. The owner,
 2026-12-10: the history counts it so too ("only Vychlop exists, which means it should be properly
 combined").
 
 - Once in the database's life, at srp's start before the history is read
-  (`history::retired_to_plain`, marked `history_retired_made_plain` in `g26_meta`), every row of a
+  (`history::retired_to_plain`, marked `history_retired_made_plain` in `g26_meta` at revision 91,
+  and `history_retired_made_plain_2` for the Snow-20 pieces retired after it), every row of a
   copy is made its plain item's, as if the match had been played with it: its weapon counters added
   to the plain item's of the same match and player (the longest kill the longer), its kits' items
   renamed, and the totals (`g26_player_weapons`, `g26_player_items`) added to the plain item's, a
@@ -764,9 +765,11 @@ stats page; `history/runs.rs`, drawn by the stats' script; its address keeps `by
 Play vs Bots, or a room made with bots) with its play kept, that came to its own end
 (`mode_rule` or `time_limit`; not deserted or stalled; a server stop settles nothing), whose
 humans were all on one side and all `whole`: one human a solo run, two or more a team run. Its
-time is `played_ms`; its kills its humans' together. A board is a map id and mode, every map the
-bots play (`pvb::MAPS`, their order) and any other the server offers that a run was on (a retired map has no board); side, team size, party,
-revision and equipment level are a run's columns, not boards. `fastest`: the runs their side won,
+time is `played_ms` and its kills are the humans' total. Each level and mode has one board.
+All weathers count together before ranking. Ported versions retain their own levels. Boards follow
+the bot menu order, then any other playable maps with qualifying runs. Retired maps have no board.
+`map_id` identifies the preferred weather (day first). Links to any of the board's `map_ids` open
+the same list. Each run shows side, team size, party, revision and equipment level. `fastest`: the runs their side won,
 the shortest first (ties: the earlier); `kills`: every run, a loss too, the most first (ties: the
 shorter, then the earlier). Each lists a player's (a group's: the same accounts in any order) best
 run once, 20 at most, of the revision and team size asked (all by default; nothing resets at a
@@ -775,7 +778,7 @@ Read from `MatchHistory::bot_runs` (every bot match with its play, kept until a 
 
 ```json
 {"runners":"solo","revision":null,"team_size":null,"revisions":[88,87],"team_sizes":[6,8],
- "maps":[{"map_id":61,"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Protective device",
+ "maps":[{"map_id":61,"map_ids":[61,63,65],"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Protective device",
           "mode_url":"…","rules":2,
           "fastest":[{"players":[{"id":1042,"name":"Sheep","clan":null}],"time_ms":312400,"kills":31,
                       "won":true,"side":0,"team_size":6,"party":1,"revision":88,"gear_level":12,

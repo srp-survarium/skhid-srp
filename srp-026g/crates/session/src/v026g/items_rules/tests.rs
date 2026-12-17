@@ -57,13 +57,14 @@ fn bytes(message: &ServerMessage) -> Vec<u8> {
     out
 }
 
-/// The client takes `message` and then holds the account's items.
+/// The client takes `message` and then holds the account's items, then every round.
 #[track_caller]
 fn takes(client: &mut Client, message: &ServerMessage, account: &Account) {
     client.receive(message).unwrap();
     let held: Vec<ItemDescr> = account
         .inventory
         .iter()
+        .chain(crate::v026g::rounds::all())
         .map(wire::item_descr)
         .collect();
     let mut seen = client.inventory().to_vec();
@@ -194,7 +195,10 @@ fn cosmetics_go_on_and_come_off() {
     assert_eq!(account.item(other).unwrap().upgrades.len(), 1);
 
     // The decal editor's value (a vest: nothing to send).
-    assert!(!place_upgrade(&mut account, vest, first, 0x0102_0304_0506_0708).unwrap());
+    assert_eq!(
+        place_upgrade(&mut account, vest, first, 0x0102_0304_0506_0708).unwrap(),
+        Placed::Upgrade { weapon: false }
+    );
     let held = |account: &Account, host: u32, upgrade: u32| {
         account
             .item(host)
@@ -385,7 +389,7 @@ fn a_cosmetic_put_on_another_item_stays_on_the_first() {
 /// fits anything), so the table is made up over items the dictionary has,
 /// which the wire needs for an owned item and a record's dict id
 /// (`wire::item_descr`): 0.26g's own Leupold (69) and PSO-1 (304) stand for
-/// two shop scopes. The AK-74N and its premium copy take both, the SVD the
+/// two shop scopes. The AK-74N and the AKS-74U take both, the SVD the
 /// first; the AK-74M is no gun of the table.
 const SCOPE: u16 = 69;
 const OTHER_SCOPE: u16 = 304;
@@ -398,8 +402,8 @@ fn scope_table() -> Modules {
     weapon_modules::fixtures::modules(&[
         (dict("ak_74n"), SCOPE, Scope),
         (dict("ak_74n"), OTHER_SCOPE, Scope),
-        (dict("ak_74n_premium"), SCOPE, Scope),
-        (dict("ak_74n_premium"), OTHER_SCOPE, Scope),
+        (dict("ak_74u"), SCOPE, Scope),
+        (dict("ak_74u"), OTHER_SCOPE, Scope),
         (dict("svd"), SCOPE, Scope),
     ])
 }
@@ -427,7 +431,7 @@ fn records(account: &Account, host: u32) -> Vec<Upgrade> {
 /// forend that takes that thread.
 fn modules_table() -> Modules {
     Modules::parse(
-        include_bytes!("../../../../weapon-modules/tests/sample-v4.srpm").to_vec(),
+        include_bytes!("../../../../weapon-modules/tests/sample-v5.srpm").to_vec(),
     )
     .unwrap()
 }
@@ -520,7 +524,7 @@ fn a_scope_is_bought_once_and_put_on_many_weapons() {
     let table = scope_table();
     let mut account = rich();
     let ak = give(&mut account, "ak_74n", &[]);
-    let ak_premium = give(&mut account, "ak_74n_premium", &[]);
+    let aks = give(&mut account, "ak_74u", &[]);
     let svd = give(&mut account, "svd", &[]);
     let rifle = give(&mut account, "ak_74m", &[]);
     let vest = give(&mut account, "edge_torso_2", &[]);
@@ -531,7 +535,7 @@ fn a_scope_is_bought_once_and_put_on_many_weapons() {
 
     // On three weapons, each holding the scope's own dict id; the scope
     // stays one item of the inventory.
-    for host in [ak, ak_premium, svd] {
+    for host in [ak, aks, svd] {
         let attached = attach_upgrade_with(&mut account, &table, host, scope, 3).unwrap();
         assert_eq!(
             attached,
@@ -594,20 +598,20 @@ fn a_scope_is_bought_once_and_put_on_many_weapons() {
     let replaced = attach_upgrade_with(&mut account, &table, ak, other, 3).unwrap();
     assert!(!replaced.detach_first);
     assert_eq!(records(&account, ak), [scope_record(other, OTHER_SCOPE)]);
-    assert_eq!(records(&account, ak_premium), [scope_record(scope, SCOPE)]);
+    assert_eq!(records(&account, aks), [scope_record(scope, SCOPE)]);
     assert_eq!(records(&account, svd), [scope_record(scope, SCOPE)]);
 
     // Off one weapon: the others keep it (on that one the default optic
     // comes back: the client builds it from its plain config).
     assert_eq!(detach_upgrade(&mut account, svd, scope), Ok(Detached::Off));
     assert!(records(&account, svd).is_empty());
-    assert_eq!(records(&account, ak_premium), [scope_record(scope, SCOPE)]);
+    assert_eq!(records(&account, aks), [scope_record(scope, SCOPE)]);
     client
         .receive(&lobby::permitted_upgrade_detached(scope, svd))
         .unwrap();
     takes(
         &mut client,
-        &wire::after_change(&account).unwrap()[0],
+        &wire::inventory(&account).unwrap(),
         &account,
     );
 
@@ -616,8 +620,8 @@ fn a_scope_is_bought_once_and_put_on_many_weapons() {
     account.inventory.retain(|item| item.item_id != scope);
     let mut stripped = drop_gone_upgrades(&mut account.inventory);
     stripped.sort_unstable();
-    assert_eq!(stripped, [ak_premium, svd]);
-    assert!(records(&account, ak_premium).is_empty());
+    assert_eq!(stripped, [aks, svd]);
+    assert!(records(&account, aks).is_empty());
     assert!(records(&account, svd).is_empty());
     assert_eq!(records(&account, ak), [scope_record(other, OTHER_SCOPE)]);
     assert!(drop_gone_upgrades(&mut account.inventory).is_empty());
@@ -1262,23 +1266,18 @@ fn an_item_is_upgraded_with_a_donor() {
 
 /// The owner's rules of 2026-10-23 ("remove chance for bonus removal during
 /// combination") and 2026-11-08 ("make it 100% always"): whatever the item
-/// holds (one or two, a golden weapon's silver bonus, premium
-/// armour's bonuses) and the donor's difference, the donor and the price go,
+/// holds (one or two) and the donor's difference, the donor and the price go,
 /// exactly, and the item keeps every modification it had and gains one.
 #[test]
 fn an_upgrade_always_adds_a_modification_and_takes_none() {
     let table = Modifications::shared();
-    let (golden_rifle, premium_legs) = (dict("ak_74n_premium"), dict("bm_legs_4_premium"));
-    // (item, its modifications, the donor's): the item's own ones are
-    // given after its bonuses.
-    let cases: [(u16, &[u32], &[u32]); 7] = [
+    // (item, its modifications, the donor's).
+    let cases: [(u16, &[u32], &[u32]); 5] = [
         (dict("ak_74m"), &[2000], &[]),
         (dict("ak_74m"), &[2000], &[2011]),
         (dict("ak_74m"), &[2000, 2010], &[]),
         (dict("ak_74m"), &[2000, 2010], &[2021]),
         (dict("ak_74m"), &[2000, 2010], &[2021, 2031]),
-        (golden_rifle, &[], &[]),
-        (premium_legs, &[], &[]),
     ];
     for (dict_id, own, donor_held) in cases {
         {
@@ -1290,14 +1289,7 @@ fn an_upgrade_always_adds_a_modification_and_takes_none() {
                     .unwrap()
                     .modifications
                     .extend(own.iter().map(|&id| (id, false)));
-                let donor_dict = if dict_id == golden_rifle {
-                    dict("ak_74n")
-                } else if dict_id == premium_legs {
-                    dict("bm_legs_4")
-                } else {
-                    dict_id
-                };
-                let donor = account.add_item(donor_dict, FULL_CONDITION);
+                let donor = account.add_item(dict_id, FULL_CONDITION);
                 account.item_mut(donor).unwrap().modifications =
                     donor_held.iter().map(|&id| (id, false)).collect();
                 account.item_mut(item_id).unwrap().roll_seed = seed * 11 + 3;
@@ -1456,13 +1448,15 @@ fn drops_and_pay_follow_the_modifications() {
     // And the client takes all of it.
     client_of(&account);
 
-    // A kit with a golden rifle and premium trousers (their bonuses their
-    // own modifications, as new ones have them): 10 % silver, 5 %
+    // A kit with a rifle and trousers holding the pay bonuses as their own
+    // modifications (as the retired copies' became): 10 % silver, 5 %
     // experience and 5 % reputation with the Black Market.
-    let premium = account.add_item(dict("ak_74n_premium"), FULL_CONDITION);
-    let trousers = account.add_item(dict("bm_legs_4_premium"), FULL_CONDITION);
+    let rifle = account.add_item(dict("ak_74n"), FULL_CONDITION);
+    account.item_mut(rifle).unwrap().modifications = vec![(1230, false)];
+    let trousers = account.add_item(dict("bm_legs_4"), FULL_CONDITION);
+    account.item_mut(trousers).unwrap().modifications = vec![(1240, false), (1260, false)];
     let dictionary = Dictionary::shared();
-    for item_id in [premium, trousers] {
+    for item_id in [rifle, trousers] {
         let dict_id = account.item(item_id).unwrap().dict_id;
         let slot = (0..23)
             .find(|&slot| dictionary.fits(dict_id, slot))
@@ -1791,251 +1785,6 @@ fn a_loaded_item_is_made_safe() {
     assert!(account.item(vest).unwrap().upgrades.is_empty());
 }
 
-// ------------------------------------------------------- golden weapons
-
-const SILVER: u32 = golden::SILVER_BONUS;
-
-#[test]
-fn a_new_golden_weapon_has_the_silver_bonus_as_its_first_modification() {
-    let mut account = rich();
-    let rifle = account.add_item(dict("ak_74n_premium"), FULL_CONDITION);
-    let item = account.item(rifle).unwrap();
-    assert_eq!(item.modifications, [(SILVER, false)]);
-    // The lobby's rank 1 (no base rarity), so it can be upgraded.
-    assert_eq!(rank(item), 1);
-    assert_eq!(item_params(item.dict_id).unwrap().base_rarity_level, 0);
-    // The client takes it as it is.
-    let client = client_of(&account);
-    let shown = client
-        .inventory()
-        .iter()
-        .find(|item| item.item_id == rifle)
-        .unwrap();
-    let shown: Vec<(u32, bool)> = shown
-        .modifications
-        .iter()
-        .map(|m| (m.id, m.state))
-        .collect();
-    assert_eq!(shown, [(SILVER, false)]);
-    // A plain rifle has none.
-    let plain = account.add_item(dict("ak_74n"), FULL_CONDITION);
-    assert!(account.item(plain).unwrap().modifications.is_empty());
-    // Were one to drop, its rarity would count the silver bonus.
-    let mut rng = Rng::new(5);
-    let dropped = account.add_item(dict("ak_74n_premium"), FULL_CONDITION);
-    assert_eq!(roll_modifications(&mut account, dropped, 2, &mut rng), 2);
-    let held = own_modifications(account.item(dropped).unwrap());
-    assert_eq!((held.len(), held[0]), (2, SILVER));
-}
-
-#[test]
-fn a_golden_weapon_is_upgraded_like_its_plain_weapon() {
-    let table = Modifications::shared();
-    let (golden_rifle, plain_rifle) = (dict("ak_74n_premium"), dict("ak_74n"));
-    // The plain weapon's price: the same item level.
-    assert_eq!(item_level(golden_rifle), item_level(plain_rifle));
-    let price = table.craft.price(item_level(plain_rifle));
-    // The golden rifle (the silver bonus: rank 1) with a plain one as the
-    // donor (rank 0): always one more, the silver bonus kept.
-    for seed in 0..40 {
-        let mut account = rich();
-        let rifle = account.add_item(golden_rifle, FULL_CONDITION);
-        let donor = account.add_item(plain_rifle, FULL_CONDITION);
-        let mut client = client_of(&account);
-        account.item_mut(rifle).unwrap().roll_seed = seed * 7 + 1;
-        let crafted = craft(&mut account, rifle, donor, false).unwrap();
-        assert_eq!(account.generic_money, 1_000_000 - price);
-        assert!(account.item(donor).is_none());
-        // It stays the golden rifle.
-        let item = account.item(rifle).unwrap();
-        assert_eq!(item.dict_id, golden_rifle);
-        let held = own_modifications(item);
-        let Crafted::Added { modification, .. } = crafted else {
-            panic!("{crafted:?}");
-        };
-        assert_eq!(held, [SILVER, modification]);
-        assert!(table.fits(plain_rifle, &[], modification));
-        let message = lobby::permitted_crafted(rifle, crafted);
-        takes(&mut client, &message, &account);
-    }
-
-    let mut account = rich();
-    // A plain rifle takes a golden one as its donor too (the owner's rule of
-    // 2026-10-22): the golden one is used up, the rifle stays plain.
-    let plain = give(&mut account, "ak_74n", &[2000]);
-    let golden = account.add_item(golden_rifle, FULL_CONDITION);
-    assert!(craft(&mut account, plain, golden, false).is_ok());
-    assert!(account.item(golden).is_none());
-    assert_eq!(account.item(plain).unwrap().dict_id, dict("ak_74n"));
-    // Two golden rifles, as two plain ones.
-    let golden = account.add_item(golden_rifle, FULL_CONDITION);
-    let other = account.add_item(golden_rifle, FULL_CONDITION);
-    assert!(craft(&mut account, golden, other, false).is_ok());
-    // Another weapon's plain copy is not its kin.
-    let golden = account.add_item(golden_rifle, FULL_CONDITION);
-    let ak_74m = give(&mut account, "ak_74m", &[]);
-    assert_eq!(
-        craft(&mut account, golden, ak_74m, false),
-        Err("the donor is another item")
-    );
-    // The silver bonus counts as a modification: a donor with two is
-    // more, and two more make three, the most.
-    let better = give(&mut account, "ak_74n", &[2000, 2010]);
-    assert_eq!(
-        craft(&mut account, golden, better, false),
-        Err("the donor has more modifications")
-    );
-    let full = account.add_item(golden_rifle, FULL_CONDITION);
-    account
-        .item_mut(full)
-        .unwrap()
-        .modifications
-        .extend([(2000, false), (2010, false)]);
-    assert_eq!(
-        craft(&mut account, full, ak_74m, false),
-        Err("the donor is another item")
-    );
-    let donor = give(&mut account, "ak_74n", &[]);
-    assert_eq!(
-        craft(&mut account, full, donor, false),
-        Err("the most modifications already")
-    );
-}
-
-#[test]
-fn the_silver_bonus_of_a_golden_weapon_rerolls_like_any_modification() {
-    let table = Modifications::shared();
-    let mut account = rich();
-    let rifle = account.add_item(dict("ak_74n_premium"), FULL_CONDITION);
-    // The plain weapon's prices.
-    let level = item_level(dict("ak_74n"));
-    let window = reroll_window(&account, rifle).unwrap();
-    assert_eq!(window.cost, table.reroll.price(level));
-    let mut client = client_of(&account);
-    let rolled = reroll(&mut account, rifle, SILVER).unwrap();
-    // Three of the plain weapon's, none of them the silver bonus (the one
-    // row of its kind, which it replaces; it rolls since 2026-12-07).
-    for &choice in rolled.choices.ids() {
-        assert_ne!(choice, SILVER);
-        assert!(table.fits(dict("ak_74n"), &[], choice), "{choice}");
-    }
-    let message = lobby::permitted_reroll_result(rifle, rolled.choices, rolled.reroll_seconds);
-    takes(&mut client, &message, &account);
-    let chosen = choose_modifier(&mut account, rifle, SILVER, 2).unwrap();
-    assert_eq!(chosen.new_modification, rolled.choices.ids()[2]);
-    let item = account.item(rifle).unwrap();
-    assert_eq!(own_modifications(item), [rolled.choices.ids()[2]]);
-    // And without it, no more silver.
-    assert_eq!(table.bonuses(item.dict_id, &item.modifications).money, 0.0);
-}
-
-// ------------------------------------------------------- premium armour
-
-const EXPERIENCE: u32 = golden::EXPERIENCE_BONUS;
-const BM_REPUTATION: u32 = golden::BLACK_MARKET_REPUTATION_BONUS;
-
-#[test]
-fn a_new_premium_armour_piece_has_its_bonuses_as_its_own_modifications() {
-    let table = Modifications::shared();
-    let mut account = rich();
-    let jacket = account.add_item(dict("bm_torso_4_premium"), FULL_CONDITION);
-    let item = account.item(jacket).unwrap();
-    assert_eq!(
-        item.modifications,
-        [(EXPERIENCE, false), (BM_REPUTATION, false)]
-    );
-    // The lobby's rank 2 (no base rarity): one more place to craft.
-    assert_eq!(rank(item), 2);
-    assert_eq!(item_params(item.dict_id).unwrap().base_rarity_level, 0);
-    // It pays as before: 5 % experience, 5 % with the Black Market; its
-    // plain piece's default (a pocket) is still the config's.
-    let bonuses = table.bonuses(item.dict_id, &item.modifications);
-    assert!((bonuses.experience - 0.05).abs() < 1e-6);
-    assert!((bonuses.reputation[1] - 0.05).abs() < 1e-6);
-    assert_eq!(bonuses.money, 0.0);
-    assert_eq!(
-        item_params(item.dict_id).unwrap().default_modifications,
-        item_params(dict("bm_torso_4"))
-            .unwrap()
-            .default_modifications
-    );
-    // The client takes it as it is.
-    let client = client_of(&account);
-    let shown = client
-        .inventory()
-        .iter()
-        .find(|item| item.item_id == jacket)
-        .unwrap();
-    let shown: Vec<u32> = shown.modifications.iter().map(|m| m.id).collect();
-    assert_eq!(shown, [EXPERIENCE, BM_REPUTATION]);
-    // The plain piece has none of its own.
-    let plain = account.add_item(dict("bm_torso_4"), FULL_CONDITION);
-    assert!(account.item(plain).unwrap().modifications.is_empty());
-}
-
-#[test]
-fn a_premium_armour_piece_is_upgraded_and_rerolled_like_its_plain_piece() {
-    let table = Modifications::shared();
-    let (premium, plain) = (dict("bm_legs_4_premium"), dict("bm_legs_4"));
-    assert_eq!(item_level(premium), item_level(plain));
-    // Its plain piece as the donor: it stays the premium piece.
-    let mut seen_added = false;
-    for seed in 0..40 {
-        let mut account = rich();
-        let legs = account.add_item(premium, FULL_CONDITION);
-        let donor = account.add_item(plain, FULL_CONDITION);
-        account.item_mut(legs).unwrap().roll_seed = seed * 5 + 2;
-        let crafted = craft(&mut account, legs, donor, false).unwrap();
-        assert!(account.item(donor).is_none());
-        let item = account.item(legs).unwrap();
-        assert_eq!(item.dict_id, premium);
-        if let Crafted::Added { modification, .. } = crafted {
-            seen_added = true;
-            assert_eq!(
-                own_modifications(item),
-                [EXPERIENCE, BM_REPUTATION, modification]
-            );
-            assert!(table.fits(plain, &[], modification));
-        }
-    }
-    assert!(seen_added);
-    // The premium piece is a donor for its plain one too (used up), never
-    // another piece. As any donor it may hold no more modifications than the
-    // item (the game's own rule): the plain piece holds as many here.
-    let mut account = rich();
-    let legs = account.add_item(premium, FULL_CONDITION);
-    let plain_legs = account.add_item(plain, FULL_CONDITION);
-    let held = account.item(legs).unwrap().modifications.clone();
-    account.item_mut(plain_legs).unwrap().modifications = held;
-    let crafted = craft(&mut account, plain_legs, legs, false);
-    assert!(crafted.is_ok(), "{crafted:?}");
-    assert!(account.item(legs).is_none());
-    let legs = account.add_item(premium, FULL_CONDITION);
-    let other = give(&mut account, "scav_legs_4", &[]);
-    assert_eq!(
-        craft(&mut account, legs, other, false),
-        Err("the donor is another item")
-    );
-
-    // A premium bonus rerolls like any modification: three of the plain
-    // piece's offered, never a premium bonus (drop weight 0).
-    let mut client = client_of(&account);
-    let rolled = reroll(&mut account, legs, BM_REPUTATION).unwrap();
-    for &choice in rolled.choices.ids() {
-        assert!(choice != EXPERIENCE && choice != BM_REPUTATION);
-        assert!(table.fits(plain, &[], choice), "{choice}");
-    }
-    let message = lobby::permitted_reroll_result(legs, rolled.choices, rolled.reroll_seconds);
-    takes(&mut client, &message, &account);
-    choose_modifier(&mut account, legs, BM_REPUTATION, 0).unwrap();
-    let item = account.item(legs).unwrap();
-    assert_eq!(own_modifications(item), [EXPERIENCE, rolled.choices.ids()[0]]);
-    assert_eq!(
-        table.bonuses(item.dict_id, &item.modifications).reputation[1],
-        0.0
-    );
-}
-
 #[test]
 fn a_decal_placed_on_a_weapon_asks_for_the_account() {
     let mut account = rich();
@@ -2053,7 +1802,10 @@ fn a_decal_placed_on_a_weapon_asks_for_the_account() {
         item_id: rifle,
         count: 1,
     });
-    assert!(place_upgrade(&mut account, rifle, decal_id, 0x0102_0304_0506_0708).unwrap());
+    assert_eq!(
+        place_upgrade(&mut account, rifle, decal_id, 0x0102_0304_0506_0708).unwrap(),
+        Placed::Upgrade { weapon: true }
+    );
     let held = account.item(rifle).unwrap().upgrades[0];
     assert_eq!((held.value, held.param), (0x0102_0304_0506_0708, 0));
     assert_ne!(account.kits[0].revision, revision);
@@ -2198,19 +1950,18 @@ fn a_weapons_camouflage_named_by_its_kit_comes_off_by_its_dict_id() {
 /// guns take none); a second run changes nothing.
 #[test]
 fn a_retired_copys_look_is_given_once() {
-    let mut dictionary = Dictionary::shared().clone();
-    let (copy, plain, look) = (dict("sr3m_premium"), dict("sr3m"), dict("camo_city"));
-    let entry = dictionary.items.iter_mut().find(|item| item.dict_id == copy).unwrap();
-    entry.retired_for = Some(survarium::v026g::dictionary::Retired { plain, look: Some(look) });
+    let retired = Retired { copy: 336, plain: dict("sr3m"), look: Some(dict("camo_city")) };
+    let copy_of = |dict_id: u16| (dict_id == retired.copy).then_some(retired);
+    let (copy, look) = (retired.copy, dict("camo_city"));
     let mut account = Account::new("Alice");
     let guns = [account.add_item(copy, FULL_CONDITION), account.add_item(copy, FULL_CONDITION)];
-    let done = retired_items_to_plain_with(&mut account, &dictionary);
+    let done = retired_items_to_plain_with(&mut account, copy_of);
     assert_eq!(done.made.iter().map(|made| made.item_id).collect::<Vec<_>>(), guns);
     let [given] = &done.looks[..] else { panic!("one look: {:?}", done.looks) };
     assert_eq!((given.dict_id, given.owned, given.worn_by.as_slice()), (look, false, &[][..]));
     assert_eq!(account.inventory.iter().filter(|item| item.dict_id == look).count(), 1);
     assert!(account.inventory.iter().all(|item| item.dict_id != copy));
-    assert_eq!(retired_items_to_plain_with(&mut account, &dictionary), Retirement::default());
+    assert_eq!(retired_items_to_plain_with(&mut account, copy_of), Retirement::default());
 }
 
 /// A retired armour copy's look (the owner, 2026-12-07) goes into the plain
@@ -2219,16 +1970,16 @@ fn a_retired_copys_look_is_given_once() {
 /// inventory for it.
 #[test]
 fn a_retired_armour_copys_look_goes_on_the_piece() {
-    let mut dictionary = Dictionary::shared().clone();
-    let (copy, plain, look) = (dict("bm_torso_4_premium"), dict("bm_torso_4"), dict("camo_city"));
-    let entry = dictionary.items.iter_mut().find(|item| item.dict_id == copy).unwrap();
-    entry.retired_for = Some(survarium::v026g::dictionary::Retired { plain, look: Some(look) });
+    let (copy, plain, look) = (352, dict("bm_torso_4"), dict("camo_city"));
+    let copy_of = |dict_id: u16| (dict_id == copy).then_some(Retired { copy, plain, look: Some(look) });
     let mut account = Account::new("Alice");
     let bare = account.add_item(copy, FULL_CONDITION);
     let dressed = account.add_item(copy, FULL_CONDITION);
     let desert = account.add_item(dict("camo_desert"), FULL_CONDITION);
-    assert!(attach_upgrade(&mut account, dressed, desert, modifications::CAMO_SLOT).is_ok());
-    let done = retired_items_to_plain_with(&mut account, &dictionary);
+    // Worn as saved, on the copy.
+    let worn_desert = Upgrade { id: desert, a: dict("camo_desert").into(), value: 0, param: modifications::CAMO_SLOT };
+    account.item_mut(dressed).unwrap().upgrades = vec![worn_desert];
+    let done = retired_items_to_plain_with(&mut account, copy_of);
     assert_eq!(done.made.iter().map(|made| made.item_id).collect::<Vec<_>>(), [bare, dressed]);
     let [given] = &done.looks[..] else { panic!("one look: {:?}", done.looks) };
     assert_eq!((given.dict_id, given.owned, given.worn_by.as_slice()), (look, false, &[bare][..]));
@@ -2238,5 +1989,59 @@ fn a_retired_armour_copys_look_goes_on_the_piece() {
     assert_eq!(worn(bare), [(u32::from(look), modifications::CAMO_SLOT)]);
     assert_eq!(worn(dressed), [(u32::from(dict("camo_desert")), modifications::CAMO_SLOT)]);
     assert!([bare, dressed].iter().all(|&item| account.item(item).unwrap().dict_id == plain));
-    assert_eq!(retired_items_to_plain_with(&mut account, &dictionary), Retirement::default());
+    assert_eq!(retired_items_to_plain_with(&mut account, copy_of), Retirement::default());
+}
+
+/// `46 05` with a scope item as host and upgrade: its reticle, held against its lists; anything
+/// else refused with nothing changed.
+#[test]
+fn a_scope_items_reticle_is_set_through_46_05() {
+    use survarium::v026g::reticles::fixtures;
+    const LEUPOLD: u16 = 69;
+    const PSO: u16 = 304;
+    let reticles = fixtures::reticles(&[LEUPOLD]);
+    let modules = Modules::shared();
+    let mut account = Account::new("Reticle");
+    let scope = account.add_item(LEUPOLD, FULL_CONDITION);
+    let plain = account.add_item(PSO, FULL_CONDITION);
+    let numbers = |pattern, size, colour, brightness| Numbers {
+        pattern,
+        size,
+        colour,
+        brightness,
+    };
+    let value = |n: Numbers| n.value();
+    let chosen = numbers(1, 3, 1, 10);
+    assert_eq!(
+        place_upgrade_with(&mut account, modules, &reticles, scope, scope, value(chosen)),
+        Ok(Placed::Reticle)
+    );
+    assert_eq!(account.reticles.of(scope).numbers(), chosen);
+    let before = account.clone();
+    for (item, raw) in [
+        // past a list, or a brightness over 10
+        (scope, value(numbers(2, 0, 0, 6))),
+        (scope, value(numbers(0, 4, 0, 6))),
+        (scope, value(numbers(0, 0, 2, 6))),
+        (scope, value(numbers(0, 0, 0, 11))),
+        // no mark, or bytes past the four
+        (scope, 0x0000_0000_0100_0101),
+        (scope, value(chosen) | 1 << 40),
+        // a scope item with no lists, an item the account lacks
+        (plain, value(numbers(0, 0, 0, 6))),
+        (999, value(numbers(0, 0, 0, 6))),
+    ] {
+        assert!(
+            place_upgrade_with(&mut account, modules, &reticles, item, item, raw).is_err(),
+            "{item} {raw:#x}"
+        );
+        assert_eq!(account, before);
+    }
+    // The default again: no choice is kept.
+    let default = survarium::v026g::reticles::Reticle::DEFAULT.value();
+    assert_eq!(
+        place_upgrade_with(&mut account, modules, &reticles, scope, scope, default),
+        Ok(Placed::Reticle)
+    );
+    assert_eq!(account.reticles.chosen().count(), 0);
 }

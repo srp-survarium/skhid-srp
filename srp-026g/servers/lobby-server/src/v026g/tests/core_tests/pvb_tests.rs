@@ -64,7 +64,7 @@ fn one_row(world: &mut World, index: usize, start: u32) -> (String, u32) {
 
 /// The status: its header and its map rows, each checked at its place.
 fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
-    let answers = answered(world, index, PVB_STATUS_START, 32);
+    let answers = answered(world, index, PVB_STATUS_START, u8::MAX);
     let [rows] = &answers[..] else {
         panic!("not one answer: {answers:?}");
     };
@@ -115,10 +115,14 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
         .iter()
         .map(|row| row.split(';').next().unwrap().parse().unwrap())
         .collect();
-    assert_eq!(listed, pvb::offered_maps().map(|map| map.id).collect::<Vec<_>>());
+    assert_eq!(listed, MAPS.as_slice());
     assert_eq!(maps[0], "61;1;2;5");
-    assert_eq!(maps[8], "62;1;3;5");
-    assert_eq!(maps[16], "117;1;4;5");
+    assert!(maps.iter().any(|row| row == "117;1;4;5"));
+    assert!(maps.iter().any(|row| row == "62;1;3;5"), "a timed batteries day map");
+    let legacy = answered(&mut world, alice, PVB_STATUS_START, 32);
+    assert_eq!(legacy[0].len(), 25);
+    assert_eq!(legacy[0][9].0, "117;1;4;5");
+    assert_eq!(legacy[0][17].0, "219;1;6;5");
 
     let (ticket, team) = play_vs_bots(&mut world, alice, 8, MapId::new(61));
     assert_eq!(team, 0);
@@ -162,8 +166,75 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     // It is one of the five now.
     let (header, maps) = status(&mut world, alice);
     assert_eq!(header, "B1;4;5;15;6.8;8;61;1;5");
-    assert!(maps.iter().all(|row| row.ends_with(";4")), "{maps:?}");
+    assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("4")), "{maps:?}");
     world.assert_clean();
+}
+
+#[test]
+fn pvb_offers_and_launches_blackout_as_its_own_mode() {
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let (_, maps) = status(&mut world, alice);
+    assert!(maps.iter().any(|row| row == "219;1;6;5"));
+    assert!(maps.iter().any(|row| row == "220;1;6;5;3"));
+    let (ticket, _) = play_vs_bots(&mut world, alice, 6, MapId::new(220));
+    let made = world.host.made.locked();
+    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+    assert_eq!(setup.played.map().id, MapId::new(220));
+    assert_eq!(setup.played.map().project, "level_01/evening_2");
+    assert_eq!(pvb::bot_project(setup.played.map()), "level_01/day_2");
+    assert_eq!(setup.played.mode(), survarium::v026g::maps::GameMode::Blackout);
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
+}
+
+#[test]
+fn pvb_offers_and_launches_faction_wars_in_the_selected_weather() {
+    use survarium::v026g::maps::{self, GameMode, weather};
+
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let map = maps::find(1, weather::EVENING, GameMode::FactionWars).unwrap();
+    let (_, rows) = status(&mut world, alice);
+    assert!(rows.contains(&format!("{};1;21;5;3", map.id)));
+    let (ticket, _) = play_vs_bots(&mut world, alice, 6, map.id);
+    let made = world.host.made.locked();
+    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+    assert_eq!(setup.played.map().id, map.id);
+    assert_eq!(setup.played.mode(), GameMode::FactionWars);
+    assert_eq!(pvb::bot_project(setup.played.map()), "level_01/day_2");
+    assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
+}
+
+/// The real dictionary contains the ports. Run alone as game data is global.
+#[test]
+#[ignore = "requires SRP_GAME_DATA with School and Chemical Plant v0.21"]
+fn v021_bot_choices_keep_the_selected_project_and_share_only_bot_files() {
+    use survarium::v026g::maps::{GameMode, weather};
+
+    survarium::v026g::game_data::init().unwrap();
+    let mut lobby = world_with(5);
+    let alice = lobby.connect("Alice");
+    let (_, rows) = status(&mut lobby, alice);
+    let listed: Vec<MapId> = rows.iter().map(|row| row.split(';').next().unwrap().parse().unwrap()).collect();
+    assert_eq!(listed, MAPS.as_slice());
+    for (level, original) in [(25, 2), (31, 4)] {
+        for mode in [GameMode::Batteries, GameMode::TeamDeathmatch, GameMode::Blackout, GameMode::FactionWars] {
+            let source = maps::find(original, weather::DAY, mode).unwrap();
+            for sky in [weather::DAY, weather::EVENING, weather::RAIN] {
+                let map = maps::find(level, sky, mode).unwrap();
+                assert!(listed.contains(&map.id));
+                let mut world = world_with(5);
+                let player = world.connect("Alice");
+                let (ticket, _) = play_vs_bots(&mut world, player, 6, map.id);
+                let made = world.host.made.locked();
+                let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+                let played = setup.played.map();
+                assert_eq!(played.id, map.id);
+                assert_eq!(played.project, map.project);
+                assert_eq!(pvb::bot_project(played), source.project);
+            }
+        }
+    }
 }
 
 /// Each offered size: N - 1 bots with the player, N against it.
@@ -339,6 +410,7 @@ fn the_bots_wear_the_equipment_of_the_players_tier() {
     for (gear, tier) in [
         (3, BotTier::Low),
         (5, BotTier::Low),
+        (6, BotTier::Six),
         (8, BotTier::Mid),
         (12, BotTier::High),
         (15, BotTier::High),
@@ -373,7 +445,7 @@ fn gear_6_is_refused_with_code_1_and_its_level_over_an_operators_most() {
 }
 
 /// In a squad: code 2. The mode off: code 6. A size or map not offered
-/// (London, another weather, a size of none): code 10. An old game: code
+/// (London, a free-for-all, a size of none): code 10. An old game: code
 /// 5.
 #[test]
 fn every_refusal_says_its_code() {
@@ -385,7 +457,14 @@ fn every_refusal_says_its_code() {
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;no;2;0;15;0;5");
 
     let carol = world.connect("Carol");
-    for (size, map_id) in [(8, 181), (8, 64), (7, 61), (12, 61)] {
+    // A map outside the offered ones: in the tests' data every map of the bots' modes is offered, so a free-for-all.
+    use survarium::v026g::maps::{self, GameMode};
+    let unoffered = maps::playable_in(GameMode::FreeForAll)
+        .find(|map| !MAPS.contains(&map.id))
+        .expect("an unoffered map")
+        .id
+        .get();
+    for (size, map_id) in [(8, 181), (8, unoffered), (7, 61), (12, 61)] {
         assert_eq!(
             choose(&mut world, carol, size, MapId::new(map_id)),
             "B2;no;10;0;15;0;5",
@@ -399,7 +478,7 @@ fn every_refusal_says_its_code() {
     let dave = world.connect("Dave");
     let (header, maps) = status(&mut world, dave);
     assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5");
-    assert!(maps.iter().all(|row| row.ends_with(";0")));
+    assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("0")));
     assert_eq!(choose(&mut world, dave, 8, MapId::new(61)), "B2;no;6;0;15;0;5");
     // A start past the choices is no choice of these.
     assert_eq!(pvb_choice_start(255, MapId::new(255)), Some(PVB_CHOOSE_BASE + 255_255));
@@ -418,7 +497,7 @@ fn the_sixth_bot_match_is_refused_with_code_7() {
     let sixth = world.connect("Sixth");
     let (header, maps) = status(&mut world, sixth);
     assert_eq!(header, "B1;7;0;15;6.8;8;61;5;5");
-    assert!(maps.iter().all(|row| row.ends_with(";0")), "{maps:?}");
+    assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("0")), "{maps:?}");
     assert_eq!(choose(&mut world, sixth, 6, MapId::new(61)), "B2;no;7;0;15;5;5");
     assert_eq!(world.host.made.locked().len(), 5);
 
@@ -541,7 +620,7 @@ fn a_map_without_its_bots_built_files_is_not_offered_and_a_play_on_it_is_redirec
     let dir = std::env::temp_dir().join(format!("srp-pvb-built-{}-{:?}", std::process::id(), std::thread::current().id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let project = |id: MapId| survarium::v026g::maps::map_mode(id).unwrap().project;
+    let project = |id: MapId| pvb::bot_project(maps::map_mode(id).unwrap());
     let names = |id: MapId| [0, 1, 2].map(|k| format!("{k}-{}.bin", project(id).replace('/', "_")));
     // 61 (Rudnya) and 67 have their files; no other map is named.
     for id in [61, 67].map(MapId::new) {

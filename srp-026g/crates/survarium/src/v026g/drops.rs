@@ -21,8 +21,7 @@
 //!    it is 60 of the generic table's 100].
 //! 2. The items of the category with `drop_weight` above 0 [LIKELY: the
 //!    cosmetics that can drop are the ones of type `drp_camo` / `drp_decl`,
-//!    and exactly those have a drop weight; premium copies of weapons have
-//!    0]. A camouflage or decal ([`COSMETIC_CATEGORIES`]) the player
+//!    and exactly those have a drop weight]. A camouflage or decal ([`COSMETIC_CATEGORIES`]) the player
 //!    already has is left out, and a group with nothing left to
 //!    give is not rolled [srp's choice, the owner's of 2026-10-31 and
 //!    2026-11-04: no repeats].
@@ -45,8 +44,7 @@
 //!    five rarities: the daily bonus, which only has premium money, is then
 //!    its fifth, 50 gold; srp pays it in silver, [`dropped`]].
 //! 6. A stack's count from the item's `rarity` pair for that rarity (its
-//!    last pair if it has fewer), in whole clips for ammo (every ammo's pair
-//!    is 2 to 5 clips); gear gets the rarity level of its `rarity` list
+//!    last pair if it has fewer); gear gets the rarity level of its `rarity` list
 //!    (`[0, 1, 2, 3]`), which the lobby shows from the item's modifications
 //!    (`lobby.md` §2.6).
 //!
@@ -65,7 +63,8 @@
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
 use super::dictionary::Dictionary;
-use super::item_params::{ItemParams, item_params, shop_unit};
+use super::equipment_level::EquipmentLevel;
+use super::item_params::{ItemParams, item_params};
 use super::prices::GOLD_IN_SILVER;
 use super::scopes::SCOPE_CATEGORY;
 pub use crate::v021d::drops::Rng;
@@ -338,13 +337,9 @@ impl DropTable {
 }
 
 impl DropTable {
-    /// Whether a roll of this table drawn by `levels` ([`roll`]) can give
-    /// `drop`: an item of a category it rolls, that can drop, of a level the
-    /// weights can reach (any, for a category that goes by no level, and the
-    /// highest weighted at most for [`ItemLevels::AtMost`]), and as many of
-    /// it, of a rarity, as the item's own rarity lists give. Gold, which a
-    /// roll pays in silver, and silver are no such drop.
-    pub fn could_give(&self, dictionary: &Dictionary, drop: &Drop, levels: ItemLevels) -> bool {
+    /// Offline records contain no entry level. Check the possible rewards
+    /// across all three levels, including category, rarity and quantity.
+    pub fn could_give(&self, dictionary: &Dictionary, drop: &Drop) -> bool {
         let Some(item) = dictionary.item(drop.dict_id) else {
             return false;
         };
@@ -359,9 +354,7 @@ impl DropTable {
         {
             return false;
         }
-        let level = self.level_independent.contains(&item.category)
-            || levels.most().is_none_or(|most| params.item_level <= most);
-        let amount = if item.is_stack {
+        if item.is_stack {
             params
                 .stack_rarity
                 .get(usize::from(drop.rarity))
@@ -370,8 +363,7 @@ impl DropTable {
             // A list of none gives rarity 0 (`rolled`).
             drop.count == 1
                 && (params.gear_rarity.contains(&drop.rarity) || (params.gear_rarity.is_empty() && drop.rarity == 0))
-        };
-        level && amount
+        }
     }
 }
 
@@ -387,7 +379,8 @@ fn droppable(
         // and the variants, `super::scopes`), whatever a drop table says.
         .filter(move |item| item.category == category && category != SCOPE_CATEGORY)
         .filter_map(|item| item_params(item.dict_id))
-        .filter(|params| params.drop_weight > 0)
+        // [srp] Nor ammunition: every round is every account's (`docs/notes/ammo.md`).
+        .filter(|params| params.drop_weight > 0 && !super::rounds::is_ammo(params.dict_id))
 }
 
 /// What a roll that picked `params` gives, at a rarity from the table
@@ -412,12 +405,10 @@ fn rolled(table: &DropTable, dictionary: &Dictionary, params: &ItemParams, rng: 
         let pairs = params.stack_rarity;
         let used = rarity.min(pairs.len().saturating_sub(1));
         let (least, most) = pairs.get(used).copied().unwrap_or((1, 1));
-        let step = shop_unit(params.dict_id);
-        let (least, most) = ((least / step).max(1), (most / step).max(1));
-        let steps = least + rng.below(most.saturating_sub(least) + 1);
+        let (least, most) = (least.max(1), most.max(1));
         Drop {
             dict_id: params.dict_id,
-            count: steps * step,
+            count: least + rng.below(most.saturating_sub(least) + 1),
             rarity: used as u8,
         }
     } else {
@@ -459,6 +450,49 @@ impl ItemLevels<'_> {
             }
         }
     }
+}
+
+/// Match rewards and cards roll a level once, before choosing a category.
+/// A sparse category (e.g. no level-one machine guns) cannot change the
+/// 90/10 split or send the roll outside its level. Cosmetics keep the same
+/// group weight and duplicate protection as the original table.
+pub fn match_drop(
+    table: &DropTable,
+    dictionary: &Dictionary,
+    owned: &[u16],
+    played: EquipmentLevel,
+    rng: &mut Rng,
+) -> Option<Drop> {
+    if unit(rng) >= table.item_chance() {
+        return None;
+    }
+    let level = if rng.below(10) == 0 { played.next() } else { played };
+    let mut groups = Vec::new();
+    for group in &table.categories {
+        if group.weight == 0 || group.categories == [NOTHING] {
+            continue;
+        }
+        let mut categories = Vec::new();
+        for &category in &group.categories {
+            let independent = table.level_independent.contains(&category);
+            let cosmetic = COSMETIC_CATEGORIES.contains(&category);
+            let items: Vec<_> = droppable(dictionary, category)
+                .filter(|item| independent || item.equipment_level() == level)
+                .filter(|item| !cosmetic || !owned.contains(&item.dict_id))
+                .collect();
+            if !items.is_empty() {
+                categories.push(items);
+            }
+        }
+        if !categories.is_empty() {
+            groups.push((group.weight, categories));
+        }
+    }
+    let weights: Vec<_> = groups.iter().map(|(weight, _)| *weight).collect();
+    let categories = &groups[rng.pick(&weights)?].1;
+    let items = &categories[rng.below(categories.len() as u32) as usize];
+    let weights: Vec<_> = items.iter().map(|item| item.drop_weight).collect();
+    Some(dropped(table, dictionary, items[rng.pick(&weights)?], rng))
 }
 
 /// One roll of `table` with the item level drawn by `levels`, with
@@ -517,6 +551,28 @@ pub fn roll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_gear_is_nine_in_ten_here_and_one_in_ten_next() {
+        let dictionary = Dictionary::shared();
+        let mut table = Drops::shared().drop_card.clone();
+        table.categories.retain(|group| !group.categories.iter().any(|c| table.level_independent.contains(c)));
+        let mut rng = Rng::new(73);
+        for played in EquipmentLevel::ALL {
+            let mut higher = 0;
+            for _ in 0..2000 {
+                let item = match_drop(&table, dictionary, &[], played, &mut rng).unwrap();
+                let level = item_params(item.dict_id).unwrap().equipment_level();
+                assert!(level == played || level == played.next());
+                higher += u32::from(level > played);
+            }
+            if played == EquipmentLevel::Three {
+                assert_eq!(higher, 0);
+            } else {
+                assert!((150..=250).contains(&higher), "{played:?} rolled {higher}");
+            }
+        }
+    }
 
     #[test]
     fn reads_the_026g_drop_tables() {
@@ -630,15 +686,6 @@ mod tests {
         let level = low[0].item_level;
         assert!(level > 0 && low.iter().all(|params| params.item_level == level));
         assert_eq!(generic.nearest_candidates(dictionary, 8, 5, None), rifles);
-        // Premium copies never drop: their weight is 0.
-        for category in [8, 13, 14, 15, 16, 17] {
-            for level in 0..16 {
-                for params in generic.candidates(dictionary, category, level) {
-                    let item = dictionary.item(params.dict_id).unwrap();
-                    assert!(!item.name.ends_with("_premium"), "{}", item.name);
-                }
-            }
-        }
         // Cosmetics are not picked by level: every one that can drop, and
         // only the `drp_` ones.
         let camouflages = generic.candidates(dictionary, 25, 9);
@@ -914,21 +961,19 @@ mod tests {
     }
 
     #[test]
-    fn ammo_would_drop_in_whole_clips() {
-        // No table of 0.26g has an ammo category, but the count rule holds
-        // for any stack: a table that does.
+    fn ammo_never_drops() {
+        // No table of 0.26g has an ammo category; one that did drops nothing of it.
         let dictionary = Dictionary::shared();
         let mut table = Drops::shared().generic.clone();
         table.categories = vec![CategoryGroup {
             weight: 1,
             categories: vec![9],
         }];
+        assert!(droppable(dictionary, 9).next().is_none());
         let mut rng = Rng::new(3);
         for _ in 0..300 {
-            let drop = roll(&table, dictionary, &[], ItemLevels::Row(table.row(5).unwrap()), 0, &mut rng).unwrap();
-            let params = item_params(drop.dict_id).unwrap();
-            assert_eq!(drop.count % params.clip_size, 0);
-            assert!((60..=150).contains(&drop.count));
+            let drop = roll(&table, dictionary, &[], ItemLevels::Row(table.row(5).unwrap()), 0, &mut rng);
+            assert!(drop.is_none_or(|drop| item_params(drop.dict_id).unwrap().kind != "ammo"));
         }
     }
 

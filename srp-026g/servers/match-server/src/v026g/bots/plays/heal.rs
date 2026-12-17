@@ -38,7 +38,7 @@ pub(crate) struct Item {
     pub(crate) also: &'static [(Pool, f32)],
 }
 
-pub(crate) const ITEMS: [Item; 4] = [
+pub(crate) const ITEMS: [Item; Drug::ALL.len()] = [
     Item {
         drug: Drug::Medkit,
         delay_s: 2.0,
@@ -66,12 +66,12 @@ pub(crate) const ITEMS: [Item; 4] = [
         ],
         also: &[],
     },
-    // `scripts/content-edit/medicines.tsv` `antitoxin`: use_s 1, active_s 15 (10 before the retune of revision 69).
+    // Antitoxin restores 1/30 of the infection pool per second throughout its active time.
     Item {
         drug: Drug::Antitoxin,
         delay_s: 1.0,
-        active_s: 15.0,
-        treats: &[(Pool::Infection, 0.5)],
+        active_s: 20.0,
+        treats: &[(Pool::Infection, 2.0 / 3.0)],
         also: &[],
     },
     // The military medkit (A311, `loadouts::KitMedkit`): `scripts/content-edit/medicines.tsv` `military_medkit`: use_s 2,
@@ -86,6 +86,25 @@ pub(crate) const ITEMS: [Item; 4] = [
             (Pool::Head, 0.24),
             (Pool::Hands, 1.0),
             (Pool::Legs, 1.0),
+        ],
+        also: &[(Pool::Pain, 0.5)],
+    },
+    // The Faction Wars medkits from medicines.tsv. Black Market leaves limbs
+    // untreated, Science treats infection as well.
+    Item {
+        drug: Drug::BlackMarket,
+        delay_s: 2.0,
+        active_s: 1.0,
+        treats: &[(Pool::Body, 1.0), (Pool::Head, 1.0)],
+        also: &[(Pool::Pain, 1.0)],
+    },
+    Item {
+        drug: Drug::Science,
+        delay_s: 2.0,
+        active_s: 3.0,
+        treats: &[
+            (Pool::Body, 1.0), (Pool::Head, 1.0), (Pool::Hands, 1.0),
+            (Pool::Legs, 1.0), (Pool::Infection, 1.0),
         ],
         also: &[(Pool::Pain, 0.5)],
     },
@@ -175,7 +194,7 @@ pub(super) const PLAY: Play = Play {
 
 /// Medkits it may still use in its kit slots.
 pub(super) fn medkits_left(cx: &Ctx) -> u32 {
-    u32::from(cx.bot.pantry.in_hand(Drug::Medkit)) + u32::from(cx.bot.pantry.in_hand(Drug::Military))
+    cx.bot.pantry.held().iter().filter(|held| held.drug.is_medkit()).map(|held| u32::from(held.hand)).sum()
 }
 
 /// Whether `held` was pressed and its effect is not over (a hit stops it under patch 84).
@@ -391,14 +410,14 @@ mod tests {
     use super::*;
 
     /// Patch 84 since revision 69: a hit stops the medkits and the bandages, never the antitoxin (it heals the
-    /// infection alone), and the antitoxin's window is its 15 s.
+    /// infection alone), and the antitoxin stays active for 20 s.
     #[test]
     fn a_hit_stops_every_drug_but_the_antitoxin() {
-        for drug in [Drug::Medkit, Drug::Bandages, Drug::Military] {
+        for drug in Drug::ALL.into_iter().filter(|drug| *drug != Drug::Antitoxin) {
             assert!(item(drug).hit_stops(), "{drug:?}");
         }
         assert!(!item(Drug::Antitoxin).hit_stops());
-        assert_eq!(item(Drug::Antitoxin).active_s, 15.0);
+        assert_eq!(item(Drug::Antitoxin).active_s, 20.0);
     }
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::stock::{Reading, Readings};
@@ -408,6 +427,19 @@ mod tests {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         s.bot(0, 0, at).health = health;
         s
+    }
+
+    #[test]
+    fn faction_wars_medkits_treat_their_own_pools() {
+        let w = NeedWeights::default();
+        let mut hurt = Pools::FULL;
+        hurt.legs[0] = 0.0;
+        let attack = item(Drug::of_name("blackmarket_medkit").unwrap());
+        let support = item(Drug::of_name("science_medkit").unwrap());
+        assert_eq!(need(attack, &hurt, &w), 0.0);
+        assert_eq!(need(support, &hurt, &w), w.legs);
+        assert_eq!((attack.active_s, support.active_s), (1.0, 3.0));
+        assert!(support.treats.contains(&(Pool::Infection, 1.0)));
     }
 
     #[test]
@@ -535,7 +567,7 @@ mod tests {
             assert!(close(rate, 1.0 / 2.5), "medkit {pool:?} {rate}");
         }
         let antitoxin = rates(Drug::Antitoxin);
-        assert!(antitoxin.len() == 1 && close(antitoxin[0].1, 0.5 / 15.0), "{antitoxin:?}");
+        assert!(antitoxin.len() == 1 && close(antitoxin[0].1, 1.0 / 30.0), "{antitoxin:?}");
         for it in &ITEMS {
             for &(pool, amount) in it.treats.iter().chain(it.also) {
                 let rate = amount / it.active_s;

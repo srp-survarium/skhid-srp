@@ -34,6 +34,7 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_HOOK_MEM_READ,
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
+import hooks_026g
 import patch_026g as base
 
 ENVIRONMENT, CREATE_FILE, WRITE_FILE, CLOSE_HANDLE, THREAD_SLOT = 0x8701B4, 0x870048, 0x870108, 0x870040, 0x870118
@@ -98,8 +99,8 @@ class Run:
 
         for at, _ in (INPUT, ANIMATIONS, LOAD, MINIMAP_TEST, MINIMAP_LISTED, FRAME):
             entry = (at + 5 + self.read(at + 1)) & 0xFFFFFFFF
-            fxsave = entry + bytes(self.emu.mem_read(entry, 64)).index(bytes.fromhex("0f ae 04 24"))
-            self.emu.hook_add(UC_HOOK_CODE, save, begin=fxsave, end=fxsave)
+            saving = entry + hooks_026g.save_call(bytes(self.emu.mem_read(entry, 96)))
+            self.emu.hook_add(UC_HOOK_CODE, save, begin=saving, end=saving)
         gate = base.arena().symbols["sync_log_gate_Log"]
         self.emu.hook_add(UC_HOOK_MEM_READ, test, begin=gate, end=gate)
         self.emu.hook_add(UC_HOOK_MEM_READ, load, begin=ITEM + 0xC0BB0, end=ITEM + 0xC0BB3)

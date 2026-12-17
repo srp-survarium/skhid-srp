@@ -89,10 +89,13 @@ reload.
     nothing more, the chamber gets the same round. Without it the end would take one more round from
     the stack and chamber it over the one there (the check sees 29 + 1 + 79: a round lost).
 
-  A load is the same twice as once (a top-up), so the commit needs no state: nothing new in a
-  world, no parser change. A world read mid-reload subscribes the reload again; its event, whether
-  the clip plays it again or not, loads what is due. A clip without the channel loads at its end, as
-  before.
+  Ordinary reloads top up the same way twice and need no extra state.
+  The [AK-74 paired magazine](weapons-stk2.md) uses the saved clip and
+  the current side to exchange two partial counts once. After a direct
+  exchange or an earlier commit, `keep_counts` resumes at 0x310E4C with
+  the weapon in ESI. This skips the top-up and preserves the remaining
+  work at the end of the animation. Loading a world subscribes the reload
+  again. A clip without a seat event commits at the end.
 - **Left before the seat:** the old magazine, as the game: nothing was taken out (the rounds seen
   pulled out are in the count; a chamber-on-reload gun goes to its chamber-a-round state, as before).
 - **Changes the simulation:** `simulation_changes.tsv`'s `next` row.

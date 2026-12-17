@@ -60,6 +60,7 @@ use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
+use crate::v026g::registry::Equipment;
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
 /// the clients' upload: two of them, 30 to 60 KB each [LIKELY, the worlds saved]). While a bot waits to see its
@@ -270,14 +271,13 @@ impl Walkers {
             )
         );
         log::info!("Match {id:#x}: {}", switch_log::env_switches());
-        let project = formed.played.map().project;
+        let project = session::v026g::pvb::bot_project(formed.played.map());
         maps.request(project);
         let teams: Vec<u8> = formed.places.iter().map(|place| place.team).collect();
-        let bots: Vec<_> = formed
-            .profiles
-            .iter()
-            .map(survarium::v026g::loadouts::bot_equipment_of)
-            .collect();
+        let bots = match &formed.equipment {
+            Equipment::FactionWars { bots, .. } => bots.clone(),
+            _ => formed.profiles.iter().map(survarium::v026g::loadouts::bot_equipment_of).collect(),
+        };
         let roles: Vec<Option<&str>> = bots
             .iter()
             .map(|bot| bot.map(|(_, role)| role.name()))
@@ -332,21 +332,28 @@ impl Walkers {
             .map(|profile| survarium::v026g::bot_skills::profile_kit_speeds(profile, 0))
             .collect();
         let speed_kits = kit_speeds.iter().map(|s| s.as_ref().map(|_| (0u8, None))).collect();
+        let bots = Bots::new_with(
+            id,
+            rules.mode,
+            formed.played.map().level,
+            &teams,
+            &driven,
+            &roles,
+            crate::v026g::bots::tuning::TeamTunings::new(tuning),
+            trace,
+        )
+        .with_container_teams(formed.played.map().container_teams)
+        // [A241] The players' clients sway the bots' aimed automatic shots as their own.
+        .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
+        let bots = match &formed.equipment {
+            Equipment::FactionWars { .. } => {
+                let tier = equipments.iter().flatten().map(|equipment| equipment.tier).max().unwrap_or_default();
+                bots.with_faction_kits(&formed.profiles, tier)?
+            }
+            _ => bots.with_tiers(&equipments),
+        };
         Some(Self {
-            bots: Bots::new_with(
-                id,
-                rules.mode,
-                formed.played.map().level,
-                &teams,
-                &driven,
-                &roles,
-                crate::v026g::bots::tuning::TeamTunings::new(tuning),
-                trace,
-            )
-            .with_container_teams(formed.played.map().container_teams)
-            // [A241] The players' clients sway the bots' aimed automatic shots as their own.
-            .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live)
-            .with_tiers(&equipments),
+            bots,
             maps,
             project,
             station_draw: rules.items.and_then(|items| match items {
@@ -629,8 +636,7 @@ fn shot_reach_in(
     let kit = profile.kits.get(kit)?;
     let (index, _) = (*kit.slots.get(slot)?)?;
     let item = profile.items.get(usize::from(index))?;
-    let dictionary = survarium::v026g::dictionary::Dictionary::shared();
-    crate::v026g::bots::shot_reach::reach_of(&dictionary.item(item.dict_id)?.cfg_name)
+    crate::v026g::bots::shot_reach::reach_of_item(survarium::v026g::dictionary::Dictionary::shared(), item.dict_id)
 }
 
 /// What a bot wears against a zone's hits (F2, `zone_cost.rs`): the armour among the items of its kit `kit` and that
@@ -1886,14 +1892,16 @@ mod tests {
                 // What the owner's kit puts in the pockets the armour opens (`loadouts::bot_pockets`).
                 let equipment = BotEquipment { tier, rusher: RusherKit::Smg, mask: BotMask::Table };
                 let kit = &loadouts::bot_kits_in_stored(equipment, role, true, false, PocketStore::PerLife)[0];
+                let (open, _) = loadouts::pockets(kit);
                 let room = loadouts::BotPocketRoom::of_bot(equipment, role, true);
-                assert_eq!(room.open, loadouts::pockets(kit).0, "{role:?} {tier:?}: the tests' skills open no pocket");
-                let expect_new: u32 = loadouts::bot_pockets(role, room)
+                assert_eq!(room.open, open, "{role:?} {tier:?}: the tests' skills open no pocket");
+                let expect_new: u32 = loadouts::bot_pockets(role, room, true)
                     .iter()
                     .filter(|item| item.name == BOT_GRENADE.name)
                     .map(|item| item.count)
                     .sum();
                 assert!(expect_new == 0 || role == BotRole::Support, "{role:?} {tier:?}: only the support carries one");
+                assert_eq!(loadouts::grenades_in(kit), expect_new, "{role:?} {tier:?}");
                 supports_with_one += u32::from(expect_new == 1);
                 let at = format!("{role:?} {tier:?}");
                 let stocked = profile_of(role, tier, true, PocketStore::PerLife);
@@ -1902,7 +1910,8 @@ mod tests {
                 assert_eq!(grenades_in_lives(&matched), (expect_new, 0), "{at}: owner's kit, storage at the count");
                 let old = profile_of(role, tier, false, PocketStore::PerLife);
                 // The old pockets' frag (`loadouts::BOT_GRENADE`): one, an RGD-5 taking two units of a pocket of two.
-                assert_eq!(grenades_in_lives(&old), (1, 1), "{at}: the old pockets");
+                let expect_old = u32::from(open >= 3);
+                assert_eq!(grenades_in_lives(&old), (expect_old, expect_old), "{at}: the old pockets");
                 assert!(matches!(Throws::of_profile(&stocked, Player::Bot, false), Throws::Bot(_)), "{at}");
             }
         }

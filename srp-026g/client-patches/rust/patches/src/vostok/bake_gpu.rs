@@ -71,6 +71,11 @@ impl Ms {
         self.0 as u32
     }
 
+    /// The whole microseconds, for a log line.
+    pub fn micros(self) -> u32 {
+        (self.0 * 1000.0) as u32
+    }
+
     /// The game's float (its frame's and process_compression's ms).
     fn raw(self) -> f32 {
         self.0
@@ -160,7 +165,7 @@ fn format(kind: TextureKind) -> u32 {
 
 /// A texture with one reference of ours (vostok::baker's Texture), let go
 /// when dropped, on its thread.
-struct HeldTexture {
+pub(super) struct HeldTexture {
     texture: Texture,
     _local: Local,
 }
@@ -168,7 +173,7 @@ struct HeldTexture {
 impl HeldTexture {
     /// The texture with one reference more. `texture` is alive: a reference
     /// is held, or the game just made it.
-    fn hold(texture: raw::ResTexture) -> HeldTexture {
+    pub(super) fn hold(texture: raw::ResTexture) -> HeldTexture {
         let texture = Texture::of(texture);
         texture.hold();
         HeldTexture { texture, _local: PhantomData }
@@ -179,7 +184,7 @@ impl HeldTexture {
     }
 
     /// The handle, our reference given to whoever releases it.
-    fn into_raw(self) -> raw::ResTexture {
+    pub(super) fn into_raw(self) -> raw::ResTexture {
         let texture = self.raw();
         core::mem::forget(self);
         texture
@@ -195,13 +200,13 @@ impl Drop for HeldTexture {
 /// A model instance with one reference of ours (vostok::baker's Model), let
 /// go when dropped: its surface stays alive while a bake for it is pending,
 /// whoever leaves.
-struct HeldModel {
+pub(super) struct HeldModel {
     model: Model,
     _local: Local,
 }
 
 impl HeldModel {
-    fn hold(model: raw::RenderModelInstance) -> HeldModel {
+    pub(super) fn hold(model: raw::RenderModelInstance) -> HeldModel {
         let model = Model::of(model);
         model.hold();
         HeldModel { model, _local: PhantomData }
@@ -232,14 +237,19 @@ enum ErrorType {
 /// A bake's query, not finished yet: finished once, by process_compression's
 /// tail ([`into_tail`](Self::into_tail)) or with an error (when dropped, as
 /// on_textures_loaded fails a bake: patch 70 makes its waiting queries again).
-struct PendingQuery {
+pub(super) struct PendingQuery {
     query: raw::QueryResultForCook,
     _local: Local,
 }
 
 impl PendingQuery {
+    /// A query of the baker's nothing has finished, now this one's to finish.
+    pub(super) fn new(query: raw::QueryResultForCook) -> PendingQuery {
+        PendingQuery { query, _local: PhantomData }
+    }
+
     /// For process_compression's tail, which finishes it.
-    fn into_tail(self) -> raw::QueryResultForCook {
+    pub(super) fn into_tail(self) -> raw::QueryResultForCook {
         let query = self.query;
         core::mem::forget(self);
         query
@@ -626,7 +636,7 @@ impl<'c> Issue<'c> {
         f.clear_query();
         let job = Job {
             cook,
-            query: PendingQuery { query, _local: PhantomData },
+            query: PendingQuery::new(query),
             surface,
             model: HeldModel::hold(model),
             kind,
@@ -662,13 +672,14 @@ impl Issuing<'_> {
         self.job.name()
     }
 
-    /// The bake handed to the GPU ([`compress`]), the ms process_compression
-    /// ran until now kept for its log line, and the frame's texture holder
-    /// emptied (it holds the type getter's stale texture since 0x12ED0F;
-    /// the epilogue releases what it holds and the target's reference).
-    pub fn issue(self) -> Result<Issued, IssueFailed> {
+    /// The bake handed to the GPU ([`compress`]), its work submitted as
+    /// `submit` says, the ms process_compression ran until now kept for its
+    /// log line, and the frame's texture holder emptied (it holds the type
+    /// getter's stale texture since 0x12ED0F; the epilogue releases what it
+    /// holds and the target's reference).
+    pub fn issue(self, submit: Submit) -> Result<Issued, IssueFailed> {
         let Issuing { site, job, source } = self;
-        let compressed = compress(site.thread, &job, source);
+        let compressed = compress(site.thread, &job, source, submit);
         let since = Stamp::now(site.thread);
         let issue_ms = site.frame.timer_start().ms_to(since, site.thread);
         site.frame.clear_texture();
@@ -711,6 +722,16 @@ pub enum CaptureError {
     /// The level's blocks not inside the DDS (past its size, or before its
     /// header's end).
     Fit { offset: DdsOffset, size: DdsSize },
+}
+
+/// When a bake's GPU work is submitted (the immediate context's Flush).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Submit {
+    /// By a Flush after its last copy, as each issue did before.
+    AfterLastCopy,
+    /// By the one Flush at its dispatch's end ([`flush`]), with the other
+    /// bakes the frame started.
+    AtDispatchEnd,
 }
 
 /// Where a level's blocks go in the DDS.
@@ -844,9 +865,10 @@ impl Drop for Capturing<'_> {
 /// The compressor run as 0x11F3F0 runs it (the DDS header, level 0 a GPU
 /// copy of the target, the levels drawn from it, each compressed and copied
 /// to a staging), but no level is mapped: [`readback`] keeps each staging,
-/// and the last copy is flushed so the GPU has it. No DDS is allocated: the
-/// header is the readback's, the cursor counts places ([`DdsOffset`]).
-fn compress(thread: &Thread, job: &Job, source: raw::ResTexture) -> Result<Readback, CompressError> {
+/// and with `AfterLastCopy` the last copy is flushed so the GPU has it
+/// (`AtDispatchEnd`: [`flush`] does). No DDS is allocated: the header is the
+/// readback's, the cursor counts places ([`DdsOffset`]).
+fn compress(thread: &Thread, job: &Job, source: raw::ResTexture, submit: Submit) -> Result<Readback, CompressError> {
     let Extent { width, height } = job.extent;
     let (kind, format) = (job.kind, format(job.kind));
     let normal = u32::from(kind == TextureKind::N);
@@ -889,9 +911,11 @@ fn compress(thread: &Thread, job: &Job, source: raw::ResTexture) -> Result<Readb
         }
     }
     let kept = capture.end();
-    // SAFETY: Flush on the immediate context the copies went to: the last
-    // copy (0x11F738's) submitted, as compress_mip flushes before each (0x11F71C).
-    unsafe { raw::engine_context_flush(Some(device.context)) }
+    if submit == Submit::AfterLastCopy {
+        // SAFETY: Flush on the immediate context the copies went to: the last
+        // copy (0x11F738's) submitted, as compress_mip flushes before each (0x11F71C).
+        unsafe { raw::engine_context_flush(Some(device.context)) }
+    }
     release_levels(&levels[..count as usize]);
     drop(level0);
     let kept = match kept {
@@ -1022,6 +1046,26 @@ pub fn readback(ctx: &mut Context<'_>) -> bool {
     }
     // ESI keeps the staging: the exit releases compress_mip's reference
     true
+}
+
+/// `compress_mip.flush` and `make_mips.flush`: whether this thread's compress
+/// is [`compress`]'s (its Flush a level skipped: nothing waits for a level,
+/// and its copies are submitted by the one Flush after the last or at the
+/// dispatch's end). Any other compress (another thread's, the stock bake): no.
+pub fn compressing(ctx: &Context<'_>) -> bool {
+    let thread = ctx.thread();
+    CAPTURE.with(thread, |c| c.as_ref().is_some_and(|bound| bound.get(thread).is_some()))
+}
+
+/// The immediate context's Flush, on the bakes' thread: the work of the
+/// bakes started with [`Submit::AtDispatchEnd`] submitted. None before the
+/// render device is made.
+pub fn flush(_: &Thread) {
+    if let Some(context) = immediate_context() {
+        // SAFETY: Flush on the device's immediate context, on the thread
+        // whose bakes put their work in it.
+        unsafe { raw::engine_context_flush(Some(context)) }
+    }
 }
 
 /// How a level is mapped: D3D11_MAP_READ, waiting for the GPU or with

@@ -627,6 +627,13 @@ impl BotJumping {
     }
 }
 
+/// Two supplied kits can point at the same stack in the match profile.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reserves {
+    PerKit,
+    Shared,
+}
+
 /// Its kits, the one in hand and the next, and what each has left.
 pub(super) struct BotGear {
     /// Its kits by index (the profile's, `survarium::v026g::loadouts::
@@ -635,6 +642,7 @@ pub(super) struct BotGear {
     /// a spawn fills a life's rounds from it, and only the rounds fired
     /// are gone. Empty for a bot of no role.
     pub(super) kits: Vec<(&'static guns::Arms, u32)>,
+    pub(super) reserves: Reserves,
     /// The stamina rates of each of its kits, by the same index (`stamina::Rates::of_kit`); empty for a bot of no role
     /// (the light kit's then). A life's reckoning takes them with `think.stamina_rates` kit.
     pub(super) kit_rates: Vec<stamina::Rates>,
@@ -659,6 +667,7 @@ impl BotGear {
     pub(super) fn new(kits: Vec<(&'static guns::Arms, u32)>, life_carried: u32) -> Self {
         Self {
             kits,
+            reserves: Reserves::PerKit,
             kit_rates: Vec::new(),
             technical: technical_skills::Skills::default(),
             life_carried,
@@ -677,6 +686,7 @@ impl BotGear {
     pub(super) fn new_life(&mut self, left: u32) {
         let Self {
             kits,
+            reserves,
             // Its kits' rates, by the kit.
             kit_rates: _,
             // Its tier's skills.
@@ -690,7 +700,11 @@ impl BotGear {
             kit_chosen,
             resupplies: _,
         } = self;
-        if let Some(over) = kits.get_mut(*kit) {
+        if *reserves == Reserves::Shared {
+            for (_, rounds) in kits.iter_mut() {
+                *rounds = left;
+            }
+        } else if let Some(over) = kits.get_mut(*kit) {
             over.1 = left;
         }
         *kit = (*kit_chosen).min(kits.len().saturating_sub(1));

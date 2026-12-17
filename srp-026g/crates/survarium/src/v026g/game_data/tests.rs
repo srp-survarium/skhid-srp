@@ -6,11 +6,11 @@ fn the_test_archive_is_0_26g_with_the_test_patches() {
     assert_eq!(data.origin, TEST_ORIGIN);
     // 0.26g's 508, the Bandit balaclava's config of patch 15, the English
     // and Ukrainian localizations, srp's own configs (SRP_TABLES, the shop's
-    // and the sets', TEST_SETS), Blackout's 24 (BLACKOUT_EDITS) and the
+    // and the sets', TEST_SETS), the two battery variants' 24 each and the
     // free-for-alls' 24 (FREE_FOR_ALL_EDITS), and 0.26g's sounds' options and materials: 52
     // presets, 128 composites, 607 collections, 4843 recordings' options and the 2 materials' files
     // (SOUND_OPTIONS, SOUND_MATERIALS).
-    assert_eq!(data.len(), 511 + 5632 + SRP_TABLES.len() + 2 + 24 + 24);
+    assert_eq!(data.len(), 511 + 5632 + SRP_TABLES.len() + 2 + 3 * 24);
     assert!(data.file("localization/ukrainian/localization").is_some());
     assert!(
         data.file("gameplay/items/armour/mask/bandit_026.options")
@@ -96,8 +96,9 @@ fn srp_needs_readable_server_game_data() {
     with_srp_tables(&mut files);
     with_pocket_units(&mut files);
     with_removed_kinds(&mut files);
-    with_pay_rolls(&mut files);
-    with_blackout_maps(&mut files);
+    with_test_rolls(&mut files);
+    with_variant_maps(&mut files, BLACKOUT_EDITS);
+    with_variant_maps(&mut files, FACTION_WARS_EDITS);
     let mut projects = opened.projects.clone();
     with_free_for_all_maps(&mut files, &mut projects);
     with_twists_only_map(&mut files);

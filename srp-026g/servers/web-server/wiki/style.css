@@ -665,3 +665,59 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 @media (prefers-color-scheme:dark) { .fx-tag.cripple { color:#d9a441 } }
 .fx-tags { margin:0; display:flex; flex-wrap:wrap; gap:4px 10px }
 .fx-tags:empty { display:none }
+
+/* Faction Wars. A column per team, the two roles in the same order. */
+.fw-levels { display:flex; flex-wrap:wrap; gap:6px; margin:20px 0 }
+.fw-levels a { padding:9px 18px; border:1px solid var(--rule); color:var(--ink-2); font:700 .88rem var(--display); text-decoration:none }
+.fw-levels a:hover { border-color:var(--accent); color:var(--accent) }
+.fw-levels [aria-current] { background:var(--ink); color:var(--bg); border-color:var(--ink) }
+.fw-draw { margin:0 0 10px; border:1px solid var(--rule); background:var(--panel) }
+.fw-draw summary,.fw-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.fw-draw summary { cursor:pointer; position:relative; padding:16px 0 }
+.fw-draw summary::-webkit-details-marker { display:none }
+.fw-draw summary:hover { background:color-mix(in srgb,var(--accent) 5%,transparent) }
+.fw-draw summary::after { content:'+'; position:absolute; top:50%; right:16px; transform:translateY(-50%); color:var(--accent); font:1.55rem var(--data) }
+.fw-draw[open] summary::after { content:'−' }
+.fw-team { display:flex; align-items:center; gap:12px; padding:0 32px 0 18px; overflow-wrap:anywhere }
+.fw-team img { width:46px; height:46px; object-fit:contain; flex:none }
+.fw-team strong { font:700 1.12rem var(--display) }
+.fw-team small { display:block; margin-top:4px; color:var(--ink-2); font-size:.8rem }
+.fw-side { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0 }
+.fw-side+.fw-side { border-left:2px solid var(--rule) }
+.fw-kit { padding:16px; min-width:0; border-top:1px solid var(--rule); overflow-wrap:anywhere }
+.fw-kit+.fw-kit { border-left:1px solid var(--rule) }
+.fw-kit h3 { margin:0; font:700 1.15rem var(--display) }
+.fw-kit h3 span { display:block; margin-bottom:5px; font-size:.72rem; color:var(--accent); text-transform:uppercase; letter-spacing:.09em }
+.fw-kit:nth-child(2) h3 span,.fw-capacity span+span b { color:#327e74 }
+.fw-pack { min-height:2.55em; font-size:.8rem; color:var(--ink-2); margin:4px 0 8px }
+.fw-gear,.fw-pockets { display:grid; gap:4px; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.fw-gear { min-height:108px; align-content:start }
+.fw-item,.fw-art,.fw-empty { display:grid; place-items:center; min-width:0; height:52px; position:relative; border:1px solid var(--rule); background:color-mix(in srgb,var(--ink) 4%,transparent); font-size:.65rem; color:var(--ink); text-decoration:none }
+.fw-item img { max-width:100%; max-height:50px; object-fit:contain }
+.fw-item:hover,.fw-item:focus-visible { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent) }
+.fw-item b { position:absolute; bottom:0; right:0; padding:1px 3px; background:var(--panel); font:700 .72rem var(--data) }
+.fw-main { display:flex; gap:6px; align-items:center; margin:10px 0; font:700 .85rem var(--display) }
+.fw-main .fw-item { width:44%; flex:none }
+.fw-capacity { display:grid; gap:4px; font-size:.8rem; margin:12px 0 8px; color:var(--ink-2) }
+.fw-capacity span { display:flex; gap:8px; justify-content:space-between }
+.fw-capacity b { font:700 .9rem var(--data); color:var(--ink) }
+.fw-art { color:#327e74; border-color:currentColor; background:color-mix(in srgb,currentColor 8%,transparent) }
+.fw-art::before { content:''; width:15px; height:15px; transform:rotate(45deg); border:2px solid currentColor; outline:1px solid currentColor; outline-offset:3px }
+.fw-empty { border-style:dashed }
+@media(max-width:950px) {
+  .fw-side { grid-template-columns:minmax(0,1fr); grid-template-rows:subgrid; grid-row:span 2 }
+  .fw-kit+.fw-kit { border-left:0 }
+  .fw-gear,.fw-pockets { grid-template-columns:repeat(auto-fit,minmax(42px,1fr)); min-height:0 }
+}
+@media(max-width:580px) {
+  .fw-draw summary { padding:10px 0 }
+  .fw-draw summary::after { top:26px; right:8px }
+  .fw-team { flex-direction:column; align-items:start; gap:5px; padding:0 9px }
+  .fw-team img { width:34px; height:34px }
+  .fw-team strong,.fw-kit h3 { font-size:.95rem }
+  .fw-kit { padding:10px 8px }
+  .fw-pack,.fw-team small,.fw-capacity { font-size:.74rem }
+  .fw-main { display:grid; gap:4px }
+  .fw-main .fw-item { width:100% }
+  .fw-levels a { flex:1; text-align:center; padding:9px 4px }
+}

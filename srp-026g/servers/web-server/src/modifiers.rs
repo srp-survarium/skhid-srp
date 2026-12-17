@@ -181,7 +181,6 @@ fn grouped() -> &'static [Choice] {
         let mut items: Vec<Choice> = Dictionary::shared()
             .items
             .iter()
-            .filter(|item| item.retired_for.is_none())
             .filter_map(|item| {
                 let group = Group::of(item.category)?;
                 (item.form_of.is_none() || !group.is_weapon()).then_some(Choice {
@@ -191,7 +190,7 @@ fn grouped() -> &'static [Choice] {
                 })
             })
             .collect();
-        items.sort_by_key(|choice| (choice.group, choice.params.item_level, choice.item.dict_id));
+        items.sort_by_key(|choice| (choice.group, choice.params.equipment_level().number(), choice.item.dict_id));
         items
     })
 }
@@ -470,7 +469,7 @@ fn item_html(lang: Lang, item: Option<u16>) -> String {
                  data-title=\"{}\" data-search-name=\"{}\">{}</div>",
                 escape(&choice.item.name),
                 escape(&text(lang, choice.group.name_key())),
-                choice.params.item_level,
+                choice.params.equipment_level().number(),
                 escape(&item_name(lang, dict_id)),
                 escape(&choice.item.name),
                 picture(dict_id),
@@ -523,7 +522,7 @@ fn item_html(lang: Lang, item: Option<u16>) -> String {
             )
             .expect("an offered item has a group")
         ),
-        lang.tf("level {0}", &[("0", &params.item_level)]),
+        lang.tf("level {0}", &[("0", &params.equipment_level().number())]),
         item_lists(lang, dict_id, ""),
     )
 }

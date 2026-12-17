@@ -208,7 +208,6 @@ fn on_the_test_data() -> NewAccount {
         level: 15,
         skills: vec![(101, 5), (102, 2)],
         silver: 1000,
-        rounds: 1000,
         faction: QuestFaction::try_from(1).unwrap(),
         reputation_level: 5,
         own: [("tt_33", 1), ("medkit", 50), ("antitoxin", 50), ("bandages", 20)]
@@ -320,8 +319,7 @@ fn a_modification_its_item_does_not_take_is_named() {
     );
 }
 
-/// An item holds at most [`MAX_RANK`] modifications of its own, with those
-/// it comes with (items.tsv `start`).
+/// An item holds at most [`MAX_RANK`] modifications of its own.
 #[test]
 fn more_modifications_than_an_item_holds_are_named() {
     let mut grant = on_the_test_data();
@@ -335,7 +333,7 @@ fn more_modifications_than_an_item_holds_are_named() {
             Modifications::shared(),
             SkillsTree::shared()
         ),
-        ["`edge_helmet_5`: 4 modifications of its own and the 0 it comes with, more than 3"]
+        ["`edge_helmet_5`: 4 modifications of its own, more than 3"]
     );
     grant.modifications.pop();
     assert_eq!(

@@ -12,6 +12,7 @@
 //! from here and nowhere else.
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
+use weapon_modules::forms::Radix;
 
 pub use crate::dictionary::{Category, Faction, FactionLevel, PROFILE_SLOTS};
 
@@ -29,39 +30,18 @@ pub struct Item {
     pub base_cost: u32,
     /// The item's own config, e.g. `gameplay/items/weapons/wpn_spas_12.options`.
     pub cfg_name: String,
-    /// The plain item a golden or premium copy is (`srp_like`, by its name):
-    /// another item of its category that is no copy itself.
-    pub like: Option<u16>,
-    /// The modifications of its own a new item comes with (`srp_start`).
-    pub start: Vec<u32>,
     /// The item this one is another form of (`srp_form`, by its name): the
     /// same item switched in the lobby (`docs/notes/visor-switch.md`), the
     /// closed Keeper of the open one. The named item is no form itself and
     /// has no other.
     pub form_of: Option<u16>,
-    /// What an owned one is made at an account's load, for a copy no longer
-    /// in the game (`srp_retired`). No shop, bundle, drop or reward gives
-    /// one, and the wiki lists none.
-    pub retired_for: Option<Retired>,
-}
-
-/// [srp] A copy no longer in the game (`srp_retired`): what an owned one
-/// becomes at an account's load.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Retired {
-    /// Its plain item ([`Item::like`]): an owned copy becomes it.
-    pub plain: u16,
-    /// The copy's look, a camouflage that is the plain item's own
-    /// ([`OwnCamouflages`]): `srp_retired` names it. Its owner gets it once,
-    /// on what became the plain item. `None` (`srp_retired` true): nothing.
-    pub look: Option<u16>,
 }
 
 /// [srp] The camouflages that are one item's own: a weapon's
 /// (`docs/notes/weapon-camo.md`, "A weapon's own camouflage") or an armour
 /// piece's (`docs/notes/premium_armour.md`, "Looks"): each `(camouflage,
 /// host)` the file's `items_compatibility` pairs, sorted. A camouflage with
-/// a pair goes on its hosts only; one without is any item's.
+/// a pair goes on its hosts only. One without needs a regular camouflage slot.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OwnCamouflages(Vec<(u16, u16)>);
 
@@ -100,10 +80,19 @@ impl OwnCamouflages {
             .map(|&(_, host)| host)
     }
 
-    /// Whether the camouflage goes on the item `host` by the pairs: any
-    /// camouflage without a pair, and an item's own on that item.
-    pub fn goes_on(&self, camouflage: u16, host: u16) -> bool {
-        self.hosts(camouflage).next().is_none() || self.0.binary_search(&(camouflage, host)).is_ok()
+    /// The camouflages that are `host`'s own.
+    pub fn of(&self, host: u16) -> impl Iterator<Item = u16> + '_ {
+        self.0.iter().filter(move |&&(_, of)| of == host).map(|&(own, _)| own)
+    }
+
+    /// An explicit pair allows a model replacement even on a piece without
+    /// paintable surfaces. Only regular paint needs `camo_available`.
+    pub fn goes_on(&self, camouflage: u16, host: u16, paintable: bool) -> bool {
+        if self.hosts(camouflage).next().is_none() {
+            paintable
+        } else {
+            self.0.binary_search(&(camouflage, host)).is_ok()
+        }
     }
 }
 
@@ -218,8 +207,122 @@ pub struct MatchLevel {
     pub reputation_k: f32,
 }
 
+/// The Attachments window's slots whose part makes the weapon another item of
+/// its set ([`PartSet`]): upgrade slots 7 to 13. The part is no upgrade
+/// record (the item's dict id says it), so no wire record carries it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum BodySlot {
+    Magazine = 7,
+    Barrel = 8,
+    Bipod = 9,
+    Stock = 10,
+    Forend = 11,
+    PistolGrip = 12,
+    Handle = 13,
+}
+
+impl BodySlot {
+    pub const ALL: [BodySlot; 7] = [
+        BodySlot::Magazine,
+        BodySlot::Barrel,
+        BodySlot::Bipod,
+        BodySlot::Stock,
+        BodySlot::Forend,
+        BodySlot::PistolGrip,
+        BodySlot::Handle,
+    ];
+
+    pub fn of_byte(byte: u8) -> Option<BodySlot> {
+        BodySlot::ALL.into_iter().find(|slot| *slot as u8 == byte)
+    }
+}
+
+/// One slot of a set: the parts that go in it, each another look of the
+/// weapon; with none of them the slot holds the weapon's own part.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetSlot {
+    pub slot: BodySlot,
+    /// The window's text for the slot (a localization key).
+    pub label: String,
+    pub parts: Vec<u16>,
+}
+
+/// A weapon whose look is a choice of parts, one a slot (`srp_module_sets`):
+/// each choice is an item of its own, a form. `forms` lists them in mixed
+/// radix order: a form's index is the sum of each slot's choice (0 none,
+/// n its nth part) times the product of the earlier slots' choices' counts.
+/// The first form, with no part, is the base item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartSet {
+    pub slots: Vec<SetSlot>,
+    pub forms: Vec<u16>,
+    /// The forms that are items of their own (`own`): a config made outside the set, with its own
+    /// rig and clips (the PPSh's "Drum", 2295: the PPSh with the drum), which players may hold from
+    /// before its part was one. Every other form is its base's config wearing its parts.
+    pub own: Vec<u16>,
+}
+
+impl PartSet {
+    pub fn base(&self) -> u16 {
+        self.forms[0]
+    }
+
+    /// Whether `form` is an item of its own ([`PartSet::own`]).
+    pub fn is_own(&self, form: u16) -> bool {
+        self.own.contains(&form)
+    }
+
+    fn radix(&self) -> Vec<usize> {
+        self.slots.iter().map(|slot| slot.parts.len()).collect()
+    }
+
+    /// The parts a form of the set holds, each with its slot.
+    pub fn parts(&self, form: u16) -> Vec<(BodySlot, u16)> {
+        let Some(index) = self.forms.iter().position(|&id| id == form) else { return Vec::new() };
+        let radix = self.radix();
+        self.slots
+            .iter()
+            .enumerate()
+            .filter_map(|(axis, slot)| {
+                let choice = Radix(&radix).choice(index, axis)?;
+                Some((slot.slot, *slot.parts.get(choice.checked_sub(1)?)?))
+            })
+            .collect()
+    }
+
+    /// `form` with `part` going on or off: None when no slot of the set takes it.
+    pub fn fit(&self, form: u16, part: u16) -> Option<PartFit> {
+        let index = self.forms.iter().position(|&id| id == form)?;
+        let (axis, choice) = self
+            .slots
+            .iter()
+            .enumerate()
+            .find_map(|(axis, slot)| Some((axis, slot.parts.iter().position(|&p| p == part)? + 1)))?;
+        let radix = self.radix();
+        let radix = Radix(&radix);
+        let held = radix.choice(index, axis)?;
+        Some(PartFit {
+            slot: self.slots[axis].slot,
+            on: *self.forms.get(radix.with(index, axis, choice)?)?,
+            off: if held == choice { *self.forms.get(radix.with(index, axis, 0)?)? } else { form },
+        })
+    }
+}
+
+/// A part going on or coming off one form of its set: the form with it in its
+/// slot, and the form it leaves (the same form when it holds another part
+/// there: taking off a part it does not hold changes nothing).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartFit {
+    pub slot: BodySlot,
+    pub on: u16,
+    pub off: u16,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dictionary {
+    pub part_sets: Vec<PartSet>,
     /// By `dict_id`.
     pub items: Vec<Item>,
     /// `(first_item, second_item)`: e.g. an ammo and a weapon that fires it.
@@ -260,6 +363,46 @@ fn flag(value: &ConfigValue, key: &str) -> Result<bool, ConfigError> {
         .ok_or_else(|| ConfigError(format!("`{key}` is not a boolean")))
 }
 
+/// A set of `srp_module_sets`: `slots`, each `{slot, label, parts}`, and
+/// `forms`, one for every choice ([`PartSet`]).
+fn part_set(row: &ConfigValue) -> Result<PartSet, ConfigError> {
+    let ids = |value: &ConfigValue, key: &str| -> Result<Vec<u16>, ConfigError> {
+        let ConfigValue::Indexed(ids) = value.req(key)? else {
+            return Err(ConfigError(format!("`{key}` is not a list of ids")));
+        };
+        ids.iter()
+            .map(|id| id.as_i32().and_then(|id| u16::try_from(id).ok()).ok_or_else(|| ConfigError(format!("`{key}` holds no id"))))
+            .collect()
+    };
+    let slots = rows(row, "slots", |slot| {
+        let byte: u8 = int(slot, "slot")?;
+        Ok(SetSlot {
+            slot: BodySlot::of_byte(byte).ok_or_else(|| ConfigError(format!("no part slot {byte}")))?,
+            label: slot.str_at("label")?.to_owned(),
+            parts: ids(slot, "parts")?,
+        })
+    })?;
+    let own = match row.get("own") {
+        Some(_) => ids(row, "own")?,
+        None => Vec::new(),
+    };
+    let set = PartSet { slots, forms: ids(row, "forms")?, own };
+    let choices = Radix(&set.radix()).forms().unwrap_or(usize::MAX);
+    let parts: Vec<u16> = set.slots.iter().flat_map(|slot| slot.parts.iter().copied()).collect();
+    let unique = |ids: &[u16]| ids.iter().collect::<std::collections::BTreeSet<_>>().len() == ids.len();
+    let slots: Vec<BodySlot> = set.slots.iter().map(|slot| slot.slot).collect();
+    if set.slots.is_empty() || set.slots.iter().any(|slot| slot.parts.is_empty()) || set.forms.len() != choices {
+        return Err(ConfigError(format!("a part set of {} forms for {choices} choices", set.forms.len())));
+    }
+    if !unique(&parts) || slots.iter().collect::<std::collections::BTreeSet<_>>().len() != slots.len() {
+        return Err(ConfigError("two slots name the same module".into()));
+    }
+    if set.own.iter().any(|form| !set.forms[1..].contains(form)) || !unique(&set.own) {
+        return Err(ConfigError("an own form that is no form of the set but its base".into()));
+    }
+    Ok(set)
+}
+
 /// The rows of a section, each read by `row`.
 fn rows<T>(
     root: &ConfigValue,
@@ -282,36 +425,14 @@ impl Dictionary {
         let root = ConfigValue::parse(dictionaries)?;
 
         let mut entries = rows(&root, "items_dict", |item| {
-            let name_at = |key: &str| {
-                item.get(key).map(|name| {
+            let form = item
+                .get("srp_form")
+                .map(|name| {
                     name.as_str()
                         .map(str::to_owned)
-                        .ok_or_else(|| ConfigError(format!("`{key}` is not a name")))
+                        .ok_or_else(|| ConfigError("`srp_form` is not a name".into()))
                 })
-            };
-            let like = name_at("srp_like");
-            let form = name_at("srp_form").transpose()?;
-            // `true`, or the name of the camouflage that is the copy's look.
-            let retired = match item.get("srp_retired") {
-                None => None,
-                Some(ConfigValue::Boolean(true)) => Some(None),
-                Some(ConfigValue::String(look)) => Some(Some(look.clone())),
-                Some(_) => {
-                    return Err(ConfigError("`srp_retired` is neither true nor a name".into()));
-                }
-            };
-            let start = item.get("srp_start").map_or(Ok(Vec::new()), |ids| {
-                let ConfigValue::Indexed(ids) = ids else {
-                    return Err(ConfigError("`srp_start` is not a list of ids".into()));
-                };
-                ids.iter()
-                    .map(|id| {
-                        id.as_i32()
-                            .and_then(|id| u32::try_from(id).ok())
-                            .ok_or_else(|| ConfigError("`srp_start` holds no id".into()))
-                    })
-                    .collect()
-            })?;
+                .transpose()?;
             let entry = Item {
                 dict_id: int(item, "dict_id")?,
                 name: item.str_at("name")?.to_owned(),
@@ -320,67 +441,11 @@ impl Dictionary {
                 is_premium: flag(item, "is_premium")?,
                 base_cost: int(item, "base_cost")?,
                 cfg_name: item.str_at("cfg_name")?.to_owned(),
-                like: None,
-                start,
                 form_of: None,
-                retired_for: None,
             };
-            Ok((entry, (like.transpose()?, form, retired)))
+            Ok((entry, form))
         })?;
         entries.sort_by_key(|(item, _)| item.dict_id);
-        let plain = |item: &Item, name: &str| {
-            let refuse = |why: &str| {
-                ConfigError(format!(
-                    "item {} `{}`: srp_like `{name}` {why}",
-                    item.dict_id, item.name
-                ))
-            };
-            let mut named = entries.iter().filter(|(other, _)| other.name == name);
-            match (named.next(), named.next()) {
-                (Some((plain, (None, _, _))), None)
-                    if plain.dict_id != item.dict_id && plain.category == item.category =>
-                {
-                    Ok(plain.dict_id)
-                }
-                (Some(_), None) => Err(refuse("is not another plain item of its category")),
-                (None, _) => Err(refuse("is no item")),
-                _ => Err(refuse("names two items")),
-            }
-        };
-        let likes = entries
-            .iter()
-            .map(|(item, (like, _, _))| like.as_deref().map(|name| plain(item, name)).transpose())
-            .collect::<Result<Vec<_>, _>>()?;
-        // A retired copy is made its plain item: one with no `srp_like` has
-        // none. Its look names a camouflage (whose pair with the plain item
-        // is checked once the pairs are read, below).
-        let look = |item: &Item, name: &str| {
-            let mut named = entries.iter().filter(|(other, _)| other.name == name);
-            match (named.next(), named.next()) {
-                (Some((camouflage, _)), None) if camouflage.category == CAMOUFLAGE_CATEGORY => {
-                    Ok(camouflage.dict_id)
-                }
-                _ => Err(ConfigError(format!(
-                    "item {} `{}`: srp_retired `{name}` is not one camouflage",
-                    item.dict_id, item.name
-                ))),
-            }
-        };
-        let retired_for = entries
-            .iter()
-            .zip(&likes)
-            .map(|((item, (_, _, retired)), like)| match (retired, like) {
-                (None, _) => Ok(None),
-                (Some(named), Some(plain)) => Ok(Some(Retired {
-                    plain: *plain,
-                    look: named.as_deref().map(|name| look(item, name)).transpose()?,
-                })),
-                (Some(_), None) => Err(ConfigError(format!(
-                    "item {} `{}`: srp_retired without srp_like: nothing to make an owned one",
-                    item.dict_id, item.name
-                ))),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
         // A form names another item of its category that names none itself,
         // and no other form names it.
         let base = |item: &Item, name: &str| {
@@ -388,11 +453,11 @@ impl Dictionary {
                 ConfigError(format!("item {} `{}`: srp_form `{name}` {why}", item.dict_id, item.name))
             };
             let mut named = entries.iter().filter(|(other, _)| other.name == name);
-            let others = entries.iter().filter(|(other, (_, form, _))| {
+            let others = entries.iter().filter(|(other, form)| {
                 other.dict_id != item.dict_id && form.as_deref() == Some(name)
             });
             match (named.next(), named.next()) {
-                (Some((base, (_, None, _))), None)
+                (Some((base, None)), None)
                     if base.dict_id != item.dict_id && base.category == item.category =>
                 {
                     if others.count() == 0 { Ok(base.dict_id) } else { Err(refuse("has another form")) }
@@ -404,13 +469,36 @@ impl Dictionary {
         };
         let forms = entries
             .iter()
-            .map(|(item, (_, form, _))| form.as_deref().map(|name| base(item, name)).transpose())
+            .map(|(item, form)| form.as_deref().map(|name| base(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
-        let items: Vec<Item> = entries
+        let mut items: Vec<Item> = entries
             .into_iter()
-            .zip(likes.into_iter().zip(forms).zip(retired_for))
-            .map(|((item, _), ((like, form_of), retired_for))| Item { like, form_of, retired_for, ..item })
+            .zip(forms)
+            .map(|((item, _), form_of)| Item { form_of, ..item })
             .collect();
+
+        // Equipped configurations are variants for rewards and weapon
+        // pools, but never a right-click switch. Older data has no sets.
+        let mut part_sets = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        if let Some(sets) = root.get("srp_module_sets") {
+            for row in sets.children() {
+                let set = part_set(row)?;
+                let base = set.base();
+                let mut category = None;
+                for &id in &set.forms {
+                    let item = items.iter_mut().find(|i| i.dict_id == id)
+                        .ok_or_else(|| ConfigError(format!("unknown module configuration {id}")))?;
+                    if !seen.insert(id) || item.form_of.is_some_and(|parent| parent != base)
+                        || item.is_stack || *category.get_or_insert(item.category) != item.category
+                    {
+                        return Err(ConfigError(format!("invalid module configuration {id}")));
+                    }
+                    item.form_of = (id != base).then_some(base);
+                }
+                part_sets.push(set);
+            }
+        }
 
         let pairs = rows(&root, "items_compatibility", |pair| {
             Ok((
@@ -423,19 +511,17 @@ impl Dictionary {
             .into_iter()
             .partition(|&(first, second)| known(first) && known(second));
         compatibility.sort_unstable();
-        let own_camouflages = OwnCamouflages::derive(&items, &compatibility);
-        // A retired copy's look is its plain item's own camouflage: the one
-        // thing it may be put on.
-        for item in &items {
-            if let Some(Retired { plain, look: Some(look) }) = item.retired_for
-                && !own_camouflages.hosts(look).any(|host| host == plain)
-            {
-                return Err(ConfigError(format!(
-                    "item {} `{}`: srp_retired names camouflage {look}, which is not item {plain}'s own",
-                    item.dict_id, item.name
-                )));
+        // A part is an attachment item, paired with every form of its set.
+        for set in &part_sets {
+            for part in set.slots.iter().flat_map(|slot| &slot.parts) {
+                if !items.iter().any(|i| i.dict_id == *part && !i.is_stack && i.category == 22)
+                    || set.forms.iter().any(|&id| compatibility.binary_search(&(id, *part)).is_err())
+                {
+                    return Err(ConfigError(format!("missing attachment or compatibility for {part}")));
+                }
             }
         }
+        let own_camouflages = OwnCamouflages::derive(&items, &compatibility);
 
         let mut categories = rows(&root, "categories_dict", |category| {
             Ok(Category {
@@ -514,6 +600,7 @@ impl Dictionary {
         })?;
 
         Ok(Self {
+            part_sets,
             items,
             compatibility,
             dangling_compatibility,
@@ -535,9 +622,40 @@ impl Dictionary {
             .map(|index| &self.items[index])
     }
 
+    /// The part set `form` is a form of.
+    pub fn part_set(&self, form: u16) -> Option<&PartSet> {
+        self.part_sets.iter().find(|set| set.forms.contains(&form))
+    }
+
+    /// `part` going on or coming off `host`, a form of a set that takes it.
+    pub fn part_fit(&self, host: u16, part: u16) -> Option<PartFit> {
+        self.part_set(host)?.fit(host, part)
+    }
+
+    /// The parts the item `dict_id` holds as a form of its set (none for
+    /// any other item), each with its slot.
+    pub fn parts_of(&self, dict_id: u16) -> Vec<(BodySlot, u16)> {
+        self.part_set(dict_id).map_or_else(Vec::new, |set| set.parts(dict_id))
+    }
+
+    /// Whether `item` is a part of some set.
+    pub fn is_part(&self, item: u16) -> bool {
+        self.part_sets.iter().any(|set| set.slots.iter().any(|slot| slot.parts.contains(&item)))
+    }
+
+    /// The gun a form of a part set is (`Item::form_of`: its set's base), else
+    /// the item itself: what the history counts it as.
+    pub fn base_of(&self, dict_id: u16) -> u16 {
+        self.item(dict_id).and_then(|item| item.form_of).unwrap_or(dict_id)
+    }
+
     /// The other form of the item `dict_id` (`srp_form`, either way): what
-    /// the lobby's switch makes of it.
+    /// the lobby's switch makes of it. A form of a part set has none: its
+    /// parts change it.
     pub fn other_form(&self, dict_id: u16) -> Option<u16> {
+        if self.part_set(dict_id).is_some() {
+            return None;
+        }
         self.item(dict_id).and_then(|item| item.form_of).or_else(|| {
             self.items.iter().find(|item| item.form_of == Some(dict_id)).map(|item| item.dict_id)
         })
@@ -594,19 +712,20 @@ mod tests {
     #[test]
     fn reads_the_026g_dictionary() {
         let dictionary = Dictionary::shared();
-        // 0.26g's 384, and the Bandit balaclava (1810) of the test patch 15
-        // (`resources/game-026g/`).
-        assert_eq!(dictionary.items.len(), 385);
+        // 0.26g's 384 less its eleven premium copies no longer in the game
+        // (`retired_items`), and the Bandit balaclava (1810) of the test
+        // patch 15 (`resources/game-026g/`).
+        assert_eq!(dictionary.items.len(), 374);
         assert_eq!(dictionary.categories.len(), 29);
         assert_eq!(dictionary.slot_restrictions.len(), 77);
         assert_eq!(dictionary.factions.len(), 6);
         assert_eq!(dictionary.bundles.len(), 14);
-        // 0.26g's 89, Blackout's 24 and the free-for-alls' 24
+        // 0.26g's 89, the battery variants' 24 each and the free-for-alls' 24
         // (`game_data::test_archive`).
-        assert_eq!(dictionary.maps.len(), 89 + 24 + 24);
+        assert_eq!(dictionary.maps.len(), 89 + 3 * 24);
         assert_eq!(dictionary.match_levels.len(), 21);
         assert_eq!(dictionary.items.last().unwrap().dict_id, 1810);
-        assert_eq!(dictionary.items[383].dict_id, 737);
+        assert_eq!(dictionary.items[372].dict_id, 737);
 
         let ak = dictionary.item(3).unwrap();
         assert_eq!(ak.name, "ak_74m");
@@ -622,11 +741,11 @@ mod tests {
     #[test]
     fn items_per_category_are_those_of_the_dump() {
         let dictionary = Dictionary::shared();
-        // 0.26g's, and the test patch's balaclava (a mask, 2).
+        // 0.26g's less its premium copies, and the test patch's balaclava (a mask, 2).
         #[rustfmt::skip]
         let expected = [
-            (1, 14), (2, 9), (3, 24), (4, 10), (5, 23), (6, 14), (7, 17), (8, 15), (9, 9),
-            (10, 10), (11, 1), (12, 3), (13, 10), (14, 8), (15, 10), (16, 2), (17, 5), (18, 8),
+            (1, 14), (2, 9), (3, 22), (4, 10), (5, 21), (6, 14), (7, 17), (8, 13), (9, 9),
+            (10, 10), (11, 1), (12, 3), (13, 9), (14, 7), (15, 7), (16, 2), (17, 5), (18, 8),
             (19, 2), (20, 9), (21, 1), (22, 3), (23, 0), (24, 2), (25, 50), (26, 120), (27, 4),
             (28, 1), (29, 1),
         ];
@@ -645,7 +764,7 @@ mod tests {
             );
         }
         let premium = dictionary.items.iter().filter(|item| item.is_premium);
-        assert_eq!(premium.count(), 123);
+        assert_eq!(premium.count(), 112);
         // The weapon categories' counts changed against 0.21d.
         let category = |id| dictionary.categories.iter().find(|c| c.id == id).unwrap();
         assert_eq!(
@@ -692,10 +811,7 @@ mod tests {
             is_premium: false,
             base_cost: 0,
             cfg_name: String::new(),
-            like: None,
-            start: Vec::new(),
             form_of: None,
-            retired_for: None,
         };
         // A rifle, its round, a submachine gun, a vest, trousers, a medkit, four camouflages.
         let (rifle, round, smg, vest, trousers, medkit) = (3, 7, 19, 30, 31, 40);
@@ -727,11 +843,15 @@ mod tests {
         assert_eq!(camouflages.hosts(shared).collect::<Vec<_>>(), [rifle, smg]);
         assert_eq!(camouflages.hosts(vest_own).collect::<Vec<_>>(), [vest]);
         assert_eq!(camouflages.hosts(generic).count(), 0);
-        assert!(camouflages.goes_on(own, rifle) && !camouflages.goes_on(own, smg) && !camouflages.goes_on(own, vest));
-        assert!(camouflages.goes_on(shared, rifle) && camouflages.goes_on(shared, smg));
-        assert!(camouflages.goes_on(vest_own, vest) && !camouflages.goes_on(vest_own, trousers));
-        assert!(!camouflages.goes_on(vest_own, rifle));
-        assert!(camouflages.goes_on(generic, rifle) && camouflages.goes_on(generic, vest));
+        let fits = |look, host| camouflages.goes_on(look, host, true);
+        assert!(fits(own, rifle) && !fits(own, smg) && !fits(own, vest));
+        assert!(fits(shared, rifle) && fits(shared, smg));
+        assert!(fits(vest_own, vest) && !fits(vest_own, trousers));
+        assert!(!fits(vest_own, rifle));
+        assert!(fits(generic, rifle) && fits(generic, vest));
+        assert!(camouflages.goes_on(vest_own, vest, false));
+        assert!(!camouflages.goes_on(vest_own, trousers, false));
+        assert!(!camouflages.goes_on(generic, vest, false));
         // The stock file pairs no camouflage with anything.
         assert_eq!(OwnCamouflages::derive(&items, &[(rifle, round)]), OwnCamouflages::default());
     }
@@ -749,10 +869,11 @@ mod tests {
         // Money goes in no slot.
         assert!((0..PROFILE_SLOTS as u8).all(|slot| !dictionary.fits(214, slot)));
 
-        // 94 pairs in the file; those naming an id no item has are set aside.
+        // 94 pairs in the file but the 15 of the copies no longer in the game;
+        // those naming an id no item has are set aside.
         assert_eq!(
             dictionary.compatibility.len() + dictionary.dangling_compatibility.len(),
-            94
+            79
         );
         let mut dangling: Vec<u16> = dictionary
             .dangling_compatibility
@@ -841,41 +962,38 @@ mod tests {
         assert_eq!(dictionary.match_level(99).unwrap().reputation_k, 1.95);
     }
 
+    /// A set of two slots, a forend of two choices and a handle of one: six forms, the forend's
+    /// choice the units and the handle's the threes. A part goes on in its slot over what is
+    /// there; taking off one the form does not hold changes nothing.
     #[test]
-    fn starting_modifications_require_an_indexed_list_of_ids() {
-        let parse = |start| {
-            let mut root = ConfigValue::parse(super::super::game_data::file(PATH)).unwrap();
-            let ConfigValue::Named(sections) = &mut root else {
-                panic!("a table")
-            };
-            let (_, ConfigValue::Indexed(items)) = sections
-                .iter_mut()
-                .find(|(name, _)| name == "items_dict")
-                .unwrap()
-            else {
-                panic!("items")
-            };
-            let Some(ConfigValue::Named(keys)) = items
-                .iter_mut()
-                .find(|item| item.i32_at("dict_id") == Ok(3))
-            else {
-                panic!("AK-74M")
-            };
-            keys.push(("srp_start".into(), start));
-            Dictionary::parse(&root.to_bytes().unwrap()).map(|d| d.item(3).unwrap().start.clone())
+    fn a_part_goes_on_and_off_one_slot_of_its_set() {
+        let slot = |slot, parts: &[u16]| SetSlot { slot, label: String::from("st_srp_part"), parts: parts.to_vec() };
+        let set = PartSet {
+            slots: vec![slot(BodySlot::Forend, &[10, 11]), slot(BodySlot::Handle, &[20])],
+            forms: vec![1, 101, 102, 103, 104, 105],
+            own: Vec::new(),
         };
-        assert_eq!(
-            parse(ConfigValue::Indexed(vec![ConfigValue::Integer(1230)])),
-            Ok(vec![1230])
-        );
-        assert_eq!(parse(ConfigValue::Indexed(vec![])), Ok(vec![]));
-        for value in [
-            ConfigValue::Integer(1230),
-            ConfigValue::String("1230".into()),
-            ConfigValue::Named(vec![]),
-            ConfigValue::Indexed(vec![ConfigValue::Integer(-1)]),
-        ] {
-            assert!(parse(value).is_err());
-        }
+        assert_eq!(set.base(), 1);
+        assert_eq!(set.parts(1), []);
+        assert_eq!(set.parts(105), [(BodySlot::Forend, 11), (BodySlot::Handle, 20)]);
+        assert_eq!(set.parts(103), [(BodySlot::Handle, 20)]);
+        let fit = |form, part| set.fit(form, part);
+        assert_eq!(fit(1, 10), Some(PartFit { slot: BodySlot::Forend, on: 101, off: 1 }));
+        assert_eq!(fit(101, 11), Some(PartFit { slot: BodySlot::Forend, on: 102, off: 101 }));
+        assert_eq!(fit(105, 11), Some(PartFit { slot: BodySlot::Forend, on: 105, off: 103 }));
+        assert_eq!(fit(104, 20), Some(PartFit { slot: BodySlot::Handle, on: 104, off: 101 }));
+        assert_eq!(fit(102, 20), Some(PartFit { slot: BodySlot::Handle, on: 105, off: 102 }));
+        assert_eq!((fit(104, 99), fit(999, 10)), (None, None));
+        // the AK-74's four parts of one choice each: a form's index is its bits
+        let ak = PartSet {
+            slots: [(BodySlot::Magazine, 2682), (BodySlot::Barrel, 2683), (BodySlot::Bipod, 2685), (BodySlot::Stock, 2686)]
+                .map(|(at, part)| slot(at, &[part]))
+                .to_vec(),
+            forms: (2296..=2299).chain(2301..=2312).collect(),
+            own: Vec::new(),
+        };
+        assert_eq!(ak.fit(2296, 2686), Some(PartFit { slot: BodySlot::Stock, on: 2305, off: 2296 }));
+        assert_eq!(ak.fit(2312, 2682), Some(PartFit { slot: BodySlot::Magazine, on: 2312, off: 2311 }));
+        assert_eq!(ak.parts(2304), [(BodySlot::Magazine, 2682), (BodySlot::Barrel, 2683), (BodySlot::Bipod, 2685)]);
     }
 }

@@ -89,35 +89,39 @@ pub const CASCADE_REACH: f32 = 6.0;
 /// The packed skills of a kit's modifier 40: its bits, valid ([`Skills::parse`]). Kept packed, each
 /// skill a bit test: the aura reads every carrier's at every modifier getter's call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Skills(u16);
+pub struct Skills(u32);
 
 impl Skills {
-    const KEEPER: u16 = 1 << 3;
-    const RESONANCE: u16 = 1 << 4;
-    const SPRING: u16 = 1 << 5;
-    const ONYX: u16 = 1 << 6;
-    const LARKSPUR: u16 = 1 << 7;
-    const CASCADE: u16 = 1 << 8;
-    const SIGHT: u16 = 1 << 12;
-    const LATE: u16 = 1 << 13;
-    const COURIER: u16 = 1 << 14;
-    const COIL_II: u16 = 1 << 15;
+    const KEEPER: u32 = 1 << 3;
+    const RESONANCE: u32 = 1 << 4;
+    const SPRING: u32 = 1 << 5;
+    const ONYX: u32 = 1 << 6;
+    const LARKSPUR: u32 = 1 << 7;
+    const CASCADE: u32 = 1 << 8;
+    const SIGHT: u32 = 1 << 12;
+    const LATE: u32 = 1 << 13;
+    const COURIER: u32 = 1 << 14;
+    const COIL_II: u32 = 1 << 15;
+    const SENSE_OF_NATURE: u32 = 1 << 16;
+    const GIFTS_OF_NATURE: u32 = 1 << 17;
+    /// One past the highest payload: bits 0..17 (an f32 holds every integer below 2^24 exactly).
+    const END: u32 = 1 << 18;
 
     /// Bits: 0..2 Resistance, 3 Keeper, 4 Resonance, 5 Spring II, 6 Onyx II, 7 Larkspur II,
     /// 8 Cascade, 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 12 Artifact
     /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier, 15
-    /// Coil II. Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 15) is no skill
-    /// at all.
+    /// Coil II, 16 Sense of Nature, 17 Gifts of Nature. Anything else (a fraction, a negative, a
+    /// rank past 5, a draw of 7, a bit past 17) is no skill at all.
     pub fn parse(value: f32) -> Option<Self> {
-        if !(0.0..65536.0).contains(&value) || value != (value as u32) as f32 {
+        if !(0.0..Self::END as f32).contains(&value) || value != (value as u32) as f32 {
             return None;
         }
-        let bits = value as u16;
+        let bits = value as u32;
         let valid = (bits & 7) as u8 <= Resistance::MOST && ((bits >> 9) & 7) as u8 <= Draw::MOST;
         valid.then_some(Self(bits))
     }
 
-    fn has(self, skill: u16) -> bool {
+    fn has(self, skill: u32) -> bool {
         self.0 & skill != 0
     }
 
@@ -151,6 +155,18 @@ impl Skills {
 
     pub fn courier(self) -> bool {
         self.has(Self::COURIER)
+    }
+
+    /// Sense of Nature (503; the owner, 2026-12-17): an anomaly's artefact born reaches this kit's
+    /// player's own game three times as large and as far (crate::artefact_sense).
+    pub fn sense_of_nature(self) -> bool {
+        self.has(Self::SENSE_OF_NATURE)
+    }
+
+    /// Gifts of Nature (514; the owner, 2026-12-17): on this kit's player's own game the artefacts
+    /// waiting in the anomalies flash every 12 s (crate::artefact_sense).
+    pub fn gifts_of_nature(self) -> bool {
+        self.has(Self::GIFTS_OF_NATURE)
     }
 
     /// The match's Keeper draw (srp writes it into every kit of the match), none in the lobby.
@@ -463,6 +479,12 @@ pub const SPRING_LISTS: [u32; 6] = [4, 49, 3, 19, 42, 13];
 /// Artifact Hunt's carrier's (patch 171: 2 health regeneration, 4 movement).
 pub const HOOKED_LISTS: [u32; 7] = [4, 49, 3, 19, 42, 13, 2];
 
+/// The set scales what the copy has left. Wear and restoration themselves
+/// stay in the copy's original units, including when it changes hands.
+pub fn effective_power(remaining: f32, bonus: f32) -> f32 {
+    remaining * (1.0 + bonus)
+}
+
 /// What an Onyx does to a hit it protects against (its protect 0x312BF0), read once from a
 /// carried Onyx: its passive's or its active's numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -619,18 +641,12 @@ impl Restoration {
         }
     }
 
-    /// A resting copy's share of full power at `now` (its holder's time, every use up to it
-    /// given back): the line, its level plus what it has made up towards the use that comes back
-    /// next, reached at that use's instant. Shown in the quick slot only; the world keeps the count.
-    pub fn line(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> f32 {
+    /// The use a resting copy gets back next, at `now` (its holder's time, every use up to it given
+    /// back): its wear once that use is back and the ms from `now` to that use's instant (at least
+    /// 1); none for a fresh copy. The quick slot's climb (`vostok::consumable::Strength`) only.
+    pub fn next_use(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> Option<(ArtefactWear, u32)> {
         let uses = wear.uses().min(self.empty(rate) + 1);
-        if uses == 0 {
-            return 1.0;
-        }
-        let next = now.0.wrapping_add(1);
-        let (above, level) = (self.level(uses - 1, rate), self.level(uses, rate));
-        let left = self.wait(uses, rate, next) + 1;
-        above.saturating_sub(left).max(level) as f32 / self.full_ms.get() as f32
+        (uses != 0).then(|| (ArtefactWear::new(uses - 1), self.wait(uses, rate, now.0.wrapping_add(1)) + 1))
     }
 
     /// The ms from `first` to the first instant at or after it at which a copy's `uses`-th use
@@ -934,6 +950,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pilgrim_scales_remaining_power_and_onyx_protection() {
+        let fresh = effective_power(1.0, 0.15);
+        assert_eq!(fresh, 1.15);
+        assert!((effective_power(0.8, 0.15) - 0.92).abs() < 1e-6);
+        assert_eq!(effective_power(0.8, 0.0), 0.8);
+        let onyx = OnyxProtection {
+            damage_add: 0.0, damage_mul: 0.35, piercing_add: 0.0, piercing_mul: 0.35, absorb: Some(5.0),
+        };
+        let (damage, piercing) = onyx.at_power(fresh, 1.0, 1.0);
+        assert!((damage - 0.2525).abs() < 1e-6);
+        assert!((piercing - 0.2525).abs() < 1e-6);
+        assert_eq!(disabling_ms(10_000, fresh), 11_500);
+    }
+
+    #[test]
     fn a_restoration_brings_power_back_at_its_share_per_second() {
         use WearRate::{Master, Standard};
         let one = Restoration::per_second(0.0008).unwrap();
@@ -1016,34 +1047,40 @@ mod tests {
     }
 
     #[test]
-    fn the_shown_line_climbs_to_each_use_as_it_comes_back() {
+    fn the_next_use_is_back_at_the_instant_the_restoration_gives_it() {
         use WearRate::{Master, Standard};
         let one = Restoration::per_second(0.0008).unwrap();
-        let line = |rate, uses, now| one.line(ArtefactWear::new(uses), rate, GameTime(now)) * 1_250_000.0;
-        // Three spent, back at 50 s, 250 s and 500 s: the line reaches each level a ms before.
-        assert_eq!([line(Standard, 3, 0), line(Standard, 3, 49_999)], [750_000.0, 799_999.0]);
-        assert_eq!([line(Standard, 2, 50_000), line(Standard, 2, 249_999)], [800_000.0, 999_999.0]);
-        assert_eq!([line(Standard, 1, 250_000), line(Standard, 0, 250_000)], [1_000_000.0, 1_250_000.0]);
-        // At 90% the fifth use returns at 820125 mod 125000 = 70125 ms.
-        // At 36250 ms the line is still 33875 ms short of the fourth level.
-        assert_eq!(line(Master, 5, 36_250), 786_250.0);
+        let next = |rate, uses, now| one.next_use(ArtefactWear::new(uses), rate, GameTime(now)).map(|(wear, ms)| (wear.uses(), ms));
+        // Three spent, back at 50 s, 250 s and 500 s.
+        assert_eq!([next(Standard, 3, 0), next(Standard, 3, 49_999)], [Some((2, 50_000)), Some((2, 1))]);
+        assert_eq!([next(Standard, 2, 50_000), next(Standard, 2, 249_999)], [Some((1, 200_000)), Some((1, 1))]);
+        assert_eq!([next(Standard, 1, 250_000), next(Standard, 0, 250_000)], [Some((0, 250_000)), None]);
+        // At 90% the fifth use returns at 820125 mod 125000 = 70125 ms, the fourth a step later.
+        assert_eq!(next(Master, 5, 36_250), Some((4, 33_875)));
         let five = ArtefactWear::new(5);
         let before = one.restored(five, Master, GameTime(70_124), 33_874);
-        assert_eq!((before.uses(), line(Master, before.uses(), 70_124)), (5, 820_124.0));
+        assert_eq!((before.uses(), next(Master, before.uses(), 70_124)), (5, Some((4, 1))));
         let after = one.restored(before, Master, GameTime(70_125), 1);
-        assert_eq!((after.uses(), line(Master, after.uses(), 70_125)), (4, 820_125.0));
-        // Spend it again immediately. The next return is a whole period away,
-        // so the display stays at the fifth level until the line catches up.
-        assert_eq!(one.line(five, Master, GameTime(70_125)), 738_112.0 / 1_250_000.0);
-        // Ticked and shown together, the line only climbs, and to full.
-        let (mut uses, mut shown) = (3, 0.0);
+        assert_eq!((after.uses(), next(Master, after.uses(), 70_125)), (4, Some((3, 911_250 - 820_125))));
+        // Spent again at once: the next return is a whole period away.
+        assert_eq!(next(Master, 5, 70_125), Some((4, 125_000)));
+        // A count past the last level comes back as the last level's.
+        assert_eq!(next(Master, u16::MAX, 0).map(|(uses, _)| uses), Some(one.empty(Master)));
+        // Ticked and asked together: a use's instant stays put until it is back, at that instant.
+        let (mut uses, mut back) = (3, 50_000);
         for now in (50..=500_000).step_by(50) {
-            uses = one.restored(ArtefactWear::new(uses), Standard, GameTime(now), 50).uses();
-            let at = line(Standard, uses, now);
-            assert!(at >= shown, "{now}: {at} < {shown}");
-            shown = at;
+            let restored = one.restored(ArtefactWear::new(uses), Standard, GameTime(now), 50).uses();
+            if restored != uses {
+                assert_eq!((restored, now), (uses - 1, back));
+            }
+            match next(Standard, restored, now) {
+                Some((after, left)) if restored == uses => assert_eq!((after, now + left), (uses - 1, back)),
+                Some((_, left)) => back = now + left,
+                None => assert_eq!(restored, 0),
+            }
+            uses = restored;
         }
-        assert_eq!((uses, shown), (0, 1_250_000.0));
+        assert_eq!(uses, 0);
     }
 
     #[test]
@@ -1110,7 +1147,7 @@ mod tests {
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {
-        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 65536.0, 65536.0 + 508.0, f32::INFINITY, f32::NAN] {
+        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 262144.0, 262144.0 + 508.0, f32::INFINITY, f32::NAN] {
             assert_eq!(Skills::parse(bad), None, "{bad}");
         }
         assert_eq!(Skills::parse(0.0), Some(Skills::default()));
@@ -1140,12 +1177,20 @@ mod tests {
         let every = Skills::parse(16384.0 + 8192.0 + 4096.0 + 508.0 + 6.0 * 512.0).unwrap();
         assert!(every.courier() && every.late() && every.sight() && every.keeper());
         assert!(!all.courier());
+        // Sense of Nature and Gifts of Nature, bits 16 and 17: each alone, both with every other bit.
+        let sense = Skills::parse(65536.0).unwrap();
+        let gifts = Skills::parse(131072.0).unwrap();
+        assert!(sense.sense_of_nature() && !sense.gifts_of_nature() && gifts.gifts_of_nature() && !gifts.sense_of_nature());
+        let both = Skills::parse(131072.0 + 65536.0 + 32768.0 + 16384.0 + 8192.0 + 4096.0 + 508.0 + 6.0 * 512.0).unwrap();
+        assert!(both.sense_of_nature() && both.gifts_of_nature() && both.coil_ii() && both.courier() && both.sight());
+        assert_eq!(both.draw().map(Draw::get), Some(6));
+        assert!(!every.sense_of_nature() && !every.gifts_of_nature());
     }
 
     #[test]
     fn every_valid_payload_keeps_each_bit_and_every_other_is_none() {
         // Kept packed: each skill as its own decode of the payload's bits.
-        for bits in 0..65536u32 {
+        for bits in 0..262144u32 {
             let parsed = Skills::parse(bits as f32);
             let valid = bits & 7 <= 5 && (bits >> 9) & 7 <= 6;
             assert_eq!(parsed.is_some(), valid, "{bits}");
@@ -1153,8 +1198,9 @@ mod tests {
             let bit = |n: u32| bits & (1 << n) != 0;
             assert_eq!(skills.resistance(), Resistance((bits & 7) as u8));
             assert_eq!(skills.draw().map(Draw::get), Some((bits >> 9) & 7).filter(|&draw| draw != 0).map(|draw| draw as u8));
-            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier(), skills.coil_ii()],
-                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14), bit(15)], "{bits}");
+            assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier(), skills.coil_ii(),
+                        skills.sense_of_nature(), skills.gifts_of_nature()],
+                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14), bit(15), bit(16), bit(17)], "{bits}");
             assert_eq!(skills.spring_reload(), if bit(5) { (0.05, 0.10) } else { (0.0, 0.0) });
             assert_eq!((skills.reach(Phase::Passive).is_some(), skills.reach(Phase::Active).is_some()), (bit(4), bit(8)));
             assert_eq!(Skills::parse(bits as f32 + 0.5), None);

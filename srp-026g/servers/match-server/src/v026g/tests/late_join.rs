@@ -1843,6 +1843,159 @@ fn a_newcomer_that_loads_again_gives_the_games_their_install_grace_again() {
     bench.assert_no_faults();
 }
 
+/// A newcomer reserved whose game has loaded: it waits for the games of the
+/// match to install its place.
+fn reserve_loaded(bench: &mut Bench) -> usize {
+    let place = reserve(bench);
+    bench.clients[place].connect();
+    assert!(bench.until(1_000, |b| b.clients[place].model.options.is_some()));
+    bench.clients[place].ready();
+    place
+}
+
+/// The game at `index`, let go, comes again with the whole roster and plays;
+/// it installs no newcomer's place after.
+fn comes_again_installing_nothing(bench: &mut Bench, index: usize) {
+    bench.restart(index);
+    let roster = bench.clients.len();
+    bench.clients[index] = Client::growing(session_of(index), roster, MAP_BATTERIES);
+    bench.clients[index].auto_prepare = false;
+    bench.join(index);
+}
+
+/// The match's one game (a room's 1 v 0) installs no newcomer's place. The
+/// first newcomer runs out by its own time: the place may be the trouble.
+/// The second shows the game is the common factor, but the match's world is
+/// in that game alone: let go, it would leave nobody to give a world, and
+/// the match would be lost. So it plays on, and once the second newcomer
+/// runs out the match takes no joiner (`NoWorld`): they play the room's next
+/// match rather than each wait out his time.
+#[test]
+fn a_lone_game_that_installs_no_newcomers_place_plays_on_and_its_match_takes_no_more() {
+    let mut bench = Bench::room(&[0], MAP_BATTERIES, Settings::default(), 1);
+    bench.join_all();
+    bench.run_long(25_000);
+    assert!(bench.game().admitting());
+    bench.clients[0].auto_prepare = false;
+    let first = reserve_loaded(&mut bench);
+    bench.run_long(61_000);
+    assert!(bench.clients[first].disconnected);
+    assert!(bench.until(2_000, |b| b.game().admitting()));
+    let second = reserve_loaded(&mut bench);
+    bench.run_long(61_000);
+    assert!(bench.clients[second].disconnected);
+    assert!(bench.until(2_000, |b| {
+        b.registry.closed(b.match_id, b.now()) == Some(Closed::NoWorld)
+    }));
+    assert_eq!(bench.game().admission(bench.now()), Err(Closed::NoWorld));
+    assert!(!bench.clients[0].disconnected);
+    assert_eq!(bench.clients[0].model.syncs, 1);
+    assert_eq!(bench.game().resyncs(0), 0);
+    bench.assert_no_faults();
+}
+
+/// One game of two installs no newcomer's place. The first newcomer runs
+/// out by its own time: the game is half the match, and the place may be
+/// the trouble. The second newcomer shows the game is the common factor: it
+/// is let go after `INSTALL_GRACE`, and the newcomer enters.
+#[test]
+fn one_game_of_two_that_installs_no_newcomers_place_is_let_go_for_the_second() {
+    let mut bench = running();
+    bench.clients[1].auto_prepare = false;
+    let first = reserve_loaded(&mut bench);
+    bench.run_long(61_000);
+    assert!(bench.clients[first].disconnected);
+    assert!(!bench.clients[1].disconnected);
+    assert!(bench.until(2_000, |b| b.game().admitting()));
+    let second = reserve_loaded(&mut bench);
+    bench.run_long(14_000);
+    assert!(!bench.clients[1].disconnected);
+    assert!(bench.until(10_000, |b| b.clients[0].entered().contains(&(second as u8))));
+    assert!(bench.clients[1].disconnected);
+    assert!(!bench.clients[second].disconnected);
+    assert_eq!(bench.clients[0].model.syncs, 1);
+    assert_eq!(bench.game().resyncs(0), 0);
+    bench.assert_no_faults();
+}
+
+/// Two games of three install no newcomer's place together: more than half
+/// of the match, so the first newcomer runs out by its own time. The second
+/// shows both are the common factor: both are let go after the grace, and
+/// the newcomer enters from the third game's world.
+#[test]
+fn most_games_of_a_match_that_install_no_newcomers_place_are_let_go_for_the_second() {
+    let mut bench = running_three();
+    for index in [1, 2] {
+        bench.clients[index].auto_prepare = false;
+    }
+    let first = reserve_loaded(&mut bench);
+    bench.run_long(61_000);
+    assert!(bench.clients[first].disconnected);
+    assert!(!bench.clients[1].disconnected && !bench.clients[2].disconnected);
+    assert!(bench.until(2_000, |b| b.game().admitting()));
+    let second = reserve_loaded(&mut bench);
+    bench.run_long(14_000);
+    assert!(!bench.clients[1].disconnected && !bench.clients[2].disconnected);
+    assert!(bench.until(10_000, |b| b.clients[0].entered().contains(&(second as u8))));
+    assert!(bench.clients[1].disconnected && bench.clients[2].disconnected);
+    assert!(!bench.clients[second].disconnected);
+    assert_eq!(bench.clients[0].model.syncs, 1);
+    assert_eq!(bench.game().resyncs(0), 0);
+    bench.assert_no_faults();
+}
+
+/// One game of three installs no newcomer's place: let go after the grace
+/// as the outlier, and the newcomer enters, as before. It comes again with
+/// the whole roster and installs no place again: the next newcomer does not
+/// wait the grace for it; it is let go as soon as that newcomer's game has
+/// loaded and the others have its place.
+#[test]
+fn a_game_let_go_for_a_newcomers_place_does_not_make_the_next_wait_the_grace() {
+    let mut bench = running_three();
+    bench.clients[1].auto_prepare = false;
+    let first = reserve_loaded(&mut bench);
+    bench.run_long(14_000);
+    assert!(!bench.clients[1].disconnected);
+    assert!(bench.until(10_000, |b| b.clients[0].entered().contains(&(first as u8))));
+    assert!(bench.clients[1].disconnected);
+    comes_again_installing_nothing(&mut bench, 1);
+    assert!(bench.until(2_000, |b| b.game().admitting()));
+    let second = reserve_loaded(&mut bench);
+    // Well within `INSTALL_GRACE` (15 s) of its load.
+    assert!(bench.until(5_000, |b| b.clients[0].entered().contains(&(second as u8))));
+    assert!(bench.clients[1].disconnected);
+    for index in [0, 2, first, second] {
+        assert!(!bench.clients[index].disconnected, "{index}");
+    }
+    assert_eq!(bench.clients[0].model.syncs, 1);
+    assert_eq!(bench.game().resyncs(0), 0);
+    bench.assert_no_faults();
+}
+
+/// A game that kept one newcomer out (half the match: not let go for it)
+/// and installs the next newcomer's place a few seconds late, within the
+/// grace, is not let go: only a second newcomer kept past the grace makes
+/// it the common factor.
+#[test]
+fn a_game_that_kept_one_newcomer_out_and_is_a_few_seconds_late_with_the_next_stays() {
+    let mut bench = running();
+    bench.clients[1].auto_prepare = false;
+    let first = reserve_loaded(&mut bench);
+    bench.run_long(61_000);
+    assert!(bench.clients[first].disconnected);
+    assert!(bench.until(2_000, |b| b.game().admitting()));
+    let second = reserve_loaded(&mut bench);
+    bench.run_long(10_000);
+    // It installs both places now, ten seconds into the second's wait.
+    bench.clients[1].auto_prepare = true;
+    assert!(bench.until(4_000, |b| b.clients[0].entered().contains(&(second as u8))));
+    bench.run_long(5_000);
+    assert!(!bench.clients[1].disconnected);
+    assert!(bench.clients[1].entered().contains(&(second as u8)));
+    assert_eq!(bench.game().resyncs(1), 0);
+    bench.assert_no_faults();
+}
+
 /// What the static info the match server holds for the bench's match says
 /// of its room.
 fn privacy_of(bench: &Bench) -> Privacy {

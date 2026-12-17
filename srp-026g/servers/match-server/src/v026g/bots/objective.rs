@@ -21,8 +21,8 @@
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
 //! boundary: a mode the bots do not play (the free-for-alls, Freeze Tag, Artifact Hunt) is an error there, not
 //! batteries. What a mode has (its [`Shape`]) is fixed per mode; its numbers are the map's (`MapMode`), never a literal
-//! here. Which modes the server's bots are offered in is another thing: the maps `session::v026g::pvb::MODES` lists
-//! (`bots::tests::pvb_modes` checks that every mode offered there is played here).
+//! here. Which modes the server's bots are offered in is another thing: `session::v026g::pvb::bots_play` and the maps
+//! `pvb::MAPS` (`bots::tests::pvb_modes` checks that every mode offered there is played here).
 
 use std::fmt;
 
@@ -86,8 +86,7 @@ impl Mode {
         }
     }
 
-    /// The mode the bots play a match of `game` in: the mode of its rules ([`Self::of_rules`]), so Blackout plays
-    /// as batteries (its rules are `BLACKOUT_RULES`).
+    /// Both Blackout and Faction Wars use the Batteries objective.
     fn of_game(game: GameMode) -> Result<Self, ModeError> {
         Self::of_rules(game.rules()).map_err(|_| ModeError::NotPlayed(game))
     }
@@ -241,8 +240,7 @@ pub(crate) enum Spawns {
     Clock { every_ms: u32, give_ms: u32, stations: u32 },
 }
 
-/// One HUD element whose inputs the bots read (`bots/HUD-LEDGER.md`, a section each): a mode whose humans lack it hides
-/// it, and the bots lose those inputs too.
+/// One HUD element whose inputs the bots read (one section each in `bots/HUD-LEDGER.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
 enum HudLine {
@@ -276,8 +274,8 @@ impl HudLine {
     ];
 }
 
-/// What a mode's HUD shows its humans: the [`HudLine`]s it hides. No mode hides one yet: Blackout's lines (the score
-/// bar, kill feed, minimap, battery marks and hit markers) wait for the owner's word, and Blackout plays as batteries.
+/// HUD inputs available to bots. Both variants keep full Batteries awareness
+/// even where the player's HUD hides an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Hud {
     hidden: &'static [HudLine],
@@ -299,8 +297,7 @@ impl Hud {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ModeRules {
     pub(crate) mode: Mode,
-    /// The map's mode, its variant kept: a Blackout match plays as batteries ([`Mode::of_game`]), and this tells it
-    /// apart for what a Blackout human lacks (the HUD ledger).
+    /// The original game mode, including variants mapped to Batteries.
     game: GameMode,
     sides: Sides,
     score: Score,
@@ -665,7 +662,7 @@ mod tests {
     }
 
     /// The bot mode of a match of every mode a map can be (`game/driven.rs`, and the registry's refusal of the
-    /// server's bots in a mode without one). Blackout plays as batteries (the offered maps keep it out).
+    /// server's bots in a mode without one). Blackout and Faction Wars play as batteries.
     #[test]
     fn every_mode_gets_its_bot_mode_or_none() {
         use GameMode as G;
@@ -677,6 +674,7 @@ mod tests {
             (G::FreeForAll, None),
             (G::FreezeTag, None),
             (G::Blackout, Some(Mode::Batteries)),
+            (G::FactionWars, Some(Mode::Batteries)),
             (G::ArtefactHunt, None),
             (G::CatchTheBattery, None),
             (G::ArmsRace, None),
@@ -689,14 +687,14 @@ mod tests {
     }
 
     /// Every playable map of a mode the bots play gives its rules with its own numbers; every other mode is refused
-    /// by name. Every offered Player vs Bots map the test data has gives its rules, in the three modes it has them of;
-    /// it has no Research pack, so the offered maps it lacks are Research's (a Research map's rules:
+    /// by name. Every offered Player vs Bots map gives its rules, in the three modes the test data has them of (it has no
+    /// Research pack, so it offers no Research map: a Research map's rules:
     /// [`a_research_map_gives_its_rules_numbers`]; every offered map on a release's data: the lobby's
     /// `every_offered_map_is_on_the_game_data`).
     #[test]
     fn every_playable_map_gives_its_rules_or_a_named_refusal() {
         use survarium::v026g::maps;
-        let (mut seen, mut blackout) = (std::collections::BTreeSet::new(), 0);
+        let (mut seen, mut blackout, mut wars) = (std::collections::BTreeSet::new(), 0, 0);
         for map in maps::playable() {
             let id = map.id;
             match ModeRules::of(map) {
@@ -719,6 +717,10 @@ mod tests {
                     if map.mode == GameMode::Blackout {
                         blackout += 1;
                     }
+                    if map.mode == GameMode::FactionWars {
+                        assert_eq!(rules.mode, Mode::Batteries);
+                        wars += 1;
+                    }
                     seen.insert(rules.mode.id());
                 }
                 Err(ModeError::NotPlayed(mode)) => {
@@ -731,15 +733,11 @@ mod tests {
         // The data has maps of the three offered modes, and Blackout maps (as batteries).
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
         assert!(blackout > 0);
+        assert_eq!(wars, blackout);
         let mut offered = std::collections::BTreeSet::new();
-        for id in session::v026g::pvb::MAPS {
-            let Some(map) = maps::map_mode(id) else {
-                let research = session::v026g::pvb::MODES.iter().find(|row| row.mode == GameMode::Research).unwrap();
-                assert!(research.days.contains(&id), "{id:?}: an offered map the test data lacks, not Research's");
-                continue;
-            };
+        for &id in session::v026g::pvb::MAPS.iter() {
+            let map = maps::map_mode(id).expect("an offered map is in the data");
             let rules = ModeRules::of(map).unwrap_or_else(|error| panic!("{id:?}: {error}"));
-            assert_ne!(map.mode, GameMode::Blackout, "{id:?}");
             offered.insert(rules.mode.id());
         }
         assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4]);

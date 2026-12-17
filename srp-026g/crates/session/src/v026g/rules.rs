@@ -9,10 +9,12 @@
 //! - moves (`46 00`): 0.21d's rule, since the client sends the same list
 //!   the same way (`apply_profile_items` 0x2A5850 first moves every ammo
 //!   and pocket slot of the kit to the inventory, then the dialog's rows
-//!   back; PROVEN). The ammo dialog sends no purchase of its own, so
-//!   rounds wanted beyond the stack owned are bought here, by the clip.
+//!   back; PROVEN). A round is every account's ([`super::rounds`]): an ammo
+//!   slot takes the round the weapon's slot allows, in the units asked, and
+//!   nothing is bought or counted. The ammo dialog sends no purchase of its
+//!   own, so a pocket's units wanted beyond the stack owned are bought here.
 //! - the shop (`47 00/01/03/04`): `survarium::v026g::prices` (what the
-//!   client's own dialogs show).
+//!   client's own dialogs show). It sells no round.
 //! - skills (`48`): `survarium::v026g::skills` (the skills window's rules).
 //!
 //! Not checked here, because the client's rule is not known well enough to
@@ -20,7 +22,7 @@
 //! goes with which weapon. The client's lobby checks both before it sends.
 
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::item_params::{covered_slots, shop_unit};
+use survarium::v026g::item_params::covered_slots;
 use survarium::v026g::lobby::presets::Loadout;
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation, SHOP_SLOT};
 use survarium::v026g::lobby::{
@@ -157,12 +159,15 @@ fn owned_stack(account: &Account, relocation: &Relocation) -> Option<u32> {
 /// `46 00`: move items between a kit's slots and the inventory, all of
 /// them or none.
 ///
-/// A stack moved into a slot names the rounds the slot takes (`count`) and
-/// the rounds wanted in all (`count_in_inventory`); what that is beyond the
-/// stack owned is bought first, by the clip, from whoever sells it
-/// ([`top_up`]). A stack moved in with no rounds leaves its slot empty: the
-/// client empties an ammo slot that way. A request that would leave an item
-/// type in two pockets of the kit is refused ([`ActionError::PocketTaken`]).
+/// A round moved into a slot ([`super::rounds`]) names the units the slot
+/// takes (`count`): the round is the account's whatever id the client
+/// names for it (its own, 0, or a stack of before), and nothing is bought.
+/// A pocket's stack names its units and the units wanted in all
+/// (`count_in_inventory`); what that is beyond the stack owned is bought
+/// first from whoever sells it ([`top_up`]). A stack moved in with no
+/// units leaves its slot empty: the client empties an ammo slot that way.
+/// A request that would leave an item type in two pockets of the kit is
+/// refused ([`ActionError::PocketTaken`]).
 pub fn move_items(
     account: &mut Account,
     kit_id: u32,
@@ -181,7 +186,13 @@ pub fn move_items(
         let is_stack = dictionary
             .item(relocation.dict_id)
             .is_some_and(|item| item.is_stack);
-        if is_stack && relocation.target_slot != INVENTORY_SLOT {
+        if let Some(round) = super::rounds::of_dict(relocation.dict_id) {
+            relocation.item_id = round.item_id;
+            relocation.source_slot = match relocation.source_slot {
+                SHOP_SLOT => INVENTORY_SLOT,
+                slot => slot,
+            };
+        } else if is_stack && relocation.target_slot != INVENTORY_SLOT {
             let have = owned_stack(&changed, &relocation)
                 .and_then(|item_id| changed.item(item_id))
                 .map_or(0, |item| item.condition_or_stack);
@@ -279,9 +290,8 @@ fn relocate_covering(
     let mut taken = [None; KIT_SLOTS];
     for relocation in moves {
         let owned = account
-            .inventory
-            .iter()
-            .find(|item| item.item_id == relocation.item_id && item.dict_id == relocation.dict_id)
+            .item(relocation.item_id)
+            .filter(|item| item.dict_id == relocation.dict_id)
             .ok_or(ActionError::NoSuchItem)?;
         let is_stack = dictionary
             .item(owned.dict_id)
@@ -347,10 +357,7 @@ fn relocate_covering(
                 let Some(held) = slots[other].filter(|_| other != target) else {
                     continue;
                 };
-                let worn = account
-                    .inventory
-                    .iter()
-                    .find(|item| item.item_id == held.item_id);
+                let worn = account.item(held.item_id);
                 if worn.is_some_and(|item| covered(item.dict_id).contains(&(target as u8))) {
                     slots[other] = None;
                     taken[other] = Some(held.item_id);
@@ -381,23 +388,11 @@ fn relocate_covering(
     Ok(())
 }
 
-/// The most units of a free stack an account holds: the client's
-/// `InventoryList.MAX_FREE_ITEMS_COUNT`.
-pub const MAX_FREE_UNITS: u32 = 1000;
-
-/// What a step (a clip of ammo, else one item) of `dict_id` costs whoever
-/// may buy it: the price list's cost, or nothing for a stack whose
-/// `base_cost` is 0 and which the shop therefore does not list (the
-/// starting pistol's ammo) [choice: its price in the game's data is 0, so a
-/// refill costs that].
-fn step_cost(account: &Account, dictionary: &Dictionary, dict_id: u16) -> Result<u32, ActionError> {
-    if let Some(record) = record_for(account, dict_id, 0)? {
-        return Ok(record.cost);
-    }
-    match dictionary.item(dict_id) {
-        Some(item) if item.is_stack && item.base_cost == 0 && !item.is_premium => Ok(0),
-        _ => Err(ActionError::NotSold),
-    }
+/// What one of `dict_id` costs whoever may buy it: the price list's cost.
+fn step_cost(account: &Account, dict_id: u16) -> Result<u32, ActionError> {
+    record_for(account, dict_id, 0)?
+        .map(|record| record.cost)
+        .ok_or(ActionError::NotSold)
 }
 
 /// The price record `account` buys `dict_id` by: a seller's whose
@@ -435,38 +430,20 @@ fn add_to_stack(account: &mut Account, dict_id: u16, units: u32) -> Result<u32, 
     }
 }
 
-/// Buys at least `missing` units of a stack, in whole steps: what the ammo
-/// dialog asks for beyond the stack owned.
+/// Buys `missing` units of a pocket's stack: what the ammo dialog asks for
+/// beyond the stack owned.
 fn top_up(account: &mut Account, dict_id: u16, missing: u32) -> Result<(), ActionError> {
-    let dictionary = Dictionary::shared();
-    let unit = shop_unit(dict_id);
-    let steps = missing.div_ceil(unit);
-    let step_cost = step_cost(account, dictionary, dict_id)?;
-    let cost = u64::from(step_cost) * u64::from(steps);
+    let cost = u64::from(step_cost(account, dict_id)?) * u64::from(missing);
     if cost > u64::from(account.generic_money) {
         return Err(ActionError::NotEnoughMoney);
     }
-    let mut units = steps.checked_mul(unit).ok_or(ActionError::BadCount)?;
-    if step_cost == 0 {
-        // What costs nothing is owned up to the client's own limit
-        // (`InventoryList.MAX_FREE_ITEMS_COUNT`), not without end.
-        let have = account
-            .inventory
-            .iter()
-            .find(|item| item.dict_id == dict_id)
-            .map_or(0, |item| item.condition_or_stack);
-        units = units.min(MAX_FREE_UNITS.saturating_sub(have));
-        if units == 0 {
-            return Err(ActionError::BadCount);
-        }
-    }
-    add_to_stack(account, dict_id, units)?;
+    add_to_stack(account, dict_id, missing)?;
     account.generic_money -= cost as u32;
     Ok(())
 }
 
-/// `47 00`: buy `count` steps of an item (a clip of ammo, else one item)
-/// from `faction` (0: whoever lists it). With a `target_slot` that is a
+/// `47 00`: buy `count` of an item from `faction` (0: whoever lists it).
+/// The shop lists no round ([`super::rounds`]). With a `target_slot` that is a
 /// kit's slot the first item bought goes into it (the client buys that way
 /// when an item is dragged from the shop onto the character). Returns what
 /// `83 47 00` lists.
@@ -498,14 +475,11 @@ pub fn buy(
 
     let mut changed = account.clone();
     let bought: Vec<Bought> = if item.is_stack {
-        let units = count
-            .checked_mul(shop_unit(dict_id))
-            .ok_or(ActionError::BadCount)?;
-        let item_id = add_to_stack(&mut changed, dict_id, units)?;
+        let item_id = add_to_stack(&mut changed, dict_id, count)?;
         vec![Bought {
             dict_id,
             item_id,
-            value: units,
+            value: count,
         }]
     } else {
         (0..count)
@@ -557,9 +531,9 @@ pub fn shown_condition(condition: u32) -> u32 {
     ((condition + CONDITION_UNIT / 2) / CONDITION_UNIT).min(100)
 }
 
-/// `47 01`: sell `steps` of an item (clips of ammo; an item that is no
-/// stack is sold whole). The pay is what the lobby shows
-/// ([`prices::sell_price`]): a quarter of the cost a step.
+/// `47 01`: sell `steps` units of an owned stack, or an item that is no
+/// stack whole (a round is owned by no account: [`super::rounds`]). The pay is
+/// what the lobby shows ([`prices::sell_price`]): a quarter of the cost a unit.
 pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, ActionError> {
     let dictionary = Dictionary::shared();
     let index = account
@@ -574,17 +548,11 @@ pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, Act
         .ok_or(ActionError::NoSuchItem)?
         .is_stack;
     let (amount, pay) = if is_stack {
-        let asked = u64::from(steps) * u64::from(shop_unit(owned.dict_id));
-        let amount = asked.min(owned.condition_or_stack.into()) as u32;
+        let amount = steps.min(owned.condition_or_stack);
         if amount == 0 {
             return Err(ActionError::BadCount);
         }
-        // A step that the stack's last rounds do not fill is still a step.
-        let paid_steps = amount.div_ceil(shop_unit(owned.dict_id));
-        (
-            amount,
-            prices::sell_price(dictionary, owned.dict_id, paid_steps),
-        )
+        (amount, prices::sell_price(dictionary, owned.dict_id, amount))
     } else {
         (1, prices::sell_price(dictionary, owned.dict_id, 1))
     };
@@ -747,8 +715,7 @@ pub enum PlayBlock {
     CoveredSlot = 2,
     /// An item type is in two pockets.
     PocketTaken = 4,
-    /// A weapon has too little ammo in the kit (or owned) for its
-    /// category's minimum.
+    /// A weapon has too few rounds in the kit for its category's minimum.
     NoAmmo = 8,
     /// No weapon.
     NoWeapon = 16,
@@ -806,22 +773,17 @@ pub fn play_blocks(account: &Account, kit_id: u32, now: u64) -> Result<PlayBlock
             .item(weapon.dict_id)
             .and_then(|item| dictionary.categories.iter().find(|c| c.id == item.category))
             .map_or(0, |category| u64::from(category.minimum_count));
-        let (mut in_kit, mut owned) = (0_u64, 0_u64);
-        for slot in AMMO_SLOTS {
-            let Some(held) = kit.slots[slot] else {
-                continue;
-            };
-            let Some(ammo) = account.item(held.item_id) else {
-                continue;
-            };
-            if ammo.condition_or_stack == 0 || !dictionary.compatible(weapon.dict_id, ammo.dict_id)
-            {
-                continue;
-            }
-            in_kit += u64::from(held.count);
-            owned += u64::from(ammo.condition_or_stack);
-        }
-        if in_kit < minimum || owned < minimum {
+        let in_kit: u64 = AMMO_SLOTS
+            .iter()
+            .filter_map(|&slot| kit.slots[slot])
+            .filter(|held| {
+                account
+                    .item(held.item_id)
+                    .is_some_and(|ammo| dictionary.compatible(weapon.dict_id, ammo.dict_id))
+            })
+            .map(|held| u64::from(held.count))
+            .sum();
+        if in_kit < minimum {
             blocks |= PlayBlock::NoAmmo as u8;
         }
     }
@@ -835,15 +797,16 @@ pub fn play_blocks(account: &Account, kit_id: u32, now: u64) -> Result<PlayBlock
 /// its own and usable, wear nothing in a slot another worn item covers
 /// ([`Account::covered_items`]), hold no item type in two pockets
 /// ([`Account::doubled_pockets`]), hold a weapon, and each weapon must have its
-/// category's `minimum_count` of rounds that fit it, in the kit and owned.
+/// category's `minimum_count` of rounds that fit it in the kit.
 /// This is the client's own check before Play (0x2F7DA0, PROVEN; corrected
 /// 2026-10-12 after the first live session, where the server asked for a
 /// weapon's ammo in "its own" two slots and refused a kit the client had
 /// let through): for each weapon it adds up, over the eight ammo slots, the
 /// kit's units and the stacks of the ammo that is compatible with the weapon
 /// (0x2CA770) and fails when either sum is under
-/// `categories_dict/category_<weapon's>/minimum_count`. The texts are its
-/// `st_profile_check_failed_*`.
+/// `categories_dict/category_<weapon's>/minimum_count`. A round's stack is
+/// never short ([`super::rounds::STOCK`]), so the kit's units decide. The texts
+/// are its `st_profile_check_failed_*`.
 ///
 /// Whether the kit `kit_id` can play now: the first of its
 /// [`play_blocks`], in [`PlayBlock::ALL`]'s order.
@@ -905,6 +868,11 @@ mod tests {
 
     fn account() -> Account {
         Account::new("Alice")
+    }
+
+    /// The round the stock account's first kit loads: the TT-33's.
+    fn round(account: &Account) -> Item {
+        account.item(account.kits[0].slots[8].unwrap().item_id).unwrap().clone()
     }
 
     fn relocation(item: &Item, source_slot: u8, target_slot: u8, count: u32) -> Relocation {
@@ -1062,10 +1030,16 @@ mod tests {
         }
         assert_eq!(slots[7], pistol);
         assert!(account.item(helmet.item_id).is_some() && account.item(torso.item_id).is_some());
-        // Its weight counts once.
-        let pistol_weight =
-            account.kit_weight(&account.kits[0]) - item_params(suit.dict_id).unwrap().weight;
-        assert!((0.0..2.0).contains(&pistol_weight), "{pistol_weight}");
+        // Its weight counts once (beside the pistol's round, which fills the bags it brings).
+        let round = slots[8].unwrap();
+        let round_weight = survarium::v026g::item_params::carried_weight(
+            account.item(round.item_id).unwrap().dict_id,
+            round.count,
+        );
+        let pistol_weight = account.kit_weight(&account.kits[0])
+            - item_params(suit.dict_id).unwrap().weight
+            - round_weight;
+        assert!((0.0..1.0).contains(&pistol_weight), "{pistol_weight}");
         // A weapon slot is not covered.
         let pistol_item = account.item(pistol.unwrap().item_id).unwrap().clone();
         put_on(&mut account, &covers, &[relocation(&pistol_item, 7, 10, 1)]);
@@ -1378,7 +1352,7 @@ mod tests {
         let mut account = account();
         let before = account.clone();
         let pistol = account.inventory[0].clone();
-        let ammo = account.inventory[1].clone();
+        let ammo = round(&account);
         // The pistol into a helmet's slot.
         assert_eq!(
             move_items(&mut account, 1, &[relocation(&pistol, 7, 0, 1)], NOW),
@@ -1453,14 +1427,14 @@ mod tests {
     #[test]
     fn an_ammo_slot_set_to_no_rounds_is_emptied() {
         let mut account = account();
-        let ammo = account.inventory[1].clone();
+        let ammo = round(&account);
         let moves = [
             relocation(&ammo, 8, INVENTORY_SLOT, 50),
             relocation(&ammo, INVENTORY_SLOT, 8, 0),
         ];
         move_items(&mut account, 1, &moves, NOW).unwrap();
         assert_eq!(account.kits[0].slots[8], None);
-        assert_eq!(account.item(ammo.item_id).unwrap().condition_or_stack, 50);
+        assert_eq!(account.item(ammo.item_id), Some(&ammo));
         // And back with 20 of them.
         move_items(
             &mut account,
@@ -1470,7 +1444,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(account.kits[0].slots[8].unwrap().count, 20);
-        // A slot takes at most what is owned.
+        // A round is never short: the units asked, whatever the dialog wants in all.
         move_items(
             &mut account,
             1,
@@ -1485,8 +1459,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(account.kits[0].slots[8].unwrap().count, 50);
-        // Nothing was missing, so nothing was bought.
-        assert_eq!(account.item(ammo.item_id).unwrap().condition_or_stack, 50);
+        // Nothing is bought, nothing owned.
+        assert_eq!(account.item(ammo.item_id), Some(&ammo));
+        assert!(account.inventory.iter().all(|item| item.item_id != ammo.item_id));
     }
 
     /// The request the ammo dialog made on 2026-10-12 for a kit with ammo
@@ -1623,7 +1598,7 @@ mod tests {
             NOW,
         )
         .unwrap();
-        let ammo = account.inventory[1].clone();
+        let ammo = round(&account);
         let in_slot = account.kits[0].slots[8].unwrap().count;
         let before = account.clone();
 
@@ -1707,11 +1682,11 @@ mod tests {
             .find(|item| {
                 item.is_stack
                     && dictionary.fits(item.dict_id, POCKET)
-                    && step_cost(&account, dictionary, item.dict_id).is_ok_and(|cost| cost > 0)
+                    && step_cost(&account, item.dict_id).is_ok_and(|cost| cost > 0)
             })
             .expect("a pocket item sold for silver")
             .dict_id;
-        let cost = step_cost(&account, dictionary, drink).unwrap();
+        let cost = step_cost(&account, drink).unwrap();
         let money = account.generic_money;
         let dialog = [Relocation {
             item_id: 0,
@@ -1763,12 +1738,11 @@ mod tests {
     #[test]
     fn a_buy_onto_a_pocket_beyond_its_size_keeps_the_rest_in_the_inventory() {
         const POCKET: u8 = 14;
-        let dictionary = Dictionary::shared();
         let mut account = rich_and_known(10_000);
         account.wear_roomy_gear(0);
         let medkit = dict("medkit");
         let owned = account.add_item(medkit, 4);
-        let cost = step_cost(&account, dictionary, medkit).unwrap();
+        let cost = step_cost(&account, medkit).unwrap();
         let money = account.generic_money;
         let dialog = [Relocation {
             item_id: 0,
@@ -1878,7 +1852,7 @@ mod tests {
         )
         .unwrap();
         // One ammo in two ammo slots is no pocket's business.
-        let ammo = account.inventory[1].clone();
+        let ammo = round(&account);
         move_items(
             &mut account,
             1,
@@ -2084,7 +2058,7 @@ mod tests {
         assert_eq!(pocket(&account, 13), 1);
         buy(&mut account, medkit.dict_id, 1, 0, INVENTORY_SLOT, 1, NOW).unwrap();
         let stack = account.item(medkit.item_id).unwrap().condition_or_stack;
-        assert_eq!(stack, 1 + shop_unit(medkit.dict_id));
+        assert_eq!(stack, 2);
         assert_eq!(pocket(&account, 13), stack.min(small));
         assert!(pocket(&account, 13) > 1);
     }
@@ -2101,9 +2075,9 @@ mod tests {
         let clip = params.clip_size;
         assert_eq!(player().ammo_bags_count, 3);
         // A torso whose own modification 1051 adds two ammo bags.
-        let kit = |first: u32, second: u32, owned: u32| {
+        let kit = |first: u32, second: u32| {
             let mut account = rich_and_known(0);
-            let ammo = account.add_item(rounds, owned);
+            let ammo = crate::v026g::rounds::item_id(rounds);
             let torso = account.add_item(dict("ren_torso_5"), FULL_CONDITION);
             account.item_mut(torso).unwrap().modifications = vec![(1051, false)];
             for (slot, count) in [(8, first), (9, second)] {
@@ -2123,7 +2097,7 @@ mod tests {
         };
 
         // One ammunition in all three bags: in all five.
-        let (mut account, torso) = kit(3 * clip, 0, 1000);
+        let (mut account, torso) = kit(3 * clip, 0);
         on(&mut account, &torso);
         assert_eq!(held(&account), [5 * clip, 0]);
         // Off again: back to the three bags, as a pocket to its size.
@@ -2137,121 +2111,68 @@ mod tests {
         assert_eq!(held(&account), [3 * clip, 0]);
 
         // Two bags and one: three and two, the split kept.
-        let (mut account, torso) = kit(2 * clip, clip, 1000);
+        let (mut account, torso) = kit(2 * clip, clip);
         on(&mut account, &torso);
         assert_eq!(held(&account), [3 * clip, 2 * clip]);
 
         // A bag left free: the five filled all the same, half each, the
         // bag the rounding leaves to the first.
-        let (mut account, torso) = kit(clip, clip, 1000);
+        let (mut account, torso) = kit(clip, clip);
         on(&mut account, &torso);
         assert_eq!(held(&account), [3 * clip, 2 * clip]);
-
-        // Not more than owned, and nothing is bought.
-        let (mut account, torso) = kit(3 * clip, 0, 4 * clip);
-        on(&mut account, &torso);
-        assert_eq!(held(&account), [4 * clip, 0]);
-        let stack = account.kits[0].slots[8].unwrap().item_id;
-        assert_eq!(account.item(stack).unwrap().condition_or_stack, 4 * clip);
-
-        // One stack in two slots, all of it carried: the two are not raised
-        // past it together.
-        let (mut account, torso) = kit(2 * clip, clip, 3 * clip);
-        on(&mut account, &torso);
-        assert_eq!(held(&account), [2 * clip, clip]);
+        // A round is never short, and nothing is bought or owned.
+        assert_eq!(account.generic_money, 0);
+        assert!(account.inventory.iter().all(|item| item.dict_id != rounds));
     }
 
+    /// The ammo window names a round by its id, by 0 (a round of the shop's list, as it named one
+    /// not owned) or by a stack of before: the kit takes the round, the units asked, for nothing,
+    /// whatever silver or reputation the account has and whatever it asks for in all.
     #[test]
-    fn the_ammo_dialog_buys_what_is_missing() {
+    fn a_round_goes_into_its_slot_for_nothing() {
         let dictionary = Dictionary::shared();
-        // A stack the shop lists: 5.45x39, 30 rounds a clip.
         let rounds = dict("ammo_5.45x39_7n6m");
-        let record = prices::price(rounds).unwrap();
-        let unit = shop_unit(rounds);
-        assert!(unit > 1);
-        // Known to no seller: ammo needs no reputation level.
-        let mut account = rich(10_000);
-        // Not owned at all: the dialog names it with item id 0, in the
-        // first ammo slot of the second weapon... which holds only ammo
-        // that fits: use a slot the dictionary lets it into.
+        let round = crate::v026g::rounds::item_id(rounds);
+        let mut account = rich(0);
         let slot = (0..KIT_SLOTS as u8)
             .find(|&slot| dictionary.fits(rounds, slot))
             .unwrap();
-        let wanted = unit + 1;
-        let moves = [Relocation {
-            item_id: 0,
-            dict_id: rounds,
-            source_slot: INVENTORY_SLOT,
-            target_slot: slot,
-            count: wanted,
-            count_in_inventory: wanted,
-        }];
-        move_items(&mut account, 1, &moves, NOW).unwrap();
-        // Two clips for one round more than a clip.
-        let stack = account
-            .inventory
-            .iter()
-            .find(|item| item.dict_id == rounds)
-            .unwrap();
-        assert_eq!(stack.condition_or_stack, 2 * unit);
-        assert_eq!(account.generic_money, 10_000 - 2 * record.cost);
+        for (item_id, count) in [(0, 31), (round, 45), (4_000_000, 60)] {
+            let moves = [Relocation {
+                item_id,
+                dict_id: rounds,
+                source_slot: SHOP_SLOT,
+                target_slot: slot,
+                count,
+                count_in_inventory: 100_000_000,
+            }];
+            move_items(&mut account, 1, &moves, NOW).unwrap();
+            assert_eq!(
+                account.kits[0].slots[usize::from(slot)],
+                Some(KitSlot { item_id: round, count })
+            );
+        }
+        assert_eq!(account.generic_money, 0);
+        assert!(account.inventory.iter().all(|item| item.dict_id != rounds));
+        // No shop sells it, no account owns it to sell.
+        let before = account.clone();
         assert_eq!(
-            account.kits[0].slots[usize::from(slot)],
-            Some(KitSlot {
-                item_id: stack.item_id,
-                count: wanted
-            })
+            buy(&mut account, rounds, 1, 0, INVENTORY_SLOT, 1, NOW),
+            Err(ActionError::NotSold)
         );
-        // With no money for it nothing changes.
-        let mut poor = rich(record.cost - 1);
-        let before = poor.clone();
+        assert_eq!(sell(&mut account, round, 1), Err(ActionError::NoSuchItem));
+        assert_eq!(account, before);
+        // A round that does not fit the slot is refused as any item.
+        let pistol = (0..KIT_SLOTS as u8).find(|&slot| !dictionary.fits(rounds, slot)).unwrap();
         assert_eq!(
-            move_items(&mut poor, 1, &moves, NOW),
-            Err(ActionError::NotEnoughMoney)
+            move_items(
+                &mut account,
+                1,
+                &[Relocation { item_id: round, dict_id: rounds, source_slot: INVENTORY_SLOT, target_slot: pistol, count: 30, count_in_inventory: 0 }],
+                NOW
+            ),
+            Err(ActionError::WrongSlot)
         );
-        assert_eq!(poor, before);
-    }
-
-    #[test]
-    fn the_starting_ammo_is_refilled_for_its_price_of_nothing() {
-        let mut account = account();
-        account.generic_money = 2_000;
-        let ammo = account.inventory[1].clone();
-        // Listed for nothing by seller 0 (so the client lets it be added to).
-        let record = prices::price(ammo.dict_id).unwrap();
-        assert_eq!((record.cost, record.faction_id, record.level), (0, 0, 0));
-        let money = account.generic_money;
-        let moves = [
-            relocation(&ammo, 8, INVENTORY_SLOT, 50),
-            Relocation {
-                count_in_inventory: 120,
-                ..relocation(&ammo, INVENTORY_SLOT, 8, 100)
-            },
-        ];
-        move_items(&mut account, 1, &moves, NOW).unwrap();
-        // 70 missing: two clips of 50.
-        assert_eq!(account.item(ammo.item_id).unwrap().condition_or_stack, 150);
-        assert_eq!(account.kits[0].slots[8].unwrap().count, 100);
-        assert_eq!(account.generic_money, money);
-        // Up to the client's limit for what is free, and no further.
-        let all = [Relocation {
-            count_in_inventory: 5_000,
-            ..relocation(&ammo, INVENTORY_SLOT, 8, 100)
-        }];
-        move_items(&mut account, 1, &all, NOW).unwrap();
-        assert_eq!(
-            account.item(ammo.item_id).unwrap().condition_or_stack,
-            MAX_FREE_UNITS
-        );
-        assert_eq!(
-            move_items(&mut account, 1, &all, NOW),
-            Err(ActionError::BadCount)
-        );
-        assert_eq!(account.generic_money, money);
-        // The pistol itself is sold at its price.
-        let pistol = account.inventory[0].dict_id;
-        assert!(buy(&mut account, pistol, 1, 0, INVENTORY_SLOT, 1, NOW).is_ok());
-        assert_eq!(account.generic_money, money - prices::price(pistol).unwrap().cost);
     }
 
     #[test]
@@ -2284,18 +2205,7 @@ mod tests {
         assert_eq!(again[0].item_id, item_id);
         assert_eq!(again[0].value, 2);
         assert_eq!(account.item(item_id).unwrap().condition_or_stack, 5);
-        assert_eq!(account.inventory.len(), 6);
-    }
-
-    #[test]
-    fn ammo_is_bought_by_the_clip() {
-        let rounds = dict("ammo_5.45x39_7n6m");
-        let record = prices::price(rounds).unwrap();
-        let unit = shop_unit(rounds);
-        let mut account = rich_and_known(1_000);
-        let bought = buy(&mut account, rounds, 2, 0, INVENTORY_SLOT, 1, NOW).unwrap();
-        assert_eq!(bought[0].value, 2 * unit);
-        assert_eq!(account.generic_money, 1_000 - 2 * record.cost);
+        assert_eq!(account.inventory.len(), 4);
     }
 
     /// The reputation a faction's `level` starts at.
@@ -2353,7 +2263,7 @@ mod tests {
             let mut buyer = account.clone();
             let bought = buy(&mut buyer, grenade, 2, faction, INVENTORY_SLOT, 1, NOW).unwrap();
             assert_eq!(bought.len(), 1);
-            assert_eq!(bought[0].value, 2 * shop_unit(grenade));
+            assert_eq!(bought[0].value, 2);
             assert_eq!(buyer.generic_money, 8 * cost);
         }
         // One level short is short.
@@ -2363,24 +2273,9 @@ mod tests {
             buy(&mut short, grenade, 1, 1, INVENTORY_SLOT, 1, NOW),
             Err(ActionError::SellerLevel { needs: 3, has: 2 })
         );
-        // Ammo needs no level: 12x70 slugs, the same two sellers, bought by
-        // an account known to neither, whichever seller the client names.
-        let slug = dict("ammo_12mm_slug");
-        let sellers: Vec<(u8, u8)> = prices::sellers(slug)
-            .iter()
-            .map(|record| (record.faction_id, record.level))
-            .collect();
-        assert_eq!(sellers, [(1, 0), (2, 0)]);
-        let cost = prices::price(slug).unwrap().cost;
-        for faction in [0, 1, 2] {
-            let mut buyer = rich(10 * cost);
-            let bought = buy(&mut buyer, slug, 2, faction, INVENTORY_SLOT, 1, NOW).unwrap();
-            assert_eq!(bought[0].value, 2 * shop_unit(slug));
-            assert_eq!(buyer.generic_money, 8 * cost);
-        }
-        // A faction that does not sell it still does not.
+        // A faction that does not sell it does not.
         assert_eq!(
-            buy(&mut rich(10 * cost), slug, 1, 3, INVENTORY_SLOT, 1, NOW),
+            buy(&mut rich_and_known(10 * cost), grenade, 1, 3, INVENTORY_SLOT, 1, NOW),
             Err(ActionError::NotSold)
         );
         // A medkit: the Scavengers at level 3, no longer everyone's.
@@ -2609,23 +2504,21 @@ mod tests {
     fn selling_what_a_kit_wears_empties_its_slot() {
         let mut account = account();
         let pistol = account.inventory[0].clone();
-        let ammo = account.inventory[1].clone();
+        let ammo = round(&account);
         let revision = account.kits[0].revision;
         // The pistol sells for a quarter of its price.
         let sold = sell(&mut account, pistol.item_id, 1).unwrap();
         assert_eq!((sold.amount, sold.money), (1, prices::price(pistol.dict_id).unwrap().cost / 4));
         assert_eq!(account.kits[0].slots[7], None);
         assert_eq!(account.kits[0].revision, revision + 1);
-        // Selling none of a stack is refused.
-        assert_eq!(
-            sell(&mut account, ammo.item_id, 0),
-            Err(ActionError::BadCount)
-        );
-        // The whole clip: the slot empties with it.
-        sell(&mut account, ammo.item_id, 1).unwrap();
-        assert_eq!(account.kits[0].slots[8], None);
+        // Its round is no one's to sell; it stays in its slot.
+        assert_eq!(sell(&mut account, ammo.item_id, 1), Err(ActionError::NoSuchItem));
+        assert_eq!(account.kits[0].slots[8].unwrap().item_id, ammo.item_id);
         // What is left is what a new account does not wear.
         assert_eq!(account.inventory.len(), loadouts::starter_stash().len());
+        // Selling none of a stack is refused.
+        let medkits = account.add_item(dict("medkit"), 3);
+        assert_eq!(sell(&mut account, medkits, 0), Err(ActionError::BadCount));
     }
 
     /// Armour a kit wears sells as any item (the owner, 2026-11-27: the
@@ -2643,7 +2536,7 @@ mod tests {
         let torso = account.add_item(dict("ren_torso_5"), FULL_CONDITION);
         // Its own modification 1051 adds two ammo bags to the kit's three.
         account.item_mut(torso).unwrap().modifications = vec![(1051, false)];
-        let ammo = account.add_item(rounds, 1000);
+        let ammo = crate::v026g::rounds::item_id(rounds);
         account.kits[0].slots[8] = Some(KitSlot {
             item_id: ammo,
             count: 3 * clip,
@@ -3118,12 +3011,9 @@ mod tests {
         let vest = dictionary.items.iter().find(|item| item.category == 3).unwrap().dict_id;
         let armour = account.add_item(vest, FULL_CONDITION);
         assert_eq!(kind(account.item(armour).unwrap()), Some(Renamable::BodyArmour));
-        let stack = account
-            .inventory
-            .iter()
-            .find(|item| dictionary.is_stack(item.dict_id))
-            .unwrap()
-            .item_id;
+        // A stack takes no name: the kit's round, a medkit.
+        let stack = account.kits[0].slots[8].unwrap().item_id;
+        let medkits = account.add_item(dict("medkit"), 3);
         assert!(weapons.len() >= 2, "the starter account owns two weapons");
         let (first, second) = (weapons[0], weapons[1]);
         assert_eq!(rename_item(&mut account, first, "  feather "), Ok(true));
@@ -3145,6 +3035,7 @@ mod tests {
         assert_eq!(rename_item(&mut account, first, "   "), Ok(true));
         assert_eq!(account.item_names.get(first), None);
         assert_eq!(rename_item(&mut account, stack, "x"), Err(ActionError::NotRenamable));
+        assert_eq!(rename_item(&mut account, medkits, "x"), Err(ActionError::NotRenamable));
         assert_eq!(rename_item(&mut account, 9999, "x"), Err(ActionError::NotRenamable));
         assert_eq!(ActionError::NotRenamable.text_key(), "st_srp_item_rename_refused");
         // An item gone from the inventory takes its name with it.
@@ -3233,7 +3124,7 @@ mod tests {
         assert_eq!(check_play(&account, 3, NOW), Err(ActionError::NoWeapon));
         assert_eq!(check_play(&account, 9, NOW), Err(ActionError::NoSuchKit));
         // The pistol with its ammo slot emptied.
-        let ammo = account.inventory[1].clone();
+        let ammo = round(&account);
         move_items(
             &mut account,
             1,
@@ -3273,9 +3164,8 @@ mod tests {
             })
             .unwrap()
             .dict_id;
-        account.inventory[1].dict_id = other;
         account.kits[0].slots[8] = Some(KitSlot {
-            item_id: ammo.item_id,
+            item_id: crate::v026g::rounds::item_id(other),
             count: 50,
         });
         assert_eq!(check_play(&account, 1, NOW), Err(ActionError::NoAmmo));

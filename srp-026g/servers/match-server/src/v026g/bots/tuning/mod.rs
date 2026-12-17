@@ -117,6 +117,8 @@ pub(super) use aim::AimTuning;
 #[cfg(test)]
 pub(super) use aim::ClassAim;
 use aim::ClassCalibration;
+#[cfg(test)]
+pub(super) use aim::SkillBracket;
 pub(super) use aim::SkillTuning;
 pub(super) use aim::Tactic;
 pub(super) use aim::TacticRow;

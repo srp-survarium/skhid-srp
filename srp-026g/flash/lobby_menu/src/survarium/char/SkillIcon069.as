@@ -6,8 +6,10 @@ package survarium.char
    import flash.display.Sprite;
    import ArtefactSkill069501;
    import ArtefactSkill069502;
+   import ArtefactSkill069503;
    import ArtefactSkill069512;
    import ArtefactSkill069513;
+   import ArtefactSkill069514;
    import ArtefactSkill069521;
    import ArtefactSkill069522;
    import ArtefactSkill069523;
@@ -113,8 +115,10 @@ package survarium.char
             case 445: type = TechnicalSkill069445; break;
             case 501: type = ArtefactSkill069501; break;
             case 502: type = ArtefactSkill069502; break;
+            case 503: type = ArtefactSkill069503; break;
             case 512: type = ArtefactSkill069512; break;
             case 513: type = ArtefactSkill069513; break;
+            case 514: type = ArtefactSkill069514; break;
             case 521: type = ArtefactSkill069521; break;
             case 522: type = ArtefactSkill069522; break;
             case 523: type = ArtefactSkill069523; break;
@@ -129,8 +133,12 @@ package survarium.char
          }
          if(images[skill] == null) images[skill] = new type() as BitmapData;
          image.bitmapData = images[skill];
-         // Same 34-unit box as the renderer's scale calculation, with original aspect ratio.
-         image.width = image.height = 34;
+         // Coil II uses the inventory cell with its transparent side margins.
+         // Keep its aspect ratio and restore the square box when recycling.
+         image.height = skill == 535 ? 23 : 34;
+         image.width = skill == 535 ? image.height * image.bitmapData.width / image.bitmapData.height : 34;
+         image.x = -image.width / 2;
+         image.y = -image.height / 2;
          return true;
       }
    }
