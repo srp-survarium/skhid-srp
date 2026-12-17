@@ -432,3 +432,27 @@ Check: `tools/check cook-wake` (Unicorn, the original's and the patched add_reso
 for a cook of the resources thread, of another thread and of the cooker: the same lists, the
 resources thread's event set after the push for its own). The join latency (#3719 asks for the
 time from `Prepare` to the INSTALLED ack in a match with joins) is not measured.
+
+## The emission pass's surface test (patch 385), 2026-12-17
+
+`stage_forward::render_opaque_models` (0x1AB5A0) walks every opaque surface of the frame
+(scene view +84ACh, filled by `renderer::fill_opaque_models` 0x13BED0 from the camera list),
+not only those that emit: it tests the emission after its material lookup. Patch 385 (revision
+95) runs it twice a frame and decided at the top of its loop which pass draws each surface with
+a Rust lohook, so every opaque surface entered Rust twice a frame, each entry with pushfd,
+pushad, fxsave and their restores. The test is now NASM (`first_person_emission_026g.asm`,
+two byte tests and the pass byte, every register kept).
+
+Unicorn, a made-up list of 1000 surfaces (12 first-person), each stubbed call counted as one
+instruction (`check_first_person_emission_026g.py` with main's build as the second exe):
+
+| Instructions an entry | World's pass | First person's pass |
+| --- | ---: | ---: |
+| Original (one call, no patch 385) | 22.3 | - |
+| Rust lohook (revision 95 to 100) | 73.1 (52.1 in the arena, with an fxsave and an fxrstor) | 60.2 (55.0) |
+| NASM | 36.0 (15.0 in the arena) | 18.3 (13.0) |
+
+Both builds draw the same surfaces with the same calls in the same order, with the same
+registers and flags at every exit of the loop and the same memory after. The list's size in a
+frame was not counted; the per-surface entries of patches 44 and 213 measured in the 16-player
+replay (#3613, #3678) put it at several hundred to about 1500. No frame time was measured.
