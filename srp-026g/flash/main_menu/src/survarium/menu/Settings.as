@@ -1061,6 +1061,7 @@ package survarium.menu
             if(event.target == this.settings_content["_overall_graphics"] && this.settings_content["_distance_detail"])
             {
                this.settings_content["_distance_detail"].validateNow();
+               this._renderer.occlusion.applyPreset(event.target.selectedIndex);
             }
          }
          if(event.target.selectedIndex != this._elements[event.target])
@@ -1409,11 +1410,8 @@ package survarium.menu
          return null;
       }
 
-      // The performance readout's checkbox a quality row's step under the right column's last row (the
-      // distance detail, SrpDistanceDetail), its box at the rows' left edge; "Reduce input lag" (the Renderer's,
-      // of either renderer: SrpRendererChoice.lowLatency) under it, a checkbox row's step (Fullscreen's to
-      // Vertical sync's), and Occlusion culling (SrpRendererChoice.occlusion, a list as 3D render scale) a checkbox
-      // row's step under that. The left column has no row to spare: its preset buttons' panel takes the rest.
+      // Occlusion culling is the last quality row, just below Distance detail.
+      // The render scale list and two checkboxes follow the quality rows.
       protected function placePerfReadout() : void
       {
          var c:Object = this.settings_content;
@@ -1423,11 +1421,15 @@ package survarium.menu
             return;
          }
          this._perfReadout.box.x = last.x;
-         this._renderer.renderScale.layout(last, last.y + SrpDistanceDetail.ROW_STEP);
+         var picker:DisplayObject = this._renderer.occlusion.picker;
+         picker.x = last.x;
+         picker.y = last.y + SrpDistanceDetail.ROW_STEP;
+         picker.width = last.width;
+         picker.height = last.height;
+         this._renderer.renderScale.layout(last, picker.y + SrpDistanceDetail.ROW_STEP);
          this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
          this._renderer.lowLatency.box.x = last.x;
          this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
-         this._renderer.occlusion.layout(last, this._renderer.lowLatency.box.y + c._vsync.y - c._fullscreen.y);
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

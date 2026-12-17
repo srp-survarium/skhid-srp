@@ -13,6 +13,8 @@ package {
   private var pendingPreset:int = 1;
   private var pendingDetail:int = 0;
   private var detailCalls:int = 0;
+  private var savedOcclusion:String = "1";
+  private var occlusionWrites:Array = [];
   private var labels:Array;
   public function DistanceDetailHarness() {
    fixtureLoader.addEventListener(Event.COMPLETE,fixtureLoaded);
@@ -53,6 +55,16 @@ package {
    };
   }
   private function setup():void {
+   // Like patch 83, answer queries and saves synchronously. An old Low
+   // profile has Fast, and opening Graphics must leave it untouched.
+   var api:Object=loader.contentLoaderInfo.applicationDomain.getDefinition("SrpExe");
+   api.standIn=function(name:String,value:String):void {
+    if(name=="srp_occlusion") {
+     if(value!=null) { savedOcclusion=value; occlusionWrites.push(value); }
+     settings.setCheckOption([name,"Occlusion culling",savedOcclusion,savedOcclusion,"Accurate","Fast"]);
+    } else if(name=="srp_dxvk") settings.setCheckOption([name,"Renderer","0","0"]);
+    else if(name=="srp_hud_texts") settings.setHudTexts(["HUD","","","","","","DirectX","Vulkan","","","","","","",""]);
+   };
    settings.setLabels([{name:"gameplay_options_type",label:"Game"},{name:"controllers_options_type",label:"Controls"},{name:"video_options_type",label:"Graphics"},{name:"sound_options_type",label:"Sound"}]);
    var options:Array=[];
    for(var i:int=0;i<20;i++) {
@@ -69,6 +81,7 @@ package {
    settings.setValues(2,saved);
   }
   private function get detail():Object { return settings.settings_content["_distance_detail"]; }
+  private function get occlusion():Object { return settings.settings_content.getChildByName("_srp_occlusion"); }
   private function get preset():Object { return settings.settings_content["_overall_graphics"]; }
   private function click(button:Object):void {
    if(!button.enabled) { failures.push("clicked arrow/button disabled"); return; }
@@ -83,6 +96,12 @@ package {
    if(detail.prevBtn.enabled!=(expectedDetail>0) || detail.nextBtn.enabled!=(expectedDetail<2)) failures.push("arrow enable states wrong");
    trace("DETAIL state preset="+preset.selectedIndex+" detail="+detail.selectedIndex+" apply="+settings.btn_accept.enabled+" left="+detail.prevBtn.enabled+" right="+detail.nextBtn.enabled);
   }
+  private function checkOcclusion(index:int,writes:String):void {
+   if(!occlusion.visible || occlusion.selectedIndex!=index || occlusion.textField2.text!=(index==0?"Accurate":"Fast"))
+    failures.push("occlusion at frame "+frame+" (expected "+index+", got "+occlusion.selectedIndex+" "+occlusion.textField2.text+")");
+   if(occlusion.prevBtn.enabled!=(index>0) || occlusion.nextBtn.enabled!=(index<1)) failures.push("occlusion arrows at "+frame);
+   if(occlusionWrites.join()!=writes) failures.push("occlusion saves at "+frame+": "+occlusionWrites+" expected "+writes);
+  }
   private function tick(e:Event):void {
    frame++;
    try {
@@ -90,13 +109,14 @@ package {
     // Real arrow ButtonEvents, not assignments to selectedIndex.
     if(frame==15) {
      check(1,0,false);
+     checkOcclusion(1,"");
      if(settings.btn_accept.enabled) failures.push("opening Graphics changed saved settings");
      click(preset.nextBtn);
      preset.validateNow();
      check(2,2);
     }
-    if(frame==18) { check(2,2); click(preset.nextBtn); }
-    if(frame==21) { check(3,2); click(preset.nextBtn); }
+    if(frame==18) { check(2,2); checkOcclusion(1,""); click(preset.nextBtn); }
+    if(frame==21) { check(3,2); checkOcclusion(0,""); click(preset.nextBtn); }
     if(frame==25) { check(4,2); click(preset.prevBtn); }
     if(frame==30) { check(3,2,false); click(detail.prevBtn); }
     if(frame==33) { check(5,1); click(detail.prevBtn); }
@@ -112,23 +132,38 @@ package {
      settings.setValues(2,[{id:8,value:5},{id:19,value:1}]);
     }
     if(frame==60) {
-     check(5,1,false);
+     check(5,1,false); checkOcclusion(0,"0");
      if(settings.btn_accept.enabled) failures.push("Apply remained enabled after save");
+     click(occlusion.nextBtn);
      click(detail.prevBtn);
     }
-    if(frame==65) { check(5,0); click(settings.btn_cancel); settings.setValue(2,19,1,true); }
+    if(frame==65) { check(5,0); checkOcclusion(1,"0"); click(settings.btn_cancel); settings.setValue(2,19,1,true); }
     if(frame==70) {
-     pendingDetail=1; check(5,1,false);
+     pendingDetail=1; check(5,1,false); checkOcclusion(0,"0");
      if(settings.btn_accept.enabled) failures.push("Cancel left pending changes");
      settings.selectIndex(0);
     }
-    if(frame==75) { if(detail.visible) failures.push("detail visible outside Graphics"); settings.selectIndex(2); }
-    if(frame==80) { check(5,1,false); preset.selectedIndex=0; }
+    if(frame==75) { if(detail.visible || occlusion.visible) failures.push("quality picker visible outside Graphics"); settings.selectIndex(2); }
+    if(frame==80) { check(5,1,false); checkOcclusion(0,"0"); preset.selectedIndex=0; }
     if(frame>=85 && frame<=125 && frame%10==5) {
      var expected:int=(frame-85)/10;
      check(expected,expected==0 ? 0 : 2);
      if(expected<4) click(preset.nextBtn);
     }
+    // Override Ultra, save Fast alone, then return from Custom to Ultra.
+    if(frame==126) click(occlusion.nextBtn);
+    if(frame==130) { check(5,2); checkOcclusion(1,"0"); click(settings.btn_accept); }
+    if(frame==133) {
+     checkOcclusion(1,"0,1");
+     if(settings.btn_accept.enabled) failures.push("saving Fast left changes");
+     click(preset.prevBtn);
+    }
+    if(frame==138) { check(4,2); checkOcclusion(0,"0,1"); click(occlusion.nextBtn); }
+    if(frame==141) { check(5,2,false); checkOcclusion(1,"0,1"); preset.selectedIndex=3; }
+    if(frame==145) { check(3,2); checkOcclusion(0,"0,1"); click(occlusion.nextBtn); }
+    if(frame==149) { check(5,2,false); checkOcclusion(1,"0,1"); click(occlusion.prevBtn); }
+    if(frame==154) { check(5,2); checkOcclusion(0,"0,1"); click(settings.btn_cancel); }
+    if(frame==158) checkOcclusion(1,"0,1");
     if(frame>=130 && frame<130+labels.length*10 && frame%10==0) {
      var texts:Array=labels[(frame-130)/10];
      var DP:Class=loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.data.DataProvider") as Class;

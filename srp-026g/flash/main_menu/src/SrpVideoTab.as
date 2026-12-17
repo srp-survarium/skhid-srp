@@ -68,7 +68,7 @@ package
             {
                 controls.push(content[name]);
             }
-            controls.push(renderer.menu, readout, renderer.renderScale.menu, renderer.occlusion.menu);
+            controls.push(renderer.menu, readout, renderer.renderScale.menu, renderer.occlusion.picker);
             for (var i:int = 0; i < controls.length && i < texts.length; i++)
             {
                 if (controls[i] is ToolTip)
