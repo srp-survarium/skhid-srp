@@ -14,6 +14,14 @@ package survarium.controls
       public var index:int;
       
       public var updated:Boolean;
+
+      // What Minimap last gave it (update_objects: its place before the edge; update_objectsRotation:
+      // its rotation; NaN none yet): the same again is not written (#3629). Only Minimap writes them.
+      public var placedX:Number = NaN;
+
+      public var placedY:Number = NaN;
+
+      public var turned:Number = NaN;
       
       public function MinimapObject()
       {

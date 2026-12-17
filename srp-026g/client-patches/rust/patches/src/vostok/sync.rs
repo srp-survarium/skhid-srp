@@ -77,6 +77,11 @@ impl ThreadId {
     pub fn id(self) -> u32 {
         self.0
     }
+
+    #[cfg(test)]
+    pub fn made_up(id: u32) -> ThreadId {
+        ThreadId(id)
+    }
 }
 
 /// A value only the thread that made it may touch (it holds the engine's
