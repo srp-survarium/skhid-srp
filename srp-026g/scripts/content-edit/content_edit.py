@@ -133,8 +133,9 @@ Edits (edits.json):
                     ({part: its size}) of another size than the base's magazine_capacity holds that
                     many, its reload_time and reload_empty_time times 1 + reload_by_size x (size /
                     base size - 1), its reload clips retimed to them (retime_reload's: declare the
-                    base's clips in _inputs) and its card's magazine and reload lines those. A form
-                    of `own` is an item of its own (the PPSh's Drum: its own config, rig and clips;
+                    base's clips in _inputs; and its base's config, and an own form's) and its card's
+                    magazine and reload lines those. A form of `own` is an item of its own (the
+                    PPSh's Drum: its own config, rig and clips;
                     no part_forms row): its config keeps its rig, clips, body, magazine and reload
                     (OWN_FORM_KEEPS) and takes every other number of OWN_FORM_TABLES, its card's
                     lines and its name from its base, drop_weight 0; it is paired with the parts
@@ -741,6 +742,8 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
         rows = {value_of(d, find(d, 'dict_id', c)): c for c in children(d, find(d, 'items_dict'))}
         base_cfg = value_of(d, find(d, 'cfg_name', rows[forms[0]]))
         # read, not edited: as the rows above leave it
+        if base_cfg not in bufs and base_cfg not in files:
+            raise ValueError('part_sets %s: %s is no input (declare it in _inputs)' % (e['key'], base_cfg))
         source = bytes(bufs[base_cfg]) if base_cfg in bufs else Path(files[base_cfg]).read_bytes()
         capacity = value_of(source, find(source, 'parameters/magazine_capacity'))
         sizes = {int(k): v for k, v in e.get('magazines', {}).items()}

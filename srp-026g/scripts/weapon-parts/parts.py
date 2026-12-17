@@ -12,8 +12,8 @@ usage: python3 -I parts.py <weapon-modules pack> <players' files> <0.69d0 texts>
                   ukrainian, german, polish: `vostok-port dump-db-config --leaves --path
                   localization/<language>/localization`)
 
-Each live weapon item that is no copy (premium or golden, items.tsv's like) or retired item and whose
-gun takes parts gets a set (a form is premium as its base is): its slots in the order forend, pistol
+Each weapon item of items.tsv (the copies and retired items are out of it) whose gun takes parts gets a
+set (a form is premium as its base is): its slots in the order forend, pistol
 grip, charging handle, magazine, stock (the Attachments window's 11, 12, 13, 7, 10), each with the
 parts of that kind in dict id order, and a form for every choice of a part a slot (dictionary.rs
 PartSet). A gun of more than MAX_FORMS forms gets none, and is said. A form's dict id is forms.tsv's
@@ -135,7 +135,7 @@ def sets(record, items, parts_of_module):
     made, cut = [], []
     for name, (dict_id, gun) in sorted(record['items'].items(), key=lambda kv: kv[1][0]):
         row = items.get(dict_id)
-        if row is None or row['like'] or row['retired']:
+        if row is None:
             continue
         plan = record['guns'].get(gun, {}).get('plan', {})
         kinds = {}
@@ -178,8 +178,10 @@ def main():
     import bcw
     dictionary = bcw.loads((players / DICTIONARY).read_bytes())
     used = {row['dict_id'] for row in dictionary['items_dict']}
-    items = {int(row[0]): dict(zip(('name', 'base_cost', 'premium', 'like', 'start', 'form', 'retired'), row[1:]))
-             for row in read_tsv(ITEMS_TSV)[1:]}
+    table = read_tsv(ITEMS_TSV)
+    columns = table[0][1:]
+    items = {int(row[0]): dict(zip(columns, row[1:])) for row in table[1:]}
+    item_row = lambda dict_id, values: [str(dict_id)] + [str(values.get(column, '')) for column in columns]
     rows = module_ids.read_rows()
     part_rows = {row[0]: row for row in rows if row[2] == 'part'}
     parts_of_module = {module: int(row[1]) for module, row in part_rows.items()}
@@ -249,7 +251,9 @@ def main():
                              'wears (data/srp_parts), their items_compatibility pairs and the set '
                              '(srp_module_sets); a magazine of another size its size and reload.',
                    '_inputs': [], 'part_sets': []}
-    clips = set()
+    # what part_sets reads besides the dictionary (build-content gives a list only what it declares):
+    # each set's base's config, each own form's config, which it edits, and the clips it retimes
+    reads, clips = set(), set()
     for dict_id, name, slots, forms in out_sets:
         magazines = {str(part): size_of(module_of[part]) for kind, parts in slots if kind == 'magazine' for part in parts}
         mine = [form for form in forms if form in own]
@@ -258,23 +262,23 @@ def main():
             'slots': [{'slot': KINDS[kind][0], 'label': KINDS[kind][1], 'parts': parts} for kind, parts in slots],
             'forms': forms, **({'own': mine} if mine else {}), 'magazines': magazines, 'reload_by_size': RELOAD_BY_SIZE,
         })
+        reads.update(dictionary_cfg(dictionary, form) for form in [dict_id, *mine])
         stem = Path(dictionary_cfg(dictionary, dict_id)).stem
         # the base's clips, retimed for a made form with a magazine (an own form keeps its own)
         if any(form not in own and set(map(int, magazines)) & set(combo)
                for form, combo in zip(forms[1:], combinations(slots)[1:])):
             clips.add(f'animations/single/weapons/srp_reload/{stem}/*')
-    config_edit['_inputs'] = [{'files': glob} for glob in sorted(clips)]
+    config_edit['_inputs'] = [{'files': path} for path in sorted(reads)] + [{'files': glob} for glob in sorted(clips)]
 
-    items_rows = {part: [str(part), part_rows[module_of[part]][3], str(PRICE), 'false', '', '', '', ''] for part in worn}
+    items_rows = {part: item_row(part, {'name': part_rows[module_of[part]][3], 'base_cost': PRICE, 'premium': 'false'})
+                  for part in worn}
     for dict_id, name, slots, forms in out_sets:
-        price = items[dict_id]['base_cost']
+        price, premium = items[dict_id]['base_cost'], items[dict_id]['premium']
         for form in forms[1:]:
             if form in own:
-                kept = items[form]
-                items_rows[form] = [str(form), kept['name'], price, items[dict_id]['premium'], kept['like'],
-                                    kept['start'], kept['form'], kept['retired']]
+                items_rows[form] = item_row(form, dict(items[form], base_cost=price, premium=premium))
             else:
-                items_rows[form] = [str(form), f'{name}_parts_{form}', price, items[dict_id]['premium'], '', '', '', '']
+                items_rows[form] = item_row(form, {'name': f'{name}_parts_{form}', 'base_cost': price, 'premium': premium})
     print(f'{len(out_sets)} sets, {sum(len(f) - 1 for *_, f in out_sets)} forms ({len(new_forms)} new), '
           f'{len(worn)} parts, {len(cut)} guns cut')
     if not write:

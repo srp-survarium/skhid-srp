@@ -2,6 +2,99 @@
  "_about": "The parts guns wear (scripts/weapon-parts/parts.py; docs/notes/weapon-parts.md): each set's forms' configs, the base's as every row above leaves it with the parts it wears (data/srp_parts), their items_compatibility pairs and the set (srp_module_sets); a magazine of another size its size and reload.",
  "_inputs": [
   {
+   "files": "gameplay/items/weapons/wpn_ak_12.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_ak_74m.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_ak_74n.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_ak_74u.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_akmn.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_akmsu.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_famas.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_fn_fnc.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_fn_p90.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_glock_17.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_hk416.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_ks_23m.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_l85a2.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_m4a1.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_mauser_m712.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_mp5a1.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_mp7.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_msbs_carbine.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_ots14.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_ppsh.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_ppsh_drum.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_rpk.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_saiga_12.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_sks.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_soc_vepr.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_valmet.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_vepr.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_vepr_12.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_vityaz.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_vz58.options"
+  },
+  {
+   "files": "gameplay/items/weapons/wpn_winchester_1894.options"
+  },
+  {
    "files": "animations/single/weapons/srp_reload/wpn_ak_12/*"
   },
   {
