@@ -563,7 +563,8 @@ each frame) is under the cascade's threshold (options +68h.. x a quality factor)
 `r_csm_cull_in_previous_cascade` (0xA71A36, on) one the nearer cascade holds whole (0x173FC0, its
 box and the box moved along the sun); `r_csm_cull_shadow_outside_frustum` (0x1F1D9A5) a third
 (0x1740D0). Each entry keeps whether it crosses the cascade's edge (`test_inexact` 3; 1 inside, 2
-outside). PROVEN (instructions read).
+outside). PROVEN (instructions read). Patch 399 asks 0x173FC0 once for each run of surfaces of one
+model and transform, the answer the same (it reads of a surface only those two).
 
 **The cache (`r_use_csm_scrolling`, 0xA71ACF, on).** A cascade keeps the depth of its static
 casters from frame to frame. Two maps a cascade: the cache (+80C0Ch + 4 x i) and the frame's map
@@ -1149,7 +1150,9 @@ the post-process (section 10: bloom, eye adaptation, tone curve, LUT). PROVEN. N
 by albedo or by light.
 
 **The first person.** The surfaces are the G-buffer's list (scene view +84ACh, the first person's
-with the world's), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
+with the world's: every surface of the camera's list whose material has a G-buffer effect, in its
+order, `renderer::fill_opaque_models` 0x13BED0; the loop tests the emission after its material
+lookup, so it runs for each of them), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
 stage's `foreground_begin` (0x1ABD91): a first-person surface's emission at the world's projection
 and depth range, where its G-buffer (0x177C9E..0x177CB6) and its forward models (0x1ABD91..0x1ABDA8)
 are drawn at the first person's own (the weapon view's angle, the depth 0 to renderer +0A8h). Nothing

@@ -1,4 +1,5 @@
 va	status	ref_021d	name
+0x000110b0	reviewed	0x000110c6	vostok::threading::simple_lock::lock
 0x00014650	reviewed	0x00013315	vostok::render::one_way_render_channel::owner_initialize
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
@@ -1682,12 +1683,17 @@ va	status	ref_021d	name
 0x003d4560	reviewed	0x0027ab5c	vostok::render::hw_buffer_pool::changed
 0x003d4590	reviewed	0x0027ab7c	vostok::render::hw_buffer_pool::sync
 0x003d45d0	reviewed	0x0027abe4	vostok::render::hw_buffer_pool::total_allocated_memory
+0x003d47a0	reviewed	0x0027ac0a	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase
+0x003d4820	reviewed	0x0027ace5	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>
 0x003d5910	reviewed	0x00276f1f	vostok::render::constants_handler<0>::apply
 0x003d59a0	reviewed	0x00276fa8	vostok::render::constants_handler<2>::apply
 0x003d5a30	reviewed	0x00277031	vostok::render::constants_handler<1>::apply
 0x003d5ac0	reviewed	0x002770ba	vostok::render::textures_handler<0>::apply
 0x003d5b50	reviewed	0x002771a6	vostok::render::textures_handler<2>::apply
 0x003d5c90	reviewed	0x0027721e	vostok::render::textures_handler<1>::apply
+0x003d5be0	reviewed		vostok::render::textures_handler<>::reset
+0x003d6430	reviewed		vostok::render::textures_handler<>::assign
+0x003d6b10	reviewed		vostok::render::textures_handler<>::fill_changes_buffer
 0x003d5d20	reviewed	0x00277296	vostok::render::samplers_handler<0>::apply
 0x003d5e10	reviewed	0x00277331	vostok::render::samplers_handler<2>::apply
 0x003d5ea0	reviewed	0x002773cf	vostok::render::samplers_handler<1>::apply
@@ -2479,6 +2485,7 @@ va	status	ref_021d	name
 0x002f4580	observed		survarium::respawn_point_core::load
 0x00013da0	reviewed	0x00012c0b	vostok::engine::engine_world::command_line_editor
 0x003cd310	reviewed	0x00273594	vostok::render::render_cc_u32::is_changed
+0x00080420	reviewed		vostok::ring_buffer<257>::clear [descriptive]
 0x00082590	observed	0x00059784	vostok::physics::collision_shape_cook::translate_query
 0x000829e0	reviewed	0x00059aa0	vostok::physics::collision_shape_cook::on_collision_sources_loaded
 0x00083600	reviewed		vostok::physics::collision_shape_cook::create_primitives_shape
@@ -2488,13 +2495,30 @@ va	status	ref_021d	name
 0x000842e0	reviewed		vostok::physics::character_step_down_sweep_test_callback::character_step_down_sweep_test_callback
 0x00084420	reviewed		vostok::physics::character_step_down_sweep_test_callback::addSingleResult
 0x00084810	reviewed	0x00220f3c	vostok::physics::character_step_down_sweep_test_callback::get_normal_via_ray_test
+0x00085310	reviewed		vostok::physics::step_down_sweep_cache::find [descriptive]
+0x00085360	reviewed		vostok::physics::step_down_sweep_cache::insert [descriptive]
+0x000854a0	reviewed		stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]
+0x00085920	reviewed		vostok::physics::slide_sweep_cache::key_equal [descriptive]
+0x00086760	reviewed		vostok::physics::move_sweep_cache::insert [descriptive]
 0x000868d0	reviewed		vostok::physics::character_up_sweep_test_callback::character_up_sweep_test_callback
 0x000869d0	reviewed	0x002227e9	vostok::physics::character_up_sweep_test_callback::addSingleResult
 0x00086bf0	reviewed		vostok::physics::bullet_character_controller::up_sweep_test
+0x00086e80	reviewed		vostok::physics::up_sweep_cache::find
+0x00086ed0	reviewed		vostok::physics::up_sweep_cache::insert
+0x00086fb0	reviewed		stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]
 0x000873c0	reviewed		vostok::physics::bullet_character_controller::stand_up_sweep_test
+0x00087640	reviewed		vostok::physics::stand_up_sweep_cache::find
+0x00087690	reviewed		vostok::physics::stand_up_sweep_cache::insert
+0x00087770	reviewed		stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]
 0x00087b60	reviewed	0x002232a0	vostok::physics::character_controller_jump_tester::convex_sweep_test
+0x00087d50	reviewed		vostok::physics::jump_sweep_cache::find [descriptive]
+0x00087da0	reviewed		stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]
+0x00088830	reviewed		vostok::physics::jump_vertical_sweep_cache::find [descriptive]
+0x000888f0	reviewed		stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]
 0x00088c90	reviewed		vostok::physics::character_slide_sweep_test_callback::addSingleResult
 0x00088cb0	reviewed		vostok::physics::bullet_character_controller::slide_sweep_test
+0x00088f20	reviewed		vostok::physics::slide_sweep_cache::find
+0x00088ff0	reviewed		stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]
 0x000895f0	reviewed		vostok::physics::character_move_sweep_callback::addSingleResult
 0x000898c0	reviewed		vostok::physics::character_move_sweep_callback::get_wall_normal_via_ray
 0x0022c010	observed	0x00179cf0	survarium::project_cooker_simple::create_game_objects
@@ -2774,6 +2798,7 @@ va	status	ref_021d	name
 0x0003a600	observed	0x0002af90	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>
 0x0003a690	observed		vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>
 0x0014fed0	observed		vostok::render::scene::update_model
+0x0014fe60	observed		vostok::render::scene::add_model
 0x0003a360	reviewed	0x0002adc8	vostok::collision::loose_oct_tree::cuboid_query
 0x0003a400	reviewed	0x0002ae42	vostok::collision::loose_oct_tree::cuboid_query
 0x0003c4e0	reviewed	0x0002c646	vostok::buffer_vector<vostok::collision::object const *>::push_back
@@ -3162,3 +3187,17 @@ va	status	ref_021d	name
 0x00159350	observed		vostok::render::appended_material::apply_parameters [descriptive]
 0x00159ad0	observed		vostok::render::appended_material::apply_parameter [descriptive]
 0x003d6830	observed		vostok::render::constants_handler<1>::assign
+0x00173fc0	reviewed	0x001081cd	vostok::render::remove_model_if_fully_in_frustum_predicate::operator()
+0x00176280	reviewed		stlp_std::remove_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]
+0x00176560	reviewed		stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate>
+0x001763a0	reviewed		stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]
+0x00150460	reviewed		vostok::render::scene::clear_surfaces_in_frustum [descriptive]
+0x00074170	reviewed		btTriangleShape::getAabb
+0x0008df60	reviewed		btConvexInternalShape::getAabbSlow
+0x0008e290	reviewed		btConvexInternalShape::localGetSupportingVertex
+0x0008e400	reviewed		btCollisionShape::getBoundingSphere
+0x0008e570	reviewed		btCollisionShape::getAngularMotionDisc
+0x0008fe60	reviewed		btTriangleShape::localGetSupportingVertexWithoutMargin
+0x00090330	reviewed		btTriangleShape::btTriangleShape
+0x000a5b10	reviewed		btCapsuleShape::getAabb
+0x000a2b30	reviewed		BridgeTriangleConvexcastCallback::reportHit

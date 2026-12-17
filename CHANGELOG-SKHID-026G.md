@@ -9,6 +9,21 @@ release that made it what it is now.
 
 ---
 
+## 16 Dec, 15:46 — TODO: the owner's words (update required)
+
+<!-- Revision 100 (026g-rev100), released 2026-12-16 15:46 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #4085 Keep reticle settings on painted weapons and isolate their rendering
+- TODO: #4088 Extend levels to 105, fix reticle crashes and group speedruns across weather
+- TODO: #4089 Restore the starter bonus in test data and update player profile assertions
+- TODO: #4090 Add the modular AK-74, paired reloads, shop bipods and scrolling attachment slots
+- TODO: #4091 Keep Alt comparisons steady and convert Snow-20 into Sniper skins
+- TODO: #4094 Share the AK-74’s Leupold V2 x6 across compatible game models
+- TODO: #4096 Restore solid black crosshairs on Aperture x3 and other affected scopes
+- TODO: #4098 Enable Leupold V2 x6 on the Saiga-12K, Saiga-12S and painted variants
+- TODO: #4100 Chemical Plant v0.11 in day, evening and rain with side-building spawns and bot support
+- TODO: #4101 Use existing bot layouts on School and Chemical Plant v0.21 in every weather
+
 ## 16 Dec, 09:20 — TODO: the owner's words (update required)
 
 <!-- Revision 99 (026g-rev99), released 2026-12-16 09:20 UTC. To be worded for players; what it shipped: -->

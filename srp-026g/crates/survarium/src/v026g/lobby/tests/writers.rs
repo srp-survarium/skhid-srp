@@ -821,6 +821,13 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         read(&mut client, pvb_status(&status, &maps, 0).unwrap()).len(),
         1
     );
+    // The bot menu can request more rows than a regular ranking page.
+    let choices = [maps[0]; PVB_MAP_ROWS];
+    for count in [100, u8::MAX] {
+        let rows = read(&mut client, pvb_status(&status, &choices, count).unwrap());
+        assert_eq!(rows.len(), usize::from(count));
+        assert_eq!(rows.last().unwrap().1, PVB_STATUS_START + u32::from(count) - 1);
+    }
     assert!(pvb_status(&status, &[maps[0]; PVB_MAP_ROWS + 1], 32).is_err());
     let wide = PvbStatus {
         numbers: widest,

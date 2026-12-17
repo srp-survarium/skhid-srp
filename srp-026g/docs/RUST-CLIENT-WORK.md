@@ -3,6 +3,19 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-16 — School and Chemical Plant v0.21 bot choices
+
+The [bot map list](notes/player_bots.md#shared-bot-maps) adds 18 choices
+on the existing 0.26 files. The lobby requests 255 rows for the 108 choices
+and header. The five missing Blackout configs copy each weather's Batteries
+config. Ship the server, lobby movie and content together.
+
+Compared the 12 project pairs offline on base 96 with patches 97–99.
+The initial server compiled before the v0.11 Chemical Plant merge. The
+launcher timed out before opening a client. No combined build, playtest
+or release. The release-data checks cover the 18 lobby choices, shared
+file availability and map differences. Verify both ports in play, including
+rain, battery pickup and the return to each base.
 ## 2026-12-16 — Faction Wars kits, bots and wiki
 
 Local branch `feat/faction-wars-sets` on `88664ca051`. [Mode 21](notes/faction-wars.md)

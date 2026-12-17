@@ -137,13 +137,56 @@ pub enum Turn {
 /// vectors are process_streaming's, which update_streaming_data does not change.
 pub fn turn(ctx: &Context<'_>) -> Turn {
     use raw::site::streaming_update as site;
-    // SAFETY: the site's EAX, process_streaming's scene, alive through the frame; two vectors'
-    // bounds, read on the render thread that alone changes them.
+    // SAFETY: the site's EAX, process_streaming's scene, alive through the frame.
+    let scene = unsafe { site::scene(ctx) }.expect("update_streaming_data's scene");
+    // SAFETY: that scene, on its render thread.
+    unsafe { turn_of(scene) }
+}
+
+/// # Safety
+/// `scene` is process_streaming's, on the render thread.
+unsafe fn turn_of(scene: raw::Scene) -> Turn {
+    // SAFETY: the caller's; two vectors' bounds, read on the render thread that alone changes them.
     let waiting = unsafe {
-        let scene = site::scene(ctx).expect("update_streaming_data's scene");
         read(scene.in_flight()) != read(scene.in_flight_end()) || read(scene.loaded()) != read(scene.loaded_end())
     };
     if waiting { Turn::Finish } else { Turn::Launch }
+}
+
+/// A scene, by its address: whose streaming a launch or a batch was. Identity only: no scene
+/// pointer outlives a call to the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneKey(u32);
+
+impl SceneKey {
+    pub(in crate::vostok) fn of(scene: raw::Scene) -> SceneKey {
+        SceneKey(scene.address())
+    }
+
+    /// A made-up scene for the patches' unit tests.
+    #[cfg(test)]
+    pub const fn at(address: u32) -> SceneKey {
+        SceneKey(address)
+    }
+}
+
+/// process_streaming before its update (`streaming.launch`): none while the scene has no
+/// streamable texture (it returns then, 0x1540D6); else this frame's [`Turn`], the scene, and the
+/// eye a launch gives the worker (process_streaming's by-value argument, 0x15497C), from which
+/// the worker measures every instance's distance (update_wanted_mips 0x1C2120).
+pub fn before_update(ctx: &Context<'_>) -> Option<(Turn, SceneKey, [f32; 3])> {
+    use raw::site::streaming_launch as site;
+    // SAFETY: the site's EDI and EBP, process_streaming's scene and frame, alive through the frame;
+    // the vector's bounds and the eye, on the render thread that alone changes them.
+    unsafe {
+        let scene = site::scene(ctx).expect("process_streaming's scene");
+        let frame = site::frame(ctx).expect("process_streaming's frame");
+        if scene.streamable().map(|t| t.address()) == scene.streamable_end().map(|t| t.address()) {
+            return None;
+        }
+        let eye = [read(frame.eye_x()), read(frame.eye_y()), read(frame.eye_z())];
+        Some((turn_of(scene), SceneKey::of(scene), eye))
+    }
 }
 
 /// scene::update_streaming_data at its start (`streaming.update`): every record of every

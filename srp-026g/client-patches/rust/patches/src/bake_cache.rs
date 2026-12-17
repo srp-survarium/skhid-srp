@@ -1205,8 +1205,9 @@ mod tests {
     /// and 44's part in the baker).
     /// An exe patch of the baker's own code (0x11F000..0x120000,
     /// 0x12C000..0x133000) is such a change too.
-    const BAKE_CODE: [&[u8]; 8] = [include_bytes!("bake_async.rs"), include_bytes!("bake_async.toml"),
-                                   include_bytes!("vostok/bake_gpu.rs"), include_bytes!("vostok/baker.rs"),
+    const BAKE_CODE: [&[u8]; 9] = [include_bytes!("bake_async.rs"), include_bytes!("bake_async.toml"),
+                                   include_bytes!("vostok/bake_gpu.rs"), include_bytes!("vostok/bake_hold.rs"),
+                                   include_bytes!("vostok/baker.rs"),
                                    include_bytes!("../../../weapon_camo_026g.asm"),
                                    include_bytes!("../../../weapon_decals_026g.asm"),
                                    include_bytes!("weapon_camo.rs"), include_bytes!("weapon_camo.toml")];
@@ -1239,7 +1240,8 @@ mod tests {
 
     /// BAKE_CODE's hash (its bytes but '\r') as BAKE_FORMAT was set.
     // The weapon_camo.toml filter only affects drawing existing bakes. The files remain format 2.
-    const BAKE_CODE_HASH: u64 = 0x9a5e_d192_7099_0af6;
+    // Patch 121's starts in turn (#3601) change when a bake starts and its Flushes, not its bytes.
+    const BAKE_CODE_HASH: u64 = 0xf6ee_d46d_968c_9df1;
 
     #[test]
     fn the_bake_code_is_this_format() {

@@ -939,7 +939,7 @@ WORLD_UNPACK = (
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 99
+REVISION = 100
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -2346,6 +2346,35 @@ FOV_LOD_HOOKS = (
 FOV_LOD_RELOCS = [0x1590B1, 0x16F2A8]
 FOV_LOD_STATE_OFFSET = 0xE50                  # after the scoreboard's (TAB_LIST_STATE_OFFSET)
 FOV_LOD_STATE_SIZE = 4
+# The screen factors refreshed over five frames, not together (patch 398, #3674).
+# scene::calculate_screen_factors (0x150270) refreshes a model's factors (its
+# calculate_screen_factor, vtable +64h) when a byte of the model,
+# render_model_instance_impl+25Ch, is a multiple of 5, then adds one. The
+# constructor (0x159287) sets it 0 and only this loop reads or writes it, so
+# the models that came into the scene on one frame (a level's) refreshed
+# together: one frame in five was 0.9 ms longer (frame logs, 5 and 16 players).
+# The byte is a countdown now: 0, a new model, is refreshed at once as before
+# and takes a phase by its place in the list (5, 4, 3, 2, 1); 1 is refreshed
+# and goes back to 5; 2..5 count down. The loop's end (`add edi,4 / cmp
+# edi,ebp / jnz`, 0x150448) and the call are the original's bytes. The path of
+# r_screen_factors_calculation_with_tasks (the byte 0x1F1D98F, off by default:
+# every model every frame) is the original's. Rendering only (the factor's
+# readers: patch 40 above). Only the function's own branches reach the site,
+# at its ends; no base relocation under it.
+SCREEN_FACTOR_PHASES = (0x150409, bytes.fromhex(
+    "8da42400000000"                              # lea esp,[esp] (alignment)
+    "8b37" "8a8e5c020000" "0fb6c1"                # mov esi,[edi] / mov cl,[esi+25Ch] / movzx eax,cl
+    "33d2" "bb05000000" "f7f3" "85d2" "0f94c0"    # xor edx,edx / mov ebx,5 / div ebx / test edx,edx / setz al
+    "fec1" "888e5c020000" "84c0" "7413"           # inc cl / mov [esi+25Ch],cl / test al,al / jz 0x150448
+    "8b4c2464" "8b06" "8b542460" "8b4064" "51" "52" "8bce" "ffd0"),   # the call (+64h)
+    bytes.fromhex(
+    "bb05000000" "6690"                           # mov ebx,5 (a new model's phase) / nop: the loop at 0x150410
+    "8b37" "0fb6865c020000" "ba05000000"          # mov esi,[edi] / movzx eax,byte [esi+25Ch] / mov edx,5
+    "83e801"                                      # sub eax,1: CF new, ZF due, else one frame less
+    "0f44c2" "0f42c3"                             # cmovz eax,edx (due: 5) / cmovc eax,ebx (new: its phase)
+    "88865c020000" "7713"                         # mov [esi+25Ch],al / ja 0x150442 (2..5: not this frame)
+    "8b4c2464" "8b06" "8b542460" "8b4064" "51" "52" "8bce" "ffd0"     # the call (+64h)
+    "4b" "7503" "83c305"))                        # dec ebx / jnz 0x150448 / add ebx,5 (0 -> 5)
 
 # A battery under the floor (patch 23, client_patch.md section 3.23): the
 # Rust patch use_scan (rust/patches/src/use_scan.rs), which is the whole of
@@ -3058,6 +3087,36 @@ MAP_ID_READERS = tuple(
 # No relocation is under the site.
 EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e98d000000"))
 
+# The controllers' sweep caches step to the next slot without a division (patch 409, README "The
+# controllers' sweep caches without a division"). A character controller keeps nine caches of its
+# sweeps (constructor 0x7B150, +210h to +26670h): rings of 257 slots, head +0, tail +4, the slots
+# from +8, a key of floats and the sweep's result. Each find (0x85310 step down, 0x86E80 up,
+# 0x87640 stand up, 0x87D50 and 0x88830 the jumps, 0x88F20 move and slide) runs STLport's find_if
+# (0x854A0, 0x86FB0, 0x87770, 0x87DA0, 0x888F0, 0x88FF0) from the tail to the head and answers the
+# first, oldest, slot whose key floats all compare equal (ucomiss). Every step to the next slot was
+# (index + 1) % 257 by a div, and the next slot's address waited on it: a miss of a full ring was
+# 256 divs in a row. Each step is now inc / cmp 101h / jne / xor, the same index for every index a
+# ring holds (0..256: the constructor stores 0, insert and the clear 0x80420 only % 257 results);
+# the div's other outputs (EAX, and ESI or ECX 101h) are overwritten before any read on every path.
+# 0x88FF0's step from EDI (0x8924D) has no room for the branch: lea eax,[edi+1] / cmp eax,101h /
+# sbb edx,edx / and edx,eax. The slots, the compares and their order are the original's, and so
+# are the answer, the registers and the flags at find's return (check_sweep_cache_026g.py). No
+# relocation is under the sites.
+SWEEP_CACHE_DIV = bytes.fromhex("8d4201" "33d2" "be01010000" "f7f6")      # lea eax,[edx+1] / xor edx,edx / mov esi,101h / div esi
+SWEEP_CACHE_DIV_ECX = bytes.fromhex("8d4201" "33d2" "b901010000" "f7f1")  # the same through ECX
+SWEEP_CACHE_WRAP = bytes.fromhex("42" "81fa01010000" "7503" "33d2" "90")  # inc edx / cmp edx,101h / jne +3 / xor edx,edx / nop
+SWEEP_CACHE_STEPS = tuple(
+    (va, SWEEP_CACHE_DIV, SWEEP_CACHE_WRAP) for va in (
+        0x85576, 0x855FB, 0x85680, 0x85701, 0x857F0, 0x85876,      # step down, find_if 0x854A0
+        0x87077, 0x870ED, 0x87163, 0x871D5, 0x872B5, 0x8732C,      # up, 0x86FB0
+        0x87819, 0x87871, 0x878C9, 0x8791D, 0x879D7, 0x87A30,      # stand up, 0x87770
+        0x87E85, 0x87F19, 0x87FAD, 0x8803D, 0x8813B, 0x881D0,      # jump, 0x87DA0
+        0x889A8, 0x88A0F, 0x88A76, 0x88AD9, 0x88BA6, 0x88C0E)      # vertical jump, 0x888F0
+) + tuple((va, SWEEP_CACHE_DIV_ECX, SWEEP_CACHE_WRAP) for va in (0x890E4, 0x89187, 0x89226, 0x89369, 0x8940D)) + (
+    (0x8924D, bytes.fromhex("33d2" "8d4701" "b901010000" "f7f1"),      # move and slide, 0x88FF0
+     bytes.fromhex("8d4701" "3d01010000" "1bd2" "23d0")),
+)
+
 # A world's load without the items dictionary (patch 372, README "A world's load without the items
 # dictionary"; client_patch.md 3.146). player_profile::deserialize_dynamic (0x2F7D40: every player of
 # every world load) looked each item of the profile up in the dictionary (item_by_id 0x1F0090, a binary
@@ -3459,6 +3518,15 @@ INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)
+# Patch 405 (the Rust patch serialize_writers' code hooks, serialize_writers_026g.asm)
+INSTALLS[0x1F48A0] = (ENTRY, "buffer_writer::w<unsigned int>: serialize_write_u32, the field appended without the "
+                             "frame with the dump off and room in the buffer, else the stock function", None, None)
+INSTALLS[0x804E0] = (ENTRY, "buffer_writer::w<float>: serialize_write_float, the field appended without the frame "
+                            "with the dump off and room in the buffer, else the stock function", None, None)
+INSTALLS[0x1F3DE0] = (ENTRY, "buffer_writer::w<unsigned char>: serialize_write_u8, the field appended without the "
+                             "frame with the dump off and room in the buffer, else the stock function", None, None)
+INSTALLS[0x80FA0] = (ENTRY, "buffer_writer::w<bool>: serialize_write_bool, the field appended without the frame "
+                            "with the dump off and room in the buffer, else the stock function", None, None)
 # Patch 358 (the Rust patch config_key_crc's code hooks, config_key_crc_026g.asm)
 INSTALLS[0xF6B2B] = (JUMP, "binary_config_value::operator[]: the key's CRC seed 0xFFFFFFFF in EBX, then the "
                            "table's initializer at 0xF6B51", None, None)
@@ -3467,14 +3535,30 @@ INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC see
 # Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
+# Patch 406 (the Rust patch particle_actions's code hooks, particle_actions_026g.asm)
+INSTALLS[0x35F15B] = (JUMP, "particle_emitter_instance::tick before its particle loop: particle_actions_scan, "
+                            "whether an action has a second update, then the loop at 0x35F161", None, None)
+INSTALLS[0x35F1BE] = (JUMP, "particle_emitter_instance::tick's actions' updates: particle_actions_update, the same "
+                            "calls but 0x31AD50's, then the tick at 0x35F200", None, None)
+INSTALLS[0x3606C5] = (JUMP, "particle_emitter_instance::tick's actions' second updates: particle_actions_ready, the "
+                            "same calls but 0x31AD50's, then the tick at 0x36070E", None, None)
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)
+# Patch 410 (the Rust patch texture_apply's code hook, texture_apply_026g.asm)
+INSTALLS[0x3D5C90] = (ENTRY, "textures_handler<1>::apply: texture_apply, the same views bound with one "
+                             "PSSetShaderResources per run of slots, no memset", None, None)
 # Patch 383 (ogg_page_crc's code hook, ogg_page_crc_026g.asm)
 INSTALLS[0x3453F0] = (ENTRY, "ogg_page_checksum_set: eight bytes at a time, same page checksum", None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
+# Patch 399 (the Rust patch render_repeats's code hooks, render_repeats_026g.asm)
+INSTALLS[0x1753B6] = (CALLEE, "prepare_visibile_objects' remove_if of the surfaces the nearer cascade holds whole: "
+                              "previous_cascade_remove_if, the predicate asked once a run of one model and "
+                              "transform", None, None)
+INSTALLS[0x1504FC] = (JUMP, "the frame's clear of the surfaces' in-frustum byte: scene_clear_static_in_frustum, a "
+                            "static model's from its surface array, then the loop's step at 0x15053D", None, None)
 # Patch 356 (the Rust patch static_mesh_uv's code hook, static_mesh_uv_026g.asm)
 INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: static_mesh_uv, two vertices at a time, "
                             "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
@@ -3483,6 +3567,13 @@ INSTALLS[0x660D8] = (JUMP, "ogg_utils::decompress: continue from a matching init
 # Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)
+# Patch 408 (the Rust patch weapon_activate's code hooks, weapon_activate_026g.asm): a held weapon's activation
+INSTALLS[0x392AE0] = (ENTRY, "hand_to_weapon_ik_solver::set_weapon_locators: weapon_activate_locators, one scan of "
+                             "render_model's locators a hand, the same records; any other model the original's",
+                      None, None)
+INSTALLS[0x391E10] = (ENTRY, "the event channels' compact_callbacks: weapon_activate_compact, the same records from "
+                             "one copy of the buffer; a cloned function or a cursor outside the buffer the original's",
+                      None, None)
 # Patch 387, the signed output loop in ov_read_filter.
 INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
 # Compound ray traversal (patch 264). The expanded frame is restored by the game's EBP epilogue.
@@ -3500,12 +3591,24 @@ INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the
 INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, None)
 INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
 
+# Patch 385's pass test in first_person_emission_026g.asm.
+INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
+                            "kept, else the span", None, None)
+
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
                             "then the stock slab test at 0xC3676", None, None)
+# Patch 401 (the Rust patch capsule_support's code hook, capsule_support_026g.asm)
+INSTALLS[0x8D9BB] = (JUMP, "btConvexShape::localGetSupportVertexWithoutMarginNonVirtual's capsule: the radius by a "
+                           "table, the unit direction in SSE, then the two ends at 0x8DAC1; a NaN, infinite or "
+                           "tiny direction goes to the branch at 0x8D9C3", None, None)
 # Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
 INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
                             "stack", None, None)
+# Patch 403 (the Rust patch sweep_toi's code hook, sweep_toi_026g.asm)
+INSTALLS[0xB876D] = (CALLEE, "btTriangleConvexcastCallback::processTriangle's calcTimeOfImpact: sweep_toi, the same "
+                             "time of impact without the rotation math when all four bases are the identity's", None,
+                     None)
 # Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
 INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
                               "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)
@@ -3603,6 +3706,10 @@ INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Textu
 # patch 395 (delayed_catch_up_026g.asm)
 INSTALLS[0x245904] = (JUMP, "delayed_callbacks_queue::process 0x245860 after a chain's head played: delayed_chain_shift "
                       "makes the shift 0 for a head played late and goes on at the chain's loop 0x245910", None, None)
+# patch 402 (cook_wake_026g.asm)
+INSTALLS[0x103125] = (JUMP, "resources_manager::add_resource_to_create 0x1030C0, its push onto a thread's own "
+                      "to_create_resource: cook_wake_queued pushes, wakes that thread (0xF84D0) and goes on at "
+                      "0x10312E", None, None)
 
 # The bodies a patch replaces in place, at a function's entry: {VA: size}.
 BODIES = {READ_ORDER_VA: READ_ORDER_SIZE}
@@ -3846,8 +3953,10 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # stack in revision 88 took the limit to 0x370000, the December 10 merges
 # to 0x380000, Sponge and Rattle to 0x390000, Vostok to 0x3a0000 and the Coil to 0x3b0000.
 # Per-item reticles (patch 396) took the limit to 0x3c0000. The independent
-# teammate model instances and bounded pickup history need the next 64 KiB.
-ARENA_LIMIT = 0x3d0000
+# teammate model instances and bounded pickup history took it to 0x3d0000,
+# the performance patches of December 17 (the geometry share's index, the
+# bake starts' queue) to 0x3e0000.
+ARENA_LIMIT = 0x3e0000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -4737,6 +4846,10 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sys.exit("the FOV LOD scale does not fit after the scoreboard's state")
         k_address = struct.pack("<I", late_join_state_va(late_join) + FOV_LOD_STATE_OFFSET)
         patch(data, *SCREEN_EXTENT)
+        va, expected, _ = SCREEN_FACTOR_PHASES
+        patch(data, *SCREEN_FACTOR_PHASES)
+        if neutralize_relocs(data, [(va, va + len(expected))]):
+            sys.exit("a base relocation under calculate_screen_factors' loop")
         for va, expected, offset, opcode in FOV_LOD_HOOKS:
             stub = late_join[offset:offset + 32]
             if stub[:len(expected)] != expected or stub.count(k_address) != 2:
@@ -5165,6 +5278,10 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for change in GRAPHICS_DATA:
                     patch_section_value(data, *change)
                 patch(data, *EXPAND_TEXT_NAMES)
+                for change in SWEEP_CACHE_STEPS:
+                    patch(data, *change)
+                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in SWEEP_CACHE_STEPS]):
+                    sys.exit("a base relocation under a sweep cache's step")
                 for change in BATTERY_COOK_REQUESTS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in BATTERY_COOK_REQUESTS]):
