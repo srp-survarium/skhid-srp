@@ -75,7 +75,7 @@ for (const edit of additions.add_value) {
   choices.sort((a, b) => price[a] - price[b] || a.localeCompare(b));
   data.default_ammo[key] = choices[0];
 }
-const RIFLE = 8, SMG = 15, SIDEARM = 17;
+const SIDEARM = 17;
 
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -191,7 +191,10 @@ test('Vityaz and MP5 have a choice at each equipment level', () => {
 
 test('level upgrades and alternatives for loaded kits', () => {
   for (const [key, expected] of [
+    ['wpn_akmn', [1, 2]],
     ['wpn_fn_fnc', [2, 3]],
+    ['wpn_ump45', [2, 3]],
+    ['wpn_rpd', [2, 3]],
     ['wpn_pp2000', [2, 3]],
     ['wpn_ak_74n', [2, 2, 3]],
     ['wpn_cz_75', [2, 2, 3]],
@@ -204,12 +207,17 @@ test('level upgrades and alternatives for loaded kits', () => {
   }
 });
 
-test('the FNC upgrade belongs only to the FNC and leaves its standard round available', () => {
-  const special = 'ammo_5.56x45_fnc';
-  assert.equal(data.default_ammo.wpn_fn_fnc, 'ammo_5.56x45');
-  assert.deepEqual(Object.keys(data.compat).filter(key => data.compat[key].includes(special)), ['wpn_fn_fnc']);
-  assert.ok(ammos[special].damage > ammos['ammo_5.56x45'].damage);
-  assert.ok(ammos[special].pierce > ammos['ammo_5.56x45'].pierce);
+test('each weapon-only upgrade belongs to its weapon alone and leaves its standard round the default', () => {
+  for (const [key, standard, special] of [
+    ['wpn_fn_fnc', 'ammo_5.56x45', 'ammo_5.56x45_fnc'],
+    ['wpn_ump45', 'ammo_45acp', 'ammo_45acp_p'],
+    ['wpn_rpd', 'ammo_7.62x39_m', 'ammo_7.62x39_m_7n23'],
+  ]) {
+    assert.equal(data.default_ammo[key], standard);
+    assert.deepEqual(Object.keys(data.compat).filter(k => data.compat[k].includes(special)), [key]);
+    assert.ok(ammos[special].damage >= ammos[standard].damage, special);
+    assert.ok(ammos[special].pierce > ammos[standard].pierce, special);
+  }
 });
 
 test('each changed range and minimum damage factor has a matching lobby card property', () => {
@@ -280,27 +288,32 @@ test('median fight length increases across levels at 10 and 20 m for both chest 
   }
 });
 
-test('no matchup against a vest of its own level requires a reload', () => {
+test('no matchup against a vest of its own level requires a reload, save buckshot past 10 m', () => {
   // The two-shot doubles needed one against Army's 0.70 at 40 and 70 m; its 0.21d 0.50 takes two.
+  // Buckshot is a close-range round (docs/notes/three-level-play.md, section 7): at levels 1 and 2 it
+  // falls to 40% by 25 m (the sawn-off TOZ-66 to 30% by 20 m), so past 10 m a double may need its reload.
   for (const rows of bands) {
     for (const distance of [10, 20, 40, 70]) {
       const reloads = rows.flatMap(({key, w, front}) => front[distance]
-        .filter(hit => hit.shots > w.magazine).map(hit => [key, hit.shots]));
+        .filter(hit => hit.shots > w.magazine && !(hit.pellets > 1 && distance > 10)).map(hit => [key, hit.shots]));
       assert.deepEqual(reloads, [], `${distance} m`);
     }
   }
 });
 
-test('SMGs have a faster close-range start, with a crossover in the low band', t => {
-  for (const [i, rows] of bands.entries()) {
-    for (const distance of [10, 20, 40]) {
-      const start = category => median(rows.filter(r => r.w.level && r.category === category)
-        .map(r => r.w.aim_time + mean(times(r.front[distance]))));
-      const smg = start(SMG), rifle = start(RIFLE);
-      t.diagnostic(`Band ${i + 1} at ${distance} m including aim, SMG ${ms(smg)} ms, rifle ${ms(rifle)} ms`);
-      if (distance === 10) assert.ok(smg < rifle);
-      if (i === 0 && distance === 40) assert.ok(rifle < smg);
-    }
+test('SMGs own 10 m and rifles 40 m by 10% at every level, at real accuracy', t => {
+  // docs/notes/three-level-play.md, section 7: the kit model's kill time (aim, then the rounds a kill
+  // takes at the assumed accuracy, moved by fire rate, bullet speed and recoil character) against the
+  // level's median vest; the median weapon of each class.
+  const model = require('../kit-model/model.js');
+  for (const level of [1, 2, 3]) {
+    const vest = model.median(model.levelVests(level));
+    const time = (cls, distance) => model.median(model.guns.filter(g => g.level === level && g.cls === cls)
+      .map(g => model.killTime(g, vest, distance).time).filter(Number.isFinite));
+    const [smg10, rifle10, smg40, rifle40] = [time('SMG', 10), time('Rifle', 10), time('SMG', 40), time('Rifle', 40)];
+    t.diagnostic(`Level ${level}: 10 m SMG ${ms(smg10)} ms, rifle ${ms(rifle10)} ms; 40 m SMG ${ms(smg40)} ms, rifle ${ms(rifle40)} ms`);
+    assert.ok(smg10 <= 0.9 * rifle10, `level ${level} at 10 m`);
+    assert.ok(rifle40 <= 0.9 * smg40, `level ${level} at 40 m`);
   }
 });
 

@@ -1,10 +1,20 @@
 {
-  "_about": "Additional level choices. PP-2000 (367) can stay at level 2 with 7N21 (71) when 7N31 moves to level 3. AK-74N (306) can reach level 3 with 7N22 (331). Keep all existing pairs so saved kits still work. FN FNC (2216) keeps its original level 2 setup and gains a dedicated level 3 choice (2268). The new item copies the standard option (2201), including its icon. The ammo, items and shop tables set its stats, price and sellers.",
+  "_about": "Additional level choices. PP-2000 (367) can stay at level 2 with 7N21 (71) when 7N31 moves to level 3. AK-74N (306) can reach level 3 with 7N22 (331). Keep all existing pairs so saved kits still work. FN FNC (2216) keeps its original level 2 setup and gains a dedicated level 3 choice (2268). The H&K UMP45 (324) and the RPD (77) gain one each the same way (docs/notes/three-level-play.md, section 10): .45 ACP +P (2269, a copy of .45 ACP, 323) and a 7N23 belt (2276, a copy of the RPD's belt, 147); rpd-bipod-item-1.json pairs the belt with the RPD's bipod form too. Each new item copies its standard option, including its icon. The ammo, items and shop tables set its stats, price and sellers.",
   "copy": [
     {
       "files": "gameplay/items/weapons/ammo/ammo_5.56x45.options",
       "from": "gameplay/items/weapons/ammo/ammo_5.56x45.options",
       "to": "gameplay/items/weapons/ammo/ammo_5.56x45_fnc.options"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_45acp.options",
+      "from": "gameplay/items/weapons/ammo/ammo_45acp.options",
+      "to": "gameplay/items/weapons/ammo/ammo_45acp_p.options"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_7.62x39_m.options",
+      "from": "gameplay/items/weapons/ammo/ammo_7.62x39_m.options",
+      "to": "gameplay/items/weapons/ammo/ammo_7.62x39_m_7n23.options"
     }
   ],
   "replace_string": [
@@ -17,6 +27,26 @@
       "files": "gameplay/items/weapons/ammo/ammo_5.56x45_fnc.options",
       "from": "st_ammo_556x45_description",
       "to": "st_srp_ammo_fnc_desc"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_45acp_p.options",
+      "from": "st_ammo_45acp_name",
+      "to": "st_srp_ammo_45acp_p_name"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_45acp_p.options",
+      "from": "st_ammo_45acp_description",
+      "to": "st_srp_ammo_45acp_p_desc"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_7.62x39_m_7n23.options",
+      "from": "st_ammo_762x39_m_name",
+      "to": "st_srp_ammo_rpd_7n23_name"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_7.62x39_m_7n23.options",
+      "from": "st_ammo_762x39_m_description",
+      "to": "st_srp_ammo_rpd_7n23_desc"
     }
   ],
   "add_entry": [
@@ -34,6 +64,38 @@
         "name": "ammo_5.56x45_fnc",
         "cfg_name": "gameplay/items/weapons/ammo/ammo_5.56x45_fnc.options",
         "base_cost": 60
+      }
+    },
+    {
+      "files": "gameplay/db_static_dictionaries",
+      "list": "items_dict",
+      "after": {
+        "dict_id": 2268
+      },
+      "like": {
+        "dict_id": 323
+      },
+      "values": {
+        "dict_id": 2269,
+        "name": "ammo_45acp_p",
+        "cfg_name": "gameplay/items/weapons/ammo/ammo_45acp_p.options",
+        "base_cost": 60
+      }
+    },
+    {
+      "files": "gameplay/db_static_dictionaries",
+      "list": "items_dict",
+      "after": {
+        "dict_id": 2275
+      },
+      "like": {
+        "dict_id": 147
+      },
+      "values": {
+        "dict_id": 2276,
+        "name": "ammo_7.62x39_m_7n23",
+        "cfg_name": "gameplay/items/weapons/ammo/ammo_7.62x39_m_7n23.options",
+        "base_cost": 100
       }
     }
   ],
@@ -69,6 +131,28 @@
       "value": {
         "first_item": 2216,
         "second_item": 2268
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "items_compatibility",
+      "key": "compatibility_324_2269",
+      "value": {
+        "first_item": 324,
+        "second_item": 2269
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "items_compatibility",
+      "key": "compatibility_77_2276",
+      "value": {
+        "first_item": 77,
+        "second_item": 2276
       }
     }
   ]
