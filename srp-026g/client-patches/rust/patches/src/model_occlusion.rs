@@ -683,6 +683,20 @@ mod tests {
     }
 
     #[test]
+    fn a_bound_hidden_for_the_camera_alone_is_left_out_standing_still_only() {
+        let alone = Tolerance::test([None; 4]);
+        assert!(holds(alone, [0.0; 3], [0.0, 0.0, 10.0], 0.5));
+        assert!(!holds(alone, [0.001, 0.0, 0.0], [0.0, 0.0, 10.0], 0.5));
+        let mut kept = Kept::NONE;
+        let mut fake = Fake::new();
+        fake.view(&[0x10]);
+        for _ in 0..3 {
+            frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(alone));
+        }
+        assert!(!fake.drawn(0x10));
+    }
+
+    #[test]
     fn a_step_ahead_brings_the_occluders_from_the_middle_of_the_screen() {
         // A bound right of the middle: walking ahead its occluders move outward, right across it,
         // so they come from its left (toward the middle).

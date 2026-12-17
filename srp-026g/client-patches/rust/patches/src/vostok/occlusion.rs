@@ -236,9 +236,13 @@ pub enum Side {
 
 /// A hidden bound's answer: for each quadrant the occluders may come from (x side, y side), the
 /// farthest level of step it stays hidden for, none for the camera alone. The byte of the result
-/// target: bits 2q..2q+1, q = x | y << 1 (1 the positive side), 0 the farthest level, 3 none.
+/// target: bits 2q..2q+1, q = x | y << 1 (1 the positive side), 0 the farthest level, 3 none;
+/// hidden for the camera alone in every quadrant is 254 (255 is visible), which reads so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tolerance(NonZeroU8);
+
+/// The byte of a bound hidden for the camera alone in every quadrant.
+const STILL_ONLY: u8 = 254;
 
 impl Tolerance {
     /// A test answer: each quadrant's level, by q.
@@ -253,7 +257,7 @@ impl Tolerance {
             };
             byte | field << (2 * q)
         });
-        Tolerance::of(byte).expect("a hidden answer is not 255")
+        Tolerance::of(byte.min(254)).expect("a hidden answer is not 255")
     }
 
     fn of(byte: u8) -> Option<Tolerance> {
@@ -262,8 +266,12 @@ impl Tolerance {
 
     /// The level of the quadrant the occluders come from.
     pub fn level(self, x: Side, y: Side) -> Option<Level> {
+        let byte = self.0.get() - 1;
+        if byte == STILL_ONLY {
+            return None;
+        }
         let q = (x == Side::Positive) as u8 | ((y == Side::Positive) as u8) << 1;
-        match (self.0.get() - 1) >> (2 * q) & 3 {
+        match byte >> (2 * q) & 3 {
             0 => Some(Level::Far),
             1 => Some(Level::Mid),
             2 => Some(Level::Near),

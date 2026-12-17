@@ -1116,7 +1116,7 @@ manager's constructor, 0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D; bytes_per_pixel g
 bytes). The test (`hiz_fill_culling_results_buffer.ps`) keeps the shipped test for the depth's
 own camera, calls a bound whose square is partly off that screen visible (a turn brings what is
 off it in), and for a hidden bound writes, for each quadrant its occluders may come from, the
-farthest of 0.2, 0.4 and 0.8 m of step it holds for (2 bits each; 255 visible). Patch 392 reads the
+farthest of 0.2, 0.4 and 0.8 m of step it holds for (2 bits each; 255 visible; a bound hidden for the depth's camera alone in every quadrant is 254, which reads so: pack hiz-travel@1 wrote 255 for it, so that build drew such bounds even standing still). Patch 392 reads the
 byte at the pass, keeps the camera of each query's depth (the frame's eye, +54A4h, and view,
 +4E18h), and each frame (and at the pass, for what it stores) takes the camera's step from the
 answers' camera in that camera's view: the side its occluders come from, from the step and the
@@ -1125,11 +1125,30 @@ answer holds for that. Every other kind's bound is stored as stock (occluded whe
 depth's camera), so lights, grass, decals, particles and portals cull as before.
 
 Measured with the rule (same bursts): the corridor's things drawn in every frame, walking and
-sprinting; of 1224 surfaces in the camera's list, drawn on average 950 while walking and 1127 while
-sprinting (the main build 223, the hi-Z off 1224). Still, it culls as stock. The cost in frame time
-was not measured: headless captures present through Xorg's dummy driver (about 24 ms a frame at
-1280x720 and 94 at 2560x1440 whatever is drawn); at School standing still the render thread took
-6.45 ms a frame with the hi-Z on and 6.15 with it off (patch 286's readout, 26 seconds each).
+sprinting. The render thread's time (a local build timing visibility's start, 0x1B6A10, to the
+stages' end, render.debug_lines 0x13D9C1; the GPU's not measured: headless frames are the dummy X
+driver's present) and the surfaces drawn of those in view, 2560x1440, his settings, a pass every
+second frame; standing still (30 frames) and sprinting ahead at 5.3 m/s, 75 frames a second (88
+frames), medians (worst):
+
+```
+                      render thread ms           drawn / in view
+                      still        sprint        still        sprint
+School, his corridor
+  main (rev 100)      3.75 (5.3)   5.28 (16.4)    225/1225     225/1195
+  rule                4.42 (6.5)   5.58 (7.6)     273/1225    1092/1195
+  hi-Z off            5.83 (7.8)   5.56 (7.6)    1225/1225    1195/1195
+London (v0.42), (40, 14, 20) yaw 180, over the town
+  main                5.80 (7.3)   6.31 (8.3)     871/1312     818/1231
+  rule                6.39 (7.8)   6.37 (8.7)     901/1312    1174/1231
+  hi-Z off            8.85 (38.5)  6.91 (11.2)   1312/1312    1231/1231
+```
+
+So moving, the rule draws nearly what the hi-Z off draws (the gap check gives up most occluders
+when the camera moves 0.2 m an answer), and the render thread pays 0.06 to 0.3 ms more than main
+(0.4 to 1.8 % of a 60 fps frame, 1 to 4 % of 144 fps); standing still 0.6 to 0.7 ms more (the
+rule's own work a frame, and bounds partly off the screen drawn). The GPU's share of drawing more
+was not measured.
 
 Things that move on their own. An answer is also about the bound its query tested, at the place it had
 in that pass's frame: get_results_and_prepare_bounds_models makes it from the surface's render

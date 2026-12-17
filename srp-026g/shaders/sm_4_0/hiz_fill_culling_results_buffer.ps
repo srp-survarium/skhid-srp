@@ -16,8 +16,9 @@
 // unknown: its square partly off the screen, which a turn brings in). Otherwise hidden, and the
 // byte says for each quadrant the occluders may come from (bits 2q..2q+1, q = x | y << 1: x 1 from
 // view +x, y 1 from view +y) how far a step it stays hidden: 0 the farthest of LEVELS, 1 the next,
-// 2 the nearest, 3 none (hidden from that camera only; a bound so in every quadrant reads 255,
-// visible). 0, hidden in every quadrant for the farthest step, is the only byte the game's
+// 2 the nearest, 3 none (hidden from that camera only; a bound so in every quadrant is 254, as
+// 255 is visible, and 254 is read so, the first quadrant's nearest level given up). 0, hidden in
+// every quadrant for the farthest step, is the only byte the game's
 // readers of lights, grass, decals, particles, probes and portals take as occluded; patch 392
 // reads every quadrant for a world model's surface and leaves it out only while the camera's step
 // from prev_V's stays within what its quadrant holds (vostok/occlusion.rs `Level`, the same).
@@ -256,5 +257,6 @@ float4 main( v2p_hiz_culling I ) : SV_TARGET
 		}
 		answer				|= ( 3 - held ) << ( 2*q );
 	}
-	return	answer/255.0f;
+	// hidden from prev_V's camera alone, in every quadrant: 254, not 255 (visible)
+	return	min( answer, 254 )/255.0f;
 }
