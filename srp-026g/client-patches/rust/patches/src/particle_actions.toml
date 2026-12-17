@@ -1,0 +1,25 @@
+# Patch 406: the particle emitter's tick calls no action update that only
+# returns (particle_actions_026g.asm). Only the decisions: the sites and the code.
+name = "particle_actions"
+patch = 406
+
+# once a tick, before the particle loop: does any action have a second update?
+[[hook]]
+site = "particle.tick_scan"
+source = "particle_actions_026g.asm"
+symbol = "particle_actions_scan"
+limit = 64
+
+# each live particle: the actions' updates (vtable +10h) but 0x31AD50's
+[[hook]]
+site = "particle.tick_update"
+source = "particle_actions_026g.asm"
+symbol = "particle_actions_update"
+limit = 80
+
+# each live particle: the actions' second updates (+14h), none in a tick without one
+[[hook]]
+site = "particle.tick_ready"
+source = "particle_actions_026g.asm"
+symbol = "particle_actions_ready"
+limit = 112
