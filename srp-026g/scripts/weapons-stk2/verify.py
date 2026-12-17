@@ -56,7 +56,7 @@ def check_forms(get):
     # Inherit the current balance of the AK-74M, then check our curve
     # on every combination without changing the donor or the side ranges.
     expected = dict(first_shot_recoil_scale=.24, top_recoil_growth=.30, top_recoil_growth_limit=1.44,
-                    first_shot_reset_time=.20)
+                    first_shot_reset_time=.15)
     assert not base['recoil'].keys() & expected.keys()
     assert abs(base['parameters']['bullet_damage'] - .51) < 1e-6
     assert abs(base['parameters']['aim_time'] - .225) < 1e-6
