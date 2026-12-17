@@ -355,7 +355,7 @@ mod tests {
     /// 1755, the EOTech 1771, a P90 brake 1421 and flash hider 1395, the
     /// DeltaPoint Pro 2112 (the HK416's scope and second sight).
     fn sample() -> Modules {
-        Modules::parse(include_bytes!("../../../weapon-modules/tests/sample-v4.srpm").to_vec()).unwrap()
+        Modules::parse(include_bytes!("../../../weapon-modules/tests/sample-v5.srpm").to_vec()).unwrap()
     }
 
     const AK: u16 = 3;

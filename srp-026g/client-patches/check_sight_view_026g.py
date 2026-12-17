@@ -8,7 +8,7 @@ made-up game objects, beside the original.
 
 Requires Python `unicorn`. check_attachments_026g.py's harness: the modules
 table is the weapon-modules crate's sample (../crates/weapon-modules/tests/
-sample-v4.srpm), what stands where its pinned loadouts (sample-v4.loadouts.
+sample-v5.srpm), what stands where its pinned loadouts (sample-v5.loadouts.
 tsv). An HK416 with a DeltaPoint Pro on its right offset rail is cooked
 through patch 161's sites (the cook 0x24A920, its callback 0x24ACF0 and
 0x24B0E1), made a weapon of two sights through patch 206's (weapon_core's
@@ -274,7 +274,7 @@ def main():
     late_join = open(base.late_join_bin(), "rb").read()
     built, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None, late_join)
     built = bytes(built)
-    table = (att.SAMPLE / "sample-v4.srpm").read_bytes()
+    table = (att.SAMPLE / "sample-v5.srpm").read_bytes()
     cases = att.loadouts()
     failed = 0
 

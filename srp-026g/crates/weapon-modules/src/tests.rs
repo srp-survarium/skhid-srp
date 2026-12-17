@@ -36,6 +36,14 @@ const AEK_HIDER: usize = 18;
 const MPR45: usize = 19;
 const DPPRO_SIDE: usize = 20;
 const DPPRO_TOP: usize = 21;
+const REDHEAT: usize = 22;
+const ARMACON: usize = 23;
+const AKSU_FOREND: usize = 24;
+
+// the parts an item wears: our items' dict ids
+const REDHEAT_DICT: u16 = 2702;
+const ARMACON_DICT: u16 = 2703;
+const AKSU_FOREND_DICT: u16 = 2704;
 
 /// The second sight's `aim`, above its base: on the rail's two quarter turns
 /// its line of sight runs along the gun's.
@@ -237,6 +245,17 @@ fn modules() -> Vec<ModuleSource> {
                 vec![AttachSource { eye: Some(AttachEye::InGunPlane(locator(26))), ..AttachSource::new(S::PicatinnyScopeLong) }],
             )
         },
+        // parts an item wears: a tactical forend with the grip's rail, a
+        // charging handle in a slot the gun's own handle leaves empty, a plain
+        // forend with no rail
+        module(
+            REDHEAT_DICT,
+            Role::Look,
+            "weapons/modules/forends_handguards/redheat_ak_forend",
+            vec![AttachSource { adds: vec![(S::PicatinnyGrip, locator(47))], ..AttachSource::new(S::Forend) }],
+        ),
+        module(ARMACON_DICT, Role::Look, "weapons/modules/bolts/armacon_charging_handle", vec![AttachSource::new(S::ChargingHandle)]),
+        module(AKSU_FOREND_DICT, Role::Look, "weapons/modules/forends_handguards/aks74u_01_forend", vec![AttachSource::new(S::Forend)]),
     ]
 }
 
@@ -260,14 +279,14 @@ fn gun(dict: u16, slots: &[(SlotId, u8)]) -> GunSource {
 }
 
 fn source() -> Source {
-    let ak_slots = [(S::ScopeDovetail, 30), (S::Forend, 31), (S::M24x15Muzzle, 32)];
+    let ak_slots = [(S::ScopeDovetail, 30), (S::Forend, 31), (S::M24x15Muzzle, 32), (S::ChargingHandle, 46)];
     let ak_carriers =
         vec![(S::PicatinnyGrip, vec![(MIDWEST, S::Forend)]), (S::PicatinnyScopeMedium, vec![(DOVETAIL_RAIL, S::ScopeDovetail)])];
     let guns = vec![
         GunSource {
             stock: vec![(S::M24x15Muzzle, AK_BRAKE), (S::Forend, AK_FOREND)],
             carriers: ak_carriers.clone(),
-            fits: vec![DTK3, MIKI, PSO1, EOTECH],
+            fits: vec![DTK3, MIKI, PSO1, EOTECH, REDHEAT, ARMACON, AKSU_FOREND],
             ..gun(AK_74M, &ak_slots)
         },
         GunSource {
@@ -415,6 +434,67 @@ fn a_grip_swaps_the_forend() {
     });
 }
 
+fn wearing(parts: &[usize]) -> Wanted {
+    Wanted { look: Look::of(parts.iter().map(|&part| dict(part).unwrap())).unwrap(), ..Wanted::default() }
+}
+
+/// 0.69d0 links the AK-74M `redheat_ak_forend` and `armacon_charging_handle`: an item that wears
+/// them is drawn bare, each in its slot, the forend in place of the gun's own, the handle in the
+/// slot the gun's own handle (in its mesh) leaves empty.
+#[test]
+fn a_worn_part_stands_in_place_of_the_guns_own() {
+    let bytes = encode(&source()).unwrap();
+    let table = Table::parse(&bytes).unwrap();
+    with(&table, AK_74M, wearing(&[REDHEAT, ARMACON]), |bare| {
+        assert_eq!(models(&bare), ["ak74_m24x15_muzzlebrake", "redheat_ak_forend", "armacon_charging_handle"]);
+        let [brake, forend, handle] = bare.parts().collect::<Vec<_>>()[..] else { panic!() };
+        assert_eq!((forend.at, handle.at), (on_offset(locator(31)), on_offset(locator(46))));
+        // a part's look and nothing else: the eye, the fire point, the hand and the effect stay the gun's
+        assert!(bare.optic.is_none() && bare.eye.is_none() && bare.left_hand.is_none());
+        assert_eq!(bare.fire_point, Some(brake.at.child(&locator(1))));
+        assert_eq!(bare.shot_effect, Some(c"fx/weapons/ak_74"));
+    });
+    // the gun's base and its copies wear what it wears
+    with(&table, AK_74M_VICTORY, wearing(&[ARMACON]), |bare| {
+        assert_eq!(models(&bare), ["ak74_m24x15_victoryday2020_muzzlebrake", "ak74_plastic_forend", "armacon_charging_handle"]);
+    });
+}
+
+/// A grip on an item that wears a forend with the grip's rail stands on that rail, the
+/// tactical forend that carries it otherwise not drawn; a forend without the rail keeps the
+/// grip off: its carrier would take a worn part's place.
+#[test]
+fn a_grip_stands_on_the_worn_forend() {
+    let bytes = encode(&source()).unwrap();
+    let table = Table::parse(&bytes).unwrap();
+    let with_grip = |parts: &[usize]| Wanted { grip: dict(MIKI), ..wearing(parts) };
+    with(&table, AK_74M, with_grip(&[REDHEAT]), |bare| {
+        assert_eq!(models(&bare), ["ak74_m24x15_muzzlebrake", "redheat_ak_forend", "fabdefence_miki_foregrip"]);
+        let forend = bare.parts().nth(1).unwrap();
+        assert_eq!(bare.parts().last().unwrap().at, forend.at.child(&locator(47)));
+    });
+    assert_eq!(refusal(&table, AK_74M, with_grip(&[AKSU_FOREND])), Refusal::Taken(S::Forend));
+    // a scope and a device go on as on the plain gun
+    with(&table, AK_74M, Wanted { scope: dict(PSO1), muzzle: dict(DTK3), ..wearing(&[AKSU_FOREND, ARMACON]) }, |bare| {
+        assert_eq!(models(&bare), ["aks74u_01_forend", "armacon_charging_handle", "zenit_dtk3_m24x15_muzzlebrake"]);
+        assert!(bare.optic.is_some() && bare.eye.is_some());
+    });
+}
+
+#[test]
+fn a_part_the_gun_does_not_wear_is_refused() {
+    let bytes = encode(&source()).unwrap();
+    let table = Table::parse(&bytes).unwrap();
+    let redheat = dict(REDHEAT).unwrap();
+    // the FN FNC takes no such part; one of the gun's fits is no part
+    assert_eq!(refusal(&table, FN_FNC, wearing(&[REDHEAT])), Refusal::NoPart(redheat));
+    assert_eq!(refusal(&table, AK_74M, wearing(&[DTK3])), Refusal::NoPart(dict(DTK3).unwrap()));
+    // two parts in one slot
+    assert_eq!(refusal(&table, AK_74M, wearing(&[REDHEAT, AKSU_FOREND])), Refusal::Taken(S::Forend));
+    assert!(Look::of([redheat; MAX_LOOK + 1]).is_none());
+    assert_eq!(Look::of([redheat; MAX_LOOK]).map(|look| look.parts().count()), Some(MAX_LOOK));
+}
+
 /// 0.69d0: the HK416's own sights are modules with a folded shape, the rear
 /// one sets the eye; an optic alters both and sets its own.
 #[test]
@@ -530,7 +610,7 @@ fn a_rail_optic_brings_its_rail_and_never_moves_for_a_grip() {
     });
     // everything at once: the forend the grip brings has a scope rail of its
     // own, and the optic stays where it was
-    let all = Wanted { scope: dict(EOTECH), muzzle: dict(DTK3), grip: dict(MIKI), second_sight: None };
+    let all = Wanted { scope: dict(EOTECH), muzzle: dict(DTK3), grip: dict(MIKI), second_sight: None, look: Look::default() };
     with(&table, AK_74M, all, |bare| {
         assert_eq!(
             models(&bare),
@@ -782,14 +862,14 @@ fn the_slot_ids_are_their_numbers() {
     }
     assert_eq!(SlotId::from_byte(94), None);
     assert_eq!((S::M24x15Muzzle.name(), S::NoneSlot.name()), ("m24x15_muzzle", "none"));
-    for role in [Role::Carrier, Role::Stock].into_iter().chain(Kind::ALL.map(Role::Fitted)) {
+    for role in [Role::Carrier, Role::Stock, Role::Look].into_iter().chain(Kind::ALL.map(Role::Fitted)) {
         assert_eq!(Role::from_byte(role.byte()), Some(role));
     }
-    assert_eq!(Role::from_byte(6), None);
+    assert_eq!(Role::from_byte(7), None);
 }
 
 fn sample() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/sample-v4.srpm")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/sample-v5.srpm")
 }
 
 /// The format, pinned: the checked-in table is what these cases encode to,
@@ -802,10 +882,10 @@ fn the_checked_in_table_is_the_format() {
         std::fs::write(sample(), &bytes).unwrap();
     }
     let kept = std::fs::read(sample()).unwrap();
-    assert!(kept == bytes, "tests/sample-v4.srpm is not what the cases encode to");
+    assert!(kept == bytes, "tests/sample-v5.srpm is not what the cases encode to");
     let table = Table::parse(&kept).unwrap();
     let ak = table.gun(DictId::new(AK_74M).unwrap()).unwrap();
-    assert_eq!((ak.bones(), ak.aim_bone(), ak.slots().count(), ak.stock().count(), ak.fits().count()), (4, BoneIndex(0), 4, 2, 4));
+    assert_eq!((ak.bones(), ak.aim_bone(), ak.slots().count(), ak.stock().count(), ak.fits().count()), (4, BoneIndex(0), 5, 2, 7));
     assert_eq!((ak.own_aim(), ak.eye_plane()), (on_offset(BODY_AIM), Some(on_offset(BODY_AIM))));
     assert_eq!(ak.slot(S::Forend), Some(on_offset(locator(31))));
     let chain: Vec<_> = ak.carrier(S::PicatinnyGrip).unwrap().map(|(module, slot)| (module.dict().get(), slot)).collect();
@@ -831,15 +911,18 @@ fn no_bytes_panic_the_parse() {
         for gun in table.guns() {
             for module in gun.fits() {
                 let dict = Some(module.dict());
-                let wanted = Wanted { scope: dict, muzzle: dict, grip: dict, second_sight: dict.map(|dict| (dict, Side::Right)) };
+                let look = dict.and_then(|dict| Look::of([dict])).unwrap_or_default();
+                let wanted = Wanted { scope: dict, muzzle: dict, grip: dict, second_sight: dict.map(|dict| (dict, Side::Right)), look };
                 let _ = resolve(gun, wanted);
             }
         }
     }
     let mut other = bytes.clone();
-    other[4] = 5;
-    assert_eq!(Table::parse(&other).err(), Some(Malformed::Version(5)));
-    // a version 3 table has no second sights
+    other[4] = 6;
+    assert_eq!(Table::parse(&other).err(), Some(Malformed::Version(6)));
+    // a version 4 table has no parts worn, a version 3 one no second sights
+    other[4] = 4;
+    assert_eq!(Table::parse(&other).err(), Some(Malformed::Version(4)));
     other[4] = 3;
     assert_eq!(Table::parse(&other).err(), Some(Malformed::Version(3)));
     assert_eq!(Table::parse(b"SRPX").err(), Some(Malformed::Magic));
@@ -863,7 +946,7 @@ fn placed(out: &mut String, head: &str, at: &Placement) {
 
 /// What `resolve` says of the sample table's guns, pinned in a checked-in
 /// file: the client's Unicorn check (`check_attachments_026g.py`) runs the
-/// game's code over `tests/sample-v4.srpm` and compares what the patch
+/// game's code over `tests/sample-v5.srpm` and compares what the patch
 /// wrote with these rows, so it needs no second `resolve`.
 /// `SRP_WRITE_SAMPLE=1 cargo test -p weapon-modules` writes it.
 ///
@@ -909,7 +992,7 @@ fn the_samples_loadouts_are_pinned() {
         };
         writeln!(out, "case\t{gun}\t{}\t{}\t{}\t{}\t{side}", id(scope), id(muzzle), id(grip), id(second_sight.map(|(dict, _)| dict))).unwrap();
         let gun = table.gun(DictId::new(gun).unwrap()).unwrap();
-        let bare = match resolve(gun, Wanted { scope, muzzle, grip, second_sight }) {
+        let bare = match resolve(gun, Wanted { scope, muzzle, grip, second_sight, look: Look::default() }) {
             Ok(Loadout::Whole) => {
                 out.push_str("whole\n");
                 continue;
@@ -950,11 +1033,11 @@ fn the_samples_loadouts_are_pinned() {
             writeln!(out, "effect\t{}", effect.to_str().unwrap()).unwrap();
         }
     }
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/sample-v4.loadouts.tsv");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/sample-v5.loadouts.tsv");
     if std::env::var_os("SRP_WRITE_SAMPLE").is_some() {
         std::fs::write(&path, &out).unwrap();
     }
-    assert!(std::fs::read_to_string(&path).unwrap() == out, "tests/sample-v4.loadouts.tsv is not what resolve gives");
+    assert!(std::fs::read_to_string(&path).unwrap() == out, "tests/sample-v5.loadouts.tsv is not what resolve gives");
 }
 
 /// 0.69d0: the HK416's angled rails take the NcStar MPR45, whose
@@ -1389,4 +1472,14 @@ fn the_shipped_table_and_the_sight_distance() {
         }
     }
     assert!(fits > 800);
+}
+
+/// A version 4 table (`tests/sample-v4.srpm`, the format before parts worn) is still read, as one
+/// whose guns wear none.
+#[test]
+fn a_version_4_table_is_read() {
+    let kept = std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/sample-v4.srpm")).unwrap();
+    let table = Table::parse(&kept).unwrap();
+    assert_eq!(table.guns().count(), 5);
+    assert!(table.guns().flat_map(|gun| gun.fits()).all(|module| module.role() != Role::Look));
 }

@@ -24,6 +24,8 @@
 //! What a player fits is one module a [`Kind`]: the weapon kit's slots 3, 4,
 //! 5 and 6 (`weapon-kit`), by dict id. Everything else a fit needs (a rail
 //! bracket, a tactical forend in place of the gun's own) comes with it.
+//! What a weapon item wears is its [`Look`]: the parts its config names
+//! (`data/srp_parts`), each in place of the gun's own part in its slot.
 //!
 //! `no_std`, no `alloc`, no `unsafe`, and no read can panic: a panic in the
 //! game is a crash.
@@ -60,7 +62,7 @@ use core::num::NonZeroU16;
 
 pub use math::Affine;
 pub use pose::{Eye, EyeAnchor, FINGERS, Hand, LEAST_RELIEF, Placement, Relief, locator_frame};
-pub use resolve::{Bare, Loadout, Optic, Part, Refusal, SecondSight, Shape, Side, Wanted, iron_sights, resolve};
+pub use resolve::{Bare, Loadout, Look, MAX_LOOK, Optic, Part, Refusal, SecondSight, Shape, Side, Wanted, iron_sights, resolve};
 pub use slot::SlotId;
 pub use table::{Attach, Gun, GunFault, HAND_LOCATORS, MAGIC, MAX_CHAIN, MAX_STOCK, Malformed, Module, ModuleFault, OLDEST, Table, VERSION};
 
@@ -99,6 +101,11 @@ pub enum Role {
     Carrier,
     /// The gun's own part (0.69d's `default_modules`).
     Stock,
+    /// A part a weapon item wears in place of the gun's own in its slot, its
+    /// look alone: a forend, a pistol grip, a charging handle, a magazine, a
+    /// stock (0.69d's modules a player fits there). The item's config names
+    /// it ([`Look`]).
+    Look,
 }
 
 impl Role {
@@ -111,6 +118,7 @@ impl Role {
             Role::Carrier => 3,
             Role::Stock => 4,
             Role::Fitted(Kind::SecondSight) => 5,
+            Role::Look => 6,
         }
     }
 
@@ -122,6 +130,7 @@ impl Role {
             3 => Some(Role::Carrier),
             4 => Some(Role::Stock),
             5 => Some(Role::Fitted(Kind::SecondSight)),
+            6 => Some(Role::Look),
             _ => None,
         }
     }
