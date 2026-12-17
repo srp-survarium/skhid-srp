@@ -26,8 +26,8 @@ pub enum SrpModifier {
     /// Body armour's blast protection (1402-1404): a blast's damage to its wearer times
     /// max(0, 1 + it) (patch 229).
     BlastDamage,
-    /// The boots' quiet steps (1412-1414): the wearer's steps are heard 1 - it as far, by every
-    /// listener (patch 259).
+    /// The boots' and trousers' quiet steps (1412-1414): the wearer's steps are heard 1 - it as
+    /// far, by every listener (patch 259).
     QuietSteps,
     /// The gloves' rolled change to the duration of a grenade throw (1422-1424).
     GrenadeThrowTime,
