@@ -10213,7 +10213,9 @@ either renderer:
   auto-reset event (CreateEventA, new library row 0x8700EC), made at the first such wait;
   `render.frame_ended` (0x1F1B6, end_frame_logic after its count went up, the render thread) sets it
   once it exists. Windows refusing it: one log line, the Sleep.
-- Off: the game's tests and Sleep, each tick started just in time (`low_latency/pace.rs`,
+- Off: the game's tests and Sleep, as revision 100's. With `SKHID_LOGIC_JUST_IN_TIME=on` in the game's
+  environment (off by default: the owner, 2026-12-17, changes input timing only once he has played it)
+  each tick started just in time (`low_latency/pace.rs`,
   `../docs/notes/low-latency.md` "Just in time"): where the render has ended the frame before and the
   test would let the tick go, it is made to wait (the register two under the frames ticked) until the
   render's end of that frame plus the shortest of its last 16 frames, less the longest tick and turn
@@ -10221,14 +10223,14 @@ either renderer:
   locks, Sleep(1), unlocks) run meanwhile. No hold without 16 ticks, turns and render frames measured,
   none for 16 frames after a held tick that came late, none after a tick, turn or frame of 100 ms (all
   forgotten). `render.frame_ended` tells its count (render world +160h's +28h, now in the site's
-  `holds`: `vostok::render::frame_count`) and the counter under a lock. `SKHID_LOGIC_JUST_IN_TIME=off`:
-  the stock wait. The model (`../scripts/logic-pace/model.py`): the mean and 99th percentile frame the
-  stock's; the input on screen 0.1 to 2.2 ms fresher at a CPU-limited 120 to 185 fps (steady ticks the
+  `holds`: `vostok::render::frame_count`) and the counter under a lock. The model
+  (`../scripts/logic-pace/model.py`): the mean and 99th percentile frame the stock's; the input on screen 0.1 to 2.2 ms fresher at a CPU-limited 120 to 185 fps (steady ticks the
   most), 1.8 to 2.4 on a slow PC, 4.5 to 5.1 with a 60 fps limit, nothing with 16 places live.
 - Log: `low latency: on/off`; `SKHID_LOW_LATENCY_STATS=1` a line every 1000 logic frames of the logic's
   lead after its tick, the render's frame, the tick's lateness against it, the input's age at its
-  frame's end and the ticks held and late, the windows taking the stock wait and the just-in-time start
-  by turns.
+  frame's end and the ticks held and late; by itself it changes nothing. With `SKHID_LOGIC_JUST_IN_TIME=on`
+  too the windows take the stock wait and the just-in-time start by turns: an A/B run, which the log's
+  first line of the patch's says.
 - Nothing a match computes (no simulation_changes row). `tools/check low-latency` (Unicorn) and
   `cargo test -p patches low_latency`. Not run on Windows; not played.
 

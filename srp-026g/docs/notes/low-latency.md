@@ -109,23 +109,26 @@ thread where Sleep(1) was.
   logic waits for the render each frame. An event that came while the logic did not wait ends the
   next wait at once, which then tests again: no end of a frame is missed. Windows refusing the event:
   one line, then the game's Sleep.
-- **Off:** the game's own tests and Sleep, with each tick started just in time (below). The render's
-  SetEvent runs only once the event exists (the setting was on once in this run).
+- **Off:** the game's own tests and Sleep, as revision 100's; each tick started just in time (below)
+  only with `SKHID_LOGIC_JUST_IN_TIME=on`. The render's SetEvent runs only once the event exists (the
+  setting was on once in this run).
 - **Not a match's computation:** the simulation steps by its own clock; only when the logic ticks
   against the render changes. No simulation_changes row.
 - `srp_patches.log`: `low latency: on: ...` at the first logic frame with it on, `low latency: off:
   ...` when it goes off again. `SKHID_LOW_LATENCY_STATS=1` (diagnostics, off by default): every 1000
   logic frames how far the logic was ahead of the render after its tick (frames ticked the render had
-  not ended: 0, 1, 2, more), and the timing of "Just in time" below.
+  not ended: 0, 1, 2, more), and the timing of "Just in time" below; by itself it changes nothing.
 
-## Just in time: the setting off
+## Just in time: the setting off, when asked for
 
 Issue #3648 proposed waking the logic's wait on the render's end of a frame (the event above) with the
 setting off too. Alone that makes the input older: the tick starts sooner after the render's end of
 the frame before and then waits longer for the render. The owner, 2026-12-17: wake on the event but
-start the tick just in time, like DXVK's latency sleep. This is the default with the setting off;
-`SKHID_LOGIC_JUST_IN_TIME=off` in the game's environment gives the stock wait (diagnostics, for an A/B
-run; no Settings row).
+start the tick just in time, like DXVK's latency sleep. It is off by default: the game waits as
+revision 100's. The owner, 2026-12-17, after it was merged: "gameplay inputs should be very carefully
+touched, everything there can affect gameplay feel"; a timing model is not enough to make an
+input-timing change the default before he has played it. `SKHID_LOGIC_JUST_IN_TIME=on` in the game's
+environment turns it on, with the setting off (no Settings row; any other value, or none, is off).
 
 **The stock wait, with the lead of one frame** (engine_world::logic 0x1A390): tick n+1 may start once
 the render has ended n-1 (0x1A404, then 0x1A593 each turn), and its input is read at its start
@@ -156,7 +159,7 @@ commands are ready about R - L before the render takes them: its input is that m
   a cooked model or a hud's slow frame keeps the holds short for seconds, not for 16 frames. So a hold
   is shorter than one render frame, and with the logic as long as the render there is none.
 - *Never held:* with no history (fewer than 16 ticks, turns and render frames measured since the run's
-  start or a stall), the setting on (its lead none), `SKHID_LOGIC_JUST_IN_TIME=off`, when the render has
+  start or a stall), the setting on (its lead none), without `SKHID_LOGIC_JUST_IN_TIME=on`, when the render has
   already ended the logic's last frame (it waits now), and when the render's end of the frame before has
   not been told yet.
 - *Late:* a held tick that ends after the render ended the frame before it (the render waited for it):
@@ -221,17 +224,21 @@ up to the hold, once, and the stock's frame was not. The mean frame rate does no
 
 **In the game** (needs a run; on Windows above all, where the turn is 1 to 2 ms):
 
-- One run shows both ways: `set SKHID_LOW_LATENCY_STATS=1` in the `cmd` that then starts `Skhid.bat`
-  (Linux: `SKHID_LOW_LATENCY_STATS=1 ./Skhid-local.sh launcher`), the setting off, a match of a few
-  minutes. The windows of 1000 logic frames take the stock wait and the just-in-time start by turns;
+- One run shows both ways: `set SKHID_LOGIC_JUST_IN_TIME=on` and `set SKHID_LOW_LATENCY_STATS=1` in
+  the `cmd` that then starts `Skhid.bat` (Linux: `SKHID_LOGIC_JUST_IN_TIME=on SKHID_LOW_LATENCY_STATS=1
+  ./Skhid-local.sh launcher`), the setting off, a match of a few minutes. The log's first line of the
+  patch's says `an A/B run, not normal play`. The windows of 1000 logic frames take the stock wait and
+  the just-in-time start by turns (the stats alone change nothing: an A/B run needs both variables, so
+  stats asked for another reason never move a tick);
   `srp_patches.<date>.log` says for each `low latency: 1000 ticks (lead one, the stock wait)` or `(lead
   one, just in time)`, then the logic's lead, `<n> frames of <us> us` (the render's mean frame),
   `the tick in <us> us after the frame before ended` (the render's wait for the tick, at most), `input to
   its frame's end <us> us (worst <us>)` and `held <n>, late <n>`. Compare the two kinds of line: the
   frame the same, the input's age lower, `late` a few in 1000 at most.
-- The feel, and the readout's view: two runs, one with `set SKHID_LOGIC_JUST_IN_TIME=off`, each with
-  "Measure performance" (patch 286) or the F11 readout: the frame rate, its worst frames and "waits for
-  game" (patch 286's direct measure of the render's wait for the logic) the same.
+- The feel, and the readout's view: a plain run with `set SKHID_LOGIC_JUST_IN_TIME=on` (the log says
+  `SKHID_LOGIC_JUST_IN_TIME=on: ... start just in time`) against one without, each with "Measure
+  performance" (patch 286) or the F11 readout: the frame rate, its worst frames and "waits for game"
+  (patch 286's direct measure of the render's wait for the logic) the same.
 
 **Not done:** an exact end of the hold. The test after the last held turn comes up to a turn later, so
 the hold ends a turn early; patch 255's Sleeper (a high-resolution timer) for the last turn would add
@@ -245,12 +252,13 @@ direct one.
 - `tools/check low-latency` (`check_low_latency_026g.py`, Unicorn): the two tests, the poll and the
   render's end of a frame run in the built exe beside the original (README, patch 349); since the
   just-in-time start also the two threads' tests and ends of frames in turn on a clock the check sets
-  (step 6): never a test that lets the logic go where the original's waits, ticks held once measured
-  and each in before the render ends the frame before it, none with `SKHID_LOGIC_JUST_IN_TIME=off`,
-  the lead none's with the setting on.
+  (step 6): without `SKHID_LOGIC_JUST_IN_TIME` (the default) every test the original exe's at the same
+  test; with it on never a test that lets the logic go where the original's waits, ticks held once
+  measured and each in before the render ends the frame before it, the lead none's with the setting on.
 - `cargo test -p patches low_latency`: the pacing's transitions (no hold without history, the hold
   shorter than a render frame and in before the render wants the tick, a late tick backing off at once,
-  a returning spike late once, a stall forgetting, the stock path and the setting on never held).
+  a returning spike late once, a stall forgetting, the stock path and the setting on never held; the
+  stock wait without the variable, stats or not, and the A/B run said first).
 - The headless runs: below.
 - Not run on Windows: under Wine the DirectX 11 path is DXVK, so DXGI's own queue and the native
   driver were not seen. The Windows path was made correct by reading: the patch makes no D3D11 or
