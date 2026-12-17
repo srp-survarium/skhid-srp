@@ -1125,37 +1125,57 @@ answer holds for that. Every other kind's bound is stored as stock (occluded whe
 depth's camera), so lights, grass, decals, particles and portals cull as before.
 
 Measured with the rule (same bursts): the corridor's things drawn in every frame, walking and
-sprinting. The render thread's time (a local build timing visibility's start, 0x1B6A10, to the
-stages' end, render.debug_lines 0x13D9C1; the GPU's not measured: headless frames are the dummy X
-driver's present) and the surfaces drawn of those in view, 2560x1440, his settings, a pass every
-second frame; standing still (30 frames) and sprinting ahead at 5.3 m/s, 75 frames a second (88
-frames), medians (worst):
+sprinting.
+
+The render thread's cost (2026-12-17, a local build timing visibility's start, 0x1B6A10, to the
+stages' end, render.debug_lines 0x13D9C1, and each hook of the rule; the GPU's not measured: headless
+frames are the dummy X driver's present). 2560x1440, his settings, a pass every second frame;
+standing still (30 frames) and sprinting ahead at 5.3 m/s, 75 frames a second (88 frames). "total"
+is the median of the render thread's frame (a busy machine: it varies by up to 1 ms from run to run,
+mostly in the stages), "rule" the mean a frame of the rule's own hooks (`hiz.models_pass`,
+`hiz.camera_list`), drawn the median of surfaces drawn of those in view:
 
 ```
-                      render thread ms           drawn / in view
-                      still        sprint        still        sprint
+                               still                        sprint
+                               total  rule   drawn           total  rule   drawn
 School, his corridor
-  main (rev 100)      3.75 (5.3)   5.28 (16.4)    225/1225     225/1195
-  rule                4.42 (6.5)   5.58 (7.6)     273/1225    1092/1195
-  hi-Z off            5.83 (7.8)   5.56 (7.6)    1225/1225    1195/1195
+  main before #4142            3.41   0.02    225/1225       3.55   0.03    225/1195
+  main with #4142              3.88   0.44    273/1225       5.32   0.60   1092/1195
+  the hooks made cheaper       3.54   0.11    273/1225       5.34   0.24   1092/1195
 London (v0.42), (40, 14, 20) yaw 180, over the town
-  main                5.80 (7.3)   6.31 (8.3)     871/1312     818/1231
-  rule                6.39 (7.8)   6.37 (8.7)     901/1312    1174/1231
-  hi-Z off            8.85 (38.5)  6.91 (11.2)   1312/1312    1231/1231
+  main before #4142            5.87   0.02    871/1312       5.86   0.03    818/1231
+  main with #4142              5.81   0.29    901/1312       5.94   0.36   1174/1231
+  the hooks made cheaper       6.72   0.12    901/1312       7.25   0.19   1174/1231
 ```
 
-So moving, the rule draws nearly what the hi-Z off draws (the gap check gives up most occluders
-when the camera moves 0.2 m an answer), and the render thread pays 0.06 to 0.3 ms more than main
-(0.4 to 1.8 % of a 60 fps frame, 1 to 4 % of 144 fps); standing still 0.6 to 0.7 ms more (the
-rule's own work a frame, and bounds partly off the screen drawn). The GPU's share of drawing more
-was not measured.
+Where #4142's own cost went (pass frames and every frame measured apart): a pass took 0.63 ms
+(School) and 0.51 (London) against 0.015 before it, and every frame's hook 0.23 and 0.12 ms against
+0.017. Most of it was the bound's key (`BoundKey`), made of every surface's box and matrix three times
+a pass and of every hidden surface's each frame: a byte-wise 64-bit FNV (a 64-bit multiply a byte on
+this i686 code) over two memory blocks a surface that the frame had not touched. Now the key is
+made once a pass (a 32 KiB array on the stack), of the render surface's address (its box is its for
+its life) and the matrix, with 32-bit multiplies a word; the step's maths is skipped for no step.
+A pass 0.10 and 0.15 ms, a frame 0.08 and 0.07: the rule's hooks 0.09 to 0.10 ms a frame over
+before standing still, 0.17 to 0.21 sprinting. #4142 measured its "main" with its own exe and
+the shipped shaders (its hooks included); against main before it, sprinting at School it costs
+1.8 ms, of which 1.3 the stages drawing 870 more surfaces: what the rule draws, not overhead.
+
+Why moving keeps so little hidden (the test's reasons at 0.2 m, a local build of the test writing
+for each quadrant why it failed; sprinting, 44 passes): of the models' hidden bounds 25 % (School)
+and 28 % (London) hold in some quadrant; a quadrant fails on the gap check in 70 to 74 % of them
+(three quadrants; the fourth, left and down, on open depth behind in 69 and 70 %: at School the
+stairwell below), on the grown square leaving the screen in 0 to 4 %. The gap check reads the
+spread over a texel and its neighbours, so a wall or floor seen at a slant counts as an edge; a
+check that tells a slope from an edge (a plane through the copy's samples), and a level under
+0.2 m for frame rates whose answers are a few centimetres old (300 frames a second sprinting: 7 cm),
+are what would keep more hidden without letting anything through.
 
 Things that move on their own. An answer is also about the bound its query tested, at the place it had
 in that pass's frame: get_results_and_prepare_bounds_models makes it from the surface's render
 surface's box (+38h, its +20h) under the surface's world matrix (+50h), 0x1B7AC2..0x1B7B8B (the box
 transformed by 0xF1FD0, then its centre and half diagonal). A thing that has moved since is not
-what the answer is about. So each place keeps what its tested bound was made of (`BoundKey`: the 6
-box floats and the 16 matrix floats, bit for bit through a 64-bit hash), and a world surface is
+what the answer is about. So each place keeps what its tested bound was made of (`BoundKey`: its
+render surface and the 16 matrix floats, bit for bit through a 64-bit hash), and a world surface is
 left out only while its bound now is the one tested; at a pass an answer about another bound is
 stored visible. The static world's bounds are bit-identical frame to frame. A player's surfaces are
 in the camera's list too, and the seen loop that follows the hook (0x1B6A90..0x1B6ABB) marks a model
