@@ -134,8 +134,10 @@ fn trig_eval(y: f32, cos: bool) -> f32 {
         let table = &TRIG_TABLES[usize::from(turn & 2 != 0)];
         trig_poly(x * s, x * x, table, n ^ odd)
     } else {
-        // Infinity or NaN: NaN, as glibc's `__math_invalidf`.
-        (y - y) / (y - y)
+        // Infinity or NaN: NaN, glibc's `__math_invalidf` to the bit.
+        #[allow(clippy::eq_op)]
+        let nan = (y - y) / (y - y);
+        nan
     }
 }
 
