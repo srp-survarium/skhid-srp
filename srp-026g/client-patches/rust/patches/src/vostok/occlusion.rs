@@ -111,9 +111,13 @@ pub fn store(ctx: &mut Context<'_>, answer: Answer) {
 }
 
 /// What a surface's hi-Z bound is made of, as get_results_and_prepare_bounds_models makes it
-/// (0x1B7AC2..0x1B7B8B): its render surface's box (+38h, its +20h: 6 f32) under its world matrix
-/// (+50h, 16 f32). Two equal keys are the same bound, bit for bit (a 64-bit FNV-1a of the 22
-/// floats' bits); anything that moved, turned or changed its box has another. Compared only.
+/// (0x1B7AC2..0x1B7B8B): its render surface's box (+38h, its +20h) under its world matrix (+50h,
+/// 16 f32). The box is the render surface's for its life (render_surface::load writes it; a skinned
+/// one's update, 0x15A4F0, leaves it: the mesh update it calls is 0x75AF0, `ret 4`), so the render
+/// surface's address stands for it and its 24 bytes, elsewhere in memory, are not read each frame.
+/// Two equal keys are the same bound, bit for bit (a 64-bit hash of the address and the 16 floats'
+/// bits, two 32-bit lanes: 32-bit multiplies, cheap on this i686 code); anything that moved, turned
+/// or took another surface has another. Compared only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BoundKey(NonZeroU64);
 
@@ -123,11 +127,12 @@ impl BoundKey {
         BoundKey(NonZeroU64::new(key).expect("a test key is not 0"))
     }
 
-    fn of(floats: impl Iterator<Item = f32>) -> BoundKey {
-        let hash = floats.fold(0xCBF2_9CE4_8422_2325u64, |hash, value| {
-            value.to_bits().to_le_bytes().iter().fold(hash, |hash, &byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01B3))
+    fn of(words: impl Iterator<Item = u32>) -> BoundKey {
+        let (a, b) = words.fold((0x811C_9DC5u32, 0x9E37_79B9u32), |(a, b), word| {
+            let a = (a ^ word).wrapping_mul(0x85EB_CA6B);
+            (a ^ a >> 13, (b.rotate_left(5) ^ word).wrapping_mul(0xC2B2_AE35))
         });
-        BoundKey(NonZeroU64::new(hash).unwrap_or(NonZeroU64::MIN))
+        BoundKey(NonZeroU64::new(u64::from(a) << 32 | u64::from(b)).unwrap_or(NonZeroU64::MIN))
     }
 }
 
@@ -477,15 +482,15 @@ impl ListedSurface<'_> {
 
     /// What its hi-Z bound is made of now; none without a world matrix or a render surface.
     pub fn bound(&self) -> Option<BoundKey> {
-        // SAFETY: the surface's own fields, live for the frame: its render surface's box (6 f32)
-        // and its world matrix (16 f32), which the frame's draw reads as they are.
+        // SAFETY: the surface's own fields, live for the frame: its render surface (compared by
+        // its address) and its world matrix (16 f32), which the frame's draw reads as they are.
         unsafe {
-            let box_ = floats::<6>(self.surface.surface()?.aabb());
+            let surface = self.surface.surface()?.address();
             let matrix = self.surface.transform();
             if matrix.is_null() {
                 return None;
             }
-            Some(BoundKey::of(box_.into_iter().chain(floats::<16>(matrix))))
+            Some(BoundKey::of(core::iter::once(surface).chain(floats::<16>(matrix).map(f32::to_bits))))
         }
     }
 
