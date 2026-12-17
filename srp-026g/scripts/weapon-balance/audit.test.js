@@ -491,3 +491,74 @@ test('Wild guns kick sideways at random, four times as wide as a Normal gun, and
     assert.ok(hip >= .95, key);
   }
 });
+
+// Kickers whose next round waits for a bolt or lever: one kick larger than a Normal rifle's, back on the
+// aim point before the next round. A semi-automatic or automatic Kicker cannot have the second: the way
+// back starts only after the weapon could fire again (recoil.md), so they are not here.
+test('bolt and lever Kickers kick harder than a Normal rifle and are back before the next round', t => {
+  const firstKick = w => Math.max(...WeaponRecoil.simulate(recoilModel(w), 1, 1).frames.map(f => f.vertical));
+  const normal = firstKick(stats.wpn_ak_74m);
+  for (const key of ['wpn_toz_122', 'wpn_rem_700', 'wpn_sv_98', 'wpn_winchester_1894', 'wpn_vssk']) {
+    const w = stats[key], kick = firstKick(w);
+    const next = Math.max(60 / w.rpm, w.chamber);
+    const left = WeaponRecoil.simulate(recoilModel(w), 1, 1).frames.find(f => f.time >= next - 1e-9).vertical / kick;
+    t.diagnostic(`${key}: kick ${(kick / normal).toFixed(2)} of the AK-74M's, ${left.toFixed(2)} of it left after ${next} s`);
+    assert.ok(kick >= 1.5 * normal, key);
+    assert.ok(Math.abs(left) <= .25, key);
+  }
+});
+
+// Section 8's multipliers of the share of rounds that hit. A burst from rest, aimed, at the full rate: 10
+// rounds at 10 m, 6 at 20 m, 4 at 40 m, 2 at 70 m. The player pulls down at the slope of the weapon's mean
+// climb over the burst, misjudged by 30% (a normal draw a burst), and does not follow it sideways; pulling
+// down keeps the climb small, so its taper is off (recoil.md). Each round's aim errs by a normal spread on
+// both axes, set at each range so the Normal gun at the same fire rate puts section 2's share of its
+// rounds on a 0.4 x 0.6 m torso. A character's multiplier is its share over that.
+const BURSTS = [[10, 10, .35], [20, 6, .25], [40, 4, .15], [70, 2, .08]];
+const PULL_ERROR = .3;
+function burstOffsets(w, rounds) {
+  const model = recoilModel({...w, recoil_limit:0}), n = Math.min(rounds, w.magazine);
+  const paths = SEEDS.map(seed => shotCamera(model, n, seed).map(([v, h]) => [v * 60 / 63.735, sideDegrees(h)]));
+  const climb = Array.from({length:n}, (_, k) => meanOf(paths.map(p => p[k][0])));
+  const rate = n > 1 ? climb.reduce((a, v, k) => a + k * v, 0) / climb.reduce((a, _, k) => a + k * k, 0) : 0;
+  return paths.flatMap((path, i) => {
+    let s = Math.imul(i + 1, 2654435761) >>> 0 || 1;
+    const random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
+    const misjudged = 1 + PULL_ERROR * Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    return path.map(([v, h], k) => [v - rate * misjudged * k, h]);
+  });
+}
+function onTorso(offsets, range, sigma) {
+  const erf = x => { // Abramowitz and Stegun 7.1.26
+    const t = 1 / (1 + .3275911 * Math.abs(x));
+    return Math.sign(x) * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x));
+  };
+  const inside = (r, half) => (erf((half - r) / (sigma * Math.SQRT2)) - erf((-half - r) / (sigma * Math.SQRT2))) / 2;
+  const half = size => Math.atan(size / 2 / range) * 180 / Math.PI;
+  return meanOf(offsets.map(([v, h]) => inside(v, half(.6)) * inside(h, half(.4))));
+}
+function hitShareMultipliers(w, normal) {
+  return BURSTS.map(([range, rounds, share]) => {
+    const reference = burstOffsets(normal, rounds);
+    let low = 1e-3, high = 20;
+    for (let i = 0; i < 50; i++) {
+      const sigma = Math.sqrt(low * high);
+      if (onTorso(reference, range, sigma) > share) low = sigma; else high = sigma;
+    }
+    return onTorso(burstOffsets(w, rounds), range, low) / share;
+  });
+}
+
+test('recoil characters move the share of a burst on a torso as section 8 of three-level-play.md gives', t => {
+  const means = {};
+  for (const [character, weapons] of Object.entries(CHARACTERS)) {
+    const each = Object.keys(weapons).map(key => hitShareMultipliers(stats[key], normalOf(character, key)));
+    means[character] = BURSTS.map((_, r) => meanOf(each.map(m => m[r])));
+    t.diagnostic(`${character} at 10/20/40/70 m: ${means[character].map(m => 'x' + m.toFixed(2)).join(' ')}`);
+  }
+  // Indices 0 and 2: 10 and 40 m.
+  assert.ok(means.Tapper[0] < 1 && means.Tapper[2] >= 1.2, 'Tapper: worse held close, better in short bursts');
+  assert.ok(means.Laser.every(m => m > 1), 'Laser: better everywhere');
+  assert.ok(means['S curve'].every(m => m <= 1 && m >= .9), 'S curve: a little worse until learned');
+  assert.ok(means.Wild[2] < means.Wild[0] && means.Wild[0] >= .9, 'Wild: fine close, worse with range');
+});
