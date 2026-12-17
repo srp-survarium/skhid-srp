@@ -8944,6 +8944,16 @@ original, the SSE's by the patch). Every caller reaches the function's start: GJ
 0xD6267). `btCapsuleShape::localGetSupportingVertexWithoutMargin` (0xA5E90, the virtual one) does
 the same work and is not changed.
 
+The patch assumes the x87's 24-bit precision and does not test the control word. That precision
+is the engine's: `vostok::setup_floating_point_control` (0xFE5E0) sets `_PC_24` and round to
+nearest at the start of every thread the engine spawns and of the main thread, and on the running
+game every sample in GJK was at 0x007F / 0x9FC0 (`docs/notes/collision_world.md` section 6). At 53
+or 64 bits (0x027F, 0x037F) the original keeps more bits before it stores each float. Natively,
+0 of 166 million directions that the patch takes differ at 0x007F / 0x9FC0, and 8.6 of 16.6
+million differ at 0x027F or 0x037F. `check_sweep_toi_026g.py` runs capsules at those precisions
+too, and compares those runs with the built exe's own call of calcTimeOfImpact, not with the
+original.
+
 `tools/check capsule-support` runs the function whole in both exes on 76,000 capsules and
 directions (random ones from 2^-70 to 2^70, squared lengths at 0.0001, denormal and tiny
 components beside large ones, infinities, NaNs and overflowing ones), each under MXCSR 0x9FC0 and

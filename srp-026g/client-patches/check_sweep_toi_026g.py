@@ -9,10 +9,13 @@ and inside, zero-length; under a rotated mesh or a rotated cast (the game's
 function); corners, margins and radii past the bound (the game's function);
 many triangles and objects with the closest hit first, last and between;
 random ones; every x87 and MXCSR mode the game or a careless one could run.
-A capsule's support at an x87 precision of 53 or 64 bits is patch 401's SSE
-floats in the built exe and not the original's x87 (it is the same at the
-engine's 24 bits only): those runs are compared with the built exe whose
-site calls the game's calcTimeOfImpact, every other run with the original.
+Patch 401 (capsule_support_026g.asm) makes a capsule's support in SSE
+floats, the x87's bits only at 24-bit precision. That is the precision of
+every engine thread (setup_floating_point_control, 0xFE5E0, sets _PC_24 at
+each thread's start; collision_world.md section 6). So at 53 or 64 bits
+(0x027F, 0x037F) a capsule run is compared with the built exe whose site
+calls the game's calcTimeOfImpact (patches 403 and 404 alone), and every
+other run with the original; which path ran is checked in every run.
 Each sweep's triangles run one after another on the stack the one before
 left. For each: every hit reported (the whole convex result, its shape
 info, the normal flag), the callee-saved registers, the stack, the x87
