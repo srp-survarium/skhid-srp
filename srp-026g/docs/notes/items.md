@@ -37,7 +37,8 @@ PROVEN by the data:
   agree in the same way.
 - Types with `drop_weight` 0 never roll: 11 (weight, unused), 15 pockets,
   16 artefact slots, 17 ammo bags (in srp's data its +1, 1050, rolls on body
-  armour since 2026-12-06, [built-in-bonuses.md](built-in-bonuses.md)), 29
+  armour since 2026-12-06 and on back pieces since 2026-12-17,
+  [built-in-bonuses.md](built-in-bonuses.md)), 29
   pocket size, 33..40 (the boosters'
   effects and the premium items' silver, experience and reputation
   bonuses). They are only ever `default_modifications` in the data; srp gives

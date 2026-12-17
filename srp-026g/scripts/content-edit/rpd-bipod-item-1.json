@@ -1,5 +1,5 @@
 {
- "_about": "The RPD's bipod form, rpd_bipod (2300; docs/notes/visor-switch.md, \"The RPD's bipod\"): its dictionary row, made like the RPD's, its config the RPD's made at the manifest's end (rpd-bipod-config-1.json); an items_compatibility row of it with each of the 29 items the RPD has one with (its ammunition, scopes, muzzle devices, grips, its own camouflage), so what the RPD wears and loads the form does (made by scripts/weapon-modules/bipod.py --edit).",
+ "_about": "The RPD's bipod form, rpd_bipod (2300; docs/notes/visor-switch.md, \"The RPD's bipod\"): its dictionary row, made like the RPD's, its config the RPD's made at the manifest's end (rpd-bipod-config-1.json); an items_compatibility row of it with each of the 30 items the RPD has one with (its ammunition, scopes, muzzle devices, grips, its own camouflage), so what the RPD wears and loads the form does (made by scripts/weapon-modules/bipod.py --edit).",
  "add_entry": [
   {
    "files": "gameplay/db_static_dictionaries",
@@ -335,6 +335,17 @@
    "value": {
     "first_item": 147,
     "second_item": 2300
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_227602300",
+   "value": {
+    "first_item": 2300,
+    "second_item": 2276
    }
   }
  ]

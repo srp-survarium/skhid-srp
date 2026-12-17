@@ -41,23 +41,27 @@ standard gear and ideal inputs. It cannot predict player accuracy or win rates.
 
 ## Vest protection by zone
 
-Each level has a vest with a reinforced back and one with a stronger chest and lighter
-sleeves. The table gives base ratings before rolls or set bonuses. The vest's arm
-rating covers upper arms and forearms. Gloves determine hand protection.
+The bands overlap ([three levels, three games](three-level-play.md#3-level-rules)): chest
+20–50 at level 1, 45–75 at level 2 and 62–92 at level 3. Each level has a vest with a
+reinforced back and one with a stronger chest and lighter sleeves. The table gives base
+ratings before rolls or set bonuses. The vest's arm rating covers upper arms and forearms.
+Gloves determine hand protection.
 
 | Level | Vest | Chest | Back | Arms | Visible detail |
 | --- | --- | ---: | ---: | ---: | --- |
-| 1 | Hunter (two-piece set) | 40 | 66 | 46 | A shell covers the back from shoulders to belt. |
-| 1 | Corsair | 63 | 55 | 30 | Metal front panels end at the leather sleeves. |
-| 2 | Pathfinder | 60 | 82 | 65 | A broad rear panel sits under two rows of metal eyelets. |
-| 2 | Sokol (Scout set) | 73 | 64 | 39 | The vest ends at the shoulders, leaving plain yellow sleeves. |
-| 3 | Leshy | 73 | 91 | 77 | A grid of panels covers the back below the fur collar. |
-| 3 | Nomad | 89 | 76 | 55 | A large rigid plate covers the chest. The sleeves are fabric below the shoulders. |
+| 1 | Hunter (two-piece set) | 25 | 50 | 30 | A shell covers the back from shoulders to belt. |
+| 1 | Corsair | 50 | 30 | 15 | Metal front panels end at the leather sleeves. |
+| 2 | Pathfinder | 55 | 80 | 60 | A broad rear panel sits under two rows of metal eyelets. |
+| 2 | Sokol (Scout set) | 75 | 55 | 35 | The vest ends at the shoulders, leaving plain yellow sleeves. |
+| 3 | Leshy | 65 | 92 | 70 | A grid of panels covers the back below the fur collar. |
+| 3 | Nomad | 90 | 72 | 50 | A large rigid plate covers the chest. The sleeves are fabric below the shoulders. |
 
-Biker, Survivor and Loner now protect all three zones equally at 43, 46 and 60 respectively.
-The [other Hunter](equipment-buffs.md#which-hunter) with the wolf pelt keeps 53 on
-all three zones. Army keeps 70 on both chest and back and 1 on the arms. At level 2,
-Shturm keeps 70 across all three zones. The back rating belongs to the vest. Pathfinder’s
+Level 1 takes 0.21d's armour ([three levels, three games](three-level-play.md#level-1-and-021)):
+Biker, Survivor and Loner protect all three zones equally at 20, 28 and 42.
+The [other Hunter](equipment-buffs.md#which-hunter) with the wolf pelt has 40 on
+all three zones. Army keeps 70 on both chest and back and 1 on the arms: the level's strongest
+vest by far, with bare arms. At
+level 2, Shturm has 72 across all three zones. The back rating belongs to the vest. Pathfinder’s
 radio pack can hide most of the panel, so check the back rating on the vest card.
 
 The audit models chest hits separately and also samples each vest zone equally
@@ -65,13 +69,14 @@ The audit models chest hits separately and also samples each vest zone equally
 
 | Distance | Zone sample | Level 1 median | Level 2 median | Level 3 median |
 | --- | --- | ---: | ---: | ---: |
-| 10 m | Chest | 196 ms | 200 ms | 240 ms |
-| 10 m | All three equally | 192 ms | 200 ms | 240 ms |
-| 20 m | Chest | 213 ms | 214 ms | 250 ms |
-| 20 m | All three equally | 200 ms | 214 ms | 250 ms |
+| 10 m | Chest | 160 ms | 185 ms | 240 ms |
+| 10 m | All three equally | 160 ms | 185 ms | 240 ms |
+| 20 m | Chest | 171 ms | 200 ms | 240 ms |
+| 20 m | All three equally | 171 ms | 185 ms | 240 ms |
 
-Three two-shot weapons need a reload against Army's chest or back at 40 and 70 m in the model.
-The audit counts those cases separately from times within one magazine.
+These are the armour of [three levels, three games](three-level-play.md) with the weapons of
+main at `6ad6f8d32c`. In the model only the two-shot doubles, firing buckshot past 10 m, need a
+reload against a vest of their own level.
 
 ## Changing levels with ammo
 
@@ -101,15 +106,22 @@ The table shows the level of the weapon and its selected ammo. Other gear can ra
 | CZ 75, MP-443 Grach | — | Parabellum or 7N21 | 7N31 |
 | PP-2000 | — | 7N21 | 7N31 |
 | AK-74N | — | 7N6M or 7N10 | 7N22 |
+| AKM, AKMSU, SKS, SOK-94 | 7.62x39 | 7N23 | — |
 | FN FNC | — | Standard | FNC III |
+| H&K UMP45 | — | .45 ACP | .45 ACP +P |
+| RPD | — | 7.62x39 RPD belt | 7N23 belt |
 
-FNC III is exclusive to FN FNC. The Scavengers and Black Market sell it alongside the
-standard choice. The level 2 bot flanker takes 7N21 with its PP-2000. All existing
-ammo choices remain compatible, including saved kits with 7N31 that now enter level 3.
+FNC III is exclusive to FN FNC, .45 ACP +P (2269) to the UMP45 and the 7N23 belt (2276) to the RPD
+and its bipod form. The two new ones copy their standard round with armour piercing x1.2 (the belt also
+flies at 725 m/s, as 7N23 does); each is sold where its standard round is, at the same rank. With it
+the weapon needs no more hits against level 3's median vest than level 3's own weapons of its class
+([three levels](three-level-play.md), section 10). The level 2 bot flanker takes 7N21 with its
+PP-2000. All existing ammo choices remain compatible, including saved kits with 7N31 that now enter
+level 3.
 
-The SKS starts at level 1 and its upgrade puts the kit at level 2. At level 3, the VSSK
-keeps its timing tradeoff. The Groza has three choices at that level. PAB-9 favours
-close-range damage, SP-5 retains more damage at distance and SP-6 favours armour penetration.
+At level 3, the VSSK keeps its timing tradeoff. The Groza has three choices at that level. PAB-9
+favours close-range damage, SP-5 retains more damage at distance (since the three levels it flies at
+600 m/s, as it does for the VSS and VSK-94) and SP-6 favours armour penetration.
 
 The content sources include `weapon-stats.tsv`, `ammo.tsv` and `ammo-levels-1.json`. Release builds regenerate the
 site's calculator data and wiki catalogue from the packaged game data.

@@ -791,12 +791,14 @@ items	name	base_cost	premium	like	start	form	retired
 2266	ammo_7.62x51_scar_ap	300	false				
 2267	ammo_7.62x51_socom16	200	false				
 2268	ammo_5.56x45_fnc	60	false				
+2269	ammo_45acp_p	60	false				
 2270	mp5a1	15000	false				
 2271	svu_a	75000	false				
 2272	l85a2	72000	false				
 2273	fort_401	95000	false				
 2274	jackhammer	85000	false				
 2275	ammo_7.62x51_belt	150	false				
+2276	ammo_7.62x39_m_7n23	100	false				
 2280	cz_75	13500	false				
 2281	mp443	13500	false				
 2282	beretta93r	14000	false				

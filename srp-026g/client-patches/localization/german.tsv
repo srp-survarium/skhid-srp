@@ -3909,9 +3909,13 @@ st_srp_ak74_stock	Alternativschaft
 st_srp_ak74_stock_desc	AK-74 · Alternativschaft
 st_srp_ammo069_23mm_r_desc	Eine 23-mm-Schrotpatrone für die KS-23M. Bringt hohen Schaden gegen nicht gepanzerte Ziele.
 st_srp_ammo069_23mm_r_name	23x75R, Schrotkugel
+st_srp_ammo_45acp_p_desc	Nur für die H&K UMP45. Erhöht die Ausrüstungsstufe des Sets auf 3.
+st_srp_ammo_45acp_p_name	.45 ACP +P
 st_srp_ammo_buckshot	Schrot
 st_srp_ammo_fnc_desc	Nur für die FN FNC. Erhöht die Ausrüstungsstufe des Sets auf 3.
 st_srp_ammo_fnc_name	5.56x45 FNC III
+st_srp_ammo_rpd_7n23_desc	Nur für das RPD. Erhöht die Ausrüstungsstufe des Sets auf 3.
+st_srp_ammo_rpd_7n23_name	7.62x39 RPD 7N23
 st_srp_ammo_scar_ap_desc	Panzerbrechende Patronen 7,62x51 für das FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Flintenkugel

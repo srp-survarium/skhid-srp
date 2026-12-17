@@ -1,0 +1,30 @@
+# A weapon's recoil character (docs/notes/three-level-play.md, section 8), for scripts/kit-model/model.js.
+# A weapon without a row is Normal. A copy of a weapon has its base weapon's character.
+weapon	character
+wpn_ak_74u	Tapper
+wpn_ak_74n	Tapper
+wpn_vepr	Tapper
+wpn_ak_12	Tapper
+wpn_rpk	Tapper
+wpn_m4a1	Tapper
+wpn_aek_919k	S curve
+wpn_fn_fnc	S curve
+wpn_vityaz	S curve
+wpn_mp7	S curve
+wpn_val	S curve
+wpn_ppsh_drum	Wild
+wpn_akmsu	Wild
+wpn_vz58	Wild
+wpn_a9_91	Wild
+wpn_sr3m	Wild
+wpn_kedr	Laser
+wpn_mp5a1	Laser
+wpn_pp2000	Laser
+wpn_fn_p90	Laser
+wpn_a545	Laser
+wpn_vhs_2	Laser
+wpn_msbs_carbine	Laser
+wpn_fn_minimi	Laser
+wpn_l85a2	Laser
+wpn_vss	Laser
+wpn_vsk_94	Laser
