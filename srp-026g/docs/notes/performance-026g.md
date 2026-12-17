@@ -260,6 +260,33 @@ each traversing 1,024 synthetic boxes 512 times at camera scale 1. Every
 pair improved and all final factors matched. Frame time also depends on
 how many surfaces need an update.
 
+## Screen factors spread over five frames (#3674, patch 398)
+
+The 11-30 experiment above replaced only the loop's division by five: the
+loop's own cost. This change is about which frame the refreshes land on.
+`scene::calculate_screen_factors` (0x150270) refreshes a model's factors one
+frame in five by a byte of the model (`+25Ch`, 0 from the constructor at
+0x159287; no other code reads or writes it). Models that come into the scene
+on the same frame share a phase, so the level's models refresh together. In
+the rev87 MangoHud logs at 5 and 16 players one frame in five was about
+0.9 ms longer, and the frame-time autocorrelation peaked at lags 5 and 10
+only (#3674).
+
+The serial loop now treats the byte as a countdown. 0 means a new model: it
+is refreshed at once, as before, and takes a phase from its place in the
+list (5, 4, 3, 2, 1). A model at 1 is refreshed and goes back to 5; 2 to 5
+count down. A model is refreshed on its first frame, again within five
+frames, then every fifth frame; a level's models are spread over the five
+frames. The original also refreshed twice in a row when the byte wrapped at
+256; the new loop does not. The task path behind
+`r_screen_factors_calculation_with_tasks` (off by default) is unchanged.
+`check_screen_factor_phases_026g.py` runs the function in Unicorn for 300
+frames over a list of about 200 models that grows at its end and shrinks in
+the middle. With the original, one frame in five refreshes 203 models and
+the other four refresh 0 to 7. With the build, every frame refreshes a fifth
+of the list to within 1.4 models, plus the models new on that frame. No
+frame-time run with the change.
+
 ## Hardware counters in the 16-player replay (#3708, 2026-12-13)
 
 Investigate the render thread first in this scene. In the first 45-second

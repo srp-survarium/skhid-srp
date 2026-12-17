@@ -2346,6 +2346,35 @@ FOV_LOD_HOOKS = (
 FOV_LOD_RELOCS = [0x1590B1, 0x16F2A8]
 FOV_LOD_STATE_OFFSET = 0xE50                  # after the scoreboard's (TAB_LIST_STATE_OFFSET)
 FOV_LOD_STATE_SIZE = 4
+# The screen factors refreshed over five frames, not together (patch 398, #3674).
+# scene::calculate_screen_factors (0x150270) refreshes a model's factors (its
+# calculate_screen_factor, vtable +64h) when a byte of the model,
+# render_model_instance_impl+25Ch, is a multiple of 5, then adds one. The
+# constructor (0x159287) sets it 0 and only this loop reads or writes it, so
+# the models that came into the scene on one frame (a level's) refreshed
+# together: one frame in five was 0.9 ms longer (frame logs, 5 and 16 players).
+# The byte is a countdown now: 0, a new model, is refreshed at once as before
+# and takes a phase by its place in the list (5, 4, 3, 2, 1); 1 is refreshed
+# and goes back to 5; 2..5 count down. The loop's end (`add edi,4 / cmp
+# edi,ebp / jnz`, 0x150448) and the call are the original's bytes. The path of
+# r_screen_factors_calculation_with_tasks (the byte 0x1F1D98F, off by default:
+# every model every frame) is the original's. Rendering only (the factor's
+# readers: patch 40 above). Only the function's own branches reach the site,
+# at its ends; no base relocation under it.
+SCREEN_FACTOR_PHASES = (0x150409, bytes.fromhex(
+    "8da42400000000"                              # lea esp,[esp] (alignment)
+    "8b37" "8a8e5c020000" "0fb6c1"                # mov esi,[edi] / mov cl,[esi+25Ch] / movzx eax,cl
+    "33d2" "bb05000000" "f7f3" "85d2" "0f94c0"    # xor edx,edx / mov ebx,5 / div ebx / test edx,edx / setz al
+    "fec1" "888e5c020000" "84c0" "7413"           # inc cl / mov [esi+25Ch],cl / test al,al / jz 0x150448
+    "8b4c2464" "8b06" "8b542460" "8b4064" "51" "52" "8bce" "ffd0"),   # the call (+64h)
+    bytes.fromhex(
+    "bb05000000" "6690"                           # mov ebx,5 (a new model's phase) / nop: the loop at 0x150410
+    "8b37" "0fb6865c020000" "ba05000000"          # mov esi,[edi] / movzx eax,byte [esi+25Ch] / mov edx,5
+    "83e801"                                      # sub eax,1: CF new, ZF due, else one frame less
+    "0f44c2" "0f42c3"                             # cmovz eax,edx (due: 5) / cmovc eax,ebx (new: its phase)
+    "88865c020000" "7713"                         # mov [esi+25Ch],al / ja 0x150442 (2..5: not this frame)
+    "8b4c2464" "8b06" "8b542460" "8b4064" "51" "52" "8bce" "ffd0"     # the call (+64h)
+    "4b" "7503" "83c305"))                        # dec ebx / jnz 0x150448 / add ebx,5 (0 -> 5)
 
 # A battery under the floor (patch 23, client_patch.md section 3.23): the
 # Rust patch use_scan (rust/patches/src/use_scan.rs), which is the whole of
@@ -4739,6 +4768,10 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sys.exit("the FOV LOD scale does not fit after the scoreboard's state")
         k_address = struct.pack("<I", late_join_state_va(late_join) + FOV_LOD_STATE_OFFSET)
         patch(data, *SCREEN_EXTENT)
+        va, expected, _ = SCREEN_FACTOR_PHASES
+        patch(data, *SCREEN_FACTOR_PHASES)
+        if neutralize_relocs(data, [(va, va + len(expected))]):
+            sys.exit("a base relocation under calculate_screen_factors' loop")
         for va, expected, offset, opcode in FOV_LOD_HOOKS:
             stub = late_join[offset:offset + 32]
             if stub[:len(expected)] != expected or stub.count(k_address) != 2:

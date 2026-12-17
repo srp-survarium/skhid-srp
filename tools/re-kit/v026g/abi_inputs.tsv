@@ -7335,6 +7335,8 @@ va	name	location	role	basis
 0x0003a690	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>	entry ESP+4	the tree, its object count at +24h decremented	observed
 0x0014fed0	vostok::render::scene::update_model	EDI	the scene, its model tree at +9B7664h	observed
 0x0014fed0	vostok::render::scene::update_model	entry ESP+4	model instance by value, its object at +118h moved at 0x14FEFA, reference released on return	observed
+0x0014fe60	vostok::render::scene::add_model	EDI	the scene: the model pushed onto its list at +9B358Ch (0x14FE6D), the list calculate_screen_factors walks; its object at +118h inserted into the model tree at +9B7664h (0x14FE97); its textures gathered (0x14FE9F)	observed
+0x0014fe60	vostok::render::scene::add_model	entry ESP+4	model instance by value (engine::world::add_model counts it up and calls here at 0x118495), reference released on return	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	ECX	the tree (vtable slot 6: objects; +30h not set, nothing)	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+4	the type mask (an object is taken when its +28h has a bit of it)	observed
 0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+8	the cuboid: six aabb_plane of 14h bytes (normal, d, corner bits)	observed
