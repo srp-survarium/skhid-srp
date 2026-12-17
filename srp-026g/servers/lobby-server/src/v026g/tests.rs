@@ -79,6 +79,7 @@ impl MatchHost for TestHost {
             score_weights: SCORE_WEIGHTS,
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             ladder: None,
+            factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };
         StaticInfo::new(&options, Dictionary::shared()).map_err(|error| error.to_string())?;

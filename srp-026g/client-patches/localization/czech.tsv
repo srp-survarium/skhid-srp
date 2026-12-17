@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Blackout\nNoste baterie k zařízení svého týmu.\nR
 st_srp_hud_border_faction	Osadníci okraje
 st_srp_hud_catch_artifact_start	FFA: Chyť artefakt\nNajdi artefakt a udrž ho: vyhrává ten, kdo ho jako první udrží celkem 3 minuty!
 st_srp_hud_faction_wars_attack	Útok
-st_srp_hud_faction_wars_side	Vaše frakce
 st_srp_hud_faction_wars_start	Války frakcí\nNoste baterie k zařízení svého týmu.\nSpoluhráče poznáte podle uniforem. Značky spoluhráčů jsou skryté.
 st_srp_hud_faction_wars_support	Podpora
 st_srp_hud_freeze_draw	Remíza

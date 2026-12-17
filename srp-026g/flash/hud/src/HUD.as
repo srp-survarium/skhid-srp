@@ -55,7 +55,7 @@ package
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.CatchBatteryRow;
    import survarium.modes.CatchBatteryState;
-   import survarium.modes.FactionSide;
+   import survarium.modes.FactionHeader;
    import survarium.modes.FfaProgress;
    import survarium.modes.FrozenPlaces;
    import survarium.modes.RevealedPlaces;
@@ -64,6 +64,7 @@ package
    import survarium.modes.ModeNotice;
    import survarium.modes.RevealNotice;
    import survarium.modes.ModeIntroText;
+   import survarium.modes.WarFaction;
    import survarium.player.ProfileSelector;
    import flash.utils.getTimer;
    import survarium.controls.KeptLayer;
@@ -490,8 +491,9 @@ package
          this.pregameInfo.premiumMembers.parent.removeChild(this.pregameInfo.premiumMembers);
          this._modeNotice = new ModeNotice(this.pregameInfo.contextText);
          addChild(this._modeNotice);
-         this._factionSide = new FactionSide(this.pregameInfo.contextText);
-         addChild(this._factionSide);
+         // in the countdown's font, which every language's letters are embedded in
+         this._allyHeader = new FactionHeader(this.pregameInfo.contextText);
+         this._enemyHeader = new FactionHeader(this.pregameInfo.contextText);
          damageDebug = new SrvDebugDamage();
          addChild(this.damageDebug);
          this.damageDebug.visible = false;
@@ -695,8 +697,12 @@ package
       private var _keptLayer:KeptLayer;
 
       private var _forcedView:ForcedView;
-      // Faction Wars: our faction, named on Tab.
-      private var _factionSide:FactionSide;
+      // Faction Wars: the match's two factions, team 0's and team 1's (srp_faction_wars_teams), null
+      // before they come and in another mode; each heads its team's column of the Tab list
+      // (showTeamFactions).
+      private var _warTeams:Array = null;
+      private var _allyHeader:FactionHeader;
+      private var _enemyHeader:FactionHeader;
 
       // A key's hold charging, on its quick slot or round the crosshair (srp_hold_charge).
       private var _slotCharge:HoldCharge;
@@ -807,17 +813,37 @@ package
             this._modeNotice.cancel("blackout");
          this.followModeNotice();
          this.set_pregame(this._pregameText);
-         if(!factionWars)
-            this.showFactionSide(false);
+         // a Faction Wars match's factions follow (exe patch 65), each match's anew
+         this._warTeams = null;
+         this.showTeamFactions();
       }
 
-      // Under the timer, and under the mode's notice while that shows.
-      private function showFactionSide(tab:Boolean) : void
+      // Exe patch 65, right after force_interface_hidden in a Faction Wars match: its two factions,
+      // team 0's and team 1's (srp's entry of the match's options).
+      public function srp_faction_wars_teams(team0:uint, team1:uint) : void
+      {
+         this._warTeams = [WarFaction.of(team0),WarFaction.of(team1)];
+         this.showTeamFactions();
+      }
+
+      // Faction Wars: the Tab list's columns headed by the teams' factions (the owner, 2026-12-17:
+      // "icon for your team is your faction + name and icon for enemy team above their names left
+      // bound is their faction name + icon"): ours the one our kits carry, theirs the match's other.
+      // Both or neither: the teams' names otherwise.
+      private function showTeamFactions() : void
       {
          var selector:ProfileSelector = this._profilePanel.profileSelector;
-         var faction:int = tab && this.minimap.factionWars ? selector.factionId : Faction.NONE;
-         var top:Number = this._modeNotice.shown ? Math.max(this.underTimer(),this.modeNoticeFloor()) : this.underTimer();
-         this._factionSide.show(LocalizationData.getName("st_srp_hud_faction_wars_side"),faction,selector.faction,this.stageWidth,top);
+         var ours:int = this.minimap.factionWars && this._warTeams != null ? selector.factionId : Faction.NONE;
+         var theirs:int = Faction.NONE;
+         if(ours != Faction.NONE)
+         {
+            var at:int = this._warTeams.indexOf(ours);
+            theirs = at == -1 ? Faction.NONE : int(this._warTeams[1 - at]);
+         }
+         var headed:Boolean = theirs != Faction.NONE;
+         this._allyHeader.show(headed ? ours : Faction.NONE);
+         this._enemyHeader.show(headed ? theirs : Faction.NONE);
+         this.player_list.players.headColumns(this._allyHeader,this._enemyHeader);
       }
 
       public function interface_forced() : Boolean
@@ -837,12 +863,12 @@ package
       {
          if(this._profilePanel.visible)
          {
-            return [this.matchTime(),this._factionSide,this.chat,this.voiceSpeakers,this.player_list,this._profilePanel];
+            return [this.matchTime(),this.chat,this.voiceSpeakers,this.player_list,this._profilePanel];
          }
          // Ammo and the body doll share a size-dependent, bottom-right layout.
          // Keep their owner intact: removing either child changes its bounds
          // and a reflow can push the other child beyond the viewport.
-         return [this.playerInfo,this.quick_slots,this.matchTime(),this._factionSide,this.chat,this.voiceSpeakers,this.player_list];
+         return [this.playerInfo,this.quick_slots,this.matchTime(),this.chat,this.voiceSpeakers,this.player_list];
       }
 
       private function keptWhileTyping() : Array
@@ -931,6 +957,7 @@ package
          this._profilePanel.profileSelector.setupProfiles(value);
          if(this.minimap.factionWars)
             this.set_pregame(this._pregameText);
+         this.showTeamFactions();
       }
       
       public function fill_player_profile_items(value:Object) : void
@@ -1684,7 +1711,6 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
-         this.showFactionSide(bool);
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }

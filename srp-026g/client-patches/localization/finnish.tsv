@@ -4372,7 +4372,6 @@ st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöl
 st_srp_hud_border_faction	Raja-asukkaat
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
 st_srp_hud_faction_wars_attack	Hyökkäys
-st_srp_hud_faction_wars_side	Ryhmittymäsi
 st_srp_hud_faction_wars_start	Ryhmittymien sodat\nTuo akkuja joukkueesi laitteelle.\nTunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
 st_srp_hud_faction_wars_support	Tuki
 st_srp_hud_freeze_draw	Tasapeli

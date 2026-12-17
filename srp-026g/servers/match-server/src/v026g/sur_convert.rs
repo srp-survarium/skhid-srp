@@ -300,6 +300,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         score_weights: static_info::score_weights(map.map().mode.rules()),
         privacy: static_info::Privacy::Public,
         ladder: equipment.ladder(),
+        factions: equipment.factions(),
         start: static_info::Start::Countdown,
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
@@ -1709,6 +1710,7 @@ mod tests {
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
             ladder: None,
+            factions: None,
             start: static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
@@ -2170,6 +2172,7 @@ mod tests {
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
             ladder: None,
+            factions: None,
             start: static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();

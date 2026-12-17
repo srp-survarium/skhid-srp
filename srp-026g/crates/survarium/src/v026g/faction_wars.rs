@@ -681,6 +681,12 @@ impl Teams {
         Some(Self(if rng.below(2) == 0 { [left, right] } else { [right, left] }))
     }
 
+    /// The two teams' factions, team 0's and team 1's: the match's options carry them
+    /// (`static_info::MatchOptions::factions`), and each game's hud heads its Tab list with them.
+    pub fn factions(self) -> [u8; 2] {
+        self.0.map(|side| side.faction.id)
+    }
+
     /// Replace the match profile only. Keep the skills of each existing
     /// profile and offer the same two choices to every account.
     pub fn arm(self, profile: &mut MatchProfile) {

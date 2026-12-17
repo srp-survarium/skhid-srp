@@ -701,6 +701,12 @@ pub struct MatchOptions {
     /// [`maps::GameMode::ArmsRace`], whose options carry it as srp's entry [`SRPX_ARMS_RACE`]; the
     /// match server draws it at the match's creation ([`super::super::arms_race::draw`]).
     pub ladder: Option<super::super::arms_race::Ladder>,
+    /// A Faction Wars match's two factions, team 0's and team 1's (`faction-wars.md`): only on a map
+    /// of [`maps::GameMode::FactionWars`], whose options carry them in its entry [`SRPX_BLACKOUT`]
+    /// (exe patch 65 tells the hud, which heads each team's column of the Tab list with its
+    /// faction); the match server draws them at the match's creation (`faction_wars::Teams`). None
+    /// there: a recording made before they were sent.
+    pub factions: Option<[u8; 2]>,
     /// When its play begins: a match made for one place carries srp's entry
     /// [`SRPX_START_AT_ONCE`] (exe patch 310).
     pub start: Start,
@@ -745,8 +751,18 @@ pub enum Privacy {
 /// srp's block after the options: its magic, then tagged entries
 /// `{u8 tag, u8 len, len bytes}`.
 pub const SRPX_MAGIC: &[u8; 4] = b"SRPX";
-/// Blackout's interface policy, 1 for regular Blackout and 2 for Faction Wars.
+/// Blackout's interface policy, `{2, 1, 1}` for regular Blackout and `{2, 3, 2, team 0's faction,
+/// team 1's faction}` for Faction Wars ([`MatchOptions::factions`]; `{2, 1, 2}` in a recording made
+/// before the factions were sent).
 pub const SRPX_BLACKOUT: u8 = 2;
+/// The factions a Faction Wars entry may name: the four with traders and a uniform (factions_dict
+/// 1 to 4), whose emblems the hud has. srp-validate's clients' check holds the same.
+pub const WAR_FACTIONS: core::ops::RangeInclusive<u8> = 1..=4;
+
+/// Whether a Faction Wars entry may name `factions`: two of [`WAR_FACTIONS`], not the same.
+fn war_factions([a, b]: [u8; 2]) -> bool {
+    a != b && WAR_FACTIONS.contains(&a) && WAR_FACTIONS.contains(&b)
+}
 /// The entry of a free-for-all's options ([`maps::GameMode::FreeForAll`]):
 /// the kills that win (`kills_to_win`), a u16, never 0. The client's
 /// free-for-all patch shows it on the hud.
@@ -1126,7 +1142,7 @@ pub fn options_bytes(
         .notice()
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
-    let block = SrpBlock::of(options.map, options.ladder).ok_or(StaticInfoError::SrpBlock)?;
+    let block = SrpBlock::of(options.map, options.ladder, options.factions).ok_or(StaticInfoError::SrpBlock)?;
     write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
@@ -1363,9 +1379,10 @@ pub fn parse_options(
     }
     let squads = reader.take(MAX_PLAYERS)?;
     let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, start } = read_srp_block(&mut reader, roster)?;
-    let ladder = match block {
-        SrpBlock::ArmsRace(ladder) => Some(ladder),
-        _ => None,
+    let (ladder, factions) = match block {
+        SrpBlock::ArmsRace(ladder) => (Some(ladder), None),
+        SrpBlock::FactionWars { factions } => (None, factions),
+        _ => (None, None),
     };
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
@@ -1383,7 +1400,7 @@ pub fn parse_options(
     // another mode, none on a Blackout map, another kill target than a
     // free-for-all's): no map and mode the client plays.
     let map = maps::MatchMap::of(map_id)
-        .filter(|&map| SrpBlock::of(map, ladder) == Some(block))
+        .filter(|&map| SrpBlock::of(map, ladder, factions) == Some(block))
         .ok_or(StaticInfoError::Map(map_id))?;
     // The notices: in every match of a mode with a notice, in no other.
     if notices.is_some() != map.mode().notice().is_some() {
@@ -1419,6 +1436,7 @@ pub fn parse_options(
         score_weights,
         privacy,
         ladder,
+        factions,
         start,
     })
 }
@@ -1471,7 +1489,10 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
                 id.over_a_byte() && wide.replace(id).is_none()
             }
             (SRPX_BLACKOUT, [1]) => block.replace(SrpBlock::Blackout).is_none(),
-            (SRPX_BLACKOUT, [2]) => block.replace(SrpBlock::FactionWars).is_none(),
+            (SRPX_BLACKOUT, [2]) => block.replace(SrpBlock::FactionWars { factions: None }).is_none(),
+            (SRPX_BLACKOUT, &[2, a, b]) if war_factions([a, b]) => {
+                block.replace(SrpBlock::FactionWars { factions: Some([a, b]) }).is_none()
+            }
             (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
             (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
             (SRPX_ARMS_RACE, entry) => super::super::arms_race::Ladder::parse(entry)
@@ -1546,7 +1567,8 @@ fn write_srp_block(
     match block {
         SrpBlock::Plain => {}
         SrpBlock::Blackout => entries.extend([SRPX_BLACKOUT, 1, 1]),
-        SrpBlock::FactionWars => entries.extend([SRPX_BLACKOUT, 1, 2]),
+        SrpBlock::FactionWars { factions: None } => entries.extend([SRPX_BLACKOUT, 1, 2]),
+        SrpBlock::FactionWars { factions: Some([a, b]) } => entries.extend([SRPX_BLACKOUT, 3, 2, a, b]),
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
         SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
         SrpBlock::ArmsRace(ladder) => {
@@ -1594,7 +1616,8 @@ enum SrpBlock {
     FreezeTag,
     /// [`SRPX_BLACKOUT`].
     Blackout,
-    FactionWars,
+    /// [`SRPX_BLACKOUT`] with the match's factions ([`MatchOptions::factions`]).
+    FactionWars { factions: Option<[u8; 2]> },
     /// [`SRPX_FREE_FOR_ALL`].
     FreeForAll { kills_to_win: u16 },
     /// [`SRPX_CATCH_BATTERY`].
@@ -1604,15 +1627,20 @@ enum SrpBlock {
 }
 
 impl SrpBlock {
-    /// The block of a match on `map` with `ladder`; none when the ladder is not the map's (one
-    /// exactly on an Arms Race map).
-    fn of(map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>) -> Option<Self> {
+    /// The block of a match on `map` with `ladder` and `factions`; none when they are not the map's
+    /// (a ladder exactly on an Arms Race map; factions only on a Faction Wars map, [`war_factions`]).
+    fn of(
+        map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>, factions: Option<[u8; 2]>,
+    ) -> Option<Self> {
         if ladder.is_some() != (map.mode() == maps::GameMode::ArmsRace) {
+            return None;
+        }
+        if factions.is_some_and(|factions| map.mode() != maps::GameMode::FactionWars || !war_factions(factions)) {
             return None;
         }
         Some(match map.mode() {
             maps::GameMode::Blackout => Self::Blackout,
-            maps::GameMode::FactionWars => Self::FactionWars,
+            maps::GameMode::FactionWars => Self::FactionWars { factions },
             maps::GameMode::FreezeTag => Self::FreezeTag,
             maps::GameMode::FreeForAll => Self::FreeForAll {
                 kills_to_win: u16::try_from(map.map().kills_to_win).unwrap_or(u16::MAX),
@@ -1732,6 +1760,7 @@ mod tests {
             score_weights: SCORE_WEIGHTS,
             privacy: Privacy::Public,
             ladder: None,
+            factions: None,
             start: Start::Countdown,
         }
     }
