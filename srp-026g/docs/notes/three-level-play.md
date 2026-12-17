@@ -537,7 +537,7 @@ can carry cannot be min-maxed, which is why sound gets a second slot.
 ## 12. Rolls and boosters
 
 Every slot's rollable kinds and strengths are in the model's report ("What each slot can roll"),
-read from each item's mask. Two changes:
+read from each item's mask. The changes:
 
 - **Backpacks roll +1 ammo bag** (rule 13): character 16 of every backpack's mask, as body armour
   has it. Oxygen tanks too.
@@ -551,16 +551,6 @@ read from each item's mask. Two changes:
   and both stay as they are. What was broken is who could reach 100%: level 1's Chemical protection
   at 0.50 a piece got there. Section 5's base values set the threshold by level instead: never at
   level 1, only all in at level 2, with the skill or the rolls at level 3.
-- **Trousers roll quiet steps** (rule 20), as boots do: 10/12/15%.
-- **Respawn backpacks are the exception.** A pack that shortens the respawn time (the field radio,
-  the anti-radar) is a normal backpack of its level for pockets, with no ammo bag built in and no
-  ammo bag roll: it is for dying more often, not for shooting more (the owner, 2026-12-17).
-- **Isolation rolls and the Resistance skill are both too strong today** (the owner, 2026-12-17): a
-  roll adds 0.15, 0.20 or 0.25 to a piece and the skill 0.25 more, half the scale between them. The
-  rolls become 0.05, 0.08 and 0.10 (the mask's too) and Resistance 0.03 a rank, 0.15 at five ranks.
-  With section 5's values immunity then exists only at level 3, for an isolation set with both; a
-  level 1 kit that goes all in still takes 60% of an anomaly's damage. The rolls are table values;
-  the skill's step is in the exe and the server and is a change of its own.
 
 | Booster | Effect | Playstyle it feeds |
 |---|---|---|
