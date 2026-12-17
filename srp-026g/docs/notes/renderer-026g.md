@@ -1189,6 +1189,11 @@ update_render_matrices 0x15A590) instead, which the hi-Z does not read. So a cro
 bound is the mesh's whole box (its standing height) under its matrix: standing up behind low cover
 is inside what was tested, and a change of pose alone neither redraws a body nor needs to.
 
+The camera-step rule is a Graphics option (graphics-options.md, "Occlusion culling"): Accurate, the
+default, as above; Fast leaves a hidden answer of its own holding whatever the step, as revision 100
+did (`model_occlusion::holds_at`). The other two rules stay in both: an answer of its own about a
+view it was in, about the bound now there.
+
 The diagnostics: `SKHID_HIZ` (comma separated) `log` a line a frame (the list, what it leaves out,
 the step, the frame's time, a pass's answers), `pass2`, `off`, `travelNNN` (NNN mm added to every
 step, to the right).

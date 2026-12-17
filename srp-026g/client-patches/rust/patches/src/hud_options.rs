@@ -12,6 +12,7 @@
 //!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), the Graphics tab's `srp_perf_readout` (patch 285's), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
+//!   "Occlusion culling" `srp_occlusion` (`accurate`, `fast`: [`Occlusion`], patch 392's),
 //!   "Reduce input lag" `srp_dxvk_low_latency` (either renderer: patch 349, low_latency.rs),
 //!   and the Vulkan options' `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
@@ -344,6 +345,47 @@ impl ListChoice for HitMarkers {
 
 pub const HIT_MARKERS: &CStr = c"srp_hide_hit_markers";
 static HIT_MARKERS_SAVED: ConsoleString<8> = ConsoleString::new();
+
+/// The Graphics tab's "Occlusion culling" list, kept in user.cfg as `srp_occlusion <word>`: how long a
+/// world surface the hi-Z answered hidden stays left out (patch 392, model_occlusion.rs;
+/// renderer-026g.md 5.7). The render thread reads it at each of its hooks: a pick applies at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Occlusion {
+    /// While the camera's step from the answer's camera is one the answer holds for: what was
+    /// behind a corner is drawn the frame the player steps out to see it.
+    Accurate,
+    /// Whatever the camera's step (revision 100's way): less drawn while moving; what was behind a
+    /// corner can show a few frames late as the player steps out.
+    Fast,
+}
+
+impl ListChoice for Occlusion {
+    const ALL: &'static [Occlusion] = &[Occlusion::Accurate, Occlusion::Fast];
+
+    fn word(self) -> &'static CStr {
+        match self {
+            Occlusion::Accurate => c"accurate",
+            Occlusion::Fast => c"fast",
+        }
+    }
+
+    fn text(self) -> ChoiceText {
+        match self {
+            Occlusion::Accurate => ChoiceText::Key(c"st_srp_occlusion_accurate"),
+            Occlusion::Fast => ChoiceText::Key(c"st_srp_occlusion_fast"),
+        }
+    }
+}
+
+const OCCLUSION: &CStr = c"srp_occlusion";
+static OCCLUSION_SAVED: ConsoleString<16> = ConsoleString::new();
+
+impl Occlusion {
+    /// The saved choice: the one the game runs.
+    pub fn saved(thread: &Thread) -> Occlusion {
+        Occlusion::of_word(Some(OCCLUSION_SAVED.get(thread)))
+    }
+}
 
 impl HitMarkers {
     fn saved(thread: &Thread) -> HitMarkers {
@@ -1134,8 +1176,8 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
-/// then Renderer, Performance readout and 3D render scale).
-pub const TEXTS: [&CStr; 39] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// then Renderer, Performance readout, 3D render scale and Occlusion culling).
+pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1150,7 +1192,7 @@ pub const TEXTS: [&CStr; 39] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_particles_quality_hint",
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
                                 c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
-                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint"];
+                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1214,6 +1256,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     RENDER_SCALE_SAVED.register(ctx.thread(), RENDER_SCALE);
     HIT_MARKERS_SAVED.register(ctx.thread(), HIT_MARKERS);
+    OCCLUSION_SAVED.register(ctx.thread(), OCCLUSION);
     Flow::Continue
 }
 
@@ -1315,6 +1358,17 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         // it applies at once: what runs is the saved one
         let saved = HitMarkers::saved(thread).index();
         answer_list(&call, HIT_MARKERS, c"", saved, saved, HitMarkers::ALL.iter().map(|c| c.text()));
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
+    if method == OCCLUSION {
+        if let Some(choice) = call.string_argument(0).and_then(Occlusion::of_index) {
+            OCCLUSION_SAVED.set(thread, choice.word().to_bytes());
+            save_user_config(thread);
+        }
+        // it applies at once: what runs is the saved one
+        let saved = Occlusion::saved(thread).index();
+        let label = call.translate(c"st_srp_occlusion", &mut label);
+        answer_list(&call, OCCLUSION, label, saved, saved, Occlusion::ALL.iter().map(|c| c.text()));
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
     let Some(list) = VulkanList::named(method) else { return Flow::Continue };
@@ -1801,6 +1855,19 @@ mod tests {
         assert!(Overlay::ALL.iter().all(|c| c.word().count_bytes() < 16));
         assert!(HitMarkers::ALL.iter().all(|c| c.word().count_bytes() < 8) && HitMarkers::ALL.len() <= MAX_CHOICES);
         assert!(VulkanList::named(HIT_MARKERS).is_none());
+        assert!(Occlusion::ALL.iter().all(|c| c.word().count_bytes() < 16) && Occlusion::ALL.len() <= MAX_CHOICES);
+        assert!(setting(OCCLUSION).is_none() && VulkanList::named(OCCLUSION).is_none());
+    }
+
+    /// No line, or another word, is Accurate: the game as it was before the list.
+    #[test]
+    fn occlusion_culling_is_accurate_unless_user_cfg_says_fast() {
+        let of = |text: &[u8]| Occlusion::of_word(user_cfg_word(text, OCCLUSION));
+        assert_eq!(of(b"srp_occlusion fast\r\n"), Occlusion::Fast);
+        assert_eq!(of(b"srp_occlusion accurate\r\n"), Occlusion::Accurate);
+        assert_eq!(of(b"srp_occlusion faster\r\n"), Occlusion::Accurate);
+        assert_eq!(of(b""), Occlusion::Accurate);
+        assert!(Occlusion::of_index(c"1") == Some(Occlusion::Fast) && Occlusion::of_index(c"2").is_none());
     }
 
     /// The checkbox's `on` and `off` lines keep their meaning; no line, or
