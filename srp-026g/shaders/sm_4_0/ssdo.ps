@@ -1,0 +1,77 @@
+// 0.26g screen-space directional occlusion (AO quality 3). The stock shader
+// reads each point from a half-resolution RGBA16F position buffer. Through
+// a magnifier, the depth step between two adjacent half floats can be many
+// times the width of a pixel. A flat wall then casts stripes onto itself.
+// Use the R32F view depth bound by effect_ssdo::compile (0x1CEA29), and
+// reconstruct each point at the centre of the texel its depth came from.
+
+cbuffer static_globals
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 screen_res;
+};
+
+SamplerState s_base;
+SamplerState s_normal;
+Texture2D t_normal;
+Texture2D t_random_rotates;
+Texture2D t_position;
+
+// The shipped program's 32 offsets, reflected about a direction from
+// engine/ssao_rotate and scaled in screen space.
+static const float2 disk[32] = {
+    float2( 0.045, -0.431), float2(-0.134,  0.044), float2(-0.537,  0.195), float2( 0.525, -0.397),
+    float2( 0.895,  0.302), float2(-0.613, -0.408), float2( 0.307,  0.822), float2(-0.819,  0.037),
+    float2( 0.376,  0.009), float2(-0.006, -0.103), float2( 0.098,  0.393), float2( 0.542, -0.218),
+    float2( 0.526, -0.183), float2(-0.529, -0.178), float2( 0.066, -0.657), float2(-0.214,  0.288),
+    float2(-0.689, -0.222), float2(-0.008, -0.212), float2( 0.053, -0.863), float2( 0.639, -0.558),
+    float2(-0.255,  0.958), float2(-0.488,  0.473), float2(-0.592, -0.332), float2( 0.080,  0.756),
+    float2(-0.638,  0.319), float2(-0.663,  0.230), float2( 0.235, -0.547), float2( 0.164, -0.710),
+    float2(-0.009,  0.493), float2(-0.322,  0.147), float2(-0.554, -0.725), float2( 0.534,  0.157)
+};
+
+float3 viewPoint(float2 pixel, float2 size, float2 invProjection)
+{
+    float2 at = clamp(floor(pixel), 0, size - 1);
+    float z = t_position.Load(int3(at, 0)).x;
+    float2 ray = ((at + 0.5) * (2 / size) - 1) * invProjection;
+    return float3(ray, 1) * z;
+}
+
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+    float2 size;
+    t_position.GetDimensions(size.x, size.y);
+    float2 pixel = floor(uv * size) + 0.5;
+    float2 invProjection = float2(1 / m_P[0][0], -1 / m_P[1][1]);
+    float3 p = viewPoint(pixel, size, invProjection);
+
+    // The game's normal, half the shading normal and half the geometry.
+    float2 e = t_normal.SampleLevel(s_normal, pixel / size, 0).xy * 4 - 2;
+    float f = dot(e, e);
+    float3 shading = normalize(float3(e * sqrt(abs(1 - f * 0.25)), f * 0.5 - 1));
+    float3 across = viewPoint(pixel + float2(1, 0), size, invProjection)
+                  - viewPoint(pixel - float2(1, 0), size, invProjection);
+    float3 down = viewPoint(pixel + float2(0, 1), size, invProjection)
+                - viewPoint(pixel - float2(0, 1), size, invProjection);
+    float3 shape = normalize(cross(across, down));
+    float3 n = 0.5 * (shading + shape);
+
+    float2 axis = t_random_rotates.SampleLevel(s_base, uv * screen_res.xy / 8, 0).xy * 2 - 1;
+    float2 reach = max(0.2 / abs(p.z), 0.025) * size;
+    float4 sum = 0;
+    [unroll] for (int i = 0; i < 32; ++i)
+    {
+        float2 tap = pixel + reflect(disk[i], axis) * reach;
+        float3 delta = viewPoint(tap, size, invProjection) - p;
+        float d2 = dot(delta, delta);
+        float3 dir = delta * rsqrt(max(d2, 1e-12));
+        float weight = saturate(1 - 2 * sqrt(d2));
+        if (dot(n, dir) >= 0.25)
+            sum += float4(dir * 0.152688, 0.017631) * (weight * weight);
+    }
+    return float4(saturate(sum.xyz * 0.5 + 0.5), sum.w);
+}

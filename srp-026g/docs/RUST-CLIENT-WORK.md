@@ -3,6 +3,27 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Sense of Nature sound (#4204)
+
+Revision 101 discarded a birth while the composite sound loaded. In the new
+Unicorn fixture, a skilled player's birth 50 ms before the next ready frame
+never reached play_sound (`9fd98641c450`). Patch 111 now retains recent points
+and clears them on death, skill loss and scene exit. The world supplies the
+point sound directly. The skill's v101 distance curve also dropped below the
+engine's voice threshold before the advertised range. The retuned edit list
+keeps 0.16 gain at 74 m and zero at 75 m.
+
+- `tools/check patches-crate` passed (1,044 tests, five ignored, Clippy clean,
+  `e3c899ee115c`).
+- `tools/check artefact-sense-native` passed (`a04b4bf52cb1`). The delayed birth
+  played once at its own position. All four sites passed and no sound was
+  requested of the mixer for Gifts alone, a dead player or no local player.
+- `tools/check content-edit` passed (`46440dfc8833`). Applying the edit in
+  memory to the mounted stock sources reported 19 files and no unexpected changes.
+
+The fixture intercepts play_sound before the mixer. Listen in a match at
+25, 55, 74 and 76 m with and without skill 503. No listening test or release.
+
 ## 2026-12-17 — Gifts of Nature every eight seconds (#4205)
 
 Changed patch 111's local pulse period from 6000 to 8000 ms and updated all

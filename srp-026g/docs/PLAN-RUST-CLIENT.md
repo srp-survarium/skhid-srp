@@ -14,6 +14,11 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Sense of Nature](notes/artefact-skills.md#sense-of-nature-503) keeps recent
+  births through the first asynchronous sound load. The skill's distant sound
+  now fades over the final metre of its 75 m range (#4204). Rust, native
+  playback-call and content checks passed. Listening in game and release remain open.
+
 - [Gifts of Nature](notes/artefact-skills.md#gifts-of-nature-514) now flashes
   every eight seconds of match time (#4205). This client presentation change
   passed the patch crate and localization checks. In-game timing and release
