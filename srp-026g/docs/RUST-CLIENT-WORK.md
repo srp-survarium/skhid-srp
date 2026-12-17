@@ -3,6 +3,32 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Locating a birth by sound (#4218)
+
+The four stereo recordings had positional panning enabled. The mixer
+kept a minimum gain of 0.25 on both channels and the stereo image varied
+within each recording. The new private `artefact-sense-mono@1` pack
+mixes each take to one channel and rebuilds its RMS cache. Only skill 503
+uses the new samples. The stock birth, #4204 queue and 75 m falloff remain
+unchanged. See [the recipe](notes/artefact-skills.md#locating-a-birth-by-sound-4218).
+
+- `tools/check artefact-sense-native` passed (`6e1064883364`). The game
+  sent a point request for each of the four hooks, including a delayed
+  request. Unicorn ran the native pan, room hook and voice bridge up to
+  the XAudio2 device call. At 10, 37, 55 and 74 m, turning from right
+  to left changed the gains from (0, 1) to (1, 0). The `force_mono` flag
+  preserved the rightward pan. At 45 degrees right the gains were
+  (0.383, 0.924). The native low-pass coefficient was 1 ahead and 0.798
+  behind.
+- `tools/check content-edit` passed (`5d17bb5bd51d`). Applying the edit
+  to the stock files produced 11 files with no unexpected differences.
+  Regeneration reproduced the pack byte for byte. All four takes kept
+  their sample counts and independent RMS calculations agreed within
+  0.00000015.
+
+The device and proxy allocation were fixtures. Listen in a match on
+both sides of a single birth, including across rooms. No play or release.
+
 ## 2026-12-17 — Sense of Nature sound (#4204)
 
 Revision 101 discarded a birth while the composite sound loaded. In the new

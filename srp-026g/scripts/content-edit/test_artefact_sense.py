@@ -5,6 +5,12 @@ import unittest
 
 
 class SenseOfNature(unittest.TestCase):
+    def test_keep_mono_recordings_and_rms_in_the_pack(self):
+        edits = json.loads(Path(__file__).with_name('artefact-sense-1.json').read_text())
+        copies = [op for op in edits['copy'] if op['to'] == 'sounds/single/artefacts/sense/']
+        self.assertEqual([op['files'] for op in copies],
+                         ['sounds/single/artefacts/default/artefact_appear_*.raw_options'])
+
     def test_gain_through_the_distant_layer(self):
         edits = json.loads(Path(__file__).with_name('artefact-sense-1.json').read_text())
         layers = {edit['path'].split('/')[-2]: edit['to'] for edit in edits['set']

@@ -20,7 +20,8 @@ list copies them, and exe patch 111 plays the copies on the skilled player's own
   the light's intensity times GLIMMER and its shadows off;
 - artefacts/artefact_appear_sense: the birth's sound heard to 75 m. The composite's two distance
   bands and the spl curve reach three times as far. Its volume stays audible through the far band
-  and fades over the final metre. The samples are unchanged.
+  and fades over the final metre. The pack artefact-sense-mono supplies the recordings
+  and RMS envelopes. Only the sound options, collections, composite and SPL are copied here.
 """
 import importlib.util
 import json
@@ -202,9 +203,9 @@ def make(live):
         vectors, bools = glimmer_edits(stock)
         edits['set_vector'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in vectors]
         edits['set_bool'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in bools]
-    # The sound: its samples, their collections and the composite, each a copy naming the next.
+    # The sound options, collections and composite name the mono pack's recordings.
     edits['copy'] += [
-        {'files': 'sounds/single/artefacts/default/artefact_appear_*', 'from': 'sounds/single/artefacts/default/',
+        {'files': 'sounds/single/artefacts/default/artefact_appear_*.raw_options', 'from': 'sounds/single/artefacts/default/',
          'to': 'sounds/single/artefacts/sense/'},
         {'files': 'sounds/collections/artefacts/default_appear/*', 'from': 'sounds/collections/artefacts/default_appear/',
          'to': 'sounds/collections/artefacts/sense_appear/'},
@@ -232,7 +233,7 @@ ABOUT = ("Sense of nature (503) and Gifts of Nature (514), the artefact tree (do
          "emitter's rate (an emitter that only bursts: its particles' size; a burst's count has no path), the light's "
          "intensity, and the light without shadows. artefacts/artefact_appear_sense (Sense of Nature, the sound only: "
          "the owner, 2026-12-17, \"i think just sound is fine\"): the birth's sound "
-         "(artefact_appear_default) heard to 75 m: its close and far parts' distances x3, its samples (byte for byte) "
+         "(artefact_appear_default) heard to 75 m: its close and far parts' distances x3, the mono samples of artefact-sense-mono "
          "with the spl preset artefact_sense (close gain preserved through 11 m, 0.16 at 74 m, 0 at 75 m). Live = stock 0.26g "
          "(no patch carries these files). Made by srp-026g/scripts/artefact-sense/make_edit.py.")
 

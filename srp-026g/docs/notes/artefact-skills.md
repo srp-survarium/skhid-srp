@@ -526,8 +526,8 @@ chooses each.
   branch's hooded figure), whose painting, purple tint and frame differ from the tree's 0.69 icons.
 - What it does: at every birth its player's own game shows (the stock birth's moment, above),
   that game also plays the birth's sound heard to 75 m: `artefacts/artefact_appear_sense`, the
-  stock composite with its close part to 37.5 m and its far part from 37.5 to 75 m, its four
-  samples byte for byte with the spl preset `artefact_sense` at the container. Within
+  stock composite with its close part to 37.5 m and its far part from 37.5 to 75 m,
+  four mono samples with the SPL preset `artefact_sense` at the container. Within
   25 m both the stock sound and the copy play (as Sharp Ears' pin pull).
 - Revision 101 stretched both curves threefold. The volume key at 53.055 m was
   only 0.018. The engine [requires gain above 0.01](voice-chat.md) to start a voice,
@@ -573,8 +573,9 @@ chooses each.
 ### How they are built (both, patch 111)
 
 - Content edit `artefact-sense-1.json` (made by `scripts/artefact-sense/make_edit.py` from the
-  stock files): Gifts of Nature's three particle copies and Sense of Nature's copies of the sound
-  (its four samples, two collections, the composite, the spl preset). No pack.
+  stock files) supplies Gifts of Nature's three particle copies and Sense of Nature's four sound
+  options, two collections, composite and SPL preset. The mono pack supplies the four recordings
+  and their RMS caches.
 - Exe patch 111, `artefact_sense.rs` (logic) and `vostok/artefact_sense.rs`:
   - `sense.spring_birth`, `sense.lifebone_birth`, `sense.onyx_birth`, `sense.rattle_birth`
     (0x25EE52, 0x25F3A2, 0x25F8E2, 0x25FE22): each copy of update_client_state right after the
@@ -601,6 +602,37 @@ chooses each.
   player).
 - Bots: nothing to know. The skills show the player's own game something; the server's bots see
   through no game and are given no artefact skill (`bot_skills.rs`).
+
+### Locating a birth by sound (#4218)
+
+All four original birth recordings are stereo. The point and the listener
+were correct, and `pan_3d` was on. For stereo, the mixer keeps each recorded
+channel on its own side with at least 0.25 gain (`notify_listener2` at
+0x5C3E2). Even a sound directly on the right still played in the left ear.
+The [room rule](room-acoustics.md) can substitute a single recorded channel
+for both, with the same gain floor. A mono point source gets the full
+native pan on every tick (0x5C5FF), including when the listener turns
+or the proxy has `force_mono`. The unskilled stock sound remains stereo.
+
+`artefact-sense-mono@1` uses equal shares of the original channels, encoded
+with FFmpeg 9.0.2 and libvorbis at quality 6, 44.1 kHz. A new RMS cache for
+each take is calculated from its decoded mono audio in 882-sample windows
+using `scripts/music/make_pack.py`. To regenerate, extract the four original
+`sounds/single/artefacts/default/artefact_appear_*.high.ogg` from the stock
+archive into `$stock`, retaining their paths. Use FFmpeg with libvorbis on
+PATH and an empty destination name. The second command re-encodes in memory
+and checks all four recordings, all four RMS caches and the pack manifest.
+
+```sh
+python3 -I srp-026g/scripts/artefact-sense/make_pack.py --stock "$stock" --out "$out"
+python3 -I srp-026g/scripts/artefact-sense/make_pack.py --stock "$stock" --out "$out" --check
+tools/check artefact-sense-native
+```
+
+In game, listen from both sides of a single birth at 10, 37, 55 and
+74 m and turn during its tail. Check indoors and across a room boundary.
+At 10 m the separate stock effect is audible too. Above 25 m only the
+skill copy should play. Repeat without skill 503 and beyond 75 m.
 
 ## Keeper of the Artifacts (521)
 
