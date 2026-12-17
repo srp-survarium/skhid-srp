@@ -173,8 +173,7 @@ package survarium.controls
             }
             item.sellerLevel = p[i].level;
             item.factionId = seller;
-            // A golden item's entry shows the bonuses it is bought with.
-            item.modifiers = ItemFactory.startingModifiers(item.dictId).concat(item.modifiersDefault);
+            item.modifiers = item.modifiersDefault;
             if(!this._items[seller])
             {
                this._items[seller] = [];

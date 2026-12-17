@@ -30,32 +30,11 @@ pub struct Item {
     pub base_cost: u32,
     /// The item's own config, e.g. `gameplay/items/weapons/wpn_spas_12.options`.
     pub cfg_name: String,
-    /// The plain item a golden or premium copy is (`srp_like`, by its name):
-    /// another item of its category that is no copy itself.
-    pub like: Option<u16>,
-    /// The modifications of its own a new item comes with (`srp_start`).
-    pub start: Vec<u32>,
     /// The item this one is another form of (`srp_form`, by its name): the
     /// same item switched in the lobby (`docs/notes/visor-switch.md`), the
     /// closed Keeper of the open one. The named item is no form itself and
     /// has no other.
     pub form_of: Option<u16>,
-    /// What an owned one is made at an account's load, for a copy no longer
-    /// in the game (`srp_retired`). No shop, bundle, drop or reward gives
-    /// one, and the wiki lists none.
-    pub retired_for: Option<Retired>,
-}
-
-/// [srp] A copy no longer in the game (`srp_retired`): what an owned one
-/// becomes at an account's load.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Retired {
-    /// Its plain item ([`Item::like`]): an owned copy becomes it.
-    pub plain: u16,
-    /// The copy's look, a camouflage that is the plain item's own
-    /// ([`OwnCamouflages`]): `srp_retired` names it. Its owner gets it once,
-    /// on what became the plain item. `None` (`srp_retired` true): nothing.
-    pub look: Option<u16>,
 }
 
 /// [srp] The camouflages that are one item's own: a weapon's
@@ -446,36 +425,14 @@ impl Dictionary {
         let root = ConfigValue::parse(dictionaries)?;
 
         let mut entries = rows(&root, "items_dict", |item| {
-            let name_at = |key: &str| {
-                item.get(key).map(|name| {
+            let form = item
+                .get("srp_form")
+                .map(|name| {
                     name.as_str()
                         .map(str::to_owned)
-                        .ok_or_else(|| ConfigError(format!("`{key}` is not a name")))
+                        .ok_or_else(|| ConfigError("`srp_form` is not a name".into()))
                 })
-            };
-            let like = name_at("srp_like");
-            let form = name_at("srp_form").transpose()?;
-            // `true`, or the name of the camouflage that is the copy's look.
-            let retired = match item.get("srp_retired") {
-                None => None,
-                Some(ConfigValue::Boolean(true)) => Some(None),
-                Some(ConfigValue::String(look)) => Some(Some(look.clone())),
-                Some(_) => {
-                    return Err(ConfigError("`srp_retired` is neither true nor a name".into()));
-                }
-            };
-            let start = item.get("srp_start").map_or(Ok(Vec::new()), |ids| {
-                let ConfigValue::Indexed(ids) = ids else {
-                    return Err(ConfigError("`srp_start` is not a list of ids".into()));
-                };
-                ids.iter()
-                    .map(|id| {
-                        id.as_i32()
-                            .and_then(|id| u32::try_from(id).ok())
-                            .ok_or_else(|| ConfigError("`srp_start` holds no id".into()))
-                    })
-                    .collect()
-            })?;
+                .transpose()?;
             let entry = Item {
                 dict_id: int(item, "dict_id")?,
                 name: item.str_at("name")?.to_owned(),
@@ -484,67 +441,11 @@ impl Dictionary {
                 is_premium: flag(item, "is_premium")?,
                 base_cost: int(item, "base_cost")?,
                 cfg_name: item.str_at("cfg_name")?.to_owned(),
-                like: None,
-                start,
                 form_of: None,
-                retired_for: None,
             };
-            Ok((entry, (like.transpose()?, form, retired)))
+            Ok((entry, form))
         })?;
         entries.sort_by_key(|(item, _)| item.dict_id);
-        let plain = |item: &Item, name: &str| {
-            let refuse = |why: &str| {
-                ConfigError(format!(
-                    "item {} `{}`: srp_like `{name}` {why}",
-                    item.dict_id, item.name
-                ))
-            };
-            let mut named = entries.iter().filter(|(other, _)| other.name == name);
-            match (named.next(), named.next()) {
-                (Some((plain, (None, _, _))), None)
-                    if plain.dict_id != item.dict_id && plain.category == item.category =>
-                {
-                    Ok(plain.dict_id)
-                }
-                (Some(_), None) => Err(refuse("is not another plain item of its category")),
-                (None, _) => Err(refuse("is no item")),
-                _ => Err(refuse("names two items")),
-            }
-        };
-        let likes = entries
-            .iter()
-            .map(|(item, (like, _, _))| like.as_deref().map(|name| plain(item, name)).transpose())
-            .collect::<Result<Vec<_>, _>>()?;
-        // A retired copy is made its plain item: one with no `srp_like` has
-        // none. Its look names a camouflage (whose pair with the plain item
-        // is checked once the pairs are read, below).
-        let look = |item: &Item, name: &str| {
-            let mut named = entries.iter().filter(|(other, _)| other.name == name);
-            match (named.next(), named.next()) {
-                (Some((camouflage, _)), None) if camouflage.category == CAMOUFLAGE_CATEGORY => {
-                    Ok(camouflage.dict_id)
-                }
-                _ => Err(ConfigError(format!(
-                    "item {} `{}`: srp_retired `{name}` is not one camouflage",
-                    item.dict_id, item.name
-                ))),
-            }
-        };
-        let retired_for = entries
-            .iter()
-            .zip(&likes)
-            .map(|((item, (_, _, retired)), like)| match (retired, like) {
-                (None, _) => Ok(None),
-                (Some(named), Some(plain)) => Ok(Some(Retired {
-                    plain: *plain,
-                    look: named.as_deref().map(|name| look(item, name)).transpose()?,
-                })),
-                (Some(_), None) => Err(ConfigError(format!(
-                    "item {} `{}`: srp_retired without srp_like: nothing to make an owned one",
-                    item.dict_id, item.name
-                ))),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
         // A form names another item of its category that names none itself,
         // and no other form names it.
         let base = |item: &Item, name: &str| {
@@ -552,11 +453,11 @@ impl Dictionary {
                 ConfigError(format!("item {} `{}`: srp_form `{name}` {why}", item.dict_id, item.name))
             };
             let mut named = entries.iter().filter(|(other, _)| other.name == name);
-            let others = entries.iter().filter(|(other, (_, form, _))| {
+            let others = entries.iter().filter(|(other, form)| {
                 other.dict_id != item.dict_id && form.as_deref() == Some(name)
             });
             match (named.next(), named.next()) {
-                (Some((base, (_, None, _))), None)
+                (Some((base, None)), None)
                     if base.dict_id != item.dict_id && base.category == item.category =>
                 {
                     if others.count() == 0 { Ok(base.dict_id) } else { Err(refuse("has another form")) }
@@ -568,12 +469,12 @@ impl Dictionary {
         };
         let forms = entries
             .iter()
-            .map(|(item, (_, form, _))| form.as_deref().map(|name| base(item, name)).transpose())
+            .map(|(item, form)| form.as_deref().map(|name| base(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
         let mut items: Vec<Item> = entries
             .into_iter()
-            .zip(likes.into_iter().zip(forms).zip(retired_for))
-            .map(|((item, _), ((like, form_of), retired_for))| Item { like, form_of, retired_for, ..item })
+            .zip(forms)
+            .map(|((item, _), form_of)| Item { form_of, ..item })
             .collect();
 
         // Equipped configurations are variants for rewards and weapon
@@ -588,7 +489,7 @@ impl Dictionary {
                 for &id in &set.forms {
                     let item = items.iter_mut().find(|i| i.dict_id == id)
                         .ok_or_else(|| ConfigError(format!("unknown module configuration {id}")))?;
-                    if !seen.insert(id) || item.form_of.is_some_and(|parent| parent != base) || item.like.is_some()
+                    if !seen.insert(id) || item.form_of.is_some_and(|parent| parent != base)
                         || item.is_stack || *category.get_or_insert(item.category) != item.category
                     {
                         return Err(ConfigError(format!("invalid module configuration {id}")));
@@ -621,18 +522,6 @@ impl Dictionary {
             }
         }
         let own_camouflages = OwnCamouflages::derive(&items, &compatibility);
-        // A retired copy's look is its plain item's own camouflage: the one
-        // thing it may be put on.
-        for item in &items {
-            if let Some(Retired { plain, look: Some(look) }) = item.retired_for
-                && !own_camouflages.hosts(look).any(|host| host == plain)
-            {
-                return Err(ConfigError(format!(
-                    "item {} `{}`: srp_retired names camouflage {look}, which is not item {plain}'s own",
-                    item.dict_id, item.name
-                )));
-            }
-        }
 
         let mut categories = rows(&root, "categories_dict", |category| {
             Ok(Category {
@@ -823,9 +712,10 @@ mod tests {
     #[test]
     fn reads_the_026g_dictionary() {
         let dictionary = Dictionary::shared();
-        // 0.26g's 384, and the Bandit balaclava (1810) of the test patch 15
-        // (`resources/game-026g/`).
-        assert_eq!(dictionary.items.len(), 385);
+        // 0.26g's 384 less its eleven premium copies no longer in the game
+        // (`retired_items`), and the Bandit balaclava (1810) of the test
+        // patch 15 (`resources/game-026g/`).
+        assert_eq!(dictionary.items.len(), 374);
         assert_eq!(dictionary.categories.len(), 29);
         assert_eq!(dictionary.slot_restrictions.len(), 77);
         assert_eq!(dictionary.factions.len(), 6);
@@ -835,7 +725,7 @@ mod tests {
         assert_eq!(dictionary.maps.len(), 89 + 3 * 24);
         assert_eq!(dictionary.match_levels.len(), 21);
         assert_eq!(dictionary.items.last().unwrap().dict_id, 1810);
-        assert_eq!(dictionary.items[383].dict_id, 737);
+        assert_eq!(dictionary.items[372].dict_id, 737);
 
         let ak = dictionary.item(3).unwrap();
         assert_eq!(ak.name, "ak_74m");
@@ -851,11 +741,11 @@ mod tests {
     #[test]
     fn items_per_category_are_those_of_the_dump() {
         let dictionary = Dictionary::shared();
-        // 0.26g's, and the test patch's balaclava (a mask, 2).
+        // 0.26g's less its premium copies, and the test patch's balaclava (a mask, 2).
         #[rustfmt::skip]
         let expected = [
-            (1, 14), (2, 9), (3, 24), (4, 10), (5, 23), (6, 14), (7, 17), (8, 15), (9, 9),
-            (10, 10), (11, 1), (12, 3), (13, 10), (14, 8), (15, 10), (16, 2), (17, 5), (18, 8),
+            (1, 14), (2, 9), (3, 22), (4, 10), (5, 21), (6, 14), (7, 17), (8, 13), (9, 9),
+            (10, 10), (11, 1), (12, 3), (13, 9), (14, 7), (15, 7), (16, 2), (17, 5), (18, 8),
             (19, 2), (20, 9), (21, 1), (22, 3), (23, 0), (24, 2), (25, 50), (26, 120), (27, 4),
             (28, 1), (29, 1),
         ];
@@ -874,7 +764,7 @@ mod tests {
             );
         }
         let premium = dictionary.items.iter().filter(|item| item.is_premium);
-        assert_eq!(premium.count(), 123);
+        assert_eq!(premium.count(), 112);
         // The weapon categories' counts changed against 0.21d.
         let category = |id| dictionary.categories.iter().find(|c| c.id == id).unwrap();
         assert_eq!(
@@ -921,10 +811,7 @@ mod tests {
             is_premium: false,
             base_cost: 0,
             cfg_name: String::new(),
-            like: None,
-            start: Vec::new(),
             form_of: None,
-            retired_for: None,
         };
         // A rifle, its round, a submachine gun, a vest, trousers, a medkit, four camouflages.
         let (rifle, round, smg, vest, trousers, medkit) = (3, 7, 19, 30, 31, 40);
@@ -982,10 +869,11 @@ mod tests {
         // Money goes in no slot.
         assert!((0..PROFILE_SLOTS as u8).all(|slot| !dictionary.fits(214, slot)));
 
-        // 94 pairs in the file; those naming an id no item has are set aside.
+        // 94 pairs in the file but the 15 of the copies no longer in the game;
+        // those naming an id no item has are set aside.
         assert_eq!(
             dictionary.compatibility.len() + dictionary.dangling_compatibility.len(),
-            94
+            79
         );
         let mut dangling: Vec<u16> = dictionary
             .dangling_compatibility
@@ -1107,43 +995,5 @@ mod tests {
         assert_eq!(ak.fit(2296, 2686), Some(PartFit { slot: BodySlot::Stock, on: 2305, off: 2296 }));
         assert_eq!(ak.fit(2312, 2682), Some(PartFit { slot: BodySlot::Magazine, on: 2312, off: 2311 }));
         assert_eq!(ak.parts(2304), [(BodySlot::Magazine, 2682), (BodySlot::Barrel, 2683), (BodySlot::Bipod, 2685)]);
-    }
-
-    #[test]
-    fn starting_modifications_require_an_indexed_list_of_ids() {
-        let parse = |start| {
-            let mut root = ConfigValue::parse(super::super::game_data::file(PATH)).unwrap();
-            let ConfigValue::Named(sections) = &mut root else {
-                panic!("a table")
-            };
-            let (_, ConfigValue::Indexed(items)) = sections
-                .iter_mut()
-                .find(|(name, _)| name == "items_dict")
-                .unwrap()
-            else {
-                panic!("items")
-            };
-            let Some(ConfigValue::Named(keys)) = items
-                .iter_mut()
-                .find(|item| item.i32_at("dict_id") == Ok(3))
-            else {
-                panic!("AK-74M")
-            };
-            keys.push(("srp_start".into(), start));
-            Dictionary::parse(&root.to_bytes().unwrap()).map(|d| d.item(3).unwrap().start.clone())
-        };
-        assert_eq!(
-            parse(ConfigValue::Indexed(vec![ConfigValue::Integer(1230)])),
-            Ok(vec![1230])
-        );
-        assert_eq!(parse(ConfigValue::Indexed(vec![])), Ok(vec![]));
-        for value in [
-            ConfigValue::Integer(1230),
-            ConfigValue::String("1230".into()),
-            ConfigValue::Named(vec![]),
-            ConfigValue::Indexed(vec![ConfigValue::Integer(-1)]),
-        ] {
-            assert!(parse(value).is_err());
-        }
     }
 }

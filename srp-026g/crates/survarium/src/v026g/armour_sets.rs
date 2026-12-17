@@ -7,8 +7,7 @@
 //! in the profile slots [`SLOTS`]. A piece dresses the slot it is worn in and those it covers
 //! (`data.additional_model_slots`: an exoskeleton's suit, worn in the vest's, covers the
 //! backpack's and the pants'); no two pieces of a set dress one slot, and a set dresses two or
-//! more. A copy or another form of a piece (the dictionary's `srp_like`, `srp_form`) counts as the
-//! piece. A set may carry a bonus: modifications of [`super::modifications`] (their texts, icons
+//! more. Another form of a piece (the dictionary's `srp_form`) counts as the piece. A set may carry a bonus: modifications of [`super::modifications`] (their texts, icons
 //! and values are the items' own), each a plain add to one of the 68 player modifiers or to one of
 //! srp's own ([`SrpModifier`]). A kit that wears every piece ([`ArmourSets::whole`], the one rule
 //! of it) carries the bonus in its block beside its skills' ([`super::skills`]): a line of the 68
@@ -270,7 +269,7 @@ impl ArmourSet {
         self.level
     }
 
-    /// Its pieces, in the table's order: each worn (itself, a copy or another form of it) is
+    /// Its pieces, in the table's order: each worn (itself or another form of it) is
     /// the whole set.
     pub fn pieces(&self) -> &[Piece] {
         &self.pieces
@@ -291,7 +290,7 @@ pub struct ArmourSets {
     members: BTreeMap<u16, Member>,
 }
 
-/// An item that counts as a piece of a set: the piece itself, a copy or another form of it.
+/// An item that counts as a piece of a set: the piece itself or another form of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Member {
     /// The set's index.
@@ -336,9 +335,9 @@ impl ArmourSets {
                     wrong.push(format!("`{key}`: no item `{name}`"));
                     continue;
                 };
-                if !is_plain(item) {
+                if item.form_of.is_some() {
                     wrong.push(format!(
-                        "`{key}`: `{name}` is a copy or a form of another item: name that one"
+                        "`{key}`: `{name}` is a form of another item: name that one"
                     ));
                     continue;
                 }
@@ -508,7 +507,7 @@ impl ArmourSets {
     }
 
     /// The set `dict_id` counts for and its piece there ([`ArmourSet::pieces`]): the piece
-    /// itself, a copy or another form of it.
+    /// itself or another form of it.
     pub fn piece(&self, dict_id: u16) -> Option<(&ArmourSet, Piece)> {
         let member = self.members.get(&dict_id)?;
         let set = &self.sets[member.set];
@@ -516,7 +515,7 @@ impl ArmourSets {
     }
 
     /// The set a kit that wears the items `worn` (their `dict_id`s) wears whole: every piece of
-    /// it, each itself, a copy or another form, or its slot covered by a worn piece of the set
+    /// it, each itself or another form, or its slot covered by a worn piece of the set
     /// (the Keeper's closed helmet, a form of its helmet, covers the mask's: the Keeper is whole
     /// with it and no mask, as with the open one and the mask). No two sets can be whole at once
     /// (a slot has one item, a piece is of one set).
@@ -594,17 +593,9 @@ fn bonus_line(
     line
 }
 
-/// Whether `item` is no copy and no other form of another item.
-fn is_plain(item: &Item) -> bool {
-    item.like.is_none() && item.form_of.is_none()
-}
-
-/// The piece `item` is a copy or a form of, else itself.
+/// The piece `item` is a form of, else itself.
 fn plain<'a>(dictionary: &'a Dictionary, item: &'a Item) -> &'a Item {
-    item.form_of
-        .or(item.like)
-        .and_then(|dict_id| dictionary.item(dict_id))
-        .unwrap_or(item)
+    item.form_of.and_then(|dict_id| dictionary.item(dict_id)).unwrap_or(item)
 }
 
 /// The modifier a modification's `path` adds `value` to, if a set's bonus may: a player modifier

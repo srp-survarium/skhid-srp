@@ -13,8 +13,7 @@
 //! # Premium items one by one
 //!
 //! A 0x95 record can only be premium time or a bundle, so the premium
-//! items (the premium camouflages and decals, the AK-74N, the golden
-//! weapons and premium armour still in the game) go where the client has a
+//! items (the premium camouflages and decals, the AK-74N) go where the client has a
 //! place for them: the price list (0x8A), which the shop's window fills its
 //! list from whatever the category (`GangShop.setupShopItems`; it has icons
 //! for vouchers, decals and camouflages); the stock buy dialog paid gold for
@@ -24,8 +23,7 @@
 //! `base_cost` (silver, `items.tsv`), under seller 0 (sold to everyone):
 //! [`premium_price_list`]. The items no shop sells ([`prices::is_not_sold`]:
 //! the Russian and Belarusian flags and coats of arms, the flag of the USSR
-//! and the red star, the owner's choice of 2026-10-18; the copies no longer
-//! in the game) are not listed.
+//! and the red star, the owner's choice of 2026-10-18) are not listed.
 
 use super::dictionary::Dictionary;
 use super::prices::{self, PriceItem};
@@ -81,10 +79,9 @@ mod tests {
         Dictionary::shared().item_named(name).unwrap().dict_id
     }
 
-    /// The decals no shop sells (2026-10-18, `prices::is_not_sold`), the
-    /// three vouchers removed (2026-11-08) and the copies retired
-    /// (2026-12-04): the premium list is every other premium item with a
-    /// price, and neither list the lobby is sent has them.
+    /// The decals no shop sells (2026-10-18, `prices::is_not_sold`) and the
+    /// three vouchers removed (2026-11-08): the premium list is every other
+    /// premium item with a price, and neither list the lobby is sent has them.
     #[test]
     fn the_premium_list_leaves_out_what_is_not_sold() {
         let dictionary = Dictionary::shared();
@@ -94,11 +91,7 @@ mod tests {
             .filter(|item| item.is_premium && prices::is_not_sold(item))
             .map(|item| item.dict_id)
             .collect();
-        let retired = dictionary.items.iter().filter(|item| item.retired_for.is_some()).count();
-        // Those of `items.tsv` the test data has: the eleven of 2026-12-04 but the MP7A1
-        // "Legend" (a Skhid item) and, of the fifteen of 2026-12-06, the SR-3M's copy.
-        assert_eq!(retired, 11);
-        assert_eq!(excluded.len(), 9 + retired);
+        assert_eq!(excluded.len(), 9);
         for &dict_id in &excluded {
             assert_eq!(premium_price(dict_id), None);
             assert!(price_list().iter().all(|price| price.dict_id != dict_id));
@@ -122,8 +115,8 @@ mod tests {
         assert_eq!(decals, 83 - 6);
     }
 
-    /// What the bundles held is sold on its own (2026-12-04), the copies
-    /// retired since as their plain items (the SR-3M, 2026-12-06).
+    /// What the bundles held is sold on its own (2026-12-04), the copies as
+    /// their plain items.
     #[test]
     fn what_the_bundles_held_is_sold_on_its_own() {
         let sold = |name: &str| price_list().iter().any(|price| price.dict_id == dict(name));
@@ -141,21 +134,6 @@ mod tests {
             "kiparis",
         ] {
             assert!(sold(name), "{name}");
-        }
-        for name in [
-            "bm_torso_4_premium",
-            "bm_legs_4_premium",
-            "uzi_premium",
-            "ak_74n_premium",
-            "izh_27_lancaster_premium",
-            "vityaz_premium",
-            "vss_premium",
-            "scav_torso_4_premium",
-            "scav_legs_4_premium",
-            "kiparis_premium",
-            "sr3m_premium",
-        ] {
-            assert!(!sold(name), "{name}");
         }
     }
 }

@@ -150,8 +150,8 @@ fn the_item_masks_are_the_configs() {
     // Nothing for ammo or a camouflage itself.
     assert_eq!(item_mods(dict("ammo_7.62x25")), None);
     assert_eq!(item_mods(dict("camo_city")), None);
-    // 47 items take cosmetics: the vests and the trousers.
-    assert_eq!(all_item_mods().iter().filter(|item| item.camo).count(), 47);
+    // 43 items take cosmetics: the vests and the trousers.
+    assert_eq!(all_item_mods().iter().filter(|item| item.camo).count(), 43);
     assert!(all_item_mods().iter().all(|item| item.camo == item.decal));
     assert!(
         all_item_mods()
@@ -273,9 +273,9 @@ fn a_scope_goes_on_a_weapon_the_modules_table_fits_it_to() {
     use crate::v026g::scopes::fixtures::{self, COBRA, LONE_SCOPE, PSO_1};
     use crate::v026g::weapon_modules::Modules;
     let modules = fixtures::modules();
-    let (ak, ak_premium, svd) = (dict("ak_74n"), dict("ak_74n_premium"), dict("svd"));
+    let (ak, aks, svd) = (dict("ak_74n"), dict("ak_74u"), dict("svd"));
     let (vest, camo) = (dict("edge_torso_2"), dict("camo_city"));
-    for weapon in [ak, ak_premium] {
+    for weapon in [ak, aks] {
         assert_eq!(upgrade_slots_with(modules, weapon, PSO_1), [SCOPE_SLOT]);
         assert_eq!(upgrade_slots_with(modules, weapon, COBRA), [SCOPE_SLOT]);
     }
@@ -438,8 +438,7 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
 }
 
 /// The pay bonuses roll (the owner, 2026-12-07; `modifications.tsv`, the
-/// masks of `weapon-stats.tsv` and `armor.tsv`), each the one row of its kind
-/// the premium copies come with: silver +10 % (1230) on every gun; experience
+/// masks of `weapon-stats.tsv` and `armor.tsv`), each the one row of its kind: silver +10 % (1230) on every gun; experience
 /// +20 % (1240) and +50 % reputation with the piece's own faction (1250 to
 /// 1280) on body armour and trousers. A piece holding one rolls no other of
 /// its kind.
@@ -472,11 +471,8 @@ fn the_pay_bonuses_roll_on_guns_and_on_body_armour_and_trousers() {
         } else {
             Vec::new()
         };
-        // Less what it comes with of its own (a premium copy's start).
-        let expected: Vec<u32> = expected.into_iter().filter(|id| !item.start.contains(id)).collect();
-        let held: Vec<u32> = item.start.clone();
         let rolls: Vec<u32> = data
-            .candidates(item.dict_id, &held)
+            .candidates(item.dict_id, &[])
             .iter()
             .map(|row| row.id)
             .filter(|id| (1230..=1280).contains(id))
@@ -792,7 +788,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
         );
         rolling += usize::from(types > 0);
     }
-    assert!(rolling > 150, "{rolling}");
+    assert!(rolling > 140, "{rolling}");
     // The pieces the packs add (not in the test archive): their table masks alone.
     let known: std::collections::BTreeSet<&str> = dictionary
         .items
@@ -1016,7 +1012,7 @@ fn the_lobbys_tables_are_the_servers_rolls() {
             item.dict_id
         );
     }
-    assert!(listed.len() > 150, "{}", listed.len());
+    assert!(listed.len() > 140, "{}", listed.len());
     // Every kind listed has its row.
     let rows: Vec<&str> = kinds.lines().skip(1).collect();
     for kind in listed.values().flatten() {

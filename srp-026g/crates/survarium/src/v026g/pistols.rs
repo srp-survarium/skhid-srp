@@ -169,7 +169,6 @@ mod tests {
                 assert_eq!(item.category, category::PISTOLS, "{}", item.name);
                 assert!(!params.double_handed, "{}", item.name);
                 assert!(params.match_making_level <= top, "{}", item.name);
-                assert_eq!(item.like, None, "{}: a copy", item.name);
                 assert_ne!(Some(gun), kashtan);
             }
         }

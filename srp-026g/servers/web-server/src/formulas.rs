@@ -1585,12 +1585,9 @@ fn price_range(level: EquipmentLevel, cost: impl Fn(u8) -> u32) -> String {
     if low == high { low.to_string() } else { format!("{low}–{high}") }
 }
 
-/// Whether a player can still have the item: no retired copy (`srp_retired`), as the other wiki
-/// pages list them.
+/// Whether a player can have the item: one of the dictionary, as the other wiki pages list them.
 fn in_game(dict_id: u16) -> bool {
-    Dictionary::shared()
-        .item(dict_id)
-        .is_some_and(|item| item.retired_for.is_none())
+    Dictionary::shared().item(dict_id).is_some()
 }
 
 /// An item's lobby picture (`icons::url`, the wiki's item pages' own).

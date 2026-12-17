@@ -227,8 +227,8 @@ plain gun only by its paint is the plain gun, and its look is that gun's own cam
   "Avenger", Vepr-12 Molot, NeoStead 2000 M2, SKS-MF, MP-27M "Thunderbolt", Saiga-12S, AKM '65. Not
   the VSSK and the SV-1367 Dusk: other built-in bonuses, no paint twins. With the six of 2026-12-04 and
   the MP7A1 "Legend", no golden weapon is left in the game.
-- **The owned ones.** `items.tsv`'s `retired` names the look (`srp_retired` = the camouflage's name,
-  `dictionary::Retired`); at srp's start each owned copy is made its plain item as on 2026-12-04
+- **The owned ones.** `survarium::v026g::retired_items` names the look (`items.tsv`'s `retired`
+  until 2026-12-17); at srp's start each owned copy is made its plain item as on 2026-12-04
   (`items_rules::retired_items_to_plain`: its id, modifications, the +10 % silver one among them,
   upgrades, reroll, kit places), and an account that had one gets the look once: its own one, else a
   new one, put in the camouflage slot of every copy made plain whose slot was empty, else left in the
@@ -249,8 +249,8 @@ plain gun only by its paint is the plain gun, and its look is that gun's own cam
   Guardian: its suppressor): those the paints of `held.tsv` were held for, shipped here because
   their owners have them today. Names: the copies' own, the SR-3M's "Pixel" (its copy had the plain
   name).
-- **Kept.** The copies' dictionary entries, configs, bodies and table records, for old replays and
-  worlds; match history keeps their ids. No match computes anything new.
+- **Kept.** The copies' configs, bodies and table records; their dictionary entries went on
+  2026-12-17 ([golden_weapons.md](golden_weapons.md)); match history counts them as their plain guns. No match computes anything new.
 - **Not given:** the looks of the six copies retired on 2026-12-04 (it would need a database from
   before that release).
 
@@ -277,10 +277,9 @@ bonus from Vychlop should be removed".
   into the MP7 with its look 3307 now; the Legends of 2026-12-04 are MP7A1s in the database, so they
   become MP7s with the MP7A1's look.
 - **The Legend's look given once.** Its owners in the newest database copy before 2026-12-04 (the
-  rev74 backup of 2026-11-26) are listed in `crates/session/src/v026g/mp7_legend_owners.tsv`; srp's
-  start gives each the Legend paint (3307) into the inventory unless it owns one
-  (`looks_once::MP7_LEGEND`, `GameAccounts::give_look_once`), the accounts written before the
-  `g26_meta` mark `mp7_legend_look_given`. Dry run: the `retired-items` example's last line.
+  rev74 backup of 2026-11-26) were given the Legend paint (3307) into the inventory unless they
+  owned one, once, at revision 90's start (the `g26_meta` mark `mp7_legend_look_given`; its list and
+  code are gone since 2026-12-17). Dry run: the `retired-items` example's last line.
 - **The Vychlop's built-in goes.** `default_modifications` of `wpn_vssk` no longer holds 2064
   (weight -15 %), so a VSSK weighs 7 (was 5.95); the card loses the line. Rolled modifications stay;
   the Dusk's own built-in (reload time -15 %, 2044) goes with it (a simulation change).

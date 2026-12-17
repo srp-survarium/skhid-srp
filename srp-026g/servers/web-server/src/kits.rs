@@ -22,7 +22,7 @@ use survarium::v026g::match_msgs::static_info::MatchItem;
 use survarium::v026g::modifications::{self, Modification, Modifications};
 use survarium::v026g::skills::{MODIFIERS, slot_modifier};
 use survarium::v026g::ui_properties::{Change, UiProperties, UiProperty};
-use survarium::v026g::{bot_skills, damage, golden, item_params, scopes, weapon_kit};
+use survarium::v026g::{bot_skills, damage, item_params, scopes, weapon_kit};
 
 use crate::Lang;
 use crate::cosmetics::{self, Page};
@@ -407,7 +407,6 @@ fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
 enum Rarity {
     Plain,
     Rank(u8),
-    Premium,
 }
 
 impl Rarity {
@@ -417,19 +416,14 @@ impl Rarity {
             Self::Rank(1) => Some("rank-1"),
             Self::Rank(2) => Some("rank-2"),
             Self::Rank(_) => Some("rank-3"),
-            Self::Premium => Some("premium"),
         }
     }
 }
 
 /// An item's [`Rarity`]: the exe's `rarity_level`, `min(3, base_rarity_level +`
 /// the modifications it rolled (not its defects nor its config's built-ins,
-/// which the item does not carry); `docs/notes/lobby.md` §2.6), or premium for a
-/// golden copy ([`golden::is_golden`]).
+/// which the item does not carry); `docs/notes/lobby.md` §2.6).
 fn rarity(descr: &ItemDescr) -> Rarity {
-    if golden::is_golden(descr.dict_id) {
-        return Rarity::Premium;
-    }
     let base = item_params::item_params(descr.dict_id).map_or(0, |params| params.base_rarity_level);
     let rolled = descr.modifications.iter().filter(|held| !held.state).count();
     match (usize::from(base) + rolled).min(3) {

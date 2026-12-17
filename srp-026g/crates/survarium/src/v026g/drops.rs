@@ -21,8 +21,7 @@
 //!    it is 60 of the generic table's 100].
 //! 2. The items of the category with `drop_weight` above 0 [LIKELY: the
 //!    cosmetics that can drop are the ones of type `drp_camo` / `drp_decl`,
-//!    and exactly those have a drop weight; premium copies of weapons have
-//!    0]. A camouflage or decal ([`COSMETIC_CATEGORIES`]) the player
+//!    and exactly those have a drop weight]. A camouflage or decal ([`COSMETIC_CATEGORIES`]) the player
 //!    already has is left out, and a group with nothing left to
 //!    give is not rolled [srp's choice, the owner's of 2026-10-31 and
 //!    2026-11-04: no repeats].
@@ -687,15 +686,6 @@ mod tests {
         let level = low[0].item_level;
         assert!(level > 0 && low.iter().all(|params| params.item_level == level));
         assert_eq!(generic.nearest_candidates(dictionary, 8, 5, None), rifles);
-        // Premium copies never drop: their weight is 0.
-        for category in [8, 13, 14, 15, 16, 17] {
-            for level in 0..16 {
-                for params in generic.candidates(dictionary, category, level) {
-                    let item = dictionary.item(params.dict_id).unwrap();
-                    assert!(!item.name.ends_with("_premium"), "{}", item.name);
-                }
-            }
-        }
         // Cosmetics are not picked by level: every one that can drop, and
         // only the `drp_` ones.
         let camouflages = generic.candidates(dictionary, 25, 9);

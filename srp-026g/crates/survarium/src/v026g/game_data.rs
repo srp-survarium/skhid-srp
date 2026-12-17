@@ -357,8 +357,7 @@ pub const TEST_SETS: &str = "key\tvalue\n\
     stalker/pieces[1]\tedge_legs_2\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
-/// into the content patch: their price and srp's keys, `srp_like` and
-/// `srp_start`.
+/// into the content patch: their price.
 const ITEMS_TABLE: &str = include_str!("../../../../scripts/content-edit/items.tsv");
 
 /// The grenades' and the trap's stats; srp reads one of its columns, the
@@ -1053,7 +1052,7 @@ fn with_pocket_units(files: &mut BTreeMap<String, Vec<u8>>) {
 
 /// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`], [`TEST_SETS`]) and the
 /// dictionary's entries as [`ITEMS_TABLE`] has them, for the items the
-/// dictionary has.
+/// dictionary has, less those no longer in the game (`retired-items-1.json`).
 fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
         // The small 0.26g archive predates all three coloured medkits.
@@ -1073,8 +1072,7 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
     let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
     let column = |name| head.iter().position(|c| *c == name).expect(name);
-    let (cost, like, start, retired) =
-        (column("base_cost"), column("like"), column("start"), column("retired"));
+    let cost = column("base_cost");
     let rows: BTreeMap<i32, Vec<&str>> = lines
         .map(|line| {
             let cells: Vec<&str> = line.split('\t').collect();
@@ -1086,39 +1084,33 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     let ConfigValue::Named(sections) = &mut dictionary else {
         panic!("the dictionary is a named table")
     };
+    // As the content takes them out (retired-items-1.json, -2.json): their entries and their pairs.
+    let retired = |id: i32| u16::try_from(id).is_ok_and(super::retired_items::is_retired);
+    let names_retired = |pair: &ConfigValue| {
+        ["first_item", "second_item"].iter().any(|key| pair.get(key).and_then(ConfigValue::as_i32).is_some_and(retired))
+    };
+    for (name, section) in sections.iter_mut() {
+        if let (true, ConfigValue::Named(pairs)) = (name == "items_compatibility", section) {
+            pairs.retain(|(_, pair)| !names_retired(pair));
+        }
+    }
     let Some((_, ConfigValue::Indexed(entries))) =
         sections.iter_mut().find(|(name, _)| name == "items_dict")
     else {
         panic!("the dictionary has items_dict")
     };
+    let id = |entry: &ConfigValue| entry.get("dict_id").and_then(ConfigValue::as_i32);
+    entries.retain(|entry| !id(entry).is_some_and(retired));
     let names: Vec<String> = entries
         .iter()
         .filter_map(|entry| entry.get("name").and_then(ConfigValue::as_str).map(str::to_owned))
         .collect();
     for entry in entries {
-        let id = entry.get("dict_id").and_then(ConfigValue::as_i32);
-        let (Some(row), ConfigValue::Named(keys)) = (id.and_then(|id| rows.get(&id)), entry) else {
+        let (Some(row), ConfigValue::Named(keys)) = (id(entry).and_then(|id| rows.get(&id)), entry) else {
             continue;
         };
         for (_, value) in keys.iter_mut().filter(|(key, _)| key == "base_cost") {
             *value = ConfigValue::Integer(row[cost].parse().expect("a price"));
-        }
-        if !row[like].is_empty() {
-            keys.push(("srp_like".into(), ConfigValue::String(row[like].into())));
-        }
-        if !row[start].is_empty() {
-            let ids = row[start].split(' ').map(|id| id.parse().expect("an id"));
-            let ids = ids.map(ConfigValue::Integer).collect();
-            keys.push(("srp_start".into(), ConfigValue::Indexed(ids)));
-        }
-        // `true`, or the copy's look: a camouflage the test data may lack
-        // (a pack's), then retired as `true`.
-        match row[retired] {
-            "" => {}
-            look if names.iter().any(|name| name == look) => {
-                keys.push(("srp_retired".into(), ConfigValue::String(look.into())));
-            }
-            _ => keys.push(("srp_retired".into(), ConfigValue::Boolean(true))),
         }
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));
@@ -1242,8 +1234,8 @@ pub fn from_env() -> Result<GameData, GameDataError> {
 
 /// Reads the game's files ([`from_env`]), makes them this process's, and
 /// derives every table from them and checks it ([`super::tables::check`]),
-/// and that the golden weapons and the premium armour have their patches
-/// ([`super::golden::check`]).
+/// and that no item has an id of one no longer in the game
+/// ([`super::retired_items::check`]).
 /// `srp` calls it before anything else: whatever is wrong stops it here.
 /// The files are the process's before the check, so that a table one
 /// parser takes from another ([`super::item_params::all`] and the like) is
@@ -1268,7 +1260,7 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     let data = shared();
     super::tables::check(data)?;
     super::new_account::check_data(data)?;
-    super::golden::check(data)?;
+    super::retired_items::check(super::dictionary::Dictionary::shared())?;
     super::retired_rolls::check(data)?;
     super::keeper::check(data)?;
     super::racket::check(data)?;

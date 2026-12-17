@@ -21,8 +21,7 @@
 #                             so many holds of it (a booster fills one alone: one)
 #   own_modifications/<item>[i]
 #                             the modifications of its own (modifications.options) an item it is
-#                             given has, worn or owned, after those it comes with (items.tsv
-#                             `start`): every such item has them all, at most 3 in all
+#                             given has, worn or owned: every such item has them all, at most 3
 #   camouflages/<item>        the camouflage an item it is given wears (one it owns, worn by every
 #                             item of that name it is given): one the item takes, its own look or
 #                             any other; the Keeper vest and trousers wear the Keeper of the Sun's

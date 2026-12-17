@@ -178,7 +178,6 @@ fn restoration() -> Option<(u16, f32)> {
     Dictionary::shared()
         .items
         .iter()
-        .filter(|item| item.retired_for.is_none())
         .find_map(|item| {
             let share = loadouts::default_modifier(item.dict_id, RESTORE);
             (share > 0.0).then_some((item.dict_id, share))

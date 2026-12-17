@@ -154,49 +154,6 @@ fn a_mask_the_set_lists_is_a_piece() {
     assert_eq!(sets.whole(with_mask).map(ArmourSet::key), Some("ozk_18kb"));
 }
 
-/// A premium copy of a piece counts as the piece: the Survivor's vest and pants with their
-/// premium copies (`scav_torso_4_premium`, `scav_legs_4_premium`: items.tsv's `like`).
-#[test]
-fn a_copy_of_a_piece_counts_as_the_piece() {
-    let survivor = "key\tvalue\n\
-        survivor/name\tst_scav_torso_4_name\n\
-        survivor/pieces[0]\tscav_torso_4\n\
-        survivor/pieces[1]\tscav_legs_4\n";
-    let sets = resolved(survivor).unwrap();
-    let dictionary = Dictionary::shared();
-    assert_eq!(
-        dictionary.item_named("scav_torso_4_premium").unwrap().like,
-        Some(dict("scav_torso_4"))
-    );
-    for kit in [
-        ["scav_torso_4", "scav_legs_4"],
-        ["scav_torso_4_premium", "scav_legs_4"],
-        ["scav_torso_4_premium", "scav_legs_4_premium"],
-    ] {
-        assert_eq!(
-            sets.whole(worn(&kit)).map(ArmourSet::key),
-            Some("survivor"),
-            "{kit:?}"
-        );
-    }
-    let (set, piece) = sets.piece(dict("scav_torso_4_premium")).unwrap();
-    assert_eq!(
-        (set.key(), piece),
-        (
-            "survivor",
-            Piece {
-                dict_id: dict("scav_torso_4"),
-                slot: 2
-            }
-        )
-    );
-    // The copy and its plain piece are one piece: the two together are not the pants too.
-    assert!(
-        sets.whole(worn(&["scav_torso_4", "scav_torso_4_premium"]))
-            .is_none()
-    );
-}
-
 /// An exoskeleton's set is four pieces: its suit is one, worn in the vest's slot, and leaves the
 /// backpack's and the pants' slots empty. The four worn are the whole set (the ids are the live
 /// data's Duty pieces: the test data has no exoskeleton; `on_the_live_data` holds the table to it).
@@ -309,7 +266,7 @@ fn a_table_that_is_no_set_is_refused() {
             "ren_mask_5",
             "`ren_mask_5` dresses slot 1, as `ren_helmet_6` does",
         ),
-        ("ren_boots_6", "scav_torso_4_premium", "is a copy or a form"),
+        ("ren_boots_6", "scav_torso_4_premium", "no item `scav_torso_4_premium`"),
         ("\t1113", "\t999999", "no modification 999999"),
         ("\t1113", "\t1124", "modification 1124 twice"),
         // A pocket, an ammo bag, armour and an item's weight: no bonus.

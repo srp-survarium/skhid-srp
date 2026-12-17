@@ -294,7 +294,7 @@ impl NewAccount {
     /// that takes fewer units, or whose item is not owned with as many; a
     /// modification, of a type its item does not take, on a stack or on an
     /// item it is not given (worn or owned), or more than [`MAX_RANK`] on an
-    /// item with those it comes with; a camouflage its item does not take
+    /// item; a camouflage its item does not take
     /// (no `camo_available`, another item's own) or on an item it is not
     /// given; the faction's level.
     pub fn check(
@@ -402,19 +402,14 @@ impl NewAccount {
                 wrong.push(format!("camouflage `{camouflage}` of `{name}`, which it is not given"));
             }
         }
-        // With those it comes with, an item holds at most MAX_RANK.
+        // An item holds at most MAX_RANK.
         let mut named: Vec<&str> = self.modifications.iter().map(|(n, _)| n.as_str()).collect();
         named.sort_unstable();
         named.dedup();
         for name in named {
-            let item = dictionary.item_named(name).expect("checked above");
             let own = self.modifications_of(name).count();
-            if item.start.len() + own > MAX_RANK {
-                wrong.push(format!(
-                    "`{name}`: {own} modifications of its own and the {} it comes with, more \
-                     than {MAX_RANK}",
-                    item.start.len()
-                ));
+            if own > MAX_RANK {
+                wrong.push(format!("`{name}`: {own} modifications of its own, more than {MAX_RANK}"));
             }
         }
         let level = dictionary

@@ -56,8 +56,6 @@ by `release/build-content <revision>`.
 - `balance_audit.py`: no strict stat dominance against native, equipment-029
   or new pieces of the same level, kind, regions and slots.
 - `client-patches/check_localization_026g.py` for the catalog rows.
-- The compiled lobby: `bash srp-026g/scripts/equipment-029/check_ui.sh <movie>
-  <work dir>` (its harness covers both packs' premium copies).
 - The composed content: `release/build-content`, then `srp-check-game-data` on
   its server data and the porter's `validate-overlay`.
 

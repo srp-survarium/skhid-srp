@@ -48,7 +48,7 @@ rounds' stacks and ids, the load's conversion), `account::item`, `rules::move_it
 ## How it works now
 
 - **Every round is every account's.** A round is any ammunition stack of the game data still in
-  the game (none retired or `not_sold`): every one a shop sold before, all 41 of the live data. It
+  the game (none `not_sold`): every one a shop sold before, all 41 of the live data. It
   is owned by no account: not in the inventory, never bought, sold, given, dropped, taken or used
   up. `rounds::all()` is one full stack of each, `rounds::STOCK` units, under the id
   `0x6F000000 + dict id` (an account's own items count from 1; the movie's guessed ids start at

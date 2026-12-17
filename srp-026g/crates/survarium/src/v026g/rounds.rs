@@ -15,7 +15,7 @@ pub fn is_ammo(dict_id: u16) -> bool {
     item_params(dict_id).is_some_and(|params| params.kind == "ammo")
 }
 
-/// Whether `item` is a round: an ammunition stack still in the game (not retired, not
+/// Whether `item` is a round: an ammunition stack of the game data that a shop could sell (not
 /// `not_sold`), as every one a shop sold before 2026-12-17 was.
 pub fn is_round(item: &Item) -> bool {
     is_ammo(item.dict_id) && item.is_stack && !prices::is_not_sold(item)
