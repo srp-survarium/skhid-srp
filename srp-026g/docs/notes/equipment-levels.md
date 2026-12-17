@@ -41,23 +41,27 @@ standard gear and ideal inputs. It cannot predict player accuracy or win rates.
 
 ## Vest protection by zone
 
-Each level has a vest with a reinforced back and one with a stronger chest and lighter
-sleeves. The table gives base ratings before rolls or set bonuses. The vest's arm
-rating covers upper arms and forearms. Gloves determine hand protection.
+The bands overlap ([three levels, three games](three-level-play.md#3-level-rules)): chest
+20–50 at level 1, 45–75 at level 2 and 62–92 at level 3. Each level has a vest with a
+reinforced back and one with a stronger chest and lighter sleeves. The table gives base
+ratings before rolls or set bonuses. The vest's arm rating covers upper arms and forearms.
+Gloves determine hand protection.
 
 | Level | Vest | Chest | Back | Arms | Visible detail |
 | --- | --- | ---: | ---: | ---: | --- |
-| 1 | Hunter (two-piece set) | 40 | 66 | 46 | A shell covers the back from shoulders to belt. |
-| 1 | Corsair | 63 | 55 | 30 | Metal front panels end at the leather sleeves. |
-| 2 | Pathfinder | 60 | 82 | 65 | A broad rear panel sits under two rows of metal eyelets. |
-| 2 | Sokol (Scout set) | 73 | 64 | 39 | The vest ends at the shoulders, leaving plain yellow sleeves. |
-| 3 | Leshy | 73 | 91 | 77 | A grid of panels covers the back below the fur collar. |
-| 3 | Nomad | 89 | 76 | 55 | A large rigid plate covers the chest. The sleeves are fabric below the shoulders. |
+| 1 | Hunter (two-piece set) | 25 | 50 | 30 | A shell covers the back from shoulders to belt. |
+| 1 | Corsair | 50 | 30 | 15 | Metal front panels end at the leather sleeves. |
+| 2 | Pathfinder | 55 | 80 | 60 | A broad rear panel sits under two rows of metal eyelets. |
+| 2 | Sokol (Scout set) | 75 | 55 | 35 | The vest ends at the shoulders, leaving plain yellow sleeves. |
+| 3 | Leshy | 65 | 92 | 70 | A grid of panels covers the back below the fur collar. |
+| 3 | Nomad | 90 | 72 | 50 | A large rigid plate covers the chest. The sleeves are fabric below the shoulders. |
 
-Biker, Survivor and Loner now protect all three zones equally at 43, 46 and 60 respectively.
-The [other Hunter](equipment-buffs.md#which-hunter) with the wolf pelt keeps 53 on
-all three zones. Army keeps 70 on both chest and back and 1 on the arms. At level 2,
-Shturm keeps 70 across all three zones. The back rating belongs to the vest. Pathfinder’s
+Level 1 takes 0.21d's armour ([three levels, three games](three-level-play.md#level-1-and-021)):
+Biker, Survivor and Loner protect all three zones equally at 20, 28 and 42.
+The [other Hunter](equipment-buffs.md#which-hunter) with the wolf pelt has 40 on
+all three zones. Army has 50 on both chest and back, 0.21d's, and 1 on the arms: it ties
+Corsair's chest and the Hunter jacket's back, and is the only level 1 vest with both. At
+level 2, Shturm has 72 across all three zones. The back rating belongs to the vest. Pathfinder’s
 radio pack can hide most of the panel, so check the back rating on the vest card.
 
 The audit models chest hits separately and also samples each vest zone equally
@@ -65,13 +69,14 @@ The audit models chest hits separately and also samples each vest zone equally
 
 | Distance | Zone sample | Level 1 median | Level 2 median | Level 3 median |
 | --- | --- | ---: | ---: | ---: |
-| 10 m | Chest | 196 ms | 200 ms | 240 ms |
-| 10 m | All three equally | 192 ms | 200 ms | 240 ms |
-| 20 m | Chest | 213 ms | 214 ms | 250 ms |
-| 20 m | All three equally | 200 ms | 214 ms | 250 ms |
+| 10 m | Chest | 160 ms | 185 ms | 240 ms |
+| 10 m | All three equally | 160 ms | 185 ms | 240 ms |
+| 20 m | Chest | 171 ms | 200 ms | 240 ms |
+| 20 m | All three equally | 171 ms | 185 ms | 240 ms |
 
-Three two-shot weapons need a reload against Army's chest or back at 40 and 70 m in the model.
-The audit counts those cases separately from times within one magazine.
+These are the armour of [three levels, three games](three-level-play.md) with the weapons of
+main at `6ad6f8d32c`. No weapon needs a reload against a vest of its own level at any range in
+the model: the two-shot doubles needed one against Army's former 70 at 40 and 70 m.
 
 ## Changing levels with ammo
 

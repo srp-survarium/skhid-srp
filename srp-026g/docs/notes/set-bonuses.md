@@ -26,7 +26,23 @@ tier), one piece a slot: of two in one slot, the Novice's field jacket with pouc
 
 Each of the 21 sets at levels 1–6 and eight at levels 7–10 gives one bonus.
 [Equipment buffs](equipment-buffs.md) lists the bonuses and the changes to the pieces,
-including the difference between the two Hunter sets.
+including the difference between the two Hunter sets. Every set of levels 11–15 has one or two
+since [three levels, three games](three-level-play.md#6-set-bonuses) (2026-12-17), which also
+gives the rule a bonus is held to: the whole set with it may equal the best mixed kit of its
+level on its playstyle's own measure, never pass it.
+
+| Set (level) | Bonus (modification) |
+|---|---|
+| Sniper (11) | sight sway -10 % (1211) |
+| Combat (12) | ammo crate refill time -15 % (1452, srp's own) |
+| Leshy (12) | movement +1 % (1111) |
+| Molot UM-2 (12) | stamina lost on hit -15 % (1482) |
+| Omicron (12) | health recovery starts 0.5 s sooner (1291) |
+| Veles (13) | movement while aiming +4 % (1372) |
+| Firefighter (14) | blast damage -10 % (1402, srp's own) |
+| Keeper (14) | slow from bullets -10 % (1362) |
+| Mercenary (14) | energy costs -6 % (1162) |
+| OZK-18KB (14) | item depth +1 (1170) |
 
 The level 15 sets with a bonus are listed here.
 
@@ -160,7 +176,8 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   of a kit).
 - **Bots**: a bot's kit in a whole set carries the bonus by the same rule
   (`bot_skills::bot_kit_modifiers`).
-- **Pocket depth** (1170) applies to Hunter at level 6 and Heavy armour at 15, among others.
+- **Pocket depth** (1170) applies to Hunter at level 6, OZK-18KB at 14 and Heavy armour at 15,
+  among others.
   One function makes a kit's pockets, slots and ammo bags, `loadouts::KitLayout::of_kit` (its worn items, their modifications, its skills; it adds the
   set's bonus of those same items, `loadouts::kit_block`), and every caller goes through it: a
   change of a kit, of its skills or of an item it wears (`Account`), the lobby's view of a kit and
@@ -177,8 +194,9 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   another player's kit by patch 308), and the block it reads is the one the server sends, with the
   set's unit in it; between a move and the server's answer the exe trims by the old block, and the
   server keeps the kit to its own layout (`one-pocket-a-type.md`).
-- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14) applies to Animal skin,
-  OZK-UV and Pilgrim. The block carries it (`kit_block`, every path above), and the game counts a kit's containers of the block's
+- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14) applies to Pilgrim
+  (Animal skin and OZK-UV gave one until 2026-12-17). The block carries it (`kit_block`,
+  every path above), and the game counts a kit's containers of the block's
   float plus each worn item's, `apply_kit_parameter` of modifier 14: the lobby's `artifact_slots`
   (patch 199, `PaperDollBase.handleQuickSlots`, `ProfileSlot.artifactCount`), another player's kit
   (`fill_victory_screen_player`), the match's `inventory::setup_from_profile` (0x2FD1C3: from the

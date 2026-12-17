@@ -1,8 +1,8 @@
 //! Patch 349: "Reduce input lag" with either renderer (docs/notes/low-latency.md):
 //! retail 0.69d0's "Minimize input lag" (its console variable
 //! `minimaze_input_lag`), which lets the engine's logic thread run no frame
-//! ahead of the render instead of one; with it off, the logic's tick started
-//! just in time.
+//! ahead of the render instead of one; with it off and asked for, the
+//! logic's tick started just in time.
 //!
 //! The engine reads the mouse and the keyboard at the start of each logic
 //! tick, and its logic thread ticks frame N+1 while the render thread still
@@ -15,13 +15,14 @@
 //! longer work at once, so a frame takes the logic's time and the render's
 //! one after the other (0.69d0's hint: "May cause lower frame rate").
 //!
-//! With it off the logic keeps its frame ahead, but a tick the render will
-//! not take before it ends the frame it draws waits in the game's own wait
-//! (its turns: the callbacks, the apc call or Sleep(1), the test) until it
-//! can still be in by then (`pace`): the input is read later by about the
-//! render's frame less the tick, and the frame rate is the render's as
-//! before. `SKHID_LOGIC_JUST_IN_TIME=off` in the game's environment: the
-//! stock wait.
+//! With it off the game's own wait runs, as revision 100's. Only with
+//! `SKHID_LOGIC_JUST_IN_TIME=on` in the game's environment (the owner,
+//! 2026-12-17: input timing is changed for players only once he has played
+//! it) does the logic, still a frame ahead, hold a tick the render will not
+//! take before it ends the frame it draws in that wait (its turns: the
+//! callbacks, the apc call or Sleep(1), the test) until it can still be in
+//! by then (`pace`): the input is read later by about the render's frame
+//! less the tick, and the frame rate is the render's as before.
 //!
 //! - After the tick and at each test in its wait (`engine.logic_lead`,
 //!   `engine.logic_lead_again`): the lead the setting allows, read at once
@@ -40,8 +41,10 @@
 //! `SKHID_LOW_LATENCY_STATS=1` in the game's environment logs every 1000
 //! logic frames how far the logic was ahead of the render after each tick,
 //! the render's frame, its wait for the tick, the input's age at the end of
-//! its frame and the ticks held; with the setting off the windows take the
-//! stock wait and the just-in-time start by turns, so one run shows both.
+//! its frame and the ticks held; it changes nothing by itself. With
+//! `SKHID_LOGIC_JUST_IN_TIME=on` too (and the setting off) the windows take
+//! the stock wait and the just-in-time start by turns, so one run shows both:
+//! an A/B run, which the log's first line says.
 //! Nothing a match computes changes: the simulation steps by its own clock,
 //! whatever the frames' timing.
 
@@ -147,7 +150,8 @@ impl Stats {
 enum Timing {
     /// The environment not read yet (the first tick reads it).
     Unread,
-    /// `allowed`: how ticks may start (SKHID_LOGIC_JUST_IN_TIME).
+    /// `allowed`: how ticks may start (`SKHID_LOGIC_JUST_IN_TIME=on`: just
+    /// in time; else the stock wait).
     Read { allowed: Path, stats: Stats, pacer: Pacer },
 }
 
@@ -177,6 +181,20 @@ fn environment_is(thread: &Thread, name: &core::ffi::CStr, value: &[u8]) -> bool
     let mut room = [0u8; 4];
     let len = get_environment(thread, name, &mut room);
     room.get(..len) == Some(value)
+}
+
+/// What the log says of the environment's switches, first, when they change
+/// how ticks start: never for the stock wait, which is the game's own.
+fn told(allowed: Path, stats: Stats) -> Option<&'static str> {
+    match (allowed, stats) {
+        (Path::Stock, _) => None,
+        (Path::JustInTime, Stats::Off) => Some("low latency: SKHID_LOGIC_JUST_IN_TIME=on: with the setting off the logic's \
+                                                ticks start just in time"),
+        (Path::JustInTime, Stats::Counting(_)) => Some("low latency: an A/B run, not normal play \
+                                                        (SKHID_LOGIC_JUST_IN_TIME=on, SKHID_LOW_LATENCY_STATS=1): with \
+                                                        the setting off each 1000 logic frames take the stock wait and \
+                                                        the just-in-time start by turns"),
+    }
 }
 
 /// How this test's tick may start: the stock with the setting on (its lead
@@ -264,26 +282,26 @@ pub fn on_tick_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = test.thread();
     let lead = lead(thread);
     let mut pace = PACE.get(thread);
+    if let Timing::Unread = pace.timing {
+        let allowed = match environment_is(thread, c"SKHID_LOGIC_JUST_IN_TIME", b"on") {
+            true => Path::JustInTime,
+            false => Path::Stock,
+        };
+        let stats = match environment_is(thread, c"SKHID_LOW_LATENCY_STATS", b"1") {
+            true => Stats::Counting(Counts::new(Path::Stock)),
+            false => Stats::Off,
+        };
+        if let Some(text) = told(allowed, stats) {
+            line(&[Text(text)]);
+        }
+        pace.timing = Timing::Read { allowed, stats, pacer: Pacer::new(Scale::of(frequency(thread))) };
+    }
     if lead != pace.told {
         pace.told = lead;
         match lead {
             Lead::None => line(&[Text("low latency: on: the logic ticks a frame once the render has ended the one before")]),
             Lead::OneFrame => line(&[Text("low latency: off: the logic ticks up to a frame ahead of the render")]),
         }
-    }
-    if let Timing::Unread = pace.timing {
-        let allowed = match environment_is(thread, c"SKHID_LOGIC_JUST_IN_TIME", b"off") {
-            true => {
-                line(&[Text("low latency: SKHID_LOGIC_JUST_IN_TIME=off: the logic's ticks start in the stock wait")]);
-                Path::Stock
-            }
-            false => Path::JustInTime,
-        };
-        let stats = match environment_is(thread, c"SKHID_LOW_LATENCY_STATS", b"1") {
-            true => Stats::Counting(Counts::new(Path::Stock)),
-            false => Stats::Off,
-        };
-        pace.timing = Timing::Read { allowed, stats, pacer: Pacer::new(Scale::of(frequency(thread))) };
     }
     PACE.set(thread, pace);
     test_lead(test, lead, Site::AfterTick);
@@ -374,6 +392,24 @@ mod tests {
     #[test]
     fn nothing_counted_unless_asked() {
         assert_eq!(Stats::Off.count(&step(None, None), Some(1), Path::JustInTime), (Stats::Off, None));
+    }
+
+    #[test]
+    fn the_stock_wait_unless_asked_and_said_first_when_not() {
+        // SKHID_LOGIC_JUST_IN_TIME unset (or any value but on): the stock wait, nothing said, stats or not
+        let counting = Stats::Counting(Counts::new(Path::Stock));
+        for stats in [Stats::Off, counting] {
+            assert_eq!(told(Path::Stock, stats), None);
+            assert_eq!(path(Lead::OneFrame, Path::Stock, stats), Path::Stock);
+        }
+        let mut windows = counting;
+        for _ in 0..3 * WINDOW {
+            windows = windows.count(&step(None, None), Some(1), Path::Stock).0;
+            assert_eq!(path(Lead::OneFrame, Path::Stock, windows), Path::Stock);
+        }
+        // on: said; with the stats an A/B run, said so
+        assert!(told(Path::JustInTime, Stats::Off).unwrap().contains("start just in time"));
+        assert!(told(Path::JustInTime, counting).unwrap().starts_with("low latency: an A/B run, not normal play"));
     }
 
     #[test]

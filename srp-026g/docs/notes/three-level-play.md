@@ -31,7 +31,8 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 19 | **Every number is a lever**: falloff, bullet speed, damage, pierce, fire rate, magazine, reload, aim time, spread, weight. None is fixed. | owner |
 | 20 | **Min-maxing is possible**: a player can go all in on speed, on artefacts, on sound or on armour, and it shows. | owner |
 | 21 | **It is a shooter first.** Bonuses that win fights come first; isolation is chosen by almost no one and only matters when it reaches 100%. | owner |
-| 22 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 22 | **An oxygen tank is always played with its skills**, is strong with them, and is balanced with them in mind: it is another way to play. | owner |
+| 23 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -79,6 +80,7 @@ replace them. A sniper rifle's real measure, one hit to the head, is not in the 
 | **Pockets x depth, ordinary set** | 1 x 1 to 2 x 2 | 2 x 1 to 2 x 2 | 2 x 1 to 3 x 2 |
 | **Pockets x depth, pockets set** | 3 x 2 | 3 x 3 | 4 x 4 |
 | **Ammo bags** (rule 13: never scarce) | 3–5; a vest and a backpack can each roll +1 | 3–6; same rolls | 4–8; same rolls |
+| **Oxygen** (with the tank's skills, rule 22) | One tank, 30 s; +1 pocket | 50 s and 100 s; +2 pockets | 120 s and 140 s; +2 pockets |
 | **Full set weight** | 5–16 kg | 12–19 kg | 10–35 kg |
 | **Weapon classes** | no machine gun; the PPSh is the volume gun | one machine gun | four machine guns |
 | **Recoil characters per class** | two | two or three | all seven |
@@ -126,7 +128,8 @@ which rule 1 overrides.
 
 ## 4. Armour playstyles and counters
 
-The first seven are the owner's. Mobile and Gunfighter name what many sets already are.
+The first seven are the owner's, and Oxygen is his too (rule 22). Mobile and Gunfighter name what
+many sets already are.
 
 | Playstyle | What it buys | What it pays | Beats | Loses to |
 |---|---|---|---|---|
@@ -139,6 +142,7 @@ The first seven are the owner's. Mobile and Gunfighter name what many sets alrea
 | **Isolation** | Standing in anomalies (fully only at level 3) | Armour for its weight outside them | Anyone who follows it into an anomaly | Fights in the open |
 | **Mobile** | Speed, sprint cost, backpedal | Armour, pockets | Heavy in the open, sniper rifles | Chest in a corridor |
 | **Gunfighter** | Aim time, recoil, reload, spread | Pockets, isolation | Equal armour in a duel | Heavy, numbers |
+| **Oxygen** | While the tank is on: sprint cost -40%, sway -20%, +10% speed for 20 s after every 20 s; always one more container and one or two more pockets | The backpack slot, 4 to 7 kg, and 13 skill points; it ends when the air does | Anyone it can outrun or outlast for its seconds | A fight that lasts longer than the tank |
 
 ## 5. Sets
 
@@ -186,7 +190,7 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 | Set | Gr. | Playstyle | Armour now | Armour new | Iso now | Iso new | Pockets | Art. | Signature |
 |---|---:|---|---|---|---:|---:|---|---:|---|
-| Explorer | 8 | **Artefact** + **Isolation** | 60/60/60 | 45/45/45 | 0.60–0.65 | 0.50 | 2 x 2 | 3 | The anomaly suit: two containers and one from the set, Breeze's 100 s of oxygen |
+| Explorer | 8 | **Artefact** + **Isolation** | 60/60/60 | 45/45/45 | 0.60–0.65 | 0.50 | 4 x 2 | 3 | The anomaly suit: two containers and the tank's one, four pockets with the tank's skill, Breeze's 100 s of oxygen |
 | Scout | 8 | **Chest** + Mobile | 73/64/39 | 75/55/35 | 0.40–0.50 | 0.20 | 2 x 1 | 0 | Sokol's front plate, speed |
 | Viper | 8 | **Mobile** | 65/65/65 | 55/55/55 | 0.10 | 0.10 | 2 x 1 | 0 | Backpedal, speed, speed while aiming |
 | Pathfinder | 9 | **Back** + Silent | 60/82/65 | 55/80/60 | 0.20 | 0.20 | 2 x 2 | 0 | Rear panel, quiet steps |
@@ -197,7 +201,10 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 - The light kits get lighter: Explorer and Stalker now have less armour than level 1's heaviest,
   and pay it for containers, isolation and quiet.
-- Explorer's set bonus becomes one artefact container (it was pocket depth); its pack keeps none.
+- Explorer keeps its set bonus (pocket depth). With its Breeze tank's skills it has three containers
+  and four pockets of two, which is level 2's artefact set without adding anything.
+- Pockets and containers in these tables count a tank's skills (rule 22): Scout's Zarya gives it
+  four pockets and a container, OZK-18KB's UKV-1 five pockets of three and a container.
 - The largest change is isolation: Scout and Watchman lose theirs, Explorer keeps the top.
 
 ### Level 3 (grades 11–15)
@@ -363,48 +370,93 @@ So only the Groza lacks a clear cover: its reload goes to the class's 3.0 s or u
 
 ## 8. Recoil characters
 
-| Character | What the player feels | Rewards | Example now |
+| Character | What the player feels | Rewards | Weapons |
 |---|---|---|---|
 | **Normal** | Today's recoil, unchanged: a steady climb from the first shot | Pulling down, long bursts | most weapons |
-| **Tapper** | The first three or four shots do not move; then it climbs steeply | Taps and short bursts at range | AK-74, M4A1 |
-| **S curve** | A clear sweep to one side, across, and back | Learning the pattern | Kashtan, FN FNC |
-| **Laser** | Almost no movement, low damage or pierce | Tracking, long sprays | L85A2, VSS |
-| **Kicker** | One large kick, slow fire | Placed single shots | SKS, G3SG/1, SCAR-H |
-| **Wild** | Random side kicks | Hip fire inside 10 m, nothing else | PPSh-41 |
+| **Tapper** | The first three or four shots barely move; then it climbs steeply | Taps and short bursts at range | AKS-74U, AK-74N, Vepr (two or three), AK-12, RPK-74M; the M4A1's milder run |
+| **S curve** | A clear sweep to one side, across, and back | Learning the pattern | Kashtan and FN FNC (narrow); Vityaz (mild), MP7, AS Val |
+| **Laser** | Almost no movement, low damage or pierce | Tracking, long sprays | Kedr, MP5, PP-2000, L85A2, P90, A-545, VHS-2, MSBS Radon, FN Minimi, VSS, VSK-94 |
+| **Kicker** | One large kick, slow fire | Placed single shots | the bolt and lever rifles; G3SG/1 |
+| **Wild** | Random side kicks | Hip fire inside 10 m, nothing else | PPSh-41, AKMSU, vz. 58, 9A-91, SR-3M Vikhr |
 
-Normal is the default and stays the most common: a weapon keeps today's recoil unless its row in
-section 9 names another character. Randomness goes down on the new ones except Wild, and curves get
-wider so they can be seen and learned. Each class has at least two characters at every level.
+Normal is the default: a weapon keeps today's recoil unless its row in section 9 names another
+character. Randomness goes down on the new ones except Wild, and curves get wider so they can be seen
+and learned. Each class has at least two characters at every level. The weapons and the columns each
+one changed are in [weapon bands](weapon-bands.md#recoil-characters).
+
+What each character is in the game's camera model (`scripts/wiki/recoil.js`, aimed, over 200 seeded
+paths), as the curve tests of `scripts/weapon-balance/audit.test.js` check it:
+
+- **Tapper:** shot 3 or 4 of a run is at most 0.4 of the way the same kicks without the run would
+  take it (0.24 to 0.37), the climb from shot 6 to 12 is 1.5 to 1.9 times as steep, and a tap after
+  the run's pause (0.2 to 0.3 s) kicks as a first shot again.
+- **S curve:** at least a quarter of a degree of view each way, the same on every path, and back
+  towards centre at the magazine's end. Neighbours of a level start to opposite sides: the Kashtan
+  right and the Vityaz left, the MP7 left and the AS Val right. The Kashtan and FN FNC keep their
+  narrower curves of 2026-12-16 (0.1 to 0.25 degrees).
+- **Laser:** at most 0.6 of the camera movement of its class's Normal gun at the same fire rate over 20
+  rounds (0.22 to 0.57).
+- **Wild:** after 10 shots the side is 0.6 to 0.7 degrees from centre against 0.05 for a Normal gun,
+  to either side at random, and 98% or more of 10 rounds from the hip stay inside a torso's width at
+  10 m. Held for 10 rounds, 73 to 80% stay inside that width at 20 m and half or less at 40 m.
+- **Kicker:** a bolt or lever rifle's kick is 1.7 times an AK-74M's and is back on the aim point
+  before its next round. A semi-automatic's cannot be: the way back starts only after the weapon
+  could fire again (recoil.md), so the SVD, SVU, SOK-94 and SKS carry each kick into the next shot.
+  The SKS kicks 0.4 as far as the AKM: by the camera it is closer to a Laser.
 
 ### Recoil is part of the kill time
 
 A character changes how many rounds hit, so it changes the kill time as much as damage does:
 `rounds to kill = hits to kill / accuracy`, and the kill time is those rounds at the weapon's fire
-rate. Each character multiplies the accuracy of section 2:
+rate. Each character multiplies the accuracy of section 2, on top of its fire rate and bullet speed:
 
 | Character | 10 m | 20 m | 40 m | 70 m |
 |---|---:|---:|---:|---:|
-| Normal | x1.0 | x1.0 | x1.0 | x1.0 |
-| Tapper | x0.9 | x1.2 | x1.4 | x1.4 |
-| S curve | x1.1 | x1.0 | x0.8 | x0.6 |
-| Laser | x1.2 | x1.3 | x1.3 | x1.2 |
-| Kicker | x1.0 | x1.1 | x1.2 | x1.3 |
-| Wild | x1.0 | x0.7 | x0.4 | x0.2 |
+| Normal | x1.00 | x1.00 | x1.00 | x1.00 |
+| Tapper | x0.86 | x1.14 | x1.31 | x1.14 |
+| S curve | x0.97 | x0.95 | x0.94 | x0.98 |
+| Laser | x1.27 | x1.25 | x1.23 | x1.08 |
+| Kicker, bolt or lever | x1.00 | x1.00 | x1.00 | x1.00 |
+| Wild | x0.95 | x0.92 | x0.90 | x0.93 |
 
-These multipliers are assumptions to be replaced by measured shots and hits per weapon. What they
-do, on level 1 guns at 20 m against a median vest:
+How they were measured, in the camera model, for the weapons of each character against the Normal gun
+of their class and level with the same fire rate and magazine (Kiparis, Vector, AKM, AK-74M, H&K
+416A5 and Fort-401's recoil): a burst from rest, aimed, at the full rate, of 10 rounds at 10 m, 6 at
+20 m, 4 at 40 m and 2 at 70 m. The player pulls down at the slope of the weapon's mean climb over that
+burst, misjudged by 30% (a normal draw a burst), and does not follow it sideways; pulling down keeps
+the climb small, so its taper is off (recoil.md). Each round's aim also errs on both axes by a normal
+spread, set at each range so that the Normal gun puts section 2's share of its rounds on a torso of
+0.4 x 0.6 m. A character's multiplier is its share over that. The audit's test "recoil characters move
+the share of a burst on a torso" prints them.
+
+- The Tapper and Laser figures depend on how well players pull down: with the pull-down misjudged by
+  15% the Tapper is x0.75, x0.97, x1.08, x1.04 and the Laser x1.10 to x1.02; with 45%, x0.95, x1.28,
+  x1.49, x1.26 and x1.39 to x1.14. The S curve and Wild figures hardly move.
+- The S curve costs little because a quarter to half a degree is inside a torso to 20 m; a player who
+  follows the sweep loses nothing.
+- Wild costs little in these bursts: a side kick is about 0.1 degree of view for each of its config
+  numbers and stops at 2.2 degrees right and 2.4 left, so the vertical climb decides more. It costs
+  much more in a long spray (above).
+- A semi-automatic Kicker has no single figure: fired at its full rate against a Normal kick at the
+  same rate, the SVD is x0.87, x0.81, x0.81, x0.88, the SOK-94 x1.06 to x1.00 and the SKS x1.43 to
+  x1.13.
+- Not in it: spread, the hip shake, the weapon's own animation and a moving target. Live shots and
+  hits per weapon replace these figures once there are enough.
+
+What they do on level 1 guns at 20 m against a median vest, each weapon's own multiplier at 20 m (the
+fire rate and bullet speed of section 2 left out):
 
 | Weapon | Character | Hits | Accuracy | Rounds | Kill time | Magazine left |
 |---|---|---:|---:|---:|---:|---:|
 | AKM | Normal | 3 | 25% | 12 | 1.1 s | 18 of 30 |
-| AKS-74U | Tapper | 3 | 30% | 10 | 0.8 s | 20 of 30 |
-| SKS | Kicker | 2 | 28% | 8 | 1.3 s | 2 of 10 |
-| Kedr | Laser | 4 | 33% | 13 | 1.0 s | 17 of 30 |
-| PPSh-41 | Wild | 4 | 18% | 23 | 1.3 s | 48 of 71 |
+| AKS-74U | Tapper | 3 | 28% | 11 | 0.9 s | 19 of 30 |
+| SKS | Kicker | 2 | 35% | 6 | 1.0 s | 4 of 10 |
+| Kedr | Laser | 4 | 29% | 14 | 1.1 s | 16 of 30 |
+| PPSh-41 | Wild | 4 | 24% | 17 | 1.0 s | 54 of 71 |
 
 So a weapon's damage, fire rate and magazine are set together with its character: a Laser pays in
 damage or pierce, a Tapper in a steep climb for anyone who holds the trigger, a Wild gun in
-everything past 10 m, and a Kicker in its fire rate. Spread, kick size and weight move the same
+everything past 10 m held, and a Kicker in its fire rate. Spread, kick size and weight move the same
 accuracy figure by smaller amounts.
 
 ## 9. Weapons
@@ -537,7 +589,7 @@ can carry cannot be min-maxed, which is why sound gets a second slot.
 ## 12. Rolls and boosters
 
 Every slot's rollable kinds and strengths are in the model's report ("What each slot can roll"),
-read from each item's mask. Two changes:
+read from each item's mask. The changes:
 
 - **Backpacks roll +1 ammo bag** (rule 13): character 16 of every backpack's mask, as body armour
   has it. Oxygen tanks too.
@@ -551,16 +603,6 @@ read from each item's mask. Two changes:
   and both stay as they are. What was broken is who could reach 100%: level 1's Chemical protection
   at 0.50 a piece got there. Section 5's base values set the threshold by level instead: never at
   level 1, only all in at level 2, with the skill or the rolls at level 3.
-- **Trousers roll quiet steps** (rule 20), as boots do: 10/12/15%.
-- **Respawn backpacks are the exception.** A pack that shortens the respawn time (the field radio,
-  the anti-radar) is a normal backpack of its level for pockets, with no ammo bag built in and no
-  ammo bag roll: it is for dying more often, not for shooting more (the owner, 2026-12-17).
-- **Isolation rolls and the Resistance skill are both too strong today** (the owner, 2026-12-17): a
-  roll adds 0.15, 0.20 or 0.25 to a piece and the skill 0.25 more, half the scale between them. The
-  rolls become 0.05, 0.08 and 0.10 (the mask's too) and Resistance 0.03 a rank, 0.15 at five ranks.
-  With section 5's values immunity then exists only at level 3, for an isolation set with both; a
-  level 1 kit that goes all in still takes 60% of an anomaly's damage. The rolls are table values;
-  the skill's step is in the exe and the server and is a change of its own.
 
 | Booster | Effect | Playstyle it feeds |
 |---|---|---|

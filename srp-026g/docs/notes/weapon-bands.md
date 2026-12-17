@@ -212,3 +212,51 @@ The audit groups the sidearm by its own level. No ammo, prices, shop
 rules, faction access, matchmaking levels or starter items changed. All
 level 11–15 item stats stayed in place. A lower-level item keeps its new
 stats in a higher-level kit.
+
+## Recoil characters
+
+The recoil part of [three levels](three-level-play.md#8-recoil-characters), in
+[`weapon-stats.tsv`](../../scripts/content-edit/weapon-stats.tsv): 21 weapons and
+their copies (premium, silenced) take a character. Only recoil columns move;
+vertical kick, shake and recovery stay unless listed. The curve tests in the
+[audit](../../scripts/weapon-balance/audit.test.js) check each character.
+
+| Level | Weapon | Character | Columns, before → after |
+|---:|---|---|---|
+| 5 | AKS-74U | Tapper | `first_shot` 0.1, `first_shot_after` 0.25, `top_growth` 0.25 to 2 (none before) |
+| 7 | AK-74N | Tapper | `first_shot` 0.05, `first_shot_after` 0.25, `top_growth` 0.25 to 2.2 (none before) |
+| 10 | Vepr | Tapper, short | `first_shot` 0.1, `first_shot_after` 0.2, `top_growth` 0.35 to 1.9 (none before) |
+| 11 | RPK-74M | Tapper | `first_shot` 0.05, `first_shot_after` 0.3, `top_growth` 0.18 to 2.4 (none before) |
+| 15 | AK-12 | Tapper | `first_shot` 0.05, `first_shot_after` 0.3, `top_growth` 0.2 to 2 (none before) |
+| 4 | Vityaz | S curve, mild, left first | left 1.5 → 2.3–2.4, right 1.5 → 1.5–1.6, `left_growth` 0.03 to 1.9, `right_growth` 0.15 to 2.4, `side_limit` 0 |
+| 12 | MP7 | S curve, left first | left 1.65 → 3.6–3.7, right 1.8 → 2–2.1, `left_growth` 0.06 to 2, `right_growth` 0.35 to 3.2, `side_limit` 0 |
+| 13 | AS Val | S curve, right first | left 1.2–1.4 → 2–2.1, right 1.8 → 3.6–3.7, `left_growth` 0.35 to 3.2, `right_growth` 0.06 to 2, `side_limit` 0 |
+| 2 | PPSh-41 | Wild | left and right 1.65–2 → 0–7 |
+| 6 | AKMSU | Wild | left and right 1.2–1.8 → 0–6.5 |
+| 9 | vz. 58 P | Wild | left 1.4–1.98 and right 1.54–1.8 → 0–5.5 |
+| 13 | 9A-91 | Wild | left 1.8 and right 1.2–1.4 → 0–6 |
+| 14 | SR-3M Vikhr | Wild | left and right 1.4–1.8 → 0–6 |
+| 2 | Kedr | Laser | top 1 → 0.5 |
+| 5 | MP5 | Laser | top 1–1.1 → 0.55–0.6 |
+| 9 | PP-2000 | Laser | top 1–1.2 → 0.5–0.55 |
+| 12 | MSBS Radon | Laser | top 1.98–2.2 → 0.75–0.8 |
+| 14 | P90 | Laser | top 1.2–1.6 → 0.85–1.1 |
+| 14 | A-545 | Laser | top 1.5 → 0.9 |
+| 14 | VHS-2 | Laser | top 1.3–1.6 → 0.8–1 |
+| 14 | FN Minimi | Laser | top 1.445–1.7 → 0.85–1 |
+
+"to 2" is the growth's limit (`*_growth_limit`). A Tapper's run starts at
+`first_shot` of its kick and grows by `top_growth` a shot; a pause of
+`first_shot_after` starts a new run. An S curve's side that kicks first starts
+big and grows slowly, the other starts small and grows fast, so the path
+crosses over and comes back. A Wild gun's side kicks range from nothing to
+large in both directions, with no drift. A Laser kicks 0.37 to 0.70 as far up
+as before, which moves its camera 0.54–0.57 as far as its class's Normal gun.
+
+Unchanged, each for a reason: the Kashtan, FN FNC, M4A1, G3SG/1 and pistols
+keep the characters they already have; the Ash-12, G3SG/1, SOCOM 16 and
+SCAR-H are unique (rule 16); the SKS is the level 1 standard (rule 12); the
+L85A2, VSS and VSK-94 already move under 0.5 of a Normal gun; the bolt and
+lever rifles already come back before their next round. The UMP45 and SR-2M
+Veresk are named Kicker and S curve, but their rows asked for no new recoil and
+their recoil today is an ordinary SMG's.
