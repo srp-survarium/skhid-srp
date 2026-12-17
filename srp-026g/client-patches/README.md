@@ -8908,6 +8908,9 @@ a round finding no closest points (the same stand-in in both exes); and that eac
 call of the built exe reads no stack byte it did not write itself but that word (2,052 triangles).
 On the map sweeps above (Unicorn, the game's modes) the closest points made go 83,878 -> 70,856 with
 the same 9,424 hits, and the game's function runs for 12,478 of the 68,039 triangles.
+Natively as for patch 403, the exe with both patches against the original's calcTimeOfImpact: the
+same 9,424 hits, median of 12 batches 12,812 -> 9,774 TSC ticks a triangle (23.7 % less; patch 403
+alone, 10.6 %).
 
 ## An aim held into a round-by-round reload (patch 272, unreleased)
 
