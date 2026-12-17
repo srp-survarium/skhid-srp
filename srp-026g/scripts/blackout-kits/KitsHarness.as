@@ -201,8 +201,12 @@ package
          words.setData({st_srp_hud_scavengers_faction:"Scavengers",st_srp_hud_faction_wars_attack:"Attack",st_srp_hud_faction_wars_support:"Support"});
          kits[0].name = kits[1].name = "st_srp_hud_scavengers_faction";
          selector.setupProfiles(kits.slice(0,2));
-         if(kits[0].levelLabel != "Attack" || kits[1].levelLabel != "Support")
-            failures.push("Faction Wars kit roles");
+         if(kits[0].label != "«Attack»" || kits[1].label != "«Support»" ||
+            kits[0].levelLabel != "" || kits[1].levelLabel != "")
+            failures.push("Faction Wars tabs should show only the role names");
+         if(selector.factionId != domain.getDefinition("survarium.constants.Faction").SCAVENGERS ||
+            selector.faction != "Scavengers")
+            failures.push("Faction Wars lost the faction for Tab or the countdown");
          call(function():void
          {
             selector.selectProfile(0);

@@ -131,7 +131,8 @@ and can switch kits on respawn. Reserve supplies follow the issued kits.
 
 ## Interface and data
 
-The countdown and kit tabs name the local faction. On Tab each team's
+The countdown names the local faction. The kit tabs show only their
+localized role names, Attack and Support (#4199). On Tab each team's
 column of the Tab list is headed by its faction (the owner, 2026-12-17: "UI
 should make it obvious which faction you are on though when you tab in a
 match"; "icon for your team is your faction + name and icon for enemy team
@@ -145,8 +146,7 @@ set smaller until it fits. Our faction is the one our kits carry as their
 name (`ProfileSelector.factionId`); the enemy's is the match's other one.
 Without both factions (a match recorded before they were sent, a replay
 without our kits) the teams' names stay. The rooms' cards tag the mode white
-(`Modes.tsv`; the owner, 2026-12-17: "ffa uses yellow"). The tabs label the
-two roles Attack and Support. The first three matches have their own
+(`Modes.tsv`; the owner, 2026-12-17: "ffa uses yellow"). The first three matches have their own
 introduction.
 
 Teammates have no markers: the player icons movie shows none over their
