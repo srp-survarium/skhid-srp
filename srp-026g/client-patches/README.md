@@ -261,6 +261,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `particle_actions_026g.asm`, `rust/patches/src/particle_actions.toml`, `check_particle_actions_026g.py` | Patch 406: particle_emitter_instance::tick calls no action update that is the shared `ret 0Ch` (0x31AD50): its two walks of the actions for each live particle (`particle.tick_update` 0x35F1BE, vtable +10h; `particle.tick_ready` 0x3606C5, +14h) make every other call as the game does, and the second walk is not made in a tick whose list holds no light (`particle.tick_scan` 0x35F15B looks once a tick, the answer in the frame's unused dword [esp+0Ch]) ("The particle actions' empty updates" below); the same calls, bytes and registers; rendering only; its check reads the tick's every way with capstone and runs it in both exes (Unicorn; `tools/check particle-actions`) |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
+| `patch_026g.py` (`SWEEP_CACHE_STEPS`), `check_sweep_cache_026g.py` | Patch 409: the character controllers' sweep caches (rings of 257 slots; find 0x85310, 0x86E80, 0x87640, 0x87D50, 0x88830, 0x88F20) step from slot to slot with inc / cmp / jne instead of a div, 36 steps rewritten in place in their six find_ifs ("The controllers' sweep caches without a division" below); the same slots, compares and answer; its check runs the six finds in both exes (Unicorn; `tools/check sweep-cache`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch), `ssao.decode_position` (0x17D92B) leaves out the stage's first pass (the half-resolution position, render target 1) without SSDO, whose program alone reads it; rendering only; its check runs the three pass steps in both exes (Unicorn; `tools/check ao-contact`) |
@@ -10493,3 +10494,56 @@ hand IK): the first-person player's Weapon bone is moved in the eye's axes by it
 none fully aimed; the IK puts the hands on the gun there. Drawing only: no `simulation_changes.tsv` row.
 Checked with Unicorn (`check_attachments_026g.py`, `tools/check attachments`). Not run in a game. The
 reasoning: `../docs/notes/client_patch.md` 3.150, `../docs/notes/attachments-scopes.md`.
+
+## The controllers' sweep caches without a division (patch 409, unreleased)
+
+A character controller keeps nine caches of its sweeps (its constructor 0x7B150 makes them at +210h
+to +26670h): rings of 257 slots, head +0, tail +4, the slots from +8, each a key of four to nine
+floats and the sweep's result. A sweep first looks its key up (find 0x85310 step down, 0x86E80 up,
+0x87640 stand up, 0x87D50 and 0x88830 the jumps, 0x88F20 the moves and the slide). STLport's find_if
+(0x854A0, 0x86FB0, 0x87770, 0x87DA0, 0x888F0, 0x88FF0) walks from the tail, the oldest slot, to the
+head and answers the first slot whose key floats all compare equal by `ucomiss` (+0 equals -0, a NaN
+equals nothing). Insert (0x85360, 0x86760, 0x86ED0, 0x87690) writes at the head and takes the oldest
+slot when the ring is full; nothing else writes a ring but the constructor and the destructor's
+clear (0x80420). Each step to the next slot was `(index + 1) % 257` by `div`, and the next slot's
+address waited on it: a miss of a full ring is 256 divisions in a row. Re-simulated ticks look every
+sweep up again. In the 16-player replay of rev87 the walks had 1.3 % of the logic thread, 0.054 ms a
+frame (#3626).
+
+The patch (`SWEEP_CACHE_STEPS`, no arena code) rewrites the 36 steps in place: `inc edx / cmp
+edx,101h / jne / xor edx,edx`. One step of 0x88FF0 (0x8924D, from EDI) has no room for the branch:
+`lea eax,[edi+1] / cmp eax,101h / sbb edx,edx / and edx,eax`. A ring's indices are 0 to 256 (the
+constructor stores 0, the inserts and the clear store only `% 257` results), and for those the new
+step gives the same index; what the `div` also left (the quotient in EAX, 101h in ESI or ECX) is
+overwritten before any read on every path. The slots, the compares and their order are the
+original's, and so are the answer, the registers, MXCSR and the flags at find's return. The patch
+keeps nothing beside the rings, so nothing has to follow them through a world load or a rollback.
+No `simulation_changes.tsv` row.
+
+`tools/check sweep-cache` (`check_sweep_cache_026g.py`) runs the six finds whole in the original
+and the build: 21,364 rings and keys, each under MXCSR 0x9FC0 and 0x1FC0. They cover every count from
+0 to 256, empty, wrapped and full rings at the tails 0, 1, 2, 127, 254, 255 and 256, hits at the
+tail, at each step of the unrolled loop, at the head and between, keys held by several slots (the
+oldest answers), and +0 against -0, denormals, infinities and NaNs at each position of the key and
+of a slot. In every run the answer, EAX to EBP and ESP, the flags, XMM0..7, MXCSR, the x87 words,
+the stack from 200h below the call and the ring are the original's, and every answer is a model's
+of the scan. A lookup's instructions barely change (a full ring's miss in the step down: 4,759 with
+256 divisions -> 4,505 with none). With the step wrapping at 100h instead, 644 of the step down's
+runs differ.
+
+Native i386 timing (the exe's own bytes at their addresses, the measure queue's Ryzen 9 5900X core,
+median TSC ticks a lookup over 201 alternating trials; a ring of 256 keys whose first compared float
+is common to all, as the vectors' w is; one ring, or 144 in turn as a match of 16 has):
+
+| A lookup in the six finds | Original | Patched |
+| --- | ---: | ---: |
+| full ring, miss | 2,331 to 2,483 | 883 to 1,135 |
+| full ring, hit at the 3rd newest | 2,357 to 2,471 | 887 to 1,155 |
+| 32 slots, miss | 298 to 349 | 113 to 164 |
+| full ring, hit at the 2nd oldest | 14 to 21 | 14 to 19 |
+
+A tighter rewritten scan (an assembly prototype of the step down's) took 870 to 946 ticks on the full
+miss, about the patch's. A hash index beside each ring (a C prototype of its lookup) answers in 22 to
+59 ticks, but needs a table beside each of a match's 144 rings, hooks in the four inserts and the
+clear, and the compare's equality (a denormal as 0 under DAZ) in its hash; not done. The frame-time
+gain is not measured in a game. Not run in a game.

@@ -6509,6 +6509,7 @@ va	name	location	role	basis
 0x003570a0	vostok::physics::bt_static_rigid_body::get_triangle_material	ECX	the static body (this; +10h its shape) [bots branch: bt_static_rigid_body (+10h its bt_collision_shape)]	observed
 0x003570a0	vostok::physics::bt_static_rigid_body::get_triangle_material	entry ESP+4	the triangle index of a mesh hit, or the primitive's of a compound one (ray result +20h) [bots branch: s32 triangle or child shape index]	observed
 0x003570a0	vostok::physics::bt_static_rigid_body::get_triangle_material	entry ESP+8	byte: the index is a compound child's (ray result +24h) [bots branch: bool is_shape_index]	observed
+0x00080420	vostok::ring_buffer<257>::clear [descriptive]	ECX	the ring	observed
 0x00082590	vostok::physics::collision_shape_cook::translate_query	ECX	the cook (+20h byte: with game materials, the game's 1)	observed
 0x00082590	vostok::physics::collision_shape_cook::translate_query	entry ESP+4	the query (+0F8h / +0FCh its name)	observed
 0x00083600	vostok::physics::collision_shape_cook::create_primitives_shape	ESI	binary_config_value const* the primitives (rows of 18h bytes, count at +16h)	observed
@@ -6517,13 +6518,54 @@ va	name	location	role	basis
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	ECX	the callback	observed
 0x00084420	vostok::physics::character_step_down_sweep_test_callback::addSingleResult	entry ESP+4	the LocalConvexResult: +0 the object, +4 the shape info or null, +10h the normal, +20h the point, +30h the fraction	observed
 0x00084810	vostok::physics::character_step_down_sweep_test_callback::get_normal_via_ray_test	EAX	the callback	observed
+0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	ESI	the ring	observed
+0x00085310	vostok::physics::step_down_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
+0x00085360	vostok::physics::step_down_sweep_cache::insert [descriptive]	ESI	the ring	observed
+0x00085360	vostok::physics::step_down_sweep_cache::insert [descriptive]	ECX	the key (20h bytes)	observed
+0x00085360	vostok::physics::step_down_sweep_cache::insert [descriptive]	EAX	the result (30h bytes)	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x000854a0	stlp_std::find_if<vostok::physics::step_down_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
+0x00085920	vostok::physics::slide_sweep_cache::key_equal [descriptive]	EDX	a slot (its key)	observed
+0x00085920	vostok::physics::slide_sweep_cache::key_equal [descriptive]	ECX	the key	observed
 0x000868d0	vostok::physics::character_up_sweep_test_callback::character_up_sweep_test_callback	ECX	&from	observed
 0x000868d0	vostok::physics::character_up_sweep_test_callback::character_up_sweep_test_callback	EDX	&dir	observed
 0x00086bf0	vostok::physics::bullet_character_controller::up_sweep_test	EDI	&from	observed
+0x00086e80	vostok::physics::up_sweep_cache::find	ESI	the ring	observed
+0x00086e80	vostok::physics::up_sweep_cache::find	EAX	the key (20h bytes)	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00086fb0	stlp_std::find_if<vostok::physics::up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x000873c0	vostok::physics::bullet_character_controller::stand_up_sweep_test	EDI	&from	observed
+0x00087640	vostok::physics::stand_up_sweep_cache::find	ESI	the ring	observed
+0x00087640	vostok::physics::stand_up_sweep_cache::find	EAX	the key (10h bytes)	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00087770	stlp_std::find_if<vostok::physics::stand_up_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x00087b60	vostok::physics::character_controller_jump_tester::convex_sweep_test	ESI	the tester (inside the controller): +5058h the cast shape, +5060h the btCollisionWorld it sweeps (0x87C44, 0x87C4F)	observed
+0x00087d50	vostok::physics::jump_sweep_cache::find [descriptive]	ESI	the ring	observed
+0x00087d50	vostok::physics::jump_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00087da0	stlp_std::find_if<vostok::physics::jump_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
+0x00088830	vostok::physics::jump_vertical_sweep_cache::find [descriptive]	ESI	the ring	observed
+0x00088830	vostok::physics::jump_vertical_sweep_cache::find [descriptive]	EAX	the key (20h bytes)	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x000888f0	stlp_std::find_if<vostok::physics::jump_vertical_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x00088cb0	vostok::physics::bullet_character_controller::slide_sweep_test	EAX	the sweeper	observed
 0x00088cb0	vostok::physics::bullet_character_controller::slide_sweep_test	EDI	&to	observed
+0x00088f20	vostok::physics::slide_sweep_cache::find	ESI	the ring	observed
+0x00088f20	vostok::physics::slide_sweep_cache::find	EAX	the key (30h bytes)	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+4	the result iterator out	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+8	first: the ring, then the tail's index	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+10h	last: the ring, then the head's index	observed
+0x00088ff0	stlp_std::find_if<vostok::physics::slide_sweep_cache::iterator,key_equal> [descriptive]	entry ESP+18h	the predicate by value: the key's address	observed
 0x0032d4e0	survarium::bullet::check_collision	EBP at 0x32D5EE	the manager's physics world (+98h): the bullet's ray is its vtable+48h ray_test with filter group 10h and mask 48h (pushed at 0x32D5F3, 0x32D5F1), the bullet (EDI) and 1: collision objects of cgroup & 8 whose cmask has 10h, and hit models (40h)	observed
 0x00057560	vostok::sound::sound_scene::get_listenet_position	EAX	the sound scene: its listener position, an atomic half3 at +120h, read by a locked cmpxchg8b that leaves it as it is	observed
 0x00057560	vostok::sound::sound_scene::get_listenet_position	ESI	the out float3: the position as three floats	observed
