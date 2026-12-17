@@ -101,15 +101,22 @@ The table shows the level of the weapon and its selected ammo. Other gear can ra
 | CZ 75, MP-443 Grach | — | Parabellum or 7N21 | 7N31 |
 | PP-2000 | — | 7N21 | 7N31 |
 | AK-74N | — | 7N6M or 7N10 | 7N22 |
+| AKM, AKMSU, SKS, SOK-94 | 7.62x39 | 7N23 | — |
 | FN FNC | — | Standard | FNC III |
+| H&K UMP45 | — | .45 ACP | .45 ACP +P |
+| RPD | — | 7.62x39 RPD belt | 7N23 belt |
 
-FNC III is exclusive to FN FNC. The Scavengers and Black Market sell it alongside the
-standard choice. The level 2 bot flanker takes 7N21 with its PP-2000. All existing
-ammo choices remain compatible, including saved kits with 7N31 that now enter level 3.
+FNC III is exclusive to FN FNC, .45 ACP +P (2269) to the UMP45 and the 7N23 belt (2276) to the RPD
+and its bipod form. The two new ones copy their standard round with armour piercing x1.2 (the belt also
+flies at 725 m/s, as 7N23 does); each is sold where its standard round is, at the same rank. With it
+the weapon needs no more hits against level 3's median vest than level 3's own weapons of its class
+([three levels](three-level-play.md), section 10). The level 2 bot flanker takes 7N21 with its
+PP-2000. All existing ammo choices remain compatible, including saved kits with 7N31 that now enter
+level 3.
 
-The SKS starts at level 1 and its upgrade puts the kit at level 2. At level 3, the VSSK
-keeps its timing tradeoff. The Groza has three choices at that level. PAB-9 favours
-close-range damage, SP-5 retains more damage at distance and SP-6 favours armour penetration.
+At level 3, the VSSK keeps its timing tradeoff. The Groza has three choices at that level. PAB-9
+favours close-range damage, SP-5 retains more damage at distance (since the three levels it flies at
+600 m/s, as it does for the VSS and VSK-94) and SP-6 favours armour penetration.
 
 The content sources include `weapon-stats.tsv`, `ammo.tsv` and `ammo-levels-1.json`. Release builds regenerate the
 site's calculator data and wiki catalogue from the packaged game data.

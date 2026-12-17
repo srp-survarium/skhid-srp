@@ -82,6 +82,93 @@ The 15 copies add no extra options to the roster. A dash means no copies.
 | 10 | Assault rifle | Vepr | 50 → 51 | 1 |
 | 10 | Sniper rifle | Winchester Model 1894 | 94 → 96 | — |
 
+## Three levels (2026-12-17)
+
+The weapon numbers of [three levels](three-level-play.md) (sections 7, 9 and 10): each class owns its
+range at real accuracy, each weapon its role, every weapon is playable at its own range. The figures
+are the [kit model](../../scripts/kit-model/model.js)'s kill times (aim, then the rounds a kill takes
+at the assumed hit share, moved by fire rate, bullet speed and recoil character; no reloads) against
+the level's median vest of the equipment pass: 0.30, 0.56 and 0.80. The tables above record the
+earlier pass; where a value below differs, this one is current. Copies of a weapon (premium, the
+NeoStead pair) take its numbers. Recoil columns are the recoil pass's (section 8), not this one's.
+
+### Level 1
+
+| Weapon | Before → after | Why |
+|---|---|---|
+| Kashtan, Kedr, Kiparis, Uzi, Vityaz, MP5 | Pierce 0.20 → 0.25 | Light armour (0.20 to 0.28) in three hits |
+| Kedr | 700 → 600 rounds a minute | A Laser hits a quarter more often: it pays in fire rate, so it keeps three hits and its PBM ladder |
+| MP5 | 800 → 650 rounds a minute | The same: it was the level's best SMG at every range |
+| Kiparis | 800 → 850 rounds a minute | Its role, the highest fire rate of the plain SMGs (it tied the MP5) |
+| Kashtan | Damage 0.37 → 0.38 | Three hits at 20 m, so its 20 rounds still make a kill (0.95 kills a magazine before) |
+| Uzi | Damage 0.42 → 0.45, 600 → 650 rounds a minute, aim 0.225 → 0.2 s | The hardest hit (it tied the Vityaz): three hits on 0.45-0.50 vests at 10 m; within 25% of the best SMG at 10 m |
+| AKS-74U | Damage 0.53 → 0.48; full damage 15 → 20 m, then down to 44% (was 70%) by 40 m | A close rifle: best rifle at 20 m, behind the AKM and SKS past 40 m (its 7N6M and Tapper kept three hits to 70 m); 7N10 still takes it to level 2 in three hits |
+| TOZ-66 | Buckshot down to 30% by 20 m (was 70% by 30 m) | The sawn-off's wide cone: one shot to 10 m, weak past it; the other doubles no longer lose to it everywhere |
+| TOZ-34 | Aim 0.225 → 0.2 s, spread 1.0 → 0.8 | The tight cone and the slug gun: tightest of the level, quicker than the Lancaster |
+| Lancaster | Reload 2.0 → 1.8 s, aim 0.27 → 0.225 s | The fastest reload of the doubles (it tied the TOZ-66), within 25% at 10 m |
+| TOZ-34, Lancaster, MP-153, Remington 870, NeoStead | Buckshot down to 40% by 25 m (was 70% by 30 m) | The new vests would make buckshot one shot at 20 m |
+| NeoStead 2000 | Pump 0.6 → 0.45 s | Its 12 shells in a close fight; the fastest pump |
+| TOZ-122, Remington 700 | Damage 1.26 → 1.15, pierce 0.45 → 0.30 | One hit under 0.43, two on Reinforced, Corsair's front and Army |
+| Mosin (starter) | Pierce 0.40 → 0.35 | It would one-shot Reinforced (0.45), which the bought bolt rifles do not |
+
+AKM and SKS keep their numbers (rule 12); AKMSU, SOK-94, PPSh-41 and the Drum need nothing.
+
+### Level 2
+
+| Weapon | Before → after | Why |
+|---|---|---|
+| SR-2M Veresk | 900 → 1000 rounds a minute | Its role, the fastest fire; with the PP-2000 it gives the class its 10% at 10 m |
+| PP-2000 | Damage 0.47 → 0.41, aim 0.18 → 0.11 s | A Laser pays in damage (four hits, not three), and its compact build aims fastest |
+| UMP45 | Aim 0.225 → 0.17 s | The Veresk beat it on every measure; its own thing is the three-hit gun that comes up first |
+| FN FNC | Spread 0.18 → 0.15 | Its tight first shot, tightest of the level (the L85A2 tied it) |
+| Vepr | 3.1 → 3.0 kg | Its role, the lightest (the vz. 58 tied it) |
+| Benelli M4, SPAS-12 | Buckshot down to 40% by 25 m | As level 1 |
+| RPD | Wall penetration +10% built in (2114, `wall_pierce_bonus`) | Through cover: the roll it can no longer roll, on every RPD |
+
+### Level 3
+
+| Weapon | Before → after | Why |
+|---|---|---|
+| KRISS Vector | 1000 → 1100 rounds a minute | Close-range king: the P90 (a Laser) was faster at 10 m |
+| VHS-2 | Damage 0.50 → 0.46 | A Laser pays in damage (five hits); it beat the FAMAS on every measure |
+| FAMAS | 900 → 1000 rounds a minute | Its role, fast fire: 0.93 s at 10 m, so the VHS-2 no longer beats it on every measure |
+| MSBS Radon | Full damage 35 → 40 m | Longest reach: four hits at 40 m, the level's best rifle there |
+| 9A-91 | Damage 0.50 → 0.55 | A close rifle with 20 rounds and a Wild kick: three hits to 20 m, 1.18 kills a magazine |
+| SR-3M Vikhr | Aim 0.225 → 0.2 s | Moves like an SMG; within 25% at 10 m (the Groza keeps the quicker 0.18 s) |
+| Groza | Reload 3.17 → 3.0 s | Its small magazine's cover (the one change to a unique) |
+| AS Val | Full damage 20 → 50 m, 70% by 80 m (PAB-9 times 0.8: 40 m and 64 m) | Its slow bullet: four hits at 40 m. A 10% falloff alone left five |
+| VSS, VSK-94 | SP-5 280 → 600 m/s | Their slow bullet: at 40 m 4.2 → 3.1 s. A 10% falloff changes nothing there (four hits either way). The Groza's SP-5 gains the same reach |
+| VSS | 3.1 → 2.6 kg | The VSK-94 beat it on every measure |
+| Vepr-12 | Buckshot down to 60% (was 70%) | Buckshot stays close: three hits past 30 m, where the Saiga-12K keeps two (its reach) |
+| SVD | 4.5 → 4.3 kg | The SVU beat it on every measure |
+
+The uniques (Ash-12, G3SG/1, SOCOM 16, SCAR-H, PKP, Groza, VSSK, KS-23M, Jackhammer) and the M4A1's
+hip spread are unchanged.
+
+### Classes and levels
+
+| Level | 10 m SMG / rifle | SMG ahead by | 40 m SMG / rifle | Rifle ahead by |
+|---:|---|---:|---|---:|
+| 1 | 0.87 / 1.06 s | 18% | 3.06 / 2.27 s | 26% |
+| 2 | 0.90 / 1.01 s | 10% | 3.46 / 2.38 s | 31% |
+| 3 | 0.91 / 1.07 s | 14% | 3.34 / 2.61 s | 22% |
+
+The audit checks 10% both ways at every level. Every weapon needs at most two more hits than the next
+level's class median on that level's median vest (rule 10); two more for the TOZ-66 (four against two)
+and the Benelli and SPAS-12 (four against two on 0.80), one more for the 9x18 SMGs, the Drum, the
+Veresk and the PP-2000. Ammo ladders (section 10): the AKM, AKMSU, SKS and SOK-94 reach level 2
+with 7N23; the UMP45 reaches level 3 with .45 ACP +P (2269, pierce x1.2) and the RPD with a 7N23 belt (2276,
+pierce x1.2, 725 m/s), each its weapon's alone, as FNC III is the FNC's. Every upgrade needs no more
+hits than the next level's class median, save the TOZ-122's and Remington 700's 7.62x51 AP (two hits
+on 0.56 against the median 1.5 of the SV-98 and Winchester).
+
+What the kill times cannot see, and is the whole point of: the AK-74N's quicker draw (0.6 s), Tapper
+kick and 7N22 (the Vepr matches it otherwise); the FN FNC's spread and kick; the Remington 700's
+precision (spread 0.05 against the TOZ-122's 0.10); the NeoStead's 12 shells; the TOZ-34's cone and
+slugs; the Uzi's three hits on Heavy; the uniques' head hits and wall pierce.
+Two 20-round rifles still make under one kill a magazine at 20 m with their slow default round: the
+AS Val (0.91, 0.95 with SP-6) and the Groza (0.95; 1.18 with SP-5, 1.00 with SP-6).
+
 ## Playstyle checks
 
 The [audit](../../scripts/weapon-balance/audit.test.js) covers the 79 distinct
@@ -92,26 +179,11 @@ comparison and drop out of the pacing figures.
 
 ### How fast a fight starts
 
-This measures the aim animation plus each item's average time from first
-to last front torso hit across the standard vests in the band. Each cell
-shows the median item in the class. The [overall pacing table](equipment-buffs.md#fight-length)
-measures time between hits alone.
-
-| Levels | Class | 10 m | 20 m | 40 m |
-|---|---|---:|---:|---:|
-| 1–6 | SMG | **428 ms** | 448 ms | 565 ms |
-| 1–6 | Assault rifle | 441 ms | **441 ms** | **486 ms** |
-| 7–10 | SMG | 423 ms | 438 ms | 533 ms |
-| 7–10 | Assault rifle | 466 ms | 466 ms | 547 ms |
-| 11–15 | SMG | 384 ms | 416 ms | 508 ms |
-| 11–15 | Assault rifle | 505 ms | 520 ms | 578 ms |
-
-After damage and armour changes alone, the low-band SMG figure at 10 m
-was 474 ms. Faster aim brings it below rifles at 10 m. Rifles regain the
-lead at 20 m. In the middle band the SMG advantage narrows from 43 ms to
-14 ms. Top-band SMGs remain quicker on this measure even at 40 m. All
-these estimates assume perfect hits, so they omit the cost of spread,
-camera motion, missed pellets and player reaction time.
+Since the three levels the audit measures a class's range at real accuracy, with the kit model's
+kill time: the median SMG must beat the median rifle by 10% at 10 m and the rifle the SMG by 10% at
+40 m, at every level ("Classes and levels" above). The perfect-hit start this section measured
+before (aim plus first to last hit) put level 1 and 2 SMGs barely ahead at 10 m and level 3 SMGs
+ahead even at 40 m; it did not see the hit share that recoil, fire rate and bullet speed move.
 
 ### What the averages miss
 
@@ -124,13 +196,9 @@ unmodified gear. All 36 changed primaries have at least one tradeoff
 against every peer in the sample. This leaves room for small differences
 that players may hardly feel.
 
-Three unchanged items still trigger the comparison on averages.
-
-| Item | Peer | Difference outside the averages |
-|---|---|---|
-| PM | Fort 17 | The PM's vertical recoil grows more slowly and has a lower growth cap. The test only scores the initial kick. |
-| MSBS Radon | H&K 416A5 | At 40 m the Radon wins against 4 of the 17 individual standard vests. |
-| Saiga-12K | Vepr-12 | At 40 m the Saiga wins against 2 of those 17 vests. Shotgun results assume every pellet connects. |
+With the three levels' armour, weapons and recoil no item triggers it. The three it flagged before
+(the PM against the Fort 17, the MSBS Radon against the 416A5, the Saiga-12K against the Vepr-12) each
+have a measure of their own now.
 
 The level 15 **Ash-12** still has a 315 ms aim time and a 5% movement
 penalty. Its helmet result is a single hit against all 18 standard top-band
