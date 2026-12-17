@@ -22,6 +22,10 @@ pub trait Dictionary {
     /// it does not have (`items_dictionary::item_by_id` 0x1F0090 finds
     /// nothing, and the client crashes later).
     fn item(&self, dict_id: u16) -> Option<bool>;
+    /// Refuse the first row the item cannot take. A state of true selects
+    /// the defect table. A weapon part must belong to this gun and be the
+    /// only one in its slot. The native cook dereferences missing rows.
+    fn modifications(&self, dict_id: u16, rows: &[(u32, bool)]) -> Result<(), (u32, bool)>;
     /// Whether the client has the map (a maps_dict id, up to `u16::MAX`).
     fn map(&self, map_id: u16) -> bool;
 }
@@ -291,7 +295,18 @@ const NAME_BUFFER: usize = 64;
 const CLAN_BUFFER: usize = 15;
 /// An item's modifications and upgrades held inline (more is a fatal
 /// assert).
-const MAX_MODIFICATIONS: u8 = 8;
+pub const MAX_MODIFICATIONS: usize = 8;
+
+/// Native descriptors have two tables. The writer emits 0/1 and the
+/// game's other true byte, 0xFF, also selects a defect.
+pub fn modification_state(byte: u8) -> Option<bool> {
+    match byte {
+        0 => Some(false),
+        1 | 0xFF => Some(true),
+        _ => None,
+    }
+}
+
 const MAX_UPGRADES: u8 = 3;
 /// An upgrade: u32 id, u32, u64, u8.
 const UPGRADE: usize = 17;
@@ -386,22 +401,20 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
             reader.skip(if stack { 4 } else { 12 }).map_err(short)?;
             let at = reader.at();
             let modifications = reader.u8().map_err(short)?;
-            if modifications > MAX_MODIFICATIONS {
-                return Err(refuse(
-                    at,
-                    Reason::OptionsModifications {
-                        place,
-                        count: modifications,
-                    },
-                ));
-            }
-            for _ in 0..modifications {
-                let _id = reader.u32().map_err(short)?;
+            let mut rows = [(0, false); MAX_MODIFICATIONS];
+            let changes = rows.get_mut(..usize::from(modifications)).ok_or_else(|| {
+                refuse(at, Reason::OptionsModifications { place, count: modifications })
+            })?;
+            for row in &mut *changes {
+                let id = reader.u32().map_err(short)?;
                 let at = reader.at();
                 let byte = reader.u8().map_err(short)?;
-                if !matches!(byte, 0 | 1 | 0xFF) {
-                    return Err(refuse(at, Reason::OptionsBool { place, byte }));
-                }
+                let state = modification_state(byte)
+                    .ok_or_else(|| refuse(at, Reason::OptionsBool { place, byte }))?;
+                *row = (id, state);
+            }
+            if let Err((id, state)) = dictionary.modifications(dict_id, changes) {
+                return Err(refuse(at, Reason::OptionsModification { place, dict_id, id, state }));
             }
             let at = reader.at();
             let upgrades = reader.u8().map_err(short)?;

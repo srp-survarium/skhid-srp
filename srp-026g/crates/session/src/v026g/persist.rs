@@ -589,8 +589,8 @@ impl SqliteGameRepository {
         history::retired_to_plain(&mut self.connection, history::RETIRED_MADE_PLAIN, retired)
     }
 
-    /// Every row of the history that names a form of a part set made its base's, once in the
-    /// database's life (`history::FORMS_MADE_BASE`): a gun's numbers whatever parts it wore.
+    /// Merge weapon forms into their base, once per migration version
+    /// (`history::FORMS_MADE_BASE`). v101 could write forms after the first pass.
     pub fn history_forms_to_base_once(
         &mut self,
         forms: &[history::CopyToPlain],

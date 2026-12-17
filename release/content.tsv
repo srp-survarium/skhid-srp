@@ -304,9 +304,8 @@ edit	boosters.tsv	-	the boosters: a row each, its weight and its built-in bonuse
 edit	new-account.tsv	-	what a new account is given at its first sign-in (gameplay/srp/new_account.options): level and skills, money, premium, rounds of every ammo, reputation, what it owns and what its three kits wear; srp reads it from its game data
 edit	sets.tsv	-	the armour sets (gameplay/srp/sets.options, docs/notes/set-bonuses.md), their pieces and optional whole-set bonuses. The server applies the modifications to the kit (srp modifiers packed in modifier 37 for exe patch 229). The lobby, site and wiki read the same table.
 edit	second-sights-1.json	-	The second sight's item srp_second_sight (2676, never sold): its modification puts an optic in kit slot 6 and its side on a weapon's config (data/srp_second_sight, data/srp_second_side) for patch 161 (docs/notes/second-sights.md) (before items.tsv: its row of the item needs the entry)
-edit	rpd-bipod-item-1.json	-	the RPD's bipod form, rpd_bipod (2300; docs/notes/visor-switch.md, "The RPD's bipod"): its dictionary row, made like the RPD's, and an items_compatibility row of it with each item the RPD has one with (scripts/weapon-modules/bipod.py --edit); before items.tsv, which gives it its form (srp_form rpd)
-edit	weapons-stk2-items-1.json	-	AK-74 and its sixteen module configurations (2296–2299 and 2301–2312)
-edit	weapon-parts-items-1.json	-	the parts guns wear (docs/notes/weapon-parts.md; scripts/weapon-parts/parts.py): each 0.69d0 part's item, made like the AK-74's paired magazine, and each set's forms' dictionary rows; before items.tsv, which gives them their rows
+edit	weapons-stk2-items-1.json	-	AK-74 (2296), its ammo and compatible attachments
+edit	weapon-parts-items-1.json	-	The 39 shop attachments from 0.69d0, with their own models, icons and prices (scripts/weapon-parts/parts.py).
 edit	items.tsv	-	the items: a row per dictionary entry, its name, price (silver: a premium item's is its gold price times 100), premium flag and the item it is another form of (srp_form), which srp reads
 edit	shop.tsv	-	the shop's sellers and ranks beyond the item data's rule, and what no shop sells (gameplay/srp/shop.options): srp reads them from its game data
 edit	localization-1.json	-	compile every language from client-patches/localization/*.tsv; require complete keys, placeholders, markup and UI references
@@ -476,9 +475,8 @@ edit	v011w-skhid-fixes-1.json	-	What the live Vostok Radar Station (v0.11-skhid)
 edit	v011e-puddles-1.json	-	The v0.11 ports' wet puddle decals (puddle, puddle_rust_01) as 0.11e draws them: the ground under them nearly mirror-smooth (constant_smoothness 1, constant_specular_mask 2s - 1 of 0.11e's smoothness_interpolation s) and their own flat normal, where the conversion made it the roughest (black spots in every weather, the owner 2026-12-14); every v0.11 project, v0.11-skhid included
 edit	v011w-cones-1.json	-	Vostok Radar Station (v0.11)'s lamp cones as 0.11e draws them (the owner, 2026-12-14: "lamps used to have a different cone on 0.11"): a narrow dusty shaft under each lamp where 0.26g's cone program spread a wide bright wedge over the wall below: the versions' own cone, ported/v011w/editor/cone, with a copy of the live port's cone material marked srp_cone_v011w (0.11e's program, exe patch 350, pack v011e-radar-fog) and cull_mode none (0.11e's effect draws both sides of the cone; the shaft is its far side); after breakable-lamps-v011w-1, which finds the cones by the old name; the live v0.11-skhid day keeps its cones
 edit	weapon-surface-boxes-1.json	-	The guns' surfaces bounded where they are drawn: every 0.69 remodel surface's box is its vertices' box, where the exporters stored it turned half a turn (behind the grip); the classic lobby's ceiling light then leaves no gun out of the character's shadow (the owner, 2026-12-14)
-edit	weapons-stk2-config-1.json	-	AK-74 configurations, with four reloads on the paired builds
-edit	rpd-bipod-config-1.json	-	the RPD's bipod form's config: the RPD's as every row above leaves it, at gameplay/items/weapons/forms/wpn_rpd_bipod.options (outside the weapon tables' configs: its numbers are the RPD's, srp refuses a form that shoots otherwise), drawn with the form's bodies and record (pack weapon-modules), never dropped; its weapon view the RPD's
-edit	weapon-parts-config-1.json	-	the parts guns wear (docs/notes/weapon-parts.md; scripts/weapon-parts/parts.py): each set's forms' configs, the base gun's as every row above leaves it with data/srp_parts, a magazine of another size its size and reload (its clips retimed), their items_compatibility pairs and the set (srp_module_sets); after weapons-stk2-config-1.json, which makes srp_module_sets
+edit	weapons-stk2-config-1.json	-	AK-74 config, AK-74 and RPD part slots, prebuilt bodies, paired reloads and v101 conversion ids
+edit	weapon-parts-config-1.json	-	Each gun's slots and compatible parts, their hidden modifications and the retired v101 ids for conversion (docs/notes/weapon-parts.md). Only the PPSh drum needs retimed clips.
 edit	scope-reticles-1.json	-	the ten collimator scope items' reticle lists, data/srp_reticle {patterns, sizes, colours}: ten patterns and eight colours with each optic's existing choices first, four sizes (1, 0.8, 0.6, 0.4), each pattern a model weapons/reticles_069/<name> of pack weapon-modules@12 (scripts/scope-reticles/edit.py over reticles.tsv; docs/notes/reticle-choice.md)
 edit	v011w-chemical-spawns-1.json	-	Chemical Plant v0.11 adds four starts per team in the two side buildings for Protective Device, Blackout, Team Deathmatch, Freeze Tag and Artifact Hunt before copying day to evening and rain.
 edit	v011w-chemical-weathers-1.json	-	Chemical Plant v0.11 evening and rain in all eight day modes (282–285, 707–718). Vostok v0.11 supplies the atmosphere and renderer, Chemical Plant v0.21 the probes and weather sounds (docs/notes/chemical-v011.md).
@@ -531,3 +529,109 @@ drop	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight_diffuse
 drop	projects/level_09/	-	the old London (level_09) projects, retired 2026-12-12 (the owner: "the old London level_09"): no config plays them since london-v032-1 (its configs play v032a_level_09; their old map_name strings are bytes no record reaches), no file names level_09/vegetation. Its textures, models and material instances stay: London v0.32 and v0.42 and the props draw them
 drop	animations/single/weapons/ppsh/item/stand/3rd_view/shoot.b-spline	-	the 0.26g PPSh's item fire clip, as gun-kick-1.json left it (patch 86): no config names it since the one PPSh plays 0.69d0's clips (ppsh-069-1.json, ppsh_drum/shoot)
 drop	gameplay/items/weapons/wpn_ppsh_drum.options	-	the PPSh-41 "Drum"'s config, as the edit lists left it (patch 99): its item is retired since 2026-12-17 (survarium::v026g::retired_items, an owned one the PPSh wearing the drum part), pack weapons-069@20 no longer makes it and no row names it; players keep it until the next base leaves it out
+drop	gameplay/items/weapons/forms/	-	v101 weapon forms retired. Fitting a part keeps the weapon id and its config (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3536/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3537/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3538/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3539/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3540/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3541/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3542/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3543/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3544/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3545/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3546/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3547/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3548/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3549/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3550/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3551/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3552/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74m_parts_3553/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3746/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3747/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3748/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3749/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3750/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3751/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3752/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3753/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3754/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3755/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3756/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3757/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3758/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3759/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3760/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3761/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3762/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74n_parts_3763/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3577/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3578/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3579/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3580/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3581/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3582/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3583/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3584/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3585/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3586/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3587/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ak_74u_parts_3588/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3607/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3608/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3609/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3610/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3611/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3612/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3613/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3614/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3615/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3616/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3617/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3618/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3619/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3620/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3621/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3622/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3623/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_akmn_parts_3624/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_famas_parts_3846/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_famas_parts_3847/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_ppsh_parts_3853/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3687/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3688/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3689/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3690/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3691/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3692/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3693/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3694/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3695/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3696/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3697/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3698/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3699/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3700/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3701/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3702/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3703/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3704/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3705/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3706/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3707/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3708/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3709/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_rpk_parts_3710/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3664/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3665/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3666/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3667/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3668/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3669/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3670/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3671/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3672/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3673/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3674/	-	Private reload clips of a retired v101 weapon form (#4190).
+drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3675/	-	Private reload clips of a retired v101 weapon form (#4190).

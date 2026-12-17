@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""bipod.py: the RPD's bipod form laid over the packs (docs/notes/visor-switch.md, "The RPD's bipod").
+"""bipod.py: the RPD's bipod body laid over the packs (docs/notes/visor-switch.md, "The RPD's bipod").
 
 usage: python3 -I bipod.py --donor <0.23h resources.db> --stock <0.26g resources.db> --game-data <srp-game-data>
                            --unwrap <weapon-decal-uv's unwrap> --packs <packs folder> --modules <n> <m> --decal-uv <n> <m>
-       python3 -I bipod.py --edit <players' gameplay/db_static_dictionaries>
        (numpy)
 
 0.23h is the first build with an RPD; its mesh has a bipod, unfolded, on the rig's two leg bones
@@ -18,16 +17,14 @@ than GAP from 0.26g's mesh. The live clips still move the leg bones at 0.23h's h
                        (weapons/rpd: 0.26g's texture keeps the bipod's paint at 0.23h's coordinates, and
                        its camouflage mask paints it), the leg bones bound at 0.23h's hinge (no vertex
                        of the gun is on them), the box grown by it; a record of the modules table for
-                       the form: the RPD's (its slots, pose, parts and fits) with the form's bare body.
+                       the RPD's slots, pose, parts and fits with the new bare body.
   weapon-decal-uv@<m>  the decal coordinates of the two new bodies: the RPD's for its surface, unwrap's
                        for the bipod's.
 
---edit writes ../content-edit/rpd-bipod-item-1.json: the form's dictionary row and an
-items_compatibility row of the form with every item the RPD has one with (its ammunition, scopes,
-muzzle devices, grips, its own camouflage). Prints each pack.json's sha256 for release/content.tsv.
+The RPD stays one weapon. weapons-stk2-config-1.json selects this body when the bipod is fitted.
+Prints each pack.json's sha256 for release/content.tsv.
 """
 import argparse
-import csv
 import hashlib
 import json
 from pathlib import Path
@@ -52,18 +49,14 @@ SURFACE = 'rpd_s'
 BIPOD = 'bipod_s'
 STRIDE = 36                      # the bodies' one-weight vertex
 TABLE = 'gameplay/weapon_modules.srpm'
-DICTIONARY = 'gameplay/db_static_dictionaries'
-ITEMS = HERE.parent / 'content-edit' / 'items.tsv'
-EDIT = HERE.parent / 'content-edit' / 'rpd-bipod-item-1.json'
+CONFIG = HERE.parent / 'content-edit' / 'weapons-stk2-config-1.json'
 
 
-def form():
-    """(the form's dict id and name, its base's) from items.tsv: the row whose `form` is the RPD."""
-    with ITEMS.open(encoding='utf-8') as source:
-        rows = list(csv.DictReader((line for line in source if not line.startswith('#')), delimiter='\t'))
-    ids = {row['name']: int(row['items']) for row in rows}
-    (row,) = [row for row in rows if row['form'] == 'rpd']
-    return int(row['items']), row['name'], ids['rpd'], 'rpd'
+def bipod_body():
+    """The module table key and its host from the RPD's part set."""
+    spec, = [s for s in json.loads(CONFIG.read_text())['part_sets'] if s['key'] == 'rpd']
+    bipod, = spec['bodies']
+    return bipod['gun'], 'rpd_bipod', spec['base'], 'rpd'
 
 
 def mesh(data):
@@ -187,7 +180,7 @@ def get(game_data, db, paths):
 
 
 def lay(args):
-    dict_id, name, base, base_name = form()
+    dict_id, name, base, base_name = bipod_body()
     model = f'models/{LIVE_MODEL}.skinned_model/'
     wanted = [model + f'render/{SURFACE}/converted_model', model + 'render/bind_pose', model + 'settings',
               model + f'render/{SURFACE}/export_properties']
@@ -250,7 +243,7 @@ def lay(args):
     table = painted.alias((files / TABLE).read_bytes(), base, dict_id, gun['bare'])
     record['table_bytes'] = len(table)
     record['files'] += len(added)
-    note = (f"the RPD's bipod form ({name}, {dict_id}; scripts/weapon-modules/bipod.py): the RPD's two bodies "
+    note = (f"the RPD's bipod body ({name}, {dict_id}; scripts/weapon-modules/bipod.py): the RPD's two bodies "
             f"at weapons/remodel_069/{name}/{name}{{,_bare}} with 0.23h's bipod ({len(triangles)} triangles, "
             f"surface {BIPOD}, material {material}, the leg bones bound at 0.23h's hinge) and the form's record "
             f"of the modules table (the RPD's, with that bare body); every other file @{args.modules[0]}'s")
@@ -300,7 +293,7 @@ def build(args):
                     charted[props] = bytes(updated)
                     charts[props] = {'op': 'replace_file', 'path': props,
                                      'base_sha256': hashlib.sha256(added[props]).hexdigest()}
-        uv_pack = painted.advance(decals, uv, charted, {}, f"the decal coordinates of the RPD's bipod form "
+        uv_pack = painted.advance(decals, uv, charted, {}, f"the decal coordinates of the RPD's bipod body "
                                   f"(weapon-modules@{args.modules[1]})")
         for op in uv_pack['operations']:
             if op['path'] in charts:
@@ -313,40 +306,8 @@ def build(args):
             (work / dest).rename(args.packs / dest)
 
 
-def edit(dictionary):
-    """rpd-bipod-item-1.json of the players' dictionary."""
-    dict_id, name, base, _ = form()
-    d = bcw.load(dictionary)
-    entries = sorted(e['dict_id'] for e in d['items_dict'])
-    before = max(i for i in entries if i < dict_id)
-    rows = []
-    for key, row in sorted(d['items_compatibility'].items()):
-        if base not in (row['first_item'], row['second_item']):
-            continue
-        other = row['second_item'] if row['first_item'] == base else row['first_item']
-        value = {'first_item': dict_id if row['first_item'] == base else other,
-                 'second_item': dict_id if row['second_item'] == base else other}
-        rows.append({'files': [DICTIONARY], 'table': 'items_compatibility',
-                     'key': f'compatibility_{other}{dict_id:05d}', 'value': value})
-    assert len({r['key'] for r in rows}) == len(rows) and not {r['key'] for r in rows} & set(d['items_compatibility'])
-    out = {
-        '_about': (f"The RPD's bipod form, {name} ({dict_id}; docs/notes/visor-switch.md, \"The RPD's bipod\"): its "
-                   f"dictionary row, made like the RPD's, its config the RPD's made at the manifest's end "
-                   f"(rpd-bipod-config-1.json); an items_compatibility row of it with each of the {len(rows)} items "
-                   f"the RPD has one with (its ammunition, scopes, muzzle devices, grips, its own camouflage), so "
-                   f"what the RPD wears and loads the form does (made by scripts/weapon-modules/bipod.py --edit)."),
-        'add_entry': [{'files': DICTIONARY, 'list': 'items_dict', 'after': {'dict_id': before}, 'like': {'dict_id': base},
-                       'values': {'dict_id': dict_id, 'name': name,
-                                  'cfg_name': f'gameplay/items/weapons/forms/wpn_{name}.options'}}],
-        'add_value': rows,
-    }
-    EDIT.write_text(json.dumps(out, indent=1, ensure_ascii=False) + '\n')
-    print(f'{EDIT.name}: {len(rows)} compatibility rows')
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--edit', type=Path)
     ap.add_argument('--donor')
     ap.add_argument('--stock')
     ap.add_argument('--game-data')
@@ -355,10 +316,7 @@ def main():
     ap.add_argument('--modules', nargs=2)
     ap.add_argument('--decal-uv', nargs=2)
     args = ap.parse_args()
-    if args.edit:
-        edit(args.edit)
-    else:
-        build(args)
+    build(args)
 
 
 if __name__ == '__main__':

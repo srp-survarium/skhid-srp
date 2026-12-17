@@ -54,6 +54,7 @@ package survarium.controls
    import survarium.item.ItemFactory;
    import survarium.item.ItemNames;
    import survarium.item.WeaponMovement;
+   import survarium.item.WeaponParts;
    import survarium.item.ModificationRolls;
    import survarium.messages.MessageCraftItem;
    import survarium.upgrade.UpgradeWindow;
@@ -626,9 +627,8 @@ package survarium.controls
       // The items Sell duplicates sells (the owner, 2026-11-14; docs/notes/sell-duplicates.md). Copies of
       // an item (one dictionary id) are kept to be combined until one of them has all its modifications
       // (rank ItemRank.MAX, its name gold: "gold means three modifiers"); then the others are spares
-      // ("people who got golden gun no longer care about duplicates"). Never sold: a copy of that rank
-      // (different rolls suit different play), a copy a loadout uses, a worn cosmetic or an item wearing
-      // one; stacks and ammo.
+      // ("people who got golden gun no longer care about duplicates"). Keep copies of that rank,
+      // items in a loadout, equipped attachments and their hosts, stacks and ammo.
       public function duplicates() : Array
       {
          var sold:Array = [];
@@ -647,7 +647,7 @@ package survarium.controls
          }
          for each(item in this._inventoryItems)
          {
-            if(full[item.dictId] && item.rank < ItemRank.MAX && !item.isStack && item.superCategory != SuperCategory.AMMO && !LocalPlayerProfile.inLoadout(item.itemId) && item.slotTarget == 0 && (item.upgrades == null || item.upgrades.length == 0))
+            if(full[item.dictId] && item.rank < ItemRank.MAX && !item.isStack && item.superCategory != SuperCategory.AMMO && !LocalPlayerProfile.inLoadout(item.itemId) && item.slotTarget == 0 && !item.hasUpgrades)
             {
                sold.push(item);
             }
@@ -980,14 +980,7 @@ package survarium.controls
          {
             item.oneHanded = !value.double_handed;
          }
-         if(value.modifiers != undefined)
-         {
-            item.modifiers = (value.modifiers as Array).concat(item.modifiersDefault);
-         }
-         if(value.rarity_level != undefined)
-         {
-            item.rank = value.rarity_level;
-         }
+         WeaponParts.update(item,value);
          if((value.cost))
          {
             item.cost = value.cost;
@@ -1178,14 +1171,7 @@ package survarium.controls
             throw Error("cannotFindItemToUpdate " + itemData + " with id " + ((itemData) ? itemData.id : "null"));
          }
          item.value = itemData.condition_or_stack;
-         if(itemData.modifiers != undefined)
-         {
-            item.modifiers = (itemData.modifiers as Array).concat(item.modifiersDefault);
-         }
-         if(itemData.rarity_level != undefined)
-         {
-            item.rank = itemData.rarity_level;
-         }
+         WeaponParts.update(item,itemData);
          if(itemData.double_handed != undefined)
          {
             item.oneHanded = !itemData.double_handed;
@@ -2553,8 +2539,8 @@ package survarium.controls
       }
       
       // The menu entry of an item with another form (ItemCopies' forms), its pair's own text: on the
-      // base item st_srp_form_<form> (Close visor, Attach bipod), on the form st_srp_form_<form>_back
-      // (Open visor, Remove bipod); null for any other item.
+      // base item st_srp_form_<form> (Close visor), on the form st_srp_form_<form>_back
+      // (Open visor). Null for any other item.
       private static function formLabel(dictId:int) : String
       {
          var form:String = ItemFactory.formName(dictId);
@@ -2565,7 +2551,7 @@ package survarium.controls
          return "st_srp_form_" + form + (ItemFactory.isOtherForm(dictId) ? "_back" : "");
       }
 
-      // The menu's form switch (Close visor, Attach bipod, ...): the owned item the menu was opened
+      // The menu's form switch (Close visor, Open visor): the owned item the menu was opened
       // on, switched to its other form by the server (srp_switch_form: client patch, lobby request
       // 46 0B).
       protected function switchForm(event:Event = null) : void
@@ -4222,8 +4208,7 @@ package survarium.controls
                   }
                }
             }
-            // The other form of an item that has one (the Keeper's visor closed or open, the RPD with
-            // or without its bipod, docs/notes/visor-switch.md); the server answers with the account.
+            // The Keeper's visor closed or open (docs/notes/visor-switch.md).
             if(itemAvailable && owned && formLabel(int(itemData.dictId)) != null)
             {
                options.push({

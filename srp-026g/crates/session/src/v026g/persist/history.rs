@@ -1774,8 +1774,8 @@ pub(super) const RETIRED_MADE_PLAIN: &str = "history_retired_made_plain_2";
 
 /// The `g26_meta` key [`retired_to_plain`] sets once it made every row of a form of a part set
 /// (the AK-74's, the RPD's bipod, the parts 0.69d0 guns wear; the retired PPSh-41 "Drum", the
-/// PPSh wearing the drum) its base's.
-pub(super) const FORMS_MADE_BASE: &str = "history_forms_made_base";
+/// PPSh wearing the drum) its base's. Run again for records written since v101.
+pub(super) const FORMS_MADE_BASE: &str = "history_forms_made_base_2";
 
 /// A copy no longer in the game and the plain item an owned one is made
 /// (`survarium`'s `retired_items`). A plain item is never a copy.
@@ -1786,22 +1786,28 @@ pub struct CopyToPlain {
 }
 
 impl CopyToPlain {
-    /// Every form of a part set of `dictionary` and its base (`Item::form_of`): the history counts
-    /// a form as its gun, as `rewards` records it; and every retired item an owned one of which is a
-    /// form now (the PPSh-41 "Drum", the PPSh wearing the drum) and that form's base.
+    /// Current alternate forms and the removed weapon forms. A server upgrading
+    /// directly from before v101 can still have rows of the separately sold Drum.
     pub fn forms(dictionary: &Dictionary) -> Vec<Self> {
         let forms = dictionary.items.iter().filter_map(|item| Some(Self { copy: item.dict_id, plain: item.form_of? }));
-        let retired = survarium::v026g::retired_items::COPIES.iter().filter_map(|retired| {
-            Some(Self { copy: retired.copy, plain: dictionary.item(retired.plain)?.form_of? })
+        let legacy = dictionary.part_sets.iter().flat_map(|set| {
+            set.legacy.keys().map(move |&copy| Self { copy, plain: set.base() })
         });
-        forms.chain(retired).collect()
+        let retired = survarium::v026g::retired_items::COPIES.iter().filter_map(|retired| {
+            let plain = dictionary.base_of(retired.plain);
+            (plain != retired.plain).then_some(Self { copy: retired.copy, plain })
+        });
+        forms.chain(legacy).chain(retired).collect()
     }
 
     /// Every copy no longer in the game, by its id.
     pub fn all() -> Vec<Self> {
         survarium::v026g::retired_items::COPIES
             .iter()
-            .map(|retired| Self { copy: retired.copy, plain: retired.plain })
+            .map(|retired| Self {
+                copy: retired.copy,
+                plain: survarium::v026g::retired_items::current_in(Dictionary::shared(), retired.copy),
+            })
             .collect()
     }
 }
@@ -4107,6 +4113,35 @@ mod tests {
 
         assert_eq!(made_once.history_retired_to_plain_once(&retired).unwrap(), None);
         assert_eq!(dump(&history), made_plain);
+    }
+
+    #[test]
+    fn weapon_forms_written_after_the_first_migration_merge_with_the_base_once() {
+        let dir = TempDir::new("forms-to-base");
+        let (mut repository, history) = repository(&dir);
+        const PPSH: u16 = 106;
+        let forms = [2295, 3853].map(|copy| CopyToPlain { copy, plain: PPSH });
+        // v101 set the first marker before players acquired further forms.
+        retired_to_plain(&mut repository.connection, "history_forms_made_base", &forms).unwrap();
+        let mut written = record(PUBLIC, 100);
+        written.players[0].weapons.clear();
+        written.players[0].kits.clear();
+        for (place, id, kills) in [(0, PPSH, 2), (1, 2295, 3), (2, 3853, 5)] {
+            written.players[0].weapons.insert(id, WeaponCounts {
+                kills,
+                held_ms: 1000 * kills,
+                ..WeaponCounts::default()
+            });
+            written.players[0].kits.push(kit(place, kills, &[(7, id)]));
+        }
+        repository.record_match(&written).unwrap();
+        let merged = repository.history_forms_to_base_once(&forms).unwrap().unwrap();
+        assert_eq!(merged.len(), 2);
+        let weapons = history.player_weapons(10, WeaponRanking::Held, Order::Descending, 10).unwrap();
+        assert_eq!(weapons.len(), 1);
+        assert_eq!((weapons[0].dict_id, weapons[0].matches, weapons[0].counts.kills), (PPSH, 1, 10));
+        assert_eq!(history.favourites(10, 10).unwrap().weapons, [ItemTotals { dict_id: PPSH, matches: 1 }]);
+        assert_eq!(repository.history_forms_to_base_once(&forms).unwrap(), None);
     }
 
     #[test]

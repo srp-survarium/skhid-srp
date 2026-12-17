@@ -75,7 +75,7 @@ pub struct Item {
     /// `(id, state)`: a modification (false) or a defect (true), each of
     /// `survarium::v026g::modifications`; at most 8.
     pub modifications: Vec<(u32, bool)>,
-    /// At most 3.
+    /// The logical slots of this item, including a gun's fitted parts.
     pub upgrades: Vec<Upgrade>,
     pub reroll: Reroll,
     pub roll_seed: u32,
@@ -699,25 +699,7 @@ impl Account {
     /// a new revision. Returns whether anything changed.
     pub fn sync_kits(&mut self) -> bool {
         let dictionary = Dictionary::shared();
-        // An upgrade whose cosmetic is gone (sold) is no upgrade, and the
-        // kits wearing the item it was on show another one.
-        let mut stripped = super::items_rules::drop_gone_upgrades(&mut self.inventory);
-        // Fitted body parts are shared by dict id, as a named grip is.
-        // Selling the final copy removes only that part from every wearer,
-        // and what the form without it does not hold comes off with it (the
-        // Drum's own paint, with the drum), as a load takes it off.
-        let owned: std::collections::BTreeSet<u16> = self.inventory.iter().map(|item| item.dict_id).collect();
-        for item in &mut self.inventory {
-            for (_, part) in dictionary.parts_of(item.dict_id) {
-                if !owned.contains(&part)
-                    && let Some(fit) = dictionary.part_fit(item.dict_id, part)
-                {
-                    item.dict_id = fit.off;
-                    super::items_rules::make_safe(item);
-                    stripped.push(item.item_id);
-                }
-            }
-        }
+        let stripped = super::items_rules::drop_gone_upgrades(&mut self.inventory);
         self.reticles.keep_owned(&self.inventory);
         let mut any = !stripped.is_empty();
         for index in 0..self.kits.len() {
@@ -1190,9 +1172,8 @@ impl Account {
         for item in &mut self.inventory {
             // What the client's tables lack would crash it.
             super::items_rules::make_safe(item);
-            item.modifications.truncate(limits::MODIFICATIONS);
-            // A weapon's six logical slots go to the client packed into
-            // three records (wire::item_descr); any other item's three.
+            // A weapon's part slots are additional logical upgrades. Only its
+            // cosmetic and sight records use the three wire upgrade slots.
             item.upgrades
                 .truncate(super::items_rules::upgrade_capacity(item.dict_id));
         }

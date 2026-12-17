@@ -640,6 +640,14 @@ sees it, after the item's modifications)
     `addons/rifle_scope_dict_id` is the gun's own default optic only and no modification writes it;
   - a muzzle device: `data/srp_muzzle`; its shot effect `particles/shoot`; its stats;
   - a grip: `data/srp_grip`; its stats.
+- A fitted part in slots 7 to 13 adds its own dict id under `data/srp_part_7`
+  through `data/srp_part_13`. The cook reads these in slot order and keeps
+  the original gun and the complete selection as the cache key. When the
+  dictionary names a body for that exact set (AK-74 or RPD), the cook
+  requests its bare model and resolves the remaining accessories against it.
+  Even a selection without accessories needs that body's removable stock
+  parts. The reticle uses the selected body's sockets. Inventory and the
+  workbench keep the original gun id. Other guns seat each part separately.
 - A scope item's config keeps `data/idle_model` and `data/aimed_model`: the optic's own two models
   of the pack, their origin the optic's slot.
 - Nothing else is read: the table says the rest.

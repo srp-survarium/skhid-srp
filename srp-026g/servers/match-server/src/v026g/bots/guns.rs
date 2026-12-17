@@ -85,7 +85,7 @@ use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modificat
 #[cfg(test)]
 use survarium::v026g::skills::SkillsTree;
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
-use survarium::v026g::weapons::{Dispersion, Optic};
+use survarium::v026g::weapons::{Dispersion, Optic, ReloadBank};
 
 /// How a weapon reloads, ms (see the module's notes for where each comes
 /// from).
@@ -1567,35 +1567,53 @@ const RELOAD_KNOT: u8 = 0x20;
 /// length 0x30E5C0; settle-weapon L1).
 const CLIP_FRAME_S: f32 = 0.033333335;
 
+/// The saved reload names both the hands bank and the clip within it.
+/// A paired magazine uses the posture bit for exchange or replacement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ReloadPick {
+    bank: ReloadBank,
+    empty: bool,
+}
+
 /// [patch 205] The clip set a two-clip reload state's world names (`AnimationWait::index_of_animation_to_wait`, the state's
-/// +134h): `Some(true)` the second (314's empty clips, 311's two shells'), `Some(false)` the first; `None` before its first
-/// pick (0FFh) or for a byte that is no pick. The byte is `(pick * 8 + state + 144h - [+130h]) >> 2` (get_weapon_lexeme
+/// +134h). No pick before its first selection (0FFh) or for an unknown byte.
+/// The byte is `(pick * 8 + state + 144h - [+130h]) >> 2` (get_weapon_lexeme
 /// 0x30FEE4, 0x30F5FA), where every reload constructor sets [+130h] to the state's own +144h (0x30E2FA, 0x30F6AC,
 /// 0x30FF8C): four pairs of handles, the pair `pick + 2 x posture`, so the byte is `2 x (pick + 2 x posture)`
 /// (`client-patches/rust/patches/src/vostok/reload.rs` `saved_clip`). A world carries it (written 0x30DC90, read
 /// 0x30DC7C); patch 205 keeps the first pick for the whole reload (`reload.pick_*`, `docs/notes/reload-commit.md` "The
 /// clips stay the reload's").
-fn picked_second(index: Option<u8>) -> Option<bool> {
+fn reload_pick(index: Option<u8>) -> Option<ReloadPick> {
     let index = index?;
-    (index % 2 == 0 && index < 8).then_some((index / 2) % 2 == 1)
+    let bank = match index {
+        0 | 2 => ReloadBank::First,
+        4 | 6 => ReloadBank::Second,
+        _ => return None,
+    };
+    Some(ReloadPick { bank, empty: index == 2 || index == 6 })
 }
 
 /// [3B (a)] The length in seconds of the reload hands clip the weapon `w` plays: a magazine reload's (303) one clip; an
 /// empty-clip reload's (314) clip [1] from empty, else [0] (the lexeme 0x30FE90 picks slot `magazine == 0`,
 /// 0x30FEA5..0x30FEC9; settle-weapon L3). [patch 205] The pick is the reload's first, as its world names it (`picked`,
-/// [`picked_second`]): the magazine fills at the seat (`reload_commit`), mid-clip, and the game keeps the empty clip. Only
+/// [`reload_pick`]): the magazine fills at the seat (`reload_commit`), mid-clip, and the game keeps the empty clip. Only
 /// a world with no pick yet (the reload's first selection to come) reads it from the world's `magazine`, as the game will
 /// pick it. `None` for the others (the double barrel's and the round-by-round group-4 nodes are a sub-clip's, settle-tree
 /// 3.3) and without the clips' lengths.
-fn reload_clip_s(w: &survarium::v026g::weapons::WeaponParams, magazine: u32, picked: Option<bool>) -> Option<f32> {
+fn reload_clip_s(
+    w: &survarium::v026g::weapons::WeaponParams,
+    modifications: &[(u32, bool)],
+    magazine: u32,
+    picked: Option<ReloadPick>,
+) -> Option<f32> {
     use survarium::v026g::weapons::{STATE_RELOAD_EMPTY, STATE_RELOAD_MAGAZINE};
-    let [rounds_left, empty] = w.reload_hands_frames?;
+    let [rounds_left, empty] = w.reload_hands_for(modifications, picked.map(|pick| pick.bank))?;
     let frames = match w.reload_state {
         STATE_RELOAD_MAGAZINE => rounds_left,
         STATE_RELOAD_EMPTY => {
             let from_magazine = magazine == 0;
-            let second = picked.unwrap_or(from_magazine);
-            reload_picks::count(picked.map(|picked| picked != from_magazine));
+            let second = picked.map_or(from_magazine, |pick| pick.empty);
+            reload_picks::count(picked.map(|pick| pick.empty != from_magazine));
             if second { empty } else { rounds_left }
         }
         _ => return None,
@@ -1628,15 +1646,20 @@ pub(super) mod reload_picks {
 pub(crate) fn world_reload_clip_s(
     supplies: &survarium::v026g::match_msgs::players::Supplies,
     guns: &[(u8, srp_validate::world::WeaponState)],
+    items: &[MatchItem],
 ) -> Option<f32> {
     let slot = supplies.hands_slot?;
-    let item = supplies.items.iter().find(|item| item.slot == Some(slot) && item.magazine.is_some())?;
+    // Supplies retains the profile's item order. Two copies of the same
+    // weapon can have different magazines, so use the instance in this slot.
+    let (_, item) = supplies.items.iter().zip(items)
+        .find(|(left, _)| left.slot == Some(slot) && left.magazine.is_some())?;
     let (_, gun) = guns.iter().find(|(at, _)| *at == slot)?;
     let picked = match gun.in_hand().map(|in_hand| in_hand.state()) {
-        Some(srp_validate::world::StateData::AnimationEnd(wait)) => picked_second(wait.index_of_animation_to_wait()),
+        Some(srp_validate::world::StateData::AnimationEnd(wait)) => reload_pick(wait.index_of_animation_to_wait()),
         _ => None,
     };
-    reload_clip_s(survarium::v026g::weapons::weapon(item.dict_id)?, u32::from(gun.ammo_in_magazine()), picked)
+    let weapon = survarium::v026g::weapons::weapon(item.dict_id)?;
+    reload_clip_s(weapon, &item.modifications, u32::from(gun.ammo_in_magazine()), picked)
 }
 
 #[cfg(test)]
@@ -1690,9 +1713,14 @@ mod tests {
     #[test]
     fn a_worlds_reload_pick_names_its_clip_set() {
         // The byte is 2 x (pick + 2 x posture): 0 and 4 the first set (not aimed, aimed), 2 and 6 the second.
-        assert_eq!(picked_second(None), None, "0FFh: no pick yet");
-        assert_eq!([0, 2, 4, 6].map(|i| picked_second(Some(i))), [Some(false), Some(true), Some(false), Some(true)]);
-        assert_eq!([1, 3, 8, 0xFE].map(|i| picked_second(Some(i))), [None; 4], "no pick of the table");
+        assert_eq!(reload_pick(None), None, "0FFh: no pick yet");
+        assert_eq!([0, 2, 4, 6].map(|i| reload_pick(Some(i))), [
+            Some(ReloadPick { bank: ReloadBank::First, empty: false }),
+            Some(ReloadPick { bank: ReloadBank::First, empty: true }),
+            Some(ReloadPick { bank: ReloadBank::Second, empty: false }),
+            Some(ReloadPick { bank: ReloadBank::Second, empty: true }),
+        ]);
+        assert_eq!([1, 3, 8, 0xFE].map(|i| reload_pick(Some(i))), [None; 4], "no pick of the table");
     }
 
     #[test]
@@ -1705,15 +1733,15 @@ mod tests {
             ..ak
         };
         let pair = Some([150.0, 209.0]);
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), 0, None), Some(209.0 * CLIP_FRAME_S));
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), 3, None), Some(150.0 * CLIP_FRAME_S));
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_MAGAZINE, pair), 0, None), Some(150.0 * CLIP_FRAME_S));
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_BARRELS, pair), 0, None), None);
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, None), 0, None), None);
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), &[], 0, None), Some(209.0 * CLIP_FRAME_S));
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), &[], 3, None), Some(150.0 * CLIP_FRAME_S));
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_MAGAZINE, pair), &[], 0, None), Some(150.0 * CLIP_FRAME_S));
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_BARRELS, pair), &[], 0, None), None);
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, None), &[], 0, None), None);
         // [patch 205] After the seat the magazine is full and the world still names the empty clip: its length.
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), 30, Some(true)), Some(209.0 * CLIP_FRAME_S));
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), 0, Some(false)), Some(150.0 * CLIP_FRAME_S));
-        assert_eq!(reload_clip_s(&with(STATE_RELOAD_MAGAZINE, pair), 30, Some(true)), Some(150.0 * CLIP_FRAME_S));
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), &[], 30, reload_pick(Some(6))), Some(209.0 * CLIP_FRAME_S));
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_EMPTY, pair), &[], 0, reload_pick(Some(4))), Some(150.0 * CLIP_FRAME_S));
+        assert_eq!(reload_clip_s(&with(STATE_RELOAD_MAGAZINE, pair), &[], 30, reload_pick(Some(2))), Some(150.0 * CLIP_FRAME_S));
     }
 
     #[test]

@@ -863,11 +863,11 @@ impl Client {
                 id: r.u32()?,
                 state: r.bool()?,
             };
-            if !Modifications::shared().is_known(modification.id, modification.state) {
-                return Err(ModelError::UnknownModification(modification.id));
-            }
             modifications.push(modification);
         }
+        Modifications::shared().check_on(
+            Dictionary::shared(), dict_id, modifications.iter().map(|m| (m.id, m.state)),
+        ).map_err(|(id, _)| ModelError::UnknownModification(id))?;
         let count = usize::from(r.u8()?);
         r.count("item upgrades", count, limits::UPGRADES)?;
         let mut upgrades = Vec::with_capacity(count);

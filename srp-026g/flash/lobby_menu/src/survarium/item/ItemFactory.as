@@ -191,12 +191,11 @@ package survarium.item
          return copies("base")[dictId] != null;
       }
       
-      // The name of the other form of the item's pair (the closed Keeper's, the RPD with its bipod's),
-      // whichever of the two the item is; null for an item of no pair.
+      // The form name shared by a pair (e.g. the Keeper's visor).
       public static function formName(dictId:int) : String
       {
          var row:Object = copies("form")[dictId] || copies("base")[dictId];
-         return row == null || row.name == "rpd_bipod" ? null : String(row.name);
+         return row == null ? null : String(row.name);
       }
       
       // Another form's base item (the closed Keeper's open one); anything else itself.
@@ -469,14 +468,7 @@ package survarium.item
          {
             item.oneHanded = !itemInfo.double_handed;
          }
-         if(itemInfo.modifiers != undefined)
-         {
-            item.modifiers = (itemInfo.modifiers as Array).concat(item.modifiersDefault);
-         }
-         if(itemInfo.rarity_level != undefined)
-         {
-            item.rank = itemInfo.rarity_level;
-         }
+         WeaponParts.update(item,itemInfo);
          if(itemInfo.cost)
          {
             item.cost = itemInfo.cost;

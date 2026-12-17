@@ -31,7 +31,7 @@
 
 use weapon_kit::{Kit, KitSlot, Logical, Slot};
 
-use crate::part_sets::Sets;
+use crate::part_sets::{Parts, Sets};
 
 use crate::vostok::{AttachedPairs, Context, CookQuery, Flow, FlashUpgrade, NoExit, PreviewApply, PreviewChange};
 
@@ -102,48 +102,48 @@ pub fn on_preview_apply(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut preview) = PreviewApply::at(ctx) else { return Flow::Continue };
     let Some(records) = preview.records() else { return Flow::Continue };
     if let Ok(mut logical) = Logical::unpack(records.as_slice()) {
-        let model = preview.changes().fold(preview.model(), |model, change| {
-            model_after(model, change).unwrap_or(model)
-        });
-        apply(&mut logical, preview.changes().filter(|&change| model_after(preview.model(), change).is_none()));
-        preview.set_model(model);
+        let Some(mut parts) = preview.parts() else { return Flow::Continue };
+        for change in preview.changes() {
+            if let Some(next) = part_after(preview.model(), parts, change) {
+                parts = next;
+            } else {
+                apply(&mut logical, core::iter::once(change));
+            }
+        }
+        preview.set_parts(parts);
         preview.set(&logical.pack());
     }
     Flow::Continue
 }
 
-/// A part of a set going on or off: the form it makes, as srp's attach and
-/// detach make it (`items_rules::attach_upgrade_in`): on in its own slot,
-/// off when the form holds it (else the same form). None for any other
-/// change. Clicking an already predicted change again on confirmation is
-/// idempotent. Only the server decides ownership and accepts a change.
-pub(crate) fn model_after(current: u16, change: PreviewChange) -> Option<u16> {
-    crate::vostok::part_sets::with(|sets| after(sets, current, change))
+/// Preview one part change using the same slots as the account. The
+/// underlying gun and its ordinary upgrades retain their identities.
+pub(crate) fn part_after(gun: u16, current: Parts, change: PreviewChange) -> Option<Parts> {
+    crate::vostok::part_sets::with(|sets| after(sets, gun, current, change))
 }
 
-fn after(sets: &Sets, current: u16, change: PreviewChange) -> Option<u16> {
-    sets.fits(current).find_map(|fit| match change {
-        PreviewChange::Put { dict, slot, .. } if dict == u32::from(fit.part) && slot == fit.slot => Some(fit.on),
-        PreviewChange::TakeOff { dict, .. } if dict == u32::from(fit.part) => Some(fit.off),
-        _ => None,
-    })
+fn after(sets: &Sets, gun: u16, current: Parts, change: PreviewChange) -> Option<Parts> {
+    let (dict, put) = match change {
+        PreviewChange::Put { dict, slot, .. } => (dict, Some(slot)),
+        PreviewChange::TakeOff { dict, .. } => (dict, None),
+    };
+    current.changed(sets.fit(gun, u16::try_from(dict).ok()?)?, put)
 }
 
-/// The forms one click away, even if the shop's filter hides the part: at
-/// most [`ALTERNATES`] (the lobby dress keeps a bit a change).
-pub(crate) fn alternate_models(current: u16) -> impl Iterator<Item = u16> {
+/// One candidate for each compatible part, taking off an installed part
+/// or fitting a different one. The lobby dress keeps a bit per candidate.
+pub(crate) fn alternate_parts(gun: u16, current: Parts) -> impl Iterator<Item = Parts> {
     let mut out = [None; ALTERNATES];
     crate::vostok::part_sets::with(|sets| {
-        for (place, form) in out.iter_mut().zip(sets.neighbours(current)) {
-            *place = Some(form);
+        for (place, fit) in out.iter_mut().zip(sets.fits(gun)) {
+            let put = (!current.has(fit)).then_some(fit.slot);
+            *place = current.changed(fit, put);
         }
     });
     out.into_iter().flatten()
 }
 
-/// The alternates a form has at most: every part of its set's slots and
-/// none (more than any set the dictionary gives).
-pub(crate) const ALTERNATES: usize = 32;
+pub(crate) const ALTERNATES: usize = crate::part_sets::MAX_CHOICES;
 
 fn apply(logical: &mut Logical, changes: impl Iterator<Item = PreviewChange>) {
     for change in changes {
@@ -165,28 +165,23 @@ mod tests {
 
     const MAGIC: u64 = 0xA7 << 56;
 
-    /// The AK-74's set (its four parts of one choice each) and the RPD's bipod: each change of a
-    /// part is a single slot's, repeated on confirmation alike.
     #[test]
-    fn preview_models_preserve_the_other_slot_and_repeat_on_confirmation() {
-        let sets = crate::part_sets::stk2_and_rpd();
+    fn preview_preserves_the_other_slot_and_repeats_on_confirmation() {
+        let mut sets = crate::part_sets::stk2_and_rpd();
+        sets.add_fit(2296, 999, 7, 9999).unwrap();
         let put = |dict, slot| PreviewChange::Put { dict, slot, upgrade: 8 };
         let off = |dict| PreviewChange::TakeOff { dict, upgrade: 8 };
-        let forms = (2296..=2299).chain(2301..=2312).chain([77, 2300]);
-        for form in forms {
-            for fit in sets.fits(form).collect::<std::vec::Vec<_>>() {
-                let part = u32::from(fit.part);
-                for id in [fit.off, fit.on] {
-                    assert_eq!(after(&sets, id, put(part, fit.slot)), Some(fit.on));
-                    assert_eq!(after(&sets, id, off(part)), Some(fit.off));
-                    assert_eq!(after(&sets, id, put(part, 3)), None);
-                }
-                assert_eq!(after(&sets, 3, put(part, fit.slot)), None);
-            }
-        }
-        assert_eq!(after(&sets, 2296, put(2686, 10)), Some(2305));
-        assert_eq!(after(&sets, 2312, off(2682)), Some(2311));
-        assert_eq!(after(&sets, 77, put(2684, 9)), Some(2300));
+        let bare = Parts::default();
+        let one = after(&sets, 2296, bare, put(2686, 10)).unwrap();
+        let both = after(&sets, 2296, one, put(2682, 7)).unwrap();
+        assert_eq!(sets.ids(2296, both), Some([12682, 12686, 0, 0, 0]));
+        assert_eq!(after(&sets, 2296, both, put(2682, 7)), Some(both));
+        assert_eq!(after(&sets, 2296, both, off(2682)), Some(one));
+        let changed = after(&sets, 2296, both, put(999, 7)).unwrap();
+        assert_eq!(sets.ids(2296, changed), Some([9999, 12686, 0, 0, 0]));
+        assert_eq!(after(&sets, 2296, changed, off(2682)), Some(changed));
+        assert_eq!(after(&sets, 2296, one, put(2682, 3)), None);
+        assert_eq!(after(&sets, 77, bare, put(2682, 7)), None);
     }
 
     fn record(id: u32, dict: u32, value: u64, slot: u8) -> Record {

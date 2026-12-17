@@ -14,6 +14,14 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Weapon parts](notes/weapon-parts.md) use the existing attachment requests
+  and a stable weapon ID (#4190). The game reads the selected parts from
+  regular modification rows following the earned rolls. The native config
+  builder selects the PPSh drum and paired AK-74 reload clips. Patch 205
+  applies the magazine multiplier after the reload bonus. The workbench,
+  pickup and reload fixtures passed under Unicorn. See the [work log](RUST-CLIENT-WORK.md)
+  for data and account tests. In-game verification and release remain open.
+
 - [Sense of Nature](notes/artefact-skills.md#sense-of-nature-503) keeps recent
   births through the first asynchronous sound load. The skill's distant sound
   now fades over the final metre of its 75 m range (#4204). Mono recordings

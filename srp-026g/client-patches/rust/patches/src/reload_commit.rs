@@ -27,6 +27,19 @@ use crate::vostok::reload::{AnimationEvent, ChamberOnReload, ClipPick, MagazineR
                             ReloadLoad};
 use crate::vostok::{Context, Flow, NoExit};
 
+/// The cook passes this time to the state constructor. Both hand and item
+/// tracks (including their sound and seat events) share the resulting speed.
+/// A second type-2 modifier on reload_time would add to the roll's percentage.
+pub fn on_magazine_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(factor) = crate::vostok::reload::magazine_factor(ctx) {
+        let seconds = ctx.xmm_f32(0) * factor;
+        if seconds.is_finite() && seconds > 0.0 {
+            ctx.set_xmm_f32(0, seconds);
+        }
+    }
+    Flow::Continue
+}
+
 /// An animation-end-aware state initialized (`reload.listen`).
 pub fn on_initialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(reload) = MagazineReload::at_initialize(ctx) {

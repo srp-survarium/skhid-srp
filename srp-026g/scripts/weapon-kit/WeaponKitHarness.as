@@ -239,37 +239,18 @@ package
             domain.getDefinition("survarium.data.LocalizationData").setData(text("english"));
             at = "AK-74 modules";
             var factory:Object = domain.getDefinition("survarium.item.ItemFactory");
-            for(var build:int = 0; build < 16; build++)
+            for each(var part:int in [2682,2683,2684,2685,2686,2740])
             {
-               var form:int = (build < 4 ? 2296 : 2297) + build;
-               var parts:Array = [2682,2683,2685,2686];
-               for(var bit:int = 0; bit < 4; bit++)
-               {
-                  require(Window.heldPart(form,7 + bit) == ((build & (1 << bit)) != 0 ? parts[bit] : 0),"independent AK-74 parts");
-               }
-               require(factory.formName(form) == null,"no context-menu switch");
+               require(Window.filterCategory({category:Category.SCOPES,dictId:part}) == Category.OTHER_ATTACHMENTS,"Other attachment filter");
             }
-            require(Window.heldPart(3,7) == 0 && Window.heldPart(2300,9) == 2684,"AK-74M unchanged, the RPD's bipod");
-            for each(var host:int in [2296,2297,2298,2299,2301,2302,2303,2304,2305,2306,2307,2308,2309,2310,2311,2312])
-            {
-               Window.addCompatibility(host,2682);
-               Window.addCompatibility(host,2683);
-               Window.addCompatibility(host,2685);
-               Window.addCompatibility(host,2686);
-               require(Window.slotTakes(host,10,2686) && !Window.slotTakes(host,9,2686),"AK-74 stock");
-               require(Window.slotTakes(host,9,2685),"AK-74 bipod");
-               require(Window.slotTakes(host,7,2682) && Window.slotTakes(host,8,2683),"AK-74 parts");
-               require(!Window.slotTakes(host,9,2684) && !Window.slotTakes(3,7,2682),"exclusive parts");
-            }
-            for each(host in [77,2300])
-            {
-               Window.addCompatibility(host,2684);
-               for each(var part:int in [2682,2683,2684,2685,2686])
-               {
-                  require(Window.filterCategory({category:Category.SCOPES,dictId:part}) == Category.OTHER_ATTACHMENTS,"Other attachment filter");
-               }
-               require(Window.slotTakes(host,9,2684) && !Window.slotTakes(host,9,2685) && factory.formName(host) == null,"bipod in Attachments only");
-            }
+            for each(part in [2682,2683,2685,2686]) Window.addCompatibility(2296,part);
+            Window.addCompatibility(77,2684);
+            Window.addCompatibility(106,2740);
+            require(Window.slotTakes(2296,10,2686) && !Window.slotTakes(2296,9,2686),"AK-74 stock");
+            require(Window.slotTakes(2296,9,2685),"AK-74 bipod");
+            require(Window.slotTakes(2296,7,2682) && Window.slotTakes(2296,8,2683),"AK-74 parts");
+            require(!Window.slotTakes(2296,9,2684) && !Window.slotTakes(3,7,2682),"exclusive parts");
+            require(Window.slotTakes(77,9,2684) && !Window.slotTakes(77,9,2685) && factory.formName(77) == null,"bipod in Attachments only");
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
             for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_paint","camo_big","vouchers","modifiers"])
@@ -280,7 +261,10 @@ package
             // the game's name: the pairs tell a camouflage by it (UpgradeWindow.isCamouflage)
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
             descriptor.setItemsDictionary([item(GLOVES,Category.GLOVES,"Sniper gloves",0,0),item(GLOVE_SKIN,Category.CAMOUFLAGES,"Snow-20 gloves",0,0),
+               item(2296,Category.ASSAULT_RIFLES,"AK-74",2,1),item(77,Category.MACHINE_GUNS,"RPD",2,1),
+               item(106,Category.SUBMACHINE_GUNS,"PPSh",2,1),item(2740,Category.SCOPES,"Drum",0,0),
                item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(HELMET,Category.HELMETS,"Helmet",1,0),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+            descriptor.getItemDescription(106).item_properties = [{prop_id:134,prop_value:35},{prop_id:138,prop_value:2.775},{prop_id:162,prop_value:3.7 / 2.775}];
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
             Window.addCompatibility(STOCK_RIFLE,SCOPE);
@@ -304,7 +288,7 @@ package
             at = "the shop";
             var shop:* = new (C("survarium.controls.GangShop"))();
             shop.registerItemDescriptor(descriptor);
-            shop.setupShopItems([RIFLE,STOCK_RIFLE,ARMOUR,DECAL_A,DECAL_B,DECAL_C,SCOPE,CAMO,CAMO_OTHER,MODULE_RIFLE,GRIP_RIFLE,DEVICE,GRIP,WIDE_RIFLE,OPTIC_A,OPTIC_B,DEVICE_SHOP,GRIP_OTHER].map(function(dictId:int, i:int, a:Array):Object
+            shop.setupShopItems([106,2740,RIFLE,STOCK_RIFLE,ARMOUR,DECAL_A,DECAL_B,DECAL_C,SCOPE,CAMO,CAMO_OTHER,MODULE_RIFLE,GRIP_RIFLE,DEVICE,GRIP,WIDE_RIFLE,OPTIC_A,OPTIC_B,DEVICE_SHOP,GRIP_OTHER].map(function(dictId:int, i:int, a:Array):Object
             {
                return {dictId:dictId,faction_id:0,level:0,cost:100,condition_or_stack:10000};
             }));
@@ -830,6 +814,21 @@ package
                   doubleClick(GLOVE_SKIN_ID,true);
                   expect("Sniper gloves with Snow-20",[0,0,0,GLOVE_SKIN_ID]);
                   break;
+               case 38:
+                  window.closePopup();
+                  checkPartRows();
+                  lobby.player_profile.profileItems.dataProvider = new (C("scaleform.clik.data.DataProvider"))([]);
+                  inventory.setupInventoryData([owned(501,106)]);
+                  open(501,[]);
+                  buys = [];
+                  require(Window.buyAttachment(listed(2740,"shop")) && buys.length == 1 && buys[0].dictId == 2740 && buys[0].origin == "upgrade",
+                          "buy a drum into its slot like a scope");
+                  inventory.setupInventoryData([owned(501,106),owned(502,106),owned(503,2740)]);
+                  open(501,[]);
+                  break;
+               case 39:
+                  checkDrum();
+                  break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
                   finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
@@ -849,12 +848,12 @@ package
       {
          var ListEvent:Class = C("scaleform.clik.events.ListEvent");
          var item:* = inventory.getInventoryItem(itemId);
-         var before:String = slots().concat(attachmentSlots(),[window.secondSightSlot]).map(function(s:*, i:int, a:Array):String
+         var before:String = slots().concat(attachmentSlots(),[window.secondSightSlot],window.partSlots).map(function(s:*, i:int, a:Array):String
          {
             return s.data ? String(s.data.itemId) : "0";
          }).join(",");
          inventory.itemsTileList.dispatchEvent(new ListEvent(ListEvent.ITEM_DOUBLE_CLICK,false,true,-1,-1,-1,null,item));
-         var after:String = slots().concat(attachmentSlots(),[window.secondSightSlot]).map(function(s:*, i:int, a:Array):String
+         var after:String = slots().concat(attachmentSlots(),[window.secondSightSlot],window.partSlots).map(function(s:*, i:int, a:Array):String
          {
             return s.data ? String(s.data.itemId) : "0";
          }).join(",");
@@ -865,6 +864,84 @@ package
 
       // the grip bought by the double click, by its guessed id
       private var guessedGrip:int = 0;
+
+      // The exe includes a modification id even when the row has no visible properties.
+      private static function mod(id:int) : Object
+      {
+         return {id:id,state:0,props:[],icon:0};
+      }
+
+      private function checkPartRows() : void
+      {
+         var Parts:Object = domain.getDefinition("survarium.item.WeaponParts");
+         var parts:Array = [2682,2683,2685,2686];
+         for(var build:int = 0; build < 16; build++)
+         {
+            var raw:Object = owned(504,2296);
+            raw.modifiers.push(mod(91),mod(92));
+            for(var bit:int = 0; bit < 4; bit++)
+               if(build & (1 << bit)) raw.modifiers.push(mod(101 + bit));
+            raw.rarity_level = Math.min(3,raw.modifiers.length);
+            inventory.setupInventoryData([raw]);
+            var rifle:* = inventory.getInventoryItem(504);
+            require(rifle.dictId == 2296 && rifle.rank == 2 && rifle.modifiers.length == 2,"AK-74 keeps its two rolls and one ID, build " + build);
+            require(Parts.rolls(2296,raw.modifiers).length == 2,"reroll list excludes parts");
+            for(bit = 0; bit < 4; bit++)
+               require((rifle.parts ? rifle.parts.inSlot(7 + bit) : 0) == ((build & (1 << bit)) ? parts[bit] : 0),"independent AK-74 parts");
+         }
+         raw = owned(505,77);
+         raw.modifiers = [mod(105)];
+         raw.rarity_level = 1;
+         inventory.setupInventoryData([raw]);
+         var rpd:* = inventory.getInventoryItem(505);
+         require(rpd.dictId == 77 && rpd.parts.inSlot(9) == 2684 && rpd.rank == 0 && !rpd.modifiers.length,"RPD bipod without rolls");
+      }
+
+      private function checkDrum() : void
+      {
+         var magazine:* = window.partSlots[0];
+         require(magazine.visible && !magazine.data,"PPSh starts on its box magazine");
+         external().calls = [];
+         doubleClick(503,true);
+         requireCalled("fit the drum","relocate_upgrade_item 501 503 7");
+         var raw:Object = owned(501,106);
+         raw.modifiers = [mod(106)];
+         raw.rarity_level = 1;
+         inventory.updateInventoryItem(raw);
+         var gun:* = inventory.getInventoryItem(501);
+         window.itemUpdated(gun);
+         require(gun.dictId == 106 && gun.rank == 0 && !gun.modifiers.length && magazine.data.itemId == 503,
+                 "an account update preserves the gun and drum");
+         var card:Array = gun.properties;
+         require(card[0].prop_value == 71 && card[1].prop_value == 4.202 && Math.abs(card[1].prop_value * card[2].prop_value - 5.603) < 0.0001,
+                 "the drum's capacity, tactical and empty reload");
+         require(inventory.getInventoryItem(502).properties[0].prop_value == 35 && inventory.createItem(106).properties[0].prop_value == 35,
+                 "another PPSh and the shop keep the box magazine");
+         var copy:* = gun.clone();
+         external().calls = [];
+         magazine.dropSlot();
+         requireCalled("remove the drum","drop_upgrade_item 501 503");
+         window.itemUpdated(gun);
+         require(magazine.data && magazine.data.itemId == 503,"a refused removal restores the drum");
+         inventory.updateInventoryItem(owned(501,106));
+         window.itemUpdated(gun);
+         require(!magazine.data && !gun.parts && gun.properties[0].prop_value == 35 && gun.properties[1].prop_value == 2.775,
+                 "the empty part list restores the box magazine and reload");
+         require(copy.parts.inSlot(7) == 2740 && copy.properties[0].prop_value == 71,"copies keep their own card");
+         for each(var renderer:String in ["SrvItemRendererInv","SrvItemRendererFull"])
+         {
+            var tile:* = new (C(renderer))();
+            lobby.addChild(tile);
+            tile.data = copy;
+            tile.validateNow();
+            require(tile.paintedIcon.visible,renderer + " marks a gun with only a part fitted");
+            tile.data = gun;
+            tile.validateNow();
+            require(!tile.paintedIcon.visible,renderer + " clears the mark on a bare gun");
+            lobby.removeChild(tile);
+         }
+         trace("WEAPONKIT 16 AK-74 builds, RPD bipod and PPSh drum on one ID each");
+      }
 
       // The list's entry of a dict id, owned ("owned") or the shop's ("shop").
       private function listed(dictId:int, kind:String) : *

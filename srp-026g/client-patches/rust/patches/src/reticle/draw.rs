@@ -317,7 +317,8 @@ pub fn on_character(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// models and depth-tested transforms. Neither is an input target.
 fn mounted(gun: &DrawnGun<'_>, view: Mounted) -> Option<[Option<Want>; 2]> {
     let thread = gun.thread();
-    let named = attachments::kept(thread, gun.id())?.named;
+    let kept = attachments::kept(thread, gun.id())?;
+    let named = kept.named;
     let mark = |kind, sight, fitted: Option<DictId>| {
         let dict = fitted?;
         let drawn = match view {
@@ -332,7 +333,7 @@ fn mounted(gun: &DrawnGun<'_>, view: Mounted) -> Option<[Option<Want>; 2]> {
             }
             Mounted::Teammate(key) => key.drawn(thread, sight, dict.get())?,
         };
-        let lens = aim_place(thread, named.gun, dict, kind)?;
+        let lens = aim_place(thread, kept.body, dict, kind)?;
         Some(Want {
             scope: None,
             model: drawn.model,
@@ -356,7 +357,8 @@ enum Mounted {
 /// update. Only a selected first-person sight accepts keyboard edits.
 fn local_marks(gun: &DrawnGun<'_>, view: LocalView) -> Option<[Option<Want>; 2]> {
     let thread = gun.thread();
-    let named = attachments::kept(thread, gun.id())?.named;
+    let kept = attachments::kept(thread, gun.id())?;
+    let named = kept.named;
     let key = live::held(thread, gun.id());
     let (main, second, selected) = match view {
         LocalView::FirstPerson { main } => {
@@ -369,7 +371,7 @@ fn local_marks(gun: &DrawnGun<'_>, view: LocalView) -> Option<[Option<Want>; 2]>
     let mark = |kind, sight, dict: Option<DictId>, model: Option<Affine>| {
         let dict = dict?;
         let frame = model.or_else(|| gun.normal_frame(kind))?;
-        let aim = aim_place(thread, named.gun, dict, kind)?;
+        let aim = aim_place(thread, kept.body, dict, kind)?;
         let (drawn, target) = if let Some(key) = key
             && let Some(target) = key.borrowed(sight, dict.get())
         {

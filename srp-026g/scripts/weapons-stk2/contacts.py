@@ -18,6 +18,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'weapon-modules')]
 import clips  # noqa: E402
 import model as M  # noqa: E402
 import paired  # noqa: E402
+from verify import MODIFICATIONS, paired_reload  # noqa: E402
 
 HALF = clips.rotation([0, math.pi, 0])
 SETS = 'gameplay/items/weapons/common/rifles.user_animations'
@@ -197,9 +198,8 @@ def depth(player, hand_meshes, gun_meshes):
     return out
 
 
-def check_swap(live, gun):
+def check_swap(live, gun, state):
     """Track the original vertices through both halves of each reload cycle."""
-    state = M.config(live / 'gameplay/items/weapons/forms/wpn_ak74_tactical_pair.options')['states']['reload']
     items = [read_clip(live, a) for a in state['animations']]
     shells = np.stack(paired.shells(gun.dir))
     # The display matrices in second_sights::pose_pair are derived from
@@ -237,20 +237,20 @@ def check_swap(live, gun):
 def measure(live, models):
     player = Player(live)
     sets = M.config(live / SETS)
-    states = M.config(live / 'gameplay/items/weapons/wpn_ak_74m.options')['states']
+    states = M.config(live / 'gameplay/items/weapons/wpn_ak74_tactical.options')['states']
+    states['paired'] = paired_reload(M.config(live / MODIFICATIONS)['modifications'], states['reload'])
     names = ('ak_74m', 'ak74_tactical', 'ak74_tactical_pair', 'ak74_tactical_long', 'ak74_tactical_long_pair')
     names += tuple(name + '_bipod' for name in names[1:])
     guns = [Gun(models, live, f'weapons/remodel_069/{name}/{name}') for name in names]
     for gun in guns[2::2]:
-        check_swap(live, gun)
+        check_swap(live, gun, states['paired'])
     print('state\tframe\t' + '\t'.join(f'{name}_{side}' for name in names for side in ('left', 'right')))
     for key, index, stance in [('idle', 0, 'stand_hud'), ('idle', 1, 'aimed_stand_hud'),
                                ('show', 0, 'stand_hud'), ('hide', 0, 'stand_hud'),
                                ('fire', 0, 'stand_hud'), ('fire', 1, 'aimed_stand_hud'),
                                ('reload', 0, 'stand_hud'), ('reload', 1, 'stand_hud'),
                                *[('paired', i, 'stand_hud') for i in range(4)]]:
-        state = (M.config(live / 'gameplay/items/weapons/forms/wpn_ak74_tactical_pair.options')['states']['reload']
-                 if key == 'paired' else states[key])
+        state = states[key]
         base = read_clip(live, sets[stance][0])
         hands = read_clip(live, state['user_animations'][index])
         item = read_clip(live, state['animations'][index // 2 if key == 'paired' else index % len(state['animations'])])

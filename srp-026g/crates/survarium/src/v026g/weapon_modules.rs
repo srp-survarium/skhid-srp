@@ -16,19 +16,12 @@
 //!   slot its record goes in ([`slot_of`]);
 //! - [`Modules::fits`]: what a weapon takes, for a list.
 //!
-//! A weapon item is a gun of the table, or a form of a part set of the
-//! dictionary ([`super::dictionary::PartSet`]): its own record when the
-//! table has one (a body with its part in it: the AK-74's paired magazine),
-//! else its set's base gun, wearing those of its parts that gun takes as
-//! parts worn (what its config names, `data/srp_gun` and `data/srp_parts`).
-//! Every question above is asked of that gun with those parts on it.
-//!
-//! Game data without the table has no gun: nothing is fitted to anything
-//! through it, whatever the server's code.
+//! The weapon ID is stable. Its fitted body parts choose a model and a
+//! set of replaceable surfaces, independently of scopes, grips and muzzles.
 
 use std::sync::OnceLock;
 
-use weapon_modules::{DictId, Gun, Look, Malformed, Table, Wanted, resolve};
+use weapon_modules::{DictId, Gun, Look, Malformed, Table, Wanted, resolve_bare};
 pub use weapon_modules::{Kind, Refusal, Side};
 
 use super::dictionary::Dictionary;
@@ -128,30 +121,24 @@ pub enum Unfit {
     /// The weapon is no gun of the table (or the game data has no table):
     /// it takes nothing.
     NoGun,
+    /// An unknown part, two parts competing for one slot, or a selection
+    /// with no corresponding model.
+    Parts,
     /// The gun's own rules refuse it (`weapon_modules::resolve`): no such
     /// fit of that kind, no slot for it, a slot another fitted module or
     /// its carrier takes.
     Refused(Refusal),
 }
 
-/// A form of a part set: the gun it is, and the parts it wears.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Worn {
-    gun: u16,
-    look: Look,
-}
-
-/// The modules table of a game data, or none, and the forms that wear parts.
+/// The modules table of a game data, or none.
 #[derive(Clone, Copy)]
 pub struct Modules {
     table: Option<Table<'static>>,
-    /// By the form's dict id (sorted).
-    worn: &'static [(u16, Worn)],
 }
 
 impl Modules {
     /// Game data without the table.
-    pub const NONE: Modules = Modules { table: None, worn: &[] };
+    pub const NONE: Modules = Modules { table: None };
 
     /// The players' game data's ([`game_data::shared`]), read once. A table
     /// that does not parse stops the server: the game would refuse it too,
@@ -160,8 +147,7 @@ impl Modules {
         static SHARED: OnceLock<Modules> = OnceLock::new();
         SHARED.get_or_init(|| {
             let modules = Modules::of(game_data::shared())
-                .unwrap_or_else(|why| panic!("{TABLE_PATH} does not parse: {why:?}"))
-                .with_forms(Dictionary::shared());
+                .unwrap_or_else(|why| panic!("{TABLE_PATH} does not parse: {why:?}"));
             match &modules.table {
                 Some(table) => log::info!(
                     "weapon modules: {} gun(s) of {TABLE_PATH}",
@@ -189,41 +175,11 @@ impl Modules {
         let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
         Ok(Modules {
             table: Some(Table::parse(bytes)?),
-            worn: &[],
         })
     }
 
-    /// These, with the forms of `dictionary`'s part sets (kept for the
-    /// process's life, as the table): each its own gun of the table when it
-    /// has one (a body with its part in it: the AK-74's, the RPD's bipod),
-    /// else its set's base, wearing the parts it holds that this gun takes
-    /// as parts worn. A form of a table without that base wears nothing.
-    pub fn with_forms(self, dictionary: &Dictionary) -> Modules {
-        let mut worn = Vec::new();
-        for set in &dictionary.part_sets {
-            for &form in &set.forms[1..] {
-                let gun = if self.own_gun(form).is_some() { form } else { set.base() };
-                let Some(own) = self.own_gun(gun) else { continue };
-                let parts = set.parts(form).into_iter().filter_map(|(_, part)| DictId::new(part));
-                let look = Look::of(parts.filter(|&part| own.part(part).is_some()))
-                    .expect("a set has fewer slots than a gun wears parts");
-                worn.push((form, Worn { gun, look }));
-            }
-        }
-        worn.sort_unstable_by_key(|(form, _)| *form);
-        Modules { worn: Vec::leak(worn), ..self }
-    }
-
-    fn own_gun(&self, weapon: u16) -> Option<Gun<'_>> {
+    fn gun(&self, weapon: u16) -> Option<Gun<'_>> {
         self.table.as_ref()?.gun(DictId::new(weapon)?)
-    }
-
-    /// The gun `weapon` is and the parts it wears.
-    fn gun(&self, weapon: u16) -> Option<(Gun<'_>, Look)> {
-        match self.worn.binary_search_by_key(&weapon, |(form, _)| *form) {
-            Ok(at) => Some((self.own_gun(self.worn[at].1.gun)?, self.worn[at].1.look)),
-            Err(_) => Some((self.own_gun(weapon)?, Look::default())),
-        }
     }
 
     /// Whether `weapon` is a gun of the table: one that may take anything.
@@ -260,7 +216,7 @@ impl Modules {
     }
 
     fn gun_fits(&self, weapon: u16) -> Option<Vec<(u16, Kind)>> {
-        let (gun, _) = self.gun(weapon)?;
+        let gun = self.gun(weapon)?;
         Some(
             gun.fits()
                 .filter_map(|module| match module.role() {
@@ -278,7 +234,36 @@ impl Modules {
         if fitted.is_empty() {
             return Ok(());
         }
-        let (gun, look) = self.gun(weapon).ok_or(Unfit::NoGun)?;
+        self.check_parts(weapon, Look::default(), fitted)
+    }
+
+    /// Check the entire selection, in the slot order the weapon cook reads.
+    /// Prebuilt bodies already include their parts. They still require the
+    /// model and its stock modules even when nothing else is fitted.
+    pub fn check_selection(&self, set: &super::dictionary::PartSet, parts: &[u16], fitted: Fitted) -> Result<(), Unfit> {
+        if parts.is_empty() {
+            return self.check(set.base(), fitted);
+        }
+        let mut selected = std::collections::BTreeMap::new();
+        for &part in parts {
+            let slot = set.fits.get(&part).ok_or(Unfit::Parts)?.slot;
+            if selected.insert(slot, DictId::new(part).ok_or(Unfit::Parts)?).is_some() {
+                return Err(Unfit::Parts);
+            }
+        }
+        let body = set.body(parts);
+        let look = if set.bodies.is_empty() {
+            Look::of(selected.into_values()).ok_or(Unfit::Parts)?
+        } else if body != set.base() {
+            Look::default()
+        } else {
+            return Err(Unfit::Parts);
+        };
+        self.check_parts(body, look, fitted)
+    }
+
+    fn check_parts(&self, body: u16, look: Look, fitted: Fitted) -> Result<(), Unfit> {
+        let gun = self.gun(body).ok_or(Unfit::NoGun)?;
         // a dict id of 0 is no item's: no fit of its kind
         let mut wanted = Wanted { look, ..Wanted::default() };
         for kind in Kind::ALL {
@@ -291,7 +276,7 @@ impl Modules {
                 Kind::SecondSight => wanted.second_sight = fitted.second_sight.map(|(_, side)| (dict, side)),
             }
         }
-        resolve(gun, wanted).map(|_| ()).map_err(Unfit::Refused)
+        resolve_bare(gun, wanted).map(|_| ()).map_err(Unfit::Refused)
     }
 }
 
@@ -308,11 +293,10 @@ pub fn lobby_second_sights<F: GameFiles + ?Sized>(
         .ok_or_else(|| GameDataError(format!("no {}", super::dictionary::PATH)))
         .and_then(|bytes| Dictionary::parse(bytes).map_err(|why| GameDataError(why.0)))?;
     let modules = Modules::of(files)
-        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?
-        .with_forms(&dictionary);
+        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?;
     let mut rows = Vec::new();
     let guns = modules.table.iter().flat_map(|table| table.guns()).map(|gun| gun.dict().get());
-    for weapon in guns.chain(modules.worn.iter().map(|(form, _)| *form)) {
+    for weapon in guns.filter(|&gun| dictionary.item(gun).is_some()) {
         for (optic, kind) in modules.fits(weapon) {
             if kind != Kind::SecondSight || rows.iter().any(|&(w, o, _)| (w, o) == (weapon, optic)) {
                 continue;
@@ -337,12 +321,8 @@ pub fn lobby_second_sights<F: GameFiles + ?Sized>(
     Ok(("SecondSights.tsv", text))
 }
 
-/// The lobby's `PartSlots.tsv` and `PartForms.tsv` of the game's files (`flash/lobby_menu/movie.json`,
-/// `derived`; `srp-lobby-tables`): the dictionary's part sets, each named by its base item. A row of
-/// `slots` is a slot of a set in its order, its label and its parts (dict ids, comma-separated, in
-/// their order: the choice n is the nth); a row of `forms` a form of a set, in the set's order
-/// ([`super::dictionary::PartSet`]), so the movie knows what each form holds and which form a
-/// part's change makes.
+/// Part slots and the per-gun modifications that identify worn parts in
+/// inventory descriptors. The movie uses the magazine numbers on cards.
 pub fn lobby_part_sets<F: GameFiles + ?Sized>(files: &F) -> Result<[(&'static str, String); 2], GameDataError> {
     let path = super::dictionary::PATH;
     let dictionary = files
@@ -350,17 +330,18 @@ pub fn lobby_part_sets<F: GameFiles + ?Sized>(files: &F) -> Result<[(&'static st
         .ok_or_else(|| GameDataError(format!("no {path}")))
         .and_then(|bytes| Dictionary::parse(bytes).map_err(|why| GameDataError(format!("{path}: {}", why.0))))?;
     let mut slots = String::from("list\tset:int\tslot:int\tlabel:String\tparts:String\n");
-    let mut forms = String::from("list\tset:int\tform:int\n");
+    let mut mods = String::from("list\tgun:int\tmodification:int\tpart:int\tcapacity:int\treload_ms:int\treload_empty_ms:int\n");
     for set in &dictionary.part_sets {
         for slot in &set.slots {
             let parts: Vec<String> = slot.parts.iter().map(u16::to_string).collect();
             slots.push_str(&format!("slots\t{}\t{}\t{}\t{}\n", set.base(), slot.slot as u8, slot.label, parts.join(",")));
         }
-        for form in &set.forms {
-            forms.push_str(&format!("forms\t{}\t{form}\n", set.base()));
+        for (&part, fit) in &set.fits {
+            let (capacity, tactical, empty) = fit.magazine.map_or((0, 0, 0), |m| (m.capacity, m.tactical.milliseconds(), m.empty.milliseconds()));
+            mods.push_str(&format!("mods\t{}\t{}\t{part}\t{capacity}\t{tactical}\t{empty}\n", set.base(), fit.modification));
         }
     }
-    Ok([("PartSlots.tsv", slots), ("PartForms.tsv", forms)])
+    Ok([("PartSlots.tsv", slots), ("PartMods.tsv", mods)])
 }
 
 /// What of a weapon's kit a part of its set may stand in the way of: a module as its kind (a second
@@ -399,16 +380,8 @@ enum WithPart {
     Needs,
 }
 
-/// The lobby's `PartExcludes.tsv` of the game's files (`flash/lobby_menu/movie.json`, `derived`;
-/// `srp-lobby-tables`): what keeps a part of a set off a weapon of the set as it stands, by the
-/// server's rule (`session`'s `items_rules::form_holds`) one thing of the kit at a time, so the
-/// Attachments window shows it before a player asks. A row of `excludes`: a set (its base item), a
-/// part and a module or own paint in an upgrade slot (an optic may be a scope and a second sight)
-/// that a form of the set holds without the part and not with it; of `needs`: one that a form holds
-/// with the part only. Refused, with the reason, when the answer
-/// depends on the set's other parts or a second sight's side, when two modules a form holds each
-/// with the part do not go together with it, or when a set's forms take other paints or decals:
-/// the table would not say what the server does.
+/// Derive allowed and refused pairs for the lobby. Exercise every
+/// combination of the real slots without allocating an item for it.
 pub fn lobby_part_excludes<F: GameFiles + ?Sized>(files: &F) -> Result<(&'static str, String), GameDataError> {
     let path = super::dictionary::PATH;
     let dictionary = files
@@ -416,8 +389,7 @@ pub fn lobby_part_excludes<F: GameFiles + ?Sized>(files: &F) -> Result<(&'static
         .ok_or_else(|| GameDataError(format!("no {path}")))
         .and_then(|bytes| Dictionary::parse(bytes).map_err(|why| GameDataError(format!("{path}: {}", why.0))))?;
     let modules = Modules::of(files)
-        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?
-        .with_forms(&dictionary);
+        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?;
     let fitted = |things: &[KitThing]| {
         things.iter().fold(Fitted::default(), |fitted, thing| match *thing {
             KitThing::Module(module, kind, side) => {
@@ -427,34 +399,35 @@ pub fn lobby_part_excludes<F: GameFiles + ?Sized>(files: &F) -> Result<(&'static
             KitThing::Paint(_) => fitted,
         })
     };
-    let holds = |form: u16, thing: KitThing| match thing {
-        KitThing::Module(module, kind, _) => modules.takes(form, module, kind) && modules.check(form, fitted(&[thing])).is_ok(),
-        KitThing::Paint(paint) => dictionary.own_camouflages.goes_on(paint, form, true),
-    };
-    let paints_and_decals = |form: u16| -> Result<(bool, bool), GameDataError> {
-        let cfg = dictionary.item(form).map(|item| item.cfg_name.as_str()).ok_or_else(|| GameDataError(format!("no item {form}")))?;
-        let config = game_data::config(files, cfg)?.ok_or_else(|| GameDataError(format!("no {cfg}")))?;
-        let mods = super::modifications::ItemMods::from_config(form, &config).map_err(|why| GameDataError(format!("{cfg}: {}", why.0)))?;
-        Ok(mods.map_or((false, false), |mods| (mods.camo, mods.decal)))
-    };
     let mut excludes = Vec::new();
     let mut needs = Vec::new();
     for set in &dictionary.part_sets {
         let base = set.base();
-        let flags = paints_and_decals(base)?;
-        for &form in &set.forms {
-            if paints_and_decals(form)? != flags {
-                return Err(GameDataError(format!("set {base}: form {form} takes other paints or decals than its base")));
+        let mut selections = vec![Vec::new()];
+        for slot in &set.slots {
+            let count = selections.len();
+            for &part in &slot.parts {
+                for i in 0..count {
+                    let mut selected = selections[i].clone();
+                    selected.push(part);
+                    selections.push(selected);
+                }
             }
         }
+        let check = |parts: &[u16], fit| modules.check_selection(set, parts, fit);
+        let holds = |parts: &[u16], thing: KitThing| match thing {
+            KitThing::Module(module, kind, _) => modules.takes(set.body(parts), module, kind)
+                && check(parts, fitted(&[thing])).is_ok(),
+            KitThing::Paint(paint) => dictionary.own_camouflages.goes_on(paint, base, true),
+        };
         let mut things: Vec<KitThing> = Vec::new();
-        for &form in &set.forms {
-            for (module, kind) in modules.fits(form) {
+        for body in std::iter::once(base).chain(set.bodies.values().copied()) {
+            for (module, kind) in modules.fits(body) {
                 let sides: &[Option<Side>] = if kind == Kind::SecondSight { &[Some(Side::Left), Some(Side::Right)] } else { &[None] };
                 things.extend(sides.iter().map(|&side| KitThing::Module(module, kind, side)));
             }
-            things.extend(dictionary.own_camouflages.of(form).map(KitThing::Paint));
         }
+        things.extend(dictionary.own_camouflages.of(base).map(KitThing::Paint));
         let mut unique = Vec::new();
         for thing in things {
             if !unique.contains(&thing) {
@@ -464,14 +437,18 @@ pub fn lobby_part_excludes<F: GameFiles + ?Sized>(files: &F) -> Result<(&'static
         let things = unique;
         // (part, thing's dict id, its slot): what the part does to it, the same from every form and side
         let mut seen: Vec<((u16, u16, u8), WithPart)> = Vec::new();
-        for &without in &set.forms {
-            for part in set.slots.iter().flat_map(|slot| slot.parts.iter().copied()) {
-                let Some(with) = set.fit(without, part).map(|fit| fit.on).filter(|&on| on != without) else {
+        for without in &selections {
+            check(without, Fitted::default()).map_err(|why| GameDataError(format!("set {base}: {without:?}: {why:?}")))?;
+            for (&part, fit) in &set.fits {
+                if without.contains(&part) {
                     continue;
-                };
+                }
+                let mut with = without.clone();
+                with.retain(|p| set.fits[p].slot != fit.slot);
+                with.push(part);
                 let mut kept = Vec::new();
                 for &thing in &things {
-                    let outcome = match (holds(without, thing), holds(with, thing)) {
+                    let outcome = match (holds(without, thing), holds(&with, thing)) {
                         (true, true) => WithPart::Kept,
                         (true, false) => WithPart::Excludes,
                         (false, true) => WithPart::Needs,
@@ -498,7 +475,7 @@ pub fn lobby_part_excludes<F: GameFiles + ?Sized>(files: &F) -> Result<(&'static
                     for &second in &kept[i + 1..] {
                         let (KitThing::Module(_, a, _), KitThing::Module(_, b, _)) = (first, second) else { continue };
                         let both = [first, second];
-                        if a != b && modules.check(without, fitted(&both)).is_ok() && modules.check(with, fitted(&both)).is_err() {
+                        if a != b && check(without, fitted(&both)).is_ok() && check(&with, fitted(&both)).is_err() {
                             return Err(GameDataError(format!(
                                 "set {base}: part {part} keeps {} and {} each but not together",
                                 first.dict(),

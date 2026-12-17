@@ -7,6 +7,10 @@ impl GuardDictionary for Data {
     fn item(&self, id: u16) -> Option<bool> {
         self.0.item(id).map(|item| item.is_stack)
     }
+    fn modifications(&self, id: u16, rows: &[(u32, bool)]) -> Result<(), (u32, bool)> {
+        survarium::v026g::modifications::Modifications::shared()
+            .check_on(self.0, id, rows.iter().copied())
+    }
     fn map(&self, id: u16) -> bool {
         maps::map_mode(maps::MapId::new(id)).is_some_and(|map| map.is_playable())
     }
@@ -149,6 +153,70 @@ fn a_free_for_alls_own_sides_and_kill_target_go_together() {
     let bad = [&plain[..], entry].concat();
     assert!(messages::options(&bad, &data).is_err());
     assert!(info::parse_options(&bad, data.0).is_err());
+}
+
+#[test]
+fn carried_changes_select_the_right_table_and_fit_the_native_descriptor() {
+    let data = Data(Dictionary::shared());
+    let mut profile = options(false);
+    profile.players[0].items[0].modifications = vec![(3000, true), (2000, false)];
+    let bytes = info::options_bytes(&profile, data.0).unwrap();
+    let at = bytes.windows(11)
+        .position(|window| window == [2, 0xB8, 0x0B, 0, 0, 1, 0xD0, 0x07, 0, 0, 0])
+        .unwrap();
+    for state in [1, 0xFF] {
+        let mut valid = bytes.clone();
+        valid[at + 5] = state;
+        assert_eq!(messages::options(&valid, &data), Ok(1));
+        assert_eq!(info::parse_options(&valid, data.0).unwrap(), profile);
+    }
+    let reject = |bad: &[u8]| {
+        assert!(messages::options(bad, &data).is_err());
+        assert!(info::parse_options(bad, data.0).is_err());
+    };
+    for (offset, value) in [(0, 9), (5, 0), (5, 2), (5, 0xFE), (10, 1)] {
+        let mut bad = bytes.clone();
+        bad[at + offset] = value;
+        reject(&bad);
+    }
+    for id in [0u32, u32::MAX] {
+        let mut bad = bytes.clone();
+        bad[at + 6..at + 10].copy_from_slice(&id.to_le_bytes());
+        reject(&bad);
+    }
+    for end in at..=at + 11 {
+        reject(&bytes[..end]);
+    }
+}
+
+#[test]
+fn two_fully_fitted_guns_per_kit_fit_the_match_message() {
+    let data = Data(Dictionary::shared());
+    let mut opts = options(false);
+    let player = &mut opts.players[0];
+    let mut item = player.items[0].clone();
+    // Exercise the wire widths with stock table rows. Three rolls on
+    // every item and five more changes plus three upgrades on each gun.
+    item.modifications = vec![(2000, false), (2001, false), (2002, false)];
+    player.items = vec![item; info::MAX_ITEMS];
+    player.kits = vec![player.kits[0].clone(); info::MAX_KITS];
+    for (index, kit) in player.kits.iter_mut().enumerate() {
+        for (slot, held) in kit.slots.iter_mut().enumerate() {
+            let at = index * 23 + slot;
+            *held = Some((at as u16, 1));
+            let item = &mut player.items[at];
+            item.instance_id = at as u32 + 1;
+            if matches!(slot, 7 | 10) {
+                item.modifications.resize(8, (2003, false));
+                item.upgrades = vec![info::Upgrade::default(); 3];
+            }
+        }
+    }
+    opts.players = vec![player.clone(); 20];
+    let packet = info::StaticInfo::new(&opts, data.0).unwrap();
+    assert!(packet.payload(19).unwrap().len() <= info::MAX_MESSAGE);
+    assert_eq!(messages::options(packet.options(), &data), Ok(20));
+    assert_eq!(info::parse_options(packet.options(), data.0).unwrap(), opts);
 }
 
 #[test]
@@ -366,6 +434,9 @@ struct Wide(Data);
 impl GuardDictionary for Wide {
     fn item(&self, id: u16) -> Option<bool> {
         self.0.item(id)
+    }
+    fn modifications(&self, id: u16, rows: &[(u32, bool)]) -> Result<(), (u32, bool)> {
+        self.0.modifications(id, rows)
     }
     fn map(&self, id: u16) -> bool {
         id == 300 || self.0.map(id)

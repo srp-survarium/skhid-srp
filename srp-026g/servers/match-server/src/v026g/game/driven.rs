@@ -1136,7 +1136,9 @@ impl Game {
                     .and_then(|block| block.animation)
                     .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
                     .and_then(|events| {
-                        let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns);
+                        let clip_s = self.formed.profiles.get(place).and_then(|profile| {
+                            crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns, &profile.items)
+                        });
                         crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
                     });
                 walkers.bots.world_reload(place, snapshot.time, clip);
@@ -1193,7 +1195,7 @@ impl Game {
                         .and_then(|block| block.animation)
                         .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
                         .and_then(|events| {
-                            let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns);
+                            let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns, &profile.items);
                             crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
                         })
                 {

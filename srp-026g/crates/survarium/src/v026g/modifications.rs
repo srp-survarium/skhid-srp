@@ -388,9 +388,72 @@ pub struct Bonuses {
     pub reputation: [f32; 4],
 }
 
+/// Magazine-specific timing and optional hand clips. The native reload
+/// state and server prediction read the same modifier entries. Each pair
+/// is [tactical, empty], with the second pair for a turned magazine.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MagazineReload {
+    pub factor: f32,
+    pub hands: Option<[[String; 2]; 2]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct WeaponPart {
+    gun: u16,
+    item: u16,
+    reload: Option<MagazineReload>,
+}
+
+fn magazine_reload(row: &ConfigValue) -> Result<Option<MagazineReload>, ConfigError> {
+    use ConfigValue::{Indexed, Integer, String as Text};
+
+    let invalid = || ConfigError("invalid weapon part reload modifiers".into());
+    let mut factor = None;
+    let mut hands = [None; 8];
+    for change in row.req("modifiers")?.children() {
+        let Indexed(path) = change.req("path")? else { return Err(invalid()) };
+        match path.as_slice() {
+            [Text(section)] if section == "parameters" => {
+                let Indexed(pair) = change.req("value")? else { return Err(invalid()) };
+                let [Text(key), value] = pair.as_slice() else { return Err(invalid()) };
+                if key != "srp_reload_factor" {
+                    continue;
+                }
+                let value = value.as_f32().filter(|v| v.is_finite() && *v > 0.0).ok_or_else(invalid)?;
+                if change.i32_at("type")? != 3 || factor.replace(value).is_some() {
+                    return Err(invalid());
+                }
+            }
+            [Text(states), Text(reload), Text(clips), Integer(index)]
+                if states == "states" && reload == "reload" && clips == "user_animations" =>
+            {
+                let index = usize::try_from(*index).map_err(|_| invalid())?;
+                let clip = change.str_at("value")?;
+                let slot = hands.get_mut(index).ok_or_else(invalid)?;
+                if change.i32_at("type")? != 0 || clip.is_empty() || slot.replace(clip).is_some() {
+                    return Err(invalid());
+                }
+            }
+            _ => {}
+        }
+    }
+    let hands = match hands {
+        [None, None, None, None, None, None, None, None] => None,
+        [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f), Some(g), Some(h)]
+            if [a, b, c, d] == [e, f, g, h] && factor.is_some() =>
+        {
+            Some([[a.into(), b.into()], [c.into(), d.into()]])
+        }
+        _ => return Err(invalid()),
+    };
+    Ok(factor.map(|factor| MagazineReload { factor, hands }))
+}
+
 /// Everything of the three files.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Modifications {
+    /// Wire-only modifiers. Excluded from rolls, rerolls, defects and rank.
+    parts: std::collections::BTreeMap<u32, WeaponPart>,
     /// By `id`.
     pub modifications: Vec<Modification>,
     /// By `id`.
@@ -750,10 +813,29 @@ impl Modifications {
 
     pub fn parse(modifications: &[u8], craft: &[u8], reroll: &[u8]) -> Result<Self, ConfigError> {
         let root = ConfigValue::parse(modifications)?;
-        let mut list: Vec<Modification> = root
-            .req("modifications")?
-            .children()
-            .into_iter()
+        let mut parts = std::collections::BTreeMap::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let entries = root.req("modifications")?.children();
+        for row in &entries {
+            let id = number(row.req("id")?)?;
+            if !seen.insert(id) {
+                return Err(ConfigError(format!("duplicate modification {id}")));
+            }
+            if row.get("srp_part").is_some() {
+                let key = |name| u16::try_from(row.i32_at(name)?)
+                    .map_err(|_| ConfigError(format!("invalid {name} for modification {id}")));
+                if row.f32_at("drop_weight")? != 0.0 {
+                    return Err(ConfigError(format!("weapon part {id} is rollable")));
+                }
+                parts.insert(id, WeaponPart {
+                    gun: key("srp_base")?,
+                    item: key("srp_part")?,
+                    reload: magazine_reload(row)?,
+                });
+            }
+        }
+        let mut list: Vec<Modification> = entries.into_iter()
+            .filter(|row| row.get("srp_part").is_none())
             .map(|row| {
                 Ok(Modification {
                     id: number(row.req("id")?)?,
@@ -802,6 +884,7 @@ impl Modifications {
         let reroll = ConfigValue::parse(reroll)?;
         let reroll = reroll.req("parameters")?;
         Ok(Self {
+            parts,
             modifications: list,
             defects,
             craft: Craft {
@@ -811,6 +894,71 @@ impl Modifications {
                 price: silver_prices(reroll, "reroll_price_premium")?,
             },
         })
+    }
+
+    /// Every modification the server may send has to exist for this exact
+    /// gun and part. The native config cook assumes a successful lookup.
+    pub fn check_parts(&self, dictionary: &Dictionary) -> Result<(), ConfigError> {
+        let mut count = 0;
+        for set in &dictionary.part_sets {
+            for (&part, fit) in &set.fits {
+                if self.weapon_part(set.base(), fit.modification) != Some(part)
+                    || self.magazine_reload(set.base(), fit.modification).is_some() != fit.magazine.is_some()
+                {
+                    return Err(ConfigError(format!("incorrect part modification for {} and {part}", set.base())));
+                }
+                count += 1;
+            }
+        }
+        if self.parts.len() != count {
+            return Err(ConfigError("weapon part modifications disagree with srp_module_sets".into()));
+        }
+        Ok(())
+    }
+
+    pub fn weapon_part(&self, host: u16, id: u32) -> Option<u16> {
+        self.parts.get(&id).filter(|p| p.gun == host).map(|p| p.item)
+    }
+
+    pub fn magazine_reload(&self, host: u16, id: u32) -> Option<&MagazineReload> {
+        self.parts.get(&id).filter(|p| p.gun == host)?.reload.as_ref()
+    }
+
+    pub fn known_on(&self, host: u16, id: u32, state: bool) -> bool {
+        self.is_known(id, state) || (!state && self.weapon_part(host, id).is_some())
+    }
+
+    /// Check a complete native item descriptor, returning its first invalid
+    /// (id, state). Stock rolls and defects use their respective global
+    /// tables. Generated rows write a gun-specific key (e.g. srp_part_7)
+    /// exactly once. Applying two rows for that key can mix magazine clips,
+    /// capacity and timing even when both rows exist.
+    pub fn check_on(
+        &self,
+        dictionary: &Dictionary,
+        host: u16,
+        changes: impl IntoIterator<Item = (u32, bool)>,
+    ) -> Result<(), (u32, bool)> {
+        let mut occupied = 0u16;
+        for (index, row @ (id, state)) in changes.into_iter().enumerate() {
+            if index >= srp_validate::messages::MAX_MODIFICATIONS {
+                return Err(row);
+            }
+            if self.is_known(id, state) {
+                continue;
+            }
+            if state {
+                return Err(row);
+            }
+            let part = self.weapon_part(host, id).ok_or(row)?;
+            let fit = dictionary.part_fit(host, part).ok_or(row)?;
+            let bit = 1u16 << (fit.slot as u8);
+            if fit.modification != id || occupied & bit != 0 {
+                return Err(row);
+            }
+            occupied |= bit;
+        }
+        Ok(())
     }
 
     pub fn modification(&self, id: u32) -> Option<&Modification> {

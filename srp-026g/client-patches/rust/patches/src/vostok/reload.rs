@@ -23,10 +23,24 @@
 
 use ::second_sight::PairReload;
 use super::second_sight::{self, WeaponId};
+use super::config::ConfigValue;
 use super::context::Context;
 use super::hook::Thread;
 use super::world::{Player, read};
 use crate::raw;
+
+/// The separate multiplier contributed by the fitted magazine. The standard
+/// reload_time key already includes any roll or defect on this copy.
+pub fn magazine_factor(ctx: &Context<'_>) -> Option<f32> {
+    // SAFETY: this is reload.magazine_time at 0x30B368, where EAX was just
+    // loaded from the cook's saved parameters node ([ebp-4]).
+    let parameters = unsafe { raw::site::reload_magazine_time::parameters(ctx) }?;
+    // SAFETY: query_weapon_states retains the weapon config until 0x30B97B.
+    // EAX is its parameters table, which the next call also reads.
+    let table = unsafe { ConfigValue::read(parameters) }.ok()?.table().ok()?;
+    let factor = table.required(c"srp_reload_factor").ok()?.number().ok()?;
+    (factor.is_finite() && factor > 0.0).then_some(factor)
+}
 
 /// The channel's name, as the content writes it.
 const CHANNEL: &[u8] = b"reload_commit\0";

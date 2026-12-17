@@ -27,8 +27,7 @@ package survarium.upgrade
    import survarium.data.LocalizationData;
    import survarium.data.AttachmentStats;
    import survarium.data.PairedReload;
-   import survarium.data.PartSlots;
-   import survarium.data.PartForms;
+   import survarium.item.WeaponParts;
    import survarium.data.PartExcludes;
    import survarium.data.ModuleKinds;
    import survarium.data.SecondSights;
@@ -105,79 +104,15 @@ package survarium.upgrade
       public var previewHint:PreviewHint = new PreviewHint();
       public var placement:SecondSightPanel;
 
-      // The slots of a weapon's part sets (PartSlots, PartForms: the dictionary's srp_module_sets),
-      // 7 to 13: a part makes the weapon another item of its set, so the profile shows it by the item
-      // the weapon is, not by a record of its own.
+      // Slots 7 to 13 are fitted attachments on the original weapon.
       public static const PART_FIRST:int = 7;
       public static const PART_LAST:int = 13;
       // the paired magazine, whose four reloads PairedReload shows
       private static const PAIRED_MAG:int = 2682;
       public var partSlots:Array = [];
 
-      // A part set: its slots in order ({slot, label, parts: dict ids}) and its forms; by each form,
-      // its set and its index there (a mixed radix number: a slot's choice 0 none, n its nth part).
-      private static var _sets:Dictionary;
-      private static var _formOf:Dictionary;
-      private static var _partSlot:Dictionary;
-
-      private static function partSets() : void
-      {
-         var row:Object = null;
-         var set:Object = null;
-         var part:String = null;
-         if(_sets)
-         {
-            return;
-         }
-         _sets = new Dictionary();
-         _formOf = new Dictionary();
-         _partSlot = new Dictionary();
-         for each(row in PartSlots.slots)
-         {
-            if(!_sets[row.set])
-            {
-               _sets[row.set] = {base:int(row.set),slots:[],forms:[]};
-            }
-            set = {slot:int(row.slot),label:String(row.label),parts:[]};
-            for each(part in String(row.parts).split(","))
-            {
-               set.parts.push(int(part));
-               _partSlot[int(part)] = int(row.slot);
-            }
-            _sets[row.set].slots.push(set);
-         }
-         for each(row in PartForms.forms)
-         {
-            _formOf[row.form] = {set:_sets[row.set],index:_sets[row.set].forms.length};
-            _sets[row.set].forms.push(int(row.form));
-         }
-      }
-
-      // The part a form holds in a slot, 0 for none (or an item of no set).
-      public static function heldPart(dictId:int, slot:int) : int
-      {
-         partSets();
-         var form:Object = _formOf[dictId];
-         var stride:int = 1;
-         var axis:Object = null;
-         if(!form)
-         {
-            return 0;
-         }
-         for each(axis in form.set.slots)
-         {
-            var choice:int = int(form.index / stride) % (axis.parts.length + 1);
-            if(axis.slot == slot)
-            {
-               return choice == 0 ? 0 : int(axis.parts[choice - 1]);
-            }
-            stride *= axis.parts.length + 1;
-         }
-         return 0;
-      }
-
-      // What a part of a set stands in the way of, by the set's base (PartExcludes, made by
-      // srp-lobby-tables of the server's rule, items_rules::form_holds, a thing at a time): rows
+      // What a part stands in the way of, by gun (PartExcludes, made by
+      // srp-lobby-tables from the server's rule, a thing at a time): rows
       // {part, thing, slot, needs}, the thing in that upgrade slot held only without the part, or
       // (needs) only with it.
       private static var _partBlocks:Dictionary;
@@ -217,11 +152,8 @@ package survarium.upgrade
       // busy_body_fit). The server refuses each of them: nothing is sent (takes).
       public function inTheWay(slot:int, dictId:int) : String
       {
-         var form:Object = null;
          var block:Object = null;
-         partSets();
-         form = hostDictId >= 0 ? _formOf[hostDictId] : null;
-         if(!form)
+         if(!WeaponParts.hasSlots(hostDictId))
          {
             return null;
          }
@@ -229,9 +161,9 @@ package survarium.upgrade
          {
             return LocalizationData.getName("st_srp_parts_locked");
          }
-         for each(block in partBlocks(int(form.set.base)))
+         for each(block in partBlocks(hostDictId))
          {
-            var partSlot:int = int(_partSlot[block.part]);
+            var partSlot:int = WeaponParts.slotOf(block.part);
             var worn:Boolean = this.heldIn(partSlot) == block.part;
             var held:Boolean = this.heldIn(block.slot) == block.thing;
             if(block.needs)
@@ -327,32 +259,16 @@ package survarium.upgrade
          }
       }
 
-      // The label of a part slot on a weapon: its set's (a localization key), null for a slot its set
-      // has not.
-      private static function partLabel(dictId:int, slot:int) : String
-      {
-         partSets();
-         var form:Object = _formOf[dictId];
-         var axis:Object = null;
-         for each(axis in form ? form.set.slots : [])
-         {
-            if(axis.slot == slot)
-            {
-               return axis.label;
-            }
-         }
-         return null;
-      }
-
-      // Reconstruct installed parts from the confirmed model. The same
+      // Resolve the part dictionary IDs from the confirmed item. The same
       // owned attachment may be shared by multiple weapons, like a grip.
       private static function fitted(item:Object) : Array
       {
          var upgrades:Array = kitUpgrades(item.upgrades as Array,uint(item.secondSightItem));
+         if(!item.parts) return upgrades;
          var part:Object = null;
          for(var slot:int = PART_FIRST; slot <= PART_LAST; slot++)
          {
-            var held:int = heldPart(int(item.dictId),slot);
+            var held:int = item.parts.inSlot(slot);
             part = held != 0 ? inventoryItemOf(held) : null;
             if(part)
             {
@@ -574,11 +490,8 @@ package survarium.upgrade
       public static function attachmentSlot(dictId:int) : int
       {
          var row:Object = null;
-         partSets();
-         if(dictId in _partSlot)
-         {
-            return int(_partSlot[dictId]);
-         }
+         var partSlot:int = WeaponParts.slotOf(dictId);
+         if(partSlot >= PART_FIRST) return partSlot;
          if(dictId >= ItemDictId.SHOP_SCOPE_FIRST && dictId <= ItemDictId.SHOP_SCOPE_LAST)
          {
             return CosmeticSlot.CAMOUFLAGE;
@@ -1419,7 +1332,7 @@ package survarium.upgrade
          var label:String = null;
          for each(slot in this.partSlots)
          {
-            label = partLabel(hostDictId,slot.index);
+            label = WeaponParts.label(hostDictId,slot.index);
             slot.label = label ? LocalizationData.getName(label) : "";
          }
       }

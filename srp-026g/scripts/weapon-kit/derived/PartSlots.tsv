@@ -1,4 +1,4 @@
-# The harness's own (check.sh --derived): the AK-74's four parts and the RPD's bipod, as the game data's
+# The harness's own (check.sh --derived): four AK-74 parts, the RPD bipod and PPSh drum, as the game's
 # srp_module_sets (srp-lobby-tables' PartSlots).
 list	set:int	slot:int	label:String	parts:String
 slots	2296	7	st_srp_paired_mag	2682
@@ -6,3 +6,4 @@ slots	2296	8	st_srp_long_barrel	2683
 slots	2296	9	st_srp_ak74_legs	2685
 slots	2296	10	st_srp_ak74_stock	2686
 slots	77	9	st_srp_rpd_legs	2684
+slots	106	7	st_srp_part_magazine	2740

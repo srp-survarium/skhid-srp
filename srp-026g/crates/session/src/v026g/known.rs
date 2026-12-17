@@ -67,7 +67,8 @@ impl Lacking {
     /// (`items_rules::retired_items_to_plain`, `rewards::retired_items_to_plain`).
     fn item(&mut self, dict_id: u32, place: &str) {
         let known = u16::try_from(dict_id).ok().is_some_and(|dict_id| {
-            Dictionary::shared().item(dict_id).is_some() || retired_items::copy_of(dict_id).is_some()
+            let dictionary = Dictionary::shared();
+            dictionary.item(retired_items::current_in(dictionary, dict_id)).is_some()
         });
         if !known {
             note(&mut self.items, dict_id, place);
@@ -120,8 +121,16 @@ impl Lacking {
 
     fn descr(&mut self, item: &ItemDescr, place: &str) {
         self.item(u32::from(item.dict_id), place);
-        for modification in &item.modifications {
-            self.own_modification(modification.id, place);
+        // Reports store the wire copy, where a part is a gun-specific modification.
+        // Inventory and reroll fields above can never hold these wire-only ids.
+        let dictionary = Dictionary::shared();
+        let mut current = item.clone();
+        super::rewards::restore_descriptor(&mut current, dictionary);
+        let kept = current.modifications.iter()
+            .filter(|entry| entry.state || !retired_rolls::is_replaced_at_load(entry.id))
+            .map(|entry| (entry.id, entry.state));
+        if let Err((id, _)) = Modifications::shared().check_on(dictionary, current.dict_id, kept) {
+            note(&mut self.modifications, id, place);
         }
     }
 

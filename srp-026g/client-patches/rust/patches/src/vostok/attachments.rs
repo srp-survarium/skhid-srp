@@ -131,6 +131,8 @@ pub struct Named {
 #[derive(Clone, Copy)]
 pub struct Kept {
     pub named: Named,
+    /// The modules table's body key. The inventory keeps the original gun.
+    pub body: DictId,
     /// The shells' frame as a matrix times the scope's, when the scope's
     /// frame moved.
     pub shells: Option<Affine>,
@@ -457,25 +459,27 @@ fn side(data: &ConfigTable<'_>) -> Option<Side> {
     }
 }
 
-/// The parts a weapon item wears, `data/srp_parts`: a list of dict ids (its
-/// form's config's, the dictionary's part set). None, the parts it names
-/// past [`weapon_modules::MAX_LOOK`] or one that is no dict id: it wears
-/// nothing, and `resolve` draws it as the gun alone would be.
-fn look(data: &ConfigTable<'_>) -> Look {
-    let Ok(Some(parts)) = data.get(c"srp_parts") else { return Look::default() };
-    let Ok(parts) = parts.entries() else { return Look::default() };
-    let ids = || parts.iter().map(|part| DictId::new(u16::try_from(part.ok()?.integer().ok()?).ok()?));
-    if ids().any(|id| id.is_none()) {
-        return Look::default();
+/// Each fitted part adds one integer to the weapon's cooked data. Read
+/// the same keys for a lobby preview and a match, in logical slot order
+/// regardless of the order the modifications were applied. A bad id must
+/// never silently select a different body by disappearing from the set.
+fn look(data: &ConfigTable<'_>) -> Option<Look> {
+    const KEYS: [&CStr; 7] = [
+        c"srp_part_7", c"srp_part_8", c"srp_part_9", c"srp_part_10", c"srp_part_11", c"srp_part_12", c"srp_part_13",
+    ];
+    let mut parts = [None; KEYS.len()];
+    for (place, key) in parts.iter_mut().zip(KEYS) {
+        let Some(value) = data.get(key).ok()? else { continue };
+        *place = Some(DictId::new(u16::try_from(value.integer().ok()?).ok()?)?);
     }
-    Look::of(ids().flatten()).unwrap_or_default()
+    Look::of(parts.into_iter().flatten())
 }
 
 /// What a weapon config names under `data`: `srp_gun`, the gun's dict id,
 /// and `srp_scope`, `srp_muzzle`, `srp_grip`, each a fitted module's dict
 /// id or 0, and `srp_second_sight` with `srp_second_side` (the second sight
-/// item's modification, from the weapon kit's slot 6), and the parts it
-/// wears, `srp_parts`. None for a config without `srp_gun`.
+/// item's modification, from the weapon kit's slot 6), and the parts in
+/// slots 7 to 13. None for a config without `srp_gun`.
 ///
 /// # Safety
 /// `root` is a live weapon config's root.
@@ -488,7 +492,7 @@ unsafe fn named(root: raw::EngineCfg) -> Option<Named> {
         muzzle: dict(&data, c"srp_muzzle"),
         grip: dict(&data, c"srp_grip"),
         second_sight,
-        look: look(&data),
+        look: look(&data)?,
     };
     Some(Named { gun: dict(&data, c"srp_gun")?, wanted })
 }
@@ -672,7 +676,7 @@ impl Asked<'_> {
     /// says whether a part has one). A model that did not come, or other
     /// parts than were asked for: the weapon is forgotten (drawn as its bare
     /// body alone) and a line says so once.
-    pub fn hold(self, placements: impl Iterator<Item = (Placement, bool)> + Clone) {
+    pub fn hold(self, body: DictId, placements: impl Iterator<Item = (Placement, bool)> + Clone) {
         let own = placements.clone().count();
         let asked = placements.clone().map(|(_, aimed)| 1 + usize::from(aimed)).sum::<usize>();
         // SAFETY: the results are alive for the callback, one a request in
@@ -705,7 +709,7 @@ impl Asked<'_> {
             parts
         };
         let fit = match parts {
-            Some(parts) => Some(Fit::Held { kept: Kept { named: self.named, shells: None }, parts }),
+            Some(parts) => Some(Fit::Held { kept: Kept { named: self.named, body, shells: None }, parts }),
             None => {
                 once(&NOT_HELD, "attachments: a weapon's parts did not load, gun ", u32::from(self.named.gun.get()));
                 None

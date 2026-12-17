@@ -1,6 +1,29 @@
 {
- "_about": "The parts guns wear (scripts/weapon-parts/parts.py; docs/notes/weapon-parts.md): each set's forms' configs, the base's as every row above leaves it with the parts it wears (data/srp_parts), their items_compatibility pairs and the set (srp_module_sets); a magazine of another size its size and reload.",
+ "_about": "One hidden modification per gun and compatible part. Keep issued ids and v101 legacy rows on regeneration.",
+ "add_entry": [
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 202
+   },
+   "like": {
+    "prop_id": 186
+   },
+   "values": {
+    "prop_id": 203,
+    "prop_name": "st_srp_attachments",
+    "max_value": "65535"
+   }
+  }
+ ],
  "_inputs": [
+  {
+   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/*"
+  },
+  {
+   "files": "gameplay/items/modifications/modifications.options"
+  },
   {
    "files": "gameplay/items/weapons/wpn_ak_12.options"
   },
@@ -90,93 +113,13 @@
   },
   {
    "files": "gameplay/items/weapons/wpn_winchester_1894.options"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_drum_magazine.b-spline"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_drum_magazine.bones_names"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_tactic_drum_magazine.b-spline"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_tactic_drum_magazine.bones_names"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine.b-spline"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine.bones_names"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine.b-spline"
-  },
-  {
-   "files": "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine.bones_names"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_ak_12/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_ak_74m/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_ak_74n/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_ak_74u/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_akmn/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_akmsu/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_famas/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_fn_fnc/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_glock_17/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_hk416/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_l85a2/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_m4a1/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_mauser_m712/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_mp7/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_msbs_carbine/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_rpk/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_saiga_12/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_vepr/*"
-  },
-  {
-   "files": "animations/single/weapons/srp_reload/wpn_vepr_12/*"
   }
  ],
  "part_sets": [
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "ak_74m",
+   "base": 3,
    "slots": [
     {
      "slot": 11,
@@ -210,71 +153,446 @@
      ]
     }
    ],
-   "forms": [
-    3,
-    3501,
-    3502,
-    3503,
-    3504,
-    3505,
-    3506,
-    3507,
-    3508,
-    3509,
-    3510,
-    3511,
-    3512,
-    3513,
-    3514,
-    3515,
-    3516,
-    3517,
-    3518,
-    3519,
-    3520,
-    3521,
-    3522,
-    3523,
-    3524,
-    3525,
-    3526,
-    3527,
-    3528,
-    3529,
-    3530,
-    3531,
-    3532,
-    3533,
-    3534,
-    3535,
-    3536,
-    3537,
-    3538,
-    3539,
-    3540,
-    3541,
-    3542,
-    3543,
-    3544,
-    3545,
-    3546,
-    3547,
-    3548,
-    3549,
-    3550,
-    3551,
-    3552,
-    3553
+   "modifications": [
+    {
+     "part": 2705,
+     "id": 10001
+    },
+    {
+     "part": 2732,
+     "id": 10005
+    },
+    {
+     "part": 2706,
+     "id": 10002
+    },
+    {
+     "part": 2708,
+     "id": 10003
+    },
+    {
+     "part": 2711,
+     "id": 10004
+    },
+    {
+     "part": 2702,
+     "id": 10000,
+     "capacity": 30
+    },
+    {
+     "part": 2734,
+     "id": 10006,
+     "capacity": 45
+    }
    ],
-   "magazines": {
-    "2702": 30,
-    "2734": 45
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3501,
+     "parts": [
+      2705
+     ]
+    },
+    {
+     "id": 3502,
+     "parts": [
+      2732
+     ]
+    },
+    {
+     "id": 3503,
+     "parts": [
+      2706
+     ]
+    },
+    {
+     "id": 3504,
+     "parts": [
+      2705,
+      2706
+     ]
+    },
+    {
+     "id": 3505,
+     "parts": [
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3506,
+     "parts": [
+      2708
+     ]
+    },
+    {
+     "id": 3507,
+     "parts": [
+      2705,
+      2708
+     ]
+    },
+    {
+     "id": 3508,
+     "parts": [
+      2708,
+      2732
+     ]
+    },
+    {
+     "id": 3509,
+     "parts": [
+      2711
+     ]
+    },
+    {
+     "id": 3510,
+     "parts": [
+      2705,
+      2711
+     ]
+    },
+    {
+     "id": 3511,
+     "parts": [
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3512,
+     "parts": [
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3513,
+     "parts": [
+      2705,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3514,
+     "parts": [
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3515,
+     "parts": [
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3516,
+     "parts": [
+      2705,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3517,
+     "parts": [
+      2708,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3518,
+     "parts": [
+      2702
+     ]
+    },
+    {
+     "id": 3519,
+     "parts": [
+      2702,
+      2705
+     ]
+    },
+    {
+     "id": 3520,
+     "parts": [
+      2702,
+      2732
+     ]
+    },
+    {
+     "id": 3521,
+     "parts": [
+      2702,
+      2706
+     ]
+    },
+    {
+     "id": 3522,
+     "parts": [
+      2702,
+      2705,
+      2706
+     ]
+    },
+    {
+     "id": 3523,
+     "parts": [
+      2702,
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3524,
+     "parts": [
+      2702,
+      2708
+     ]
+    },
+    {
+     "id": 3525,
+     "parts": [
+      2702,
+      2705,
+      2708
+     ]
+    },
+    {
+     "id": 3526,
+     "parts": [
+      2702,
+      2708,
+      2732
+     ]
+    },
+    {
+     "id": 3527,
+     "parts": [
+      2702,
+      2711
+     ]
+    },
+    {
+     "id": 3528,
+     "parts": [
+      2702,
+      2705,
+      2711
+     ]
+    },
+    {
+     "id": 3529,
+     "parts": [
+      2702,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3530,
+     "parts": [
+      2702,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3531,
+     "parts": [
+      2702,
+      2705,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3532,
+     "parts": [
+      2702,
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3533,
+     "parts": [
+      2702,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3534,
+     "parts": [
+      2702,
+      2705,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3535,
+     "parts": [
+      2702,
+      2708,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3536,
+     "parts": [
+      2734
+     ]
+    },
+    {
+     "id": 3537,
+     "parts": [
+      2705,
+      2734
+     ]
+    },
+    {
+     "id": 3538,
+     "parts": [
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3539,
+     "parts": [
+      2706,
+      2734
+     ]
+    },
+    {
+     "id": 3540,
+     "parts": [
+      2705,
+      2706,
+      2734
+     ]
+    },
+    {
+     "id": 3541,
+     "parts": [
+      2706,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3542,
+     "parts": [
+      2708,
+      2734
+     ]
+    },
+    {
+     "id": 3543,
+     "parts": [
+      2705,
+      2708,
+      2734
+     ]
+    },
+    {
+     "id": 3544,
+     "parts": [
+      2708,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3545,
+     "parts": [
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3546,
+     "parts": [
+      2705,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3547,
+     "parts": [
+      2711,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3548,
+     "parts": [
+      2706,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3549,
+     "parts": [
+      2705,
+      2706,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3550,
+     "parts": [
+      2706,
+      2711,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3551,
+     "parts": [
+      2708,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3552,
+     "parts": [
+      2705,
+      2708,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3553,
+     "parts": [
+      2708,
+      2711,
+      2732,
+      2734
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "ak_74u",
+   "base": 13,
    "slots": [
     {
      "slot": 11,
@@ -307,53 +625,301 @@
      ]
     }
    ],
-   "forms": [
-    13,
-    3554,
-    3555,
-    3556,
-    3557,
-    3558,
-    3559,
-    3560,
-    3561,
-    3562,
-    3563,
-    3564,
-    3565,
-    3566,
-    3567,
-    3568,
-    3569,
-    3570,
-    3571,
-    3572,
-    3573,
-    3574,
-    3575,
-    3576,
-    3577,
-    3578,
-    3579,
-    3580,
-    3581,
-    3582,
-    3583,
-    3584,
-    3585,
-    3586,
-    3587,
-    3588
+   "modifications": [
+    {
+     "part": 2733,
+     "id": 10011
+    },
+    {
+     "part": 2706,
+     "id": 10008
+    },
+    {
+     "part": 2708,
+     "id": 10009
+    },
+    {
+     "part": 2711,
+     "id": 10010
+    },
+    {
+     "part": 2703,
+     "id": 10007,
+     "capacity": 30
+    },
+    {
+     "part": 2734,
+     "id": 10012,
+     "capacity": 45
+    }
    ],
-   "magazines": {
-    "2703": 30,
-    "2734": 45
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3554,
+     "parts": [
+      2733
+     ]
+    },
+    {
+     "id": 3555,
+     "parts": [
+      2706
+     ]
+    },
+    {
+     "id": 3556,
+     "parts": [
+      2706,
+      2733
+     ]
+    },
+    {
+     "id": 3557,
+     "parts": [
+      2708
+     ]
+    },
+    {
+     "id": 3558,
+     "parts": [
+      2708,
+      2733
+     ]
+    },
+    {
+     "id": 3559,
+     "parts": [
+      2711
+     ]
+    },
+    {
+     "id": 3560,
+     "parts": [
+      2711,
+      2733
+     ]
+    },
+    {
+     "id": 3561,
+     "parts": [
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3562,
+     "parts": [
+      2706,
+      2711,
+      2733
+     ]
+    },
+    {
+     "id": 3563,
+     "parts": [
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3564,
+     "parts": [
+      2708,
+      2711,
+      2733
+     ]
+    },
+    {
+     "id": 3565,
+     "parts": [
+      2703
+     ]
+    },
+    {
+     "id": 3566,
+     "parts": [
+      2703,
+      2733
+     ]
+    },
+    {
+     "id": 3567,
+     "parts": [
+      2703,
+      2706
+     ]
+    },
+    {
+     "id": 3568,
+     "parts": [
+      2703,
+      2706,
+      2733
+     ]
+    },
+    {
+     "id": 3569,
+     "parts": [
+      2703,
+      2708
+     ]
+    },
+    {
+     "id": 3570,
+     "parts": [
+      2703,
+      2708,
+      2733
+     ]
+    },
+    {
+     "id": 3571,
+     "parts": [
+      2703,
+      2711
+     ]
+    },
+    {
+     "id": 3572,
+     "parts": [
+      2703,
+      2711,
+      2733
+     ]
+    },
+    {
+     "id": 3573,
+     "parts": [
+      2703,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3574,
+     "parts": [
+      2703,
+      2706,
+      2711,
+      2733
+     ]
+    },
+    {
+     "id": 3575,
+     "parts": [
+      2703,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3576,
+     "parts": [
+      2703,
+      2708,
+      2711,
+      2733
+     ]
+    },
+    {
+     "id": 3577,
+     "parts": [
+      2734
+     ]
+    },
+    {
+     "id": 3578,
+     "parts": [
+      2733,
+      2734
+     ]
+    },
+    {
+     "id": 3579,
+     "parts": [
+      2706,
+      2734
+     ]
+    },
+    {
+     "id": 3580,
+     "parts": [
+      2706,
+      2733,
+      2734
+     ]
+    },
+    {
+     "id": 3581,
+     "parts": [
+      2708,
+      2734
+     ]
+    },
+    {
+     "id": 3582,
+     "parts": [
+      2708,
+      2733,
+      2734
+     ]
+    },
+    {
+     "id": 3583,
+     "parts": [
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3584,
+     "parts": [
+      2711,
+      2733,
+      2734
+     ]
+    },
+    {
+     "id": 3585,
+     "parts": [
+      2706,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3586,
+     "parts": [
+      2706,
+      2711,
+      2733,
+      2734
+     ]
+    },
+    {
+     "id": 3587,
+     "parts": [
+      2708,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3588,
+     "parts": [
+      2708,
+      2711,
+      2733,
+      2734
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "vityaz",
+   "base": 19,
    "slots": [
     {
      "slot": 11,
@@ -363,16 +929,26 @@
      ]
     }
    ],
-   "forms": [
-    19,
-    3589
+   "modifications": [
+    {
+     "part": 2732,
+     "id": 10013
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3589,
+     "parts": [
+      2732
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "akmn",
+   "base": 80,
    "slots": [
     {
      "slot": 11,
@@ -405,52 +981,300 @@
      ]
     }
    ],
-   "forms": [
-    80,
-    3590,
-    3591,
-    3592,
-    3593,
-    3594,
-    3595,
-    3596,
-    3597,
-    3598,
-    3599,
-    3600,
-    3601,
-    3602,
-    3603,
-    3604,
-    3605,
-    3606,
-    3607,
-    3608,
-    3609,
-    3610,
-    3611,
-    3612,
-    3613,
-    3614,
-    3615,
-    3616,
-    3617,
-    3618,
-    3619,
-    3620,
-    3621,
-    3622,
-    3623,
-    3624
+   "modifications": [
+    {
+     "part": 2705,
+     "id": 10014
+    },
+    {
+     "part": 2732,
+     "id": 10018
+    },
+    {
+     "part": 2706,
+     "id": 10015
+    },
+    {
+     "part": 2707,
+     "id": 10016
+    },
+    {
+     "part": 2711,
+     "id": 10017
+    },
+    {
+     "part": 2735,
+     "id": 10019,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2735": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3590,
+     "parts": [
+      2705
+     ]
+    },
+    {
+     "id": 3591,
+     "parts": [
+      2732
+     ]
+    },
+    {
+     "id": 3592,
+     "parts": [
+      2706
+     ]
+    },
+    {
+     "id": 3593,
+     "parts": [
+      2705,
+      2706
+     ]
+    },
+    {
+     "id": 3594,
+     "parts": [
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3595,
+     "parts": [
+      2707
+     ]
+    },
+    {
+     "id": 3596,
+     "parts": [
+      2705,
+      2707
+     ]
+    },
+    {
+     "id": 3597,
+     "parts": [
+      2707,
+      2732
+     ]
+    },
+    {
+     "id": 3598,
+     "parts": [
+      2711
+     ]
+    },
+    {
+     "id": 3599,
+     "parts": [
+      2705,
+      2711
+     ]
+    },
+    {
+     "id": 3600,
+     "parts": [
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3601,
+     "parts": [
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3602,
+     "parts": [
+      2705,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3603,
+     "parts": [
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3604,
+     "parts": [
+      2707,
+      2711
+     ]
+    },
+    {
+     "id": 3605,
+     "parts": [
+      2705,
+      2707,
+      2711
+     ]
+    },
+    {
+     "id": 3606,
+     "parts": [
+      2707,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3607,
+     "parts": [
+      2735
+     ]
+    },
+    {
+     "id": 3608,
+     "parts": [
+      2705,
+      2735
+     ]
+    },
+    {
+     "id": 3609,
+     "parts": [
+      2732,
+      2735
+     ]
+    },
+    {
+     "id": 3610,
+     "parts": [
+      2706,
+      2735
+     ]
+    },
+    {
+     "id": 3611,
+     "parts": [
+      2705,
+      2706,
+      2735
+     ]
+    },
+    {
+     "id": 3612,
+     "parts": [
+      2706,
+      2732,
+      2735
+     ]
+    },
+    {
+     "id": 3613,
+     "parts": [
+      2707,
+      2735
+     ]
+    },
+    {
+     "id": 3614,
+     "parts": [
+      2705,
+      2707,
+      2735
+     ]
+    },
+    {
+     "id": 3615,
+     "parts": [
+      2707,
+      2732,
+      2735
+     ]
+    },
+    {
+     "id": 3616,
+     "parts": [
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3617,
+     "parts": [
+      2705,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3618,
+     "parts": [
+      2711,
+      2732,
+      2735
+     ]
+    },
+    {
+     "id": 3619,
+     "parts": [
+      2706,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3620,
+     "parts": [
+      2705,
+      2706,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3621,
+     "parts": [
+      2706,
+      2711,
+      2732,
+      2735
+     ]
+    },
+    {
+     "id": 3622,
+     "parts": [
+      2707,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3623,
+     "parts": [
+      2705,
+      2707,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3624,
+     "parts": [
+      2707,
+      2711,
+      2732,
+      2735
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "winchester_1894",
+   "base": 90,
    "slots": [
     {
      "slot": 13,
@@ -467,18 +1291,43 @@
      ]
     }
    ],
-   "forms": [
-    90,
-    3625,
-    3626,
-    3627
+   "modifications": [
+    {
+     "part": 2739,
+     "id": 10021
+    },
+    {
+     "part": 2738,
+     "id": 10020
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3625,
+     "parts": [
+      2739
+     ]
+    },
+    {
+     "id": 3626,
+     "parts": [
+      2738
+     ]
+    },
+    {
+     "id": 3627,
+     "parts": [
+      2738,
+      2739
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "ppsh",
+   "base": 106,
    "slots": [
     {
      "slot": 7,
@@ -488,30 +1337,37 @@
      ]
     }
    ],
-   "forms": [
-    106,
-    3853
+   "modifications": [
+    {
+     "part": 2740,
+     "id": 10022,
+     "capacity": 71,
+     "retime": {
+      "hands": [
+       "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine",
+       "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine"
+      ],
+      "item": [
+       "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_tactic_drum_magazine",
+       "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_drum_magazine"
+      ]
+     }
+    }
    ],
-   "magazines": {
-    "2740": 71
-   },
-   "clips": {
-    "2740": {
-     "hands": [
-      "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine",
-      "animations/single/weapons/ppsh_762x25_71_round_mag/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine"
-     ],
-     "item": [
-      "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_tactic_drum_magazine",
-      "animations/single/weapons/ppsh_762x25_71_round_mag/item/stand/3rd_view/reload_drum_magazine"
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3853,
+     "parts": [
+      2740
      ]
     }
-   },
-   "reload_by_size": 0.5
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "sks",
+   "base": 109,
    "slots": [
     {
      "slot": 11,
@@ -521,16 +1377,26 @@
      ]
     }
    ],
-   "forms": [
-    109,
-    3628
+   "modifications": [
+    {
+     "part": 2736,
+     "id": 10023
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3628,
+     "parts": [
+      2736
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "vepr",
+   "base": 216,
    "slots": [
     {
      "slot": 11,
@@ -564,66 +1430,398 @@
      ]
     }
    ],
-   "forms": [
-    216,
-    3629,
-    3630,
-    3631,
-    3632,
-    3633,
-    3634,
-    3635,
-    3636,
-    3637,
-    3638,
-    3639,
-    3640,
-    3641,
-    3642,
-    3643,
-    3644,
-    3645,
-    3646,
-    3647,
-    3648,
-    3649,
-    3650,
-    3651,
-    3652,
-    3653,
-    3654,
-    3655,
-    3656,
-    3657,
-    3658,
-    3659,
-    3660,
-    3661,
-    3662,
-    3663,
-    3664,
-    3665,
-    3666,
-    3667,
-    3668,
-    3669,
-    3670,
-    3671,
-    3672,
-    3673,
-    3674,
-    3675
+   "modifications": [
+    {
+     "part": 2720,
+     "id": 10029
+    },
+    {
+     "part": 2706,
+     "id": 10026
+    },
+    {
+     "part": 2708,
+     "id": 10027
+    },
+    {
+     "part": 2711,
+     "id": 10028
+    },
+    {
+     "part": 2702,
+     "id": 10024,
+     "capacity": 30
+    },
+    {
+     "part": 2703,
+     "id": 10025,
+     "capacity": 30
+    },
+    {
+     "part": 2734,
+     "id": 10030,
+     "capacity": 45
+    }
    ],
-   "magazines": {
-    "2702": 30,
-    "2703": 30,
-    "2734": 45
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3629,
+     "parts": [
+      2720
+     ]
+    },
+    {
+     "id": 3630,
+     "parts": [
+      2706
+     ]
+    },
+    {
+     "id": 3631,
+     "parts": [
+      2706,
+      2720
+     ]
+    },
+    {
+     "id": 3632,
+     "parts": [
+      2708
+     ]
+    },
+    {
+     "id": 3633,
+     "parts": [
+      2708,
+      2720
+     ]
+    },
+    {
+     "id": 3634,
+     "parts": [
+      2711
+     ]
+    },
+    {
+     "id": 3635,
+     "parts": [
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3636,
+     "parts": [
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3637,
+     "parts": [
+      2706,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3638,
+     "parts": [
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3639,
+     "parts": [
+      2708,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3640,
+     "parts": [
+      2702
+     ]
+    },
+    {
+     "id": 3641,
+     "parts": [
+      2702,
+      2720
+     ]
+    },
+    {
+     "id": 3642,
+     "parts": [
+      2702,
+      2706
+     ]
+    },
+    {
+     "id": 3643,
+     "parts": [
+      2702,
+      2706,
+      2720
+     ]
+    },
+    {
+     "id": 3644,
+     "parts": [
+      2702,
+      2708
+     ]
+    },
+    {
+     "id": 3645,
+     "parts": [
+      2702,
+      2708,
+      2720
+     ]
+    },
+    {
+     "id": 3646,
+     "parts": [
+      2702,
+      2711
+     ]
+    },
+    {
+     "id": 3647,
+     "parts": [
+      2702,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3648,
+     "parts": [
+      2702,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3649,
+     "parts": [
+      2702,
+      2706,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3650,
+     "parts": [
+      2702,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3651,
+     "parts": [
+      2702,
+      2708,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3652,
+     "parts": [
+      2703
+     ]
+    },
+    {
+     "id": 3653,
+     "parts": [
+      2703,
+      2720
+     ]
+    },
+    {
+     "id": 3654,
+     "parts": [
+      2703,
+      2706
+     ]
+    },
+    {
+     "id": 3655,
+     "parts": [
+      2703,
+      2706,
+      2720
+     ]
+    },
+    {
+     "id": 3656,
+     "parts": [
+      2703,
+      2708
+     ]
+    },
+    {
+     "id": 3657,
+     "parts": [
+      2703,
+      2708,
+      2720
+     ]
+    },
+    {
+     "id": 3658,
+     "parts": [
+      2703,
+      2711
+     ]
+    },
+    {
+     "id": 3659,
+     "parts": [
+      2703,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3660,
+     "parts": [
+      2703,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3661,
+     "parts": [
+      2703,
+      2706,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3662,
+     "parts": [
+      2703,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3663,
+     "parts": [
+      2703,
+      2708,
+      2711,
+      2720
+     ]
+    },
+    {
+     "id": 3664,
+     "parts": [
+      2734
+     ]
+    },
+    {
+     "id": 3665,
+     "parts": [
+      2720,
+      2734
+     ]
+    },
+    {
+     "id": 3666,
+     "parts": [
+      2706,
+      2734
+     ]
+    },
+    {
+     "id": 3667,
+     "parts": [
+      2706,
+      2720,
+      2734
+     ]
+    },
+    {
+     "id": 3668,
+     "parts": [
+      2708,
+      2734
+     ]
+    },
+    {
+     "id": 3669,
+     "parts": [
+      2708,
+      2720,
+      2734
+     ]
+    },
+    {
+     "id": 3670,
+     "parts": [
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3671,
+     "parts": [
+      2711,
+      2720,
+      2734
+     ]
+    },
+    {
+     "id": 3672,
+     "parts": [
+      2706,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3673,
+     "parts": [
+      2706,
+      2711,
+      2720,
+      2734
+     ]
+    },
+    {
+     "id": 3674,
+     "parts": [
+      2708,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3675,
+     "parts": [
+      2708,
+      2711,
+      2720,
+      2734
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "rpk",
+   "base": 222,
    "slots": [
     {
      "slot": 11,
@@ -656,53 +1854,301 @@
      ]
     }
    ],
-   "forms": [
-    222,
-    3676,
-    3677,
-    3678,
-    3679,
-    3680,
-    3681,
-    3682,
-    3683,
-    3684,
-    3685,
-    3686,
-    3687,
-    3688,
-    3689,
-    3690,
-    3691,
-    3692,
-    3693,
-    3694,
-    3695,
-    3696,
-    3697,
-    3698,
-    3699,
-    3700,
-    3701,
-    3702,
-    3703,
-    3704,
-    3705,
-    3706,
-    3707,
-    3708,
-    3709,
-    3710
+   "modifications": [
+    {
+     "part": 2732,
+     "id": 10036
+    },
+    {
+     "part": 2706,
+     "id": 10033
+    },
+    {
+     "part": 2708,
+     "id": 10034
+    },
+    {
+     "part": 2711,
+     "id": 10035
+    },
+    {
+     "part": 2702,
+     "id": 10031,
+     "capacity": 30
+    },
+    {
+     "part": 2703,
+     "id": 10032,
+     "capacity": 30
+    }
    ],
-   "magazines": {
-    "2702": 30,
-    "2703": 30
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3676,
+     "parts": [
+      2732
+     ]
+    },
+    {
+     "id": 3677,
+     "parts": [
+      2706
+     ]
+    },
+    {
+     "id": 3678,
+     "parts": [
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3679,
+     "parts": [
+      2708
+     ]
+    },
+    {
+     "id": 3680,
+     "parts": [
+      2708,
+      2732
+     ]
+    },
+    {
+     "id": 3681,
+     "parts": [
+      2711
+     ]
+    },
+    {
+     "id": 3682,
+     "parts": [
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3683,
+     "parts": [
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3684,
+     "parts": [
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3685,
+     "parts": [
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3686,
+     "parts": [
+      2708,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3687,
+     "parts": [
+      2702
+     ]
+    },
+    {
+     "id": 3688,
+     "parts": [
+      2702,
+      2732
+     ]
+    },
+    {
+     "id": 3689,
+     "parts": [
+      2702,
+      2706
+     ]
+    },
+    {
+     "id": 3690,
+     "parts": [
+      2702,
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3691,
+     "parts": [
+      2702,
+      2708
+     ]
+    },
+    {
+     "id": 3692,
+     "parts": [
+      2702,
+      2708,
+      2732
+     ]
+    },
+    {
+     "id": 3693,
+     "parts": [
+      2702,
+      2711
+     ]
+    },
+    {
+     "id": 3694,
+     "parts": [
+      2702,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3695,
+     "parts": [
+      2702,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3696,
+     "parts": [
+      2702,
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3697,
+     "parts": [
+      2702,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3698,
+     "parts": [
+      2702,
+      2708,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3699,
+     "parts": [
+      2703
+     ]
+    },
+    {
+     "id": 3700,
+     "parts": [
+      2703,
+      2732
+     ]
+    },
+    {
+     "id": 3701,
+     "parts": [
+      2703,
+      2706
+     ]
+    },
+    {
+     "id": 3702,
+     "parts": [
+      2703,
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3703,
+     "parts": [
+      2703,
+      2708
+     ]
+    },
+    {
+     "id": 3704,
+     "parts": [
+      2703,
+      2708,
+      2732
+     ]
+    },
+    {
+     "id": 3705,
+     "parts": [
+      2703,
+      2711
+     ]
+    },
+    {
+     "id": 3706,
+     "parts": [
+      2703,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3707,
+     "parts": [
+      2703,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3708,
+     "parts": [
+      2703,
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3709,
+     "parts": [
+      2703,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3710,
+     "parts": [
+      2703,
+      2708,
+      2711,
+      2732
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "ak_74n",
+   "base": 306,
    "slots": [
     {
      "slot": 11,
@@ -736,71 +2182,446 @@
      ]
     }
    ],
-   "forms": [
-    306,
-    3711,
-    3712,
-    3713,
-    3714,
-    3715,
-    3716,
-    3717,
-    3718,
-    3719,
-    3720,
-    3721,
-    3722,
-    3723,
-    3724,
-    3725,
-    3726,
-    3727,
-    3728,
-    3729,
-    3730,
-    3731,
-    3732,
-    3733,
-    3734,
-    3735,
-    3736,
-    3737,
-    3738,
-    3739,
-    3740,
-    3741,
-    3742,
-    3743,
-    3744,
-    3745,
-    3746,
-    3747,
-    3748,
-    3749,
-    3750,
-    3751,
-    3752,
-    3753,
-    3754,
-    3755,
-    3756,
-    3757,
-    3758,
-    3759,
-    3760,
-    3761,
-    3762,
-    3763
+   "modifications": [
+    {
+     "part": 2705,
+     "id": 10038
+    },
+    {
+     "part": 2732,
+     "id": 10042
+    },
+    {
+     "part": 2706,
+     "id": 10039
+    },
+    {
+     "part": 2708,
+     "id": 10040
+    },
+    {
+     "part": 2711,
+     "id": 10041
+    },
+    {
+     "part": 2703,
+     "id": 10037,
+     "capacity": 30
+    },
+    {
+     "part": 2734,
+     "id": 10043,
+     "capacity": 45
+    }
    ],
-   "magazines": {
-    "2703": 30,
-    "2734": 45
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3711,
+     "parts": [
+      2705
+     ]
+    },
+    {
+     "id": 3712,
+     "parts": [
+      2732
+     ]
+    },
+    {
+     "id": 3713,
+     "parts": [
+      2706
+     ]
+    },
+    {
+     "id": 3714,
+     "parts": [
+      2705,
+      2706
+     ]
+    },
+    {
+     "id": 3715,
+     "parts": [
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3716,
+     "parts": [
+      2708
+     ]
+    },
+    {
+     "id": 3717,
+     "parts": [
+      2705,
+      2708
+     ]
+    },
+    {
+     "id": 3718,
+     "parts": [
+      2708,
+      2732
+     ]
+    },
+    {
+     "id": 3719,
+     "parts": [
+      2711
+     ]
+    },
+    {
+     "id": 3720,
+     "parts": [
+      2705,
+      2711
+     ]
+    },
+    {
+     "id": 3721,
+     "parts": [
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3722,
+     "parts": [
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3723,
+     "parts": [
+      2705,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3724,
+     "parts": [
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3725,
+     "parts": [
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3726,
+     "parts": [
+      2705,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3727,
+     "parts": [
+      2708,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3728,
+     "parts": [
+      2703
+     ]
+    },
+    {
+     "id": 3729,
+     "parts": [
+      2703,
+      2705
+     ]
+    },
+    {
+     "id": 3730,
+     "parts": [
+      2703,
+      2732
+     ]
+    },
+    {
+     "id": 3731,
+     "parts": [
+      2703,
+      2706
+     ]
+    },
+    {
+     "id": 3732,
+     "parts": [
+      2703,
+      2705,
+      2706
+     ]
+    },
+    {
+     "id": 3733,
+     "parts": [
+      2703,
+      2706,
+      2732
+     ]
+    },
+    {
+     "id": 3734,
+     "parts": [
+      2703,
+      2708
+     ]
+    },
+    {
+     "id": 3735,
+     "parts": [
+      2703,
+      2705,
+      2708
+     ]
+    },
+    {
+     "id": 3736,
+     "parts": [
+      2703,
+      2708,
+      2732
+     ]
+    },
+    {
+     "id": 3737,
+     "parts": [
+      2703,
+      2711
+     ]
+    },
+    {
+     "id": 3738,
+     "parts": [
+      2703,
+      2705,
+      2711
+     ]
+    },
+    {
+     "id": 3739,
+     "parts": [
+      2703,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3740,
+     "parts": [
+      2703,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3741,
+     "parts": [
+      2703,
+      2705,
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3742,
+     "parts": [
+      2703,
+      2706,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3743,
+     "parts": [
+      2703,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3744,
+     "parts": [
+      2703,
+      2705,
+      2708,
+      2711
+     ]
+    },
+    {
+     "id": 3745,
+     "parts": [
+      2703,
+      2708,
+      2711,
+      2732
+     ]
+    },
+    {
+     "id": 3746,
+     "parts": [
+      2734
+     ]
+    },
+    {
+     "id": 3747,
+     "parts": [
+      2705,
+      2734
+     ]
+    },
+    {
+     "id": 3748,
+     "parts": [
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3749,
+     "parts": [
+      2706,
+      2734
+     ]
+    },
+    {
+     "id": 3750,
+     "parts": [
+      2705,
+      2706,
+      2734
+     ]
+    },
+    {
+     "id": 3751,
+     "parts": [
+      2706,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3752,
+     "parts": [
+      2708,
+      2734
+     ]
+    },
+    {
+     "id": 3753,
+     "parts": [
+      2705,
+      2708,
+      2734
+     ]
+    },
+    {
+     "id": 3754,
+     "parts": [
+      2708,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3755,
+     "parts": [
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3756,
+     "parts": [
+      2705,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3757,
+     "parts": [
+      2711,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3758,
+     "parts": [
+      2706,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3759,
+     "parts": [
+      2705,
+      2706,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3760,
+     "parts": [
+      2706,
+      2711,
+      2732,
+      2734
+     ]
+    },
+    {
+     "id": 3761,
+     "parts": [
+      2708,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3762,
+     "parts": [
+      2705,
+      2708,
+      2711,
+      2734
+     ]
+    },
+    {
+     "id": 3763,
+     "parts": [
+      2708,
+      2711,
+      2732,
+      2734
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "ak_12",
+   "base": 363,
    "slots": [
     {
      "slot": 7,
@@ -810,18 +2631,27 @@
      ]
     }
    ],
-   "forms": [
-    363,
-    3764
+   "modifications": [
+    {
+     "part": 2701,
+     "id": 10044,
+     "capacity": 30
+    }
    ],
-   "magazines": {
-    "2701": 30
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3764,
+     "parts": [
+      2701
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "vz58",
+   "base": 2213,
    "slots": [
     {
      "slot": 11,
@@ -831,16 +2661,26 @@
      ]
     }
    ],
-   "forms": [
-    2213,
-    3765
+   "modifications": [
+    {
+     "part": 2713,
+     "id": 10045
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3765,
+     "parts": [
+      2713
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "valmet",
+   "base": 2214,
    "slots": [
     {
      "slot": 11,
@@ -850,16 +2690,26 @@
      ]
     }
    ],
-   "forms": [
-    2214,
-    3766
+   "modifications": [
+    {
+     "part": 2737,
+     "id": 10046
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3766,
+     "parts": [
+      2737
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "soc_vepr",
+   "base": 2215,
    "slots": [
     {
      "slot": 11,
@@ -869,16 +2719,26 @@
      ]
     }
    ],
-   "forms": [
-    2215,
-    3767
+   "modifications": [
+    {
+     "part": 2717,
+     "id": 10047
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3767,
+     "parts": [
+      2717
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "fn_fnc",
+   "base": 2216,
    "slots": [
     {
      "slot": 7,
@@ -890,22 +2750,49 @@
      ]
     }
    ],
-   "forms": [
-    2216,
-    3768,
-    3769,
-    3770
+   "modifications": [
+    {
+     "part": 2721,
+     "id": 10048,
+     "capacity": 30
+    },
+    {
+     "part": 2723,
+     "id": 10049,
+     "capacity": 20
+    },
+    {
+     "part": 2724,
+     "id": 10050,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2721": 30,
-    "2723": 20,
-    "2724": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3768,
+     "parts": [
+      2721
+     ]
+    },
+    {
+     "id": 3769,
+     "parts": [
+      2723
+     ]
+    },
+    {
+     "id": 3770,
+     "parts": [
+      2724
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "m4a1",
+   "base": 2217,
    "slots": [
     {
      "slot": 11,
@@ -924,26 +2811,80 @@
      ]
     }
    ],
-   "forms": [
-    2217,
-    3771,
-    3772,
-    3773,
-    3774,
-    3775,
-    3776,
-    3777
+   "modifications": [
+    {
+     "part": 2722,
+     "id": 10052
+    },
+    {
+     "part": 2721,
+     "id": 10051,
+     "capacity": 30
+    },
+    {
+     "part": 2723,
+     "id": 10053,
+     "capacity": 20
+    },
+    {
+     "part": 2724,
+     "id": 10054,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2721": 30,
-    "2723": 20,
-    "2724": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3771,
+     "parts": [
+      2722
+     ]
+    },
+    {
+     "id": 3772,
+     "parts": [
+      2721
+     ]
+    },
+    {
+     "id": 3773,
+     "parts": [
+      2721,
+      2722
+     ]
+    },
+    {
+     "id": 3774,
+     "parts": [
+      2723
+     ]
+    },
+    {
+     "id": 3775,
+     "parts": [
+      2722,
+      2723
+     ]
+    },
+    {
+     "id": 3776,
+     "parts": [
+      2724
+     ]
+    },
+    {
+     "id": 3777,
+     "parts": [
+      2722,
+      2724
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "hk416",
+   "base": 2218,
    "slots": [
     {
      "slot": 7,
@@ -955,22 +2896,49 @@
      ]
     }
    ],
-   "forms": [
-    2218,
-    3778,
-    3779,
-    3780
+   "modifications": [
+    {
+     "part": 2721,
+     "id": 10055,
+     "capacity": 30
+    },
+    {
+     "part": 2723,
+     "id": 10056,
+     "capacity": 20
+    },
+    {
+     "part": 2724,
+     "id": 10057,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2721": 30,
-    "2723": 20,
-    "2724": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3778,
+     "parts": [
+      2721
+     ]
+    },
+    {
+     "id": 3779,
+     "parts": [
+      2723
+     ]
+    },
+    {
+     "id": 3780,
+     "parts": [
+      2724
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "msbs_carbine",
+   "base": 2219,
    "slots": [
     {
      "slot": 7,
@@ -982,22 +2950,49 @@
      ]
     }
    ],
-   "forms": [
-    2219,
-    3781,
-    3782,
-    3783
+   "modifications": [
+    {
+     "part": 2721,
+     "id": 10058,
+     "capacity": 30
+    },
+    {
+     "part": 2723,
+     "id": 10059,
+     "capacity": 20
+    },
+    {
+     "part": 2724,
+     "id": 10060,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2721": 30,
-    "2723": 20,
-    "2724": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3781,
+     "parts": [
+      2721
+     ]
+    },
+    {
+     "id": 3782,
+     "parts": [
+      2723
+     ]
+    },
+    {
+     "id": 3783,
+     "parts": [
+      2724
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "mp7",
+   "base": 2220,
    "slots": [
     {
      "slot": 7,
@@ -1008,20 +3003,38 @@
      ]
     }
    ],
-   "forms": [
-    2220,
-    3784,
-    3785
+   "modifications": [
+    {
+     "part": 2715,
+     "id": 10061,
+     "capacity": 30
+    },
+    {
+     "part": 2716,
+     "id": 10062,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2715": 30,
-    "2716": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3784,
+     "parts": [
+      2715
+     ]
+    },
+    {
+     "id": 3785,
+     "parts": [
+      2716
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "fn_p90",
+   "base": 2224,
    "slots": [
     {
      "slot": 11,
@@ -1031,16 +3044,26 @@
      ]
     }
    ],
-   "forms": [
-    2224,
-    3786
+   "modifications": [
+    {
+     "part": 2731,
+     "id": 10063
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3786,
+     "parts": [
+      2731
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "vepr_12",
+   "base": 2225,
    "slots": [
     {
      "slot": 7,
@@ -1050,18 +3073,27 @@
      ]
     }
    ],
-   "forms": [
-    2225,
-    3787
+   "modifications": [
+    {
+     "part": 2727,
+     "id": 10064,
+     "capacity": 4
+    }
    ],
-   "magazines": {
-    "2727": 4
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3787,
+     "parts": [
+      2727
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "saiga_12",
+   "base": 2227,
    "slots": [
     {
      "slot": 7,
@@ -1071,18 +3103,27 @@
      ]
     }
    ],
-   "forms": [
-    2227,
-    3788
+   "modifications": [
+    {
+     "part": 2728,
+     "id": 10065,
+     "capacity": 8
+    }
    ],
-   "magazines": {
-    "2728": 8
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3788,
+     "parts": [
+      2728
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "ots14",
+   "base": 2261,
    "slots": [
     {
      "slot": 11,
@@ -1092,16 +3133,26 @@
      ]
     }
    ],
-   "forms": [
-    2261,
-    3789
+   "modifications": [
+    {
+     "part": 2730,
+     "id": 10066
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3789,
+     "parts": [
+      2730
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "mp5a1",
+   "base": 2270,
    "slots": [
     {
      "slot": 11,
@@ -1111,16 +3162,26 @@
      ]
     }
    ],
-   "forms": [
-    2270,
-    3790
+   "modifications": [
+    {
+     "part": 2729,
+     "id": 10067
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3790,
+     "parts": [
+      2729
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "l85a2",
+   "base": 2272,
    "slots": [
     {
      "slot": 11,
@@ -1139,26 +3200,80 @@
      ]
     }
    ],
-   "forms": [
-    2272,
-    3791,
-    3792,
-    3793,
-    3794,
-    3795,
-    3796,
-    3797
+   "modifications": [
+    {
+     "part": 2712,
+     "id": 10068
+    },
+    {
+     "part": 2721,
+     "id": 10069,
+     "capacity": 30
+    },
+    {
+     "part": 2723,
+     "id": 10070,
+     "capacity": 20
+    },
+    {
+     "part": 2724,
+     "id": 10071,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2721": 30,
-    "2723": 20,
-    "2724": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3791,
+     "parts": [
+      2712
+     ]
+    },
+    {
+     "id": 3792,
+     "parts": [
+      2721
+     ]
+    },
+    {
+     "id": 3793,
+     "parts": [
+      2712,
+      2721
+     ]
+    },
+    {
+     "id": 3794,
+     "parts": [
+      2723
+     ]
+    },
+    {
+     "id": 3795,
+     "parts": [
+      2712,
+      2723
+     ]
+    },
+    {
+     "id": 3796,
+     "parts": [
+      2724
+     ]
+    },
+    {
+     "id": 3797,
+     "parts": [
+      2712,
+      2724
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "glock_17",
+   "base": 2283,
    "slots": [
     {
      "slot": 7,
@@ -1168,18 +3283,27 @@
      ]
     }
    ],
-   "forms": [
-    2283,
-    3798
+   "modifications": [
+    {
+     "part": 2714,
+     "id": 10072,
+     "capacity": 33
+    }
    ],
-   "magazines": {
-    "2714": 33
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3798,
+     "parts": [
+      2714
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "akmsu",
+   "base": 2290,
    "slots": [
     {
      "slot": 11,
@@ -1218,64 +3342,404 @@
      ]
     }
    ],
-   "forms": [
-    2290,
-    3799,
-    3800,
-    3801,
-    3802,
-    3803,
-    3804,
-    3805,
-    3806,
-    3807,
-    3808,
-    3809,
-    3810,
-    3811,
-    3812,
-    3813,
-    3814,
-    3815,
-    3816,
-    3817,
-    3818,
-    3819,
-    3820,
-    3821,
-    3822,
-    3823,
-    3824,
-    3825,
-    3826,
-    3827,
-    3828,
-    3829,
-    3830,
-    3831,
-    3832,
-    3833,
-    3834,
-    3835,
-    3836,
-    3837,
-    3838,
-    3839,
-    3840,
-    3841,
-    3842,
-    3843,
-    3844,
-    3845
+   "modifications": [
+    {
+     "part": 2710,
+     "id": 10076
+    },
+    {
+     "part": 2706,
+     "id": 10073
+    },
+    {
+     "part": 2707,
+     "id": 10074
+    },
+    {
+     "part": 2711,
+     "id": 10077
+    },
+    {
+     "part": 2735,
+     "id": 10078,
+     "capacity": 40
+    },
+    {
+     "part": 2709,
+     "id": 10075
+    }
    ],
-   "magazines": {
-    "2735": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3799,
+     "parts": [
+      2710
+     ]
+    },
+    {
+     "id": 3800,
+     "parts": [
+      2706
+     ]
+    },
+    {
+     "id": 3801,
+     "parts": [
+      2706,
+      2710
+     ]
+    },
+    {
+     "id": 3802,
+     "parts": [
+      2707
+     ]
+    },
+    {
+     "id": 3803,
+     "parts": [
+      2707,
+      2710
+     ]
+    },
+    {
+     "id": 3804,
+     "parts": [
+      2711
+     ]
+    },
+    {
+     "id": 3805,
+     "parts": [
+      2710,
+      2711
+     ]
+    },
+    {
+     "id": 3806,
+     "parts": [
+      2706,
+      2711
+     ]
+    },
+    {
+     "id": 3807,
+     "parts": [
+      2706,
+      2710,
+      2711
+     ]
+    },
+    {
+     "id": 3808,
+     "parts": [
+      2707,
+      2711
+     ]
+    },
+    {
+     "id": 3809,
+     "parts": [
+      2707,
+      2710,
+      2711
+     ]
+    },
+    {
+     "id": 3810,
+     "parts": [
+      2735
+     ]
+    },
+    {
+     "id": 3811,
+     "parts": [
+      2710,
+      2735
+     ]
+    },
+    {
+     "id": 3812,
+     "parts": [
+      2706,
+      2735
+     ]
+    },
+    {
+     "id": 3813,
+     "parts": [
+      2706,
+      2710,
+      2735
+     ]
+    },
+    {
+     "id": 3814,
+     "parts": [
+      2707,
+      2735
+     ]
+    },
+    {
+     "id": 3815,
+     "parts": [
+      2707,
+      2710,
+      2735
+     ]
+    },
+    {
+     "id": 3816,
+     "parts": [
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3817,
+     "parts": [
+      2710,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3818,
+     "parts": [
+      2706,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3819,
+     "parts": [
+      2706,
+      2710,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3820,
+     "parts": [
+      2707,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3821,
+     "parts": [
+      2707,
+      2710,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3822,
+     "parts": [
+      2709
+     ]
+    },
+    {
+     "id": 3823,
+     "parts": [
+      2709,
+      2710
+     ]
+    },
+    {
+     "id": 3824,
+     "parts": [
+      2706,
+      2709
+     ]
+    },
+    {
+     "id": 3825,
+     "parts": [
+      2706,
+      2709,
+      2710
+     ]
+    },
+    {
+     "id": 3826,
+     "parts": [
+      2707,
+      2709
+     ]
+    },
+    {
+     "id": 3827,
+     "parts": [
+      2707,
+      2709,
+      2710
+     ]
+    },
+    {
+     "id": 3828,
+     "parts": [
+      2709,
+      2711
+     ]
+    },
+    {
+     "id": 3829,
+     "parts": [
+      2709,
+      2710,
+      2711
+     ]
+    },
+    {
+     "id": 3830,
+     "parts": [
+      2706,
+      2709,
+      2711
+     ]
+    },
+    {
+     "id": 3831,
+     "parts": [
+      2706,
+      2709,
+      2710,
+      2711
+     ]
+    },
+    {
+     "id": 3832,
+     "parts": [
+      2707,
+      2709,
+      2711
+     ]
+    },
+    {
+     "id": 3833,
+     "parts": [
+      2707,
+      2709,
+      2710,
+      2711
+     ]
+    },
+    {
+     "id": 3834,
+     "parts": [
+      2709,
+      2735
+     ]
+    },
+    {
+     "id": 3835,
+     "parts": [
+      2709,
+      2710,
+      2735
+     ]
+    },
+    {
+     "id": 3836,
+     "parts": [
+      2706,
+      2709,
+      2735
+     ]
+    },
+    {
+     "id": 3837,
+     "parts": [
+      2706,
+      2709,
+      2710,
+      2735
+     ]
+    },
+    {
+     "id": 3838,
+     "parts": [
+      2707,
+      2709,
+      2735
+     ]
+    },
+    {
+     "id": 3839,
+     "parts": [
+      2707,
+      2709,
+      2710,
+      2735
+     ]
+    },
+    {
+     "id": 3840,
+     "parts": [
+      2709,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3841,
+     "parts": [
+      2709,
+      2710,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3842,
+     "parts": [
+      2706,
+      2709,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3843,
+     "parts": [
+      2706,
+      2709,
+      2710,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3844,
+     "parts": [
+      2707,
+      2709,
+      2711,
+      2735
+     ]
+    },
+    {
+     "id": 3845,
+     "parts": [
+      2707,
+      2709,
+      2710,
+      2711,
+      2735
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "famas",
+   "base": 2291,
    "slots": [
     {
      "slot": 7,
@@ -1286,20 +3750,38 @@
      ]
     }
    ],
-   "forms": [
-    2291,
-    3846,
-    3847
+   "modifications": [
+    {
+     "part": 2723,
+     "id": 10079,
+     "capacity": 20
+    },
+    {
+     "part": 2724,
+     "id": 10080,
+     "capacity": 40
+    }
    ],
-   "magazines": {
-    "2723": 20,
-    "2724": 40
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3846,
+     "parts": [
+      2723
+     ]
+    },
+    {
+     "id": 3847,
+     "parts": [
+      2724
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "mauser_m712",
+   "base": 2293,
    "slots": [
     {
      "slot": 7,
@@ -1316,20 +3798,44 @@
      ]
     }
    ],
-   "forms": [
-    2293,
-    3848,
-    3849,
-    3850
+   "modifications": [
+    {
+     "part": 2725,
+     "id": 10081,
+     "capacity": 20
+    },
+    {
+     "part": 2726,
+     "id": 10082
+    }
    ],
-   "magazines": {
-    "2725": 20
-   },
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3848,
+     "parts": [
+      2725
+     ]
+    },
+    {
+     "id": 3849,
+     "parts": [
+      2726
+     ]
+    },
+    {
+     "id": 3850,
+     "parts": [
+      2725,
+      2726
+     ]
+    }
+   ]
   },
   {
    "file": "gameplay/db_static_dictionaries",
    "key": "ks_23m",
+   "base": 2294,
    "slots": [
     {
      "slot": 10,
@@ -1340,13 +3846,31 @@
      ]
     }
    ],
-   "forms": [
-    2294,
-    3851,
-    3852
+   "modifications": [
+    {
+     "part": 2718,
+     "id": 10083
+    },
+    {
+     "part": 2719,
+     "id": 10084
+    }
    ],
-   "magazines": {},
-   "reload_by_size": 0.5
+   "reload_by_size": 0.5,
+   "legacy": [
+    {
+     "id": 3851,
+     "parts": [
+      2718
+     ]
+    },
+    {
+     "id": 3852,
+     "parts": [
+      2719
+     ]
+    }
+   ]
   }
  ]
 }

@@ -78,7 +78,7 @@ pub const MAX_LOOK: usize = 6;
 const MAX_PARTS: usize = MAX_STOCK + MAX_LOOK + Kind::ALL.len() * MAX_CHAIN + Kind::ALL.len();
 
 /// The parts a weapon item wears in place of the gun's own, by dict id (its
-/// config's `data/srp_parts`): its look and nothing else. Each is a
+/// config's `data/srp_part_7` through `data/srp_part_13`). Each is a
 /// [`Role::Look`] module the gun takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Look([Option<DictId>; MAX_LOOK]);
@@ -486,6 +486,13 @@ pub fn resolve<'t>(gun: Gun<'t>, wanted: Wanted) -> Result<Loadout<'t>, Refusal>
     if wanted == Wanted::default() {
         return Ok(Loadout::Whole);
     }
+    resolve_bare(gun, wanted).map(Loadout::Bare)
+}
+
+/// Assemble a selected bare body and its parts. A prebuilt body already
+/// incorporates the selected magazine, barrel, bipod or stock. Even with
+/// no other attachments it still needs its own removable parts.
+pub fn resolve_bare<'t>(gun: Gun<'t>, wanted: Wanted) -> Result<Bare<'t>, Refusal> {
     let mut build = Build::stock(gun)?;
     for dict in wanted.look.parts() {
         let module = gun.part(dict).ok_or(Refusal::NoPart(dict))?;
@@ -510,5 +517,5 @@ pub fn resolve<'t>(gun: Gun<'t>, wanted: Wanted) -> Result<Loadout<'t>, Refusal>
     }
     build.settle()?;
     build.alter();
-    build.loadout().map(Loadout::Bare)
+    build.loadout()
 }

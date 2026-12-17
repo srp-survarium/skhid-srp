@@ -394,3 +394,28 @@ bytes (team 0, not the ctor's 3; the client's loops stop at N).
 ## Correction (2026-10-12): which kits get state 0
 
 "Send state 0 for every kit the player may use in the match" is not enough: a kit of state 0 with nothing in the weapon slots 7 and 10 ends every game of the match when a player spawns with it (match.md §23). srp sends state 0 only for a kit that passes the client's own Play check (`rules::check_play`), and 2 (`KIT_NOT_LOADED`) for any other.
+
+## Weapon parts in item descriptors (#4190)
+
+A part uses one of the existing eight modification records. Each record costs five bytes on
+the wire. A set has at most five slots, leaving three records for rolls. The three upgrade
+records remain available. A profile still holds at most 69 items. The 32 sets in the edit
+lists have 90 gun/part fits, 16 prebuilt body selections and at most seven choices on any
+gun. The client tables hold 256 fits, 64 bodies and 32 choices per gun. A lobby inventory
+with one fully fitted copy of every set would add 305 bytes for their 61 body slots.
+
+The match and late join profile writers and readers call `Modifications::check_on`.
+The parser accepts state 0 for modifications and 1 or 0xFF for defects. Each ID must
+exist in the corresponding table. A generated part row must agree with the gun and fit
+in the dictionary, and each slot may occur once. `srp_validate::messages::options`
+checks these same rows through its dictionary in the protocol tests. The live client
+dispatch checks the 0xE4 envelope and relies on the server to send valid options.
+World records carry the existing pickup recipe and [magazine turn](magazine-reload.md#pickup-and-rollback).
+
+The `srp-validate` test `two_fully_fitted_guns_per_kit_fit_the_match_message` exercises
+20 profiles with three kits each, all 69 slots in use, three rolls on each item and the
+full eight modifications and three upgrades on each of six guns. It exercises wire sizes
+with stock IDs. The five extra rows on each gun cost 3,000 bytes for the whole match.
+The fixture fits the server's 123,165 byte message limit and the client's 0x578A0 byte
+output buffer. Both the shared validator and the server parser accepted it. Other tests
+reject truncated entries, a ninth row, invalid states, unknown IDs and the wrong table.

@@ -280,7 +280,7 @@ package survarium.item
             this.equippedSprite.visible = item.equipped;
             this.equippedBorder.visible = item.equipped;
             this.brokenIcon.visible = false;
-            this.paintedIcon.visible = Boolean(item.upgrades) && item.upgrades.length > 0;
+            this.paintedIcon.visible = item.hasUpgrades;
             this.updateScopeBadge(item,true);
             this.updateLoadoutBadge(item.itemId,true,this.textFieldCount,this.textFieldInfo);
             this.updateRename(ItemNames.renamable(item) && item.descriptor == ItemPlace.INVENTORY && item.itemId > 0);

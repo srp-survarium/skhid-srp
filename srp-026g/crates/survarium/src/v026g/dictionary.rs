@@ -12,7 +12,7 @@
 //! from here and nowhere else.
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
-use weapon_modules::forms::Radix;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub use crate::dictionary::{Category, Faction, FactionLevel, PROFILE_SLOTS};
 
@@ -207,9 +207,8 @@ pub struct MatchLevel {
     pub reputation_k: f32,
 }
 
-/// The Attachments window's slots whose part makes the weapon another item of
-/// its set ([`PartSet`]): upgrade slots 7 to 13. The part is no upgrade
-/// record (the item's dict id says it), so no wire record carries it.
+/// Logical attachment slots. On the wire each occupied body slot is a
+/// modification of its host, after its ordinary rolls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum BodySlot {
@@ -248,67 +247,60 @@ pub struct SetSlot {
     pub parts: Vec<u16>,
 }
 
-/// A weapon whose look is a choice of parts, one a slot (`srp_module_sets`):
-/// each choice is an item of its own, a form. `forms` lists them in mixed
-/// radix order: a form's index is the sum of each slot's choice (0 none,
-/// n its nth part) times the product of the earlier slots' choices' counts.
-/// The first form, with no part, is the base item.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Positive, finite durations in the same seconds the configuration uses.
+/// Keep the original precision until we export the lobby's millisecond table.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReloadDuration(f32);
+
+impl ReloadDuration {
+    pub fn seconds(self) -> f32 {
+        self.0
+    }
+
+    pub fn milliseconds(self) -> u32 {
+        (self.0 * 1000.0).round() as u32
+    }
+}
+
+/// Numbers for a magazine that changes its weapon's reload.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Magazine {
+    pub capacity: u8,
+    pub tactical: ReloadDuration,
+    pub empty: ReloadDuration,
+}
+
+/// A part is a logical attachment. Its modification is specific to the
+/// weapon, because a magazine can change two guns' reloads differently.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartFit {
+    pub slot: BodySlot,
+    pub modification: u32,
+    pub magazine: Option<Magazine>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct PartSet {
+    base: u16,
     pub slots: Vec<SetSlot>,
-    pub forms: Vec<u16>,
+    pub fits: BTreeMap<u16, PartFit>,
+    /// Historical item IDs are inputs to account and history migration only.
+    pub legacy: BTreeMap<u16, Vec<(BodySlot, u16)>>,
+    /// Some guns have prebuilt models in weapon_modules.srpm. These are
+    /// model keys, never inventory items.
+    pub bodies: BTreeMap<Vec<u16>, u16>,
 }
 
 impl PartSet {
     pub fn base(&self) -> u16 {
-        self.forms[0]
+        self.base
     }
 
-    fn radix(&self) -> Vec<usize> {
-        self.slots.iter().map(|slot| slot.parts.len()).collect()
+    pub fn body(&self, parts: &[u16]) -> u16 {
+        let mut key = parts.to_vec();
+        key.sort_unstable();
+        self.bodies.get(&key).copied().unwrap_or(self.base)
     }
-
-    /// The parts a form of the set holds, each with its slot.
-    pub fn parts(&self, form: u16) -> Vec<(BodySlot, u16)> {
-        let Some(index) = self.forms.iter().position(|&id| id == form) else { return Vec::new() };
-        let radix = self.radix();
-        self.slots
-            .iter()
-            .enumerate()
-            .filter_map(|(axis, slot)| {
-                let choice = Radix(&radix).choice(index, axis)?;
-                Some((slot.slot, *slot.parts.get(choice.checked_sub(1)?)?))
-            })
-            .collect()
-    }
-
-    /// `form` with `part` going on or off: None when no slot of the set takes it.
-    pub fn fit(&self, form: u16, part: u16) -> Option<PartFit> {
-        let index = self.forms.iter().position(|&id| id == form)?;
-        let (axis, choice) = self
-            .slots
-            .iter()
-            .enumerate()
-            .find_map(|(axis, slot)| Some((axis, slot.parts.iter().position(|&p| p == part)? + 1)))?;
-        let radix = self.radix();
-        let radix = Radix(&radix);
-        let held = radix.choice(index, axis)?;
-        Some(PartFit {
-            slot: self.slots[axis].slot,
-            on: *self.forms.get(radix.with(index, axis, choice)?)?,
-            off: if held == choice { *self.forms.get(radix.with(index, axis, 0)?)? } else { form },
-        })
-    }
-}
-
-/// A part going on or coming off one form of its set: the form with it in its
-/// slot, and the form it leaves (the same form when it holds another part
-/// there: taking off a part it does not hold changes nothing).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PartFit {
-    pub slot: BodySlot,
-    pub on: u16,
-    pub off: u16,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -354,8 +346,8 @@ fn flag(value: &ConfigValue, key: &str) -> Result<bool, ConfigError> {
         .ok_or_else(|| ConfigError(format!("`{key}` is not a boolean")))
 }
 
-/// A set of `srp_module_sets`: `slots`, each `{slot, label, parts}`, and
-/// `forms`, one for every choice ([`PartSet`]).
+/// Read one weapon's slots, modifications and migration records together.
+/// A missing or ambiguous fit must fail before a client can receive its ID.
 fn part_set(row: &ConfigValue) -> Result<PartSet, ConfigError> {
     let ids = |value: &ConfigValue, key: &str| -> Result<Vec<u16>, ConfigError> {
         let ConfigValue::Indexed(ids) = value.req(key)? else {
@@ -373,18 +365,85 @@ fn part_set(row: &ConfigValue) -> Result<PartSet, ConfigError> {
             parts: ids(slot, "parts")?,
         })
     })?;
-    let set = PartSet { slots, forms: ids(row, "forms")? };
-    let choices = Radix(&set.radix()).forms().unwrap_or(usize::MAX);
-    let parts: Vec<u16> = set.slots.iter().flat_map(|slot| slot.parts.iter().copied()).collect();
-    let unique = |ids: &[u16]| ids.iter().collect::<std::collections::BTreeSet<_>>().len() == ids.len();
-    let slots: Vec<BodySlot> = set.slots.iter().map(|slot| slot.slot).collect();
-    if set.slots.is_empty() || set.slots.iter().any(|slot| slot.parts.is_empty()) || set.forms.len() != choices {
-        return Err(ConfigError(format!("a part set of {} forms for {choices} choices", set.forms.len())));
+    let base: u16 = int(row, "base")?;
+    let bad = || ConfigError(format!("invalid weapon part set for {base}"));
+    let mut places = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    // The native item has eight modification entries, three reserved for rolls.
+    if base == 0 || slots.is_empty() || slots.len() > 5 {
+        return Err(bad());
     }
-    if !unique(&parts) || slots.iter().collect::<std::collections::BTreeSet<_>>().len() != slots.len() {
-        return Err(ConfigError("two slots name the same module".into()));
+    for slot in &slots {
+        if slot.parts.is_empty() || !seen.insert(slot.slot) {
+            return Err(bad());
+        }
+        for &part in &slot.parts {
+            if part == 0 || places.insert(part, slot.slot).is_some() {
+                return Err(bad());
+            }
+        }
     }
-    Ok(set)
+    let mut fits = BTreeMap::new();
+    for entry in row.req("modifications")?.children() {
+        let part = int(entry, "part")?;
+        let slot = *places.get(&part).ok_or_else(bad)?;
+        let modification = int(entry, "id")?;
+        let magazine = if entry.get("capacity").is_some() {
+            let time = |key| -> Result<ReloadDuration, ConfigError> {
+                let seconds = entry.f32_at(key)?;
+                if !(1.0..=i32::MAX as f32).contains(&(seconds * 1000.0).round()) {
+                    return Err(bad());
+                }
+                Ok(ReloadDuration(seconds))
+            };
+            let capacity = int(entry, "capacity")?;
+            if slot != BodySlot::Magazine || capacity == 0 {
+                return Err(bad());
+            }
+            Some(Magazine { capacity, tactical: time("reload_time")?, empty: time("reload_empty_time")? })
+        } else {
+            None
+        };
+        if modification == 0 || fits.insert(part, PartFit { slot, modification, magazine }).is_some() {
+            return Err(bad());
+        }
+    }
+    if fits.len() != places.len() {
+        return Err(bad());
+    }
+    let selection = |entry| -> Result<Vec<(BodySlot, u16)>, ConfigError> {
+        let mut chosen = BTreeMap::new();
+        for part in ids(entry, "parts")? {
+            let slot = *places.get(&part).ok_or_else(bad)?;
+            if chosen.insert(slot, part).is_some() {
+                return Err(bad());
+            }
+        }
+        if chosen.is_empty() {
+            return Err(bad());
+        }
+        Ok(chosen.into_iter().collect())
+    };
+    let mut legacy = BTreeMap::new();
+    if let Some(old) = row.get("legacy") {
+        for entry in old.children() {
+            if legacy.insert(int(entry, "id")?, selection(entry)?).is_some() {
+                return Err(bad());
+            }
+        }
+    }
+    let mut bodies = BTreeMap::new();
+    if let Some(models) = row.get("bodies") {
+        for entry in models.children() {
+            let mut key: Vec<_> = selection(entry)?.into_iter().map(|(_, part)| part).collect();
+            key.sort_unstable();
+            let model = int(entry, "gun")?;
+            if model == 0 || model == base || bodies.insert(key, model).is_some() {
+                return Err(bad());
+            }
+        }
+    }
+    Ok(PartSet { base, slots, fits, legacy, bodies })
 }
 
 /// The rows of a section, each read by `row`.
@@ -455,30 +514,24 @@ impl Dictionary {
             .iter()
             .map(|(item, form)| form.as_deref().map(|name| base(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
-        let mut items: Vec<Item> = entries
+        let items: Vec<Item> = entries
             .into_iter()
             .zip(forms)
             .map(|((item, _), form_of)| Item { form_of, ..item })
             .collect();
 
-        // Equipped configurations are variants for rewards and weapon
-        // pools, but never a right-click switch. Older data has no sets.
         let mut part_sets = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut used_mods = BTreeSet::new();
         if let Some(sets) = root.get("srp_module_sets") {
             for row in sets.children() {
                 let set = part_set(row)?;
                 let base = set.base();
-                let mut category = None;
-                for &id in &set.forms {
-                    let item = items.iter_mut().find(|i| i.dict_id == id)
-                        .ok_or_else(|| ConfigError(format!("unknown module configuration {id}")))?;
-                    if !seen.insert(id) || item.form_of.is_some_and(|parent| parent != base)
-                        || item.is_stack || *category.get_or_insert(item.category) != item.category
-                    {
-                        return Err(ConfigError(format!("invalid module configuration {id}")));
-                    }
-                    item.form_of = (id != base).then_some(base);
+                if !seen.insert(base) || !items.iter().any(|i| i.dict_id == base && !i.is_stack && i.form_of.is_none())
+                    || set.legacy.keys().any(|&id| id == 0 || !seen.insert(id) || items.iter().any(|i| i.dict_id == id))
+                    || set.fits.values().any(|fit| !used_mods.insert(fit.modification))
+                {
+                    return Err(ConfigError(format!("invalid or conflicting weapon part ids for {base}")));
                 }
                 part_sets.push(set);
             }
@@ -495,11 +548,12 @@ impl Dictionary {
             .into_iter()
             .partition(|&(first, second)| known(first) && known(second));
         compatibility.sort_unstable();
-        // A part is an attachment item, paired with every form of its set.
+        // A part is an attachment item, paired with its gun.
         for set in &part_sets {
             for part in set.slots.iter().flat_map(|slot| &slot.parts) {
                 if !items.iter().any(|i| i.dict_id == *part && !i.is_stack && i.category == 22)
-                    || set.forms.iter().any(|&id| compatibility.binary_search(&(id, *part)).is_err())
+                    || (compatibility.binary_search(&(set.base(), *part)).is_err()
+                        && compatibility.binary_search(&(*part, set.base())).is_err())
                 {
                     return Err(ConfigError(format!("missing attachment or compatibility for {part}")));
                 }
@@ -606,20 +660,17 @@ impl Dictionary {
             .map(|index| &self.items[index])
     }
 
-    /// The part set `form` is a form of.
-    pub fn part_set(&self, form: u16) -> Option<&PartSet> {
-        self.part_sets.iter().find(|set| set.forms.contains(&form))
+    pub fn part_set(&self, gun: u16) -> Option<&PartSet> {
+        self.part_sets.iter().find(|set| set.base() == gun)
     }
 
-    /// `part` going on or coming off `host`, a form of a set that takes it.
     pub fn part_fit(&self, host: u16, part: u16) -> Option<PartFit> {
-        self.part_set(host)?.fit(host, part)
+        self.part_set(host)?.fits.get(&part).copied()
     }
 
-    /// The parts the item `dict_id` holds as a form of its set (none for
-    /// any other item), each with its slot.
-    pub fn parts_of(&self, dict_id: u16) -> Vec<(BodySlot, u16)> {
-        self.part_set(dict_id).map_or_else(Vec::new, |set| set.parts(dict_id))
+    /// Convert an inventory or history record from a release with separate items.
+    pub fn legacy_parts(&self, id: u16) -> Option<(u16, &[(BodySlot, u16)])> {
+        self.part_sets.iter().find_map(|set| Some((set.base(), set.legacy.get(&id)?.as_slice())))
     }
 
     /// Whether `item` is a part of some set.
@@ -627,15 +678,13 @@ impl Dictionary {
         self.part_sets.iter().any(|set| set.slots.iter().any(|slot| slot.parts.contains(&item)))
     }
 
-    /// The gun a form of a part set is (`Item::form_of`: its set's base), else
-    /// the item itself: what the history counts it as.
+    /// History groups retired configurations and switchable variants under the base.
     pub fn base_of(&self, dict_id: u16) -> u16 {
-        self.item(dict_id).and_then(|item| item.form_of).unwrap_or(dict_id)
+        self.item(dict_id).and_then(|item| item.form_of).or_else(|| self.legacy_parts(dict_id).map(|(base, _)| base)).unwrap_or(dict_id)
     }
 
     /// The other form of the item `dict_id` (`srp_form`, either way): what
-    /// the lobby's switch makes of it. A form of a part set has none: its
-    /// parts change it.
+    /// the lobby's switch makes of it. Attaching parts is independent of this switch.
     pub fn other_form(&self, dict_id: u16) -> Option<u16> {
         if self.part_set(dict_id).is_some() {
             return None;
@@ -946,36 +995,54 @@ mod tests {
         assert_eq!(dictionary.match_level(99).unwrap().reputation_k, 1.95);
     }
 
-    /// A set of two slots, a forend of two choices and a handle of one: six forms, the forend's
-    /// choice the units and the handle's the threes. A part goes on in its slot over what is
-    /// there; taking off one the form does not hold changes nothing.
     #[test]
-    fn a_part_goes_on_and_off_one_slot_of_its_set() {
-        let slot = |slot, parts: &[u16]| SetSlot { slot, label: String::from("st_srp_part"), parts: parts.to_vec() };
-        let set = PartSet {
-            slots: vec![slot(BodySlot::Forend, &[10, 11]), slot(BodySlot::Handle, &[20])],
-            forms: vec![1, 101, 102, 103, 104, 105],
-        };
-        assert_eq!(set.base(), 1);
-        assert_eq!(set.parts(1), []);
-        assert_eq!(set.parts(105), [(BodySlot::Forend, 11), (BodySlot::Handle, 20)]);
-        assert_eq!(set.parts(103), [(BodySlot::Handle, 20)]);
-        let fit = |form, part| set.fit(form, part);
-        assert_eq!(fit(1, 10), Some(PartFit { slot: BodySlot::Forend, on: 101, off: 1 }));
-        assert_eq!(fit(101, 11), Some(PartFit { slot: BodySlot::Forend, on: 102, off: 101 }));
-        assert_eq!(fit(105, 11), Some(PartFit { slot: BodySlot::Forend, on: 105, off: 103 }));
-        assert_eq!(fit(104, 20), Some(PartFit { slot: BodySlot::Handle, on: 104, off: 101 }));
-        assert_eq!(fit(102, 20), Some(PartFit { slot: BodySlot::Handle, on: 105, off: 102 }));
-        assert_eq!((fit(104, 99), fit(999, 10)), (None, None));
-        // the AK-74's four parts of one choice each: a form's index is its bits
-        let ak = PartSet {
-            slots: [(BodySlot::Magazine, 2682), (BodySlot::Barrel, 2683), (BodySlot::Bipod, 2685), (BodySlot::Stock, 2686)]
-                .map(|(at, part)| slot(at, &[part]))
-                .to_vec(),
-            forms: (2296..=2299).chain(2301..=2312).collect(),
-        };
-        assert_eq!(ak.fit(2296, 2686), Some(PartFit { slot: BodySlot::Stock, on: 2305, off: 2296 }));
-        assert_eq!(ak.fit(2312, 2682), Some(PartFit { slot: BodySlot::Magazine, on: 2312, off: 2311 }));
-        assert_eq!(ak.parts(2304), [(BodySlot::Magazine, 2682), (BodySlot::Barrel, 2683), (BodySlot::Bipod, 2685)]);
+    fn part_sets_join_migration_and_modifiers_by_part_id() {
+        use ConfigValue::{Float, Indexed, Integer, Named};
+        let link = |part, id| Named(vec![("part".into(), Integer(part)), ("id".into(), Integer(id))]);
+        let magazine = |seconds| Named(vec![
+            ("part".into(), Integer(2682)),
+            ("id".into(), Integer(9990)),
+            ("capacity".into(), Integer(30)),
+            ("reload_time".into(), Float(seconds)),
+            ("reload_empty_time".into(), Float(3.2)),
+        ]);
+        let slot = |number, part| Named(vec![
+            ("slot".into(), Integer(number)),
+            ("label".into(), ConfigValue::String("key".into())),
+            ("parts".into(), Indexed(vec![Integer(part)])),
+        ]);
+        let row = |mods, legacy| Named(vec![
+            ("base".into(), Integer(2296)),
+            ("slots".into(), Indexed(vec![slot(7, 2682), slot(8, 2683)])),
+            ("modifications".into(), Indexed(mods)),
+            ("legacy".into(), Indexed(vec![Named(vec![
+                ("id".into(), Integer(2299)), ("parts".into(), Indexed(legacy)),
+            ])])),
+            ("bodies".into(), Indexed(vec![Named(vec![
+                ("gun".into(), Integer(2299)),
+                ("parts".into(), Indexed(vec![Integer(2682), Integer(2683)])),
+            ])])),
+        ]);
+        let ids = || vec![Integer(2683), Integer(2682)];
+        let mods = || vec![link(2683, 9991), magazine(2.0)];
+        let set = part_set(&row(mods(), ids())).unwrap();
+        assert_eq!(set.body(&[]), 2296);
+        assert_eq!(set.body(&[2683, 2682]), 2299);
+        use super::super::weapon_modules::{Fitted, Kind, Modules, Unfit, fixtures};
+        let table = fixtures::modules(&[(2299, 1771, Kind::Scope)]);
+        let none = Fitted::default();
+        assert_eq!(table.check_selection(&set, &[2683, 2682], none), Ok(()));
+        assert_eq!(table.check_selection(&set, &[2682, 2683], none.with(Kind::Scope, Some(1771))), Ok(()));
+        assert_eq!(Modules::NONE.check_selection(&set, &[2682, 2683], none), Err(Unfit::NoGun));
+        for parts in [&[2682][..], &[0, 2682, 2683], &[2682, 2682], &[2740]] {
+            assert_eq!(table.check_selection(&set, parts, none), Err(Unfit::Parts));
+        }
+        assert_eq!(set.legacy[&2299], [(BodySlot::Magazine, 2682), (BodySlot::Barrel, 2683)]);
+        assert_eq!(set.fits[&2682].magazine.unwrap().empty.milliseconds(), 3200);
+        assert!(set.fits[&2683].magazine.is_none());
+        assert!(part_set(&row(vec![magazine(2.0)], ids())).is_err());
+        assert!(part_set(&row(vec![link(2683, 9991), magazine(f32::NAN)], ids())).is_err());
+        assert!(part_set(&row(mods(), vec![Integer(2682), Integer(2682)])).is_err());
+        assert!(part_set(&row(mods(), vec![Integer(2740)])).is_err());
     }
 }

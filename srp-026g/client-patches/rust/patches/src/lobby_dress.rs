@@ -205,9 +205,9 @@ impl Open {
         let base = self.asked.zip(self.modules.map(|m| m.host));
         let models = base.into_iter().flat_map(|(target, host)| {
             weapon_of(&target, host).into_iter().flat_map(move |(place, worn)| {
-                crate::weapon_kit::alternate_models(worn.looks.dict).enumerate().map(move |(n, dict)| {
+                crate::weapon_kit::alternate_parts(worn.looks.dict, worn.looks.parts).enumerate().map(move |(n, parts)| {
                     let mut out = target;
-                    out.worn[place] = Some(Worn { looks: Appearance { dict, ..worn.looks }, ..worn });
+                    out.worn[place] = Some(Worn { looks: Appearance { parts, ..worn.looks }, ..worn });
                     (MODULES + 7 + n, out)
                 })
             })
@@ -231,9 +231,9 @@ fn weapon_of(target: &Target, host: u32) -> Option<(usize, Worn)> {
 /// (weapon_kit's `on_preview_apply`: on the logical slots, packed again).
 fn changed(target: &Target, host: u32, change: PreviewChange) -> Option<Target> {
     let (place, worn) = weapon_of(target, host)?;
-    if let Some(dict) = crate::weapon_kit::model_after(worn.looks.dict, change) {
+    if let Some(parts) = crate::weapon_kit::part_after(worn.looks.dict, worn.looks.parts, change) {
         let mut out = *target;
-        *out.worn.get_mut(place)? = Some(Worn { looks: Appearance { dict, ..worn.looks }, ..worn });
+        *out.worn.get_mut(place)? = Some(Worn { looks: Appearance { parts, ..worn.looks }, ..worn });
         return Some(out);
     }
     let mut logical = Logical::unpack(worn.looks.upgrades.as_slice()).ok()?;
@@ -1852,7 +1852,7 @@ mod tests {
     fn kit(worn: &[(usize, u32)]) -> Target {
         let mut target = Target { kit: Kit::of(0).unwrap(), face: 0, worn: [None; DRAWN.len()] };
         for &(place, id) in worn {
-            target.worn[place] = Some(Worn { id, looks: Appearance { dict: (id / 10) as u16, upgrades: Records::default() } });
+            target.worn[place] = Some(Worn { id, looks: Appearance { dict: (id / 10) as u16, upgrades: Records::default(), parts: Default::default() } });
         }
         target
     }
@@ -2091,7 +2091,7 @@ mod tests {
     fn near(pieces: &[(usize, u32)]) -> Event {
         let mut list = [None; NEAR];
         for (room, &(place, id)) in list.iter_mut().zip(pieces) {
-            let looks = Appearance { dict: (id / 10) as u16, upgrades: Records::default() };
+            let looks = Appearance { dict: (id / 10) as u16, upgrades: Records::default(), parts: Default::default() };
             *room = Some(Near { place: place as u8, worn: Worn { id, looks } });
         }
         Event::Near(list)
@@ -2496,12 +2496,18 @@ mod tests {
     #[test]
     fn all_model_changes_are_kept_even_with_the_scope_filter_open() {
         crate::vostok::part_sets::kept_for_tests(crate::part_sets::stk2_and_rpd());
-        let host = 22990;
+        let host = 22960;
         let target = kit(&[(FIRST, host)]);
         let open = Open { asked: Some(target), modules: Some(modules(host)), ..Open::NEW };
-        let forms: Vec<_> = open.alternatives().take(4)
-            .map(|(n, t)| (n, t.worn[FIRST].unwrap().looks.dict)).collect();
-        assert_eq!(forms, [(31, 2298), (32, 2297), (33, 2304), (34, 2308)]);
+        let parts: Vec<_> = open.alternatives().take(4).map(|(n, t)| {
+            let looks = t.worn[FIRST].unwrap().looks;
+            assert_eq!(looks.dict, 2296);
+            let id = crate::vostok::part_sets::with(|sets| {
+                sets.fits(looks.dict).find(|&fit| looks.parts.has(fit)).unwrap().part
+            });
+            (n, id)
+        }).collect();
+        assert_eq!(parts, [(31, 2682), (32, 2683), (33, 2685), (34, 2686)]);
     }
 
     #[test]
