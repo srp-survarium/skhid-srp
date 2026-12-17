@@ -47,6 +47,22 @@ drum attached. History, presets and reports use the same gun identity.
   The synthetic `release-scripts` test still lacks three maps required by
   `MEMORY_KNOWN`. The real content build passed its memory and stats checks.
 
+- `message-check` and `weapon-part-stats` passed. With the sound pack fix
+  from #4221, the quick build of `845e01c0be` checked 144,691 files for
+  type changes, passed the stats and memory checks and produced game data
+  with SHA-256 `922eb88e987c1d88b9def54a62201074c21f5afaedc9600c76c0c5e029d6dcbe`.
+  Repeating the in-memory account exercise against that data gave the
+  same results for all 369 conversions and all 2,626 attachment cases.
+- `world-check` (`8ed0cee460ff`) failed on the 66 available local recordings.
+  It accepted 1,313 worlds, refused 814 (722 marked revision 97 and 92
+  marked 100) and could not check 288 marked 98–100. All 668 worlds
+  marked 101 or later passed. No live corpus was present. Affected examples
+  include map spawn counts and animation clip tables. The comparison with
+  main and `world-drift` were stopped at the owner's request to free CPU.
+  `scope-preservation` also remains unverified. Compare the failures against
+  main before attributing them to a particular change. No world validation
+  rules were relaxed.
+
 The next play check is to fit, remove and swap the two special magazines,
 watch both reloads, drop the weapons and collect them on a second client.
 Check the hands, the moment rounds become available, the preview and the
