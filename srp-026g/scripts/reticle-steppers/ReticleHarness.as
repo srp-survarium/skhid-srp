@@ -521,7 +521,7 @@ package
          pickTile(DOT_ID);
          require(!p.buyButton.visible,"return to a copy");
          var bound:Object = text("english");
-         require(p.shortcuts[PATTERN].text == "PgUp" && p.shortcuts[SIZE].text == "End" && p.shortcuts[COLOUR].text == "Home","default reticle keys");
+         require(p.shortcuts[PATTERN].text == "PgUp / PgDn" && p.shortcuts[SIZE].text == "End" && p.shortcuts[COLOUR].text == "Home","default reticle keys");
          require(p.shortcuts[BRIGHTNESS].text == "- Delete    + Insert","brightness directions match the default controls");
          bound.st_srp_reticle_key_pattern = "F";
          bound.st_srp_reticle_key_size = "unbound";

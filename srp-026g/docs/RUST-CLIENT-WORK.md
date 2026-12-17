@@ -3,6 +3,53 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Locating a birth by sound (#4218)
+
+The four stereo recordings had positional panning enabled. The mixer
+kept a minimum gain of 0.25 on both channels and the stereo image varied
+within each recording. The new private `artefact-sense-mono@1` pack
+mixes each take to one channel and rebuilds its RMS cache. Only skill 503
+uses the new samples. The stock birth, #4204 queue and 75 m falloff remain
+unchanged. See [the recipe](notes/artefact-skills.md#locating-a-birth-by-sound-4218).
+
+- `tools/check artefact-sense-native` passed (`6e1064883364`). The game
+  sent a point request for each of the four hooks, including a delayed
+  request. Unicorn ran the native pan, room hook and voice bridge up to
+  the XAudio2 device call. At 10, 37, 55 and 74 m, turning from right
+  to left changed the gains from (0, 1) to (1, 0). The `force_mono` flag
+  preserved the rightward pan. At 45 degrees right the gains were
+  (0.383, 0.924). The native low-pass coefficient was 1 ahead and 0.798
+  behind.
+- `tools/check content-edit` passed (`5d17bb5bd51d`). Applying the edit
+  to the stock files produced 11 files with no unexpected differences.
+  Regeneration reproduced the pack byte for byte. All four takes kept
+  their sample counts and independent RMS calculations agreed within
+  0.00000015.
+
+The device and proxy allocation were fixtures. Listen in a match on
+both sides of a single birth, including across rooms. No play or release.
+
+## 2026-12-17 — Sense of Nature sound (#4204)
+
+Revision 101 discarded a birth while the composite sound loaded. In the new
+Unicorn fixture, a skilled player's birth 50 ms before the next ready frame
+never reached play_sound (`9fd98641c450`). Patch 111 now retains recent points
+and clears them on death, skill loss and scene exit. The world supplies the
+point sound directly. The skill's v101 distance curve also dropped below the
+engine's voice threshold before the advertised range. The retuned edit list
+keeps 0.16 gain at 74 m and zero at 75 m.
+
+- `tools/check patches-crate` passed (1,044 tests, five ignored, Clippy clean,
+  `e3c899ee115c`).
+- `tools/check artefact-sense-native` passed (`a04b4bf52cb1`). The delayed birth
+  played once at its own position. All four sites passed and no sound was
+  requested of the mixer for Gifts alone, a dead player or no local player.
+- `tools/check content-edit` passed (`46440dfc8833`). Applying the edit in
+  memory to the mounted stock sources reported 19 files and no unexpected changes.
+
+The fixture intercepts play_sound before the mixer. Listen in a match at
+25, 55, 74 and 76 m with and without skill 503. No listening test or release.
+
 ## 2026-12-17 — Gifts of Nature every eight seconds (#4205)
 
 Changed patch 111's local pulse period from 6000 to 8000 ms and updated all

@@ -48,21 +48,39 @@ static ID3D11PixelShader *packaged_shader(const char *path) {
     return ps;
 }
 
-/* A diagonal across three backgrounds, with patch 347's jitter in screen
- * coordinates. The two lower bands are parts of the same marked mesh. */
+/* Four scenes with patch 347's jitter in screen coordinates. First a
+ * panning ramp, a stationary roof against sky, a half-pixel branch panning a quarter
+ * pixel a frame. Finally the original character diagonal against three
+ * backgrounds. Its lower two bands are parts of the same marked mesh. */
 static double boundary(double y) {
     return 20 + 0.223 * y;
 }
 
-static void diagonal(int phase, float depth[][W], Pixel color[][W], float motion[][W][4]) {
+static void jitter_scene(int t, int phase, float depth[][W], Pixel color[][W], float motion[][W][4]) {
     static const double dx[] = {0, -.25, .25, -.375, .125, -.125, .375, -.4375};
     static const double dy[] = {3, -3, 7, 1, -5, 5, -1, -7}; /* eighteenths */
+    int world = t < -40, branch = world && t >= -80;
     for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
-        int front = x + .5 - dx[phase] < boundary(y + .5 - dy[phase] / 18);
+        if (t < -120) {
+            /* Track two perpendicular ramps at their midpoint while the
+             * camera pans one pixel along each axis per frame. */
+            int mid = 8 + (t + 160);
+            BYTE r = lround(fmin(255, fmax(0, 128 + 32 * (x - mid - dx[phase]))));
+            BYTE g = lround(fmin(255, fmax(0, 128 + 32 * (y - mid - dy[phase] / 18))));
+            color[y][x] = (Pixel){r, g, 128, 255};
+            depth[y][x] = 20;
+            continue;
+        }
+        double d = x + .5 - dx[phase] - boundary(y + .5 - dy[phase] / 18);
+        int front = branch ? fabs(d - (t + 80) * .25) < .25 : d < 0;
         BYTE c = front ? 154 : 46;
         color[y][x] = (Pixel){c, c, c, 255};
-        depth[y][x] = front ? 2 : y < 18 ? 5 : y < 36 ? 2.4f : 2.01f;
-        motion[y][x][2] = front || y >= 18;
+        if (world) {
+            depth[y][x] = front ? 20 : 1500;
+        } else {
+            depth[y][x] = front ? 2 : y < 18 ? 5 : y < 36 ? 2.4f : 2.01f;
+            motion[y][x][2] = front || y >= 18;
+        }
     }
 }
 
@@ -165,20 +183,26 @@ int main(void) {
      * pixel wire hit by only three of the eight jitter places. */
     int last = 8, low = 255, high = 0;
     int wire_low = 255, wire_high = 0;
-    /* Precede the strip test with two warm-up cycles and three measured
-     * cycles on the stationary diagonal. Reset history between scenes. */
+    /* Two warm-up cycles and three measured ones for each jitter scene. */
     int previous[H] = {0}, peak = 0, samples = 0;
     double error = 0;
-    for (int t = -40; t < 45; ++t) {
-        int phase = (t + 40) % 8;
+    int world_peak = 0, world_samples = 0, wire_samples = 0;
+    double world_error = 0, wire_error = 0, wire_trail = 0;
+    int ramp_peak = 0;
+    for (int t = -160; t < 45; ++t) {
+        int phase = (t + 160) % 8;
         globals.frame = phase;
         int x0 = 8 + 4 * (t < 16 || t >= 32 ? 0 : t < 24 ? t - 15 : 31 - t);
-        if (t == -40 || t == 0 || t == 39 || t == 42 || t == 44) globals.frame |= RESET;
+        if ((t <= 0 && t % 40 == 0) || t == 39 || t == 42 || t == 44) globals.frame |= RESET;
+        /* Pan: the previous sample was above and left for the ramp,
+         * a quarter pixel left for the branch. */
+        globals.view[2] = t < -120 ? -2.f / W : t >= -80 && t < -40 ? -.5f / W : 0;
+        globals.view[6] = t < -120 ? 2.f / H : 0;
         if (t >= 42) globals.frame |= CAMERA_ONLY;
         globals.view[11] = t == 43 ? 2 : 0;
         float depth[H][W], motion[H][W][4] = {0};
         Pixel color[H][W];
-        if (t < 0) diagonal(phase, depth, color, motion);
+        if (t < 0) jitter_scene(t, phase, depth, color, motion);
         else for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
             int wire = x == 58 && t < 32 && (t % 8 == 0 || t % 8 == 4 || t % 8 == 5);
             int object = abs(x - x0) <= (y >= 24 && y < 32) || (x >= 48 + (t & 1) && x < 53) || wire;
@@ -216,19 +240,40 @@ int main(void) {
         ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb[0], 0, NULL, &globals, 0, 0);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[0], 0, NULL, depth, sizeof(depth[0]), 0);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[1], 0, NULL, color, sizeof(color[0]), 0);
-        if (t == -40 || !t) ID3D11DeviceContext_CopyResource(ctx, src[2], src[1]);
+        if (t == -160 || !t) ID3D11DeviceContext_CopyResource(ctx, src[2], src[1]);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[3], 0, NULL, motion, sizeof(motion[0]), 0);
         ID3D11DeviceContext_Draw(ctx, 3, 0);
         ID3D11DeviceContext_CopyResource(ctx, src[2], out);
         ID3D11DeviceContext_CopyResource(ctx, read, out);
         D3D11_MAPPED_SUBRESOURCE mapped;
         OK(ID3D11DeviceContext_Map(ctx, read, 0, D3D11_MAP_READ, 0, &mapped));
-        if (t < 0) for (int y = 2; y < H - 2; ++y) {
+        if (t >= -144 && t < -120) {
+            int mid = 8 + (t + 160);
+            Pixel *row = (Pixel *)((BYTE *)mapped.pData + mid * mapped.RowPitch);
+            int drift = max(abs(row[mid].r - 128), abs(row[mid].g - 128));
+            if (drift > ramp_peak) ramp_peak = drift;
+        }
+        if (t >= -120 && t < 0) for (int y = 2; y < H - 2; ++y) {
             if (abs(y - 18) < 2 || abs(y - 36) < 2) continue;
             Pixel *row = (Pixel *)((BYTE *)mapped.pData + y * mapped.RowPitch);
             double edge = boundary(y + .5);
             int x = (int)edge;
-            if (t >= -24) {
+            if (t >= -104 && t < -80) {
+                int jump = abs(row[x].r - previous[y]);
+                if (jump > world_peak) world_peak = jump;
+                world_error += fabs(row[x].r - (46 + 108 * (edge - x)));
+                ++world_samples;
+            } else if (t >= -64 && t < -40) {
+                /* Total absolute error across the three pixels bracketing
+                 * the projected branch, and residual on the vacated side. */
+                double centre = edge + (t + 80) * .25;
+                for (int i = (int)centre - 1; i <= (int)centre + 1; ++i) {
+                    double coverage = fmax(0, fmin(i + 1, centre + .25) - fmax(i, centre - .25));
+                    wire_error += fabs(row[i].r - (46 + 108 * coverage));
+                }
+                wire_trail += fabs(row[(int)centre - 2].r - 46);
+                ++wire_samples;
+            } else if (t >= -24) {
                 int jump = abs(row[x].r - previous[y]);
                 if (jump > peak) peak = jump;
                 /* Fraction covered along the pixel's horizontal centre line. */
@@ -281,6 +326,12 @@ int main(void) {
         ID3D11DeviceContext_Unmap(ctx, read, 0);
         last = x0;
     }
+    printf("D3D11 ramp: peak drift %d\n", ramp_peak);
+    if (ramp_peak > 1) return 1;
+    printf("D3D11 world: peak jump %d, mean coverage error %.2f, branch error %.2f, trail %.2f\n",
+           world_peak, world_error / world_samples, wire_error / wire_samples, wire_trail / wire_samples);
+    if (world_peak > 8 || world_error / world_samples > 7.5 ||
+        wire_error / wire_samples > 40 || wire_trail / wire_samples > 1) return 1;
     printf("D3D11 diagonal: peak jump %d, mean coverage error %.2f\n", peak, error / samples);
     if (peak > 7 || error / samples > 7.5) return 1;
     /* Pass the last resolve, whose alpha is 24/255, through the actual

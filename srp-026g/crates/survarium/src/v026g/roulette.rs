@@ -206,30 +206,53 @@ impl Attachments {
     /// ([`Modules::check`]), by [`module_weight`] (a scope of 4x or more a third as likely as
     /// another). A sniper rifle takes no scope: its own stays (the one its config names).
     fn roll(gun: u16, gear: &[u16], below: &mut impl FnMut(usize) -> usize) -> Self {
-        let modules = Modules::shared();
         let sniper = Dictionary::shared()
             .item(gun)
             .is_some_and(|item| item.category == category::SNIPER_RIFLES);
+        Self::fit(gun, |module| gear.contains(&module), |kind, weights| {
+            if (sniper && kind == Kind::Scope) || pick(2, below) == 0 {
+                None
+            } else {
+                Some(pick_weighted(weights, below))
+            }
+        })
+    }
+
+    /// Faction Wars fills each available place and retains an optic built into the weapon.
+    pub(super) fn issued(gun: u16, rng: &mut Rng) -> Self {
+        let stock_scope = super::weapons::weapon(gun)
+            .is_some_and(|weapon| matches!(weapon.optic, super::weapons::Optic::Scope { .. }));
+        Self::fit(gun, |module| Dictionary::shared().item(module).is_some(), |kind, weights| {
+            if stock_scope && kind == Kind::Scope { None } else { rng.pick(weights) }
+        })
+    }
+
+    /// Choose from modules compatible with the complete set already fitted to this weapon.
+    fn fit(
+        gun: u16,
+        offered: impl Fn(u16) -> bool,
+        mut choose: impl FnMut(Kind, &[u32]) -> Option<usize>,
+    ) -> Self {
+        let modules = Modules::shared();
         let fits = modules.fits(gun);
         let mut fitted = Fitted::default();
         let mut attachments = [None; ROLLED.len()];
         for (at, kind) in ROLLED.into_iter().enumerate() {
-            if sniper && kind == Kind::Scope {
-                continue;
-            }
             let candidates: Vec<u16> = fits
                 .iter()
-                .filter(|&&(module, of)| of == kind && gear.contains(&module))
+                .filter(|&&(module, of)| of == kind && offered(module))
                 .map(|&(module, _)| module)
                 .filter(|&module| modules.check(gun, fitted.with(kind, Some(module))).is_ok())
                 .collect();
-            if candidates.is_empty() || pick(2, below) == 0 {
+            if candidates.is_empty() {
                 continue;
             }
             let weights: Vec<u32> = candidates.iter().map(|&module| module_weight(kind, module)).collect();
-            let module = candidates[pick_weighted(&weights, below)];
-            fitted = fitted.with(kind, Some(module));
-            attachments[at] = Some(module);
+            if let Some(index) = choose(kind, &weights) {
+                let module = candidates[index];
+                fitted = fitted.with(kind, Some(module));
+                attachments[at] = Some(module);
+            }
         }
         Self(attachments)
     }

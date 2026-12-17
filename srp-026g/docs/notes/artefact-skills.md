@@ -526,10 +526,15 @@ chooses each.
   branch's hooded figure), whose painting, purple tint and frame differ from the tree's 0.69 icons.
 - What it does: at every birth its player's own game shows (the stock birth's moment, above),
   that game also plays the birth's sound heard to 75 m: `artefacts/artefact_appear_sense`, the
-  stock composite with its close part to 37.5 m and its far part from 37.5 to 75 m, its four
-  samples byte for byte with the spl preset `artefact_sense` (artefact_appear's volume and spl
-  curves stretched 3 times: 0.28 at 19.5 m, 0.07 at 36 m, 0 from 75 m), at the container. Within
+  stock composite with its close part to 37.5 m and its far part from 37.5 to 75 m,
+  four mono samples with the SPL preset `artefact_sense` at the container. Within
   25 m both the stock sound and the copy play (as Sharp Ears' pin pull).
+- Revision 101 stretched both curves threefold. The volume key at 53.055 m was
+  only 0.018. The engine [requires gain above 0.01](voice-chat.md) to start a voice,
+  so the last part of the promised range was silent. For #4204 the skill retains its
+  first five volume keys through 11 m, then falls to 0.32 at 37.5 m, 0.24 at 55 m
+  and 0.16 at 74 m. It fades to zero by 75 m. Stock audio and the sample gains stay
+  unchanged. The two distant recordings measure about −25 dBFS mean each before mixing.
 - The sound only (the owner, 2026-12-17, on reading the two effects built first, the birth drawn
   three times as large with a 15 m light and its sound to 75 m: "i think just sound is fine"):
   the enlarged birth was taken out, its particles and their hook's part with it. The sound is the
@@ -568,22 +573,27 @@ chooses each.
 ### How they are built (both, patch 111)
 
 - Content edit `artefact-sense-1.json` (made by `scripts/artefact-sense/make_edit.py` from the
-  stock files): Gifts of Nature's three particle copies and Sense of Nature's copies of the sound
-  (its four samples, two collections, the composite, the spl preset). No pack.
+  stock files) supplies Gifts of Nature's three particle copies and Sense of Nature's four sound
+  options, two collections, composite and SPL preset. The mono pack supplies the four recordings
+  and their RMS caches.
 - Exe patch 111, `artefact_sense.rs` (logic) and `vostok/artefact_sense.rs`:
   - `sense.spring_birth`, `sense.lifebone_birth`, `sense.onyx_birth`, `sense.rattle_birth`
     (0x25EE52, 0x25F3A2, 0x25F8E2, 0x25FE22): each copy of update_client_state right after the
     stock birth's sound, before it writes the state it showed; EBX the client, ESP+60h the
     container's transform the stock birth used. A birth for a player with Sense of Nature: the far
     sound at its translation.
-  - `game_world.after_move` (order 13): at the first frame whose player has either skill, both
-    queries (12 particles: four pulse copies of each colour; the composite sound), kept for the
-    process; the pulse.
-  - `game_world.deactivate` (order 11): every pulse copy played in the match's scene removed.
+  - `game_world.after_move` (order 13) requests each skill's resources independently
+    on its first eligible frame. A birth can also request the sound. While it loads,
+    the game retains the nearest twelve birth points and their times. On the first
+    eligible frame after loading, points younger than the shortest spawn (1 s)
+    each play once. A death, loss of the skill or scene exit discards pending points.
+    The emitter and the twelve particle resources persist across matches.
+  - `game_world.deactivate` (order 11) clears pending births and removes every
+    pulse copy played in the match's scene.
   - The copies are played by this game's scene renderer as the stock birth is (play_particle_system
     with no body), each a particle resource of its own: one played again is removed first.
-- Kept between hooks: the resources, which pulse copies were played in the shown scene, the last
-  period flashed; all presentation, forgotten when the scene is left.
+- The scene owns the played particle list, the last pulse period and pending birth
+  points. The sound plays through the world's point sound API independently of the renderer.
 - Nothing a match computes changes, and nothing a world holds: the hooks read an artefact's state
   and kind, its container's transform, the player's kit modifier 40 and alive byte and the core's
   newest time, and write only render commands (particle instances) and a sound proxy. Every game
@@ -592,6 +602,37 @@ chooses each.
   player).
 - Bots: nothing to know. The skills show the player's own game something; the server's bots see
   through no game and are given no artefact skill (`bot_skills.rs`).
+
+### Locating a birth by sound (#4218)
+
+All four original birth recordings are stereo. The point and the listener
+were correct, and `pan_3d` was on. For stereo, the mixer keeps each recorded
+channel on its own side with at least 0.25 gain (`notify_listener2` at
+0x5C3E2). Even a sound directly on the right still played in the left ear.
+The [room rule](room-acoustics.md) can substitute a single recorded channel
+for both, with the same gain floor. A mono point source gets the full
+native pan on every tick (0x5C5FF), including when the listener turns
+or the proxy has `force_mono`. The unskilled stock sound remains stereo.
+
+`artefact-sense-mono@1` uses equal shares of the original channels, encoded
+with FFmpeg 9.0.2 and libvorbis at quality 6, 44.1 kHz. A new RMS cache for
+each take is calculated from its decoded mono audio in 882-sample windows
+using `scripts/music/make_pack.py`. To regenerate, extract the four original
+`sounds/single/artefacts/default/artefact_appear_*.high.ogg` from the stock
+archive into `$stock`, retaining their paths. Use FFmpeg with libvorbis on
+PATH and an empty destination name. The second command re-encodes in memory
+and checks all four recordings, all four RMS caches and the pack manifest.
+
+```sh
+python3 -I srp-026g/scripts/artefact-sense/make_pack.py --stock "$stock" --out "$out"
+python3 -I srp-026g/scripts/artefact-sense/make_pack.py --stock "$stock" --out "$out" --check
+tools/check artefact-sense-native
+```
+
+In game, listen from both sides of a single birth at 10, 37, 55 and
+74 m and turn during its tail. Check indoors and across a room boundary.
+At 10 m the separate stock effect is audible too. Above 25 m only the
+skill copy should play. Repeat without skill 503 and beyond 75 m.
 
 ## Keeper of the Artifacts (521)
 

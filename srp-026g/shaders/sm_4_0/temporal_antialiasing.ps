@@ -304,23 +304,29 @@ bool matches_surface(int stamp, float expected, bool marked)
 // At a silhouette a single bilinear read can already contain another
 // surface. Gate each of its four contributors before normalizing the
 // positive central weights of the cubic filter. Omit negative lobes here.
-float4 history_tap(int2 pixel, int2 last, float expected, bool marked)
+// Only where the two sides travel together, a world edge tap already
+// represents their joint coverage. Never mix in a mark (64) or an object.
+float4 history_tap(int2 pixel, int2 last, float expected, bool marked, bool allowEdge)
 {
     float4 tap = t_previous_frame_color.Load(int3(clamp(pixel, 0, last), 0));
-    return matches_surface(int(round(tap.a * 255)), expected, marked) ? float4(tap.rgb, 1) : 0;
+    int stamp = int(round(tap.a * 255));
+    bool sharedEdge = allowEdge && stamp > 64 && stamp < 128;
+    return (sharedEdge || matches_surface(stamp, expected, marked)) ? float4(tap.rgb, 1) : 0;
 }
 
-float3 supported_history(float2 at, int2 last, float expected, bool marked, float3 nearest)
+float3 supported_history(float2 at, int2 last, float expected, bool marked, bool allowEdge, float3 nearest)
 {
     int2 base = int2(floor(at - 0.5));
     float2 f = frac(at - 0.5);
     float2 w1 = 1 + f * f * (-2.5 + 1.5 * f);
     float2 w2 = f * (0.5 + f * (2 - 1.5 * f));
-    f = w2 / (w1 + w2);
-    float4 a = history_tap(base, last, expected, marked);
-    float4 b = history_tap(base + int2(1, 0), last, expected, marked);
-    float4 c = history_tap(base + int2(0, 1), last, expected, marked);
-    float4 d = history_tap(base + int2(1, 1), last, expected, marked);
+    // Interpolate coverage linearly. Cubic weights pull it towards the
+    // nearest texel, so a branch gets darker and lighter as it pans.
+    f = allowEdge ? f : w2 / (w1 + w2);
+    float4 a = history_tap(base, last, expected, marked, allowEdge);
+    float4 b = history_tap(base + int2(1, 0), last, expected, marked, allowEdge);
+    float4 c = history_tap(base + int2(0, 1), last, expected, marked, allowEdge);
+    float4 d = history_tap(base + int2(1, 1), last, expected, marked, allowEdge);
     float4 sum = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
     return sum.a > 0 ? sum.rgb / sum.a : nearest;
 }
@@ -400,8 +406,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float3 current = centre * centreWeight;
     float3 tent = 4 * centre;
     float weights = centreWeight;
+    float2 moment = 0;
+    float3 slopeX = 0, slopeY = 0;
     float nearest = centreWeight;
     float fresh = here.unsure;
+    float parallax = 0;
     bool nearLoose = loose_mesh(object, depth);
     // Sobel gradient and second depth difference over the same nine taps.
     // A slope alone should not turn texture detail into an outline.
@@ -422,14 +431,23 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         // Only a nearer surface can cover or uncover this one. A farther one
         // moving apart leaves this pixel's history its own.
         float2 nearer = sides < depth ? steps : 0;
-        fresh = max(fresh, (marked || o0.z > 0 ? 1 : nearer.x) * apart_of(ray, here, depth, object, sides.x, o0, size));
-        fresh = max(fresh, (marked || o1.z > 0 ? 1 : nearer.y) * apart_of(ray, here, depth, object, sides.y, o1, size));
+        float a = apart_of(ray, here, depth, object, sides.x, o0, size);
+        float b = apart_of(ray, here, depth, object, sides.y, o1, size);
+        // Sharing coverage requires motion agreement in both directions.
+        // Keep the nearer-only test for uncovering a surface.
+        parallax = max(parallax, max(steps.x * a, steps.y * b));
+        fresh = max(fresh, (marked || o0.z > 0 ? 1 : nearer.x) * a);
+        fresh = max(fresh, (marked || o1.z > 0 ? 1 : nearer.y) * b);
         float2 d0 = NEIGHBOURS[pair] - jitter, d1 = NEIGHBOURS[pair + 1] - jitter;
         float w0 = exp(-RECONSTRUCT * dot(d0, d0)), w1 = exp(-RECONSTRUCT * dot(d1, d1));
         current += c0 * w0 + c1 * w1;
         bend = max(bend, abs(sides.x + sides.y - 2 * depth));
         gradient += (pair < 4 ? 2 : 1) * NEIGHBOURS[pair + 1] * luma(c1 - c0);
         tent += (pair < 4 ? 2 : 1) * (c0 + c1);
+        // The paired taps are opposites. Their first moments subtract.
+        moment += NEIGHBOURS[pair + 1] * (w1 - w0);
+        if (pair == 0) slopeX = 0.5 * (c1 - c0);
+        if (pair == 2) slopeY = 0.5 * (c1 - c0);
         weights += w0 + w1;
         nearest = max(nearest, max(w0, w1));
         aroundLow = min(aroundLow, min(c0, c1));
@@ -456,14 +474,20 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float geometry = outline || depthEdge ? 1 : smoothstep(0.001, 0.004, bend / max(abs(depth), 0.125));
     float coherence = saturate(major / max(high.x - low.x, 0.15) - 2);
     float contour = (marked || outline) && !thin ? geometry * (1 - fresh) * coherence : 0;
+    float moving = saturate(speed / RESAMPLED_PIXELS);
+    // A stationary roof gets the same coverage filter as a character.
+    // In motion even a sparse branch has to undo jitter on this frame:
+    // there may be no useful history on the sky it just uncovered.
+    float worldEdge = depthEdge && !marked && !outline ? max(max(moving, fresh), thin ? 0 : coherence) : 0;
+    float alignedWeight = max(contour, worldEdge);
     // At a contour, bring this sample back to the pixel centre with positive
     // weights. Give all jitter phases equal weight and skip local sharpening
     // there: both used to amplify the jump when coverage switched sides.
-    [branch] if (contour > 0)
+    [branch] if (alignedWeight > 0)
     {
         float3 aligned = t_current_frame_color.SampleLevel(s_linear, clamp(uv + jitter * texel, loUV, hiUV), 0).rgb;
-        current = lerp(current, aligned, contour);
-        nearest = lerp(nearest, MEAN_NEAREST, contour);
+        current = lerp(current, aligned, alignedWeight);
+        nearest = lerp(nearest, MEAN_NEAREST, alignedWeight);
     }
     bool still = speed < STILL_PIXELS && fresh < 0.5;
     // The world moves with the camera as one piece. Until a nearer surface
@@ -514,14 +538,18 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
             return float4(current, (CANDIDATE + phase) / 255.0);
         // Jitter may sample either side of a silhouette that stays together.
         bool jitterEdge = (still || settledWorld) && oldEdge && (marked == oldMarked ? depthEdge : outline);
-        if (!jitterEdge) return float4(current, alpha);
+        // A panning branch can fall between old samples. Let the filter
+        // recover a neighbouring edge tap even if the nearest was sky.
+        bool panningWire = speed > 0.001 && wire && !oldMarked && parallax == 0;
+        if (!jitterEdge && !panningWire) return float4(current, alpha);
     }
 
     float3 history;
-    [branch] if (!same || speed < 0.001)
+    bool allowEdge = settledWorld && depthEdge && !oldMarked && parallax == 0;
+    [branch] if ((!same && !allowEdge) || speed < 0.001)
         history = old.rgb;
     else if (oldEdge || outline || depthEdge)
-        history = supported_history(previousUV * size, last, expected, marked, old.rgb);
+        history = supported_history(previousUV * size, last, expected, marked, allowEdge, old.rgb);
     else
         history = history_at(previousUV, size, texel);
 
@@ -571,10 +599,16 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         // A flat neighbourhood cannot support an isolated colour just
         // because the pixels on either side match the new background.
         float support = saturate((high.x - low.x) / (4 * COLOUR_SLACK));
-        kept = (1 - fresh) * across * (missedWire ? 1 : support);
+        // A confirmed wire already passed the repetition and phase
+        // tests. Its neighbours now contain partial coverage too.
+        kept = (1 - fresh) * (missedWire ? 1 : across * support);
     }
+    // At rest, a jitter sample switching sides at the same world edge
+    // can lie outside this frame's colour bounds. Keep its coverage and
+    // give each jitter phase the same weight there.
+    if (speed < 0.001 && allowEdge && oldEdge && !same) kept = 1;
+    if (speed < 0.001 && settledWorld && depthEdge) nearest = MEAN_NEAREST;
     float3 previous = lerp(clipped, history, kept);
-    float moving = saturate(speed / RESAMPLED_PIXELS);
     float share = max(lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST,
                       RESAMPLED * moving);
     // What is drawn over the world without depth or motion (a net, glass, smoke, fire) is
@@ -593,7 +627,13 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     // from the other surface. Follow the moving edge with the aligned sample.
     if (outline || depthEdge)
         share = max(share, moving * contour);
-    float sharpen = (1 - contour) * (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
-    current = clamp(current + sharpen * (current - tent), aroundLow, aroundHigh);
+    float sharpen = (1 - alignedWeight) * (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
+    // On a linear ramp the Gaussian samples at moment / weights relative
+    // to the jittered centre. The tent is symmetric about that centre, so
+    // sharpening multiplies this offset by (1 + sharpen). Undo the remaining
+    // displacement on moving world surfaces, never across an outline.
+    float2 residual = jitter - (1 + sharpen) * (moment / weights);
+    float3 shift = !depthEdge && !marked && !outline ? moving * (residual.x * slopeX + residual.y * slopeY) : 0;
+    current = clamp(current + sharpen * (current - tent) + shift, aroundLow, aroundHigh);
     return float4(lerp(previous, current, share), alpha);
 }

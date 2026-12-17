@@ -17,7 +17,6 @@ use super::context::Context;
 use super::geometry::WorldPoint;
 use super::hook::Thread;
 use super::resources::KeptParticle;
-use super::sound::Emitter;
 use super::world::{GameWorld, floats, read};
 use crate::artefact_skills::Skills;
 use crate::raw;
@@ -33,10 +32,10 @@ pub enum BirthSite {
     Rattle,
 }
 
-/// An artefact's birth this game has just shown: its container's transform (the stock birth's).
+/// An artefact's birth this game has just shown, at the same point as the stock sound.
 pub struct Birth<'t> {
     world: GameWorld<'t>,
-    transform: [f32; 16],
+    pub point: WorldPoint,
 }
 
 impl<'t> Birth<'t> {
@@ -63,16 +62,13 @@ impl<'t> Birth<'t> {
         };
         // SAFETY: the client's world (+0Ch, the update's own) and the frame's 16 f32, alive for
         // the update.
-        let (world, transform) = unsafe { (client.world()?, floats(frame.transform().value())) };
-        Some(Birth { world: GameWorld::of(world, ctx.thread()), transform })
+        let (world, transform): (_, [f32; 16]) = unsafe { (client.world()?, floats(frame.transform().value())) };
+        let point = WorldPoint::parse([transform[12], transform[13], transform[14]])?;
+        Some(Birth { world: GameWorld::of(world, ctx.thread()), point })
     }
 
     pub fn world(&self) -> &GameWorld<'t> {
         &self.world
-    }
-
-    pub fn transform(&self) -> [f32; 16] {
-        self.transform
     }
 }
 
@@ -105,11 +101,9 @@ impl GameWorld<'_> {
     }
 }
 
-/// The world scene and the sound scene a game world draws and plays in (the artefacts' clients'
-/// renderer and scene, `[[[world+9Ch]+5360h]+200064h]` and world+4; play_sound's world).
+/// The artefacts' renderer and scene for Gifts of Nature.
 pub struct SenseScene<'t> {
     scene: Scene,
-    world: raw::GameWorld,
     _thread: &'t Thread,
 }
 
@@ -117,7 +111,7 @@ impl<'t> SenseScene<'t> {
     pub fn of(world: &GameWorld<'t>, thread: &'t Thread) -> Option<SenseScene<'t>> {
         // SAFETY: the live game world of the hook, its game's renderer and its scene.
         let scene = unsafe { Scene::of_world(world.this) }?;
-        Some(SenseScene { scene, world: world.this, _thread: thread })
+        Some(SenseScene { scene, _thread: thread })
     }
 
     /// `particle` played once at `transform` (row-major, its translation the fourth row), as the
@@ -131,17 +125,6 @@ impl<'t> SenseScene<'t> {
     pub fn stop(&self, particle: KeptParticle) {
         // SAFETY: as play.
         unsafe { self.scene.stop_particle(particle.0) }
-    }
-
-    /// `sound` played once at the translation of `transform`, a point sound of the world's
-    /// scene, as the stock birth plays its own (heard as far as its spl preset carries).
-    pub fn sound(&self, sound: &Emitter, transform: &[f32; 16]) {
-        let Some(at) = WorldPoint::parse([transform[12], transform[13], transform[14]]) else { return };
-        let slot = sound.handle().address();
-        // SAFETY: the live game world, on the game's thread (its own sounds play there);
-        // play_sound takes a reference of the emitter for the call, the proxy it makes its own;
-        // the point is three f32.
-        unsafe { raw::engine_world_play_sound(Some(self.world), &slot, at.coordinates().as_ptr()) }
     }
 }
 
