@@ -3,7 +3,7 @@
 
 usage: python3 -I parts.py <weapon-modules pack> <players' files> <0.69d0 texts> [--write]
 
-<weapon-modules pack>  its folder: its record (modules-069d.json: each gun's plan, whose `part` fits,
+<weapon-modules pack>  its folder, and its record beside it (<folder>.modules-069d.json: each gun's plan, whose `part` fits,
                   resource-porter feat/parts-069's, are what it may wear: a forend, a pistol grip, a
                   charging handle, a magazine, a stock of 0.69d0's links, of another model than the
                   gun's own) and its modules table (the parts' models)
@@ -12,12 +12,15 @@ usage: python3 -I parts.py <weapon-modules pack> <players' files> <0.69d0 texts>
                   ukrainian, german, polish: `vostok-port dump-db-config --leaves --path
                   localization/<language>/localization`)
 
-Each live weapon item that is no premium or retired copy (items.tsv) and whose gun takes parts gets a
-set: its slots in the order forend, pistol grip, charging handle, magazine, stock (the Attachments
-window's 11, 12, 13, 7, 10), each with the parts of that kind in dict id order, and a form for every
-choice of a part a slot (dictionary.rs PartSet). A gun of more than MAX_FORMS forms gets none, and is
-said. A form's dict id is forms.tsv's (append-only: a set's base and the parts a form wears, sorted,
-keep their id for ever; new ones take the next free number from FORM_FIRST).
+Each live weapon item that is no copy (premium or golden, items.tsv's like) or retired item and whose
+gun takes parts gets a set (a form is premium as its base is): its slots in the order forend, pistol
+grip, charging handle, magazine, stock (the Attachments window's 11, 12, 13, 7, 10), each with the
+parts of that kind in dict id order, and a form for every choice of a part a slot (dictionary.rs
+PartSet). A gun of more than MAX_FORMS forms gets none, and is said. A form's dict id is forms.tsv's
+(append-only: a set's base and the parts a form wears, sorted, keep their id for ever; new ones take
+the next free number from FORM_FIRST). A row of forms.tsv marked `own` is an item of its own, written
+there by hand (the PPSh's Drum, 2295, the PPSh with the drum: the owner, 2026-12-17): its config, rig
+and clips are its own (no part_forms row; part_sets' `own`), its items.tsv row keeps its name.
 
 Writes, with --write (else says what would change):
 - forms.tsv;
@@ -132,7 +135,7 @@ def sets(record, items, parts_of_module):
     made, cut = [], []
     for name, (dict_id, gun) in sorted(record['items'].items(), key=lambda kv: kv[1][0]):
         row = items.get(dict_id)
-        if row is None or row['premium'] == 'true' or row['like'] or row['retired']:
+        if row is None or row['like'] or row['retired']:
             continue
         plan = record['guns'].get(gun, {}).get('plan', {})
         kinds = {}
@@ -163,7 +166,7 @@ def main():
     if len(args) != 3:
         sys.exit(__doc__)
     pack = Path(args[0])
-    record = json.loads((pack / 'modules-069d.json').read_text())
+    record = json.loads((pack.parent / f'{pack.name}.modules-069d.json').read_text())
     table = srpm.Table((pack / 'files/gameplay/weapon_modules.srpm').read_bytes())
     look_models = {}
     for index in range(table.count(srpm.MODULE)):
@@ -186,7 +189,8 @@ def main():
               ', '.join(f'{kind} {len(parts)}' for kind, parts in slots) + ')', file=sys.stderr)
 
     # forms.tsv: a form's id by its set and parts
-    known = {(int(r[0]), r[1]): int(r[2]) for r in read_tsv(FORMS)} if FORMS.exists() else {}
+    known = {(int(r[0]), r[1]): int(r[2]) for r in read_tsv(FORMS)}
+    own = {int(r[2]) for r in read_tsv(FORMS) if r[3:] == ['own']}
     taken = used | set(known.values()) | {int(r[1]) for r in rows}
     next_id = FORM_FIRST
     new_forms = []
@@ -236,7 +240,9 @@ def main():
                               ('ui_desc/icon[0]', TEMPLATE_ICON[0], cell[0]), ('ui_desc/icon[1]', TEMPLATE_ICON[1], cell[1])):
             items_edit['set'].append({'file': cfg, 'path': path, 'from': frm, 'to': to})
     for dict_id, name, slots, forms in out_sets:
-        items_edit['part_forms'].append({'file': DICTIONARY, 'base': dict_id, 'forms': forms[1:]})
+        made_forms = [form for form in forms[1:] if form not in own]
+        if made_forms:
+            items_edit['part_forms'].append({'file': DICTIONARY, 'base': dict_id, 'forms': made_forms})
 
     config_edit = {'_about': 'The parts guns wear (scripts/weapon-parts/parts.py; docs/notes/weapon-parts.md): each '
                              'set\'s forms\' configs, the base\'s as every row above leaves it with the parts it '
@@ -246,13 +252,16 @@ def main():
     clips = set()
     for dict_id, name, slots, forms in out_sets:
         magazines = {str(part): size_of(module_of[part]) for kind, parts in slots if kind == 'magazine' for part in parts}
+        mine = [form for form in forms if form in own]
         config_edit['part_sets'].append({
             'file': DICTIONARY, 'key': name,
             'slots': [{'slot': KINDS[kind][0], 'label': KINDS[kind][1], 'parts': parts} for kind, parts in slots],
-            'forms': forms, 'magazines': magazines, 'reload_by_size': RELOAD_BY_SIZE,
+            'forms': forms, **({'own': mine} if mine else {}), 'magazines': magazines, 'reload_by_size': RELOAD_BY_SIZE,
         })
         stem = Path(dictionary_cfg(dictionary, dict_id)).stem
-        if magazines:
+        # the base's clips, retimed for a made form with a magazine (an own form keeps its own)
+        if any(form not in own and set(map(int, magazines)) & set(combo)
+               for form, combo in zip(forms[1:], combinations(slots)[1:])):
             clips.add(f'animations/single/weapons/srp_reload/{stem}/*')
     config_edit['_inputs'] = [{'files': glob} for glob in sorted(clips)]
 
@@ -260,17 +269,18 @@ def main():
     for dict_id, name, slots, forms in out_sets:
         price = items[dict_id]['base_cost']
         for form in forms[1:]:
-            items_rows[form] = [str(form), f'{name}_parts_{form}', price, 'false', '', '', '', '']
+            if form in own:
+                kept = items[form]
+                items_rows[form] = [str(form), kept['name'], price, items[dict_id]['premium'], kept['like'],
+                                    kept['start'], kept['form'], kept['retired']]
+            else:
+                items_rows[form] = [str(form), f'{name}_parts_{form}', price, items[dict_id]['premium'], '', '', '', '']
     print(f'{len(out_sets)} sets, {sum(len(f) - 1 for *_, f in out_sets)} forms ({len(new_forms)} new), '
           f'{len(worn)} parts, {len(cut)} guns cut')
     if not write:
         return
-    if new_forms:
-        head = ('# A part set\'s forms\' dict ids (parts.py; append-only): its base, the parts a form wears\n'
-                '# (sorted), the form\'s dict id. A number is never given to another form.\n'
-                '# set\tparts\tdict_id\n') if not FORMS.exists() else ''
-        with FORMS.open('a', encoding='utf-8') as out:
-            out.write(head + ''.join(f'{s}\t{p}\t{d}\n' for s, p, d in new_forms))
+    with FORMS.open('a', encoding='utf-8') as out:
+        out.write(''.join(f'{s}\t{p}\t{d}\n' for s, p, d in new_forms))
     ITEMS_EDIT.write_text(json.dumps(items_edit, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     CONFIG_EDIT.write_text(json.dumps(config_edit, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     write_items(items_rows)

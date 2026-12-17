@@ -120,7 +120,7 @@ Edits (edits.json):
                     gameplay/items/weapons/forms/<base config>_parts_<its dict id>.options (part_sets
                     makes it); the rows go in together at the list's end. Before items.tsv, which
                     gives every item its row
-  "part_sets":      [{"file", "key", "slots", "forms", "magazines", "reload_by_size"}]
+  "part_sets":      [{"file", "key", "slots", "forms", "own", "magazines", "reload_by_size"}]
                     a weapon whose look is a choice of parts, one a slot (srp's
                     survarium::v026g::dictionary::PartSet; scripts/weapon-parts): the dictionary
                     `file` gets the set at srp_module_sets/<key> ({slots: [{slot, label, parts}],
@@ -133,7 +133,10 @@ Edits (edits.json):
                     ({part: its size}) of another size than the base's magazine_capacity holds that
                     many, its reload_time and reload_empty_time times 1 + reload_by_size x (size /
                     base size - 1), its reload clips retimed to them (retime_reload's: declare the
-                    base's clips in _inputs) and its card's magazine and reload lines those
+                    base's clips in _inputs) and its card's magazine and reload lines those. A form
+                    of `own` is an item of its own (the PPSh's Drum: its own config, rig and clips;
+                    no part_forms row): its config keeps all that, with drop_weight 0 and its base's
+                    OWN_FORM_TAKES; it is paired with the parts alone, and the set names it in `own`
   "copy_entries":   [{"source", "files", "list", "where", "expected_count", "action"}]
                     take the matching records of a source list in order, preserving native types.
                     In each file's same list, "replace" fills exactly as many matching slots without
@@ -684,6 +687,9 @@ def part_forms(edits, buf, added, grown):
 
 # A form's config (part_forms, part_sets): its base's config's name and its own dict id.
 PART_FORM_CONFIG = 'gameplay/items/weapons/forms/%s_parts_%d.options'
+# What a form of its own (part_sets' `own`) takes of its base: the shop's and the matchmaking's
+# place of the gun it is with a part.
+OWN_FORM_TAKES = ('parameters/item_level', 'parameters/match_making_level', 'parameters/faction')
 
 
 def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
@@ -691,7 +697,9 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
     read_asset = lambda path: bytes(clips[path]) if path in clips else Path(files[path]).read_bytes()
     for e in edits.get('part_sets', []):
         d = buf(e['file'])
-        slots, forms = e['slots'], e['forms']
+        slots, forms, own = e['slots'], e['forms'], e.get('own', [])
+        if any(form not in forms[1:] for form in own):
+            raise ValueError('part_sets %s: an own form is no form of the set but its base' % e['key'])
         choices = 1
         for slot in slots:
             choices *= len(slot['parts']) + 1
@@ -705,6 +713,15 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
         sizes = {int(k): v for k, v in e.get('magazines', {}).items()}
         for n, form in enumerate(forms[1:], 1):
             cfg = value_of(d, find(d, 'cfg_name', rows[form]))
+            if form in own:
+                b = buf(cfg)
+                for key in ('parameters/drop_weight',) + OWN_FORM_TAKES:
+                    old = value_of(b, find(b, key))
+                    new = 0 if key == 'parameters/drop_weight' else value_of(source, find(source, key))
+                    if old != new:
+                        set_number(b, key, old, new)
+                        allowed.setdefault(cfg, set()).add('/' + key)
+                continue
             if cfg in files or cfg in bufs:
                 raise ValueError('part_sets: %s is already there' % cfg)
             copies[cfg] = base_cfg
@@ -748,7 +765,7 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
             have.add((value_of(d, find(d, 'first_item', row)), value_of(d, find(d, 'second_item', row))))
         parts = [part for slot in slots for part in slot['parts']]
         others = sorted(({b2 for a2, b2 in have if a2 == forms[0]} | {a2 for a2, b2 in have if b2 == forms[0]}) - set(parts))
-        new = [(form, other) for form in forms[1:] for other in others]
+        new = [(form, other) for form in forms[1:] if form not in own for other in others]
         new += [(form, part) for form in forms for part in parts]
         new = [pair for pair in new if pair not in have and pair[::-1] not in have]
         values = [('compatibility_%d%05d' % (second, first), {'first_item': first, 'second_item': second}) for first, second in new]
@@ -757,7 +774,7 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
         grown.setdefault(e['file'], {}).setdefault('/items_compatibility', 0)
         grown[e['file']]['/items_compatibility'] += len(values)
         value = as_table({'slots': [{'slot': x['slot'], 'label': x['label'], 'parts': x['parts']} for x in slots],
-                          'forms': forms})
+                          'forms': forms, **({'own': own} if own else {})})
         insert_value(d, find(d, 'srp_module_sets'), e['key'], value)
         added[e['file']].append('/srp_module_sets/' + e['key'])
         grown[e['file']].setdefault('/srp_module_sets', 0)

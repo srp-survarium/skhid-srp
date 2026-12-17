@@ -560,10 +560,14 @@ pub fn derive(
     rows.sort_by_key(|row| row.dict_id);
     // Another form of a weapon (`srp_form`: the RPD with its bipod; a form of a part set) is a look: it
     // shoots as its base does. A form with a magazine of its set has that magazine's size and reload.
+    // A form of its own (`PartSet::own`: the PPSh's Drum, its own rig and clips) has its own numbers.
     for row in &rows {
         let Some(base) = dictionary.item(row.dict_id).and_then(|item| item.form_of) else {
             continue;
         };
+        if dictionary.part_set(row.dict_id).is_some_and(|set| set.is_own(row.dict_id)) {
+            continue;
+        }
         let shoots_alike = rows
             .iter()
             .find(|other| other.dict_id == base)

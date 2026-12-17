@@ -2,7 +2,10 @@
 """The parts' lobby icons, drawn from their models as the muzzle devices' and the grips' are.
 
 usage: python3 icons.py --modules <weapon-modules pack> --movie <the players' lobby_menu.swf>
-                        --version <n> --out-dir <packs folder>
+                        --players <folder> --version <n> --out-dir <packs folder>
+
+--players: a folder of the players' files (at their paths) that a part's model names and the pack
+reuses (a material or texture players have); what it lacks is printed, for `srp-game-data get`.
 
 Needs NumPy and Pillow. Each part item of ../content-edit/weapon-parts-items-1.json (parts.py: its
 config names its model, data/idle_model, and its cell of LobbyMenu_AmmoIcons, ui_desc/icon) gets
@@ -41,10 +44,26 @@ def cells():
     return [(cfg, models[cfg], tuple(icon[cfg])) for cfg in models]
 
 
+def named(pack, players, model):
+    """The materials and textures a model of the pack names (render_icons.parts reads them)."""
+    settings = devices.R.config_strings((pack / 'files/models' / f'{model}.model/settings').read_bytes())
+    for key, surface in settings.items():
+        if not key.startswith('lod_hierrarchy.LOD0.surfaces.'):
+            continue
+        material = f"material_instances/{settings[f'material_settings.{surface}.material_name']}.material"
+        yield material
+        at = devices.file_of(pack, players, material)
+        if at.exists():
+            mat = devices.R.config_strings(at.read_bytes())
+            for role in ('diffuse', 'normal', 'fresnel', 'roughness'):
+                yield f"textures/{mat[f'material.g_stage.effect.texture_{role}.value']}.dds"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--modules', type=Path, required=True)
     ap.add_argument('--movie', type=Path, required=True)
+    ap.add_argument('--players', type=Path, required=True)
     ap.add_argument('--version', required=True)
     ap.add_argument('--out-dir', type=Path, required=True)
     args = ap.parse_args()
@@ -57,6 +76,10 @@ def main():
         (live / 'lobby_menu.swf').write_bytes(args.movie.read_bytes())
         target = devices.stock_brightness(Path(work))
     parts = cells()
+    lacking = sorted({path for _, model, _ in parts for path in named(args.modules, args.players, model)
+                      if not (args.modules / 'files' / path).exists() and not (args.players / path).exists()})
+    if lacking:
+        sys.exit('the pack and --players lack:\n' + '\n'.join(lacking))
     W, H = devices.R.CELL_W, devices.R.CELL_H
     out = dest.with_name(dest.name + '.making')
     out.mkdir(parents=True)
@@ -64,7 +87,7 @@ def main():
     draw = ImageDraw.Draw(sheet)
     icons = []
     for i, (cfg, model, (row, column)) in enumerate(parts):
-        icon = devices.icon_of(args.modules, model, target)
+        icon = devices.icon_of(args.modules, model, target, args.players)
         source = f'icons/{ATLAS}/r{row:02}c{column:02}.png'
         (out / source).parent.mkdir(parents=True, exist_ok=True)
         icon.save(out / source)

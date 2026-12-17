@@ -52,9 +52,17 @@ def merge_table(source, bundle, renamed):
         if dict_id not in guns:
             sys.exit(f'gun {dict_id} of the bundle is no gun of the source')
         mine, row = bytearray(out.row(srpm.GUN, guns[dict_id])), made.row(srpm.GUN, at)
-        for section, offset in ((srpm.SLOT, srpm.G_SLOTS), (srpm.POSE, srpm.G_POSES)):
-            if out.spanned(section, mine, offset) != made.spanned(section, row, offset):
-                sys.exit(f'gun {dict_id}: the bundle has other slots or poses than the source')
+        if out.spanned(srpm.POSE, mine, srpm.G_POSES) != made.spanned(srpm.POSE, row, srpm.G_POSES):
+            sys.exit(f'gun {dict_id}: the bundle has other poses than the source')
+        # a slot an own part brings (a forend's rail) leaves the body with that part, now a stock part
+        slots, kept = out.spanned(srpm.SLOT, mine, srpm.G_SLOTS), made.spanned(srpm.SLOT, row, srpm.G_SLOTS)
+        brought = {add[0] for entry in made.spanned(srpm.STOCK, row, srpm.G_STOCK)
+                   for attach in made.spanned(srpm.ATTACH, made.row(srpm.MODULE, srpm.u16(entry, 1)), srpm.M_ATTACHES)
+                   for add in made.spanned(srpm.ADD, attach, 1)}
+        if [slot for slot in slots if slot[0] not in brought] != kept:
+            sys.exit(f'gun {dict_id}: the bundle has other slots than the source, save those its stock parts bring')
+        if kept != slots:
+            mine[srpm.G_SLOTS:srpm.G_SLOTS + 4] = out.append(srpm.SLOT, b''.join(kept))
         stock = b''.join(bytes(entry[:1]) + struct.pack('<H', out.copy_module(made, srpm.u16(entry, 1), memo))
                          for entry in made.spanned(srpm.STOCK, row, srpm.G_STOCK))
         mine[srpm.G_STOCK:srpm.G_STOCK + 4] = out.append(srpm.STOCK, stock)
@@ -72,9 +80,9 @@ def merge_table(source, bundle, renamed):
     return out.bytes(), changed
 
 
-def bare_parts(files, have, bundle, head, fresh):
-    """{path: bytes} of the bare body at `fresh`: the source's at `head` without the render surfaces
-    the bundle's lacks, its settings without them (its LOD lists' and material settings' rows)."""
+def surfaces_gone(files, have, bundle, head):
+    """The render surfaces of the source's bare body at `head` that the bundle's lacks (the parts
+    it no longer draws), refused when the bundle's has another surface or another mesh of one."""
     mine = sorted(p for p in have if p.startswith(head))
     if not mine:
         sys.exit(f'{head}: the source has no such bare body')
@@ -88,6 +96,13 @@ def bare_parts(files, have, bundle, head, fresh):
         path = f'{head}render/{surface}/converted_model'
         if (files / path).read_bytes() != (bundle / path).read_bytes():
             sys.exit(f"{path}: the bundle's mesh is another than the source's")
+    return gone
+
+
+def bare_parts(files, have, head, fresh, gone):
+    """{path: bytes} of the bare body at `fresh`: the source's at `head` without the render surfaces
+    `gone`, its settings without them (its LOD lists' and material settings' rows)."""
+    mine = sorted(p for p in have if p.startswith(head))
     settings = bytearray((files / (head + 'settings')).read_bytes())
     lods = content_edit.find(settings, 'lod_hierrarchy')
     for lod in content_edit.children(settings, lods):
@@ -119,10 +134,13 @@ def main():
     if dest.exists():
         sys.exit(f'{dest} is already there')
     record = json.loads((args.bundle / 'modules-069d.json').read_text())
-    renamed = {g['bare']: g['bare'] + '_parts' for g in record['guns'].values()}
     spec = json.loads((src / 'pack.json').read_text())
     files = src / 'files'
     have = {op['path'] for op in spec['operations'] if op['op'] == 'add_file'}
+    # a bare body that draws fewer parts gets a fresh path; one that draws the same keeps its own
+    gone = {g['bare']: surfaces_gone(files, have, bundle, f"models/{g['bare']}.skinned_model/")
+            for g in record['guns'].values()}
+    renamed = {bare: bare + '_parts' if lost else bare for bare, lost in gone.items()}
     table, changed = merge_table((files / TABLE).read_bytes(), (bundle / TABLE).read_bytes(), renamed)
     adds, other = {}, []
     bares = {f'models/{bare}.skinned_model/': bare for bare in renamed}
@@ -137,7 +155,8 @@ def main():
         adds[path] = f
     made = {}
     for head, bare in bares.items():
-        made.update(bare_parts(files, have, bundle, head, f'models/{renamed[bare]}.skinned_model/'))
+        if gone[bare]:
+            made.update(bare_parts(files, have, head, f'models/{renamed[bare]}.skinned_model/', gone[bare]))
     work = dest.with_name(dest.name + '.making')
     if work.exists():
         shutil.rmtree(work)
@@ -166,7 +185,6 @@ def main():
         kept['guns'][name] = dict(gun, bare=renamed[gun['bare']])
     kept['parts_from'] = str(args.bundle)
     text = json.dumps(kept, indent=1)
-    (work / 'modules-069d.json').write_text(text)
     work.rename(dest)
     (dest.parent / f'{dest.name}.modules-069d.json').write_text(text)
     for dict_id, worn in changed:

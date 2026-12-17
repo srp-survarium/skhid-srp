@@ -273,11 +273,20 @@ pub struct SetSlot {
 pub struct PartSet {
     pub slots: Vec<SetSlot>,
     pub forms: Vec<u16>,
+    /// The forms that are items of their own (`own`): a config made outside the set, with its own
+    /// rig, clips and numbers (the PPSh's "Drum", 2295: the PPSh with the drum). Every other form
+    /// is its base's config wearing its parts, and shoots as its base does.
+    pub own: Vec<u16>,
 }
 
 impl PartSet {
     pub fn base(&self) -> u16 {
         self.forms[0]
+    }
+
+    /// Whether `form` is an item of its own ([`PartSet::own`]).
+    pub fn is_own(&self, form: u16) -> bool {
+        self.own.contains(&form)
     }
 
     fn radix(&self) -> Vec<usize> {
@@ -389,7 +398,11 @@ fn part_set(row: &ConfigValue) -> Result<PartSet, ConfigError> {
             parts: ids(slot, "parts")?,
         })
     })?;
-    let set = PartSet { slots, forms: ids(row, "forms")? };
+    let own = match row.get("own") {
+        Some(_) => ids(row, "own")?,
+        None => Vec::new(),
+    };
+    let set = PartSet { slots, forms: ids(row, "forms")?, own };
     let choices = Radix(&set.radix()).forms().unwrap_or(usize::MAX);
     let parts: Vec<u16> = set.slots.iter().flat_map(|slot| slot.parts.iter().copied()).collect();
     let unique = |ids: &[u16]| ids.iter().collect::<std::collections::BTreeSet<_>>().len() == ids.len();
@@ -399,6 +412,9 @@ fn part_set(row: &ConfigValue) -> Result<PartSet, ConfigError> {
     }
     if !unique(&parts) || slots.iter().collect::<std::collections::BTreeSet<_>>().len() != slots.len() {
         return Err(ConfigError("two slots name the same module".into()));
+    }
+    if set.own.iter().any(|form| !set.forms[1..].contains(form)) || !unique(&set.own) {
+        return Err(ConfigError("an own form that is no form of the set but its base".into()));
     }
     Ok(set)
 }
@@ -1056,6 +1072,7 @@ mod tests {
         let set = PartSet {
             slots: vec![slot(BodySlot::Forend, &[10, 11]), slot(BodySlot::Handle, &[20])],
             forms: vec![1, 101, 102, 103, 104, 105],
+            own: Vec::new(),
         };
         assert_eq!(set.base(), 1);
         assert_eq!(set.parts(1), []);
@@ -1074,6 +1091,7 @@ mod tests {
                 .map(|(at, part)| slot(at, &[part]))
                 .to_vec(),
             forms: (2296..=2299).chain(2301..=2312).collect(),
+            own: Vec::new(),
         };
         assert_eq!(ak.fit(2296, 2686), Some(PartFit { slot: BodySlot::Stock, on: 2305, off: 2296 }));
         assert_eq!(ak.fit(2312, 2682), Some(PartFit { slot: BodySlot::Magazine, on: 2312, off: 2311 }));

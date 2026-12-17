@@ -754,8 +754,7 @@ pub fn attach_upgrade_with(
         if slot != fit.slot as u8 {
             return Err(ItemError::Upgrade("the part does not fit this slot"));
         }
-        // The form with the part, as it holds what is fitted to it now.
-        if modules.check(fit.on, fitted_modules(modules, fit.on, &host.upgrades)).is_err() {
+        if !form_holds(modules, host.dict_id, fit.on, &host.upgrades) {
             return Err(ItemError::Unfit);
         }
         fit_body(account, host_item_id, fit.on);
@@ -829,6 +828,20 @@ pub fn attach_upgrade_with(
 
 /// Update the same inventory item in every kit that wears it. The active
 /// model identifies its fitted parts even after a profile reload.
+/// Whether the form `form` holds what the gun `now` holds: every cosmetic and module in the slot
+/// it has (a form of its own, the PPSh's Drum, takes none of the PPSh's own paint) and the modules
+/// by the gun's rules (a worn forend stays on while a grip stands on its rail). A part goes on or
+/// off only so.
+fn form_holds(modules: &Modules, now: u16, form: u16, upgrades: &[Upgrade]) -> bool {
+    let kept = |held: &Upgrade| {
+        u16::try_from(held.a).is_ok_and(|dict| {
+            !modifications::upgrade_slots_with(modules, now, dict).contains(&held.param)
+                || modifications::upgrade_slots_with(modules, form, dict).contains(&held.param)
+        })
+    };
+    upgrades.iter().all(kept) && modules.check(form, fitted_modules(modules, form, upgrades)).is_ok()
+}
+
 fn fit_body(account: &mut Account, host: u32, target: u16) {
     let item = account.item_mut(host).expect("the host was found above");
     if item.dict_id != target {
@@ -874,6 +887,9 @@ pub fn detach_upgrade(
     if let Some(host) = account.item(host_item_id)
         && let Some(fit) = Dictionary::shared().part_fit(host.dict_id, part.dict_id)
     {
+        if !form_holds(Modules::shared(), host.dict_id, fit.off, &host.upgrades) {
+            return Err(ItemError::Unfit);
+        }
         fit_body(account, host_item_id, fit.off);
         return Ok(Detached::Off);
     }
