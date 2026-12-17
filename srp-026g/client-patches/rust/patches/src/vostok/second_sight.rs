@@ -8,7 +8,7 @@
 //! holds it: a [`Holder`]. Every value is read here once, typed; the patch
 //! keeps the states and decides.
 
-use second_sight::{GameTime, Sights, View, WeaponSlot};
+use second_sight::{GameTime, PairReload, Sights, View, WeaponSlot};
 use srp_validate::world::DictId;
 
 use super::carry_runtime::{self, Key};
@@ -390,7 +390,7 @@ pub fn submit_second_magazine(ctx: &mut Context<'_>) -> bool {
     // SAFETY: the state belongs to this weapon and the player holds it
     // for the draw. State id 4 is reload (0x30FC76); a paired form's is
     // state 314's, whose clip set its pick names (reload.rs, saved_pair).
-    let Some((held, pose)) = (unsafe {
+    let held = unsafe {
         let loaded = read(weapon.loaded());
         let reserve = weapon.retained_ammo().map_or(0, |a| read(a.count()));
         let take = weapon.state().filter(|s| read(s.id()) == 4).and_then(|state| {
@@ -403,8 +403,14 @@ pub fn submit_second_magazine(ctx: &mut Context<'_>) -> bool {
             None => PairPose::Held { loaded, reserve },
         };
         holder(ctx.thread(), weapon).map(|(held, _)| (held, draw))
-    }) else { return false };
-    let turn = orientation(ctx.thread(), &held);
+    };
+    // A gun no player's slot holds (the lobby's, a preview) is posed as a
+    // lying one on its first magazine: a rig's rounds may be on bones its
+    // clips move elsewhere.
+    let (turn, pose) = match held {
+        Some((held, pose)) => (orientation(ctx.thread(), &held), pose),
+        None => (PairReload::Swap, PairPose::Dropped),
+    };
     // SAFETY: the same arguments and references which weapon::draw reads
     // next at 0x244F3F..0x244F5A. They remain live for the submission.
     let (Some(frame), Some(scene), Some(model)) = (unsafe {

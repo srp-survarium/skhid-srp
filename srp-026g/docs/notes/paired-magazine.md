@@ -69,6 +69,8 @@ the A-545's own:
   rounds' bone and sinks an empty magazine's rounds 25 mm into its shell, and draws the fresh pair
   (`incoming`) only while the replacing take plays (the take is the reload's saved clip set, its
   bank), else a ten-thousandth of its size inside the gun.
+- A gun no player's weapon slot holds (the lobby's, a preview) is posed as a lying one on its first
+  magazine: the A-545's rounds are on bones its clips move to the hands.
 
 ## Not done
 
