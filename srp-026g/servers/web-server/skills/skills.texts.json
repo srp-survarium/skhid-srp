@@ -2970,6 +2970,38 @@
 },
 {
 "game": {
+"en": "Sense of Nature",
+"uk": "Відчуття природи",
+"ru": "Чувство природы",
+"de": "Naturgespür",
+"pl": "Zmysł natury",
+"sr": "Osećaj za prirodu",
+"cs": "Cit pro přírodu",
+"hu": "Természetérzék",
+"fi": "Luonnon aisti",
+"be": "Пачуццё прыроды",
+"hr": "Osjećaj za prirodu",
+"pt": "Sentido da Natureza"
+}
+},
+{
+"html": {
+"en": "You hear an artifact being born up to 75 m away.",
+"uk": "Ви чуєте народження артефакту на відстані до 75 м.",
+"ru": "Вы слышите рождение артефакта на расстоянии до 75 м.",
+"de": "Du hörst, wie ein Artefakt entsteht, bis 75 m weit.",
+"pl": "Słyszysz narodziny artefaktu z odległości do 75 m.",
+"sr": "Čuješ rađanje artefakta do 75 m daleko.",
+"cs": "Slyšíš zrod artefaktu až na 75 m.",
+"hu": "Egy artefaktum születését 75 m-ről is hallod.",
+"fi": "Kuulet artefaktin syntymän 75 metrin päähän.",
+"be": "Вы чуеце нараджэнне артэфакта на адлегласці да 75 м.",
+"hr": "Čuješ rađanje artefakta do 75 m daleko.",
+"pt": "Você ouve o nascimento de um artefato a até 75 m."
+}
+},
+{
+"game": {
 "en": "Quick Hands",
 "uk": "Швидкі руки",
 "ru": "Быстрые руки",
@@ -3094,6 +3126,38 @@
 "be": "&nbsp;<span class=\"skill-value\">+25 адз.</span>",
 "hr": "&nbsp;<span class=\"skill-value\">+25 bodova</span>",
 "pt": "&nbsp;<span class=\"skill-value\">+25 pontos</span>"
+}
+},
+{
+"game": {
+"en": "Gifts of Nature",
+"uk": "Дари природи",
+"ru": "Дары природы",
+"de": "Gaben der Natur",
+"pl": "Dary natury",
+"sr": "Darovi prirode",
+"cs": "Dary přírody",
+"hu": "A természet ajándékai",
+"fi": "Luonnon lahjat",
+"be": "Дары прыроды",
+"hr": "Darovi prirode",
+"pt": "Dádivas da Natureza"
+}
+},
+{
+"html": {
+"en": "Artifacts waiting in anomalies flash for you every 6 s.",
+"uk": "Артефакти, що чекають в аномаліях, спалахують для вас кожні 6 с.",
+"ru": "Артефакты, ждущие в аномалиях, вспыхивают для вас каждые 6 с.",
+"de": "Artefakte, die in Anomalien warten, blitzen für dich alle 6 s auf.",
+"pl": "Artefakty czekające w anomaliach błyskają dla ciebie co 6 s.",
+"sr": "Artefakti koji čekaju u anomalijama bljesnu za tebe svakih 6 s.",
+"cs": "Artefakty čekající v anomáliích pro tebe každých 6 s zablesknou.",
+"hu": "Az anomáliákban váró artefaktumok 6 másodpercenként felvillannak számodra.",
+"fi": "Anomalioissa odottavat artefaktit välähtävät sinulle 6 sekunnin välein.",
+"be": "Артэфакты, што чакаюць у анамаліях, успыхваюць для вас кожныя 6 с.",
+"hr": "Artefakti koji čekaju u anomalijama bljesnu za tebe svakih 6 s.",
+"pt": "Artefatos à espera em anomalias brilham para você a cada 6 s."
 }
 },
 {
