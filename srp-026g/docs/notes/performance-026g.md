@@ -459,14 +459,15 @@ replay (#3613, #3678) put it at several hundred to about 1500. No frame time was
 
 ## The lohook entry's machine save, 2026-12-17
 
-Every Rust lohook (791 sites with the light save, 3 without, and the 13 entries our own code
-calls) saved the floating-point machine with `fxsave` and loaded it back with `fxrstor`, 512
+Every Rust lohook (794 sites) and the 13 entries our own code calls saved the floating-point machine with `fxsave` and loaded it back with `fxrstor`, 512
 bytes each way, and left through a `ret` to an address it had stored, which the processor's
 return prediction misses. Two search lanes of 2026-12-17 measured the entry at 77 ns around an
 empty handler, 59 of them `fxsave` and `fxrstor` (`private/perf-search-20261217/`). The entry now
 keeps the floating-point state a handler can change, exactly (`rust_patches.md`, "What a lohook
 entry keeps"), by one save and one restore routine all entries call, and leaves every Flow by a
-direct jump.
+direct jump. 790 sites have the light save; 4 keep the full one: `gun.melee_falloff_user`, where
+an x87 value is live (its `fld1` before the site; `battery_hit.toml` says so too), and three whose
+way on calls `memcpy` or `memmove`, whose jump tables the walk does not read.
 
 Native i686, Ryzen 9 5900X pinned (`~/.cache/skhid-heavy/run --measure`), the entries as
 `hooks_026g.py` generates them before and after around a stub handler, a 5-byte span, medians of
@@ -474,13 +475,16 @@ Native i686, Ryzen 9 5900X pinned (`~/.cache/skhid-heavy/run --measure`), the en
 
 | Entry | Before | After |
 | --- | ---: | ---: |
-| An empty handler, Continue (the x87 stack empty) | 299 | 62 |
-| An empty handler, Skip | 294 | 61 |
-| The handler stores an x87 value (`fld1`, `fstp`) | 296 | 62 |
-| The handler changes the x87 status word (`fnclex`): `fldenv` back | 335 | 187 |
-| An x87 value live at the site (the full save) | 300 | 281 |
-| A site `x87_room` cannot clear (the full save) | - | 265 |
+| An empty handler, Continue (the x87 stack empty) | 288 | 60 |
+| An empty handler, Skip | 286 | 59 |
+| The handler stores an x87 value (`fld1`, `fstp`) | 287 | 60 |
+| The handler changes the x87 status word (`fnclex`): `fldenv` back | 326 | 181 |
+| An x87 value live at the site (the full save) | 286 | 271 |
+| A site `x87_room` cannot clear (the full save) | - | 256 |
 | No hook (the span alone) | 6 | 6 |
+
+So 78 ns an entry before, 16 after (an earlier run of the same: 299 and 62 ticks). Sources and
+results: `private/perf-search-20261217/hook-entry/` in the main checkout (`entry_cases.py`).
 
 What the light save costs beyond saving nothing (the same bench, shared routines): the x87
 status word kept exactly (its `fnstsw` at the exit and the compare) 9 ticks, MXCSR loaded back
@@ -489,8 +493,8 @@ against the same instructions inline (77.8 against 76.6 ticks in an earlier form
 inline copy would have cost some 120 bytes a site.
 
 Bytes: a plain entry is 76 bytes and its span (86 before), one with an exit 94 (96), an
-`entry` 54 (67); the routines 191 bytes once. `patches.code` is 5,888 bytes smaller; the arena
-had 60,196 bytes left after the build (56,100 on main).
+`entry` 54 (67); the routines 191 bytes once. `patches.code` is 5,888 bytes smaller: the arena
+has 23,332 bytes left where main (69e13a123e) has 15,140.
 
 How often: the lane's count from the code, about 2,400 full-save entries a frame in a full live
 match at 100 fps (within a factor of two; not counted in a game), makes about 0.15 ms a frame

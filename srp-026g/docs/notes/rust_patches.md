@@ -390,8 +390,8 @@ routine and one restore that every entry calls (`machine_save`,
   whole, its sticky flags too), the x87 control word, and the x87 status
   word, compared after the handler and, where the handler changed it (an
   engine function's float result, a conversion), loaded back with `fldenv`
-  and every register empty, as it was. 63 TSC ticks an entry around an empty
-  handler where `fxsave`/`fxrstor` took 299 (17 against 81 ns on a Ryzen 9
+  and every register empty, as it was. 60 TSC ticks an entry around an empty
+  handler where `fxsave`/`fxrstor` took 288 (16 against 78 ns on a Ryzen 9
   5900X; `performance-026g.md`);
 - the full save (`fxsave`/`fxrstor`, everything, as every entry did before):
   where the x87 stack's TOP is not 0 at the entry (the save's own test), at a

@@ -1647,6 +1647,7 @@ def test_weapon_kit(original, image, before):
     linked = P.arena()
     entry = linked.symbols[P.WEAPON_KIT_PREVIEW_APPLY]
     listing = [t for _, _, t in ndisasm(image.read(entry, 0x50), entry)]
+    listing = listing[:listing.index("ret") + 1] if "ret" in listing else listing     # the entry alone
     shim = linked.symbols["hook_weapon_kit_on_preview_apply"]
     calls = [i for i, t in enumerate(listing) if t == f"call {shim:#x}"]
     aligned = [i for i, t in enumerate(listing) if t == "and esp,byte -0x10"]
