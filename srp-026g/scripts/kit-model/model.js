@@ -112,6 +112,8 @@ const character = {}; for (const row of rows('characters.tsv', __dirname).slice(
 const charFactor = (g, d) => (CHARACTER[character[g.key]] || {})[d] || 1;
 const SCOPED = { 10: 0.6, 20: 0.6, 40: 0.5, 70: 0.4 };
 const acc = (g, d) => Math.min(0.9, (g.cls === 'Sniper' && g.w.rpm <= 350 ? SCOPED[d] : ACC[d] * paceFactor(g) * (g.cls === 'Shotgun' ? 1.5 : 1) * charFactor(g, d)) * speedFactor(g, d));
+// A level's vests (copies left out), lightest first: the armour every kill time is measured against.
+const levelVests = L => Object.values(pieces).filter(p => p.level === L && p.grade > 0 && !p.copy && p.slot === 'torso').map(p => p.armor).sort((a, b) => a - b);
 // Aim, then the rounds a kill takes at that accuracy. Reloads are not counted (the owner, 2026-12-17:
 // reloads do not decide medium range); a small magazine is judged by kills a magazine instead.
 function killTime(g, a, d) {
@@ -199,7 +201,7 @@ for (const L of [1, 2, 3]) {
     P(`| ${sl} (${n}) | ${[...kinds].map(([kd, c]) => `${kd} ${rolls[kd].map(f2).join('/')}${c < n ? ` (${c} of ${n})` : ''}`).join('; ')} |`);
   }
   // Weapons
-  const vests = pool.filter(p => p.slot === 'torso').map(p => p.armor).sort((a, b) => a - b);
+  const vests = levelVests(L);
   const light = vests[0], mid = median(vests), heavy = vests[vests.length - 1];
   const nextVests = Object.values(pieces).filter(p => p.level === L + 1 && p.slot === 'torso' && !p.copy).map(p => p.armor);
   const nextMid = nextVests.length ? median(nextVests) : NaN;
@@ -254,4 +256,4 @@ for (const L of [1, 2, 3]) {
 P('## Boosters\n'); P('| Booster | Effects |'); P('|---|---|');
 const BR = rows('boosters.tsv'); for (const r of BR.slice(1)) P(`| ${r[0]} | ${r.slice(2).map(id => mods[id] ? `${mods[id].kind} ${mods[id].value > 0 ? '+' : ''}${f2(mods[id].value)}` : '').filter(Boolean).join(', ')} |`);
 if (require.main === module) process.stdout.write(out.join('\n') + '\n');
-module.exports = { sets, pieces, guns, kit };
+module.exports = { sets, pieces, guns, kit, killTime, levelVests, median };
