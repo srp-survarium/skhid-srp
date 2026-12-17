@@ -34,10 +34,9 @@ def check_forms(get):
     ids = [row['dict_id'] for row in dictionary['items_dict']]
     assert [i for i in ids if 2296 <= i <= 2312] == list(range(2296, 2313)), 'model order'
     guns = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] == 3 or r['dict_id'] in hosts}
-    assert dictionary['srp_module_sets']['ak74'] == dict(base=2296, paired=2297, long=2298, both=2299, magazine=2682, barrel=2683,
-                                                       bipod=2685, legs=2301, paired_legs=2302, long_legs=2303, all=2304,
-                                                       stock=2686, with_stock=dict(base=2305, paired=2306, long=2307, both=2308,
-                                                                                   legs=2309, paired_legs=2310, long_legs=2311, all=2312))
+    ak74 = dictionary['srp_module_sets']['ak74']
+    assert [(s['slot'], s['parts']) for s in ak74['slots']] == [(7, [2682]), (8, [2683]), (9, [2685]), (10, [2686])]
+    assert ak74['forms'] == hosts
     assert all('srp_form' not in row for row in guns.values())
     parts = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (2682, 2683, 2684, 2685, 2686)}
     assert len(parts) == 5 and all(row['base_cost'] == 6000 for row in parts.values())

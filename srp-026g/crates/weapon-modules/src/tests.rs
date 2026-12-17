@@ -1288,7 +1288,8 @@ fn the_shipped_table_tactical_forms() {
     let scopes = choices(Kind::Scope);
     let devices = choices(Kind::Muzzle);
     let grips = choices(Kind::Grip);
-    let expected = fits(gun(3));
+    // the AK-74M's fits; the parts it wears are its own body's (the AK-74's bodies have theirs baked)
+    let expected: Vec<_> = fits(gun(3)).into_iter().filter(|(role, _)| *role != Role::Look).collect();
     assert_eq!((scopes.len(), devices.len(), grips.len()), (20, 12, 8));
     for (bits, id) in (2296..=2299).chain(2301..=2312).enumerate() {
         let mut name = std::string::String::from("ak74_tactical");
@@ -1482,4 +1483,18 @@ fn a_version_4_table_is_read() {
     let table = Table::parse(&kept).unwrap();
     assert_eq!(table.guns().count(), 5);
     assert!(table.guns().flat_map(|gun| gun.fits()).all(|module| module.role() != Role::Look));
+}
+
+/// A set of a forend of two choices and a handle of one: six forms, the forend's choice the units,
+/// the handle's the threes.
+#[test]
+fn a_part_sets_forms_are_a_mixed_radix_number() {
+    use crate::forms::Radix;
+    let set = Radix(&[2, 1]);
+    assert_eq!(set.forms(), Some(6));
+    assert_eq!((0..6).map(|i| (set.choice(i, 0).unwrap(), set.choice(i, 1).unwrap())).collect::<Vec<_>>(), [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
+    assert_eq!((set.with(4, 0, 2), set.with(4, 1, 0), set.with(0, 1, 1)), (Some(5), Some(1), Some(3)));
+    assert_eq!((set.with(0, 0, 3), set.with(0, 2, 0), set.choice(0, 2)), (None, None, None));
+    assert_eq!(Radix(&[]).forms(), Some(1));
+    assert_eq!(Radix(&[usize::MAX]).forms(), None);
 }

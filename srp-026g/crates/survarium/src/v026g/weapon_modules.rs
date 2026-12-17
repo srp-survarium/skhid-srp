@@ -16,13 +16,22 @@
 //!   slot its record goes in ([`slot_of`]);
 //! - [`Modules::fits`]: what a weapon takes, for a list.
 //!
+//! A weapon item is a gun of the table, or a form of a part set of the
+//! dictionary ([`super::dictionary::PartSet`]): its own record when the
+//! table has one (a body with its part in it: the AK-74's paired magazine),
+//! else its set's base gun, wearing those of its parts that gun takes as
+//! parts worn (what its config names, `data/srp_gun` and `data/srp_parts`).
+//! Every question above is asked of that gun with those parts on it.
+//!
 //! Game data without the table has no gun: nothing is fitted to anything
 //! through it, whatever the server's code.
 
 use std::sync::OnceLock;
 
-use weapon_modules::{DictId, Malformed, Table, Wanted, resolve};
+use weapon_modules::{DictId, Gun, Look, Malformed, Table, Wanted, resolve};
 pub use weapon_modules::{Kind, Refusal, Side};
+
+use super::dictionary::Dictionary;
 
 use super::game_data::{self, GameDataError, GameFiles};
 use super::scopes::SCOPE_SLOT;
@@ -125,15 +134,24 @@ pub enum Unfit {
     Refused(Refusal),
 }
 
-/// The modules table of a game data, or none.
+/// A form of a part set: the gun it is, and the parts it wears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Worn {
+    gun: u16,
+    look: Look,
+}
+
+/// The modules table of a game data, or none, and the forms that wear parts.
 #[derive(Clone, Copy)]
 pub struct Modules {
     table: Option<Table<'static>>,
+    /// By the form's dict id (sorted).
+    worn: &'static [(u16, Worn)],
 }
 
 impl Modules {
     /// Game data without the table.
-    pub const NONE: Modules = Modules { table: None };
+    pub const NONE: Modules = Modules { table: None, worn: &[] };
 
     /// The players' game data's ([`game_data::shared`]), read once. A table
     /// that does not parse stops the server: the game would refuse it too,
@@ -142,7 +160,8 @@ impl Modules {
         static SHARED: OnceLock<Modules> = OnceLock::new();
         SHARED.get_or_init(|| {
             let modules = Modules::of(game_data::shared())
-                .unwrap_or_else(|why| panic!("{TABLE_PATH} does not parse: {why:?}"));
+                .unwrap_or_else(|why| panic!("{TABLE_PATH} does not parse: {why:?}"))
+                .with_forms(Dictionary::shared());
             match &modules.table {
                 Some(table) => log::info!(
                     "weapon modules: {} gun(s) of {TABLE_PATH}",
@@ -170,7 +189,41 @@ impl Modules {
         let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
         Ok(Modules {
             table: Some(Table::parse(bytes)?),
+            worn: &[],
         })
+    }
+
+    /// These, with the forms of `dictionary`'s part sets (kept for the
+    /// process's life, as the table): each its own gun of the table when it
+    /// has one (a body with its part in it: the AK-74's, the RPD's bipod),
+    /// else its set's base, wearing the parts it holds that this gun takes
+    /// as parts worn. A form of a table without that base wears nothing.
+    pub fn with_forms(self, dictionary: &Dictionary) -> Modules {
+        let mut worn = Vec::new();
+        for set in &dictionary.part_sets {
+            for &form in &set.forms[1..] {
+                let gun = if self.own_gun(form).is_some() { form } else { set.base() };
+                let Some(own) = self.own_gun(gun) else { continue };
+                let parts = set.parts(form).into_iter().filter_map(|(_, part)| DictId::new(part));
+                let look = Look::of(parts.filter(|&part| own.part(part).is_some()))
+                    .expect("a set has fewer slots than a gun wears parts");
+                worn.push((form, Worn { gun, look }));
+            }
+        }
+        worn.sort_unstable_by_key(|(form, _)| *form);
+        Modules { worn: Vec::leak(worn), ..self }
+    }
+
+    fn own_gun(&self, weapon: u16) -> Option<Gun<'_>> {
+        self.table.as_ref()?.gun(DictId::new(weapon)?)
+    }
+
+    /// The gun `weapon` is and the parts it wears.
+    fn gun(&self, weapon: u16) -> Option<(Gun<'_>, Look)> {
+        match self.worn.binary_search_by_key(&weapon, |(form, _)| *form) {
+            Ok(at) => Some((self.own_gun(self.worn[at].1.gun)?, self.worn[at].1.look)),
+            Err(_) => Some((self.own_gun(weapon)?, Look::default())),
+        }
     }
 
     /// Whether `weapon` is a gun of the table: one that may take anything.
@@ -207,7 +260,7 @@ impl Modules {
     }
 
     fn gun_fits(&self, weapon: u16) -> Option<Vec<(u16, Kind)>> {
-        let gun = self.table.as_ref()?.gun(DictId::new(weapon)?)?;
+        let (gun, _) = self.gun(weapon)?;
         Some(
             gun.fits()
                 .filter_map(|module| match module.role() {
@@ -219,18 +272,15 @@ impl Modules {
     }
 
     /// The one fit check: whether `weapon` may hold `fitted`, by the gun's
-    /// own rules. Nothing fitted is always fine, on any weapon.
+    /// own rules, with the parts it wears. Nothing fitted is always fine, on
+    /// any weapon.
     pub fn check(&self, weapon: u16, fitted: Fitted) -> Result<(), Unfit> {
         if fitted.is_empty() {
             return Ok(());
         }
-        let gun = self
-            .table
-            .as_ref()
-            .and_then(|table| table.gun(DictId::new(weapon)?))
-            .ok_or(Unfit::NoGun)?;
+        let (gun, look) = self.gun(weapon).ok_or(Unfit::NoGun)?;
         // a dict id of 0 is no item's: no fit of its kind
-        let mut wanted = Wanted::default();
+        let mut wanted = Wanted { look, ..Wanted::default() };
         for kind in Kind::ALL {
             let Some(module) = fitted.of(kind) else { continue };
             let dict = DictId::new(module).ok_or(Unfit::Refused(Refusal::NoFit(kind)))?;
@@ -253,11 +303,16 @@ impl Modules {
 pub fn lobby_second_sights<F: GameFiles + ?Sized>(
     files: &F,
 ) -> Result<(&'static str, String), GameDataError> {
+    let dictionary = files
+        .file(super::dictionary::PATH)
+        .ok_or_else(|| GameDataError(format!("no {}", super::dictionary::PATH)))
+        .and_then(|bytes| Dictionary::parse(bytes).map_err(|why| GameDataError(why.0)))?;
     let modules = Modules::of(files)
-        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?;
+        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?
+        .with_forms(&dictionary);
     let mut rows = Vec::new();
-    for gun in modules.table.iter().flat_map(|table| table.guns()) {
-        let weapon = gun.dict().get();
+    let guns = modules.table.iter().flat_map(|table| table.guns()).map(|gun| gun.dict().get());
+    for weapon in guns.chain(modules.worn.iter().map(|(form, _)| *form)) {
         for (optic, kind) in modules.fits(weapon) {
             if kind != Kind::SecondSight || rows.iter().any(|&(w, o, _)| (w, o) == (weapon, optic)) {
                 continue;
@@ -280,6 +335,32 @@ pub fn lobby_second_sights<F: GameFiles + ?Sized>(
         text.push_str(&format!("fits\t{weapon}\t{optic}\t{sides}\n"));
     }
     Ok(("SecondSights.tsv", text))
+}
+
+/// The lobby's `PartSlots.tsv` and `PartForms.tsv` of the game's files (`flash/lobby_menu/movie.json`,
+/// `derived`; `srp-lobby-tables`): the dictionary's part sets, each named by its base item. A row of
+/// `slots` is a slot of a set in its order, its label and its parts (dict ids, comma-separated, in
+/// their order: the choice n is the nth); a row of `forms` a form of a set, in the set's order
+/// ([`super::dictionary::PartSet`]), so the movie knows what each form holds and which form a
+/// part's change makes.
+pub fn lobby_part_sets<F: GameFiles + ?Sized>(files: &F) -> Result<[(&'static str, String); 2], GameDataError> {
+    let path = super::dictionary::PATH;
+    let dictionary = files
+        .file(path)
+        .ok_or_else(|| GameDataError(format!("no {path}")))
+        .and_then(|bytes| Dictionary::parse(bytes).map_err(|why| GameDataError(format!("{path}: {}", why.0))))?;
+    let mut slots = String::from("list\tset:int\tslot:int\tlabel:String\tparts:String\n");
+    let mut forms = String::from("list\tset:int\tform:int\n");
+    for set in &dictionary.part_sets {
+        for slot in &set.slots {
+            let parts: Vec<String> = slot.parts.iter().map(u16::to_string).collect();
+            slots.push_str(&format!("slots\t{}\t{}\t{}\t{}\n", set.base(), slot.slot as u8, slot.label, parts.join(",")));
+        }
+        for form in &set.forms {
+            forms.push_str(&format!("forms\t{}\t{form}\n", set.base()));
+        }
+    }
+    Ok([("PartSlots.tsv", slots), ("PartForms.tsv", forms)])
 }
 
 /// Tables made up for tests, this crate's and the crates' that use it.

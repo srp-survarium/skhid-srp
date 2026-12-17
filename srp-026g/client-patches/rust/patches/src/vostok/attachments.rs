@@ -45,7 +45,7 @@
 use core::ffi::CStr;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use weapon_modules::{Affine, BoneIndex, DictId, FINGERS, Malformed, Placement, Side, Table, Wanted};
+use weapon_modules::{Affine, BoneIndex, DictId, FINGERS, Look, Malformed, Placement, Side, Table, Wanted};
 
 use super::config::{ConfigTable, ConfigValue};
 use super::context::{Context, Reg};
@@ -457,11 +457,25 @@ fn side(data: &ConfigTable<'_>) -> Option<Side> {
     }
 }
 
+/// The parts a weapon item wears, `data/srp_parts`: a list of dict ids (its
+/// form's config's, the dictionary's part set). None, the parts it names
+/// past [`weapon_modules::MAX_LOOK`] or one that is no dict id: it wears
+/// nothing, and `resolve` draws it as the gun alone would be.
+fn look(data: &ConfigTable<'_>) -> Look {
+    let Ok(Some(parts)) = data.get(c"srp_parts") else { return Look::default() };
+    let Ok(parts) = parts.entries() else { return Look::default() };
+    let ids = || parts.iter().map(|part| DictId::new(u16::try_from(part.ok()?.integer().ok()?).ok()?));
+    if ids().any(|id| id.is_none()) {
+        return Look::default();
+    }
+    Look::of(ids().flatten()).unwrap_or_default()
+}
+
 /// What a weapon config names under `data`: `srp_gun`, the gun's dict id,
 /// and `srp_scope`, `srp_muzzle`, `srp_grip`, each a fitted module's dict
 /// id or 0, and `srp_second_sight` with `srp_second_side` (the second sight
-/// item's modification, from the weapon kit's slot 6). None for a config
-/// without `srp_gun`.
+/// item's modification, from the weapon kit's slot 6), and the parts it
+/// wears, `srp_parts`. None for a config without `srp_gun`.
 ///
 /// # Safety
 /// `root` is a live weapon config's root.
@@ -474,6 +488,7 @@ unsafe fn named(root: raw::EngineCfg) -> Option<Named> {
         muzzle: dict(&data, c"srp_muzzle"),
         grip: dict(&data, c"srp_grip"),
         second_sight,
+        look: look(&data),
     };
     Some(Named { gun: dict(&data, c"srp_gun")?, wanted })
 }

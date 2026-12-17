@@ -50,6 +50,7 @@ extern crate std;
 
 #[cfg(any(test, feature = "encode"))]
 pub mod encode;
+pub mod forms;
 mod math;
 mod pose;
 mod resolve;

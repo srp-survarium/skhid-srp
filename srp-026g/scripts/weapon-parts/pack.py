@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Version the weapon-modules pack with the parts some guns wear (docs/notes/weapon-parts.md).
+
+usage: pack.py --from <packs>/weapon-modules-<n> --bundle <port-modules bundle> --version <m> --note <text>
+
+The bundle is port-modules' output for some guns (make_pack.sh step 2 with their 0.69d0 items, or
+port-quick.sh) by the porter that makes parts a weapon wears (resource-porter feat/parts-069:
+kind `part`, table version 5). Of each of its guns and paints the new version takes:
+
+- its own parts as the bundle's table has them (the parts a worn part displaces, its magazine or
+  pistol grip, are now parts of their own, out of the bare body) and the parts it may wear (role
+  Look) added to the fits of the record that owns them (its own, or its base gun's: a paint's
+  record keeps its `fits_of`); every other fit, carrier and slot of the source's record stays;
+- its bare body at a fresh path, `<bare>_parts` (the source's bare body keeps its render surfaces of
+  the parts it no longer draws, which vostok-port pack patch and the renderer refuse beside a
+  settings that lists them no more; docs/notes/remodel-069.md);
+- the models, materials and textures the source pack lacks (the new parts'); a file the source
+  has stays the source's, and one the bundle makes otherwise is listed.
+
+Writes <packs>/weapon-modules-<m> (refused if it is there; the files that stay are hard links to
+the source's), its record beside it (the source's, with the bundle's guns' plans), and prints its
+pack.json sha256 for release/content.tsv.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import srpm  # noqa: E402
+
+TABLE = 'gameplay/weapon_modules.srpm'
+
+
+def merge_table(source, bundle, renamed):
+    """The source's table with each bundle gun's own parts and parts worn; `renamed`: bare paths."""
+    out, made = srpm.Table(source), srpm.Table(bundle)
+    guns, theirs = out.guns(), made.guns()
+    memo = {}
+    changed = []
+    for dict_id, at in sorted(theirs.items()):
+        if dict_id not in guns:
+            sys.exit(f'gun {dict_id} of the bundle is no gun of the source')
+        mine, row = bytearray(out.row(srpm.GUN, guns[dict_id])), made.row(srpm.GUN, at)
+        for section, offset in ((srpm.SLOT, srpm.G_SLOTS), (srpm.POSE, srpm.G_POSES)):
+            if out.spanned(section, mine, offset) != made.spanned(section, row, offset):
+                sys.exit(f'gun {dict_id}: the bundle has other slots or poses than the source')
+        stock = b''.join(bytes(entry[:1]) + struct.pack('<H', out.copy_module(made, srpm.u16(entry, 1), memo))
+                         for entry in made.spanned(srpm.STOCK, row, srpm.G_STOCK))
+        mine[srpm.G_STOCK:srpm.G_STOCK + 4] = out.append(srpm.STOCK, stock)
+        bare = made.text(row[srpm.G_BARE:srpm.G_BARE + 6])
+        mine[srpm.G_BARE:srpm.G_BARE + 6] = out.put_text(renamed[bare])
+        worn = [srpm.u16(fit) for fit in made.spanned(srpm.FIT, row, srpm.G_FITS)
+                if made.row(srpm.MODULE, srpm.u16(fit))[2] == srpm.ROLE_LOOK]
+        owner = srpm.u16(mine, 6)
+        if owner == guns[dict_id] and worn:
+            fits = out.spanned(srpm.FIT, mine, srpm.G_FITS)
+            new = [struct.pack('<H', out.copy_module(made, index, memo)) for index in worn]
+            mine[srpm.G_FITS:srpm.G_FITS + 4] = out.append(srpm.FIT, b''.join(fits + new))
+        out.set_row(srpm.GUN, guns[dict_id], bytes(mine))
+        changed.append((dict_id, len(worn) if owner == guns[dict_id] else 0))
+    return out.bytes(), changed
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--from', dest='src', type=Path, required=True)
+    ap.add_argument('--bundle', type=Path, required=True)
+    ap.add_argument('--version', required=True)
+    ap.add_argument('--note', required=True)
+    args = ap.parse_args()
+    src, bundle = args.src, args.bundle / 'overlay'
+    dest = src.parent / f'weapon-modules-{args.version}'
+    if dest.exists():
+        sys.exit(f'{dest} is already there')
+    record = json.loads((args.bundle / 'modules-069d.json').read_text())
+    renamed = {g['bare']: g['bare'] + '_parts' for g in record['guns'].values()}
+    spec = json.loads((src / 'pack.json').read_text())
+    files = src / 'files'
+    have = {op['path'] for op in spec['operations'] if op['op'] == 'add_file'}
+    table, changed = merge_table((files / TABLE).read_bytes(), (bundle / TABLE).read_bytes(), renamed)
+    adds, other = {}, []
+    for f in sorted(p for p in bundle.rglob('*') if p.is_file()):
+        path = f.relative_to(bundle).as_posix()
+        if path == TABLE:
+            continue
+        for bare, fresh in renamed.items():
+            head = f'models/{bare}.skinned_model/'
+            if path.startswith(head):
+                path = f'models/{fresh}.skinned_model/' + path[len(head):]
+                break
+        else:
+            if path in have:
+                if (files / path).read_bytes() != f.read_bytes():
+                    other.append(path)
+                continue
+        if path in have:
+            sys.exit(f'{path}: the source has it already')
+        adds[path] = f
+    work = dest.with_name(dest.name + '.making')
+    if work.exists():
+        shutil.rmtree(work)
+    for path in sorted(have):
+        to = work / 'files' / path
+        to.parent.mkdir(parents=True, exist_ok=True)
+        if path == TABLE:
+            to.write_bytes(table)
+        else:
+            os.link(files / path, to)
+    for path, f in adds.items():
+        to = work / 'files' / path
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, to)
+    spec['version'] = args.version
+    spec['description'] += f'; @{args.version}: {args.note}'
+    spec['operations'] += [{'op': 'add_file', 'path': path} for path in sorted(adds)]
+    (work / 'pack.json').write_text(json.dumps(spec, indent=2) + '\n')
+    # the record: the source's, the bundle's guns' plans and bodies over it
+    kept = json.loads((src.parent / f'{src.name}.modules-069d.json').read_text())
+    for name, gun in record['guns'].items():
+        kept['guns'][name] = dict(gun, bare=renamed[gun['bare']])
+    kept['parts_from'] = str(args.bundle)
+    text = json.dumps(kept, indent=1)
+    (work / 'modules-069d.json').write_text(text)
+    work.rename(dest)
+    (dest.parent / f'{dest.name}.modules-069d.json').write_text(text)
+    for dict_id, worn in changed:
+        print(f'gun {dict_id}: its own parts and bare body the bundle\'s, {worn} parts worn added')
+    print(f'{len(adds)} files added; {len(other)} the bundle makes otherwise, kept the source\'s'
+          + ''.join(f'\n  {p}' for p in other[:20]))
+    print(f"weapon-modules@{args.version}: {hashlib.sha256((dest / 'pack.json').read_bytes()).hexdigest()}")
+
+
+if __name__ == '__main__':
+    main()

@@ -750,11 +750,15 @@ pub fn attach_upgrade_with(
         .item(upgrade_item_id)
         .ok_or(ItemError::Upgrade("no such cosmetic"))?;
     let upgrade_dict = upgrade.dict_id;
-    if let Some(fit) = Dictionary::shared().body_fit(host.dict_id, upgrade_dict) {
-        if slot != fit.part.slot as u8 {
+    if let Some(fit) = Dictionary::shared().part_fit(host.dict_id, upgrade_dict) {
+        if slot != fit.slot as u8 {
             return Err(ItemError::Upgrade("the part does not fit this slot"));
         }
-        fit_body(account, host_item_id, fit.equipped);
+        // The form with the part, as it holds what is fitted to it now.
+        if modules.check(fit.on, fitted_modules(modules, fit.on, &host.upgrades)).is_err() {
+            return Err(ItemError::Unfit);
+        }
+        fit_body(account, host_item_id, fit.on);
         return Ok(Attached { host_item_id, upgrade_item_id, slot, value: 0, detach_first: false });
     }
     if !modifications::upgrade_slots_with(modules, host.dict_id, upgrade_dict).contains(&slot) {
@@ -868,9 +872,9 @@ pub fn detach_upgrade(
 ) -> Result<Detached, ItemError> {
     let Some(part) = account.item(upgrade_item_id) else { return Ok(Detached::Gone) };
     if let Some(host) = account.item(host_item_id)
-        && let Some(fit) = Dictionary::shared().body_fit(host.dict_id, part.dict_id)
+        && let Some(fit) = Dictionary::shared().part_fit(host.dict_id, part.dict_id)
     {
-        fit_body(account, host_item_id, fit.bare);
+        fit_body(account, host_item_id, fit.off);
         return Ok(Detached::Off);
     }
     let host_item_id = if host_item_id == 0 {

@@ -139,6 +139,7 @@ pub fn on_dictionary_requests(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_dictionary_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::vostok::weapon_view::load_profiles(ctx);
     crate::vostok::sight_view::load_views(ctx);
+    crate::vostok::part_sets::load(ctx);
     if let Err(why) = attachments::arrived(ctx) {
         attachments::refused(why);
     }

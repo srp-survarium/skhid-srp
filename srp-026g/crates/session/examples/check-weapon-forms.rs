@@ -35,10 +35,18 @@ fn main() {
         assert!(tune.growth.left.is_none() && tune.growth.right.is_none());
         assert_eq!((w.left_recoil, w.right_recoil), (donor.left_recoil, donor.right_recoil));
     }
-    assert_eq!(dictionary.body_fits.len(), 33);
-    for fit in &dictionary.body_fits {
-        let start = fit.bare;
-        let end = fit.equipped;
+    // Each part on its set's base, and off again.
+    let edges: Vec<_> = dictionary
+        .part_sets
+        .iter()
+        .flat_map(|set| set.slots.iter().flat_map(move |slot| slot.parts.iter().map(move |&part| (set, part))))
+        .map(|(set, part)| (set, part, dictionary.part_fit(set.base(), part).expect("a part of its set")))
+        .collect();
+    assert!(edges.len() >= 5, "the AK-74's four parts and the RPD's bipod at least");
+    for &(set, part, fit) in &edges {
+        let start = set.base();
+        let end = fit.on;
+        assert_eq!(fit.off, start);
         let fits = modules.fits(start);
         assert!(!fits.is_empty());
         assert_eq!(fits, modules.fits(end));
@@ -48,15 +56,15 @@ fn main() {
             let mut account = Account::new("forms");
             account.generic_money = 100_000;
             let mut part_id = None;
-            for part in dictionary.body_fits.iter().map(|fit| fit.part) {
-                if account.inventory.iter().any(|item| item.dict_id == part.item) {
+            for other in set.slots.iter().flat_map(|slot| &slot.parts) {
+                if account.inventory.iter().any(|item| item.dict_id == *other) {
                     continue;
                 }
                 let silver = account.generic_money;
-                let bought = rules::buy(&mut account, part.item, 1, 0, INVENTORY_SLOT, 0, 0).expect("shop purchase");
+                let bought = rules::buy(&mut account, *other, 1, 0, INVENTORY_SLOT, 0, 0).expect("shop purchase");
                 assert_eq!(silver - account.generic_money, 6_000);
                 let id = bought[0].item_id;
-                if part == fit.part {
+                if *other == part {
                     part_id = Some(id);
                 }
             }
@@ -65,9 +73,10 @@ fn main() {
             let host = account.add_item(start, 83);
             assert!(items_rules::switch_form(&mut account, dictionary, host, false).is_err());
             let part_id = part_id.unwrap();
-            let slot = fit.part.slot as u8;
+            let slot = fit.slot as u8;
             assert!(items_rules::attach_upgrade(&mut account, host, part_id, 3).is_err());
-            let other = account.add_item(3, 83); // the AK-74M is not a host for these parts
+            // an item of no form of the set is no host for its parts
+            let other = account.add_item(if set.forms.contains(&3) { 63 } else { 3 }, 83);
             assert!(items_rules::attach_upgrade(&mut account, other, part_id, slot).is_err());
             let held = Some(KitSlot { item_id: host, count: 1 });
             assert!(account.kits.len() >= 2);

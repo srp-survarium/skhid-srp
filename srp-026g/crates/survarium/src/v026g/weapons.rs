@@ -558,7 +558,8 @@ pub fn derive(
         rows.push(row);
     }
     rows.sort_by_key(|row| row.dict_id);
-    // Another form of a weapon (`srp_form`: the RPD with its bipod) is a look: it shoots as its base does.
+    // Another form of a weapon (`srp_form`: the RPD with its bipod; a form of a part set) is a look: it
+    // shoots as its base does. A form with a magazine of its set has that magazine's size and reload.
     for row in &rows {
         let Some(base) = dictionary.item(row.dict_id).and_then(|item| item.form_of) else {
             continue;
@@ -568,9 +569,9 @@ pub fn derive(
             .find(|other| other.dict_id == base)
             .is_some_and(|other| {
                 let mut expected = WeaponParams { dict_id: row.dict_id, name: row.name, ..*other };
-                // The paired configuration alone has its own reload track lengths.
                 // All other handling, including recoil, must still match.
-                if dictionary.body_fits.iter().any(|fit| fit.equipped == row.dict_id && fit.part.slot == super::dictionary::BodySlot::Magazine) {
+                if dictionary.parts_of(row.dict_id).iter().any(|(slot, _)| *slot == super::dictionary::BodySlot::Magazine) {
+                    expected.magazine_capacity = row.magazine_capacity;
                     expected.reload_time = row.reload_time;
                     expected.reload_share = row.reload_share;
                     expected.reload_hands_frames = row.reload_hands_frames;
