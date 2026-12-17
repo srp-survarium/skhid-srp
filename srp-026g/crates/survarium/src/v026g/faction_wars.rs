@@ -386,11 +386,11 @@ fn duels(left: &Uniform, right: &Uniform, named: &[[u16; 2]]) -> Vec<Duel> {
 
 impl Pair {
     /// The two kits of a side carry different guns. A named counterpart comes before any other
-    /// pair of guns. In each role both sides play the same class: the first before the second
-    /// where the factions share one class only. Then two classes before one class twice,
-    /// Attack's class before Support's in [`ATTACK_CLASSES`], the factions' own guns before
-    /// neutral ones, the guns of the highest original grades, and the two that play most alike.
-    /// The first such plan whose four kits are carried and balanced.
+    /// pair of guns, and a faction's own guns before a neutral one that is no named counterpart.
+    /// In each role both sides play the same class: the first before the second where the
+    /// factions share one class only. Then two classes before one class twice, Attack's class
+    /// before Support's in [`ATTACK_CLASSES`], the guns of the highest original grades, and the
+    /// two that play most alike. The first such plan whose four kits are carried and balanced.
     fn of(left: &Roles, right: &Roles, supplies: &Provisions, named: &[[u16; 2]]) -> Option<Self> {
         let level = left.combat.level();
         if level != right.combat.level() || left.combat.faction.id == right.combat.faction.id {
@@ -405,10 +405,10 @@ impl Pair {
             let key = |(attack, support): &(Duel, Duel)| (
                 (0..2).filter(|&side| attack.guns[side] == support.guns[side]).count(),
                 [attack, support].into_iter().filter(|duel| !duel.named).count(),
+                [attack, support].into_iter().filter(|duel| !duel.named).map(|duel| duel.neutral).sum::<u8>(),
                 [attack, support].into_iter().filter(|duel| duel.classes[0] != duel.classes[1]).count(),
                 attack.classes == support.classes,
                 rank(attack.classes[0]) > rank(support.classes[0]),
-                attack.neutral + support.neutral,
                 attack.off + support.off,
             );
             key(a).cmp(&key(b)).then_with(|| (a.0.apart + a.1.apart).total_cmp(&(b.0.apart + b.1.apart)))

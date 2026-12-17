@@ -29,21 +29,27 @@ sides and keeps the result for late joiners.
   the same equipment level. The kit is recalculated including any lost set
   bonus.
 - The two kits of a side carry different guns ("noone would want to have
-  only ash-12 as a weapon choice"). A faction with a single primary of its
-  own at the level takes the neutral ones too. Pistols are not primaries.
-- In each role both sides carry the same weapon class where the factions
-  share enough classes, else the first role does. Two classes come before
-  one class in both roles. Attack takes rifles, machine guns, shotguns,
-  submachine guns and sniper rifles in that order of preference. Among the
-  plans left, the guns of the highest original grades come first (AKM
-  against SKS), then the two factions' guns that play most alike: the same
-  cartridge, then the nearest damage, rate of fire and magazine (SVD
-  against SVU, not against the Vychlop).
+  only ash-12 as a weapon choice"). Pistols are not primaries.
+- `faction_wars/counterparts` of `rooms.tsv` names the guns that are each
+  other's match whatever the factions (`gun=gun`): AKM and SKS, SVD and SVU,
+  G3SG/1 and SOCOM 16 ("it should always be socom vs g3"). A named pair comes
+  before any other pairing. The server refuses a name that is no item.
+- A faction carries its own guns. It takes a neutral one only as a named
+  counterpart (the SOCOM 16 against the G3), or where its own would leave a
+  side the same gun in both kits (the level 2 Scavengers' AK-74N).
+- Otherwise both sides carry the same weapon class in a role where the
+  factions share enough classes, else the first role does. Two classes come
+  before one class in both roles. Attack takes rifles, machine guns,
+  shotguns, submachine guns and sniper rifles in that order of preference.
+  Among the plans left, the guns of the highest original grades come first,
+  then the two factions' guns that play most alike: the same cartridge, then
+  the nearest damage, rate of fire and magazine.
 - Pockets are three deep before skills, so a kit holds three medkits (two
-  where three could not be carried). Both Support kits have the same number
-  of artifact containers, the larger of the two and at least one. Both come
-  from the game's own modifications on a worn piece (pocket depth 1170 and
-  1171, containers 1040 and 1041), as Roulette's weight reliefs do.
+  where three could not be carried). A Support kit has at least one artifact
+  container and otherwise its own: the Firefighter may carry fewer than the
+  Pilgrim's three. Both come from the game's own modifications on a worn
+  piece (pocket depth 1170 and 1171, containers 1040 and 1041), as
+  Roulette's weight reliefs do.
 - A kit a player without skills cannot carry is not issued: the plan after
   it is tried.
 - Compare all four uniforms pairwise before skills. Exclude a draw if a
