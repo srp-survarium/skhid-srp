@@ -254,7 +254,8 @@ impl Uniform {
     }
 
     /// A suit that covers the legs too: Duty's and Freedom's are one model in two paints, and
-    /// "at a distance they all look the same" (the owner, 2026-12-17).
+    /// "at a distance they all look the same" (the owner, 2026-12-17: "we can go without
+    /// exoskletetons at all in this mode"). No uniform of the mode.
     fn exoskeleton(&self) -> bool {
         self.armour[2].is_some_and(|suit| covered_slots(suit.piece).contains(&4))
     }
@@ -511,7 +512,9 @@ impl Pair {
             let named: Vec<_> = counterparts(game_data::shared())?.into_iter().flatten().collect();
             let arsenal = arsenal(&super::weapon::derive(game_data::shared(), Dictionary::shared())?);
             let uniforms: Vec<_> = ArmourSets::shared().sets().iter()
-                .filter_map(|set| Uniform::of(set, &arsenal)).collect();
+                .filter_map(|set| Uniform::of(set, &arsenal))
+                .filter(|uniform| !uniform.exoskeleton())
+                .collect();
             // One pair of uniforms for a faction at a level, to balance and to keep in the head
             // (the owner, 2026-12-17): Support wears its most insulated set, the less protected
             // on a tie, Attack its highest-grade set of the others, the better protected on a
@@ -537,12 +540,8 @@ impl Pair {
                     let picked = picked(
                         game_data::shared(), *level, left.combat.faction, right.combat.faction, &arsenal, false,
                     )?;
-                    // Never an exoskeleton on both sides: the uniforms are how the teams are told apart.
-                    let exoskeleton = |roles: &Roles| roles.combat.exoskeleton() || roles.anomaly.exoskeleton();
                     let mut meetings: Vec<(usize, usize)> = (0..ours.len())
-                        .flat_map(|i| (0..theirs.len()).map(move |j| (i, j)))
-                        .filter(|&(i, j)| !(exoskeleton(&ours[i]) && exoskeleton(&theirs[j])))
-                        .collect();
+                        .flat_map(|i| (0..theirs.len()).map(move |j| (i, j))).collect();
                     meetings.sort_by_key(|&(i, j)| (i + j, i));
                     pairs.extend(meetings.into_iter().find_map(|(i, j)| {
                         Pair::of(&ours[i], &theirs[j], &provisions[level], &named, picked)
@@ -654,18 +653,12 @@ mod tests {
     fn verify(teams: Teams, band: EquipmentLevel) {
         let [left, right] = teams.0;
         assert_ne!(left.faction.id, right.faction.id);
-        let class_level = |id| {
-            let item = Dictionary::shared().item(id).unwrap();
-            let level = EquipmentLevel::from_grade(item_params(id).unwrap().match_making_level);
-            assert_eq!(level, band);
-            (item.category, level)
-        };
-        for (a, b) in left.kits.iter().zip(&right.kits) {
-            assert_ne!(class_level(a.main.gun).0, category::PISTOLS);
-            assert_ne!(class_level(b.main.gun).0, category::PISTOLS);
-            class_level(a.armour[2].unwrap().piece);
-            class_level(b.armour[2].unwrap().piece);
-            assert!(a.fits() && b.fits());
+        // A gun the rules name for a matchup may be of another level; a uniform never is.
+        for kit in left.kits.iter().chain(&right.kits) {
+            assert_ne!(Dictionary::shared().item(kit.main.gun).unwrap().category, category::PISTOLS);
+            let suit = item_params(kit.armour[2].unwrap().piece).unwrap();
+            assert_eq!(EquipmentLevel::from_grade(suit.match_making_level), band);
+            assert!(kit.fits());
         }
         for (team, side) in teams.0.iter().enumerate() {
             let provisions = Provisions::load(game_data::shared()).unwrap();
@@ -717,7 +710,9 @@ mod tests {
             for item in &profile.items {
                 let id = item_params(item.dict_id).unwrap().faction;
                 let dict = Dictionary::shared();
-                assert!(id == side.faction.id || id == 0 || dict.is_stack(item.dict_id));
+                // The rules may name another faction's gun for a matchup; what is worn is its own.
+                let gun = side.kits.iter().any(|kit| kit.main.gun == item.dict_id);
+                assert!(id == side.faction.id || id == 0 || gun || dict.is_stack(item.dict_id));
             }
         }
     }
