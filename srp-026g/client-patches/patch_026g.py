@@ -3503,6 +3503,10 @@ INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
                             "then the stock slab test at 0xC3676", None, None)
+# Patch 401 (the Rust patch capsule_support's code hook, capsule_support_026g.asm)
+INSTALLS[0x8D9BB] = (JUMP, "btConvexShape::localGetSupportVertexWithoutMarginNonVirtual's capsule: the radius by a "
+                           "table, the unit direction in SSE, then the two ends at 0x8DAC1; a NaN, infinite or "
+                           "tiny direction goes to the branch at 0x8D9C3", None, None)
 # Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
 INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
                             "stack", None, None)

@@ -225,6 +225,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
 | `rust/patches/src/mesh_ray_bounds.toml`, `mesh_ray_bounds_026g.asm`, `check_mesh_ray_bounds_026g.py` | Patch 262 expands a quantized triangle mesh node's bounds in SSE2 before Bullet's scalar ray slab test. |
+| `rust/patches/src/capsule_support.toml`, `capsule_support_026g.asm`, `check_capsule_support_026g.py` | Patch 401: a capsule's support point in GJK (0x8D680's capsule case) without its `idiv` and its x87 square root, division and round trips, the same floats (a `code` hook); its check runs the function in both exes on capsules and directions of every float kind under the engine's control words (needs Unicorn) |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
@@ -8719,6 +8720,36 @@ In a native i386 benchmark of the whole walker on 24 shooting-range mesh assets,
 time across 24 batches per build went from 79.82M to 50.89M TSC ticks (36.3%).
 Every batch offered the same 75,368 triangle callbacks and order hash. These
 timings cover the mesh query with a counting callback.
+
+## A capsule's support point without a division and the x87 (patch 401, unreleased)
+
+GJK asks `btConvexShape::localGetSupportVertexWithoutMarginNonVirtual` (0x8D680) once per iteration
+for the character controller's capsule. It was the simulation thread's top engine leaf in the
+16-player replay of rev87: 143 samples, 14 more in the square root it calls (#3692). The capsule
+case (0x8D9BB) took the radius's index `(up + 2) % 3` with `idiv`, and made the direction unit in
+the x87: a call of vostok::math::sqrt (0x38960), `fld1 / fdivrp` and three `fmul`, each stored to a
+float and read back.
+
+The code hook at 0x8D9BB takes the index from a table and makes the direction unit with `sqrtss`,
+`divss` and three `mulss`, then goes on at the game's two ends (0x8DAC1). The engine's threads run
+the x87 at 24-bit precision (control word 0x007F), so each of those operations rounds to the
+float the SSE gives while its inputs and result are normal floats. The SSE (MXCSR 0x9FC0) differs
+only below 2^-126, so the patch takes a direction only when nothing can fall there: a finite
+squared length (at least 0.0001: the root is in [0.01, 2^64]) and every component 0 or at least
+2^-60 in size (each product is then 0 or at least 2^-124). Any other direction, NaN and infinite
+ones among them, runs the game's own case from 0x8D9C3. The registers and the result are the
+original's bit for bit, ECX and EDX too; only the sticky status flags differ (the x87's set by the
+original, the SSE's by the patch). Every caller reaches the function's start: GJK (0xD70C6,
+0xD70DB), the support with margin (0x8DE8C) and gjkepa2's MinkowskiDiff (its pointer, stored at
+0xD6267). `btCapsuleShape::localGetSupportingVertexWithoutMargin` (0xA5E90, the virtual one) does
+the same work and is not changed.
+
+`tools/check capsule-support` runs the function whole in both exes on 76,000 capsules and
+directions (random ones from 2^-70 to 2^70, squared lengths at 0.0001, denormal and tiny
+components beside large ones, infinities, NaNs and overflowing ones), each under MXCSR 0x9FC0 and
+0x1FC0 with the x87 at 0x007F, and compares the result, the registers (XMM0..7 whole) and the x87's
+stack, and which way each took. Unicorn 2.1.4 applies MXCSR's flush to zero to the x87 instead of
+the SSE; the second MXCSR runs its x87 as the CPU does. Not measured in the game.
 
 ## Compound collision ray traversal (patch 264, unreleased)
 

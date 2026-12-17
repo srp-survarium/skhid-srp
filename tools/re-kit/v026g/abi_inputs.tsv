@@ -7549,6 +7549,8 @@ va	name	location	role	basis
 0x0008a130	btAlignedAllocDefault	entry ESP+8	alignment used to round the result	observed
 0x0008a170	btAlignedFreeDefault	entry ESP+4	the block	observed
 0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	ECX	the convex shape	observed
+0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	entry ESP+4	the result's btVector3, returned in EAX	observed
+0x0008d680	btConvexShape::localGetSupportVertexWithoutMarginNonVirtual	entry ESP+8	the direction's btVector3	observed
 0x000684c9	vorbis_staticbook_unpack	EAX	oggpack_buffer used for the 24-bit codebook sync at 0x684E8	observed
 0x0006cd6c	res0_look	entry ESP+4	vorbis_dsp_state used to obtain the codec setup	observed
 0x0006cd6c	res0_look	entry ESP+8	residue information used to build the decode table	observed
