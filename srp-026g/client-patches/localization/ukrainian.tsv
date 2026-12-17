@@ -4534,6 +4534,10 @@ st_srp_mouse_lock_option	Зафіксувати вертикальну чутл�
 st_srp_mouse_vertical_option	Вертикальна чутливість
 st_srp_muzzle_slot	Дульний пристрій
 st_srp_no_muzzle_flash	Без спалаху
+st_srp_occlusion	Відсікання прихованого
+st_srp_occlusion_accurate	Точне
+st_srp_occlusion_fast	Швидке
+st_srp_occlusion_hint	Не малює те, що сховано за стінами.\n+ Швидке: трохи вища частота кадрів у русі\n- Швидке: те, що за рогом, може з’явитися на кілька кадрів пізніше
 st_srp_offline_badge	ОФЛАЙН
 st_srp_offline_note	Доступні лише матчі з ботами та приватні кімнати.
 st_srp_optics	Оптика

@@ -4534,6 +4534,10 @@ st_srp_mouse_lock_option	Lock vertical sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity
 st_srp_muzzle_slot	Muzzle device
 st_srp_no_muzzle_flash	No muzzle flash
+st_srp_occlusion	Occlusion culling
+st_srp_occlusion_accurate	Accurate
+st_srp_occlusion_fast	Fast
+st_srp_occlusion_hint	Skips drawing what walls hide.\n+ Fast: a little higher frame rate while you move\n- Fast: what is behind a corner can appear a few frames late
 st_srp_offline_badge	OFFLINE
 st_srp_offline_note	Only bot matches and private rooms can be played.
 st_srp_optics	Optics
