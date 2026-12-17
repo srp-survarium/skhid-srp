@@ -2,7 +2,7 @@
 //! read at the dictionary cook (`attachments.dictionary_configs`) as the
 //! second sights' views are, and kept for the lobby's preview.
 
-use crate::part_sets::{BadSet, MAX_SLOTS, Set, SetSlot, Sets};
+use crate::part_sets::{BadSet, MAX_FORMS, MAX_SETS, MAX_SLOTS, Set, SetSlot, Sets};
 use crate::raw;
 
 use super::config::{ConfigEntries, ConfigError, ConfigValue};
@@ -18,10 +18,38 @@ use super::Lock;
 static SETS: Lock<Option<&'static mut Sets>> = Lock::new(None);
 const LABEL: &core::ffi::CStr = c"srp part sets";
 
+/// Patch 45's FORM_BASES (weapon_table_026g.asm, its MIDDLES): a dword count, then a form and its
+/// set's base, words, a form; room for every form the sets keep.
+#[repr(C)]
+struct FormBases {
+    count: u32,
+    pairs: [[u16; 2]; MAX_SETS * MAX_FORMS],
+}
+
+static FORM_BASES: Lock<Option<&'static mut FormBases>> = Lock::new(None);
+
 /// `attachments.dictionary_configs`: the sets of the dictionary being made,
-/// in place of the last one's (a game without them: none).
+/// in place of the last one's (a game without them: none); patch 45's
+/// FORM_BASES of them.
 pub fn load(ctx: &Context<'_>) {
     let sets = sets(ctx).unwrap_or(Sets::NONE);
+    FORM_BASES.with(ctx.thread(), |kept| {
+        if kept.is_none() {
+            *kept = bases_room();
+        }
+        let Some(bases) = kept else { return };
+        let mut count = 0;
+        for (place, (form, base)) in bases.pairs.iter_mut().zip(sets.bases()) {
+            *place = [form, base];
+            count += 1;
+        }
+        bases.count = count;
+        let address = core::ptr::from_ref::<FormBases>(bases) as usize as u32;
+        // SAFETY: patch 45's state (`.srpd`, mapped from the start), its FORM_BASES dword, which its
+        // NASM alone reads (the lobby's draw: at worst one frame's middle from a count being
+        // written) and nothing else writes; the block lives for the game.
+        unsafe { *raw::image::weapon_table().form_bases() = address };
+    });
     SETS.with(ctx.thread(), |kept| match kept {
         Some(kept) => **kept = sets,
         None => *kept = room().map(|room| {
@@ -29,6 +57,21 @@ pub fn load(ctx: &Context<'_>) {
             room
         }),
     });
+}
+
+/// Room for the forms' bases, never freed: the game's allocator's, alive from before any cook.
+fn bases_room() -> Option<&'static mut FormBases> {
+    const LABEL: &core::ffi::CStr = c"srp form bases";
+    let size = core::mem::size_of::<FormBases>();
+    // SAFETY: the game's allocator, alive from before any cook: a fresh block of `size`.
+    let memory = unsafe { raw::engine_malloc(allocator()?, size as u32, LABEL.as_ptr().cast()) };
+    let room = core::ptr::NonNull::new(memory.cast::<FormBases>())?;
+    // SAFETY: that block, ours alone, 16-byte aligned (the allocator's) for FormBases' words; zeros
+    // are a FormBases (no form); nothing frees it.
+    unsafe {
+        core::ptr::write_bytes(room.as_ptr().cast::<u8>(), 0, size);
+        Some(&mut *room.as_ptr())
+    }
 }
 
 /// Room for the sets, never freed: the game's allocator's, alive from before any cook.

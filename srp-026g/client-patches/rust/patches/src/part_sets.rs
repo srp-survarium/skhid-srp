@@ -167,6 +167,11 @@ impl Sets {
         self.of(form).into_iter().flat_map(move |set| set.neighbours(form))
     }
 
+    /// The base of the set `form` is a form of, else `form` itself: the gun it is.
+    pub fn base_of(&self, form: u16) -> u16 {
+        self.of(form).map_or(form, |set| set.forms()[0])
+    }
+
     /// Every form but a set's base, with its set's base: what a form takes of its base where the
     /// dictionary gives it nothing of its own (its first-person view, `vostok::weapon_view`).
     pub fn bases(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
@@ -216,6 +221,7 @@ mod tests {
         assert_eq!(sets.neighbours(104).collect::<std::vec::Vec<_>>(), [103, 105, 101]);
         assert_eq!(sets.fits(7).count(), 0);
         assert_eq!(sets.bases().collect::<std::vec::Vec<_>>(), [(101, 1), (102, 1), (103, 1), (104, 1), (105, 1)]);
+        assert_eq!((sets.base_of(104), sets.base_of(1), sets.base_of(7)), (1, 1, 7));
     }
 
     #[test]

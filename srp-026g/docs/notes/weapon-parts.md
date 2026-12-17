@@ -77,6 +77,54 @@ with it, so a Drum players own keeps its item record (rolls, paint, modification
   none again).
 - It is paired with the drum alone. The Drum's own paint (3312, "PPSh event", its rig and drum) goes
   on it alone, not on the PPSh: with the paint on, the drum stays on (below).
+- What players notice besides: the PPSh-41 "Drum" is no gun of its own any more. Roulette draws no
+  form (`roulette.rs`), so Roulette, and the Arms Race ladders made of its pools, no longer draw it,
+  nor does Faction Wars' weapon pool (`faction_wars.rs`); its item level and match level are the
+  PPSh's, 0, not 2; it is no longer sold or dropped as a gun, and its price is the PPSh's. Its kills
+  count as the PPSh's (below).
+
+## What a form shares with its gun
+
+A form is its base gun with parts on; whatever is kept by weapon counts it as that gun:
+
+- its config is its base's (all the numbers, sounds, clips, iron sights' aim, kill-feed icon), but for
+  `data/srp_parts` and a magazine's size and reload;
+- its first-person view (`srp_weapon_views`, the zoom and the hip pose) is its base's row: the client
+  gives a form of a set without a row of its own its base's (`vostok::weapon_view`), so the table has
+  the guns' rows alone (the AK-74's forms' and the RPD bipod's copies went);
+- the modules table resolves it to its base's gun with its parts worn (`Modules::with_forms`), so its
+  scopes, second sights, muzzle devices, grips and their points are its base's;
+- the history counts it as its base (`Dictionary::base_of`): the favourite weapon, the Players page's
+  weapons and items, every total by item; the rows written before are made its base's once at start
+  (`FORMS_MADE_BASE`);
+- at the lobby's workbench (patch 45) its middle and its parked parts are its gun's: the client writes
+  the forms' bases into patch 45's state (`FORM_BASES`, `vostok::part_sets`) for its MIDDLES, and
+  `weapon_bench` takes the gun's parked bones;
+- the bots hear its shot as far as its gun's (`shot_reach::reach_of_item`: its config's row, else its gun's);
+- the site's kits show it with its gun's picture and wiki entry, its parts among its modules.
+
+Everything else kept by weapon reads the form's own config or dictionary row, which are its base's
+copies: the stats and card (`weapons.rs`, the lobby's `ItemRolls`, `BulletPierce`, `ShotReach`), the
+iron sights' aim, the sounds, the clips, the kill-feed icon, the kit slots and classes, the pairs
+(scopes, ammunition, the gun's own paints). A form copies its base's config at the manifest's end
+(`weapon-parts-config-1.json`): an edit list of a base's config must go above it.
+
+weapon-modules@80 changed the 30 guns' own parts, so `same_fits` (an example of the weapon-modules
+crate) compared every gun of @77's table with @80's, with no part worn: 255 guns and paints, 244,732
+kits of a scope, a muzzle device, a grip and a second sight on either side, each taken or refused alike
+(the fits the same).
+
+## In the world
+
+Forms put new weapon ids and larger magazines into the worlds games upload. The world's parser
+(`srp-validate`) takes them as it is:
+
+- a weapon's dict id appears in exe patch 165's statistics (`u16 dict_id` a counted weapon), which the
+  check holds to an item of the dictionary: every form is one;
+- the kits the inventory walk is given are the server's own items, each walked in its config's shape
+  (states, chamber, ammo list): a form's config is its base's, with the same states;
+- the rounds in a magazine are a `u8` (`m_ammo_in_magazine`, a pickup's donor magazine): 71 and 45 are
+  bytes, and the parser bounds them by nothing else (the live Drum's 71 already passes it).
 
 ## Sets
 

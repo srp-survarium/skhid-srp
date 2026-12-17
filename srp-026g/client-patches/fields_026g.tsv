@@ -371,6 +371,7 @@ skhid::weapon_table	length	0x30	f32	LENGTH of patch 45, framing and wheel limit 
 skhid::weapon_table	target_zoom	0x4C	f32	TARGET_ZOOM: the bench's zoom (the original's 65 degrees whatever uro_fov), 1 back
 skhid::weapon_table	bench_matrix	0x50	obj<vostok::float4x4>	Patch 45 rotation at the view hook and the held model transform at draw.
 skhid::weapon_table	spot_height	0xA4	f32	SPOT.y of patch 45 (weapon_table_026g.asm). The item editor parks the weapon below the scene for the duration of its own preview.
+skhid::weapon_table	form_bases	0xBC	u32	FORM_BASES of patch 45 (weapon_table_026g.asm): the part sets' forms with their bases (vostok/part_sets.rs writes them at each dictionary), its MIDDLES' guns' forms theirs; 0 none
 survarium::lobby_camera_ticker	menu	0x84	ptr<survarium::lobby_menu>	the camera's +88h: its lobby menu (the ctor's ecx, 0x283BEF)
 survarium::lobby_menu	movie	0x690	ptr<vostok::ui::movie_holder>	its movie's holder: [[+690h]+108h]+4 the lobby movie (fill_squad_info 0x2277E1, root.show_squad; the tutorial's root.clean_highlight 0x2A4FF6)
 survarium::lobby_menu	character	0x694	ptr<survarium::lobby_character>	the lobby's own character, at (0, 0, 0) (made at 0x21CCD2, kept at 0x21CCE6; patch 32's MENU_CHARACTER)
