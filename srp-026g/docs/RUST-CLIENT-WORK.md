@@ -7,12 +7,12 @@ Statuses distinguish implementation, host/native testing, real play and release.
 
 The four stereo recordings had positional panning enabled. The mixer
 kept a minimum gain of 0.25 on both channels and the stereo image varied
-within each recording. The new private `artefact-sense-mono@1` pack
+within each recording. The private `artefact-sense-mono@2` pack
 mixes each take to one channel and rebuilds its RMS cache. Only skill 503
 uses the new samples. The stock birth, #4204 queue and 75 m falloff remain
 unchanged. See [the recipe](notes/artefact-skills.md#locating-a-birth-by-sound-4218).
 
-- `tools/check artefact-sense-native` passed (`6e1064883364`). The game
+- `tools/check artefact-sense-native` passed (`cdca9db62c96`). The game
   sent a point request for each of the four hooks, including a delayed
   request. Unicorn ran the native pan, room hook and voice bridge up to
   the XAudio2 device call. At 10, 37, 55 and 74 m, turning from right
@@ -20,8 +20,11 @@ unchanged. See [the recipe](notes/artefact-skills.md#locating-a-birth-by-sound-4
   preserved the rightward pan. At 45 degrees right the gains were
   (0.383, 0.924). The native low-pass coefficient was 1 ahead and 0.798
   behind.
-- `tools/check content-edit` passed (`5d17bb5bd51d`). Applying the edit
-  to the stock files produced 11 files with no unexpected differences.
+- The combined build refused version 1 of the pack because the playback
+  options came from a later edit. Version 2 includes all four `.raw_options`
+  companions. They match the old edited settings byte for byte. Only
+  the collections, composite, SPL and particle copies remain in the edit.
+  `content-edit` and `pack-sources` passed with these inputs.
   Regeneration reproduced the pack byte for byte. All four takes kept
   their sample counts and independent RMS calculations agreed within
   0.00000015.

@@ -614,14 +614,17 @@ for both, with the same gain floor. A mono point source gets the full
 native pan on every tick (0x5C5FF), including when the listener turns
 or the proxy has `force_mono`. The unskilled stock sound remains stereo.
 
-`artefact-sense-mono@1` uses equal shares of the original channels, encoded
+`artefact-sense-mono@2` uses equal shares of the original channels, encoded
 with FFmpeg 9.0.2 and libvorbis at quality 6, 44.1 kHz. A new RMS cache for
 each take is calculated from its decoded mono audio in 882-sample windows
 using `scripts/music/make_pack.py`. To regenerate, extract the four original
-`sounds/single/artefacts/default/artefact_appear_*.high.ogg` from the stock
-archive into `$stock`, retaining their paths. Use FFmpeg with libvorbis on
+`sounds/single/artefacts/default/artefact_appear_*.high.ogg` and their four
+`.raw_options` files from the stock archive into `$stock`, retaining their
+paths. The pack carries the playback options because the porter checks for
+them before any content edit runs. Only `options/spl_preset` changes to
+`artefact_sense`. Use FFmpeg with libvorbis on
 PATH and an empty destination name. The second command re-encodes in memory
-and checks all four recordings, all four RMS caches and the pack manifest.
+and checks all twelve files and the pack manifest.
 
 ```sh
 python3 -I srp-026g/scripts/artefact-sense/make_pack.py --stock "$stock" --out "$out"
