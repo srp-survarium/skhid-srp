@@ -8,9 +8,10 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 
 - The fifth skills tab, "Knowledge of the Forest" (`st_anomaly_skills_label`, the stock text in
   every language), ids 501..542 (branch 5, the tens digit the row a skill was made in: Courier
-  keeps 534 in row III, the id saved builds name). Eleven skills: the owner's ten and Artifact
-  Container (the owner, 2026-11-05, retail 0.31a2's 513). My pick: the fourth tab ("Technical skills") stays
-  for the equipment skills.
+  keeps 534 in row III, the id saved builds name). Fifteen skills: the owner's ten, Artifact
+  Container (the owner, 2026-11-05, retail 0.31a2's 513), Courier, Coil II, and Sense of Nature and
+  Gifts of Nature (the owner, 2026-12-17). My pick: the fourth tab ("Technical skills") stays for
+  the equipment skills.
 - Source: `scripts/content-edit/artefact-skills-1.json` (`release/content.tsv`), names and
   descriptions in `client-patches/localization/*.tsv` (`st_srp_artefact_<id>_name` /
   `_description`), icons 0.69d0 `skills/anomaly/*.png` (`scripts/artefact-skills/icons-069.tsv`).
@@ -21,8 +22,10 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 |---|---:|---:|---|---:|---|---|
 | 1 | 0 | 501 | Quick Hands | 3 | collection time -8% | data: modifier 7 |
 | 1 | 0 | 502 | Resistance | 5 | isolation +5 | exe hook |
+| 1 | 0 | 503 | Sense of Nature | 1 | an artefact's birth three times as large and heard to 75 m, for its player | exe (patch 111) + content |
 | 2 | 5 | 512 | Knowledge of Artifacts | 5 | active duration +5% | data: modifier 39 |
 | 2 | 5 | 513 | Artifact Sight | 1 | passive artefacts seen as leg glows, own too | exe (patch 111's gate) |
+| 2 | 5 | 514 | Gifts of Nature | 1 | artefacts waiting in anomalies flash every 12 s, for its player | exe (patch 111) + content |
 | 3 | 10 | 521 | Keeper of the Artifacts | 1 | starts with a random artefact | server + exe |
 | 3 | 10 | 522 | Artifact Container | 1 | a pocket becomes an artefact container | data: modifiers 14, 15 |
 | 3 | 10 | 523 | Forest Protection | 4 | bullet and fragment damage -5% in an anomaly | data: modifier 41 |
@@ -39,20 +42,24 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   row II, Forest Protection moved to row III (511 became 523), beside Keeper as an either/or
   pair; 2026-11-09: Forest Protection and Keeper no longer exclude each other; 2026-12-14:
   Courier from row IV to row III's free column 4, "move courier to lvl 3"; Coil II in row IV's
-  column 4, "like all other artis II"):
+  column 4, "like all other artis II"; 2026-12-17, my pick: Sense of Nature in row I's free column
+  1 and Gifts of Nature under it, in row II's column 1, the two perception skills in one column,
+  the weaker one first):
 
 ```text
-| - Q R - |    Quick Hands, Resistance
-| - - K S |    Knowledge of Artifacts, Artifact Sight
+| E Q R - |    Sense of Nature, Quick Hands, Resistance
+| G - K S |    Gifts of Nature, Knowledge of Artifacts, Artifact Sight
 | F P A C |    Forest Protection, Keeper of the Artifacts, Artifact Container, Courier
 | S O L I |    Spring II, Onyx II, Larkspur II, Coil II
 | - N X - |    Resonance or Cascade (antiskills of each other)
 ```
 
-- Points (27 ranks in all; one of Resonance and Cascade): row I holds 8, rows I-II 14, rows
-  I-III 21 (20 with Courier in row IV), rows I-IV 25 (24 before Coil II), a full build 26. Without
-  Forest Protection rows I-IV hold 21: row V opens without it. Coil II (2026-12-14) is a new skill:
-  no saved build has it, and every saved build stays as it is.
+- Points (29 ranks in all; one of Resonance and Cascade): row I holds 9, rows I-II 16, rows
+  I-III 23, rows I-IV 27, a full build 28 (before Sense of Nature and Gifts of Nature, 2026-12-17:
+  8, 14, 21, 25 and 26; 20 with Courier in row IV, 24 before Coil II). Without Forest Protection
+  rows I-IV hold 23: row V opens without it. Coil II (2026-12-14), Sense of Nature and Gifts of
+  Nature (2026-12-17) are new skills: no saved build has them, and every saved build stays as it
+  is (the thresholds are the same, and a new skill only adds to what a row can hold).
 - Thresholds 0/5/10/15/17 (the owner, 2026-11-14: row V at 17; the stock 0/5/10/15/20 from
   2026-11-07): every row opens (row I holds 8 for 5; rows I-IV hold 24 for 17, 20 without Forest
   Protection).
@@ -84,7 +91,9 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   in the patch); invalid (fractional, negative, too large, a rank past its levels) is no
   artefact skill at all. Bits: 0..2 Resistance (0..5), 3 Keeper, 4 Resonance, 5 Spring II,
   6 Onyx II, 7 Larkspur II, 8 Cascade, 9..11 Keeper's draw, 12 Artifact Sight, 13 a late
-  joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier, 15 Coil II.
+  joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier, 15 Coil II, 16 Sense of
+  Nature, 17 Gifts of Nature (`Skills` a u32 since 2026-12-17; an f32 holds every integer below
+  2^24 exactly, and srp sums the tree's f32s, so the payload's bits stay whole).
 - Modifier 40 evidence (the exact 0.26g exe, 2026-11-05): all 94 calls of `apply_modifier` and
   its wrapper 0x2D5B80 resolve to an index, none 40; `artefact_power_modifier` is referenced
   only by the two name tables (0x9284E8, 0x9C9C88); no other config, edit list or code
@@ -93,9 +102,10 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
   1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 6 Coil, 0 none), so every game knows it
   from the static info. The parser takes 1..6.
-- Bit 16 and above: nothing (a payload with one is refused). The bots' Resistance estimate
+- Bit 18 and above: nothing (a payload with one is refused). The bots' Resistance estimate
   (`bots/zone_cost.rs` `resistance_rank`) still reads payloads below 16384 only, so a kit with
-  Courier or Coil II counts no Resistance there (since Courier, not changed here).
+  Courier, Coil II, Sense of Nature or Gifts of Nature counts no Resistance there (since Courier,
+  not changed here: the server's bots are given no artefact skill, `bot_skills.rs`).
 
 ## Quick Hands (501)
 
@@ -468,6 +478,126 @@ chooses each.
   skills (`Skills::sight`); srp sums it with the skills tree as any other bit and keeps it beside
   Keeper's draw (bits 9..11 only are the draw's). A visual alone: nothing a match computes.
 - Icon: 0.69d0 `skills/anomaly/11.png` (rays bursting from an artefact).
+
+## An artefact's birth (stock 0.26g, what both skills build on)
+
+- The anomaly's spawn (generic_anomaly_core::spawn_artefact 0x31B6C0: a random free container, a
+  random dormant artefact of its pool; artefact_container_core::set_artefact 0x31C930) starts the
+  artefact's birth (artefact_base::start_spawn_in_container 0x3134C0): state 1 (+280h), its
+  config's `data/spawn_sec` in ms at +288h, its container's id (+64h) at +284h. Its tick counts
+  +288h down and makes it 2 at 0 (0x313238..0x313258), when a use can take it (can_use 0x31C6EC).
+  `spawn_sec`: Spring and Onyx 1 s, Larkspur 2 s. The Rattle, the Coil and the Sponge lie only in
+  the Keeper's hidden pool, whose anomaly spawns none: never born.
+- What a game shows of it is its own: each class's client update (update_client_state, the
+  template's four copies: Spring 0x25EBB0, Larkspur 0x25F100, Onyx 0x25F640, Rattle 0x25FB80; the
+  Sponge and the Coil are Rattle's), which base_game_scene::tick (0x23DD47) calls for every
+  artefact every frame on the game's thread, compares the state it showed (+10h) with the
+  artefact's. Entering 1: its container's transform (the project's container by +284h, its
+  get_transform), the model added at a small scale (0x91A8F0) and grown each frame while 1
+  (0x25E610), the config's `object/particle_on_spawn` played at that transform
+  (scene_renderer::play_particle_system 0x22660) and `object/sound_on_spawn` at its translation
+  (game_world::play_sound 0x25B940, the world's vtable +14h). Entering 2: the model at full size.
+  Leaving 2 (taken): the model and the birth particle's instance removed. The cook asks for both
+  with the model (artefact_cook::query_for_derived_resources 0x25E800, classes 61 and 257).
+- So every game shows a birth once, when its own update first sees the artefact in state 1
+  (prediction plays the same spawn in every game; a rollback that plays it again finds the state
+  shown already 1 or 2). A late joiner whose world has an artefact in state 1 shows its birth
+  then; one in state 2 shows the model only.
+- The particle (`fx/artifacts/emergence_spring`, `emergence_onix`, `emergence_zhivokost_single`
+  for Larkspur, the Rattle's too; the Coil's config names Spring's; three files the same but the
+  colour): a point light of the kind's colour, about 5 m of radius, peaking at 1 s and out by 2 s,
+  with shadows; a heat haze; sparks rising for about 5 s; rays, 60 a second of 1 s each, seen for
+  the first 3.5 s; seven smoke puffs at 0.5 s, living to 5 s. About a metre across.
+- The sound (`artefacts/artefact_appear_default`): its close samples (two, picked at random)
+  within 12.5 m, its far ones (two distant samples) from 12.5 to 25 m, both with the spl preset
+  `artefact_appear` (volume 1 at 0 m, 0.56 at 3.7 m, 0.28 at 6.5 m, 0.07 at 12 m, 0.02 at 17.7 m,
+  0 from 25 m).
+- Who has it: every player within about 25 m hears it; the particle is seen as far as a metre of
+  light and sparks shows.
+
+## Sense of Nature (503)
+
+- The owner (2026-12-17), on the alpha's cut perk (0.1.1's knowledge branch: "Sense of nature: you
+  feel a new artefact being born nearby", `st_knw_empathy_*`, still in live's dictionaries; no
+  effect was ever made): "I want this, some kind of effect".
+- Row I, column 1, one rank, no points needed (my picks); modifier 40 bit 16 (65536). Icon:
+  0.69d0's `skills/anomaly/8.png` (a tree whose roots hold a skull; no skill of the tree had it),
+  my pick over the 0.21d lobby's painted icon of the perk (PerkIcon frame 31, the purple knowledge
+  branch's hooded figure), whose painting, purple tint and frame differ from the tree's 0.69 icons.
+- What it does (my picks; the brief's suggestion): at every birth its player's own game shows (the
+  stock birth's moment, above), that game also plays
+  - the birth three times as large at the same transform: `fx/artifacts/sense_of_nature_<kind>`,
+    the kind's stock particle with every particle's size and speed, every domain's place and
+    extent, the turbulence and the light's radius times 3 (a 15 m light, rays and smoke about 3 m
+    across); times, rates and colours the stock's, so it is the same birth, readable from afar;
+  - the birth's sound heard to 75 m: `artefacts/artefact_appear_sense`, the stock composite with
+    its close part to 37.5 m and its far part from 37.5 to 75 m, its four samples byte for byte
+    with the spl preset `artefact_sense` (artefact_appear's volume and spl curves stretched 3
+    times: 0.28 at 19.5 m, 0.07 at 36 m, 0 from 75 m). Within 25 m both the stock sound and the
+    copy play (as Sharp Ears' pin pull).
+- Why this form: the birth is already the game's own sign of a new artefact, so the skill tells
+  its player nothing new to learn: the same sign reaches farther. The sound goes through walls and
+  round corners, where nothing is seen, and says the direction; the larger birth says where
+  exactly. 75 m: three times the stock reach, the same factor as the picture.
+- Who: the game whose own player's current kit has the skill (its place's current kit's object, as
+  Artifact Sight reads it), while that player is alive. A spectator's or a replay's game (no
+  local player) and a dead player's play nothing extra. Everyone else sees and hears the stock
+  birth as before.
+
+## Gifts of Nature (514)
+
+- The owner (2026-12-17): "there can also be another perk which makes artifacts in anomaly flash
+  every 12s similar to effect art being born, but slightly less pronouned. Still should help find
+  them."
+- The name (my pick): Gifts of Nature, the game's own words for artefacts (the Fringe's artefact
+  quest `st_edge_find_artifacts_name`: "Artifacts - a gift given to us by a much wiser than
+  ourselves"), beside Sense of Nature; its texts in every language the game ships. Row II,
+  column 1, under Sense of Nature (5 points, as row II), one rank; modifier 40 bit 17 (131072).
+  Icon: 0.69d0's `skills/anomaly/6.png` (an artefact inside glowing rings; no skill of the tree
+  had it).
+- What it does: every 12 s of the match's clock (the period of the core's newest simulation time,
+  `maximum_time` / 12000: a rollback plays again up to it, never back past it, so a period flashes
+  once; a new match or a late join starts its clock again), every artefact waiting in an
+  anomaly's container (state 2) flashes on its player's own game: `fx/artifacts/
+  gifts_of_nature_<kind>` at its container's transform (get_transform, the birth's own).
+  All of them at once: the anomalies pulse.
+- "Slightly less pronounced" (my pick, 0.7): the kind's stock birth with each emitter's rate
+  times 0.7 (an emitter that only bursts, the haze and the smoke, whose burst count the edit list
+  cannot reach (its key is `Burst[0]`): its particles' size times 0.7), its light's intensity
+  times 0.7 and the light without shadows (up to six such lights every 12 s); no sound and no
+  growing model (the stock birth's). About 5 s of light and rays every 12 s.
+- At most four of a colour at once (the nearest four to the player's eye): every map has at most
+  four artefacts of a kind lying at once (its anomalies' `max_artefacts_count`, maps_tab.md), so
+  all of them today.
+- Who: as Sense of Nature.
+
+### How they are built (both, patch 111)
+
+- Content edit `artefact-sense-1.json` (made by `scripts/artefact-sense/make_edit.py` from the
+  stock files): the six particle copies and the sound's copies (its four samples, two collections,
+  the composite, the spl preset). No pack.
+- Exe patch 111, `artefact_sense.rs` (logic) and `vostok/artefact_sense.rs`:
+  - `sense.spring_birth`, `sense.lifebone_birth`, `sense.onyx_birth`, `sense.rattle_birth`
+    (0x25EE52, 0x25F3A2, 0x25F8E2, 0x25FE22): each copy of update_client_state right after the
+    stock birth's sound, before it writes the state it showed; EBX the client, ESP+60h the
+    container's transform the stock birth used. A birth for a player with Sense of Nature: the
+    large copy at that transform and the far sound at its translation.
+  - `game_world.after_move` (order 13): at the first frame whose player has either skill, both
+    queries (18 particles: two birth copies and four pulse copies of each colour; the composite
+    sound), kept for the process; the pulse.
+  - `game_world.deactivate` (order 11): every copy played in the match's scene removed.
+  - The copies are played by this game's scene renderer as the stock birth is (play_particle_system
+    with no body), each a particle resource of its own: one played again is removed first.
+- Kept between hooks: the resources, which copies were played in the shown scene, each colour's
+  next birth copy, the last period flashed; all presentation, forgotten when the scene is left.
+- Nothing a match computes changes, and nothing a world holds: the hooks read an artefact's state
+  and kind, its container's transform, the player's kit modifier 40 and alive byte and the core's
+  newest time, and write only render commands (particle instances) and a sound proxy. Every game
+  computes the same match with or without the skills: no `next` row of `simulation_changes.tsv`,
+  no change to the world format or `srp-validate`. A replay plays nothing of them (no local
+  player).
+- Bots: nothing to know. The skills show the player's own game something; the server's bots see
+  through no game and are given no artefact skill (`bot_skills.rs`).
 
 ## Keeper of the Artifacts (521)
 
@@ -955,6 +1085,8 @@ chooses each.
 - Every rule reads simulated state only (kits' modifiers from the static info, artefact
   states, positions, life, teams); the press is an input. No timers or caches of our own.
 - Changes what a match computes: the single `next` row of `simulation_changes.tsv`.
+- Sense of Nature and Gifts of Nature are not rules of the match: what their player's own game
+  shows, nothing simulated ("How they are built" above).
 
 ## Texts
 
@@ -986,6 +1118,11 @@ chooses each.
 - Courier in row III (2026-12-14): the edit list's place and threshold only (its effect, cost,
   bit and id as before); every saved build checked valid on the new tree (above); not built,
   not played, not released.
+- Sense of Nature (503) and Gifts of Nature (514) (2026-12-17): implemented; the patch's unit
+  tests (`artefact_sense`, `artefact_skills`) and the edit lists checked (content_edit.py on the
+  stock files; the tree's five lists applied in order to the stock skills tree: every skill as live,
+  the two new ones added); built into a local test (`private/local-clients-artefact-sense`); not
+  run in a game, not played, not released.
 
 
 ### Shared Spring movement at 25400 ms
