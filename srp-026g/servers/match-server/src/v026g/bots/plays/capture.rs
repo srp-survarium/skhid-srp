@@ -10,7 +10,9 @@
 //!   each unit it plans gets the slots it plans (one inside; two: inside, or one inside and a cover; the cover alone of a
 //!   human of ours inside, design 5.6), and ours below full with no enemy known near both (the restore). The plan is the
 //!   bots': a human (the bench's stand-in) goes for any unit not ours. A bot already on a unit keeps it offered (the slot rule's inertia), so a
-//!   plan's change does not pull it off half-way.
+//!   plan's change does not pull it off half-way. Nor does another unit: a bot walking to its Capture's stand or watch
+//!   spot is offered no other unit's Capture until it arrives, as a player committed to a unit walks on to it (the hops
+//!   between units on the way were 155 a match a side).
 //! - **Stands:** the map's, best first (`unit_spots.rs`: no zone, a band, then zones that switch; by cover, then away from
 //!   the station); one under zones that switch only while `Hazards::stand_allowed` holds there (`Ground::stood_on`).
 //! - **The zone errand** (design 5.2): with no such stand usable, a stand under zones on all match (`Ground::Priced`,
@@ -113,6 +115,8 @@ pub(super) const OFF_STAND_M: f32 = 0.4;
 /// at their longest (`v026g::DEFAULT_PVB_WORLD_MS`; `SRP_PVB_WORLD_MS` sets them at most that), so one world missed or late
 /// is no failure. "Inside" comes with a trusted world (`motor/forecast.rs` holds its press for two periods so).
 const NOT_INSIDE_MS: u32 = 2 * crate::v026g::DEFAULT_PVB_WORLD_MS;
+/// A cover is at its watch spot within this, m.
+const WATCH_M: f32 = 1.0;
 /// [zone errand] A priced stand's stay is weighed this far ahead, s: a step of the play and more.
 const STAY_CHECK_S: f32 = 1.0;
 
@@ -250,8 +254,13 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let mine = cx.me.team;
     // The plan is the bots': a human (the bench's stand-in) goes for a unit of his own choice.
     let planned = cx.me.bot;
+    // The unit of the Capture the bot still walks to: it keeps it, no other unit's is offered until it arrives.
+    let kept = cx.bot.capture_arriving;
     for (index, (unit, spot)) in shown.units.iter().zip(spots.units()).enumerate() {
         let target = TargetRef::Unit(index as u8);
+        if kept.is_some_and(|kept| kept != target) {
+            continue;
+        }
         let offered = |slot: u32| match unit.owner {
             Some(owner) if owner == mine => ours_below_full(unit, mine) && !enemies_near(cx, spot.station),
             _ if planned => {
@@ -403,7 +412,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                 return Step::Done("no mate inside to cover");
             }
             *state = State::Covering { watch, since };
-            if cx.me.feet.distance_xz(watch.at) >= 1.0 {
+            if cx.me.feet.distance_xz(watch.at) >= WATCH_M {
                 return Step::Continue(Intent::to(watch.at, cx.pace_toward(watch.at)).within(0.8).looking(Look::At(spot.station)));
             }
             Step::Continue(Intent::stay().crouched().looking(Look::At(spot.station)))
@@ -456,6 +465,16 @@ pub(super) fn stand_of(state: &State) -> Option<Vec3> {
     match state {
         State::Going { stand } | State::Holding { stand, .. } => Some(stand.at),
         State::Covering { .. } | State::Unplaced => None,
+    }
+}
+
+/// Whether a running Capture still walks to its place: to its stand, or a cover to its watch spot farther than [`WATCH_M`]
+/// (`feet` the bot's).
+pub(super) fn arriving(state: &State, feet: Vec3) -> bool {
+    match state {
+        State::Going { .. } => true,
+        State::Covering { watch, .. } => feet.distance_xz(watch.at) >= WATCH_M,
+        State::Holding { .. } | State::Unplaced => false,
     }
 }
 
@@ -632,6 +651,25 @@ mod tests {
         assert!(capture_targets(&s).is_empty());
         s.view.places[0].bot = false;
         assert_eq!(capture_targets(&s).len(), 6, "{:?}", capture_targets(&s));
+    }
+
+    /// A bot walking to its Capture's place keeps its unit: with every slot planned, one on its way to A's stand
+    /// is offered A's slots alone; arrived, every unit's again. The way to the stand, or to a watch spot farther than
+    /// [`WATCH_M`], is the arriving.
+    #[test]
+    fn a_bot_walking_to_its_capture_keeps_its_unit() {
+        let every = |s: &Scenario| (0..3).all(|u| capture_targets(s).contains(&TargetRef::Unit(u)));
+        let mut s = every_planned(NEUTRAL);
+        assert!(every(&s), "{:?}", capture_targets(&s));
+        s.current = Some((PlayKind::Capture, TargetRef::Unit(0), 0));
+        assert!(every(&s), "arrived: {:?}", capture_targets(&s));
+        s.capture_arriving = Some(TargetRef::Unit(0));
+        assert!(capture_targets(&s).iter().all(|&t| t == TargetRef::Unit(0)), "{:?}", capture_targets(&s));
+        let floor = Floor { node: 0, at: Vec3::new(10.0, 0.0, 0.0), ground: Ground::Clear };
+        assert!(arriving(&State::Going { stand: floor }, Vec3::ZERO));
+        assert!(arriving(&State::Covering { watch: floor, since: 0 }, Vec3::ZERO));
+        assert!(!arriving(&State::Covering { watch: floor, since: 0 }, Vec3::new(9.5, 0.0, 0.0)));
+        assert!(!arriving(&State::Holding { stand: floor, since: 0 }, Vec3::ZERO));
     }
 
     /// Our unit drained to half is restored, unless an enemy is known near it.

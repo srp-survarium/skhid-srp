@@ -160,6 +160,7 @@ impl CommanderPass<'_> {
                     crossing: walks_crossing(bot),
                     held_choke: bot.playing.held_choke,
                     in_take: None,
+                    capture_arriving: None,
                     shut_landings: &shut_landings,
                 },
                 memory: &bot.memory,

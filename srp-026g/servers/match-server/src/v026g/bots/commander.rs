@@ -215,7 +215,7 @@ impl Bots {
 /// route as they stand. The play pass asks its candidates with it, and [fix-team 1] the job staffing a mate's spot.
 fn bot_facts<'a>(
     bot: &'a Bot,
-    _me: &view::PlaceView,
+    me: &view::PlaceView,
     _tactics: &Tactics,
     tuning: &'a Tuning,
     weapons: &'a [Option<reflex::WeaponKind>],
@@ -226,6 +226,12 @@ fn bot_facts<'a>(
         .playing.running
         .as_ref()
         .is_some_and(plays::Running::in_take)
+        .then(|| bot.playing.assignment.as_ref().map(|a| a.target))
+        .flatten();
+    let capture_arriving = bot
+        .playing.running
+        .as_ref()
+        .is_some_and(|running| running.capture_arriving(me.feet))
         .then(|| bot.playing.assignment.as_ref().map(|a| a.target))
         .flatten();
     BotFacts {
@@ -252,6 +258,7 @@ fn bot_facts<'a>(
         crossing: walks_crossing(bot),
         held_choke: bot.playing.held_choke,
         in_take,
+        capture_arriving,
         shut_landings,
     }
 }
