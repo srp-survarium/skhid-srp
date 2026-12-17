@@ -7,6 +7,7 @@ srp-game-data. Optionally decode the audio and keep the inputs for contacts.py.
 import argparse
 import csv
 from collections import Counter
+import json
 from pathlib import Path
 import struct
 import subprocess
@@ -17,6 +18,22 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / folder) for folder in ('research-mode', 'battery-hit')]
 import bcw
 import clips
+
+
+def f32(value):
+    """`value` as a binary config stores it: each float rounded to 32 bits."""
+    if isinstance(value, float):
+        return struct.unpack('<f', struct.pack('<f', value))[0]
+    if isinstance(value, list):
+        return [f32(v) for v in value]
+    if isinstance(value, dict):
+        return {k: f32(v) for k, v in value.items()}
+    return value
+
+
+# The paired forms' rig (data/srp_pair), as the edit list writes it.
+PAIR = f32(next(row['value'] for row in json.loads((HERE.parent / 'content-edit/weapons-stk2-config-1.json').read_text())['add_value']
+                if row.get('key') == 'srp_pair'))
 
 
 def walk(obj):
@@ -80,7 +97,7 @@ def check_forms(get):
         if i != 2296:
             params['drop_weight'] = 0
         if slot & 1:
-            data['srp_paired_mag'] = 1
+            data['srp_pair'] = PAIR
             for key, value in [('reload_time', 2.0), ('reload_empty_time', 3.2)]:
                 assert abs(other['parameters'][key] - value) < 1e-5
                 params[key] = other['parameters'][key]

@@ -118,6 +118,14 @@ impl<'t> ConfigTable<'t> {
     pub fn required(&self, name: &CStr) -> Result<ConfigValue<'t>, ConfigError> {
         self.get(name)?.ok_or(ConfigError::Missing)
     }
+    /// The record of the child `name`, for a write into an unpublished config.
+    fn child(&self, name: &CStr) -> Option<raw::EngineCfg> {
+        // SAFETY: as get's.
+        unsafe {
+            if raw::engine_cfg_has(Some(self.node), name.as_ptr().cast()) == 0 { return None; }
+            raw::engine_cfg_child(Some(self.node), name.as_ptr().cast())
+        }
+    }
     pub fn entries(self) -> ConfigEntries<'t> { self.entries }
 }
 
@@ -205,5 +213,60 @@ pub(super) unsafe fn apply_muzzle_shot(node: raw::EngineCfg) {
             // SAFETY: validation is complete; each destination is in this private copy.
             unsafe { shot.apply() };
         }
+    }
+}
+
+/// A paired form wearing its base gun's own paint (`data/srp_paints`, each
+/// `{paint, gun, model}`): the paint's modification set the form's
+/// `data/srp_gun` to the paint's record and `object/model` to the paint's body;
+/// the form's own record and body of that paint (the pair in the paint) go in
+/// their place. The model's text is the form's own config's.
+struct PaintForm<'a> {
+    model: raw::EngineCfg,
+    body: &'a CStr,
+    bytes: u16,
+    gun: raw::EngineCfg,
+    record: u32,
+}
+
+impl PaintForm<'_> {
+    /// The caller has exclusive access to the config that owns every record.
+    unsafe fn apply(self) {
+        // SAFETY: the checked model is a text node and the body's string is
+        // inside this same config, alive as long as the node.
+        unsafe { self.model.set_text(self.body.as_ptr().cast_mut().cast()) };
+        // SAFETY: this text node's length includes the terminating zero.
+        unsafe { self.model.count().write(self.bytes) };
+        // SAFETY: the checked integer node's value.
+        unsafe { self.gun.data().write(self.record) };
+    }
+}
+
+fn paint_form(root: ConfigTable<'_>) -> Option<PaintForm<'_>> {
+    let data = root.required(c"data").ok()?.table().ok()?;
+    let ConfigValue::Array(paints) = data.get(c"srp_paints").ok()?? else { return None };
+    let worn = data.get(c"srp_gun").ok()??.integer().ok()?;
+    let paint = paints.iter().find_map(|entry| {
+        let entry = entry.ok()?.table().ok()?;
+        (entry.get(c"paint").ok()??.integer().ok()? == worn).then_some(entry)
+    })?;
+    let body = paint.required(c"model").ok()?.text().ok()?;
+    let record = paint.required(c"gun").ok()?.integer().ok()?;
+    let gun = data.child(c"srp_gun")?;
+    let object = root.required(c"object").ok()?.table().ok()?;
+    object.required(c"model").ok()?.text().ok()?;
+    let model = object.child(c"model")?;
+    let bytes = u16::try_from(body.to_bytes_with_nul().len()).ok()?;
+    Some(PaintForm { model, body, bytes, gun, record })
+}
+
+/// # Safety
+/// The item cook exclusively owns this relocated, unpublished config.
+pub(super) unsafe fn apply_paint_form(node: raw::EngineCfg) {
+    // SAFETY: the caller holds the complete, relocated allocation.
+    let Ok(ConfigValue::Table(root)) = (unsafe { ConfigValue::read(node) }) else { return };
+    if let Some(form) = paint_form(root) {
+        // SAFETY: validation is complete; every record is in this private copy.
+        unsafe { form.apply() };
     }
 }

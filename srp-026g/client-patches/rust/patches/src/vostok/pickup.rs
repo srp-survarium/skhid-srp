@@ -1766,10 +1766,8 @@ pub(in crate::vostok) unsafe fn place_lying(thread: Option<&Thread>, inventory: 
             *bone = inverse;
         }
         let bones = &mut bones[..count];
-        if thread.is_some_and(|t|
-            crate::second_sights::paired(t, super::second_sight::WeaponId(weapon.address())))
-        {
-            crate::second_sights::pose_pair(bones, reload, crate::second_sights::PairPose::Dropped);
+        if let Some(rig) = thread.and_then(|t| crate::second_sights::rig(t, super::second_sight::WeaponId(weapon.address()))) {
+            crate::second_sights::pose_pair(bones, &rig, reload, crate::second_sights::PairPose::Dropped);
         }
         let mut now = ours.0;
         Scene::as_world(model);

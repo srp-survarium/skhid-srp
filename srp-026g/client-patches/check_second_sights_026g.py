@@ -143,10 +143,29 @@ class Run(hide.Run):
             self.children[(at, name.encode())] = child
         return at
 
+    def value(self, v, at=None):
+        """A node of `v`: an int, a float, a dict (a table, its children by name) or a list (an
+        array, its children in a row), at `at` or in a block of its own."""
+        at = self.block(0x18) if at is None else at
+        kind, data, count = 1, v, 0
+        if isinstance(v, float):
+            kind, data = 2, struct.unpack("<I", struct.pack("<f", v))[0]
+        elif isinstance(v, (dict, list)):
+            kind, data, count = (3 if isinstance(v, dict) else 4), self.block(0x18 * max(1, len(v))), len(v)
+        self.word(at, data)
+        self.emu.mem_write(at + 0x14, struct.pack("<HH", kind, count))
+        if isinstance(v, dict):
+            for name, child in v.items():
+                self.children[(at, name.encode())] = self.value(child)
+        elif isinstance(v, list):
+            for i, child in enumerate(v):
+                self.value(child, data + 0x18 * i)
+        return at
+
     def config(self, data):
         entries = {"object": self.table({})}
         if data is not None:
-            entries["data"] = self.table({k: self.node(1, v) for k, v in data.items()})
+            entries["data"] = self.value(data)
         return self.table(entries)
 
     def config_stub(self, emu, address, *_):
@@ -234,6 +253,11 @@ class Run(hide.Run):
         return stopped, out[UC_X86_REG_EDX] & 0xFF, esp, out
 
 
+# The AK-74's paired forms' data/srp_pair (weapons-stk2-config-1.json).
+AK74_PAIR = {"bones": 10, "magazine": 3, "shift": [0.044, 0.0, 0.014],
+             "rounds": [{"bone": 8, "offset": [0.0, -0.0065478, 0.0405149]}, {"bone": 0, "offset": [0.0, 0.0, 0.1442202]}]}
+
+
 class PairedReload(reload.Machine):
     """Run the actual config constructor, reload picks and commit on one game image."""
 
@@ -244,7 +268,7 @@ class PairedReload(reload.Machine):
         # The reload check uses the upper half of the same stack.
         assert reload.STACK == hide.STACK
         self.emu.mem_map(reload.STACK + 0x10000, 0x10000, UC_PROT_ALL)
-        self.game.made(reload.WEAPON, {"srp_gun": model, "srp_paired_mag": 1})
+        self.game.made(reload.WEAPON, {"srp_gun": model, "srp_pair": AK74_PAIR})
         self.game.slots(reload.WEAPON, None)
         self.emu.hook_add(UC_HOOK_CODE, self.skin, begin=0x22490, end=0x22490)
 

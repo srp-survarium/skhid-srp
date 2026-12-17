@@ -4540,7 +4540,7 @@ st_srp_optics	Оптика
 st_srp_options_hud	Інтерфейс бою:
 st_srp_paired_hint	Перша перезарядка швидка. Заміна пари магазинів триває довше.
 st_srp_paired_mag	Спарений магазин
-st_srp_paired_mag_desc	AK-74 · Перша перезарядка швидка. Заміна пари магазинів триває довше.
+st_srp_paired_mag_desc	AK-74, A-545 · Перша перезарядка швидка. Заміна пари магазинів триває довше.
 st_srp_paired_new_empty	Нова пара · пусто
 st_srp_paired_new_tactical	Нова пара · такт.
 st_srp_paired_swap_empty	Зміна · порожньо

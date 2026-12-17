@@ -35,7 +35,7 @@ fn main() {
         assert!(tune.growth.left.is_none() && tune.growth.right.is_none());
         assert_eq!((w.left_recoil, w.right_recoil), (donor.left_recoil, donor.right_recoil));
     }
-    assert_eq!(dictionary.body_fits.len(), 33);
+    assert_eq!(dictionary.body_fits.len(), 34);
     for fit in &dictionary.body_fits {
         let start = fit.bare;
         let end = fit.equipped;

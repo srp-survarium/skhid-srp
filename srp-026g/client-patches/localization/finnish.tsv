@@ -4540,7 +4540,7 @@ st_srp_optics	Optiikka
 st_srp_options_hud	HUD:
 st_srp_paired_hint	Ensimmäinen lataus on nopea. Molempien lippaiden vaihto kestää kauemmin.
 st_srp_paired_mag	Kaksoislipas
-st_srp_paired_mag_desc	AK-74 · Ensimmäinen lataus on nopea. Molempien lippaiden vaihto kestää kauemmin.
+st_srp_paired_mag_desc	AK-74, A-545 · Ensimmäinen lataus on nopea. Molempien lippaiden vaihto kestää kauemmin.
 st_srp_paired_new_empty	Uusi pari · tyhjä
 st_srp_paired_new_tactical	Uusi pari · takt.
 st_srp_paired_swap_empty	Vaihto · tyhjä

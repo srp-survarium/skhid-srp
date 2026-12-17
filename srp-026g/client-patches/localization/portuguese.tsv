@@ -4540,7 +4540,7 @@ st_srp_optics	Óptica
 st_srp_options_hud	HUD:
 st_srp_paired_hint	A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
 st_srp_paired_mag	Carregador duplo
-st_srp_paired_mag_desc	AK-74 · A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
+st_srp_paired_mag_desc	AK-74, A-545 · A primeira recarga é rápida. Trocar os dois carregadores leva mais tempo.
 st_srp_paired_new_empty	Novo par · vazio
 st_srp_paired_new_tactical	Novo par · tática
 st_srp_paired_swap_empty	Troca · vazio

@@ -4540,7 +4540,7 @@ st_srp_optics	Optik
 st_srp_options_hud	HUD:
 st_srp_paired_hint	Das erste Nachladen geht schnell. Der Austausch beider Magazine dauert länger.
 st_srp_paired_mag	Doppelmagazin
-st_srp_paired_mag_desc	AK-74 · Das erste Nachladen geht schnell. Der Austausch beider Magazine dauert länger.
+st_srp_paired_mag_desc	AK-74, A-545 · Das erste Nachladen geht schnell. Der Austausch beider Magazine dauert länger.
 st_srp_paired_new_empty	Neues Paar · leer
 st_srp_paired_new_tactical	Neues Paar · takt.
 st_srp_paired_swap_empty	Wechsel · leer

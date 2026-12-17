@@ -4540,7 +4540,7 @@ st_srp_optics	Optyka
 st_srp_options_hud	HUD:
 st_srp_paired_hint	Pierwsze przeładowanie jest szybkie. Wymiana obu magazynków trwa dłużej.
 st_srp_paired_mag	Podwójny magazynek
-st_srp_paired_mag_desc	AK-74 · Pierwsze przeładowanie jest szybkie. Wymiana obu magazynków trwa dłużej.
+st_srp_paired_mag_desc	AK-74, A-545 · Pierwsze przeładowanie jest szybkie. Wymiana obu magazynków trwa dłużej.
 st_srp_paired_new_empty	Nowa para · pusty
 st_srp_paired_new_tactical	Nowa para · takt.
 st_srp_paired_swap_empty	Zmiana · pusty

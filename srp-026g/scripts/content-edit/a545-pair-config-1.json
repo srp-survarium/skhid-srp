@@ -1,0 +1,39 @@
+{
+ "_about": "The A-545's paired-magazine form's config (docs/notes/paired-magazine.md; its dictionary row is a545-pair-item-1.json's): the A-545's as every list above leaves it, so it shoots and sounds as the A-545 does, at the end of the manifest and outside the weapon tables' folder (srp refuses a form whose numbers other than its reload are not its base's: a later list that changes the A-545 goes before this one); its model the pair's whole body and data/srp_gun its record of the modules table (pack weapon-modules, scripts/weapon-modules/pair.py); its reload the four takes of scripts/weapons-stk2/paired.py make_a545 (the quick take's bank, then the slow take's), the AK-74's shares of the A-545's own 2.6 and 3.6 s: 65 and 102 frames quick, 91 and 127 slow; data/srp_pair the pair's rig for patch 206 (its 12 bones, the pair on magazin, the spare 44 mm aside, the rounds on left_hand_cont and right_hand_cont, the fresh pair on magazin1); data/srp_paints the A-545's own paint drawn with the pair (camo_own_a545_newyear2018, 3266: its body and record on the form); never dropped; the paired magazine (2682) goes on the A-545 and on the form (srp_module_sets a545); its weapon view (srp_weapon_views) the A-545's.",
+ "copy": [
+  {
+   "files": "gameplay/items/weapons/wpn_a545.options",
+   "from": "gameplay/items/weapons/wpn_a545.options",
+   "to": "gameplay/items/weapons/forms/wpn_a545_pair.options"
+  }
+ ],
+ "set_string": [
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "object/model", "from": "weapons/remodel_069/a545/a545", "to": "weapons/remodel_069/a545_pair/a545_pair"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "ui_desc/props_list[30]/prop_value", "from": "2.6", "to": "2.17"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "ui_desc/props_list[31]/prop_value", "from": "1.38461538", "to": "1.56923077"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/animations[0]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/item_0", "to": "resources/animations/single/weapons/a545_pair/item_0"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/animations[1]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/item_1", "to": "resources/animations/single/weapons/a545_pair/item_1"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[0]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_0", "to": "resources/animations/single/weapons/a545_pair/hands_0"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[1]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_1", "to": "resources/animations/single/weapons/a545_pair/hands_1"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[2]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_2", "to": "resources/animations/single/weapons/a545_pair/hands_2"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[3]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_3", "to": "resources/animations/single/weapons/a545_pair/hands_3"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[4]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_4", "to": "resources/animations/single/weapons/a545_pair/hands_0"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[5]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_5", "to": "resources/animations/single/weapons/a545_pair/hands_1"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[6]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_6", "to": "resources/animations/single/weapons/a545_pair/hands_2"},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "states/reload/user_animations[7]", "from": "resources/animations/single/weapons/srp_reload/wpn_a545/hands_7", "to": "resources/animations/single/weapons/a545_pair/hands_3"}
+ ],
+ "set": [
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "data/srp_gun", "from": 220, "to": 2313},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "parameters/drop_weight", "from": 20, "to": 0},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "parameters/reload_time", "from": 2.6, "to": 2.16666667},
+  {"file": "gameplay/items/weapons/forms/wpn_a545_pair.options", "path": "parameters/reload_empty_time", "from": 3.6, "to": 3.4}
+ ],
+ "add_value": [
+  {"files": ["gameplay/items/weapons/forms/wpn_a545_pair.options"], "table": "data", "key": "srp_pair", "value": {"bones": 12, "magazine": 4, "shift": [0.044, 0.0, 0.0], "rounds": [{"bone": 7, "offset": [0.0, 0.0, 0.0]}, {"bone": 9, "offset": [0.0, 0.0, 0.0]}], "incoming": 5}},
+  {"files": ["gameplay/items/weapons/forms/wpn_a545_pair.options"], "table": "data", "key": "srp_paints", "value": [{"paint": 3266, "gun": 2314, "model": "weapons/remodel_069/a545_newyear2018_pair/a545_newyear2018_pair"}]},
+  {"files": ["gameplay/db_static_dictionaries"], "table": "srp_weapon_views", "key": "wpn_a545_pair", "value": {"gun": 2313, "aim_offset_026g": 0.15, "fov": [1.0, 0.5]}},
+  {"files": ["gameplay/db_static_dictionaries"], "table": "srp_module_sets", "key": "a545", "value": {"base": 220, "paired": 2313, "magazine": 2682}},
+  {"files": ["gameplay/db_static_dictionaries"], "table": "items_compatibility", "key": "compatibility_268200220", "value": {"first_item": 220, "second_item": 2682}},
+  {"files": ["gameplay/db_static_dictionaries"], "table": "items_compatibility", "key": "compatibility_268202313", "value": {"first_item": 2313, "second_item": 2682}}
+ ]
+}

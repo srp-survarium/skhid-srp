@@ -228,9 +228,7 @@ impl<'t> AnimationEvent<'t> {
 /// # Safety
 /// The weapon belongs to this live reload on the game's thread.
 unsafe fn pair_holder(thread: &Thread, weapon: raw::Weapon) -> Option<second_sight::Holder> {
-    if !crate::second_sights::paired(thread, WeaponId(weapon.address())) {
-        return None;
-    }
+    crate::second_sights::rig(thread, WeaponId(weapon.address()))?;
     // SAFETY: the live reload's weapon and its user, as promised above.
     Some(unsafe { second_sight::holder(thread, weapon)? }.0)
 }
@@ -374,7 +372,7 @@ fn saved_clip(index: u8, handles: u32, state: u32) -> Option<ReloadClip> {
 
 /// For paired configs only, the two normally identical posture banks
 /// hold the quick and slow takes. The saved handle owns both choices.
-fn saved_pair(index: u8, handles: u32, state: u32) -> Option<PairReload> {
+pub(in crate::vostok) fn saved_pair(index: u8, handles: u32, state: u32) -> Option<PairReload> {
     saved_clip(index, handles, state)?;
     let offset = (u32::from(index) * 4).wrapping_add(handles).wrapping_sub(state.wrapping_add(PICKS_OFFSET));
     Some(if offset < 2 * PICK_BYTES { PairReload::Swap } else { PairReload::Replace })

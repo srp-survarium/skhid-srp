@@ -2785,6 +2785,7 @@ survarium::hit_manager	collision	0x98	ptr<vostok::physics::bullet_physics_world>
 survarium::player	game_object	0x110	obj<survarium::hit_instigator>	its game object, a hit's instigator (the grenade's arm 0x30A1F1); its +4 is the place (player.place)
 survarium::item	fsm_state	0x330	ptr<survarium::weapon_state>	a weapon's current state (weapon_core::initialize 0x2E2A88 sets it; only for an item whose vtable is a weapon's)
 survarium::weapon_state	throw_grenade	0x0	obj<survarium::throw_grenade_state>	itself as the throw-grenade state: only after its vtable is THROW_GRENADE_STATE_VTABLE
+survarium::weapon_state	reload	0x0	obj<survarium::animation_end_aware_state>	itself as an animation-end-aware reload (state types 303, 311, 314: every constructor 0x30E2FA, 0x30F6AC, 0x30FF8C sets +130h): only while its id (+124h) is 4 and the weapon's reload is one of those (a paired form's is 314, its config's), not the round-by-round 306
 survarium::image	throw_grenade_state_vtable	0xA1C1B0	u32	weapon_core_throw_grenade_state's vtable (RTTI; initialize 0x33A450, finalize 0x33A490, is_ready 0x33A650)
 survarium::throw_grenade_state	grenade	0x17C	ptr<survarium::item>	the item it throws (its serialize writes its slot +254h at 0x33A51B; 0 when its load found the slot empty)
 survarium::throw_grenade_state	index	0x180	u8	the grenade's index in its set (pull_pin's result, 0x3103DD; FFh none: is_ready 0x33A673 waits)

@@ -4540,7 +4540,7 @@ st_srp_optics	Optika
 st_srp_options_hud	HUD:
 st_srp_paired_hint	První přebití je rychlé. Výměna obou zásobníků trvá déle.
 st_srp_paired_mag	Dvojitý zásobník
-st_srp_paired_mag_desc	AK-74 · První přebití je rychlé. Výměna obou zásobníků trvá déle.
+st_srp_paired_mag_desc	AK-74, A-545 · První přebití je rychlé. Výměna obou zásobníků trvá déle.
 st_srp_paired_new_empty	Nový pár · prázdný
 st_srp_paired_new_tactical	Nový pár · takt.
 st_srp_paired_swap_empty	Výměna · prázdný

@@ -456,18 +456,20 @@ impl Dictionary {
         if let Some(sets) = root.get("srp_module_sets") {
             for row in sets.children() {
                 let base = int(row, "base")?;
-                let both = int(row, "both")?;
                 // Each named configuration differs from its neighbour by
                 // one owned module. Enumerate the axes in the data's order.
                 let legs = || -> Result<_, ConfigError> {
                     Ok(BodyPart { slot: BodySlot::Bipod, item: int(row, "bipod")? })
                 };
-                let (ids, parts) = if row.get("magazine").is_some() {
-                    let mut ids = vec![base, int(row, "paired")?, int(row, "long")?, both];
-                    let mut parts = vec![
-                        BodyPart { slot: BodySlot::Magazine, item: int(row, "magazine")? },
-                        BodyPart { slot: BodySlot::Barrel, item: int(row, "barrel")? },
-                    ];
+                let magazine = || -> Result<_, ConfigError> {
+                    Ok(BodyPart { slot: BodySlot::Magazine, item: int(row, "magazine")? })
+                };
+                let (ids, parts) = if row.get("magazine").is_some() && row.get("barrel").is_none() {
+                    // The paired magazine alone (the A-545).
+                    (vec![base, int(row, "paired")?], vec![magazine()?])
+                } else if row.get("magazine").is_some() {
+                    let mut ids = vec![base, int(row, "paired")?, int(row, "long")?, int(row, "both")?];
+                    let mut parts = vec![magazine()?, BodyPart { slot: BodySlot::Barrel, item: int(row, "barrel")? }];
                     if row.get("bipod").is_some() {
                         for key in ["legs", "paired_legs", "long_legs", "all"] {
                             ids.push(int(row, key)?);
@@ -489,7 +491,7 @@ impl Dictionary {
                     }
                     (ids, parts)
                 } else {
-                    (vec![base, both], vec![legs()?])
+                    (vec![base, int(row, "both")?], vec![legs()?])
                 };
                 for (axis, &part) in parts.iter().enumerate() {
                     if parts[..axis].iter().any(|other| other.item == part.item) {

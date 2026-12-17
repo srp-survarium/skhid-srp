@@ -79,6 +79,9 @@ its own model names, icon and modification.
 
 ## The paired magazine
 
+The A-545 takes the same part: [paired-magazine.md](paired-magazine.md). Each paired form's
+config names its rig (`data/srp_pair`), which patch 206's draw reads.
+
 | Reload | First, swap | Next, replace | Without the part |
 | --- | ---: | ---: | ---: |
 | Tactical | 2.0 s | 2.8 s | 2.4 s |

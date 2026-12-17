@@ -109,6 +109,8 @@ package survarium.upgrade
       public static const STOCK:int = 10;
       private static const AK_PARTS:Array = [2682,2683,2685,2686];
       private static const RPD_BIPOD:int = 2684;
+      // The forms whose one part is the paired magazine (AK_PARTS[0]): the A-545's.
+      private static const PAIRED_FORMS:Array = [2313];
       public var pairSlot:UpgradeSlot;
       public var barrelSlot:UpgradeSlot;
       public var bipodSlot:UpgradeSlot;
@@ -124,6 +126,10 @@ package survarium.upgrade
          if(dictId == 2300)
          {
             return slot == BIPOD;
+         }
+         if(PAIRED_FORMS.indexOf(dictId) >= 0)
+         {
+            return slot == PAIR;
          }
          var fit:int = moduleFit(dictId);
          return fit >= 0 && (fit & (1 << (slot - PAIR))) != 0;

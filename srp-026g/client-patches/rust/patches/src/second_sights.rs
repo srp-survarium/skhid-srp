@@ -76,26 +76,30 @@ const LIVES: usize = 60;
 /// Every game's sights: the weapons that have two, and each player's states.
 pub struct Table {
     two: [Option<WeaponId>; WEAPONS],
-    paired: [Option<WeaponId>; WEAPONS],
+    paired: [Option<(WeaponId, PairRig)>; WEAPONS],
     lives: [Option<Life>; LIVES],
     /// A weapon with a second sight had no room (said once in the log).
     full: bool,
+    /// A paired form's rig did not parse (said once in the log).
+    malformed: bool,
 }
 
 impl Table {
-    pub const NEW: Table = Table { two: [None; WEAPONS], paired: [None; WEAPONS], lives: [None; LIVES], full: false };
+    pub const NEW: Table =
+        Table { two: [None; WEAPONS], paired: [None; WEAPONS], lives: [None; LIVES], full: false, malformed: false };
 
     fn sights(&self, weapon: WeaponId) -> Sights {
         if self.two.contains(&Some(weapon)) { Sights::Two } else { Sights::One }
     }
 
-    /// `weapon` is made with `sights` (a weapon made anew at an address is
-    /// nothing of the one before it). False when it has two and no room.
-    fn made(&mut self, weapon: WeaponId, sights: Sights, paired: bool) -> bool {
+    /// `weapon` is made with `sights` and, a paired form's, its pair's rig (a
+    /// weapon made anew at an address is nothing of the one before it). False
+    /// when it has two sights or a pair and no room.
+    fn made(&mut self, weapon: WeaponId, sights: Sights, pair: Option<PairRig>) -> bool {
         self.gone(weapon);
-        if paired {
+        if let Some(rig) = pair {
             let Some(slot) = self.paired.iter_mut().find(|at| at.is_none()) else { return false };
-            *slot = Some(weapon);
+            *slot = Some((weapon, rig));
         }
         if sights == Sights::One {
             return true;
@@ -110,9 +114,16 @@ impl Table {
     }
 
     fn gone(&mut self, weapon: WeaponId) {
-        for at in self.two.iter_mut().chain(self.paired.iter_mut()).filter(|at| **at == Some(weapon)) {
+        for at in self.two.iter_mut().filter(|at| **at == Some(weapon)) {
             *at = None;
         }
+        for at in self.paired.iter_mut().filter(|at| at.is_some_and(|(of, _)| of == weapon)) {
+            *at = None;
+        }
+    }
+
+    fn rig(&self, weapon: WeaponId) -> Option<PairRig> {
+        self.paired.iter().flatten().find(|(of, _)| *of == weapon).map(|(_, rig)| *rig)
     }
 
     /// `player`'s life: a new one (both slots on their main sights) when it
@@ -209,8 +220,9 @@ impl Table {
 
 static SIGHTS: Lock<Table> = Lock::new(Table::NEW);
 
-pub(crate) fn paired(thread: &Thread, weapon: WeaponId) -> bool {
-    SIGHTS.with(thread, |table| table.paired.contains(&Some(weapon)))
+/// The rig of `weapon`'s pair: None for a weapon that is no paired form.
+pub(crate) fn rig(thread: &Thread, weapon: WeaponId) -> Option<PairRig> {
+    SIGHTS.with(thread, |table| table.rig(weapon))
 }
 
 pub(crate) fn reload(thread: &Thread, holder: &Holder, committed: Option<Seated>) -> PairReload {
@@ -288,43 +300,112 @@ impl Seated {
     }
 }
 
+/// A paired form's rig (its config's `data/srp_pair`, read once when the weapon
+/// is made): where its pair, its rounds and a fresh pair are in its model.
+/// Every bone is one of the model's `bones`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PairRig {
+    bones: usize,
+    magazine: usize,
+    shift: [f32; 3],
+    rounds: [Rounds; 2],
+    incoming: Option<usize>,
+}
+
+/// A magazine's rounds: their bone (no other vertex is on it) and its bind's
+/// place from the magazine's, in the magazine's frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rounds {
+    pub bone: usize,
+    pub offset: [f32; 3],
+}
+
+impl PairRig {
+    /// `bones`: the model's bone count. `magazine`: the bone the pair in the
+    /// gun is on. `shift`: in that bone's frame, from where the first magazine
+    /// sits to where the second does (the AK-74's 44 mm aside and 14 mm
+    /// along). `rounds`: the first's and the second's. `incoming`: a bone with
+    /// the fresh pair a replacing take brings (the A-545's), drawn only then.
+    /// None when a bone is not the model's.
+    pub fn new(bones: usize, magazine: usize, shift: [f32; 3], rounds: [Rounds; 2], incoming: Option<usize>) -> Option<Self> {
+        let ours = |bone: usize| bone < bones;
+        let finite = |v: [f32; 3]| v.iter().all(|x| x.is_finite());
+        (ours(magazine) && rounds.iter().all(|r| ours(r.bone) && finite(r.offset)) && incoming.is_none_or(ours)
+            && finite(shift))
+            .then_some(PairRig { bones, magazine, shift, rounds, incoming })
+    }
+
+    /// The bones the rig's pose has.
+    pub fn bones(&self) -> usize {
+        self.bones
+    }
+}
+
+/// Which take of a paired reload a clip plays: its bank (the clip set it picked).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PairTake {
+    /// The quick take: the pair turned to its other magazine.
+    Swap,
+    /// The slow take: a fresh pair in place of this one.
+    Replace,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum PairPose {
     Dropped,
     Held { loaded: u8, reserve: u16 },
-    Animated { loaded: u8, reserve: u16 },
+    Animated { loaded: u8, reserve: u16, take: PairTake },
 }
 
-/// Bones 8 and 0 have no other vertices in this rig. Copy the animated
-/// magazine matrix into each detail's bind frame and move an empty
-/// detail inside the opaque shell. Only the render command sees this.
-pub(crate) fn pose_pair(bones: &mut [[f32; 16]], turn: PairReload, pose: PairPose) {
-    let [second, _, _, mag, _, _, _, _, first, _] = bones else { return };
+/// A sunk round sits this far down its magazine (m), inside the shell.
+const SUNK: f32 = 0.025;
+/// A hidden pair is drawn this small about its bone, inside the gun.
+const HIDDEN: f32 = 1e-4;
+
+/// `rig`'s pose for a draw: the second magazine turned in when it is in use
+/// (the clip moves it itself), each rounds' bone copied from the magazine's
+/// matrix into its bind frame, an empty magazine's rounds sunk into its
+/// shell, and the fresh pair hidden but while a replacing take brings it.
+/// Only the render command sees this.
+pub(crate) fn pose_pair(bones: &mut [[f32; 16]], rig: &PairRig, turn: PairReload, pose: PairPose) {
+    if bones.len() != rig.bones {
+        return;
+    }
     let spare_loaded = matches!(turn, PairReload::Swap | PairReload::Replace);
     let (active, spare) = match pose {
         PairPose::Dropped => (true, spare_loaded),
-        PairPose::Held { loaded, reserve } | PairPose::Animated { loaded, reserve } => {
+        PairPose::Held { loaded, reserve } | PairPose::Animated { loaded, reserve, .. } => {
             (loaded > 0, reserve > 0 && spare_loaded)
         }
     };
-    let (left, right) = if turn.second() {
+    let mut mag = bones[rig.magazine];
+    let (first, second) = if turn.second() {
         // The item clip supplies its own movement, including the stagger.
         if !matches!(pose, PairPose::Animated { .. }) {
             for i in 0..4 {
-                mag[12 + i] += 0.044 * mag[i] + 0.014 * mag[8 + i];
+                mag[12 + i] += rig.shift[0] * mag[i] + rig.shift[1] * mag[4 + i] + rig.shift[2] * mag[8 + i];
             }
         }
         (spare, active)
     } else {
         (active, spare)
     };
-    // bind[detail] * inverse(bind[magazin]) is a translation. The
-    // asset verifier checks these offsets against the donor skeleton.
-    for (out, visible, y, z) in [(first, left, -0.0065478, 0.0405149), (second, right, 0., 0.1442202)] {
-        *out = *mag;
-        let down = if visible { y } else { y - 0.025 };
+    bones[rig.magazine] = mag;
+    // bind[rounds] * inverse(bind[magazine]) is a translation, the offset.
+    for (rounds, visible) in rig.rounds.iter().zip([first, second]) {
+        let [x, y, z] = rounds.offset;
+        let down = if visible { y } else { y - SUNK };
+        let mut out = mag;
         for i in 0..4 {
-            out[12 + i] += down * mag[4 + i] + z * mag[8 + i];
+            out[12 + i] += x * mag[i] + down * mag[4 + i] + z * mag[8 + i];
+        }
+        bones[rounds.bone] = out;
+    }
+    if let Some(incoming) = rig.incoming
+        && !matches!(pose, PairPose::Animated { take: PairTake::Replace, .. })
+    {
+        for value in &mut bones[incoming][..12] {
+            *value *= HIDDEN;
         }
     }
 }
@@ -448,19 +529,27 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     step(ctx, game::deactivated(ctx).map(|holder| (holder, Event::Deactivate)))
 }
 
-/// weapon_core::weapon_core: whether the weapon has a second sight.
+/// weapon_core::weapon_core: whether the weapon has a second sight, and its
+/// pair's rig.
 pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((weapon, sights, paired)) = game::made(ctx) {
-        let said = SIGHTS.with(ctx.thread(), |table| {
-            let room = table.made(weapon, sights, paired);
-            let first = !room && !table.full;
+    if let Some((weapon, sights, pair)) = game::made(ctx) {
+        let malformed = matches!(pair, game::Pair::Malformed);
+        let rig = match pair {
+            game::Pair::Rig(rig) => Some(rig),
+            game::Pair::None | game::Pair::Malformed => None,
+        };
+        let (full, bad) = SIGHTS.with(ctx.thread(), |table| {
+            let room = table.made(weapon, sights, rig);
+            let said = (!room && !table.full, malformed && !table.malformed);
             table.full |= !room;
-            first
+            table.malformed |= malformed;
+            said
         });
-        if said {
-            crate::vostok::log::line(&[crate::vostok::log::Piece::Text(
-                "second_sights: no room for another configured weapon",
-            )]);
+        for (said, text) in [(full, "second_sights: no room for another configured weapon"),
+                             (bad, "second_sights: a weapon's data/srp_pair is no rig (it has no pair)")] {
+            if said {
+                crate::vostok::log::line(&[crate::vostok::log::Piece::Text(text)]);
+            }
         }
     }
     Flow::Continue
@@ -556,7 +645,7 @@ mod tests {
 
     fn table() -> Table {
         let mut table = Table::NEW;
-        assert!(table.made(SIGHTED, Sights::Two, false) && table.made(PLAIN, Sights::One, false));
+        assert!(table.made(SIGHTED, Sights::Two, None) && table.made(PLAIN, Sights::One, None));
         table
     }
 
@@ -645,8 +734,8 @@ mod tests {
         // destroyed: an address made anew is nothing of the weapon before it
         table.gone(SIGHTED);
         assert_eq!(table.sights(SIGHTED), Sights::One);
-        assert!(table.made(SIGHTED, Sights::Two, false));
-        assert!(table.made(SIGHTED, Sights::One, false));
+        assert!(table.made(SIGHTED, Sights::Two, None));
+        assert!(table.made(SIGHTED, Sights::One, None));
         assert_eq!(table.sights(SIGHTED), Sights::One);
     }
 
@@ -697,7 +786,7 @@ mod tests {
     fn two_magazines_advance_at_the_seat_and_survive_a_world() {
         let mut table = table();
         let held = holder(PLAIN, WeaponSlot::First, AK, 1);
-        assert!(table.made(PLAIN, Sights::One, true));
+        assert!(table.made(PLAIN, Sights::One, Some(ak74())));
         assert_eq!(table.reload(&held, None), PairReload::Swap);
         for _ in 0..2 {
             assert_eq!(table.reload(&held, Some(Seated::TacticalSwap)), PairReload::Replace);
@@ -719,11 +808,127 @@ mod tests {
     fn the_weapons_room_is_bounded() {
         let mut table = Table::NEW;
         for n in 0..WEAPONS as u32 {
-            assert!(table.made(WeaponId::numbered(n), Sights::Two, false));
+            assert!(table.made(WeaponId::numbered(n), Sights::Two, None));
         }
-        assert!(!table.made(WeaponId::numbered(9999), Sights::Two, false));
-        assert!(table.made(WeaponId::numbered(9999), Sights::One, false));
+        assert!(!table.made(WeaponId::numbered(9999), Sights::Two, None));
+        assert!(table.made(WeaponId::numbered(9999), Sights::One, None));
         table.gone(WeaponId::numbered(3));
-        assert!(table.made(WeaponId::numbered(9999), Sights::Two, false));
+        assert!(table.made(WeaponId::numbered(9999), Sights::Two, None));
+    }
+
+    /// The AK-74's rig as its forms' data/srp_pair gives it.
+    fn ak74() -> PairRig {
+        let rounds = [Rounds { bone: 8, offset: [0., -0.0065478, 0.0405149] }, Rounds { bone: 0, offset: [0., 0., 0.1442202] }];
+        PairRig::new(10, 3, [0.044, 0., 0.014], rounds, None).unwrap()
+    }
+
+    fn a545() -> PairRig {
+        let rounds = [Rounds { bone: 7, offset: [0.; 3] }, Rounds { bone: 9, offset: [0.; 3] }];
+        PairRig::new(12, 4, [0.044, 0., 0.], rounds, Some(5)).unwrap()
+    }
+
+    /// The AK-74's pose as patch 206 wrote it before the rig was data.
+    fn ak74_written(bones: &mut [[f32; 16]], turn: PairReload, pose: PairPose) {
+        let [second, _, _, mag, _, _, _, _, first, _] = bones else { return };
+        let spare_loaded = matches!(turn, PairReload::Swap | PairReload::Replace);
+        let (active, spare) = match pose {
+            PairPose::Dropped => (true, spare_loaded),
+            PairPose::Held { loaded, reserve } | PairPose::Animated { loaded, reserve, .. } => {
+                (loaded > 0, reserve > 0 && spare_loaded)
+            }
+        };
+        let (left, right) = if turn.second() {
+            if !matches!(pose, PairPose::Animated { .. }) {
+                for i in 0..4 {
+                    mag[12 + i] += 0.044 * mag[i] + 0.014 * mag[8 + i];
+                }
+            }
+            (spare, active)
+        } else {
+            (active, spare)
+        };
+        for (out, visible, y, z) in [(first, left, -0.0065478, 0.0405149), (second, right, 0., 0.1442202)] {
+            *out = *mag;
+            let down = if visible { y } else { y - 0.025 };
+            for i in 0..4 {
+                out[12 + i] += down * mag[4 + i] + z * mag[8 + i];
+            }
+        }
+    }
+
+    fn poses() -> Vec<PairPose> {
+        let mut out = vec![PairPose::Dropped];
+        for (loaded, reserve) in [(0, 0), (0, 30), (12, 0), (30, 12)] {
+            out.push(PairPose::Held { loaded, reserve });
+            for take in [PairTake::Swap, PairTake::Replace] {
+                out.push(PairPose::Animated { loaded, reserve, take });
+            }
+        }
+        out
+    }
+
+    fn some_bones<const N: usize>() -> [[f32; 16]; N] {
+        // turned, scaled and moved bones, each its own
+        core::array::from_fn(|n| {
+            let (s, c) = (0.3 * n as f32 + 0.1).sin_cos();
+            [c, 0., -s, 0., 0.1 * s, 1.0, 0.2, 0., s, -0.05, c, 0., 0.01 * n as f32, -0.2, 0.15 + 0.03 * n as f32, 1.]
+        })
+    }
+
+    #[test]
+    fn the_ak74_rig_poses_as_the_code_it_replaces() {
+        for turn in [PairReload::Swap, PairReload::Replace, PairReload::ReplaceEmpty, PairReload::Returned] {
+            for pose in poses() {
+                let (mut ours, mut written) = (some_bones::<10>(), some_bones::<10>());
+                pose_pair(&mut ours, &ak74(), turn, pose);
+                ak74_written(&mut written, turn, pose);
+                assert_eq!(ours, written, "{turn:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_fresh_pair_shows_only_while_a_replacing_take_brings_it() {
+        let rig = a545();
+        let hidden = |bones: &[[f32; 16]; 12]| bones[5][..12].iter().all(|v| v.abs() < 1e-3);
+        for turn in [PairReload::Swap, PairReload::Replace, PairReload::ReplaceEmpty, PairReload::Returned] {
+            for pose in poses() {
+                let mut bones = some_bones::<12>();
+                pose_pair(&mut bones, &rig, turn, pose);
+                let brought = matches!(pose, PairPose::Animated { take: PairTake::Replace, .. });
+                assert_eq!(hidden(&bones), !brought);
+                // The fresh pair stays where its clip puts it.
+                assert_eq!(bones[5][12..], some_bones::<12>()[5][12..]);
+                // Each rounds' bone is the magazine's, sunk or not.
+                for bone in [7, 9] {
+                    assert_eq!(bones[bone][..12], bones[4][..12]);
+                }
+            }
+        }
+        // An empty first magazine in the gun: its rounds sink, the full spare's stay.
+        let mut bones = some_bones::<12>();
+        pose_pair(&mut bones, &rig, PairReload::Swap, PairPose::Held { loaded: 0, reserve: 30 });
+        let sunk = |bone: usize| (0..3).map(|i| bones[bone][12 + i] - bones[4][12 + i]).collect::<Vec<_>>();
+        assert!(sunk(9).iter().all(|d| d.abs() < 1e-7));
+        let down: Vec<f32> = (0..3).map(|i| -SUNK * bones[4][4 + i]).collect();
+        assert!(sunk(7).iter().zip(&down).all(|(a, b)| (a - b).abs() < 1e-7));
+        // Turned to the second: the pair moved by the shift, along the magazine's own axes.
+        let (mut turned, start) = (some_bones::<12>(), some_bones::<12>());
+        pose_pair(&mut turned, &rig, PairReload::Replace, PairPose::Held { loaded: 30, reserve: 12 });
+        for i in 0..3 {
+            assert!((turned[4][12 + i] - start[4][12 + i] - 0.044 * start[4][i]).abs() < 1e-7);
+        }
+    }
+
+    #[test]
+    fn a_rig_names_the_models_bones_alone() {
+        let rounds = [Rounds { bone: 7, offset: [0.; 3] }, Rounds { bone: 9, offset: [0.; 3] }];
+        assert!(PairRig::new(12, 4, [0.044, 0., 0.], rounds, Some(12)).is_none());
+        assert!(PairRig::new(9, 4, [0.044, 0., 0.], rounds, None).is_none());
+        assert!(PairRig::new(12, 4, [f32::NAN, 0., 0.], rounds, None).is_none());
+        // a pose of another bone count is left as it is
+        let mut bones = some_bones::<10>();
+        pose_pair(&mut bones, &a545(), PairReload::Replace, PairPose::Dropped);
+        assert_eq!(bones, some_bones::<10>());
     }
 }

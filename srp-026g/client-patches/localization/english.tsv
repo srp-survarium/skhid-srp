@@ -4540,7 +4540,7 @@ st_srp_optics	Optics
 st_srp_options_hud	HUD:
 st_srp_paired_hint	The first reload swaps magazines quickly. Replacing the pair takes longer.
 st_srp_paired_mag	Paired magazine
-st_srp_paired_mag_desc	AK-74 · The first reload swaps magazines quickly. Replacing the pair takes longer.
+st_srp_paired_mag_desc	AK-74, A-545 · The first reload swaps magazines quickly. Replacing the pair takes longer.
 st_srp_paired_new_empty	New pair · empty
 st_srp_paired_new_tactical	New pair · tactical
 st_srp_paired_swap_empty	Swap · empty

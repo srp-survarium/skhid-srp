@@ -4540,7 +4540,7 @@ st_srp_optics	Optika
 st_srp_options_hud	HUD:
 st_srp_paired_hint	Prvo punjenje je brzo. Zamena oba okvira traje duže.
 st_srp_paired_mag	Dvostruki okvir
-st_srp_paired_mag_desc	AK-74 · Prvo punjenje je brzo. Zamena oba okvira traje duže.
+st_srp_paired_mag_desc	AK-74, A-545 · Prvo punjenje je brzo. Zamena oba okvira traje duže.
 st_srp_paired_new_empty	Novi par · prazno
 st_srp_paired_new_tactical	Novi par · takt.
 st_srp_paired_swap_empty	Zamena · prazno
