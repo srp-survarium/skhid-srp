@@ -79,11 +79,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     opposition stops the countdown without clearing any votes. With
     opponents, all cards can win.
   - A PvP win requires two opposing players and pays normal rewards. A bot
-    win uses the PvB limits, cooldown and rewards even if humans fill all
-    the starting places. The cooldown is checked once at the start, by the
-    card that starts (a BOTS card, or any card of a room with bots): a
-    member on it sits that round out and is told why. A late join into a
-    round with bots is refused while it lasts.
+    win uses the PvB match limits and rewards even if humans fill all
+    the starting places.
+  - After an AFK kick the player can join an existing room again, from the
+    list or through Play (#4222). Join match and the automatic countdown
+    take a fresh place if the round admits late arrivals. In a room made
+    with bots, newcomers still wait for the next round. The PvB cooldown
+    applies only to starting solo PvB and creating a new bot room.
   - Play fills the level rooms where the server's bots may play a public
     round (online, Player vs Bots on, a match at once, eight a side, a map of
     the pool whose bots' files are ready), else the brackets: never by which
