@@ -72,7 +72,7 @@ replace them. A sniper rifle's real measure, one hit to the head, is not in the 
 | **Isolation per piece, ordinary set** | up to 0.10 | up to 0.25 | up to 0.35 |
 | **Isolation per piece, isolation set** | 0.25 | 0.55 | 0.90 |
 | **Anomaly damage taken, isolation set with full Resistance** | 50% | 20% | none |
-| **Artefact containers from gear** | 0; artefact set 2 | 0; artefact set 3 | 0–1; artefact set 4 |
+| **Artefact containers from gear** | 0–1; artefact set 2 | 0–1; artefact set 3 | 0–1; artefact set 4 |
 | **Pockets x depth, ordinary set** | 1 x 1 to 2 x 2 | 2 x 1 to 2 x 2 | 2 x 1 to 3 x 2 |
 | **Pockets x depth, pockets set** | 3 x 2 | 3 x 3 | 4 x 4 |
 | **Ammo bags** (rule 13: never scarce) | 3–5; a vest and a backpack can each roll +1 | 3–6; same rolls | 4–8; same rolls |
@@ -172,8 +172,10 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 - Containers leave Animal skin, Chemical protection and OZK-UV. The two set bonuses that were a
   container become crouch speed +8% (Animal skin) and sprint cost -6% (OZK-UV).
 - The protective suits (Chemical protection, OZK-UV, and OZK-18KB at level 3) are one line: even
-  armour and isolation, nothing outstanding, good pockets, and nothing to do with artefacts. The
-  artefact line is the Fringe's: Hunter, Explorer, Pilgrim.
+  armour and isolation, nothing outstanding, good pockets, and nothing to do with artefacts.
+- Artefacts belong to no one faction. Each level has a pure artefact set (Hunter, Explorer,
+  Pilgrim) and artefact mixes from the others: the Scavengers' Quilted jacket at level 1, the Black
+  Market's Watchman at level 2, the Black Market's Omicron, Keeper and both exoskeletons at level 3.
 - Pockets fall on two sets only, by one unit of depth each: Novice (3 x 3 to 3 x 2) and Chemical
   protection (2 x 2 to 2 x 1). Every other set keeps what it has.
 
@@ -188,7 +190,7 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 | Shturm | 9 | **Heavy** | 70/70/70 | 72/72/72 | 0.10 | 0.10 | 2 x 2 | 0 | Carry limit, recoil gloves |
 | Stalker | 9 | **Silent** + Gunfighter | 63/63/63 | 50/50/50 | 0.20–0.25 | 0.25 | 2 x 2 | 0 | Quiet boots, sway, reload: the marksman's skin |
 | Warrior | 9 | **Gunfighter** | 66/66/66 | 65/65/65 | 0.20 | 0.20 | 2 x 1 | 0 | Recoil, blast |
-| Watchman | 9 | **Pockets** | 64/64/64 | 58/58/58 | 0.30–0.35 | 0.20 | 3 x 3 | 0 | The level's most pockets |
+| Watchman | 9 | **Pockets** + Artefact | 64/64/64 | 58/58/58 | 0.30–0.35 | 0.20 | 3 x 3 | 1 | The level's most pockets, one container on the pack |
 
 - The light kits get lighter: Explorer and Stalker now have less armour than level 1's heaviest,
   and pay it for containers, isolation and quiet.
