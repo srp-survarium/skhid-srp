@@ -274,8 +274,8 @@ pub struct PartSet {
     pub slots: Vec<SetSlot>,
     pub forms: Vec<u16>,
     /// The forms that are items of their own (`own`): a config made outside the set, with its own
-    /// rig, clips and numbers (the PPSh's "Drum", 2295: the PPSh with the drum). Every other form
-    /// is its base's config wearing its parts, and shoots as its base does.
+    /// rig and clips (the PPSh's "Drum", 2295: the PPSh with the drum), which players may hold from
+    /// before its part was one. Every other form is its base's config wearing its parts.
     pub own: Vec<u16>,
 }
 

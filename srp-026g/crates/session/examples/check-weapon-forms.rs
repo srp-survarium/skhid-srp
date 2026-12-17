@@ -141,4 +141,19 @@ fn main() {
             );
         }
     }
+    // a form of its own held without its parts (a Drum bought as a gun): its parts given at load,
+    // once, and the kits' sync keeps the form
+    for set in &dictionary.part_sets {
+        for &form in &set.own {
+            let mut account = Account::new("own form");
+            let host = account.add_item(form, 83);
+            let given: Vec<u16> = items_rules::own_forms_parts(&mut account).iter().map(|&(part, _)| part).collect();
+            let parts: Vec<u16> = set.parts(form).iter().map(|&(_, part)| part).collect();
+            assert_eq!(given, parts);
+            assert!(items_rules::own_forms_parts(&mut account).is_empty());
+            account.sync_kits();
+            assert_eq!(account.item(host).unwrap().dict_id, form);
+            println!("{form}, a form of its own: given {given:?} once, kept");
+        }
+    }
 }

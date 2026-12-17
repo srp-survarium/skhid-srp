@@ -135,8 +135,10 @@ Edits (edits.json):
                     base size - 1), its reload clips retimed to them (retime_reload's: declare the
                     base's clips in _inputs) and its card's magazine and reload lines those. A form
                     of `own` is an item of its own (the PPSh's Drum: its own config, rig and clips;
-                    no part_forms row): its config keeps all that, with drop_weight 0 and its base's
-                    OWN_FORM_TAKES; it is paired with the parts alone, and the set names it in `own`
+                    no part_forms row): its config keeps its rig, clips, body, magazine and reload
+                    (OWN_FORM_KEEPS) and takes every other number of OWN_FORM_TABLES, its card's
+                    lines and its name from its base, drop_weight 0; it is paired with the parts
+                    alone, and the set names it in `own`
   "copy_entries":   [{"source", "files", "list", "where", "expected_count", "action"}]
                     take the matching records of a source list in order, preserving native types.
                     In each file's same list, "replace" fills exactly as many matching slots without
@@ -687,9 +689,40 @@ def part_forms(edits, buf, added, grown):
 
 # A form's config (part_forms, part_sets): its base's config's name and its own dict id.
 PART_FORM_CONFIG = 'gameplay/items/weapons/forms/%s_parts_%d.options'
-# What a form of its own (part_sets' `own`) takes of its base: the shop's and the matchmaking's
-# place of the gun it is with a part.
-OWN_FORM_TAKES = ('parameters/item_level', 'parameters/match_making_level', 'parameters/faction')
+# A form of its own (part_sets' `own`) is its base with a part: a part gives no stats, so it takes
+# every number of these tables from its base but what its magazine, its clips and its own model's
+# sight make (OWN_FORM_KEEPS), and its base's name.
+OWN_FORM_TABLES = ('parameters', 'recoil', 'dispersion', 'breath_vibration')
+OWN_FORM_KEEPS = {'/parameters/magazine_capacity', '/parameters/reload_time', '/parameters/reload_empty_time',
+                  '/parameters/aim_offset', '/parameters/drop_weight'}
+OWN_FORM_NAMES = ('ui_desc/text_descriptions/name', 'ui_desc/text_descriptions/description')
+
+
+def own_form(b, source, changed):
+    """The config `b` of a form of its own made its base `source`'s numbers, card and name (the
+    constants above), drop_weight 0; each path changed added to `changed`."""
+    numbers = lambda buf: {path: (t, raw) for path, t, raw in walk(buf)
+                           if t in (T_INT, T_FLOAT) and path.split('/')[1] in OWN_FORM_TABLES}
+    before, mine = weapon_card(bytearray(b)), numbers(b)
+    for path, (t, raw) in numbers(source).items():
+        if path in OWN_FORM_KEEPS or path not in mine:
+            continue
+        old, new = as_number(*mine[path]), as_number(t, raw)
+        if old != new:
+            set_number(b, path[1:], old, new, as_float=t == T_FLOAT)
+            changed.add(path)
+    drop = value_of(b, find(b, 'parameters/drop_weight'))
+    if drop:
+        set_number(b, 'parameters/drop_weight', drop, 0)
+        changed.add('/parameters/drop_weight')
+    for prop, text in weapon_card(b).items():
+        if text != before[prop]:
+            changed.add(set_prop(b, prop, before[prop], text))
+    for path in OWN_FORM_NAMES:
+        old, new = value_of(b, find(b, path)), value_of(source, find(source, path))
+        if old != new:
+            set_string(b, path, old, new)
+            changed.add('/' + path)
 
 
 def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
@@ -714,13 +747,7 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
         for n, form in enumerate(forms[1:], 1):
             cfg = value_of(d, find(d, 'cfg_name', rows[form]))
             if form in own:
-                b = buf(cfg)
-                for key in ('parameters/drop_weight',) + OWN_FORM_TAKES:
-                    old = value_of(b, find(b, key))
-                    new = 0 if key == 'parameters/drop_weight' else value_of(source, find(source, key))
-                    if old != new:
-                        set_number(b, key, old, new)
-                        allowed.setdefault(cfg, set()).add('/' + key)
+                own_form(buf(cfg), source, allowed.setdefault(cfg, set()))
                 continue
             if cfg in files or cfg in bufs:
                 raise ValueError('part_sets: %s is already there' % cfg)

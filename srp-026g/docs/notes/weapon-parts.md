@@ -30,15 +30,18 @@ the same day: "it should be 1 + module" (one PPSh, the drum a magazine part).
   its slot (`items_rules.rs` `form_holds`); else the server refuses it and the gun stays as it was
   (the refusals below).
 - A paint (`weapon-own-camo`) sets `data/srp_gun` and keeps `data/srp_parts`: the parts are drawn on
-  the paint's bare body. Each paint body of a gun with parts is ported again with it.
+  the paint's bare body. Each paint body of a gun with parts is ported again with it: the 53 own
+  paints of the guns with sets (the looks of the retired copies among them) each name a record that
+  wears the set's parts.
 - Which parts a gun takes is 0.69d0's: `module_to_item_links`, a module of its forends_handguards,
   pistolgrips, mags, charging handles (bolts, buttstocks) or buttstocks folders, in a slot the gun
   with its own parts has (resource-porter `plan::part`), and the sidecar's own `links`
   (`remodel-069d.json`: the PPSh's drum). A part of the same model as the gun's own part in that slot
   is none (the AK-74M's plastic magazine and bakelite grip). The gun's own part a worn part displaces
   leaves its bare body (now `<item>_bare_parts`) and is drawn as a part.
-- Every live weapon item that is no copy (premium or golden) and not retired gets a set; a premium
-  gun's forms are premium (the AK-74N's).
+- Every weapon item in the game gets a set (the premium and golden copies are retired: their owners
+  hold the plain gun, and the copy's look is its own paint); the AK-74N, a premium gun of its own,
+  has premium forms.
 - No stat changes but a magazine's size: the magazine's own, by its 0.69d0 module id. Its reload
   and empty reload times are the gun's times 1 + 0.5 x (size / the gun's size - 1), its clips
   retimed to them (`retime_reload`), its card's magazine and reload lines those. 0.69d0 has no
@@ -51,23 +54,29 @@ the same day: "it should be 1 + module" (one PPSh, the drum a magazine part).
 
 0.69d0 has two items on one model, `ppsh` (its 30-round box) and `ppsh_drum` (the 71-round drum);
 ours were two shop guns, the PPSh (106) and the PPSh-41 "Drum" (2295, pack weapons-069: 0.69d0's own
-rig, clips and hand points, the left hand on the drum). Now one gun and a part: the drum,
-`srp_part_ppsh_762x25_71_round_mag` (2740), in the PPSh's magazine slot, and 2295 the PPSh's form
+rig, clips and hand points, the left hand on the drum). The owner: "there is no Drum, just PPSh
+which can roll it ... the drum is just an attachment". One gun and a part: the drum,
+`srp_part_ppsh_762x25_71_round_mag` (2740), in the PPSh's magazine slot; 2295 is the PPSh's form
 with it, so a Drum players own keeps its item record (rolls, paint, modifications).
 
-- 2295 is a form of its own (`forms.tsv` `own`, the set's `own`): its config, rig, reload and
-  tactical clips, hand points and body stay its own; `part_sets` gives it drop_weight 0 and the
-  PPSh's item level, match level and faction (2, 2, 1 before), items.tsv the PPSh's price (1,000;
-  6,000 before). It is paired with the drum alone, so the PPSh's own paint (3312, another rig) does
-  not go over to it: the server refuses the drum on a PPSh wearing it.
-- Its magazine and reload are the live Drum's: 71 rounds, 4.6 s (the PPSh: 35, 2.775 / 3.7).
-- Its numbers in a match stay the Drum's until the owner says: bullet damage 0.32 (the PPSh 0.3),
-  weight 3.9 (3.6), aim time 0.21 (0.225), recoil min shake 0.4 (0.8), power 0.55 (0.5), min left
-  and right 1.65 (1.5), aim offset 0 (-0.2138, its own model's sight). `weapons.rs` holds a form of
-  its own to none of its base's numbers.
-- A Drum held without the drum part (every Drum players own today) loses it at the next sync of the
-  account's kits (the shared-part rule). Not settled: a one-time grant of the drum part to each
-  account holding a 2295, or the rule changed.
+- 2295 is a form of its own (`forms.tsv` `own`, the set's `own`): the PPSh's config but for its rig,
+  idle, fire, reload and tactical clips, hand points, body and sight, which are its model's.
+  `part_sets` gives it every other number of the PPSh (`OWN_FORM_TABLES`), the PPSh's card lines
+  and name, drop_weight 0; items.tsv the PPSh's price. It shoots as the PPSh (the server's check,
+  `weapons.rs`): bullet damage 0.3 (0.32 before), aim time 0.225 (0.21), weight 3.6 (3.9), recoil min
+  shake 0.8 (0.4), power 0.5 (0.55), min left and right 1.5 (1.65); item level, match level and
+  faction 0 (2, 2, 1); price 1,000 (6,000).
+- What stays its own (`OWN_FORM_KEEPS`): the magazine and reload of the drum, the live Drum's, 71
+  rounds and 4.6 s (its clips are timed to them; the PPSh: 35, 2.775 / 3.7), and the aim offset, 0
+  (the PPSh -0.2138): its body's eye on its iron sights' line (`iron_sights.tsv`, each body's own;
+  this body is 0.69d0's PPSh on its own rig, the PPSh's the remodel on the 0.26g rig). Its lobby
+  icon is the PPSh with the drum.
+- A Drum bought as a gun comes without the drum part, which the shared-part rule would take off at
+  the next sync of the kits: at each load, before the repairs, an account holding a form of its own
+  without its parts is given them, one each (`items_rules::own_forms_parts`; owning them, it gets
+  none again).
+- It is paired with the drum alone, so the PPSh's own paint (3312, the PPSh's rig) does not go over
+  to it: the server refuses the drum on a PPSh wearing it.
 
 ## Sets
 
@@ -100,7 +109,6 @@ What a gun could not take:
   a part worn stands in a slot of the gun as it is, so they are none.
 - A part of the gun's own model in that slot (each gun's own magazine, the AKMSU's handguard and
   frame stock, the AKM's wooden grip on the AKMSU).
-- Premium and golden copies and retired items have no set.
 
 The combinations the server refuses (the worn part takes the place of what carried the module; the
 part does not go on while it is fitted, nor the module while the part is):
