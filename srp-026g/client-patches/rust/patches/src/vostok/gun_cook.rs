@@ -77,7 +77,8 @@ const LABEL: &CStr = c"srp pickup gun";
 /// 20 places x 3 kits x 2 weapon slots = 120 at most (40..60 in practice);
 /// a recipe needs another copy only while its copies are all in use, and at
 /// most 60 are in use at once (two held a player, one drop a body): 180.
-/// 192 so that no pickup is refused for want of a ticket.
+/// 192 so that no pickup is refused for want of a ticket (an untaken drop's
+/// copy kept for its recipe's next drop gives its ticket up to a cook).
 pub const TICKETS: usize = 192;
 
 /// The resources' allocator (the global every query passes).

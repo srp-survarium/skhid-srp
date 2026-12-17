@@ -153,8 +153,9 @@
     pickup into its slot) stays cooked (keep and reuse, below: a rollback
     can take it back, the next drop of its recipe re-uses it); a rollback
     undoing a pickup puts its gun back in its body's drop; an untaken
-    drop's gun is freed 10 s after its drop ended (the place's next
-    death).
+    drop's gun is kept 10 s after its drop ended (the place's next
+    death) for its recipe's next drop ("Kept copies", 2026-12-17; freed
+    then before).
 - My picks for stage 2b (the same rule):
   - the prompt shows only when the pickup would be taken now (the drop open,
     its gun made on this client, the picker alive with a gun of its own in
@@ -191,6 +192,105 @@ compatible owned stacks with at least one clip, it chooses the highest
 matchmaking level up to the kit's new level, excluding ammunition. If
 none fit, it takes the lowest available level. Equal levels keep inventory
 order. The ammo dialog, bag split and pickup refill rules stay the same.
+
+## Kept copies (2026-12-17, built, not run in a game)
+
+The owner (2026-12-17) reversed part of his 2026-10-31 pick, "one cooked gun
+per death": an untaken drop's copy is kept for the next drop of its recipe
+instead of freed. The owner's 100 logs had 9,519 asks against 330 re-uses;
+the newest log's three matches cooked 35, 98 and 101 guns of 12, 12 and 10
+recipes. A cook makes a weapon, its states and a profile copy (the
+survarium arena) and its model, material-effects and particle instances (the
+render arena) on the frame thread's dispatch; ask to made 47 ms at the
+median, 413 ms at p99 (time to completion, not a frame's).
+
+- **The rule** (`weapon_pickup.rs`: `At::Kept`, `after_move`, `reuse`). An
+  untaken copy (`History::Fresh`) stays its drop's 10 s after the drop ended
+  (`KEEP_GONE_MS`, past any rollback), the moment it was freed before; then
+  it is kept (`At::Kept`) when its gun is made, freed otherwise (a failed or
+  running cook, as before). A death of the same recipe from the same donor
+  takes it as its drop's gun (`reuse`: today's idle copies once in hands
+  first, then a kept one), else cooks. Logged as before: `re-using a kept
+  copy of ...`.
+- **Why one gun per death, and why this is safe.** On 2026-10-30 the spike's
+  spares (patch 83: a weapon inventory per kit player, cooked at its load)
+  made a drop available only while its kit's spare was free (`decide` took
+  `spare_free`): a match rule that depended on how many instances existed,
+  and "don't overcomplicate". One gun per death removed it. Nothing of that
+  comes back: a death always gets a copy (a kept one or a cook, as before);
+  `decide` never looks at copies. The re-use troubles met since (copies once
+  in hands are re-used since 2026-11-01) are each fixed for every copy: a
+  re-used copy's seed (rev41; the switch gives any copy a spawn's state:
+  `new_life`, the seed, condition 1.0, the granted magazine), a copy holding
+  the picker's own gun (rev47; `stray`: a kept copy was never installed), an
+  earlier match's copy (rev47; `MatchId`), the restored animation tree
+  naming another copy (0x648efcd0; bound at every load), and a copy handed
+  on inside a rollback's reach not drawn after it (the 10 s rule).
+- **Rollbacks and loads.** `revive`, `body_drop`, `dropped`, `let_go`,
+  `before_world_load` and Arms Race's copies look at copies in drops,
+  pending, held or let go: never at a kept one, so every rollback, resync
+  and late join plays as before, when that copy was already freed. The only
+  way out of `At::Kept` is a death's `reuse`: the copy is that drop's gun as
+  a fresh cook would be (made at once); the death replayed, or rolled back
+  across and replayed, finds it by its body and life (`body_drop`) before it
+  looks for a spare. A copy is in one place at a time (`At`): never two
+  live drops' gun.
+- **The same recipe** is the match, place, kit and weapon slot: the profile
+  kit slot a copy is cooked from, fixed for the match ("A recipe's source
+  can't change mid-match"). The item there is the dict id that already
+  names its fitted parts (the AK-74's pair, barrel, bipod and stock, the
+  RPD's bipod: `weapons-stk2.md`); its modules, camouflage and decals are
+  that profile item's. What varies by drop is not the copy's: the pair's
+  turn (`PairReload`) is the drop's record, posed at each placement; reticle
+  designs are keyed by the drop and the pick (`reticle::live`). The profile's
+  changing part (wear, counts) is never seen: the switch sets condition 1.0
+  and grants the magazine and reserve; a loaded record reads the world's.
+- **What a kept copy holds, and what resets it.** Its cooked inventory (one
+  reference ours) with the weapon and ammunition the cook made, never bound
+  to the world (+4, +0Ch, +258h, +5A0h as cooked: never registered nor
+  installed), never ticked; its profile copy; `Report::Logged` with its
+  model box (the same gun); an empty pick history (`Served`). In the scene:
+  nothing (`Drawn::Hidden`: `draw_drops` hides every copy not drawn each
+  frame, and its drop ended 10 s before). A new placement puts the model in
+  as a world model (+114h, +115h), skins the bind pose and the drop's pair
+  turn anew, places the scope at its locator and the fitted parts (patch
+  161) at their bind-pose frames (cached once a weapon: the gun's own
+  locators, on bones the pair pose does not move), their aimed models out.
+  Second sights' tables (`two`, `paired`) are the weapon's from its cook.
+  The game's state at a pickup comes from the switch (above); sounds,
+  particles and the animation tree are made for a gun in hands and it never
+  was.
+- **Bounds and frees.** At most 32 kept (`KEPT`), about 80 KiB each (the
+  927 s match's memory profile, the 10 copies alive at its close: the
+  weapon 18, the profile copy 18 and its states 7 KiB in the survarium
+  arena; the skinned model instance 25 and its material-effects, particle
+  and static model instances 13 KiB in the render arena): 2.5 MiB at most,
+  in arenas committed at the start (9,611 of 9,644 logged cooks moved the
+  address space by 0 MiB). Freed: the longest
+  kept past 32 (at the frame), one whenever a cook finds no ticket (a kept
+  copy never costs a cook its ticket: `TICKETS` stays 192), every one at its
+  donor's destruction (its departure; every player at the match's end), and
+  the next match's first frame (`forget_other_matches`).
+- **The gain, counted.** The logs' deaths replayed through the rule
+  (`private/perf-search-20261217/first-use-scripts/gun_reuse_rule.py`, picks
+  not modelled): 9,364 deaths' cooks become 2,903 over 131 matches (per
+  match median 54 to 21, p90 165 to 44, worst 255 to 64; the newest log 35,
+  98, 101 to 22, 22, 20); kept at most 32 (11 at the median); copies alive
+  at once at most 27 before, 52 now. A frame's cost of a cook was never
+  measured: a Player vs Bots match of 15 minutes with "Measure performance"
+  and `SKHID_MEMORY_PROFILE=on`, the worst frame of seconds with a `pickup:
+  asked for the gun` line against those without, before and after, would.
+- **What a player may see.** A kept copy is made at once: the drop's copy is
+  drawn (and offered) from the frame after the death, where a cook took
+  about 50 ms, the body's own gun shown meanwhile at the same place. What a
+  match computes is unchanged (no `simulation_changes` row).
+- **Checked**: `check_weapon_pickup_026g.py` `kept_copies` (an untaken
+  copy kept 10 s past its drop's end, another recipe cooks, the same recipe
+  takes it with no cook while B holds the next copy, the death replayed and
+  rolled back across finds it, B dying with the held copy gets its own
+  cook; 40 copies past the margin keep 32, the 8 kept longest freed; the
+  donor's destruction frees all), `replaced_by_the_next_death` (kept, not
+  freed); unit tests of `At::past_reach`, `At::spare` and `longest_kept`.
 
 ## The drop's gun is its copy (built, not run in a game)
 
@@ -241,8 +341,8 @@ local: nothing synced, no `simulation_changes` row.
   leave the scene, each only while in it (a second removal does nothing), at
   the start of `install` (the pickup's switch, a loaded record: before the
   game shows the gun) and in the cooked inventory's drop before its reference
-  is given back (every free: the 10 s margin after the next death, the
-  match's end). The next death and a rollback are the next frame's.
+  is given back (every free: a kept copy's, the match's end). The next
+  death and a rollback are the next frame's.
 - **A departed player's drop** is hidden (the owner, 2026-11-02), from the
   frame its place leaves, by the offer's own test (`peer`: core_active_player
   refuses a place out of the world's active mask, core+18FD8h); not offered,
@@ -695,8 +795,9 @@ cooked gun).
   of a player holding a pick of it. One it held last that lies in another
   body's drop when its holder leaves is that drop's (its body's player its
   holder now), not freed. A copy
-  never registered nor in hands (an untaken drop) is freed 10 s after its
-  drop ended (the place's next death; past any rollback). No timed free remains.
+  never registered nor in hands (an untaken drop) is kept 10 s after its
+  drop ended (the place's next death; past any rollback) for its recipe's
+  next drop, at most 32 ("Kept copies"). No timed free remains.
 - **A bullet's record after a swap** (the 85a crash, 2026-11-01, proven
   from a full heap dump): a record names its weapon by its shooter's slot
   and the ammo's ordinal (bullet::serialize 0x32C0B5, 0x32C0EE); the loader
@@ -1010,10 +1111,10 @@ policy, the cache, the log) over `vostok/gun_cook.rs` (the cook).
   rollback that replays the death finds it and cooks nothing. Each entry owns a ticket of
   `gun_cook` (192): dropping it gives back the inventory and the profile copy;
   a cook still running is abandoned and its completion frees everything.
-  Freed only as "The copies' lifetime" above says: an untaken drop's 10 s
-  after its drop ended (the place's next death), or with its donor's
-  destruction (`player.destroy`
-  0x1F2100); a copy ever registered or in hands with its last holder's
+  Freed only as "The copies' lifetime" above says: an untaken drop's
+  with its body's or (kept) its donor's destruction (`player.destroy`
+  0x1F2100), past the kept bound or for a cook's ticket ("Kept copies");
+  a copy ever registered or in hands with its last holder's
   destruction (its departure; every player at the match's teardown). A
   holder's inventory keeps its own native reference.
 - **The wait** (`wait_for`, for the pickup's tick and a loaded record): when the cook
