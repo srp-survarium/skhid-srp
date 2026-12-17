@@ -7282,7 +7282,9 @@ faces are two), and in a 10 v 10 with faces the vertex pool was full at the matc
 
 **The patch** (`geometry_share`, Rust, three lohooks): a pooled buffer of 8 KiB or more with the same
 bytes, stride and pool as a live one takes that one's range; a range stays in its chunk while a
-buffer holds it. A table of 2048 ranges in the arena (96 KiB); the pools' sizes are the game's.
+buffer holds it. A table of 2048 ranges in the arena (108 KiB with its two indices), each buffer's
+bytes hashed once (MurmurHash3_x86_128) and the table looked up by its bytes or its range in a
+probe or a few; the pools' sizes are the game's.
 Nothing a match computes. The memory profile (patch 127) tells both pools and the sharing in each
 snapshot. Checked with `check_geometry_share_026g.py` (Unicorn) and the patch crate's tests; run in
 the faces memory test (section 3.88).

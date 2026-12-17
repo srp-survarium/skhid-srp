@@ -1,4 +1,5 @@
 va	status	ref_021d	name
+0x000110b0	reviewed	0x000110c6	vostok::threading::simple_lock::lock
 0x00014650	reviewed	0x00013315	vostok::render::one_way_render_channel::owner_initialize
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
@@ -1682,6 +1683,8 @@ va	status	ref_021d	name
 0x003d4560	reviewed	0x0027ab5c	vostok::render::hw_buffer_pool::changed
 0x003d4590	reviewed	0x0027ab7c	vostok::render::hw_buffer_pool::sync
 0x003d45d0	reviewed	0x0027abe4	vostok::render::hw_buffer_pool::total_allocated_memory
+0x003d47a0	reviewed	0x0027ac0a	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase
+0x003d4820	reviewed	0x0027ace5	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>
 0x003d5910	reviewed	0x00276f1f	vostok::render::constants_handler<0>::apply
 0x003d59a0	reviewed	0x00276fa8	vostok::render::constants_handler<2>::apply
 0x003d5a30	reviewed	0x00277031	vostok::render::constants_handler<1>::apply
