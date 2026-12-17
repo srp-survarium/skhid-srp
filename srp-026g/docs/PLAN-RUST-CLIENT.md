@@ -14,6 +14,11 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Gifts of Nature](notes/artefact-skills.md#gifts-of-nature-514) now flashes
+  every eight seconds of match time (#4205). This client presentation change
+  passed the patch crate and localization checks. In-game timing and release
+  are pending. See the [work log](RUST-CLIENT-WORK.md).
+
 - [Faction Wars](notes/faction-wars.md) uses the existing Blackout hooks for
   matches and replays. The server supplies Attack and Support kits in ordinary
   player and bot profiles. The Rust client reads the interface policy from

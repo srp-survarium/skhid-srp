@@ -3,6 +3,24 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Gifts of Nature every eight seconds (#4205)
+
+Changed patch 111's local pulse period from 6000 to 8000 ms and updated all
+12 skill descriptions. The particles, skill bit and match simulation are
+unchanged. The pulse test covers 7999, 8000, 15999 and 16000 ms and a reset
+to the next match's first period.
+
+On the combined tree based on `8505ed516e`, `tools/check patches-crate`
+passed (1042 passed, 5 ignored, Clippy clean, `6cf2fc7a4999`), as did
+`localization` (`a992deb1380b`) and `localization-harness` (`2515cec4dc19`).
+The broad `tools/check` run stopped early after `weapon-death` failed at
+`ON_PLAYER_DEATH` with `UC_ERR_READ_UNMAPPED` (log `847a83306ac5`, also
+seen before these changes in `88e657cf7411`).
+
+No playtest or release. Check successive flashes on a waiting artefact
+with skill 514 active in a live match, then pick it up and check that
+the next pulse leaves its empty container dark.
+
 ## 2026-12-17 — Faction Wars: the factions on the Tab list
 
 The owner: "icon for your team is your faction + name and icon for enemy team

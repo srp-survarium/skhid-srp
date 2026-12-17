@@ -9,6 +9,7 @@ package
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
    import flash.events.Event;
+   import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
    import flash.net.URLRequest;
@@ -16,6 +17,7 @@ package
    import flash.system.LoaderContext;
    import flash.geom.Rectangle;
    import flash.text.TextField;
+   import flash.ui.Keyboard;
    import flash.utils.getQualifiedClassName;
 
    // A private room's Start and teams (docs/notes/rooms.md, the owner's of 2026-10-26) with the
@@ -168,6 +170,7 @@ package
          tell(["S1;N;0;0;0"]);
          checkList("list, private chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;1;Alice;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
             "PIN · Alice", false, "Bob", true, false);
+         checkChatKeys();
          checkList("list, open chosen", ["S1;L;1;0","1001;2;5;6;1;0;0;0;0;Bob;0;11"], null, false, "Bob", true, true);
          // A private room with bots and no PIN (`pin` 2, the owner's of 2026-12-07: "BOT * PIN or
          // just BOT"): BOT, no PIN field to join it; with a PIN (`pin` 3): BOT · PIN and its field.
@@ -1673,7 +1676,40 @@ package
          return false;
       }
 
-      // The create window's PIN field (its one input).
+      // The selected room requires a PIN. A leaked Enter would show the
+      // missing-PIN message. Enter from the PIN itself must still show it.
+      private function checkChatKeys() : void
+      {
+         Object(win).show(true);
+         var pin:TextField = pinField();
+         if(!pin)
+         {
+            failures.push("chat keys: missing PIN input");
+            return;
+         }
+         var warning:String = HarnessText.DATA.english.st_srp_rooms_pin_4_digits;
+         var input:* = new (loader.contentLoaderInfo.applicationDomain.getDefinition("TextInputSkinnedChat") as Class)();
+         addChild(input);
+         var chat:TextField = input.textField;
+         stage.focus = chat;
+         chat.text = "hello";
+         chat.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         chat.text = "";
+         stage.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         stage.focus = null;
+         chat.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         input.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         removeChild(input);
+         if(createText(warning) || pinField() != pin)
+            failures.push("chat Enter reached the rooms list");
+         stage.focus = pin;
+         pin.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         if(!createText(warning))
+            failures.push("Enter in the PIN field did not try to join");
+         stage.focus = null;
+      }
+
+      // The PIN field is the only input in the list or create window.
       private function pinField() : TextField
       {
          var texts:Array = [];

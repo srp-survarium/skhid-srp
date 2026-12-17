@@ -5,7 +5,7 @@
 //!
 //! - Sense of Nature: at every birth this game shows (the stock one's sites), the birth's sound
 //!   heard to 75 m (the sound only: the owner, 2026-12-17, "i think just sound is fine");
-//! - Gifts of Nature: every 6 s of the match's clock, the birth a little weaker on every artefact
+//! - Gifts of Nature: every 8 s of the match's clock, the birth a little weaker on every artefact
 //!   waiting in an anomaly's container.
 //!
 //! Presentation only, the skilled player's game: nothing the simulation computes or a world holds
@@ -24,9 +24,8 @@ use crate::vostok::types::GameTime;
 use crate::vostok::world::GameWorld;
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread};
 
-/// Gifts of Nature's period, ms of the match's clock (the owner, 2026-12-17: "flash every 12s", then after
-/// playing it: "12s flash from the skill is too rare, let's make it 6").
-pub const PULSE_MS: u32 = 6_000;
+/// Gifts of Nature's period in milliseconds of match time (#4205).
+pub const PULSE_MS: u32 = 8_000;
 
 /// A birth's colour: the copy of its kind's stock birth particle (its config's particle_on_spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,12 +344,14 @@ mod tests {
     fn the_pulse_flashes_once_a_period_and_again_in_a_new_match() {
         let (pulse, flash) = Pulse::Waiting.step(GameTime(50));
         assert_eq!((pulse, flash), (Pulse::Flashed(0), true));
-        let (pulse, flash) = pulse.step(GameTime(5_999));
+        let (pulse, flash) = pulse.step(GameTime(7_999));
         assert_eq!((pulse, flash), (Pulse::Flashed(0), false));
-        let (pulse, flash) = pulse.step(GameTime(6_000));
+        let (pulse, flash) = pulse.step(GameTime(8_000));
         assert_eq!((pulse, flash), (Pulse::Flashed(1), true));
-        let (pulse, flash) = pulse.step(GameTime(11_950));
+        let (pulse, flash) = pulse.step(GameTime(15_999));
         assert_eq!((pulse, flash), (Pulse::Flashed(1), false));
+        let (pulse, flash) = pulse.step(GameTime(16_000));
+        assert_eq!((pulse, flash), (Pulse::Flashed(2), true));
         // a late join or another match: the clock starts again, its first period flashes
         let (pulse, flash) = pulse.step(GameTime(50));
         assert_eq!((pulse, flash), (Pulse::Flashed(0), true));

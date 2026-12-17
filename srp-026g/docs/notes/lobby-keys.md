@@ -6,7 +6,8 @@ Owner 2026-10-22. Keys the lobby movie takes itself (`LobbyMenu.lobbyKey`, `Room
 - **R** opens the rooms window, or closes it (as a click on the Rooms tab; not while the tab is
   off; once per press). Over an item list R types into its search instead.
 - **Up / Down** in the rooms list choose the room above or below; the list scrolls to it.
-- **Enter** in the rooms list joins the room chosen.
+- **Enter** in the rooms list or its PIN input joins the chosen room. Chat keeps
+  Enter and the arrow keys even with an empty input or while sending a message (#4209).
 - **Enter** on the lobby's main screen presses Play:
   - only with no window open (no shop, equipment, rooms, craft, friends list, squad search,
     tournament, …) and not in a room or a room's queue;
