@@ -10,9 +10,9 @@ package survarium.rooms
     import flash.geom.Matrix;
     import flash.text.TextField;
     import flash.utils.getTimer;
-    import survarium.constants.GameMode;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
+    import survarium.constants.GameMode;
     import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
     import survarium.constants.UiSound;
@@ -534,9 +534,14 @@ package survarium.rooms
 
             var nameWidth:int = w - 24;
             var modeWidth:int = w - 44;
+            var mode:int = card.mode != 0 || !entry ? card.mode : entry.mode;
             if (grid)
             {
-                modeWidth = voteBadge(cell, card, w) - 26;
+                // Give the full translated Faction Wars name a line of its own.
+                // The count and check mark fit alongside "Next" on the right.
+                var fullLine:Boolean = mode == GameMode.FACTION_WARS;
+                var left:int = voteBadge(cell, card, w, fullLine ? 32 : 7);
+                modeWidth = fullLine ? w - 32 : left - 26;
             }
             else
             {
@@ -557,10 +562,7 @@ package survarium.rooms
             if (entry == null)
                 return cell;
 
-            var mode:int = card.mode != 0 ? card.mode : entry.mode;
-            // The public grid shares this line with the vote count and selection mark.
-            var title:String = grid && mode == GameMode.FACTION_WARS ?
-                win.say("st_srp_mode_faction_wars_short") : win.modeName(mode);
+            var title:String = win.modeName(mode);
             var label:TextField = look.text(cell, title.toUpperCase(), 16, grid ? 10 : 13,
                 modeWidth, 13, 0xFFFFFF);
             label.y += RoomsLook.fitSize(label, CARD_MODE_SMALLEST) / 2;
@@ -590,24 +592,24 @@ package survarium.rooms
         }
 
         // The badge's left edge is the space available for the mode tag.
-        private function voteBadge(cell:Sprite, card:Object, w:int):int
+        private function voteBadge(cell:Sprite, card:Object, w:int, top:int):int
         {
             const numberWidth:int = 29;
             var badge:int = numberWidth + (card.mine ? 20 : 0);
             var left:int = w - badge - 7;
             var plate:Shape = new Shape();
             plate.graphics.beginFill(card.mine ? RoomsLook.GOLD : 0x050A0E, card.mine ? 1 : 0.84);
-            plate.graphics.drawRect(left, 7, badge, 24);
+            plate.graphics.drawRect(left, top, badge, 24);
             plate.graphics.endFill();
             if (card.mine)
             {
                 plate.graphics.lineStyle(2.5, 0x101418);
-                plate.graphics.moveTo(left + 7, 19);
-                plate.graphics.lineTo(left + 11, 23);
-                plate.graphics.lineTo(left + 18, 15);
+                plate.graphics.moveTo(left + 7, top + 12);
+                plate.graphics.lineTo(left + 11, top + 16);
+                plate.graphics.lineTo(left + 18, top + 8);
             }
             cell.addChild(plate);
-            look.text(cell, String(card.votes), w - 7 - numberWidth, 7, numberWidth, 17,
+            look.text(cell, String(card.votes), w - 7 - numberWidth, top, numberWidth, 17,
                 card.mine ? 0x101418 : RoomsLook.LIGHT, "center");
             return left;
         }

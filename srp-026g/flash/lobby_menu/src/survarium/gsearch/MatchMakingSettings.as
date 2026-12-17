@@ -13,6 +13,7 @@ package survarium.gsearch
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.ListEvent;
    import survarium.buttons.CheckBoxIcon;
+   import survarium.controls.DropdownMenuStyled;
    import survarium.controls.Message;
    import survarium.controls.PlayerInfo;
    import survarium.data.LocalizationData;
@@ -472,6 +473,7 @@ package survarium.gsearch
             this.checkBoxClan.addEventListener(ButtonEvent.CLICK,this.onPvbClanClick,false,100);
             this.pvbSizeMenu = this.pvbNewMenu(MatchMakingSettings.PVB_SIZE_ROWS);
             this.pvbModeMenu = this.pvbNewMenu(MatchMakingSettings.PVB_MODE_ROWS);
+            DropdownMenuStyled(this.pvbModeMenu).fitSelection = true;
             this.pvbMapMenu = this.pvbNewMenu(MatchMakingSettings.PVB_MAP_ROWS);
             this.pvbSection.addChild(this.pvbSizeMenu);
             this.pvbSection.addChild(this.pvbModeMenu);
@@ -570,11 +572,7 @@ package survarium.gsearch
       // Custom modes use the same localized names as room votes.
       protected function pvbModeName(mode:int) : String
       {
-         if(mode == GameMode.FACTION_WARS)
-         {
-            return LocalizationData.getName("st_srp_mode_faction_wars_short");
-         }
-         if(mode == GameMode.BLACKOUT || mode == GameMode.FREE_FOR_ALL)
+         if(mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL)
          {
             return RoomsText.modeName(mode);
          }
@@ -765,7 +763,7 @@ package survarium.gsearch
          this.pvbModeMenu.x = left;
          this.pvbModeMenu.y = int(this.pvbSizeMenu.y + this.pvbSizeMenu.height + 6);
          this.pvbModeMenu.width = width;
-         this.pvbModeMenu.menuWidth = width > 230 ? width : 230;
+         this.pvbModeMenu.menuWidth = Math.max(width,340);
          this.pvbMapMenu.x = left;
          this.pvbMapMenu.y = int(this.pvbModeMenu.y + this.pvbModeMenu.height + 6);
          this.pvbMapMenu.width = width;

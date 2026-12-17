@@ -379,6 +379,8 @@ package
                   if(t.text == String(say.st_srp_rooms_players).toUpperCase())
                      players = TextField(t.field).getBounds(stage);
                var bad:Array = [];
+               if(s[5] == selectedFactionWars && !createText(String(say.st_srp_mode_faction_wars).toUpperCase()))
+                  bad.push("missing full Faction Wars title");
                if(boxes.length != expected)
                   bad.push(boxes.length + " cards of " + expected);
                if(right > stage.stageWidth + 0.5 || win.y < 0)
@@ -1426,7 +1428,7 @@ package
          texts = [];
          walk(win,[],texts,0,0,[]);
          for each(var u:Object in texts)
-            if(String(u.text).indexOf(" · Protective device") > 0)
+            if(String(u.text).indexOf(" · Protective Device") > 0)
                line = u.text;
          trace("ROOMS in its match, the banner's map line: " + line);
          if(line == null || line.indexOf("…") >= 0)
@@ -1575,7 +1577,7 @@ package
          toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
          // Team Deathmatch's row and level 2's map: the bots play neither.
          createGreyed("create, with bots", 2, "1 / 1");
-         var blackout:Object = createText("Protective device: blackout");
+         var blackout:Object = createText("Protective Device: blackout");
          if(blackout == null || blackout.parent.alpha < 1)
             failures.push("create, with bots: Blackout must be selectable");
          var sizes:Array = ["6 vs 6", "8 vs 8", "10 vs 10"].filter(function(s:String, i:int, a:Array):Boolean

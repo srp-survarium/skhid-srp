@@ -424,12 +424,12 @@ pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
     use survarium::v026g::cowboy::Variation;
     use survarium::v026g::maps::GameMode;
     match mode {
-        LobbyMode::Plain(GameMode::Batteries) => lang.t("Protective device"),
-        LobbyMode::Plain(GameMode::TimedBatteries) => lang.t("Protective device: chargers"),
+        LobbyMode::Plain(GameMode::Batteries) => lang.t("Protective Device"),
+        LobbyMode::Plain(GameMode::TimedBatteries) => lang.t("Protective Device: chargers"),
         LobbyMode::Plain(GameMode::TeamDeathmatch) => lang.t("Team Deathmatch"),
         LobbyMode::Plain(GameMode::Research) => lang.t("Research"),
-        LobbyMode::Plain(GameMode::Blackout) => lang.t("Protective device: blackout"),
-        LobbyMode::Plain(GameMode::FactionWars) => lang.t("Protective device: Faction Wars"),
+        LobbyMode::Plain(GameMode::Blackout) => lang.t("Protective Device: blackout"),
+        LobbyMode::Plain(GameMode::FactionWars) => lang.t("Protective Device: Faction Wars"),
         LobbyMode::Plain(GameMode::FreeForAll) => lang.t("Free for all"),
         LobbyMode::Plain(GameMode::FreezeTag) => lang.t("Freeze Tag"),
         LobbyMode::Plain(GameMode::ArtefactHunt) => lang.t("Artifact Hunt"),

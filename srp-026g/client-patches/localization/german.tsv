@@ -4566,7 +4566,6 @@ st_srp_mode_chargers	Schutzeinrichtung: Ladestationen
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
 st_srp_mode_faction_wars	Schutzeinrichtung: Fraktionskriege
-st_srp_mode_faction_wars_short	Fraktionskriege
 st_srp_mode_free_for_all	Jeder gegen jeden
 st_srp_mode_freeze_tag	Fang den Frost
 st_srp_mode_pistols	FFA: Pistolen
