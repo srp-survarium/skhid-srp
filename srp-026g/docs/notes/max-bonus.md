@@ -28,7 +28,7 @@ Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonu
 - **What a piece holds is gold only at the value that rolls** (`ModificationRolls.HOLDING`: ammo
   bags, item slots, pocket capacity, the artefact container; properties 20, 10, 117, 9). The
   owner, 2026-12-06: "ammo bags +2 should still be green", "gold ones are +1 which are rollable".
-  - Ammo bags roll one strength, +1, on body armour ([built-in-bonuses.md](built-in-bonuses.md)):
+  - Ammo bags roll one strength, +1, on body armour and back pieces ([built-in-bonuses.md](built-in-bonuses.md)):
     **a +1 line is gold, rolled or built-in alike** (the value decides, below); **a +2 line is
     green**: only built-in, the piece's own size, beyond what rolls. Its range on hover is the one
     value, `Ammo bags: [+1]`.

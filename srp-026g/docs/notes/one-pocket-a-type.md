@@ -154,7 +154,7 @@ is bought); the slider may still lower a pocket.
     the new ones too, up to its size;
   - a modification chosen or upgraded onto gear a kit wears (`Account::change_item`): every kit
     wearing it, from the layout it had before the change, as if the piece were put on (the ammo bag
-    a body armour rolls, [built-in-bonuses.md](built-in-bonuses.md)). The lobby is sent the account
+    a body armour or a back piece rolls, [built-in-bonuses.md](built-in-bonuses.md)). The lobby is sent the account
     after a choice too: the exe shows a kit's bags, pockets and weight again only with it
     (`on_profile_changed` 0x222330); `83 46 08` alone changes its copies of the item.
 - **A lowered pocket stays while its size does:** fewer units than the pocket holds, with more

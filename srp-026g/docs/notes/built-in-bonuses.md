@@ -145,13 +145,21 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
   `PlayerModifier.BY_ARMOUR_PROPERTY`); the stock chambering icon 37 (the weapons' chambering
   rolls'). The bots follow it (`bots::guns::Factors::chamber_speed`), though no bot kit rolls it.
 
-- **Ammo bags on body armour** (the owner, 2026-12-06: "body should allow rolling +1 ammo"): the
+- **Ammo bags on body armour and back pieces** (the owner, 2026-12-06: "body should allow rolling +1 ammo"): the
   game's own type 17, which never rolled (drop weight 0). `modifications.tsv` gives 1050 (+1) the
   drop weight 6.4, a kind's strongest row's, and it is the kind's only row that rolls (1051, +2,
   stays built-in only): a body armour of 12 kinds rolls it 2.3 % of the time, an ordinary kind 8.9 %
   (6.4 of 6.4 + 24.4 x 11); 7.5 % of the pieces upgraded three times hold it. Every body armour's
   mask takes the type (the stock masks did); the trousers' (57) and the backpacks' (19) stock masks
-  took it too, and `armor.tsv` takes it out of them, so only body armour rolls it. The lobby counts
+  took it too, and `armor.tsv` took it out of them, so only body armour rolled it. Since 2026-12-17
+  the back pieces roll it again, the backpacks and the oxygen tanks (the owner: "ammo is for
+  enjoyment, never the scarce resource", [three-level-play.md](three-level-play.md) rule 13):
+  character 16 of their `back/` masks. Not the two packs that shorten the respawn time, the Field
+  radio (`scavenger_back_7`, built-in 1221, -25 %) and the Antiradar Veil (`bm_back_9`, 1220,
+  -20 %): they have no bag built in and roll none (the owner: "respawn time backpacks should be like
+  normal backpacks but don't give as much ammo (they are more comfy in dying more often, not shooting
+  more)"). Their respawn built-ins have no `armor.tsv` column: the table leaves them in the configs'
+  default lists as they are. Trousers still do not roll bags. The lobby counts
   a kit's bags over each worn item's built-in and own modifications
   alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
   (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
@@ -173,8 +181,9 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
   by kind; `lobby_rolls` refuses a kind that mixes). The rolled one is the item's own: the eight
   built-ins an item holds at most ([exo-suits.md](exo-suits.md)) are not involved. On the card
   ([max-bonus.md](max-bonus.md)): the rolled +1 gold, a built-in +1 gold, a built-in +2 green, the
-  tooltip's sum (+2 or +3) green. Trousers and backpacks do not roll it, with or without bags of
-  their own (16 pairs of trousers and five backpacks come with some).
+  tooltip's sum (+2 or +3) green. Trousers do not roll it, with or without bags of their own (16
+  pairs come with some); the back pieces that come with bags (five backpacks and the Zarya 4N tank)
+  roll the +1 beside them as body armour does; the two respawn packs roll none.
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
