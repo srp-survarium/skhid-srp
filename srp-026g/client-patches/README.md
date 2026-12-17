@@ -315,6 +315,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/texture_apply.toml`, `texture_apply_026g.asm`, `engine_026g.tsv` (`engine_fill_ps_texture_views`, `engine_context_ps_set_shader_resources`), `sites_026g.tsv` (`ps_textures.apply`), `check_texture_apply_026g.py` | Patch 410: textures_handler<1>::apply (0x3D5C90), the pixel program's textures at each changed list, without its 512-byte memset and with one PSSetShaderResources per run of consecutive slots instead of one per slot ("The pixel program's textures sent in runs of slots" below); the same views bound to the same slots; its check runs the handler's own operations in both exes with a recording context (Unicorn; `tools/check texture-apply`) |
 | `rust/patches/src/ogg_page_crc.toml`, `ogg_page_crc_026g.asm`, `check_ogg_page_crc_026g.py` | Patch 383 computes the Ogg page checksum eight bytes at a time. The page reader still rejects a bad checksum. The original and patched routines are compared in Unicorn. |
 | `rust/patches/src/file_tables.rs`, `src/file_tables.toml`, `src/vostok/file_tables.rs`, `sites_026g.tsv` (`archive_mount.table_asked`, `free_node.table_freed`), `engine_026g.tsv` (`engine_archive_sign_size`), `fields_026g.tsv` (`mt_region.start`), `check_file_tables_026g.py` | Patch 379: each mounted archive's file table (37 MiB for 74 archives, more with every content revision) is taken from the multithreaded arena, whose pages are reserved and committed at the start and never all used, not from the resources (unmanaged) arena, which reached 238.5 of its 256 MiB (README "The archives' file tables are in the multithreaded arena"; `tools/check file-tables`). The same bytes at another address, the block sized for the signature the mounter reads after the table; freed to the arena it lies in. No address space spent or gained; nothing a match computes |
+| `rust/patches/src/resource_floor.rs`, `src/resource_floor.toml`, `src/vostok/startup_arenas.rs` (`resource_floor`), `sites_026g.tsv` (`memory.resource_cap`), `fields_026g.tsv` (`desirable_resources_frame`), `check_startup_memory_026g.py` | Patch 413: the resource arenas are their floor, 512 + 256 MiB, on every PC, as on every PC whose adapter reports 2 GiB; an adapter that reports less (an integrated GPU's 512 MiB) no longer gives them the address space the video driver needs, where the game could not create its shaders at the start (README "The resource arenas at their floor"). `-max_resources_size` still sets them. The video budget is the original's |
 | `rust/patches/src/vorbis_pcm.toml`, `vorbis_pcm_026g.asm`, `check_vorbis_pcm_026g.py` | Patch 387 packs signed 16-bit mono and stereo samples with SSE2 when both rounding modes are nearest and exceptions are masked. Other formats and modes retain their original conversion. |
 | `vorbis_words_026g.asm`, `check_vorbis_words_026g.py` | Patch 381 builds the left-aligned decoder words in one pass. See [measurements and equivalence](../docs/notes/performance-026g.md#vorbis-decode-codewords-on-school). |
 | `rust/patches/src/vorbis_seek.toml`, `vorbis_seek_026g.asm`, `check_vorbis_seek_026g.py` | Patch 388 skips the seek before a sequential sound buffer refill when an initialized, seekable single-stream decoder is already at the requested nonzero sample. Rewinds and position changes still seek. |
@@ -10842,6 +10843,62 @@ A look only: no `simulation_changes.tsv` row. Checked: `cargo test -p patches he
 built. Not run in a game. The reasoning: `../docs/notes/client_patch.md` 3.152,
 `../docs/notes/helmet-decals.md`.
 
+
+## The resource arenas at their floor (patch 413, unreleased)
+
+The game reserves its arenas at its start (`platform::allocate_arenas` 0xE9580) and sizes the two
+resource arenas from what is left of the 32-bit address space: `calculate_desirable_resource_arenas`
+(0xE8DC0) takes the free address space less "engine(fixed)" (the fixed arenas and 2 MiB a stack
+term), less the video memory the adapter reports (at most 2 GiB, and at most 0.9 of that space or
+what leaves the floor), and gives the rest to the resource arenas, at least their floor
+(`minimum_resources_memory_size`, 768 MiB by patch 37), split 2:1. What it does not give them is left
+to the video driver; the engine never reserves it. An adapter reporting 2 GiB leaves the arenas at
+the floor on every PC (512 + 256 MiB in every players' log here, the budget 1554 to 1605 MiB). An
+integrated GPU reports its dedicated memory, often 512 MiB, and then the arenas take the rest.
+
+Two reports (2026-11-30 to 2026-12-12) are such starts. A laptop (Radeon 610M, 8 threads, 16 GB,
+Windows 11) stopped at every start one second after the renderer started: `CreateVertexShader hr ==
+8007000e` (E_OUTOFMEMORY) on a different shader each time, then "Shader is not created"
+(create_xs_hw_impl<ps_data>, int3 0x3C37F6). Its startup dump: the free address space 4037455872
+bytes, the engine's arenas 3466985464 of them with resource arenas of 1288503296 + 644218880, the
+video budget 536870912. Left beside the arenas: 560.0 MiB, where a PC reporting 2 GiB has about
+1635 MiB. The other PC (Windows 10) has the same texture pool as the laptop (47.72 MB, quality
+offset 2: the render's sizes for a 512 MiB budget) and stopped at the E_OUTOFMEMORY assert of
+create_xs_hw_impl<vs_data> (int3 0x3C2944). Neither could load dbghelp.dll for a dump. The native
+arithmetic on the laptop's dump gives its arenas to the byte: (4037455872 - 1567817720 - 536870912)
+aligned down to 64 KiB is 1932722176, "engine(fixed)" being its arenas less the resource arenas, less
+the "CRT allocator" (a static of the image) and plus (8 x 2 + 8) x 2 MiB.
+
+Under Wine, headless (2026-12-17, the revision 100 exe to the login screen, a closed port as the
+server, an RTX 3060 Ti): reporting 2 GiB, the arenas 512 + 256 MiB and at most 2613 MiB of the
+address space below 4 GiB in use; with `-max_video_memory=512` the laptop's layout (1381105664 +
+690487296, budget 512 MiB, the same 47.72 MB pool) and 3800 MiB in use, 296 MiB left; adding
+`-max_resources_size=768`, 512 + 256 and 2605 MiB. Wine's start had 4243 MB free, 206 MB more than
+the laptop's Windows, and its driver stack less to map: no crash there, but the same squeeze.
+
+The patch (`resource_floor`, one lohook; `vostok::startup_arenas::resource_floor`): at
+`memory.resource_cap` (0xE90F5), where the engine sets the cap of the answer to none (`or ebx,-1` /
+`or ebp,-1`, skipped) before it reads `-max_resources_size`, the cap is the floor, the function's own
+argument. The answer is min(size, cap), and the size is never under the floor: the resource arenas
+are 512 + 256 MiB at all three sizings (0xE99C6, 0xE9AED, 0xE9D7F). A given `-max_resources_size`
+sets the cap as before (raised to the floor, 0xEA900). The video budget the function stores (+38h),
+and so the render's automatic sizes, are the original's.
+
+- **What changes:** on a PC whose adapter reports at least the free address space less
+  "engine(fixed)" less 768 MiB (1554 to 1605 MiB in the players' logs here), nothing: its arenas were
+  the floor. On one that reports less, the
+  resource arenas lose what they had over 768 MiB, and the address space beside them gets it: 1075.2
+  MiB on the laptop, left as on a PC with a large card. The first sizing (with the least video memory,
+  320 MiB) reserves the floor at once, where it reserved more and shrank it after the adapter was
+  asked. Nothing a match computes; no row in `../crates/session/src/v026g/simulation_changes.tsv`.
+- **Checked:** `check_startup_memory_026g.py` runs calculate_desirable_resource_arenas whole in
+  Unicorn on the laptop's statistics: the original answers 1932722176 bytes (its dump's arenas) and a
+  512 MiB budget, the build 805306368 and the same budget; reporting 2 GiB, both the floor; with
+  `-max_resources_size` 2048, 1024 and 256, both the same. The patches crate's tests and Clippy.
+  Under Wine, this build with `-max_video_memory=512`: the arenas 512 + 256 MiB, the engine's arenas
+  2339569656 bytes (as a 2 GiB card's), the budget 512 MiB and the 47.72 MB pool, at most 2625 MiB of
+  the address space below 4 GiB in use at the login screen. **Not run** on Windows nor on an
+  integrated GPU; not played.
 ## Spawns clear of bodies (patch 414, unreleased)
 
 The owner, 2026-12-17: "teammates can sometimes spawn one inside another" (Team Deathmatch, the battery

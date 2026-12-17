@@ -1,0 +1,3 @@
+# The harness's own (check.sh --derived): the AK-74's and the RPD's parts stand in the way of nothing
+# (srp-lobby-tables' PartExcludes).
+list	set:int	part:int	thing:int	slot:int

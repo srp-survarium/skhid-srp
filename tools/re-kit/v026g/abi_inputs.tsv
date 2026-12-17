@@ -8665,6 +8665,12 @@ va	name	location	role	basis
 0x00265f80	survarium::lobby_character::place_decal_markers	entry ESP+4	the lobby_character; +D508h.. the three markers (spheres of mask 800h, +0Ch the record's id) made from the host's records not in slot 3: each cast from its place along its direction against mask 20h (0x26613E)	observed
 0x00265f80	survarium::lobby_character::place_decal_markers	entry ESP+8	the host item id (written to +D520h)	observed
 0x00265690	survarium::lobby_character::on_decal_collision_loaded [descriptive]	ECX	the lobby_character (the query's callback, its ctor 0x2847DB: base_character.model/collision, 0xA09EF0); its static body (create_static_rigid_body 0x356D60) to +D504h at the character's +8h	observed
+0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	entry ESP+8	the least video memory, a u64 (320 MiB at all three calls, 0xE990A)	observed
+0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	entry ESP+10h	the resource arenas' floor in bytes, a u64 (minimum_resources_memory_size, 336 MiB native, 768 by patch 37, 0xE9985); the answer is never under it (the checks 0xE8F87..0xE8FBA, 0xE9076..0xE90AB)	observed
+0x000e25e0	vostok::math::min<u64> [descriptive]	entry ESP+4	the first u64	observed
+0x000e25e0	vostok::math::min<u64> [descriptive]	entry ESP+0Ch	the second u64	observed
+0x000ea900	vostok::math::max<u64> [descriptive]	entry ESP+4	the first u64	observed
+0x000ea900	vostok::math::max<u64> [descriptive]	entry ESP+0Ch	the second u64	observed
 0x002f43a0	survarium::players_checker::update	ECX	the checker: a respawn point's +28h (its allies', team set by on_inserted 0x2F4760) or +2Ch (its enemies'); vtable 0xA12D24 slot +30h	observed
 0x002f43a0	survarium::players_checker::update	entry ESP+4	passed on to 0x3078D0 (select_respawn_points' entry ESP+10h, the respawn tick's first argument)	observed
 0x002f43a0	survarium::players_checker::update	entry ESP+8	the time (select_respawn_points' entry ESP+14h)	observed

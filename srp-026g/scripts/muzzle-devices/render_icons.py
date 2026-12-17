@@ -62,17 +62,23 @@ def static_mesh(path):
     return pos, basis(12), basis(16), basis(20), uv, idx
 
 
-def parts(pack, model):
+def file_of(pack, players, path):
+    """The pack's file at `path`, else the players' (a folder of their files: a texture the pack reuses)."""
+    mine = pack / 'files' / path
+    return mine if mine.exists() or players is None else players / path
+
+
+def parts(pack, model, players=None):
     root = pack / 'files/models' / f'{model}.model'
     settings = R.config_strings((root / 'settings').read_bytes())
     out = []
     for key, surface in sorted((k, v) for k, v in settings.items() if k.startswith('lod_hierrarchy.LOD0.surfaces.')):
         material = settings[f'material_settings.{surface}.material_name']
-        mat = R.config_strings((pack / f'files/material_instances/{material}.material').read_bytes())
+        mat = R.config_strings(file_of(pack, players, f'material_instances/{material}.material').read_bytes())
 
         def texture(key):
             name = mat['material.g_stage.effect.' + key + '.value']
-            return np.asarray(Image.open(pack / f'files/textures/{name}.dds').convert('RGBA'))
+            return np.asarray(Image.open(file_of(pack, players, f'textures/{name}.dds')).convert('RGBA'))
         pos, normal, tangent, bitangent, uv, idx = static_mesh(root / f'render/{surface}/converted_model')
         out.append(R.Surface(surface, pos, normal, tangent, bitangent, uv, idx, texture('texture_diffuse'),
                              texture('texture_normal'), texture('texture_fresnel'), texture('texture_roughness')))
@@ -132,13 +138,13 @@ def stock_brightness(inputs):
     return np.mean([R.mean_luma(rgba[(r - 1) * P:(r - 1) * P + H, (c - 1) * W:c * W]) for r, c in STOCK_SCOPES])
 
 
-def icon_of(modules, model, target):
+def icon_of(modules, model, target, players=None):
     """A module's lobby icon (a 171x83 cell, straight alpha) drawn from its model of the modules pack:
     the three-quarter view, the brightness `target`, the weapons' soft shadow. The grips' icons too
     (../weapon-grips/render_icons.py)."""
     W, H = R.CELL_W, R.CELL_H
     camera = view(YAW, PITCH)
-    surfaces = shadowed(parts(modules, model), camera)
+    surfaces = shadowed(parts(modules, model, players), camera)
     exposure = 1.0
     for _ in range(4):      # the finished icon's brightness is not linear in the exposure
         icon = R.render(surfaces, camera, (W - 24, H - 16), light=LIGHT, exposure=exposure)

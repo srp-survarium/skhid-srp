@@ -91,7 +91,7 @@ class Test(unittest.TestCase):
                       open(os.path.join(d, 'modules-069d.json'), 'w'))
             bundle = w.Bundle(d, None)
             self.assertEqual(bundle.guns, [('weapons/a', 'weapons/a_bare')])
-            self.assertEqual(bundle.module_kind('ak74_plastic_forend_ak_74m_stock_plastic_s'), w.FORENDS)
+            self.assertIn(bundle.module_kind('ak74_plastic_forend_ak_74m_stock_plastic_s'), w.WORN)
             self.assertEqual(bundle.module_kind('ak74_m24x15_muzzlebrake_ak_74m_s'), 'muzzlebrakes')
             self.assertIsNone(bundle.module_kind('ak_74m_s'))
 

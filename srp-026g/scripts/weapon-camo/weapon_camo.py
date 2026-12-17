@@ -24,8 +24,9 @@ Which texels are painted (docs/notes/weapon-camo.md, "Where the paint goes"): th
 are only
 - a part a fit replaces (a surface of the whole body that the bare body lacks: a muzzle device,
   detachable sights, a barrel nut, the Glock 17's barrel), as every fitted module is drawn plain;
-  the gun's own handguard is such a part too and is painted (its module is one of
-  modules_069/forends_handguards);
+  the gun's own parts of the kinds a weapon wears for its look (its handguard, pistol grip,
+  magazine, stock: a module of modules_069/forends_handguards, pistolgrips, mags, buttstocks;
+  docs/notes/weapon-parts.md) are such parts too and are painted, as the gun's own look;
 - cartridges: a texture under weapons/ammo/, and the texels of the triangles on a cartridge's bone
   (the rounds seen in a magazine are on the magazine's bone and drawn with the same texels).
 A texture is one mask for everything that draws it. Where a replaced part and the body use the
@@ -56,7 +57,8 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageFilter
 
-FORENDS = 'forends_handguards'      # the kind of module (its folder under MODULES) a gun's own handguard is
+# the kinds of module (its folder under MODULES) of a gun's own parts that are its look: painted
+WORN = {'forends_handguards', 'pistolgrips', 'mags', 'buttstocks'}
 MODULES = 'models/weapons/modules_069'
 AMMO = 'weapons/ammo/'
 CARTRIDGE_BONE = re.compile(r'(bn_)?patron(_?\d+|2nd)?|cartridge|patron_lenta\d+|lenta_(in|out)')
@@ -313,7 +315,7 @@ class Bundle:
                 parts = out.setdefault(texture, {BARE: [], PAINTED: [], CARTRIDGE: []})
                 if texture.startswith(AMMO):
                     parts[BARE].append(corners)
-                elif surface not in kept and self.module_kind(surface) != FORENDS:
+                elif surface not in kept and self.module_kind(surface) not in WORN:
                     replaced.append((texture, corners))
                 else:
                     cartridge = cartridge_triangles(tris, bone, names)

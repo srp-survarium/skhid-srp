@@ -158,6 +158,7 @@ st_ak12_premium_description	Расійскі аўтамат новага пак�
 st_ak12_premium_name	АК-12М1
 st_ak74m_description	Мадэрнізаваны варыянт аўтамата Калашнікава пад боепрыпас 5.45х39. Быў прыняты на ўзбраенне і заслужыў добрую рэпутацыю сярод узброеных сіл. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_ak74m_name	АК-74М
+st_ak74n_545x39_30_round_backelite_mag_name	5.45x39 magazine, 30 rnd., bakelite
 st_ak74n_bundle_descr	<white>Змяшчае наступныя прадметы:\n- Палепшаны "АК-74Н".\n- 2000 патронаў 5.45x39 7Н6М.</white>
 st_ak74n_bundle_name	Набор "АК-74Н"
 st_ak74n_description	Апісанне пакуль недаступнае.
@@ -166,14 +167,22 @@ st_ak74u_description	Укарочаная мадыфікацыя аўтамат�
 st_ak74u_name	АКС-74У
 st_ak74u_premium_description	Укарочаная мадыфікацыя аўтамата АК74 пад боепрыпас 5.45х39. Дзякуючы сваім памерам, шырока выкарыстоўвалася дэсантнікамі, МУС і ахоўнымі структурамі. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_ak74u_premium_name	АКС-74У "Карсар"
+st_ak_545x39_backelite_30_round_mag_name	5.45х39 magazine, 30 rd., bakelite
+st_ak_545x39_plastic_30_round_mag_name	5.45х39 magazine, 30 rd., plastic
+st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Аддача -3%. Час прыцэльвання +1%.
 st_ak_zenit_rk2_foregrip_name	Тактычная рукаятка Зеніт РК-2
+st_ak_zenit_rk3_pistolgrip_name	Zenit RK-3 pistol grip
+st_akm_bakelite_pistolgrip_name	AKM pistol grip, bakelite
+st_akm_sb8_wood_pistolgrip_name	AKM pistol grip, plywood
 st_akmn_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_akmn_name	АКМ
 st_akmn_premium_2_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_akmn_premium_2_name	АКМ "Мсцівец"
 st_akmn_premium_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_akmn_premium_name	АКМ узор. 65 г.
+st_akms_fabdefence_adapter_buttstock_name	AKMS FAB-Defense bracket
+st_aks74u_zenit_b11_forend_name	Zenit B-11 forend
 st_all_factions	Усе гандляры
 st_all_quests	Паказаць усе заданні
 st_already_as_reserve_in_team	Гулец ужо ў рэзерве.
@@ -272,6 +281,7 @@ st_antitoxin_name	Антытаксін
 st_apply_changes_msg	Вы хочаце ўжыць налады?
 st_aps_description	Апісанне пакуль недаступнае.
 st_aps_name	АПС
+st_armacon_charging_handle_name	Armacon AKM charging handle
 st_army_026_mask_desc	Балаклава з адной шырокай прарэзью для вачэй са скасаванага S.T.A.L.K.E.R. 2.
 st_army_026_mask_name	Армейская балаклава
 st_artcontainer_time_corr_perc_name	Час пошуку
@@ -2595,6 +2605,7 @@ st_empty_ammo_message	Недастаткова патронаў!
 st_empty_clan_string	Увядзіце назву клана
 st_empty_name_string	Увядзіце імя
 st_enable_seeding_in_lobby_option	Дазволіць раздачу
+st_enfieldl85a2_tactical_forend_name	L85A2 tactical forend
 st_eng_active_time_desc	Час дзеяння актываваных прылад павялічваецца.
 st_eng_active_time_name	Час дзеяння
 st_eng_electronic_desc	Навучае абыходжанню з найноўшымі электроннымі прыладамі і прататыпамі.
@@ -2644,6 +2655,7 @@ st_exp_reward_match	Атрымана досведу за матч
 st_exp_reward_premium	Бонус за прэміум
 st_experience	Досвед
 st_experience_modifier	Атрыманне досведу
+st_fabdefence_ak47quadrail_forend_name	AK-47 FAB-Defense tactical forend
 st_fabdefence_miki_foregrip_desc	Аддача -3%. Час прыцэльвання +1%.
 st_fabdefence_miki_foregrip_name	Рукаятка FAB-Defense MIKI
 st_fabdefence_ptk_foregrip_desc	Аддача -3.5%. Час прыцэльвання +1.2%.
@@ -2766,6 +2778,7 @@ st_gandp_ris_foregrip_name	Рукаятка G&P RIS
 st_general_volume_option	Агульны
 st_generic_money_name	Рублі
 st_geometry_quality_option	Якасць геаметрыі
+st_glock17_9x19_33_round_mag_name	9x19 magazine, 33 rnd.
 st_glock_17_description	Аўстрыйскі пісталет з палімернай рамкай, патрон: 9x19. Гэты перароблены для аўтаматычнага агню.
 st_glock_17_name	Glock 17
 st_go_to_knowledge_base_message	База ведаў будзе адкрыта ў акне браўзера
@@ -2791,6 +2804,8 @@ st_hk_mp7_silencer_description	Нямецкая зброя самаабарон�
 st_hk_mp7_silencer_name	H&K MP7A1
 st_hk_mp7_silencer_special_description	Нямецкая зброя самаабароны пад боепрыпас 4.6х30, версія MP7A1 з глушыцелем. Распрацоўка Heckler & Koch пад уласны бранябойны патрон; служыць у бундэсверы і паліцыі. Агонь: адзіночны і аўтаматычны.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Легенда"
+st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 magazine, 30 rd.
+st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 magazine, 40 rd.
 st_hold_artifact_action	Трымаць артэфакт
 st_hour_short	гадз.
 st_hud_tutorial_frame_0_text_1	Кіраванне камерай
@@ -2924,8 +2939,11 @@ st_knw_protecting_desc	Знаходзячыся ў анамаліі, вы атр
 st_knw_protecting_name	Абарона анамаліі
 st_knw_synergy_desc	Сіла артэфактаў расце прапарцыянальна іх колькасці.
 st_knw_synergy_name	Сінергія
+st_krebs_vepr_forend_name	Krebs tactical forend
 st_kriss_vector_description	Амерыканскі пісталет-кулямёт пад боепрыпас .45 ACP. Прадстаўлены KRISS у 2000-х; затвор пры аддачы адыходзіць уніз, што памяншае падкідванне ствала. Каліматар Walther Competition II. Агонь: адзіночны, з адсечкай чаргі і аўтаматычны.
 st_kriss_vector_name	KRISS Vector
+st_ks_23_frame_buttstock_name	KS-23M frame stock
+st_ks_23_original_buttstock_name	KS-23M stock
 st_l85a2_description	Брытанская штурмавая вінтоўка схемы булпап, патрон: 5,56x45. Штатная вінтоўка брытанскай арміі.
 st_l85a2_name	L85A2
 st_label_invites	Запрашэнні
@@ -2937,6 +2955,7 @@ st_label_support	Сістэмныя паведамленні
 st_label_teamA	Саюзнікі
 st_label_teamB	Праціўнікі
 st_label_time_average	Час чакання:
+st_lct_pk151_forend_name	PK-151 forend
 st_leave_button	Пакінуць
 st_leave_clan_message	Вы ўпэўнены, што хочаце пакінуць клан?
 st_leave_clan_money_message	Вы ўпэўнены, што хочаце пакінуць клан? Срэбра, унесенае на рахунак рэгістрацыі, будзе страчана.
@@ -2986,10 +3005,14 @@ st_login_menu_status_user_not_confirmed	Ваш акаўнт не пацверд�
 st_login_str	E-mail
 st_lost_modifier	Страчаны мадыфікатар:
 st_loyalty_bonus_rep	Бонус за лаяльнасць
+st_m4_556x45_30_round_mag_name	5.56x45 M4A1 magazine, 30 rd., metal
 st_m4a1_description	Амерыканскі карабін пад боепрыпас 5.56х45. Укарочаная і палегчаная версія вінтоўкі M16, прынятая арміяй ЗША ў 90-х гадах; варыянт M4A1 страляе чэргамі і служыць у сілах спецыяльных аперацый. Агонь: адзіночны і аўтаматычны.
 st_m4a1_name	М4А1
+st_m4a1_tactical_forend_name	M4A1 tactical forend
 st_magnum_description	Рэвальвер калібра .357 Магнум. Упершыню быў прадстаўлены ў 1955 годзе. Некаторыя лічаць яго адным з лепшых прадстаўнікоў свайго класа. Вылучаецца мяккім спускам і высокай дакладнасцю.
 st_magnum_name	Кольт Пітон
+st_magpul_556x45_20_round_mag_name	5.56x45 Magpul magazine, 20 rd.
+st_magpul_556x45_40_round_mag_name	5.56x45 Magpul magazine, 40 rd.
 st_magpul_afg1_foregrip_desc	Аддача -3.5%. Час прыцэльвання +1.2%.
 st_magpul_afg1_foregrip_name	Рукаятка AFG-1
 st_maintenance	Пачалося тэхнічнае абслугоўванне сервераў. Праграма будзе закрыта.
@@ -3019,6 +3042,8 @@ st_match_settings_checkbox_training_match	Трэніровачны бой
 st_match_settings_checkbox_training_match_hint	Рэжым трэніровачнага пакоя
 st_match_settings_clan_match	Кланавы бой
 st_match_time_is_up	Час матча скончыўся!
+st_mauser_m712_20round_mag_name	7.63x25 magazine, 20 rnd.
+st_mauser_m712_buttstock_name	Mauser M.712 stock-holster
 st_mauser_m712_foregrip_desc	Аддача -3.5%. Час прыцэльвання +1.2%.
 st_mauser_m712_foregrip_name	Рукаятка Маўзер M.712
 st_max_carried_weight_description	Пераносная вага:
@@ -3091,6 +3116,8 @@ st_modified	Мадыфікавана
 st_modifier_reroll_description	Вы можаце змяняць толькі адзін мадыфікатар на прадмеце, але неабмежаваную колькасць разоў. Пры змяненні мадыфікатара вам будзе прапанавана выбраць адзін з трох выпадковых мадыфікатараў.
 st_modifier_reroll_timer_description	За срэбра даступна толькі адна спроба ў 6 гадзін.
 st_module_is_installed_on	Модуль усталяваны на
+st_molot_12x76_4_round_mag_name	magazine 12x76, 5 rd.
+st_molot_12x76_8_round_mag_name	magazine 12x76, 8 rd.
 st_money	Грошы
 st_money_modifier	Атрыманае срэбра
 st_money_reward_match	Даход за бой
@@ -3120,6 +3147,7 @@ st_mp443_description	Расійскі армейскі пісталет, пат�
 st_mp443_name	МР-443 «Грач»
 st_mp5a1_description	Нямецкі пісталет-кулямёт, патрон: 9x19. Класіка паліцыі і спецпадраздзяленняў з ролікавым затворам.
 st_mp5a1_name	H&K MP5
+st_mp5a1_tactical_forend_name	H&K MP5 tactical forend
 st_msbs_carbine_description	Польскі модульны карабін пад боепрыпас 5.56х45. Створаны ў 2010-х Ваенна-тэхнічнай акадэміяй і заводам Fabryka Broni; на ўзбраенні польскай арміі як Grot. Прыцэл EOTech 552. Агонь: адзіночны, з адсечкай чаргі і аўтаматычны.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Разгойдванне прыцэла
@@ -3315,6 +3343,7 @@ st_options_video	Графіка
 st_options_voice	Голас:
 st_options_volume	Гучнасць:
 st_other	Іншае
+st_ots144a_tactical_handguard_name	OTs-14 tactical forend
 st_ots14_description	Расійскі аўтамат схемы булпап пад боепрыпас 9х39. Створаны ў ЦКІБ СОО ў 1990-х на аснове АКС-74У для спецпадраздзяленняў. Агонь: адзіночны і аўтаматычны.
 st_ots14_name	АЦ-14 "Навальніца"
 st_oust_commander	Змяніць камандзіра
@@ -3322,6 +3351,7 @@ st_overweight_penalty_description	Уплыў вагі на хуткасць пе
 st_overweight_penalty_name	Пакавальшчык
 st_oxygen_tank_description	Самаробны кіслародны балон, сабраны ўмельцамі ў лагеры Бадзяг. Дыхальная сумесь захоўваецца ў сціснутым, незвадкаваным выглядзе.
 st_oxygen_tank_name	Кіслародны балон
+st_p90_acm_forend_name	ACM FN P90 tactical forend
 st_pain_healt_correction_perc_name	Болевы парог
 st_paperdoll_btn_ammo	Патроны
 st_paperdoll_btn_fix	Палагодзіць
@@ -3384,6 +3414,7 @@ st_points_earned	Ваш узровень
 st_post_process_options	Якасць постапрацоўкі
 st_pp2000_description	Апісанне пакуль недаступнае.
 st_pp2000_name	ПП-2000
+st_ppsh_762x25_71_round_mag_name	PPSH 7.62x25 drum magazine, 71 rd.
 st_ppsh_description	Легендарная зброя перамогі, пісталет-кулямёт сістэмы Шпагіна. У асобных краінах выкарыстоўваўся да канца 80-х гадоў. Аснашчаны сектарным магазінам.
 st_ppsh_name	ППШ-41
 st_premium	Прэміум
@@ -3478,6 +3509,8 @@ st_rdgm_descr	Ручная дымавая граната. Ставіць шчы�
 st_rdgm_name	Дымавая граната РДГ-М
 st_reach_level	дасягнуў <green>Узроўню</green>
 st_ready	Гатовы
+st_redheat_ak_forend_name	АК Redheat tactical forend
+st_redheat_aks74u_custom_forend_name	AKS-74U RedHeat tactical forend
 st_refill_ammo_btn	Ужыць
 st_refill_ammo_label	Боезапас
 st_regen_booster_description	Стары армейскі сухпаёк. Паспяхова выкарыстоўваўся арміямі краін СНД у дакрызісны перыяд. Павышае метабалізм і пры гэтым даволі смачны.
@@ -3663,6 +3696,8 @@ st_right_strafe_action	Крок управа
 st_round_restart_in	Да рэстарту раўнда засталося
 st_rpd_description	Апісанне пакуль недаступнае.
 st_rpd_name	РПД
+st_rpk_74m_545x39_45_round_mag_name	5.45х39 magazine, 45 rd., plastic
+st_rpk_762x39_40_round_bakelite_mag_name	7.62х39 RPK magazine, 40 rd., bakelite
 st_rpk_description	Апісанне пакуль недаступнае.
 st_rpk_name	РПК-74М
 st_saiga_12_description	Расійская самазарадная стрэльба 12 калібра. Створана на «Іжмашы» на аснове сістэмы Калашнікава ў 90-х гадах для палявання і службаў аховы; версія К мае кароткі ствол і складны прыклад. Абсталявана скрынкавым магазінам. Толькі адзіночны агонь.
@@ -3845,6 +3880,7 @@ st_sks_premium_2_description	Самазарадны карабін Сімана�
 st_sks_premium_2_name	СКС "Страла"
 st_sks_premium_description	Самазарадны карабін Сіманава пад патрон 7.62×39мм. Паступіў на ўзбраенне савецкай арміі ў 1949 годзе, але быў выцеснены аўтаматычнай зброяй. Абсталяваны нездымным магазінам.
 st_sks_premium_name	СКС-МФ
+st_sks_tactical_forend_name	SKS tactical forend
 st_slide1_button_accept_label	Далей
 st_slide1_text	Вітаем, выжылы. Вам пашчасціла перажыць канец свету. Пасля тыдняў блуканняў вы нарэшце здолелі дабрацца да мясцін, якія Лес яшчэ не паспеў паглынуць.
 st_slide1_text_enter_name	Якое імя вы абярэце сабе ў гэтым новым свеце?
@@ -4549,6 +4585,7 @@ st_srp_mouse_lock_option	Зафіксаваць вертыкальную адч�
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада
 st_srp_no_muzzle_flash	Без успышкі
+st_srp_not_with	Не ставіцца разам з: %1$s
 st_srp_occlusion	Адсячэнне схаванага
 st_srp_occlusion_accurate	Дакладнае
 st_srp_occlusion_fast	Хуткае
@@ -4564,7 +4601,52 @@ st_srp_paired_new_empty	Новая пара · пуста
 st_srp_paired_new_tactical	Новая пара · такт.
 st_srp_paired_swap_empty	Змена · пуста
 st_srp_paired_swap_tactical	Змена · такт.
+st_srp_part_ak74n_545x39_30_round_backelite_mag_desc	Магазін, 30 патр.
+st_srp_part_ak_545x39_backelite_30_round_mag_desc	Магазін, 30 патр.
+st_srp_part_ak_545x39_plastic_30_round_mag_desc	Магазін, 30 патр.
+st_srp_part_ak_midwest_extended_tactical_forend_desc	Цаўё
+st_srp_part_ak_zenit_rk3_pistolgrip_desc	Пісталетная рукаяць
+st_srp_part_akm_bakelite_pistolgrip_desc	Пісталетная рукаяць
+st_srp_part_akm_sb8_wood_pistolgrip_desc	Пісталетная рукаяць
+st_srp_part_akms_fabdefence_adapter_buttstock_desc	Прыклад
+st_srp_part_aks74u_zenit_b11_forend_desc	Цаўё
+st_srp_part_armacon_charging_handle_desc	Рукаяць затвора
+st_srp_part_enfieldl85a2_tactical_forend_desc	Цаўё
+st_srp_part_fabdefence_ak47quadrail_forend_desc	Цаўё
+st_srp_part_forend	Цаўё
+st_srp_part_glock17_9x19_33_round_mag_desc	Магазін, 33 патр.
+st_srp_part_handle	Рукаяць затвора
+st_srp_part_hkmp7_30_round_mag_desc	Магазін, 30 патр.
+st_srp_part_hkmp7_40_round_mag_desc	Магазін, 40 патр.
+st_srp_part_krebs_vepr_forend_desc	Цаўё
+st_srp_part_ks_23_frame_buttstock_desc	Прыклад
+st_srp_part_ks_23_original_buttstock_desc	Прыклад
+st_srp_part_lct_pk151_forend_desc	Цаўё
+st_srp_part_m4_556x45_30_round_mag_desc	Магазін, 30 патр.
+st_srp_part_m4a1_tactical_forend_desc	Цаўё
+st_srp_part_magazine	Магазін
+st_srp_part_magpul_556x45_20_round_mag_desc	Магазін, 20 патр.
+st_srp_part_magpul_556x45_40_round_mag_desc	Магазін, 40 патр.
+st_srp_part_mauser_m712_20round_mag_desc	Магазін, 20 патр.
+st_srp_part_mauser_m712_buttstock_desc	Прыклад
+st_srp_part_molot_12x76_4_round_mag_desc	Магазін, 4 патр.
+st_srp_part_molot_12x76_8_round_mag_desc	Магазін, 8 патр.
+st_srp_part_mp5a1_tactical_forend_desc	Цаўё
+st_srp_part_ots144a_tactical_handguard_desc	Цаўё
+st_srp_part_p90_acm_forend_desc	Цаўё
+st_srp_part_pistol_grip	Пісталетная рукаяць
+st_srp_part_ppsh_762x25_71_round_mag_desc	Магазін, 71 патр.
+st_srp_part_redheat_ak_forend_desc	Цаўё
+st_srp_part_redheat_aks74u_custom_forend_desc	Цаўё
+st_srp_part_rpk_74m_545x39_45_round_mag_desc	Магазін, 45 патр.
+st_srp_part_rpk_762x39_40_round_bakelite_mag_desc	Магазін, 40 патр.
+st_srp_part_sks_tactical_forend_desc	Цаўё
+st_srp_part_stock	Прыклад
+st_srp_part_valmet_rk62_long_tactical_forend_desc	Цаўё
+st_srp_part_winchester_1894_shell_holder_desc	Прыклад
+st_srp_part_winchester_1894_speedcharger_desc	Рукаяць затвора
 st_srp_particles_quality_hint	Як святло падае на дым і іскры.\n+ Чым вышэйшая якасць, тым больш крыніц святла асвятляюць дым.\n- Густы дым больш нагружае відэакарту.
+st_srp_parts_locked	Нельга, пакуль ідзе пошук матчу ці бой
 st_srp_percent_per_second	%/с
 st_srp_perf_readout_hint	Паказвае ў матчы частату кадраў і што яе абмяжоўвае.\n+ Падказвае, якую наладу знізіць\n- Займае крыху месца на экране
 st_srp_perf_readout_option	Паказчык прадукцыйнасці
@@ -4854,6 +4936,7 @@ st_srp_speed_label	Хуткасць
 st_srp_speed_title	Хуткасць руху: %1$s
 st_srp_stamina_hit_loss	Страта цягавітасці ад трапленняў
 st_srp_static_minimap_option	Статычная мінікарта
+st_srp_stays_with	Не здымаецца, пакуль стаіць: %1$s
 st_srp_tank_autostart_option	Уключаць балон пры адраджэнні
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Хуткасць пад'ёму батарэі і папаўнення каля скрыні з боепрыпасамі:
@@ -5169,6 +5252,7 @@ st_val_description	Апісанне пакуль недаступнае.
 st_val_name	АС "Вал"
 st_valmet_description	Фінская штурмавая вінтоўка пад боепрыпас 7.62х39. Створана фірмамі Valmet і Sako на аснове АК, прынята арміяй Фінляндыі ў 1962 годзе (адсюль назва). Дакладная і надзейная ў арктычных умовах. Агонь: адзіночны і аўтаматычны.
 st_valmet_name	Valmet Rk.62
+st_valmet_rk62_long_tactical_forend_name	Valmet Rk.62 tactical forend
 st_vepr_12_description	Расійская самазарадная стрэльба 12 калібра. Выпускаецца заводам «Молот» на ўзмоцненай скрынцы кулямёта РПК; створана ў 2000-х для спорту, палявання і аховы. Толькі адзіночны агонь.
 st_vepr_12_name	Вепр-12
 st_vepr_12_premium_description	Расійская самазарадная стрэльба 12 калібра. Выпускаецца заводам «Молот» на ўзмоцненай скрынцы кулямёта РПК; створана ў 2000-х для спорту, палявання і аховы. Толькі адзіночны агонь.
@@ -5221,6 +5305,8 @@ st_weight_booster_description	Пратэін, які змяшчае неабхо
 st_weight_booster_name	Пратэін "Анамальная сіла"
 st_winchester1894_description	Распрацаваная амерыканскім канструктарам у далёкім 1894 годзе, гэтая вінтоўка выпускалася да 2006 года, што дазволіла ёй стаць адной з самых вядомых і папулярных паляўнічых вінтовак. Абсталявана трубчастым магазінам.
 st_winchester1894_name	Winchester 1894
+st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
+st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
 st_wrong_skill_points_count	Няправільная колькасць уменняў
 st_wrong_symbol_clan_string	Радок змяшчае недрукаваны сімвал
 st_you_have_no_voucher_for_premium	У вас няма білета актывацыі прэміум-акаўнта.

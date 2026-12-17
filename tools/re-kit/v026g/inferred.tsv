@@ -4230,3 +4230,8 @@ va	status	ref_021d	name
 0x0031ad50	inferred-high		vostok::particle::particle_action::update_when_position_ready
 0x00391e10	inferred-high		vostok::animation::animation_player::compact_event_channels [descriptive]
 0x00391db0	inferred-high		vostok::animation::animation_player::destroy_event_channels [descriptive]
+0x000ff0a0	inferred-high		vostok::platform::is_wow64_process [descriptive]
+0x000ff100	inferred-high		vostok::platform::is_address_space_2gb [descriptive]
+0x000e25e0	inferred-high		vostok::math::min<u64> [descriptive]
+0x000ea900	inferred-high		vostok::math::max<u64> [descriptive]
+0x001062b0	inferred-medium		vostok::platform::get_adapter_video_memory [descriptive]

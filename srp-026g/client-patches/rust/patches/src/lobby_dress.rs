@@ -2495,6 +2495,7 @@ mod tests {
 
     #[test]
     fn all_model_changes_are_kept_even_with_the_scope_filter_open() {
+        crate::vostok::part_sets::kept_for_tests(crate::part_sets::stk2_and_rpd());
         let host = 22990;
         let target = kit(&[(FIRST, host)]);
         let open = Open { asked: Some(target), modules: Some(modules(host)), ..Open::NEW };

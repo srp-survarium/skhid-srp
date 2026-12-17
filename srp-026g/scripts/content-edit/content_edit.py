@@ -114,6 +114,31 @@ Edits (edits.json):
                                                        with `from`) is also a new file at `to` + the rest
                                                        of its path, a path no live file has; applied first,
                                                        the globs below see the copies
+  "part_forms":     [{"file", "base", "forms"}]
+                    the forms of a part set (below) but its base, each a row of the dictionary `file`'s
+                    items_dict made like the base's: `<base name>_parts_<its dict id>`, its config
+                    gameplay/items/weapons/forms/<base config>_parts_<its dict id>.options (part_sets
+                    makes it); the rows go in together at the list's end. Before items.tsv, which
+                    gives every item its row
+  "part_sets":      [{"file", "key", "slots", "forms", "own", "magazines", "reload_by_size"}]
+                    a weapon whose look is a choice of parts, one a slot (srp's
+                    survarium::v026g::dictionary::PartSet; scripts/weapon-parts): the dictionary
+                    `file` gets the set at srp_module_sets/<key> ({slots: [{slot, label, parts}],
+                    forms}, as the server and the lobby read it, the first form the base item); each
+                    other form (part_forms' row) its config, the base's as the rows above leave it,
+                    with data/srp_parts (the parts it wears, which client patch 161 draws) and
+                    drop_weight 0 (a part makes it, no drop gives it);
+                    items_compatibility pairs each form with whatever the base is paired with and
+                    every form with each part, in together. A form wearing a magazine of `magazines`
+                    ({part: its size}) of another size than the base's magazine_capacity holds that
+                    many, its reload_time and reload_empty_time times 1 + reload_by_size x (size /
+                    base size - 1), its reload clips retimed to them (retime_reload's: declare the
+                    base's clips in _inputs) and its card's magazine and reload lines those. A form
+                    of `own` is an item of its own (the PPSh's Drum: its own config, rig and clips;
+                    no part_forms row): its config keeps its rig, clips, body, magazine and reload
+                    (OWN_FORM_KEEPS) and takes every other number of OWN_FORM_TABLES, its card's
+                    lines and its name from its base, drop_weight 0; it is paired with the parts
+                    alone, and the set names it in `own`
   "copy_entries":   [{"source", "files", "list", "where", "expected_count", "action"}]
                     take the matching records of a source list in order, preserving native types.
                     In each file's same list, "replace" fills exactly as many matching slots without
@@ -606,6 +631,182 @@ def copied_table(buf, table, values, path):
             d = copied_table(buf, c, {}, path)
         recs.append(REC.pack(d, i, crc, t, cnt))
     return append_array(buf, recs)
+
+
+def part_set_choices(slots, index):
+    """The parts a form at `index` of a set of `slots` wears (the mixed radix of
+    weapon_modules::forms: a slot's choice 0 none, n its nth part), in the slots' order."""
+    worn, stride = [], 1
+    for slot in slots:
+        choice = index // stride % (len(slot['parts']) + 1)
+        if choice:
+            worn.append(slot['parts'][choice - 1])
+        stride *= len(slot['parts']) + 1
+    return worn
+
+
+def insert_values(buf, toff, values):
+    """Keys of the named table at `toff`, each value_record's of its value, put in all at once in
+    their places by name CRC (one new array)."""
+    assert rec(buf, toff)[3] == T_NAMED, 'not a named table'
+    kids = [bytes(buf[c:c + 24]) for c in children(buf, toff)]
+    taken = {REC.unpack(r)[2] for r in kids}
+    new = []
+    for key, value in values:
+        record = value_record(buf, append(buf, key.encode() + b'\0'), key, value)
+        crc = REC.unpack(record)[2]
+        if crc in taken:
+            raise ValueError('%s: its CRC is taken' % key)
+        taken.add(crc)
+        new.append(record)
+    d, i, c, ty, cnt = rec(buf, toff)
+    REC.pack_into(buf, toff, append_array(buf, sorted(kids + new, key=lambda r: REC.unpack(r)[2])), i, c, ty,
+                  cnt + len(new))
+
+
+def part_forms(edits, buf, added, grown):
+    """edits' "part_forms" (the docstring's)."""
+    for e in edits.get('part_forms', []):
+        d = buf(e['file'])
+        items = find(d, 'items_dict')
+        kids = children(d, items)
+        rows = {value_of(d, find(d, 'dict_id', c)): c for c in kids}
+        base = rows[e['base']]
+        base_name, base_cfg = value_of(d, find(d, 'name', base)), value_of(d, find(d, 'cfg_name', base))
+        stem = os.path.basename(base_cfg).removesuffix('.options')
+        if any(form in rows for form in e['forms']) or len(set(e['forms'])) != len(e['forms']):
+            raise ValueError('part_forms %s: a form is an item already, or twice' % e['base'])
+        entries = [REC.pack(copied_table(d, base, {'dict_id': form, 'name': '%s_parts_%d' % (base_name, form),
+                                                   'cfg_name': PART_FORM_CONFIG % (stem, form)}, 'items_dict'),
+                            *rec(d, base)[1:]) for form in e['forms']]
+        dd, i, c, ty, cnt = rec(d, items)
+        REC.pack_into(d, items, append_array(d, [bytes(d[k:k + 24]) for k in kids] + entries), i, c, ty, cnt + len(entries))
+        added.setdefault(e['file'], []).extend('/items_dict[%d]' % k for k in range(len(kids), len(kids) + len(entries)))
+        grown.setdefault(e['file'], {}).setdefault('/items_dict', 0)
+        grown[e['file']]['/items_dict'] += len(entries)
+        print('part forms of %s: %d items' % (base_name, len(entries)))
+
+
+# A form's config (part_forms, part_sets): its base's config's name and its own dict id.
+PART_FORM_CONFIG = 'gameplay/items/weapons/forms/%s_parts_%d.options'
+# A form of its own (part_sets' `own`) is its base with a part: a part gives no stats, so it takes
+# every number of these tables from its base but what its magazine, its clips and its own model's
+# sight make (OWN_FORM_KEEPS), and its base's name.
+OWN_FORM_TABLES = ('parameters', 'recoil', 'dispersion', 'breath_vibration')
+OWN_FORM_KEEPS = {'/parameters/magazine_capacity', '/parameters/reload_time', '/parameters/reload_empty_time',
+                  '/parameters/aim_offset', '/parameters/drop_weight'}
+OWN_FORM_NAMES = ('ui_desc/text_descriptions/name', 'ui_desc/text_descriptions/description')
+
+
+def own_form(b, source, changed):
+    """The config `b` of a form of its own made its base `source`'s numbers, card and name (the
+    constants above), drop_weight 0; each path changed added to `changed`."""
+    numbers = lambda buf: {path: (t, raw) for path, t, raw in walk(buf)
+                           if t in (T_INT, T_FLOAT) and path.split('/')[1] in OWN_FORM_TABLES}
+    before, mine = weapon_card(bytearray(b)), numbers(b)
+    for path, (t, raw) in numbers(source).items():
+        if path in OWN_FORM_KEEPS or path not in mine:
+            continue
+        old, new = as_number(*mine[path]), as_number(t, raw)
+        if old != new:
+            set_number(b, path[1:], old, new, as_float=t == T_FLOAT)
+            changed.add(path)
+    drop = value_of(b, find(b, 'parameters/drop_weight'))
+    if drop:
+        set_number(b, 'parameters/drop_weight', drop, 0)
+        changed.add('/parameters/drop_weight')
+    for prop, text in weapon_card(b).items():
+        if text != before[prop]:
+            changed.add(set_prop(b, prop, before[prop], text))
+    for path in OWN_FORM_NAMES:
+        old, new = value_of(b, find(b, path)), value_of(source, find(source, path))
+        if old != new:
+            set_string(b, path, old, new)
+            changed.add('/' + path)
+
+
+def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
+    """edits' "part_sets" (the docstring's)."""
+    read_asset = lambda path: bytes(clips[path]) if path in clips else Path(files[path]).read_bytes()
+    for e in edits.get('part_sets', []):
+        d = buf(e['file'])
+        slots, forms, own = e['slots'], e['forms'], e.get('own', [])
+        if any(form not in forms[1:] for form in own):
+            raise ValueError('part_sets %s: an own form is no form of the set but its base' % e['key'])
+        choices = 1
+        for slot in slots:
+            choices *= len(slot['parts']) + 1
+        if len(forms) != choices or len(set(forms)) != len(forms):
+            raise ValueError('part_sets %s: %d forms for %d choices' % (e['key'], len(forms), choices))
+        rows = {value_of(d, find(d, 'dict_id', c)): c for c in children(d, find(d, 'items_dict'))}
+        base_cfg = value_of(d, find(d, 'cfg_name', rows[forms[0]]))
+        # read, not edited: as the rows above leave it
+        source = bytes(bufs[base_cfg]) if base_cfg in bufs else Path(files[base_cfg]).read_bytes()
+        capacity = value_of(source, find(source, 'parameters/magazine_capacity'))
+        sizes = {int(k): v for k, v in e.get('magazines', {}).items()}
+        for n, form in enumerate(forms[1:], 1):
+            cfg = value_of(d, find(d, 'cfg_name', rows[form]))
+            if form in own:
+                own_form(buf(cfg), source, allowed.setdefault(cfg, set()))
+                continue
+            if cfg in files or cfg in bufs:
+                raise ValueError('part_sets: %s is already there' % cfg)
+            copies[cfg] = base_cfg
+            b = bufs[cfg] = bytearray(source)
+            worn = part_set_choices(slots, n)
+            insert_value(b, find(b, 'data'), 'srp_parts', as_table(worn))
+            added.setdefault(cfg, []).append('/data/srp_parts')
+            grown.setdefault(cfg, {}).setdefault('/data', 0)
+            grown[cfg]['/data'] += 1
+            # a form is made by fitting a part: no drop gives one
+            drop = value_of(b, find(b, 'parameters/drop_weight'))
+            if drop:
+                set_number(b, 'parameters/drop_weight', drop, 0)
+                allowed.setdefault(cfg, set()).add('/parameters/drop_weight')
+            size = next((sizes[part] for part in worn if part in sizes), capacity)
+            if size == capacity:
+                continue
+            # a magazine of another size: its reload by the set's rule, the clips retimed to it
+            by = 1 + e['reload_by_size'] * (size / capacity - 1)
+            set_number(b, 'parameters/magazine_capacity', capacity, size)
+            changed = ['/parameters/magazine_capacity']
+            for key in ('parameters/reload_time', 'parameters/reload_empty_time'):
+                try:
+                    old = value_of(b, find(b, key))
+                except KeyError:
+                    continue
+                set_number(b, key, old, round(old * by, 6), as_float=True)
+                changed.append('/' + key)
+            card = weapon_card(bytearray(source))
+            changed.append(set_prop(b, 134, card[134], number_text(size)))
+            changed.append(set_prop(b, 138, card[138], number_text(round(value_of(b, find(b, 'parameters/reload_time')), 3))))
+            assets, written = retime_reload(b, os.path.basename(cfg).removesuffix('.options'), read_asset)
+            if set(assets) & (set(files) | set(clips)):
+                raise ValueError('part_sets: conflicting clips for ' + cfg)
+            clips.update(assets)
+            allowed.setdefault(cfg, set()).update(changed + written)
+        # what the base is paired with, every form is; every form takes each part
+        pairs = find(d, 'items_compatibility')
+        have = set()
+        for row in children(d, pairs):
+            have.add((value_of(d, find(d, 'first_item', row)), value_of(d, find(d, 'second_item', row))))
+        parts = [part for slot in slots for part in slot['parts']]
+        others = sorted(({b2 for a2, b2 in have if a2 == forms[0]} | {a2 for a2, b2 in have if b2 == forms[0]}) - set(parts))
+        new = [(form, other) for form in forms[1:] if form not in own for other in others]
+        new += [(form, part) for form in forms for part in parts]
+        new = [pair for pair in new if pair not in have and pair[::-1] not in have]
+        values = [('compatibility_%d%05d' % (second, first), {'first_item': first, 'second_item': second}) for first, second in new]
+        insert_values(d, pairs, values)
+        added.setdefault(e['file'], []).extend('/items_compatibility/' + key for key, _ in values)
+        grown.setdefault(e['file'], {}).setdefault('/items_compatibility', 0)
+        grown[e['file']]['/items_compatibility'] += len(values)
+        value = as_table({'slots': [{'slot': x['slot'], 'label': x['label'], 'parts': x['parts']} for x in slots],
+                          'forms': forms, **({'own': own} if own else {})})
+        insert_value(d, find(d, 'srp_module_sets'), e['key'], value)
+        added[e['file']].append('/srp_module_sets/' + e['key'])
+        grown[e['file']].setdefault('/srp_module_sets', 0)
+        grown[e['file']]['/srp_module_sets'] += 1
+        print('part set %s: %d forms, %d pairs' % (e['key'], len(forms), len(values)))
 
 
 def add_key(buf, table, key, text):
@@ -2472,7 +2673,7 @@ def retime_reload(config, weapon, read_asset):
         for i, name in enumerate(names):
             source = name.removeprefix('resources/')
             stem = f'animations/single/weapons/srp_reload/{weapon}/{label}_{i}'
-            if source.startswith('animations/single/weapons/srp_reload/'):
+            if source.startswith(f'animations/single/weapons/srp_reload/{weapon}/'):
                 raise ValueError('reload retiming must start from the original clips')
             assets[stem + '.b-spline'] = retime_clip(read_asset(source + '.b-spline'), scales[i % 2])
             assets[stem + '.bones_names'] = read_asset(source + '.bones_names')
@@ -3382,6 +3583,7 @@ def main():
             added.setdefault(p, []).extend(sorted(new_keys - old_keys))
             grown.setdefault(p, {})['/strings'] = len(new_keys) - len(old_keys)
             print('localization %s: %d keys, no fallback' % (p, len(new_keys)))
+    part_forms(edits, buf, added, grown)
     for e in edits.get('add_entry', []):
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
@@ -3519,6 +3721,7 @@ def main():
         print('sort %s by %s: %d of %d entries moved' % (e['list'], e['key'],
                                                           sum(new != old for old, new in enumerate(moved)), len(moved)))
     clips = {}  # animation clips: not configs, so add_event_channel reads them back itself
+    part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips)
     derive = {e['file']: e for e in edits.get('derive_tactical_reload', [])}
     for e in edits.get('retime_reload', []):
         paths = sorted(fnmatch.filter(files, e['files']))
