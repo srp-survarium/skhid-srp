@@ -281,7 +281,7 @@ class Machine:
         uc.mem_write(BLOB, code)
         uc.mem_map(CFG, 0x1000, UC_PROT_ALL)
         uc.mem_map(STACK, 0x100000, UC_PROT_ALL)
-        self.symbols, self.code = symbols, code
+        self.symbols = symbols
 
     def run(self, case, start, stop):
         """The case's machine at `start`, run to `stop`: what the game sees
