@@ -232,6 +232,7 @@ va	name	source	ret_cleanup	result
 0x000e06d0	vostok::resources::resource_children::unlink_child_resource	manual	4	
 0x000e07b0	vostok::resources::resource_children::unlink_from_children	manual	0	
 0x000e07e0	vostok::resources::resource_children::unlink_from_parents	manual	0	
+0x000e3bc0	vostok::threading::current_thread_index [descriptive]	manual	0	EAX: the calling thread's index among the engine's threads (its TLS slot [1F1D638h], made once by TlsAlloc at 0xE3BD9, read by TlsGetValue: the value less one), -1 for a thread never given one; the task pool's on_current_thread_locks/unlocks (0x10D253, 0x10D308) index its per-thread counts by it, and engine_world::logic's wait calls them only when it is not -1 (0x1A546, 0x1A56D)
 0x000e45b0	vostok::buffer_string::appendf	manual	0	EAX: the buffer_string
 0x000e4f40	vostok::memory::doug_lea_allocator::initialize_impl	manual	16	
 0x000e4f80	vostok::memory::doug_lea_allocator::finalize_impl	manual		
