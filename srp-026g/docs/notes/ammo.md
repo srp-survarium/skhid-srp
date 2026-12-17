@@ -76,8 +76,11 @@ rounds' stacks and ids, the load's conversion), `account::item`, `rules::move_it
   a round is "not sold", `47 01` of one "no such item" (it is in no inventory).
 - **The lobby** (`lobby_menu`): no Ammo tab or filters (the five other tabs share the row; a round is
   in no list and in no search, never under All); the ammo window lists every round the weapon takes
-  from the inventory push, full, with what the kit takes and no storage field, no price and no lock;
-  its Apply sends the kit as before. A pocket's stack keeps its storage and price. Sell is not
+  from the inventory push, each row the round, its "Backpack" count (the units the kit's places take)
+  and its clips' cells. It has no storage stepper or label and no "Total cost:" row (gone with their
+  code: the window computes no price and reads no owned count; Apply is enabled on any change and
+  sends each round's units as what it wants in all). Its pocket rows are the owned stacks', capped by
+  what is owned, with no storage stepper or cost either: buying is the shop's. Sell is not
   offered on a round. Putting a weapon on, the game fills its ammo from the rounds (patch 397 picks
   the kit's level, as before among owned stacks). The item card of a round shows what it does. No new
   text.

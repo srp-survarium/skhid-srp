@@ -15,7 +15,7 @@ smoke and a heat haze, about 5 s) and artefacts/artefact_appear_default (heard t
 list copies them, and exe patch 111 plays the copies on the skilled player's own game only:
 
 - fx/artifacts/gifts_of_nature_<kind>: the birth a little weaker, played on every waiting artefact
-  every 12 s (Gifts of Nature): what each emitter makes times GLIMMER (its rate; an emitter that
+  every 6 s (Gifts of Nature): what each emitter makes times GLIMMER (its rate; an emitter that
   only bursts, whose count the edit list cannot reach (its key is `Burst[0]`), its particles' size),
   the light's intensity times GLIMMER and its shadows off;
 - artefacts/artefact_appear_sense: the birth's sound heard to 75 m (Sense of nature: the sound
@@ -40,7 +40,7 @@ T_NAMED, T_BOOL, T_INT, T_FLOAT, T_STR = glow.T_NAMED, glow.T_BOOL, glow.T_INT, 
 # (zhivokost; the Rattle's too) and Onyx's.
 KINDS = ('spring', 'zhivokost_single', 'onix')
 SENSE = 3.0                             # Sense of nature: the birth's sound three times as far
-GLIMMER = 0.7                           # Gifts of Nature: the birth a little weaker
+GLIMMER = 0.85                          # Gifts of Nature: the birth a little weaker
 STOCK_PARTICLE = 'particles/fx/artifacts/emergence_%s.particle'
 GLIMMER_PARTICLE = 'particles/fx/artifacts/gifts_of_nature_%s.particle'
 STOCK_SPL = 'sounds/spl/artefact_appear.spl'
@@ -214,7 +214,7 @@ def make(live):
 ABOUT = ("Sense of nature (503) and Gifts of Nature (514), the artefact tree (docs/notes/artefact-skills.md): "
          "copies of an anomaly artefact's birth that exe patch 111 plays on the skilled player's own game only. "
          "fx/artifacts/gifts_of_nature_<kind>: the stock birth (emergence_<kind>, its config's particle_on_spawn) "
-         "a little weaker, x0.7: each "
+         "a little weaker, x0.85: each "
          "emitter's rate (an emitter that only bursts: its particles' size; a burst's count has no path), the light's "
          "intensity, and the light without shadows. artefacts/artefact_appear_sense (Sense of Nature, the sound only: "
          "the owner, 2026-12-17, \"i think just sound is fine\"): the birth's sound "

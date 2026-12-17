@@ -64,6 +64,7 @@ package
    import survarium.modes.ModeNotice;
    import survarium.modes.RevealNotice;
    import survarium.modes.ModeIntroText;
+   import survarium.player.ProfileSelector;
    import flash.utils.getTimer;
    import survarium.controls.KeptLayer;
    import survarium.controls.QuickSlots;
@@ -813,9 +814,10 @@ package
       // Under the timer, and under the mode's notice while that shows.
       private function showFactionSide(tab:Boolean) : void
       {
-         var side:String = tab && this.minimap.factionWars ? this._profilePanel.profileSelector.faction : null;
+         var selector:ProfileSelector = this._profilePanel.profileSelector;
+         var faction:int = tab && this.minimap.factionWars ? selector.factionId : Faction.NONE;
          var top:Number = this._modeNotice.shown ? Math.max(this.underTimer(),this.modeNoticeFloor()) : this.underTimer();
-         this._factionSide.show(LocalizationData.getName("st_srp_hud_faction_wars_side"),side,this.stageWidth,top);
+         this._factionSide.show(LocalizationData.getName("st_srp_hud_faction_wars_side"),faction,selector.faction,this.stageWidth,top);
       }
 
       public function interface_forced() : Boolean

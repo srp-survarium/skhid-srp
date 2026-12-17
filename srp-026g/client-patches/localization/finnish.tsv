@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Artefaktien aktiivisen vaikutuksen kesto:
 st_srp_artefact_512_name	Artefaktien tuntemus
 st_srp_artefact_513_description	Näet passiiviset artefaktit hehkuna pelaajien jaloissa, myös omissasi.
 st_srp_artefact_513_name	Artefaktinäkö
-st_srp_artefact_514_description	Anomalioissa odottavat artefaktit välähtävät sinulle 12 sekunnin välein.
+st_srp_artefact_514_description	Anomalioissa odottavat artefaktit välähtävät sinulle 6 sekunnin välein.
 st_srp_artefact_514_name	Luonnon lahjat
 st_srp_artefact_521_description	Ottelu alkaa satunnaisella artefaktilla säiliössä; sama laji kaikille ottelussa.
 st_srp_artefact_521_name	Artefaktien vartija
