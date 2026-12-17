@@ -67,7 +67,7 @@ class RuntimeHooks(unittest.TestCase):
                 self.chain(orders)
         chain, = self.chain((2, 0, 1))
         self.assertEqual([h['patch'] for h in chain['chain']], ['second', 'third', 'first'])
-        self.assertEqual(H.asm_text([chain]).count('fxsave [esp]'), 1)
+        self.assertEqual(H.asm_text([chain]).count(f"call {chain['save']}\n"), 1)
 
     def test_chain_compiles_and_observes_context_edits_and_early_stop(self):
         hs = self.chain()
@@ -126,7 +126,7 @@ fn all_run_in_order_but_skip_stops_the_chain() {
             return H.hooks(patches, [], sites, lambda va, n: b'\x90' * n)
         h, = hooks({'index': 'SPRING_LISTS'})
         asm, rs = H.asm_text([h]), H.rs_text([h])
-        self.assertLess(asm.index('bt dword [fixture_run_only], esi'), asm.index('fxsave [esp]'))
+        self.assertLess(asm.index('bt dword [fixture_run_only], esi'), asm.index(f"call {h['save']}\n"))
         self.assertLess(asm.index('cmp esi, 256'), asm.index('bt dword'))
         self.assertIn('jmp fixture_run_replay', asm)
         self.assertIn('pub static fixture_run_only: Only = Only::of(&crate::fixture::SPRING_LISTS);', rs)

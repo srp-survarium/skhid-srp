@@ -38,7 +38,7 @@
 //! 213's rule, lights and probes patch 190's.
 //!
 //! The camera's step rule is the Graphics tab's "Occlusion culling": Accurate (the default) keeps
-//! it; Fast drops it, a hidden answer of its own holding whatever the step (`still_hidden`).
+//! it; Fast drops it, a hidden answer of its own holding whatever the step (`holds_at`).
 
 #![forbid(unsafe_code)]
 
@@ -273,14 +273,22 @@ fn holds(tolerance: Tolerance, step: [f32; 3], centre: [f32; 3], radius: f32) ->
 
 /// Whether the surface at `at`, hidden with `tolerance` for the bound `tested`, stays hidden at
 /// this frame's step: its bound is still the one tested (a thing that moved, turned or changed
-/// since is not what the answer is about) and, with the Graphics tab's Accurate occlusion culling,
-/// the answer holds for the camera's step (with Fast, whatever the step).
+/// since is not what the answer is about) and the answer holds for the camera's step.
 fn still_hidden(list: &impl Listing, at: usize, tested: Option<BoundKey>, tolerance: Tolerance, step: Option<(View, [f32; 3])>,
     occlusion: Occlusion) -> bool {
-    tested.is_some() && list.bound(at) == tested && match occlusion {
+    tested.is_some() && list.bound(at) == tested && holds_at(list, at, tolerance, step, occlusion)
+}
+
+/// Whether a hidden answer about the surface at `at`'s bound holds for this frame's step: always
+/// for no step (no need to read where the bound is). With the Graphics tab's Accurate occlusion
+/// culling; with Fast, whatever the step.
+fn holds_at(list: &impl Listing, at: usize, tolerance: Tolerance, step: Option<(View, [f32; 3])>, occlusion: Occlusion) -> bool {
+    match occlusion {
         Occlusion::Accurate => step.is_some_and(|(view, step)| {
-            let [x, y, z, radius] = list.sphere(at);
-            holds(tolerance, step, view.point([x, y, z]), radius)
+            step == [0.0; 3] || {
+                let [x, y, z, radius] = list.sphere(at);
+                holds(tolerance, step, view.point([x, y, z]), radius)
+            }
         }),
         Occlusion::Fast => true,
     }
@@ -345,16 +353,20 @@ impl Kept {
         let step = step(&self.cameras, view, extra);
         let mut tally = Tally::NONE;
         let mut had_place = Places::NONE;
+        // Each surface's bound now, read once: what its answer is compared with, and what the
+        // query sent now tests.
+        let mut bounds = [None::<BoundKey>; PLACES];
         let mut hidden = [None::<Tolerance>; PLACES];
-        for (at, hidden) in hidden.iter_mut().enumerate().take(list.len()) {
+        for (at, (hidden, bound)) in hidden.iter_mut().zip(bounds.iter_mut()).enumerate().take(list.len()) {
             let place = self.place_of(list, at);
+            *bound = list.bound(at);
             let own = place.filter(|(_, place)| place.tested == Tested::InView).map(|(index, place)| (QueryIndex(index as u32), place.bound));
             match own.and_then(|(index, tested)| Some((index, tested, results.get(index)?))) {
                 Some((index, tested, QueryAnswer::Hidden(tolerance))) => {
                     // Kept for the frames to the next pass only about the bound the query tested,
                     // which is this one's then.
-                    *hidden = (tested.is_some() && tested == list.bound(at)).then_some(tolerance);
-                    let holds = still_hidden(list, at, tested, tolerance, step, occlusion);
+                    *hidden = (tested.is_some() && tested == *bound).then_some(tolerance);
+                    let holds = hidden.is_some() && holds_at(list, at, tolerance, step, occlusion);
                     tally.hidden += 1;
                     tally.held += u32::from(holds);
                     results.set(index, if holds { Store::Occluded } else { Store::Visible });
@@ -370,9 +382,9 @@ impl Kept {
             }
         }
         self.len = list.len();
-        for (at, hidden) in hidden.into_iter().enumerate().take(self.len) {
+        for (at, (hidden, bound)) in hidden.into_iter().zip(bounds).enumerate().take(self.len) {
             let tested = if had_place.has(at) { Tested::InView } else { Tested::OutOfView };
-            self.places[at] = Some(Place { surface: list.id(at), tested, bound: list.bound(at), hidden });
+            self.places[at] = Some(Place { surface: list.id(at), tested, bound, hidden });
         }
         tally
     }

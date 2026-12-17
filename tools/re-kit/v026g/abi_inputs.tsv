@@ -8645,3 +8645,11 @@ va	name	location	role	basis
 0x000a5b10	btCapsuleShape::getAabb	entry ESP+12	btVector3* aabbMax out	observed
 0x00391e10	vostok::animation::animation_player::compact_event_channels [descriptive]	entry ESP+4	the event channels (animation player +750h); called by unsubscribe_event_channel outside a dispatch (+E114h 0) whenever the channel exists, a subscription disabled or not (0x3922E5), and at a dispatch's end when an unsubscribe in it cleared +E116h (0x391586, 0x39184F)	observed
 0x00391db0	vostok::animation::animation_player::destroy_event_channels [descriptive]	EAX	the first channel of a list (the buffer's +E108h, or compact_event_channels' copies on its stack); base_player::deserialize empties the player's at 0x2DB685	observed
+0x00102370	vostok::resources::resources_manager::dispatch_callbacks	ECX	the resources manager (0x1B3A2A0)	observed
+0x00102370	vostok::resources::resources_manager::dispatch_callbacks	entry ESP+4	finalizing_thread (a byte): passed to the walks, which then make no resource and run no callback	observed
+0x00103460	vostok::resources::resources_manager::create_resources<to_create_resource>	EAX	the queries popped off the thread's to_create_resource (linked by +270h); each made by do_create_resource 0x1096C0 (EAX the query, push 0), or failed as canceled when finalizing	observed
+0x00103460	vostok::resources::resources_manager::create_resources<to_create_resource>	entry ESP+4	finalizing_thread (a byte)	observed
+0x000e7710	vostok::resources::queries_result::end_and_delete_self	EAX	the finished queries_result (the dispatch's walk, 0x1024A0..0x1024A7): unless finalizing or cancelled (+44h) its callback (+0, invoke 0x205E0 at 0xE774B), then push_to_grm_cache; always destroyed and freed through its allocator (+28h)	observed
+0x000e7710	vostok::resources::queries_result::end_and_delete_self	entry ESP+4	finalizing_thread (a byte): set, no callback runs	observed
+0x000fbed0	vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear	ESI	the list: +0 count, +8 its mutex, +24h first, +28h last (a thread_local_data's finished_queries, 0x102495; its fs tasks +30h, 0x102431)	observed
+0x000e0a60	vostok::threading::mutex::lock	entry ESP+4	the mutex (a CRITICAL_SECTION); left by LeaveCriticalSection directly ([8700CCh])	observed

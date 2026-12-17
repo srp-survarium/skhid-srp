@@ -3201,3 +3201,8 @@ va	status	ref_021d	name
 0x00090330	reviewed		btTriangleShape::btTriangleShape
 0x000a5b10	reviewed		btCapsuleShape::getAabb
 0x000a2b30	reviewed		BridgeTriangleConvexcastCallback::reportHit
+0x00102370	observed		vostok::resources::resources_manager::dispatch_callbacks
+0x00103460	observed		vostok::resources::resources_manager::create_resources<to_create_resource>
+0x000e7710	observed		vostok::resources::queries_result::end_and_delete_self
+0x000fbed0	observed		vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear
+0x000e0a60	observed		vostok::threading::mutex::lock
