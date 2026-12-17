@@ -485,3 +485,7 @@ vtable	slot	va	class	base	basis
 0x009e4254	0x38	0x0008e290	btTriangleShape	btConvexInternalShape	observed: localGetSupportingVertex, with the margin
 0x009e4254	0x3c	0x0008fe60	btTriangleShape	btConvexInternalShape	observed: localGetSupportingVertexWithoutMargin, the corner of the largest dot
 0x009e4254	0x48	0x0008df60	btTriangleShape	btConvexInternalShape	observed: getAabbSlow, six supports
+0x009e4830	0x04	0x000b8670	BridgeTriangleConvexcastCallback	btTriangleConvexcastCallback	observed: the concave shapes' bridge, made at 0xA2B13 (objectQuerySingle's other concave shapes); processTriangle
+0x009e4830	0x08	0x000a2b30	BridgeTriangleConvexcastCallback	btTriangleConvexcastCallback	observed: reportHit as 0xA2A40's, its normal not in world space (push 0)
+0x009e47d8	0x00	0x00075af0	btConvexCast::CastResult	btConvexCast::CastResult	observed: stored by processTriangle 0xB8755 on its cast result; DebugDraw, a ret 4
+0x009e47d8	0x08	0x0015a4b0	btConvexCast::CastResult	btConvexCast::CastResult	observed: reportFailure, a ret 8

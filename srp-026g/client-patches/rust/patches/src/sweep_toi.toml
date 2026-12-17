@@ -1,6 +1,7 @@
 # Patch 403: a triangle's time of impact for a sweep that only translates,
-# without the rotation math (sweep_toi_026g.asm). Only the decisions: the site
-# and the code.
+# without the rotation math; patch 404, in the same code: no rounds past the
+# fraction the callback and its result callback take (sweep_toi_026g.asm).
+# Only the decisions: the site and the code.
 name = "sweep_toi"
 patch = 403
 
