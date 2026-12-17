@@ -19,7 +19,10 @@ kind `part`, table version 5). Of each of its guns and paints the new version ta
   port), so nothing else of it changes; a bundle's bare body with a surface the source's lacks, or
   another mesh of a surface both have, is refused;
 - the models, materials and textures the source pack lacks (the new parts'); a file the source
-  has stays the source's, and one the bundle makes otherwise is listed.
+  has stays the source's, and one the bundle makes otherwise is listed; a file another pack of
+  release/content.tsv makes (a 0.69d0 gun's texture weapons-069 brought) is that pack's alone, not
+  this one's too (vostok-port pack patch refuses two packs adding one path), and refused when the
+  bundle makes it otherwise.
 
 Writes <packs>/weapon-modules-<m> (refused if it is there; the files that stay are hard links to
 the source's), its record beside it (the source's, with the bundle's guns' plans), and prints its
@@ -40,6 +43,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'content-edit'))
 import content_edit  # noqa: E402
 
 TABLE = 'gameplay/weapon_modules.srpm'
+MANIFEST = Path(__file__).resolve().parents[3] / 'release/content.tsv'
+
+
+def others(packs, own):
+    """{path: (pack, its file)} of every file the packs the manifest composes but `own` add or
+    replace, from their folders in `packs`."""
+    out = {}
+    for line in MANIFEST.read_text(encoding='utf-8').splitlines():
+        kind, _, rest = line.partition('\t')
+        if kind != 'pack':
+            continue
+        name, source = rest.split('\t')[:2]
+        ident, version = name.split('@')
+        # (a pack recorded in a base patch is that patch's, not composed)
+        if ident == own or source.startswith('resources.db.patch_'):
+            continue
+        folder = packs / f'{ident}-{version}'
+        for op in json.loads((folder / 'pack.json').read_text())['operations']:
+            if op['op'] in ('add_file', 'replace_file'):
+                out[op['path']] = (name, folder / op.get('source', 'files/' + op['path']))
+    return out
 
 
 def merge_table(source, bundle, renamed):
@@ -143,6 +167,7 @@ def main():
     renamed = {bare: bare + '_parts' if lost else bare for bare, lost in gone.items()}
     table, changed = merge_table((files / TABLE).read_bytes(), (bundle / TABLE).read_bytes(), renamed)
     adds, other = {}, []
+    elsewhere, theirs, clash = others(src.parent, spec['id']), [], []
     bares = {f'models/{bare}.skinned_model/': bare for bare in renamed}
     for f in sorted(p for p in bundle.rglob('*') if p.is_file()):
         path = f.relative_to(bundle).as_posix()
@@ -152,7 +177,13 @@ def main():
             if (files / path).read_bytes() != f.read_bytes():
                 other.append(path)
             continue
+        if path in elsewhere:
+            pack, made_there = elsewhere[path]
+            (theirs if made_there.read_bytes() == f.read_bytes() else clash).append(f'{path} ({pack})')
+            continue
         adds[path] = f
+    if clash:
+        sys.exit('the bundle makes otherwise files another pack makes:\n  ' + '\n  '.join(clash))
     made = {}
     for head, bare in bares.items():
         if gone[bare]:
@@ -189,6 +220,7 @@ def main():
     (dest.parent / f'{dest.name}.modules-069d.json').write_text(text)
     for dict_id, worn in changed:
         print(f'gun {dict_id}: its own parts and bare body the bundle\'s, {worn} parts worn added')
+    print(f'{len(theirs)} files another pack makes, left to it' + ''.join(f'\n  {p}' for p in theirs))
     print(f'{len(adds)} files added; {len(other)} the bundle makes otherwise, kept the source\'s'
           + ''.join(f'\n  {p}' for p in other[:20]))
     print(f"weapon-modules@{args.version}: {hashlib.sha256((dest / 'pack.json').read_bytes()).hexdigest()}")

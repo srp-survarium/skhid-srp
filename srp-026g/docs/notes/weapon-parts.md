@@ -210,9 +210,11 @@ alone.
 
 ## Content
 
-- weapon-modules@80: the 30 guns' and their paints' port (resource-porter feat/parts-069) merged
+- weapon-modules@81: the 30 guns' and their paints' port (resource-porter feat/parts-069) merged
   over @77 by `scripts/weapon-parts/pack.py`: their own parts and bare bodies, the 39 parts as Look
-  rows; every other file @77's.
+  rows; every other file @77's. A file another pack of the manifest makes (weapons-069's textures of
+  its guns, the scopes' packs') is that pack's alone: @80 carried 132 of them byte for byte, and
+  vostok-port pack patch refuses two packs adding one path.
 - weapon-decal-uv@49: the new bare bodies' decal coordinates, each surface the old bare body's
   (`scripts/weapon-parts/decal_uv.py`).
 - weapon-parts-069@1: the parts' lobby icons (LobbyMenu_AmmoIcons columns 9 and 10), drawn from
