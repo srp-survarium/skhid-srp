@@ -73,14 +73,16 @@ class Run:
         self.loaded = loaded
         self.refusal_log = None
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
-        for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
-            start = base.IMAGE_BASE + rva
-            emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
+        self.mapped = []
+        for name, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
+            start, section = base.IMAGE_BASE + rva, name.rstrip(b"\0").decode()
+            self.map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, f"the image's {section}")
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
-        for at, size in ((CLIENT, 0x200000), (GAME, 0x20000), (READER, 0x1000), (WORLD, WORLD_ROOM),
-                         (STACK, STACK_ROOM), (STUBS, 0x1000), (HOLDER, 0x60000), (POOL, 0x1000), (PACKET, 0x1000),
-                         (REGISTRY, 0x11000)):
-            emu.mem_map(at, size, UC_PROT_ALL)
+        for at, size, user in ((CLIENT, 0x200000, "CLIENT"), (GAME, 0x20000, "GAME"), (READER, 0x1000, "READER"),
+                               (WORLD, WORLD_ROOM, "WORLD"), (STACK, STACK_ROOM, "STACK"), (STUBS, 0x1000, "STUBS"),
+                               (HOLDER, 0x60000, "HOLDER"), (POOL, 0x1000, "POOL"), (PACKET, 0x1000, "PACKET"),
+                               (REGISTRY, 0x11000, "REGISTRY")):
+            self.map(at, size, f"check_world_check's {user}")
         self.word(GAME + 0x19238, REGISTRY)
         self.registry(CLIP_IDS)
         self.word(CLIENT + 0x1F1C40, GAME)
@@ -112,6 +114,15 @@ class Run:
             if address == CLOSE: self.close_stub = handle
         for address in (self.loaded, EPILOGUE):
             emu.hook_add(UC_HOOK_CODE, self.stop, begin=address, end=address)
+
+    def map(self, at, size, user):
+        """Map `size` bytes at `at` for `user`. Every fixture built on this Run picks its addresses by
+        hand, so a region another user holds already is refused, naming both."""
+        for start, end, other in self.mapped:
+            if at < end and start < at + size:
+                raise ValueError(f"{user} at {at:#x}..{at + size:#x} overlaps {other} at {start:#x}..{end:#x}")
+        self.emu.mem_map(at, size, UC_PROT_ALL)
+        self.mapped.append((at, at + size, user))
 
     def registry(self, ids):
         """The registry numbered with `ids` pairs (their entries are never read)."""
