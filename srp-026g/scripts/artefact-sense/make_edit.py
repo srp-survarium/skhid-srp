@@ -15,7 +15,7 @@ smoke and a heat haze, about 5 s) and artefacts/artefact_appear_default (heard t
 list copies them, and exe patch 111 plays the copies on the skilled player's own game only:
 
 - fx/artifacts/gifts_of_nature_<kind>: the birth a little weaker, played on every waiting artefact
-  every 6 s (Gifts of Nature): what each emitter makes times GLIMMER (its rate; an emitter that
+  every 8 s (Gifts of Nature): what each emitter makes times GLIMMER (its rate; an emitter that
   only bursts, whose count the edit list cannot reach (its key is `Burst[0]`), its particles' size),
   the light's intensity times GLIMMER and its shadows off;
 - artefacts/artefact_appear_sense: the birth's sound heard to 75 m (Sense of nature: the sound

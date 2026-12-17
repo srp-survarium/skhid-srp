@@ -25,7 +25,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 | 1 | 0 | 503 | Sense of Nature | 1 | an artefact's birth heard to 75 m, for its player | exe (patch 111) + content |
 | 2 | 5 | 512 | Knowledge of Artifacts | 5 | active duration +5% | data: modifier 39 |
 | 2 | 5 | 513 | Artifact Sight | 1 | passive artefacts seen as leg glows, own too | exe (patch 111's gate) |
-| 2 | 5 | 514 | Gifts of Nature | 1 | artefacts waiting in anomalies flash every 6 s, for its player | exe (patch 111) + content |
+| 2 | 5 | 514 | Gifts of Nature | 1 | artefacts waiting in anomalies flash every 8 s, for its player | exe (patch 111) + content |
 | 3 | 10 | 521 | Keeper of the Artifacts | 1 | starts with a random artefact | server + exe |
 | 3 | 10 | 522 | Artifact Container | 1 | a pocket becomes an artefact container | data: modifiers 14, 15 |
 | 3 | 10 | 523 | Forest Protection | 4 | bullet and fragment damage -5% in an anomaly | data: modifier 41 |
@@ -551,19 +551,15 @@ chooses each.
   column 1, under Sense of Nature (5 points, as row II), one rank; modifier 40 bit 17 (131072).
   Icon: 0.69d0's `skills/anomaly/6.png` (an artefact inside glowing rings; no skill of the tree
   had it).
-- What it does: every 6 s of the match's clock (12 s as first built; the owner after playing it,
-  2026-12-17: "12s flash from the skill is too rare, let's make it 6", "and we can slightly increase
-  power": the strength 0.7 -> 0.85) (the period of the core's newest simulation time,
-  `maximum_time` / 6000: a rollback plays again up to it, never back past it, so a period flashes
-  once; a new match or a late join starts its clock again), every artefact waiting in an
-  anomaly's container (state 2) flashes on its player's own game: `fx/artifacts/
-  gifts_of_nature_<kind>` at its container's transform (get_transform, the birth's own).
-  All of them at once: the anomalies pulse.
-- "Slightly less pronounced" (my pick, 0.7): the kind's stock birth with each emitter's rate
-  times 0.85 (an emitter that only bursts, the haze and the smoke, whose burst count the edit list
-  cannot reach (its key is `Burst[0]`): its particles' size times 0.7), its light's intensity
-  times 0.85 and the light without shadows (up to six such lights every 6 s); no sound and no
-  growing model (the stock birth's). About 5 s of light and rays every 6 s: nearly always lit.
+- Every 8 s of match time (#4205, up from 6 s in revision 101), all artefacts waiting
+  in anomaly containers (state 2) flash together for the skilled player. The game plays
+  `fx/artifacts/gifts_of_nature_<kind>` at the container's birth transform. The period is
+  `maximum_time` / 8000, so rollback to an earlier tick cannot repeat a flash. A new match
+  or a late join starts the clock again.
+- The effect keeps revision 101's strength. The emitter rates, burst particle sizes and
+  light intensity are each 0.85 times the stock birth values. The haze and smoke use size
+  because the edit list cannot address `Burst[0]`. Up to six lights appear per pulse,
+  with shadows disabled. The light and rays last about 5 s, with no sound or growing model.
 - At most four of a colour at once (the nearest four to the player's eye): every map has at most
   four artefacts of a kind lying at once (its anomalies' `max_artefacts_count`, maps_tab.md), so
   all of them today.
