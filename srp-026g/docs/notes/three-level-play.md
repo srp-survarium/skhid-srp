@@ -30,7 +30,8 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 18 | **Bullet speed decides medium range a lot** (the VSS is very hard to use there). A slow bullet can be paid for with a falloff of only 10%, or made faster. | owner |
 | 19 | **Every number is a lever**: falloff, bullet speed, damage, pierce, fire rate, magazine, reload, aim time, spread, weight. None is fixed. | owner |
 | 20 | **Min-maxing is possible**: a player can go all in on speed, on artefacts, on sound or on armour, and it shows. | owner |
-| 21 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 21 | **It is a shooter first.** Bonuses that win fights come first; isolation is chosen by almost no one and only matters when it reaches 100%. | owner |
+| 22 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -71,10 +72,9 @@ replace them. A sniper rifle's real measure, one hit to the head, is not in the 
 | **Median kill, perfect aim, 20 m** | 171 ms | 215 ms | 250 ms |
 | **Rounds to kill at 25%** | 8–12 | 12–16 | 16–20 |
 | **Isolation per piece, ordinary set** | up to 0.05 | up to 0.20 | up to 0.30 |
-| **Isolation per piece, isolation set** | 0.15 | 0.45 | 0.75 |
-| **The same, all in: the best roll on every piece (+0.10) and full Resistance (+0.15)** | 0.40 | 0.70 | 1.0 |
-| **Anomaly damage taken, isolation set with full Resistance** | 70% | 40% | 10% |
-| **The same, all in** | 60% | 30% | none |
+| **Isolation per piece, isolation set** | 0.15 | 0.50 | 0.75 |
+| **The same, all in: the best roll on every piece (+0.25) and full Resistance (+0.25)** | 0.65 | 1.0 | 1.0 with either one |
+| **Can a kit be immune to anomalies** (rule 21) | No, whatever it does | Only the isolation set, all in: every roll and the full skill | The isolation set with the skill or its rolls; mixes with both |
 | **Artefact containers from gear** | 0–1; artefact set 2 | 0–1; artefact set 3 | 0–1; artefact set 4 |
 | **Pockets x depth, ordinary set** | 1 x 1 to 2 x 2 | 2 x 1 to 2 x 2 | 2 x 1 to 3 x 2 |
 | **Pockets x depth, pockets set** | 3 x 2 | 3 x 3 | 4 x 4 |
@@ -186,7 +186,7 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 | Set | Gr. | Playstyle | Armour now | Armour new | Iso now | Iso new | Pockets | Art. | Signature |
 |---|---:|---|---|---|---:|---:|---|---:|---|
-| Explorer | 8 | **Artefact** + **Isolation** | 60/60/60 | 45/45/45 | 0.60–0.65 | 0.45 | 2 x 2 | 3 | The anomaly suit: two containers and one from the set, Breeze's 100 s of oxygen |
+| Explorer | 8 | **Artefact** + **Isolation** | 60/60/60 | 45/45/45 | 0.60–0.65 | 0.50 | 2 x 2 | 3 | The anomaly suit: two containers and one from the set, Breeze's 100 s of oxygen |
 | Scout | 8 | **Chest** + Mobile | 73/64/39 | 75/55/35 | 0.40–0.50 | 0.20 | 2 x 1 | 0 | Sokol's front plate, speed |
 | Viper | 8 | **Mobile** | 65/65/65 | 55/55/55 | 0.10 | 0.10 | 2 x 1 | 0 | Backpedal, speed, speed while aiming |
 | Pathfinder | 9 | **Back** + Silent | 60/82/65 | 55/80/60 | 0.20 | 0.20 | 2 x 2 | 0 | Rear panel, quiet steps |
@@ -223,7 +223,7 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 - Pilgrim gains a fourth container (three now).
 - Isolation becomes a choice at level 3: both exoskeletons and Zubr give theirs up. OZK-18KB is
-  immune with full Resistance and its rolls together; Pilgrim reaches 0.90 with both.
+  immune with full Resistance or with its rolls; Pilgrim, Firefighter and Omicron need both.
 - Forest Protection (bullets -20% inside an anomaly) is then worth its four points for OZK-18KB,
   Pilgrim, Firefighter and Omicron, and for nobody else.
 
@@ -525,7 +525,7 @@ The model's table "All in on one thing" gives each level's ceiling from pieces, 
 | **Sound** | Steps 15% quieter | One roll, on the boots only | Nothing | Trousers can roll quiet steps too, and a quiet set's bonus adds to it: 15% + 15% + 10% |
 | **Armour** | The level's heaviest set with an armour roll on every piece (+0.03) and a back armour roll (+0.06) | Zubr at level 3: 0.95 chest, 0.98 back | 35 kg, no sprint to speak of | None |
 | **Artefacts** | Level 1: 2 containers; level 2: 3; level 3: 4, with search time -50%, Pilgrim's power +15% and the Artifact Container skill's extra one | The pure artefact set, gloves' search roll, the artefact booster | Pilgrim's 32 kg; at level 1 Hunter's 6 kg Dar 2M | None beyond section 5 |
-| **Isolation** | With the new rolls and skill: level 1 0.40 a piece, level 2 0.70, level 3 1.0 | The isolation set with an isolation roll on every piece | Armour for its weight | None beyond section 5 |
+| **Isolation** | Level 1: 0.65 a piece at most, never immune; level 2: 1.0 with every roll and the full skill; level 3: 1.0 with either | The isolation set with an isolation roll on every piece | Armour for its weight | None beyond section 5 |
 | **Handling** | Levels 1 and 2: one roll of each kind, on the gloves (aim time 8%, recoil 10%, reload 15%); level 3: aim time 31%, recoil 20%, reload 42% from built-ins across the kit | Gloves at levels 1 and 2; Veles, Duty and Combat pieces at level 3 | At level 3 the heavy vests those pieces belong to | None: level 3 is where it stretches |
 | **Stamina** | Sprint cost -40%, recovery +38% to +54% | Rolls on vest, trousers, boots and pack | Nothing | None |
 | **Carrying** | +14 kg at levels 1 and 2, +16 kg at level 3 | Rolls and the weight booster | Nothing | None |
@@ -541,6 +541,16 @@ read from each item's mask. Two changes:
 
 - **Backpacks roll +1 ammo bag** (rule 13): character 16 of every backpack's mask, as body armour
   has it. Oxygen tanks too.
+- **Trousers roll quiet steps** (rule 20), as boots do: 10/12/15%.
+- **Respawn backpacks are the exception.** A pack that shortens the respawn time (the field radio,
+  the anti-radar) is a normal backpack of its level for pockets, with no ammo bag built in and no
+  ammo bag roll: it is for dying more often, not for shooting more (the owner, 2026-12-17).
+- **Isolation is a threshold, not a scale** (rule 21). Partial isolation wins no fight, so almost
+  nobody takes an isolation roll over a combat one; it matters at 100%, where a player can stand in
+  an anomaly and shoot out of it. A roll adds 0.15 to 0.25 to a piece and Resistance up to 0.25 more,
+  and both stay as they are. What was broken is who could reach 100%: level 1's Chemical protection
+  at 0.50 a piece got there. Section 5's base values set the threshold by level instead: never at
+  level 1, only all in at level 2, with the skill or the rolls at level 3.
 - **Trousers roll quiet steps** (rule 20), as boots do: 10/12/15%.
 - **Respawn backpacks are the exception.** A pack that shortens the respawn time (the field radio,
   the anti-radar) is a normal backpack of its level for pockets, with no ammo bag built in and no

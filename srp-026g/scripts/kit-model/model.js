@@ -52,8 +52,8 @@ for (const r of rows('sets.tsv').slice(1)) {
 }
 
 // A kit: pieces by slot, a set bonus if the pieces are one whole set, optional best rolls.
-// Isolation a rank of Resistance adds: 0.05 in the game today, 0.03 in the design (KIT_MODEL_RESISTANCE).
-const RESISTANCE = +(process.env.KIT_MODEL_RESISTANCE || 0.05);
+// Isolation a rank of Resistance adds.
+const RESISTANCE = 0.05;
 const BASE = { pocket_slots: 1, pocket_slot_size: 1, ammo_bags: 3, artefact_slots: 0 };
 function kit(keys, bonus = {}, gold = false) {
   const k = { kg: 0, oxygen: 0, zone: { chest: 0, back: 0, arms: 0, legs: 0, head: 0, hands: 0, feet: 0 }, iso: {}, m: { ...BASE } };
