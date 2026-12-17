@@ -24,7 +24,8 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 12 | **Level 1 resembles 0.21**, where the SKS and the AKM were well balanced against each other. | owner |
 | 13 | **Ammo is for enjoyment, never the scarce resource**: running dry is a bad constraint. Backpacks can roll +1 ammo bag. | owner |
 | 14 | **Boosters change how a kit plays** and are part of the model. | owner |
-| 15 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 15 | **Reloads do not decide medium range.** A 20-round weapon still kills a target with its magazine, and has something small to cover for the ten missing rounds. | owner |
+| 16 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -35,8 +36,8 @@ a hit deals `damage x (1 - clamp(armour - pierce, 0, 1))` to a body of 1.0 healt
 |---|---|---|
 | **Hits to kill** | Chest hits against a vest, default ammo | Levels, counters, rule 10 |
 | **Rounds to kill** | Hits to kill divided by accuracy, which the recoil character moves (section 8) | Magazine size, reload pressure |
-| **Start to kill** | Aim time plus the time from the first to the last hit | Class roles by range |
-| **Kills per magazine** | Magazine divided by rounds to kill | Sustained fights, machine guns |
+| **Kill time** | Aim time plus the rounds to kill at the weapon's fire rate; no reloads | Class roles by range |
+| **Kills per magazine** | Magazine divided by rounds to kill | Machine guns, small magazines (rule 15) |
 
 Accuracy assumed until live numbers replace it (the server keeps shots and hits per weapon):
 
@@ -248,28 +249,47 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 | **Sniper rifle** | 50 m and up | Heavy; anyone standing still | Mobile, Silent, close range | 30 m | 70% by 100 m |
 | **Machine gun** | 20–50 m, through cover | Players behind walls and in doorways | Flankers; its own reload and weight | 30 m | 70% by 50–65 m |
 
-Kill time at real accuracy decides a class's range: aim time, the rounds a kill takes at the
-accuracy of section 2, and a reload for every magazine emptied on the way, against the level's
-median vest. At 10 m the median SMG must beat the median rifle by 10% or more, and at 40 m the
-rifle must beat the SMG by 10% or more, at every level.
+Kill time at real accuracy decides a class's range: aim time plus the rounds a kill takes at the
+accuracy of section 2, against the level's median vest. Reloads are not counted: they do not decide
+medium range (the owner, 2026-12-17). At 10 m the median SMG must beat the median rifle by 10% or
+more, and at 40 m the rifle must beat the SMG by 10% or more, at every level.
 
 | Level | Class | 10 m now | 10 m new | 40 m now | 40 m new |
 |---|---|---:|---:|---:|---:|
-| 1 | SMG | 1.05 s | 0.83 s | 6.07 s | 5.59 s |
+| 1 | SMG | 1.05 s | 0.83 s | 3.15 s | 2.79 s |
 | 1 | Rifle | 1.07 s | 1.07 s | 2.17 s | 2.17 s |
-| 2 | SMG | 1.03 s | 0.91 s | 6.62 s | 7.23 s |
+| 2 | SMG | 1.03 s | 0.91 s | 3.53 s | 3.53 s |
 | 2 | Rifle | 1.01 s | 1.01 s | 2.67 s | 2.63 s |
 | 2 | Machine gun | 1.12 s | 1.12 s | 2.92 s | 2.92 s |
-| 3 | SMG | 0.87 s | 0.87 s | 5.52 s | 5.52 s |
-| 3 | Rifle | 1.15 s | 1.11 s | 6.22 s | 2.69 s |
+| 3 | SMG | 0.87 s | 0.87 s | 2.78 s | 2.64 s |
+| 3 | Rifle | 1.15 s | 1.11 s | 2.87 s | 2.47 s |
 | 3 | Machine gun | 1.29 s | 1.29 s | 2.88 s | 2.88 s |
 
 - **Now**: level 1 has no close-range class (1.05 s against 1.07 s), level 2's SMGs are no faster
-  than its rifles at 10 m, and level 3's rifles lose to SMGs at 40 m because five hits at 15%
-  accuracy is 34 rounds, one more magazine than they hold.
-- **New**: SMGs lead at 10 m by 22%, 10% and 22%; rifles lead at 40 m at every level.
-- **Machine guns** already own 40 m and beyond: 100 rounds means no reload inside a kill. That is the
-  PKP's game, and it needs no change.
+  than its rifles at 10 m, and level 3's SMGs beat its rifles at 40 m.
+- **New**: SMGs lead at 10 m by 22%, 10% and 22%. Rifles lead at 40 m by 22% and 25% at levels 1
+  and 2 and by 6% at level 3, which is short of the rule: the Vector's and the MP7's falloff close it.
+- **Machine guns** are no faster per kill than rifles. Their game is the magazine: six to eight
+  kills in 100 rounds where a rifle has under two in 30, which is what lets the PKP shoot through
+  walls at someone it cannot see. They need no change.
+
+### Small magazines
+
+A 20-round automatic still kills a target with its magazine: every one makes 1.25 kills a magazine
+at 20 m and real accuracy, against 1.5 to 2.5 for its 25- and 30-round peers. It must have
+something to cover for the ten missing rounds, small, of its own kind:
+
+| Weapon | Level | Covers with |
+|---|---:|---|
+| Kashtan | 1 | Reload 2.0 s against 2.6 s, aim 0.15 s against 0.22 s, 1.7 kg against 2.8 kg |
+| PP-2000 | 2 | Four hits against 4.5, reload 2.1 s against 2.4 s, 1.4 kg |
+| MP7 | 3 | Four hits against five (pierce 0.50) |
+| 9A-91 | 3 | Reload 2.4 s against 3.0 s, 1.8 kg against 3.4 kg |
+| Groza | 3 | Aim 0.18 s against 0.25 s, three ammo types; its reload (3.2 s) is slower than its peers' and should not be |
+| AS Val | 3 | Reload 2.5 s against 3.0 s, silent |
+| Ash-12, SCAR-H | 3 | Three hits against four |
+
+So only the Groza lacks a clear cover: its reload goes to the class's 3.0 s or under.
 
 The changes: SMG damage falls to 60% by 35 m (the P90 keeps its reach), rifles keep full damage to
 20, 30 and 40 m by level (the close rifles keep their short range), level 1 SMGs gain pierce (0.20

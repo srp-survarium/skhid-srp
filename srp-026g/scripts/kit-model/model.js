@@ -96,12 +96,12 @@ const interval = g => A.interval(g.w);
 // Aimed single shots land more often than automatic fire: sniper rifles twice, shotgun cones half again.
 const CLASS_ACC = { Sniper: 2, Shotgun: 1.5 };
 const acc = (g, d) => Math.min(0.9, ACC[d] * (CLASS_ACC[g.cls] || 1));
-// Aim, then the rounds a kill takes at that accuracy, with a reload for each magazine emptied on the way.
+// Aim, then the rounds a kill takes at that accuracy. Reloads are not counted (the owner, 2026-12-17:
+// reloads do not decide medium range); a small magazine is judged by kills a magazine instead.
 function killTime(g, a, d) {
   const h = hits(g, 'front', a, d); if (h > 90) return { time: NaN, rounds: NaN };
   const rounds = Math.ceil(h / acc(g, d));
-  const reload = g.w.reload_empty ?? g.w.reload;
-  return { rounds, time: g.w.aim_time + (rounds - 1) * interval(g) + Math.floor((rounds - 1) / g.w.magazine) * reload };
+  return { rounds, time: g.w.aim_time + (rounds - 1) * interval(g) };
 }
 
 const out = []; const P = s => out.push(s);
@@ -173,7 +173,7 @@ for (const L of [1, 2, 3]) {
   const nextVests = Object.values(pieces).filter(p => p.level === L + 1 && p.slot === 'torso' && !p.copy).map(p => p.armor);
   const nextMid = nextVests.length ? median(nextVests) : NaN;
   P(`\n### Weapons\n\nVests of the level: lightest ${f2(light)}, median ${f2(mid)}, heaviest ${f2(heavy)}${nextVests.length ? `; next level's median ${f2(nextMid)}` : ''}.`);
-  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m; sniper rifles twice that, shotguns half again), with aim time and reloads, without a recoil character.\n');
+  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m; sniper rifles twice that, shotguns half again), with aim time, without reloads or a recoil character.\n');
   P('| Weapon | Class | Gr. | Hits: light / median / heavy | Next level | Rounds at 20 m | Magazine | Kills a magazine | Kill time 10 m | 20 m | 40 m | 70 m | Ammo |');
   P('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   const t = (g, d) => { const k = killTime(g, mid, d); return Number.isFinite(k.time) ? f2(k.time) + ' s' : '-'; };
@@ -185,6 +185,16 @@ for (const L of [1, 2, 3]) {
   for (const c of ['SMG', 'Rifle', 'Shotgun', 'Sniper', 'MG']) { const l = cls(c); if (!l.length) continue;
     const mt = d => { const v = l.map(g => killTime(g, mid, d).time).filter(Number.isFinite); return v.length ? f2(median(v)) + ' s' : '-'; };
     P(`| ${c} | ${l.length} | ${mt(10)} | ${mt(20)} | ${mt(40)} | ${mt(70)} |`); }
+  // Small magazines: what covers for the missing rounds.
+  P('\n### Automatic weapons with a small magazine\n');
+  P('Against its class at this level: a 20-round weapon should make up its kills a magazine with fewer hits, a faster reload, a faster aim or less weight.\n');
+  P('| Weapon | Class | Magazine | Kills a magazine | Class median | Hits | Class median | Reload | Class median | Aim | Class median | Kg | Class median |'); P('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+  for (const c of ['SMG', 'Rifle']) { const l = cls(c).filter(g => g.w.rpm >= 450); if (l.length < 2) continue;
+    const big = l.filter(g => g.w.magazine >= 25); const ref = big.length ? big : l;
+    const kpm = g => g.w.magazine / killTime(g, mid, 20).rounds;
+    const md = fn => f2(median(ref.map(fn)));
+    for (const g of l.filter(g => g.w.magazine < 25)) P(`| ${g.name} | ${c} | ${g.w.magazine} | ${f2(kpm(g))} | ${md(kpm)} | ${hits(g, 'front', mid)} | ${md(x => hits(x, 'front', mid))} | ${f2(g.w.reload)} s | ${md(x => x.w.reload)} s | ${f2(g.w.aim_time)} s | ${md(x => x.w.aim_time)} s | ${f2(g.w.weight)} | ${md(x => x.w.weight)} |`);
+  }
   // Pieces outside sets
   P('\n### Pieces outside sets\n'); P('| Piece | Gr. | Kg | Armour | Iso | Built in |'); P('|---|---:|---:|---:|---:|---|');
   for (const p of pool.filter(p => !p.set).sort((a, b) => a.slot.localeCompare(b.slot) || a.grade - b.grade)) P(`| ${p.key} | ${p.grade} | ${f2(p.kg)} | ${f2(p.armor)} | ${f2(p.iso)} | ${modText(p.built)}${p.oxygen ? `, oxygen ${p.oxygen} s` : ''} |`);
