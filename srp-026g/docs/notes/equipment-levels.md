@@ -59,8 +59,8 @@ Gloves determine hand protection.
 Level 1 takes 0.21d's armour ([three levels, three games](three-level-play.md#level-1-and-021)):
 Biker, Survivor and Loner protect all three zones equally at 20, 28 and 42.
 The [other Hunter](equipment-buffs.md#which-hunter) with the wolf pelt has 40 on
-all three zones. Army has 50 on both chest and back, 0.21d's, and 1 on the arms: it ties
-Corsair's chest and the Hunter jacket's back, and is the only level 1 vest with both. At
+all three zones. Army keeps 70 on both chest and back and 1 on the arms: the level's strongest
+vest by far, with bare arms. At
 level 2, Shturm has 72 across all three zones. The back rating belongs to the vest. Pathfinder’s
 radio pack can hide most of the panel, so check the back rating on the vest card.
 
@@ -75,8 +75,8 @@ The audit models chest hits separately and also samples each vest zone equally
 | 20 m | All three equally | 171 ms | 185 ms | 240 ms |
 
 These are the armour of [three levels, three games](three-level-play.md) with the weapons of
-main at `6ad6f8d32c`. No weapon needs a reload against a vest of its own level at any range in
-the model: the two-shot doubles needed one against Army's former 70 at 40 and 70 m.
+main at `6ad6f8d32c`. In the model only the two-shot doubles, firing buckshot past 10 m, need a
+reload against a vest of their own level.
 
 ## Changing levels with ammo
 

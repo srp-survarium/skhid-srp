@@ -144,16 +144,15 @@ function loadedLevel(key, round) {
   return playLevel(Math.max(stats[key].mm_level, ammos[round].mm_level));
 }
 
-test('Army has the level 1 top chest and back at once, with 0.21d\'s 0.50 and the exposed forearms', () => {
+test('Army has the highest level 1 chest and back protection and the original exposed forearms', () => {
   const name = 'torso/renesanse_torso_1';
   const army = armour[name];
   assert.equal(playLevel(army.mm_level), 1);
-  assert.deepEqual([army.armor, army.back, army.arms], [0.5, 0.5, 0.01]);
+  assert.deepEqual([army.armor, army.back, army.arms], [0.7, 0.7, 0.01]);
   for (const [other, piece] of Object.entries(armour)) {
     if (other !== name && other.startsWith('torso/') && playLevel(piece.mm_level) === 1) {
-      // The chest specialist (Corsair) ties its chest, the back one (Hunter jacket) its back.
-      assert.ok(army.armor >= piece.armor && army.back >= piece.back, other);
-      assert.ok(army.armor > piece.armor || army.back > piece.back, other);
+      assert.ok(army.armor > piece.armor, other);
+      assert.ok(army.back > piece.back, other);
     }
   }
 });
