@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Длительность активного эф
 st_srp_artefact_512_name	Знание артефактов
 st_srp_artefact_513_description	Пассивные артефакты видны как свечение на ногах игроков, включая ваши.
 st_srp_artefact_513_name	Артефактное зрение
-st_srp_artefact_514_description	Артефакты, ждущие в аномалиях, вспыхивают для вас каждые 12 с.
+st_srp_artefact_514_description	Артефакты, ждущие в аномалиях, вспыхивают для вас каждые 6 с.
 st_srp_artefact_514_name	Дары природы
 st_srp_artefact_521_description	Матч начинается со случайным артефактом в контейнере; вид один на весь матч.
 st_srp_artefact_521_name	Хранитель артефактов
