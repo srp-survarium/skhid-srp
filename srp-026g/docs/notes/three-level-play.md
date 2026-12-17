@@ -290,22 +290,21 @@ more, and at 40 m the rifle must beat the SMG by 10% or more, at every level.
 
 | Level | Class | 10 m now | 10 m new | 40 m now | 40 m new |
 |---|---|---:|---:|---:|---:|
-| 1 | SMG | 1.13 s | 0.91 s | 4.13 s | 3.33 s |
-| 1 | Rifle | 0.97 s | 0.97 s | 2.07 s | 2.07 s |
-| 2 | SMG | 1.13 s | 0.98 s | 4.33 s | 4.22 s |
-| 2 | Rifle | 1.01 s | 1.01 s | 2.67 s | 2.67 s |
+| 1 | SMG | 1.13 s | 0.87 s | 4.13 s | 3.06 s |
+| 1 | Rifle | 0.97 s | 1.06 s | 2.07 s | 2.27 s |
+| 2 | SMG | 1.13 s | 0.90 s | 4.33 s | 3.46 s |
+| 2 | Rifle | 1.01 s | 1.01 s | 2.67 s | 2.38 s |
 | 2 | Machine gun | 1.12 s | 1.12 s | 3.02 s | 3.02 s |
-| 3 | SMG | 0.96 s | 0.96 s | 3.65 s | 3.31 s |
-| 3 | Rifle | 1.20 s | 1.15 s | 2.87 s | 2.87 s |
-| 3 | Machine gun | 1.29 s | 1.29 s | 2.87 s | 2.87 s |
+| 3 | SMG | 0.96 s | 0.91 s | 3.65 s | 3.34 s |
+| 3 | Rifle | 1.20 s | 1.07 s | 2.87 s | 2.61 s |
+| 3 | Machine gun | 1.29 s | 1.29 s | 2.87 s | 2.83 s |
 
 - **Medium range already belongs to rifles** at every level, by bullet speed: an SMG's pistol round
   hits two thirds as often at 40 m. The classes need no blanket falloff rule for it. Falloff and
   bullet speed stay levers for single weapons (rule 19): they are how a weapon gets its own range.
-- **Close range is what is missing.** Today SMGs are slower than rifles at 10 m at levels 1 and 2
-  (1.13 s against 0.97 s and 1.01 s). The new armour and pierce 0.25 bring level 1 to a 6% lead and
-  level 2 to 3%; level 3 has 17%. The rest of the 10% at levels 1 and 2 comes from the SMGs' aim
-  time and close damage, weapon by weapon.
+- **Close range was what was missing.** On main SMGs are slower than rifles at 10 m at levels 1 and
+  2 (1.13 s against 0.97 s and 1.01 s). With the new tables SMGs lead at 10 m by 18%, 10% and 14%,
+  and rifles lead at 40 m by 26%, 31% and 22%. Level 2's close lead is the thin one.
 - **Machine guns** are no faster per kill than rifles. Their game is the magazine: six to eight
   kills in 100 rounds where a rifle has under two in 30, which is what lets the PKP shoot through
   walls at someone it cannot see. They need no change.
@@ -461,90 +460,91 @@ accuracy figure by smaller amounts.
 
 ## 9. Weapons
 
-"Change" is what moves from main. Damage is on the game's 0–1 scale.
+Each weapon's role and recoil character. Every number that moved from main, weapon by weapon, is in
+[weapon-bands.md](weapon-bands.md) ("Three levels" and "Recoil characters").
 
 ### Level 1
 
-| Weapon | Class | Role | Recoil | Change |
-|---|---|---|---|---|
-| Kedr | SMG | Fastest aim, lightest | Laser | Pierce 0.20 to 0.25; close lead, section 7 |
-| Kashtan | SMG | Short reload, 20 rounds | S curve | Pierce to 0.25 |
-| Kiparis | SMG | Highest fire rate of the plain ones | Normal | Pierce to 0.25 |
-| PPSh-41 | SMG | 71 rounds: the level's volume gun | Wild | Keeps 0.25 pierce |
-| Uzi | SMG | Hardest hit, slow, heavy | Normal | Pierce to 0.25 |
-| Vityaz | SMG | All-round; ammo to levels 2 and 3 | S curve, mild | Pierce to 0.25, new curve |
-| MP5 | SMG | Accurate; ammo to levels 2 and 3 | Laser | Pierce to 0.25 |
-| AKS-74U | Rifle, close | A rifle that handles like an SMG | Tapper | Damage 0.53 to 0.48, new recoil |
-| AKMSU | Rifle, close | Hard hit, short reach | Wild | New recoil |
-| AKM | Rifle | Three hits, the medium-range standard | Normal | None (rule 12) |
-| SOK-94 | Rifle, semi | Two hits, 10 rounds | Kicker | None |
-| SKS | Rifle, semi | Two hits, long reach; ammo to level 2 | Kicker | None (rule 12) |
-| TOZ-66 | Shotgun | Sawn-off: widest cone, 1.8 kg | — | Buckshot falloff |
-| TOZ-34 | Shotgun | Tight cone: the slug gun | — | Buckshot falloff |
-| Lancaster | Shotgun | Fastest reload of the doubles | — | Buckshot falloff |
-| MP-153 | Shotgun | Fast second shot | — | Buckshot falloff |
-| Remington 870 | Shotgun | Hardest single shot | — | Buckshot falloff |
-| NeoStead 2000 | Shotgun | 12 shells, slow reload | — | Buckshot falloff |
-| TOZ-122 | Sniper | Fast bolt | Kicker | Damage 1.26 to 1.15, pierce 0.45 to 0.30 |
-| Remington 700 | Sniper | Most precise | Kicker | Damage 1.26 to 1.15, pierce 0.45 to 0.30 |
+| Weapon | Class | Role | Recoil |
+|---|---|---|---|
+| Kedr | SMG | Fastest aim, lightest | Laser |
+| Kashtan | SMG | Short reload, 20 rounds | S curve |
+| Kiparis | SMG | Highest fire rate of the plain ones | Normal |
+| PPSh-41 | SMG | 71 rounds: the level's volume gun | Wild |
+| Uzi | SMG | Hardest hit, slow, heavy | Normal |
+| Vityaz | SMG | All-round; ammo to levels 2 and 3 | S curve, mild |
+| MP5 | SMG | Accurate; ammo to levels 2 and 3 | Laser |
+| AKS-74U | Rifle, close | A rifle that handles like an SMG | Tapper |
+| AKMSU | Rifle, close | Hard hit, short reach | Wild |
+| AKM | Rifle | Three hits, the medium-range standard | Normal |
+| SOK-94 | Rifle, semi | Two hits, 10 rounds | Kicker |
+| SKS | Rifle, semi | Two hits, long reach; ammo to level 2 | Kicker |
+| TOZ-66 | Shotgun | Sawn-off: widest cone, 1.8 kg | — |
+| TOZ-34 | Shotgun | Tight cone: the slug gun | — |
+| Lancaster | Shotgun | Fastest reload of the doubles | — |
+| MP-153 | Shotgun | Fast second shot | — |
+| Remington 870 | Shotgun | Hardest single shot | — |
+| NeoStead 2000 | Shotgun | 12 shells, slow reload | — |
+| TOZ-122 | Sniper | Fast bolt | Kicker |
+| Remington 700 | Sniper | Most precise | Kicker |
 
 With these a sniper rifle kills with one chest hit through every level 1 vest under 0.45 and needs
 two against Reinforced, Corsair's front and Army, which is what Heavy and Chest pay their weight for.
 
 ### Level 2
 
-| Weapon | Class | Role | Recoil | Change |
-|---|---|---|---|---|
-| SR-2M Veresk | SMG | Fastest fire, short reload | S curve | Close damage or aim time, as section 7 |
-| UMP45 | SMG | Three hits, slow fire | Kicker | Close damage or aim time, as section 7 |
-| PP-2000 | SMG | Compact; ammo to level 3 | Laser | Close damage or aim time, as section 7 |
-| AK-74N | Rifle | Tap rifle; ammo to level 3 | Tapper | New recoil |
-| AK-74M | Rifle | The level's standard, quick aim | Normal | None |
-| Vepr | Rifle | Lightest, fastest reload | Tapper, short | New recoil |
-| Valmet Rk.62 | Rifle | Most pierce | Normal, strong | None |
-| vz. 58 P | Rifle, close | Light, fast fire | Wild | New recoil |
-| FN FNC | Rifle | Hard to control, tight first shot; FNC III to level 3 | S curve, growing | None |
-| L85A2 | Rifle | Longest reach | Laser | None |
-| RPD | Machine gun | 100 rounds, through cover | Normal | Wall pierce roll built in |
-| Benelli M4 | Shotgun | Semi-automatic | — | Buckshot falloff |
-| SPAS-12 | Shotgun | Eight shells | — | Buckshot falloff |
-| KS-23M | Shotgun | 23 mm: its own ammo, one shot | — | None |
-| SV-98 | Sniper | Precise bolt | Kicker | None |
-| Winchester 1894 | Sniper | Light, fast lever | Kicker | None |
+| Weapon | Class | Role | Recoil |
+|---|---|---|---|
+| SR-2M Veresk | SMG | Fastest fire, short reload | S curve |
+| UMP45 | SMG | Three hits, slow fire | Kicker |
+| PP-2000 | SMG | Compact; ammo to level 3 | Laser |
+| AK-74N | Rifle | Tap rifle; ammo to level 3 | Tapper |
+| AK-74M | Rifle | The level's standard, quick aim | Normal |
+| Vepr | Rifle | Lightest, fastest reload | Tapper, short |
+| Valmet Rk.62 | Rifle | Most pierce | Normal, strong |
+| vz. 58 P | Rifle, close | Light, fast fire | Wild |
+| FN FNC | Rifle | Hard to control, tight first shot; FNC III to level 3 | S curve, growing |
+| L85A2 | Rifle | Longest reach | Laser |
+| RPD | Machine gun | 100 rounds, through cover | Normal |
+| Benelli M4 | Shotgun | Semi-automatic | — |
+| SPAS-12 | Shotgun | Eight shells | — |
+| KS-23M | Shotgun | 23 mm: its own ammo, one shot | — |
+| SV-98 | Sniper | Precise bolt | Kicker |
+| Winchester 1894 | Sniper | Light, fast lever | Kicker |
 
 ### Level 3
 
-| Weapon | Class | Role | Recoil | Change |
-|---|---|---|---|---|
-| Vector | SMG | Close-range king | Normal, fast | None |
-| P90 | SMG | 50 rounds, reach | Laser | None |
-| MP7 | SMG | Pierce 0.50: the anti-Heavy SMG | S curve | New curve |
-| 9A-91 | Rifle, close | 1.8 kg, 20 rounds | Wild | None |
-| SR-3M Vikhr | Rifle, close | Moves like an SMG | Wild | None |
-| Groza | Rifle, close | Three ammo types, three roles | Normal | None |
-| AS Val | Rifle | Silent, 20 rounds | S curve | New curve; slow bullet as the VSS |
-| M4A1 | Rifle | The hip-fire rifle: the one weapon comfortable from the hip, made for the Freedom exoskeleton's running game | Tapper | None |
-| AK-12 | Rifle | Pierce 0.45: against Heavy | Tapper | New recoil |
-| A-545 | Rifle | 900 rounds a minute, low pierce: against light kits | Laser | None |
-| VHS-2 | Rifle | Tightest spread | Laser | None |
-| FAMAS | Rifle | Fast fire, steep climb | Normal, strong | None |
-| H&K 416A5 | Rifle | Hardest-hitting automatic | Normal | None |
-| MSBS Radon | Rifle | Longest reach: 35–70 m | Laser | None |
-| FN SCAR-H | Battle rifle | 20 rounds, deliberate | Kicker | None |
-| Ash-12 | Unique | Kills with one hit to the head; uncomfortable on purpose (slow aim, heavy, slows the player, big kick) | Kicker | None |
-| G3SG/1 | Unique (DMR) | Tap rhythm at range, 10 rounds | Kicker | None |
-| SOCOM 16 | Unique (DMR) | Pierce 0.80: the armour breaker | Kicker | None |
-| RPK-74M | Machine gun | 45 rounds, the light one | Tapper | New recoil |
-| FN Minimi | Machine gun | Fastest sustained fire | Laser | None |
-| Fort-401 | Machine gun | No movement penalty | Normal | None |
-| PKP Pecheneg | Machine gun | Through walls, 100 rounds | Normal, strong | None |
-| Saiga-12K | Shotgun | Reach for a shotgun | — | None |
-| Vepr-12 | Shotgun | Eight shells, fast | — | None |
-| Jackhammer | Shotgun | Automatic, inside 25 m only | — | None |
-| VSS, VSK-94 | Sniper, silent | Automatic, 20 rounds, medium range | Laser | Slow bullet: falloff of only 10%, or a faster bullet |
-| SVD | Sniper | Semi-automatic standard | Kicker | None |
-| SVU | Sniper | Quicker aim | Kicker | None |
-| VSSK Vychlop | Sniper | Pierce 0.72: against Heavy | Kicker | None |
+| Weapon | Class | Role | Recoil |
+|---|---|---|---|
+| Vector | SMG | Close-range king | Normal, fast |
+| P90 | SMG | 50 rounds, reach | Laser |
+| MP7 | SMG | Pierce 0.50: the anti-Heavy SMG | S curve |
+| 9A-91 | Rifle, close | 1.8 kg, 20 rounds | Wild |
+| SR-3M Vikhr | Rifle, close | Moves like an SMG | Wild |
+| Groza | Rifle, close | Three ammo types, three roles | Normal |
+| AS Val | Rifle | Silent, 20 rounds | S curve |
+| M4A1 | Rifle | The hip-fire rifle: the one weapon comfortable from the hip, made for the Freedom exoskeleton's running game | Tapper |
+| AK-12 | Rifle | Pierce 0.45: against Heavy | Tapper |
+| A-545 | Rifle | 900 rounds a minute, low pierce: against light kits | Laser |
+| VHS-2 | Rifle | Tightest spread | Laser |
+| FAMAS | Rifle | Fast fire, steep climb | Normal, strong |
+| H&K 416A5 | Rifle | Hardest-hitting automatic | Normal |
+| MSBS Radon | Rifle | Longest reach: 35–70 m | Laser |
+| FN SCAR-H | Battle rifle | 20 rounds, deliberate | Kicker |
+| Ash-12 | Unique | Kills with one hit to the head; uncomfortable on purpose (slow aim, heavy, slows the player, big kick) | Kicker |
+| G3SG/1 | Unique (DMR) | Tap rhythm at range, 10 rounds | Kicker |
+| SOCOM 16 | Unique (DMR) | Pierce 0.80: the armour breaker | Kicker |
+| RPK-74M | Machine gun | 45 rounds, the light one | Tapper |
+| FN Minimi | Machine gun | Fastest sustained fire | Laser |
+| Fort-401 | Machine gun | No movement penalty | Normal |
+| PKP Pecheneg | Machine gun | Through walls, 100 rounds | Normal, strong |
+| Saiga-12K | Shotgun | Reach for a shotgun | — |
+| Vepr-12 | Shotgun | Eight shells, fast | — |
+| Jackhammer | Shotgun | Automatic, inside 25 m only | — |
+| VSS, VSK-94 | Sniper, silent | Automatic, 20 rounds, medium range | Laser |
+| SVD | Sniper | Semi-automatic standard | Kicker |
+| SVU | Sniper | Quicker aim | Kicker |
+| VSSK Vychlop | Sniper | Pierce 0.72: against Heavy | Kicker |
 
 **Uniques.** The Ash-12, G3SG/1, SOCOM 16 and SCAR-H are each their own weapon, as are the PKP, the
 Groza with its three ammo types, the VSSK, the KS-23M and the Jackhammer. The class rules of section
