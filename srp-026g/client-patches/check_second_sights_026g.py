@@ -237,14 +237,14 @@ class Run(hide.Run):
 class PairedReload(reload.Machine):
     """Run the actual config constructor, reload picks and commit on one game image."""
 
-    def __init__(self, built, model):
+    def __init__(self, built, parts):
         self.game = Run(built)
-        self.model = model
+        self.model = 2296
         self.emu = self.game.emu
         # The reload check uses the upper half of the same stack.
         assert reload.STACK == hide.STACK
         self.emu.mem_map(reload.STACK + 0x10000, 0x10000, UC_PROT_ALL)
-        self.game.made(reload.WEAPON, {"srp_gun": model, "srp_paired_mag": 1})
+        self.game.made(reload.WEAPON, {"srp_gun": self.model, "srp_part_7": 2682, "srp_paired_mag": 1, **parts})
         self.game.slots(reload.WEAPON, None)
         self.emu.hook_add(UC_HOOK_CODE, self.skin, begin=0x22490, end=0x22490)
 
@@ -427,7 +427,17 @@ class PairedReload(reload.Machine):
         self.start(12)
         assert self.picks(314) == (0, 0x164)
         self.finalize()
-        print("  ok paired reloads: four takes, cancellation, commit, posture and return to first")
+        # A plain gun of the same ID cooked at the same address takes the
+        # ordinary posture's clips and tops up even a partial magazine.
+        self.game.destroyed(reload.WEAPON)
+        self.game.made(reload.WEAPON, {"srp_gun": self.model})
+        self.start(10, 12)
+        assert self.picks(314, posture=1)[0] == 4
+        self.seat()
+        self.end(reload.HANDLE + 4)
+        self.finalize()
+        assert self.ammo() == (22, 0, 0)
+        print("  ok paired reloads: four takes, cancellation, commit, posture, then plain with same ID")
 
 
 def main():
@@ -540,8 +550,11 @@ def main():
     a, b = stock.destroyed(SIGHTED), run.destroyed(SIGHTED)
     report(a == b and run.save()[CARRY:] == record(),
            "the weapon destroyed: no longer one of two sights, a press switches nothing; registers the original's")
-    for model in (2297, 2299, 2302, 2304, 2306, 2308, 2310, 2312):
-        PairedReload(built, model).check_cycle()
+    # All eight paired builds are configurations of gun 2296.
+    for mask in range(8):
+        parts = {f"srp_part_{8 + bit}": part for bit, part in enumerate((2683, 2685, 2686))
+                 if mask & (1 << bit)}
+        PairedReload(built, parts).check_cycle()
     print("local input across lives, kits and matches")
     local = Run(built)
     local.emu.mem_map(hotkeys.WORLD, 0x10000, UC_PROT_ALL)

@@ -3,6 +3,7 @@ package survarium.data
    import survarium.Util;
    import survarium.constants.SuperCategory;
    import survarium.core.Icon;
+   import survarium.item.WeaponParts;
    import survarium.upgrade.ReticleChoice;
    
    public class ItemData
@@ -126,6 +127,9 @@ package survarium.data
       public var modifiers:Array;
       
       public var modifiersDefault:Array;
+
+      // Fitted parts travel as modifications, separate from the kit's three records.
+      public var parts:WeaponParts;
       
       public var properties:Array;
       
@@ -184,6 +188,11 @@ package survarium.data
       public function get upgrades() : Array
       {
          return this._upgrades;
+      }
+
+      public function get hasUpgrades() : Boolean
+      {
+         return this.parts != null || (this._upgrades != null && this._upgrades.length > 0);
       }
       
       public function clone() : ItemData
@@ -261,6 +270,7 @@ package survarium.data
          itemData.unlockLevelLabel = origin.unlockLevelLabel;
          itemData.modifiers = origin.modifiers;
          itemData.modifiersDefault = origin.modifiersDefault;
+         itemData.parts = origin.parts;
          itemData.properties = origin.properties;
          itemData.sellers = origin.sellers;
          itemData.equipped = origin.equipped;

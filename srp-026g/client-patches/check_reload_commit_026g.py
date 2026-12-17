@@ -59,7 +59,7 @@ import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_ESP)
+                               UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0)
 
 import patch_026g as base
 
@@ -250,12 +250,148 @@ def topped(loaded, stack, capacity=CAPACITY):
     return loaded + take, stack - take
 
 
+def check_magazine_config(image, patched):
+    """Use the engine's config lookup, modifier dispatch and state cook, including
+    integer-index paths for a replacement bank's two item and eight hands clips."""
+    from check_room_acoustics_026g import Game, STACK as TOP, DONE
+    game = Game(image)
+    emu = game.emu
+    sp = TOP - 0x8000
+
+    def call(address, *args, eax=0):
+        emu.mem_write(sp, struct.pack(f"<{1+len(args)}I", DONE, *args))
+        emu.reg_write(UC_X86_REG_ESP, sp)
+        emu.reg_write(UC_X86_REG_EAX, eax)
+        emu.emu_start(address, DONE, count=2_000_000)
+        assert emu.reg_read(UC_X86_REG_ESP) == sp + 4
+        return emu.reg_read(UC_X86_REG_EAX)
+
+    def modifiers(rows):
+        # A right-leaning item cook modifier tree (0x2F1CB0) ordered by
+        # target address. Appends to the same table stay in wire order.
+        tree = DATA
+        nodes = [tree + 0x80 + i * 0x38 for i in range(len(rows))]
+        game.word(tree + 4, nodes[0])
+        game.word(tree + 8, nodes[0])
+        game.word(tree + 12, nodes[-1])
+        for i, (at, operation, value) in enumerate(sorted(rows, key=lambda row: row[0])):
+            node = nodes[i]
+            assert at and node < DATA + 0x600
+            game.word(node, nodes[i - 1] if i else tree + 4)
+            game.word(node + 8, nodes[i + 1] if i + 1 < len(nodes) else 0)
+            game.word(node - 0x28, operation)
+            game.word(node - 0x24, at)
+            emu.mem_write(node - 0x20, bytes(emu.mem_read(game.cfg(value), 24)))
+        return tree
+
+    def construct(at, operation, value):
+        out = DATA + 0x700
+        call(0x3584E0, out, at, modifiers([(at, operation, value)]), 0, 0, 0)
+        return out
+
+    def target(root, *path):
+        return call(0x2F1430, root, eax=game.cfg(list(path)))
+
+    lists = {"animations": 2, "user_animations": 8}
+    root = game.cfg({"data": {"srp_gun": 2296}, "parameters": {"reload_time": 2.4},
+                     "states": {"reload": {key: [f"base{i}" for i in range(count)]
+                                           for key, count in lists.items()}}})
+    clips = {}
+    for key, count in lists.items():
+        path = ("states", "reload", key)
+        assert not target(root, *path, count)
+        for i in range(count):
+            at = target(root, *path, i)
+            replacement = f"resources/animations/single/weapons/ak74_pair/{'item' if count == 2 else 'hands'}_{i % 4}"
+            clips[path + (i,)] = replacement
+            out = construct(at, 0, replacement)
+            assert game.text(game.read(out)) == replacement
+            assert game.text(game.read(at)) == f"base{i}"  # source clip retained for other copies
+            assert bytes(emu.mem_read(out + 0x14, 4)) == struct.pack("<HH", 5, len(replacement) + 1)
+
+    # Factors for the PPSh drum, paired AK, larger and smaller conventional
+    # magazines. With no magazine and with malformed factors the game keeps
+    # the rolled duration. A copy with -15% must still gain the full -15%.
+    def read_float(at):
+        return struct.unpack("<f", emu.mem_read(at, 4))[0]
+
+    # Run create_binary_config_buffer on a complete magazine plus three
+    # other parts. Multiple type 3 appends to data must all be readable by
+    # the native CRC lookup, along with the clip paths and the rolled time.
+    additions = {"srp_part_7": 2682, "srp_paired_mag": 1, "srp_part_8": 2683,
+                 "srp_part_9": 2685, "srp_part_10": 2686}
+    rows = [(target(root, "data"), 3, [key, value]) for key, value in additions.items()]
+    rows += [(target(root, "parameters"), 3, ["srp_reload_factor", 2/2.4]),
+             (target(root, "parameters", "reload_time"), 2, -0.15)]
+    rows += [(target(root, *path), 0, value) for path, value in clips.items()]
+    allocator, writer, cooked = DATA + 0x600, DATA + 0x700, DATA + 0xA0000
+    game.word(allocator, 0x9E7E54)
+    game.word(allocator + 0x14, DATA + 0x1000)
+    emu.mem_write(writer, struct.pack("<4I", allocator, cooked, 0, 0x20000))
+    call(0x358AA0, root, modifiers(rows), writer)
+    size = game.read(writer + 8)
+    assert 0 < size < 0x20000
+
+    def relocate(node):
+        # As for a loaded config, relocate data and key offsets once.
+        value, key, _, kind, count = struct.unpack("<QQIHH", emu.mem_read(node, 24))
+        if key:
+            assert key < size
+            game.word(node + 8, cooked + key)
+        if kind in (3, 4, 5):
+            assert value < size
+            game.word(node, cooked + value)
+        if kind in (3, 4):
+            for i in range(count):
+                relocate(cooked + value + 24 * i)
+
+    relocate(cooked)
+    for key, value in {"srp_gun": 2296, **additions}.items():
+        assert game.read(target(cooked, "data", key)) == value
+    for path, value in clips.items():
+        assert game.text(game.read(target(cooked, *path))) == value
+    assert abs(read_float(target(cooked, "parameters", "srp_reload_factor")) - 2/2.4) < 1e-6
+    assert abs(read_float(target(cooked, "parameters", "reload_time")) - 2.4 * 0.85) < 1e-6
+
+    frame = sp + 0x400
+    for base_time, factor, seconds in [(2.775, 53/35, 2.775 * 53/35), (2.4, 2/2.4, 2), (2.4, 1.25, 3),
+                                       (2.8, 0.75, 2.1), (3, None, 3), (3, 0, 3), (3, -1.0, 3),
+                                       (3, float("inf"), 3), (3, "bad", 3)]:
+        for roll in (0.0, -0.15, 0.10):
+            rolled = read_float(construct(game.cfg(base_time), 2, roll))
+            assert abs(rolled - base_time * (1 + roll)) < 1e-6
+            params = {"reload_time": rolled}
+            if factor is not None:
+                params["srp_reload_factor"] = factor
+            table = game.cfg(params)
+            game.word(frame - 4, table)
+            emu.reg_write(UC_X86_REG_ESP, sp)
+            emu.reg_write(UC_X86_REG_EBP, frame)
+            emu.reg_write(UC_X86_REG_ESI, table)
+            emu.emu_start(0x30B33E, 0x30B3DF, count=200000)
+            assert emu.reg_read(UC_X86_REG_ESP) == sp
+            assert emu.reg_read(UC_X86_REG_ESI) == table
+            effective = (seconds if patched else base_time) * (1 + roll)
+            for offset in (8, 0x6C, 0x74):  # also start and end defaults
+                assert abs(read_float(frame - offset) - effective) < 1e-6, (base_time, factor, roll, offset)
+            # The first hands clip is 72 frames. Run the game's time-scale
+            # computation over that duration and the rounded cooked time.
+            emu.mem_write(sp + 4, struct.pack("<ff", 72.0, 0.0))
+            game.word(sp + 0x1C, game.read(frame - 8))
+            emu.emu_start(0x30D7C4, 0x30D7DE, count=20)
+            speed = struct.unpack("<f", struct.pack("<I", emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF))[0]
+            assert abs(72 / 30 / speed - effective) < 2e-6
+    print("  ok indexed reload clip replacements and cooked magazine time with reload rolls and defects")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    check_magazine_config(original, False)
+    check_magazine_config(bytes(built), True)
     exes = {"original": Machine(original), "patched": Machine(bytes(built))}
     old, new = exes["original"], exes["patched"]
 

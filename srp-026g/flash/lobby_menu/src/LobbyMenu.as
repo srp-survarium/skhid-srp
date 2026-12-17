@@ -134,6 +134,7 @@ package
    import survarium.item.ModificationRolls;
    import survarium.item.RerollPreview;
    import survarium.item.PossibleModifiers;
+   import survarium.item.WeaponParts;
    import survarium.managers.SubsystemManager;
    import survarium.messages.MessageAnnounce;
    import survarium.messages.MessageApply;
@@ -1799,13 +1800,8 @@ package
          // another form of it (ItemFactory.isCraftDonor).
          var main:Object = this.craftWindow ? this.craftWindow.dragItemSlot1.data : null;
          var itemData:ItemData = this.inventory_list.createItem(main ? main.dictId : value.dict_id);
-         if((value.modifiers))
-         {
-            itemData.modifiers = (value.modifiers as Array).concat(itemData.modifiersDefault);
-         }
+         WeaponParts.update(itemData,value);
          itemData.value = value.condition_or_stack;
-         var rank:int = (value.rarity_level);
-         itemData.rank = rank;
          itemData.clipSize = 1;
          itemData.upgrades = [];
          this.inventory_list.fillModifiersDescription(itemData);

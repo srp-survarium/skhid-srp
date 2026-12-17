@@ -2454,7 +2454,7 @@ WEAPON_PREVIEW_FIND_CALLS = (0x2B, 0xCC)       # weapon_preview_026g.section.bin
 # the game's functions' and finds its state with call/pop.
 WEAPON_TABLE_OFFSET = 0x6B0                    # round 5d: 0x800 until it outgrew the page (the stash ends at +6A5h)
 WEAPON_TABLE_STATE_OFFSET = 0xF00
-WEAPON_TABLE_STATE_SIZE = 0xC0                 # 0xA0 until the lobby's spot (SPOT, VIEW, TURN, 2026-10-29), 0xBC until the part sets' forms (FORM_BASES)
+WEAPON_TABLE_STATE_SIZE = 0xBC                 # SPOT through TURN_SIN inclusive
 # The interface other patches read (weapon decals): while the state's TABLE
 # (+0) and READY (+28h) are 1, the transform the held weapon was last drawn
 # with at the bench, a float4x4 in rows (v * M, as the game's: row 3 the

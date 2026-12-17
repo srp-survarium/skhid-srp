@@ -19,8 +19,9 @@
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 use resources_db::server::ClipLengths;
 
-use super::dictionary::Dictionary;
+use super::dictionary::{Dictionary, Magazine};
 use super::game_data::{GameData, GameDataError};
+use super::modifications::{MagazineReload, Modifications};
 
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
@@ -35,6 +36,14 @@ pub const STATE_RELOAD_ROUNDS: u16 = 306;
 pub const STATE_RELOAD_BARRELS: u16 = 311;
 /// `state_type` of a reload with its own clip from empty.
 pub const STATE_RELOAD_EMPTY: u16 = 314;
+
+/// The two hands banks of a state 314 reload. A paired magazine uses them
+/// for the quick exchange and the slower replacement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReloadBank {
+    First,
+    Second,
+}
 
 /// A range of the config, `(min, max)`.
 pub type Range = (f32, f32);
@@ -299,8 +308,29 @@ pub fn character_dispersion() -> &'static CharacterDispersion {
 }
 
 impl WeaponParams {
+    fn magazine(&self, modifications: &[(u32, bool)]) -> Option<(Magazine, &'static MagazineReload)> {
+        if modifications.is_empty() {
+            return None;
+        }
+        let table = Modifications::shared();
+        modifications.iter().filter(|(_, defect)| !defect).find_map(|&(id, _)| {
+            let reload = table.magazine_reload(self.dict_id, id)?;
+            let part = table.weapon_part(self.dict_id, id)?;
+            Some((Dictionary::shared().part_fit(self.dict_id, part)?.magazine?, reload))
+        })
+    }
+
+    /// Hands lengths for a weapon instance, including its selected reload
+    /// bank. A larger magazine normally changes only the playback speed.
+    pub fn reload_hands_for(&self, modifications: &[(u32, bool)], bank: Option<ReloadBank>) -> Option<[f32; 2]> {
+        let Some(hands) = self.magazine(modifications).and_then(|(_, reload)| reload.hands.as_ref()) else {
+            return self.reload_hands_frames;
+        };
+        magazine_hands(hands, bank, super::game_data::shared().clip_lengths()?)
+    }
+
     /// The weapon with the changes its `modifications` make to the keys the
-    /// bots read from it: `parameters/reload_time`, `parameters/rounds_per_minute`,
+    /// bots read from it: its magazine and reload, `parameters/rounds_per_minute`,
     /// `parameters/chamber_a_round_time` and `dispersion/base_dispersion`, by
     /// the client's rule ([`super::modifications::apply`]). The damage keys are
     /// the clients' own to compute and are left; `reload_start_time` and
@@ -310,9 +340,9 @@ impl WeaponParams {
         if modifications.is_empty() {
             return *self;
         }
-        let table = super::modifications::Modifications::shared();
+        let table = Modifications::shared();
         let changed = |path: &str, base: f32| table.modified(modifications, path, base);
-        Self {
+        let mut weapon = Self {
             reload_time: changed("parameters/reload_time", self.reload_time),
             rounds_per_minute: changed("parameters/rounds_per_minute", self.rounds_per_minute as f32)
                 .round()
@@ -323,7 +353,19 @@ impl WeaponParams {
                 ..self.dispersion
             },
             ..*self
+        };
+        // The native state applies the magazine factor after the rolled
+        // reload modifiers. Use the same factor without rounding a ratio.
+        if let Some((magazine, reload)) = self.magazine(modifications) {
+            weapon.magazine_capacity = u32::from(magazine.capacity);
+            weapon.reload_time *= reload.factor;
+            weapon.reload_share = Some(magazine.empty.seconds() / magazine.tactical.seconds());
+            if let Some(hands) = &reload.hands {
+                weapon.reload_hands_frames = super::game_data::shared().clip_lengths()
+                    .and_then(|clips| magazine_hands(hands, Some(ReloadBank::First), clips));
+            }
         }
+        weapon
     }
 
     /// Its first fire mode empties the magazine while the trigger is held.
@@ -514,6 +556,19 @@ fn reload_hands(kind: u16, state: &ConfigValue, clips: &ClipLengths) -> Option<[
     Some([length(0)?, length(1)?])
 }
 
+/// A drum repeats the same hands in both banks. If they differ, wait for
+/// the game's first pick before forecasting a knot in a paired reload.
+fn magazine_hands(hands: &[[String; 2]; 2], bank: Option<ReloadBank>, clips: &ClipLengths) -> Option<[f32; 2]> {
+    let names = match bank {
+        Some(ReloadBank::First) => &hands[0],
+        Some(ReloadBank::Second) => &hands[1],
+        None if hands[0] == hands[1] => &hands[0],
+        None => return None,
+    };
+    let length = |name| clips.get(name).filter(|frames| *frames > 0.0);
+    Some([length(&names[0])?, length(&names[1])?])
+}
+
 /// Every weapon of `dictionary` (an item whose config's `parameters.type`
 /// starts with `wpn_`), by `dict_id`.
 pub fn derive(
@@ -558,8 +613,7 @@ pub fn derive(
         rows.push(row);
     }
     rows.sort_by_key(|row| row.dict_id);
-    // Another form of a weapon (`srp_form`: the RPD with its bipod; a form of a part set) is a look: it
-    // shoots as its base does. A form with a magazine of its set has that magazine's size and reload.
+    // A stock switchable weapon must retain the base weapon's numbers.
     for row in &rows {
         let Some(base) = dictionary.item(row.dict_id).and_then(|item| item.form_of) else {
             continue;
@@ -568,15 +622,7 @@ pub fn derive(
             .iter()
             .find(|other| other.dict_id == base)
             .is_some_and(|other| {
-                let mut expected = WeaponParams { dict_id: row.dict_id, name: row.name, ..*other };
-                // All other handling, including recoil, must still match.
-                if dictionary.parts_of(row.dict_id).iter().any(|(slot, _)| *slot == super::dictionary::BodySlot::Magazine) {
-                    expected.magazine_capacity = row.magazine_capacity;
-                    expected.reload_time = row.reload_time;
-                    expected.reload_share = row.reload_share;
-                    expected.reload_hands_frames = row.reload_hands_frames;
-                }
-                expected == *row
+                WeaponParams { dict_id: row.dict_id, name: row.name, ..*other } == *row
             });
         if !shoots_alike {
             return Err(GameDataError(format!(
@@ -1185,6 +1231,26 @@ mod tests {
             .iter()
             .map(|clip| clip.as_str().unwrap().to_owned())
             .collect()
+    }
+
+    #[test]
+    fn a_magazines_hands_follow_the_selected_bank() {
+        let pair = [["swap", "swap_empty"], ["replace", "replace_empty"]].map(|names| names.map(String::from));
+        let mut clips = ClipLengths::default();
+        for (name, frames) in pair.iter().flatten().zip([60.0, 96.0, 84.0, 120.0]) {
+            clips.insert(name.clone(), frames);
+        }
+        assert_eq!(magazine_hands(&pair, Some(ReloadBank::First), &clips), Some([60.0, 96.0]));
+        assert_eq!(magazine_hands(&pair, Some(ReloadBank::Second), &clips), Some([84.0, 120.0]));
+        assert_eq!(magazine_hands(&pair, None, &clips), None);
+
+        let drum = [["drum", "drum_empty"]; 2].map(|names| names.map(String::from));
+        clips.insert("drum".into(), 126.06);
+        assert_eq!(magazine_hands(&drum, Some(ReloadBank::First), &clips), None);
+        clips.insert("drum_empty".into(), 168.09);
+        for bank in [None, Some(ReloadBank::First), Some(ReloadBank::Second)] {
+            assert_eq!(magazine_hands(&drum, bank, &clips), Some([126.06, 168.09]));
+        }
     }
 
     /// [3B (a)] The reload's first two hands clips (`user_animations`) by the clip lengths of the game data, apart from

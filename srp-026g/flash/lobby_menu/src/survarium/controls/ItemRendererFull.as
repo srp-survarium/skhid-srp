@@ -118,7 +118,7 @@ package survarium.controls
             this.sellerIcon.addChild(item.sellerIcon);
          }
          this.textLevel.x = this.sellerIcon.numChildren ? 24 : this.sellerIcon.x;
-         this.paintedIcon.visible = item.upgrades && item.upgrades.length > 0;
+         this.paintedIcon.visible = item.hasUpgrades;
          // The info field is the count's font and size (CalibriBold 14), as the inventory's.
          this.updateLoadoutBadge(item.itemId,this.showLoadouts && !item.isStack,this.textFieldInfo,this.textFieldInfo);
       }

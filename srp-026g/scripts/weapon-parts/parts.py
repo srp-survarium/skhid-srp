@@ -12,23 +12,15 @@ usage: python3 -I parts.py <weapon-modules pack> <players' files> <0.69d0 texts>
                   ukrainian, german, polish: `vostok-port dump-db-config --leaves --path
                   localization/<language>/localization`)
 
-Each weapon item of items.tsv (the copies and retired items are out of it) whose gun takes parts gets a
-set (a form is premium as its base is): its slots in the order forend, pistol
-grip, charging handle, magazine, stock (the Attachments window's 11, 12, 13, 7, 10), each with the
-parts of that kind in dict id order, and a form for every choice of a part a slot (dictionary.rs
-PartSet). A gun of more than MAX_FORMS forms gets none, and is said. A form's dict id is forms.tsv's
-(append-only: a set's base and the parts a form wears, sorted, keep their id for ever; new ones take
-the next free number from FORM_FIRST).
+Every weapon gets its set of compatible parts. The released config edit list
+is also the registry of stable modification ids and the frozen v101 conversion
+rows. Regeneration keeps both and allocates an id only for a new gun/part pair.
 
-Writes, with --write (else says what would change):
-- forms.tsv;
-- ../content-edit/weapon-parts-items-1.json: each part's item (a row like the AK-74's paired magazine,
-  2682, its config a copy of that one's naming the part's model, texts and icon cell) and each set's
-  forms' rows (part_forms); before items.tsv in release/content.tsv;
-- ../content-edit/weapon-parts-config-1.json: each set (part_sets: the forms' configs, pairs, the
-  set), a magazine's size by its 0.69d0 module id, the reload rule RELOAD_BY_SIZE, a magazine's own
-  reload clips (OWN_CLIPS); at the manifest's end, after every edit of a gun's config;
-- ../content-edit/items.tsv: a row of each part (PRICE) and form (its base's price);
+Writes, with --write:
+- ../content-edit/weapon-parts-items-1.json, each shop attachment, before items.tsv
+- ../content-edit/weapon-parts-config-1.json, the part sets, their modification ids,
+  magazine capacities, reload rule and the PPSh drum's clips
+- ../content-edit/items.tsv, a row per part
 - the twelve localization tables: each part's name (0.69d0's own where it has the language, else its
   English one) and description (its kind), the slots' labels.
 """
@@ -44,23 +36,20 @@ sys.path.insert(0, str(HERE))
 import ids as module_ids  # noqa: E402
 import srpm  # noqa: E402
 
-FORMS = HERE / 'forms.tsv'
 ITEMS_EDIT = SCRIPTS / 'content-edit/weapon-parts-items-1.json'
 CONFIG_EDIT = SCRIPTS / 'content-edit/weapon-parts-config-1.json'
 ITEMS_TSV = SCRIPTS / 'content-edit/items.tsv'
 TABLES = SCRIPTS.parent / 'client-patches/localization'
 DICTIONARY = 'gameplay/db_static_dictionaries'
-# The owner's limit of forms a gun (the coordinator's brief, 2026-12-17): past it, a cut to propose.
-MAX_FORMS = 64
-FORM_FIRST = 3501
+# The AK-74 and RPD have 9990..9994. The remainder are assigned once in the config list.
+MOD_FIRST = 10000
 PRICE = 6000
 # The owner's pick unless 0.69d0 has its own numbers (it has none: its magazines roll nothing and say
 # nothing): reload_time and reload_empty_time x (1 + RELOAD_BY_SIZE x (size / the gun's size - 1)).
 RELOAD_BY_SIZE = 0.5
 # A magazine the gun's own reload clips cannot handle brings its own (0.69d0 reloads the PPSh's drum with
 # reload_tactic_drum_magazine and reload_drum_magazine; pack ppsh-reload-069 has them in the part's
-# folder): its clip folder and its tactical and empty clips, which a form wearing it plays, retimed by
-# the size rule as every magazine's are.
+# folder). The part supplies both the tactical and the empty reload.
 OWN_CLIPS = {'ppsh_762x25_71_round_mag': ('animations/single/weapons/ppsh_762x25_71_round_mag',
                                           'reload_tactic_drum_magazine', 'reload_drum_magazine')}
 HANDS, ITEM = 'player/stand/3rd_view/on_site/hands_only', 'item/stand/3rd_view'
@@ -136,8 +125,8 @@ def leaves(path):
 
 
 def sets(record, items, parts_of_module):
-    """[(base dict id, base name, [(kind, [part ids])])] of the live guns, and the cut ones."""
-    made, cut = [], []
+    """[(base dict id, base name, [(kind, [part ids])])] of the live guns."""
+    made = []
     for name, (dict_id, gun) in sorted(record['items'].items(), key=lambda kv: kv[1][0]):
         row = items.get(dict_id)
         if row is None:
@@ -150,19 +139,8 @@ def sets(record, items, parts_of_module):
         if not kinds:
             continue
         slots = [(kind, sorted(kinds[kind])) for kind in KIND_ORDER if kind in kinds]
-        count = 1
-        for _, parts in slots:
-            count *= len(parts) + 1
-        (made if count <= MAX_FORMS else cut).append((dict_id, name, slots, count))
-    return made, cut
-
-
-def combinations(slots):
-    """Each form's parts, sorted, in the set's order (dictionary.rs PartSet)."""
-    out = [()]
-    for _, parts in slots:
-        out = [form + extra for extra in [()] + [(p,) for p in parts] for form in out]
-    return [tuple(sorted(form)) for form in out]
+        made.append((dict_id, name, slots))
+    return made
 
 
 def main():
@@ -182,7 +160,6 @@ def main():
     sys.path.insert(0, str(SCRIPTS / 'research-mode'))
     import bcw
     dictionary = bcw.loads((players / DICTIONARY).read_bytes())
-    used = {row['dict_id'] for row in dictionary['items_dict']}
     table = read_tsv(ITEMS_TSV)
     columns = table[0][1:]
     items = {int(row[0]): dict(zip(columns, row[1:])) for row in table[1:]}
@@ -190,42 +167,29 @@ def main():
     rows = module_ids.read_rows()
     part_rows = {row[0]: row for row in rows if row[2] == 'part'}
     parts_of_module = {module: int(row[1]) for module, row in part_rows.items()}
-    made, cut = sets(record, items, parts_of_module)
-    for dict_id, name, slots, count in cut:
-        print(f'{name} ({dict_id}): {count} forms, over {MAX_FORMS}: no set (' +
-              ', '.join(f'{kind} {len(parts)}' for kind, parts in slots) + ')', file=sys.stderr)
-
-    # forms.tsv: a form's id by its set and parts
-    known = {(int(r[0]), r[1]): int(r[2]) for r in read_tsv(FORMS)}
-    taken = used | set(known.values()) | {int(r[1]) for r in rows}
-    next_id = FORM_FIRST
-    new_forms = []
-    out_sets = []
-    for dict_id, name, slots, count in made:
-        forms = [dict_id]
-        for combo in combinations(slots)[1:]:
-            key = (dict_id, ','.join(map(str, combo)))
-            if key not in known:
-                while next_id in taken:
-                    next_id += 1
-                taken.add(next_id)
-                known[key] = next_id
-                new_forms.append((*key, next_id))
-            forms.append(known[key])
-        out_sets.append((dict_id, name, slots, forms))
-        print(f'{name} ({dict_id}): {count} forms: ' + ', '.join(f'{kind} {len(parts)}' for kind, parts in slots))
+    out_sets = sets(record, items, parts_of_module)
+    previous = json.loads(CONFIG_EDIT.read_text())['part_sets']
+    existing = {e['base']: e for e in previous}
+    mod_ids = {(e['base'], m['part']): m['id'] for e in previous for m in e['modifications']}
+    if len(set(mod_ids.values())) != len(mod_ids):
+        sys.exit('duplicate issued part modification id')
+    next_id = max(mod_ids.values(), default=MOD_FIRST - 1) + 1
+    fitted = {(gun, part) for gun, _, slots in out_sets for _, parts in slots for part in parts}
+    if set(mod_ids) - fitted:
+        sys.exit(f'cannot retire part modifications without migration: {set(mod_ids) - fitted}')
+    for link in sorted(fitted - set(mod_ids)):
+        mod_ids[link] = next_id
+        next_id += 1
 
     # the parts a set names: their items
-    worn = sorted({part for _, _, slots, _ in out_sets for _, parts in slots for part in parts})
+    worn = sorted({part for _, _, slots in out_sets for _, parts in slots for part in parts})
     module_of = {int(row[1]): row[0] for row in part_rows.values()}
-    kind_of = {part: kind for _, _, slots, _ in out_sets for kind, parts in slots for part in parts}
+    kind_of = {part: kind for _, _, slots in out_sets for kind, parts in slots for part in parts}
     cells = [[row, column] for column in ICON_COLUMNS for row in range(1, ICON_ROWS + 1)]
     if len(worn) > len(cells):
         sys.exit(f'{len(worn)} parts, {len(cells)} icon cells')
-    items_edit = {'_about': 'The parts guns wear (scripts/weapon-parts/parts.py; docs/notes/weapon-parts.md): '
-                            'each part\'s item, made like the AK-74\'s paired magazine (2682), and each set\'s '
-                            'forms\' rows; before items.tsv.',
-                  'copy': [], 'add_entry': [], 'set_string': [], 'set': [], 'part_forms': []}
+    items_edit = {'_about': 'The 0.69d0 part items before items.tsv (scripts/weapon-parts/parts.py).',
+                  'copy': [], 'add_entry': [], 'set_string': [], 'set': []}
     after = 2686
     for part, cell in zip(worn, cells):
         module = module_of[part]
@@ -245,51 +209,41 @@ def main():
                               ('modifications[0]/id', 995000 + TEMPLATE_ID, 995000 + part),
                               ('ui_desc/icon[0]', TEMPLATE_ICON[0], cell[0]), ('ui_desc/icon[1]', TEMPLATE_ICON[1], cell[1])):
             items_edit['set'].append({'file': cfg, 'path': path, 'from': frm, 'to': to})
-    for dict_id, name, slots, forms in out_sets:
-        items_edit['part_forms'].append({'file': DICTIONARY, 'base': dict_id, 'forms': forms[1:]})
-
-    config_edit = {'_about': 'The parts guns wear (scripts/weapon-parts/parts.py; docs/notes/weapon-parts.md): each '
-                             'set\'s forms\' configs, the base\'s as every row above leaves it with the parts it '
-                             'wears (data/srp_parts), their items_compatibility pairs and the set '
-                             '(srp_module_sets); a magazine of another size its size and reload.',
-                   '_inputs': [], 'part_sets': []}
-    # what part_sets reads besides the dictionary (build-content gives a list only what it declares):
-    # each set's base's config, and the clips it retimes: the base's, a magazine's own
-    reads, clips = set(), set()
-    for dict_id, name, slots, forms in out_sets:
-        magazines = {str(part): size_of(module_of[part]) for kind, parts in slots if kind == 'magazine' for part in parts}
-        own = {part: OWN_CLIPS[module_of[int(part)]] for part in magazines if module_of[int(part)] in OWN_CLIPS}
-        config_edit['part_sets'].append({
-            'file': DICTIONARY, 'key': name,
-            'slots': [{'slot': KINDS[kind][0], 'label': KINDS[kind][1], 'parts': parts} for kind, parts in slots],
-            'forms': forms, 'magazines': magazines,
-            **({'clips': {part: {'hands': [f'{folder}/{HANDS}/{clip}' for clip in pair],
-                                 'item': [f'{folder}/{ITEM}/{clip}' for clip in pair]}
-                          for part, (folder, *pair) in own.items()}} if own else {}),
-            'reload_by_size': RELOAD_BY_SIZE,
-        })
+    config_edit = {
+        '_about': "One hidden modification per gun and compatible part. Keep issued ids and v101 legacy rows on regeneration.",
+        'add_entry': [{'files': 'gameplay/static_game_parameters.options', 'list': 'ui_properties',
+                       'after': {'prop_id': 202}, 'like': {'prop_id': 186},
+                       'values': {'prop_id': 203, 'prop_name': 'st_srp_attachments', 'max_value': '65535'}}],
+        '_inputs': [], 'part_sets': []}
+    reads = {'gameplay/items/modifications/modifications.options'}
+    for dict_id, name, slots in out_sets:
         reads.add(dictionary_cfg(dictionary, dict_id))
-        for folder, *pair in own.values():
-            clips.update(f'{folder}/{view}/{clip}.{ext}' for view in (HANDS, ITEM) for clip in pair
-                         for ext in ('b-spline', 'bones_names'))
-        stem = Path(dictionary_cfg(dictionary, dict_id)).stem
-        # the base's clips, retimed for a form with a magazine of the size rule
-        if any(set(map(int, set(magazines) - set(own))) & set(combo) for combo in combinations(slots)[1:]):
-            clips.add(f'animations/single/weapons/srp_reload/{stem}/*')
-    config_edit['_inputs'] = [{'files': path} for path in sorted(reads)] + [{'files': glob} for glob in sorted(clips)]
+        mods = []
+        for kind, parts in slots:
+            for part in parts:
+                link = {'part': part, 'id': mod_ids[dict_id, part]}
+                if kind == 'magazine':
+                    module = module_of[part]
+                    link['capacity'] = size_of(module)
+                    if module in OWN_CLIPS:
+                        folder, *pair = OWN_CLIPS[module]
+                        link['retime'] = {'hands': [f'{folder}/{HANDS}/{clip}' for clip in pair],
+                                          'item': [f'{folder}/{ITEM}/{clip}' for clip in pair]}
+                        reads.add(f'{folder}/*')
+                mods.append(link)
+        config_edit['part_sets'].append({
+            'file': DICTIONARY, 'key': name, 'base': dict_id,
+            'slots': [{'slot': KINDS[kind][0], 'label': KINDS[kind][1], 'parts': parts} for kind, parts in slots],
+            'modifications': mods, 'reload_by_size': RELOAD_BY_SIZE,
+            'legacy': existing.get(dict_id, {}).get('legacy', []),
+        })
+    config_edit['_inputs'] = [{'files': path} for path in sorted(reads)]
 
     items_rows = {part: item_row(part, {'name': part_rows[module_of[part]][3], 'base_cost': PRICE, 'premium': 'false'})
                   for part in worn}
-    for dict_id, name, slots, forms in out_sets:
-        price, premium = items[dict_id]['base_cost'], items[dict_id]['premium']
-        for form in forms[1:]:
-            items_rows[form] = item_row(form, {'name': f'{name}_parts_{form}', 'base_cost': price, 'premium': premium})
-    print(f'{len(out_sets)} sets, {sum(len(f) - 1 for *_, f in out_sets)} forms ({len(new_forms)} new), '
-          f'{len(worn)} parts, {len(cut)} guns cut')
+    print(f'{len(out_sets)} sets, {len(mod_ids)} compatible pairs, {len(worn)} parts')
     if not write:
         return
-    with FORMS.open('a', encoding='utf-8') as out:
-        out.write(''.join(f'{s}\t{p}\t{d}\n' for s, p, d in new_forms))
     ITEMS_EDIT.write_text(json.dumps(items_edit, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     CONFIG_EDIT.write_text(json.dumps(config_edit, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     write_items(items_rows)

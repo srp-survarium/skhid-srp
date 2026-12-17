@@ -227,13 +227,16 @@ class Run:
         # the game's allocator's slot: any address, the stubs do the work
         self.u32(GAME_ALLOCATOR, self.block(0x40))
         # kernel32's GetCurrentThreadId (the Lock's owner): 1; the log's
-        # CreateFileA, WriteFile (its lines kept) and CloseHandle
+        # CreateFileA, WriteFile (its lines kept) and CloseHandle.
+        # The offline handler at configs.start reads GetEnvironmentVariableA.
+        # No marker is set for a normal online game.
         stub = STOP + 0x800
         self.u32(0x870118, stub)
         emu.mem_write(stub, bytes.fromhex("b801000000c3"))
         self.logged = b""
         for slot, at, code in ((0x870048, STOP + 0x820, "b855000000c21c00"), (0x870108, STOP + 0x840, None),
-                               (0x870040, STOP + 0x860, "b801000000c20400")):
+                               (0x870040, STOP + 0x860, "b801000000c20400"),
+                               (0x8701B4, STOP + 0x880, "31c0c20c00")):
             self.u32(slot, at)
             if code:
                 emu.mem_write(at, bytes.fromhex(code))
@@ -1097,6 +1100,72 @@ def factory_muzzle_shots(built, report):
                f'{gun}: both firing views keep the correct sound in the cooked config')
 
 
+def part_requests(built, table, report):
+    """Run the dictionary and weapon cooks together. The fixture's gun 3 is
+    also the model selected by a synthetic four-slot prebuilt body."""
+    run = Run(built)
+
+    def rows(entries):
+        # Native config iteration walks each child inline, then looks up its
+        # fields by name through the same stubs as Run.table.
+        array = run.block(0x18 * len(entries))
+        for i, row in enumerate(entries):
+            at = array + 0x18 * i
+            if isinstance(row, int):
+                run.u32(at, row)
+                run.emu.mem_write(at + 0x14, struct.pack("<HH", T_INT, 0))
+            else:
+                run.u32(at, run.block(0x18 * len(row)))
+                run.emu.mem_write(at + 0x14, struct.pack("<HH", T_TABLE, len(row)))
+                for key, child in row.items():
+                    run.children[(at, key.encode())] = child
+        return run.node(4, array, len(entries))
+
+    parts = {7: 2682, 8: 2683, 9: 2685, 10: 2686}
+    slots = [{"slot": run.node(T_INT, slot), "parts": rows([part])} for slot, part in parts.items()]
+    mods = [{"part": run.node(T_INT, part), "id": run.node(T_INT, 8000 + slot)} for slot, part in parts.items()]
+    body = {"gun": run.node(T_INT, AK_ID), "parts": rows(list(reversed(parts.values())))}
+    sets = rows([{"base": run.node(T_INT, 2296), "slots": rows(slots),
+                  "modifications": rows(mods), "bodies": rows([body])},
+                 {"base": run.node(T_INT, 77),
+                  "slots": rows([{"slot": run.node(T_INT, 9), "parts": rows([2684])}]),
+                  "modifications": rows([{"part": run.node(T_INT, 2684), "id": run.node(T_INT, 9992)}]),
+                  "bodies": rows([{"gun": run.node(T_INT, AK_ID), "parts": rows([2684])}])}])
+    config = run.block(0x10C)
+    # Gun 2079 stands in for the RPD's own paint. This is the same owner
+    # relation as the real dictionary, with the sample's painted module key.
+    paints = rows([{"dict_id": run.node(T_INT, 2079), "item_category": run.node(T_INT, 25)}])
+    pairs = rows([{"first_item": run.node(T_INT, 77), "second_item": run.node(T_INT, 2079)}])
+    run.u32(config + 0x108, run.table({"srp_module_sets": sets, "items_dict": paints,
+                                      "items_compatibility": pairs}))
+    run.dictionary_configs(6, table, config)
+    prebuilt = {"srp_gun": 2296, **{f"srp_part_{s}": p for s, p in parts.items()}}
+    stock = ["ak74_m24x15_muzzlebrake", "ak74_plastic_forend"]
+    for label, data, expected in (
+            ("prebuilt with no other attachment", prebuilt, stock),
+            ("bipod alone selects a prebuilt body", {"srp_gun": 77, "srp_part_9": 2684}, stock),
+            ("prebuilt with replacement brake", dict(prebuilt, srp_muzzle=1415),
+             ["ak74_plastic_forend", "zenit_dtk3_m24x15_muzzlebrake"]),
+            ("worn forend and handle", {"srp_gun": AK_ID, "srp_part_13": 2703, "srp_part_11": 2702},
+             ["ak74_m24x15_muzzlebrake", "redheat_ak_forend", "armacon_charging_handle"]),
+            ("grip on the worn forend", {"srp_gun": AK_ID, "srp_part_11": 2702, "srp_grip": 1438},
+             ["ak74_m24x15_muzzlebrake", "redheat_ak_forend", "fabdefence_miki_foregrip"])):
+        got = run.cook(run.config(data)[0], run.block(0x4800))
+        actual = [] if not got else [path.rsplit("/", 1)[-1] for path, kind in got[0] if kind == 15]
+        report(got is not None and got[1] and got[0][0] == ("weapons/gun_3/bare", 16) and actual == expected,
+               f"{label}: selected body and parts in the cook's alloca ({actual})")
+    invalid = run.cook(run.config(dict(prebuilt, srp_part_12=0))[0], run.block(0x4800))
+    report(invalid is not None and invalid[0][0] == ("weapons/ak74m/ak74m", 16),
+           "a present zero part cannot silently select a smaller set")
+    for gun, model in ((77, AK_ID), (2079, 2079), (77, AK_ID)):
+        data = {"srp_gun": gun, "srp_part_9": 2684, "srp_scope": 1755, "srp_muzzle": 1415}
+        got = run.cook(run.config(data)[0], run.block(0x4800))
+        report(got is not None and got[1] and (f"weapons/gun_{model}/bare", 16) in got[0]
+               and any(path.endswith("/pso_1_scope_aim") for path, _ in got[0])
+               and any(path.endswith("/zenit_dtk3_m24x15_muzzlebrake") for path, _ in got[0]),
+               f"bipod, own paint, bipod again: body {model} with optic and muzzle")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -1118,6 +1187,7 @@ def main():
     weapon_view_settings(original, built, report)
     pistol_hip(original, built, report)
     factory_muzzle_shots(built, report)
+    part_requests(built, table, report)
 
     def with_table(data=built):
         run = Run(data)

@@ -3729,6 +3729,15 @@ va	name	location	role	basis
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	stack+8	shape, kept at +10h	observed
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	stack+12	the bullet object (btCollisionObject, world transform at +10h, origin +40h), kept at +18h; its +F8h = the ghost	observed
 0x00357aa0	vostok::physics::create_ghost_object	stack+8	float4x4 transform (copied into the bullet object by 0x70C20)	observed
+0x00357f10	vostok::configs::apply_set_modifiers	EDX	destination config value, data at +0, type +14h, count +16h	observed
+0x00357f10	vostok::configs::apply_set_modifiers	ESI	end iterator pointer	observed
+0x00357f10	vostok::configs::apply_set_modifiers	entry ESP+4	first modifier node, its config value at -20h	observed
+0x003584e0	vostok::configs::construct	entry ESP+4	output config value (0x3586B3)	observed
+0x003584e0	vostok::configs::construct	entry ESP+8	source binary config node, key in the modifier tree	observed
+0x003584e0	vostok::configs::construct	entry ESP+Ch	modifier tree, header +4, nodes keyed by source address at -24h	observed
+0x003584e0	vostok::configs::construct	entry ESP+10h	allocator for the rebuilt tables and arrays	observed
+0x003584e0	vostok::configs::construct	entry ESP+14h	integer substitution for <low_param> (0x35858A)	observed
+0x003584e0	vostok::configs::construct	entry ESP+18h	integer substitution for <high_param> (0x3585BF)	observed
 0x00357f80	vostok::configs::apply_add_modifiers	ESI	the config value record (data +0, type +14h; an int becomes a float first)	observed
 0x00357f80	vostok::configs::apply_add_modifiers	ECX	the modifiers set (end at [ECX])	observed
 0x00357f80	vostok::configs::apply_add_modifiers	entry ESP+4	its first modifier node (value -20h, type -0Ch)	observed
@@ -5591,6 +5600,12 @@ va	name	location	role	basis
 0x00274470	survarium::lobby_client::comment_about_user	entry ESP+16	subtype/mode low byte; no clamping (2744F4)	observed
 0x002f2060	survarium::item_config_query::get_item	ESI	the query's holder ([translate_query's [ebp+7Ch]]+108h): +8 dict id, +0Ch modifications*, +10h upgrades* (the item record's +14h and +60h buffer_vectors), +14h the items dictionary, +2Ch its thread	observed
 0x002f2060	survarium::item_config_query::get_item	EDI	where the four dwords go (translate_query's ebp+38h)	observed
+0x001f13d0	survarium::inventory_item_descr::deserialize_body	EAX	instance id (+0)	observed
+0x001f13d0	survarium::inventory_item_descr::deserialize_body	ECX	dictionary id (low word, +4)	observed
+0x001f13d0	survarium::inventory_item_descr::deserialize_body	ESI	the reader, its cursor at +4	observed
+0x001f13d0	survarium::inventory_item_descr::deserialize_body	stack+4	the constructed inventory_item_descr	observed
+0x001f13d0	survarium::inventory_item_descr::deserialize_body	stack+8	is_stack (byte), skips both times	observed
+0x001f13d0	survarium::inventory_item_descr::deserialize_body	stack+12	brief (byte), skips repair_time	observed
 0x001f1610	vostok::buffer_vector<survarium::upgrade>::resize	EDI	the buffer_vector (begin, end, capacity end)	observed
 0x001f1610	vostok::buffer_vector<survarium::upgrade>::resize	ECX	the new count	observed
 0x007c6a20	Scaleform::GFx::AS3ValueObjectInterface::SetMember	ECX	the object interface (a GFx value's +0)	observed
@@ -5627,6 +5642,9 @@ va	name	location	role	basis
 0x001b9460	stlp_std::priv::__final_insertion_sort<vostok::render::environment_probe * *,`vostok::render::stage_visibility::filter_and_sort_env_probes'::`4'::sort_by_size_predicate>	entry ESP+4	sort_by_size_predicate (empty)	observed
 0x0034f940	vostok::render::load_props_impl	entry ESP+8	the light_props filled (+7Ch shadow_map_size_index u32, the map 1024, 512, 256 texels for 0, 1, 2 in 0.10b's index_to_shadow_size, not read in 0.26g; +84h shadow_transparency, a float, an int config converted)	observed
 0x0034f940	vostok::render::load_props_impl	entry ESP+0Ch	the light's config table (has_key 0xF6C00 / child 0xF6B10 per field)	observed
+0x00358aa0	vostok::configs::create_binary_config_buffer	entry ESP+4	root config, passed to construct as argument 2	observed
+0x00358aa0	vostok::configs::create_binary_config_buffer	entry ESP+8	modifier tree, passed to construct as argument 3	observed
+0x00358aa0	vostok::configs::create_binary_config_buffer	entry ESP+12	output writer (allocator, data, size, capacity)	observed
 0x00358a10	vostok::configs::free_memory	entry ESP+4	the item vector to free (its children recursively)	observed
 0x00358a10	vostok::configs::free_memory	entry ESP+8	the allocator (its vtable+18h frees); create_binary_config_buffer's 16 KB stack arena, which nothing bounds	observed
 0x00202dd0	survarium::player_cook::on_subresources_loaded	entry ESP+4	the batch's queries_result (m_size +38h; results +12Ch, 2E0h apart)	observed
@@ -5802,7 +5820,8 @@ va	name	location	role	basis
 0x005ed1e0	Scaleform::Render::DICommandQueue::~DICommandQueue	ECX	the command queue (this; its context at +34h)	observed
 0x005ee080	Scaleform::Render::DICommandQueue::OnNextCapture	ECX	the command queue (this)	observed
 0x005ee080	Scaleform::Render::DICommandQueue::OnNextCapture	entry ESP+4	the render notify of the capture	observed
-0x0030b2b0	survarium::weapon_core_cook::query_weapon_states	EBX	[EBX+0Ch]: the weapon's cooked config resource (root +108h, modifications already applied); fills the states' 30h block from its parameters: +0Ch rounds_per_minute/60, +10h reload_time, +14h reload_start_time and +18h reload_end_time (both default reload_time), +1Ch show_time, +20h hide_time, +24h chamber_a_round_time (default 0), +28h melee_time (default 0.2) (0x30B33E..0x30B52D)	observed
+0x0030b2b0	survarium::weapon_core_cook::query_weapon_states	0x30B368 EAX, XMM0	parameters node and cooked reload_time (seconds from int or float). Stored at [ebp-8] then at state parameters +10h (0x30B4E8).	observed
+0x0030b2b0	survarium::weapon_core_cook::query_weapon_states	entry ESP+8	[EBX+0Ch] after push ebx / mov ebx,esp: the weapon's cooked config resource (root +108h, modifications already applied); fills the states' 30h block from its parameters: +0Ch rounds_per_minute/60, +10h reload_time, +14h reload_start_time and +18h reload_end_time (both default reload_time), +1Ch show_time, +20h hide_time, +24h chamber_a_round_time (default 0), +28h melee_time (default 0.2) (0x30B33E..0x30B52D)	observed
 0x0030e000	survarium::weapon_core_reload_state::weapon_core_reload_state	EAX	the weapon states' 30h block (0x30B2B0); its +10h (parameters/reload_time) goes to 0x30D750, the result to state +138h (0x30E052)	observed
 0x0030e1f0	survarium::weapon_core_reload_state::get_weapon_lexeme	EDI	the reload state: +138h its time scale, +120h -> +8 the player whose kit modifiers 0x2D5AE0 reads ([+115h] x 704h + [+6B8h] + 0F4h)	observed
 0x0030e1f0	survarium::weapon_core_reload_state::get_weapon_lexeme	entry ESP+4	the lexeme out-param, returned in EAX	observed

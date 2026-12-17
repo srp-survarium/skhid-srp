@@ -19,7 +19,11 @@ still climbs). The usual camera limit still applies.
 
 ## Lobby and profile
 
-| Inventory item | Neither | Paired magazine | Full-length barrel | Both |
+There is one AK-74 item (2296) and one RPD item (77). Both keep their
+dictionary ID when a part is fitted or removed. The following numbers
+select AK-74 bodies in `gameplay/weapon_modules.srpm`.
+
+| Body | Neither | Paired magazine | Full-length barrel | Both |
 | --- | --- | --- | --- | --- |
 | AK-74 | 2296 | 2297 | 2298 | 2299 |
 | AK-74 with bipod | 2301 | 2302 | 2303 | 2304 |
@@ -29,21 +33,21 @@ still climbs). The usual camera limit still applies.
 The alternate stock replaces only surface 06 in both the whole and bare models.
 It uses the same skeleton, animations and balance as the original.
 
-The RPD changes between 77 and 2300 with the bipod. Its appearance changes
+The RPD uses body 77 by default and 2300 with the bipod. Its appearance changes
 and its match parameters stay the same. The old RPD right-click operation
 is disabled. The Keeper helmet still uses that operation.
 
-* The dictionary's `srp_module_sets` describes all 33 reversible changes.
-  The server reads it in `survarium::v026g::dictionary`. Only base items enter
-  the shop and drop pool. The variants share their base's sale and reward rules.
-* Upgrade slots 7 to 10 use the lobby's attach and detach messages. The server
-  checks the owned attachment instance, slot and current model. A fitted
-  attachment changes the host dictionary ID. The inventory ID, condition,
-  rolls, other upgrades and kit references persist. The lobby reconstructs
-  the installed parts from the confirmed model and owned items.
-* One owned part works across compatible items. On inventory sync, selling
-  the last copy removes just that part from every affected item. This also
-  returns a legacy 2300 to 77 when the account has no bipod.
+* `weapons-stk2-config-1.json` supplies both entries in the dictionary's
+  `srp_module_sets`. Each `bodies` row maps the fitted parts to an existing
+  model. The `legacy` rows map retired v101 items to their parts for profile
+  migration. The old numbers survive only as body keys and migration inputs.
+* Upgrade slots 7 to 10 use the lobby's attach and detach messages. A fitted
+  part applies a hidden global modification specific to its weapon and slot.
+  These five modifications (9990 to 9994) have zero drop weight. They leave
+  the inventory ID, condition, rolls, other upgrades and kit references intact.
+* The RPD and AK-74 each accept only their own bipod. One owned part works
+  across compatible items. Selling the last copy removes just that part from
+  every affected item.
 
 The fourth attachment filter groups these five items under Other.
 The panel shows up to four full-size slots. Longer lists show the top
@@ -51,27 +55,24 @@ The panel shows up to four full-size slots. Longer lists show the top
 the scrollbar uses 20 steps per row and a 500 ms Strong.easeOut tween.
 The thumb and slots move together. Dragging or fitting an item reveals its slot.
 The title and Confirm button stay in place.
-The scratch preview compares both the selected model and the ordinary
-upgrades. The lobby prepares adjacent models when the window opens,
-including removal choices hidden by the current filter.
 
 ## Optics
 
-The carrier belongs to the scopes that request it. An empty kit uses the
-whole body. A kit with a grip or muzzle device and no scope uses the bare
-body with stock sights. Both paths omit the carrier. The original front
-island of surface 04 stays on both bodies.
+The carrier belongs to the scopes that request it. The plain AK-74 uses
+the whole body. A fitted part can select a different bare body with its
+stock sights, even with no optic or muzzle device. Both paths omit the
+carrier. The original front island of surface 04 stays on both bodies.
 
-Leupold V2 x6 (2121) fits all sixteen AK-74 configurations and 22 other shop
-items, including premium versions. Another 27 painted bodies inherit these
-fits. The Saiga-12K and Saiga-12S use the existing medium carrier chain
+Leupold V2 x6 (2121) fits all sixteen AK-74 configurations and 14 other
+weapons. Their painted bodies inherit these fits. The Saiga-12K and
+Saiga-12S models use the existing medium carrier chain
 from item 2110, including on all three painted variants. The V2 keeps its
 own camera and reticle. The other models use the original Leupold (2119)
 carrier chains. The four Vepr models are excluded because
 their geometry enters the front glass. The bottom piece of the V2 mesh
 is centred under its two rings so it stays on the shorter carriers.
-The lobby reads the additional pairs from `scope-modules-1.json`. The
-sixteen AK-74 pairs stay in `weapons-stk2-items-1.json`.
+The lobby reads the additional pairs from `scope-modules-1.json`. One
+AK-74 pair in `weapons-stk2-items-1.json` covers all sixteen bodies.
 
 The idle view separates the two discs of the supplied fifth surface from
 the painted shell. Their radial UVs sample the same transparent glass
@@ -86,6 +87,12 @@ its own model names, icon and modification.
 | --- | ---: | ---: | ---: |
 | Tactical | 2.0 s | 2.8 s | 2.4 s |
 | Empty | 3.2 s | 4.0 s | 3.4 s |
+
+Modification 9990 marks the paired magazine in `data/srp_part_7` and
+`data/srp_paired_mag` and replaces the hand and item tracks. The reload
+state uses the first tactical take to set the playback rate for all four
+takes. The factor 2.0 / 2.4 preserves the effect of reload rolls. Each
+empty take gets its duration from its own clip.
 
 `paired.py` makes four hand tracks at 30 Hz. The two item tracks share
 their timing with the hands until the tactical take ends. The empty take
@@ -138,8 +145,9 @@ The server and client both parse the record through `weapon_pickup::Record`.
 
 ## Assets
 
-* `weapons-stk2-items-1.json` supplies the item rows. The last config edits
-  copy the final AK-74M after the balance, animation and sound changes.
+* `weapons-stk2-items-1.json` supplies one AK-74 item and its compatibility
+  rows. `weapons-stk2-config-1.json` copies the final AK-74M after the
+  balance, animation and sound changes to `wpn_ak74_tactical.options`.
   All sixteen builds have its two ammo choices and 37 modules, including the Leupold V2 x6.
   Its exclusive appearance 3269 stays with the AK-74M.
 * The donor is `weapons-stk2@2` from PR #2353 (036ce08791). The pack builder
@@ -153,8 +161,9 @@ The server and client both parse the record through `weapon_pickup::Record`.
 * `build.py` makes the sixteen bodies and rigid parts from the donor triangles.
   `modules.py` extends the version 4 table using the AK-74M's fit and pose
   spans. Build the decal pack after the RPD and paint additions.
-* The short and long lobby cells are [12, 6] and [11, 6]. Kill-feed icons
-  are 101 and 100. `shop.py` makes five preview models in column 8,
+* All AK-74 builds use lobby cell [12, 6] and kill-feed icon 101. The
+  old long-barrel cell [11, 6] and icon 100 remain in the art pack.
+  `shop.py` makes five preview models in column 8,
   rows 11 through 14 and 16. The scope in row 15 uses the same renderer
   and framing as the other shop optics.
 
@@ -247,21 +256,23 @@ pack 75 showed no changes to any other fit.
 This change needs the composed tables and atlas. Use
 `release/build-content <local-number> --slow --out <folder>` for local tests.
 Check the mounted archives in load order, including that local patch last.
-The following example assumes the base through 96 and patches 97 to 99.
+The following example assumes the base through 96 and patches 97 to 101.
 The account example buys the new scope and exercises installation and removal in memory.
 
 ```sh
 python3 -I srp-026g/scripts/weapons-stk2/verify.py \
   --tool srp-026g/target/release/srp-game-data --db "$archives/resources.db.base_96" \
   --patch "$archives/resources.db.patch_97" --patch "$archives/resources.db.patch_98" \
-  --patch "$archives/resources.db.patch_99" --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
+  --patch "$archives/resources.db.patch_99" --patch "$archives/resources.db.patch_100" \
+  --patch "$archives/resources.db.patch_101" --patch "$patch" --ffmpeg ffmpeg --contacts "$work/refs"
 python3 -I srp-026g/scripts/weapons-stk2/contacts.py "$work/refs" \
-  "$SKHID_PACKS_DIR/weapon-modules-77/files" > "$work/contacts.tsv"
+  "$SKHID_PACKS_DIR/weapon-modules-82/files" > "$work/contacts.tsv"
 tools/dev cargo run --manifest-path srp-026g/Cargo.toml -p session \
   --example check-weapon-forms -- "$folder/server-game-data.db"
 ```
 
-The contact scan checks all four paired models against the extracted clips.
+The contact scan reads the paired clip substitutions from the mounted
+global modifications and checks all four original paired models.
 The two shells occupy the same seat in turn within 0.01 mm and each take
 ends within 0.01 mm of the next take's start in item space. It then samples
 the HUD hands during idle, aim, draw, hide, fire and all six reload takes.

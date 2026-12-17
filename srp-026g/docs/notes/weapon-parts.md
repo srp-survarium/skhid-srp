@@ -7,48 +7,62 @@ them), the magazines ("we can support different size mags, they are slower to re
 bigger"). Not: lasers, silencers, small internals, backup sights, bare rails and clamps. The PPSh,
 the same day: "it should be 1 + module" (one PPSh, the drum a magazine part).
 
-## Rules
+## A weapon keeps its identity (#4190)
 
-- A part is a shop item (6,000 silver, the Attachments window's "Other"), fitted in a slot of the
-  window: forend 11, pistol grip 12, charging handle 13, magazine 7, stock 10 (the AK-74's paired
-  magazine, barrel, bipod and stock keep 7 to 10). One owned part goes on every gun that takes it;
-  selling its last copy takes it off them all (`account.rs` `sync_kits`).
-- A gun's parts are a set (the dictionary's `srp_module_sets`, `dictionary.rs` `PartSet`): its slots,
-  each with its parts, and a form, an item of its own, for every choice of a part a slot, in mixed
-  radix order (`weapon_modules::forms::Radix`). Fitting or taking off a part makes the weapon another
-  form; inventory id, condition, rolls, upgrades and kits stay. The server, the lobby's preview
-  (`part_sets.rs`, read from the dictionary at its cook) and the window (`PartSlots`, `PartForms`,
-  derived by `srp-lobby-tables`) read the same lists. The AK-74's and the RPD's sets are in the
-  same format. No shop sells a form but its base, and no drop gives one.
-- A form is its base gun's config as the manifest's last edit leaves it with `data/srp_parts`, the
-  parts it wears (`content_edit.py` `part_forms`, `part_sets`). Client patch 161 draws them from the
-  modules table (version 5: role `Look`) on the gun's bare body, each in place of the gun's own part
-  in its slot; a fitted scope, device, grip or second sight stands on what they bring (a grip on a
-  worn forend's rail). No form has a body of its own; a weapon in a match is its dictionary item, so
-  the world format and the weapon kit record are as they were.
-- A part goes on or comes off only when the form it makes holds everything the gun holds, each in
-  its slot (`items_rules.rs` `form_holds`); else the server refuses it and the gun stays as it was
-  (the refusals below).
-- A paint (`weapon-own-camo`) sets `data/srp_gun` and keeps `data/srp_parts`: the parts are drawn on
-  the paint's bare body. Each paint body of a gun with parts is ported again with it: the 53 own
-  paints of the guns with sets (the looks of the retired copies among them) each name a record that
-  wears the set's parts.
-- Which parts a gun takes is 0.69d0's: `module_to_item_links`, a module of its forends_handguards,
-  pistolgrips, mags, charging handles (bolts, buttstocks) or buttstocks folders, in a slot the gun
-  with its own parts has (resource-porter `plan::part`), and the sidecar's own `links`
-  (`remodel-069d.json`: the PPSh's drum). A part of the same model as the gun's own part in that slot
-  is none (the AK-74M's plastic magazine and bakelite grip). The gun's own part a worn part displaces
-  leaves its bare body (now `<item>_bare_parts`) and is drawn as a part.
-- Every weapon item in the game gets a set (the premium and golden copies are retired: their owners
-  hold the plain gun, and the copy's look is its own paint); the AK-74N, a premium gun of its own,
-  has premium forms.
-- No stat changes but a magazine's size: the magazine's own, by its 0.69d0 module id. Its reload
-  and empty reload times are the gun's times 1 + 0.5 x (size / the gun's size - 1), its clips
-  retimed to them (`retime_reload`), its card's magazine and reload lines those. 0.69d0 has no
-  numbers of its own: its magazines roll nothing and their descriptions are empty. The server's
-  check holds every other number of a form to its base's (`weapons.rs`).
-- Names are 0.69d0's own in English, Russian, Ukrainian, German and Polish, its English one in the
-  seven other languages; a description is the part's kind (a magazine's with its rounds).
+A part is a shop attachment (6,000 silver). The stock attach and detach requests
+place it in a logical slot on the gun. Its inventory id, dictionary id, condition,
+rolls, paint and kit places stay the same. A player can use one owned part on
+every compatible gun. Each gun must still accept all the other fitted parts,
+optics and devices after any change.
+
+| Slot | Part |
+| --- | --- |
+| 7 | Magazine |
+| 8 | Barrel |
+| 9 | Bipod |
+| 10 | Stock |
+| 11 | Forend |
+| 12 | Pistol grip |
+| 13 | Charging handle |
+
+The dictionary's `srp_module_sets` is the shared source for the account, lobby
+and game. A set contains the base weapon id, labelled slots, compatible part ids
+and one modification id per gun and part. `legacy` lists the retired v101 ids
+and what each had fitted. These ids are reserved for loading older accounts
+and history. The AK-74 and RPD also have `bodies` mapping selections to model
+records in `weapon_modules.srpm`.
+
+The other guns use 0.69d0's `module_to_item_links` and the sidecar's explicit
+links, including the PPSh drum. A part must fit the gun's own sockets and
+differ from its standard part. Patch 161 draws the selected parts over the
+bare weapon (`<item>_bare_parts`) or the bare version of its paint. A grip on
+a new forend uses that forend's rail. The 53 paints on these guns have their
+own records and use the same compatible parts.
+
+## How a selection travels
+
+The item's modification list has eight places. Up to five parts and three
+rolls fit together. A part travels as an ordinary modification id with state
+zero. This leaves the weapon kit record for its existing attachments.
+`part_sets` in `scripts/content-edit/content_edit.py` writes these ids into
+both the dictionary and `gameplay/items/modifications/modifications.options`.
+Every part row has `srp_part`, `srp_base` and zero drop weight. The client
+looks it up in the global modification table. The lobby's `PartMods` table
+uses the same ids to recover attachments and magazine numbers.
+
+A type 3 modifier adds `data/srp_part_<slot>` with the part's dictionary id.
+For magazines with a different capacity, type 0 sets
+`parameters/magazine_capacity`. The usual reload factor is
+`1 + 0.5 × (new capacity / old capacity - 1)`. The modification supplies
+`parameters/srp_reload_factor` separately. The reload state multiplies the
+cooked time by that factor, preserving the effect of percentage rolls.
+Putting both changes on `reload_time` would sum the deltas.
+The dictionary fit includes the resulting capacity and both times in seconds.
+
+Ordinary magazines keep the shared weapon's reload tracks and seat events.
+Only the PPSh drum and paired magazine need a new animation bank. Type 0
+modifiers address the eight hands and two item entries in the reload state
+by integer array index. The paired magazine also sets `data/srp_paired_mag`.
 
 ## The PPSh and its drum
 
@@ -72,84 +86,36 @@ gun, 0.69d0's, and the drum one of its magazine parts like any other gun's (`fix
   magazine's two clips (reload_tactic, reload; pack ppsh-reload-069), timed to its 2.775 / 3.7 s
   (`reload-timings-1.json`). It keeps its stats, times and price. Its iron sights' aim is 0.69d0's
   line, 0 (`iron_sights.tsv`: -0.2138 on the 0.26g rig).
-- The box magazine is its own part (the stock module 1402); the drum, `srp_part_ppsh_762x25_71_round_mag`
-  (2740), a part of its magazine slot like the AK-74M's 45-round magazine, and its form with the drum
-  (3853) is made as every form (`forms.tsv`'s next number): 71 rounds, the magazine rule's reload,
-  4.2 / 5.6 s (2.775 / 3.7 x 1.514), both on its card. The drum brings its own reload clips, which the
-  PPSh's box clips cannot stand for: 0.69d0's reload_tactic_drum_magazine and reload_drum_magazine, in
-  the part's folder of pack ppsh-reload-069 (`animations/single/weapons/ppsh_762x25_71_round_mag/`),
-  named by the set's row (`parts.py` OWN_CLIPS, `part_sets` `clips`), retimed to those times as every
-  magazine's clips are, with the magazine's commit channel (`commit_reload`).
-- The PPSh-41 "Drum" (2295) is retired (`survarium::v026g::retired_items`, as the premium copies): an
-  owned one is the PPSh wearing the drum (3853) from the next load, its item record kept (rolls,
-  paint, modifications, condition, kit places; a preset's slot takes 3853), and its owner is given the
-  drum part (`items_rules::forms_parts`: a form held without its parts gets them, once). Its history
-  rows count as the PPSh's (`CopyToPlain::forms`: a retired item that is a form now, its form's base).
-  Its id is never an item again (the start's check). Pack weapons-069@20 no longer makes its config,
-  dictionary row, pair or lobby icon; players keep the config file, which nothing names.
-- Its paint, "PPSh event" (3312), is the PPSh's (paired with 106, so with every form): its bodies are
-  ported again on the one PPSh with the box magazine plain (`paints-069d.json` `plain`, bodies
-  `ppsh_event_09_05_2017_box`), and the drum is a part under it as under no paint. The event drum is
-  drawn no more.
+- The standard magazine is module 1402. Equipping the drum (2740) on
+  weapon 106 supplies modification 10022, 71 rounds and tactical/empty
+  reloads of 4.202 / 5.603 s. The PPSh uses the drum's two hand and two
+  item tracks under `animations/single/weapons/srp_reload/wpn_106_mag_2740/`.
+  The generator retimes these once from pack ppsh-reload-069 and adds the
+  magazine commit channel. All four views share the same two hand tracks.
+- Historical gun 2295 and the v101 drum form 3853 both correspond to
+  the PPSh with the drum fitted. Its event paint (3312) belongs to weapon
+  106 and supports either magazine. The retired gun stays out of the
+  shop and drop tables.
 - Its fits are the PPSh's and the Drum's together (the same nine scopes; neither took a muzzle device,
   grip or second sight): `same_fits` with weapon-modules@81 against @82, the PPSh as the PPSh and the
   Drum as the PPSh wearing the drum (`106=106 2295=106+2740 3312=3312`), 30 kits, none differ; the
   other 254 guns' 244,722 kits are @81's.
-- What players notice besides: the PPSh-41 "Drum" is no gun of its own any more. Roulette draws no
-  form (`roulette.rs`), so Roulette, and the Arms Race ladders made of its pools, no longer draw it,
-  nor does Faction Wars' weapon pool (`faction_wars.rs`); its item level and match level are the
-  PPSh's, 0, not 2; it is no longer sold or dropped as a gun, and its price is the PPSh's. Its kills
-  count as the PPSh's (below).
-
-## What a form shares with its gun
-
-A form is its base gun with parts on; whatever is kept by weapon counts it as that gun:
-
-- its config is its base's (all the numbers, sounds, clips, iron sights' aim, kill-feed icon), but for
-  `data/srp_parts` and a magazine's size and reload;
-- its first-person view (`srp_weapon_views`, the zoom and the hip pose) is its base's row: the client
-  gives a form of a set without a row of its own its base's (`vostok::weapon_view`), so the table has
-  the guns' rows alone (the AK-74's forms' and the RPD bipod's copies went);
-- the modules table resolves it to its base's gun with its parts worn (`Modules::with_forms`), so its
-  scopes, second sights, muzzle devices, grips and their points are its base's;
-- the history counts it as its base (`Dictionary::base_of`): the favourite weapon, the Players page's
-  weapons and items, every total by item; the rows written before are made its base's once at start
-  (`FORMS_MADE_BASE`);
-- at the lobby's workbench (patch 45) its middle and its parked parts are its gun's: the client writes
-  the forms' bases into patch 45's state (`FORM_BASES`, `vostok::part_sets`) for its MIDDLES, and
-  `weapon_bench` takes the gun's parked bones;
-- the bots hear its shot as far as its gun's (`shot_reach::reach_of_item`: its config's row, else its gun's);
-- the site's kits show it with its gun's picture and wiki entry, its parts among its modules.
-
-Everything else kept by weapon reads the form's own config or dictionary row, which are its base's
-copies: the stats and card (`weapons.rs`, the lobby's `ItemRolls`, `BulletPierce`, `ShotReach`), the
-iron sights' aim, the sounds, the clips, the kill-feed icon, the kit slots and classes, the pairs
-(scopes, ammunition, the gun's own paints). A form copies its base's config at the manifest's end
-(`weapon-parts-config-1.json`): an edit list of a base's config must go above it.
+The PPSh uses the same stats, history, wiki entry and inventory position
+regardless of magazine. Its match level is zero. Roulette, Arms Race and
+Faction Wars get the same base gun from the pool.
 
 weapon-modules@80 changed the 30 guns' own parts, so `same_fits` (an example of the weapon-modules
 crate) compared every gun of @77's table with @80's, with no part worn: 255 guns and paints, 244,732
 kits of a scope, a muzzle device, a grip and a second sight on either side, each taken or refused alike
 (the fits the same).
 
-## In the world
-
-Forms put new weapon ids and larger magazines into the worlds games upload. The world's parser
-(`srp-validate`) takes them as it is:
-
-- a weapon's dict id appears in exe patch 165's statistics (`u16 dict_id` a counted weapon), which the
-  check holds to an item of the dictionary: every form is one;
-- the kits the inventory walk is given are the server's own items, each walked in its config's shape
-  (states, chamber, ammo list): a form's config is its base's, with the same states;
-- the rounds in a magazine are a `u8` (`m_ammo_in_magazine`, a pickup's donor magazine): 71 and 45 are
-  bytes, and the parser bounds them by nothing else (the live Drum's 71 already passes it).
-
 ## Sets
 
-30 sets, 353 forms (54 at most of the owner's 64); dict ids of parts 2701-2740 (`ids.tsv`), of
-forms 3501-3853 (`scripts/weapon-parts/forms.tsv`, append-only).
+The 30 sets below have 85 compatible gun/part pairs. Their 353 historical
+ids (3501–3853) are conversion data in `weapon-parts-config-1.json`.
+The number of possible selections includes the standard configuration.
 
-| Gun | Forms | Forends | Pistol grips | Handle | Magazines | Stocks |
+| Gun | Selections | Forends | Pistol grips | Handle | Magazines | Stocks |
 | --- | ---: | --- | --- | --- | --- | --- |
 | AK-74M (3), AK-74N (306) | 54 | Midwest, Redheat | Zenit RK-3, AKM plywood | Armacon | 45; the other 30 (bakelite / plastic) | |
 | Vepr (216) | 48 | LCT PK-151 | RK-3, plywood | Armacon | 45, bakelite 30, plastic 30 | |
@@ -178,12 +144,8 @@ What a gun could not take:
 
 ## What a part stands in the way of
 
-The server refuses a part that goes on or comes off into a form that does not hold what the gun
-holds (`items_rules.rs` `form_holds`). The Attachments window shows each case before it is asked,
-from the lobby table `PartExcludes` (`srp-lobby-tables`, `weapon_modules::lobby_part_excludes`: the
-same rule, one thing of the kit at a time; the table is refused when the answer would depend on
-the set's other parts, a second sight's side or two modules together, so the window and the server
-agree):
+The server checks the proposed selection with `Modules::check_selection`.
+The lobby's `PartExcludes` table is derived from the same rules.
 
 - `excludes`: the worn part takes the place of what carried a module.
   - L85A2 and M4A1 with their tactical forend: no second sight (Leupold DeltaPoint, Hensoldt RSAS;
@@ -200,8 +162,8 @@ no drag, no double click, no drop on a slot, nothing sent):
   it; its card in the slot "Stays on with the <thing> fitted" (`st_srp_stays_with`);
 - Cancel takes things off before parts and puts parts back before things.
 
-Selling the last copy of a part still takes it off every wearer; what the form without it does not
-hold comes off with it, as a load takes it off (`Account::sync_kits`).
+Selling the last copy of a part takes it off every wearer. Attachments
+that depended on it must also come off.
 
 ## Magazines
 
@@ -220,7 +182,7 @@ hold comes off with it, as a load takes it off (`Account::sync_kits`).
 | Glock 17 (17, 1.25) | 33 | 33 | 1.471 | 1.838 |
 | Saiga-12 (6, 2.8) | Molot 8 | 8 | 1.167 | 3.267 |
 | Vepr-12 (8, 2.8) | Molot 4 (0.69d0's name says 5) | 4 | 0.75 | 2.1 |
-| PPSh (35, 2.775 / 3.7) | drum 71 (its own clips) | 71 | 1.514 | 4.201 / 5.602 |
+| PPSh (35, 2.775 / 3.7) | drum 71 (its own clips) | 71 | 1.514 | 4.202 / 5.603 |
 
 A 30-round magazine on a gun of 30 (the AK-74M's bakelite, the AK-12's, the M4 30) changes the look
 alone.
@@ -243,12 +205,19 @@ alone.
 - weapon-parts-069@1: the parts' lobby icons (LobbyMenu_AmmoIcons columns 9 and 10), drawn from
   their models (`scripts/weapon-parts/icons.py`).
 - `weapon-parts-items-1.json` (before items.tsv) and `weapon-parts-config-1.json` (at the manifest's
-  end), written by `scripts/weapon-parts/parts.py`.
+  end), maintained by `scripts/weapon-parts/parts.py`. The config list retains
+  issued modification ids and the frozen v101 migration rows on regeneration.
+  Removing a fit requires a migration. `weapons-stk2-config-1.json` supplies
+  the two special body sets through the same compiler.
+- The manifest retires the old forms folder and 105 private reload folders.
+  The next base compaction can omit those files.
 - The camouflage masks keep a gun's own magazine, grip, stock and forend painted on the whole body
   (`weapon_camo.py` `WORN`): a part (plain) replaces it when anything is fitted.
 
-## Status (2026-12-17)
+## Checks
 
-Implemented; the crates' tests, the patches crate's tests and the shipped table's test pass;
-`check-weapon-forms` passes every part of the 32 sets on and off its base with each module alone
-and together on the local test's game data, which `srp-check-game-data` accepts. Not played.
+`tools/check content-edit` checks the v101 migration coverage, modifies a
+synthetic gun and checks that its identity and base config stay intact.
+A comparison against the mounted v101 data matched all 353 historical
+selections and both reload times for all 150 selections with changed
+magazine capacity. `tools/check reload-commit` covers the native cook.

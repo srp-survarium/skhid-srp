@@ -132,14 +132,10 @@ pub(crate) fn write_item_tail(
         writer.u32(item.reroll_time);
     }
     writer.u8(item.modifications.len() as u8);
-    let table = Modifications::shared();
+    Modifications::shared().check_on(
+        Dictionary::shared(), item.dict_id, item.modifications.iter().map(|m| (m.id, m.state)),
+    ).map_err(|(id, state)| WireError::UnknownModification { id, state })?;
     for modification in &item.modifications {
-        if !table.is_known(modification.id, modification.state) {
-            return Err(WireError::UnknownModification {
-                id: modification.id,
-                state: modification.state,
-            });
-        }
         writer.u32(modification.id).bool(modification.state);
     }
     writer.u8(item.upgrades.len() as u8);

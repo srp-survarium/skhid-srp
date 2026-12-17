@@ -69,19 +69,45 @@ def listed_record():
     return Path(common).parent / 'private/content-packs' / f'weapon-modules-{version}.modules-069d.json'
 
 
+def tactical_models(ak74):
+    """The pack's sixteen AK-74 bodies, keyed in the original v101 order."""
+    suffixes = ('_pair', '_long', '_bipod', '_stock')
+    assert ak74['base'] == 2296
+    assert [(s['slot'], s['parts']) for s in ak74['slots']] == [(7, [2682]), (8, [2683]), (9, [2685]), (10, [2686])]
+    models, combinations = [], {}
+    for bits, gun in enumerate([*range(2296, 2300), *range(2301, 2313)]):
+        chosen = [i for i in range(len(suffixes)) if bits & 1 << i]
+        models.append('ak74_tactical' + ''.join(suffixes[i] for i in (1, 0, 2, 3) if i in chosen))
+        if chosen:
+            combinations[gun] = [ak74['slots'][i]['parts'][0] for i in chosen]
+    assert len(ak74['bodies']) == len(ak74['legacy']) == len(combinations)
+    assert {row['gun']: row['parts'] for row in ak74['bodies']} == combinations
+    assert {row['id']: row['parts'] for row in ak74['legacy']} == combinations
+    return models
+
+
 def check_tactical(record):
-    """The STK2 forms get their own compatibility rows after the 0.69d0 port."""
+    """All prebuilt bodies must take the same attachments as the one shop weapon."""
     plan = json.loads((HERE.parent / 'content-edit/weapons-stk2-items-1.json').read_text())
-    items = {op['values']['name']: op['values']['dict_id'] for op in plan['add_entry']}
+    config = json.loads((HERE.parent / 'content-edit/weapons-stk2-config-1.json').read_text())
+    sets = {entry['key']: entry for entry in config['part_sets']}
+    names = tactical_models(sets['ak74'])
+    item, = (op['values'] for op in plan['add_entry'])
+    assert item['dict_id'] == sets['ak74']['base'] and item['name'] == names[0]
+    assert item['cfg_name'] == config['copy'][0]['to']
+    rpd = sets['rpd']
+    assert rpd['base'] == 77 and rpd['bodies'] == [{'gun': 2300, 'parts': [2684]}]
+    assert rpd['legacy'] == [{'id': 2300, 'parts': [2684]}]
+    assert record['guns']['rpd']['plan']['fits'] == record['guns']['rpd_bipod']['plan']['fits']
     modules = module_ids(('scope', 'muzzle', 'grip'))
-    expected = set()
-    for name, item in items.items():
-        fits = record['guns'][name]['plan']['fits']
-        choices = {modules[f['module']] for f in fits}
-        expected.update((item, choice) for choice in choices | {217, 331})
+    def choices(name):
+        return {modules[f['module']] for f in record['guns'][name]['plan']['fits']}
+    allowed = choices(names[0])
+    assert all(choices(name) == allowed for name in names)
+    expected = {(item['dict_id'], choice) for choice in allowed | {217, 331}}
     actual = [(row['value']['first_item'], row['value']['second_item']) for row in plan['add_value']]
     if sorted(actual) != sorted(expected):
-        sys.exit('weapons-stk2-items-1.json must include each module and both ammo items once per form')
+        sys.exit('weapons-stk2-items-1.json must include each module and both ammo items once for the AK-74')
     print(f'weapons-stk2-items-1.json: {len(actual)} compatibility rows')
 
 

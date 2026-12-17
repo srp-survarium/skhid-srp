@@ -374,6 +374,16 @@ fn a_bare_gun_is_drawn_whole() {
     assert_eq!(table.guns().count(), 5);
 }
 
+#[test]
+fn a_selected_body_keeps_its_stock_parts_without_other_attachments() {
+    let bytes = encode(&source()).unwrap();
+    let table = Table::parse(&bytes).unwrap();
+    let gun = table.gun(DictId::new(AK_74M).unwrap()).unwrap();
+    let bare = resolve_bare(gun, Wanted::default()).unwrap();
+    assert_eq!(models(&bare), ["ak74_m24x15_muzzlebrake", "ak74_plastic_forend"]);
+    assert!(bare.optic.is_none() && bare.second.is_none() && bare.left_hand.is_none());
+}
+
 /// fits69.tsv: `ak_74m muzzle zenit_dtk3_m24x15_muzzlebrake direct`, over
 /// `ak74_m24x15_muzzlebrake stock (default module)`.
 #[test]
@@ -1291,6 +1301,11 @@ fn the_shipped_table_tactical_forms() {
     // the AK-74M's fits; the parts it wears are its own body's (the AK-74's bodies have theirs baked)
     let expected: Vec<_> = fits(gun(3)).into_iter().filter(|(role, _)| *role != Role::Look).collect();
     assert_eq!((scopes.len(), devices.len(), grips.len()), (20, 12, 8));
+    let bipod = gun(2300);
+    assert!(bipod.bare().to_str().unwrap().ends_with("/rpd_bipod_bare"));
+    assert_eq!(fits(bipod), fits(gun(77)));
+    let stock = resolve_bare(bipod, Wanted::default()).unwrap();
+    assert_eq!(stock.parts().count(), bipod.stock().count());
     for (bits, id) in (2296..=2299).chain(2301..=2312).enumerate() {
         let mut name = std::string::String::from("ak74_tactical");
         for (bit, suffix) in [(2, "_long"), (1, "_pair"), (4, "_bipod"), (8, "_stock")] {
@@ -1309,12 +1324,9 @@ fn the_shipped_table_tactical_forms() {
             for &muzzle in &devices {
                 for &grip in &grips {
                     let wanted = Wanted { scope, muzzle, grip, ..Wanted::default() };
-                    let result = resolve(body, wanted).unwrap();
-                    if scope.is_none() && muzzle.is_none() && grip.is_none() {
-                        assert!(matches!(result, Loadout::Whole));
-                        continue;
-                    }
-                    let Loadout::Bare(bare) = result else { panic!("no parts for {id} {wanted:?}") };
+                    // A selected body with no other attachments must keep
+                    // its own sights and tip too.
+                    let bare = resolve_bare(body, wanted).unwrap();
                     assert_eq!(bare.optic.map(|o| o.module.dict()), scope);
                     if let Some(optic) = bare.optic {
                         // Compare in the mesh frame, after composing the carrier
@@ -1483,18 +1495,4 @@ fn a_version_4_table_is_read() {
     let table = Table::parse(&kept).unwrap();
     assert_eq!(table.guns().count(), 5);
     assert!(table.guns().flat_map(|gun| gun.fits()).all(|module| module.role() != Role::Look));
-}
-
-/// A set of a forend of two choices and a handle of one: six forms, the forend's choice the units,
-/// the handle's the threes.
-#[test]
-fn a_part_sets_forms_are_a_mixed_radix_number() {
-    use crate::forms::Radix;
-    let set = Radix(&[2, 1]);
-    assert_eq!(set.forms(), Some(6));
-    assert_eq!((0..6).map(|i| (set.choice(i, 0).unwrap(), set.choice(i, 1).unwrap())).collect::<Vec<_>>(), [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
-    assert_eq!((set.with(4, 0, 2), set.with(4, 1, 0), set.with(0, 1, 1)), (Some(5), Some(1), Some(3)));
-    assert_eq!((set.with(0, 0, 3), set.with(0, 2, 0), set.choice(0, 2)), (None, None, None));
-    assert_eq!(Radix(&[]).forms(), Some(1));
-    assert_eq!(Radix(&[usize::MAX]).forms(), None);
 }

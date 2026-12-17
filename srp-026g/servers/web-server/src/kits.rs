@@ -17,7 +17,7 @@ use session::v026g::{items_rules, matchmaking, wire};
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::lobby::{ItemDescr, Upgrade};
+use survarium::v026g::lobby::ItemDescr;
 use survarium::v026g::match_msgs::static_info::MatchItem;
 use survarium::v026g::modifications::{self, Modification, Modifications};
 use survarium::v026g::skills::{MODIFIERS, slot_modifier};
@@ -394,7 +394,7 @@ fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
         // None for an item of no level (ammunition, supplies).
         "level": params.filter(|params| wiki.is_some() || params.item_level > 0).map(|p| p.equipment_level().number()),
         "wiki": wiki,
-        "modules": modules(dict_id, &descr.upgrades, lang),
+        "modules": modules(descr, lang),
         "bonuses": bonuses(descr, lang),
         "rarity": rarity(descr).word(),
     })
@@ -425,7 +425,9 @@ impl Rarity {
 /// which the item does not carry); `docs/notes/lobby.md` §2.6).
 fn rarity(descr: &ItemDescr) -> Rarity {
     let base = item_params::item_params(descr.dict_id).map_or(0, |params| params.base_rarity_level);
-    let rolled = descr.modifications.iter().filter(|held| !held.state).count();
+    let rolled = descr.modifications.iter()
+        .filter(|held| !held.state && Modifications::shared().weapon_part(descr.dict_id, held.id).is_none())
+        .count();
     match (usize::from(base) + rolled).min(3) {
         0 => Rarity::Plain,
         rank => Rarity::Rank(rank as u8),
@@ -434,7 +436,9 @@ fn rarity(descr: &ItemDescr) -> Rarity {
 
 /// What is on the item: a weapon's kit (its records unpacked into their
 /// logical slots, as the game reads them), any item's camouflage and decals.
-fn modules(dict_id: u16, upgrades: &[Upgrade], lang: Lang) -> Vec<Value> {
+fn modules(descr: &ItemDescr, lang: Lang) -> Vec<Value> {
+    let dict_id = descr.dict_id;
+    let upgrades = &descr.upgrades;
     let weapon = items_rules::is_weapon(dict_id);
     let logical = if weapon {
         // The records are srp's own packing: one the game would refuse is
@@ -471,15 +475,19 @@ fn modules(dict_id: u16, upgrades: &[Upgrade], lang: Lang) -> Vec<Value> {
                 "icon": icon,
             })
         })
-        .chain(parts(dict_id, lang))
+        .chain(parts(descr, lang))
         .collect()
 }
 
-/// The parts a form of a part set wears, each under its slot's label (`Dictionary::parts_of`).
-fn parts(dict_id: u16, lang: Lang) -> impl Iterator<Item = Value> {
+/// The weapon's part modifiers are attachments, separate from rank and bonuses.
+fn parts(descr: &ItemDescr, lang: Lang) -> impl Iterator<Item = Value> {
     let dictionary = Dictionary::shared();
-    let set = dictionary.part_set(dict_id);
-    dictionary.parts_of(dict_id).into_iter().map(move |(slot, part)| {
+    let set = dictionary.part_set(descr.dict_id);
+    descr.modifications.iter().filter(|m| !m.state).filter_map(move |m| {
+        let part = Modifications::shared().weapon_part(descr.dict_id, m.id)?;
+        let slot = set?.fits.get(&part)?.slot;
+        Some((slot, part))
+    }).map(move |(slot, part)| {
         let label = set
             .and_then(|set| set.slots.iter().find(|at| at.slot == slot))
             .map_or_else(String::new, |at| modifiers::text(lang, &at.label));

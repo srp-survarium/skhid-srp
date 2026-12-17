@@ -1024,3 +1024,32 @@ fn the_lobbys_tables_are_the_servers_rolls() {
         assert!(rows.iter().any(|row| row.split('\t').next() == Some(&kind.to_string())), "{kind}");
     }
 }
+
+#[test]
+fn magazine_reload_uses_the_cooked_factor_and_complete_animation_pairs() {
+    use ConfigValue::{Float, Indexed, Integer, Named, String as Text};
+    let changes = |factor, count| {
+        let mut entries = vec![Named(vec![
+            ("type".into(), Integer(3)),
+            ("path".into(), Indexed(vec![Text("parameters".into())])),
+            ("value".into(), Indexed(vec![Text("srp_reload_factor".into()), Float(factor)])),
+        ])];
+        for i in 0..count {
+            entries.push(Named(vec![
+                ("type".into(), Integer(0)),
+                ("path".into(), Indexed(vec![
+                    Text("states".into()), Text("reload".into()), Text("user_animations".into()), Integer(i),
+                ])),
+                ("value".into(), Text(format!("hands_{}", i % 4))),
+            ]));
+        }
+        Named(vec![("modifiers".into(), Indexed(entries))])
+    };
+    let reload = magazine_reload(&changes(0.83, 8)).unwrap().unwrap();
+    assert_eq!(reload.factor, 0.83);
+    assert_eq!(reload.hands.unwrap()[1], ["hands_2", "hands_3"]);
+    assert_eq!(magazine_reload(&changes(1.25, 0)).unwrap().unwrap().hands, None);
+    assert!(magazine_reload(&changes(1.0, 7)).is_err());
+    assert!(magazine_reload(&changes(1.0, 9)).is_err());
+    assert!(magazine_reload(&changes(f32::NAN, 8)).is_err());
+}

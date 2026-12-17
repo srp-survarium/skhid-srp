@@ -23,6 +23,7 @@ package survarium.controls
    import survarium.constants.ProfileSlot;
    import survarium.item.ModificationRolls;
    import survarium.item.RerollPreview;
+   import survarium.item.WeaponParts;
    
    public class ItemCard extends MovieClip
    {
@@ -99,8 +100,9 @@ package survarium.controls
       
       public function fillItemModifiers(options:Object) : void
       {
-         if(!upgradeMessage || !upgradeMessage.parent || (RerollPreview.replyItem && upgradeMessage.cardItem && RerollPreview.replyItem != upgradeMessage.cardItem.itemId)) return;
-         var modifiers:Array = options.modifiers;
+         if(!upgradeMessage || !upgradeMessage.parent || !upgradeMessage.cardItem || (RerollPreview.replyItem && RerollPreview.replyItem != upgradeMessage.cardItem.itemId)) return;
+         var modifiers:Array = WeaponParts.rolls(upgradeMessage.cardItem.dictId,options.modifiers);
+         options.modifiers = modifiers;
          trace("fillItemModifiers",modifiers);
          var modifiersItem:ItemData = new ItemData();
          modifiersItem.modifiersDefault = [];

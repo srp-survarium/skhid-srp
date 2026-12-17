@@ -114,31 +114,12 @@ Edits (edits.json):
                                                        with `from`) is also a new file at `to` + the rest
                                                        of its path, a path no live file has; applied first,
                                                        the globs below see the copies
-  "part_forms":     [{"file", "base", "forms"}]
-                    the forms of a part set (below) but its base, each a row of the dictionary `file`'s
-                    items_dict made like the base's: `<base name>_parts_<its dict id>`, its config
-                    gameplay/items/weapons/forms/<base config>_parts_<its dict id>.options (part_sets
-                    makes it); the rows go in together at the list's end. Before items.tsv, which
-                    gives every item its row
-  "part_sets":      [{"file", "key", "slots", "forms", "magazines", "clips", "reload_by_size"}]
-                    a weapon whose look is a choice of parts, one a slot (srp's
-                    survarium::v026g::dictionary::PartSet; scripts/weapon-parts): the dictionary
-                    `file` gets the set at srp_module_sets/<key> ({slots: [{slot, label, parts}],
-                    forms}, as the server and the lobby read it, the first form the base item); each
-                    other form (part_forms' row) its config, the base's as the rows above leave it,
-                    with data/srp_parts (the parts it wears, which client patch 161 draws) and
-                    drop_weight 0 (a part makes it, no drop gives it);
-                    items_compatibility pairs each form with whatever the base is paired with and
-                    every form with each part, in together. A form wearing a magazine of `magazines`
-                    ({part: its size}) of another size than the base's magazine_capacity holds that
-                    many, its reload_time and reload_empty_time times 1 + reload_by_size x (size /
-                    base size - 1), its reload clips retimed to them (retime_reload's: declare the
-                    base's clips in _inputs; and its base's config) and its card's magazine and
-                    reload lines those. A magazine of `clips` ({part: {"hands": [tactical, empty],
-                    "item": [tactical, empty]}}, resource paths) brings its own reload clips, which
-                    the gun's cannot handle (the PPSh's drum, 0.69d0's): they are the form's reload
-                    clips, retimed the same way, the magazine's commit channel
-                    (reload-commit-1.json's) on its item clips (declare them in _inputs)
+  "part_sets":      [{"file", "key", "base", "slots", "modifications", "legacy"}]
+                    A weapon's logical slots, part items and per-fit modification ids (scripts/weapon-parts).
+                    Adds srp_module_sets/<key> to the dictionary and pairs the weapon with its parts.
+                    Writes the same fits as non-rolling rows in MODIFICATIONS. A magazine can supply its
+                    own capacity, reload times and clip bank. Declare MODIFICATIONS, the gun's config and
+                    any clips to retime in _inputs. Historical ids in legacy are for conversion only.
   "set_value":      [{"files", "path", "value"}]
                     the value at `path` (a named key) of each of `files` made `value`, as add_value
                     makes one (an object a named table, a list an indexed one, a number its JSON
@@ -639,18 +620,6 @@ def copied_table(buf, table, values, path):
     return append_array(buf, recs)
 
 
-def part_set_choices(slots, index):
-    """The parts a form at `index` of a set of `slots` wears (the mixed radix of
-    weapon_modules::forms: a slot's choice 0 none, n its nth part), in the slots' order."""
-    worn, stride = [], 1
-    for slot in slots:
-        choice = index // stride % (len(slot['parts']) + 1)
-        if choice:
-            worn.append(slot['parts'][choice - 1])
-        stride *= len(slot['parts']) + 1
-    return worn
-
-
 def insert_values(buf, toff, values):
     """Keys of the named table at `toff`, each value_record's of its value, put in all at once in
     their places by name CRC (one new array)."""
@@ -670,127 +639,146 @@ def insert_values(buf, toff, values):
                   cnt + len(new))
 
 
-def part_forms(edits, buf, added, grown):
-    """edits' "part_forms" (the docstring's)."""
-    for e in edits.get('part_forms', []):
-        d = buf(e['file'])
-        items = find(d, 'items_dict')
-        kids = children(d, items)
-        rows = {value_of(d, find(d, 'dict_id', c)): c for c in kids}
-        base = rows[e['base']]
-        base_name, base_cfg = value_of(d, find(d, 'name', base)), value_of(d, find(d, 'cfg_name', base))
-        stem = os.path.basename(base_cfg).removesuffix('.options')
-        if any(form in rows for form in e['forms']) or len(set(e['forms'])) != len(e['forms']):
-            raise ValueError('part_forms %s: a form is an item already, or twice' % e['base'])
-        entries = [REC.pack(copied_table(d, base, {'dict_id': form, 'name': '%s_parts_%d' % (base_name, form),
-                                                   'cfg_name': PART_FORM_CONFIG % (stem, form)}, 'items_dict'),
-                            *rec(d, base)[1:]) for form in e['forms']]
-        dd, i, c, ty, cnt = rec(d, items)
-        REC.pack_into(d, items, append_array(d, [bytes(d[k:k + 24]) for k in kids] + entries), i, c, ty, cnt + len(entries))
-        added.setdefault(e['file'], []).extend('/items_dict[%d]' % k for k in range(len(kids), len(kids) + len(entries)))
-        grown.setdefault(e['file'], {}).setdefault('/items_dict', 0)
-        grown[e['file']]['/items_dict'] += len(entries)
-        print('part forms of %s: %d items' % (base_name, len(entries)))
+def retime_magazine(source, stem, bank, timing, files, clips):
+    """Use a scratch config so the gun keeps its default animations.
+
+    The drum's tactical and empty tracks have different speed ratios. Compile
+    them once, with the seat events. All views share the same two hand tracks.
+    """
+    work = bytearray(source)
+    for key in ('reload_time', 'reload_empty_time'):
+        path = 'parameters/' + key
+        set_number(work, path, number_at(work, path), timing[key], as_float=True)
+    for key, names in [('user_animations', bank['hands']), ('animations', bank['item'])]:
+        if len(names) != 2:
+            raise ValueError(f'{stem}: expected a tactical and an empty clip for {key}')
+        for i, off in enumerate(children(work, find(work, 'states/reload/' + key))):
+            edit_text(work, f'states/reload/{key}[{i}]', value_of(work, off), 'resources/' + names[i % 2])
+    assets, _ = retime_reload(work, stem, lambda p: Path(files[p]).read_bytes())
+    for name, seat in reload_commit_seats(work, assets.__getitem__).items():
+        assets[name] = bytearray(assets[name])
+        commit_reload(assets[name], seat)
+    folder = 'animations/single/weapons/srp_reload/' + stem
+    for i in range(2, 8):
+        for suffix in ('.bones_names', '.b-spline'):
+            if assets.pop(f'{folder}/hands_{i}{suffix}') != assets[f'{folder}/hands_{i % 2}{suffix}']:
+                raise ValueError(f'{stem}: views disagree about the drum reload')
+    if set(assets) & (set(files) | set(clips)):
+        raise ValueError('conflicting magazine clips for ' + stem)
+    clips.update(assets)
+    return {name: [f'{folder}/{name}_{i}' for i in range(2)] for name in ('hands', 'item')}
 
 
-# A form's config (part_forms, part_sets): its base's config's name and its own dict id.
-PART_FORM_CONFIG = 'gameplay/items/weapons/forms/%s_parts_%d.options'
-def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, gone, clips):
-    """edits' "part_sets" (the docstring's)."""
-    read_asset = lambda path: bytes(clips[path]) if path in clips else Path(files[path]).read_bytes()
+def part_modification(spec, slot, link, source, files, clips):
+    """The dictionary's fit and the corresponding hidden global modification."""
+    part, base = link['part'], spec['base']
+    fit = {'part': part, 'id': link['id']}
+    modifiers = [{'path': ['data'], 'type': 3, 'value': [f"srp_part_{slot['slot']}", part]}]
+    if slot['slot'] == 7:
+        capacity = number_at(source, 'parameters/magazine_capacity')
+        size = link.get('capacity', capacity)
+        if not 1 <= size <= 255:
+            raise ValueError(f'{part}: invalid magazine capacity {size}')
+        if size != capacity or 'reload_time' in link:
+            tactical = number_at(source, 'parameters/reload_time')
+            empty = number_at(source, 'parameters/reload_empty_time')
+            if 'reload_time' in link:
+                reload, reload_empty = link['reload_time'], link['reload_empty_time']
+                factor = reload / tactical
+            else:
+                factor = 1 + spec['reload_by_size'] * (size / capacity - 1)
+                reload, reload_empty = (round(t * factor, 6) for t in (tactical, empty or tactical))
+            if not all(math.isfinite(x) and x > 0 for x in (reload, reload_empty, factor)):
+                raise ValueError(f'{part}: invalid reload duration')
+            fit.update(capacity=size, reload_time=float(reload), reload_empty_time=float(reload_empty))
+            if size != capacity:
+                modifiers.append({'path': ['parameters', 'magazine_capacity'], 'type': 0, 'value': size})
+            # A multiplier on reload_time would add to rolls on that key.
+            # The state applies this factor after the stock cook has applied the rolls.
+            modifiers.append({'path': ['parameters'], 'type': 3, 'value': ['srp_reload_factor', factor]})
+        if link.get('paired'):
+            modifiers.append({'path': ['data'], 'type': 3, 'value': ['srp_paired_mag', 1]})
+        bank = link.get('clips')
+        if 'retime' in link:
+            bank = retime_magazine(source, f'wpn_{base}_mag_{part}', link['retime'], fit, files, clips)
+        if bank:
+            for field, names in [('user_animations', bank['hands']), ('animations', bank['item'])]:
+                count = len(children(source, find(source, 'states/reload/' + field)))
+                if not names or count % len(names):
+                    raise ValueError(f'{part}: {len(names)} reload clips for {count} places')
+                for i in range(count):
+                    name = names[i % len(names)]
+                    modifiers.append({'path': ['states', 'reload', field, i], 'type': 0,
+                                      'value': 'resources/' + name})
+    elif link.keys() - {'part', 'id'}:
+        raise ValueError(f'{part}: magazine settings on a non-magazine')
+    # A non-rolling type of its own. The movie recognizes it by modification id.
+    mask = '0' * 58 + '1'
+    row = {'id': fit['id'], 'srp_part': part, 'srp_base': base, 'drop_weight': 0.0,
+           'type_mask': mask, 'type_requirements_mask': mask, 'lobby_info': {},
+           'ui_desc': {'name': slot['label'], 'icon': 0,
+                       'props_list': [{'prop_id': 203, 'prop_value': str(part)}]},
+           'modifiers': modifiers}
+    return fit, row
 
-    def read(cfg, key):
-        # read, not edited: as the rows above leave it
-        if cfg not in bufs and cfg not in files:
-            raise ValueError('part_sets %s: %s is no input (declare it in _inputs)' % (key, cfg))
-        return bytes(bufs[cfg]) if cfg in bufs else Path(files[cfg]).read_bytes()
 
-    for e in edits.get('part_sets', []):
-        d = buf(e['file'])
-        slots, forms = e['slots'], e['forms']
-        choices = 1
-        for slot in slots:
-            choices *= len(slot['parts']) + 1
-        if len(forms) != choices or len(set(forms)) != len(forms):
-            raise ValueError('part_sets %s: %d forms for %d choices' % (e['key'], len(forms), choices))
-        rows = {value_of(d, find(d, 'dict_id', c)): c for c in children(d, find(d, 'items_dict'))}
-        base_cfg = value_of(d, find(d, 'cfg_name', rows[forms[0]]))
-        source = read(base_cfg, e['key'])
-        capacity = value_of(source, find(source, 'parameters/magazine_capacity'))
-        sizes = {int(k): v for k, v in e.get('magazines', {}).items()}
-        own_clips = {int(k): v for k, v in e.get('clips', {}).items()}
-        if set(own_clips) - set(sizes):
-            raise ValueError('part_sets %s: clips of no magazine of the set' % e['key'])
-        for n, form in enumerate(forms[1:], 1):
-            cfg = value_of(d, find(d, 'cfg_name', rows[form]))
-            if cfg in files or cfg in bufs:
-                raise ValueError('part_sets: %s is already there' % cfg)
-            copies[cfg] = base_cfg
-            b = bufs[cfg] = bytearray(source)
-            worn = part_set_choices(slots, n)
-            insert_value(b, find(b, 'data'), 'srp_parts', as_table(worn))
-            added.setdefault(cfg, []).append('/data/srp_parts')
-            grown.setdefault(cfg, {}).setdefault('/data', 0)
-            grown[cfg]['/data'] += 1
-            # a form is made by fitting a part: no drop gives one
-            drop = value_of(b, find(b, 'parameters/drop_weight'))
-            if drop:
-                set_number(b, 'parameters/drop_weight', drop, 0)
-                allowed.setdefault(cfg, set()).add('/parameters/drop_weight')
-            size = next((sizes[part] for part in worn if part in sizes), capacity)
-            own = next((own_clips[part] for part in worn if part in own_clips), None)
-            if size == capacity and own is None:
-                continue
-            # a magazine of another size: its reload by the set's rule, the clips retimed to it
-            by = 1 + e['reload_by_size'] * (size / capacity - 1)
-            card = weapon_card(bytearray(source))
-            set_number(b, 'parameters/magazine_capacity', capacity, size)
-            changed = ['/parameters/magazine_capacity', set_prop(b, 134, card[134], number_text(size))]
-            for key in ('parameters/reload_time', 'parameters/reload_empty_time'):
-                old = number_at(b, key)
-                if old is not None:
-                    set_number(b, key, old, round(old * by, 6), as_float=True)
-                    changed.append('/' + key)
-            changed.append(set_prop(b, 138, card[138], number_text(round(value_of(b, find(b, 'parameters/reload_time')), 3))))
-            if own is not None:
-                # the magazine's own clips in the reload's lists, a tactical and an empty one each
-                for key, theirs in (('user_animations', own['hands']), ('animations', own['item'])):
-                    for i, off in enumerate(children(b, find(b, 'states/reload/' + key))):
-                        path = f'states/reload/{key}[{i}]'
-                        edit_text(b, path, value_of(b, off), 'resources/' + theirs[i % 2])
-                        changed.append('/' + path)
-            assets, written = retime_reload(b, os.path.basename(cfg).removesuffix('.options'), read_asset)
-            if set(assets) & (set(files) | set(clips)):
-                raise ValueError('part_sets: conflicting clips for ' + cfg)
-            if own is not None:
-                # no config of the rows above plays them: reload-commit-1.json did not commit them
-                for clip, seat in reload_commit_seats(b, lambda path: bytes(assets[path])).items():
-                    assets[clip] = bytearray(assets[clip])
-                    commit_reload(assets[clip], seat)
-            clips.update(assets)
-            allowed.setdefault(cfg, set()).update(changed + written)
-        # what the base is paired with, every form is; every form takes each part
-        pairs = find(d, 'items_compatibility')
-        have = set()
-        for row in children(d, pairs):
-            have.add((value_of(d, find(d, 'first_item', row)), value_of(d, find(d, 'second_item', row))))
-        parts = [part for slot in slots for part in slot['parts']]
-        others = sorted(({b2 for a2, b2 in have if a2 == forms[0]} | {a2 for a2, b2 in have if b2 == forms[0]}) - set(parts))
-        new = [(form, other) for form in forms[1:] for other in others]
-        new += [(form, part) for form in forms for part in parts]
-        new = [pair for pair in new if pair not in have and pair[::-1] not in have]
-        values = [('compatibility_%d%05d' % (second, first), {'first_item': first, 'second_item': second}) for first, second in new]
-        insert_values(d, pairs, values)
-        added.setdefault(e['file'], []).extend('/items_compatibility/' + key for key, _ in values)
-        grown.setdefault(e['file'], {}).setdefault('/items_compatibility', 0)
-        grown[e['file']]['/items_compatibility'] += len(values)
-        value = as_table({'slots': [{'slot': x['slot'], 'label': x['label'], 'parts': x['parts']} for x in slots],
-                          'forms': forms})
-        insert_value(d, find(d, 'srp_module_sets'), e['key'], value)
-        added[e['file']].append('/srp_module_sets/' + e['key'])
-        grown[e['file']].setdefault('/srp_module_sets', 0)
-        grown[e['file']]['/srp_module_sets'] += 1
-        print('part set %s: %d forms, %d pairs' % (e['key'], len(forms), len(values)))
+def part_sets(edits, files, buf, bufs, added, grown, clips):
+    """Compile the sets, base/part compatibility and stock modifications together."""
+    sets = edits.get('part_sets', [])
+    if not sets:
+        return
+    d = buf(DICTIONARY)
+    mods = buf(MODIFICATIONS)
+    items = {value_of(d, find(d, 'dict_id', r)): value_of(d, find(d, 'cfg_name', r))
+             for r in children(d, find(d, 'items_dict'))}
+    pairs = find(d, 'items_compatibility')
+    have = {(value_of(d, find(d, 'first_item', r)), value_of(d, find(d, 'second_item', r)))
+            for r in children(d, pairs)}
+    new, tables = [], {}
+    for spec in sets:
+        key, base, slots = spec['key'], spec['base'], spec['slots']
+        if spec['file'] != DICTIONARY or key in tables or not 1 <= len(slots) <= 5:
+            raise ValueError(f'part_sets: invalid set {key}')
+        source = bufs[items[base]] if items[base] in bufs else Path(files[items[base]]).read_bytes()
+        places = {part: slot for slot in slots for part in slot['parts']}
+        links = spec['modifications']
+        if (len(places) != sum(len(s['parts']) for s in slots) or len(places) != len(links)
+                or set(places) != {m['part'] for m in links} or set(places) - items.keys()
+                or len({s['slot'] for s in slots}) != len(slots)):
+            raise ValueError(f'part_sets: unmatched parts for {key}')
+        for old in spec.get('legacy', []):
+            if (old['id'] in items or not old['parts'] or set(old['parts']) - places.keys()
+                    or len({places[p]['slot'] for p in old['parts']}) != len(old['parts'])):
+                raise ValueError(f'part_sets: invalid retired id {old["id"]} for {key}')
+        fits = []
+        for link in links:
+            part = link['part']
+            fit, row = part_modification(spec, places[part], link, source, files, clips)
+            at = append_entry(mods, 'modifications', None, 'id', row)
+            added.setdefault(MODIFICATIONS, []).append(f'/modifications[{at}]')
+            fits.append(fit)
+            if (base, part) not in have and (part, base) not in have:
+                new.append((f'compatibility_{part}{base:05d}', {'first_item': base, 'second_item': part}))
+        tables[key] = {k: spec[k] for k in ('base', 'slots', 'legacy', 'bodies') if spec.get(k)}
+        tables[key]['modifications'] = fits
+    grown.setdefault(MODIFICATIONS, {})['/modifications'] = sum(len(t['modifications']) for t in tables.values())
+    if new:
+        insert_values(d, pairs, new)
+        added.setdefault(DICTIONARY, []).extend('/items_compatibility/' + name for name, _ in new)
+        grown.setdefault(DICTIONARY, {}).setdefault('/items_compatibility', 0)
+        grown[DICTIONARY]['/items_compatibility'] += len(new)
+    try:
+        table = find(d, 'srp_module_sets')
+    except KeyError:
+        insert_value(d, 0, 'srp_module_sets', as_table(tables))
+        added.setdefault(DICTIONARY, []).append('/srp_module_sets')
+        grown.setdefault(DICTIONARY, {}).setdefault('', 0)
+        grown[DICTIONARY][''] += 1
+    else:
+        insert_values(d, table, [(key, as_table(value)) for key, value in tables.items()])
+        added.setdefault(DICTIONARY, []).extend('/srp_module_sets/' + key for key in tables)
+        grown.setdefault(DICTIONARY, {})['/srp_module_sets'] = len(tables)
+    print(f'part sets: {len(tables)} weapons, {len(new)} new compatibility pairs')
 
 
 def add_key(buf, table, key, text):
@@ -3578,7 +3566,6 @@ def main():
             added.setdefault(p, []).extend(sorted(new_keys - old_keys))
             grown.setdefault(p, {})['/strings'] = len(new_keys) - len(old_keys)
             print('localization %s: %d keys, no fallback' % (p, len(new_keys)))
-    part_forms(edits, buf, added, grown)
     for e in edits.get('add_entry', []):
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
@@ -3716,7 +3703,7 @@ def main():
         print('sort %s by %s: %d of %d entries moved' % (e['list'], e['key'],
                                                           sum(new != old for old, new in enumerate(moved)), len(moved)))
     clips = {}  # animation clips: not configs, so add_event_channel reads them back itself
-    part_sets(edits, files, buf, bufs, copies, allowed, added, grown, gone, clips)
+    part_sets(edits, files, buf, bufs, added, grown, clips)
     derive = {e['file']: e for e in edits.get('derive_tactical_reload', [])}
     for e in edits.get('retime_reload', []):
         paths = sorted(fnmatch.filter(files, e['files']))

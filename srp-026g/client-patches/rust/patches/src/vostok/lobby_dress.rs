@@ -67,6 +67,7 @@ impl Kit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Appearance {
     pub dict: u16,
+    pub parts: crate::part_sets::Parts,
     pub upgrades: Records,
 }
 
@@ -259,7 +260,11 @@ unsafe fn record_of(account: raw::PlayerProfile, id: u32) -> Option<raw::ItemRec
 /// `record` is a live item record.
 unsafe fn worn_of(record: raw::ItemRecord) -> Option<Worn> {
     // SAFETY: the caller's record; its upgrade vector is its own.
-    unsafe { Some(Worn { id: *record.id(), looks: Appearance { dict: *record.dict(), upgrades: read(record.upgrades())? } }) }
+    unsafe { Some(Worn { id: *record.id(), looks: Appearance {
+        dict: *record.dict(),
+        parts: super::upgrades::parts_of(record)?,
+        upgrades: read(record.upgrades())?,
+    } }) }
 }
 
 /// What `profile`'s kit `kit` wears in the drawn slots (None for a slot word past its items).
@@ -852,11 +857,9 @@ impl Character<'_> {
             let copy = ProfileCopy::duplicate(shown).map_err(|_| NotMade::NoMemory)?;
             let count = usize::from(*copy.0.item_count()).min(ITEMS);
             let record = (0..count).map(|i| copy.0.items().at(i)).find(|r| *r.id() == host).ok_or(NotMade::NoItem)?;
-            if *record.dict() != looks.dict {
-                let dictionary = character.menu().and_then(|menu| menu.game()).and_then(|g| g.dictionary())
-                    .ok_or(NotMade::NoLobby)?;
-                raw::engine_item_by_id(Some(dictionary), u32::from(looks.dict)).ok_or(NotMade::NoItem)?;
-                *record.dict() = looks.dict;
+            let dictionary = character.menu().and_then(|menu| menu.game()).and_then(|g| g.dictionary());
+            if *record.dict() != looks.dict || !super::upgrades::set_parts(record, dictionary, looks.parts) {
+                return Err(NotMade::NoItem);
             }
             if !super::upgrades::set_records(record, looks.upgrades.as_slice()) {
                 return Err(NotMade::Full);

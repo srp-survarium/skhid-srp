@@ -3,7 +3,7 @@
 //! roll (`survarium::v026g::modifications::lobby_rolls`: `ItemRolls.tsv`, `RollKinds.tsv`), the
 //! weapons' second sights (`survarium::v026g::weapon_modules::lobby_second_sights`:
 //! `SecondSights.tsv`), the weapons' part sets (`survarium::v026g::weapon_modules::lobby_part_sets`:
-//! `PartSlots.tsv`, `PartForms.tsv`) and what keeps a part off
+//! `PartSlots.tsv`, `PartMods.tsv`) and what keeps a part off
 //! (`survarium::v026g::weapon_modules::lobby_part_excludes`: `PartExcludes.tsv`), the body's regeneration (`survarium::v026g::damage::lobby_regeneration`:
 //! `Regeneration.tsv`), the walls a weapon's bullet gets through (`survarium::v026g::damage::lobby_pierce`:
 //! `WallTiers.tsv`, `BulletPierce.tsv`) and the armour sets (`survarium::v026g::armour_sets::lobby_armour_sets`:

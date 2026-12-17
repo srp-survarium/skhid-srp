@@ -110,6 +110,12 @@ TYPE_CHANGES = {
 # Deathmatch ones copied as they are (ffa-rudnya-v021-1.json, ffa-chemical-plant-v021-1.json).
 TYPE_ALLOWLIST = {
     **MEDIKIT_DURATION,  # medicines@2 adds the config to builds starting from stock
+    ('gameplay/items/modifications/modifications.options', '/modifications[]/modifiers[]/path[]'):
+        "A magazine selects reload clips at integer array positions. item_config_cook::find_modifier_target "
+        "takes an integer component at 0x2F1475 (the ten PPSh paths checked in Unicorn).",
+    ('gameplay/items/modifications/modifications.options', '/modifications[]/modifiers[]/value[]'):
+        "Type 3 appends a key/value pair. srp_reload_factor must be a float to preserve fractional "
+        "magazine timings. The reload hook reads the resulting parameters entry as a number.",
     **{(f'projects/v021d_level_01/day_{mode}/client_project',
         '/client_objects[environment]/properties/sky_clouds_color_multiplier'):
        "0.21d's 1.28 in its day environment (a 0.21d key 0.26g does not read; its environment loader "
@@ -1472,26 +1478,8 @@ def type_entry(path):
     return {'made': refused_config(ctc, walk, path, data, 'made') if config else None,
             'previous': refused_config(ctc, walk, path, previous[path], 'previous')
             if config and path in previous else None,
-            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], type_allowlist(path),
+            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], TYPE_ALLOWLIST,
                                     job['keys'].get(path, {}), TYPE_CHANGES)}
-
-
-@functools.cache
-def part_form_config():
-    """content_edit.py's PART_FORM_CONFIG as a pattern: a form of a part set's config, its group its
-    base's config's stem."""
-    form = re.escape(own_content_edit().PART_FORM_CONFIG)
-    return re.compile(form.replace('%s', '(.+)').replace('%d', r'\d+'))
-
-
-def type_allowlist(path):
-    """TYPE_ALLOWLIST, and for a form of a part set (its base's config with its parts, content_edit.py
-    part_sets) its base's rows as its own."""
-    form = part_form_config().fullmatch(path)
-    if form is None:
-        return TYPE_ALLOWLIST
-    return TYPE_ALLOWLIST | {(path, structural): why for (file, structural), why in TYPE_ALLOWLIST.items()
-                             if Path(file).stem == form[1]}
 
 
 def refused_config(ctc, walk, path, data, label):
@@ -1522,7 +1510,7 @@ def type_check(rows, tree, base, world, cache, whole):
     own = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'content-edit'
     walk = ctc.load_walk(str(own))
     sources = [files_digest([Path(spec.origin), own / 'content_edit.py']),
-               code_digest(type_check, type_entry, refused_config, type_allowlist, part_form_config,
+               code_digest(type_check, type_entry, refused_config,
                            sorted(TYPE_ALLOWLIST.items()),
                            sorted(TYPE_CHANGES.items())), sys.version]
     try:
