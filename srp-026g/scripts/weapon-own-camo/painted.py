@@ -94,7 +94,8 @@ def alias(table, base, dict_id, bare):
     and fits, and its fits-of still names the original owner."""
     header = struct.Struct('<4sH14I')
     magic, version, *counts = header.unpack_from(table)
-    assert (magic, version) == (b'SRPM', 4), (magic, version)
+    # v5 adds a role for modules, leaving the gun records and spans unchanged.
+    assert magic == b'SRPM' and version in (4, 5), (magic, version)
     end = header.size + counts[0] * 84
     ids = [struct.unpack_from('<H', table, at)[0] for at in range(header.size, end, 84)]
     assert dict_id not in ids, f'{dict_id} has a record already'
@@ -182,34 +183,35 @@ def body(files, record, row, materials, decal_ops):
     gun = dict(record['guns'][plain])
     owner = gun['fits_like']
     assert record['guns'][owner]['fits_like'] == owner, owner
-    folder = f"models/{gun['model'].rsplit('/', 1)[0]}/"
-    assert gun['model'] == f'{folder[7:]}{plain}' and gun['bare'] == f'{folder[7:]}{plain}_bare', gun
-    new_folder = f"{folder.rstrip('/').rsplit('/', 1)[0]}/{body}/"
-
-    def moved(path):
-        assert path.startswith(folder + plain), path
-        return new_folder + body + path[len(folder + plain):]
-
-    added = {}
+    # Follow the record, including factory models and bare bodies with replaceable parts.
+    # A previous bare body may still be on disk, with its old UVs.
+    added, charts = {}, {}
     replacements = {key: value.add(files, added, key) for key, value in materials.items()}
-    for path in sorted((files / folder).rglob('*')):
-        if path.is_file():
+    for key, suffix in (('model', ''), ('bare', '_bare')):
+        original = f"models/{gun[key]}.skinned_model/"
+        gun[key] = f'weapons/remodel_069/{body}/{body}{suffix}'
+        target = f"models/{gun[key]}.skinned_model/"
+        source = files / original
+        for path in sorted(source.rglob('*')):
+            if not path.is_file():
+                continue
             data = path.read_bytes()
             if path.name == 'settings':
                 for material, painted in replacements.items():
                     old = material.encode() + b'\0'
-                    if materials[material].whole_only and path.parent.name.endswith('_bare.skinned_model'):
-                        assert old not in data, f'{path}: unexpected {material}'
+                    if materials[material].whole_only and key == 'bare':
+                        # Removed parts can leave unused strings in a v5 settings blob.
+                        names = renderer.config_strings(data)
+                        assert material not in names.values(), f'{path}: unexpected {material}'
                         continue
                     assert old in data, f'{path}: no surface draws {material}'
                     data = data.replace(old, painted.encode() + b'\0')
-            added[moved(path.relative_to(files).as_posix())] = data
-    for key in ('model', 'bare'):
-        gun[key] = moved('models/' + gun[key])[7:]
+            added[target + path.relative_to(source).as_posix()] = data
+        coords = {target + op['path'][len(original):]: op for op in decal_ops if op['path'].startswith(original)}
+        assert coords, f'no decal coordinates of {original}'
+        charts.update(coords)
     record['guns'][body] = gun
     record['paints'][row['name']] = [row['id'], body]
-    charts = {moved(op['path']): op for op in decal_ops if op['path'].startswith(folder + plain)}
-    assert charts, f'no decal coordinates of {plain}'
     return added, charts, item, gun['bare']
 
 
