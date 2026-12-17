@@ -126,7 +126,8 @@ Edits (edits.json):
                     `file` gets the set at srp_module_sets/<key> ({slots: [{slot, label, parts}],
                     forms}, as the server and the lobby read it, the first form the base item); each
                     other form (part_forms' row) its config, the base's as the rows above leave it,
-                    with data/srp_parts (the parts it wears, which client patch 161 draws);
+                    with data/srp_parts (the parts it wears, which client patch 161 draws) and
+                    drop_weight 0 (a part makes it, no drop gives it);
                     items_compatibility pairs each form with whatever the base is paired with and
                     every form with each part, in together. A form wearing a magazine of `magazines`
                     ({part: its size}) of another size than the base's magazine_capacity holds that
@@ -713,6 +714,11 @@ def part_sets(edits, files, buf, bufs, copies, allowed, added, grown, clips):
             added.setdefault(cfg, []).append('/data/srp_parts')
             grown.setdefault(cfg, {}).setdefault('/data', 0)
             grown[cfg]['/data'] += 1
+            # a form is made by fitting a part: no drop gives one
+            drop = value_of(b, find(b, 'parameters/drop_weight'))
+            if drop:
+                set_number(b, 'parameters/drop_weight', drop, 0)
+                allowed.setdefault(cfg, set()).add('/parameters/drop_weight')
             size = next((sizes[part] for part in worn if part in sizes), capacity)
             if size == capacity:
                 continue
