@@ -23,7 +23,11 @@
 // reads every quadrant for a world model's surface and leaves it out only while the camera's step
 // from prev_V's stays within what its quadrant holds (vostok/occlusion.rs `Level`, the same).
 
-static const float LEVELS[3] = { 0.2f, 0.4f, 0.8f };
+// An answer is used three or four frames after prev_V's camera (a pass every second frame): its step
+// is a speed times four frames at most. A 5.3 m/s sprint stays within the first from 283 frames a
+// second, the second from 141, the third from 61 (a 3.7 m/s walk from 200, 100 and 43); faster, or
+// a fall, steps past the last and the bound is drawn. vostok/occlusion.rs `Level` reads the same.
+static const float LEVELS[3] = { 0.075f, 0.15f, 0.35f };
 
 uniform float4		rasterize_size;
 uniform float3x4	prev_V;
@@ -114,9 +118,9 @@ bool seen( float2 uv0, float2 uv1, float2 uv2, float2 uv3, int mip, float neares
 }
 
 // The farthest (x) and nearest (y) depth over every texel the rectangle lo .. hi (uv) touches, and
-// the most apart (z) of them, read exactly (Load): its corners at the level where it spans at most
-// two texels a side, or a 5 x 5 grid two levels finer. A rectangle wider than the last level's
-// texel: unknown (far, 0, far apart).
+// the largest jump in 1/depth there (z: hiz_copy_scene_depth.ps; a slope is none), read exactly
+// (Load): its corners at the level where it spans at most two texels a side, or a 5 x 5 grid two
+// levels finer. A rectangle wider than the last level's texel: unknown (far, 0, a far jump).
 float3 depth_range( float2 lo, float2 hi )
 {
 	float	size	= max( ( hi.x - lo.x )*rasterize_size.x, ( hi.y - lo.y )*rasterize_size.y );
@@ -143,9 +147,9 @@ float3 depth_range( float2 lo, float2 hi )
 // Whether the bound stays hidden after a step of up to `travel` from prev_V's camera with the
 // occluders coming from `side` (view x, y: -1 or 1): its square lo .. hi grown that way by what an
 // occluder over the grown square can move across it, the grown square inside the screen, every
-// depth over it nearer than `nearest`, and no two of its depths so far apart that the step opens a
-// gap of a pixel between them (where an edge in front uncovers what was behind it, which the depth
-// does not hold). `occluder` is the nearest depth seen so far over the square, made nearer as the
+// depth over it nearer than `nearest`, and no jump of depth there that the step opens into a gap of
+// a pixel (where an edge in front uncovers what was behind it, which the depth does not hold; a
+// surface seen at a slant has none). `occluder` is the nearest depth seen so far over the square, made nearer as the
 // square grows.
 bool hidden_after( float travel, float2 side, float2 lo, float2 hi, float nearest, float farthest, inout float occluder )
 {

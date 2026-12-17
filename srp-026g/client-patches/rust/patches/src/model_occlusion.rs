@@ -655,7 +655,7 @@ mod tests {
         Tolerance::test([Some(Level::Far); 4])
     }
 
-    /// Hidden for a step of up to 0.2 m with the occluders coming from +x (either y), else for none.
+    /// Hidden for a step of up to 75 mm with the occluders coming from +x (either y), else for none.
     fn from_right_near() -> Tolerance {
         Tolerance::test([None, Some(Level::Near), None, Some(Level::Near)])
     }
@@ -700,8 +700,8 @@ mod tests {
         // A bound straight ahead: a step to the right (+x) moves the occluders left across it, so
         // they come from its right; a step to the left brings them from its left.
         let centre = [0.0, 0.0, 10.0];
-        assert!(holds(from_right_near(), [0.15, 0.0, 0.0], centre, 0.5));
-        assert!(!holds(from_right_near(), [0.25, 0.0, 0.0], centre, 0.5));
+        assert!(holds(from_right_near(), [0.05, 0.0, 0.0], centre, 0.5));
+        assert!(!holds(from_right_near(), [0.1, 0.0, 0.0], centre, 0.5));
         assert!(!holds(from_right_near(), [-0.05, 0.0, 0.0], centre, 0.5));
         // A level step moves nothing across it in y: either quadrant on that side holds.
         assert!(holds(Tolerance::test([None, None, None, Some(Level::Near)]), [0.05, 0.0, 0.0], centre, 0.5));
@@ -728,11 +728,11 @@ mod tests {
         // A bound right of the middle: walking ahead its occluders move outward, right across it,
         // so they come from its left (toward the middle).
         let from_left = Tolerance::test([Some(Level::Mid), None, Some(Level::Mid), None]);
-        assert!(holds(from_left, [0.0, 0.0, 0.3], [5.0, 0.0, 10.0], 0.5));
-        assert!(!holds(from_right_near(), [0.0, 0.0, 0.3], [5.0, 0.0, 10.0], 0.5));
+        assert!(holds(from_left, [0.0, 0.0, 0.12], [5.0, 0.0, 10.0], 0.5));
+        assert!(!holds(from_right_near(), [0.0, 0.0, 0.12], [5.0, 0.0, 10.0], 0.5));
         // A bound across the middle: from both sides, the worse of the two.
-        assert!(!holds(from_left, [0.0, 0.0, 0.3], [0.0, 0.0, 10.0], 0.5));
-        assert!(holds(Tolerance::test([Some(Level::Mid); 4]), [0.0, 0.0, 0.3], [0.0, 0.0, 10.0], 0.5));
+        assert!(!holds(from_left, [0.0, 0.0, 0.12], [0.0, 0.0, 10.0], 0.5));
+        assert!(holds(Tolerance::test([Some(Level::Mid); 4]), [0.0, 0.0, 0.12], [0.0, 0.0, 10.0], 0.5));
     }
 
     #[test]
@@ -744,13 +744,13 @@ mod tests {
             frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(from_right_near()));
         }
         assert!(!fake.drawn(0x10));
-        // 150 mm to the right of the answer's camera: the occluders come from the right, within 0.2.
-        kept.frame(&fake, Some(at_x(0.15)), 0.0, Occlusion::Accurate);
+        // 50 mm to the right of the answer's camera: the occluders come from the right, within 75.
+        kept.frame(&fake, Some(at_x(0.05)), 0.0, Occlusion::Accurate);
         assert!(!fake.drawn(0x10));
-        // 250 mm: past it, drawn, and still at the next pass, whose answer is of a camera as far.
-        kept.frame(&fake, Some(at_x(0.25)), 0.0, Occlusion::Accurate);
+        // 100 mm: past it, drawn, and still at the next pass, whose answer is of a camera as far.
+        kept.frame(&fake, Some(at_x(0.1)), 0.0, Occlusion::Accurate);
         assert!(fake.drawn(0x10));
-        kept.pass(&fake, &fake, Some(at_x(0.3)), 0.0, Occlusion::Accurate);
+        kept.pass(&fake, &fake, Some(at_x(0.12)), 0.0, Occlusion::Accurate);
         fake.native_pass();
         assert!(fake.drawn(0x10));
     }
