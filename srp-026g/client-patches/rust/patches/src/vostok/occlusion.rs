@@ -214,7 +214,10 @@ impl View {
 }
 
 /// How far the camera may step from the one its depth was drawn with, a bound staying hidden: the
-/// levels of hiz_fill_culling_results_buffer.ps's `LEVELS` (srp-026g/shaders/sm_4_0), metres.
+/// levels of hiz_fill_culling_results_buffer.ps's `LEVELS` (srp-026g/shaders/sm_4_0), metres. An
+/// answer is used three or four frames after its camera (a pass every second frame), so its step
+/// is a speed times four frames at most: a 5.3 m/s sprint stays within `Near` from 283 frames a
+/// second, `Mid` from 141, `Far` from 61 (a 3.7 m/s walk from 200, 100 and 43).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     Near,
@@ -225,9 +228,9 @@ pub enum Level {
 impl Level {
     pub fn metres(self) -> f32 {
         match self {
-            Level::Near => 0.2,
-            Level::Mid => 0.4,
-            Level::Far => 0.8,
+            Level::Near => 0.075,
+            Level::Mid => 0.15,
+            Level::Far => 0.35,
         }
     }
 }

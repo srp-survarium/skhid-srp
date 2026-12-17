@@ -1107,16 +1107,15 @@ The rule (patch 392 with pack `hiz-travel`). A step D (in the view of the answer
 occluder at view depth zo across a bound's point at depth zs and screen tan s by
 (D.z s - D.x)(1/(zo - D.z) - 1/(zs - D.z)) in x (and so in y): toward one side, the more the nearer
 the occluder. So a bound stays hidden after the step if what covered it, and as far again toward
-the side its occluders come from, is all nearer than it, and no two depths there are so far apart
-that the step opens a gap between them (an edge in front passing off what the depth does not hold:
-School's corner wall passing off the corridor's far end). The depth levels keep, beside the
-farthest (x, as stock), the nearest depth (y) and how far apart in 1/depth a texel and its
-neighbours are (z); exe patch 392 makes them R16G16B16A16_FLOAT (the four format pushes of the
+the side its occluders come from, is all nearer than it, and no jump of depth there opens into a
+gap (an edge in front passing off what the depth does not hold: School's corner wall passing off
+the corridor's far end). The depth levels keep, beside the farthest (x, as stock), the nearest
+depth (y) and the largest jump in 1/depth between neighbouring samples (z, below); exe patch 392 makes them R16G16B16A16_FLOAT (the four format pushes of the
 manager's constructor, 0x1D6C3D, 0x1D6D79, 0x1D6DC4, 0x1D6E8D; bytes_per_pixel gives 10 eight
 bytes). The test (`hiz_fill_culling_results_buffer.ps`) keeps the shipped test for the depth's
 own camera, calls a bound whose square is partly off that screen visible (a turn brings what is
 off it in), and for a hidden bound writes, for each quadrant its occluders may come from, the
-farthest of 0.2, 0.4 and 0.8 m of step it holds for (2 bits each; 255 visible; a bound hidden for the depth's camera alone in every quadrant is 254, which reads so: pack hiz-travel@1 wrote 255 for it, so that build drew such bounds even standing still). Patch 392 reads the
+farthest of 0.075, 0.15 and 0.35 m of step it holds for (pack hiz-travel@1 and @2: 0.2, 0.4 and 0.8; 2 bits each; 255 visible; a bound hidden for the depth's camera alone in every quadrant is 254, which reads so: pack hiz-travel@1 wrote 255 for it, so that build drew such bounds even standing still). Patch 392 reads the
 byte at the pass, keeps the camera of each query's depth (the frame's eye, +54A4h, and view,
 +4E18h), and each frame (and at the pass, for what it stores) takes the camera's step from the
 answers' camera in that camera's view: the side its occluders come from, from the step and the
@@ -1160,15 +1159,53 @@ before standing still, 0.17 to 0.21 sprinting. #4142 measured its "main" with it
 the shipped shaders (its hooks included); against main before it, sprinting at School it costs
 1.8 ms, of which 1.3 the stages drawing 870 more surfaces: what the rule draws, not overhead.
 
-Why moving keeps so little hidden (the test's reasons at 0.2 m, a local build of the test writing
-for each quadrant why it failed; sprinting, 44 passes): of the models' hidden bounds 25 % (School)
-and 28 % (London) hold in some quadrant; a quadrant fails on the gap check in 70 to 74 % of them
-(three quadrants; the fourth, left and down, on open depth behind in 69 and 70 %: at School the
-stairwell below), on the grown square leaving the screen in 0 to 4 %. The gap check reads the
-spread over a texel and its neighbours, so a wall or floor seen at a slant counts as an edge; a
-check that tells a slope from an edge (a plane through the copy's samples), and a level under
-0.2 m for frame rates whose answers are a few centimetres old (300 frames a second sprinting: 7 cm),
-are what would keep more hidden without letting anything through.
+Why moving kept so little hidden, and what pack hiz-travel@3 changes (2026-12-17). A local build of
+the test writing for each quadrant why the 0.2 m step failed (sprinting, 44 passes) found 25 %
+(School) and 28 % (London) of the models' hidden bounds holding in some quadrant, a quadrant failing
+on the gap check in 70 to 74 %, and on the grown square leaving the screen in 0 to 4 %. That check
+read how far apart the depths of a texel and its neighbours were, so a wall or floor seen at a slant
+counted as an edge. Two changes, the rule otherwise as before:
+
+- The gap is the largest jump. A surface seen at a slant is one occluder: a step moves it whole and
+  opens no gap in it. Over a plane 1/depth is affine in the screen's place, so it fits the plane
+  through a 3 x 3 grid's middle and its central differences exactly (the copy takes two grids: the
+  pixels round the texel's middle, and the middles of the texel and its eight neighbours). A jump
+  of J between any two neighbouring samples leaves a sample at least J/2 off that plane (along a row
+  through the middle the misfit at its ends is half the second difference, which the jump makes J;
+  a corner sample alone is J off), so twice the largest misfit is at least J; so is the spread of
+  all the samples, the old measure, and z is the smaller of the two, with 1 % for its 16-bit store.
+  A jump between two texels' grids lies in one of them, and the levels keep the largest. So z is at
+  least every jump the old z was, which is what a step can open, and no larger than the old z.
+- The levels. An answer is used three or four frames after its camera (a pass every second frame),
+  so its step is a speed times four frames at most: 0.075, 0.15 and 0.35 m keep a 5.3 m/s sprint
+  within the first from 283 frames a second, the second from 141, the third from 61 (a 3.7 m/s
+  walk from 200, 100 and 43). Slower, or a fall, steps past the last and the bound is drawn, as one
+  past 0.8 m was. The byte's coding is the same (2 bits a quadrant, 254, 255); the exe reads the new
+  metres (`Level`), and exe and pack ship together.
+
+Nothing the rule drew before is left out now: a bound held for a level is still one whose square,
+grown by what its occluders can move for that step, is covered by nearer depth with no jump that the
+step opens into a pixel's gap; the jumps counted are at least the ones counted before at every
+sample, and the CPU still compares the camera's real step with the level, so a smaller level only
+adds what holds for smaller steps. Measured: the owner's corner (bursts at 1280x720, a pass every
+second frame, against the hi-Z off): nothing at the corridor's things in any frame, walking or
+sprinting (the corner's own edge and a fire's flames differ, as before). Sprinting ahead, his
+settings, 2560x1440, a pass every second frame:
+
+```
+                               0.2 m holds   drawn while sprinting      held at the pass's step
+                               (any quad.)    75 fps        300 fps       75 fps     300 fps
+School   hiz-travel@2 (main)       25 %      1094/1195     1103/1218       14 %       13 %
+         hiz-travel@3              47 %      1003/1195      632/1218       24 %       62 %
+London   hiz-travel@2 (main)       28 %      1174/1231     1195/1283       15 %       21 %
+         hiz-travel@3              28 %      1161/1231     1092/1283       18 %       46 %
+```
+
+London over the town keeps failing on the gap check in 70 % of a quadrant's tests at 0.2 m: there
+the jumps are real (roofs and walls in front of farther ones). The render thread's frame (medians, a
+busy machine): School still 4.56 -> 4.20 ms, sprint 5.53 -> 5.37; London still 6.48 -> 6.20, sprint
+6.15 -> 6.33; sprinting at 300 frames a second, School 6.56 -> 6.14, London 6.37 -> 6.83; the rule's
+hooks 0.10 to 0.30 ms a frame in both.
 
 Things that move on their own. An answer is also about the bound its query tested, at the place it had
 in that pass's frame: get_results_and_prepare_bounds_models makes it from the surface's render
