@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use binary_config_parser::tree::ConfigValue;
+
 use super::armour::{self, BodyPart, HitType};
 use super::armour_sets::{ArmourSet, ArmourSets};
 use super::dictionary::{Dictionary, Faction};
@@ -17,6 +19,7 @@ use super::loadouts::{self, KitLayout, POCKET_SLOTS, category};
 use super::{bot_skills, skills};
 use super::lobby::rooms::RULES_PATH;
 use super::match_msgs::static_info::{MatchKit, MatchProfile};
+use super::modifications::{self, Modification, Modifications};
 use super::roulette::{self, Band, Dealt, Piece, Pool};
 use super::weapon::Weapon;
 
@@ -96,6 +99,23 @@ fn counterparts(data: &GameData) -> Result<Vec<Option<[u16; 2]>>, GameDataError>
     }).collect()
 }
 
+/// The modifications every issued armour piece has where it takes them (the owner, 2026-12-17,
+/// after playing the mode: "they felt slow, I think everyone should get +3 speed on all armor that
+/// can get it"): `faction_wars/armour_bonuses[]` of the rules, modifications' ids.
+fn given(data: &GameData) -> Result<Vec<u32>, GameDataError> {
+    let config = game_data::config(data, RULES_PATH)?;
+    let bad = || GameDataError(format!("{RULES_PATH}: faction_wars/armour_bonuses is no list of modifications"));
+    match config.as_ref().and_then(|cfg| cfg.get("faction_wars")?.get("armour_bonuses")) {
+        None => Ok(Vec::new()),
+        Some(ConfigValue::Indexed(ids)) => ids.iter().map(|id| match id {
+            ConfigValue::Integer(id) => u32::try_from(*id).ok()
+                .filter(|&id| Modifications::shared().modification(id).is_some())
+                .ok_or_else(bad),
+            _ => Err(bad()),
+        }).collect(),
+        Some(_) => Err(bad()),
+    }
+}
 
 /// The short name of a faction in the rules' keys: `renaissance` of `st_renaissance_faction`.
 fn short(faction: &Faction) -> &str {
@@ -347,6 +367,25 @@ fn granted(mut kit: Dealt, id: u32) -> Option<Dealt> {
     None
 }
 
+/// `kit` with `id` on its piece in `slot`, where the piece takes it beside what it holds and the
+/// kit is still carried.
+fn granted_at(mut kit: Dealt, slot: usize, id: u32) -> Option<Dealt> {
+    let piece = kit.armour[slot].as_mut()?;
+    piece.bonuses = piece.bonuses.with(piece.piece, id)?;
+    kit.fits().then_some(kit)
+}
+
+/// What a draw may give the piece in `slot` of `kit`: a modification it rolls
+/// ([`Modifications::candidates`]) that pays nothing (the mode's pay counts no worn item) and
+/// leaves the kit carried (an ammo bag's rounds weigh).
+fn rollable(kit: &Dealt, slot: usize) -> Vec<&'static Modification> {
+    let Some(piece) = kit.armour[slot] else { return Vec::new() };
+    let held: Vec<u32> = piece.bonuses.modifications().into_iter().map(|(id, _)| id).collect();
+    Modifications::shared().candidates(piece.piece, &held).into_iter()
+        .filter(|row| !row.pays() && granted_at(*kit, slot, row.id).is_some())
+        .collect()
+}
+
 /// Compare the uniforms as issued, with their actual modifications and
 /// set bonuses, independently of personal skills and the primary choice.
 /// Each component is oriented so a larger value is an advantage.
@@ -505,10 +544,56 @@ impl Pair {
         })
     }
 
+    /// Every armour piece fully modified, the same for everyone (the owner, 2026-12-17: "everyone
+    /// should get +3 speed on all armor that can get it and another bonuses at random (but for
+    /// everone the same)"): first `given` ([`given`]) on every piece that takes it, then each
+    /// free place of a piece a modification it rolls ([`rollable`]), by drop weight, from a
+    /// generator seeded by the level and the two factions, so a matchup's kits are the same in
+    /// every match and on the wiki. A role's two pieces of one slot draw together, the same
+    /// modification, while both take one; then each fills its places alone. After the balance
+    /// check, which judges the uniforms themselves.
+    fn dressed(mut self, given: &[u32]) -> Self {
+        let [a, b] = self.factions();
+        let seed = (u64::from(self.level.number()) << 16) | (u64::from(a) << 8) | u64::from(b);
+        let mut rng = Rng::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        for role in 0..KIT_COUNT {
+            for slot in 0..7 {
+                for &id in given {
+                    for side in &mut self.sides {
+                        if let Some(kit) = granted_at(side.kits[role], slot, id) {
+                            side.kits[role] = kit;
+                        }
+                    }
+                }
+            }
+            for slot in 0..7 {
+                loop {
+                    let [ours, theirs] = [0, 1].map(|side| rollable(&self.sides[side].kits[role], slot));
+                    let both: Vec<_> = ours.iter().copied().filter(|row| theirs.iter().any(|other| other.id == row.id)).collect();
+                    let (pool, drawn) = match (both.is_empty(), ours.is_empty(), theirs.is_empty()) {
+                        (false, _, _) => (both, [true, true]),
+                        (true, false, _) => (ours, [true, false]),
+                        (true, true, false) => (theirs, [false, true]),
+                        (true, true, true) => break,
+                    };
+                    let weights: Vec<u32> = pool.iter().map(|row| modifications::weight(row.drop_weight)).collect();
+                    let id = pool[rng.pick(&weights).expect("rolled modifications weigh")].id;
+                    for (side, draws) in self.sides.iter_mut().zip(drawn) {
+                        if draws {
+                            side.kits[role] = granted_at(side.kits[role], slot, id).expect("a rollable modification");
+                        }
+                    }
+                }
+            }
+        }
+        self
+    }
+
     fn all() -> Result<&'static [Self], GameDataError> {
         static PAIRS: OnceLock<Result<Vec<Pair>, GameDataError>> = OnceLock::new();
         PAIRS.get_or_init(|| {
             let provisions = Provisions::load(game_data::shared())?;
+            let given = given(game_data::shared())?;
             let named: Vec<_> = counterparts(game_data::shared())?.into_iter().flatten().collect();
             let arsenal = arsenal(&super::weapon::derive(game_data::shared(), Dictionary::shared())?);
             let uniforms: Vec<_> = ArmourSets::shared().sets().iter()
@@ -545,7 +630,7 @@ impl Pair {
                     meetings.sort_by_key(|&(i, j)| (i + j, i));
                     pairs.extend(meetings.into_iter().find_map(|(i, j)| {
                         Pair::of(&ours[i], &theirs[j], &provisions[level], &named, picked)
-                    }));
+                    }).map(|pair| pair.dressed(&given)));
                 }
             }
             Ok(pairs)

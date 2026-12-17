@@ -2,7 +2,7 @@
 
 Open [Faction Wars](/wiki/faction-wars?lang=en&level=1) on the local wiki for the issued items, their quantities and the two roles. The tables below record the 18 draws of the local build on main `6ad6f8d32c` (revision 100 content), read from that page: six at each level, one for every two factions. The server picks two factions for the starting equipment level and randomly assigns the sides. Map and weather do not affect the draw.
 
-A faction wears the same two uniforms at a level whatever the opponent; its guns follow the opponent. Each cell gives the uniform, the primary and **item slots / artifact containers** before personal skills. Pockets are three deep. A Support kit has at least one container. The Pathfinder kits use different backpacks.
+Every armour piece is fully modified: movement speed +3 % where it takes it, its other places drawn once for each matchup and the same on both sides where both pieces take them ([Faction Wars](faction-wars.md), "Bonuses"); the wiki lists each kit's bonuses. A faction wears the same two uniforms at a level whatever the opponent; its guns follow the opponent. Each cell gives the uniform, the primary and **item slots / artifact containers** before personal skills. Pockets are three deep. A Support kit has at least one container. The Pathfinder kits use different backpacks.
 
 ## Level 1
 
