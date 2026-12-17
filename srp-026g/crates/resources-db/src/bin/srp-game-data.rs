@@ -492,9 +492,11 @@ fn compare(options: &[String]) -> Result<Vec<String>, String> {
         .named
         .get("--dir")
         .ok_or_else(|| format!("compare needs --dir <folder>\n{USAGE}"))?;
-    let files = resources_db::pack::files_of(Path::new(dir)).map_err(|e| e.to_string())?;
+    // One file at a time: a content build compares more than memory holds.
+    let files = resources_db::pack::paths_of(Path::new(dir)).map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
-    for (path, bytes) in &files {
+    for (path, file) in &files {
+        let bytes = &resources_db::pack::read(file).map_err(|e| e.to_string())?;
         let server = |live: Option<&[u8]>| {
             if server_sees(path, live, bytes) {
                 " server"
