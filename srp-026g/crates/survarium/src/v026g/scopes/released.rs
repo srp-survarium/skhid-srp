@@ -10,6 +10,7 @@
 //! those releases read) and never again: [`parse`] reads it.
 
 use super::super::dictionary::Dictionary;
+use super::super::retired_items;
 use super::super::weapon_modules::{Fitted, Modules, Unfit};
 use super::SCOPE_CATEGORY;
 
@@ -62,8 +63,17 @@ impl Candidate<'_> {
     /// Why the released pair can no longer be put on, if it can not: an
     /// item gone or under another name, a scope that is no scope item the
     /// shop sells any more, or the refusal of the one fit check
-    /// ([`Modules::check`], what an attach and an account's load run).
+    /// ([`Modules::check`], what an attach and an account's load run). A pair of a copy no longer
+    /// in the game is its plain gun's ([`retired_items`]): the player's gun is that one now.
     pub fn lost(&self, pair: &Released) -> Option<String> {
+        let plain;
+        let pair = match retired_items::copy_of(pair.weapon.0).and_then(|copy| self.dictionary.item(copy.plain)) {
+            Some(item) => {
+                plain = Released { weapon: (item.dict_id, item.name.clone()), ..pair.clone() };
+                &plain
+            }
+            None => pair,
+        };
         for ((id, name), what) in [(&pair.weapon, "weapon"), (&pair.scope, "scope")] {
             match self.dictionary.item(*id) {
                 None => return Some(format!("{what} {id} `{name}` is gone")),
@@ -122,7 +132,7 @@ mod tests {
         assert!(why.contains("line 2") && why.contains("`x`"), "{why}");
     }
 
-    /// The fixture's candidate (the AK-74N and its premium copy take the
+    /// The fixture's candidate (the AK-74N and the AKS-74U take the
     /// PSO-1 and the Cobra, the SVD the Cobra), or one with `table`.
     fn with_candidate<T>(table: Option<&Modules>, ask: impl FnOnce(&Candidate<'_>) -> T) -> T {
         let dictionary = fixtures::dictionary_of(&fixtures::with_scopes());
@@ -152,6 +162,9 @@ mod tests {
         with_candidate(None, |candidate| {
             assert_eq!(candidate.lost(&pair("ak_74n", PSO)), None);
             assert_eq!(candidate.lost(&pair("svd", EKP)), None);
+            // The AK-74N's retired copy, no item now: the pair is its plain gun's.
+            let copy = Released { weapon: (338, "ak_74n_premium".into()), ..pair("ak_74n", PSO) };
+            assert_eq!(candidate.lost(&copy), None);
         });
     }
 

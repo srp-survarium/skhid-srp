@@ -6,8 +6,9 @@ usage: python3 make_pack.py --data <folder> --icons <folder> --site <web-server 
                             --out <packs folder>/armour-own-camo-<version>
        (Pillow: nix-shell -p 'python3.withPackages(p: [p.pillow])')
 
---data   the live files, at their paths under it: gameplay/db_static_dictionaries, each piece's and
-         each copy's config (the dictionary's cfg_name), and the stock
+--data   the live files of revision 100 or before (the copies' dictionary rows are gone since,
+         content-edit/retired-items-1.json), at their paths under it: gameplay/db_static_dictionaries,
+         each piece's and each copy's config (the dictionary's cfg_name), and the stock
          gameplay/items/upgrades/camouflages/premium/camo_new_year.options (its sha256 is checked),
          the item config every camouflage is made of.
 --icons  the copies' lobby icons, <copy's dict id>.png (171 x 83, the equipment atlas's: the packs
@@ -198,17 +199,14 @@ def main():
     if args.out.exists():
         sys.exit(f'{args.out} is already there')
     items = dictionary((args.data / DICTIONARY).read_bytes())
-    # A non-premium copy (Snow-20) has no srp_premium block. Check every mapping against
-    # the same retirement table the server uses when it grants the look to an owner.
+    # A non-premium copy (Snow-20) has no srp_premium block. srp's survarium::v026g::retired_items
+    # pairs each copy with its piece and look; its start refuses a look that is not the piece's own.
     with (HERE.parent / 'content-edit' / 'items.tsv').open(encoding='utf-8', newline='') as stream:
         table = csv.DictReader((line for line in stream if not line.startswith('#')), delimiter='\t')
         by_name = {item['name']: item for item in table}
     ops, entries, pairs, notes = [], [], [], []
     icon_ops = [{'op': 'atlas_icons_add', 'swf': MOVIE, 'symbol': symbol, 'icons': []} for symbol, _, _ in SHEETS]
     for row in rows():
-        retired = by_name[row['copy']]
-        if retired['like'] != row['piece'] or retired['retired'] != row['name']:
-            sys.exit(f'{row["copy"]}: items.tsv does not retire it to {row["piece"]} with {row["name"]}')
         config = CONFIGS + row['name'] + '.options'
         if row['name'] in items and items[row['name']] != (row['id'], config):
             sys.exit(f'{row["name"]}: the dictionary has a different item by that name')
@@ -217,7 +215,7 @@ def main():
         (piece_id, piece_cfg), (copy_id, copy_cfg) = items[row['piece']], items[row['copy']]
         piece_buf, copy_buf = (args.data / piece_cfg).read_bytes(), (args.data / copy_cfg).read_bytes()
         copy = leaves(copy_buf)
-        if (retired['premium'] == 'true' or '/srp_premium/plain_item' in copy) and copy.get('/srp_premium/plain_item') != piece_id:
+        if '/srp_premium/plain_item' in copy and copy.get('/srp_premium/plain_item') != piece_id:
             sys.exit(f'{row["copy"]} is no copy of {row["piece"]}')
         modifiers = models(leaves(piece_buf), copy, row['name'])
         name_key = copy['/ui_desc/text_descriptions/name'].decode()

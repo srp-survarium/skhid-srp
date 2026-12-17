@@ -139,8 +139,7 @@ package survarium.item
 
       // Whether a bonus of a property that does not roll is the most any modification of the game
       // gives that property (RollRows: every modification, built-in ones too), "the highest level
-      // achievable" (owner 2026-10-22): the golden weapons' silver, the premium armour's
-      // experience and reputation, the Freedom suit's energy costs -100 % (owner 2026-12-06), the
+      // achievable" (owner 2026-10-22): the silver, experience and reputation bonuses, the Freedom suit's energy costs -100 % (owner 2026-12-06), the
       // sight sway -20 %.
       private static function isMost(propId:uint, value:Number) : Boolean
       {

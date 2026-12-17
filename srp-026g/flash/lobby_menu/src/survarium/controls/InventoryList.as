@@ -855,8 +855,7 @@ package survarium.controls
          item_data.modifiers = descrData.modifiers;
          item_data.modifiersDefault = descrData.modifiers;
          item_data.rank = descrData.rarity_level;
-         // A golden item keeps its gold background with no descriptor rarity.
-         item_data.fromBundle = item_data.rank > 0 || ItemFactory.isGolden(dictId);
+         item_data.fromBundle = item_data.rank > 0;
          var defModifersCount:uint = item_data.modifiersDefault.length;
          for(var i:uint = 0; i < defModifersCount; i++)
          {
@@ -1361,8 +1360,7 @@ package survarium.controls
                newItem.dragEnabled = false;
                newItem.descriptor = ItemPlace.NONE;
                newItem.canBuy = true;
-               // As the server gives it: a golden item with its bonuses.
-               newItem.modifiers = ItemFactory.startingModifiers(newItem.dictId).concat(newItem.modifiersDefault);
+               newItem.modifiers = newItem.modifiersDefault;
                newItem.upgrades = [];
                newItem.sellerIcon = sellerIcons.getIcon(0);
                newItem.value = newItem.isStack ? (bundleItems[j].amount) : ItemCondition.FULL;
@@ -2277,10 +2275,10 @@ package survarium.controls
       }
 
       // An item's grade as the list colours its name (ItemRendererInv): gold (three rolled bonuses)
-      // over a premium copy's violet over two bonuses over one over none.
+      // over two bonuses over one over none.
       private static function setGrade(item:ItemData) : int
       {
-         return ItemFactory.isGolden(item.dictId) ? 2 * ItemRank.MAX - 1 : 2 * Math.min(item.rank,ItemRank.MAX);
+         return Math.min(item.rank,ItemRank.MAX);
       }
 
       // One request for the whole set (ILocalPlayerProfile.relocate: one `46 00`, shown at once as
@@ -4511,7 +4509,7 @@ package survarium.controls
                for(i = 0; i < inventoryCount; i++)
                {
                   itemData = this._inventoryItems[i];
-                  // The craft's donors: the server's (a golden item also takes its plain item); not
+                  // The craft's donors: the server's (another form of the item too); not
                   // one in the window's slots, nor one at the most modifications (craft-menu.md).
                   isFiltered = this._filterDictId == -1 ? (checkBaseOptions(itemData)) : ItemFactory.isCraftDonor(itemData.dictId,this._filterDictId) && this._craftSlotted.indexOf(itemData.itemId) == -1 && itemData.rank < ItemRank.MAX;
                   if(isFiltered)

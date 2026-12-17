@@ -87,23 +87,9 @@
 //!   client drops it).
 //!   [LIKELY] The donor is another of the same item: the client's result
 //!   window shows the *donor's* dictionary entry as the upgraded item
-//!   (0x275B84 → 0x29F770 `dict_id`). [srp, the owner's rule of
-//!   2026-10-21] A golden weapon takes its plain weapon, or a golden
-//!   weapon of the same plain weapon, as its donor and stays golden (the
-//!   lobby shows the item, not the donor); [the owner's rule of
-//!   2026-10-22] a plain weapon takes a golden one too, which is used up
-//!   ([`golden::may_donate`]).
+//!   (0x275B84 → 0x29F770 `dict_id`). [srp] Another form of the item (the
+//!   closed Keeper of the open one) is a donor too ([`may_donate`]).
 //!   [srp] The modification gained is rolled as a drop's are.
-//! - **Golden weapons** ([`golden`], the owner's rule of 2026-10-21): the
-//!   silver bonus is the item's own first modification, given when it is
-//!   made ([`Account::add_item`]); it rerolls, crafts and counts for the
-//!   rank as any modification.
-//! - **Premium armour** ([`golden::armour_bonuses`], the owner's rule of
-//!   2026-10-22): the same, with its two premium bonuses (+20 % experience,
-//!   +50 % reputation with its faction; +5 % each in 0.26g, the owner's
-//!   of 2026-11-08) as its own first modifications;
-//!   its plain piece and it are donors for each other as a golden weapon
-//!   and its plain weapon are.
 //! - **No repair, no wear, no defects** (the owner, 2026-11-08: "we don't
 //!   have repair in the game at all"): `47 03` is no request, a match wears
 //!   nothing and no item gets a defect, so every item stays whole.
@@ -121,7 +107,7 @@
 
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::drops::Rng;
-use survarium::v026g::golden;
+use survarium::v026g::retired_items::{self, Retired};
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::lobby::requests::KEEP_OLD_MODIFICATION;
 use survarium::v026g::lobby::{Crafted, FULL_CONDITION, limits};
@@ -293,32 +279,29 @@ impl Retirement {
 }
 
 /// Makes each owned item of a copy no longer in the game its plain item
-/// (`survarium`'s `Item::retired_for`, the data's `srp_retired`; the
-/// owner, 2026-12-04 and 2026-12-06): the item keeps its id, its
-/// modifications (a copy's bonuses among them), its upgrades (camouflage,
-/// decals, modules), its reroll and its kits' slots, which hold item ids; a
-/// preset's slot, which holds the dict id too, takes the plain one. An
-/// account that owned the copy and its plain item has two of the plain item.
-/// A copy with a look (the plain item's own camouflage that looks as the
-/// copy did) gives it once: the account's own one, else a new one, put on
-/// each item it made plain whose camouflage slot is empty
-/// ([`attach_upgrade`]), else left in the inventory. Run at each load,
-/// before the other migrations and the repairs
-/// (`GameAccounts::with_repository`), which take off what the plain item
-/// does not fit. A plain item is never retired (the dictionary refuses a
-/// `srp_like` that names a copy), so a second run changes nothing.
+/// ([`retired_items`]; the owner, 2026-12-04 to 2026-12-16): the item keeps
+/// its id, its modifications (a copy's bonuses among them), its upgrades
+/// (camouflage, decals, modules), its reroll and its kits' slots, which hold
+/// item ids; a preset's slot, which holds the dict id too, takes the plain
+/// one. An account that owned the copy and its plain item has two of the
+/// plain item. A copy with a look (the plain item's own camouflage that looks
+/// as the copy did) gives it once: the account's own one, else a new one, put
+/// on each item it made plain whose camouflage slot is empty
+/// ([`attach_upgrade`]), else left in the inventory. Run at each load, before
+/// the other migrations and the repairs (`GameAccounts::with_repository`),
+/// which take off what the plain item does not fit. A plain item is never a
+/// copy, so a second run changes nothing.
 pub fn retired_items_to_plain(account: &mut Account) -> Retirement {
-    retired_items_to_plain_with(account, Dictionary::shared())
+    retired_items_to_plain_with(account, |dict_id| retired_items::copy_of(dict_id).copied())
 }
 
-/// [`retired_items_to_plain`] by `dictionary`.
-pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionary) -> Retirement {
-    let retired = |dict_id: u16| dictionary.item(dict_id).and_then(|item| item.retired_for);
+/// [`retired_items_to_plain`] by `copy_of`.
+pub fn retired_items_to_plain_with(account: &mut Account, copy_of: impl Fn(u16) -> Option<Retired>) -> Retirement {
     let mut made = Vec::new();
     // Each look, with the items made plain that bring it, in order.
     let mut looks: Vec<(u16, Vec<u32>)> = Vec::new();
     for item in &mut account.inventory {
-        let Some(retirement) = retired(item.dict_id) else {
+        let Some(retirement) = copy_of(item.dict_id) else {
             continue;
         };
         made.push(MadePlain { item_id: item.item_id, old: item.dict_id, new: retirement.plain });
@@ -336,7 +319,7 @@ pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionar
         .flatten()
         .flat_map(|preset| preset.kits.iter_mut().flatten().flatten());
     for slot in slots {
-        if let Some(retirement) = retired(slot.dict_id) {
+        if let Some(retirement) = copy_of(slot.dict_id) {
             slot.dict_id = retirement.plain;
         }
     }
@@ -1265,6 +1248,14 @@ pub fn choose_modifier(
 
 // --------------------------------------------------------------- craft
 
+/// Whether an item of `donor` may be used up to upgrade one of `item`: another of the same item,
+/// or another form of it (the closed Keeper for the open one, both ways). The lobby's craft window
+/// lists the same (`ItemFactory.isCraftDonor`).
+fn may_donate(donor: u16, item: u16) -> bool {
+    let base = |dict_id: u16| Dictionary::shared().item(dict_id).and_then(|item| item.form_of).unwrap_or(dict_id);
+    base(donor) == base(item)
+}
+
 /// `46 09 <item> <donor>`: upgrade an item with a donor. `Err` is
 /// why it is refused, for the log: the client is told with
 /// [`Crafted::Failed`] (its window waits for an `83 46 09`). `queued`:
@@ -1283,7 +1274,7 @@ pub fn craft(
     if !is_gear(item) || !is_gear(donor) {
         return Err("not an item with modifications");
     }
-    if !golden::may_donate(donor.dict_id, item.dict_id) {
+    if !may_donate(donor.dict_id, item.dict_id) {
         return Err("the donor is another item");
     }
     if item.reroll.offer.is_some() {
@@ -1366,8 +1357,7 @@ pub fn switch_form(
 // ------------------------------------------------- matches and drops
 
 /// Gives a new item its modifications by the rarity a drop rolled: as many
-/// as the rarity, those it came with (a golden weapon's silver bonus)
-/// counted; returns the rank the lobby shows for it (the item's
+/// as the rarity; returns the rank the lobby shows for it (the item's
 /// `base_rarity_level` and its modifications, 3 at most).
 pub fn roll_modifications(account: &mut Account, item_id: u32, rarity: u8, rng: &mut Rng) -> u8 {
     let Some(item) = account.item_mut(item_id) else {
@@ -1387,8 +1377,7 @@ pub fn roll_modifications(account: &mut Account, item_id: u32, rarity: u8, rng: 
 }
 
 /// What the items of the kit at `kit_index` add to a match's pay: the sum of
-/// their silver, experience and reputation bonuses (the kept premium copies'
-/// given ones and the same rolled), each item once.
+/// their silver, experience and reputation bonuses, each item once.
 pub fn kit_bonuses(account: &Account, kit_index: usize) -> Bonuses {
     let table = Modifications::shared();
     let mut total = Bonuses::default();

@@ -42,7 +42,6 @@ pub mod item_names;
 pub mod items_rules;
 pub mod known;
 pub mod level_stats;
-pub mod looks_once;
 pub mod match_kind;
 pub mod matches_now;
 pub mod matchmaking;
@@ -386,7 +385,7 @@ impl GameAccounts {
                         recount.left
                     );
                 }
-                let retired = persist::history::CopyToPlain::of(survarium::v026g::dictionary::Dictionary::shared());
+                let retired = persist::history::CopyToPlain::all();
                 if let Some(made) = repository.history_retired_to_plain_once(&retired)? {
                     for (pair, rows) in &made {
                         log::info!(
@@ -418,56 +417,10 @@ impl GameAccounts {
                     }
                     log::info!("Match history: the rows of {} forms made their bases', once", made.len());
                 }
-                let store = Self::with_repository(Box::new(repository))?;
-                store.give_look_once(&looks_once::MP7_LEGEND)?;
-                Ok(store)
+                Self::with_repository(Box::new(repository))
             }
             None => Ok(Self::new()),
         }
-    }
-
-    /// Gives `grant`'s look to its accounts, once in the database's life
-    /// ([`looks_once`]): into the inventory of each that has 0.26g state and
-    /// owns none. The accounts it changed are written first and the mark
-    /// (`grant.mark` in `g26_meta`) after them. A crash between leaves it
-    /// unmarked; so does an account not written, and then srp does not start
-    /// ([`PersistError::NotWritten`]). Either way the next start gives it
-    /// again to the accounts still without it. Game data without the look
-    /// is refused ([`PersistError::GameData`]). Returns the accounts given
-    /// it; `None` when it was done before, or for a store kept in memory.
-    pub fn give_look_once(&self, grant: &looks_once::LookGrant) -> Result<Option<Vec<u32>>, PersistError> {
-        let Some(writer) = &self.writer else {
-            return Ok(None);
-        };
-        if writer.locked().repository.is_done(grant.mark)? {
-            return Ok(None);
-        }
-        let look = grant
-            .look_in(survarium::v026g::dictionary::Dictionary::shared())
-            .ok_or_else(|| PersistError::GameData(format!("{}: the game data has no item {}", grant.mark, grant.look)))?;
-        let mut given = Vec::new();
-        for account_id in grant.accounts() {
-            let Some(account) = self.get(account_id) else {
-                continue;
-            };
-            if let Some(item_id) = looks_once::LookGrant::give(&mut account.locked(), look) {
-                log::info!("0.26g account {account_id}: given {} (item {item_id}), once", grant.look);
-                given.push(account_id);
-                self.mark_dirty(account_id);
-            }
-        }
-        self.flush();
-        let unsaved: Vec<u32> = given.iter().copied().filter(|&account_id| self.is_dirty(account_id)).collect();
-        if !unsaved.is_empty() {
-            return Err(PersistError::NotWritten(format!(
-                "{} given at start was not written for accounts {unsaved:?}; srp does not start, and \
-                 the next start gives it again to the accounts still without it",
-                grant.look
-            )));
-        }
-        writer.locked().repository.mark_done(grant.mark)?;
-        log::info!("{}: {} accounts given {}, once", grant.mark, given.len(), grant.look);
-        Ok(Some(given))
     }
 
     /// The clans and clan teams.
@@ -1111,16 +1064,15 @@ mod tests {
         assert_eq!(repository.get(5).unwrap().active_kit, 1);
     }
 
-    /// The owner, 2026-12-04: a copy no longer in the game is its plain item
-    /// after the load, with its id, its modifications (the copy's bonuses and
-    /// a rolled one), its camouflage (on the jacket: the test data's guns
-    /// take none), its kit's place and a preset's slot;
-    /// one owned beside its plain item makes two of it. The account is
-    /// written again, and a second load changes nothing.
+    /// The owner, 2026-12-04: a copy no longer in the game, whose dictionary
+    /// entry is gone, is its plain item after the load, with its id, its
+    /// modifications (the copy's bonuses and a rolled one), its camouflage (on
+    /// the jacket: the test data's guns take none), its kit's place and a
+    /// preset's slot; one owned beside its plain item makes two of it. The
+    /// account is written again, and a second load changes nothing.
     #[test]
     fn a_retired_copy_is_its_plain_item_after_the_load() {
         use survarium::v026g::dictionary::Dictionary;
-        use survarium::v026g::golden;
         use survarium::v026g::lobby::FULL_CONDITION;
         use survarium::v026g::modifications::{self, Modifications};
 
@@ -1129,17 +1081,20 @@ mod tests {
         let slot_of = |dict_id: u16| {
             (0..account::KIT_SLOTS).find(|&slot| dictionary.fits(dict_id, slot as u8)).unwrap()
         };
-        let (vss, jacket) = (dict("vss"), dict("bm_torso_4"));
+        // The VSS's copy and the Bandit jacket's (`retired_items`), no items of the data now.
+        let (vss, jacket, vss_copy, jacket_copy) = (dict("vss"), dict("bm_torso_4"), 335, 352);
+        assert!(dictionary.item(vss_copy).is_none() && dictionary.item(jacket_copy).is_none());
+        let (silver, experience, reputation) = (1230, 1240, 1260);
         let takes = modifications::item_mods(vss).unwrap().modifications;
         let rolled = Modifications::shared()
             .modifications
             .iter()
-            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0 && row.id != golden::SILVER_BONUS)
+            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0 && row.id != silver)
             .unwrap()
             .id;
         let mut account = Account::new("Alice");
         let plain = account.add_item(vss, FULL_CONDITION);
-        let copy = account.add_item(dict("vss_premium"), FULL_CONDITION);
+        let copy = account.add_item(vss_copy, FULL_CONDITION);
         let camo = account.add_item(dict("camo_city"), FULL_CONDITION);
         let camouflage = account::Upgrade {
             id: camo,
@@ -1147,22 +1102,18 @@ mod tests {
             value: 0,
             param: modifications::CAMO_SLOT,
         };
-        {
-            let item = account.item_mut(copy).unwrap();
-            assert_eq!(item.modifications, [(golden::SILVER_BONUS, false)]);
-            item.modifications.push((rolled, false));
-        }
-        let piece = account.add_item(dict("bm_torso_4_premium"), FULL_CONDITION);
+        account.item_mut(copy).unwrap().modifications = vec![(silver, false), (rolled, false)];
+        let piece = account.add_item(jacket_copy, FULL_CONDITION);
+        let bonuses = vec![(experience, false), (reputation, false)];
+        account.item_mut(piece).unwrap().modifications = bonuses.clone();
         account.item_mut(piece).unwrap().upgrades = vec![camouflage];
-        let bonuses = account.item(piece).unwrap().modifications.clone();
-        assert_eq!(bonuses.len(), 2);
         let (gun_slot, piece_slot) = (slot_of(vss), slot_of(jacket));
         account.kits[0].slots[gun_slot] = Some(KitSlot { item_id: copy, count: 1 });
         account.kits[0].slots[piece_slot] = Some(KitSlot { item_id: piece, count: 1 });
         let mut preset = presets::Preset::EMPTY;
         preset.kits[0][gun_slot] = Some(presets::PresetSlot {
             item_id: copy,
-            dict_id: dict("vss_premium"),
+            dict_id: vss_copy,
             count: 1,
         });
         account.presets[1] = Some(preset);
@@ -1173,7 +1124,7 @@ mod tests {
         let loaded = store.get(5).unwrap().locked().clone();
         let gun = loaded.item(copy).unwrap();
         assert_eq!(gun.dict_id, vss);
-        assert_eq!(gun.modifications, [(golden::SILVER_BONUS, false), (rolled, false)]);
+        assert_eq!(gun.modifications, [(silver, false), (rolled, false)]);
         assert_eq!(loaded.item(plain).unwrap().dict_id, vss);
         assert_eq!(loaded.inventory.iter().filter(|item| item.dict_id == vss).count(), 2);
         let jacket_now = loaded.item(piece).unwrap();
@@ -1183,12 +1134,7 @@ mod tests {
         assert_eq!(loaded.kits[0].slots[piece_slot], Some(KitSlot { item_id: piece, count: 1 }));
         let kept = loaded.presets[1].as_ref().unwrap().kits[0][gun_slot].unwrap();
         assert_eq!((kept.item_id, kept.dict_id), (copy, vss));
-        assert!(
-            loaded
-                .inventory
-                .iter()
-                .all(|item| dictionary.item(item.dict_id).unwrap().retired_for.is_none())
-        );
+        assert!(loaded.inventory.iter().all(|item| dictionary.item(item.dict_id).is_some()));
         assert!(store.is_dirty(5));
         assert_eq!(store.flush(), 1);
 
@@ -1699,31 +1645,5 @@ mod tests {
         store.flush();
         assert_eq!(repository.get(5).unwrap().generic_money, 4);
         assert_eq!(repository.all_admin_actions().len(), 1);
-    }
-
-    /// The Legend's look goes once into the inventory of each listed account
-    /// that owns none: written, then marked; a second start gives nothing,
-    /// and an account not listed gets none.
-    #[test]
-    fn a_look_is_given_once_to_its_listed_accounts() {
-        // The test data has no own camouflages: a generic one stands for the look.
-        let grant = &looks_once::LookGrant::new("test_look_given", "camo_city", "# owners\n11\n19\n");
-        let look = grant.look_in(survarium::v026g::dictionary::Dictionary::shared()).unwrap();
-        let (given, owner, unlisted) = (11, 19, 5);
-        let mut repository = MemoryGameRepository::default();
-        let mut owns = Account::new("Owns");
-        owns.add_item(look, survarium::v026g::lobby::FULL_CONDITION);
-        repository.save(given, &Account::new("Given")).unwrap();
-        repository.save(owner, &owns).unwrap();
-        repository.save(unlisted, &Account::new("Unlisted")).unwrap();
-        let store = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
-        assert_eq!(store.give_look_once(grant).unwrap(), Some(vec![given]));
-        let count = |account_id: u32| {
-            repository.get(account_id).unwrap().inventory.iter().filter(|item| item.dict_id == look).count()
-        };
-        assert_eq!((count(given), count(owner), count(unlisted)), (1, 1, 0));
-        let again = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
-        assert_eq!(again.give_look_once(grant).unwrap(), None);
-        assert_eq!(count(given), 1);
     }
 }

@@ -1754,7 +1754,7 @@ fn the_account_says_autobuy_is_on() {
 fn a_shop_record_is_laid_out_as_the_client_reads_it() {
     // A bundle as srp offered them until 2026-12-04 (the shop offers none
     // now, `shop_offers`): the AK-74N's (9), kind 1, 1500 gold in silver
-    // (money type 0), two items: the rifle (dict 338, 1) and its ammo
+    // (money type 0), two items: the rifle (dict 306, 1) and its ammo
     // (dict 7, 2000), each an item of the inventory (0 at +0x20 of the
     // item).
     let item = |dict_id: u32, amount: u32| ShopRecordItem {
@@ -1768,7 +1768,7 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
             ui_key: 8,
             kind: 1,
             value: 200_000,
-            items: vec![item(352, 1), item(354, 1), item(333, 1), item(7, 2_000)],
+            items: vec![item(351, 1), item(353, 1), item(55, 1), item(7, 2_000)],
             money_type: 0,
         },
         ShopRecord {
@@ -1776,7 +1776,7 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
             ui_key: 9,
             kind: 1,
             value: 150_000,
-            items: vec![item(338, 1), item(7, 2_000)],
+            items: vec![item(306, 1), item(7, 2_000)],
             money_type: 0,
         },
     ];
@@ -1807,7 +1807,7 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
             u32_at(1, 0x18 + 0x0C),
             u32_at(1, 0x18 + 0x20)
         ],
-        [338, 1, 0]
+        [306, 1, 0]
     );
     assert_eq!(
         [

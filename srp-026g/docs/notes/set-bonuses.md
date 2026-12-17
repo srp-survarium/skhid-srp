@@ -16,8 +16,8 @@ A set is its key, its name (a text of `client-patches/localization`, all 12) and
 each, of one item level, one a slot of helmet, mask, vest, backpack, pants, gloves and boots. A
 piece dresses its slot and those it covers (`additional_model_slots`: an exoskeleton's suit the
 backpack's and the pants', a closed helmet the mask's); no two pieces dress one slot, and a set
-dresses two slots or more. A piece is of one set; a copy or another form of it (`items.tsv` `like`,
-`form`) counts as it and is never listed. A bonus is optional.
+dresses two slots or more. A piece is of one set; another form of it (`items.tsv` `form`) counts as it
+and is never listed. A bonus is optional.
 
 The 46 sets of the first table were the ones the names gave on main before it (`armour_sets.rs`
 inferred them from config families, the English set words and, for back pieces, faction, level and

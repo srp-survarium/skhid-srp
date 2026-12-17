@@ -13,7 +13,6 @@ use quick_order::Order as QuickOrder;
 use survarium::v021d;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::faces::Face;
-use survarium::v026g::golden;
 use survarium::v026g::item_params;
 use survarium::v026g::loadouts::{self, AMMO_SLOTS, KitLayout, Loadout, POCKET_SLOTS};
 pub use survarium::v026g::loadouts::{
@@ -416,11 +415,7 @@ impl Account {
         }
     }
 
-    /// A new instance into the inventory; returns its id. A golden weapon
-    /// comes with its silver bonus as its own first modification, a premium
-    /// armour piece with its two premium bonuses
-    /// ([`golden::starting_modifications`]), whatever made it (the shop, a
-    /// bundle, the admin).
+    /// A new instance into the inventory; returns its id.
     pub fn add_item(&mut self, dict_id: u16, condition_or_stack: u32) -> u32 {
         let item_id = self.next_item_id;
         self.next_item_id += 1;
@@ -428,7 +423,7 @@ impl Account {
             item_id,
             dict_id,
             condition_or_stack,
-            modifications: golden::starting_modifications(dict_id),
+            modifications: Vec::new(),
             upgrades: Vec::new(),
             reroll: Reroll::default(),
             roll_seed: survarium::v026g::drops::Rng::from_time().below(u32::MAX),

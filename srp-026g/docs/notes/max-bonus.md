@@ -68,8 +68,7 @@ Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonu
 
 - Gold instead of green on every bonus line: item cards and tooltips, the item's list of
   modifications, and the craft and reroll windows (the item's own bonuses, the craft's new one,
-  the reroll's three offers), and the shop's entries and bundle contents of the golden and
-  premium items (`ItemFactory.startingModifiers`). One function colours them all
+  the reroll's three offers). One function colours them all
   (`ModificationRolls.style`; an item card's lines `styleOn`, which adds the boosters).
 - The site's player kits (the stats page's Equipment tab, `servers/web-server/src/kits.rs`) part
   from the value rule: gold for a rolled line and for a booster's, never for a piece's built-in

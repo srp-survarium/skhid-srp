@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""Check the built pack against native equipment, the catalog and items.tsv's copies."""
+"""Check the built pack against native equipment and the catalog."""
 import argparse
 import json
 import math
 from pathlib import Path
 import struct
-import sys
 
 from make_pack import (bcw, cell, atlas, catalog, e029, shipped_switches, shipped_textures, specs,
-                       sound_file, farthest_hits, surface_mesh, NATIVE_HEAD, SCRIPTS,
+                       sound_file, farthest_hits, surface_mesh, NATIVE_HEAD,
                        text_keys, HIT_TYPES, LANGUAGES, LATER_STAGE_KEYS, PHYSICAL, SURFACE_CHUNKS)
-sys.path.insert(0, str(SCRIPTS / 'content-edit'))
-from item_copies import copies as item_copies  # noqa: E402
 
 
 def head_shows_through(surface, head_raw):
@@ -175,9 +172,6 @@ def check(pack, base):
         else:
             assert 'srp_premium' not in item
             assert math.isclose(params['weight'], float(spec['weight']), abs_tol=1e-5)
-    copies = {ident: (of, start) for kind, ident, of, start in item_copies() if kind == 'copy'}
-    assert all(copies.get(ident) == (plain, bonuses) for ident, plain, bonuses in expected_ui), \
-        'premium metadata differs from items.tsv (like, start), which the lobby and srp read'
     localizations = [op for op in operations if op['op'] == 'localization_add']
     assert sorted(op['languages'][0] for op in localizations) == sorted(LANGUAGES)
     keys = {k for spec in rows for k in text_keys(spec).values()}

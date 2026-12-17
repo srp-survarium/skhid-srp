@@ -271,8 +271,8 @@ mod tests {
     /// any part gets against bullets) and isolation (against fire), weight,
     /// price and drop weight; and its bonuses are ones other armour carries.
     /// A slot with fewer than two other pieces at the level is measured
-    /// against the nearest levels below and above too. Premium copies and
-    /// pieces no longer dropped are left out. It makes that data the
+    /// against the nearest levels below and above too. Pieces no longer
+    /// dropped are left out. It makes that data the
     /// process's: run it alone.
     #[test]
     #[ignore = "needs game data with the STK2 outfits' packs (SRP_GAME_DATA); run alone"]

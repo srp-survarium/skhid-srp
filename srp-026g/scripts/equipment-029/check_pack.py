@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Check the built pack against native equipment and items.tsv's copies."""
+"""Check the built pack against native equipment."""
 import argparse
 import json
 import math
 from pathlib import Path
-import sys
 
-from make_pack import bcw, material_switches, missing_maps, shipped_switches, shipped_textures, specs, HERE
-sys.path.insert(0, str(HERE.parent / 'content-edit'))
-from item_copies import copies as item_copies  # noqa: E402
+from make_pack import bcw, material_switches, missing_maps, shipped_switches, shipped_textures, specs
 
 
 def check_shaders(pack):
@@ -79,9 +76,6 @@ def check(pack, base):
         else:
             assert 'srp_premium' not in item
 
-    copies = {ident: (of, start) for kind, ident, of, start in item_copies() if kind == 'copy'}
-    assert all(copies.get(ident) == (plain, bonuses) for ident, plain, bonuses in expected_ui), \
-        'premium metadata differs from items.tsv (like, start), which the lobby and srp read'
     localizations = [op for op in operations if op['op'] == 'localization_add']
     keys = set(localizations[0]['strings'])
     assert all(set(op['strings']) == keys for op in localizations)

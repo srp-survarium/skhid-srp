@@ -1146,11 +1146,10 @@ class OtherTables(unittest.TestCase):
         ce.set_number(medkit, 'data/activity_time_sec', 3, 6)
         self.assertEqual(ce.medicine_card(medkit), {**expected, 18: '6.0'})
 
-    def test_an_items_row_gives_a_copy_its_plain_item_starting_ids_and_retirement(self):
-        dictionary = config({'items_dict': [{'dict_id': 1, 'name': 'jacket', 'base_cost': 900, 'is_premium': 0},
-                                            {'dict_id': 2, 'name': 'jacket_premium', 'base_cost': 500, 'is_premium': 1}]})
-        text = ('items\tname\tbase_cost\tpremium\tlike\tstart\tform\tretired\n1\tjacket\t900\t0\t\t\t\t\n'
-                '2\tjacket_premium\t500\t1\tjacket\t1240 1250\t\ttrue\n')
+    def test_an_items_row_gives_a_form_its_base_item(self):
+        dictionary = config({'items_dict': [{'dict_id': 1, 'name': 'rpd', 'base_cost': 900, 'is_premium': 0},
+                                            {'dict_id': 2, 'name': 'rpd_bipod', 'base_cost': 900, 'is_premium': 0}]})
+        text = 'items\tname\tbase_cost\tpremium\tform\n1\trpd\t900\t0\t\n2\trpd_bipod\t900\t0\trpd\n'
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / 'live/gameplay').mkdir(parents=True)
@@ -1161,18 +1160,12 @@ class OtherTables(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('0 unexpected differences', result.stdout)
             out = bytearray((root / 'out' / ce.DICTIONARY).read_bytes())
-        self.assertEqual((value(out, 'items_dict[1]/srp_like'), ce.items_of(out, 'items_dict[1]/srp_start')),
-                         ('jacket', [1240, 1250]))
-        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_like'), [])
-        self.assertEqual(ce.rec(out, ce.find(out, 'items_dict[1]/srp_retired'))[3], ce.T_BOOL)
-        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_retired'), [])
+        self.assertEqual(value(out, 'items_dict[1]/srp_form'), 'rpd')
+        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_form'), [])
         category = ce.STATS['items']
         columns, rows = read_table(category, text)
         files = {ce.DICTIONARY: out}
         self.assertEqual(ce.stats_problems(category, columns, rows, ce.stats_targets(category, files), files, 't'), [])
-        rows['2']['start'] = '1240'
-        with self.assertRaisesRegex(ValueError, 'srp_start: written only into an entry without it'):
-            ce.stats_write(category, columns, rows, files, 't')
 
 
 if __name__ == '__main__':

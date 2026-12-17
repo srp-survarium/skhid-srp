@@ -28,7 +28,7 @@ const SKS: BoneMask = BoneMask::of(&[2, 3, 4, 5, 6, 7, 8, 13, 14, 16, 17]);
 /// the part's bones, in the render model's bind_pose order, which every
 /// body and paint of the gun shares, and every form of its part set (its
 /// bare body's, the same rig).
-const PARKED: [(u16, BoneMask); 14] = [
+const PARKED: [(u16, BoneMask); 10] = [
     (90, BoneMask::of(&[6])),     // winchester_1894: bn_patron
     (109, SKS),                   // sks
     (110, BoneMask::of(&[7])),    // mp_153: patron
@@ -38,11 +38,7 @@ const PARKED: [(u16, BoneMask); 14] = [
     (307, BoneMask::of(&[8])),    // val: magazin3
     (308, BoneMask::of(&[8])),    // vss: magazin2
     (309, BoneMask::of(&[8])),    // sr3m: magazin3
-    (335, BoneMask::of(&[8])),    // vss_premium: magazin2
-    (336, BoneMask::of(&[8])),    // sr3m_premium: magazin3
     (2213, BoneMask::of(&[2, 3])), // vz58: patron2nd, magazin2nd
-    (2246, SKS),                  // sks_premium
-    (2247, SKS),                  // sks_premium_2
 ];
 
 /// The parked parts of `gun`, if it has any.

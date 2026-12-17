@@ -1,5 +1,26 @@
 # Golden weapons
 
+> **Gone from the data (the owner, 2026-12-17: "remove all unused entries for premium and reskins
+> which we made into a single weapon").** The 56 retired copies (every golden and premium copy, the
+> MP7A1, the Dusk, the five Snow-20 pieces) and the 31 scope variants made for them alone
+> (`fitn_<optic>_<copy>`) leave `items_dict` (`content-edit/retired-items-1.json`, before
+> `items.tsv`), with their 602 `items_compatibility` rows and 24 `srp_weapon_views`
+> (`retired-items-2.json`, after the lists that add them); `items.tsv` loses their rows and its
+> `like`, `start` and `retired` columns. What saved data can name them by is in
+> `survarium::v026g::retired_items` (each copy's id, its plain item, its look): srp's load makes an
+> account's copy, a preset's slot and a kept results screen's item the plain item (the look given
+> once, as before), the start makes the history's rows plain once more
+> (`history_retired_made_plain_2`: the first pass of revision 91 ran before the Snow-20 pieces were
+> retired), and `srp-check-scope-fits` judges a copy's released pair on its plain gun. The start
+> refuses data with an item of a retired id: an id is never given again. Gone with them: the golden
+> and premium copies' code (`golden`, the starting bonuses, the craft between a copy and its plain
+> item, the lobby's violet name and its shop bonuses, `ItemCopies`' copies), the MP7 Legend's look
+> grant (it ran at revision 90; the mark `mp7_legend_look_given` stays in the database), the admin
+> give's copy-to-plain. Stay, unreferenced: their configs (the stats tables write every config the
+> build has), the models and textures the looks draw, their texts (the looks' names), their
+> lobby icon cells, the modules table's records of them (pack `weapon-modules`). The rest of this
+> note is the history.
+>
 > **Retired copies (the owner, 2026-12-04):** the MP-27M Lancaster, Kiparis, Uzi, Vityaz, AK-74N and
 > VSS golden copies (`*_premium`, the ones the lists name "(premium)") and the MP7A1 "Legend"
 > (`wpn_mp7_silencer_special`) are no longer in the game: `items.tsv` `retired` (`srp_retired`).

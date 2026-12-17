@@ -1796,8 +1796,8 @@ package
       {
          if(target != this.craftWindow || !target.acceptsResult(id)) return;
          // The exe names the donor's dictionary entry; the upgraded item is
-         // the window's first one, which differs for a golden item upgraded
-         // with its plain item (ItemFactory.isCraftDonor).
+         // the window's first one, which differs for an item upgraded with
+         // another form of it (ItemFactory.isCraftDonor).
          var main:Object = this.craftWindow ? this.craftWindow.dragItemSlot1.data : null;
          var itemData:ItemData = this.inventory_list.createItem(main ? main.dictId : value.dict_id);
          if((value.modifiers))

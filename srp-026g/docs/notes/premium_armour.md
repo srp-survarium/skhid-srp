@@ -31,8 +31,8 @@ glove model and the alternate lengths of the vest and pants.
 
 Build `armour-own-camo@3` from the balanced armour configs after applying
 `armor.tsv`. The unbalanced equipment packs differ in more than appearance.
-The builder checks the retirement pairs against `items.tsv` and verifies the
-models and remaining stats of each pair. The old configs stay for replays.
+The builder verifies the models and remaining stats of each pair. Since
+2026-12-17 the copies have no dictionary entry ([golden_weapons.md](golden_weapons.md)).
 
 ## Looks: a retired copy's look is its piece's own camouflage
 
@@ -74,7 +74,8 @@ piece only by its look is the piece, and its look a camouflage that goes on that
   a game made first (seen 2026-12-11: every Keeper vest red, then none). The name now holds each
   item's `base_model` too (`client-patches/README.md`, "The combined skin's name says each item's
   model").
-- **Owners.** `items.tsv` `retired` names each look; at srp's start an owned copy is made its piece
+- **Owners.** `survarium::v026g::retired_items` names each look (`items.tsv` `retired` until
+  2026-12-17); at srp's start an owned copy is made its piece
   (`items_rules::retired_items_to_plain`: its id, modifications, the +5 % experience and reputation
   among them, upgrades, reroll, kit places kept) and the account gets the look once, worn in the
   camouflage slot (3, an armour piece's; a weapon's is 2) of each piece made plain whose slot was
@@ -82,8 +83,8 @@ piece only by its look is the piece, and its look a camouflage that goes on that
 - **New accounts.** Their kits wear the plain Keeper vest and trousers in the Keeper of the Sun's
   look, with experience +20 % (1240), reputation +50 % (1280) and armour +5 (1004) as their own
   modifications (`new-account.tsv`: `own_modifications`, `camouflages`): what they got before.
-- **Not changed.** The copies' dictionary entries, configs and models stay, for old replays and
-  worlds. Sets counted a copy as its piece already. No match computes anything new (the camouflage
+- **Not changed.** The copies' configs and models stay (their dictionary entries went on 2026-12-17,
+  [golden_weapons.md](golden_weapons.md)). Sets counted a copy as its piece already. No match computes anything new (the camouflage
   is an upgrade record, as any). Nothing makes up for a copy's higher selling price.
 
 The owner's rule of 2026-10-22: give the premium armour the golden weapons' treatment
