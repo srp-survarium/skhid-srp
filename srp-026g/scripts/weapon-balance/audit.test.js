@@ -346,18 +346,45 @@ test('sidearms and lower-band primaries have a tradeoff against each same-level 
   }
 });
 
-function cameraPaths(w, early, middle) {
+// A row's recoil keys as content_edit.py writes them into the weapon's config; an empty cell is no key.
+const RECOIL_KEYS = {recoil_delay:'compensation_delay', kick_time:'kick_time', recoil_limit:'recoil_limit',
+  side_limit:'side_recoil_limit', shake_limit:'shake_recoil_limit', first_shot:'first_shot_recoil_scale',
+  first_shot_after:'first_shot_reset_time', top_growth:'top_recoil_growth', top_growth_limit:'top_recoil_growth_limit',
+  left_growth:'left_recoil_growth', left_growth_limit:'left_recoil_growth_limit', right_growth:'right_recoil_growth',
+  right_growth_limit:'right_recoil_growth_limit', aimed_recoil:'aimed_recoil_scale', crouch_recoil:'crouch_recoil_scale'};
+const RECOIL_COLUMNS = ['recoil', 'top_min', 'top_max', 'left_min', 'left_max', 'right_min', 'right_max',
+  'pid_p', 'pid_i', 'pid_d', 'shake_min', 'shake_max', 'shake_time', ...Object.keys(RECOIL_KEYS)];
+function recoilModel(w, keys = RECOIL_KEYS) {
   require('../wiki/recoil.js');
-  const model = WeaponRecoil.parse({
+  const raw = {
     rpm:w.rpm, magazine:w.magazine, recoil_power:w.recoil,
     compensation_proportional_gain:w.pid_p, compensation_integral_gain:w.pid_i, compensation_derivational_gain:w.pid_d,
     min_top_recoil:w.top_min, max_top_recoil:w.top_max,
     min_left_recoil:w.left_min, max_left_recoil:w.left_max,
     min_right_recoil:w.right_min, max_right_recoil:w.right_max,
-    left_recoil_growth:w.left_growth, left_recoil_growth_limit:w.left_growth_limit,
-    right_recoil_growth:w.right_growth, right_recoil_growth_limit:w.right_growth_limit,
-  });
+  };
+  for (const [column, key] of Object.entries(keys)) if (w[column] !== null) raw[key] = w[column];
+  const model = WeaponRecoil.parse(raw);
   assert.ok(model);
+  return model;
+}
+// `w` with `normal`'s recoil: a Normal gun of its class at w's own fire rate and magazine.
+const withRecoilOf = (w, normal) => ({...w, ...Object.fromEntries(RECOIL_COLUMNS.map(c => [c, normal[c]]))});
+// The camera, aimed, at each shot's moment (the first tick at or after it): [vertical, horizontal] in config units.
+function shotCamera(model, shots, seed, firing = {}, click = 0) {
+  const {frames, events} = WeaponRecoil.simulate(model, shots, seed, firing, click);
+  return events.map(e => {
+    const frame = frames.find(f => f.time >= e.time - 1e-9);
+    return [frame.vertical, frame.horizontal];
+  });
+}
+const SEEDS = Array.from({length:200}, (_, i) => i + 1);
+const meanOf = values => values.reduce((a, b) => a + b, 0) / values.length;
+// Degrees of view, as the site's simulator turns config units into the view.
+const sideDegrees = h => h * (h >= 0 ? 2.22 : 2.44) / 21.48;
+
+function cameraPaths(w, early, middle) {
+  const model = recoilModel(w);
   // Sample before recovery. The end of the animation always returns to zero.
   return Array.from({length:200}, (_, i) => {
     const {frames} = WeaponRecoil.simulate(model, w.magazine, i + 1);
@@ -381,3 +408,23 @@ test('Kashtan horizontal camera path bends right, left and back towards centre',
 test('FN FNC horizontal camera path bends left, right and back towards centre', t => {
   checkCurve(t, cameraPaths(stats.wpn_fn_fnc, 5, 19), (a, b) => a < 0 && b > 0);
 });
+
+// The S curves of three-level-play.md section 8, wider than the Kashtan's and the FN FNC's: neighbours
+// of a level start to opposite sides (the Kashtan right, the Vityaz left; the MP7 left, the AS Val right).
+for (const [key, name, early, middle, first] of [
+  ['wpn_vityaz', 'Vityaz', 6, 21, -1],
+  ['wpn_mp7', 'MP7', 5, 15, -1],
+  ['wpn_val', 'AS Val', 5, 15, 1],
+]) {
+  test(`${name} horizontal camera path bends ${first < 0 ? 'left, right' : 'right, left'} and back towards centre, wide and the same each time`, t => {
+    const paths = cameraPaths(stats[key], early, middle);
+    checkCurve(t, paths, (a, b) => first * a > 0 && first * b < 0);
+    // A quarter of a degree of view each way at least, the same on every path within a seventh of that.
+    for (const k of [0, 1]) {
+      const at = paths.map(p => sideDegrees(p[k]));
+      const peak = meanOf(at), spread = Math.sqrt(meanOf(at.map(x => (x - peak) ** 2)));
+      t.diagnostic(`${name}: ${peak.toFixed(2)}° (sd ${spread.toFixed(2)}°) after ${[early, middle][k]} shots`);
+      assert.ok(Math.abs(peak) >= .25 && spread <= .15 * Math.abs(peak), `${name} sweep ${k + 1}`);
+    }
+  });
+}
