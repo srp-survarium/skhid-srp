@@ -36,6 +36,7 @@ va	status	ref_021d	name
 0x0001b9b0	inferred-medium	0x00017293	vostok::fs_new::asynchronous_device_interface::~asynchronous_device_interface
 0x0001bb00	inferred-medium	0x0001739d	boost::detail::function::void_function_obj_invoker0<boost::_bi::bind_t<void,boost::_mfi::mf2<void,vostok::engine::engine_world,enum vostok::apc::threads_enum,vostok::engine::device_ticker const &>,boost::_bi::list3<boost::_bi::value<vostok::engine::engine_world *>,boost::_bi::value<enum vostok::apc::threads_enum>,boost::_bi::value<vostok::engine::device_ticker> > >,void>::invoke
 0x0001be60	inferred-medium	0x0001745f	vostok::engine::engine_world::cooker_thread
+0x0001bd10	inferred-high		vostok::engine::engine_world::resources_thread
 0x0001c410	inferred-medium		vostok::memory::mt_free
 0x0001c6a0	inferred-medium		vostok::memory::mt_allocate
 0x0001c6f0	inferred-medium	0x000178a4	vostok::engine::console::`scalar deleting destructor'
@@ -586,6 +587,7 @@ va	status	ref_021d	name
 0x000f8670	inferred-medium	0x000bf770	vostok::resources::resources_manager::delete_name_registry_entries
 0x000f8710	inferred-medium	0x000bf7c8	vostok::resources::resources_manager::get_thread_local_data
 0x000f8910	inferred-medium	0x000bf956	vostok::resources::resources_manager::on_query_finished
+0x000f8a40	inferred-high		vostok::intrusive_list<vostok::resources::query_result,vostok::resources::query_result *,624,vostok::threading::mutex,vostok::size_policy,vostok::no_debug_policy>::push_back
 0x000f8aa0	inferred-medium	0x000bfac2	vostok::intrusive_list<vostok::resources::query_result,vostok::resources::query_result *,624,vostok::threading::mutex,vostok::size_policy,vostok::no_debug_policy>::pop_all_and_clear
 0x000f9d80	inferred-medium	0x000c06c2	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf1<void,vostok::resources::resources_manager,vostok::vfs::base_node<1> *>,boost::_bi::list2<boost::_bi::value<vostok::resources::resources_manager *>,boost::arg<1> > > >::manager
 0x000f9e30	inferred-medium	0x000c07a7	vostok::resources::game_resources_manager::query_finished_callback
@@ -619,6 +621,10 @@ va	status	ref_021d	name
 0x00102510	inferred-medium	0x000c69c8	vostok::resources::resources_manager::dispatch_fs_tasks_callbacks
 0x00102e30	inferred-medium	0x000c6f92	vostok::resources::resources_manager::unregister_cook
 0x00103380	inferred-medium		vostok::resources::resources_manager::cooker_thread_tick
+0x000f93e0	inferred-high		vostok::resources::resources_manager::resources_thread_tick
+0x00102ff0	inferred-high		vostok::resources::resources_manager::dispatch_decompressed_resources
+0x001030c0	inferred-high		vostok::resources::resources_manager::add_resource_to_create
+0x00108e60	inferred-high		vostok::resources::query_result::send_to_create_resource
 0x001033d0	inferred-medium	0x000c7210	vostok::buffer_vector<vostok::resources::cook_base *>::push_back
 0x00103ff0	inferred-medium	0x000c7ba6	vostok::journaling::journal::journal
 0x001044f0	inferred-medium	0x000c7fd9	vostok::resources::query_result_for_cook::query_result_for_cook

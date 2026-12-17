@@ -351,3 +351,54 @@ part of the match. The copy has variable length. Multiplying the reserved
 buffer size by the number of players would overstate the actual bytes
 copied. Neither the size logger nor query recording was enabled for the
 hardware counter runs.
+
+## The resources thread woken for what it is to create (patch 402, #3719)
+
+The resources thread and the cooker sleep on an event between their turns, up to 300 ms
+(engine_world::resources_thread 0x1BD10 waits what is left of 300 ms at 0x1BE2A,
+engine_world::cooker_thread 0x1BE60 300 ms at 0x1BEA0). #3719 read the lobby's measurement
+(patch 300, `lobby-dress.md`) as "a queued query does not wake them". The exe says otherwise,
+with one exception (read 2026-12-17 against the 0.10b sources, `resources_manager*.cpp`):
+
+- Every other hand-off of the resources manager to these threads sets the event:
+  query_resources_impl after it pushed new queries (0x102275), push_to_translate_query
+  (0x1025F0), on_query_finished (0xF8910), on_created_resource (0x103140), the decompressed
+  files (0x1032F0), the files to save, the fs tasks, and the allocation and delete lists
+  through wakeup_thread_by_id_if_needed (0xF84D0). The cooker's own lists (the files to
+  decompress 0xF0C0C, the cooker's branch of add_resource_to_create 0x1030FD) always wake it.
+- add_resource_to_create (0x1030C0), which every query whose data is ready goes through
+  (send_to_create_resource 0x108E60), puts a query whose cook creates on another thread than
+  the cooker on that thread's thread_local_data `to_create_resource` (+60h) and wakes no one
+  (0x103118). The resources thread is the creation thread of textures, binary configs,
+  skeletons and collision (their cooks in the 0.10b sources). It sends many of them to create
+  from its own turn after it has dispatched that list (resources_thread_tick 0xF93E0:
+  dispatch_callbacks at 0xF9708, then the allocation lists 0xF9713 and
+  dispatch_decompressed_resources 0xF9750), or another thread does. Each waited for the
+  thread's next turn, up to 300 ms, before its creation began. A compressed file goes
+  read, decompressed by the cooker (which wakes the resources thread), dispatched, then this
+  wait; a join chains several such files (the kit's configs, the models' textures).
+
+Patch 402 (`cook_wake_026g.asm`, at 0x103125): the push, then that thread woken by the engine's
+own wakeup_thread_by_id_if_needed (the resources thread's event; nothing for the main thread or
+another, which dispatches its lists every frame). The cooker's branch is the game's.
+
+- An idle match sends nothing to create, so nothing more is woken: the resources thread turns
+  every 300 ms as before, its turn doing the same fixed work. While resources are made it turns
+  once more after each send (an event set while it is busy ends its next wait at once; several
+  sets before that wait are one). No retry loop goes through add_resource_to_create: a query is
+  sent to create once (a requery, and the out-of-memory requery, go through push_new_query,
+  unchanged).
+- The cooker needs nothing: what is queued for it wakes it.
+- The main thread: what the resources thread creates now ends as its data comes in instead of
+  together at the next turn, so the queries' callbacks reach the main thread's dispatch (three a
+  frame) spread over frames rather than in one. The model cooks and bakes after them keep their
+  own budgets (patches 121, 277). Not measured.
+- Patch 300's lobby hurry (both threads' waits 2 ms while the lobby's character is cooked) came
+  before this was found, and is kept. The waits it removed match this one; with patch 402 it may
+  no longer be needed: `SKHID_LOBBY_TIMING=on`'s click-to-shown times with and without it would
+  tell (626 and 643 ms with it, 1592 and 1362 ms before).
+
+Check: `tools/check cook-wake` (Unicorn, the original's and the patched add_resource_to_create
+for a cook of the resources thread, of another thread and of the cooker: the same lists, the
+resources thread's event set after the push for its own). The join latency (#3719 asks for the
+time from `Prepare` to the INSTALLED ack in a match with joins) is not measured.
