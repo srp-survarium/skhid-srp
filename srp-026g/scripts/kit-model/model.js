@@ -52,6 +52,8 @@ for (const r of rows('sets.tsv').slice(1)) {
 }
 
 // A kit: pieces by slot, a set bonus if the pieces are one whole set, optional best rolls.
+// Isolation a rank of Resistance adds.
+const RESISTANCE = 0.05;
 const BASE = { pocket_slots: 1, pocket_slot_size: 1, ammo_bags: 3, artefact_slots: 0 };
 function kit(keys, bonus = {}, gold = false) {
   const k = { kg: 0, oxygen: 0, zone: { chest: 0, back: 0, arms: 0, legs: 0, head: 0, hands: 0, feet: 0 }, iso: {}, m: { ...BASE } };
@@ -63,7 +65,7 @@ function kit(keys, bonus = {}, gold = false) {
     if (gold) { // the three strongest rolls of the kinds that change a fight
       const pick = ['armor', 'isolation', 'back_armor', ...p.rolls.filter(x => !['armor', 'isolation', 'back_armor'].includes(x))].filter(x => p.rolls.includes(x)).slice(0, 3);
       for (const kind of pick) { const best = rolls[kind].reduce((x, y) => Math.abs(y) > Math.abs(x) ? y : x);
-        if (kind === 'armor') a += best; else if (kind === 'isolation') iso += best * p.iso; else if (kind === 'back_armor') back += best; else add(kind, best); }
+        if (kind === 'armor') a += best; else if (kind === 'isolation') iso += best; else if (kind === 'back_armor') back += best; else add(kind, best); }
     }
     if (p.slot === 'torso') { k.zone.chest = a; k.zone.back += back + (a - p.armor); k.zone.arms = p.arms + (a - p.armor); k.iso.body = iso; }
     if (p.slot === 'back') k.zone.back += (gold && p.rolls.includes('back_armor')) ? back : 0;
@@ -76,8 +78,8 @@ function kit(keys, bonus = {}, gold = false) {
   for (const [kind, v] of Object.entries(bonus)) add(kind, v);
   const parts = ['body', 'legs', 'head', 'hands', 'feet'].map(x => k.iso[x] || 0);
   k.isoMean = mean(parts); k.isoMin = Math.min(...parts);
-  // Anomaly damage taken, averaged over the five covered parts, with r ranks of Resistance (+0.05 each).
-  k.anomaly = r => mean(parts.map(x => 1 - Math.min(1, x + 0.05 * r)));
+  // Anomaly damage taken, averaged over the five covered parts, with r ranks of Resistance.
+  k.anomaly = r => mean(parts.map(x => 1 - Math.min(1, x + RESISTANCE * r)));
   k.units = k.m.pocket_slots * k.m.pocket_slot_size;
   return k;
 }
@@ -165,6 +167,21 @@ for (const L of [1, 2, 3]) {
     const best = (withBonus) => list.map(({ s }) => ({ s, v: value(kit(s.pieces, withBonus ? s.bonus : {})) })).sort((a, b) => b.v - a.v)[0];
     const a = best(false), b = best(true);
     P(`| ${name} | ${f2(Math.abs(value(kit(mix))))} | ${a ? f2(Math.abs(a.v)) : '-'} | ${b ? f2(Math.abs(b.v)) : '-'} | ${b ? b.s.name : '-'} |`);
+  }
+  // Min-max: all in on one thing. Per slot the piece that gives most of it, built in or as its best roll
+  // (a piece cannot roll a kind it has built in), plus the booster that feeds it.
+  P('\n### All in on one thing\n');
+  P('The most a kit of this level can stack of one bonus: per slot the best piece, built in or rolled, plus a booster. Then what that kit is left with.\n');
+  P('| All in on | From pieces | Of that, rolls | Booster | Total | Chest armour of that kit | Its weight |'); P('|---|---:|---:|---:|---:|---:|---:|');
+  const BOOST = { movement_speed: 0.05, stamina_regeneration_speed: 0.1, health_regeneration_speed: 0.3, max_carried_weight: 5, breath_vibration: -0.2, artefact_search_time: -0.25 };
+  for (const kd of ['movement_speed', 'movement_speed_when_aiming', 'backpedal_speed', 'crouch_speed', 'quiet_steps', 'stamina_spending_speed', 'stamina_regeneration_speed', 'aim_time', 'recoil', 'reload_speed', 'dispersion', 'blast_damage', 'hit_slow', 'health_regeneration_speed', 'max_carried_weight', 'artefact_search_time']) {
+    let total = 0, rolled = 0, chest = 0, kg = 0;
+    for (const sl of SLOTS) {
+      const best = pool.filter(p => p.slot === sl).map(p => { const b = Math.abs(p.built[kd] || 0); const ro = !b && p.rolls.includes(kd) ? Math.max(...rolls[kd].map(Math.abs)) : 0; return { p, v: b || ro, ro }; }).sort((a, b) => b.v - a.v || a.p.kg - b.p.kg)[0];
+      if (!best || !best.v) continue; total += best.v; rolled += best.ro; kg += best.p.kg; if (sl === 'torso') chest = best.p.armor;
+    }
+    if (!total) continue; const bo = Math.abs(BOOST[kd] || 0);
+    P(`| ${kd} | ${f2(total)} | ${f2(rolled)} | ${bo ? f2(bo) : '-'} | ${f2(total + bo)} | ${chest ? f2(chest) : 'any vest'} | ${f2(kg)} kg of those pieces |`);
   }
   // Rolls by slot
   P('\n### What each slot can roll\n');

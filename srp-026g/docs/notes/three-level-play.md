@@ -29,7 +29,9 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 17 | **Every weapon is playable by the end**, whatever it is: good at its own style of play, not good everywhere. Buckshot is not strong at every range, and all weapons stay different. | owner |
 | 18 | **Bullet speed decides medium range a lot** (the VSS is very hard to use there). A slow bullet can be paid for with a falloff of only 10%, or made faster. | owner |
 | 19 | **Every number is a lever**: falloff, bullet speed, damage, pierce, fire rate, magazine, reload, aim time, spread, weight. None is fixed. | owner |
-| 20 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 20 | **Min-maxing is possible**: a player can go all in on speed, on artefacts, on sound or on armour, and it shows. | owner |
+| 21 | **It is a shooter first.** Bonuses that win fights come first; isolation is chosen by almost no one and only matters when it reaches 100%. | owner |
+| 22 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -65,14 +67,15 @@ replace them. A sniper rifle's real measure, one hit to the head, is not in the 
 
 | Mechanic | Level 1: hardcore | Level 2: normal | Level 3: limits |
 |---|---|---|---|
-| **Chest armour** | 0.20–0.50, median 0.30 (0.21's range) | 0.50–0.75, median 0.63 | 0.70–0.92, median 0.80 |
+| **Chest armour** | 0.20–0.50, median 0.30 (0.21's range) | 0.45–0.75, median 0.56 | 0.62–0.92, median 0.80 |
 | **Hits to kill, same level, 20 m** | 2–3 | 3–4 | 4–5 |
 | **Median kill, perfect aim, 20 m** | 171 ms | 215 ms | 250 ms |
 | **Rounds to kill at 25%** | 8–12 | 12–16 | 16–20 |
-| **Isolation per piece, ordinary set** | up to 0.10 | up to 0.25 | up to 0.35 |
-| **Isolation per piece, isolation set** | 0.25 | 0.55 | 0.90 |
-| **Anomaly damage taken, isolation set with full Resistance** | 50% | 20% | none |
-| **Artefact containers from gear** | 0; artefact set 2 | 0–1; artefact set 3 | 0–1; artefact set 4 |
+| **Isolation per piece, ordinary set** | up to 0.05 | up to 0.20 | up to 0.30 |
+| **Isolation per piece, isolation set** | 0.15 | 0.50 | 0.75 |
+| **The same, all in: the best roll on every piece (+0.25) and full Resistance (+0.25)** | 0.65 | 1.0 | 1.0 with either one |
+| **Can a kit be immune to anomalies** (rule 21) | No, whatever it does | Only the isolation set, all in: every roll and the full skill | The isolation set with the skill or its rolls; mixes with both |
+| **Artefact containers from gear** | 0–1; artefact set 2 | 0–1; artefact set 3 | 0–1; artefact set 4 |
 | **Pockets x depth, ordinary set** | 1 x 1 to 2 x 2 | 2 x 1 to 2 x 2 | 2 x 1 to 3 x 2 |
 | **Pockets x depth, pockets set** | 3 x 2 | 3 x 3 | 4 x 4 |
 | **Ammo bags** (rule 13: never scarce) | 3–5; a vest and a backpack can each roll +1 | 3–6; same rolls | 4–8; same rolls |
@@ -80,6 +83,10 @@ replace them. A sniper rifle's real measure, one hit to the head, is not in the 
 | **Weapon classes** | no machine gun; the PPSh is the volume gun | one machine gun | four machine guns |
 | **Recoil characters per class** | two | two or three | all seven |
 | **Set bonus** | one, smallest roll | one, smallest roll | one or two |
+
+The bands overlap on purpose: the spread between playstyles inside a level is wider than the step
+between levels, so a light level 2 kit has less armour than a heavy level 1 kit and pays for
+what it has instead. That is also what keeps adjacent levels able to fight (rule 10).
 
 Why these: at level 1 a rifle kills in three hits whatever you wear, so armour buys one extra hit at
 most and positioning decides. At level 3 the gap between the lightest and heaviest chest is two hits
@@ -123,13 +130,13 @@ The first seven are the owner's. Mobile and Gunfighter name what many sets alrea
 
 | Playstyle | What it buys | What it pays | Beats | Loses to |
 |---|---|---|---|---|
-| **Heavy** | Top armour on every zone | Weight, sprint, noise | SMGs, buckshot, flankers | Sniper rifles, high-pierce ammo, anomaly fights |
+| **Heavy** | Top armour on every zone, less slowing and stamina loss when hit | Weight, sprint, noise | SMGs, buckshot, flankers | Sniper rifles, high-pierce ammo, anomaly fights |
 | **Chest** | Top chest, light sleeves and back | Back and arms | Rifles head on | Silent and Mobile from behind |
 | **Back** | Top back | Chest | Flankers, retreats under fire | Anything head on |
 | **Pockets** | Pockets, depth, ammo bags | Armour for its weight | Long fights, sieges, grenades | Fast kills: SMGs, buckshot |
 | **Silent** | Quiet steps, crouch speed | Armour | Chest, Pockets, sniper rifles | Heavy, Back |
 | **Artefact** | Containers, search, power | Weight, armour | Equal fights, with a charged artefact | Being rushed before it charges; Coil |
-| **Isolation** | Standing in anomalies | Armour for its weight outside them | Anyone who follows it into an anomaly | Fights in the open |
+| **Isolation** | Standing in anomalies (fully only at level 3) | Armour for its weight outside them | Anyone who follows it into an anomaly | Fights in the open |
 | **Mobile** | Speed, sprint cost, backpedal | Armour, pockets | Heavy in the open, sniper rifles | Chest in a corridor |
 | **Gunfighter** | Aim time, recoil, reload, spread | Pockets, isolation | Equal armour in a duel | Heavy, numbers |
 
@@ -142,76 +149,81 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 | Set | Gr. | Playstyle | Armour now | Armour new | Iso now | Iso new | Pockets | Bags | Art. | Signature |
 |---|---:|---|---|---|---:|---:|---|---:|---:|---|
-| Animal skin | 1 | Silent | 40/40/40 | 20/20/20 | 0.15 | 0.10 | 2 x 1 | 3 | 0 | Quiet steps, crouch speed |
+| Animal skin | 1 | Silent | 40/40/40 | 20/20/20 | 0.15 | 0.05 | 2 x 1 | 3 | 0 | Quiet steps, crouch speed |
 | Biker | 1 | Mobile | 43/43/43 | 20/20/20 | 0.05 | 0.05 | 1 x 1 | 4 | 0 | Backpedal, speed while aiming, reload |
 | Private | 1 | Pockets (ammo) | 45/45/45 | 25/25/25 | 0.05 | 0.05 | 2 x 1 | 5 | 0 | Two ammo bags, blast |
-| Quilted jacket | 1 | Pockets + Artefact | 41/41/41 | 20/20/20 | 0.10 | 0.10 | 2 x 2 | 4 | 1 | Pack with a container |
+| Quilted jacket | 1 | Pockets + Artefact | 41/41/41 | 20/20/20 | 0.10 | 0.05 | 2 x 2 | 4 | 1 | Pack with a container |
 | Bandit | 3 | Pockets + Mobile | 48/48/48 | 28/28/28 | 0.05 | 0.05 | 2 x 2 | 4 | 0 | Backpedal, crouch |
-| Chemical protection | 3 | **Isolation** | 40/40/40 | 20/20/20 | 0.50 | 0.25 | 2 x 1 | 3 | 0 | The level's most isolation |
-| Hunter (jacket) | 3 | Back + Artefact | 40/66/46 | 25/50/30 | 0.20 | 0.10 | 1 x 1 | 4 | 1 | Shell on the back, search time |
-| OZK-UV | 3 | Isolation + Silent | 44/44/44 | 28/28/28 | 0.40 | 0.15 | 2 x 1 | 3 | 0 | Quiet boots |
-| Survivor | 3 | Mobile (recovery) | 46/46/46 | 28/28/28 | 0.10 | 0.10 | 2 x 1 | 3 | 0 | Health recovery starts sooner |
+| Chemical protection | 3 | **Isolation** | 40/40/40 | 20/20/20 | 0.50 | 0.15 | 2 x 1 | 3 | 0 | The level's most isolation |
+| Hunter (jacket) | 3 | Back + Artefact | 40/66/46 | 25/50/30 | 0.20 | 0.05 | 1 x 1 | 4 | 1 | Shell on the back, search time |
+| OZK-UV | 3 | Isolation + Pockets | 44/44/44 | 28/28/28 | 0.40 | 0.10 | 2 x 2 | 3 | 0 | Even armour and isolation, good pockets, quiet boots |
+| Survivor | 3 | Mobile (recovery) | 46/46/46 | 28/28/28 | 0.10 | 0.05 | 2 x 1 | 3 | 0 | Health recovery starts sooner |
 | Thug | 3 | Mobile | 50/50/50 | 30/30/30 | 0.05 | 0.05 | 1 x 1 | 4 | 0 | Speed, crate refill |
-| Light armored vest | 4 | Mobile | 52/52/52 | 30/30/30 | 0.10 | 0.10 | 2 x 1 | 4 | 0 | Sprint cost |
-| Marodeur | 4 | Heavy (recovery) | 50/50/50 | 38/38/38 | 0.30 | 0.10 | 2 x 2 | 3 | 0 | Health regeneration |
-| Novice | 4 | **Pockets** | 49/49/49 | 34/34/34 | 0.25 | 0.10 | 3 x 2 | 4 | 0 | The level's most pockets |
+| Light armored vest | 4 | Mobile | 52/52/52 | 30/30/30 | 0.10 | 0.05 | 2 x 1 | 4 | 0 | Sprint cost |
+| Marodeur | 4 | Heavy (recovery) | 50/50/50 | 38/38/38 | 0.30 | 0.05 | 2 x 2 | 3 | 0 | Health regeneration |
+| Novice | 4 | **Pockets** | 49/49/49 | 34/34/34 | 0.25 | 0.05 | 3 x 2 | 4 | 0 | The level's most pockets |
 | Corsair | 5 | **Chest** | 63/55/30 | 50/30/15 | 0.05 | 0.05 | 2 x 1 | 3 | 0 | Metal front, leather sleeves |
-| Reinforced | 5 | **Heavy** | 54/54/54 | 45/45/45 | 0.10 | 0.10 | 2 x 2 | 4 | 0 | Every zone, blast |
-| Saboteur | 5 | **Silent** | 51/51/51 | 30/30/30 | 0.20 | 0.10 | 2 x 2 | 3 | 0 | Quiet steps, crouch speed, reload |
+| Reinforced | 5 | **Heavy** | 54/54/54 | 45/45/45 | 0.10 | 0.05 | 2 x 2 | 4 | 0 | Every zone, blast |
+| Saboteur | 5 | **Silent** | 51/51/51 | 30/30/30 | 0.20 | 0.05 | 2 x 2 | 3 | 0 | Quiet steps, crouch speed, reload |
 | Army | 6 | Heavy (bare arms) | 70/70/1 | 50/50/1 | 0.05 | 0.05 | 2 x 1 | 5 | 0 | Strongest chest and back |
 | Bomber | 6 | **Mobile** | 55/55/55 | 33/33/33 | 0.05 | 0.05 | 2 x 1 | 3 | 0 | Speed twice, backpedal |
-| Hunter | 6 | **Artefact** | 53/53/53 | 40/40/40 | 0.20 | 0.10 | 2 x 2 | 3 | 2 | Dar 2M, two containers |
-| Loner | 6 | Balanced | 60/60/60 | 42/42/42 | 0.15 | 0.10 | 2 x 2 | 4 | 0 | A little of everything |
-| Paratrooper | 6 | Pockets + Mobile | 55/55/55 | 38/38/38 | 0.10 | 0.10 | 3 x 1 | 5 | 0 | Three pockets, sprint cost |
+| Hunter | 6 | **Artefact** | 53/53/53 | 40/40/40 | 0.20 | 0.05 | 2 x 2 | 3 | 2 | Dar 2M, two containers |
+| Loner | 6 | Balanced | 60/60/60 | 42/42/42 | 0.15 | 0.05 | 2 x 2 | 4 | 0 | A little of everything |
+| Paratrooper | 6 | Pockets + Mobile | 55/55/55 | 38/38/38 | 0.10 | 0.05 | 3 x 1 | 5 | 0 | Three pockets, sprint cost |
 
 - No Gunfighter set at level 1: handling comes from single pieces (gloves, boots).
 - Containers leave Animal skin, Chemical protection and OZK-UV. The two set bonuses that were a
-  container become crouch speed +8% (Animal skin) and artefact search time -15% (OZK-UV).
-- Pockets fall on three sets only, by one unit of depth each: Novice (3 x 3 to 3 x 2), Chemical
-  protection and OZK-UV (2 x 2 to 2 x 1). Every other set keeps what it has.
+  container become crouch speed +8% (Animal skin) and sprint cost -6% (OZK-UV).
+- The protective suits (Chemical protection, OZK-UV, and OZK-18KB at level 3) are one line: even
+  armour and isolation, nothing outstanding, good pockets, and nothing to do with artefacts.
+- The Fringe is the faction most on artefacts: each level's pure artefact set is theirs (Hunter,
+  Explorer, Pilgrim). The others have a bit of it without being built around it: the Scavengers' Quilted jacket at level 1, the Black
+  Market's Watchman at level 2, the Black Market's Omicron, Keeper and both exoskeletons at level 3.
+- Pockets fall on two sets only, by one unit of depth each: Novice (3 x 3 to 3 x 2) and Chemical
+  protection (2 x 2 to 2 x 1). Every other set keeps what it has.
 
 ### Level 2 (grades 7–10)
 
 | Set | Gr. | Playstyle | Armour now | Armour new | Iso now | Iso new | Pockets | Art. | Signature |
 |---|---:|---|---|---|---:|---:|---|---:|---|
-| Explorer | 8 | **Isolation** + Artefact | 60/60/60 | 55/55/55 | 0.60–0.65 | 0.55 | 2 x 2 | 1 | Breeze, 100 s of oxygen |
+| Explorer | 8 | **Artefact** + **Isolation** | 60/60/60 | 45/45/45 | 0.60–0.65 | 0.50 | 2 x 2 | 3 | The anomaly suit: two containers and one from the set, Breeze's 100 s of oxygen |
 | Scout | 8 | **Chest** + Mobile | 73/64/39 | 75/55/35 | 0.40–0.50 | 0.20 | 2 x 1 | 0 | Sokol's front plate, speed |
-| Viper | 8 | **Mobile** | 65/65/65 | 58/58/58 | 0.10 | 0.10 | 2 x 1 | 0 | Backpedal, speed, speed while aiming |
+| Viper | 8 | **Mobile** | 65/65/65 | 55/55/55 | 0.10 | 0.10 | 2 x 1 | 0 | Backpedal, speed, speed while aiming |
 | Pathfinder | 9 | **Back** + Silent | 60/82/65 | 55/80/60 | 0.20 | 0.20 | 2 x 2 | 0 | Rear panel, quiet steps |
 | Shturm | 9 | **Heavy** | 70/70/70 | 72/72/72 | 0.10 | 0.10 | 2 x 2 | 0 | Carry limit, recoil gloves |
-| Stalker | 9 | **Artefact** + Silent | 63/63/63 | 60/60/60 | 0.20–0.25 | 0.25 | 2 x 2 | 3 | Two containers on the pack, one on the set |
+| Stalker | 9 | **Silent** + Gunfighter | 63/63/63 | 50/50/50 | 0.20–0.25 | 0.20 | 2 x 2 | 0 | Quiet boots, sway, reload: the marksman's skin |
 | Warrior | 9 | **Gunfighter** | 66/66/66 | 65/65/65 | 0.20 | 0.20 | 2 x 1 | 0 | Recoil, blast |
-| Watchman | 9 | **Pockets** | 64/64/64 | 62/62/62 | 0.30–0.35 | 0.20 | 3 x 3 | 0 | The level's most pockets |
+| Watchman | 9 | **Pockets** + Artefact | 64/64/64 | 58/58/58 | 0.30–0.35 | 0.20 | 3 x 3 | 1 | The level's most pockets, one container on the pack |
 
-- A pure Silent set is missing at level 2; Pathfinder and Stalker carry it as a mix. If a pure one is
-  wanted, Viper's boots take quiet steps and Viper becomes Mobile + Silent.
+- The light kits get lighter: Explorer and Stalker now have less armour than level 1's heaviest,
+  and pay it for containers, isolation and quiet.
+- Explorer's set bonus becomes one artefact container (it was pocket depth); its pack keeps none.
 - The largest change is isolation: Scout and Watchman lose theirs, Explorer keeps the top.
 
 ### Level 3 (grades 11–15)
 
 | Set | Gr. | Playstyle | Armour now | Armour new | Iso now | Iso new | Pockets | Art. | Kg | Signature |
 |---|---:|---|---|---|---:|---:|---|---:|---:|---|
-| Sniper | 11 | **Silent** + Gunfighter | 76/76/76 | 70/70/70 | 0.20 | 0.20 | 2 x 2 | 0 | 10 | Sway, aim time, quiet steps |
+| Sniper | 11 | **Silent** + Gunfighter | 76/76/76 | 62/62/62 | 0.20 | 0.20 | 2 x 2 | 0 | 10 | Sway, aim time, quiet steps |
 | Combat | 12 | **Pockets** | 78/78/78 | 78/78/78 | 0.20 | 0.20 | 4 x 4 | 0 | 25 | Carry limit +5 kg |
-| Leshy | 12 | **Back** + Mobile | 73/91/77 | 70/92/75 | 0.25 | 0.25 | 2 x 1 | 0 | 10 | Rear grid, backpedal |
+| Leshy | 12 | **Back** + Mobile | 73/91/77 | 65/92/70 | 0.25 | 0.25 | 2 x 1 | 0 | 10 | Rear grid, backpedal |
 | Molot UM-2 | 12 | Heavy + Pockets (ammo) | 79/79/79 | 82/82/82 | 0.20 | 0.20 | 1 x 1 | 0 | 25 | Two ammo bags, blast, recoil |
-| Omicron | 12 | Isolation + Silent | 78/78/78 | 76/76/76 | 0.60 | 0.65 | 3 x 2 | 1 | 24 | Regeneration, quiet steps |
+| Omicron | 12 | Isolation + Silent | 78/78/78 | 72/72/72 | 0.60 | 0.55 | 3 x 2 | 1 | 24 | Regeneration, quiet steps |
 | Veles | 13 | **Gunfighter** | 80/80/80 | 78/78/78 | 0.20–0.25 | 0.25 | 1 x 1 | 0 | 17 | Aim time three times |
-| Firefighter | 14 | Isolation + Pockets | 82/82/82 | 80/80/80 | 0.70 | 0.75 | 2 x 3 | 0 | 22 | No pack needed |
+| Firefighter | 14 | Isolation + Pockets | 82/82/82 | 80/80/80 | 0.70 | 0.60 | 2 x 3 | 0 | 22 | No pack needed |
 | Keeper | 14 | Heavy + Artefact | 81/81/81 | 81/81/81 | 0.25–0.30 | 0.30 | 3 x 2 | 1 | 23 | Blast, closed helmet |
-| Mercenary | 14 | **Mobile** | 80/80/80 | 76/76/76 | 0.20 | 0.20 | 4 x 1 | 0 | 18 | Speed on four pieces |
-| OZK-18KB | 14 | **Isolation** | 83/83/83 | 74/74/74 | 0.70–0.75 | 0.90 | 3 x 2 | 0 | 28 | Immune without the skill, 120 s of oxygen |
-| Duty exoskeleton | 15 | Heavy + Gunfighter | 89/89/89 | 89/89/89 | 0.70 | 0.35 | 3 x 2 | 1 | 31 | Recoil, reload |
-| Freedom exoskeleton | 15 | Heavy + Mobile | 88/88/88 | 86/86/86 | 0.80 | 0.35 | 3 x 2 | 1 | 23 | Speed, spread |
+| Mercenary | 14 | **Mobile** | 80/80/80 | 70/70/70 | 0.20 | 0.20 | 4 x 1 | 0 | 18 | Speed on four pieces |
+| OZK-18KB | 14 | **Isolation** + Pockets | 83/83/83 | 70/70/70 | 0.70–0.75 | 0.75 | 3 x 2 | 0 | 28 | Immune without the skill, 120 s of oxygen |
+| Duty exoskeleton | 15 | Heavy + **Gunfighter** | 89/89/89 | 89/89/89 | 0.70 | 0.30 | 3 x 2 | 1 | 31 | All on weapon handling: recoil, reload, aim time |
+| Freedom exoskeleton | 15 | Heavy + **Mobile** | 88/88/88 | 86/86/86 | 0.80 | 0.30 | 3 x 2 | 1 | 23 | Always running: speed, sprint, hip-fire spread; the M4A1's kit |
 | Heavy armour | 15 | Heavy + Pockets | 88/88/88 | 88/88/88 | 0.20 | 0.20 | 4 x 3 | 0 | 28 | Four ammo bags |
 | Nomad | 15 | **Chest** + Mobile | 89/76/55 | 90/72/50 | 0.30 | 0.30 | 2 x 1 | 0 | 17 | Rigid chest plate, regeneration |
-| Pilgrim | 15 | **Artefact** + Isolation | 85/85/85 | 82/82/82 | 0.90 | 0.75 | 3 x 4 | 4 | 32 | Artefact power, immune with full Resistance |
+| Pilgrim | 15 | **Artefact** + Isolation | 85/85/85 | 82/82/82 | 0.90 | 0.65 | 3 x 4 | 4 | 32 | Artefact power, immune with full Resistance |
 | Zubr UM-4 | 15 | **Heavy** | 92/92/92 | 92/92/92 | 0.50 | 0.30 | 2 x 2 | 0 | 35 | The most armour in the game |
 
-- Pilgrim gains a fourth container (three now) and Stalker's pack two (none now); Explorer keeps one
-  of its two.
-- Isolation becomes a choice at level 3: both exoskeletons and Zubr give theirs up, OZK-18KB becomes
-  the only kit immune without skill points, Pilgrim needs full Resistance.
+- Pilgrim gains a fourth container (three now).
+- Isolation becomes a choice at level 3: both exoskeletons and Zubr give theirs up. OZK-18KB is
+  immune with full Resistance or with its rolls; Pilgrim, Firefighter and Omicron need both.
 - Forest Protection (bullets -20% inside an anomaly) is then worth its four points for OZK-18KB,
   Pilgrim, Firefighter and Omicron, and for nobody else.
 
@@ -249,9 +261,9 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 | Omicron | Health recovery starts 0.5 s sooner |
 | Veles | Speed while aiming +4% |
 | Firefighter | Blast damage -10% |
-| Keeper | Artefact cooldown -20% |
+| Keeper | Slowing when hit -10% |
 | Mercenary | Sprint cost -6% |
-| OZK-18KB | Artefact search time -15% |
+| OZK-18KB | Pocket depth +1 |
 
 ## 7. Weapon classes
 
@@ -504,7 +516,7 @@ two against Reinforced, Corsair's front and Army, which is what Heavy and Chest 
 | SR-3M Vikhr | Rifle, close | Moves like an SMG | Wild | None |
 | Groza | Rifle, close | Three ammo types, three roles | Normal | None |
 | AS Val | Rifle | Silent, 20 rounds | S curve | New curve; slow bullet as the VSS |
-| M4A1 | Rifle | Tap rifle | Tapper | None |
+| M4A1 | Rifle | The hip-fire rifle: the one weapon comfortable from the hip, made for the Freedom exoskeleton's running game | Tapper | None |
 | AK-12 | Rifle | Pierce 0.45: against Heavy | Tapper | New recoil |
 | A-545 | Rifle | 900 rounds a minute, low pierce: against light kits | Laser | None |
 | VHS-2 | Rifle | Tightest spread | Laser | None |
@@ -545,15 +557,55 @@ Level 3 needs the fewest weapon changes: its roles were built one by one already
    distance, pierce.
 5. Shotguns carry buckshot and slugs and swap in a match; no other class is designed around a swap.
 
-## 11. Rolls and boosters
+## 11. All in on one thing
+
+A set is a rounded kit (rule 5). A min-max kit is the opposite, and usually a mix of pieces from
+several sets (armour is the exception: that is mostly Zubr): every slot picked and rolled for one
+bonus, with the booster and the artefact that feed it, and whatever armour and pockets that leaves.
+The model's table "All in on one thing" gives each level's ceiling from pieces, rolls and booster:
+
+| All in on | Ceiling today | Where it comes from | What it costs | Change |
+|---|---|---|---|---|
+| **Speed** | +14% at every level, +19% with a Spring carried, +24% while it is active | A speed roll on vest, trousers and boots (3% each), the speed booster (5%) | The lightest vest of the level (0.20, 0.45, 0.62 chest) | None: it exists and it shows |
+| **Sound** | Steps 15% quieter | One roll, on the boots only | Nothing | Trousers can roll quiet steps too, and a quiet set's bonus adds to it: 15% + 15% + 10% |
+| **Armour** | The level's heaviest set with an armour roll on every piece (+0.03) and a back armour roll (+0.06) | Zubr at level 3: 0.95 chest, 0.98 back | 35 kg, no sprint to speak of | None |
+| **Artefacts** | Level 1: 2 containers; level 2: 3; level 3: 4, with search time -50%, Pilgrim's power +15% and the Artifact Container skill's extra one | The pure artefact set, gloves' search roll, the artefact booster | Pilgrim's 32 kg; at level 1 Hunter's 6 kg Dar 2M | None beyond section 5 |
+| **Isolation** | Level 1: 0.65 a piece at most, never immune; level 2: 1.0 with every roll and the full skill; level 3: 1.0 with either | The isolation set with an isolation roll on every piece | Armour for its weight | None beyond section 5 |
+| **Handling** | Levels 1 and 2: one roll of each kind, on the gloves (aim time 8%, recoil 10%, reload 15%); level 3: aim time 31%, recoil 20%, reload 42% from built-ins across the kit | Gloves at levels 1 and 2; Veles, Duty and Combat pieces at level 3 | At level 3 the heavy vests those pieces belong to | None: level 3 is where it stretches |
+| **Stamina** | Sprint cost -40%, recovery +38% to +54% | Rolls on vest, trousers, boots and pack | Nothing | None |
+| **Carrying** | +14 kg at levels 1 and 2, +16 kg at level 3 | Rolls and the weight booster | Nothing | None |
+
+Two rules follow. Nothing in this design may cap stacking: a mixed kit that goes all in on one
+bonus is meant to pass every set on that bonus and lose on the rest. And a bonus that only one slot
+can carry cannot be min-maxed, which is why sound gets a second slot.
+
+## 12. Rolls and boosters
 
 Every slot's rollable kinds and strengths are in the model's report ("What each slot can roll"),
 read from each item's mask. Two changes:
 
 - **Backpacks roll +1 ammo bag** (rule 13): character 16 of every backpack's mask, as body armour
   has it. Oxygen tanks too.
-- **Isolation rolls are a share of the piece's own isolation** (+15/20/25%), so the level caps hold:
-  a level 1 piece at 0.25 rolls to 0.31 at best.
+- **Trousers roll quiet steps** (rule 20), as boots do: 10/12/15%.
+- **Respawn backpacks are the exception.** A pack that shortens the respawn time (the field radio,
+  the anti-radar) is a normal backpack of its level for pockets, with no ammo bag built in and no
+  ammo bag roll: it is for dying more often, not for shooting more (the owner, 2026-12-17).
+- **Isolation is a threshold, not a scale** (rule 21). Partial isolation wins no fight, so almost
+  nobody takes an isolation roll over a combat one; it matters at 100%, where a player can stand in
+  an anomaly and shoot out of it. A roll adds 0.15 to 0.25 to a piece and Resistance up to 0.25 more,
+  and both stay as they are. What was broken is who could reach 100%: level 1's Chemical protection
+  at 0.50 a piece got there. Section 5's base values set the threshold by level instead: never at
+  level 1, only all in at level 2, with the skill or the rolls at level 3.
+- **Trousers roll quiet steps** (rule 20), as boots do: 10/12/15%.
+- **Respawn backpacks are the exception.** A pack that shortens the respawn time (the field radio,
+  the anti-radar) is a normal backpack of its level for pockets, with no ammo bag built in and no
+  ammo bag roll: it is for dying more often, not for shooting more (the owner, 2026-12-17).
+- **Isolation rolls and the Resistance skill are both too strong today** (the owner, 2026-12-17): a
+  roll adds 0.15, 0.20 or 0.25 to a piece and the skill 0.25 more, half the scale between them. The
+  rolls become 0.05, 0.08 and 0.10 (the mask's too) and Resistance 0.03 a rank, 0.15 at five ranks.
+  With section 5's values immunity then exists only at level 3, for an isolation set with both; a
+  level 1 kit that goes all in still takes 60% of an anomaly's damage. The rolls are table values;
+  the skill's step is in the exe and the server and is a change of its own.
 
 | Booster | Effect | Playstyle it feeds |
 |---|---|---|
@@ -567,23 +619,24 @@ read from each item's mask. Two changes:
 No booster feeds Isolation, Chest, Back or Pockets directly. Boosters stay level-free: the same six
 at every level, each worth more to the playstyle it feeds.
 
-## 12. The model
+## 13. The model
 
 `node scripts/kit-model/model.js [tables folder]` prints, for each level: every set (weight, armour by
 zone, isolation and anomaly damage, pockets, bags, containers, hits to kill by class, the gold kit,
-built-ins and set bonus), each set against the best mixed kit, what each slot rolls, every weapon
+built-ins and set bonus), each set against the best mixed kit, the most a kit can stack of one
+bonus, what each slot rolls, every weapon
 (hits against the lightest, median and heaviest vest and the next level's, rounds, kills a
 magazine, kill time at four ranges) and the pieces outside sets; then the boosters.
 `node scripts/kit-model/design.js <srp-026g> <folder>` writes this note's armour, isolation and
 falloff numbers into a copy of the tables, to run the model on. Neither changes the game.
 
-## 13. Not designed yet
+## 14. Not designed yet
 
 Grenades and traps, medicine, melee, helmets and masks by level, stamina and the carry limit, the
 Zubr and exoskeleton weights, oxygen tanks, pistols by level, and whatever mechanic comes next.
 Each gets a row in section 3 before any of its numbers move.
 
-## 14. Order of work
+## 15. Order of work
 
 1. Level 1 armour, isolation and pockets (section 5), with the SMG pierce and sniper damage of
    section 9: the furthest from the rules.
