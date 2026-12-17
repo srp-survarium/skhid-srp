@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """make_pack.py: the content pack of 0.20e's four long thunder lines in the rain's thunder.
 
-usage: python3 -I make_pack.py --donor <folder> --out <packs folder>/thunder-lines-020e-<version>
+usage: python3 -I make_pack.py --donor <folder> --stock <folder> --out <packs folder>/thunder-lines-020e-<version>
 
 --donor  0.20e's files at their game paths (its resources.db, 3208350501 bytes:
          `srp-game-data get --db <0.20e resources.db> --out <folder> <path>...`), every path of
          DONOR below
+--stock  the stock 0.26g collection extracted at COLLECTION below, with the same get command
 --out    the pack's folder (a new one): pack.json and files/, for `vostok-port pack` and the
          manifest's `pack` row (release/content.tsv)
 
@@ -23,7 +24,13 @@ four lines join live's 18 in that collection, 0.20e's own:
 - each line's item as 0.20e's collection has it (enabled, start_offset 0 and start_offset_max 0, no
   end delay), appended to live's collection in 0.20e's order. The game reads an absent end_delay as
   0 and an absent end_delay_max as end_delay (tools/re-kit/v026g/inferred.tsv, 0x5FA10): a line is
-  followed at once by the next draw, as in 0.20e. The collection draws each of its 22 items alike.
+  followed at once by the next draw, as in 0.20e.
+
+The random collection draws entries uniformly, with replacement. Version 2 gives each short
+clap five entries including its stock entry, each long line one (#4206). The 18 short clips
+total 493.3 s plus 461.6 s of mean offsets and delays. The four lines total 567.5 s. The mean
+time per long line therefore rises from (955 + 567) / 4 to (5 * 955 + 567) / 4 s, about 3.5x.
+Only the collection changes. The extra entries refer to the same short sounds and timings.
 """
 import argparse
 import hashlib
@@ -35,7 +42,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lobby-bulb"))
 from make_pack import parse, get, T_BOOL, T_INT, T_NAMED, T_STR  # noqa: E402  (the binary config codec)
 
 PACK_ID = "thunder-lines-020e"
-VERSION = "1"
+VERSION = "2"
+CLAP_WEIGHT = 5
+STOCK_SHA256 = "5fefe8df5cd5011939bdc4140ca67cd584c4e5efb647e0437f6d2a183062b52e"
 COLLECTION = "sounds/collections/scapes/weather/thunder_line.sound_collection"
 LINE = "weather/thunder/thunder_big_line_"
 # 0.20e's files: their sha256
@@ -87,6 +96,7 @@ def item(node):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--donor", required=True, type=Path)
+    ap.add_argument("--stock", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args()
     if a.out.exists():
@@ -95,6 +105,12 @@ def main():
     lines = [i["table"]["filename"] for i in items]
     if sorted(lines) != [f"{LINE}{k:02d}" for k in range(1, 5)]:
         sys.exit(f"{COLLECTION}: items {lines}")
+    stock = (a.stock / COLLECTION).read_bytes()
+    if sha256(stock) != STOCK_SHA256:
+        sys.exit(f"{a.stock / COLLECTION}: expected the stock 0.26g collection ({STOCK_SHA256})")
+    claps = [item(node) for node in get(parse(bytearray(stock)), "collection/sound_items")[1]]
+    # config_append leaves the first copy of each clap in place.
+    items.extend(claps * (CLAP_WEIGHT - 1))
     files = {path: read(a.donor, path) for path in DONOR if path != COLLECTION}
     for path, data in files.items():
         (a.out / "files" / path).parent.mkdir(parents=True, exist_ok=True)
@@ -102,8 +118,8 @@ def main():
     pack = {
         "format_version": 1, "id": PACK_ID, "version": VERSION, "target_build": "0.26g",
         "description": "0.20e's four long thunder lines (weather/thunder/thunder_big_line_01..04, its files "
-                       "byte for byte) in the rain's thunder, scapes/weather/thunder_line, beside live's 18 "
-                       "claps: 0.20e's items, without end delay",
+                       "byte for byte) in the rain's thunder, scapes/weather/thunder_line, "
+                       f"with each stock clap weighted {CLAP_WEIGHT} times and each long line once",
         "operations": [{"op": "add_file", "path": path} for path in sorted(files)] + [
             {"op": "config_append", "path": COLLECTION, "array_path": "collection.sound_items", "values": items}],
         "notes": ["made by srp-026g/scripts/thunder-lines-020e/make_pack.py from 0.20e's resources.db"],
