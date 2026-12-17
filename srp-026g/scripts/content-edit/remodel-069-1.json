@@ -338,12 +338,6 @@
    "to": "weapons/remodel_069/ppsh/ppsh"
   },
   {
-   "file": "gameplay/items/weapons/wpn_ppsh_drum.options",
-   "path": "object/model",
-   "from": "weapons/smg/ppsh/ppsh",
-   "to": "weapons/remodel_069/ppsh_drum/ppsh_drum"
-  },
-  {
    "file": "gameplay/items/weapons/wpn_rem_700.options",
    "path": "object/model",
    "from": "weapons/rem_700",

@@ -93,6 +93,18 @@ python3 -I "$script" --base "$work/base" --donor "$work/donor069/overlay" \
 tools/check lobby-idles
 ```
 
+A weapon-modules version whose bodies change is met by a version over the last
+(`OVER` in make_pack.py): each body replacement whose input changed is made again
+from the new input, each body OVER names is made as every body is, every other
+replacement is the earlier version's. Version 6, for weapon-modules@82 (the PPSh on
+0.69d0's rig and its event paint's new bodies):
+
+```bash
+python3 -I "$script" --over "$private/content-packs/lobby-idles-069-5" --base "$work/base" \
+    --modules "$private/content-packs/weapon-modules-82" --version 6 \
+    --out "$private/content-packs/lobby-idles-069-6"
+```
+
 The check rebuilds the pack, checks its manifest hash and evaluates the
 transitions on the scavenger rig. It also checks the event values, shared
 motions, extension of the finger and preservation of the original model

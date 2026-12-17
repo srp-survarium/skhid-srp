@@ -18,9 +18,9 @@ grip, charging handle, magazine, stock (the Attachments window's 11, 12, 13, 7, 
 parts of that kind in dict id order, and a form for every choice of a part a slot (dictionary.rs
 PartSet). A gun of more than MAX_FORMS forms gets none, and is said. A form's dict id is forms.tsv's
 (append-only: a set's base and the parts a form wears, sorted, keep their id for ever; new ones take
-the next free number from FORM_FIRST). A row of forms.tsv marked `own` is an item of its own, written
-there by hand (the PPSh's Drum, 2295, the PPSh with the drum: the owner, 2026-12-17): its config, rig
-and clips are its own (no part_forms row; part_sets' `own`), its items.tsv row keeps its name.
+the next free number from FORM_FIRST); one written there by hand is an item from before its part was
+one (the PPSh-41 "Drum", 2295, the PPSh with the drum: the owner, 2026-12-17), made a form like the
+others in its place (part_forms).
 
 Writes, with --write (else says what would change):
 - forms.tsv;
@@ -28,8 +28,8 @@ Writes, with --write (else says what would change):
   2682, its config a copy of that one's naming the part's model, texts and icon cell) and each set's
   forms' rows (part_forms); before items.tsv in release/content.tsv;
 - ../content-edit/weapon-parts-config-1.json: each set (part_sets: the forms' configs, pairs, the
-  set), a magazine's size by its 0.69d0 module id, the reload rule RELOAD_BY_SIZE; at the manifest's
-  end, after every edit of a gun's config;
+  set), a magazine's size by its 0.69d0 module id, the reload rule RELOAD_BY_SIZE or a magazine's own
+  reload (OWN_RELOADS); at the manifest's end, after every edit of a gun's config;
 - ../content-edit/items.tsv: a row of each part (PRICE) and form (its base's price);
 - the twelve localization tables: each part's name (0.69d0's own where it has the language, else its
   English one) and description (its kind), the slots' labels.
@@ -59,6 +59,11 @@ PRICE = 6000
 # The owner's pick unless 0.69d0 has its own numbers (it has none: its magazines roll nothing and say
 # nothing): reload_time and reload_empty_time x (1 + RELOAD_BY_SIZE x (size / the gun's size - 1)).
 RELOAD_BY_SIZE = 0.5
+# A magazine 0.69d0 reloads with clips of its own, in its item of the gun with that magazine (0.69d0's
+# `ppsh_drum`, the PPSh with the drum: reload_tactic_drum_magazine and reload_drum_magazine): the config
+# of that item's port (pack weapons-069), whose reload state and times (weapon-stats.tsv's: the live
+# Drum's 4.6 s) a form wearing the magazine takes instead of the size rule's.
+OWN_RELOADS = {'ppsh_762x25_71_round_mag': 'gameplay/items/weapons/wpn_ppsh_drum.options'}
 # The part the template is (the AK-74's paired magazine: an attachment item of no stat).
 TEMPLATE_ID = 2682
 TEMPLATE = 'gameplay/items/attachments/parts/srp_paired_mag.options'
@@ -192,7 +197,6 @@ def main():
 
     # forms.tsv: a form's id by its set and parts
     known = {(int(r[0]), r[1]): int(r[2]) for r in read_tsv(FORMS)}
-    own = {int(r[2]) for r in read_tsv(FORMS) if r[3:] == ['own']}
     taken = used | set(known.values()) | {int(r[1]) for r in rows}
     next_id = FORM_FIRST
     new_forms = []
@@ -242,9 +246,7 @@ def main():
                               ('ui_desc/icon[0]', TEMPLATE_ICON[0], cell[0]), ('ui_desc/icon[1]', TEMPLATE_ICON[1], cell[1])):
             items_edit['set'].append({'file': cfg, 'path': path, 'from': frm, 'to': to})
     for dict_id, name, slots, forms in out_sets:
-        made_forms = [form for form in forms[1:] if form not in own]
-        if made_forms:
-            items_edit['part_forms'].append({'file': DICTIONARY, 'base': dict_id, 'forms': made_forms})
+        items_edit['part_forms'].append({'file': DICTIONARY, 'base': dict_id, 'forms': forms[1:]})
 
     config_edit = {'_about': 'The parts guns wear (scripts/weapon-parts/parts.py; docs/notes/weapon-parts.md): each '
                              'set\'s forms\' configs, the base\'s as every row above leaves it with the parts it '
@@ -252,21 +254,22 @@ def main():
                              '(srp_module_sets); a magazine of another size its size and reload.',
                    '_inputs': [], 'part_sets': []}
     # what part_sets reads besides the dictionary (build-content gives a list only what it declares):
-    # each set's base's config, each own form's config, which it edits, and the clips it retimes
+    # each set's base's config, a magazine's own reload's config, and the clips it retimes
     reads, clips = set(), set()
     for dict_id, name, slots, forms in out_sets:
         magazines = {str(part): size_of(module_of[part]) for kind, parts in slots if kind == 'magazine' for part in parts}
-        mine = [form for form in forms if form in own]
+        reloads = {part: OWN_RELOADS[module_of[int(part)]] for part in magazines if module_of[int(part)] in OWN_RELOADS}
         config_edit['part_sets'].append({
             'file': DICTIONARY, 'key': name,
             'slots': [{'slot': KINDS[kind][0], 'label': KINDS[kind][1], 'parts': parts} for kind, parts in slots],
-            'forms': forms, **({'own': mine} if mine else {}), 'magazines': magazines, 'reload_by_size': RELOAD_BY_SIZE,
+            'forms': forms, 'magazines': magazines, **({'reloads': reloads} if reloads else {}),
+            'reload_by_size': RELOAD_BY_SIZE,
         })
-        reads.update(dictionary_cfg(dictionary, form) for form in [dict_id, *mine])
+        reads.add(dictionary_cfg(dictionary, dict_id))
+        reads.update(reloads.values())
         stem = Path(dictionary_cfg(dictionary, dict_id)).stem
-        # the base's clips, retimed for a made form with a magazine (an own form keeps its own)
-        if any(form not in own and set(map(int, magazines)) & set(combo)
-               for form, combo in zip(forms[1:], combinations(slots)[1:])):
+        # the base's clips, retimed for a form with a magazine of the size rule
+        if any(set(map(int, set(magazines) - set(reloads))) & set(combo) for combo in combinations(slots)[1:]):
             clips.add(f'animations/single/weapons/srp_reload/{stem}/*')
     config_edit['_inputs'] = [{'files': path} for path in sorted(reads)] + [{'files': glob} for glob in sorted(clips)]
 
@@ -275,10 +278,7 @@ def main():
     for dict_id, name, slots, forms in out_sets:
         price, premium = items[dict_id]['base_cost'], items[dict_id]['premium']
         for form in forms[1:]:
-            if form in own:
-                items_rows[form] = item_row(form, dict(items[form], base_cost=price, premium=premium))
-            else:
-                items_rows[form] = item_row(form, {'name': f'{name}_parts_{form}', 'base_cost': price, 'premium': premium})
+            items_rows[form] = item_row(form, {'name': f'{name}_parts_{form}', 'base_cost': price, 'premium': premium})
     print(f'{len(out_sets)} sets, {sum(len(f) - 1 for *_, f in out_sets)} forms ({len(new_forms)} new), '
           f'{len(worn)} parts, {len(cut)} guns cut')
     if not write:

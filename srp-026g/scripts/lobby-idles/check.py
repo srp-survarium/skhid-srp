@@ -151,6 +151,10 @@ def check_model(original, data, folder, glove):
     assert -.0013 < gap < -.0007, (folder, gap)
 
 
+# The version built from weapon-modules@51, which the later ones are made over (make_pack.py OVER).
+FIVE = '299a38fa021334337652d4b31a9ef277f6aef9bc7f6b6b09c98bb071b71587de'
+
+
 def main(work, packs, out):
     manifest = (m.RELEASE / 'content.tsv').read_text().splitlines()
     rows = {name: sha for kind, name, sha, *_ in (line.split('\t') for line in manifest
@@ -160,14 +164,24 @@ def main(work, packs, out):
     modules = packs / 'weapon-modules-51'
     base, donor = work / 'base', work / 'donor069/overlay'
     sha = m.pack(base, donor, modules, out)
-    assert sha == rows['lobby-idles-069@5'], sha
+    assert sha == FIVE, sha
     check_clips(base, donor, out / 'files', work.parent / 'function-map/inputs/026g/survarium.exe')
     glove = contact.glove(base / m.GLOVE, clips.rotation, m.INDEX)
     paths = sorted((out / 'files').glob(m.MODELS))
     for file in paths:
         source = modules / 'files' / file.relative_to(out / 'files')
         check_model(source.read_bytes(), file.read_bytes(), source.parent.parent, glove)
-    print(f'Validated {len(list(m.slots()))} previews and {len(paths)} model poses')
+    # each later version over the one before, for its weapon-modules version
+    previous, version = out, '5'
+    for version, (folder, _) in m.OVER.items():
+        made_out = out.with_name(f'{out.name}-{version}')
+        sha, made = m.over(previous, base, packs / folder, made_out, version)
+        for path in made + [Path(p) for p in m.OVER[version][1]]:
+            source = packs / folder / 'files' / path
+            check_model(source.read_bytes(), (made_out / 'files' / path).read_bytes(), source.parent.parent, glove)
+        previous = made_out
+    assert sha == rows[f'lobby-idles-069@{version}'], sha
+    print(f'Validated {len(list(m.slots()))} previews and {len(paths)} model poses, versions over them to {version}')
 
 
 if __name__ == '__main__':

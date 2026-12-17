@@ -471,11 +471,11 @@
     106,
     2295
    ],
-   "own": [
-    2295
-   ],
    "magazines": {
     "2740": 71
+   },
+   "reloads": {
+    "2740": "gameplay/items/weapons/wpn_ppsh_drum.options"
    },
    "reload_by_size": 0.5
   },
