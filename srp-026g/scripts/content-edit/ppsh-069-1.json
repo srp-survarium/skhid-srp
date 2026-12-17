@@ -1,0 +1,92 @@
+{
+ "_about": "The one PPSh (106) is 0.69d0's (docs/notes/weapon-parts.md, \"The PPSh and its drum\"): its states (idle, fire, show, hide and reload: the clips, sounds and state types) those of pack weapons-069's port of 0.69d0's PPSh with the drum, on whose rig its body is (weapon-modules@82), and its lobby preview the same; its reload 0.69d0's box magazine's two clips (pack ppsh-reload-069), which reload-timings-1.json times to weapon-stats.tsv's 2.775 / 3.7 s. The drum's reload stays that config's (weapon-parts-config-1.json reloads). And the PPSh event paint (3312) is drawn on it as its body with the box magazine, ppsh_event_09_05_2017_box (weapon-modules@82; the drum a part under it too): weapon-own-camo's make_pack.py, which writes the paint's config, refuses the parts' record since weapon-modules@80 (the AK-74N '82's fits), so its body is set here. Before weapon-stats.tsv.",
+ "_inputs": [
+  {
+   "files": "gameplay/items/weapons/wpn_ppsh_drum.options"
+  }
+ ],
+ "copy_value": [
+  {
+   "source": "gameplay/items/weapons/wpn_ppsh_drum.options",
+   "files": [
+    "gameplay/items/weapons/wpn_ppsh.options"
+   ],
+   "path": "states"
+  },
+  {
+   "source": "gameplay/items/weapons/wpn_ppsh_drum.options",
+   "files": [
+    "gameplay/items/weapons/wpn_ppsh.options"
+   ],
+   "path": "user_animations_in_place"
+  }
+ ],
+ "set_string": [
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[0]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[1]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[2]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[3]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[4]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[5]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[6]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_tactic"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/user_animations[7]",
+   "from": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/player/stand/3rd_view/on_site/hands_only/reload"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/animations[0]",
+   "from": "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/reload_tactic_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/reload_tactic"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_ppsh.options",
+   "path": "states/reload/animations[1]",
+   "from": "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/reload_drum_magazine",
+   "to": "resources/animations/single/weapons/ppsh_drum/item/stand/3rd_view/reload"
+  },
+  {
+   "file": "gameplay/items/upgrades/camouflages/own/camo_own_ppsh_event_09_05_2017.options",
+   "path": "modifications[0]/modifiers[0]/value",
+   "from": "weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017",
+   "to": "weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017_box"
+  }
+ ]
+}

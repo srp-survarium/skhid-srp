@@ -102,12 +102,6 @@
    "file": "gameplay/items/weapons/wpn_ppsh.options",
    "path": "parameters/aim_offset",
    "from": 0.01,
-   "to": -0.2138
-  },
-  {
-   "file": "gameplay/items/weapons/wpn_ppsh_drum.options",
-   "path": "parameters/aim_offset",
-   "from": 0.01,
    "to": 0.0
   },
   {

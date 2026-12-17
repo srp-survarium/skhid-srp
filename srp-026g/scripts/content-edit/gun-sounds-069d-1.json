@@ -769,13 +769,13 @@
   {
    "file": "gameplay/items/weapons/wpn_ppsh.options",
    "path": "states/fire/sounds/first_view[0][1]",
-   "from": "weapons/ppsh",
+   "from": "weapons/ppsh_069",
    "to": "v069d/weapons/ppsh"
   },
   {
    "file": "gameplay/items/weapons/wpn_ppsh.options",
    "path": "states/fire/sounds/third_view[0][1]",
-   "from": "weapons/ppsh_m",
+   "from": "weapons/ppsh_069_m",
    "to": "v069d/weapons/ppsh_m"
   },
   {

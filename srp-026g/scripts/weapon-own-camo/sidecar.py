@@ -56,11 +56,16 @@ PLAIN = {
     # the stock is its model's; the stitched leather over it a decoration made for that stock (the
     # plain stock's tape would poke through it)
     'toz_122_premium': {'model': True, 'tuck': ['toz_122_huntersface_decor']},
+    # the one PPSh's (2026-12-17): its painted drum out, the plain box magazine in, the drum a part
+    'ppsh_event_09_05_2017': {'drop': ['ppsh_762x25_71_round_event_09_05_2017_mag'], 'add': ['ppsh_762x25_30_round_mag']},
 }
 # Paints whose body players have without their weapon's factory suppressor (the plain MP7's since
 # 2026-12-08): a fresh model path, as the guns' own (../remodel-069/sidecar.py: a surface an older body
 # left mounted makes the renderer refuse the new one's materials).
 REFITTED = {'mp7_newyear2019', 'mp7_silencer_special'}
+# Paints whose body players have with the drum, the PPSh event's (2295's paint until 2026-12-17): a
+# fresh model path for its body with the box magazine.
+BOXED = {'ppsh_event_09_05_2017'}
 
 
 def main():
@@ -108,7 +113,7 @@ def main():
         bake = [m for m in defaults if attachment(m) and m not in displaced
                 and any(k in m or f'/{k}' in D.get(f'weapon_modules.{m}.model', '') for k in remodel.BAKED_KINDS)]
         gun = {'rig': base['rig'], 'separable': dropped + [m for m in defaults if attachment(m) and m not in bake],
-               'bake': bake, 'model_path': f'weapons/remodel_069/{paint}/{paint}' + ('_factory' if paint in REFITTED else '')}
+               'bake': bake, 'model_path': f'weapons/remodel_069/{paint}/{paint}' + ('_factory' if paint in REFITTED else '_box' if paint in BOXED else '')}
         gun.update({key: base[key] for key in KEPT if key in base})
         if paint in PLAIN:
             gun['plain'] = {'item': host, **PLAIN[paint]}

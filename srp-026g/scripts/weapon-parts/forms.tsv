@@ -1,7 +1,8 @@
 # A part set's forms' dict ids (parts.py; append-only): its base, the parts a form wears
-# (sorted), the form's dict id. A number is never given to another form. `own`: an item of its own,
-# its config made elsewhere, written by hand (the PPSh's Drum, the owner, 2026-12-17: "1 + module").
-# set	parts	dict_id	own
+# (sorted), the form's dict id. A number is never given to another form. 2295 is written by hand: the
+# PPSh-41 "Drum", a gun before its drum was a part, the PPSh with the drum (the owner, 2026-12-17: "1 +
+# module").
+# set	parts	dict_id
 3	2705	3501
 3	2732	3502
 3	2706	3503
@@ -354,4 +355,4 @@
 2293	2725,2726	3850
 2294	2718	3851
 2294	2719	3852
-106	2740	2295	own
+106	2740	2295

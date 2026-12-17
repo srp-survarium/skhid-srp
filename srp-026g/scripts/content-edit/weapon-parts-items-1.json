@@ -2820,6 +2820,13 @@
   },
   {
    "file": "gameplay/db_static_dictionaries",
+   "base": 106,
+   "forms": [
+    2295
+   ]
+  },
+  {
+   "file": "gameplay/db_static_dictionaries",
    "base": 109,
    "forms": [
     3628

@@ -330,19 +330,18 @@ pub fn retired_items_to_plain_with(account: &mut Account, copy_of: impl Fn(u16) 
     Retirement { made, looks }
 }
 
-/// Gives `account` the parts of each form of its own it holds without them ([`PartSet::own`]: the
-/// PPSh's Drum, bought as a gun before its drum was a part), one of each, so the repairs
-/// (`Account::sync_kits`, which takes an unowned part off its wearers) leave the form as it is.
+/// Gives `account` the parts of each form it holds that it lacks, one of each: a form is its base
+/// wearing its parts, and one held without them is an item from before its part was one (the
+/// PPSh-41 "Drum", 2295, a shop gun until the drum was a part: the PPSh with the drum), which the
+/// repairs (`Account::sync_kits`, which takes an unowned part off its wearers) would make its base.
 /// Run at each load, before the repairs (`GameAccounts::with_repository`); an account owning the
 /// parts gets none, so a second run changes nothing. Returns each part given, its dict id and item.
-///
-/// [`PartSet::own`]: survarium::v026g::dictionary::PartSet::own
-pub fn own_forms_parts(account: &mut Account) -> Vec<(u16, u32)> {
+pub fn forms_parts(account: &mut Account) -> Vec<(u16, u32)> {
     let dictionary = Dictionary::shared();
     let held: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
     let mut given = Vec::new();
     for dict_id in held {
-        let Some(set) = dictionary.part_set(dict_id).filter(|set| set.is_own(dict_id)) else {
+        let Some(set) = dictionary.part_set(dict_id) else {
             continue;
         };
         for (_, part) in set.parts(dict_id) {

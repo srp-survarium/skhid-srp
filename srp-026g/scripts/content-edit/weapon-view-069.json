@@ -559,14 +559,6 @@
      ],
      "aim_offset_026g": 0.01
     },
-    "wpn_ppsh_drum": {
-     "gun": 2295,
-     "fov": [
-      1.0,
-      0.5
-     ],
-     "aim_offset_026g": 0.01
-    },
     "wpn_rem_700": {
      "gun": 14,
      "fov": [

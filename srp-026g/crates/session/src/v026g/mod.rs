@@ -272,8 +272,8 @@ impl GameAccounts {
                     look.worn_by
                 );
             }
-            for (part, item_id) in items_rules::own_forms_parts(&mut account) {
-                log::info!("0.26g account {account_id}: given part {part} (item {item_id}) of a form of its own it holds");
+            for (part, item_id) in items_rules::forms_parts(&mut account) {
+                log::info!("0.26g account {account_id}: given part {part} (item {item_id}) of a form it holds without it");
             }
             // Saved up to release 68: a scope's record held a variant's dict
             // id. Each takes its scope's own, before the repairs judge it.

@@ -50,6 +50,12 @@ AIM_069 = {'uzi', 'uzi_premium', 'uzi_premium_2'}
 BUILT_IN = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
             'mp7': 'bandt_mp7_lock_suppressor', 'mp7_silencer': 'bandt_mp7_lock_suppressor',
             'sr3m': 'sr3m_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
+# The one PPSh (the owner, 2026-12-17: "1 + module"): 0.69d0's rig, the PPSh-41 "Drum"'s (pack
+# weapons-069's model of 0.69d0's PPSh), whose clips it plays; the drum, which 0.69d0 links to its
+# PPSh with the drum alone, a part it takes; the Drum (2295) its form, no gun of its own.
+RIG = {'ppsh': 'weapons/smg/ppsh/ppsh'}
+LINKS = {'ppsh': ['ppsh_762x25_71_round_mag']}
+FORMS = {'ppsh_drum'}
 # The VSK variants retain the suppressor and grip rail identified on each donor mesh.
 FACTORY_MUZZLES = dict(BUILT_IN)
 FACTORY_MUZZLES.update(vsk_94='vsk_94_suppressor', vsk_94_premium='vsk_94_camo_suppressor')
@@ -93,6 +99,8 @@ def main():
         if r['item_category'] not in (8, 13, 14, 15, 16, 17):
             continue
         name = r['name']
+        if name in FORMS:
+            continue
         w = name if name in weapons069 else ALIAS.get(name, ALIAS.get(name.rsplit('_premium', 1)[0]))
         if w not in weapons069:
             print(f'{name}: not in 0.69d0, kept', file=sys.stderr)
@@ -119,9 +127,11 @@ def main():
             displaced = [m for i, m in enumerate(defaults) if D.get(f'weapons.{w}.default_modules[{i}].slot') == slot]
         bake = [m for m in defaults if attachment(m) and m not in displaced
                 and any(k in m or f"/{k}" in D.get(f'weapon_modules.{m}.model', '') for k in BAKED_KINDS)]
-        guns[w] = {'rig': {'live': f'models/{live_model}.skinned_model'},
+        guns[w] = {'rig': {'live': f'models/{RIG.get(w, live_model)}.skinned_model'},
                    'separable': [m for m in modules if attachment(m) and m not in bake],
                    'bake': bake, 'model_path': model_path}
+        if w in LINKS:
+            guns[w]['links'] = LINKS[w]
         if w in FACTORY_MUZZLES:
             guns[w]['replaceable_suppressor'] = FACTORY_MUZZLES[w]
         if fixed:
