@@ -61,10 +61,7 @@ impl Bots {
             tactics.hazards.zones.len(),
             tactics.hazards.marked(),
             tactics.base_exit_fields_line(),
-            sides
-                .iter()
-                .map(|side| (*side, tactics.exits(*side).len()))
-                .collect::<Vec<_>>(),
+            tactics.exits_by_side(),
             sides
                 .iter()
                 .map(|side| (*side, tactics.routes_of(*side).count()))
@@ -241,5 +238,14 @@ impl Bots {
             }
         }
         asks
+    }
+}
+
+impl Tactics {
+    /// How many exits each side the map's spawns name has ([`Tactics::exits`]), in side order: the map load's "exits by
+    /// side" (a side with none gives the other team no exit to hold), and `srp-grid-query`'s line of a map's tactics.
+    pub fn exits_by_side(&self) -> Vec<(i32, usize)> {
+        let sides: std::collections::BTreeSet<i32> = self.world.map.spawns.iter().map(|s| s.team).collect();
+        sides.into_iter().map(|side| (side, self.exits(side).len())).collect()
     }
 }
