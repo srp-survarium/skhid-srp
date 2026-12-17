@@ -564,14 +564,6 @@ pub struct Restoration {
     full_ms: core::num::NonZeroU32,
 }
 
-/// Position between two discrete uses, in milliseconds of the restoration clock.
-/// Only the progress bar uses this interpolation. Effects use the spent count.
-struct RestorationStep {
-    start: u32,
-    at: u32,
-    end: u32,
-}
-
 impl Restoration {
     /// A kit's restoration of `share` of full power per second (its items' summed modifier); none
     /// at or below 0.
@@ -633,22 +625,12 @@ impl Restoration {
         }
     }
 
-    fn step(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> RestorationStep {
+    /// The use a resting copy gets back next, at `now` (its holder's time, every use up to it given
+    /// back): its wear once that use is back and the ms from `now` to that use's instant (at least
+    /// 1); none for a fresh copy. The quick slot's climb (`vostok::consumable::Strength`) only.
+    pub fn next_use(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> Option<(ArtefactWear, u32)> {
         let uses = wear.uses().min(self.empty(rate) + 1);
-        if uses == 0 {
-            let full = self.full_ms.get();
-            return RestorationStep { start: full, at: full, end: full };
-        }
-        let next = now.0.wrapping_add(1);
-        let (above, level) = (self.level(uses - 1, rate), self.level(uses, rate));
-        let left = self.wait(uses, rate, next) + 1;
-        RestorationStep { start: level, at: above.saturating_sub(left).max(level), end: above }
-    }
-
-    /// Percent of the current step. The use count changes when the step finishes.
-    pub fn progress(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> Option<u8> {
-        let RestorationStep { start, at, end } = self.step(wear, rate, now);
-        (end > start).then(|| (100.0 * f64::from(at - start) / f64::from(end - start)) as u8)
+        (uses != 0).then(|| (ArtefactWear::new(uses - 1), self.wait(uses, rate, now.0.wrapping_add(1)) + 1))
     }
 
     /// The ms from `first` to the first instant at or after it at which a copy's `uses`-th use
@@ -1049,37 +1031,40 @@ mod tests {
     }
 
     #[test]
-    fn the_restoration_meter_climbs_to_each_use_as_it_comes_back() {
+    fn the_next_use_is_back_at_the_instant_the_restoration_gives_it() {
         use WearRate::{Master, Standard};
         let one = Restoration::per_second(0.0008).unwrap();
-        let line = |rate, uses, now| one.step(ArtefactWear::new(uses), rate, GameTime(now)).at as f32;
-        assert_eq!(one.progress(ArtefactWear::FRESH, Master, GameTime(49_000)), None);
-        assert_eq!(one.progress(ArtefactWear::new(1), Master, GameTime(49_000)), Some(39));
-        assert_eq!(one.progress(ArtefactWear::new(1), Master, GameTime(124_999)), Some(99));
-        // Three spent, back at 50 s, 250 s and 500 s: the line reaches each level a ms before.
-        assert_eq!([line(Standard, 3, 0), line(Standard, 3, 49_999)], [750_000.0, 799_999.0]);
-        assert_eq!([line(Standard, 2, 50_000), line(Standard, 2, 249_999)], [800_000.0, 999_999.0]);
-        assert_eq!([line(Standard, 1, 250_000), line(Standard, 0, 250_000)], [1_000_000.0, 1_250_000.0]);
-        // At 90% the fifth use returns at 820125 mod 125000 = 70125 ms.
-        // At 36250 ms the line is still 33875 ms short of the fourth level.
-        assert_eq!(line(Master, 5, 36_250), 786_250.0);
+        let next = |rate, uses, now| one.next_use(ArtefactWear::new(uses), rate, GameTime(now)).map(|(wear, ms)| (wear.uses(), ms));
+        // Three spent, back at 50 s, 250 s and 500 s.
+        assert_eq!([next(Standard, 3, 0), next(Standard, 3, 49_999)], [Some((2, 50_000)), Some((2, 1))]);
+        assert_eq!([next(Standard, 2, 50_000), next(Standard, 2, 249_999)], [Some((1, 200_000)), Some((1, 1))]);
+        assert_eq!([next(Standard, 1, 250_000), next(Standard, 0, 250_000)], [Some((0, 250_000)), None]);
+        // At 90% the fifth use returns at 820125 mod 125000 = 70125 ms, the fourth a step later.
+        assert_eq!(next(Master, 5, 36_250), Some((4, 33_875)));
         let five = ArtefactWear::new(5);
         let before = one.restored(five, Master, GameTime(70_124), 33_874);
-        assert_eq!((before.uses(), line(Master, before.uses(), 70_124)), (5, 820_124.0));
+        assert_eq!((before.uses(), next(Master, before.uses(), 70_124)), (5, Some((4, 1))));
         let after = one.restored(before, Master, GameTime(70_125), 1);
-        assert_eq!((after.uses(), line(Master, after.uses(), 70_125)), (4, 820_125.0));
-        // Spend it again immediately. The next return is a whole period away,
-        // so the display stays at the fifth level until the line catches up.
-        assert_eq!(one.step(five, Master, GameTime(70_125)).at, 738_112);
-        // Ticked and shown together, the line only climbs, and to full.
-        let (mut uses, mut shown) = (3, 0.0);
+        assert_eq!((after.uses(), next(Master, after.uses(), 70_125)), (4, Some((3, 911_250 - 820_125))));
+        // Spent again at once: the next return is a whole period away.
+        assert_eq!(next(Master, 5, 70_125), Some((4, 125_000)));
+        // A count past the last level comes back as the last level's.
+        assert_eq!(next(Master, u16::MAX, 0).map(|(uses, _)| uses), Some(one.empty(Master)));
+        // Ticked and asked together: a use's instant stays put until it is back, at that instant.
+        let (mut uses, mut back) = (3, 50_000);
         for now in (50..=500_000).step_by(50) {
-            uses = one.restored(ArtefactWear::new(uses), Standard, GameTime(now), 50).uses();
-            let at = line(Standard, uses, now);
-            assert!(at >= shown, "{now}: {at} < {shown}");
-            shown = at;
+            let restored = one.restored(ArtefactWear::new(uses), Standard, GameTime(now), 50).uses();
+            if restored != uses {
+                assert_eq!((restored, now), (uses - 1, back));
+            }
+            match next(Standard, restored, now) {
+                Some((after, left)) if restored == uses => assert_eq!((after, now + left), (uses - 1, back)),
+                Some((_, left)) => back = now + left,
+                None => assert_eq!(restored, 0),
+            }
+            uses = restored;
         }
-        assert_eq!((uses, shown), (0, 1_250_000.0));
+        assert_eq!(uses, 0);
     }
 
     #[test]

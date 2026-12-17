@@ -4,8 +4,9 @@ Use native medkit timing fields; stub only GFx Invoke and the skill modifier.
 Check delay, effect, last stack, death, slot reuse and missing movie, a drug a
 bullet stopped (patch 84: phase 3 for 1000 ms of game time, never for a natural
 end, a death, a stale drug or another one), an oxygen tank whose Oxygen Rush
-runs (patch 180: phase 4, its countdown blue), and that all simulation
-objects, caller registers and stack survive unchanged.
+runs (patch 180: phase 4, its countdown blue), a worn artefact's power (its
+count, the Pilgrim set's bonus, a restoring copy's climb), and that all
+simulation objects, caller registers and stack survive unchanged.
 
 The site (quick_slots.activity, 0x23B7A0) is entered as update_local_player_state
 enters it: EBX the local player's own inventory (+10Ch, 0x23B77C), cell n with
@@ -246,8 +247,10 @@ def main():
         print(f'ok native artefact container {where} the inventory: use count through and beyond the inline '
               'snapshot range, then cleared on replacement')
 
-    # One Onyx after one use. Run the armour and booster hooks on their real
-    # modifier keys so the whole kit reaches the native quick-slot callback.
+    # An Onyx of a holder with the whole Pilgrim set, the Pilgrim container's restoration and the
+    # Artifact-master: the armour and booster hooks run on their real modifier keys. One use spent,
+    # back at 125 s: the number climbs from 103.5% to 115% as it comes back. Pressed again, it fires
+    # with 115% (the count before the press); its cooldown starts at the power after the use.
     r.containers(container, [ITEM2])
     r.emu.mem_write(modifier, struct.pack("<f", (10 << 8) | 30))
     bag, master, config = DATA + 0x6000, DATA + 0x7000, DATA + 0xf000
@@ -260,12 +263,13 @@ def main():
     r.emu.mem_write(config, config_bytes({'parameters': {'srp_artefact_wear_modifier': 1.0}}, config))
     r.run(0x33F690, (0x33F696,), sp, {UC_X86_REG_EDI: master, UC_X86_REG_EAX: config})
     r.run(0x33F9A4, (0x33F9AC,), sp, {UC_X86_REG_EDI: master, UC_X86_REG_EAX: PLAYER})
-    r.word(ITEM2 + 0x280, 3)
-    for now, progress in [(0, 0), (27_500, 22), (49_000, 39), (124_999, 99)]:
+    for state, uses, now, shown in [(3, 1, 0, (1, 1035000)), (3, 1, 27_500, (1, 1060300)), (3, 1, 62_500, (1, 1092500)),
+                                    (3, 1, 124_999, (1, 1149999)), (3, 0, 125_000, (0, 1150000)),
+                                    (4, 1, 126_000, (0, 1150000)), (3, 1, 130_000, (1, 1035000))]:
+        r.word(ITEM2 + 0x280, state)
+        r.emu.mem_write(ITEM2 + 0x286, uses.to_bytes(2, "little"))
         got = r.update(False, 0, 0, cell=0, slot=index, time=now)
-        assert got == [(0, 6, 1, 17, 1035000, progress)], (now, got)
-    r.emu.mem_write(ITEM2 + 0x286, bytes(2))
-    assert r.update(False, 0, 0, cell=0, slot=index, time=125_000) == [(0, 6, 0, 17, 1150000)]
-    print('ok Pilgrim and Artifact-master: 103.5% until the use is restored, progress separate')
+        assert got == [(0, 6, shown[0], 17, shown[1])], (state, uses, now, got)
+    print('ok Pilgrim set and Artifact-master: one number, climbing from the power after a use to the next use\'s')
 
 if __name__ == '__main__': main()
