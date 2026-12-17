@@ -50,6 +50,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, U
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
+import hooks_026g
 import patch_026g as base
 
 HEAD, END = 0x180B54, 0x181652               # the loop's head (mov eax,[ecx+16CF4h]) and the function's end
@@ -157,13 +158,13 @@ class Frame:
         self.events = []
 
     def count_saves(self):
-        """Count actual FXSAVEs in the linked entries, including the native
+        """Count the machine saves of the linked entries, including the native
         frame immediately after returning from the last tier."""
         counts = [0, 0]
         for index, site in enumerate((0x181109, 0x181639)):
             assert self.emu.mem_read(site, 1) == b"\xe9"
             entry = (site + 5 + self.u32(site + 1)) & 0xFFFFFFFF
-            save = entry + bytes(self.emu.mem_read(entry, 64)).index(b"\x0f\xae\x04\x24")
+            save = entry + hooks_026g.save_call(bytes(self.emu.mem_read(entry, 96)))
 
             def hit(*_, index=index):
                 counts[index] += 1
