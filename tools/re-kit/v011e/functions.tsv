@@ -37,3 +37,6 @@ va	status	size	name
 0x007b99b0	verified-pdb	1267	vostok::render::effect_wet_surface::compile
 0x007982b0	verified-pdb	1704	vostok::render::register_samplers
 0x0012de20	verified-pdb	210	vostok::render::render_cc_u32::fill_macro
+0x005de2c0	verified-pdb	2885	survarium::game_world::on_project_loaded
+0x005dee10	verified-pdb	2079	survarium::game_world::load
+0x00795a10	verified-pdb	103	survarium::game_world::play_particle

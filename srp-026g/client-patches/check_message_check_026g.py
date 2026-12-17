@@ -18,6 +18,10 @@ REGS = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX,
         UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
         UC_X86_REG_EFLAGS, UC_X86_REG_XMM0, UC_X86_REG_XMM7)
 KEPT = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
+# A relayed input (tick, place, rotation dx dy, actions) whose turn no mouse
+# makes: dx a half of 1024 (srp_validate::messages::input). Every action bit
+# is one a client sends since patch 206's bit 30.
+BAD_INPUT = (0xeb, b'\0\0'+b'\0\x64\0\0'+bytes(4))
 
 class MessageRun(Run):
     def __init__(self, data):
@@ -46,6 +50,7 @@ def valid():
                     (0xeb,10),(0xec,11),(0xef,2),(0xf0,4),(0xf1,1),(0xf2,2),
                     (0xf3,3),(0xf4,2),(0xf5,1),(0xf6,1)):
         yield ident,bytes(n)
+    yield 0xeb,bytes(6)+(1<<30).to_bytes(4,'little')  # patch 206's scope_next
     yield 0xe4,b'\x00\x01\x00\x00\x00\x00' # one stored byte plus LZMA2 end
     yield 0xe4,b'\xffLJ\x01'+bytes(4)+b'\x01\x00\x00\x00\x01\x00'
     yield 0xe8,bytes(10)  # raw envelope; world semantics belong to patch 87
@@ -67,7 +72,7 @@ def main():
             actual=ours.message(ident,payload,align)
             assert actual==expected and not ours.calls and not ours.lines,(hex(ident),actual,expected,ours.calls)
             checks+=1
-        bad=[(0xe6,b'\0'*3),(0xe9,b'\0\x14'),(0xeb,b'\0'*6+b'\0\0\0\x40'),
+        bad=[(0xe6,b'\0'*3),(0xe9,b'\0\x14'),BAD_INPUT,
              (0xe4,b'\0\x01'),(0xe8,b'\0\x02'+bytes(8)),(0xe8,b'\0\x01\x01'),
              (0xe4,b'\xffLJ\x01'+bytes(10))]
         for ident,payload in bad:

@@ -44,8 +44,9 @@ Client patch 54 (README section 54, client_patch.md section 3.51) and the table
 
 ## Pilgrim set
 
-All six Pilgrim pieces together keep the extra container and multiply
-remaining power by 1.15. A fresh copy works at 115%, an 80% copy at 92%.
+All six Pilgrim pieces together multiply remaining power by 1.15 (the
+set's extra container was removed on 2026-12-17, set-bonuses.md). A fresh
+copy works at 115%, an 80% copy at 92%.
 The quick slot shows the same power (115%, 104% after one use with the
 Artifact-master, 93% after two) and climbs with the restoration between
 them (Restoration, "What the player sees", below).

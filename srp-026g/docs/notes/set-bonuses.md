@@ -35,7 +35,7 @@ The level 15 sets with a bonus are listed here.
 | Zubr UM-4 | helmet, vest, pants, gloves, boots | weight limit +3 kg (1124), slow from bullets -10 % (1362) |
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
-| Pilgrim | helmet, vest, container, pants, gloves, boots | artifact container +1 (1040) and [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
+| Pilgrim | helmet, vest, container, pants, gloves, boots | [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
 | Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
 
@@ -177,8 +177,9 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   another player's kit by patch 308), and the block it reads is the one the server sends, with the
   set's unit in it; between a move and the server's answer the exe trims by the old block, and the
   server keeps the kit to its own layout (`one-pocket-a-type.md`).
-- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14) applies to Animal skin,
-  OZK-UV and Pilgrim. The block carries it (`kit_block`, every path above), and the game counts a kit's containers of the block's
+- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14) applies to Animal skin
+  and OZK-UV (the Pilgrim's was removed on 2026-12-17, the owner: "remove bonus +1art container
+  from pilgrim, that one with power bonus is more than enough"; its container piece keeps its own). The block carries it (`kit_block`, every path above), and the game counts a kit's containers of the block's
   float plus each worn item's, `apply_kit_parameter` of modifier 14: the lobby's `artifact_slots`
   (patch 199, `PaperDollBase.handleQuickSlots`, `ProfileSlot.artifactCount`), another player's kit
   (`fill_victory_screen_player`), the match's `inventory::setup_from_profile` (0x2FD1C3: from the

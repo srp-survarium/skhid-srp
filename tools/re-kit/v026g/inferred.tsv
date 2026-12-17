@@ -272,6 +272,7 @@ va	status	ref_021d	name
 0x0005f3c0	inferred-medium	0x000446d5	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<88288,vostok::threading::single_threading_policy>::node>::allocate
 0x0005f480	inferred-high		vostok::sound::sound_collection_cook::sound_collection_cook
 0x0005f600	inferred-medium	0x00044803	vostok::sound::sound_collection_cook::collection_config_loaded
+0x0005fa10	inferred-medium		vostok::sound::sound_collection_cook::sub_sounds_loaded (reads collection.sound_items, each item: start_offset (absent: 0), start_offset_max (absent: start_offset), end_delay (absent: 0), end_delay_max (absent: end_delay), enabled (absent: true), each by value_exists 0xF6C00 then the value 0xF6B10; the item's sound and those to 0x63B70)
 0x0005fcb0	inferred-medium	0x00044d79	vostok::buffer_vector<vostok::resources::request>::push_back
 0x000626d0	inferred-medium		vostok::sound::spl_query_finished_callback
 0x00062f10	inferred-medium	0x00046a49	vostok::sound::sound_scene_cook::translate_query
