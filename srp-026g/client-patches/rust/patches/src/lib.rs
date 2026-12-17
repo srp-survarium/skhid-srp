@@ -362,3 +362,6 @@ pub mod file_tables;
 // patch 396: a collimator's reticle chosen per scope item (the server's table, the lobby's
 // steppers, the aimed view's drawing)
 pub mod reticle;
+// patch 411: the lobby's decal editor works on the shown kit's helmet (its surface, the camera, the
+// place's pick on the head)
+pub mod helmet_decal;

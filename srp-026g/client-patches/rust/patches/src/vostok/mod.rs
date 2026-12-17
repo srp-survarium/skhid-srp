@@ -299,6 +299,7 @@ pub mod item_roll;
 pub mod lobby_inventory;
 pub mod kit_ammo;
 pub mod lobby_dress;
+pub mod decal_edit;
 pub mod lobby_idle;
 
 pub mod render_size;
