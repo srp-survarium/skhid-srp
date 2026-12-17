@@ -18,29 +18,34 @@ sides and keeps the result for late joiners.
 
 - Every two factions meet at every equipment level (the owner, 2026-12-17).
   The server refuses game data where a pairing has no draw.
-- Uniforms are matched within the equipment level, not by original grade. An
-  Attack uniform faces the other faction's Attack uniforms of the nearest
-  original grade, from either side. Support uses the most insulated chest in
-  the faction at that level. A tie leaves the better protected chest for
-  Attack.
+- A faction has one pair of uniforms at a level, so that the mode can be
+  balanced and kept in the head (the owner, 2026-12-17): six draws a level.
+  Support wears the faction's most insulated set of the level, the less
+  protected on a tie. Attack wears its highest-grade set of the others, the
+  better protected on a tie. A further Attack set stands in only where the
+  one before it has no draw.
 - Only a faction with one uniform at that level uses a second backpack for
   Support. The replacement must be neutral or from the same faction and in
   the same equipment level. The kit is recalculated including any lost set
   bonus.
-- In each role both sides carry the same weapon class, and of that class the
-  two factions' guns that play most alike: the same cartridge first, then the
-  nearest damage, rate of fire and magazine (SVD against SVU, not against
-  the Vychlop). Two classes come before one class in both roles. Attack
-  takes rifles, machine guns, shotguns, submachine guns and sniper rifles in
-  that order of preference. Pistols are not issued as primaries.
+- The two kits of a side carry different guns ("noone would want to have
+  only ash-12 as a weapon choice"). A faction with a single primary of its
+  own at the level takes the neutral ones too. Pistols are not primaries.
+- In each role both sides carry the same weapon class where the factions
+  share enough classes, else the first role does. Two classes come before
+  one class in both roles. Attack takes rifles, machine guns, shotguns,
+  submachine guns and sniper rifles in that order of preference. Among the
+  plans left, the guns of the highest original grades come first (AKM
+  against SKS), then the two factions' guns that play most alike: the same
+  cartridge, then the nearest damage, rate of fire and magazine (SVD
+  against SVU, not against the Vychlop).
 - Pockets are three deep before skills, so a kit holds three medkits (two
   where three could not be carried). Both Support kits have the same number
   of artifact containers, the larger of the two and at least one. Both come
   from the game's own modifications on a worn piece (pocket depth 1170 and
   1171, containers 1040 and 1041), as Roulette's weight reliefs do.
-- A kit a player without skills cannot carry is not issued. That decides
-  some weapons: at level 3 the Army's heaviest suits carry the 9A-91
-  against the Ash-12 because the SCAR-H is too heavy for them.
+- A kit a player without skills cannot carry is not issued: the plan after
+  it is tried.
 - Compare all four uniforms pairwise before skills. Exclude a draw if a
   uniform has any advantage without a disadvantage against another.
   Compare protection by body part and hit type, weight, carry limit,
@@ -52,9 +57,9 @@ sides and keeps the result for late joiners.
   comes first, then as many other items as the kit can hold. The wiki uses
   the same match profiles with personal skills excluded.
 
-The local build on main `6ad6f8d32c` (revision 100 content) offers 33, 9
-and 28 draws for levels 1, 2 and 3, six faction pairings at each. The
-level 2 Scavengers have one set, Pathfinder, and one rifle, the L85A2.
+The local build on main `6ad6f8d32c` (revision 100 content) has 18 draws,
+six at each level. The level 2 Scavengers have one set, Pathfinder, and one
+rifle of their own, the L85A2, beside the neutral AK-74N.
 
 The match retains personal skills. It replaces gear and camouflage only in
 the match profile. Account inventory, supply counts and presets stay
