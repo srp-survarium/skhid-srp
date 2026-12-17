@@ -158,6 +158,7 @@ st_ak12_premium_description	Russisches Sturmgewehr der neuen Kalaschnikow-Genera
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Die modernisierte Variante von Kalaschnikow mit der Munition 5.45N...39. War auf der Ausrüstung übernommen und hat die gute Reputation unter den Streitkräften verdient. Unterstüzt das einzelne und automatische Regime der Schießerei.
 st_ak74m_name	AK-74M
+st_ak74n_545x39_30_round_backelite_mag_name	5,45x39 Magazin, 30 Schuss, Bakelit
 st_ak74n_bundle_descr	<white>Enthält folgende Sachen:\n- verbessert "AK-74N"\n- 2000 5.45x39 7N6M Patronen</white>
 st_ak74n_bundle_name	Set "AK-74N"
 st_ak74n_description	Description is not ready!!!
@@ -167,10 +168,12 @@ st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Die verkürzte Modifikation des Automaten AK74 unter der Munition 5.45N...39. Dank den Umfängen, wurde von den militärischen Landetruppen, das Innenministerium und den Schutzstrukturen breit verwendet. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_ak74u_premium_name	AKS-74U "der Korsar"
 st_ak_545x39_backelite_30_round_mag_name	5,45x39 Magazin, 30 Schuss, Bakelit
+st_ak_545x39_plastic_30_round_mag_name	5,45x39 Magazin, 30 Schuss, ABS
 st_ak_midwest_extended_tactical_forend_name	Midwest ex. taktischer Vorderschaft
 st_ak_zenit_rk2_foregrip_desc	Rückstoß -3%. Zielzeit +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 Taktischer Griff
 st_ak_zenit_rk3_pistolgrip_name	Zenit RK-3 Pistolengriff
+st_akm_bakelite_pistolgrip_name	AKM Pistolengriff, Bakelit
 st_akm_sb8_wood_pistolgrip_name	AKM Pistolengriff, Sperrholz
 st_akmn_description	Das automatische Gewehr Kalaschnikow modernisiert für die 7.62×39mm Patrone. Dank der mächtigen Patrone verliert die Aktualität auf die Zeit nicht. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_akmn_name	AKM
@@ -178,6 +181,8 @@ st_akmn_premium_2_description	Das automatische Gewehr Kalaschnikow modernisiert 
 st_akmn_premium_2_name	AKM "Rächer"
 st_akmn_premium_description	Das automatische Gewehr Kalaschnikow modernisiert für die 7.62×39mm Patrone. Dank der mächtigen Patrone verliert die Aktualität auf die Zeit nicht. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_akmn_premium_name	AKM '65
+st_akms_fabdefence_adapter_buttstock_name	AKMS FAB-Defense Halterung
+st_aks74u_zenit_b11_forend_name	Zenit B-11 Vorderschaft
 st_all_factions	Alle Verkäufer
 st_all_quests	Alle Aufgaben zeigen
 st_already_as_reserve_in_team	Spieler ist reserviert
@@ -2600,6 +2605,7 @@ st_empty_ammo_message	Nicht genug Patronen
 st_empty_clan_string	Klan Name eingeben
 st_empty_name_string	Geben Sie den Namen ein
 st_enable_seeding_in_lobby_option	Die Verteilung zu erlauben
+st_enfieldl85a2_tactical_forend_name	L85A2 taktischer Vorderschaft
 st_eng_active_time_desc	Die Wirkungszeit der aktivierten Geräten vergrößert sich.
 st_eng_active_time_name	Wirkungszeit
 st_eng_electronic_desc	Lehrt dich mit neusten elektrischen Geräten und Prototypen umzugehen
@@ -2649,6 +2655,7 @@ st_exp_reward_match	Erhaltene Erfahrung
 st_exp_reward_premium	Premium Bonus
 st_experience	Erfahrung
 st_experience_modifier	Erhaltene Erfahrung
+st_fabdefence_ak47quadrail_forend_name	AK-47 FAB-Defense taktischer Vorderschaft
 st_fabdefence_miki_foregrip_desc	Rückstoß -3%. Zielzeit +1%.
 st_fabdefence_miki_foregrip_name	FAB-Defense MIKI Vordergriff
 st_fabdefence_ptk_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
@@ -2771,6 +2778,7 @@ st_gandp_ris_foregrip_name	G&P RIS Vordergriff
 st_general_volume_option	Allgemein
 st_generic_money_name	Rubeln
 st_geometry_quality_option	Geometrie Qualität
+st_glock17_9x19_33_round_mag_name	9x19 Magazin, 33 Schuss
 st_glock_17_description	Österreichische Pistole mit Polymerrahmen, Munition: 9x19. Diese ist auf Dauerfeuer umgebaut.
 st_glock_17_name	Glock 17
 st_go_to_knowledge_base_message	Database wird in Browser geöffnet.
@@ -2796,6 +2804,8 @@ st_hk_mp7_silencer_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x
 st_hk_mp7_silencer_name	H&K MP7A1
 st_hk_mp7_silencer_special_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Einzel- und Dauerfeuer.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legende"
+st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 Magazin, 30 Schuss
+st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 Magazin, 40 Schuss
 st_hold_artifact_action	Artefakt halten
 st_hour_short	st.
 st_hud_tutorial_frame_0_text_1	Kamera Lenkung
@@ -2929,8 +2939,11 @@ st_knw_protecting_desc	Während Sie in der Anomalie sind, erhalten Sie einen zus
 st_knw_protecting_name	Schutz der Anomalie
 st_knw_synergy_desc	Stärke der Artefakten vergrößert sich proportional zu ihrer Menge.
 st_knw_synergy_name	Synergie
+st_krebs_vepr_forend_name	Vepr taktischer Vorderschaft
 st_kriss_vector_description	Amerikanische Maschinenpistole, Munition: .45 ACP. In den 2000er Jahren von KRISS vorgestellt; ihr Rückstoßsystem lenkt den Verschluss nach unten ab und hält so die Mündung ruhig. Diese Waffe trägt ein Rotpunktvisier Walther Competition II. Einzel-, Feuerstoß- und Dauerfeuer.
 st_kriss_vector_name	KRISS Vector
+st_ks_23_frame_buttstock_name	KS-23M Schaft
+st_ks_23_original_buttstock_name	KS-23M Standard
 st_l85a2_description	Britisches Bullpup-Sturmgewehr, Munition: 5,56x45. Das Standardgewehr der britischen Armee.
 st_l85a2_name	L85A2
 st_label_invites	Einladung
@@ -2942,6 +2955,7 @@ st_label_support	System Nachrichten
 st_label_teamA	Verbündete 
 st_label_teamB	Gegner
 st_label_time_average	Wartezeit:
+st_lct_pk151_forend_name	PK-151 Vorderschaft
 st_leave_button	Verlassen
 st_leave_clan_message	Sind Sie sicher, dass Sie den Klan verlassen wollen?
 st_leave_clan_money_message	Sind Sie sicher, dass Sie den Clan auflösen wollen? Silber, das auf das Konto der Registrierung erfolgte, wird verloren.
@@ -2991,10 +3005,14 @@ st_login_menu_status_user_not_confirmed	Ihr Benutzerkonto ist nicht bestätigt. 
 st_login_str	E-mail
 st_lost_modifier	Verlorener Modifikator 
 st_loyalty_bonus_rep	Loyalität Bonus
+st_m4_556x45_30_round_mag_name	5.56x45 M4A1 Magazin, 30 Schuss, Metall
 st_m4a1_description	Amerikanischer Karabiner, Munition: 5,56x45. Eine verkürzte, leichtere Weiterentwicklung des M16-Gewehrs, in den 1990er Jahren bei den US-Streitkräften eingeführt; die Version M4A1 schießt vollautomatisch und wird von Spezialkräften verwendet. Einzel- und Dauerfeuer.
 st_m4a1_name	M4A1
+st_m4a1_tactical_forend_name	M4A1 taktischer Vorderschaft
 st_magnum_description	Der Magnum Revolver des Kalibers .357. War in 1955 zum ersten Mal vorgestellt. Einige meinen, dass es einer der besten Vertreter der Klasse ist. Es unterscheidet sich durch den weichen Abstieg und hocher Genauigkeit.
 st_magnum_name	Colt Phyton
+st_magpul_556x45_20_round_mag_name	5.56x45 Magpul Magazin, 20 Schuss
+st_magpul_556x45_40_round_mag_name	5.56x45 Magpul Magazin, 40 Schuss
 st_magpul_afg1_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
 st_magpul_afg1_foregrip_name	AFG-1 Vordergriff
 st_maintenance	Die technische Wartung des Server hat angefangen. Die Amwendung wird geschlossen.
@@ -3024,6 +3042,8 @@ st_match_settings_checkbox_training_match	Übungskampf
 st_match_settings_checkbox_training_match_hint	Modus des Training Raums
 st_match_settings_clan_match	Clan Kampf
 st_match_time_is_up	Spiel Zeit ist vorbei
+st_mauser_m712_20round_mag_name	7,62x39 Magazin, 20 Schuss
+st_mauser_m712_buttstock_name	Mauser M.712 Standard Holster
 st_mauser_m712_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
 st_mauser_m712_foregrip_name	Mauser M.712 Griff
 st_max_carried_weight_description	Tragbarer Gewicht
@@ -3096,6 +3116,8 @@ st_modified	Modifiziert
 st_modifier_reroll_description	Sie können nur einen Modifikator auf dem Gegenstand verändern, aber die unbeschränkte Male. Bei der Veränderung des Modifikators, wird es ihnen vorgeschlagen, drei zufälliger Modifikatoren zu wählen.
 st_modifier_reroll_timer_description	Für Silber ist nur eine Möglichkeit in 6 Stunden verfügbar.
 st_module_is_installed_on	Das Modul ist installiert auf
+st_molot_12x76_4_round_mag_name	Magazin 12x76, 5 Schuss
+st_molot_12x76_8_round_mag_name	Magazin 12x76, 8 Schuss
 st_money	Geld
 st_money_modifier	erhaltenes Silber
 st_money_reward_match	Kampf Gewinn
@@ -3125,6 +3147,7 @@ st_mp443_description	Russische Armeepistole, Munition: 9x19. 2003 als Ersatz fü
 st_mp443_name	MP-443 Gratsch
 st_mp5a1_description	Deutsche Maschinenpistole, Munition: 9x19. Der Klassiker von Polizei und Spezialeinheiten, mit Rollenverschluss.
 st_mp5a1_name	H&K MP5
+st_mp5a1_tactical_forend_name	H&K MP5 taktischer Vorderschaft
 st_msbs_carbine_description	Polnischer modularer Karabiner, Munition: 5,56x45. In den 2010er Jahren von der Militärtechnischen Akademie in Warschau und der Fabryka Broni in Radom entwickelt; von der polnischen Armee als Grot eingeführt. Diese Waffe trägt ein holografisches Visier EOTech 552. Einzel-, Feuerstoß- und Dauerfeuer.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Verwackeln des Zielfernrohrs
@@ -3320,6 +3343,7 @@ st_options_video	Graphik:
 st_options_voice	Stimme:
 st_options_volume	Lautstärke:
 st_other	Andere
+st_ots144a_tactical_handguard_name	OTs-14 taktischer Vorderschaft
 st_ots14_description	Russisches Bullpup-Sturmgewehr, Munition: 9x39. In den 1990er Jahren vom ZKIB SOO auf Basis der AKS-74U für Spezialeinheiten gebaut. Einzel- und Dauerfeuer.
 st_ots14_name	OZ-14 "Grosa"
 st_oust_commander	Kommandanten wechseln
@@ -3327,6 +3351,7 @@ st_overweight_penalty_description	Einfluss des Gewichts auf die Bewegungs Geschw
 st_overweight_penalty_name	Packer
 st_oxygen_tank_description	Der selbstgemachte Sauerstoffballon, von Handwerkern gemacht im Lager der Landstreicher. Die Atmungsmischung wird in zusammengepresster, nicht flüßiger Substanz bewahrt.
 st_oxygen_tank_name	Sauerstoffflasche
+st_p90_acm_forend_name	ACM FN P90 taktischer Vorderschaft
 st_pain_healt_correction_perc_name	Schmerz Grenze
 st_paperdoll_btn_ammo	Patronen
 st_paperdoll_btn_fix	Reparieren
@@ -3389,6 +3414,7 @@ st_points_earned	Ihr Niveau
 st_post_process_options	Postprozessoren Qualität
 st_pp2000_description	Description is not ready!!!
 st_pp2000_name	PP-2000
+st_ppsh_762x25_71_round_mag_name	PPSH 7,62x25 Trommelmagazin, 71 Schuss
 st_ppsh_description	Die sagenhaften Waffen des Sieges, die Maschinengewehr Pistole des Systems Schpagina. In den abgesonderten Staaten wurde sie bis zum Ende 80er Jahre verwendet. Mit einem Stangenmagazin.
 st_ppsh_name	PPSH-41
 st_premium	Premium
@@ -3484,6 +3510,7 @@ st_rdgm_name	Rauchgranate RDG-M
 st_reach_level	<green>Stufe </green> erreicht
 st_ready	Bereit
 st_redheat_ak_forend_name	AK Redheat taktischer Vorderschaft
+st_redheat_aks74u_custom_forend_name	AKS-74U RedHeat taktischer Vorderschaft
 st_refill_ammo_btn	Umbenennen
 st_refill_ammo_label	Ausrüstung
 st_regen_booster_description	Alte armee- Ration wurde Erfolgreich von den Armeen der GUS-Staaten in der Vorkrisenperiode verwendet. Erhöht den Metabolismus, dabei ziemlich lecker.
@@ -3670,6 +3697,7 @@ st_round_restart_in	Runde beginnt erneut in
 st_rpd_description	Description is not ready!!!
 st_rpd_name	RPD
 st_rpk_74m_545x39_45_round_mag_name	5,45x39 Magazin, 45 Schuss, ABS
+st_rpk_762x39_40_round_bakelite_mag_name	7.62x39 RPK Magazin, 40 Schuss, Bakelit
 st_rpk_description	RPD
 st_rpk_name	RPK-74M
 st_saiga_12_description	Russische Selbstladeflinte, Kaliber 12. In den 1990er Jahren von Ischmasch auf dem Kalaschnikow-System für Jagd und Sicherheitsdienste gebaut; die Version K hat einen kurzen Lauf und einen Klappschaft. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.
@@ -3852,6 +3880,7 @@ st_sks_premium_2_description	Der selbstnachladende Karabiner Simonowa mit Patron
 st_sks_premium_2_name	SKS "Pfeilspitze"
 st_sks_premium_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin.
 st_sks_premium_name	SKS-MF
+st_sks_tactical_forend_name	SKS taktischer Vorderschaft
 st_slide1_button_accept_label	Weiter
 st_slide1_text	Wir begrüssen Sie, Überlebender. Ihnen ist es geglückt, das Ende der Welt zu erleben. Nach den Wochen des Umherwanderns haben Sie endlich geschafft, bis zu den Stellen zu gelangen, die noch nicht dazugekommen sind, vom Wald absorbiert zu werden.
 st_slide1_text_enter_name	Welchen Namen wählen Sie in der neuen Welt?
@@ -4552,18 +4581,50 @@ st_srp_paired_new_empty	Neues Paar · leer
 st_srp_paired_new_tactical	Neues Paar · takt.
 st_srp_paired_swap_empty	Wechsel · leer
 st_srp_paired_swap_tactical	Wechsel · takt.
+st_srp_part_ak74n_545x39_30_round_backelite_mag_desc	Magazin, 30 Schuss
 st_srp_part_ak_545x39_backelite_30_round_mag_desc	Magazin, 30 Schuss
+st_srp_part_ak_545x39_plastic_30_round_mag_desc	Magazin, 30 Schuss
 st_srp_part_ak_midwest_extended_tactical_forend_desc	Handschutz
 st_srp_part_ak_zenit_rk3_pistolgrip_desc	Pistolengriff
+st_srp_part_akm_bakelite_pistolgrip_desc	Pistolengriff
 st_srp_part_akm_sb8_wood_pistolgrip_desc	Pistolengriff
+st_srp_part_akms_fabdefence_adapter_buttstock_desc	Schaft
+st_srp_part_aks74u_zenit_b11_forend_desc	Handschutz
 st_srp_part_armacon_charging_handle_desc	Spannhebel
+st_srp_part_enfieldl85a2_tactical_forend_desc	Handschutz
+st_srp_part_fabdefence_ak47quadrail_forend_desc	Handschutz
 st_srp_part_forend	Handschutz
+st_srp_part_glock17_9x19_33_round_mag_desc	Magazin, 33 Schuss
 st_srp_part_handle	Spannhebel
+st_srp_part_hkmp7_30_round_mag_desc	Magazin, 30 Schuss
+st_srp_part_hkmp7_40_round_mag_desc	Magazin, 40 Schuss
+st_srp_part_krebs_vepr_forend_desc	Handschutz
+st_srp_part_ks_23_frame_buttstock_desc	Schaft
+st_srp_part_ks_23_original_buttstock_desc	Schaft
+st_srp_part_lct_pk151_forend_desc	Handschutz
+st_srp_part_m4_556x45_30_round_mag_desc	Magazin, 30 Schuss
+st_srp_part_m4a1_tactical_forend_desc	Handschutz
 st_srp_part_magazine	Magazin
+st_srp_part_magpul_556x45_20_round_mag_desc	Magazin, 20 Schuss
+st_srp_part_magpul_556x45_40_round_mag_desc	Magazin, 40 Schuss
+st_srp_part_mauser_m712_20round_mag_desc	Magazin, 20 Schuss
+st_srp_part_mauser_m712_buttstock_desc	Schaft
+st_srp_part_molot_12x76_4_round_mag_desc	Magazin, 4 Schuss
+st_srp_part_molot_12x76_8_round_mag_desc	Magazin, 8 Schuss
+st_srp_part_mp5a1_tactical_forend_desc	Handschutz
+st_srp_part_ots144a_tactical_handguard_desc	Handschutz
+st_srp_part_p90_acm_forend_desc	Handschutz
 st_srp_part_pistol_grip	Pistolengriff
+st_srp_part_ppsh_762x25_71_round_mag_desc	Magazin, 71 Schuss
 st_srp_part_redheat_ak_forend_desc	Handschutz
+st_srp_part_redheat_aks74u_custom_forend_desc	Handschutz
 st_srp_part_rpk_74m_545x39_45_round_mag_desc	Magazin, 45 Schuss
+st_srp_part_rpk_762x39_40_round_bakelite_mag_desc	Magazin, 40 Schuss
+st_srp_part_sks_tactical_forend_desc	Handschutz
 st_srp_part_stock	Schaft
+st_srp_part_valmet_rk62_long_tactical_forend_desc	Handschutz
+st_srp_part_winchester_1894_shell_holder_desc	Schaft
+st_srp_part_winchester_1894_speedcharger_desc	Spannhebel
 st_srp_particles_quality_hint	Beleuchtung von Rauch und Funken.\n+ Auf höheren Stufen beleuchten mehr Lichtquellen den Rauch.\n- Dichter Rauch belastet die Grafikkarte stärker.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Zeigt im Match die Bildrate und was sie begrenzt.\n+ Zeigt, welche Einstellung man senken sollte\n- Braucht etwas Platz auf dem Bildschirm
@@ -5169,6 +5230,7 @@ st_val_description	Description is not ready!!!
 st_val_name	AS "Wal"
 st_valmet_description	Finnisches Sturmgewehr, Munition: 7,62x39. Von Valmet und Sako auf Grundlage der Kalaschnikow gebaut und 1962 bei den finnischen Streitkräften eingeführt, daher der Name. Bekannt für Präzision und Zuverlässigkeit unter arktischen Bedingungen. Einzel- und Dauerfeuer.
 st_valmet_name	Valmet Rk.62
+st_valmet_rk62_long_tactical_forend_name	Valmet Rk.62 taktischer Vorderschaft
 st_vepr_12_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.
 st_vepr_12_name	Vepr-12
 st_vepr_12_premium_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.
@@ -5221,6 +5283,8 @@ st_weight_booster_description	Das Protein, das die notwendigen Stoffe für die G
 st_weight_booster_name	 Anomalie Starke
 st_winchester1894_description	Entwickelt vom amerikanischen Konstrukteur im Jahre 1894, wurde das vorliegende Gewehr bis 2006 ausgegeben, was zugelassen hat, eines der bekanntesten und populären Jagdgewehre zu werden. Mit einem Röhrenmagazin.
 st_winchester1894_name	Winchester 1894
+st_winchester_1894_shell_holder_name	Winchester 1894 Patronengurt
+st_winchester_1894_speedcharger_name	Winchester 1894 Ladehebel
 st_wrong_skill_points_count	Falsche Fähigkeiten Anzahl
 st_wrong_symbol_clan_string	Zeile enthält nicht druckbare Zeichen
 st_you_have_no_voucher_for_premium	Sie haben kein Formular für den Premium Konto.

@@ -1,9 +1,13 @@
 //! Exercise the lobby's real upgrade and form-switch rules on an in-memory
 //! account. Run with the composed server-game-data.db as the only argument.
+//! A part goes on over what the gun holds, and comes off again, unless the form
+//! it makes cannot hold that (a worn forend where a second sight's rail was):
+//! then the server refuses it and the gun stays as it was.
 #![forbid(unsafe_code)]
 
 use std::path::PathBuf;
 
+use session::v026g::items_rules::ItemError;
 use session::v026g::{Account, KitSlot, items_rules, rules};
 use survarium::v026g::lobby::requests::INVENTORY_SLOT;
 use survarium::v026g::dictionary::Dictionary;
@@ -75,8 +79,10 @@ fn main() {
             let part_id = part_id.unwrap();
             let slot = fit.slot as u8;
             assert!(items_rules::attach_upgrade(&mut account, host, part_id, 3).is_err());
-            // an item of no form of the set is no host for its parts
-            let other = account.add_item(if set.forms.contains(&3) { 63 } else { 3 }, 83);
+            // an item of no set that takes the part is no host for it (parts are shared: the
+            // RPK-74M's 45 goes on the AK-74M and the AKS-74U alike)
+            let other = [3, 63].into_iter().find(|&id| dictionary.part_fit(id, part).is_none()).expect("a gun without the part");
+            let other = account.add_item(other, 83);
             assert!(items_rules::attach_upgrade(&mut account, other, part_id, slot).is_err());
             let held = Some(KitSlot { item_id: host, count: 1 });
             assert!(account.kits.len() >= 2);
@@ -88,6 +94,7 @@ fn main() {
                 .into_iter()
                 .filter_map(|kind| fits.iter().find(|(_, k)| *k == kind).copied())
                 .collect::<Vec<_>>();
+            let mut refused = Vec::new();
             for kit in fits.iter().map(std::slice::from_ref).chain([combined.as_slice()]) {
                 let mut parts = Vec::new();
                 for &(id, kind) in kit {
@@ -105,12 +112,17 @@ fn main() {
                 let before = account.item(host).unwrap().clone();
                 assert_eq!(before.upgrades.len(), kit.len());
                 assert_eq!(before.dict_id, start);
-                items_rules::attach_upgrade(&mut account, host, part_id, slot).unwrap();
-                let mut expected = before.clone();
-                expected.dict_id = end;
-                assert_eq!(account.item(host), Some(&expected));
-                assert!(account.kits.iter().take(2).all(|kit| kit.slots[7] == held));
-                items_rules::detach_upgrade(&mut account, host, part_id).unwrap();
+                match items_rules::attach_upgrade(&mut account, host, part_id, slot) {
+                    Ok(_) => {
+                        let mut expected = before.clone();
+                        expected.dict_id = end;
+                        assert_eq!(account.item(host), Some(&expected));
+                        assert!(account.kits.iter().take(2).all(|kit| kit.slots[7] == held));
+                        items_rules::detach_upgrade(&mut account, host, part_id).unwrap();
+                    }
+                    Err(ItemError::Unfit) => refused.push(kit),
+                    Err(error) => panic!("{start} -> {end} holding {kit:?}: {error:?}"),
+                }
                 assert_eq!(account.item(host), Some(&before));
                 for part in parts {
                     items_rules::detach_upgrade(&mut account, host, part).expect("remove");
@@ -120,7 +132,13 @@ fn main() {
             items_rules::attach_upgrade(&mut account, host, part_id, slot).unwrap();
             rules::sell(&mut account, part_id, 1).expect("sell the fitted part");
             assert_eq!(account.item(host).unwrap().dict_id, start);
-            println!("{start} -> {end} -> {start}, {} individual modules and {} together", fits.len(), combined.len());
+            println!(
+                "{start} -> {end} -> {start}, {} individual modules and {} together, {} of those kits refused{}",
+                fits.len(),
+                combined.len(),
+                refused.len(),
+                if refused.is_empty() { String::new() } else { format!(": {refused:?}") }
+            );
         }
     }
 }

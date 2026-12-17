@@ -158,6 +158,7 @@ st_ak12_premium_description	Rifle de assalto russo da nova geração Kalashnikov
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Uma versão moderna da submetralhadora Kalashnikov. Ganhou uma boa reputação entre as forças armadas. Possui modo de disparo único e rajada. Munição: 5,45x39
 st_ak74m_name	AK-74M
+st_ak74n_545x39_30_round_backelite_mag_name	5.45x39 magazine, 30 rnd., bakelite
 st_ak74n_bundle_descr	<white>Contém os seguintes itens:\n- "AK-74N" melhorada.\n- 2000 balas de 5.45x39 7N6M.</white>\n
 st_ak74n_bundle_name	Conjunto "AK-74N"
 st_ak74n_description	Descrição ainda não disponível.
@@ -167,10 +168,12 @@ st_ak74u_name	AKS-74U
 st_ak74u_premium_description	Versão encurtada da AK74, munição: 5.45x39. Graças ao tamanho, foi muito usada por paraquedistas, pela polícia e por empresas de segurança. Possui modo de disparo único e automático.
 st_ak74u_premium_name	AKS-74U "Corsário"
 st_ak_545x39_backelite_30_round_mag_name	5.45x39 magazine, 30 rd., bakelite
+st_ak_545x39_plastic_30_round_mag_name	5.45x39 magazine, 30 rd., plastic
 st_ak_midwest_extended_tactical_forend_name	Midwest ex. tactical forend
 st_ak_zenit_rk2_foregrip_desc	Recuo -3%. Tempo de mira +1%.
 st_ak_zenit_rk2_foregrip_name	Empunhadura tática "Zenit" RK-2
 st_ak_zenit_rk3_pistolgrip_name	Zenit RK-3 pistol grip
+st_akm_bakelite_pistolgrip_name	AKM pistol grip, bakelite
 st_akm_sb8_wood_pistolgrip_name	AKM pistol grip, plywood
 st_akmn_description	Rifle de assalto Kalashnikov modificado para munição 7.62x39mm. Sua potência e confiabilidade fazem dele uma arma útil até hoje. Possui modo de disparo único e automático.
 st_akmn_name	AKM
@@ -178,6 +181,8 @@ st_akmn_premium_2_description	Rifle de assalto Kalashnikov modificado para muni�
 st_akmn_premium_2_name	AKM "Vingador"
 st_akmn_premium_description	Rifle de assalto Kalashnikov modificado para munição 7.62x39mm. Sua potência e confiabilidade fazem dele uma arma útil até hoje. Possui modo de disparo único e automático.
 st_akmn_premium_name	AKM '65
+st_akms_fabdefence_adapter_buttstock_name	AKMS FAB-Defense bracket
+st_aks74u_zenit_b11_forend_name	Zenit B-11 forend
 st_all_factions	Todos comerciantes
 st_all_quests	Mostrar todas a missões
 st_already_as_reserve_in_team	O jogador já está na reserva
@@ -2600,6 +2605,7 @@ st_empty_ammo_message	Munição insuficiente!
 st_empty_clan_string	Coloque o nome do Clã
 st_empty_name_string	Coloque o nome
 st_enable_seeding_in_lobby_option	Ativar semeação
+st_enfieldl85a2_tactical_forend_name	L85A2 tactical forend
 st_eng_active_time_desc	Aumenta o tempo de funcionamento dos dispositivos ativados.
 st_eng_active_time_name	Duração
 st_eng_electronic_desc	Ensina você a usar os dispositivos eletrônicos e protótipos mais modernos.
@@ -2649,6 +2655,7 @@ st_exp_reward_match	Experiência ganha
 st_exp_reward_premium	Bônus Premium
 st_experience	Experiência
 st_experience_modifier	Experiência recebida
+st_fabdefence_ak47quadrail_forend_name	AK-47 FAB-Defense tactical forend
 st_fabdefence_miki_foregrip_desc	Recuo -3%. Tempo de mira +1%.
 st_fabdefence_miki_foregrip_name	Empunhadura FAB-Defense MIKI
 st_fabdefence_ptk_foregrip_desc	Recuo -3.5%. Tempo de mira +1.2%.
@@ -2771,6 +2778,7 @@ st_gandp_ris_foregrip_name	Empunhadura G&P RIS
 st_general_volume_option	Mestre
 st_generic_money_name	Rublos
 st_geometry_quality_option	Qualidade geométrica
+st_glock17_9x19_33_round_mag_name	9x19 magazine, 33 rnd.
 st_glock_17_description	Pistola austríaca com armação de polímero, munição: 9x19. Esta foi convertida para disparo totalmente automático.
 st_glock_17_name	Glock 17
 st_go_to_knowledge_base_message	O conhecimento base será aberto em uma nova janela do navegador.
@@ -2796,6 +2804,8 @@ st_hk_mp7_silencer_description	Arma de defesa pessoal alemã, munição: 4.6x30,
 st_hk_mp7_silencer_name	H&K MP7A1
 st_hk_mp7_silencer_special_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Possui modo de disparo único e automático.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Lenda"
+st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 magazine, 30 rd.
+st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 magazine, 40 rd.
 st_hold_artifact_action	Segurar artefato
 st_hour_short	h.
 st_hud_tutorial_frame_0_text_1	Controle da Câmera
@@ -2929,8 +2939,11 @@ st_knw_protecting_desc	Dentro de uma anomalia, você ganha proteção extra cont
 st_knw_protecting_name	Escudo da anomalia
 st_knw_synergy_desc	O poder dos artefatos cresce proporcionalmente à quantidade deles.
 st_knw_synergy_name	Sinergia
+st_krebs_vepr_forend_name	Krebs tactical forend
 st_kriss_vector_description	Submetralhadora americana, munição: .45 ACP. Lançada pela KRISS nos anos 2000; seu sistema de recuo move o ferrolho para baixo, o que impede o cano de subir. Esta vem com colimador Walther Competition II. Possui modo de disparo único, em rajada e automático.
 st_kriss_vector_name	KRISS Vector
+st_ks_23_frame_buttstock_name	KS-23M frame stock
+st_ks_23_original_buttstock_name	KS-23M stock
 st_l85a2_description	Rifle de assalto bullpup britânico, munição: 5.56x45. O rifle padrão do Exército Britânico.
 st_l85a2_name	L85A2
 st_label_invites	Convites
@@ -2942,6 +2955,7 @@ st_label_support	Mensagens do sistema
 st_label_teamA	Aliados
 st_label_teamB	Oponentes
 st_label_time_average	Tempo de espera:
+st_lct_pk151_forend_name	PK-151 forend
 st_leave_button	Sair
 st_leave_clan_message	Você tem certeza que quer sair do Clã?
 st_leave_clan_money_message	Tem certeza de que quer deixar o clã? A prata depositada para o registro será perdida.
@@ -2991,10 +3005,14 @@ st_login_menu_status_user_not_confirmed	Sua conta não foi verificada. Use o lin
 st_login_str	E-mail
 st_lost_modifier	Você perdeu a modificação
 st_loyalty_bonus_rep	Bônus de lealdade
+st_m4_556x45_30_round_mag_name	5.56x45 M4A1 magazine, 30 rd., metal
 st_m4a1_description	Carabina americana, munição: 5.56x45. Versão encurtada e mais leve do rifle M16, adotada pelas forças armadas dos EUA nos anos 1990; a versão M4A1 dispara no automático e é usada por forças especiais. Possui modo de disparo único e automático.
 st_m4a1_name	M4A1
+st_m4a1_tactical_forend_name	M4A1 tactical forend
 st_magnum_description	Um revólver de calibre .357 Magnum. Foi criado em 1955. Alguns acreditam que é um dos melhores da sua classe. Destacado por sua suavidade e alta precisão.
 st_magnum_name	Colt Python
+st_magpul_556x45_20_round_mag_name	5.56x45 Magpul magazine, 20 rd.
+st_magpul_556x45_40_round_mag_name	5.56x45 Magpul magazine, 40 rd.
 st_magpul_afg1_foregrip_desc	Recuo -3.5%. Tempo de mira +1.2%.
 st_magpul_afg1_foregrip_name	Empunhadura AFG-1
 st_maintenance	A manutenção dos servidores está em andamento. O aplicativo será fechado.
@@ -3024,6 +3042,8 @@ st_match_settings_checkbox_training_match	Treinamento
 st_match_settings_checkbox_training_match_hint	Modo Treinamento
 st_match_settings_clan_match	Partida de Clã
 st_match_time_is_up	O tempo acabou!
+st_mauser_m712_20round_mag_name	7.63x25 magazine, 20 rnd.
+st_mauser_m712_buttstock_name	Mauser M.712 stock-holster
 st_mauser_m712_foregrip_desc	Recuo -3.5%. Tempo de mira +1.2%.
 st_mauser_m712_foregrip_name	Empunhadura da Mauser M.712
 st_max_carried_weight_description	Peso máximo:
@@ -3096,6 +3116,8 @@ st_modified	Melhorado
 st_modifier_reroll_description	Você pode alterar apenas um modificador de um item, mas quantas vezes quiser. Ao alterar o modificador, você poderá escolher um entre três modificadores aleatórios.
 st_modifier_reroll_timer_description	Apenas uma tentativa em 6 horas está disponível ao pagar com prata.
 st_module_is_installed_on	O módulo está instalado em
+st_molot_12x76_4_round_mag_name	magazine 12x76, 5 rd.
+st_molot_12x76_8_round_mag_name	magazine 12x76, 8 rd.
 st_money	Dinheiro
 st_money_modifier	Prata recebida
 st_money_reward_match	Recompensa da Partida
@@ -3125,6 +3147,7 @@ st_mp443_description	Pistola militar russa, munição: 9x19. Adotada em 2003 par
 st_mp443_name	MP-443 Grach
 st_mp5a1_description	Submetralhadora alemã, munição: 9x19. Um clássico das polícias e forças especiais, com ferrolho retardado por roletes.
 st_mp5a1_name	H&K MP5
+st_mp5a1_tactical_forend_name	H&K MP5 tactical forend
 st_msbs_carbine_description	Carabina modular polonesa, munição: 5.56x45. Desenvolvida nos anos 2010 pela Universidade Militar de Tecnologia de Varsóvia e pela Fabryka Broni de Radom; adotada pelo exército polonês como Grot. Esta vem com mira holográfica EOTech 552. Possui modo de disparo único, em rajada e automático.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Balançar da mira
@@ -3320,6 +3343,7 @@ st_options_video	Gráficos
 st_options_voice	Voz:
 st_options_volume	Volume:
 st_other	Outro
+st_ots144a_tactical_handguard_name	OTs-14 tactical forend
 st_ots14_description	Rifle de assalto bullpup russo, munição: 9x39. Criado pelo TsKIB SOO nos anos 1990 com base na AKS-74U, para unidades especiais. Disparo único e automático.
 st_ots14_name	OTs-14 "Groza"
 st_oust_commander	Mudar Comandante
@@ -3327,6 +3351,7 @@ st_overweight_penalty_description	A influência do peso na velocidade de movimen
 st_overweight_penalty_name	Formiga
 st_oxygen_tank_description	Tanque de oxigênio feito à mão por artesãos no acampamento dos Coletores. A mistura respiratória é armazenada comprimida, sem ser liquefeita.
 st_oxygen_tank_name	Tanque de Oxigênio
+st_p90_acm_forend_name	ACM FN P90 tactical forend
 st_pain_healt_correction_perc_name	Limite de dor
 st_paperdoll_btn_ammo	Munição
 st_paperdoll_btn_fix	Reparar
@@ -3389,6 +3414,7 @@ st_points_earned	Seu Nível
 st_post_process_options	Qualidade do pós-processamento
 st_pp2000_description	Descrição ainda não disponível.
 st_pp2000_name	PP-2000
+st_ppsh_762x25_71_round_mag_name	PPSH 7.62x25 drum magazine, 71 rd.
 st_ppsh_description	Submetralhadora Shpagin, a lendária arma da vitória. Em alguns países foi usada até o fim dos anos 1980. Equipada com carregador de caixa.
 st_ppsh_name	PPSH-41
 st_premium	Premium
@@ -3484,6 +3510,7 @@ st_rdgm_name	Granada de fumaça RDG-M
 st_reach_level	alcançou o <green>Nível</green>
 st_ready	Pronto
 st_redheat_ak_forend_name	AK Redheat tactical forend
+st_redheat_aks74u_custom_forend_name	AKS-74U RedHeat tactical forend
 st_refill_ammo_btn	Aplicar
 st_refill_ammo_label	Munição
 st_regen_booster_description	Ração militar antiga. Usada com sucesso pelos exércitos dos países da CEI no período pré-crise. Acelera o metabolismo e ainda é bem gostosa.
@@ -3670,6 +3697,7 @@ st_round_restart_in	Rodada reinicia em
 st_rpd_description	Descrição ainda não disponível.
 st_rpd_name	RPD
 st_rpk_74m_545x39_45_round_mag_name	5.45x39 magazine, 45 rd., plastic
+st_rpk_762x39_40_round_bakelite_mag_name	7.62x39 RPK magazine, 40 rd., bakelite
 st_rpk_description	Descrição ainda não disponível.
 st_rpk_name	RPK-74M
 st_saiga_12_description	Escopeta semiautomática russa, calibre 12. Fabricada pela Izhmash com base no sistema Kalashnikov nos anos 1990, para caça e serviços de segurança; a versão K tem cano curto e coronha dobrável. Equipada com carregador de caixa. Apenas disparo único.
@@ -3852,6 +3880,7 @@ st_sks_premium_2_description	Carabina semiautomática Simonov, calibre 7.62x39. 
 st_sks_premium_2_name	SKS "Arrow Head"
 st_sks_premium_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo.
 st_sks_premium_name	SKS-MF
+st_sks_tactical_forend_name	SKS tactical forend
 st_slide1_button_accept_label	Próximo
 st_slide1_text	Olá, Sobrevivente. Você teve sorte de sobreviver ao fim do mundo. Após semanas vagando, você finalmente conseguiu chegar a lugares que ainda não foram absorvidos pela Floresta.
 st_slide1_text_enter_name	Qual será o seu Nome no Novo Mundo?
@@ -4552,18 +4581,50 @@ st_srp_paired_new_empty	Novo par · vazio
 st_srp_paired_new_tactical	Novo par · tática
 st_srp_paired_swap_empty	Troca · vazio
 st_srp_paired_swap_tactical	Troca · tática
+st_srp_part_ak74n_545x39_30_round_backelite_mag_desc	Carregador, 30 munições
 st_srp_part_ak_545x39_backelite_30_round_mag_desc	Carregador, 30 munições
+st_srp_part_ak_545x39_plastic_30_round_mag_desc	Carregador, 30 munições
 st_srp_part_ak_midwest_extended_tactical_forend_desc	Guarda-mão
 st_srp_part_ak_zenit_rk3_pistolgrip_desc	Empunhadura de pistola
+st_srp_part_akm_bakelite_pistolgrip_desc	Empunhadura de pistola
 st_srp_part_akm_sb8_wood_pistolgrip_desc	Empunhadura de pistola
+st_srp_part_akms_fabdefence_adapter_buttstock_desc	Coronha
+st_srp_part_aks74u_zenit_b11_forend_desc	Guarda-mão
 st_srp_part_armacon_charging_handle_desc	Alavanca de manejo
+st_srp_part_enfieldl85a2_tactical_forend_desc	Guarda-mão
+st_srp_part_fabdefence_ak47quadrail_forend_desc	Guarda-mão
 st_srp_part_forend	Guarda-mão
+st_srp_part_glock17_9x19_33_round_mag_desc	Carregador, 33 munições
 st_srp_part_handle	Alavanca de manejo
+st_srp_part_hkmp7_30_round_mag_desc	Carregador, 30 munições
+st_srp_part_hkmp7_40_round_mag_desc	Carregador, 40 munições
+st_srp_part_krebs_vepr_forend_desc	Guarda-mão
+st_srp_part_ks_23_frame_buttstock_desc	Coronha
+st_srp_part_ks_23_original_buttstock_desc	Coronha
+st_srp_part_lct_pk151_forend_desc	Guarda-mão
+st_srp_part_m4_556x45_30_round_mag_desc	Carregador, 30 munições
+st_srp_part_m4a1_tactical_forend_desc	Guarda-mão
 st_srp_part_magazine	Carregador
+st_srp_part_magpul_556x45_20_round_mag_desc	Carregador, 20 munições
+st_srp_part_magpul_556x45_40_round_mag_desc	Carregador, 40 munições
+st_srp_part_mauser_m712_20round_mag_desc	Carregador, 20 munições
+st_srp_part_mauser_m712_buttstock_desc	Coronha
+st_srp_part_molot_12x76_4_round_mag_desc	Carregador, 4 munições
+st_srp_part_molot_12x76_8_round_mag_desc	Carregador, 8 munições
+st_srp_part_mp5a1_tactical_forend_desc	Guarda-mão
+st_srp_part_ots144a_tactical_handguard_desc	Guarda-mão
+st_srp_part_p90_acm_forend_desc	Guarda-mão
 st_srp_part_pistol_grip	Empunhadura de pistola
+st_srp_part_ppsh_762x25_71_round_mag_desc	Carregador, 71 munições
 st_srp_part_redheat_ak_forend_desc	Guarda-mão
+st_srp_part_redheat_aks74u_custom_forend_desc	Guarda-mão
 st_srp_part_rpk_74m_545x39_45_round_mag_desc	Carregador, 45 munições
+st_srp_part_rpk_762x39_40_round_bakelite_mag_desc	Carregador, 40 munições
+st_srp_part_sks_tactical_forend_desc	Guarda-mão
 st_srp_part_stock	Coronha
+st_srp_part_valmet_rk62_long_tactical_forend_desc	Guarda-mão
+st_srp_part_winchester_1894_shell_holder_desc	Coronha
+st_srp_part_winchester_1894_speedcharger_desc	Alavanca de manejo
 st_srp_particles_quality_hint	Iluminação de fumaça e faíscas.\n+ Em níveis mais altos, mais fontes de luz iluminam a fumaça.\n- Fumaça densa exige mais da placa de vídeo.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Mostra na partida o FPS e o que o limita.\n+ Mostra qual opção baixar\n- Ocupa um pouco de espaço na tela
@@ -5169,6 +5230,7 @@ st_val_description	Descrição ainda não disponível.
 st_val_name	AS "Val"
 st_valmet_description	Rifle de assalto finlandês, munição: 7.62x39. Baseado no projeto Kalashnikov, foi fabricado pela Valmet e pela Sako e adotado pelas Forças de Defesa da Finlândia em 1962, o que lhe deu o nome. Conhecido pela precisão e confiabilidade em condições árticas. Possui modo de disparo único e automático.
 st_valmet_name	Valmet Rk.62
+st_valmet_rk62_long_tactical_forend_name	Valmet Rk.62 tactical forend
 st_vepr_12_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Apenas disparo único.
 st_vepr_12_name	Vepr-12
 st_vepr_12_premium_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Apenas disparo único.
@@ -5221,6 +5283,8 @@ st_weight_booster_description	Proteína com nutrientes essenciais para o crescim
 st_weight_booster_name	Proteína de Força Anômala
 st_winchester1894_description	Desenvolvido por um engenheiro americano em 1894, este rifle foi fabricado até 2006, o que o tornou um dos rifles de caça mais conhecidos e populares. Ação por alavanca, com carregador tubular.
 st_winchester1894_name	Winchester 1894
+st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
+st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
 st_wrong_skill_points_count	Número errado de pontos de habilidade
 st_wrong_symbol_clan_string	O texto possui caracteres não válidos
 st_you_have_no_voucher_for_premium	Você não tem um cupom para ativar o Premium
