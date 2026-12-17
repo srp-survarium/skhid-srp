@@ -103,9 +103,15 @@ const interval = g => A.interval(g.w);
 const REF_SPEED = 800, LEAD = 0.15;
 const speedFactor = (g, d) => (1 + d / (REF_SPEED * LEAD)) / (1 + d / ((g.ammo.muzzle_speed || REF_SPEED) * LEAD));
 const paceFactor = g => Math.max(1, Math.min(2, Math.sqrt(600 / g.w.rpm)));
+// - its recoil character, as measured in the camera model against a Normal weapon of the class at the same
+//   fire rate (the recoil tests of scripts/weapon-balance/audit.test.js print these);
 // - a scoped sniper rifle's aimed shot: its own row, before the bullet's speed.
+const CHARACTER = { Tapper: { 10: 0.86, 20: 1.14, 40: 1.31, 70: 1.14 }, 'S curve': { 10: 0.97, 20: 0.95, 40: 0.94, 70: 0.98 },
+  Laser: { 10: 1.27, 20: 1.25, 40: 1.23, 70: 1.08 }, Wild: { 10: 0.95, 20: 0.92, 40: 0.90, 70: 0.93 } };
+const character = {}; for (const row of rows('characters.tsv', __dirname).slice(1)) character[row[0]] = row[1];
+const charFactor = (g, d) => (CHARACTER[character[g.key]] || {})[d] || 1;
 const SCOPED = { 10: 0.6, 20: 0.6, 40: 0.5, 70: 0.4 };
-const acc = (g, d) => Math.min(0.9, (g.cls === 'Sniper' && g.w.rpm <= 350 ? SCOPED[d] : ACC[d] * paceFactor(g) * (g.cls === 'Shotgun' ? 1.5 : 1)) * speedFactor(g, d));
+const acc = (g, d) => Math.min(0.9, (g.cls === 'Sniper' && g.w.rpm <= 350 ? SCOPED[d] : ACC[d] * paceFactor(g) * (g.cls === 'Shotgun' ? 1.5 : 1) * charFactor(g, d)) * speedFactor(g, d));
 // Aim, then the rounds a kill takes at that accuracy. Reloads are not counted (the owner, 2026-12-17:
 // reloads do not decide medium range); a small magazine is judged by kills a magazine instead.
 function killTime(g, a, d) {
@@ -198,13 +204,13 @@ for (const L of [1, 2, 3]) {
   const nextVests = Object.values(pieces).filter(p => p.level === L + 1 && p.slot === 'torso' && !p.copy).map(p => p.armor);
   const nextMid = nextVests.length ? median(nextVests) : NaN;
   P(`\n### Weapons\n\nVests of the level: lightest ${f2(light)}, median ${f2(mid)}, heaviest ${f2(heavy)}${nextVests.length ? `; next level's median ${f2(nextMid)}` : ''}.`);
-  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m for a 600 rounds a minute weapon with an 800 m/s bullet; better for slower fire, worse for slower bullets, shotguns half again), with aim time, without reloads or a recoil character.\n');
-  P('| Weapon | Class | Gr. | Hits: light / median / heavy | Next level | Bullet m/s | Hit share at 40 m | Rounds at 20 m | Magazine | Kills a magazine | Kill time 10 m | 20 m | 40 m | 70 m | Ammo |');
-  P('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m for a 600 rounds a minute weapon with an 800 m/s bullet; better for slower fire, worse for slower bullets, shotguns half again, and moved by the recoil character), with aim time, without reloads.\n');
+  P('| Weapon | Class | Recoil | Gr. | Hits: light / median / heavy | Next level | Bullet m/s | Hit share at 40 m | Rounds at 20 m | Magazine | Kills a magazine | Kill time 10 m | 20 m | 40 m | 70 m | Ammo |');
+  P('|---|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   const t = (g, d) => { const k = killTime(g, mid, d); return Number.isFinite(k.time) ? f2(k.time) + ' s' : '-'; };
   for (const g of own.sort((a, b) => a.cls.localeCompare(b.cls) || a.w.level - b.w.level)) {
     const h = hits(g, 'front', mid), n = killTime(g, mid, 20).rounds;
-    P(`| ${g.name} | ${g.cls} | ${g.w.level} | ${hits(g, 'front', light)} / ${h} / ${hits(g, 'front', heavy)} | ${nextVests.length ? hits(g, 'front', nextMid) : '-'} | ${g.ammo.muzzle_speed} | ${pct(acc(g, 40))} | ${n} | ${g.w.magazine} | ${f2(g.w.magazine / n)} | ${t(g, 10)} | ${t(g, 20)} | ${t(g, 40)} | ${t(g, 70)} | ${(DATA.compat[g.key] || []).length} |`);
+    P(`| ${g.name} | ${g.cls} | ${character[g.key] || 'Normal'} | ${g.w.level} | ${hits(g, 'front', light)} / ${h} / ${hits(g, 'front', heavy)} | ${nextVests.length ? hits(g, 'front', nextMid) : '-'} | ${g.ammo.muzzle_speed} | ${pct(acc(g, 40))} | ${n} | ${g.w.magazine} | ${f2(g.w.magazine / n)} | ${t(g, 10)} | ${t(g, 20)} | ${t(g, 40)} | ${t(g, 70)} | ${(DATA.compat[g.key] || []).length} |`);
   }
   P('\n| Class | Weapons | Median kill time 10 m | 20 m | 40 m | 70 m |'); P('|---|---:|---:|---:|---:|---:|');
   for (const c of ['SMG', 'Rifle', 'Shotgun', 'Sniper', 'MG']) { const l = cls(c); if (!l.length) continue;
