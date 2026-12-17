@@ -421,6 +421,9 @@ package survarium.upgrade
       // come packed into at most three records, the weapon kit (docs/notes/weapon-kit.md, exe patch
       // 68): kitUpgrades gives the window their slots.
       protected static const WEAPON_DECALS:int = 2;
+      
+      // A helmet's decal slots (the server's HELMET_DECAL_SLOTS).
+      protected static const HELMET_DECALS:int = 1;
 
       // each slot's place as the movie has it (armour's window): [x, y, scaleX, scaleY] by slot
       protected var _slotPlaces:Dictionary;
@@ -1197,9 +1200,9 @@ package survarium.upgrade
          if(Boolean(this._data))
          {
             trace("UW:upgrade_item_selected::",this._data.itemId,"up",this._data.upgrades.length,resetSlots,"decalSlots::",this._data.decalAvailable,"camoSlots::",this._data.camoAvailable);
-            this.decalSlot.visible = this._data.decalAvailable > 0;
-            this.decalSlot1.visible = this._data.decalAvailable > 1;
-            this.decalSlot2.visible = this._data.decalAvailable > 2;
+            this.decalSlot.visible = this.armourDecals() > 0;
+            this.decalSlot1.visible = this.armourDecals() > 1;
+            this.decalSlot2.visible = this.armourDecals() > 2;
             this.camoSlot.visible = hasCamouflageSlot(this._data);
             this.hidePartSlots();
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
@@ -1679,6 +1682,13 @@ package survarium.upgrade
          }
       }
 
+      // The decal slots an armour piece's window shows: the item's, a helmet's at most HELMET_DECALS.
+      protected function armourDecals() : int
+      {
+         var slots:int = int(this._data.decalAvailable);
+         return int(this._data.category) == ItemCategory.HELMETS ? Math.min(slots,HELMET_DECALS) : slots;
+      }
+      
       // The decal slots a weapon's window shows: the item's, at most WEAPON_DECALS.
       protected function weaponDecals() : int
       {

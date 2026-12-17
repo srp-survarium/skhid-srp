@@ -61,3 +61,10 @@ effect_wet_surface's technique 4 (the copy, t_base the normal target, into rt 0x
 (context +0x3de4), view_to_shadow (transposed), rain_offset and rain_density, the scene view's
 environment_rain_wet_intensity (+0x3a0, 0x00628514). The program's blob is vostok 0.10b's source
 byte for byte (srp-026g/shaders/v011w.sh check).
+
+The death effect (read in the retail code, 2026-12-17). game_world::load (0x005dee10) asks with each
+map for particles/player_death 16 times (class 0x40, 0x005df187..0x005df1b0, after weapons/trace), and
+game_world::on_project_loaded (0x005de2c0) keeps the 16 at game_world+0x264..+0x2A0 (0x005de629..
+0x005de6e0). No 0.11e function reads those slots back (every instruction of the PDB's functions with
+a +0x264 or +0x1A4 operand, the +0xC0 interface play_particle 0x00795a10 is called through), so the
+alpha loads it and draws it nowhere found. 0.26g has no such name or slot.

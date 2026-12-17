@@ -1,0 +1,20 @@
+# Patch 412: the lobby's decal editor works on the shown kit's helmet: the surface it bakes on,
+# the camera's height and the place's pick (helmet_decal.rs; docs/notes/helmet-decals.md). The
+# sites are sites_026g.tsv's.
+name = "helmet_decal"
+patch = 412
+
+# start_decal_edit's choice of the surface (+D52Eh)
+[[hook]]
+site = "decal_edit.surface"
+handler = "on_surface"
+
+# start_item_upgrade's choice of the camera's look-at height
+[[hook]]
+site = "decal_edit.camera"
+handler = "on_camera"
+
+# pick_decal_place after its ray test: a helmet's place on the head
+[[hook]]
+site = "decal_edit.pick"
+handler = "on_pick"

@@ -261,6 +261,7 @@ pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Hel
 
 pub mod medical;
 pub mod artefact_skills;
+pub mod artefact_sense;
 pub mod technical;
 pub mod technical_sharp_ears;
 pub mod weapon_death;
@@ -301,6 +302,7 @@ pub mod item_roll;
 pub mod lobby_inventory;
 pub mod kit_ammo;
 pub mod lobby_dress;
+pub mod decal_edit;
 pub mod lobby_idle;
 
 pub mod render_size;

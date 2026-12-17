@@ -238,6 +238,7 @@ fn a_weapon_wears_two_decals_beside_its_camouflage_and_scope() {
         ..rifle
     };
     assert_eq!(generic(&vest, "arm_tors", "drp_decl"), DECAL_SLOTS);
+    assert_eq!(generic(&vest, "arm_hlmt", "drp_decl"), HELMET_DECAL_SLOTS);
     assert_eq!(generic(&vest, "arm_tors", "drp_camo"), [CAMO_SLOT]);
     let plain = ItemMods {
         camo: false,

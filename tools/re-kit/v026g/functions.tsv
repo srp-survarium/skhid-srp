@@ -3206,3 +3206,16 @@ va	status	ref_021d	name
 0x000e7710	observed		vostok::resources::queries_result::end_and_delete_self
 0x000fbed0	observed		vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear
 0x000e0a60	observed		vostok::threading::mutex::lock
+0x0025e800	reviewed	0x00194fc4	survarium::artefact_cook::query_for_derived_resources
+0x0025ebb0	reviewed		survarium::artefact<artefact_spring_core>::update_client_state
+0x0025f100	reviewed		survarium::artefact<artefact_lifebone_core>::update_client_state
+0x0025f640	reviewed		survarium::artefact<artefact_onyx_core>::update_client_state
+0x0025fb80	reviewed		survarium::artefact<artefact_rattle_core>::update_client_state
+0x002636b0	reviewed		survarium::lobby_character::start_decal_edit
+0x002641a0	reviewed		survarium::lobby_character::bake_decals
+0x00264960	reviewed		survarium::lobby_character::pick_decal_place
+0x00265de0	reviewed		survarium::lobby_character::start_item_upgrade
+0x00265f80	reviewed		survarium::lobby_character::place_decal_markers
+0x00265690	reviewed		survarium::lobby_character::on_decal_collision_loaded [descriptive]
+0x0026d130	reviewed		survarium::lobby_menu::mouse_ray [descriptive]
+0x002845c0	reviewed		survarium::lobby_camera::set_target [descriptive]

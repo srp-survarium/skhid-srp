@@ -3970,10 +3970,14 @@ st_srp_artefact_501_description	Vreme sakupljanja artefakta:
 st_srp_artefact_501_name	Brze ruke
 st_srp_artefact_502_description	Izolacija od anomalija:
 st_srp_artefact_502_name	Otpornost
+st_srp_artefact_503_description	Čuješ rađanje artefakta do 75 m daleko.
+st_srp_artefact_503_name	Osećaj za prirodu
 st_srp_artefact_512_description	Trajanje aktivnog efekta artefakata:
 st_srp_artefact_512_name	Poznavanje artefakata
 st_srp_artefact_513_description	Pasivni artefakti vide se kao sjaj na nogama igrača, uključujući tvoje.
 st_srp_artefact_513_name	Artefaktni vid
+st_srp_artefact_514_description	Artefakti koji čekaju u anomalijama bljesnu za tebe svakih 12 s.
+st_srp_artefact_514_name	Darovi prirode
 st_srp_artefact_521_description	Meč počinje sa nasumičnim artefaktom u kontejneru; jedna vrsta za sve u meču.
 st_srp_artefact_521_name	Čuvar artefakata
 st_srp_artefact_522_description	Jedan džep postaje kontejner za artefakt.
