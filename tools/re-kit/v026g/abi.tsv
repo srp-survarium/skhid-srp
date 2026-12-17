@@ -3673,3 +3673,5 @@ va	name	source	ret_cleanup	result
 0x00159350	vostok::render::appended_material::apply_parameters [descriptive]	manual	0	Applies each override in the appended material
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	manual	4	Copies the bound pixel constant and counts a parameter write
 0x003d6830	vostok::render::constants_handler<1>::assign	manual	0	Binds the pixel constant table and writes its defaults
+0x00029c40	vostok::render::camouflage_decal_texture_type_cook_parameters_copy::~copy	manual	4	
+0x001268c0	vostok::render::skeleton_model_instance_cook::bake_decals	manual	0	

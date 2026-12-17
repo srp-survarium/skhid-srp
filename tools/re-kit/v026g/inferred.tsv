@@ -4215,3 +4215,8 @@ va	status	ref_021d	name
 0x00390560	inferred-high		vostok::animation::fingers_to_weapon_corrector::select_locator_format [descriptive]
 0x00157fe0	inferred-medium		vostok::render::appended_material::appended_material [descriptive]
 0x001592e0	inferred-medium		vostok::render::appended_material::set_parameter [descriptive]
+0x00029c40	inferred-medium		vostok::render::camouflage_decal_texture_type_cook_parameters_copy::~copy
+0x0012eb50	inferred-medium		vostok::render::camouflage_decal_texture_type_cook_parameters_copy::copy
+0x00134450	inferred-medium		vostok::render::camouflage_decal_baker_cook::on_type_textures_baked
+0x00134600	inferred-medium		vostok::render::camouflage_decal_baker_cook::new_type_parameters
+0x001297e0	inferred-medium		vostok::render::skeleton_combined_model_instance_cook::on_bake_finished
