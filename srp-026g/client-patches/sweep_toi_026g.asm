@@ -28,22 +28,42 @@
 ;   integrateTransform leaves the identity's basis bits (angle +0, cos 0 = 1,
 ;   getRotation (0, 0, 0, 1), setRotation's rows with +0 w) and the origin
 ;   from + v * lambda (0x8B2D9..0x8B346), done here with the same operations.
-;   A NaN lambda takes the game's integrateTransform.
+;   A NaN lambda never gets there: it is past patch 404's fractions.
 ; Everything else is the game's function, operation for operation, in its
 ; frame: the same closest points (0xB8900) on the same transforms, the same
 ; result. The result's debug drawer (+0B4h) is 0 here (processTriangle sets
 ; it, 0xB875D), so its drawing is left out. Any other input (a basis not the
 ; identity's, a shape B not a btTriangleShape within the bound, a drawer, a
-; radius of shape A that is not finite) goes to the game's function.
+; cast result or a callback of another class, a radius of shape A that is
+; not finite) goes to the game's function.
+;
+; Patch 404: no rounds past a fraction nobody takes. processTriangle (its
+; callback in EDI) reports a hit only under its hitFraction (+0D0h, 0xB87C2),
+; and both BridgeTriangleConvexcastCallbacks (0x9E4820, 0x9E4830: the only
+; classes with this processTriangle) hand it on only at or under their result
+; callback's closest fraction (+0E0h, then +4; 0xA2A6C, 0xA2B5C), which
+; nothing changes while calcTimeOfImpact runs. Lambda starts at +0 and only
+; grows (a NaN stays NaN), and a hit's fraction is the last lambda; so once
+; lambda is not under hitFraction, or is over the closest, nothing this call
+; answers is reported, and it answers no hit at once. When the fractions do
+; not allow even +0, it makes no closest points at all, for any basis.
+; What else the rounds would do is not seen: the cast result's DebugDraw and
+; reportFailure are rets (0x9E47D8, checked), the cast result and the simplex
+; solver are processTriangle's own, and of the solver the next call reads
+; only bits 4 to 15 of its used-vertices word (0xB8696), which every reader
+; carries through (0xD11F2, 0xD288C, ...) or drops (0xD2B50's AL alone is
+; read, 0xD1942).
 ; check_sweep_toi_026g.py runs processTriangle in both exes.
 bits 32
 
 TOI             equ 0xB9320     ; btContinuousConvexCollision::calcTimeOfImpact
 SQRT            equ 0x38960     ; vostok::math::sqrt: fsqrt of the float argument
 CLOSEST_POINTS  equ 0xB8900     ; computeClosestPoints(this, collector): EDI transform A, ESI transform B
-INTEGRATE       equ 0x8B2D0     ; btTransformUtil::integrateTransform
 TRIANGLE_VTABLE equ 0x9E4254    ; btTriangleShape
 COLLECTOR       equ 0x9E4E8C    ; btPointCollector's vtable
+CAST_RESULT     equ 0x9E47D8    ; btConvexCast::CastResult's vtable: DebugDraw, drawCoordSystem, reportFailure are rets
+MESH_BRIDGE     equ 0x9E4820    ; BridgeTriangleConvexcastCallback (objectQuerySingle's mesh branch)
+CONCAVE_BRIDGE  equ 0x9E4830    ; BridgeTriangleConvexcastCallback (its other concave shapes)
 ONE             equ 0xA70884    ; 1.0
 DISTANCE        equ 0xA2D990    ; 1e18, a point collector's first distance
 EPSILON         equ 0xA2DA0C    ; FLT_EPSILON
@@ -128,6 +148,25 @@ section .text
 
 global sweep_toi
 sweep_toi:                          ; called from 0xB876D as calcTimeOfImpact
+    mov eax, [esp+14h]              ; the cast result
+    cmp dword [eax+0B4h], 0         ; its debug drawer
+    jne .stock
+    cmp dword [eax], CAST_RESULT
+    jne .stock
+    mov eax, [edi]                  ; processTriangle's callback
+    cmp eax, MESH_BRIDGE
+    je .bridge
+    cmp eax, CONCAVE_BRIDGE
+    jne .stock
+.bridge:
+    xorps xmm1, xmm1                ; lambda's start: a hit here would be at +0
+    movss xmm0, [edi+0D0h]
+    comiss xmm0, xmm1
+    jbe .refused                    ; not under hitFraction
+    mov eax, [edi+0E0h]
+    movss xmm0, [eax+4]
+    comiss xmm0, xmm1
+    jb .refused                     ; over the closest
     pcmpeqd xmm0, xmm0
     mov eax, [esp+4]
     IDENTITY_LANES eax              ; fromA
@@ -158,9 +197,6 @@ sweep_toi:                          ; called from 0xB876D as calcTimeOfImpact
     movmskps eax, xmm0
     test eax, 7
     jnz .stock
-    mov eax, [esp+14h]
-    cmp dword [eax+0B4h], 0         ; the result's debug drawer
-    jne .stock
 
     push ebp                        ; the game's frame (0xB9320)
     mov ebp, esp
@@ -284,38 +320,20 @@ sweep_toi:                          ; called from 0xB876D as calcTimeOfImpact
     movss xmm0, [esp+1Ch]
     comiss xmm0, xmm1
     jae .false
+    mov eax, [esp]                  ; the callback (processTriangle's EDI, saved)
+    movss xmm0, [eax+0D0h]
+    comiss xmm0, xmm1
+    jbe .false                      ; not under hitFraction: processTriangle would not report it
+    mov eax, [eax+0E0h]
+    movss xmm0, [eax+4]
+    comiss xmm0, xmm1
+    jb .false                       ; over the closest: the bridge would not hand it on
     movss [esp+1Ch], xmm1           ; lastLambda (0xB96AA)
-    ucomiss xmm1, xmm1
-    jp .integrate                   ; NaN
     mov eax, [ebp+8]
     TRANSLATED eax, 80h, 140h       ; interpolatedTransA
     mov eax, [ebp+10h]
     TRANSLATED eax, 0A0h, 180h      ; interpolatedTransB
-    jmp .draw
-
-.integrate:                         ; 0xB968C..0xB96E4
-    fld dword [esp+10h]
-    lea eax, [esp+140h]
-    push eax
-    push ecx
-    mov ecx, [ebp+8]
-    fstp dword [esp]
-    lea edi, [esp+58h]
-    lea eax, [esp+88h]
-    call INTEGRATE
-    fld dword [esp+18h]
-    lea ecx, [esp+188h]
-    add esp, 8
-    push ecx
-    push ecx
-    mov ecx, [ebp+10h]
-    fstp dword [esp]
-    lea edi, [esp+0B8h]
-    lea eax, [esp+0A8h]
-    call INTEGRATE
-    add esp, 8
-
-.draw:                              ; result.DebugDraw(lambda), the closest points at lambda (0xB972C..0xB97D8)
+                                    ; result.DebugDraw(lambda), the closest points at lambda (0xB972C..0xB97D8)
     mov eax, [ebx]
     fld dword [esp+10h]
     mov edx, [eax]
@@ -410,3 +428,7 @@ sweep_toi:                          ; called from 0xB876D as calcTimeOfImpact
     pop ebp
 .stock:
     jmp TOI
+
+.refused:                           ; no answer of this call would be reported
+    xor al, al
+    ret 14h
