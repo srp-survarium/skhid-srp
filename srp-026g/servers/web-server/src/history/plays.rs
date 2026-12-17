@@ -914,7 +914,7 @@ mod tests {
         let list = answer["modes"].as_array().unwrap();
         assert_eq!(list.len(), 2);
         // In the create window's order, Blackout before Team Deathmatch; ranked by matches.
-        assert_eq!(list[0]["mode"], "Protective device: blackout", "named by the code");
+        assert_eq!(list[0]["mode"], "Protective Device: blackout", "named by the code");
         assert_eq!(list[1]["mode"], "Team Deathmatch");
         assert_eq!((list[0]["rank"].as_u64(), list[1]["rank"].as_u64()), (Some(2), Some(1)));
         assert_eq!(list[1]["matches"], 6);
@@ -1043,10 +1043,10 @@ mod tests {
         assert_eq!(
             names,
             [
-                "Protective device",
-                "Protective device: chargers",
-                "Protective device: blackout",
-                "Protective device: Faction Wars",
+                "Protective Device",
+                "Protective Device: chargers",
+                "Protective Device: blackout",
+                "Protective Device: Faction Wars",
                 "Team Deathmatch",
                 "Research",
                 "Freeze Tag",

@@ -941,7 +941,7 @@ fn the_maps_and_modes_boards_are_the_periods_counted_matches() {
         keys(mode),
         ["duration_s", "map_key", "matches", "mode", "mode_url", "rules", "sides", "weathers"]
     );
-    assert_eq!(mode["mode"], "Protective device", "named by the code, not the game data");
+    assert_eq!(mode["mode"], "Protective Device", "named by the code, not the game data");
     assert_eq!(mode["sides"]["wins"], json!([3, 0]));
     assert_eq!(mode["sides"]["win_rates"], json!([1.0, 0.0]));
     assert_eq!(
