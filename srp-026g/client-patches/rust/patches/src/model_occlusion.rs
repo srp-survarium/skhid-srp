@@ -32,8 +32,10 @@
 //! its occluders may come from (`Tolerance`). Each frame (and at a pass, for what it stores) the
 //! camera's step from the answer's camera, in that camera's view, says from which side the
 //! occluders over the surface come and how far they go (`holds`): the surface is left out only
-//! while its answer holds for that. First-person surfaces keep patch 213's rule, lights and probes
-//! patch 190's.
+//! while its answer holds for that. An answer is also about the bound its query tested: each place
+//! keeps what that bound was made of (`BoundKey`), and a surface whose bound has changed since (a
+//! body that moved or turned) is drawn, the frame it changes. First-person surfaces keep patch
+//! 213's rule, lights and probes patch 190's.
 
 #![forbid(unsafe_code)]
 
@@ -41,8 +43,8 @@ use crate::vostok::clock;
 use crate::vostok::log::{line, Piece, Piece::*};
 use crate::vostok::memory_profile::environment;
 use crate::vostok::occlusion::{
-    self, CameraList, CameraSurfaces, Level, ModelsPass, QueryAnswer, QueryIndex, QueryResults, Side, Store, SurfaceId,
-    Tolerance, View,
+    self, BoundKey, CameraList, CameraSurfaces, Level, ModelsPass, QueryAnswer, QueryIndex, QueryResults, Side, Store,
+    SurfaceId, Tolerance, View,
 };
 use crate::vostok::{Context, Flow, Lock, ModelOcclusionOnModelsPassExit, NoExit, Thread};
 
@@ -59,6 +61,8 @@ trait Listing {
     fn query_index(&self, at: usize) -> Option<QueryIndex>;
     /// Its bound sphere, world: centre, radius.
     fn sphere(&self, at: usize) -> [f32; 4];
+    /// What its hi-Z bound is made of now (none: unknown).
+    fn bound(&self, at: usize) -> Option<BoundKey>;
     /// The next pass reads no answer for it (stored visible).
     fn forget_answer(&self, at: usize);
     /// Drawn this frame.
@@ -80,6 +84,10 @@ impl Listing for CameraSurfaces<'_> {
 
     fn sphere(&self, at: usize) -> [f32; 4] {
         self.at(at).sphere()
+    }
+
+    fn bound(&self, at: usize) -> Option<BoundKey> {
+        self.at(at).bound()
     }
 
     fn forget_answer(&self, at: usize) {
@@ -145,7 +153,9 @@ enum Tested {
 struct Place {
     surface: SurfaceId,
     tested: Tested,
-    /// The answer of its own the pass read, hidden: what steps it holds for.
+    /// The bound its query tests (what it was made of at that pass).
+    bound: Option<BoundKey>,
+    /// The answer of its own the pass read, hidden, about the same bound: what steps it holds for.
     hidden: Option<Tolerance>,
 }
 
@@ -257,9 +267,11 @@ fn holds(tolerance: Tolerance, step: [f32; 3], centre: [f32; 3], radius: f32) ->
     best.is_some_and(|level| travel <= level.metres())
 }
 
-/// Whether the surface at `at`, hidden with `tolerance`, stays hidden at this frame's step.
-fn still_hidden(list: &impl Listing, at: usize, tolerance: Tolerance, step: Option<(View, [f32; 3])>) -> bool {
-    step.is_some_and(|(view, step)| {
+/// Whether the surface at `at`, hidden with `tolerance` for the bound `tested`, stays hidden at
+/// this frame's step: its bound is still the one tested (a thing that moved, turned or changed
+/// since is not what the answer is about) and the answer holds for the camera's step.
+fn still_hidden(list: &impl Listing, at: usize, tested: Option<BoundKey>, tolerance: Tolerance, step: Option<(View, [f32; 3])>) -> bool {
+    tested.is_some() && list.bound(at) == tested && step.is_some_and(|(view, step)| {
         let [x, y, z, radius] = list.sphere(at);
         holds(tolerance, step, view.point([x, y, z]), radius)
     })
@@ -298,8 +310,8 @@ impl Kept {
             if let Some((index, _)) = place {
                 seen.add(index);
             }
-            let hidden = place.and_then(|(_, place)| place.hidden);
-            if !hidden.is_some_and(|tolerance| still_hidden(list, at, tolerance, step)) {
+            let hidden = place.and_then(|(_, place)| Some((place.bound, place.hidden?)));
+            if !hidden.is_some_and(|(tested, tolerance)| still_hidden(list, at, tested, tolerance, step)) {
                 list.show(at);
             }
         }
@@ -327,16 +339,18 @@ impl Kept {
         let mut hidden = [None::<Tolerance>; PLACES];
         for (at, hidden) in hidden.iter_mut().enumerate().take(list.len()) {
             let place = self.place_of(list, at);
-            let own = place.filter(|(_, place)| place.tested == Tested::InView).map(|(index, _)| QueryIndex(index as u32));
-            match own.and_then(|index| Some((index, results.get(index)?))) {
-                Some((index, QueryAnswer::Hidden(tolerance))) => {
-                    *hidden = Some(tolerance);
-                    let holds = still_hidden(list, at, tolerance, step);
+            let own = place.filter(|(_, place)| place.tested == Tested::InView).map(|(index, place)| (QueryIndex(index as u32), place.bound));
+            match own.and_then(|(index, tested)| Some((index, tested, results.get(index)?))) {
+                Some((index, tested, QueryAnswer::Hidden(tolerance))) => {
+                    // Kept for the frames to the next pass only about the bound the query tested,
+                    // which is this one's then.
+                    *hidden = (tested.is_some() && tested == list.bound(at)).then_some(tolerance);
+                    let holds = still_hidden(list, at, tested, tolerance, step);
                     tally.hidden += 1;
                     tally.held += u32::from(holds);
                     results.set(index, if holds { Store::Occluded } else { Store::Visible });
                 }
-                Some((index, QueryAnswer::Visible)) => {
+                Some((index, _, QueryAnswer::Visible)) => {
                     tally.visible += 1;
                     results.set(index, Store::Visible);
                 }
@@ -349,7 +363,7 @@ impl Kept {
         self.len = list.len();
         for (at, hidden) in hidden.into_iter().enumerate().take(self.len) {
             let tested = if had_place.has(at) { Tested::InView } else { Tested::OutOfView };
-            self.places[at] = Some(Place { surface: list.id(at), tested, hidden });
+            self.places[at] = Some(Place { surface: list.id(at), tested, bound: list.bound(at), hidden });
         }
         tally
     }
@@ -517,6 +531,8 @@ mod tests {
         occluded: RefCell<HashMap<u32, bool>>,
         results: RefCell<HashMap<u32, QueryAnswer>>,
         stored: RefCell<HashMap<u32, Store>>,
+        /// Each surface's bound now (1 unless moved).
+        bounds: HashMap<u32, u64>,
     }
 
     impl Fake {
@@ -527,7 +543,13 @@ mod tests {
                 occluded: RefCell::default(),
                 results: RefCell::default(),
                 stored: RefCell::default(),
+                bounds: HashMap::new(),
             }
+        }
+
+        /// The surface's bound is another now (it moved, turned or changed its box).
+        fn move_bound(&mut self, id: u32, key: u64) {
+            self.bounds.insert(id, key);
         }
 
         /// The frame's list (surfaces by id).
@@ -577,6 +599,9 @@ mod tests {
         }
         fn sphere(&self, _: usize) -> [f32; 4] {
             [0.0, 0.0, 10.0, 0.5]
+        }
+        fn bound(&self, at: usize) -> Option<BoundKey> {
+            Some(BoundKey::test(self.bounds.get(&self.list[at]).copied().unwrap_or(1)))
         }
         fn forget_answer(&self, at: usize) {
             self.index.borrow_mut().insert(self.list[at], None);
@@ -687,6 +712,43 @@ mod tests {
         kept.pass(&fake, &fake, Some(at_x(0.3)), 0.0);
         fake.native_pass();
         assert!(fake.drawn(0x10));
+    }
+
+    #[test]
+    fn a_thing_that_moved_since_its_test_is_drawn_the_frame_it_moves() {
+        let mut kept = Kept::NONE;
+        let mut fake = Fake::new();
+        fake.view(&[0x10, 0x20]);
+        for _ in 0..3 {
+            frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
+        }
+        assert!(!fake.drawn(0x10) && !fake.drawn(0x20));
+        // A frame without results, the camera still: the one that moved is drawn, the still one not.
+        fake.move_bound(0x10, 2);
+        kept.frame(&fake, Some(at_x(0.0)), 0.0);
+        assert!(fake.drawn(0x10) && !fake.drawn(0x20));
+        // The next pass reads an answer about the old bound: drawn still; the still one left out.
+        frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
+        assert!(fake.drawn(0x10) && !fake.drawn(0x20));
+        // Standing still again: its next answers are about the bound it has, left out as before.
+        frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
+        assert!(!fake.drawn(0x10));
+    }
+
+    #[test]
+    fn a_thing_that_keeps_moving_behind_a_wall_is_always_drawn() {
+        let mut kept = Kept::NONE;
+        let mut fake = Fake::new();
+        fake.view(&[0x10]);
+        for frame in 0..8u64 {
+            fake.move_bound(0x10, frame + 2);
+            if frame % 2 == 0 {
+                frame_with_pass(&mut kept, &fake, at_x(0.0), &hidden(robust()));
+            } else {
+                kept.frame(&fake, Some(at_x(0.0)), 0.0);
+            }
+            assert!(fake.drawn(0x10));
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@
 //! still. The render thread's.
 
 use core::marker::PhantomData;
-use core::num::{NonZeroU32, NonZeroU8};
+use core::num::{NonZeroU32, NonZeroU64, NonZeroU8};
 
 use super::context::{Context, Reg};
 use super::world::{floats, read, write_floats};
@@ -108,6 +108,27 @@ impl Drawn {
 /// At `hiz.light_answer`, set the point or spot light's answer.
 pub fn store(ctx: &mut Context<'_>, answer: Answer) {
     ctx.set_reg8(Reg::Eax, answer.al());
+}
+
+/// What a surface's hi-Z bound is made of, as get_results_and_prepare_bounds_models makes it
+/// (0x1B7AC2..0x1B7B8B): its render surface's box (+38h, its +20h: 6 f32) under its world matrix
+/// (+50h, 16 f32). Two equal keys are the same bound, bit for bit (a 64-bit FNV-1a of the 22
+/// floats' bits); anything that moved, turned or changed its box has another. Compared only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoundKey(NonZeroU64);
+
+impl BoundKey {
+    #[cfg(test)]
+    pub const fn test(key: u64) -> BoundKey {
+        BoundKey(NonZeroU64::new(key).expect("a test key is not 0"))
+    }
+
+    fn of(floats: impl Iterator<Item = f32>) -> BoundKey {
+        let hash = floats.fold(0xCBF2_9CE4_8422_2325u64, |hash, value| {
+            value.to_bits().to_le_bytes().iter().fold(hash, |hash, &byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01B3))
+        });
+        BoundKey(NonZeroU64::new(hash).unwrap_or(NonZeroU64::MIN))
+    }
 }
 
 /// A surface of the camera's list, by its address (never 0): compared only.
@@ -444,6 +465,20 @@ impl ListedSurface<'_> {
     pub fn left_out(&self) -> bool {
         // SAFETY: as `show`.
         unsafe { read(self.surface.occluded()) != 0 }
+    }
+
+    /// What its hi-Z bound is made of now; none without a world matrix or a render surface.
+    pub fn bound(&self) -> Option<BoundKey> {
+        // SAFETY: the surface's own fields, live for the frame: its render surface's box (6 f32)
+        // and its world matrix (16 f32), which the frame's draw reads as they are.
+        unsafe {
+            let box_ = floats::<6>(self.surface.surface()?.aabb());
+            let matrix = self.surface.transform();
+            if matrix.is_null() {
+                return None;
+            }
+            Some(BoundKey::of(box_.into_iter().chain(floats::<16>(matrix))))
+        }
     }
 
     /// Its bound sphere (+10h: centre, radius).

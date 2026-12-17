@@ -1131,12 +1131,28 @@ was not measured: headless captures present through Xorg's dummy driver (about 2
 1280x720 and 94 at 2560x1440 whatever is drawn); at School standing still the render thread took
 6.45 ms a frame with the hi-Z on and 6.15 with it off (patch 286's readout, 26 seconds each).
 
-Limits. Things that move on their own are not covered: a player's surfaces are in the camera's
-list too (player::mt_draw draws a model only if the seen loop marked it, 0x1B6AA0), so another
-player stepping out from behind cover is left out until an answer about his new place arrives, two
-or three frames (not measured: a capture has no players). The diagnostics: `SKHID_HIZ` (comma
-separated) `log` a line a frame (the list, what it leaves out, the step, the frame's time, a pass's
-answers), `pass2`, `off`, `travelNNN` (NNN mm added to every step, to the right).
+Things that move on their own. An answer is also about the bound its query tested, at the place it had
+in that pass's frame: get_results_and_prepare_bounds_models makes it from the surface's render
+surface's box (+38h, its +20h) under the surface's world matrix (+50h), 0x1B7AC2..0x1B7B8B (the box
+transformed by 0xF1FD0, then its centre and half diagonal). A thing that has moved since is not
+what the answer is about. So each place keeps what its tested bound was made of (`BoundKey`: the 6
+box floats and the 16 matrix floats, bit for bit through a 64-bit hash), and a world surface is
+left out only while its bound now is the one tested; at a pass an answer about another bound is
+stored visible. The static world's bounds are bit-identical frame to frame. A player's surfaces are
+in the camera's list too, and the seen loop that follows the hook (0x1B6A90..0x1B6ABB) marks a model
+seen (+110h, which player::mt_draw reads for its cull) from the same +61h the filter reads, so the
+body and its animation follow this one rule: a body stepping out from cover is drawn the frame it
+moves (or turns), a body moving behind a wall is always drawn, a body standing still is left out
+as before. A skinned surface's box does not follow the pose: skeleton_render_model_instance::update
+(0x15A4F0) only calls each mesh's update (vtable +14h, 0x75AF0, `ret 4`; 0.10b's rebuilt the
+render surface's box from the bones there), and the pose grows the instance's own box (+62B8h,
+update_render_matrices 0x15A590) instead, which the hi-Z does not read. So a crouched body's tested
+bound is the mesh's whole box (its standing height) under its matrix: standing up behind low cover
+is inside what was tested, and a change of pose alone neither redraws a body nor needs to.
+
+The diagnostics: `SKHID_HIZ` (comma separated) `log` a line a frame (the list, what it leaves out,
+the step, the frame's time, a pass's answers), `pass2`, `off`, `travelNNN` (NNN mm added to every
+step, to the right).
 
 ## 6. Composition and emission
 
