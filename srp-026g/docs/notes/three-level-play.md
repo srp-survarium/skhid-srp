@@ -28,7 +28,8 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 16 | **Unique weapons stay unique**: the Ash-12 (one hit to the head, uncomfortable to use), the DMRs G3SG/1 and SOCOM 16, each its own weapon. | owner |
 | 17 | **Every weapon is playable by the end**, whatever it is. | owner |
 | 18 | **Bullet speed decides medium range a lot** (the VSS is very hard to use there). A slow bullet can be paid for with a falloff of only 10%, or made faster. | owner |
-| 19 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 19 | **Every number is a lever**: falloff, bullet speed, damage, pierce, fire rate, magazine, reload, aim time, spread, weight. None is fixed. | owner |
+| 20 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -280,8 +281,8 @@ more, and at 40 m the rifle must beat the SMG by 10% or more, at every level.
 | 3 | Machine gun | 1.29 s | 1.29 s | 2.87 s | 2.87 s |
 
 - **Medium range already belongs to rifles** at every level, by bullet speed: an SMG's pistol round
-  hits two thirds as often at 40 m. No falloff change is needed, and an earlier version of this
-  note that added some is withdrawn.
+  hits two thirds as often at 40 m. The classes need no blanket falloff rule for it. Falloff and
+  bullet speed stay levers for single weapons (rule 19): they are how a weapon gets its own range.
 - **Close range is what is missing.** Today SMGs are slower than rifles at 10 m at levels 1 and 2
   (1.13 s against 0.97 s and 1.01 s). The new armour and pierce 0.25 bring level 1 to a 6% lead and
   level 2 to 3%; level 3 has 17%. The rest of the 10% at levels 1 and 2 comes from the SMGs' aim
