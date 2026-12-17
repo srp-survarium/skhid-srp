@@ -3,6 +3,55 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — Weapon parts on the original gun (#4190)
+
+The account owns parts as upgrades in slots 7–13. The lobby and match
+descriptors carry their weapon-specific modifiers after the real rolls.
+One item has room for five parts and three rolls. The server checks its
+tables at startup and rejects unknown, wrong-gun or repeated part slots.
+The existing profile and uploaded world layouts stay unchanged. The change
+to match calculation has an entry in `simulation_changes.tsv`.
+
+Removed the 353 generated items and separate AK-74 and RPD variants. Older
+IDs remain in the conversion data. Login reuses owned attachments and grants
+missing ones once. The historical PPSh Drum also becomes the PPSh with its
+drum attached. History, presets and reports use the same gun identity.
+
+- Native checks passed for `upgrade-preview`, `native-weapon-kit`, `weapon-table`
+  and `lobby-dress`. The preview test changes parts twice while keeping the
+  same item, decal, rolls and defect. The movie tests include all 16 AK-74
+  selections, the RPD and the PPSh.
+- `reload-commit` checked native serialization, lookup and replacement of
+  all ten reload paths. `second-sights` and `weapon-pickup` exercised the
+  paired magazine through reload, interrupted play, transfer and restore.
+  [Magazine reloads](notes/magazine-reload.md) gives the measured timings.
+- Account, ownership, sale, preset and history tests passed. The history
+  fixture merges both old drum IDs into one weapon without double-counting
+  a match.
+- The composed game data supplied 90 valid gun and part pairings on 32
+  guns. `session/examples/check-weapon-forms.rs` tested 2,536 single-module
+  pairings and 90 combinations. All 18 conflicts left the
+  previous loadout intact. The same test converted 369 retired IDs, then
+  serialized and read back every weapon in a match profile. Two tested
+  selections filled all eight rows. The pre-v101 Drum also converted to
+  the PPSh with its 71-round magazine. Measured hand tracks matched the
+  drum and both AK-74 reload banks.
+- The combined branch passed `content-edit`, `patches-crate` (1,044 tests,
+  five ignored), `reticle`, `reticle-steppers`, `cargo:survarium` and
+  `cargo:session`. The fitted reload clip prediction passed the focused
+  gun tests (20 passed, two ignored). The full match-server test run was
+  interrupted after its concurrent grid builds saturated the host.
+  Production Clippy passed. All-target Clippy reported twelve pre-existing
+  issues in other bot test files. All 188 validator tests passed before
+  Clippy reported the existing constant assertion in `hit_report.rs:263`.
+  The synthetic `release-scripts` test still lacks three maps required by
+  `MEMORY_KNOWN`. The real content build passed its memory and stats checks.
+
+The next play check is to fit, remove and swap the two special magazines,
+watch both reloads, drop the weapons and collect them on a second client.
+Check the hands, the moment rounds become available, the preview and the
+inventory after reconnecting. No interactive playtest or release.
+
 ## 2026-12-17 — Locating a birth by sound (#4218)
 
 The four stereo recordings had positional panning enabled. The mixer
