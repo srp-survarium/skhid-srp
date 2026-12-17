@@ -35,6 +35,7 @@ use survarium::v026g::game_data::GameDataError;
 use survarium::v026g::lobby::ItemDescr;
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::quests::Quests;
+use survarium::v026g::retired_items;
 use survarium::v026g::retired_rolls;
 use survarium::v026g::tables::{self, Named};
 
@@ -62,10 +63,12 @@ impl Lacking {
         self.items.is_empty() && self.modifications.is_empty() && self.quests.is_empty()
     }
 
+    /// An item; a copy no longer in the game is none missing: the load makes it its plain item
+    /// (`items_rules::retired_items_to_plain`, `rewards::retired_items_to_plain`).
     fn item(&mut self, dict_id: u32, place: &str) {
-        let known = u16::try_from(dict_id)
-            .ok()
-            .is_some_and(|dict_id| Dictionary::shared().item(dict_id).is_some());
+        let known = u16::try_from(dict_id).ok().is_some_and(|dict_id| {
+            Dictionary::shared().item(dict_id).is_some() || retired_items::copy_of(dict_id).is_some()
+        });
         if !known {
             note(&mut self.items, dict_id, place);
         }

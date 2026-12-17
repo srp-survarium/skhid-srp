@@ -119,8 +119,6 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
             needed(data, modifications::REROLL_PATH)?,
         ),
     )?;
-    // Before item_params: it reads the premium pieces' bonuses.
-    super::golden::check_content(data, &dictionary)?;
     let params = item_params::derive(data, &dictionary)?;
     for row in &params {
         if row.default_modifications.len() > item_params::MOST_DEFAULT_MODIFICATIONS {
@@ -243,18 +241,13 @@ pub fn named_items() -> Vec<Named> {
     named
 }
 
-/// Of `named`, those `dictionary` lacks or has retired ([`super::dictionary::Item::retired_for`]:
-/// what the code gives must be in the game), each as `<where> <name>`, once.
+/// Of `named`, those `dictionary` lacks (what the code gives must be in the game), each as
+/// `<where> <name>`, once.
 pub fn lacking(dictionary: &Dictionary, named: &[Named]) -> Vec<String> {
     let mut lacking: Vec<String> = named
         .iter()
-        .filter_map(|&(place, name)| match dictionary.item_named(name) {
-            None => Some(format!("{place} {name}")),
-            Some(item) if item.retired_for.is_some() => {
-                Some(format!("{place} {name} (retired: srp_retired)"))
-            }
-            Some(_) => None,
-        })
+        .filter(|&&(_, name)| dictionary.item_named(name).is_none())
+        .map(|&(place, name)| format!("{place} {name}"))
         .collect();
     lacking.dedup();
     lacking
@@ -391,17 +384,6 @@ mod tests {
             "{error}"
         );
         assert!(error.contains("srp-game-data build"), "{error}");
-    }
-
-    /// An item the code names that the data has retired refuses the start too: nothing gives
-    /// one.
-    #[test]
-    fn an_item_the_code_names_that_is_retired_is_refused() {
-        let named = [("loadouts::STARTER", "vss_premium"), ("loadouts::STARTER", "vss")];
-        assert_eq!(
-            lacking(Dictionary::shared(), &named),
-            ["loadouts::STARTER vss_premium (retired: srp_retired)"]
-        );
     }
 
     /// A shop camouflage in a folder no faction sells from refuses the

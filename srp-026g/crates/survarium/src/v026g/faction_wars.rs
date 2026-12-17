@@ -270,7 +270,7 @@ impl Uniform {
         let dictionary = Dictionary::shared();
         dictionary.items.iter().filter_map(|item| {
             let id = item.dict_id;
-            if item.like.is_some() || item.form_of.is_some() || item.is_premium || !dictionary.fits(id, 3)
+            if item.form_of.is_some() || item.is_premium || !dictionary.fits(id, 3)
                 || self.armour[3].is_some_and(|p| p.piece == id)
                 || covered_slots(id).iter().any(|&slot| self.armour[usize::from(slot)].is_some())
             {

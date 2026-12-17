@@ -102,8 +102,7 @@ struct Candidate {
     strength: i16,
 }
 
-/// Every gun Roulette deals from, each once (any band: whole items, no golden or premium copy of
-/// another, one the shop offers an ammunition for; a pistol held in one hand, the Kashtan none) of
+/// Every gun Roulette deals from, each once (any band: one the shop offers an ammunition for; a pistol held in one hand, the Kashtan none) of
 /// `tier`'s levels ([`Tier::top_gun`] at most), in dict id order: one pool, every class alike.
 fn candidates(dictionary: &Dictionary, tier: Tier) -> Vec<Candidate> {
     let pool = Pool::shared();
@@ -187,7 +186,7 @@ impl Dress {
         let dictionary = Dictionary::shared();
         let modules = Modules::shared();
         let sniper = dictionary.item(gun).is_some_and(|item| item.category == category::SNIPER_RIFLES);
-        let whole = |id: u16| dictionary.item(id).is_some_and(|item| item.like.is_none());
+        let is_item = |id: u16| dictionary.item(id).is_some();
         let fits = modules.fits(gun);
         let mut fitted = Fitted::default();
         for kind in Kind::ALL {
@@ -197,7 +196,7 @@ impl Dress {
             let candidates: Vec<(Fitted, u32)> = fits.iter()
                 // An optic it holds as its scope is not its second sight too: the kit names a
                 // module once (`weapon_kit::Malformed::DictTwice`), as an account holds an item once.
-                .filter(|&&(module, of)| of == kind && whole(module) && !Kind::ALL.into_iter().any(|k| fitted.of(k) == Some(module)))
+                .filter(|&&(module, of)| of == kind && is_item(module) && !Kind::ALL.into_iter().any(|k| fitted.of(k) == Some(module)))
                 .flat_map(|&(module, _)| {
                     let with = fitted.with(kind, Some(module));
                     let weight = module_weight(kind, module);
@@ -880,7 +879,7 @@ mod tests {
             let gun = candidate.gun.gun;
             let sniper = Dictionary::shared().item(gun).unwrap().category == category::SNIPER_RIFLES;
             let scopes: Vec<u16> = modules.fits(gun).into_iter()
-                .filter(|&(module, kind)| kind == Kind::Scope && Dictionary::shared().item(module).is_some_and(|item| item.like.is_none()))
+                .filter(|&(module, kind)| kind == Kind::Scope && Dictionary::shared().item(module).is_some())
                 .map(|(module, _)| module)
                 .collect();
             let weights: Vec<u32> = scopes.iter().map(|&scope| scopes::weight(scope)).collect();

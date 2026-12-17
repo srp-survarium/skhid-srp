@@ -23,8 +23,8 @@
 >   window, no premium row or "activate premium" button on the results screen (whose totals are the
 >   rows, the daily and the items blocks), no premium-only kit; the HUD's pregame "premium players"
 >   box is gone.
-> - **Kept**: premium items (golden weapons, premium armour, decals, the bundles and their
->   bonuses) are items and stay.
+> - **Kept**: premium items (decals, camouflages) are items and stay. The golden weapons and the
+>   premium armour are gone ([golden_weapons.md](golden_weapons.md)), the bundles too (below).
 > - Release: no compensation; an account with premium time left loses nothing it was paid (every
 >   account is now paid as premium was). Replays are not affected (pay is not the simulation).
 >

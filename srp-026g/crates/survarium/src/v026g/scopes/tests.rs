@@ -24,12 +24,12 @@ fn the_pairs_are_the_modules_tables() {
     let data = fixtures::with_scopes();
     let dictionary = fixtures::dictionary_of(&data);
     let modules = fixtures::modules();
-    let (ak, ak_premium, svd) = (dict("ak_74n"), dict("ak_74n_premium"), dict("svd"));
+    let (ak, aks, svd) = (dict("ak_74n"), dict("ak_74u"), dict("svd"));
     let mut expected = vec![
         (ak, PSO_1),
         (ak, COBRA),
-        (ak_premium, PSO_1),
-        (ak_premium, COBRA),
+        (aks, PSO_1),
+        (aks, COBRA),
         (svd, COBRA),
     ];
     expected.sort_unstable();
@@ -91,7 +91,7 @@ fn compatibility_rows_of_scopes_leave_srp_as_it_was() {
             );
         }
     }
-    // The seven rows weapon / default optic (69, 304, 362) make no default
+    // The six rows weapon / default optic (69, 304, 362) make no default
     // optic a shop scope: not sold, put on no weapon (the table fits none),
     // and no slot (checked above).
     for (weapon, stock) in fixtures::STOCK_ROWS {

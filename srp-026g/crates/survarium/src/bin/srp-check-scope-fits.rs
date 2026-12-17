@@ -6,8 +6,9 @@
 //! (`survarium::v026g::scopes::released`). The candidate is asked what its
 //! servers will ask: its modules table (`weapon_modules::Modules`), with
 //! the same `check` an attach and an account's load run. Every released
-//! `(weapon, scope)` pair must still be put on in the candidate; each one
-//! that is not is listed, and the exit status is 1.
+//! `(weapon, scope)` pair must still be put on in the candidate (a retired
+//! copy's on its plain gun); each one that is not is listed, and the exit
+//! status is 1.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,6 +19,7 @@ use std::{
 use survarium::v026g::{
     dictionary::Dictionary,
     game_data::{self, GameData},
+    retired_items,
     scopes::{self, released},
     weapon_modules::Modules,
 };
@@ -108,7 +110,8 @@ fn run(before: &Path, after: &Path) -> Result<(), Box<dyn Error>> {
         }
         return Err(format!("{} pair(s) refused", losses.len()).into());
     }
-    let released: BTreeSet<(u16, u16)> = old.iter().map(|pair| (pair.weapon.0, pair.scope.0)).collect();
+    let released: BTreeSet<(u16, u16)> =
+        old.iter().map(|pair| (retired_items::current(pair.weapon.0), pair.scope.0)).collect();
     println!("status\tweapon\tscope\tweapon_name\tscope_name");
     for &(weapon, scope) in &new {
         let status = if released.contains(&(weapon, scope)) {

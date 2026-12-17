@@ -1461,21 +1461,6 @@ def shown_value():
     return Derived('', read, write)
 
 
-def id_list(key):
-    """An indexed table of ids `key` of a list entry (an items_dict entry's srp_start): its ids, a space
-    between; written into an entry that lacks it."""
-    def read(buf, entry):
-        off = child(buf, entry, key)
-        return '' if off is None else ' '.join(cell_text(buf, c) for c in children(buf, off))
-
-    def write(buf, entry, cell):
-        if child(buf, entry, key) is not None or not cell:
-            raise ValueError('%s: written only into an entry without it, from a cell of ids' % key)
-        insert_value(buf, entry, key, dict(enumerate(int(i) for i in cell.split())))
-        return ['/' + key], []
-    return Derived('', read, write)
-
-
 # Pool maxima for medicine card percentages, from 0.26g's human_hit_params.
 POOLS = {'limbs': 0.5, 'left_hand': 0.5, 'right_hand': 0.5, 'left_leg': 0.5,
          'right_leg': 0.5, 'body': 1, 'head': 0.4, 'pain': 1, 'infection': 1}
@@ -1871,16 +1856,12 @@ STATS = {
     # What a whole set adds goes into its kit's modifier block, which a recording carries: no
     # match column.
     'sets': {'configs': 'gameplay/srp/sets.options', 'match': set()},
-    # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
-    # of its own a new item comes with; `form`: the item this one is another form of (its name, the
-    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item (`true`, or
-    # the camouflage that is its look, given once).
-    # srp reads them from the dictionary.
+    # `form`: the item this one is another form of (its name, the lobby's switch); srp reads it from the
+    # dictionary.
     'items': {
         'configs': DICTIONARY + '#items_dict[dict_id]',
-        'columns': {'name': 'name', 'base_cost': 'base_cost', 'premium': 'is_premium', 'like': 'srp_like',
-                    'start': id_list('srp_start'), 'form': 'srp_form', 'retired': 'srp_retired'},
-        'add': {'like', 'form', 'retired'},
+        'columns': {'name': 'name', 'base_cost': 'base_cost', 'premium': 'is_premium', 'form': 'srp_form'},
+        'add': {'form'},
         'match': set(),
     },
 }

@@ -1767,16 +1767,17 @@ pub(super) fn recount_few_players(
 
 /// The `g26_meta` key that says the history's rows of retired copies were
 /// made their plain items' ([`retired_to_plain`]); its value: the rows
-/// changed.
-pub(super) const RETIRED_MADE_PLAIN: &str = "history_retired_made_plain";
+/// changed. The first pass (`history_retired_made_plain`, revision 91) ran
+/// before the Snow-20 pieces were retired (revision 100): this one makes
+/// theirs plain too.
+pub(super) const RETIRED_MADE_PLAIN: &str = "history_retired_made_plain_2";
 
 /// The `g26_meta` key [`retired_to_plain`] sets once it made every row of a form of a part set
 /// (the AK-74's, the RPD's bipod, the PPSh's Drum, the parts 0.69d0 guns wear) its base's.
 pub(super) const FORMS_MADE_BASE: &str = "history_forms_made_base";
 
 /// A copy no longer in the game and the plain item an owned one is made
-/// (`survarium`'s `Item::retired_for`). A plain item is never a copy: the
-/// dictionary refuses a `srp_like` that names one.
+/// (`survarium`'s `retired_items`). A plain item is never a copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CopyToPlain {
     pub copy: u16,
@@ -1794,15 +1795,11 @@ impl CopyToPlain {
             .collect()
     }
 
-    /// Every retired copy of `dictionary`, by its id.
-    pub fn of(dictionary: &Dictionary) -> Vec<Self> {
-        dictionary
-            .items
+    /// Every copy no longer in the game, by its id.
+    pub fn all() -> Vec<Self> {
+        survarium::v026g::retired_items::COPIES
             .iter()
-            .filter_map(|item| {
-                let retired = item.retired_for?;
-                Some(Self { copy: item.dict_id, plain: retired.plain })
-            })
+            .map(|retired| Self { copy: retired.copy, plain: retired.plain })
             .collect()
     }
 }

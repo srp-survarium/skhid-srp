@@ -169,7 +169,7 @@ pub fn weapons() -> Result<String, GameDataError> {
     for weapon in all {
         let (Some(item), Some(params)) = (
             // A gun's other form (the RPD with its bipod) shoots as that gun: its row is the gun's.
-            dictionary.item(weapon.dict_id).filter(|item| item.retired_for.is_none() && item.form_of.is_none()),
+            dictionary.item(weapon.dict_id).filter(|item| item.form_of.is_none()),
             item_params::item_params(weapon.dict_id),
         ) else {
             continue;

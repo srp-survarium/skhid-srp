@@ -208,10 +208,9 @@
   font:600 calc(12 * var(--u))/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .kit-covered > .kit-picture,.kit-covered > .kit-name { opacity:.4 }
 /* An item's colour as the lobby gives its name, on its slot and its card: its rank (min(3, base
-   rarity + the modifications it rolled): Colors.RANK_1..3) or a kept premium copy's violet; the
-   name alone, as in the game. Each mixed toward the ink to read at AA (4.5:1) on the panel: on the
+   rarity + the modifications it rolled): Colors.RANK_1..3); the name alone, as in the game. Each mixed toward the ink to read at AA (4.5:1) on the panel: on the
    light one 45 %, on the dark one 90 % (the gold 5.0 and the blue-grey 5.0 the lowest). */
-.rarity-rank-1 { --rarity:#5d8fa3 } .rarity-rank-2 { --rarity:#7eaa63 } .rarity-rank-3 { --rarity:#efb503 } .rarity-premium { --rarity:#b48ce0 }
+.rarity-rank-1 { --rarity:#5d8fa3 } .rarity-rank-2 { --rarity:#7eaa63 } .rarity-rank-3 { --rarity:#efb503 }
 .kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,.kit-cell[class*="rarity-"] > .kit-card > strong a {
   color:color-mix(in srgb,var(--rarity) 45%,var(--ink)) }
 @media(prefers-color-scheme:dark) { .kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,

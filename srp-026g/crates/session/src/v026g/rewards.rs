@@ -900,6 +900,29 @@ pub(crate) fn replace_retired_rolls(report: &mut MatchReport) -> usize {
     changed
 }
 
+/// The copies no longer in the game a kept report's items name, made their plain items as an
+/// account's load makes them (`survarium::v026g::retired_items`). Returns how many changed.
+pub(crate) fn retired_items_to_plain(report: &mut MatchReport) -> usize {
+    let mut changed = 0;
+    let mut plain = |dict_id: &mut u16| {
+        let now = survarium::v026g::retired_items::current(*dict_id);
+        changed += usize::from(now != *dict_id);
+        *dict_id = now;
+    };
+    for player in &mut report.players {
+        if let Some(drop) = &mut player.reward.drop {
+            plain(&mut drop.dict_id);
+        }
+        if let Some(dropped) = &mut player.full.dropped {
+            plain(&mut dropped.dict_id);
+        }
+        for item in &mut player.body.items {
+            plain(&mut item.dict_id);
+        }
+    }
+    changed
+}
+
 /// The reports of a repository's rows that read ([`Results::restored`]
 /// keeps those a state lists), for the start's check of what they name
 /// (`super::known`).
@@ -1179,6 +1202,14 @@ impl Results {
             };
             match serde_json::from_str::<MatchReport>(&body) {
                 Ok(mut report) if report.match_id == match_id => {
+                    let plain = retired_items_to_plain(&mut report);
+                    if plain > 0 {
+                        log::info!(
+                            "The kept report of match {match_id:#x} named {plain} item(s) of a copy no \
+                             longer in the game; made their plain items"
+                        );
+                        inner.changes.saved.push(match_id);
+                    }
                     let stale = drop_stale_upgrades(&mut report);
                     if stale > 0 {
                         log::warn!(
@@ -1186,7 +1217,9 @@ impl Results {
                              record(s) the game data no longer has or fits (a withdrawn scope \
                              pair); taken off"
                         );
-                        inner.changes.saved.push(match_id);
+                        if !inner.changes.saved.contains(&match_id) {
+                            inner.changes.saved.push(match_id);
+                        }
                     }
                     let replaced = replace_retired_rolls(&mut report);
                     if replaced > 0 {

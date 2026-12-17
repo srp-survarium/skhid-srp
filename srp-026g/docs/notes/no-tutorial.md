@@ -91,8 +91,7 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
     - carried (`bot_skills::item_weight` and the pieces' carry, the skills not counted):
       preset 1's kits 27.3, 30.5 and 26.5 kg of 33, preset 2's 21.7, 22.4 and 22.9 of 30,
       preset 3's 22.3 and 24.7 of 30: none over, so none is relieved;
-  - modifications of their own (the reroll's storage), after those an item comes with
-    (items.tsv `start`), at most 3 an item (`MAX_RANK`):
+  - modifications of their own (the reroll's storage), at most 3 an item (`MAX_RANK`):
     - the owner's of 2026-11-08 ("-15% weight and +8 armor"): the Keeper helmet and boots
       armour +5 (1004, the strongest; +8 until 2026-12-04) and weight -15 % (1064, the
       strongest weight row); the mask, which rolls no armour: weight -15 % alone; the

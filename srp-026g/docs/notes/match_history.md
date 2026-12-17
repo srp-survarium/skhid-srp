@@ -293,13 +293,14 @@ top weapon in matches in leaderboards to highest weapon kills".
 
 ## Retired copies in the history
 
-A copy no longer in the game (`srp_retired`: the premium and golden weapons and armour, the SV-1367
-Dusk, the MP7A1 and its Legend) is its plain item on every account since its load. The owner,
+A copy no longer in the game (`survarium::v026g::retired_items`: the premium and golden weapons and
+armour, the SV-1367 Dusk, the MP7A1 and its Legend, the Snow-20 pieces) is its plain item on every account since its load. The owner,
 2026-12-10: the history counts it so too ("only Vychlop exists, which means it should be properly
 combined").
 
 - Once in the database's life, at srp's start before the history is read
-  (`history::retired_to_plain`, marked `history_retired_made_plain` in `g26_meta`), every row of a
+  (`history::retired_to_plain`, marked `history_retired_made_plain` in `g26_meta` at revision 91,
+  and `history_retired_made_plain_2` for the Snow-20 pieces retired after it), every row of a
   copy is made its plain item's, as if the match had been played with it: its weapon counters added
   to the plain item's of the same match and player (the longest kill the longer), its kits' items
   renamed, and the totals (`g26_player_weapons`, `g26_player_items`) added to the plain item's, a

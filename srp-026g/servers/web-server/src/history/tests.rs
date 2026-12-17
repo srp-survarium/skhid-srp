@@ -2014,11 +2014,7 @@ pub(crate) fn dress(account: &mut Account) -> Dressed {
     use survarium::v026g::{scopes, weapon_modules::Modules};
 
     let dictionary = Dictionary::shared();
-    let live = |dict_id: u16| {
-        dictionary
-            .item(dict_id)
-            .is_some_and(|item| item.retired_for.is_none())
-    };
+    let live = |dict_id: u16| dictionary.item(dict_id).is_some();
     let first = |wanted: &dyn Fn(u16) -> bool| {
         dictionary
             .items

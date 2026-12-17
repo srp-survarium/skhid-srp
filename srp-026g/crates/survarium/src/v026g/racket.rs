@@ -164,8 +164,7 @@ fn is_ammo(dict_id: u16) -> bool {
 pub const AUTOMATIC_CLASSES: [u8; 3] =
     [category::ASSAULT_RIFLES, category::SMGS, category::MACHINE_GUNS];
 
-/// Whether Racket replaces the gun `dict_id`: a sniper rifle (its golden and premium copies are
-/// of their plain gun's category), a gun whose shot is [`SILENCED_SHOT`], or a rifle of
+/// Whether Racket replaces the gun `dict_id`: a sniper rifle, a gun whose shot is [`SILENCED_SHOT`], or a rifle of
 /// [`AUTOMATIC_CLASSES`] that fires no automatic mode (the G3SG/1, the SOCOM 16, the SKS...).
 pub fn replaces(dictionary: &Dictionary, dict_id: u16) -> bool {
     let Some(item) = dictionary.item(dict_id) else {

@@ -202,9 +202,9 @@ that makes less (`release/content.tsv`'s header); nothing is taken from a player
   scope item's adds to `data`, and patch 161's two sites stand before the game's own look at
   `addons` (`attachments.scope_dict`, `attachments.scope_result`).
 - **Not retired: the base patches' own variants**, 166 (99 `fit_`, 67 `fitn_`) and five `loc_`
-  entries. A base row is a published patch taken as it is; taking an entry out of the dictionary
-  needs an edit operation `content_edit.py` does not have (an entry of an indexed table). They are
-  entries nothing uses: not sold (no gun takes them as a module), never dropped (category 22), no
+  entries; of them the 31 `fitn_` of the copies no longer in the game left the dictionary on
+  2026-12-17 (`content-edit/retired-items-1.json`, `remove_entry`; [golden_weapons.md](golden_weapons.md)).
+  The others are entries nothing uses: not sold (no gun takes them as a module), never dropped (category 22), no
   record names them after an account's first load.
 - **The server** needs nothing more: a variant's dict id is only in the scopes' records of accounts
   saved up to release 68, which the load rewrites before anything reads them. An account that

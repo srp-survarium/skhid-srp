@@ -710,8 +710,7 @@ fn offered_ammo(dictionary: &Dictionary, gun: u16, slot: u8) -> Vec<(u8, u32, Am
         .items
         .iter()
         .filter(|ammo| {
-            ammo.like.is_none()
-                && (ammo.is_premium || prices::price(ammo.dict_id).is_some())
+            (ammo.is_premium || prices::price(ammo.dict_id).is_some())
                 && ammo.is_stack
                 && class(ammo.dict_id) == Some(ItemClass::Ammunition)
                 && dictionary.compatible(gun, ammo.dict_id)
@@ -747,15 +746,10 @@ pub(super) struct Pool {
 impl Pool {
     /// The pools of `dictionary`'s items that are dealt, or what a band lacks for a hand: three
     /// main-gun classes, a medkit, a grenade. The guns, the armour and the modules are
-    /// every such item of the dictionary that is no golden or premium copy of another (the owner,
-    /// 2026-11-22: the guns no shop sells too, the VSS, the SR-3M, the SOCOM 16); the ammunition
+    /// every such item of the dictionary (the owner, 2026-11-22: the guns no shop sells too, the VSS, the SR-3M, the SOCOM 16); the ammunition
     /// and the pocket items those the shop offers (sold, or a premium item, sold for silver as any).
     fn of(dictionary: &Dictionary) -> Result<Self, String> {
-        let gear: Vec<&Item> = dictionary
-            .items
-            .iter()
-            .filter(|item| item.like.is_none())
-            .collect();
+        let gear: Vec<&Item> = dictionary.items.iter().collect();
         let offered: Vec<&Item> = gear
             .iter()
             .copied()

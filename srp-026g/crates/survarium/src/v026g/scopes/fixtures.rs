@@ -21,11 +21,11 @@ pub const LONE_SCOPE: u16 = 2199;
 pub const PSO_1_COST: u32 = 12_000;
 pub const COBRA_COST: u32 = 7_000;
 /// The weapons of [`modules`]' table and the scopes each takes: the
-/// AK-74N and its premium copy both, the SVD (which has a default optic,
+/// AK-74N and the AKS-74U both, the SVD (which has a default optic,
 /// 0.26g's PSO-1 304) the Cobra alone.
 pub const FITS: [(&str, &[u16]); 3] = [
     ("ak_74n", &[PSO_1, COBRA]),
-    ("ak_74n_premium", &[PSO_1, COBRA]),
+    ("ak_74u", &[PSO_1, COBRA]),
     ("svd", &[COBRA]),
 ];
 
@@ -128,13 +128,12 @@ pub fn compatibility_rows() -> Vec<(u16, u16)> {
 }
 
 /// Each 0.26g weapon with a default optic and that optic (its config's
-/// `addons.rifle_scope_dict_id`): seven rows.
-pub const STOCK_ROWS: [(&str, u16); 7] = [
+/// `addons.rifle_scope_dict_id`): six rows.
+pub const STOCK_ROWS: [(&str, u16); 6] = [
     ("rem_700", 69),
     ("svd", 304),
     ("vsk_94", 304),
     ("vss", 304),
-    ("vss_premium", 304),
     ("sv_98", 362),
     ("vssk", 362),
 ];

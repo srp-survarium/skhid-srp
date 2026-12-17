@@ -10,23 +10,21 @@
 //! which is brought to this srp's schema and read there. Each account then
 //! goes through the start's other steps on the item (`replace_retired_rolls`
 //! and the repairs), and what those would take off a made item is printed.
-//! Per copy: its items and accounts, and its look (a retired copy's own
-//! camouflage) given and put on. Then the look given once after the start
-//! (`looks_once::MP7_LEGEND`, `GameAccounts::give_look_once`): to how many
-//! of its listed accounts, and how many own it already or are not there.
-//! Last the match history's rows the start makes plain once
-//! (`persist::history::retired_to_plain`): per copy, its matches and rows.
+//! Per copy (`survarium::v026g::retired_items`, by its id: its dictionary
+//! entry is gone): its items and accounts, and its look (a retired copy's
+//! own camouflage) given and put on. Last the match history's rows the start
+//! makes plain once (`persist::history::retired_to_plain`): per copy, its
+//! matches and rows.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use session::v026g::items_rules;
-use session::v026g::looks_once::{self, LookGrant};
 use session::v026g::persist::history::CopyToPlain;
 use session::v026g::persist::{GameRepository, SqliteGameRepository};
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::game_data;
+use survarium::v026g::{game_data, retired_items};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -51,7 +49,7 @@ fn main() -> ExitCode {
     let accounts = repository.load_all().expect("the accounts");
     let started = std::time::Instant::now();
     let history = repository
-        .history_retired_to_plain_once(&CopyToPlain::of(dictionary))
+        .history_retired_to_plain_once(&CopyToPlain::all())
         .expect("the history's rows made plain");
     let took = started.elapsed();
     drop(repository);
@@ -64,11 +62,6 @@ fn main() -> ExitCode {
     let mut by_item: BTreeMap<(u16, u16), (usize, usize, usize)> = BTreeMap::new();
     // By look: accounts given it, given anew, items it went on, accounts it went on none of.
     let mut by_look: BTreeMap<u16, (usize, usize, usize, usize)> = BTreeMap::new();
-    let grant = &looks_once::MP7_LEGEND;
-    let grant_look = grant.look_in(dictionary).expect("the game data has the look given once");
-    let mut listed = grant.accounts();
-    // Given, owned already.
-    let (mut grant_given, mut grant_owned) = (0, 0);
     for (account_id, mut account) in accounts {
         let plain_owned: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
         let worn: Vec<u32> = account
@@ -77,13 +70,6 @@ fn main() -> ExitCode {
             .flat_map(|kit| kit.slots.iter().flatten().map(|slot| slot.item_id))
             .collect();
         let retirement = items_rules::retired_items_to_plain(&mut account);
-        if let Some(at) = listed.iter().position(|&listed| listed == account_id) {
-            listed.swap_remove(at);
-            match LookGrant::give(&mut account.clone(), grant_look) {
-                Some(_) => grant_given += 1,
-                None => grant_owned += 1,
-            }
-        }
         if retirement.is_empty() {
             continue;
         }
@@ -153,18 +139,14 @@ fn main() -> ExitCode {
             }
         }
     }
-    let cost = |dict_id: u16| dictionary.item(dict_id).map_or(0, |item| i64::from(item.base_cost));
-    let look_of = |dict_id: u16| dictionary.item(dict_id).and_then(|item| item.retired_for).and_then(|retired| retired.look);
-    println!("items\taccounts\tmodded\tcopy\tplain\tsell value each (copy -> plain)\tlook\tlook given (new)\tput on items\taccounts with it on none");
+    let look_of = |dict_id: u16| retired_items::copy_of(dict_id).and_then(|retired| retired.look);
+    println!("items\taccounts\tmodded\tcopy\tplain\tlook\tlook given (new)\tput on items\taccounts with it on none");
     for ((old, new), (count, accounts, modded)) in &by_item {
         let look = look_of(*old);
         let (given, fresh, worn, none) = look.and_then(|look| by_look.get(&look)).copied().unwrap_or_default();
         println!(
-            "{count}\t{accounts}\t{modded}\t{} ({old})\t{} ({new})\t{} -> {}\t{}\t{given} ({fresh})\t{worn}\t{none}",
-            name(*old),
+            "{count}\t{accounts}\t{modded}\t{old}\t{} ({new})\t{}\t{given} ({fresh})\t{worn}\t{none}",
             name(*new),
-            cost(*old) / 4,
-            cost(*new) / 4,
             look.map_or("-".to_owned(), |look| format!("{} ({look})", name(look))),
         );
     }
@@ -176,12 +158,6 @@ fn main() -> ExitCode {
         by_look.values().map(|look| look.0).sum::<usize>(),
         by_look.values().map(|look| look.2).sum::<usize>(),
     );
-    println!(
-        "{} ({grant_look}) given once: {grant_given} account(s) given it, {grant_owned} owning it \
-         already, {} listed account(s) with no 0.26g account",
-        grant.look,
-        listed.len(),
-    );
     match &history {
         None => println!("match history: its retired copies were made plain before"),
         Some(made) => {
@@ -190,14 +166,13 @@ fn main() -> ExitCode {
             );
             for (pair, rows) in made {
                 println!(
-                    "{}\t{}\t{}\t{}\t{}\t{}\t{} ({})\t{} ({})",
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{} ({})",
                     rows.matches,
                     rows.weapon_rows,
                     rows.weapon_rows_added,
                     rows.kit_items,
                     rows.weapon_totals,
                     rows.item_totals,
-                    name(pair.copy),
                     pair.copy,
                     name(pair.plain),
                     pair.plain,
