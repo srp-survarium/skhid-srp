@@ -48,6 +48,27 @@ fn set_name(lang: Lang, profile: &MatchProfile, kit: &MatchKit) -> String {
     escape(&name)
 }
 
+/// What the kit's armour pieces carry (the mode's bonuses, its pocket depth and containers), each
+/// modification once with the number of pieces that carry it, as the item cards print them.
+fn bonuses(lang: Lang, profile: &MatchProfile, kit: &MatchKit) -> String {
+    let mut held: Vec<(u32, usize)> = Vec::new();
+    for &(index, _) in kit.slots[..7].iter().flatten() {
+        for &(id, _) in profile.items[usize::from(index)].modifications.iter().filter(|(_, defect)| !defect) {
+            match held.iter_mut().find(|(each, _)| *each == id) {
+                Some((_, pieces)) => *pieces += 1,
+                None => held.push((id, 1)),
+            }
+        }
+    }
+    let lines: String = held.into_iter().flat_map(|(id, pieces)| {
+        modifiers::lines(lang, &modifiers::shown(&[id])).into_iter().map(move |(glyph, name, strength)| {
+            let times = if pieces > 1 { format!(" ×{pieces}") } else { String::new() };
+            format!("<li>{glyph}<span>{}</span> <b>{}{times}</b></li>", escape(&name), escape(&strength))
+        })
+    }).collect();
+    if lines.is_empty() { String::new() } else { format!("<ul class=gear-bonuses>{lines}</ul>") }
+}
+
 fn card(lang: Lang, profile: &MatchProfile, kit: &MatchKit, role: &str, out: &mut String) {
     let held = |slot: usize| kit.slots[slot].map(|(i, count)| (profile.items[usize::from(i)].dict_id, count));
     let layout = KitLayout::of_match_kit(kit, &profile.items);
@@ -83,10 +104,10 @@ fn card(lang: Lang, profile: &MatchProfile, kit: &MatchKit, role: &str, out: &mu
     let pack = held(3).map_or_else(String::new, |(id, _)| escape(&modifiers::item_name(lang, id)));
     let _ = write!(out,
         "<article class=fw-kit><h3><span>{role}</span>{}</h3><div class=fw-pack>{pack}</div>\
-         <div class=fw-gear>{armor}</div>{main}<div class=fw-capacity>\
+         <div class=fw-gear>{armor}</div>{}{main}<div class=fw-capacity>\
          <span>{slots} <b>{}</b></span><span>{artifact} <b>{artifacts}</b></span></div>\
          <div class=fw-pockets>{quick}</div></article>",
-        set_name(lang, profile, kit), places.len() - artifacts);
+        set_name(lang, profile, kit), bonuses(lang, profile, kit), places.len() - artifacts);
 }
 
 pub(crate) fn body(lang: Lang, query: &str) -> String {

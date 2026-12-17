@@ -76,6 +76,44 @@ sides and keeps the result for late joiners.
   comes first, then as many other items as the kit can hold. The wiki uses
   the same match profiles with personal skills excluded.
 
+## Bonuses
+
+The owner, 2026-12-17, after playing the mode: "they felt slow, I think
+everyone should get +3 speed on all armor that can get it and another
+bonuses at random (but for everone the same)". Every issued armour piece is
+fully modified (three modifications, "gold"):
+
+- The kit's own needs come first, as before: its pocket depth, containers
+  and weight relief.
+- Then movement speed +3 % (1114, the kind's top strength) on every piece
+  that takes it: the vest, the trousers and the boots. A piece that comes
+  with movement speed built in cannot roll it and keeps its own: +2 % on the
+  Hunter's, Pathfinder's, Viper's, Watchman's and Keeper's boots and the
+  Scout's trousers and boots, +3 % on the Nomad's trousers and boots. So a
+  kit has +6 % (no trousers or no boots: Corsair, Marodeur, Shturm, Warrior)
+  to +9 %. The rules name it: `faction_wars/armour_bonuses[]` of
+  `scripts/content-edit/rooms.tsv`, modifications' ids.
+- Then the piece's other free places are drawn from what it rolls, by drop
+  weight, kind and strength as any roll. Never a pay bonus (silver,
+  experience, reputation: this mode's pay counts no worn item), nor one that
+  would leave the kit overloaded (an ammo bag's rounds).
+- The same for everyone (my reading): one draw for each kit of each side, so
+  every player and bot, late joiners too, wears the same pieces. A role's
+  pieces of one slot on the two sides draw together, the same modification
+  (kind and strength) while both take one; then each fills its places alone
+  (a slot only one side wears, a kind only one piece rolls).
+- Fixed per matchup, not per match (my pick: the simpler one the draw code
+  supports). The generator is seeded by the level and the two factions, so
+  a matchup's kits are the same in every match and the wiki shows them.
+- After the balance filter (my pick): the filter judges the uniforms
+  themselves, so the 18 draws stay as they were.
+- Guns unchanged: an issued gun carries no rolled bonus and no module, only
+  its config's built-in ones.
+
+The wiki lists each kit's armour bonuses under its pieces, each
+modification once with the number of pieces that carry it. In the match,
+the item cards show them as on any rolled item.
+
 The local build on main `6ad6f8d32c` (revision 100 content) has 18 draws,
 six at each level. The level 2 Scavengers have one set, Pathfinder, and one
 rifle of their own, the L85A2, beside the neutral AK-74N.
