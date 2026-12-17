@@ -1402,12 +1402,12 @@ STATS = {
             'spread_bonus': default_modification(202), 'rpm_bonus': default_modification(203),
             'reload_bonus': default_modification(204), 'chamber_bonus': default_modification(205),
             'weight_bonus': default_modification(206), 'aim_bonus': default_modification(207),
-            'recoil_bonus': default_modification(208), 'wall_pierce_bonus': default_modification(211),
+            'recoil_bonus': default_modification(208),
             'mods': 'parameters/available_modifications_mask',
         },
         # a bonus cell of a gun with no built-in list makes its default_modifications
         'add': {'reload_empty', 'silver_bonus', 'damage_bonus', 'spread_bonus', 'rpm_bonus', 'reload_bonus',
-                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus', 'wall_pierce_bonus',
+                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus',
                 'recoil_delay', 'kick_time', 'recoil_limit', 'side_limit', 'shake_limit', 'first_shot',
                 'first_shot_after', 'top_growth', 'top_growth_limit', 'left_growth', 'left_growth_limit', 'right_growth',
                 'right_growth_limit', 'aimed_recoil', 'crouch_recoil', 'hip_spread'},
@@ -1421,7 +1421,7 @@ STATS = {
                   'right_growth', 'right_growth_limit', 'aimed_recoil', 'crouch_recoil', 'sway_h', 'sway_v', 'sway_period',
                   'melee', 'damage_bonus',
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
-                  'recoil_bonus', 'wall_pierce_bonus'},
+                  'recoil_bonus'},
         'cards': weapon_card,
         'refuse': recoil_problems,
         # the card is this table's: every line weapon_card makes (and none it does not), in its order

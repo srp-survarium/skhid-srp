@@ -123,7 +123,6 @@ AKM and SKS keep their numbers (rule 12); AKMSU, SOK-94, PPSh-41 and the Drum ne
 | FN FNC | Spread 0.18 → 0.15 | Its tight first shot, tightest of the level (the L85A2 tied it) |
 | Vepr | 3.1 → 3.0 kg | Its role, the lightest (the vz. 58 tied it) |
 | Benelli M4, SPAS-12 | Buckshot down to 40% by 25 m | As level 1 |
-| RPD | Wall penetration +10% built in (2114, `wall_pierce_bonus`) | Through cover: the roll it can no longer roll, on every RPD |
 
 ### Level 3
 
