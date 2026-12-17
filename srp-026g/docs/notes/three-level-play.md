@@ -29,7 +29,8 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 17 | **Every weapon is playable by the end**, whatever it is: good at its own style of play, not good everywhere. Buckshot is not strong at every range, and all weapons stay different. | owner |
 | 18 | **Bullet speed decides medium range a lot** (the VSS is very hard to use there). A slow bullet can be paid for with a falloff of only 10%, or made faster. | owner |
 | 19 | **Every number is a lever**: falloff, bullet speed, damage, pierce, fire rate, magazine, reload, aim time, spread, weight. None is fixed. | owner |
-| 20 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 20 | **Min-maxing is possible**: a player can go all in on speed, on artefacts, on sound or on armour, and it shows. | owner |
+| 21 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -509,13 +510,35 @@ Level 3 needs the fewest weapon changes: its roles were built one by one already
    distance, pierce.
 5. Shotguns carry buckshot and slugs and swap in a match; no other class is designed around a swap.
 
-## 11. Rolls and boosters
+## 11. All in on one thing
+
+A set is a rounded kit (rule 5). A min-max kit is the opposite: every slot picked and rolled for one
+bonus, with the booster and the artefact that feed it, and whatever armour and pockets that leaves.
+The model's table "All in on one thing" gives each level's ceiling from pieces, rolls and booster:
+
+| All in on | Ceiling today | Where it comes from | What it costs | Change |
+|---|---|---|---|---|
+| **Speed** | +14% at every level, +19% with a Spring carried, +24% while it is active | A speed roll on vest, trousers and boots (3% each), the speed booster (5%) | The lightest vest of the level (0.20, 0.45, 0.62 chest) | None: it exists and it shows |
+| **Sound** | Steps 15% quieter | One roll, on the boots only | Nothing | Trousers can roll quiet steps too, and a quiet set's bonus adds to it: 15% + 15% + 10% |
+| **Armour** | The level's heaviest set with an armour roll on every piece (+0.03) and a back armour roll (+0.06) | Zubr at level 3: 0.95 chest, 0.98 back | 35 kg, no sprint to speak of | None |
+| **Artefacts** | Level 1: 2 containers; level 2: 3; level 3: 4, with search time -50%, Pilgrim's power +15% and the Artifact Container skill's extra one | The pure artefact set, gloves' search roll, the artefact booster | Pilgrim's 32 kg; at level 1 Hunter's 6 kg Dar 2M | None beyond section 5 |
+| **Isolation** | Level 1: 0.31 a piece; level 2: 0.69; level 3: 1.0 | The isolation set with an isolation roll on every piece | Armour for its weight | None beyond section 5 |
+| **Handling** | Levels 1 and 2: one roll of each kind, on the gloves (aim time 8%, recoil 10%, reload 15%); level 3: aim time 31%, recoil 20%, reload 42% from built-ins across the kit | Gloves at levels 1 and 2; Veles, Duty and Combat pieces at level 3 | At level 3 the heavy vests those pieces belong to | None: level 3 is where it stretches |
+| **Stamina** | Sprint cost -40%, recovery +38% to +54% | Rolls on vest, trousers, boots and pack | Nothing | None |
+| **Carrying** | +14 kg at levels 1 and 2, +16 kg at level 3 | Rolls and the weight booster | Nothing | None |
+
+Two rules follow. Nothing in this design may cap stacking: a mixed kit that goes all in on one
+bonus is meant to pass every set on that bonus and lose on the rest. And a bonus that only one slot
+can carry cannot be min-maxed, which is why sound gets a second slot.
+
+## 12. Rolls and boosters
 
 Every slot's rollable kinds and strengths are in the model's report ("What each slot can roll"),
 read from each item's mask. Two changes:
 
 - **Backpacks roll +1 ammo bag** (rule 13): character 16 of every backpack's mask, as body armour
   has it. Oxygen tanks too.
+- **Trousers roll quiet steps** (rule 20), as boots do: 10/12/15%.
 - **Respawn backpacks are the exception.** A pack that shortens the respawn time (the field radio,
   the anti-radar) is a normal backpack of its level for pockets, with no ammo bag built in and no
   ammo bag roll: it is for dying more often, not for shooting more (the owner, 2026-12-17).
@@ -534,23 +557,24 @@ read from each item's mask. Two changes:
 No booster feeds Isolation, Chest, Back or Pockets directly. Boosters stay level-free: the same six
 at every level, each worth more to the playstyle it feeds.
 
-## 12. The model
+## 13. The model
 
 `node scripts/kit-model/model.js [tables folder]` prints, for each level: every set (weight, armour by
 zone, isolation and anomaly damage, pockets, bags, containers, hits to kill by class, the gold kit,
-built-ins and set bonus), each set against the best mixed kit, what each slot rolls, every weapon
+built-ins and set bonus), each set against the best mixed kit, the most a kit can stack of one
+bonus, what each slot rolls, every weapon
 (hits against the lightest, median and heaviest vest and the next level's, rounds, kills a
 magazine, kill time at four ranges) and the pieces outside sets; then the boosters.
 `node scripts/kit-model/design.js <srp-026g> <folder>` writes this note's armour, isolation and
 falloff numbers into a copy of the tables, to run the model on. Neither changes the game.
 
-## 13. Not designed yet
+## 14. Not designed yet
 
 Grenades and traps, medicine, melee, helmets and masks by level, stamina and the carry limit, the
 Zubr and exoskeleton weights, oxygen tanks, pistols by level, and whatever mechanic comes next.
 Each gets a row in section 3 before any of its numbers move.
 
-## 14. Order of work
+## 15. Order of work
 
 1. Level 1 armour, isolation and pockets (section 5), with the SMG pierce and sniper damage of
    section 9: the furthest from the rules.
