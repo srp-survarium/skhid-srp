@@ -1829,6 +1829,7 @@ impl Deadline {
 }
 
 fn wait_for(thread: &Thread, id: CookId, recipe: Recipe, how: Dispatch, deadline: Deadline) -> Result<CookId, Refused> {
+    let _awaiting = gun_cook::Awaiting::begin(thread);
     let start = clock::counter(thread);
     let mut waited = false;
     let outcome = loop {
