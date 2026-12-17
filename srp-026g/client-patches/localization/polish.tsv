@@ -3976,7 +3976,7 @@ st_srp_artefact_512_description	Czas działania aktywnego efektu artefaktów:
 st_srp_artefact_512_name	Wiedza o artefaktach
 st_srp_artefact_513_description	Pasywne artefakty widać jako poświatę na nogach graczy, także twoich.
 st_srp_artefact_513_name	Artefaktowy wzrok
-st_srp_artefact_514_description	Artefakty czekające w anomaliach błyskają dla ciebie co 12 s.
+st_srp_artefact_514_description	Artefakty czekające w anomaliach błyskają dla ciebie co 6 s.
 st_srp_artefact_514_name	Dary natury
 st_srp_artefact_521_description	Mecz zaczyna się z losowym artefaktem w pojemniku; jeden rodzaj dla wszystkich w meczu.
 st_srp_artefact_521_name	Strażnik artefaktów
