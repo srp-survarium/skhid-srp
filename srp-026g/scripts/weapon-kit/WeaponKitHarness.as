@@ -62,6 +62,9 @@ package
 
       private static const ARMOUR:int = 9010;
 
+      private static const HELMET:int = 9011;
+      private static const HELMET_ID:int = 81;
+
       private static const DECAL_A:int = 9020;
 
       private static const DECAL_B:int = 9021;
@@ -277,7 +280,7 @@ package
             // the game's name: the pairs tell a camouflage by it (UpgradeWindow.isCamouflage)
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
             descriptor.setItemsDictionary([item(GLOVES,Category.GLOVES,"Sniper gloves",0,0),item(GLOVE_SKIN,Category.CAMOUFLAGES,"Snow-20 gloves",0,0),
-               item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+               item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(HELMET,Category.HELMETS,"Helmet",1,0),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
             Window.addCompatibility(STOCK_RIFLE,SCOPE);
@@ -403,10 +406,11 @@ package
                   });
                   inventory.setupShopItems(offers);
                   inventory.setupBundleData([]);
-                  inventory.setupInventoryData([owned(RIFLE_ID,RIFLE),owned(ARMOUR_ID,ARMOUR),owned(STOCK_RIFLE_ID,STOCK_RIFLE),owned(DECAL_A_ID,DECAL_A),owned(DECAL_B_ID,DECAL_B),owned(DECAL_C_ID,DECAL_C),owned(SCOPE_ID,SCOPE),owned(CAMO_HIGH_ID,CAMO),owned(CAMO_LOW_ID,CAMO),owned(CAMO_OTHER_ID,CAMO_OTHER),owned(OWN_CAMO_ID,OWN_CAMO),owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(GRIP_RIFLE_ID,GRIP_RIFLE),owned(DEVICE_ID,DEVICE),owned(GRIP_ID,GRIP),owned(WIDE_RIFLE_ID,WIDE_RIFLE),owned(OPTIC_A_HIGH_ID,OPTIC_A),owned(OPTIC_A_LOW_ID,OPTIC_A),owned(OPTIC_B_ID,OPTIC_B)]);
+                  inventory.setupInventoryData([owned(HELMET_ID,HELMET),owned(RIFLE_ID,RIFLE),owned(ARMOUR_ID,ARMOUR),owned(STOCK_RIFLE_ID,STOCK_RIFLE),owned(DECAL_A_ID,DECAL_A),owned(DECAL_B_ID,DECAL_B),owned(DECAL_C_ID,DECAL_C),owned(SCOPE_ID,SCOPE),owned(CAMO_HIGH_ID,CAMO),owned(CAMO_LOW_ID,CAMO),owned(CAMO_OTHER_ID,CAMO_OTHER),owned(OWN_CAMO_ID,OWN_CAMO),owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(GRIP_RIFLE_ID,GRIP_RIFLE),owned(DEVICE_ID,DEVICE),owned(GRIP_ID,GRIP),owned(WIDE_RIFLE_ID,WIDE_RIFLE),owned(OPTIC_A_HIGH_ID,OPTIC_A),owned(OPTIC_A_LOW_ID,OPTIC_A),owned(OPTIC_B_ID,OPTIC_B)]);
                   require(inventory.getInventoryItemOf(CAMO).itemId == CAMO_LOW_ID,"getInventoryItemOf gives the lowest item of a dict id (" + inventory.getInventoryItemOf(CAMO).itemId + ")");
                   require(inventory.getInventoryItemOf(4242) == null,"getInventoryItemOf gives null for a dict id not owned");
-                  // armour first, before any weapon: the movie's window
+                  // Open a helmet before any weapon changes the original slot positions.
+                  checkHelmet();
                   open(ARMOUR_ID,[{id:DECAL_A_ID,param:0},{id:DECAL_B_ID,param:1},{id:CAMO_HIGH_ID,param:3}]);
                   break;
                case 1:
@@ -757,10 +761,17 @@ package
                   checkRows(1,paneY);
                   require(inventory.scrollBar.position == inventoryPosition,"scrolling attachments leaves the inventory in place");
                   wheel(-3);
-                  wheel(-3);
-                  wait = 45;
+                  wait = 3;
                   break;
                case 30:
+                  // The tween has now consumed its props. Repeat the wheel tick, then
+                  // rebind the inventory while the new tween is also in flight.
+                  require(scroll.position > 20 && scroll.position < 40,"interrupt a moving list");
+                  wheel(-3);
+                  wait = 3;
+                  break;
+               case 31:
+                  window.setData(inventory.getInventoryItem(MODULE_RIFLE_ID),false);
                   checkRows(3,paneY);
                   window.itemUpdated(inventory.getInventoryItem(MODULE_RIFLE_ID));
                   checkRows(3,paneY);
@@ -771,13 +782,13 @@ package
                   scroll.thumb.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,3));
                   wait = 45;
                   break;
-               case 31:
+               case 32:
                   checkRows(2,paneY);
                   scroll.position = 7;
                   scroll.dispatchEvent(new Event(Event.COMPLETE));
                   wait = 45;
                   break;
-               case 32:
+               case 33:
                   checkRows(0,paneY);
                   window.selectAgeements(Category.SCOPES,2686);
                   checkRows(3,paneY);
@@ -791,24 +802,27 @@ package
                   wheel(-3);
                   wait = 45;
                   break;
-               case 33:
+               case 34:
                   checkRows(2,paneY);
                   require(window.reticleSlots[0] && window.reticleSlots[0].itemId == SCOPE_ID,"scrolled optics keep their reticle");
                   open(MODULE_RIFLE_ID,[]);
                   checkRows(0,paneY);
-                  inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(ARMOUR_ID,ARMOUR)]);
+                  inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(ARMOUR_ID,ARMOUR),owned(HELMET_ID,HELMET),owned(DECAL_A_ID,DECAL_A)]);
+                  checkHelmet();
+                  open(MODULE_RIFLE_ID,[]);
+                  checkRows(0,paneY);
                   open(ARMOUR_ID,[]);
                   require(frame().height == 568,"armour restores the stock window after seven slots");
                   break;
-               case 34:
+               case 35:
                   inventory.setupInventoryData([owned(92682,2682)]);
                   checkPairedCard();
                   break;
-               case 35:
+               case 36:
                   inventory.setupInventoryData([owned(GLOVES_ID,GLOVES),owned(GLOVE_SKIN_ID,GLOVE_SKIN),owned(CAMO_LOW_ID,CAMO),owned(OWN_CAMO_ID,OWN_CAMO)]);
                   open(GLOVES_ID,[]);
                   break;
-               case 36:
+               case 37:
                   require(window.camoSlot.visible && !window.decalSlot.visible && !window.decalSlot1.visible && !window.decalSlot2.visible,"only the glove skin slot");
                   expectCamouflages("Sniper gloves",[GLOVE_SKIN]);
                   doubleClick(CAMO_LOW_ID,false);
@@ -1133,6 +1147,20 @@ package
          removeChild(hint);
       }
 
+      private function checkHelmet() : void
+      {
+         open(HELMET_ID,[{id:DECAL_A_ID,param:0}]);
+         expect("helmet with a decal",[DECAL_A_ID,0,0,0]);
+         var bounds:Rectangle = frame();
+         var footer:Rectangle = window.btnAccept.getBounds(window.container);
+         var ring:Rectangle = square(window.decalSlot);
+         require(bounds.height < 270 && bounds.containsRect(footer),"short helmet frame with Confirm inside");
+         require(ring.top >= 35 && ring.bottom <= footer.top && window.decalSlot.actualScaleX == 1 &&
+                 label(window.decalSlot).bottom <= footer.top,"full-size helmet decal between title and Confirm");
+         require(!window.camoSlot.visible && !window.decalSlot1.visible && !window.decalSlot2.visible &&
+                 !window.container.getChildByName("attachmentScroll").visible,"only the helmet decal slot");
+      }
+
       private function checkRows(first:int, paneY:Number) : void
       {
          var parts:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot].concat(window.partSlots.slice(0,4));
@@ -1268,7 +1296,7 @@ package
          for(i = 0; i < window.container.numChildren; i++)
          {
             child = window.container.getChildAt(i);
-            if(child.y >= 521 && child.width > 150 && !(child is C("scaleform.clik.core.UIComponent")))
+            if(child.visible && child.y >= best.bottom - 47 && child.width > 150 && !(child is C("scaleform.clik.core.UIComponent")))
             {
                require(Math.abs(child.y - (best.bottom - 42.5)) < 1,"footer follows the frame at " + child.y + " in " + best);
                strips++;
