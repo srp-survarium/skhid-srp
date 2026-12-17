@@ -169,11 +169,7 @@ mod tests {
     /// part is a single slot's, repeated on confirmation alike.
     #[test]
     fn preview_models_preserve_the_other_slot_and_repeat_on_confirmation() {
-        use crate::part_sets::{Set, SetSlot};
-        let mut sets = Sets::NONE;
-        let ak = [(7, 2682), (8, 2683), (9, 2685), (10, 2686)].map(|(slot, part)| SetSlot::new(slot, [part]).unwrap());
-        assert!(sets.push(Set::new(ak, (2296..=2299).chain(2301..=2312)).unwrap()));
-        assert!(sets.push(Set::new([SetSlot::new(9, [2684]).unwrap()], [77, 2300]).unwrap()));
+        let sets = crate::part_sets::stk2_and_rpd();
         let put = |dict, slot| PreviewChange::Put { dict, slot, upgrade: 8 };
         let off = |dict| PreviewChange::TakeOff { dict, upgrade: 8 };
         let forms = (2296..=2299).chain(2301..=2312).chain([77, 2300]);

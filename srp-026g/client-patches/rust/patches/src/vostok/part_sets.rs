@@ -53,6 +53,13 @@ pub fn with<R>(f: impl FnOnce(&Sets) -> R) -> R {
     })
 }
 
+/// The sets as a dictionary would give them, for the tests of their readers (one set of sets for
+/// the whole test run).
+#[cfg(test)]
+pub fn kept_for_tests(sets: Sets) {
+    SETS.with_current(|kept| *kept = Some(std::boxed::Box::leak(std::boxed::Box::new(sets))));
+}
+
 fn sets(ctx: &Context<'_>) -> Option<Sets> {
     // SAFETY: the site's ESP, on_configs_loaded's entry: [esp+4] its
     // queries_result, alive while the callback runs on this thread; the

@@ -168,6 +168,17 @@ impl Sets {
     }
 }
 
+/// The AK-74's set (its four parts of one choice each) and the RPD's bipod, as the dictionary has
+/// them: for the tests of the preview and the lobby dress.
+#[cfg(test)]
+pub fn stk2_and_rpd() -> Sets {
+    let mut sets = Sets::NONE;
+    let ak = [(7, 2682), (8, 2683), (9, 2685), (10, 2686)].map(|(slot, part)| SetSlot::new(slot, [part]).unwrap());
+    assert!(sets.push(Set::new(ak, (2296..=2299).chain(2301..=2312)).unwrap()));
+    assert!(sets.push(Set::new([SetSlot::new(9, [2684]).unwrap()], [77, 2300]).unwrap()));
+    sets
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
