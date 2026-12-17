@@ -9661,7 +9661,7 @@ baseline (and the CRC's sliced way), `SKHID_SIMD=sse4.1` caps there, for tests.
 switch for a 32-bit process too (XCR0's AVX state, which the check reads). The game's own code is
 x87 and SSE: a variant ends with VZEROUPPER, else the game's next SSE instructions pay a transition
 (older Intel) or a false dependency on the upper halves (Skylake on). The generated hook entries save
-the SSE state with FXSAVE, which does not save the upper halves: nothing of the game's lives there.
+xmm0..7 without their upper halves (FXSAVE, or the light save's MOVAPS): nothing of the game's lives there.
 
 **Exactness.** Integer, bitwise and IEEE add, subtract, multiply, divide, square root and compares
 give the same bits at any width, so a variant made of them gives the baseline's answer;

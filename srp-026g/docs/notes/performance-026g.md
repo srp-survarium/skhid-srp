@@ -456,3 +456,44 @@ Both builds draw the same surfaces with the same calls in the same order, with t
 registers and flags at every exit of the loop and the same memory after. The list's size in a
 frame was not counted; the per-surface entries of patches 44 and 213 measured in the 16-player
 replay (#3613, #3678) put it at several hundred to about 1500. No frame time was measured.
+
+## The lohook entry's machine save, 2026-12-17
+
+Every Rust lohook (791 sites with the light save, 3 without, and the 13 entries our own code
+calls) saved the floating-point machine with `fxsave` and loaded it back with `fxrstor`, 512
+bytes each way, and left through a `ret` to an address it had stored, which the processor's
+return prediction misses. Two search lanes of 2026-12-17 measured the entry at 77 ns around an
+empty handler, 59 of them `fxsave` and `fxrstor` (`private/perf-search-20261217/`). The entry now
+keeps the floating-point state a handler can change, exactly (`rust_patches.md`, "What a lohook
+entry keeps"), by one save and one restore routine all entries call, and leaves every Flow by a
+direct jump.
+
+Native i686, Ryzen 9 5900X pinned (`~/.cache/skhid-heavy/run --measure`), the entries as
+`hooks_026g.py` generates them before and after around a stub handler, a 5-byte span, medians of
+15 trials of 2 million entries, TSC ticks an entry (3.7 GHz):
+
+| Entry | Before | After |
+| --- | ---: | ---: |
+| An empty handler, Continue (the x87 stack empty) | 299 | 62 |
+| An empty handler, Skip | 294 | 61 |
+| The handler stores an x87 value (`fld1`, `fstp`) | 296 | 62 |
+| The handler changes the x87 status word (`fnclex`): `fldenv` back | 335 | 187 |
+| An x87 value live at the site (the full save) | 300 | 281 |
+| A site `x87_room` cannot clear (the full save) | - | 265 |
+| No hook (the span alone) | 6 | 6 |
+
+What the light save costs beyond saving nothing (the same bench, shared routines): the x87
+status word kept exactly (its `fnstsw` at the exit and the compare) 9 ticks, MXCSR loaded back
+whole 7, the TOP test that picks the save 8. The routines' call and return cost under a tick
+against the same instructions inline (77.8 against 76.6 ticks in an earlier form), and the
+inline copy would have cost some 120 bytes a site.
+
+Bytes: a plain entry is 76 bytes and its span (86 before), one with an exit 94 (96), an
+`entry` 54 (67); the routines 191 bytes once. `patches.code` is 5,888 bytes smaller; the arena
+had 60,196 bytes left after the build (56,100 on main).
+
+How often: the lane's count from the code, about 2,400 full-save entries a frame in a full live
+match at 100 fps (within a factor of two; not counted in a game), makes about 0.15 ms a frame
+on this processor, on the logic and render threads both. Not measured in a game: the
+Performance readout's logic- and render-thread times in the same replay, the build before
+against this one.
