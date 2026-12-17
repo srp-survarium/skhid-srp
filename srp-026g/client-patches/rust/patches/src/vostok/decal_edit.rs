@@ -1,4 +1,4 @@
-//! Patch 411's runtime (`patches::helmet_decal`, docs/notes/helmet-decals.md): the lobby
+//! Patch 412's runtime (`patches::helmet_decal`, docs/notes/helmet-decals.md): the lobby
 //! character's decal editor at its three sites, read once into typed values, and what is written
 //! back (the surface, the camera's height, the pick's result).
 

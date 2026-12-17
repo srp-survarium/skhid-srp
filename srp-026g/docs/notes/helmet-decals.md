@@ -20,7 +20,7 @@ The owner, 2026-12-17: "implement a feature which allows single decal on helmet"
   the game names an item's baked textures after the model's file name: with the same decal at the
   same place one suit's helmet would wear the other's textures. They need a model file name of their
   own first, as the bodies got (pack `exo-decals@1`).
-- **The editor** (exe patch 411, `helmet_decal.rs`; client_patch.md 3.152). The stock editor knows
+- **The editor** (exe patch 412, `helmet_decal.rs`; client_patch.md 3.152). The stock editor knows
   two surfaces: the part record of the trousers (profile +460Bh) when the host is the shown kit's
   trousers (slot 4), else the vest's (+4609h); the part records are a byte a worn piece at profile
   +4608h in the cook's order (0xA79870: gloves, vest, boots, trousers, helmet, mask, back), so a

@@ -1,4 +1,4 @@
-//! Patch 411: the lobby's decal editor works on a helmet (docs/notes/helmet-decals.md,
+//! Patch 412: the lobby's decal editor works on a helmet (docs/notes/helmet-decals.md,
 //! client_patch.md 3.152).
 //!
 //! The stock editor knows two surfaces: start_decal_edit (0x2636B0) bakes on the shown kit's

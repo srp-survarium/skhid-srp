@@ -10403,13 +10403,13 @@ none fully aimed; the IK puts the hands on the gun there. Drawing only: no `simu
 Checked with Unicorn (`check_attachments_026g.py`, `tools/check attachments`). Not run in a game. The
 reasoning: `../docs/notes/client_patch.md` 3.150, `../docs/notes/attachments-scopes.md`.
 
-## A decal on a helmet in the lobby's editor (patch 411, unreleased)
+## A decal on a helmet in the lobby's editor (patch 412, unreleased)
 
 The owner, 2026-12-17: a single decal on a helmet. The content gives the helmets `decal_available` and
 `data/decals` (`helmet-decals-1.json`), the server one slot. The lobby's decal editor knew the vest and
 the trousers only: a helmet's decal was baked on the vest's surface (start_decal_edit's +D52Eh,
 0x263757..0x26379B), the window's camera looked at the chest, and its pick (the base character's
-collision model, which ends at the neck, 1.55 m) had nothing on the head. Patch 411's three lohooks
+collision model, which ends at the neck, 1.55 m) had nothing on the head. Patch 412's three lohooks
 (`helmet_decal.rs`): `decal_edit.surface` (0x263757) and `decal_edit.camera` (0x265E12) take one choice
 of the piece, the shown kit's helmet, trousers or else vest (its part record, a look-at height of 1.69,
 0.8 or 1.3 m); `decal_edit.pick` (0x2649AD) picks a helmet's place on a ball about the head (1.69 m up,

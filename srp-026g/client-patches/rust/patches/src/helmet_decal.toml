@@ -1,8 +1,8 @@
-# Patch 411: the lobby's decal editor works on the shown kit's helmet: the surface it bakes on,
+# Patch 412: the lobby's decal editor works on the shown kit's helmet: the surface it bakes on,
 # the camera's height and the place's pick (helmet_decal.rs; docs/notes/helmet-decals.md). The
 # sites are sites_026g.tsv's.
 name = "helmet_decal"
-patch = 411
+patch = 412
 
 # start_decal_edit's choice of the surface (+D52Eh)
 [[hook]]

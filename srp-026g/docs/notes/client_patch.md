@@ -6738,7 +6738,7 @@ stock and selectable marks on the scene after bloom or before the plain
 copy when effects are off. Only their draw drops the projection jitter. See
 `reticle-choice.md` for the drawing, controls and tests.
 
-### 3.152 A decal on a helmet in the lobby's editor (written 2026-12-17, README patch 411; the rules: `helmet-decals.md`) — PROVEN in the code; built, not played
+### 3.152 A decal on a helmet in the lobby's editor (written 2026-12-17, README patch 412; the rules: `helmet-decals.md`) — PROVEN in the code; built, not played
 
 The content gives the helmets `decal_available` and an empty `data/decals`; the server one slot. What the
 exe needed (all read in the original exe):
