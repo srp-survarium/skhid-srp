@@ -46,23 +46,36 @@ a hit deals `damage x (1 - clamp(armour - pierce, 0, 1))` to a body of 1.0 healt
 | **Kill time** | Aim time plus the rounds to kill at the weapon's fire rate; no reloads | Class roles by range |
 | **Kills per magazine** | Magazine divided by rounds to kill | Machine guns, small magazines (rule 15) |
 
-Accuracy assumed until live numbers replace it (the server keeps shots and hits per weapon):
+Accuracy is measured where it can be: 3.65 million shots of public matches, 2026-11-25 to
+2026-12-16.
+
+| Measured | Rounds that hit | Average kill distance |
+|---|---:|---:|
+| Automatic rifles, any fire rate above 350 a minute | 18.4% (top players 20.1%) | 16 m |
+| Rifles at 350 rounds a minute or less | 23.8% | |
+| SMGs | 17.3% | 12 m |
+| Machine guns | 15.1% | 18 m |
+| Bolt and semi-automatic sniper rifles | 31.7% (top players 34.9%) | 27 m |
+
+Fire rate above 350 a minute changes nothing: 18.3% at 351–650 and 18.4% above. Only the average
+is recorded, not the share by range, so the shape below is an assumption fitted to those averages:
 
 | Range | 10 m | 20 m | 40 m | 70 m |
 |---|---:|---:|---:|---:|
-| Rounds that hit | 35% | 25% | 15% | 8% |
+| Automatic fire, 800 m/s bullet | 22% | 18% | 12% | 7% |
+| Scoped sniper rifle | 35% | 35% | 30% | 25% |
 
-That row is a 600 rounds a minute weapon with an 800 m/s bullet. Three things move it:
+Three things move a weapon off that row:
 
 | What | Effect on the share of rounds that hit |
 |---|---|
-| **Fire rate** | A slower weapon's shots are each better aimed: x1.4 at 300 rounds a minute, never below x1 |
-| **Bullet speed** | A slow bullet needs a lead on a moving target: a 280 m/s round hits 0.88 as often at 10 m, 0.68 at 40 m and 0.60 at 70 m |
-| **Recoil character** | Section 8 |
+| **Slow fire** | A weapon at 350 rounds a minute or less: x1.3 (measured) |
+| **Bullet speed** | A slow bullet needs a lead on a moving target: a 280 m/s round hits 0.88 as often at 10 m, 0.68 at 40 m and 0.60 at 70 m (assumed) |
+| **Recoil character** | Section 8 (from the camera model) |
 
-Shotguns count half again for their cone, and a scoped sniper rifle hits 60%, 60%, 50% and 40% of
-its shots at the four ranges. All of these are assumptions until measured shots and hits per weapon
-replace them. A sniper rifle's real measure, one hit to the head, is not in the kill times.
+Shotguns count half again for their cone. A sniper rifle's real measure, one hit that kills, is not
+in the kill times: the VSSK is the second most used weapon of top players and the slowest of its
+class in this model.
 
 ## 3. Level rules
 
@@ -288,25 +301,22 @@ accuracy of section 2, against the level's median vest. Reloads are not counted:
 medium range (the owner, 2026-12-17). At 10 m the median SMG must beat the median rifle by 10% or
 more, and at 40 m the rifle must beat the SMG by 10% or more, at every level.
 
-| Level | Class | 10 m now | 10 m new | 40 m now | 40 m new |
-|---|---|---:|---:|---:|---:|
-| 1 | SMG | 1.13 s | 0.87 s | 4.13 s | 3.06 s |
-| 1 | Rifle | 0.97 s | 1.06 s | 2.07 s | 2.27 s |
-| 2 | SMG | 1.13 s | 0.90 s | 4.33 s | 3.46 s |
-| 2 | Rifle | 1.01 s | 1.01 s | 2.67 s | 2.38 s |
-| 2 | Machine gun | 1.12 s | 1.12 s | 3.02 s | 3.02 s |
-| 3 | SMG | 0.96 s | 0.91 s | 3.65 s | 3.34 s |
-| 3 | Rifle | 1.20 s | 1.07 s | 2.87 s | 2.61 s |
-| 3 | Machine gun | 1.29 s | 1.29 s | 2.87 s | 2.83 s |
+| Level | 10 m, SMG / rifle | SMG ahead | 40 m, SMG / rifle | Rifle ahead |
+|---:|---|---:|---|---:|
+| 1 | 1.35 / 1.57 s | 14% | 3.83 / 2.87 s | 25% |
+| 2 | 1.32 / 1.47 s | 10% | 3.80 / 2.96 s | 22% |
+| 3 | 1.38 / 1.68 s | 18% | 4.16 / 3.30 s | 21% |
+
+These are the final tables at measured accuracy. On main, at the same accuracy, SMGs are slower
+than rifles at 10 m at levels 1 and 2.
 
 - **Medium range already belongs to rifles** at every level, by bullet speed: an SMG's pistol round
   hits two thirds as often at 40 m. The classes need no blanket falloff rule for it. Falloff and
   bullet speed stay levers for single weapons (rule 19): they are how a weapon gets its own range.
-- **Close range was what was missing.** On main SMGs are slower than rifles at 10 m at levels 1 and
-  2 (1.13 s against 0.97 s and 1.01 s). With the new tables SMGs lead at 10 m by 18%, 10% and 14%,
-  and rifles lead at 40 m by 26%, 31% and 22%. Level 2's close lead is the thin one.
-- **Machine guns** are no faster per kill than rifles. Their game is the magazine: six to eight
-  kills in 100 rounds where a rifle has under two in 30, which is what lets the PKP shoot through
+- **Close range was what was missing**, at levels 1 and 2. Level 2's lead is the thin one: it rests
+  on the PP-2000's and the Veresk's fire rates.
+- **Machine guns** are no faster per kill than rifles. Their game is the magazine: four to six
+  kills in 100 rounds where a rifle has one or two in 30, which is what lets the PKP shoot through
   walls at someone it cannot see. They need no change.
 
 The changes: level 1 SMGs gain pierce (0.20 to 0.25) so they kill light armour in three hits,
@@ -627,13 +637,55 @@ magazine, kill time at four ranges) and the pieces outside sets; then the booste
 `node scripts/kit-model/design.js <srp-026g> <folder>` writes this note's armour, isolation and
 falloff numbers into a copy of the tables, to run the model on. Neither changes the game.
 
-## 14. Not designed yet
+## 14. What players do
+
+From the same matches (1,506 public matches, 424 players; "top" is the 50 best by kills to deaths
+with 20 or more matches, "rest" the 211 others with 5 or more).
+
+| | Top | Rest |
+|---|---|---|
+| Play at level 3 | 49 of 50 | 206 of 211 |
+| Kit uses in a whole set | 13% | 29% |
+| Pieces with three rolls | 91% | 49% |
+| Kit weight, armour and weapons | 30.8 kg | 25.6 kg |
+| Rifle / sniper rifle / SMG / machine gun / shotgun, share of kit uses | 64 / 24 / 6 / 5 / 1% | 51 / 31 / 10 / 3 / 4% |
+| A speed booster in the pockets | 77% of kits | 47% |
+| A second weapon carried | 12% | 43% |
+
+Rolls the top hold, of the pieces that can roll the kind (a random draw would give about a quarter
+on vest and trousers, a third on gloves, a half on boots):
+
+| Slot | Almost always | Almost never |
+|---|---|---|
+| Vest | Movement speed 88%, armour 85% | Isolation 7%, slowing when hit 11%, blast 1%, back armour 4% |
+| Trousers | Movement speed 92%, carry limit 60%, armour 53% | Isolation 8%, crouch speed 4%, stamina lost on hit 1% |
+| Boots | Movement speed 91% | — (isolation 35%: the one slot where it is taken) |
+| Gloves | Reload 84%, recoil 81%, aim time 79% | Isolation 3%, grenade throw 0% |
+| Backpack | Carry limit 86%, weight 83% | Blast 7%, back armour 19% |
+| Weapon | Fire rate 70%, range 55% | Spread 6%, weight 2% |
+
+What this says about the design:
+
+- **Levels 1 and 2 have no public play to measure.** A new account starts at level 3, in the Keeper
+  set with an AK-12. Everything this note sets for levels 1 and 2 is judged by the model alone until
+  players are there.
+- **Speed is not a min-max choice, it is the default**: nine in ten top pieces that can roll it
+  have it. Section 11's "all in on speed" describes what nearly everyone already wears.
+- **Mixes win at level 3**: one top kit use in eight is a whole set. The commonest kit is a heavy
+  vest and trousers with Nomad's boots and gloves and Keeper's container. Rule 5's set bonuses are
+  aimed at exactly this gap.
+- **Isolation is as the owner said**: off the head it is 3.6% of top rolls, boots apart. Half of the
+  top take the Resistance skill instead.
+- **SMGs and shotguns are barely played at level 3** by the top (6% and 1%); the AK-12 (a quarter of
+  top kit uses), the VSSK, the VHS-2 and the SCAR-H lead.
+
+## 15. Not designed yet
 
 Grenades and traps, medicine, melee, helmets and masks by level, stamina and the carry limit, the
 Zubr and exoskeleton weights, oxygen tanks, pistols by level, and whatever mechanic comes next.
 Each gets a row in section 3 before any of its numbers move.
 
-## 15. Order of work
+## 16. Order of work
 
 1. Level 1 armour, isolation and pockets (section 5), with the SMG pierce and sniper damage of
    section 9: the furthest from the rules.

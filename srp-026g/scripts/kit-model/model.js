@@ -99,16 +99,20 @@ const guns = Object.keys(DATA.weapons).filter(k => stats[k] && stats[k].level &&
 });
 const target = (zone, a) => E.makeTarget({ body: DATA.body, armour: { [zone]: { ranged: a } } });
 const hits = (g, zone, a, d = 20) => { const r = A.evaluate(g.w, g.ammo, d, zone, null, target(zone, a)); return Number.isFinite(r.shots) ? r.shots : 99; };
-const ACC = { 10: 0.35, 20: 0.25, 40: 0.15, 70: 0.08 };
+// Measured over 3.65 million shots of public matches, 2026-11-25 to 2026-12-16: automatic rifles hit 18.4% at an
+// average kill distance of 16 m, whatever their fire rate above 350 rounds a minute; rifles at 350 or less hit
+// 23.8%; bolt and semi-automatic sniper rifles 31.7% at 27 m. Only the average is measured: the shape by range
+// is an assumption.
+const ACC = { 10: 0.22, 20: 0.18, 40: 0.12, 70: 0.07 };
 const interval = g => A.interval(g.w);
 // Three things move the share of rounds that hit, all assumptions until measured shots and hits replace them:
-// - a slower-firing weapon's shots are each better aimed: sqrt(600 / rounds a minute), up to x2, never below x1;
+// - a weapon at 350 rounds a minute or less has each shot better aimed: x1.3 (measured, above);
 // - a shotgun's cone: half again;
 // - a slow bullet needs a lead on a moving target (the owner, 2026-12-17: "bullet speed affects medium
 //   range fights a lot", the VSS): its flight time against that of an 800 m/s round, 0.15 s costing half.
 const REF_SPEED = 800, LEAD = 0.15;
 const speedFactor = (g, d) => (1 + d / (REF_SPEED * LEAD)) / (1 + d / ((g.ammo.muzzle_speed || REF_SPEED) * LEAD));
-const paceFactor = g => Math.max(1, Math.min(2, Math.sqrt(600 / g.w.rpm)));
+const paceFactor = g => g.w.rpm <= 350 ? 1.3 : 1;
 // - its recoil character, as measured in the camera model against a Normal weapon of the class at the same
 //   fire rate (the recoil tests of scripts/weapon-balance/audit.test.js print these);
 // - a scoped sniper rifle's aimed shot: its own row, before the bullet's speed.
@@ -116,7 +120,7 @@ const CHARACTER = { Tapper: { 10: 0.86, 20: 1.14, 40: 1.31, 70: 1.14 }, 'S curve
   Laser: { 10: 1.27, 20: 1.25, 40: 1.23, 70: 1.08 }, Wild: { 10: 0.95, 20: 0.92, 40: 0.90, 70: 0.93 } };
 const character = {}; for (const row of rows('characters.tsv', __dirname).slice(1)) character[row[0]] = row[1];
 const charFactor = (g, d) => (CHARACTER[character[g.key]] || {})[d] || 1;
-const SCOPED = { 10: 0.6, 20: 0.6, 40: 0.5, 70: 0.4 };
+const SCOPED = { 10: 0.35, 20: 0.35, 40: 0.3, 70: 0.25 };
 const acc = (g, d) => Math.min(0.9, (g.cls === 'Sniper' && g.w.rpm <= 350 ? SCOPED[d] : ACC[d] * paceFactor(g) * (g.cls === 'Shotgun' ? 1.5 : 1) * charFactor(g, d)) * speedFactor(g, d));
 // A level's vests (copies left out), lightest first: the armour every kill time is measured against.
 const levelVests = L => Object.values(pieces).filter(p => p.level === L && p.grade > 0 && !p.copy && p.slot === 'torso').map(p => p.armor).sort((a, b) => a - b);
@@ -213,7 +217,7 @@ for (const L of [1, 2, 3]) {
   const nextVests = Object.values(pieces).filter(p => p.level === L + 1 && p.slot === 'torso' && !p.copy).map(p => p.armor);
   const nextMid = nextVests.length ? median(nextVests) : NaN;
   P(`\n### Weapons\n\nVests of the level: lightest ${f2(light)}, median ${f2(mid)}, heaviest ${f2(heavy)}${nextVests.length ? `; next level's median ${f2(nextMid)}` : ''}.`);
-  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m for a 600 rounds a minute weapon with an 800 m/s bullet; better for slower fire, worse for slower bullets, shotguns half again, and moved by the recoil character), with aim time, without reloads.\n');
+  P('Rounds and time are at the accuracy assumed for the range (22%, 18%, 12%, 7% at 10, 20, 40, 70 m for an automatic weapon with an 800 m/s bullet, from measured hit shares; better for slow fire, worse for slower bullets, shotguns half again, and moved by the recoil character), with aim time, without reloads.\n');
   P('| Weapon | Class | Recoil | Gr. | Hits: light / median / heavy | Next level | Bullet m/s | Hit share at 40 m | Rounds at 20 m | Magazine | Kills a magazine | Kill time 10 m | 20 m | 40 m | 70 m | Ammo |');
   P('|---|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   const t = (g, d) => { const k = killTime(g, mid, d); return Number.isFinite(k.time) ? f2(k.time) + ' s' : '-'; };

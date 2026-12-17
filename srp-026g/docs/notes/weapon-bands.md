@@ -118,7 +118,7 @@ AKM and SKS keep their numbers (rule 12); AKMSU, SOK-94, PPSh-41 and the Drum ne
 | Weapon | Before → after | Why |
 |---|---|---|
 | SR-2M Veresk | 900 → 1000 rounds a minute | Its role, the fastest fire; with the PP-2000 it gives the class its 10% at 10 m |
-| PP-2000 | Damage 0.47 → 0.41, aim 0.18 → 0.11 s | A Laser pays in damage (four hits, not three), and its compact build aims fastest |
+| PP-2000 | Damage 0.47 → 0.41, aim 0.18 → 0.11 s, 680 → 780 rounds a minute | A Laser pays in damage (four hits, not three); its compact build aims fastest and fires fast enough to give level 2's SMGs their lead at 10 m at measured accuracy |
 | UMP45 | Aim 0.225 → 0.17 s | The Veresk beat it on every measure; its own thing is the three-hit gun that comes up first |
 | FN FNC | Spread 0.18 → 0.15 | Its tight first shot, tightest of the level (the L85A2 tied it) |
 | Vepr | 3.1 → 3.0 kg | Its role, the lightest (the vz. 58 tied it) |
