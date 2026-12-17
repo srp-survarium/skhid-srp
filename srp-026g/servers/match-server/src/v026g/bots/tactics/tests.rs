@@ -469,10 +469,11 @@ fn a_side_has_exits_when_their_spawns_centre_is_shut_in() {
     let swap = |t: mapdata::Triangle| mapdata::Triangle { v: t.v.map(|p| Vec3::new(p.z, p.y, p.x)), walker: t.walker };
     let wall_z = |z: f32, x0: f32, x1: f32| wall_x(z, x0, x1).map(swap);
     let mut pen: Vec<mapdata::Triangle> = Vec::new();
-    pen.extend(wall_x(72.0, 12.0, 18.0));
-    pen.extend(wall_x(78.0, 12.0, 18.0));
-    pen.extend(wall_z(12.0, 72.0, 78.0));
-    pen.extend(wall_z(18.0, 72.0, 78.0));
+    // Each wall runs 0.5 m past the corners: walls that only touch there leave a diagonal step through the corner.
+    pen.extend(wall_x(72.0, 11.5, 18.5));
+    pen.extend(wall_x(78.0, 11.5, 18.5));
+    pen.extend(wall_z(12.0, 71.5, 78.5));
+    pen.extend(wall_z(18.0, 71.5, 78.5));
     let base = TacticsBase::build(field_with_solids(&pen, |_| {}), 1.0);
     let grid = &base.world.grid;
     let from = grid.locate(Vec3::new(5.0, 0.0, 10.0), 1.5).expect("side 0's spawn floor");
