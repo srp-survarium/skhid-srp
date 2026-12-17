@@ -230,3 +230,14 @@ DLLs (kernel32, ntdll, advapi32, ws2_32, bcrypt, bcryptprimitives, api-ms-win-co
 - `bcrypt.lib` is not among the pinned MSVC libraries, and that download can no longer be made
   again (Microsoft's manifest of today has no x86 SDK libraries for it): the script makes the import
   library of its one function with `llvm-dlltool`.
+- The environment is `servers/srp/offline-env.sh`, which `tools/checks/offline_keys.sh` builds with too.
+- The built files are named by keys of floats the exe derives itself (the placed triangles' bits,
+  `mapdata::World::map_grid_key`, `mapdata::sight_key`), so the exe must derive them to the bit as
+  the Linux build that made the files. A libm call does not: 32-bit MSVC has no `sinf`, LLVM rounds
+  the CRT's `sin(double)`, and glibc's `sinf` is up to 0.56 ulp off, so 79 of the live maps' 3,533
+  placement angles placed otherwise, every grid and sight key moved, and revisions 97 and 98 offered
+  "0 of 16 maps" offline (2026-12-17). The placements' sines and cosines are
+  `mapdata::math::sin_cos_portable`: glibc's algorithm in plain IEEE operations, the same bits on
+  every target and the Linux keys as before. The `offline-keys` check builds mapdata's `platform_keys`
+  example for both and wants the same keys (synthetic maps; `SRP_OFFLINE_KEYS_MAPS=<folder>` adds a
+  player's `.mapdata`).
