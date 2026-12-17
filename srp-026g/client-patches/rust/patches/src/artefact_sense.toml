@@ -5,7 +5,7 @@ name = "artefact_sense"
 patch = 111
 
 # each artefact class's client update, right after the stock birth (its particle and sound): the
-# birth's copy three times as large and its sound heard to 75 m, for a player with Sense of Nature
+# birth's sound heard to 75 m, for a player with Sense of Nature
 [[hook]]
 site = "sense.spring_birth"
 handler = "on_spring_birth"

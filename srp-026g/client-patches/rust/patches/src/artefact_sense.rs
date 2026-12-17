@@ -3,8 +3,8 @@
 //! (its config's particle_on_spawn and sound_on_spawn; content edit artefact-sense-1) on the
 //! skilled player's own game only:
 //!
-//! - Sense of Nature: at every birth this game shows (the stock one's sites), the birth three
-//!   times as large at the container and its sound heard to 75 m;
+//! - Sense of Nature: at every birth this game shows (the stock one's sites), the birth's sound
+//!   heard to 75 m (the sound only: the owner, 2026-12-17, "i think just sound is fine");
 //! - Gifts of Nature: every 12 s of the match's clock, the birth a little weaker on every artefact
 //!   waiting in an anomaly's container.
 //!
@@ -56,25 +56,17 @@ impl Colour {
     }
 }
 
-/// How many of each colour's copies play at once: a birth's (two births of a colour within its
-/// seconds are rare; a third takes the older one's), and a pulse's (every map has at most four
-/// artefacts of a kind lying at once: its anomalies' `max_artefacts_count`, maps_tab.md; past
-/// four, the nearest four).
-pub const BIRTHS_EACH: usize = 2;
+/// How many of each colour's pulse copies play at once: every map has at most four artefacts of
+/// a kind lying at once (its anomalies' `max_artefacts_count`, maps_tab.md); past four, the
+/// nearest four.
 pub const PULSES_EACH: usize = 4;
-const PARTICLES: usize = Colour::ALL.len() * (BIRTHS_EACH + PULSES_EACH);
+const PARTICLES: usize = Colour::ALL.len() * PULSES_EACH;
 // one particles query holds them all
 const _: () = assert!(PARTICLES <= resources::PARTICLES_MOST);
 
-/// The particle query's paths: each colour's birth copies, then each colour's pulse copies
-/// (content edit artefact-sense-1: each a copy of the colour's stock birth).
+/// The particle query's paths: each colour's pulse copies (content edit artefact-sense-1: each a
+/// copy of the colour's stock birth).
 const PATHS: [&CStr; PARTICLES] = [
-    c"fx/artifacts/sense_of_nature_spring",
-    c"fx/artifacts/sense_of_nature_spring",
-    c"fx/artifacts/sense_of_nature_zhivokost_single",
-    c"fx/artifacts/sense_of_nature_zhivokost_single",
-    c"fx/artifacts/sense_of_nature_onix",
-    c"fx/artifacts/sense_of_nature_onix",
     c"fx/artifacts/gifts_of_nature_spring",
     c"fx/artifacts/gifts_of_nature_spring",
     c"fx/artifacts/gifts_of_nature_spring",
@@ -92,20 +84,9 @@ const PATHS: [&CStr; PARTICLES] = [
 /// The birth's sound heard to 75 m (content edit artefact-sense-1).
 const SOUND: &CStr = c"artefacts/artefact_appear_sense";
 
-/// Which of the query's particles plays a copy: a birth's or a pulse's of a colour, the nth.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Instance {
-    Birth(Colour, usize),
-    Pulse(Colour, usize),
-}
-
-impl Instance {
-    fn index(self) -> usize {
-        match self {
-            Instance::Birth(colour, slot) => colour.index() * BIRTHS_EACH + slot,
-            Instance::Pulse(colour, slot) => Colour::ALL.len() * BIRTHS_EACH + colour.index() * PULSES_EACH + slot,
-        }
-    }
+/// Which of the query's particles a pulse plays: the `slot`th of a colour's.
+fn pulse_index(colour: Colour, slot: usize) -> usize {
+    colour.index() * PULSES_EACH + slot
 }
 
 /// A resource of ours: asked for at the first match frame whose player has either skill, kept for
@@ -122,27 +103,20 @@ enum Load<T> {
 static COPIES: GameCell<Load<[KeptParticle; PARTICLES]>> = GameCell::new(Load::Unasked);
 static FAR_SOUND: Lock<Load<Emitter>> = Lock::new(Load::Unasked);
 
-/// What the shown match's scene holds of the copies: the particles played in it (each stopped
-/// before it plays again and when the scene is left), and each colour's birth copy to play next.
+/// What the shown match's scene holds of the pulse copies: the particles played in it (each
+/// stopped before it plays again and when the scene is left).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Shown {
     played: u32,
-    next_birth: [usize; 3],
 }
 
 impl Shown {
-    const NONE: Shown = Shown { played: 0, next_birth: [0; 3] };
+    const NONE: Shown = Shown { played: 0 };
 
-    /// The copy a birth of `colour` plays: each colour's birth copies in turn.
-    fn birth(&mut self, colour: Colour) -> Instance {
-        let slot = self.next_birth[colour.index()];
-        self.next_birth[colour.index()] = (slot + 1) % BIRTHS_EACH;
-        Instance::Birth(colour, slot)
-    }
-
-    /// Marks `copy` played; whether it was played before (its instance to stop first).
-    fn play(&mut self, copy: Instance) -> bool {
-        let bit = 1 << copy.index();
+    /// Marks the particle at `index` played; whether it was played before (its instance to stop
+    /// first).
+    fn play(&mut self, index: usize) -> bool {
+        let bit = 1 << index;
         let before = self.played & bit != 0;
         self.played |= bit;
         before
@@ -250,9 +224,9 @@ fn pulse(thread: &Thread, world: &GameWorld<'_>, viewer: Viewer) {
     let mut shown = SHOWN.get(thread);
     for colour in Colour::ALL {
         for (slot, transform) in nearest[colour.index()].each() {
-            let copy = Instance::Pulse(colour, slot);
-            let particle = particles[copy.index()];
-            if shown.play(copy) {
+            let index = pulse_index(colour, slot);
+            let particle = particles[index];
+            if shown.play(index) {
                 scene.stop(particle);
             }
             scene.play(particle, &transform);
@@ -261,8 +235,7 @@ fn pulse(thread: &Thread, world: &GameWorld<'_>, viewer: Viewer) {
     SHOWN.set(thread, shown);
 }
 
-/// The stock birth at its site: for a player with Sense of Nature, its copy three times as large
-/// at the container and its sound heard to 75 m.
+/// The stock birth at its site: for a player with Sense of Nature, its sound heard to 75 m.
 fn birth(ctx: &Context<'_>, site: BirthSite) {
     let Some(birth) = Birth::at(ctx, site) else { return };
     if !birth.world().local_viewer().is_some_and(|viewer| viewer.skills.sense_of_nature()) {
@@ -270,19 +243,9 @@ fn birth(ctx: &Context<'_>, site: BirthSite) {
     }
     let thread = ctx.thread();
     let Some(scene) = SenseScene::of(birth.world(), thread) else { return };
-    let transform = birth.transform();
-    if let Load::Ready(particles) = COPIES.get(thread) {
-        let mut shown = SHOWN.get(thread);
-        let copy = shown.birth(Colour::of(birth.kind()));
-        if shown.play(copy) {
-            scene.stop(particles[copy.index()]);
-        }
-        scene.play(particles[copy.index()], &transform);
-        SHOWN.set(thread, shown);
-    }
     FAR_SOUND.with(thread, |load| {
         if let Load::Ready(sound) = load {
-            scene.sound(sound, &transform);
+            scene.sound(sound, &birth.transform());
         }
     });
 }
@@ -307,8 +270,8 @@ pub fn on_rattle_birth(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The match's scene is left: every copy it was given out of it, the pulse and the turns
-/// forgotten (the next match starts its own).
+/// The match's scene is left: every pulse copy it was given out of it, the pulse forgotten (the
+/// next match starts its own).
 pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let shown = SHOWN.get(thread);
@@ -333,7 +296,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
         Arrived::Particles(arrived) => match arrived.all::<PARTICLES>() {
             Some(particles) => COPIES.set(thread, Load::Ready(particles)),
             None => {
-                log::line(&[Text("artefact_sense: the copies of the birth did not load; none this session")]);
+                log::line(&[Text("artefact_sense: the pulse's copies of the birth did not load; Gifts of Nature shows nothing this session")]);
                 COPIES.set(thread, Load::Missing);
             }
         },
@@ -354,17 +317,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_copy_has_its_own_particle_of_its_colour() {
+    fn every_pulse_copy_has_its_own_particle_of_its_colour() {
         let mut seen = [false; PARTICLES];
         for colour in Colour::ALL {
             let stock = ["spring", "zhivokost_single", "onix"][colour.index()];
-            for (copy, prefix) in (0..BIRTHS_EACH).map(|s| (Instance::Birth(colour, s), "sense_of_nature_"))
-                .chain((0..PULSES_EACH).map(|s| (Instance::Pulse(colour, s), "gifts_of_nature_")))
-            {
-                let index = copy.index();
-                assert!(!seen[index], "{copy:?}");
+            for slot in 0..PULSES_EACH {
+                let index = pulse_index(colour, slot);
+                assert!(!seen[index], "{colour:?} {slot}");
                 seen[index] = true;
-                assert_eq!(PATHS[index].to_str().unwrap(), format!("fx/artifacts/{prefix}{stock}"), "{copy:?}");
+                assert_eq!(PATHS[index].to_str().unwrap(), format!("fx/artifacts/gifts_of_nature_{stock}"));
             }
         }
         assert!(seen.iter().all(|&s| s));
@@ -395,18 +356,12 @@ mod tests {
     }
 
     #[test]
-    fn births_take_their_colour_s_copies_in_turn_and_stop_a_played_one_first() {
+    fn a_pulse_copy_played_before_is_stopped_first() {
         let mut shown = Shown::NONE;
-        let first = shown.birth(Colour::Orange);
-        assert_eq!(first, Instance::Birth(Colour::Orange, 0));
-        assert!(!shown.play(first));
-        let second = shown.birth(Colour::Orange);
-        assert_eq!(second, Instance::Birth(Colour::Orange, 1));
-        assert!(!shown.play(second));
-        assert_eq!(shown.birth(Colour::Blue), Instance::Birth(Colour::Blue, 0));
-        let third = shown.birth(Colour::Orange);
-        assert_eq!(third, first);
-        assert!(shown.play(third));
+        assert!(!shown.play(pulse_index(Colour::Orange, 3)));
+        assert!(!shown.play(pulse_index(Colour::Blue, 0)));
+        assert!(shown.play(pulse_index(Colour::Orange, 3)));
+        assert_eq!(shown.played.count_ones(), 2);
     }
 
     #[test]

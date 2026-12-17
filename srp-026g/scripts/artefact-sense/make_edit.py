@@ -14,16 +14,14 @@ transition into state 1): fx/artifacts/emergence_<kind> (a 5 m point light, rays
 smoke and a heat haze, about 5 s) and artefacts/artefact_appear_default (heard to 25 m). The edit
 list copies them, and exe patch 111 plays the copies on the skilled player's own game only:
 
-- fx/artifacts/sense_of_nature_<kind>: the birth SENSE times as large, played beside the stock one
-  at a birth (Sense of nature): every particle's size and speed, every domain's place and extent,
-  the turbulence and the light's radius times SENSE; times, rates and colours the stock's;
 - fx/artifacts/gifts_of_nature_<kind>: the birth a little weaker, played on every waiting artefact
   every 12 s (Gifts of Nature): what each emitter makes times GLIMMER (its rate; an emitter that
   only bursts, whose count the edit list cannot reach (its key is `Burst[0]`), its particles' size),
   the light's intensity times GLIMMER and its shadows off;
-- artefacts/artefact_appear_sense: the birth's sound heard to 75 m (Sense of nature): the stock
-  composite with its close and far parts' distances, and its samples' spl preset (artefact_sense:
-  artefact_appear's two curves stretched), SENSE times as far; the samples byte for byte.
+- artefacts/artefact_appear_sense: the birth's sound heard to 75 m (Sense of nature: the sound
+  only, the owner, 2026-12-17): the stock composite with its close and far parts' distances, and
+  its samples' spl preset (artefact_sense: artefact_appear's two curves stretched), SENSE times as
+  far; the samples byte for byte.
 """
 import importlib.util
 import json
@@ -41,10 +39,9 @@ T_NAMED, T_BOOL, T_INT, T_FLOAT, T_STR = glow.T_NAMED, glow.T_BOOL, glow.T_INT, 
 # The stock birth particles by their kinds' names in their paths: Spring's (the Coil's too), Larkspur's
 # (zhivokost; the Rattle's too) and Onyx's.
 KINDS = ('spring', 'zhivokost_single', 'onix')
-SENSE = 3.0                             # Sense of nature: the birth three times as large and as far
+SENSE = 3.0                             # Sense of nature: the birth's sound three times as far
 GLIMMER = 0.7                           # Gifts of Nature: the birth a little weaker
 STOCK_PARTICLE = 'particles/fx/artifacts/emergence_%s.particle'
-SENSE_PARTICLE = 'particles/fx/artifacts/sense_of_nature_%s.particle'
 GLIMMER_PARTICLE = 'particles/fx/artifacts/gifts_of_nature_%s.particle'
 STOCK_SPL = 'sounds/spl/artefact_appear.spl'
 SENSE_SPL = 'sounds/spl/artefact_sense.spl'
@@ -54,11 +51,8 @@ SAMPLES = ('artefact_appear_01', 'artefact_appear_02', 'artefact_appear_distant_
 STOCK = [STOCK_PARTICLE % kind for kind in KINDS] + [STOCK_SPL, STOCK_COMPOSITE]
 # A curve's key: its point and both tangents, (x, y) each.
 KEY_POINTS = ('position', 'left_tangent', 'right_tangent')
-# Actions whose curves are a particle's size or speed (Sense: times SENSE).
-SPATIAL_CURVES = {'particle_action_initial_size_type': 'InitSize', 'particle_action_initial_velocity_type': 'InitVelocity'}
 LIGHT = 'particle_action_light_type'
 SIZE = 'particle_action_initial_size_type'
-TURBULENCE = 'particle_action_turbulence_type'
 
 
 def f32(raw):
@@ -117,29 +111,6 @@ def actions(path, emitter):
         at = path + '/children/' + guid
         out.append((at, kids(action)['particle_entity_type'][1], kids(action)['properties']))
     return out
-
-
-def sense_edits(tree):
-    """Sense of nature: the birth SENSE times as large (set, set_vector)."""
-    numbers, vectors = [], []
-    for path, emitter in emitters(tree):
-        for at, kind, properties in actions(path, emitter):
-            props = kids(properties)
-            if kind in SPATIAL_CURVES:
-                name = SPATIAL_CURVES[kind]
-                vectors += curve_points(at + '/properties/' + name, props[name], 1.0, SENSE)
-            if kind == LIGHT:
-                vectors += curve_points(at + '/properties/Radius', props['Radius'], 1.0, SENSE)
-            if kind == TURBULENCE:
-                old = number(props['Magnitude'])
-                numbers.append({'path': at + '/properties/Magnitude', 'from': old, 'to': tidy(old * SENSE)})
-            for name in ('Translate', 'Scale'):
-                if kind != TURBULENCE and name in props and props[name][0] == 7:
-                    old = list(props[name][1])
-                    new = [scaled(v, SENSE) for v in old]
-                    if new != old:
-                        vectors.append({'path': at + '/properties/' + name, 'from': old, 'to': new})
-    return numbers, vectors
 
 
 def key_values(value):
@@ -213,11 +184,7 @@ def make(live):
     edits = {'_about': ABOUT, 'copy': [], 'replace_string': [], 'set': [], 'set_vector': [], 'set_bool': []}
     for kind in KINDS:
         stock = read(STOCK_PARTICLE % kind)
-        for target in (SENSE_PARTICLE % kind, GLIMMER_PARTICLE % kind):
-            edits['copy'].append({'files': STOCK_PARTICLE % kind, 'from': STOCK_PARTICLE % kind, 'to': target})
-        numbers, vectors = sense_edits(stock)
-        edits['set'] += [dict(file=SENSE_PARTICLE % kind, **e) for e in numbers]
-        edits['set_vector'] += [dict(file=SENSE_PARTICLE % kind, **e) for e in vectors]
+        edits['copy'].append({'files': STOCK_PARTICLE % kind, 'from': STOCK_PARTICLE % kind, 'to': GLIMMER_PARTICLE % kind})
         vectors, bools = glimmer_edits(stock)
         edits['set_vector'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in vectors]
         edits['set_bool'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in bools]
@@ -246,11 +213,11 @@ def make(live):
 
 ABOUT = ("Sense of nature (503) and Gifts of Nature (514), the artefact tree (docs/notes/artefact-skills.md): "
          "copies of an anomaly artefact's birth that exe patch 111 plays on the skilled player's own game only. "
-         "fx/artifacts/sense_of_nature_<kind>: the stock birth (emergence_<kind>, its config's particle_on_spawn) "
-         "three times as large: every particle's size and speed, every domain's place and extent, the turbulence and "
-         "the light's radius x3. fx/artifacts/gifts_of_nature_<kind>: the stock birth a little weaker, x0.7: each "
+         "fx/artifacts/gifts_of_nature_<kind>: the stock birth (emergence_<kind>, its config's particle_on_spawn) "
+         "a little weaker, x0.7: each "
          "emitter's rate (an emitter that only bursts: its particles' size; a burst's count has no path), the light's "
-         "intensity, and the light without shadows. artefacts/artefact_appear_sense: the birth's sound "
+         "intensity, and the light without shadows. artefacts/artefact_appear_sense (Sense of Nature, the sound only: "
+         "the owner, 2026-12-17, \"i think just sound is fine\"): the birth's sound "
          "(artefact_appear_default) heard to 75 m: its close and far parts' distances x3, its samples (byte for byte) "
          "with the spl preset artefact_sense (artefact_appear's volume and spl curves stretched x3). Live = stock 0.26g "
          "(no patch carries these files). Made by srp-026g/scripts/artefact-sense/make_edit.py.")

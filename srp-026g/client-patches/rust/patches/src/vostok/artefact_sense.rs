@@ -33,54 +33,42 @@ pub enum BirthSite {
     Rattle,
 }
 
-/// An artefact's birth this game has just shown: its kind and its container's transform (the
-/// stock birth's).
+/// An artefact's birth this game has just shown: its container's transform (the stock birth's).
 pub struct Birth<'t> {
     world: GameWorld<'t>,
-    kind: Kind,
     transform: [f32; 16],
 }
 
 impl<'t> Birth<'t> {
     /// The birth at its site.
     pub fn at(ctx: &'t Context<'_>, site: BirthSite) -> Option<Birth<'t>> {
-        // SAFETY: each site's EBX is its class's client callback, alive for its update (the
-        // site's type gives its artefact's offset), and ESP its frame, whose +60h is the
-        // container's transform get_transform wrote before the stock birth played with it.
-        let (client, item, frame) = unsafe {
+        // SAFETY: each site's EBX is its class's client callback, alive for its update, and ESP
+        // its frame, whose +60h is the container's transform get_transform wrote before the stock
+        // birth played with it.
+        let (client, frame) = unsafe {
             match site {
                 BirthSite::Spring => {
-                    let c = raw::site::sense_spring_birth::client(ctx)?;
-                    (c.callback(), c.base(), raw::site::sense_spring_birth::frame(ctx)?)
+                    (raw::site::sense_spring_birth::client(ctx)?.callback(), raw::site::sense_spring_birth::frame(ctx)?)
                 }
                 BirthSite::Lifebone => {
-                    let c = raw::site::sense_lifebone_birth::client(ctx)?;
-                    (c.callback(), c.base(), raw::site::sense_lifebone_birth::frame(ctx)?)
+                    (raw::site::sense_lifebone_birth::client(ctx)?.callback(), raw::site::sense_lifebone_birth::frame(ctx)?)
                 }
                 BirthSite::Onyx => {
-                    let c = raw::site::sense_onyx_birth::client(ctx)?;
-                    (c.callback(), c.base(), raw::site::sense_onyx_birth::frame(ctx)?)
+                    (raw::site::sense_onyx_birth::client(ctx)?.callback(), raw::site::sense_onyx_birth::frame(ctx)?)
                 }
                 BirthSite::Rattle => {
-                    let c = raw::site::sense_rattle_birth::client(ctx)?;
-                    (c.callback(), c.base(), raw::site::sense_rattle_birth::frame(ctx)?)
+                    (raw::site::sense_rattle_birth::client(ctx)?.callback(), raw::site::sense_rattle_birth::frame(ctx)?)
                 }
             }
         };
-        // SAFETY: the client's world (+0Ch, the update's own), the artefact's vtable (its kind)
-        // and the frame's 16 f32, all alive for the update.
-        let (world, kind, transform) = unsafe {
-            (client.world()?, super::artefact::kind(item.item())?, floats(frame.transform().value()))
-        };
-        Some(Birth { world: GameWorld::of(world, ctx.thread()), kind, transform })
+        // SAFETY: the client's world (+0Ch, the update's own) and the frame's 16 f32, alive for
+        // the update.
+        let (world, transform) = unsafe { (client.world()?, floats(frame.transform().value())) };
+        Some(Birth { world: GameWorld::of(world, ctx.thread()), transform })
     }
 
     pub fn world(&self) -> &GameWorld<'t> {
         &self.world
-    }
-
-    pub fn kind(&self) -> Kind {
-        self.kind
     }
 
     pub fn transform(&self) -> [f32; 16] {

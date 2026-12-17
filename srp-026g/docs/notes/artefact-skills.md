@@ -22,7 +22,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 |---|---:|---:|---|---:|---|---|
 | 1 | 0 | 501 | Quick Hands | 3 | collection time -8% | data: modifier 7 |
 | 1 | 0 | 502 | Resistance | 5 | isolation +5 | exe hook |
-| 1 | 0 | 503 | Sense of Nature | 1 | an artefact's birth three times as large and heard to 75 m, for its player | exe (patch 111) + content |
+| 1 | 0 | 503 | Sense of Nature | 1 | an artefact's birth heard to 75 m, for its player | exe (patch 111) + content |
 | 2 | 5 | 512 | Knowledge of Artifacts | 5 | active duration +5% | data: modifier 39 |
 | 2 | 5 | 513 | Artifact Sight | 1 | passive artefacts seen as leg glows, own too | exe (patch 111's gate) |
 | 2 | 5 | 514 | Gifts of Nature | 1 | artefacts waiting in anomalies flash every 12 s, for its player | exe (patch 111) + content |
@@ -524,21 +524,17 @@ chooses each.
   0.69d0's `skills/anomaly/8.png` (a tree whose roots hold a skull; no skill of the tree had it),
   my pick over the 0.21d lobby's painted icon of the perk (PerkIcon frame 31, the purple knowledge
   branch's hooded figure), whose painting, purple tint and frame differ from the tree's 0.69 icons.
-- What it does (my picks; the brief's suggestion): at every birth its player's own game shows (the
-  stock birth's moment, above), that game also plays
-  - the birth three times as large at the same transform: `fx/artifacts/sense_of_nature_<kind>`,
-    the kind's stock particle with every particle's size and speed, every domain's place and
-    extent, the turbulence and the light's radius times 3 (a 15 m light, rays and smoke about 3 m
-    across); times, rates and colours the stock's, so it is the same birth, readable from afar;
-  - the birth's sound heard to 75 m: `artefacts/artefact_appear_sense`, the stock composite with
-    its close part to 37.5 m and its far part from 37.5 to 75 m, its four samples byte for byte
-    with the spl preset `artefact_sense` (artefact_appear's volume and spl curves stretched 3
-    times: 0.28 at 19.5 m, 0.07 at 36 m, 0 from 75 m). Within 25 m both the stock sound and the
-    copy play (as Sharp Ears' pin pull).
-- Why this form: the birth is already the game's own sign of a new artefact, so the skill tells
-  its player nothing new to learn: the same sign reaches farther. The sound goes through walls and
-  round corners, where nothing is seen, and says the direction; the larger birth says where
-  exactly. 75 m: three times the stock reach, the same factor as the picture.
+- What it does: at every birth its player's own game shows (the stock birth's moment, above),
+  that game also plays the birth's sound heard to 75 m: `artefacts/artefact_appear_sense`, the
+  stock composite with its close part to 37.5 m and its far part from 37.5 to 75 m, its four
+  samples byte for byte with the spl preset `artefact_sense` (artefact_appear's volume and spl
+  curves stretched 3 times: 0.28 at 19.5 m, 0.07 at 36 m, 0 from 75 m), at the container. Within
+  25 m both the stock sound and the copy play (as Sharp Ears' pin pull).
+- The sound only (the owner, 2026-12-17, on reading the two effects built first, the birth drawn
+  three times as large with a 15 m light and its sound to 75 m: "i think just sound is fine"):
+  the enlarged birth was taken out, its particles and their hook's part with it. The sound is the
+  game's own sign of a new artefact reaching farther: it goes through walls and round corners and
+  says the direction. 75 m: three times the stock reach (my pick).
 - Who: the game whose own player's current kit has the skill (its place's current kit's object, as
   Artifact Sight reads it), while that player is alive. A spectator's or a replay's game (no
   local player) and a dead player's play nothing extra. Everyone else sees and hears the stock
@@ -574,22 +570,22 @@ chooses each.
 ### How they are built (both, patch 111)
 
 - Content edit `artefact-sense-1.json` (made by `scripts/artefact-sense/make_edit.py` from the
-  stock files): the six particle copies and the sound's copies (its four samples, two collections,
-  the composite, the spl preset). No pack.
+  stock files): Gifts of Nature's three particle copies and Sense of Nature's copies of the sound
+  (its four samples, two collections, the composite, the spl preset). No pack.
 - Exe patch 111, `artefact_sense.rs` (logic) and `vostok/artefact_sense.rs`:
   - `sense.spring_birth`, `sense.lifebone_birth`, `sense.onyx_birth`, `sense.rattle_birth`
     (0x25EE52, 0x25F3A2, 0x25F8E2, 0x25FE22): each copy of update_client_state right after the
     stock birth's sound, before it writes the state it showed; EBX the client, ESP+60h the
-    container's transform the stock birth used. A birth for a player with Sense of Nature: the
-    large copy at that transform and the far sound at its translation.
+    container's transform the stock birth used. A birth for a player with Sense of Nature: the far
+    sound at its translation.
   - `game_world.after_move` (order 13): at the first frame whose player has either skill, both
-    queries (18 particles: two birth copies and four pulse copies of each colour; the composite
-    sound), kept for the process; the pulse.
-  - `game_world.deactivate` (order 11): every copy played in the match's scene removed.
+    queries (12 particles: four pulse copies of each colour; the composite sound), kept for the
+    process; the pulse.
+  - `game_world.deactivate` (order 11): every pulse copy played in the match's scene removed.
   - The copies are played by this game's scene renderer as the stock birth is (play_particle_system
     with no body), each a particle resource of its own: one played again is removed first.
-- Kept between hooks: the resources, which copies were played in the shown scene, each colour's
-  next birth copy, the last period flashed; all presentation, forgotten when the scene is left.
+- Kept between hooks: the resources, which pulse copies were played in the shown scene, the last
+  period flashed; all presentation, forgotten when the scene is left.
 - Nothing a match computes changes, and nothing a world holds: the hooks read an artefact's state
   and kind, its container's transform, the player's kit modifier 40 and alive byte and the core's
   newest time, and write only render commands (particle instances) and a sound proxy. Every game
@@ -1118,7 +1114,8 @@ chooses each.
 - Courier in row III (2026-12-14): the edit list's place and threshold only (its effect, cost,
   bit and id as before); every saved build checked valid on the new tree (above); not built,
   not played, not released.
-- Sense of Nature (503) and Gifts of Nature (514) (2026-12-17): implemented; the patch's unit
+- Sense of Nature (503) and Gifts of Nature (514) (2026-12-17; Sense of Nature the sound only
+  since the owner's word the same day): implemented; the patch's unit
   tests (`artefact_sense`, `artefact_skills`) and the edit lists checked (content_edit.py on the
   stock files; the tree's five lists applied in order to the stock skills tree: every skill as live,
   the two new ones added); built into a local test (`private/local-clients-artefact-sense`); not
