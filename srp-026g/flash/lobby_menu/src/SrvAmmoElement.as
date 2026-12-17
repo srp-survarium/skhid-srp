@@ -32,36 +32,9 @@ package
       public function SrvAmmoElement()
       {
          super();
-         this.__setProp_stepper_storage_SrvAmmoElement_contewnt_0();
          this.__setProp_backpack_label_SrvAmmoElement_contewnt_0();
          this.__setProp_stepper_backpack_SrvAmmoElement_contewnt_0();
          this.__setProp_slider_SrvAmmoElement_contewnt_0();
-      }
-      
-      internal function __setProp_stepper_storage_SrvAmmoElement_contewnt_0() : *
-      {
-         try
-         {
-            stepper_storage["componentInspectorSetting"] = true;
-         }
-         catch(e:Error)
-         {
-         }
-         stepper_storage.enabled = false;
-         stepper_storage.enableInitCallback = false;
-         stepper_storage.focusable = true;
-         stepper_storage.maximum = 0;
-         stepper_storage.minimum = 0;
-         stepper_storage.stepSize = 1;
-         stepper_storage.value = 0;
-         stepper_storage.visible = true;
-         try
-         {
-            stepper_storage["componentInspectorSetting"] = false;
-         }
-         catch(e:Error)
-         {
-         }
       }
       
       internal function __setProp_backpack_label_SrvAmmoElement_contewnt_0() : *

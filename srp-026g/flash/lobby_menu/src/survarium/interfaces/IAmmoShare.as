@@ -8,8 +8,6 @@ package survarium.interfaces
    public interface IAmmoShare extends IUIComponent
    {
       
-      function set updateFunction(value:Function) : void;
-
       function set shown(value:Boolean) : void;
       
       function set acceptButton(value:Button) : void;

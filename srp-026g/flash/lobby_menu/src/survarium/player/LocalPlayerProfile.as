@@ -1439,7 +1439,6 @@ package survarium.player
          this.playerWeight.textFieldLabel.text = LocalizationData.getName("equipment_weight");
          if(_weightIndicator != null) _weightIndicator.refresh();
          if(_setBonus != null) _setBonus.showWorn(this.wornDicts());
-         this.ammoContainer.tx_total_label.text = LocalizationData.getName("equipment_cost");
          this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
          this.showPresetTitle();
       }
@@ -1452,19 +1451,15 @@ package survarium.player
          LocalizationData.addCallback(this.onLocal,"equipment_weight");
          LocalizationData.addButton(this.ammoContainer.btn_cancel,"cancel");
          LocalizationData.addButton(this.ammoContainer.btn_apply,"refill_ammo_btn");
-         // The total in gold and its plus: there is no gold (the owner, 2026-11-08).
-         this.ammoContainer.labelCostP.visible = this.ammoContainer.plusSprite.visible = false;
          // The two boxes are gone (see their declaration).
          this.checkbox_autorepair.visible = this.checkbox_autobuy.visible = false;
-         trace("PlayerProfileInit2",this._ammo_share,this.ammoContainer,this.ammoContainer.labelCostR,this.ammoContainer.labelCostP,this.btnShowAmmo);
-         this.ammoContainer.addChildAt(this._ammo_share as DisplayObject,4);
+         trace("PlayerProfileInit2",this._ammo_share,this.ammoContainer,this.btnShowAmmo);
+         // the rows over the buttons and under the mask, where they were (the cost row is gone: AmmoContainer)
+         this.ammoContainer.addChildAt(this._ammo_share as DisplayObject,this.ammoContainer.getChildIndex(this.ammoContainer.maskSprite));
          this._ammo_share.x = 10;
          this._ammo_share.y = 10;
          this._ammo_share.acceptButton = this.ammoContainer.btn_apply;
          this._ammo_share.cancelButton = this.ammoContainer.btn_cancel;
-         this.ammoContainer.labelCostR.moveIcon = false;
-         this.ammoContainer.labelCostP.moveIcon = false;
-         this._ammo_share.updateFunction = this.onTotalUpdate;
          this.btnShowAmmo.addEventListener(ButtonEvent.CLICK,this.onAmmoButton);
          this.ammoContainer.shift = -575;
          this.ammoContainer.addEventListener(Event.CLOSE,this.onAmmoButtonSwitch);
@@ -1515,12 +1510,6 @@ package survarium.player
             this._ammo_share.shown = false;
             _tween = new Tween(250,this.ammoContainer,{shift:-575},{ease:Strong.easeOut});
          }
-      }
-      
-      private function onTotalUpdate(eRegular:Number) : void
-      {
-         trace("onTotalUpdate",eRegular);
-         this.ammoContainer.labelCostR.cost = eRegular;
       }
       
       private function changeIndexByFilter(e:IndexEvent) : void

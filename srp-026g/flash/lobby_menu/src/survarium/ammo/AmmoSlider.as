@@ -38,15 +38,9 @@ package survarium.ammo
       
       protected var _trackWidth:int = 0;
       
-      protected var _value_storage:int = 0;
-      
       protected var _min_request:int = 0;
       
       protected var _maxSize:uint = 0;
-      
-      protected var _minimum_storage:int = 0;
-      
-      protected var _available:int = 0;
       
       protected var _total:int = 0;
       
@@ -90,16 +84,6 @@ package survarium.ammo
          }
       }
       
-      public function set minimum_storage(value:int) : void
-      {
-         _minimum_storage = value;
-      }
-      
-      public function get minimum_storage() : int
-      {
-         return this._minimum_storage;
-      }
-      
       public function set required(value:int) : void
       {
          if(value < minimum)
@@ -116,16 +100,6 @@ package survarium.ammo
       public function get required() : int
       {
          return this._min_request;
-      }
-      
-      public function set available(value:int) : void
-      {
-         _available = value;
-      }
-      
-      public function get available() : int
-      {
-         return this._available;
       }
       
       public function set total(value:int) : void
@@ -147,34 +121,6 @@ package survarium.ammo
       public function get maxSize() : uint
       {
          return this._maxSize;
-      }
-      
-      public function set value_storage(newValue:int) : void
-      {
-         if(newValue < this._minimum_storage)
-         {
-            newValue = this._minimum_storage;
-         }
-         if(newValue < this.available)
-         {
-            newValue = this.available;
-         }
-         if(newValue < minimum)
-         {
-            newValue = minimum;
-         }
-         _value_storage = newValue;
-         if(value > this._value_storage)
-         {
-            value = this._value_storage;
-         }
-         dispatchEvent(new SliderEvent(SliderEvent.VALUE_CHANGE,false,true,newValue));
-         this.draw();
-      }
-      
-      public function get value_storage() : int
-      {
-         return this._value_storage;
       }
       
       public function set renderer(value:String) : void
@@ -205,10 +151,6 @@ package survarium.ammo
             newValue = maximum;
          }
          _value = newValue;
-         if(this._value_storage < newValue)
-         {
-            value_storage = newValue;
-         }
          _selectValue = _value;
          dispatchEvent(new SliderEvent(SliderEvent.VALUE_CHANGE,false,true,_value));
          this.draw();
@@ -222,7 +164,7 @@ package survarium.ammo
       override public function toString() : String
       {
          "[ AmmoSlider: min:" + minimum;
-         return " max:" + maximum + " tot:" + this.total + " val:" + value + " sel:" + this._selectValue + " store:" + this.value_storage + " avi:" + this.available + " min_stor:" + this._minimum_storage + " snap:" + snapInterval + " mx:" + this._maxSize + " ]";
+         return " max:" + maximum + " tot:" + this.total + " val:" + value + " sel:" + this._selectValue + " snap:" + snapInterval + " mx:" + this._maxSize + " ]";
       }
       
       override protected function configUI() : void
