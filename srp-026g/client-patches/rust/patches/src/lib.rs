@@ -364,6 +364,8 @@ pub mod model_sort;
 pub mod cook_room;
 // patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena
 pub mod file_tables;
+// patch 413: the resource arenas are their floor on every PC; an adapter reporting little video memory no longer gives them the driver's room
+pub mod resource_floor;
 // patch 396: a collimator's reticle chosen per scope item (the server's table, the lobby's
 // steppers, the aimed view's drawing)
 pub mod reticle;

@@ -1,0 +1,9 @@
+# The resource arenas are their floor (768 MiB) on every PC; the address space
+# an adapter reporting little video memory gave them is left to the driver
+# (README "The resource arenas at their floor").
+name = "resource_floor"
+patch = 413
+
+[[hook]]
+site = "memory.resource_cap"
+handler = "on_cap_unset"
