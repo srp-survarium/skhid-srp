@@ -93,9 +93,17 @@ const target = (zone, a) => E.makeTarget({ body: DATA.body, armour: { [zone]: { 
 const hits = (g, zone, a, d = 20) => { const r = A.evaluate(g.w, g.ammo, d, zone, null, target(zone, a)); return Number.isFinite(r.shots) ? r.shots : 99; };
 const ACC = { 10: 0.35, 20: 0.25, 40: 0.15, 70: 0.08 };
 const interval = g => A.interval(g.w);
-// Aimed single shots land more often than automatic fire: sniper rifles twice, shotgun cones half again.
-const CLASS_ACC = { Sniper: 2, Shotgun: 1.5 };
-const acc = (g, d) => Math.min(0.9, ACC[d] * (CLASS_ACC[g.cls] || 1));
+// Three things move the share of rounds that hit, all assumptions until measured shots and hits replace them:
+// - a slower-firing weapon's shots are each better aimed: sqrt(600 / rounds a minute), up to x2, never below x1;
+// - a shotgun's cone: half again;
+// - a slow bullet needs a lead on a moving target (the owner, 2026-12-17: "bullet speed affects medium
+//   range fights a lot", the VSS): its flight time against that of an 800 m/s round, 0.15 s costing half.
+const REF_SPEED = 800, LEAD = 0.15;
+const speedFactor = (g, d) => (1 + d / (REF_SPEED * LEAD)) / (1 + d / ((g.ammo.muzzle_speed || REF_SPEED) * LEAD));
+const paceFactor = g => Math.max(1, Math.min(2, Math.sqrt(600 / g.w.rpm)));
+// - a scoped sniper rifle's aimed shot: its own row, before the bullet's speed.
+const SCOPED = { 10: 0.6, 20: 0.6, 40: 0.5, 70: 0.4 };
+const acc = (g, d) => Math.min(0.9, (g.cls === 'Sniper' && g.w.rpm <= 350 ? SCOPED[d] : ACC[d] * paceFactor(g) * (g.cls === 'Shotgun' ? 1.5 : 1)) * speedFactor(g, d));
 // Aim, then the rounds a kill takes at that accuracy. Reloads are not counted (the owner, 2026-12-17:
 // reloads do not decide medium range); a small magazine is judged by kills a magazine instead.
 function killTime(g, a, d) {
@@ -173,18 +181,38 @@ for (const L of [1, 2, 3]) {
   const nextVests = Object.values(pieces).filter(p => p.level === L + 1 && p.slot === 'torso' && !p.copy).map(p => p.armor);
   const nextMid = nextVests.length ? median(nextVests) : NaN;
   P(`\n### Weapons\n\nVests of the level: lightest ${f2(light)}, median ${f2(mid)}, heaviest ${f2(heavy)}${nextVests.length ? `; next level's median ${f2(nextMid)}` : ''}.`);
-  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m; sniper rifles twice that, shotguns half again), with aim time, without reloads or a recoil character.\n');
-  P('| Weapon | Class | Gr. | Hits: light / median / heavy | Next level | Rounds at 20 m | Magazine | Kills a magazine | Kill time 10 m | 20 m | 40 m | 70 m | Ammo |');
-  P('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+  P('Rounds and time are at the accuracy assumed for the range (35%, 25%, 15%, 8% at 10, 20, 40, 70 m for a 600 rounds a minute weapon with an 800 m/s bullet; better for slower fire, worse for slower bullets, shotguns half again), with aim time, without reloads or a recoil character.\n');
+  P('| Weapon | Class | Gr. | Hits: light / median / heavy | Next level | Bullet m/s | Hit share at 40 m | Rounds at 20 m | Magazine | Kills a magazine | Kill time 10 m | 20 m | 40 m | 70 m | Ammo |');
+  P('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   const t = (g, d) => { const k = killTime(g, mid, d); return Number.isFinite(k.time) ? f2(k.time) + ' s' : '-'; };
   for (const g of own.sort((a, b) => a.cls.localeCompare(b.cls) || a.w.level - b.w.level)) {
     const h = hits(g, 'front', mid), n = killTime(g, mid, 20).rounds;
-    P(`| ${g.name} | ${g.cls} | ${g.w.level} | ${hits(g, 'front', light)} / ${h} / ${hits(g, 'front', heavy)} | ${nextVests.length ? hits(g, 'front', nextMid) : '-'} | ${n} | ${g.w.magazine} | ${f2(g.w.magazine / n)} | ${t(g, 10)} | ${t(g, 20)} | ${t(g, 40)} | ${t(g, 70)} | ${(DATA.compat[g.key] || []).length} |`);
+    P(`| ${g.name} | ${g.cls} | ${g.w.level} | ${hits(g, 'front', light)} / ${h} / ${hits(g, 'front', heavy)} | ${nextVests.length ? hits(g, 'front', nextMid) : '-'} | ${g.ammo.muzzle_speed} | ${pct(acc(g, 40))} | ${n} | ${g.w.magazine} | ${f2(g.w.magazine / n)} | ${t(g, 10)} | ${t(g, 20)} | ${t(g, 40)} | ${t(g, 70)} | ${(DATA.compat[g.key] || []).length} |`);
   }
   P('\n| Class | Weapons | Median kill time 10 m | 20 m | 40 m | 70 m |'); P('|---|---:|---:|---:|---:|---:|');
   for (const c of ['SMG', 'Rifle', 'Shotgun', 'Sniper', 'MG']) { const l = cls(c); if (!l.length) continue;
     const mt = d => { const v = l.map(g => killTime(g, mid, d).time).filter(Number.isFinite); return v.length ? f2(median(v)) + ' s' : '-'; };
     P(`| ${c} | ${l.length} | ${mt(10)} | ${mt(20)} | ${mt(40)} | ${mt(70)} |`); }
+  // Every weapon playable: where each one is at its best, and whether a peer beats it on everything.
+  P('\n### Is every weapon playable\n');
+  P('Best range: where the weapon is closest to the fastest primary of its level. Behind best: how much slower it is there. Beaten by: a peer of its class and level at least as good on kill time at all four ranges, kills a magazine, aim time, reload and weight, and better on one.\n');
+  P('| Weapon | Class | Best range | Behind the level\'s best there | Behind its class\'s best there | Beaten on everything by |'); P('|---|---|---:|---:|---:|---|');
+  {
+    const RANGES = [10, 20, 40, 70];
+    const kt = new Map(own.map(g => [g.key, RANGES.map(d => killTime(g, mid, d).time)]));
+    const bestAt = (list, i) => Math.min(...list.map(g => kt.get(g.key)[i]).filter(Number.isFinite));
+    const measures = g => [...kt.get(g.key).map(v => Number.isFinite(v) ? v : 1e9), -g.w.magazine / killTime(g, mid, 20).rounds, g.w.aim_time, g.w.reload, g.w.weight];
+    const flagged = [];
+    for (const g of own) {
+      const t = kt.get(g.key); let bi = 0, br = Infinity;
+      RANGES.forEach((d, i) => { const ratio = t[i] / bestAt(own, i); if (ratio < br) { br = ratio; bi = i; } });
+      const cr = t[bi] / bestAt(cls(g.cls), bi);
+      const m = measures(g);
+      const beaten = cls(g.cls).filter(o => o !== g).filter(o => { const n = measures(o); return n.every((v, i) => v <= m[i]) && n.some((v, i) => v < m[i]); }).map(o => o.name);
+      flagged.push({ g, d: RANGES[bi], br, cr, beaten });
+    }
+    for (const x of flagged.sort((a, b) => b.br - a.br)) P(`| ${x.g.name} | ${x.g.cls} | ${x.d} m | ${Math.round((x.br - 1) * 100)}% | ${Math.round((x.cr - 1) * 100)}% | ${x.beaten.join(', ')} |`);
+  }
   // Small magazines: what covers for the missing rounds.
   P('\n### Automatic weapons with a small magazine\n');
   P('Against its class at this level: a 20-round weapon should make up its kills a magazine with fewer hits, a faster reload, a faster aim or less weight.\n');

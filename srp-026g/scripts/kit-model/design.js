@@ -26,12 +26,10 @@ for(const p of Object.values(M.pieces)){if(N[p.key]||p.grade===0)continue;const 
 function edit(file,fn){const L=fs.readFileSync(W+'/scripts/content-edit/'+file,'utf8').split('\n');let h=null;fs.writeFileSync(OUT+'/'+file,L.map(l=>{if(!l||l.startsWith('#'))return l;const c=l.split('\t');if(!h){h=c;return l;}fn(c,h);return c.join('\t');}).join('\n'));}
 edit('armor.tsv',(c,h)=>{const n=N[c[0]];if(!n)return;if(n.armor!==undefined)c[1]=n.armor;if(n.back!==undefined)c[h.indexOf('back')]=n.back;if(n.arms!==undefined)c[h.indexOf('arms')]=n.arms;if(n.iso!==undefined)c[h.indexOf('ano')]=n.iso;});
 const cls={};for(const g of M.guns)cls[g.key]=[g.cls,g.level];
-// The close rifles keep their short range; the uniques keep everything (the note, section 9).
-const CLOSE=/wpn_(ak_74u|akmsu|vz58|a9_91|sr3m|ots14|ash_12|g3sg1|socom16|scar_h)/;
 edit('weapon-stats.tsv',(c,h)=>{const g=n=>h.indexOf(n);const base=c[0].replace(/_(premium|special|silencer|silencer_special)$/,'');const k=cls[c[0]]||cls[base];if(!k)return;const [cl,L]=k;
  const near=+c[g('near_m')],far=+c[g('far_m')];
- if(cl==='SMG'&&!/fn_p90/.test(c[0])){c[g('near_m')]=Math.min(near,15);c[g('far_m')]=35;c[g('far_damage')]=0.6;if(L===1&&+c[g('pierce')]<0.25)c[g('pierce')]=0.25;}
- if(cl==='Rifle'&&!CLOSE.test(c[0])){const n=Math.max(near,[0,20,30,40][L]);c[g('near_m')]=n;c[g('far_m')]=Math.max(far,n+30);}
+ if(cl==='SMG'&&L===1&&+c[g('pierce')]<0.25)c[g('pierce')]=0.25;
+
  if(cl==='Shotgun'&&L<3&&!/ks_23/.test(c[0])){c[g('far_m')]=25;c[g('far_damage')]=0.4;}
  if(/wpn_ak_74u/.test(c[0]))c[g('damage')]=0.48;
  if(/wpn_(toz_122|rem_700)/.test(c[0])){c[g('damage')]=1.15;c[g('pierce')]=0.30;}});

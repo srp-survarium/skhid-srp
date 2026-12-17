@@ -26,7 +26,9 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 14 | **Boosters change how a kit plays** and are part of the model. | owner |
 | 15 | **Reloads do not decide medium range.** A 20-round weapon still kills a target with its magazine, and has something small to cover for the ten missing rounds. | owner |
 | 16 | **Unique weapons stay unique**: the Ash-12 (one hit to the head, uncomfortable to use), the DMRs G3SG/1 and SOCOM 16, each its own weapon. | owner |
-| 17 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 17 | **Every weapon is playable by the end**, whatever it is. | owner |
+| 18 | **Bullet speed decides medium range a lot** (the VSS is very hard to use there). A slow bullet can be paid for with a falloff of only 10%, or made faster. | owner |
+| 19 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -46,7 +48,17 @@ Accuracy assumed until live numbers replace it (the server keeps shots and hits 
 |---|---:|---:|---:|---:|
 | Rounds that hit | 35% | 25% | 15% | 8% |
 
-A weapon with low spread, low kick or a flat recoil start sits above these; a wild one sits below.
+That row is a 600 rounds a minute weapon with an 800 m/s bullet. Three things move it:
+
+| What | Effect on the share of rounds that hit |
+|---|---|
+| **Fire rate** | A slower weapon's shots are each better aimed: x1.4 at 300 rounds a minute, never below x1 |
+| **Bullet speed** | A slow bullet needs a lead on a moving target: a 280 m/s round hits 0.88 as often at 10 m, 0.68 at 40 m and 0.60 at 70 m |
+| **Recoil character** | Section 8 |
+
+Shotguns count half again for their cone, and a scoped sniper rifle hits 60%, 60%, 50% and 40% of
+its shots at the four ranges. All of these are assumptions until measured shots and hits per weapon
+replace them. A sniper rifle's real measure, one hit to the head, is not in the kill times.
 
 ## 3. Level rules
 
@@ -97,8 +109,9 @@ in 0.21d takes its 0.21d armour; the others are placed between them.
 | AKM, now | 0.47 | 0.40 | 600 | 30 | 20 m |
 
 With the new vests the SKS kills in two hits and the AKM in three, both in 200 ms with perfect aim.
-At real accuracy the SKS spends 8 of its 10 rounds on a kill and the AKM 12 of 30: the SKS wins the
-first exchange at range and the AKM wins everything after it. Neither needs a change. Two limits:
+At real accuracy the SKS's slower, better-aimed shots make it 6 of its 10 rounds for a kill and the
+AKM 12 of 30: 1.3 s against 1.5 s at 20 m, level at 10 m. The SKS wins the first exchange at range
+and the AKM wins everything after it. Neither needs a change. Two limits:
 0.21d had a second protection value (`reduce`) that 0.26g has not, and its hit formula is not derived
 here, so 0.21d's own kill times are not compared. And 0.21d's Chemical protection had 0.50 isolation,
 which rule 1 overrides.
@@ -241,14 +254,14 @@ Armour columns are chest / back / arms on the vest. Pockets are pockets x depth 
 
 ## 7. Weapon classes
 
-| Class | Home range | Counters | Countered by | Full damage to | Falls to |
-|---|---|---|---|---|---|
-| **SMG** | 0–15 m | Light and medium armour, Mobile, Silent | Heavy; any rifle past 25 m | 12–15 m | 60% by 35 m |
-| **Automatic rifle** | 15–50 m | Everything evenly | SMGs inside 10 m, sniper rifles past 60 m | 20 / 30 / 40 m by level | 70% 30 m further |
-| **Shotgun, buckshot** | 0–12 m | Light armour: one shot | Heavy; distance | 10 m | 40% by 25 m |
-| **Shotgun, slug** | 15–40 m | Light and medium: two shots | Heavy chest; rifles' volume | 25 m | 70% by 50 m |
-| **Sniper rifle** | 50 m and up | Heavy; anyone standing still | Mobile, Silent, close range | 30 m | 70% by 100 m |
-| **Machine gun** | 20–50 m, through cover | Players behind walls and in doorways | Flankers; its own reload and weight | 30 m | 70% by 50–65 m |
+| Class | Home range | Counters | Countered by | What gives it the range |
+|---|---|---|---|---|
+| **SMG** | 0–15 m | Light and medium armour, Mobile, Silent | Heavy; any rifle past 25 m | Fire rate, aim time, speed while held; pistol rounds of 260–400 m/s lose the rest |
+| **Automatic rifle** | 15–50 m | Everything evenly | SMGs inside 10 m, sniper rifles past 60 m | 700–900 m/s bullets, pierce |
+| **Shotgun, buckshot** | 0–12 m | Light armour: one shot | Heavy; distance | Pellets; 250 m/s |
+| **Shotgun, slug** | 15–40 m | Light and medium: two shots | Heavy chest; rifles' volume | One 450 m/s slug with 1.5 times the reach |
+| **Sniper rifle** | 50 m and up | Heavy; anyone standing still | Mobile, Silent, close range | Scope, 800 m/s, one hit to the head |
+| **Machine gun** | 20–50 m, through cover | Players behind walls and in doorways | Flankers; its own reload and weight | 100 rounds, wall pierce |
 
 Kill time at real accuracy decides a class's range: aim time plus the rounds a kill takes at the
 accuracy of section 2, against the level's median vest. Reloads are not counted: they do not decide
@@ -257,22 +270,60 @@ more, and at 40 m the rifle must beat the SMG by 10% or more, at every level.
 
 | Level | Class | 10 m now | 10 m new | 40 m now | 40 m new |
 |---|---|---:|---:|---:|---:|
-| 1 | SMG | 1.05 s | 0.83 s | 3.15 s | 2.79 s |
-| 1 | Rifle | 1.07 s | 1.07 s | 2.17 s | 2.17 s |
-| 2 | SMG | 1.03 s | 0.91 s | 3.53 s | 3.53 s |
-| 2 | Rifle | 1.01 s | 1.01 s | 2.67 s | 2.63 s |
-| 2 | Machine gun | 1.12 s | 1.12 s | 2.92 s | 2.92 s |
-| 3 | SMG | 0.87 s | 0.87 s | 2.78 s | 2.64 s |
-| 3 | Rifle | 1.15 s | 1.11 s | 2.87 s | 2.47 s |
-| 3 | Machine gun | 1.29 s | 1.29 s | 2.88 s | 2.88 s |
+| 1 | SMG | 1.13 s | 0.91 s | 4.13 s | 3.33 s |
+| 1 | Rifle | 0.97 s | 0.97 s | 2.07 s | 2.07 s |
+| 2 | SMG | 1.13 s | 0.98 s | 4.33 s | 4.22 s |
+| 2 | Rifle | 1.01 s | 1.01 s | 2.67 s | 2.67 s |
+| 2 | Machine gun | 1.12 s | 1.12 s | 3.02 s | 3.02 s |
+| 3 | SMG | 0.96 s | 0.96 s | 3.65 s | 3.31 s |
+| 3 | Rifle | 1.20 s | 1.15 s | 2.87 s | 2.87 s |
+| 3 | Machine gun | 1.29 s | 1.29 s | 2.87 s | 2.87 s |
 
-- **Now**: level 1 has no close-range class (1.05 s against 1.07 s), level 2's SMGs are no faster
-  than its rifles at 10 m, and level 3's SMGs beat its rifles at 40 m.
-- **New**: SMGs lead at 10 m by 22%, 10% and 22%. Rifles lead at 40 m by 22% and 25% at levels 1
-  and 2 and by 6% at level 3, which is short of the rule: the Vector's and the MP7's falloff close it.
+- **Medium range already belongs to rifles** at every level, by bullet speed: an SMG's pistol round
+  hits two thirds as often at 40 m. No falloff change is needed, and an earlier version of this
+  note that added some is withdrawn.
+- **Close range is what is missing.** Today SMGs are slower than rifles at 10 m at levels 1 and 2
+  (1.13 s against 0.97 s and 1.01 s). The new armour and pierce 0.25 bring level 1 to a 6% lead and
+  level 2 to 3%; level 3 has 17%. The rest of the 10% at levels 1 and 2 comes from the SMGs' aim
+  time and close damage, weapon by weapon.
 - **Machine guns** are no faster per kill than rifles. Their game is the magazine: six to eight
   kills in 100 rounds where a rifle has under two in 30, which is what lets the PKP shoot through
   walls at someone it cannot see. They need no change.
+
+The changes: level 1 SMGs gain pierce (0.20 to 0.25) so they kill light armour in three hits,
+level 1 and 2 SMGs gain what else they need at 10 m, and buckshot at levels 1 and 2 falls to 40% by
+25 m because the lighter vests would otherwise make it a one-shot at 20 m.
+
+### Slow bullets
+
+The 9x39 guns (VSS, VSK-94, AS Val, 9A-91, Groza) fire at 270–280 m/s and the .45 Vector at 260 m/s.
+For the close ones that is their price. The VSS and VSK-94 are meant for medium range and are the
+weakest weapons of their class there (4.2 s at 40 m against 2.2 s for the SVD), and the AS Val is a
+rifle that plays like an SMG past 25 m. Each of the three gets one of: a falloff of only 10% (damage
+kept at 0.90 instead of 0.70–0.80), or a faster bullet; both can be tried in the lab.
+
+### Every weapon playable
+
+The model's table "Is every weapon playable" lists, per level, how far each weapon is behind its
+class's best at its own best range, and any peer that is at least as good on kill time at all four
+ranges, kills a magazine, aim time, reload and weight. With the design's tables, the ones to fix:
+
+| Level | Weapon | Problem in the model | Not in the model |
+|---:|---|---|---|
+| 1 | AKM, SKS | The AKS-74U is as good or better on every measure | Recoil, spread |
+| 1 | TOZ-34, Lancaster | The TOZ-66 is as good or better on every measure | Cone width |
+| 1 | NeoStead 2000 | Twice as slow as the best shotgun at its best range | 12 shells |
+| 2 | UMP45 | The Veresk is as good or better on every measure | — |
+| 2 | FN FNC, AK-74N | Beaten by the AK-74M and Vepr on every measure | Recoil character, ammo ladder |
+| 2 | SV-98 | 55% behind the Winchester at 70 m | Head hits |
+| 3 | VSS, VSK-94, AS Val | Slow bullets, above | Silence |
+| 3 | VSSK | Twice as slow as its class's best | Pierce 0.72, head hits |
+| 3 | MSBS Radon | Beaten by the FAMAS, 416A5 and VHS-2 | Reach 35–70 m |
+| 3 | Saiga-12K | The Vepr-12 is as good or better on every measure | — |
+| 3 | 9A-91, P90 | 44% and 31% behind their class's best | Weight; 50 rounds |
+
+A weapon leaves this table when no peer beats it on everything and it is within 25% of its class's
+best at its best range, or when what it has outside the model is its whole point (the uniques).
 
 ### Small magazines
 
@@ -291,10 +342,6 @@ something to cover for the ten missing rounds, small, of its own kind:
 | Ash-12, SCAR-H | 3 | Three hits against four |
 
 So only the Groza lacks a clear cover: its reload goes to the class's 3.0 s or under.
-
-The changes: SMG damage falls to 60% by 35 m (the P90 keeps its reach), rifles keep full damage to
-20, 30 and 40 m by level (the close rifles keep their short range), level 1 SMGs gain pierce (0.20
-to 0.25) so they kill light armour in three hits, and buckshot at levels 1 and 2 falls to 40% by 25 m.
 
 ## 8. Recoil characters
 
@@ -350,7 +397,7 @@ accuracy figure by smaller amounts.
 
 | Weapon | Class | Role | Recoil | Change |
 |---|---|---|---|---|
-| Kedr | SMG | Fastest aim, lightest | Laser | Pierce 0.20 to 0.25 |
+| Kedr | SMG | Fastest aim, lightest | Laser | Pierce 0.20 to 0.25; close lead, section 7 |
 | Kashtan | SMG | Short reload, 20 rounds | S curve | Pierce to 0.25 |
 | Kiparis | SMG | Highest fire rate of the plain ones | Normal | Pierce to 0.25 |
 | PPSh-41 | SMG | 71 rounds: the level's volume gun | Wild | Keeps 0.25 pierce |
@@ -378,13 +425,13 @@ two against Reinforced, Corsair's front and Army, which is what Heavy and Chest 
 
 | Weapon | Class | Role | Recoil | Change |
 |---|---|---|---|---|
-| SR-2M Veresk | SMG | Fastest fire, short reload | S curve | Falloff |
-| UMP45 | SMG | Three hits, slow fire | Kicker | Falloff |
-| PP-2000 | SMG | Compact; ammo to level 3 | Laser | Falloff |
-| AK-74N | Rifle | Tap rifle; ammo to level 3 | Tapper | New recoil, full damage to 30 m |
-| AK-74M | Rifle | The level's standard, quick aim | Normal | Full damage to 30 m |
+| SR-2M Veresk | SMG | Fastest fire, short reload | S curve | Close damage or aim time, as section 7 |
+| UMP45 | SMG | Three hits, slow fire | Kicker | Close damage or aim time, as section 7 |
+| PP-2000 | SMG | Compact; ammo to level 3 | Laser | Close damage or aim time, as section 7 |
+| AK-74N | Rifle | Tap rifle; ammo to level 3 | Tapper | New recoil |
+| AK-74M | Rifle | The level's standard, quick aim | Normal | None |
 | Vepr | Rifle | Lightest, fastest reload | Tapper, short | New recoil |
-| Valmet Rk.62 | Rifle | Most pierce | Normal, strong | Full damage to 30 m |
+| Valmet Rk.62 | Rifle | Most pierce | Normal, strong | None |
 | vz. 58 P | Rifle, close | Light, fast fire | Wild | New recoil |
 | FN FNC | Rifle | Hard to control, tight first shot; FNC III to level 3 | S curve, growing | None |
 | L85A2 | Rifle | Longest reach | Laser | None |
@@ -402,16 +449,16 @@ two against Reinforced, Corsair's front and Army, which is what Heavy and Chest 
 | Vector | SMG | Close-range king | Normal, fast | None |
 | P90 | SMG | 50 rounds, reach | Laser | None |
 | MP7 | SMG | Pierce 0.50: the anti-Heavy SMG | S curve | New curve |
-| 9A-91 | Rifle, close | 1.8 kg, 20 rounds | Wild | Stays short: full damage to 25 m |
-| SR-3M Vikhr | Rifle, close | Moves like an SMG | Wild | Stays short |
+| 9A-91 | Rifle, close | 1.8 kg, 20 rounds | Wild | None |
+| SR-3M Vikhr | Rifle, close | Moves like an SMG | Wild | None |
 | Groza | Rifle, close | Three ammo types, three roles | Normal | None |
-| AS Val | Rifle | Silent, 20 rounds | S curve | New curve |
-| M4A1 | Rifle | Tap rifle | Tapper | Full damage to 40 m |
-| AK-12 | Rifle | Pierce 0.45: against Heavy | Tapper | Full damage to 40 m, new recoil |
-| A-545 | Rifle | 900 rounds a minute, low pierce: against light kits | Laser | Full damage to 40 m |
-| VHS-2 | Rifle | Tightest spread | Laser | Full damage to 40 m |
-| FAMAS | Rifle | Fast fire, steep climb | Normal, strong | Full damage to 40 m |
-| H&K 416A5 | Rifle | Hardest-hitting automatic | Normal | Full damage to 40 m |
+| AS Val | Rifle | Silent, 20 rounds | S curve | New curve; slow bullet as the VSS |
+| M4A1 | Rifle | Tap rifle | Tapper | None |
+| AK-12 | Rifle | Pierce 0.45: against Heavy | Tapper | New recoil |
+| A-545 | Rifle | 900 rounds a minute, low pierce: against light kits | Laser | None |
+| VHS-2 | Rifle | Tightest spread | Laser | None |
+| FAMAS | Rifle | Fast fire, steep climb | Normal, strong | None |
+| H&K 416A5 | Rifle | Hardest-hitting automatic | Normal | None |
 | MSBS Radon | Rifle | Longest reach: 35–70 m | Laser | None |
 | FN SCAR-H | Battle rifle | 20 rounds, deliberate | Kicker | None |
 | Ash-12 | Unique | Kills with one hit to the head; uncomfortable on purpose (slow aim, heavy, slows the player, big kick) | Kicker | None |
@@ -424,7 +471,7 @@ two against Reinforced, Corsair's front and Army, which is what Heavy and Chest 
 | Saiga-12K | Shotgun | Reach for a shotgun | — | None |
 | Vepr-12 | Shotgun | Eight shells, fast | — | None |
 | Jackhammer | Shotgun | Automatic, inside 25 m only | — | None |
-| VSS, VSK-94 | Sniper, silent | Automatic, 20 rounds | Laser | None |
+| VSS, VSK-94 | Sniper, silent | Automatic, 20 rounds, medium range | Laser | Slow bullet: falloff of only 10%, or a faster bullet |
 | SVD | Sniper | Semi-automatic standard | Kicker | None |
 | SVU | Sniper | Quicker aim | Kicker | None |
 | VSSK Vychlop | Sniper | Pierce 0.72: against Heavy | Kicker | None |
@@ -434,8 +481,7 @@ Groza with its three ammo types, the VSSK, the KS-23M and the Jackhammer. The cl
 7 do not apply to them: their range, damage and handling stay as they are, and a change to one is
 made for that weapon alone.
 
-Level 3 needs the fewest weapon changes: its roles were built one by one already. What it lacks is
-the rifles' lead at 40 m, which full damage to 40 m gives.
+Level 3 needs the fewest weapon changes: its roles were built one by one already.
 
 ## 10. Ammo
 
