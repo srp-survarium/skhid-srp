@@ -529,3 +529,12 @@ the pack's models, so it comes after the pack
 | an `items_compatibility` row (`compatibility_<scope><weapon>`) for each pair of the table, but the 169 whose row a base patch's dictionary has (`../scope-fits/released-pairs.tsv` less `retired-variants.tsv`) | the lobby movie greys a scope by these rows |
 
 A view-only change: no simulation row.
+
+## helmet-decals-1.json (2026-12-17)
+
+| change | why |
+|---|---|
+| 32 helmet configs (all but the Duty and Freedom exoskeleton helmets): `parameters/decal_available` true (added to 30, set on the Novice hat and the STK2 hood, ported with it false) and an empty `data/decals` table | one decal on a helmet (`../../docs/notes/helmet-decals.md`): the flag opens the lobby's window and the server's slot 0, the table is where a decal's modification appends its texture and place for the character's cook |
+
+Applied with `--check` to the live files of revision 100 (base_96 and patches 97 to 100): 32 files
+edited, 0 unexpected differences.
