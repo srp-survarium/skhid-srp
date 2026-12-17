@@ -40,7 +40,7 @@ level on its playstyle's own measure, never pass it.
 | Omicron (12) | health recovery starts 0.5 s sooner (1291) |
 | Veles (13) | movement while aiming +4 % (1372) |
 | Firefighter (14) | blast damage -10 % (1402, srp's own) |
-| Keeper (14) | artifact recharge time -20 % (1310) |
+| Keeper (14) | slow from bullets -10 % (1362) |
 | Mercenary (14) | energy costs -6 % (1162) |
 | OZK-18KB (14) | item depth +1 (1170) |
 
