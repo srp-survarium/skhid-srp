@@ -9,6 +9,13 @@ and inside, zero-length; under a rotated mesh or a rotated cast (the game's
 function); corners, margins and radii past the bound (the game's function);
 many triangles and objects with the closest hit first, last and between;
 random ones; every x87 and MXCSR mode the game or a careless one could run.
+Patch 401 (capsule_support_026g.asm) makes a capsule's support in SSE
+floats, the x87's bits only at 24-bit precision. That is the precision of
+every engine thread (setup_floating_point_control, 0xFE5E0, sets _PC_24 at
+each thread's start; collision_world.md section 6). So at 53 or 64 bits
+(0x027F, 0x037F) a capsule run is compared with the built exe whose site
+calls the game's calcTimeOfImpact (patches 403 and 404 alone), and every
+other run with the original; which path ran is checked in every run.
 Each sweep's triangles run one after another on the stack the one before
 left. For each: every hit reported (the whole convex result, its shape
 info, the normal flag), the callee-saved registers, the stack, the x87
@@ -553,17 +560,32 @@ def check_unwritten_reads(machine, cases):
     return triangles
 
 
+def support_exact(case, mode):
+    """Whether the built exe's support of shape A is the original's bits in this mode. Patch 401
+    (capsule_support_026g.asm) makes a capsule's unit direction in SSE floats, the x87's only at its 24-bit
+    precision (precision control 00), the engine threads' 0x007F (collision_world.md section 6): at 53 or 64 bits
+    the original's x87 keeps more bits before it stores a float."""
+    return case.shape[0] != "capsule" or mode[0] & 0x300 == 0
+
+
 def check(original, built):
     stock, linked = Machine(original, False), Machine(built, True)
+    # the built exe with the game's call of calcTimeOfImpact at the site: what patches 403 and 404 replace, on the
+    # built exe's other functions (patch 401's capsule support among them)
+    at = patch.file_offset(SITE)
+    called = Machine(built[:at] + original[at:at + 5] + built[at + 5:], False)
     check_entry(linked)
     algebra = check_algebra(stock)
     rng = random.Random(4031)
     cases = made_cases() + many_cases() + random_cases(rng, 400)
-    counts = {"fast": 0, "stock": 0, "hits": 0, "triangles": 0, "runs": 0, "cuts": 0, "points": [0, 0]}
+    counts = {"fast": 0, "stock": 0, "hits": 0, "triangles": 0, "runs": 0, "cuts": 0, "points": [0, 0], "own": 0}
     for number, case in enumerate(cases):
         for mode in (MODES if number % 3 == 0 or case.fast is False else (GAME_MODES, MODES[number % len(MODES)])):
-            expected = stock.sweep(case, mode, number)
-            counts["points"][0] += stock.points
+            # the original wherever the built exe's other patches give its bits, else the built exe's own call
+            reference = stock if support_exact(case, mode) else called
+            counts["own"] += reference is called
+            expected = reference.sweep(case, mode, number)
+            counts["points"][0] += reference.points
             got = linked.sweep(case, mode, number)
             counts["points"][1] += linked.points
             counts["cuts"] += compare(expected, got)
@@ -602,7 +624,8 @@ def main():
     print(f"integrateTransform keeps the identity's basis on {checked} lambdas, the triangle's radius is finite on "
           f"{bounded} bounded triangles; {cases} sweeps, {c['runs']} runs ({c['fast']} on the fast path, {c['stock']} "
           f"on the game's function), {c['triangles']} triangles, {c['hits']} hits: the original's and the built "
-          f"processTriangle agree; {c['cuts']} answers cut short, closest points made {c['points'][0]} -> "
+          f"processTriangle agree ({c['own']} capsule runs at 53 or 64-bit x87 precision against the built exe's "
+          f"own call of calcTimeOfImpact); {c['cuts']} answers cut short, closest points made {c['points'][0]} -> "
           f"{c['points'][1]} times; {reads} triangles read no stack byte they did not write but the solver's "
           f"used-vertices word")
 

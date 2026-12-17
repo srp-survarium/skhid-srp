@@ -36,7 +36,15 @@ QPC, QPF = 0x870158, 0x870150                                            # Query
 # clock read from the wrong slot stands still, and its refusals' log lines
 # after the first are dropped (each case expects one).
 TICK_COUNT, PROCESS_ID = 0x870090, 0x8701B8
+# Imports that find nothing here (their slot: their arguments, their answer): the hooks after the
+# receipt at a world's load (patches 125, 126 and 218) find no memory region, no module and no file.
+ABSENT = {0x870168: (3, 0),            # VirtualQuery(address, &info, size)
+          0x87003C: (1, 0),            # GetModuleHandleA(name)
+          0x870238: (2, 0xFFFFFFFF)}   # FindFirstFileA(pattern, &data): INVALID_HANDLE_VALUE
 BREADCRUMB_CHECK = int.from_bytes(b"BRCS", "little")                     # vostok/breadcrumbs.rs CHECK
+# The 0xE0 carriers a game sends on its match link, by their magic: a world receipt (patch 97,
+# srp_validate::recovery::MAGIC), kept in `receipts`, or a client report (patch 126 on, report::MAGIC).
+RECEIPT, REPORT = bytes([255] * 6 + [1, 0]), bytes([255] * 6 + [3, 0])
 CLIENT, GAME, READER = 0x40000000, 0x40400000, 0x40500000
 WORLD, STACK, STUBS = 0x41000000, 0x42000000, 0x43000000
 HOLDER, POOL, PACKET = 0x44000000, 0x44100000, 0x44200000
@@ -108,6 +116,10 @@ class Run:
                            (QPC, STUBS + 0x50), (QPF, STUBS + 0x60),  # the crash report's ring
                            (PROCESS_ID, STUBS + 0x70)):
             self.word(slot, stub)
+        for i, slot in enumerate(ABSENT):
+            self.word(slot, STUBS + 0x300 + 0x10 * i)
+            emu.hook_add(UC_HOOK_CODE, self.absent, begin=STUBS + 0x300 + 0x10 * i, end=STUBS + 0x300 + 0x10 * i,
+                         user_data=ABSENT[slot])
         for address in (LOAD, CLOSE, 0x279FE0, 0x27A2A0, 0x7AC10, STUBS, STUBS + 0x10, STUBS + 0x20, STUBS + 0x30, STUBS + 0x40,
                         STUBS + 0x50, STUBS + 0x60, STUBS + 0x70):
             handle = emu.hook_add(UC_HOOK_CODE, self.stub, begin=address, end=address)
@@ -194,13 +206,17 @@ class Run:
             self.word(PACKET+0x98, 0x40)
             pops, result = 4, PACKET
         elif address == 0x7AC10:
-            assert args[0] == PACKET+0x2a8 and emu.reg_read(UC_X86_REG_EDI) == 20
-            self.pending_packet = bytes(emu.mem_read(args[1], 20))
+            assert args[0] == PACKET+0x2a8
+            self.pending_packet = bytes(emu.mem_read(args[1], emu.reg_read(UC_X86_REG_EDI)))
             pops, result = 8, 0
         elif address == 0x27A2A0:
             assert emu.reg_read(UC_X86_REG_ECX) == HOLDER and args[0] == PACKET
             assert not self.read(PACKET+0x98) & 0x40
-            self.receipts.append(self.pending_packet)
+            carrier = self.pending_packet
+            if carrier[:8] == RECEIPT and len(carrier) == 20:
+                self.receipts.append(carrier)
+            else:
+                assert carrier[:8] == REPORT, carrier[:16].hex()
             pops, result = 4, 0
         elif address == CLOSE:              # thiscall (reason), ret 4
             self.calls.append(("close", emu.reg_read(UC_X86_REG_ECX), args[0]))
@@ -227,6 +243,12 @@ class Run:
             pops, result = 4, 1
         emu.reg_write(UC_X86_REG_EAX, result)
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
+    def absent(self, emu, address, size, stub):
+        (count, answer), sp = stub, emu.reg_read(UC_X86_REG_ESP)
+        emu.reg_write(UC_X86_REG_EAX, answer)
+        emu.reg_write(UC_X86_REG_ESP, sp + 4 + 4 * count)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
     def stop(self, emu, address, size, _):

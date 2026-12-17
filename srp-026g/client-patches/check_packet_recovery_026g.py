@@ -5,7 +5,7 @@ import argparse
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import *
 import patch_026g as base
-from check_message_check_026g import MessageRun, END
+from check_message_check_026g import MessageRun, END, BAD_INPUT
 from check_world_check_026g import CLIENT, HOLDER, POOL, PACKET, FRAME, STUBS, state, body, player, sections, EPILOGUE, LOADED
 
 GAME_TICK, AFTER_TICK = 0x1EC8EC, 0x1EC8F2   # the game.tick site, the instruction after its six bytes
@@ -26,10 +26,9 @@ def main():
     original=open(args.exe,'rb').read()
     built,_=base.build(original,'section',open(base.default_bin('section'),'rb').read(),None,open(base.late_join_bin(),'rb').read())
     run=MessageRun(bytes(built));run.advance=0;run.tick_step=0;run.ticks=100
-    bad=(0xeb,b'\0'*6+b'\0\0\0\x40')
     logs=0
     for _ in range(1000):
-        at,_,_=run.message(*bad)
+        at,_,_=run.message(*BAD_INPUT)
         assert at==END and not run.calls and not run.receipts
         logs+=len(run.lines)
     assert logs==1,logs

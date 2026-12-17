@@ -1,12 +1,13 @@
-//! Read-only presentation of the native medkit state machine and of an oxygen
-//! tank's Oxygen Rush (patch 180). No item
+//! Read-only presentation of the native medkit state machine, of an oxygen
+//! tank's Oxygen Rush (patch 180) and of a worn artefact's power. No item
 //! pointers retained: each HUD update reads the current simulation, and what
-//! a patch remembers between updates (patch 84's red second) is a drug's
-//! identity and the local player's simulation clock, never a game object.
+//! a patch remembers between updates (patch 84's red second, a restoring
+//! artefact's climb) is an item's identity and the local player's simulation
+//! clock, never a game object.
 use super::{Context, Reg};
 use super::ui::{Movie, movie_of};
 use crate::raw;
-use srp_validate::world::WearRate;
+use srp_validate::world::{ArtefactWear, WearRate};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Milliseconds(u32);
@@ -34,6 +35,11 @@ impl GameTime {
         let elapsed = self.0.wrapping_sub(earlier.0);
         if elapsed > u32::MAX / 2 { 0 } else { elapsed }
     }
+
+    /// `ms` after `self`, the clock wrapping as the game's does.
+    pub fn after(self, ms: Milliseconds) -> GameTime {
+        GameTime(self.0.wrapping_add(ms.0))
+    }
 }
 
 /// What a quick slot's drug is now, read from the simulation.
@@ -50,9 +56,30 @@ pub enum Observed {
     Stopped { drug: DrugId },
     /// The holder's oxygen tank while its Oxygen Rush runs (patch 180).
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    /// A worn copy: the count it is shown at (while active the one it fires with) and its strength.
+    Artefact { id: u8, wear: ArtefactWear, rate: WearRate, strength: Strength },
     /// An artefact a Coil disables (patch 109; docs/notes/coil.md), whatever its kind.
     Disabled,
+}
+
+/// A worn copy's power for its holder, its holder's bonus included: the quick slot's one number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strength {
+    /// What it works with, or fires with while active.
+    Steady(Power),
+    /// A resting copy its holder's kit restores (patch 109): what it works with now, what it will
+    /// once its next use is back, and the time to that use's instant (at least a ms).
+    Restoring { power: Power, next: Power, left: Milliseconds },
+}
+
+impl Strength {
+    pub fn steady(share: f32) -> Self {
+        Self::Steady(Power::of(share))
+    }
+
+    pub fn restoring(share: f32, next: f32, left_ms: u32) -> Self {
+        Self::Restoring { power: Power::of(share), next: Power::of(next), left: Milliseconds(left_ms) }
+    }
 }
 
 impl Observed {
@@ -77,13 +104,12 @@ pub enum Shown {
     Interrupted,
     /// An oxygen tank whose Oxygen Rush runs: its native countdown in Spring's blue.
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+    Artefact { id: u8, wear: ArtefactWear, rate: WearRate, power: Power },
     /// An artefact a Coil disables (patch 109; docs/notes/coil.md): the slot's icon grey.
     Disabled,
 }
 
-/// A copy's shown power in millionths of full (the movie's unit): a restoring copy's climbs between
-/// the powers of its use count (patch 109's restoration line).
+/// A copy's power in millionths of full (the movie's unit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Power(u32);
 
@@ -91,6 +117,13 @@ impl Power {
     pub fn of(share: f32) -> Self {
         // The whole Pilgrim set can lift a fresh copy above 100%.
         Self((share * 1_000_000.0 + 0.5) as u32)
+    }
+
+    /// Rising steadily from `self` to `to` over `elapsed` ms gone and `left` to go: `to` only once
+    /// none is left.
+    pub fn towards(self, to: Power, elapsed: u32, left: Milliseconds) -> Power {
+        let gone = elapsed as f32 / (elapsed as f32 + left.0 as f32);
+        Power(self.0 + (to.0.saturating_sub(self.0) as f32 * gone) as u32)
     }
 }
 
@@ -166,7 +199,7 @@ impl<'t> QuickSlotActivity<'t> {
                 _ if *player.alive() != 0 => match super::inventory::Inventory::of_player(player, ctx.thread()) {
                     Some(inv) if inv.slot_disabled(index as u32) => Observed::Disabled,
                     inv => inv.and_then(|inv| inv.slot_wear(index as u32))
-                        .map_or(Observed::Idle, |(id, wear, rate, power)| Observed::Artefact { id, wear, rate, power: Power::of(power) }),
+                        .map_or(Observed::Idle, |(id, wear, rate, strength)| Observed::Artefact { id, wear, rate, strength }),
                 },
                 _ => Observed::Idle,
             };
@@ -191,7 +224,7 @@ impl<'t> QuickSlotActivity<'t> {
     pub fn publish(self, shown: Shown) {
         let [phase, remaining, duration] = shown.arguments();
         let method = c"root.set_quick_slot_activity";
-        // A worn copy's power after them (patch 109's restoration line).
+        // A worn copy's one number: its power, in millionths of full.
         match shown {
             Shown::Artefact { power, .. } => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration, power.0]),
             _ => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration]),
@@ -207,6 +240,10 @@ impl DrugId {
 #[cfg(test)]
 impl GameTime {
     pub const fn at(ms: u32) -> GameTime { GameTime(ms) }
+}
+#[cfg(test)]
+impl Power {
+    pub const fn millionths(self) -> u32 { self.0 }
 }
 #[cfg(test)]
 impl Course {
