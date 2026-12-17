@@ -288,12 +288,14 @@ test('median fight length increases across levels at 10 and 20 m for both chest 
   }
 });
 
-test('no matchup against a vest of its own level requires a reload', () => {
+test('no matchup against a vest of its own level requires a reload, save buckshot past 10 m', () => {
   // The two-shot doubles needed one against Army's 0.70 at 40 and 70 m; its 0.21d 0.50 takes two.
+  // Buckshot is a close-range round (docs/notes/three-level-play.md, section 7): at levels 1 and 2 it
+  // falls to 40% by 25 m (the sawn-off TOZ-66 to 30% by 20 m), so past 10 m a double may need its reload.
   for (const rows of bands) {
     for (const distance of [10, 20, 40, 70]) {
       const reloads = rows.flatMap(({key, w, front}) => front[distance]
-        .filter(hit => hit.shots > w.magazine).map(hit => [key, hit.shots]));
+        .filter(hit => hit.shots > w.magazine && !(hit.pellets > 1 && distance > 10)).map(hit => [key, hit.shots]));
       assert.deepEqual(reloads, [], `${distance} m`);
     }
   }
