@@ -3505,6 +3505,13 @@ INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC see
 # Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
+# Patch 406 (the Rust patch particle_actions's code hooks, particle_actions_026g.asm)
+INSTALLS[0x35F15B] = (JUMP, "particle_emitter_instance::tick before its particle loop: particle_actions_scan, "
+                            "whether an action has a second update, then the loop at 0x35F161", None, None)
+INSTALLS[0x35F1BE] = (JUMP, "particle_emitter_instance::tick's actions' updates: particle_actions_update, the same "
+                            "calls but 0x31AD50's, then the tick at 0x35F200", None, None)
+INSTALLS[0x3606C5] = (JUMP, "particle_emitter_instance::tick's actions' second updates: particle_actions_ready, the "
+                            "same calls but 0x31AD50's, then the tick at 0x36070E", None, None)
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)

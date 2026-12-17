@@ -4225,3 +4225,5 @@ va	status	ref_021d	name
 0x00134450	inferred-medium		vostok::render::camouflage_decal_baker_cook::on_type_textures_baked
 0x00134600	inferred-medium		vostok::render::camouflage_decal_baker_cook::new_type_parameters
 0x001297e0	inferred-medium		vostok::render::skeleton_combined_model_instance_cook::on_bake_finished
+0x0031ad50	inferred-high		vostok::particle::particle_action::update
+0x0031ad50	inferred-high		vostok::particle::particle_action::update_when_position_ready

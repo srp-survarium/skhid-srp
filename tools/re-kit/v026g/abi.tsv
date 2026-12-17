@@ -3688,3 +3688,5 @@ va	name	source	ret_cleanup	result
 0x00236a00	survarium::game_world_ui::set_match_time	manual	4	none: root.set_match_time of the hud movie with "%02d:%02d" of the seconds, "" for 0
 0x00029c40	vostok::render::camouflage_decal_texture_type_cook_parameters_copy::~copy	manual	4	
 0x001268c0	vostok::render::skeleton_model_instance_cook::bake_decals	manual	0	
+0x0031ad50	vostok::particle::particle_action::update	manual	12	none; `ret 0Ch` alone (a COMDAT fold shared by many classes): particle_action's +10h and +14h, the +10h of 19 of the 35 action classes and the +14h of 34 (vtables.tsv)
+0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	manual	12	none; the one action +14h that is not 0x31AD50: the particle's light (the particle engine's, 0x35DCB0), rendering only
