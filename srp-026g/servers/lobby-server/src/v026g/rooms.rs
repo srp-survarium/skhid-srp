@@ -84,7 +84,7 @@
 use survarium::v026g::equipment_level::EquipmentLevel;
 use std::collections::{HashMap, HashSet};
 use udp_transport::relay::Peer;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use session::matchmaking_policy::{self as policy, Closed, Worth};
 use session::v026g::presets::{self, Offer};
