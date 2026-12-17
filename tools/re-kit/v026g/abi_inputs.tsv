@@ -8523,3 +8523,5 @@ va	name	location	role	basis
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	entry ESP+4	parameter bytes	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	EAX	pixel constants handler at backend +16DCh	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	ECX	shader constant table or null	observed
+0x00391e10	vostok::animation::animation_player::compact_event_channels [descriptive]	entry ESP+4	the event channels (animation player +750h); called by unsubscribe_event_channel outside a dispatch (+E114h 0) whenever the channel exists, a subscription disabled or not (0x3922E5), and at a dispatch's end when an unsubscribe in it cleared +E116h (0x391586, 0x39184F)	observed
+0x00391db0	vostok::animation::animation_player::destroy_event_channels [descriptive]	EAX	the first channel of a list (the buffer's +E108h, or compact_event_channels' copies on its stack); base_player::deserialize empties the player's at 0x2DB685	observed
