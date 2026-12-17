@@ -257,6 +257,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19), the object motion read only for the frame the stage drew it for (`motion_vectors.accumulate` 0x1B1B50); with the resolve from `../shaders/taa_pack.py`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
+| `particle_actions_026g.asm`, `rust/patches/src/particle_actions.toml`, `check_particle_actions_026g.py` | Patch 406: particle_emitter_instance::tick calls no action update that is the shared `ret 0Ch` (0x31AD50): its two walks of the actions for each live particle (`particle.tick_update` 0x35F1BE, vtable +10h; `particle.tick_ready` 0x3606C5, +14h) make every other call as the game does, and the second walk is not made in a tick whose list holds no light (`particle.tick_scan` 0x35F15B looks once a tick, the answer in the frame's unused dword [esp+0Ch]) ("The particle actions' empty updates" below); the same calls, bytes and registers; rendering only; its check reads the tick's every way with capstone and runs it in both exes (Unicorn; `tools/check particle-actions`) |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
@@ -9570,6 +9571,60 @@ sequences on 2000 particles with the instance's box, `private/perf-particles-cpu
 block takes 224 cycles a particle, the patch's 23.
 
 Rendering only: nothing a match computes reads the box (the renderer's culling of the emitter).
+
+## The particle actions' empty updates (patch 406, unreleased)
+
+particle_emitter_instance::tick 0x35EEB0 walks its emitter's action list twice for every live particle,
+every frame, on the render thread: each visible action's update (vtable +10h, 0x35F1D2..0x35F1FE), then,
+once the particle is moved, each one's second update (+14h, 0x3606E0..0x36070C). Each call pushes the time
+delta through the x87, the particle and the instance, and reloads XMM5 after it. Slot +10h is the shared
+`ret 0Ch` 0x31AD50 in 19 of the 35 action classes (those that act only at a particle's birth: source,
+initial velocity, size, colour, rotation, the trail...), slot +14h in all but particle_action_light's.
+Patch 297's turbulence copy keeps the class's +14h. The players' 422 particle files have 3227 emitters
+with 1 to 9 actions each (median 4), 2.4 of them on average with an update; 303 hold a light.
+
+Patch 406's three `code` hooks (`particle_actions_026g.asm`):
+
+- `particle.tick_scan` (0x35F15B, before the particle loop, once a tick) looks for an action whose +14h is
+  not 0x31AD50 and keeps the answer in the frame's dword [esp+0Ch], which no instruction of the tick
+  touches and which is below every local whose address the tick hands on.
+- `particle.tick_update` (0x35F1BE) is the first walk: the same loop, but a visible action whose +10h is
+  0x31AD50 is passed over (no pushes, no call, no XMM5 reload). EAX, ECX, EDX and the iterator [esp+10h]
+  are left as the game's walk leaves them (0x31AD50 changes no register).
+- `particle.tick_ready` (0x3606C5; patch 298's growth jumps here too) is the second walk the same way.
+  In a tick whose scan found none, it sets EAX and the iterator to 0, as the game's walk ends, and goes
+  past it.
+
+Why this is exact: XMM5 holds the delta on every way into both walks (the game's own walks rely on that
+when they make no call), and nothing in the tick writes [ebp+8]. The action list and the actions'
+vtables are written only while a particle system is loaded (an action is appended after construct_action
+0x364F10 makes it, 0x363D22..0x363D49, or create_action_by_index 0x372430, 0x372AE7..0x372B08; patch 297
+gives a turbulence its vtable there), never during a tick. Past the second walk, ECX, EDX and the flags
+are written before they are read. What differs: a call not made pushes nothing below ESP and does not
+`fld` and `fstp` the delta, so the x87 status word's condition codes, and for a subnormal or signalling
+NaN delta its sticky DE or IE, are not set by it (the delta is a frame's time; nothing reads either).
+
+Checked with `check_particle_actions_026g.py` (Unicorn and capstone; `tools/check particle-actions`):
+every way through the original's tick for the facts above, then the tick from 0x35F15B to its epilogue
+in both exes on 20000 made-up emitters (0 to 12 actions of the 35 classes, visible or not, lights,
+turbulence copies, 0 to 8 particles, both ways of moving them, odd deltas): the same 132897 updates in the
+same order with the same arguments, none of the original's 370885 calls to 0x31AD50, the same bytes of
+the instance, emitter, actions and particles, the frame, the registers, XMM0..7, MXCSR and the x87. A
+scan that never finds the light is caught (408 of 2000 emitters differ).
+
+The gain, per live particle and frame, on emitters with the game's action lists (the AK-74's smoke,
+8 actions; a concrete hit's debris cloud, 9; the smoke grenade's smoke, 6; Onyx's glow, 6; a grenade's
+flash with its light, 4; and three more in the check's output): the walks (with the patch, and its scan) run 296, 329, 225,
+223 and 151 instructions in the original and 130.6, 163.6, 99.5, 113.5 and 140.2 with the patch, and make
+16, 18, 12, 12 and 8 calls where the patch makes 3, 6, 2, 4 and 4. On a Ryzen 9 5900X (a native i386 copy
+of the original's two walks against the patch's, the updates small functions of their own, the tick's
+other work left out, medians of 41 alternating trials pinned to one core;
+`private/perf-particle-actions-20261217` in the main checkout) the same emitters take 111.2, 134.1, 81.0,
+83.3 and 64.5 TSC ticks a particle in the original and 45.5, 73.4, 31.9, 49.0 and 51.4 with the patch.
+The frame's gain is that times the frame's live particles: not measured in a game.
+
+Rendering only: every update that is not 0x31AD50 is called as before, so nothing any of them writes
+changes, and nothing a match computes reads a particle.
 
 ## A bone's layers from the animations that reach it (patch 296, unreleased)
 

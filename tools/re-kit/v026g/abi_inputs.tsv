@@ -8523,3 +8523,11 @@ va	name	location	role	basis
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	entry ESP+4	parameter bytes	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	EAX	pixel constants handler at backend +16DCh	observed
 0x003d6830	vostok::render::constants_handler<1>::assign	ECX	shader constant table or null	observed
+0x0031ad50	vostok::particle::particle_action::update	ECX	this: the action (unread)	observed
+0x0031ad50	vostok::particle::particle_action::update	ESP+4	the emitter instance (unread)	observed
+0x0031ad50	vostok::particle::particle_action::update	ESP+8	the particle (unread)	observed
+0x0031ad50	vostok::particle::particle_action::update	ESP+12	the time delta (float) (unread)	observed
+0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ECX	this: the action	observed
+0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+4	the emitter instance	observed
+0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+8	the particle	observed
+0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	ESP+12	the time delta (float)	observed

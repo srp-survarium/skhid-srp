@@ -3673,3 +3673,5 @@ va	name	source	ret_cleanup	result
 0x00159350	vostok::render::appended_material::apply_parameters [descriptive]	manual	0	Applies each override in the appended material
 0x00159ad0	vostok::render::appended_material::apply_parameter [descriptive]	manual	4	Copies the bound pixel constant and counts a parameter write
 0x003d6830	vostok::render::constants_handler<1>::assign	manual	0	Binds the pixel constant table and writes its defaults
+0x0031ad50	vostok::particle::particle_action::update	manual	12	none; `ret 0Ch` alone (a COMDAT fold shared by many classes): particle_action's +10h and +14h, the +10h of 19 of the 35 action classes and the +14h of 34 (vtables.tsv)
+0x0036e0f0	vostok::particle::particle_action_light::update_when_position_ready	manual	12	none; the one action +14h that is not 0x31AD50: the particle's light (the particle engine's, 0x35DCB0), rendering only
