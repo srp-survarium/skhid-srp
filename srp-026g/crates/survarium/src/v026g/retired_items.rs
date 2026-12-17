@@ -1,7 +1,10 @@
 //! The items no longer in the game (`docs/notes/golden_weapons.md`, "Retired copies"): the golden
 //! and premium copies and the paint twins the owner folded into their plain items (2026-12-04 to
-//! 2026-12-16), and the scope variants made for those copies alone. Their dictionary entries are
-//! gone (`scripts/content-edit/retired-items-1.json`, the owner, 2026-12-17); their ids stay here.
+//! 2026-12-16), the scope variants made for those copies alone, and the PPSh-41 "Drum", the PPSh
+//! with the drum, a magazine part of the PPSh's since 2026-12-17 (`docs/notes/weapon-parts.md`): an
+//! owned one is the PPSh wearing it, a form of the PPSh's set like any. Their dictionary entries are
+//! gone (`scripts/content-edit/retired-items-1.json`, the owner, 2026-12-17; the Drum's, pack
+//! weapons-069@20); their ids stay here.
 //!
 //! What saved data still names a copy by (an account, a preset's slot, a kept results screen, the
 //! match history of before) is made its plain item when it is read
@@ -85,6 +88,7 @@ pub const COPIES: &[Retired] = &[
     copy(2250, 365, Some(3362)), // vssk_camo -> vssk, 90
     copy(2251, 108, Some(3358)), // izh_27_lancaster_premium_2 -> izh_27_lancaster, 88
     copy(2252, 55, Some(3349)),  // uzi_premium_2 -> uzi, 88
+    copy(2295, 3853, None),      // ppsh_drum -> ppsh_parts_3853 (the PPSh wearing the drum), 101
 ];
 
 /// The scope variants of the copies (`fitn_<optic>_<copy>`): no account holds one as an item (a

@@ -56,31 +56,37 @@ the same day: "it should be 1 + module" (one PPSh, the drum a magazine part).
 drum), each with its own reload clips; ours were two shop guns, the PPSh (106: the remodel on the
 0.26g rig, 0.26g's clips) and the PPSh-41 "Drum" (2295, pack weapons-069: 0.69d0's rig, clips and hand
 points). The owner: "there is no Drum, just PPSh which can roll it ... the drum is just an
-attachment"; and of build 101, "internally there are still two ppsh versions". One gun, 0.69d0's,
-two magazines (since 2026-12-17, `fix/ppsh-one-gun`):
+attachment"; of build 101, "internally there are still two ppsh versions"; and of the next, "it is
+not just a drum being an attachment ... like any other mag ... it fits the model very well". One
+gun, 0.69d0's, and the drum one of its magazine parts like any other gun's (`fix/ppsh-one-gun`,
+`fix/ppsh-drum-plain-magazine`, 2026-12-17):
 
 - Its body, rig, clips, hand points and eye are 0.69d0's, for both magazines. The two bodies were one
   mesh (`ppsh_s` byte for byte, the same bind pose and skeleton): only the rig's locators (hand points,
-  `aim`, fire and scope points) and the clips differed. The remodel sidecar puts the PPSh on the
-  Drum's rig (`remodel-069d.json`: `models/weapons/smg/ppsh/ppsh.skinned_model`), and weapon-modules@82
-  gives its two bodies those locators and its record the Drum's (eye, slots, aimed poses:
-  `scripts/weapon-parts/rerig.py`); 2295 has no record of its own.
-- Its config takes the Drum's states (`ppsh-069-1.json`, `copy_value`): idle and fire with their empty
-  clips, show, hide, the 0.69d0 sounds; its reload is 0.69d0's box magazine's two clips (reload_tactic,
-  reload; pack ppsh-reload-069), timed to its 2.775 / 3.7 s (`reload-timings-1.json`). It keeps its
-  stats, times and price. Its iron sights' aim is the Drum's line, 0 (`iron_sights.tsv`: -0.2138 on
-  the 0.26g rig); its view row, workbench middle and lobby icon are its own, and the Drum's are its.
+  `aim`, fire and scope points) and the clips differed. The remodel sidecar puts the PPSh on 0.69d0's
+  rig (`remodel-069d.json`: `models/weapons/smg/ppsh/ppsh.skinned_model`, pack weapons-069's model of
+  0.69d0's PPSh), and weapon-modules@82 gives its two bodies those locators and its record theirs (eye,
+  slots, aimed poses: `scripts/weapon-parts/rerig.py`).
+- Its states are 0.69d0's PPSh's as pack weapons-069 ported them (`ppsh-069-1.json` `set_value`: idle
+  and fire with their empty clips, show, hide, the 0.69d0 sounds); its reload is 0.69d0's box
+  magazine's two clips (reload_tactic, reload; pack ppsh-reload-069), timed to its 2.775 / 3.7 s
+  (`reload-timings-1.json`). It keeps its stats, times and price. Its iron sights' aim is 0.69d0's
+  line, 0 (`iron_sights.tsv`: -0.2138 on the 0.26g rig).
 - The box magazine is its own part (the stock module 1402); the drum, `srp_part_ppsh_762x25_71_round_mag`
-  (2740), its other, in the magazine slot. 2295 is its form with the drum, made like every form
-  (`part_forms` makes the old row anew in its place, `ppsh_parts_2295`, its config
-  `forms/wpn_ppsh_parts_2295.options`): the PPSh's config but for the magazine (71) and the reload,
-  which is the drum's own, not the size rule's (`parts.py` OWN_RELOADS, `part_sets` `reloads`): the
-  states/reload of 0.69d0's PPSh with the drum (pack weapons-069's `wpn_ppsh_drum.options`, no item's
-  config now), its 4.6 s and no empty time, so the empty drum reload is 4.6 x its clips' ratio, as the
-  Drum's was. A Drum players own keeps its item record (rolls, paint, modifications).
-- A Drum bought as a gun comes without the drum part, which the kits' sync would take off: at each
-  load, before the repairs, an account holding a form without its parts is given them, one each
-  (`items_rules::forms_parts`; owning them, it gets none again).
+  (2740), a part of its magazine slot like the AK-74M's 45-round magazine, and its form with the drum
+  (3853) is made as every form (`forms.tsv`'s next number): 71 rounds, the magazine rule's reload,
+  4.2 / 5.6 s (2.775 / 3.7 x 1.514), both on its card. The drum brings its own reload clips, which the
+  PPSh's box clips cannot stand for: 0.69d0's reload_tactic_drum_magazine and reload_drum_magazine, in
+  the part's folder of pack ppsh-reload-069 (`animations/single/weapons/ppsh_762x25_71_round_mag/`),
+  named by the set's row (`parts.py` OWN_CLIPS, `part_sets` `clips`), retimed to those times as every
+  magazine's clips are, with the magazine's commit channel (`commit_reload`).
+- The PPSh-41 "Drum" (2295) is retired (`survarium::v026g::retired_items`, as the premium copies): an
+  owned one is the PPSh wearing the drum (3853) from the next load, its item record kept (rolls,
+  paint, modifications, condition, kit places; a preset's slot takes 3853), and its owner is given the
+  drum part (`items_rules::forms_parts`: a form held without its parts gets them, once). Its history
+  rows count as the PPSh's (`CopyToPlain::forms`: a retired item that is a form now, its form's base).
+  Its id is never an item again (the start's check). Pack weapons-069@20 no longer makes its config,
+  dictionary row, pair or lobby icon; players keep the config file, which nothing names.
 - Its paint, "PPSh event" (3312), is the PPSh's (paired with 106, so with every form): its bodies are
   ported again on the one PPSh with the box magazine plain (`paints-069d.json` `plain`, bodies
   `ppsh_event_09_05_2017_box`), and the drum is a part under it as under no paint. The event drum is
@@ -141,7 +147,7 @@ Forms put new weapon ids and larger magazines into the worlds games upload. The 
 ## Sets
 
 30 sets, 353 forms (54 at most of the owner's 64); dict ids of parts 2701-2740 (`ids.tsv`), of
-forms 3501-3852 (`scripts/weapon-parts/forms.tsv`, append-only) and 2295.
+forms 3501-3853 (`scripts/weapon-parts/forms.tsv`, append-only).
 
 | Gun | Forms | Forends | Pistol grips | Handle | Magazines | Stocks |
 | --- | ---: | --- | --- | --- | --- | --- |
@@ -158,7 +164,7 @@ forms 3501-3852 (`scripts/weapon-parts/forms.tsv`, append-only) and 2295.
 | MP7 (2220) | 3 | | | | 30, 40 | |
 | FAMAS (2291) | 3 | | | | Magpul 20, 40 | |
 | KS-23M (2294) | 3 | | | | | frame, wooden |
-| PPSh (106) | 2 | | | | drum 71 (its form 2295) | |
+| PPSh (106) | 2 | | | | drum 71 | |
 | Vityaz, SKS, Vz. 58, Valmet, SOC Vepr, P90, OTs-14, MP5 | 2 | one each | | | | |
 | AK-12, Vepr-12, Saiga-12, Glock 17 | 2 | | | | one each | |
 
@@ -214,7 +220,7 @@ hold comes off with it, as a load takes it off (`Account::sync_kits`).
 | Glock 17 (17, 1.25) | 33 | 33 | 1.471 | 1.838 |
 | Saiga-12 (6, 2.8) | Molot 8 | 8 | 1.167 | 3.267 |
 | Vepr-12 (8, 2.8) | Molot 4 (0.69d0's name says 5) | 4 | 0.75 | 2.1 |
-| PPSh (35, 2.775 / 3.7) | drum 71 | 71 | its own clips | 4.6 / its clips' ratio |
+| PPSh (35, 2.775 / 3.7) | drum 71 (its own clips) | 71 | 1.514 | 4.201 / 5.602 |
 
 A 30-round magazine on a gun of 30 (the AK-74M's bakelite, the AK-12's, the M4 30) changes the look
 alone.
@@ -231,7 +237,9 @@ alone.
 - weapon-decal-uv@49: the new bare bodies' decal coordinates, each surface the old bare body's
   (`scripts/weapon-parts/decal_uv.py`); @50 the PPSh paint's new bodies', each surface one the pack
   replaces.
-- ppsh-reload-069@1: 0.69d0's box magazine reload clips of the PPSh (`scripts/ppsh-069/make_pack.sh`).
+- ppsh-reload-069@2: 0.69d0's reload clips of the PPSh's box magazine and of its drum, the drum's in
+  the part's folder (`scripts/ppsh-069/make_pack.sh`).
+- weapons-069@20: @19 without the PPSh-41 "Drum" item (`scripts/weapons-069/pack_without.py`).
 - weapon-parts-069@1: the parts' lobby icons (LobbyMenu_AmmoIcons columns 9 and 10), drawn from
   their models (`scripts/weapon-parts/icons.py`).
 - `weapon-parts-items-1.json` (before items.tsv) and `weapon-parts-config-1.json` (at the manifest's

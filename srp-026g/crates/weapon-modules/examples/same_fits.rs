@@ -7,8 +7,8 @@
 //! a kit the new table refuses would be taken off at a player's next load (`make_safe`).
 //!
 //! With pairs, those guns alone, each old gun against the new one wearing the parts named: a gun
-//! that is another's form now (weapon-modules@82: the PPSh's Drum, `2295=106+2740`, and the PPSh,
-//! `106=106`).
+//! that is another's form now (weapon-modules@82: the PPSh-41 "Drum" as the PPSh wearing the drum,
+//! `2295=106+2740`, and the PPSh, `106=106`).
 use weapon_modules::{DictId, Gun, Kind, Look, Role, Side, Table, Wanted, iron_sights, resolve};
 
 fn fits(gun: &Gun<'_>) -> Vec<(u16, Kind)> {

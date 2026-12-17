@@ -1,7 +1,7 @@
 {
  "_about": "AK-74 module combinations. Only the short, single-magazine base enters the shop and drops.",
  "add_entry": [
-  {"files": "gameplay/db_static_dictionaries", "list": "items_dict", "after": {"dict_id": 2295}, "like": {"dict_id": 3}, "values": {"dict_id": 2296, "name": "ak74_tactical", "cfg_name": "gameplay/items/weapons/forms/wpn_ak74_tactical.options"}},
+  {"files": "gameplay/db_static_dictionaries", "list": "items_dict", "after": {"dict_id": 2294}, "like": {"dict_id": 3}, "values": {"dict_id": 2296, "name": "ak74_tactical", "cfg_name": "gameplay/items/weapons/forms/wpn_ak74_tactical.options"}},
   {"files": "gameplay/db_static_dictionaries", "list": "items_dict", "after": {"dict_id": 2296}, "like": {"dict_id": 3}, "values": {"dict_id": 2297, "name": "ak74_tactical_pair", "cfg_name": "gameplay/items/weapons/forms/wpn_ak74_tactical_pair.options"}},
   {"files": "gameplay/db_static_dictionaries", "list": "items_dict", "after": {"dict_id": 2297}, "like": {"dict_id": 3}, "values": {"dict_id": 2298, "name": "ak74_tactical_long", "cfg_name": "gameplay/items/weapons/forms/wpn_ak74_tactical_long.options"}},
   {"files": "gameplay/db_static_dictionaries", "list": "items_dict", "after": {"dict_id": 2298}, "like": {"dict_id": 3}, "values": {"dict_id": 2299, "name": "ak74_tactical_long_pair", "cfg_name": "gameplay/items/weapons/forms/wpn_ak74_tactical_long_pair.options"}},
