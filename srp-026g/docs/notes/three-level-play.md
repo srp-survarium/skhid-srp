@@ -26,7 +26,7 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 14 | **Boosters change how a kit plays** and are part of the model. | owner |
 | 15 | **Reloads do not decide medium range.** A 20-round weapon still kills a target with its magazine, and has something small to cover for the ten missing rounds. | owner |
 | 16 | **Unique weapons stay unique**: the Ash-12 (one hit to the head, uncomfortable to use), the DMRs G3SG/1 and SOCOM 16, each its own weapon. | owner |
-| 17 | **Every weapon is playable by the end**, whatever it is. | owner |
+| 17 | **Every weapon is playable by the end**, whatever it is: good at its own style of play, not good everywhere. Buckshot is not strong at every range, and all weapons stay different. | owner |
 | 18 | **Bullet speed decides medium range a lot** (the VSS is very hard to use there). A slow bullet can be paid for with a falloff of only 10%, or made faster. | owner |
 | 19 | **Every number is a lever**: falloff, bullet speed, damage, pierce, fire rate, magazine, reload, aim time, spread, weight. None is fixed. | owner |
 | 20 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
@@ -325,6 +325,11 @@ ranges, kills a magazine, aim time, reload and weight. With the design's tables,
 
 A weapon leaves this table when no peer beats it on everything and it is within 25% of its class's
 best at its best range, or when what it has outside the model is its whole point (the uniques).
+
+Playable is not equal. A weapon is brought up at its own range and left weak outside it: buckshot
+stays a close-range round, an SMG stays poor at 40 m, a bolt rifle stays poor at 10 m. A fix that
+makes a weapon good at a second range is the wrong fix unless that range is its role (slugs, the
+P90's reach).
 
 ### Small magazines
 
