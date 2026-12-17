@@ -206,11 +206,16 @@ package
                require(insignia && insignia.visible && insignia.bitmapData is badgeClass &&
                   !panel.txLevel.visible && !panel.top_rank_icon.visible,
                   "level " + level + " shows only the " + leagues[level - 100] + " badge");
-               require(insignia.bitmapData.getPixel32(75,80) != 0 && insignia.width > 20 &&
-                  insignia.width <= ring.width && Math.abs(insignia.height - ring.height) < 0.1 &&
+               require(insignia.bitmapData.getPixel32(75,80) != 0 && Math.abs(insignia.height - 28) < 0.1 &&
+                  Math.abs(insignia.width - 28 * 150 / 159) < 0.1 &&
                   Math.abs(insignia.x + insignia.width / 2 - ring.x - ring.width / 2) < 0.1 &&
                   Math.abs(insignia.y + insignia.height / 2 - ring.y - ring.height / 2) < 0.1,
-                  "level " + level + " has artwork centred inside the level ring");
+                  "level " + level + " has a 28 px badge centred on the level ring");
+               var bounds:* = insignia.getBounds(panel);
+               require(bounds.right <= panel.textFieldName.getBounds(panel).left &&
+                  bounds.bottom <= panel.progress_indicator.getBounds(panel).top,
+                  "level " + level + " badge " + bounds + " must clear the nickname " +
+                  panel.textFieldName.getBounds(panel) + " and progress bar " + panel.progress_indicator.getBounds(panel));
             }
             status.player_level = 99;
             require(!panel.top_rank_icon.visible && !insignia.visible && panel.txLevel.visible &&
