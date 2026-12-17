@@ -25,7 +25,8 @@ The earlier passes ([equipment levels](equipment-levels.md), [equipment buffs](e
 | 13 | **Ammo is for enjoyment, never the scarce resource**: running dry is a bad constraint. Backpacks can roll +1 ammo bag. | owner |
 | 14 | **Boosters change how a kit plays** and are part of the model. | owner |
 | 15 | **Reloads do not decide medium range.** A 20-round weapon still kills a target with its magazine, and has something small to cover for the ten missing rounds. | owner |
-| 16 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
+| 16 | **Unique weapons stay unique**: the Ash-12 (one hit to the head, uncomfortable to use), the DMRs G3SG/1 and SOCOM 16, each its own weapon. | owner |
+| 17 | More mechanics will be added. Each new one gets a row in the level rules below. | owner |
 
 ## 2. How a fight is measured
 
@@ -413,9 +414,9 @@ two against Reinforced, Corsair's front and Army, which is what Heavy and Chest 
 | H&K 416A5 | Rifle | Hardest-hitting automatic | Normal | Full damage to 40 m |
 | MSBS Radon | Rifle | Longest reach: 35–70 m | Laser | None |
 | FN SCAR-H | Battle rifle | 20 rounds, deliberate | Kicker | None |
-| Ash-12 | Battle rifle | One-hit helmet | Kicker | None |
-| G3SG/1 | Battle rifle | Tap rhythm at range | Kicker | None |
-| SOCOM 16 | Battle rifle | Pierce 0.80: the armour breaker | Kicker | None |
+| Ash-12 | Unique | Kills with one hit to the head; uncomfortable on purpose (slow aim, heavy, slows the player, big kick) | Kicker | None |
+| G3SG/1 | Unique (DMR) | Tap rhythm at range, 10 rounds | Kicker | None |
+| SOCOM 16 | Unique (DMR) | Pierce 0.80: the armour breaker | Kicker | None |
 | RPK-74M | Machine gun | 45 rounds, the light one | Tapper | New recoil |
 | FN Minimi | Machine gun | Fastest sustained fire | Laser | None |
 | Fort-401 | Machine gun | No movement penalty | Normal | None |
@@ -427,6 +428,11 @@ two against Reinforced, Corsair's front and Army, which is what Heavy and Chest 
 | SVD | Sniper | Semi-automatic standard | Kicker | None |
 | SVU | Sniper | Quicker aim | Kicker | None |
 | VSSK Vychlop | Sniper | Pierce 0.72: against Heavy | Kicker | None |
+
+**Uniques.** The Ash-12, G3SG/1, SOCOM 16 and SCAR-H are each their own weapon, as are the PKP, the
+Groza with its three ammo types, the VSSK, the KS-23M and the Jackhammer. The class rules of section
+7 do not apply to them: their range, damage and handling stay as they are, and a change to one is
+made for that weapon alone.
 
 Level 3 needs the fewest weapon changes: its roles were built one by one already. What it lacks is
 the rifles' lead at 40 m, which full damage to 40 m gives.
