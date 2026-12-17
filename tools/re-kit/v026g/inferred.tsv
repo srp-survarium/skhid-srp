@@ -4227,3 +4227,5 @@ va	status	ref_021d	name
 0x001297e0	inferred-medium		vostok::render::skeleton_combined_model_instance_cook::on_bake_finished
 0x0031ad50	inferred-high		vostok::particle::particle_action::update
 0x0031ad50	inferred-high		vostok::particle::particle_action::update_when_position_ready
+0x00391e10	inferred-high		vostok::animation::animation_player::compact_event_channels [descriptive]
+0x00391db0	inferred-high		vostok::animation::animation_player::destroy_event_channels [descriptive]
