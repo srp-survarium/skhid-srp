@@ -12,6 +12,7 @@ package survarium.item
    {
       private static var guns:Object;
       private static var slots:Object;
+      private static var magazines:Object;
       private var stock:Array;
       private var worn:Object = {};
 
@@ -25,6 +26,7 @@ package survarium.item
          if(guns) return;
          guns = {};
          slots = {};
+         magazines = {};
          var row:Object;
          for each(row in PartSlots.slots)
          {
@@ -32,7 +34,69 @@ package survarium.item
             guns[row.set].labels[row.slot] = row.label;
             for each(var part:String in row.parts.split(",")) slots[part] = row.slot;
          }
-         for each(row in PartMods.mods) guns[row.gun].mods[row.modification] = row;
+         for each(row in PartMods.mods)
+         {
+            guns[row.gun].mods[row.modification] = row;
+            if(slots[row.part] != 7) continue;
+            if(!magazines[row.part]) magazines[row.part] = [];
+            magazines[row.part].push(row);
+         }
+      }
+
+      // Compare with the factory gun even when this magazine is already
+      // fitted. The normal weapon card contains the fitted values by then.
+      public static function magazineStats(part:int, host:int) : Array
+      {
+         readTables();
+         var fits:Array = magazines[part] as Array;
+         if(!fits) return [];
+         var result:Array = [];
+         var seen:Object = {};
+         var shared:Boolean = host < 0 && fits.length > 1;
+         // A 30-round AK magazine is cosmetic on the rifles but smaller
+         // on the RPK. Qualify its shop lines with the affected gun.
+         var mixed:Boolean = false;
+         if(shared)
+            for each(var candidate:Object in fits)
+               if(!candidate.capacity) mixed = true;
+         for each(var fit:Object in fits)
+         {
+            // Same-size cosmetic magazines carry no replacement values.
+            if(!fit.capacity || (host >= 0 && fit.gun != host)) continue;
+            var gun:Object = ItemDescriptor.getItemDescriptor("InventoryItems").getItemDescription(fit.gun);
+            if(!gun) continue;
+            var base:Object = {};
+            for each(var prop:Object in gun.item_properties)
+               if(prop.prop_id == 134 || prop.prop_id == 138 || prop.prop_id == 162)
+                  base[prop.prop_id] = ModificationRolls.value(prop);
+            if(!(base[134] > 0 && base[138] > 0)) continue;
+
+            // Outside the bench several guns can share one magazine. Show
+            // their common percentage instead of picking one gun's seconds.
+            var qualifier:String = mixed ? String(gun.name) : "";
+            var change:Number = Math.round((fit.reload_ms / (1000 * base[138]) - 1) * 1000) / 10;
+            var key:String = qualifier + "/" + base[134] + "/" + fit.capacity + "/" + change;
+            if(seen[key]) continue;
+            seen[key] = true;
+            if(fit.capacity != base[134])
+               result.push({label:"st_srp_part_magazine",gun:qualifier,rounds:fit.capacity,delta:fit.capacity - base[134]});
+            if(shared)
+            {
+               if(change != 0) result.push({label:"st_srp_weapon_reload",gun:qualifier,percent:change});
+               continue;
+            }
+            var split:Boolean = base[162] > 0 && base[162] != 1;
+            addTime(result,split ? "st_srp_weapon_reload_tactical" : "st_srp_weapon_reload",
+                    fit.reload_ms,base[138]);
+            if(split) addTime(result,"st_srp_weapon_reload_empty",fit.reload_empty_ms,base[138] * base[162]);
+         }
+         return result;
+      }
+
+      private static function addTime(rows:Array, label:String, ms:int, seconds:Number) : void
+      {
+         var delta:int = ms - Math.round(1000 * seconds);
+         if(ms > 0 && delta != 0) rows.push({label:label,ms:ms,delta:delta});
       }
 
       public static function hasSlots(gun:int) : Boolean
