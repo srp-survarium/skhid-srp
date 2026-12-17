@@ -754,6 +754,12 @@ impl Dictionary {
         self.part_sets.iter().any(|set| set.slots.iter().any(|slot| slot.parts.contains(&item)))
     }
 
+    /// The gun a form of a part set is (`Item::form_of`: its set's base), else
+    /// the item itself: what the history counts it as.
+    pub fn base_of(&self, dict_id: u16) -> u16 {
+        self.item(dict_id).and_then(|item| item.form_of).unwrap_or(dict_id)
+    }
+
     /// The other form of the item `dict_id` (`srp_form`, either way): what
     /// the lobby's switch makes of it. A form of a part set has none: its
     /// parts change it.

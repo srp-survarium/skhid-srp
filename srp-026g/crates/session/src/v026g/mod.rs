@@ -404,6 +404,20 @@ impl GameAccounts {
                     }
                     log::info!("Match history: the rows of {} retired copies made plain, once", made.len());
                 }
+                let forms = persist::history::CopyToPlain::forms(survarium::v026g::dictionary::Dictionary::shared());
+                if let Some(made) = repository.history_forms_to_base_once(&forms)? {
+                    for (pair, rows) in &made {
+                        log::info!(
+                            "Match history: form {} made its base {}, once: {} matches, {} weapon rows, {} kit items",
+                            pair.copy,
+                            pair.plain,
+                            rows.matches,
+                            rows.weapon_rows,
+                            rows.kit_items
+                        );
+                    }
+                    log::info!("Match history: the rows of {} forms made their bases', once", made.len());
+                }
                 let store = Self::with_repository(Box::new(repository))?;
                 store.give_look_once(&looks_once::MP7_LEGEND)?;
                 Ok(store)
