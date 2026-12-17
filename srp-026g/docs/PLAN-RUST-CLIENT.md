@@ -38,7 +38,10 @@ released. No release is authorized by this plan.
 - The full [Pilgrim set](notes/artefacts.md#pilgrim-set) uses the existing
   packed bonus in kit modifier 37. The holder scales remaining power by
   1.15 for effects and quick slots. Onyx now reduces damage and piercing by
-  65% at ordinary full power. The simulation changes at the next release.
+  65% at ordinary full power. Revision 100 shipped these changes. The quick
+  slot's one number (PR #4161, display only, unreleased) is the power its
+  effects have; a restoring copy's climbs from it to the next use's power,
+  reaching it as the use returns. Ship the exe; the HUD movie is unchanged.
 
 - Next Medkit selects the first ready type only on key down. Unicorn
   checked the first type becoming busy before hold and release, then a

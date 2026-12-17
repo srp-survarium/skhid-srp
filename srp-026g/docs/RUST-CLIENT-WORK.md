@@ -3,6 +3,37 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-17 — The artefact quick slot's one number
+
+The owner on revision 100: "artefact opwer display is broken right now"; on
+PR #4161's first version (12-16: power from wear in tenths plus a blue bar for
+the progress to the next use): "it should still be one number", "just properly
+displayed one". The bar, its sixth argument and the tenths were dropped; the
+HUD movie is main's again.
+
+The defect on main: the climb since 12-12 was the restoration's line, anchored
+to the game clock's instants, not to the use. With the whole Pilgrim set and
+the Artifact-master an Onyx used once showed `115% -> 109%` (or `115% -> 115%`
+just before an instant) while it worked at 103.5%; a deep copy stood still up
+to P - step (148 s at 5 spent, 80 %); pressed mid-climb it showed the climb's
+value while it fired with a step less. Now ([artefacts.md](notes/artefacts.md),
+Restoration, "What the player sees"): the number is the power its effects
+have, the count and power it fires with while active, and for a restoring
+copy a climb from that power, first seen, to the next use's power at that
+use's instant (`Restoration::next_use`, the per-slot state of
+`consumable_activity`). Match effects, restoration timing, wear and saves are
+unchanged.
+
+**Tested, not played, not released.** The patches crate's tests of
+`artefact_skills` and `consumable_activity` and its Clippy passed;
+`tools/check quick-slot-activity` (Unicorn at the native callback: Pilgrim set
+and Artifact-master, 1035000 to 1149999 millionths over 125 s, 1150000 when
+the use is back, the count before the press while active) and
+`quick-slot-activity-hud` (Ruffle: `115% -> 92%` at the cooldown, `104%`
+pressed mid-climb, `104% -> 93%`) passed. Ruffle with main's movie and main's
+exe values showed the defect above; with this exe's, `115% -> 104%`, `104%`,
+`104% -> 93%`. Ships with the exe only.
+
 ## 2026-12-17 — Faction Wars on main after revision 100
 
 Merged main `6ad6f8d32c` into `feat/faction-wars-sets`. #4101 took ids
