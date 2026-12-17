@@ -51,8 +51,9 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   - The kit played: when it can not play after the choice (no weapon, too little ammo) and another
     kit can, that one is played, the kit whose level is the preset's, so the room's gear check and
     the kit its match takes agree (review of #314).
-  - Never buys (the ammo window's moves buy what is missing; choosing does not), never makes an
-    item or money, never takes anything the account does not own.
+  - Never buys (the ammo window's moves buy a pocket's missing units; choosing does not), never makes an
+    item or money, never takes anything the account does not own; an ammo slot takes its round
+    ([ammo.md](ammo.md)).
   - Refused (nothing changes) while the player is in a match or on its way to one.
   - **An empty preset chosen starts empty** (the owner's, 2026-10-23: "empty presets should start
     empty and not copy items from previous preset"): the three kits are emptied and unnamed (the
@@ -93,7 +94,7 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   | 1 | kit locked | the account may not use the kit a match would take (`kit_usable`; today only an account without kits) | Play; Join, Queue unless another loadout can play | code 15 | This profile is locked / Цей профіль закритий / Этот профиль закрыт / Dieses Profil ist gesperrt / Ten profil jest zablokowany |
   | 2 | covered slot | an item is worn in a slot another worn item covers (data from before the rule) | as 1 | code 15 | Two items share a slot / Два предмети в одному слоті / Два предмета в одном слоте / Zwei Gegenstände in einem Platz / Dwa przedmioty w jednym miejscu |
   | 4 | two pockets | one item type in two pockets (data from before the rule) | as 1 | code 15 | One item type in two pockets / Один тип предмета у двох кишенях / Один тип предмета в двух карманах / Ein Gegenstandstyp in zwei Taschen / Ten sam przedmiot w dwóch kieszeniach |
-  | 8 | no ammo | a weapon has less ammo in the kit (or owned) than its category's minimum | as 1 | code 15 | the game's `st_profile_check_failed_weapon_ammo`; without it: Too little ammo for a weapon / Замало набоїв до зброї / Мало патронов к оружию / Zu wenig Munition für eine Waffe / Za mało amunicji do broni |
+  | 8 | no ammo | a weapon has fewer rounds in the kit than its category's minimum | as 1 | code 15 | the game's `st_profile_check_failed_weapon_ammo`; without it: Too little ammo for a weapon / Замало набоїв до зброї / Мало патронов к оружию / Zu wenig Munition für eine Waffe / Za mało amunicji do broni |
   | 16 | no weapon | no weapon in the kit (an empty loadout) | as 1 | code 15 | the game's `st_profile_check_failed_weapon`; without it: No weapon / Немає зброї / Нет оружия / Keine Waffe / Brak broni |
   | 32 | maintenance | a maintenance is planned within the rooms' window (`maintenance_is_near`, `MAINTENANCE_WINDOW`, 30 min: the minutes the clients are told, at which the game turns its own Play off) | Play, Join, Queue, New room | code 9 (no room made, no entry) | Server maintenance soon: in N min / Скоро технічні роботи: за N хв / Скоро технические работы: через N мин / Bald Wartung: in N Min / Wkrótce przerwa techniczna: za N min |
 

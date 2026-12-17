@@ -195,7 +195,8 @@ Faction (1 to 4)	Ryhmittymä (1–4)
 Reputation with it, + or -	Maine siinä, + tai -
 Empty fields change nothing. An open game is sent the account again.	Tyhjät kentät eivät muuta mitään. Avoimeen peliin lähetetään tili uudelleen.
 Item: its id in the 0.26g dictionary, or its exact name	Esine: sen id 0.26g-sanakirjassa tai sen tarkka nimi
-Count (rounds for ammo; up to 8 of anything else)	Määrä (ammuksille patruunoina; muuta enintään 8)
+Count (units of a stack; up to 8 of anything else)	Määrä (pinon kappaleina; muuta enintään 8)
+Every account has every round: ammunition is not given.	Jokaisella tilillä on kaikki patruunat: ammuksia ei anneta.
 Give	Anna
 First line	Ensimmäinen rivi
 Second line	Toinen rivi

@@ -492,7 +492,7 @@ Evidence: the 0.26g exe (VAs) and `flash_movies/lobby_menu.swf` decompiled with 
 (`tools/re-kit/common/ffdec`; class and line of the decompiled ActionScript given).
 
 - **Ammo `base_cost` is per clip, not per round. PROVEN for the client's own use of it;
-  LIKELY for the server's price list.**
+  LIKELY for the server's price list.** (No ammo is sold since 2026-12-17: [ammo.md](ammo.md).)
   - The exe gives `base_cost` (dictionary_item+0x230, read at 0x2C919F) to the lobby as the
     item descriptor's `cost` (0x286950; member name string 0xA015C4).
   - The buy/sell dialog's price is for one slider step, and ammo's step is its `clip_size`

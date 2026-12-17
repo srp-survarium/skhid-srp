@@ -176,7 +176,6 @@ package
             }));
             this.shop = shop;
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             // the exe's relocate_item, as the exe sets it; its other calls (a sale, a buy, a mark),

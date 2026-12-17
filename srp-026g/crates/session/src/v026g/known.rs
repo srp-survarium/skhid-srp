@@ -196,12 +196,10 @@ impl fmt::Display for Lacking {
 }
 
 /// Every item this crate's code names (the game's files do not): the drop
-/// card, buckshot, the grenade of the grenade quests. See
-/// [`check_code`].
+/// card and the grenade of the grenade quests. See [`check_code`].
 pub fn named_items() -> Vec<Named> {
     vec![
         ("rewards::DROP_CARD", super::rewards::DROP_CARD),
-        ("autobuy::BUCKSHOT", super::autobuy::BUCKSHOT),
         ("quests::GRENADE", super::quests::GRENADE),
     ]
 }
@@ -244,19 +242,19 @@ mod tests {
         assert_eq!(check_code(), Ok(()));
     }
 
-    /// Data without the drop card or buckshot: named, with where.
+    /// Data without the drop card or the quests' grenade: named, with where.
     #[test]
     fn an_item_the_lobby_code_names_and_the_data_lacks_is_named() {
         let mut dictionary = Dictionary::shared().clone();
         dictionary.items.retain(|item| {
             item.name != super::super::rewards::DROP_CARD
-                && item.name != super::super::autobuy::BUCKSHOT
+                && item.name != super::super::quests::GRENADE
         });
         assert_eq!(
             tables::lacking(&dictionary, &named_items()),
             [
                 "rewards::DROP_CARD drop_card",
-                "autobuy::BUCKSHOT ammo_12mm_buck",
+                format!("quests::GRENADE {}", super::super::quests::GRENADE).as_str(),
             ]
         );
     }

@@ -95,8 +95,6 @@ pub struct NewAccount {
     pub skills: Vec<(u16, u8)>,
     /// Its money, silver (gold is gone, the owner's of 2026-11-08).
     pub silver: u32,
-    /// The rounds it owns of every ammo.
-    pub rounds: u32,
     /// The faction it takes quests from, at [`Self::reputation_level`].
     pub faction: QuestFaction,
     pub reputation_level: u8,
@@ -201,7 +199,7 @@ impl NewAccount {
             match (key.as_str(), number) {
                 (_, Some(n)) => presets.push((n, preset(key, value)?)),
                 (
-                    "level" | "skills" | "silver" | "rounds" | "faction" | "reputation_level"
+                    "level" | "skills" | "silver" | "faction" | "reputation_level"
                     | "own" | "own_modifications" | "camouflages",
                     None,
                 ) => {}
@@ -241,7 +239,6 @@ impl NewAccount {
             level: byte("level")?,
             skills,
             silver: num("silver")?,
-            rounds: num("rounds")?,
             faction: QuestFaction::try_from(byte("faction")?).map_err(|id| {
                 format!(
                     "{PATH}: `faction` is {id}, not one whose quests the lobby shows ({FACTIONS:?})"

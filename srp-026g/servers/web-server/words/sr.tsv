@@ -195,7 +195,8 @@ Faction (1 to 4)	Frakcija (1 do 4)
 Reputation with it, + or -	Ugled kod nje, + ili -
 Empty fields change nothing. An open game is sent the account again.	Prazna polja ništa ne menjaju. Otvorena igra ponovo dobija nalog.
 Item: its id in the 0.26g dictionary, or its exact name	Predmet: njegov id u rečniku 0.26g ili tačan naziv
-Count (rounds for ammo; up to 8 of anything else)	Količina (meci za municiju; do 8 za sve ostalo)
+Count (units of a stack; up to 8 of anything else)	Količina (komada u gomili; do 8 za sve ostalo)
+Every account has every round: ammunition is not given.	Svaki nalog ima svaki metak: municija se ne daje.
 Give	Daj
 First line	Prvi red
 Second line	Drugi red

@@ -194,7 +194,6 @@ package
             inventory.registerItemDescriptor(descriptor);
             profile.registerInventory(inventory);
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             // The real lobby does this in configureInventoryTab before showing the item row.

@@ -323,6 +323,9 @@ impl Web {
         };
         // A copy no longer in the game: its plain item, as an owned one is made at load.
         let item = item.retired_for.and_then(|retired| dictionary.item(retired.plain)).unwrap_or(item);
+        if session::v026g::rounds::is_ammo(item.dict_id) {
+            return lang.t("Every account has every round: ammunition is not given.");
+        }
         let most = if item.is_stack {
             MAX_GIVEN_UNITS
         } else {

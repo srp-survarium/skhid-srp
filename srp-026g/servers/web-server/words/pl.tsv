@@ -195,7 +195,8 @@ Faction (1 to 4)	Frakcja (1–4)
 Reputation with it, + or -	Reputacja w niej, + lub -
 Empty fields change nothing. An open game is sent the account again.	Puste pola niczego nie zmieniają. Otwarta gra otrzyma konto ponownie.
 Item: its id in the 0.26g dictionary, or its exact name	Przedmiot: id w słowniku 0.26g albo dokładna nazwa
-Count (rounds for ammo; up to 8 of anything else)	Liczba (naboje dla amunicji; do 8 dla reszty)
+Count (units of a stack; up to 8 of anything else)	Liczba (sztuk stosu; do 8 dla reszty)
+Every account has every round: ammunition is not given.	Każde konto ma każdy nabój: amunicji się nie daje.
 Give	Daj
 First line	Pierwszy wiersz
 Second line	Drugi wiersz

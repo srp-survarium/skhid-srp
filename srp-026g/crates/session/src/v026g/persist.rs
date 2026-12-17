@@ -1439,15 +1439,19 @@ mod tests {
         let store = open();
         let (account, made) = store.sign_up(5, "Alice");
         assert!(made);
-        // It spends silver and rounds, and an item its first kit wears is gone.
+        // It spends silver and medkits, and an item its first kit wears is gone.
         let played = {
             let mut account = account.locked();
             assert_eq!(account.generic_money, grant.silver);
             account.generic_money = 1_234;
+            let medkit = survarium::v026g::dictionary::Dictionary::shared()
+                .item_named("medkit")
+                .unwrap()
+                .dict_id;
             let stack = account
                 .inventory
                 .iter_mut()
-                .find(|item| item.condition_or_stack == grant.rounds)
+                .find(|item| item.dict_id == medkit)
                 .unwrap();
             stack.condition_or_stack = 7;
             let worn = account.kits[0].slots.iter().flatten().next().unwrap().item_id;

@@ -45,8 +45,7 @@
 //!    five rarities: the daily bonus, which only has premium money, is then
 //!    its fifth, 50 gold; srp pays it in silver, [`dropped`]].
 //! 6. A stack's count from the item's `rarity` pair for that rarity (its
-//!    last pair if it has fewer), in whole clips for ammo (every ammo's pair
-//!    is 2 to 5 clips); gear gets the rarity level of its `rarity` list
+//!    last pair if it has fewer); gear gets the rarity level of its `rarity` list
 //!    (`[0, 1, 2, 3]`), which the lobby shows from the item's modifications
 //!    (`lobby.md` §2.6).
 //!
@@ -66,7 +65,7 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 
 use super::dictionary::Dictionary;
 use super::equipment_level::EquipmentLevel;
-use super::item_params::{ItemParams, item_params, shop_unit};
+use super::item_params::{ItemParams, item_params};
 use super::prices::GOLD_IN_SILVER;
 use super::scopes::SCOPE_CATEGORY;
 pub use crate::v021d::drops::Rng;
@@ -381,7 +380,8 @@ fn droppable(
         // and the variants, `super::scopes`), whatever a drop table says.
         .filter(move |item| item.category == category && category != SCOPE_CATEGORY)
         .filter_map(|item| item_params(item.dict_id))
-        .filter(|params| params.drop_weight > 0)
+        // [srp] Nor ammunition: every round is every account's (`docs/notes/ammo.md`).
+        .filter(|params| params.drop_weight > 0 && !super::rounds::is_ammo(params.dict_id))
 }
 
 /// What a roll that picked `params` gives, at a rarity from the table
@@ -406,12 +406,10 @@ fn rolled(table: &DropTable, dictionary: &Dictionary, params: &ItemParams, rng: 
         let pairs = params.stack_rarity;
         let used = rarity.min(pairs.len().saturating_sub(1));
         let (least, most) = pairs.get(used).copied().unwrap_or((1, 1));
-        let step = shop_unit(params.dict_id);
-        let (least, most) = ((least / step).max(1), (most / step).max(1));
-        let steps = least + rng.below(most.saturating_sub(least) + 1);
+        let (least, most) = (least.max(1), most.max(1));
         Drop {
             dict_id: params.dict_id,
-            count: steps * step,
+            count: least + rng.below(most.saturating_sub(least) + 1),
             rarity: used as u8,
         }
     } else {
@@ -973,21 +971,19 @@ mod tests {
     }
 
     #[test]
-    fn ammo_would_drop_in_whole_clips() {
-        // No table of 0.26g has an ammo category, but the count rule holds
-        // for any stack: a table that does.
+    fn ammo_never_drops() {
+        // No table of 0.26g has an ammo category; one that did drops nothing of it.
         let dictionary = Dictionary::shared();
         let mut table = Drops::shared().generic.clone();
         table.categories = vec![CategoryGroup {
             weight: 1,
             categories: vec![9],
         }];
+        assert!(droppable(dictionary, 9).next().is_none());
         let mut rng = Rng::new(3);
         for _ in 0..300 {
-            let drop = roll(&table, dictionary, &[], ItemLevels::Row(table.row(5).unwrap()), 0, &mut rng).unwrap();
-            let params = item_params(drop.dict_id).unwrap();
-            assert_eq!(drop.count % params.clip_size, 0);
-            assert!((60..=150).contains(&drop.count));
+            let drop = roll(&table, dictionary, &[], ItemLevels::Row(table.row(5).unwrap()), 0, &mut rng);
+            assert!(drop.is_none_or(|drop| item_params(drop.dict_id).unwrap().kind != "ammo"));
         }
     }
 

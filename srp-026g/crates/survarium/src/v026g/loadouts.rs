@@ -32,11 +32,9 @@
 //!
 //! [choice] Which of the three a new player wore is not known. srp's first
 //! kit wears what it always did, the TT-33 and a clip in weapon slot 1, and
-//! the Mosin, a clip for it and the PPSh-41 lie in the inventory for the
-//! player to put on. A kit with one kind of ammo is also the one whose
-//! ammo use the match counters prove (`session::v026g::autobuy`). The free
-//! ammo is one clip each; more of it costs nothing
-//! (`session::v026g::rules`).
+//! the Mosin and the PPSh-41 lie in the inventory for the player to put on.
+//! Every round is every account's (`session::v026g::rounds`): nothing of
+//! the ammo is owned.
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
@@ -70,9 +68,8 @@ pub mod category {
 pub const STARTER: [(u8, &str); 2] = [(7, "tt_33"), (8, "ammo_7.62x25")];
 
 /// What the stock account owns besides what it wears ([`STARTER`]): the Mosin
-/// carbine with a clip of its free ammo, and the PPSh-41, which fires the
-/// TT-33's ammo.
-pub const STARTER_STASH: [&str; 3] = ["mosin_nagant", "ammo_7.62x54r_old", "ppsh"];
+/// carbine and the PPSh-41, which fires the TT-33's ammo.
+pub const STARTER_STASH: [&str; 2] = ["mosin_nagant", "ppsh"];
 
 /// What a slot of a loadout holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,25 +204,14 @@ pub fn starter() -> &'static Loadout {
     })
 }
 
-/// What a new account owns unworn ([`STARTER_STASH`]): `(dict id, units)`,
-/// a clip of a stack, 1 of an item that is no stack.
-pub fn starter_stash() -> &'static [(u16, u32)] {
-    static SHARED: std::sync::OnceLock<Vec<(u16, u32)>> = std::sync::OnceLock::new();
+/// What a new account owns unworn ([`STARTER_STASH`]), by dict id.
+pub fn starter_stash() -> &'static [u16] {
+    static SHARED: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
     SHARED.get_or_init(|| {
         let dictionary = Dictionary::shared();
         STARTER_STASH
             .iter()
-            .map(|name| {
-                let item = dictionary
-                    .item_named(name)
-                    .expect("the starter items exist");
-                let units = if item.is_stack {
-                    item_params::shop_unit(item.dict_id)
-                } else {
-                    1
-                };
-                (item.dict_id, units)
-            })
+            .map(|name| dictionary.item_named(name).expect("the starter items exist").dict_id)
             .collect()
     })
 }
@@ -3496,23 +3482,17 @@ mod tests {
         assert_eq!(name(pistol.dict_id), "tt_33");
         assert_eq!((pistol.count, ammo.count), (1, 50));
         assert!(dictionary.compatible(pistol.dict_id, ammo.dict_id));
-        // In the inventory: the Mosin and a clip, and the PPSh-41, which
-        // fires the pistol's ammo. Each weapon fits both weapon slots.
+        // In the inventory: the Mosin and the PPSh-41, which fires the
+        // pistol's ammo. Each weapon fits both weapon slots.
         let stash = starter_stash();
-        let stashed: Vec<(&str, u32)> = stash
-            .iter()
-            .map(|&(dict_id, units)| (name(dict_id), units))
-            .collect();
-        assert_eq!(
-            stashed,
-            [("mosin_nagant", 1), ("ammo_7.62x54r_old", 10), ("ppsh", 1)]
-        );
-        assert!(dictionary.compatible(stash[0].0, stash[1].0));
-        assert!(dictionary.compatible(stash[2].0, ammo.dict_id));
-        for weapon in [stash[0].0, stash[2].0] {
+        let stashed: Vec<&str> = stash.iter().map(|&dict_id| name(dict_id)).collect();
+        assert_eq!(stashed, ["mosin_nagant", "ppsh"]);
+        let mosin_ammo = dictionary.item_named("ammo_7.62x54r_old").unwrap().dict_id;
+        assert!(dictionary.compatible(stash[0], mosin_ammo));
+        assert!(dictionary.compatible(stash[1], ammo.dict_id));
+        for &weapon in stash {
             assert!(dictionary.fits(weapon, 7) && dictionary.fits(weapon, 10));
         }
-        assert!(dictionary.fits(stash[1].0, 8) && dictionary.fits(stash[1].0, 11));
         // The heaviest kit of them (the PPSh-41, the Mosin and a clip for
         // each) is far under the carry limit.
         let heaviest = Loadout::from_names(
@@ -3529,7 +3509,8 @@ mod tests {
         // All are of level 0; the ammo is free (the weapons have the owner's
         // prices), and it is all the ammo of level 0 that is.
         let mut owned: Vec<u16> = starter.items.iter().map(|item| item.dict_id).collect();
-        owned.extend(stash.iter().map(|&(dict_id, _)| dict_id));
+        owned.extend(stash);
+        owned.push(mosin_ammo);
         owned.sort_unstable();
         for &dict_id in &owned {
             assert_eq!(item_params::item_params(dict_id).unwrap().item_level, 0);

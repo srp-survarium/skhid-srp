@@ -23,8 +23,8 @@ package
    // Each buy is caught at GangShop.buyFunction (LobbyMenu.try_buy_item in the game, which opens
    // the buy dialog).
    // Sell (the owner, 2026-11-27: "when in shop rmb on equipment there is no sell button"): every
-   // owned item's menu lists it, in the inventory and in the shop: the kit's weapon, ammo, helmet,
-   // body armour and medkit in both, and in the inventory the rows of a body armour, an artefact, a
+   // owned item's menu lists it, in the inventory and in the shop: the kit's weapon, helmet,
+   // body armour and medkit in both (not its round, every account's: docs/notes/ammo.md), and in the inventory the rows of a body armour, an artefact, a
    // camouflage and a decal (none of those three goes in a kit: the kit's artefact places are closed
    // placeholders, PaperDollBase.handleQuickSlots); Sell opens the sale's question (MessageAskSell)
    // for that item, at a quarter of its cost. The shop's own entries (a helmet's, a camouflage's, a
@@ -196,7 +196,6 @@ package
             inventory.registerItemDescriptor(descriptor);
             profile.registerInventory(inventory);
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             at = "the boxes";
@@ -402,7 +401,7 @@ package
          for each(var shopTab:Boolean in [false,true])
          {
             add(shopTab,"the kit's rifle",11,kit("WEAPON_1"));
-            add(shopTab,"the kit's ammo",15,kit("WEAPON_1_AMMO_1"));
+            add(shopTab,"the kit's round",0,kit("WEAPON_1_AMMO_1"));
             add(shopTab,"the kit's helmet",13,kit("HEAD"));
             add(shopTab,"the kit's body armour",14,kit("BODY"));
             add(shopTab,"the kit's medkit",12,kit("QUICK_1"));

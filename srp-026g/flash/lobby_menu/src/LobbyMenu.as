@@ -1188,7 +1188,6 @@ package
          };
          this.player_profile.showMoney = this.showMoney;
          this.player_profile.paperDoll.ammoControl = this._ammoControl;
-         this.player_profile.paperDoll.ammoControl.registerShop(this.shop_list);
          this.player_profile.paperDoll.ammoControl.registerInventory(this.inventory_list);
          this.shop_list.registerItemDescriptor(this._itemDescriptor);
          this.shop_list.registerBuyFunction(this.try_buy_item);

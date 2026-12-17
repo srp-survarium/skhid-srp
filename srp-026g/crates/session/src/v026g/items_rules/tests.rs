@@ -57,13 +57,14 @@ fn bytes(message: &ServerMessage) -> Vec<u8> {
     out
 }
 
-/// The client takes `message` and then holds the account's items.
+/// The client takes `message` and then holds the account's items, then every round.
 #[track_caller]
 fn takes(client: &mut Client, message: &ServerMessage, account: &Account) {
     client.receive(message).unwrap();
     let held: Vec<ItemDescr> = account
         .inventory
         .iter()
+        .chain(crate::v026g::rounds::all())
         .map(wire::item_descr)
         .collect();
     let mut seen = client.inventory().to_vec();

@@ -195,7 +195,8 @@ Faction (1 to 4)	Frakce (1 až 4)
 Reputation with it, + or -	Pověst u ní, + nebo -
 Empty fields change nothing. An open game is sent the account again.	Prázdná pole nic nemění. Otevřená hra dostane účet znovu.
 Item: its id in the 0.26g dictionary, or its exact name	Předmět: jeho id ve slovníku 0.26g, nebo přesný název
-Count (rounds for ammo; up to 8 of anything else)	Počet (náboje u munice; u ostatního až 8)
+Count (units of a stack; up to 8 of anything else)	Počet (kusů hromádky; u ostatního až 8)
+Every account has every round: ammunition is not given.	Každý účet má každý náboj: munice se nedává.
 Give	Dát
 First line	První řádek
 Second line	Druhý řádek

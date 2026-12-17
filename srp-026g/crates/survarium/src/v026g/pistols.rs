@@ -51,11 +51,6 @@ impl Pair {
     pub fn kits(&self) -> &[Dealt; KITS] {
         &self.kits
     }
-
-    /// Every stack it deals: the pistols' ammo and the pocket items.
-    pub fn stacks(&self) -> Vec<u16> {
-        roulette::stacks(&self.kits)
-    }
 }
 
 /// Its band and its pistols, by name: what a log line says of it.
@@ -272,6 +267,5 @@ mod tests {
         arm(&mut b, &pair);
         assert_eq!(a.items, b.items);
         assert_eq!(a.kits[..KITS], b.kits[..KITS]);
-        assert_eq!(pair.stacks(), roulette::stacks(pair.kits()));
     }
 }

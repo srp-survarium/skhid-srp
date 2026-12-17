@@ -149,7 +149,6 @@ package
             inventory.registerItemDescriptor(descriptor);
             profile.registerInventory(inventory);
             profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
-            profile.paperDoll.ammoControl.registerShop(shop);
             profile.paperDoll.ammoControl.registerInventory(inventory);
             inventory.item_control = card;
             // the game's tips over everything (the lobby's tipContainer)

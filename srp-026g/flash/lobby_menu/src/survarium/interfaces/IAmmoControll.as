@@ -16,8 +16,6 @@ package survarium.interfaces
       
       function setSlotTarget(slotId:uint, targets:Array = null) : void;
       
-      function registerShop(shop:*) : void;
-      
       function registerInventory(inventory:*) : void;
       
       function reflow(event:Event = null, caller:String = "null", elementIndex:int = AmmoView.USE_PAPERDOLL_SELECTION) : void;

@@ -7,7 +7,6 @@
 #                             match reaches it)
 #   skills/<id>               the points of a skill (skills_tree.options' id), within the level
 #   silver                    its money (gold is gone, 2026-11-08)
-#   rounds                    the rounds it owns of every ammo
 #   faction                   the faction it takes quests from (1: the Scavengers), at
 #   reputation_level          this level of reputation with it (5: their highest)
 #   own/<item>                what it owns besides the kits: units of a stack, else that many items
@@ -40,7 +39,6 @@ skills/204	3
 skills/208	5
 skills/209	4
 silver	100000
-rounds	1000
 faction	1
 reputation_level	5
 own/tt_33	1

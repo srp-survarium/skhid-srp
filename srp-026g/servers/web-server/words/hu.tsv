@@ -195,7 +195,8 @@ Faction (1 to 4)	Frakció (1–4)
 Reputation with it, + or -	Hírnév a frakciónál, + vagy -
 Empty fields change nothing. An open game is sent the account again.	Az üres mezők nem változtatnak semmit. A nyitott játék újra megkapja a fiókot.
 Item: its id in the 0.26g dictionary, or its exact name	Tárgy: azonosítója a 0.26g szótárban, vagy pontos neve
-Count (rounds for ammo; up to 8 of anything else)	Darabszám (lőszernél töltény; minden másból legfeljebb 8)
+Count (units of a stack; up to 8 of anything else)	Darabszám (halomnál darab; minden másból legfeljebb 8)
+Every account has every round: ammunition is not given.	Minden fióknak megvan minden lőszere: lőszert nem lehet adni.
 Give	Adás
 First line	Első sor
 Second line	Második sor

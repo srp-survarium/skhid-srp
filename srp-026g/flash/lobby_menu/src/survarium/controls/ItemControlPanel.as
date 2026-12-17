@@ -18,6 +18,7 @@ package survarium.controls
    import survarium.constants.ItemPrice;
    import survarium.constants.ModificationState;
    import survarium.constants.ProfileSlot;
+   import survarium.constants.SuperCategory;
    
    public class ItemControlPanel extends MovieClip
    {
@@ -250,7 +251,8 @@ package survarium.controls
          var buyUnlocked:Boolean = !this._inventory.getElelementLocked(LobbyMenu.SHOP_ELEMNENT_ID);
          var sellUnlocked:Boolean = !this._inventory.getElelementLocked(LobbyMenu.INVENTORY_ELEMNENT_ID);
          var canAfford:Boolean = PlayerInfo.genericMoney >= this._data.cost;
-         this.btn_item_sell.enabled = this._data.enabled && sellUnlocked;
+         // a round is no one's to sell (docs/notes/ammo.md)
+         this.btn_item_sell.enabled = this._data.enabled && sellUnlocked && this._data.superCategory != SuperCategory.AMMO;
          this.btn_item_buy.enabled = this._data.canBuy && buyUnlocked && canAfford;
          this.btnSellBig.enabled = this.btn_item_buy.enabled;
          this.btnSellBig.alpha = this.btnSellBig.enabled ? 1 : 0.5;

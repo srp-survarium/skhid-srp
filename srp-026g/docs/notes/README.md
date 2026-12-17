@@ -29,6 +29,7 @@ given), LIKELY or GUESS.
 | [squads.md](squads.md) | Squads of two (the owner, 2026-10-31): Play and Join take the mate along into one room and team, or the queue together; invites stop at two; the "ready" the game's Play gating reads; each pair marked in the rooms' lists |
 | [premium.md](premium.md) | Premium time, the shop's offers and bundles, premium items (silver since 2026-11-08), the daily bonus, the tutorial, a nickname change, autobuy (always on, no box), the level notice; their settings |
 | [silver-only.md](silver-only.md) | Silver only (the owner, 2026-11-08): no gold; gold prices, chances and income at 100 silver a gold; the balances converted once |
+| [ammo.md](ammo.md) | Ammunition chosen, never bought (the owner, 2026-12-17): every round is every account's, full and free; the shop, stock, autobuy and drops of ammo gone; the stacks of before made rounds at load; the match unchanged |
 | [results.md](results.md) | Match results screen, player details, drops, daily bonus, craft tables |
 | [drop_cards.md](drop_cards.md) | Drop cards: one per player of a match, own matches only, finished (the owner, 2026-10-20; the server refusal ships, the greyed button does not), the original screen's rule, what `allow_drop_card` is, the logging of sales and exchanges |
 | [progression_pace.md](progression_pace.md) | How long levels, faction ranks and gear tiers take, measured on the players' server, and the pay rates chosen from it |

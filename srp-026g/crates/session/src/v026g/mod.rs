@@ -63,6 +63,7 @@ pub mod reticles;
 pub mod rewards;
 pub mod room_settings;
 pub mod rooms;
+pub mod rounds;
 pub mod rules;
 pub mod skill_builds;
 pub mod tutorial;
@@ -298,6 +299,17 @@ impl GameAccounts {
                      rolls replaced: {}",
                     replaced.len(),
                     list.join(", ")
+                );
+            }
+            // Saved before rounds: its ammunition stacks are its kits' rounds (`rounds`).
+            let converted = rounds::stacks_to_rounds(&mut account);
+            if converted.stacks > 0 {
+                log::info!(
+                    "0.26g account {account_id}: {} ammunition stack(s) of {} rounds left the \
+                     inventory; {} kit and preset slot(s) name their rounds",
+                    converted.stacks,
+                    converted.units,
+                    converted.slots
                 );
             }
             // A waiting offer drawn again changes the account without an own

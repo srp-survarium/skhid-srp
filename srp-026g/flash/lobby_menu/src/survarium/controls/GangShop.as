@@ -62,7 +62,6 @@ package survarium.controls
       
       protected var _factionBonus:Array = [];
       
-      protected var _ammoItems:Array;
       
       protected var _new_objects:Array = [];
       
@@ -157,38 +156,16 @@ package survarium.controls
          _inventory = value;
       }
       
-      public function forEachAmmo(value:Function) : void
-      {
-         var items:uint = this._ammoItems.length;
-         trace("GS:forEachAmmo::",items);
-         for(var i:uint = 0; i < items; i++)
-         {
-            if((value(this._ammoItems[i])))
-            {
-               break;
-            }
-         }
-      }
-      
       public function setupShopItems(p:Array) : void
       {
 
 
          trace("setupShopItems::",p.length);
          var objects:Array = [];
-         if((this._ammoItems))
-         {
-            this._ammoItems.length = 0;
-         }
-         _ammoItems = new Array();
          var l:uint = p.length;
          for(var i:uint = 0; i < l; i++)
          {
             var item:ItemData = this.createItem(p[i].dictId);
-            if(item.isStack && item.superCategory == SuperCategory.AMMO)
-            {
-               this._ammoItems.push(item);
-            }
             var seller:int = p[i].faction_id != undefined ? (p[i].faction_id) : (p[i].seller);
             if(p[i].double_handed != undefined)
             {

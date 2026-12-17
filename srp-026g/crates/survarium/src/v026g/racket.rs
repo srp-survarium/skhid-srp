@@ -77,7 +77,7 @@ const WEAPON_SLOTS: [usize; 2] = [7, 10];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Arms {
     gun: u16,
-    /// The ammo Racket gives (`twist::Armed::gives`).
+    /// The ammo Racket gives.
     pub ammo: u16,
     /// A clip of that ammo, a kit's magazine: its rounds (`clip_size`) and the ammo bags it takes
     /// (`required_bags`).

@@ -398,18 +398,6 @@ impl Armed {
         LobbyMode::of(GameMode::FreeForAll, Some(self)).number()
     }
 
-    /// The stacks it gives, which its match never charges (`session::v026g::autobuy`): nobody's,
-    /// though an account may own the same kind. Roulette's: every stack of its hand; Pistols':
-    /// of its pair.
-    pub fn gives(self) -> Vec<u16> {
-        match self {
-            Self::Racket(gun) => vec![super::racket::Arms::shared(gun).ammo],
-            Self::Cowboy(variation) => super::cowboy::Guns::shared().ammo(variation),
-            Self::Roulette(hand) => hand.stacks(),
-            Self::Pistols(pair) => pair.stacks(),
-        }
-    }
-
     /// `profile`'s kits as it arms them.
     pub fn arm(self, profile: &mut MatchProfile) {
         match self {

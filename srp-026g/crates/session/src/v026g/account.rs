@@ -189,7 +189,8 @@ pub struct Account {
     pub kits: Vec<Kit>,
     /// The id of the kit it plays.
     pub active_kit: u32,
-    /// Everything it owns, the equipped items included.
+    /// Everything it owns, the equipped items included. Never a round: those are every
+    /// account's, not owned ([`super::rounds`]; [`Self::item`] finds them).
     pub inventory: Vec<Item>,
     /// The id the next new item instance gets.
     pub next_item_id: u32,
@@ -328,17 +329,14 @@ pub fn cap_name(name: &str) -> String {
 impl Account {
     /// The stock account, the tests' (and [`super::GameAccounts::get_or_create`]'s):
     /// three kits, the first wearing the game's free pistol
-    /// ([`loadouts::starter`]: the TT-33 and a clip for it), the Mosin
-    /// carbine, a clip for it and the PPSh-41 owned
-    /// ([`loadouts::starter_stash`]), no money. A player's account is made
+    /// ([`loadouts::starter`]: the TT-33 and a clip of its round), the Mosin
+    /// carbine and the PPSh-41 owned ([`loadouts::starter_stash`]), no money. A player's account is made
     /// from nothing and what the game data's table gives
     /// ([`super::GameAccounts::sign_up`], `tutorial::NewAccount`).
     pub fn new(name: &str) -> Self {
         let mut account = Self::with_loadout(name, loadouts::starter());
-        let dictionary = Dictionary::shared();
-        for &(dict_id, units) in loadouts::starter_stash() {
-            let stack = dictionary.item(dict_id).is_some_and(|item| item.is_stack);
-            account.add_item(dict_id, if stack { units } else { FULL_CONDITION });
+        for &dict_id in loadouts::starter_stash() {
+            account.add_item(dict_id, FULL_CONDITION);
         }
         account
     }
@@ -399,8 +397,12 @@ impl Account {
     }
 
     /// Puts units of a stack into the inventory: onto the stack owned, else
-    /// as a new one. Returns its item id.
+    /// as a new one. Returns its item id. A round is every account's already
+    /// ([`super::rounds`]): its id, and nothing is added.
     pub fn add_to_stack(&mut self, dict_id: u16, units: u32) -> u32 {
+        if let Some(round) = super::rounds::of_dict(dict_id) {
+            return round.item_id;
+        }
         match self
             .inventory
             .iter_mut()
@@ -420,8 +422,12 @@ impl Account {
     /// comes with its silver bonus as its own first modification, a premium
     /// armour piece with its two premium bonuses
     /// ([`golden::starting_modifications`]), whatever made it (the shop, a
-    /// bundle, the admin).
+    /// bundle, the admin). A round is every account's already
+    /// ([`super::rounds`]): its id, and nothing is added.
     pub fn add_item(&mut self, dict_id: u16, condition_or_stack: u32) -> u32 {
+        if let Some(round) = super::rounds::of_dict(dict_id) {
+            return round.item_id;
+        }
         let item_id = self.next_item_id;
         self.next_item_id += 1;
         self.inventory.push(Item {
@@ -436,8 +442,12 @@ impl Account {
         item_id
     }
 
+    /// An owned item, or a round ([`super::rounds`]): what a kit's slot names.
     pub fn item(&self, item_id: u32) -> Option<&Item> {
-        self.inventory.iter().find(|item| item.item_id == item_id)
+        self.inventory
+            .iter()
+            .find(|item| item.item_id == item_id)
+            .or_else(|| super::rounds::by_id(item_id))
     }
 
     /// The dictionary ids of everything it owns, for a drop roll
@@ -993,7 +1003,7 @@ impl Account {
     /// [`Self::keep_to_layout`] at the end of a request that found the kit
     /// as `before`: a pocket the request left as it was and the gear it
     /// leaves makes larger (a vest with larger pockets put on) fills to it,
-    /// as the ammunition fills bags added, as far as the units owned go. A
+    /// as the ammunition fills bags added (a pocket as far as the units owned go). A
     /// pocket the request itself set keeps what it asked for. Each layout has
     /// the bonus of the armour set its own gear wears whole: a piece taken off
     /// takes the set's pocket depth with it as a backpack takes its own (a
@@ -1012,8 +1022,7 @@ impl Account {
     /// `slots` held to the layout of their own gear with `modifiers`, the
     /// kit having been `before` with the skills' modifiers `modifiers_before`
     /// ([`KitLayout::followed`] for the slots that are as they were,
-    /// [`KitLayout::kept`] for the others), a pocket's or an ammunition
-    /// slot's units never over those owned.
+    /// [`KitLayout::kept`] for the others), a pocket's units never over those owned.
     fn follow_layout(
         &self,
         before: &[Option<KitSlot>; KIT_SLOTS],
@@ -1044,8 +1053,7 @@ impl Account {
         // request set none of it.
         let ammo = |slot: usize| AMMO_SLOTS.contains(&(slot as u8));
         let same = |slot: usize| before[slot] == slots[slot];
-        let ammo_same = AMMO_SLOTS.iter().all(|&slot| same(usize::from(slot)))
-            && !self.shared_stack_over(slots, &followed);
+        let ammo_same = AMMO_SLOTS.iter().all(|&slot| same(usize::from(slot)));
         let kept = std::array::from_fn(|slot| {
             if (ammo(slot) && ammo_same) || (!ammo(slot) && same(slot)) {
                 followed[slot]
@@ -1054,7 +1062,8 @@ impl Account {
             }
         });
         keep_into(slots, &held, kept, |held| &mut held.count);
-        for stack in POCKET_SLOTS.into_iter().chain(AMMO_SLOTS).map(usize::from) {
+        // A round is never short ([`super::rounds`]): only the pockets' stacks are owned.
+        for stack in POCKET_SLOTS.map(usize::from) {
             let Some(held) = slots[stack].as_mut() else {
                 continue;
             };
@@ -1088,35 +1097,6 @@ impl Account {
             kit.revision = kit.revision.wrapping_add(1);
         }
         Some(changed)
-    }
-
-    /// Whether `counts` gives the ammunition slots that name one stack more
-    /// rounds together than the stack holds. Each slot alone is held to the
-    /// stack; two of one stack are not raised past it (nothing is bought, and
-    /// a match hands out each slot's count).
-    fn shared_stack_over(
-        &self,
-        slots: &[Option<KitSlot>; KIT_SLOTS],
-        counts: &[Option<(u16, u32)>; KIT_SLOTS],
-    ) -> bool {
-        let ammo = || AMMO_SLOTS.into_iter().map(usize::from);
-        ammo().any(|slot| {
-            let Some(held) = slots[slot] else {
-                return false;
-            };
-            let sharing = || {
-                ammo()
-                    .filter(|&each| slots[each].is_some_and(|other| other.item_id == held.item_id))
-            };
-            let rounds: u64 = sharing()
-                .filter_map(|each| counts[each])
-                .map(|(_, rounds)| u64::from(rounds))
-                .sum();
-            sharing().count() > 1
-                && self
-                    .item(held.item_id)
-                    .is_some_and(|owned| rounds > u64::from(owned.condition_or_stack))
-        })
     }
 
     /// The stack `item_id` grew from `before` units (bought, won): a pocket
@@ -1237,17 +1217,14 @@ impl Account {
         if self.kit(self.active_kit).is_none() {
             self.active_kit = self.kits[0].id;
         }
-        let inventory = &self.inventory;
-        for kit in &mut self.kits {
-            for (index, slot) in kit.slots.iter_mut().enumerate() {
-                let fits = slot.is_some_and(|held| {
-                    inventory
-                        .iter()
-                        .find(|item| item.item_id == held.item_id)
+        for kit_index in 0..self.kits.len() {
+            for index in 0..KIT_SLOTS {
+                let fits = self.kits[kit_index].slots[index].is_none_or(|held| {
+                    self.item(held.item_id)
                         .is_some_and(|item| dictionary.fits(item.dict_id, index as u8))
                 });
-                if slot.is_some() && !fits {
-                    *slot = None;
+                if !fits {
+                    self.kits[kit_index].slots[index] = None;
                 }
             }
         }
@@ -1327,7 +1304,9 @@ mod tests {
         let rounds = dictionary.item_named("ammo_7.62x54r_old").unwrap().dict_id;
         let ppsh = dictionary.item_named("ppsh").unwrap().dict_id;
         assert_eq!(worn, [(7, pistol, 1), (8, ammo, 50)]);
-        // The three free weapons and their ammo; only the pistol is worn.
+        // The pistol's slot names its round, which no account owns.
+        assert_eq!(account.kits[0].slots[8].unwrap().item_id, super::super::rounds::item_id(ammo));
+        // The three free weapons; only the pistol is worn.
         assert_eq!(
             account
                 .inventory
@@ -1336,10 +1315,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 (1, pistol, FULL_CONDITION),
-                (2, ammo, 50),
-                (3, rifle, FULL_CONDITION),
-                (4, rounds, 10),
-                (5, ppsh, FULL_CONDITION),
+                (2, rifle, FULL_CONDITION),
+                (3, ppsh, FULL_CONDITION),
             ]
         );
         // Each ammo is its weapon's, and the PPSh-41 fires the pistol's.
@@ -1347,7 +1324,7 @@ mod tests {
         assert!(dictionary.compatible(rifle, rounds));
         assert!(dictionary.compatible(ppsh, ammo));
         assert!(account.kits[1].slots.iter().all(Option::is_none));
-        assert_eq!(account.next_item_id, 6);
+        assert_eq!(account.next_item_id, 4);
         // No money: what a player starts with is the grant's (`tutorial`).
         assert_eq!(account.generic_money, 0);
         assert_eq!(account.reputations, [(1, 0), (2, 0), (3, 0), (4, 0)]);
@@ -1446,21 +1423,23 @@ mod tests {
     #[test]
     fn kits_follow_the_inventory() {
         let mut account = Account::new("Alice");
-        let ammo = account.kits[0].slots[8].unwrap().item_id;
+        account.wear_roomy_gear(0);
+        let medkits = account.add_item(Dictionary::shared().item_named("medkit").unwrap().dict_id, 5);
+        account.kits[0].slots[13] = Some(KitSlot { item_id: medkits, count: 5 });
         let revision = account.kits[0].revision;
         assert!(!account.sync_kits());
         // The stack shrinks under what the slot takes.
-        account.item_mut(ammo).unwrap().condition_or_stack = 20;
+        account.item_mut(medkits).unwrap().condition_or_stack = 2;
         assert!(account.sync_kits());
-        assert_eq!(account.kits[0].slots[8].unwrap().count, 20);
+        assert_eq!(account.kits[0].slots[13].unwrap().count, 2);
         assert_eq!(account.kits[0].revision, revision + 1);
         // The other kits did not change.
         assert_eq!(account.kits[1].revision, 1);
-        // The stack gone: its slot empties.
-        account.inventory.retain(|item| item.item_id != ammo);
+        // The stack gone: its slot empties; the round stays, no one's to lose.
+        account.inventory.retain(|item| item.item_id != medkits);
         assert!(account.sync_kits());
-        assert_eq!(account.kits[0].slots[8], None);
-        assert!(account.kits[0].slots[7].is_some());
+        assert_eq!(account.kits[0].slots[13], None);
+        assert!(account.kits[0].slots[7].is_some() && account.kits[0].slots[8].is_some());
     }
 
     #[test]
@@ -1504,7 +1483,7 @@ mod tests {
         account.inventory[1].modifications = vec![(7, false), (2000, true)];
         account.quest_faction = 9;
         assert!(account.repair());
-        assert_eq!(account.inventory.len(), 6);
+        assert_eq!(account.inventory.len(), 4);
         assert!(account.item(9).is_some_and(|item| item.dict_id == 9999));
         assert_eq!(account.inventory[0].modifications.len(), 8);
         assert!(account.inventory[1].modifications.is_empty());

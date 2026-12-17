@@ -398,9 +398,9 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
         ]
     );
     assert!(client.ids.contains(&0xA1));
-    // The three free weapons and every ammo (`tutorial::starter_ammo`).
-    let ammo = session::v026g::tutorial::starter_ammo(Dictionary::shared()).len();
-    assert_eq!(client.model.inventory().len(), 3 + ammo);
+    // The three free weapons, then every round (`session::v026g::rounds`).
+    let rounds = session::v026g::rounds::all().len();
+    assert_eq!(client.model.inventory().len(), 3 + rounds);
     // Play is enabled: more than half an hour to maintenance. The counts
     // came with the pushes and, as 0x9F is sent once and may be lost,
     // again on the next pass.
@@ -2124,7 +2124,7 @@ fn an_item_the_admin_takes_leaves_the_open_game() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     world.take(alice);
-    let (pistol, ammo) = {
+    let (pistol, rifle) = {
         let account = world.account(alice);
         (account.inventory[0].item_id, account.inventory[1].item_id)
     };
@@ -2138,7 +2138,7 @@ fn an_item_the_admin_takes_leaves_the_open_game() {
                     units: None,
                 },
                 Pick {
-                    item_id: ammo,
+                    item_id: rifle,
                     units: Some(1),
                 },
             ],
@@ -2147,8 +2147,9 @@ fn an_item_the_admin_takes_leaves_the_open_game() {
         take(account, &plan);
     });
     let seen = world.clients[alice].1.model.inventory();
-    assert!(seen.iter().all(|item| item.item_id != pistol));
-    assert_eq!(seen.len(), world.account(alice).inventory.len());
+    assert!(seen.iter().all(|item| item.item_id != pistol && item.item_id != rifle));
+    // What it owns, then every round (`session::v026g::rounds`).
+    assert_eq!(seen.len(), world.account(alice).inventory.len() + session::v026g::rounds::all().len());
     assert_eq!(world.account(alice).kits[0].slot_of(pistol), None);
     world.assert_clean();
 }

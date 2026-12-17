@@ -109,10 +109,10 @@
 //!   roll of `drop_card_drop` at the same level odds, and only one for each
 //!   player that finished the match: [`Results::use_drop_card`]
 //!   (`docs/notes/drop_cards.md`).
-//! - **Ammo and consumables used** are taken off the stacks as far as
-//!   the last trusted snapshot proves them used, and autobuy (always on,
-//!   no setting) buys them back as far as the silver goes:
-//!   [`super::autobuy`]. The screen's money total is net of what they
+//! - **Consumables used** are taken off the stacks as far as the last
+//!   trusted snapshot proves them used, and autobuy (always on, no setting)
+//!   buys them back as far as the silver goes: [`super::autobuy`]. A round
+//!   is every account's and never used up ([`super::rounds`]). The screen's money total is net of what they
 //!   spent: the client takes it off itself, from the lists the inventory
 //!   push carries (`VictoryScreen.updateMoney`); the rows here are gross.
 //! - **A level reached** is told with important message 14
@@ -606,8 +606,8 @@ pub struct Reward {
     /// The match was one of the day's first three victories: its
     /// experience and reputation were paid once more ([`super::bonus`]).
     pub daily_bonus: bool,
-    /// `(dict id, units)` of ammo and other stacks the match is known to
-    /// have used ([`super::autobuy`]).
+    /// `(dict id, units)` of the stacks the match is known to have used
+    /// ([`super::autobuy`]); a report kept before rounds may name ammunition.
     pub supplies_used: Vec<(u16, u32)>,
     /// What autobuy spent after the match: the lists the
     /// results screen shows.
@@ -2670,16 +2670,13 @@ impl<'a> Shared<'a> {
         // before its pay or drop adds to one.
         if super::premium::settings().ammo_use {
             let events = self.events(player);
-            let shots: Vec<u32> = (0..KITS)
-                .map(|kit| u32::from(events[event::BULLET_FIRE][kit]))
-                .collect();
             let respawns = total(&events, event::DEATH)
                 .saturating_add(u32::from(player.kit_changes))
                 .saturating_add(u32::from(self.result.round_starts));
             reward.supplies_used = if self.result.supplied() {
                 Vec::new()
             } else {
-                super::autobuy::used(account, player.supplies.as_ref(), &shots, respawns, self.result.twist)
+                super::autobuy::used(account, player.supplies.as_ref(), respawns, self.result.twist)
             };
         }
         // Both modes use the same rates. A forfeited match pays nothing.

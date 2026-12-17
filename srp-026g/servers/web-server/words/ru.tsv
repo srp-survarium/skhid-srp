@@ -195,7 +195,8 @@ Faction (1 to 4)	Группировка (1–4)
 Reputation with it, + or -	Репутация в ней, + или -
 Empty fields change nothing. An open game is sent the account again.	Пустые поля ничего не меняют. Открытая игра получит аккаунт заново.
 Item: its id in the 0.26g dictionary, or its exact name	Предмет: его id в словаре 0.26g или точное название
-Count (rounds for ammo; up to 8 of anything else)	Количество (патроны для боеприпасов; до 8 для остального)
+Count (units of a stack; up to 8 of anything else)	Количество (штук в стопке; до 8 для остального)
+Every account has every round: ammunition is not given.	У каждого аккаунта есть любые патроны: боеприпасы не выдаются.
 Give	Выдать
 First line	Первая строка
 Second line	Вторая строка
