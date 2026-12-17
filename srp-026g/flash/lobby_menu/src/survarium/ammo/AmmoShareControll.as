@@ -5,7 +5,6 @@ package survarium.ammo
    import flash.events.Event;
    import scaleform.clik.interfaces.IDataProvider;
    import scaleform.gfx.MouseEventEx;
-   import survarium.controls.GangShop;
    import survarium.controls.InventoryList;
    import survarium.controls.PlayerInfo;
    import survarium.core.Icon;
@@ -29,8 +28,6 @@ package survarium.ammo
       protected var _compassionItems:Array = new Array();
       
       protected var _inventory:InventoryList;
-      
-      protected var _shop:GangShop;
       
       protected var _slotsN:int = 0;
       
@@ -65,15 +62,6 @@ package survarium.ammo
          else
          {
             this._targetSlots.push({slotId:value});
-         }
-      }
-      
-      public function registerShop(value:*) : void
-      {
-         _shop = value;
-         if((this._shop))
-         {
-            this._shop.addEventListener(Event.CHANGE,this.update);
          }
       }
       
@@ -169,8 +157,8 @@ package survarium.ammo
          _totalAmmo2 = 0;
          this._compassionItems.length = 0;
          this._slotItems.length = 0;
+         // Every round is the account's: the inventory has them all, full (docs/notes/ammo.md).
          this._inventory.forEachAmmo(this.findAviableItems);
-         this._shop.forEachAmmo(this.findAviableItems);
          this.fillSlots();
          var pp:ILocalPlayerProfile = this.parent.parent as ILocalPlayerProfile;
          var _ammoShare:AmmoShareLite = pp.get_ammo_share() as AmmoShareLite;
@@ -178,7 +166,7 @@ package survarium.ammo
          _ammoShare.aviableWeight = PlayerInfo.maxWeight - PlayerInfo.curWeight;
          _ammoShare.ammoBags = PlayerInfo.ammoBags;
          _ammoShare.pocketSize = PlayerInfo.pocketSize;
-         trace("ammoShare::",_ammoShare,"founded:",this._compassionItems,"shop:",this._shop);
+         trace("ammoShare::",_ammoShare,"founded:",this._compassionItems);
          trace("calc_free_weight:",_ammoShare.aviableWeight,PlayerInfo.curWeight);
          for(var i:int = 0; i < this._targetAmmo.length; i++)
          {

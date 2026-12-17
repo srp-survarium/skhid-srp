@@ -32,6 +32,7 @@ pub mod retired_items;
 pub mod retired_rolls;
 pub mod reticles;
 pub mod roulette;
+pub mod rounds;
 pub mod scopes;
 pub mod shop_offers;
 pub mod shot_reach;

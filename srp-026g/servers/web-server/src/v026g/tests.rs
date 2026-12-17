@@ -485,26 +485,11 @@ fn the_admin_gives_items_of_the_dictionary_only() {
             .map(|item| item.condition_or_stack)
             .collect()
     };
-    // The starter kit's pistol and its ammo are in the dictionary: one that
-    // is no stack, one that is.
-    let (weapon, ammo) = {
-        let account = world.accounts.get(id).unwrap();
-        let account = account.locked();
-        let pick = |stack: bool| {
-            account
-                .inventory
-                .iter()
-                .map(|item| item.dict_id)
-                .find(|dict_id| {
-                    dictionary
-                        .item(*dict_id)
-                        .is_some_and(|item| item.is_stack == stack)
-                })
-                .expect("the starter loadout has a weapon and its ammo")
-        };
-        (pick(false), pick(true))
-    };
-    let had = (owned(weapon).len(), owned(ammo)[0]);
+    // The starter kit's pistol, an item that is no stack, and medkits, a stack.
+    let weapon = dictionary.item_named("tt_33").unwrap().dict_id;
+    let medkit = dictionary.item_named("medkit").unwrap().dict_id;
+    let had = owned(weapon).len();
+    let medkits = owned(medkit).first().copied().unwrap_or(0);
 
     let by_id = world.admin(&[
         ("tab", "item"),
@@ -514,20 +499,32 @@ fn the_admin_gives_items_of_the_dictionary_only() {
     ]);
     assert!(by_id.contains("given 2 of"), "{by_id}");
     let weapons = owned(weapon);
-    assert_eq!(weapons.len(), had.0 + 2);
+    assert_eq!(weapons.len(), had + 2);
     assert_eq!(weapons[weapons.len() - 1], FULL_CONDITION);
 
     // By name; a stack grows, it is not a second instance.
-    let name = &dictionary.item(ammo).unwrap().name;
-    let by_name = world.admin(&[
+    for count in ["30", "5"] {
+        let by_name = world.admin(&[
+            ("tab", "item"),
+            ("item_user", "tester"),
+            ("item", "medkit"),
+            ("count", count),
+        ]);
+        assert!(by_name.contains(&format!("given {count} of")), "{by_name}");
+    }
+    assert_eq!(owned(medkit), [medkits + 35]);
+    assert_eq!(world.told.changed.locked().len(), 3);
+
+    // Ammunition is every account's: never given.
+    let ammo = dictionary.item_named("ammo_7.62x25").unwrap().dict_id;
+    let refused = world.admin(&[
         ("tab", "item"),
         ("item_user", "tester"),
-        ("item", name),
+        ("item", &ammo.to_string()),
         ("count", "30"),
     ]);
-    assert!(by_name.contains("given 30 of"), "{by_name}");
-    assert_eq!(owned(ammo), [had.1 + 30]);
-    assert_eq!(world.told.changed.locked().len(), 2);
+    assert!(refused.contains("ammunition is not given"), "{refused}");
+    assert!(owned(ammo).is_empty());
 
     // An id the dictionary has not (the client would crash on it), and
     // counts out of range.
@@ -540,7 +537,7 @@ fn the_admin_gives_items_of_the_dictionary_only() {
         (weapon.to_string(), "9", "count for this item is 1 to 8"),
         (weapon.to_string(), "0", "count for this item"),
         (
-            ammo.to_string(),
+            medkit.to_string(),
             "100001",
             "count for this item is 1 to 100000",
         ),
@@ -553,7 +550,7 @@ fn the_admin_gives_items_of_the_dictionary_only() {
         ]);
         assert!(body.contains(answer), "{item} x{count}: {body}");
     }
-    assert_eq!(world.told.changed.locked().len(), 2);
+    assert_eq!(world.told.changed.locked().len(), 3);
     // Every id is still one the dictionary has, and the account is whole.
     let account = world.accounts.get(id).unwrap();
     let mut account = account.locked();
@@ -1834,7 +1831,11 @@ fn items_are_listed_previewed_and_taken_off_every_kit() {
         let account = world.accounts.get(id).unwrap();
         let mut account = account.locked();
         let pistol = account.inventory[0].item_id;
-        let ammo = account.inventory[1].clone();
+        // Five medkits, one in the first kit's pocket.
+        let medkit = Dictionary::shared().item_named("medkit").unwrap().dict_id;
+        let medkits = account.add_item(medkit, 5);
+        account.kits[0].slots[13] = Some(session::v026g::account::KitSlot { item_id: medkits, count: 1 });
+        let ammo = account.item(medkits).unwrap().clone();
         // The pistol is worn by every kit.
         let slot = account.kits[0].slot_of(pistol).unwrap();
         let worn = account.kits[0].slots[slot];
@@ -2013,10 +2014,10 @@ fn a_used_confirm_changes_nothing_even_once_the_account_is_back() {
     // Items alike: part of a stack, the stack made whole again.
     let (ammo, units) = {
         let account = world.accounts.get(id).unwrap();
-        let account = account.locked();
-        let ammo = &account.inventory[1];
-        assert!(Dictionary::shared().is_stack(ammo.dict_id));
-        (ammo.item_id, ammo.condition_or_stack)
+        let mut account = account.locked();
+        let medkit = Dictionary::shared().item_named("medkit").unwrap().dict_id;
+        let medkits = account.add_item(medkit, 5);
+        (medkits, 5)
     };
     let ammo_text = ammo.to_string();
     let ammo_units = format!("u{ammo}");

@@ -408,28 +408,6 @@ impl Hand {
     pub fn kits(&self) -> &[Dealt; KITS] {
         &self.kits
     }
-
-    /// Every stack it deals: the guns' ammo and the pocket items.
-    pub fn stacks(&self) -> Vec<u16> {
-        stacks(&self.kits)
-    }
-}
-
-/// Every stack `kits` deal: the guns' ammo and the pocket items, each once.
-pub(super) fn stacks(kits: &[Dealt]) -> Vec<u16> {
-    let mut stacks: Vec<u16> = kits
-        .iter()
-        .flat_map(|kit| {
-            kit.main
-                .ammo()
-                .map(|ammo| ammo.ammo)
-                .chain(kit.pockets.into_iter().flatten())
-                .collect::<Vec<u16>>()
-        })
-        .collect();
-    stacks.sort_unstable();
-    stacks.dedup();
-    stacks
 }
 
 /// Its band and its main guns, by name: what a log line says of it.
@@ -703,15 +681,14 @@ pub(super) fn is_medkit(item: &Item) -> bool {
     matches!(class(item.dict_id), Some(ItemClass::Medkit { .. })) && item.name.ends_with("medkit")
 }
 
-/// The ammunitions the shop offers (sold, or a premium item, sold for silver as any) that `gun`
-/// fires and its ammo `slot` takes, with their levels, pellets and clips.
+/// The rounds ([`super::rounds::is_round`]) that `gun` fires and its ammo `slot` takes, with
+/// their levels, pellets and clips.
 fn offered_ammo(dictionary: &Dictionary, gun: u16, slot: u8) -> Vec<(u8, u32, Ammo)> {
     dictionary
         .items
         .iter()
         .filter(|ammo| {
-            (ammo.is_premium || prices::price(ammo.dict_id).is_some())
-                && ammo.is_stack
+            super::rounds::is_round(ammo)
                 && class(ammo.dict_id) == Some(ItemClass::Ammunition)
                 && dictionary.compatible(gun, ammo.dict_id)
                 && dictionary.fits(ammo.dict_id, slot)
@@ -731,8 +708,8 @@ fn offered_ammo(dictionary: &Dictionary, gun: u16, slot: u8) -> Vec<(u8, u32, Am
         .collect()
 }
 
-/// Every ammunition the shop offers for `gun` in weapon 1's ammo slot, in dict id order: Arms
-/// Race draws one of them for each ladder gun.
+/// Every round for `gun` in weapon 1's ammo slot, in dict id order: Arms Race draws one of them
+/// for each ladder gun.
 pub(super) fn sold_ammo(gun: u16) -> Vec<Ammo> {
     offered_ammo(Dictionary::shared(), gun, MAIN.1[0]).into_iter().map(|(_, _, ammo)| ammo).collect()
 }
@@ -746,8 +723,9 @@ pub(super) struct Pool {
 impl Pool {
     /// The pools of `dictionary`'s items that are dealt, or what a band lacks for a hand: three
     /// main-gun classes, a medkit, a grenade. The guns, the armour and the modules are
-    /// every such item of the dictionary (the owner, 2026-11-22: the guns no shop sells too, the VSS, the SR-3M, the SOCOM 16); the ammunition
-    /// and the pocket items those the shop offers (sold, or a premium item, sold for silver as any).
+    /// every such item of the dictionary (the owner, 2026-11-22: the guns no shop sells too, the VSS,
+    /// the SR-3M, the SOCOM 16); the ammunition the rounds; the pocket items those the shop offers
+    /// (sold, or a premium item, sold for silver as any).
     fn of(dictionary: &Dictionary) -> Result<Self, String> {
         let gear: Vec<&Item> = dictionary.items.iter().collect();
         let offered: Vec<&Item> = gear

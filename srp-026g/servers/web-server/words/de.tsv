@@ -195,7 +195,8 @@ Faction (1 to 4)	Fraktion (1 bis 4)
 Reputation with it, + or -	Reputation bei ihr, + oder -
 Empty fields change nothing. An open game is sent the account again.	Leere Felder ändern nichts. Ein offenes Spiel bekommt das Konto erneut.
 Item: its id in the 0.26g dictionary, or its exact name	Gegenstand: seine ID im 0.26g-Wörterbuch oder sein genauer Name
-Count (rounds for ammo; up to 8 of anything else)	Anzahl (Patronen bei Munition; sonst bis zu 8)
+Count (units of a stack; up to 8 of anything else)	Anzahl (Stück eines Stapels; sonst bis zu 8)
+Every account has every round: ammunition is not given.	Jedes Konto hat jede Patrone: Munition wird nicht vergeben.
 Give	Geben
 First line	Erste Zeile
 Second line	Zweite Zeile

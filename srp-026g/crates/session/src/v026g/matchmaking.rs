@@ -174,13 +174,10 @@ mod tests {
                 .match_making_level,
             5
         );
-        let ammo = put(&mut account, 0, 9, "ammo_5.45x39_7n6m", 30);
+        put(&mut account, 0, 9, "ammo_5.45x39_7n6m", 30);
         assert_eq!(kit_level(&account, &account.kits[0]), 5);
-        // None in the slot, or none left of the stack: no gear.
+        // None in the slot: no gear. A round itself is never short (`rounds`).
         account.kits[0].slots[9].as_mut().unwrap().count = 0;
-        assert_eq!(kit_level(&account, &account.kits[0]), 0);
-        account.kits[0].slots[9].as_mut().unwrap().count = 30;
-        account.item_mut(ammo).unwrap().condition_or_stack = 0;
         assert_eq!(kit_level(&account, &account.kits[0]), 0);
     }
 

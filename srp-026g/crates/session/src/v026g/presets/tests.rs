@@ -13,8 +13,8 @@ fn dict(name: &str) -> u16 {
 }
 
 /// Alice: preset 1 active, the starter kit in kit 1 (the TT-33 in slot 7,
-/// 50 rounds in slot 8), the Mosin carbine, 10 of its rounds and the
-/// PPSh-41 in the storage.
+/// 50 of its round in slot 8), the Mosin carbine and the PPSh-41 in the
+/// storage.
 fn alice() -> Account {
     Account::new("Alice")
 }
@@ -36,7 +36,11 @@ fn put(account: &mut Account, kit: usize, slot: usize, item_id: u32, count: u32)
     account.kits[kit].slots[slot] = Some(KitSlot { item_id, count });
 }
 
+/// The item `name` names: its round ([`crate::v026g::rounds`]), or the owned one.
 fn owned_id(account: &Account, name: &str) -> u32 {
+    if let Some(round) = crate::v026g::rounds::of_dict(dict(name)) {
+        return round.item_id;
+    }
     account
         .inventory
         .iter()
@@ -196,7 +200,7 @@ fn every_change_of_the_kits_is_the_active_presets() {
     );
     kept(&mut account, "a move");
 
-    // The ammo window asking for more rounds than owned: bought, in the kit.
+    // The ammo window: more of the round, for nothing.
     let ammo = dict("ammo_7.62x25");
     let pistol_rounds = account.kits[0].slots[8].unwrap().item_id;
     rules::move_items(
@@ -252,12 +256,6 @@ fn every_change_of_the_kits_is_the_active_presets() {
         kept(&mut account, "a purchase onto a slot");
     }
 
-    // A match's rounds: the stack down under what the slot took.
-    account.item_mut(pistol_rounds).unwrap().condition_or_stack = 30;
-    account.sync_kits();
-    assert_eq!(account.kits[0].slots[8].unwrap().count, 30);
-    kept(&mut account, "rounds fired");
-
     // A sale of what a kit wears.
     let pistol = account.kits[0].slots[7].unwrap().item_id;
     rules::sell(&mut account, pistol, 1).unwrap();
@@ -299,33 +297,37 @@ fn starter_in_2(account: &mut Account) {
 #[test]
 fn a_stack_gets_what_is_owned_and_never_more() {
     let mut account = alice();
-    let rounds = account.kits[0].slots[8].unwrap().item_id;
-    let ammo = dict("ammo_7.62x25");
+    let round = account.kits[0].slots[8].unwrap();
+    account.wear_roomy_gear(0);
+    let medkit = dict("medkit");
+    let medkits = account.add_item(medkit, 5);
+    put(&mut account, 0, 13, medkits, 5);
     starter_in_2(&mut account);
 
-    // Fired since: 20 left of the 50 saved.
-    account.item_mut(rounds).unwrap().condition_or_stack = 20;
+    // Used since: 2 left of the 5 saved. The round is as saved: never short.
+    account.item_mut(medkits).unwrap().condition_or_stack = 2;
     let before = owned(&account);
     assert_eq!(choose(&mut account, 2, NOW).unwrap(), Applied { empty: 0 });
-    assert_eq!(account.kits[0].slots[8].unwrap().count, 20);
+    assert_eq!(account.kits[0].slots[13].unwrap().count, 2);
+    assert_eq!(account.kits[0].slots[8], Some(round));
     assert_eq!(owned(&account), before);
 
     // Used up, then bought again (a new item): the stack owned now, at most
-    // the 50 kept.
+    // the 5 kept.
     choose(&mut account, 1, NOW).unwrap();
-    account.presets[1].as_mut().unwrap().kits[0][8]
+    account.presets[1].as_mut().unwrap().kits[0][13]
         .as_mut()
         .unwrap()
-        .count = 50;
-    account.inventory.retain(|item| item.item_id != rounds);
-    let again = account.add_item(ammo, 30);
+        .count = 5;
+    account.inventory.retain(|item| item.item_id != medkits);
+    let again = account.add_item(medkit, 3);
     let before = owned(&account);
     choose(&mut account, 2, NOW).unwrap();
     assert_eq!(
-        account.kits[0].slots[8],
+        account.kits[0].slots[13],
         Some(KitSlot {
             item_id: again,
-            count: 30
+            count: 3
         })
     );
     assert_eq!(owned(&account), before);
@@ -335,7 +337,7 @@ fn a_stack_gets_what_is_owned_and_never_more() {
     account.inventory.retain(|item| item.item_id != again);
     let before = owned(&account);
     assert_eq!(choose(&mut account, 2, NOW).unwrap(), Applied { empty: 1 });
-    assert_eq!(account.kits[0].slots[8], None);
+    assert_eq!(account.kits[0].slots[13], None);
     assert_eq!(owned(&account), before);
 }
 
@@ -368,10 +370,12 @@ fn choosing_makes_no_item_and_no_money() {
         dict_id: dict("ppsh"),
         count: 1,
     });
-    // An owned stack asked for more units than owned.
+    // A round asked for more units than its bags hold: what they hold.
+    let ammo = dict("ammo_7.62x25");
+    let round = crate::v026g::rounds::item_id(ammo);
     preset.kits[2][8] = Some(PresetSlot {
-        item_id: 2,
-        dict_id: dict("ammo_7.62x25"),
+        item_id: round,
+        dict_id: ammo,
         count: 5000,
     });
     account.presets[4] = Some(preset);
@@ -379,7 +383,7 @@ fn choosing_makes_no_item_and_no_money() {
     assert_eq!(choose(&mut account, 5, NOW).unwrap(), Applied { empty: 3 });
     assert!(worn(&account, 0).is_empty());
     assert!(worn(&account, 1).is_empty());
-    assert_eq!(worn(&account, 2), [(8, 2, 50)]);
+    assert_eq!(worn(&account, 2), [(8, round, crate::v026g::tutorial::full_rounds(ammo, 3))]);
     assert_eq!(owned(&account), before);
     // Every slot of every kit names an owned item, at most its units.
     for kit in &account.kits {

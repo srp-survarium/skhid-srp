@@ -132,12 +132,6 @@ mod tests {
             "scav_torso_4",
             "scav_legs_4",
             "kiparis",
-            "ammo_9x19p_para",
-            "ammo_5.45x39_7n6m",
-            "ammo_12mm_buck",
-            "ammo_sp6",
-            "ammo_sp5",
-            "ammo_9x18_makarov",
         ] {
             assert!(sold(name), "{name}");
         }

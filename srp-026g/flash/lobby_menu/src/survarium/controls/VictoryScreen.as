@@ -277,7 +277,8 @@ package survarium.controls
          this.totalScore.section_2.scoreDaily.label.text = LocalizationData.getName("statistics_daily_bonus");
          this.totalScore.section_3.scoreWasted.label.text = LocalizationData.getName("wasted");
          this.totalScore.section_3.scoreTotal.label.text = LocalizationData.getName("total");
-         this.hideRepairRow();
+         this.hideRow(this.totalScore.section_3.wastedRepair);
+         this.hideRow(this.totalScore.section_3.wastedAmmo);
          this.totalScore.section_3.wastedAmmo.label.text = LocalizationData.getName("autobuy_money_ammo");
          this.totalScore.section_3.wastedItems.label.text = LocalizationData.getName("autobuy_money_consulabels");
          this.totalScore.columns.textFieldMoney.text = LocalizationData.getName("money");
@@ -1163,12 +1164,12 @@ package survarium.controls
          }
       }
       
-      // No "Repair cost" row (srp has no repair, the owner 2026-11-08): the stock row of the money spent
-      // is hidden, and the rows under it in its section move up by its height.
-      private function hideRepairRow() : void
+      // A stock row of the money spent that srp never fills is hidden, and the rows under it in its
+      // section move up by its height: "Repair cost" (srp has no repair, the owner 2026-11-08) and
+      // "Ammunition" (every round is every account's, never bought: docs/notes/ammo.md).
+      private function hideRow(row:DisplayObject) : void
       {
          var section:MovieClip = this.totalScore.section_3;
-         var row:DisplayObject = section.wastedRepair;
          if(!row.visible)
          {
             return;

@@ -22,10 +22,8 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
   - 100 000 silver (the owner's of 2026-12-05; 30 000 from 2026-11-08, gold gone: the 15 000 silver and 150 gold of 2026-10-24,
     the gold at 100 silver; before, 10 000 and 500);
   - no premium (gone since 2026-11-09, `premium.md`; until then a month of it);
-  - exactly 1000 rounds of every ammo: each stack of the dictionary under
-    `gameplay/items/weapons/ammo/`, the ported weapons' too (39 on the data of rev58). An
-    account made before an ammo was added does not get it (a one-off top-up of the older
-    accounts was written for rev58 and never run; the owner dropped it, 2026-11-22);
+  - no ammunition: every round is every account's, full and free ([ammo.md](ammo.md); until
+    2026-12-17 a new account got 1000 rounds of every ammo);
   - the Scavengers at reputation level 5, their highest (3000 points), as earned: all they
     sell is buyable; they are its quest faction (never neutral);
   - owned: the TT-33, the Mosin and the PPSh-41 (the game's free weapons), the AKMSU and
@@ -82,7 +80,7 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
       With the [equipment buffs](equipment-buffs.md), Hunter has two pockets of two
       (the whole set adds one unit of depth). Army has four pockets of one
       (pants add one pocket and the Paratrooper backpack adds two). Kit 3 is empty;
-    - rounds: an ammo slot full, as the ammo window fills it, from the kit's bags (the
+    - rounds: an ammo slot full of its round, as the ammo window fills it, from the kit's bags (the
       player's 3, +1 from each Keeper of the Sun piece's default 1050, +1 from the Pathfinder
       vest's, +1 from the Military armored vest's and the Army pants'), a clip a bag;
     - pockets: a player's one pocket of one unit and what the gear's built-in modifications

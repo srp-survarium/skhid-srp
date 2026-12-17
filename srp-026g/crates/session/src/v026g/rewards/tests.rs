@@ -1486,12 +1486,15 @@ fn a_drop_card_is_used_for_one_roll() {
                 .iter()
                 .filter(|item| item.condition_or_stack > 0)
                 .count(),
-            account.inventory.len()
+            account.inventory.len() + crate::v026g::rounds::all().len()
         );
         client
             .receive_all(&wire::after_change(&account).unwrap())
             .unwrap();
-        assert_eq!(client.inventory().len(), account.inventory.len());
+        assert_eq!(
+            client.inventory().len(),
+            account.inventory.len() + crate::v026g::rounds::all().len()
+        );
     }
     // No card left.
     assert!(use_drop_card(&mut account, cards, 5, &mut rng).is_err());
@@ -1876,7 +1879,10 @@ fn the_client_takes_every_players_pushes() {
             let read = client
                 .receive_all(&push)
                 .unwrap_or_else(|error| panic!("seed {seed}, player {index}: {error}"));
-            assert_eq!(client.inventory().len(), account.inventory.len());
+            assert_eq!(
+                client.inventory().len(),
+                account.inventory.len() + crate::v026g::rounds::all().len()
+            );
             let Some(Decoded::MatchStats { stats, own }) = read.last() else {
                 panic!("not the screen");
             };
@@ -2307,7 +2313,7 @@ fn the_supplies_used_are_taken_and_autobuy_puts_them_right() {
     };
     let mut players = alice_and_bob();
     // Alice fired 20 bullets and died once; her block, read when she was
-    // dead, says 30 of her 50 rounds and 3 of her 5 medkits are left.
+    // dead, says 30 of her round's store and 3 of her 5 medkits are left.
     players[0].statistics.as_mut().unwrap().events[event::BULLET_FIRE][0] = 20;
     players[0].supplies = Some(Supplies {
         alive: false,
@@ -2334,22 +2340,23 @@ fn the_supplies_used_are_taken_and_autobuy_puts_them_right() {
         (alice.kits[0].slots[8].unwrap().item_id, kits)
     };
 
-    // Autobuy, always on: the medkits are bought back (the pistol's ammo is
-    // free), and the screen is told. (Too little silver: `autobuy`'s tests.)
+    // Autobuy, always on: the medkits are bought back (a round is no one's, never used up), and
+    // the screen is told. (Too little silver: `autobuy`'s tests.)
     let store = accounts(&players);
     let (ammo, kits) = prepare(&store);
     let report = Results::new()
         .settle(&result(players), &store, &terms(), &mut Rng::new(1))
         .unwrap();
     let reward = &report.players[0].reward;
-    assert_eq!(reward.supplies_used, [(rounds, 20), (medkit, 2)]);
+    assert_eq!(reward.supplies_used, [(medkit, 2)]);
     let price = survarium::v026g::prices::price(medkit).unwrap().cost;
     assert_eq!(reward.spent.autobuy_consumables, [(2 * price, medkit)]);
     assert!(reward.spent.autobuy_ammo.is_empty());
     let alice = account(&store, 10);
     assert_eq!(alice.item(kits).unwrap().condition_or_stack, 5);
-    // The free ammo comes back by the clip.
-    assert!(alice.item(ammo).unwrap().condition_or_stack >= 50);
+    // The round is as it was: no one's, full.
+    assert_eq!(alice.item(ammo), crate::v026g::rounds::by_id(ammo));
+    assert!(alice.inventory.iter().all(|item| item.dict_id != rounds));
     // Bob's block is not known and he fired nothing: nothing is taken.
     assert!(report.players[1].reward.supplies_used.is_empty());
 

@@ -76,8 +76,8 @@ The audit counts those cases separately from times within one magazine.
 ## Changing levels with ammo
 
 When you equip a weapon, the lobby prefers compatible ammo at the active
-kit's level. A level 2 weapon in a level 3 kit gets level 3 ammo if you
-own at least one full clip. Otherwise the lobby tries lower levels first.
+kit's level. A level 2 weapon in a level 3 kit gets level 3 ammo, as every
+round is yours ([ammo.md](ammo.md)). Otherwise the lobby tries lower levels first.
 If every available choice raises the kit's level, it picks the smallest
 increase. The ammo panel still lets you choose a different type.
 

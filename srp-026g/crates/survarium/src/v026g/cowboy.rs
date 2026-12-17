@@ -148,14 +148,6 @@ impl Guns {
             Guns::of(Dictionary::shared()).expect("the game data has Saloon's guns (cowboy::check)")
         })
     }
-
-    /// The ammunition `variation` gives: the Winchester's and the Colt's, or the Colt's.
-    pub fn ammo(&self, variation: Variation) -> Vec<u16> {
-        match variation {
-            Variation::WinchesterAndColt => vec![self.winchester.ammo, self.colt.ammo],
-            Variation::Colt => vec![self.colt.ammo],
-        }
-    }
 }
 
 /// The game data has the Winchester 1894, the Colt Python and their ammunition ([`Guns::of`]);

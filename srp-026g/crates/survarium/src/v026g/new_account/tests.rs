@@ -208,7 +208,6 @@ fn on_the_test_data() -> NewAccount {
         level: 15,
         skills: vec![(101, 5), (102, 2)],
         silver: 1000,
-        rounds: 1000,
         faction: QuestFaction::try_from(1).unwrap(),
         reputation_level: 5,
         own: [("tt_33", 1), ("medkit", 50), ("antitoxin", 50), ("bandages", 20)]

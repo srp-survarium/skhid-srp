@@ -52,8 +52,8 @@ pub struct Settings {
     /// `SRP_RENAME_COST`: silver for a nickname change (0x8D's fourth
     /// price). Default: [`DEFAULT_RENAME_COST`].
     pub rename_cost: u32,
-    /// `SRP_AMMO_USE=off`: a match takes no ammo off the account
-    /// ([`super::autobuy`]).
+    /// `SRP_AMMO_USE=off`: a match takes no supplies off the account (its
+    /// name is of before rounds, which no match takes: [`super::autobuy`]).
     pub ammo_use: bool,
 }
 

@@ -321,6 +321,9 @@ impl Web {
         let Some(item) = item else {
             return lang.t("No such item in the 0.26g dictionary (give its id or its exact name).");
         };
+        if session::v026g::rounds::is_ammo(item.dict_id) {
+            return lang.t("Every account has every round: ammunition is not given.");
+        }
         let most = if item.is_stack {
             MAX_GIVEN_UNITS
         } else {

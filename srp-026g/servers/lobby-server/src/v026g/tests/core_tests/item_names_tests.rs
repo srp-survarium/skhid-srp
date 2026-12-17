@@ -54,16 +54,10 @@ fn a_rename_is_answered_with_the_names_and_kept_over_a_relog() {
             vec![("N1;1;0;1".into(), OWN_NAMES), ("feather".into(), pkp), ("перо".into(), other)],
         ]
     );
-    // A refusal (no such item, a stack) is answered with the names as
+    // A refusal (no such item, a round) is answered with the names as
     // they are (the movie takes its guess back), then says why in the
     // lobby's message box (`84 49`).
-    let ammo = world
-        .account(alice)
-        .inventory
-        .iter()
-        .find(|item| Dictionary::shared().is_stack(item.dict_id))
-        .unwrap()
-        .item_id;
+    let ammo = world.account(alice).kits[0].slots[8].unwrap().item_id;
     world.ask(alice, request::rename_item(ammo, "x"));
     world.ask(alice, request::rename_item(9999, "x"));
     let decoded = world.take(alice);

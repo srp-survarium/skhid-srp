@@ -498,8 +498,9 @@ fn two_new_players_sign_in_shop_play_a_match_and_are_paid() {
     for game in [&alice, &bob] {
         assert!(game.lobby.model.is_signed_in());
         assert_eq!(game.lobby.ids[0], 0x80, "{}", game.name);
-        // The starter: the three free weapons, every ammo and the starter
-        // kit (`session::v026g::tutorial`), as the server holds it.
+        // The starter: the three free weapons and the starter kit
+        // (`session::v026g::tutorial`), as the server holds it, then every
+        // round (`session::v026g::rounds`).
         let owned = stack
             .accounts
             .get(account_id(&stack, game.name))
@@ -507,9 +508,9 @@ fn two_new_players_sign_in_shop_play_a_match_and_are_paid() {
             .locked()
             .inventory
             .len();
-        let ammo = session::v026g::tutorial::starter_ammo(Dictionary::shared()).len();
-        assert!(owned > 3 + ammo, "{owned}");
-        assert_eq!(game.lobby.model.inventory().len(), owned);
+        assert!(owned > 3, "{owned}");
+        let rounds = session::v026g::rounds::all().len();
+        assert_eq!(game.lobby.model.inventory().len(), owned + rounds);
         assert!(game.has(|message| matches!(
             message,
             Decoded::Account(own) if own.body.name == game.name && own.body.kits.len() == 3
@@ -578,7 +579,10 @@ fn two_new_players_sign_in_shop_play_a_match_and_are_paid() {
         if !Dictionary::shared().is_stack(record.dict_id) {
             assert_eq!(item.condition_or_stack, FULL_CONDITION);
         }
-        assert_eq!(alice.lobby.model.inventory().len(), account.inventory.len());
+        assert_eq!(
+            alice.lobby.model.inventory().len(),
+            account.inventory.len() + session::v026g::rounds::all().len()
+        );
     }
     alice.assert_clean();
 

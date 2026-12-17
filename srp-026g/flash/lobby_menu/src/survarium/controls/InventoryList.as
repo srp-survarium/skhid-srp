@@ -2612,7 +2612,9 @@ package survarium.controls
          // (its label and its choices) is taken off the list.
          removeChild(getChildByName("sortTab"));
          removeChild(getChildByName("textField"));
-         inventoryTabPage.buttonWidth = 95;
+         // Five tabs over the width the six had (no Ammo tab: a round is chosen in the kit's ammo
+         // window only, docs/notes/ammo.md).
+         inventoryTabPage.buttonWidth = 114;
          (this.bundleList.list as ScrollingList).itemRendererName = itemRendererName;
          this.itemControlPanel.updateData(null);
          this.bundleList.visible = false;
@@ -3460,6 +3462,11 @@ package survarium.controls
          {
             for each(var item:Object in items != null ? items : [])
             {
+               // the rounds are in no list (checkBaseOptions): no word of theirs
+               if(item.superCategory == SuperCategory.AMMO)
+               {
+                  continue;
+               }
                for each(var seller:Object in item.sellers is Array ? item.sellers : [])
                {
                   sold[int(seller.faction_id)] = true;
@@ -4249,7 +4256,8 @@ package survarium.controls
             // out there). A shop entry or a bundle (not owned: the shop's list holds only those)
             // offers Buy only. An item a kit wears is sold as from the inventory: the server takes
             // it off every kit (rules::sell), and the sale's question names the loadouts using it.
-            if(owned && itemData.descriptor <= ItemPlace.INVENTORY)
+            // A round is no one's to sell (docs/notes/ammo.md).
+            if(owned && itemData.descriptor <= ItemPlace.INVENTORY && itemData.superCategory != SuperCategory.AMMO)
             {
                options.push({
                   name:LocalizationData.getName("sell"),
@@ -4443,8 +4451,14 @@ package survarium.controls
             }
             return false;
          }
+         // A round is in no list, the search's either: every account has every round, chosen in a
+         // kit's ammo window (docs/notes/ammo.md).
          function checkBaseOptions(value:ItemData):Boolean
          {
+            if(value.superCategory == SuperCategory.AMMO)
+            {
+               return false;
+            }
             var isWeapon:Boolean = options.weapons == WeaponHands.ALL || ItemFactory.getCategory(value.category) != SuperCategory.WEAPONS || (value.oneHanded && options.weapons == WeaponHands.ONE_HANDED || value.oneHanded == false && options.weapons == WeaponHands.TWO_HANDED);
             return (options.allTraders || isSeller(value,value.factionId)) && isWeapon && (isStacked(value)) && (!options.onlyEnabled || (isEnabled(value))) && !leftOutAsOwned(value) && UpgradeWindow.listsItem(value);
          }

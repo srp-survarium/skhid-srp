@@ -145,7 +145,8 @@ fn the_title_lists_the_presets_and_chooses_the_active_one() {
     let (lists, _) = asked(&mut world, alice, PRESETS_FIRST);
     assert_eq!(lists[0][..3], ["P2;L;0;0;2;0;-1", "1;1;0;1", "2;1;5;1"]);
     let ammo = world.account(alice).kits[0].slots[9].unwrap().item_id;
-    assert_eq!(uses(&lists[0]), [(pistol, 3), (rounds, 3), (ammo, 2)]);
+    // By item id: the 5.45 round's (dict 7) before the pistol's (dict 50).
+    assert_eq!(uses(&lists[0]), [(pistol, 3), (ammo, 2), (rounds, 3)]);
 
     // Back to 1, then 2: each its own kits, nothing bought, sold or made.
     assert_eq!(choose(&mut world, alice, 1)[0], "P2;L;1;1;1;0;-1");

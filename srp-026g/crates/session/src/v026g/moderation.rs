@@ -200,8 +200,11 @@ pub fn plan_take(account: &Account, picks: &[Pick]) -> Result<Vec<Taking>, TakeR
         if plan.iter().any(|taking| taking.item_id == pick.item_id) {
             return Err(TakeRefused::Twice(pick.item_id));
         }
+        // An owned item: a round is no one's (`super::rounds`).
         let item = account
-            .item(pick.item_id)
+            .inventory
+            .iter()
+            .find(|item| item.item_id == pick.item_id)
             .ok_or(TakeRefused::NoSuchItem(pick.item_id))?;
         let is_stack = dictionary.is_stack(item.dict_id);
         let had = item.condition_or_stack;
@@ -384,8 +387,10 @@ mod tests {
     #[test]
     fn part_of_a_stack_is_taken_and_the_kit_takes_what_is_left() {
         let mut account = Account::new("Fasojib");
-        let ammo = account.inventory[1].clone();
-        assert!(Dictionary::shared().is_stack(ammo.dict_id));
+        account.wear_roomy_gear(0);
+        let medkits = account.add_item(dict("medkit"), 5);
+        account.kits[0].slots[13] = Some(crate::v026g::account::KitSlot { item_id: medkits, count: 3 });
+        let ammo = account.item(medkits).unwrap().clone();
         let kit = account.kits[0].clone();
         let slot = kit.slot_of(ammo.item_id).unwrap();
         let worn = kit.slots[slot].unwrap().count;
@@ -459,9 +464,15 @@ mod tests {
 
     #[test]
     fn a_wrong_pick_refuses_the_whole_take() {
-        let account = Account::new("x");
+        let mut account = Account::new("x");
         let first = account.inventory[0].item_id;
-        let ammo = account.inventory[1].item_id;
+        let ammo = account.add_item(dict("medkit"), 5);
+        // A round is no one's: the kit's pistol round is no item to take.
+        let round = account.kits[0].slots[8].unwrap().item_id;
+        assert_eq!(
+            plan_take(&account, &[Pick { item_id: round, units: None }]),
+            Err(TakeRefused::NoSuchItem(round))
+        );
         let pick = |item_id, units| Pick { item_id, units };
         assert_eq!(plan_take(&account, &[]), Err(TakeRefused::Nothing));
         assert_eq!(
