@@ -5,6 +5,7 @@ Capture the actual game's point-sound request. Run the native listener, pan,
 room hook and output matrix with the mono pack's channel counts. The resource
 loader, proxy allocation and XAudio2 device remain fixtures.
 """
+import hashlib
 import json
 import math
 import struct
@@ -25,7 +26,12 @@ def check_recordings(pack):
     paths = {op['path'] for op in manifest['operations'] if op['op'] == 'add_file'}
     names = ('artefact_appear_01', 'artefact_appear_02', 'artefact_appear_distant_01', 'artefact_appear_distant_02')
     stems = [f'sounds/single/artefacts/sense/{name}.high' for name in names]
-    assert paths == {stem + suffix for stem in stems for suffix in ('.ogg', '.rms')}
+    options = {stem.removesuffix('.high') + '.raw_options' for stem in stems}
+    assert paths == options | {stem + suffix for stem in stems for suffix in ('.ogg', '.rms')}
+    for path in options:
+        # The stock settings with pan_3d on and just spl_preset changed to artefact_sense.
+        digest = hashlib.sha256((pack / 'files' / path).read_bytes()).hexdigest()
+        assert digest == 'c0ea86e48a3dc057306b7b51870b3ffb03e421bc099583b418ead0bca3eedd87', path
     for stem in stems:
         ogg = (pack / 'files' / (stem + '.ogg')).read_bytes()
         channels, rate = struct.unpack_from('<BI', ogg, ogg.index(b'\x01vorbis') + 11)
