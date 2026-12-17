@@ -165,10 +165,11 @@ it is translated, with its class and thread):
 - The texture queries are translated by the **resources thread**. That thread and the cooker
   thread each sleep between their turns on an event, up to 300 ms (the resources thread's loop
   0x1BD58..0x1BE35 waits what is left of 300 ms, 0x1BE2B; engine_world::cooker_thread 0x1BEA0
-  waits 300 ms), and are woken only when a query **they asked for** ends (on_query_finished
-  0xF893C..0xF895B) or a generated resource is to be saved (0x109C01), not when a query is queued
-  for them. So each texture a cook asks for waited for the resources thread's next turn: measured,
-  307 ms of nothing between the type queries and their textures.
+  waits 300 ms). Measured, 307 ms of nothing between the type queries and their textures. (This
+  note first said the threads are woken only when a query they asked for ends; they are woken
+  for nearly everything queued for them. What wakes no one is a query whose data is ready being
+  sent to the resources thread to create: patch 402, `performance-026g.md`, "The resources
+  thread woken for what it is to create".)
 - The other stages are callbacks of one thread, one a frame (five frames from the model's end to
   the skin query's end).
 

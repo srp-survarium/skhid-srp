@@ -1,4 +1,5 @@
 va	status	ref_021d	name
+0x000110b0	reviewed	0x000110c6	vostok::threading::simple_lock::lock
 0x00014650	reviewed	0x00013315	vostok::render::one_way_render_channel::owner_initialize
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
@@ -1682,6 +1683,8 @@ va	status	ref_021d	name
 0x003d4560	reviewed	0x0027ab5c	vostok::render::hw_buffer_pool::changed
 0x003d4590	reviewed	0x0027ab7c	vostok::render::hw_buffer_pool::sync
 0x003d45d0	reviewed	0x0027abe4	vostok::render::hw_buffer_pool::total_allocated_memory
+0x003d47a0	reviewed	0x0027ac0a	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase
+0x003d4820	reviewed	0x0027ace5	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>
 0x003d5910	reviewed	0x00276f1f	vostok::render::constants_handler<0>::apply
 0x003d59a0	reviewed	0x00276fa8	vostok::render::constants_handler<2>::apply
 0x003d5a30	reviewed	0x00277031	vostok::render::constants_handler<1>::apply
@@ -2774,6 +2777,7 @@ va	status	ref_021d	name
 0x0003a600	observed	0x0002af90	vostok::collision::loose_oct_tree::remove_impl<vostok::collision::remove_helper>
 0x0003a690	observed		vostok::collision::loose_oct_tree::remove_impl<vostok::collision::move_helper>
 0x0014fed0	observed		vostok::render::scene::update_model
+0x0014fe60	observed		vostok::render::scene::add_model
 0x0003a360	reviewed	0x0002adc8	vostok::collision::loose_oct_tree::cuboid_query
 0x0003a400	reviewed	0x0002ae42	vostok::collision::loose_oct_tree::cuboid_query
 0x0003c4e0	reviewed	0x0002c646	vostok::buffer_vector<vostok::collision::object const *>::push_back
@@ -3162,3 +3166,8 @@ va	status	ref_021d	name
 0x00159350	observed		vostok::render::appended_material::apply_parameters [descriptive]
 0x00159ad0	observed		vostok::render::appended_material::apply_parameter [descriptive]
 0x003d6830	observed		vostok::render::constants_handler<1>::assign
+0x00173fc0	reviewed	0x001081cd	vostok::render::remove_model_if_fully_in_frustum_predicate::operator()
+0x00176280	reviewed		stlp_std::remove_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]
+0x00176560	reviewed		stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate>
+0x001763a0	reviewed		stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_model_if_fully_in_frustum_predicate> [descriptive]
+0x00150460	reviewed		vostok::render::scene::clear_surfaces_in_frustum [descriptive]

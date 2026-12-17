@@ -36,11 +36,14 @@ package survarium.modes
       }
 
       // At `now` after `clock`: the match time's text in the row's units, its bottom the digits'
-      // baseline (null: not shown).
+      // baseline (null: not shown). Every HUD frame: each write only when it changes (#3629).
       public function draw(s:ArtefactHuntState, now:int, clock:Rectangle) : void
       {
          var left:Number = s == null ? 0 : s.waveLeftAt(now);
-         visible = left > 0 && clock != null;
+         if(visible != (left > 0 && clock != null))
+         {
+            visible = left > 0 && clock != null;
+         }
          if(!visible)
          {
             return;
@@ -51,8 +54,16 @@ package survarium.modes
          {
             n.text = text;
          }
-         n.x = Math.round(clock.right + GAP);
-         n.y = Math.round(clock.bottom - 2 - n.getLineMetrics(0).ascent);
+         var x:Number = Math.round(clock.right + GAP);
+         if(n.x != x)
+         {
+            n.x = x;
+         }
+         var y:Number = Math.round(clock.bottom - 2 - n.getLineMetrics(0).ascent);
+         if(n.y != y)
+         {
+            n.y = y;
+         }
       }
 
       // The number shown, "" none (for checks).

@@ -560,6 +560,13 @@ impl PoolRange {
         self.last.wrapping_sub(self.first).wrapping_add(1)
     }
 
+    /// Its chunk and first byte mixed, for a table's index: no two live
+    /// ranges of a chunk share a first byte.
+    pub fn key(&self) -> u32 {
+        const GOLDEN: u32 = 0x9E37 << 16 | 0x79B1;
+        fmix32(self.chunk.wrapping_mul(GOLDEN).wrapping_add(self.first))
+    }
+
     #[cfg(test)]
     pub fn made_up(chunk: u32, first: u32, last: u32) -> PoolRange {
         PoolRange { chunk, first, last }
@@ -568,7 +575,7 @@ impl PoolRange {
 
 /// What a pooled buffer holds, as far as another buffer can be told the same:
 /// its pool (the vertices' or the indices'), its stride, its bytes' count and
-/// two hashes of the bytes.
+/// 128 bits of the bytes' hash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Content {
     pool: u32,
@@ -582,23 +589,82 @@ impl Content {
         self.bytes
     }
 
+    /// A word of the bytes' hash, for a table's index.
+    pub fn key(&self) -> u32 {
+        self.hash[0]
+    }
+
     #[cfg(test)]
     pub fn made_up(pool: u32, stride: u32, bytes: u32, hash: u32) -> Content {
         Content { pool, stride, bytes, hash: [hash, 0, 0, 0] }
     }
 }
 
-/// Two SipHash-2-4 values of `bytes` under two keys: 128 bits.
-#[allow(deprecated)] // core's SipHasher: the one keyed hash core has (no heap, no table)
-fn content_hash(bytes: &[u8]) -> [u32; 4] {
-    use core::hash::{Hasher, SipHasher};
-    let hash = |key: u64| {
-        let mut hasher = SipHasher::new_with_keys(key, !key);
-        hasher.write(bytes);
-        hasher.finish()
-    };
-    let (a, b) = (hash(1), hash(2));
-    [a as u32, (a >> 32) as u32, b as u32, (b >> 32) as u32]
+/// MurmurHash3_x86_128 (Austin Appleby's, public domain; SMHasher's
+/// "Murmur3C"): 128 bits of `bytes` in one pass of 32-bit operations, 16
+/// bytes a step. A kept range's bytes are in video memory alone, so two
+/// buffers are told the same by these bits, never byte by byte. Two inputs
+/// of one length that differ inside one 16-byte block never collide (a
+/// step is a bijection of the state for a given block).
+fn murmur3_x86_128(bytes: &[u8], seed: u32) -> [u32; 4] {
+    // the reference's constants (as halves: a literal of 10000h or more reads as an address)
+    const C1: u32 = 0x239B << 16 | 0x961B;
+    const C2: u32 = 0xAB0E << 16 | 0x9789;
+    const C3: u32 = 0x38B3 << 16 | 0x4AE5;
+    const C4: u32 = 0xA1E3 << 16 | 0x8B93;
+    const N1: u32 = 0x561C << 16 | 0xCD1B;
+    const N2: u32 = 0x0BCA << 16 | 0xA747;
+    const N3: u32 = 0x96CD << 16 | 0x1C35;
+    const N4: u32 = 0x32AC << 16 | 0x3B17;
+    let mix = |k: u32, c: u32, r: u32, d: u32| k.wrapping_mul(c).rotate_left(r).wrapping_mul(d);
+    let [mut h1, mut h2, mut h3, mut h4] = [seed; 4];
+    let (blocks, tail) = bytes.as_chunks::<16>();
+    for block in blocks {
+        let k = |at: usize| u32::from_le_bytes([block[at], block[at + 1], block[at + 2], block[at + 3]]);
+        h1 ^= mix(k(0), C1, 15, C2);
+        h1 = h1.rotate_left(19).wrapping_add(h2).wrapping_mul(5).wrapping_add(N1);
+        h2 ^= mix(k(4), C2, 16, C3);
+        h2 = h2.rotate_left(17).wrapping_add(h3).wrapping_mul(5).wrapping_add(N2);
+        h3 ^= mix(k(8), C3, 17, C4);
+        h3 = h3.rotate_left(15).wrapping_add(h4).wrapping_mul(5).wrapping_add(N3);
+        h4 ^= mix(k(12), C4, 18, C1);
+        h4 = h4.rotate_left(13).wrapping_add(h1).wrapping_mul(5).wrapping_add(N4);
+    }
+    // the tail's words little-endian, each mixed in when the tail reaches it
+    let k = |at: usize| tail.iter().skip(at).take(4).rev().fold(0, |k: u32, &byte| k << 8 | u32::from(byte));
+    if tail.len() > 12 {
+        h4 ^= mix(k(12), C4, 18, C1);
+    }
+    if tail.len() > 8 {
+        h3 ^= mix(k(8), C3, 17, C4);
+    }
+    if tail.len() > 4 {
+        h2 ^= mix(k(4), C2, 16, C3);
+    }
+    if !tail.is_empty() {
+        h1 ^= mix(k(0), C1, 15, C2);
+    }
+    let len = bytes.len() as u32;
+    let [mut h1, mut h2, mut h3, mut h4] = [h1 ^ len, h2 ^ len, h3 ^ len, h4 ^ len];
+    h1 = h1.wrapping_add(h2).wrapping_add(h3).wrapping_add(h4);
+    h2 = h2.wrapping_add(h1);
+    h3 = h3.wrapping_add(h1);
+    h4 = h4.wrapping_add(h1);
+    let [mut h1, mut h2, mut h3, mut h4] = [fmix32(h1), fmix32(h2), fmix32(h3), fmix32(h4)];
+    h1 = h1.wrapping_add(h2).wrapping_add(h3).wrapping_add(h4);
+    h2 = h2.wrapping_add(h1);
+    h3 = h3.wrapping_add(h1);
+    h4 = h4.wrapping_add(h1);
+    [h1, h2, h3, h4]
+}
+
+/// Murmur3's finalizer: every bit of `h` into every bit, a bijection.
+fn fmix32(h: u32) -> u32 {
+    const M1: u32 = 0x85EB << 16 | 0xCA6B;
+    const M2: u32 = 0xC2B2 << 16 | 0xAE35;
+    let h = (h ^ h >> 16).wrapping_mul(M1);
+    let h = (h ^ h >> 13).wrapping_mul(M2);
+    h ^ h >> 16
 }
 
 /// The bytes a buffer is made of, at most this many hashed (a buffer of a
@@ -611,7 +677,7 @@ unsafe fn content(pool: u32, stride: u32, data: *const u8, bytes: u32) -> Option
     if data.is_null() || bytes == 0 || bytes > CONTENT_LIMIT || stride == 0 {
         return None;
     }
-    let hash = content_hash(unsafe { core::slice::from_raw_parts(data, bytes as usize) });
+    let hash = murmur3_x86_128(unsafe { core::slice::from_raw_parts(data, bytes as usize) }, 0);
     Some(Content { pool, stride, bytes, hash })
 }
 
@@ -685,6 +751,11 @@ impl PooledBuffer {
 
     pub fn range(&self) -> PoolRange {
         self.range
+    }
+
+    /// Its bytes' count, as its constructor gave it to allocate.
+    pub fn bytes(&self) -> u32 {
+        self.bytes
     }
 
     /// What it holds: its bytes hashed, now.
@@ -806,17 +877,28 @@ pub fn snapshot(thread: &Thread, moment: Moment) -> Report {
 
 #[cfg(test)]
 mod tests {
-    use super::content_hash;
+    use super::murmur3_x86_128;
+
+    /// SMHasher's VerificationTest: keys {}, {0}, {0, 1} .. {0..254} hashed
+    /// with the seed 256 less their length, their hashes in a row hashed with
+    /// 0; the first word is the reference implementation's 0xB3ECE62A.
+    #[test]
+    fn it_is_murmur3_x86_128() {
+        let key: Vec<u8> = (0..=255u8).collect();
+        let hashes: Vec<u8> = (0..256usize)
+            .flat_map(|length| murmur3_x86_128(&key[..length], 256 - length as u32))
+            .flat_map(u32::to_le_bytes)
+            .collect();
+        assert_eq!(murmur3_x86_128(&hashes, 0)[0], 0xB3EC_E62A);
+    }
 
     #[test]
     fn the_same_bytes_hash_the_same_and_one_byte_more_or_other_does_not() {
         let bytes: Vec<u8> = (0..20_000u32).map(|i| (i * 7 + 3) as u8).collect();
         let mut other = bytes.clone();
         other[12_345] ^= 1;
-        assert_eq!(content_hash(&bytes), content_hash(&bytes.clone()));
-        assert_ne!(content_hash(&bytes), content_hash(&other));
-        assert_ne!(content_hash(&bytes), content_hash(&bytes[..19_999]));
-        let [a, b, c, d] = content_hash(&bytes);
-        assert!((a, b) != (c, d), "two keys, two values");
+        assert_eq!(murmur3_x86_128(&bytes, 0), murmur3_x86_128(&bytes.clone(), 0));
+        assert_ne!(murmur3_x86_128(&bytes, 0), murmur3_x86_128(&other, 0));
+        assert_ne!(murmur3_x86_128(&bytes, 0), murmur3_x86_128(&bytes[..19_999], 0));
     }
 }

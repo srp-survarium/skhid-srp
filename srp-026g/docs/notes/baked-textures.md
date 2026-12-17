@@ -302,6 +302,83 @@ asynchronous, the cost is the GPU work the game waited for.
   not cut before 512 bytes (in the 2026-11-08 run lines came out cut and mixed).
 - Textures only: nothing a match computes changes. Games with and without the patch play together.
 
+## Bakes started in turn (patch 121, 2026-12-17)
+
+#3601: a player joining a match in uncached camouflaged gear makes every other game start 5 to 20 bakes
+in one frame. Patch 121 budgets their completions (1.5 ms a frame), not their starts: the engine's draw
+into the bake's targets (render_bake) and the issue (level 0's copy, the mips, the compress draws, about
+30 resource creations and 22 Flushes for a 2048x2048 bake). A local draft of 2026-12-02 measured it
+(a replay of the owner's match 605e0fba with an empty folder, Wine and DXVK): 8 starts in one frame took
+10.4 ms (draws 0.19 ms each, issues 1.09 ms), 7 took 11.4 ms, one 0.8-0.9 ms; the owner's live log of
+that morning had bursts of 29 to 49 bakes issuing 34 to 50 ms; one Flush a bake instead of 22 cut the
+issue's time by 32 %.
+
+- **The hold point** (PROVEN in the code; Unicorn): on_textures_loaded (0x12E510) is the layers'
+  queries_result callback. Before its draw (0x12E909) every check has passed, its copy of the cook
+  parameters holds a reference to each layer's texture, and the layers' buffer is freed. `bake.draw`
+  moves the bake out there (vostok::bake_hold): the copy's 13 references, the values the draw reads, a
+  reference to the surface's texture and to its model; the frame leaves past the copy's destructor. The
+  query is not finished, as a bake on the GPU's is not: patch 70's waiters go on waiting. Nothing is
+  asked again (the requery that ran the resources helper arena out, above, is not used): the start calls
+  on_textures_loaded itself with a stand-in queries_result (the query, no results), and `bake.redraw`
+  puts the copy and the values back after its prologue and goes on to the draw: from there the stock
+  code and patch 121's issue. A held bake keeps alive its query, the asker's parameters (held anyway
+  while any of a surface's four type queries is unfinished), its model, its surface's texture and its
+  layers' textures (shared camouflage and decal textures): no target, staging or DDS. At most 64 are
+  held (20 KB of the arena); past them a bake starts at once.
+- **The rule** (bake_async::turn, one function): while a match is shown (the game world active,
+  base_game_scene::on_activate's byte), on the thread that ticks frames, its frame begun by a tick 100 ms
+  ago at most, a frame starts bakes while 2 ms of starts last, one at least. A bake whose textures load
+  meanwhile is held when any is held (the oldest first) or the budget is spent; the held ones start at
+  the frame thread's dispatches' ends, oldest first; one held 3 s starts whatever the budget. Anything
+  else starts every bake at once, as before: the lobby, a match's load (the game world is not active
+  behind the loading screen), a wait loop's dispatches, another thread, game::exit (which starts the
+  held ones). When the match ends, the held ones start at the next dispatch.
+- **Shown only with its bakes** (PROVEN in the code). A model instance with camouflage or decals is
+  delivered only once its bakes ended: skeleton_model_instance_cook::on_all_subresources_ready
+  (0x126AF0) calls bake_decals (0x1268C0), whose bake query (class 6Ch) has on_bake_finished (0x126830)
+  as its callback, which alone finishes the model's query (0x12687A, success; without bakes it is called
+  at once, 0x126C45); the combined skin's instance (class 11h) asks for its bake the same way (6Ch at
+  0x129944, its callback 0x129AF0 -> 0x1297E0, which finishes it, 0x12981F). The player cook asks in one
+  query for its combined skin (class 55h, whose instance that is) and its inventory (class 41h) and makes
+  the player only when both are (player_cook::on_subresources_loaded 0x202DD0; `lobby-dress.md`). So a
+  held bake holds back its player object:
+  - **A late joiner, in the other games**: the late join cooks his three kits' players (`query_players`
+    in `late_join_026g.asm`) and installs the place only in the cook's callback (`lj_complete`), then
+    answers "installed"; the match server lets him enter only once every game has (`late_join.rs`). No
+    game can have his place in its world while one of his bakes is held or on the GPU: the queue has
+    nothing to drain at the install, it is the install that waits. What a hold adds to it is at most 3 s
+    (then the rest start at once) and the frames the starts take, inside the server's 15 s
+    (`INSTALL_GRACE`); his Prepare comes 4.2 s (median) before his entry.
+  - **A respawn, in its own kit or another**: each place's three kits' players are made with the match's
+    load or the place's install, their models with them (player::insert 0x1F2720 only adds them to the
+    scene, add_models_to_scene 0x1F2300): a respawn starts no bake of its body. What it may bake is not
+    the hit body (a dead body's model, a dropped gun).
+  - **The lobby's character**: not paced (no match shown): as before.
+  - **A match's load**: not paced: as before, its starts cheaper (below).
+- **Flushes**: a start in the frame's budget makes none (on_textures_loaded's before render_bake,
+  render_bake's after its draws, make_mips' one a mip, compress_mip's one a level, patch 121's after the
+  last copy: 22 for a 2048x2048 bake); the dispatch it was started in makes one at its end for all such
+  starts, before any later frame's poll. Every other start skips the per-level ones only (3 a bake, the
+  draft's measured one). A Flush only submits the commands already recorded; a Map that waits submits
+  them itself; no texel changes (no BAKE_FORMAT bump). A read-back that waits (a bake completed for its
+  place, a drain, the exit, one 1 s on the GPU) meets work this leaves unsubmitted only inside the
+  dispatch that started it, and only if that dispatch's paced starts filled all 16 places (16 starts in
+  2 ms; measured 0.8-1.1 ms each); completions themselves are unchanged. The draft's completions of 20 to
+  200 ms (seen once, with one Flush a bake) stay unexplained; the log below shows each frame's.
+- **SKHID_BAKE_LOG** (a local diagnostic, off by default): `on`, a line in `srp_patches.log` for each
+  frame with bake work: `bake frame: us <the frame>, starts <n> us <their draw and issue>, flushes <n>,
+  completions <n> us <their time>, held <n>, waiting <n>`; `unpaced`, the same lines with every start at
+  once and each of its Flushes, as before this change: one build for both runs.
+- **Measured**: the rule and its queue by unit tests (a burst of 20 starts of 1 ms is 2 a frame in its
+  order, each once; 64 of 1.5 ms 500 ms apart all started by 3 s; 30 with the match ending all started at
+  its end; past 64, the rest at once), the sites in Unicorn (`check_bake_async_026g.py`). **Not measured
+  in a game**: the join frame. The run: a local match with a second game joining late in uncached
+  camouflaged gear (`streamed_textures` emptied in the first game), the first game with
+  `SKHID_BAKE_LOG=unpaced`, then again with `SKHID_BAKE_LOG=on`; in each, the `bake frame:` lines around
+  the join: the frame's `us` and its starts' `us` (one frame of 5-20 starts before; 2 ms of starts a
+  frame after), `flushes`, and the completions' `us` (none long).
+
 ## Not done
 
 - The held textures' cap (256 textures, 256 MB) is not lowered. In the bake-stress loads (20 players)
@@ -325,9 +402,9 @@ asynchronous, the cost is the GPU work the game waited for.
   places (8 until then) are the knobs. If the bakes' thread turns out to have a regular point of its own, its pass can move
   there and wait less.
 - Which thread bakes, and why it dispatches only while its callbacks come, is not read from the code.
-- An issue's own cost (level 0's copy, the mips, the compress draws, and the oldest's completion when
-  the places are full) is not budgeted a frame: a burst is throttled by the completions alone.
-  Bounding it would mean holding the query back, which is the postponing that ran out of memory.
+- An issue's own cost is budgeted a frame since 2026-12-17 while a match is shown ("Bakes started in
+  turn"), not in the lobby or a match's load; not measured in a game yet. START_BUDGET (2 ms), HELD (64)
+  and WAIT_MAX (3 s) are the knobs.
 - "camouflage_decal_texture_type_baker_cook: gbuffer_render_stage not found!" (15:41:05, ×28): a bake
   asked for a surface whose material has no gbuffer stage yet (translate_query 0x12D5C5..0x12D64F: the
   material's stage 1 through 0x12C6A0). It fails at once, which costs nothing, and the model's bakes come

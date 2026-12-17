@@ -1,0 +1,22 @@
+# Patch 399: two walks of the render thread that redo the same work, done once,
+# the same answers (render_repeats_026g.asm). Only the decision: the sites and
+# the code.
+name = "render_repeats"
+patch = 399
+
+# prepare_visibile_objects' remove_if of the surfaces the nearer cascade holds
+# whole: its predicate asked once a run of surfaces of one model and transform
+[[hook]]
+site = "shadow_direct.previous_cascade_cull"
+source = "render_repeats_026g.asm"
+symbol = "previous_cascade_remove_if"
+opcode = 0xE8
+limit = 128
+
+# the frame's clear of the surfaces' in-frustum byte: a static model's
+# without the virtual get_surfaces
+[[hook]]
+site = "scene.clear_in_frustum"
+source = "render_repeats_026g.asm"
+symbol = "scene_clear_static_in_frustum"
+limit = 64
