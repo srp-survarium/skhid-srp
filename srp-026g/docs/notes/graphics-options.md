@@ -84,10 +84,12 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
 - Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
 - **Occlusion culling: Accurate or Fast** (the owner, 2026-12-17, on #4142's cost: "someone might take it
-  for fine framerate"; renderer-026g.md 5.7). The right column's last row, a list under Reduce input lag
-  (`SrpRendererChoice.occlusion`, as 3D render scale's; it opens upward), kept in user.cfg as
-  `srp_occlusion accurate|fast` (patch 83, `hud_options::Occlusion`), Accurate when the line is missing. It
-  applies at once: patch 392's two render-thread hooks read the saved choice at each call.
+  for fine framerate"; renderer-026g.md 5.7). The arrow picker immediately below Distance detail
+  (`SrpOcclusion`, #4207) uses the same `OptionStepperCyclic` control. Selecting High or Ultra sets
+  Accurate. Selecting Fast under either changes Graphics quality to Custom. Other presets leave
+  occlusion alone. Opening the tab preserves the player's saved value, including older profiles.
+  Apply saves `srp_occlusion accurate|fast` in user.cfg (patch 83, `hud_options::Occlusion`). A missing
+  line means Accurate. Patch 392's two render-thread hooks read the saved choice at each call.
   - Accurate: a world surface the hi-Z answered hidden stays left out only while the camera's step from the
     answer's camera is one the answer holds for: what was behind a corner is drawn the frame one steps out.
   - Fast: whatever the step, as revision 100: fewer surfaces drawn while moving, and what is behind a corner
@@ -98,5 +100,6 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     moved since its test (a player who moves or turns) is drawn the frame it moves.
   - Texts `st_srp_occlusion` (the label), `_accurate`, `_fast` and `_hint` in every dictionary. English:
     "Occlusion culling", "Accurate", "Fast"; "Skips drawing what walls hide. + Fast: a little higher frame
-    rate while you move. - Fast: what is behind a corner can appear a few frames late". Not checked in the
-    Ruffle harness (its place, the label's width in every language, the tip).
+    rate while you move. - Fast: what is behind a corner can appear a few frames late". The
+    `display-hints` harness checks placement, labels, choices and tips in all twelve dictionaries.
+    `distance-detail` exercises both arrows, presets, Apply, Cancel and reopening the tab.

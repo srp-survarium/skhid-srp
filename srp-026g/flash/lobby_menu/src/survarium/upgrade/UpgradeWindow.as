@@ -1155,7 +1155,6 @@ package survarium.upgrade
       // window's own choice (the attachments when the weapon takes any)
       public function setData(itemData:ItemData, resetSlots:Boolean = true, page:int = -1) : void
       {
-         this.sizePane(0);
          this.finishScroll();
          this._rowLayer.mask = null;
          this._rowMask.graphics.clear();
@@ -1250,12 +1249,19 @@ package survarium.upgrade
                this.decalSlot2.label = LocalizationData.getName("camo_slot");
                this.decalSlot2.contentCanvas.scaleX = this.decalSlot2.contentCanvas.scaleY = 1;
             }
-            else if(Boolean(this._slotPlaces))
+            else
             {
                this.restoreSlots();
+               var singleDecal:Boolean = int(this._data.category) == ItemCategory.HELMETS &&
+                  this.decalSlot.visible && !this.camoSlot.visible;
+               if(singleDecal)
+               {
+                  this.placeSlot(this.decalSlot,this._slotPlaces[this.decalSlot1]);
+               }
+               this.sizePane(singleDecal ? this.decalSlot.y + LABEL_BOTTOM + ATTACHMENTS_MIN_GAP - ATTACHMENTS_BOTTOM : 0);
                if(Boolean(this._separator))
                {
-                  this._separator.visible = true;
+                  this._separator.visible = !singleDecal;
                }
                this.configDecalSlot(this.decalSlot2);
                this.showTitle(LocalizationData.getName("btn_upgrade_label"),false);
@@ -1317,6 +1323,7 @@ package survarium.upgrade
          }
          else
          {
+            this.sizePane(0);
             this.decalSlot2.visible = this.decalSlot1.visible = this.decalSlot.visible = this.camoSlot.visible = false;
             this.hidePartSlots();
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
@@ -1418,7 +1425,7 @@ package survarium.upgrade
       }
 
       // Preserve the movie's full-size circles and text. Only the background
-      // and footer grow. The Appearance and armour pages use the stock frame.
+      // and footer move to match the rows on the current page.
       private function sizePane(extra:Number) : void
       {
          if(!this._frameArt)
@@ -1444,7 +1451,7 @@ package survarium.upgrade
          event.stopPropagation();
          // Fast successive ticks accumulate from the requested row, even
          // while the first tick is still moving the list.
-         var from:Number = this._scrollTween ? this._scrollTween.props.position : this._scroll.position;
+         var from:Number = this._scrollTween ? Number(this._scrollTween.data) : this._scroll.position;
          this.scrollToRow(Math.round(from / ROW_STEPS) + (event.delta < 0 ? 1 : -1));
       }
 
@@ -1458,7 +1465,7 @@ package survarium.upgrade
       private function finishScroll() : void
       {
          if(!this._scrollTween) return;
-         var target:Number = this._scrollTween.props.position;
+         var target:Number = Number(this._scrollTween.data);
          this.interruptScroll();
          this._scroll.position = target;
       }
@@ -1471,11 +1478,13 @@ package survarium.upgrade
       private function scrollToRow(row:int) : void
       {
          var target:int = Math.max(0,Math.min(row,this._attachmentSlots.length - ROWS)) * ROW_STEPS;
-         if(this._scrollTween && this._scrollTween.props.position == target) return;
+         if(this._scrollTween && this._scrollTween.data == target) return;
          this.interruptScroll();
          if(target == this._scroll.position) return;
+         // CLIK clears Tween.props on its first tick. Keep the destination
+         // on the tween for another tick of the wheel or an inventory rebind.
          this._scrollTween = new Tween(500,this._scroll,{position:target},{
-            ease:Strong.easeOut,onComplete:this.scrollDone
+            data:target,ease:Strong.easeOut,onComplete:this.scrollDone
          });
       }
 
@@ -1522,18 +1531,6 @@ package survarium.upgrade
       // either sight must leave every drop target in place.
       protected function placeWeaponSlots() : void
       {
-         var i:uint = 0;
-         var slot:UpgradeSlot = null;
-         if(!this._slotPlaces)
-         {
-            this._slotPlaces = new Dictionary();
-            while(i < this._slots.length)
-            {
-               slot = this._slots[i];
-               this._slotPlaces[slot] = [slot.x,slot.y,slot.scaleX,slot.scaleY];
-               i++;
-            }
-         }
          this.placeSlot(this.decalSlot,this._slotPlaces[this.decalSlot1]);
          this.placeSlot(this.decalSlot1,this._slotPlaces[this.decalSlot]);
          this.placeSlot(this.decalSlot2,this._slotPlaces[this.camoSlot]);
@@ -1969,6 +1966,13 @@ package survarium.upgrade
          this.decalSlot2.setTransitionSize(95,105);
          this._slots.push(this.decalSlot,this.decalSlot1,this.decalSlot2,this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot);
          this._slots = this._slots.concat(this.partSlots);
+         // A helmet can be the first item opened. Remember the movie's
+         // original positions before either a helmet or a weapon moves them.
+         this._slotPlaces = new Dictionary();
+         for each(var original:UpgradeSlot in this._slots)
+         {
+            this._slotPlaces[original] = [original.x,original.y,original.scaleX,original.scaleY];
+         }
          this._pagePrev = this.addPageArrow(PAGE_PREV_X,false);
          this._pageNext = this.addPageArrow(PAGE_NEXT_X,true);
          this._footerYs[this.btnCancel] = this.btnCancel.y;

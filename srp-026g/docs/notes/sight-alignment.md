@@ -71,3 +71,24 @@ all 56 bodies they are drawn on.
   P90, VSK-94, VSSK and SV-98 under 0.05.
 - **To see in the game:** the Kriss Vector and the Remington 700 aimed with nothing fitted (the dot and
   the crosshair on the centre), and with only a muzzle device (the bare body).
+
+## AKM iron sights (#4197, 2026-12-17)
+
+The AKM's rear sight hid the front post in the owner's revision 101 screenshot. With the AK
+item idle posed by `model.py`, the floor of the rear notch projects 10.4 px above screen centre
+and the post tip only 0.87 px above it (1440 lines, 32.5° weapon FOV, sight distance 0).
+
+The `akmn_s` surface gives the centres of the rear notch at its rim and the front post at its tip.
+In the frame of the aim bone they are (-0.331, 96.077, -195.888) and (-0.331, 91.680, -575.296) mm.
+The line through the two gives the new `aim` at its original z of 66 mm, x = -0.331 mm,
+y = 99.111 mm and pitch = 0.011587 radians. The tip now lines up with the rim at the centre,
+with the notch floor 13.35 px below. The sight distance slider moves the eye along that line.
+Patch 161 still replaces the eye for fitted optics. The barrel, stats and ballistics are unchanged.
+
+`sight-alignment-1.json` covers the whole, `_bare` and `_bare_parts` bodies of the AKM and all
+three paints (3271, 3354, 3360). `align.checked_edits` verified the edits against both
+weapon-modules@82 and the player's revision 101 files. `test_akm_sights.py` checks the twelve
+models against both points. Offline, intersecting a ray half a pixel below centre at 1440 lines
+with the posed mesh hit the rear sight before the edit and the front post after it in all 324
+cases (12 bodies, idle at 0, 0.5 and 1 s, weapon FOV 20°, 32.5° and 65°, effective aim offsets
+0, -0.0561 and -0.5561 m). A native play check is still pending.
