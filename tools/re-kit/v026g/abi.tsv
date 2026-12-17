@@ -1,4 +1,5 @@
 va	name	source	ret_cleanup	result
+0x000110b0	vostok::threading::simple_lock::lock	manual	4	
 0x00011170	vostok::intrusive_ptr<shared_string>::assign	manual	0	
 0x00011540	vostok::intrusive_ptr<render_model_instance>::release	manual	0	
 0x000127c0	vostok::buffer_string::assign	manual	0	
@@ -1822,6 +1823,8 @@ va	name	source	ret_cleanup	result
 0x003d4560	vostok::render::hw_buffer_pool::changed	manual	0	AL: Any dirty chunk
 0x003d4590	vostok::render::hw_buffer_pool::sync	manual	0	EAX: Count of cleared dirty chunks
 0x003d45d0	vostok::render::hw_buffer_pool::total_allocated_memory	manual	0	EDX:EAX: Unsigned64 chunk capacity total
+0x003d47a0	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::erase	manual	4	
+0x003d4820	stlp_std::priv::__find<vostok::render::hw_buffer_pool_range *,vostok::render::hw_buffer_pool_range>	manual	0	EAX: the first range equal to the value, else last
 0x003d5910	vostok::render::constants_handler<0>::apply	manual	0	
 0x003d59a0	vostok::render::constants_handler<2>::apply	manual	0	
 0x003d5a30	vostok::render::constants_handler<1>::apply	manual	0	
