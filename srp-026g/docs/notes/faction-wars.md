@@ -10,20 +10,37 @@ choices and supply priorities.
 ## The draw
 
 The initial roster's rounded match level selects equipment level 1, 2 or 3.
-A starter at level zero uses level 1. The server builds pairs from complete
+A starter at level zero uses level 1. The server builds the draws from complete
 single-faction sets, the Roulette pool and the provisions in
-`scripts/content-edit/rooms.tsv`. Each eligible pair has the same chance.
-The server randomizes the sides and keeps the result for late joiners.
+`scripts/content-edit/rooms.tsv`. It picks two factions, each pairing of
+factions as likely as another, then one of their draws, randomizes the
+sides and keeps the result for late joiners.
 
-- Attack uniforms on opposing sides have the same original grade. Support
-  uses the most insulated chest in the faction at that equipment level.
-  A tie leaves the better protected chest for Attack.
-- Only a faction with one uniform at that level can use a second backpack.
-  The replacement must be neutral or from the same faction and in the same
-  equipment level. The kit is recalculated including any lost set bonus.
-- For each role, opposing primary items match in category and original
-  grade. The two roles prefer different categories. A draw with a backpack
-  substitution can reuse a single matching choice in both roles.
+- Every two factions meet at every equipment level (the owner, 2026-12-17).
+  The server refuses game data where a pairing has no draw.
+- Uniforms are matched within the equipment level, not by original grade. An
+  Attack uniform faces the other faction's Attack uniforms of the nearest
+  original grade, from either side. Support uses the most insulated chest in
+  the faction at that level. A tie leaves the better protected chest for
+  Attack.
+- Only a faction with one uniform at that level uses a second backpack for
+  Support. The replacement must be neutral or from the same faction and in
+  the same equipment level. The kit is recalculated including any lost set
+  bonus.
+- In each role both sides carry the same weapon class, and of that class the
+  two factions' guns that play most alike: the same cartridge first, then the
+  nearest damage, rate of fire and magazine (SVD against SVU, not against
+  the Vychlop). Two classes come before one class in both roles. Attack
+  takes rifles, machine guns, shotguns, submachine guns and sniper rifles in
+  that order of preference. Pistols are not issued as primaries.
+- Pockets are three deep before skills, so a kit holds three medkits (two
+  where three could not be carried). Both Support kits have the same number
+  of artifact containers, the larger of the two and at least one. Both come
+  from the game's own modifications on a worn piece (pocket depth 1170 and
+  1171, containers 1040 and 1041), as Roulette's weight reliefs do.
+- A kit a player without skills cannot carry is not issued. That decides
+  some weapons: at level 3 the Army's heaviest suits carry the 9A-91
+  against the Ash-12 because the SCAR-H is too heavy for them.
 - Compare all four uniforms pairwise before skills. Exclude a draw if a
   uniform has any advantage without a disadvantage against another.
   Compare protection by body part and hit type, weight, carry limit,
@@ -31,14 +48,13 @@ The server randomizes the sides and keeps the result for late joiners.
   artifact search time, movement, stamina recovery and respawn time.
   This filter checks the measured attributes. Balance in actual play
   still needs review.
-- Both teams use the same supply priorities per role. One medkit comes
-  first, then as many other items as the kit can hold. The wiki uses the
-  same match profiles with personal skills excluded.
+- Both teams use the same supply priorities per role. One type of medkit
+  comes first, then as many other items as the kit can hold. The wiki uses
+  the same match profiles with personal skills excluded.
 
-The local build on main `6ad6f8d32c` (revision 100 content) offers 8, 5 and 6 draws respectively.
-The level 2 Scavengers use Pathfinder with a field radio for Attack and
-a Bundeswehr 35 L backpack for Support. Some faction combinations have no
-eligible draw at a given level.
+The local build on main `6ad6f8d32c` (revision 100 content) offers 33, 9
+and 28 draws for levels 1, 2 and 3, six faction pairings at each. The
+level 2 Scavengers have one set, Pathfinder, and one rifle, the L85A2.
 
 The match retains personal skills. It replaces gear and camouflage only in
 the match profile. Account inventory, supply counts and presets stay
