@@ -23,6 +23,8 @@
 //! - **On the stand:** crouched while our ring runs (humans crouch 39 % of their inside time), looking the way an enemy
 //!   comes. A capturer inside with our ring running is held to its play by the slot rule (`Running::capturing`,
 //!   `team::Commit::Finish`) and is busy for the team's jobs.
+//! - **The cover** stands where it sees a way the enemy comes in by (`cover_spot.rs`), with none known on a watch spot of the map's
+//!   that sees the station, and looks at the nearest enemy it knows, else that way in, else past the station away from its team.
 //! - **The leash** (design 5.2, N5): a capturer's intent is leashed to its unit (`Intent::leash`): its reflex takes cover,
 //!   re-peeks and steps out to throw only onto the unit's stands, pushes on no one and takes no range or side step
 //!   (`reflex::Leashed`); with no stand in cover it fights from its own.
@@ -31,6 +33,7 @@
 use mapdata::NodeId;
 
 use super::collect::{Crossing, zone_spend_rows};
+use super::cover_spot::{self, Post};
 use super::memo::{Memo, RoutedRule};
 use super::{
     Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
@@ -52,6 +55,12 @@ super::num::numbers! { Capture {
     STANDS_LOOKED = 8.0,
     /// A cover with no mate of its inside the unit this long ends, seconds.
     COVER_ALONE_S = 10.0,
+    /// A cover's spot by a way in (`cover_spot.rs`) lies this far at least off the unit's farthest stand, m: the watch spots' ...
+    COVER_NEAR_M = 3.0,
+    /// ... and at most this far: the good players' covers stand within it at their 80th percentile (median 11.4 m).
+    COVER_FAR_M = 20.0,
+    /// ... on the unit's storey or one this far over or under it, m.
+    COVER_STOREY_M = 8.0,
     /// A bot going inside takes a stand at least this far across from each stand a mate holds or goes to in the unit, m (a
     /// body's width and more: one bot a stand).
     STAND_APART_M = 2.0,
@@ -313,13 +322,14 @@ pub(crate) enum State {
     Going { stand: Floor },
     /// On its stand since `since` (match ms).
     Holding { stand: Floor, since: u32 },
-    /// Covering from a watch spot (the second slot), since `since` when a mate of its was last inside.
-    Covering { watch: Floor, since: u32 },
+    /// Covering from a watch spot (the second slot), since `since` when a mate of its was last inside; `way_in` the way the enemy
+    /// comes in by that it sees from there (`cover_spot.rs`), none on a watch spot of the map's.
+    Covering { watch: Floor, way_in: Option<Vec3>, since: u32 },
     /// No stand or watch spot it may use reaches it: the first step gives up.
     Unplaced,
 }
 
-pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &mut Rng) -> State {
+pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mut Rng) -> State {
     let Some((index, unit, spot)) = unit(cx, target) else {
         return State::Unplaced;
     };
@@ -345,8 +355,27 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, _rng: &m
         let free = nearest_usable(cx, stands).map(|(node, at, ground)| Floor { node, at, ground });
         return free.or_else(|| priced_stand(cx, index, spot, usize::from(second))).map_or(State::Unplaced, |stand| State::Going { stand });
     }
+    if cx.tuning.research.cover_spot
+        && let Some(Post { spot: watch, way_in }) = cover_spot::post(cx, spot, rng)
+    {
+        return State::Covering { watch, way_in: Some(way_in), since: cx.now };
+    }
     let watches = spot.watches.iter().filter(|w| w.sees_station).map(|w| (w.node, w.at, w.ground));
-    nearest_usable(cx, watches).map_or(State::Unplaced, |(node, at, ground)| State::Covering { watch: Floor { node, at, ground }, since: cx.now })
+    nearest_usable(cx, watches).map_or(State::Unplaced, |(node, at, ground)| State::Covering {
+        watch: Floor { node, at, ground },
+        way_in: None,
+        since: cx.now,
+    })
+}
+
+/// Where a cover on `watch` looks: the nearest enemy it knows of, else the way in it sees from there; on a watch spot of the map's as
+/// a capturer does ([`watch_point`]).
+fn cover_look(cx: &Ctx, station: Vec3, watch: Floor, way_in: Option<Vec3>) -> Look {
+    Look::At(match way_in {
+        Some(way_in) => cx.threats().first().map_or(way_in, |track| track.at),
+        None if cx.tuning.research.cover_look => watch_point(cx, station, watch.at),
+        None => station,
+    })
 }
 
 /// Where a capturer looks: the nearest enemy it knows of, else past the station away from its own team (its mates' middle,
@@ -403,7 +432,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             }
             hold(stand, unit, inside.then_some(index as u8), spot.station, cx)
         }
-        State::Covering { watch, since } => {
+        State::Covering { watch, way_in, since } => {
             if !usable(cx, watch.node, watch.ground) {
                 return Step::Done("its watch spot's zone comes on");
             }
@@ -411,11 +440,12 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             if cx.now >= since + (cx.num(n::COVER_ALONE_S) * 1000.0) as u32 {
                 return Step::Done("no mate inside to cover");
             }
-            *state = State::Covering { watch, since };
+            *state = State::Covering { watch, way_in, since };
+            let look = cover_look(cx, spot.station, watch, way_in);
             if cx.me.feet.distance_xz(watch.at) >= WATCH_M {
-                return Step::Continue(Intent::to(watch.at, cx.pace_toward(watch.at)).within(0.8).looking(Look::At(spot.station)));
+                return Step::Continue(Intent::to(watch.at, cx.pace_toward(watch.at)).within(0.8).looking(look));
             }
-            Step::Continue(Intent::stay().crouched().looking(Look::At(spot.station)))
+            Step::Continue(Intent::stay().crouched().looking(look))
         }
     }
 }
@@ -667,8 +697,8 @@ mod tests {
         assert!(capture_targets(&s).iter().all(|&t| t == TargetRef::Unit(0)), "{:?}", capture_targets(&s));
         let floor = Floor { node: 0, at: Vec3::new(10.0, 0.0, 0.0), ground: Ground::Clear };
         assert!(arriving(&State::Going { stand: floor }, Vec3::ZERO));
-        assert!(arriving(&State::Covering { watch: floor, since: 0 }, Vec3::ZERO));
-        assert!(!arriving(&State::Covering { watch: floor, since: 0 }, Vec3::new(9.5, 0.0, 0.0)));
+        assert!(arriving(&State::Covering { watch: floor, way_in: None, since: 0 }, Vec3::ZERO));
+        assert!(!arriving(&State::Covering { watch: floor, way_in: None, since: 0 }, Vec3::new(9.5, 0.0, 0.0)));
         assert!(!arriving(&State::Holding { stand: floor, since: 0 }, Vec3::ZERO));
     }
 
@@ -747,6 +777,81 @@ mod tests {
         let State::Covering { watch, .. } = state else { panic!("{state:?}") };
         let a = &s.memo.unit_spots().unwrap().units()[0];
         assert!(a.watches.iter().any(|w| w.node == watch.node && w.sees_station), "{watch:?}");
+    }
+
+    /// A cover on a watch spot of the map's looks at the nearest enemy it knows, else past the station away from its team, walking
+    /// there and on it; with the switch off, at the station.
+    #[test]
+    fn a_cover_looks_where_an_enemy_comes_from() {
+        let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
+        s.tuning.research.cover_look = true;
+        let a = s.memo.unit_spots().unwrap().units()[0].station;
+        s.bot(1, 0, a - Vec3::new(3.0, 0.0, 0.0));
+        s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
+        let looks = |s: &mut Scenario| -> [Vec3; 2] {
+            let mut state = start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1));
+            let State::Covering { watch, way_in: None, .. } = state else { panic!("{state:?}") };
+            let home = s.view.places[0].feet;
+            let looks = [home, watch.at].map(|feet| {
+                s.view.places[0].feet = feet;
+                match step(&mut state, TargetRef::Unit(0), &s.cx(0), &mut Rng::new(1)) {
+                    Step::Continue(Intent { look: Look::At(at), .. }) => at,
+                    other => panic!("{other:?}"),
+                }
+            });
+            s.view.places[0].feet = home;
+            looks
+        };
+        for at in looks(&mut s) {
+            assert!(at.x > a.x + 10.0, "past the station, away from the mate west of it: {at:?}");
+        }
+        let him = Vec3::new(30.0, 0.0, 35.0);
+        s.enemy(2, 1, him, Some(Source::Seen));
+        assert_eq!(looks(&mut s), [him, him]);
+        s.tuning.research.cover_look = false;
+        assert_eq!(looks(&mut s), [a, a]);
+    }
+
+    /// With routes of the other side to the unit, a cover stands where it sees the last point of one before the station, 3 to 20 m off
+    /// the unit's farthest stand, and looks there: the most walked; with an enemy known, the one nearest him, and looks at him. With
+    /// the switch off or no such route, on a watch spot of the map's.
+    #[test]
+    fn a_cover_stands_where_it_sees_a_way_in() {
+        use crate::v026g::bots::routes::HumanRoute;
+        use crate::v026g::bots::view::still_eye;
+        let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
+        s.tuning.research.cover_spot = true;
+        let unit = s.memo.unit_spots().unwrap().units()[0].clone();
+        s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
+        let (north, south) = (Vec3::new(30.0, 0.0, 36.0), Vec3::new(30.0, 0.0, 5.0));
+        let route = |lives: u32, way: Vec3| HumanRoute { team: 1, lives, points: vec![Vec3::new(70.0, 0.0, 30.0), way, unit.station], ..Default::default() };
+        s.tactics.set_routes(vec![route(5, south), route(20, north)]);
+        let edge = unit.stands.iter().map(|stand| stand.from_station_m).fold(0.0, f32::max);
+        let covers = |s: &Scenario, way: Vec3| {
+            for seed in 0..10 {
+                let mut state = start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(seed));
+                let State::Covering { watch, way_in: Some(way_in), .. } = state else { panic!("{state:?}") };
+                assert!(way_in.distance_xz(way) < 0.5, "{way_in:?}");
+                let off = watch.at.distance_xz(unit.station) - edge;
+                assert!((3.0..=20.0).contains(&off), "{off}");
+                assert!(s.tactics.sees(still_eye(watch.at, true), way_in + Vec3::new(0.0, 1.0, 0.0)), "{watch:?}");
+                let look = match step(&mut state, TargetRef::Unit(0), &s.cx(0), &mut Rng::new(1)) {
+                    Step::Continue(Intent { look: Look::At(at), .. }) => at,
+                    other => panic!("{other:?}"),
+                };
+                assert_eq!(look, s.cx(0).threats().first().map_or(way_in, |track| track.at));
+            }
+        };
+        covers(&s, north);
+        s.enemy(2, 1, Vec3::new(33.0, 0.0, 3.0), Some(Source::Seen));
+        covers(&s, south);
+        let watched = |s: &Scenario| matches!(start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1)), State::Covering { way_in: None, .. });
+        assert!(!watched(&s));
+        s.tuning.research.cover_spot = false;
+        assert!(watched(&s), "the switch off");
+        s.tuning.research.cover_spot = true;
+        s.tactics.set_routes(vec![HumanRoute { team: 0, ..route(5, south) }]);
+        assert!(watched(&s), "no route of theirs");
     }
 
     /// A unit ours and full ends the play at once; a capturer on its stand counts as capturing only inside with our ring

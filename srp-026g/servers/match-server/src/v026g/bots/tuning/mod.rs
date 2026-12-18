@@ -63,6 +63,8 @@ pub struct Tuning {
     pub grid: GridTuning,
     /// What counts as cover from a bullet (`mapdata`'s materials).
     pub(super) cover: CoverTuning,
+    /// Research's covers (`plays/capture.rs`).
+    pub(super) research: ResearchTuning,
     /// What gathers the team's bots (`plays/buddy.rs`, `plays/crossfire.rs`, the callouts).
     pub(super) spacing: SpacingTuning,
     pub(crate) hazard: HazardTuning,
@@ -101,6 +103,7 @@ mod motion;
 mod pace;
 mod play;
 mod report;
+mod research;
 mod sense;
 mod smoke;
 mod spacing;
@@ -151,6 +154,7 @@ pub(super) use pace::PaceTuning;
 pub(super) use pace::Reserve;
 pub(super) use play::PlayTuning;
 use play::PlaysTuning;
+use research::ResearchTuning;
 pub(super) use sense::CheatTuning;
 #[cfg(test)]
 pub(super) use sense::HearingRanges;
@@ -485,6 +489,7 @@ const ALL_OFF: &[(&str, &str)] = &[
     ("kit", include_str!("all_off/kit.json")),
     ("mods", include_str!("all_off/mods.json")),
     ("pace", include_str!("all_off/pace.json")),
+    ("research", include_str!("all_off/research.json")),
     ("skill", include_str!("all_off/skill.json")),
     ("spacing", include_str!("all_off/spacing.json")),
     ("tdm", include_str!("all_off/tdm.json")),
@@ -844,9 +849,9 @@ mod tests {
         }
         let mut on = Vec::new();
         on_bools(&defaults, String::new(), &mut on);
-        // S10c step 4 left 3 on by default (the mods' curve shapes): a switch added or removed changes this number with the
-        // all-off patch.
-        assert_eq!(on.len(), 3, "the switches on by default: {on:?}");
+        // S10c step 4 left 3 on by default (the mods' curve shapes), and Research's two covers came after: a switch added or removed
+        // changes this number with the all-off patch.
+        assert_eq!(on.len(), 5, "the switches on by default: {on:?}");
         let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
         let missing: Vec<&String> = on
             .iter()

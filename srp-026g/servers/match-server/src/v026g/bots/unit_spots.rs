@@ -87,7 +87,7 @@ impl Ground {
 
 /// A floor's [`Ground`], or none where a body may never stand: off the walk from the spawns, or under a zone on all match of
 /// no known hit (lethal to the bots' reckoning, `Hazard::hit_per_s`).
-fn ground(tactics: &Tactics, node: NodeId) -> Option<Ground> {
+pub(crate) fn ground(tactics: &Tactics, node: NodeId) -> Option<Ground> {
     let hazards = &tactics.hazards;
     if !tactics.walkable(node) {
         None
