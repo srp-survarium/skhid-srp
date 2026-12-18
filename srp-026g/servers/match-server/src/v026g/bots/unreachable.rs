@@ -141,7 +141,7 @@ pub(super) enum HoldWhy {
     SearchFailed,
     /// The route to it passes one of the team's own traps too near.
     OwnTrap,
-    /// The route's jump failed all its tries, and the goal is on its landing.
+    /// The route's jump failed all its tries, and the goal's floor is its landing.
     JumpFailed,
     /// The client refuses the route's sprint link now, and the goal is on its landing.
     JumpRefused,
@@ -214,6 +214,18 @@ impl NoWayMemory {
         self.held.map(|held| (held.goal, held.until))
     }
 
+    /// Whether the goal is held off for its failed jump: the way to its floor alone, so a goal near it on another level is no goal
+    /// of that hold.
+    pub(super) fn held_for_a_jump(&self) -> bool {
+        self.held.is_some_and(|held| held.why == HoldWhy::JumpFailed)
+    }
+
+    /// The goal held off at `now` for its failed jump, as a no-way mark of now: the hold stands in for the searches it spares, each
+    /// of which would fail at once (the motor keeps its tries at the jump for the match).
+    fn failed_jump_view(&self, now: u32) -> Option<(Vec3, u32)> {
+        self.held.filter(|held| held.why == HoldWhy::JumpFailed && now < held.until).map(|held| (held.goal, now + NO_WAY_KEEP_MS))
+    }
+
     /// The goal the drive's search failed to reach in the tick `now`, if that is why it is held.
     fn search_failed_now(&self, now: u32) -> Option<Vec3> {
         self.held.filter(|held| held.why == HoldWhy::SearchFailed && held.since == now).map(|held| held.goal)
@@ -244,12 +256,14 @@ impl NoWayMemory {
         &self.proven
     }
 
-    /// The proven goals and those on cool-down, as the bot's own play reads them (`BotFacts::no_way_to`).
+    /// The proven goals, those on cool-down and the one held off for its failed jump, as the bot's own play reads them
+    /// (`BotFacts::no_way_to`).
     pub(super) fn no_ways_for_play(&self, now: u32) -> Cow<'_, [(Vec3, u32)]> {
-        if self.unreachable.is_empty() {
+        let jump = self.failed_jump_view(now);
+        if self.unreachable.is_empty() && jump.is_none() {
             Cow::Borrowed(&self.proven)
         } else {
-            self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).collect()
+            self.proven.iter().copied().chain(self.unreachable.no_way_view(now)).chain(jump).collect()
         }
     }
 

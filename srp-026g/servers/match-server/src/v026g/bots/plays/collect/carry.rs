@@ -5,6 +5,7 @@ use mapdata::{UsePose, UseStand};
 
 use super::super::{Ctx, TargetRef, Vec3};
 use super::crossing::CROSS_TAKE_S;
+use super::stand::clear_line;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::tactics::{CROSS_MPS, HomeCarry};
 use crate::v026g::bots::view;
@@ -252,6 +253,34 @@ pub(super) fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
     } else {
         cx.no_way_lately(home)
     }
+}
+
+/// The nearest stand of our container a carrier at its last jump home walks to in a line: within the farthest a body lines up from
+/// for a jump ([`crate::v026g::bots::motor::SPRINT_LINE_UP_FROM_M`]), outside the guard's contact of every own trap, and not one
+/// its own search found no way to. For a carrier whose way home fails: the way goes to the floor nearest the container's point,
+/// which may be a top beside it up a jump the body does not make (level_08's crate, 0.9 m up), while the container is put into from
+/// the ground it stands on.
+pub(super) fn stand_in_line(cx: &Ctx) -> Option<UseStand> {
+    use crate::v026g::bots::{motor, traps};
+    let container = cx.view.container_of(cx.me.team)?.id;
+    let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
+    let away = |stand: &UseStand| cx.me.feet.distance_xz(stand.feet);
+    cx.use_stands(container)
+        .iter()
+        .filter(|stand| {
+            stand.fits(UsePose::Standing)
+                && away(stand) <= motor::SPRINT_LINE_UP_FROM_M
+                && !traps::near_own_trap(&discs, stand.feet, traps::FALLBACK_REACH_M)
+                && !cx.no_way_to_spot(stand.feet)
+                && clear_line(cx, cx.me.feet, stand.feet, false)
+        })
+        .min_by(|a, b| {
+            away(a)
+                .total_cmp(&away(b))
+                .then(a.feet.x.total_cmp(&b.feet.x))
+                .then(a.feet.z.total_cmp(&b.feet.z))
+        })
+        .copied()
 }
 
 /// Alternate clear `use_stand` around our container when an own trap sits near `home` and blocks the direct home goal:

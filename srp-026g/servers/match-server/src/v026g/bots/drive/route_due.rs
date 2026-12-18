@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
-use super::{Arc, Decision, RouteEnd, IN_FLIGHT_HOLD_MS, REPLAN_MOVED_M, body, crossing, motor, stuck, threat};
+use super::{Arc, Decision, RouteEnd, IN_FLIGHT_HOLD_MS, REPLAN_MOVED_M, body, crossing, motor, path, stuck, threat};
 #[cfg(test)]
 use super::in_flight_counts;
 
@@ -147,11 +147,16 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             super::super::nav_log::kept_only_air_line(me.feet, at),
         );
     }
-    // A goal with no way lately: not searched again every tick.
+    // A goal with no way lately: not searched again every tick. One held off for a jump onto its floor holds off the goals on
+    // that floor's level alone: a container's stand on the ground is searched while its top is not (the goal's point says
+    // neither: a container's is near both).
+    let level = |p| path::goal_floor(&tactics.world.grid, p).map(|floor| tactics.world.grid.position(floor).y);
+    let on_its_level = |goal, at| level(goal).zip(level(at)).is_none_or(|(a, b)| (a - b).abs() < stuck::LANDING_SHUT_UP_M);
     let no_way = bot.routing.no_ways.held().is_some_and(|(goal, until)| {
         time < until
             && goal.distance_xz(at) <= REPLAN_MOVED_M
             && (goal.y - at.y).abs() <= super::super::plays::goals::NO_WAY_UP_M
+            && (!bot.routing.no_ways.held_for_a_jump() || on_its_level(goal, at))
     });
     *plan = RoutePlan {
         at,

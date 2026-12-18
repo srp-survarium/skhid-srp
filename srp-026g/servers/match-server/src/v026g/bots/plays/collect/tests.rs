@@ -4540,6 +4540,42 @@ fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding
     }
 }
 
+/// A carrier at the foot of a jump it gave up, the top beside the container being the floor its way home goes to: no way home, but a
+/// stand of the container in a line on the ground: it puts in from there, and does not wait for a way and let go of the battery. From
+/// 30 m off, no stand in reach of a last jump: stranded as before. A stand its search finds no way to is passed for the next, as one
+/// it stood at with no press possible; the next is not given up with it, a step from it as it is.
+#[test]
+fn a_carrier_with_no_way_to_the_containers_floor_puts_in_from_a_stand_in_a_line() {
+    let mut s = Scenario::field(Mode::Batteries);
+    let home = s.view.container_of(0).expect("team 0 container").at;
+    s.battery(BatteryState::Carried(Some(0)));
+    s.bot(0, 0, home + Vec3::new(3.0, 0.0, 0.0)).carrying = Some(0);
+    s.tuning.unstick.home_no_way_ms = Some(20_000);
+    let target = TargetRef::Battery(0);
+    let mut rng = Rng::new(1);
+    let no_way = |at: Vec3, s: &Scenario| (at, s.view.clock + crate::v026g::bots::search::NO_WAY_KEEP_MS);
+    s.no_way_to = vec![no_way(home, &s)];
+    let mut state = State::Bring { via: None };
+    let out = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+    let State::PutIn { stand: Some(first), .. } = state.clone() else { panic!("a put-in at a stand: {state:?}") };
+    assert!(matches!(out.go, Go::To { at, .. } if at == first.feet), "{out:?}");
+
+    // Its search found no way to that very stand (where the drive takes it).
+    let searched = crate::v026g::bots::path::off_lip(&s.tactics.world.grid, first.feet).unwrap_or(first.feet);
+    s.no_way_to = vec![no_way(searched, &s)];
+    step(&mut state, target, &s.cx(0), &mut rng);
+    step(&mut state, target, &s.cx(0), &mut rng);
+    let State::PutIn { stand: Some(second), passed, .. } = &state else { panic!("another stand: {state:?}") };
+    assert_eq!(passed, &vec![first.feet]);
+    assert!(second.feet != first.feet);
+
+    s.view.places[0].feet = home + Vec3::new(30.0, 0.0, 0.0);
+    s.no_way_to = vec![no_way(home, &s)];
+    let mut state = State::Bring { via: None };
+    step(&mut state, target, &s.cx(0), &mut rng);
+    assert!(matches!(state, State::Stranded(_)), "{state:?}");
+}
+
 /// Fix 1 & Fix 8: `take_approach_within` bounds horizontal arrival so a crouched eye is always
 /// within `USE_NEAR_M` in 3D (preventing `0.00 m/s` stalls on slopes/ramps/steps), keeps sunk
 /// batteries within `0.6 m`, and keeps non-sunk ring stands outside the downward pitch clamp.

@@ -1219,6 +1219,13 @@ impl Ctx<'_> {
         goals::no_way_failing(self.bot.no_way_to, at, self.now)
     }
 
+    /// Whether the drive found no way lately to the very spot `at` (where it takes it: off a lip), for spots nearer each other than
+    /// the replan distance [`Self::no_way_lately`] judges by: a container's stands, one of them up a jump the body does not make.
+    fn no_way_to_spot(&self, at: Vec3) -> bool {
+        let searched = crate::v026g::bots::path::off_lip(&self.tactics.world.grid, at).unwrap_or(at);
+        self.bot.no_way_to.iter().any(|&(goal, until)| self.now < until && goal == searched)
+    }
+
     /// Whether the motor is currently backing off a failed or own-trap-refused search to `at` (`BotFacts::no_way`).
     fn no_way_backing_off(&self, at: Vec3) -> bool {
         self.bot.no_way.is_some_and(|(goal, until)| {
