@@ -272,11 +272,11 @@
         "position": [-0.52, 1.91, -1.785],
         "rotation": [1.239, 0, -0.23],
         "spot_umbra_angle": 0.59,
-        "spot_penumbra_angle": 1.32,
+        "spot_penumbra_angle": 2.4,
         "color": [0.912, 0.945, 1],
-        "intensity": 0.985,
+        "intensity": 1.147,
         "range": 3.515,
-        "attenuation_power": 2.65
+        "attenuation_power": 1.95
       }
     },
     {
@@ -574,6 +574,13 @@
       "where": {"lib_name": "ported/v069d_lobby/props/garbage/prop_wine_bottle"},
       "from": {"position": [1.343, 0.763, 4.92]},
       "to": {"position": [0.785, 0.764, 5.274]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "client_objects",
+      "where": {"full_name": "environment_and_lights/light/ambient_light(2)"},
+      "from": {"intensity": 0.0048, "side_width": 0.5},
+      "to": {"intensity": 0.38, "side_width": 0.62}
     }
   ],
   "remove_entry": [

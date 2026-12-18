@@ -299,6 +299,13 @@ any objects leave the list.
   ceiling. Just inside the window a point light still drew a wedge above
   the curtain. A wide spot aimed into the room lights the character, with
   a weaker unshadowed source for light reflected into the window recess.
+- The character spotlight used to end in a diagonal line above the axe
+  beside the door. Its cone ends at 3.515 m, but at a penumbra angle of
+  1.32 radians its [light fell off](renderer-026g.md#42-point-and-spot-lights)
+  over 5.73 m. Widening the angle to 2.4 radians brings the falloff
+  radius down to 3.77 m. The ambient box behind the axe now fades over
+  0.62 m. Softening the box alone left the line visible. The small
+  contact shadows behind the axe and crate are separate and unchanged.
 - At dusk the two side windows supply cooler light. A 30° elevation and
   344° azimuth place the window shadows across the rug at the character's
   feet. At 18° and 18° the light cut across the sink and chair. At 24°
