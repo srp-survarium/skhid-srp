@@ -12,11 +12,11 @@
  * the Rattle's identity: the Rust patches ask for it (rattle_vtable_address)
  * to tell an artefact's kind (vostok::artefact::kind).
  *
- * Its effect is on sound, presentation only. Carried, its carrier's steps
+ * This file applies the sound effect. Carried, its carrier's steps
  * are heard less far: each copy's data/passive/srp_quiet_steps_modifier,
  * kept here (passive_quiet), is added to his kit's quiet steps by exe patch
- * 259 (quiet_steps.rs). Active, every game computes from the carrier's
- * artefacts (lockstep state) how loud the sounds he makes are, and marks the
+ * 259 (quiet_steps.rs). Active, every game computes from the emitter's
+ * own and shared Rattles how loud the sounds he makes are, and marks the
  * sound's proxy (rattle_026g.asm): the point proxy others hear, and the hud
  * proxy his own game plays in first person, with the same quiet.
  * The marks are the quiet q, u16 at proxy+3Ah (the second of the proxy's ext
@@ -26,7 +26,7 @@
  * A Rattle wears as every combat artefact does (artefacts.md, "Wear from
  * activation"; patch 109 counts its uses at artefact_base::action): what a
  * worn copy takes off a sound is its factor's share times the copy's share
- * of full power, which patch 109 answers (artefact_skills_on_rattle_power).
+ * of full power, which patch 109 answers (artefact_skills_on_rattle_gains).
  *
  * The Coil (artefact_coil, data type 13; docs/notes/coil.md) is the same
  * object with a vtable of its own and the same slots (coil_vtable): its
@@ -63,10 +63,6 @@ typedef int i32;
 #define A_STATE 0x280
 /* the inventory and the player */
 #define INV_OWNER 0x174            /* the holder's interface: vt+0Ch the player */
-#define INV_SLOTS 0x10C            /* the slots, 4 bytes each */
-#define FIRST_ARTEFACT_SLOT 13     /* the artefact slots 13..18 (patch 54) */
-#define LAST_ARTEFACT_SLOT 18
-#define P_INVENTORY 0x10C          /* base_player's (process_quick_slots 0x2D8D6E) */
 #define P_KIT 0x115
 #define P_PROFILE 0x6B8
 #define M_DURATION 39              /* artefact_duration (Spring's enable_active 0x311923) */
@@ -288,33 +284,18 @@ void *coil_construct(void *effect, const struct engine_cfg *root, void *memory, 
 
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
-/* Patch 109's entry (artefact_skills.toml, `artefact.rattle_power`; cdecl,
- * every register kept): the share of full power a carried Rattle in its
- * passive or active has by its wear, 1 a fresh one. */
-void artefact_skills_on_rattle_power(const struct rattle *r, float *power);
+/* Patch 109 reads the emitting player's active Rattles once, including
+ * Cascade. Only the resulting mark crosses to the sound thread. */
+struct rattle_gains {
+    float steps, shots;
+};
 
-/* A factor as a copy at `power` gives it: what a fresh one takes off, times
- * the power (as a worn Onyx's protect, OnyxProtection::at_power). */
-static float worn(float factor, float power) {
-    factor = clamp01(factor);
-    return power == 1.0f ? factor : 1.0f - (1.0f - factor) * power;
-}
+void artefact_skills_on_rattle_gains(const u8 *player, struct rattle_gains *out);
 
-/* The gains of what `player` makes, for others and himself alike: his steps
- * and movement noise, his shots, each x every active Rattle's factor as the
- * copy's wear leaves it (a carried one's steps are patch 259's: how far). */
-static void gains(const u8 *player, float *steps, float *shots) {
-    *steps = 1, *shots = 1;
-    u8 *inventory = player ? AT(player, P_INVENTORY, u8 *) : 0;
-    if (!inventory) return;
-    for (u32 slot = FIRST_ARTEFACT_SLOT; slot <= LAST_ARTEFACT_SLOT; ++slot) {
-        const struct rattle *r = AT(inventory, INV_SLOTS + 4 * slot, const struct rattle *);
-        if (!r || AT(r, 0, const u32 *) != rt_vtable + 1 || AT(r, A_STATE, u32) != ST_ACTIVE) continue;
-        float power;
-        artefact_skills_on_rattle_power(r, &power);
-        *steps *= worn(r->active_steps, power);
-        *shots *= worn(r->active_shots, power);
-    }
+static struct rattle_gains gains(const u8 *player) {
+    struct rattle_gains out = {1, 1};
+    if (player) artefact_skills_on_rattle_gains(player, &out);
+    return out;
 }
 
 /* gain -> quiet: 0 the stock, 65535 silent */
@@ -326,9 +307,7 @@ static u32 quiet(float gain) {
 /* on_player_sound_event's and on_landing's hooks: the quiet of `player`'s
  * steps, for the point and hud proxies 0x657C0 makes until the hook clears it. */
 STDCALL void rt_steps(const u8 *player) {
-    float steps, shots;
-    gains(player, &steps, &shots);
-    G->pending = quiet(steps);
+    G->pending = quiet(gains(player).steps);
 }
 
 /* play_sound_callback's point proxy (0x297F79) and hud proxy (0x297F5E, the
@@ -342,8 +321,6 @@ STDCALL void rt_shot(const u8 *effect, u8 *const *out) {
         fire |= AT(effect - FIRE_HANDLERS[i].effect, 0, u32) == FIRE_HANDLERS[i].vtable;
     if (!fire) return;
     const u8 *weapon = AT(effect, E_WEAPON, const u8 *);
-    float steps, shots;
-    gains(weapon ? AT(weapon, W_USER, const u8 *) : 0, &steps, &shots);
-    u32 q = quiet(shots);
+    u32 q = quiet(gains(weapon ? AT(weapon, W_USER, const u8 *) : 0).shots);
     if (q) AT(proxy, PROXY_QUIET, u16) = (u16)q;
 }

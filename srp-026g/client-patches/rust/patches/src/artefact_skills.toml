@@ -42,7 +42,7 @@ site = "artefact.shared_protection"
 handler = "on_shared_protection"
 
 # The Coil's activation (docs/notes/coil.md): its time at the power it fires with, the places of
-# every other living player within its reach (every artefact of theirs gives nothing and fires
+# living players within reach of the holder or its Cascade teammates (every artefact of theirs gives nothing and fires
 # nothing to its active's end), their actives ended; after Medic's share and Larkspur II.
 [[hook]]
 site = "medical.artefact"
@@ -175,10 +175,10 @@ handler = "on_wear_glow"
 site = "artefact.trap_contact"
 handler = "on_trap_contact"
 
-# Patch 59's quiet (rattle_026g.c `gains`): a carried Rattle's share of full power.
+# Patch 59 asks for the emitting player's own and shared Rattle gains.
 [[hook]]
-site = "artefact.rattle_power"
-handler = "on_rattle_power"
+site = "artefact.rattle_gains"
+handler = "on_rattle_gains"
 
 [[hook]]
 site = "artefact.fall"

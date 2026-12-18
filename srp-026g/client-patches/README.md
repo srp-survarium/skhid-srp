@@ -3681,16 +3681,16 @@ Keeper can grant [Sponge](../docs/notes/sponge.md),
 Sponge bursts on contact and releases a cloud. Rattle, carried, makes
 footsteps heard less far (its `data/passive/srp_quiet_steps_modifier`, which
 patch 259 adds to the kit's quiet steps) and silences footsteps and shots
-while active; it wears as the
-other combat artefacts do (patch 109 counts its uses, and answers its
-quiet's code the power a worn copy has left: `artefact.rattle_power`).
+while active. Patch 109 counts its uses. The `artefact.rattle_gains` entry
+combines the emitting player's own and shared active Rattles at each copy's power.
 The Coil (type 13, `rust/patches/src/coil.rs`, `coil.toml`, `src/vostok/coil.rs` for the cook at
 the Sponge's sites; `rattle_026g.c` `coil_vtable`, `coil_construct`) is Rattle's object with the
 Rattle's slots in a vtable of its own; the cook's callback once its resources are loaded
 (`coil.loaded`, 0x25E98B) takes the Rattle's case, as that switch jumps through a table of the types
 3 to 8 with no bound (a Coil's 13 jumped to 0xF38B5550: the unreleased revision 98 test crashed at
-every match load, the hidden pool holding Coils on every map); its press disables the artefacts of every other living player
-within its reach to its active's end (patch 109's `on_coil`, `power`, `own`, the press's `fire`), and
+every match load, the hidden pool holding Coils on every map). Its press disables all artefacts
+within reach of the holder and each living teammate reached by Cascade, including the holder's own.
+The pulse uses patch 109's `on_coil`, `power`, `own` and the press's `fire`. In addition,
 patch 109 gives the core world's artefact registry room for 255 (`keeper.registry_room`,
 `keeper.registry_release`) so the pool's six kinds fit beside a map's own.
 
@@ -5939,10 +5939,12 @@ activation's Cascade reached. Spring II: patch 54 gives each
 Spring two reload nodes (list 13, +3D8h and +3E8h; the object 3F8h), the first linked with the
 passive (new hooks at 0x311AD0 / 0x311D10), the second with the active; patch 109's entry
 `artefact.spring_reload` sets their values at the passive's link (+0.05 / +0.10 with the skill, else 0).
-Resonance and Cascade (bits 4 and 8, an either/or pair): one aura, read where each effect is used and never
-kept: a living teammate's carried Springs, Lifebones and Onyx give a recipient their passives
-within 9 m (Resonance) and their actives within 6 m (Cascade), at most 4 copies of a kind for
-each, the recipient's own first. The Springs' nodes at the two getters (`artefact.shared_modifier`
+Resonance (bit 4) shares Spring, Lifebone and Onyx passives with living teammates within 9 m.
+Cascade (bit 8) shares their actives and Rattle with teammates within 6 m at activation. The
+existing saved places follow the recipients until expiry. Rattle II follows the carrier's skill.
+At most 4 copies of each kind count, the recipient's own first. Coil uses the same 6 m rule
+to extend the area of one pulse. Sponge has no shared activation.
+The Springs' nodes at the two getters (`artefact.shared_modifier`
 0x2D5AE6, `artefact.shared_modifiers` 0x2D5C18; the kit's player found in the match of the engine
 world's game's world), the Onyx before a part's protectors (`artefact.shared_protection`
 0x32A020), the Lifebones at a part's regeneration tick (`medical.regenerate`, before patch 94's);

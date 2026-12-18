@@ -508,9 +508,9 @@ For recipients it removes the Larkspur config's affects, fills every body part
 like patch 54 (body, head, pain and, since the owner's 2026-11-14 report, both
 hands and both legs, each to the recipient's own maximum; artefacts.md), and
 adds a native effect instance with the recipient's calculator.
-The places it reaches are the copy's for its whole active (since 2026-11-11 patch 109 gives a
-Spring's and an Onyx's active to them wherever they go, artefact-skills.md "Resonance or Cascade");
-an activation without Medic's bit reaches none.
+Patch 109 keeps the recipients of Spring, Onyx and Rattle for the activation's full duration,
+wherever they go. Without Medic's bit the copy shares its active with nobody.
+Coil calculates the area of its own pulse in the next handler after Larkspur II.
 The source's normal activation and cooldown continue unchanged. Brothers in Arms
 uses the same core lookup and team rule, after spawn invulnerability and before
 native body-part damage processing. Environmental and self damage are unchanged.

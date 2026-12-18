@@ -1133,9 +1133,10 @@ survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenera
 survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
 survarium::artefact_fire_frame	artefact	0x4	ptr<survarium::artefact>	artefact.fire's first argument (by the site ESP, the return address at +0): a copy patch 54's press would fire (state 3, cooldown 0)
 survarium::artefact_fire_frame	fires	0x8	u32	its second: pushed 1; 0 written for a copy past the 4 of its kind that count for its holder (it does not fire and stays ready)
-survarium::rattle_power_frame	rattle	0x4	ptr<survarium::artefact>	artefact.rattle_power's first argument (by the site ESP, the return address at +0): a Rattle in its holder's containers, in its passive (state 3) or active (4)
-survarium::rattle_power_frame	power	0x8	ptr<survarium::power_cell>	its second: where the Rattle's share of full power in that state goes
-survarium::power_cell	value	0x0	f32	a copy's share of full power by its wear (1 a fresh one), a float the caller owns (rattle_026g.c gains)
+survarium::rattle_gains_frame	player	0x4	ptr<survarium::player>	artefact.rattle_gains first argument, the player making the sound (ESP+0 holds the return address)
+survarium::rattle_gains_frame	gains	0x8	ptr<skhid::rattle_gains>	second argument, storage owned by rattle_026g.c for this call
+skhid::rattle_gains	steps	0x0	f32	step volume multiplier
+skhid::rattle_gains	shots	0x4	f32	shot volume multiplier
 survarium::skill_spring	item	0x0	obj<survarium::item>	the Spring's inventory item (its inventory +250h, holder +174h)
 survarium::skill_spring	active_left	0x394	u32	its active's milliseconds: enable_active 0x3118D0 writes trunc(+390h config x modifier 39) at 0x31193B, disable_active 0x311970 zeroes it; set when artefact_base::action's activation hook (0x313333) runs
 survarium::skill_spring	passive_reload	0x3E4	f32	Spring II's passive reload node's value (patch 54's node at +3D8h, list 13; the object grown to 3F8h)
@@ -1151,6 +1152,8 @@ survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Life
 survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable is Onyx's (vostok::artefact::kind)
 survarium::artefact	rattle	0x0	obj<skhid::rattle>	itself as patch 59's Rattle object (rattle_026g.c struct rattle: a Rattle or a Coil): only after its vtable is one of theirs (vostok::artefact::kind)
 skhid::rattle	passive_quiet	0x368	f32	a Rattle's data/passive/srp_quiet_steps_modifier, read by patch 59's constructor (rattle_026g.c rt_construct): what a carried copy at full power adds to its holder's quiet steps (patch 259)
+skhid::rattle	active_steps	0x36C	f32	Rattle data/active/steps_sound_volume_3rd_person (rt_construct)
+skhid::rattle	active_shots	0x370	f32	Rattle data/active/shots_sound_volume_3rd_person (rt_construct)
 skhid::rattle	active_left	0x364	u32	its active's milliseconds (left_ms): rt_enable_active writes trunc(the config's duration x modifier 39), rt_tick_impl takes dt off it, the active ends at 0; set when artefact_base::action's activation hook (0x313333) runs
 skhid::rattle	reach	0x368	f32	a Coil's data/active/radius, metres (coil_construct); a Rattle has its passive_quiet there
 skhid::rattle	passive_reach	0x36C	f32	a Coil's data/passive/radius, metres its Interference weakens other players' artefacts within (coil_construct); a Rattle has its active steps factor there

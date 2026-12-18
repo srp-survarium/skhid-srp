@@ -951,12 +951,13 @@ pub fn protect(ctx: &mut Context<'_>) {
 /// rev51 games, artefact-skills.md "Resonance or Cascade"): when a copy of a kind Cascade shares
 /// becomes active and its holder has the share (Medic's bit, which skill 542 sets), each living
 /// teammate within Cascade's reach plays the kind's own activation glow for the active's length (as
-/// its holder does: Spring blue, Lifebone green, Onyx orange), and a Lifebone's also does to it what
+/// its holder does, including Rattle's grey mist), and a Lifebone's also does to it what
 /// its active does to its holder (the configured affects removed, every body part full). The
 /// places reached are the copy's for its whole active (patch 109's aura gives a Spring's and an
 /// Onyx's active to them where it is used, wherever they go, `artefact_skills::activate`); an
 /// activation without the share reaches none.
 pub fn share_active(ctx: &mut Context<'_>) {
+    use crate::artefact_skills::{Kind, SharedKind};
     use raw::site::medical_artefact as site;
     // SAFETY: the actual activation owns this item and its inventory holder.
     // The visual effect helper is also called on restore and must not heal.
@@ -981,7 +982,7 @@ pub fn share_active(ctx: &mut Context<'_>) {
                     continue;
                 }
                 reached = Places::new(reached.bits() | 1 << place).unwrap_or(reached);
-                if kind == crate::artefact_skills::Kind::Lifebone {
+                if kind == SharedKind::Both(Kind::Lifebone) {
                     heal_as_lifebone(item, target.0, time);
                 }
                 if let Some(resource) = super::artefact_skills::worn_resource(ctx.thread(), artefact).or_else(|| item.active_resource()) {

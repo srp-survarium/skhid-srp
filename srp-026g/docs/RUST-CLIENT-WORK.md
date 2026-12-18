@@ -3,6 +3,36 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-18 — Cascade with Rattle and Coil
+
+Patch 109 takes the recipients at activation. A shared Rattle uses the
+holder's power for steps and shots and the holder's Rattle II for bear
+traps. Patch 59 asks Rust for the emitter's gains before handing the
+sound proxy to the sound thread. Patch 94 allocates up to 20 simultaneous
+Rattle glows. Coil computes one set of targets around the holder and
+around living teammates within 6 m. The existing active record holds the
+result. The pending replay row covers both changes. Sponge is unchanged.
+
+- `artefact-wear` passed (`2744df62444c`). Unicorn covered the 6 m and
+  10 m boundaries, overlap, no relays, recipient and carrier movement,
+  the four-copy limit, wear, a Coil cutting a shared Rattle, late loads
+  and rollback. All 90 round-trip cases over eight fixture worlds passed.
+- `rattle` passed for point and first-person proxies, the real trap tick,
+  the carrier's skill and expiry in place. The standalone medical test
+  passed on all three kits, including the 20-instance pool exercise.
+  `footsteps` (`9cbb48bc772a`) and `hook-entry` (`c7b97d1a7b34`) passed.
+- `patches-crate` passed 1,047 tests with five ignored. `cargo:session`
+  passed 649 and `cargo:web-server` passed 201 with three ignored.
+  Clippy passed for all three. The runner left the Rattle, patches and
+  web-server results uncached because other inputs changed during testing.
+- `localization` (`f0f64601ef17`) and `localization-harness`
+  (`fd82202bd93f`) passed for the updated Cascade tooltip.
+
+No live release or playtest. In a local match, check a teammate's mist,
+footsteps and shots after leaving the 6 m circle, then cross a trap during
+Rattle II. For Coil, place a teammate 6 m ahead and a target 16 m ahead.
+The server bots' hearing model still has no artefact state.
+
 ## 2026-12-18 — Rattle II and active mist
 
 Skill 543 uses bit 19 of modifier 40. Patch 109 skips only a bear trap's

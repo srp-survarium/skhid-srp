@@ -158,7 +158,7 @@ impl Skills {
         self.has(Self::SPONGE_II)
     }
 
-    /// Rattle II (543) keeps the active holder out of a bear trap's sensor.
+    /// Rattle II (543) protects everyone receiving this holder's active Rattle.
     pub fn rattle_ii(self) -> bool {
         self.has(Self::RATTLE_II)
     }
@@ -345,7 +345,7 @@ pub fn owed(told: Told, now: Option<Disabling>) -> Option<Disabling> {
     now.filter(|now| now.coil != told && now.left_ms > 0)
 }
 
-/// An artefact kind Resonance and Cascade share (the Rattle has no passive nor active to share).
+/// The three kinds whose passives Resonance can share and the leg glow can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Spring,
@@ -353,16 +353,44 @@ pub enum Kind {
     Onyx,
 }
 
-impl Kind {
-    /// The tree's kind of an artefact's kind (`vostok::artefact::kind`, its vtable's): none for
-    /// the Sponge, the Rattle and the Coil.
-    pub fn of(kind: keeper::Kind) -> Option<Kind> {
+/// A copy that can lend its effects to teammates. Coil changes the area of its own
+/// pulse at activation. Throwing a Sponge has no shared activation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedKind {
+    Both(Kind),
+    Rattle,
+}
+
+impl SharedKind {
+    pub fn of(kind: keeper::Kind) -> Option<Self> {
         match kind {
-            keeper::Kind::Spring => Some(Kind::Spring),
-            keeper::Kind::Larkspur => Some(Kind::Lifebone),
-            keeper::Kind::Onyx => Some(Kind::Onyx),
-            keeper::Kind::Sponge | keeper::Kind::Rattle | keeper::Kind::Coil => None,
+            keeper::Kind::Spring => Some(Self::Both(Kind::Spring)),
+            keeper::Kind::Larkspur => Some(Self::Both(Kind::Lifebone)),
+            keeper::Kind::Onyx => Some(Self::Both(Kind::Onyx)),
+            keeper::Kind::Rattle => Some(Self::Rattle),
+            keeper::Kind::Sponge | keeper::Kind::Coil => None,
         }
+    }
+}
+
+/// Step and shot volume for a player's own and shared active Rattles. Each worn
+/// copy removes its share of the sound a fresh copy would have removed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RattleGains {
+    pub steps: f32,
+    pub shots: f32,
+}
+
+impl RattleGains {
+    pub const NORMAL: Self = Self { steps: 1.0, shots: 1.0 };
+
+    pub fn apply(&mut self, steps: f32, shots: f32, power: f32) {
+        let worn = |factor: f32| {
+            let factor = factor.clamp(0.0, 1.0);
+            if power == 1.0 { factor } else { 1.0 - (1.0 - factor) * power }
+        };
+        self.steps *= worn(steps);
+        self.shots *= worn(shots);
     }
 }
 
@@ -401,16 +429,15 @@ pub enum Phase {
     Active,
 }
 
-impl Kind {
-    /// Whether a copy in `state` gives its `phase` as it does to its holder: Spring's and
-    /// Lifebone's passives are linked from pickup to death (3 and 4), Onyx's protect takes its
-    /// passive's share in 3 only (its active's in 4); every active in 4.
+impl SharedKind {
+    /// Spring and Lifebone keep their passive while active. Onyx replaces
+    /// it with its active. Rattle's passive always stays with its carrier.
     pub fn gives(self, phase: Phase, state: State) -> bool {
         matches!(
             (self, phase, state),
             (_, Phase::Active, State::Active)
-                | (_, Phase::Passive, State::Passive)
-                | (Self::Spring | Self::Lifebone, Phase::Passive, State::Active)
+                | (Self::Both(_), Phase::Passive, State::Passive)
+                | (Self::Both(Kind::Spring | Kind::Lifebone), Phase::Passive, State::Active)
         )
     }
 }
@@ -944,9 +971,9 @@ pub fn on_trap_contact(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnTrapContac
     }
 }
 
-/// Patch 59's quiet (rattle_026g.c) asks a carried Rattle's share of full power.
-pub fn on_rattle_power(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::rattle_power(ctx);
+/// Patch 59 asks for the gains of the player making a step or firing a shot.
+pub fn on_rattle_gains(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::rattle_gains(ctx);
     Flow::Continue
 }
 
@@ -1281,6 +1308,26 @@ mod tests {
     }
 
     #[test]
+    fn cascade_can_lend_a_rattle_but_never_copies_a_coil_or_sponge() {
+        assert_eq!(SharedKind::of(keeper::Kind::Rattle), Some(SharedKind::Rattle));
+        assert_eq!(SharedKind::of(keeper::Kind::Coil), None);
+        assert_eq!(SharedKind::of(keeper::Kind::Sponge), None);
+    }
+
+    #[test]
+    fn active_rattles_multiply_their_worn_step_and_shot_gains() {
+        let mut gains = RattleGains::NORMAL;
+        gains.apply(0.0, 0.5, 0.5);
+        assert_eq!(gains, RattleGains { steps: 0.5, shots: 0.75 });
+        gains.apply(0.5, 0.0, 0.5);
+        assert_eq!(gains, RattleGains { steps: 0.375, shots: 0.375 });
+        gains.apply(0.0, 0.0, 0.0);
+        assert_eq!(gains, RattleGains { steps: 0.375, shots: 0.375 });
+        gains.apply(-0.1, 0.0, 1.0);
+        assert_eq!(gains, RattleGains { steps: 0.0, shots: 0.0 });
+    }
+
+    #[test]
     fn copies_count_own_and_shared_up_to_four() {
         let copies = Copies::of(|kind| match kind {
             Kind::Spring => (1, 0),
@@ -1307,15 +1354,16 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_gives_its_phase_in_the_states_it_does_for_its_holder() {
-        use {Kind::*, Phase::*};
+    fn cascade_shares_each_active_and_resonance_only_the_three_passives() {
+        use {Kind::*, Phase::*, SharedKind::*};
         for state in [3, 4, 0, 1, 2, 5] {
             let state = State::parse(state);
             for kind in [Spring, Lifebone] {
-                assert_eq!(kind.gives(Passive, state), state != State::Other, "{kind:?} {state:?}");
+                assert_eq!(Both(kind).gives(Passive, state), state != State::Other, "{kind:?} {state:?}");
             }
-            assert_eq!(Onyx.gives(Passive, state), state == State::Passive);
-            for kind in [Spring, Lifebone, Onyx] {
+            assert_eq!(Both(Onyx).gives(Passive, state), state == State::Passive);
+            assert!(!Rattle.gives(Passive, state));
+            for kind in [Both(Spring), Both(Lifebone), Both(Onyx), Rattle] {
                 assert_eq!(kind.gives(Active, state), state == State::Active);
             }
         }

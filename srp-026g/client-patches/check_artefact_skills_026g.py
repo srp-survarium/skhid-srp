@@ -1747,6 +1747,112 @@ def endable(m, item, cooldown_ms):
     g.word(item + 0x274, cooldown_ms)
 
 
+def check_cascade_rattle(data):
+    """Run the actual activation and sound entry, then restore the reached places into a new game."""
+    steps = base.arena().symbols['rt_steps']
+    pending = base.arena().symbols['rt_g']
+
+    def quiet(m):
+        m.g.call(steps, (PLAYER,))
+        return m.g.read(pending) & 0xFFFF
+
+    m = Match(data)
+    g = m.g
+    carrier = m.player(1, 0, (6, 0, 0), CASCADE)
+    m.player(2, 0, (12.01, 0, 0))                  # just outside
+    m.player(3, 1, (6, 0, 0))                      # enemy
+    m.player(4, 0, (6, 0, 0), alive=False)
+    m.player(5, 0, (6, 0, 1))
+    item = m.artefact(carrier, None, 4, activate=False, vtable=RATTLE_VT)
+    g.word(item + 0x290, g.effect_resource())
+    g.word(item + 0x364, 12000)
+    g.emu.mem_write(item + 0x286, struct.pack('<H', 2))
+    m.activate(item)
+    mask = save(m, item)
+    assert mask == struct.pack('<I', 1 | (1 << 5)), mask.hex()
+    assert g.effects == [PLAYER, g.read(g.places + 5 * 0x30)]
+    assert len(g.emitted) == 2 and all(g.float(e + 0x24) == 12 for e in g.emitted)
+    assert quiet(m) == 52428                       # 80% of 65535 on the second use
+    g.emu.mem_write(carrier + 0x43C, struct.pack('<fff', 30, 0, 0))
+    assert quiet(m) == 52428
+    g.emu.mem_write(carrier + 0x33C, b'\x00')
+    assert quiet(m) == 0
+    g.emu.mem_write(carrier + 0x33C, b'\x01')
+    m.activate(item)                               # same copy, now out of range
+    assert save(m, item) == bytes(4)
+    g.emu.mem_write(carrier + 0x43C, bytes(12))
+    assert quiet(m) == 0                           # coming closer cannot start a share
+
+    late = Match(data)
+    carrier = late.player(1, 0, (30, 0, 0), CASCADE)
+    item = late.artefact(carrier, None, 4, activate=False, vtable=RATTLE_VT)
+    assert quiet(late) == 0
+    assert load(late, item, mask) == 4 and save(late, item) == mask
+    assert quiet(late) == 65535
+    assert load(late, item, bytes(4)) == 4 and quiet(late) == 0
+    assert load(late, item, mask) == 4
+    for _ in range(3):
+        late.artefact(PLAYER, None, 3, vtable=RATTLE_VT)
+    assert quiet(late) == 65535
+    late.artefact(PLAYER, None, 3, vtable=RATTLE_VT)
+    assert quiet(late) == 0                        # four local copies fill the room
+    for skills in (0, RESONANCE):
+        m = Match(data)
+        carrier = m.player(1, 0, (1, 0, 0), skills)
+        item = m.artefact(carrier, None, 4, vtable=RATTLE_VT)
+        assert save(m, item) == bytes(4) and quiet(m) == 0
+    # A pulse hitting the carrier alone also stops the borrowed silence.
+    m = Match(data)
+    carrier = m.player(1, 0, (5, 0, 0), CASCADE)
+    item = m.artefact(carrier, None, 4, vtable=RATTLE_VT)
+    endable(m, item, 40000)
+    pulse = coil(m, m.player(2, 1, (15, 0, 0)), uses=1)
+    registry(m, [item, pulse])
+    # The carrier, exactly 10 m from the Coil, already feels Interference.
+    # The Coil has spent this use, so it takes 80% of 10% off the shared silence.
+    assert quiet(m) == round(65535 * (1 - 0.1 * 0.8))
+    m.activate(pulse)
+    assert save(m, pulse) == struct.pack('<I', 6) and quiet(m) == 0
+    assert m.g.read(item + 0x280) == 3 and m.g.read(item + 0x28C) == 50000
+    print("Cascade Rattle recipients, glow, power, death, movement, reactivation, late load, cap and Coil cutoff: PASS")
+
+
+def check_cascade_coil(data):
+    """Cascade supplies centres once. The single pulse still hits both teams and the holder."""
+    for skills, extended in [(0, False), (RESONANCE, False), (CASCADE, True), (CASCADE | COIL_II, True)]:
+        m = Match(data)
+        g = m.g
+        carrier = m.player(1, 1, (16, 0, 0), skills)
+        m.player(2, 1, (10, 0, 0))                 # at 6 m, PLAYER exactly 10 m farther
+        m.player(3, 1, (11, 0, 0))                 # second overlapping centre
+        m.player(4, 1, (6, 0, 0), CASCADE)         # hit, too far to relay
+        m.player(5, 0, (-0.01, 0, 0))              # beyond the extended edge
+        m.player(6, 0, (22, 0, 0))                 # enemy, cannot extend
+        m.player(7, 1, (22, 0, 0), alive=False)    # dead ally, cannot extend
+        m.player(8, 1, (22.01, 0, 0))              # ally just outside 6 m
+        m.player(9, 0, (29, 0, 0))                 # none of 6, 7 or 8 can reach it
+        m.player(10, 1, (16, 0, 6))                # separate centre off the first axis
+        m.player(11, 1, (16, 0, 16))               # ally hit by centre 10 only
+        stone = onyx(m, PLAYER, 4)
+        g.word(stone + 0xF14, 3000)
+        endable(m, stone, 60000)
+        c = coil(m, carrier, uses=2)
+        registry(m, [stone, c])
+        m.activate(c, time=20000)
+        expected = [1, 2, 3, 4, 6, 8, 10] + ([0, 11] if extended else [])
+        mask = struct.pack('<I', sum(1 << place for place in expected))
+        assert save(m, c) == mask, (skills, save(m, c).hex(), mask.hex())
+        assert g.read(c + 0x364) == 8000
+        assert g.read(stone + 0x280) == (3 if extended else 4)
+        assert g.read(stone + 0x28C) == (68000 if extended else 0)
+        assert load(m, c, bytes(4)) == 4 and save(m, c) == bytes(4)
+        assert load(m, c, mask) == 4 and save(m, c) == mask
+        g.emu.mem_write(PLAYER + 0x43C, struct.pack('<fff', -40, 0, 0))
+        m.spring(PLAYER, 3)
+        close(m.getter(4), 1.0 if extended else 1 + SPRING_PASSIVE[4])
+    print("Cascade Coil single pulse, both radii, team and life, no relays, duration and restored targets: PASS")
+
+
 def check_coil(data):
     """The Coil (docs/notes/coil.md). Its activation (artefact_base::action's hook 0x313333, after its
     enable_active) takes the places of every living player within its reach (10 m), its holder's
@@ -1877,6 +1983,8 @@ def main():
     check_share_matrix(patched)
     check_cascade_activation(patched)
     check_cascade_seconds(patched)
+    check_cascade_rattle(patched)
+    check_cascade_coil(patched)
     check_own_cap(patched)
     check_active_cap(patched)
     check_coil(patched)
