@@ -744,7 +744,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_bot_choices_use_verified_layouts_in_all_four_modes() {
+    fn the_bot_choices_use_verified_layouts_in_every_bot_mode() {
         assert_eq!(offered_maps().count(), MAPS.len());
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
@@ -778,6 +778,19 @@ mod tests {
             maps::GameMode::FactionWars,
         ];
         let mut expected = (8 + usize::from(vostok.is_some())) * 3 * modes.len();
+        // Timed batteries and Research: the eight levels in their three weathers, where the data has them (the tests'
+        // data has no Research pack).
+        for mode in [maps::GameMode::TimedBatteries, maps::GameMode::Research] {
+            for level in 1..=8 {
+                let rain = if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN };
+                for weather in [maps::weather::DAY, maps::weather::EVENING, rain] {
+                    if maps::find(level, weather, mode).is_some_and(|map| map.is_playable()) {
+                        assert!(seen.contains(&(level, mode, weather)), "missing {level} {mode:?} {weather}");
+                        expected += 1;
+                    }
+                }
+            }
+        }
         for map in maps::playable().filter(|map| matches!(map.level, 12 | 25 | 31) && bots_play(map.mode)) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
@@ -795,18 +808,45 @@ mod tests {
             assert!(!MAPS.contains(&MapId::new(london)));
         }
         for map in maps::all() {
+            // Timed batteries and Research only on the eight levels (their day, evening and rain projects).
+            let eight_levels = matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research);
             if matches!(map.level, 9 | 13 | 88)
-                || matches!(
-                    map.mode,
-                    maps::GameMode::TimedBatteries
-                        | maps::GameMode::Research
-                        | maps::GameMode::ArtefactHunt
-                )
+                || map.mode == maps::GameMode::ArtefactHunt
+                || (eight_levels && !(1..=8).contains(&map.level))
             {
                 assert!(!MAPS.contains(&map.id), "{} is offered", map.id);
             }
         }
         assert!(MAPS.contains(&DEFAULT_MAP));
+    }
+
+    /// Every offered map is on a release's game data (`SRP_GAME_DATA`, with the Research pack), the day of its level in
+    /// a mode the bots play. Run alone: `SRP_GAME_DATA=<server-game-data.db> cargo test -p lobby-server --lib --
+    /// --ignored --exact v026g::pvb::tests::every_offered_map_is_on_the_game_data`.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA: a release's server game data; run alone"]
+    fn every_offered_map_is_on_the_game_data() {
+        let path = std::env::var_os(survarium::v026g::game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
+        survarium::v026g::game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
+        assert_eq!(offered_maps().count(), MAPS.len(), "an offered map the data does not have");
+        // Timed batteries and Research on the eight levels in their three weathers, nothing else of theirs; the days are
+        // the maps the bots were benched on.
+        for (mode, days) in [
+            (maps::GameMode::TimedBatteries, [62, 68, 74, 80, 86, 92, 98, 104]),
+            (maps::GameMode::Research, [145, 184, 185, 146, 186, 147, 148, 149]),
+        ] {
+            let offered: Vec<&MapMode> = offered_maps().filter(|map| map.mode == mode).collect();
+            assert_eq!(offered.len(), 24, "{mode:?}");
+            for (level, day) in (1..=8).zip(days) {
+                let rain = if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN };
+                for weather in [maps::weather::DAY, maps::weather::EVENING, rain] {
+                    let map = maps::find(level, weather, mode).unwrap_or_else(|| panic!("{mode:?} {level} {weather}"));
+                    assert!(MAPS.contains(&map.id), "{mode:?} {level} {weather}: not offered");
+                    assert_eq!(bot_project(map), maps::find(level, maps::weather::DAY, mode).unwrap().project);
+                }
+                assert_eq!(maps::find(level, maps::weather::DAY, mode).unwrap().id.get(), day, "{mode:?} {level}");
+            }
+        }
     }
 
     #[test]
@@ -851,7 +891,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(checked.len(), 48);
+        // 48 of batteries/TDM/Blackout/Faction Wars and the 0.21 ports, 32 of timed batteries' and Research's weathers.
+        assert_eq!(checked.len(), 80);
         differences.sort_unstable();
         let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
             .lines()
@@ -898,19 +939,24 @@ mod tests {
         assert!(free_for_all.iter().all(|id| !found.contains(id)));
         for mode in [maps::GameMode::Blackout, maps::GameMode::FactionWars] {
             let variants = of(mode);
-            assert_eq!(variants.iter().filter(|id| found.contains(id)).count(), found.len() / 4);
+            let batteries = of(maps::GameMode::Batteries).into_iter().filter(|id| found.contains(id)).count();
+            assert_eq!(variants.iter().filter(|id| found.contains(id)).count(), batteries);
             assert!(variants.iter().all(|id| found.contains(id) == MAPS.contains(id)));
         }
     }
 
-    /// Timed batteries are none of the bots' modes (the match server refuses
-    /// them there): a map of it with a bots' map file is not theirs, for a
-    /// room with bots neither.
+    /// Timed batteries are one of the bots' modes: its offered maps (the eight
+    /// levels in their three weathers, sharing the day's bots' map file) with
+    /// a bots' map file are theirs, for a room with bots too; its other maps
+    /// (other levels) are not, file or no file.
     #[test]
-    fn the_bots_play_no_timed_batteries() {
-        assert!(!bots_play(maps::GameMode::TimedBatteries));
+    fn the_bots_play_the_offered_timed_batteries_maps() {
+        assert!(bots_play(maps::GameMode::TimedBatteries));
         let timed: Vec<&MapMode> = maps::playable_in(maps::GameMode::TimedBatteries).collect();
-        assert!(!timed.is_empty());
+        let offered: Vec<MapId> = timed.iter().map(|map| map.id).filter(|id| MAPS.contains(id)).collect();
+        let eight: Vec<MapId> = timed.iter().filter(|map| (1..=8).contains(&map.level)).map(|map| map.id).collect();
+        assert_eq!(offered, eight, "every timed batteries map of the eight levels, and only those");
+        assert!(offered.len() > 8, "the evening and rain maps too");
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-timed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for map in &timed {
@@ -918,16 +964,16 @@ mod tests {
         }
         let found = bot_maps(timed.iter().copied(), &dir);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert!(found.is_empty(), "{found:?}");
+        assert_eq!(found, offered);
         let config = Config {
             bot_maps: timed.iter().map(|map| map.id).collect(),
             ..Config::default()
         };
-        assert!(config.bot_maps_ready().is_empty());
+        assert_eq!(config.bot_maps_ready(), offered);
     }
 
-    /// Artifact Hunt is none of the bots' modes, as Research: a map of it
-    /// with a bots' map file is still not theirs.
+    /// Artifact Hunt is none of the bots' modes: a map of it with a bots' map
+    /// file is still not theirs. Research is, since they play it.
     #[test]
     fn the_bots_play_no_artefact_hunt() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-hunt-{}", std::process::id()));
@@ -943,6 +989,7 @@ mod tests {
         let found = bot_maps([tdm, &hunt].into_iter(), &dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, [tdm.id]);
+        assert!(bots_play(maps::GameMode::Research) && !bots_play(maps::GameMode::ArtefactHunt));
     }
 
     /// The rusher kit setting: the owner's kits (`alt` at 9-10, `smg` at 13-15, the top players' respirator) unless set, `control`

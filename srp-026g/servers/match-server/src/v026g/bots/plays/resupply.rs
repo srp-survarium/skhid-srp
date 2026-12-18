@@ -74,7 +74,8 @@ super::num::numbers! { Resupply {
     /// No enemy known this near, metres (humans: 10 of 89 holds had one).
     CALM_M = 30.0,
     /// USE held this long once the view is on the box, ms: the client's 3000
-    /// plus a margin of 4 ticks of 50 ms.
+    /// plus a margin of 4 ticks of 50 ms. As the client counts it: with
+    /// Dexterous Hands (401) it lasts fewer ms ([`hold_ms`]).
     HOLD_MS = 3200.0,
     /// Within this of the stand's floor it counts as there, metres.
     STAND_AT_M = 0.6,
@@ -86,6 +87,14 @@ super::num::numbers! { Resupply {
     /// Not offered again this soon after a run, s.
     AGAIN_S = 60.0,
 }}
+
+/// [faster hands] How long the bot holds USE at the box, ms: [`n::HOLD_MS`] as the client counts the ms of a take
+/// (`resupply_zone_core::update_use` 0x2F8120 with exe patch 180's `Skills::crate_ms`): with Dexterous Hands the first ms
+/// its count reaches it (`technical_skills::Skills::crate_elapsed`, the 3200 at rank 3 in 2462), the margin shortened too.
+/// The one hold at a box: Retreat's take at its team's crate holds it as well.
+pub(super) fn hold_ms(cx: &Ctx) -> u32 {
+    cx.bot.hands.technical.crate_elapsed(cx.num(n::HOLD_MS) as u32)
+}
 
 fn tuning() -> PlayTuning {
     PlayTuning {
@@ -332,7 +341,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
                 }
                 None => return Step::Continue(intent),
             };
-            if cx.now >= begun + cx.num(n::HOLD_MS) as u32 {
+            if cx.now >= begun + hold_ms(cx) {
                 intent.resupplied = Some(*zone);
                 *state = State::Finished;
                 return Step::Continue(intent);

@@ -131,6 +131,19 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     let kept = Kept::of(&tuning.threat);
     let enemies_dead = state.signals.enemies_dead;
     let threat = &mut state.features.threat;
+    // [smoke: shot through] The enemies who kill through the team's smoke: no lane of theirs is one for a smoke, and a cloud
+    // opens none of their lanes to the routes (below). Read before any early return, so a mark ends on time.
+    let sees_through = threat.sees_through(now, tuning.threat.through_smoke);
+    if state.knowledge.orders.sees_through_smoke != sees_through {
+        for who in sees_through.iter().filter(|who| !state.knowledge.orders.sees_through_smoke.contains(who)) {
+            notes.push(Note::decision(
+                usize::MAX,
+                now,
+                format!("team {team}: player {who} kills through smoke: no smoke against him, no way under a cloud in his lanes"),
+            ));
+        }
+        state.knowledge.orders.sees_through_smoke = sees_through.clone();
+    }
     // A sensed sniper is a spot (#25b's area memory).
     let sniper_spots = tuning.threat.sniper_memory.is_some();
     if !sniper_spots
@@ -224,7 +237,8 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         .map(threat::HeldLine::at_battery)
         .collect();
     // [smoke] The held lanes, for a smoke across one.
-    let lanes: Arc<[threat::HeldLane]> = threat.spots.lanes_kept(now, kept.smoke).into();
+    let lanes: Arc<[threat::HeldLane]> =
+        threat.spots.lanes_kept(now, kept.smoke).into_iter().filter(|l| !sees_through.contains(&l.shooter)).collect::<Vec<_>>().into();
     for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
         bot.dangers.lanes = lanes.clone();
     }
@@ -279,7 +293,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.dangers.offers.last(role).map(|offer| (role, offer)));
-                let busy = job_busy(b, objective.is_actor(p), p.health, playing.is_some(), strike, now);
+                let busy = job_busy(b, objective.busy_with_objective(p, b.playing.running.as_ref()), p.health, playing.is_some(), strike, now);
                 if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
                     log::trace!("commander: team {team} bot {} not free for jobs at {now} ms ({why})", b.place);
                 }
@@ -573,8 +587,9 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     let mut regions = if !planning.is_empty() {
         let (grid, map) = (&tactics.world.grid, tactics.regions());
         let chest = Vec3::new(0.0, 1.3, 0.0);
-        let (covered, opened) = threat.spots.covered_regions_smoked(now, threat::KeptOut::All, |at, r| {
-            planning.covers(now, &tuning.smoke, super::super::lane_ahead::camper_eye(at), grid.position(map.middle(r)) + chest)
+        let (covered, opened) = threat.spots.covered_regions_smoked(now, threat::KeptOut::All, |at, shooter, r| {
+            !sees_through.contains(&shooter)
+                && planning.covers(now, &tuning.smoke, super::super::lane_ahead::camper_eye(at), grid.position(map.middle(r)) + chest)
         });
         // The regions opened are counted by the bench only (crossings under a cloud).
         #[cfg(test)]
@@ -595,8 +610,9 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         let mut r = if !planning.is_empty() {
             let (grid, map) = (&tactics.world.grid, tactics.regions());
             let chest = Vec3::new(0.0, 1.3, 0.0);
-            threat.spots.covered_regions_smoked(now, threat::KeptOut::KillsOnly, |at, r| {
-                planning.covers(now, &tuning.smoke, super::super::lane_ahead::camper_eye(at), grid.position(map.middle(r)) + chest)
+            threat.spots.covered_regions_smoked(now, threat::KeptOut::KillsOnly, |at, shooter, r| {
+                !sees_through.contains(&shooter)
+                    && planning.covers(now, &tuning.smoke, super::super::lane_ahead::camper_eye(at), grid.position(map.middle(r)) + chest)
             }).0
         } else {
             threat.spots.covered_regions_kept(now, threat::KeptOut::KillsOnly)

@@ -82,10 +82,11 @@ package survarium.gsearch
       // the map level picked first: Rudnya (pvbLevelName)
       public static const PVB_LEVEL_DEFAULT:int = 1;
       
-      // The map menu lists level and weather for the selected mode.
+      // The rows of the size, mode and map menus: six modes (batteries, timed batteries, Team Deathmatch, Research,
+      // Blackout, Faction Wars); the map menu lists level and weather for the selected mode.
       public static const PVB_SIZE_ROWS:int = 3;
       
-      public static const PVB_MODE_ROWS:int = 4;
+      public static const PVB_MODE_ROWS:int = 6;
       
       public static const PVB_MAP_ROWS:int = 8;
       
@@ -569,10 +570,12 @@ package survarium.gsearch
          return key != null ? LocalizationData.getName(key) : "";
       }
       
-      // Custom modes use the same localized names as room votes.
+      // The game's own name of a mode, without its trailing spaces; Faction Wars', Blackout's, free for all's, the
+      // chargers' (timed batteries, which the game names as the protective device) and Research's are srp's, as the
+      // rooms name them.
       protected function pvbModeName(mode:int) : String
       {
-         if(mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL)
+         if(mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN || mode == GameMode.RESEARCH)
          {
             return RoomsText.modeName(mode);
          }
@@ -775,10 +778,11 @@ package survarium.gsearch
          }
       }
       
-      // The three variants share projects but keep separate choices.
+      // The mode menu's kinds: each mode a choice of its own (the three battery variants share projects but keep
+      // separate choices), the protective device for every other mode.
       protected function pvbKind(mode:int) : int
       {
-         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL ? mode : GameMode.GATHER_VICTORY_ITEMS;
+         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN || mode == GameMode.RESEARCH ? mode : GameMode.GATHER_VICTORY_ITEMS;
       }
       
       protected function pvbMapRow(id:int) : Object

@@ -1,5 +1,5 @@
-//! A stage of the commander pass (`commander.rs`): who runs what now, told to the team: searches, stations, Crossfires, position plays and raids; and the batteries
-//! announced.
+//! A stage of the commander pass (`commander.rs`): who runs what now, told to the team: searches, stations, Crossfires, position plays, raids and
+//! Research's capturers' stands; and the batteries announced.
 
 use super::super::{Go, plays};
 use super::CommanderPass;
@@ -76,5 +76,20 @@ impl CommanderPass<'_> {
             })
             .collect();
         self.teams[usize::from(team)].knowledge.running.raiders = raiders;
+        // [Research] The bots running a Capture inside a unit, and the stand each holds or goes to.
+        let capture_stands = self
+            .bots
+            .iter()
+            .flatten()
+            .filter(|b| b.team == team)
+            .filter_map(|b| {
+                let plays::TargetRef::Unit(unit) = b.playing.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Capture)?.target
+                else {
+                    return None;
+                };
+                Some((b.place, unit, b.playing.running.as_ref()?.capture_stand()?))
+            })
+            .collect();
+        self.teams[usize::from(team)].knowledge.running.capture_stands = capture_stands;
     }
 }

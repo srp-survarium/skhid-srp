@@ -49,7 +49,6 @@ use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::motor::Hurt;
 use crate::v026g::bots::objective::ModeRules;
-use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::foliage::{self, Foliage};
 use crate::v026g::bots::grass::{self, Grass};
@@ -179,6 +178,9 @@ pub(super) struct Walkers {
     /// Timed batteries: all the batteries the mode has (the map's `victory_items_count`), for the bots' battery clock
     /// ([`world_facts`]); none in other modes.
     timed_batteries: Option<u32>,
+    /// Research: the rule's parameters of the map (`MapMode::research`), to show the bots the units as the HUD does
+    /// ([`world_facts`]); none in other modes.
+    research: Option<&'static research_rule::Params>,
     /// Held once built, so the store may drop it while the match runs.
     world: Option<Arc<World>>,
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
@@ -366,6 +368,7 @@ impl Walkers {
                 crate::v026g::bots::objective::Spawns::Clock { .. } => Some(formed.played.map().victory_items_count),
                 crate::v026g::bots::objective::Spawns::AtStart => None,
             }),
+            research: formed.played.map().research,
             world: None,
             tactics: None,
             absent: false,
@@ -389,6 +392,8 @@ impl Walkers {
             walkers.bots.set_shot_reach(reach);
             // [Gap 13] The mode's plain respawn delay (`mode.parameters.respawn_time`, seconds).
             walkers.bots.set_plain_respawn_ms(rules.respawn.ms());
+            // Research's units: their stands and watch spots are made with the map's load.
+            walkers.bots.set_research_units(formed.played.map().research);
             // [Gap 8] The map's spawn protection by team (`respawn_points[i].invulnerability_time`).
             walkers.bots.set_spawn_protection_ms(formed.played.map().spawn_protection_ms);
             for (place, armour) in armours.into_iter().enumerate() {
@@ -636,7 +641,7 @@ fn shot_reach_in(
 
 /// What a bot wears against a zone's hits (F2, `zone_cost.rs`): the armour among the items of its kit `kit` and that
 /// kit's modifiers (`ZoneArmour::of_kit`), as `HazardTuning::zone_pools` reads it.
-fn zone_armour_of(
+pub(crate) fn zone_armour_of(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     kit: usize,
 ) -> crate::v026g::bots::zone_cost::ZoneArmour {
@@ -744,7 +749,13 @@ fn log_notes(id: u32, notes: Vec<Note>) {
 }
 
 /// A world's statistics and batteries for the bots, and by place who carries a battery (`checked`: the world's typed views).
-fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked, timed_batteries: Option<u32>) -> WorldFacts {
+fn world_facts(
+    time: u32,
+    decoded: &Decoded,
+    checked: &world_validation::Checked,
+    timed_batteries: Option<u32>,
+    research: Option<&'static research_rule::Params>,
+) -> WorldFacts {
     use survarium::v026g::match_msgs::snapshot::event;
     let stats = decoded
         .statistics
@@ -766,12 +777,19 @@ fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked
         })
         .unwrap_or_default();
     let rules = decoded.rules.as_ref();
+    // Research: what the HUD shows of the units, made from the world's rule as the game makes its own.
+    let research = rules
+        .and_then(|rules| rules.research.as_ref())
+        .zip(research)
+        .and_then(|(rule, params)| crate::v026g::bots::view::UnitsShown::of(rule, params));
     let points = rules.and_then(|rules| {
         rules
             .gather
             .as_ref()
             .map(|gather| gather.team_points.map(u32::from))
             .or_else(|| rules.tdm.map(|tdm| tdm.tickets.map(u32::from)))
+            // Research: the scores the HUD shows, whole points.
+            .or_else(|| research.as_ref().map(|shown| shown.scores.map(u32::from)))
     });
     let gather = rules.and_then(|rules| rules.gather.as_ref());
     let batteries = gather
@@ -837,6 +855,7 @@ fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked
             .and_then(|gather| gather.timed.as_ref())
             .zip(timed_batteries)
             .and_then(|(timed, total)| crate::v026g::bots::view::BatteryClock::of_rule(timed, total)),
+        research,
         // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
         holders: checked
             .places
@@ -1077,15 +1096,13 @@ impl Game {
                 let delay = walkers.bots.wound_delay_ms(place);
                 let leg_ends: Vec<u32> =
                     damage.leg_wounds.iter().map(|&w| crate::v026g::bots::legs::end_listed(w, delay, snapshot.time)).collect();
-                let hurt = Hurt::of(legs, damage.last_hit_time_ms, snapshot.time)
+                let hurt = Hurt::of(legs, walkers.bots.limb_max(place), damage.last_hit_time_ms, snapshot.time)
                     .with_leg_damage(LegDamage::of(&leg_ends, snapshot.time));
                 walkers.bots.hurt(place, hurt);
                 walkers.bots.hit_kind(place, snapshot.time);
                 // [2e] The body's recent hits (`m_recent_hits`): its stagger in the reckoning.
                 walkers.bots.hits(place, &motion.recent_hits);
-                if let Some(pools) = Pools::of_world(&damage.part_health) {
-                    walkers.bots.pools(place, pools);
-                }
+                walkers.bots.pools(place, &damage.part_health);
                 walkers.bots.bullet_hit(place, damage.last_hit_time_ms);
             }
             // [F1] The place's saved stamina record (`srp_validate`'s view of the state, the world format's one definition): a
@@ -1237,7 +1254,7 @@ impl Game {
                 snapshot.time
             );
         }
-        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries));
+        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research));
         log_notes(id, notes);
         walkers
             .bots
@@ -1870,7 +1887,7 @@ mod tests {
     /// again exactly when the storage behind the slot has it (the store of 100, not the old count).
     #[test]
     fn a_bots_pockets_are_its_kits_and_a_new_life_follows_the_storage() {
-        use survarium::v026g::loadouts::{self, PocketStore};
+        use survarium::v026g::loadouts::{self, BOT_GRENADE, PocketStore};
         let mut supports_with_one = 0;
         for role in BotRole::ALL {
             for tier in BotTier::ALL {
@@ -1878,7 +1895,14 @@ mod tests {
                 let equipment = BotEquipment { tier, rusher: RusherKit::Smg, mask: BotMask::Table };
                 let kit = &loadouts::bot_kits_in_stored(equipment, role, true, false, PocketStore::PerLife)[0];
                 let (open, _) = loadouts::pockets(kit);
-                let expect_new = u32::from(role == BotRole::Support && open >= 4);
+                let room = loadouts::BotPocketRoom::of_bot(equipment, role, true);
+                assert_eq!(room.open, open, "{role:?} {tier:?}: the tests' skills open no pocket");
+                let expect_new: u32 = loadouts::bot_pockets(role, room, true)
+                    .iter()
+                    .filter(|item| item.name == BOT_GRENADE.name)
+                    .map(|item| item.count)
+                    .sum();
+                assert!(expect_new == 0 || role == BotRole::Support, "{role:?} {tier:?}: only the support carries one");
                 assert_eq!(loadouts::grenades_in(kit), expect_new, "{role:?} {tier:?}");
                 supports_with_one += u32::from(expect_new == 1);
                 let at = format!("{role:?} {tier:?}");

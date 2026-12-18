@@ -2,7 +2,7 @@
 //! and the hits its statistics show. The word on where the body is goes through [`Bots::fixed`] (`fixed/`).
 
 use super::super::motor::Hurt;
-use super::super::pools::Pools;
+use super::super::pools::{LimbMax, Pools};
 use super::super::view::Place;
 use super::super::{Bots, FallSave, Note, accuracy, body, guns, hands, hit_share, legs, pockets, protection, reflex, sprint_gates, stamina, stock};
 
@@ -225,9 +225,32 @@ impl Bots {
         self.tracker.world_tube_reload(place, at, under_way);
     }
 
-    /// A trusted world's word on one place's health pools (with its body's,
-    /// [`Self::fixed`]): the consumables' need.
-    pub(crate) fn pools(&mut self, place: Place, pools: Pools) {
+    /// A trusted world's word on one place's health pools, its `part_health` (with its body's, [`Self::fixed`]): the
+    /// consumables' need. A bot's limbs hold what its own medical skills give them (Strong Bones,
+    /// [`super::super::stock::DrugFactors`]); a world without the pools changes nothing.
+    pub(crate) fn pools(&mut self, place: Place, part_health: &[f32]) {
+        if let Some(pools) = Pools::of_world(part_health, self.limb_max(place)) {
+            self.seen_pools(place, pools);
+        }
+    }
+
+    /// [Strong Bones] What a whole arm or leg of `place`'s body holds: its bot's own medical skills
+    /// ([`super::super::stock::DrugFactors`]), the native most for a place with no bot.
+    pub(crate) fn limb_max(&self, place: Place) -> LimbMax {
+        match self.bots.get(place) {
+            Some(Some(bot)) => bot.features.stock.pantry.factors().limb_max,
+            _ => LimbMax::NATIVE,
+        }
+    }
+
+    /// The bench stand-in's word on one place's pools, as its own model has them (fixed limb pools: it has no Strong
+    /// Bones).
+    #[cfg(test)]
+    pub(crate) fn stand_in_pools(&mut self, place: Place, pools: Pools) {
+        self.seen_pools(place, pools);
+    }
+
+    fn seen_pools(&mut self, place: Place, pools: Pools) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
             bot.features.stock.pools = Some(pools);
         }

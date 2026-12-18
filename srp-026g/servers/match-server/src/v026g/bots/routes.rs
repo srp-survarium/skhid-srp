@@ -255,13 +255,15 @@ impl RouteTable {
     }
 
     /// The humans' perch share of a map (`level` 1-8) for a mode, by how it scores (items: the battery modes' group;
-    /// tickets: deathmatch's), the all-modes share when the table has none for the group.
+    /// tickets: deathmatch's; points: Research's, which the table has no column for yet), the all-modes share when the
+    /// table has none for the group.
     pub(super) fn perch_share(&self, level: u8, score: ScoreKind) -> Option<PerchShare> {
         let name = format!("level_{level:02}");
         let row = self.perch_maps.iter().find(|r| r.level == name)?;
         let by_mode = match score {
             ScoreKind::Items => row.share_batteries,
             ScoreKind::Tickets => row.share_tdm,
+            ScoreKind::Points => None,
         };
         Some(PerchShare {
             p75: row.p75,
@@ -507,8 +509,9 @@ mod tests {
         assert_eq!(table.perch_share(1, ScoreKind::Items).unwrap().share, 0.0521);
         assert_eq!(table.perch_share(1, ScoreKind::Tickets).unwrap().share, 0.0651);
         assert_eq!(table.perch_share(1, ScoreKind::Tickets).unwrap().p75, 22.3);
-        // No mode group in the row: the all-modes share.
+        // No mode group in the row: the all-modes share; Research has no group in any row.
         assert_eq!(table.perch_share(2, ScoreKind::Tickets).unwrap().share, 0.05);
+        assert_eq!(table.perch_share(1, ScoreKind::Points).unwrap().share, 0.0575);
     }
 
     #[test]
@@ -1271,7 +1274,11 @@ mod tests {
 
     /// The real table on the real maps (private files): every route's
     /// points land on floors and it leaves from its own side. Run with
-    /// `SRP_MAPDATA_DIR` and `SRP_BOT_ROUTES` set, in release.
+    /// `SRP_MAPDATA_DIR` and `SRP_BOT_ROUTES` set, in release. Every mode with
+    /// rows, Research's on its own maps (`level_NN_day_5`); a mode whose map
+    /// files the folder does not have is left out, and said. Each map's world
+    /// as a match has it ([`match_world`]: with `SRP_BENCH_GRID_CACHE`, the
+    /// bench's cached grids).
     #[test]
     #[ignore = "needs the private map files and route table"]
     fn the_real_routes_land_on_the_real_maps_and_leave_from_their_own_side() {
@@ -1289,11 +1296,15 @@ mod tests {
                 RuleMode::Batteries,
                 RuleMode::TimedBatteries,
                 RuleMode::TeamDeathmatch,
+                RuleMode::Research,
             ] {
                 let path =
                     std::path::Path::new(&dir).join(format!("level_{level:02}_day_{mode}.mapdata"));
-                let map = mapdata::MapData::read(&path).unwrap();
-                let world = mapdata::World::build(map, mapdata::CELL, mapdata::Body::default());
+                if !path.is_file() {
+                    eprintln!("level {level} mode {mode}: no map file, left out");
+                    continue;
+                }
+                let world = match_world(Path::new(&dir), &format!("level_{level:02}/day_{mode}"));
                 let mut tactics = Tactics::new(std::sync::Arc::new(world), 1.0);
                 let raw = table.for_map(level, mode);
                 points += raw.iter().map(|r| r.points.len()).sum::<usize>();

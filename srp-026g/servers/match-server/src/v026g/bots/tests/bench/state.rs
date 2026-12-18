@@ -22,6 +22,7 @@ pub(super) struct MatchBench<'a> {
     pub(super) summary: String,
     pub(super) ready_ms: f32,
     pub(super) ready_mb: Option<f64>,
+    /// The match's time limit, ms (`SRP_BENCH_SECONDS`): it ends then, or at its mode's goal first ([`Self::goal_reached`]).
     pub(super) limit_ms: u32,
     /// The match's clock, ms.
     pub(super) clock: u32,
@@ -274,4 +275,18 @@ pub(super) struct Zones {
     pub(super) zone_spots: Vec<Vec3>,
     /// [#2081 v6] The stand-in's catches already read for the believed-against-true line.
     pub(super) catches_read: usize,
+}
+
+impl MatchBench<'_> {
+    /// Whether the match's mode has ended it before its time limit: a Research team reached the goal (the rule's end,
+    /// after which nothing moves), as the live match ends there.
+    pub(super) fn goal_reached(&self) -> bool {
+        self.game.research.as_ref().is_some_and(|research| research.reached_ms().is_some())
+    }
+
+    /// The seconds the match was played, whole, rounded up: its time limit, or less when its goal ended it. What the
+    /// report's lines a second of play divide by.
+    pub(super) fn played_s(&self) -> u32 {
+        self.clock.min(self.limit_ms).div_ceil(1000)
+    }
 }

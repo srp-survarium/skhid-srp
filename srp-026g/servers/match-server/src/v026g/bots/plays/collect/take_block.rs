@@ -121,8 +121,8 @@ impl Ctx<'_> {
     /// [OB1] Whether the map keeps no way home over the floors open all match for this bot's carrier of the battery lying at
     /// `at` (`Tactics::carrier_static_way`, kept for the stand's floor, our container's floor, the bot's side and the zones that
     /// never switch off): the answer the fetch's forecast would read and leave the battery by ([`NO_WAY_HOME_FROM_IT`]). Read,
-    /// never searched: a way not kept yet leaves the battery a candidate, and the first fetch searches it (or the queue ahead
-    /// made it, `carrier_ahead.rs`). Asked as the fetch asks it, from the plain stand (a crossing's edge and a zone take's walk
+    /// never searched: a way not kept yet leaves the battery a candidate, and the first fetch has the queue ahead make it (or it
+    /// made it before, `carrier_ahead.rs`). Asked as the fetch asks it, from the plain stand (a crossing's edge and a zone take's walk
     /// in weigh the zones by their own rules, and the fetch asks no forecast for them). Only the static part: the zones'
     /// schedule looks 30 s and more ahead and stays out of the candidates (`carrier_home.rs`). The battery is offered again
     /// once it lies on another floor or the zones that never switch off change (another key), or the map's kept ways let this
@@ -276,7 +276,7 @@ pub(crate) struct TakeBlocks {
 /// asked). Empty while it carries one.
 pub(crate) fn take_blocks(cx: &Ctx, offered: &[Candidate]) -> TakeBlocks {
     let mut list = Vec::new();
-    if cx.view.objective().has_items() && !cx.view.objective().is_actor(cx.me) {
+    if cx.view.objective().has_items() && !cx.view.objective().carries(cx.me) {
         for battery in 0..cx.view.batteries.len() {
             let Some(at) = cx.battery_lying(battery) else {
                 continue;

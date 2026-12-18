@@ -29,9 +29,12 @@
 mod ambush;
 mod breach;
 mod buddy;
+pub(super) mod capture;
 pub(super) mod clear_first;
 pub(super) mod collect;
+pub(super) mod contest;
 pub(super) mod cover_human;
+mod cover_spot;
 pub(super) mod crossfire;
 pub(super) mod cut;
 mod escort;
@@ -46,6 +49,7 @@ mod late_denial;
 pub(super) mod memo;
 pub(super) mod memory;
 pub(super) mod num;
+pub(super) mod objective_way;
 pub(super) mod pair_up;
 pub(super) mod raid;
 pub(super) mod resupply;
@@ -215,6 +219,11 @@ plays! {
     /// [A324] The camper trap job's bot (`traps.camper_job`): to the way in of a place an enemy holds, crouched where that hides
     /// it, and stays there crouched while it puts a trap down.
     TrapSpot(trap_spot),
+    /// Research: capture a unit, neutralise an enemy's or restore one of ours, from a stand inside it or covering from a
+    /// watch spot (by its slot).
+    Capture(capture, slot),
+    /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
+    Contest(contest),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -313,6 +322,8 @@ pub(super) enum TargetRef {
     /// the job's plays (K2) follow the spot as its place moves with his
     /// kills.
     ThreatSpot(u32),
+    /// Research: a unit, by its index in the config (`MapMode::research`, the HUD's order).
+    Unit(u8),
 }
 
 /// A play's claim that only one bot of a team may hold (research B1
@@ -395,6 +406,14 @@ pub(super) enum Go {
     To { at: Vec3, within_m: f32 },
 }
 
+/// [Research, design 5.2] The unit a capturer is leashed to while its ring runs: its reflex's cover and legs keep it on the
+/// unit's stands (`reflex::Leashed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Leash {
+    /// The unit's index in the config (`TargetRef::Unit`'s).
+    pub(super) unit: u8,
+}
+
 /// What a play wants of the body until its next step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Intent {
@@ -423,6 +442,9 @@ pub(super) struct Intent {
     /// battery's crossing, `collect`, which weighs the damage): no way out
     /// of the zone is walked for it while it has no goal.
     pub(super) zone_ok: bool,
+    /// [objective way] The goal is a waypoint of a way drawn from the humans' routes (`objective_way::Via`): the leg is walked by
+    /// the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
+    pub(super) way_drawn: bool,
     /// A take's stand this step gave up at (`collect`): the bot keeps it,
     /// so its next take of that battery stands elsewhere.
     pub(super) failed_stand: Option<collect::FailedStand>,
@@ -438,6 +460,9 @@ pub(super) struct Intent {
     /// the client starts a use on the key's down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0,
     /// `detect_usable_object` 0x2D84C0, PROVEN), so the press is the tick's, not the play step's.
     pub(super) use_on_meet: Option<Vec3>,
+    /// [Research] The unit the reflex keeps the bot inside ([`Leash`]); none for every play but a Capture with its ring
+    /// running.
+    pub(super) leash: Option<Leash>,
 }
 
 impl Intent {
@@ -454,11 +479,18 @@ impl Intent {
             objective: false,
             straight: false,
             zone_ok: false,
+            way_drawn: false,
             failed_stand: None,
             resupplied: None,
             exact_arrive_m: None,
             use_on_meet: None,
+            leash: None,
         }
+    }
+
+    /// Leashed to `unit` ([`Leash`]).
+    pub(super) fn leashed(self, unit: u8) -> Self {
+        Self { leash: Some(Leash { unit }), ..self }
     }
 
     /// Bound for the enemy base (their container).
@@ -539,6 +571,14 @@ impl Intent {
         }
     }
 
+    /// Along a way drawn from the humans' routes ([`Intent::way_drawn`]).
+    pub(super) fn way_drawn(self) -> Self {
+        Self {
+            way_drawn: true,
+            ..self
+        }
+    }
+
     /// The battery let go of ([`Intent::let_go`]).
     fn let_go(self) -> Self {
         Self {
@@ -603,6 +643,8 @@ pub(super) struct BotFacts<'a> {
     /// Its weapon 1's ammo and what a resupply could bring it to
     /// ([`Input::Ammo`], `resupply`).
     pub(super) ammo: super::guns::Ammo,
+    /// [faster hands] What its hands take where a play holds them ([`super::guns::HandTimes`]).
+    pub(super) hands: super::guns::HandTimes,
     /// The goal its motor walks a crossing or a ring's walk out to, across
     /// zones on all match (`crossing.rs`), while it has a route there.
     pub(super) crossing: Option<Vec3>,
@@ -613,6 +655,9 @@ pub(super) struct BotFacts<'a> {
     pub(super) hit: Option<super::concede::Hit>,
     /// Target of a `Collect` play already committed inside `State::Take`, if any.
     pub(super) in_take: Option<TargetRef>,
+    /// [Research] The unit of its running Capture while it still walks to its stand or watch spot
+    /// (`Running::capture_arriving`): it keeps that unit (`plays::capture::candidates`).
+    pub(super) capture_arriving: Option<TargetRef>,
     /// Active shut landings for this bot (its own failed jumps/drops plus match dead links).
     pub(super) shut_landings: &'a [super::stuck::Shut],
 }
@@ -797,6 +842,7 @@ impl Ctx<'_> {
                 .and_then(|side| self.enemy_side(side))
                 .and_then(|enemy| self.tactics.exits(enemy).get(index).copied()),
             TargetRef::ThreatSpot(id) => self.team.orders.threat.line(id).map(|l| l.at),
+            TargetRef::Unit(index) => self.memo.unit_spots()?.units().get(usize::from(index)).map(|unit| unit.station),
             TargetRef::Spawner(index) => self
                 .tactics
                 .world
@@ -1173,6 +1219,13 @@ impl Ctx<'_> {
         goals::no_way_failing(self.bot.no_way_to, at, self.now)
     }
 
+    /// Whether the drive found no way lately to the very spot `at` (where it takes it: off a lip), for spots nearer each other than
+    /// the replan distance [`Self::no_way_lately`] judges by: a container's stands, one of them up a jump the body does not make.
+    fn no_way_to_spot(&self, at: Vec3) -> bool {
+        let searched = crate::v026g::bots::path::off_lip(&self.tactics.world.grid, at).unwrap_or(at);
+        self.bot.no_way_to.iter().any(|&(goal, until)| self.now < until && goal == searched)
+    }
+
     /// Whether the motor is currently backing off a failed or own-trap-refused search to `at` (`BotFacts::no_way`).
     fn no_way_backing_off(&self, at: Vec3) -> bool {
         self.bot.no_way.is_some_and(|(goal, until)| {
@@ -1304,7 +1357,7 @@ impl Ctx<'_> {
     fn coverers(&self) -> Vec<&PlaceView> {
         self.view
             .team(self.me.team)
-            .filter(|mate| mate.place != self.me.place && !self.view.objective().is_actor(mate))
+            .filter(|mate| mate.place != self.me.place && !self.view.objective().carries(mate))
             .collect()
     }
 
@@ -1825,6 +1878,13 @@ pub(super) fn spawner_worth_checking(
             .any(|k| k.at.distance_xz(spawner.item) <= 2.0)
 }
 
+/// [Research] A capturer on its unit's stand is at the objective (`ObjectiveMap::busy_with_objective`).
+impl super::objective::AtObjective for Running {
+    fn at_objective(&self) -> bool {
+        self.on_stand()
+    }
+}
+
 impl Running {
     /// [anomaly batteries] Whether this is a Collect take inside an energy core's zones (`team::Commit::ZoneWalk`).
     pub(super) fn in_zone_take(&self) -> bool {
@@ -1841,6 +1901,37 @@ impl Running {
         matches!(self, Self::Collect(state) if collect::finishing(state, target, cx))
     }
 
+    /// [Research] Whether this is a capturer inside its unit with its team's ring running (`capture::capturing`): held as a
+    /// finishing take is (`team::Commit::Finish`).
+    pub(super) fn capturing(&self, target: TargetRef, cx: &Ctx) -> bool {
+        matches!(self, Self::Capture(state) if capture::capturing(state, target, cx))
+    }
+
+    /// [Research] The stand of a Capture inside its unit, going to it or on it (`capture::stand_of`).
+    pub(super) fn capture_stand(&self) -> Option<Vec3> {
+        match self {
+            Self::Capture(state) => capture::stand_of(state),
+            _ => None,
+        }
+    }
+
+    /// [Research] Whether this is a Capture still walking to its stand or watch spot, the bot at `feet`
+    /// (`capture::arriving`).
+    pub(super) fn capture_arriving(&self, feet: Vec3) -> bool {
+        matches!(self, Self::Capture(state) if capture::arriving(state, feet))
+    }
+
+    /// [Research] Whether this is a Capture on its stand: busy for the team's jobs (`capture::on_stand`).
+    pub(super) fn on_stand(&self) -> bool {
+        matches!(self, Self::Capture(state) if capture::on_stand(state))
+    }
+
+    /// [Research] Whether the bot `me` waits at the post this play on `target` sent it to: a unit's cover on its spot with a mate
+    /// inside (`capture::at_post`). A waiting bot has the time for its trap habit (`traps::habit::gate`).
+    pub(super) fn at_post(&self, target: TargetRef, me: &PlaceView, view: &MatchView) -> bool {
+        matches!(self, Self::Capture(state) if capture::at_post(state, target, me, view))
+    }
+
     /// Whether the play is a hold still walking to the spot it holds from
     /// (`commit.hold_to_arrival`).
     pub(super) fn travelling(&self) -> bool {
@@ -1852,11 +1943,13 @@ impl Running {
         )
     }
 
-    /// The human route a Roam or Raid::Via run is on: the side's route number and when it was drawn/priced.
+    /// The human route a Roam or Raid::Via run, or a Capture's way to its unit (`objective_way`), is on: the side's
+    /// route number and when it was drawn/priced.
     pub(super) fn route_claim(&self) -> Option<(usize, u32)> {
         match self {
             Self::Roam(roam::State::Route { route, drawn, .. }) => Some((*route, *drawn)),
             Self::Raid(raid::State::Via { route: Some(route), priced, .. }) => Some((*route, *priced)),
+            Self::Capture(capture::State::ByRoute { via, .. }) => Some(via.claim()),
             _ => None,
         }
     }
@@ -1897,7 +1990,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
-        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot, _) => None,
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest, _) => None,
     }
 }
 

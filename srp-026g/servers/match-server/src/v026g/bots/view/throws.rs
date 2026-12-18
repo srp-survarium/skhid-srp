@@ -38,6 +38,12 @@ impl Tracker {
         self.places.get(place)?.throws.smoke_key()
     }
 
+    /// The grenade throw power (modifier 27's sum) of the kit `place` uses, where its pockets are known (else 0): its throws
+    /// fly at `throw_power x max(0, 1 + this)` (`arc::Grenade::thrown_with`).
+    pub(crate) fn throw_power(&self, place: Place) -> f32 {
+        self.places.get(place).map_or(0.0, |state| state.throws.throw_power())
+    }
+
     /// The smoke clouds in the match now, those still in the air included ([`super::smoke`]).
     #[cfg(test)]
     pub(crate) fn clouds(&self) -> &[Cloud] {

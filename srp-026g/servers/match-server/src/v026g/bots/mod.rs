@@ -115,6 +115,7 @@ mod protection;
 mod push;
 pub(super) mod recoil;
 pub(super) mod reflex;
+mod research_plan;
 mod rest;
 mod rng;
 mod route_end;
@@ -140,6 +141,9 @@ mod trap_know;
 mod trap_react;
 pub mod traps;
 pub mod tuning;
+mod unit_answers;
+// Research's units on the map: stands and watch spots, made at the map's load (`unit_spots.rs`).
+pub mod unit_spots;
 mod unreachable;
 pub(super) mod view;
 mod view_schedule;
@@ -475,6 +479,9 @@ pub(super) struct Bots {
     /// data has the map (`MapMode::container_teams`); without it, as the
     /// built map has them ([`Self::with_container_teams`]).
     container_teams: Option<[u8; 2]>,
+    /// Research's units as the match's map has them (`MapMode::research`), whose spots the map's load makes
+    /// ([`Self::set_research_units`]); none in another mode.
+    research_units: Option<research_rule::Params>,
     /// The static info's seed (`registry::static_id`): every anomaly's
     /// random stream starts from it (`anomalies.rs`).
     static_seed: u32,
@@ -483,9 +490,12 @@ pub(super) struct Bots {
     tunings: tuning::TeamTunings,
     /// The real-map bench's human stand-in (`SRP_BENCH_HUMAN`, CG-12):
     /// the plays take this bot for a human, and its commander gives it
-    /// Raid whenever Raid is a candidate.
+    /// [`Self::bench_human_takes`] whenever that is a candidate.
     #[cfg(test)]
     bench_human: Option<Place>,
+    /// The play the stand-in human takes whenever it is a candidate: Raid, or Capture (`SRP_BENCH_HUMAN_PLAY=capture`).
+    #[cfg(test)]
+    bench_human_takes: plays::PlayKind,
     /// [A244] The self-balancing counts the stand-in human's duels as a human's (`SRP_BENCH_HUMAN_DIAL=on`): the tracker
     /// takes his place for a bot, so without it the bench's dial never moves.
     #[cfg(test)]
@@ -783,6 +793,7 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten() {
             bot.reflex.set_frags_left(self.tracker.frags_left(bot.place));
             bot.reflex.set_smoke_key(self.tracker.smoke_key(bot.place));
+            bot.reflex.set_throw_power(self.tracker.throw_power(bot.place));
         }
     }
 

@@ -100,6 +100,36 @@ The Tab screen shows time left, kills and streaks, and who is a bot. Blackout hi
 - Enemy kills and streaks → PairUp, the commander's top-enemy focus.
 - The bot flag of a place → `know.rs` (humans' lanes), `MatchSignals`.
 
+## `ResearchUnits`
+
+Research's units under the score bar (the hud movie's `ResearchUnits.as` and `ResearchAlert.as`; the world markers show
+the same): each unit's owner, the ring of the capture under way, its time left (whole seconds, rounded up), the swords
+when both teams are inside, the "!" when the enemy alone advances, the scores, and the player's own unit drawn larger.
+Never how many enemies are inside, nor who.
+
+- `view::UnitsShown::of` (`view/research.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`,
+  the map's `MapMode::research`) as the game makes its own HUD → `WorldFacts::research` → `MatchView::research`. The
+  rule's counts and the other team's roster stop there: the view has the time left and the swords they give, and each
+  team's own places inside.
+- `MatchView::research` → `TeamKnowledge::units` (`know/units.rs`, `UnitBeliefs::read`, from `facts.rs`): each unit from
+  the team's side, when its activity began, and an attack on one of ours.
+- `UnitsShown::scores` → `MatchView::points` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
+- `MatchView::research` → `plays::capture` (`plays/capture.rs`): which units are not ours or ours below full (the owner
+  and the ring), whether the bot is inside by its team's places (on a stand not inside, it gives the stand up), and our
+  capture running (crouched on the stand; `Running::capturing`, the slot rule's `Commit::Finish`).
+- `MatchView::research` → `research_plan::plan` (`research_plan.rs`, by the commander, `commander/research_plan.rs`):
+  each unit's owner and ring, the scores and the match's time left; with the mode's points table and capture times
+  (`research_rule::Params`, which every player knows), the units the team's Captures go for (`TeamOrders::research`).
+- `UnitsShown::units[..].own_inside` with the team's places (`research_plan::humans_inside`, the commander's plan
+  stage): our living humans inside each unit, as the HUD and the teammates' markers show the team's own places inside; a
+  human's unit is our capture in the plan (design 5.6).
+- `TeamKnowledge::units` → `UnitBelief::attack` (`know/units.rs`): an attack on one of our units, from the HUD's first
+  world of the enemies on it (their "!", or the swords) until it shows neither or the unit is no longer ours →
+  `unit_answers::answers` (`unit_answers.rs`, by the commander, `commander/unit_answers.rs`): whether the team answers
+  it (one draw an attack), each answerer's notice delay, and who can be there before the timer runs out
+  (`TeamOrders::answers`) → `plays::contest` (`plays/contest.rs`): the timer under the unit, to step inside at its end;
+  the attack's end, to end.
+
 ## Open: reads of enemy truth no HUD gives
 
 Found while writing this ledger; each is a fairness question for its own ticket, not part of the ledger:

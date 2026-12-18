@@ -17,8 +17,8 @@ pub(super) fn memory(m: &mut MatchBench, _: &mut Report) {
 
 /// The worlds' handling and the polls' parts.
 pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
+    let limit_s = m.played_s();
     let MatchBench {
-        run: &Run { limit_s, .. },
         map: &MapBench { ref project, built_s, .. },
         per_team, ref teams, ref bots, ref game, ref summary, ready_ms, ref mut times,
         worlds: Worlds { world_ms, worlds_waiting, world_bots, worlds_fed, world_bots_max, world_max_at, .. },
@@ -129,7 +129,8 @@ pub(super) fn polls(m: &mut MatchBench, r: &mut Report) {
 /// [CPU] The same parts on the thread's CPU (`cpu_time`: what the thread ran, without the time it waited for a core),
 /// the named costs' share of each, the ticks' own time by part (`bench_cpu`), the polls, and the clock's own reads.
 pub(super) fn thread_cpu_parts(m: &mut MatchBench, r: &mut Report) {
-    let MatchBench { run: &Run { limit_s, .. }, ref mut times, before: Before { clock_reads_before, .. }, .. } = *m;
+    let limit_s = m.played_s();
+    let MatchBench { ref mut times, before: Before { clock_reads_before, .. }, .. } = *m;
     let Report { total, .. } = *r;
     use crate::v026g::bots::bench_cpu::Part;
     let per_s = |s: f64| s * 1e3 / f64::from(limit_s.max(1));

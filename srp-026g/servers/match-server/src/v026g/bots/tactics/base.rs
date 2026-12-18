@@ -516,19 +516,26 @@ impl TacticsBase {
         let Some(target) = centroid(&theirs) else {
             return Vec::new();
         };
+        // The way out of our spawn toward theirs, as far as the ground goes: their spawns' centre need not be a floor
+        // anyone reaches (level_02: inside a closed hut the side's spawns ring; level_05/day_2: on a raised spawn left by
+        // a drop that no way climbs), and a side whose every way there failed had no exits at all. The spawn of theirs
+        // nearest that centre stands in where the centre's floor is in a piece of the grid ours never joins.
+        let grid = &self.world.grid;
+        let goals: Vec<mapdata::NodeId> = {
+            let mut by_centre = theirs.clone();
+            by_centre.sort_by(|a, b| a.distance_xz(target).total_cmp(&b.distance_xz(target)));
+            let mut goals: Vec<mapdata::NodeId> = grid.locate(target, LOCATE_M).into_iter().collect();
+            goals.extend(by_centre.first().and_then(|&spawn| grid.locate(spawn, LOCATE_M)));
+            goals
+        };
         let mut exits: Vec<Vec3> = Vec::new();
         for spawn in ours.iter().step_by(ours.len().div_ceil(6).max(1)) {
             // The whole grid's search, the very cheapest way (once a map).
-            let grid = &self.world.grid;
-            let Some(route) = grid
-                .locate(*spawn, 1.5)
-                .zip(grid.locate(target, LOCATE_M))
-                .and_then(|(from, to)| {
-                    // Every zone counts as active here: no anomalies are
-                    // attached to the base.
-                    path::plan_where(grid, from, to, |node| self.hazards.allowed(node, 0))
-                })
-            else {
+            let Some(route) = grid.locate(*spawn, 1.5).and_then(|from| {
+                // Every zone counts as active here: no anomalies are
+                // attached to the base.
+                goals.iter().find_map(|&to| path::plan_toward_where(grid, from, to, |node| self.hazards.allowed(node, 0)))
+            }) else {
                 continue;
             };
             // The first point 30-60 m along that is out of every spawn area.

@@ -9,6 +9,19 @@ release that made it what it is now.
 
 ---
 
+## 18 Dec, 16:25 — two new modes against bots (update required)
+
+Start the game through the launcher: it downloads the update (83 MB).
+
+- **Player vs Bots has two more modes: Protective Device: chargers (timed batteries) and Research.** Both are played with bots on your side and against you, by day, in the evening and in rain, on Rudnya, School, Vostok Radar Station, Chemical Plant, Tarakanovsky Fort, Mamayev Kurgan, Vector Laboratory and Cologne.
+- Pick either one in the mode list of the Player vs Bots panel. They can also come up in the bot votes of public rooms, and a private room with bots can have them.
+- In Research, one bot captures a unit while another covers the way the enemy comes from. They may come back to defend a unit that is attacked, and they count on you when you are capturing one.
+- **Bots are stronger.** They have about twice as many skill points, at every equipment level. Their rifle and SMG bullets used to fly slightly wide of the target; that is fixed. They carry more medicine, their arms and legs are harder to break, and they throw grenades farther.
+- Bots shoot their own teammates less often and get stuck a little less.
+- On School and Tarakanovsky Fort, one team's bots did not know where the enemy leaves its spawn. Now they do (on the Fort, in the battery modes).
+- A bot carrying a battery could freeze at its base on Cologne. Fixed.
+- Offline mode does not work with this update until the next full release.
+
 ## 18 Dec, 11:51 — TODO: the owner's words (update required)
 
 <!-- Revision 103 (026g-rev103), released 2026-12-18 11:51 UTC. To be worded for players; what it shipped: -->

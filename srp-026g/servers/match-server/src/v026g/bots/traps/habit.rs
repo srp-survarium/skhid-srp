@@ -284,6 +284,8 @@ pub(crate) enum Refusal {
 pub(super) struct Facts {
     pub(super) now: u32,
     pub(super) play: Option<PlayKind>,
+    /// The bot waits at its play's post (`plays::Running::at_post`): an urgent play leaves it the time.
+    pub(super) at_post: bool,
     pub(super) carrying: bool,
     pub(super) health: f32,
     /// An enemy seen now, or sensed within `enemy_quiet_s`, or known within
@@ -302,7 +304,8 @@ pub(super) struct Facts {
 pub(super) fn urgent(play: PlayKind) -> bool {
     match play {
         PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Raid | PlayKind::Station
-        | PlayKind::Retreat | PlayKind::Heal | PlayKind::Hunt | PlayKind::Trade | PlayKind::LateDenial => true,
+        | PlayKind::Retreat | PlayKind::Heal | PlayKind::Hunt | PlayKind::Trade | PlayKind::LateDenial | PlayKind::Capture
+        | PlayKind::Contest => true,
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Sneak | PlayKind::Flank | PlayKind::Crossfire
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Buddy
         | PlayKind::Cut | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot => false,
@@ -311,7 +314,7 @@ pub(super) fn urgent(play: PlayKind) -> bool {
 
 /// Whether a bot at a think may place one: `Ok`, or the first reason not.
 pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
-    if let Some(play) = f.play.filter(|play| urgent(*play)) {
+    if let Some(play) = f.play.filter(|play| urgent(*play) && !f.at_post) {
         return Err(Refusal::Play(play));
     }
     if f.carrying {

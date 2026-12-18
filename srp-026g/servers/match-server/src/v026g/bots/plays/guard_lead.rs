@@ -175,7 +175,7 @@ pub(super) const PLAY: Play = Play {
 };
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
+    if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
     let Some(ours) = cx.view.container_of(cx.me.team) else {

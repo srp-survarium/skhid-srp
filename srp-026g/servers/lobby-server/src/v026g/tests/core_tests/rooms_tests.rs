@@ -2456,8 +2456,9 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
         .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
-    assert_eq!(bot_maps.len(), crate::v026g::pvb::MAPS.len());
-    assert!(bot_maps.len() < entries.len());
+    // Every offered map the test data has (it has no Research pack).
+    assert_eq!(bot_maps.len(), crate::v026g::pvb::offered_maps().count());
+    assert!(bot_maps.len() <= entries.len());
     world.core.settings.pvb.enabled = true;
     // Even if every entry were listed, only the offered PvB maps are ready.
     world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
@@ -3250,7 +3251,7 @@ fn private_bot_room_selects_mode(mode: maps::GameMode) {
     assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 11);
 }
 
-/// Private rooms with bots are restricted to supported PvB maps whose built files are ready:
+/// Private rooms with bots are restricted to supported PvB maps (`pvb::MAPS`) whose built files are ready:
 /// unsupported maps/modes are rejected on creation, mixed pools retain only
 /// supported maps, and starting a match is refused if a built file goes missing.
 #[test]
@@ -3280,11 +3281,9 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
         .next()
         .expect("a FreeForAll map")
         .id;
-    let timed = maps::playable_in(GameMode::TimedBatteries)
-        .next()
-        .expect("a TimedBatteries map")
-        .id;
-    world.core.settings.maps = vec![bat_id, tdm_id, unbuilt, blackout, evening, ffa, timed];
+    // Every map of the bots' modes in the tests' data is offered (timed batteries in its three weathers too): the
+    // unsupported ones are the free-for-all and the unbuilt Fort rain.
+    world.core.settings.maps = vec![bat_id, tdm_id, unbuilt, blackout, evening, ffa];
     let entries = world.core.room_entries();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
@@ -3308,7 +3307,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
 
     let alice = world.connect("Alice");
     // Unavailable maps and modes are refused with code 8 (Bad).
-    for bad_id in [unbuilt, ffa, timed] {
+    for bad_id in [unbuilt, ffa] {
         let create = RoomCreate {
             pin: Some(1111),
             kind: PrivateKind::WithBots { size: 8 },
@@ -3330,7 +3329,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     let mixed = RoomCreate {
         pin: Some(2222),
         kind: PrivateKind::WithBots { size: 8 },
-        pool: [bat_id, tdm_id, unbuilt, blackout, evening, ffa, timed]
+        pool: [bat_id, tdm_id, unbuilt, blackout, evening, ffa]
             .into_iter()
             .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),
     };
@@ -3343,7 +3342,6 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     assert!(room.pool.contains(&blackout));
     assert!(room.pool.contains(&evening));
     assert!(!room.pool.contains(&ffa));
-    assert!(!room.pool.contains(&timed));
 
     // Delete the built files after room creation: starting the room must be refused.
     std::fs::remove_file(dir.join("bat.grid")).unwrap();

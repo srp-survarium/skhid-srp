@@ -381,6 +381,10 @@ pub(crate) struct Body {
     /// Whether each of its three kits carries the radio (`respawn_booster`): the respawn booster works by being carried, so the delay
     /// of a death is the mode's time less the radio's only in a kit that has one ([`Game::set_radio_kits`]).
     pub(crate) radio: [bool; 3],
+    /// What each of its kits wears against a zone's hits, by kit ([`Game::set_zone_armours`]): its profile's, priced as the
+    /// live server prices a bot (`game::zone_armour_of`: the items and the kit's skills). None for a body with no profile,
+    /// which wears nothing against them.
+    pub(crate) zone_armour: Vec<Arc<crate::v026g::bots::zone_cost::ZoneArmour>>,
     pub(crate) carrying: Option<usize>,
     /// No shot before this tick: the weapon coming up after a drop
     /// ([`draw_ms`]).
@@ -404,6 +408,12 @@ pub(crate) struct Body {
     /// [body physics S2] The shared model's body (`SRP_BENCH_STAND_IN_BODY=client`, [`standin_jump::stand_in_client_body`]): its kept
     /// controller owns the feet, their height included. None until the body's first step after a spawn.
     pub(crate) client: Option<client_body::ClientBody>,
+    /// The game's +205h `m_colliding_with_player`: set on both bodies of an enemy pair the world put back for coming within the
+    /// two radii (`bullet_physics_world::tick` 0x75811, 0x75848; the enemy block, `body_block_m`), cleared only by the controller's
+    /// `initialize` (a spawn; the exe's writers and 18 live recordings, `collision_world.md` §3). The body's world carries it in its
+    /// controller block, as the client's does, so the bots' view reads a
+    /// point-blank contact as the game reports it (`view::close_fix_contact`).
+    pub(crate) colliding_with_player: bool,
     /// [body physics S2] A shared-model body is in the air (in a jump, or falling: see [`Body::in_air`]) after its last step.
     pub(crate) client_air: bool,
     /// [body physics S2] Where a shared-model body last left the ground not in a jump (a walk off an edge): the route tallies read
@@ -582,6 +592,8 @@ pub(crate) struct Game {
     pub(crate) tickets: Option<[u32; 2]>,
     /// Timed batteries: the game's rule ([`super::standin_timed`]).
     pub(crate) timed: Option<super::standin_timed::TimedRule>,
+    /// Research: the game's rule ([`super::standin_research`]); its scores are [`Self::points`].
+    pub(crate) research: Option<super::standin_research::ResearchRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
     /// By place: its bot's kit now (`Reflex::arms`), which a body's weapon is
     /// filled from at a spawn or a switch (A277, [`standin_weapon::Fill`]);
@@ -791,7 +803,7 @@ pub(crate) struct Game {
     pub(crate) spread: bool,
     /// The client's sprint and jump gates on shots and the aim-in (`SRP_BENCH_SPRINT_GATE`, `SRP_BENCH_JUMP_GATE`).
     pub(crate) gates: bench_spread::ClientGates,
-    /// [A241] An aimed automatic's shot leaves right of the view by the client's aim sway when `Live` (`SRP_BENCH_AIM_SWAY=live`,
+    /// [A241] An aimed automatic's shot leaves toward the larger yaw of the view by the client's aim sway when `Live` (`SRP_BENCH_AIM_SWAY=live`,
     /// [`crate::v026g::bots::recoil::AIM_SWAY_DEG`]); and each team's shots so turned, with the degrees in all.
     pub(crate) aim_sway: crate::v026g::bots::recoil::ClientSway,
     pub(crate) swayed: [(u32, f32); 2],
@@ -916,6 +928,15 @@ impl Game {
         }
     }
 
+    /// What each bot's kits wear against a zone's hits, from the profiles (by place), as the live server prices its bots
+    /// (`game::zone_armour_of`: the kit's items and its skills' modifiers, Resistance and `anomaly_damage`): the routed zones
+    /// ([`Self::zone_tick_routed`]) hurt a body through the armour of the kit it is in.
+    pub(crate) fn set_zone_armours(&mut self, profiles: &[survarium::v026g::match_msgs::static_info::MatchProfile]) {
+        for (body, profile) in self.bodies.iter_mut().zip(profiles) {
+            body.zone_armour = (0..profile.kits.len()).map(|kit| Arc::new(crate::v026g::game::zone_armour_of(profile, kit))).collect();
+        }
+    }
+
     /// The frag grenades each bot's three kits hold, by place ([`standin_grenade::Stock`]): the first life's hand is filled at
     /// once. A match that does not call this carries a grenade for every throw.
     pub(crate) fn set_grenade_kits(&mut self, kits: &[[standin_grenade::KitGrenades; 3]]) {
@@ -998,6 +1019,7 @@ impl Game {
             spawned: 0,
             shield: standin_protection::Shield::default(),
             radio: [true; 3],
+            zone_armour: Vec::new(),
             carrying: None,
             drawn_at: 0,
             moved: 0.0,
@@ -1008,6 +1030,7 @@ impl Game {
             lift_since: None,
             kept: None,
             client: None,
+            colliding_with_player: false,
             client_air: false,
             client_fall_from: None,
             client_press: None,
@@ -1043,6 +1066,7 @@ impl Game {
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
             timed,
+            research: None,
             inputs: vec![VecDeque::new(); teams.len()],
             kits: vec![None; teams.len()],
             history: VecDeque::new(),
@@ -1226,6 +1250,7 @@ impl Game {
         body.stagger.reset();
         body.flight = None;
         body.client = None;
+        body.colliding_with_player = false;
         body.client_air = false;
         body.client_fall_from = None;
         body.client_press = None;
@@ -1486,6 +1511,8 @@ impl Game {
         // tick of travel, `fact-own-eye.md` 4), as `lead_own` reckons.
         self.shoot(tick);
         let mut segs: Vec<standin_capsule::Seg> = Vec::new();
+        // The enemy pairs the block put back this tick (the body, the enemy in its way): both are flagged after the moves.
+        let mut contacts: Vec<(usize, usize)> = Vec::new();
         for place in 0..n {
             if self.camper.is_some_and(|(p, _)| p == place) {
                 continue;
@@ -1650,8 +1677,8 @@ impl Game {
                     let kin = client_body::Kin { level, legs_broken: gate == super::super::legs::LegGate::Stand };
                     let t = client.tick(&super::standin_jump::GridWalker(grid), kin, client_body::Input { keys: newest, yaw: body.yaw });
                     // An enemy body in the way: the move that closes on it within the two radii is not made (the world sets both back).
-                    let blocked = self.body_block_m.is_some_and(|m| {
-                        standing.iter().enumerate().any(|(other, &(at, team, alive))| {
+                    let blocker = self.body_block_m.and_then(|m| {
+                        standing.iter().enumerate().position(|(other, &(at, team, alive))| {
                             other != place
                                 && alive
                                 && team != body.team
@@ -1660,6 +1687,8 @@ impl Game {
                                 && t.feet.distance_xz(at) < body.feet.distance_xz(at)
                         })
                     });
+                    contacts.extend(blocker.map(|other| (place, other)));
+                    let blocked = blocker.is_some();
                     if blocked {
                         super::standin_jump::client_moves::count(super::standin_jump::client_moves::Kind::Blocked);
                         client = held;
@@ -1840,8 +1869,8 @@ impl Game {
                         body.lift_since = None;
                     }
                     // An enemy body in the way: the move that closes on it within the two radii is not made.
-                    let blocked = self.body_block_m.is_some_and(|m| {
-                        standing.iter().enumerate().any(|(other, &(at, team, alive))| {
+                    let blocker = self.body_block_m.and_then(|m| {
+                        standing.iter().enumerate().position(|(other, &(at, team, alive))| {
                             other != place
                                 && alive
                                 && team != body.team
@@ -1850,6 +1879,8 @@ impl Game {
                                 && feet.distance_xz(at) < body.feet.distance_xz(at)
                         })
                     });
+                    contacts.extend(blocker.map(|other| (place, other)));
+                    let blocked = blocker.is_some();
                     // A walk off an edge (the move ends a step or more down, not a lift): with `SRP_BENCH_STAND_IN_WALKOFF` it falls from
                     // where the walk took it, keeping the walk's speed across (`standin_jump::stand_in_walk_off`), instead of being put
                     // on the floor below in one tick.
@@ -1943,6 +1974,10 @@ impl Game {
             let sprint_keys = Kinematics::sprints(body.keys);
             body.stamina.tick(tick, sprint_state, sprint_keys);
         }
+        for (a, b) in contacts {
+            self.bodies[a].colliding_with_player = true;
+            self.bodies[b].colliding_with_player = true;
+        }
         standin_damage::regenerate(&self.damage, &mut self.bodies, tick);
         self.use_and_drop(&pressed);
         self.resupply(&pressed);
@@ -1956,6 +1991,18 @@ impl Game {
         let placed = self.batteries.len();
         if let Some(at) = self.timed.as_mut().and_then(|timed| timed.tick(tick, placed)) {
             self.batteries.push(Lying::Free(at, 0));
+        }
+        // Research: the game's rule on the bodies the tick left, its scores the points.
+        if let Some(rule) = self.research.as_mut() {
+            let bodies = self.bodies.iter().map(|body| {
+                body.alive.then_some(super::standin_research::Living {
+                    team: body.team,
+                    feet: body.feet,
+                    crouched: body.keys & key::CROUCH != 0,
+                })
+            });
+            rule.tick(bodies, tick, TICK_MS);
+            self.points = rule.scores();
         }
     }
 
@@ -2178,7 +2225,8 @@ impl Game {
         shield.fired();
         let body = &self.bodies[shooter];
         let eye = Self::eye(body);
-        // [A241] Down the sights an automatic's shot leaves right of the view by the client's aim sway (a smaller yaw is right).
+        // [A241] Down the sights an automatic's shot leaves toward the larger yaw of the view by the client's aim sway, as the
+        // live bullets do (`recoil::AIM_SWAY_DEG`).
         let sway_deg = if self.aim_sway == crate::v026g::bots::recoil::ClientSway::Live && crate::v026g::bots::recoil::sways(body.gun) {
             body.spread.aimed_ms(body.keys, at).map_or(0.0, crate::v026g::bots::recoil::aim_sway_deg)
         } else {
@@ -2190,7 +2238,7 @@ impl Game {
             team.1 += sway_deg;
         }
         let body = &self.bodies[shooter];
-        let [fx, fz] = forward(body.yaw - sway_deg.to_radians());
+        let [fx, fz] = forward(body.yaw + sway_deg.to_radians());
         let pitch = body.view_elevation();
         let (c, s) = (pitch.cos(), pitch.sin());
         let dir = Vec3::new(fx * c, s, fz * c);
@@ -2757,6 +2805,11 @@ impl Game {
                 self.stats[killer].0 += 1;
                 self.last_kills[killer] = tick;
                 self.stats[killer].2 += 1;
+                // Research: the invader's kill, by the rule's state before this tick's.
+                let teams = (self.bodies[killer].team, self.bodies[target].team);
+                if let Some(rule) = self.research.as_mut() {
+                    rule.kill(killer, target, teams.0, teams.1);
+                }
             }
             Kill::Own => {}
         }
@@ -2966,7 +3019,7 @@ impl Game {
     }
 
     /// [`Self::zone_tick`] with the zones' hits going where the client sends them (`zone_cost.rs`): each zone's
-    /// hit a second, worked out for the armour the body wears (its kit's), goes to the body, the head, the
+    /// hit a second, worked out for the armour the body wears (its kit's, [`Self::set_zone_armours`]), goes to the body, the head, the
     /// infection (no regeneration) and the pain pools; the anomaly fields still hurt the body pool by their raw
     /// hit. A body dies where it stands when any of those pools runs out (the client kills at 0 in each).
     fn zone_tick_routed(&mut self, inside: &Hazards, on: &Hazards, baked: bool) {
@@ -2986,7 +3039,7 @@ impl Game {
             let Some(node) = self.world.grid.locate(body.feet, 1.0) else {
                 continue;
             };
-            let armour = super::standin_damage::zone_armour_of(self.damage.tier, self.damage.rusher, self.damage.mask, body.gun.item);
+            let armour = body.zone_armour.get(body.heal.kit()).cloned().unwrap_or_default();
             let centre = self.body_dose_point(place);
             let now = self.zone_now(node, inside, on, tick);
             let was_off = std::mem::replace(&mut self.bodies[place].zone_prev_off, now.in_shape && !now.any_active);
@@ -3411,7 +3464,11 @@ impl Game {
                 let saved = body
                     .client
                     .filter(|_| body.alive && body.flight.is_none() && super::standin_jump::stand_in_world_controller())
-                    .map(|c| c.save());
+                    .map(|c| {
+                        let mut saved = c.save();
+                        saved.colliding_with_player |= body.colliding_with_player;
+                        saved
+                    });
                 Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None, carrying: None,
                 time: self.tick,
                 alive: body.alive,
@@ -3456,6 +3513,8 @@ impl Game {
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
+            // Research: what the HUD shows of the rule's state, as the server makes it from a world's rule.
+            research: self.research.as_ref().map(super::standin_research::ResearchRule::shown),
             batteries: self
                 .batteries
                 .iter()
@@ -3493,7 +3552,8 @@ impl Game {
             // [A364 P11] With the legs' `leg_damage` affects, as a live world carries them (`game/driven.rs`): the bots' jump gate is
             // the affect, not the pool. [legs] Each leg's own ([`Body::leg_damage`]): one or both.
             .map(|b| {
-                Hurt::of(b.legs.map(Some), b.last_hit, tick).with_leg_damage(b.leg_damage(tick))
+                // The stand-in's limb pools are the native 0.5 (no Strong Bones in its model, `stand_in_pools`).
+                Hurt::of(b.legs.map(Some), crate::v026g::bots::pools::LimbMax::NATIVE, b.last_hit, tick).with_leg_damage(b.leg_damage(tick))
             })
             .collect();
         self.hurts.push_back((tick, hurts));

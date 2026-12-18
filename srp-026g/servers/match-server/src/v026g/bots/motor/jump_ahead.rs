@@ -365,6 +365,13 @@ impl Motor {
         self.decision.lining = Lining::Walk;
     }
 
+    /// Tests: the route jump from `take_off` to `landing` given up, its tries spent for the match.
+    #[cfg(test)]
+    pub(crate) fn test_spend_jump(&mut self, take_off: Vec3, landing: Vec3) {
+        self.route_jump.link_tries.set(take_off, landing, JUMP_TRIES);
+        self.route_jump.jump_try = None;
+    }
+
     /// Tests: on a jump's straight line within [`STRAIGHT_JUMP_M`] ([`Self::on_jump_line`]).
     #[cfg(test)]
     pub(crate) fn test_on_jump_line(&mut self) {

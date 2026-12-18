@@ -65,6 +65,8 @@ pub(crate) struct Scenario {
     pub(super) crossing: Option<Vec3>,
     pub(super) held_choke: Option<(Place, Vec3, u32)>,
     pub(super) in_take: Option<TargetRef>,
+    /// `BotFacts::capture_arriving`.
+    pub(super) capture_arriving: Option<TargetRef>,
     pub(super) shut_landings: Vec<crate::v026g::bots::stuck::Shut>,
 }
 
@@ -147,6 +149,7 @@ impl Scenario {
             crossing: None,
             held_choke: None,
             in_take: None,
+            capture_arriving: None,
             shut_landings: Vec::new(),
         };
         s.signals();
@@ -318,9 +321,11 @@ impl Scenario {
                 dry: self.dry,
                 hit: self.hit,
                 ammo: self.ammo,
+                hands: crate::v026g::bots::guns::HandTimes::default(),
                 crossing: self.crossing,
                 held_choke: self.held_choke,
                 in_take: self.in_take,
+                capture_arriving: self.capture_arriving,
                 shut_landings: &self.shut_landings,
             },
             memory: &self.memory,
@@ -752,10 +757,10 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(|k| k.family() == Family::Push), [Intercept, LateDenial, Trade, Hunt, Breach]);
     assert_eq!(of(|k| k.family() == Family::Sneak), [Sneak, Flank, Raid]);
     assert_eq!(of(|k| k.family() == Family::Support), [Escort, CoverHuman, PairUp, Buddy]);
-    assert_eq!(of(|k| k.family() == Family::None), [Roam, Collect, Retreat, Heal, Station, Resupply, TrapSpot]);
+    assert_eq!(of(|k| k.family() == Family::None), [Roam, Collect, Retreat, Heal, Station, Resupply, TrapSpot, Capture, Contest]);
     assert_eq!(
         of(PlayKind::seeks_fight),
-        [Ambush, Intercept, Flank, Crossfire, PairUp, HoldExit, GuardLead, Trade, Hunt, Cut, Breach]
+        [Ambush, Intercept, Flank, Crossfire, PairUp, HoldExit, GuardLead, Trade, Hunt, Cut, Breach, Contest]
     );
     assert_eq!(of(PlayKind::holds_angle), [Ambush, Crossfire, HoldExit, GuardLead, Cut]);
     assert_eq!(of(PlayKind::takes_post), [Crossfire, HoldExit, Cut]);

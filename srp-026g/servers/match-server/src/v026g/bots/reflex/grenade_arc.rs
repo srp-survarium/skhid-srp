@@ -134,21 +134,22 @@ pub(super) fn planned_thrower(me: &PlaceView, hold_ms: u32) -> arc::Thrower {
     arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(hold_ms) }
 }
 
-/// Real frag tap reach from `me` over `target_y`, at least `c.grenade_m.1`.
-pub(super) fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning) -> f32 {
+/// Real frag tap reach from `me` over `target_y` with `grenade` (the bot's, at its kit's throw power), at least
+/// `c.grenade_m.1`.
+pub(super) fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning, grenade: &arc::Grenade) -> f32 {
     let thrower =
         arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(0) };
     thrower
-        .max_range(arc::Grenade::bots(), target_y.min(thrower.release_y()))
+        .max_range(grenade, target_y.min(thrower.release_y()))
         .unwrap_or(c.grenade_m.1)
         .max(c.grenade_m.1)
 }
 
 /// [play 20] The yaw and pitch of the view that throws at `at`: the yaw whose line from the release point meets the
 /// place, and the pitch whose flight from there comes down at it ([`arc::Thrower::pitch_for`], the flat arc), none when
-/// no pitch does.
-pub(super) fn throw_view(me: &PlaceView, at: Vec3, _c: &CombatTuning, hold_ms: u32) -> Option<(f32, f32)> {
-    planned_thrower(me, hold_ms).pitch_for(arc::Grenade::bots(), at)
+/// no pitch does. `grenade`: the bot's, at its kit's throw power ([`arc::Grenade::thrown_with`]).
+pub(super) fn throw_view(me: &PlaceView, at: Vec3, _c: &CombatTuning, hold_ms: u32, grenade: &arc::Grenade) -> Option<(f32, f32)> {
+    planned_thrower(me, hold_ms).pitch_for(grenade, at)
 }
 
 /// The yaw of a throw over `at` from `me`'s release point ([`arc::Thrower::aim`]).
@@ -164,9 +165,10 @@ pub(super) fn throw_view_of(
     c: &CombatTuning,
     hold_ms: u32,
     pick: ArcPick,
+    grenade: &arc::Grenade,
 ) -> Option<(f32, f32)> {
     match pick {
-        ArcPick::Flat => throw_view(me, at, c, hold_ms),
+        ArcPick::Flat => throw_view(me, at, c, hold_ms, grenade),
         ArcPick::Pitch { pitch } => Some((bearing_to(me, at, hold_ms), pitch)),
         ArcPick::Yawed { dyaw, pitch } | ArcPick::Away { dyaw, pitch } => Some((bearing_to(me, at, hold_ms) + dyaw, pitch)),
     }
@@ -227,6 +229,8 @@ pub(super) struct ThrowFrom<'a> {
     pub(super) c: &'a CombatTuning,
     pub(super) hold_ms: u32,
     pub(super) ground: &'a dyn arc::Ground,
+    /// The grenade thrown: the bots' frag at the thrower's kit's throw power ([`super::Reflex::frag_grenade`]).
+    pub(super) grenade: arc::Grenade,
 }
 
 /// [play 20] Whether `me` may throw at `at` with an aim `error` off the
@@ -237,8 +241,8 @@ pub(super) struct ThrowFrom<'a> {
 /// `mates`, with no teammate in the blast. Without
 /// `grenade_trace`, only the teammate near the place.
 pub(super) fn weigh_throw(from: &ThrowFrom<'_>, at: Vec3, mates: bool) -> Result<(), Refuse> {
-    let ThrowFrom { me, c, hold_ms, .. } = *from;
-    let view_yp = throw_view(me, at, c, hold_ms).ok_or(Refuse::Reach)?;
+    let ThrowFrom { me, c, hold_ms, grenade, .. } = *from;
+    let view_yp = throw_view(me, at, c, hold_ms, &grenade).ok_or(Refuse::Reach)?;
     weigh_view(from, at, view_yp, mates, Some(c.grenade_off_m))
 }
 
@@ -249,13 +253,13 @@ pub(super) const THROW_SETTLE_MPS: f32 = 0.5;
 /// [play 20] The checks of [`weigh_throw`] for the view `(yaw, pitch)` of a
 /// throw at `at`, the first contact to be within `off_m` of the place (none: anywhere, [`ArcPick::Away`]).
 pub(super) fn weigh_view(from: &ThrowFrom<'_>, at: Vec3, (yaw, pitch): (f32, f32), mates: bool, off_m: Option<f32>) -> Result<(), Refuse> {
-    let ThrowFrom { me, view, error, c, hold_ms, ground } = *from;
+    let ThrowFrom { me, view, error, c, hold_ms, ground, grenade } = *from;
     const WALL_BANK_CONTACT_M: f32 = 7.0;
     const WALL_BANK_REST_M: f32 = 8.5;
     const WALL_BOUNCE_REST_MAX_M: f32 = 6.0;
     const FLOOR_ROLL_TOL_M: f32 = 2.0;
     let by = planned_thrower(me, hold_ms);
-    let flight = arc::Flight::thrown(&by, yaw + error.0, pitch + error.1);
+    let flight = arc::Flight::thrown_by(grenade, &by, yaw + error.0, pitch + error.1);
     let contact = flight.first_contact(ground, flight.max_s).ok_or(Refuse::Nowhere)?;
     let contact_m = (me.chest() - contact.point).length();
     // Decouple wall-bank initial contact clearance (>= 7.0 m) from floor/ledge contacts, while
@@ -345,7 +349,7 @@ pub(super) fn weigh_view(from: &ThrowFrom<'_>, at: Vec3, (yaw, pitch): (f32, f32
 /// [`weigh_view`]. A pitch is clamped at [`arc::PITCH_HIGH`]: a lob that
 /// clears cover lands 22-29 m out and no nearer.
 fn search_arc(from: &ThrowFrom<'_>, at: Vec3) -> Option<ArcPick> {
-    let ThrowFrom { me, c, hold_ms, .. } = *from;
+    let ThrowFrom { me, c, hold_ms, grenade, .. } = *from;
     const DYAWS_DEG: [f32; 9] = [0.0, 6.0, -6.0, 12.0, -12.0, 20.0, -20.0, 30.0, -30.0];
     const LOW_DEG: f32 = -10.0;
     const ZERO_YAW_FIRST_WAVE: usize = 4;
@@ -353,7 +357,7 @@ fn search_arc(from: &ThrowFrom<'_>, at: Vec3) -> Option<ArcPick> {
         return None;
     }
     let (bearing, flat) = planned_thrower(me, hold_ms)
-        .pitch_for(arc::Grenade::bots(), at)
+        .pitch_for(&grenade, at)
         .unwrap_or((bearing_to(me, at, hold_ms), 0.0));
     let top = arc::PITCH_HIGH.to_degrees();
     let columns: [Vec<f32>; DYAWS_DEG.len()] = std::array::from_fn(|i| {

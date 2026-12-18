@@ -126,8 +126,8 @@ pub struct Gun {
     pub(super) reload: Reload,
     /// Taken out and put away, ms (`show_time`, `hide_time`; PROVEN: the
     /// clips are stretched to them over `max(0, 1 + S22)`, 0x30D9C0 ->
-    /// 0x30DF10, index 22 at 0x30DF7B, 54 of 54 clips with S22 over 0 fit;
-    /// the bots do not divide by `1 + S22` yet, F68).
+    /// 0x30DF10, index 22 at 0x30DF7B, 54 of 54 clips with S22 over 0 fit);
+    /// a kit's gun has them divided by `1 + S22` ([`Factors::swap_speed`]).
     pub(super) show_ms: u32,
     pub(super) hide_ms: u32,
     /// How the bots fire it ([`Handling`]).
@@ -481,12 +481,16 @@ pub struct Factors {
     /// ammunition): the bolt or pump takes this times its time (exe patch 342: the chamber
     /// clip's speed over it, 0x30E592); 1 for a round without the key.
     pub chamber_round: f32,
+    /// `change_weapon_speed_modifier` (22: skill 104): a weapon is taken out in `show_time / max(0, 1 + this)` and put
+    /// away in `hide_time / max(0, 1 + this)` [PROVEN: the clips are stretched over `max(0, 1 + S22)`, 0x30D9C0 ->
+    /// 0x30DF10].
+    pub swap_speed: f32,
 }
 
 impl Default for Factors {
     /// Nothing of the character's and a round without a chambering factor.
     fn default() -> Self {
-        Self { reload_speed: 0.0, aim_time: 0.0, recoil: 0.0, chamber_speed: 0.0, chamber_round: 1.0 }
+        Self { reload_speed: 0.0, aim_time: 0.0, recoil: 0.0, chamber_speed: 0.0, chamber_round: 1.0, swap_speed: 0.0 }
     }
 }
 
@@ -512,6 +516,7 @@ impl Factors {
                 .find(|item| item.slot == BOT_AMMO_SLOTS[0])
                 .and_then(|item| survarium::v026g::damage::ammo().iter().find(|ammo| ammo.dict_id == item.dict_id))
                 .map_or(1.0, |ammo| ammo.chamber_time_k),
+            swap_speed: modifiers[index("change_weapon_speed")] + worn("change_weapon_speed_modifier"),
         }
     }
 }
@@ -533,6 +538,8 @@ impl Gun {
         w.aim_time *= (1.0 + factors.aim_time).max(0.0);
         w.chamber_a_round_time *= factors.chamber_round;
         w.chamber_a_round_time /= (1.0 + factors.chamber_speed).max(MIN_RELOAD_SPEED);
+        w.show_time /= (1.0 + factors.swap_speed).max(MIN_RELOAD_SPEED);
+        w.hide_time /= (1.0 + factors.swap_speed).max(MIN_RELOAD_SPEED);
         Self {
             recoil_scale: (1.0 + factors.recoil).max(0.0),
             ..Self::of(&w)
@@ -822,7 +829,7 @@ pub(super) fn gun_with_in(
     if mods.is_empty() && factors == Factors::default() {
         return Some(base);
     }
-    type Key = (usize, &'static str, Vec<u32>, [u32; 5]);
+    type Key = (usize, &'static str, Vec<u32>, [u32; 6]);
     static MADE: std::sync::Mutex<Vec<(Key, &'static Gun)>> = std::sync::Mutex::new(Vec::new());
     let key: Key = (
         table.guns.as_ptr() as usize,
@@ -834,6 +841,7 @@ pub(super) fn gun_with_in(
             factors.recoil.to_bits(),
             factors.chamber_speed.to_bits(),
             factors.chamber_round.to_bits(),
+            factors.swap_speed.to_bits(),
         ],
     );
     let mut made = MADE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1113,6 +1121,27 @@ impl Ammo {
 
 type ArmsTable = Vec<((BotTier, RusherKit, BotRole, usize), Option<Arms>)>;
 
+/// [faster hands] How long a bot's hands take where a play holds them: putting its weapon away (a battery's use waits for
+/// it) and its technical skills (Dexterous Hands 401: the ammo crate's take, `technical_skills::Skills::crate_elapsed`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct HandTimes {
+    /// Its weapon in hand put away, ms: `hide_time / max(0, 1 + S22)` of its kit's gun ([`Factors::swap_speed`]).
+    pub(super) holster_ms: u32,
+    /// Its kit's technical skills (modifier 47, `technical_skills::MODIFIER`).
+    pub(super) technical: technical_skills::Skills,
+}
+
+impl Default for HandTimes {
+    /// A bot whose kit is not known: the longest holster of the game data's weapons with no skill (a skill only shortens
+    /// it), and no technical skill.
+    fn default() -> Self {
+        Self {
+            holster_ms: guns().iter().map(|g| g.hide_ms).max().unwrap_or(0),
+            technical: technical_skills::Skills::default(),
+        }
+    }
+}
+
 impl Arms {
     /// An issued bot kit is already complete in the match options, including
     /// its set bonus, ammo bags and the profile's actual stack storage.
@@ -1143,6 +1172,7 @@ impl Arms {
             chamber_round: survarium::v026g::damage::ammo().iter()
                 .find(|ammo| ammo.dict_id == first.dict_id)
                 .map_or(1.0, |ammo| ammo.chamber_time_k),
+            swap_speed: modifier("change_weapon_speed"),
         };
         let name = &Dictionary::shared().item(weapon.dict_id)?.name;
         let mods: Vec<_> = weapon.modifications.iter().map(|&(id, _)| id).collect();
@@ -2003,6 +2033,11 @@ mod tests {
         // A round of chambering factor 0.75 (the 12.7x54 PT) with those gloves: the bolt takes 0.75 x its time / 1.1.
         let round = gun_with("mosin_nagant", &[], Factors { chamber_speed: 0.1, chamber_round: 0.75, ..none }).unwrap();
         assert_eq!(round.chamber_ms, (mosin.chamber_ms as f32 * 0.75 / 1.1).round() as u32);
+        // Skill 104 at its two ranks (+15 % weapon swap speed): taken out and put away in their times / 1.15, nothing else.
+        let swift = gun_with("ak_74u", &[], Factors { swap_speed: 0.15, ..none }).unwrap();
+        let near = |fast: u32, base: u32| (fast as f32 - base as f32 / 1.15).abs() <= 1.0 && fast < base;
+        assert!(near(swift.show_ms, ak.show_ms) && near(swift.hide_ms, ak.hide_ms), "{ak:?} {swift:?}");
+        assert_eq!(Gun { show_ms: ak.show_ms, hide_ms: ak.hide_ms, ..*swift }, *ak);
         // Inert types leave every field.
         for inert in [2074, 2084] {
             assert_eq!(*gun_with("ak_74u", &[inert], none).unwrap(), *ak, "{inert}");

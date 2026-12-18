@@ -975,3 +975,63 @@ fn the_battery_clock_is_read_off_the_rule_with_the_maps_battery_count() {
     assert_eq!(BatteryClock::of_rule(&Timed { available: 10, ..timed }, 10).and_then(BatteryClock::next_mark), None);
     assert_eq!(BatteryClock::of_rule(&Timed { started: false, ..timed }, 10), None);
 }
+
+/// [enemy pair reset] Two bodies 2 m apart walk at each other for 2 s in the reckoning. Enemies stop at the world's two radii
+/// (`bullet_physics_world::tick` 0x75730..0x7586C puts a pair back that its tick brings under 0.76 m), so the view keeps them
+/// where the game's worlds would show them; friends pass through each other.
+#[test]
+fn reckoned_enemies_stop_at_the_two_radii_and_friends_pass() {
+    let walk = |teams: [u8; 2]| {
+        let kin = Kinematics::default();
+        let mut tracker = Tracker::new(Mode::Batteries, &teams, &[false, false], vec![]);
+        for place in 0..2 {
+            tracker.entered(place, true);
+        }
+        let mut facing = fix(1_000, Vec3::new(0.0, 0.0, 0.0));
+        assert!(tracker.fixed(0, facing.clone(), Some(1.0), &kin, None));
+        facing.feet = Some(Vec3::new(0.0, 0.0, 2.0));
+        facing.yaw = std::f32::consts::PI;
+        assert!(tracker.fixed(1, facing, Some(1.0), &kin, None));
+        let (mut now, mut closest) = (1_000, f32::MAX);
+        for _ in 0..40 {
+            now += 50;
+            for place in 0..2 {
+                tracker.input(place, now, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
+            }
+            let feet = |place| tracker.body(place).and_then(|body| body.estimate()).map(|e| e.feet).expect("reckoned");
+            closest = closest.min(feet(0).distance_xz(feet(1)));
+        }
+        closest
+    };
+    let enemies = walk([0, 1]);
+    // Never under the two radii; a tick's walk (up to 0.4 m of closing between the two) may stop them short of them.
+    assert!((0.76..1.2).contains(&enemies), "enemies came {enemies} m apart");
+    let friends = walk([0, 0]);
+    assert!(friends < 0.4, "friends came {friends} m apart");
+}
+
+/// [enemy pair reset] An enemy's track from a world's tick on ([`BodyTrack::feet_track`] `since` the tick before it) answers
+/// every tick a replay from that world asks as the whole trail does.
+#[test]
+fn an_enemys_track_from_the_world_on_answers_the_replay_as_the_whole_trail() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[false, false], vec![]);
+    tracker.entered(1, true);
+    assert!(tracker.fixed(1, fix(1_000, Vec3::new(0.0, 0.0, 0.0)), Some(1.0), &kin, None));
+    for now in (1_050..=2_000).step_by(50) {
+        // A tick missed now and then: the track has gaps a replay fills with the last before.
+        if now % 350 != 0 {
+            tracker.input(1, now, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
+        }
+    }
+    let body = tracker.body(1).expect("placed");
+    let whole = body.feet_track(0);
+    assert!(whole.len() > 10, "{whole:?}");
+    for world in (1_000..=2_000).step_by(25) {
+        let mut all = body::EnemyFeet::of(vec![whole.clone()]);
+        let mut from = body::EnemyFeet::of(vec![body.feet_track(world - survarium::v026g::match_msgs::TICK_MS)]);
+        for tick in (world + 25..=2_100).step_by(25) {
+            assert_eq!(all.at(tick), from.at(tick), "world {world} tick {tick}");
+        }
+    }
+}

@@ -113,7 +113,14 @@ impl Bots {
             _ => None,
         };
         bot.reflex.set_sights_up(pick);
-        react(&due, bot, state, (&self.features.weapons, &self.features.shots), notes);
+        // [Research] The unit a capturer's play leashed it to: its stands, for the reflex (`reflex::Leashed`).
+        let leashed = bot
+            .intent_is_current()
+            .then_some(bot.playing.intent.leash)
+            .flatten()
+            .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
+            .map(|unit| reflex::Leashed::new(&unit.stands));
+        react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
         self_kill(&due, bot, state, notes);
         if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
@@ -671,6 +678,7 @@ fn react(
     bot: &mut Bot,
     state: &mut TeamState,
     (weapons, shots): (&[Option<reflex::WeaponKind>], &[Option<reflex::EnemyShot>]),
+    leashed: Option<reflex::Leashed<'_>>,
     notes: &mut Vec<Note>,
 ) {
     let Due {
@@ -784,6 +792,7 @@ fn react(
         cover: Some(tuning.cover.rule()),
         hit_source: bot.hits.fight_hit_source,
         tempo,
+        leashed,
     };
     // A bullet that hit it, a limb's too (the hit marker and the stagger), as the world last showed: [Gap 14] an enemy's.
     bot.reflex.bullet_hit(bot.hits.fight_hit_ms);
@@ -1029,6 +1038,7 @@ fn decide(
         .as_ref()
         .map_or(plays::TargetRef::None, |a| a.target);
     let in_take = running.in_take().then_some(target);
+    let capture_arriving = running.capture_arriving(me.feet).then_some(target);
     let shut_landings: Vec<stuck::Shut> = bot.stuck.shut_landings(now).collect();
     let cx = Ctx {
         now,
@@ -1054,9 +1064,11 @@ fn decide(
             dry: bot.reflex.dry(),
             hit: bot.reflex.last_hit(),
             ammo: bot.ammo(),
+            hands: bot.hand_times(),
             crossing: walks_crossing(bot),
             held_choke: bot.playing.held_choke,
             in_take,
+            capture_arriving,
             shut_landings: &shut_landings,
         },
         memory: &bot.memory,
@@ -2127,11 +2139,11 @@ mod phase_tests {
         let mut k2_state = mk_state();
         k2_state.knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], jobs: vec![job], ..Default::default() });
         let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
-        react(&due_r, &mut bot, &mut k2_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut k2_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
         r_view.places[2].alive = false;
         let due_dead = Due { now: 5_550, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
-        react(&due_dead, &mut bot, &mut k2_state, (&weapons, &[]), &mut notes);
+        react(&due_dead, &mut bot, &mut k2_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, None, "dead flanker clears K2 pinning_target");
         r_view.places[2].alive = true;
         let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
@@ -2152,7 +2164,7 @@ mod phase_tests {
             points_at_open: None,
             phase: Phase::Go { at: 5_200 },
         }]);
-        react(&due_r, &mut bot, &mut b_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut b_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
 
         // C. TdmStrike::Commit slot 0 with alive teammate -> Some(1).
@@ -2164,7 +2176,7 @@ mod phase_tests {
             since: 5_000,
             short_since: None,
         };
-        react(&due_r, &mut bot, &mut s_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut s_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
 
         // D. Push::Commit escort near target matching HeldLine shooter -> Some(1).
@@ -2181,7 +2193,7 @@ mod phase_tests {
             short_since: None,
             second: None,
         };
-        react(&due_r, &mut bot, &mut p_state, (&weapons, &[]), &mut notes);
+        react(&due_r, &mut bot, &mut p_state, (&weapons, &[]), None, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
     }
 

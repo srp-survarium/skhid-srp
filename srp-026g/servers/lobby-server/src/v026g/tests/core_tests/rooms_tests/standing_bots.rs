@@ -84,10 +84,12 @@ fn assert_level_ballots(rooms: &session::v026g::rooms::Rooms) {
         for (index, &card) in room.cards.iter().enumerate() {
             assert_eq!(card.bots(), index < 4);
         }
-        for mode in [maps::GameMode::Blackout, maps::GameMode::FactionWars] {
-            let choices = room.cards.iter().filter(|card| card.bots() && card.played.mode() == mode);
-            assert_eq!(choices.count(), 1, "level {cap} bot row for {mode:?}");
-        }
+        // The bot row's four cards show four of the bots' six modes, each once (the draw takes a mode no card shows).
+        let mut modes: Vec<_> = room.cards.iter().filter(|card| card.bots()).map(|card| card.played.mode()).collect();
+        assert!(modes.iter().all(|&mode| crate::v026g::pvb::bots_play(mode)), "level {cap}: {modes:?}");
+        modes.sort_by_key(|mode| mode.lobby_number());
+        modes.dedup();
+        assert_eq!(modes.len(), 4, "level {cap} bot row: four modes");
     }
 }
 
@@ -242,8 +244,11 @@ fn a_faction_wars_bot_vote_starts_the_selected_weather_solo() {
 
 fn bot_vote_starts_solo(mode: maps::GameMode) {
     let mut world = with_maps();
+    // The battery and Team Deathmatch modes only (no timed batteries or Research): the bot row's four cards are then
+    // one a mode, the variant's among them.
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::offered_maps()
         .filter(|map| map.weather == maps::weather::EVENING)
+        .filter(|map| !matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research))
         .map(|map| map.id)
         .collect();
     let alice = world.connect("Alice");

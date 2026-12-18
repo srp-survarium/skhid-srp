@@ -174,6 +174,21 @@ impl Reflex {
         self.grenades.frags_left = frags;
     }
 
+    /// The kit's grenade throw power now, for every throw it plans ([`Self::frag_grenade`], the smoke's too).
+    pub(crate) fn set_throw_power(&mut self, power: f32) {
+        self.grenades.throw_power = power;
+    }
+
+    /// The kit's grenade throw power now (modifier 27's sum).
+    pub(crate) fn throw_power(&self) -> f32 {
+        self.grenades.throw_power
+    }
+
+    /// The bots' frag as this bot throws it: at its kit's throw power ([`arc::Grenade::thrown_with`]).
+    pub(crate) fn frag_grenade(&self) -> arc::Grenade {
+        arc::Grenade::bots().thrown_with(self.grenades.throw_power)
+    }
+
     /// Rolls for a grenade refused this life because the kit held no frag.
     pub(crate) fn refused_no_frag(&self) -> u32 {
         self.grenades.refused_no_frag
@@ -346,7 +361,7 @@ impl Reflex {
                     continue;
                 }
                 furthest = furthest.max(2);
-                let reach = frag_max_reach(me, line.at.y, c);
+                let reach = frag_max_reach(me, line.at.y, c, &self.frag_grenade());
                 if !(c.grenade_m.0..=reach).contains(&line.at.distance_xz(me.feet)) {
                     continue;
                 }
@@ -394,7 +409,7 @@ impl Reflex {
             }
         }
         if let Some((order_at, _)) = ordered {
-            let reach = frag_max_reach(me, order_at.y, c);
+            let reach = frag_max_reach(me, order_at.y, c, &self.frag_grenade());
             if (c.grenade_m.0..=reach).contains(&order_at.distance_xz(me.feet))
                 && !friend_near(order_at)
                 && !claimed(order_at)
@@ -465,9 +480,10 @@ impl Reflex {
         let view = sit.view;
         let mesh = self.aim.sight.ground();
         let spots: Vec<Vec3> = places.iter().map(|(at, _)| *at).collect();
+        let grenade = self.frag_grenade();
         let stats = &mut self.grenades.grenade_stats;
         let picked = over_ground(mesh.as_deref(), spots[0].y, |ground| {
-            pick_place_noting(&ThrowFrom { me, view, error, c, hold_ms, ground }, &spots, |i, verdict| {
+            pick_place_noting(&ThrowFrom { me, view, error, c, hold_ms, ground, grenade }, &spots, |i, verdict| {
                 let source = places[i].1.index();
                 stats.weighed[source] += 1;
                 match verdict {
@@ -562,7 +578,7 @@ impl Reflex {
             if me.crouched() && !me.capsule_crouched && can_stand_here && checks_left > 0 {
                 checks_left -= 1;
                 let standing = me.as_standing();
-                if weigh_throw(&ThrowFrom { me: &standing, view, error, c, hold_ms, ground }, at, true).is_ok() {
+                if weigh_throw(&ThrowFrom { me: &standing, view, error, c, hold_ms, ground, grenade: self.frag_grenade() }, at, true).is_ok() {
                     return Some((true, None));
                 }
             }
@@ -583,12 +599,16 @@ impl Reflex {
                     continue;
                 };
                 let pos = tactics.world.grid.position(node);
-                if !tactics.fine_goal(pos, now, sit.side) || tactics.in_spawn_area(pos, None) {
+                // [Research] On a leash, a step out only onto a stand of its unit (`leash.rs`).
+                if !tactics.fine_goal(pos, now, sit.side)
+                    || tactics.in_spawn_area(pos, None)
+                    || sit.leashed.is_some_and(|leashed| !leashed.holds(pos))
+                {
                     continue;
                 }
                 checks_left -= 1;
                 let stepped = PlaceView { feet: pos, ..me.as_standing() };
-                if weigh_throw(&ThrowFrom { me: &stepped, view, error, c, hold_ms, ground }, at, true).is_ok() {
+                if weigh_throw(&ThrowFrom { me: &stepped, view, error, c, hold_ms, ground, grenade: self.frag_grenade() }, at, true).is_ok() {
                     return Some((
                         true,
                         Some(ThrowStep { at: pos, deadline: now.saturating_add(STEP_TIMEOUT_MS) }),
@@ -650,7 +670,7 @@ impl Reflex {
             return None;
         }
         let pick = over_ground(mesh, throw.at.y, |ground| {
-            weigh_place(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at)
+            weigh_place(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground, grenade: self.frag_grenade() }, throw.at)
         })
         .ok();
         self.grenades.grenade_stats.rechecks[usize::from(pick.is_none())] += 1;
@@ -679,7 +699,7 @@ impl Reflex {
             Some(pick) => Some((pick, 2)),
             None if matches!(why, Refuse::Thrower | Refuse::Wall | Refuse::Mate(..)) => {
                 over_ground(mesh, throw.at.y, |ground| {
-                    away_arc(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at, max_away_yaw_rad)
+                    away_arc(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground, grenade: self.frag_grenade() }, throw.at, max_away_yaw_rad)
                 })
                 .map(|pick| (pick, 3))
             }
@@ -777,7 +797,7 @@ impl Reflex {
             me
         };
         let committed = throw.pressed.is_some();
-        let mut pitch = match (throw_view_of(thrower_me, throw.at, c, throw.hold_ms, throw.pick), throw.pitch) {
+        let mut pitch = match (throw_view_of(thrower_me, throw.at, c, throw.hold_ms, throw.pick, &self.frag_grenade()), throw.pitch) {
             (Some((_, pitch)), _) => pitch,
             (None, Some(last)) if throw.released || committed => last,
             (None, _) => {
@@ -817,15 +837,15 @@ impl Reflex {
         let mesh = self.aim.sight.ground();
         let weigh = |mates: bool, pick: ArcPick| {
             over_ground(mesh.as_deref(), throw.at.y, |ground| match pick {
-                ArcPick::Flat => weigh_throw(&ThrowFrom { me: thrower_me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at, mates),
-                ArcPick::Pitch { .. } | ArcPick::Yawed { .. } | ArcPick::Away { .. } => throw_view_of(thrower_me, throw.at, c, throw.hold_ms, pick)
+                ArcPick::Flat => weigh_throw(&ThrowFrom { me: thrower_me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground, grenade: self.frag_grenade() }, throw.at, mates),
+                ArcPick::Pitch { .. } | ArcPick::Yawed { .. } | ArcPick::Away { .. } => throw_view_of(thrower_me, throw.at, c, throw.hold_ms, pick, &self.frag_grenade())
                     .ok_or(Refuse::Reach)
                     .and_then(|v| {
                         let off_m = match pick {
                             ArcPick::Away { .. } => None,
                             _ => Some(c.grenade_search_off_m),
                         };
-                        weigh_view(&ThrowFrom { me: thrower_me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground }, throw.at, v, mates, off_m)
+                        weigh_view(&ThrowFrom { me: thrower_me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground, grenade: self.frag_grenade() }, throw.at, v, mates, off_m)
                     }),
             })
         };
@@ -874,7 +894,7 @@ impl Reflex {
                         && let Some(pick) = self.refind(mesh.as_deref(), &throw, me, view, c, why, false, max_away_yaw)
                     {
                         throw.pick = pick;
-                        if let Some((_, turned)) = throw_view_of(me, throw.at, c, throw.hold_ms, pick) {
+                        if let Some((_, turned)) = throw_view_of(me, throw.at, c, throw.hold_ms, pick, &self.frag_grenade()) {
                             pitch = turned;
                             throw.pitch = Some(turned);
                         }
@@ -924,9 +944,9 @@ impl Reflex {
                         }
                     ));
                     // [G624] Where it is to rest by the rule in use and by the other one: the view of the let-go.
-                    let landing = throw_view_of(me, throw.at, c, throw.hold_ms, throw.pick).and_then(|(yaw, pitch)| {
+                    let landing = throw_view_of(me, throw.at, c, throw.hold_ms, throw.pick, &self.frag_grenade()).and_then(|(yaw, pitch)| {
                         over_ground(mesh.as_deref(), throw.at.y, |ground| {
-                            arc::Flight::thrown(&planned_thrower(me, throw.hold_ms), yaw + throw.error.0, pitch + throw.error.1)
+                            arc::Flight::thrown_by(self.frag_grenade(), &planned_thrower(me, throw.hold_ms), yaw + throw.error.0, pitch + throw.error.1)
                                 .landing(ground)
                         })
                     });
@@ -955,7 +975,7 @@ impl Reflex {
                         && let Some(pick) = self.refind(mesh.as_deref(), &throw, me, view, c, why, true, max_away_yaw)
                     {
                         throw.pick = pick;
-                        if let Some((_, turned)) = throw_view_of(me, throw.at, c, throw.hold_ms, pick) {
+                        if let Some((_, turned)) = throw_view_of(me, throw.at, c, throw.hold_ms, pick, &self.frag_grenade()) {
                             pitch = turned;
                             throw.pitch = Some(turned);
                         }

@@ -89,7 +89,7 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
 /// and in no squad, whatever the lobby seated it as; its static info
 /// builds, and says the kills that win. The server's bots play none: a
 /// free-for-all with a place of theirs is refused (`bots::objective::
-/// ModeRules::for_match`: they know two teams only).
+/// ModeRules::of`: they know two teams only).
 #[test]
 fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
@@ -135,28 +135,35 @@ fn a_match_of_two_teams_keeps_the_lobbys_teams_and_squads() {
     }
 }
 
-/// Timed batteries: the server's bots are put in none (`bots::objective::ModeRules::for_match`), so a match of it with a place
-/// of theirs is refused; one of players only is made, as are batteries and Team Deathmatch with bots above.
+/// Timed batteries: the server's bots play its offered maps (the eight levels in their three weathers,
+/// `session::v026g::pvb::MAPS`), so a match of each with places of theirs is made, its mode kept.
 #[test]
-fn a_timed_batteries_match_takes_no_server_bots() {
+fn a_timed_batteries_match_takes_server_bots_on_its_offered_maps() {
+    use session::v026g::pvb::MAPS;
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    let timed = maps::playable_in(GameMode::TimedBatteries).next().expect("a map of timed batteries").id;
-    assert!(matches!(registry.create(seated(5, timed, &[3, 4])), Err(CreateError::Map(id)) if id == timed));
-    let ticket = registry.create(seated(5, timed, &[])).unwrap();
-    assert_eq!(registry.formed(ticket.match_id).unwrap().played.mode(), GameMode::TimedBatteries);
+    let offered: Vec<MapId> = maps::playable_in(GameMode::TimedBatteries).map(|map| map.id).filter(|id| MAPS.contains(id)).collect();
+    assert!(offered.len() > 8, "the evening and rain maps too");
+    for id in offered {
+        let ticket = registry.create(seated(5, id, &[3, 4])).expect("an offered timed batteries map takes bots");
+        assert_eq!(registry.formed(ticket.match_id).unwrap().played.mode(), GameMode::TimedBatteries);
+        registry.end(ticket.match_id);
+    }
 }
 
-/// PvB and rooms accept each offered map, including the Blackout variants.
-/// Timed Batteries remains available to humans alone.
+/// The server's bots play only the offered Player vs Bots maps (`session::v026g::pvb::MAPS`: Batteries, Team
+/// Deathmatch and their Blackout and Faction Wars variants, Timed Batteries and Research on their days) in both PvB and
+/// private bot rooms: an unoffered map (a mode the bots do not play, another level) is refused with server bots and
+/// allowed for players alone.
 #[test]
 fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
     use session::v026g::pvb::MAPS;
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    let unoffered = maps::playable_in(GameMode::TimedBatteries)
-        .next()
-        .expect("a Timed Batteries map")
+    // A map outside the offered ones: in the tests' data every map of the bots' modes is offered, so a free-for-all.
+    let unoffered = maps::playable_in(GameMode::FreeForAll)
+        .find(|map| !MAPS.contains(&map.id))
+        .expect("an unoffered map")
         .id;
 
     for kind in [

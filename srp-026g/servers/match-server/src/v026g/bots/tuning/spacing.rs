@@ -15,6 +15,9 @@ pub(crate) struct SpacingTuning {
     /// a second lane kept `away_m` off the first is searched, and one of the two is taken (`bots/lane_draw.rs`).
     /// Off: every walk takes the least-cost way.
     pub(crate) lane_draw: Option<LaneDrawTuning>,
+    /// [objective way] A bot on its way to a Research unit it captures draws a way by a route humans took against the direct one
+    /// (`plays/objective_way.rs`).
+    pub(crate) objective_way: ObjectiveWayTuning,
 }
 
 /// The lane draw's settings ([`SpacingTuning::lane_draw`]). Each is a measure of the root cause's lane test or of the live humans'
@@ -51,6 +54,36 @@ impl Default for LaneDrawTuning {
     }
 }
 
+/// The objective way's limits ([`SpacingTuning::objective_way`]): what a way by a human route may cost over the direct one, and how far
+/// off it the way goes. The costs are from the good players' second ways to one objective: three quarters of them cost up to 1.28-1.34 times the first, 12-15 s more.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ObjectiveWayTuning {
+    /// At most this times the direct way's cost ...
+    pub(crate) dearer: Positive,
+    /// ... and at most this much more walking, s at the bots' long walks' speed (`pincer::SPEED_MPS`).
+    pub(crate) extra_s: Positive,
+    /// One of its waypoints lies this far or more off the direct way, m: nearer, it is the direct way (the sampling of the table's
+    /// points alone puts them up to about 12 m off). Not the lane draw's number: its second lane comes 30 m off.
+    pub(crate) away_m: Metres,
+}
+
+impl ObjectiveWayTuning {
+    /// The limit is a cost ratio over 1 (a human route is dearer than the direct way).
+    pub(super) fn check(&self) -> Result<(), String> {
+        if self.dearer.get() <= 1.0 {
+            return Err("spacing.objective_way.dearer".into());
+        }
+        Ok(())
+    }
+}
+
+impl Default for ObjectiveWayTuning {
+    fn default() -> Self {
+        Self { dearer: Positive::of(1.3), extra_s: Positive::of(10.0), away_m: Metres::of(15.0) }
+    }
+}
+
 /// The queue's settings (A212): how near a teammate ahead is given way to.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -78,6 +111,7 @@ impl Default for SpacingTuning {
             apart_m: Metres::of(1.1),
             queue: QueueTuning::default(),
             lane_draw: Some(LaneDrawTuning::default()),
+            objective_way: ObjectiveWayTuning::default(),
         }
     }
 }

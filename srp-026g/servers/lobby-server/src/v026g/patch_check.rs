@@ -38,8 +38,15 @@ pub(super) fn parse_min_patch_revision(value: Option<&str>) -> Result<u8, String
     }
 }
 
+/// The patches that add no item and no game data, the lobby's menu alone: a
+/// game without one shows its older menu and is let in, so they came with no
+/// game exe of their own revision. 104: the match menu's entries of Timed
+/// Batteries and Research against bots.
+const MENU_PATCHES: &[u32] = &[104];
+
 /// The least patch revision of a game that has every patch of the server's
-/// game data `data`: its newest patch's n, 0 with none. A patch is
+/// game data `data` it needs: its newest patch's n, the menu's own
+/// ([`MENU_PATCHES`]) apart, 0 with none. A patch is
 /// `resources.db.patch_<n>`, n the client patch revision it was released
 /// with, and a game of revision n or later has it (its updater keeps PLAY
 /// off until it does).
@@ -47,6 +54,7 @@ pub fn newest_patch_revision(data: &survarium::v026g::game_data::GameData) -> u8
     data.provenance
         .patches
         .iter()
+        .filter(|patch| !MENU_PATCHES.contains(&patch.number))
         .map(|patch| u8::try_from(patch.number).expect("a patch's n is 1 to 255 (`LAST_PATCH`)"))
         .max()
         .unwrap_or(0)

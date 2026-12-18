@@ -1118,7 +1118,7 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
     use super::plays::memo::{LoadBudget, Memo};
     let world = soak_world();
     let mut tactics = Tactics::new(world.clone(), 1.0);
-    let budget = LoadBudget { way_pops: 7, stand_floors: 5, entry_pops: 7, straight_checks: 1 };
+    let budget = LoadBudget { way_pops: 7, stand_floors: 5, unit_floors: 5, entry_pops: 7, straight_checks: 1 };
     let counts = Memo::assert_load_is_the_prewarm(&mut tactics, &[], budget, |_, _| {});
     assert!(counts.stand_floors > 10, "{counts:?}");
     assert!(counts.polls > 2, "{counts:?}");

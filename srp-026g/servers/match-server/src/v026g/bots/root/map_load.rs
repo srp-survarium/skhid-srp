@@ -61,10 +61,7 @@ impl Bots {
             tactics.hazards.zones.len(),
             tactics.hazards.marked(),
             tactics.base_exit_fields_line(),
-            sides
-                .iter()
-                .map(|side| (*side, tactics.exits(*side).len()))
-                .collect::<Vec<_>>(),
+            tactics.exits_by_side(),
             sides
                 .iter()
                 .map(|side| (*side, tactics.routes_of(*side).count()))
@@ -104,7 +101,7 @@ impl Bots {
         let ray_m = self.tunings.match_wide().sense.use_ray_m;
         tactics.use_ray_m = ray_m;
         let asks = self.crossing_asks(&tactics);
-        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m);
+        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m, self.load_units());
         self.loading = Some(Box::new(Loading { tactics, work }));
         format!("{summary}; the map's load runs in the polls before the bots enter")
     }
@@ -177,8 +174,8 @@ impl Bots {
         true
     }
 
-    /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, then
-    /// [`carrier_ahead::POPS_A_POLL`] floors of its searches.
+    /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, the ways
+    /// the thinks wait for put first, then [`carrier_ahead::POPS_A_POLL`] floors of its searches.
     fn carrier_ahead_poll(&mut self) {
         if !self.begin_carrier_ahead() {
             return;
@@ -187,6 +184,7 @@ impl Bots {
             return;
         };
         ahead.watch(tactics, self.tracker.batteries());
+        ahead.put_first(tactics, self.memo.take_carrier_wanted());
         ahead.run(tactics, carrier_ahead::POPS_A_POLL);
     }
 
@@ -219,6 +217,13 @@ impl Bots {
         self.loading.is_some()
     }
 
+    /// Research's units for the load, with the most priced stands of one either team's Captures ask a crossing to; none in
+    /// another mode.
+    fn load_units(&self) -> Option<plays::memo::LoadUnits> {
+        let asked = |team| plays::capture::priced_stands_asked(self.tunings.of(team));
+        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands: asked(0).max(asked(1)) })
+    }
+
     /// [crossing prewarm] The (armour, rule) pairs the routed crossings' entries are made at map load for
     /// ([`plays::memo::MapLoad`]): each bot's present armour and its kits', under its team's rule; the armour none where its
     /// team's `hazard.zone_pools` is raw (`Ctx::zone_armour`).
@@ -241,5 +246,14 @@ impl Bots {
             }
         }
         asks
+    }
+}
+
+impl Tactics {
+    /// How many exits each side the map's spawns name has ([`Tactics::exits`]), in side order: the map load's "exits by
+    /// side" (a side with none gives the other team no exit to hold), and `srp-grid-query`'s line of a map's tactics.
+    pub fn exits_by_side(&self) -> Vec<(i32, usize)> {
+        let sides: std::collections::BTreeSet<i32> = self.world.map.spawns.iter().map(|s| s.team).collect();
+        sides.into_iter().map(|side| (side, self.exits(side).len())).collect()
     }
 }

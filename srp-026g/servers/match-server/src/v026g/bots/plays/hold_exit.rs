@@ -55,6 +55,8 @@ super::num::numbers! { HoldExit {
     /// Timed batteries: holding in the enemy third brought nothing there
     /// (0.00 batteries a life, against 0.60 for those who kept moving).
     WEIGHT_TIMED = 0.3,
+    /// Research: Team Deathmatch's until a bench says otherwise (a fight for the map around the units).
+    WEIGHT_RESEARCH = 1.0,
     /// Moved on after this many kills (drawn between, whole).
     KILLS_MIN = 1.0,
     KILLS_MAX = 2.0,
@@ -71,12 +73,15 @@ super::num::numbers! { HoldExit {
 }}
 
 /// Its weight in each mode.
-pub(crate) const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
-/// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
+pub(crate) const WEIGHT: ByMode<Num> =
+    ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED, research: n::WEIGHT_RESEARCH };
+/// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries', Research
+/// Team Deathmatch's.
 pub(crate) const HOLD_S: ByMode<(Num, Num)> = ByMode {
     tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
     batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+    research: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
 };
 
 fn tuning() -> PlayTuning {

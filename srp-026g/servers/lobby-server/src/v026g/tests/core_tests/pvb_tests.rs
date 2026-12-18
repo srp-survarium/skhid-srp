@@ -110,7 +110,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     with_gear(&mut world, alice, 5);
     let (header, maps) = status(&mut world, alice);
     assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5");
-    // The owner's maps, each free for five matches.
+    // The owner's maps the test data has (it has no Research pack), each free for five matches.
     let listed: Vec<MapId> = maps
         .iter()
         .map(|row| row.split(';').next().unwrap().parse().unwrap())
@@ -118,6 +118,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     assert_eq!(listed, MAPS.as_slice());
     assert_eq!(maps[0], "61;1;2;5");
     assert!(maps.iter().any(|row| row == "117;1;4;5"));
+    assert!(maps.iter().any(|row| row == "62;1;3;5"), "a timed batteries day map");
     let legacy = answered(&mut world, alice, PVB_STATUS_START, 32);
     assert_eq!(legacy[0].len(), 25);
     assert_eq!(legacy[0][9].0, "117;1;4;5");
@@ -434,7 +435,8 @@ fn gear_6_is_refused_with_code_1_and_its_level_over_an_operators_most() {
     with_gear(&mut world, bob, 6);
     let (header, maps) = status(&mut world, bob);
     assert_eq!(header, "B1;1;6;5;6.8;8;61;0;5");
-    assert_eq!(maps.len(), MAPS.len());
+    // Every offered map the test data has (it has no Research pack: `pvb::offered_maps`).
+    assert_eq!(maps.len(), pvb::offered_maps().count());
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;1;6;5;0;5");
     assert!(world.core.pvb_holds.is_empty());
     world.ask(bob, request::play(1));
@@ -443,7 +445,7 @@ fn gear_6_is_refused_with_code_1_and_its_level_over_an_operators_most() {
 }
 
 /// In a squad: code 2. The mode off: code 6. A size or map not offered
-/// (London, another weather, a size of none): code 10. An old game: code
+/// (London, a free-for-all, a size of none): code 10. An old game: code
 /// 5.
 #[test]
 fn every_refusal_says_its_code() {
@@ -455,7 +457,14 @@ fn every_refusal_says_its_code() {
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;no;2;0;15;0;5");
 
     let carol = world.connect("Carol");
-    for (size, map_id) in [(8, 181), (8, 62), (7, 61), (12, 61)] {
+    // A map outside the offered ones: in the tests' data every map of the bots' modes is offered, so a free-for-all.
+    use survarium::v026g::maps::{self, GameMode};
+    let unoffered = maps::playable_in(GameMode::FreeForAll)
+        .find(|map| !MAPS.contains(&map.id))
+        .expect("an unoffered map")
+        .id
+        .get();
+    for (size, map_id) in [(8, 181), (8, unoffered), (7, 61), (12, 61)] {
         assert_eq!(
             choose(&mut world, carol, size, MapId::new(map_id)),
             "B2;no;10;0;15;0;5",
@@ -631,8 +640,9 @@ fn a_map_without_its_bots_built_files_is_not_offered_and_a_play_on_it_is_redirec
     let (_, maps) = status(&mut world, alice);
     let listed: Vec<MapId> = maps.iter().map(|row| row.split(';').next().unwrap().parse().unwrap()).collect();
     let ready = |id: &MapId| [project(MapId::new(61)), project(MapId::new(67))].contains(&project(*id));
-    assert_eq!(listed, MAPS.iter().copied().filter(ready).collect::<Vec<_>>(), "only maps with their files");
-    let without = *MAPS.iter().find(|id| !ready(id)).unwrap();
+    let offered: Vec<MapId> = pvb::offered_maps().map(|map| map.id).collect();
+    assert_eq!(listed, offered.iter().copied().filter(ready).collect::<Vec<_>>(), "only maps with their files");
+    let without = *offered.iter().find(|id| !ready(id)).unwrap();
     assert!(choose(&mut world, alice, 8, without).starts_with("B2;no;"), "a map without its files is refused");
 
     // 67's files go after the choice: the Play is made on 61.

@@ -693,6 +693,25 @@ pub(crate) struct ThreatTuning {
     pub(crate) cue_merge_m: Option<f32>,
     /// `threat.replan_on_cue` [A342c]: when a held spot is first cued for the jobs, re-plan exposed routes out of his lanes.
     pub(crate) replan_on_cue: bool,
+    /// `threat.through_smoke` [smoke: shot through]: who the team's smoke no longer hides from ([`ThroughSmoke`]).
+    pub(crate) through_smoke: ThroughSmoke,
+}
+
+/// [smoke: shot through] Kills of the team's bots through its own smoke that mark their killer as one smoke does not hide from
+/// (`threat::TeamThreat::sees_through`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ThroughSmoke {
+    /// Kills through the team's smoke that mark the killer: two, as a held spot is held from its second kill (`job_kills`).
+    pub(crate) kills: u32,
+    /// How long such a kill is counted, ms: two minutes, a threat spot's memory of one death.
+    pub(crate) keep_ms: u32,
+}
+
+impl Default for ThroughSmoke {
+    fn default() -> Self {
+        Self { kills: 2, keep_ms: 120_000 }
+    }
 }
 
 /// How a bot commits to a play it has started (the commander's keep rule, `team.rs`).
@@ -753,6 +772,7 @@ impl Default for ThreatTuning {
             no_lone_m: None,
             cue_merge_m: None,
             replan_on_cue: false,
+            through_smoke: ThroughSmoke::default(),
         }
     }
 }

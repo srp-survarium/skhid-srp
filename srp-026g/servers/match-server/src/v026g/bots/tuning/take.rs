@@ -101,13 +101,17 @@ pub(crate) struct Spend {
     pub(crate) left: f32,
 }
 
-/// [zone price] What a zone walk is for ([`ZoneSpend::spend`]): a take of a battery from the floor, or a carrier's way in.
+/// [zone price] What a zone walk is for ([`ZoneSpend::spend`]): a take of a battery from the floor, a carrier's way in, or
+/// Research's capture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ZoneErrand {
     /// A take, with this many batteries outside the bases (not in a container).
     Take { outside: usize },
     /// A carrier's way in, `time_left_s` before the end, the carrier's team `score_gap` points ahead (behind: negative).
     Carry { time_left_s: f32, score_gap: f32 },
+    /// [Research] A zone walk in Research: a capturer's way to a unit's stand under zones on all match and its stay there
+    /// (level_03's C in toxic gas), and every other walk through zones of the mode.
+    Capture,
 }
 
 /// [zone price] The share of its pools a bot may spend on a zone walk, by how much the battery matters. BOT CHOICE values,
@@ -132,6 +136,11 @@ pub(crate) struct ZoneSpend {
     /// The deciding carry, in the last `late_s` with the score within `close_points`: 5 paid carries (p 0.002 against
     /// the earlier ones), p75 0.76, left p25 0.24.
     deciding_carry: Spend,
+    /// [Research] A zone walk in Research, a capture in a zone on all match among them: the humans' stays in level_03's unit
+    /// C, in toxic gas on all match (18 Research matches of the players' server, 2026-10-26..11-12; 144 stays inside, 88
+    /// paid from the infection pool the gas takes, none died inside), each from its last world outside to its lowest inside:
+    /// spent p75 0.78 of the pool it had, left p25 0.19 (the 21 stays that captured: 0.50, 0.48).
+    capture: Spend,
     /// A walk inside gives up once its way out would leave under this: the humans' 10th percentile of what is left (all
     /// paid takes 0.16, later takes 0.15).
     pub(crate) give_up_left: f32,
@@ -154,6 +163,7 @@ impl Default for ZoneSpend {
             carrier: Spend { share: 0.50, left: 0.45 },
             late_carrier: Spend { share: 0.55, left: 0.33 },
             deciding_carry: Spend { share: 0.75, left: 0.25 },
+            capture: Spend { share: 0.80, left: 0.20 },
             give_up_left: 0.15,
             after_opening_outside: 6,
             last_outside: 3,
@@ -176,6 +186,8 @@ impl ZoneSpend {
                 let late = time_left_s <= self.late_s;
                 [(true, self.carrier), (late, self.late_carrier), (late && score_gap.abs() <= self.close_points, self.deciding_carry)]
             }
+            // Research's one row.
+            ZoneErrand::Capture => return self.capture,
         };
         rows.into_iter()
             .filter_map(|(applies, row)| applies.then_some(row))
@@ -184,7 +196,8 @@ impl ZoneSpend {
     }
 
     fn check(&self) -> Result<(), String> {
-        let rows = [self.opening, self.after_opening, self.last_batteries, self.carrier, self.late_carrier, self.deciding_carry];
+        let rows =
+            [self.opening, self.after_opening, self.last_batteries, self.carrier, self.late_carrier, self.deciding_carry, self.capture];
         if rows.iter().any(|r| !(r.share > 0.0 && r.share <= 1.0 && r.left >= self.give_up_left && r.left < 1.0)) {
             return Err("take.zone_take.spend: a row's share in (0, 1], its left in [give_up_left, 1)".into());
         }
@@ -241,6 +254,7 @@ mod tests {
             assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: gap }), row(0.75, 0.25), "{gap}");
         }
         assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: -2.0 }), row(0.55, 0.33));
+        assert_eq!(spend.spend(ZoneErrand::Capture), spend.capture);
         assert!(spend.check().is_ok());
         let low = ZoneSpend { carrier: row(0.5, 0.1), ..spend };
         assert!(low.check().is_err());
