@@ -180,13 +180,13 @@
       "to": {
         "light_type": 1,
         "position": [-2.37, 1.76, 1.77],
-        "rotation": [-0.31, 0, -1.14],
+        "rotation": [-0.237, 0, -0.771],
         "spot_umbra_angle": 0.74,
-        "spot_penumbra_angle": 2.55,
+        "spot_penumbra_angle": 2.72,
         "color": [0.405, 0.626, 1],
         "intensity": 0.19,
         "range": 3.48,
-        "attenuation_power": 2.0
+        "attenuation_power": 1.94
       }
     },
     {
@@ -270,13 +270,13 @@
       "to": {
         "light_type": 1,
         "position": [-0.52, 1.91, -1.785],
-        "rotation": [1.239, 0, -0.23],
+        "rotation": [1.308, 0, -0.23],
         "spot_umbra_angle": 0.59,
-        "spot_penumbra_angle": 2.4,
+        "spot_penumbra_angle": 2.624,
         "color": [0.912, 0.945, 1],
         "intensity": 1.147,
         "range": 3.515,
-        "attenuation_power": 1.95
+        "attenuation_power": 1.81
       }
     },
     {
@@ -534,13 +534,13 @@
       },
       "to": {
         "position": [-1.727, 1.19, 2.669],
-        "rotation": [-0.782, 0, -0.806],
+        "rotation": [-0.597, 0, -0.6],
         "spot_umbra_angle": 1.0,
-        "spot_penumbra_angle": 2.396,
+        "spot_penumbra_angle": 2.56,
         "color": [1, 0.815, 0.642],
         "intensity": 0.68,
         "range": 2.85,
-        "attenuation_power": 2.25
+        "attenuation_power": 2.1
       }
     },
     {
@@ -559,13 +559,13 @@
       },
       "to": {
         "position": [1.282, 0.934, 5.199],
-        "rotation": [-1.1, 0, 0.81],
+        "rotation": [-0.834, 0, 0.4],
         "spot_umbra_angle": 1.362,
-        "spot_penumbra_angle": 2.437,
+        "spot_penumbra_angle": 2.56,
         "color": [1, 0.743, 0.51],
         "intensity": 0.57,
         "range": 2.76,
-        "attenuation_power": 2.31
+        "attenuation_power": 2.2
       }
     },
     {

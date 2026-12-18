@@ -302,10 +302,11 @@ any objects leave the list.
 - The character spotlight used to end in a diagonal line above the axe
   beside the door. Its cone ends at 3.515 m, but at a penumbra angle of
   1.32 radians its [light fell off](renderer-026g.md#42-point-and-spot-lights)
-  over 5.73 m. Widening the angle to 2.4 radians brings the falloff
-  radius down to 3.77 m. The ambient box behind the axe now fades over
-  0.62 m. Softening the box alone left the line visible. The small
-  contact shadows behind the axe and crate are separate and unchanged.
+  over 5.73 m. At 2.4 radians the line disappeared from the wall, but
+  the end of the cone still crossed the rug. At 2.624 radians with a
+  slightly higher aim it clears the rug, too. The ambient box behind the
+  axe fades over 0.62 m. Softening the box alone left the line visible.
+  The contact shadows behind the axe and crate are separate.
 - At dusk the two side windows supply cooler light. A 30° elevation and
   344° azimuth place the window shadows across the rug at the character's
   feet. At 18° and 18° the light cut across the sink and chair. At 24°
@@ -353,6 +354,36 @@ any objects leave the list.
   had little effect. The diagnostic client crashed twice before login
   with `use_temissive` disabled, including with a single clean patch.
   The working material keeps the texture and shader variant.
+
+### Checking where Room spotlights stop
+
+The renderer stops drawing a spot at its axial range `r`. Light can
+still be visible on that plane inside a disc of radius
+`b = r / tan(penumbra / 2)`. Outside this disc only the shader's 0.001
+attenuation floor raised to the light's power remains. For a light at
+height `h` with unit direction `d`, check the disc's vertical extent
+`h + r * d.y ± b * sqrt(1 - d.y²)` against the room. All seven spots
+here have zero Y rotation, so `d.y = -cos(rotation.x) * cos(rotation.z)`.
+
+| Source (index in the port) | Disc height in metres |
+| --- | ---: |
+| Desk lantern (8) | −1.38 to −0.13 |
+| Cupboard lantern (10) | −1.42 to −0.13 |
+| Window (19) | −1.20 to −0.13 |
+| Reflected light by the door (20) | 5.23 |
+| Chandelier (21) | −1.45 |
+| Character (23) | 0.12 to 1.92 |
+| Rear sill (24) | −1.81 to −0.23 |
+
+Five discs are below the floor and one is above the ceiling. The
+character light ends in open space over the rug. Check that space
+again if adding furniture. Point lights fade inside their spherical
+volumes.
+
+The two lanterns and the window light now aim farther down. Check the
+contact shadows under the mug, stove and radiator as well as the rug.
+The bright bands across the rug come from the windows and should stay
+visible when the spotlights fade.
 
 For comparison, use the diagnostic camera at 1600 × 900 with shadow
 quality 1. Check yaw −10°, pitch 23°, distance 2.30 m facing the chandelier
