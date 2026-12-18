@@ -1,5 +1,5 @@
-//! Faction Wars supplies combat and anomaly kits per faction. The draw belongs
-//! to the match, including late joins.
+//! Faction Wars supplies combat and anomaly kits per faction. A room card owns
+//! the two factions. The match owns their equipment, including for late joins.
 
 #![forbid(unsafe_code)]
 
@@ -717,6 +717,37 @@ impl Pair {
     }
 }
 
+/// The two emblems on a room card, in team order. Every equipment level has
+/// every meeting (checked at startup), so no roster is needed to deal a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Matchup([u8; 2]);
+
+impl Matchup {
+    pub fn factions(self) -> [u8; 2] {
+        self.0
+    }
+
+    fn meetings(draws: impl Iterator<Item = &'static Pair>) -> Vec<[u8; 2]> {
+        // A meeting with more than one eligible uniform is no more likely.
+        let mut meetings: Vec<_> = draws.map(Pair::factions).collect();
+        meetings.sort_unstable();
+        meetings.dedup();
+        meetings
+    }
+
+    pub(super) fn deal(below: &mut impl FnMut(usize) -> usize) -> Option<Self> {
+        let meetings = Self::meetings(Pair::all().ok()?.iter());
+        if meetings.is_empty() {
+            return None;
+        }
+        let mut ids = meetings[below(meetings.len())];
+        if below(2) != 0 {
+            ids.swap(0, 1);
+        }
+        Some(Self(ids))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Teams([&'static Side; 2]);
 
@@ -754,21 +785,35 @@ fn train(profile: &mut MatchProfile) {
 }
 
 impl Teams {
-    /// Pick two factions of the match's band, each pairing of factions as likely as another,
-    /// then one of their draws, then assign its sides at random. A level-zero starter uses the
-    /// low band.
+    /// A match without a ballot (Player vs Bots) draws its own factions.
     pub fn draw(level: u16, seed: u32) -> Option<Self> {
+        Self::for_match(level, seed, None)
+    }
+
+    /// Choose the kits at launch, when the roster determines their level.
+    /// A voted meeting keeps both sides even if the data lists them in reverse.
+    pub fn for_match(level: u16, seed: u32, matchup: Option<Matchup>) -> Option<Self> {
         let level = EquipmentLevel::from_match(level);
-        let draws = || Pair::all().ok().into_iter().flatten().filter(move |pair| pair.level == level);
-        let mut factions: Vec<[u8; 2]> = draws().map(Pair::factions).collect();
-        factions.sort_unstable();
-        factions.dedup();
+        let draws = Pair::all().ok()?.iter().filter(|pair| pair.level == level);
         let mut rng = Rng::new(u64::from(seed));
-        let meeting = *factions.get(rng.below(factions.len() as u32) as usize)?;
-        let mut choices = draws().filter(|pair| pair.factions() == meeting);
+        let meeting = match matchup {
+            Some(Matchup(mut ids)) => {
+                ids.sort_unstable();
+                ids
+            }
+            None => {
+                let meetings = Matchup::meetings(draws.clone());
+                *meetings.get(rng.below(meetings.len() as u32) as usize)?
+            }
+        };
+        let mut choices = draws.filter(|pair| pair.factions() == meeting);
         let index = rng.below(choices.clone().count() as u32);
         let [left, right] = &choices.nth(index as usize)?.sides;
-        Some(Self(if rng.below(2) == 0 { [left, right] } else { [right, left] }))
+        let left_first = match matchup {
+            Some(Matchup([first, _])) => left.faction.id == first,
+            None => rng.below(2) == 0,
+        };
+        Some(Self(if left_first { [left, right] } else { [right, left] }))
     }
 
     /// The two teams' factions, team 0's and team 1's: the match's options carry them
@@ -982,6 +1027,24 @@ mod tests {
                 for (i, &value) in actual.iter().enumerate() {
                     let want = if index > 0 && i == speed { 0.0 } else { expected[i] };
                     assert!((value - want).abs() < 1e-5, "kit {index} modifier {i}: {value} vs {want}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_ballot_keeps_its_factions_and_sides_at_every_roster_level() {
+        let meetings = Matchup::meetings(Pair::all().unwrap().iter());
+        assert!(!meetings.is_empty());
+        for (index, [a, b]) in meetings.into_iter().enumerate() {
+            for (flip, order) in [[a, b], [b, a]].into_iter().enumerate() {
+                let mut picks = [index, flip].into_iter();
+                let matchup = Matchup::deal(&mut |_| picks.next().unwrap()).unwrap();
+                assert_eq!(matchup.factions(), order);
+                for grade in [0, 6, 7, 10, 11, 15] {
+                    let teams = Teams::for_match(grade, u32::from(grade) + 1, Some(matchup)).unwrap();
+                    assert_eq!(teams.factions(), order);
+                    verify(teams, EquipmentLevel::from_match(grade));
                 }
             }
         }

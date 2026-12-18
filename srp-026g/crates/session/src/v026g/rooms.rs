@@ -1709,7 +1709,9 @@ impl Rooms {
         };
         // Deal maps and twists as before, then fix their positions before anyone votes.
         // Both the wire's card indices and the winning vote refer to this same order.
-        let mut cards: Vec<_> = rows.into_iter().zip(played).map(|(row, played)| Card { row, played }).collect();
+        let mut cards: Vec<_> = rows.into_iter().zip(played)
+            .filter_map(|(row, played)| Some(Card { row, played: played.on_ballot(below)? }))
+            .collect();
         cards.sort_by_key(|card| (!card.bots(), card.mode_order()));
         cards
     }
@@ -3232,7 +3234,16 @@ mod tests {
                 assert!(bottom.iter().all(|c| !c.bots()));
                 assert!(top.iter().map(|c| c.played.map().id).eq(bots.iter().copied()));
                 assert!(bottom.iter().map(|c| c.played.mode()).eq(order));
+                for card in &cards {
+                    assert_eq!(card.played.matchup().is_some(), card.played.mode() == FactionWars);
+                }
             }
+        }
+        for players in [Players::Humans, Players::WithBots] {
+            let door = Door::Private { pin: None, players };
+            let cards = Rooms::deal(Host::Level, &pool, &[], door, &mut below);
+            assert!(cards.iter().map(|c| c.played.mode()).eq(order));
+            assert!(cards[3].played.matchup().is_some());
         }
     }
 

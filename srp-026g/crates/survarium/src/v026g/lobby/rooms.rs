@@ -842,6 +842,7 @@ pub struct Card {
 pub struct Shown {
     pub map_id: MapId,
     pub mode: u8,
+    matchup: Option<crate::v026g::faction_wars::Matchup>,
 }
 
 impl From<crate::v026g::twist::Played> for Shown {
@@ -849,6 +850,7 @@ impl From<crate::v026g::twist::Played> for Shown {
         Self {
             map_id: played.map().id,
             mode: played.lobby_number(),
+            matchup: played.matchup(),
         }
     }
 }
@@ -1178,13 +1180,18 @@ pub fn room_state(
         names[0].push_str(&format!(";{};{}", mixed.bots, mixed.bot_cards));
     }
     names.extend(room.cards.iter().enumerate().map(|(index, card)| {
-        format!(
+        let mut row = format!(
             "C;{index};{};{};{};{}",
             card.shown.map_id,
             card.votes,
             u8::from(card.mine),
             card.shown.mode
-        )
+        );
+        if let Some(matchup) = card.shown.matchup {
+            let [left, right] = matchup.factions();
+            row.push_str(&format!(";{left};{right}"));
+        }
+        row
     }));
     names.extend(room.members.iter().enumerate().map(|(index, member)| {
         format!(
