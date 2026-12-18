@@ -1,6 +1,8 @@
 package survarium.rooms
 {
     import flash.external.ExternalInterface;
+    import survarium.constants.Faction;
+    import survarium.constants.GameMode;
     import survarium.constants.RoomKind;
 
     // The rooms' wire (srp's own; lobby.md 2.16.3, contract S1). A request
@@ -151,6 +153,24 @@ package survarium.rooms
                 if (fields(rows[k])[0] == "B")
                     return kind | RoomKind.BOTS;
             return kind;
+        }
+
+        // C;<i>;<map>;<votes>;<mine>;<mode>[;<team 0 faction>;<team 1 faction>].
+        // Older servers omit the emblems or even the mode (use the map's).
+        public static function voteCard(r:Array):Object
+        {
+            var mode:int = r.length > 5 ? int(r[5]) : 0;
+            var factions:Array = null;
+            if (mode == GameMode.FACTION_WARS && r.length >= 8)
+            {
+                var left:int = int(r[6]);
+                var right:int = int(r[7]);
+                if (left != right && left >= Faction.SCAVENGERS && left <= Faction.BORDER &&
+                    right >= Faction.SCAVENGERS && right <= Faction.BORDER)
+                    factions = [left, right];
+            }
+            return {"map": int(r[2]), "votes": int(r[3]), "mine": r[4] == "1",
+                "mode": mode, "factions": factions};
         }
 
         public static function fields(row:Object):Array

@@ -5,6 +5,7 @@ package
    import flash.display.BitmapData;
    import flash.display.DisplayObjectContainer;
    import flash.display.Loader;
+   import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
@@ -342,8 +343,8 @@ package
             selectedLongMode[1] = "C;1;62;14;1;3";
             selectedLongMode[7] = "C;7;43;0;0;8";
             var selectedFactionWars:Array = normal.concat();
-            selectedFactionWars[2] = "C;2;63;14;1;21";
-            selectedFactionWars[7] = "C;7;43;0;0;8";
+            selectedFactionWars[2] = "C;2;63;14;1;21;1;4";
+            selectedFactionWars[7] = "C;7;43;0;0;21;3;2";
             for each(var s:Array in [["public, full", false, false, 3, null, normal],
                ["public, long mode selected", false, false, 3, null, selectedLongMode],
                ["public, Faction Wars selected", false, false, 3, null, selectedFactionWars],
@@ -389,6 +390,7 @@ package
                {
                   var b:Rectangle = boxes[i];
                   var hit:Sprite = cells[i];
+                  checkEmblems(hit, s[5] != selectedFactionWars ? [] : i == 2 ? [1,4] : i == 7 ? [3,2] : [], bad);
                   if(hit.name != String(i) || hit.mouseChildren || !hit.hasEventListener(MouseEvent.CLICK)
                      || !hit.hitTestPoint(b.x + b.width / 2, b.y + b.height / 2, true))
                      bad.push("wrong click target on card " + i);
@@ -426,6 +428,27 @@ package
          Loc.setData(HarnessText.DATA.english);
          trace("ROOMS cards at " + size + ": " + shown + "; " + shownEight + "; whole, apart and over the players in every language: "
             + (failures.length == 0 ? "yes" : "no"));
+      }
+
+      // Check the actual timeline frames, including team order, on each card.
+      private static function checkEmblems(card:Sprite, expected:Array, bad:Array) : void
+      {
+         var seen:Array = [];
+         var edge:Number = 0;
+         for(var i:int = 0; i < card.numChildren; i++)
+         {
+            var icon:MovieClip = card.getChildAt(i) as MovieClip;
+            if(icon == null || getQualifiedClassName(icon).indexOf("topFactionIcons_80") == -1)
+               continue;
+            seen.push(icon.currentFrame - 1);
+            var box:Rectangle = icon.getBounds(card);
+            if(!icon.visible || box.height < 20 || box.left <= edge || box.top < 31 ||
+               box.bottom > card.getChildAt(0).height - 49 || box.right > card.width - 56)
+               bad.push("obscured faction emblem on card " + card.name + " " + box);
+            edge = box.right;
+         }
+         if(seen.join() != expected.join())
+            bad.push("card " + card.name + " shows factions " + seen + ", expected " + expected);
       }
 
       // The room view's vote cards under `at`: its sprites named by their card (RoomsRoom.render)
@@ -919,9 +942,9 @@ package
             var pool:Array = ["S1;M;8;0"];
             for(var c:int = 0; c < maps.length; c++)
             {
-               var mode:int = c == 0 ? 6 : 2;
+               var mode:int = c == 0 ? 6 : c == 3 || c == 7 ? 21 : 2;
                pool.push([c,maps[c],c + 1,1,mode,0,c < 4 ? 1 : 0].join(";"));
-               names.push(["C",c,maps[c],0,0,mode].join(";"));
+               names.push(["C",c,maps[c],0,0,mode].join(";") + (c == 3 ? ";2;1" : c == 7 ? ";4;3" : ""));
             }
             tell(pool);
          }
@@ -938,6 +961,7 @@ package
                failures.push("standing BOT vote showed " + cards.length + " of 8 cards");
             for each(var tile:Sprite in cards)
             {
+               checkEmblems(tile, tile.name == "3" ? [2,1] : tile.name == "7" ? [4,3] : [], failures);
                var labels:Array = [];
                walk(tile, [], labels, 0);
                var expected:String = int(tile.name) < 4 ? "WITH BOTS" : "PvP";
