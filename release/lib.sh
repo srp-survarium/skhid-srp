@@ -323,7 +323,7 @@ remember_url() {
 # by its inputs, so a new commit need not evaluate the whole repository.
 host_tool() { # <package> <bin>
     say "building $2 (srp-026g, tools/dev) ..." >&2
-    (cd "$ROOT/srp-026g" && nice -n 10 "$ROOT/tools/dev" cargo build --quiet --release -p "$1" --bin "$2") >&2 ||
+    (cd "$ROOT/srp-026g" && lower_priority && "$ROOT/tools/dev" cargo build --quiet --release -p "$1" --bin "$2") >&2 ||
         die "$2 did not build"
     printf '%s\n' "$ROOT/srp-026g/target/release/$2"
 }
@@ -557,8 +557,9 @@ build_image() {
 }
 
 # The building steps (build-patch, build-server-db, build-zip) run at nice
-# 10, with every child: the release PC goes on doing other things.
-lower_priority() { renice -n 10 -p $$ >/dev/null 2>&1 || true; }
+# 10, with every child. Set it on this shell, including inside host_tool's
+# subshell. Adding another 10 there would push the compiler to nice 19.
+lower_priority() { renice -n 10 -p "$BASHPID" >/dev/null 2>&1 || true; }
 
 # python3, or nixpkgs' when the system has none.
 python() {

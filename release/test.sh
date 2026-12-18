@@ -1231,6 +1231,15 @@ while (($#)); do
     esac
 done
 if [[ -e $TEST_DIR/build-zip-fails ]]; then echo "build-zip: the build failed" >&2; exit 1; fi
+# The site builder waits for this ZIP to begin. Its result must start
+# the image while the ZIP is still building.
+if [[ -e $TEST_DIR/build-zip-wait-image ]]; then
+    until grep -q '^build-image ' "$TEST_LOG"; do
+        ((SECONDS < 60)) || { echo "timed out waiting for the image build" >&2; exit 1; }
+        sleep 0.1
+    done
+    echo "ZIP saw the image build start"
+fi
 # A slow build: the seconds of $TEST_DIR/build-zip-sleep.
 if [[ -s $TEST_DIR/build-zip-sleep ]]; then sleep "$(cat "$TEST_DIR/build-zip-sleep")"; fi
 git -C "$TEST_DIR/repo" cat-file -e "$ref^{commit}" || exit 1
@@ -1821,9 +1830,13 @@ running_before=$(cat "$T/docker/running")
 # worktree, has it absolute.
 mkdir -p "$T/item-tables"
 printf 'item\tweight_kg\nitem_a\t2.5\n' >"$T/item-tables/equipment.tsv"
+: >"$T/build-zip.args"
+touch "$T/build-site-wait-zip" "$T/build-zip-wait-image"
 cd "$T"
 SKHID_TEST_ITEM_TABLES_SHOWN=2 run --resources r13/resources.db.patch_13 --minutes 2 --label b || fail "release.sh --resources: $out"
 cd - >/dev/null
+rm "$T/build-site-wait-zip" "$T/build-zip-wait-image"
+check "release: the rebuilt pages start the server image during the ZIP build" has "$out" "ZIP saw the image build start"
 check "release --resources (a relative path): rebuilds the site's pages with the new patch, in a worktree of the commit" bash -c \
     "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r13/resources.db.patch_13\$' $T/build-site.args"
 check "release --resources: ... in the preflight, before the maintenance" bash -c \
@@ -3119,6 +3132,7 @@ echo "$1: built"
 EOF
 cat >"$T/vostok-port" <<'EOF'
 #!/usr/bin/env bash
+set -e
 printf '%s\n' "$*" >"$TEST_DIR/vostok-args"
 out='' packs=() replaced=()
 while (($#)); do case $1 in --out-dir) out=$2; shift 2 ;; --pack) packs+=("$2"); shift 2 ;; --replace) replaced+=("$2"); shift 2 ;; *) shift ;; esac; done
@@ -3128,7 +3142,12 @@ mkdir -p "$out"
 for r in "${replaced[@]}"; do mkdir -p "$(dirname "$out/${r%%=*}")" && cp "${r#*=}" "$out/${r%%=*}"; done
 for p in "${packs[@]}"; do cp -r "$p/files/." "$out/"; done
 for p in "${packs[@]}"; do
-    [[ ! -f $p/edits ]] || while read -r path; do echo "edited by ${p##*/}" >>"$out/$path"; done <"$p/edits"
+    # An undeclared movie edit has no --replace to create its folder.
+    # Still write it so the check can see and reject the stray file.
+    [[ ! -f $p/edits ]] || while read -r path; do
+        mkdir -p "$(dirname "$out/$path")"
+        echo "edited by ${p##*/}" >>"$out/$path"
+    done <"$p/edits"
 done
 echo "pack patch: done"
 EOF
@@ -3231,7 +3250,7 @@ check "build-content --site: nothing to ship: the site's pages of the list alone
     "tail -n 1 $T/build-site.args | grep -qx -- '--tree $C' && grep -q 'the site.s pages: built from the list.s patches (built-from.tsv)' <<<\"\$1\"" _ "$out"
 check "build-content: ... every file unchanged, live in the patch that shipped it" \
     bash -c "grep -q 'unchanged gameplay/items/a.txt: edit e1.json; live in resources.db.patch_41' <<<\"\$1\" && test ! -e $T/work/c42/resources.db.patch_42" _ "$out"
-expect_refused "build-content: a revision not above the list's" "the list has patches up to 41" "$bc" 41 --out "$T/work/c41b"
+expect_refused "build-content: a revision not above the list's" "players have patches up to 41" "$bc" 41 --out "$T/work/c41b"
 
 # A retune of an edit list: its file only; a movie's source: the movie only.
 edit_list e1.json a.txt "old item" "newer item"

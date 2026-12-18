@@ -472,7 +472,7 @@ nap() {
 }
 pause() { nap "$(awk -v m="$MINUTE" -v f="$1" 'BEGIN { print m * f }')"; }
 # The run's background parts: the exe patches' self-test and the site's
-# pages from the preflight on, the server's image and the uploads to the host
+# pages from the preflight on, the ZIP, server data, image and uploads
 # in step 2. Each runs in a process group of its own (set -m: a stop kills
 # all of it, on_exit's jobs_stop, before anything is put back; a Ctrl-C
 # reaches only this script), its output into $work/<name>.log, its exit
@@ -491,9 +491,15 @@ job_start() { # <name> <what> <command...>
     set -m
     {
         set +e
-        (set -e; "$@")
+        if [[ $name == build-zip ]]; then
+            # Keep the ZIP's live progress and its own log. pipefail also
+            # reports a failed build when tee finished successfully.
+            (set -e; "$@") 2>&1 | tee "$work/$name.log"
+        else
+            (set -e; "$@") >"$work/$name.log" 2>&1
+        fi
         echo "$?" >"$work/$name.status"
-    } </dev/null >"$work/$name.log" 2>&1 &
+    } </dev/null &
     JOBS[$name]=$!
     set +m
     JOB_WHAT[$name]=$what JOB_START[$name]=$(date +%s)
@@ -528,6 +534,27 @@ job_wait() { # <name>
     [[ -n ${JOBS[$1]:-} ]] || return 0
     [[ -e $work/$1.status ]] || progress "2. waiting for ${JOB_WHAT[$1]} (log: $work/$1.log)"
     job_take "$1"
+}
+# While the ZIP builds, take the pages as soon as they finish so the
+# server image can start. Take a failed job even if its process group
+# died before writing a status. Only wait on these jobs (never log_to).
+watch_zip() {
+    local name finished
+    while [[ -n ${JOBS[build-zip]:-} ]]; do
+        wait -n -p finished "${JOBS[@]}" 2>/dev/null || true
+        if [[ -n ${finished:-} ]]; then
+            for name in "${!JOBS[@]}"; do
+                if [[ ${JOBS[$name]} == "$finished" ]]; then
+                    job_take "$name"
+                    break
+                fi
+            done
+        else
+            # All done before wait -n, or an older bash without -p.
+            job_wait build-zip
+        fi
+        jobs_poll
+    done
 }
 # A stop: every part still running killed, and waited for until nothing of
 # its group is left (a child that outlives its leader: 10 s, then KILL), so
@@ -1176,7 +1203,7 @@ on_exit() {
     if [[ -n $LOG_PID ]] && ! kill -0 "$LOG_PID" 2>/dev/null; then exec 1>&8 2>&9; fi
     if [[ -n $NAP_PID ]]; then kill "$NAP_PID" 2>/dev/null; fi
     # The background parts still running (the self-test, the site's pages,
-    # the image, the uploads to the host): each whole process group, before
+    # ZIP, server data, image, uploads to the host): each whole process group, before
     # their worktrees go and before anything is put back (no upload writes
     # on into the release folder once its staged files are removed).
     jobs_stop
@@ -2059,8 +2086,8 @@ else
         "$here/build-server-db" "${step_flags[@]}" --urls-checked "$URLS_CHECKED" --out "$data"
     say "  ...      ${JOB_WHAT[server_data]} started in the background, beside the ZIP (log: $work/server_data.log)"
     progress "2. building the ZIP of $(git -C "$REPO" log -1 --format=%h "$main_commit") (release/build-zip)"
-    "${build_zip[@]}" </dev/null 2>&1 | tee "$work/build-zip.log" || die "build-zip failed"
-    jobs_poll
+    job_start build-zip build-zip "${build_zip[@]}"
+    watch_zip
     # The torrent of the whole game folder over that ZIP's files (the
     # original game's, the ZIP's, the list's patches), then the ZIP with it
     # in: what players get (srp-026g/docs/notes/torrent-downloads.md).
