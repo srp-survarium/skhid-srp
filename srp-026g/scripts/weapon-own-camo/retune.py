@@ -43,7 +43,7 @@ def main():
     subprocess.run([sys.executable, HERE.parent / 'weapon-modules/pack_over.py', '--from', src,
                     '--bundle', args.bundle, '--version', args.modules[1], '--note', args.note], check=True)
     mods = args.packs / f'weapon-modules-{args.modules[1]}'
-    ports = [args.packs / name for name in ('weapons-031-13', 'weapons-046-13')]
+    ports = [args.packs / name for name in ('weapons-031-13', 'weapons-046-13', 'weapons-069-20', 'rifle-scopes-19')]
     with tempfile.TemporaryDirectory(dir=args.packs) as work:
         painted.items(args, [(row, None) for row in rows], Path(work), mods, record, ports, [args.base_19])
     print(f"{out.name}\t{hashlib.sha256((out / 'pack.json').read_bytes()).hexdigest()}")

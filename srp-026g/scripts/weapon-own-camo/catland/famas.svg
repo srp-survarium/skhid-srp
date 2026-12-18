@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="680" viewBox="0 0 1600 680" stroke-linejoin="round" stroke-linecap="round">
+<title>FAMAS · Till Morning · Louis Wain</title>
+<defs>
+<image id="p76462" xlink:href="sources/p76462.jpg" width="1656" height="1033"/>
+<clipPath id="crop1"><rect x="22" y="122" width="1284" height="541" fill="white" /></clipPath>
+<clipPath id="crop2"><rect x="897" y="157" width="411" height="190" fill="white" /></clipPath>
+<linearGradient id="blend3_scale" gradientUnits="userSpaceOnUse" x1="897" y1="157" x2="1308" y2="157"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.139" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend3" maskUnits="userSpaceOnUse" x="897" y="157" width="411" height="190"><rect x="897" y="157" width="411" height="190" fill="url(#blend3_scale)" /></mask>
+<linearGradient id="blend4_scale" gradientUnits="userSpaceOnUse" x1="897" y1="157" x2="897" y2="347"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.079" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend4" maskUnits="userSpaceOnUse" x="897" y="157" width="411" height="190"><rect x="897" y="157" width="411" height="190" fill="url(#blend4_scale)" /></mask>
+<clipPath id="crop5"><rect x="10" y="14" width="589" height="116" fill="white" /></clipPath>
+<clipPath id="crop6"><rect x="572" y="28" width="743" height="191" fill="white" /></clipPath>
+<linearGradient id="blend7_scale" gradientUnits="userSpaceOnUse" x1="572" y1="28" x2="572" y2="219"><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0.602" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend7" maskUnits="userSpaceOnUse" x="572" y="28" width="743" height="191"><rect x="572" y="28" width="743" height="191" fill="url(#blend7_scale)" /></mask>
+<clipPath id="crop8"><rect x="571" y="572" width="738" height="92" fill="white" /></clipPath>
+<clipPath id="crop9"><rect x="869" y="410" width="45" height="232" fill="white" /></clipPath>
+<clipPath id="crop10"><rect x="938" y="410" width="47" height="232" fill="white" /></clipPath>
+</defs>
+<g clip-path="url(#crop1)">
+<use xlink:href="#p76462" transform="translate(434 257) scale(1.005 0.965) translate(-602 -600)"/>
+</g>
+<g clip-path="url(#crop2)">
+<g mask="url(#blend4)">
+<g mask="url(#blend3)">
+<use xlink:href="#p76462" transform="translate(1036 245) scale(0.366 0.353) translate(-982 -257)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop5)">
+<use xlink:href="#p76462" transform="translate(10 14) scale(0.8 0.8) translate(-25 -68)"/>
+</g>
+<g clip-path="url(#crop6)">
+<g mask="url(#blend7)">
+<use xlink:href="#p76462" transform="translate(572 28) scale(0.824 0.827) translate(-7 -72)"/>
+</g>
+</g>
+<g clip-path="url(#crop8)">
+<use xlink:href="#p76462" transform="translate(571 572) scale(0.809 0.821) translate(-5 -18)"/>
+</g>
+<g clip-path="url(#crop9)">
+<use xlink:href="#p76462" transform="translate(869 410) scale(0.549 1.069) translate(-497 -764)"/>
+</g>
+<g clip-path="url(#crop10)">
+<use xlink:href="#p76462" transform="translate(938 410) scale(0.81 1.178) translate(-579 -777)"/>
+</g>
+
+</svg>

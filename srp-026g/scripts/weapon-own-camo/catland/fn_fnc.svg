@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="680" viewBox="0 0 1600 680" stroke-linejoin="round" stroke-linecap="round">
+<title>FN FNC · Love, Myself · Louis Wain</title>
+<defs>
+<image id="c31" xlink:href="sources/c31.jpg" width="987" height="1200"/>
+<clipPath id="crop1"><rect x="35" y="158" width="546" height="331" fill="white" /></clipPath>
+<clipPath id="crop2"><rect x="46" y="174" width="476" height="278" fill="white" /></clipPath>
+<linearGradient id="blend3_scale" gradientUnits="userSpaceOnUse" x1="46" y1="174" x2="522" y2="174"><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0.794" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend3" maskUnits="userSpaceOnUse" x="46" y="174" width="476" height="278"><rect x="46" y="174" width="476" height="278" fill="url(#blend3_scale)" /></mask>
+<linearGradient id="blend4_scale" gradientUnits="userSpaceOnUse" x1="46" y1="174" x2="46" y2="452"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.162" stop-color="white" stop-opacity="1"/><stop offset="0.928" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend4" maskUnits="userSpaceOnUse" x="46" y="174" width="476" height="278"><rect x="46" y="174" width="476" height="278" fill="url(#blend4_scale)" /></mask>
+<clipPath id="crop5"><rect x="429" y="274" width="201" height="220" fill="white" /></clipPath>
+<linearGradient id="blend6_scale" gradientUnits="userSpaceOnUse" x1="429" y1="274" x2="630" y2="274"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.109" stop-color="white" stop-opacity="1"/><stop offset="0.776" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend6" maskUnits="userSpaceOnUse" x="429" y="274" width="201" height="220"><rect x="429" y="274" width="201" height="220" fill="url(#blend6_scale)" /></mask>
+<linearGradient id="blend7_scale" gradientUnits="userSpaceOnUse" x1="429" y1="274" x2="429" y2="494"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.209" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend7" maskUnits="userSpaceOnUse" x="429" y="274" width="201" height="220"><rect x="429" y="274" width="201" height="220" fill="url(#blend7_scale)" /></mask>
+<clipPath id="crop8"><rect x="460" y="140" width="411" height="217" fill="white" /></clipPath>
+<linearGradient id="blend9_scale" gradientUnits="userSpaceOnUse" x1="460" y1="140" x2="871" y2="140"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.095" stop-color="white" stop-opacity="1"/><stop offset="0.976" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend9" maskUnits="userSpaceOnUse" x="460" y="140" width="411" height="217"><rect x="460" y="140" width="411" height="217" fill="url(#blend9_scale)" /></mask>
+<linearGradient id="blend10_scale" gradientUnits="userSpaceOnUse" x1="460" y1="140" x2="460" y2="357"><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0.931" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend10" maskUnits="userSpaceOnUse" x="460" y="140" width="411" height="217"><rect x="460" y="140" width="411" height="217" fill="url(#blend10_scale)" /></mask>
+<clipPath id="crop11"><rect x="559" y="150" width="296" height="283" fill="white" /></clipPath>
+<linearGradient id="blend12_scale" gradientUnits="userSpaceOnUse" x1="559" y1="150" x2="855" y2="150"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.139" stop-color="white" stop-opacity="1"/><stop offset="0.953" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend12" maskUnits="userSpaceOnUse" x="559" y="150" width="296" height="283"><rect x="559" y="150" width="296" height="283" fill="url(#blend12_scale)" /></mask>
+<linearGradient id="blend13_scale" gradientUnits="userSpaceOnUse" x1="559" y1="150" x2="559" y2="433"><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0.908" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend13" maskUnits="userSpaceOnUse" x="559" y="150" width="296" height="283"><rect x="559" y="150" width="296" height="283" fill="url(#blend13_scale)" /></mask>
+<clipPath id="crop14"><rect x="661" y="357" width="190" height="170" fill="white" /></clipPath>
+<linearGradient id="blend15_scale" gradientUnits="userSpaceOnUse" x1="661" y1="357" x2="661" y2="527"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.176" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend15" maskUnits="userSpaceOnUse" x="661" y="357" width="190" height="170"><rect x="661" y="357" width="190" height="170" fill="url(#blend15_scale)" /></mask>
+<clipPath id="crop16"><rect x="432" y="237" width="157" height="72" fill="white" /></clipPath>
+<linearGradient id="blend17_scale" gradientUnits="userSpaceOnUse" x1="432" y1="237" x2="589" y2="237"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.127" stop-color="white" stop-opacity="1"/><stop offset="0.924" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend17" maskUnits="userSpaceOnUse" x="432" y="237" width="157" height="72"><rect x="432" y="237" width="157" height="72" fill="url(#blend17_scale)" /></mask>
+<linearGradient id="blend18_scale" gradientUnits="userSpaceOnUse" x1="432" y1="237" x2="432" y2="309"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.444" stop-color="white" stop-opacity="1"/><stop offset="0.833" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend18" maskUnits="userSpaceOnUse" x="432" y="237" width="157" height="72"><rect x="432" y="237" width="157" height="72" fill="url(#blend18_scale)" /></mask>
+<clipPath id="crop19"><rect x="843" y="154" width="384" height="156" fill="white" /></clipPath>
+<linearGradient id="blend20_scale" gradientUnits="userSpaceOnUse" x1="843" y1="154" x2="1227" y2="154"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.034" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend20" maskUnits="userSpaceOnUse" x="843" y="154" width="384" height="156"><rect x="843" y="154" width="384" height="156" fill="url(#blend20_scale)" /></mask>
+<clipPath id="crop21"><rect x="859" y="176" width="276" height="138" fill="white" /></clipPath>
+<linearGradient id="blend22_scale" gradientUnits="userSpaceOnUse" x1="859" y1="176" x2="1135" y2="176"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.083" stop-color="white" stop-opacity="1"/><stop offset="0.924" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend22" maskUnits="userSpaceOnUse" x="859" y="176" width="276" height="138"><rect x="859" y="176" width="276" height="138" fill="url(#blend22_scale)" /></mask>
+<clipPath id="crop23"><rect x="865" y="210" width="257" height="80" fill="white" /></clipPath>
+<linearGradient id="blend24_scale" gradientUnits="userSpaceOnUse" x1="865" y1="210" x2="1122" y2="210"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.031" stop-color="white" stop-opacity="1"/><stop offset="0.965" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend24" maskUnits="userSpaceOnUse" x="865" y="210" width="257" height="80"><rect x="865" y="210" width="257" height="80" fill="url(#blend24_scale)" /></mask>
+<linearGradient id="blend25_scale" gradientUnits="userSpaceOnUse" x1="865" y1="210" x2="865" y2="290"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.063" stop-color="white" stop-opacity="1"/><stop offset="0.925" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend25" maskUnits="userSpaceOnUse" x="865" y="210" width="257" height="80"><rect x="865" y="210" width="257" height="80" fill="url(#blend25_scale)" /></mask>
+<clipPath id="crop26"><rect x="402" y="36" width="448" height="92" fill="white" /></clipPath>
+<clipPath id="crop27"><rect x="930" y="320" width="49" height="232" fill="white" /></clipPath>
+<clipPath id="crop28"><rect x="982" y="320" width="52" height="232" fill="white" /></clipPath>
+</defs>
+<g clip-path="url(#crop1)">
+<use xlink:href="#c31" transform="translate(35 158) scale(2.786 0.44) translate(0 -20)"/>
+</g>
+<g clip-path="url(#crop2)">
+<g mask="url(#blend4)">
+<g mask="url(#blend3)">
+<use xlink:href="#c31" transform="translate(46 174) scale(1.943 0.36) translate(0 0)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop5)">
+<g mask="url(#blend7)">
+<g mask="url(#blend6)">
+<use xlink:href="#c31" transform="translate(429 274) scale(1.11 0.43) translate(-17 -451)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop8)">
+<g mask="url(#blend10)">
+<g mask="url(#blend9)">
+<use xlink:href="#c31" transform="translate(460 140) scale(0.477 1.136) translate(-59 -39)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop11)">
+<g mask="url(#blend13)">
+<g mask="url(#blend12)">
+<use xlink:href="#c31" transform="translate(731 279) scale(0.322 0.322) translate(-552 -508)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop14)">
+<g mask="url(#blend15)">
+<use xlink:href="#c31" transform="translate(661 357) scale(0.372 0.714) translate(-291 -746)"/>
+</g>
+</g>
+<g clip-path="url(#crop16)">
+<g mask="url(#blend18)">
+<g mask="url(#blend17)">
+<use xlink:href="#c31" transform="translate(523 283) scale(0.49 0.49) translate(-242 -940)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop19)">
+<g mask="url(#blend20)">
+<use xlink:href="#c31" transform="translate(843 154) scale(3.227 0.27) translate(-42 -195)"/>
+</g>
+</g>
+<g clip-path="url(#crop21)">
+<g mask="url(#blend22)">
+<use xlink:href="#c31" transform="translate(859 176) scale(3.538 0.726) translate(-21 -997)"/>
+</g>
+</g>
+<g clip-path="url(#crop23)">
+<g mask="url(#blend25)">
+<g mask="url(#blend24)">
+<use xlink:href="#c31" transform="translate(992 246) scale(0.249 0.318) translate(-515 -1081)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop26)">
+<use xlink:href="#c31" transform="translate(402 36) scale(0.461 0.477) translate(0 0)"/>
+</g>
+<g clip-path="url(#crop27)">
+<use xlink:href="#c31" transform="translate(930 320) scale(0.389 0.808) translate(-225 -701)"/>
+</g>
+<g clip-path="url(#crop28)">
+<use xlink:href="#c31" transform="translate(982 320) scale(0.52 0.811) translate(-664 -701)"/>
+</g>
+
+</svg>

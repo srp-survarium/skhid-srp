@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="680" viewBox="0 0 1600 680" stroke-linejoin="round" stroke-linecap="round">
+<title>H&amp;K MP7 · Love Set · Louis Wain</title>
+<defs>
+<image id="p69949" xlink:href="sources/p69949.jpg" width="1037" height="1631"/>
+<clipPath id="crop1"><rect x="30" y="212" width="1110" height="345" fill="white" /></clipPath>
+<clipPath id="crop2"><rect x="494" y="151" width="459" height="392" fill="white" /></clipPath>
+<linearGradient id="blend3_scale" gradientUnits="userSpaceOnUse" x1="494" y1="151" x2="953" y2="151"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.083" stop-color="white" stop-opacity="1"/><stop offset="0.987" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend3" maskUnits="userSpaceOnUse" x="494" y="151" width="459" height="392"><rect x="494" y="151" width="459" height="392" fill="url(#blend3_scale)" /></mask>
+<clipPath id="crop4"><rect x="471" y="188" width="150" height="178" fill="white" /></clipPath>
+<linearGradient id="blend5_scale" gradientUnits="userSpaceOnUse" x1="471" y1="188" x2="621" y2="188"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.193" stop-color="white" stop-opacity="1"/><stop offset="0.907" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend5" maskUnits="userSpaceOnUse" x="471" y="188" width="150" height="178"><rect x="471" y="188" width="150" height="178" fill="url(#blend5_scale)" /></mask>
+<linearGradient id="blend6_scale" gradientUnits="userSpaceOnUse" x1="471" y1="188" x2="471" y2="366"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.09" stop-color="white" stop-opacity="1"/><stop offset="0.944" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend6" maskUnits="userSpaceOnUse" x="471" y="188" width="150" height="178"><rect x="471" y="188" width="150" height="178" fill="url(#blend6_scale)" /></mask>
+<clipPath id="crop7"><rect x="881" y="171" width="269" height="169" fill="white" /></clipPath>
+<linearGradient id="blend8_scale" gradientUnits="userSpaceOnUse" x1="881" y1="171" x2="1150" y2="171"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.167" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend8" maskUnits="userSpaceOnUse" x="881" y="171" width="269" height="169"><rect x="881" y="171" width="269" height="169" fill="url(#blend8_scale)" /></mask>
+<linearGradient id="blend9_scale" gradientUnits="userSpaceOnUse" x1="881" y1="171" x2="881" y2="340"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.053" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend9" maskUnits="userSpaceOnUse" x="881" y="171" width="269" height="169"><rect x="881" y="171" width="269" height="169" fill="url(#blend9_scale)" /></mask>
+<clipPath id="crop10"><rect x="974" y="289" width="107" height="250" fill="white" /></clipPath>
+<linearGradient id="blend11_scale" gradientUnits="userSpaceOnUse" x1="974" y1="289" x2="974" y2="539"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.088" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="1"/></linearGradient>
+<mask id="blend11" maskUnits="userSpaceOnUse" x="974" y="289" width="107" height="250"><rect x="974" y="289" width="107" height="250" fill="url(#blend11_scale)" /></mask>
+<clipPath id="crop12"><rect x="30" y="211" width="455" height="258" fill="white" /></clipPath>
+<linearGradient id="blend13_scale" gradientUnits="userSpaceOnUse" x1="30" y1="211" x2="485" y2="211"><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="0.855" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+<mask id="blend13" maskUnits="userSpaceOnUse" x="30" y="211" width="455" height="258"><rect x="30" y="211" width="455" height="258" fill="url(#blend13_scale)" /></mask>
+<clipPath id="crop14"><rect x="461" y="40" width="636" height="77" fill="white" /></clipPath>
+<clipPath id="crop15"><rect x="487" y="346" width="58" height="200" fill="white" /></clipPath>
+<clipPath id="crop16"><rect x="555" y="346" width="63" height="200" fill="white" /></clipPath>
+</defs>
+<g clip-path="url(#crop1)">
+<use xlink:href="#p69949" transform="translate(30 212) scale(4.587 0.736) translate(-59 -182)"/>
+</g>
+<g clip-path="url(#crop2)">
+<g mask="url(#blend3)">
+<use xlink:href="#p69949" transform="translate(706 279) scale(0.377 0.367) translate(-457 -616)"/>
+</g>
+</g>
+<g clip-path="url(#crop4)">
+<g mask="url(#blend6)">
+<g mask="url(#blend5)">
+<use xlink:href="#p69949" transform="translate(548 275) scale(0.431 0.41) translate(-138 -788)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop7)">
+<g mask="url(#blend9)">
+<g mask="url(#blend8)">
+<use xlink:href="#p69949" transform="translate(985 250) scale(0.548 0.548) translate(-522 -1495)"/>
+</g>
+</g>
+</g>
+<g clip-path="url(#crop10)">
+<g mask="url(#blend11)">
+<use xlink:href="#p69949" transform="translate(974 289) scale(0.748 0.422) translate(-804 -772)"/>
+</g>
+</g>
+<g clip-path="url(#crop12)">
+<g mask="url(#blend13)">
+<use xlink:href="#p69949" transform="translate(30 211) scale(3.013 1.817) translate(-214 -313)"/>
+</g>
+</g>
+<g clip-path="url(#crop14)">
+<use xlink:href="#p69949" transform="translate(461 40) scale(0.875 0.786) translate(-176 -315)"/>
+</g>
+<g clip-path="url(#crop15)">
+<use xlink:href="#p69949" transform="translate(487 346) scale(0.46 0.379) translate(-309 -827)"/>
+</g>
+<g clip-path="url(#crop16)">
+<use xlink:href="#p69949" transform="translate(555 346) scale(0.399 0.386) translate(-568 -833)"/>
+</g>
+
+</svg>

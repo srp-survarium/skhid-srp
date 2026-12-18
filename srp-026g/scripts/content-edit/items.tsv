@@ -1401,6 +1401,10 @@ items	name	base_cost	premium	form
 3425	camo_own_eq069_snow_20_gloves_7	1	false	
 3426	camo_own_eq069_snow_20_boots_7	1	false	
 3427	camo_own_eq069_snow_20_helmet_7	1	false	
+3467	camo_own_catland_myself	1	false	
+3468	camo_own_catland_duet	1	false	
+3469	camo_own_catland_morning	1	false	
+3470	camo_own_catland_love_set	1	false	
 5001	decals_num_0001	0	true	
 5002	decals_num_0002	0	true	
 5003	decals_num_0003	0	true	
