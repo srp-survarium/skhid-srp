@@ -9,7 +9,7 @@
 # flake.lock and the Nix files flake.nix imports. Every worktree with the same three shares it.
 # Anything wrong with the kept shell: the plain `nix develop`.
 #
-# For local builds and checks. The release's scripts call `nix develop` themselves.
+# Also used to compile the release's host tools. The player builds use their own Nix invocations.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 flake=$root/srp-026g

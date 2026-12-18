@@ -59,6 +59,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -259,7 +260,7 @@ class timed:
         self.start = time.monotonic()
 
     def __exit__(self, *_):
-        print(f'time: {self.what} {time.monotonic() - self.start:.1f} s')
+        print(f'time: {self.what} {time.monotonic() - self.start:.1f} s', flush=True)
 
 
 def write_new(path, data):
@@ -366,7 +367,7 @@ class Cache:
             return None
         try:
             entry = json.loads((self.root / 'steps' / f'{key}.json').read_text())
-            if not all(self.blob_path(digest).is_file() for digest in entry['files'].values()):
+            if not self.has_blobs(entry['files'].values()):
                 return None
             return entry['files'], entry['said']
         except (OSError, ValueError, KeyError):
@@ -374,6 +375,26 @@ class Cache:
 
     def blob_path(self, digest):
         return self.root / 'blobs' / digest[:2] / digest
+
+    def has_blobs(self, digests):
+        """Check every cached file. Big packs have tens of thousands of paths,
+        often sharing a file. Read each directory once for those packs. A
+        small step costs less to check directly. blob() still hashes the bytes."""
+        if len(digests) < 4096:
+            return all(self.blob_path(digest).is_file() for digest in digests)
+        needed = {}
+        for digest in digests:
+            needed.setdefault(digest[:2], set()).add(digest)
+        for prefix, names in needed.items():
+            with os.scandir(self.root / 'blobs' / prefix) as entries:
+                for entry in entries:
+                    if entry.name in names and entry.is_file():
+                        names.remove(entry.name)
+                        if not names:
+                            break
+            if names:
+                return False
+        return True
 
     def blob(self, digest):
         """The bytes of that sha256, which get named; a file changed since is a Problem (its step
@@ -1065,6 +1086,17 @@ class RunsRefused(Problem):
             '    ' + line for _, said in runs[:1] for line in said.splitlines()[-25:]))
 
 
+def pack_file_stat(path):
+    """The pack cache key takes the size and time of the same regular file."""
+    try:
+        info = path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    if stat.S_ISREG(info.st_mode):
+        return info.st_size, info.st_mtime_ns
+    return None
+
+
 class Composer:
     """vostok-port pack patch over the base, run by run (each a pack folder of the operations of
     the run: its files, a pack.json of those operations and of the packs it requires that the run
@@ -1083,8 +1115,8 @@ class Composer:
         folder = self.folders[i]
         if operations is None or not self.specs[i].get('operations'):
             if i not in self.stats:
-                self.stats[i] = [(p.relative_to(folder).as_posix(), p.stat().st_size, p.stat().st_mtime_ns)
-                                 for p in sorted(folder.rglob('*')) if p.is_file()]
+                self.stats[i] = [(p.relative_to(folder).as_posix(), *info)
+                                 for p in sorted(folder.rglob('*')) if (info := pack_file_stat(p))]
             return self.stats[i]
         read = []
         for k in operations:
@@ -1096,7 +1128,7 @@ class Composer:
         out = []
         for name in read:
             file = folder / str(name)
-            out.append((name, *((file.stat().st_size, file.stat().st_mtime_ns) if file.is_file() else (None,))))
+            out.append((name, *(pack_file_stat(file) or (None,))))
         return out
 
     def requires(self, i):
@@ -1485,20 +1517,9 @@ def type_entry(path):
     value types against them."""
     job = TYPE_JOB
     ctc, walk, previous = job['ctc'], job['walk'], job['previous']
-    config = path.endswith(ctc.CONFIG_SUFFIXES)
     data = job['world'].data(path)
-    return {'made': refused_config(ctc, walk, path, data, 'made') if config else None,
-            'previous': refused_config(ctc, walk, path, previous[path], 'previous')
-            if config and path in previous else None,
-            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], TYPE_ALLOWLIST,
-                                    job['keys'].get(path, {}), TYPE_CHANGES)}
-
-
-def refused_config(ctc, walk, path, data, label):
-    try:
-        ctc.parse(walk, data)
-    except ctc.NotAConfig as why:
-        return f'{path} ({label}): a config the reader refuses ({why})'
+    return ctc.checked_file(walk, previous.get(path), data, path, job['corp'], TYPE_ALLOWLIST,
+                            job['keys'].get(path), TYPE_CHANGES)
 
 
 def type_check(rows, tree, base, world, cache, whole):
@@ -1521,10 +1542,9 @@ def type_check(rows, tree, base, world, cache, whole):
     # (which supplies the content): use build-content's own content_edit.py.
     own = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'content-edit'
     walk = ctc.load_walk(str(own))
-    sources = [files_digest([Path(spec.origin), own / 'content_edit.py']),
-               code_digest(type_check, type_entry, refused_config,
-                           sorted(TYPE_ALLOWLIST.items()),
-                           sorted(TYPE_CHANGES.items())), sys.version]
+    reader = [files_digest([Path(spec.origin), own / 'content_edit.py']), sys.version]
+    sources = [reader, code_digest(type_check, type_entry, sorted(TYPE_ALLOWLIST.items()),
+                                   sorted(TYPE_CHANGES.items()))]
     try:
         keys = ctc.list_keys(json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
                              for kind, name, *_ in rows if kind == 'edit' and name.endswith('.json'))
@@ -1536,16 +1556,16 @@ def type_check(rows, tree, base, world, cache, whole):
     # weighed against all of 0.26g, not only the files this patch touches.
     corpus_paths = sorted(p for p in base.of if p.endswith(ctc.CONFIG_SUFFIXES))
     digests, corpus = base.digests(corpus_paths)
-    base_key = Cache.key('the types of the base', sources, [(p, digests[p]) for p in corpus_paths])
+    # New exceptions concern only made files. The 0.26g corpus depends
+    # solely on the base configs and the reader that extracts their types.
+    base_key = Cache.key('the types of the base', reader, [(p, digests[p]) for p in corpus_paths])
     known = cache.get(base_key)
     if known:
         corp = {path: set(types) for path, types in known[1]['corpus'].items()}
         base_problems = known[1]['problems']
     else:
         corpus.update(base.game.get(base.archives, [p for p in corpus_paths if p not in corpus]))
-        corp = ctc.corpus_with(walk, corpus)
-        base_problems = [p for p in (refused_config(ctc, walk, path, corpus[path], 'base') for path in corpus_paths)
-                         if p]
+        corp, base_problems = ctc.checked_corpus(walk, corpus)
         cache.put(base_key, {}, {'corpus': {path: sorted(types) for path, types in corp.items()},
                                  'problems': base_problems})
     del corpus

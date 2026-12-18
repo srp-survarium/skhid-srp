@@ -60,7 +60,7 @@ HERE = Path(__file__).resolve().parent
 SRP = HERE.parents[1]
 sys.path.insert(0, str(SRP / "scripts" / "released-game"))
 from released import LIST, die, extract, leave_out, offered, revision as revision_of, write_built_from  # noqa: E402
-from game_maps import ARTEFACT_HINT, BUILDS, FREE_FOR_ALL, WANTED, hud_minimaps, load, playable  # noqa: E402
+from game_maps import ARTEFACT_HINT, BATTERY_MESH, BUILDS, FREE_FOR_ALL, WANTED, hud_minimaps, load, playable  # noqa: E402
 sys.path.insert(0, str(SRP / "scripts" / "site-texts"))
 from texts import CODES, DICTIONARIES, WORDS, Texts  # noqa: E402
 sys.path.insert(0, str(SRP / "scripts" / "kill-feed-icons"))
@@ -145,9 +145,6 @@ def grouped(data_maps, builds):
 
 # The HUD's own icons, frame 1 of each class: the minimap's (Minimap._icons).
 HUD_ICONS = {"player": "PlayerBlue", "base": "Base", "charger": "SpawnIcon", "resupply": "ResupplyIcon"}
-# The battery's: the kill feed's battery (its mesh in three-quarter view, no
-# burst; scripts/kill-feed-icons/make_battery_icon.py), as a vector SVG.
-BATTERY_MESH = "models/weapons/electrobox.skinned_model/render/electrobox_s/converted_model"
 
 
 def lightness(svg):

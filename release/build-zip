@@ -9,7 +9,8 @@
 #      build's revision is that + 1 (or --revision <n>, which must be above
 #      it; --test: any, from patch_026g.py's REVISION). Nothing is edited:
 #      the revision is passed to the build;
-#   3. bugtrap.dll and updater_skhid.exe (nix develop ./srp-026g,
+#   3. Three builds in parallel in the checkout's Nix shell:
+#      bugtrap.dll and updater_skhid.exe (nix develop ./srp-026g,
 #      SKHID_REVISION=<n>: their version resource says it;
 #      SKHID_BUILTIN_PATCHES and SKHID_BUILTIN_GAME: the list's /patches and
 #      /game, which the updater uses when the server cannot be reached, and
@@ -79,7 +80,7 @@ while (($#)); do
     *) die "unknown argument $1 (--help)" ;;
     esac
 done
-need_cmds git nix curl sha256sum od jq
+need_cmds git nix curl sha256sum od jq nproc
 [[ -z $revision ]] || is_revision "$revision" || die "--revision $revision: a revision is 1 to 255"
 lower_priority
 load_env SKHID_GAME SKHID_SITE
@@ -174,26 +175,37 @@ public_key=$(tr -d '[:space:]' <"$pub")
 [[ $public_key =~ ^[0-9a-f]{64}$ ]] || die "$(signing_pub "$which") of $ref is not 64 lower-case hex digits"
 key_env=(-u SKHID_TEST_PUBLIC_KEY -u SKHID_TEST_TRACKERS -u SKHID_TEST_DHT -u SKHID_TORRENT_DLL)
 if ((test_server)); then key_env=(-u SKHID_TEST_TRACKERS -u SKHID_TEST_DHT -u SKHID_TORRENT_DLL SKHID_TEST_PUBLIC_KEY="$public_key"); fi
-say "building bugtrap.dll and updater_skhid.exe (log: $work/build.log) ..."
+# Evaluate this fresh checkout once. The profile lives only as long as
+# this ZIP's work directory. All three builds have separate Cargo targets.
+say "preparing the ZIP's dev shell ..."
+nix develop "$work/src/srp-026g" --profile "$work/dev" -c true
+jobs=${CARGO_BUILD_JOBS:-$(nproc)}
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || jobs=$(nproc)
+jobs=$(((jobs + 2) / 3))
+say "building bugtrap.dll, updater_skhid.exe, skhid_voice.dll and srp_offline.exe ($jobs jobs per build) ..."
 # SKHID_REVISION: their version resource says this release's revision
 # (FileVersion <n>.0.0.0, ProductVersion "revision <n>"; client/windows_build.rs).
-if ! (cd "$work/src" && env "${key_env[@]}" SKHID_REVISION="$revision" SKHID_BUILTIN_PATCHES="$builtin_patches" \
-    SKHID_BUILTIN_PATCH_SIZES="$builtin_sizes" SKHID_BUILTIN_GAME="$builtin_game" nix develop ./srp-026g -c bash -c \
-    'client/bugtrap/build.sh && bash client/updater/build.sh') >"$work/build.log" 2>&1; then
-    tail -n 30 "$work/build.log" >&2
-    die "the build failed (log: $work/build.log)"
-fi
-say "building skhid_voice.dll (log: $work/voice.log) ..."
-if ! (cd "$work/src" && nix develop ./srp-026g -c bash srp-026g/client-voice/build.sh) >"$work/voice.log" 2>&1; then
-    tail -n 30 "$work/voice.log" >&2
-    die "the voice DLL's build failed (log: $work/voice.log)"
-fi
-say "building srp_offline.exe (log: $work/offline.log) ..."
+(cd "$work/src" && env "${key_env[@]}" SKHID_REVISION="$revision" SKHID_BUILTIN_PATCHES="$builtin_patches" \
+    SKHID_BUILTIN_PATCH_SIZES="$builtin_sizes" SKHID_BUILTIN_GAME="$builtin_game" CARGO_BUILD_JOBS="$jobs" \
+    nix develop "$work/dev" -c bash -c 'client/bugtrap/build.sh && bash client/updater/build.sh') >"$work/build.log" 2>&1 &
+updater_pid=$!
+(cd "$work/src" && CARGO_BUILD_JOBS="$jobs" nix develop "$work/dev" -c bash srp-026g/client-voice/build.sh) >"$work/voice.log" 2>&1 &
+voice_pid=$!
 # The offline server (docs/notes/offline-mode.md): the launcher's OFFLINE starts it.
-if ! offline_exe=$(cd "$work/src" && nix develop ./srp-026g -c bash srp-026g/servers/srp/build-offline.sh 2>"$work/offline.log" | tail -n 1); then
-    tail -n 30 "$work/offline.log" >&2
-    die "srp_offline.exe's build failed (log: $work/offline.log)"
-fi
+(cd "$work/src" && CARGO_BUILD_JOBS="$jobs" nix develop "$work/dev" -c bash srp-026g/servers/srp/build-offline.sh) \
+    >"$work/offline-path" 2>"$work/offline.log" &
+offline_pid=$!
+# Reap every job even when another failed. Never package partial output.
+failed=()
+wait "$updater_pid" || failed+=(build)
+wait "$voice_pid" || failed+=(voice)
+wait "$offline_pid" || failed+=(offline)
+for part in "${failed[@]}"; do
+    say "build failed (log: $work/$part.log)"
+    tail -n 30 "$work/$part.log" >&2
+done
+((${#failed[@]} == 0)) || die "the ZIP's builds failed: ${failed[*]}"
+offline_exe=$(tail -n 1 "$work/offline-path")
 for built in client/bugtrap/target/i686-pc-windows-msvc/release/BugTrap.dll \
     client/updater/exe/target/i686-pc-windows-msvc/release/updater_skhid.exe; do
     python - "$work/src/$built" "revision $revision" <<'PY' || die "$built does not say revision $revision in its version resource"
@@ -208,12 +220,12 @@ if [[ ! -f $original ]]; then original=$SKHID_GAME/game/binaries/x86/survarium.e
 # (`.srpx`) is linked from its sources there.
 relay_args=()
 [[ -z $relay ]] || relay_args+=(--relay="$relay")
-{ client_patches_python "$work/src" make_client_026g.py "$SKHID_GAME" "$zip" --pack-zip \
+{ client_patches_python "$work/src" "$work/dev" make_client_026g.py "$SKHID_GAME" "$zip" --pack-zip \
     --voice="$work/src/srp-026g/target-voice/i686-pc-windows-msvc/release/skhid_voice.dll" \
     --offline-server="$offline_exe" \
     --revision="$revision" --required-patches="$required" --downloads="$GAME_LIST" --downloads="$PATCH_LIST" \
     "${base_args[@]}" --server="$server" --site="$site" "${relay_args[@]}" &&
-    client_patches_python "$work/src" patch_026g.py "$original" "$work/without-server.exe" \
+    client_patches_python "$work/src" "$work/dev" patch_026g.py "$original" "$work/without-server.exe" \
         --revision="$revision" --required-patches="$required"; } >"$work/make_client.log" 2>&1 || {
     tail -n 30 "$work/make_client.log" >&2
     die "make_client_026g.py or patch_026g.py failed (log: $work/make_client.log)"
