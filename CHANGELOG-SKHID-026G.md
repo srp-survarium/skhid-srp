@@ -9,6 +9,14 @@ release that made it what it is now.
 
 ---
 
+## 18 Dec, 23:05 — hands sit right on the guns (update required)
+
+Start the game through the launcher: it downloads the update (about 37 MB).
+
+- **Hands and fingers hold the gun where they should**, in the lobby and in a match, on the Franchi SPAS-12, Fort-401, Benelli M4 Super 90, AK-74 Tactical, CZ 75 and PM.
+- **The same for the new workshop weapons**: Bulldog, Sammy, Bastard, Valve, Shambler, Ashot Duplet, Stallion and the revolver.
+- Nothing else about these guns changed: damage, recoil and range are the same.
+
 ## 18 Dec, 19:18 — the new weapons sound right (update required)
 
 Start the game through the launcher: it downloads the update (about 130 MB).
