@@ -1275,7 +1275,7 @@ chmod +x "$T/publish-dht"
 # each built-from.tsv, and a page.js naming them; its arguments are a line of
 # $TEST_DIR/build-site.args. $TEST_DIR/build-site-fails: it fails;
 # $TEST_DIR/build-site-wrong: it leaves --with's patch out;
-# $TEST_DIR/build-site-sleep: it takes that many seconds first.
+# $TEST_DIR/build-site-wait-zip: the failure is in step 2, once the ZIP starts.
 cat >"$T/build-site" <<'STANDIN'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1288,7 +1288,12 @@ while (($#)); do
     *) shift ;;
     esac
 done
-if [[ -e $TEST_DIR/build-site-sleep ]]; then sleep "$(cat "$TEST_DIR/build-site-sleep")"; fi
+if [[ -e $TEST_DIR/build-site-wait-zip ]]; then
+    until [[ -s $TEST_DIR/build-zip.args ]]; do
+        ((SECONDS < 300)) || { echo "timed out waiting for the ZIP build" >&2; exit 1; }
+        sleep 0.1
+    done
+fi
 if [[ -e $TEST_DIR/build-site-fails ]]; then echo "build.py: the Maps tab's build failed" >&2; exit 1; fi
 . "$SKHID_RELEASE_ENV"
 rows=$(grep -v '^#' "$SKHID_PATCH_LIST" | cut -f1,2)
@@ -2138,10 +2143,10 @@ check "release: ... no worktree of the rebuild left" bash -c "! git -C $T/repo w
 # patch's row out of the list, nothing staged, the lock freed.
 : >"$T/state/admin.log"
 list_before=$(cat "$T/patches.tsv")
-echo 10 >"$T/build-site-sleep"
-touch "$T/build-site-fails"
+: >"$T/build-zip.args"
+touch "$T/build-site-wait-zip" "$T/build-site-fails"
 run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label sbg && fail "release.sh, a rebuild failing in step 2: ran ($out)"
-rm "$T/build-site-fails" "$T/build-site-sleep"
+rm "$T/build-site-fails" "$T/build-site-wait-zip"
 check "release --resources: a rebuild failing after the preflight stops the run in step 2, before maintenance" bash -c \
     "grep -q '2. publishing resources.db.patch_14' <<<\"\$1\" && grep -q 'the Maps tab and the calculator: the rebuild failed (release/build-site; its log: .*): build.py: the Maps tab.s build failed' <<<\"\$1\" && grep -q 'STOPPED before the swap' <<<\"\$1\" && ! grep -q '4. planning the maintenance' <<<\"\$1\"" _ "$out"
 check "release: ... the new patch's row out of the list again" test "$(cat "$T/patches.tsv")" = "$list_before"
@@ -3055,6 +3060,20 @@ else:
 EOF
 mkgun() { python3 "$T/mkgun.py" "$here/../srp-026g/scripts/content-edit" "$@"; }
 mkgun "$T/b40/gameplay/items/weapons/wpn_t.options" 0.5 50
+# Include the three grass worlds that the memory budget expects in the base.
+# One instance in each of 2,048 cells puts each above 32 MiB and below its
+# known maximum, with only a small positions and normals file in the fixture.
+python3 -I - "$here" "$T/b40" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from test_memory_budget import layer
+grass = layer([(x * 16, z * 16) for x in range(64) for z in range(32)])
+for name in ("v010b_cs_mp_firestation", "v010b_cs_mp_military_1", "v010b_cs_mp_bath"):
+    folder = Path(sys.argv[2]) / "projects" / name / "vegetation"
+    folder.mkdir(parents=True)
+    (folder / "test.veg").write_bytes(grass)
+PY
 quiet "$bin" pack --dir "$T/b40" --out "$T/patches/resources.db.patch_40"
 printf '{"schema": 2, "movie": "flash_movies/m.swf", "archive": "resources.db.patch_40", "movie_sha256": "%s"}\n' \
     "$(sha256sum <"$T/b40/flash_movies/m.swf" | cut -c1-64)" >"$C/srp-026g/flash/m/movie.json"
