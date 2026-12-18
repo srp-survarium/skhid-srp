@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Mercenaries
 st_message_reroll_text	Undo skills?
 st_messages_censor_option	Enable message censorship
 st_messages_only_from_friends_option	Accept private messages from friends only
+st_metro_ashot_description	Handmade over-under break-action shotgun, 12 gauge. Cobbled together from steel pipe and scrap in makeshift workshops. Fires a single barrel or both at once.
+st_metro_ashot_name	Ashot Duplet
+st_metro_bastard_description	Handmade submachine gun, ammo: 9x19. Welded from scrap steel in underground workshops and fed by a horizontal side strip. Fast, loud and kicks hard. Single and automatic fire.
+st_metro_bastard_name	Bastard
+st_metro_bulldog_description	Workshop-built bullpup assault rifle, ammo: 5.45x39. Pieced together from salvaged rifle parts, trading fire rate for steady control and heavy hits. Single and automatic fire.
+st_metro_bulldog_name	Bulldog
+st_metro_kalash_description	Pre-war assault rifle, ammo: 5.45x39. Stripped of its receiver cover with an exposed return spring, kept running for years in underground shelters. Single and automatic fire.
+st_metro_kalash_name	Kalash
+st_metro_revolver_description	Handmade double-action revolver, ammo: .357 Magnum. Forged in underground workshops with a swing-out cylinder and top rail for optics. Single shots only.
+st_metro_revolver_name	Revolver
+st_metro_sammy_description	Custom-refitted assault rifle, ammo: 7.62x39. Rebuilt by port gunsmiths on a pre-war prototype frame with a cutout magazine. Supports single, burst and automatic fire.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Pre-war enclosed tube collimator sight with a red dot. Built to hold zero through dust, damp and grit.
+st_metro_scope_closed_collimator_name	Closed Reflex collimator
+st_metro_scope_red_dot_description	Pre-war open collimator sight with a glowing red dot. Keeps the view wide for quick shots in dark, cramped spaces.
+st_metro_scope_red_dot_name	Reflex collimator
+st_metro_scope_scope_heavy_description	Heavy pre-war optical sight with x6 magnification, salvaged for accurate long-range shooting.
+st_metro_scope_scope_heavy_name	Heavy optical sight, x6
+st_metro_scope_scope_po_description	Rugged pre-war optical sight with x4 magnification and a rangefinding reticle, salvaged for mid-to-long-range fire.
+st_metro_scope_scope_po_name	PO optical sight, x4
+st_metro_shambler_description	Handmade self-loading shotgun, 12 gauge. Built in underground workshops with an exposed revolving drum and shell-by-shell loading for cramped tunnels. Single shots only.
+st_metro_shambler_name	Shambler
+st_metro_stallion_description	Pre-war American pistol, ammo: .45 ACP. Based on the M1911 and refitted by local gunsmiths for crisp handling and heavy stopping power. Single shots only.
+st_metro_stallion_name	Stallion
+st_metro_valve_description	Handmade bolt-action sniper rifle, ammo: 7.62x54. Built in underground workshops from machined steel and salvaged tubing for long-range precision. Single shots only.
+st_metro_valve_name	Valve
 st_microphone_sensitivity_option	Microphone sensitivity
 st_military_medkit_description	Fully heals arms and legs. Partly heals body and head and relieves pain.
 st_military_medkit_name	Military Medkit

@@ -42,7 +42,8 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     {
         smoke::tally::add(bot.team, smoke::tally::Event::OutrangedAny);
     }
-    let grenade = *smoke::SmokeGrenade::of_game_data();
+    // The smoke as this bot throws it: at its kit's throw power (modifier 27, skill 203).
+    let grenade = smoke::SmokeGrenade::of_game_data().thrown_with(bot.reflex.throw_power());
     // A held lane's shooter sees from a camper's eye on his spot (`lane_ahead::camper_eye`: the body's own, standing).
     let camper_eye = super::super::lane_ahead::camper_eye;
     let chest_over = Vec3::new(0.0, 1.3, 0.0);
@@ -701,6 +702,11 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             continue;
         };
         let (plan, _, against, _, threat, _) = &found;
+        // [smoke: shot through] No smoke against an enemy who kills through the team's smoke: it hides the team from itself only.
+        if threat.is_some_and(|who| knowledge.orders.sees_through_smoke.contains(&who)) {
+            super::super::threat::count(super::super::threat::Count::ThroughSmokeRefused);
+            continue;
+        }
         match smoke::OverOwnBase::of(&grenade.cloud, plan.at, *against, me.feet, &own, exposed_m) {
             Some(over) => {
                 refused.get_or_insert((rule, over, plan.at, *threat));

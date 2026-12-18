@@ -1244,6 +1244,43 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     assert_eq!(can_there_step(&off_intent, off_grid, feet, tactics::ARRIVE_M, &tactics, 1_000, None), None);
 }
 
+/// [objective way] A leg of a drawn way (`Intent::way_drawn`) is walked by the plain search, with no lane drawn for it; the same walk
+/// unmarked draws one (the hold of the lane draw, `LaneState::replan`).
+#[test]
+fn a_leg_of_a_drawn_way_draws_no_lane() {
+    let tactics = crate::v026g::bots::tactics::Tactics::new(crate::v026g::bots::tactics::tests::field_with(|_| {}), 1.0);
+    let tuning = crate::v026g::bots::tuning::Tuning::default();
+    let goal = Vec3::new(28.0, 0.0, 16.0);
+    for marked in [false, true] {
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let walk = Intent::to(goal, Pace::Walk);
+        bot.playing.intent = if marked { walk.way_drawn() } else { walk };
+        let me = PlaceView { feet: Vec3::new(10.0, 0.0, 10.0), ..on_the_slab(10.0, 0.0, 0.0) };
+        let view = MatchView {
+            mode: super::view::Mode::Research,
+            total_s: 600.0,
+            world_time: 1_000,
+            ..MatchView::for_test(1_000, vec![me.clone()])
+        };
+        let mut searching = Searching::default();
+        searching.new_poll(10_000, [1, 0]);
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let mut route_prog = RouteProgressCache::default();
+        drive_tick_inner(
+            &mut bot,
+            DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 },
+            &view,
+            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &threat::Picture::default(),
+            &mut route_prog,
+        );
+        assert!(bot.routing.route.is_some(), "marked {marked}: a route");
+        let undrawn = matches!(bot.features.lane.replan(goal, false), lane_draw::Replan::Draw);
+        assert_eq!(undrawn, marked, "marked {marked}");
+    }
+}
+
 /// [NAV-7] A `Flown(Cap)` riser pinned at its face after `RISER_LIFT_WAIT_MS` (or non-sprinting with
 /// `before <= 0.1 && along < 0.5`) emits `RiserStep::Refused` instead of returning `None` forever.
 #[test]
@@ -1375,6 +1412,76 @@ fn repeated_relaid_leg_refuses_without_shutting_walk_shuts() {
 
     // Same leg after > 5 s: allowed again.
     assert!(apply_leg_relay(&mut bot, other_from, other_from, other_to, true, Some(route), 19_500));
+}
+
+/// A goal on no floor (a container, past the field's edge here) with a 0.9 m crate beside it: the nearest floor to its point is the
+/// crate's top, 0.8 m off, and every jump onto the crate is given up by this body's motor. The search never shuts a goal's own
+/// floor, so the last jump left is handed back on every tick. The goal's point is off the landing, its floor is the landing: the
+/// goal is given up as no way (held off and proven) for the play to choose again, and the body is not left at the jump's foot with
+/// no key down (level_08, a carrier 88 s to the match's end). The hold is for the goals on that top's level: one on the ground
+/// beside the crate, within the replan distance, is searched at once.
+#[test]
+fn a_goal_whose_floor_is_the_failed_jumps_landing_is_given_up() {
+    use crate::v026g::bots::body::tests::floor;
+    let world = crate::v026g::bots::tactics::tests::field_with_solids(&floor(30.5, 0.0, 31.0, 0.5, 0.9), |_| {});
+    let grid = &world.grid;
+    let goal = Vec3::new(30.75, 0.5, -0.7);
+    let top = grid.position(path::goal_floor(grid, goal).expect("a floor near the container"));
+    assert!((top.y - 0.9).abs() < 0.05, "the goal's nearest floor is the crate's top: {top:?}");
+    assert!(!goal_is_on_landing(top, goal) && goals_floor_is_landing(grid, top, goal));
+    assert!(!goals_floor_is_landing(grid, top, Vec3::new(40.0, 0.0, 20.0)), "a goal elsewhere");
+
+    let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
+    let tuning = crate::v026g::bots::tuning::Tuning::default();
+    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let me = PlaceView { feet: Vec3::new(30.75, 0.0, 2.5), ..on_the_slab(30.75, kin::yaw_of([0.0, -1.0]), 0.0) };
+    let tick = |bot: &mut Bot, time: u32| {
+        let view = MatchView {
+            mode: super::view::Mode::Batteries,
+            total_s: 600.0,
+            world_time: time,
+            ..MatchView::for_test(time, vec![me.clone()])
+        };
+        let mut searching = Searching::default();
+        searching.new_poll(50_000, [1, 0]);
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        drive_tick_inner(
+            bot,
+            DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time },
+            &view,
+            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &threat::Picture::default(),
+            &mut RouteProgressCache::default(),
+        );
+    };
+    bot.playing.intent = Intent::to(goal, Pace::Walk).within(0.5);
+    let (mut jumps, mut time) = (0, 1_000);
+    while bot.routing.no_ways.held().is_none() && time < 9_000 {
+        time += 50;
+        tick(&mut bot, time);
+        // The route's jump onto the crate is one the motor gave up.
+        let jump = bot.routing.route.as_ref().and_then(|(route, _)| {
+            let points = route.points();
+            (1..points.len()).find(|&k| points[k].jump.is_some()).map(|k| (points[k - 1].at, points[k].at))
+        });
+        if let Some((take_off, landing)) = jump {
+            jumps += 1;
+            bot.motor.test_spend_jump(take_off, landing);
+        }
+    }
+    assert!(jumps > 0, "the way onto the crate is a jump");
+    assert_eq!(bot.routing.no_ways.held().map(|(at, _)| at), Some(goal), "held off ({jumps} ticks with a jump)");
+    assert!(bot.routing.no_ways.held_for_a_jump());
+    assert!(bot.routing.no_ways.proven_no_ways().iter().any(|&(at, _)| at == goal), "proven for the play");
+    // While it is held off no search renews the proof: the play reads the hold as one.
+    assert!(plays::goals::no_way_failing(&bot.routing.no_ways.no_ways_for_play(time + 9_000), goal, time + 9_000));
+
+    let ground = Vec3::new(29.6, 0.0, 0.6);
+    assert!(goal.distance_xz(ground) <= REPLAN_MOVED_M && grid.position(path::goal_floor(grid, ground).unwrap()).y < 0.1);
+    bot.playing.intent = Intent::to(ground, Pace::Walk).within(0.3);
+    tick(&mut bot, time + 50);
+    assert!(bot.routing.route.as_ref().is_some_and(|&(_, at)| at == ground), "the ground beside it is searched at once");
 }
 
 /// [NAV-7] `goal_is_on_landing` matches goals on the refused landing/riser top and rejects far or vertically off goals.

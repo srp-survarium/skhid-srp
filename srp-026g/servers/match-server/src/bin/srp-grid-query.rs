@@ -361,7 +361,11 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
         // (`Hazards::zones_of`), after it the zones a timer or an energy core drives switch (`Anomalies::control`, which reads the
         // map's cores alone: the seed only times them, so any seed gives a match's zones that never switch off).
         tactics.hazards.attach(Anomalies::new(&tactics.world.map, 0));
-        eprintln!("srp-grid-query: the map's tactics built in {:.1} s", started.elapsed().as_secs_f32());
+        eprintln!(
+            "srp-grid-query: the map's tactics built in {:.1} s; exits by side {:?}",
+            started.elapsed().as_secs_f32(),
+            tactics.exits_by_side()
+        );
         tactics
     });
     if let Err(why) = &tactics {

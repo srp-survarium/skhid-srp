@@ -1114,6 +1114,43 @@ fn with_the_sway_counter_its_aimed_shots_take_the_sway_back() {
     assert!((low..=high).contains(&mean), "mean taken back {mean} deg, the table {low}-{high}");
 }
 
+/// [A241] An aimed automatic's shot leaves toward the larger yaw of the view (`recoil::AIM_SWAY_DEG`), so the counter holds the
+/// view toward the smaller yaw: with the client's sway the aim's yaw error is less than without it, by up to the table.
+#[test]
+fn the_sway_counter_holds_the_view_toward_the_smaller_yaw() {
+    use super::super::recoil::ClientSway;
+    let run = |sway: ClientSway| {
+        let aim = AimTuning::default();
+        let mut me = body(0, 0, Vec3::ZERO, 0.0);
+        let at = Vec3::new(0.0, 0.0, 20.0);
+        let enemy = body(1, 1, at, 0.0);
+        facing(&mut me, enemy.chest());
+        let view = view_of(vec![me.clone(), enemy]);
+        let mut memory = Memory::default();
+        let mut reflex = Reflex::armed(Arms::of_test_role("support"));
+        let mut rng = Rng::new(11);
+        let mut out = Vec::new();
+        for k in 0..200 {
+            let now = 1_000 + k * 50;
+            sense(&mut memory, &[percept(1, at, now, Source::Seen)], now);
+            if k % 5 == 0 {
+                reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 1.0, &mut rng);
+            }
+            reflex.set_client_sway(sway);
+            out.push(reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng).error.0);
+        }
+        out
+    };
+    let without = run(ClientSway::Absent);
+    let turned: Vec<f32> =
+        run(ClientSway::Live).iter().zip(&without).map(|(a, b)| (a - b).to_degrees()).filter(|d| d.abs() > 1e-4).collect();
+    assert!(!turned.is_empty(), "the counter acted");
+    let high = super::super::recoil::AIM_SWAY_DEG.iter().fold(0.0f32, |h, &(_, d)| h.max(d));
+    for d in &turned {
+        assert!((-high - 1e-3..0.0).contains(d), "the view held {d} deg off, toward the smaller yaw by at most {high}");
+    }
+}
+
 fn facing_fight(
     role: &str,
     distance: f32,
@@ -2726,7 +2763,7 @@ fn the_search_finds_a_lob_over_a_wall_the_flat_arc_meets() {
     };
     let place = Vec3::new(0.0, 0.0, 21.0);
     let on = combat_off();
-    let Ok(ArcPick::Pitch { pitch }) = weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &on, hold_ms: HOLD_MS, ground: &wall }, place)
+    let Ok(ArcPick::Pitch { pitch }) = weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &on, hold_ms: HOLD_MS, ground: &wall, grenade: *arc::Grenade::bots() }, place)
     else {
         panic!("a lob over the wall is found");
     };
@@ -2736,7 +2773,7 @@ fn the_search_finds_a_lob_over_a_wall_the_flat_arc_meets() {
         ..on
     };
     assert_eq!(
-        weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &capped, hold_ms: HOLD_MS, ground: &wall }, place),
+        weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &capped, hold_ms: HOLD_MS, ground: &wall, grenade: *arc::Grenade::bots() }, place),
         Err(Refuse::Thrower)
     );
 }
@@ -2766,7 +2803,7 @@ fn the_search_turns_the_yaw_when_the_pitch_will_not_do() {
         ..combat_off()
     };
     let Ok(pick @ ArcPick::Yawed { dyaw, .. }) =
-        weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &on, hold_ms: HOLD_MS, ground: &wall }, place)
+        weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &on, hold_ms: HOLD_MS, ground: &wall, grenade: *arc::Grenade::bots() }, place)
     else {
         panic!("another yaw is found");
     };
@@ -3579,7 +3616,7 @@ fn a_throw_let_go_keeps_its_look_when_the_place_goes_out_of_reach() {
     assert!(!level.thrown.is_empty(), "{:?}", level.notes);
     // A step of half a metre 900 ms after the press: no pitch lands it any more.
     let me = body(0, 0, Vec3::new(0.0, -0.5, 0.0), 0.0);
-    assert_eq!(throw_view(&me, place, &c, HOLD_MS), None);
+    assert_eq!(throw_view(&me, place, &c, HOLD_MS, arc::Grenade::bots()), None);
     let run = stepped(Some((900, 0.5)));
     assert!(!run.thrown.is_empty(), "{:?}", run.notes);
     let (press, _) = pressed_at(&run).unwrap();
@@ -3958,14 +3995,14 @@ fn the_places_are_weighed_in_order_up_to_the_cap() {
     let c = combat_off();
     assert_eq!(c.grenade_places, 3);
     let pick = |places: &[Vec3], c: &CombatTuning| {
-        pick_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c, hold_ms: HOLD_MS, ground: &wall }, places)
+        pick_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c, hold_ms: HOLD_MS, ground: &wall, grenade: *arc::Grenade::bots() }, places)
     };
     // The second passes when the first is a wall.
     let mut places = vec![blocked[0], clear];
     assert_eq!(pick(&places, &c), Ok(clear));
     // Each place weighed is told with its verdict.
     let mut told = Vec::new();
-    let _ = pick_place_noting(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall }, &places, |i, v| {
+    let _ = pick_place_noting(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall, grenade: *arc::Grenade::bots() }, &places, |i, v| {
         told.push((i, v));
     });
     let told: Vec<_> = told.into_iter().map(|(i, v)| (i, v.map(|_| ()))).collect();
@@ -4013,7 +4050,7 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
     let c = earlier_habit();
     let at = Vec3::new(0.0, 0.0, 20.0);
     let weigh =
-        |ground: &dyn arc::Ground| weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground }, at, true);
+        |ground: &dyn arc::Ground| weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground, grenade: *arc::Grenade::bots() }, at, true);
     assert_eq!(weigh(&arc::Floor { y: 0.0 }), Ok(()));
     // A ledge 2.8 m high from 8 m on: the grenade comes down on its
     // edge short of 12 m, in the thrower's own blast; not a wall.
@@ -4028,7 +4065,7 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
             (a, b) => a.or(b),
         }
     };
-    let (yaw, pitch) = throw_view(&me, at, &c, HOLD_MS).unwrap();
+    let (yaw, pitch) = throw_view(&me, at, &c, HOLD_MS, arc::Grenade::bots()).unwrap();
     let landing = arc::Flight::thrown(&planned_thrower(&me, HOLD_MS), yaw, pitch)
         .landing(&ledge)
         .unwrap();
@@ -4041,13 +4078,13 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
     // A place out of reach (35 m): no pitch.
     let far = Vec3::new(0.0, 0.0, 35.0);
     assert_eq!(
-        weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Floor { y: 0.0 } }, far, true),
+        weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Floor { y: 0.0 }, grenade: *arc::Grenade::bots() }, far, true),
         Err(Refuse::Reach)
     );
     // A place 2 m up (the arc comes down on the floor under it): thrown as it was; off the place with a height asked.
     let up = Vec3::new(0.0, 2.0, 20.0);
     let floor = arc::Floor { y: 0.0 };
-    assert_eq!(weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &floor }, up, true), Ok(()));
+    assert_eq!(weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &floor, grenade: *arc::Grenade::bots() }, up, true), Ok(()));
     // A first contact on a wall 19 m out (clear of the thrower) for a
     // place at 27 m: off the place.
     let wall = |from: Vec3, dir: Vec3, max_t: f32| {
@@ -4061,7 +4098,7 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
         })
     };
     let place = Vec3::new(0.0, 0.0, 27.0);
-    let off = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall }, place, true);
+    let off = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall, grenade: *arc::Grenade::bots() }, place, true);
     assert_eq!(off, Err(Refuse::Off));
     // A wall inside the thrower's blast (8 m out, the place at 17 m) is
     // his blast, not "a wall": a wall 15 m out, with the place 2 m
@@ -4079,13 +4116,13 @@ fn a_throw_is_weighed_on_the_ground_it_meets() {
         }
     };
     let near = Vec3::new(0.0, 0.0, 17.0);
-    let inside = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall_at(8.0) }, near, true);
+    let inside = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall_at(8.0), grenade: *arc::Grenade::bots() }, near, true);
     assert_eq!(inside, Err(Refuse::Thrower));
-    let beyond = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall_at(15.0) }, near, true);
+    let beyond = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &wall_at(15.0), grenade: *arc::Grenade::bots() }, near, true);
     assert_eq!(beyond, Err(Refuse::Wall));
     // The aim's error moves the landing as the trace says: 0.7 rad of
     // yaw sends it 13 m aside.
-    let big = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.7, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Floor { y: 0.0 } }, at, true);
+    let big = weigh_throw(&ThrowFrom { me: &me, view: &view, error: (0.7, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Floor { y: 0.0 }, grenade: *arc::Grenade::bots() }, at, true);
     assert_eq!(big, Err(Refuse::Off));
 }
 
@@ -5702,7 +5739,7 @@ fn hit_on(pools: Pools, hit_box: &str, amount: f32) -> Pools {
         let index = body.parts.iter().position(|part| &part.name == pool).expect("a pool of the data");
         parts[index] = (parts[index] - c * amount).max(0.0);
     }
-    Pools::of_world(&parts).expect("the body table's pools")
+    Pools::of_world(&parts, crate::v026g::bots::pools::LimbMax::NATIVE).expect("the body table's pools")
 }
 
 /// [FT1] An SMG bot (an Uzi, 40 m) at `start` with `armour(box)` on its boxes, hit from `enemy_at` by player 1, known as
@@ -7487,7 +7524,7 @@ fn away_arc_uses_low_pitch_under_indoor_ceiling() {
     let me = body(0, 0, Vec3::ZERO, 0.0);
     let view = view_of(vec![me.clone()]);
     let c = CombatTuning::default();
-    let pick = away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&mesh) }, Vec3::new(0.0, 0.0, 15.0), std::f32::consts::PI)
+    let pick = away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&mesh), grenade: *arc::Grenade::bots() }, Vec3::new(0.0, 0.0, 15.0), std::f32::consts::PI)
         .expect("flat/low pitch redirect under 2.4 m ceiling");
     assert!(matches!(pick, ArcPick::Away { .. }), "{pick:?}");
 }
@@ -7654,7 +7691,7 @@ fn default_grenade_search_traces_is_twelve_and_probes_yaw_within_budget() {
         grenade_search_traces: 12,
         ..combat_off()
     };
-    let pick = weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &tuned, hold_ms: HOLD_MS, ground: &wall }, place)
+    let pick = weigh_place(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &tuned, hold_ms: HOLD_MS, ground: &wall, grenade: *arc::Grenade::bots() }, place)
         .expect("12-trace budget must still probe yawed arcs");
     assert!(matches!(pick, ArcPick::Yawed { .. }), "expected Yawed pick, got {pick:?}");
 }
@@ -7772,7 +7809,7 @@ fn recover_throw_stands_from_crouch_and_steps_out_laterally_plus_wall_bank() {
     };
     let me_bank = body(0, 0, Vec3::ZERO, 0.0);
     let bank_target = Vec3::new(0.0, 0.0, 14.0);
-    let bank_v = throw_view_of(&me_bank, bank_target, &aim.combat, HOLD_MS, ArcPick::Flat).expect("bank view");
+    let bank_v = throw_view_of(&me_bank, bank_target, &aim.combat, HOLD_MS, ArcPick::Flat, arc::Grenade::bots()).expect("bank view");
     let bank_landing = arc::Flight::thrown(&planned_thrower(&me_bank, HOLD_MS), bank_v.0, bank_v.1)
         .landing(&arc::Mesh(&angled_wall.sight))
         .expect("bank lands");
@@ -7780,22 +7817,22 @@ fn recover_throw_stands_from_crouch_and_steps_out_laterally_plus_wall_bank() {
     assert!(me_bank.feet.distance_xz(bank_landing.contact.point) >= 7.0, "{bank_landing:?}");
     assert!(me_bank.feet.distance_xz(bank_landing.rest) >= 8.5, "{bank_landing:?}");
     assert!(
-        weigh_view(&ThrowFrom { me: &me_bank, view: &view, error: (0.0, 0.0), c: &aim.combat, hold_ms: HOLD_MS, ground: &arc::Mesh(&angled_wall.sight) }, bank_target, bank_v, false, None).is_ok(),
+        weigh_view(&ThrowFrom { me: &me_bank, view: &view, error: (0.0, 0.0), c: &aim.combat, hold_ms: HOLD_MS, ground: &arc::Mesh(&angled_wall.sight), grenade: *arc::Grenade::bots() }, bank_target, bank_v, false, None).is_ok(),
         "glancing >= 7.0 m contact with >= 8.5 m final rest must pass"
     );
     // Head-on flat wall at z = 7.5: bounces back / stops near wall (rest < 8.5 m) -> Refuse::Thrower.
     let near_headon = floor_and(&wall_at(7.5));
     let straight_target = Vec3::new(0.0, 0.0, 15.0);
-    let straight_v = throw_view_of(&body(0, 0, Vec3::ZERO, 0.0), straight_target, &aim.combat, HOLD_MS, ArcPick::Flat).unwrap();
+    let straight_v = throw_view_of(&body(0, 0, Vec3::ZERO, 0.0), straight_target, &aim.combat, HOLD_MS, ArcPick::Flat, arc::Grenade::bots()).unwrap();
     assert_eq!(
-        weigh_view(&ThrowFrom { me: &body(0, 0, Vec3::ZERO, 0.0), view: &view, error: (0.0, 0.0), c: &aim.combat, hold_ms: HOLD_MS, ground: &arc::Mesh(&near_headon.sight) }, straight_target, straight_v, false, None),
+        weigh_view(&ThrowFrom { me: &body(0, 0, Vec3::ZERO, 0.0), view: &view, error: (0.0, 0.0), c: &aim.combat, hold_ms: HOLD_MS, ground: &arc::Mesh(&near_headon.sight), grenade: *arc::Grenade::bots() }, straight_target, straight_v, false, None),
         Err(Refuse::Thrower)
     );
     // Steep wall beyond grenade_land_m (10 m) still refuses with Refuse::Wall when grenade_wall_m > grenade_land_m.
     let steep_wall = floor_and(&wall_at(10.8));
     let c_wall = CombatTuning { grenade_wall_m: 12.0, ..aim.combat };
     assert_eq!(
-        weigh_view(&ThrowFrom { me: &body(0, 0, Vec3::ZERO, 0.0), view: &view, error: (0.0, 0.0), c: &c_wall, hold_ms: HOLD_MS, ground: &arc::Mesh(&steep_wall.sight) }, straight_target, straight_v, false, None),
+        weigh_view(&ThrowFrom { me: &body(0, 0, Vec3::ZERO, 0.0), view: &view, error: (0.0, 0.0), c: &c_wall, hold_ms: HOLD_MS, ground: &arc::Mesh(&steep_wall.sight), grenade: *arc::Grenade::bots() }, straight_target, straight_v, false, None),
         Err(Refuse::Wall)
     );
 }
@@ -8075,9 +8112,9 @@ fn frag_weigh_view_rejects_wall_bounce_resting_far_from_target_and_away_arc_resp
     // wall bounce drops the grenade at z ~ 12.9 m (> 6.0 m off target) -> Refuse::Off!
     let wall13 = floor_and(&wall_at(13.0));
     let target = Vec3::new(0.0, 0.0, 20.0);
-    let view_yp = throw_view(&me, target, &c, HOLD_MS).expect("flat view");
+    let view_yp = throw_view(&me, target, &c, HOLD_MS, arc::Grenade::bots()).expect("flat view");
     assert_eq!(
-        weigh_view(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Mesh(&wall13.sight) }, target, view_yp, false, Some(c.grenade_off_m)),
+        weigh_view(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: HOLD_MS, ground: &arc::Mesh(&wall13.sight), grenade: *arc::Grenade::bots() }, target, view_yp, false, Some(c.grenade_off_m)),
         Err(Refuse::Off)
     );
 
@@ -8091,11 +8128,11 @@ fn frag_weigh_view_rejects_wall_bounce_resting_far_from_target_and_away_arc_resp
     // with full turn budget (PI), it finds a safe away redirect.
     let close_wall = floor_and(&wall_at(4.0));
     assert_eq!(
-        away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&close_wall.sight) }, target, 25.0_f32.to_radians()),
+        away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&close_wall.sight), grenade: *arc::Grenade::bots() }, target, 25.0_f32.to_radians()),
         None
     );
     assert!(
-        away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&close_wall.sight) }, target, std::f32::consts::PI).is_some()
+        away_arc(&ThrowFrom { me: &me, view: &view, error: (0.0, 0.0), c: &c, hold_ms: 0, ground: &arc::Mesh(&close_wall.sight), grenade: *arc::Grenade::bots() }, target, std::f32::consts::PI).is_some()
     );
 }
 
@@ -8105,7 +8142,7 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
 
     let c = CombatTuning::default();
     let target = Vec3::new(0.0, 0.0, 18.0);
-    let (yaw, pitch) = throw_view(&body(0, 0, Vec3::ZERO, 0.0), target, &c, HOLD_MS).expect("flat view");
+    let (yaw, pitch) = throw_view(&body(0, 0, Vec3::ZERO, 0.0), target, &c, HOLD_MS, arc::Grenade::bots()).expect("flat view");
     let base_throw = Throw {
         at: target,
         started: 1_000,
@@ -8171,7 +8208,7 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
         placed_by: PlacedBy::MidLine,
     };
     let still_me = body(0, 0, Vec3::ZERO, planned_aim.yaw);
-    let reverified = Reflex::reverify_smoke_aim(&open_world.sight, &still_me, &rolled_plan, c.smoke_hold_ms)
+    let reverified = Reflex::reverify_smoke_aim(&open_world.sight, &still_me, &rolled_plan, c.smoke_hold_ms, 0.0)
         .expect("planned (yaw, pitch) must pass reverify directly without roll-compounding");
     assert!((reverified.yaw - planned_aim.yaw).abs() < 1e-5);
     assert!((reverified.pitch - planned_aim.pitch).abs() < 1e-5);
@@ -8209,4 +8246,76 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
     assert!(r_cancel.start_smoke(smoke_plan, 1_000, None));
     assert!(r_cancel.cancel_unpressed_throw("unstick"));
     assert!(!r_cancel.throwing_or_smoking());
+}
+
+/// The stands at `spots` on the test field, each a floor of no zone (`unit_spots::Stand`).
+fn stands_at(tactics: &Tactics, spots: &[Vec3]) -> Vec<crate::v026g::bots::unit_spots::Stand> {
+    spots
+        .iter()
+        .map(|&at| {
+            let node = tactics.world.grid.locate(at, 1.0).expect("a floor");
+            crate::v026g::bots::unit_spots::Stand {
+                node,
+                at: tactics.world.grid.position(node),
+                ground: crate::v026g::bots::unit_spots::Ground::Clear,
+                cover: 0,
+                from_station_m: 0.0,
+            }
+        })
+        .collect()
+}
+
+/// [Research] On a leash the cover is a stand of the unit: the nearest out of the enemy's fire (behind the field's wall);
+/// with none in cover, none, and it fights from where it is.
+#[test]
+fn on_a_leash_the_cover_is_a_stand_of_the_unit_or_none() {
+    let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+    let c = CombatTuning::default();
+    let me = body(0, 0, Vec3::new(34.0, 0.0, 35.0), 0.0);
+    let mut view = view_of(vec![me.clone(), body(1, 1, Vec3::new(48.0, 0.0, 35.0), 0.0)]);
+    view.clock = 2_000;
+    let mut memory = Memory::default();
+    sense(&mut memory, &[percept(1, Vec3::new(48.0, 0.0, 35.0), 2_000, Source::Seen)], 2_000);
+    let think = |stands: &[crate::v026g::bots::unit_spots::Stand]| {
+        let mut r = Reflex::default();
+        r.maneuver.duel_until = 5_000;
+        r.engage.target = Some(1);
+        let sit = Situation { tactics: Some(&tactics), side: Some(0), leashed: Some(Leashed::new(stands)), ..Situation::of(&view) };
+        let sought =
+            r.break_sight(ThinkView { me: &me, sit: &sit, memory: &memory, now: 2_000 }, false, true, c.hide_m, &c, &mut Rng::new(7));
+        (sought, r.maneuver.cover)
+    };
+    let behind = stands_at(&tactics, &[Vec3::new(34.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 18.0)]);
+    let (sought, cover) = think(&behind);
+    assert_eq!(sought, Sought::Began);
+    let Cover::Hiding { at, .. } = cover else { panic!("{cover:?}") };
+    assert!(at.distance_xz(Vec3::new(36.0, 0.0, 18.0)) < 1.0, "{at:?}");
+    let open = stands_at(&tactics, &[Vec3::new(34.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 35.0)]);
+    let (sought, cover) = think(&open);
+    assert_eq!(sought, Sought::NoSpot);
+    assert!(matches!(cover, Cover::Open), "{cover:?}");
+}
+
+/// [Research] The end of a think on a leash: a push, a range step and a hide off the unit's stands end, a hide on one
+/// stays, and the side step is off.
+#[test]
+fn a_leash_ends_what_would_take_the_legs_off_the_units_stands() {
+    let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+    let stands = stands_at(&tactics, &[Vec3::new(34.0, 0.0, 35.0), Vec3::new(36.0, 0.0, 18.0)]);
+    let leashed = Leashed::new(&stands);
+    let hide = |at: Vec3| Cover::Hiding { at, enemy: Vec3::new(48.0, 0.0, 35.0), started: 0, arrived: None, wait_ms: 1_000, repeek: true };
+    let mut r = Reflex::default();
+    r.maneuver.push = Some(super::legs::Push { toward: Vec3::new(48.0, 0.0, 35.0), from: 0, until: 9_000, run: true, why: LegsWhy::Punish });
+    r.outrange.range_step = Some(Vec3::new(30.0, 0.0, 35.0));
+    r.maneuver.cover = hide(Vec3::new(20.0, 0.0, 35.0));
+    r.footwork.strafe_fire = true;
+    r.keep_on_leash(leashed);
+    assert_eq!(r.maneuver.push, None);
+    assert_eq!(r.outrange.range_step, None);
+    assert!(matches!(r.maneuver.cover, Cover::Open));
+    assert!(!r.footwork.strafe_fire);
+    let on_a_stand = hide(stands[1].at);
+    r.maneuver.cover = on_a_stand;
+    r.keep_on_leash(leashed);
+    assert_eq!(r.maneuver.cover, on_a_stand);
 }

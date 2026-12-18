@@ -76,6 +76,62 @@ impl AddedMap {
     }
 }
 
+/// The `parameters` of a Research config the rule reads, as the pack's are (`research_mode.md`, "Data"): 0.27d's
+/// capture times (ints and floats, as the configs mix them), skhid's rates, three units 40 m apart, A a cylinder, B
+/// a box of two parts, C a sphere.
+pub fn research_parameters() -> Vec<(String, ConfigValue)> {
+    let float = ConfigValue::Float;
+    let shape = |kind: i32, position: [f32; 3], half: [f32; 3]| {
+        ConfigValue::Named(vec![
+            ("type".into(), ConfigValue::Integer(kind)),
+            ("position".into(), ConfigValue::Float3(position)),
+            ("axis_x".into(), ConfigValue::Float3([1.0, 0.0, 0.0])),
+            ("axis_y".into(), ConfigValue::Float3([0.0, 1.0, 0.0])),
+            ("axis_z".into(), ConfigValue::Float3([0.0, 0.0, 1.0])),
+            ("half".into(), ConfigValue::Float3(half)),
+        ])
+    };
+    let unit = |cp_id: i32, x: f32, shapes: Vec<ConfigValue>| {
+        ConfigValue::Named(vec![
+            ("cp_id".into(), ConfigValue::Integer(cp_id)),
+            ("position".into(), ConfigValue::Float3([x, 0.0, 0.0])),
+            ("shapes".into(), ConfigValue::Indexed(shapes)),
+        ])
+    };
+    vec![
+        ("resources_count".into(), ConfigValue::Integer(100)),
+        (
+            "capture_time_in_s".into(),
+            ConfigValue::Indexed(vec![
+                ConfigValue::Integer(20),
+                ConfigValue::Integer(18),
+                ConfigValue::Integer(15),
+                float(14.9),
+                float(14.8),
+                float(14.7),
+                float(14.6),
+                float(14.5),
+            ]),
+        ),
+        ("resource_per_s".into(), ConfigValue::Indexed(vec![float(0.09375), float(0.1875), float(0.4375)])),
+        ("restore_multiplier".into(), float(0.5)),
+        ("capture_award".into(), ConfigValue::Integer(100)),
+        ("capture_reach".into(), float(0.38)),
+        ("capture_half_height".into(), float(0.9)),
+        (
+            "capture_zones".into(),
+            ConfigValue::Indexed(vec![
+                unit(0, -40.0, vec![shape(2, [-40.0, 0.0, 0.0], [5.0, 1.8, 5.0])]),
+                unit(1, 0.0, vec![
+                    shape(1, [0.0, 0.0, 0.0], [4.0, 2.0, 3.0]),
+                    shape(1, [0.0, 0.0, 4.0], [1.0, 2.0, 1.0]),
+                ]),
+                unit(2, 40.0, vec![shape(0, [40.0, 0.0, 0.0], [6.0, 0.0, 0.0])]),
+            ]),
+        ),
+    ]
+}
+
 /// The parts of an Artifact Hunt config the rule reads, 0.46c2's values:
 /// two spawners and the two bases 60 m apart.
 pub fn artefact_hunt_mode() -> Vec<(String, ConfigValue)> {
@@ -241,7 +297,9 @@ fn map_files(map: &AddedMap) -> [(String, Vec<u8>); 2] {
         );
         let parameters = entry(root, "parameters");
         *entry_or_new(parameters, "tickets_count") = ConfigValue::Integer(0);
-        *entry_or_new(parameters, "resources_count") = ConfigValue::Integer(100);
+        for (key, value) in research_parameters() {
+            *entry_or_new(parameters, &key) = value;
+        }
     }
     if map.mode == RuleMode::ArtefactHunt.number() {
         *entry(root, "rules") = ConfigValue::Indexed(

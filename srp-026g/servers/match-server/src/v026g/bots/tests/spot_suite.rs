@@ -1150,6 +1150,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
     game.set_grenade_kits(&roster.grenades);
     game.set_heal_kits(&roster.profiles);
     game.set_radio_kits(&roster.profiles);
+    game.set_zone_armours(&roster.profiles);
     if super::standin_level::enabled() {
         let levels = super::standin_level::levels(&roster.upgrades, None);
         game.set_speed_levels(&levels);

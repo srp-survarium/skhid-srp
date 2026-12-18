@@ -115,6 +115,40 @@ fn a_holder_is_a_shooter_who_killed_again_from_one_place() {
     assert!(spots.held_of(8, 1_000, 1).is_empty(), "another shooter's");
 }
 
+/// [smoke: shot through] An enemy is one the team's smoke does not hide from after two kills of its bots through that smoke
+/// within two minutes; one kill, or one each by two enemies, marks no one, and a kill is forgotten after two minutes.
+#[test]
+fn an_enemy_who_kills_twice_through_the_teams_smoke_is_marked_for_two_minutes() {
+    let mut threat = TeamThreat::default();
+    let rule = crate::v026g::bots::tuning::ThroughSmoke::default();
+    let keep = rule.keep_ms;
+    threat.through_smoke.push((7, 10_000));
+    assert!(threat.sees_through(10_000, rule).is_empty(), "one kill");
+    threat.through_smoke.push((8, 20_000));
+    assert!(threat.sees_through(20_000, rule).is_empty(), "one kill each by two enemies");
+    threat.through_smoke.push((7, 30_000));
+    assert_eq!(threat.sees_through(30_000, rule), vec![7], "his second within two minutes");
+    assert_eq!(threat.sees_through(10_000 + keep, rule), vec![7], "still within two minutes of the first");
+    assert!(threat.sees_through(10_000 + keep + 1, rule).is_empty(), "the first forgotten: one left");
+    assert_eq!(threat.through_smoke, vec![(8, 20_000), (7, 30_000)]);
+}
+
+/// [smoke: shot through] A cloud opens a held spot's regions to the routes only where the caller says it hides him: a spot
+/// whose shooter sees through smoke keeps its regions covered under a cloud.
+#[test]
+fn a_cloud_opens_no_region_of_a_shooter_it_does_not_hide_from() {
+    let mut spots = ThreatSpots::default();
+    spots.died(at(30.0), 7, at(0.0), 0, 500, OLD);
+    spots.died(at(30.0), 7, at(0.0), 400, 600, OLD);
+    spots.tick(1_000, &[], &[], &Line { blind: vec![] }, OLD);
+    let all = spots.covered_regions(1_000);
+    assert!(!all.is_empty());
+    let (covered, opened) = spots.covered_regions_smoked(1_000, KeptOut::All, |_, _, _| true);
+    assert!(covered.is_empty() && opened.len() == all.len(), "a cloud over every region opens them all");
+    let (covered, opened) = spots.covered_regions_smoked(1_000, KeptOut::All, |_, shooter, _| shooter != 7);
+    assert_eq!((covered.len(), opened.len()), (all.len(), 0), "he sees through it: none opened");
+}
+
 #[test]
 fn a_held_spot_casts_at_its_regions_and_keeps_those_seen() {
     let mut spots = ThreatSpots::default();

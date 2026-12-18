@@ -33,6 +33,7 @@ fn facts() -> Facts {
     Facts {
         now: 100_000,
         play: Some(PlayKind::Roam),
+        at_post: false,
         carrying: false,
         health: 1.0,
         enemy: false,
@@ -71,6 +72,14 @@ fn the_gate_refuses_each_thing_that_calls_the_bot_away() {
     f.last_hit = Some(90_000);
     f.play = Some(PlayKind::Ambush);
     assert_eq!(gate(&f, &t()), Ok(()));
+    // An urgent play's bot that waits at its post passes; all else refuses it there as anywhere.
+    let mut f = facts();
+    f.play = Some(PlayKind::Capture);
+    assert_eq!(gate(&f, &t()), Err(Refusal::Play(PlayKind::Capture)));
+    f.at_post = true;
+    assert_eq!(gate(&f, &t()), Ok(()));
+    f.enemy = true;
+    assert_eq!(gate(&f, &t()), Err(Refusal::Enemy));
 }
 
 /// The habit of a kit: none carried is [`Habit::none`], else the stack and the quick-use bit's mask; the counts

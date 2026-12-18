@@ -167,6 +167,7 @@ pub(super) use smoke::SmokeTuning;
 #[cfg(test)]
 pub(super) use smoke::WaitForCloud;
 pub(super) use spacing::LaneDrawTuning;
+pub(super) use spacing::ObjectiveWayTuning;
 use spacing::SpacingTuning;
 pub(super) use take::Spend;
 use take::TakeTuning;
@@ -199,6 +200,7 @@ pub(super) use team::SecondTaker;
 pub(super) use team::SniperMemory;
 use team::ThinkTuning;
 pub(super) use team::ThreatTuning;
+pub(super) use team::ThroughSmoke;
 pub(crate) use teams::TeamTunings;
 pub(super) use traps::CamperJob;
 pub(super) use traps::KeepOff;
@@ -323,6 +325,7 @@ impl Tuning {
         if let Some(draw) = self.spacing.lane_draw {
             draw.check()?;
         }
+        self.spacing.objective_way.check()?;
         if let Some(regroup) = self.mods.raid_regroup {
             regroup.check()?;
         }

@@ -76,7 +76,7 @@ const HOLDER_HOLD_MIN: f32 = 1.3;
 
 /// Whether `at` lies within `radius_m` horizontally of `point` and on the same
 /// storey (vertical separation <= [`FLOOR_BAND_M`] when both heights are finite).
-fn on_same_floor(point: Vec3, at: Vec3, radius_m: f32) -> bool {
+pub(super) fn on_same_floor(point: Vec3, at: Vec3, radius_m: f32) -> bool {
     point.distance_xz(at) < radius_m
         && !(point.y.is_finite() && at.y.is_finite() && (at.y - point.y).abs() > FLOOR_BAND_M)
 }
@@ -270,7 +270,7 @@ impl Ctx<'_> {
     }
 
     /// The same for a waypoint on the way, not the destination (a route's next point): `Cruise` with the calm sprint, whatever the goal clause says.
-    fn pace_en_route(&self, at: Vec3) -> Pace {
+    pub(super) fn pace_en_route(&self, at: Vec3) -> Pace {
         if self.gated() { Pace::Cruise } else { self.old_pace(at) }
     }
 

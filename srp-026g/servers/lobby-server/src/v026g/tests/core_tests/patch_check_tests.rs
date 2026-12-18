@@ -135,6 +135,13 @@ fn the_least_revision_covers_the_newest_patch_of_the_game_data() {
     for min in [16, 17, 255] {
         assert_eq!(check_min_patch_revision(min, &data), Ok(()), "{min}");
     }
+    // A patch of the menu alone keeps no game out.
+    let mut menu = GameData::test_archive();
+    let mut patch = menu.provenance.patches[0].clone();
+    patch.number = 104;
+    menu.provenance.patches.push(patch);
+    assert_eq!(newest_patch_revision(&menu), 16);
+    assert_eq!(check_min_patch_revision(16, &menu), Ok(()));
     // Data of no patch asks for nothing.
     let mut stock = GameData::test_archive();
     stock.provenance.patches.clear();

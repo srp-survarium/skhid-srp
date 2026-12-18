@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Najemnicy
 st_message_reroll_text	Cofnąć rozdanie umiejętności?
 st_messages_censor_option	Włącz cenzurę wiadomości
 st_messages_only_from_friends_option	Przyjmuj wiadomości prywatne tylko od znajomych
+st_metro_ashot_description	Chałupnicza dwulufowa strzelba łamana w układzie bok, kaliber 12. Sklecona ze stalowych rur i złomu w prowizorycznych warsztatach. Strzela z jednej lufy albo z obu naraz.
+st_metro_ashot_name	Aszot Duplet
+st_metro_bastard_description	Chałupniczy pistolet maszynowy, amunicja: 9x19. Zespawany ze złomu w podziemnych warsztatach, zasilany poziomą kasetą. Szybki, głośny i z mocnym odrzutem. Ogień pojedynczy i ciągły.
+st_metro_bastard_name	Bękart
+st_metro_bulldog_description	Warsztatowy karabinek w układzie bullpup, amunicja: 5.45x39. Złożony ze zdobytych części, poświęca szybkostrzelność na rzecz kontroli i celnych, mocnych trafień. Ogień pojedynczy i ciągły.
+st_metro_bulldog_name	Buldog
+st_metro_kalash_description	Przedwojenny karabinek automatyczny, amunicja: 5.45x39. Pozbawiony pokrywy komory zamkowej, z odsłoniętą sprężyną powrotną, latami utrzymywany w sprawności w podziemnych schronach. Ogień pojedynczy i ciągły.
+st_metro_kalash_name	Kałasz
+st_metro_revolver_description	Chałupniczy rewolwer podwójnego działania, amunicja: .357 Magnum. Wykuty w podziemnych warsztatach, z wychylnym bębnem i górną szyną pod optykę. Tylko ogień pojedynczy.
+st_metro_revolver_name	Rewolwer
+st_metro_sammy_description	Przerobiony karabin szturmowy, amunicja: 7.62x39. Zbudowany przez portowych rusznikarzy na bazie przedwojennego prototypu z wyciętym magazynkiem. Ogień pojedynczy, seria i ciągły.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Przedwojenny zamknięty celownik kolimatorowy w tubusie z czerwoną kropką. Trzyma zero mimo kurzu, wilgoci i brudu.
+st_metro_scope_closed_collimator_name	Celownik kolimatorowy zamknięty
+st_metro_scope_red_dot_description	Przedwojenny otwarty celownik kolimatorowy ze świecącą czerwoną kropką. Daje szerokie pole widzenia do szybkiego strzelania w ciemnych, ciasnych pomieszczeniach.
+st_metro_scope_red_dot_name	Celownik kolimatorowy otwarty
+st_metro_scope_scope_heavy_description	Ciężki przedwojenny celownik optyczny o 6-krotnym powiększeniu, odzyskany do celnego strzelania na duże dystanse.
+st_metro_scope_scope_heavy_name	Ciężki celownik optyczny, x6
+st_metro_scope_scope_po_description	Wytrzymały przedwojenny celownik optyczny o 4-krotnym powiększeniu z siatką dalmierczą na średnie i dalekie dystanse.
+st_metro_scope_scope_po_name	Celownik optyczny PO, x4
+st_metro_shambler_description	Chałupnicza strzelba samopowtarzalna kalibru 12. Zbudowana w podziemnych warsztatach z odsłoniętym bębnem i ręcznym doładowywaniem do walki w ciasnych tunelach. Tylko ogień pojedynczy.
+st_metro_shambler_name	Uboinik
+st_metro_stallion_description	Przedwojenny amerykański pistolet, amunicja: .45 ACP. Oparty na M1911 i dopracowany przez miejscowych rusznikarzy dla pewnej obsługi i dużej mocy obalającej. Tylko ogień pojedynczy.
+st_metro_stallion_name	Ogier
+st_metro_valve_description	Chałupniczy powtarzalny karabin wyborowy, amunicja: 7.62x54. Zbudowany w podziemnych warsztatach z toczonej stali i rur do celnego strzelania z daleka. Tylko ogień pojedynczy.
+st_metro_valve_name	Zawór
 st_microphone_sensitivity_option	Czułość mikrofonu
 st_military_medkit_description	W pełni leczy ręce i nogi. Częściowo leczy tułów i głowę oraz łagodzi ból.
 st_military_medkit_name	Apteczka wojskowa

@@ -30,6 +30,7 @@
 mod advance;
 mod counters;
 mod kept;
+mod pairs;
 mod press;
 mod slide;
 mod stop;
@@ -48,6 +49,7 @@ use kept::Jump;
 #[cfg(test)]
 pub(super) use advance::CLIENT_BLOCKED_M;
 pub(crate) use kept::{Creep, KeptBody};
+pub(crate) use pairs::{Enemy, EnemyFeet};
 pub(super) use press::{
     AfterLanding, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, WalkIn, press_chain, press_forecast,
     press_tap,

@@ -1,0 +1,166 @@
+{
+  "_about": "First-person weapon projection and hip-fire offsets for the nine new weapons (4501-4509), matching their donor skeletons plus Shambler's +7.5 cm forward hip shift so the exposed revolving drum stays clearly visible.",
+  "add_value": [
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_kalash",
+      "value": {
+        "gun": 4501,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_bastard",
+      "value": {
+        "gun": 4502,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_valve",
+      "value": {
+        "gun": 4503,
+        "fov": [
+          1.0,
+          0.5
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_bulldog",
+      "value": {
+        "gun": 4504,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_shambler",
+      "value": {
+        "gun": 4505,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": -0.03,
+        "hip_move": [
+          0.005,
+          -0.012,
+          0.075
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_stallion",
+      "value": {
+        "gun": 4506,
+        "fov": [
+          0.75,
+          0.6
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          -0.073509,
+          0.026457,
+          0.233186
+        ],
+        "hip_turn": [
+          -0.004385,
+          0.031774,
+          0.006695,
+          0.999463
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_sammy",
+      "value": {
+        "gun": 4507,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_revolver",
+      "value": {
+        "gun": 4508,
+        "fov": [
+          0.75,
+          0.6
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          -0.014439,
+          0.0229,
+          0.081487
+        ],
+        "hip_turn": [
+          -0.001758,
+          0.020974,
+          -0.001791,
+          0.999777
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_ashot",
+      "value": {
+        "gun": 4509,
+        "fov": [
+          1.0,
+          0.55
+        ],
+        "aim_offset_026g": 0.0
+      }
+    }
+  ]
+}

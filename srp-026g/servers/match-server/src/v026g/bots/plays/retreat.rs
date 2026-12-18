@@ -51,8 +51,6 @@ super::num::numbers! { Retreat {
     /// [Safe again] No enemy seen within this, s, for that end: a bot mended to `safe_at` in sight of an enemy keeps
     /// falling back.
     SAFE_SEEN_S = 5.0,
-    /// USE held this long on the box, ms: the client's 3000 plus a margin.
-    HOLD_MS = 3200.0,
 }}
 
 fn tuning() -> PlayTuning {
@@ -432,8 +430,8 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
                 return Step::Continue(intent);
             };
             // A box with stands: the view on the box, then USE held for
-            // the client's time (`resupply`); the pivot-only zones keep the
-            // old hold.
+            // the client's time, the Resupply play's (`resupply::hold_ms`, with the
+            // bot's Dexterous Hands); the pivot-only zones keep the old hold.
             if on_stands(cx, index) {
                 let Some(aim) = cx.zone_press(cx.me.eye(), index) else {
                     *press = Press::Idle;
@@ -448,7 +446,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
                         }
                     }
                     Press::Holding(from) => {
-                        if cx.now >= from + cx.num(n::HOLD_MS) as u32 {
+                        if cx.now >= from + super::resupply::hold_ms(cx) {
                             intent.resupplied = Some(index);
                             *press = Press::Given;
                         } else {

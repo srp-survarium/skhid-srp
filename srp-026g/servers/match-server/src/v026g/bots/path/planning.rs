@@ -108,6 +108,31 @@ pub(crate) fn plan_where_reaching(
     Some(pull(grid, path, allowed, None))
 }
 
+/// [`plan_where`] toward a goal that may have no way to it: the route there, or else the route to the floor the search
+/// reached nearest the goal (by its heuristic, [`mapdata::SlicedSearch::partial`]): the way toward the goal as far as the
+/// allowed floors go. A goal is shut off by more than the bots' own limits: a floor inside a closed prop, a raised spawn
+/// left by a drop that no way climbs. None only where the search cannot start (a floor out of the grid, the ends in
+/// pieces of the grid no link joins). Where the goal has a way, the route is [`plan_where`]'s: the same search.
+pub(crate) fn plan_toward_where(
+    grid: &WalkGrid,
+    from: NodeId,
+    to: NodeId,
+    allowed: impl Fn(NodeId) -> bool,
+) -> Option<Route> {
+    let path = match grid.start_search_reaching(from, to, usize::MAX, mapdata::Reach::FULL) {
+        Err(Search::Found(path)) => path,
+        Err(Search::NoWay | Search::TooFar) => return None,
+        Ok(mut search) => {
+            let mut iters = usize::MAX;
+            match search.step(grid, &allowed, |_| 1.0, &mut iters).expect("an unbounded step ends the search") {
+                Search::Found(path) => path,
+                Search::NoWay | Search::TooFar => search.partial(grid),
+            }
+        }
+    };
+    Some(pull(grid, path, allowed, None))
+}
+
 /// [`plan_where`] by `regions` first ([`Regions::route_search`]): a goal
 /// with no way is known at once, and a way is searched in a corridor of
 /// the grid, not the whole of it. `region_ok` shuts a region whose floors

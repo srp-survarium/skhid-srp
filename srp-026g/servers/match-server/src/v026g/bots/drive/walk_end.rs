@@ -119,8 +119,18 @@ pub(super) fn can_there_step(
     Some(stop_m)
 }
 
-/// Whether `goal` sits on the shut landing `landing` (the pathfinder never shuts a goal's own floor, so shutting `landing`
-/// alone would replan the identical route every tick).
+/// Whether the floor a route to `goal` is planned to ([`path::goal_floor`]) is the shut landing `landing`: the pathfinder never
+/// shuts a goal's own floor, so shutting `landing` alone would replan the identical route every tick. A goal that is no floor's own
+/// point (a container, a man on a prop) has its floor up to [`path::goal_floor`]'s reach aside: level_08's container stands 0.8 m
+/// from the top its way ends on, and a carrier whose jump onto that top failed was handed the same jump every tick to the match's end.
+///
+/// For a jump the motor gave up for the match. A sprint link refused for a moment ([`goal_is_on_landing`] there) is shut to the next
+/// search by the body's reach too, the goal's floor's link with it: that search finds another way or proves there is none.
+pub(super) fn goals_floor_is_landing(grid: &mapdata::WalkGrid, landing: Vec3, goal: Vec3) -> bool {
+    goal_is_on_landing(landing, goal) || path::goal_floor(grid, goal).is_some_and(|floor| goal_is_on_landing(landing, grid.position(floor)))
+}
+
+/// Whether the point `goal` itself is on `landing` (a refused landing or riser top, or one ahead).
 pub(super) fn goal_is_on_landing(landing: Vec3, goal: Vec3) -> bool {
     landing.distance_xz(goal) < super::super::stuck::LANDING_SHUT_M
         && (landing.y - goal.y).abs() < super::super::stuck::LANDING_SHUT_UP_M

@@ -363,22 +363,6 @@ fn kit_of(tier: BotTier, rusher: RusherKit, weapon: &str) -> Option<&'static Rol
     })
 }
 
-/// What the kit of `tier` and `rusher` that has `weapon` wears against a zone's hits (the largest of its
-/// items on each part and type, `zone_cost::ZoneArmour`); nothing if no kit has the weapon.
-pub(crate) fn zone_armour_of(
-    tier: BotTier,
-    rusher: RusherKit,
-    mask: Option<Mask>,
-    weapon: &str,
-) -> crate::v026g::bots::zone_cost::ZoneArmour {
-    crate::v026g::bots::zone_cost::ZoneArmour::of_items(
-        worn_names(kit_of(tier, rusher, weapon), mask)
-            .into_iter()
-            .filter_map(damage::armour_named)
-            .map(|item| item.dict_id),
-    )
-}
-
 /// The names of the armour a kit wears, the respirator `mask` in place of the table's mask piece.
 fn worn_names(kit: Option<&RoleGear>, mask: Option<Mask>) -> Vec<&'static str> {
     let mask_slot = 1;
@@ -955,14 +939,24 @@ mod tests {
     }
 
     /// The respirator the bench's bots wear (`SRP_BENCH_MASKS`) is the face armour against a toxic zone's hits
-    /// and against a bullet on the face, in place of the table's piece; with none the table's.
+    /// and against a bullet on the face, in place of the table's piece; with none the table's. The zone's through the
+    /// profile, as the live server and the bench price a bot ([`super::super::standin::Game::set_zone_armours`]).
     #[test]
     fn the_masks_armour_counts_against_a_zone_and_a_bullet_on_the_face() {
+        use survarium::v026g::loadouts::{BotEquipment, BotMask, BotRole, bot_profile};
         let tier = BotTier::Mid;
         let mask = tier.top_mask();
         assert_eq!(mask, Some(Mask("ren_mask_3")));
-        let plain = zone_armour_of(tier, RusherKit::Control, None, "spas_12");
-        let masked = zone_armour_of(tier, RusherKit::Control, mask, "spas_12");
+        let role = BotRole::ALL
+            .into_iter()
+            .find(|&role| tier.gear().of_kit(role, RusherKit::Control).weapon == "spas_12")
+            .unwrap();
+        let priced = |mask| {
+            let profile = bot_profile(1, 0, role, BotEquipment { tier, rusher: RusherKit::Control, mask });
+            crate::v026g::game::zone_armour_of(&profile, 0)
+        };
+        let plain = priced(BotMask::Table);
+        let masked = priced(BotMask::TiersTop);
         let face = |a: &crate::v026g::bots::zone_cost::ZoneArmour| a.against("face", "toxic");
         assert!(face(&masked) >= 0.5 - 1e-6, "{}", face(&masked));
         assert!(face(&masked) > face(&plain));

@@ -370,7 +370,7 @@ pub(super) fn straight_if_clear(cx: &Ctx, intent: Intent, to: Vec3, crossing: bo
 
 /// Whether a body walks from `a` to `b` in a line on allowed floors; on a
 /// crossing, over the zones' floors too.
-fn clear_line(cx: &Ctx, a: Vec3, b: Vec3, crossing: bool) -> bool {
+pub(super) fn clear_line(cx: &Ctx, a: Vec3, b: Vec3, crossing: bool) -> bool {
     if crossing {
         cx.tactics
             .clear_line_through_zones(a, b, cx.bot.side, false)

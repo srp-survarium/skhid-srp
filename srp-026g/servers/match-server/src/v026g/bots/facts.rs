@@ -218,6 +218,16 @@ impl Bots {
                     && let Some((_, sensed, at)) = self.last_sensed(killer, team, &[])
                     && sensed + threat::SENSED_MS >= time
                 {
+                    // [smoke: shot through] A mate the kill feed gives to one enemy, whom the team's own smoke hid from the
+                    // mate's eyes where the team last sensed him: he killed through it.
+                    if after
+                        .smoke
+                        .veil(time, &self.tunings.of(team as u8).smoke)
+                        .hides(view::still_eye(death.at, false), at + Vec3::new(0.0, view::CHEST, 0.0))
+                    {
+                        self.teams[team].features.threat.through_smoke.push((killer, time));
+                        threat::count(threat::Count::ThroughSmokeKill);
+                    }
                     // [threat.concede] Whether his spot here was a hold before this death (the K2 jobs' kills): only then
                     // is the death a failed try on his area (`camper-decision-map.md` §2).
                     let threat_tuning = &self.tunings.of(team as u8).threat;
@@ -293,6 +303,12 @@ impl Bots {
                 if let Some(kind) = state.knowledge.enemies.weapons.forget(a.place) {
                     log::debug!("team {team}: player {} died at {time} ms: his weapon ({kind:?}) forgotten", a.place);
                 }
+            }
+        }
+        // Research: what each team's HUD shows of the units.
+        if let Some(shown) = &after.research {
+            for team in 0..2u8 {
+                self.teams[usize::from(team)].knowledge.units.read(team, shown, time);
             }
         }
         // With the battery cheat off, what each team's HUD shows of the

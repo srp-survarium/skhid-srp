@@ -29,6 +29,7 @@
 
 mod carriers;
 mod moment;
+pub(super) mod research;
 mod throws;
 
 use std::collections::VecDeque;
@@ -50,6 +51,7 @@ pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, StationsInPlay,
     close_fix_contact, eye_height, still_eye,
 };
+pub(crate) use research::{Shown, UnitShown, UnitsShown};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -101,6 +103,8 @@ pub(crate) struct WorldFacts {
     pub(crate) can_respawn: Option<[bool; 2]>,
     /// Timed batteries: what the world says a player sees of the rule, once it started.
     pub(crate) battery_clock: Option<BatteryClock>,
+    /// Research: what the HUD shows of the units ([`UnitsShown`]); `None` outside Research.
+    pub(crate) research: Option<UnitsShown>,
     /// [Gap 13] The respawn rule's waiting places and when each respawns (`m_player_respawn_times`, absolute match ms);
     /// `None` when the world has no respawn rule.
     pub(crate) respawns: Option<Vec<(Place, u32)>>,
@@ -240,6 +244,7 @@ pub(super) struct Tracker {
     points: [u32; 2],
     can_respawn: [bool; 2],
     battery_clock: Option<BatteryClock>,
+    research: Option<UnitsShown>,
     stations_in_play: Option<StationsInPlay>,
     grenades: Vec<LiveGrenade>,
     throws: ThrowCounts,
@@ -349,6 +354,7 @@ impl Tracker {
             points: [0, 0],
             can_respawn: [true, true],
             battery_clock: None,
+            research: None,
             stations_in_play: None,
             grenades: Vec::new(),
             throws: ThrowCounts::default(),
@@ -728,6 +734,7 @@ impl Tracker {
             None => (kin, world),
         };
         let walls = self.arc_walls(world);
+        let enemies = self.enemies_at(place, time);
         let Some(state) = self.places.get_mut(place) else {
             return;
         };
@@ -768,7 +775,7 @@ impl Tracker {
         }
         let body = state.body_mut();
         body.set_walls(walls);
-        body.decided(time, keys, turn, kick, kin, world.map(|world| &*world.grid));
+        body.decided_among(time, keys, turn, kick, kin, world.map(|world| &*world.grid), &enemies);
         let Some(estimate) = state.body.estimate().copied() else {
             return;
         };
@@ -802,7 +809,9 @@ impl Tracker {
         if pressed & THROW_KEYS != 0
             && state.last_throw.is_none_or(|last| time >= last + SAME_THROW_MS)
         {
-            let bots_frag = *Grenade::bots();
+            // Every grenade of this throw flies at the kit's throw power (modifier 27, `Grenade::thrown_with`).
+            let power = state.throws.throw_power();
+            let bots_frag = Grenade::bots().thrown_with(power);
             let mut kit = 0;
             // The thrower's technical skills (client patch 180): a human's kit in use; a bot takes none.
             let mut technical = technical_skills::Skills::default();
@@ -812,7 +821,7 @@ impl Tracker {
                     technical = pockets.technical();
                     self.throws.quick_rules_differ += u32::from(pockets.quick_rules_differ(pressed));
                     match pockets.throw_grenade(pressed, time) {
-                        Some((item, grenade)) => Some((item, grenade, Whose::Human)),
+                        Some((item, grenade)) => Some((item, grenade.thrown_with(power), Whose::Human)),
                         // The client throws nothing: counted.
                         None => {
                             self.throws.human_empty += 1;
@@ -828,7 +837,7 @@ impl Tracker {
                     kit = pockets.in_use().get();
                     self.throws.quick_rules_differ += u32::from(pockets.quick_rules_differ(pressed));
                     match pockets.throw_grenade(pressed, time) {
-                        Some((item, grenade)) => Some((item, grenade, Whose::Bot)),
+                        Some((item, grenade)) => Some((item, grenade.thrown_with(power), Whose::Bot)),
                         // The client throws nothing: the throw key is listed as an assumed grenade.
                         None if pressed & key::GRENADE != 0 => {
                             self.throws.bot_empty += 1;
@@ -880,6 +889,7 @@ impl Tracker {
                     self.smoke_counts.thrown[usize::from(state.team & 1)] += 1;
                     let mut grenade = *SmokeGrenade::of_game_data();
                     grenade.cloud = grenade.cloud.thrown_by(technical);
+                    grenade = grenade.thrown_with(power);
                     self.smoke_counts.held[usize::from(state.team & 1)] += u32::from(grenade.cloud.held_ms() > 0);
                     self.smoke_counts.toxic[usize::from(state.team & 1)] += u32::from(grenade.cloud.toxic.is_some());
                     if self.listing_notes && (grenade.cloud.held_ms() > 0 || grenade.cloud.toxic.is_some()) {
@@ -1101,6 +1111,12 @@ impl Tracker {
             None => (kin, world),
         };
         let walls = self.arc_walls(world);
+        // [enemy pair reset] The enemies' feet for the replay from this world, only where the body takes it (not stale) and
+        // only from the world's tick on.
+        let mut enemies = match self.places.get(place) {
+            Some(state) if !state.body.stale(fix.time) => self.enemy_feet_of(place, fix.time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)),
+            _ => super::body::EnemyFeet::default(),
+        };
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
         let carrying = fix.carrying.unwrap_or_else(|| self.carries.iter().any(|carry| carry.carrier == Some(place)));
@@ -1130,7 +1146,35 @@ impl Tracker {
         }
         let body = state.body_mut();
         body.set_walls(walls);
-        body.fixed(fix, kin, world.map(|world| &*world.grid))
+        body.fixed_among(fix, kin, world.map(|world| &*world.grid), &mut enemies)
+    }
+
+    /// [enemy pair reset] The live enemies of `place` (another team, alive in the worlds) with their reckoned feet at the start and
+    /// the end of the tick ending at `time` ([`BodyTrack::feet_by`]): the bodies the world puts `place`'s back against.
+    fn enemies_at(&self, place: Place, time: u32) -> Vec<super::body::Enemy> {
+        self.enemies_of(place)
+            .filter_map(|state| {
+                let now = state.body.feet_by(time)?;
+                let before = state.body.feet_by(time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)).unwrap_or(now);
+                Some(super::body::Enemy { before, now })
+            })
+            .collect()
+    }
+
+    /// [enemy pair reset] The live enemies' reckoned feet by tick from `since` on ([`BodyTrack::feet_track`]), for `place`'s
+    /// replay from a world.
+    fn enemy_feet_of(&self, place: Place, since: u32) -> super::body::EnemyFeet {
+        super::body::EnemyFeet::of(self.enemies_of(place).map(|state| state.body.feet_track(since)).collect())
+    }
+
+    /// The places of another team than `place`'s that the worlds show alive.
+    fn enemies_of(&self, place: Place) -> impl Iterator<Item = &PlaceState> {
+        let team = self.places.get(place).map(|state| state.team);
+        self.places
+            .iter()
+            .enumerate()
+            .filter(move |&(other, state)| other != place && Some(state.team) != team && state.alive)
+            .map(|(_, state)| state)
     }
 
     /// The rest of a trusted world: statistics (deaths become events),
@@ -1196,6 +1240,9 @@ impl Tracker {
         }
         if facts.battery_clock.is_some() {
             self.battery_clock = facts.battery_clock;
+        }
+        if let Some(research) = &facts.research {
+            self.research = Some(research.clone());
         }
         if let Some(respawns) = &facts.respawns {
             self.respawn_at.iter_mut().for_each(|at| *at = None);
@@ -1469,6 +1516,7 @@ impl Tracker {
             world_time: self.world_time,
             can_respawn: self.can_respawn,
             battery_clock: self.battery_clock,
+            research: self.research.clone(),
             stations_in_play: self.stations_in_play,
             grenades: self.grenades.clone(),
             smoke: Clouds::new(self.clouds.clone()),

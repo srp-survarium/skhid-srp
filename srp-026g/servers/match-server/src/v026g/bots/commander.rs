@@ -5,6 +5,7 @@ mod clock;
 mod comeback;
 mod partners;
 mod preempt;
+mod research_plan;
 mod running_plays;
 mod sightings;
 mod support;
@@ -15,11 +16,12 @@ mod team_signals;
 mod team_strike;
 mod threats;
 mod trap_lanes;
+mod unit_answers;
 
 use super::{
     Assignment, Bot, BotFacts, Bots, CheatClock, MatchSignals, MatchView, Mode, Mods, Note, Place,
     PlaceView, Rng, Skill, Tactics, TeamFeatures, TeamKnowledge, Tuning, Vec3,
-    breach, plays, reflex, tactics, team, threat, tuning, view, walks_crossing,
+    breach, objective, plays, reflex, tactics, team, threat, tuning, view, walks_crossing,
 };
 
 /// A team's shared state: knowledge, modifiers, skill, the commander's
@@ -60,8 +62,12 @@ struct CommanderPass<'a> {
     opening_pass: bool,
     /// Whether the other team's bodies all count as humans for the team's lanes ([`Bots::bench_enemy_human_lanes`]).
     enemy_human_lanes: bool,
+    /// Research's units (`MapMode::research`); none in another mode.
+    research_units: Option<&'a research_rule::Params>,
     #[cfg(test)]
     bench_human: Option<Place>,
+    #[cfg(test)]
+    bench_human_takes: plays::PlayKind,
     #[cfg(test)]
     bench_camper: &'a Option<super::tests::BenchCamper>,
     tracker: &'a view::Tracker,
@@ -97,6 +103,8 @@ const COMMANDER_STAGES: &[fn(&mut CommanderPass<'_>)] = &[
     |pass| pass.stage_team_push(),
     |pass| pass.stage_team_strike(),
     |pass| pass.stage_swing(),
+    |pass| pass.stage_research_plan(),
+    |pass| pass.stage_unit_answers(),
     |pass| pass.stage_candidates(),
     |pass| pass.stage_comeback(),
     |pass| pass.stage_preempt(),
@@ -177,8 +185,11 @@ impl Bots {
             mode: self.mode,
             opening_pass: self.opening_pass,
             enemy_human_lanes,
+            research_units: self.research_units.as_ref(),
             #[cfg(test)]
             bench_human: self.bench_human,
+            #[cfg(test)]
+            bench_human_takes: self.bench_human_takes,
             #[cfg(test)]
             bench_camper: &self.bench_camper,
             tracker: &self.tracker,
@@ -204,7 +215,7 @@ impl Bots {
 /// route as they stand. The play pass asks its candidates with it, and [fix-team 1] the job staffing a mate's spot.
 fn bot_facts<'a>(
     bot: &'a Bot,
-    _me: &view::PlaceView,
+    me: &view::PlaceView,
     _tactics: &Tactics,
     tuning: &'a Tuning,
     weapons: &'a [Option<reflex::WeaponKind>],
@@ -215,6 +226,12 @@ fn bot_facts<'a>(
         .playing.running
         .as_ref()
         .is_some_and(plays::Running::in_take)
+        .then(|| bot.playing.assignment.as_ref().map(|a| a.target))
+        .flatten();
+    let capture_arriving = bot
+        .playing.running
+        .as_ref()
+        .is_some_and(|running| running.capture_arriving(me.feet))
         .then(|| bot.playing.assignment.as_ref().map(|a| a.target))
         .flatten();
     BotFacts {
@@ -237,9 +254,11 @@ fn bot_facts<'a>(
         dry: bot.reflex.dry(),
         hit: bot.reflex.last_hit(),
         ammo: bot.ammo(),
+        hands: bot.hand_times(),
         crossing: walks_crossing(bot),
         held_choke: bot.playing.held_choke,
         in_take,
+        capture_arriving,
         shut_landings,
     }
 }
@@ -398,14 +417,14 @@ fn apply_push_preemption(
     candidates: &mut [plays::Candidate],
     current: Option<&Assignment>,
     commit: &mut team::Commit,
-    is_actor: bool,
+    busy_with_objective: bool,
 ) -> bool {
     let push_play = match role {
         super::push::Role::Taker(target) => target.play(),
         super::push::Role::Escort { taker } => (plays::PlayKind::CoverHuman, plays::TargetRef::Place(taker)),
         super::push::Role::Home { .. } => return false,
     };
-    let protected = is_actor
+    let protected = busy_with_objective
         || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
         || current.is_some_and(|a| a.kind.keeps_alive() || a.kind == plays::PlayKind::Breach);
     if protected {
@@ -532,14 +551,23 @@ fn strike_free(b: &Bot, breaches: &[breach::Breach], jobs: &[threat::Job], now: 
     !in_fight && !zone_walk && !in_breach && !in_job
 }
 
-/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `actor`: it carries
-/// a battery ([`objective::ObjectiveMap::is_actor`]); `health`: its body's; `playing`: it runs the job play of a role it
-/// holds; `strike`: the team's TDM strike. Carrying, dry or on a zone walk, no bot is free; a bot on its job's play is free
-/// otherwise; one not on it is not while on Retreat, in a strike role, on another held play or at low health.
-fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::tdm_strike::TdmStrike, now: u32) -> Option<threat::Busy> {
+/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `objective`: what
+/// keeps it busy with the objective ([`objective::ObjectiveMap::busy_with_objective`]: carrying first, holding a Research
+/// unit's stand with the held plays); `health`: its body's;
+/// `playing`: it runs the job play of a role it holds; `strike`: the team's TDM strike. Carrying, dry or on a zone walk, no
+/// bot is free; a bot on its job's play is free otherwise; one not on it is not while on Retreat, in a strike role, on
+/// another held play or at low health.
+fn job_busy(
+    b: &Bot,
+    objective: Option<objective::ObjectiveBusy>,
+    health: f32,
+    playing: bool,
+    strike: &super::tdm_strike::TdmStrike,
+    now: u32,
+) -> Option<threat::Busy> {
     use super::threat::Busy;
     let running = b.playing.assignment.as_ref().filter(|_| !playing);
-    if actor {
+    if objective == Some(objective::ObjectiveBusy::Carrying) {
         Some(Busy::Carrier)
     } else if b.reflex.dry() {
         Some(Busy::Dry)
@@ -555,8 +583,10 @@ fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::td
         Some(Busy::Strike)
     } else if running.is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
         || (running.is_some() && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In))
+        || (running.is_some() && objective == Some(objective::ObjectiveBusy::Holding))
     {
-        // Locked into a non-job `Commit::Held` play (Collect, Raid, LateDenial, CoverHuman, a pincer under way).
+        // Locked into a non-job `Commit::Held` play (Collect, Raid, LateDenial, CoverHuman, a pincer under way), or on a
+        // Research unit's stand (a capture the team counts on).
         Some(Busy::HeldPlay)
     } else if health <= 0.4 {
         // Below the job health gate.
@@ -574,10 +604,10 @@ fn apply_tdm_strike_preemption(
     candidates: &mut [plays::Candidate],
     current: Option<&Assignment>,
     commit: &mut team::Commit,
-    is_actor: bool,
+    busy_with_objective: bool,
 ) -> bool {
     let strike_play = role.play();
-    let protected = is_actor
+    let protected = busy_with_objective
         || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
         || current.is_some_and(|a| a.kind.keeps_alive() || a.kind == plays::PlayKind::Breach);
     if protected {
@@ -1390,19 +1420,23 @@ mod tests {
         let idle = TdmStrike::Idle;
         let target = StrikeTarget::HeldLine { id: 47, shooter: 0, at: Vec3::new(27.3, 1.5, 117.7) };
         let strike = TdmStrike::Gather { target, members: vec![6, 8], gather_at: Vec3::new(41.4, 1.8, 92.1), since: 448_331 };
-        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), None);
-        assert_eq!(job_busy(&bot, false, 1.0, false, &strike, 455_258), Some(Busy::Strike));
+        assert_eq!(job_busy(&bot, None, 1.0, false, &idle, 455_258), None);
+        assert_eq!(job_busy(&bot, None, 1.0, false, &strike, 455_258), Some(Busy::Strike));
         bot.playing.assignment = Some(running(PlayKind::Retreat, TargetRef::None));
-        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), Some(Busy::Retreat));
+        assert_eq!(job_busy(&bot, None, 1.0, false, &idle, 455_258), Some(Busy::Retreat));
         // On its job's play (a Flank of the spot it holds the Flanker role of): free, whatever the strike says.
         bot.playing.assignment = Some(running(PlayKind::Flank, TargetRef::ThreatSpot(47)));
-        assert_eq!(job_busy(&bot, false, 0.3, true, &strike, 455_258), None);
+        assert_eq!(job_busy(&bot, None, 0.3, true, &strike, 455_258), None);
         // The old reasons keep their order: a carrier first; a held play (the Flank on a held spot it is not the job's bot
         // for) before low health.
-        assert_eq!(job_busy(&bot, true, 1.0, true, &strike, 455_258), Some(Busy::Carrier));
-        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
+        assert_eq!(job_busy(&bot, Some(objective::ObjectiveBusy::Carrying), 1.0, true, &strike, 455_258), Some(Busy::Carrier));
+        assert_eq!(job_busy(&bot, None, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
+        // A Research capturer on its unit's stand (the objective's question, its play's answer): a held play.
+        bot.playing.assignment = Some(running(PlayKind::Capture, TargetRef::Unit(0)));
+        assert_eq!(job_busy(&bot, Some(objective::ObjectiveBusy::Holding), 1.0, false, &idle, 455_258), Some(Busy::HeldPlay));
+        assert_eq!(job_busy(&bot, None, 1.0, false, &idle, 455_258), None);
         bot.playing.assignment = None;
-        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
+        assert_eq!(job_busy(&bot, None, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
     }
 
     /// [PL3] The TDM strike recruits no bot holding a Flank job's role (7ddf8190: the Flanker of spot 47, given the role at

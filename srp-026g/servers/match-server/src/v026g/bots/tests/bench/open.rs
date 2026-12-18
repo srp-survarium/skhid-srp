@@ -51,6 +51,11 @@ impl<'a> MatchBench<'a> {
         let smoke_habit = human.as_ref().and_then(|h| standin_smoke::SmokeHabit::start(h.place, seed, level, mode.number(), per_team));
         let trap_habit = human.as_ref().and_then(|h| standin_trap_habit::TrapHabit::start(h.place, seed, level, mode.number(), per_team));
         bots.bench_human = human.as_ref().map(|h| h.place);
+        // [design 5.6] `SRP_BENCH_HUMAN_PLAY=capture`: the stand-in human goes for units.
+        if HumanPlay::from_env() == HumanPlay::Capture {
+            assert!(bots.bench_human.is_some(), "SRP_BENCH_HUMAN_PLAY=capture needs SRP_BENCH_HUMAN=<place>");
+            bots.bench_human_takes = super::super::plays::PlayKind::Capture;
+        }
         bots.bench_human_dial = bench_settings().var("SRP_BENCH_HUMAN_DIAL").as_deref() == Ok("on");
         bots.bench_enemy_lanes = EnemyLanes::from_env();
         let blocks = BlockTally::default();
@@ -63,6 +68,7 @@ impl<'a> MatchBench<'a> {
         game.set_grenade_kits(&roster.grenades);
         game.set_heal_kits(&roster.profiles);
         game.set_radio_kits(&roster.profiles);
+        game.set_zone_armours(&roster.profiles);
         set_speed_levels(&roster, &mut bots, &mut game);
         let camper_start_spot = set_camper(run, map, per_team, &mut bots, &mut game, &mut owner);
         let stood = Stood::start(teams.len());

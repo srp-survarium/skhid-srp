@@ -9,6 +9,45 @@ release that made it what it is now.
 
 ---
 
+## 18 Dec, 19:18 — the new weapons sound right (update required)
+
+Start the game through the launcher: it downloads the update (about 130 MB).
+
+- **The nine new weapons play their own shots.** Until now they played the AK-74U's.
+- **Their shots are heard as far as any other gun's.** Until now others heard them clearly only from 20 m; bots hear them from as far as other guns too.
+- **They have their own icons in the kill feed.** Until now they showed other guns': the Bastard an MP-27M shotgun, for one.
+
+## 18 Dec, 17:50 — nine new weapons and four sights (update required)
+
+Start the game through the launcher: it downloads the update (about 745 MB).
+
+- **Nine new weapons**, handmade or rebuilt in workshops:
+  - Kalash, assault rifle, 5.45x39
+  - Bulldog, bullpup assault rifle, 5.45x39
+  - Sammy, assault rifle, 7.62x39, with single, burst and automatic fire
+  - Bastard, submachine gun, 9x19
+  - Valve, bolt-action sniper rifle, 7.62x54
+  - Shambler, self-loading shotgun, 12 gauge, with a revolving drum
+  - Ashot Duplet, over-under shotgun, 12 gauge, fires one barrel or both at once
+  - Stallion, pistol, .45 ACP
+  - Revolver, .357 Magnum
+- **The rounds you see are the rounds you have.** On these weapons the magazine, drum or cylinder empties as you shoot.
+- **Four new sights for these weapons:** Reflex collimator, Closed Reflex collimator, PO optical sight (x4) and Heavy optical sight (x6). Not every sight fits every weapon.
+- Offline mode has the new weapons too.
+
+## 18 Dec, 16:10 — two new modes against bots (update required)
+
+Start the game through the launcher: it downloads the update (83 MB).
+
+- **Player vs Bots has two more modes: Protective Device: chargers (timed batteries) and Research.** Both are played with bots on your side and against you, by day, in the evening and in rain, on Rudnya, School, Vostok Radar Station, Chemical Plant, Tarakanovsky Fort, Mamayev Kurgan, Vector Laboratory and Cologne.
+- Pick either one in the mode list of the Player vs Bots panel. They can also come up in the bot votes of public rooms, and a private room with bots can have them.
+- In Research, one bot captures a unit while another covers the way the enemy comes from. They may come back to defend a unit that is attacked, and they count on you when you are capturing one.
+- **Bots are stronger.** They have about twice as many skill points, at every equipment level. Their rifle and SMG bullets used to fly slightly wide of the target; that is fixed. They carry more medicine, their arms and legs are harder to break, and they throw grenades farther.
+- Bots shoot their own teammates less often and get stuck a little less.
+- On School and Tarakanovsky Fort, one team's bots did not know where the enemy leaves its spawn. Now they do (on the Fort, in the battery modes).
+- A bot carrying a battery could freeze at its base on Cologne. Fixed.
+- Offline mode: start the launcher once more if you updated before 16:27; it downloads a new offline program that works with this update.
+
 ## 18 Dec, 11:51 — Game update 103 (update required)
 
 <!-- Revision 103 (026g-rev103), released 2026-12-18 11:51 UTC. -->

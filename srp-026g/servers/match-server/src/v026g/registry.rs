@@ -146,7 +146,8 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, outside the supported Player vs Bots maps (`session::v026g::pvb::MAPS`).
+    /// the match, outside the supported Player vs Bots maps (`session::v026g::pvb::MAPS`: batteries, timed batteries,
+    /// Team Deathmatch, Blackout, Faction Wars and Research).
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -643,11 +644,12 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // Check the offered map id and the bot rules independently. Both
-        // variants keep their own identity while the bots play Batteries.
+        // The server's bots play only on the offered Player vs Bots maps (`session::v026g::pvb::MAPS`), and only where
+        // their mode rules hold (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots
+        // play its source's project.
         if setup.players.iter().any(|player| player.driven)
             && (!session::v026g::pvb::MAPS.contains(&map.id)
-                || crate::v026g::bots::objective::ModeRules::for_match(map).is_err())
+                || crate::v026g::bots::objective::ModeRules::of(map).is_err())
         {
             return Err(CreateError::Map(map.id));
         }

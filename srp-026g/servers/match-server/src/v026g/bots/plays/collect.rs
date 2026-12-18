@@ -27,7 +27,7 @@ mod crossing;
 mod stand;
 mod take;
 mod take_block;
-mod ways;
+pub(super) mod ways;
 
 use super::{
     Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,
@@ -59,7 +59,7 @@ pub(crate) use take_block::contract_inputs;
 pub(crate) use take_block::POCKET_BLOCK;
 pub(crate) use take_block::{ENTRY_PENDING, TakeBlocks, note_take_blocks, take_blocks};
 
-use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home};
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home, not_taken_yet, stand_in_line};
 #[cfg(test)]
 use carry::tally;
 use crossing::crossing_leaves_give_up;
@@ -986,7 +986,7 @@ pub(crate) enum State {
         stand: Option<UseStand>,
         /// Since when it has stood at the stand with no press possible.
         still_since: Option<u32>,
-        /// Stands it stood on that long and could not press from.
+        /// Stands it stood on that long and could not press from, and those its search found no way to.
         passed: Vec<Vec3>,
     },
 }
@@ -995,6 +995,11 @@ impl State {
     /// A fetch not begun ([`State::Fetch`] with no walk in yet).
     pub(crate) fn fetch() -> Self {
         State::Fetch { walk_in: None }
+    }
+
+    /// The put-in begun, at `stand` (none: one chosen there).
+    fn put_in(stand: Option<UseStand>) -> Self {
+        State::PutIn { tries: 0, last_use: 0, arrived: None, missed: false, stand, still_since: None, passed: Vec::new() }
     }
 }
 
@@ -1294,6 +1299,8 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 State::Fetch { walk_in } => *walk_in,
                 _ => None,
             };
+            // [carrier ahead] No forecast while its way home is still to come from the queue, a few polls: the walk in goes on
+            // meanwhile, as on an open way, and the next think asks again.
             if crossing.is_none()
                 && let Some((forecast, rest)) = carry_forecast(cx, stand, true, &mut walk_in)
             {
@@ -1326,14 +1333,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             // searched: no search here.
             if crossing.is_none()
                 && (pressed || near || meets_from_fetch(cx, at, stand))
-                && let Some((forecast, _)) = carry_forecast(cx, stand, false, &mut None)
+                && let Some(step) = not_taken_yet(cx, at, stand, pressed)
             {
-                forecast_line(cx, at, stand, &forecast, "take");
-                if forecast.refused() {
-                    // [pit carry] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
-                    // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
-                    return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
-                }
+                return step;
             }
             if pressed || (near && !over_goal(cx, stand)) {
                 #[cfg(test)]
@@ -1477,6 +1479,13 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             let Some(home) = home else {
                 return Step::Failed("no container of ours");
             };
+            // No way to the floor at the container's point, and a stand of it in a line from here: put in from there.
+            if no_way_home(cx, home)
+                && let Some(stand) = stand_in_line(cx)
+            {
+                *state = State::put_in(Some(stand));
+                return step(state, target, cx, rng);
+            }
             // Every search for the way home fails: if an own trap blocks `home`, try a clear alternate `use_stand`
             // around the container first; otherwise wait for a way for a bound, then let go (`Stranded`).
             if no_way_home(cx, home)
@@ -1568,15 +1577,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 return Step::Continue(Intent::stay().pressing(key::DROP).let_go());
             }
             if cx.me.feet.distance_xz(home) <= num(n::REACH_M) + 0.5 {
-                *state = State::PutIn {
-                    tries: 0,
-                    last_use: 0,
-                    arrived: None,
-                    missed: false,
-                    stand: None,
-                    still_since: None,
-                    passed: Vec::new(),
-                };
+                *state = State::put_in(None);
             } else {
                 let points = via.get_or_insert_with(|| way_home(cx, home, rng));
                 // A point reached, one its search found no way to lately
@@ -1711,7 +1712,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 // the box. Out of it, the bot walks to the nearest stand
                 // that meets it; at one with no press possible for
                 // `STAND_STILL_MS` (its eye is not where the list put it),
-                // the next.
+                // or no way to it, the next.
                 aim = cx.use_press(cx.me.eye(), container);
                 if let Some(aim) = aim {
                     // Pressed once the view is on the box, as a take's
@@ -1749,16 +1750,13 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                     let Some(at) = *stand else {
                         return Step::Failed("no stand to put it in from");
                     };
-                    if cx.me.feet.distance_xz(at.feet) <= STAND_AT_M
-                        && (cx.me.feet.y - at.feet.y).abs() <= AT_STAND_UP_M
-                    {
-                        let since = *still_since.get_or_insert(cx.now);
-                        if cx.now >= since + STAND_STILL_MS {
-                            passed.push(at.feet);
-                            *stand = None;
-                            *still_since = None;
-                        }
-                    } else {
+                    let at_it = cx.me.feet.distance_xz(at.feet) <= STAND_AT_M && (cx.me.feet.y - at.feet.y).abs() <= AT_STAND_UP_M;
+                    let since = if at_it { *still_since.get_or_insert(cx.now) } else { cx.now };
+                    if cx.no_way_to_spot(at.feet) || cx.now >= since + STAND_STILL_MS {
+                        passed.push(at.feet);
+                        *stand = None;
+                    }
+                    if !at_it || stand.is_none() {
                         *still_since = None;
                     }
                     intent = Intent::to(at.feet, Pace::Walk)

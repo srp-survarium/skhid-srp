@@ -239,13 +239,14 @@ pub(crate) const JOB_SHARE: usize = 3;
 /// Why a living teammate may take no job or Breach role now ([`Mate::busy`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Busy {
-    /// An objective actor ([`super::super::objective::ObjectiveMap::is_actor`]): it carries a battery.
+    /// Busy with the objective ([`super::super::objective::ObjectiveMap::busy_with_objective`]): it carries a battery.
     Carrier,
     /// Nothing left to fire.
     Dry,
     /// Walking out of a damage zone, or on a take inside one.
     ZoneWalk,
-    /// Not on a job play and on another held play (`team::held`: Collect, Raid, LateDenial, CoverHuman, a pincer under way).
+    /// Not on a job play and on another held play (`team::held`: Collect, Raid, LateDenial, CoverHuman, a pincer under way),
+    /// or on a Research unit's stand (`plays::Running::on_stand`).
     HeldPlay,
     /// Not on a job play and at the job health gate (0.40) or below.
     LowHealth,

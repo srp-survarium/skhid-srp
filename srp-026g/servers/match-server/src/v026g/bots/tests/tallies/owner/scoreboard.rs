@@ -22,7 +22,8 @@
 //!   found (19), which the bench omits: compare with a live median with those taken out.
 //! - **mode:** the match's, given by the bench from the project it plays (`day_<mode>`), never inferred; an unknown mode panics.
 //! - **objective points** by kind and mode (`objective_kind`): in the batteries modes `delivered` (events 6 and 20) and `carrier_kill`
-//!   (event 10); in Research `capture` (6) and `kill_invader` (10).
+//!   (event 10); in Research `capture` (6), `neutralise` (18) and `kill_invader` (10), the rule's awards
+//!   (`standin_research.rs`: a share of a capture or a neutralisation in hundredths, an invader's kill by ones).
 //! - **kind:** `human` the stand-in human (`SRP_BENCH_HUMAN`), `camper` the stand-in camper, else `bot`.
 
 use survarium::v026g::maps::RuleMode;
@@ -45,6 +46,11 @@ const DEATH: usize = 2;
 const BROUGHT: usize = 6;
 const CARRIER_KILL: usize = 10;
 const PUT_IN: usize = 20;
+/// Research's events (`snapshot::event`): a capture's share in hundredths is the battery's bring (6), a neutralisation's
+/// share the battery recovered (18), an invader's kill the carrier's (10).
+const CAPTURE: usize = snapshot::event::RESEARCH_CAPTURE;
+const NEUTRALISE: usize = snapshot::event::RESEARCH_NEUTRALISE;
+const KILL_INVADER: usize = snapshot::event::KILL_INVADER;
 
 /// What a place is in the bench.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -191,6 +197,8 @@ impl Topic for Scoreboard {
         for (place, body) in game.bodies.iter().enumerate() {
             let (kills, deaths, _) = game.stats.get(place).copied().unwrap_or_default();
             let (assists, carrier_kills, put_in) = (self.assists[place], self.carrier_kills[place], puts(place));
+            // Research: the rule's awards to the place (none in another mode: no rule).
+            let research = game.research.as_ref().map(|rule| rule.awards(place)).unwrap_or_default();
             // The events as the client counts them: a bring is 100 hundredths of a battery.
             let mut stats = PlayerStatistics::default();
             let mut set = |event: usize, count: u32| stats.events[event][0] = u16::try_from(count).unwrap_or(u16::MAX);
@@ -200,6 +208,11 @@ impl Topic for Scoreboard {
             set(BROUGHT, put_in * 100);
             set(CARRIER_KILL, carrier_kills);
             set(PUT_IN, put_in);
+            if game.research.is_some() {
+                set(CAPTURE, research.capture);
+                set(NEUTRALISE, research.neutralise);
+                set(KILL_INVADER, research.kill_invader);
+            }
             let score_with_assist_guess = snapshot::score(&stats, &weights);
             // The score proper has no assists while their rule is uncalibrated: a margin rests on kills and the objective.
             stats.events[ASSIST][0] = 0;
@@ -209,22 +222,21 @@ impl Topic for Scoreboard {
                 f64::from(count) * f64::from(weights[event]) * hundredths
             };
             let mut objective: BTreeMap<&'static str, f64> = BTreeMap::new();
-            for (event, count) in [(BROUGHT, put_in * 100), (PUT_IN, put_in), (CARRIER_KILL, carrier_kills)] {
+            let counted = if game.research.is_some() {
+                vec![(CAPTURE, research.capture), (NEUTRALISE, research.neutralise), (KILL_INVADER, research.kill_invader)]
+            } else {
+                vec![(BROUGHT, put_in * 100), (PUT_IN, put_in), (CARRIER_KILL, carrier_kills)]
+            };
+            for &(event, count) in &counted {
                 if let Some(kind) = objective_kind(game_mode, event) {
                     *objective.entry(kind).or_default() += points(event, count);
                 }
             }
-            let events: BTreeMap<usize, u32> = [
-                (KILL, kills),
-                (ASSIST, assists),
-                (DEATH, deaths),
-                (BROUGHT, put_in * 100),
-                (CARRIER_KILL, carrier_kills),
-                (PUT_IN, put_in),
-            ]
-            .into_iter()
-            .filter(|&(_, count)| count > 0)
-            .collect();
+            let events: BTreeMap<usize, u32> = [(KILL, kills), (ASSIST, assists), (DEATH, deaths)]
+                .into_iter()
+                .chain(counted)
+                .filter(|&(_, count)| count > 0)
+                .collect();
             entries.push(Entry {
                 place,
                 team: body.team,
@@ -267,13 +279,15 @@ impl Topic for Scoreboard {
 }
 
 /// What kind of objective points a score event is in a mode (none: not objective). In the batteries modes a bring or a put in is a
-/// delivery and the death of a carrier a carrier kill; in Research a capture is event 6 and the kill of an invader event 10.
+/// delivery and the death of a carrier a carrier kill; in Research a capture is event 6, a neutralisation 18 and the kill of
+/// an invader 10.
 fn objective_kind(game_mode: RuleMode, event: usize) -> Option<&'static str> {
     match (game_mode, event) {
         (RuleMode::Batteries | RuleMode::TimedBatteries, BROUGHT | PUT_IN) => Some("delivered"),
         (RuleMode::Batteries | RuleMode::TimedBatteries, CARRIER_KILL) => Some("carrier_kill"),
-        (RuleMode::Research, BROUGHT) => Some("capture"),
-        (RuleMode::Research, CARRIER_KILL) => Some("kill_invader"),
+        (RuleMode::Research, CAPTURE) => Some("capture"),
+        (RuleMode::Research, NEUTRALISE) => Some("neutralise"),
+        (RuleMode::Research, KILL_INVADER) => Some("kill_invader"),
         _ => None,
     }
 }

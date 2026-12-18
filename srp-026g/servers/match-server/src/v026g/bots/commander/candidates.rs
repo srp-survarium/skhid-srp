@@ -75,9 +75,9 @@ impl CommanderPass<'_> {
             blocks.push((bot.place, plays::collect::take_blocks(&cx, &candidates)));
             #[cfg(test)]
             if self.bench_human == Some(bot.place)
-                && candidates.iter().any(|c| c.kind == plays::PlayKind::Raid)
+                && candidates.iter().any(|c| c.kind == self.bench_human_takes)
             {
-                candidates.retain(|c| c.kind == plays::PlayKind::Raid);
+                candidates.retain(|c| c.kind == self.bench_human_takes);
             }
             let goal = match bot.playing.intent.go {
                 Go::To { at, .. } => Some(at),
@@ -88,7 +88,7 @@ impl CommanderPass<'_> {
                 // [anomaly batteries] A take inside an energy core's zones walks out by its own way first (its straight steps
                 // are no route the shut-goal tests read).
                 commits.push((bot.place, team::Commit::ZoneWalk));
-            } else if cx.view.objective().is_actor(me)
+            } else if cx.view.objective().shaky_slot(me)
                 || goal_shut(&bot.playing.intent, me, bot.routing.no_ways.proven_no_ways(), now)
                 || goal.into_iter().chain(target).any(|at| cx.no_way_lately(at))
             {
@@ -109,9 +109,11 @@ impl CommanderPass<'_> {
                 // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
                 commits.push((bot.place, team::Commit::Held));
             } else if let Some(a) = bot.playing.assignment.as_ref()
-                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx))
+                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx) || r.capturing(a.target, &cx))
             {
-                // [A394 (b)] A take within reach, unseen, before its first press: finished first.
+                // [A394 (b)] A take within reach, unseen, before its first press: finished first. [Research] So is a
+                // capturer inside its unit with its team's ring running (design 5.2: kept against all but a heal, a
+                // retreat or a survival play).
                 commits.push((bot.place, team::Commit::Finish));
             } else if let Some(s) = state.suspended.iter().find(|s| s.place == bot.place) {
                 // [fix-team 2] Its held play waits for the interrupter it runs to be over.

@@ -1571,7 +1571,7 @@ fn a_load_in_polls_makes_the_entries_the_load_made_at_once() {
         hurt: crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38),
     };
     let asks = [(None, rule), (Some(std::sync::Arc::new(ZoneArmour::of_items([1u16]))), rule)];
-    let budget = LoadBudget { way_pops: 7, stand_floors: 3, entry_pops: 50, straight_checks: 1 };
+    let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 50, straight_checks: 1 };
     let counts = Memo::assert_load_is_the_prewarm(&mut tactics, &asks, budget, |_, _| {});
     assert_eq!(counts.entries.stands, 1, "{counts:?}");
     assert!(counts.entries.searches > 0, "{counts:?}");
@@ -2416,6 +2416,52 @@ fn a_fetch_leaves_a_battery_its_carrier_has_no_way_home_from() {
             && lines.iter().all(|l| l.contains("open all the way")),
         "{lines:?}"
     );
+}
+
+/// [carrier ahead] A fetch whose way home nobody worked out yet leaves the search to the queue and searches nothing itself: far
+/// off it walks on in (to a battery above its eye too), at the battery it stands and takes nothing. Once the queue has the way the next think goes by it, as
+/// the fetch that searched for itself did (`a_fetch_leaves_a_battery_its_carrier_has_no_way_home_from`): left with no way home,
+/// else taken.
+#[test]
+fn a_fetch_leaves_the_search_of_its_way_home_to_the_queue() {
+    let (beside, far) = (Vec3::new(24.2, 0.0, 12.0), Vec3::new(10.0, 0.0, 12.0));
+    for (feet, height, at_it) in [(beside, 0.0, true), (far, 0.0, false), (far, 1.9, false)] {
+        for shut_home in [true, false] {
+            let mut s = Scenario::field(Mode::Batteries);
+            s.tactics = Tactics::new(field_home_shut(shut_home), 1.0);
+            s.bot(0, 0, feet);
+            let at = Vec3::new(25.0, height, 12.0);
+            s.battery(BatteryState::Free(at));
+            let target = TargetRef::Battery(0);
+            s.current = Some((PlayKind::Collect, target, s.view.clock));
+            let mut queue = crate::v026g::bots::carrier_ahead::CarrierAhead::begin(&[], &[]);
+            assert!(s.memo.take_carrier_wanted().is_empty(), "the queue takes asks from here on");
+            let cx = s.cx(0);
+            let stand = cx.stand_to_take(at).unwrap();
+            let mut rng = Rng::new(1);
+            let mut state = start(target, &cx, &mut rng);
+            for _ in 0..2 {
+                let Step::Continue(intent) = step(&mut state, target, &cx, &mut rng) else {
+                    panic!("the way is not known yet: {state:?}");
+                };
+                assert_eq!(matches!(intent.go, Go::Stay), at_it, "{feet:?}, {height} m up: {intent:?}");
+                assert!(matches!(state, State::Fetch { .. }), "{state:?}");
+            }
+            assert_eq!(s.tactics.carrier_way_counts().searched, 0);
+            let asked = s.memo.take_carrier_wanted();
+            assert_eq!(asked.len(), 1, "one way, however often asked");
+            queue.put_first(&s.tactics, asked);
+            queue.run(&s.tactics, usize::MAX);
+            let stepped = step(&mut state, target, &cx, &mut rng);
+            if shut_home {
+                assert_eq!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT));
+            } else {
+                assert!(matches!(stepped, Step::Continue(_)), "{stepped:?}");
+                assert_eq!(matches!(state, State::Take { .. }), at_it, "stand {stand:?}: {state:?}");
+            }
+            assert_eq!(s.tactics.carrier_way_counts().searched, 0, "no think searched");
+        }
+    }
 }
 
 /// [OB1] School's pit loop (58a6ff4d: battery 0 lay in the pit from 352.55 s to 889.15 s; 59 Collect plays of it by 11
@@ -4538,6 +4584,42 @@ fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding
             );
         }
     }
+}
+
+/// A carrier at the foot of a jump it gave up, the top beside the container being the floor its way home goes to: no way home, but a
+/// stand of the container in a line on the ground: it puts in from there, and does not wait for a way and let go of the battery. From
+/// 30 m off, no stand in reach of a last jump: stranded as before. A stand its search finds no way to is passed for the next, as one
+/// it stood at with no press possible; the next is not given up with it, a step from it as it is.
+#[test]
+fn a_carrier_with_no_way_to_the_containers_floor_puts_in_from_a_stand_in_a_line() {
+    let mut s = Scenario::field(Mode::Batteries);
+    let home = s.view.container_of(0).expect("team 0 container").at;
+    s.battery(BatteryState::Carried(Some(0)));
+    s.bot(0, 0, home + Vec3::new(3.0, 0.0, 0.0)).carrying = Some(0);
+    s.tuning.unstick.home_no_way_ms = Some(20_000);
+    let target = TargetRef::Battery(0);
+    let mut rng = Rng::new(1);
+    let no_way = |at: Vec3, s: &Scenario| (at, s.view.clock + crate::v026g::bots::search::NO_WAY_KEEP_MS);
+    s.no_way_to = vec![no_way(home, &s)];
+    let mut state = State::Bring { via: None };
+    let out = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+    let State::PutIn { stand: Some(first), .. } = state.clone() else { panic!("a put-in at a stand: {state:?}") };
+    assert!(matches!(out.go, Go::To { at, .. } if at == first.feet), "{out:?}");
+
+    // Its search found no way to that very stand (where the drive takes it).
+    let searched = crate::v026g::bots::path::off_lip(&s.tactics.world.grid, first.feet).unwrap_or(first.feet);
+    s.no_way_to = vec![no_way(searched, &s)];
+    step(&mut state, target, &s.cx(0), &mut rng);
+    step(&mut state, target, &s.cx(0), &mut rng);
+    let State::PutIn { stand: Some(second), passed, .. } = &state else { panic!("another stand: {state:?}") };
+    assert_eq!(passed, &vec![first.feet]);
+    assert!(second.feet != first.feet);
+
+    s.view.places[0].feet = home + Vec3::new(30.0, 0.0, 0.0);
+    s.no_way_to = vec![no_way(home, &s)];
+    let mut state = State::Bring { via: None };
+    step(&mut state, target, &s.cx(0), &mut rng);
+    assert!(matches!(state, State::Stranded(_)), "{state:?}");
 }
 
 /// Fix 1 & Fix 8: `take_approach_within` bounds horizontal arrival so a crouched eye is always

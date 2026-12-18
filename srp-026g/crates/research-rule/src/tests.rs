@@ -419,3 +419,137 @@ fn team_bytes() {
     assert_eq!(parse_team_byte(2), Ok(None));
     assert_eq!(parse_team_byte(3), Err(()));
 }
+
+/// A Research config as the shipped `_5` maps have it: 0.27d's capture times, skhid's rates, three units of one shape.
+fn raw_shipped() -> RawParams {
+    let shape = |kind: f32, x: f32| RawShape {
+        kind,
+        position: [x, 0.0, 0.0],
+        axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        half: [5.0, 1.8, 5.0],
+    };
+    let zone = |z: usize| RawZone {
+        cp_id: z as f32,
+        position: [100.0 * z as f32, 0.0, 0.0],
+        shapes: RawList::read(1, RawShape::NONE, |_| shape([2.0, 1.0, 0.0][z], 100.0 * z as f32)),
+    };
+    let times = [20.0, 18.0, 15.0, 14.9, 14.8, 14.7, 14.6, 14.5];
+    let rates = [0.09375, 0.1875, 0.4375];
+    RawParams {
+        capture_time_in_s: RawList::read(times.len(), 0.0, |i| times[i]),
+        resource_per_s: RawList::read(rates.len(), 0.0, |i| rates[i]),
+        resources_count: 100.0,
+        restore_multiplier: 0.5,
+        capture_award: Some(100.0),
+        capture_reach: Some(0.38),
+        capture_half_height: Some(0.9),
+        capture_zones: RawList::read(3, RawZone::NONE, zone),
+    }
+}
+
+/// The shipped config's numbers, as the first build's glue made them (f32 arithmetic: 14.9 s is 14900 ms).
+#[test]
+fn parse_the_shipped_config() {
+    let mut want = Params::ZERO;
+    want.capture_count = 8;
+    want.capture_ms = [20000, 18000, 15000, 14900, 14800, 14700, 14600, 14500];
+    want.owned_count = 3;
+    want.points_rate = [375, 750, 1750];
+    want.target = 100 * MICRO;
+    want.award = 100;
+    want.reach = 0.38;
+    want.half_height = 0.9;
+    want.zone_count = 3;
+    for z in 0..3 {
+        let def = &mut want.zones[z];
+        def.cp_id = z as u32;
+        def.position = [100.0 * z as f32, 0.0, 0.0];
+        def.shape_count = 1;
+        def.shapes[0] = Shape {
+            kind: [ShapeKind::Cylinder, ShapeKind::Box, ShapeKind::Sphere][z],
+            centre: [100.0 * z as f32, 0.0, 0.0],
+            axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            half: [5.0, 1.8, 5.0],
+        };
+    }
+    assert!(prepare(&mut want, 500));
+    let parsed = Params::parse(&raw_shipped()).unwrap();
+    assert_eq!(parsed, want);
+    assert_eq!(parsed.restore_rate, FULL / 20000 / 2);
+}
+
+/// srp's keys are optional: 100 points a capture, the body's 0.38 m and half its 1.8 m.
+#[test]
+fn parse_defaults() {
+    let mut raw = raw_shipped();
+    raw.capture_award = None;
+    raw.capture_reach = None;
+    raw.capture_half_height = None;
+    let parsed = Params::parse(&raw).unwrap();
+    assert_eq!((parsed.award, parsed.reach, parsed.half_height), (DEFAULT_AWARD, DEFAULT_REACH, DEFAULT_HALF_HEIGHT));
+    let mut raw = raw_shipped();
+    raw.capture_award = Some(40.0);
+    raw.capture_reach = Some(0.5);
+    raw.capture_half_height = Some(1.0);
+    let parsed = Params::parse(&raw).unwrap();
+    assert_eq!((parsed.award, parsed.reach, parsed.half_height), (40, 0.5, 1.0));
+}
+
+/// Past 8 capture times or 3 rates the config's entries are not played; the rest is as it is.
+#[test]
+fn parse_keeps_the_first_entries() {
+    let mut raw = raw_shipped();
+    let times = [20.0, 18.0, 15.0, 14.9, 14.8, 14.7, 14.6, 14.5, 14.4, 14.3];
+    raw.capture_time_in_s = RawList::read(times.len(), 0.0, |i| times[i]);
+    let rates = [0.09375, 0.1875, 0.4375, 1.0];
+    raw.resource_per_s = RawList::read(rates.len(), 0.0, |i| rates[i]);
+    assert_eq!(Params::parse(&raw), Params::parse(&raw_shipped()));
+    let mut raw = raw_shipped();
+    raw.capture_time_in_s = RawList::read(2, 0.0, |i| [30.0, 25.0][i]);
+    let parsed = Params::parse(&raw).unwrap();
+    assert_eq!((parsed.capture_count, &parsed.capture_ms[..2]), (2, &[30000, 25000][..]));
+}
+
+/// What the rule cannot play: no unit or more than 3, a unit of no shape or more than 8, a shape of another type,
+/// numbers `prepare` refuses.
+#[test]
+fn parse_refusals() {
+    let mut raw = raw_shipped();
+    raw.capture_zones = RawList::read(0, RawZone::NONE, |_| unreachable!());
+    assert_eq!(Params::parse(&raw), Err(ParamError::Zones));
+    let mut raw = raw_shipped();
+    let zone = raw.capture_zones.read_ones()[0];
+    raw.capture_zones = RawList::read(4, RawZone::NONE, |_| zone);
+    assert_eq!(Params::parse(&raw), Err(ParamError::Zones));
+
+    let zones = |change: &dyn Fn(usize, RawZone) -> RawZone| {
+        let mut raw = raw_shipped();
+        let zones = raw.capture_zones;
+        raw.capture_zones = RawList::read(3, RawZone::NONE, |z| change(z, zones.read_ones()[z]));
+        Params::parse(&raw)
+    };
+    let shapes = |zone: RawZone, len: usize, kind: f32| RawZone {
+        shapes: RawList::read(len, RawShape::NONE, |_| RawShape { kind, ..zone.shapes.read_ones()[0] }),
+        ..zone
+    };
+    assert_eq!(zones(&|z, zone| if z == 1 { shapes(zone, 0, 1.0) } else { zone }), Err(ParamError::Shapes { zone: 1 }));
+    assert_eq!(zones(&|z, zone| if z == 2 { shapes(zone, 9, 0.0) } else { zone }), Err(ParamError::Shapes { zone: 2 }));
+    assert_eq!(zones(&|z, zone| if z == 2 { shapes(zone, 8, 0.0) } else { zone }).map(|p| p.zones[2].shape_count), Ok(8));
+    // -1 is FFFFFFFFh as the game's C cut it; NaN would be 0, a sphere.
+    for kind in [3.0, -1.0, 2.5e9] {
+        assert_eq!(
+            zones(&|z, zone| if z == 0 { shapes(zone, 2, kind) } else { zone }),
+            Err(ParamError::ShapeKind { zone: 0, shape: 0 })
+        );
+    }
+
+    let mut raw = raw_shipped();
+    raw.capture_time_in_s = RawList::read(0, 0.0, |_| unreachable!());
+    assert_eq!(Params::parse(&raw), Err(ParamError::Values));
+    let mut raw = raw_shipped();
+    raw.restore_multiplier = 1.5;
+    assert_eq!(Params::parse(&raw), Err(ParamError::Values));
+    let mut raw = raw_shipped();
+    raw.resources_count = 0.0;
+    assert_eq!(Params::parse(&raw), Err(ParamError::Values));
+}

@@ -529,7 +529,7 @@ mod tests {
     fn a_load_in_polls_keeps_the_ways_in_the_load_made_at_once() {
         use crate::v026g::bots::plays::memo::{LoadBudget, Memo};
         let mut tactics = clouded_spawner(0.0);
-        let budget = LoadBudget { way_pops: 7, stand_floors: 3, entry_pops: 7, straight_checks: 1 };
+        let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 7, straight_checks: 1 };
         let world = tactics.world.clone();
         let counts = Memo::assert_load_is_the_prewarm(&mut tactics, &[], budget, |tactics, poll| {
             if poll == 1 {

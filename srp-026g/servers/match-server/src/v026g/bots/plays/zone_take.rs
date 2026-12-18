@@ -22,6 +22,7 @@ use mapdata::{NodeId, Vec3};
 
 use super::{Ctx, Intent, Look, Pace, Step, TargetRef};
 use crate::v026g::bots::anomalies::EnergyCore;
+use crate::v026g::bots::guns::HandTimes;
 use crate::v026g::bots::nav_log::{self, Kind, PREFIX};
 use crate::v026g::bots::switch_take::{self, CARRIER_SHARE, Forecast, Pace as Gait, Part, RUN_MPS, SPRINT_MPS};
 use crate::v026g::bots::zone_cost::{Cost, Reserve};
@@ -29,21 +30,22 @@ use crate::v026g::bots::zone_cost::{Cost, Reserve};
 /// [anomaly batteries] How long a use of a battery on the ground takes from the press to the carry, ms: the holster of the
 /// weapon in the hands, `hide_time / (1 + S22)` on the 50 ms tick (`tick_active_object` 0x2D7650, the holster's clip
 /// stretched over `max(0, 1 + S22)` 0x30D9C0 -> 0x30DF10; `docs/notes/using_the_world.md`: the rule matched 1,958 of 1,973
-/// bot takes in the live recordings). The largest `hide_time` of the game data's weapons with S22 at 0 (a skill only
-/// shortens it): the longest any bot's use takes. The carry state's `take_time` (0.5 s, `states[0]/take_time`) plays after
-/// the carry and does not hold the body.
-fn hold_ms() -> u32 {
-    static HOLD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *HOLD.get_or_init(|| {
-        let tick = crate::v026g::bots::anomalies::TICK_MS;
-        let longest = crate::v026g::bots::guns::guns().iter().map(|g| g.hide_ms).max().unwrap_or(0);
-        longest.div_ceil(tick) * tick
-    })
+/// bot takes in the live recordings). The bot's own: its kit's gun, its skill 104 ([`HandTimes`]; the longest of the game
+/// data's weapons with no skill for a bot whose kit is not known). The carry state's `take_time` (0.5 s,
+/// `states[0]/take_time`) plays after the carry and does not hold the body; Dexterous Hands (401) only speeds that.
+fn hold_ms(cx: &Ctx) -> u32 {
+    hold_of(cx.bot.hands)
+}
+
+/// [`hold_ms`] of hands `hands`.
+fn hold_of(hands: HandTimes) -> u32 {
+    let tick = crate::v026g::bots::anomalies::TICK_MS;
+    hands.holster_ms.div_ceil(tick) * tick
 }
 
 /// [`hold_ms`] in seconds, for the forecast's stand.
-fn hold_s() -> f32 {
-    hold_ms() as f32 / 1000.0
+fn hold_s(cx: &Ctx) -> f32 {
+    hold_ms(cx) as f32 / 1000.0
 }
 /// How often the take forecasts what is left of it again, ms.
 const CHECK_MS: u32 = 500;
@@ -365,7 +367,7 @@ pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static s
     // The gait in with the least damage (the most of any pool), then the lower energy peak.
     let (gait, f) = [Gait::Run, Gait::Sprint]
         .into_iter()
-        .map(|gait| (gait, forecast_rest(cx, core, &way, 0, gait, hold_s(), true, others_per_s)))
+        .map(|gait| (gait, forecast_rest(cx, core, &way, 0, gait, hold_s(cx), true, others_per_s)))
         .min_by(|(_, a), (_, b)| a.cost.most().total_cmp(&b.cost.most()).then(a.energy_peak.total_cmp(&b.energy_peak)))
         .expect("two gaits");
     let spend = cx.zone_spend();
@@ -748,7 +750,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
         } else if lying.is_none() {
             leave(take, "the battery is gone", None);
         } else if let Some(pressed) = take.pressed
-            && cx.me.seen_at >= pressed + hold_ms()
+            && cx.me.seen_at >= pressed + hold_ms(cx)
         {
             // A world past the press and the hold, and no carry: the use started nothing (an ended use starts whole again at
             // a new press, 0x2D88B1; no second hold was forecast). Its trace: the press's time, the world's, the eye's reach now.
@@ -759,7 +761,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
                     "{PREFIX}zone take battery at {}: the use started nothing: pressed at {pressed}, world at {}, hold {} ms, feet {} ({:.2} m across, eye {:.2} m from it)",
                     nav_log::at(at),
                     cx.me.seen_at,
-                    hold_ms(),
+                    hold_ms(cx),
                     nav_log::at(me),
                     me.distance_xz(at),
                     (cx.me.eye() - at).length()
@@ -777,8 +779,8 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
             // pools keep what a crossing walking inside gives up at (`Ctx::zone_give_up_left`).
             let (n, others_per_s) = others(cx, core, entry, grid.position(stand_node));
             let stand_s = match take.pressed {
-                Some(pressed) => (pressed + hold_ms()).saturating_sub(cx.now) as f32 / 1000.0,
-                None => hold_s(),
+                Some(pressed) => (pressed + hold_ms(cx)).saturating_sub(cx.now) as f32 / 1000.0,
+                None => hold_s(cx),
             };
             let along = if matches!(take.phase, Phase::Stand { .. }) { way.len() - 1 } else { take.along };
             let f = forecast_rest(cx, core, &way, along, take.plan.gait, stand_s.max(0.0), true, others_per_s);
@@ -856,13 +858,20 @@ mod tests {
     /// Collect's `reach_m` (its default): the fetch's reach of a take's entry.
     const REACH_M: f32 = 1.5;
 
-    /// The take's hold is the longest holster of the game data's weapons, on the 50 ms tick (printed: the PR's table).
+    /// The take's hold is the bot's own holster on the 50 ms tick: with its kit not known, the longest of the game data's
+    /// weapons (printed: the PR's table); with skill 104's +15 % its gun's `hide_time / 1.15`, sooner.
     #[test]
-    fn the_hold_is_the_longest_holster_on_the_tick() {
+    fn the_hold_is_the_bots_holster_on_the_tick() {
         let longest = crate::v026g::bots::guns::guns().iter().max_by_key(|g| g.hide_ms).expect("weapons");
-        eprintln!("hold {} ms: {} hide_time {} ms", hold_ms(), longest.item, longest.hide_ms);
-        assert_eq!(hold_ms() % 50, 0);
-        assert!(hold_ms() >= longest.hide_ms && hold_ms() < longest.hide_ms + 50);
+        let unknown = hold_of(HandTimes::default());
+        eprintln!("hold {unknown} ms: {} hide_time {} ms", longest.item, longest.hide_ms);
+        assert_eq!(unknown % 50, 0);
+        assert!(unknown >= longest.hide_ms && unknown < longest.hide_ms + 50);
+        let factors = crate::v026g::bots::guns::Factors { swap_speed: 0.15, ..Default::default() };
+        let swift = crate::v026g::bots::guns::gun_with(longest.item, &[], factors).expect("the gun");
+        let hold = hold_of(HandTimes { holster_ms: swift.hide_ms, ..HandTimes::default() });
+        assert_eq!(hold % 50, 0);
+        assert!(hold >= swift.hide_ms && hold < swift.hide_ms + 50 && hold <= unknown, "{hold} {unknown}");
     }
 
     /// [stall] A walk making its pace goes on; under half its pace's way over 1 s, or one floor over 2 s, is a stall.

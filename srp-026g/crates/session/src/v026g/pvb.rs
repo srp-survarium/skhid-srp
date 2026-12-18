@@ -40,9 +40,19 @@ pub fn bot_project(map: &MapMode) -> &'static str {
     PROJECTS.get(map.project).copied().unwrap_or(map.project)
 }
 
-/// Modes offered to players with bots. The match server also checks its objective rules.
+/// Modes offered to players with bots. The match server also checks its objective rules (`bots::objective`), and
+/// `bots::tests::pvb_modes` that every mode offered here is played there. Timed batteries and Research are offered on
+/// their day projects only (`bot-projects.tsv`).
 pub fn bots_play(mode: GameMode) -> bool {
-    matches!(mode, GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout | GameMode::FactionWars)
+    matches!(
+        mode,
+        GameMode::Batteries
+            | GameMode::TimedBatteries
+            | GameMode::TeamDeathmatch
+            | GameMode::Blackout
+            | GameMode::FactionWars
+            | GameMode::Research
+    )
 }
 
 /// A listed port can have a different level id. Its exact source must be

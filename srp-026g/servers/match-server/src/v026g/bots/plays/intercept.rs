@@ -428,7 +428,7 @@ impl Ctx<'_> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
+    if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
         return;
     }
     let recent = (cx.num(n::THEFT_RECENT_S) * 1000.0) as u32;

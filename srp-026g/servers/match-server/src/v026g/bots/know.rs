@@ -14,6 +14,7 @@
 mod lanes;
 mod memory;
 mod region_field;
+mod units;
 
 use mapdata::Vec3;
 
@@ -25,6 +26,7 @@ pub(super) use memory::{
 };
 #[cfg(test)]
 pub(super) use memory::SIGHT_HOLD_MS;
+pub(super) use units::{Advancer, Attack, Seen, UnitBelief};
 use region_field::RegionField;
 
 /// A teammate's death at a spot: danger there for a while (and a trade to
@@ -595,6 +597,9 @@ pub(super) struct PlaysRunning {
     pub(super) posts: Vec<(Place, super::plays::PlayKind)>,
     /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
     pub(super) raiders: Vec<(Place, Vec3)>,
+    /// [Research] The team's bots running a Capture inside a unit, the unit and the stand each holds or goes to (the
+    /// commander's): a stand of a new one keeps apart from them (`plays::capture::start`, one bot a stand).
+    pub(super) capture_stands: Vec<(Place, u8, Vec3)>,
 }
 
 /// The team's fights now and who answers them (the commander's).
@@ -620,6 +625,14 @@ pub(super) struct TeamOrders {
     pub(super) push: super::push::Push,
     /// Coordinated TDM strike state (`tdm.strike`), set by the commander at its tick.
     pub(super) tdm_strike: super::tdm_strike::TdmStrike,
+    /// [smoke: shot through] The enemies who kill the team's bots through its smoke (the commander's, `TeamThreat::sees_through`).
+    pub(super) sees_through_smoke: Vec<Place>,
+    /// Research: the team's plan over the units, read by its Captures (the commander's, `research_plan.rs`); none in
+    /// another mode.
+    pub(super) research: super::research_plan::ResearchPlan,
+    /// Research: the team's answers to the attacks on its units, read by its Contests (the commander's, `unit_answers.rs`);
+    /// none in another mode.
+    pub(super) answers: super::unit_answers::Answers,
 }
 
 /// What the team's bots claim, so that no mate takes the same: spots, routes, throws, smokes.
@@ -652,6 +665,8 @@ pub struct TeamKnowledge {
     pub(super) running: PlaysRunning,
     pub(super) fights: TeamFights,
     pub(super) orders: TeamOrders,
+    /// Research: the units as the team's HUD shows them ([`units::UnitBeliefs`]).
+    pub(super) units: units::UnitBeliefs,
     claimed: TeamClaims,
 }
 

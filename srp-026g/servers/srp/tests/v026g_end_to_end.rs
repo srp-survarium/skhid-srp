@@ -1793,7 +1793,7 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         account.kits.iter().map(level).max().unwrap()
     };
     assert_eq!(rows[0].0, format!("B1;0;{gear};15;6.8;8;61;0;5"));
-    // The header and all four modes fit in a single status response.
+    // The header and every offered map (`pvb::MAPS`, every bot mode) in a single status response.
     assert_eq!(rows.len(), 1 + session::v026g::pvb::MAPS.len());
     assert!(rows.iter().any(|row| row.0 == "117;1;4;5"), "{rows:?}");
     assert!(rows.iter().any(|row| row.0 == "219;1;6;5"), "{rows:?}");

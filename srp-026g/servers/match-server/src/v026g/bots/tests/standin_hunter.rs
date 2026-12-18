@@ -32,15 +32,19 @@ pub(crate) enum HumanPlay {
     Bot,
     /// [`Hunt`]: hunts the enemies he knows, sights up, by [`hunter_tuning`].
     Hunter,
+    /// [Research, design 5.6] A bot the plays take for a human that takes Capture whenever it is a candidate (every unit
+    /// not ours: the team's plan is the bots'), as a human going for a unit of his own choice.
+    Capture,
 }
 
 impl HumanPlay {
-    /// Unset: [`Self::Bot`]; `hunter`; anything else is refused.
+    /// Unset: [`Self::Bot`]; `hunter`; `capture`; anything else is refused.
     pub(crate) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value {
             None | Some("bot") => Ok(Self::Bot),
             Some("hunter") => Ok(Self::Hunter),
-            Some(other) => Err(format!("SRP_BENCH_HUMAN_PLAY={other:?}: bot or hunter")),
+            Some("capture") => Ok(Self::Capture),
+            Some(other) => Err(format!("SRP_BENCH_HUMAN_PLAY={other:?}: bot, hunter or capture")),
         }
     }
 
@@ -214,6 +218,7 @@ mod tests {
         assert_eq!(HumanPlay::parse(None), Ok(HumanPlay::Bot));
         assert_eq!(HumanPlay::parse(Some("bot")), Ok(HumanPlay::Bot));
         assert_eq!(HumanPlay::parse(Some("hunter")), Ok(HumanPlay::Hunter));
+        assert_eq!(HumanPlay::parse(Some("capture")), Ok(HumanPlay::Capture));
         assert!(HumanPlay::parse(Some("owner")).is_err());
         assert_eq!(HunterAim::parse(None).unwrap().error_deg, HUNTER_AIM.error_deg);
         assert_eq!(HunterAim::parse(Some("0.5,0.4,0,1,0.1,0.5,100")).unwrap().reaction_ms, 100.0);

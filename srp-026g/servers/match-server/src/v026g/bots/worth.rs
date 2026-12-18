@@ -4,7 +4,7 @@
 //! - **Worth** ([`Worth::of`]): metres of nearness an enemy counts for in `Reflex::choose`. An objective actor
 //!   (in the battery modes a carrier: his hands hold the battery and cannot shoot back, `process_quick_slots`
 //!   0x2D8DA0) and an enemy acting against the team's objective (a thief of its battery, on its HUD) are asked
-//!   of the objective ([`super::objective::ObjectiveMap::is_actor`], the team's knowledge), never of a mode; a hurt
+//!   of the objective ([`super::objective::ObjectiveMap::carries`], the team's knowledge), never of a mode; a hurt
 //!   enemy is one hit from dying. The Cologne steal: a carrier walked past ten bots for 22 s and the first shot at him
 //!   came 11 s after the pickup.
 //! - **Hurt, as seen** ([`Wounds`]): an estimate from the bullets the team saw land, not a read of an enemy's
@@ -294,7 +294,8 @@ impl Worth<'_> {
     /// Why `who` is worth more than his distance: a hurt enemy as the team saw him get hurt.
     pub(super) fn why(&self, who: Place) -> Option<Why> {
         let _ = self.view.place(who)?;
-        (self.hurt_m > 0.0 && self.of(who) > 0.0).then_some(Why::Hurt)
+        let known = self.known.iter().find(|k| k.who == who);
+        (self.hurt_m > 0.0 && known.is_some_and(|k| k.hurt > 0.0)).then_some(Why::Hurt)
     }
 
     /// Metres of nearness `who` counts for: his hurt.
@@ -302,8 +303,7 @@ impl Worth<'_> {
         if self.view.place(who).is_none() {
             return 0.0;
         }
-        let hurt = self.known.iter().find(|k| k.who == who).map_or(0.0, |k| k.hurt);
-        self.hurt_m * hurt
+        self.known.iter().find(|k| k.who == who).map_or(0.0, |k| self.hurt_m * k.hurt)
     }
 }
 

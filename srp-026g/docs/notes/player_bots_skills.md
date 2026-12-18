@@ -43,11 +43,12 @@ The skills that touch it (`skills_tree.options`, English texts from
 
 | skill | name | per level | levels | row needs | effect at the most |
 |---|---|---|---|---|---|
-| 209 | Athlete | `max_carried_weight` +2 kg | 5 | 5 (row 2) | capacity 40 kg |
-| 202 | Packrat | `overweight_penalty` -0.05 | 5 | 10 (row 3) | the speed cost × 0.75 |
+| 209 | Athlete | `max_carried_weight` +1 kg (revision 75 on; +2 kg in revisions 56 to 74) | 5 | 5 (row 2) | capacity 35 kg |
+| 202 | Packrat | `overweight_penalty` -0.03 (revision 75 on; -0.05 in 56 to 74) | 5 | 10 (row 3) | the speed cost × 0.85 |
 | 213 | Sprint | `can_sprint` 1 | 1 | 20 (row 5) | "You can sprint while overloaded." |
 | 214 | Heavyweight | `max_carried_weight_ultimate` 1 | 1 | 20 (row 5) | "Portable weight no longer affects movement speed, but you can't sprint." |
 | 201 | (stamina) | `stamina_spending_speed_skill` -0.04 (live tree, revision 56; -0.02 x 5 to 2026-11-09) | 3 | 0 (row 1) | opens row 2 |
+| 208 | (movement speed) | `movement_speed` +0.01 | 5 | 10 (row 3) | +5 % speed |
 
 213 and 214 exclude each other. 209 needs five points in row 1 of the
 branch (201 and 204), and 202 needs ten in rows 1 and 2. No item's own
@@ -167,34 +168,29 @@ left allow; where the points run out, the least wanted go without. The level is 
 why), and a build the tree refuses keeps Player vs Bots off (`pvb::Config::from_env`). The code names no rank count, row or
 threshold. Since the tree of 2026-11-09 (102, 201, 204 take three ranks, 302 two, 312 three) the openers are 201 in the
 lowest tier (for 209, the carry: the owner kept it, 2026-11-12), 103 in the pouch (for 109) and 301 in the medical block
-(for 312 and 311). Since the medical tree of 2026-11-19 (row 1 holds only 302 and 342, 301 moved to row 2, 311 four
-ranks) the medical block opens row 2 with 342 Brothers in Arms (one point) and resolves to 302:2, 342:1, 312:3, 311:4; 301
-stays an opener for revision 56's tree, where it still resolves to 302:2, 301:1, 312:3, 311:5
-(`the_medical_block_opens_row_2_on_both_trees`). On the tests' tree (five ranks a stock skill) the intents resolve to the old sets exactly
+(for 312 and 311). Since the medical tree of 2026-11-19 (row 1 holds only 302 and 342, 301 moved to row 2; 311 three ranks
+since the regeneration pace update) the medical block opens row 2 with 342 Brothers in Arms (one point) and resolves to
+302:2, 342:1, 312:3, 311:3, its 9 points; 301 stays an opener for revision 56's tree, where it resolves to 302:2, 301:1,
+312:3, 311:3 (`the_medical_block_opens_row_2_on_both_trees`). On the live tree the tiers of gear 6–10 and 11–15 leave 4
+of their intents' points unspent (201 and 204 take three ranks there): the intents keep the tests' tree's points. On the tests' tree (five ranks a stock skill) the intents resolve to the old sets exactly
 (`every_tier_is_a_set_a_player_could_have`); on the players' tree `tools/check bot-skills-live` checks them
 (`on_the_live_data_every_build_is_a_set_the_tree_allows`).
 
-Mass against capacity (the server's game data, `Loadout::weight`; the tests
-in `bot_skills.rs`). The speed level is `movement_level`: 1 + 208's 0.05 −
-0.2 × (1 + `overweight_penalty`) × t.
+Mass against capacity (revision 98's server game data, every kit of every tier, role, rusher kit and mask; printed by
+`on_the_live_data_no_rusher_kit_is_over_its_capacity`). The capacity is 30 kg, 209's 5 kg and what the worn items add.
+The speed level is `movement_level`: 1 + 208's movement speed − 0.2 × (1 + `overweight_penalty`) × t.
 
-| kit | mass | capacity | speed level now (at 30 kg capacity, no skills, before) |
+| tier's kits | mass | capacity | smallest margin |
 |---|---|---|---|
-| flanker (Uzi), second kit | 21.0, 19.2 | 40 | 0.99, 1.00 (0.98, 1.00) |
-| support (AK-74U), second kit | 22.8, 24.6 | 40 | 0.97, 0.95 (0.94, 0.91) |
-| rusher (TOZ-34), second kit | 21.8, 20.9 | 40 | 0.98, 0.99 (0.96, 0.98) |
-| camper (Mosin), second kit | 20.8, 22.6 | 40 | 0.99, 0.97 (0.98, 0.95) |
-| gear 6–10: Renaissance level 9 set, AK-74M, 600 rounds | 34.7 | 40 | 0.85 (overburdened: no sprint, 0.80) |
-| gear 11–15: Renaissance level 14 set, AK-12, 600 rounds | 37.0 | 40 | 0.92 (overburdened: no sprint, 0.80) |
-| the whole Renaissance level 15 set, AK-12, 600 rounds | 50.1 | 40 | over any capacity: no sprint, 0.90 |
+| gear 4–5 | 16.35–20.90 kg | 35 kg | 14.1 kg |
+| gear 9–10 | 20.05–28.00 kg | 35–36 kg | 7.0 kg |
+| gear 13–15 | 25.05–30.20 kg | 35–37 kg | 4.8 kg |
 
-The tier kits being added must stay under 40 kg, the most any player can
-carry. A 6–10 kit should stay near what those players carry (20–26 kg):
-that row has no 202 or 208, so 35 kg costs it 15 % of its speed. The
-heaviest pieces of level 15 (the 20 kg Renaissance torso, the 35 kg Duty
-exoskeleton) cannot be worn whole with a rifle and its ammo. The test
-`no_bot_kit_is_over_its_capacity` walks every role's two kits. A tier kit
-added to `bot_kits` is checked against its row the same way.
+No skill of the bots' builds adds weight or takes capacity. The heaviest gear 6–10 kit loses 10.7 % of its speed to its
+weight with the skills before 2026-12-15 (level 0.913, no 202 or 208); with 202 at five (§7) it moves at 0.929.
+The heaviest pieces of level 15 (the 20 kg Renaissance torso, the 35 kg Duty exoskeleton) cannot be worn whole with a
+rifle and its ammo. The test `no_bot_kit_is_over_its_capacity` walks every role's two kits. A tier kit added to
+`bot_kits` is checked against its row the same way.
 
 ## 5. Each skill against the bots' code
 
@@ -237,35 +233,24 @@ match server's bots (`servers/match-server/src/v026g/bots/`) follow it.
     `game/driven.rs`).
   - It also applies to humans, who take 208 and 209 too. A weapon's own
     ±0.05 is not counted: it is not in `item_params`.
-- **102 moving while aiming (weighed, left out). No effect found.**
-  - `base_player::movement_speed` (0x2DBB50): when aiming, it applies
-    modifiers 4 and 20 together (0x2D5BC0) and keeps the lower of that and
-    modifier 4 alone (0x2DBC47), then the higher of that and the minimal
-    speed.
-  - A positive `movement_speed_when_aiming` is therefore never the lower:
-    102 gives no speed. PROVEN (0x2DBC1D sums modifiers 4 and 20 with the
-    weights 1.0 at 0xA70884, 0x2DBC47 keeps the lower). It would not break
-    the bots either.
-- **103 chamber a round (weighed, left out). Not used.**
-  - The reflex lets a bolt action fire again only after `Gun::cycle_ms`,
-    whose chambering is the clip's fixed length (`guns.rs`: the Mosin's
-    65 frames). PROVEN (read).
-  - A faster chambering would leave the bot waiting the old time. The
-    chamber state divides its clip's time by max(0, 1 + modifier 21) as
-    the reload does with 13 (0x30E58D; `stamina_and_modifiers.md`); the
-    bots follow it, reading 21 from the kit's skills and worn items
-    (`guns::Factors::chamber_speed`, since the gloves' chambering roll of
-    2026-12-06); no tier's build has 103.
-- **108 reload (not given).** `guns.rs` times a reload by its clip
-  (`Gun::reload_ms`), and the reflex counts rounds from it. A faster
-  reload would be mispredicted.
+- **102 moving while aiming (the owner's kit). Followed.**
+  - Before revision 77 a positive `movement_speed_when_aiming` gave no speed: `base_player::movement_speed` (0x2DBB50)
+    kept the lower of modifiers 4 and 20 together and modifier 4 alone (0x2DBC1D, 0x2DBC47). PROVEN.
+  - Since revision 77 (exe patch 228) it adds +4 % a rank while aiming, +12 % at its three. The bots' movement model
+    reads it from the kit (`game/driven.rs` `kit_speed_bonuses`, `aim_sum` of `kin::SpeedBonuses`). PROVEN (read).
+- **103 chamber a round (the owner's kit; its third rank since 2026-12-15). Followed.**
+  - The chamber state divides its clip's time by max(0, 1 + modifier 21) as the reload does with 13 (0x30E55B;
+    `stamina_and_modifiers.md`). The bots read 21 from the kit's skills and worn items
+    (`guns::Factors::chamber_speed`, `bots/guns.rs`), so a bolt or pump fires again when the game lets it. PROVEN (read).
+- **108 reload (the owner's kit). Followed.** A reload takes `reload_time / max(0, 1 + modifier 13)` (0x30E25A); the
+  bots read 13 the same way (`guns::Factors`). PROVEN (read).
 - **213 / 214 (not given).**
   - 213 lets an overburdened player sprint, which `kin.rs` would follow:
     it predicts the sprint from the keys.
   - 214 stops the sprint (the game's text). The bots would press SPRINT
     and be mispredicted, since `kin.rs` knows no such rule.
-- **Pain and health skills (110, 211; not given).** Nothing in the bots
-  reads them.
+- **Pain and health skills (110, 211).** Nothing in the bots reads them; the game applies them to the bot's body
+  (since 2026-12-15, §7).
 
 ## 6. Not verified
 
@@ -273,7 +258,63 @@ match server's bots (`servers/match-server/src/v026g/bots/`) follow it.
   as computed. The formulas are read from the exe, not measured.
 - That the weight the match counts (`inventory::update_weight` 0x2FC6E0) is
   the lobby's sum (`Loadout::weight`). LIKELY.
-- What 214 does to the sprint: the text says it stops it. Where the exe
-  reads modifier 32 besides 0x329B20 was not traced.
-- 102's reading (§5): PROVEN, modifier 20 (`movement_speed_when_aiming`) above 0 has no effect in the
-  client (0x2DBC1D..0x2DBC4C): skill 102 gives no speed.
+- 214 (traced): `base_player::can_sprint` 0x2DBFC4 refuses the sprint while modifier 32 is above 0 (through 0x2D5CD0;
+  `stamina_and_modifiers.md`, row 32), besides the weight's speed cost it removes (0x329BD0). PROVEN. So 214 takes the
+  sprint away and stays out of the bots' builds.
+
+## 7. The doubled builds (2026-12-15)
+
+The bots' points are at least doubled. Each tier has a last block (`BotSkillTier::last`), spent after the
+pouch and the medical block, whose points open its rows: on only with the owner's kit, the medical block, and a tree that
+has every skill of it (`bot_skills::last_block`; the tests' tree, 0.26g's own archive, has no medical, technical or
+artefact tab, so its builds stay as above). On the live tree the builds came to 70, 72 and 92 points (35, 36 and 46
+before); the skills the bots' code learned since add on top in gear 1–5 and 6–10 (76 and 78 with the pocket skills,
+Dexterous Hands and Grenadier), and
+gear 11–15 gives up its fillers for them. Each higher tier keeps what the lower has.
+
+| new | points | what it gives | the bots |
+|---|---|---|---|
+| 202 ×5 (gear 1–10) | 5 | the weight's speed cost × 0.85 | followed (`movement_level`) |
+| 112 Bear Arms | 1 | a slow weapon does not slow | followed (`kit_speeds`, the first guess too) |
+| 103 third rank | 1 | bolt and pump 4 % faster | followed (`guns::Factors`) |
+| 207 ×2 | 2 | fall damage −30 % | followed (modifier 30) |
+| 404 Blast Drill ×2 | 2 | own and teammates' grenades hurt half | passive |
+| 324 ×3 | 3 | opens Strong Bones' row; nothing for a bot (no antitoxin) | — |
+| 332 Strong Bones ×5 | 5 | arms and legs +50 % | followed (the bots' pools, `pools::LimbMax`) |
+| 322 Additional Medicine | 1 | a third medkit and a third bandage in their pockets | followed (the kit tables, below) |
+| 106 ×3, 107 ×3 | 6 | hip and moving spread −12 % | passive (only shots not aimed in) |
+| 113 Deep Pockets | 1 | one more pocket (no second weapon: no bot kit has one) | followed (the kit tables, below) |
+| 401 Dexterous Hands ×3 | 3 | the ammo crate's 3 s take in 2.3 s; a battery's take animation ×1.3 | followed (the crate's hold, `plays/resupply.rs`) |
+| 203 Grenadier ×2 | 2 | frags and smokes thrown at 1.2 times the speed (17 to 20.4 m/s), about 40 % farther | followed (`arc::Grenade::thrown_with`: every throw planned and tracked at the kit's power) |
+| 211 ×3 | 3 | a hit takes 30 % less stamina | passive |
+| 201 third rank (gear 1–5) | 1 | stamina spent −4 % | followed |
+| 205 ×2 (gear 6–15) | 2 | stamina after a kill | passive |
+| 502 ×5 (gear 1–10; gear 11–15 holds it) | 5 | Resistance | followed in the zones' cost |
+| 501 ×3, 512 ×2, 523 ×4 (gear 11–15) | 9 | Forest Protection (bullets −20 % in an anomaly); 501 and 512 open 523 | passive |
+
+- Left out: 321 Adrenalin (the body model drops a speed reading that far over the kit's), 214 (no sprint), 402 Dense Smoke (a cloud longer than the bots' model of it),
+  334 Full Recovery (322 excludes it, and the pockets follow 322's third medkit and bandage).
+- No 208 in gear 1–5 and 6–10: with it the gate bench's unplanned falls off the route
+  rose 12 % a kilometre walked (z 3.9; jumps failed per press unchanged), so its five points went to 502 ×5. It costs
+  the bench's bots 4.7 % of their kills a minute (they are 2.6 % slower). Gear 11–15 keeps 208, which it held before.
+- Gear 11–15's fillers (105, then 110) gave their points to the skills the bots' code learned; none is left since 203.
+  Gear 1–5 and 6–10 have no filler: those skills added their points on top, so those tiers end above double.
+- **Grenade power.** The game throws a grenade at `throw_power × max(0, 1 + S27)` along the view
+  (`grenade_set_core::throw_grenade` 0x30A250, call 0x30A2DE). Every place's kits carry their S27 (`KitPockets`, from the
+  profile's kit block and worn items), so the tracker flies every place's frags and smokes at it, and a bot plans its
+  frags (`reflex/grenade_arc.rs`) and smokes (`think/smoke_uses.rs`, the smoke's re-check before the pin) at its own.
+- **Faster hands.** The bots' guns take a weapon out and put it away in `show_time` and `hide_time` / (1 + modifier 22)
+  (skill 104, `guns::Factors::swap_speed`), so a battery's use waits the bot's own holster (`plays/zone_take.rs`), not the
+  longest of the game data's. The crate's hold is `HOLD_MS` as the client counts it with Dexterous Hands
+  (`technical_skills::Skills::crate_elapsed`: 3200 ms in 2462 at rank 3).
+- **The pockets** (`loadouts::BotPocketRoom`, `bot_pockets`): the room is what the game's kit layout of the bot's armour
+  and its tier's skills opens (`KitLayout::of_kit`): Deep Pockets' pocket, and Additional Medicine's one more unit of a
+  medicine. The pockets are filled in this order, as many as open (three at least): the medkits and the bandages to the
+  room's units, a trap role's traps, the radio, then one RGD-5; the radio takes the last pocket filled. So a trap role
+  with five pockets carries a grenade too, and the smoke of the bot tuning goes in a free pocket where one is left
+  (`KitSmoke::place`). Every bot kit is one the game's layout keeps (`every_bot_kit_is_kept_by_its_layout`, on the tests'
+  data and on the players').
+- The speed band: the fastest bot is 1.1026 on revision 98 (1.1526 while gear 1–10 had 208), inside the grids' 1.00–1.20
+  and under the 1.11 the grids fly their jumps at.
+- Every packed rank is within the game's caps (`the_game_reads_every_rank`: modifiers 43 and 45 as `medical_skills.rs`
+  parses them, 47 as `technical_skills::Skills::parse`, 40 as `artefact_skills.rs`).

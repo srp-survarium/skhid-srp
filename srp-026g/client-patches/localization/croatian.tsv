@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Plaćenici
 st_message_reroll_text	Poništiti vještine?
 st_messages_censor_option	Omogući cenzuru poruka
 st_messages_only_from_friends_option	Prihvati privatne poruke samo od prijatelja
+st_metro_ashot_description	Ručno izrađena prelamača s dvije cijevi jedna iznad druge, kalibar 12. Sklopljena od čeličnih cijevi i otpada u improviziranim radionicama. Puca iz jedne cijevi ili iz obje odjednom.
+st_metro_ashot_name	Ašot Duplet
+st_metro_bastard_description	Ručno izrađena kratka strojnica, streljivo: 9x19. Zavarena od otpada u podzemnim radionicama, puni se vodoravnom kazetom. Brza, glasna i s jakim trzajem. Pojedinačna i automatska paljba.
+st_metro_bastard_name	Bastard
+st_metro_bulldog_description	Radionička jurišna puška bullpup rasporeda, streljivo: 5.45x39. Sklopljena od spašenih dijelova; manju brzinu paljbe nadoknađuje mirnom kontrolom i snažnim pogocima. Pojedinačna i automatska paljba.
+st_metro_bulldog_name	Buldog
+st_metro_kalash_description	Predratna jurišna puška, streljivo: 5.45x39. Bez poklopca sanduka, s otvorenom povratnom oprugom, godinama održavana u podzemnim skloništima. Pojedinačna i automatska paljba.
+st_metro_kalash_name	Kalaš
+st_metro_revolver_description	Ručno izrađeni revolver dvostrukog djelovanja, streljivo: .357 Magnum. Iskovan u podzemnim radionicama, s bočnim bubnjem i gornjom šinom za optiku. Samo pojedinačna paljba.
+st_metro_revolver_name	Revolver
+st_metro_sammy_description	Prerađena jurišna puška, streljivo: 7.62x39. Lučki puškari doradili su je na osnovi predratnog prototipa s otvorenim spremnikom. Pojedinačna, rafalna i automatska paljba.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Predratni zatvoreni cjevasti refleksni ciljnik s crvenom točkom. Drži upucanost unatoč prašini, vlazi i prljavštini.
+st_metro_scope_closed_collimator_name	Zatvoreni refleksni ciljnik
+st_metro_scope_red_dot_description	Predratni otvoreni refleksni ciljnik sa svijetlom crvenom točkom. Ostavlja širok pregled za brze hitce u mračnim, skučenim prostorima.
+st_metro_scope_red_dot_name	Otvoreni refleksni ciljnik
+st_metro_scope_scope_heavy_description	Teški predratni optički ciljnik sa 6x povećanjem, sačuvan za precizno gađanje na velikim daljinama.
+st_metro_scope_scope_heavy_name	Teški optički ciljnik, x6
+st_metro_scope_scope_po_description	Izdržljiv predratni optički ciljnik sa 4x povećanjem i daljinomjernom končanicom za srednje i velike daljine.
+st_metro_scope_scope_po_name	Optički ciljnik PO, x4
+st_metro_shambler_description	Ručno izrađena poluautomatska sačmarica kalibra 12. Napravljena u podzemnim radionicama s otvorenim bubnjem i pojedinačnim punjenjem za skučene tunele. Samo pojedinačna paljba.
+st_metro_shambler_name	Ubojnik
+st_metro_stallion_description	Predratni američki pištolj, streljivo: .45 ACP. Temeljen na M1911 i dorađen od lokalnih puškara za sigurno rukovanje i snažnu zaustavnu moć. Samo pojedinačna paljba.
+st_metro_stallion_name	Pastuh
+st_metro_valve_description	Ručno izrađena repetirna snajperska puška, streljivo: 7.62x54. Napravljena u podzemnim radionicama od tokarenog čelika i cijevi za dalekometnu preciznost. Samo pojedinačna paljba.
+st_metro_valve_name	Ventil
 st_microphone_sensitivity_option	Osjetljivost mikrofona
 st_military_medkit_description	Potpuno liječi ruke i noge. Djelomično liječi trup i glavu te ublažava bol.
 st_military_medkit_name	Vojna prva pomoć

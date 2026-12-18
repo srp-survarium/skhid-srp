@@ -13,12 +13,14 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     // [lane draw] The walk's lane (`lane_draw`): drawn on the regions for a new walk, or held for the walk; L2's
     // room is where the floors' search keeps to (one search either way), the plain search's when there is none. A
     // replan for danger (a held shooter's lane ahead, a zone shut ahead, a crossing given up) is the plain search.
-    // Not Roam's walks (its own human-route draw) nor a carrier's (a race home).
+    // Not Roam's walks (its own human-route draw), a leg of a drawn way to an objective (`Intent::way_drawn`, the humans' routes
+    // too) nor a carrier's (a race home).
     // [Fable D fix 1] Only on the intent of the play given last (`Bot::intent_is_current`): never a lane, a hold or a pairing
     // for the play before's goal.
     let lane_set = tuning.spacing.lane_draw.filter(|_| {
         me.carrying.is_none()
             && bot.playing.assignment.as_ref().is_none_or(|a| a.kind != plays::PlayKind::Roam)
+            && !bot.playing.intent.way_drawn
             && bot.intent_is_current()
     });
     // [pincer] A replan for danger ends its pincer: it goes in alone, the plain search (`pincer`).

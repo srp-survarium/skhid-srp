@@ -22,6 +22,7 @@ impl MatchView {
             world_time: 0,
             can_respawn: [true, true],
             battery_clock: None,
+            research: None,
             stations_in_play: None,
             grenades: Vec::new(),
             smoke: Default::default(),
