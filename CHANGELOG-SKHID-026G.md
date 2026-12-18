@@ -9,7 +9,7 @@ release that made it what it is now.
 
 ---
 
-## 18 Dec, 16:25 — two new modes against bots (update required)
+## 18 Dec, 16:10 — two new modes against bots (update required)
 
 Start the game through the launcher: it downloads the update (83 MB).
 
@@ -20,7 +20,7 @@ Start the game through the launcher: it downloads the update (83 MB).
 - Bots shoot their own teammates less often and get stuck a little less.
 - On School and Tarakanovsky Fort, one team's bots did not know where the enemy leaves its spawn. Now they do (on the Fort, in the battery modes).
 - A bot carrying a battery could freeze at its base on Cologne. Fixed.
-- Offline mode does not work with this update until the next full release.
+- Offline mode: start the launcher once more if you updated before 16:27; it downloads a new offline program that works with this update.
 
 ## 18 Dec, 11:51 — TODO: the owner's words (update required)
 
