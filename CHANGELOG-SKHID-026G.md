@@ -9,33 +9,63 @@ release that made it what it is now.
 
 ---
 
-## 18 Dec, 11:51 — TODO: the owner's words (update required)
+## 18 Dec, 11:51 — Game update 103 (update required)
 
-<!-- Revision 103 (026g-rev103), released 2026-12-18 11:51 UTC. To be worded for players; what it shipped: -->
+<!-- Revision 103 (026g-rev103), released 2026-12-18 11:51 UTC. -->
 
-- TODO: #4235 Add The Pilgrim as an ASh-12 appearance
-- TODO: #4236 Add the Chapel lobby and stabilize the west doorway shadows and stained glass
-- TODO: #4237 Catland · Louis Wain skins for the FN FNC, AS Val, FAMAS and MP7
-- TODO: #4238 Give Radar’s transformer Electra Coil and School’s stalactite Sponge
-- TODO: #4239 Add Rattle to Chemical Plant’s toxic moss
-- TODO: #4242 Accept the four authored Chapel floats in the release build
+### Lobby
+- **Chapel** is the fifth lobby. Click **Lobby** in the top left to select it. The game remembers your choice. In a squad, everyone sees the leader’s lobby.
 
-## 18 Dec, 05:48 — TODO: the owner's words (update required)
+### Weapon skins
+- **The Pilgrim** for the ASh-12.
+- Four skins in the **Catland** collection feature illustrations by Louis Wain.
+  - FN FNC — **Love, Myself**
+  - AS Val — **The Duet**
+  - FAMAS — **Till Morning**
+  - H&K MP7 — **Love Set**
 
-<!-- Revision 102 (026g-rev102), released 2026-12-18 05:48 UTC. To be worded for players; what it shipped: -->
+### Artefacts
+- **Vostok Radar Station** — The Electra by the transformer now gives **Coil** in place of Spring on v0.11 and v0.21. We also added this anomaly to every mode on v0.26. The first Coil appears after one minute.
+- **School** (v0.21 and v0.26) — The stalactite anomaly now gives **Sponge** in place of Spring. You can still find Onyx there.
+- **Chemical Plant** (v0.11, v0.21 and v0.26) — You can now find **Rattle** in the toxic moss alongside Onyx and Spring.
 
-- TODO: #4210 Keep chat Enter out of Rooms, show only kit roles and slow artefact flashes
-- TODO: #4215 Reduce long thunder, enlarge level badges and show the full Faction Wars name
-- TODO: #4216 Fix interrupted attachment scrolling, helmet layout, graphics presets, sights and faction kits
-- TODO: #4217 Restore Sense of Nature sound and reduce shimmering and scoped shadows
-- TODO: #4219 Make Sense of Nature births easier to locate by sound
-- TODO: #4221 Bundle playback settings with directional artefact sounds
-- TODO: #4220 Fit weapon parts like scopes and retire per-combination items
-- TODO: #4223 Let players rejoin existing rooms and matches after an AFK kick
-- TODO: #4224 Add Red Dusk for the H&K 416A5
-- TODO: #4228 Show magazine capacity and reload changes on attachment cards
-- TODO: #4231 Show voted factions, order room modes, balance kits and repair the Chemical Plant floor
-- TODO: #4232 Handle indexed magazine animation paths in the damage calculator
+Replays recorded before update 103 won’t play on this version.
+
+## 18 Dec, 05:48 — Game update 102 (update required)
+
+<!-- Revision 102 (026g-rev102), released 2026-12-18 05:48 UTC. -->
+
+### Weapons and attachments
+- Fit magazines, stocks, forends, pistol grips and charging handles just like scopes. One copy of a part works on every compatible gun. Your gun keeps its condition, rolls, paint and place in your loadouts.
+- We converted existing weapon variants to the original guns with their parts fitted. If you owned a PPSh-41 “Drum”, look for a PPSh with the 71-round drum attached.
+- Magazine cards compare capacity and reload time with the standard magazine. The workbench shows tactical and empty reload times in seconds.
+- New skin for the H&K 416A5 — **Red Dusk**.
+- Aligned the AKM’s iron sights and fixed the PP-91 Kedr flipping behind your shoulder when switching weapons.
+
+### Faction Wars
+- Both faction emblems appear on the **Protective Device: Faction Wars** voting card. The winning pair stays on the sides shown.
+- At each equipment level, your faction wears the same uniform against every opponent. Look for grey fabric on Scavengers, black leather on Black Market and green camouflage on the Renaissance Army. Fringe Settlers keep their original colours.
+- Faction badges appear on vests and helmets that take decals. The two kits are now called **Attack** and **Support**. Each has its own backpack, and issued guns come with compatible attachments.
+- Everyone gets full **Athlete** and **Packrat** for the match. That’s 5 kg more carrying capacity and a 15% smaller movement penalty from weight. Ranks you already have don’t stack.
+
+### Rooms and lobby
+- After an AFK kick, you can rejoin an existing room through **Play** or the room list. You can rejoin the current match if it still accepts players.
+- Game modes appear in the same order on both rows of the map vote.
+- Pressing Enter in chat no longer joins a room.
+- Scrolling through attachments no longer leaves the **Confirm** button over the slots. Helmets with one decal slot have a smaller panel.
+- Players at levels 100–105 have larger badges in the lobby.
+
+### Artefacts and sound
+- **Sense of Nature** lets you hear new artefacts across the full 75 m range. The sound comes from the spot where the artefact appeared, even as you turn.
+- **Gifts of Nature** makes waiting artefacts flash every 8 seconds, up from 6.
+- Long rolls of thunder are about a third as frequent.
+
+### Graphics and maps
+- **Occlusion culling** now uses arrows like Distance detail. High and Ultra select **Accurate**. Choosing **Fast** on either switches the preset to Custom.
+- Less shimmer on thin branches and moving shadows. Less dark banding on walls seen through high-powered scopes.
+- Fixed a see-through patch of floor under a factory window on **Chemical Plant** (v0.21).
+
+Replays recorded before update 102 won’t play on this version.
 
 ## 17 Dec, 15:45 — TODO: the owner's words (update required)
 
