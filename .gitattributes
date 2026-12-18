@@ -8,3 +8,5 @@ srp-026g/scripts/content-edit/modes.tsv whitespace=-blank-at-eol
 srp-026g/scripts/content-edit/armor.tsv whitespace=-blank-at-eol
 # Items without a form or retirement rule keep those final fields empty.
 srp-026g/scripts/content-edit/items.tsv whitespace=-blank-at-eol
+# Rounds without wall or chambering bonuses keep both final fields empty.
+srp-026g/scripts/content-edit/ammo.tsv whitespace=-blank-at-eol

@@ -16,7 +16,8 @@ package survarium.item
       // gloves' roll properties, in the same units.
       private static const BONUS:String = "bonus";
       private static const ROWS:Array = [[21,"st_srp_unit_percent","higher"],[22,"st_srp_unit_percent","higher"],
-         [163,"st_srp_unit_mps","higher"],[164,"st_srp_unit_percent","higher"],[176,"st_srp_unit_percent","higher"],
+         [163,"st_srp_unit_mps","higher"],[164,"st_srp_unit_percent","higher"],
+         [204,"st_srp_unit_percent","higher"],[205,"st_srp_unit_percent","higher"],[176,"st_srp_unit_percent","higher"],
          [165,null,"neutral"],[192,BONUS,"higher"],[191,BONUS,"higher"],[16,null,"higher"],[15,"st_srp_unit_kg","lower"]];
       private var values:Object;
       public function AmmoDetails(data:Object) { values = data; }

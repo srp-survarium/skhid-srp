@@ -972,6 +972,22 @@ class OtherTables(unittest.TestCase):
         self.assertEqual(ce.ammo_card(ammo), {21: '200', 22: '20', 16: '15', 15: '0.5', 163: '250', 164: '110',
                                               165: '10', 176: '100'})
 
+    def test_an_ammo_card_keeps_both_range_factors(self):
+        def card(*ids):
+            return ce.ammo_card(config({
+                'data': {'k_damage': 1.2, 'buck_shot': 1, 'k_arp': 1.1, 'muzzle_speed': 430,
+                         'k_max_damage_distance': 1.4, 'k_min_damage_distance': 1.12,
+                         'k_min_damage_amount': 0.714285714},
+                'parameters': {'clip_size': 15, 'clip_weight': 0.7},
+                'ui_desc': {'props_list': [{'prop_id': n, 'prop_value': '0'} for n in (*ids, 176)]}}))
+
+        slug = card(204, 205)
+        self.assertNotIn(164, slug)
+        self.assertEqual((slug[204], slug[205], slug[176]), ('140', '112', '71.4286'))
+        for ids in [(), (164,), (204,), (205,), (164, 204, 205)]:
+            with self.subTest(ids=ids), self.assertRaisesRegex(ValueError, '204 and 205'):
+                card(*ids)
+
     def test_an_ammo_card_shows_the_rounds_own_bonuses(self):
         lines = [{'prop_id': 191, 'prop_value': '0'}, {'prop_id': 192, 'prop_value': '0'}]
         ammo = config({'data': {'k_damage': 1.0, 'buck_shot': 1, 'k_arp': 1.0, 'muzzle_speed': 480.0,

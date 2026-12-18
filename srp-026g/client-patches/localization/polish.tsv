@@ -3977,6 +3977,8 @@ st_srp_ak74_stock	Inna kolba
 st_srp_ak74_stock_desc	AK-74 · Inna kolba
 st_srp_ammo069_23mm_r_desc	Nabój kalibru 23 mm nabity śrutem, do KS-23M. Zadaje poważne obrażenia nieopancerzonym celom.
 st_srp_ammo069_23mm_r_name	23x75R, Śrutowa
+st_srp_ammo_23mm_slug_desc	Nabój z jednym ciężkim pociskiem do KS-23M. Celniejszy od śrutu, ale z bliska zadaje mniejsze obrażenia.
+st_srp_ammo_23mm_slug_name	23x75R, breneka
 st_srp_ammo_buckshot	Śrut
 st_srp_ammo_fnc_desc	Tylko do FN FNC. Podnosi poziom wyposażenia zestawu do 3.
 st_srp_ammo_fnc_name	5.56x45 FNC III

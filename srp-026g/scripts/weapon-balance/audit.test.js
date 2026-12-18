@@ -6,7 +6,7 @@ const path = require('node:path');
 const E = require('../damage-calc/engine.js');
 const A = require('./audit.js');
 const root = path.resolve(__dirname, '../content-edit');
-const stats = A.table(path.join(root, 'weapon-stats.tsv'));
+const stats = A.weaponStats(path.join(root, 'weapon-stats.tsv'));
 const ammos = A.table(path.join(root, 'ammo.tsv'));
 const armour = A.table(path.join(root, 'armor.tsv'));
 const results = A.run(path.join(root, 'weapon-stats.tsv'));
@@ -55,26 +55,18 @@ test('lower-band copies keep their base damage and level', () => {
 const page = fs.readFileSync(path.resolve(__dirname, '../../servers/web-server/damage/calc.js'), 'utf8');
 const data = JSON.parse(page.match(/^const DATA = (.+);$/m)[1]);
 const items = A.table(path.join(root, 'items.tsv'));
-const ammoKey = name => name === 'ammo_9x19_7n21' ? 'ammo_9x19p_7n21' : name;
-const price = Object.fromEntries(Object.values(items).map(item => [ammoKey(item.name), item.base_cost]));
 const additions = require('../content-edit/ammo-levels-1.json');
 for (const {like, values} of additions.add_entry) {
   assert.equal(items[values.dict_id].name, values.name);
   assert.equal(items[values.dict_id].base_cost, values.base_cost);
   const original = items[like.dict_id].name;
   assert.ok(additions.copy.some(c => c.from.endsWith('/' + original + '.options') && c.to === values.cfg_name));
-  // The new item inherits the source's drag and lifetime until the next site build.
-  data.ammo[values.name] ??= data.ammo[original];
 }
-for (const edit of additions.add_value) {
-  assert.equal(edit.table, 'items_compatibility');
-  const key = 'wpn_' + items[edit.value.first_item].name;
-  const round = ammoKey(items[edit.value.second_item].name);
-  const choices = data.compat[key];
-  if (!choices.includes(round)) choices.push(round);
-  choices.sort((a, b) => price[a] - price[b] || a.localeCompare(b));
-  data.default_ammo[key] = choices[0];
+for (const {table, value} of additions.add_value) {
+  assert.equal(table, 'items_compatibility');
+  assert.ok(data.compat['wpn_' + items[value.first_item].name]);
 }
+A.applyAmmoChoices(data, ammos);
 const RIFLE = 8, SMG = 15, SIDEARM = 17;
 
 function median(values) {
@@ -198,6 +190,7 @@ test('level upgrades and alternatives for loaded kits', () => {
     ['wpn_sks', [1, 2]],
     ['wpn_ots14', [3, 3, 3]],
     ['wpn_vssk', [3, 3]],
+    ['wpn_ks_23m', [2, 2]],
   ]) {
     assert.deepEqual(data.compat[key].map(round => loadedLevel(key, round)).sort(), expected, key);
   }
@@ -211,11 +204,35 @@ test('the FNC upgrade belongs only to the FNC and leaves its standard round avai
   assert.ok(ammos[special].pierce > ammos['ammo_5.56x45'].pierce);
 });
 
+test('KS-23M keeps smallshot and gains its own single slug with distance falloff', () => {
+  const special = 'ammo_23mm_slug';
+  assert.deepEqual(data.compat.wpn_ks_23m, ['ammo_23mm_r', special]);
+  assert.equal(data.default_ammo.wpn_ks_23m, 'ammo_23mm_r');
+  assert.deepEqual(Object.keys(data.compat).filter(key => data.compat[key].includes(special)), ['wpn_ks_23m']);
+  assert.ok(ammos.ammo_23mm_r.level < ammos[special].level);
+  const w = A.weapon(stats.wpn_ks_23m);
+  const a = A.ammo(ammos[special], special, data.ammo);
+  const full = E.bulletAt(w, a, 14);
+  assert.equal(full.pellets, 1);
+  assert.equal(full.v0, 430);
+  assert.equal(Math.round(full.D * 100), 196);
+  assert.equal(Math.round(full.P * 1000), 198);
+  assert.ok(Math.abs(full.r0 - 14) < 1e-5 && Math.abs(full.r1 - 28) < 1e-5);
+  for (const distance of [28, 100, 200]) {
+    assert.ok(Math.abs(E.bulletAt(w, a, distance).D - full.D / 2) < 1e-5);
+  }
+  // The audit assumes every pellet hits. Check the choice when only half connect too.
+  const pellets = A.ammo(ammos.ammo_23mm_r, 'ammo_23mm_r', data.ammo);
+  const shot = E.bulletAt(w, pellets, 14);
+  assert.ok(shot.D * shot.pellets > full.D);
+  assert.ok(shot.D * shot.pellets / 2 < full.D);
+});
+
 test('each changed range and minimum damage factor has a matching lobby card property', () => {
   const cards = require('../content-edit/ammo-cards-1.json').add_entry;
   for (const [key, round] of Object.entries(ammos)) {
-    assert.equal(round.near_k, round.far_k, key + ' needs one range factor for the card');
-    for (const [id, factor] of [[164, round.near_k], [176, round.far_damage_k]]) {
+    const range = round.near_k === round.far_k ? [[164, round.near_k]] : [[204, round.near_k], [205, round.far_k]];
+    for (const [id, factor] of [...range, [176, round.far_damage_k]]) {
       if (factor === 1) continue;
       assert.ok(cards.some(row => row.files.endsWith('/' + key + '.options') && row.values.prop_id === id),
         [key, 'missing property', id].join(' '));
