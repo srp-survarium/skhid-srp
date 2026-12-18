@@ -9,6 +9,24 @@ release that made it what it is now.
 
 ---
 
+## 18 Dec, 17:50 — nine new weapons and four sights (update required)
+
+Start the game through the launcher: it downloads the update (about 745 MB).
+
+- **Nine new weapons**, handmade or rebuilt in workshops:
+  - Kalash, assault rifle, 5.45x39
+  - Bulldog, bullpup assault rifle, 5.45x39
+  - Sammy, assault rifle, 7.62x39, with single, burst and automatic fire
+  - Bastard, submachine gun, 9x19
+  - Valve, bolt-action sniper rifle, 7.62x54
+  - Shambler, self-loading shotgun, 12 gauge, with a revolving drum
+  - Ashot Duplet, over-under shotgun, 12 gauge, fires one barrel or both at once
+  - Stallion, pistol, .45 ACP
+  - Revolver, .357 Magnum
+- **The rounds you see are the rounds you have.** On these weapons the magazine, drum or cylinder empties as you shoot.
+- **Four new sights for these weapons:** Reflex collimator, Closed Reflex collimator, PO optical sight (x4) and Heavy optical sight (x6). Not every sight fits every weapon.
+- Offline mode has the new weapons too.
+
 ## 18 Dec, 16:10 — two new modes against bots (update required)
 
 Start the game through the launcher: it downloads the update (83 MB).
