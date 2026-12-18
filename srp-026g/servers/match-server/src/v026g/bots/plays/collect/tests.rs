@@ -2418,6 +2418,52 @@ fn a_fetch_leaves_a_battery_its_carrier_has_no_way_home_from() {
     );
 }
 
+/// [carrier ahead] A fetch whose way home nobody worked out yet leaves the search to the queue and searches nothing itself: far
+/// off it walks on in (to a battery above its eye too), at the battery it stands and takes nothing. Once the queue has the way the next think goes by it, as
+/// the fetch that searched for itself did (`a_fetch_leaves_a_battery_its_carrier_has_no_way_home_from`): left with no way home,
+/// else taken.
+#[test]
+fn a_fetch_leaves_the_search_of_its_way_home_to_the_queue() {
+    let (beside, far) = (Vec3::new(24.2, 0.0, 12.0), Vec3::new(10.0, 0.0, 12.0));
+    for (feet, height, at_it) in [(beside, 0.0, true), (far, 0.0, false), (far, 1.9, false)] {
+        for shut_home in [true, false] {
+            let mut s = Scenario::field(Mode::Batteries);
+            s.tactics = Tactics::new(field_home_shut(shut_home), 1.0);
+            s.bot(0, 0, feet);
+            let at = Vec3::new(25.0, height, 12.0);
+            s.battery(BatteryState::Free(at));
+            let target = TargetRef::Battery(0);
+            s.current = Some((PlayKind::Collect, target, s.view.clock));
+            let mut queue = crate::v026g::bots::carrier_ahead::CarrierAhead::begin(&[], &[]);
+            assert!(s.memo.take_carrier_wanted().is_empty(), "the queue takes asks from here on");
+            let cx = s.cx(0);
+            let stand = cx.stand_to_take(at).unwrap();
+            let mut rng = Rng::new(1);
+            let mut state = start(target, &cx, &mut rng);
+            for _ in 0..2 {
+                let Step::Continue(intent) = step(&mut state, target, &cx, &mut rng) else {
+                    panic!("the way is not known yet: {state:?}");
+                };
+                assert_eq!(matches!(intent.go, Go::Stay), at_it, "{feet:?}, {height} m up: {intent:?}");
+                assert!(matches!(state, State::Fetch { .. }), "{state:?}");
+            }
+            assert_eq!(s.tactics.carrier_way_counts().searched, 0);
+            let asked = s.memo.take_carrier_wanted();
+            assert_eq!(asked.len(), 1, "one way, however often asked");
+            queue.put_first(&s.tactics, asked);
+            queue.run(&s.tactics, usize::MAX);
+            let stepped = step(&mut state, target, &cx, &mut rng);
+            if shut_home {
+                assert_eq!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT));
+            } else {
+                assert!(matches!(stepped, Step::Continue(_)), "{stepped:?}");
+                assert_eq!(matches!(state, State::Take { .. }), at_it, "stand {stand:?}: {state:?}");
+            }
+            assert_eq!(s.tactics.carrier_way_counts().searched, 0, "no think searched");
+        }
+    }
+}
+
 /// [OB1] School's pit loop (58a6ff4d: battery 0 lay in the pit from 352.55 s to 889.15 s; 59 Collect plays of it by 11
 /// bots of both teams ended at the fetch, "no way home from it for its carrier", each bot again after its 20 s aside):
 /// once the map keeps no way home for its carrier from where it lies, the battery is no Collect candidate for that side,

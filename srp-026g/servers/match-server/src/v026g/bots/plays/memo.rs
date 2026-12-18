@@ -21,6 +21,7 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
 use super::trade::{CoverCounts, NoCover};
+use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::view::Place;
 
@@ -222,6 +223,9 @@ pub(crate) struct Memo {
     covers: Mutex<Vec<KeptCover>>,
     /// [PL1] The cover Trades' counts by team, for the match-end line (`trade::CoverCounts`, [`Memo::count_cover`]).
     cover_counts: Mutex<[CoverCounts; 2]>,
+    /// [carrier ahead] The carriers' ways home the thinks left to the queue since its last poll ([`Memo::carrier_way_due`]); none
+    /// while no queue takes them ([`Memo::take_carrier_wanted`]).
+    carrier_wanted: Mutex<Option<Vec<CarrierKey>>>,
 }
 
 /// [PL1] How long a cover Trade's spot search ([`Memo::cover`]) is kept, ms: the offer (`trade::candidates`) and the take
@@ -1148,6 +1152,30 @@ impl Memo {
             entries: Vec::new(),
         });
         BotTakeScope(self)
+    }
+
+    /// [carrier ahead] Whether the way home from `stand` to `home` for side `side` is still to come from the queue
+    /// (`carrier_ahead.rs`): the map does not keep it, and this ask puts it first in the queue's line. False when it is kept, with
+    /// no floor at either end, and while no queue takes asks (then `Tactics::carrier_static_way` searches it in the think).
+    pub(super) fn carrier_way_due(&self, tactics: &Tactics, stand: Vec3, home: Vec3, side: Option<i32>) -> bool {
+        let Some(key) = tactics.carrier_key(stand, home, side).filter(|key| !tactics.carrier_way_kept(*key)) else {
+            return false;
+        };
+        let mut wanted = self.carrier_wanted.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(wanted) = wanted.as_mut() else {
+            return false;
+        };
+        if !wanted.contains(&key) {
+            wanted.push(key);
+        }
+        true
+    }
+
+    /// [carrier ahead] The ways left to the queue since its last call, in the order asked. From its first call on the thinks
+    /// leave theirs.
+    pub(crate) fn take_carrier_wanted(&self) -> Vec<CarrierKey> {
+        let mut wanted = self.carrier_wanted.lock().unwrap_or_else(PoisonError::into_inner);
+        wanted.replace(Vec::new()).unwrap_or_default()
     }
 
     /// Deduplicates [`Ctx::take_block`] within an active [`BotTakeScope`] for `(place, now)`.

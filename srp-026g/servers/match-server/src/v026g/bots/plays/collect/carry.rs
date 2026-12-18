@@ -3,9 +3,10 @@
 
 use mapdata::{UsePose, UseStand};
 
-use super::super::{Ctx, TargetRef, Vec3};
+use super::super::{Ctx, Intent, Look, Step, TargetRef, Vec3};
 use super::crossing::CROSS_TAKE_S;
 use super::stand::clear_line;
+use super::take::ZONE_HURTS_TOO_MUCH;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::tactics::{CROSS_MPS, HomeCarry};
 use crate::v026g::bots::view;
@@ -13,7 +14,7 @@ use crate::v026g::bots::view;
 /// [bot traps] The forecast of a carry from `stand` home (`Tactics::carrier_forecast`), the battery taken at the soonest the bot
 /// gets there (`hazards::arrival`), at the body's forward walk (a carrier walks, `Kinematics::walk`), its waits within the
 /// carrier's gate wait (`home_gate_max_ms`; none, no wait); the way searched when `search`. None with no container of ours, or
-/// no way searched and `search` false.
+/// no way searched and `search` false, or [carrier ahead] the search left to the queue ([`way_home_due`]).
 ///
 /// [pit carry] From a stand inside zones that never switch off (its way walks out of them, `Tactics::carrier_pit`), the carry
 /// is priced for this bot as a crossing is, under its armour by the client's hit rule
@@ -36,6 +37,9 @@ pub(super) fn carry_forecast(
     walk_in: &mut WalkIn,
 ) -> Option<(crate::v026g::bots::carrier_home::Forecast, bool)> {
     use crate::v026g::bots::carrier_home::Forecast;
+    if search && way_home_due(cx, stand) {
+        return None;
+    }
     let home = cx.view.container_of(cx.me.team)?.at;
     let taken = crate::v026g::bots::hazards::arrival(cx.now, (stand - cx.me.feet).length());
     let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
@@ -152,6 +156,37 @@ pub(super) fn carry_forecast(
         },
         rest,
     ))
+}
+
+/// [carrier ahead] Whether the way home from `stand` for this bot's carrier is still to come from the queue
+/// ([`Memo::carrier_way_due`](super::super::memo::Memo::carrier_way_due)).
+fn way_home_due(cx: &Ctx, stand: Vec3) -> bool {
+    cx.view
+        .container_of(cx.me.team)
+        .is_some_and(|home| cx.memo.carrier_way_due(cx.tactics, stand, home.at, cx.bot.side))
+}
+
+/// Whether a take of the battery at `at` from `stand` may begin before this bot's next think: it is within the use's reach across of
+/// either, or comes there in the think's longest.
+fn may_take_by_next_think(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
+    let across = cx.me.feet.distance_xz(stand).min(cx.me.feet.distance_xz(at));
+    let speed = cx.me.velocity[0].hypot(cx.me.velocity[1]).max(cx.tuning.kin.walk[0]);
+    across <= cx.tactics.use_ray_m + speed * (cx.tuning.think.think_ms.1 as f32 / 1000.0)
+}
+
+/// What a bot about to take the battery at `at` from `stand` does in place of it, if anything: it leaves the battery when the
+/// forecast from now refuses it, and [carrier ahead] stands at it while its way home is still to come from the queue. Not once the
+/// drive `pressed` USE: the take reads that press.
+pub(super) fn not_taken_yet(cx: &Ctx, at: Vec3, stand: Vec3, pressed: bool) -> Option<Step> {
+    if !pressed && may_take_by_next_think(cx, at, stand) && way_home_due(cx, stand) {
+        return Some(Step::Continue(Intent::stay().looking(Look::At(at))));
+    }
+    let (forecast, _) = carry_forecast(cx, stand, false, &mut None)?;
+    forecast_line(cx, at, stand, &forecast, "take");
+    // [pit carry] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's memory leaves it
+    // out, `personal_failure`); else no way home for the side's carriers.
+    let why = if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT };
+    forecast.refused().then_some(Step::Failed(why))
 }
 
 /// [pit carry] A fetch's walk in to a pit stand (`State::Fetch`): the stand's floor whose pit this play's fetch stood on with its

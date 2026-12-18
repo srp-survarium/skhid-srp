@@ -14,7 +14,12 @@
 //! and each side its bots play, and searches the keys not kept as sliced searches ([`mapdata::grid::SlicedSearch`]: the same
 //! floors in the same order as one search, so the same answer), a pop budget a poll ([`POPS_A_POLL`]: a count, not a clock,
 //! so runs repeat). Every key of the map ahead (each spawner, at the match's start) cost 7.0 ms a second of batt-m3-s11's thread
-//! CPU for the 2-11 keys its thinks asked. A think that asks before the queue got to its key searches as before.
+//! CPU for the 2-11 keys its thinks asked.
+//!
+//! A fetch that asks before the queue got to its key leaves it to the queue (`plays::memo::Memo::carrier_way_due`), which takes it next,
+//! and asks again at its next think (`plays/collect.rs`): no fetch searches a whole way. A commander's pass can offer a battery
+//! in the very poll it comes to lie: on level_06 (batteries, seed 8, 104.0 s) the fetch's own search was 27.6 ms of a 44.5 ms
+//! poll, its bot 42.8 m off, and the queue had the same way 7 polls later.
 //!
 //! The batteries' places read here are the match's (the tracker's), not what a bot knows: they choose only what is worked out
 //! ahead, never an answer.
@@ -42,6 +47,8 @@ struct Counts {
     searched: usize,
     found: usize,
     kept_already: usize,
+    /// Keys the thinks left to it, put first.
+    asked: usize,
     /// Polls it searched in, floors popped, the most one poll took and all of them, ms (the wall clock).
     polls: u32,
     pops: u64,
@@ -123,6 +130,21 @@ impl CarrierAhead {
         &self.counts
     }
 
+    /// The ways the thinks wait for, put first in the order asked. The search under way goes on: it ends in its own floors, whatever
+    /// is asked.
+    pub(super) fn put_first(&mut self, tactics: &Tactics, asked: Vec<Key>) {
+        for key in asked.into_iter().rev() {
+            if self.running.as_ref().is_some_and(|(k, _)| *k == key) || tactics.carrier_way_kept(key) {
+                continue;
+            }
+            let listed = self.left.len();
+            self.left.retain(|k| *k != key);
+            self.counts.keys += usize::from(self.left.len() == listed);
+            self.counts.asked += 1;
+            self.left.push_front(key);
+        }
+    }
+
     /// A poll's part: at most `pops` floors popped, the searches that end kept (`Tactics::keep_carrier_ahead`).
     pub(super) fn run(&mut self, tactics: &Tactics, pops: usize) {
         if self.idle() {
@@ -192,12 +214,13 @@ impl CarrierAhead {
         #[cfg(not(test))]
         let cpu = "";
         format!(
-            "carriers' ways home made ahead: {} batteries at new places, {} keys listed, {} searched ({} ways), {} kept already; {} floors popped in {} polls, the most in one poll {:.1} ms, {:.1} ms in all{cpu}{}",
+            "carriers' ways home made ahead: {} batteries at new places, {} keys listed, {} searched ({} ways), {} kept already, {} put first for a think; {} floors popped in {} polls, the most in one poll {:.1} ms, {:.1} ms in all{cpu}{}",
             c.new_places,
             c.keys,
             c.searched,
             c.found,
             c.kept_already,
+            c.asked,
             c.pops,
             c.polls,
             c.most_ms,
@@ -305,6 +328,32 @@ mod tests {
         ahead.watch(&tactics, &states);
         assert_eq!(ahead.counts().keys, 5, "dropped at battery 1's place: its three keys");
         assert_eq!(ahead.counts().new_places, 2);
+    }
+
+    /// [carrier ahead] The ways put first are searched next in their order, before the keys listed earlier, each once; the search
+    /// under way goes on from where it is, not begun again when its own key is asked.
+    #[test]
+    fn a_way_a_think_waits_for_is_searched_next() {
+        let tactics = Tactics::new(world(false), 1.0);
+        let home = containers()[0].1;
+        let keys = BATTERIES.map(|at| tactics.carrier_key(tactics.stand_to_take(at).unwrap(), home, Some(0)).unwrap());
+        let mut ahead = CarrierAhead::begin(&containers(), &[(0, Some(0))]);
+        ahead.watch(&tactics, &BATTERIES.map(BatteryState::Free));
+        ahead.run(&tactics, 37);
+        let left = |ahead: &CarrierAhead| ahead.left.iter().copied().collect::<Vec<_>>();
+        let under_way = |ahead: &CarrierAhead| ahead.running.as_ref().map(|(key, _)| *key);
+        assert_eq!((under_way(&ahead), left(&ahead)), (Some(keys[0]), vec![keys[1], keys[2]]));
+        ahead.put_first(&tactics, vec![keys[0], keys[2]]);
+        assert_eq!((under_way(&ahead), left(&ahead)), (Some(keys[0]), vec![keys[2], keys[1]]));
+        while !tactics.carrier_way_kept(keys[2]) {
+            assert!(!tactics.carrier_way_kept(keys[1]), "battery 2's goes first");
+            ahead.run(&tactics, 37);
+        }
+        run_out(&mut ahead, &tactics, 37);
+        ahead.put_first(&tactics, keys.to_vec());
+        assert!(ahead.idle(), "kept ways are not searched again");
+        let counts = *ahead.counts();
+        assert_eq!((counts.keys, counts.searched, counts.kept_already, counts.asked), (3, 3, 0, 1));
     }
 
     /// [carrier ahead] The ways are the map's: a way one match searched, or made ahead, serves the next match on the same base
