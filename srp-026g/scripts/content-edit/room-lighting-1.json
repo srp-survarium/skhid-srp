@@ -1,5 +1,5 @@
 {
-  "_about": "Room at dusk over lobby-camp-069@18. The named edits check indexed settings before objects leave the list. The workbench and kitchen lanterns use the game's standing and wall fixtures. Only the two counters use the resin decal.",
+  "_about": "Room at dusk over lobby-camp-069@18. The named edits check indexed settings before objects leave the list. The workbench and kitchen lanterns use the game's standing kerosene lamp. Only the two counters use the resin decal.",
   "set": [
     {
       "file": "projects/lobby_scene/camp_069/client_project",
@@ -115,14 +115,14 @@
       "list": "client_objects",
       "where": {"full_name": "room/lustra/ambient_light(1)"},
       "from": {"intensity": 0.4, "color": -1, "position": [-0.609, 2.105, 2.43], "radius": 1.025},
-      "to": {"intensity": 1.009, "color": -3880705, "position": [-0.42, 2.53, 4.48], "radius": 3.79}
+      "to": {"intensity": 1.009, "color": -4891, "position": [-0.42, 2.53, 4.48], "radius": 3.79}
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
       "list": "client_objects",
       "where": {"full_name": "room/lustra/ambient_light"},
       "from": {"intensity": 0.4, "color": -1, "position": [-0.046, 2.107, 2.122], "radius": 1.025},
-      "to": {"intensity": 1.027, "color": -3880705, "position": [-0.44, 1.188, -1.22], "radius": 2.72}
+      "to": {"intensity": 1.027, "color": -4891, "position": [-0.44, 1.188, -1.22], "radius": 2.72}
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
@@ -137,8 +137,8 @@
       },
       "to": {
         "position": [-0.785, 2.18, 2.106],
-        "color": [1, 0.703, 0.412],
-        "intensity": 0.235,
+        "color": [1, 0.857, 0.69],
+        "intensity": 0.203,
         "range": 2.63,
         "attenuation_power": 2.9
       }
@@ -156,8 +156,8 @@
       },
       "to": {
         "position": [-1.298, 2.2, 2.397],
-        "color": [1, 0.703, 0.412],
-        "intensity": 0.235,
+        "color": [1, 0.857, 0.69],
+        "intensity": 0.203,
         "range": 2.63,
         "attenuation_power": 2.9
       }
@@ -210,8 +210,8 @@
         "position": [1.43, 1.31, 1.87],
         "spot_umbra_angle": 1.42,
         "spot_penumbra_angle": 2.58,
-        "color": [1, 0.684, 0.394],
-        "intensity": 0.082,
+        "color": [0.93, 0.88, 0.818],
+        "intensity": 0.069,
         "range": 3.92,
         "attenuation_power": 1.85
       }
@@ -236,8 +236,8 @@
       },
       "to": {
         "position": [-1.076, 2.07, 2.186],
-        "color": [1, 0.775, 0.52],
-        "intensity": 0.426,
+        "color": [1, 0.878, 0.762],
+        "intensity": 0.358,
         "range": 3.52,
         "shadow_map_size_index": 2,
         "light_type": 1,
@@ -273,8 +273,8 @@
         "rotation": [1.239, 0, -0.23],
         "spot_umbra_angle": 0.59,
         "spot_penumbra_angle": 1.32,
-        "color": [1, 0.893, 0.803],
-        "intensity": 0.97,
+        "color": [0.912, 0.945, 1],
+        "intensity": 0.985,
         "range": 3.515,
         "attenuation_power": 2.65
       }
@@ -324,7 +324,7 @@
       "list": "client_objects",
       "where": {"full_name": "environment_and_lights/light/ambient_light"},
       "from": {"color": -2691585},
-      "to": {"color": -8508}
+      "to": {"color": -601936}
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
@@ -352,7 +352,7 @@
       "list": "client_objects",
       "where": {"full_name": "environment_and_lights/light/floor_light_1"},
       "from": {"color": -2691585},
-      "to": {"color": -1119769}
+      "to": {"color": -730427}
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
@@ -469,8 +469,8 @@
         "position": [-1.78, 1.19, 2.8],
         "range": 1.77,
         "attenuation_power": 3.2,
-        "intensity": 0.17,
-        "color": [1, 0.684, 0.384]
+        "intensity": 0.11,
+        "color": [1, 0.8, 0.635]
       }
     },
     {
@@ -485,11 +485,11 @@
         "color": [1.0, 0.901, 0.762]
       },
       "to": {
-        "position": [1.059, 1.51, 5.272],
-        "range": 2.28,
+        "position": [1.315, 0.936, 5.26],
+        "range": 1.95,
         "attenuation_power": 2.85,
-        "intensity": 0.21,
-        "color": [1, 0.649, 0.343]
+        "intensity": 0.14,
+        "color": [1, 0.775, 0.565]
       }
     },
     {
@@ -507,8 +507,8 @@
         "position": [-1.41, 1.73, 2.62],
         "range": 3.43,
         "attenuation_power": 2.25,
-        "intensity": 0.19,
-        "color": [1, 0.729, 0.469]
+        "intensity": 0.159,
+        "color": [1, 0.84, 0.69]
       }
     },
     {
@@ -537,8 +537,8 @@
         "rotation": [-0.782, 0, -0.806],
         "spot_umbra_angle": 1.0,
         "spot_penumbra_angle": 2.396,
-        "color": [1, 0.687, 0.315],
-        "intensity": 0.904,
+        "color": [1, 0.815, 0.642],
+        "intensity": 0.68,
         "range": 2.85,
         "attenuation_power": 2.25
       }
@@ -558,15 +558,22 @@
         "attenuation_power": 1.0
       },
       "to": {
-        "position": [1.04, 1.493, 5.287],
-        "rotation": [-0.961, 0, 0.842],
+        "position": [1.282, 0.934, 5.199],
+        "rotation": [-1.1, 0, 0.81],
         "spot_umbra_angle": 1.362,
         "spot_penumbra_angle": 2.437,
-        "color": [1, 0.669, 0.36],
-        "intensity": 0.932,
-        "range": 3.442,
+        "color": [1, 0.743, 0.51],
+        "intensity": 0.57,
+        "range": 2.76,
         "attenuation_power": 2.31
       }
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "render_visuals",
+      "where": {"lib_name": "ported/v069d_lobby/props/garbage/prop_wine_bottle"},
+      "from": {"position": [1.343, 0.763, 4.92]},
+      "to": {"position": [0.785, 0.764, 5.274]}
     }
   ],
   "remove_entry": [
@@ -604,7 +611,7 @@
       "like": {"lib_name": "ported/v069d_lobby/props/furniture/office_table_02"},
       "values": {
         "lib_name": "props/light/stand_group_batlamp",
-        "position": [-1.785, 0.974, 2.801],
+        "position": [-1.785, 0.9725, 2.801],
         "scale": [0.92, 0.92, 0.92],
         "rotation": [0, 0, 0]
       },
@@ -617,7 +624,7 @@
       "like": {"lib_name": "ported/v069d_lobby/props/furniture/office_table_02"},
       "values": {
         "lib_name": "props/light/stand_group_batlamp_glass_emit",
-        "position": [-1.785, 0.974, 2.801],
+        "position": [-1.785, 0.9725, 2.801],
         "scale": [0.92, 0.92, 0.92],
         "rotation": [0, 0, 0]
       },
@@ -633,7 +640,7 @@
         "lib_name": "fx/lights/oil_lamp",
         "name": "desk_lantern",
         "full_name": "fx/room/desk_lantern",
-        "position": [-1.785, 1.156, 2.801],
+        "position": [-1.785, 1.155, 2.801],
         "scale": [0.92, 0.92, 0.92]
       },
       "expected_files": 1
@@ -644,10 +651,10 @@
       "at_end": true,
       "like": {"lib_name": "ported/v069d_lobby/props/furniture/office_table_02"},
       "values": {
-        "lib_name": "props/light/wall_group_nailed_batlamp",
-        "position": [1.059, 1.304, 5.493],
-        "scale": [0.799, 0.799, 0.799],
-        "rotation": [0, 0, 0]
+        "lib_name": "props/light/stand_group_batlamp",
+        "position": [1.338, 0.763, 5.297],
+        "scale": [0.71, 0.71, 0.71],
+        "rotation": [0, -0.24, 0]
       },
       "expected_files": 1
     },
@@ -657,10 +664,10 @@
       "at_end": true,
       "like": {"lib_name": "ported/v069d_lobby/props/furniture/office_table_02"},
       "values": {
-        "lib_name": "props/light/wall_group_nailed_batlamp_glass_emit",
-        "position": [1.059, 1.304, 5.493],
-        "scale": [0.799, 0.799, 0.799],
-        "rotation": [0, 0, 0]
+        "lib_name": "props/light/stand_group_batlamp_glass_emit",
+        "position": [1.338, 0.763, 5.297],
+        "scale": [0.71, 0.71, 0.71],
+        "rotation": [0, -0.24, 0]
       },
       "expected_files": 1
     },
@@ -674,8 +681,8 @@
         "lib_name": "fx/lights/oil_lamp",
         "name": "kitchen_lantern",
         "full_name": "fx/room/kitchen_lantern",
-        "position": [1.059, 1.462, 5.408],
-        "scale": [0.799, 0.799, 0.799]
+        "position": [1.338, 0.904, 5.297],
+        "scale": [0.71, 0.71, 0.71]
       },
       "expected_files": 1
     },

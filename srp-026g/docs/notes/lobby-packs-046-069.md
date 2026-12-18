@@ -304,11 +304,17 @@ any objects leave the list.
   feet. At 18° and 18° the light cut across the sink and chair. At 24°
   and 322° much of it fell below the default camera. An unshadowed fill
   near the sink keeps the far wall clear of spotlight edges.
-- The desk and kitchen use the stock standing and wall kerosene lamps.
-  Each has a frame, lit glass and an `fx/lights/oil_lamp` flame. The
-  workbench's two existing 256-texel spots now cast shadows from beside
+- Both kerosene lanterns use the standing model. The wall lamp's bracket
+  was hard to see from the lobby camera, so the lamp looked suspended
+  above the kettle. The bases now sit at the surface heights of the desk
+  (0.9725 m) and the cupboard (0.763 m). The bottle moved to the opposite
+  side of the stove to leave the lamp in view.
+- Each lantern has a frame, lit glass and an `fx/lights/oil_lamp` flame.
+  The workbench's two existing 256-texel spots cast shadows from beside
   the glass. Their unshadowed fills keep detail on the dark side of the
-  mug and kettle. The remaining light reaches across the workbench.
+  mug and kettle. The lanterns supply most of the warm light. A less
+  saturated chandelier and cooler reflected light keep the ochre
+  wallpaper from tinting the whole scene yellow.
 - The pillow and blanket are a single model. They sit on a thin stock
   mattress on the back rug, with an open book beside it. Light from the
   rear sill crosses the folds. These props are decorative.
