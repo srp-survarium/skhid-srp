@@ -47,7 +47,7 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::research_plan;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::{Tuning, ZoneErrand};
-use crate::v026g::bots::unit_spots::{Ground, UnitSpot};
+use crate::v026g::bots::unit_spots::{Ground, Stand, UnitSpot};
 use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
 use crate::v026g::bots::view::{MatchView, PlaceView, Shown, UnitShown, UnitsShown};
 
@@ -208,6 +208,17 @@ impl ErrandMap<'_> {
     }
 }
 
+/// The unit's stands under zones on all match, the cheapest first (`unit_spots`' order).
+pub(crate) fn priced_stands(spot: &UnitSpot) -> impl Iterator<Item = &Stand> {
+    spot.stands.iter().filter(|stand| matches!(stand.ground, Ground::Priced { .. }))
+}
+
+/// [zone errand] How many of a unit's [`priced_stands`] a match under `tuning` asks a crossing to: [`priced_stand_of`]'s, the
+/// second inside's one further. The map's load works these crossings out (`memo::MapLoad`).
+pub(crate) fn priced_stands_asked(tuning: &Tuning) -> usize {
+    tuning.number(n::STANDS_LOOKED) as usize + 1
+}
+
 /// [zone errand] The stand `payer` pays for on unit `index` (shown as `shown` has it, its spots `spot`) when no stand of
 /// no price is usable: of its stands under zones on all match, the cheapest first (`unit_spots`' order), past `skip` of
 /// them (the second inside takes another), the first of `stands_looked` whose crossing in and out and the capture's time
@@ -216,9 +227,7 @@ impl ErrandMap<'_> {
 pub(crate) fn priced_stand_of(map: &ErrandMap, shown: &UnitsShown, index: usize, spot: &UnitSpot, payer: &Payer, skip: usize) -> Option<Floor> {
     let stay_s = stay_s(shown, shown.units.get(index)?, payer.team)?;
     let spend = zone_spend_rows(map.tuning).spend(ZoneErrand::Capture);
-    spot.stands
-        .iter()
-        .filter(|stand| matches!(stand.ground, Ground::Priced { .. }))
+    priced_stands(spot)
         .skip(skip)
         .take(map.tuning.number(n::STANDS_LOOKED) as usize)
         .find(|stand| map.crossing(stand.at, payer).is_some_and(|crossing| crossing.bears_stay(&payer.budget, stay_s, spend)))

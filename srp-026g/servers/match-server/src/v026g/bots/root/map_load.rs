@@ -104,7 +104,7 @@ impl Bots {
         let ray_m = self.tunings.match_wide().sense.use_ray_m;
         tactics.use_ray_m = ray_m;
         let asks = self.crossing_asks(&tactics);
-        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m, self.research_units.as_ref());
+        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m, self.load_units());
         self.loading = Some(Box::new(Loading { tactics, work }));
         format!("{summary}; the map's load runs in the polls before the bots enter")
     }
@@ -217,6 +217,13 @@ impl Bots {
     #[cfg(test)]
     pub(crate) fn loading(&self) -> bool {
         self.loading.is_some()
+    }
+
+    /// Research's units for the load, with the most priced stands of one either team's Captures ask a crossing to; none in
+    /// another mode.
+    fn load_units(&self) -> Option<plays::memo::LoadUnits> {
+        let asked = |team| plays::capture::priced_stands_asked(self.tunings.of(team));
+        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands: asked(0).max(asked(1)) })
     }
 
     /// [crossing prewarm] The (armour, rule) pairs the routed crossings' entries are made at map load for

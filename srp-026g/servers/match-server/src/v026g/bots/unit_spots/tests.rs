@@ -151,11 +151,12 @@ fn a_unit_in_a_zone_has_stands_only_at_a_known_hit_or_while_it_is_off() {
 /// without units it makes none and its line says nothing of them.
 #[test]
 fn the_maps_load_makes_them_only_with_units() {
-    use crate::v026g::bots::plays::memo::{LoadBudget, MapLoad, Memo, stand_eyes};
+    use crate::v026g::bots::plays::memo::{LoadBudget, LoadUnits, MapLoad, Memo, stand_eyes};
     let mut s = Scenario::field(Mode::Research);
     let units = field_units();
     let load = |s: &mut Scenario, units: Option<&Params>| {
         let memo = Memo::default();
+        let units = units.map(|params| LoadUnits { params: *params, priced_stands: 9 });
         let mut load = MapLoad::begin(&s.tactics, Vec::new(), stand_eyes(), 1.0, units);
         let mut polls = 0;
         while !load.run(&memo, &mut s.tactics, Some(LoadBudget::POLL), polls * 50) {
