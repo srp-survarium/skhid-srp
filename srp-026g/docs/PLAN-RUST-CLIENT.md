@@ -312,8 +312,10 @@ shared world record. Sponge II records the thrower's skill at the pin pull.
 The engine hands the item back to ground pickup at impact. Each cloud
 keeps its own timer, damage zone and kill credit. The artefact system owns
 charge and Pilgrim restoration. [Rattle II](notes/rattle.md#rattle-ii)
-filters bear trap contacts using the current kit and active Rattle. Its
-hook adds no world fields. See [Sponge II](notes/sponge.md#sponge-ii)
+filters bear trap contacts for the holder and Cascade recipients. The
+same active Rattles control sound volume. [Coil](notes/coil.md#resonance-and-cascade)
+extends one pulse around nearby teammates. Both use the existing saved places
+for an activation. See [Sponge II](notes/sponge.md#sponge-ii)
 and the [work log](RUST-CLIENT-WORK.md) for test coverage and the
 remaining local match and corpus checks.
 

@@ -877,11 +877,12 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
 
 ## Resonance (541) or Cascade (542): one mechanism, two triggers
 
-- A carrier's artefacts share their effect with living teammates near the carrier:
-  - Resonance: each carried artefact's passive, within 9 m;
-  - Cascade: each active artefact's active, to the teammates within 6 m at its activation, for
-    the whole active ("They glow, you shine"; the owner, 2026-11-11: "they should get full
-    effect", below).
+- Resonance shares the passives of Spring, Larkspur and Onyx with living teammates within 9 m.
+- Cascade shares those three actives and [Rattle](rattle.md) with living teammates within
+  6 m at activation. They keep the effect after moving away. The Rattle holder's skill
+  determines whether the recipients can cross bear traps while the Rattle is active.
+- [Coil](coil.md#resonance-and-cascade) uses the same 6 m rule to extend one pulse.
+  Sponge is thrown and has no Cascade effect.
 - The radii (the owner, 2026-11-07, after the rev51 games): 9 m and 6 m, were 8 m and 5 m;
   Larkspur's heal (Medic) is Cascade's 6 m too. One constant each, `RESONANCE_REACH` and
   `CASCADE_REACH` (`artefact_skills.rs`), which patch 94's Medic reads.
@@ -907,7 +908,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   walking out of the 9 m loses the passives there and then.
 - The activation (Medic's path, medical-skills.md "Medic", every kind since the owner's rev51
   games): when a copy becomes active, each recipient within 6 m plays the kind's own activation
-  glow (Spring blue, Lifebone green, Onyx orange) for the active's length, as its holder does; a
+  glow (Spring blue, Lifebone green, Onyx orange, Rattle grey) for the active's length, as its holder does; a
   Lifebone's also heals it at once as its active heals its holder (Larkspur's active is that
   heal). An Onyx fired with others is active 1 s longer for each (patch 54 adds it after every
   activation of the press): the recipients' glow ends at its own 3 s (my pick: a gap of the
@@ -920,7 +921,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   activation's and the active was read within 6 m at each use (rev51 to rev55).
   - Kept as the copy's own: `vostok::artefact_skills::ACTIVATIONS`, by registry id (with its world
     and item, so another match's copy under that id has none), set at every activation of a
-    Spring, Lifebone or Onyx (none reached without the share, so an earlier activation's places
+    Spring, Lifebone, Onyx or Rattle (none reached without the share, so an earlier activation's places
     never carry over), read only while the copy is active (state 4). The aura reads it in place of
     the distance; the room and the copies that count are as before.
   - Saved with the world: artefact_base::serialize writes the places (u32, bits 0..19) after the

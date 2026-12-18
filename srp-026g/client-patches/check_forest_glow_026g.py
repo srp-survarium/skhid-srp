@@ -240,7 +240,7 @@ def check(data):
     g.word(query + 0xFC, 0)
     for name, initial, expected in (("forest_protection", 1, 20), ("forest_protection", 30, 30),
                                     ("artefact_lifebone", 1, 20), ("artefact_leg_onyx_3", 1, 20), ("forest_protection_x", 1, 1),
-                                    ("forest", 1, 1), ("artefact_onyx", 1, 20), ("artefact_onyx_wear_4", 1, 20), ("artefact_rattle", 1, 1),
+                                    ("forest", 1, 1), ("artefact_onyx", 1, 20), ("artefact_onyx_wear_4", 1, 20), ("artefact_rattle", 1, 20),
                                     ("artefact_rattle_wear_28", 1, 20), ("artefact_coil", 1, 1), ("artefact_coil_wear_28", 1, 20)):
         g.emu.mem_write(fallback, name.encode() + b"\0")
         g.step(CAPACITY, 5, ebx=query, esi=initial)

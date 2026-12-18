@@ -357,6 +357,8 @@ class SoundWorld:
 
 def hold(emu, game, states):
     """the Game's inventory's artefact slots 13..18: a Rattle cooked by `emu`'s cook in each state"""
+    emu.word(game.inventory + 0x168, game.inventory + 0x10C + 13 * 4)
+    emu.word(game.inventory + 0x16C, 6)
     for slot in range(13, 19):
         emu.word(game.inventory + 0x10C + 4 * slot, 0)
     for slot, state in zip(range(13, 19), states):
@@ -479,6 +481,40 @@ def trap_contacts(check, r, game, world, make):
     r.thiscall(r.read(r.read(item) + 29 * 4), item, 10000, 100000)
     check("standing on a trap at expiry: caught without leaving and re-entering",
           before == safe and r.read(item + STATE_AT) == 3 and tick(trap, runner) == caught)
+
+    # Put the two sound emitters themselves in the core roster. A registered
+    # Rattle takes its recipients on the press, including the 6 m boundary.
+    for who in (player, follower):
+        r.word(game.places + 0x30 * r.read(who + 0x114, 1), who)
+    r.emu.mem_write(item + 0x27E, b"\x00")
+    r.word(item + 0x248, CORE)
+    r.word(item + COOLDOWN, 0)
+    r.emu.mem_write(item + 0x286, b"\x00\x00")
+    r.floats(player + 0x43C, [0.0, 0.0, 0.0])
+    r.floats(follower + 0x43C, [0.0, 6.0, 0.0])
+    cascade, rattle_ii = 1 << 8, 1 << 19
+    game.modifier(40, cascade | rattle_ii)
+    game.modifier(43, 1 << 20)
+    r.thiscall(r.read(r.read(item) + 11 * 4), item, 1, 150000)
+    r.floats(follower + 0x43C, [0.0, 30.0, 0.0])
+
+    def quiet_marks(own):
+        return [r.read(play(first_person=own, who=world.other)[0][0] + QUIET, 2)
+                for play in (world.step, world.fire)]
+
+    check("Cascade at 6 m silences the teammate's point and first-person step and shot after separation",
+          quiet_marks(False) == quiet_marks(True) == [65535, 65535])
+    trap = place(player)
+    check("the carrier's Rattle II protects a teammate with no Rattle",
+          tick(trap, behind) == safe)
+    game.modifier(40, cascade)
+    game.modifier(40, rattle_ii, follower)
+    check("the recipient's own Rattle II cannot upgrade a shared Rattle",
+          tick(place(player), behind) == (2, [next_hit]) and quiet_marks(False) == [65535, 65535])
+    game.modifier(40, cascade | rattle_ii)
+    r.thiscall(r.read(r.read(item) + 29 * 4), item, 10000, 160000)
+    check("expiry restores the teammate's sound and the same trap catches them in place",
+          tick(trap, behind) == (2, [next_hit]) and quiet_marks(True) == [0, 0])
 
 
 def real_path(check, built, original, options, make):
@@ -797,6 +833,8 @@ def main():
           f"{len(passive_blob)} and the original {len(stock_blob)} bytes")
 
     # 4. The quiet of a player's steps and shots.
+    r.word(game.inventory + 0x168, game.inventory + 0x10C + 13 * 4)
+    r.word(game.inventory + 0x16C, 6)
     rt_steps, rt_shot = SYMBOLS["rt_steps"], SYMBOLS["rt_shot"]
     slots = [game.inventory + 0x10C + 4 * s for s in range(13, 19)]
 
@@ -863,7 +901,7 @@ def main():
         r.emu.mem_write(r.read(game.inventory + 0x10C + 4 * 13) + 0x286, spent.to_bytes(2, "little"))
         worn.append((steps_quiet(game.player)[0], shot_quiet(handler + 0x168)[0], quiet_of(steps), quiet_of(shots)))
     check("a worn active Rattle takes off its share of full power's part (rt's gains ask patch 109, "
-          "artefact.rattle_power): a carried one after one or two uses not marked; its second "
+          "artefact.rattle_gains): a carried one after one or two uses not marked; its second "
           f"activation (the first fired at full power) steps and shots x{1 - (1 - A) * 0.8:g}, its third "
           f"x{1 - (1 - A) * 0.64:g}",
           all((a, b) == (c, d) for a, b, c, d in worn), str(worn))

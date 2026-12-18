@@ -4004,7 +4004,7 @@ st_srp_artefact_536_description	Wirfst du einen Schwamm, kann ihn beim Aufprall 
 st_srp_artefact_536_name	Schwamm II
 st_srp_artefact_541_description	Die passiven Wirkungen deiner Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 9 m.
 st_srp_artefact_541_name	Resonanz
-st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. "Sie leuchten, du strahlst"
+st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. Der Impuls der Spule erfasst auch ihre Umgebung. Die Fähigkeit hat keinen Einfluss auf den Schwamm. "Sie leuchten, du strahlst"
 st_srp_artefact_542_name	Kaskade
 st_srp_artefact_543_description	Solange die Klapper aktiv ist, löst du auch beim Sprinten keine Bärenfallen aus. Für andere Spieler bleiben sie scharf.
 st_srp_artefact_543_name	Klapper II

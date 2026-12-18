@@ -14,6 +14,12 @@ grey mist during activation. Each activation spends one use. The active
 state saves the remaining duration in milliseconds after the common
 artefact record.
 
+With Cascade, living teammates within 6 m at activation also get the mist
+and the reduction in footstep and shot volume. They keep the effect when
+they move away. The carrier's wear determines the reduction. Each player's
+own copies count first toward the four-copy limit. The passive reduction
+in footstep range stays with the carrier.
+
 The [Coil](coil.md) is the same object with a vtable of its own and the same slots
 (`rattle_026g.c` `coil_vtable`, `coil_construct`); its glow is made by this pack's `glow`.
 
@@ -25,10 +31,10 @@ is `tools/check artefact-keeper`.
 ## Rattle II
 
 Skill 543 costs one point after spending 17 in Knowledge of the Forest.
-It sits in row V, column 1. Its owner can cross any [bear trap](bear_traps.md)
-while their own Rattle is active, even at a sprint. The trap stays armed.
-This works for the holder alone, regardless of who set the trap. An enemy
-or a teammate close behind can trigger it under the usual rules. Standing
+It sits in row V, column 1. When the holder has Rattle II, the holder and
+everyone receiving that Rattle through Cascade can cross any [bear trap](bear_traps.md)
+at a sprint. A recipient's own Rattle II only applies to their own copies.
+The trap stays armed for the next unprotected player. Standing
 on it when the effect ends can trigger it too. Wear affects the sound
 reduction but the bypass lasts for the whole activation. A Coil that ends
 the activation also ends the bypass.
@@ -315,8 +321,8 @@ Patch number
 - Fixed: the kind is `vostok::artefact::kind`'s alone (the tree's three kinds are read from it,
   `Kind::of`); `artefact_skills::wears` says which kinds wear (all but the Sponge, whose key is
   its own: thrown once), for the use, the quick slot and the restoration; `forest_glow` keeps the
-  Rattle's 23 tiers beside the others'; `rattle_026g.c` asks each carried Rattle's power
-  (`artefact.rattle_power`, an entry of patch 109) where it computes the gains.
+  Rattle's 23 tiers beside the others'. The current `artefact.rattle_gains` entry in patch 109
+  computes both volume factors from the emitter's own and shared active copies.
 - The world: nothing new. A use count is in artefact_base's record for every kind (the state
   byte's bits 3..7, or FF and a u16), which srp-validate's parser already reads for a Rattle; a
   Rattle's was always 0 until now. Older games never count a Rattle's uses, so a match of mixed

@@ -405,7 +405,7 @@ fn lines(lang: Lang, artefact: &ArtefactConfig, view: View) -> (Vec<Line>, Vec<L
         }
         // Carried, how much less far its carrier's steps are heard: its quiet steps x its power
         // (exe patch 259, added to the kit's). Active, what a copy takes off a sound: (1 - its
-        // factor) x its power (rattle_026g.c `worn`).
+        // factor) x its power (patch 109, RattleGains::apply).
         Effects::Rattle {
             quiet_steps,
             active,
@@ -620,10 +620,19 @@ fn picture(artefact: &ArtefactConfig) -> String {
     })
 }
 
-/// Resonance and Cascade: what they share of a copy works at its power, as its own skill
-/// (Spring II, Onyx II, Larkspur II: the patch's reload nodes, landing and energy).
 const RESONANCE: u16 = 541;
 const CASCADE: u16 = 542;
+
+/// Skills whose effects follow the copy's power in the wear table. Cascade
+/// carries Rattle's sound reduction and Coil's disable time. Rattle II
+/// still bypasses traps at any power and Coil II only changes who is weakened.
+fn power_skills(kind: Kind) -> Vec<u16> {
+    match kind {
+        Kind::Spring | Kind::Onyx | Kind::Lifebone => vec![own_skill(kind), RESONANCE, CASCADE],
+        Kind::Rattle | Kind::Coil => vec![CASCADE],
+        Kind::Sponge => Vec::new(),
+    }
+}
 
 /// A skill's name in `lang`, none without the skill.
 fn skill_name(lang: Lang, id: u16) -> Option<String> {
@@ -754,13 +763,11 @@ fn wear_section(lang: Lang) -> String {
         if matches!(&artefact.effects, Effects::Lifebone { cures, .. } if !cures.is_empty()) {
             notes.push(lang.t("It still cures injuries on every activation."));
         }
-        // Resonance and Cascade share only Spring, Onyx and Larkspur.
-        let tree_kind = matches!(artefact.kind, Kind::Spring | Kind::Onyx | Kind::Lifebone);
-        let skills: Vec<String> = [own_skill(artefact.kind), RESONANCE, CASCADE]
+        let skills: Vec<String> = power_skills(artefact.kind)
             .into_iter()
             .filter_map(|id| skill_name(lang, id))
             .collect();
-        if tree_kind && !skills.is_empty() {
+        if !skills.is_empty() {
             notes.push(lang.tf(
                 "Its skills work at its power: {skills}.",
                 &[("skills", &skills.join(", "))],
@@ -921,6 +928,16 @@ fn anchor(kind: Kind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cascade_also_shares_rattle_and_extends_coil() {
+        assert_eq!(power_skills(Kind::Rattle), [CASCADE]);
+        assert_eq!(power_skills(Kind::Coil), [CASCADE]);
+        assert!(power_skills(Kind::Sponge).is_empty());
+        for kind in [Kind::Spring, Kind::Lifebone, Kind::Onyx] {
+            assert_eq!(power_skills(kind), [own_skill(kind), RESONANCE, CASCADE]);
+        }
+    }
 
     #[test]
     fn every_language_names_every_artefact() {

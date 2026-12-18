@@ -58,6 +58,7 @@ what rustc built" below); SRP_ARENA_CACHE=off, the release's and the
 self-test's, compiles everything.
 """
 import collections
+import contextlib
 import hashlib
 import json
 import os
@@ -479,6 +480,44 @@ def file_digest(path):
         return None
 
 
+def reuse_crate(folder, out):
+    """Take a previous build only if all of rustc's inputs still match."""
+    try:
+        entries = sorted(folder.glob("*.json"), key=lambda p: -p.stat().st_mtime)
+    except FileNotFoundError:                 # pruned between glob and stat
+        return False
+    for entry in entries:
+        try:
+            kept = json.loads(entry.read_text())
+            if not all(file_digest(unportable(name)) == digest for name, digest in kept["files"].items()) \
+                    or not all(env_as_dep_info(name) == value for name, value in kept["env"].items()):
+                continue
+            body = entry.with_suffix(".bin").read_bytes()
+            if hashlib.sha256(body).hexdigest() != kept["sha256"]:
+                continue
+            os.utime(entry)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        out.write_bytes(body)
+        return True
+    return False
+
+
+@contextlib.contextmanager
+def crate_lock(root, what):
+    """Coalesce cold builds of a crate in this checkout. Other worktrees
+    may be compiling different sources under the same compiler flags."""
+    if os.name != "posix":
+        yield
+        return
+    import fcntl
+    root.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(os.fsencode(HERE / what)).hexdigest()[:16]
+    with (root / f"build-{name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def rustc_built(tools, args, what, out, identity, env_extra=None):
     """rustc `args` with its output in `out`: taken from the cache when the
     same compiler was given the same `identity` (its arguments without the
@@ -490,23 +529,20 @@ def rustc_built(tools, args, what, out, identity, env_extra=None):
         return
     key = hashlib.sha256(json.dumps([tool_identity(tools), identity], sort_keys=True).encode()).hexdigest()
     folder = root / "rustc" / key
-    entries = sorted(folder.glob("*.json"), key=lambda p: -p.stat().st_mtime) if folder.is_dir() else []
-    for entry in entries:
-        try:
-            kept = json.loads(entry.read_text())
-            body = entry.with_suffix(".bin").read_bytes()
-        except (OSError, ValueError):
-            continue
-        if hashlib.sha256(body).hexdigest() != kept.get("sha256"):
-            continue
-        if all(file_digest(unportable(name)) == digest for name, digest in kept["files"].items()) \
-                and all(env_as_dep_info(name) == value for name, value in kept["env"].items()):
-            out.write_bytes(body)
-            os.utime(entry)
+    if reuse_crate(folder, out):
+        return
+    with crate_lock(root, what):
+        if reuse_crate(folder, out):            # another check may just have built it
             return
+        build_and_keep(tools, args, what, out, env_extra, root, folder)
+
+
+def build_and_keep(tools, args, what, out, env_extra, root, folder):
     deps = out.with_name(out.name + ".d")
     started = time.time()
-    rustc(tools, [*args, f"--emit=link={out},dep-info={deps}"], what, env_extra)
+    # --emit names the final files only. Without --out-dir, simultaneous
+    # rustc invocations can overwrite or delete each other's .rcgu.o in cwd.
+    rustc(tools, [*args, "--out-dir", str(out.parent), f"--emit=link={out},dep-info={deps}"], what, env_extra)
     files, env = dep_info(deps.read_text())
     deps.unlink()
     if not files or None in files.values():
