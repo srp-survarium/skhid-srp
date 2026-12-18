@@ -2584,7 +2584,7 @@ va	name	location	role	basis
 0x00243d40	survarium::weapon::set_foreground	DL	foreground_flag	inferred
 0x00243dd0		ECX		auto
 0x00243dd0		entry ESP+4		auto
-0x00244570		ESI		auto
+0x00244570	survarium::weapon::update_pfx_transform	ESI	the weapon. BL indexes +81Ch up to the count at +824h. ECX at 0x2445BA holds that slot's particle system	observed
 0x002445e0		ECX		auto
 0x002445e0		entry ESP+4		auto
 0x00244610		ECX		auto
@@ -3198,9 +3198,9 @@ va	name	location	role	basis
 0x0030ebf0	survarium::weapon_core_fire_state_base::on_shot_event	ECX	fire base state	inferred
 0x0030ebf0	survarium::weapon_core_fire_state_base::on_shot_event	stack+4	animation callback parameters	inferred
 0x003100f0	survarium::pistol_weapon_core_fire_state::initialize	ECX	pistol fire state	inferred
-0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	ECX	pistol fire state	inferred
-0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+4	first output flag pointer	inferred
-0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+8	second output flag pointer	inferred
+0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	ECX	pistol or double-barrel fire state, animation index at +16Ch set to 1 if weapon+5E5h holds one round and 0 otherwise	observed
+0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+4	finished flag pointer, set to 1 at 0x310194 with one round left	observed
+0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+8	repeat flag pointer, set to 0 at 0x310196 with one round left	observed
 0x00310350	survarium::grenade_substate_hands_lexeme	EAX	active grenade substate (0x33A6B8)	observed
 0x00310350	survarium::grenade_substate_hands_lexeme	ESI	output lexeme (0x310394 and 0x31039B)	observed
 0x00310350	survarium::grenade_substate_hands_lexeme	stack+4	animation buffer passed to get_user_hands_lexeme_impl	observed
@@ -8702,3 +8702,15 @@ va	name	location	role	basis
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x317250	ESI the point (its checkers passed), EBP the frame; next mov eax,[ebp+10h] / mov ecx,[ebp+8] / push / push / call 0x2F4800; exe patch 414 (respawn.point_test) refuses there a point with a body within 1 m across and 2 m in height, to 0x317270	observed
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x317280..0x31730A	the candidates shuffled by the rule's generator (+1A0h, 0x3175C0) and sorted by priority (+18h, unsigned, the highest first; 0x3177A0, then 0x317930 on the first 16 and 0x317A90 on the rest)	observed
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x31733D	EAX the k-th candidate ([EBP+8] k, the team's slot reused, 0x31732B) of the first min(due, candidates) (EDI, 0x31730D..0x317329); next lea ecx,[ebp+18h] / push ecx / mov [ebp+18h],eax / call 0x3174C0 onto [EBP+1Ch] (ESI); 0x317349 the loop's increment. Each point once; exe patch 414 (respawn.point_take) leaves there one within 1 m across and 2 m in height of a point already chosen	observed
+0x002e0ca0	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]	ECX	weapon, +330h current state, +5E6h mode index, +5E7h mode count, +8 user (actions at +330h)	observed
+0x0030f7f0	survarium::double_barreled_weapon_core_fire_state::initialize	ECX	double-barrel fire state, uses the weapon at +120h to choose clip 0 with two loaded and clip 1 otherwise (0x30F805..0x30F815)	observed
+0x0030ebf0	survarium::weapon_core_fire_state_base::on_shot_event	ESI at 0x30EC83	fire state, +120h the gun, +13Ch the queue before the decrement, the same event at [ESP+0Ch] as before instant_fire (ret 8)	observed
+0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	entry ESP+4	the weapon, saved in EBX and bound to the callback at 0x2441F8	observed
+0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	entry ESP+8	event time, pushed from animation_callback_params+10h at 0x2443B6	observed
+0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	entry ESP+12	event id, pushed from animation_callback_params+8 at 0x2443B5	observed
+0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	entry ESP+16	time computed by the event callback, pushed at 0x2443B1	observed
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	ECX	the weapon saved in EBX, recipient of the history test and the queued callback	observed
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	entry ESP+4	animation_callback_params with id +8, time +10h and fraction +1Ch	observed
+0x00297c50	survarium::weapon_sound_effect::on_sound_event	ESI at 0x297D31	the effect after choosing variant +39h and before binding it into the queued sound	observed
+0x00297c50	survarium::weapon_sound_effect::on_sound_event	EDI at 0x297D31	animation_callback_params still live, +10h event time and +8 event id	observed
+0x0023b820	survarium::game_world_ui::update_current_object	entry ESP+4	game_world_ui in EBX, +2E4h the ammunition info, +330h the ammo type, +324h the queue size copied at 0x23BB04..0x23BB4A to the third argument of the HUD call	observed

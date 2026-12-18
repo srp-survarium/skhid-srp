@@ -79,3 +79,4 @@ order = 1
 [[hook]]
 site = "sights.pair_pose"
 handler = "on_pair_pose"
+order = 0

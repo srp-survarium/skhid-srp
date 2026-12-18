@@ -14,6 +14,14 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Duplet](notes/weapon_fire.md#duplet) uses the second fire mode of
+  the TOZ-34, TOZ-66 and MP-27M. Patch 417 puts both shells on one
+  animation event. A real pair gets two muzzle effects, a layered
+  report and both hammers on the TOZ-66. The native shot and clip-end
+  logic and the world format stay the same. The native and HUD checks
+  passed and the owner approved the local playtest. See the
+  [work log](RUST-CLIENT-WORK.md) for evidence and release status.
+
 - [Weapon parts](notes/weapon-parts.md) use the existing attachment requests
   and a stable weapon ID (#4190). The game reads the selected parts from
   regular modification rows following the earned rolls. The native config

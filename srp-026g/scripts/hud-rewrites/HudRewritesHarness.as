@@ -407,6 +407,44 @@ package
 
       private function checkPlan() : void
       {
+         var singleMark:String;
+         var pairMark:String;
+         var burstMark:String;
+         then(function():* {
+            hud.ammoInd.setAmmo([]);
+            hud.set_weapon_fire_queue_size(1);
+            return 1;
+         });
+         then(function():* {
+            singleMark = picture(hud.ammoInd.cQueueSize);
+            hud.set_weapon_fire_queue_size(3);
+            return 1;
+         });
+         then(function():* {
+            burstMark = picture(hud.ammoInd.cQueueSize);
+            hud.set_weapon_fire_queue_size(2);
+            return 1;
+         });
+         then(function():* {
+            pairMark = picture(hud.ammoInd.cQueueSize);
+            check(pairMark != burstMark && pairMark != singleMark && burstMark != singleMark,"distinct duplet mark");
+            hud.set_weapon_fire_queue_size(3);
+            return 1;
+         });
+         then(function():* {
+            check(picture(hud.ammoInd.cQueueSize) == burstMark,"shared burst artwork restored");
+            hud.set_weapon_fire_queue_size(2);
+            return 1;
+         });
+         then(function():* {
+            check(picture(hud.ammoInd.cQueueSize) == pairMark,"duplet after burst");
+            hud.set_weapon_fire_queue_size(1);
+            return 1;
+         });
+         then(function():* {
+            check(picture(hud.ammoInd.cQueueSize) == singleMark,"single after duplet");
+            return 0;
+         });
          var stillSince:String;
          var sent:int;
          var aSecondOn:Function = function():Boolean { return getTimer() - sent >= 1000; };
