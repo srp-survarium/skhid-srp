@@ -305,7 +305,7 @@ st_artefact_rattle_description	Ваши шаги слышно с расстоя�
 st_artefact_rattle_name	Погремушка
 st_artefact_search_failed	Артефакт не найден
 st_artefact_search_success	Вы достали артефакт!
-st_artefact_sponge_description	Медленно восстанавливает уровень токсинов. При ударе лопается и создаёт токсичное облако на 15 с.
+st_artefact_sponge_description	Медленно восстанавливает уровень токсинов. При ударе лопается и создаёт токсичное облако на срок до 15 с.
 st_artefact_sponge_name	Мочалка
 st_artefact_take_teammate	Взять артефакт ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -3928,7 +3928,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Спецпредложение
 st_speed_booster_description	Энергетический напиток с высоким содержанием кофеина и таурина. Стимулирует центральную нервную систему и придает заряд бодрости.
 st_speed_booster_name	Энергетик "Торнадо"
-st_sponge_activation_hint	При ударе лопается и создаёт токсичное облако на 15 с.
+st_sponge_activation_hint	При ударе лопается и создаёт токсичное облако на срок до 15 с.
 st_sponge_pickup_hint	Медленно восстанавливает уровень токсинов.
 st_spot_action	Отметка противников
 st_spring_activation_hint	Пружина активирована! Вы быстрее двигаетесь, целитесь и восстанавливаете энергию. Пули меньше замедляют вас.
@@ -4000,10 +4000,14 @@ st_srp_artefact_534_description	После смерти артефакты ко�
 st_srp_artefact_534_name	Курьер
 st_srp_artefact_535_description	Ваши Катушки ослабляют только артефакты врагов, но не союзников.
 st_srp_artefact_535_name	Катушка II
+st_srp_artefact_536_description	Брошенную вами Мочалку при ударе может подобрать кто угодно, даже враг. Она сохраняет 70% оставшегося заряда. Чем меньше заряд, тем меньше урона в секунду наносит облако, тем быстрее оно рассеивается и тем медленнее восстанавливается уровень токсинов.
+st_srp_artefact_536_name	Мочалка II
 st_srp_artefact_541_description	Пассивные эффекты ваших артефактов действуют и на живых союзников в радиусе 9 м.
 st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активированные артефакты действуют и на живых союзников в радиусе 6 м. "Они сияют, а ты блистаешь"
 st_srp_artefact_542_name	Каскад
+st_srp_artefact_543_description	Пока Погремушка активна, медвежьи капканы под вами не срабатывают даже на бегу. Для других игроков они остаются взведёнными.
+st_srp_artefact_543_name	Погремушка II
 st_srp_artefact_points	 ед.
 st_srp_artefact_power	Сила артефакта
 st_srp_artefact_restore	Восстановление силы артефакта

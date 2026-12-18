@@ -138,7 +138,8 @@ impl Shown {
             Self::Disabled => [7, 0, 0],
             // The movie's wear phases: 5 keeps 80 % per use, 6 90 % (the Artifact-master).
             Self::Artefact { id, wear, rate, .. } => {
-                let phase = match rate { WearRate::Standard => 5, WearRate::Master => 6 };
+                // Phase 5 displays the explicit strength for both standard wear and a recovered Sponge.
+                let phase = match rate { WearRate::Standard | WearRate::Sponge => 5, WearRate::Master => 6 };
                 [phase, u32::from(wear.uses()), u32::from(id)]
             }
         }

@@ -305,7 +305,7 @@ st_artefact_rattle_description	Tvoji se koraci čuju s udaljenosti manje za {dat
 st_artefact_rattle_name	Zvečka
 st_artefact_search_failed	Artefakt nije pronađen
 st_artefact_search_success	Dobili ste artefakt! 
-st_artefact_sponge_description	Polako obnavlja razinu toksina. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_artefact_sponge_description	Polako obnavlja razinu toksina. Puca pri udaru i stvara otrovni oblak koji traje do 15 s.
 st_artefact_sponge_name	Spužva
 st_artefact_take_teammate	Uzmi artefakt ({USE})
 st_ash12_description	Opis još nije dostupan.
@@ -3928,7 +3928,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Posebna ponuda
 st_speed_booster_description	Energetsko piće s kofeinom i taurinom. Okrepljuje i stimulira središnji živčani sustav.
 st_speed_booster_name	Energetsko piće Tornado
-st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje do 15 s.
 st_sponge_pickup_hint	Polako obnavlja razinu toksina.
 st_spot_action	Neprijatelj je uočen
 st_spring_activation_hint	Opruga aktivirana! Brže se krećeš, ciljaš i obnavljaš energiju. Meci te manje usporavaju.
@@ -4000,10 +4000,14 @@ st_srp_artefact_534_description	Nakon smrti artefakti opreme prelaze u opremu s 
 st_srp_artefact_534_name	Kurir
 st_srp_artefact_535_description	Tvoje Zavojnice slabe samo artefakte neprijatelja, ne suigrača.
 st_srp_artefact_535_name	Zavojnica II
+st_srp_artefact_536_description	Kad bacite Spužvu, svatko je može pokupiti čim udari, čak i neprijatelj. Zadržava 70 % preostalog naboja. Uz manji naboj oblak traje kraće, nanosi manje štete u sekundi i razina toksina sporije se obnavlja.
+st_srp_artefact_536_name	Spužva II
 st_srp_artefact_541_description	Pasivni učinci vaših artefakata djeluju i na žive suigrače unutar 9 m.
 st_srp_artefact_541_name	Rezonancija
 st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. „Oni svijetle, vi blistate”
 st_srp_artefact_542_name	Kaskada
+st_srp_artefact_543_description	Dok je Zvečka aktivna, ne aktivirate medvjeđe zamke čak ni u sprintu. Zamke ostaju spremne za druge igrače.
+st_srp_artefact_543_name	Zvečka II
 st_srp_artefact_points	 bodova
 st_srp_artefact_power	Snaga artefakta
 st_srp_artefact_restore	Obnova snage artefakta

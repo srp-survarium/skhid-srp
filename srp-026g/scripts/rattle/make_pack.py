@@ -24,8 +24,8 @@ Every input is checked against inputs.sha256. What the pack holds (docs/notes/ra
   is not in 0.26g), spawn_sec 0.26g's Spring's (1, an int as every 0.26g artefact's; 0.20e's 0.5
   is a float, which release/build-content's value-type check refuses at that path: @2); its effect
   0.20e's name artefact_rattle, made here (@3);
-- the active's glow, a greyish yellow (@6; the owner, 2026-12-13: "it should be there of greish-yellow
-  color"; grey from @3, 2026-10-25): the particle fx/artifacts/human_rattle, 0.26g's
+- the active's glow (@8), a faint cool grey at 65% of the original particle rate in both views,
+  before the normal wear scaling. The particle fx/artifacts/human_rattle is 0.26g's
   human_zhivokost with its materials' copies (GLOW_MATERIALS: up_green, stroke_scroll_green and
   rays_green, their constant_emissive MIST in place of green, alpha kept) and its point light's
   colour (LightColor and its data source) MIST. The green is the materials' constant_emissive (the
@@ -65,7 +65,7 @@ artefact_glow = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(artefact_glow)
 
 PACK_ID = 'rattle'
-VERSION = '7'
+VERSION = '8'
 DICT_ID = 759
 CONFIG = 'gameplay/items/artefacts/artefact_rattle.options'
 MODEL = 'models/item/artefacts/artefact_pogremushka.model/'
@@ -89,9 +89,10 @@ GLOW_PARTICLE = ('fx/artifacts/human_zhivokost', 'fx/artifacts/human_rattle')
 GLOW_MATERIALS = {'fx/artifacts/up_green': 'fx/artifacts/up_rattle',
                   'fx/artifacts/stroke_scroll_green': 'fx/artifacts/stroke_scroll_rattle',
                   'fx/artifacts/rays_green': 'fx/artifacts/rays_rattle'}
-# a greyish yellow (the owner, 2026-12-13): a muted yellow leaning to grey, of about the green's
-# brightness (its luminance 0.57..0.59; this one's 0.57)
-MIST = (0.62, 0.57, 0.35)
+# A cooler grey with less than half the previous emissive luminance.
+# Thin the particles before making either view and the worn variants.
+MIST = (0.26, 0.27, 0.28)
+MIST_DENSITY = 0.65
 # 0.26g's Spring's LOD switching (its 0.20e settings said default_params true, as the Rattle's)
 LOD_SWITCHING = {'default_params': False, 'type': 0, 'param0': 200, 'param1': 300, 'param2': 400}
 
@@ -197,7 +198,7 @@ def is_green(rgba):
     return rgba is not None and rgba[1] > 0.7 and rgba[0] < 0.15 and rgba[2] < 0.05
 
 
-def glow(stock, files, log, kind=PACK_ID, colour=MIST):
+def glow(stock, files, log, kind=PACK_ID, colour=MIST, *, density=1.0):
     """The active's glow of `kind` in `colour` (the docstring; the Coil's too, ../coil/make_pack.py):
     its particle and the materials, and of them the effect, its first-person twin and the worn tiers,
     as the artefact-glow pack makes a kind's."""
@@ -239,13 +240,18 @@ def glow(stock, files, log, kind=PACK_ID, colour=MIST):
             return recoloured(node, colour)
         return None
     particle = bcw.write(edit(particle, (), recolour))
-    files[f'particles/{system}.particle'] = particle
     if set(materials) != set(GLOW_MATERIALS) or len(lights) != 2:
         sys.exit(f'stock {source}: not the materials {sorted(GLOW_MATERIALS)} and one light '
                  f'({sorted(set(materials))}, {lights})')
     log.append(f'particle {system}: 0.26g\'s {GLOW_PARTICLE[0]}, its {len(materials)} emitters\' materials '
                f'the copies below, its light\'s colour (LightColor, data source color0) green -> {colour}')
-    made = artefact_glow.kind_glow(kind, system, artefact_glow.parse(effect), artefact_glow.parse(particle))
+    tree = artefact_glow.parse(particle)
+    if density != 1.0:
+        tree = artefact_glow.smoke_scaled(tree, density, names=None)
+        particle = artefact_glow.serialize(tree)
+        log.append(f'particle {system}: all emitter rates and particle limits x {density} before wear')
+    files[f'particles/{system}.particle'] = particle
+    made = artefact_glow.kind_glow(kind, system, artefact_glow.parse(effect), tree)
     for path, tree in made:
         files[path] = artefact_glow.serialize(tree)
     tiers = [tier for tier, _ in artefact_glow.wear_tiers()]
@@ -296,7 +302,7 @@ def main():
                f'cooldown_sec 0 -> {COOLDOWN_SEC}, amount 1 -> -1, spawn_sec 0.5 -> {spring["data"]["spawn_sec"]} '
                f'(Spring\'s int), icon 19 -> {ICON}, '
                f'particle_on_spawn {SPAWN_PARTICLE[0]} -> {SPAWN_PARTICLE[1]}, effect {EFFECT} (0.20e\'s, made below)')
-    glow(stock, files, log)
+    glow(stock, files, log, density=MIST_DENSITY)
     spring_settings = bcw.loads(stock.read('models/item/artefacts/artefact_spring.model/settings'))
     if spring_settings['lod_switching'] != LOD_SWITCHING:
         sys.exit(f'0.26g\'s Spring\'s LOD switching is not {LOD_SWITCHING}')
@@ -322,7 +328,7 @@ def write_pack(out, files, log):
         'description': 'the Rattle (items_dict 759, 0.20e\'s artefact_rattle): its config (carried, steps '
                        'heard 15 % less far, exe patch 259; active, silent steps and shots, exe patch 59), 0.20e\'s '
                        'model, its active\'s glow '
-                       '(Lifebone\'s effect and particle in a greyish yellow, with the first-person twin and the '
+                       '(Lifebone\'s effect in a faint cool grey at 65% particle rate, with the first-person twin and the '
                        'worn tiers every kind\'s glow has)',
         'operations': operations,
         'notes': ['made by srp-026g/scripts/rattle/make_pack.py from inputs.sha256',

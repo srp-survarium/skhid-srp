@@ -7,14 +7,12 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 ## The tree
 
 - The fifth skills tab, "Knowledge of the Forest" (`st_anomaly_skills_label`, the stock text in
-  every language), ids 501..542 (branch 5, the tens digit the row a skill was made in: Courier
-  keeps 534 in row III, the id saved builds name). Fifteen skills: the owner's ten, Artifact
-  Container (the owner, 2026-11-05, retail 0.31a2's 513), Courier, Coil II, and Sense of Nature and
-  Gifts of Nature (the owner, 2026-12-17). My pick: the fourth tab ("Technical skills") stays for
-  the equipment skills.
+  every language), ids 501..543 (branch 5, Courier keeps 534 in row III and Sponge II keeps
+  536 in row V). The branch has 18 skills.
 - Source: `scripts/content-edit/artefact-skills-1.json` (`release/content.tsv`), names and
   descriptions in `client-patches/localization/*.tsv` (`st_srp_artefact_<id>_name` /
-  `_description`), icons 0.69d0 `skills/anomaly/*.png` (`scripts/artefact-skills/icons-069.tsv`).
+  `_description`), icons from 0.69d0 and the inventory
+  (`scripts/artefact-skills/icons-069.tsv`).
 - A row needs its points spent in the rows above it, in this branch (the stock rule, as the
   medical tree).
 
@@ -36,33 +34,24 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 | 4 | 15 | 535 | Coil II | 1 | your Coils weaken only enemies' artefacts (coil.md) | exe |
 | 5 | 17 | 541 | Resonance | 1 | passives shared, 9 m; or Cascade | exe |
 | 5 | 17 | 542 | Cascade | 1 | actives shared, 6 m; or Resonance | exe |
+| 5 | 17 | 536 | Sponge II | 1 | on impact, anyone can pick up the Sponge with 70% of its remaining charge ([Sponge](sponge.md#sponge-ii)) | exe |
+| 5 | 17 | 543 | Rattle II | 1 | cross bear traps while Rattle is active, even at a sprint ([Rattle](rattle.md#rattle-ii)) | exe |
 
-- Layout, four columns (1..4) (the owner, 2026-11-06: Artifact Container beside Keeper, Resonance
-  and Cascade an either/or pair in row V, as every tree's last row; 2026-11-07: Artifact Sight in
-  row II, Forest Protection moved to row III (511 became 523), beside Keeper as an either/or
-  pair; 2026-11-09: Forest Protection and Keeper no longer exclude each other; 2026-12-14:
-  Courier from row IV to row III's free column 4, "move courier to lvl 3"; Coil II in row IV's
-  column 4, "like all other artis II"; 2026-12-17, my pick: Sense of Nature in row I's free column
-  1 and Gifts of Nature under it, in row II's column 1, the two perception skills in one column,
-  the weaker one first):
+- Rattle II and Sponge II take the outer two slots of row V. Both work with
+  either Resonance or Cascade. Only the middle two skills exclude each other.
 
 ```text
 | E Q R - |    Sense of Nature, Quick Hands, Resistance
 | G - K S |    Gifts of Nature, Knowledge of Artifacts, Artifact Sight
 | F P A C |    Forest Protection, Keeper of the Artifacts, Artifact Container, Courier
 | S O L I |    Spring II, Onyx II, Larkspur II, Coil II
-| - N X - |    Resonance or Cascade (antiskills of each other)
+| T N X B |    Rattle II, Resonance or Cascade, Sponge II
 ```
 
-- Points (29 ranks in all; one of Resonance and Cascade): row I holds 9, rows I-II 16, rows
-  I-III 23, rows I-IV 27, a full build 28 (before Sense of Nature and Gifts of Nature, 2026-12-17:
-  8, 14, 21, 25 and 26; 20 with Courier in row IV, 24 before Coil II). Without Forest Protection
-  rows I-IV hold 23: row V opens without it. Coil II (2026-12-14), Sense of Nature and Gifts of
-  Nature (2026-12-17) are new skills: no saved build has them, and every saved build stays as it
-  is (the thresholds are the same, and a new skill only adds to what a row can hold).
-- Thresholds 0/5/10/15/17 (the owner, 2026-11-14: row V at 17; the stock 0/5/10/15/20 from
-  2026-11-07): every row opens (row I holds 8 for 5; rows I-IV hold 24 for 17, 20 without Forest
-  Protection).
+- There are 31 ranks in total. A build can take 30 because Resonance and
+  Cascade exclude each other. Rows I through IV hold 9, 16, 23 and 27 points
+  cumulatively. Without Forest Protection the first four still hold 23.
+  Existing builds keep their IDs and thresholds (0, 5, 10, 15, 17).
 - Saved builds when Courier moved up (2026-12-14): a build that had Courier reached row IV, so
   rows I-II held row III's 10; its point now counts above row IV (rows I-III only gain it), and
   rows I-IV are the same skills, so row V's sum is unchanged. Every build the tree allowed before
@@ -92,8 +81,8 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   artefact skill at all. Bits: 0..2 Resistance (0..5), 3 Keeper, 4 Resonance, 5 Spring II,
   6 Onyx II, 7 Larkspur II, 8 Cascade, 9..11 Keeper's draw, 12 Artifact Sight, 13 a late
   joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier, 15 Coil II, 16 Sense of
-  Nature, 17 Gifts of Nature (`Skills` a u32 since 2026-12-17; an f32 holds every integer below
-  2^24 exactly, and srp sums the tree's f32s, so the payload's bits stay whole).
+  Nature, 17 Gifts of Nature, 18 Sponge II, 19 Rattle II. An f32 holds every integer below
+  2^24 exactly, so the bits stay whole when srp sums the tree's modifiers.
 - Modifier 40 evidence (the exact 0.26g exe, 2026-11-05): all 94 calls of `apply_modifier` and
   its wrapper 0x2D5B80 resolve to an index, none 40; `artefact_power_modifier` is referenced
   only by the two name tables (0x9284E8, 0x9C9C88); no other config, edit list or code
@@ -102,10 +91,10 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
   1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 6 Coil, 0 none), so every game knows it
   from the static info. The parser takes 1..6.
-- Bit 18 and above: nothing (a payload with one is refused). The bots' Resistance estimate
+- Bit 20 and above: nothing (a payload with one is refused). The bots' Resistance estimate
   (`bots/zone_cost.rs` `resistance_rank`) still reads payloads below 16384 only, so a kit with
-  Courier, Coil II, Sense of Nature or Gifts of Nature counts no Resistance there (since Courier,
-  not changed here: the server's bots are given no artefact skill, `bot_skills.rs`).
+  Courier, Coil II, Sense of Nature, Gifts of Nature, Sponge II or Rattle II counts no Resistance
+  there. The server gives bots no artefact skills (`bot_skills.rs`).
 
 ## Quick Hands (501)
 
@@ -466,7 +455,7 @@ chooses each.
   0x31192B (+394h), Lifebone 0x312300, Onyx 0x31291B (+F14h). Rank 5: Spring 10 -> 12.5 s,
   Onyx and Lifebone 3 -> 3.75 s. Patch 54's +1 s for each extra Onyx fired together is added
   after it, unscaled.
-- Rattle uses modifier 39 on its 10-second active. Sponge has a fixed 15-second cloud.
+- Rattle uses modifier 39 on its 10-second active. The Sponge's 15-second cloud scales with charge alone.
 - The active duration alone (the owner, 2026-11-07): the leg quarters it showed from 2026-11-06
   are Artifact Sight's now.
 

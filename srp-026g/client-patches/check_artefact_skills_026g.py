@@ -68,7 +68,9 @@ def hit(g, kind, armour, piercing, damage, pool):
 def check_resistance(data, kit):
     outcomes = []
     for payload, rank in [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (5 + 8 + 256, 5), (4096 + 5, 5),
-                          (6, 0), (7, 0), (2.5, 0), (-1, 0), (65536, 0), (65536 + 5, 0), (32768 + 5, 5), (16384 + 5, 5), (8192 + 5, 5), (512 + 1, 1),
+                          (6, 0), (7, 0), (2.5, 0), (-1, 0), (1048576, 0), (1048576 + 5, 0),
+                          (524288 + 262144 + 5, 5), (262144 + 5, 5),
+                          (131072 + 5, 5), (65536 + 5, 5), (32768 + 5, 5), (16384 + 5, 5), (8192 + 5, 5), (512 + 1, 1),
                           (7 * 512 + 1, 0), (8 + 7 * 512 + 5, 0), (8 + 6 * 512 + 5, 5)]:
         g = MedicalGame(data)
         g.emu.mem_write(PLAYER + 0x115, bytes([kit]))
@@ -83,7 +85,7 @@ def check_resistance(data, kit):
                     close(have, want)
                     outcomes.append((payload, name, kind, armour, piercing, round(have, 4)))
     print(f'Resistance kit {kit}: anomalous hits (4..7) A + 0.05 a rank 0..5 before piercing and the clamp, '
-          'other types and refused payloads (6, 7, 2.5, -1, 65536, a draw of 7) unchanged, a draw without Keeper, Artifact Sight (bit 12), the late mark (bit 13), Courier (bit 14) and Coil II (bit 15) accepted: PASS')
+          'other types and refused payloads (6, 7, 2.5, -1, 1048576, a draw of 7) unchanged, a draw without Keeper, Artifact Sight (bit 12), the late mark (bit 13), Courier, Coil II, Sense, Gifts, Sponge II and Rattle II (bits 14–19) accepted: PASS')
     return outcomes
 
 
@@ -111,6 +113,7 @@ def inventory(g):
 # enable_active (its +80h), and the one every Rattle has (patch 59's, in the arena).
 KIND_VTABLES = {0x3118D0: 0xA05F44, 0x312250: 0xA05FE4, 0x3128C0: 0xA06084}
 RATTLE_VT = base.arena().symbols["rt_vtable"] + 4
+SPONGE_VT = base.arena().symbols["sponge_artefact_vtable"] + 4
 COIL_VT = base.arena().symbols["coil_vtable"] + 4
 
 
@@ -1581,6 +1584,22 @@ def check_restore(data):
     worn(m, rattle, 1)
     assert run(m, 249_950, [50]) == [(250_000, False)]
     assert uses(m, rattle) == 0
+    # A recovered Sponge keeps its own 70% steps under either holder rate.
+    for master in (0., 1.):
+        m = match({RESTORE: 0.0008, MASTER_MARK: master})
+        ready, armed = [m.artefact(PLAYER, None, state, vtable=SPONGE_VT) for state in (3, 7)]
+        worn(m, ready, 2)
+        worn(m, armed, 2)
+        run(m, 124_950, [49])
+        assert uses(m, ready) == 2
+        run(m, 124_999, [1])
+        assert (uses(m, ready), uses(m, armed)) == (1, 2)
+        run(m, 125_000, [374_999])
+        assert uses(m, ready) == 1
+        run(m, 499_999, [1])
+        assert (uses(m, ready), uses(m, armed)) == (0, 2)
+    print("Sponge II: Pilgrim restores 49% to 70% to full for the current holder, including with Artifact-master, "
+          "and never changes an armed throw: PASS")
     # No restoration without the container, for a dead holder, or with the key at 0.
     for parameters, alive in [(None, True), ({RESTORE: 0.0008}, False), ({RESTORE: 0.0}, True)]:
         m = match(parameters, alive)

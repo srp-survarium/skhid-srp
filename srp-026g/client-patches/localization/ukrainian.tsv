@@ -305,7 +305,7 @@ st_artefact_rattle_description	Ваші кроки чути з відстані,
 st_artefact_rattle_name	Брязкальце
 st_artefact_search_failed	Артефакт не знайдено
 st_artefact_search_success	Ви дістали артефакт!
-st_artefact_sponge_description	Повільно відновлює рівень токсинів. При ударі лопається й утворює токсичну хмару на 15 с.
+st_artefact_sponge_description	Повільно відновлює рівень токсинів. При ударі лопається й утворює токсичну хмару на час до 15 с.
 st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Взяти артефакт ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -3928,7 +3928,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Спеціальна пропозиція
 st_speed_booster_description	Енергетичний напій з високим вмістом кофеїну і таурину. Стимулює центральну нервову систему і надає заряд бадьорості.
 st_speed_booster_name	Енергетик "Торнадо"
-st_sponge_activation_hint	При ударі лопається й утворює токсичну хмару на 15 с.
+st_sponge_activation_hint	При ударі лопається й утворює токсичну хмару на час до 15 с.
 st_sponge_pickup_hint	Повільно відновлює рівень токсинів.
 st_spot_action	Позначення ворога
 st_spring_activation_hint	Пружину активовано! Ви швидше рухаєтесь, цілитесь і відновлюєте енергію. Кулі менше сповільнюють вас.
@@ -4000,10 +4000,14 @@ st_srp_artefact_534_description	Після смерті артефакти ко�
 st_srp_artefact_534_name	Кур’єр
 st_srp_artefact_535_description	Ваші Котушки послаблюють лише артефакти ворогів, але не союзників.
 st_srp_artefact_535_name	Котушка II
+st_srp_artefact_536_description	Кинуту вами Губку в мить удару може підібрати будь-хто, навіть ворог. Вона зберігає 70% залишку заряду. Що менший заряд, то менше шкоди за секунду завдає хмара, швидше розсіюється й повільніше відновлюється рівень токсинів.
+st_srp_artefact_536_name	Губка II
 st_srp_artefact_541_description	Пасивні ефекти ваших артефактів діють і на живих союзників у радіусі 9 м.
 st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активовані артефакти діють і на живих союзників у радіусі 6 м. "Вони сяють, а ти виблискуєш"
 st_srp_artefact_542_name	Каскад
+st_srp_artefact_543_description	Поки Брязкальце активне, ведмежі капкани під вами не спрацьовують навіть під час спринту. Для інших гравців вони залишаються зведеними.
+st_srp_artefact_543_name	Брязкальце II
 st_srp_artefact_points	 од.
 st_srp_artefact_power	Сила артефакту
 st_srp_artefact_restore	Відновлення сили артефакту

@@ -2168,7 +2168,10 @@ survarium::zone_listener	inside	0x50	ptr<survarium::zone_entry>	the zone's insid
 survarium::zone_listener	inside_end	0x54	ptr<survarium::zone_entry>	the end of the inside list
 survarium::zone_entry	holder	0x0	ptr<survarium::zone_holder>	a loose_ptr: its holder
 survarium::zone_entry	size	0x4	size	a loose_ptr
-survarium::zone_holder	object	0x0	u32	the physics object a loose_ptr holder names (0 once it is gone); on_objects_left's find (0x308A40) compares entries by it
+survarium::zone_holder	object	0x0	ptr<survarium::sensed_body>	the loose_ptr's physics object +4 (null once gone). on_objects_left compares it at 0x308A40
+survarium::sensed_body	owner	0x8	ptr<survarium::collision_owner>	physics user data at object -4 +0Ch. The trap's distance loop calls its player slot +8 at 0x305765
+survarium::collision_sensor	vtable	0x0	u32	query_overlapping_objects calls the sensor's +3Ch for new contacts (0x307E05)
+survarium::image	trap_sensor_vtable	0xA045AC	u32	booby_trap's collision_sensor subobject at +10h, slot +3Ch = booby_trap_core::on_enter 0x304BD0
 survarium::image	client_zone_sensor_vtable	0xA0B8A4	u32	a client damage_zone's collision sensor vtable (its +108h; RTTI survarium::damage_zone): on_objects_entered 0x3198D0, on_objects_left 0x319780 at +3Ch, +44h
 survarium::image	core_zone_sensor_vtable	0xA165CC	u32	a damage_zone_core's collision sensor vtable (its +108h): the same handlers
 survarium::use_progress_frame	ui	0x4	ptr<survarium::game_world_ui>	set_using_progress_message's ui at its start (0x23A430, by the site's ESP): entry ESP+4 (player::st_draw pushes [player+F480h], 0x246FBA..0x246FC3)
@@ -2864,6 +2867,7 @@ survarium::artefact_query_frame	parent	0x4	u32	the artefact cook's query 0x25E80
 survarium::artefact_query_frame	artefact	0x8	ptr<survarium::artefact>	the artefact constructed
 survarium::artefact_query_frame	config	0xC	ptr<survarium::config_handle>	&its config
 survarium::throw_frame	hand	0x10	f32	the throw 0x33A770 at 0x33A7BB: the hand's transform (0x309F00's, normalized by 0x727B0), 16 f32
+survarium::zone_hit_frame	damage	0x8	f32	the receiver call's damage after the hit curve and tick interval (0x319C94 loads it, 0x319C98 stores it, two pushes before 0x319CA1)
 survarium::zone_hit_frame	inflictor	0x10	u32	damage_zone_core's hit loop at 0x319CA1: the receiver call's inflictor argument (pushed 0 at 0x319C8C)
 survarium::zone_hit_frame	item	0x14	u32	its item argument (pushed 0 at 0x319C8B)
 survarium::artefact	sponge	0x0	obj<skhid::sponge>	itself as a sponge (patch 59): only after its vtable is the Sponge's (vostok::sponge)
@@ -2887,7 +2891,12 @@ skhid::sponge	sound_local	0x48C	f32	the sound zones' own matrices (4 x 16 f32)
 skhid::sponge	effect_local	0x58C	f32	the effect zones' own matrices (4 x 16 f32)
 skhid::sponge	inflictor	0x68C	obj<survarium::hit_inflictor>	its hits' inflictor (0.28's +3C4h)
 skhid::sponge	contact_fn	0x6A8	obj<vostok::boost_function>	its contacts' callback, the physics world's while in the air (it keeps it by pointer, 0x78310)
-skhid::sponge	size	0x6C8	size	the object (the cook's size switch answers it)
+skhid::sponge	gas	0x6C8	obj<skhid::sponge_gas>	Sponge II's 16 independent damage zones (sponge::gas::CAPACITY)
+skhid::sponge	size	0x8C8	size	the object (the cook's size switch answers it)
+skhid::sponge_gas	zone	0x0	ptr<survarium::damage_zone>	the independently cooked zone, owned from loaded to destroy
+skhid::sponge_gas	made_geometry	0x4	ptr<survarium::collision_geometry>	the zone's collision geometry, owned by this slot
+skhid::sponge_gas	slot	0x8	u32	sponge::gas::Slot, 24 bytes, zeroed Vacant at construction
+skhid::sponge_gas	size	0x20	size	one of the Sponge's cloud slots
 survarium::splash_parameters	inflictor	0x0	ptr<survarium::hit_inflictor>	a splash's {inflictor, bodies[8], type, radius, min, max, pierce, stamina, stopping}: the grenade set's +278h (grenade_set_core::explosive 0x30A350), what splash_hit 0x339630 takes in ESI
 survarium::splash_parameters	bodies	0x4	u32	the bodies hit, eight i32, -1 after the last (the set's reader 0x309AE0)
 survarium::splash_parameters	kind	0x24	u32	the damage type (0x304370's index)

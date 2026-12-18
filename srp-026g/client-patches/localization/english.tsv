@@ -305,7 +305,7 @@ st_artefact_rattle_description	Your footsteps are heard {data/passive/srp_quiet_
 st_artefact_rattle_name	Rattle
 st_artefact_search_failed	Artifact not found
 st_artefact_search_success	You got an artifact! 
-st_artefact_sponge_description	Slowly restores your toxin level while carried. Bursts on impact and releases a toxic cloud for 15 s.
+st_artefact_sponge_description	Slowly restores your toxin level while carried. Bursts on impact and releases a toxic cloud for up to 15 s.
 st_artefact_sponge_name	Sponge
 st_artefact_take_teammate	Take artifact ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -3928,7 +3928,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Special offer
 st_speed_booster_description	Energy drink with caffeine and taurine. Invigorates and stimulates the central nervous system.
 st_speed_booster_name	Tornado Energy Drink
-st_sponge_activation_hint	Bursts on impact and releases a toxic cloud for 15 s.
+st_sponge_activation_hint	Bursts on impact and releases a toxic cloud for up to 15 s.
 st_sponge_pickup_hint	Slowly restores your toxin level while carried.
 st_spot_action	Enemy spotted
 st_spring_activation_hint	Spring activated! You move and aim faster, recover energy faster, and bullets slow you less.
@@ -4000,10 +4000,14 @@ st_srp_artefact_534_description	After a death, your kit's artifacts move into th
 st_srp_artefact_534_name	Courier
 st_srp_artefact_535_description	Your Coils weaken only your enemies' artifacts, not your teammates'.
 st_srp_artefact_535_name	Coil II
+st_srp_artefact_536_description	Anyone, even an enemy, can pick up your Sponge on impact. It keeps 70% of its current charge. Lower charge slows toxin recovery and makes the next cloud last less time and deal less damage per second.
+st_srp_artefact_536_name	Sponge II
 st_srp_artefact_541_description	Your artifacts' passive effects also work on living teammates within 9 m.
 st_srp_artefact_541_name	Resonance
 st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"
 st_srp_artefact_542_name	Cascade
+st_srp_artefact_543_description	While Rattle is active, you can cross bear traps without triggering them, even at a sprint. They stay armed for other players.
+st_srp_artefact_543_name	Rattle II
 st_srp_artefact_points	 points
 st_srp_artefact_power	Artifact power
 st_srp_artefact_restore	Artifact power restored

@@ -305,7 +305,7 @@ st_artefact_rattle_description	Tvoji koraci se čuju sa udaljenosti manje za {da
 st_artefact_rattle_name	Zvečka
 st_artefact_search_failed	Artefakt nije pronađen
 st_artefact_search_success	Pronašli ste artefakt!
-st_artefact_sponge_description	Polako obnavlja nivo toksina. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_artefact_sponge_description	Polako obnavlja nivo toksina. Puca pri udaru i stvara otrovni oblak koji traje do 15 s.
 st_artefact_sponge_name	Sunđer
 st_artefact_take_teammate	Uzmi artefakt ({USE})
 st_ash12_description	Opis još nije dostupan.
@@ -3928,7 +3928,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Posebna ponuda
 st_speed_booster_description	Energetsko piće sa kofeinom i taurinom. Izbor nolajfera!
 st_speed_booster_name	Energetsko piće Tornado
-st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje do 15 s.
 st_sponge_pickup_hint	Polako obnavlja nivo toksina.
 st_spot_action	Uočen neprijatelj
 st_spring_activation_hint	Opruga je aktivirana! Brže se krećeš, nišaniš i obnavljaš energiju. Meci te manje usporavaju.
@@ -4000,10 +4000,14 @@ st_srp_artefact_534_description	Posle smrti artefakti opreme prelaze u opremu sa
 st_srp_artefact_534_name	Kurir
 st_srp_artefact_535_description	Tvoji Kalemi slabe samo artefakte neprijatelja, ne saigrača.
 st_srp_artefact_535_name	Kalem II
+st_srp_artefact_536_description	Kad bacite Sunđer, svako može da ga pokupi čim udari, čak i neprijatelj. Zadržava 70% preostalog naboja. Uz manji naboj oblak traje kraće, nanosi manje štete u sekundi i nivo toksina se sporije obnavlja.
+st_srp_artefact_536_name	Sunđer II
 st_srp_artefact_541_description	Pasivni efekti tvojih artefakata deluju i na žive saigrače u krugu od 9 m.
 st_srp_artefact_541_name	Rezonanca
 st_srp_artefact_542_description	Aktivirani artefakti deluju i na žive saigrače u krugu od 6 m. "Oni sijaju, ti blistaš"
 st_srp_artefact_542_name	Kaskada
+st_srp_artefact_543_description	Dok je Zvečka aktivna, ne aktivirate medveđe zamke čak ni u sprintu. Ostali igrači i dalje mogu da ih aktiviraju.
+st_srp_artefact_543_name	Zvečka II
 st_srp_artefact_points	 poena
 st_srp_artefact_power	Snaga artefakta
 st_srp_artefact_restore	Obnova snage artefakta
