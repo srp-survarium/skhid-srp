@@ -187,6 +187,12 @@ that depended on it must also come off.
 A 30-round magazine on a gun of 30 (the AK-74M's bakelite, the AK-12's, the M4 30) changes the look
 alone.
 
+Magazine cards compare with the factory magazine even when the new one is fitted. More rounds and
+shorter reloads are green. Fewer rounds and longer reloads are red. The bench shows the gun's
+reload times in seconds, with separate tactical and empty reloads when they differ. Away from the
+bench a shared magazine shows the common percentage change. The 30-round AK magazine names the
+RPK-74M on its lines because only that gun changes.
+
 ## Content
 
 - weapon-modules@81: the 30 guns' and their paints' port (resource-porter feat/parts-069) merged

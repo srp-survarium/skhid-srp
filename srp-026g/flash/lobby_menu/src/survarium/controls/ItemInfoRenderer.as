@@ -101,7 +101,7 @@ package survarium.controls
 
       // An attachment's card: its stats are bonus lines under the title, and the guns it
       // fits (textFieldDescription) a section of their own under them.
-      private var _listBelow:Boolean = false;
+      private var _attachmentStats:Array = [];
       
       public function ItemInfoRenderer()
       {
@@ -262,6 +262,23 @@ package survarium.controls
          return false;
       }
       
+      // Magazine lines are comparisons, never modifiers to apply a second time.
+      private static function magazineLine(stat:Object) : String
+      {
+         var delta:Number = stat.percent != undefined ? stat.percent : stat.delta;
+         var signed:String = delta > 0 ? "+" : "";
+         var heading:String = LocalizationData.getName(stat.label);
+         if(stat.gun) heading += " (" + stat.gun + ")";
+         heading += ": ";
+         if(stat.percent != undefined)
+            return heading + Util.styledChar(signed + delta + "%",delta < 0 ? "green" : "red");
+         var rounds:Boolean = stat.rounds != undefined;
+         var value:String = rounds ? String(stat.rounds) : LocalizationData.format("st_srp_unit_seconds",(stat.ms / 1000).toFixed(2));
+         var diff:String = rounds ? signed + delta : LocalizationData.format("st_srp_unit_seconds",signed + (delta / 1000).toFixed(2));
+         var better:Boolean = rounds ? delta > 0 : delta < 0;
+         return heading + value + " " + Util.styledChar("(" + diff + ")",better ? "green" : "red");
+      }
+
       protected function sortModifiers(regularModifiers:Array, defaultModifiers:Array) : void
       {
          var allModifiers:Array = this._data.modifiers != null ? this._data.modifiers : [];
@@ -277,8 +294,13 @@ package survarium.controls
          if(!_data.isWeapon)
          {
             var properties:PropertiesDescriptor = PropertiesDescriptor.getPropertiesDescriptor("properties");
-            for each(var stat:Object in UpgradeWindow.attachmentStats(int(_data.dictId)))
+            for each(var stat:Object in _attachmentStats)
             {
+               if(stat.delta != undefined || stat.percent != undefined)
+               {
+                  defaultModifiers.push({icon:icons.getIcon(36),label:magazineLine(stat)});
+                  continue;
+               }
                if(stat.frames)
                {
                   // The paired reload alternates clips. These are elapsed times, never a roll
@@ -462,7 +484,7 @@ package survarium.controls
             return null;
          }
          // an attachment's stats are its bonus lines (sortModifiers), not its description's words
-         if(!ownCamouflage && Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
+         if(!ownCamouflage && Boolean(item.itemDescription) && _attachmentStats.length == 0)
          {
             hint = item.itemDescription;
          }
@@ -582,9 +604,9 @@ package survarium.controls
          {
             this.itemAmmoName.visible = false;
          }
+         _attachmentStats = item.isWeapon ? [] : UpgradeWindow.attachmentStats(int(item.dictId));
          var scopeText:String = this.scopeHintText(item);
-         _listBelow = !item.isWeapon && UpgradeWindow.attachmentStats(int(item.dictId)).length > 0;
-         if(!Boolean(scopeText) && _listBelow)
+         if(!Boolean(scopeText) && _attachmentStats.length > 0)
          {
             this.textFieldDescription.visible = false;
          }
@@ -658,7 +680,7 @@ package survarium.controls
       private function naturalHeaderHeight() : Number
       {
          if(getChildByName("reticleBadge") && !textFieldDescription.visible) return 60;
-         return textFieldDescription.visible && !_listBelow ? textFieldDescription.y + textFieldDescription.height : (itemAmmoName.visible ? 55 : 37);
+         return textFieldDescription.visible && _attachmentStats.length == 0 ? textFieldDescription.y + textFieldDescription.height : (itemAmmoName.visible ? 55 : 37);
       }
 
       private function layoutHeader(headerHeight:Number) : void
@@ -713,7 +735,7 @@ package survarium.controls
          this.bottomLine.y = this.bottomBackContainer.y + this.bottomBackContainer.height;
          this.bottomLine.visible = false;
          this.background.height = this.bottomLine.y + 5;
-         if(_listBelow && this.textFieldDescription.visible)
+         if(_attachmentStats.length > 0 && this.textFieldDescription.visible)
          {
             // the guns it fits under its lines, past the card's own line
             this.bottomLine.visible = true;

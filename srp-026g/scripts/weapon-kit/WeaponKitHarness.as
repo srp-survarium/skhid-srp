@@ -262,8 +262,12 @@ package
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
             descriptor.setItemsDictionary([item(GLOVES,Category.GLOVES,"Sniper gloves",0,0),item(GLOVE_SKIN,Category.CAMOUFLAGES,"Snow-20 gloves",0,0),
                item(2296,Category.ASSAULT_RIFLES,"AK-74",2,1),item(77,Category.MACHINE_GUNS,"RPD",2,1),
+               item(3,Category.ASSAULT_RIFLES,"AK-74M",2,1),item(222,Category.MACHINE_GUNS,"RPK-74M",2,1),
+               item(2702,Category.SCOPES,"Bakelite",0,0),
                item(106,Category.SUBMACHINE_GUNS,"PPSh",2,1),item(2740,Category.SCOPES,"Drum",0,0),
                item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(HELMET,Category.HELMETS,"Helmet",1,0),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+            descriptor.getItemDescription(3).item_properties = [{prop_id:134,prop_value:30},{prop_id:138,prop_value:2.4}];
+            descriptor.getItemDescription(222).item_properties = [{prop_id:134,prop_value:45},{prop_id:138,prop_value:3},{prop_id:162,prop_value:3.5 / 3}];
             descriptor.getItemDescription(106).item_properties = [{prop_id:134,prop_value:35},{prop_id:138,prop_value:2.775},{prop_id:162,prop_value:3.7 / 2.775}];
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
@@ -874,6 +878,13 @@ package
       private function checkPartRows() : void
       {
          var Parts:Object = domain.getDefinition("survarium.item.WeaponParts");
+         require(Parts.magazineStats(2702,3).length == 0,"a cosmetic AK magazine has no bonus lines");
+         var smaller:Array = Parts.magazineStats(2702,222);
+         require(smaller.length == 3 && smaller[0].delta == -15 && smaller[1].delta == -500 && smaller[2].delta == -583,
+                 "the same magazine costs the RPK rounds and speeds up both reloads");
+         var shared:Array = Parts.magazineStats(2702,-1);
+         require(shared.length == 2 && shared[0].gun == "RPK-74M" && shared[1].percent == -16.7,
+                 "a shared magazine names the affected gun in the shop");
          var parts:Array = [2682,2683,2685,2686];
          for(var build:int = 0; build < 16; build++)
          {
@@ -912,6 +923,15 @@ package
          window.itemUpdated(gun);
          require(gun.dictId == 106 && gun.rank == 0 && !gun.modifiers.length && magazine.data.itemId == 503,
                  "an account update preserves the gun and drum");
+         var hint:* = new (C("InventoryItemHint"))();
+         addChild(hint);
+         hint.data = inventory.getInventoryItem(503);
+         var lines:* = hint.defaultModifiersList.dataProvider;
+         require(hint.defaultModifiersList.visible && lines.length == 3,"the fitted drum keeps its tradeoffs");
+         require(lines[0].label.indexOf("71 <green>(+36)") >= 0,"drum capacity over the factory magazine");
+         require(lines[1].label.indexOf("<red>(+1.43s)") >= 0 && lines[2].label.indexOf("<red>(+1.90s)") >= 0,
+                 "the drum slows both reloads");
+         removeChild(hint);
          var card:Array = gun.properties;
          require(card[0].prop_value == 71 && card[1].prop_value == 4.202 && Math.abs(card[1].prop_value * card[2].prop_value - 5.603) < 0.0001,
                  "the drum's capacity, tactical and empty reload");

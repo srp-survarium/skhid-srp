@@ -927,7 +927,10 @@ package survarium.upgrade
                _stats[row.dict].push(row);
             }
          }
-         return _stats[dictId] is Array ? _stats[dictId] as Array : [];
+         if(_stats[dictId] is Array) return _stats[dictId] as Array;
+         // A shared magazine can be cosmetic on one gun and change capacity
+         // on another, so its card cannot be cached by attachment ID alone.
+         return WeaponParts.magazineStats(dictId,instance && instance.visible ? hostDictId : -1);
       }
 
       // A weapon's own modifications and its fitted device's and grip's stats, each as a roll of the
