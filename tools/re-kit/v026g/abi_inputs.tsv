@@ -3725,6 +3725,34 @@ va	name	location	role	basis
 0x0034d040	vostok::render::culling::portal_sector_structure::update_portals_visability	ESI	portal structure owner	observed
 0x0034d040	vostok::render::culling::portal_sector_structure::update_portals_visability	entry ESP+4	query-volume pointer forwarded to virtual3C	observed
 0x0034d040	vostok::render::culling::portal_sector_structure::update_portals_visability	entry ESP+8	visibility-byte-array pointer	observed
+0x00070b20	vostok::physics::loose_ptr_base::loose_ptr_base	EDI	loose_ptr_base in the physics object, usually object+4 (0x70E85, 0x7B168, 0x356C35, 0x357025, 0x357905)	observed
+0x00070b20	vostok::physics::loose_ptr_base::loose_ptr_base	ESI	physics allocator from [0x1F1D384], vtable +10h allocates the holder. Patch 415 reserves 12 bytes and stores ESI in its third word for loose_ptr_data::destroy	observed
+0x00070b70	vostok::physics::loose_ptr_base::~loose_ptr_base	ESI	physics object base with its loose_ptr_base at +4	observed
+0x00357010	vostok::physics::bt_dynamic_rigid_body::bt_dynamic_rigid_body	entry ESP+4	the dynamic body to construct	observed
+0x00357010	vostok::physics::bt_dynamic_rigid_body::bt_dynamic_rigid_body	entry ESP+8	shape, stored at +10h	observed
+0x00357010	vostok::physics::bt_dynamic_rigid_body::bt_dynamic_rigid_body	entry ESP+Ch	Bullet body, stored at +14h	observed
+0x003579f0	vostok::physics::bt_ghost_object::collect_overlaps [descriptive]	entry ESP+4	ghost object (+18h the Bullet ghost, +114h count and +11Ch array there)	observed
+0x003579f0	vostok::physics::bt_ghost_object::collect_overlaps [descriptive]	entry ESP+8	output buffer_vector of physics loose_ptrs	observed
+0x00308620	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::push_back	entry ESP+4	vector (begin, end, limit)	observed
+0x00308620	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::push_back	EDI	address of the loose_ptr to append	observed
+0x002f9d50	vostok::physics::assign_loose_ptr [descriptive]	ESI	destination loose_ptr	observed
+0x002f9d50	vostok::physics::assign_loose_ptr [descriptive]	EDI	source loose_ptr	observed
+0x00309470	vostok::physics::release_loose_ptrs_reverse [descriptive]	entry ESP+4	one past the last loose_ptr	observed
+0x00309470	vostok::physics::release_loose_ptrs_reverse [descriptive]	entry ESP+8	first loose_ptr	observed
+0x003094d0	vostok::physics::release_loose_ptrs [descriptive]	EAX	first loose_ptr	observed
+0x003094d0	vostok::physics::release_loose_ptrs [descriptive]	EDI	one past the last loose_ptr	observed
+0x0031aae0	vostok::physics::copy_loose_ptrs [descriptive]	ECX	destination begin	observed
+0x0031aae0	vostok::physics::copy_loose_ptrs [descriptive]	entry ESP+4	source begin	observed
+0x0031aae0	vostok::physics::copy_loose_ptrs [descriptive]	EAX	source end, exclusive	observed
+0x00298ab0	survarium::damage_zone::~damage_zone	ECX	damage zone, vtable 0xA0B87C slot 0	observed
+0x00298ab0	survarium::damage_zone::~damage_zone	entry ESP+4	flags, bit 0 frees the storage. The cook at 0x257128 passes zero	observed
+0x003192c0	survarium::damage_zone_core::~damage_zone_core	ECX	damage zone core	observed
+0x003076a0	survarium::collision_sensor::~collision_sensor	ECX	collision sensor (damage zone +108h)	observed
+0x00070e70	vostok::physics::bt_animated_rigid_body::bt_animated_rigid_body	entry ESP+4	body with the loose_ptr_base at +4 (0x70E85)	observed
+0x0007b150	vostok::physics::bullet_character_controller::bullet_character_controller	entry ESP+4	controller with the physics object at +4 and the loose_ptr_base at +8 (0x7B168)	observed
+0x00356c20	vostok::physics::bt_static_rigid_body::bt_static_rigid_body	entry ESP+4	the static body to construct	observed
+0x00356c20	vostok::physics::bt_static_rigid_body::bt_static_rigid_body	entry ESP+8	shape, stored at +10h	observed
+0x00356c20	vostok::physics::bt_static_rigid_body::bt_static_rigid_body	entry ESP+Ch	Bullet body, stored at +14h	observed
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	stack+4	memory of the ghost (0x1C bytes)	observed
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	stack+8	shape, kept at +10h	observed
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	stack+12	the bullet object (btCollisionObject, world transform at +10h, origin +40h), kept at +18h; its +F8h = the ghost	observed

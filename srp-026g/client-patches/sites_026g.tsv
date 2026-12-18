@@ -1,4 +1,6 @@
 site	va	kind	callee	span	exits	holds	what
+physics.holder_size	0x70B39	code	-	5	allocate@0x70B3E	-	physics::loose_ptr_base constructor (0x70B20), mov eax,[edx+10h] / push 8. EDX is the vtable of the allocator in ESI. Allocate room for its pointer after the count.
+physics.holder_init	0x70B48	code	-	7	publish@0x70B4F	-	physics::loose_ptr_base constructor, mov dword [eax+4],0. EAX holds the new allocation, [EAX] already holds EDI. Save ESI at +8 before publishing to [EDI].
 relocate_ammo.primary	0x289F05	lohook	-	7	ranked@0x289F0C;skip@0x289F6C	frame=ESP:survarium::relocate_ammo_frame item=ESI:survarium::item_record entry=ECX:survarium::item_entry clip=EBX:u32	relocate_item (0x288D60), after the primary compatibility test, movzx edi,byte [ecx+384h]. BL is clip_size, AL required_bags. Lower EDI wins against [esp+68h]. Skip still considers the secondary.
 relocate_ammo.secondary	0x289F77	lohook	-	7	ranked@0x289F7E;skip@0x289FCA	frame=ESP:survarium::relocate_ammo_frame item=ESI:survarium::item_record entry=ECX:survarium::item_entry clip=EBX:u32	relocate_item after the secondary compatibility test, same candidate and clip as the primary, movzx edi,byte [ecx+384h]. Lower EDI wins against [esp+64h]. Skip advances the inventory iterator.
 input_builder.spot_query	0x242196	call	engine_action_present	-	-	-	the input builder's last action query (spot)

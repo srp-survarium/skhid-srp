@@ -589,6 +589,123 @@ def splash_of(run, at):
             "stopping": values[15]}
 
 
+def check_sensor_lifetime(data, patched, check):
+    """A physics object seen by a cloud. Drive the game's holder allocation, overlap
+    collection and both destructors, including the last reference in the zone's cook."""
+    r = Run(pe_sections(data))
+    which = "build" if patched else "original"
+    allocations, frees, queued, deleted = [], [], [], []
+
+    def allocate(r):
+        size = r.arg(0)
+        p = r.allocate(size + 4, 0xCC)
+        r.word(p + size, 0x10)  # first word outside the allocation, as at holder+8 in the crash
+        allocations.append((p, size))
+        return p
+
+    def free(r):
+        frees.append((r.emu.reg_read(UC_X86_REG_ECX), r.arg(0), r.read(r.arg(0) + 4)))
+
+    allocator = r.allocate(4)
+    r.word(allocator, r.vtable({4: (allocate, 20), 6: (free, 16)}))
+    r.stub(lambda r: 0, at=0x420789)  # allocation diagnostics
+    r.stub(lambda r: queued.append(r.emu.reg_read(UC_X86_REG_ECX)), at=0xE0210)
+    r.stub(lambda r: r.emu.reg_read(UC_X86_REG_ECX), 4, at=0x260860)  # Rattle base
+    r.stub(lambda r: None, at=0x22FBB0)  # free a vector's storage
+    r.stub(lambda r: None, at=0xF1850)  # unmanaged_resource base
+    r.stub(lambda r: deleted.append(r.emu.reg_read(UC_X86_REG_EAX)), at=0x1015E0)
+    r.word(0x1F1D9C4, r.allocate(0x40))  # the cook's allocator
+
+    # All five callers of loose_ptr_base, up to each one's store of the owner allocator.
+    # The character controller has another vtable before its physics object.
+    r.word(0x1F1D384, allocator)
+    for start, end, offset in ((0x70E70, 0x70E8D, 4), (0x7B150, 0x7B173, 8), (0x356C20, 0x356C43, 4),
+                               (0x357010, 0x357031, 4), (0x3578F0, 0x357913, 4)):
+        obj = r.allocate(0x40)
+        reached, _ = r.span(start, end, {}, (STOP, obj, 0, 0))
+        holder, size = allocations[-1]
+        base = obj + offset
+        check(f"{which}, constructor {start:#x}: owner and holder point to each other, count one, allocator kept",
+              reached == end and r.read(base) == holder and r.read(base + 4) == allocator
+              and r.read(holder) == base and r.read(holder + 4) == 1 and r.read(holder + size) == 0x10
+              and (size, r.read(holder + 8)) == ((12, allocator) if patched else (8, 0x10)))
+        r.call(0x70B70, regs={UC_X86_REG_ESI: base - 4})
+        check(f"{which}, constructor {start:#x}: owner alone frees and clears its holder",
+              r.read(base) == 0 and frees == [(allocator, holder, 0)])
+        frees.clear()
+
+    for order in ("sensor first", "body first", "two sensors", "expiry after body"):
+        allocations.clear()
+        frees.clear()
+        queued.clear()
+        deleted.clear()
+        body, bullet = r.allocate(0x20), r.allocate(0x100)
+        r.word(bullet, r.vtable({1: (lambda r: None, 4)}))
+        r.word(0x1F1D384, allocator)
+        # bt_dynamic_rigid_body constructs the holder and sets the Bullet object's user pointer.
+        made, popped = r.call(0x357010, (body, 0, bullet))
+        (holder, size), = allocations
+        initial = (made, popped, r.read(body + 4), r.read(holder), r.read(holder + 4))
+        r.word(0x1F1D384, 0)  # the final release must use the allocator of this allocation
+        ghost, overlaps, objects = r.allocate(0x20), r.allocate(0x120), r.allocate(4)
+        r.word(ghost + 0x18, overlaps)
+        r.word(overlaps + 0x114, 1)
+        r.word(overlaps + 0x11C, objects)
+        r.word(objects, bullet)
+        zones = []
+        for _ in range(2 if order == "two sensors" else 1):
+            zone, entries = r.allocate(0x460), r.allocate(4)
+            zones.append(zone)
+            r.word(zone, 0xA0B87C)
+            r.word(zone + 0x108, 0xA0B8A4)
+            r.word(zone + 0x110, entries)
+            r.word(zone + 0x114, entries)
+            r.word(zone + 0x118, entries + 4)
+            r.word(zone + 0x124, 1)
+            r.call(0x3579F0, (ghost, zone + 0x110))  # collect this ghost's one overlap
+        refs = r.read(holder + 4)
+        if order == "sensor first":
+            r.call(0x319D30, (zone, 0))  # ordinary cloud expiry
+        r.thiscall(0x357060, body, 0)
+        if order == "two sensors":
+            r.call(0x319D30, (zones[0], 0))  # leave just the second sensor
+        last = order != "sensor first"
+        check(f"{which}, {order}: the holder starts with one owner and gains a reference per sensor",
+              initial == (body, 12, holder, body + 4, 1) and refs == 1 + len(zones)
+              and (not last or (r.read(holder), r.read(holder + 4), len(frees)) == (0, 1, 0)),
+              f"{size} bytes, {refs} references")
+        zone = zones[-1]
+        fault = None
+        try:
+            if order == "expiry after body":
+                r.call(0x319D30, (zone, 0))  # release forwards at 0x3094D0
+            if patched:
+                # The Sponge drops the last resource reference. Its cook runs later.
+                item = r.allocate(S_SIZE)
+                r.word(item, SYMBOLS["sp_vtable"] + 4)
+                if r.read(zone + 0x124, 1):
+                    r.word(item + S_STATE, SP_CLOUD)
+                    r.word(item + STATE_AT, EXPLODED)
+                r.word(item + S_ZONE, zone)
+                r.word(zone + 0xD0, 1)
+                r.thiscall(r.read(r.read(item)), item, 0)
+                check(f"{order}: Sponge queues its zone once", queued == [zone] and r.read(zone + 0xD0) == 0)
+            for z in zones:
+                r.call(0x256FA0, (z,))  # damage_zone_cook -> damage_zone -> sensor -> loose_ptr
+        except RuntimeError:
+            if patched or not last:
+                raise
+            fault = tuple(r.emu.reg_read(reg) for reg in (UC_X86_REG_EIP, UC_X86_REG_EAX, UC_X86_REG_ECX))
+        if last and not patched:
+            ip = 0x3094F2 if order == "expiry after body" else 0x30949F
+            check(f"{which}, {order}: last sensor reference faults at {ip:#x} with ECX 0x10",
+                  size == 8 and fault == (ip, holder, 0x10) and not frees, str(fault))
+        else:
+            check(f"{which}, {order}: one free through the allocating instance at count zero, zones deleted",
+                  size == (12 if patched else 8) and r.read(holder + size) == 0x10
+                  and frees == [(allocator, holder, 0)] and deleted == zones, f"{frees}, {deleted}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original")
@@ -615,6 +732,8 @@ def main():
         check("the config written here is the pack's artefact_sponge.options, value for value, but the pack's "
               "passive (regen_add 1/60, timeout_mul 0) and description", shipped == mine)
 
+    check_sensor_lifetime(original, False, check)
+    check_sensor_lifetime(built, True, check)
     run = Run(pe_sections(built))
     stock = Run(pe_sections(original))
     game = Game(run, options)

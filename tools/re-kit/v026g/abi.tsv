@@ -1629,6 +1629,18 @@ va	name	source	ret_cleanup	result
 0x0034ce30	vostok::render::culling::portal_sector_structure::sort_portal_ids	manual	4	
 0x0034ce80	vostok::render::culling::portal_sector_structure::initialize_portals_geometry	manual	4	
 0x0034d040	vostok::render::culling::portal_sector_structure::update_portals_visability	manual	8	
+0x00070b20	vostok::physics::loose_ptr_base::loose_ptr_base	manual	0	EAX = EDI. Allocates 8 bytes at 0x70B40 for {EDI, count 1} and publishes the holder at [EDI]. All five callers store ESI at [EDI+4]. Diagnostic 0x9E2890
+0x00070b70	vostok::physics::loose_ptr_base::~loose_ptr_base	manual	0	Drops the owner reference. At zero frees [ESI+4] through [ESI+8] and clears [ESI+4]. With other references clears the object word in the holder. Diagnostic 0x9E28C0
+0x00357010	vostok::physics::bt_dynamic_rigid_body::bt_dynamic_rigid_body	manual	12	EAX the object, vtable 0xA1F2F0. Constructs the holder at 0x357025 and sets the Bullet user pointer at 0x357046
+0x003579f0	vostok::physics::bt_ghost_object::collect_overlaps [descriptive]	manual	8	Appends a loose_ptr for each overlapping Bullet object via its user pointer (+F8h), 0x308620
+0x00308620	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::push_back	manual	4	Appends a reference with 0x2F9D50 and advances the end by four
+0x002f9d50	vostok::physics::assign_loose_ptr [descriptive]	manual	0	Releases the old holder and acquires the new one if they differ
+0x00309470	vostok::physics::release_loose_ptrs_reverse [descriptive]	manual	0	Drops references back to front. On zero, loose_ptr_data::destroy (0xA12CF4) calls the allocator at holder+8, vtable +18h (0x30949F..0x3094B1)
+0x003094d0	vostok::physics::release_loose_ptrs [descriptive]	manual	0	Drops references front to back. At zero frees through the allocator at holder+8 (0x3094EB..0x309504)
+0x0031aae0	vostok::physics::copy_loose_ptrs [descriptive]	manual	0	EAX destination end after copying the range forward with reference counting
+0x00298ab0	survarium::damage_zone::~damage_zone	manual	4	EAX the zone, its core destroyed at 0x298AEB
+0x003192c0	survarium::damage_zone_core::~damage_zone_core	manual	0	Releases the inside list (+158h) at 0x3193C7, destroys the collision sensor at 0x3193E0 and tail jumps to 0xF1850
+0x00356c20	vostok::physics::bt_static_rigid_body::bt_static_rigid_body	manual	12	EAX the object, vtable 0xA1F258. Constructs its holder at 0x356C35 and sets the Bullet user pointer at 0x356C67
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	manual	12	EAX: the ghost
 0x00357aa0	vostok::physics::create_ghost_object	manual		EAX: the bt_ghost_object (kept at collision_geometry+18h)
 0x0030b2b0	survarium::weapon_core_cook::query_weapon_states	manual	20	config resource released at 0x30B97B, ret 14h at 0x30B98E
@@ -3607,7 +3619,7 @@ va	name	source	ret_cleanup	result
 0x00303d10	survarium::grenade_core::reset_pin	manual	0	
 0x003041b0	survarium::grenade_core::on_contact	manual	4	nothing; with +156h and +155h set: (+14Ch - the holder's time [player+324h]) >= +150h clears +156h, else (none queued, +184h FFh) the explosion queued (0x2D2D70, kind 4: a tail jump)
 0x00304220	boost::function<void (vostok::physics::contact_point const &)>::function<grenade_core's bound on_contact>	manual	16	EAX: the function made, vtable 0xA13FAC|1 (manager 0x3042D0, invoker 0x202300), the bind in its buffer (+8)
-0x003076a0	survarium::collision_sensor::~collision_sensor	manual	0	its lists' memory freed; its ghosts not taken out of the physics world
+0x003076a0	survarium::collision_sensor::~collision_sensor	manual	0	Frees geometry slots, releases overlaps (+8..+Ch) via 0x309470 at 0x3076D8 and frees their storage. Leaves ghost removal to the physics world
 0x003080b0	survarium::collision_sensor::insert	manual	8	+1Ch 1; each geometry's ghost into the world (its +3Ch's vt+1Ch with its group and mask)
 0x00309ec0	survarium::grenade_set_core::register_in_game_world	manual	4	
 0x0030a090	survarium::grenade_set_core::ready_to_throw	manual	0	AL: count (+260h) above 0 and the last grenade (+268h) not armed
@@ -3621,7 +3633,7 @@ va	name	source	ret_cleanup	result
 0x00312fd0	survarium::artefact_base::artefact_base	manual	8	EAX: this; reads data/amount, cooldown_sec, spawn_sec, pickup_hint, activation_hint
 0x00313880	survarium::artefact_base::fill_ui_info	manual	4	out +0 the dict id, +4 the count, +6 100 - the cooldown %
 0x00319a70	survarium::damage_zone_core::tick	manual	12	the sensor's contacts (0x3078D0) and the hits
-0x00319d30	survarium::damage_zone_core::deactivate	manual	8	the sensor out (0x308170), +1A8h 0
+0x00319d30	survarium::damage_zone_core::deactivate	manual	8	Removes the sensor (0x308170), clears +1A8h, unsubscribes live players if flag zero and +1ACh set, releases the inside list (0x319DDB)
 0x00319e30	survarium::damage_zone_core::on_deserialized	manual	4	nothing: the zone's sensor contacts rebuilt and its 20 hit records' players found again in the world (active_player_ptr 0x2D0AB0, ESI the world)
 0x0031ba00	survarium::generic_anomaly_core::artefact_respawn_delay	manual	0	EAX: the next spawn's delay in ms from +130h and its variation; one draw of the core's random (+1B8h)
 0x00356f70	vostok::physics::bt_dynamic_rigid_body::bullet_object	manual	0	EAX: [ECX+14h], the Bullet body (a folded `mov eax,[ecx+14h] / ret`, the body's slots +4 and +0Ch)
@@ -3667,7 +3679,7 @@ va	name	source	ret_cleanup	result
 0x0019de90	vostok::render::spot_light_effect<1,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45bc slot 2
 0x00242ae0	survarium::replay_network_client::attach_to_player	manual	4	
 0x00298eb0	survarium::damage_zone::play_deactivated	manual	0	the deactivated sounds (+42Ch) and particles (+44Ch) at the zones' matrices once; draw 0x2993F0 calls it after stop_idle when the zone goes off
-0x00308170	survarium::collision_sensor::remove	manual	4	+1Ch 0; each geometry's ghost out of the world
+0x00308170	survarium::collision_sensor::remove	manual	4	Clears +1Ch, removes the ghost of each geometry on last subscriber and releases the overlaps via 0x3094D0 at 0x30820F
 0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	manual	8	particle_world's vtable 0xA1F93C slot +4Ch: each emitter's time in its cycle (+1FCh, against its duration +220h, the loops counted at +204h) set to the time through 0x35D1C0 (ESI the instance, XMM0 the time); nothing is ticked
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	manual	4	EAX: the entry at ESI, +0 the resource of EAX's handle, +4 the resource of the stack argument's (each count +DCh taken, as animations_pair 0x296F60 makes a pair), +0Ch to +14h (the map's node) zero; +8 (the id) not written
 0x002ef8d0	survarium::animations_registry::take_entry [descriptive]	manual	0	EAX: the head of the free list, taken off it; 0 when the list is empty (all 800h taken; an assertion, the countdown at 0xAE0D2C)
