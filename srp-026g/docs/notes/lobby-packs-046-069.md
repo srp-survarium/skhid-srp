@@ -323,6 +323,13 @@ any objects leave the list.
   mug and kettle. The lanterns supply most of the warm light. A less
   saturated chandelier and cooler reflected light keep the ochre
   wallpaper from tinting the whole scene yellow.
+- The weapon preview looks along −X at (−1.60, 1.37, 3.255). The lamp
+  handle used to cross the barrel in this view. The desk lantern now
+  sits at the near end of the desk, 0.63 m along Z from the weapon,
+  at 64% scale. The mug sits beside it. Workshop point light (2) lights
+  the receiver from above and on the camera side. Its 1.55 m range
+  keeps the light off the standing character. Check both Attachments
+  and Appearance with a dark weapon and the PPSh's wooden stock.
 - The pillow and blanket are a single model. They sit on a thin stock
   mattress on the back rug, with an open book beside it. Light from the
   rear sill crosses the folds. These props are decorative.
@@ -367,7 +374,7 @@ here have zero Y rotation, so `d.y = -cos(rotation.x) * cos(rotation.z)`.
 
 | Source (index in the port) | Disc height in metres |
 | --- | ---: |
-| Desk lantern (8) | −1.38 to −0.13 |
+| Desk lantern (8) | −1.43 to −0.18 |
 | Cupboard lantern (10) | −1.42 to −0.13 |
 | Window (19) | −1.20 to −0.13 |
 | Reflected light by the door (20) | 5.23 |

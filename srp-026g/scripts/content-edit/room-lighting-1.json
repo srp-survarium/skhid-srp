@@ -466,7 +466,7 @@
         "color": [1.0, 0.901, 0.762]
       },
       "to": {
-        "position": [-1.78, 1.19, 2.8],
+        "position": [-1.587, 1.118, 2.629],
         "range": 1.77,
         "attenuation_power": 3.2,
         "intensity": 0.11,
@@ -504,11 +504,11 @@
         "color": [1.0, 0.901, 0.762]
       },
       "to": {
-        "position": [-1.41, 1.73, 2.62],
-        "range": 3.43,
-        "attenuation_power": 2.25,
-        "intensity": 0.159,
-        "color": [1, 0.84, 0.69]
+        "position": [-0.78, 1.697, 3.38],
+        "range": 1.55,
+        "attenuation_power": 3.0,
+        "intensity": 2.45,
+        "color": [0.965, 0.977, 1]
       }
     },
     {
@@ -533,7 +533,7 @@
         "attenuation_power": 1.0
       },
       "to": {
-        "position": [-1.727, 1.19, 2.669],
+        "position": [-1.547, 1.138, 2.541],
         "rotation": [-0.597, 0, -0.6],
         "spot_umbra_angle": 1.0,
         "spot_penumbra_angle": 2.56,
@@ -581,6 +581,13 @@
       "where": {"full_name": "environment_and_lights/light/ambient_light(2)"},
       "from": {"intensity": 0.0048, "side_width": 0.5},
       "to": {"intensity": 0.38, "side_width": 0.62}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "render_visuals",
+      "where": {"lib_name": "ported/v069d_lobby/props/garbage/prop_coffee_mug"},
+      "from": {"position": [-1.587, 0.979, 2.588]},
+      "to": {"position": [-1.543, 0.979, 2.829]}
     }
   ],
   "remove_entry": [
@@ -618,8 +625,8 @@
       "like": {"lib_name": "ported/v069d_lobby/props/furniture/office_table_02"},
       "values": {
         "lib_name": "props/light/stand_group_batlamp",
-        "position": [-1.785, 0.9725, 2.801],
-        "scale": [0.92, 0.92, 0.92],
+        "position": [-1.593, 0.9725, 2.625],
+        "scale": [0.64, 0.64, 0.64],
         "rotation": [0, 0, 0]
       },
       "expected_files": 1
@@ -631,8 +638,8 @@
       "like": {"lib_name": "ported/v069d_lobby/props/furniture/office_table_02"},
       "values": {
         "lib_name": "props/light/stand_group_batlamp_glass_emit",
-        "position": [-1.785, 0.9725, 2.801],
-        "scale": [0.92, 0.92, 0.92],
+        "position": [-1.593, 0.9725, 2.625],
+        "scale": [0.64, 0.64, 0.64],
         "rotation": [0, 0, 0]
       },
       "expected_files": 1
@@ -647,8 +654,8 @@
         "lib_name": "fx/lights/oil_lamp",
         "name": "desk_lantern",
         "full_name": "fx/room/desk_lantern",
-        "position": [-1.785, 1.155, 2.801],
-        "scale": [0.92, 0.92, 0.92]
+        "position": [-1.593, 1.099, 2.625],
+        "scale": [0.64, 0.64, 0.64]
       },
       "expected_files": 1
     },
