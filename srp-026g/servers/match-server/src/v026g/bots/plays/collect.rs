@@ -27,7 +27,7 @@ mod crossing;
 mod stand;
 mod take;
 mod take_block;
-mod ways;
+pub(super) mod ways;
 
 use super::{
     Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,

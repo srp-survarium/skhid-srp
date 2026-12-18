@@ -88,7 +88,7 @@ const HUMAN_LEGS: [u32; 10] = [870, 658, 529, 295, 355, 260, 240, 190, 218, 162]
 
 /// The weight of a second lane `ratio` times L1's cost against L1's 1: its bin's humans' legs over the first bin's ([`HUMAN_LEGS`];
 /// at or under L1's cost the first bin's); none past the table.
-fn human_weight(ratio: f32) -> f32 {
+pub(super) fn human_weight(ratio: f32) -> f32 {
     let bin = ((ratio - 1.0) / 0.05).ceil().max(1.0) as usize - 1;
     HUMAN_LEGS.get(bin).map_or(0.0, |&legs| legs as f32 / HUMAN_LEGS[0] as f32)
 }
@@ -199,6 +199,32 @@ fn region_way(tactics: &Tactics, from: u32, to: u32, open: impl Fn(u32) -> bool)
     None
 }
 
+/// [objective way] A walk through some places in order on the regions' graph: what it costs, and where it goes.
+pub(super) struct WayThrough {
+    /// Its legs' costs, each counted between its own ends ([`RegionWay::cost_between`]), m.
+    pub(super) cost: f32,
+    /// The middles of the regions it goes by, in order.
+    pub(super) points: Vec<Vec3>,
+}
+
+/// [objective way] The least-cost walk from the first of `stops` through the others in order, each leg by the regions `open` gives
+/// true for; none when a stop is on no floor or a leg has no way.
+pub(super) fn way_through(tactics: &Tactics, stops: &[Vec3], open: &dyn Fn(u32) -> bool) -> Option<WayThrough> {
+    let grid = &tactics.world.grid;
+    let mut way = WayThrough { cost: 0.0, points: vec![] };
+    for leg in stops.windows(2) {
+        let [from, to] = [leg[0], leg[1]].map(|at| grid.locate(at, STOP_M).map(|node| tactics.regions().of(node)));
+        let part = region_way(tactics, from?, to?, open)?;
+        way.cost += part.cost_between(tactics, leg[0], leg[1]);
+        way.points.extend(part.points(tactics));
+    }
+    Some(way)
+}
+
+/// [objective way] The floor of a stop of [`way_through`] is looked for this far across from it, m (as the plays find a goal's,
+/// `Ctx::reachable`).
+const STOP_M: f32 = 3.0;
+
 /// The lane test's distance, m: two legs within it of each other all the way are one lane (its 30 m one-sided Hausdorff,
 /// `lane-band-humans-v2.py`); [`HUMAN_LEGS`] was counted with it. A second lane is one only somewhere this far off L1.
 const LANE_TEST_M: f32 = 30.0;
@@ -246,6 +272,12 @@ fn region_tree(tactics: &Tactics, root: u32, open: &dyn Fn(u32) -> bool, back: b
         }
     }
     (cost, next)
+}
+
+/// How far off `lane` (its regions' middles) the farthest of `points` lies, m: the one-sided Hausdorff distance across that says
+/// whether a way leaves a lane.
+pub(super) fn farthest_off(points: &[Vec3], lane: &[Vec3]) -> f32 {
+    points.iter().map(|p| lane.iter().map(|q| p.distance_xz(*q)).fold(f32::INFINITY, f32::min)).fold(0.0, f32::max)
 }
 
 /// [plateau] The second lane of a walk from region `from` to `to` on the plateau method (Abraham, Delling, Goldberg, Werneck,
@@ -297,11 +329,7 @@ fn plateau_way(
             return None;
         }
         let way = RegionWay { cost: regions.iter().map(|r| r.1).sum(), regions };
-        let off = way
-            .points(tactics)
-            .iter()
-            .map(|p| points1.iter().map(|q| p.distance_xz(*q)).fold(f32::INFINITY, f32::min))
-            .fold(0.0, f32::max);
+        let off = farthest_off(&way.points(tactics), &points1);
         (way.leaps(tactics) <= leaps1 && off >= away_m).then(|| {
             let c2 = way.cost_between(tactics, ends[0], ends[1]);
             (way, c2, via)
