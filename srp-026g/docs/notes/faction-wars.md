@@ -88,6 +88,15 @@ sides and keeps the result for late joiners.
   comes first, then as many other items as the kit can hold. The wiki uses
   the same match profiles with personal skills excluded.
 
+## Match skills
+
+Each issued kit receives full Athlete and Packrat for the duration of Faction
+Wars. The server reads the top ranks from the skill tree, adding only what the
+player lacks. These give +5 kg of carrying capacity and reduce the movement
+penalty from weight by 15%. A complete set still grants its own bonus. The
+account keeps its original skills after the match. Both teams and late joiners
+receive the same minimum ranks.
+
 ## Bonuses
 
 The owner, 2026-12-17, after playing the mode: "they felt slow, I think

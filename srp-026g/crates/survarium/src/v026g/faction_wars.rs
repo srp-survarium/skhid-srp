@@ -736,6 +736,23 @@ pub fn previews(level: EquipmentLevel) -> impl Iterator<Item = [(u8, MatchProfil
     })
 }
 
+/// Every Faction Wars kit gets full Athlete and Packrat. Top up only the
+/// personal part of each modifier so a set bonus still applies, and an
+/// already trained player or a returning profile never gets a second grant.
+/// Neither skill changes equipment slots or ammunition counts.
+fn train(profile: &mut MatchProfile) {
+    let tree = skills::SkillsTree::shared();
+    let ranks = [209, 202].map(|id| (id, tree.skill(id).expect("physical skill").levels_amount));
+    let full = tree.modifiers(&ranks);
+    let carry = bot_skills::MAX_CARRIED_WEIGHT;
+    let penalty = skills::modifier_index("overweight_penalty").expect("Packrat modifier");
+    for kit in &mut profile.kits {
+        let own = loadouts::match_kit_skills(kit, &profile.items);
+        kit.modifiers[carry] += (full[carry] - own[carry]).max(0.0);
+        kit.modifiers[penalty] += (full[penalty] - own[penalty]).min(0.0);
+    }
+}
+
 impl Teams {
     /// Pick two factions of the match's band, each pairing of factions as likely as another,
     /// then one of their draws, then assign its sides at random. A level-zero starter uses the
@@ -760,8 +777,8 @@ impl Teams {
         self.0.map(|side| side.faction.id)
     }
 
-    /// Replace the match profile only. Keep the skills of each existing
-    /// profile and offer the same two choices to every account.
+    /// Replace the match profile only. Retain personal skills and bring
+    /// Athlete and Packrat up to the same rank for both roles.
     pub fn arm(self, profile: &mut MatchProfile) {
         // The options writer refuses invalid team numbers.
         let Some(team) = self.0.get(usize::from(profile.team)) else { return };
@@ -771,6 +788,7 @@ impl Teams {
         }
         let kits = team.kits();
         roulette::arm_kits(profile, |n| kits.get(n));
+        train(profile);
         mark_uniform(profile, team.faction.id);
         let name = format!("st_srp_hud_{}", team.faction.name.trim_start_matches("st_"));
         for kit in &mut profile.kits {
@@ -883,6 +901,8 @@ mod tests {
             }
             for (kit, supplied) in profile.kits.iter().zip(&kits) {
                 assert_eq!(kit.state, KIT_USABLE);
+                let carry = bot_skills::kit_carry(&profile.items, &kit.slots, &kit.modifiers);
+                assert!(carry.weight < carry.capacity, "sprinting requires spare capacity: {carry:?}");
                 assert!(kit.name.starts_with("st_srp_hud_") && kit.name.ends_with("_faction"));
                 assert!(kit.slots[2].is_some() && kit.slots[8].is_some());
                 let slots = kit.slots.map(|slot| slot.map(|(i, _)| profile.items[usize::from(i)].dict_id));
@@ -936,6 +956,34 @@ mod tests {
         assert!(Provisions::parse("medkit bandages base_trap").is_ok());
         for invalid in ["", "bandages medkit", "medkit medkit", "medkit bandages bandages", "medkit absent"] {
             assert!(Provisions::parse(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn issued_training_tops_up_partial_ranks_once_and_preserves_other_skills() {
+        let teams = Teams::draw(15, 123).unwrap();
+        let tree = skills::SkillsTree::shared();
+        let full = [209, 202].map(|id| (id, tree.skill(id).unwrap().levels_amount));
+        for ranks in [[(209, 0), (202, 0)], [(209, 2), (202, 3)], full] {
+            let mut own = tree.modifiers(&ranks);
+            let mut expected = tree.modifiers(&full);
+            let speed = skills::modifier_index("movement_speed").unwrap();
+            own[speed] = 0.05;
+            expected[speed] = 0.05;
+            let mut profile = MatchProfile::from_loadout("member", 0, loadouts::starter(),
+                own, Dictionary::shared(), 55);
+            profile.kits.truncate(1);
+            teams.arm(&mut profile);
+            let first = profile.kits.clone();
+            teams.arm(&mut profile);
+            assert_eq!(profile.kits, first);
+            for (index, kit) in profile.kits.iter().enumerate() {
+                let actual = loadouts::match_kit_skills(kit, &profile.items);
+                for (i, &value) in actual.iter().enumerate() {
+                    let want = if index > 0 && i == speed { 0.0 } else { expected[i] };
+                    assert!((value - want).abs() < 1e-5, "kit {index} modifier {i}: {value} vs {want}");
+                }
+            }
         }
     }
 
