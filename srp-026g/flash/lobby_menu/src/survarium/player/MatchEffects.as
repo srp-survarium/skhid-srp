@@ -127,9 +127,8 @@ package survarium.player
          return isNaN(speed) ? 1 : 1 / (1 + speed);
       }
 
-      // A round's card lines a weapon's stats take (ammo-cards-1.json): its range (164, x100, both
-      // damage distances: ammo_data::load's k_max_ and k_min_damage_distance, which ammo.tsv keeps
-      // one), its minimum damage (176, x100, k_min_damage_amount) and its chambering speed (191).
+      // The ammo card carries either one range factor (164) or a pair (204 and 205).
+      private static const ROUND_FULL_RANGE:int = 204, ROUND_MINIMUM_RANGE:int = 205;
       private static const ROUND_RANGE:int = 164, ROUND_MINIMUM_DAMAGE:int = 176, ROUND_CHAMBER_SPEED:int = 191;
 
       // A card stat (its prop_id) of `item`, already with the item's own modifications, as a
@@ -157,7 +156,8 @@ package survarium.player
             case 140:
                // Full damage up to, minimum damage from: x the round's k_max_ / k_min_damage_distance
                // (ammo_data::load 0x332440; the weapon's distances times them).
-               return value * roundFactor(item,ROUND_RANGE,100);
+               var range:Number = roundLine(item,propId == 139 ? ROUND_FULL_RANGE : ROUND_MINIMUM_RANGE);
+               return value * (isNaN(range) ? roundFactor(item,ROUND_RANGE,100) : range / 100);
             case 141:
                // Minimum damage: x the round's k_min_damage_amount, a bullet keeping at most its full
                // damage (update_bullet_position 0x32F0E0).

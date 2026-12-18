@@ -734,6 +734,7 @@ items	name	base_cost	premium	form
 2266	ammo_7.62x51_scar_ap	300	false	
 2267	ammo_7.62x51_socom16	200	false	
 2268	ammo_5.56x45_fnc	60	false	
+2269	ammo_23mm_slug	15	false	
 2270	mp5a1	15000	false	
 2271	svu_a	75000	false	
 2272	l85a2	72000	false	

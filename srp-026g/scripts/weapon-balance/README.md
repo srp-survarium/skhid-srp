@@ -21,6 +21,10 @@ bounded by chamber time. Shotgun figures assume all pellets connect; the
 additional half-pellet column exposes that sensitivity. See the note before
 comparing theoretical shotgun and rifle results at distance.
 
+The audit applies the new round choices from `ammo-levels-1.json` to the snapshot
+and uses the original round's drag and lifetime for a copy. The PPSh Drum row uses
+the PPSh with its magazine fitted. The tactical AK-74 inherits the AK-74M stats.
+
 The same-band test in `tools/check weapon-balance` reports the median time
 to kill for each of the three [equipment bands](../../docs/notes/equipment-buffs.md#fight-length)
 at 10, 20 and 40 m. It takes the roster and initial ammo choices from the

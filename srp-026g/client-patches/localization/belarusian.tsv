@@ -3977,6 +3977,8 @@ st_srp_ak74_stock	Іншы прыклад
 st_srp_ak74_stock_desc	AK-74 · Іншы прыклад
 st_srp_ammo069_23mm_r_desc	Патрон калібру 23 мм, снараджаны шротам, для КС-23М. Наносіць высокую шкоду па небраніраваных мэтах.
 st_srp_ammo069_23mm_r_name	23x75R, шрот
+st_srp_ammo_23mm_slug_desc	Патрон з адной цяжкай куляй для КС-23М. Б’е дакладней за шрот, але зблізку наносіць менш шкоды.
+st_srp_ammo_23mm_slug_name	23x75R, куля
 st_srp_ammo_buckshot	Картэч
 st_srp_ammo_fnc_desc	Толькі для FN FNC. Павышае ўзровень рыштунку камплекта да 3.
 st_srp_ammo_fnc_name	5.56x45 FNC III
