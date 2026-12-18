@@ -3,6 +3,32 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-19 — Sponge exit and physics references
+
+The revision 106 Research exit fault at `0x30949F` came from the last
+sensor reference to a destroyed physics object. Its holder lacked space
+for the allocator read by the final release. Patch 415 keeps the allocator
+in a third word. It leaves the world's teardown order, reference counts
+and saved records alone. See the [native trace](notes/client_patch.md#3154-physics-reference-lifetime).
+
+On the revision 106 base, `tools/check sponge` reproduced the fault before
+the fix. With the fix it passed (`4bc69b08ce2b`), covering all five
+constructors and final release by the owner, sensor destructor or zone
+deactivation. The stock control also faulted on late expiry at `0x3094F2`.
+
+The merge with `release/next` at `0a1fc1be3e` passed `sponge`
+(`81458715299e`), `zone-guards` (`92681195e972`), `executable-report-native`
+(`31e81646ce37`) and `hook-entry` (`11546b3bd412`, 46,211 cases). Two active
+Sponge II zones queued independently. The first deletion left one reference
+and the second freed it once. `patches-crate` (`1d43dc65cafd`) passed
+1,047 tests with five ignored and passed Clippy with warnings denied.
+The local `tools/test-build 106` executable
+has SHA-256 `54a90d604dd5700eab2f38496198013a92f31ad7f6c6d1c0ccebb3c65433840c`.
+
+For an in-game check, leave Research while a Sponge cloud overlaps a body,
+then rejoin. Repeat with two active Sponge II clouds. In-game verification
+and release remain open.
+
 ## 2026-12-18 — Cascade with Rattle and Coil
 
 Patch 109 takes the recipients at activation. A shared Rattle uses the

@@ -14,6 +14,12 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Physics reference lifetime](notes/client_patch.md#3154-physics-reference-lifetime)
+  stays in the native constructor. Patch 415 keeps the allocator with the
+  reference so a sensor can release it after its object has gone. Unicorn
+  reproduced the revision 106 Sponge exit fault and verified both release
+  orders. In-game verification and release remain open.
+
 - [Sponge](notes/sponge.md) can enter its two unarmed container states in
   the London garage. The shared reader uses the number of containers in
   the *owning* anomaly. Keeper's hidden copies remain ineligible, even on a

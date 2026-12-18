@@ -3537,6 +3537,11 @@ INSTALLS[0x1F3DE0] = (ENTRY, "buffer_writer::w<unsigned char>: serialize_write_u
                              "frame with the dump off and room in the buffer, else the stock function", None, None)
 INSTALLS[0x80FA0] = (ENTRY, "buffer_writer::w<bool>: serialize_write_bool, the field appended without the frame "
                             "with the dump off and room in the buffer, else the stock function", None, None)
+# Patch 415 (physics_holders_026g.asm)
+INSTALLS[0x70B39] = (JUMP, "physics::loose_ptr_base requests three words for the holder, then allocates at 0x70B3E",
+                     None, None)
+INSTALLS[0x70B48] = (JUMP, "physics::loose_ptr_base stores the allocator in the holder before publishing at 0x70B4F",
+                     None, None)
 # Patch 358 (the Rust patch config_key_crc's code hooks, config_key_crc_026g.asm)
 INSTALLS[0xF6B2B] = (JUMP, "binary_config_value::operator[]: the key's CRC seed 0xFFFFFFFF in EBX, then the "
                            "table's initializer at 0xF6B51", None, None)

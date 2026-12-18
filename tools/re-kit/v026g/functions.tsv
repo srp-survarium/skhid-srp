@@ -1491,6 +1491,23 @@ va	status	ref_021d	name
 0x0034ce30	reviewed	0x002148e6	vostok::render::culling::portal_sector_structure::sort_portal_ids
 0x0034ce80	reviewed	0x002149aa	vostok::render::culling::portal_sector_structure::initialize_portals_geometry
 0x0034d040	reviewed	0x00214afc	vostok::render::culling::portal_sector_structure::update_portals_visability
+0x00070b20	observed		vostok::physics::loose_ptr_base::loose_ptr_base
+0x00070b70	observed		vostok::physics::loose_ptr_base::~loose_ptr_base
+0x00357010	reviewed		vostok::physics::bt_dynamic_rigid_body::bt_dynamic_rigid_body
+0x003579f0	reviewed		vostok::physics::bt_ghost_object::collect_overlaps [descriptive]
+0x00308620	reviewed	0x001eb903	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::push_back
+0x002f9d50	reviewed		vostok::physics::assign_loose_ptr [descriptive]
+0x00309470	reviewed		vostok::physics::release_loose_ptrs_reverse [descriptive]
+0x003094d0	reviewed		vostok::physics::release_loose_ptrs [descriptive]
+0x0031aae0	reviewed		vostok::physics::copy_loose_ptrs [descriptive]
+0x003192c0	reviewed		survarium::damage_zone_core::~damage_zone_core
+0x003076a0	reviewed	0x001eae06	survarium::collision_sensor::~collision_sensor
+0x00308170	reviewed	0x001eb5a0	survarium::collision_sensor::remove
+0x00319d30	reviewed	0x001f6a3b	survarium::damage_zone_core::deactivate
+0x00070e70	reviewed		vostok::physics::bt_animated_rigid_body::bt_animated_rigid_body
+0x0007b150	reviewed	0x0021cca5	vostok::physics::bullet_character_controller::bullet_character_controller
+0x00356c20	reviewed	0x0021bb7f	vostok::physics::bt_static_rigid_body::bt_static_rigid_body
+0x00357060	reviewed	0x0021c2e1	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'
 0x003578f0	reviewed	0x0021be7f	vostok::physics::bt_ghost_object::bt_ghost_object
 0x00357aa0	reviewed	0x0021bed1	vostok::physics::create_ghost_object
 0x0030b2b0	observed	0x001ef9e2	survarium::weapon_core_cook::query_weapon_states
