@@ -96,6 +96,10 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   `icon_<icon + 1>.png` (85 KS-23M, 86 Mauser M.712, 96 AKMSU, 97 FAMAS, 98 H&K G3SG/1);
   `CombatLogItem` finds `CombatLogWeapon<icon>` by name (as #948), so a batch adds only its
   bitmaps and classes.
+- **The nine workshop weapons (pack metro-weapons, 2026-12-18):** they came with their donors' icons
+  (the Bastard an Izh-27's 32, the Valve an MP-153's 19). No build has icons of them:
+  `make_weapon_icons_metro.py` draws 102 to 110 from their lobby cells;
+  `content-edit/metro-weapons-shots-1.json` gives each its number, before `weapon-stats.tsv`.
 - **Checked:** `scripts/kill-feed-icons/check-combat-log/check.sh` also adds a kill row for every
   icon 0 to 99 and checks what it shows (the frame, or `CombatLogWeapon<icon>` with the clip hidden
   when the hud defines that class)
