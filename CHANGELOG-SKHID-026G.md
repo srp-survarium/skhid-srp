@@ -9,6 +9,14 @@ release that made it what it is now.
 
 ---
 
+## 18 Dec, 19:18 — the new weapons sound right (update required)
+
+Start the game through the launcher: it downloads the update (about 130 MB).
+
+- **The nine new weapons play their own shots.** Until now they played the AK-74U's.
+- **Their shots are heard as far as any other gun's.** Until now others heard them clearly only from 20 m; bots hear them from as far as other guns too.
+- **They have their own icons in the kill feed.** Until now they showed other guns': the Bastard an MP-27M shotgun, for one.
+
 ## 18 Dec, 17:50 — nine new weapons and four sights (update required)
 
 Start the game through the launcher: it downloads the update (about 745 MB).
