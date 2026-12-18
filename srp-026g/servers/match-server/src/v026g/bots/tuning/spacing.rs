@@ -16,8 +16,8 @@ pub(crate) struct SpacingTuning {
     /// Off: every walk takes the least-cost way.
     pub(crate) lane_draw: Option<LaneDrawTuning>,
     /// [objective way] A bot on its way to a Research unit it captures draws a way by a route humans took against the direct one
-    /// (`plays/objective_way.rs`). Off: the direct way.
-    pub(crate) objective_way: Option<ObjectiveWayTuning>,
+    /// (`plays/objective_way.rs`).
+    pub(crate) objective_way: ObjectiveWayTuning,
 }
 
 /// The lane draw's settings ([`SpacingTuning::lane_draw`]). Each is a measure of the root cause's lane test or of the live humans'
@@ -111,7 +111,7 @@ impl Default for SpacingTuning {
             apart_m: Metres::of(1.1),
             queue: QueueTuning::default(),
             lane_draw: Some(LaneDrawTuning::default()),
-            objective_way: Some(ObjectiveWayTuning::default()),
+            objective_way: ObjectiveWayTuning::default(),
         }
     }
 }

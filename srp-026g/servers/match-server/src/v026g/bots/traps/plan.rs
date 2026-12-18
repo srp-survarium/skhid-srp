@@ -106,7 +106,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     let facts = Facts {
         now: due.now,
         play: bot.playing.assignment.as_ref().map(|a| a.kind).filter(|_| !task_waived),
-        at_post: t.at_post && waits_at_post(bot, due),
+        at_post: waits_at_post(bot, due),
         carrying: me.carrying.is_some(),
         health: super::super::pools::own_health(bot.features.stock.pools, me.health),
         enemy: if job.is_some() {
