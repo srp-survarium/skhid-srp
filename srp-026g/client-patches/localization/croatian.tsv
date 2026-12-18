@@ -4480,6 +4480,7 @@ st_srp_loadout_title	Komplet
 st_srp_loadout_unfit	ne može igrati
 st_srp_lobby_basement	Podrum
 st_srp_lobby_bunker	Bunker
+st_srp_lobby_chapel	Kapela
 st_srp_lobby_hangar	Hangar
 st_srp_lobby_room	Soba
 st_srp_lobby_sync_pending	Sinkronizacija s poslužiteljem. Nepotvrđene promjene mogu biti poništene.

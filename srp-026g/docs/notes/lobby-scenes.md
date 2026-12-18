@@ -1,7 +1,7 @@
 # Lobby scenes
 
 The owner (2026-10-30): "a lobby selection screen" in place of a lobby by faction. A button in
-the lobby opens a window of four cards, a picture and a name each (the owner,
+the lobby opens a window of five cards, a picture and a name each (the owner,
 2026-10-31: drawn as the rooms' map-vote cards); a click on one shows that lobby, behind a fade. In a squad every member is shown its commander's
 pick ("when someone joins your squad, they go into your lobby, so it switches for them"). Exe
 patch 81 (`client-patches/rust/patches/src/lobby_scene.rs`), the lobby movie's window
@@ -20,6 +20,7 @@ patch 81 (`client-patches/rust/patches/src/lobby_scene.rs`), the lobby movie's w
   | 2  | the Basement (`st_srp_lobby_basement`) | `lobby_scene/day`, the classic (stock) |
   | 3  | the Bunker (`st_srp_lobby_bunker`) | `lobby_scene/stk2_bunker`, S.T.A.L.K.E.R. 2 |
   | 4  | the Hangar (`st_srp_lobby_hangar`) | `lobby_scene/hangar_046`, the 0.46c2 hangar |
+  | 5  | the Chapel (`st_srp_lobby_chapel`) | `lobby_scene/chapel`, the ruined church |
 
 - **The button** is the player panel's, top left, in the premium button's place (the owner,
   2026-10-31: "remove premium button and put lobby button there instead"): the original's
@@ -36,11 +37,11 @@ patch 81 (`client-patches/rust/patches/src/lobby_scene.rs`), the lobby movie's w
   dictionary keys (`client-patches/localization`), every language's.
 - **The pick is kept in user.cfg** as the console variable `srp_lobby` (`srp_lobby 3`), written by
   the exe (user.cfg saved at once when it changed), read once into `Lobby` (`Lobby::parse`): no
-  line, an empty or unknown value is the Room. The four lobbies ship with the game (the owner,
+  line, an empty or unknown value is the Room. The five lobbies ship with the game (the owner,
   2026-10-30: "lobby files can't be missing"): there is no fallback for a missing one.
 - **The window** (`LobbyWindow`, the lobby movie's ActionScript; its frame, cards, gold pick, press
-  routing and opening are `survarium/rooms/CardWindow`, the faces' window's too): the four cards
-  in id order, two by two, each a rooms map-vote card (`RoomsRoom`): 280 x 190, the lobby's render
+  routing and opening are `survarium/rooms/CardWindow`, the faces' window's too): the five cards
+  in id order, three above two, each a rooms map-vote card (`RoomsRoom`): 280 x 190, the lobby's render
   over the whole card (`RoomsLook.cover`, as `mapRender`), its name in white on a band of black at 0.62 along the
   bottom 58 px; the pick framed gold (3 px), the others 1 px. The pictures are the empty scenes
   (the owner, 2026-10-31: no character), from the stock camera, made by the diagnostics sweep's
@@ -48,10 +49,9 @@ patch 81 (`client-patches/rust/patches/src/lobby_scene.rs`), the lobby movie's w
   srp the pick (`request_players_range(2 095 000 000 + id, 1)`, srp's `3B` at a reserved start,
   `lobby.md` 2.16) and closes the window; Esc and the button close it too. What it shows the exe
   tells it (`root.srp_lobby_state(pick, shown)`), at its first frame and at each change.
-  The pictures are the lobbies' stock views without anyone in them (camp @12, bunker @8,
-  hangar @8, the classic): 560 x 380, twice the card, JPEG at q90 as the game's map renders are
-  (`flash/lobby_menu/bitmaps/SrpLobby*.jpg`, 255 KB the four), cut from 2560 x 1440 captures of the
-  diagnostics sweep's `empty`.
+  The pictures (`flash/lobby_menu/bitmaps/SrpLobby*.jpg`) are 560 × 380 JPEGs at twice
+  the card size, cropped from the diagnostic sweep's `empty` captures. The first four
+  came from 2560 × 1440 frames and the Chapel from a 1920 × 1080 frame.
 - **srp keeps each online account's pick** (in memory, `Player::lobby_pick`; none before one) and
   sends it back in `0xA1`: two bytes after the squad (after the id alone for none), the receiver's
   own pick and its commander's (0 none; no squad, none). A pick changed is `squads_dirty`: every
@@ -71,6 +71,210 @@ patch 81 (`client-patches/rust/patches/src/lobby_scene.rs`), the lobby movie's w
 - **Client only, beside srp's memory of the picks:** a match is the same whatever lobby (no
   simulation change: `3B` and `0xA1` are lobby messages).
 
+## Building the Chapel
+
+The Chapel uses the normal lobby camera, 1.96 m behind the player. The nave sits
+at an angle so the player leaves the doorway and rose window visible. The reference
+shows the east end only. The Fringe Settlers have barricaded the west door
+and hung a harvest wreath from its upper rail. A small Fort carving stands on
+the candle shelf. Both entrances are free of crosses. The clearing to the left
+of the player has no anomaly, artifact or green light source.
+
+The builder in `scripts/chapel` writes seven native static models. `nave.py` gives
+each one a separate random seed so that changing a window leaves the rubble in
+place. `structure.py` defines the materials and transforms from the chapel's
+local axes (across, up, along the nave) into lobby metres. `mesh.py` writes
+indexed surfaces with their bounds, vertex frames, UVs and material assignments.
+
+| Source | Geometry |
+| --- | --- |
+| `roof.py` | Trusses, wall plates and purlins, rafters and broken boards |
+| `masonry.py` | Fitted stone courses on solid walls, including both gables |
+| `gallery.py` | Left arcade, gallery, stairs and slatted crate |
+| `windows.py` | East doorway, four lancets, west window surrounds and the rose with three medallions |
+| `hearth.py` | Firewood and torch bracket, with shared origins for the light and flames |
+| `ground.py` | Soil, sloping banks, the stream from the east sill and the fern at the gravel lip |
+| `nave.py` | Assembly, sunbeams, stock props and the water step beside the hearth |
+| `foliage.py` | Sheltered versions of the stock bushes, roots and ferns and the dead twigs from London |
+| `west.py` | West portal, window boards, broken pew, watch post and candle stands |
+| `offerings.py`, `crow.py` | Plaited wreath, ties and two perched hooded crows |
+| `candle.py` | Dipped tapers, burnt stubs, pooled wax and layered flames |
+
+The builder places Fort's carved figures, the rocks and the kettle by their stock
+model names. For the undergrowth it copies just the render parts and settings,
+keeping every level of detail. Only the Chapel copies point at leaf and twig
+materials without outdoor wind. The nine models share four new instances.
+The ferns' distant leaves and the roots' bark already stand still.
+`materials.py` derives local material instances from 0.26g, including
+the cutout foliage, glass, window leading, timbers and shallow water. Keep the
+stock switch combinations when changing a shader. The game loads precompiled
+variants and can fail during startup if a variant is missing.
+
+`wood.py` maps the long faces of beams to individual boards in the stock
+atlases. Keep the margins at plank seams and map cut ends separately. The
+ground uses the same gravel coordinates across the silt boundary. Submerged
+moss follows the depth of the channel so the end of a row of triangles does
+not show through the water. The crows use the Keeper's feather atlas for the
+mantle and its darker specular map for the flight feathers.
+
+Three copies of the game's light volume pass through gaps in the roof and
+two more through the boarded window above the broken pew. All five share
+the sun direction and a local material that makes the dust more visible.
+The west windows share a six-petal wheel and gold willow leaves on an
+indigo field. They use a separate palette so the east glass stays unchanged.
+The two gaps in the glass above the pew are at the same depth as the origins
+in `WEST_SHAFTS`. Check the openings and where the shafts end after moving
+the glass, boards or trusses.
+
+The two pale areas of the boarded lancet follow the surviving splinters.
+They sample one continuous field of mottled light from the stucco texture.
+The backs of the twisted lead strips must stay clear of the coloured panes
+at depth −3.890 m. A strip centred at −3.886 m and 8 mm thick used to put
+its back face in the same plane as the glass.
+
+### Shadows on the west door
+
+The wreath casts onto the planks from a short point light. The iron pulls
+and straps get their fill from a separate unshadowed light. Keep the
+hinge tips outside the first light's range. A single shadowed lamp at
+`at(0.65, 2.57, -3.14)` with range 2.10 m and intensity 0.66 made the
+shadows on the ironwork jump. The wood beside the hinge stayed steady.
+Changing the minimum screen factor or enabling static shadows failed to
+stabilise the fittings. Removing shadows from that lamp isolated the
+problem but lost the wreath's shadow too.
+
+To check it, run the diagnostic orbit with the player visible at 2560 × 1440,
+shadow quality 2. Use yaw 200°, first at 1.96 m, then 1.50 and 2.40 m.
+At each distance use pitches −9.5°, −11°, −13°, −14°, −16° and −19°,
+holding each for 1.28 s. Also hold −13° at 1.96 m for six samples.
+Watch the upper wing of the hinge to the left of the wreath and the
+right sides of both rings. In the local 0.26g client the largest luma
+step at the hinge fell from 50.7 to 3.2 on a 0–255 scale across the three
+distances. The shared point-light shaders matched point-light-faces@1.
+The change is local to this scene. The cause inside the renderer and any
+connection with flicker in matches remain open.
+
+### Dressing and lighting
+
+The watch post reuses the stock military packing case, radio and oil lamp.
+The lamp's glass reservoir sits inside a tin foot with a wire guard. The
+burner, wick and shadow-casting light share a position relative to the lid.
+The detail poses include the watch post and each of the west windows.
+
+Runoff enters under the east door through a gap in the middle slab. Follow
+the centre of the sill recess through the last four bends in `ground.py` when
+moving the doorway. The banks narrow to fit the gap. Small waves curl behind
+the stones and the two pegs of the settlers' plank step, where a kettle sits
+within reach of the fire. The shallow end disappears into gravel before the
+squad positions. Check the water line against the underside of both boards
+and check that the step still bears on the bank.
+
+The stone shelf holds eight candles and the carving has five. Three wicks
+on the stone and two on the wood are lit. Their small flames are static.
+The oil lamp casts a shadow. The candle groups each use soft lights to
+avoid projecting one sharp shadow from several separate flames. One
+broad light reaches the fern and the foreground gravel. Check the floor
+from both ends of the nave when changing its range.
+
+The Bunker supplies the camera track, ambient sound and the weapon preview
+position in the open space beside the character. The Chapel
+uses a church environment probe from Level 01, its own lights and camera
+collision boxes. Sharpening and the two fog ranges belong to this environment.
+At 1080p a sharpening amount of 0.52 softened the carving and the gravel,
+while 1.36 made the brightest edges of the leaves harsh. Check a full-size
+crop before changing the current 1.24.
+
+The torch uses the stock particle system. A local copy of the
+bonfire disables its built-in point light so the smaller shadow-casting lamp at
+the hearth controls the light on the wall.
+
+From the repository root with `srp-game-data` on PATH, use a fresh output directory.
+Keep the `london-v042-7` source pack next to `lobby-stk2-bunker-8`. The builder
+reads the three bare bushes and their shared material from that pack.
+
+```sh
+python3 srp-026g/scripts/chapel/make_pack.py --db "$SKHID_STOCK_DB" \
+  --bunker "$SKHID_PACKS_DIR/lobby-stk2-bunker-8" \
+  --out "$SKHID_PACKS_DIR/lobby-chapel-1"
+```
+
+For a local test, pass each file explicitly. The pack filter for `maps.tsv`
+can otherwise omit the new lobby project. In Bash with `setup` set to the
+local test folder, run the following command group.
+
+```bash
+files="$SKHID_PACKS_DIR/lobby-chapel-1/files"
+inputs=()
+while IFS= read -r -d '' file; do
+    inputs+=("$file=${file#"$files/"}")
+done < <(find "$files" -type f -print0)
+tools/test-patch "$setup" "${inputs[@]}" srp-026g/flash/lobby_menu --exe chapel
+```
+
+Build against a setup without older trials of the same pack. When a model
+loses a surface, an earlier preview can still supply its old render folder.
+In a local test this made the whole floor and the outer walls lose their
+materials. Compare the mounted `render/*/converted_model` paths as well as
+the bytes of the generated files.
+
+Check the resulting file list for that project. Select the lower right card, switch
+away and back, and restart with the saved `srp_lobby 5`. For an empty capture,
+use a diagnostic build with the following sweep. The first pose lets the player
+load. From the second pose onward the dress code leaves the scene empty.
+
+```text
+empty
+15 0 0 1.96
+11 0 0 1.96
+10 180 0 2.45
+10 -5 22 2.3
+9 -42 0 2.4
+8 29 0 2.42
+7 130 0 4.6
+7 -127 0 4.6
+7 85 1 4.6
+7 -84 0 4.6
+7 0 -22 3.8
+7 14 51 3.8
+7 -140 32 3.8
+```
+
+These poses show the nave, west entrance, roof, side views, far end of the
+camera orbit and both sides of the trusses. Take the card from the second pose.
+Crop the centre of the 1920 × 1080 frame to the card aspect ratio and scale it
+to 560 × 380.
+
+For detail checks append the following poses after the orbit. Each sets a
+new focus point. Restart the sweep before recording ordinary orbit poses again.
+
+```text
+9 -12 30 3.6 2.45 4.12 5.84 0
+9 -15.87 8 3.1 3.51 3.0 10.37 0
+9 -12 -29 1.87 0.66 0.15 2.31 0
+9 20 5 2.05 -1.11 1.82 5.07 0
+9 31 -1 2.28 -2.94 1.39 1.99 0
+9 -15.87 -4 2.82 3.46 1.51 10.37 0
+9 164.13 3 2.92 -0.981 1.77 -5.41 0
+9 -123 2 1.48 3.24 1.57 -2.625 0
+9 153 -8 0.898 -2.78 1.01 -4.57 0
+9 169 -5 1.34 0.120 1.09 -5.175 0
+9 156 -13 1.24 1.27 0.451 -4.35 0
+9 164.13 2 2.12 -2.976 2.18 -5.163 0
+9 164.13 2 2.12 0.843 2.18 -6.249 0
+9 -11 -23 1.15 3.42 0.016 10.135 0
+9 -26 -21 1.24 1.90 0.13 3.50 0
+```
+
+The camera boxes were checked against the generated geometry and the stock
+LOD0 meshes, with yaw and pitch sampled every 0.125° from the 1.2 m pivot.
+Of 2,767,680 centre rays, 157,497 reached the ground, water or small foreground
+stone before the game's minimum distance of 1.5 m. These were confined to the
+steep upward pitch range described below. The four corners of the near plane
+were also sampled at 0.5° intervals outside the minimum clamp. One corner
+grazed the transparent margin of a fern at yaw −33.5° and pitch 7.5°. The
+stock leaf texture has zero alpha within six texels of that point. Repeat this
+check when moving the carvings, trusses, foreground foliage or choir stalls.
+
 ## When the pick is known
 
 - **The start shows the saved pick.** The lobby menu asks for its scene at the game's start,
@@ -83,7 +287,7 @@ patch 81 (`client-patches/rust/patches/src/lobby_scene.rs`), the lobby movie's w
 - The lobby menu is made once, at the game's start (`game::create_lobby_menu`), and asks for its
   scene with its movies in one query (0x21E450); the exe asks for the saved pick's lobby there
   instead of `lobby_scene/day`.
-- **A project that fails to load is a bug** (the four ship with the game; one without its camera
+- **A project that fails to load is a bug** (the five ship with the game; one without its camera
   track is logged in `srp_patches.log`, and the lobby menu takes its results as they are, as the
   stock game would). A missing project crashes the project's cook (a null config read at
   0x22C11E, `project_cooker_simple::create_game_objects`; seen in a game, 2026-10-29): the
@@ -182,11 +386,10 @@ against the original's code on the same objects; captured in a game, below):
 
 ## What a lobby project must give (for the content packs)
 
-A lobby is an ordinary `projects/lobby_scene/<id>/client_project` (and `.lua`), made as the
-classic's. This file is the one spec of every lobby; each pack's own notes (its source, the
-manifest's choices, each version) are the pack's: `lobby-packs-046-069.md` (the hangar and the
-camp, #776) and `lobby-packs-stk2.md` (the bunker, #802). What the exe and our patches take from
-it:
+A lobby uses an ordinary `projects/lobby_scene/<id>/client_project` like the classic.
+The Chapel builder writes this binary config directly. For the other packs, see
+`lobby-packs-046-069.md` (the hangar and camp, #776) and `lobby-packs-stk2.md`
+(the bunker, #802). The executable and patches use the following conventions.
 
 - **The character stands at the origin, facing yaw pi** (looking along -z), as in the classic.
   The lobby's own character is made at (0, 0, 0) (0x21CCD2), the squad panels' at (1, 0, 0.5) and

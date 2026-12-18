@@ -4480,6 +4480,7 @@ st_srp_loadout_title	Комплект
 st_srp_loadout_unfit	не для бою
 st_srp_lobby_basement	Підвал
 st_srp_lobby_bunker	Бункер
+st_srp_lobby_chapel	Каплиця
 st_srp_lobby_hangar	Ангар
 st_srp_lobby_room	Кімната
 st_srp_lobby_sync_pending	Синхронізація із сервером. Непідтверджені зміни може бути скасовано.

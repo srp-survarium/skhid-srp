@@ -392,9 +392,11 @@ def main():
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     node = language.named(ours, nodes, "srp_lobby")
     variable = language.console_variable(ours, node)
+    # Newer handlers prepend their variables. Check the original chain in place.
+    where = names.index("where")
     expect(variable[0] == "srp_lobby" and variable[2] == 4 and variable[3] == 1 and names.count("srp_lobby") == 1
            and names[-1] == "localization"
-           and names[:4] == ["where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume"]
+           and names[where:where + 4] == ["where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume"]
            and names.index("s_music_volume") < names.index("srp_lobby") < names.index("localization"),
            f"configs.start: `srp_lobby`, a saved string of 4 bytes, in the console's list once, after patch 79's "
            f"`localization` and patch 83's, before patch 88's `s_music_volume`, patch 112's and patch 133's command "
@@ -413,6 +415,7 @@ def main():
     ours.call_at(CC_STRING, (STAND_IN + 0x100, STAND_IN + 0x80, 32, 1), {UC_X86_REG_EAX: STAND_IN})
     for label, text in [
         ("run.py's (LF, r_resolution last)", b"localization english\nsrp_lobby 4\nr_resolution 1280x720\n"),
+        ("the Chapel", b"srp_lobby 5\nr_resolution 1280x720\n"),
         ("the game's (CRLF)", b"localization czech\r\nr_resolution 1280x720\r\nsrp_lobby 1\r\n"),
         ("no end of line", b"srp_lobby 3\nr_resolution 1280x720"),
     ]:
@@ -440,6 +443,7 @@ def main():
         ("no pick saved, the Room", "", [(project, ("lobby_scene/camp_069", 0x40), True, "replayed")]),
         ("the Basement (2)", "2", [(project, ("lobby_scene/day", 0x40), True, "replayed")]),
         ("an unknown value, the Room", "9", [(project, ("lobby_scene/camp_069", 0x40), True, "replayed")]),
+        ("the Chapel (5)", "5", [(project, ("lobby_scene/chapel", 0x40), True, "replayed")]),
         ("the Hangar (4)", "4", [(project, ("lobby_scene/hangar_046", 0x40), True, "replayed")]),
         ("the Bunker (3)", "3", [(project, ("lobby_scene/stk2_bunker", 0x40), True, "replayed")]),
         ("the Bunker (3) without its track: logged, the lobby menu takes it as it is", "3",

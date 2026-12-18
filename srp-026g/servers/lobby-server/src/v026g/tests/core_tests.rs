@@ -1832,8 +1832,12 @@ fn a_squad_info_carries_the_lobby_picks() {
         None,
         "the commander's squad info is as it was"
     );
+    // A commander's Chapel pick also reaches a member who kept the Room.
+    pick(&mut world, alice, 5);
+    assert_eq!(picks(&world.take(alice)), Some((true, [5, 5])));
+    assert_eq!(picks(&world.take(bob)), Some((true, [1, 5])));
     // A start past the picks is no pick.
-    pick(&mut world, bob, 5);
+    pick(&mut world, bob, 6);
     assert_eq!(picks(&world.take(bob)), None);
 }
 

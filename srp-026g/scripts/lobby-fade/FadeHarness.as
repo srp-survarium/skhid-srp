@@ -20,8 +20,8 @@ package
    // - whole with the loading spinner (1000, 1): black where no panel is, the spinner on it, the
    //   panel drawn over it; a second call: one black, still the first child;
    // - gone (0, 0): off the display list;
-   // - the lobby window (srp_lobby_window, its button's toggle): four cards, the state the exe
-   //   tells (srp_lobby_state: the pick 3 marked), opened and closed, then left open (check.sh's
+   // - the lobby window (srp_lobby_window, its button's toggle): five cards, the state the exe
+   //   tells (srp_lobby_state: the pick 5 marked), opened and closed, then left open (check.sh's
    //   window.png); the player panel with the lobby button in the premium button's place (none
    //   left there), drawn at the top left.
    // Prints "FADE ..." lines (trace) and ends with "FADE RESULT pass" or "FADE RESULT fail: ...".
@@ -124,7 +124,7 @@ package
          lobby.srp_scene_fade(0,0);
          if(shade.parent != null)
             failures.push("gone: the black still on the root");
-         lobby.srp_lobby_state(3,2);
+         lobby.srp_lobby_state(5,2);
          lobby.srp_lobby_window();
          setTimeout(this.window,200);
       }
@@ -144,8 +144,25 @@ package
          else
          {
             trace("FADE window: " + int(w.width) + " x " + int(w.height) + " at " + int(w.x) + "," + int(w.y));
-            // two by two of vote-sized cards (280 x 190)
-            if(w.width < 2 * 280 || w.height < 2 * 190)
+            // Three above two, with the Chapel last in the centred second row.
+            if(w.count != 5 || w.getChildByName("4") == null)
+               failures.push("missing Chapel card");
+            else if(w.getChildByName("4").y <= w.getChildByName("2").y ||
+                    w.getChildByName("4").x <= w.getChildByName("3").x)
+               failures.push("Chapel card misplaced");
+            else
+            {
+               var chapel:Object = w.getChildByName("4");
+               var picture:Object = chapel.getChildAt(0);
+               if(picture.bitmapData.width != 560 || picture.bitmapData.height != 380 ||
+                     Math.abs(picture.width - 280) > 0.1 || Math.abs(picture.height - 190) > 0.1)
+                  failures.push("Chapel thumbnail size");
+               if(chapel.getChildAt(chapel.numChildren - 1).text.toUpperCase() !=
+                     HarnessText.DATA.english["st_srp_lobby_chapel"].toUpperCase())
+                  failures.push("Chapel label");
+               trace("FADE Chapel card at " + chapel.x + "," + chapel.y);
+            }
+            if(w.width < 3 * 280 || w.height < 2 * 190)
                failures.push("the lobby window too small: " + w.width + " x " + w.height);
             lobby.srp_lobby_window();
             if(w.parent != null)

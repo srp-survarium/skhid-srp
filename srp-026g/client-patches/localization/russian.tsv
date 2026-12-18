@@ -4480,6 +4480,7 @@ st_srp_loadout_title	Комплект
 st_srp_loadout_unfit	не для боя
 st_srp_lobby_basement	Подвал
 st_srp_lobby_bunker	Бункер
+st_srp_lobby_chapel	Часовня
 st_srp_lobby_hangar	Ангар
 st_srp_lobby_room	Комната
 st_srp_lobby_sync_pending	Синхронизация с сервером. Неподтверждённые изменения могут быть отменены.
