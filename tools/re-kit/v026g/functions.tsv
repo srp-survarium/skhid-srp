@@ -3225,3 +3225,9 @@ va	status	ref_021d	name
 0x002f43a0	reviewed		survarium::players_checker::update [descriptive]
 0x002f4800	reviewed		survarium::respawn_point_core::is_free [descriptive]
 0x003171d0	reviewed		survarium::player_respawn_rule_base::select_respawn_points [descriptive]
+0x00304bd0	observed	0x001e9ed0	survarium::booby_trap_core::on_enter
+0x00304db0	observed		survarium::booby_trap_core::tick
+0x003078d0	observed	0x001eaf45	survarium::collision_sensor::query_overlapping_objects
+0x00307cf0	observed	0x001eb215	survarium::collision_sensor::notify_and_erase_left_objects
+0x00307d90	observed	0x001eb28d	survarium::collision_sensor::notify_and_add_incoming_objects
+0x00307fa0	observed	0x001eb4d7	survarium::collision_sensor::contact_test

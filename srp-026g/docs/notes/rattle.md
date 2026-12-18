@@ -6,21 +6,54 @@ In v0.11 and v0.26 the Spring pool has three Rattles and the Onyx pool has
 two (`chemical-plant-rattle-1.json`). Keeper still has 20 dormant Rattles
 in its hidden pool on every map.
 
-Carrying Rattle makes its carrier's footsteps heard 15 % less far: the
-boots' quiet steps, to which each carried copy adds (below). Activating it
-silences footsteps and shots for ten seconds before duration modifiers. The cooldown is
-40 seconds. Its active glow is a greyish yellow mist, which its carrier
-sees too, as Onyx's, Spring's and Larkspur's (below). It wears as they do:
-each activation spends a use (below). The active state saves the remaining
-duration in milliseconds after the common artefact record.
+Each carried Rattle reduces the distance at which others hear your
+footsteps by 15%. This stacks with quiet boots. Activating a fresh Rattle
+silences footsteps and shots for ten seconds before duration modifiers.
+The cooldown is 40 seconds. The carrier and other players see a faint cool
+grey mist during activation. Each activation spends one use. The active
+state saves the remaining duration in milliseconds after the common
+artefact record.
 
 The [Coil](coil.md) is the same object with a vtable of its own and the same slots
 (`rattle_026g.c` `coil_vtable`, `coil_construct`); its glow is made by this pack's `glow`.
 
-The manifest uses rattle@7 from `scripts/rattle/make_pack.py`. The client
+The manifest uses rattle@8 from `scripts/rattle/make_pack.py`. The client
 localization tables provide its twelve translations. The linked client
 test is `tools/check rattle`. Keeper's registration and delivery test
 is `tools/check artefact-keeper`.
+
+## Rattle II
+
+Skill 543 costs one point after spending 17 in Knowledge of the Forest.
+It sits in row V, column 1. Its owner can cross any [bear trap](bear_traps.md)
+while their own Rattle is active, even at a sprint. The trap stays armed.
+This works for the holder alone, regardless of who set the trap. An enemy
+or a teammate close behind can trigger it under the usual rules. Standing
+on it when the effect ends can trigger it too. Wear affects the sound
+reduction but the bypass lasts for the whole activation. A Coil that ends
+the activation also ends the bypass.
+
+Each armed trap calls the collision sensor at trap +10h from `tick`
+(0x304E0D). Patch 109 checks the sensor vtable (0xA045AC) and the holder's
+kit (modifier 40 bit 19) at 0x307A02, after a successful contact test.
+A protected player's contact follows the same path as a miss, before the
+engine adds it to the touching list. The original loop still releases its
+loose reference. Other sensors, including damage zones, keep every contact.
+
+The native entry callback (0x304BD0, slot +3Ch) chooses the closest new
+entrant. Once it returns, the sensor remembers entrants while it stays
+active (0x307E13). Filtering before both steps lets another body trigger
+the trap in the same tick and makes expiry work without movement. The check
+reads the existing active state (4) and container slots on each contact.
+It adds no timer, remembered contacts or world fields.
+
+## Active mist
+
+Pack `rattle@8` reduces the emission rate and particle limits to 65% of
+the original, rounding limits up to whole particles. The three emissive
+materials and both copies of the point light colour use RGB (0.26, 0.27,
+0.28), down from (0.62, 0.57, 0.35). Both views and all 23 worn tiers
+derive from that base. The Coil keeps its own colour and density.
 
 ## Implementation history
 
@@ -295,8 +328,8 @@ Patch number
   it should give -15% not sound but length", "it will be good when stacked and will be obvious from
   formulas". So a carried Rattle no longer lowers its carrier's step volume (0.5 from @4 to @6): his
   steps are heard 15 % less far, as the boots' quiet steps make them (footsteps.md, "Quiet steps").
-- The value is the boots' key: pack rattle@7's `data/passive/srp_quiet_steps_modifier` 0.15 in
-  `artefact_rattle.options` (no `steps_sound_volume_3rd_person` in its passive any more). The
+- Since rattle@7 the boots and Rattle use the same modifier. In `artefact_rattle.options`,
+  `data/passive/srp_quiet_steps_modifier` is 0.15. The
   server's game data has it as `survarium::v026g::artefacts::Effects::Rattle { quiet_steps, .. }`,
   which the wiki's artefact card shows as "Step distance -15%" and its formulas page adds to the
   boots' quiet steps. The game's texts write it from the data (`{data/passive/srp_quiet_steps_modifier

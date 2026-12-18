@@ -305,7 +305,7 @@ st_artefact_rattle_description	Вашы крокі чуваць з адлегл�
 st_artefact_rattle_name	Бразготка
 st_artefact_search_failed	Артэфакт не знойдзены
 st_artefact_search_success	Вы дасталі артэфакт!
-st_artefact_sponge_description	Павольна аднаўляе ўзровень таксінаў. Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
+st_artefact_sponge_description	Павольна аднаўляе ўзровень таксінаў. Пры ўдары лопаецца і ўтварае таксічнае воблака на час да 15 с.
 st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Узяць артэфакт ({USE})
 st_ash12_description	Апісанне пакуль недаступнае.
@@ -3928,7 +3928,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Спецпрапанова
 st_speed_booster_description	Энергетычны напой з высокім утрыманнем кафеіну і таўрыну. Стымулюе цэнтральную нервовую сістэму і дае зарад бадзёрасці.
 st_speed_booster_name	Энергетык "Торнадо"
-st_sponge_activation_hint	Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
+st_sponge_activation_hint	Пры ўдары лопаецца і ўтварае таксічнае воблака на час да 15 с.
 st_sponge_pickup_hint	Павольна аднаўляе ўзровень таксінаў.
 st_spot_action	Пазначэнне праціўнікаў
 st_spring_activation_hint	Спружына актываваная! Вы хутчэй рухаецеся, цэліцеся і аднаўляеце энергію. Кулі менш запавольваюць вас.
@@ -4000,10 +4000,14 @@ st_srp_artefact_534_description	Пасля смерці артэфакты ка�
 st_srp_artefact_534_name	Кур’ер
 st_srp_artefact_535_description	Вашы Катушкі слабяць толькі артэфакты ворагаў, але не саюзнікаў.
 st_srp_artefact_535_name	Катушка II
+st_srp_artefact_536_description	Пасля вашага кідка Губку пры ўдары можа падабраць хто заўгодна, нават вораг. Застаецца 70% ад бягучага зараду. Чым меншы зарад, тым карацей дзейнічае воблака, тым меншую шкоду яно наносіць за секунду і тым павольней аднаўляецца ўзровень таксінаў.
+st_srp_artefact_536_name	Губка II
 st_srp_artefact_541_description	Пасіўныя эфекты вашых артэфактаў дзейнічаюць і на жывых саюзнікаў у радыусе 9 м.
 st_srp_artefact_541_name	Рэзананс
 st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
+st_srp_artefact_543_description	Пакуль Бразготка актыўная, мядзведжыя капканы пад вамі не спрацоўваюць нават падчас спрынту. Для іншых яны застаюцца ўзведзенымі.
+st_srp_artefact_543_name	Бразготка II
 st_srp_artefact_points	 адз.
 st_srp_artefact_power	Сіла артэфакта
 st_srp_artefact_restore	Аднаўленне сілы артэфакта

@@ -16,6 +16,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod gas;
 pub mod machine;
 pub mod record;
 

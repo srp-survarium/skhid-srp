@@ -59,9 +59,9 @@ pub(super) fn kind_of(artefact: raw::Artefact) -> Option<Kind> {
     Kind::of(artefact_kind(artefact)?)
 }
 
-/// Whether `artefact` is of a kind whose copies wear ([`wears`]).
+/// Whether the quick slot shows charge. Sponge II spends its own charge at impact.
 pub(super) fn worn_kind(artefact: raw::Artefact) -> bool {
-    artefact_kind(artefact).is_some_and(wears)
+    artefact_kind(artefact).is_some()
 }
 
 /// A copy at its activation (artefact_base::action's hook, after its enable_active): its kind and
@@ -320,11 +320,13 @@ pub fn lifebone_uncounted(ctx: &Context<'_>) -> bool {
         use raw::site::artefact_own_lifebone as site;
         let Some(item) = site::lifebone(ctx) else { return false };
         if uncounted(ctx.thread(), item) { return true; }
+        let sponge = artefact_kind(item) == Some(keeper::Kind::Sponge);
+        let charge = if sponge { wear(item).power(WearRate::Sponge) } else { 1.0 };
         let power = power(ctx.thread(), item, Phase::Passive);
-        if power == 1.0 { return false; }
+        if power == 1.0 && charge == 1.0 { return false; }
         let Some(args) = site::frame(ctx) else { return false };
         let (Some(tick), Some(record)) = (args.tick(), args.record()) else { return false };
-        let scaled = regeneration_values(record).at_power(Regeneration {
+        let scaled = regeneration_values(record).at_charge(charge).at_power(Regeneration {
             rate: *tick.rate(), delay_ms: *tick.delay(), limit: *tick.limit()
         }, power);
         *tick.rate() = scaled.rate;
@@ -691,9 +693,14 @@ fn holder_rate(thread: &Thread, player: raw::Player) -> WearRate {
     if master { WearRate::Master } else { WearRate::Standard }
 }
 
-/// The rate a copy wears at: its holder's, the standard one in no inventory.
+/// Sponge II always keeps 70%, even if a different player takes it.
+fn copy_rate(kind: Option<keeper::Kind>, holder: WearRate) -> WearRate {
+    if kind == Some(keeper::Kind::Sponge) { WearRate::Sponge } else { holder }
+}
+
+/// The rate used by the quick slot and the Pilgrim restoration clock.
 pub(super) fn rate(thread: &Thread, item: raw::Artefact) -> WearRate {
-    holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player))
+    copy_rate(artefact_kind(item), holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player)))
 }
 
 fn holder_power(thread: &Thread, player: raw::Player, remaining: f32) -> f32 {
@@ -708,9 +715,12 @@ fn holder_power(thread: &Thread, player: raw::Player, remaining: f32) -> f32 {
 /// its holder's time, as [`restore`] gives it back).
 pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> (ArtefactWear, Strength) {
     let wear = wear(item);
-    let Some(player) = holder(item) else { return (wear, Strength::steady(wear.power(WearRate::Standard))) };
-    let rate = holder_rate(thread, player);
-    let share = |wear: ArtefactWear| holder_power(thread, player, wear.power(rate));
+    let rate = rate(thread, item);
+    let Some(player) = holder(item) else { return (wear, Strength::steady(wear.power(rate))) };
+    let share = |wear: ArtefactWear| {
+        let charge = wear.power(rate);
+        if rate == WearRate::Sponge { charge } else { holder_power(thread, player, charge) }
+    };
     // SAFETY: the live copy's own state.
     let state = State::parse(unsafe { *item.state() });
     if state == State::Active {
@@ -732,7 +742,9 @@ pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> (ArtefactWear
 /// ([`disabled`]). What every effect a copy gives is scaled by: a copy worn to 90 % near one Coil
 /// works at 81 %.
 pub(super) fn power(thread: &Thread, item: raw::Artefact, phase: Phase) -> f32 {
-    let wear = phase_wear(item, phase);
+    // The Sponge's own charge scales its rate addition in lifebone_uncounted. Kit bonuses
+    // and interference still apply to the whole modifier, as on a fresh Sponge.
+    let wear = if artefact_kind(item) == Some(keeper::Kind::Sponge) { ArtefactWear::FRESH } else { phase_wear(item, phase) };
     let Some(player) = holder(item) else {
         return wear.power(WearRate::Standard);
     };
@@ -1158,8 +1170,8 @@ pub fn wear_load(ctx: &mut Context<'_>) {
 
 /// The Pilgrim container's restoration at a player's tick (`battery.carrier_tick`: EDI now, EBP the
 /// tick's ms): a living holder whose current kit restores ([`SrpModifier::ArtefactRestore`]) gets
-/// the tick's uses back on each worn copy of its containers in its passive, of every kind that
-/// wears ([`wears`]), at the holder's wear rate (an active copy keeps the power it fires with). A
+/// the tick's uses back on each worn copy in its passive, at the same rate the quick slot
+/// shows. Armed copies and the clouds of earlier throws keep the charge they fired with. A
 /// restored Spring's movement node is read at the next selection of the holder's animations, so
 /// one is asked for this tick, as a Spring linked or unlinked is.
 pub fn restore(ctx: &Context<'_>) {
@@ -1170,7 +1182,7 @@ pub fn restore(ctx: &Context<'_>) {
     if unsafe { *player.alive() } == 0 {
         return;
     }
-    let resting = || contained(player).filter(|&(_, kind, state)| wears(kind) && state == State::Passive);
+    let resting = || contained(player).filter(|&(_, _, state)| state == State::Passive);
     if resting().all(|(copy, ..)| wear(copy) == ArtefactWear::FRESH) {
         return;
     }
@@ -1182,7 +1194,7 @@ pub fn restore(ctx: &Context<'_>) {
     let mut spring = false;
     for (copy, kind, _) in resting() {
         let worn = wear(copy);
-        let restored = restoration.restored(worn, rate, now, elapsed);
+        let restored = restoration.restored(worn, copy_rate(Some(kind), rate), now, elapsed);
         if restored != worn {
             set_wear(copy, restored);
             spring |= kind == keeper::Kind::Spring;
@@ -1193,12 +1205,39 @@ pub fn restore(ctx: &Context<'_>) {
     }
 }
 
+pub(super) fn spend_use(item: raw::Artefact) {
+    set_wear(item, wear(item).after_use());
+}
+
 pub fn wear_use(ctx: &mut Context<'_>) {
     // SAFETY: the site holds the live artefact base.
     if let Some(item) = unsafe { raw::site::artefact_wear_use::item(ctx) }
-        && worn_kind(item) {
-        set_wear(item, wear(item).after_use());
+        && artefact_kind(item).is_some_and(wears) {
+        spend_use(item);
     }
+}
+
+/// Only the bear trap's sensor ignores a Rattle II holder. The normal active
+/// state ends on expiry, death or a Coil's cut_active. Wear still affects the
+/// sound, but this interaction lasts for the whole activation at any speed.
+pub fn bypasses_trap(ctx: &Context<'_>) -> bool {
+    use raw::site::artefact_trap_contact as site;
+    // SAFETY: query_overlapping_objects keeps its sensor and this loose_ptr
+    // alive until the contact loop finishes. Other sensors use this loop too.
+    let owner = unsafe {
+        let Some(sensor) = site::sensor(ctx) else { return false };
+        if *sensor.vtable() != raw::image::TRAP_SENSOR_VTABLE {
+            return false;
+        }
+        site::contact(ctx).and_then(|entry| entry.holder()?.object()?.owner())
+    };
+    // SAFETY: the live physics owner's player cast is the same one the
+    // trap uses to measure distance. Bodies without a player pass through.
+    let Some(player) = owner.and_then(|owner| unsafe { raw::engine_collision_owner(Some(owner)) }) else {
+        return false;
+    };
+    skills(player).rattle_ii()
+        && contained(player).any(|(_, kind, state)| kind == keeper::Kind::Rattle && state == State::Active)
 }
 
 /// A carried Rattle's share of full power, for patch 59's quiet (`artefact.rattle_power`, from

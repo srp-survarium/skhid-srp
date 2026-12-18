@@ -305,7 +305,7 @@ st_artefact_rattle_description	Askeleesi kuuluvat {data/passive/srp_quiet_steps_
 st_artefact_rattle_name	Helistin
 st_artefact_search_failed	Artefaktia ei löytynyt
 st_artefact_search_success	Sait artefaktin! 
-st_artefact_sponge_description	Palauttaa toksiinitasoa hitaasti. Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
+st_artefact_sponge_description	Palauttaa toksiinitasoa hitaasti. Puhkeaa osuessaan ja muodostaa myrkkypilven enintään 15 sekunniksi.
 st_artefact_sponge_name	Sieni
 st_artefact_take_teammate	Ota artefakti ({USE})
 st_ash12_description	Kuvausta ei vielä ole.
@@ -3928,7 +3928,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Erikoistarjous
 st_speed_booster_description	Energiajuoma, jossa on kofeiinia ja tauriinia. Virkistää ja stimuloi keskushermostoa.
 st_speed_booster_name	Tornado-energiajuoma
-st_sponge_activation_hint	Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
+st_sponge_activation_hint	Puhkeaa osuessaan ja muodostaa myrkkypilven enintään 15 sekunniksi.
 st_sponge_pickup_hint	Palauttaa toksiinitasoa hitaasti.
 st_spot_action	Vihollinen havaittu
 st_spring_activation_hint	Jousi aktivoitu! Liikut ja tähtäät nopeammin, energia palautuu nopeammin ja luodit hidastavat sinua vähemmän.
@@ -4000,10 +4000,14 @@ st_srp_artefact_534_description	Kuoleman jälkeen varustesarjan artefaktit siirt
 st_srp_artefact_534_name	Kuriiri
 st_srp_artefact_535_description	Kelasi heikentävät vain vihollisten artefakteja, eivät joukkuetoveriesi.
 st_srp_artefact_535_name	Kela II
+st_srp_artefact_536_description	Kuka tahansa, myös vihollinen, voi poimia heittämäsi Sienen heti sen osuessa. Siihen jää 70 % jäljellä olevasta latauksesta. Pienempi lataus lyhentää pilven kestoa, vähentää sen vahinkoa sekunnissa ja hidastaa toksiinitason palautumista.
+st_srp_artefact_536_name	Sieni II
 st_srp_artefact_541_description	Artefaktiesi passiiviset vaikutukset koskevat myös eläviä joukkuetovereita 9 m:n säteellä.
 st_srp_artefact_541_name	Resonanssi
 st_srp_artefact_542_description	Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. "He hehkuvat, sinä loistat"
 st_srp_artefact_542_name	Kaskadi
+st_srp_artefact_543_description	Kun Helistin on aktiivinen, voit juosta karhunrautojen yli laukaisematta niitä. Ne voivat yhä laueta muiden pelaajien kohdalla.
+st_srp_artefact_543_name	Helistin II
 st_srp_artefact_points	 pistettä
 st_srp_artefact_power	Artefaktin voima
 st_srp_artefact_restore	Artefaktin voiman palautus

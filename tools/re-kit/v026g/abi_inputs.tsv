@@ -8702,3 +8702,21 @@ va	name	location	role	basis
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x317250	ESI the point (its checkers passed), EBP the frame; next mov eax,[ebp+10h] / mov ecx,[ebp+8] / push / push / call 0x2F4800; exe patch 414 (respawn.point_test) refuses there a point with a body within 1 m across and 2 m in height, to 0x317270	observed
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x317280..0x31730A	the candidates shuffled by the rule's generator (+1A0h, 0x3175C0) and sorted by priority (+18h, unsigned, the highest first; 0x3177A0, then 0x317930 on the first 16 and 0x317A90 on the rest)	observed
 0x003171d0	survarium::player_respawn_rule_base::select_respawn_points	at 0x31733D	EAX the k-th candidate ([EBP+8] k, the team's slot reused, 0x31732B) of the first min(due, candidates) (EDI, 0x31730D..0x317329); next lea ecx,[ebp+18h] / push ecx / mov [ebp+18h],eax / call 0x3174C0 onto [EBP+1Ch] (ESI); 0x317349 the loop's increment. Each point once; exe patch 414 (respawn.point_take) leaves there one within 1 m across and 2 m in height of a point already chosen	observed
+0x00304bd0	survarium::booby_trap_core::on_enter	ECX	the trap's collision sensor at trap+10h (subtract 10h to fire at 0x304D5A)	observed
+0x00304bd0	survarium::booby_trap_core::on_enter	entry ESP+4	new contacts, a vector of loose_ptrs. The closest of several wins at 0x304C44	observed
+0x00304bd0	survarium::booby_trap_core::on_enter	entry ESP+8	the simulation time for the hit or delayed action, 0x304D78 and 0x304D96	observed
+0x00304db0	survarium::booby_trap_core::tick	ECX	the trap, queried as a sensor at +10h while armed (0x304DFF)	observed
+0x00304db0	survarium::booby_trap_core::tick	entry ESP+4	the tick delta in milliseconds subtracted from the state timer at 0x304DF7	observed
+0x00304db0	survarium::booby_trap_core::tick	entry ESP+8	current time in milliseconds checked against the delayed action at 0x304DC1	observed
+0x00304db0	survarium::booby_trap_core::tick	entry ESP+0Ch	low byte gates the tick (0x304DB1)	observed
+0x003078d0	survarium::collision_sensor::query_overlapping_objects	EAX	the sensor (ESI), +14h geometries, +18h count. Each contact at 0x307A02 contributes one loose_ptr before the exits and entries	observed
+0x003078d0	survarium::collision_sensor::query_overlapping_objects	entry ESP+4	delta passed to notify_objects_inside at 0x307A4D	observed
+0x003078d0	survarium::collision_sensor::query_overlapping_objects	entry ESP+8	time passed to the leave and enter calls at 0x307A16 and 0x307A3D	observed
+0x00307cf0	survarium::collision_sensor::notify_and_erase_left_objects	entry ESP+4	sensor with the previous inside list at +8h, slot +44h receives departures at 0x307D72	observed
+0x00307cf0	survarium::collision_sensor::notify_and_erase_left_objects	entry ESP+8	the current contact list (0x307D2C)	observed
+0x00307cf0	survarium::collision_sensor::notify_and_erase_left_objects	entry ESP+0Ch	time for the leave callback (0x307D63)	observed
+0x00307d90	survarium::collision_sensor::notify_and_add_incoming_objects	EAX	the list of current contacts. Entries absent from the sensor's inside list are new (0x307DDB)	observed
+0x00307d90	survarium::collision_sensor::notify_and_add_incoming_objects	entry ESP+4	sensor, receives the new contacts via slot +3Ch before remembering them while active (0x307E11)	observed
+0x00307d90	survarium::collision_sensor::notify_and_add_incoming_objects	entry ESP+8	time for the entry callback (0x307DFF)	observed
+0x00307fa0	survarium::collision_sensor::contact_test	entry ESP+4	sensor. Check each geometry (+14h) until contact at 0x308027	observed
+0x00307fa0	survarium::collision_sensor::contact_test	entry ESP+8	loose_ptr copy of the possible contact, released on either return path (0x308032 and 0x30806A)	observed

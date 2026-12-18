@@ -2005,16 +2005,12 @@ va	status	ref_021d	name
 0x00307790	inferred-high	0x001eaea1	survarium::collision_sensor::resolve_links
 0x00307810	inferred-high	0x001eaf0a	survarium::objects_filter_predicate::operator()
 0x00307870	inferred-medium		survarium::collision_sensor::min_normalised_distance
-0x003078d0	inferred-high	0x001eaf45	survarium::collision_sensor::query_overlapping_objects
 0x00307a90	inferred-high	0x001eb072	survarium::collision_sensor::notify_and_erase_just_removed_objects
 0x00307b60	inferred-high	0x001eb12b	survarium::collision_sensor::remove_loosed_ptrs
 0x00307bf0	inferred-high	0x001eb1ba	survarium::collision_sensor::tick
 0x00307c50	inferred-high	0x001eb1d9	survarium::left_objects_predicate::operator()
-0x00307cf0	inferred-high	0x001eb215	survarium::collision_sensor::notify_and_erase_left_objects
-0x00307d90	inferred-high	0x001eb28d	survarium::collision_sensor::notify_and_add_incoming_objects
 0x00307e80	inferred-high	0x001eb33a	survarium::collision_sensor::notify_objects_inside
 0x00307f00	inferred-medium	0x001eb3bf	survarium::collision_sensor::filter_sensed_objects
-0x00307fa0	inferred-high	0x001eb4d7	survarium::collision_sensor::contact_test
 0x003080b0	inferred-high	0x001eb57a	survarium::collision_sensor::insert
 0x00308170	inferred-high	0x001eb5a0	survarium::collision_sensor::remove
 0x00308220	inferred-high	0x001eb5cf	survarium::collision_sensor::requery_overlapping_objects
@@ -3709,7 +3705,6 @@ va	status	ref_021d	name
 0x00303b60	inferred-medium		survarium::grenade_core::explode
 0x00303c10	inferred-medium		survarium::grenade_core::insert
 0x00303c10	inferred-high		survarium::grenade_core::add_to_physics_world
-0x00304db0	inferred-medium		survarium::booby_trap_core::tick
 0x003056d0	inferred-medium		survarium::booby_trap_core::explode
 0x0030a4a0	inferred-medium		survarium::grenade_core::apply_explosion
 0x00318400	inferred-medium		survarium::deserialize_player_input
@@ -3826,7 +3821,6 @@ va	status	ref_021d	name
 0x003107b0	inferred-high		survarium::weapon_core_melee_state::weapon_core_melee_state
 0x003043b0	inferred-medium		survarium::booby_trap_core::is_active
 0x003049c0	inferred-medium		survarium::booby_trap_core::set_transform
-0x00304bd0	inferred-high	0x001e9ed0	survarium::booby_trap_core::on_enter
 0x00304e80	inferred-high	0x001ea06a	survarium::booby_trap_core::insert
 0x00304f00	inferred-medium		survarium::booby_trap_core::remove
 0x00304f30	inferred-high	0x001ea169	survarium::booby_trap_core::use_execute

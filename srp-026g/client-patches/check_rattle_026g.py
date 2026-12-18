@@ -3,7 +3,7 @@
 in the default build on made-up cooks, inventories, players, weapons, sound
 proxies and propagators, beside the original exe where they differ.
 
-    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-7 folder>]
+    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-8 folder>]
 
 Requires Python `unicorn`. The built exe's sections are loaded as they are
 and its code (the arena's block rattle.code, linked by link_026g.py) runs as
@@ -43,6 +43,9 @@ sound run through the game's own code to the point proxy it plays, and a
 listener's frame (the propagator the game makes of that proxy, 0x5C7A0, the
 voice's volume) gives the volume; his own game in first person plays them
 as hud proxies, quieted the same; another player's own sounds are not.
+Rattle II (patch 109) exercises the real trap tick, contact filter, entry and
+state change, with the physics contacts supplied by the fixture. The content
+check covers both views of the mist at every wear tier.
 What each case checks is printed.
 """
 import argparse
@@ -64,8 +67,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ARENA = base.arena()
 SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith(("rt_", "rattle_"))}
 STATE = SYMBOLS["rt_g"]
-# the content pack (release/content.tsv rattle@7), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-7")
+# the content pack (release/content.tsv rattle@8), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-8")
 # struct rattle (rattle_026g.c's _Static_asserts)
 R_DURATION, R_LEFT, R_PASSIVE_QUIET, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
 R_REACH, R_PASSIVE_REACH, R_INTERFERENCE = 0x368, 0x36C, 0x370   # a Coil's, in place of the Rattle's three factors
@@ -365,7 +368,120 @@ def hold(emu, game, states):
         emu.word(game.inventory + 0x10C + 4 * slot, memory)
 
 
-def real_path(check, built, original, options):
+def trap_contacts(check, r, game, world, make):
+    """Run an armed trap's tick, contact list, entry, owner checks and state change.
+    Supply physics overlaps, answer removal from physics and record the damage call."""
+    player, follower = world.player, world.other[0]
+    for who, source in ((player, game.player), (follower, game.make_player(4))):
+        r.word(who + 0x6B8, r.read(source + 0x6B8))
+        r.word(who + 0x108, 0xA10B04)
+        r.word(r.read(who + 0x10C) + 0x174, who + 0x108)
+        r.emu.mem_write(who + 0x33C, b"\x01")
+    hold(r, game, ())
+    r.word(game.inventory + 0x168, game.inventory + 0x10C + 13 * 4)
+    r.word(game.inventory + 0x16C, 2)
+    item, _, _ = make(r, game, 14)  # second container, first empty
+    motion = r.read(r.read(world.effect + 0x38) + 0x20) + 0x24
+    carrier_team = r.read(player + 0x6B8) + 0x45EC
+    other_team = r.read(follower + 0x6B8) + 0x45EC
+    r.word(carrier_team, 1)
+    r.word(other_team, 2)
+
+    def body(who):
+        # The loose_ptr points four bytes into the physics body. Its user
+        # casts to a hit receiver (slot 0) and to its player (slot 2).
+        holder, obj, user = r.allocate(16), r.allocate(32), r.allocate(4)
+        r.word(holder, obj + 4)
+        r.word(holder + 4, 1)
+        r.word(obj + 0xC, user)
+        r.word(user, r.vtable({0: (lambda r: user, 0), 2: (lambda r: who, 0)}))
+        return holder, user
+
+    runner, first_hit = body(player)
+    behind, next_hit = body(follower)
+    contacts, victims = [], []
+
+    def overlaps(r):
+        out = r.arg(1)
+        for obj in contacts:
+            r.word(r.read(out + 4), obj)
+            r.word(out + 4, r.read(out + 4) + 4)
+            r.word(obj + 4, r.read(obj + 4) + 1)
+
+    def touching(r):
+        obj = r.arg(0)
+        r.word(obj + 4, r.read(obj + 4) - 1)
+        return 1
+
+    r.stub(overlaps, 8, at=0x3579F0)
+    r.stub(touching, 4, at=0x357C20)
+    r.stub(lambda r: None, 4, at=0x2F83C0)   # remove the use prompt
+    r.stub(lambda r: r.emu.mem_write(r.arg(0) + 0x1C, b"\0"), 4, at=0x308170)  # take the sensor out
+    r.stub(lambda r: victims.append(r.arg(3)), 16, at=0x304A40)
+
+    def place(owner, table=0xA045AC):
+        trap, kit = r.allocate(0x300), r.allocate(0x300)
+        r.word(kit + 0x250, r.read(owner + 0x10C))
+        r.word(kit + 0x28C, 8000)
+        r.word(kit + 0x298, 8)
+        r.word(trap + 0x194, kit)
+        r.word(trap + 0x198, 1)
+        r.word(trap + 0x260, 0xFFFFFFFF)
+        sensor = trap + 0x10
+        inside, geometries, geometry, ghost, obj = (r.allocate(n) for n in (8, 4, 32, 32, 0x120))
+        r.word(sensor, table)
+        r.word(sensor + 8, inside)
+        r.word(sensor + 12, inside)
+        r.word(sensor + 16, inside + 8)
+        r.word(sensor + 20, geometries)
+        r.word(sensor + 24, 1)
+        r.word(sensor + 28, 1)
+        r.word(geometries, geometry)
+        r.word(geometry + 0x18, ghost)
+        r.word(ghost + 0x18, obj)
+        r.word(obj + 0x114, 2)  # room for the two possible contacts
+        return trap
+
+    def tick(trap, *bodies):
+        contacts[:] = bodies
+        victims.clear()
+        _, pop = r.thiscall(0x304DB0, trap, 50, 100000, 1)
+        assert pop == 12 and r.read(runner + 4) == r.read(behind + 4) == 1
+        assert r.read(trap + 0x18) == r.read(trap + 0x1C)  # no protected body remembered
+        return r.read(trap + 0x198), list(victims)
+
+    safe, caught = (1, []), (2, [first_hit])
+    game.modifier(40, 1 << 19)
+    check("Rattle II with a passive Rattle still triggers the trap", tick(place(follower), runner) == caught)
+    r.thiscall(r.read(r.read(item) + 11 * 4), item, 1, 90000)
+    game.modifier(40, 1 << 18)
+    check("an active Rattle without Rattle II gives no protection", tick(place(follower), runner) == caught)
+    game.modifier(40, (1 << 19) | (1 << 18))
+    r.word(motion, 3)  # stand_sprint
+    steps, _ = world.step()
+    trap = place(follower)
+    check("Rattle II sprint: quiet step, enemy trap still armed after crossing",
+          len(steps) == 1 and r.read(steps[0] + QUIET, 2) == 65535
+          and tick(trap, runner) == safe and tick(trap) == safe)
+    check("the same trap can catch a pursuer", tick(trap, behind) == (2, [next_hit]))
+    check("a protected first contact does not mask another entrant in the same tick",
+          tick(place(player), runner, behind) == (2, [next_hit]))
+    r.word(other_team, 1)
+    r.word(motion, 2)
+    check("Rattle II also crosses allied and own traps",
+          tick(place(follower), runner) == safe and tick(place(player), runner) == safe)
+    table = r.allocate(0x48)
+    r.emu.mem_write(table, r.bytes(0xA045AC, 0x48))
+    check("unrelated sensors still see this player", tick(place(follower, table), runner) == caught)
+    r.word(motion, 0)
+    trap = place(player)
+    before = tick(trap, runner)
+    r.thiscall(r.read(r.read(item) + 29 * 4), item, 10000, 100000)
+    check("standing on a trap at expiry: caught without leaving and re-entering",
+          before == safe and r.read(item + STATE_AT) == 3 and tick(trap, runner) == caught)
+
+
+def real_path(check, built, original, options, make):
     """The sounds of a carrier, from the game's own event to the volume
     XAudio2 gets, in another player's game and in his own, in the build and
     the original (SoundWorld)."""
@@ -460,12 +576,55 @@ def real_path(check, built, original, options):
           and (value, cleanup, shot_cleanup, r.read(STATE)) == (0, 4, 0x10, 0),
           f"audible {gains(his_step, his_shot)}")
 
+    trap_contacts(check, r, game, w, make)
+
+
+def check_mist(check, pack, tiers):
+    """Both views and their worn variants use the dimmer light and thinner mist."""
+    def asset(name):
+        return bcw.load(os.path.join(pack, "files", name))
+
+    def rgb(value):
+        return tuple(round(c, 3) for c in value[:3])
+
+    grey = (0.26, 0.27, 0.28)
+    materials = [asset(f"material_instances/fx/artifacts/{name}_rattle.material")
+                 for name in ("up", "stroke_scroll", "rays")]
+    check("active Rattle mist uses cool grey for all three emissive materials",
+          all(rgb(m["material"]["forward"]["effect"]["constant_emissive"]["value"]) == grey for m in materials))
+
+    def mist(suffix, intensity):
+        tree = asset(f"particles/fx/artifacts/human_rattle{suffix}.particle")
+        sources = tree["data_sources"]
+        emitters = tree["LOD 0"]["children"].values()
+        lights = [action["properties"]["LightColor"] for e in emitters for action in e["children"].values()
+                  if "LightColor" in action["properties"]]
+        if len(lights) != 1 or any(rgb(light["source"]["data"]["ramp"]["key0"]["value"]) != grey
+                                   for light in (lights[0], sources["color"]["color0"])):
+            return False
+        rates = {}
+        for emitter in emitters:
+            props = emitter["properties"]
+            rate = props["Rate"]
+            if rate["source"] != sources["float"][rate["selected_source"]]["source"]:
+                return False
+            rates[props["Name"]] = rate["source"]["data"]["curve0"]["key0"]["position"][1]
+            # MaxParticles has a floor of one, even when tier 28 emits nothing.
+            if props["Name"] == "up" and props["MaxParticles"] != max(1, math.ceil(650 * intensity)):
+                return False
+        return all(math.isclose(rates[name], full * intensity, abs_tol=0.0001)
+                   for name, full in (("up", 65), ("up_light", 13), ("rays", 130), ("distortion", 13)))
+
+    check("cool grey light, 65% base emission and normal wear in first and third person",
+          all(mist(("" if not tier else f"_wear_{tier}") + view, round(255 * 0.8**tier) / 255)
+              for tier in [0, *tiers] for view in ("", "_fp")))
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original")
     parser.add_argument("--pack", default=os.environ.get("SRP_RATTLE_PACK", PACK),
-                        help="the content pack's folder (rattle@7: private/content-packs/rattle-7)")
+                        help="the content pack's folder (rattle@8: private/content-packs/rattle-8)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -1111,12 +1270,13 @@ def main():
         check("and a worn copy's 23 tiers effect_artefact_rattle_wear_<1..21, 24, 28>, each made the same way",
               tiers == [*range(1, 22), 24, 28]
               and all(composite(f"artefact_rattle_wear_{tier}") == [1, 0] for tier in tiers), str(tiers))
+        check_mist(check, args.pack, tiers)
     else:
         print(f"  --  the pack's glow not read (no {pack_effects})")
 
     # 10. The real path: what a listener hears, from the game's own event to the voice.
     print("  from the carrier's event to the voice a listener hears")
-    real_path(check, built, original, options)
+    real_path(check, built, original, options, make)
 
     failed = results.count(False)
     if failed:

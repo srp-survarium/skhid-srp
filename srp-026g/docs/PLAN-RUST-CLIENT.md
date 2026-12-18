@@ -296,10 +296,15 @@ See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
 
 ### Keeper items (PR #369)
 
-The Sponge lifecycle and world record live in the safe `sponge` crate.
-The Rust client and server share its parser. Rattle uses the native
-arena implementation. See [the work log](RUST-CLIENT-WORK.md) for the
-test status. A local match recording and corpus run are required before merge.
+The safe `sponge` crate owns the throw, independent gas clouds and the
+shared world record. Sponge II records the thrower's skill at the pin pull.
+The engine hands the item back to ground pickup at impact. Each cloud
+keeps its own timer, damage zone and kill credit. The artefact system owns
+charge and Pilgrim restoration. [Rattle II](notes/rattle.md#rattle-ii)
+filters bear trap contacts using the current kit and active Rattle. Its
+hook adds no world fields. See [Sponge II](notes/sponge.md#sponge-ii)
+and the [work log](RUST-CLIENT-WORK.md) for test coverage and the
+remaining local match and corpus checks.
 
 ### T0 Baseline and handoff
 

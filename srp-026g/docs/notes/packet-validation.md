@@ -205,6 +205,14 @@ changes; valid snapshots retain their existing policy.
 
 ## The world's game objects on the server
 
+Sponge II extends a Sponge's own record in any base state. The shared
+`sponge::record` parser decodes the armed skill and bounded cloud mask.
+`SpongeClouds` walks each selected slot in order, checking a valid player
+place, the u16 use count, finite floor coordinates and a native
+`DamageZoneCore` with its exact hitting flag. The skill bit is valid only
+while armed. A throw with 31 prior uses takes the extended wear record so
+that its state 7 cannot be mistaken for the FFh escape byte.
+
 The game-objects section is the objects of one list, each its own bytes with no
 count, id or length (`srp_validate::world::objects`, RE in its module doc). The
 list is every bound place's grenades and traps, the newest place first, then the

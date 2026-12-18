@@ -8,7 +8,7 @@ once-per-place rule and late joins.
 
 ## The passive
 
-While the Sponge is in the inventory (held or armed), the carrier's toxin
+With a fully charged Sponge in the inventory (held or armed), the carrier's toxin
 pool (`infection`) heals 1/60 of itself a second: the whole pool in 60 s,
 half the antitoxin's rate (2/3 over 20 s, 1/30 a second; the owner,
 2026-12-14: "sponge rn is too strong on healing from anomalous damage", "it
@@ -23,6 +23,35 @@ pool at the next tick.
 0.28d0 and retail (0.69d0) heal nothing there (regen_add 0). Retail's passive
 takes 20 % off radiation and explosive damage instead (`damage_mod` -0.2,
 `protecting_from_hit_types`), which 0.26g's Sponge does not read.
+
+## Sponge II
+
+Sponge II (536) occupies the fourth slot in row V. It costs one point after
+17 points in the artefact branch and works with either Resonance or Cascade.
+Pulling the pin records the thrower's skill.
+On impact, a skilled throw leaves the same copy on the floor at the centre
+of the gas. Use can take it immediately into a free container on either
+team. An interrupted throw spends nothing.
+
+Each such throw leaves 70% of the charge used for that throw. The next
+holder may throw it with or without the skill. Only a thrower with Sponge II
+leaves it on the ground again. Switching holders or carrying Artifact-master
+does not change the retained fraction. The Pilgrim backpack restores charge
+on the existing restoration clock while a living holder carries it passively.
+
+| Charge at throw | Toxin recovery per second | Cloud duration | Damage per 50 ms at centre | Charge left with Sponge II |
+|---:|---:|---:|---:|---:|
+| 100% | 1/60 | 15 s | 0.008 | 70% |
+| 70% | 0.7/60 | 10.5 s | 0.0056 | 49% |
+| 49% | 0.49/60 | 7.35 s | 0.00392 | 34.3% |
+| 34.3% | 0.343/60 | 5.145 s | 0.002744 | 24.01% |
+
+The gas scales twice. At 70% charge, the cloud deals 70% of the damage per
+tick for 70% of the time, about 49% of the total gas damage for a target
+that stays in it. The burst, penetration, radius, healing delay and recovery
+ceiling stay the same. Each cloud runs on its own clock with its original thrower's
+place, centre and charge. Picking up, recharging or throwing the item again
+leaves earlier clouds running. A new round ends them all.
 
 ## In the hand
 
@@ -56,7 +85,8 @@ retail's are past its base game's.
 
 0.26g's world packs the state in three bits under the use count (patch 109's
 wear, `ArtefactWear::inline`): 8 does not fit, so an exploded Sponge is
-written in the extended form (FFh, the u16 count, the state byte).
+written in the extended form (FFh, the u16 count, the state byte). The same
+form carries state 7 after 31 uses because the inline value would be FFh.
 
 ## Contact and the cloud
 
@@ -71,8 +101,8 @@ than the thrower marks a contact. The simulation resolves the first contact
 on that tick, even on the first tick of flight. Duplicate callbacks produce
 one burst. Without a contact the item stays in flight.
 
-The burst starts the 15-second cloud. It ends at the first step 15 s or more
-after the burst: a fire key's change off the 50 ms grid cuts a step in two for
+The burst starts the cloud. It ends at the first step at or after the
+charge-scaled duration (rounded to the nearest millisecond, minimum 1 ms). A fire key's change off the 50 ms grid cuts a step in two for
 every game, so a burst can fall off the grid too. The damage settings follow
 the retail Sponge implementation in #1280, including the game's fire damage
 type, but the cloud's parts and strength (below, "Every part").
@@ -98,7 +128,7 @@ player's feet (player+40Ch): full to 0.9 of the way out, 0.1 at the edge, and
 transform: the thrower's hand bone tipped the cylinder over, and a burst on a
 body or a wall lifted it above the feet.
 
-Each 50 ms tick inside the cloud hits each of six pools, the parts the hud's
+At full charge, each 50 ms tick hits each of six pools, the parts the hud's
 doll shows (body, head, both hands, both legs), for 0.008 of fire at full
 curve, 0.16 a second each. Neither armour nor isolation takes anything off
 (below, "Past every isolation"). The head (0.4, death at 0) empties first:
@@ -122,12 +152,13 @@ sounds too weak".
 
 How a name of `hit_parts_filter` is hit: one hit of the zone's type a tick
 (`damage_zone_core::hit_objects` 0x319AF0: `max_hit` x curve x the tick /
-`interval_in_msec`), found by name among the damage model's parts
-(`hit_body_part` 0x2E5080 -> `find_pool` 0x2E58B0), then `hit_by_type`
-0x329FF0: a hit box sends it on by its routes for the type (fire on a box:
-its pool and pain), a pool with no route for the type takes it from its own
-health. sponge@11 names the six pools: each part the doll shows loses the same
-0.16 a second, the head (0.4) first to empty. On the hit boxes instead (as the
+`interval_in_msec`). At 0x319CA1 the Sponge hook multiplies the damage
+argument at ESP+8 by this cloud's charge before each call. The game finds
+the part by name (`hit_body_part` 0x2E5080 → `find_pool` 0x2E58B0).
+Then `hit_by_type` at 0x329FF0 routes a hit on a box according to its
+type. Fire routes to the box's pool and pain. A pool with no route for
+the type takes the hit from its own health. sponge@11 names the six pools: each part the doll shows loses the same
+0.16 a second at full charge, the head (0.4) first to empty. On the hit boxes instead (as the
 maps' own fields: the spring's shock on nine boxes) each box's fire armour
 would count and the pain pool, which takes from all twelve, would kill with
 every part still above half on the doll.
@@ -216,11 +247,13 @@ What else stands between the cloud and a pool, in `hit_by_type`'s order:
 - The safe transition in `crates/sponge/src/machine.rs` owns the lifecycle.
   The generated Rust hooks in `client-patches/rust/patches/src/sponge.toml`
   and the wrappers in `vostok/sponge.rs` connect it to the game.
-- The item extends the 0x360-byte Rattle object. The cook allocates 0x6C8 bytes
+- The item extends the 0x360-byte Rattle object. The cook allocates 0x8C8 bytes
   and installs the Sponge vtables. Its state starts at +0x41C. The throw
   guards check the item type before any access to a stock grenade vector.
-- The throw state retains its inventory slot through the burst until it
-  releases the item. World saves can therefore restore the reference.
+- An ordinary throw retains the inventory slot through the burst until the
+  animation lets go. Sponge II clears the throw state's owned reference and
+  grenade index at impact, before the item is available to another holder.
+  A save in that tick has the native empty slot in the weapon record.
   An interrupted throw clears the selected slot. The passive and physics
   callbacks follow the state on a rollback or late join.
 - `crates/sponge/src/record.rs` writes and parses the extra item fields.
@@ -230,6 +263,15 @@ What else stands between the cloud and a pool, in `hit_by_type`'s order:
   and its transform, or a spent item awaiting release. On the ground (6) it
   is an unarmed Sponge after any artefact's ground record.
   The world validator also checks the actual item in a selected throw slot.
+- The 16 slots at +0x6C8 each own a separate zone and geometry. At 70%
+  retention a seventeenth consecutive throw lasts less than one 50 ms tick.
+  The first free slot takes a new cloud. If every slot is occupied, the
+  earliest expiring cloud yields its slot, breaking ties by slot number.
+- On an armed record, bit 7 of `m_zone_owner` identifies Sponge II. Bit 7 of
+  `m_throw_state_holds` marks a nonempty 16-bit slot mask written as a u32.
+  Each set bit in ascending order adds the start time, thrower's place,
+  prior use count, centre and native damage zone record, before any ordinary
+  cloud. Records with no skill or independent gas keep the original layout.
 - A Sponge spawning (1) or ready (2) in a School container saves its unarmed
   record after the base fields. Keeper's pool has no containers.
 
