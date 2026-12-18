@@ -61,11 +61,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
-  - Each vote draws up to four ready Batteries, Team Deathmatch or Blackout bot maps
+  - Each vote draws up to four ready Protective Device, Team Deathmatch, Blackout or Faction Wars bot maps
     followed by up to four maps for humans from the whole pool. The row
     of the chosen card (`session::v026g::rooms::Row`) determines whether bots play.
     Each eligible map and weather may appear on both rows of one ballot, once
     per row. A map whose bot files are unavailable remains eligible for PvP.
+    Each row puts Protective Device first, then Team Deathmatch, Blackout
+    and Faction Wars when drawn. Other modes follow in a fixed order.
+    The server orders the cards after drawing the maps and before counting
+    votes. The FFA-only room keeps its own order.
     The top row has gold
     “With bots” labels. The lower row has blue “PvP” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
