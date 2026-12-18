@@ -473,8 +473,11 @@ that folder by what it was made from (the compiler, its flags, the bytes of
 the crates it links, and every file and environment variable its dep-info
 names), so a build that changes no Rust source compiles none (4 s instead of
 28 s) and a new worktree starts from the last build of any other; an output
-no build took for 30 days is deleted. The release and the self-test build
-with `SRP_ARENA_CACHE=off`: from source, as before. `python link_026g.py` prints the
+no build took for 30 days is deleted. Each build keeps rustc's temporary
+objects in its own directory. On POSIX, parallel checks in one worktree
+wait for the first build of a missing crate and recheck its inputs before
+reusing it. Warm hits take no lock. The release and the self-test build
+from source with `SRP_ARENA_CACHE=off`. `python link_026g.py` prints the
 rustc version with the others.
 
 **Adding a block:** one `ARENA` row and its source file; `global` the labels
