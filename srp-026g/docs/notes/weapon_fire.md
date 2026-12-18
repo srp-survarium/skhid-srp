@@ -41,6 +41,37 @@ and the stamina damage do not differ from revision 43 on). See also `player_bots
   rounds in the weapon); each pass of the fire clip's shot event fires and takes one; the state ends at a clip end
   with the queue spent or, for automatic fire, FIRE up. The fire-mode key works only in idle with FIRE up (0x2E0CA0).
 
+## Duplet
+
+The TOZ-34, TOZ-66 and MP-27M start in single fire. With the gun idle and the
+trigger up, use **Change firing mode** (N by default) for both barrels.
+The same key switches back. A single loaded shell always fires on its
+own. The HUD shows two circles for this mode. The original drawing for
+frame 2 of `queueSize` showed the same three circles as frames 3 and 4.
+
+All three have a capacity of two and `fire_queue_types` of `[1, 2]`.
+The TOZ-34 (item 16) and MP-27M (108, `izh_27_lancaster`) use fire
+state 305. The TOZ-66 (17) uses 312 and selects its first or second
+barrel clip according to the load at entry.
+
+Patch 417 acts after the first shell has left the gun while the queue
+still includes it. With both shells queued on one of these guns, the
+patch counts off shell one and sends the **same animation event** through
+`instant_fire` again. The second pass sees one in the queue, so the game
+decrements it to zero and handles trigger release and the clip end.
+
+Each shell gets its own spread and pellets, recoil calculation, ammunition
+use, wear and statistics. Both use the game's shot origin and time. The
+mode index and queue are already in the saved weapon. The new timing
+changes the simulation and is recorded in `simulation_changes.tsv`.
+
+The two flashes follow the bores on the moving model. They sit side by
+side on the TOZ-66 and one above the other on the other two guns.
+The TOZ-66's visible hammers and triggers move together over the first
+shot's clip. The sound in `duplet-1.json` layers two direct shots 2 ms
+apart with one bass and reflection mix. That small offset is a mix
+choice. The shells still leave on the same tick.
+
 ## An automatic burst
 
 - The weapon changes state inside a tick, at an animation event's own time: `tick_animations` 0x2D8EE0 walks the

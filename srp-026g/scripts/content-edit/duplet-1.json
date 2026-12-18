@@ -1,0 +1,41 @@
+{
+ "_about": "Duplet, patch 417. One report for both barrels. The TOZ-34 mix supplies the room, reflection and bass once. Add just the TOZ-66's direct sound 2 ms behind the first attack in each view. Preserve the 21 m near limit in third person. The MP-27M uses the same TOZ-34 sounds.",
+ "copy": [
+  {"files": "sounds/composite/v069d/weapons/toz_34.composite_sound", "from": "sounds/composite/v069d/weapons/toz_34.composite_sound", "to": "sounds/composite/weapons/duplet.composite_sound"},
+  {"files": "sounds/composite/v069d/weapons/toz_34_m.composite_sound", "from": "sounds/composite/v069d/weapons/toz_34_m.composite_sound", "to": "sounds/composite/weapons/duplet_m.composite_sound"}
+ ],
+ "append_entry": [
+  {
+   "file": "sounds/composite/weapons/duplet.composite_sound",
+   "list": "composite_sound/sound_items", "expected_count": 5, "unique_key": "filename",
+   "value": {"filename": "v069d/weapons/toz_66/layers/toz_66_shot_only", "resource_type": 256, "enabled": true, "min_distance": 0, "max_distance": 2000, "start_offset": 7, "start_offset_max": 7}
+  },
+  {
+   "file": "sounds/composite/weapons/duplet_m.composite_sound",
+   "list": "composite_sound/sound_items", "expected_count": 2, "unique_key": "filename",
+   "value": {"filename": "v069d/weapons/toz_66/m/toz_66_shot_only", "resource_type": 256, "enabled": true, "min_distance": 0, "max_distance": 21, "start_offset": 2, "start_offset_max": 2}
+  }
+ ],
+ "set_value": [
+  {
+   "files": ["gameplay/items/weapons/wpn_toz_34.options", "gameplay/items/weapons/wpn_izh_27_lancaster.options"],
+   "path": "states/fire/sounds/first_view",
+   "value": [[257, "v069d/weapons/toz_34"], [257, "weapons/duplet"]]
+  },
+  {
+   "files": ["gameplay/items/weapons/wpn_toz_34.options", "gameplay/items/weapons/wpn_izh_27_lancaster.options"],
+   "path": "states/fire/sounds/third_view",
+   "value": [[257, "v069d/weapons/toz_34_m"], [257, "weapons/duplet_m"]]
+  },
+  {
+   "files": ["gameplay/items/weapons/wpn_toz_66.options"],
+   "path": "states/fire/sounds/first_view",
+   "value": [[257, "v069d/weapons/toz_66"], [257, "weapons/duplet"]]
+  },
+  {
+   "files": ["gameplay/items/weapons/wpn_toz_66.options"],
+   "path": "states/fire/sounds/third_view",
+   "value": [[257, "v069d/weapons/toz_66_m"], [257, "weapons/duplet_m"]]
+  }
+ ]
+}

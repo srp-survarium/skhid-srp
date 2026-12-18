@@ -1287,7 +1287,6 @@ va	status	ref_021d	name
 0x0023aa10	inferred-medium		survarium::game_world_ui::update_player_icons
 0x0023b200	inferred-medium	0x00183502	survarium::game_world_ui::update_ui
 0x0023b550	inferred-medium	0x00183771	survarium::game_world_ui::clear_player
-0x0023b820	inferred-medium	0x001839aa	survarium::game_world_ui::update_current_object
 0x0023bd60	inferred-high	0x00183c01	survarium::game_world_ui::create_hud_icon
 0x0023bea0	inferred-high	0x00183c7c	survarium::game_world_ui::set_hud_icon_type
 0x0023bf90	inferred-high	0x00183ce8	survarium::game_world_ui::set_hud_icon_name
@@ -2080,7 +2079,6 @@ va	status	ref_021d	name
 0x0030f310	inferred-high	0x001f28e7	survarium::double_barreled_weapon_core_reload_state::double_barreled_weapon_core_reload_state
 0x0030f470	inferred-high	0x001f29aa	survarium::double_barreled_weapon_core_reload_state::weapon_and_hands_expression
 0x0030f660	inferred-high	0x001f2b59	survarium::double_barreled_weapon_core_fire_state::double_barreled_weapon_core_fire_state
-0x0030f7f0	inferred-medium	0x001f2c29	survarium::double_barreled_weapon_core_fire_state::initialize
 0x0030f830	inferred-high	0x001f2c83	survarium::double_barreled_weapon_core_fire_state::weapon_and_hands_expression
 0x0030f830	inferred-high	0x001f2c83	survarium::pistol_weapon_core_fire_state::weapon_and_hands_expression
 0x0030f8d0	inferred-medium	0x001f2dbc	survarium::double_barreled_weapon_core_fire_state::serialize
@@ -3413,11 +3411,9 @@ va	status	ref_021d	name
 0x003441b0	inferred-high	0x0020e017	survarium::jump_logic_state_landing::finalize
 0x00344a70	inferred-high		survarium::victory_item_core_base_state::initialize
 0x002e4850	inferred-medium		boost::random::normal_distribution<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
-0x002e0ca0	inferred-medium	0x001e3acf	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]
 0x002e0d00	inferred-medium		survarium::weapon_core::set_sprint_animation_to_wait_for [descriptive]
 0x0030a120	inferred-high	0x001ed3bd	survarium::grenade_set_core::pull_pin
 0x003103a0	inferred-medium		survarium::weapon_core_throw_grenade_pull_pin_substate::initialize
-0x0030ecc0	inferred-medium	0x001e3a64	survarium::weapon_core_fire_state_base::reset_fire_queue [descriptive]
 0x003320b0	inferred-high		survarium::recoil_calculator::deserialize
 0x0033a020	inferred-high		survarium::weapon_core_throw_grenade_state::weapon_core_throw_grenade_state
 0x002add20	inferred-high		survarium::weapon_preview_state::weapon_preview_state
@@ -3745,7 +3741,6 @@ va	status	ref_021d	name
 0x002e5950	inferred-medium		survarium::base_player::notify_drug_activity [descriptive]
 0x002e5990	inferred-medium		survarium::damage_model::recount_broken_limbs [descriptive]
 0x002e5040	inferred-medium		survarium::damage_model::tick
-0x00244120	inferred-medium		survarium::weapon::play_weapon_shoot_pfx [descriptive]
 0x002959d0	inferred-medium		survarium::portable_interactive_object::align_aim_and_solve_hands [descriptive]
 0x000ed420	inferred-medium		vostok::math::float4x4::invert_affine_with_determinant [descriptive]
 0x000ef780	inferred-medium		vostok::math::float4x4::interpolate [descriptive]

@@ -247,6 +247,7 @@ pub mod history;
 pub mod drug;
 pub mod breath;
 pub mod protection;
+pub mod duplet;
 mod artefact;
 pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;

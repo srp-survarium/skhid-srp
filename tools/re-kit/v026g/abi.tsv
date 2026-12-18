@@ -1071,7 +1071,7 @@ va	name	source	ret_cleanup	result
 0x00243cb0		auto	0	
 0x00243d40	survarium::weapon::set_foreground	manual	0	
 0x00243dd0		auto	4	
-0x00244570		auto	0	
+0x00244570	survarium::weapon::update_pfx_transform	manual	0	updates active systems (+2E8h) from the weapon's barrel matrix via 0x22B30
 0x002445e0		auto	4	
 0x00244610		auto	4	
 0x00244860		auto	4	
@@ -1390,7 +1390,7 @@ va	name	source	ret_cleanup	result
 0x0030eb10	survarium::weapon_core_fire_state_base::deserialize	manual	12	
 0x0030ebf0	survarium::weapon_core_fire_state_base::on_shot_event	manual	4	the fire state's subscriber of its user's animation event `shoot` (frame 0 of the item's fire clip); calls instant_fire at 0x30EC7E, the only call of it in the image (no E8/E9 nor absolute reference else)
 0x003100f0	survarium::pistol_weapon_core_fire_state::initialize	manual	0	
-0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	manual	8	
+0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	manual	8	shared by the double-barrel (vtable 0A15160h) and pistol (0A152A0h) fire states, slot 9. Calls 0x30EA50, then forces finished and clears repeat with one round left in the magazine.
 0x00310350	survarium::grenade_substate_hands_lexeme	manual	8	EAX
 0x003108d0	survarium::weapon_core_melee_state::initialize	manual	0	
 0x00310900	survarium::weapon_core_melee_state::finalize	manual		
@@ -3736,3 +3736,9 @@ va	name	source	ret_cleanup	result
 0x0037ca00	boost::asio::basic_socket<boost::asio::ip::udp,boost::asio::datagram_socket_service<boost::asio::ip::udp> >::basic_socket<boost::asio::ip::udp,boost::asio::datagram_socket_service<boost::asio::ip::udp> >	manual		the socket opened for the endpoint's family (AF_INET, else AF_INET6; 0x37CA32..0x37CA50) by 0x37D080; an error makes system_error(ec, "open") (0x35B00, the text at 0xA0A7E8) and throws it through boost::throw_exception 0x113100, the engine's fatal "boost::throw_exception: open: <the error's text>" (debug.cpp line 71)
 0x002f43a0	survarium::players_checker::update	manual	8	none; +20h (a byte) the count of the objects inside it (its list +8..+0Ch, after collision_geometry_subscriber's update 0x3078D0) whose player's team ([obj+0Ch] vfn +8, then +6B8h, +45ECh) is the checker's (+24h): a respawn point's allies or enemies inside its ally_zones or enemy_zones geometries
 0x0005dc40	vostok::sound::voice_bridge::set_output_matrix_impl	manual	0	none used at 0x5C70B. Updates the cached matrix and calls XAudio2 when forced or the gains changed
+0x002e0ca0	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]	manual	0	idle with FIRE up, action 400h cycles the queue type and 800h selects the next ammo
+0x0030ecc0	survarium::weapon_core_fire_state_base::reset_fire_queue [descriptive]	manual	0	sets +13Ch to min(selected count, loaded rounds) and clears the reset flag at +13Dh
+0x0030f7f0	survarium::double_barreled_weapon_core_fire_state::initialize	manual	0	initializes the common fire queue through 0x30E910 and sets the animation index at +16Ch
+0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	manual	16	binds 0x244120 to the weapon, adds the callback to its queue at +9FCh via 0x2454A0
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	manual	4	tests effect history with 0x245430 then queues the flash via 0x2441D0
+0x0023b820	survarium::game_world_ui::update_current_object	manual	4	updates root.update_current_player_weapon_stats in the HUD via Invoke at 0x23BCF6

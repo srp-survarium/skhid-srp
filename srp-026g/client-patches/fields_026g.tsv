@@ -3032,3 +3032,18 @@ survarium::decal_pick_frame	hit	0x44	u32	its ESP+44h: the hit body, 0 none (test
 survarium::decal_pick_frame	character	0x54	ptr<survarium::lobby_character>	its first argument (entry ESP+4): the lobby character
 survarium::decal_pick_frame	mask	0x60	u32	its fourth argument: the collision group and mask asked, 20h the character's collision model (the place's pick: update_decal_preview 0x265988, bake_decals 0x2641F9), 800h the decal markers (on_decal_click 0x265C60)
 survarium::decal_pick_frame	user	0x64	u32	its fifth argument: where the hit body's user id goes, 0 none (the place's two picks pass 0; the markers' pick an id's place)
+survarium::weapon_fire_state	weapon	0x120	ptr<survarium::weapon>	weapon_core_fire_state_base's gun (0x30EC76, the first argument of instant_fire)
+survarium::weapon_fire_state	queued	0x13C	u8	m_bullets_in_queue, set at 0x30E988 to the selected count capped at the rounds loaded, decremented after each instant_fire at 0x30EC83
+survarium::weapon	recoil_calculator	0x468	obj<survarium::recoil_calculator>	the calculator reset by load_magazine (0x310E52), +8 is the exact animation time of the last shell
+survarium::weapon	muzzle	0x620	f32	the barrel_point world matrix, 16 floats (weapon::draw 0x244E68 and 0x24412D..0x244145, update_pfx_transform 0x2445BA)
+survarium::weapon	flashes	0x81C	ptr<survarium::muzzle_flash_slot>	the array of particles/shoot instances, one pointer per slot (0x244146..0x244158, 0x2445A0..0x2445AD)
+survarium::weapon	flash_count	0x824	u8	particles/shoot_pfx_count, upper bound at 0x2441AC and 0x2445D4
+survarium::muzzle_flash_slot	size	0x4	size	one pointer in weapon+81Ch
+survarium::muzzle_flash_slot	system	0x0	ptr<vostok::render::particle_system>	the system played by 0x24419B
+survarium::weapon_sound_effect	first_begin	0x0	ptr<survarium::weapon_sound_slot>	first-person emitters (0x297CF7, 0x297EEB)
+survarium::weapon_sound_effect	first_end	0x4	ptr<survarium::weapon_sound_slot>	one past the first-person emitters (0x297D18)
+survarium::weapon_sound_effect	third_begin	0x18	ptr<survarium::weapon_sound_slot>	third-person emitters (0x297CFE, 0x297EF3)
+survarium::weapon_sound_effect	third_end	0x1C	ptr<survarium::weapon_sound_slot>	one past the third-person emitters (0x297D01)
+survarium::weapon_sound_effect	index	0x39	u8	the sound index chosen by the animation event, bound in AL at 0x297E00 and read as the callback's first argument at 0x297F1F
+survarium::weapon_sound_slot	size	0x4	size	one emitter pointer of either view (0x297F23)
+survarium::weapon_state	firing	0x0	obj<survarium::weapon_fire_state>	the fire-state base when its id at +124h is 5, including double-barrels
