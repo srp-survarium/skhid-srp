@@ -704,7 +704,7 @@ pub struct MatchOptions {
     /// A Faction Wars match's two factions, team 0's and team 1's (`faction-wars.md`): only on a map
     /// of [`maps::GameMode::FactionWars`], whose options carry them in its entry [`SRPX_BLACKOUT`]
     /// (exe patch 65 tells the hud, which heads each team's column of the Tab list with its
-    /// faction); the match server draws them at the match's creation (`faction_wars::Teams`). None
+    /// faction). They come from the winning room card or the solo match's draw. None
     /// there: a recording made before they were sent.
     pub factions: Option<[u8; 2]>,
     /// When its play begins: a match made for one place carries srp's entry

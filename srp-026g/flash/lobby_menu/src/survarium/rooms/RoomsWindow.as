@@ -1059,10 +1059,7 @@ package survarium.rooms
                 {
                     var r:Array = RoomsWire.fields(rows[k]);
                     if (r[0] == "C")
-                        // `C;<i>;<map>;<votes>;<mine>;<mode>`: the mode its match plays, a free-for-all's
-                        // twist's own (Racket 9); 0 from a server before it: the map's.
-                        _room.cards.push({"map": int(r[2]), "votes": int(r[3]), "mine": r[4] == "1",
-                            "mode": r.length > 5 ? int(r[5]) : 0});
+                        _room.cards.push(RoomsWire.voteCard(r));
                     else if (r[0] == "P")
                         _room.members.push({"gear": int(r[2]), "owner": r[3] == "1", "me": r[4] == "1",
                             "inMatch": r[5] == "1", "fit": int(r[6]), "away": r[7] == "1", "squad": 0,

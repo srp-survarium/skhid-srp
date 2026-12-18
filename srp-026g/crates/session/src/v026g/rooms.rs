@@ -260,6 +260,18 @@ impl Card {
     pub fn bots(self) -> bool {
         self.row == Row::Bots
     }
+
+    /// Left to right on each voting row. FFA-only keeps its own version order.
+    fn mode_order(self) -> u8 {
+        use maps::GameMode;
+        match self.played.mode() {
+            GameMode::Batteries => 0,
+            GameMode::TeamDeathmatch => 1,
+            GameMode::Blackout => 2,
+            GameMode::FactionWars => 3,
+            other => 4 + other.lobby_number(),
+        }
+    }
 }
 
 /// A public bot match grows from five to eight places per side.
@@ -1695,7 +1707,13 @@ impl Rooms {
             Door::Open { max_level } => twist::deal(&maps, max_level, below),
             Door::Private { .. } => maps.into_iter().map(Played::plain).collect(),
         };
-        rows.into_iter().zip(played).map(|(row, played)| Card { row, played }).collect()
+        // Deal maps and twists as before, then fix their positions before anyone votes.
+        // Both the wire's card indices and the winning vote refer to this same order.
+        let mut cards: Vec<_> = rows.into_iter().zip(played)
+            .filter_map(|(row, played)| Some(Card { row, played: played.on_ballot(below)? }))
+            .collect();
+        cards.sort_by_key(|card| (!card.bots(), card.mode_order()));
+        cards
     }
 
     /// The vote's maps from the pool, each drawn from pools without putting
@@ -3194,6 +3212,39 @@ mod tests {
             on_both |= pvp.iter().any(|card| bots.iter().any(|bot| bot.played.map().id == card.played.map().id));
         }
         assert!(day_pvp && on_both);
+    }
+
+    #[test]
+    fn both_voting_rows_keep_the_same_mode_order() {
+        use maps::GameMode::{Batteries, TeamDeathmatch, Blackout, FactionWars};
+        let order = [Batteries, TeamDeathmatch, Blackout, FactionWars];
+        let mut places = Vec::new();
+        let pool = order.map(|mode| {
+            let map = maps::playable_in(mode).find(|m| !places.contains(&m.place())).unwrap();
+            places.push(map.place());
+            map.id
+        });
+        let mut rng = Rng::new(20_261_218);
+        let mut below = |bound: usize| rng.below(bound as u32) as usize;
+        for _ in 0..32 {
+            for bots in [&pool[..], &pool[1..3]] {
+                let cards = Rooms::deal(Host::Level, &pool, bots, Door::Open { max_level: 15 }, &mut below);
+                let (top, bottom) = cards.split_at(bots.len());
+                assert!(top.iter().all(|c| c.bots()));
+                assert!(bottom.iter().all(|c| !c.bots()));
+                assert!(top.iter().map(|c| c.played.map().id).eq(bots.iter().copied()));
+                assert!(bottom.iter().map(|c| c.played.mode()).eq(order));
+                for card in &cards {
+                    assert_eq!(card.played.matchup().is_some(), card.played.mode() == FactionWars);
+                }
+            }
+        }
+        for players in [Players::Humans, Players::WithBots] {
+            let door = Door::Private { pin: None, players };
+            let cards = Rooms::deal(Host::Level, &pool, &[], door, &mut below);
+            assert!(cards.iter().map(|c| c.played.mode()).eq(order));
+            assert!(cards[3].played.matchup().is_some());
+        }
     }
 
     /// A battery map on each of [`PRIVATE_CARDS`] different places, by id, their

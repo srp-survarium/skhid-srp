@@ -1,5 +1,5 @@
-//! Faction Wars supplies combat and anomaly kits per faction. The draw belongs
-//! to the match, including late joins.
+//! Faction Wars supplies combat and anomaly kits per faction. A room card owns
+//! the two factions. The match owns their equipment, including for late joins.
 
 #![forbid(unsafe_code)]
 
@@ -24,12 +24,13 @@ use super::roulette::{self, Band, Dealt, Piece, Pool};
 use super::weapon::Weapon;
 
 const KIT_COUNT: usize = 2;
+const BACK: usize = 3;
 /// The owner, 2026-12-17: "single medkit is just too low, for comfortable play there should at
 /// least be 2, preferrably 3". Every issued kit's pockets are this deep before personal skills,
 /// or the least where the kit would not be carried so.
 const POCKET_DEPTH: u32 = 3;
 const POCKET_DEPTH_LEAST: u32 = 2;
-/// Both roles wear the same uniform, with at least one container for Support.
+/// Each role needs at least one container, regardless of which pack it wears.
 const MIN_CONTAINERS: u32 = 1;
 /// When the two roles' classes differ, Attack takes the one listed first.
 const ATTACK_CLASSES: [u8; 5] = [
@@ -220,6 +221,7 @@ struct Uniform {
     faction: &'static Faction,
     grade: u8,
     armour: [Option<Piece>; 7],
+    packs: [Option<Piece>; KIT_COUNT],
     isolation: f32,
     protection: f32,
     /// The faction's primaries of this equipment level.
@@ -253,7 +255,7 @@ impl Uniform {
             .find(|&&(part, hit, _)| part == BodyPart::Front && hit == kind)
             .map_or(0.0, |&(_, _, value)| value);
         (!guns.is_empty()).then_some(Self {
-            faction, grade: set.level(), armour, guns,
+            faction, grade: set.level(), packs: [armour[BACK].take(); KIT_COUNT], armour, guns,
             isolation: rating(HitType::Fire),
             protection: rating(HitType::Ranged),
         })
@@ -272,24 +274,66 @@ impl Uniform {
 
     /// Keep a second pocket for the role's own supplies beside the common medkit.
     fn has_second_pocket(&self) -> bool {
-        let worn = self.armour.iter().flatten().map(|p| (p.piece, p.bonuses.modifications()));
+        let worn = self.armour.iter().flatten().chain(&self.packs[0]).map(|p| (p.piece, p.bonuses.modifications()));
         KitLayout::of_kit(worn, &[0.0; skills::MODIFIERS]).pockets() >= 2
     }
 
-    /// One complete set per side. Both roles must be able to carry it with their own gun
-    /// and supplies. A weight relief needed by either role stays on the common set.
+    /// The two role packs replace the set's back piece. Keep the faction's own
+    /// gear or neutral gear of the same equipment level, never another faction's.
+    fn with_packs(mut self, names: &str) -> Result<Self, GameDataError> {
+        let dictionary = Dictionary::shared();
+        let bad = || GameDataError(format!("{RULES_PATH}: invalid Faction Wars backpacks for {}: {names}", short(self.faction)));
+        let level = self.level();
+        let mut words = names.split_ascii_whitespace();
+        for pack in &mut self.packs {
+            let item = words.next().and_then(|name| dictionary.item_named(name)).ok_or_else(bad)?;
+            let params = item_params(item.dict_id).ok_or_else(bad)?;
+            if !dictionary.fits(item.dict_id, BACK as u8)
+                || (params.faction != 0 && params.faction != self.faction.id)
+                || EquipmentLevel::from_grade(params.match_making_level) != level
+            {
+                return Err(bad());
+            }
+            *pack = Some(Piece { piece: item.dict_id, bonuses: Default::default() });
+        }
+        if words.next().is_some() || self.packs[0] == self.packs[1] {
+            return Err(bad());
+        }
+        Ok(self)
+    }
+
+    /// The back piece belongs to the role. Relief on any other slot applies
+    /// to both roles, so the common armour has exactly one set of rolls.
     fn issue(&self, attack: roulette::Gun, support: roulette::Gun, supplies: &Provisions) -> Option<Side> {
         let roles = [
             Role { main: attack, pockets: supplies.attack },
             Role { main: support, pockets: supplies.support },
         ];
         (POCKET_DEPTH_LEAST..=POCKET_DEPTH).rev().find_map(|depth| {
-            let kit = raised(roles[0].kit(self.armour), POCKET_DEPTH_PATH, depth, pocket_depth)?;
-            let kit = raised(kit, CONTAINERS_PATH, MIN_CONTAINERS, containers)?;
-            let armour = roles.iter().fold(kit.armour, |set, role| roulette::relieved(role.kit(set)).armour);
-            let side = Side { faction: self.faction, armour, roles };
+            let mut side = Side { faction: self.faction, armour: self.armour, packs: self.packs, roles };
+            for i in 0..KIT_COUNT {
+                let kit = raised(side.kit(i), POCKET_DEPTH_PATH, depth, pocket_depth)?;
+                let kit = raised(kit, CONTAINERS_PATH, MIN_CONTAINERS, containers)?;
+                let mut armour = carried(kit)?.armour;
+                side.packs[i] = armour[BACK].take();
+                side.armour = armour;
+            }
             side.carried().then_some(side)
         })
+    }
+}
+
+/// The heaviest uniforms can exceed even the regular +3 kg carry rolls.
+/// Retry with the game's +5 kg bonus on as few compatible pieces as possible.
+/// Start each retry from the original kit so the two grades never stack.
+fn carried(mut kit: Dealt) -> Option<Dealt> {
+    loop {
+        let light = roulette::relieved(kit);
+        if light.fits() {
+            return Some(light);
+        }
+        let carry = roulette::modification_of("parameters/max_carried_weight_modifier", 5.0)?;
+        kit = granted(kit, carry)?;
     }
 }
 
@@ -346,41 +390,56 @@ struct Role {
     pockets: Supplies,
 }
 
-impl Role {
-    fn kit(self, armour: [Option<Piece>; 7]) -> Dealt {
-        Dealt { main: self.main, pockets: self.pockets, armour }
-    }
-}
-
 #[derive(Clone, Copy)]
 struct Side {
     faction: &'static Faction,
     armour: [Option<Piece>; 7],
+    packs: [Option<Piece>; KIT_COUNT],
     roles: [Role; KIT_COUNT],
 }
 
 impl Side {
+    fn kit(&self, i: usize) -> Dealt {
+        let Role { main, pockets } = self.roles[i];
+        let mut armour = self.armour;
+        armour[BACK] = self.packs[i];
+        Dealt { main, pockets, armour }
+    }
+
     fn kits(&self) -> [Dealt; KIT_COUNT] {
-        self.roles.map(|role| role.kit(self.armour))
+        std::array::from_fn(|i| self.kit(i))
     }
 
     fn carried(&self) -> bool {
         self.kits().iter().all(Dealt::fits)
     }
 
-    /// A modification can give the uniform an extra ammo bag. Test the rounds of both guns.
+    /// Apply a common roll to every compatible pack, then fill any remaining
+    /// places separately. Extra ammo bags must still fit with the role's gun.
     fn granted_at(mut self, slot: usize, id: u32) -> Option<Self> {
-        let piece = self.armour[slot].as_mut()?;
-        piece.bonuses = piece.bonuses.with(piece.piece, id)?;
-        self.carried().then_some(self)
+        let pieces = if slot == BACK { &mut self.packs[..] } else { std::slice::from_mut(&mut self.armour[slot]) };
+        let mut changed = false;
+        for piece in pieces.iter_mut().flatten() {
+            if let Some(bonuses) = piece.bonuses.with(piece.piece, id) {
+                piece.bonuses = bonuses;
+                changed = true;
+            }
+        }
+        (changed && self.carried()).then_some(self)
     }
 
     fn rollable(&self, slot: usize) -> Vec<&'static Modification> {
-        let Some(piece) = self.armour[slot] else { return Vec::new() };
-        let held: Vec<u32> = piece.bonuses.modifications().into_iter().map(|(id, _)| id).collect();
-        Modifications::shared().candidates(piece.piece, &held).into_iter()
-            .filter(|row| !row.pays() && self.granted_at(slot, row.id).is_some())
-            .collect()
+        let pieces = if slot == BACK { &self.packs[..] } else { std::slice::from_ref(&self.armour[slot]) };
+        let mut choices: Vec<&Modification> = Vec::new();
+        for piece in pieces.iter().flatten() {
+            let held: Vec<u32> = piece.bonuses.modifications().into_iter().map(|(id, _)| id).collect();
+            for row in Modifications::shared().candidates(piece.piece, &held) {
+                if !row.pays() && !choices.iter().any(|other| other.id == row.id) && self.granted_at(slot, row.id).is_some() {
+                    choices.push(row);
+                }
+            }
+        }
+        choices
     }
 }
 
@@ -547,7 +606,7 @@ impl Pair {
         plans.into_iter().find_map(|[attack, support]| {
             let a = left.issue(attack[0], support[0], supplies)?;
             let b = right.issue(attack[1], support[1], supplies)?;
-            Ratings::of(&a.kits()[0]).comparable(&Ratings::of(&b.kits()[0]))
+            a.kits().iter().zip(b.kits()).all(|(ours, theirs)| Ratings::of(ours).comparable(&Ratings::of(&theirs)))
                 .then_some(Self { level, sides: [a, b] })
         })
     }
@@ -607,23 +666,34 @@ impl Pair {
             let given = given(game_data::shared())?;
             let named: Vec<_> = counterparts(game_data::shared())?.into_iter().flatten().collect();
             let arsenal = arsenal(&super::weapon::derive(game_data::shared(), Dictionary::shared())?);
-            let uniforms: Vec<_> = ArmourSets::shared().sets().iter()
-                .filter_map(|set| Uniform::of(set, &arsenal))
-                .filter(|uniform| !uniform.exoskeleton())
-                .collect();
-            // Select a single complete uniform per faction and equipment level before
-            // considering its opponents. Keep the insulation of the former Support role.
-            let mut wardrobes: BTreeMap<(EquipmentLevel, u8), &Uniform> = BTreeMap::new();
-            for uniform in &uniforms {
-                let current = wardrobes.entry((uniform.level(), uniform.faction.id)).or_insert(uniform);
-                if uniform.has_second_pocket().cmp(&current.has_second_pocket())
-                    .then_with(|| uniform.isolation.total_cmp(&current.isolation))
-                    .then_with(|| current.protection.total_cmp(&uniform.protection)).is_gt()
-                {
-                    *current = uniform;
+            let config = game_data::config(game_data::shared(), RULES_PATH)?;
+            let outfits = config.as_ref().and_then(|cfg| cfg.get("faction_wars")?.get("uniforms"));
+            let sets = ArmourSets::shared().sets();
+            let mut wardrobes: BTreeMap<(EquipmentLevel, u8), Uniform> = BTreeMap::new();
+            if let Some(table) = outfits {
+                for (key, value) in table.entries() {
+                    let bad = || GameDataError(format!("{RULES_PATH}: invalid Faction Wars uniform {key}"));
+                    let set = sets.iter().find(|set| set.key() == key).ok_or_else(bad)?;
+                    let uniform = Uniform::of(set, &arsenal).filter(|u| !u.exoskeleton()).ok_or_else(bad)?
+                        .with_packs(value.as_str().ok_or_else(bad)?)?;
+                    if wardrobes.insert((uniform.level(), uniform.faction.id), uniform).is_some() {
+                        return Err(GameDataError(format!("{RULES_PATH}: duplicate Faction Wars uniform {key}")));
+                    }
+                }
+            } else {
+                // Older data and the small test archive predate the role backpacks.
+                for uniform in sets.iter().filter_map(|set| Uniform::of(set, &arsenal)).filter(|u| !u.exoskeleton()) {
+                    let key = (uniform.level(), uniform.faction.id);
+                    if wardrobes.get(&key).is_none_or(|current| {
+                        uniform.has_second_pocket().cmp(&current.has_second_pocket())
+                            .then_with(|| uniform.isolation.total_cmp(&current.isolation))
+                            .then_with(|| current.protection.total_cmp(&uniform.protection)).is_gt()
+                    }) {
+                        wardrobes.insert(key, uniform);
+                    }
                 }
             }
-            let teams = wardrobes.into_values().collect::<Vec<_>>();
+            let teams = wardrobes.values().collect::<Vec<_>>();
             let mut pairs = Vec::new();
             for (n, &left) in teams.iter().enumerate() {
                 let level = left.level();
@@ -647,6 +717,37 @@ impl Pair {
     }
 }
 
+/// The two emblems on a room card, in team order. Every equipment level has
+/// every meeting (checked at startup), so no roster is needed to deal a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Matchup([u8; 2]);
+
+impl Matchup {
+    pub fn factions(self) -> [u8; 2] {
+        self.0
+    }
+
+    fn meetings(draws: impl Iterator<Item = &'static Pair>) -> Vec<[u8; 2]> {
+        // A meeting with more than one eligible uniform is no more likely.
+        let mut meetings: Vec<_> = draws.map(Pair::factions).collect();
+        meetings.sort_unstable();
+        meetings.dedup();
+        meetings
+    }
+
+    pub(super) fn deal(below: &mut impl FnMut(usize) -> usize) -> Option<Self> {
+        let meetings = Self::meetings(Pair::all().ok()?.iter());
+        if meetings.is_empty() {
+            return None;
+        }
+        let mut ids = meetings[below(meetings.len())];
+        if below(2) != 0 {
+            ids.swap(0, 1);
+        }
+        Some(Self(ids))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Teams([&'static Side; 2]);
 
@@ -666,22 +767,53 @@ pub fn previews(level: EquipmentLevel) -> impl Iterator<Item = [(u8, MatchProfil
     })
 }
 
+/// Every Faction Wars kit gets full Athlete and Packrat. Top up only the
+/// personal part of each modifier so a set bonus still applies, and an
+/// already trained player or a returning profile never gets a second grant.
+/// Neither skill changes equipment slots or ammunition counts.
+fn train(profile: &mut MatchProfile) {
+    let tree = skills::SkillsTree::shared();
+    let ranks = [209, 202].map(|id| (id, tree.skill(id).expect("physical skill").levels_amount));
+    let full = tree.modifiers(&ranks);
+    let carry = bot_skills::MAX_CARRIED_WEIGHT;
+    let penalty = skills::modifier_index("overweight_penalty").expect("Packrat modifier");
+    for kit in &mut profile.kits {
+        let own = loadouts::match_kit_skills(kit, &profile.items);
+        kit.modifiers[carry] += (full[carry] - own[carry]).max(0.0);
+        kit.modifiers[penalty] += (full[penalty] - own[penalty]).min(0.0);
+    }
+}
+
 impl Teams {
-    /// Pick two factions of the match's band, each pairing of factions as likely as another,
-    /// then one of their draws, then assign its sides at random. A level-zero starter uses the
-    /// low band.
+    /// A match without a ballot (Player vs Bots) draws its own factions.
     pub fn draw(level: u16, seed: u32) -> Option<Self> {
+        Self::for_match(level, seed, None)
+    }
+
+    /// Choose the kits at launch, when the roster determines their level.
+    /// A voted meeting keeps both sides even if the data lists them in reverse.
+    pub fn for_match(level: u16, seed: u32, matchup: Option<Matchup>) -> Option<Self> {
         let level = EquipmentLevel::from_match(level);
-        let draws = || Pair::all().ok().into_iter().flatten().filter(move |pair| pair.level == level);
-        let mut factions: Vec<[u8; 2]> = draws().map(Pair::factions).collect();
-        factions.sort_unstable();
-        factions.dedup();
+        let draws = Pair::all().ok()?.iter().filter(|pair| pair.level == level);
         let mut rng = Rng::new(u64::from(seed));
-        let meeting = *factions.get(rng.below(factions.len() as u32) as usize)?;
-        let mut choices = draws().filter(|pair| pair.factions() == meeting);
+        let meeting = match matchup {
+            Some(Matchup(mut ids)) => {
+                ids.sort_unstable();
+                ids
+            }
+            None => {
+                let meetings = Matchup::meetings(draws.clone());
+                *meetings.get(rng.below(meetings.len() as u32) as usize)?
+            }
+        };
+        let mut choices = draws.filter(|pair| pair.factions() == meeting);
         let index = rng.below(choices.clone().count() as u32);
         let [left, right] = &choices.nth(index as usize)?.sides;
-        Some(Self(if rng.below(2) == 0 { [left, right] } else { [right, left] }))
+        let left_first = match matchup {
+            Some(Matchup([first, _])) => left.faction.id == first,
+            None => rng.below(2) == 0,
+        };
+        Some(Self(if left_first { [left, right] } else { [right, left] }))
     }
 
     /// The two teams' factions, team 0's and team 1's: the match's options carry them
@@ -690,8 +822,8 @@ impl Teams {
         self.0.map(|side| side.faction.id)
     }
 
-    /// Replace the match profile only. Keep the skills of each existing
-    /// profile and offer the same two choices to every account.
+    /// Replace the match profile only. Retain personal skills and bring
+    /// Athlete and Packrat up to the same rank for both roles.
     pub fn arm(self, profile: &mut MatchProfile) {
         // The options writer refuses invalid team numbers.
         let Some(team) = self.0.get(usize::from(profile.team)) else { return };
@@ -701,6 +833,7 @@ impl Teams {
         }
         let kits = team.kits();
         roulette::arm_kits(profile, |n| kits.get(n));
+        train(profile);
         mark_uniform(profile, team.faction.id);
         let name = format!("st_srp_hud_{}", team.faction.name.trim_start_matches("st_"));
         for kit in &mut profile.kits {
@@ -807,12 +940,14 @@ mod tests {
             assert_eq!(late.name, "late");
             assert_eq!(profile.kits.len(), KIT_COUNT);
             let [combat, anomaly] = kits;
-            let worn = combat.armour.iter().flatten().map(|piece| piece.piece);
-            assert!(ArmourSets::shared().whole(worn).is_some());
-            assert_eq!(combat.armour, anomaly.armour);
-            assert_eq!(profile.kits[0].slots[..7], profile.kits[1].slots[..7]);
+            for slot in (0..7).filter(|&slot| slot != BACK) {
+                assert_eq!(combat.armour[slot], anomaly.armour[slot]);
+                assert_eq!(profile.kits[0].slots[slot], profile.kits[1].slots[slot]);
+            }
             for (kit, supplied) in profile.kits.iter().zip(&kits) {
                 assert_eq!(kit.state, KIT_USABLE);
+                let carry = bot_skills::kit_carry(&profile.items, &kit.slots, &kit.modifiers);
+                assert!(carry.weight < carry.capacity, "sprinting requires spare capacity: {carry:?}");
                 assert!(kit.name.starts_with("st_srp_hud_") && kit.name.ends_with("_faction"));
                 assert!(kit.slots[2].is_some() && kit.slots[8].is_some());
                 let slots = kit.slots.map(|slot| slot.map(|(i, _)| profile.items[usize::from(i)].dict_id));
@@ -870,6 +1005,62 @@ mod tests {
     }
 
     #[test]
+    fn issued_training_tops_up_partial_ranks_once_and_preserves_other_skills() {
+        let teams = Teams::draw(15, 123).unwrap();
+        let tree = skills::SkillsTree::shared();
+        let full = [209, 202].map(|id| (id, tree.skill(id).unwrap().levels_amount));
+        for ranks in [[(209, 0), (202, 0)], [(209, 2), (202, 3)], full] {
+            let mut own = tree.modifiers(&ranks);
+            let mut expected = tree.modifiers(&full);
+            let speed = skills::modifier_index("movement_speed").unwrap();
+            own[speed] = 0.05;
+            expected[speed] = 0.05;
+            let mut profile = MatchProfile::from_loadout("member", 0, loadouts::starter(),
+                own, Dictionary::shared(), 55);
+            profile.kits.truncate(1);
+            teams.arm(&mut profile);
+            let first = profile.kits.clone();
+            teams.arm(&mut profile);
+            assert_eq!(profile.kits, first);
+            for (index, kit) in profile.kits.iter().enumerate() {
+                let actual = loadouts::match_kit_skills(kit, &profile.items);
+                for (i, &value) in actual.iter().enumerate() {
+                    let want = if index > 0 && i == speed { 0.0 } else { expected[i] };
+                    assert!((value - want).abs() < 1e-5, "kit {index} modifier {i}: {value} vs {want}");
+                }
+            }
+        }
+    }
+
+    /// The small archive has Scavengers versus Black Market at level 1 and
+    /// Renaissance versus Fringe at 2 and 3. Check every available pairing,
+    /// including the refusal to silently substitute another pair.
+    #[test]
+    fn ballots_keep_the_advertised_factions_or_refuse_unavailable_kits() {
+        let draws = Pair::all().unwrap();
+        let meetings = Matchup::meetings(draws.iter());
+        assert!(!meetings.is_empty());
+        for (index, [a, b]) in meetings.into_iter().enumerate() {
+            for (flip, order) in [[a, b], [b, a]].into_iter().enumerate() {
+                let mut picks = [index, flip].into_iter();
+                let matchup = Matchup::deal(&mut |_| picks.next().unwrap()).unwrap();
+                assert_eq!(matchup.factions(), order);
+                for grade in [0, 6, 7, 10, 11, 15] {
+                    let level = EquipmentLevel::from_match(grade);
+                    let teams = Teams::for_match(grade, u32::from(grade) + 1, Some(matchup));
+                    if draws.iter().any(|pair| pair.level == level && pair.factions() == [a, b]) {
+                        let teams = teams.expect("an advertised pair with kits at this level");
+                        assert_eq!(teams.factions(), order);
+                        verify(teams, level);
+                    } else {
+                        assert!(teams.is_none());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn both_roles_share_their_factions_uniform() {
         for grade in [0, 6, 7, 10, 11, 15] {
             verify(Teams::draw(grade, 123).expect("two playable factions"), EquipmentLevel::from_match(grade));
@@ -880,6 +1071,7 @@ mod tests {
     #[ignore = "needs SRP_GAME_DATA, run alone with the players' data"]
     fn all_live_pairings() {
         crate::v026g::game_data::init().unwrap();
+        ballots_keep_the_advertised_factions_or_refuse_unavailable_kits();
         let dictionary = Dictionary::shared();
         for level in EquipmentLevel::ALL {
             let mut count = 0;
@@ -898,8 +1090,10 @@ mod tests {
                         Some((item.dict_id, item.upgrades.clone()))
                     }).collect::<Vec<_>>();
                     let faction = side.faction.id;
-                    if let Some(previous) = uniforms.insert(faction, look.clone()) {
-                        assert_eq!(previous, look, "uniform changed with opponent");
+                    let bags = side.packs.map(|p| p.expect("each role has a backpack").piece);
+                    assert_ne!(bags[0], bags[1]);
+                    if let Some(previous) = uniforms.insert(faction, (look.clone(), bags)) {
+                        assert_eq!(previous, (look.clone(), bags), "uniform changed with opponent");
                     }
                     let badge = look[2].as_ref().unwrap().1.iter().find(|r| r.param == modifications::DECAL_SLOTS[0])
                         .expect("a faction badge on the vest");
@@ -908,8 +1102,7 @@ mod tests {
                     }
                     assert_ne!(side.roles[0].main.gun, side.roles[1].main.gun);
                     for (n, kit) in side.kits().iter().enumerate() {
-                        let worn = kit.armour.iter().flatten().map(|piece| piece.piece);
-                        let set = ArmourSets::shared().whole(worn).expect("a complete set").key();
+                        let set = ArmourSets::shared().piece(kit.armour[2].unwrap().piece).unwrap().0.key();
                         let slots = kit.slots(&[0.0; skills::MODIFIERS]);
                         let items: Vec<_> = slots.iter().enumerate().filter_map(|(slot, &held)| {
                             let (id, count) = held?;

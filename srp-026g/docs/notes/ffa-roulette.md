@@ -101,8 +101,8 @@ One **hand**: three kits, drawn once per card. Each kit's slots (`data.md`, "slo
   5 to 17 a slot and band).
 - **Weight:** a kit must be carried by a player of no skills: what it weighs (guns, ammo and
   pockets in, the weight modifications counted) at most `max_carried_weight` (30 kg) plus what its
-  worn pieces add to it (`max_carried_weight_modifier`, their own and their modifications'); the
-  players' own carry skills do not count, the kit is everyone's (`Dealt::fits`). An overloaded
+  complete set and worn pieces add to it (`max_carried_weight_modifier`, including modifications).
+  Personal carry skills are excluded because every player receives the same kit (`Dealt::fits`). An overloaded
   kit (the owner, 2026-12-05: "yes, sometimes it happens that you are overloaded, if this happens
   instead of dropping items, we can set -15% weight on all items and +3 weight on what supports
   them, until we fit, everything else is filled as always by random") is drawn again as ever (16

@@ -7,6 +7,7 @@ package survarium.rooms
     import flash.display.Sprite;
     import flash.events.Event;
     import flash.events.MouseEvent;
+    import flash.filters.GlowFilter;
     import flash.geom.Matrix;
     import flash.text.TextField;
     import flash.utils.getTimer;
@@ -17,6 +18,7 @@ package survarium.rooms
     import survarium.constants.RoomPhase;
     import survarium.constants.UiSound;
     import survarium.data.LocalizationData;
+    import top_fla.topFactionIcons_80;
 
     // The asker's room, after the design: what it is, the banner with the
     // countdown, the vote (always there) and the members, each place of the
@@ -548,9 +550,16 @@ package survarium.rooms
                 var votes:TextField = look.text(cell, String(card.votes), w - 70, h - 52, 58, 24, RoomsLook.GOLD, "right");
                 nameWidth = w - votes.textWidth - 34;
             }
+            var nextWidth:int = w - 24;
+            if (card.factions != null)
+            {
+                var emblemLeft:int = voteEmblems(cell, card.factions, w, h, grid);
+                if (grid)
+                    nextWidth = emblemLeft - 16;
+            }
             if (chosen)
                 RoomsLook.fitSize(look.text(cell, win.say("st_srp_rooms_next_map").toUpperCase(), 12,
-                    grid ? 32 : NEXT_MAP_Y, w - 24, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
+                    grid ? 32 : NEXT_MAP_Y, nextWidth, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
             if (room.mixed)
             {
                 // The row's kind as plain text on the weather's line (the owner, 2026-12-13: filled
@@ -589,6 +598,26 @@ package survarium.rooms
             RoomsLook.fitSize(look.text(cell, win.weatherName(entry.weather).toUpperCase(), 12, h - (grid ? 28 : 30),
                 w - (room.mixed ? 122 : 80), grid ? 12 : 13, 0xCDD8E0), CARD_MODE_SMALLEST);
             return cell;
+        }
+
+        // The lobby's original faction strip has a neutral first frame, then
+        // Scavengers, Black Market, Renaissance and Border in faction ID order.
+        // Keep both emblems between the mode and map names, clear of the votes.
+        private static function voteEmblems(cell:Sprite, factions:Array, w:int, h:int, grid:Boolean):int
+        {
+            var size:int = grid ? 22 : 38;
+            var left:int = int(w / 2) - size - 3;
+            for (var team:int = 0; team < 2; team++)
+            {
+                var icon:topFactionIcons_80 = new topFactionIcons_80();
+                icon.gotoAndStop(factions[team] + 1);
+                icon.scaleX = icon.scaleY = size / Math.max(icon.width, icon.height);
+                icon.x = left + team * (size + 6);
+                icon.y = grid ? 32 : int((h - size) / 2) - 10;
+                icon.filters = [new GlowFilter(0x000000, 0.9, 3, 3, 2)];
+                cell.addChild(icon);
+            }
+            return left;
         }
 
         // The badge's left edge is the space available for the mode tag.

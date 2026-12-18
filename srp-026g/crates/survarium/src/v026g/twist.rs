@@ -14,6 +14,7 @@ use binary_config_parser::tree::ConfigValue;
 
 use super::arms_race::Tier;
 use super::cowboy::Variation;
+use super::faction_wars::Matchup;
 use super::maps::{self, GameMode, MapMode, MatchMap};
 use super::match_msgs::static_info::MatchProfile;
 use super::pistols::{self, Pair};
@@ -522,30 +523,48 @@ impl LobbyMode {
     }
 }
 
-/// What a match plays: a map, and on a free-for-all's a twist or none. Made only by
-/// [`Self::plain`], [`Self::twisted`] and [`Self::catch_the_battery`], so a twist is never on
-/// another mode's map. A free-for-all card's Catch the Battery is that mode's own map, plain: its
-/// match is the mode's as it is, only the card drew it.
+/// What a match plays. A room passes the winning card unchanged to the match server.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Played {
     map: MatchMap,
-    twist: Option<Armed>,
-    /// Arms Race's tier, its room's cap's: on its own map only ([`Self::arms_race`]).
-    race: Option<Tier>,
+    equipment: Equipment,
+}
+
+/// The equipment choice made before the roster is known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Equipment {
+    Plain,
+    Twist(Armed),
+    ArmsRace(Tier),
+    FactionWars(Matchup),
 }
 
 impl Played {
     /// `map` as it is.
     pub fn plain(map: MatchMap) -> Self {
-        Self { map, twist: None, race: None }
+        Self { map, equipment: Equipment::Plain }
+    }
+
+    /// Finalize a room card once, after the maps and free-for-all variants are dealt.
+    pub fn on_ballot(mut self, below: &mut impl FnMut(usize) -> usize) -> Option<Self> {
+        if self.mode() == GameMode::FactionWars && self.equipment == Equipment::Plain {
+            self.equipment = Equipment::FactionWars(Matchup::deal(below)?);
+        }
+        Some(self)
+    }
+
+    pub fn matchup(self) -> Option<Matchup> {
+        match self.equipment {
+            Equipment::FactionWars(matchup) => Some(matchup),
+            _ => None,
+        }
     }
 
     /// `map` with `twist`, if it is a free-for-all's.
     pub fn twisted(map: MatchMap, twist: Armed) -> Option<Self> {
         (map.mode() == GameMode::FreeForAll).then_some(Self {
             map,
-            twist: Some(twist),
-            race: None,
+            equipment: Equipment::Twist(twist),
         })
     }
 
@@ -559,17 +578,20 @@ impl Played {
     /// `None` where it has none. Its kit and ladder are of `tier` (its room's cap's,
     /// `arms_race::Tier::of_room`); they are the match server's draw at the match's creation.
     pub fn arms_race(map: MatchMap, tier: Tier) -> Option<Self> {
-        arms_race_map(map).map(|map| Self { map, twist: None, race: Some(tier) })
+        arms_race_map(map).map(|map| Self { map, equipment: Equipment::ArmsRace(tier) })
     }
 
     /// Arms Race's tier: on its own map, its room's.
     pub fn race_tier(self) -> Option<Tier> {
-        self.race
+        match self.equipment {
+            Equipment::ArmsRace(tier) => Some(tier),
+            _ => None,
+        }
     }
 
     /// What it plays as a free-for-all card's ([`Version`]); `None` on another mode's map.
     pub fn version(self) -> Option<Version> {
-        match (self.twist, self.mode()) {
+        match (self.armed(), self.mode()) {
             (Some(twist), _) => Some(Version::Twist(twist.twist())),
             (None, GameMode::FreeForAll) => Some(Version::Plain),
             (None, GameMode::CatchTheBattery) => Some(Version::CatchTheBattery),
@@ -594,23 +616,26 @@ impl Played {
     }
 
     pub fn twist(self) -> Option<Twist> {
-        self.twist.map(Armed::twist)
+        self.armed().map(Armed::twist)
     }
 
     /// The twist as it arms the kits: Cowboy's with its variation.
     pub fn armed(self) -> Option<Armed> {
-        self.twist
+        match self.equipment {
+            Equipment::Twist(twist) => Some(twist),
+            _ => None,
+        }
     }
 
     /// Its number in the lobby: the twist's, else the mode's.
     pub fn lobby_number(self) -> u8 {
-        self.twist
+        self.armed()
             .map_or_else(|| self.mode().lobby_number(), Armed::lobby_number)
     }
 
     /// `profile`'s kits for the match: the twist's arms, or as they are.
     pub fn arm(self, profile: &mut MatchProfile) {
-        if let Some(twist) = self.twist {
+        if let Some(twist) = self.armed() {
             twist.arm(profile);
         }
     }

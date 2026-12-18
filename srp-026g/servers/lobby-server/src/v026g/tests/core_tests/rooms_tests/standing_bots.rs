@@ -258,7 +258,13 @@ fn bot_vote_starts_solo(mode: maps::GameMode) {
         .unwrap();
     let selected = room.cards[vote].played;
     assert_eq!(selected.map().weather, maps::weather::EVENING);
-    rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    let joined = rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    let mut expected = format!("C;{vote};{};0;0;{}", selected.map().id, selected.lobby_number());
+    if mode == maps::GameMode::FactionWars {
+        let [left, right] = selected.matchup().unwrap().factions();
+        expected.push_str(&format!(";{left};{right}"));
+    }
+    assert!(joined.contains(&expected));
     rows(&mut world, alice, ROOM_VOTE_BASE + vote as u32, 1);
     room_match_starts(&mut world, &[alice], LONE_START);
     let made = world.host.made.locked();

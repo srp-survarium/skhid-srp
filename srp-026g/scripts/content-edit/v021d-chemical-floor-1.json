@@ -1,0 +1,17 @@
+{
+  "_about": "Chemical Plant v0.21, old_factory_base.model, floor_trash_s_vc under the locker room window near (-63.2, 5.7, 47.3). The 0.21d floor_trash_vc material blends floor_trash and floor_trash_02 with vertex alpha, with no mask or alpha test. Technique 2 discards the zero-alpha strip at the wall. Technique 1 binds both textures and -21021 selects the original linear weight (scripts/v021d-weather/vertex-blend.md).",
+  "set": [
+    {
+      "file": "material_instances/ported/v021d/tiled/floor/floor_trash_vc.material",
+      "path": "material/g_stage/effect/vertex_blend_technique/value",
+      "from": 2,
+      "to": 1
+    },
+    {
+      "file": "material_instances/ported/v021d/tiled/floor/floor_trash_vc.material",
+      "path": "material/g_stage/effect/constant_vertex_blended_strength/value",
+      "from": 3,
+      "to": -21021
+    }
+  ]
+}
