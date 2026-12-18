@@ -3460,7 +3460,10 @@ check "--help is build-content's usage" has "$("$here/build-content" --help)" "u
 # same-key entry is refused, and so are an entry without its key or two with one.
 python3 - "$here/content_type_check.py" "$here/../srp-026g/scripts/content-edit" "$T/tc.log" <<'EOF'
 import importlib.util, struct, sys, zlib
+from pathlib import Path
 ctc_path, ce_dir, logp = sys.argv[1:4]
+sys.path.insert(0, str(Path(ctc_path).parent))
+from build_content import TYPE_ALLOWLIST
 spec = importlib.util.spec_from_file_location('ctc', ctc_path)
 ctc = importlib.util.module_from_spec(spec); spec.loader.exec_module(ctc)
 walk = ctc.load_walk(ce_dir)
@@ -3517,6 +3520,21 @@ known, problems = ctc.checked_corpus(counted, {'a.options': lvl(vec), 'b.options
 assert reads == [lvl(vec), b'bad'] and known == corp and len(problems) == 1 and '(base)' in problems[0]
 only_first = {('b', '/objects[0]/position', 'float'): 'Only the first object uses a float'}
 integer, scalar = ('i', 1), ('f', 1.5)
+room = 'projects/lobby_scene/camp_069/client_project'
+def room_light(name, value):
+    light = ('named', [('game_object_type', ('s', 'light')), ('full_name', ('s', name)),
+                       ('shadow_transparency', value)])
+    return build(('named', [('client_objects', ('indexed', [light]))]))
+def shadow_problems(name, value, project=room):
+    stock = ctc.corpus_with(walk, {'stock': room_light('lamp', integer)})
+    return ctc.violations(walk, None, room_light(name, value), project, stock, TYPE_ALLOWLIST)
+character = 'environment_and_lights/character_lights/point_light(3)'
+workbench = 'weapon_workshop/lights/point_light(5)'
+assert not shadow_problems(character, ('f', 0.38))
+assert not shadow_problems(workbench, ('f', 0.26))
+assert shadow_problems('weapon_workshop/lights/point_light(3)', scalar)
+assert shadow_problems(character, scalar, 'projects/lobby_scene/chapel/client_project')
+assert shadow_problems(workbench, ('s', '0.26'))
 integers = ctc.corpus_with(walk, {'other': lvl(integer)})
 cases += [('exact_new', ctc.violations(walk, None, lvl(scalar), 'b', integers, only_first)),
           ('exact_sibling', ctc.violations(walk, None, lvl(scalar, scalar), 'b', integers, only_first)),

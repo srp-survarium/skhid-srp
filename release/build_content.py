@@ -112,6 +112,13 @@ TYPE_CHANGES = {
 # Deathmatch ones copied as they are (ffa-rudnya-v021-1.json, ffa-chemical-plant-v021-1.json).
 TYPE_ALLOWLIST = {
     **MEDIKIT_DURATION,  # medicines@2 adds the config to builds starting from stock
+    **{('projects/lobby_scene/camp_069/client_project',
+        f'/client_objects[light:{group}/point_light({number})]/shadow_transparency', 'float'):
+       'room-lighting-1.json sets fractional shadow fill. load_props_impl at 0x34FB06 reads a '
+       'float directly or converts an int before storing light_props+84h.'
+       for group, numbers in (('environment_and_lights/character_lights', (3, 5, 8)),
+                              ('weapon_workshop/lights', (4, 5)))
+       for number in numbers},
     ('projects/lobby_scene/chapel/client_project',
      '/client_objects[environment:environment_and_lights/environment_day]/properties/vignette_effect_power', 'float'):
         'Chapel uses 3.85. The environment loader at 0x34F2DA reads a float directly or converts an int.',
