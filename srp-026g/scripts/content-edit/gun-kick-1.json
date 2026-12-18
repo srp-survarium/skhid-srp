@@ -11,6 +11,9 @@
   "_inputs": [
     {
       "files": "animations/single/weapons/*/item/*"
+    },
+    {
+      "files": "animations/single/weapons/metro_*/shoot.*"
     }
   ]
 }
