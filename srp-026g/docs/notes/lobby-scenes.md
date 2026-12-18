@@ -176,10 +176,9 @@ avoid projecting one sharp shadow from several separate flames.
 
 Keep the gravel lip clear behind the player's legs. The folded fern and its
 stems share the right bank's camera box with the low foliage. The fronds use
-the stock leaf colour without emission. The foreground has a warm key above
-the weapon preview, cooler fill from the open roof and a broad pool of light
-over the shallows. Check the held weapon, boots and both ends of the stream
-when changing these lights.
+the stock leaf colour without emission. The original broad
+`fern` light also reaches the player and the gravel. Keep it in place.
+The small `fronds` light only lit the old crown and has been removed.
 
 The Bunker supplies the camera track, ambient sound and the weapon preview
 position in the open space beside the character. The Chapel
@@ -200,7 +199,7 @@ reads the three bare bushes and their shared material from that pack.
 ```sh
 python3 srp-026g/scripts/chapel/make_pack.py --db "$SKHID_STOCK_DB" \
   --bunker "$SKHID_PACKS_DIR/lobby-stk2-bunker-8" \
-  --out "$SKHID_PACKS_DIR/lobby-chapel-2"
+  --out "$SKHID_PACKS_DIR/lobby-chapel-3"
 ```
 
 For a local test, pass each file explicitly. The pack filter for `maps.tsv`
@@ -208,7 +207,7 @@ can otherwise omit the new lobby project. In Bash with `setup` set to the
 local test folder, run the following command group.
 
 ```bash
-files="$SKHID_PACKS_DIR/lobby-chapel-2/files"
+files="$SKHID_PACKS_DIR/lobby-chapel-3/files"
 inputs=()
 while IFS= read -r -d '' file; do
     inputs+=("$file=${file#"$files/"}")
