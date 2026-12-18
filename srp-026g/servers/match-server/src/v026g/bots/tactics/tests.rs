@@ -460,32 +460,33 @@ fn the_base_and_its_digest_are_fixed() {
 
 const PINNED_FIELD: u64 = 12_819_751_969_917_451_692;
 
-/// A side's exits when their spawns' centre is a floor no walk reaches: side 1's spawns ring a closed pen (3 m walls
-/// round (75, 15), as on level_02 a hut the side's spawns ring), so no way from side 0 ends there. Side 0's way out still
-/// heads toward them as far as the ground goes: its exits are there (before, a side with every such walk failed had none,
-/// and the other team's bots had no exit of it to hold).
+/// A side's exits when their spawns' centre is a floor no walk reaches: side 1 spawns on a block 3 m high (as level_05/day_2's
+/// raised spawn, left by a drop no way climbs), so no way from side 0 ends there. Side 0's way out still heads toward them
+/// as far as the ground goes: its exits are there (before, a side with every such walk failed had none, and the other
+/// team's bots had no exit of it to hold).
 #[test]
-fn a_side_has_exits_when_their_spawns_centre_is_shut_in() {
+fn a_side_has_exits_when_their_spawns_centre_is_out_of_reach() {
     let swap = |t: mapdata::Triangle| mapdata::Triangle { v: t.v.map(|p| Vec3::new(p.z, p.y, p.x)), walker: t.walker };
     let wall_z = |z: f32, x0: f32, x1: f32| wall_x(z, x0, x1).map(swap);
-    let mut pen: Vec<mapdata::Triangle> = Vec::new();
-    // Each wall runs 0.5 m past the corners: walls that only touch there leave a diagonal step through the corner.
-    pen.extend(wall_x(72.0, 11.5, 18.5));
-    pen.extend(wall_x(78.0, 11.5, 18.5));
-    pen.extend(wall_z(12.0, 71.5, 78.5));
-    pen.extend(wall_z(18.0, 71.5, 78.5));
-    let base = TacticsBase::build(field_with_solids(&pen, |_| {}), 1.0);
+    let mut block: Vec<mapdata::Triangle> = floor(72.0, 8.0, 78.0, 22.0, 3.0).to_vec();
+    block.extend(wall_x(72.0, 8.0, 22.0));
+    block.extend(wall_x(78.0, 8.0, 22.0));
+    block.extend(wall_z(8.0, 72.0, 78.0));
+    block.extend(wall_z(22.0, 72.0, 78.0));
+    let raise = |map: &mut MapData| map.spawns.iter_mut().filter(|s| s.team == 1).for_each(|s| s.position.y = 3.0);
+    let base = TacticsBase::build(field_with_solids(&block, raise), 1.0);
     let grid = &base.world.grid;
     let from = grid.locate(Vec3::new(5.0, 0.0, 10.0), 1.5).expect("side 0's spawn floor");
-    let centre = grid.locate(Vec3::new(75.0, 0.0, 15.0), LOCATE_M).expect("a floor in the pen");
-    assert!(path::plan_where(grid, from, centre, |_| true).is_none(), "the pen is shut");
+    let centre = grid.locate(Vec3::new(75.0, 3.0, 15.0), LOCATE_M).expect("a floor on the block");
+    assert!(grid.position(centre).y > 2.5, "the centre is on the block");
+    assert!(path::plan_where(grid, from, centre, |_| true).is_none(), "no way climbs the block");
     let exits = base.exits(0);
     assert!(!exits.is_empty(), "side 0 has no exits");
     for exit in exits {
         assert!(!base.in_spawn_area(*exit, None));
         assert!(exit.distance_xz(Vec3::new(5.0, 0.0, 15.0)) < 62.0, "{exit:?}");
     }
-    // Side 1's own way out (to side 0's open spawns) is the plain search's, as before.
+    // Side 1's own way out (off the block, to side 0's open spawns) is the plain search's, as before.
     assert!(!base.exits(1).is_empty());
 }
 
