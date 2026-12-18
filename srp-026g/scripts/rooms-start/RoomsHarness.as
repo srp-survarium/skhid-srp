@@ -441,7 +441,10 @@ package
             if(icon == null || getQualifiedClassName(icon).indexOf("topFactionIcons_80") == -1)
                continue;
             seen.push(icon.currentFrame - 1);
-            var box:Rectangle = icon.getBounds(card);
+            // The lightweight mixed-room fixture has no MainScene.stage, so the
+            // window's global scale is zero. These timeline frames all start at
+            // (0,0) and are unrotated direct children of the card.
+            var box:Rectangle = new Rectangle(icon.x, icon.y, icon.width, icon.height);
             if(!icon.visible || box.height < 20 || box.left <= edge || box.top < 31 ||
                box.bottom > card.getChildAt(0).height - 49 || box.right > card.width - 56)
                bad.push("obscured faction emblem on card " + card.name + " " + box);

@@ -16,7 +16,11 @@ frames 2–5. They are Scavengers, Black Market, Renaissance and Border in
 that order. All four frames share the same 56 × 61 bounds. Added tests
 for both team orders across equipment levels, mixed and private ballots,
 the bot vote's wire fields, late joins and the movie's actual emblem frames.
-Combined Rust and Ruffle results are pending. No playtest or release yet.
+`tools/dev tools/check ffa-ui` passed (3d303e3b7b4a). The Ruffle harness
+checked both rows, the four emblem frames and their bounds, with the
+translated layouts at 1280 × 720 and 1920 × 1080. The first run exposed a
+zero global scale in the lightweight fixture without a stage. It now checks
+the clips in card coordinates. No game playtest or release yet.
 
 For the in-game check, compare both cards before and after a player joins.
 Vote for one and verify its two factions on Tab. Repeat on the other row,
