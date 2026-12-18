@@ -101,8 +101,9 @@ TYPE_CHANGES = {
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose
 # type is not one 0.26g uses at that structural path, with the reason it is
-# right: {(game path, structural path): reason}. It never lets a key that
-# exists change its type (a number between int and float only where the base
+# right. A pair names the file and structural path. A triple names the file,
+# exact field (including the object name) and permitted type. Neither lets
+# an existing key change type (a number between int and float only where the base
 # configs have both there: content_type_check.number_either).
 # Rudnya v0.21 (pack maps-021d-rudnya): numbers 0.21d authored as floats where 0.26g's own projects
 # happen to have whole numbers.
@@ -110,6 +111,17 @@ TYPE_CHANGES = {
 # Deathmatch ones copied as they are (ffa-rudnya-v021-1.json, ffa-chemical-plant-v021-1.json).
 TYPE_ALLOWLIST = {
     **MEDIKIT_DURATION,  # medicines@2 adds the config to builds starting from stock
+    ('projects/lobby_scene/chapel/client_project',
+     '/client_objects[environment:environment_and_lights/environment_day]/properties/vignette_effect_power', 'float'):
+        'Chapel uses 3.85. The environment loader at 0x34F2DA reads a float directly or converts an int.',
+    ('projects/lobby_scene/chapel/client_project',
+     '/client_objects[light:environment_and_lights/sun]/diffuse_influence_factor', 'float'):
+        'The sun uses 1.0. load_props_impl at 0x34FDC5 reads a float directly or converts an int.',
+    **{(f'material_instances/level/chapel/{name}.material',
+        '/material/g_stage/effect/constant_diffuse_attenuation_color_multiplier/value', 'float'):
+       f'Chapel uses {value}. The 0.26g g_stage_default compiler (0x1DDD50) selects parameters by '
+       'literal name. The exe has no lookup for this multiplier.'
+       for name, value in (('earth', 1.35), ('frond', 3.92))},
     ('gameplay/items/modifications/modifications.options', '/modifications[]/modifiers[]/path[]'):
         "A magazine selects reload clips at integer array positions. item_config_cook::find_modifier_target "
         "takes an integer component at 0x2F1475 (the ten PPSh paths checked in Unicorn).",
