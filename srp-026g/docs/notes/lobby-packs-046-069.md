@@ -288,8 +288,9 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
 
 ## Room lighting after the port
 
-`scripts/content-edit/room-lighting-1.json` edits only the Room's
-`projects/lobby_scene/camp_069/client_project` over `lobby-camp-069@18`.
+`scripts/content-edit/room-lighting-1.json` edits the Room's
+`projects/lobby_scene/camp_069/client_project` and the two counters'
+resin decal over `lobby-camp-069@18`.
 The original light names identify the objects even when the light type
 changes. The named edits check the results of the indexed edits before
 any objects leave the list.
@@ -299,19 +300,42 @@ any objects leave the list.
   the curtain. A wide spot aimed into the room lights the character, with
   a weaker unshadowed source for light reflected into the window recess.
 - The two side windows supply cooler sky light. The sun alone draws their
-  frames on the floor. The two chandelier bulbs give warm light and share
-  one shadow source just below them. No light at floor level casts upward
-  shadows onto the sink or ceiling.
+  frames on the floor. The sink window uses an unshadowed point light so
+  the edge of a spot cannot cut across the far wall.
+- The two chandelier bulbs light the plaster without projecting the shades
+  onto it. Disabling only the upward face of the shared point light still
+  left shadows from its side faces. A single downward spot under the bulbs
+  now casts the chandelier's shadows below the fixture.
+- The fixture sits 0.71 m closer to the windows so the lit shade clears
+  the helmet in the default view. Its support, bulbs, three light sources,
+  collision shapes and camera blocker move by the same amount.
+- A local test with three coloured spots at the same position confirmed
+  their directions. Rotation `[0, 0, 0]` lit the floor, `[0, 0, π]` lit
+  the ceiling and `[π/2, 0, 0]` lit the wall behind the sink.
+- The two ambient spheres formerly at the bulbs spread warm reflected light
+  along the ceiling. At intensity 1.034 each adds up to 0.034 times its
+  colour. The old 17 m sphere at intensity 0.04 darkened the plaster facing
+  it. Removing it and reducing the Room's ambient occlusion softens the
+  wall junctions. A dim upward spot near the door simulates light reflected
+  by the wallpaper.
 - The room probe's blend extends beyond the plaster. The shelf's two
   ambient boxes fade over a wider band. In 0.26g an ambient light below
   intensity 1 darkens or tints what is already there. See the blend rules
   in [renderer-026g.md](renderer-026g.md#54-ambient-lights-0x181eb0-per-list-body-0x181660).
+- Only `counter3` and `counter4` use the ported `decals/resin` material.
+  Their lower panels were nearly black. Raising the multiply decal's
+  `constant_emissive_multiplier` from 1 to 3 reveals the wood grain on
+  the shelves and leaves the recesses dark. Changing transparency alone
+  had little effect. The diagnostic client crashed twice before login
+  with `use_temissive` disabled, including with a single clean patch.
+  The working material keeps the texture and shader variant.
 
 For comparison, use the diagnostic camera at 1600 × 900 with shadow
 quality 1. Check yaw −10°, pitch 23°, distance 2.30 m facing the chandelier
-and yaw 160°, pitch 19°, distance 2.40 m looking back at the curtain. Both
-views, the four side and rear views, and the main view with and without a
-character were compared in the local client.
+and yaw 160°, pitch 19°, distance 2.40 m looking back at the curtain.
+Inspect the junction above the doorway at yaw −65°, pitch 31°, distance
+2.25 m. Check the character and the empty Room at yaw 0°, pitch 0°,
+distance 1.96 m.
 
 ## What softens a shadow in 0.26g
 

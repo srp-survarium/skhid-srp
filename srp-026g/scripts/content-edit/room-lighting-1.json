@@ -1,11 +1,11 @@
 {
-  "_about": "Room only, over lobby-camp-069@18. The rear window lights the character, the left windows supply sky light and the chandelier casts one shared shadow under its two bulbs. The indexed settings run first. The named edits verify those settings before any objects are removed.",
+  "_about": "Room over lobby-camp-069@18. The rear window casts shadows on the character. The chandelier clears the helmet and casts shadows only below the bulbs. Named edits check the indexed settings before any objects leave the list. Only the two counters use the resin decal.",
   "set": [
     {
       "file": "projects/lobby_scene/camp_069/client_project",
       "path": "client_objects[21]/shadow_transparency",
       "from": 0,
-      "to": 0.26,
+      "to": 0.38,
       "as_float": true
     },
     {
@@ -14,15 +14,15 @@
       "from": 0,
       "to": 0.29,
       "as_float": true
+    },
+    {
+      "file": "material_instances/ported/v069d_lobby/decals/resin.material",
+      "path": "material/forward/effect/constant_emissive_multiplier/value",
+      "from": 1,
+      "to": 3
     }
   ],
   "set_bool": [
-    {
-      "file": "projects/lobby_scene/camp_069/client_project",
-      "path": "client_objects[21]/is_cast_shadow_y",
-      "from": true,
-      "to": false
-    },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
       "path": "client_objects[22]/is_cast_shadow",
@@ -50,8 +50,8 @@
         "properties/sun_intensity": 3.7,
         "properties/sun_color": [1, 0.845, 0.665, 1],
         "properties/sun_shadow_filter_radius": 2,
-        "properties/ao_radius": 0.79,
-        "properties/ao_saturation": 1.02,
+        "properties/ao_radius": 0.63,
+        "properties/ao_saturation": 0.58,
         "properties/sharpen_amount": 0.92,
         "properties/image_grain_intensity": 0.018
       }
@@ -67,15 +67,15 @@
       "file": "projects/lobby_scene/camp_069/client_project",
       "list": "client_objects",
       "where": {"full_name": "room/lustra/ambient_light(1)"},
-      "from": {"intensity": 0.4, "color": -1},
-      "to": {"intensity": 0.8, "color": -4070145}
+      "from": {"intensity": 0.4, "color": -1, "position": [-0.609, 2.105, 2.43], "radius": 1.025},
+      "to": {"intensity": 1.034, "color": -2046465, "position": [-0.42, 2.53, 4.48], "radius": 3.79}
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
       "list": "client_objects",
       "where": {"full_name": "room/lustra/ambient_light"},
-      "from": {"intensity": 0.4, "color": -1},
-      "to": {"intensity": 0.8, "color": -4070145}
+      "from": {"intensity": 0.4, "color": -1, "position": [-0.046, 2.107, 2.122], "radius": 1.025},
+      "to": {"intensity": 1.034, "color": -2046465, "position": [-0.42, 2.53, -0.86], "radius": 3.79}
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
@@ -89,11 +89,11 @@
         "attenuation_power": 1.0
       },
       "to": {
-        "position": [-0.075, 2.18, 2.106],
+        "position": [-0.785, 2.18, 2.106],
         "color": [1, 0.817, 0.638],
-        "intensity": 0.435,
-        "range": 3.06,
-        "attenuation_power": 2.35
+        "intensity": 0.572,
+        "range": 3.45,
+        "attenuation_power": 2.45
       }
     },
     {
@@ -108,11 +108,11 @@
         "attenuation_power": 1.0
       },
       "to": {
-        "position": [-0.588, 2.2, 2.397],
+        "position": [-1.298, 2.2, 2.397],
         "color": [1, 0.817, 0.638],
-        "intensity": 0.435,
-        "range": 3.12,
-        "attenuation_power": 2.35
+        "intensity": 0.572,
+        "range": 3.45,
+        "attenuation_power": 2.45
       }
     },
     {
@@ -145,50 +145,65 @@
     {
       "file": "projects/lobby_scene/camp_069/client_project",
       "list": "client_objects",
+      "where": {"full_name": "environment_and_lights/character_lights/point_light(player_back)"},
+      "from": {
+        "light_type": 0,
+        "position": [0.705, 1.314, 1.516],
+        "spot_umbra_angle": 0.393,
+        "spot_penumbra_angle": 0.785,
+        "color": [1, 0.948, 0.839],
+        "intensity": 0.273,
+        "range": 4.0,
+        "attenuation_power": 7.0,
+        "rotation": [0, 0, 0]
+      },
+      "to": {
+        "light_type": 1,
+        "rotation": [0, 0, 3.14159],
+        "position": [1.43, 1.31, 1.87],
+        "spot_umbra_angle": 1.42,
+        "spot_penumbra_angle": 2.58,
+        "color": [1, 0.862, 0.707],
+        "intensity": 0.145,
+        "range": 4.68,
+        "attenuation_power": 1.85
+      }
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "client_objects",
       "where": {
         "full_name": "environment_and_lights/character_lights/point_light(3)",
-        "is_cast_shadow_y": false,
-        "shadow_transparency": 0.26
+        "rotation": [0, 0, 0],
+        "shadow_transparency": 0.38
       },
       "from": {
         "position": [-1.353, 0.131, 2.167],
         "color": [1.0, 0.973, 0.859],
         "intensity": 0.15,
         "range": 4.0,
-        "shadow_map_size_index": 1
+        "shadow_map_size_index": 1,
+        "light_type": 0,
+        "spot_umbra_angle": 0.917,
+        "spot_penumbra_angle": 1.413
       },
       "to": {
-        "position": [-0.33, 2.12, 2.25],
+        "position": [-1.076, 2.07, 2.186],
         "color": [1, 0.836, 0.66],
-        "intensity": 0.535,
-        "range": 3.64,
-        "shadow_map_size_index": 2
+        "intensity": 0.385,
+        "range": 3.63,
+        "shadow_map_size_index": 2,
+        "light_type": 1,
+        "spot_umbra_angle": 1.14,
+        "spot_penumbra_angle": 2.46
       }
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
       "list": "client_objects",
       "where": {"full_name": "environment_and_lights/character_lights/point_light(10)", "is_cast_shadow": false},
-      "from": {
-        "light_type": 0,
-        "position": [-1.55, 0.265, 5.233],
-        "rotation": [0.0, 0.0, 0.0],
-        "spot_umbra_angle": 0.917,
-        "spot_penumbra_angle": 1.413,
-        "color": [1.0, 0.973, 0.859],
-        "intensity": 0.525,
-        "range": 3.0
-      },
-      "to": {
-        "light_type": 1,
-        "position": [-2.32, 1.73, 4.68],
-        "rotation": [-0.12, 0, -1.22],
-        "spot_umbra_angle": 0.68,
-        "spot_penumbra_angle": 2.6,
-        "color": [0.685, 0.84, 1],
-        "intensity": 0.425,
-        "range": 4.65
-      }
+      "from": {"position": [-1.55, 0.265, 5.233], "color": [1.0, 0.973, 0.859], "intensity": 0.525, "range": 3.0},
+      "to": {"position": [-2.09, 1.79, 4.59], "color": [0.778, 0.869, 1], "intensity": 0.224, "range": 3.61}
     },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
@@ -277,14 +292,67 @@
       "where": {"full_name": "environment_and_lights/light/floor_light_1"},
       "from": {"color": -2691585},
       "to": {"color": -1119769}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "render_visuals",
+      "where": {"lib_name": "props/light/lamp_on", "position": [-0.588, 2.294, 2.397]},
+      "from": {"position": [-0.588, 2.294, 2.397]},
+      "to": {"position": [-1.298, 2.294, 2.397]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "render_visuals",
+      "where": {"lib_name": "props/light/lamp_on", "position": [-0.075, 2.274, 2.106]},
+      "from": {"position": [-0.075, 2.274, 2.106]},
+      "to": {"position": [-0.785, 2.274, 2.106]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "render_visuals",
+      "where": {"lib_name": "ported/v069d_lobby/generic/construction/pipe_straight_4m", "position": [-0.417, 2.976, 2.101]},
+      "from": {"position": [-0.417, 2.976, 2.101]},
+      "to": {"position": [-1.127, 2.976, 2.101]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "render_visuals",
+      "where": {"lib_name": "ported/v069d_lobby/props/electric/lustra_patina"},
+      "from": {"position": [-0.417, 2.793, 2.103]},
+      "to": {"position": [-1.127, 2.793, 2.103]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "collision_objects",
+      "where": {"lib_name": "resources/models/props/light/lamp_on.model/collision#[0.70][0.70][0.70]"},
+      "from": {"position": [-0.588, 2.294, 2.397]},
+      "to": {"position": [-1.298, 2.294, 2.397]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "collision_objects",
+      "where": {"lib_name": "resources/models/props/light/lamp_on.model/collision#[0.50][0.50][0.50]"},
+      "from": {"position": [-0.075, 2.274, 2.106]},
+      "to": {"position": [-0.785, 2.274, 2.106]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "collision_objects",
+      "where": {
+        "lib_name": "resources/models/ported/v069d_lobby/props/electric/lustra_patina.model/collision#[1.30][1.30][1.30]"
+      },
+      "from": {"position": [-0.417, 2.793, 2.103]},
+      "to": {"position": [-1.127, 2.793, 2.103]}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "collision_objects",
+      "where": {"lib_name": "resources/models/editor/walker_collision.model/collision#[0.47][0.43][0.50]"},
+      "from": {"position": [-0.325, 2.46, 2.1]},
+      "to": {"position": [-1.035, 2.46, 2.1]}
     }
   ],
   "remove_entry": [
-    {
-      "file": "projects/lobby_scene/camp_069/client_project",
-      "list": "client_objects",
-      "where": {"full_name": "environment_and_lights/character_lights/point_light(player_back)"}
-    },
     {
       "file": "projects/lobby_scene/camp_069/client_project",
       "list": "client_objects",
@@ -304,6 +372,11 @@
       "file": "projects/lobby_scene/camp_069/client_project",
       "list": "client_objects",
       "where": {"full_name": "environment_and_lights/light/wall_blue_light"}
+    },
+    {
+      "file": "projects/lobby_scene/camp_069/client_project",
+      "list": "client_objects",
+      "where": {"full_name": "environment_and_lights/light/ambient_light(3)"}
     }
   ]
 }
