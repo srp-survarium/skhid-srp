@@ -106,9 +106,9 @@ def project(inputs, visuals):
             cubemap_resolution_index=3,
             position=(1, 2, 2),
             scale=(12, 8, 15),
-            diffuse_multiplier=0.13,
-            ambient_multiplier=0.136,
-            specular_multiplier=0.34,
+            diffuse_multiplier=0.17,
+            ambient_multiplier=0.18,
+            specular_multiplier=0.38,
         )
     )
 
@@ -143,12 +143,14 @@ def project(inputs, visuals):
             )
         )
 
-    lamp('fern', (-0.02, 1.35, 1.08), (1, 0.89, 0.75), 1.23, 2.39)
-    lamp('shallows', (0.805, 0.39, 2.34), (1, 0.94, 0.88), 1.48, 0.75)
+    # Light from the broken roof washes across the player and tapers
+    # towards the stream. Keep the key above the weapon preview as well.
+    lamp('key', (-1.10, 2.52, -1.67), (1, 0.89, 0.78), 1.78, 4.12, True)
+    lamp('sky_fill', (1.45, 1.66, -1.35), (0.74, 0.84, 1), 0.94, 3.78)
+    lamp('shallows', (0.69, 2.75, 1.86), (0.86, 0.89, 1), 0.71, 3.65)
     lamp('brook', (1.15, 1.13, 5.3), (0.83, 0.84, 0.89), 0.68, 2.08)
     lamp('votives', at(-2.097, 1.054, -3.157), (1, 0.63, 0.37), 0.93, 1.46)
     lamp('wicks', at(-1.70, 1.019, -3.205), (1, 0.66, 0.41), 0.51, 0.69)
-    lamp('fronds', (0.25, 1.02, 2.21), (1, 0.97, 0.67), 0.74, 1.55)
     lamp('pew', at(1.92, 2.54, -3.52), (0.62, 0.74, 0.97), 1.43, 2.34, True)
     lamp('oil_lamp', LANTERN_FLAME, (1, 0.58, 0.25), 1.22, 1.48, True)
     lamp('case_bounce', at(1.81, 0.61, -1.32), (1, 0.74, 0.54), 0.51, 1.10)
@@ -160,7 +162,6 @@ def project(inputs, visuals):
     lamp('mask', (-1.68, 2.94, 0.67), (1, 0.77, 0.61), 0.74, 2.37)
     lamp('carving', (4.44, 3.6, 6.13), (1, 0.96, 0.86), 3.6, 1.35)
     lamp('west', at(1.12, 3.91, -2.1), (0.68, 0.76, 0.96), 0.47, 4.7, True)
-    lamp('key', (-1.35, 2.7, -1.6), (1, 0.84, 0.70), 0.96, 3.8, True)
     lamp('roof', (1.7, 3.9, 3), (0.73, 0.78, 1), 0.075, 6)
     lamp('windows', (3, 3.4, 8.6), (0.73, 0.79, 1), 0.089, 6)
     lamp('sconce', at(3.07, 1.24, 0.27), (1, 0.65, 0.38), 0.81, 1.44)
@@ -200,8 +201,7 @@ def project(inputs, visuals):
         box((-1.76, 2, 2.0), (0.65, 2, 0.83)),
         box((-1.42, 2, 3.54), (1.02, 2, 1.15)),
         box((2.65, 2, -3.4), (1.05, 2, 1.49)),
-        # Low foliage beside the brook and at the west entrance.
-        box((0.20, 0.40, 1.98), (0.56, 0.40, 0.48)),
+        # Low foliage on the right bank and at the west entrance.
         box((2.75, 0.34, 1.58), (0.64, 0.34, 0.86)),
         box((-1.95, 0.36, -3.6), (0.6, 0.36, 0.78)),
     ]
@@ -255,7 +255,7 @@ def make(inputs, out):
     pack = dict(
         format_version=1,
         id='lobby-chapel',
-        version='1',
+        version='2',
         target_build='0.26g',
         description='Ruined chapel lobby, projects/lobby_scene/chapel',
         requires=['lobby-stk2-bunker', 'london-v042'],

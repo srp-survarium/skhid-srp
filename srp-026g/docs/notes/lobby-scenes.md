@@ -93,7 +93,7 @@ indexed surfaces with their bounds, vertex frames, UVs and material assignments.
 | `gallery.py` | Left arcade, gallery, stairs and slatted crate |
 | `windows.py` | East doorway, four lancets, west window surrounds and the rose with three medallions |
 | `hearth.py` | Firewood and torch bracket, with shared origins for the light and flames |
-| `ground.py` | Soil, sloping banks, the stream from the east sill and the fern at the gravel lip |
+| `ground.py` | Soil, sloping banks, the stream from the east sill and the fern on the right bank |
 | `nave.py` | Assembly, sunbeams, stock props and the water step beside the hearth |
 | `foliage.py` | Sheltered versions of the stock bushes, roots and ferns and the dead twigs from London |
 | `west.py` | West portal, window boards, broken pew, watch post and candle stands |
@@ -172,9 +172,14 @@ and check that the step still bears on the bank.
 The stone shelf holds eight candles and the carving has five. Three wicks
 on the stone and two on the wood are lit. Their small flames are static.
 The oil lamp casts a shadow. The candle groups each use soft lights to
-avoid projecting one sharp shadow from several separate flames. One
-broad light reaches the fern and the foreground gravel. Check the floor
-from both ends of the nave when changing its range.
+avoid projecting one sharp shadow from several separate flames.
+
+Keep the gravel lip clear behind the player's legs. The folded fern and its
+stems share the right bank's camera box with the low foliage. The fronds use
+the stock leaf colour without emission. The foreground has a warm key above
+the weapon preview, cooler fill from the open roof and a broad pool of light
+over the shallows. Check the held weapon, boots and both ends of the stream
+when changing these lights.
 
 The Bunker supplies the camera track, ambient sound and the weapon preview
 position in the open space beside the character. The Chapel
@@ -195,7 +200,7 @@ reads the three bare bushes and their shared material from that pack.
 ```sh
 python3 srp-026g/scripts/chapel/make_pack.py --db "$SKHID_STOCK_DB" \
   --bunker "$SKHID_PACKS_DIR/lobby-stk2-bunker-8" \
-  --out "$SKHID_PACKS_DIR/lobby-chapel-1"
+  --out "$SKHID_PACKS_DIR/lobby-chapel-2"
 ```
 
 For a local test, pass each file explicitly. The pack filter for `maps.tsv`
@@ -203,7 +208,7 @@ can otherwise omit the new lobby project. In Bash with `setup` set to the
 local test folder, run the following command group.
 
 ```bash
-files="$SKHID_PACKS_DIR/lobby-chapel-1/files"
+files="$SKHID_PACKS_DIR/lobby-chapel-2/files"
 inputs=()
 while IFS= read -r -d '' file; do
     inputs+=("$file=${file#"$files/"}")

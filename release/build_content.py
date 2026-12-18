@@ -120,7 +120,7 @@ TYPE_ALLOWLIST = {
         'The sun uses 1.0. load_props_impl at 0x34FDC5 reads a float directly or converts an int.',
     **{(f'material_instances/level/chapel/{name}.material',
         '/material/g_stage/effect/constant_diffuse_attenuation_color_multiplier/value', 'float'):
-       f'Chapel uses {value}. The 0.26g g_stage_default compiler (0x1DDD50) selects parameters by '
+       f'Chapel first shipped {value}. The 0.26g g_stage_default compiler (0x1DDD50) selects parameters by '
        'literal name. The exe has no lookup for this multiplier.'
        for name, value in (('earth', 1.35), ('frond', 3.92))},
     ('gameplay/items/modifications/modifications.options', '/modifications[]/modifiers[]/path[]'):
