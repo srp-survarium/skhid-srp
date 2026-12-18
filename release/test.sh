@@ -476,7 +476,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if at is None:
                 text = '<div class="cap">On the server now</div>'
             else:
-                left = math.ceil(max(0.0, float(at) - time.time()) / minute)
+                # The first poll observes the plan. With a one-second test
+                # minute, a busy runner can take longer than the entire
+                # countdown to get here from the POST. Start the clock here.
+                if at.startswith("plan "):
+                    left = int(at.split()[1])
+                    with open(os.path.join(state, "maint"), "w") as file:
+                        file.write(str(time.time() + left * minute))
+                else:
+                    left = math.ceil(max(0.0, float(at) - time.time()) / minute)
                 text = '<div class="cap warn">' + (f"Maintenance in {left} min" if left else "Maintenance: the server is down") + "</div>"
             rows = "".join("<tr><td class=m>Rudnya</td><td class=e>"
                            + ("&mdash;" if each == "-" else f"&le; {each} min") + "</td></tr>"
@@ -539,7 +547,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             log.write("cancel\n")
             return self.answer(200, page + ("Maintenance cancelled." if was else "No maintenance was planned."))
         minutes = int(field("minutes"))
-        open(os.path.join(state, "maint"), "w").write(str(time.time() + minutes * minute))
+        open(os.path.join(state, "maint"), "w").write(f"plan {minutes}")
         log.write(f"plan {minutes}\n")
         staged = any(open(os.path.join(folder, "state")).read().strip() == "staging"
                      and os.path.isfile(os.path.join(folder, "server-game-data.db"))
