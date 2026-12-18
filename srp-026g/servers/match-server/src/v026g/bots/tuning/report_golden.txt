@@ -7,6 +7,7 @@ switches ON sense: use_ray_m=1.8
 switches ON sense: bush_notice=0.5
 switches ON sense: grass_notice=0.1
 switches ON tdm: gap_full_tickets=5
+switches ON traps: at_post
 switches ON unstick: blind_stop_ms=4500
 switches ON unstick: home_gate_max_ms=90000
 switches ON unstick: home_no_way_ms=20000

@@ -853,9 +853,9 @@ mod tests {
         }
         let mut on = Vec::new();
         on_bools(&defaults, String::new(), &mut on);
-        // S10c step 4 left 3 on by default (the mods' curve shapes), and Research's two covers came after: a switch added or removed
-        // changes this number with the all-off patch.
-        assert_eq!(on.len(), 5, "the switches on by default: {on:?}");
+        // S10c step 4 left 3 on by default (the mods' curve shapes), and Research's two covers and the trap at a post came after: a
+        // switch added or removed changes this number with the all-off patch.
+        assert_eq!(on.len(), 6, "the switches on by default: {on:?}");
         let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
         let missing: Vec<&String> = on
             .iter()

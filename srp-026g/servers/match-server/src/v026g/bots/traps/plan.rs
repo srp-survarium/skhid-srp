@@ -106,6 +106,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     let facts = Facts {
         now: due.now,
         play: bot.playing.assignment.as_ref().map(|a| a.kind).filter(|_| !task_waived),
+        at_post: t.at_post && waits_at_post(bot, due),
         carrying: me.carrying.is_some(),
         health: super::super::pools::own_health(bot.features.stock.pools, me.health),
         enemy: if job.is_some() {
@@ -116,10 +117,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
             enemy_near(bot, due)
         },
         last_hit: bot.hits.fight_hit_ms,
-        reloading: bot
-            .reflex
-            .reload_note()
-            .is_some_and(|reload| due.now < reload.until),
+        reloading: reloads(bot, due.now),
         jump_ahead: false,
         team_standing: state.knowledge.trapping.traps.standing_count(),
     };
@@ -574,6 +572,17 @@ pub(super) fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec
         .map(|k| route.point_at((s + k as f32).min(route.length())))
         .collect();
     (points, jump)
+}
+
+/// Whether the bot's reload still runs at `now`.
+fn reloads(bot: &Bot, now: u32) -> bool {
+    bot.reflex.reload_note().is_some_and(|reload| now < reload.until)
+}
+
+/// Whether the bot waits at its play's post (`plays::Running::at_post`).
+fn waits_at_post(bot: &Bot, due: &Due) -> bool {
+    let target = bot.playing.assignment.as_ref().map(|a| a.target);
+    target.zip(bot.playing.running.as_ref()).is_some_and(|(target, running)| running.at_post(target, due.me, due.view))
 }
 
 /// Whether the bot stays where it is: its play holds it and it is slow. Its spot then need not lie off the route.

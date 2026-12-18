@@ -1919,6 +1919,12 @@ impl Running {
         matches!(self, Self::Capture(state) if capture::on_stand(state))
     }
 
+    /// [Research] Whether the bot `me` waits at the post this play on `target` sent it to: a unit's cover on its spot with a mate
+    /// inside (`capture::at_post`). A waiting bot has the time for its trap habit (`traps::habit::gate`).
+    pub(super) fn at_post(&self, target: TargetRef, me: &PlaceView, view: &MatchView) -> bool {
+        matches!(self, Self::Capture(state) if capture::at_post(state, target, me, view))
+    }
+
     /// Whether the play is a hold still walking to the spot it holds from
     /// (`commit.hold_to_arrival`).
     pub(super) fn travelling(&self) -> bool {

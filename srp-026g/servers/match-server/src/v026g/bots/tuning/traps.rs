@@ -63,6 +63,9 @@ pub(crate) struct TrapTuning {
     pub(crate) tolerance_rad: f32,
     /// A look that has not found the spot after this long is given up, ms.
     pub(crate) look_ms: u32,
+    /// A Research unit's cover may put one down while it waits at its post with a mate inside the unit (`capture::at_post`); off: no
+    /// bot on an urgent play does.
+    pub(crate) at_post: bool,
     /// Seconds before another try after a placement or a give-up.
     pub(crate) cooldown_s: f32,
     /// The response to a trap that is not the team's (`bots/trap_react.rs`).
@@ -345,6 +348,7 @@ impl Default for TrapTuning {
             chance: 0.7,
             tolerance_rad: 0.07,
             look_ms: 900,
+            at_post: true,
             cooldown_s: 20.0,
             react: ReactTuning::default(),
             sensed_near: SensedNear { within_m: 40.0 },

@@ -49,7 +49,7 @@ use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::{Tuning, ZoneErrand};
 use crate::v026g::bots::unit_spots::{Ground, UnitSpot};
 use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
-use crate::v026g::bots::view::{Shown, UnitShown, UnitsShown};
+use crate::v026g::bots::view::{MatchView, PlaceView, Shown, UnitShown, UnitsShown};
 
 super::num::numbers! { Capture {
     /// Enemies known within this of a unit's station are near it, m: no restore then, and a second body goes inside an
@@ -538,6 +538,16 @@ pub(super) fn arriving(state: &State, feet: Vec3) -> bool {
     }
 }
 
+/// Whether a running Capture on `target` is a cover waiting on its watch spot (within [`WATCH_M`]) with a mate of its inside the unit by
+/// its team's HUD, the bot `me`.
+pub(super) fn at_post(state: &State, target: TargetRef, me: &PlaceView, view: &MatchView) -> bool {
+    let (State::Covering { watch, .. }, TargetRef::Unit(unit)) = (state, target) else {
+        return false;
+    };
+    let shown = view.research.as_ref().and_then(|shown| shown.units.get(usize::from(unit)));
+    me.feet.distance_xz(watch.at) < WATCH_M && shown.is_some_and(|unit| unit.own_inside(me.team) & !(1 << me.place) != 0)
+}
+
 /// Whether a running Capture holds a stand (on it, inside or not yet): busy for the team's jobs.
 pub(super) fn on_stand(state: &State) -> bool {
     matches!(state, State::Holding { .. })
@@ -730,6 +740,27 @@ mod tests {
         assert!(arriving(&State::Covering { watch: floor, way_in: None, since: 0 }, Vec3::ZERO));
         assert!(!arriving(&State::Covering { watch: floor, way_in: None, since: 0 }, Vec3::new(9.5, 0.0, 0.0)));
         assert!(!arriving(&State::Holding { stand: floor, since: 0 }, Vec3::ZERO));
+    }
+
+    /// A cover on its watch spot with a mate inside waits at its post; one walking to it, one with nobody inside and a capturer on its
+    /// stand do not.
+    #[test]
+    fn a_cover_on_its_spot_with_a_mate_inside_is_at_its_post() {
+        const A: TargetRef = TargetRef::Unit(0);
+        let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
+        s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
+        let state = start(A, s.slot, &s.cx(0), &mut Rng::new(1));
+        let State::Covering { watch, .. } = state else { panic!("{state:?}") };
+        let waits = |s: &Scenario, state: &State| at_post(state, A, &s.view.places[0], &s.view);
+        assert!(!waits(&s, &state), "walking to it");
+        s.view.places[0].feet = watch.at;
+        assert!(waits(&s, &state));
+        s.view.research = Some(shown(&field_units(), NEUTRAL));
+        assert!(!waits(&s, &state), "nobody inside");
+        let s = field(Hud { in_a: Some(0), ..NEUTRAL });
+        let stand = s.memo.unit_spots().unwrap().units()[0].stands[0];
+        let holding = State::Holding { stand: Floor { node: stand.node, at: stand.at, ground: stand.ground }, since: 0 };
+        assert!(!waits(&s, &holding), "a capturer");
     }
 
     /// Our unit drained to half is restored, unless an enemy is known near it.
