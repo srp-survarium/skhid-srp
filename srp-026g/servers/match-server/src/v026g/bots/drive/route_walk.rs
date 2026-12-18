@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 use super::ctx::{DriveCtx, RoutePlan};
 use super::{
     Decision, HoldWhy, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
-    escape, exact_end_radius, goal_is_on_landing, motor, path,
+    escape, exact_end_radius, goal_is_on_landing, goals_floor_is_landing, motor, path,
 };
 #[cfg(test)]
 use super::failed_landing_counts;
@@ -243,8 +243,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     // [T2b] The goal itself (`at`), not the route's end: a route that ends short of its goal (a search's
                     // partial way, a stranded start's leg) can end on the landing while the goal is far, and the search to
                     // that goal does shut the landing. B-batt-m7-s3's bot 15 gave up goals 15-50 m off its landing this way
-                    // (four times, 105-174 s), and its plays ended on "no way to its goal".
-                    let goal_on_landing = landing.is_some_and(|landing| goal_is_on_landing(landing, at));
+                    // (four times, 105-174 s), and its plays ended on "no way to its goal". The goal's floor it is, as the
+                    // search's: the goal's own point may lie off it ([`goals_floor_is_landing`]).
+                    let goal_on_landing = landing.is_some_and(|landing| goals_floor_is_landing(&tactics.world.grid, landing, at));
                     #[cfg(test)]
                     if landing.is_some_and(|landing| {
                         let end = route.end();
