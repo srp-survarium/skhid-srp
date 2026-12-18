@@ -1,4 +1,4 @@
-# A weapon's own camouflages (make_pack.py): id (3260..3399, never given to another), the item's name,
+# A weapon's own camouflages (make_pack.py): id (3260..3399 or 3460..3499), the item's name,
 # the live weapon it goes on, and the item that is that weapon in this paint (its body: a gun of
 # ../remodel-069/remodel-069d.json, or of paints-069d.json, which sidecar.py makes from this table).
 # A hand-painted paint's body is no 0.69d0 item: the port leaves it out, and it is laid over the port's
@@ -143,3 +143,7 @@ id	name	weapon	body
 3395	camo_own_risingsun_pop	fn_p90	risingsun_pop
 3396	camo_own_hk416_red_dusk	hk416	hk416_red_dusk
 3398	camo_own_ash_12_pilgrim	ash_12	ash_12_pilgrim
+3467	camo_own_catland_myself	fn_fnc	catland_myself
+3468	camo_own_catland_duet	val	catland_duet
+3469	camo_own_catland_morning	famas	catland_morning
+3470	camo_own_catland_love_set	mp7	catland_love_set
