@@ -34,6 +34,7 @@ pub(super) mod clear_first;
 pub(super) mod collect;
 pub(super) mod contest;
 pub(super) mod cover_human;
+mod cover_spot;
 pub(super) mod crossfire;
 pub(super) mod cut;
 mod escort;
