@@ -4480,6 +4480,7 @@ st_srp_loadout_title	Výbava
 st_srp_loadout_unfit	nelze hrát
 st_srp_lobby_basement	Sklep
 st_srp_lobby_bunker	Bunkr
+st_srp_lobby_chapel	Kaple
 st_srp_lobby_hangar	Hangár
 st_srp_lobby_room	Pokoj
 st_srp_lobby_sync_pending	Probíhá synchronizace se serverem. Nepotvrzené změny mohou být vráceny.

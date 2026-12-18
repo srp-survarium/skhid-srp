@@ -18,7 +18,7 @@
 //! both squad panels' characters drop their players when the second pose
 //! starts, for the lobby window's pictures of the empty scene
 //! (lobby-scenes.md). A line `pick <id>` (the player's own
-//! lobby picked, 1 to 4), `led <id>` (a squad joined, its commander's pick
+//! lobby picked, 1 to 5), `led <id>` (a squad joined, its commander's pick
 //! that lobby) or `alone` (the squad left) changes patch 81's lobby when the
 //! next pose starts, for captures of its change (lobby-scenes.md); a line
 //! `window` opens (or closes) the lobby window then.
@@ -31,7 +31,7 @@ use crate::lobby_scene::{self, Lobby, Squad};
 use crate::vostok::lobby_menu::DrawnLobby;
 use crate::vostok::lobby_camera::{CameraPose, FlightWord, LobbyCamera, Steps, WeaponTableState};
 use crate::vostok::trace::{self, TraceFile};
-use crate::vostok::{Context, Flow, GameCell, NoExit};
+use crate::vostok::{Context, Flow, GameCell, NoExit, Thread};
 
 /// The most poses a script has.
 pub const MOST: usize = 64;
@@ -235,6 +235,12 @@ impl Sweep {
 
 static SWEEP: GameCell<Sweep> = GameCell::new(Sweep::Unread);
 static READ: GameCell<Script> = GameCell::new(Script::EMPTY);
+
+/// Once the diagnostic sweep releases the players, keep patch 300 from
+/// dressing a replacement on the next frame.
+pub(crate) fn empty_scene(thread: &Thread) -> bool {
+    matches!(SWEEP.get(thread), Sweep::At { step: 1.., .. }) && READ.get(thread).empty
+}
 
 /// `lobby_camera.view`, after patch 45's flight (its chain).
 pub fn on_view(ctx: &mut Context<'_>) -> Flow<NoExit> {

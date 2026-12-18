@@ -14,7 +14,9 @@ harness_work "${2:-}"
 # The texts the exe gives the movie (set_localization_data), from the dictionaries.
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
 harness_compile "$here/FadeHarness.as" 1280,720 -source-path+="$work"
-cp "$lobby" "$work/lobby_menu.swf"
+# Ruffle loses the player panel's named children on Scaleform placements.
+# Use the same test-only conversion as the face picker.
+"${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf"
 harness_display 1280x720 imagemagick
 harness_run FadeHarness.log -p low --width 1280 --height 720 -Pmovie=lobby_menu.swf FadeHarness.swf
 wait_for FadeHarness.log 'FADE RESULT' || true

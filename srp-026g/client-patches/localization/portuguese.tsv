@@ -4480,6 +4480,7 @@ st_srp_loadout_title	Kit
 st_srp_loadout_unfit	não jogável
 st_srp_lobby_basement	Porão
 st_srp_lobby_bunker	Bunker
+st_srp_lobby_chapel	Capela
 st_srp_lobby_hangar	Hangar
 st_srp_lobby_room	Sala
 st_srp_lobby_sync_pending	Sincronizando com o servidor. Alterações não confirmadas podem ser desfeitas.

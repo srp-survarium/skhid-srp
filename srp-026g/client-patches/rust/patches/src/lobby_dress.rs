@@ -1236,6 +1236,11 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
         None => {}
     }
+    // Finish any outstanding preparations above, but leave the sweep's
+    // deliberately empty scene alone when it has released the lobby player.
+    if crate::camera_sweep::empty_scene(thread) {
+        return Flow::Continue;
+    }
     let done = match take(thread, Event::Frame(frame)) {
         Some(Action::Wear { place, target }) => Some(match character.wear(place, &target) {
             Ok(seen) => {
