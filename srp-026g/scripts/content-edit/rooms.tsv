@@ -49,6 +49,12 @@ pvb/sizes[1]	8
 pvb/sizes[2]	10
 pvb/default_size	8
 pvb/max_gear	15
+# One camouflage per faction across all levels and both roles. Light grey, navy,
+# olive and sand stripes stay distinct on the vest and trousers without HUD markers.
+faction_wars/camouflages/scavengers	camo_atlas_urban_flecktarn
+faction_wars/camouflages/black_market	camo_atlas_nfp_blue
+faction_wars/camouflages/renaissance	camo_atlas_m_84
+faction_wars/camouflages/border	camo_atlas_desert_tiger_stripe
 # Faction Wars uniforms. Each set carries two packs, Attack then Support.
 # One uniform per faction and equipment level. The rest of the set stays the same.
 faction_wars/uniforms/chemical	bm_back_1 scav_back_1

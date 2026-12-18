@@ -2,7 +2,18 @@
 
 Open [Faction Wars](/wiki/faction-wars?lang=en&level=1) on the local wiki for the issued items, markings, weapon attachments and quantities. The tables record the 18 draws checked against the new uniforms and backpacks in the generated server game data. Each level has one draw per pair of factions. The server randomly assigns the sides.
 
-At each level, both roles wear a single uniform per faction across all opponents. Attack and Support use different backpacks. They share the other armour pieces and faction badge. A pack that completes a set can also activate a set bonus. Scavengers wear grey fabric, Black Market black leather and the Renaissance Army green camouflage. Fringe Settlers retain the original finish. The [mode notes](faction-wars.md) describe the choices and slot checks.
+## Uniform colours
+
+Look at the vest and trousers. Each faction keeps its colour across all three levels, even when the teams switch sides.
+
+| Faction | Look for | Camouflage |
+| --- | --- | --- |
+| Scavengers | Light grey flecks | [wz. AT-1 Plamiak](../../scripts/camo-atlas/classics/urban-flecktarn.webp) |
+| Black Market | Muted navy and slate | [NFP Blue](../../scripts/camo-atlas/classics/nfp-blue.webp) |
+| Renaissance Army | Olive green with dark flecks | [M/84](../../scripts/camo-atlas/classics/m-84.webp) |
+| Fringe Settlers | Warm sand and rust stripes | [Desert Tiger Stripe](../../scripts/camo-atlas/art/desert-tiger-stripe.webp) |
+
+Attack and Support use different backpacks. They share the other armour pieces, camouflage and faction badge. A pack that completes a set can also activate a set bonus. The [mode notes](faction-wars.md) describe the choices and slot checks.
 
 Each cell gives the uniform, primary and **item slots / artifact containers** before personal skills. The server fits compatible optics, muzzle devices and grips and keeps factory scopes. The local wiki shows the exact draw for each matchup.
 

@@ -10,7 +10,7 @@ use binary_config_parser::tree::ConfigValue;
 
 use super::armour::{self, BodyPart, HitType};
 use super::armour_sets::{ArmourSet, ArmourSets};
-use super::dictionary::{Dictionary, Faction};
+use super::dictionary::{CAMOUFLAGE_CATEGORY, Dictionary, Faction};
 use super::drops::Rng;
 use super::equipment_level::EquipmentLevel;
 use super::game_data::{self, GameData, GameDataError};
@@ -219,6 +219,7 @@ fn arsenal(weapons: &[Weapon]) -> Vec<(roulette::Gun, Handling)> {
 
 struct Uniform {
     faction: &'static Faction,
+    camouflage: Option<u16>,
     grade: u8,
     armour: [Option<Piece>; 7],
     packs: [Option<Piece>; KIT_COUNT],
@@ -255,7 +256,7 @@ impl Uniform {
             .find(|&&(part, hit, _)| part == BodyPart::Front && hit == kind)
             .map_or(0.0, |&(_, _, value)| value);
         (!guns.is_empty()).then_some(Self {
-            faction, grade: set.level(), packs: [armour[BACK].take(); KIT_COUNT], armour, guns,
+            faction, camouflage: None, grade: set.level(), packs: [armour[BACK].take(); KIT_COUNT], armour, guns,
             isolation: rating(HitType::Fire),
             protection: rating(HitType::Ranged),
         })
@@ -310,7 +311,9 @@ impl Uniform {
             Role { main: support, pockets: supplies.support },
         ];
         (POCKET_DEPTH_LEAST..=POCKET_DEPTH).rev().find_map(|depth| {
-            let mut side = Side { faction: self.faction, armour: self.armour, packs: self.packs, roles };
+            let mut side = Side {
+                faction: self.faction, camouflage: self.camouflage, armour: self.armour, packs: self.packs, roles,
+            };
             for i in 0..KIT_COUNT {
                 let kit = raised(side.kit(i), POCKET_DEPTH_PATH, depth, pocket_depth)?;
                 let kit = raised(kit, CONTAINERS_PATH, MIN_CONTAINERS, containers)?;
@@ -393,6 +396,7 @@ struct Role {
 #[derive(Clone, Copy)]
 struct Side {
     faction: &'static Faction,
+    camouflage: Option<u16>,
     armour: [Option<Piece>; 7],
     packs: [Option<Piece>; KIT_COUNT],
     roles: [Role; KIT_COUNT],
@@ -495,21 +499,65 @@ impl Ratings {
     }
 }
 
-/// The faction's regular shop camouflage and first-rank badge. Keep the original finish
-/// where a faction sells no camouflage. Use the same cosmetic on both pieces as a player
-/// can in the lobby. Armour record ids count down, weapon records count up from RECORD_IDS.
-fn mark_uniform(profile: &mut MatchProfile, faction: u8) {
-    let own = || prices::price_list().iter().filter(|row| row.faction_id == faction);
-    let camouflage = own().find(|row| {
-        Dictionary::shared().item(row.dict_id).zip(item_params(row.dict_id))
-            .is_some_and(|(item, params)| prices::is_shop_camo(item, params))
-    });
-    let badge = own().find(|row| {
-        row.level == 1 && Dictionary::shared().item(row.dict_id).zip(item_params(row.dict_id))
-            .is_some_and(|(item, params)| prices::is_badge(item, params))
-    });
+const PAINTED: [usize; 2] = [2, 4]; // Vest and trousers, shared by both roles.
+
+/// A faction keeps one colour across opponents and levels. Resolve the names
+/// and check each outfit once, before dealing any cards.
+fn paint_uniforms(
+    uniforms: &mut BTreeMap<(EquipmentLevel, u8), Uniform>, table: Option<&ConfigValue>,
+) -> Result<(), GameDataError> {
+    let dictionary = Dictionary::shared();
+    let Some(table) = table else {
+        // Before the colour table, a faction used its first shop camo if it had one.
+        for uniform in uniforms.values_mut() {
+            uniform.camouflage = prices::price_list().iter().find(|row| {
+                row.faction_id == uniform.faction.id && dictionary.item(row.dict_id).zip(item_params(row.dict_id))
+                    .is_some_and(|(item, params)| prices::is_shop_camo(item, params))
+            }).map(|row| row.dict_id);
+        }
+        return Ok(());
+    };
+    let mut colours = BTreeMap::new();
+    for (name, value) in table.entries() {
+        let bad = || GameDataError(format!("{RULES_PATH}: invalid Faction Wars camouflage for {name}"));
+        let faction = uniforms.values().find(|u| short(u.faction) == name).ok_or_else(bad)?.faction.id;
+        let item = value.as_str().and_then(|key| dictionary.item_named(key))
+            .filter(|item| item.category == CAMOUFLAGE_CATEGORY
+                && dictionary.own_camouflages.hosts(item.dict_id).next().is_none())
+            .ok_or_else(bad)?;
+        if colours.values().any(|&id| id == item.dict_id) || colours.insert(faction, item.dict_id).is_some() {
+            return Err(GameDataError(format!("{RULES_PATH}: repeated Faction Wars camouflage for {name}")));
+        }
+    }
+    for uniform in uniforms.values_mut() {
+        let name = short(uniform.faction);
+        let &id = colours.get(&uniform.faction.id)
+            .ok_or_else(|| GameDataError(format!("{RULES_PATH}: missing Faction Wars camouflage for {name}")))?;
+        for slot in PAINTED {
+            let fits = uniform.armour[slot].is_some_and(|piece| {
+                modifications::upgrade_slots(piece.piece, id).contains(&modifications::CAMO_SLOT)
+            });
+            if !fits {
+                return Err(GameDataError(format!(
+                    "{RULES_PATH}: camouflage {id} does not fit {name} level {} slot {slot}", uniform.level().number()
+                )));
+            }
+        }
+        uniform.camouflage = Some(id);
+    }
+    Ok(())
+}
+
+/// A shared paint and the faction's first-rank badge. Armour record ids count
+/// down, weapon records count up from RECORD_IDS.
+fn mark_uniform(profile: &mut MatchProfile, side: &Side) {
+    let badge = prices::price_list().iter().find(|row| {
+        row.faction_id == side.faction.id && row.level == 1
+            && Dictionary::shared().item(row.dict_id).zip(item_params(row.dict_id))
+                .is_some_and(|(item, params)| prices::is_badge(item, params))
+    }).map(|row| row.dict_id);
     let markings = [
-        (camouflage, [2, 4], modifications::CAMO_SLOT),
+        (side.camouflage, PAINTED, modifications::CAMO_SLOT),
         (badge, [0, 2], modifications::DECAL_SLOTS[0]),
     ];
     // Both kits share their armour records.
@@ -518,10 +566,10 @@ fn mark_uniform(profile: &mut MatchProfile, faction: u8) {
         for slot in slots {
             let Some((index, _)) = profile.kits[0].slots[slot] else { continue };
             let host = &mut profile.items[usize::from(index)];
-            if modifications::upgrade_slots(host.dict_id, cosmetic.dict_id).contains(&param) {
+            if modifications::upgrade_slots(host.dict_id, cosmetic).contains(&param) {
                 host.upgrades.push(Upgrade {
                     id: roulette::RECORD_IDS - n as u32,
-                    unknown_4: cosmetic.dict_id.into(),
+                    unknown_4: cosmetic.into(),
                     unknown_8: 0,
                     param,
                 });
@@ -667,7 +715,8 @@ impl Pair {
             let named: Vec<_> = counterparts(game_data::shared())?.into_iter().flatten().collect();
             let arsenal = arsenal(&super::weapon::derive(game_data::shared(), Dictionary::shared())?);
             let config = game_data::config(game_data::shared(), RULES_PATH)?;
-            let outfits = config.as_ref().and_then(|cfg| cfg.get("faction_wars")?.get("uniforms"));
+            let rules = config.as_ref().and_then(|cfg| cfg.get("faction_wars"));
+            let outfits = rules.and_then(|rows| rows.get("uniforms"));
             let sets = ArmourSets::shared().sets();
             let mut wardrobes: BTreeMap<(EquipmentLevel, u8), Uniform> = BTreeMap::new();
             if let Some(table) = outfits {
@@ -693,6 +742,7 @@ impl Pair {
                     }
                 }
             }
+            paint_uniforms(&mut wardrobes, rules.and_then(|rows| rows.get("camouflages")))?;
             let teams = wardrobes.values().collect::<Vec<_>>();
             let mut pairs = Vec::new();
             for (n, &left) in teams.iter().enumerate() {
@@ -834,7 +884,7 @@ impl Teams {
         let kits = team.kits();
         roulette::arm_kits(profile, |n| kits.get(n));
         train(profile);
-        mark_uniform(profile, team.faction.id);
+        mark_uniform(profile, team);
         let name = format!("st_srp_hud_{}", team.faction.name.trim_start_matches("st_"));
         for kit in &mut profile.kits {
             kit.name.clone_from(&name);
@@ -967,7 +1017,11 @@ mod tests {
                 let item = &profile.items[usize::from(index)];
                 for held in &item.upgrades {
                     let mark = u16::try_from(held.unknown_4).unwrap();
-                    assert!(prices::sellers(mark).iter().any(|row| row.faction_id == side.faction.id));
+                    if held.param == modifications::CAMO_SLOT {
+                        assert_eq!(Some(mark), side.camouflage);
+                    } else {
+                        assert!(prices::sellers(mark).iter().any(|row| row.faction_id == side.faction.id));
+                    }
                     assert!(modifications::upgrade_slots(item.dict_id, mark).contains(&held.param));
                 }
             }
@@ -1061,6 +1115,36 @@ mod tests {
     }
 
     #[test]
+    fn uniform_colours_are_distinct_and_cover_every_faction() {
+        let dictionary = Dictionary::shared();
+        let guns = arsenal(&crate::v026g::weapon::derive(game_data::shared(), dictionary).unwrap());
+        let mut uniforms: BTreeMap<_, _> = ArmourSets::shared().sets().iter()
+            .filter_map(|set| Uniform::of(set, &guns))
+            .filter(|u| matches!(short(u.faction), "scavengers" | "black_market"))
+            .map(|u| ((u.level(), u.faction.id), u)).collect();
+        // Stock data lacks the atlas. Use two ordinary paints from another faction's shop.
+        let paints = |scav: &str, market: &str| ConfigValue::Named(vec![
+            ("scavengers".into(), ConfigValue::String(scav.into())),
+            ("black_market".into(), ConfigValue::String(market.into())),
+        ]);
+        let valid = paints("camo_denim", "camo_camouflage_green");
+        paint_uniforms(&mut uniforms, Some(&valid)).unwrap();
+        for uniform in uniforms.values() {
+            let expected = valid.get(short(uniform.faction)).unwrap().as_str().unwrap();
+            assert_eq!(uniform.camouflage, Some(dictionary.item_named(expected).unwrap().dict_id));
+        }
+        for invalid in [
+            paints("camo_denim", "camo_denim"),
+            paints("camo_denim", "medkit"),
+            paints("unknown", "camo_denim"),
+            ConfigValue::Named(vec![("scavengers".into(), ConfigValue::String("camo_denim".into()))]),
+            ConfigValue::Named(vec![("unknown".into(), ConfigValue::String("camo_denim".into()))]),
+        ] {
+            assert!(paint_uniforms(&mut uniforms, Some(&invalid)).is_err());
+        }
+    }
+
+    #[test]
     fn both_roles_share_their_factions_uniform() {
         for grade in [0, 6, 7, 10, 11, 15] {
             verify(Teams::draw(grade, 123).expect("two playable factions"), EquipmentLevel::from_match(grade));
@@ -1073,6 +1157,9 @@ mod tests {
         crate::v026g::game_data::init().unwrap();
         ballots_keep_the_advertised_factions_or_refuse_unavailable_kits();
         let dictionary = Dictionary::shared();
+        let rules = game_data::config(game_data::shared(), RULES_PATH).unwrap().unwrap();
+        let paints = rules.get("faction_wars").unwrap().get("camouflages");
+        let mut colours = BTreeMap::new();
         for level in EquipmentLevel::ALL {
             let mut count = 0;
             let mut uniforms = BTreeMap::new();
@@ -1090,6 +1177,18 @@ mod tests {
                         Some((item.dict_id, item.upgrades.clone()))
                     }).collect::<Vec<_>>();
                     let faction = side.faction.id;
+                    if let Some(paints) = paints {
+                        let name = paints.get(short(side.faction)).unwrap().as_str().unwrap();
+                        let colour = dictionary.item_named(name).unwrap().dict_id;
+                        assert_eq!(*colours.entry(faction).or_insert(colour), colour);
+                        for slot in PAINTED {
+                            let (_, upgrades) = look[slot].as_ref().expect("vest and trousers");
+                            let paint = upgrades.iter().filter(|r| r.param == modifications::CAMO_SLOT)
+                                .map(|r| r.unknown_4).collect::<Vec<_>>();
+                            assert_eq!(paint, [u32::from(colour)]);
+                        }
+                        println!("  {} vest and trousers: {name}", short(side.faction));
+                    }
                     let bags = side.packs.map(|p| p.expect("each role has a backpack").piece);
                     assert_ne!(bags[0], bags[1]);
                     if let Some(previous) = uniforms.insert(faction, (look.clone(), bags)) {
@@ -1118,6 +1217,9 @@ mod tests {
             let factions = WAR_FACTIONS.count();
             assert_eq!(uniforms.len(), factions);
             assert_eq!(count, factions * (factions - 1) / 2, "missing matchup in {level:?}");
+        }
+        if paints.is_some() {
+            assert_eq!(colours.values().collect::<std::collections::BTreeSet<_>>().len(), WAR_FACTIONS.count());
         }
     }
 }
