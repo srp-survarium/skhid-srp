@@ -415,8 +415,19 @@ fn aim_place(thread: &Thread, gun: DictId, dict: DictId, kind: Kind) -> Option<A
 }
 
 pub(super) fn lens(module: &weapon_modules::Module<'_>) -> Option<Affine> {
-    let eye = module.attaches().find_map(|attach| attach.eye())?;
-    let (AttachEye::Own(locator) | AttachEye::InGunPlane(locator)) = eye;
+    let locator = module
+        .attaches()
+        .find_map(|attach| {
+            attach
+                .adds()
+                .find(|&(slot, _)| slot == weapon_modules::SlotId::Reticle)
+                .map(|(_, loc)| loc)
+        })
+        .or_else(|| {
+            let (AttachEye::Own(locator) | AttachEye::InGunPlane(locator)) =
+                module.attaches().find_map(|attach| attach.eye())?;
+            Some(locator)
+        })?;
     Some(Affine { t: locator.t, ..locator.then(&Affine::HALF_TURN) })
 }
 

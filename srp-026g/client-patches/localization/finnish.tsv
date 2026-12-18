@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Palkkasoturit
 st_message_reroll_text	Kumotaanko taitomuutokset?
 st_messages_censor_option	Ota viestisuodatus käyttöön
 st_messages_only_from_friends_option	Yksityisviestit vain kavereilta
+st_metro_ashot_description	Käsintehty päällekkäispiippuinen taittuva 12 kaliiperin haulikko. Koottu teräsputkista ja romusta tilapäisissä pajoissa. Ampuu yhden piipun kerrallaan tai molemmat yhtä aikaa.
+st_metro_ashot_name	Ashot Duplet
+st_metro_bastard_description	Käsintehty konepistooli, ammus: 9x19. Hitsattu romuteräksestä maanalaisissa pajoissa, syöttö vaakasuoralla sivulippaalla. Nopea, äänekäs ja potkaisee kovaa. Kerta- ja sarjatuli.
+st_metro_bastard_name	Bastard
+st_metro_bulldog_description	Pajalla rakennettu bullpup-rynnäkkökivääri, kaliiperi 5.45x39. Koottu talteen otetuista kiväärinosista; hitaampi tulinopeus korvautuu vakaalla hallinnalla ja kovalla osumateholla. Kerta- ja sarjatuli.
+st_metro_bulldog_name	Bulldog
+st_metro_kalash_description	Sotaa edeltävä rynnäkkökivääri, kaliiperi 5.45x39. Laatikon kansi on riisuttu ja palautusjousi näkyvissä; pidetty vuosia toimintakunnossa maanalaisissa suojissa. Kerta- ja sarjatuli.
+st_metro_kalash_name	Kalash
+st_metro_revolver_description	Käsintehty kaksitoiminen revolveri, ammus: .357 Magnum. Taottu maanalaisissa pajoissa, sivulle kääntyvä rulla ja kisko optiikalle. Vain kertatuli.
+st_metro_revolver_name	Revolveri
+st_metro_sammy_description	Uudelleen rakennettu rynnäkkökivääri, kaliiperi 7.62x39. Sataman asesepät muokkasivat sen sotaa edeltävän prototyypin rungolle avoimella lippaalla. Kerta-, purske- ja sarjatuli.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Sotaa edeltävä suljettu putkimallinen punapistetähtäin. Pitää kohdistuksen pölyssä, kosteudessa ja liassa.
+st_metro_scope_closed_collimator_name	Suljettu punapistetähtäin
+st_metro_scope_red_dot_description	Sotaa edeltävä avoin punapistetähtäin kirkkaalla pisteellä. Pitää näkökentän laajana nopeisiin laukauksiin pimeissä, ahtaissa tiloissa.
+st_metro_scope_red_dot_name	Avoin punapistetähtäin
+st_metro_scope_scope_heavy_description	Raskas sotaa edeltävä 6x-kiikaritähtäin, talteen otettu tarkkaan pitkän matkan ammuntaan.
+st_metro_scope_scope_heavy_name	Raskas kiikaritähtäin, 6x
+st_metro_scope_scope_po_description	Kestävä sotaa edeltävä 4x-kiikaritähtäin etäisyysristikolla keskipitkille ja pitkille matkoille.
+st_metro_scope_scope_po_name	PO-kiikaritähtäin, 4x
+st_metro_shambler_description	Käsintehty itselataava 12 kaliiperin haulikko. Rakennettu maanalaisissa pajoissa avoimella pyörivällä rummulla ja patruuna kerrallaan ladattavaksi ahtaisiin tunneleihin. Vain kertatuli.
+st_metro_shambler_name	Shambler
+st_metro_stallion_description	Sotaa edeltävä amerikkalainen pistooli, ammus: .45 ACP. Perustuu M1911-malliin, paikallisten aseseppien viimeistelemä tarkkaan käsittelyyn ja vahvaan pysäytysvoimaan. Vain kertatuli.
+st_metro_stallion_name	Stallion
+st_metro_valve_description	Käsintehty pulttilukkoinen tarkkuuskivääri, kaliiperi 7.62x54. Rakennettu maanalaisissa pajoissa sorvatusta teräksestä ja putkista pitkän matkan tarkkuuteen. Vain kertatuli.
+st_metro_valve_name	Venttiili
 st_microphone_sensitivity_option	Mikrofonin herkkyys
 st_military_medkit_description	Parantaa kädet ja jalat täysin. Parantaa vartaloa ja päätä osittain ja vähentää kipua.
 st_military_medkit_name	Sotilasensiapupakkaus

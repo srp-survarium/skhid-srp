@@ -186,7 +186,10 @@ pub fn on_request_room(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(named) = attachments::cooking(ctx, Cook::Room) {
         let mut parts = 0;
         bare(ctx.thread(), named, |_, bare| parts = bare.parts().map(|part| models(bare, part).requests()).sum());
-        attachments::more_requests(ctx, parts);
+        parts += attachments::live_ammo_count(named.gun);
+        if parts > 0 {
+            attachments::more_requests(ctx, parts);
+        }
     }
     Flow::Continue
 }
@@ -196,9 +199,14 @@ pub fn on_request_room(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     attachments::fresh(ctx);
     if let Some(named) = attachments::cooking(ctx, Cook::Asked) {
+        let mut handled = false;
         bare(ctx.thread(), named, |gun, bare| {
-            attachments::request_parts(ctx, named, gun.bare(), bare.parts().map(|part| models(bare, part)));
+            handled = true;
+            attachments::request_parts(ctx, named, Some(gun.bare()), bare.parts().map(|part| models(bare, part)));
         });
+        if !handled && attachments::live_ammo_count(named.gun) > 0 {
+            attachments::request_parts(ctx, named, None, core::iter::empty());
+        }
     }
     Flow::Continue
 }
@@ -207,9 +215,17 @@ pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(asked) = attachments::asked(ctx) {
         let named = asked.named();
+        let mut asked = Some(asked);
         bare(ctx.thread(), named, |gun, bare| {
-            asked.hold(gun.dict(), bare.parts().map(|part| (part.at, models(bare, part).aimed.is_some())));
+            if let Some(asked) = asked.take() {
+                asked.hold(gun.dict(), bare.parts().map(|part| (part.at, models(bare, part).aimed.is_some())));
+            }
         });
+        if let Some(asked) = asked.take()
+            && attachments::live_ammo_count(named.gun) > 0
+        {
+            asked.hold(named.gun, core::iter::empty());
+        }
     }
     Flow::Continue
 }

@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Mercenários
 st_message_reroll_text	Desfazer a Árvore?
 st_messages_censor_option	Ativar censura nas mensagens
 st_messages_only_from_friends_option	Aceitar mensagens privadas apenas de amigos
+st_metro_ashot_description	Escopeta artesanal basculante de canos sobrepostos, calibre 12. Montada com tubos de aço e sucata em oficinas improvisadas. Dispara um cano por vez ou ambos de uma vez.
+st_metro_ashot_name	Ashot Duplet
+st_metro_bastard_description	Submetralhadora artesanal, munição: 9x19. Soldada de sucata em oficinas subterrâneas, alimentada por pente horizontal lateral. Rápida, barulhenta e de recuo forte. Disparo único e automático.
+st_metro_bastard_name	Bastard
+st_metro_bulldog_description	Rifle de assalto bullpup feito em oficina, munição: 5.45x39. Montado com peças recuperadas; troca cadência por controle firme e disparos pesados. Disparo único e automático.
+st_metro_bulldog_name	Bulldog
+st_metro_kalash_description	Rifle de assalto pré-guerra, munição: 5.45x39. Sem a tampa da caixa da culatra e com a mola recuperadora exposta, mantido em uso por anos em abrigos subterrâneos. Disparo único e automático.
+st_metro_kalash_name	Kalash
+st_metro_revolver_description	Revólver artesanal de ação dupla, munição: .357 Magnum. Forjado em oficinas subterrâneas, com tambor rebatível e trilho superior para mira. Apenas disparo único.
+st_metro_revolver_name	Revólver
+st_metro_sammy_description	Rifle de assalto reformado, munição: 7.62x39. Reconstruído por armeiros portuários sobre um protótipo pré-guerra, com carregador vazado. Disparo único, rajada e automático.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Mira reflex tubular fechada pré-guerra com ponto vermelho. Mantém a regulagem mesmo com poeira, umidade e sujeira.
+st_metro_scope_closed_collimator_name	Mira reflex fechada
+st_metro_scope_red_dot_description	Mira reflex aberta pré-guerra com ponto vermelho luminoso. Mantém o campo de visão amplo para disparos rápidos em locais escuros e apertados.
+st_metro_scope_red_dot_name	Mira reflex aberta
+st_metro_scope_scope_heavy_description	Mira óptica pesada pré-guerra com ampliação de 6x, recuperada para tiros precisos a longas distâncias.
+st_metro_scope_scope_heavy_name	Mira óptica pesada, 6x
+st_metro_scope_scope_po_description	Mira óptica resistente pré-guerra com ampliação de 4x e retículo telemétrico para médias e longas distâncias.
+st_metro_scope_scope_po_name	Mira óptica PO, 4x
+st_metro_shambler_description	Escopeta semiautomática artesanal, calibre 12. Construída em oficinas subterrâneas com tambor giratório exposto e recarga cartucho a cartucho para túneis apertados. Apenas disparo único.
+st_metro_shambler_name	Shambler
+st_metro_stallion_description	Pistola americana pré-guerra, munição: .45 ACP. Baseada na M1911 e ajustada por armeiros locais para manuseio firme e alto poder de parada. Apenas disparo único.
+st_metro_stallion_name	Stallion
+st_metro_valve_description	Rifle de precisão artesanal de ferrolho, munição: 7.62x54. Construído em oficinas subterrâneas com aço usinado e tubos recuperados para tiros precisos a longa distância. Apenas disparo único.
+st_metro_valve_name	Válvula
 st_microphone_sensitivity_option	Sensibilidade do microfone
 st_military_medkit_description	Cura totalmente braços e pernas. Cura parcialmente o corpo e a cabeça e alivia a dor.
 st_military_medkit_name	Kit médico militar
