@@ -966,3 +966,26 @@ The builder follows the full and bare paths in the v5 record so the bare
 model uses the current attachment slots. It checks every existing icon and
 item against the previous pack, including the PPSh event paint whose model
 is switched later by the PPSh edit list.
+
+### ASh-12 The Pilgrim
+
+The Pilgrim (3398) fits the ASh-12 (364). The [plate and source
+credits](../../scripts/weapon-own-camo/ash_12_pilgrim/SOURCES.md) accompany
+the builder. Separate strips take the drawing over the top of the stock
+and fore-end and around the edges of the magazine. Only the body diffuse
+and roughness maps change. The bare model keeps the same projection, so
+fitted parts keep their own finish.
+
+Use the Red Dusk tools with weapon-modules@83 and its record, weapon-decal-uv@51,
+weapon-own-camo@28, weapons-031@13 and weapons-046@13.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/ash_12_pilgrim
+python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$patches/resources.db.patch_19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The outputs are weapon-modules@85 and its record, weapon-decal-uv@53 and
+weapon-own-camo@30. The builder checks the previous icons and item configs
+before adding the new paint.

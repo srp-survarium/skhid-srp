@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="680" viewBox="0 0 1600 680">
+  <title>The Pilgrim · ASh-12</title>
+  <desc>The magazine carries the man, the firing hand holds the tree, and the sun rises above the fore-end. Sources and changes in SOURCES.md.</desc>
+  <defs>
+    <image id="print" xlink:href="sources/Flammarion.png" width="1570" height="1179.4924"/>
+    <linearGradient id="red" x2="0.35" y2="1">
+      <stop stop-color="#661c19"/><stop offset=".48" stop-color="#bf3e22"/><stop offset="1" stop-color="#721d19"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#cd8547"/><stop offset=".39" stop-color="#fff3ba"/><stop offset=".74" stop-color="#d69655"/><stop offset="1" stop-color="#ffecb6"/>
+    </linearGradient>
+    <pattern id="burr" width="6" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">
+      <path d="M1 0V9" stroke="#221621" stroke-width="1.8"/>
+    </pattern>
+    <pattern id="etch" width="19" height="14" patternUnits="userSpaceOnUse">
+      <path d="M0 10L7 3L14 10L19 5M0 5L7 -2L14 5L19 0" stroke="#782120" fill="none" stroke-width="2.2"/>
+    </pattern>
+    <path id="star" d="M0 -21L5 -7L14 -12L7 -3L23 1L7 5L11 14L3 7L-1 22L-4 6L-16 13L-8 3L-23 -1L-6 -5L-11 -15L-3 -7Z"/>
+    <clipPath id="vault"><path d="M380 180Q307 326 297 466L414 666H1031L1280 371L1274 165Z"/></clipPath>
+    <clipPath id="white"><path d="M305 820L245 766L494 540L707 271H1140V406L965 500L822 483L704 555L575 737L448 807Z"/></clipPath>
+    <clipPath id="turbine"><path d="M92 159H370Q309 289 292 470H105Z"/></clipPath>
+    <clipPath id="grip"><path d="M739 300H900L859 374L844 536H692Z"/></clipPath>
+    <clipPath id="strip"><path d="M754 71H1108V112H754Z"/></clipPath>
+  </defs>
+
+  <path d="M66 163H1370V646H66Z" fill="#131b27"/>
+  <g clip-path="url(#vault)">
+    <g id="scene" transform="translate(465 457) rotate(-9.7) scale(.765) translate(-304 -795)">
+      <use xlink:href="#print"/>
+      <g clip-path="url(#white)"><image xlink:href="sources/Capa-127.jpg" width="3465" height="2700" transform="translate(142.49 208.48) scale(.32596 .3261)"/></g>
+    </g>
+  </g>
+
+  <!-- Wheels above the clouds, fitted to the rear of the stock. -->
+  <g clip-path="url(#turbine)">
+    <use xlink:href="#print" transform="translate(225 268) scale(.62) translate(-575 -230)"/>
+  </g>
+  <path d="M68 174H138Q204 223 160 320Q125 393 250 467H65Z" fill="url(#red)"/>
+  <path d="M89 174H131Q191 223 149 320Q117 401 226 467H86Z" fill="url(#burr)" opacity=".8"/>
+  <path d="M352 165Q292 299 256 470H300Q329 294 397 165Z" fill="url(#red)"/>
+  <g fill="none" stroke="url(#gold)" stroke-width="4">
+    <path d="M96 191L84 462M124 170Q192 224 147 320Q112 391 230 471M138 170Q206 224 161 320Q126 391 244 471"/>
+    <path d="M351 168Q291 300 255 471M398 165Q329 294 300 470"/>
+    <path d="M374 164Q313 295 277 471" stroke-width="14" stroke-dasharray="3 11"/>
+  </g>
+  <g fill="#ffde9a" stroke="#421d1c" stroke-width="2">
+    <use xlink:href="#star" transform="translate(127 355) scale(.96)"/>
+    <use xlink:href="#star" transform="translate(144 410) scale(.58)"/>
+  </g>
+
+  <!-- Bring the trunk in from the right so it runs down the grip, under the same crown. -->
+  <g clip-path="url(#grip)">
+    <use xlink:href="#scene" transform="matrix(1 0 -.51 1 153 0)"/>
+  </g>
+  <path d="M867 311H968V402H862Z" fill="#192027"/>
+  <path d="M708 446L851 472L853 532L695 513Z" fill="url(#red)"/>
+  <path d="M708 446L851 472L853 532L695 513Z" fill="url(#etch)"/>
+  <path d="M697 444L863 474M704 459L857 487M707 486L850 512" stroke="#e7ad66" stroke-width="4" fill="none"/>
+  <use xlink:href="#star" transform="translate(781 486) rotate(10) scale(.64)" fill="#ffe5ab"/>
+
+  <!-- A guard across the foot of the print. -->
+  <path d="M404 604L662 520L676 590L432 662Z" fill="#101825"/>
+  <path d="M405 618L664 534L669 555L416 637Z" fill="url(#red)"/>
+  <path d="M414 594L656 515M422 607L659 530M433 633L664 557" stroke="#eeb567" fill="none" stroke-width="3.5"/>
+  <path d="M437 612L655 540" stroke="#f1c47b" stroke-dasharray="3 9" stroke-width="6"/>
+
+  <!-- Metal at the muzzle, sights and moving surfaces stays dark. -->
+  <path d="M1250 159L1194 355H1375V160Z" fill="#1b1921"/>
+  <path d="M1273 156L1216 356H1293L1351 154Z" fill="url(#red)"/>
+  <path d="M1273 156L1216 356H1293L1351 154Z" fill="url(#burr)"/>
+  <path d="M1251 158L1194 357M1271 154L1214 357M1353 154L1294 356M1370 154L1311 356" stroke="url(#gold)" stroke-width="4.5"/>
+  <use xlink:href="#star" transform="translate(1272 291) rotate(13) scale(1.02)" fill="#ffdc97"/>
+  <path d="M644 176H1193M984 325H1193M127 197H363" stroke="#171617" stroke-width="10"/>
+  <path d="M645 176H1193M984 325H1193M129 197H345" stroke="#d49855" stroke-width="3"/>
+
+  <path d="M639 171L653 86L699 91L680 171ZM1077 63H1117V174H1077Z" fill="url(#red)"/>
+  <path d="M648 173L668 89M677 172L695 88M1078 62V178M1107 62V181" stroke="#f2bc79" fill="none" stroke-width="4"/>
+  <use xlink:href="#star" transform="translate(736 139)" fill="#fff1bc"/>
+  <g clip-path="url(#strip)">
+    <rect x="754" y="71" width="320" height="35" fill="#182741"/>
+    <path d="M783 91H1064" stroke="#e7a45d" stroke-width="3"/>
+  </g>
+
+  <!-- Plan views. Keep the two red bands in register with the sides. -->
+  <g transform="translate(0 45)">
+    <path d="M137 -40H634V40H137Z" fill="#10233a"/>
+    <path d="M137 -40H634V40H137Z" fill="url(#burr)" opacity=".42"/>
+    <path d="M137 -28H621M137 28H621M152 -22H334M152 22H334" stroke="#e0b667" stroke-width="2.6"/>
+    <path d="M147 0H330" stroke="#e6bb70" stroke-width="2"/>
+    <path d="M139 -41H153V41H139ZM340 -41H389V41H340Z" fill="url(#red)"/>
+    <path d="M156 -40V40M341 -40V40M387 -40V40" stroke="#ffcb7c" stroke-width="4"/>
+    <path d="M364 -40V40" stroke="#f9d597" stroke-width="12" stroke-dasharray="3 10"/>
+    <g transform="translate(246)">
+      <ellipse rx="54" ry="15" fill="#122842" stroke="#e4ac53" stroke-width="2.6"/>
+      <circle r="26" fill="#20192a" stroke="#f3c577" stroke-width="2.5"/>
+      <circle r="19" fill="none" stroke="#de9b48" stroke-dasharray="2 5.46" stroke-width="6"/>
+      <use xlink:href="#star" fill="#ffefb9" transform="scale(1.63 .7)"/>
+    </g>
+    <path d="M400 0L427 -10L464 3L498 -12L553 -5L568 15L515 11L498 -12" fill="none" stroke="#e7b961" stroke-width="2.1"/>
+    <g fill="#fff1ce">
+      <use xlink:href="#star" transform="translate(180) scale(.43)"/>
+      <use xlink:href="#star" transform="translate(314) scale(.43)"/>
+      <use xlink:href="#star" transform="translate(427 -10) scale(.54)"/>
+      <use xlink:href="#star" transform="translate(464 3) scale(.34)"/>
+      <use xlink:href="#star" transform="translate(498 -12) scale(.47)"/>
+      <use xlink:href="#star" transform="translate(553 -5) scale(.45)"/>
+      <use xlink:href="#star" transform="translate(568 15) scale(.39)"/>
+      <circle cx="400" r="3.7"/><circle cx="515" cy="11" r="4.3"/>
+    </g>
+    <path d="M595 -22L612 0L595 22L585 0Z" fill="url(#gold)"/>
+  </g>
+  <!-- Fore-end, offset by 614 to fit below the first strip. -->
+  <g transform="translate(0 126)">
+    <path d="M14 -39H626V39H14Z" fill="#111f32"/>
+    <path d="M15 -29H623M15 29H623M24 -23H617M24 23H617" stroke="#e6bc76" stroke-width="3"/>
+    <path d="M36 0H603" stroke="#dea94e" stroke-width="2"/>
+    <path d="M57 -16H451M57 16H451" stroke="#e3b978" stroke-dasharray="3 10" stroke-width="6"/>
+    <g fill="#ffe5ab">
+      <use xlink:href="#star" transform="translate(144) scale(.49)"/>
+      <use xlink:href="#star" transform="translate(258) scale(.6)"/>
+      <use xlink:href="#star" transform="translate(372) scale(.49)"/>
+      <use xlink:href="#star" transform="translate(539) scale(1.43 1)"/>
+      <use xlink:href="#star" transform="translate(587) scale(.43)"/>
+    </g>
+  </g>
+
+  <!-- The two narrow edges of the curved magazine. -->
+  <g transform="translate(997)">
+    <path d="M-28 338H28V588H-28ZM39 349H78V518H39Z" fill="#102037"/>
+    <path d="M-11 338H11V588H-11ZM52 349H64V518H52Z" fill="url(#red)"/>
+    <path d="M-21 338V588M21 338V588M-12 338V588M12 338V588M49 349V518M67 349V518" stroke="#ce9856" stroke-width="2.8"/>
+    <path d="M-23 348H23M-23 573H23M41 361H76M41 503H76" stroke="#fbd488" stroke-width="3.2"/>
+    <g fill="#fadb99">
+      <use xlink:href="#star" transform="translate(0 391) scale(.43)"/>
+      <use xlink:href="#star" transform="translate(0 453) scale(.78 1.1)"/>
+      <use xlink:href="#star" transform="translate(0 515) scale(.43)"/>
+      <use xlink:href="#star" transform="translate(58 429) scale(.6 .92)"/>
+    </g>
+  </g>
+</svg>
