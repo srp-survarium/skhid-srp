@@ -319,6 +319,15 @@ remember_url() {
     fi
 }
 
+# Compile each helper in its own checkout. tools/dev keeps the Nix shell
+# by its inputs, so a new commit need not evaluate the whole repository.
+host_tool() { # <package> <bin>
+    say "building $2 (srp-026g, tools/dev) ..." >&2
+    (cd "$ROOT/srp-026g" && nice -n 10 "$ROOT/tools/dev" cargo build --quiet --release -p "$1" --bin "$2") >&2 ||
+        die "$2 did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/$2"
+}
+
 # Our srp-game-data: $SRP_GAME_DATA_BIN, else built from this checkout (at
 # nice 10).
 game_data_bin() {
@@ -326,11 +335,7 @@ game_data_bin() {
         printf '%s\n' "$SRP_GAME_DATA_BIN"
         return
     fi
-    say "building srp-game-data (srp-026g, nix develop) ..." >&2
-    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
-        'cd srp-026g && cargo build --quiet --release -p resources-db --bin srp-game-data') >&2 ||
-        die "srp-game-data did not build"
-    printf '%s\n' "$ROOT/srp-026g/target/release/srp-game-data"
+    host_tool resources-db srp-game-data
 }
 
 # Our skhid-compact, the players' updater's own compaction built for this
@@ -356,11 +361,7 @@ lobby_tables_bin() {
         printf '%s\n' "$SRP_LOBBY_TABLES_BIN"
         return
     fi
-    say "building srp-lobby-tables (srp-026g, nix develop) ..." >&2
-    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
-        'cd srp-026g && cargo build --quiet --release -p survarium --bin srp-lobby-tables') >&2 ||
-        die "srp-lobby-tables did not build"
-    printf '%s\n' "$ROOT/srp-026g/target/release/srp-lobby-tables"
+    host_tool survarium srp-lobby-tables
 }
 
 # Our srp-check-game-data (what srp checks of its game data at start):
@@ -370,11 +371,7 @@ check_data_bin() {
         printf '%s\n' "$SRP_CHECK_GAME_DATA_BIN"
         return
     fi
-    say "building srp-check-game-data (srp-026g, nix develop) ..." >&2
-    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
-        'cd srp-026g && cargo build --quiet --release -p survarium --bin srp-check-game-data') >&2 ||
-        die "srp-check-game-data did not build"
-    printf '%s\n' "$ROOT/srp-026g/target/release/srp-check-game-data"
+    host_tool survarium srp-check-game-data
 }
 
 # Our srp-item-tables (the per-release item tables of a server game data
@@ -385,11 +382,7 @@ item_tables_bin() {
         printf '%s\n' "$SRP_ITEM_TABLES_BIN"
         return
     fi
-    say "building srp-item-tables (srp-026g, nix develop) ..." >&2
-    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
-        'cd srp-026g && cargo build --quiet --release -p web-server --bin srp-item-tables') >&2 ||
-        die "srp-item-tables did not build"
-    printf '%s\n' "$ROOT/srp-026g/target/release/srp-item-tables"
+    host_tool web-server srp-item-tables
 }
 
 # The world check (srp-world-check, the match server's own check of an
@@ -399,11 +392,7 @@ world_check_bin() {
         printf '%s\n' "$SRP_WORLD_CHECK_BIN"
         return
     fi
-    say "building srp-world-check (srp-026g, nix develop) ..." >&2
-    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
-        'cd srp-026g && cargo build --quiet --release -p match-server --bin srp-world-check') >&2 ||
-        die "srp-world-check did not build"
-    printf '%s\n' "$ROOT/srp-026g/target/release/srp-world-check"
+    host_tool match-server srp-world-check
 }
 
 # srp-build-maps built from this checkout ($SRP_BUILD_MAPS_BIN names one built
@@ -413,11 +402,7 @@ build_maps_bin() {
         printf '%s\n' "$SRP_BUILD_MAPS_BIN"
         return
     fi
-    say "building srp-build-maps (srp-026g, nix develop) ..." >&2
-    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
-        'cd srp-026g && cargo build --quiet --release -p match-server --bin srp-build-maps') >&2 ||
-        die "srp-build-maps did not build"
-    printf '%s\n' "$ROOT/srp-026g/target/release/srp-build-maps"
+    host_tool match-server srp-build-maps
 }
 
 # The final two components of a dump's name are <weather>_<mode>.
@@ -585,16 +570,16 @@ python() {
 }
 
 # Runs a script of the checkout <src>'s srp-026g/client-patches
-# (make_client_026g.py, patch_026g.py, ...) with the arguments after <src>,
-# in that checkout's dev shell: its python3, and the gcc, GNU ld and NASM
+# (make_client_026g.py, patch_026g.py, ...) with the arguments after
+# <src> <profile>, in that checkout's dev shell: its python3, gcc, ld and NASM
 # 2.16 the exe's arena is linked with (link_026g.py). Nothing of this
 # machine's PATH is needed but nix.
 # A release builds the arena's Rust from source (SRP_ARENA_CACHE=off): what
 # local builds keep of it (link_026g.py's cache) is not what players get.
 client_patches_python() {
-    local src=$1
-    shift
-    (cd "$src/srp-026g/client-patches" && SRP_ARENA_CACHE=off nix develop "$src/srp-026g" -c python3 "$@")
+    local src=$1 profile=$2
+    shift 2
+    (cd "$src/srp-026g/client-patches" && SRP_ARENA_CACHE=off nix develop "$profile" -c python3 "$@")
 }
 
 # The exe patches' self-test (srp-026g/client-patches/selftest_026g.py) of

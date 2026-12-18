@@ -290,28 +290,34 @@ def find(buf, path, off=0):
 
 def walk(buf, off=0, path=''):
     """Every value as (path, type, value) in file order, names resolved; floats as bits."""
-    data, idoff, crc, t, cnt = rec(buf, off)
     out = []
+    _walk(buf, rec(buf, off), path, out)
+    return out
+
+
+def _walk(buf, record, path, out):
+    """Decode each record once, appending directly to the top-level result."""
+    data, _, _, t, cnt = record
     if t in (T_NAMED, T_INDEXED):
         out.append((path, t, cnt))
-        for i, c in enumerate(children(buf, off)):
-            cd, cid, ccrc, ct, ccnt = rec(buf, c)
+        previous_crc = 0
+        for i in range(cnt):
+            child = REC.unpack_from(buf, data + REC.size * i)
             if t == T_NAMED:
-                nm = name_at(buf, cid)
-                assert zlib.crc32(nm) & 0xffffffff == ccrc, (path, nm)
-                out += walk(buf, c, path + '/' + nm.decode())
+                nm = name_at(buf, child[1])
+                crc = child[2]
+                assert zlib.crc32(nm) & 0xffffffff == crc, (path, nm)
+                assert previous_crc <= crc, 'children not sorted by CRC at ' + (path or '/')
+                previous_crc = crc
+                _walk(buf, child, path + '/' + nm.decode(), out)
             else:
-                out += walk(buf, c, '%s[%d]' % (path, i))
-        if t == T_NAMED:
-            crcs = [rec(buf, c)[2] for c in children(buf, off)]
-            assert crcs == sorted(crcs), 'children not sorted by CRC at ' + (path or '/')
+                _walk(buf, child, '%s[%d]' % (path, i), out)
     elif t == T_STR:
         out.append((path, t, bytes(buf[data:data + cnt - 1])))
     elif t in (T_BOOL, T_INT, T_FLOAT):
         out.append((path, t, data & 0xffffffff))
     else:
         out.append((path, t, bytes(buf[data:data + 4 * (t - 4)]) if t > 5 else data))
-    return out
 
 
 def as_number(t, raw):
@@ -3346,6 +3352,31 @@ def config_numbers(files):
     return numbers
 
 
+def _init_readback(compare):
+    # Each forked worker inherits the same read-only edits and buffers.
+    global _compare_file
+    _compare_file = compare
+
+
+def _read_back(path):
+    return _compare_file(path)
+
+
+def verify_edited(bufs, compare):
+    """Read large batches of edited configs back in parallel. Only paths and
+    diagnostics cross the pipe, in the same order as the serial comparison."""
+    paths = sorted(bufs)
+    workers = min(4, os.cpu_count() or 1, len(paths))
+    if sys.platform != 'linux' or workers < 2 or sum(map(len, bufs.values())) < 4 * 1024 * 1024:
+        yield from map(compare, paths)
+        return
+    from concurrent.futures import ProcessPoolExecutor
+    import multiprocessing
+    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context('fork'),
+                             initializer=_init_readback, initargs=(compare,)) as pool:
+        yield from pool.map(_read_back, paths)
+
+
 def main():
     if sys.argv[1:2] == ['--dump-stats']:
         return dump_stats(*sys.argv[2:4])
@@ -3926,15 +3957,15 @@ def main():
     renames = [('/%s/%s' % (e['table'], e['from']), '/%s/%s' % (e['table'], e['to']), e['from'], e['to'])
                for e in edits.get('rename_key', [])]
     strings = [(e['from'].encode(), e['to'].encode()) for e in edits.get('replace_string', [])]
-    bad = same_copies = 0
-    for p, b in sorted(bufs.items()):
+
+    def compare(p):
+        b = bufs[p]
+        bad, lines = 0, []
         if p in made:
-            print('%s: a new config, %d values' % (p, len(walk(b))))
-            continue
-        source = bytearray(open(files[copies.get(p, p)], 'rb').read())
+            return 0, 0, ['%s: a new config, %d values' % (p, len(walk(b)))]
+        source = Path(files[copies.get(p, p)]).read_bytes()
         if p in copies and b == source:
-            same_copies += 1
-            continue
+            return 0, 1, []
         old = {q: (t, v) for q, t, v in walk(source)}
         new = {q: (t, v) for q, t, v in walk(b)}
         for ro, rn, _, _ in renames:
@@ -3943,7 +3974,7 @@ def main():
         for lst, at in shifts.get(p, ()):
             old = {shifted(q, lst, at): v for q, v in old.items()}
         for lst, at in dropped.get(p, ()):
-            old = {unshifted(q, lst, at): v for q, v in old.items() if unshifted(q, lst, at) is not None}
+            old = {dest: v for q, v in old.items() if (dest := unshifted(q, lst, at)) is not None}
         for lst, moved in resorts.get(p, ()):
             old = {resorted(q, lst, moved): v for q, v in old.items()}
         for lst, values in removed.get(p, {}).items():
@@ -3962,14 +3993,16 @@ def main():
                 want.remove(v)
             ok = now == want
             bad += not ok
-            print('%s%s %s: %s -> %s' % ('' if ok else 'UNEXPECTED ', p, end, was, now))
+            lines.append('%s%s %s: %s -> %s' % ('' if ok else 'UNEXPECTED ', p, end, was, now))
             for d in (old, new):
                 for q in [q for q in d if q == end or q.startswith(end + '[')]:
                     del d[q]
-        for q in sorted(set(old) | set(new)):
+        # A map may have tens of thousands of unchanged values. Compare
+        # all of them, but sort only the paths we need to report.
+        changed = [q for q, value in old.items() if new.get(q) != value]
+        changed.extend(q for q in new if q not in old)
+        for q in sorted(changed):
             o, n = old.get(q), new.get(q)
-            if o == n:
-                continue
             ok = (q in allowed.get(p, ()) and o and n and n[0] in (o[0], T_FLOAT)) or \
                 any(q.startswith(t + '[') for t in remade.get(p, ())) or \
                 (o and n and o[0] == n[0] == T_STR and (o[1], n[1]) in strings) or \
@@ -3981,7 +4014,15 @@ def main():
                     for g in gone.get(p, ())) or \
                 (o and n and o[0] == n[0] and n[1] - o[1] == grown.get(p, {}).get(q, 0) != 0)
             bad += not ok
-            print('%s%s %s: %s -> %s' % ('' if ok else 'UNEXPECTED ', p, q, show(o), show(n)))
+            lines.append('%s%s %s: %s -> %s' % ('' if ok else 'UNEXPECTED ', p, q, show(o), show(n)))
+        return bad, 0, lines
+
+    bad = same_copies = 0
+    for errors, identical, lines in verify_edited(bufs, compare):
+        bad += errors
+        same_copies += identical
+        for line in lines:
+            print(line)
     if copies:
         print('%d new files (copies), %d of them byte for byte' % (len(copies), same_copies))
     print('%d files edited, %d unexpected differences' % (len(bufs) + len(clips) + len(vegetation), bad))

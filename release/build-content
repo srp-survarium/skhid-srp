@@ -229,9 +229,7 @@ if [[ -n $BASE_ROW ]]; then read -r _ db_sha _ <<<"$BASE_ROW"; fi
 took "the offered patches${BASE_ROW:+, the base and the patches in it}"
 bin=$(game_data_bin)
 lobby_bin=$(lobby_tables_bin)
-tables_bin=''
-((!full)) || tables_bin=$(item_tables_bin)
-took "the tools (srp-game-data, srp-lobby-tables$( ((!full)) || printf ', srp-item-tables'))"
+took "the tools (srp-game-data, srp-lobby-tables)"
 common=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
 tools=${SKHID_FLASH_TOOLS:-$common/private/actionscript/tools.json}
 mkdir -p "$out"
@@ -244,7 +242,20 @@ if [[ -n $delta_from ]]; then
     (cd "$delta_from" && pwd) >"$out/delta-of"
 fi
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+tables_pid='' compare_pid=''
+cleanup_content() {
+    if [[ -n $tables_pid ]]; then wait "$tables_pid" || true; fi
+    if [[ -n $compare_pid ]]; then wait "$compare_pid" || true; fi
+    rm -rf "$work"
+}
+trap cleanup_content EXIT
+
+# The web server's item tool takes minutes on a fresh checkout. Nothing in
+# the manifest needs it. Wait for its build before packaging any files.
+if ((full)); then
+    item_tables_bin >"$work/tables-bin" &
+    tables_pid=$!
+fi
 
 args=(--stock "$SKHID_STOCK_DB" --patches "$PATCH_CACHE" --list "$(players_list "$work/players.tsv")" --bin "$bin"
     --tree "$tree" --manifest "$manifest" --work "$work/build" --tools "$tools" --derive-bin "$lobby_bin")
@@ -269,6 +280,12 @@ fi
 cp "$work/build/files.tsv" "$out/files.tsv"
 [[ -z $delta_from ]] || cp "$work/build/delta.tsv" "$out/delta.tsv"
 took "the manifest (build_content.py)"
+if ((full)); then
+    wait "$tables_pid" || die "the item table tool did not build"
+    tables_pid=''
+    tables_bin=$(<"$work/tables-bin")
+    took "waiting for srp-item-tables"
+fi
 
 # 5. The site's pages of the list's patches and <with> (if any), in --tree:
 # only with --site (never a checkout unasked: a content PR would carry them).
@@ -341,6 +358,12 @@ if [[ -n $delta_from ]] && ! cut -f1 "$out/delta.tsv" | grep -E '^(gameplay/|pro
     say "a local test build: mount $name over ${chain[*]##*/}; release.sh refuses it ($QUICK_MARK)"
     exit 0
 fi
+# Both readers take the same immutable patch. Compare it with the complete
+# manifest while the server data builds, and keep the large listing on disk.
+if ((full)); then
+    "$bin" compare "${layers[@]}" --patch "$out/$name" --dir "$work/build/world" >"$work/compared" &
+    compare_pid=$!
+fi
 if ((cached)) && [[ -f $data_cache/$data_key && $(sha256_of "$data_cache/$data_key") == $(cat "$data_cache/$data_key.sha256" 2>/dev/null) ]]; then
     cp "$data_cache/$data_key" "$out/$DATA_NAME"
     say "$out/$DATA_NAME: as an earlier build of the same archives made it (the cache)"
@@ -363,11 +386,13 @@ info=$("$bin" info "$out/$DATA_NAME")
 if ((!full)); then
     say "with $name over players' files: not checked (a quick build; --full checks it)"
 else
-    compared=$("$bin" compare "${layers[@]}" --patch "$out/$name" --dir "$work/build/world")
-    others=$(grep -v '^same ' <<<"$compared" || true)
+    wait "$compare_pid" || die "could not compare players' files with $name"
+    compare_pid=''
+    others=$(sed '/^same /d' "$work/compared")
     [[ -z $others ]] || die "players' files with $name are not the manifest's: $others"
-    say "with $name over players' files, all $(grep -c . <<<"$compared") files the manifest makes are as it makes them"
-    took "players' files with the patch"
+    count=$(grep -c '^same ' "$work/compared") || die "no files compared for $name"
+    say "with $name over players' files, all $count files the manifest makes are as it makes them"
+    took "waiting for players' files with the patch"
 fi
 say "$out/$name: $(size_of "$out/$name") bytes, sha256 $patch_sha"
 say "$out/$DATA_NAME: sha256 $(sha256_of "$out/$DATA_NAME") (offers the list's patches and $name at $url)"

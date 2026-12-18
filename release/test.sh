@@ -625,8 +625,9 @@ changed_env() { # <sed expressions>: a copy of release.env changed so; prints it
 mkdir -p "$T/nix-only"
 ln -s "$real_nix" "$T/nix-only/nix"
 ln -s "$real_dirname" "$T/nix-only/dirname"
+"$real_nix" develop "$root/srp-026g" --profile "$T/dev" -c true
 dev_shell() { # <script and arguments, quoted for bash>
-    env PATH="$T/nix-only" "$BASH" -c ". $(printf '%q' "$here/lib.sh") && client_patches_python $(printf '%q' "$root") $1" 2>&1
+    env PATH="$T/nix-only" "$BASH" -c ". $(printf '%q' "$here/lib.sh") && client_patches_python $(printf '%q %q' "$root" "$T/dev") $1" 2>&1
 }
 out=$(dev_shell "make_client_026g.py" || true)
 check "build-zip's client-patches step: python3 in the dev shell with only nix on PATH, make_client_026g.py starts there (its usage)" \
@@ -2227,6 +2228,8 @@ develop)
 esac
 STANDIN
 chmod +x "$T/sb/bin/nix"
+printf '%s\n' '#!/usr/bin/env bash' 'exec nix develop ./srp-026g -c "$@"' >"$T/sb/root/tools/dev"
+chmod +x "$T/sb/root/tools/dev"
 sb_repo() { # <dir> <main.rs>: a checkout whose commit has dbgrab's sources and the three builds
     mkdir -p "$1/tools/re-kit/common/dbgrab/src" "$1/srp-026g/scripts/maps-tab" "$1/srp-026g/scripts/damage-calc" "$1/srp-026g/scripts/skills-tab"
     echo '[package]' >"$1/tools/re-kit/common/dbgrab/Cargo.toml"
@@ -3447,6 +3450,17 @@ cases = [('identity', ctc.violations(walk, lvl(vec), lvl(vec), 'a', corp, {})),
          ('changed_allowlisted', ctc.violations(walk, lvl(vec), lvl(tab), 'a', corp, {('a', '/objects[]/position'): 'ok'}))]
 num = lambda x: build(('named', [('k', ('f', x) if isinstance(x, float) else ('i', x))]))
 both = ctc.corpus_with(walk, {'n1': num(1.5), 'n2': num(2)})
+reads = []
+def counted(data):
+    reads.append(data)
+    return walk(data)
+check_config = ctc.checked_file(counted, lvl(vec), lvl(tab), 'x.options', corp, {})
+assert reads == [lvl(tab), lvl(vec)] and len(check_config['types']) == 1
+bad = ctc.checked_file(walk, b'old', b'new', 'x.options', corp, {})
+assert '(made)' in bad['made'] and '(previous)' in bad['previous'] and not bad['types']
+reads.clear()
+known, problems = ctc.checked_corpus(counted, {'a.options': lvl(vec), 'b.options': b'bad'})
+assert reads == [lvl(vec), b'bad'] and known == corp and len(problems) == 1 and '(base)' in problems[0]
 only_first = {('b', '/objects[0]/position', 'float'): 'Only the first object uses a float'}
 integer, scalar = ('i', 1), ('f', 1.5)
 integers = ctc.corpus_with(walk, {'other': lvl(integer)})

@@ -12,6 +12,7 @@ and the record names the rules (a base that leaves more out is other game data o
     write_built_from(out_dir / "built-from.tsv", rows, leave, "srp-026g/scripts/...")
 """
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -63,6 +64,40 @@ def revision(rows):
     return max((int(name.rsplit("_", 1)[1]) for name, *_ in rows), default=0)
 
 
+def matches_archive(path, sha, size):
+    """Keep a successful SHA check of each installed archive across site builds.
+
+    The inode and change time also catch replacements and restored mtimes.
+    A missing or unreadable cache just costs a fresh read of the archive.
+    """
+    info = path.stat()
+    if info.st_size != size:
+        return False
+    directory = os.getenv("SKHID_SITE_ARCHIVE_CACHE")
+    if not directory:
+        return sha256_file(path) == sha
+    def fingerprint(st):
+        return f"{st.st_dev} {st.st_ino} {st.st_size} {st.st_mtime_ns} {st.st_ctime_ns} {sha}".encode()
+
+    marker = Path(directory) / hashlib.sha256(os.fsencode(path.resolve())).hexdigest()
+    stamp = fingerprint(info)
+    try:
+        if marker.read_bytes() == stamp:
+            return True
+    except OSError:
+        pass
+    if sha256_file(path) != sha:
+        return False
+    if fingerprint(path.stat()) != stamp:
+        die(f"{path}: archive changed during verification")
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_bytes(stamp)
+    except OSError:
+        pass
+    return True
+
+
 def archives(stock, rows, patches_dir):
     """The archives in the game's order, each patch checked against its row."""
     out = [Path(stock)]
@@ -70,7 +105,7 @@ def archives(stock, rows, patches_dir):
         path = Path(path or Path(patches_dir) / name)
         if not path.is_file():
             die(f"{path}: no such file (resources.db.patch rows of {LIST})")
-        if path.stat().st_size != size or sha256_file(path) != sha:
+        if not matches_archive(path, sha, size):
             die(f"{path}: not the file the list names (size or sha256)")
         out.append(path)
     return out
@@ -81,7 +116,16 @@ def extract(dbgrab, stock, rows, patches_dir, wanted, raw, leave=()):
     '__'), the stock db first and each patch over it: the newest wins; then
     none that `leave` (leave_out's rules) covers."""
     Path(raw).mkdir(parents=True, exist_ok=True)
+    many = len(wanted) > 1
     for archive in archives(stock, rows, patches_dir):
+        if many:
+            result = subprocess.run([dbgrab, str(archive), "get-many", str(raw), *wanted],
+                                    check=True, capture_output=True)
+            # A prebuilt dbgrab from before get-many reports an unknown
+            # command on stderr with status zero. Keep supporting those.
+            if result.stderr.strip() != b"unknown command":
+                continue
+            many = False
         for what in wanted:
             subprocess.run([dbgrab, str(archive), "get", what, str(raw)], check=True, capture_output=True)
     if leave:

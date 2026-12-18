@@ -37,6 +37,8 @@ ARTEFACT_HINT = {"en": r"(.+?) artifact\.", "uk": r"Артефакт (.+?)\.", "
 # What a build must extract for these.
 WANTED = ["client_project", "gameplay/game_modes/", "gameplay/db_static_dictionaries",
           *DICTIONARIES, "flash_movies/hud.swf"]
+# The Maps tab also renders the kill feed's battery as a vector icon.
+BATTERY_MESH = "models/weapons/electrobox.skinned_model/render/electrobox_s/converted_model"
 # The builds a map's scene comes from, in the order lists show them (crates/survarium/src/v026g/maps.rs,
 # `Build`): its configs' `mode.srp_build` where they have one (v032, v042: the two Londons, whatever
 # their projects are called), else a ported project's prefix; a project with neither is 0.26g's.

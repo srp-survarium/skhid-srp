@@ -64,6 +64,28 @@ def value(data, path):
 
 
 class MapEditorEdits(unittest.TestCase):
+    def test_walk_keeps_the_start_offset_paths_and_crc_checks(self):
+        data = fixture()
+        entries = ce.walk(data, ce.find(data, 'objects[0]'), '/objects[0]')
+        self.assertEqual(entries, [e for e in ce.walk(bytes(data)) if e[0].startswith('/objects[0]')])
+        first = ce.children(data, ce.find(data, 'objects[0]'))[0]
+        data[first + 16] ^= 1
+        with self.assertRaises(AssertionError):
+            ce.walk(data)
+
+    def test_readback_in_file_order_and_worker_error(self):
+        buf = bytes(2 * 1024 * 1024)
+        bufs = {'b': buf, 'a': buf}
+        self.assertEqual(list(ce.verify_edited(bufs, lambda path: (path, len(bufs[path])))),
+                         [('a', len(buf)), ('b', len(buf))])
+
+        def broken(path):
+            if path == 'b':
+                raise ValueError('bad config')
+
+        with self.assertRaisesRegex(ValueError, 'bad config'):
+            list(ce.verify_edited(bufs, broken))
+
     def test_copy_entries_keeps_indices_and_types(self):
         source = config({'objects': [
             {'kind': 'probe', 'position': (1., 2., 3.), 'textures': {'default': 'sky'}},

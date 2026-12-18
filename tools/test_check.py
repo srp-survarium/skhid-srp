@@ -55,6 +55,16 @@ class CheckRunner(unittest.TestCase):
         path = self.counts / name
         return len(path.read_text().splitlines()) if path.exists() else 0
 
+    def test_exe_inputs_only_need_the_client_crates(self):
+        self.write('tools/checks.tsv', MANIFEST + 'exe\tclient/** !client/doc {main}/private/x\t-\n'
+                   'cargo:{crate}\t{crate_inputs}\ttrue\n')
+        self.write('srp-026g/Cargo.toml', '[workspace]\nmembers = ["unavailable-server"]\n')
+        self.write('srp-026g/client-patches/lib/Cargo.toml', '[dependencies]\ns = { path = "../../shared" }\n')
+        self.write('srp-026g/shared/Cargo.toml', '[package]\nname = "s"\n')
+        self.write('srp-026g/shared/src/lib.rs', 'include_str!("../../../public.txt");')
+        self.assertEqual(self.check('--exe-inputs'), (0, ['client/**', 'public.txt', 'srp-026g/shared/**']))
+        self.assertEqual(self.check('--list')[0], 2)
+
     def test_nothing_changed_runs_nothing(self):
         status, lines = self.check()
         self.assertEqual(status, 0)
