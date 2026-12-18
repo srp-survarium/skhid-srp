@@ -9,6 +9,17 @@ release that made it what it is now.
 
 ---
 
+## 18 Dec, 11:51 — TODO: the owner's words (update required)
+
+<!-- Revision 103 (026g-rev103), released 2026-12-18 11:51 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #4235 Add The Pilgrim as an ASh-12 appearance
+- TODO: #4236 Add the Chapel lobby and stabilize the west doorway shadows and stained glass
+- TODO: #4237 Catland · Louis Wain skins for the FN FNC, AS Val, FAMAS and MP7
+- TODO: #4238 Give Radar’s transformer Electra Coil and School’s stalactite Sponge
+- TODO: #4239 Add Rattle to Chemical Plant’s toxic moss
+- TODO: #4242 Accept the four authored Chapel floats in the release build
+
 ## 18 Dec, 05:48 — TODO: the owner's words (update required)
 
 <!-- Revision 102 (026g-rev102), released 2026-12-18 05:48 UTC. To be worded for players; what it shipped: -->
