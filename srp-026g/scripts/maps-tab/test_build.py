@@ -31,6 +31,14 @@ def keeper_anomaly():
     return entry["value"]
 
 
+class ArtefactNames(unittest.TestCase):
+    def test_sponge_has_an_item_name_and_an_effect_only_pickup_hint(self):
+        texts = {code: {"st_sponge_pickup_hint": "…", "st_artefact_sponge_name": f"Sponge-{code}"}
+                 for code in build.CODES}
+        self.assertEqual(build.artefact_names(texts, "sponge"),
+                         {code: f"Sponge-{code}" for code in build.CODES})
+
+
 class KeeperPoolHidden(unittest.TestCase):
     def project(self, *extra):
         return {

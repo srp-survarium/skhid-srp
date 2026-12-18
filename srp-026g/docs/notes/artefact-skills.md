@@ -486,8 +486,8 @@ chooses each.
   artefact's birth (artefact_base::start_spawn_in_container 0x3134C0): state 1 (+280h), its
   config's `data/spawn_sec` in ms at +288h, its container's id (+64h) at +284h. Its tick counts
   +288h down and makes it 2 at 0 (0x313238..0x313258), when a use can take it (can_use 0x31C6EC).
-  `spawn_sec`: Spring and Onyx 1 s, Larkspur 2 s. The Rattle, the Coil and the Sponge lie only in
-  the Keeper's hidden pool, whose anomaly spawns none: never born.
+  Spring, Onyx and Coil grow in 1 s, Larkspur and Sponge in 2 s (`spawn_sec`). Radar's
+  transformer Electra spawns Coil. School's stalactite anomaly spawns Sponge and Onyx.
 - What a game shows of it is its own: each class's client update (update_client_state, the
   template's four copies: Spring 0x25EBB0, Larkspur 0x25F100, Onyx 0x25F640, Rattle 0x25FB80; the
   Sponge and the Coil are Rattle's), which base_game_scene::tick (0x23DD47) calls for every
@@ -658,7 +658,8 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   srp refuses game data whose dictionary names them otherwise.
 - Larkspur, Spring, Sponge, Rattle and Coil each have a 19% share. Onyx has 5% (until the Coil,
   2026-12-14: 24 % each and Onyx 4 %).
-  Only this perk supplies [Sponge](sponge.md), [Rattle](rattle.md) and [Coil](coil.md).
+  Only this perk supplies [Rattle](rattle.md). [Sponge](sponge.md) also appears on School
+  and [Coil](coil.md) on Radar.
 - srp (the match server's registry, `survarium::v026g::keeper`): one kind a match, by the shares,
   from the registry's random number (SipHash of the clock under a fresh `RandomState`), drawn
   when the match is made, kept with it and written into every kit of every profile, a late

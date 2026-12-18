@@ -342,7 +342,7 @@ pub enum Artefact {
     /// 13 (exe patch 59's Coil, items_dict 760): the Rattle's object and record.
     Coil,
     /// 12 (exe patch 59's Sponge, items_dict 758): saves its own fields in
-    /// every state, and has the states 6 and 7 ([`ArtefactState`]).
+    /// every state, and has the states 7 and 8 ([`ArtefactState`]).
     Sponge,
 }
 
@@ -362,8 +362,8 @@ impl Artefact {
     /// that could spawn one.
     pub fn keeper_only(self) -> bool {
         match self {
-            Artefact::Sponge | Artefact::Rattle | Artefact::Coil => true,
-            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx => false,
+            Artefact::Rattle => true,
+            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Coil | Artefact::Sponge => false,
         }
     }
 
@@ -896,6 +896,16 @@ impl<T: Copy> Layouts for &[T] {
     }
 }
 
+// A Coil or Sponge can belong to a map anomaly or to Keeper. Only an anomaly with
+// containers can put a copy in the spawning or ready state.
+impl Layouts for Artefacts<'_> {
+    type Layout = (ArtefactItem, usize);
+
+    fn next(&mut self) -> Option<Self::Layout> {
+        Some((self.artefacts.next()?, self.containers))
+    }
+}
+
 /// A run of records, each read and checked once by its reader and read
 /// again, by the same reader, as it is handed out (so no list is kept).
 #[derive(Clone, Copy, Debug)]
@@ -1399,7 +1409,7 @@ pub struct ArtefactBase {
 }
 
 impl ArtefactBase {
-    fn read(reader: &mut Reader, item: ArtefactItem) -> Result<Self, ObjectFault> {
+    fn read(reader: &mut Reader, (item, containers): (ArtefactItem, usize)) -> Result<Self, ObjectFault> {
         let amount_at = reader.at();
         let amount = reader.u16()?;
         let at = reader.at();
@@ -1454,9 +1464,12 @@ impl ArtefactBase {
             }
             (state, wear)
         } else { super::ArtefactWear::from_inline(tag) };
-        let state_byte = StateByte::of(raw_state, item.core).filter(|state|
-            !matches!(state, StateByte::Spawning | StateByte::Ready) || wear == super::ArtefactWear::FRESH
-        ).ok_or(ObjectFault::Value { at, field: "artefact m_state", value: raw_state.into() })?;
+        let state_byte = StateByte::of(raw_state, item.core)
+            .filter(|state| match state {
+                StateByte::Spawning | StateByte::Ready => containers > 0 && wear == super::ArtefactWear::FRESH,
+                _ => true,
+            })
+            .ok_or(ObjectFault::Value { at, field: "artefact m_state", value: raw_state.into() })?;
         let (state, last_activation_time_ms) =
             match state_byte {
                 StateByte::Free => {
@@ -1603,7 +1616,7 @@ impl ArtefactBase {
 
 /// An anomaly's artefacts, in the world's order.
 #[derive(Clone, Copy, Debug)]
-pub struct ArtefactBases<'a>(Run<'a, &'a [ArtefactItem]>);
+pub struct ArtefactBases<'a>(Run<'a, Artefacts<'a>>);
 
 impl Iterator for ArtefactBases<'_> {
     type Item = ArtefactBase;
@@ -1689,7 +1702,7 @@ impl<'a> GenericAnomalyCore<'a> {
                 let containers = Run::read(reader, artefacts.containers, |reader, ()| {
                     ArtefactContainerCore::read(reader)
                 })?;
-                let own = Run::read(reader, artefacts.artefacts, ArtefactBase::read)?;
+                let own = Run::read(reader, artefacts, ArtefactBase::read)?;
                 Some(AnomalyArtefacts {
                     next_spawn_time_ms,
                     containers: ArtefactContainerCores(containers),
@@ -2811,16 +2824,45 @@ mod tests {
     }
 
     #[test]
+    fn a_coil_can_spawn_and_be_ready_in_electra_but_not_in_keeper() {
+        let items = [ArtefactItem { core: Artefact::Coil, uses: Uses::of_amount(-1) }];
+        for containers in [0, 1] {
+            let anomalies = [Anomaly {
+                artefacts: Some(Artefacts { containers, artefacts: &items }),
+                states: &[],
+            }];
+            let map = Map { damage_zones: 0, resupply_zones: 0, anomalies: &anomalies };
+            let list = Objects { held: &[], map: &map };
+            for state in [1, 2] {
+                let mut bytes = std::vec![0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0];
+                if containers != 0 {
+                    bytes.extend([0, 0, 0, 0, 0, 0]); // container holding artefact 0
+                }
+                bytes.extend([1, 0, 0xff]); // one use, no owner
+                let tag = bytes.len();
+                bytes.extend([state, 0]);
+                if state == 1 {
+                    bytes.extend(500u32.to_le_bytes());
+                }
+                bytes.extend(0u32.to_le_bytes());
+                if containers != 0 {
+                    assert_eq!(reason(&list, &bytes), None);
+                    bytes[tag] |= 8; // a worn copy cannot be newly spawned
+                }
+                assert_eq!(field(&list, &bytes), Some("artefact m_state"));
+            }
+        }
+    }
+
+    #[test]
     fn a_sponge_reads_in_every_state_the_game_writes() {
         use sponge::machine::Contact;
         use sponge::record::Saved;
-        // These kinds never spawn in a map container.
-        for kind in [Artefact::Sponge, Artefact::Rattle, Artefact::Coil] {
-            for state in [1, 2] {
-                assert!(StateByte::of(state, kind).is_none());
-            }
+        // Rattle is still exclusive to Keeper.
+        for state in [1, 2] {
+            assert!(StateByte::of(state, Artefact::Rattle).is_none());
         }
-        for base in [0, 3, 5, GROUND] {
+        for base in [0, 1, 2, 3, 5, GROUND] {
             let bytes = with_sponge(&Saved::Held { base }, base);
             assert_eq!(reason(&SPONGE_LIST, &bytes), None, "{base}");
             let artefact = sponge_state(&bytes);

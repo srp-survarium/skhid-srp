@@ -140,9 +140,11 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 ## Where it comes from
 
-- Keeper of the Artifacts only, as the Sponge and the Rattle: draw 6; 20 dormant copies a map in the
-  hidden pool (artefact-keeper-1.json); srp refuses a map anomaly with a container that could
-  spawn one. **Proposed** shares: Onyx 5 %, the five others 19 % each (were 4 % and 24 %).
+- Vostok Radar Station's lethal transformer Electra gives Coil in v0.11, v0.21 and v0.26
+  (`radar-coil-1.json`). Its three copies share five containers, with at most one Coil
+  available at a time. The first spawn is at 60 s. The corridor Electra still gives Onyx.
+- Keeper of the Artifacts still has Coil as draw 6, with 20 dormant copies per map in the
+  hidden pool (`artefact-keeper-1.json`). **Proposed** shares: Onyx 5 %, the five others 19 % each (were 4 % and 24 %).
 - **Proposed**: weight 0.2 kg (the Rattle's).
 
 ## Late joiners, rollbacks, replays
@@ -152,7 +154,8 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
   cut copy's cooldown is its own record's. Every game, a late joiner, a resync and a replay's seek
   computes the disabling and the Interference from them (the carriers' places and Coils). No other
   state is kept.
-- srp-validate parses it as its own kind (data/type 13): the Rattle's states (never 1 or 2).
+- srp-validate reads Coil as its own kind (data/type 13). A fresh Coil can be spawning
+  (state 1) or ready (state 2) in an anomaly with containers. Keeper has no containers.
 
 ## Bots
 

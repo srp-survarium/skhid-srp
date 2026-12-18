@@ -15,7 +15,7 @@
 //! serializable +130h, 0x3193F0), then f32 x 16, the cloud's transform
 //! ```
 //!
-//! The game state (artefact_base's m_state, read before) says which: 0..5 or
+//! The game state (artefact_base's m_state, read before) says which: 0..3, 5 or
 //! patch 78's ground copy (6) [`Saved::Held`], 7 armed, 8 exploded
 //! ([`Saved::Cloud`]) or spent. Any other combination is no sponge the game
 //! writes and is refused, naming the field.
@@ -50,7 +50,7 @@ pub struct Motion {
 /// What a world says of a sponge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Saved {
-    /// An artefact (game state `base`, 0..5).
+    /// Unarmed, including spawning (1), ready in a container (2) and dropped (6).
     Held { base: u8 },
     InHand(Armed),
     InAir(Armed, Motion),
@@ -278,7 +278,7 @@ pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
         match (base, hold) {
             (STATE_EXPLODED, Hold::ThrowState) => Saved::Spent,
             // never 4 (active): its action slot is the Sponge's, artefact_base's 0x313339 never runs
-            (0 | 3 | STATE_LAST_BASE | STATE_GROUND, Hold::Free) => Saved::Held { base },
+            (0..=3 | STATE_LAST_BASE | STATE_GROUND, Hold::Free) => Saved::Held { base },
             _ => return refuse(hold_at, "m_throw_state_holds", wire_hold(hold).into()),
         }
     };
@@ -320,7 +320,10 @@ mod tests {
         let motion = Motion { transform: [0.5; 16], linear: [1.0, -2.0, 3.0], angular: [0.0; 3] };
         let all = [
             Saved::Held { base: 0 },
+            Saved::Held { base: 1 },
+            Saved::Held { base: 2 },
             Saved::Held { base: 3 },
+            Saved::Held { base: STATE_LAST_BASE },
             Saved::Held { base: STATE_GROUND },
             Saved::InHand(Armed { contact: Contact::Waiting, ..armed }),
             Saved::InAir(armed, motion),
