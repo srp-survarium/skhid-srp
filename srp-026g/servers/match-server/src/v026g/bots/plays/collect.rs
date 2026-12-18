@@ -59,7 +59,7 @@ pub(crate) use take_block::contract_inputs;
 pub(crate) use take_block::POCKET_BLOCK;
 pub(crate) use take_block::{ENTRY_PENDING, TakeBlocks, note_take_blocks, take_blocks};
 
-use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home, stand_in_line};
+use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, forecast_line, no_way_home, not_taken_yet, stand_in_line};
 #[cfg(test)]
 use carry::tally;
 use crossing::crossing_leaves_give_up;
@@ -1299,6 +1299,8 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 State::Fetch { walk_in } => *walk_in,
                 _ => None,
             };
+            // [carrier ahead] No forecast while its way home is still to come from the queue, a few polls: the walk in goes on
+            // meanwhile, as on an open way, and the next think asks again.
             if crossing.is_none()
                 && let Some((forecast, rest)) = carry_forecast(cx, stand, true, &mut walk_in)
             {
@@ -1331,14 +1333,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             // searched: no search here.
             if crossing.is_none()
                 && (pressed || near || meets_from_fetch(cx, at, stand))
-                && let Some((forecast, _)) = carry_forecast(cx, stand, false, &mut None)
+                && let Some(step) = not_taken_yet(cx, at, stand, pressed)
             {
-                forecast_line(cx, at, stand, &forecast, "take");
-                if forecast.refused() {
-                    // [pit carry] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
-                    // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
-                    return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
-                }
+                return step;
             }
             if pressed || (near && !over_goal(cx, stand)) {
                 #[cfg(test)]

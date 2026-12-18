@@ -174,8 +174,8 @@ impl Bots {
         true
     }
 
-    /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, then
-    /// [`carrier_ahead::POPS_A_POLL`] floors of its searches.
+    /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, the ways
+    /// the thinks wait for put first, then [`carrier_ahead::POPS_A_POLL`] floors of its searches.
     fn carrier_ahead_poll(&mut self) {
         if !self.begin_carrier_ahead() {
             return;
@@ -184,6 +184,7 @@ impl Bots {
             return;
         };
         ahead.watch(tactics, self.tracker.batteries());
+        ahead.put_first(tactics, self.memo.take_carrier_wanted());
         ahead.run(tactics, carrier_ahead::POPS_A_POLL);
     }
 
