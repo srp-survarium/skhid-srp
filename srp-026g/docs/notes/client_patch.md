@@ -6846,3 +6846,55 @@ references in both orders. The stock client faults at the reported instruction
 on delayed deletion and at `0x3094F2` on late expiry. The patch frees each
 holder once through its original allocator at count zero. The test also
 checks the unshared owner path in all five callers of `0x70B20`.
+
+### 3.155 Double-barrel duplet (patch 417, 2026-12-18)
+
+The [fire-mode selector](weapon_fire.md#duplet) is already present in
+the released data. Both TOZs and the MP-27M use `[1, 2]`. At 0x2E0CA0 input bit 0x400
+advances weapon+5E6h modulo the count at +5E7h with the gun idle and
+the trigger up. Both initialisation (0x30E910) and a fresh press in the
+fire state (0x30ECC0) cap the queue at the number of loaded rounds.
+
+`weapon.shot_fired` is the seven-byte `add byte [esi+13Ch],-1` at
+0x30EC83. Here `instant_fire` has already consumed one shell. With a
+pair queued, exactly one shell left, and the second mode on a TOZ-34,
+TOZ-66 or MP-27M, the hook counts off the first shell and resumes at 0x30EC72.
+That code reloads the event from [ESP+0Ch] and the gun from [ESI+120h].
+The callee pops both arguments and preserves ESI. The second return
+finds a queue of one, so the displaced instruction supplies zero and
+the flags for the original branch. The simulation depends only on the
+game's state and saves no extra fields.
+
+The display code recognizes a pair from the fire state's queue until
+the first `instant_fire` returns. An immediate particle callback can
+already see one round left and the previous recoil time. After the call,
+the place, weapon and shot time identify the pair. Destroying the
+weapon clears its entry. Only the shot callback decides to fire a shell.
+
+- `weapon.shot_sound` at 0x297D31 selects variant 1 for a pair, 0 for
+  a single, between the animation's FF (rotate variants) selection and
+  the callback binding. Only the three fire effects with two sound
+  slots in both views use this. `duplet-1.json` supplies the extra slots.
+- The particle event checks history at 0x2442E6 and binds 0x244120 via
+  0x2441D0. `weapon.flash_play` at 0x24412D plays the two systems from
+  +81Ch only when this queue callback permits playback. Each contains a
+  light. Two slots in the ring return +827h to its original position.
+  At 0x2445BA `weapon.flash_follow` submits each active system with its
+  own offset again. The +620h matrix follows the single `barrel_point`
+  locator. The offsets in weapon space come from the bore centres of
+  the three `remodel_069` meshes, in metres relative to that locator.
+- At 0x244F3F (`sights.pair_pose`) a TOZ-66 duplet draws a copy of the
+  twelve weapon bones. `shot_first_barrel` supplies the left hammer
+  and first trigger. The angle of `nab_1` relative to `offset` gives
+  the fraction of travel. Apply that fraction of the changes in
+  `shot_second_barrel` to `peen_r`, `nab_1` and `nab_2` at their own
+  pivots. The animation player and reload keep their original matrices.
+
+`tools/check duplet` compares the linked exe with its original seven
+bytes restored. It runs the selector, queue reset, shot event, pellet
+loop, recoil and clip end, including the TOZ-66's slot 9 (0x310170,
+shared with pistols). The rig supplies the direction buffers and
+observes the calls to the bullet manager and weapon listeners. It
+checks ten pellets per buckshot shell, one per slug, a single shell,
+a spent queue, the sound index, both particle transforms through a
+draw, the TOZ-66 pose and the unmodified paths on other guns.

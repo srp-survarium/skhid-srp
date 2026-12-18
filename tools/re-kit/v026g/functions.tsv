@@ -3262,3 +3262,10 @@ va	status	ref_021d	name
 0x0023f280	observed		survarium::damage_sound_effect::play_sound [descriptive]
 0x0023f430	observed		survarium::damage_sound_effect::stop_on_death [descriptive]
 0x0023f710	observed		survarium::damage_sound_effect::uses_hud_sound [descriptive]
+0x002e0ca0	reviewed	0x001e3acf	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]
+0x0030ecc0	reviewed	0x001e3a64	survarium::weapon_core_fire_state_base::reset_fire_queue [descriptive]
+0x0030f7f0	reviewed	0x001f2c29	survarium::double_barreled_weapon_core_fire_state::initialize
+0x00244120	reviewed		survarium::weapon::play_weapon_shoot_pfx [descriptive]
+0x002441d0	observed		survarium::weapon::queue_weapon_shoot_pfx [descriptive]
+0x002442b0	observed		survarium::weapon::on_shoot_pfx_event [descriptive]
+0x0023b820	reviewed	0x001839aa	survarium::game_world_ui::update_current_object

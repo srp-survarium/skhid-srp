@@ -78,16 +78,15 @@ pub enum Proxy {
     None,
 }
 
-/// The effect's sound, its kind and owner.
+/// The fire-state handlers are distinct from draw and reload sounds.
 ///
 /// # Safety
-/// `effect` is the live effect play_sound_callback was called with, on the thread that drains
-/// its weapon's queue (its weapon and user alive for the call, the game's own reads 0x297E44..).
-unsafe fn sound(effect: raw::WeaponSoundEffect, event_ms: u32, at_ms: u32) -> Option<(Sound, raw::Weapon)> {
-    // SAFETY: as above: the words before the effect are inside its handler state (+158h..+170h),
-    // its weapon is the effect's +30h.
+/// The effect belongs to a live weapon sound handler state.
+pub(super) unsafe fn kind(effect: raw::WeaponSoundEffect) -> Kind {
+    // SAFETY: the handler contains the effect at +158h..+170h. These
+    // words are both inside it, including on the shorter handlers.
     unsafe {
-        let kind = if read(effect.handler_168()) == raw::image::FIRE_SOUND_HANDLER
+        if read(effect.handler_168()) == raw::image::FIRE_SOUND_HANDLER
             || matches!(
                 read(effect.handler_170()),
                 raw::image::DOUBLE_BARRELED_FIRE_SOUND_HANDLER | raw::image::PISTOL_FIRE_SOUND_HANDLER
@@ -95,7 +94,19 @@ unsafe fn sound(effect: raw::WeaponSoundEffect, event_ms: u32, at_ms: u32) -> Op
             Kind::Shot
         } else {
             Kind::Other
-        };
+        }
+    }
+}
+
+/// The effect's sound, its kind and owner.
+///
+/// # Safety
+/// `effect` is the live effect play_sound_callback was called with, on the thread that drains
+/// its weapon's queue (its weapon and user alive for the call, the game's own reads 0x297E44..).
+unsafe fn sound(effect: raw::WeaponSoundEffect, event_ms: u32, at_ms: u32) -> Option<(Sound, raw::Weapon)> {
+    // SAFETY: the live effect's weapon is its +30h.
+    unsafe {
+        let kind = kind(effect);
         let gun = effect.gun()?;
         let owner = match gun.user() {
             Some(player) => match Place::new(u32::from(read(player.place()))) {

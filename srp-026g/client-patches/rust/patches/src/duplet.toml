@@ -1,0 +1,29 @@
+# The firing state shared by the TOZ-34 and MP-27M (305) and TOZ-66 (312).
+name = "duplet"
+patch = 417
+
+[[hook]]
+site = "weapon.shot_fired"
+handler = "on_shot"
+
+[[hook]]
+site = "sights.destroyed"
+handler = "on_destroyed"
+order = 3
+
+[[hook]]
+site = "weapon.shot_sound"
+handler = "on_sound"
+
+[[hook]]
+site = "weapon.flash_play"
+handler = "on_flash"
+
+[[hook]]
+site = "weapon.flash_follow"
+handler = "on_follow"
+
+[[hook]]
+site = "sights.pair_pose"
+handler = "on_pose"
+order = 1

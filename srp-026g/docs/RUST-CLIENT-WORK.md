@@ -174,6 +174,94 @@ recording check and local game build were stopped to reduce CPU use.
 A local match with the new records and both corpus checks remain pending
 before merge. No release.
 
+## 2026-12-18 — Duplet feedback and MP-27M
+
+Patch 417 now handles the MP-27M (item 108, `izh_27_lancaster`) as
+well as the TOZ-34 and TOZ-66. All three have two shells, two modes
+and two muzzle particle systems. `duplet.rs` identifies a pair by the
+gun, place and shot time. The display also recognizes the full queue
+if the effect plays inside the first `instant_fire` call. The shot
+decision still uses the saved game state alone.
+
+- `duplet-1.json` adds a second sound slot to the three guns in
+  first and third person. It layers a second direct shot 2 ms later,
+  keeping the shared bass, room and reflection mix. `tools/test-patch`
+  built the HUD and sound edit over the barrel trial. The command
+  `srp-game-data compare` matched both composites and three options files
+  byte for byte in the local patch.
+- The HUD's frame 2 shared the three-round drawing with frames 3 and
+  4. `tools/check hud-rewrites` passed (bd185be04345), including
+  the two-circle mark and restoring both single and burst artwork.
+- [Patch 417](notes/client_patch.md#3155-double-barrel-duplet-patch-417-2026-12-18)
+  passed `tools/check duplet` for all three item IDs (28c5924079e7).
+  It compared the linked selector, pellet calls, recoil, wear and clip
+  end with the original callback. Renderer stubs checked both muzzle effects,
+  the TOZ-66 hammer and trigger matrices and the unchanged source pose.
+  The check covers both the immediate effect before the recoil update
+  and a delayed effect, suppressed callbacks, halfway and full trigger
+  travel, last-shell audio, old events and one-slot data. The four
+  trigger and hammer curves end at the original empty idle pose.
+- `tools/check patches-crate` passed (62ddd3c15bc4). The i686 tests had
+  1044 passes, five ignored and no failures. Clippy passed with warnings
+  denied.
+- In the local movement and barrel-fire build (SHA-256
+  `0173ad2713d901129722ee3af4e381acb520414795c6aefd3787878eaf26851c`)
+  a scripted School replay used the MP-27M then the TOZ-66. At 3400,
+  4500, 9000, 15800, 19600 and 20300 ms the client logged 1, 1, 2, 2,
+  1, 1 shells and selected sound slots 0, 0, 1, 1, 0, 0. The second
+  input fired the last shell in mode 2. `SKHID_SHOT_SOUND_LOG` recorded
+  one third-person sound callback per input. The replay was muted.
+- A local trace of the renderer calls recorded two distinct particle
+  systems on each pair, 31.801 mm apart vertically on the MP-27M and
+  23.600 mm apart horizontally on the TOZ-66, with 41 and 11 subsequent
+  updates per system respectively. Both TOZ-66 duplet draws submitted
+  the two hammer angles and two trigger angles of the empty pose.
+  The trace is specific to the local build.
+- On 2026-12-19 the owner played the one-client local trial and
+  approved the duplet for merge. The match server recorded the same
+  executable hash as the replay. The movement and sprint experiments
+  in that local build are separate. Multiplayer remains untested.
+- After rebasing #4254 on revision 107, `tools/check duplet`
+  (1f40a0db08c3), `tools/check second-sights` (493ce63f99e1) and
+  `tools/check content-edit` (67b202f81c41) passed. The new editor
+  reproduced all five sound and weapon files from the playtest.
+  Unreleased.
+
+## 2026-12-18 — First TOZ double-barrel fire mode trial
+
+The first trial of patch 417 gave the TOZ-34 and TOZ-66 a [duplet](notes/weapon_fire.md#duplet)
+on the second position of the existing selector. The default stays single.
+The release 106 data has two modes on both items (16 and 17), fire
+states 305 and 312 respectively, and ten pellets per buckshot shell or
+one per slug. The IZh-27 was a control in this trial.
+
+- `duplet.rs` chooses the guns by item ID. The Vostok wrapper owns the
+  one queue write and the jump back to the original call. The game
+  runs both shells through dispersion, recoil and wear. No new fields
+  or content. The new simulation timing is in `simulation_changes.tsv`.
+- `tools/check duplet` passed (1c2c4c53a47b) against the original
+  callback in the linked image. Both TOZs produced two pellet groups
+  with one event time, two kicks and two charges of wear. The rig also
+  checks the separate clip-end paths, trigger held and released, a
+  single remaining shell, empty and duplicate events, and the Lancaster.
+- `tools/check patches-crate` passed (df9bb965fa92). The i686 patches
+  crate had 1044 tests pass, five ignored and no failures. Clippy passed
+  with warnings denied.
+- Built the isolated client with `tools/test-build 106 … exe`. A separate
+  local build added the same hook to the movement and barrel-fire
+  trial (SHA-256 `d855cfa540be6cec057d91ea122b47641f09efa7341f005707e45e1db340e9ae`).
+  A scripted School replay in that client logged one TOZ-34 shot at
+  3400 ms, one with the last shell in duplet mode at 4500 ms, then two
+  at 9000 ms after reload. After switching weapons the TOZ-66 logged
+  two at 15800 ms, then singles at 19600 and 20300 ms after switching
+  back to single fire. Each pair shared the muzzle transform before
+  spread and had one sound cue. The replay produced no world dumps.
+  The timing evidence comes from `SKHID_SHOT_LOG` and
+  `SKHID_SHOT_SOUND_LOG`. The same build launched locally with one client
+  and its server. In play the owner reported that the duplet looked
+  and sounded like a single, only the left TOZ-66 hammer fell and the
+  icon showed three rounds. This trial was superseded and unreleased.
+
 ## 2026-12-18 — Faction Wars voting cards
 
 The room deals a `Matchup` on each Faction Wars card and keeps it in

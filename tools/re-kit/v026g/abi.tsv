@@ -1071,7 +1071,7 @@ va	name	source	ret_cleanup	result
 0x00243cb0		auto	0	
 0x00243d40	survarium::weapon::set_foreground	manual	0	
 0x00243dd0		auto	4	
-0x00244570		auto	0	
+0x00244570	survarium::weapon::update_pfx_transform	manual	0	updates active systems (+2E8h) from the weapon's barrel matrix via 0x22B30
 0x002445e0		auto	4	
 0x00244610		auto	4	
 0x00244860		auto	4	
@@ -1390,7 +1390,7 @@ va	name	source	ret_cleanup	result
 0x0030eb10	survarium::weapon_core_fire_state_base::deserialize	manual	12	
 0x0030ebf0	survarium::weapon_core_fire_state_base::on_shot_event	manual	4	the fire state's subscriber of its user's animation event `shoot` (frame 0 of the item's fire clip); calls instant_fire at 0x30EC7E, the only call of it in the image (no E8/E9 nor absolute reference else)
 0x003100f0	survarium::pistol_weapon_core_fire_state::initialize	manual	0	
-0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	manual	8	
+0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	manual	8	shared by the double-barrel (vtable 0A15160h) and pistol (0A152A0h) fire states, slot 9. Calls 0x30EA50, then forces finished and clears repeat with one round left in the magazine.
 0x00310350	survarium::grenade_substate_hands_lexeme	manual	8	EAX
 0x003108d0	survarium::weapon_core_melee_state::initialize	manual	0	
 0x00310900	survarium::weapon_core_melee_state::finalize	manual		
@@ -3771,3 +3771,9 @@ va	name	source	ret_cleanup	result
 0x0023f280	survarium::damage_sound_effect::play_sound [descriptive]	manual	16	EAX the out slot. Emits a HUD (0x65100) or point proxy (0x65670), installs the callback at proxy+8 via 0x219470 and plays it once (vtable+0, mode 0 at 0x23F420), if a proxy was available.
 0x0023f430	survarium::damage_sound_effect::stop_on_death [descriptive]	manual	0	none. Returns unchanged when the owning player has a core and the time is at most core+18FC4h (0x23F444..0x23F44F). Otherwise stops (proxy vtable+0Ch), clears and releases each occupied +28h, +2Ch and +30h slot, then clears the infection repeat byte +158h. Called by player::on_player_death at 0x1F2927 before the separate exhaustion sound cleanup.
 0x0023f710	survarium::damage_sound_effect::uses_hud_sound [descriptive]	manual	0	EAX 1 if player+0F4E3h is zero and the local network player exists and has the same place (+114h), otherwise 0. Selects emitter slot 2 rather than 3 at 0x23F054 and 0x23F0D8.
+0x002e0ca0	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]	manual	0	idle with FIRE up, action 400h cycles the queue type and 800h selects the next ammo
+0x0030ecc0	survarium::weapon_core_fire_state_base::reset_fire_queue [descriptive]	manual	0	sets +13Ch to min(selected count, loaded rounds) and clears the reset flag at +13Dh
+0x0030f7f0	survarium::double_barreled_weapon_core_fire_state::initialize	manual	0	initializes the common fire queue through 0x30E910 and sets the animation index at +16Ch
+0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	manual	16	binds 0x244120 to the weapon, adds the callback to its queue at +9FCh via 0x2454A0
+0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	manual	4	tests effect history with 0x245430 then queues the flash via 0x2441D0
+0x0023b820	survarium::game_world_ui::update_current_object	manual	4	updates root.update_current_player_weapon_stats in the HUD via Invoke at 0x23BCF6
