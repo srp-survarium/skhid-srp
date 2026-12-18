@@ -2,7 +2,23 @@
   "_comment": "Magazine reloads count the new ammunition when it is in the gun, not at the clip's end: every item reload clip of a state 303, 311 or 314 reload gets the reload_commit channel at its seat sound, where client patch 205 loads the magazine (docs/notes/reload-commit.md). Apply after reload-timings-1.json: it reads the clips as that leaves them.",
   "reload_commit": [
     {
-      "files": "gameplay/items/weapons/wpn_*.options"
+      "files": "gameplay/items/weapons/wpn_*.options",
+      "seat_aliases": {
+        "weapons/metro_ashot/reload_1": "toz_34_load_2"
+      },
+      "authored": {
+        "animations/single/weapons/metro_bastard/item_reload.b-spline": 105.0,
+        "animations/single/weapons/metro_bastard/item_reload_tactic.b-spline": 90.0,
+        "animations/single/weapons/metro_bulldog/item_reload_1.b-spline": 54.000004,
+        "animations/single/weapons/metro_bulldog/item_reload_tactic.b-spline": 49.0,
+        "animations/single/weapons/metro_kalash/item_reload_1.b-spline": 30.6,
+        "animations/single/weapons/metro_kalash/item_reload_tactic.b-spline": 30.0,
+        "animations/single/weapons/metro_revolver/item_reload_tactic.b-spline": 97.0,
+        "animations/single/weapons/metro_sammy/item_reload_1.b-spline": 64.0,
+        "animations/single/weapons/metro_sammy/item_reload_tactic.b-spline": 64.0,
+        "animations/single/weapons/metro_stallion/item_reload_1.b-spline": 37.0,
+        "animations/single/weapons/metro_stallion/item_reload_tactic.b-spline": 37.0
+      }
     }
   ],
   "_inputs": [

@@ -12,7 +12,10 @@
   ],
   "retime_reload": [
     {
-      "files": "gameplay/items/weapons/wpn_*.options"
+      "files": "gameplay/items/weapons/wpn_*.options",
+      "shared_hands": {
+        "gameplay/items/weapons/wpn_metro_kalash.options": "wpn_ak_74n"
+      }
     }
   ],
   "_inputs": [

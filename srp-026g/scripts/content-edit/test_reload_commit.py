@@ -65,6 +65,24 @@ class Seat(unittest.TestCase):
 
 
 class Seats(unittest.TestCase):
+    def test_authored_event_is_preserved_and_checked(self):
+        buf = bytearray(clip(100, [12, 46]))
+        ce.commit_reload(buf, 30.6)
+        original = bytes(buf)
+        ce.check_authored_reload(buf, 30.6, 'authored')
+        self.assertEqual(bytes(buf), original)
+        for data, frame in [(buf, 46), (clip(100, [12, 46]), 30.6)]:
+            with self.assertRaisesRegex(ValueError, 'authored reload'):
+                ce.check_authored_reload(data, frame, 'bad')
+
+    def test_double_barrel_second_shell_is_a_specific_sound(self):
+        data = config(311, ('one', 'both'), ('open', 'shell_out', 'mag_in', 'reload_1', 'close'))
+        clips = {'animations/one.b-spline': clip(90, [11, 32, 58, 73], [0, 1, 2, 4]),
+                 'animations/both.b-spline': clip(110, [10, 32, 58, 87, 104])}
+        for path, seat in [('weapons/gun/reload_1', 87), ('weapons/other/reload_1', 58)]:
+            self.assertEqual(ce.reload_commit_seats(data, clips.__getitem__, {path: 'toz_34_load_2'}),
+                             {'animations/one.b-spline': 58, 'animations/both.b-spline': seat})
+
     def test_every_item_clip_of_a_magazine_reload(self):
         clips = {'animations/tactical.b-spline': clip(72, [11, 45]),
                  'animations/empty.b-spline': clip(102, [12, 46, 68, 74])}
