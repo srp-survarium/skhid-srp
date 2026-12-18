@@ -286,6 +286,33 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
   0.26's), the shadow proxies (`shadow_proxy_geom`: 0.26 has none), the fridge's sound, 0.69d
   metalness and detail maps, exposure, white balance and tone curve.
 
+## Room lighting after the port
+
+`scripts/content-edit/room-lighting-1.json` edits only the Room's
+`projects/lobby_scene/camp_069/client_project` over `lobby-camp-069@18`.
+The original light names identify the objects even when the light type
+changes. The named edits check the results of the indexed edits before
+any objects leave the list.
+
+- A point light outside the rear window projected bright strips onto the
+  ceiling. Just inside the window a point light still drew a wedge above
+  the curtain. A wide spot aimed into the room lights the character, with
+  a weaker unshadowed source for light reflected into the window recess.
+- The two side windows supply cooler sky light. The sun alone draws their
+  frames on the floor. The two chandelier bulbs give warm light and share
+  one shadow source just below them. No light at floor level casts upward
+  shadows onto the sink or ceiling.
+- The room probe's blend extends beyond the plaster. The shelf's two
+  ambient boxes fade over a wider band. In 0.26g an ambient light below
+  intensity 1 darkens or tints what is already there. See the blend rules
+  in [renderer-026g.md](renderer-026g.md#54-ambient-lights-0x181eb0-per-list-body-0x181660).
+
+For comparison, use the diagnostic camera at 1600 × 900 with shadow
+quality 1. Check yaw −10°, pitch 23°, distance 2.30 m facing the chandelier
+and yaw 160°, pitch 19°, distance 2.40 m looking back at the curtain. Both
+views, the four side and rear views, and the main view with and without a
+character were compared in the local client.
+
 ## What softens a shadow in 0.26g
 
 Read 2026-10-31 in the stock point-light shader (`shaders/sm_4_0/point_light_accumulator.ps`,
