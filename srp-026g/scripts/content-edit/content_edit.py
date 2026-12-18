@@ -211,6 +211,10 @@ Edits (edits.json):
                     whose corners are `faces` (each three points of the vertices file, in model space,
                     within 0.0005 and in the file's order): indices and face_data lose them, the
                     vertices stay; a face not exactly one triangle is refused
+  "set_bind_pose":  [{"file", "bones": {"<bone>": {"from": [x, y, z], "to": [x, y, z]}}}]
+                    a skinned model's `render/bind_pose` with the named bones' rest positions set in
+                    place: `from` must match the live position (within 1e-4), rotation, scale, bone
+                    order and every other byte stay identical
   "files_from_repo": [{"source", "output", "sha256"}]
                     a new animations/ resource from a file of this repo (`source`, relative to
                     the edit list), its bytes pinned by `sha256`; a `.b-spline` must parse as a
@@ -3279,6 +3283,39 @@ def remove_faces(vertices, indices, face_data, faces):
             struct.pack('<II', 0x1b, len(f[0x1b])) + f[0x1b] + struct.pack('<II', 0x1c, len(faces_body)) + faces_body)
 
 
+def set_bind_pose(data, bones):
+    """`render/bind_pose` (`<H` count, then `name\\0` + `<9f` pos/rot/scale per bone) with the named
+    bones' rest positions updated in place after checking `from` against the live bytes."""
+    if len(data) < 2:
+        raise ValueError('bind_pose: truncated header')
+    count, = struct.unpack_from('<H', data)
+    out = bytearray(data)
+    at = 2
+    seen = set()
+    for _ in range(count):
+        end = data.index(0, at)
+        name = data[at:end].decode()
+        pos_off = end + 1
+        if pos_off + 36 > len(data):
+            raise ValueError('bind_pose: truncated bone %r' % (name,))
+        if name in bones:
+            cur = struct.unpack_from('<3f', data, pos_off)
+            spec = bones[name]
+            if len(spec['from']) != 3 or len(spec['to']) != 3:
+                raise ValueError('bind_pose: %s position must have 3 floats' % name)
+            if any(abs(a - b) > 1e-4 for a, b in zip(cur, spec['from'])):
+                raise ValueError('bind_pose: %s is %r, expected %r' % (name, cur, tuple(spec['from'])))
+            struct.pack_into('<3f', out, pos_off, *(float(v) for v in spec['to']))
+            seen.add(name)
+        at = pos_off + 36
+    if at != len(data):
+        raise ValueError('bind_pose: %d trailing bytes' % (len(data) - at))
+    missing = sorted(set(bones) - seen)
+    if missing:
+        raise ValueError('bind_pose: missing bone(s): %s' % ', '.join(missing))
+    return bytes(out)
+
+
 def runtime_vegetation(data):
     """Keep complete runtime chunks in original order, including their headers."""
     original = vegetation_chunks(data)
@@ -3932,6 +3969,15 @@ def main():
         read = lambda p: open(files[p], 'rb').read()
         clips[indices], clips[face_data] = remove_faces(read(vertices), read(indices), read(face_data), e['faces'])
         print('remove_faces %s: %d triangles out' % (indices.rpartition('/')[0], len(e['faces'])))
+
+    for e in edits.get('set_bind_pose', []):
+        p = e['file']
+        if p in bufs or p in clips:
+            sys.exit('set_bind_pose: %s already edited' % p)
+        if p not in files:
+            sys.exit('set_bind_pose: %s not in the live folder' % p)
+        clips[p] = set_bind_pose(open(files[p], 'rb').read(), e['bones'])
+        print('set_bind_pose %s: %d bone(s)' % (p, len(e['bones'])))
 
     # Binary render assets: each operation checks its format and unchanged bytes.
     if edits.get('append_headwear_bind') or edits.get('rigid_headwear'):
