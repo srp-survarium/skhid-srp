@@ -357,16 +357,6 @@ impl Artefact {
         }
     }
 
-    /// Keeper's own kinds (artefact-skills.md "Keeper of the Artifacts"):
-    /// never in a map container (states 1 and 2), srp refuses an anomaly
-    /// that could spawn one.
-    pub fn keeper_only(self) -> bool {
-        match self {
-            Artefact::Rattle => true,
-            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Coil | Artefact::Sponge => false,
-        }
-    }
-
     /// The core an active one has: none for the Sponge, which is never
     /// active.
     fn activated(self) -> Option<Activated> {
@@ -896,7 +886,7 @@ impl<T: Copy> Layouts for &[T] {
     }
 }
 
-// A Coil or Sponge can belong to a map anomaly or to Keeper. Only an anomaly with
+// Every kind can belong to a map anomaly or to Keeper. Only an anomaly with
 // containers can put a copy in the spawning or ready state.
 impl Layouts for Artefacts<'_> {
     type Layout = (ArtefactItem, usize);
@@ -1331,8 +1321,8 @@ impl StateByte {
         let sponge = kind == Artefact::Sponge;
         Some(match byte {
             0 => StateByte::Free,
-            1 if !kind.keeper_only() => StateByte::Spawning,
-            2 if !kind.keeper_only() => StateByte::Ready,
+            1 => StateByte::Spawning,
+            2 => StateByte::Ready,
             3 => StateByte::Taken,
             4 => StateByte::Active(kind.activated()?),
             5 => StateByte::Disabled,
@@ -2824,8 +2814,13 @@ mod tests {
     }
 
     #[test]
-    fn a_coil_can_spawn_and_be_ready_in_electra_but_not_in_keeper() {
-        let items = [ArtefactItem { core: Artefact::Coil, uses: Uses::of_amount(-1) }];
+    fn coil_and_rattle_can_spawn_and_be_ready_only_in_map_containers() {
+        check_container_states(Artefact::Coil);
+        check_container_states(Artefact::Rattle);
+    }
+
+    fn check_container_states(core: Artefact) {
+        let items = [ArtefactItem { core, uses: Uses::of_amount(-1) }];
         for containers in [0, 1] {
             let anomalies = [Anomaly {
                 artefacts: Some(Artefacts { containers, artefacts: &items }),
@@ -2858,10 +2853,6 @@ mod tests {
     fn a_sponge_reads_in_every_state_the_game_writes() {
         use sponge::machine::Contact;
         use sponge::record::Saved;
-        // Rattle is still exclusive to Keeper.
-        for state in [1, 2] {
-            assert!(StateByte::of(state, Artefact::Rattle).is_none());
-        }
         for base in [0, 1, 2, 3, 5, GROUND] {
             let bytes = with_sponge(&Saved::Held { base }, base);
             assert_eq!(reason(&SPONGE_LIST, &bytes), None, "{base}");

@@ -1,8 +1,10 @@
 # Rattle
 
-Keeper is the only source of Rattle (item 759, type 8). Its 20 dormant
-copies share the hidden pool with the other four kinds. The server rejects
-Rattle in any map anomaly with a container.
+Chemical Plant's toxic moss offers five Rattles (item 759, type 8), five Onyx
+and five Springs in every mode. In v0.21 all six spots draw from one pool.
+In v0.11 and v0.26 the Spring pool has three Rattles and the Onyx pool has
+two (`chemical-plant-rattle-1.json`). Keeper still has 20 dormant Rattles
+in its hidden pool on every map.
 
 Carrying Rattle makes its carrier's footsteps heard 15 % less far: the
 boots' quiet steps, to which each carried copy adds (below). Activating it
