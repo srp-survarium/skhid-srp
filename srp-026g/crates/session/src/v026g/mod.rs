@@ -273,7 +273,7 @@ impl GameAccounts {
                 );
             }
             for (part, item_id) in items_rules::forms_parts(&mut account) {
-                log::info!("0.26g account {account_id}: given part {part} (item {item_id}) of a form it holds without it");
+                log::info!("0.26g account {account_id}: restored missing part {part} (item {item_id}) from a legacy weapon form");
             }
             // Saved up to release 68: a scope's record held a variant's dict
             // id. Each takes its scope's own, before the repairs judge it.

@@ -10,6 +10,7 @@ package survarium.rooms
     import flash.events.MouseEvent;
     import flash.text.TextField;
     import flash.utils.getTimer;
+    import scaleform.clik.controls.TextInput;
     import scaleform.gfx.FocusManager;
     import scaleform.gfx.MouseEventEx;
     import flash.ui.Keyboard;
@@ -431,9 +432,14 @@ package survarium.rooms
             return null;
         }
 
-        // In the list: Enter joins the room chosen, Up and Down choose the
-        // one above or below (scrolled into view). Not while something is
-        // typed in another text field (a chat message); the PIN's is ours.
+        // LobbyChatTab can focus either the input or its inner field. Both own
+        // the key even when empty. Only the list's PIN accepts room shortcuts.
+        private function editingElsewhere(control:Object):Boolean
+        {
+            return control is TextInput || (control is TextField && control != _joinPin);
+        }
+
+        // Enter joins the chosen room. Up and Down change the selection.
         internal function onKey(e:KeyboardEvent):void
         {
             try
@@ -441,8 +447,7 @@ package survarium.rooms
                 if (!win._shown || win._view != "list" || (e.keyCode != Keyboard.ENTER && e.keyCode != Keyboard.UP && e.keyCode != Keyboard.DOWN)
                     || win.resultsUp())
                     return;
-                var focus:TextField = win.stage != null ? win.stage.focus as TextField : null;
-                if (focus != null && focus != _joinPin && focus.text.length > 0)
+                if (editingElsewhere(e.target) || (win.stage != null && editingElsewhere(win.stage.focus)))
                     return;
                 if (e.keyCode == Keyboard.ENTER)
                 {

@@ -900,11 +900,46 @@ package
         }
 
         // The Graphics rows patch 83 gives a hint after the two checkboxes' (SrpVideoTab.HINTED, then the Renderer
-        // list, Performance readout and 3D render scale), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
+        // list, Performance readout, 3D render scale and Occlusion culling), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
-            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale"];
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale",
+            "_srp_occlusion"];
         private static const GRAPHICS_HINT:int = 76;
+        private static const OCCLUSION_LABEL:int = 93;
+
+        private function occlusionAnswer(t:Array, index:int):void
+        {
+            var root:* = loader.content;
+            root.srp_check_option("srp_occlusion", t[OCCLUSION_LABEL], String(index), String(index),
+                t[OCCLUSION_LABEL + 1], t[OCCLUSION_LABEL + 2]);
+        }
+
+        private function checkOcclusion(c:*):void
+        {
+            var detail:* = c._distance_detail;
+            var picker:* = c.getChildByName("_srp_occlusion");
+            require(picker.visible && picker.enabled && picker.alpha == 1
+                && getQualifiedClassName(picker) == getQualifiedClassName(detail)
+                && near(picker.x, detail.x) && near(picker.y - detail.y, detail.y - c._motion_blur.y)
+                && near(picker.width, detail.width) && near(picker.height, detail.height),
+                "Occlusion culling uses the Distance detail picker one quality step below it");
+            for each (var t:Array in texts)
+            {
+                for (var index:int = 0; index < 2; index++)
+                {
+                    occlusionAnswer(t, index);
+                    require(picker.textField.text == t[OCCLUSION_LABEL]
+                        && picker.textField.textWidth <= picker.textField.width - 3
+                        && picker.textField2.text == t[OCCLUSION_LABEL + index + 1]
+                        && picker.textField2.textWidth <= picker.textField2.width - 3,
+                        "Occlusion culling label and choice fit: " + t[OCCLUSION_LABEL] + " "
+                        + picker.textField.textWidth + "/" + picker.textField.width + " "
+                        + picker.textField2.text + " " + picker.textField2.textWidth + "/" + picker.textField2.width);
+                }
+            }
+            occlusionAnswer(texts[0], 0);
+        }
 
         // "Reduce input lag" (exe patch 349, docs/notes/low-latency.md): its label's and hint's places in `texts`.
         private static const LOW_LATENCY:String = "srp_dxvk_low_latency";
@@ -940,7 +975,8 @@ package
                     "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
                     + ", the readout " + perf.x + "," + perf.y + ")");
                 var bottom:Number = c.bottomContainer.getBounds(c).bottom;
-                var column:Array = [c._distance_detail, c.getChildByName("_srp_render_scale"), perf, box];
+                checkOcclusion(c);
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"), c.getChildByName("_srp_render_scale"), perf, box];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -1008,6 +1044,7 @@ package
                 if (borderless)
                 {
                     graphicsTab(settings, String(language % 2));
+                    occlusionAnswer(t, language % 2);
                     hudTexts(root, t);
                     settings.settings_content._fullscreen.selected = language % 2 == 0;
                 }
@@ -1121,6 +1158,7 @@ package
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
             root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
+            occlusionAnswer(texts[0], 0);
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
@@ -1139,7 +1177,7 @@ package
             try
             {
                 var box:* = content.getChildByName("_" + PERF);
-                var last:* = content._distance_detail;
+                var last:* = content.getChildByName("_srp_occlusion");
                 require(box != null && box.visible && box.alpha == 1 && box.label == texts[0][PERF_LABEL] && !box.selected,
                     PERF + ": shown on the Graphics tab with the exe's label, off");
                 var step:Number = content._motion_blur.y - content._particples_q.y;

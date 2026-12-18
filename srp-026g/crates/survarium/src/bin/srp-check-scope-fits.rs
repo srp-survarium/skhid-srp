@@ -111,7 +111,7 @@ fn run(before: &Path, after: &Path) -> Result<(), Box<dyn Error>> {
         return Err(format!("{} pair(s) refused", losses.len()).into());
     }
     let released: BTreeSet<(u16, u16)> =
-        old.iter().map(|pair| (retired_items::current(pair.weapon.0), pair.scope.0)).collect();
+        old.iter().map(|pair| (retired_items::current_in(&dictionary, pair.weapon.0), pair.scope.0)).collect();
     println!("status\tweapon\tscope\tweapon_name\tscope_name");
     for &(weapon, scope) in &new {
         let status = if released.contains(&(weapon, scope)) {

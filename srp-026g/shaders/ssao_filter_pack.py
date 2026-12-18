@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Build the ambient occlusion filter's SSDO permutation (sm_4_0/ssao_filter_upsample.ps, SSDO 1) as the
-resource-porter pack ssao-filter. Run under tools/dev:
+"""Build the 0.26g SSDO and its non-temporal filter as the resource-porter pack ssao-filter.
 
-    ssao_filter_pack.py <stock resources.db> <new pack folder>
+    tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>
 
-The pack replaces ssao_filter_upsample.ps/______1___... with the stock blob's include records and the new
-DXBC; the permutation without SSDO stays the stock one.
+Both programs keep the stock blob's include records. The permutation without SSDO stays stock.
 """
 import argparse
 import hashlib
@@ -17,11 +15,14 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE / 'sm_4_0/ssao_filter_upsample.ps'
-RESOURCE = 'shaders/sm_4_0/ssao_filter_upsample.ps/' + '_' * 6 + '1' + '_' * 60
-STOCK_BLOB = 'db4189e6368912ccec53730461fbd6544aac987b475afddf901381c2c527aced'
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '1'
+VERSION = '2'
+# File, permutation, original blob SHA-256, preprocessor arguments.
+PROGRAMS = [
+    ('ssao_filter_upsample.ps', '_' * 6 + '1' + '_' * 60,
+     'db4189e6368912ccec53730461fbd6544aac987b475afddf901381c2c527aced', ['/D', 'SSDO=1']),
+    ('ssdo.ps', '_' * 67, 'f1b3d19fbaed31d472dae3f0ffff07219259be9f0dcf2261ba4ed274fcc1d96b', []),
+]
 
 
 def windows(path):
@@ -38,29 +39,35 @@ def main():
     repo = Path(subprocess.check_output(
         ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
     dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
+    blobs = {}
+    operations = []
     with tempfile.TemporaryDirectory() as work:
         tmp = Path(work)
-        subprocess.run([dbgrab, args.stock_db, 'get', RESOURCE, tmp], check=True, stdout=subprocess.DEVNULL)
-        stock = (tmp / RESOURCE.replace('/', '__')).read_bytes()
-        if hashlib.sha256(stock).hexdigest() != STOCK_BLOB:
-            parser.error('unexpected 0.26g ssao_filter_upsample.ps')
-        header = 4 + 264 * struct.unpack_from('<I', stock)[0]
-        assert stock[header:header + 4] == b'DXBC'
-        dxbc = tmp / 'filter.dxbc'
-        subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/T', 'ps_4_0', '/E', 'main', '/D', 'SSDO=1',
-                        '/Fo', windows(dxbc), windows(SOURCE)], check=True, stdout=subprocess.DEVNULL)
-        blob = stock[:header] + dxbc.read_bytes()
+        for name, permutation, digest, defines in PROGRAMS:
+            resource = f'shaders/sm_4_0/{name}/{permutation}'
+            subprocess.run([dbgrab, args.stock_db, 'get', resource, tmp], check=True, stdout=subprocess.DEVNULL)
+            stock = (tmp / resource.replace('/', '__')).read_bytes()
+            if hashlib.sha256(stock).hexdigest() != digest:
+                parser.error(f'unexpected 0.26g {name}')
+            header = 4 + 264 * struct.unpack_from('<I', stock)[0]
+            assert stock[header:header + 4] == b'DXBC'
+            dxbc = tmp / f'{name}.dxbc'
+            subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/T', 'ps_4_0', '/E', 'main', *defines,
+                            '/Fo', windows(dxbc), windows(HERE / 'sm_4_0' / name)], check=True, stdout=subprocess.DEVNULL)
+            blobs[resource] = stock[:header] + dxbc.read_bytes()
+            operations.append({'op': 'replace_file', 'path': resource, 'base_sha256': digest})
     pack = {
         'format_version': 1, 'id': 'ssao-filter', 'version': VERSION, 'target_build': '0.26g',
-        'description': 'The ambient occlusion filter with SSDO, a pixel behind all its taps keeping the SSDO at '
-                       'itself, built by srp-026g/shaders/ssao_filter_pack.py. Blob SHA-256 '
-                       + hashlib.sha256(blob).hexdigest(),
+        'description': 'Directional occlusion from full-precision depth and the SSDO filter that keeps the centre '
+                       'tap when all neighbours are nearer. Built by srp-026g/shaders/ssao_filter_pack.py. SHA-256 '
+                       + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,
-        'operations': [{'op': 'replace_file', 'path': RESOURCE, 'base_sha256': STOCK_BLOB}],
+        'operations': operations,
     }
-    target = args.out / 'files' / RESOURCE
-    target.parent.mkdir(parents=True)
-    target.write_bytes(blob)
+    for resource, blob in blobs.items():
+        target = args.out / 'files' / resource
+        target.parent.mkdir(parents=True)
+        target.write_bytes(blob)
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')

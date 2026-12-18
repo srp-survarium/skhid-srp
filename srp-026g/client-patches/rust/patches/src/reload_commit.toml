@@ -6,6 +6,11 @@
 name = "reload_commit"
 patch = 205
 
+# Apply the magazine's multiplier after the weapon's reload roll.
+[[hook]]
+site = "reload.magazine_time"
+handler = "on_magazine_time"
+
 # subscribed where the game subscribes a state to its clip's end
 [[hook]]
 site = "reload.listen"

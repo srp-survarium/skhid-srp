@@ -5,7 +5,7 @@
 //!
 //! - Sense of Nature: at every birth this game shows (the stock one's sites), the birth's sound
 //!   heard to 75 m (the sound only: the owner, 2026-12-17, "i think just sound is fine");
-//! - Gifts of Nature: every 6 s of the match's clock, the birth a little weaker on every artefact
+//! - Gifts of Nature: every 8 s of the match's clock, the birth a little weaker on every artefact
 //!   waiting in an anomaly's container.
 //!
 //! Presentation only, the skilled player's game: nothing the simulation computes or a world holds
@@ -17,6 +17,7 @@ use core::ffi::CStr;
 use artefact_carry::keeper::Kind;
 
 use crate::vostok::artefact_sense::{Birth, BirthSite, SenseScene, Viewer, for_each_waiting};
+use crate::vostok::geometry::WorldPoint;
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, Arrived, KeptParticle, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::Emitter;
@@ -24,9 +25,8 @@ use crate::vostok::types::GameTime;
 use crate::vostok::world::GameWorld;
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread};
 
-/// Gifts of Nature's period, ms of the match's clock (the owner, 2026-12-17: "flash every 12s", then after
-/// playing it: "12s flash from the skill is too rare, let's make it 6").
-pub const PULSE_MS: u32 = 6_000;
+/// Gifts of Nature's period in milliseconds of match time (#4205).
+pub const PULSE_MS: u32 = 8_000;
 
 /// A birth's colour: the copy of its kind's stock birth particle (its config's particle_on_spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +102,7 @@ enum Load<T> {
 }
 
 static COPIES: GameCell<Load<[KeptParticle; PARTICLES]>> = GameCell::new(Load::Unasked);
-static FAR_SOUND: Lock<Load<Emitter>> = Lock::new(Load::Unasked);
+static FAR_SOUND: Lock<BirthSound<Emitter>> = Lock::new(BirthSound::Unasked);
 
 /// What the shown match's scene holds of the pulse copies: the particles played in it (each
 /// stopped before it plays again and when the scene is left).
@@ -170,38 +170,84 @@ impl<T: Copy, const N: usize> Nearest<T, N> {
     }
 }
 
-fn distance_squared(eye: [f32; 3], transform: &[f32; 16]) -> f32 {
-    (0..3).map(|k| (transform[12 + k] - eye[k]) * (transform[12 + k] - eye[k])).sum()
+fn distance_squared(eye: [f32; 3], point: [f32; 3]) -> f32 {
+    (0..3).map(|k| (point[k] - eye[k]) * (point[k] - eye[k])).sum()
 }
 
-/// Asks for the copies (both queries call back on this, the game's thread).
-fn ask(thread: &Thread) {
-    if COPIES.get(thread) == Load::Unasked {
-        COPIES.set(thread, Load::Asked);
-        resources::query_particles(thread, &PATHS, crate::vostok::artefact_sense_on_loaded_entry());
-    }
-    let sound = FAR_SOUND.with(thread, |load| match load {
-        Load::Unasked => {
-            *load = Load::Asked;
-            true
+// The birth hook runs once, even if the sound is still loading. Retain only points and
+// times, never a scene or player. The maps' bound is the same as for the particles.
+type Pending = Nearest<(GameTime, WorldPoint), PARTICLES>;
+
+enum BirthSound<T> {
+    Unasked,
+    Loading(Pending),
+    Ready(T, Pending),
+    Missing,
+}
+
+enum SoundEvent<T> {
+    Frame(GameTime),
+    Birth(GameTime, WorldPoint, f32),
+    Loaded(Option<T>),
+    StopListening,
+}
+
+impl<T> BirthSound<T> {
+    /// True asks for the emitter after releasing the lock. A birth can precede the first
+    /// eligible frame. A delayed sound must still be within the shortest spawn (1 s).
+    fn step(&mut self, event: SoundEvent<T>, mut play: impl FnMut(&T, WorldPoint)) -> bool {
+        let ask = matches!(self, Self::Unasked) && matches!(event, SoundEvent::Frame(_) | SoundEvent::Birth(..));
+        if ask {
+            *self = Self::Loading(Pending::EMPTY);
         }
-        Load::Asked | Load::Ready(_) | Load::Missing => false,
-    });
-    if sound {
+        match (&mut *self, event) {
+            (Self::Loading(queue), SoundEvent::Birth(time, at, distance)) => queue.offer(distance, (time, at)),
+            (Self::Loading(queue), SoundEvent::Loaded(sound)) => {
+                *self = sound.map_or(Self::Missing, |sound| Self::Ready(sound, *queue));
+            }
+            (Self::Ready(sound, _), SoundEvent::Birth(_, at, _)) => play(sound, at),
+            (Self::Ready(sound, queue), SoundEvent::Frame(now)) if queue.items[0].is_some() => {
+                for (_, (time, at)) in queue.each() {
+                    if now.since(time) < 1_000 {
+                        play(sound, at);
+                    }
+                }
+                *queue = Pending::EMPTY;
+            }
+            (Self::Loading(queue) | Self::Ready(_, queue), SoundEvent::StopListening) if queue.items[0].is_some() => {
+                *queue = Pending::EMPTY;
+            }
+            _ => {}
+        }
+        ask
+    }
+}
+
+fn listen(thread: &Thread, world: &GameWorld<'_>, event: SoundEvent<Emitter>) {
+    if FAR_SOUND.with(thread, |state| state.step(event, |sound, at| world.play_sound_at(sound, at))) {
         resources::query_composite(thread, SOUND, Serial::FIRST, crate::vostok::artefact_sense_on_loaded_entry());
     }
 }
 
-/// A match frame after the simulation's move: the copies asked for at the first one whose player
-/// has either skill; Gifts of Nature's pulse.
+fn stop_listening(thread: &Thread) {
+    FAR_SOUND.with(thread, |state| state.step(SoundEvent::StopListening, |_, _| {}));
+}
+
+/// Ask for each skill's resources on its first eligible frame.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
-    let Some(viewer) = world.local_viewer() else { return Flow::Continue };
-    if viewer.skills.sense_of_nature() || viewer.skills.gifts_of_nature() {
-        ask(thread);
+    let viewer = world.local_viewer();
+    if let Some(now) = viewer.filter(|v| v.skills.sense_of_nature()).and_then(|_| world.newest_time()) {
+        listen(thread, &world, SoundEvent::Frame(now));
+    } else {
+        stop_listening(thread);
     }
-    if viewer.skills.gifts_of_nature() {
+    if let Some(viewer) = viewer.filter(|v| v.skills.gifts_of_nature()) {
+        if COPIES.get(thread) == Load::Unasked {
+            COPIES.set(thread, Load::Asked);
+            resources::query_particles(thread, &PATHS, crate::vostok::artefact_sense_on_loaded_entry());
+        }
         pulse(thread, &world, viewer);
     }
     Flow::Continue
@@ -220,7 +266,8 @@ fn pulse(thread: &Thread, world: &GameWorld<'_>, viewer: Viewer) {
     let Some(scene) = SenseScene::of(world, thread) else { return };
     let mut nearest = [Nearest::<[f32; 16], PULSES_EACH>::EMPTY; 3];
     for_each_waiting(thread, |kind, transform| {
-        nearest[Colour::of(kind).index()].offer(distance_squared(viewer.eye, &transform), transform);
+        let distance = distance_squared(viewer.eye, [transform[12], transform[13], transform[14]]);
+        nearest[Colour::of(kind).index()].offer(distance, transform);
     });
     let mut shown = SHOWN.get(thread);
     for colour in Colour::ALL {
@@ -239,16 +286,11 @@ fn pulse(thread: &Thread, world: &GameWorld<'_>, viewer: Viewer) {
 /// The stock birth at its site: for a player with Sense of Nature, its sound heard to 75 m.
 fn birth(ctx: &Context<'_>, site: BirthSite) {
     let Some(birth) = Birth::at(ctx, site) else { return };
-    if !birth.world().local_viewer().is_some_and(|viewer| viewer.skills.sense_of_nature()) {
-        return;
-    }
-    let thread = ctx.thread();
-    let Some(scene) = SenseScene::of(birth.world(), thread) else { return };
-    FAR_SOUND.with(thread, |load| {
-        if let Load::Ready(sound) = load {
-            scene.sound(sound, &birth.transform());
-        }
-    });
+    let world = birth.world();
+    let Some(viewer) = world.local_viewer().filter(|v| v.skills.sense_of_nature()) else { return };
+    let Some(now) = world.newest_time() else { return };
+    let distance = distance_squared(viewer.eye, birth.point.coordinates());
+    listen(ctx.thread(), world, SoundEvent::Birth(now, birth.point, distance));
 }
 
 pub fn on_spring_birth(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -275,6 +317,7 @@ pub fn on_rattle_birth(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// next match starts its own).
 pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    stop_listening(thread);
     let shown = SHOWN.get(thread);
     SHOWN.set(thread, Shown::NONE);
     PULSE.set(thread, Pulse::Waiting);
@@ -303,7 +346,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
         },
         Arrived::Track(_, sound) => {
             let missing = sound.is_none();
-            FAR_SOUND.with(thread, |load| *load = sound.map_or(Load::Missing, Load::Ready));
+            FAR_SOUND.with(thread, |state| state.step(SoundEvent::Loaded(sound), |_, _| {}));
             if missing {
                 log::line(&[Text("artefact_sense: the far birth sound did not load; Sense of Nature is silent this session")]);
             }
@@ -316,6 +359,40 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_birth_can_request_the_sound_and_only_recent_births_play_once_on_arrival() {
+        let mut state = BirthSound::Unasked;
+        let first = WorldPoint::parse([2., 1., 0.]).unwrap();
+        let next = WorldPoint::parse([3., 1., 0.]).unwrap();
+        let mut played = Vec::new();
+        let mut play = |sound: &u32, at| played.push((*sound, at));
+        assert!(state.step(SoundEvent::Birth(GameTime(100), first, 5.), &mut play));
+        assert!(!state.step(SoundEvent::Birth(GameTime(150), next, 10.), &mut play));
+        assert!(!state.step(SoundEvent::Loaded(Some(3)), &mut play));
+        assert!(!state.step(SoundEvent::Frame(GameTime(1100)), &mut play));
+        assert!(!state.step(SoundEvent::Frame(GameTime(1100)), &mut play));
+        assert_eq!(played, [(3, next)]);
+    }
+
+    #[test]
+    fn a_birth_never_leaks_to_the_next_life_or_match() {
+        let point = WorldPoint::parse([1., 0., 0.]).unwrap();
+        for leave_before_load in [false, true] {
+            let mut state = BirthSound::Unasked;
+            let mut silent = |_: &u32, _| panic!("played a previous life’s birth");
+            assert!(state.step(SoundEvent::Frame(GameTime(50)), &mut silent));
+            state.step(SoundEvent::Birth(GameTime(100), point, 1.), &mut silent);
+            if leave_before_load {
+                state.step(SoundEvent::StopListening, &mut silent);
+            }
+            state.step(SoundEvent::Loaded(Some(3)), &mut silent);
+            if !leave_before_load {
+                state.step(SoundEvent::StopListening, &mut silent);
+            }
+            assert!(!state.step(SoundEvent::Frame(GameTime(150)), &mut silent));
+        }
+    }
 
     #[test]
     fn every_pulse_copy_has_its_own_particle_of_its_colour() {
@@ -345,12 +422,14 @@ mod tests {
     fn the_pulse_flashes_once_a_period_and_again_in_a_new_match() {
         let (pulse, flash) = Pulse::Waiting.step(GameTime(50));
         assert_eq!((pulse, flash), (Pulse::Flashed(0), true));
-        let (pulse, flash) = pulse.step(GameTime(5_999));
+        let (pulse, flash) = pulse.step(GameTime(7_999));
         assert_eq!((pulse, flash), (Pulse::Flashed(0), false));
-        let (pulse, flash) = pulse.step(GameTime(6_000));
+        let (pulse, flash) = pulse.step(GameTime(8_000));
         assert_eq!((pulse, flash), (Pulse::Flashed(1), true));
-        let (pulse, flash) = pulse.step(GameTime(11_950));
+        let (pulse, flash) = pulse.step(GameTime(15_999));
         assert_eq!((pulse, flash), (Pulse::Flashed(1), false));
+        let (pulse, flash) = pulse.step(GameTime(16_000));
+        assert_eq!((pulse, flash), (Pulse::Flashed(2), true));
         // a late join or another match: the clock starts again, its first period flashes
         let (pulse, flash) = pulse.step(GameTime(50));
         assert_eq!((pulse, flash), (Pulse::Flashed(0), true));

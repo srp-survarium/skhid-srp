@@ -598,6 +598,12 @@ pub enum Reason {
         place: usize,
         count: u8,
     },
+    OptionsModification {
+        place: usize,
+        dict_id: u16,
+        id: u32,
+        state: bool,
+    },
     OptionsUpgrades {
         place: usize,
         count: u8,
@@ -1051,6 +1057,10 @@ impl fmt::Display for Reason {
                 f,
                 "place {place} has an item with {count} modifications, over 8"
             ),
+            Reason::OptionsModification { place, dict_id, id, state } => {
+                let what = if state { "defect" } else { "modification" };
+                write!(f, "place {place} has invalid {what} {id} on item {dict_id}")
+            }
             Reason::OptionsUpgrades { place, count } => {
                 write!(f, "place {place} has an item with {count} upgrades, over 3")
             }

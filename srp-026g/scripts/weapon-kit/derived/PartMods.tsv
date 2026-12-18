@@ -1,0 +1,10 @@
+# Fixture modification IDs from the test inventory. The PPSh drum has its own reload times.
+list	gun:int	modification:int	part:int	capacity:int	reload_ms:int	reload_empty_ms:int
+mods	2296	101	2682	0	0	0
+mods	2296	102	2683	0	0	0
+mods	2296	103	2685	0	0	0
+mods	2296	104	2686	0	0	0
+mods	77	105	2684	0	0	0
+mods	106	106	2740	71	4202	5603
+mods	3	107	2702	0	0	0
+mods	222	108	2702	30	2500	2917

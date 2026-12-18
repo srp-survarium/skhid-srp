@@ -267,7 +267,7 @@ impl Equipment {
     ) -> Result<Self, CreateError> {
         match played.mode() {
             GameMode::FactionWars => Ok(Self::FactionWars {
-                teams: faction_wars::Teams::draw(level, seed).ok_or(CreateError::NoFactions)?,
+                teams: faction_wars::Teams::for_match(level, seed, played.matchup()).ok_or(CreateError::NoFactions)?,
                 bots: players.iter().map(|player| {
                     if player.driven { bot_equipment_of(&player.profile) } else { None }
                 }).collect(),

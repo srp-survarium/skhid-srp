@@ -9,6 +9,23 @@ release that made it what it is now.
 
 ---
 
+## 18 Dec, 05:48 — TODO: the owner's words (update required)
+
+<!-- Revision 102 (026g-rev102), released 2026-12-18 05:48 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #4210 Keep chat Enter out of Rooms, show only kit roles and slow artefact flashes
+- TODO: #4215 Reduce long thunder, enlarge level badges and show the full Faction Wars name
+- TODO: #4216 Fix interrupted attachment scrolling, helmet layout, graphics presets, sights and faction kits
+- TODO: #4217 Restore Sense of Nature sound and reduce shimmering and scoped shadows
+- TODO: #4219 Make Sense of Nature births easier to locate by sound
+- TODO: #4221 Bundle playback settings with directional artefact sounds
+- TODO: #4220 Fit weapon parts like scopes and retire per-combination items
+- TODO: #4223 Let players rejoin existing rooms and matches after an AFK kick
+- TODO: #4224 Add Red Dusk for the H&K 416A5
+- TODO: #4228 Show magazine capacity and reload changes on attachment cards
+- TODO: #4231 Show voted factions, order room modes, balance kits and repair the Chemical Plant floor
+- TODO: #4232 Handle indexed magazine animation paths in the damage calculator
+
 ## 17 Dec, 15:45 — TODO: the owner's words (update required)
 
 <!-- Revision 101 (026g-rev101), released 2026-12-17 15:45 UTC. To be worded for players; what it shipped: -->

@@ -2,10 +2,10 @@
 //! read at the dictionary cook (`attachments.dictionary_configs`) as the
 //! second sights' views are, and kept for the lobby's preview.
 
-use crate::part_sets::{BadSet, MAX_FORMS, MAX_SETS, MAX_SLOTS, Set, SetSlot, Sets};
+use crate::part_sets::{MAX_CHOICES, MAX_SLOTS, Parts, Sets};
 use crate::raw;
 
-use super::config::{ConfigEntries, ConfigError, ConfigValue};
+use super::config::{ConfigTable, ConfigValue};
 use super::context::Context;
 use super::gun_cook::allocator;
 use super::log::{Piece, line};
@@ -18,38 +18,10 @@ use super::Lock;
 static SETS: Lock<Option<&'static mut Sets>> = Lock::new(None);
 const LABEL: &core::ffi::CStr = c"srp part sets";
 
-/// Patch 45's FORM_BASES (weapon_table_026g.asm, its MIDDLES): a dword count, then a form and its
-/// set's base, words, a form; room for every form the sets keep.
-#[repr(C)]
-struct FormBases {
-    count: u32,
-    pairs: [[u16; 2]; MAX_SETS * MAX_FORMS],
-}
-
-static FORM_BASES: Lock<Option<&'static mut FormBases>> = Lock::new(None);
-
-/// `attachments.dictionary_configs`: the sets of the dictionary being made,
-/// in place of the last one's (a game without them: none); patch 45's
-/// FORM_BASES of them.
+/// Replace the entire table for each dictionary. No partial table survives a
+/// rejected row or a dictionary without weapon parts.
 pub fn load(ctx: &Context<'_>) {
     let sets = sets(ctx).unwrap_or(Sets::NONE);
-    FORM_BASES.with(ctx.thread(), |kept| {
-        if kept.is_none() {
-            *kept = bases_room();
-        }
-        let Some(bases) = kept else { return };
-        let mut count = 0;
-        for (place, (form, base)) in bases.pairs.iter_mut().zip(sets.bases()) {
-            *place = [form, base];
-            count += 1;
-        }
-        bases.count = count;
-        let address = core::ptr::from_ref::<FormBases>(bases) as usize as u32;
-        // SAFETY: patch 45's state (`.srpd`, mapped from the start), its FORM_BASES dword, which its
-        // NASM alone reads (the lobby's draw: at worst one frame's middle from a count being
-        // written) and nothing else writes; the block lives for the game.
-        unsafe { *raw::image::weapon_table().form_bases() = address };
-    });
     SETS.with(ctx.thread(), |kept| match kept {
         Some(kept) => **kept = sets,
         None => *kept = room().map(|room| {
@@ -57,21 +29,6 @@ pub fn load(ctx: &Context<'_>) {
             room
         }),
     });
-}
-
-/// Room for the forms' bases, never freed: the game's allocator's, alive from before any cook.
-fn bases_room() -> Option<&'static mut FormBases> {
-    const LABEL: &core::ffi::CStr = c"srp form bases";
-    let size = core::mem::size_of::<FormBases>();
-    // SAFETY: the game's allocator, alive from before any cook: a fresh block of `size`.
-    let memory = unsafe { raw::engine_malloc(allocator()?, size as u32, LABEL.as_ptr().cast()) };
-    let room = core::ptr::NonNull::new(memory.cast::<FormBases>())?;
-    // SAFETY: that block, ours alone, 16-byte aligned (the allocator's) for FormBases' words; zeros
-    // are a FormBases (no form); nothing frees it.
-    unsafe {
-        core::ptr::write_bytes(room.as_ptr().cast::<u8>(), 0, size);
-        Some(&mut *room.as_ptr())
-    }
 }
 
 /// Room for the sets, never freed: the game's allocator's, alive from before any cook.
@@ -86,19 +43,10 @@ fn room() -> Option<&'static mut Sets> {
     }
 }
 
-/// `f` of the sets (none before a dictionary was made), from the lobby's thread inside a hook
-/// (patch 48's apply, the lobby dress's step): the sets are written once a dictionary, and nothing
-/// reads them while it holds another lock of its own.
+/// Available to both the workbench and the native weapon cook. Do not call
+/// back into the engine with the table locked.
 pub fn with<R>(f: impl FnOnce(&Sets) -> R) -> R {
     SETS.with_current(|sets| match sets {
-        Some(sets) => f(sets),
-        None => f(&Sets::NONE),
-    })
-}
-
-/// `f` of the sets of the dictionary being made, at `attachments.dictionary_configs` after [`load`].
-pub fn with_made<R>(ctx: &Context<'_>, f: impl FnOnce(&Sets) -> R) -> R {
-    SETS.with(ctx.thread(), |sets| match sets {
         Some(sets) => f(sets),
         None => f(&Sets::NONE),
     })
@@ -132,38 +80,91 @@ fn sets(ctx: &Context<'_>) -> Option<Sets> {
     };
     let mut out = Sets::NONE;
     for (index, value) in entries.iter().enumerate() {
-        let why = match value.map_err(|_| BadSet::Size).and_then(set) {
-            Ok(set) if out.push(set) => continue,
-            Ok(_) => "part sets: no room for set ",
-            Err(BadSet::Size) => "part sets: a set of no slot, or of more slots, parts or forms than kept, ",
-            Err(BadSet::Forms) => "part sets: not one form a choice, set ",
-        };
-        line(&[Piece::Text(why), Piece::Dec(index as u32)]);
+        if value.ok().and_then(|row| append(&mut out, row)).is_none() {
+            line(&[Piece::Text("part sets: invalid or oversized set "), Piece::Dec(index as u32)]);
+            return None;
+        }
+    }
+    if read_paints(&mut out, root).is_none() {
+        line(&[Piece::Text("part sets: invalid camouflage compatibility")]);
+        return None;
     }
     Some(out)
 }
 
-/// A set: `slots` (`{slot, label, parts}`) and `forms`, lists of numbers.
-fn set(value: ConfigValue<'_>) -> Result<Set, BadSet> {
-    let shape = |_: ConfigError| BadSet::Size;
-    let row = value.table().map_err(shape)?;
-    let id = |value: Result<ConfigValue<'_>, ConfigError>| u16::try_from(value.ok()?.integer().ok()?).ok();
-    // every entry a dict id, or the set is none
-    let ids = |list: &ConfigEntries<'_>| list.iter().all(|value| id(value).is_some()).then_some(()).ok_or(BadSet::Size);
-    let slots = row.required(c"slots").and_then(ConfigValue::entries).map_err(shape)?;
-    let mut made = [None; MAX_SLOTS];
-    if slots.len() > MAX_SLOTS {
-        return Err(BadSet::Size);
+/// Same ownership as the server's OwnCamouflages. Index category 25 once
+/// so the compatibility list needs a single pass, in either pair order.
+fn read_paints(out: &mut Sets, root: ConfigTable<'_>) -> Option<()> {
+    let Some(items) = root.get(c"items_dict").ok()? else { return Some(()) };
+    let Some(pairs) = root.get(c"items_compatibility").ok()? else { return Some(()) };
+    let mut paints = [0u8; (u16::MAX as usize + 1) / 8];
+    for item in items.entries().ok()?.iter() {
+        let item = item.ok()?.table().ok()?;
+        if item.required(c"item_category").ok()?.integer().ok()? == 25 {
+            let paint = id(item.required(c"dict_id").ok()?)?;
+            paints[usize::from(paint / 8)] |= 1 << (paint % 8);
+        }
     }
-    for (place, slot) in made.iter_mut().zip(slots.iter()) {
-        let slot = slot.and_then(ConfigValue::table).map_err(shape)?;
-        let byte = slot.required(c"slot").and_then(ConfigValue::integer).map_err(shape)?;
-        let parts = slot.required(c"parts").and_then(ConfigValue::entries).map_err(shape)?;
-        ids(&parts)?;
-        let byte = u8::try_from(byte).map_err(|_| BadSet::Size)?;
-        *place = Some(SetSlot::new(byte, parts.iter().filter_map(id)).ok_or(BadSet::Size)?);
+    for pair in pairs.entries().ok()?.iter() {
+        let pair = pair.ok()?.table().ok()?;
+        let a = id(pair.required(c"first_item").ok()?)?;
+        let b = id(pair.required(c"second_item").ok()?)?;
+        for (paint, host) in [(a, b), (b, a)] {
+            if paints[usize::from(paint / 8)] & (1 << (paint % 8)) != 0 {
+                out.add_paint(paint, host)?;
+            }
+        }
     }
-    let forms = row.required(c"forms").and_then(ConfigValue::entries).map_err(shape)?;
-    ids(&forms)?;
-    Set::new(made.into_iter().flatten(), forms.iter().filter_map(id))
+    Some(())
+}
+
+fn id(value: ConfigValue<'_>) -> Option<u16> {
+    u16::try_from(value.integer().ok()?).ok()
+}
+
+/// Link each part in slots to exactly one weapon-specific modification.
+/// The legacy inventory IDs are only for the server to migrate old data.
+fn append(out: &mut Sets, value: ConfigValue<'_>) -> Option<()> {
+    let row = value.table().ok()?;
+    let gun = id(row.required(c"base").ok()?)?;
+    let slots = row.required(c"slots").ok()?.entries().ok()?;
+    if !(1..=MAX_SLOTS).contains(&slots.len()) || out.fits(gun).next().is_some() {
+        return None;
+    }
+    let mut places = [None; MAX_CHOICES];
+    let mut free = places.iter_mut();
+    let mut seen = 0u16;
+    for slot in slots.iter() {
+        let slot = slot.ok()?.table().ok()?;
+        let byte = u8::try_from(slot.required(c"slot").ok()?.integer().ok()?).ok()?;
+        let parts = slot.required(c"parts").ok()?.entries().ok()?;
+        if !(7..=13).contains(&byte) || seen & (1 << byte) != 0 || parts.is_empty() {
+            return None;
+        }
+        seen |= 1 << byte;
+        for part in parts.iter() {
+            *free.next()? = Some((id(part.ok()?)?, byte));
+        }
+    }
+    for link in row.required(c"modifications").ok()?.entries().ok()?.iter() {
+        let link = link.ok()?.table().ok()?;
+        let part = id(link.required(c"part").ok()?)?;
+        let modification = link.required(c"id").ok()?.integer().ok()?;
+        let (_, slot) = places.iter_mut().find(|p| p.is_some_and(|(id, _)| id == part))?.take()?;
+        out.add_fit(gun, part, slot, modification)?;
+    }
+    if places.iter().any(Option::is_some) {
+        return None;
+    }
+    if let Some(bodies) = row.get(c"bodies").ok()? {
+        for body in bodies.entries().ok()?.iter() {
+            let body = body.ok()?.table().ok()?;
+            let mut selected = Parts::default();
+            for part in body.required(c"parts").ok()?.entries().ok()?.iter() {
+                selected.insert(out.fit(gun, id(part.ok()?)?)?)?;
+            }
+            out.add_body(gun, selected, id(body.required(c"gun").ok()?)?)?;
+        }
+    }
+    Some(())
 }

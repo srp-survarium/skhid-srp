@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn the_generator_is_the_games() {
         let mut g = Generator::new(1);
-        assert_eq!(g.below(100), (((1u64 * 0x0808_8405 + 1) * 100) >> 32) as u32);
+        assert_eq!(g.below(100), (((0x0808_8405_u64 + 1) * 100) >> 32) as u32);
         assert_eq!(g.state(), 0x0808_8406);
         let mut wrap = Generator::new(u32::MAX);
         wrap.below(7);

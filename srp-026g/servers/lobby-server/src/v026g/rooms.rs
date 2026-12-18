@@ -84,7 +84,7 @@
 use survarium::v026g::equipment_level::EquipmentLevel;
 use std::collections::{HashMap, HashSet};
 use udp_transport::relay::Peer;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use session::matchmaking_policy::{self as policy, Closed, Worth};
 use session::v026g::presets::{self, Offer};
@@ -479,12 +479,12 @@ impl Core<'_> {
     /// The commander of a soldier that waits in `room` to go into its match:
     /// the soldier goes in with it, by the commander's turn
     /// (`late_placement`), never alone.
-    fn waiting_commander(&self, account_id: u32, room: &model::Room, now: Instant) -> Option<u32> {
+    fn waiting_commander(&self, account_id: u32, room: &model::Room) -> Option<u32> {
         let commander = self.store.squads().of(account_id)?.commander();
         (commander != account_id
             && room.members.contains(&commander)
             && !room.in_match.contains(&commander)
-            && self.room_ready(commander, now).is_some())
+            && self.room_ready(commander).is_some())
         .then_some(commander)
     }
 
@@ -888,16 +888,6 @@ impl Core<'_> {
     /// none left, or a squad's two not on one side) waits in its queue, its
     /// mate with it. The state answers it.
     fn room_join(&mut self, who: &Who, key: u32, now: Instant) {
-        if self
-            .rooms
-            .get(key)
-            .is_some_and(model::Room::playing_bots)
-            && let Some(remaining) = self.pvb_cooldown_remaining(who.account_id, now)
-        {
-            self.pvb_send_cooldown_notice(who.addr, remaining);
-            self.send_room_state(who, RoomCode::Bad, now);
-            return;
-        }
         let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
         let mate = self.room_mate(who.account_id);
         let code = match self.room_enter_fit(who) {
@@ -1873,9 +1863,9 @@ impl Core<'_> {
         // players): it waits, told the match is full. A soldier whose
         // commander waits is told what the pair is: its commander's check.
         let whose = self
-            .waiting_commander(who.account_id, room, now)
+            .waiting_commander(who.account_id, room)
             .unwrap_or(who.account_id);
-        if let Some(ready) = self.room_ready(whose, now) {
+        if let Some(ready) = self.room_ready(whose) {
             let late = self.late_placement(whose, room, match_id, running, &ready, now);
             if late.placement.is_none() {
                 return Err(JoinHold::Full);
@@ -2430,15 +2420,10 @@ impl Core<'_> {
 
     /// The member as its room's match takes it as a new place: free in the
     /// lobby, with no place kept in a match, its active kit one Play would
-    /// take, its game of the pool.
-    fn room_ready(&self, account_id: u32, now: Instant) -> Option<Ready> {
-        // Late into a round of the server's bots: not on the PvB cooldown (a start leaves such a
-        // member out itself, `room_start`).
-        if self.rooms.of(account_id).is_some_and(model::Room::playing_bots)
-            && self.pvb_cooldown_remaining(account_id, now).is_some()
-        {
-            return None;
-        }
+    /// take, its game of the pool. The PvB cooldown only limits starting
+    /// solo PvB and creating a bot room. An existing room uses these same
+    /// admission rules for Join, Play, the countdown and late entry (#4222).
+    fn room_ready(&self, account_id: u32) -> Option<Ready> {
         let player = self.player(self.room_free(account_id)?)?;
         if self
             .store
@@ -2530,7 +2515,7 @@ impl Core<'_> {
                 .all()
                 .filter(|room| !matches!(room.stage, Stage::InMatch { .. }))
                 .flat_map(|room| room.members.iter().copied())
-                .filter(|&member| self.room_ready(member, now).is_some())
+                .filter(|&member| self.room_ready(member).is_some())
                 .collect()
         };
         let squads = self.store.squads();
@@ -2683,26 +2668,9 @@ impl Core<'_> {
         // sides made below are only its seating (the match server gives each place a team of
         // its own and no squad).
         let free_for_all = played.mode().sides() == maps::Sides::Own;
-        // The one check of the PvB cooldown at a start, by the card that starts: a member on it
-        // sits a round of the server's bots out, told why.
-        let cooling: Vec<(u32, Duration)> = members
-            .iter()
-            .filter(|_| plays_bots)
-            .filter_map(|&member| Some((member, self.pvb_cooldown_remaining(member, now)?)))
-            .collect();
-        for &(member, remaining) in &cooling {
-            log::info!(
-                "Room {key}: account {member} sits this match with bots out, on PvB AFK cooldown ({} s left)",
-                remaining.as_secs()
-            );
-            if let Some(&addr) = self.by_account.get(&member) {
-                self.pvb_send_cooldown_notice(addr, remaining);
-            }
-        }
         let ready: Vec<Ready> = members
             .iter()
-            .filter(|&&id| cooling.iter().all(|&(member, _)| member != id))
-            .filter_map(|&account_id| self.room_ready(account_id, now))
+            .filter_map(|&account_id| self.room_ready(account_id))
             .collect();
         // The match's equipment level: the highest gear level of the
         // players placed (the owner's of 2026-11-01); each counts for its
@@ -2998,12 +2966,12 @@ impl Core<'_> {
         // One that left this match by its own word comes again as a new
         // place, its state fresh; the place it left is gone for good
         // (`room_left_matches`). A place is never taken twice.
-        let Some(ready) = self.room_ready(account_id, now) else {
+        let Some(ready) = self.room_ready(account_id) else {
             return;
         };
         // A soldier whose commander waits in the room to go in goes with
         // it, by its commander's turn (`late_placement`).
-        if self.waiting_commander(account_id, room, now).is_some() {
+        if self.waiting_commander(account_id, room).is_some() {
             return;
         }
         let Late {
@@ -3132,7 +3100,7 @@ impl Core<'_> {
             .filter(|mate| {
                 mate_side.is_none() && room.members.contains(mate) && !room.in_match.contains(mate)
             })
-            .and_then(|mate| self.room_ready(mate, now));
+            .and_then(|mate| self.room_ready(mate));
         let going: Vec<(session::Player, u8)> = std::iter::once((ready.player, ready.gear))
             .chain(waiting_mate.map(|mate| (mate.player, mate.gear)))
             .collect();

@@ -115,7 +115,7 @@ ORG CAVE
 %define COUNT           0x04        ; queued changes
 %define LAST_REV        0x08        ; the revision last given
 %define LAST_KIT        0x0C        ;   u16 kit index, FFFFh before a preview
-%define LAST_MODEL      0x0E        ;   u16 item dictionary id, including fitted body parts
+%define LAST_MODEL      0x0E        ;   u16 item dictionary id (parts invalidate LAST_KIT in Rust)
 %define LAST_BYTES      0x10        ;   and these upgrades (bytes)
 %define STARTED         0x14        ; the lobby's time when its character's last query started
 %define MAKING_KIT      0x18        ;   and the kit it is of
@@ -368,8 +368,9 @@ find:
 ; server does. With patch 68 (kit_apply, written by the build): its
 ; weapon_kit_preview_apply (cdecl: record, queue, count, dictionary; the Rust
 ; patch weapon_kit), on the weapon kit's logical slots (decals 0 and 1,
-; camouflage 2, scope 3, muzzle 4, grip 5), packed again into at most three
-; records. Without it (a build with no arena): "put" (slot 0..3) leaves a
+; camouflage 2, scope 3, muzzle 4, grip 5, second sight 6), packed into at
+; most three records. Parts in slots 7..13 go after the scratch gun's rolls.
+; Without it (a build with no arena): "put" (slot 0..3) leaves a
 ; record of the same upgrade, slot and dict id as it is, else takes the
 ; upgrade and what is in the slot off and adds {upgrade, dict id, 0, slot}
 ; when there is room; "take off" takes the upgrade off. Every register kept.
@@ -378,7 +379,7 @@ apply:
     je apply_plain
     pushad
     ; As weapon_stash.lookup, EBP is the account's profile. The preview
-    ; may only switch the scratch model to a live dictionary entry.
+    ; may only add normal modifiers present in the account dictionary.
     mov eax, [ebp+0x1E56C0-0x1E6344]
     test eax, eax
     jz .no_dictionary

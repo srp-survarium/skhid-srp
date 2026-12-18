@@ -67,7 +67,9 @@ impl Candidate<'_> {
     /// in the game is its plain gun's ([`retired_items`]): the player's gun is that one now.
     pub fn lost(&self, pair: &Released) -> Option<String> {
         let plain;
-        let pair = match retired_items::copy_of(pair.weapon.0).and_then(|copy| self.dictionary.item(copy.plain)) {
+        let legacy = self.dictionary.legacy_parts(retired_items::current(pair.weapon.0));
+        let current = retired_items::current_in(self.dictionary, pair.weapon.0);
+        let pair = match self.dictionary.item(current).filter(|_| current != pair.weapon.0) {
             Some(item) => {
                 plain = Released { weapon: (item.dict_id, item.name.clone()), ..pair.clone() };
                 &plain
@@ -95,10 +97,21 @@ impl Candidate<'_> {
             scope: Some(*scope),
             ..Fitted::default()
         };
-        match self.modules.check(*weapon, fitted) {
+        let fit = match legacy {
+            Some((base, parts)) => {
+                let set = self.dictionary.part_set(base).expect("a legacy form's set");
+                let worn: Vec<_> = parts.iter().map(|&(_, part)| part).collect();
+                self.modules.check_selection(set, &worn, fitted)
+            }
+            None => self.modules.check(*weapon, fitted),
+        };
+        match fit {
             Ok(()) => None,
             Err(Unfit::NoGun) => Some(format!(
                 "weapon {weapon} `{weapon_name}` is no gun of the modules table"
+            )),
+            Err(Unfit::Parts) => Some(format!(
+                "weapon {weapon} `{weapon_name}` has an unsupported part selection"
             )),
             Err(Unfit::Refused(refusal)) => Some(format!(
                 "the modules table refuses scope {scope} `{scope_name}` on weapon {weapon} \

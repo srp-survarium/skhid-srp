@@ -927,6 +927,7 @@ st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
 st_camo_own_glock_17_hw2017	Glock 17 "Noc svatých"
 st_camo_own_glock_17_hw2017_premium	Glock 17 "Měsíční svit"
 st_camo_own_glock_17_leagues_08_2017	Glock 17 "Legenda"
+st_camo_own_hk416_red_dusk	H&K 416A5 "Rudý soumrak"
 st_camo_own_hk416_stpatricksday2018	H&K 416A5 "Trojlístek"
 st_camo_own_izh_27_lancaster_premium_2	MP-27M "Thunderbolt"
 st_camo_own_izh_27_spring	MP-27M "Jaro"
@@ -3976,7 +3977,7 @@ st_srp_artefact_512_description	Doba trvání aktivního účinku artefaktů:
 st_srp_artefact_512_name	Znalost artefaktů
 st_srp_artefact_513_description	Pasivní artefakty vidíte jako záři na nohách hráčů, včetně vašich.
 st_srp_artefact_513_name	Artefaktový zrak
-st_srp_artefact_514_description	Artefakty čekající v anomáliích pro tebe každých 6 s zablesknou.
+st_srp_artefact_514_description	Artefakty čekající v anomáliích pro tebe každých 8 s zablesknou.
 st_srp_artefact_514_name	Dary přírody
 st_srp_artefact_521_description	Zápas začíná s náhodným artefaktem v kontejneru; jeden druh pro všechny v zápase.
 st_srp_artefact_521_name	Strážce artefaktů
@@ -4566,7 +4567,6 @@ st_srp_mode_chargers	Ochranné zařízení: nabíječky
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
 st_srp_mode_faction_wars	Ochranné zařízení: Války frakcí
-st_srp_mode_faction_wars_short	Války frakcí
 st_srp_mode_free_for_all	Každý proti každému
 st_srp_mode_freeze_tag	Zmrazování
 st_srp_mode_pistols	FFA: Pistole

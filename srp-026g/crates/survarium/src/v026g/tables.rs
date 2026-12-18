@@ -119,6 +119,7 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
             needed(data, modifications::REROLL_PATH)?,
         ),
     )?;
+    parsed(modifications::MODIFICATIONS_PATH, modifications.check_parts(&dictionary))?;
     let params = item_params::derive(data, &dictionary)?;
     for row in &params {
         if row.default_modifications.len() > item_params::MOST_DEFAULT_MODIFICATIONS {

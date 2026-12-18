@@ -55,7 +55,7 @@ pub const MAX_NAME: usize = 63;
 pub const MAX_CLAN: usize = 14;
 /// An item holds 8 modifications and 3 upgrades inline; more is a fatal
 /// assert.
-pub const MAX_MODIFICATIONS: usize = 8;
+pub const MAX_MODIFICATIONS: usize = srp_validate::messages::MAX_MODIFICATIONS;
 pub const MAX_UPGRADES: usize = 3;
 /// Score events, each with a weight.
 pub const SCORE_EVENTS: usize = 28;
@@ -704,7 +704,7 @@ pub struct MatchOptions {
     /// A Faction Wars match's two factions, team 0's and team 1's (`faction-wars.md`): only on a map
     /// of [`maps::GameMode::FactionWars`], whose options carry them in its entry [`SRPX_BLACKOUT`]
     /// (exe patch 65 tells the hud, which heads each team's column of the Tab list with its
-    /// faction); the match server draws them at the match's creation (`faction_wars::Teams`). None
+    /// faction). They come from the winning room card or the solo match's draw. None
     /// there: a recording made before they were sent.
     pub factions: Option<[u8; 2]>,
     /// When its play begins: a match made for one place carries srp's entry
@@ -841,9 +841,10 @@ pub enum StaticInfoError {
     DictId { player: usize, dict_id: u16 },
     /// More than 8 modifications or 3 upgrades on an item.
     ItemParts { player: usize, dict_id: u16 },
-    /// A modification (state clear) or defect (state set) the client's
-    /// table lacks: it reads the row it did not find.
+    /// A missing row, a part of another gun or a repeated part slot.
     Modification { player: usize, id: u32, state: bool },
+    /// A state outside the descriptor's modification/defect domain.
+    ModificationState { player: usize, id: u32, byte: u8 },
     /// The options are too large for the client's buffer or one message.
     TooLarge(usize),
     /// Reading: the bytes end early.
@@ -887,7 +888,10 @@ impl std::fmt::Display for StaticInfoError {
             }
             Self::Modification { player, id, state } => {
                 let what = if *state { "defect" } else { "modification" };
-                write!(f, "player {player}: no {what} {id}")
+                write!(f, "player {player}: invalid {what} {id}")
+            }
+            Self::ModificationState { player, id, byte } => {
+                write!(f, "player {player}: modification {id} has state {byte:#04x}")
             }
             Self::TooLarge(len) => write!(f, "{len} bytes of options"),
             Self::Truncated => write!(f, "the options end early"),
@@ -954,11 +958,7 @@ fn check_profile(
             return Err(StaticInfoError::ItemParts { player, dict_id });
         }
         let table = super::super::modifications::Modifications::shared();
-        if let Some(&(id, state)) = item
-            .modifications
-            .iter()
-            .find(|&&(id, state)| !table.is_known(id, state))
-        {
+        if let Err((id, state)) = table.check_on(dictionary, dict_id, item.modifications.iter().copied()) {
             return Err(StaticInfoError::Modification { player, id, state });
         }
     }
@@ -1273,7 +1273,11 @@ fn read_item(
         return Err(StaticInfoError::ItemParts { player, dict_id });
     }
     for _ in 0..modifications {
-        item.modifications.push((reader.u32()?, reader.u8()? != 0));
+        let id = reader.u32()?;
+        let byte = reader.u8()?;
+        let state = srp_validate::messages::modification_state(byte)
+            .ok_or(StaticInfoError::ModificationState { player, id, byte })?;
+        item.modifications.push((id, state));
     }
     let upgrades = usize::from(reader.u8()?);
     if upgrades > MAX_UPGRADES {

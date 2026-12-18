@@ -98,6 +98,15 @@ PROVEN in the code, run with Unicorn (`check_weapon_kit_026g.py`); not run in a 
   applies them (`Logical::put`, `take_off`) and packs them again. Malformed records stay as they
   are, and only dict ids the record held or a change named are written (the cook would read a
   dict id the dictionary lacks from a null entry).
+- **Visual parts** ([weapon-parts.md](weapon-parts.md), #4190) use a separate path for slots 7
+  through 13. The preview keeps the gun id and its upgrade records. After the rolls and defects
+  in the scratch copy's modifier vector it writes the selected normal modification ids in slot
+  order, checking all ids against the account dictionary at +140h before the first write.
+  A change to this suffix invalidates patch 48's cached kit once. The server's confirmation can
+  reuse the preview and a rejection restores the account's selection. Patch 300 includes the same
+  selection in each weapon appearance and preloads single part changes, including removals.
+  Each weapon's local mask has one bit per compatible part (up to 32), independent of the model
+  keys used to render particular AK-74 and RPD selections. The mask never leaves the client.
 - **The window** (the lobby movie): two decal slots on a weapon (`WEAPON_DECALS` 2), as armour's.
 - **The client never writes a weapon's record itself**: srp answers a weapon's `46 01` and `46 02`
   with the inventory and the account only (no `83 46 01` / `02`, whose own copy of the record would

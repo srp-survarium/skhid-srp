@@ -2,7 +2,7 @@
 //! push carries, and the pushes of a sign-in in the order the client needs
 //! (`docs/notes/lobby.md` §3).
 
-use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::dictionary::{BodySlot, Dictionary};
 use survarium::v026g::lobby::{
     self, AccountBody, ItemDescr, KIT_READY, Kit, KitSlot, MINUTES_TO_MAINTENANCE, Modification,
     NO_PROTECTION, OwnAccount, QuestRecord, ServerMessage, Upgrade, WireError, limits,
@@ -18,7 +18,6 @@ use super::tutorial;
 /// The team byte of an account body in the lobby [as 0.21d sent it there:
 /// 0; a match's static info sets the real one].
 pub const LOBBY_TEAM: u8 = 0;
-
 
 /// An item as the wire describes it. A modification or defect the client's
 /// tables lack is left out: the client would read the row it did not find
@@ -37,21 +36,36 @@ pub fn item_descr(item: &Item) -> ItemDescr {
             .iter()
             .filter(|&&(id, state)| table.is_known(id, state))
             .map(|&(id, state)| Modification { id, state })
+            // Keep the stock roll indices stable. Only the wire copy carries
+            // these extra modifications, in logical slot order.
+            .chain(part_modifications(item))
             .collect(),
         upgrades: upgrades_descr(item),
     }
 }
 
+fn part_modifications(item: &Item) -> impl Iterator<Item = Modification> + '_ {
+    let set = Dictionary::shared().part_set(item.dict_id);
+    BodySlot::ALL.into_iter().filter_map(move |slot| {
+        let set = set?;
+        let held = item.upgrades.iter().find(|held| held.param == slot as u8)?;
+        let part = u16::try_from(held.a).ok()?;
+        let fit = set.fits.get(&part)?;
+        (slot == fit.slot).then_some(Modification { id: fit.modification, state: false })
+    })
+}
+
 /// An item's upgrades as the client is sent them. A record whose dict id
 /// the data lacks (a withdrawn item's) would have the client build
 /// the item with a modification it does not have; the load takes such
-/// records off, this is the last guard. A weapon's (up to six, in logical
+/// records off, this is the last guard. A weapon's (up to seven, in logical
 /// slots) go packed into at most three: the decals, then the weapon kit
 /// (`survarium::v026g::weapon_kit`, client patch 68).
 pub fn upgrades_descr(item: &Item) -> Vec<Upgrade> {
     let known: Vec<Upgrade> = item
         .upgrades
         .iter()
+        .filter(|upgrade| BodySlot::of_byte(upgrade.param).is_none())
         .filter(|upgrade| {
             u16::try_from(upgrade.a)
                 .ok()

@@ -9,6 +9,8 @@ package survarium.controls
    {
       
       public var textFieldLabel:TextField;
+
+      public var fitSelection:Boolean = false;
       
       protected var styleSheet:StyleSheet;
       
@@ -59,6 +61,24 @@ package survarium.controls
          }
       }
       
+      // The bot mode selector has a wider popup than its closed field.
+      // Restore the skin's width on every change before fitting a long name.
+      override protected function draw() : void
+      {
+         super.draw();
+         if(fitSelection && textField && constraints)
+         {
+            constraints.update(_width,_height);
+            var available:Number = textField.width;
+            var needed:Number = Math.ceil(textField.textWidth) + 5;
+            if(available > 0 && needed > available)
+            {
+               textField.width = needed;
+               textField.scaleX *= available / needed;
+            }
+         }
+      }
+
       override protected function updateText() : void
       {
          textField.styleSheet = this.styleSheet;

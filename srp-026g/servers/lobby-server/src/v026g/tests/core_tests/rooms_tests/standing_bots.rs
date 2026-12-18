@@ -263,7 +263,13 @@ fn bot_vote_starts_solo(mode: maps::GameMode) {
         .unwrap();
     let selected = room.cards[vote].played;
     assert_eq!(selected.map().weather, maps::weather::EVENING);
-    rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    let joined = rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    let mut expected = format!("C;{vote};{};0;0;{}", selected.map().id, selected.lobby_number());
+    if mode == maps::GameMode::FactionWars {
+        let [left, right] = selected.matchup().unwrap().factions();
+        expected.push_str(&format!(";{left};{right}"));
+    }
+    assert!(joined.contains(&expected));
     rows(&mut world, alice, ROOM_VOTE_BASE + vote as u32, 1);
     room_match_starts(&mut world, &[alice], LONE_START);
     let made = world.host.made.locked();
@@ -623,10 +629,9 @@ fn play_offers_instead_of_an_empty_room_only_a_switch_its_popup_can_take() {
     assert!(offer[0].starts_with(&format!("S1;O;{ten};")) && offer[0].ends_with(";2;2"), "{offer:?}");
 }
 
-/// The PvB cooldown is checked once, at the start, by the card that starts: a member on it is
-/// left out of a round of the server's bots and told why; the others play it.
+/// The PvB cooldown does not prevent members from playing the next bot round.
 #[test]
-fn a_member_on_the_pvb_cooldown_sits_a_bot_round_out_and_is_told() {
+fn the_pvb_cooldown_does_not_skip_a_rooms_next_bot_round() {
     let mut world = with_maps();
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
@@ -639,15 +644,66 @@ fn a_member_on_the_pvb_cooldown_sits_a_bot_round_out_and_is_told() {
         rows(&mut world, player, ROOM_JOIN_BASE + key, 1);
         rows(&mut world, player, ROOM_VOTE_BASE, 1);
     }
-    world.take(alice);
-    room_match_starts(&mut world, &[bob], QUICK_START);
-    let told = world.take(alice);
-    assert!(
-        told.iter().any(|m| matches!(m, Decoded::ChatText { body, .. } if body.contains("cooldown"))),
-        "{told:?}"
-    );
+    room_match_starts(&mut world, &[alice, bob], QUICK_START);
+    assert!(world.core.pvb_cooldown_remaining(alice_id, world.now).is_some());
     let made = world.host.made.locked();
     let setup = &made[0].1;
     assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Standing));
-    assert!(setup.players.iter().all(|p| p.account_id != alice_id));
+    assert!(setup.players.iter().any(|p| p.account_id == alice_id));
+}
+
+/// Reproduce both paths in #4222. The match server frees the old place
+/// when it removes Bob. Alice keeps the same room and match alive.
+fn after_bot_round_kick() -> (World, usize, u32, u32) {
+    let mut world = with_maps();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    world.advance(Duration::from_secs(2));
+    let key = world.core.rooms.level_room(15).unwrap().key;
+    for player in [alice, bob] {
+        rows(&mut world, player, ROOM_JOIN_BASE + key, 1);
+        rows(&mut world, player, ROOM_VOTE_BASE, 1);
+    }
+    let ticket = room_match_starts(&mut world, &[alice, bob], QUICK_START);
+    let (account, session) = world.ids[bob];
+    let (id, place) = world.store.matchmaking().seat(session).unwrap();
+    assert_eq!(world.store.leave_match(account), Some(id));
+    world.inbox.idle_removed(ticket, account, "Bob", true);
+    world.ask(bob, request::leave(1, true));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(world.core.rooms.key_of(account), None);
+    assert!(world.core.pvb_cooldown_remaining(account, world.now).is_some());
+    world.host.live.locked().insert(
+        ticket,
+        LiveView {
+            present: ((1_u32 << 10) - 1) & !(1 << place),
+            points: None,
+            kills: [0, 0],
+            played: Some(Duration::from_secs(60)),
+            time_left: Some(Duration::from_secs(600)),
+        },
+    );
+    world.host.admitting.locked().insert(ticket);
+    (world, bob, key, ticket)
+}
+
+#[test]
+fn joining_the_same_room_after_an_afk_kick_allows_join_match() {
+    let (mut world, bob, key, ticket) = after_bot_round_kick();
+    let joined = header(&rows(&mut world, bob, ROOM_JOIN_BASE + key, 1));
+    assert_eq!(joined[1], "R", "{joined:?}");
+    assert_eq!(joined[KEY], key.to_string());
+    assert_eq!(joined[CODE], "0");
+    world.take(bob);
+    world.ask(bob, request::ranking(ROOM_JOIN_MATCH, 1));
+    assert_eq!(sent_to_match(&world.take(bob)).map(|s| s.0), Some(ticket));
+}
+
+#[test]
+fn play_after_an_afk_kick_enters_the_same_round_after_the_countdown() {
+    let (mut world, bob, key, ticket) = after_bot_round_kick();
+    assert_eq!(play_into_room(&mut world, bob), key.to_string());
+    world.take(bob);
+    world.advance(Duration::from_secs(17));
+    assert_eq!(sent_to_match(&world.take(bob)).map(|s| s.0), Some(ticket));
 }

@@ -24,6 +24,7 @@ use weapon_kit::{Expanded, Logical, RECORDS, Record, Wire};
 use super::context::Context;
 use super::hook::Thread;
 use super::ui::set_uint_member;
+use crate::part_sets::Parts;
 use crate::raw;
 
 /// Patch 48's "taken off" (its queue's slot).
@@ -349,19 +350,33 @@ impl<'t> PreviewApply<'t> {
         unsafe { *self.item.dict() }
     }
 
-    pub fn set_model(&mut self, model: u16) {
-        if self.model() == model {
-            return;
-        }
-        // SAFETY: the account dictionary lives throughout this preview.
-        // Only a model resolved by the game's own lookup enters the copy.
-        unsafe {
-            if let Some(dictionary) = self.frame.dictionary()
-                && raw::engine_item_by_id(Some(dictionary), u32::from(model)).is_some()
-            {
-                *self.item.dict() = model;
+    pub fn parts(&self) -> Option<Parts> {
+        // SAFETY: the live scratch item for this invocation.
+        unsafe { parts_of(self.item) }
+    }
+
+    pub fn set_parts(&mut self, parts: Parts) {
+        // SAFETY: the scratch copy is exclusive during apply. Its account
+        // dictionary stays live until the preview has been made.
+        let shown = unsafe {
+            if set_parts(self.item, self.frame.dictionary(), parts) {
+                Some(parts)
+            } else {
+                parts_of(self.item)
             }
-        }
+        };
+        // Patch 48 compares the kit, gun and upgrade bytes in same(). Its
+        // separate modifiers also affect appearance. Invalidate once per
+        // change, including rollback, without recooking on confirmation.
+        static LAST: super::Lock<Option<Parts>> = super::Lock::new(None);
+        LAST.with(self._thread, |last| {
+            if *last != shown {
+                *last = shown;
+                // SAFETY: patch 48's preview state, on the lobby thread in
+                // apply, immediately before same(). FFFFh is its reset kit.
+                unsafe { *raw::image::upgrade_preview().last_kit() = u16::MAX };
+            }
+        });
     }
 
     /// The queued changes, oldest first.
@@ -409,6 +424,98 @@ pub(super) unsafe fn set_records(item: raw::ItemRecord, records: &[Record]) -> b
             write(begin.at(i), record);
         }
         list.set_end(Some(begin.at(records.len())));
+    }
+    true
+}
+
+/// A gun's visual modifiers follow its rolls. Require a contiguous suffix
+/// so a malformed prediction cannot overwrite or reorder a roll or defect.
+///
+/// # Safety
+/// `item` is a live inventory record, including its inline modifier vector.
+unsafe fn split_parts(item: raw::ItemRecord) -> Option<(usize, Parts)> {
+    // SAFETY: the caller's live record and its own vector.
+    let (gun, begin, end) = unsafe {
+        let list = item.modifications();
+        (*item.dict(), list.begin(), list.end())
+    };
+    let (begin, end) = match (begin, end) {
+        (None, None) => return Some((0, Parts::default())),
+        (Some(begin), Some(end)) => (begin, end),
+        _ => return None,
+    };
+    let count = end.index_from(begin)?;
+    if count > 8 {
+        return None;
+    }
+    super::part_sets::with(|sets| {
+        let mut parts = Parts::default();
+        let mut rolls = 0;
+        for i in 0..count {
+            // SAFETY: record i is inside the live vector.
+            let (id, state) = unsafe {
+                let entry = begin.at(i);
+                (*entry.id(), *entry.state())
+            };
+            if state == 0 && let Some(fit) = sets.modification(gun, id) {
+                parts.insert(fit)?;
+            } else if rolls == i {
+                rolls += 1;
+            } else {
+                return None;
+            }
+        }
+        Some((rolls, parts))
+    })
+}
+
+/// # Safety
+/// `item` is a live inventory record.
+pub(super) unsafe fn parts_of(item: raw::ItemRecord) -> Option<Parts> {
+    // SAFETY: the caller's live record.
+    unsafe { split_parts(item) }.map(|(_, parts)| parts)
+}
+
+/// Rewrite only the scratch copy's modifier suffix, after verifying the
+/// complete replacement fits and the cook can resolve every ID.
+///
+/// # Safety
+/// `item` is an exclusive scratch record. `dictionary`, if present, is its
+/// live items dictionary, including its normal modification table.
+pub(super) unsafe fn set_parts(item: raw::ItemRecord, dictionary: Option<raw::ItemsDictionary>, parts: Parts) -> bool {
+    // SAFETY: the caller's exclusive record.
+    let Some((rolls, held)) = (unsafe { split_parts(item) }) else { return false };
+    if parts == held {
+        return true;
+    }
+    let Some(dictionary) = dictionary else { return false };
+    // SAFETY: the caller's live record and dictionary and their own arrays.
+    let (gun, list, first, count) = unsafe {
+        (*item.dict(), item.modifications(), dictionary.modifications(), *dictionary.modification_count() as usize)
+    };
+    let Some(first) = first else { return false };
+    // SAFETY: the caller's exclusive vector, its inline capacity.
+    let (Some(begin), Some(end)) = (unsafe { (list.begin(), list.capacity()) }) else { return false };
+    let room = end.index_from(begin).unwrap_or(0).min(8);
+    let len = parts.len();
+    if rolls + len > room {
+        return false;
+    }
+    let Some(ids) = super::part_sets::with(|sets| sets.ids(gun, parts)) else { return false };
+    // SAFETY: first..first+count are the live dictionary's normal
+    // modifications. translate_query consults this table at 0x2F1802.
+    if !ids[..len].iter().all(|id| (0..count).any(|i| unsafe { *first.at(i).id() == *id })) {
+        return false;
+    }
+    // SAFETY: rolls+len fits the inline room, exclusively ours. Leave
+    // the prefix untouched. State zero selects the normal table.
+    unsafe {
+        for (i, &id) in ids[..len].iter().enumerate() {
+            let entry = begin.at(rolls + i);
+            *entry.id() = id;
+            *entry.state() = 0;
+        }
+        list.set_end(Some(begin.at(rolls + len)));
     }
     true
 }

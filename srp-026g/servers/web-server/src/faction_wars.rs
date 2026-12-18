@@ -10,8 +10,10 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::faction_wars::previews;
 use survarium::v026g::loadouts::{KitLayout, POCKET_SLOTS};
+use survarium::v026g::lobby::Upgrade;
 use survarium::v026g::match_msgs::static_info::{MatchKit, MatchProfile};
 use survarium::v026g::skills::slot_modifier;
+use survarium::v026g::weapon_kit;
 
 use crate::icons::{self, IconSet};
 use crate::kits::{QuickPlace, quick_places};
@@ -36,8 +38,6 @@ fn item(lang: Lang, page: &str, id: u16, count: u16) -> String {
 }
 
 fn set_name(lang: Lang, profile: &MatchProfile, kit: &MatchKit) -> String {
-    // The alternate backpack may break the set bonus. The torso still
-    // identifies its uniform. Name the actual backpack alongside it.
     let id = |slot: usize| kit.slots[slot].map(|(i, _)| profile.items[usize::from(i)].dict_id);
     let Some(body) = id(2) else { return String::new() };
     let sets = ArmourSets::shared();
@@ -96,12 +96,35 @@ fn card(lang: Lang, profile: &MatchProfile, kit: &MatchKit, role: &str, out: &mu
             }
         }
     }
+    let name = |id| escape(&modifiers::item_name(lang, id));
     let mut main = String::new();
-    if let Some((id, _)) = held(7) {
+    if let Some((index, _)) = kit.slots[7] {
+        let gun = &profile.items[usize::from(index)];
         let _ = write!(main, "<div class=fw-main>{}<span>{}</span></div>",
-            item(lang, wiki::WEAPONS, id, 1), escape(&modifiers::item_name(lang, id)));
+            item(lang, wiki::WEAPONS, gun.dict_id, 1), name(gun.dict_id));
+        let records = gun.upgrades.iter().map(|record| Upgrade {
+            id: record.id, a: record.unknown_4, value: record.unknown_8, param: record.param,
+        }).collect::<Vec<_>>();
+        let modules = weapon_kit::unpack(&records).unwrap_or_default().into_iter()
+            .filter_map(|record| u16::try_from(record.a).ok()).map(name).collect::<Vec<_>>();
+        if !modules.is_empty() {
+            let _ = write!(main, "<div class=fw-pack>{}</div>", modules.join(" · "));
+        }
     }
-    let pack = held(3).map_or_else(String::new, |(id, _)| escape(&modifiers::item_name(lang, id)));
+    let mut details: Vec<String> = held(3).map(|(id, _)| name(id)).into_iter().collect();
+    // The same colours on the helmet, vest and trousers are listed once.
+    let mut markings = Vec::new();
+    for &(index, _) in kit.slots[..7].iter().flatten() {
+        for record in &profile.items[usize::from(index)].upgrades {
+            if let Ok(id) = u16::try_from(record.unknown_4)
+                && !markings.contains(&id)
+            {
+                markings.push(id);
+                details.push(name(id));
+            }
+        }
+    }
+    let pack = details.join(" · ");
     let _ = write!(out,
         "<article class=fw-kit><h3><span>{role}</span>{}</h3><div class=fw-pack>{pack}</div>\
          <div class=fw-gear>{armor}</div>{}{main}<div class=fw-capacity>\
@@ -143,9 +166,8 @@ pub(crate) fn body(lang: Lang, query: &str) -> String {
         for (faction, profile) in draw {
             let name = escape(&equipment::faction_name(lang, *faction));
             let emblem = image(IconSet::Faction, &faction.to_string(), "");
-            let names: Vec<_> = profile.kits.iter().map(|kit| set_name(lang, profile, kit)).collect();
-            let _ = write!(out, "<span class=fw-team>{emblem}<span><strong>{name}</strong><small>{}</small></span></span>",
-                names.join(" · "));
+            let uniform = set_name(lang, profile, &profile.kits[0]);
+            let _ = write!(out, "<span class=fw-team>{emblem}<span><strong>{name}</strong><small>{uniform}</small></span></span>");
         }
         out.push_str("</summary><div class=fw-compare>");
         for (faction, profile) in draw {
@@ -193,6 +215,17 @@ mod tests {
             for lang in Lang::ALL {
                 let html = body(lang, &format!("level={n}"));
                 assert_eq!(html.matches("class=fw-kit").count(), count * 4);
+                for (id, profile) in previews(level).flatten() {
+                    let uniform = set_name(lang, &profile, &profile.kits[0]);
+                    assert!(html.contains(&format!("<small>{uniform}</small>")), "missing uniform for {id}");
+                    for kit in &profile.kits {
+                        let weapon = &profile.items[usize::from(kit.slots[7].unwrap().0)];
+                        for record in &weapon.upgrades {
+                            let module = u16::try_from(record.unknown_4).unwrap();
+                            assert!(html.contains(&escape(&modifiers::item_name(lang, module))));
+                        }
+                    }
+                }
                 assert!(html.contains("class=fw-art"), "level {n} has no artifact slots");
                 assert!(!html.contains("st_srp_"), "untranslated kit at level {n} in {}", lang.code());
                 if let Some(dir) = std::env::var_os("SRP_WIKI_PREVIEW") {

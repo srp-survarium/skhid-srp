@@ -17,8 +17,8 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
   994000 + the item's dict id, the fitted items' rule).
   The [Leupold V2 x6](weapons-stk2.md) (2121) has its own models in the
   same module pack. Its item config comes from `weapon-parts`, with its
-  original sixteen pairs in `weapons-stk2-items-1.json` and the additional
-  pairs generated in `scope-modules-1.json`.
+  single AK-74 pair in `weapons-stk2-items-1.json` covering all sixteen
+  bodies and the additional pairs generated in `scope-modules-1.json`.
 - **The record** on a weapon is `{scope item id, the scope item's own dict id, 0, 3}`. No variant
   ids. The game's cook takes `data/srp_scope` as the scope item in place of the gun's own
   `addons/rifle_scope_dict_id` (patch 161, the core's), so a gun's default optic stays in its

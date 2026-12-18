@@ -1,0 +1,23 @@
+{
+  "_comment": "The Kiparis player clips already move the Weapon bone to the hip and back. The PP-9 Klin item clips on the Kedr repeat the travel in offset. Hold that bone at its gripped pose while keeping the Kedr's own moving parts and timing.",
+  "scale_bone_motion": [
+    {
+      "files": "gameplay/items/weapons/wpn_kedr.options",
+      "clips": "states/show/animations",
+      "bone": "offset",
+      "by": 0,
+      "anchor": "last"
+    },
+    {
+      "files": "gameplay/items/weapons/wpn_kedr.options",
+      "clips": "states/hide/animations",
+      "bone": "offset",
+      "by": 0,
+      "anchor": "first"
+    }
+  ],
+  "_inputs": [
+    {"files": "animations/single/weapons/pp9_klin/item/stand/1st_view/show.*"},
+    {"files": "animations/single/weapons/pp9_klin/item/stand/3rd_view/hide.*"}
+  ]
+}

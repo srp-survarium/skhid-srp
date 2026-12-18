@@ -927,6 +927,7 @@ st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
 st_camo_own_glock_17_hw2017	Glock 17 "Ноч святых"
 st_camo_own_glock_17_hw2017_premium	Glock 17 "Месяцовае святло"
 st_camo_own_glock_17_leagues_08_2017	Glock 17 "Легенда"
+st_camo_own_hk416_red_dusk	H&K 416A5 "Чырвонае змярканне"
 st_camo_own_hk416_stpatricksday2018	H&K 416А5 "Трыліснік"
 st_camo_own_izh_27_lancaster_premium_2	МР-27М "Грамабой"
 st_camo_own_izh_27_spring	МР-27М "Вясна"
@@ -3976,7 +3977,7 @@ st_srp_artefact_512_description	Працягласць актыўнага эфе
 st_srp_artefact_512_name	Веданне артэфактаў
 st_srp_artefact_513_description	Пасіўныя артэфакты бачныя як ззянне на нагах гульцоў, у тым ліку вашых.
 st_srp_artefact_513_name	Артэфактны зрок
-st_srp_artefact_514_description	Артэфакты, што чакаюць у анамаліях, успыхваюць для вас кожныя 6 с.
+st_srp_artefact_514_description	Артэфакты, што чакаюць у анамаліях, успыхваюць для вас кожныя 8 с.
 st_srp_artefact_514_name	Дары прыроды
 st_srp_artefact_521_description	Матч пачынаецца з выпадковым артэфактам у кантэйнеры; від адзін на ўвесь матч.
 st_srp_artefact_521_name	Захавальнік артэфактаў
@@ -4566,7 +4567,6 @@ st_srp_mode_chargers	Ахоўная прылада: зараднікі
 st_srp_mode_cowboy	FFA: Салун
 st_srp_mode_cowboy_winchester	FFA: Салун (Вінчэстар)
 st_srp_mode_faction_wars	Ахоўная прылада: Войны груповак
-st_srp_mode_faction_wars_short	Войны груповак
 st_srp_mode_free_for_all	Усе супраць усіх
 st_srp_mode_freeze_tag	Замарозка
 st_srp_mode_pistols	FFA: Пісталеты

@@ -102,12 +102,9 @@ package survarium.player
          _profiles = p;
          trace("PL::setupProfiles",this._profiles);
          var i:uint = 0;
-         var profileName:String;
          while(i < this._profiles.length)
          {
             this._profiles[i].index = i;
-            var side:String = factionName(this._profiles[i].name);
-            profileName = "«" + Util.escapeHtml(side ? side + " " + (i + 1) : this._profiles[i].name) + "»";
             if(this._profiles[i].state == ProfileState.PREMIUM_ONLY)
             {
                this._profiles[i].label = Util.styledChar(Util.escapeHtml(this._profiles[i].name),"highlight");
@@ -116,12 +113,19 @@ package survarium.player
             }
             else
             {
-               this._profiles[i].levelLabel = this._profiles[i].state == ProfileState.INCOMPLETE ? "" : LocalizationData.getName("clan_players_level_label") + " " + Util.equipmentLevel(this._profiles[i].level).toString();
+               var side:String = factionName(this._profiles[i].name);
+               var profileName:String;
                if(side && this._profiles.length == 2)
                {
-                  this._profiles[i].levelLabel = LocalizationData.getName(i == 0 ? "st_srp_hud_faction_wars_attack" : "st_srp_hud_faction_wars_support");
+                  this._profiles[i].levelLabel = "";
+                  profileName = LocalizationData.getName(i == 0 ? "st_srp_hud_faction_wars_attack" : "st_srp_hud_faction_wars_support");
                }
-               this._profiles[i].label = profileName;
+               else
+               {
+                  this._profiles[i].levelLabel = this._profiles[i].state == ProfileState.INCOMPLETE ? "" : LocalizationData.getName("clan_players_level_label") + " " + Util.equipmentLevel(this._profiles[i].level).toString();
+                  profileName = side ? side + " " + (i + 1) : this._profiles[i].name;
+               }
+               this._profiles[i].label = "«" + Util.escapeHtml(profileName) + "»";
                if(this._profiles[i].state == ProfileState.INCOMPLETE && this._profiles[i].hint_text)
                {
                   this._profiles[i].tipText = this._profiles[i].hint_text;

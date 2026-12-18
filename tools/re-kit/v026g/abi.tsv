@@ -1631,7 +1631,9 @@ va	name	source	ret_cleanup	result
 0x0034d040	vostok::render::culling::portal_sector_structure::update_portals_visability	manual	8	
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	manual	12	EAX: the ghost
 0x00357aa0	vostok::physics::create_ghost_object	manual		EAX: the bt_ghost_object (kept at collision_geometry+18h)
-0x00357f10	vostok::configs::apply_set_modifiers	manual	0	[ESI] = the last of the modifiers' values (type 0)
+0x0030b2b0	survarium::weapon_core_cook::query_weapon_states	manual	20	config resource released at 0x30B97B, ret 14h at 0x30B98E
+0x003584e0	vostok::configs::construct	manual	0	writes the modified value to argument 1, recursing on child records. Diagnostic 0xA1F4DC. Dispatch at 0x358672 takes the first modifier's type for the entire range of one target.
+0x00357f10	vostok::configs::apply_set_modifiers	manual	0	[EDX] = the last of the modifiers' values (type 0), incl node type and count
 0x00357f80	vostok::configs::apply_add_modifiers	manual	0	[ESI] = value + sum of the modifiers (type 1)
 0x00358010	vostok::configs::apply_multiply_modifiers	manual	0	[ESI] = value x max(0, 1 + sum of the modifiers) (type 2)
 0x00376280	vostok::network::login_client::create_client	manual	0	
@@ -2414,7 +2416,7 @@ va	name	source	ret_cleanup	result
 0x001b9390	stlp_std::priv::__introsort_loop<vostok::render::environment_probe * *,vostok::render::environment_probe *,int,`vostok::render::stage_visibility::filter_and_sort_env_probes'::`4'::sort_by_size_predicate>	manual	0	Sorts the visible probes by radius (+0x320) descending, from stage_visibility::execute_stage 0x1B6B54 (filter_and_sort_env_probes inlined); returns at once for 16 or fewer, leaving them to the final insertion sort.
 0x001b9460	stlp_std::priv::__final_insertion_sort<vostok::render::environment_probe * *,`vostok::render::stage_visibility::filter_and_sort_env_probes'::`4'::sort_by_size_predicate>	manual	0	Stable for equal radii: probes of one radius keep the probe tree query order (frustum_culling), which changes from run to run (the probes reach the scene as their cubemaps load). render_environment_probes draws them in this order, each over the ones before.
 0x00358a10	vostok::configs::free_memory	manual	0	
-0x00358aa0	vostok::configs::create_binary_config_buffer	manual	0	
+0x00358aa0	vostok::configs::create_binary_config_buffer	manual	0	serializes the modified config with named children sorted by CRC and offsets relative to the output buffer (0x2F1E1B, check_reload_commit_026g)
 0x00202dd0	survarium::player_cook::on_subresources_loaded	manual	12	the boost callback 0x202500 binds at 0x2029A5 (cook, stage, recipe) for its subresource batch: reads results 0..4 (queries_result +12Ch, +40Ch, +6ECh, +9CCh, +0CACh), nine from +0F8Ch (0x2030C8..0x20318F) and with stage+B1h one at +296Ch, never one past them; frees the recipe (0x202E04); ret 0Ch at 0x2034B1
 0x0024a780	survarium::weapon_cook::allocate_weapon	manual		EAX: weapon (0x4710 + 4x(EAX + byte entry ESP+0Ch + byte entry ESP+10h) bytes, survarium arena)
 0x002d7650	survarium::base_player::tick_active_object	manual	4	EAX the player, one stack argument; the held switch: when held +128h != pending +12Ch and held vtable+30h (is_ready_to_be_deactivated) is true, 0x2D76D0..0x2D772F: old +1Ch(1), forget_active_object 0x3919E0, held = pending, new +10h(player), +14h, +18h(1), +2Ch; called only at 0x2D96A1
@@ -3733,3 +3735,4 @@ va	name	source	ret_cleanup	result
 0x001062b0	vostok::platform::get_adapter_video_memory [descriptive]	manual	0	EDX:EAX the smaller of GetVideoMemoryViaDXGI (0x106030, the adapter's DedicatedVideoMemory) and 0x1060F0's figure (Direct3D 9's adapters, the DirectDraw probe whose release patch 83 logs); get_local_video_memory_size 0x106300 then caps it
 0x0037ca00	boost::asio::basic_socket<boost::asio::ip::udp,boost::asio::datagram_socket_service<boost::asio::ip::udp> >::basic_socket<boost::asio::ip::udp,boost::asio::datagram_socket_service<boost::asio::ip::udp> >	manual		the socket opened for the endpoint's family (AF_INET, else AF_INET6; 0x37CA32..0x37CA50) by 0x37D080; an error makes system_error(ec, "open") (0x35B00, the text at 0xA0A7E8) and throws it through boost::throw_exception 0x113100, the engine's fatal "boost::throw_exception: open: <the error's text>" (debug.cpp line 71)
 0x002f43a0	survarium::players_checker::update	manual	8	none; +20h (a byte) the count of the objects inside it (its list +8..+0Ch, after collision_geometry_subscriber's update 0x3078D0) whose player's team ([obj+0Ch] vfn +8, then +6B8h, +45ECh) is the checker's (+24h): a respawn point's allies or enemies inside its ally_zones or enemy_zones geometries
+0x0005dc40	vostok::sound::voice_bridge::set_output_matrix_impl	manual	0	none used at 0x5C70B. Updates the cached matrix and calls XAudio2 when forced or the gains changed

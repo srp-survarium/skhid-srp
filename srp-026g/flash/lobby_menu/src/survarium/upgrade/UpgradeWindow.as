@@ -27,8 +27,7 @@ package survarium.upgrade
    import survarium.data.LocalizationData;
    import survarium.data.AttachmentStats;
    import survarium.data.PairedReload;
-   import survarium.data.PartSlots;
-   import survarium.data.PartForms;
+   import survarium.item.WeaponParts;
    import survarium.data.PartExcludes;
    import survarium.data.ModuleKinds;
    import survarium.data.SecondSights;
@@ -105,79 +104,15 @@ package survarium.upgrade
       public var previewHint:PreviewHint = new PreviewHint();
       public var placement:SecondSightPanel;
 
-      // The slots of a weapon's part sets (PartSlots, PartForms: the dictionary's srp_module_sets),
-      // 7 to 13: a part makes the weapon another item of its set, so the profile shows it by the item
-      // the weapon is, not by a record of its own.
+      // Slots 7 to 13 are fitted attachments on the original weapon.
       public static const PART_FIRST:int = 7;
       public static const PART_LAST:int = 13;
       // the paired magazine, whose four reloads PairedReload shows
       private static const PAIRED_MAG:int = 2682;
       public var partSlots:Array = [];
 
-      // A part set: its slots in order ({slot, label, parts: dict ids}) and its forms; by each form,
-      // its set and its index there (a mixed radix number: a slot's choice 0 none, n its nth part).
-      private static var _sets:Dictionary;
-      private static var _formOf:Dictionary;
-      private static var _partSlot:Dictionary;
-
-      private static function partSets() : void
-      {
-         var row:Object = null;
-         var set:Object = null;
-         var part:String = null;
-         if(_sets)
-         {
-            return;
-         }
-         _sets = new Dictionary();
-         _formOf = new Dictionary();
-         _partSlot = new Dictionary();
-         for each(row in PartSlots.slots)
-         {
-            if(!_sets[row.set])
-            {
-               _sets[row.set] = {base:int(row.set),slots:[],forms:[]};
-            }
-            set = {slot:int(row.slot),label:String(row.label),parts:[]};
-            for each(part in String(row.parts).split(","))
-            {
-               set.parts.push(int(part));
-               _partSlot[int(part)] = int(row.slot);
-            }
-            _sets[row.set].slots.push(set);
-         }
-         for each(row in PartForms.forms)
-         {
-            _formOf[row.form] = {set:_sets[row.set],index:_sets[row.set].forms.length};
-            _sets[row.set].forms.push(int(row.form));
-         }
-      }
-
-      // The part a form holds in a slot, 0 for none (or an item of no set).
-      public static function heldPart(dictId:int, slot:int) : int
-      {
-         partSets();
-         var form:Object = _formOf[dictId];
-         var stride:int = 1;
-         var axis:Object = null;
-         if(!form)
-         {
-            return 0;
-         }
-         for each(axis in form.set.slots)
-         {
-            var choice:int = int(form.index / stride) % (axis.parts.length + 1);
-            if(axis.slot == slot)
-            {
-               return choice == 0 ? 0 : int(axis.parts[choice - 1]);
-            }
-            stride *= axis.parts.length + 1;
-         }
-         return 0;
-      }
-
-      // What a part of a set stands in the way of, by the set's base (PartExcludes, made by
-      // srp-lobby-tables of the server's rule, items_rules::form_holds, a thing at a time): rows
+      // What a part stands in the way of, by gun (PartExcludes, made by
+      // srp-lobby-tables from the server's rule, a thing at a time): rows
       // {part, thing, slot, needs}, the thing in that upgrade slot held only without the part, or
       // (needs) only with it.
       private static var _partBlocks:Dictionary;
@@ -217,11 +152,8 @@ package survarium.upgrade
       // busy_body_fit). The server refuses each of them: nothing is sent (takes).
       public function inTheWay(slot:int, dictId:int) : String
       {
-         var form:Object = null;
          var block:Object = null;
-         partSets();
-         form = hostDictId >= 0 ? _formOf[hostDictId] : null;
-         if(!form)
+         if(!WeaponParts.hasSlots(hostDictId))
          {
             return null;
          }
@@ -229,9 +161,9 @@ package survarium.upgrade
          {
             return LocalizationData.getName("st_srp_parts_locked");
          }
-         for each(block in partBlocks(int(form.set.base)))
+         for each(block in partBlocks(hostDictId))
          {
-            var partSlot:int = int(_partSlot[block.part]);
+            var partSlot:int = WeaponParts.slotOf(block.part);
             var worn:Boolean = this.heldIn(partSlot) == block.part;
             var held:Boolean = this.heldIn(block.slot) == block.thing;
             if(block.needs)
@@ -327,32 +259,16 @@ package survarium.upgrade
          }
       }
 
-      // The label of a part slot on a weapon: its set's (a localization key), null for a slot its set
-      // has not.
-      private static function partLabel(dictId:int, slot:int) : String
-      {
-         partSets();
-         var form:Object = _formOf[dictId];
-         var axis:Object = null;
-         for each(axis in form ? form.set.slots : [])
-         {
-            if(axis.slot == slot)
-            {
-               return axis.label;
-            }
-         }
-         return null;
-      }
-
-      // Reconstruct installed parts from the confirmed model. The same
+      // Resolve the part dictionary IDs from the confirmed item. The same
       // owned attachment may be shared by multiple weapons, like a grip.
       private static function fitted(item:Object) : Array
       {
          var upgrades:Array = kitUpgrades(item.upgrades as Array,uint(item.secondSightItem));
+         if(!item.parts) return upgrades;
          var part:Object = null;
          for(var slot:int = PART_FIRST; slot <= PART_LAST; slot++)
          {
-            var held:int = heldPart(int(item.dictId),slot);
+            var held:int = item.parts.inSlot(slot);
             part = held != 0 ? inventoryItemOf(held) : null;
             if(part)
             {
@@ -574,11 +490,8 @@ package survarium.upgrade
       public static function attachmentSlot(dictId:int) : int
       {
          var row:Object = null;
-         partSets();
-         if(dictId in _partSlot)
-         {
-            return int(_partSlot[dictId]);
-         }
+         var partSlot:int = WeaponParts.slotOf(dictId);
+         if(partSlot >= PART_FIRST) return partSlot;
          if(dictId >= ItemDictId.SHOP_SCOPE_FIRST && dictId <= ItemDictId.SHOP_SCOPE_LAST)
          {
             return CosmeticSlot.CAMOUFLAGE;
@@ -1014,7 +927,10 @@ package survarium.upgrade
                _stats[row.dict].push(row);
             }
          }
-         return _stats[dictId] is Array ? _stats[dictId] as Array : [];
+         if(_stats[dictId] is Array) return _stats[dictId] as Array;
+         // A shared magazine can be cosmetic on one gun and change capacity
+         // on another, so its card cannot be cached by attachment ID alone.
+         return WeaponParts.magazineStats(dictId,instance && instance.visible ? hostDictId : -1);
       }
 
       // A weapon's own modifications and its fitted device's and grip's stats, each as a roll of the
@@ -1155,7 +1071,6 @@ package survarium.upgrade
       // window's own choice (the attachments when the weapon takes any)
       public function setData(itemData:ItemData, resetSlots:Boolean = true, page:int = -1) : void
       {
-         this.sizePane(0);
          this.finishScroll();
          this._rowLayer.mask = null;
          this._rowMask.graphics.clear();
@@ -1250,12 +1165,19 @@ package survarium.upgrade
                this.decalSlot2.label = LocalizationData.getName("camo_slot");
                this.decalSlot2.contentCanvas.scaleX = this.decalSlot2.contentCanvas.scaleY = 1;
             }
-            else if(Boolean(this._slotPlaces))
+            else
             {
                this.restoreSlots();
+               var singleDecal:Boolean = int(this._data.category) == ItemCategory.HELMETS &&
+                  this.decalSlot.visible && !this.camoSlot.visible;
+               if(singleDecal)
+               {
+                  this.placeSlot(this.decalSlot,this._slotPlaces[this.decalSlot1]);
+               }
+               this.sizePane(singleDecal ? this.decalSlot.y + LABEL_BOTTOM + ATTACHMENTS_MIN_GAP - ATTACHMENTS_BOTTOM : 0);
                if(Boolean(this._separator))
                {
-                  this._separator.visible = true;
+                  this._separator.visible = !singleDecal;
                }
                this.configDecalSlot(this.decalSlot2);
                this.showTitle(LocalizationData.getName("btn_upgrade_label"),false);
@@ -1317,6 +1239,7 @@ package survarium.upgrade
          }
          else
          {
+            this.sizePane(0);
             this.decalSlot2.visible = this.decalSlot1.visible = this.decalSlot.visible = this.camoSlot.visible = false;
             this.hidePartSlots();
             this.muzzleSlot.visible = this.gripSlot.visible = this.secondSightSlot.visible = false;
@@ -1412,13 +1335,13 @@ package survarium.upgrade
          var label:String = null;
          for each(slot in this.partSlots)
          {
-            label = partLabel(hostDictId,slot.index);
+            label = WeaponParts.label(hostDictId,slot.index);
             slot.label = label ? LocalizationData.getName(label) : "";
          }
       }
 
       // Preserve the movie's full-size circles and text. Only the background
-      // and footer grow. The Appearance and armour pages use the stock frame.
+      // and footer move to match the rows on the current page.
       private function sizePane(extra:Number) : void
       {
          if(!this._frameArt)
@@ -1444,7 +1367,7 @@ package survarium.upgrade
          event.stopPropagation();
          // Fast successive ticks accumulate from the requested row, even
          // while the first tick is still moving the list.
-         var from:Number = this._scrollTween ? this._scrollTween.props.position : this._scroll.position;
+         var from:Number = this._scrollTween ? Number(this._scrollTween.data) : this._scroll.position;
          this.scrollToRow(Math.round(from / ROW_STEPS) + (event.delta < 0 ? 1 : -1));
       }
 
@@ -1458,7 +1381,7 @@ package survarium.upgrade
       private function finishScroll() : void
       {
          if(!this._scrollTween) return;
-         var target:Number = this._scrollTween.props.position;
+         var target:Number = Number(this._scrollTween.data);
          this.interruptScroll();
          this._scroll.position = target;
       }
@@ -1471,11 +1394,13 @@ package survarium.upgrade
       private function scrollToRow(row:int) : void
       {
          var target:int = Math.max(0,Math.min(row,this._attachmentSlots.length - ROWS)) * ROW_STEPS;
-         if(this._scrollTween && this._scrollTween.props.position == target) return;
+         if(this._scrollTween && this._scrollTween.data == target) return;
          this.interruptScroll();
          if(target == this._scroll.position) return;
+         // CLIK clears Tween.props on its first tick. Keep the destination
+         // on the tween for another tick of the wheel or an inventory rebind.
          this._scrollTween = new Tween(500,this._scroll,{position:target},{
-            ease:Strong.easeOut,onComplete:this.scrollDone
+            data:target,ease:Strong.easeOut,onComplete:this.scrollDone
          });
       }
 
@@ -1522,18 +1447,6 @@ package survarium.upgrade
       // either sight must leave every drop target in place.
       protected function placeWeaponSlots() : void
       {
-         var i:uint = 0;
-         var slot:UpgradeSlot = null;
-         if(!this._slotPlaces)
-         {
-            this._slotPlaces = new Dictionary();
-            while(i < this._slots.length)
-            {
-               slot = this._slots[i];
-               this._slotPlaces[slot] = [slot.x,slot.y,slot.scaleX,slot.scaleY];
-               i++;
-            }
-         }
          this.placeSlot(this.decalSlot,this._slotPlaces[this.decalSlot1]);
          this.placeSlot(this.decalSlot1,this._slotPlaces[this.decalSlot]);
          this.placeSlot(this.decalSlot2,this._slotPlaces[this.camoSlot]);
@@ -1969,6 +1882,13 @@ package survarium.upgrade
          this.decalSlot2.setTransitionSize(95,105);
          this._slots.push(this.decalSlot,this.decalSlot1,this.decalSlot2,this.camoSlot,this.secondSightSlot,this.muzzleSlot,this.gripSlot);
          this._slots = this._slots.concat(this.partSlots);
+         // A helmet can be the first item opened. Remember the movie's
+         // original positions before either a helmet or a weapon moves them.
+         this._slotPlaces = new Dictionary();
+         for each(var original:UpgradeSlot in this._slots)
+         {
+            this._slotPlaces[original] = [original.x,original.y,original.scaleX,original.scaleY];
+         }
          this._pagePrev = this.addPageArrow(PAGE_PREV_X,false);
          this._pageNext = this.addPageArrow(PAGE_NEXT_X,true);
          this._footerYs[this.btnCancel] = this.btnCancel.y;

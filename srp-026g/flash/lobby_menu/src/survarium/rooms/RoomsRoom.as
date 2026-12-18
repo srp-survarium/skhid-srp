@@ -7,16 +7,18 @@ package survarium.rooms
     import flash.display.Sprite;
     import flash.events.Event;
     import flash.events.MouseEvent;
+    import flash.filters.GlowFilter;
     import flash.geom.Matrix;
     import flash.text.TextField;
     import flash.utils.getTimer;
-    import survarium.constants.GameMode;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
+    import survarium.constants.GameMode;
     import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
     import survarium.constants.UiSound;
     import survarium.data.LocalizationData;
+    import top_fla.topFactionIcons_80;
 
     // The asker's room, after the design: what it is, the banner with the
     // countdown, the vote (always there) and the members, each place of the
@@ -534,18 +536,30 @@ package survarium.rooms
 
             var nameWidth:int = w - 24;
             var modeWidth:int = w - 44;
+            var mode:int = card.mode != 0 || !entry ? card.mode : entry.mode;
             if (grid)
             {
-                modeWidth = voteBadge(cell, card, w) - 26;
+                // Give the full translated Faction Wars name a line of its own.
+                // The count and check mark fit alongside "Next" on the right.
+                var fullLine:Boolean = mode == GameMode.FACTION_WARS;
+                var left:int = voteBadge(cell, card, w, fullLine ? 32 : 7);
+                modeWidth = fullLine ? w - 32 : left - 26;
             }
             else
             {
                 var votes:TextField = look.text(cell, String(card.votes), w - 70, h - 52, 58, 24, RoomsLook.GOLD, "right");
                 nameWidth = w - votes.textWidth - 34;
             }
+            var nextWidth:int = w - 24;
+            if (card.factions != null)
+            {
+                var emblemLeft:int = voteEmblems(cell, card.factions, w, h, grid);
+                if (grid)
+                    nextWidth = emblemLeft - 16;
+            }
             if (chosen)
                 RoomsLook.fitSize(look.text(cell, win.say("st_srp_rooms_next_map").toUpperCase(), 12,
-                    grid ? 32 : NEXT_MAP_Y, w - 24, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
+                    grid ? 32 : NEXT_MAP_Y, nextWidth, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
             if (room.mixed)
             {
                 // The row's kind as plain text on the weather's line (the owner, 2026-12-13: filled
@@ -557,10 +571,7 @@ package survarium.rooms
             if (entry == null)
                 return cell;
 
-            var mode:int = card.mode != 0 ? card.mode : entry.mode;
-            // The public grid shares this line with the vote count and selection mark.
-            var title:String = grid && mode == GameMode.FACTION_WARS ?
-                win.say("st_srp_mode_faction_wars_short") : win.modeName(mode);
+            var title:String = win.modeName(mode);
             var label:TextField = look.text(cell, title.toUpperCase(), 16, grid ? 10 : 13,
                 modeWidth, 13, 0xFFFFFF);
             label.y += RoomsLook.fitSize(label, CARD_MODE_SMALLEST) / 2;
@@ -589,25 +600,45 @@ package survarium.rooms
             return cell;
         }
 
+        // The lobby's original faction strip has a neutral first frame, then
+        // Scavengers, Black Market, Renaissance and Border in faction ID order.
+        // Keep both emblems between the mode and map names, clear of the votes.
+        private static function voteEmblems(cell:Sprite, factions:Array, w:int, h:int, grid:Boolean):int
+        {
+            var size:int = grid ? 22 : 38;
+            var left:int = int(w / 2) - size - 3;
+            for (var team:int = 0; team < 2; team++)
+            {
+                var icon:topFactionIcons_80 = new topFactionIcons_80();
+                icon.gotoAndStop(factions[team] + 1);
+                icon.scaleX = icon.scaleY = size / Math.max(icon.width, icon.height);
+                icon.x = left + team * (size + 6);
+                icon.y = grid ? 32 : int((h - size) / 2) - 10;
+                icon.filters = [new GlowFilter(0x000000, 0.9, 3, 3, 2)];
+                cell.addChild(icon);
+            }
+            return left;
+        }
+
         // The badge's left edge is the space available for the mode tag.
-        private function voteBadge(cell:Sprite, card:Object, w:int):int
+        private function voteBadge(cell:Sprite, card:Object, w:int, top:int):int
         {
             const numberWidth:int = 29;
             var badge:int = numberWidth + (card.mine ? 20 : 0);
             var left:int = w - badge - 7;
             var plate:Shape = new Shape();
             plate.graphics.beginFill(card.mine ? RoomsLook.GOLD : 0x050A0E, card.mine ? 1 : 0.84);
-            plate.graphics.drawRect(left, 7, badge, 24);
+            plate.graphics.drawRect(left, top, badge, 24);
             plate.graphics.endFill();
             if (card.mine)
             {
                 plate.graphics.lineStyle(2.5, 0x101418);
-                plate.graphics.moveTo(left + 7, 19);
-                plate.graphics.lineTo(left + 11, 23);
-                plate.graphics.lineTo(left + 18, 15);
+                plate.graphics.moveTo(left + 7, top + 12);
+                plate.graphics.lineTo(left + 11, top + 16);
+                plate.graphics.lineTo(left + 18, top + 8);
             }
             cell.addChild(plate);
-            look.text(cell, String(card.votes), w - 7 - numberWidth, 7, numberWidth, 17,
+            look.text(cell, String(card.votes), w - 7 - numberWidth, top, numberWidth, 17,
                 card.mine ? 0x101418 : RoomsLook.LIGHT, "center");
             return left;
         }

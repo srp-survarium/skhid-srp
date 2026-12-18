@@ -37,7 +37,7 @@ The owner's rules (2026-12-02) for the "Keeper" helmet (`edge_helmet_5`, 202) an
 
 ## The RPD's bipod
 
-The RPD (`rpd`, 77) has a second model, `rpd_bipod` (2300), with 0.23h's
+The RPD (`rpd`, 77) has a second model, `rpd_bipod` (body key 2300), with 0.23h's
 bipod. The player buys the bipod (2684) in the attachment shop and fits
 it in the upgrade window. This replaces the original free lobby switch.
 The same item keeps its condition, rolls, other attachments and kit slots.
@@ -57,14 +57,13 @@ Selling either build pays the RPD's price.
 - **Its fits.** Its record of the modules table is the RPD's with the bipod's bodies (pack
   `weapon-modules`); the decal coordinates of the bipod are its own (pack `weapon-decal-uv`). No fit
   reaches the bipod: the longest brake, the DTK-4, ends 18 cm ahead of the muzzle, the bipod hangs 4
-  to 10 cm behind it. Every items_compatibility row of the RPD (its ammunition, scopes, devices,
-  grips, its own paint) has the form's twin (`rpd-bipod-item-1.json`, `bipod.py --edit`: made again
-  when the RPD's rows change).
-- **Only a look.** The form's config is the RPD's as the whole manifest leaves it
-  (`rpd-bipod-config-1.json`, the last edit list), with the form's model and record; srp refuses game
-  data where a form shoots otherwise than its base (`weapons::derive`). It is never dropped; Roulette
-  and Arms Race deal the RPD, and the wiki lists the RPD alone.
+  to 10 cm behind it. Both models share item 77's compatibility rows and balance.
+- **Only a look.** The [AK-74 and RPD part sets](weapons-stk2.md) in
+  `weapons-stk2-config-1.json` map the RPD's slot 9 to the bipod. Its hidden modification
+  sets `data/srp_part_9` to 2684. Profiles with the old item 2300 migrate to
+  item 77, which also supplies the shop, drops, Roulette and Arms Race.
 - **The RPD's own paint** (`camo_own_rpd_premium`, 3315) sets the weapon's model and record itself
-  ([weapon-camo.md](weapon-camo.md)), so on the form it draws the paint's body, without the bipod.
-  The paint with the bipod would need the paint to follow the gun's form (a second record and the
-  switch swapping it): not built.
+  ([weapon-camo.md](weapon-camo.md)). The painted model has no bipod surface.
+  Patch 161 reads the paint's owner from the dictionary's compatibility
+  pairs and keeps the selected sights and muzzle on that model. Removing
+  the paint reveals the fitted bipod again.

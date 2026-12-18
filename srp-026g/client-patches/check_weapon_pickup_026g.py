@@ -313,6 +313,22 @@ def main():
     r = Run(patched)
     r.match()
     r.player()
+    # Read a real item body before the donor dies. The paired AK-74's
+    # modification has to reach the new cook on the same base ID as an
+    # ordinary AK. The first three entries are rolls.
+    slot = KIT * 23 + 10
+    offset = ITEMS + 0xB4 * slot
+    reader, wire = RESULT, RESULT + 0x40
+    changes = [2000, 2010, 2020, 9990, 9991, 9993, 9994]
+    body = struct.pack("<IIIB", 1_000_000, 0, 0, len(changes))
+    body += b"".join(struct.pack("<IB", row, 0) for row in changes) + b"\0"
+    r.emu.mem_write(PROFILE + 0x1564, bytes([69]))
+    r.emu.mem_write(wire, body)
+    r.emu.mem_write(reader, struct.pack("<III", wire, wire, len(body)))
+    r.emu.reg_write(UC_X86_REG_ESI, reader)
+    r.emu.reg_write(UC_X86_REG_EAX, 72)
+    r.call(0x1F13D0, ecx=2296, args=(PROFILE + offset, 0, 0))
+    assert r.read(reader + 4) == wire + len(body)
     source = r.read(PROFILE, PROFILE_SIZE)
     r.death()
     (q,) = r.queries
@@ -329,6 +345,10 @@ def main():
     assert words[1] & 0xFF == KIT and words[2:] == (DICTIONARY, SPATIAL, WORLD, SEED), [hex(w) for w in words]
     assert r.read(recipe + 0x18, 1)[0] == 0
     copied = r.read(copy, PROFILE_SIZE)
+    assert struct.unpack_from("<IH", copied, offset) == (72, 2296)
+    begin, end, room = struct.unpack_from("<III", copied, offset + 0x14)
+    assert copy + offset <= begin < end <= room <= copy + offset + 0x60
+    assert list(struct.iter_unpack("<IB3x", r.read(begin, end - begin))) == [(row, 0) for row in changes]
     assert r.read(PROFILE, PROFILE_SIZE) == source, "the player's profile changed"
     for kit in range(3):
         for slot in range(23):
@@ -3027,6 +3047,11 @@ def check_pair_transfer(patched, tag):
     version = 9 if tag == 1 else 10
     r = Death(patched)
     r.setup()
+    # The donor's and picker's guns have the same dictionary ID even
+    # when only the donor has paired magazines.
+    for gun in (r.new_gun, r.own_gun):
+        entry = r.read(gun + 0x10 + 0x25C) or r.entry(gun + 0x10)[0]
+        r.word(entry, 2296)
     turned = bytearray(r.save(PLAYER))
     turned[0] = version
     turned[1] |= tag << 4
@@ -3045,6 +3070,8 @@ def check_pair_transfer(patched, tag):
     dropped = r.save(b)
     assert dropped[0] == version and dropped[1] >> 4 == tag, dropped.hex()
     cooked, gun, _ = r.dressed_gun()
+    r.word(r.read(gun + 0x10 + 0x25C), 2296)
+    r.word(r.entry(c.own_gun + 0x10)[0], 2296)
     r.complete(q, cooked)
     r.step(died + 100)
     r.pick(target=3, picker=c.p, now=died + 2_000, switch=False)

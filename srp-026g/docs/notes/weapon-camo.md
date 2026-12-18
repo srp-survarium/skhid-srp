@@ -940,3 +940,29 @@ replays the original instructions on both paths.
 The revision 95 archives have 9,058 SM4 `gbuffer_pass.ps` files. All 184
 with the channel host declare it at byte 32. The filter uses the current
 binding, independent of the program name or the archive revision.
+
+### H&K 416A5 Red Dusk
+
+Red Dusk (3396) fits the H&K 416A5 (2218). The raven sits on the stock.
+Only the sun behind it emits light, with a ten-second period. The print
+covers the factory magazine, grip, receiver and handguard as well. Fitted
+parts retain their own materials.
+
+The [artwork and layout](../../scripts/weapon-own-camo/hk416_red_dusk)
+use the same projection as Ravens. Use Python 3.13, NumPy, SciPy, Pillow
+with DDS support and resvg 0.51. Start with weapon-modules@82 and its
+record, weapon-decal-uv@50, weapon-own-camo@27, weapons-031@13 and
+weapons-046@13. The builder also reads the stock database and base patch 19.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/hk416_red_dusk
+python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$patches/resources.db.patch_19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The outputs are weapon-modules@83, weapon-decal-uv@51 and weapon-own-camo@28.
+The builder follows the full and bare paths in the v5 record so the bare
+model uses the current attachment slots. It checks every existing icon and
+item against the previous pack, including the PPSh event paint whose model
+is switched later by the PPSh edit list.

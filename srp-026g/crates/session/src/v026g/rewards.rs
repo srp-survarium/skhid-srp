@@ -827,17 +827,51 @@ fn report_key(match_id: u32) -> String {
     format!("{REPORT_KEY}{match_id}")
 }
 
-/// Takes off the upgrade records of a kept report's items that the game data
-/// no longer has (a dict id of no item) or no longer fits: a record of the
-/// scopes' category must hold a scope its item takes by the modules table
-/// (`survarium::v026g::scopes`). A release that withdraws a scope pair
-/// leaves old results screens behind, and a screen kept from before the
-/// scopes moved onto the table holds a retired variant's dict id, which no
-/// item takes (a report keeps no inventory to name its scope by). Returns
-/// how many were taken off.
+/// A stored weapon kit names several modules in a single record. Its outer
+/// id can be a muzzle device or a grip even though the wire slot is 3. Check
+/// its logical slots together against the body parts worn in the report.
+fn report_kit_fits(
+    dictionary: &Dictionary,
+    modules: &survarium::v026g::weapon_modules::Modules,
+    host: u16,
+    modifications: &[lobby::Modification],
+    record: lobby::Upgrade,
+) -> bool {
+    use survarium::v026g::modifications::Modifications;
+    use survarium::v026g::weapon_modules::{self, Fitted, Kind};
+    use survarium::v026g::{scopes::SCOPE_CATEGORY, weapon_kit};
+
+    let Ok(slots) = weapon_kit::unpack(&[record]) else { return false };
+    let mut fitted = Fitted::default();
+    for slot in slots {
+        let Ok(id) = u16::try_from(slot.a) else { return false };
+        let Some(item) = dictionary.item(id) else { return false };
+        if let Some(kind) = weapon_modules::kind_of_slot(slot.param) {
+            fitted = fitted.with(kind, Some(id));
+            if kind == Kind::SecondSight {
+                let Some(side) = weapon_modules::side_of(slot.value) else { return false };
+                fitted = fitted.on_side(side);
+            }
+        } else if item.category == SCOPE_CATEGORY {
+            return false;
+        }
+    }
+    let Some(set) = dictionary.part_set(host) else {
+        return modules.check(host, fitted).is_ok();
+    };
+    let table = Modifications::shared();
+    let parts: Vec<_> = modifications.iter()
+        .filter(|entry| !entry.state)
+        .filter_map(|entry| table.weapon_part(host, entry.id))
+        .collect();
+    modules.check_selection(set, &parts, fitted).is_ok()
+}
+
+/// Remove a report's missing upgrades and obsolete fits (including old
+/// scope variants for which a report keeps no inventory to find a replacement).
 pub(crate) fn drop_stale_upgrades(report: &mut MatchReport) -> usize {
     use survarium::v026g::scopes::SCOPE_CATEGORY;
-    use survarium::v026g::weapon_modules::{self, Modules};
+    use survarium::v026g::{weapon_kit, weapon_modules::Modules};
     let dictionary = Dictionary::shared();
     let modules = Modules::shared();
     let mut taken = 0;
@@ -845,13 +879,11 @@ pub(crate) fn drop_stale_upgrades(report: &mut MatchReport) -> usize {
         let host = item.dict_id;
         let before = item.upgrades.len();
         item.upgrades.retain(|record| {
-            u16::try_from(record.a).ok().is_some_and(|dict_id| {
-                dictionary.item(dict_id).is_some_and(|upgrade| {
-                    upgrade.category != SCOPE_CATEGORY
-                        || weapon_modules::kind_of_slot(record.param)
-                            .is_some_and(|kind| kind.sees() && modules.takes(host, dict_id, kind))
-                })
-            })
+            if record.param == weapon_kit::KIT_SLOT && items_rules::is_weapon(host) {
+                return report_kit_fits(dictionary, modules, host, &item.modifications, *record);
+            }
+            u16::try_from(record.a).ok().and_then(|id| dictionary.item(id))
+                .is_some_and(|upgrade| upgrade.category != SCOPE_CATEGORY)
         });
         taken += before - item.upgrades.len();
     };
@@ -883,6 +915,9 @@ pub(crate) fn replace_retired_rolls(report: &mut MatchReport) -> usize {
             .retain(|entry| entry.state || !retired_rolls::of_removed_kind(entry.id));
         changed += before - item.modifications.len();
         for entry in item.modifications.iter_mut().filter(|entry| !entry.state) {
+            if table.weapon_part(item.dict_id, entry.id).is_some() {
+                continue;
+            }
             if let Ok(Some(new)) = retired_rolls::replacement(table, takes, entry.id) {
                 entry.id = new;
                 changed += 1;
@@ -900,24 +935,33 @@ pub(crate) fn replace_retired_rolls(report: &mut MatchReport) -> usize {
     changed
 }
 
-/// The copies no longer in the game a kept report's items name, made their plain items as an
-/// account's load makes them (`survarium::v026g::retired_items`). Returns how many changed.
+/// Reports keep the descriptor sent on the wire, without the account inventory.
+/// Recreate the gun-specific modifiers a migrated account now sends.
+pub(super) fn restore_descriptor(item: &mut lobby::ItemDescr, dictionary: &Dictionary) {
+    item.dict_id = survarium::v026g::retired_items::current(item.dict_id);
+    if let Some((base, parts)) = dictionary.legacy_parts(item.dict_id) {
+        item.dict_id = base;
+        for &(_, part) in parts {
+            let fit = dictionary.part_fit(base, part).expect("a legacy part belongs to its gun");
+            item.modifications.push(lobby::Modification { id: fit.modification, state: false });
+        }
+    }
+}
+
+/// Make each retired copy or historical form its current item. Return the number changed.
 pub(crate) fn retired_items_to_plain(report: &mut MatchReport) -> usize {
+    let dictionary = Dictionary::shared();
     let mut changed = 0;
-    let mut plain = |dict_id: &mut u16| {
-        let now = survarium::v026g::retired_items::current(*dict_id);
-        changed += usize::from(now != *dict_id);
-        *dict_id = now;
-    };
     for player in &mut report.players {
         if let Some(drop) = &mut player.reward.drop {
-            plain(&mut drop.dict_id);
+            let now = survarium::v026g::retired_items::current_in(dictionary, drop.dict_id);
+            changed += usize::from(now != drop.dict_id);
+            drop.dict_id = now;
         }
-        if let Some(dropped) = &mut player.full.dropped {
-            plain(&mut dropped.dict_id);
-        }
-        for item in &mut player.body.items {
-            plain(&mut item.dict_id);
+        for item in player.full.dropped.iter_mut().chain(&mut player.body.items) {
+            let before = item.dict_id;
+            restore_descriptor(item, dictionary);
+            changed += usize::from(item.dict_id != before);
         }
     }
     changed

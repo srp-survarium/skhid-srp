@@ -25,7 +25,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 | 1 | 0 | 503 | Sense of Nature | 1 | an artefact's birth heard to 75 m, for its player | exe (patch 111) + content |
 | 2 | 5 | 512 | Knowledge of Artifacts | 5 | active duration +5% | data: modifier 39 |
 | 2 | 5 | 513 | Artifact Sight | 1 | passive artefacts seen as leg glows, own too | exe (patch 111's gate) |
-| 2 | 5 | 514 | Gifts of Nature | 1 | artefacts waiting in anomalies flash every 6 s, for its player | exe (patch 111) + content |
+| 2 | 5 | 514 | Gifts of Nature | 1 | artefacts waiting in anomalies flash every 8 s, for its player | exe (patch 111) + content |
 | 3 | 10 | 521 | Keeper of the Artifacts | 1 | starts with a random artefact | server + exe |
 | 3 | 10 | 522 | Artifact Container | 1 | a pocket becomes an artefact container | data: modifiers 14, 15 |
 | 3 | 10 | 523 | Forest Protection | 4 | bullet and fragment damage -5% in an anomaly | data: modifier 41 |
@@ -526,10 +526,15 @@ chooses each.
   branch's hooded figure), whose painting, purple tint and frame differ from the tree's 0.69 icons.
 - What it does: at every birth its player's own game shows (the stock birth's moment, above),
   that game also plays the birth's sound heard to 75 m: `artefacts/artefact_appear_sense`, the
-  stock composite with its close part to 37.5 m and its far part from 37.5 to 75 m, its four
-  samples byte for byte with the spl preset `artefact_sense` (artefact_appear's volume and spl
-  curves stretched 3 times: 0.28 at 19.5 m, 0.07 at 36 m, 0 from 75 m), at the container. Within
+  stock composite with its close part to 37.5 m and its far part from 37.5 to 75 m,
+  four mono samples with the SPL preset `artefact_sense` at the container. Within
   25 m both the stock sound and the copy play (as Sharp Ears' pin pull).
+- Revision 101 stretched both curves threefold. The volume key at 53.055 m was
+  only 0.018. The engine [requires gain above 0.01](voice-chat.md) to start a voice,
+  so the last part of the promised range was silent. For #4204 the skill retains its
+  first five volume keys through 11 m, then falls to 0.32 at 37.5 m, 0.24 at 55 m
+  and 0.16 at 74 m. It fades to zero by 75 m. Stock audio and the sample gains stay
+  unchanged. The two distant recordings measure about −25 dBFS mean each before mixing.
 - The sound only (the owner, 2026-12-17, on reading the two effects built first, the birth drawn
   three times as large with a 15 m light and its sound to 75 m: "i think just sound is fine"):
   the enlarged birth was taken out, its particles and their hook's part with it. The sound is the
@@ -551,19 +556,15 @@ chooses each.
   column 1, under Sense of Nature (5 points, as row II), one rank; modifier 40 bit 17 (131072).
   Icon: 0.69d0's `skills/anomaly/6.png` (an artefact inside glowing rings; no skill of the tree
   had it).
-- What it does: every 6 s of the match's clock (12 s as first built; the owner after playing it,
-  2026-12-17: "12s flash from the skill is too rare, let's make it 6", "and we can slightly increase
-  power": the strength 0.7 -> 0.85) (the period of the core's newest simulation time,
-  `maximum_time` / 6000: a rollback plays again up to it, never back past it, so a period flashes
-  once; a new match or a late join starts its clock again), every artefact waiting in an
-  anomaly's container (state 2) flashes on its player's own game: `fx/artifacts/
-  gifts_of_nature_<kind>` at its container's transform (get_transform, the birth's own).
-  All of them at once: the anomalies pulse.
-- "Slightly less pronounced" (my pick, 0.7): the kind's stock birth with each emitter's rate
-  times 0.85 (an emitter that only bursts, the haze and the smoke, whose burst count the edit list
-  cannot reach (its key is `Burst[0]`): its particles' size times 0.7), its light's intensity
-  times 0.85 and the light without shadows (up to six such lights every 6 s); no sound and no
-  growing model (the stock birth's). About 5 s of light and rays every 6 s: nearly always lit.
+- Every 8 s of match time (#4205, up from 6 s in revision 101), all artefacts waiting
+  in anomaly containers (state 2) flash together for the skilled player. The game plays
+  `fx/artifacts/gifts_of_nature_<kind>` at the container's birth transform. The period is
+  `maximum_time` / 8000, so rollback to an earlier tick cannot repeat a flash. A new match
+  or a late join starts the clock again.
+- The effect keeps revision 101's strength. The emitter rates, burst particle sizes and
+  light intensity are each 0.85 times the stock birth values. The haze and smoke use size
+  because the edit list cannot address `Burst[0]`. Up to six lights appear per pulse,
+  with shadows disabled. The light and rays last about 5 s, with no sound or growing model.
 - At most four of a colour at once (the nearest four to the player's eye): every map has at most
   four artefacts of a kind lying at once (its anomalies' `max_artefacts_count`, maps_tab.md), so
   all of them today.
@@ -572,22 +573,27 @@ chooses each.
 ### How they are built (both, patch 111)
 
 - Content edit `artefact-sense-1.json` (made by `scripts/artefact-sense/make_edit.py` from the
-  stock files): Gifts of Nature's three particle copies and Sense of Nature's copies of the sound
-  (its four samples, two collections, the composite, the spl preset). No pack.
+  stock files) supplies Gifts of Nature's three particle copies and Sense of Nature's four sound
+  options, two collections, composite and SPL preset. The mono pack supplies the four recordings
+  and their RMS caches.
 - Exe patch 111, `artefact_sense.rs` (logic) and `vostok/artefact_sense.rs`:
   - `sense.spring_birth`, `sense.lifebone_birth`, `sense.onyx_birth`, `sense.rattle_birth`
     (0x25EE52, 0x25F3A2, 0x25F8E2, 0x25FE22): each copy of update_client_state right after the
     stock birth's sound, before it writes the state it showed; EBX the client, ESP+60h the
     container's transform the stock birth used. A birth for a player with Sense of Nature: the far
     sound at its translation.
-  - `game_world.after_move` (order 13): at the first frame whose player has either skill, both
-    queries (12 particles: four pulse copies of each colour; the composite sound), kept for the
-    process; the pulse.
-  - `game_world.deactivate` (order 11): every pulse copy played in the match's scene removed.
+  - `game_world.after_move` (order 13) requests each skill's resources independently
+    on its first eligible frame. A birth can also request the sound. While it loads,
+    the game retains the nearest twelve birth points and their times. On the first
+    eligible frame after loading, points younger than the shortest spawn (1 s)
+    each play once. A death, loss of the skill or scene exit discards pending points.
+    The emitter and the twelve particle resources persist across matches.
+  - `game_world.deactivate` (order 11) clears pending births and removes every
+    pulse copy played in the match's scene.
   - The copies are played by this game's scene renderer as the stock birth is (play_particle_system
     with no body), each a particle resource of its own: one played again is removed first.
-- Kept between hooks: the resources, which pulse copies were played in the shown scene, the last
-  period flashed; all presentation, forgotten when the scene is left.
+- The scene owns the played particle list, the last pulse period and pending birth
+  points. The sound plays through the world's point sound API independently of the renderer.
 - Nothing a match computes changes, and nothing a world holds: the hooks read an artefact's state
   and kind, its container's transform, the player's kit modifier 40 and alive byte and the core's
   newest time, and write only render commands (particle instances) and a sound proxy. Every game
@@ -596,6 +602,40 @@ chooses each.
   player).
 - Bots: nothing to know. The skills show the player's own game something; the server's bots see
   through no game and are given no artefact skill (`bot_skills.rs`).
+
+### Locating a birth by sound (#4218)
+
+All four original birth recordings are stereo. The point and the listener
+were correct, and `pan_3d` was on. For stereo, the mixer keeps each recorded
+channel on its own side with at least 0.25 gain (`notify_listener2` at
+0x5C3E2). Even a sound directly on the right still played in the left ear.
+The [room rule](room-acoustics.md) can substitute a single recorded channel
+for both, with the same gain floor. A mono point source gets the full
+native pan on every tick (0x5C5FF), including when the listener turns
+or the proxy has `force_mono`. The unskilled stock sound remains stereo.
+
+`artefact-sense-mono@2` uses equal shares of the original channels, encoded
+with FFmpeg 9.0.2 and libvorbis at quality 6, 44.1 kHz. A new RMS cache for
+each take is calculated from its decoded mono audio in 882-sample windows
+using `scripts/music/make_pack.py`. To regenerate, extract the four original
+`sounds/single/artefacts/default/artefact_appear_*.high.ogg` and their four
+`.raw_options` files from the stock archive into `$stock`, retaining their
+paths. The pack carries the playback options because the porter checks for
+them before any content edit runs. Only `options/spl_preset` changes to
+`artefact_sense`. Use FFmpeg with libvorbis on
+PATH and an empty destination name. The second command re-encodes in memory
+and checks all twelve files and the pack manifest.
+
+```sh
+python3 -I srp-026g/scripts/artefact-sense/make_pack.py --stock "$stock" --out "$out"
+python3 -I srp-026g/scripts/artefact-sense/make_pack.py --stock "$stock" --out "$out" --check
+tools/check artefact-sense-native
+```
+
+In game, listen from both sides of a single birth at 10, 37, 55 and
+74 m and turn during its tail. Check indoors and across a room boundary.
+At 10 m the separate stock effect is audible too. Above 25 m only the
+skill copy should play. Repeat without skill 503 and beyond 75 m.
 
 ## Keeper of the Artifacts (521)
 

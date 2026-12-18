@@ -909,6 +909,7 @@ va	status	ref_021d	name
 0x001ec510	reviewed	0x0015350e	survarium::game::load_config_query
 0x001edbf0	reviewed	0x0015468c	survarium::game::play_ui_sound
 0x001f0090	reviewed	0x0015fdaa	survarium::items_dictionary::item_by_id
+0x001f13d0	observed		survarium::inventory_item_descr::deserialize_body
 0x001f1930	reviewed	0x00155f89	survarium::player::inflicted_damage_collector::serialize
 0x001f2720	observed	0x00156ad2	survarium::player::insert
 0x001f2870	reviewed	0x00156be1	survarium::player::remove
@@ -1492,6 +1493,8 @@ va	status	ref_021d	name
 0x0034d040	reviewed	0x00214afc	vostok::render::culling::portal_sector_structure::update_portals_visability
 0x003578f0	reviewed	0x0021be7f	vostok::physics::bt_ghost_object::bt_ghost_object
 0x00357aa0	reviewed	0x0021bed1	vostok::physics::create_ghost_object
+0x0030b2b0	observed	0x001ef9e2	survarium::weapon_core_cook::query_weapon_states
+0x003584e0	observed		vostok::configs::construct
 0x00357f10	reviewed		vostok::configs::apply_set_modifiers
 0x00357f80	reviewed		vostok::configs::apply_add_modifiers
 0x00376280	reviewed	0x0023514e	vostok::network::login_client::create_client

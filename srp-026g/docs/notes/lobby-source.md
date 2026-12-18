@@ -224,9 +224,10 @@ FFDec exported the 150 × 159 lossless bitmaps 3145–3150, symbols
 
 The player panel hides the old gold star. `StatusPanel.player_level`
 shows the numbered ring below 100 and a single `LevelInsignia` bitmap
-at 100–105. The bitmap fits the ring's 22 px bounds with its aspect
-ratio preserved. `tools/check lobby-prediction` checks the artwork,
-alignment and visibility at all six levels, then returns to 100 and 99.
+at 100–105. The badge is 28 px tall at design resolution, centred on the
+22 px ring's midpoint with its aspect ratio preserved. `tools/check lobby-prediction`
+checks size, alignment, visibility and clearance from the nickname and
+progress bar at all six levels, then returns to 100 and 99.
 
 ## The top bar's level badge at level 100 (2026-11-10, superseded)
 

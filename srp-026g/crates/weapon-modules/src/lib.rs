@@ -25,7 +25,7 @@
 //! 5 and 6 (`weapon-kit`), by dict id. Everything else a fit needs (a rail
 //! bracket, a tactical forend in place of the gun's own) comes with it.
 //! What a weapon item wears is its [`Look`]: the parts its config names
-//! (`data/srp_parts`), each in place of the gun's own part in its slot.
+//! (`data/srp_part_7` through `data/srp_part_13`), each in place of the gun's own part in its slot.
 //!
 //! `no_std`, no `alloc`, no `unsafe`, and no read can panic: a panic in the
 //! game is a crash.
@@ -50,7 +50,6 @@ extern crate std;
 
 #[cfg(any(test, feature = "encode"))]
 pub mod encode;
-pub mod forms;
 mod math;
 mod pose;
 mod resolve;
@@ -63,7 +62,7 @@ use core::num::NonZeroU16;
 
 pub use math::Affine;
 pub use pose::{Eye, EyeAnchor, FINGERS, Hand, LEAST_RELIEF, Placement, Relief, locator_frame};
-pub use resolve::{Bare, Loadout, Look, MAX_LOOK, Optic, Part, Refusal, SecondSight, Shape, Side, Wanted, iron_sights, resolve};
+pub use resolve::{Bare, Loadout, Look, MAX_LOOK, Optic, Part, Refusal, SecondSight, Shape, Side, Wanted, iron_sights, resolve, resolve_bare};
 pub use slot::SlotId;
 pub use table::{Attach, Gun, GunFault, HAND_LOCATORS, MAGIC, MAX_CHAIN, MAX_STOCK, Malformed, Module, ModuleFault, OLDEST, Table, VERSION};
 

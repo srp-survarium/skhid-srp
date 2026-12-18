@@ -37,6 +37,11 @@ def rows(table):
     return table if isinstance(table, list) else list(table.values())
 
 
+def modifier_path(effect):
+    """Magazine reload clips have numeric indices alongside named path components."""
+    return "/".join(map(str, effect["path"]))
+
+
 # The item dictionary says which items exist (Skhid's patches add rows and
 # leave retired configs behind) and names them. An item's key is its config's
 # file name, or the dictionary's name where file names clash (the exo pieces
@@ -341,7 +346,7 @@ for kind, table in (("mod", mods_cfg["modifications"]), ("defect", mods_cfg["def
     for m in rows(table):
         effects = []
         for e in rows(m.get("modifiers") or []):
-            path = "/".join(e["path"])
+            path = modifier_path(e)
             ranged_armour = path.startswith("hit_params/") and path.endswith("/ranged/armor")
             if path in RELEVANT or ranged_armour:
                 effects.append({"path": path, "op": "add" if e["type"] == 1 else "mul", "value": r(e["value"])})
@@ -388,7 +393,7 @@ REGENERATION = {"parameters/health_regeneration_speed_modifier": "speed",
 
 
 def regeneration_of(m):
-    effects = (("/".join(e["path"]), e["value"]) for e in rows(m.get("modifiers") or []))
+    effects = ((modifier_path(e), e["value"]) for e in rows(m.get("modifiers") or []))
     return {REGENERATION[path]: r(value) for path, value in effects if path in REGENERATION}
 
 
@@ -560,7 +565,8 @@ for kind, table in (("mod", mods_cfg["modifications"]), ("defect", mods_cfg["def
     for m in rows(table):
         kit, scales = {}, {}
         for e in rows(m.get("modifiers") or []):
-            path, name = "/".join(e["path"]), e["path"][-1].removesuffix("_modifier")
+            path = modifier_path(e)
+            name = path.rsplit("/", 1)[-1].removesuffix("_modifier")
             if e["path"][0] == "parameters" and len(e["path"]) == 2 and name in KIT:
                 assert e["type"] == 1, f"modification {m['id']}: {name} type {e['type']}, not added"
                 kit[name] = r(kit.get(name, 0) + e["value"])

@@ -4824,3 +4824,25 @@ fn pvb_min_actions_of_a_late_joiner_are_its_share_of_play() {
     let later = run(30_000);
     assert!(later.drop.is_some());
 }
+
+#[test]
+fn a_kept_reports_packed_record_is_checked_as_a_whole_kit() {
+    use survarium::v026g::scopes::fixtures::{self, COBRA, PSO_1};
+    use survarium::v026g::weapon_kit::{self, GRIP_SLOT, MUZZLE_SLOT};
+    use survarium::v026g::weapon_modules::{self, Kind};
+
+    let dictionary = fixtures::dictionary_of(&fixtures::with_scopes());
+    let host = dictionary.item_named("ak_74m").unwrap().dict_id;
+    // Two category-22 items as muzzle device and grip. Neither is used as
+    // an optic, even though the packed record is held in the scope slot.
+    let fits = [(host, PSO_1, Kind::Muzzle), (host, COBRA, Kind::Grip)];
+    let modules = weapon_modules::fixtures::modules(&fits);
+    let packed = weapon_kit::pack(&[
+        lobby::Upgrade { id: 61, a: PSO_1.into(), value: 0, param: MUZZLE_SLOT },
+        lobby::Upgrade { id: 62, a: COBRA.into(), value: 0, param: GRIP_SLOT },
+    ]);
+    assert_eq!(packed.len(), 1);
+    assert!(report_kit_fits(&dictionary, &modules, host, &[], packed[0]));
+    let lost = weapon_modules::fixtures::modules(&fits[..1]);
+    assert!(!report_kit_fits(&dictionary, &lost, host, &[], packed[0]));
+}

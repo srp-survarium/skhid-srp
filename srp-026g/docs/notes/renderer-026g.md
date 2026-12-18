@@ -918,17 +918,42 @@ Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral re
 102/255, which decodes to exactly 1. This includes the disabled path. No other clear
 changes. The 0.11e profiles use their authored AO radius and saturation.
 
-rt 1 is bound by 0.26g's two SSAO techniques and the SSDO pass alone (`t_frame_position_downsampled`,
-by name: 0x1CE6F3, 0x1CE88C, 0x1CEA3A), to a program that declares it: ssdo.ps does, the two stock SSAO
-programs do not (the resource names in the stock blobs). Patch 240's contact programs do not
-either, and without SSDO the first pass is not drawn, on any map (`ssao.decode_position` 0x17D92B,
-client-patches README "The ambient occlusion's contact program").
+0.26g offers rt 1 as `t_frame_position_downsampled` to both SSAO techniques and the SSDO pass
+(0x1CE6F3, 0x1CE88C, 0x1CEA3A). Only the stock ssdo.ps declares it. Patch 240's contact programs and
+ssao-filter@2's ssdo.ps both reconstruct positions from full-resolution depth.
+Patch 240 still draws that first pass when SSDO is on (`ssao.decode_position` 0x17D92B).
 
 PROVEN (targets 0x17DB99..0x17DD88, formats 0x163460..0x16373D). SSAO multiplies: the ambient
 diffuse (5.5) and the probe specular (5.3); nothing else. `t_ssdo_result` (rt 29, full resolution
 RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition sun term (6.1)
 and by the point and spot light shaders (4.4). Only with `r_ambient_occlusion_quality` = 3 and
 `r_ssdo`. Both options are user graphics settings (`st_options_ssao`, `st_options_ssdo` strings).
+
+**The SSDO program and magnified views (#4214).** The native shader forms the geometric
+normal from the cross product of two differences of neighbours in rt 1. It averages this with
+the shading normal. Of 32 directions to other points in rt 1, each with a dot product of at
+least 0.25 contributes its direction and weight, with a quadratic falloff to zero at 0.5 m.
+The sun and local lights use the result raised to the sixth power (§4.4). At 16 m a step in
+rt 1's half-float depth is 15.625 mm. At 10.833° vertical FOV and 1440 lines a pixel spans
+2.11 mm there. Seen through a scope, a sloping wall could occlude itself in stripes of equal
+view depth or darken all over except beside a foreground object.
+
+`ssao-filter@2` keeps the kernel and weights and changes the source of all 37 positions.
+`effect_ssdo::compile` offers `$user$position` as `t_position` at 0x1CEA29. The replacement
+[`ssdo.ps`](../../shaders/sm_4_0/ssdo.ps) uses patch 343's R32F depth at the centre of each
+sampled texel with the current projection. The half-resolution output and both filters are
+unchanged. Both shaders read 39 texture samples. The compiled instruction count increases
+from 650 to 978 (fxc, ps_4_0). The effect runs at AO quality 3 with r_ssdo enabled.
+
+Headless map 73 captures at 2560×1440, vertical FOV 10.833°, shadow and post-processing 3,
+TAA and temporal AO on, with and without SSDO (2026-12-17). The weapon was absent in all
+three runs. On the flat wall patches below, mean absolute luma difference from SSDO off
+(0–255, Rec. 709 coefficients on displayed RGB) fell as follows.
+
+| Eye, yaw, pitch | Wall rectangle [left, top, right, bottom) | v101 | ssao-filter@2 |
+|---|---|---:|---:|
+| (46.378, 2.062, 28.549), 273.4°, 1.4° | above the crate [157, 630, 341, 839) | 13.60 | 1.61 |
+| (24.407, 1.815, 11.907), 327.6°, 2.2° | above the truck [40, 471, 590, 708) | 43.70 | 2.98 |
 
 **The SSAO programs** (fxc `/dumpbin` of the stock blobs, 2026-11-29). `ao_parameters` (cb0) is
 (`ao_saturation`, `ao_radius`, -, -) of the environment. PROVEN (bytecode).
@@ -2180,6 +2205,105 @@ held weapon does, still no vector), `@17`'s error is 9.5 to 10.2 against
 `@16`'s 8.4 to 11.7 (0.4 more at half a pixel a frame, less from three
 quarters on). No case of the D3D11 test has a flagged surface nearer than
 2 m, so it takes `@16`'s paths.
+
+**School silhouettes** (test pack `temporal-aa@20`, #4195 and #4213). At a world
+depth step the resolve still sharpened individual jitter samples. At rest
+the sample nearest a pixel's centre got more than twice the average weight.
+In a turn the history filter could reject the sky side of a branch on a
+hit and the branch side on a miss, even when both moved together.
+
+At rest use equal phase weights at a world depth step. When jitter changes
+which side was sampled and both frames saw a world edge there, the old
+coverage survives a colour mismatch. Align a coherent outline to the
+pixel centre as for characters, and in motion align even sparse or newly
+uncovered detail. An object or reticle still cannot contribute an unmatched
+history tap. Only world edges with less than half a pixel of relative
+motion across every depth step share coverage, with bilinear weights.
+Otherwise retain the separate surfaces. A confirmed wire keeps its
+own coverage across a miss until the original phase or visibility tests
+expire it. Its neighbours now contain partial coverage too.
+
+`tools/check temporal-aa` draws a stationary diagonal at 20 m against
+sky at 1500 m and a half-pixel branch panning a quarter pixel per frame.
+After two warm-up cycles the next three measure luma levels. The branch
+error sums absolute coverage errors across three pixels in each row.
+The trail measures the vacated pixel just beyond those three.
+
+| D3D11 test | @19 | @20 |
+|---|---:|---:|
+| Stationary silhouette, peak frame step | 13 | 5 |
+| Stationary silhouette, mean coverage error | 8.94 | 5.82 |
+| Moving branch, mean error per row | 43.57 | 38.57 |
+| Moving branch, mean trail | 0.36 | 0.32 |
+
+School daylight, map 120, eye (58.088, 20.784, 35.176), direction
+(−0.992, −0.039, 0.121). Headless v101 replay at 2560×1440, vertical
+FOV 80°, native render scale, motion blur off, motion vectors on. With
+33 still frames the number of frame steps exceeding 8 luma levels near
+the crate (x 1095–1289, y 718–735) fell from 562 to 267. At (1219, 718)
+the first eight samples spanned 5–91 before and 50–61 after.
+
+On the distant roof (x 1178–1262) take the mean of the two pixels
+straddling each column's strongest average drop in y 456–489. The
+mean absolute step of this line's brightness fell from 0.87 to 0.48.
+The sky changed too. Subtracting the average of strips 3–5 pixels
+above and below gives 0.86 to 0.33. Individual pixels still vary.
+With AA off the same adjusted step was 0.06 over 17 frames.
+Weather runs in wall time and those bursts took 11.3, 24.4 and 6.7 s.
+
+School rain, map 757, eye (54.161, 17.141, 132.611), direction
+(−0.080, −0.012, −0.997). Same settings. Take the first 16 frames
+after the initial frame of each burst, one camera step per frame at
+75 Hz. Track the crown (x 1030–1239, y 305–474) with a plane at 27 m,
+the approximate depth from registering frames one jitter cycle apart.
+Mean absolute frame step in luma levels after aligning to that plane:
+
+| Camera | AA off | @19 | @20 |
+|---|---:|---:|---:|
+| At rest | 16.86 | 4.62 | 4.29 |
+| Walking 3.5 m/s | 17.83 | 8.90 | 7.12 |
+| Strafing 2 m/s | 16.45 | 13.03 | 9.39 |
+
+These are independent replays. The measured changes include wind,
+rain and any residual motion from the plane approximation.
+
+**Moving gradients** (`temporal-aa@21`, #4198 and #4200). This includes
+@20. Between silhouettes, a shadow or lit wall can have a smooth
+brightness gradient over the three-by-three neighbourhood. The weighted
+sample position relative to the jittered centre is the first moment
+of the Gaussian taps divided by their summed weight. The tent's moment
+is zero. Adding `sharpen * (current - tent)` multiplies the displacement
+by `1 + sharpen`. The remaining offset to the pixel centre times the
+local colour slope is the correction on a linear ramp. Estimate both
+slopes from the existing opposite taps. Apply the correction in proportion
+to motion up to half a pixel per frame, before the usual colour clamp.
+Depth steps, marked surfaces and object outlines keep their own filters.
+
+The D3D11 test tracks two perpendicular ramps of 32 levels per pixel
+through a pan of one pixel per frame along each axis. Maximum drift
+from their midpoint fell from 2 levels with @20 to 0 with @21. The
+four synthetic silhouette measurements above held with @21.
+
+Cologne, map 746, same resolution and FOV as School. The covered
+view looked from (32.569, 33.444, 20.200) toward (0.996, −0.085, 0.027),
+the outdoor view from (3.497, 33.454, 15.337) toward (−0.998, −0.040, 0.055).
+Turn 5°/s at 75 Hz and align 16 frames by camera rotation. The temporal
+measure below is the mean absolute second difference of luma in levels.
+The spatial gradient tracks the accompanying change in local contrast.
+
+| Region | Temporal @19 → @21 | Spatial @19 → @21 |
+|---|---:|---:|
+| Shadow edge | 2.57 → 2.36 | 6.67 → 6.66 |
+| Sunlit wall | 4.15 → 3.79 | 12.17 → 12.21 |
+| Grass in the opening | 6.21 → 3.86 | 12.67 → 9.70 |
+| Fence | 2.23 → 1.84 | 3.76 → 3.51 |
+| Skyline | 3.98 → 2.77 | 5.14 → 4.49 |
+
+With @19, switching off ambient occlusion or lowering shadow quality
+changed the first two temporal measures by at most 2%. Walking at
+3.5 m/s and aligning to the wall plane, @21 reduced them from 3.73
+to 3.55 and 5.70 to 5.36. The wall held its contrast through a turn.
+Foliage and the skyline softened, and wind varies between captures.
 
 ### 10.2 Motion blur
 

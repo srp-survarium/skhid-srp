@@ -8,6 +8,7 @@ package survarium.controls
    public final class LevelInsignia extends Bitmap
    {
       private static const FIRST:int = 100;
+      private static const BADGE_HEIGHT:int = 28;
       private static const BADGES:Array = [
          new League028Newcomers(),new League028Survivors(),new League028Researchers(),
          new League028Veterans(),new League028Masters(),new League028Legendary()
@@ -16,7 +17,8 @@ package survarium.controls
       public function LevelInsignia(ring:Rectangle)
       {
          super(null,"never",true);
-         var scale:Number = Math.min(ring.width / BADGES[0].width,ring.height / BADGES[0].height);
+         // The ring locates the badge. Its 22 px diameter loses detail in the artwork.
+         var scale:Number = BADGE_HEIGHT / BADGES[0].height;
          scaleX = scaleY = scale;
          x = ring.x + (ring.width - BADGES[0].width * scale) / 2;
          y = ring.y + (ring.height - BADGES[0].height * scale) / 2;

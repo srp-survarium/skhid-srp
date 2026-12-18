@@ -9,6 +9,7 @@ package
     import flash.net.URLRequest;
     import flash.system.ApplicationDomain;
     import flash.system.LoaderContext;
+    import flash.text.TextField;
 
     // Free for all's match results (docs/notes/ffa.md) with the lobby movie's own results screen
     // (SrvVictoryScreenReskin), told what the exe hands Flash (results.md §1): the server sends the
@@ -167,8 +168,8 @@ package
             var menus:Array = botMenus();
             var modes:Array = String(menus[1].rows).split(", ");
             require(modes.length == 5 && modes[0].split("=")[1] == "2" && modes[1].split("=")[1] == "4"
-                && modes[2] == "Protective device: blackout=6"
-                && modes[3] == "Faction Wars=21"
+                && modes[2] == "Protective Device: blackout=6"
+                && modes[3] == "Protective Device: Faction Wars=21"
                 && modes[4] == "Free for all=" + FREE_FOR_ALL, "the bot modes: " + menus[1].rows);
             require(menus[2].rows == "Rudnya=61, School=67, School · evening=69", "the bot maps of the first mode: " + menus[2].rows);
             // Choose School in the evening, then keep both choices in Blackout.
@@ -183,6 +184,11 @@ package
             menus[1].menu.selectedIndex = 3;
             menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 3));
             menus = botMenus();
+            menus[1].menu.validateNow();
+            var modeLabel:TextField = menus[1].menu.textField;
+            require(modeLabel.text == "Protective Device: Faction Wars" &&
+                (modeLabel.textWidth + 4) * modeLabel.scaleX <= modeLabel.width + 0.1,
+                "selected Faction Wars label: " + modeLabel.text + " width " + modeLabel.textWidth + " in " + modeLabel.width);
             require(menus[2].rows == "Rudnya=724, School=727, School · evening=728" && menus[2].menu.selectedIndex == 2,
                 "the Faction Wars map selection: " + menus[2].rows);
             menus[1].menu.selectedIndex = 4;

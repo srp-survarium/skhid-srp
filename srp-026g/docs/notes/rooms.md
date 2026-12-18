@@ -61,14 +61,20 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
-  - Each vote draws up to four ready Batteries, Team Deathmatch or Blackout bot maps
+  - Each vote draws up to four ready Protective Device, Team Deathmatch, Blackout or Faction Wars bot maps
     followed by up to four maps for humans from the whole pool. The row
     of the chosen card (`session::v026g::rooms::Row`) determines whether bots play.
     Each eligible map and weather may appear on both rows of one ballot, once
     per row. A map whose bot files are unavailable remains eligible for PvP.
-    The top row has gold
-    “With bots” labels. The lower row has blue “PvP” labels. A short pool
+    Each row puts Protective Device first, then Team Deathmatch, Blackout
+    and Faction Wars when drawn. Other modes follow in a fixed order.
+    The server orders the cards after drawing the maps and before counting
+    votes. The FFA-only room keeps its own order.
+    The top row has “PvP” labels. The lower row has gold “With bots” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
+    Each [Faction Wars](faction-wars.md#the-draw) card shows the two
+    participating factions' emblems in team order. They stay on that card
+    until the ballot ends. The card index sent when voting stays the same.
   - A player or lone squad must vote for bots. An empty vote, a human lead
     or a tie across both rows waits for opponents. Choosing bots starts a
     5 s countdown, however the player came in (the owner's of 2026-12-14:
@@ -79,11 +85,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     opposition stops the countdown without clearing any votes. With
     opponents, all cards can win.
   - A PvP win requires two opposing players and pays normal rewards. A bot
-    win uses the PvB limits, cooldown and rewards even if humans fill all
-    the starting places. The cooldown is checked once at the start, by the
-    card that starts (a BOTS card, or any card of a room with bots): a
-    member on it sits that round out and is told why. A late join into a
-    round with bots is refused while it lasts.
+    win uses the PvB match limits and rewards even if humans fill all
+    the starting places.
+  - After an AFK kick the player can join an existing room again, from the
+    list or through Play (#4222). Join match and the automatic countdown
+    take a fresh place if the round admits late arrivals. In a room made
+    with bots, newcomers still wait for the next round. The PvB cooldown
+    applies only to starting solo PvB and creating a new bot room.
   - Play fills the level rooms where the server's bots may play a public
     round (online, Player vs Bots on, a match at once, eight a side, a map of
     the pool whose bots' files are ready), else the brackets: never by which

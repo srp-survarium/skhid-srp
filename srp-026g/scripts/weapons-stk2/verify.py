@@ -14,9 +14,26 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / folder) for folder in ('research-mode', 'battery-hit')]
+sys.path[:0] = [str(HERE.parent / folder) for folder in ('research-mode', 'battery-hit', 'weapon-modules')]
 import bcw
 import clips
+from edits import tactical_models
+
+MODIFICATIONS = 'gameplay/items/modifications/modifications.options'
+
+
+def paired_reload(records, original):
+    """Apply the paired magazine's clip replacements to the stock reload slots."""
+    row, = (r for r in records if r.get('srp_base') == 2296 and r.get('srp_part') == 2682)
+    effects = row['modifiers']
+    assert {'path': ['data'], 'type': 3, 'value': ['srp_paired_mag', 1]} in effects
+    bank = {tuple(effect['path']): effect['value'] for effect in effects
+            if effect['type'] == 0 and effect['path'][0] == 'states'}
+    reload = {}
+    for field in ('animations', 'user_animations'):
+        reload[field] = [bank.pop(('states', 'reload', field, i)) for i in range(len(original[field]))]
+    assert not bank and reload['user_animations'][:4] == reload['user_animations'][4:]
+    return reload
 
 
 def walk(obj):
@@ -28,25 +45,28 @@ def walk(obj):
             yield from walk(value)
 
 
-def check_forms(get):
+def check_parts(get):
     dictionary = bcw.loads(get(['gameplay/db_static_dictionaries'])['gameplay/db_static_dictionaries'])
-    hosts = [*range(2296, 2300), *range(2301, 2313)]
     ids = [row['dict_id'] for row in dictionary['items_dict']]
-    assert [i for i in ids if 2296 <= i <= 2312] == list(range(2296, 2313)), 'model order'
-    guns = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] == 3 or r['dict_id'] in hosts}
-    ak74 = dictionary['srp_module_sets']['ak74']
-    assert [(s['slot'], s['parts']) for s in ak74['slots']] == [(7, [2682]), (8, [2683]), (9, [2685]), (10, [2686])]
-    assert ak74['forms'] == hosts
+    assert [i for i in ids if 2296 <= i <= 2312] == [2296], 'retired item in dictionary'
+    guns = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (3, 77, 2296)}
+    sets = dictionary['srp_module_sets']
+    ak74, rpd = sets['ak74'], sets['rpd']
+    names = tactical_models(ak74)
+    assert rpd['base'] == 77 and rpd['bodies'] == [{'gun': 2300, 'parts': [2684]}]
+    assert rpd['legacy'] == [{'id': 2300, 'parts': [2684]}]
     assert all('srp_form' not in row for row in guns.values())
     parts = {r['dict_id']: r for r in dictionary['items_dict'] if r['dict_id'] in (2682, 2683, 2684, 2685, 2686)}
     assert len(parts) == 5 and all(row['base_cost'] == 6000 for row in parts.values())
     def hosts_for(part):
         return {p['first_item'] for p in dictionary['items_compatibility'].values() if p['second_item'] == part}
 
-    assert hosts_for(2121) == (hosts_for(2119) - {216, 2244}) | {2227, 2228}
-    for i, allowed in [(2682, hosts), (2683, hosts), (2684, [77, 2300]), (2685, hosts), (2686, hosts)]:
-        assert hosts_for(i) == set(allowed)
-    names = [guns[i]['name'] for i in hosts]
+    # The premium Vepr and Saiga models are now paints. Compatibility
+    # belongs to the two base guns after the premium copies are retired.
+    assert hosts_for(2121) == (hosts_for(2119) - {216}) | {2227}
+    assert 2296 in hosts_for(2121)
+    for i in parts:
+        assert hosts_for(i) == {77 if i == 2684 else 2296}
     check_optic(get, dictionary, names)
     check_stocks(get, names, parts[2686])
     paths = {i: row['cfg_name'] for i, row in guns.items()}
@@ -65,42 +85,47 @@ def check_forms(get):
         pairs = dictionary['items_compatibility'].values()
         return {v for row in pairs if item in row.values() for v in row.values() if v != item}
 
-    for slot, i in enumerate(hosts):
-        icon = 100 if slot & 2 else 101
-        other = bcw.loads(files[paths[i]])
-        name = guns[i]['name']
-        assert other['object']['model'] == f'weapons/remodel_069/{name}/{name}'
-        data = dict(base['data'], srp_gun=i)
-        curve = other['recoil']
-        assert curve.keys() == base['recoil'].keys() | expected.keys()
-        assert all(abs(curve[key] - v) < 1e-6 for key, v in expected.items())
-        assert all(curve[key] == v for key, v in base['recoil'].items())
-        params = dict(base['parameters'])
-        if i != 2296:
-            params['drop_weight'] = 0
-        if slot & 1:
-            data['srp_paired_mag'] = 1
-            for key, value in [('reload_time', 2.0), ('reload_empty_time', 3.2)]:
-                assert abs(other['parameters'][key] - value) < 1e-5
-                params[key] = other['parameters'][key]
-            reload = other['states']['reload']
-            assert reload['user_animations'][:4] == reload['user_animations'][4:]
-            assert reload['sounds'] == base['states']['reload']['sounds']
-            paired = other
-            other = dict(other, states=dict(other['states'], reload=base['states']['reload']))
-        assert other['data'] == data
-        assert other['ui_desc']['combat_log_icon'] == icon
-        # the base's row is the AK-74M's; a form has none and takes the base's (srp_module_sets)
-        if i == 2296:
-            assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=i)
-        else:
-            assert not any(row['gun'] == i for row in views.values())
-        assert compatible(i) == (compatible(3) - {3269}) | {2682, 2683, 2685, 2686}  # The AK-74M's own appearance.
-        assert other['parameters'] == params
-        assert other.keys() == base.keys()
-        for key in base.keys() - {'ui_desc', 'object', 'data', 'parameters', 'recoil'}:
-            assert other[key] == base[key], (name, key)
-        print(name, len(compatible(i)), 'compatible items, rising vertical recoil, matching base stats and sounds')
+    other = bcw.loads(files[paths[2296]])
+    name = guns[2296]['name']
+    assert other['object']['model'] == f'weapons/remodel_069/{name}/{name}'
+    curve = other['recoil']
+    assert curve.keys() == base['recoil'].keys() | expected.keys()
+    assert all(abs(curve[key] - v) < 1e-6 for key, v in expected.items())
+    assert all(curve[key] == v for key, v in base['recoil'].items())
+    assert other['data'] == dict(base['data'], srp_gun=2296)
+    assert other['ui_desc']['combat_log_icon'] == 101
+    assert views['wpn_' + name] == dict(views['wpn_ak_74m'], gun=2296)
+    assert not any(2297 <= row['gun'] <= 2312 for row in views.values())
+    # The AK-74M's own paint and its 0.69d0 parts do not fit the AK-74.
+    donor, = (spec for spec in sets.values() if spec['base'] == 3)
+    donor_parts = {part for slot in donor['slots'] for part in slot['parts']}
+    assert compatible(2296) == (compatible(3) - donor_parts - {3269}) | {2682, 2683, 2685, 2686}
+    assert other.keys() == base.keys()
+    for key in base.keys() - {'ui_desc', 'object', 'data', 'recoil'}:
+        assert other[key] == base[key], (name, key)
+    print(name, len(compatible(2296)), 'compatible items, rising vertical recoil, matching base stats and sounds')
+
+    files.update(get([MODIFICATIONS]))
+    records = bcw.loads(files[MODIFICATIONS])['modifications']
+    mods = {row['id']: row for row in records if 'srp_part' in row}
+    for spec in (ak74, rpd):
+        slots = {part: s['slot'] for s in spec['slots'] for part in s['parts']}
+        assert set(slots) == {entry['part'] for entry in spec['modifications']}
+        for fit in spec['modifications']:
+            row = mods[fit['id']]
+            assert row['srp_base'] == spec['base'] and row['srp_part'] == fit['part']
+            assert row['drop_weight'] == 0
+            slot = slots[fit['part']]
+            assert row['modifiers'][0] == {'path': ['data'], 'type': 3, 'value': [f'srp_part_{slot}', fit['part']]}
+            if slot != 7:
+                assert len(row['modifiers']) == 1
+    pair, = (f for f in ak74['modifications'] if f['part'] == 2682)
+    assert pair['capacity'] == base['parameters']['magazine_capacity']
+    assert abs(pair['reload_time'] - 2.) < 1e-5 and abs(pair['reload_empty_time'] - 3.2) < 1e-5
+    factor, = (m for m in mods[pair['id']]['modifiers'] if m['path'] == ['parameters'])
+    assert factor['type'] == 3 and factor['value'][0] == 'srp_reload_factor'
+    assert abs(base['parameters']['reload_time'] * factor['value'][1] - pair['reload_time']) < 1e-5
+    paired = {'states': {'reload': paired_reload(records, other['states']['reload'])}}
     return dict(base, paired=paired), files
 
 
@@ -289,7 +314,7 @@ def main():
             subprocess.run([*command, '--out', folder, *paths], check=True, stdout=subprocess.DEVNULL)
             return {p: (folder / p).read_bytes() for p in paths}
 
-    base, refs = check_forms(get)
+    base, refs = check_parts(get)
     paths = [f'textures/weapons/ak74_tactical/ak74_tactical_{part:02}{suffix}.dds'
              for part in range(1, 7) for suffix in ('', '_nmap', '_smap', '_fmap')]
     for path, data in get(paths).items():

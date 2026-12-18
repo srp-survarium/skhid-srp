@@ -341,9 +341,7 @@ pub fn sellers_of_with(
     item: &Item,
     params: &ItemParams,
 ) -> Vec<(u8, u8)> {
-    // A form of a part set but its base: its parts make it (`dictionary::PartSet`).
-    let form = dictionary.part_set(item.dict_id).is_some_and(|set| set.base() != item.dict_id);
-    if item.is_premium || is_not_sold(item) || form {
+    if item.is_premium || is_not_sold(item) {
         return Vec::new();
     }
     if is_shop_camo(item, params) {

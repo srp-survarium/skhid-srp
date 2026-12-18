@@ -2,7 +2,7 @@
 //! and premium copies and the paint twins the owner folded into their plain items (2026-12-04 to
 //! 2026-12-16), the scope variants made for those copies alone, and the PPSh-41 "Drum", the PPSh
 //! with the drum, a magazine part of the PPSh's since 2026-12-17 (`docs/notes/weapon-parts.md`): an
-//! owned one is the PPSh wearing it, a form of the PPSh's set like any. Their dictionary entries are
+//! owned one goes through the v101 form at load and becomes a PPSh with the drum fitted. Their entries are
 //! gone (`scripts/content-edit/retired-items-1.json`, the owner, 2026-12-17; the Drum's, pack
 //! weapons-069@20); their ids stay here.
 //!
@@ -18,7 +18,8 @@ use super::game_data::GameDataError;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Retired {
     pub copy: u16,
-    /// Its plain item: a saved copy becomes it, keeping its own modifications and upgrades.
+    /// Its replacement. For the PPSh drum this is a historical form, subsequently
+    /// resolved through the same game data as a v101 gun.
     pub plain: u16,
     /// Its look, the plain item's own camouflage, given once to its owner; none for the first
     /// eleven, retired before the looks were made.
@@ -114,6 +115,13 @@ pub fn current(dict_id: u16) -> u16 {
     copy_of(dict_id).map_or(dict_id, |retired| retired.plain)
 }
 
+/// The live id for a copy or historical form. The PPSh drum sold before v101
+/// and its v101 form have the same legacy selection and therefore the same base.
+pub fn current_in(dictionary: &Dictionary, dict_id: u16) -> u16 {
+    let replacement = current(dict_id);
+    dictionary.legacy_parts(replacement).map_or(replacement, |(base, _)| base)
+}
+
 /// The start's check of the game data's `dictionary`: no entry has a retired id, and each copy's
 /// plain item and look are there, the look the plain item's own camouflage.
 pub fn check(dictionary: &Dictionary) -> Result<(), GameDataError> {
@@ -125,11 +133,17 @@ fn check_in(copies: &[Retired], variants: &[u16], dictionary: &Dictionary) -> Re
         return Err("the table is not sorted".into());
     }
     let ids = copies.iter().map(|retired| retired.copy).chain(variants.iter().copied());
-    if let Some(item) = ids.filter_map(|id| dictionary.item(id)).next() {
-        return Err(format!("item {} `{}` has a retired id: an id is never given again", item.dict_id, item.name));
+    for id in ids {
+        if let Some(item) = dictionary.item(id) {
+            return Err(format!("item {} `{}` has a retired id: an id is never given again", item.dict_id, item.name));
+        }
+        if dictionary.legacy_parts(id).is_some() {
+            return Err(format!("legacy weapon form {id} conflicts with a retired id"));
+        }
     }
     for retired in copies {
-        if dictionary.item(retired.plain).is_none() || copy_of(retired.plain).is_some() {
+        let target = dictionary.legacy_parts(retired.plain).map_or(retired.plain, |(base, _)| base);
+        if dictionary.item(target).is_none() || copy_of(retired.plain).is_some() {
             return Err(format!("copy {}: its plain item {} is no item", retired.copy, retired.plain));
         }
         if let Some(look) = retired.look

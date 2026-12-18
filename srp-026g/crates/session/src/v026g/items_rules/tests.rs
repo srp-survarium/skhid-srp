@@ -1824,7 +1824,8 @@ fn a_weapons_upgrades_go_to_the_client_packed_in_the_weapon_kit() {
     let rifle = give(&mut account, "ak_74m", &[]);
     let vest = give(&mut account, "edge_torso_2", &[]);
     assert!(is_weapon(dict("ak_74m")) && !is_weapon(dict("edge_torso_2")));
-    assert_eq!(upgrade_capacity(dict("ak_74m")), 7);
+    let gun = dict("ak_74m");
+    assert_eq!(upgrade_capacity(gun), 7 + Dictionary::shared().part_set(gun).map_or(0, |set| set.slots.len()));
     assert_eq!(upgrade_capacity(dict("edge_torso_2")), limits::UPGRADES);
     let camo = account.add_item(dict("camo_city"), FULL_CONDITION);
     let scope = account.add_item(69, FULL_CONDITION);
@@ -2044,4 +2045,96 @@ fn a_scope_items_reticle_is_set_through_46_05() {
         Ok(Placed::Reticle)
     );
     assert_eq!(account.reticles.chosen().count(), 0);
+}
+
+#[test]
+fn migrating_forms_keeps_the_guns_and_restores_only_missing_parts() {
+    use crate::v026g::presets::{Preset, PresetSlot};
+
+    let mut account = rich();
+    let drum_gun = account.add_item(2295, 68);
+    let form = account.add_item(3853, 73);
+    let fitted = account.add_item(4111, 84);
+    let owned = account.add_item(2700, FULL_CONDITION);
+    let scope = Upgrade { id: 501, a: 2101, value: 0, param: 3 };
+    let paint = Upgrade { id: 502, a: 601, value: 0, param: 2 };
+    let weapon = account.item_mut(drum_gun).unwrap();
+    weapon.modifications = vec![(2064, false), (2084, false)];
+    weapon.reroll = Reroll {
+        modification: 2064,
+        offer: Some((2064, RerollChoices::new(&[2063, 2074]).unwrap())),
+    };
+    weapon.upgrades = vec![scope, paint];
+    let mut expected = weapon.clone();
+    let worn = Some(KitSlot { item_id: drum_gun, count: 1 });
+    account.kits[0].slots[7] = worn;
+    let mut saved = Preset::EMPTY;
+    saved.kits[0][7] = Some(PresetSlot { item_id: drum_gun, dict_id: 2295, count: 1 });
+    saved.kits[1][7] = Some(PresetSlot { item_id: form, dict_id: 3853, count: 1 });
+    // The gun of this saved slot was sold. Its part is not owed.
+    saved.kits[2][7] = Some(PresetSlot { item_id: 450, dict_id: 4112, count: 1 });
+    account.presets[1] = Some(saved);
+
+    let ppsh = dict("ppsh");
+    let ak = dict("ak_74m");
+    let historical = |id| -> Option<(u16, &'static [(BodySlot, u16)])> {
+        match id {
+            3853 => Some((ppsh, &[(BodySlot::Magazine, 2740)])),
+            4111 => Some((ak, &[(BodySlot::Magazine, 2740), (BodySlot::Stock, 2700)])),
+            4112 => Some((ak, &[(BodySlot::Forend, 2701)])),
+            _ => None,
+        }
+    };
+    let before = account.inventory.len();
+    retired_items_to_plain(&mut account);
+    assert_eq!(account.item(drum_gun).unwrap().dict_id, 3853);
+    let restored = convert_forms(&mut account, historical);
+    assert_eq!(restored.len(), 1);
+    let (part, id) = restored[0];
+    assert_eq!(part, 2740);
+    assert_eq!(account.item(id).unwrap().dict_id, part);
+    assert_eq!(account.inventory.len(), before + 1);
+    let drum = Upgrade { id, a: 2740, value: 0, param: BodySlot::Magazine as u8 };
+    let stock = Upgrade { id: owned, a: 2700, value: 0, param: BodySlot::Stock as u8 };
+    expected.dict_id = ppsh;
+    expected.upgrades.push(drum);
+    assert_eq!(account.item(drum_gun), Some(&expected));
+    assert_eq!(account.item(form).unwrap().upgrades, [drum]);
+    assert_eq!(account.item(fitted).unwrap().upgrades, [drum, stock]);
+    assert_eq!(account.kits[0].slots[7], worn);
+    let saved = account.presets[1].as_ref().unwrap();
+    assert_eq!(saved.kits[0][7], Some(PresetSlot { item_id: drum_gun, dict_id: ppsh, count: 1 }));
+    assert_eq!(saved.kits[1][7].unwrap().dict_id, ppsh);
+    assert_eq!(saved.kits[2][7].unwrap().dict_id, ak);
+    let once = account.clone();
+    assert!(retired_items_to_plain(&mut account).is_empty());
+    assert!(convert_forms(&mut account, historical).is_empty());
+    assert_eq!(account, once);
+}
+
+#[test]
+fn selling_body_parts_reuses_other_copies_until_the_last_one_is_gone() {
+    let mut account = rich();
+    let first = account.add_item(2740, FULL_CONDITION);
+    let other = account.add_item(2740, FULL_CONDITION);
+    let hosts = [account.add_item(dict("ppsh"), 65), account.add_item(dict("ppsh"), 83)];
+    let drum = |id| Upgrade { id, a: 2740, value: 0, param: BodySlot::Magazine as u8 };
+    for (index, host) in hosts.into_iter().enumerate() {
+        account.item_mut(host).unwrap().upgrades.push(drum(first));
+        account.kits[index].slots[7] = Some(KitSlot { item_id: host, count: 1 });
+    }
+    account.sync_kits();
+    let revisions = [account.kits[0].revision, account.kits[1].revision];
+    for (index, sold) in [first, other].into_iter().enumerate() {
+        account.inventory.retain(|item| item.item_id != sold);
+        assert!(account.sync_kits());
+        for (kit, host) in hosts.into_iter().enumerate() {
+            let item = account.item(host).unwrap();
+            assert_eq!(item.dict_id, dict("ppsh"));
+            assert_eq!(item.upgrades, if index == 0 { vec![drum(other)] } else { Vec::new() });
+            assert_eq!(account.kits[kit].slots[7].unwrap().item_id, host);
+            assert_eq!(account.kits[kit].revision, revisions[kit] + index as u32 + 1);
+        }
+        assert!(!account.sync_kits());
+    }
 }

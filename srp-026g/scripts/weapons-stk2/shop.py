@@ -88,8 +88,8 @@ def build_pack(args):
             row += 1
         model, icon = shop_part(args.modules, args.stock if key == 'rpd_legs' else args.art, key, gun, surface, files)
         path = f'gameplay/items/attachments/parts/srp_{key}.options'
-        # No engine modifier is applied: the equipped configuration already
-        # owns the mesh and the game's reload set.
+        # The item supplies a shop preview. The part set supplies the
+        # global modification for this weapon and part when equipped.
         config = {
             'parameters': {'weight': 0.0, 'modification': 995000 + item},
             'modifications': [{'id': 995000 + item, 'modifiers': []}],

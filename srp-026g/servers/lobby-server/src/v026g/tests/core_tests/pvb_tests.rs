@@ -758,7 +758,7 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
 }
 
 #[test]
-fn pvb_afk_cooldown_blocks_kicked_account_for_solo_and_bot_rooms_until_expiry() {
+fn pvb_afk_cooldown_blocks_solo_play_and_bot_room_creation_until_expiry() {
     use crate::v026g::pvb::{DEFAULT_AFK_COOLDOWN_S, parse_afk_cooldown};
     use survarium::v026g::lobby::rooms::{ROOM_CREATE_BOTS, ROOM_PIN_BASE};
 
@@ -788,7 +788,7 @@ fn pvb_afk_cooldown_blocks_kicked_account_for_solo_and_bot_rooms_until_expiry() 
     assert!(
         alice_msgs.iter().any(|m| matches!(
             m,
-            Decoded::ChatText { body, .. } if body.contains("300s")
+            Decoded::ChatText { body, .. } if body.contains("300s") && body.contains("rejoin rooms")
         )),
         "kicked player should receive PvB cooldown notice: {alice_msgs:?}"
     );

@@ -62,6 +62,9 @@ package
 
       private static const ARMOUR:int = 9010;
 
+      private static const HELMET:int = 9011;
+      private static const HELMET_ID:int = 81;
+
       private static const DECAL_A:int = 9020;
 
       private static const DECAL_B:int = 9021;
@@ -236,37 +239,18 @@ package
             domain.getDefinition("survarium.data.LocalizationData").setData(text("english"));
             at = "AK-74 modules";
             var factory:Object = domain.getDefinition("survarium.item.ItemFactory");
-            for(var build:int = 0; build < 16; build++)
+            for each(var part:int in [2682,2683,2684,2685,2686,2740])
             {
-               var form:int = (build < 4 ? 2296 : 2297) + build;
-               var parts:Array = [2682,2683,2685,2686];
-               for(var bit:int = 0; bit < 4; bit++)
-               {
-                  require(Window.heldPart(form,7 + bit) == ((build & (1 << bit)) != 0 ? parts[bit] : 0),"independent AK-74 parts");
-               }
-               require(factory.formName(form) == null,"no context-menu switch");
+               require(Window.filterCategory({category:Category.SCOPES,dictId:part}) == Category.OTHER_ATTACHMENTS,"Other attachment filter");
             }
-            require(Window.heldPart(3,7) == 0 && Window.heldPart(2300,9) == 2684,"AK-74M unchanged, the RPD's bipod");
-            for each(var host:int in [2296,2297,2298,2299,2301,2302,2303,2304,2305,2306,2307,2308,2309,2310,2311,2312])
-            {
-               Window.addCompatibility(host,2682);
-               Window.addCompatibility(host,2683);
-               Window.addCompatibility(host,2685);
-               Window.addCompatibility(host,2686);
-               require(Window.slotTakes(host,10,2686) && !Window.slotTakes(host,9,2686),"AK-74 stock");
-               require(Window.slotTakes(host,9,2685),"AK-74 bipod");
-               require(Window.slotTakes(host,7,2682) && Window.slotTakes(host,8,2683),"AK-74 parts");
-               require(!Window.slotTakes(host,9,2684) && !Window.slotTakes(3,7,2682),"exclusive parts");
-            }
-            for each(host in [77,2300])
-            {
-               Window.addCompatibility(host,2684);
-               for each(var part:int in [2682,2683,2684,2685,2686])
-               {
-                  require(Window.filterCategory({category:Category.SCOPES,dictId:part}) == Category.OTHER_ATTACHMENTS,"Other attachment filter");
-               }
-               require(Window.slotTakes(host,9,2684) && !Window.slotTakes(host,9,2685) && factory.formName(host) == null,"bipod in Attachments only");
-            }
+            for each(part in [2682,2683,2685,2686]) Window.addCompatibility(2296,part);
+            Window.addCompatibility(77,2684);
+            Window.addCompatibility(106,2740);
+            require(Window.slotTakes(2296,10,2686) && !Window.slotTakes(2296,9,2686),"AK-74 stock");
+            require(Window.slotTakes(2296,9,2685),"AK-74 bipod");
+            require(Window.slotTakes(2296,7,2682) && Window.slotTakes(2296,8,2683),"AK-74 parts");
+            require(!Window.slotTakes(2296,9,2684) && !Window.slotTakes(3,7,2682),"exclusive parts");
+            require(Window.slotTakes(77,9,2684) && !Window.slotTakes(77,9,2685) && factory.formName(77) == null,"bipod in Attachments only");
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
             for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_paint","camo_big","vouchers","modifiers"])
@@ -277,7 +261,14 @@ package
             // the game's name: the pairs tell a camouflage by it (UpgradeWindow.isCamouflage)
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
             descriptor.setItemsDictionary([item(GLOVES,Category.GLOVES,"Sniper gloves",0,0),item(GLOVE_SKIN,Category.CAMOUFLAGES,"Snow-20 gloves",0,0),
-               item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+               item(2296,Category.ASSAULT_RIFLES,"AK-74",2,1),item(77,Category.MACHINE_GUNS,"RPD",2,1),
+               item(3,Category.ASSAULT_RIFLES,"AK-74M",2,1),item(222,Category.MACHINE_GUNS,"RPK-74M",2,1),
+               item(2702,Category.SCOPES,"Bakelite",0,0),
+               item(106,Category.SUBMACHINE_GUNS,"PPSh",2,1),item(2740,Category.SCOPES,"Drum",0,0),
+               item(2682,Category.SCOPES,"Paired magazine",0,0),item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(HELMET,Category.HELMETS,"Helmet",1,0),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+            descriptor.getItemDescription(3).item_properties = [{prop_id:134,prop_value:30},{prop_id:138,prop_value:2.4}];
+            descriptor.getItemDescription(222).item_properties = [{prop_id:134,prop_value:45},{prop_id:138,prop_value:3},{prop_id:162,prop_value:3.5 / 3}];
+            descriptor.getItemDescription(106).item_properties = [{prop_id:134,prop_value:35},{prop_id:138,prop_value:2.775},{prop_id:162,prop_value:3.7 / 2.775}];
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
             Window.addCompatibility(STOCK_RIFLE,SCOPE);
@@ -301,7 +292,7 @@ package
             at = "the shop";
             var shop:* = new (C("survarium.controls.GangShop"))();
             shop.registerItemDescriptor(descriptor);
-            shop.setupShopItems([RIFLE,STOCK_RIFLE,ARMOUR,DECAL_A,DECAL_B,DECAL_C,SCOPE,CAMO,CAMO_OTHER,MODULE_RIFLE,GRIP_RIFLE,DEVICE,GRIP,WIDE_RIFLE,OPTIC_A,OPTIC_B,DEVICE_SHOP,GRIP_OTHER].map(function(dictId:int, i:int, a:Array):Object
+            shop.setupShopItems([106,2740,RIFLE,STOCK_RIFLE,ARMOUR,DECAL_A,DECAL_B,DECAL_C,SCOPE,CAMO,CAMO_OTHER,MODULE_RIFLE,GRIP_RIFLE,DEVICE,GRIP,WIDE_RIFLE,OPTIC_A,OPTIC_B,DEVICE_SHOP,GRIP_OTHER].map(function(dictId:int, i:int, a:Array):Object
             {
                return {dictId:dictId,faction_id:0,level:0,cost:100,condition_or_stack:10000};
             }));
@@ -403,10 +394,11 @@ package
                   });
                   inventory.setupShopItems(offers);
                   inventory.setupBundleData([]);
-                  inventory.setupInventoryData([owned(RIFLE_ID,RIFLE),owned(ARMOUR_ID,ARMOUR),owned(STOCK_RIFLE_ID,STOCK_RIFLE),owned(DECAL_A_ID,DECAL_A),owned(DECAL_B_ID,DECAL_B),owned(DECAL_C_ID,DECAL_C),owned(SCOPE_ID,SCOPE),owned(CAMO_HIGH_ID,CAMO),owned(CAMO_LOW_ID,CAMO),owned(CAMO_OTHER_ID,CAMO_OTHER),owned(OWN_CAMO_ID,OWN_CAMO),owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(GRIP_RIFLE_ID,GRIP_RIFLE),owned(DEVICE_ID,DEVICE),owned(GRIP_ID,GRIP),owned(WIDE_RIFLE_ID,WIDE_RIFLE),owned(OPTIC_A_HIGH_ID,OPTIC_A),owned(OPTIC_A_LOW_ID,OPTIC_A),owned(OPTIC_B_ID,OPTIC_B)]);
+                  inventory.setupInventoryData([owned(HELMET_ID,HELMET),owned(RIFLE_ID,RIFLE),owned(ARMOUR_ID,ARMOUR),owned(STOCK_RIFLE_ID,STOCK_RIFLE),owned(DECAL_A_ID,DECAL_A),owned(DECAL_B_ID,DECAL_B),owned(DECAL_C_ID,DECAL_C),owned(SCOPE_ID,SCOPE),owned(CAMO_HIGH_ID,CAMO),owned(CAMO_LOW_ID,CAMO),owned(CAMO_OTHER_ID,CAMO_OTHER),owned(OWN_CAMO_ID,OWN_CAMO),owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(GRIP_RIFLE_ID,GRIP_RIFLE),owned(DEVICE_ID,DEVICE),owned(GRIP_ID,GRIP),owned(WIDE_RIFLE_ID,WIDE_RIFLE),owned(OPTIC_A_HIGH_ID,OPTIC_A),owned(OPTIC_A_LOW_ID,OPTIC_A),owned(OPTIC_B_ID,OPTIC_B)]);
                   require(inventory.getInventoryItemOf(CAMO).itemId == CAMO_LOW_ID,"getInventoryItemOf gives the lowest item of a dict id (" + inventory.getInventoryItemOf(CAMO).itemId + ")");
                   require(inventory.getInventoryItemOf(4242) == null,"getInventoryItemOf gives null for a dict id not owned");
-                  // armour first, before any weapon: the movie's window
+                  // Open a helmet before any weapon changes the original slot positions.
+                  checkHelmet();
                   open(ARMOUR_ID,[{id:DECAL_A_ID,param:0},{id:DECAL_B_ID,param:1},{id:CAMO_HIGH_ID,param:3}]);
                   break;
                case 1:
@@ -757,10 +749,17 @@ package
                   checkRows(1,paneY);
                   require(inventory.scrollBar.position == inventoryPosition,"scrolling attachments leaves the inventory in place");
                   wheel(-3);
-                  wheel(-3);
-                  wait = 45;
+                  wait = 3;
                   break;
                case 30:
+                  // The tween has now consumed its props. Repeat the wheel tick, then
+                  // rebind the inventory while the new tween is also in flight.
+                  require(scroll.position > 20 && scroll.position < 40,"interrupt a moving list");
+                  wheel(-3);
+                  wait = 3;
+                  break;
+               case 31:
+                  window.setData(inventory.getInventoryItem(MODULE_RIFLE_ID),false);
                   checkRows(3,paneY);
                   window.itemUpdated(inventory.getInventoryItem(MODULE_RIFLE_ID));
                   checkRows(3,paneY);
@@ -771,13 +770,13 @@ package
                   scroll.thumb.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,3));
                   wait = 45;
                   break;
-               case 31:
+               case 32:
                   checkRows(2,paneY);
                   scroll.position = 7;
                   scroll.dispatchEvent(new Event(Event.COMPLETE));
                   wait = 45;
                   break;
-               case 32:
+               case 33:
                   checkRows(0,paneY);
                   window.selectAgeements(Category.SCOPES,2686);
                   checkRows(3,paneY);
@@ -791,30 +790,48 @@ package
                   wheel(-3);
                   wait = 45;
                   break;
-               case 33:
+               case 34:
                   checkRows(2,paneY);
                   require(window.reticleSlots[0] && window.reticleSlots[0].itemId == SCOPE_ID,"scrolled optics keep their reticle");
                   open(MODULE_RIFLE_ID,[]);
                   checkRows(0,paneY);
-                  inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(ARMOUR_ID,ARMOUR)]);
+                  inventory.setupInventoryData([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(ARMOUR_ID,ARMOUR),owned(HELMET_ID,HELMET),owned(DECAL_A_ID,DECAL_A)]);
+                  checkHelmet();
+                  open(MODULE_RIFLE_ID,[]);
+                  checkRows(0,paneY);
                   open(ARMOUR_ID,[]);
                   require(frame().height == 568,"armour restores the stock window after seven slots");
                   break;
-               case 34:
+               case 35:
                   inventory.setupInventoryData([owned(92682,2682)]);
                   checkPairedCard();
                   break;
-               case 35:
+               case 36:
                   inventory.setupInventoryData([owned(GLOVES_ID,GLOVES),owned(GLOVE_SKIN_ID,GLOVE_SKIN),owned(CAMO_LOW_ID,CAMO),owned(OWN_CAMO_ID,OWN_CAMO)]);
                   open(GLOVES_ID,[]);
                   break;
-               case 36:
+               case 37:
                   require(window.camoSlot.visible && !window.decalSlot.visible && !window.decalSlot1.visible && !window.decalSlot2.visible,"only the glove skin slot");
                   expectCamouflages("Sniper gloves",[GLOVE_SKIN]);
                   doubleClick(CAMO_LOW_ID,false);
                   doubleClick(OWN_CAMO_ID,false);
                   doubleClick(GLOVE_SKIN_ID,true);
                   expect("Sniper gloves with Snow-20",[0,0,0,GLOVE_SKIN_ID]);
+                  break;
+               case 38:
+                  window.closePopup();
+                  checkPartRows();
+                  lobby.player_profile.profileItems.dataProvider = new (C("scaleform.clik.data.DataProvider"))([]);
+                  inventory.setupInventoryData([owned(501,106)]);
+                  open(501,[]);
+                  buys = [];
+                  require(Window.buyAttachment(listed(2740,"shop")) && buys.length == 1 && buys[0].dictId == 2740 && buys[0].origin == "upgrade",
+                          "buy a drum into its slot like a scope");
+                  inventory.setupInventoryData([owned(501,106),owned(502,106),owned(503,2740)]);
+                  open(501,[]);
+                  break;
+               case 39:
+                  checkDrum();
                   break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
@@ -835,12 +852,12 @@ package
       {
          var ListEvent:Class = C("scaleform.clik.events.ListEvent");
          var item:* = inventory.getInventoryItem(itemId);
-         var before:String = slots().concat(attachmentSlots(),[window.secondSightSlot]).map(function(s:*, i:int, a:Array):String
+         var before:String = slots().concat(attachmentSlots(),[window.secondSightSlot],window.partSlots).map(function(s:*, i:int, a:Array):String
          {
             return s.data ? String(s.data.itemId) : "0";
          }).join(",");
          inventory.itemsTileList.dispatchEvent(new ListEvent(ListEvent.ITEM_DOUBLE_CLICK,false,true,-1,-1,-1,null,item));
-         var after:String = slots().concat(attachmentSlots(),[window.secondSightSlot]).map(function(s:*, i:int, a:Array):String
+         var after:String = slots().concat(attachmentSlots(),[window.secondSightSlot],window.partSlots).map(function(s:*, i:int, a:Array):String
          {
             return s.data ? String(s.data.itemId) : "0";
          }).join(",");
@@ -851,6 +868,100 @@ package
 
       // the grip bought by the double click, by its guessed id
       private var guessedGrip:int = 0;
+
+      // The exe includes a modification id even when the row has no visible properties.
+      private static function mod(id:int) : Object
+      {
+         return {id:id,state:0,props:[],icon:0};
+      }
+
+      private function checkPartRows() : void
+      {
+         var Parts:Object = domain.getDefinition("survarium.item.WeaponParts");
+         require(Parts.magazineStats(2702,3).length == 0,"a cosmetic AK magazine has no bonus lines");
+         var smaller:Array = Parts.magazineStats(2702,222);
+         require(smaller.length == 3 && smaller[0].delta == -15 && smaller[1].delta == -500 && smaller[2].delta == -583,
+                 "the same magazine costs the RPK rounds and speeds up both reloads");
+         var shared:Array = Parts.magazineStats(2702,-1);
+         require(shared.length == 2 && shared[0].gun == "RPK-74M" && shared[1].percent == -16.7,
+                 "a shared magazine names the affected gun in the shop");
+         var parts:Array = [2682,2683,2685,2686];
+         for(var build:int = 0; build < 16; build++)
+         {
+            var raw:Object = owned(504,2296);
+            raw.modifiers.push(mod(91),mod(92));
+            for(var bit:int = 0; bit < 4; bit++)
+               if(build & (1 << bit)) raw.modifiers.push(mod(101 + bit));
+            raw.rarity_level = Math.min(3,raw.modifiers.length);
+            inventory.setupInventoryData([raw]);
+            var rifle:* = inventory.getInventoryItem(504);
+            require(rifle.dictId == 2296 && rifle.rank == 2 && rifle.modifiers.length == 2,"AK-74 keeps its two rolls and one ID, build " + build);
+            require(Parts.rolls(2296,raw.modifiers).length == 2,"reroll list excludes parts");
+            for(bit = 0; bit < 4; bit++)
+               require((rifle.parts ? rifle.parts.inSlot(7 + bit) : 0) == ((build & (1 << bit)) ? parts[bit] : 0),"independent AK-74 parts");
+         }
+         raw = owned(505,77);
+         raw.modifiers = [mod(105)];
+         raw.rarity_level = 1;
+         inventory.setupInventoryData([raw]);
+         var rpd:* = inventory.getInventoryItem(505);
+         require(rpd.dictId == 77 && rpd.parts.inSlot(9) == 2684 && rpd.rank == 0 && !rpd.modifiers.length,"RPD bipod without rolls");
+      }
+
+      private function checkDrum() : void
+      {
+         var magazine:* = window.partSlots[0];
+         require(magazine.visible && !magazine.data,"PPSh starts on its box magazine");
+         external().calls = [];
+         doubleClick(503,true);
+         requireCalled("fit the drum","relocate_upgrade_item 501 503 7");
+         var raw:Object = owned(501,106);
+         raw.modifiers = [mod(106)];
+         raw.rarity_level = 1;
+         inventory.updateInventoryItem(raw);
+         var gun:* = inventory.getInventoryItem(501);
+         window.itemUpdated(gun);
+         require(gun.dictId == 106 && gun.rank == 0 && !gun.modifiers.length && magazine.data.itemId == 503,
+                 "an account update preserves the gun and drum");
+         var hint:* = new (C("InventoryItemHint"))();
+         addChild(hint);
+         hint.data = inventory.getInventoryItem(503);
+         var lines:* = hint.defaultModifiersList.dataProvider;
+         require(hint.defaultModifiersList.visible && lines.length == 3,"the fitted drum keeps its tradeoffs");
+         require(lines[0].label.indexOf("71 <green>(+36)") >= 0,"drum capacity over the factory magazine");
+         require(lines[1].label.indexOf("<red>(+1.43s)") >= 0 && lines[2].label.indexOf("<red>(+1.90s)") >= 0,
+                 "the drum slows both reloads");
+         removeChild(hint);
+         var card:Array = gun.properties;
+         require(card[0].prop_value == 71 && card[1].prop_value == 4.202 && Math.abs(card[1].prop_value * card[2].prop_value - 5.603) < 0.0001,
+                 "the drum's capacity, tactical and empty reload");
+         require(inventory.getInventoryItem(502).properties[0].prop_value == 35 && inventory.createItem(106).properties[0].prop_value == 35,
+                 "another PPSh and the shop keep the box magazine");
+         var copy:* = gun.clone();
+         external().calls = [];
+         magazine.dropSlot();
+         requireCalled("remove the drum","drop_upgrade_item 501 503");
+         window.itemUpdated(gun);
+         require(magazine.data && magazine.data.itemId == 503,"a refused removal restores the drum");
+         inventory.updateInventoryItem(owned(501,106));
+         window.itemUpdated(gun);
+         require(!magazine.data && !gun.parts && gun.properties[0].prop_value == 35 && gun.properties[1].prop_value == 2.775,
+                 "the empty part list restores the box magazine and reload");
+         require(copy.parts.inSlot(7) == 2740 && copy.properties[0].prop_value == 71,"copies keep their own card");
+         for each(var renderer:String in ["SrvItemRendererInv","SrvItemRendererFull"])
+         {
+            var tile:* = new (C(renderer))();
+            lobby.addChild(tile);
+            tile.data = copy;
+            tile.validateNow();
+            require(tile.paintedIcon.visible,renderer + " marks a gun with only a part fitted");
+            tile.data = gun;
+            tile.validateNow();
+            require(!tile.paintedIcon.visible,renderer + " clears the mark on a bare gun");
+            lobby.removeChild(tile);
+         }
+         trace("WEAPONKIT 16 AK-74 builds, RPD bipod and PPSh drum on one ID each");
+      }
 
       // The list's entry of a dict id, owned ("owned") or the shop's ("shop").
       private function listed(dictId:int, kind:String) : *
@@ -1133,6 +1244,20 @@ package
          removeChild(hint);
       }
 
+      private function checkHelmet() : void
+      {
+         open(HELMET_ID,[{id:DECAL_A_ID,param:0}]);
+         expect("helmet with a decal",[DECAL_A_ID,0,0,0]);
+         var bounds:Rectangle = frame();
+         var footer:Rectangle = window.btnAccept.getBounds(window.container);
+         var ring:Rectangle = square(window.decalSlot);
+         require(bounds.height < 270 && bounds.containsRect(footer),"short helmet frame with Confirm inside");
+         require(ring.top >= 35 && ring.bottom <= footer.top && window.decalSlot.actualScaleX == 1 &&
+                 label(window.decalSlot).bottom <= footer.top,"full-size helmet decal between title and Confirm");
+         require(!window.camoSlot.visible && !window.decalSlot1.visible && !window.decalSlot2.visible &&
+                 !window.container.getChildByName("attachmentScroll").visible,"only the helmet decal slot");
+      }
+
       private function checkRows(first:int, paneY:Number) : void
       {
          var parts:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot].concat(window.partSlots.slice(0,4));
@@ -1268,7 +1393,7 @@ package
          for(i = 0; i < window.container.numChildren; i++)
          {
             child = window.container.getChildAt(i);
-            if(child.y >= 521 && child.width > 150 && !(child is C("scaleform.clik.core.UIComponent")))
+            if(child.visible && child.y >= best.bottom - 47 && child.width > 150 && !(child is C("scaleform.clik.core.UIComponent")))
             {
                require(Math.abs(child.y - (best.bottom - 42.5)) < 1,"footer follows the frame at " + child.y + " in " + best);
                strips++;

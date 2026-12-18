@@ -42,7 +42,7 @@ pub(crate) mod view;
 pub use sights::{on_scope_view, on_sight_eye, on_sight_zoom};
 pub use view::{on_foreground, on_hands_placed, on_view_begin, on_view_camera, on_view_end, on_view_frame, on_view_no_gun, on_view_submit};
 
-use weapon_modules::{Bare, EyeAnchor, Gun, Hand, Loadout, Part, Placement, resolve};
+use weapon_modules::{Bare, DictId, EyeAnchor, Gun, Hand, Look, Part, Placement, Wanted, resolve_bare};
 
 use crate::vostok::attachments::{self, Cook, FingerCorrector, HandSet, Leaving, Named, PartModels, Records};
 use crate::vostok::{
@@ -89,8 +89,25 @@ const RECENT: usize = 16;
 
 static RECENT_RESOLVED: Lock<Recent> = Lock::new(Recent { entries: [None; RECENT], next: 0 });
 
+/// Most guns (including their painted bodies) seat every part individually.
+/// A prebuilt body already contains the parts that selected it. Fit only
+/// the remaining accessories there and keep the original item as the cache key.
+fn body(named: Named) -> (DictId, Wanted) {
+    let look = named.wanted.look;
+    if !look.is_empty() {
+        let key = crate::vostok::part_sets::with(|sets| sets.body(named.gun.get(), look.parts().map(DictId::get)));
+        if let Some(model) = key.and_then(DictId::new) {
+            return (model, Wanted { look: Look::default(), ..named.wanted });
+        }
+    }
+    (named.gun, named.wanted)
+}
+
 /// `named` resolved, once for each config while it is among the recent ones.
 fn resolved(thread: &Thread, named: Named) -> Resolved {
+    if named.wanted == Wanted::default() {
+        return Resolved::Nothing;
+    }
     let Some(table) = attachments::modules(thread) else { return Resolved::Nothing };
     let kept = RECENT_RESOLVED.with(thread, |recent| {
         recent.entries.iter().flatten().find(|(of, _)| *of == named).map(|(_, resolved)| *resolved)
@@ -98,8 +115,14 @@ fn resolved(thread: &Thread, named: Named) -> Resolved {
     if let Some(resolved) = kept {
         return resolved;
     }
-    let resolved = match table.gun(named.gun).map(|gun| (gun, resolve(gun, named.wanted))) {
-        Some((gun, Ok(Loadout::Bare(bare)))) => Resolved::Bare(gun, bare),
+    let (model, wanted) = body(named);
+    if model == named.gun && wanted == Wanted::default() {
+        // An own paint covers a prebuilt body. Keep the whole painted model
+        // when there are no other accessories on it.
+        return Resolved::Nothing;
+    }
+    let resolved = match table.gun(model).map(|gun| (gun, resolve_bare(gun, wanted))) {
+        Some((gun, Ok(bare))) => Resolved::Bare(gun, bare),
         _ => Resolved::Nothing,
     };
     RECENT_RESOLVED.with(thread, |recent| {
@@ -137,7 +160,7 @@ pub fn on_dictionary_requests(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// items_dictionary_cook::on_configs_loaded's entry (0x2C8AA0).
 pub fn on_dictionary_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    // the sets first: a form's view is its base's where it has none of its own
+    // Load the body choices before the weapon cook asks for any models.
     crate::vostok::part_sets::load(ctx);
     crate::vostok::weapon_view::load_profiles(ctx);
     crate::vostok::sight_view::load_views(ctx);
@@ -184,7 +207,9 @@ pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(asked) = attachments::asked(ctx) {
         let named = asked.named();
-        bare(ctx.thread(), named, |_, bare| asked.hold(bare.parts().map(|part| (part.at, models(bare, part).aimed.is_some()))));
+        bare(ctx.thread(), named, |gun, bare| {
+            asked.hold(gun.dict(), bare.parts().map(|part| (part.at, models(bare, part).aimed.is_some())));
+        });
     }
     Flow::Continue
 }

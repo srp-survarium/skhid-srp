@@ -927,6 +927,7 @@ st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
 st_camo_own_glock_17_hw2017	Glock 17 "Ночь святых"
 st_camo_own_glock_17_hw2017_premium	Glock 17 "Лунный свет"
 st_camo_own_glock_17_leagues_08_2017	Glock 17 "Легенда"
+st_camo_own_hk416_red_dusk	H&K 416A5 "Алые сумерки"
 st_camo_own_hk416_stpatricksday2018	H&K 416А5 "Трилистник"
 st_camo_own_izh_27_lancaster_premium_2	МР-27М "Громобой"
 st_camo_own_izh_27_spring	МР-27М "Весна"
@@ -3976,7 +3977,7 @@ st_srp_artefact_512_description	Длительность активного эф
 st_srp_artefact_512_name	Знание артефактов
 st_srp_artefact_513_description	Пассивные артефакты видны как свечение на ногах игроков, включая ваши.
 st_srp_artefact_513_name	Артефактное зрение
-st_srp_artefact_514_description	Артефакты, ждущие в аномалиях, вспыхивают для вас каждые 6 с.
+st_srp_artefact_514_description	Артефакты, ждущие в аномалиях, вспыхивают для вас каждые 8 с.
 st_srp_artefact_514_name	Дары природы
 st_srp_artefact_521_description	Матч начинается со случайным артефактом в контейнере; вид один на весь матч.
 st_srp_artefact_521_name	Хранитель артефактов
@@ -4566,7 +4567,6 @@ st_srp_mode_chargers	Защитное устройство: зарядники
 st_srp_mode_cowboy	FFA: Салун
 st_srp_mode_cowboy_winchester	FFA: Салун (Винчестер)
 st_srp_mode_faction_wars	Защитное устройство: Войны группировок
-st_srp_mode_faction_wars_short	Войны группировок
 st_srp_mode_free_for_all	Все против всех
 st_srp_mode_freeze_tag	Заморозка
 st_srp_mode_pistols	FFA: Пистолеты

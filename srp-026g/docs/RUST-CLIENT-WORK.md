@@ -3,6 +3,162 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-18 — Faction Wars voting cards
+
+The room deals a `Matchup` on each Faction Wars card and keeps it in
+`twist::Played` through launch. The movie reads two optional faction IDs at
+the end of the card row. The match registry chooses kits at the final
+roster's level and preserves the advertised sides. Solo Player vs Bots
+keeps its existing draw. Match options and saved world formats are unchanged.
+
+I checked the local lobby movie's symbol 767 and the embedded pictures on
+frames 2–5. They are Scavengers, Black Market, Renaissance and Border in
+that order. All four frames share the same 56 × 61 bounds. Added tests
+for both team orders across equipment levels, mixed and private ballots,
+the bot vote's wire fields, late joins and the movie's actual emblem frames.
+`tools/dev tools/check ffa-ui` passed (3d303e3b7b4a). The Ruffle harness
+checked both rows, the four emblem frames and their bounds, with the
+translated layouts at 1280 × 720 and 1920 × 1080. The first run exposed a
+zero global scale in the lightweight fixture without a stage. It now checks
+the clips in card coordinates. No game playtest or release yet.
+
+For the in-game check, compare both cards before and after a player joins.
+Vote for one and verify its two factions on Tab. Repeat on the other row,
+then in a private room. Check that the map name and vote count remain clear.
+
+## 2026-12-17 — Weapon parts on the original gun (#4190)
+
+The account owns parts as upgrades in slots 7–13. The lobby and match
+descriptors carry their weapon-specific modifiers after the real rolls.
+One item has room for five parts and three rolls. The server checks its
+tables at startup and rejects unknown, wrong-gun or repeated part slots.
+The existing profile and uploaded world layouts stay unchanged. The change
+to match calculation has an entry in `simulation_changes.tsv`.
+
+Removed the 353 generated items and separate AK-74 and RPD variants. Older
+IDs remain in the conversion data. Login reuses owned attachments and grants
+missing ones once. The historical PPSh Drum also becomes the PPSh with its
+drum attached. History, presets and reports use the same gun identity.
+
+- Native checks passed for `upgrade-preview`, `native-weapon-kit`, `weapon-table`
+  and `lobby-dress`. The preview test changes parts twice while keeping the
+  same item, decal, rolls and defect. The movie tests include all 16 AK-74
+  selections, the RPD and the PPSh.
+- `reload-commit` checked native serialization, lookup and replacement of
+  all ten reload paths. `second-sights` and `weapon-pickup` exercised the
+  paired magazine through reload, interrupted play, transfer and restore.
+  [Magazine reloads](notes/magazine-reload.md) gives the measured timings.
+- Account, ownership, sale, preset and history tests passed. The history
+  fixture merges both old drum IDs into one weapon without double-counting
+  a match.
+- The composed game data supplied 90 valid gun and part pairings on 32
+  guns. `session/examples/check-weapon-forms.rs` tested 2,536 single-module
+  pairings and 90 combinations. All 18 conflicts left the
+  previous loadout intact. The same test converted 369 retired IDs, then
+  serialized and read back every weapon in a match profile. Two tested
+  selections filled all eight rows. The pre-v101 Drum also converted to
+  the PPSh with its 71-round magazine. Measured hand tracks matched the
+  drum and both AK-74 reload banks.
+- The combined branch passed `content-edit`, `patches-crate` (1,044 tests,
+  five ignored), `reticle`, `reticle-steppers`, `cargo:survarium` and
+  `cargo:session`. The fitted reload clip prediction passed the focused
+  gun tests (20 passed, two ignored). The full match-server test run was
+  interrupted after its concurrent grid builds saturated the host.
+  Production Clippy passed. All-target Clippy reported twelve pre-existing
+  issues in other bot test files. All 188 validator tests passed before
+  Clippy reported the existing constant assertion in `hit_report.rs:263`.
+  The synthetic `release-scripts` test still lacks three maps required by
+  `MEMORY_KNOWN`. The real content build passed its memory and stats checks.
+
+- `message-check` and `weapon-part-stats` passed. With the sound pack fix
+  from #4221, the quick build of `845e01c0be` checked 144,691 files for
+  type changes, passed the stats and memory checks and produced game data
+  with SHA-256 `922eb88e987c1d88b9def54a62201074c21f5afaedc9600c76c0c5e029d6dcbe`.
+  Repeating the in-memory account exercise against that data gave the
+  same results for all 369 conversions and all 2,626 attachment cases.
+- `world-check` (`8ed0cee460ff`) failed on the 66 available local recordings.
+  It accepted 1,313 worlds, refused 814 (722 marked revision 97 and 92
+  marked 100) and could not check 288 marked 98–100. All 668 worlds
+  marked 101 or later passed. No live corpus was present. Affected examples
+  include map spawn counts and animation clip tables. The comparison with
+  main and `world-drift` were stopped at the owner's request to free CPU.
+  `scope-preservation` also remains unverified. Compare the failures against
+  main before attributing them to a particular change. No world validation
+  rules were relaxed.
+
+The next play check is to fit, remove and swap the two special magazines,
+watch both reloads, drop the weapons and collect them on a second client.
+Check the hands, the moment rounds become available, the preview and the
+inventory after reconnecting. No interactive playtest or release.
+
+## 2026-12-17 — Locating a birth by sound (#4218)
+
+The four stereo recordings had positional panning enabled. The mixer
+kept a minimum gain of 0.25 on both channels and the stereo image varied
+within each recording. The private `artefact-sense-mono@2` pack
+mixes each take to one channel and rebuilds its RMS cache. Only skill 503
+uses the new samples. The stock birth, #4204 queue and 75 m falloff remain
+unchanged. See [the recipe](notes/artefact-skills.md#locating-a-birth-by-sound-4218).
+
+- `tools/check artefact-sense-native` passed (`cdca9db62c96`). The game
+  sent a point request for each of the four hooks, including a delayed
+  request. Unicorn ran the native pan, room hook and voice bridge up to
+  the XAudio2 device call. At 10, 37, 55 and 74 m, turning from right
+  to left changed the gains from (0, 1) to (1, 0). The `force_mono` flag
+  preserved the rightward pan. At 45 degrees right the gains were
+  (0.383, 0.924). The native low-pass coefficient was 1 ahead and 0.798
+  behind.
+- The combined build refused version 1 of the pack because the playback
+  options came from a later edit. Version 2 includes all four `.raw_options`
+  companions. They match the old edited settings byte for byte. Only
+  the collections, composite, SPL and particle copies remain in the edit.
+  `content-edit` and `pack-sources` passed with these inputs.
+  Regeneration reproduced the pack byte for byte. All four takes kept
+  their sample counts and independent RMS calculations agreed within
+  0.00000015.
+
+The device and proxy allocation were fixtures. Listen in a match on
+both sides of a single birth, including across rooms. No play or release.
+
+## 2026-12-17 — Sense of Nature sound (#4204)
+
+Revision 101 discarded a birth while the composite sound loaded. In the new
+Unicorn fixture, a skilled player's birth 50 ms before the next ready frame
+never reached play_sound (`9fd98641c450`). Patch 111 now retains recent points
+and clears them on death, skill loss and scene exit. The world supplies the
+point sound directly. The skill's v101 distance curve also dropped below the
+engine's voice threshold before the advertised range. The retuned edit list
+keeps 0.16 gain at 74 m and zero at 75 m.
+
+- `tools/check patches-crate` passed (1,044 tests, five ignored, Clippy clean,
+  `e3c899ee115c`).
+- `tools/check artefact-sense-native` passed (`a04b4bf52cb1`). The delayed birth
+  played once at its own position. All four sites passed and no sound was
+  requested of the mixer for Gifts alone, a dead player or no local player.
+- `tools/check content-edit` passed (`46440dfc8833`). Applying the edit in
+  memory to the mounted stock sources reported 19 files and no unexpected changes.
+
+The fixture intercepts play_sound before the mixer. Listen in a match at
+25, 55, 74 and 76 m with and without skill 503. No listening test or release.
+
+## 2026-12-17 — Gifts of Nature every eight seconds (#4205)
+
+Changed patch 111's local pulse period from 6000 to 8000 ms and updated all
+12 skill descriptions. The particles, skill bit and match simulation are
+unchanged. The pulse test covers 7999, 8000, 15999 and 16000 ms and a reset
+to the next match's first period.
+
+On the combined tree based on `8505ed516e`, `tools/check patches-crate`
+passed (1042 passed, 5 ignored, Clippy clean, `6cf2fc7a4999`), as did
+`localization` (`a992deb1380b`) and `localization-harness` (`2515cec4dc19`).
+The broad `tools/check` run stopped early after `weapon-death` failed at
+`ON_PLAYER_DEATH` with `UC_ERR_READ_UNMAPPED` (log `847a83306ac5`, also
+seen before these changes in `88e657cf7411`).
+
+No playtest or release. Check successive flashes on a waiting artefact
+with skill 514 active in a live match, then pick it up and check that
+the next pulse leaves its empty container dark.
+
 ## 2026-12-17 — Faction Wars: the factions on the Tab list
 
 The owner: "icon for your team is your faction + name and icon for enemy team

@@ -45,10 +45,10 @@
 //!   account's load gives each its scope's own ([`scope_records_to_own_ids`]).
 //! - **A weapon's upgrades: the weapon kit** ([`survarium::v026g::weapon_kit`],
 //!   `docs/notes/weapon-kit.md`, client patch 68). [srp, the owner's ask of
-//!   2026-10-25] A weapon holds up to six, one a logical slot: decals in 0
-//!   and 1, its camouflage in 2, its scope in 3, a muzzle device in 4 and a
-//!   grip in 5 ([`upgrade_capacity`]); the account keeps them so, and the
-//!   client gets them packed into at most three records
+//!   2026-10-25] The kit holds decals in slots 0 and 1, camouflage in 2,
+//!   a scope in 3, a muzzle device in 4, a grip in 5 and a second sight in 6.
+//!   The account also stores body parts in slots 7 to 13. The wire encodes
+//!   body parts after ordinary rolls and packs the kit into three records
 //!   (`super::wire::item_descr`). The client never writes a weapon's
 //!   records itself: a change of one is answered with the inventory and the
 //!   account only (no `83 46 01` or `83 46 02`, whose own copy of the
@@ -105,7 +105,7 @@
 //!   upgrade of an item with nothing left to roll is still refused, nothing
 //!   taken.
 
-use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::dictionary::{BodySlot, Dictionary};
 use survarium::v026g::drops::Rng;
 use survarium::v026g::retired_items::{self, Retired};
 use survarium::v026g::item_params::item_params;
@@ -173,34 +173,45 @@ pub fn rank(item: &Item) -> usize {
         .count()
 }
 
-/// Takes off every upgrade whose cosmetic, scope, muzzle device or grip
-/// the inventory lacks (`Account::sync_kits` calls it after each change of
-/// the inventory): an upgrade comes off when its record names no item of
-/// the inventory, or does not hold that item's dict id (a record holds its
-/// upgrade item's own). Returns the ids of the items that lost one.
+/// A part used to be worn by dictionary id, so a sale of one copy leaves another
+/// on every gun. When the last copy goes, the gun also loses any attachments that
+/// require it. Return all changed hosts for the kit revisions.
 pub fn drop_gone_upgrades(inventory: &mut [Item]) -> Vec<u32> {
-    let mut stripped = Vec::new();
+    let mut changed = Vec::new();
     if inventory.iter().all(|item| item.upgrades.is_empty()) {
-        return stripped;
+        return changed;
     }
-    let owned: Vec<(u32, u16)> = inventory
-        .iter()
-        .map(|item| (item.item_id, item.dict_id))
-        .collect();
-    for item in inventory.iter_mut() {
-        let before = item.upgrades.len();
+    let owned: Vec<_> = inventory.iter().map(|item| (item.item_id, u32::from(item.dict_id))).collect();
+    for item in inventory {
         let host = item.item_id;
-        item.upgrades.retain(|upgrade| {
-            upgrade.id != host
-                && owned
-                    .iter()
-                    .any(|&(id, dict_id)| id == upgrade.id && upgrade.a == u32::from(dict_id))
+        let before = item.upgrades.len();
+        let mut reassigned = false;
+        let mut lost_fit = false;
+        item.upgrades.retain_mut(|upgrade| {
+            if upgrade.id != host && owned.contains(&(upgrade.id, upgrade.a)) {
+                return true;
+            }
+            if BodySlot::of_byte(upgrade.param).is_some() {
+                if let Some(&(id, _)) = owned.iter().find(|&&(id, dict)| id != host && dict == upgrade.a) {
+                    upgrade.id = id;
+                    reassigned = true;
+                    return true;
+                }
+                lost_fit = true;
+            } else if weapon_modules::kind_of_slot(upgrade.param).is_some() && is_weapon(item.dict_id) {
+                lost_fit = true;
+            }
+            false
         });
-        if item.upgrades.len() != before {
-            stripped.push(host);
+        // A remaining attachment may have required the part or grip just sold.
+        if lost_fit {
+            make_safe(item);
+        }
+        if reassigned || item.upgrades.len() != before {
+            changed.push(host);
         }
     }
-    stripped
+    changed
 }
 
 /// Gives every scope's record its scope item's own dict id: the migration
@@ -330,24 +341,38 @@ pub fn retired_items_to_plain_with(account: &mut Account, copy_of: impl Fn(u16) 
     Retirement { made, looks }
 }
 
-/// Gives `account` the parts of each form it holds that it lacks, one of each: a form is its base
-/// wearing its parts, and one held without them was an item before its part was one (a PPSh-41
-/// "Drum", a shop gun until the drum was a part, is the PPSh wearing it from
-/// [`retired_items_to_plain`]), which the repairs (`Account::sync_kits`, which takes an unowned
-/// part off its wearers) would make its base.
-/// Run at each load, before the repairs (`GameAccounts::with_repository`); an account owning the
-/// parts gets none, so a second run changes nothing. Returns each part given, its dict id and item.
+/// Convert a historical weapon form into the same owned weapon with fitted parts.
+/// Run after retired copies (the pre-v101 PPSh "Drum" becomes a v101 drum form)
+/// and before repairs. A missing part is given once, even for several guns. Presets
+/// are snapshots of item ids and cannot grant parts from a gun since sold.
 pub fn forms_parts(account: &mut Account) -> Vec<(u16, u32)> {
-    let dictionary = Dictionary::shared();
-    let held: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
+    convert_forms(account, |id| Dictionary::shared().legacy_parts(id))
+}
+
+fn convert_forms<'a>(
+    account: &mut Account, parts: impl Fn(u16) -> Option<(u16, &'a [(BodySlot, u16)])>,
+) -> Vec<(u16, u32)> {
     let mut given = Vec::new();
-    for dict_id in held {
-        let Some(set) = dictionary.part_set(dict_id) else {
-            continue;
-        };
-        for (_, part) in set.parts(dict_id) {
-            if !account.inventory.iter().any(|item| item.dict_id == part) {
-                given.push((part, account.add_item(part, FULL_CONDITION)));
+    for index in 0..account.inventory.len() {
+        let Some((base, worn)) = parts(account.inventory[index].dict_id) else { continue };
+        let weapon = &mut account.inventory[index];
+        weapon.dict_id = base;
+        // The form defines the whole selection. Preserve every non-part record.
+        weapon.upgrades.retain(|record| BodySlot::of_byte(record.param).is_none());
+        for &(slot, part) in worn {
+            let owned = account.inventory.iter().find(|item| item.dict_id == part).map(|item| item.item_id);
+            let id = owned.unwrap_or_else(|| {
+                let id = account.add_item(part, FULL_CONDITION);
+                given.push((part, id));
+                id
+            });
+            account.inventory[index].upgrades.push(Upgrade { id, a: part.into(), value: 0, param: slot as u8 });
+        }
+    }
+    for preset in account.presets.iter_mut().flatten() {
+        for slot in preset.kits.iter_mut().flatten().flatten() {
+            if let Some((base, _)) = parts(slot.dict_id) {
+                slot.dict_id = base;
             }
         }
     }
@@ -616,11 +641,28 @@ pub fn make_safe_with(item: &mut Item, modules: &Modules) {
     let mut slots: Vec<u8> = Vec::new();
     item.upgrades.retain(|upgrade| {
         let dict_id = u16::try_from(upgrade.a).unwrap_or(0);
-        let fits = modifications::upgrade_slots_with(modules, host, dict_id)
-            .contains(&upgrade.param)
+        let fits = slot_takes(modules, host, dict_id, upgrade.param)
             && !slots.contains(&upgrade.param);
-        slots.push(upgrade.param);
+        if fits {
+            slots.push(upgrade.param);
+        }
         fits
+    });
+    // A saved selection can outlive the body it needed. Drop just the
+    // invalid selection before deciding whether to keep optics and grips.
+    if !holds(modules, host, &item.upgrades, Fitted::default()) {
+        item.upgrades.retain(|record| BodySlot::of_byte(record.param).is_none());
+    }
+    // A legacy save may have excess defects. Keep its real rolls and
+    // fitted parts, then as many defects as fit the native descriptor.
+    let mut remaining = limits::MODIFICATIONS - part_count(&item.upgrades) - rank(item);
+    item.modifications.retain(|&(_, defect)| {
+        if !defect {
+            return true;
+        }
+        let Some(left) = remaining.checked_sub(1) else { return false };
+        remaining = left;
+        true
     });
     // A muzzle device and a grip that each go on but not together (a table
     // of another pack version): the grip comes off, then the device if the
@@ -629,8 +671,8 @@ pub fn make_safe_with(item: &mut Item, modules: &Modules) {
     // the second sight first.
     let second = weapon_modules::slot_of(Kind::SecondSight);
     item.upgrades.retain(|upgrade| upgrade.param != second || weapon_modules::side_of(upgrade.value).is_some());
-    for kind in [Kind::SecondSight, Kind::Grip, Kind::Muzzle] {
-        if modules.check(host, fitted_modules(modules, host, &item.upgrades)).is_ok() {
+    for kind in [Kind::SecondSight, Kind::Grip, Kind::Muzzle, Kind::Scope] {
+        if holds(modules, host, &item.upgrades, fitted_modules(modules, host, &item.upgrades)) {
             break;
         }
         let slot = weapon_modules::slot_of(kind);
@@ -644,13 +686,13 @@ pub fn is_weapon(dict_id: u16) -> bool {
     item_params(dict_id).is_some_and(|params| modifications::is_weapon_kind(params.kind))
 }
 
-/// The upgrades an item of `dict_id` may hold: a weapon's seven logical
-/// slots, which go to the client packed into three records
+/// Seven kit slots plus the body slots declared for this weapon. Only
+/// the kit slots go to the client packed into three records
 /// ([`survarium::v026g::weapon_kit::pack`]); any other item's three
 /// records ([`limits::UPGRADES`], the client's).
 pub fn upgrade_capacity(dict_id: u16) -> usize {
     if is_weapon(dict_id) {
-        weapon_kit::WEAPON_SLOTS.len()
+        weapon_kit::WEAPON_SLOTS.len() + Dictionary::shared().part_set(dict_id).map_or(0, |set| set.slots.len())
     } else {
         limits::UPGRADES
     }
@@ -757,37 +799,25 @@ pub fn attach_upgrade_with(
         .item(upgrade_item_id)
         .ok_or(ItemError::Upgrade("no such cosmetic"))?;
     let upgrade_dict = upgrade.dict_id;
-    if let Some(fit) = Dictionary::shared().part_fit(host.dict_id, upgrade_dict) {
-        if slot != fit.slot as u8 {
-            return Err(ItemError::Upgrade("the part does not fit this slot"));
-        }
-        if !form_holds(modules, host.dict_id, fit.on, &host.upgrades) {
-            return Err(ItemError::Unfit);
-        }
-        fit_body(account, host_item_id, fit.on);
-        return Ok(Attached { host_item_id, upgrade_item_id, slot, value: 0, detach_first: false });
-    }
-    if !modifications::upgrade_slots_with(modules, host.dict_id, upgrade_dict).contains(&slot) {
+    if !slot_takes(modules, host.dict_id, upgrade_dict, slot) {
         return Err(ItemError::Upgrade("it does not go into that slot"));
     }
-    // A module of the weapon (the slot is its kind's, checked above): the
-    // whole of what the weapon would hold, by the gun's rules. A second
-    // sight goes on at the side it had there, else the left.
-    if let Some(kind) = weapon_modules::kind_of_slot(slot).filter(|&kind| modules.takes(host.dict_id, upgrade_dict, kind)) {
-        let others: Vec<Upgrade> = host.upgrades.iter().filter(|held| held.id != upgrade_item_id).copied().collect();
-        let fitted = fitted_modules(modules, host.dict_id, &others).with(kind, Some(upgrade_dict));
-        if modules.check(host.dict_id, fitted).is_err() {
-            return Err(ItemError::Unfit);
-        }
+    // Validate the post-swap selection before mutating anything. A changed
+    // forend can obstruct a scope just as a new scope can hit the forend.
+    let mut proposed: Vec<_> = host.upgrades.iter()
+        .filter(|held| held.id != upgrade_item_id && held.param != slot)
+        .copied().collect();
+    let value = host.upgrades.iter()
+        .find(|held| held.id == upgrade_item_id && held.a == u32::from(upgrade_dict))
+        .map_or(0, |held| held.value);
+    proposed.push(Upgrade { id: upgrade_item_id, a: upgrade_dict.into(), value, param: slot });
+    if !holds(modules, host.dict_id, &proposed, fitted_modules(modules, host.dict_id, &proposed)) {
+        return Err(ItemError::Unfit);
     }
-    // What the host keeps: all but what is in the slot and the cosmetic
-    // itself (moved from another slot).
-    let kept = host
-        .upgrades
-        .iter()
-        .filter(|held| held.param != slot && held.id != upgrade_item_id)
-        .count();
-    if kept >= upgrade_capacity(host.dict_id) {
+    if host.modifications.len() + part_count(&proposed) > limits::MODIFICATIONS {
+        return Err(ItemError::Upgrade("the weapon has no room for another part"));
+    }
+    if proposed.len() > upgrade_capacity(host.dict_id) {
         return Err(ItemError::Upgrade("the item holds no more"));
     }
     let host = account
@@ -804,23 +834,8 @@ pub fn attach_upgrade_with(
             detach_first: false,
         });
     }
-    // Moved from another slot of the host: its place goes with it (the
-    // answer carries it, and the client's record takes it from there).
-    let value = host
-        .upgrades
-        .iter()
-        .find(|held| held.id == upgrade_item_id && held.a == u32::from(upgrade_dict))
-        .map_or(0, |held| held.value);
-    let before = host.upgrades.len();
-    host.upgrades.retain(|held| held.id != upgrade_item_id);
-    let detach_first = host.upgrades.len() != before;
-    host.upgrades.retain(|held| held.param != slot);
-    host.upgrades.push(Upgrade {
-        id: upgrade_item_id,
-        a: upgrade_dict.into(),
-        value,
-        param: slot,
-    });
+    let detach_first = host.upgrades.iter().any(|held| held.id == upgrade_item_id);
+    host.upgrades = proposed;
     // Only the host shows another cosmetic: every kit wearing it, the
     // alternate kits sharing it too.
     bump_kits_wearing(account, host_item_id);
@@ -833,28 +848,24 @@ pub fn attach_upgrade_with(
     })
 }
 
-/// Whether the form `form` holds what the gun `now` holds: every cosmetic and module in the slot
-/// it has (the Drum's own paint only with the drum on) and the modules by the gun's rules (the
-/// AKMSU's Zenit B-11 forend takes the place of its optics' mount). A part goes on or off only so;
-/// the lobby shows each case before it is asked (`weapon_modules::lobby_part_excludes`).
-fn form_holds(modules: &Modules, now: u16, form: u16, upgrades: &[Upgrade]) -> bool {
-    let kept = |held: &Upgrade| {
-        u16::try_from(held.a).is_ok_and(|dict| {
-            !modifications::upgrade_slots_with(modules, now, dict).contains(&held.param)
-                || modifications::upgrade_slots_with(modules, form, dict).contains(&held.param)
-        })
-    };
-    upgrades.iter().all(kept) && modules.check(form, fitted_modules(modules, form, upgrades)).is_ok()
+fn part_count(upgrades: &[Upgrade]) -> usize {
+    upgrades.iter().filter(|held| BodySlot::of_byte(held.param).is_some()).count()
 }
 
-/// Update the same inventory item in every kit that wears it. The active
-/// model identifies its fitted parts even after a profile reload.
-fn fit_body(account: &mut Account, host: u32, target: u16) {
-    let item = account.item_mut(host).expect("the host was found above");
-    if item.dict_id != target {
-        item.dict_id = target;
-        bump_kits_wearing(account, host);
+fn slot_takes(modules: &Modules, host: u16, part: u16, slot: u8) -> bool {
+    if let Some(fit) = Dictionary::shared().part_fit(host, part) {
+        return fit.slot as u8 == slot;
     }
+    modifications::upgrade_slots_with(modules, host, part).contains(&slot)
+}
+
+fn holds(modules: &Modules, host: u16, upgrades: &[Upgrade], fitted: Fitted) -> bool {
+    let Some(set) = Dictionary::shared().part_set(host) else {
+        return modules.check(host, fitted).is_ok();
+    };
+    let parts: Vec<_> = upgrades.iter().filter(|u| BodySlot::of_byte(u.param).is_some())
+        .filter_map(|u| u16::try_from(u.a).ok()).collect();
+    modules.check_selection(set, &parts, fitted).is_ok()
 }
 
 /// What `46 02` did.
@@ -890,15 +901,8 @@ pub fn detach_upgrade(
     host_item_id: u32,
     upgrade_item_id: u32,
 ) -> Result<Detached, ItemError> {
-    let Some(part) = account.item(upgrade_item_id) else { return Ok(Detached::Gone) };
-    if let Some(host) = account.item(host_item_id)
-        && let Some(fit) = Dictionary::shared().part_fit(host.dict_id, part.dict_id)
-    {
-        if !form_holds(Modules::shared(), host.dict_id, fit.off, &host.upgrades) {
-            return Err(ItemError::Unfit);
-        }
-        fit_body(account, host_item_id, fit.off);
-        return Ok(Detached::Off);
+    if account.item(upgrade_item_id).is_none() {
+        return Ok(Detached::Gone);
     }
     let host_item_id = if host_item_id == 0 {
         account
@@ -927,7 +931,12 @@ pub fn detach_upgrade(
         None
     }
     .ok_or(ItemError::Upgrade("the cosmetic is not on that item"))?;
-    host.upgrades.retain(|held| held.id != held_id);
+    let proposed: Vec<_> = host.upgrades.iter().filter(|held| held.id != held_id).copied().collect();
+    let modules = Modules::shared();
+    if !holds(modules, host.dict_id, &proposed, fitted_modules(modules, host.dict_id, &proposed)) {
+        return Err(ItemError::Unfit);
+    }
+    host.upgrades = proposed;
     bump_kits_wearing(account, host_item_id);
     Ok(Detached::Off)
 }
@@ -1045,7 +1054,7 @@ fn place_value(
     {
         let side = weapon_modules::side_of(value).ok_or(ItemError::Upgrade("a second sight's side is 0 or 1"))?;
         let fitted = fitted_modules(modules, host.dict_id, &host.upgrades).on_side(side);
-        if modules.check(host.dict_id, fitted).is_err() {
+        if !holds(modules, host.dict_id, &host.upgrades, fitted) {
             return Err(ItemError::Unfit);
         }
     }
@@ -1281,7 +1290,9 @@ pub fn craft(
         return Err("a modification of the item is being changed");
     }
     let (held, donor_rank) = (own_modifications(item), rank(donor));
-    if held.len() >= MAX_RANK || donor_rank >= MAX_RANK {
+    if held.len() >= MAX_RANK || donor_rank >= MAX_RANK
+        || item.modifications.len() + part_count(&item.upgrades) >= limits::MODIFICATIONS
+    {
         return Err("the most modifications already");
     }
     if donor_rank > held.len() {
@@ -1365,7 +1376,9 @@ pub fn roll_modifications(account: &mut Account, item_id: u32, rarity: u8, rng: 
     };
     let table = Modifications::shared();
     let mut held = own_modifications(item);
-    while held.len() < usize::from(rarity).min(MAX_RANK) {
+    while held.len() < usize::from(rarity).min(MAX_RANK)
+        && item.modifications.len() + part_count(&item.upgrades) < limits::MODIFICATIONS
+    {
         let Some(id) = table.roll(item.dict_id, &held, rng) else {
             break;
         };

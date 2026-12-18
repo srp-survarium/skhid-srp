@@ -5,10 +5,12 @@ package
    import flash.display.BitmapData;
    import flash.display.DisplayObjectContainer;
    import flash.display.Loader;
+   import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
    import flash.events.Event;
+   import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
    import flash.net.URLRequest;
@@ -16,6 +18,7 @@ package
    import flash.system.LoaderContext;
    import flash.geom.Rectangle;
    import flash.text.TextField;
+   import flash.ui.Keyboard;
    import flash.utils.getQualifiedClassName;
 
    // A private room's Start and teams (docs/notes/rooms.md, the owner's of 2026-10-26) with the
@@ -168,6 +171,7 @@ package
          tell(["S1;N;0;0;0"]);
          checkList("list, private chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;1;Alice;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
             "PIN · Alice", false, "Bob", true, false);
+         checkChatKeys();
          checkList("list, open chosen", ["S1;L;1;0","1001;2;5;6;1;0;0;0;0;Bob;0;11"], null, false, "Bob", true, true);
          // A private room with bots and no PIN (`pin` 2, the owner's of 2026-12-07: "BOT * PIN or
          // just BOT"): BOT, no PIN field to join it; with a PIN (`pin` 3): BOT · PIN and its field.
@@ -339,8 +343,8 @@ package
             selectedLongMode[1] = "C;1;62;14;1;3";
             selectedLongMode[7] = "C;7;43;0;0;8";
             var selectedFactionWars:Array = normal.concat();
-            selectedFactionWars[2] = "C;2;63;14;1;21";
-            selectedFactionWars[7] = "C;7;43;0;0;8";
+            selectedFactionWars[2] = "C;2;63;14;1;21;1;4";
+            selectedFactionWars[7] = "C;7;43;0;0;21;3;2";
             for each(var s:Array in [["public, full", false, false, 3, null, normal],
                ["public, long mode selected", false, false, 3, null, selectedLongMode],
                ["public, Faction Wars selected", false, false, 3, null, selectedFactionWars],
@@ -376,6 +380,8 @@ package
                   if(t.text == String(say.st_srp_rooms_players).toUpperCase())
                      players = TextField(t.field).getBounds(stage);
                var bad:Array = [];
+               if(s[5] == selectedFactionWars && !createText(String(say.st_srp_mode_faction_wars).toUpperCase()))
+                  bad.push("missing full Faction Wars title");
                if(boxes.length != expected)
                   bad.push(boxes.length + " cards of " + expected);
                if(right > stage.stageWidth + 0.5 || win.y < 0)
@@ -384,6 +390,7 @@ package
                {
                   var b:Rectangle = boxes[i];
                   var hit:Sprite = cells[i];
+                  checkEmblems(hit, s[5] != selectedFactionWars ? [] : i == 2 ? [1,4] : i == 7 ? [3,2] : [], bad);
                   if(hit.name != String(i) || hit.mouseChildren || !hit.hasEventListener(MouseEvent.CLICK)
                      || !hit.hitTestPoint(b.x + b.width / 2, b.y + b.height / 2, true))
                      bad.push("wrong click target on card " + i);
@@ -421,6 +428,30 @@ package
          Loc.setData(HarnessText.DATA.english);
          trace("ROOMS cards at " + size + ": " + shown + "; " + shownEight + "; whole, apart and over the players in every language: "
             + (failures.length == 0 ? "yes" : "no"));
+      }
+
+      // Check the actual timeline frames, including team order, on each card.
+      private static function checkEmblems(card:Sprite, expected:Array, bad:Array) : void
+      {
+         var seen:Array = [];
+         var edge:Number = 0;
+         for(var i:int = 0; i < card.numChildren; i++)
+         {
+            var icon:MovieClip = card.getChildAt(i) as MovieClip;
+            if(icon == null || getQualifiedClassName(icon).indexOf("topFactionIcons_80") == -1)
+               continue;
+            seen.push(icon.currentFrame - 1);
+            // The lightweight mixed-room fixture has no MainScene.stage, so the
+            // window's global scale is zero. These timeline frames all start at
+            // (0,0) and are unrotated direct children of the card.
+            var box:Rectangle = new Rectangle(icon.x, icon.y, icon.width, icon.height);
+            if(!icon.visible || box.height < 20 || box.left <= edge || box.top < 31 ||
+               box.bottom > card.getChildAt(0).height - 49 || box.right > card.width - 56)
+               bad.push("obscured faction emblem on card " + card.name + " " + box);
+            edge = box.right;
+         }
+         if(seen.join() != expected.join())
+            bad.push("card " + card.name + " shows factions " + seen + ", expected " + expected);
       }
 
       // The room view's vote cards under `at`: its sprites named by their card (RoomsRoom.render)
@@ -914,9 +945,9 @@ package
             var pool:Array = ["S1;M;8;0"];
             for(var c:int = 0; c < maps.length; c++)
             {
-               var mode:int = c == 0 ? 6 : 2;
+               var mode:int = c == 0 ? 6 : c == 3 || c == 7 ? 21 : 2;
                pool.push([c,maps[c],c + 1,1,mode,0,c < 4 ? 1 : 0].join(";"));
-               names.push(["C",c,maps[c],0,0,mode].join(";"));
+               names.push(["C",c,maps[c],0,0,mode].join(";") + (c == 3 ? ";2;1" : c == 7 ? ";4;3" : ""));
             }
             tell(pool);
          }
@@ -933,6 +964,7 @@ package
                failures.push("standing BOT vote showed " + cards.length + " of 8 cards");
             for each(var tile:Sprite in cards)
             {
+               checkEmblems(tile, tile.name == "3" ? [2,1] : tile.name == "7" ? [4,3] : [], failures);
                var labels:Array = [];
                walk(tile, [], labels, 0);
                var expected:String = int(tile.name) < 4 ? "WITH BOTS" : "PvP";
@@ -1423,7 +1455,7 @@ package
          texts = [];
          walk(win,[],texts,0,0,[]);
          for each(var u:Object in texts)
-            if(String(u.text).indexOf(" · Protective device") > 0)
+            if(String(u.text).indexOf(" · Protective Device") > 0)
                line = u.text;
          trace("ROOMS in its match, the banner's map line: " + line);
          if(line == null || line.indexOf("…") >= 0)
@@ -1572,7 +1604,7 @@ package
          toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
          // Team Deathmatch's row and level 2's map: the bots play neither.
          createGreyed("create, with bots", 2, "1 / 1");
-         var blackout:Object = createText("Protective device: blackout");
+         var blackout:Object = createText("Protective Device: blackout");
          if(blackout == null || blackout.parent.alpha < 1)
             failures.push("create, with bots: Blackout must be selectable");
          var sizes:Array = ["6 vs 6", "8 vs 8", "10 vs 10"].filter(function(s:String, i:int, a:Array):Boolean
@@ -1673,7 +1705,40 @@ package
          return false;
       }
 
-      // The create window's PIN field (its one input).
+      // The selected room requires a PIN. A leaked Enter would show the
+      // missing-PIN message. Enter from the PIN itself must still show it.
+      private function checkChatKeys() : void
+      {
+         Object(win).show(true);
+         var pin:TextField = pinField();
+         if(!pin)
+         {
+            failures.push("chat keys: missing PIN input");
+            return;
+         }
+         var warning:String = HarnessText.DATA.english.st_srp_rooms_pin_4_digits;
+         var input:* = new (loader.contentLoaderInfo.applicationDomain.getDefinition("TextInputSkinnedChat") as Class)();
+         addChild(input);
+         var chat:TextField = input.textField;
+         stage.focus = chat;
+         chat.text = "hello";
+         chat.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         chat.text = "";
+         stage.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         stage.focus = null;
+         chat.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         input.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         removeChild(input);
+         if(createText(warning) || pinField() != pin)
+            failures.push("chat Enter reached the rooms list");
+         stage.focus = pin;
+         pin.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN,true,false,0,Keyboard.ENTER));
+         if(!createText(warning))
+            failures.push("Enter in the PIN field did not try to join");
+         stage.focus = null;
+      }
+
+      // The PIN field is the only input in the list or create window.
       private function pinField() : TextField
       {
          var texts:Array = [];

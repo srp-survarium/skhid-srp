@@ -927,6 +927,7 @@ st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
 st_camo_own_glock_17_hw2017	Glock 17 "Noć svetih"
 st_camo_own_glock_17_hw2017_premium	Glock 17 "Mjesečina"
 st_camo_own_glock_17_leagues_08_2017	Glock 17 "Legenda"
+st_camo_own_hk416_red_dusk	H&K 416A5 "Crveni sumrak"
 st_camo_own_hk416_stpatricksday2018	H&K 416A5 "Djetelina"
 st_camo_own_izh_27_lancaster_premium_2	MP-27M "Thunderbolt"
 st_camo_own_izh_27_spring	MP-27M "Proljeće"
@@ -3976,7 +3977,7 @@ st_srp_artefact_512_description	Trajanje aktivnih učinaka artefakata:
 st_srp_artefact_512_name	Poznavanje artefakata
 st_srp_artefact_513_description	Pasivne artefakte vidite kao sjaj na nogama igrača, uključujući vlastite.
 st_srp_artefact_513_name	Vid artefakata
-st_srp_artefact_514_description	Artefakti koji čekaju u anomalijama bljesnu za tebe svakih 6 s.
+st_srp_artefact_514_description	Artefakti koji čekaju u anomalijama bljesnu za tebe svakih 8 s.
 st_srp_artefact_514_name	Darovi prirode
 st_srp_artefact_521_description	Započnite borbu s nasumičnim artefaktom u spremniku; svi u borbi dobivaju istu vrstu.
 st_srp_artefact_521_name	Čuvar artefakata
@@ -4566,7 +4567,6 @@ st_srp_mode_chargers	Zaštitni uređaj: punjači
 st_srp_mode_cowboy	Svatko za sebe: Saloon
 st_srp_mode_cowboy_winchester	Svatko za sebe: Saloon (Winchester)
 st_srp_mode_faction_wars	Zaštitni uređaj: Ratovi frakcija
-st_srp_mode_faction_wars_short	Ratovi frakcija
 st_srp_mode_free_for_all	Svatko za sebe
 st_srp_mode_freeze_tag	Zamrzavanje
 st_srp_mode_pistols	Svatko za sebe: Pištolji

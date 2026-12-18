@@ -14,6 +14,26 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Weapon parts](notes/weapon-parts.md) use the existing attachment requests
+  and a stable weapon ID (#4190). The game reads the selected parts from
+  regular modification rows following the earned rolls. The native config
+  builder selects the PPSh drum and paired AK-74 reload clips. Patch 205
+  applies the magazine multiplier after the reload bonus. The workbench,
+  pickup and reload fixtures passed under Unicorn. See the [work log](RUST-CLIENT-WORK.md)
+  for data and account tests. In-game verification and release remain open.
+
+- [Sense of Nature](notes/artefact-skills.md#sense-of-nature-503) keeps recent
+  births through the first asynchronous sound load. The skill's distant sound
+  now fades over the final metre of its 75 m range (#4204). Mono recordings
+  let the native point mixer pan over its full range as the player turns
+  (#4218). The native check reaches the XAudio2 output matrix. Listening
+  in game and release remain open.
+
+- [Gifts of Nature](notes/artefact-skills.md#gifts-of-nature-514) now flashes
+  every eight seconds of match time (#4205). This client presentation change
+  passed the patch crate and localization checks. In-game timing and release
+  are pending. See the [work log](RUST-CLIENT-WORK.md).
+
 - [Faction Wars](notes/faction-wars.md) uses the existing Blackout hooks for
   matches and replays. The server supplies Attack and Support kits in ordinary
   player and bot profiles. The Rust client reads the interface policy from
@@ -250,6 +270,14 @@ and the startup-memory entry in the work log.
 | T6 | planned | T1, T2, T5 | input/history/rollback decisions | Prove stepping seam, then transfer timeline |
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
+
+### Faction Wars voting (2026-12-18)
+
+The room commits both factions and their sides when dealing a card. The
+lobby movie displays their emblems in team order. At launch the roster
+determines the equipment level for that pairing. The existing match
+options carry the team IDs to late joiners and replays. See the
+[work log](RUST-CLIENT-WORK.md) for coverage and pending checks.
 
 ### Public room voting (2026-12-16)
 

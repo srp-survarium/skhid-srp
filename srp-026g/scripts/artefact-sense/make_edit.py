@@ -15,13 +15,13 @@ smoke and a heat haze, about 5 s) and artefacts/artefact_appear_default (heard t
 list copies them, and exe patch 111 plays the copies on the skilled player's own game only:
 
 - fx/artifacts/gifts_of_nature_<kind>: the birth a little weaker, played on every waiting artefact
-  every 6 s (Gifts of Nature): what each emitter makes times GLIMMER (its rate; an emitter that
+  every 8 s (Gifts of Nature): what each emitter makes times GLIMMER (its rate; an emitter that
   only bursts, whose count the edit list cannot reach (its key is `Burst[0]`), its particles' size),
   the light's intensity times GLIMMER and its shadows off;
-- artefacts/artefact_appear_sense: the birth's sound heard to 75 m (Sense of nature: the sound
-  only, the owner, 2026-12-17): the stock composite with its close and far parts' distances, and
-  its samples' spl preset (artefact_sense: artefact_appear's two curves stretched), SENSE times as
-  far; the samples byte for byte.
+- artefacts/artefact_appear_sense: the birth's sound heard to 75 m. The composite's two distance
+  bands and the spl curve reach three times as far. Its volume stays audible through the far band
+  and fades over the final metre. The pack artefact-sense-mono supplies the recordings
+  with their RMS envelopes and playback options. This edit copies the collections, composite and SPL.
 """
 import importlib.util
 import json
@@ -40,6 +40,13 @@ T_NAMED, T_BOOL, T_INT, T_FLOAT, T_STR = glow.T_NAMED, glow.T_BOOL, glow.T_INT, 
 # (zhivokost; the Rattle's too) and Onyx's.
 KINDS = ('spring', 'zhivokost_single', 'onix')
 SENSE = 3.0                             # Sense of nature: the birth's sound three times as far
+# At revision 101's 53 m key the gain was already 0.018. A voice needs more than 0.01
+# (0x5C9B5..0x5CA37). Keep the close response through 11 m, then fall more gently,
+# including after the switch to the quieter distant recordings at 37.5 m.
+FAR_VOLUME = {
+    'key5': (15, 0.46), 'key6': (25, 0.39), 'key7': (37.5, 0.32),
+    'key8': (55, 0.24), 'key9': (74, 0.16), 'key10': (75, 0.0),
+}
 GLIMMER = 0.85                          # Gifts of Nature: the birth a little weaker
 STOCK_PARTICLE = 'particles/fx/artifacts/emergence_%s.particle'
 GLIMMER_PARTICLE = 'particles/fx/artifacts/gifts_of_nature_%s.particle'
@@ -150,10 +157,18 @@ def glimmer_edits(tree):
 
 
 def spl_edits(tree):
-    """The preset's curves (volume and spl by the distance, x) SENSE times as far."""
+    """Keep the original close curve and give the distant keys horizontal Hermite tangents."""
     out = []
-    for name in ('volume', 'spl'):
-        out += curve_points(name, kids(tree)[name], SENSE, 1.0)
+    for name, key in kids(kids(tree)['volume']).items():
+        path = 'volume/' + name
+        if name not in FAR_VOLUME:
+            out += curve_points(path, key, SENSE, 1.0)
+            continue
+        distance, volume = FAR_VOLUME[name]
+        for field, offset in (('left_tangent', -0.25), ('right_tangent', 0.25), ('position', 0)):
+            out.append({'path': path + '/' + field, 'from': kids(key)[field][1],
+                        'to': [distance + offset, volume]})
+    out += curve_points('spl', kids(tree)['spl'], SENSE, 1.0)
     return out
 
 
@@ -188,18 +203,14 @@ def make(live):
         vectors, bools = glimmer_edits(stock)
         edits['set_vector'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in vectors]
         edits['set_bool'] += [dict(file=GLIMMER_PARTICLE % kind, **e) for e in bools]
-    # The sound: its samples, their collections and the composite, each a copy naming the next.
+    # The collections and composite name the mono pack's recordings.
     edits['copy'] += [
-        {'files': 'sounds/single/artefacts/default/artefact_appear_*', 'from': 'sounds/single/artefacts/default/',
-         'to': 'sounds/single/artefacts/sense/'},
         {'files': 'sounds/collections/artefacts/default_appear/*', 'from': 'sounds/collections/artefacts/default_appear/',
          'to': 'sounds/collections/artefacts/sense_appear/'},
         {'files': STOCK_COMPOSITE, 'from': STOCK_COMPOSITE, 'to': SENSE_COMPOSITE},
         {'files': STOCK_SPL, 'from': STOCK_SPL, 'to': SENSE_SPL},
     ]
     edits['replace_string'] += [
-        {'files': 'sounds/single/artefacts/sense/*.raw_options', 'from': 'artefact_appear', 'to': 'artefact_sense'},
-    ] + [
         {'files': 'sounds/collections/artefacts/sense_appear/*', 'from': 'artefacts/default/' + sample,
          'to': 'artefacts/sense/' + sample} for sample in SAMPLES
     ] + [
@@ -218,8 +229,8 @@ ABOUT = ("Sense of nature (503) and Gifts of Nature (514), the artefact tree (do
          "emitter's rate (an emitter that only bursts: its particles' size; a burst's count has no path), the light's "
          "intensity, and the light without shadows. artefacts/artefact_appear_sense (Sense of Nature, the sound only: "
          "the owner, 2026-12-17, \"i think just sound is fine\"): the birth's sound "
-         "(artefact_appear_default) heard to 75 m: its close and far parts' distances x3, its samples (byte for byte) "
-         "with the spl preset artefact_sense (artefact_appear's volume and spl curves stretched x3). Live = stock 0.26g "
+         "(artefact_appear_default) heard to 75 m: its close and far parts' distances x3, the mono samples of artefact-sense-mono "
+         "with the spl preset artefact_sense (close gain preserved through 11 m, 0.16 at 74 m, 0 at 75 m). Live = stock 0.26g "
          "(no patch carries these files). Made by srp-026g/scripts/artefact-sense/make_edit.py.")
 
 

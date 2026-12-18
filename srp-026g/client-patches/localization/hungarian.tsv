@@ -927,6 +927,7 @@ st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
 st_camo_own_glock_17_hw2017	Glock 17 "Mindenszentek éjjele"
 st_camo_own_glock_17_hw2017_premium	Glock 17 "Holdfény"
 st_camo_own_glock_17_leagues_08_2017	Glock 17 "Legenda"
+st_camo_own_hk416_red_dusk	H&K 416A5 "Vörös alkony"
 st_camo_own_hk416_stpatricksday2018	H&K 416A5 "Lóhere"
 st_camo_own_izh_27_lancaster_premium_2	MP-27M "Thunderbolt"
 st_camo_own_izh_27_spring	MP-27M "Tavasz"
@@ -3976,7 +3977,7 @@ st_srp_artefact_512_description	Az artefaktumok aktív hatásának időtartama:
 st_srp_artefact_512_name	Artefaktumismeret
 st_srp_artefact_513_description	A passzív artefaktumok ragyogásként látszanak a játékosok lábán, a tiéden is.
 st_srp_artefact_513_name	Artefaktumlátás
-st_srp_artefact_514_description	Az anomáliákban váró artefaktumok 6 másodpercenként felvillannak számodra.
+st_srp_artefact_514_description	Az anomáliákban váró artefaktumok 8 másodpercenként felvillannak számodra.
 st_srp_artefact_514_name	A természet ajándékai
 st_srp_artefact_521_description	A meccset egy véletlen artefaktummal kezded a tárolóban; egy fajta mindenkinek a meccsen.
 st_srp_artefact_521_name	Az artefaktumok őrzője
@@ -4566,7 +4567,6 @@ st_srp_mode_chargers	Védelmi berendezés: töltők
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
 st_srp_mode_faction_wars	Védelmi berendezés: Frakcióháborúk
-st_srp_mode_faction_wars_short	Frakcióháborúk
 st_srp_mode_free_for_all	Mindenki mindenki ellen
 st_srp_mode_freeze_tag	Fagyasztó fogó
 st_srp_mode_pistols	FFA: Pisztolyok

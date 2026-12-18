@@ -1,195 +1,170 @@
-//! The dictionary's part sets (`srp_module_sets`; the server's
-//! `survarium::v026g::dictionary::PartSet`): a weapon whose look is a choice
-//! of parts, one a slot of the Attachments window (7 to 13), each choice an
-//! item of its own, a form. The lobby's preview (patch 48's apply,
-//! `weapon_kit::model_after`) and its warm models (`lobby_dress`) change a
-//! form into another by them, as srp's attach and detach do; the dictionary
-//! cook reads them once (`vostok::part_sets`).
+//! The dictionary's per-gun modifications for visual parts. The lobby's
+//! scratch record and preloaded player use the same slot transitions.
+//! Model keys in the optional body table are never inventory item IDs.
 
 #![forbid(unsafe_code)]
 
-use weapon_modules::forms::Radix;
+const FIRST: u8 = 7;
+const LAST: u8 = 13;
+pub const MAX_SLOTS: usize = 5; // eight modifiers, three reserved for rolls
+pub const MAX_CHOICES: usize = u32::BITS as usize;
+const MAX_FITS: usize = 256;
+const MAX_BODIES: usize = 64;
 
-/// The sets, slots, parts a slot and forms a set the game keeps, at most:
-/// past them a set is left out with a line (`vostok::part_sets`).
-pub const MAX_SETS: usize = 40;
-pub const MAX_SLOTS: usize = 6;
-pub const MAX_SLOT_PARTS: usize = 6;
-pub const MAX_FORMS: usize = 64;
-
-/// One slot of a set: the window's slot and its parts, the first `count`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SetSlot {
-    pub slot: u8,
-    parts: [u16; MAX_SLOT_PARTS],
-    count: usize,
-}
-
-impl SetSlot {
-    /// None for no part or more than [`MAX_SLOT_PARTS`].
-    pub fn new(slot: u8, parts: impl IntoIterator<Item = u16>) -> Option<SetSlot> {
-        let mut out = SetSlot { slot, parts: [0; MAX_SLOT_PARTS], count: 0 };
-        for part in parts {
-            *out.parts.get_mut(out.count)? = part;
-            out.count += 1;
-        }
-        (out.count > 0).then_some(out)
-    }
-
-    pub fn parts(&self) -> &[u16] {
-        &self.parts[..self.count]
-    }
-}
-
-/// A set: its slots and its forms in mixed radix order (`weapon_modules::forms`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Set {
-    slots: [Option<SetSlot>; MAX_SLOTS],
-    forms: [u16; MAX_FORMS],
-    form_count: usize,
-}
-
-/// Why a set of the dictionary is left out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BadSet {
-    /// No slot, or more slots or forms than the game keeps.
-    Size,
-    /// Not one form a choice of every slot.
-    Forms,
-}
-
-impl Set {
-    pub fn new(slots: impl IntoIterator<Item = SetSlot>, forms: impl IntoIterator<Item = u16>) -> Result<Set, BadSet> {
-        let mut set = Set { slots: [None; MAX_SLOTS], forms: [0; MAX_FORMS], form_count: 0 };
-        let mut places = set.slots.iter_mut();
-        for slot in slots {
-            *places.next().ok_or(BadSet::Size)? = Some(slot);
-        }
-        for form in forms {
-            *set.forms.get_mut(set.form_count).ok_or(BadSet::Size)? = form;
-            set.form_count += 1;
-        }
-        let (counts, axes) = set.counts();
-        match Radix(&counts[..axes]).forms() {
-            _ if axes == 0 => Err(BadSet::Size),
-            Some(forms) if forms == set.form_count => Ok(set),
-            _ => Err(BadSet::Forms),
-        }
-    }
-
-    fn slots(&self) -> impl Iterator<Item = &SetSlot> {
-        self.slots.iter().flatten()
-    }
-
-    fn counts(&self) -> ([usize; MAX_SLOTS], usize) {
-        let mut counts = [0; MAX_SLOTS];
-        let mut axes = 0;
-        for (count, slot) in counts.iter_mut().zip(self.slots()) {
-            *count = slot.count;
-            axes += 1;
-        }
-        (counts, axes)
-    }
-
-    fn forms(&self) -> &[u16] {
-        &self.forms[..self.form_count]
-    }
-
-    /// Every part's change of `form`: the form with it, and the form it
-    /// leaves when taken off (`form` itself when another stands there).
-    fn fits(&self, form: u16) -> impl Iterator<Item = Fit> + '_ {
-        let index = self.forms().iter().position(|&id| id == form);
-        let (counts, axes) = self.counts();
-        let at = move |index: Option<usize>| index.and_then(|index| self.forms().get(index).copied());
-        self.slots().enumerate().flat_map(move |(axis, slot)| {
-            slot.parts().iter().enumerate().filter_map(move |(n, &part)| {
-                let (radix, index) = (Radix(&counts[..axes]), index?);
-                let off = if radix.choice(index, axis)? == n + 1 { at(radix.with(index, axis, 0))? } else { form };
-                Some(Fit { part, slot: slot.slot, on: at(radix.with(index, axis, n + 1))?, off })
-            })
-        })
-    }
-
-    /// Every form one slot's choice away from `form`.
-    fn neighbours(&self, form: u16) -> impl Iterator<Item = u16> + '_ {
-        let index = self.forms().iter().position(|&id| id == form);
-        let (counts, axes) = self.counts();
-        self.slots().enumerate().flat_map(move |(axis, slot)| {
-            (0..=slot.count).filter_map(move |choice| {
-                let (radix, index) = (Radix(&counts[..axes]), index?);
-                (radix.choice(index, axis)? != choice).then_some(())?;
-                self.forms().get(radix.with(index, axis, choice)?).copied()
-            })
-        })
-    }
-}
-
-/// A part going on or coming off one form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fit {
     pub part: u16,
     pub slot: u8,
-    pub on: u16,
-    pub off: u16,
+    pub modification: u32,
+    bit: u32,
+    slot_mask: u32,
 }
 
-/// The sets the dictionary gives.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The lobby keeps hundreds of appearances. Each gun's dictionary has
+/// at most one bit per compatible part and exactly one slot per bit.
+/// This mask lives only as long as that dictionary. It is never sent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Parts(u32);
+
+impl Parts {
+    pub fn len(self) -> usize {
+        self.0.count_ones() as usize
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn has(self, fit: Fit) -> bool {
+        self.0 & fit.bit != 0
+    }
+
+    pub fn insert(&mut self, fit: Fit) -> Option<()> {
+        if self.0 & fit.slot_mask != 0 {
+            return None;
+        }
+        self.0 |= fit.bit;
+        Some(())
+    }
+
+    /// A put replaces only its slot. A stale detach cannot undo its replacement.
+    pub fn changed(self, fit: Fit, put: Option<u8>) -> Option<Parts> {
+        match put {
+            Some(slot) if slot == fit.slot => Some(Parts((self.0 & !fit.slot_mask) | fit.bit)),
+            Some(_) => None,
+            None => Some(Parts(self.0 & !fit.bit)),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Body {
+    gun: u16,
+    parts: Parts,
+    model: u16,
+}
+
+#[derive(Clone, Copy)]
 pub struct Sets {
-    sets: [Option<Set>; MAX_SETS],
+    fits: [Option<(u16, Fit)>; MAX_FITS],
+    bodies: [Option<Body>; MAX_BODIES],
+    /// An own paint with its own model on a gun that uses prebuilt bodies.
+    paints: [Option<(u16, u16)>; MAX_BODIES],
 }
 
 impl Sets {
-    pub const NONE: Sets = Sets { sets: [None; MAX_SETS] };
+    pub const NONE: Sets = Sets { fits: [None; MAX_FITS], bodies: [None; MAX_BODIES], paints: [None; MAX_BODIES] };
 
-    /// False when there is no room for `set`.
-    pub fn push(&mut self, set: Set) -> bool {
-        match self.sets.iter_mut().find(|place| place.is_none()) {
-            Some(place) => {
-                *place = Some(set);
-                true
-            }
-            None => false,
+    pub fn fits(&self, gun: u16) -> impl Iterator<Item = Fit> + '_ {
+        self.fits.iter().map_while(|entry| *entry).filter_map(move |(base, fit)| (base == gun).then_some(fit))
+    }
+
+    pub fn fit(&self, gun: u16, part: u16) -> Option<Fit> {
+        self.fits(gun).find(|fit| fit.part == part)
+    }
+
+    pub fn modification(&self, gun: u16, id: u32) -> Option<Fit> {
+        self.fits(gun).find(|fit| fit.modification == id)
+    }
+
+    pub fn add_fit(&mut self, gun: u16, part: u16, slot: u8, modification: u32) -> Option<()> {
+        if gun == 0 || part == 0 || modification == 0 || !(FIRST..=LAST).contains(&slot)
+            || self.fit(gun, part).is_some()
+            || self.fits.iter().flatten().any(|(_, existing)| existing.modification == modification)
+        {
+            return None;
         }
+        let bit = 1u32.checked_shl(self.fits(gun).count() as u32)?;
+        let mut slot_mask = bit;
+        for (base, existing) in self.fits.iter_mut().flatten() {
+            if *base == gun && existing.slot == slot {
+                existing.slot_mask |= bit;
+                slot_mask |= existing.bit;
+            }
+        }
+        let fit = Fit { part, slot, modification, bit, slot_mask };
+        *self.fits.iter_mut().find(|row| row.is_none())? = Some((gun, fit));
+        Some(())
     }
 
-    fn of(&self, form: u16) -> Option<&Set> {
-        self.sets.iter().flatten().find(|set| set.forms().contains(&form))
+    /// The cook reads normal modifiers in order. Append selected parts in
+    /// slot order after every roll, regardless of the order of the clicks.
+    pub fn ids(&self, gun: u16, parts: Parts) -> Option<[u32; MAX_SLOTS]> {
+        let mut choices = [None; (LAST - FIRST + 1) as usize];
+        for fit in self.fits(gun).filter(|&fit| parts.has(fit)) {
+            choices[usize::from(fit.slot - FIRST)] = Some(fit.modification);
+        }
+        let mut ids = [0; MAX_SLOTS];
+        let mut selected = choices.into_iter().flatten();
+        for place in ids.get_mut(..parts.len())? {
+            *place = selected.next()?;
+        }
+        Some(ids)
     }
 
-    /// Every part's change of `form`, a form of a set (none for any other item).
-    pub fn fits(&self, form: u16) -> impl Iterator<Item = Fit> + '_ {
-        self.of(form).into_iter().flat_map(move |set| set.fits(form))
+    pub fn add_body(&mut self, gun: u16, parts: Parts, model: u16) -> Option<()> {
+        if model == 0 || parts.is_empty()
+            || self.bodies.iter().flatten().any(|row| row.gun == gun && row.parts == parts)
+        {
+            return None;
+        }
+        *self.bodies.iter_mut().find(|row| row.is_none())? = Some(Body { gun, parts, model });
+        Some(())
     }
 
-    /// Every form one slot's choice away from `form`.
-    pub fn neighbours(&self, form: u16) -> impl Iterator<Item = u16> + '_ {
-        self.of(form).into_iter().flat_map(move |set| set.neighbours(form))
+    /// Record only pairs that can select a prebuilt model. Ordinary painted
+    /// guns still wear each part on its own socket.
+    pub fn add_paint(&mut self, paint: u16, gun: u16) -> Option<()> {
+        if self.bodies.iter().flatten().any(|row| row.gun == gun)
+            && !self.paints.contains(&Some((paint, gun)))
+        {
+            *self.paints.iter_mut().find(|row| row.is_none())? = Some((paint, gun));
+        }
+        Some(())
     }
 
-    /// The base of the set `form` is a form of, else `form` itself: the gun it is.
-    pub fn base_of(&self, form: u16) -> u16 {
-        self.of(form).map_or(form, |set| set.forms()[0])
-    }
-
-    /// Every form but a set's base, with its set's base: what a form takes of its base where the
-    /// dictionary gives it nothing of its own (its first-person view, `vostok::weapon_view`).
-    pub fn bases(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
-        self.sets.iter().flatten().flat_map(|set| {
-            let base = set.forms()[0];
-            set.forms()[1..].iter().map(move |&form| (form, base))
-        })
+    /// Exact match, independent of the order the config cook gives us. An
+    /// own paint replaces that model as a whole. Its optics and other
+    /// accessories still need resolving against the paint's own record.
+    pub fn body(&self, gun: u16, parts: impl IntoIterator<Item = u16>) -> Option<u16> {
+        let host = self.paints.iter().map_while(|entry| *entry)
+            .find_map(|(paint, base)| (paint == gun).then_some(base)).unwrap_or(gun);
+        let mut selected = Parts::default();
+        for part in parts {
+            selected.insert(self.fit(host, part)?)?;
+        }
+        let body = self.bodies.iter().map_while(|entry| *entry)
+            .find(|row| row.gun == host && row.parts == selected)?;
+        Some(if host == gun { body.model } else { gun })
     }
 }
 
-/// The AK-74's set (its four parts of one choice each) and the RPD's bipod, as the dictionary has
-/// them: for the tests of the preview and the lobby dress.
 #[cfg(test)]
 pub fn stk2_and_rpd() -> Sets {
     let mut sets = Sets::NONE;
-    let ak = [(7, 2682), (8, 2683), (9, 2685), (10, 2686)].map(|(slot, part)| SetSlot::new(slot, [part]).unwrap());
-    assert!(sets.push(Set::new(ak, (2296..=2299).chain(2301..=2312)).unwrap()));
-    assert!(sets.push(Set::new([SetSlot::new(9, [2684]).unwrap()], [77, 2300]).unwrap()));
+    for (gun, part, slot) in [(2296, 2682, 7), (2296, 2683, 8), (2296, 2685, 9), (2296, 2686, 10), (77, 2684, 9)] {
+        sets.add_fit(gun, part, slot, 10000 + u32::from(part)).unwrap();
+    }
     sets
 }
 
@@ -197,38 +172,31 @@ pub fn stk2_and_rpd() -> Sets {
 mod tests {
     use super::*;
 
-    /// A forend of two choices and a handle of one: six forms (the server's
-    /// dictionary test has the same set).
-    fn sets() -> Sets {
-        let mut sets = Sets::NONE;
-        let slots = [SetSlot::new(11, [10, 11]).unwrap(), SetSlot::new(13, [20]).unwrap()];
-        assert!(sets.push(Set::new(slots, [1, 101, 102, 103, 104, 105]).unwrap()));
-        sets
+    #[test]
+    fn own_paint_covers_a_prebuilt_body_only_while_worn() {
+        let mut sets = stk2_and_rpd();
+        let mut parts = Parts::default();
+        parts.insert(sets.fit(77, 2684).unwrap()).unwrap();
+        sets.add_body(77, parts, 2300).unwrap();
+        sets.add_paint(3315, 77).unwrap();
+        assert_eq!(sets.body(77, [2684]), Some(2300));
+        assert_eq!(sets.body(3315, [2684]), Some(3315));
+        assert_eq!(sets.body(3315, [2682]), None);
+        assert_eq!(sets.body(77, [2684]), Some(2300));
     }
 
     #[test]
-    fn a_part_goes_on_and_off_one_slot() {
-        let sets = sets();
-        let fits: std::vec::Vec<_> = sets.fits(104).collect();
-        assert_eq!(
-            fits,
-            [
-                Fit { part: 10, slot: 11, on: 104, off: 103 },
-                Fit { part: 11, slot: 11, on: 105, off: 104 },
-                Fit { part: 20, slot: 13, on: 104, off: 101 },
-            ]
-        );
-        assert_eq!(sets.neighbours(104).collect::<std::vec::Vec<_>>(), [103, 105, 101]);
-        assert_eq!(sets.fits(7).count(), 0);
-        assert_eq!(sets.bases().collect::<std::vec::Vec<_>>(), [(101, 1), (102, 1), (103, 1), (104, 1), (105, 1)]);
-        assert_eq!((sets.base_of(104), sets.base_of(1), sets.base_of(7)), (1, 1, 7));
-    }
-
-    #[test]
-    fn a_set_of_other_counts_is_refused() {
-        let slot = || SetSlot::new(7, [2682]).unwrap();
-        assert_eq!(Set::new([slot()], [2296]), Err(BadSet::Forms));
-        assert_eq!(Set::new([], [2296]), Err(BadSet::Size));
-        assert!(SetSlot::new(7, []).is_none() && SetSlot::new(7, [1; MAX_SLOT_PARTS + 1]).is_none());
+    fn exact_combination_is_a_body_only_for_its_gun() {
+        let mut sets = stk2_and_rpd();
+        let mut parts = Parts::default();
+        for part in [2682, 2685] {
+            parts.insert(sets.fit(2296, part).unwrap()).unwrap();
+        }
+        sets.add_body(2296, parts, 2301).unwrap();
+        assert_eq!(sets.body(2296, [2685, 2682]), Some(2301));
+        assert_eq!(sets.body(2296, [2685, 2682, 2682]), None);
+        assert_eq!(sets.body(2296, [2682]), None);
+        assert_eq!(sets.body(77, [2682, 2685]), None);
+        assert_eq!(sets.body(2296, [2682, 2685, 2686]), None);
     }
 }

@@ -830,7 +830,9 @@ fn table_rows<'a>(table: &'a str, name: &str) -> (usize, Vec<Vec<&'a str>>) {
 
 /// The test archive predates the armour bonuses on the starter boots.
 /// Load each granted bonus together with the property its tooltip names.
-fn add_starter_rolls(rows: &mut Vec<ConfigValue>, files: &mut BTreeMap<String, Vec<u8>>) {
+/// Return the extra kinds to take from each item's live mask when loading a saved grant.
+fn add_starter_rolls(rows: &mut Vec<ConfigValue>, files: &mut BTreeMap<String, Vec<u8>>) -> Vec<usize> {
+    let mut kinds = Vec::new();
     let grant = super::new_account::NewAccount::parse(&files[super::new_account::PATH])
         .expect("the starter grant");
     let edits: serde_json::Value = serde_json::from_str(include_str!(
@@ -854,6 +856,8 @@ fn add_starter_rolls(rows: &mut Vec<ConfigValue>, files: &mut BTreeMap<String, V
             && grant.modifications.iter().any(|(_, id)| row["id"] == *id)
         {
             let config = binary_config_parser::BinaryConfig::parse_json(row);
+            let kind = row["type_mask"].as_str().and_then(|mask| mask.find('1')).expect("a bonus kind");
+            kinds.push(kind);
             rows.push(ConfigValue::parse(config.as_bytes()).expect("a starter bonus"));
             for prop in row["ui_desc"]["props_list"].as_array().expect("bonus properties") {
                 let id = prop["prop_id"].as_i64().expect("property id");
@@ -869,6 +873,7 @@ fn add_starter_rolls(rows: &mut Vec<ConfigValue>, files: &mut BTreeMap<String, V
         }
     }
     files.insert(path.to_owned(), params.to_bytes().expect("static game parameters"));
+    kinds
 }
 
 /// The starter grant's armour bonuses and the live pay rolls ([`PAY_KINDS`]).
@@ -888,7 +893,7 @@ fn with_test_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
     else {
         panic!("{path} has modifications")
     };
-    add_starter_rolls(rows, files);
+    let starter_kinds = add_starter_rolls(rows, files);
     for row in rows {
         let ConfigValue::Named(entries) = row else { panic!("a row") };
         let kind = entries
@@ -932,7 +937,7 @@ fn with_test_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
             };
             let mut bytes = mask.clone().into_bytes();
             let wanted = cells[column].as_bytes();
-            for kind in PAY_KINDS {
+            for kind in PAY_KINDS.chain(starter_kinds.iter().copied()) {
                 let at = kind - 1;
                 let character = wanted.get(at).copied().unwrap_or(b'0');
                 if at >= bytes.len() {
@@ -1058,7 +1063,9 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
         // The small 0.26g archive predates all three coloured medkits.
         let stock;
         let table = if *path == super::lobby::rooms::RULES_PATH {
-            stock = table.replace("military_medkit", "medkit")
+            // The test archive has TEST_SETS and predates the ported backpacks.
+            stock = table.lines().filter(|row| !row.starts_with("faction_wars/uniforms/"))
+                .collect::<Vec<_>>().join("\n").replace("military_medkit", "medkit")
                 .replace("science_medkit", "medkit").replace("blackmarket_medkit", "medkit");
             &stock
         } else {

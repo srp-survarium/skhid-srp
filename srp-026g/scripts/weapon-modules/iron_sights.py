@@ -91,15 +91,17 @@ def make(live):
 
 
 def copied_guns(named):
-    """Late copies inherit the source config's offset. Check their own table records too."""
+    """A late copy and every prebuilt body inherit the weapon's offset."""
     inherited = {}
-    for filename in ('rpd-bipod-config-1.json', 'weapons-stk2-config-1.json'):
-        edits = json.loads((EDITS / filename).read_text())
-        sources = {op['to']: named[op['from']] for op in edits['copy']}
-        for op in edits['set']:
-            if op['path'] == 'data/srp_gun':
-                assert op['from'] == sources[op['file']]
-                inherited[op['to']] = op['from']
+    edits = json.loads((EDITS / 'weapons-stk2-config-1.json').read_text())
+    sources = {op['to']: named[op['from']] for op in edits['copy']}
+    for op in edits['set']:
+        if op['path'] == 'data/srp_gun':
+            assert op['from'] == sources[op['file']]
+            inherited[op['to']] = op['from']
+    for spec in edits['part_sets']:
+        for body in spec['bodies']:
+            inherited[body['gun']] = spec['base']
     return inherited
 
 

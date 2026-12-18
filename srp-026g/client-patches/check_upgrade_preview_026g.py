@@ -95,6 +95,8 @@ ENTRIES = 0x20600000                           # dictionary entries, 3A0h each, 
 CONFIGS = 0x20680000                           # config nodes and names
 INVENTORY = 0x20700000
 SCRATCH = 0x20800000
+DICT_CONFIGS, DICT_CONFIGS_END = 0x2C8AA0, 0x2C8AA9
+CHILD, HAS = 0x0F6B10, 0x0F6C00
 CHARACTER, SQUAD, MENU, CLOCK = 0x20A00000, 0x20A10000, 0x20B00000, 0x20B10000
 # The handlers' objects: the lobby camera (menu+10Ch), the input focus (the
 # owner's, [menu+9Ch] = CLOCK, vtable+38h), the character's scene (+D2C0h),
@@ -137,7 +139,7 @@ class Emu:
                          (STACK - 0x10000, 0x10000), (STOP, 0x1000), (CHARACTER, 0x10000), (SQUAD, 0x10000),
                          (MENU, 0x10000), (CLOCK, 0x10000), (CAMERA, 0x10000)):
             emu.mem_map(at, size, UC_PROT_ALL)
-        for at in (ITEM_BY_ID, ALLOCATION_NAME, ALLOCATE, QUERY_STUB, ACCOUNT_ITEMS, LOG, LOG_FILTER, DECALS,
+        for at in (ITEM_BY_ID, CHILD, HAS, ALLOCATION_NAME, ALLOCATE, QUERY_STUB, ACCOUNT_ITEMS, LOG, LOG_FILTER, DECALS,
                    EFFECT_PRESENTER, CAN_MOVE) + tuple(STUB_AT.values()):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=at, end=at)
         # kernel32's GetCurrentThreadId (the arena's locks ask it): thread 1
@@ -147,6 +149,7 @@ class Emu:
         self.preview_state = base.late_join_state_va(late_join) + base.WEAPON_PREVIEW_STATE_OFFSET
         self.state = base.late_join_state_va(late_join) + base.UPGRADE_PREVIEW_STATE_OFFSET
         self.code = base.weapon_camo_va(late_join) + base.UPGRADE_PREVIEW_OFFSET
+        self.loading_parts = False
         self.fresh_scratch = bytes(emu.mem_read(SCRATCH, 0x10000))
 
     def u32(self, at, value=None):
@@ -183,17 +186,27 @@ class Emu:
         esp = emu.reg_read(UC_X86_REG_ESP)
         if address == ITEM_BY_ID:
             dict_id = self.u32(esp + 4)
-            # A stale preview caller passed just three arguments, leaving the
-            # item record in place of the dictionary on a paired-model change.
             assert emu.reg_read(UC_X86_REG_EAX) == DICTIONARY, (dict_id, hex(emu.reg_read(UC_X86_REG_EAX)))
             self.calls.append(("item_by_id", emu.reg_read(UC_X86_REG_EAX), dict_id))
             self.ret(self.entries.get(dict_id, 0), 4)
+        elif address in (CHILD, HAS):
+            table = emu.reg_read(UC_X86_REG_EAX)
+            key = self.text(emu.reg_read(UC_X86_REG_EDI if address == CHILD else UC_X86_REG_ESI))
+            value = self.children.get((table, key))
+            self.ret(value if address == CHILD else int(value is not None), 0)
         elif address == ALLOCATION_NAME:
             self.calls.append(("allocation_name",))
             self.ret(ALLOCATION_WHERE + 8, 0)
         elif address == ALLOCATE:
             self.calls.append(("allocate", emu.reg_read(UC_X86_REG_EAX)))
-            self.ret(SCRATCH, 4)
+            if self.loading_parts:
+                length = emu.reg_read(UC_X86_REG_EAX)
+                address = self.parts_heap
+                self.parts_heap += (length + 15) & ~15
+                assert self.parts_heap <= DICTIONARY + 0x10000
+                self.ret(address, 4)
+            else:
+                self.ret(SCRATCH, 4)
         elif address == QUERY_STUB:                 # setup_profile copied the profile into esi: the query
             ebx, ebp = emu.reg_read(UC_X86_REG_EBX), emu.reg_read(UC_X86_REG_EBP)
             copy = emu.reg_read(UC_X86_REG_ESI)
@@ -346,6 +359,51 @@ class Emu:
             self.u8(at + 0x228, category)
         self.u32(DICTIONARY + 0x130, ENTRIES)
         self.u32(DICTIONARY + 0x134, len(items))
+
+    def parts(self, sets, ids):
+        """Pass relocated config nodes to the actual dictionary callback."""
+        self.children = {}
+
+        def node(at, value):
+            if isinstance(value, int):
+                self.u32(at, value)
+                self.u16(at + 0x14, 1)
+                return
+            table = isinstance(value, dict)
+            self.u16(at + 0x14, 3 if table else 4)
+            self.u16(at + 0x16, len(value))
+            first = self.alloc(0x18 * len(value))
+            self.u32(at, first)
+            for i, (name, child) in enumerate(value.items() if table else enumerate(value)):
+                address = first + i * 0x18
+                if table:
+                    self.children[(at, name)] = address
+                node(address, child)
+
+        root = self.alloc(0x18)
+        node(root, {"srp_module_sets": sets})
+        dictionary, results = self.alloc(0x120), self.alloc(0x1200)
+        self.u32(dictionary + 0x108, root)
+        self.u32(results + 0x38, 5)
+        self.u32(results + 0x12C, dictionary)
+        self.parts_heap = DICTIONARY + 0x2000
+        self.loading_parts = True
+        self.run(DICT_CONFIGS, DICT_CONFIGS_END, {UC_X86_REG_ECX: self.alloc(0x40)}, [STOP, results])
+        self.loading_parts = False
+        first = self.alloc(len(ids) * 0x2C)
+        self.u32(DICTIONARY + 0x140, first)
+        self.u32(DICTIONARY + 0x144, len(ids))
+        for i, key in enumerate(ids):
+            self.u32(first + i * 0x2C, key)
+
+    def modifiers(self, record, values=None):
+        begin = self.u32(record + 0x14)
+        if values is not None:
+            for i, (key, state) in enumerate(values):
+                self.emu.mem_write(begin + 8 * i, struct.pack("<IB3x", key, state))
+            self.u32(record + 0x18, begin + 8 * len(values))
+        end = self.u32(record + 0x18)
+        return [(self.u32(at), self.u8(at + 4)) for at in range(begin, end, 8)]
 
     def alloc(self, size):
         at = self.heap
@@ -606,26 +664,51 @@ def main():
         "a scope's record holds the scope item's own dict id (the AK's PSO-1 2101, made again at once); a rifle "
         "only in the stash, shown in the chosen kit's hands, its ACOG 2102")
 
-    # Same ordinary upgrades before and after each click. Only the model
-    # changes. This must not wait for a later grip or scope click.
-    ak = [*range(2296, 2300), *range(2301, 2313)]
-    models = [(n, RIFLE, f"form_{n}") for n in [*ak, 77, 2300]]
-    changes = [(77, 2684, 9, 2300)]
-    for bit, part, slot in [(1, 2682, 7), (2, 2683, 8), (4, 2685, 9), (8, 2686, 10)]:
-        changes.extend((start, part, slot, ak[n | bit]) for n, start in enumerate(ak) if not n & bit)
-    for start, part, slot, end in changes:
-        for host, result in [(start, end), (end, start)]:
-            extra = [(part, SCOPE_CATEGORY, f"part_{part}")]
-            owned = [(AK, host, inventory[0][2]), *inventory[1:], (1607, part, [])]
-            e.setup(kits, table, owned, items + models + extra, chosen=1, window=AK)
-            before = account_before()
-            kept = e.relocate(AK, 1607, slot) if host == start else e.drop(AK, 1607)
-            rec = e.table_record(e.copy(1), AK)
-            say(kept and rec is not None and e.u16(rec + 4) == result and e.upgrades(rec) == [(DECAL, 603, 0)]
-                and e.queries() == [("query", CHARACTER, 1, 0)] and account_before() == before,
-                f"attachment {part} previews {host} -> {result} immediately with the same decal")
+    # Same gun, decal and rolls throughout. Only the part suffix changes.
+    parts = [{"base": 501, "slots": [{"slot": 7, "parts": [2682]}, {"slot": 8, "parts": [2683]}],
+              "modifications": [{"part": 2682, "id": 8802}, {"part": 2683, "id": 8803}]}]
+    owned = inventory + [(1607, 2682, []), (1608, 2683, [])]
+    entries = items + [(2682, SCOPE_CATEGORY, "magazine"), (2683, SCOPE_CATEGORY, "barrel")]
+    e.setup(kits, table, owned, entries, chosen=1, window=AK)
+    e.parts(parts, [8802, 8803])
+    before = account_before()
+    kept = e.relocate(AK, 1607, 7)
+    rec = e.table_record(e.copy(1), AK)
+    say(kept and rec is not None and e.u16(rec + 4) == 501 and e.upgrades(rec) == [(DECAL, 603, 0)]
+        and e.modifiers(rec) == [(8802, 0)] and account_before() == before,
+        "with patch 300 the magazine changes on the same AK, immediately")
 
+    # The multi-click case also exercises setup_profile's stock early
+    # return. The synthetic character has no player cache for patch 300.
     e = stock_character
+    e.setup(kits, table, owned, entries, chosen=1, window=AK)
+    e.parts(parts, [8802, 8803])
+    rolls = [(15, 0), (8802, 1), (10, 0)]
+    original = e.table_record(PROFILE, AK)
+    for record in (original, INVENTORY):
+        e.modifiers(record, rolls)
+    for part, slot, suffix in [(1608, 8, [(8803, 0)]), (1607, 7, [(8802, 0), (8803, 0)]),
+                               (1608, None, [(8802, 0)]), (1607, None, [])]:
+        before = account_before()
+        e.calls = []
+        kept = e.relocate(AK, part, slot) if slot else e.drop(AK, part)
+        rec = e.table_record(e.copy(e.queries()[0][2]), AK) if e.queries() else None
+        say(kept and rec is not None and e.u16(rec + 4) == 501 and e.upgrades(rec) == [(DECAL, 603, 0)]
+            and e.modifiers(rec) == rolls + suffix and account_before() == before,
+            f"part {part} slot {slot} previews immediately on the same AK, rolls and decal intact, suffix {suffix}")
+        e.calls = []
+        for record in (original, INVENTORY):
+            e.modifiers(record, rolls + suffix)
+        e.account()
+        e.refresh()
+        say(not e.queries() and e.count() == 0, "server confirmation keeps the current preview")
+        e.made()
+
+    # Missing normal-modification definition: never give the stock cook a bad ID.
+    e.u32(DICTIONARY + 0x144, 0)
+    e.calls = []
+    e.relocate(AK, 1607, 7)
+    say(not e.queries() and e.modifiers(original) == rolls, "unknown modification leaves the gun unchanged")
 
     # 6. nothing previewed
     for name, prepare, args in (
