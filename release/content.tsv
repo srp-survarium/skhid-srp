@@ -250,7 +250,7 @@ edit	modifications.tsv	-	the modifications: a row each, its kind (the keys its m
 edit	defects.tsv	-	the defects: a row each, its kind, value, op, drop weight and fix price and time
 edit	headwear-1.json	-	the eight approved stock helmets and eight 0.29 helmets (Viper, Mercenary, Nomad, Pathfinder, Combat, Metal; Omicron and Warrior whole, collar and guard with them) use a separate render bone for cosmetic fly-off on death (the shared character bind pose gains that bone); Pilgrim excluded, animation skeleton unchanged
 edit	lobby-scenes-1.json	-	the classic lobby's weapon spot as data: lobby_scene/day's project gets srp_lobby (weapon (4.25, 1.30, 3.05), weapon_view -pi/2), which client patch 45 reads for the weapon above the workbench, as every lobby scene's project carries its own (docs/notes/lobby-scenes.md)
-edit	room-lighting-1.json	-	Room lobby lighting for camp_069. Window daylight, warm chandelier light and softer shadows on the ceiling, character and workbench.
+edit	room-lighting-1.json	-	Room lobby at dusk in camp_069. Window light, chandelier, lanterns at the desk and kettle, bedding and a book.
 edit	artefact-carry-hint-1.json	-	the artifact take hint ("Take artifact (E)") in the existing collection widget; strings in the unified language catalog.
 edit	artefact-hunt-hud-1.json	-	Artifact Hunt's hud movie: st_pickup_item, st_put_item, st_round_restart_in and st_final_countdown mapped to themselves in hud_strings (its st_srp_hud_* texts the localization compile maps); before localization-1, which checks every mapped key is in client-patches/localization/*.tsv
 edit	artefact-carry-flower-1.json	-	held-only Larkspur flower head; original ground model retains its stem

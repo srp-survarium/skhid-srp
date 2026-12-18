@@ -299,9 +299,19 @@ any objects leave the list.
   ceiling. Just inside the window a point light still drew a wedge above
   the curtain. A wide spot aimed into the room lights the character, with
   a weaker unshadowed source for light reflected into the window recess.
-- The two side windows supply cooler sky light. The sun alone draws their
-  frames on the floor. The sink window uses an unshadowed point light so
-  the edge of a spot cannot cut across the far wall.
+- At dusk the two side windows supply cooler light. A 30° elevation and
+  344° azimuth place the window shadows across the rug at the character's
+  feet. At 18° and 18° the light cut across the sink and chair. At 24°
+  and 322° much of it fell below the default camera. An unshadowed fill
+  near the sink keeps the far wall clear of spotlight edges.
+- The desk and kitchen use the stock standing and wall kerosene lamps.
+  Each has a frame, lit glass and an `fx/lights/oil_lamp` flame. The
+  workbench's two existing 256-texel spots now cast shadows from beside
+  the glass. Their unshadowed fills keep detail on the dark side of the
+  mug and kettle. The remaining light reaches across the workbench.
+- The pillow and blanket are a single model. They sit on a thin stock
+  mattress on the back rug, with an open book beside it. Light from the
+  rear sill crosses the folds. These props are decorative.
 - The two chandelier bulbs light the plaster without projecting the shades
   onto it. Disabling only the upward face of the shared point light still
   left shadows from its side faces. A single downward spot under the bulbs
@@ -312,12 +322,13 @@ any objects leave the list.
 - A local test with three coloured spots at the same position confirmed
   their directions. Rotation `[0, 0, 0]` lit the floor, `[0, 0, π]` lit
   the ceiling and `[π/2, 0, 0]` lit the wall behind the sink.
-- The two ambient spheres formerly at the bulbs spread warm reflected light
-  along the ceiling. At intensity 1.034 each adds up to 0.034 times its
-  colour. The old 17 m sphere at intensity 0.04 darkened the plaster facing
-  it. Removing it and reducing the Room's ambient occlusion softens the
-  wall junctions. A dim upward spot near the door simulates light reflected
-  by the wallpaper.
+- The two ambient spheres formerly at the bulbs spread reflected light
+  near the ceiling over the chair and near the bedding. At intensities
+  1.009 and 1.027 they add up to 0.009 and 0.027 times their colour.
+  The old 17 m sphere at intensity 0.04 darkened the plaster facing it.
+  Removing it and reducing the Room's ambient occlusion softens the wall
+  junctions. A dim upward spot near the door simulates light reflected by
+  the wallpaper.
 - The room probe's blend extends beyond the plaster. The shelf's two
   ambient boxes fade over a wider band. In 0.26g an ambient light below
   intensity 1 darkens or tints what is already there. See the blend rules
