@@ -13,19 +13,22 @@ choices and supply priorities.
 ## The draw
 
 The initial roster's rounded match level selects equipment level 1, 2 or 3.
-A starter at level zero uses level 1. The server builds the draws from complete
-single-faction sets, the Roulette pool and the provisions in
+A starter at level zero uses level 1. The server builds the draws from faction
+uniforms, the Roulette pool and the provisions in
 `scripts/content-edit/rooms.tsv`. It picks two factions, each pairing of
 factions as likely as another, then one of their draws, randomizes the
 sides and keeps the result for late joiners.
 
 - Every two factions meet at every equipment level (the owner, 2026-12-17).
   The server refuses game data where a pairing has no draw.
-- Attack and Support wear the same complete uniform, including the backpack,
-  markings and all armour modifications (#4202). Pick once per faction and
-  level, before matching opponents. Prefer a set with a second pocket for
-  the role's own supplies beside the medkit. Among those, take the best
-  insulated set, the less protected one on a tie, as Support did in v101.
+- The `faction_wars/uniforms` rows in `scripts/content-edit/rooms.tsv` name
+  one armour set per faction and level. The two backpack names are in Attack
+  and Support order. Each pack must fit the back slot, belong to the same
+  level and come from that faction or the neutral pool. Both roles share the
+  remaining armour, its modifications and the faction markings. A set bonus
+  applies only to a role that wears all the required pieces.
+- At level 3 Pilgrim meets Zubr UM-4, Heavy Armor and Nomad. These four sets
+  stay the same when the opponent changes.
 - A faction's regular shop camouflage covers its vest and trousers. The
   first such pattern in the game's price list gives Scavengers grey fabric,
   Black Market black leather and Renaissance green in v101. The Fringe
@@ -67,7 +70,11 @@ sides and keeps the result for late joiners.
   set already has one. Both roles have at least one artifact container.
   Pocket depth and extra containers come from the game's own modifications
   on a worn piece (1170 and 1171 for depth, 1040 and 1041 for containers).
-  Weight relief needed for either load stays on the common set.
+  A weight adjustment on a shared piece carries over to the other role.
+  A backpack keeps its own adjustments. First try −15% weight and +3 kg
+  carry on compatible pieces. When this still leaves the kit overweight,
+  retry with +5 kg (1125) on as few pieces as necessary. The two grades
+  cannot stack on the same piece. Both kits must fit without personal skills.
 - A kit a player without skills cannot carry is not issued: the plan after
   it is tried.
 - Compare the two uniforms before skills. Exclude a draw if a
@@ -99,8 +106,8 @@ fully modified (three modifications, "gold"):
   weight, kind and strength as any roll. Never a pay bonus (silver,
   experience, reputation: this mode's pay counts no worn item), nor one that
   would leave the kit overloaded (an ammo bag's rounds).
-- One draw per side, shared by both roles. Every player and bot on a team,
-  late joiners too, wears the same pieces. The two sides' pieces of one slot
+- Each team shares the draw, including bots and late joiners. Each role
+  keeps its own pack and the rolls that pack accepts. The two sides' pieces of one slot
   draw together, the same modification
   (kind and strength) while both take one; then each fills its places alone
   (a slot only one side wears, a kind only one piece rolls).
@@ -108,7 +115,7 @@ fully modified (three modifications, "gold"):
   supports). The generator is seeded by the level and the two factions, so
   a matchup's kits are the same in every match and the wiki shows them.
 - After the balance filter (my pick): the filter judges the uniforms
-  themselves, so the 18 draws stay as they were.
+  themselves before random bonuses.
 - Guns retain their built-in bonuses. Each carries a scope, muzzle device
   and grip where supported (#4201). Factory optics stay mounted. The same
   seeded draw fits each remaining slot from the game's modules table in

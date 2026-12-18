@@ -49,6 +49,20 @@ pvb/sizes[1]	8
 pvb/sizes[2]	10
 pvb/default_size	8
 pvb/max_gear	15
+# Faction Wars uniforms. Each set carries two packs, Attack then Support.
+# One uniform per faction and equipment level. The rest of the set stays the same.
+faction_wars/uniforms/chemical	bm_back_1 scav_back_1
+faction_wars/uniforms/marodeur	stk2_novice_026_back eq069_leagues_back_2
+faction_wars/uniforms/ozk_uv	ren_back_8 stk2_novice_026_back
+faction_wars/uniforms/hunter	stk2_novice_026_back edge_hunter_back_1
+faction_wars/uniforms/pathfinder	srp_mountain_rucksack scav_back_7
+faction_wars/uniforms/watchman	bm_back_6 srp_mountain_rucksack
+faction_wars/uniforms/scout	srp_mountain_rucksack ren_back_3
+faction_wars/uniforms/explorer	eq046_edge_back_6 eq046_edge_back_7
+faction_wars/uniforms/nomad	eq069_leagues_back_5 scav_back_8
+faction_wars/uniforms/heavy_armour	eq046_bm_back_10 bm_back_8
+faction_wars/uniforms/zubr_um4	ren_back_1 ren_back_5
+faction_wars/uniforms/pilgrim	edge_back_5 edge_back_6
 # Faction Wars supplies in pocket order, one list per equipment level and role.
 # A kit keeps the prefix its pockets can hold. The first entry is its only medkit.
 faction_wars/level_1/attack	military_medkit painkiller rgd-5

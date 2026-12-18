@@ -364,7 +364,7 @@ impl Dealt {
 
     /// Whether a player of no skills carries it without being overloaded: what its slots weigh,
     /// their weight modifications counted, against `max_carried_weight` (30 kg) and what its
-    /// pieces add to it (their own and their modifications' `max_carried_weight_modifier`). The
+    /// set and its pieces add to it (including rolled carry bonuses). The
     /// players' own carry skills are not counted: the kit is everyone's.
     pub(super) fn fits(&self) -> bool {
         let slots = self.slots(&[0.0; MODIFIERS]);
@@ -381,7 +381,9 @@ impl Dealt {
                 super::bot_skills::item_added(dict_id, &self.bonuses_at(slot).modifications(), "max_carried_weight_modifier")
             })
             .sum();
-        weight <= item_params::player().max_carried_weight + added
+        let block = loadouts::kit_block(&[0.0; MODIFIERS], self.armour.iter().flatten().map(|p| p.piece));
+        let capacity = item_params::player().max_carried_weight + block[super::bot_skills::MAX_CARRIED_WEIGHT] + added;
+        weight <= capacity
     }
 }
 
