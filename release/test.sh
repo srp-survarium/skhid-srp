@@ -3447,6 +3447,13 @@ cases = [('identity', ctc.violations(walk, lvl(vec), lvl(vec), 'a', corp, {})),
          ('changed_allowlisted', ctc.violations(walk, lvl(vec), lvl(tab), 'a', corp, {('a', '/objects[]/position'): 'ok'}))]
 num = lambda x: build(('named', [('k', ('f', x) if isinstance(x, float) else ('i', x))]))
 both = ctc.corpus_with(walk, {'n1': num(1.5), 'n2': num(2)})
+only_first = {('b', '/objects[0]/position', 'float'): 'Only the first object uses a float'}
+integer, scalar = ('i', 1), ('f', 1.5)
+integers = ctc.corpus_with(walk, {'other': lvl(integer)})
+cases += [('exact_new', ctc.violations(walk, None, lvl(scalar), 'b', integers, only_first)),
+          ('exact_sibling', ctc.violations(walk, None, lvl(scalar, scalar), 'b', integers, only_first)),
+          ('exact_other_type', ctc.violations(walk, None, lvl(tab), 'b', integers, only_first)),
+          ('exact_existing', ctc.violations(walk, lvl(integer), lvl(scalar), 'b', integers, only_first))]
 cases += [('number_where_both', ctc.violations(walk, num(2), num(1.5), 'n', both, {})),
           ('number_where_float_only', ctc.violations(walk, num(2), num(1.5), 'n', ctc.corpus_with(walk, {'n1': num(1.5)}), {})),
           ('vector_to_float_where_both', ctc.violations(walk, lvl(vec), lvl(('f', 1.0)), 'a', ctc.corpus_with(walk, {'x': lvl(vec), 'y': lvl(('f', 2.0))}), {}))]
@@ -3493,6 +3500,11 @@ check "type check: ... and in a changed file whose previous version already mixe
 check "type check: a colour ramp's new key of another type than the ramp's keys is refused (key#)" \
     test "$(tc ramp_new_key_table | cut -f1)" = 1
 check "type check: an allowlisted new key passes" test "$(tc new_file_allowlisted | cut -f1)" = 0
+check "type check: an exact new field of the specified type passes" test "$(tc exact_new | cut -f1)" = 0
+check "type check: a sibling still has to match the corpus" \
+    bash -c "grep -P '^exact_sibling\t1\t' '$T/tc.log' | grep -q 'objects\[1\]/position'"
+check "type check: a different type on that field is refused" test "$(tc exact_other_type | cut -f1)" = 1
+check "type check: an exact row cannot change an existing field" test "$(tc exact_existing | cut -f1)" = 1
 check "type check: ... but an allowlist row never lets a key that exists change its type" \
     test "$(tc changed_allowlisted | cut -f1)" = 1
 check "type check: a number may turn float where the base configs have it int and float" test "$(tc number_where_both | cut -f1)" = 0
