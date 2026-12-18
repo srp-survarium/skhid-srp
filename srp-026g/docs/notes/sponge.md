@@ -1,7 +1,8 @@
 # Sponge
 
-The Keeper draw is the only source of Sponge (item 758, type 12). The map has
-20 copies in the hidden Keeper pool and no container that can spawn one.
+Every map has 20 copies of Sponge (item 758, type 12) in the hidden Keeper
+pool. The two London ports also have five ordinary copies in the Gherkin
+basement. One can lie uncollected at a time in its three damp pockets.
 See [Keeper of the Artifacts](artefact-skills.md) for the shared draw, the
 once-per-place rule and late joins.
 
@@ -229,7 +230,10 @@ What else stands between the cloud and a pool, in `hit_by_type`'s order:
   and its transform, or a spent item awaiting release. On the ground (6) it
   is an unarmed Sponge after any artefact's ground record.
   The world validator also checks the actual item in a selected throw slot.
-- Keeper's two exclusive kinds never enter the map container states 1 and 2.
+- A map Sponge in states 1 and 2 saves its unarmed record after the container
+  id, spawn time (state 1 only) and last activation time. No thrower, pin,
+  motion or cloud is present. No item of the hidden Keeper pool can enter
+  either state. Rattle and Coil remain exclusive to that pool.
 
 ## Content
 

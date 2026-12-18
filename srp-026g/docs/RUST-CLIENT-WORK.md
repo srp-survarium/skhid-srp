@@ -3,6 +3,41 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-18 — London deposits
+
+The two London projects now use an ordinary Sponge pool alongside Onyx.
+The map gives each anomaly its own three containers. The two pools share
+neither a draw nor a search site. All six types in the existing Keeper
+pool still have no containers.
+
+The shared Sponge reader accepts spawning and ready (1 and 2) only as
+unarmed copies. The world reader passes the owning anomaly's container
+count through both walks of its records. A hidden copy of any type still
+cannot spawn. Rattle and Coil remain exclusive to Keeper. Worn items are
+ineligible to spawn. This leaves the native record layout, actions and
+throw simulation unchanged. Bot telemetry resolves the new id from the
+existing item dictionary. The map display uses the localized Sponge name.
+
+Host tests passed for Sponge (9) and the validator (173 unit, 10 and 5
+integration tests). The validator's Clippy step stopped in the existing
+constant assertion at `hit_report.rs:263`. The client and server were
+built locally. A v0.42 Free for All replay rendered a Sponge during
+emergence. The earlier live garage run checked lift impacts and radiation
+with the previous item mix.
+
+Local match `0x3892d66e` on map 163 recorded an ordinary Sponge (copy 121)
+spawning at 54.55 s, ready at 59.55 s, in the player's inventory at
+114.60 s and in cloud state 8 at 119.60 s. At 259.70 s Sponge 123 and
+Onyx 128 were ready together. The Onyx occupied global container 3 in a
+core with three containers. The owning core's count establishes eligibility.
+The map as a whole supplies the index range. Copies 0–119 remained in the
+separate Keeper pool. All 34 observed spawning or ready Sponge records in
+this match had zero wear and an unarmed tail. No live late join checked.
+The session suite passed 642 cases and stopped on the existing retired
+modifier fixture in `persist.rs:1408`. The match-server suite and corpus
+checks remain incomplete. The owner asked to stop CPU-intensive testing.
+No release.
+
 ## 2026-12-17 — Locating a birth by sound (#4218)
 
 The four stereo recordings had positional panning enabled. The mixer

@@ -14,6 +14,15 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Sponge](notes/sponge.md) can enter its two unarmed container states in
+  the London garage. The shared reader uses the number of containers in
+  the *owning* anomaly. Keeper's hidden copies remain ineligible, even on a
+  map with regular Sponge deposits. No new fields, record version or native
+  action code. Host tests passed. Local match `0x3892d66e` recorded the
+  first Sponge emerging, then entering inventory and making a cloud.
+  At 259.70 s a Sponge and an Onyx were ready together in separate sites.
+  See the [work log](RUST-CLIENT-WORK.md) for the limits of this evidence.
+  Unreleased.
 - [Sense of Nature](notes/artefact-skills.md#sense-of-nature-503) keeps recent
   births through the first asynchronous sound load. The skill's distant sound
   now fades over the final metre of its 75 m range (#4204). Mono recordings

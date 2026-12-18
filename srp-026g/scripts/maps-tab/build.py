@@ -210,14 +210,15 @@ def localization(raw):
 
 
 def artefact_names(texts, key):
-    """The names the game's pickup hints give, in each language."""
+    """Some hints describe the effect only. Use the localized item name for those."""
     hint = f"st_{key}_pickup_hint"
     names = {}
     for code in CODES:
         found = re.match(r"\s*" + ARTEFACT_HINT[code], texts[code].get(hint, ""))
-        if not found:
-            die(f"{hint}: no artefact name in its {code} text")
-        names[code] = found.group(1)
+        name = found.group(1) if found else texts[code].get(f"st_artefact_{key}_name")
+        if not name:
+            die(f"{key}: no artefact name in its {code} text")
+        names[code] = name
     return names
 
 

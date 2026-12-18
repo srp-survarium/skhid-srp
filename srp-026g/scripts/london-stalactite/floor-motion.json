@@ -1,0 +1,13 @@
+{
+  "capture": {"size": "1600x900", "hfov": 97.114332, "settle_ms": 2070, "png": "stored", "settle": "time", "wait_ms": 12000},
+  "poses": [
+    {"name": "repeat_07_south_bank", "position": [-1.228619, 2.038847, -14.911665], "forward": [-0.832453, 0.050565, 0.551784], "burst": {"frames": 18, "fps": 60}},
+    {"name": "walk_07_south_bank", "position": [-1.228619, 2.038847, -14.911665], "forward": [-0.832453, 0.050565, 0.551784], "burst": {"frames": 28, "walk": 1.04, "strafe": 1.89, "turn": 7, "fps": 60}},
+    {"name": "repeat_08_pool_crossing", "position": [10.894504, 2.013317, -5.57012], "forward": [-0.860572, -0.266316, -0.434157], "burst": {"frames": 18, "fps": 60}},
+    {"name": "walk_08_pool_crossing", "position": [10.894504, 2.013317, -5.57012], "forward": [-0.860572, -0.266316, -0.434157], "burst": {"frames": 28, "walk": 1.04, "strafe": 1.89, "turn": 7, "fps": 60}},
+    {"name": "repeat_55_foot", "position": [11, 2.04, -5.62], "forward": [-4.98, -1.46, -2.98], "burst": {"frames": 18, "fps": 60}},
+    {"name": "repeat_56_puddle", "position": [-14.8, 1.88, 2.5], "forward": [-1.3, -1.24, 1.98], "burst": {"frames": 18, "fps": 60}},
+    {"name": "walk_56_puddle", "position": [-14.8, 1.88, 2.5], "forward": [-1.3, -1.24, 1.98], "burst": {"frames": 28, "walk": 1.04, "strafe": 1.89, "turn": 7, "fps": 60}},
+    {"name": "repeat_57_mattress", "position": [-1.85, 1.88, -14.5], "forward": [-3.63, -1.27, 1.0], "burst": {"frames": 18, "fps": 60}}
+  ]
+}

@@ -15,8 +15,8 @@
 //! serializable +130h, 0x3193F0), then f32 x 16, the cloud's transform
 //! ```
 //!
-//! The game state (artefact_base's m_state, read before) says which: 0..5 or
-//! patch 78's ground copy (6) [`Saved::Held`], 7 armed, 8 exploded
+//! The game state (artefact_base's m_state, read before) says which: 0..3, 5
+//! or patch 78's ground copy (6) [`Saved::Held`], 7 armed, 8 exploded
 //! ([`Saved::Cloud`]) or spent. Any other combination is no sponge the game
 //! writes and is refused, naming the field.
 
@@ -50,7 +50,7 @@ pub struct Motion {
 /// What a world says of a sponge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Saved {
-    /// An artefact (game state `base`, 0..5).
+    /// An unarmed artefact, including a container's spawning or ready copy.
     Held { base: u8 },
     InHand(Armed),
     InAir(Armed, Motion),
@@ -277,8 +277,9 @@ pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
         }
         match (base, hold) {
             (STATE_EXPLODED, Hold::ThrowState) => Saved::Spent,
-            // never 4 (active): its action slot is the Sponge's, artefact_base's 0x313339 never runs
-            (0 | 3 | STATE_LAST_BASE | STATE_GROUND, Hold::Free) => Saved::Held { base },
+            // A container's copy (1, 2) is unarmed too. Never 4 (active):
+            // its action slot is the Sponge's, artefact_base's 0x313339 never runs.
+            (0..=3 | STATE_LAST_BASE | STATE_GROUND, Hold::Free) => Saved::Held { base },
             _ => return refuse(hold_at, "m_throw_state_holds", wire_hold(hold).into()),
         }
     };
@@ -320,7 +321,10 @@ mod tests {
         let motion = Motion { transform: [0.5; 16], linear: [1.0, -2.0, 3.0], angular: [0.0; 3] };
         let all = [
             Saved::Held { base: 0 },
+            Saved::Held { base: 1 },
+            Saved::Held { base: 2 },
             Saved::Held { base: 3 },
+            Saved::Held { base: STATE_LAST_BASE },
             Saved::Held { base: STATE_GROUND },
             Saved::InHand(Armed { contact: Contact::Waiting, ..armed }),
             Saved::InAir(armed, motion),
@@ -334,6 +338,26 @@ mod tests {
         }
         assert_eq!(bytes(&Saved::Held { base: 0 }).len(), 9);
         assert_eq!(bytes(&Saved::InAir(armed, motion)).len(), 9 + 64 + 24);
+    }
+
+    #[test]
+    fn a_container_copy_has_only_its_unarmed_fields() {
+        for base in [1, 2] {
+            let held = bytes(&Saved::Held { base });
+            for (at, value, field) in [
+                (0, 0, "m_explode_time_ms"),
+                (4, 1, "m_is_pin_pulled"),
+                (5, 1, "thrown()"),
+                (6, 1, "m_contact"),
+                (7, 0, "m_zone_owner"),
+                (8, 1, "m_throw_state_holds"),
+            ] {
+                let mut bad = held.clone();
+                bad[at] = value;
+                assert!(matches!(parse(base, &bad), Err(Fault::Value { at: pos, field: key, .. })
+                    if (pos, key) == (at, field)));
+            }
+        }
     }
 
     #[test]

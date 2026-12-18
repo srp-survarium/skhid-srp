@@ -140,8 +140,8 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 ## Where it comes from
 
-- Keeper of the Artifacts only, as the Sponge and the Rattle: draw 6; 20 dormant copies a map in the
-  hidden pool (artefact-keeper-1.json); srp refuses a map anomaly with a container that could
+- Keeper of the Artifacts only, like the Rattle. Draw 6 gives Coil. Each map has
+  20 dormant copies in the hidden pool (artefact-keeper-1.json). The server refuses a map anomaly with a container that could
   spawn one. **Proposed** shares: Onyx 5 %, the five others 19 % each (were 4 % and 24 %).
 - **Proposed**: weight 0.2 kg (the Rattle's).
 
