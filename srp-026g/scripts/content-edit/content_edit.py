@@ -64,6 +64,7 @@ Edits (edits.json):
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
+                    shared_hands maps a weapon to the donor of all eight compiled hand clips.
   "derive_tactical_reload": [{"file", "frames", "cut", "blend", "hands_sha256", "item_sha256"}]
                     a one-clip reload in retime_reload: keep the empty clip and derive the tactical
                     hands and item from it. Replace the frames between the two cut points with a
@@ -74,7 +75,9 @@ Edits (edits.json):
                     belt, shell or stripper going in), where client patch 205 counts the new
                     ammunition; a clip two guns read at two seats, or one without a seat sound,
                     stops it. After retime_reload (it reads the clips as they are); declare the
-                    clips in _inputs (docs/notes/reload-commit.md).
+                    clips in _inputs (docs/notes/reload-commit.md). For imported clips with a
+                    reload_commit already authored, authored pins the one expected frame per clip.
+                    seat_aliases maps exact sound paths to their seat names on a shared animation.
   "append_entry":  [{"file", "list", "expected_count", "unique_key", "value" | "values"}]
                     append a new indexed record, refusing duplicate identities and stale counts;
                     a keyed list may leave the count out (`maps_dict`: the identity is the guard,
@@ -2744,19 +2747,43 @@ def retime_reload(config, weapon, read_asset):
             assets[stem + '.bones_names'] = read_asset(source + '.bones_names')
             edit_text(config, f'{path}[{i}]', name, 'resources/' + stem)
             written.append(f'/{path}[{i}]')
-    actual = reload_clip_ratio(config, assets.__getitem__)
-    if not math.isclose(actual, empty / tactical, rel_tol=1e-6):
+    written.append(reload_ratio_card(config, assets.__getitem__, empty / tactical))
+    return assets, written
+
+
+def reload_ratio_card(config, read, expected):
+    actual = reload_clip_ratio(config, read)
+    if actual is None or not math.isclose(actual, expected, rel_tol=1e-6):
         raise ValueError('retimed reload does not reproduce the explicit durations')
     # UI metadata was generated before the stat table and must follow the compiled pair.
     props = children(config, find(config, 'ui_desc/props_list'))
     for prop in props:
         if value_of(config, find(config, 'prop_id', prop)) == 162:
             old = value_of(config, find(config, 'prop_value', prop))
-            written.append(set_prop(config, 162, old, format(actual, '.9g')))
-            break
-    else:
-        raise ValueError('retimed reload lacks tactical UI metadata')
-    return assets, written
+            return set_prop(config, 162, old, format(actual, '.9g'))
+    raise ValueError('retimed reload lacks tactical UI metadata')
+
+
+def borrow_reload_hands(config, donor, clips):
+    """Use a compiled pair at the recipient's speed. Its own item animations and events stay intact."""
+    tactical = value_of(config, find(config, 'parameters/reload_time'))
+    empty = value_of(config, find(config, 'parameters/reload_empty_time'))
+    if any(not math.isfinite(t) or t <= 0 for t in (tactical, empty)):
+        raise ValueError('reload times must be finite and positive')
+    path = 'states/reload/user_animations'
+    hands = children(config, find(config, path))
+    if len(hands) != 8:
+        raise ValueError('shared reload needs all eight hand clips')
+    written = []
+    for i, off in enumerate(hands):
+        key = f'{path}[{i}]'
+        name = f'animations/single/weapons/srp_reload/{donor}/hands_{i}'
+        if any(name + suffix not in clips for suffix in ('.b-spline', '.bones_names')):
+            raise ValueError(f'missing compiled reload {name}')
+        edit_text(config, key, value_of(config, off), 'resources/' + name)
+        written.append('/' + key)
+    written.append(reload_ratio_card(config, clips.__getitem__, empty / tactical))
+    return written
 
 
 RELOAD_COMMIT = 'reload_commit'  # the channel client patch 205 subscribes a magazine reload to
@@ -2771,10 +2798,12 @@ SEAT_SOUND = re.compile(r'(mag_(in|set|slide_in|in_set|set_in|in_rnd|power_set)|
                         r'|shells_in|bullets_in)(_\d+)?$')
 
 
-def reload_sounds(config):
+def reload_sounds(config, aliases=None):
     """The reload state's first-view sounds (their last path part), in the list's order."""
-    return [value_of(config, children(config, sound)[1]).rsplit('/', 1)[-1]
-            for sound in children(config, find(config, 'states/reload/sounds/first_view'))]
+    names = (value_of(config, children(config, sound)[1])
+             for sound in children(config, find(config, 'states/reload/sounds/first_view')))
+    aliases = aliases or {}
+    return [aliases.get(name, name.rsplit('/', 1)[-1]) for name in names]
 
 
 def reload_seat(channels, sounds):
@@ -2792,7 +2821,7 @@ def reload_seat(channels, sounds):
     return seat
 
 
-def reload_commit_seats(config, read_clip):
+def reload_commit_seats(config, read_clip, aliases=None):
     """{item reload clip: its seat frame} of a magazine reload's config; {} for another reload."""
     try:
         state = value_of(config, find(config, 'states/reload/state_type'))
@@ -2800,7 +2829,7 @@ def reload_commit_seats(config, read_clip):
         return {}
     if state not in RELOAD_COMMIT_STATES:
         return {}
-    sounds = reload_sounds(config)
+    sounds = reload_sounds(config, aliases)
     seats = {}
     for off in children(config, find(config, 'states/reload/animations')):
         clip = value_of(config, off).removeprefix('resources/') + '.b-spline'
@@ -2814,6 +2843,16 @@ def reload_commit_seats(config, read_clip):
 
 def f32(values):
     return [struct.unpack('<f', struct.pack('<f', v))[0] for v in values]
+
+
+def check_authored_reload(buf, frame, path):
+    """Preserve exactly the imported event, including its timing relative to the pose."""
+    _, _, tracks, channels, _ = clip_parse(buf)
+    events = [c for c in channels if c['name'] == RELOAD_COMMIT]
+    expected = dict(name=RELOAD_COMMIT, type=RELOAD_COMMIT_TYPE,
+                    knots=f32([frame]), domains=[RELOAD_COMMIT_SEATED])
+    if events != [expected] or not 0 <= events[0]['knots'][0] < clip_end(tracks):
+        raise ValueError(f'{path}: expected a single authored reload at frame {frame}, got {events}')
 
 
 def commit_reload(buf, seat):
@@ -3874,12 +3913,20 @@ def main():
     part_sets(edits, files, buf, bufs, added, grown, clips)
     derive = {e['file']: e for e in edits.get('derive_tactical_reload', [])}
     for e in edits.get('retime_reload', []):
-        paths = sorted(fnmatch.filter(files, e['files']))
+        shared = dict(e.get('shared_hands', {}))
+        paths = sorted(fnmatch.filter(files, e['files']), key=lambda p: (p in shared, p))
         if not paths:
             raise ValueError('retime_reload: no matching weapons')
         for p in paths:
             b = bytearray(open(files[p], 'rb').read())
             read_asset = lambda path: Path(files[path]).read_bytes()
+            if p in shared:
+                if p in bufs:
+                    raise ValueError('shared reload: conflicting output for ' + p)
+                written = borrow_reload_hands(b, shared.pop(p), clips)
+                bufs[p] = b
+                allowed.setdefault(p, set()).update(written)
+                continue
             if p in derive:
                 assets, written = derive_tactical_reload(b, derive.pop(p), read_asset)
                 for lst, count in (('states/reload/user_animations', 4), ('states/reload/animations', 1),
@@ -3897,6 +3944,8 @@ def main():
             allowed.setdefault(p, set()).update(written)
             clips.update(assets)
             print('retimed reload %s: %d private animation resources' % (p, len(assets)))
+        if shared:
+            raise ValueError('shared reload missing weapons: ' + ', '.join(shared))
     if derive:
         raise ValueError('derive_tactical_reload outside retime_reload: ' + ', '.join(derive))
     for e in edits.get('reload_commit', []):
@@ -3907,14 +3956,20 @@ def main():
         seats = {}  # clip: (its seat, the first config that reads it)
         for p in paths:
             config = bufs[p] if p in bufs else bytearray(open(files[p], 'rb').read())
-            for clip, seat in reload_commit_seats(config, live_clip).items():
+            for clip, seat in reload_commit_seats(config, live_clip, e.get('seat_aliases')).items():
                 first = seats.setdefault(clip, (seat, p))
                 if first[0] != seat:
                     raise ValueError('reload_commit: %s seats at %g for %s, %g for %s' % (clip, first[0], first[1], seat, p))
         if not seats:
             raise ValueError('reload_commit: no magazine reload')
+        authored = e.get('authored', {})
+        if missing := authored.keys() - seats.keys():
+            raise ValueError('unused authored reloads: ' + ', '.join(sorted(missing)))
         for clip, (seat, _) in sorted(seats.items()):
             buf = bytearray(live_clip(clip))
+            if clip in authored:
+                check_authored_reload(buf, authored[clip], clip)
+                continue
             commit_reload(buf, seat)
             clips[clip] = buf
         print('reload commit: %d clips of %d configs' % (len(seats), len(paths)))

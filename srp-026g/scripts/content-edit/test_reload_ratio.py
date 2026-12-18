@@ -59,6 +59,25 @@ class ReloadRatio(unittest.TestCase):
 
 
 class RetimeReload(unittest.TestCase):
+    def test_shared_hands_preserve_the_recipient_item_and_timing(self):
+        b = config()
+        ce.add_value(b, '', 'parameters', {'reload_time': 2.85, 'reload_empty_time': 4.0375})
+        ce.add_value(b, 'states/reload', 'animations', {0: 'resources/animations/own'})
+        ce.add_value(b, '', 'ui_desc', {'props_list': {0: {'prop_id': 162, 'prop_value': '1'}}})
+        assets = {}
+        for i in range(8):
+            stem = f'animations/single/weapons/srp_reload/wpn_source/hands_{i}'
+            assets[stem + '.b-spline'] = clip(0, 102 if i % 2 else 72)
+            assets[stem + '.bones_names'] = b'rig'
+        with self.assertRaisesRegex(ValueError, 'missing compiled reload'):
+            ce.borrow_reload_hands(b.copy(), 'missing', assets)
+        bad = assets | {k: clip(0, 72) for k in assets if k.endswith('.b-spline')}
+        with self.assertRaisesRegex(ValueError, 'explicit durations'):
+            ce.borrow_reload_hands(b.copy(), 'wpn_source', bad)
+        self.assertEqual(len(ce.borrow_reload_hands(b, 'wpn_source', assets)), 9)
+        self.assertEqual(ce.value_of(b, ce.find(b, 'states/reload/animations[0]')), 'resources/animations/own')
+        self.assertAlmostEqual(float(ce.prop_text(b, 162)), 102 / 72)
+
     def test_every_track_and_event_moves_but_pose_and_payload_bytes_stay_exact(self):
         source = bytearray(clip(-5, 145))
         ce.add_event_channel(source, [], {'name': 'reload', 'type': 0,
