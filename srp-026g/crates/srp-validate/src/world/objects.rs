@@ -2725,6 +2725,72 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn a_sponge_can_spawn_in_a_map_anomaly_but_never_in_the_keeper_pool() {
+        use sponge::record::Saved;
+        // Two copies of the same item, first Keeper's, then the map's.
+        let items = [ArtefactItem { core: Artefact::Sponge, uses: Uses::of_amount(1) }];
+        let anomalies = [0, 1].map(|containers| Anomaly {
+            artefacts: Some(Artefacts { containers, artefacts: &items }),
+            states: &[],
+        });
+        let map = Map { damage_zones: 0, resupply_zones: 0, anomalies: &anomalies };
+        let list = Objects { held: &[], map: &map };
+        let world = |gift: &[u8], found: &[u8], container_item: u8| {
+            // No pending spawn, zero energy, no state, events or seed.
+            let header = [0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0];
+            let mut bytes = header.to_vec();
+            bytes.extend(gift);
+            bytes.extend(header);
+            bytes.extend([0, container_item, 0, 0, 0, 0]);
+            bytes.extend(found);
+            bytes
+        };
+        let copies = |bytes: &[u8]| {
+            assert_eq!(reason(&list, bytes), None);
+            let read = GameObjects::read(&section(bytes), &list).unwrap();
+            read.objects().map(|object| {
+                let GameObject::Anomaly(anomaly) = object else { panic!("anomaly") };
+                let item = anomaly.artefacts().unwrap().artefacts().next().unwrap();
+                (item.state(), item.last_activation_time_ms())
+            }).collect::<Vec<_>>()
+        };
+        let mut dormant = std::vec![0, 0, 0xFF, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF];
+        dormant.extend(own(&Saved::Held { base: 0 }));
+        for (state, expected) in [
+            (1, ArtefactState::Spawning { container_id: 0, time_left_to_spawn: 950 }),
+            (2, ArtefactState::Ready { container_id: 0 }),
+        ] {
+            let mut birth = std::vec![1, 0, 0xFF, state, 0];
+            if state == 1 {
+                birth.extend(950u32.to_le_bytes());
+            }
+            birth.extend(u32::MAX.to_le_bytes());
+            birth.extend(own(&Saved::Held { base: state }));
+            let valid = world(&dormant, &birth, 1);
+            let records = copies(&valid);
+            assert_eq!(records[0].0, ArtefactState::Free { time_left_to_cool: 0 });
+            assert_eq!(records[1].0, expected);
+            assert_eq!(records[1].1, u32::MAX);
+            assert!(matches!(reason(&list, &valid[..valid.len() - 1]), Some(Reason::ObjectsUnread { .. })));
+            // Giving the hidden copy this exact record must fail even with a
+            // container elsewhere on the map. A birth is fresh and unowned.
+            assert_eq!(field(&list, &world(&birth, &dormant, 0)), Some("artefact m_state"));
+            let mut worn = birth.clone();
+            worn[3] |= 1 << 3;
+            assert_eq!(field(&list, &world(&dormant, &worn, 1)), Some("artefact m_state"));
+            birth.splice(2..3, [0, 0, 13]);
+            assert_eq!(field(&list, &world(&dormant, &birth, 1)), Some("artefact m_state for its owner"));
+        }
+        // Keeper can give its copy as before. Both may be in the same kit.
+        let mut taken = std::vec![1, 0, 0, 0, 13, 3];
+        taken.extend([0; 8]); // cooldown and the gift's activation marker
+        taken.extend(own(&Saved::Held { base: 3 }));
+        let mut found = taken.clone();
+        found[4] = 14;
+        assert_eq!(reason(&list, &world(&taken, &found, 0xFF)), None);
+    }
+
     // The Sponge (exe patch 59): an anomaly with an onyx and a Sponge.
 
     const SPONGE_ANOMALIES: [Anomaly; 1] = [Anomaly {

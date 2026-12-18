@@ -44,7 +44,7 @@ Edits (edits.json):
                                                        value (a stale base is refused), `to` appended
   "edit_text":      [{"file", "path", "from", "to"}]   in one text (UTF-8, as the localization tables
                                                        keep it), its one `from` becomes `to`
-  "add_entry":      [{"files", "list", "after" | "at_end", "like", "values", "only_if", "expected_files"}]
+  "add_entry":      [{"files", "list", "after" | "at_end", "like", "values" | "copies", "only_if", "expected_files"}]
                     a new entry of the indexed table `list` (a lobby card's `ui_desc/props_list`, the
                     card lines' `ui_properties`) after the entry whose keys match `after` (with
                     "at_end": true instead, after its last entry: a project's new visuals, whose
@@ -55,7 +55,9 @@ Edits (edits.json):
                     path in the entry (`spawned_item/position`): the tables on its way are copied
                     anew, the like entry's own stay as they are; files without `only_if`, the table
                     or those entries are left alone, unless `expected_files` says how many files
-                    must take the entry (a project's object: any other number is refused)
+                    must take the entry (a project's object: any other number is refused).
+                    With "at_end": true, "copies" may replace "values" with a nonempty list of
+                    such objects. The one matching template is copied once per object in order.
   "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by build-content.
                     add_entry with reload_clip_ratio:true copies the empty/tactical hands-clip
                     duration ratio into prop_value, only for state 314. Declare its clips here.
@@ -73,7 +75,7 @@ Edits (edits.json):
                     ammunition; a clip two guns read at two seats, or one without a seat sound,
                     stops it. After retime_reload (it reads the clips as they are); declare the
                     clips in _inputs (docs/notes/reload-commit.md).
-  "append_entry":  [{"file", "list", "expected_count", "unique_key", "value"}]
+  "append_entry":  [{"file", "list", "expected_count", "unique_key", "value" | "values"}]
                     append a new indexed record, refusing duplicate identities and stale counts;
                     a keyed list may leave the count out (`maps_dict`: the identity is the guard,
                     and a list adding rows before it shifts no count); "unique_key": null for a
@@ -83,7 +85,9 @@ Edits (edits.json):
                     "files" and "expected_counts" (two lists, a count a file) in place of
                     "file" and "expected_count" append the same record to each file; with
                     "vectors": true a list of 2 to 4 numbers is a native vector (a position)
-                    and [] an empty indexed table, as the game's own objects have them
+                    and [] an empty indexed table, as the game's own objects have them.
+                    "values" appends a nonempty list of objects in order, checking the starting
+                    count once and each identity against the table and all earlier additions.
   "add_key":        [{"file", "table", "key", "text"}] a new text of a localization table
   "add_value":      [{"files" (a list of game paths), "table" ("" the root), "key", "value"}]
                     a new key of the named table in each file, in its place by name CRC: a bool,
@@ -518,14 +522,20 @@ def same(got, want):
     return got == want
 
 
+def entry_value(buf, entry, path):
+    """A match key missing from an entry never matches."""
+    try:
+        off = find(buf, path, entry)
+    except (KeyError, AssertionError):
+        return None
+    return value_of(buf, off)
+
+
 def matches(buf, entry, want):
     """Whether each key of `want`, a path in the entry (`id`, `path[1]`), holds its value."""
     for k, v in want.items():
-        try:
-            c = find(buf, k, entry)
-        except (KeyError, AssertionError):
-            c = None
-        if c is None or not same(value_of(buf, c), v):
+        got = entry_value(buf, entry, k)
+        if got is None or not same(got, v):
             return False
     return True
 
@@ -547,11 +557,59 @@ def filled(buf, text):
     return number_text(value_of(buf, find(buf, text[1:-1])))
 
 
+def entry_rows(edit, single, batch):
+    """A single entry or an explicit batch, never an implicit merge of adjacent edits."""
+    if (single in edit) == (batch in edit):
+        raise ValueError(f'{edit["list"]}: give exactly one of {single} and {batch}')
+    if single in edit:
+        if not isinstance(edit[single], dict):
+            raise ValueError(f'{edit["list"]}: expected an object in {single}')
+        return [edit[single]]
+    rows = edit[batch]
+    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+        raise ValueError(f'{edit["list"]}: expected a nonempty list of objects in {batch}')
+    return rows
+
+
+def insert_records(buf, table, at, rows, record, check=None):
+    """Grow one indexed array once. Write the first payload before its array to preserve
+    the byte layout of single-entry edits. Publish each count only after its record is
+    complete so substitutions can read the previous entries. Check the packed
+    array before committing the change."""
+    original = rec(buf, table)
+    data, name, crc, kind, count = original
+    if kind != T_INDEXED or not rows or count + len(rows) > 65535:
+        raise ValueError(f'cannot insert {len(rows)} entries into table of type {kind}, count {count}')
+    before = len(buf)
+    try:
+        first = record(rows[0])
+        split = data + at * REC.size
+        start = append_array(buf, [buf[data:split], first, bytes((len(rows) - 1) * REC.size),
+                                   buf[split:data + count * REC.size]])
+        REC.pack_into(buf, table, start, name, crc, kind, count + 1)
+        for i, row in enumerate(rows[1:], 1):
+            pos = start + (at + i) * REC.size
+            buf[pos:pos + REC.size] = record(row)
+            REC.pack_into(buf, table, start, name, crc, kind, count + i + 1)
+        if check is not None:
+            check()
+    except Exception:
+        # A bad later row must not leave the earlier ones reachable.
+        del buf[before:]
+        REC.pack_into(buf, table, *original)
+        raise
+    return at
+
+
 def add_entry(buf, path, after, like, values):
-    """A new entry of the indexed table `path` after the one matching `after` (None: after its last):
-    the entry matching `like` copied (its keys, types and order), the keys of `values` set. Its
-    records and the table's new array are appended; the old array stays, unreferenced. Returns the
-    new entry's index, or None when the file has no such table or entry."""
+    return add_entries(buf, path, after, like, [values])
+
+
+def add_entries(buf, path, after, like, copies):
+    """Copy the matching entry's keys, types and order. Return the first new index
+    or None for a missing list, template or anchor. Only appends may be batched."""
+    if after is not None and len(copies) != 1:
+        raise ValueError(f'{path}: copies require at_end')
     try:
         lst = find(buf, path)
     except KeyError:
@@ -562,18 +620,17 @@ def add_entry(buf, path, after, like, values):
     if not at or not model:
         return None
     assert len(at) == 1 and len(model) == 1, (path, after, like)
-    for key in values:
-        try:
-            find(buf, key, model[0])
-        except KeyError:
-            raise AssertionError(('a key the model entry lacks', path, key))
-    d, i, crc, t, cnt = rec(buf, model[0])
-    entry = REC.pack(copied_table(buf, model[0], values, path), i, crc, t, cnt)
-    old = [bytes(buf[c:c + 24]) for c in kids]
-    new = old[:at[0] + 1] + [entry] + old[at[0] + 1:]
-    d, i, crc, t, cnt = rec(buf, lst)
-    REC.pack_into(buf, lst, append_array(buf, new), i, crc, t, cnt + 1)
-    return at[0] + 1
+
+    def clone(values):
+        for key in values:
+            try:
+                find(buf, key, model[0])
+            except KeyError:
+                raise AssertionError(('a key the model entry lacks', path, key))
+        _, i, crc, t, cnt = rec(buf, model[0])
+        return REC.pack(copied_table(buf, model[0], values, path), i, crc, t, cnt)
+
+    return insert_records(buf, lst, at[0] + 1, copies, clone)
 
 
 def copied_table(buf, table, values, path):
@@ -901,7 +958,11 @@ def as_table(value, vectors=False):
 
 
 def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
-    """Append a new record, refusing duplicate identities and stale counts (`expected_count` None:
+    return append_entries(buf, path, expected_count, unique_key, [value], vectors)
+
+
+def append_entries(buf, path, expected_count, unique_key, values, vectors=False):
+    """Append new records, refusing duplicate identities and stale counts (`expected_count` None:
     any count, only with a `unique_key`).
 
     New JSON lists are indexed tables; with `vectors`, a list of 2 to 4 numbers is a native vector
@@ -909,23 +970,39 @@ def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
     existing native vectors and scalar types stay intact.
     """
     off = find(buf, path)
-    _, name, crc, kind, count = rec(buf, off)
+    _, _, _, kind, count = rec(buf, off)
     if expected_count is None and unique_key is None:
         raise ValueError(f'{path}: a list known by index needs its expected_count')
     if kind != T_INDEXED or expected_count not in (None, count):
         raise ValueError(f'{path}: expected indexed table of {expected_count}, got {kind}/{count}')
-    entries = children(buf, off)
-    if unique_key is not None:
-        if not isinstance(value, dict) or unique_key not in value:
+
+    def encode(value):
+        if not isinstance(value, dict):
+            raise ValueError(f'{path}: a new entry is a table')
+        if unique_key is not None and unique_key not in value:
             raise ValueError(f'{path}: new entry must have {unique_key}')
-        if any(matches(buf, entry, {unique_key: value[unique_key]}) for entry in entries):
-            raise ValueError(f'{path}: duplicate {unique_key}={value[unique_key]}')
-    elif not isinstance(value, dict):
-        raise ValueError(f'{path}: a new entry is a table')
-    records = [bytes(buf[entry:entry + 24]) for entry in entries]
-    records.append(value_record(buf, 0, '', as_table(value, vectors)))
-    REC.pack_into(buf, off, append_array(buf, records), name, crc, kind, count + 1)
-    return count
+        return value_record(buf, 0, '', as_table(value, vectors))
+
+    def check_keys():
+        # Compare both sides as stored. Distinct JSON numbers can become
+        # identical float32s. Most large batches have exact string keys.
+        names, numbers = set(), []
+        for i, entry in enumerate(children(buf, off)):
+            key = entry_value(buf, entry, unique_key)
+            if key is None:
+                if i >= count:
+                    raise ValueError(f'{path}: new entry must have {unique_key}')
+                continue
+            if isinstance(key, str):
+                duplicate = i >= count and key in names
+                names.add(key)
+            else:
+                duplicate = i >= count and any(same(old, key) for old in numbers)
+                numbers.append(key)
+            if duplicate:
+                raise ValueError(f'{path}: duplicate {unique_key}={key}')
+
+    return insert_records(buf, off, count, values, encode, check_keys if unique_key is not None else None)
 
 
 def copy_entries(buf, source, path, where, expected_count, action):
@@ -3607,6 +3684,9 @@ def main():
             grown.setdefault(p, {})['/strings'] = len(new_keys) - len(old_keys)
             print('localization %s: %d keys, no fallback' % (p, len(new_keys)))
     for e in edits.get('add_entry', []):
+        rows = entry_rows(e, 'values', 'copies')
+        if 'copies' in e and (e.get('at_end') is not True or 'after' in e):
+            raise ValueError(f'add_entry {e["list"]}: copies require at_end')
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
         for p in paths:
@@ -3616,33 +3696,36 @@ def main():
                     find(b, e['only_if'])
                 except KeyError:
                     continue
-            values = e['values']
+            entries = rows
             if e.get('reload_clip_ratio'):
                 # The edit list declares the clips as read-only _inputs so
                 # build-content supplies the same composed files players get.
                 ratio = reload_clip_ratio(b, lambda path: open(files[path], 'rb').read())
                 if ratio is None:
                     continue
-                values = dict(values, prop_value=format(ratio, '.9g'))
+                entries = [dict(row, prop_value=format(ratio, '.9g')) for row in rows]
             if ('after' in e) == bool(e.get('at_end')):
                 raise ValueError('add_entry %s of %s: "after" or "at_end", one of them' % (e['list'], e['files']))
-            at = add_entry(b, e['list'], None if e.get('at_end') else e['after'], e['like'], values)
+            at = add_entries(b, e['list'], None if e.get('at_end') else e['after'], e['like'], entries)
             if at is None:
                 continue
             bufs[p] = b
             n += 1
             lst = '/' + e['list']
-            shifts.setdefault(p, []).append((lst, at))
-            allowed[p] = {shifted(q, lst, at) for q in allowed.get(p, ())}
-            added[p] = [shifted(q, lst, at) for q in added.get(p, ())]
-            added.setdefault(p, []).append('%s[%d]' % (lst, at))
+            if 'after' in e:
+                shifts.setdefault(p, []).append((lst, at))
+                allowed[p] = {shifted(q, lst, at) for q in allowed.get(p, ())}
+                added[p] = [shifted(q, lst, at) for q in added.get(p, ())]
+            added.setdefault(p, []).extend('%s[%d]' % (lst, i) for i in range(at, at + len(rows)))
             grown.setdefault(p, {}).setdefault(lst, 0)
-            grown[p][lst] += 1
+            grown[p][lst] += len(rows)
         if 'expected_files' in e and n != e['expected_files']:
             raise ValueError('add_entry %s of %s after %s: %d files took it, not %d'
                              % (e['list'], e['files'], e.get('after', 'its end'), n, e['expected_files']))
-        print('entry %s after %s: %d files' % (e['list'], e.get('after', 'its end'), n))
+        label = 'entry' if len(rows) == 1 else f'{len(rows)} entries'
+        print('%s %s after %s: %d files' % (label, e['list'], e.get('after', 'its end'), n))
     for e in edits.get('append_entry', []):
+        rows = entry_rows(e, 'value', 'values')
         if 'files' in e:
             counts = e.get('expected_counts', [None] * len(e['files']))
             if len(e['files']) != len(counts):
@@ -3651,12 +3734,13 @@ def main():
         else:
             targets = [(e['file'], e.get('expected_count'))]
         for p, expected in targets:
-            at = append_entry(buf(p), e['list'], expected, e['unique_key'], e['value'], e.get('vectors', False))
+            at = append_entries(buf(p), e['list'], expected, e['unique_key'], rows, e.get('vectors', False))
             table = '/' + e['list']
-            added.setdefault(p, []).append('%s[%d]' % (table, at))
             grown.setdefault(p, {}).setdefault(table, 0)
-            grown[p][table] += 1
-            print('append %s %s[%d]' % (p, e['list'], at))
+            grown[p][table] += len(rows)
+            for i in range(at, at + len(rows)):
+                added.setdefault(p, []).append('%s[%d]' % (table, i))
+                print('append %s %s[%d]' % (p, e['list'], i))
     for e in edits.get('add_key', []):
         add_key(buf(e['file']), e['table'], e['key'], e['text'])
         added.setdefault(e['file'], []).append('/%s/%s' % (e['table'], e['key']))

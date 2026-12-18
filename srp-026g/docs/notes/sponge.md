@@ -2,7 +2,10 @@
 
 School's stalactite anomaly offers five Sponges (item 758, type 12) and five
 Onyx in every mode of v0.21 and v0.26. The six containers can hold up to two
-artefacts at once. Every map still has 20 Sponges in the hidden Keeper pool.
+artefacts at once. In both London ports, the [Gherkin garage](../../scripts/london-stalactite/README.md)
+has a pool of five Sponges with three search sites. Only one can lie
+uncollected at a time. The three deeper sites belong to a separate Onyx pool.
+Every map still has 20 Sponges in the hidden Keeper pool.
 See [Keeper of the Artifacts](artefact-skills.md) for the shared draw, the
 once-per-place rule and late joins.
 
@@ -272,8 +275,9 @@ What else stands between the cloud and a pool, in `hit_by_type`'s order:
   Each set bit in ascending order adds the start time, thrower's place,
   prior use count, centre and native damage zone record, before any ordinary
   cloud. Records with no skill or independent gas keep the original layout.
-- A Sponge spawning (1) or ready (2) in a School container saves its unarmed
-  record after the base fields. Keeper's pool has no containers.
+- A Sponge spawning (1) or ready (2) in a School or London container saves
+  its unarmed record after the base fields. Keeper's pool has no containers.
+  The reader checks the container count on the anomaly that owns the copy.
 
 ## Content
 

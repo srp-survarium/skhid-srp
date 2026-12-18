@@ -1836,6 +1836,8 @@ va	status	ref_021d	name
 0x00424b86	verified	0x002b3de6	_ftol2
 0x00424c00	verified	0x002b3e60	_allmul
 0x00424c34	reviewed	0x002b3e94	__security_check_cookie
+0x00424ca0	verified	0x002b3f00	_alloca_probe_16
+0x00424cb6	verified		_alloca_probe_8
 0x00424ff0	verified	0x002b4250	shortsort
 0x00425080	verified	0x002b42e0	qsort
 0x00425f4b	verified	0x002b51e3	_strcats
@@ -3231,3 +3233,15 @@ va	status	ref_021d	name
 0x00307cf0	observed	0x001eb215	survarium::collision_sensor::notify_and_erase_left_objects
 0x00307d90	observed	0x001eb28d	survarium::collision_sensor::notify_and_add_incoming_objects
 0x00307fa0	observed	0x001eb4d7	survarium::collision_sensor::contact_test
+0x00128c00	observed	0x000df38f	vostok::render::skeleton_combined_model_cook::on_material_effects_loaded
+0x0016f510	observed		vostok::render::static_render_model_instance::get_lowest_lod_surfaces [descriptive]
+0x0025e610	observed		survarium::artefact_base::spawn_progress [descriptive]
+0x0025f4d0	observed		survarium::artefact<survarium::artefact_onyx_core>::artefact
+0x0025f520	observed	0x00195a47	survarium::artefact<survarium::artefact_onyx_core>::~artefact<survarium::artefact_onyx_core>
+0x00260430	observed		survarium::artefact_onyx::on_subresources_loaded [descriptive]
+0x002607f0	observed		survarium::artefact<survarium::artefact_onyx_core>::`scalar deleting destructor'
+0x0023ea30	observed		survarium::damage_sound_effect::damage_sound_effect
+0x0023f0c0	observed		survarium::damage_sound_effect::on_poisoning_sound_finished [descriptive]
+0x0023f280	observed		survarium::damage_sound_effect::play_sound [descriptive]
+0x0023f430	observed		survarium::damage_sound_effect::stop_on_death [descriptive]
+0x0023f710	observed		survarium::damage_sound_effect::uses_hud_sound [descriptive]

@@ -477,6 +477,7 @@ chooses each.
   +288h down and makes it 2 at 0 (0x313238..0x313258), when a use can take it (can_use 0x31C6EC).
   Spring, Onyx, Rattle and Coil grow in 1 s, Larkspur and Sponge in 2 s (`spawn_sec`). Radar's
   transformer Electra spawns Coil. School's stalactite anomaly spawns Sponge and Onyx.
+  London's Gherkin has separate Sponge and Onyx pools with three containers each.
   Chemical Plant's toxic moss spawns Rattle, Onyx and Spring.
 - What a game shows of it is its own: each class's client update (update_client_state, the
   template's four copies: Spring 0x25EBB0, Larkspur 0x25F100, Onyx 0x25F640, Rattle 0x25FB80; the
@@ -649,7 +650,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
 - Larkspur, Spring, Sponge, Rattle and Coil each have a 19% share. Onyx has 5% (until the Coil,
   2026-12-14: 24 % each and Onyx 4 %).
   [Rattle](rattle.md) also appears on Chemical Plant, [Sponge](sponge.md) on School
-  and [Coil](coil.md) on Radar.
+  and London, and [Coil](coil.md) on Radar.
 - srp (the match server's registry, `survarium::v026g::keeper`): one kind a match, by the shares,
   from the registry's random number (SipHash of the clock under a fresh `RandomState`), drawn
   when the match is made, kept with it and written into every kit of every profile, a late

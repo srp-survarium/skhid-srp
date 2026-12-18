@@ -1,0 +1,29 @@
+{
+  "capture": {"size": "2560x1440", "hfov": 92, "settle_ms": 3500, "wait_ms": 10000},
+  "poses": [
+    {"name": "65_fingers", "position": [-17.63, 2.14, 5.9], "forward": [1.63, -1.47, -1.6]},
+    {"name": "66_steps", "position": [9.63, 2.14, 2.72], "forward": [1.12, -1.47, -1.72]},
+    {"name": "67_eddy", "position": [3.55, 2.13, -9.6], "forward": [2.15, -1.4, 0.8]},
+    {"name": "68_swirl", "position": [7.16, 2.22, -7.75], "forward": [-1.46, -1.62, -1.05]},
+    {"name": "69_filter", "position": [5.26, 2.14, -4.91], "forward": [2.3, -0.42, 0.57]},
+    {"name": "70_sides", "position": [7.28, 2.05, -0.27], "forward": [1.37, -0.4, -2.47]},
+    {"name": "71_south", "position": [4.67, 2.07, -12.32], "forward": [2.48, -0.17, 0.33]},
+    {"name": "72_receiver", "position": [-10.32, 2.24, 10.32], "forward": [-1.92, -0.3, 2.44]},
+    {"name": "73_elbow", "position": [-10.95, 2.13, -0.51], "forward": [-1.41, -0.2, -1.77]},
+    {"name": "74_return", "position": [7.91, 2.13, 4.46], "forward": [-1.7, -0.35, 1.65]},
+    {"name": "75_cans", "position": [27.73, 2.36, -10.67], "forward": [-1.63, -0.52, 2.6]},
+    {"name": "76_jugs", "position": [22.12, 2.09, -9.41], "forward": [0.44, -0.69, -2.67]},
+    {"name": "77_sill", "position": [-4.46, 15.489, 0.39], "forward": [-0.3, -4.189, 2.43]},
+    {"name": "78_hood", "position": [13.63, 2.015, -9.55], "forward": [-0.203, -0.353, 1.578]},
+    {"name": "79_chip", "position": [-22.38, 1.42, 11.57], "forward": [0.27, -0.23, 1.37]},
+    {"name": "80_hiss", "position": [1.32, 2.13, -0.79], "forward": [-3.13, -0.86, 0.47]},
+    {"name": "87_plates_17_18", "position": [21.16, 2.104, -8.728], "forward": [-0.820605, 0.003665, 0.571483], "hfov": 92.19},
+    {"name": "90_twin_ducts", "position": [10.4199, 2.1233, 0.2864], "forward": [-0.798355, 0.161814, 0.580039], "hfov": 90},
+    {"name": "94_rust", "position": [20.07, 1.92, -6.47], "forward": [-1.6, -1.007, 0.96], "hfov": 72},
+    {"name": "95_union", "position": [20.37, 2.1, -6.42], "forward": [-0.66, 1.44, 2.18], "hfov": 64},
+    {"name": "96_header", "position": [20.89, 2.1, -8.71], "forward": [-2.63, 1.36, 0.49], "hfov": 81},
+    {"name": "97_number", "position": [20.47, 2.1, -4.84], "forward": [-2.76, 0.1, 4.4], "hfov": 89},
+    {"name": "98_vent", "position": [8.9, 2.1, 0.281], "forward": [-2.201, 1.71, 2.769], "hfov": 86},
+    {"name": "99_old_burner", "position": [17.11, 1.88, -8.72], "forward": [-2.33, -0.16, 2.42], "hfov": 91}
+  ]
+}

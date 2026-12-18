@@ -42,7 +42,7 @@ pub enum Colour {
 impl Colour {
     pub const ALL: [Colour; 3] = [Colour::Blue, Colour::Green, Colour::Orange];
 
-    /// Sponge has its own pre_mochalka1 at School. Its Gifts of Nature pulse uses Spring's colour.
+    /// Sponge uses pre_mochalka1 at School and in London. Its Gifts of Nature pulse uses Spring's colour.
     pub fn of(kind: Kind) -> Colour {
         match kind {
             Kind::Spring | Kind::Coil | Kind::Sponge => Colour::Blue,

@@ -2095,7 +2095,7 @@ va	name	location	role	basis
 0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+8	float2 UV base	observed
 0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+12	vertex byte stride	observed
 0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+16	u16 triangle indices	observed
-0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+20	index count	observed
+0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+20	index count, divided by 3 for the scratch array of 4 bytes per triangle on the stack at 0x1C83D1	observed
 0x001c8f60	stlp_std::priv::__introsort_loop<float *>	entry ESP+4	first float in the ascending range	observed
 0x001c8f60	stlp_std::priv::__introsort_loop<float *>	entry ESP+8	one past last float	observed
 0x001c8f60	stlp_std::priv::__introsort_loop<float *>	entry ESP+16	remaining partition depth; zero selects heap sort	observed
@@ -2341,7 +2341,7 @@ va	name	location	role	basis
 0x001f28e0	survarium::player::on_player_death	ECX	live client player; inlines remove_alive2D99C0 and inventory on_death2FCA50 (never calls base_player::on_player_death); entry precedes both, so profile+6B8 and life+328 are available for pickup template capture	observed
 0x001f2720	survarium::player::insert	ECX	the player	observed
 0x001f2720	survarium::player::insert	entry ESP+4	bool link (byte pushed as a dword): 1 links the tick lists and the models, as the rule spawn passes (0x316EA5)	observed
-0x001f28e0	survarium::player::on_player_death	entry ESP+4	passed on as ECX to 0x23F430	observed
+0x001f28e0	survarium::player::on_player_death	entry ESP+4	step time in milliseconds from base_player::tick (0x2DAA8D), passed in ECX to the damage sounds at 0x1F2927	observed
 0x001f3480	survarium::player::update_camera	entry ESP+4	the viewed player: input handler +F470h (1F348D); mode +358h must be 0 or 4; held object +128h, cast_weapon via vtable+70h, scope +1808h and aim blend +5FCh (1F34BD..1F350F)	observed
 0x001f3480	survarium::player::update_camera	EAX at 0x1F3643	the eye transform given to the view's update (0x2422B0, 0x1F364B): &player+44Ch (0x1F356E, 0x1F35A5, the first person) or the third person's copy [ESP+10h]; EBX the player	observed
 0x001f3480	survarium::player::update_camera	the handler's +94h, +8Ch on the gun path	zoom 1 + (f - 1) x aim (0x1F351B) and near plane (1 + (n - 1) x aim) x 0.05 (0x9CC878, 0x1F3566): f, n the optic's fov_factor +114h and near_plane_factor +118h, or the weapon's own +5B4h (1 / parameters/aim_zoom_factor) and +5B8h (1.0); aim the progress +5FCh	observed
@@ -4585,6 +4585,8 @@ va	name	location	role	basis
 0x00424c00		entry ESP+12		auto
 0x00424c00		entry ESP+4		auto
 0x00424c34		ECX		auto
+0x00424ca0	_alloca_probe_16	EAX	byte count before 16-byte stack alignment, including the vertex and triangle arrays at 0x16EBE4 and 0x1C83D1	observed
+0x00424cb6	_alloca_probe_8	EAX	byte count before 8-byte stack alignment	observed
 0x00424ff0		EAX		auto
 0x00424ff0		entry ESP+4		auto
 0x00424ff0		entry ESP+8		auto
@@ -8720,3 +8722,48 @@ va	name	location	role	basis
 0x00307d90	survarium::collision_sensor::notify_and_add_incoming_objects	entry ESP+8	time for the entry callback (0x307DFF)	observed
 0x00307fa0	survarium::collision_sensor::contact_test	entry ESP+4	sensor. Check each geometry (+14h) until contact at 0x308027	observed
 0x00307fa0	survarium::collision_sensor::contact_test	entry ESP+8	loose_ptr copy of the possible contact, released on either return path (0x308032 and 0x30806A)	observed
+0x002a7fe0		ECX	the post-process presenter, weights +30h and count +40h	observed
+0x0034f940	vostok::render::load_props_impl	at 0x34FECA..0x34FF85	is_light_animated to light_props+AAh. When set, color_curve to +B8h via 0x34FFA0 and light_animation_length (float or int) to +B0h as float	observed
+0x001bd7f0	vostok::render::fill_light	at 0x1BDCE7..0x1BDD11	copies light_props+AAh/+B0h to light+2ECh/+2F0h and, when animated, the colour curve at props+0B8h to light+2F8h	observed
+0x001c9c00	vostok::render::light::update_for_view [descriptive]	EAX	each light from the scene's database (+9B7670h) in renderer::render at 0x13D2EA..0x13D315. Uses position +214h, range +260h and animation flag +2ECh	observed
+0x001c9c00	vostok::render::light::update_for_view [descriptive]	ESI	renderer context from renderer+1D4h at 0x13D2F9, eye position +54A4h	observed
+0x001c9cb0	vostok::render::light::update_animated_color [descriptive]	EDI	light. Period +2F0h, colour curve +2F8h for 0x1C92F0, current phase +338h	observed
+0x001c9cb0	vostok::render::light::update_animated_color [descriptive]	EAX	renderer context. 0x1C9CB3..0x1C9CD3 takes the fractional part of scene_time (+4140h) divided by the period via modf 0x120560	observed
+0x0034ffa0	vostok::math::curve_line_color::load [descriptive]	entry ESP+4	destination curve. Input at +38h defaults to 0 at 0x34FFD0, selecting the supplied phase in 0x1C92F0	observed
+0x0034ffa0	vostok::math::curve_line_color::load [descriptive]	entry ESP+8	forwarded as second argument to 0x350080 and passed in ECX to allocate_memory 0x26850 at 0x350142..0x35014B	observed
+0x0034ffa0	vostok::math::curve_line_color::load [descriptive]	entry ESP+0Ch	binary_config_value by value (18h bytes). For a light this is color_curve, whose source/data/ramp entries carry a float4 value and a numeric key	observed
+0x00118890	vostok::render::engine::world::set_model_visible_by_id	at 0x118908, EAX, EDX, EDI, EBX	EAX the slot of this render_surface_instance pointer, EDX past the last slot, EDI the surface selector and EBX the views. Compare EDI with the shared surface's +50h via [instance+38h] (0x11890D), then write EBX to the instance's +44h on a match (0x118912). The slot advances by 4 and the loop returns to 0x118908.	observed
+0x00128c00	vostok::render::skeleton_combined_model_cook::on_material_effects_loaded	at 0x128F1B, EBX, EDI	the combined cook iterates EBX starting at [entry ESP+0Ch]+574h (0x128D92..0x128D9F), stride C0Ch (0x128F74). Just after set_material_effects, the part selector [EBX+8C8h] goes to the render_surface EDI's +50h (0x128F21).	observed
+0x00158950	vostok::render::render_surface::load	entry ESP+4 bounding_box	the local box, max at render_surface +2Ch (0x15897B..0x158980) and min at +20h (0x1589AA..0x1589AF). Keys 0x9F0C7C, 0x9F0C8C and 0x9F0C90.	observed
+0x00159d40	vostok::render::render_surface::render_surface	EAX+50h	the shared surface's id defaults to FFFFFFFFh at 0x159DAB. Static render_surface::load (0x16EA30, including 0x158950) leaves it alone. The combined cook sets it at 0x128F21.	observed
+0x0016ed80	vostok::render::static_render_model_instance::assign_original	at 0x16EE15..0x16EE31, EAX	the instance record (stride 64h) gets the model at +3Ch, its shared surface at +38h, and views 3 at +44h. The instance record's +50h is a transform pointer, distinct from the shared surface's +50h id.	observed
+0x0016f510	vostok::render::static_render_model_instance::get_lowest_lod_surfaces [descriptive]	EAX	the output vector of surface pointers passed by get_surfaces 0x16F39F..0x16F3A4, saved to ESI at 0x16F527	observed
+0x0016f510	vostok::render::static_render_model_instance::get_lowest_lod_surfaces [descriptive]	entry ESP+4	the static instance. Starts at LOD2 and tries lower indices until a nonempty LOD or LOD0 (0x16F52A..0x16F53D).	observed
+0x0016f510	vostok::render::static_render_model_instance::get_lowest_lod_surfaces [descriptive]	entry ESP+8 low byte	enable filtering by bit 0 of each instance record's +44h (0x16F57C..0x16F58B)	observed
+0x0025e610	survarium::artefact_base::spawn_progress [descriptive]	ECX	the artefact, duration ms +278h, remaining ms +288h (0x31350C..0x313512 starts it, 0x31324C counts it down). The four artefact presenters call at 0x25EC2A, 0x25F17A, 0x25F6BA and 0x25FBFA with the base.	observed
+0x0025f4d0	survarium::artefact<survarium::artefact_onyx_core>::artefact	ESI	the client object to construct (0x25E6ED). The primary vtable becomes 0xA06084 and the callback at +F20h gets 0xA06118 (0x25F4F2..0x25F4F8).	observed
+0x0025f4d0	survarium::artefact<survarium::artefact_onyx_core>::artefact	EAX	the config root from the cook (0x25E6F9..0x25E6FF), pushed as the core constructor's first stack argument at 0x25F4D0	observed
+0x0025f4d0	survarium::artefact<survarium::artefact_onyx_core>::artefact	entry ESP+4	the effect argument, passed to the core constructor 0x3126E0 in EAX	observed
+0x0025f4d0	survarium::artefact<survarium::artefact_onyx_core>::artefact	entry ESP+8	the scene at +F2Ch (0x25F502), callback +0Ch. The cached state at +F30h and three resource pointers at +F34h, +F38h, +F3Ch start as zero.	observed
+0x0025f520	survarium::artefact<survarium::artefact_onyx_core>::~artefact<survarium::artefact_onyx_core>	ECX	the Onyx. With a scene, removes +F34h's model if in scene (+108h instance, its +10Dh) and stops +F38h's particle. Releases +F3Ch, +F38h and +F34h before the tail jump to 0x260810.	observed
+0x0025f640	survarium::artefact<artefact_onyx_core>::update_client_state	callback +14h	the sole model holder. The scene uses its +108h reference for scaling an existing state 1 (0x25F6EA), removing outgoing 2 or 1 (0x25F729, 0x25F77A), adding a birth at scale 0.001 (0x25F824, 0x25F857) and adding or updating 2 at full scale (0x25F944, instance +10Dh tested at 0x25F952). State 2 can be entered directly.	observed
+0x00260430	survarium::artefact_onyx::on_subresources_loaded [descriptive]	EDI	the Onyx selected by data/type 7 (0x25EA04 -> 0x25E9BD, call at 0x25E9C6). Stores model +F34h at 0x260492, particle +F38h at 0x26053F and sound +F3Ch at 0x2605C4.	observed
+0x00260430	survarium::artefact_onyx::on_subresources_loaded [descriptive]	entry ESP+4	the queries_result, saved to EBX at 0x260434. Resource pointers at +12Ch, +40Ch and +6ECh (0x260438, 0x2604D7 and 0x26055C)	observed
+0x002607f0	survarium::artefact<survarium::artefact_onyx_core>::`scalar deleting destructor'	ECX	the Onyx, primary vtable 0xA06084 slot 0. Calls 0x25F520 at 0x2607F3.	observed
+0x002607f0	survarium::artefact<survarium::artefact_onyx_core>::`scalar deleting destructor'	entry ESP+4	flags, bit 0 frees the memory at 0x260800 after destruction	observed
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	EAX	the nine damage_sounds emitters, from the player creation data +238h at 0x1F1B74 (0x20290B, 0x2030CB)	observed
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	entry ESP+4	the damage sound receiver at client player+0F300h (0x1F1B6E, 0x1F1B7B)	observed
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	entry ESP+8	emitter count (9)	observed
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	entry ESP+12	owning client player, kept at +148h (0x23EAC0)	observed
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	entry ESP+16	the game world, kept at +144h (0x23EAB6)	observed
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	entry ESP+20	the low delay, word +154h (0x23EAD9), used at 0x23F582	observed
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	entry ESP+24	the high delay, word +156h (0x23EAE0), used at 0x23F58F	observed
+0x0023f0c0	survarium::damage_sound_effect::on_poisoning_sound_finished [descriptive]	ECX	damage sound receiver, its infection flag +158h set by 0x23F03F	observed
+0x0023f280	survarium::damage_sound_effect::play_sound [descriptive]	EAX	damage sound receiver	observed
+0x0023f280	survarium::damage_sound_effect::play_sound [descriptive]	entry ESP+4	out slot for the proxy (EBX)	observed
+0x0023f280	survarium::damage_sound_effect::play_sound [descriptive]	entry ESP+8	emitter slot (EBP)	observed
+0x0023f280	survarium::damage_sound_effect::play_sound [descriptive]	entry ESP+12	position for a point sound (given to the proxy's slot +10h at 0x23F3F7)	observed
+0x0023f280	survarium::damage_sound_effect::play_sound [descriptive]	entry ESP+16	completion callback, copied to proxy+8 (0x23F408..0x23F40F)	observed
+0x0023f430	survarium::damage_sound_effect::stop_on_death [descriptive]	ESI	the client player's damage_sound_effect at +0F300h (lea esi,[edi+0F300h] 0x1F2913). Its +148h is the player, whose +120h is the core.	observed
+0x0023f430	survarium::damage_sound_effect::stop_on_death [descriptive]	ECX	the tick time in ms, from player::on_player_death's entry ESP+4 at 0x1F290E. Its unsigned comparison to the core's maximum time skips re-simulation.	observed
+0x0023f710	survarium::damage_sound_effect::uses_hud_sound [descriptive]	EAX	damage sound receiver	observed

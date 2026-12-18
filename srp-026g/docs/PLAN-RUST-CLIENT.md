@@ -14,6 +14,17 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Sponge](notes/sponge.md) can enter its two unarmed container states in
+  the London garage. The shared reader uses the number of containers in
+  the *owning* anomaly. Keeper's hidden copies remain ineligible, even on a
+  map with regular Sponge deposits. No new fields, record version or native
+  action code for London. Host tests passed on the feature branch.
+  Local match `0x3892d66e` recorded the
+  first Sponge emerging, then entering inventory and making a cloud.
+  At 259.70 s a Sponge and an Onyx were ready together in separate sites.
+  See the [work log](RUST-CLIENT-WORK.md) for the limits of this evidence.
+  The combined build with Sponge II remains untested and unreleased.
+
 - [Weapon parts](notes/weapon-parts.md) use the existing attachment requests
   and a stable weapon ID (#4190). The game reads the selected parts from
   regular modification rows following the earned rolls. The native config

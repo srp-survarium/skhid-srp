@@ -414,6 +414,26 @@ mod tests {
     }
 
     #[test]
+    fn a_container_copy_has_only_its_unarmed_fields() {
+        for base in [1, 2] {
+            let held = bytes(&Saved::Held { base });
+            for (at, value, field) in [
+                (0, 0, "m_explode_time_ms"),
+                (4, 1, "m_is_pin_pulled"),
+                (5, 1, "thrown()"),
+                (6, 1, "m_contact"),
+                (7, 0, "m_zone_owner"),
+                (8, 1, "m_throw_state_holds"),
+            ] {
+                let mut bad = held.clone();
+                bad[at] = value;
+                assert!(matches!(parse(base, &bad), Err(Fault::Value { at: pos, field: key, .. })
+                    if (pos, key) == (at, field)));
+            }
+        }
+    }
+
+    #[test]
     fn refuses_what_the_game_never_writes() {
         let held = bytes(&Saved::Held { base: 0 });
         assert_eq!(parse(9, &held), Err(Fault::Value { at: 0, field: "artefact m_state", value: 9 }));
