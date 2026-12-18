@@ -50,6 +50,10 @@ decision still uses the saved game state alone.
   approved the duplet for merge. The match server recorded the same
   executable hash as the replay. The movement and sprint experiments
   in that local build are separate. Multiplayer remains untested.
+- After rebasing #4254 on revision 107, `tools/check duplet`
+  (1f40a0db08c3), `tools/check second-sights` (493ce63f99e1) and
+  `tools/check content-edit` (67b202f81c41) passed. The new editor
+  reproduced all five sound and weapon files from the playtest.
   Unreleased.
 
 ## 2026-12-18 — First TOZ double-barrel fire mode trial
