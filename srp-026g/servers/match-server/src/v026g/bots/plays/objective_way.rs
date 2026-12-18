@@ -116,9 +116,9 @@ struct Choice {
     way: Vec<Vec3>,
 }
 
-/// The routes a walk to `goal` draws from ([`objective_way`]); none with the switch off, no side, a near goal or no direct way to it.
+/// The routes a walk to `goal` draws from ([`objective_way`]); none with no side, a near goal or no direct way to it.
 fn choices(cx: &Ctx, goal: Vec3) -> Option<Vec<Choice>> {
-    let set = cx.tuning.spacing.objective_way?;
+    let set = &cx.tuning.spacing.objective_way;
     let side = cx.bot.side?;
     let me = cx.me.feet;
     if me.distance_xz(goal) < APPROACH_MIN_M {
@@ -131,7 +131,7 @@ fn choices(cx: &Ctx, goal: Vec3) -> Option<Vec<Choice>> {
     }
     let open = |region: u32| cx.tactics.region_allowed_from(region, cx.now, cx.bot.side, false, me);
     let direct = way_through(cx.tactics, &[me, goal], &open)?;
-    let most = most_m(direct.cost, &set);
+    let most = most_m(direct.cost, set);
     let direct_met = enemy_by(cx, &direct.points) || enemy_by(cx, &[goal]);
     let choices = ways
         .into_iter()

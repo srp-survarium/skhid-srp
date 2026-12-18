@@ -40,7 +40,6 @@ fn field(rows: &[&[Vec3]]) -> Scenario {
     let mut s = Scenario::field(Mode::Research);
     s.tactics = Tactics::new(Arc::new(world), 1.0);
     s.tactics.set_routes(rows.iter().map(|points| row(points)).collect());
-    s.tuning.spacing.objective_way = Some(ObjectiveWayTuning::default());
     s.bot(0, 0, START);
     s
 }
@@ -50,7 +49,7 @@ fn field(rows: &[&[Vec3]]) -> Scenario {
 pub(in super::super) fn round_the_wall(s: &mut Scenario) {
     let round = [Vec3::new(24.0, 0.0, 31.0), Vec3::new(40.0, 0.0, 34.0), Vec3::new(52.0, 0.0, 30.0)];
     s.tactics.set_routes(vec![row(&round)]);
-    s.tuning.spacing.objective_way = Some(ObjectiveWayTuning { away_m: Metres::of(4.0), ..ObjectiveWayTuning::default() });
+    s.tuning.spacing.objective_way = ObjectiveWayTuning { away_m: Metres::of(4.0), ..ObjectiveWayTuning::default() };
     s.bot(0, 0, Vec3::new(8.0, 0.0, 20.0));
 }
 
@@ -89,9 +88,9 @@ fn a_route_to_the_goal_is_drawn_by_the_humans_weight_of_its_cost() {
     assert_eq!(via.claim(), (0, s.view.clock));
 }
 
-/// Nothing is drawn, and no number is taken: a goal under 35 m off, no route within 30 m of the goal, no side's route, the switch off.
+/// Nothing is drawn, and no number is taken: a goal under 35 m off, no route within 30 m of the goal, no route of the side's.
 #[test]
-fn a_near_goal_no_route_by_it_and_the_switch_off_keep_the_direct_way() {
+fn a_near_goal_and_no_route_by_it_keep_the_direct_way() {
     let none = |s: &Scenario, goal: Vec3| {
         let mut rng = Rng::new(5);
         assert_eq!(objective_way(&s.cx(0), goal, &mut rng), None);
@@ -101,9 +100,6 @@ fn a_near_goal_no_route_by_it_and_the_switch_off_keep_the_direct_way() {
     none(&field(&[&[Vec3::new(40.0, 0.0, 60.0), Vec3::new(50.0, 0.0, 60.0)]]), GOAL);
     let mut s = field(&[&WIDE]);
     s.tactics.set_routes(vec![HumanRoute { team: 1, ..row(&WIDE) }]);
-    none(&s, GOAL);
-    let mut s = field(&[&WIDE]);
-    s.tuning.spacing.objective_way = None;
     none(&s, GOAL);
 }
 
@@ -142,7 +138,7 @@ fn a_route_along_the_direct_way_is_no_way_of_its_own() {
     s.tuning.spacing.lane_draw = None;
     assert!(drawn(&s, GOAL).1[0] > 0, "17 m off, the lane draw off");
     let mut s = field(&[&off(13.0)]);
-    s.tuning.spacing.objective_way = Some(ObjectiveWayTuning { away_m: Metres::of(10.0), ..ObjectiveWayTuning::default() });
+    s.tuning.spacing.objective_way = ObjectiveWayTuning { away_m: Metres::of(10.0), ..ObjectiveWayTuning::default() };
     assert!(drawn(&s, GOAL).1[0] > 0, "13 m off at an away_m of 10");
 }
 
@@ -155,9 +151,9 @@ fn a_way_costs_no_more_than_the_limits() {
     assert!((most_m(200.0, &set) - (200.0 + 10.0 * pincer::SPEED_MPS)).abs() < 1e-3);
     let mut s = field(&[&WIDE]);
     assert!(drawn(&s, GOAL).1[0] > 0);
-    s.tuning.spacing.objective_way = Some(ObjectiveWayTuning { dearer: Positive::of(1.02), ..set });
+    s.tuning.spacing.objective_way = ObjectiveWayTuning { dearer: Positive::of(1.02), ..set };
     assert_eq!(drawn(&s, GOAL).1[0], 0, "over 1.02 times");
-    s.tuning.spacing.objective_way = Some(ObjectiveWayTuning { extra_s: Positive::of(0.5), ..set });
+    s.tuning.spacing.objective_way = ObjectiveWayTuning { extra_s: Positive::of(0.5), ..set };
     assert_eq!(drawn(&s, GOAL).1[0], 0, "over half a second more");
 }
 
@@ -256,7 +252,6 @@ fn the_draws_shares_on_the_real_maps() {
         let free = |unit: &UnitSpot| unit.stands.iter().find(|stand| !matches!(stand.ground, Ground::Priced { .. })).map(|stand| stand.at);
         let goals: Vec<Vec3> = units.units().iter().filter_map(free).collect();
         let mut s = Scenario::field(mode);
-        s.tuning.spacing.objective_way = Some(ObjectiveWayTuning::default());
         s.tactics = tactics;
         s.tactics.set_routes(table.for_map(level, mode.rules()));
         let spawns = s.tactics.world.map.spawns.clone();
@@ -279,9 +274,9 @@ fn the_draws_shares_on_the_real_maps() {
                 worst_us = worst_us.max(cpu_us);
                 let share = 1.0 / (1.0 + left.iter().map(|choice| choice.weight).sum::<f32>());
                 let (floors, floors_share) = by_the_floors(&s, from, at);
-                s.tuning.spacing.objective_way = Some(ObjectiveWayTuning { away_m: Metres::of(0.0), ..ObjectiveWayTuning::default() });
+                s.tuning.spacing.objective_way = ObjectiveWayTuning { away_m: Metres::of(0.0), ..ObjectiveWayTuning::default() };
                 let fit = count(&s).len();
-                s.tuning.spacing.objective_way = Some(ObjectiveWayTuning::default());
+                s.tuning.spacing.objective_way = ObjectiveWayTuning::default();
                 let direct_s = direct / pincer::SPEED_MPS;
                 let left_n = left.len();
                 eprintln!(

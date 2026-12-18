@@ -374,9 +374,7 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mu
         }
         return priced_stand(cx, index, spot, usize::from(second)).map_or(State::Unplaced, |stand| State::Going { stand });
     }
-    if cx.tuning.research.cover_spot
-        && let Some(Post { spot: watch, way_in }) = cover_spot::post(cx, spot, rng)
-    {
+    if let Some(Post { spot: watch, way_in }) = cover_spot::post(cx, spot, rng) {
         return State::Covering { watch, way_in: Some(way_in), since: cx.now };
     }
     let watches = spot.watches.iter().filter(|w| w.sees_station).map(|w| (w.node, w.at, w.ground));
@@ -392,8 +390,7 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mu
 fn cover_look(cx: &Ctx, station: Vec3, watch: Floor, way_in: Option<Vec3>) -> Look {
     Look::At(match way_in {
         Some(way_in) => cx.threats().first().map_or(way_in, |track| track.at),
-        None if cx.tuning.research.cover_look => watch_point(cx, station, watch.at),
-        None => station,
+        None => watch_point(cx, station, watch.at),
     })
 }
 
@@ -898,11 +895,10 @@ mod tests {
     }
 
     /// A cover on a watch spot of the map's looks at the nearest enemy it knows, else past the station away from its team, walking
-    /// there and on it; with the switch off, at the station.
+    /// there and on it.
     #[test]
     fn a_cover_looks_where_an_enemy_comes_from() {
         let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
-        s.tuning.research.cover_look = true;
         let a = s.memo.unit_spots().unwrap().units()[0].station;
         s.bot(1, 0, a - Vec3::new(3.0, 0.0, 0.0));
         s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
@@ -926,19 +922,16 @@ mod tests {
         let him = Vec3::new(30.0, 0.0, 35.0);
         s.enemy(2, 1, him, Some(Source::Seen));
         assert_eq!(looks(&mut s), [him, him]);
-        s.tuning.research.cover_look = false;
-        assert_eq!(looks(&mut s), [a, a]);
     }
 
     /// With routes of the other side to the unit, a cover stands where it sees the last point of one before the station, 3 to 20 m off
     /// the unit's farthest stand, and looks there: the most walked; with an enemy known, the one nearest him, and looks at him. With
-    /// the switch off or no such route, on a watch spot of the map's.
+    /// no such route, on a watch spot of the map's.
     #[test]
     fn a_cover_stands_where_it_sees_a_way_in() {
         use crate::v026g::bots::routes::HumanRoute;
         use crate::v026g::bots::view::still_eye;
         let mut s = field(Hud { in_a: Some(1), ..NEUTRAL });
-        s.tuning.research.cover_spot = true;
         let unit = s.memo.unit_spots().unwrap().units()[0].clone();
         s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 1 });
         let (north, south) = (Vec3::new(30.0, 0.0, 36.0), Vec3::new(30.0, 0.0, 5.0));
@@ -965,9 +958,6 @@ mod tests {
         covers(&s, south);
         let watched = |s: &Scenario| matches!(start(TargetRef::Unit(0), s.slot, &s.cx(0), &mut Rng::new(1)), State::Covering { way_in: None, .. });
         assert!(!watched(&s));
-        s.tuning.research.cover_spot = false;
-        assert!(watched(&s), "the switch off");
-        s.tuning.research.cover_spot = true;
         s.tactics.set_routes(vec![HumanRoute { team: 0, ..route(5, south) }]);
         assert!(watched(&s), "no route of theirs");
     }
