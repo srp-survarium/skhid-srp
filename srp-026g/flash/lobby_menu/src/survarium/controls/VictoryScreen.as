@@ -323,7 +323,12 @@ package survarium.controls
          }
          this._hintRenderer.mouseEnabled = false;
          this._hintRenderer.mouseChildren = false;
-         this._hintRenderer.data = target.itemSlot.data;
+         this._hintRenderer.data = itemData;
+         var label:String = target.itemSlot.skinLabel;
+         if(label)
+         {
+            this._hintRenderer.itemName.fittedText = label + ": " + itemData.name;
+         }
          trace("showItemHint::",target,this._hintRenderer.height,target.y);
          this._hintRenderer.x = int(int(target.x + target.width - this._hintRenderer.background.width - 10) * MainScene.scaleFactor) / MainScene.scaleFactor;
          this._hintRenderer.y = int(int(target.y - this._hintRenderer.background.height - 5) * MainScene.scaleFactor) / MainScene.scaleFactor;
