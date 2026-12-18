@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# usage: release/build-site --tree <checkout> [--with <resources.db.patch_<n>>]
+# usage: release/build-site --tree <checkout> [--patches <list>] [--with <resources.db.patch_<n>>]
 #
 # Builds the website's pages made from the game data, the wiki's maps (/wiki/maps),
 # damage calculator (/wiki/calculator) and skills (/wiki/skills), in <checkout> (release/release.sh: a
 # worktree of the commit it releases; by hand: yours, for a preview), from
 # the stock resources.db ($SKHID_STOCK_DB) with exactly the patches of the
-# offered-patch list (release/patches.tsv) over it, and --with the
+# offered-patch list (release/patches.tsv, or --patches for a snapshot
+# taken before publication) over it, and --with the
 # release's new patch, not listed yet:
 #   1. each listed patch from ~/.cache/skhid-release/patches/ (its size and
 #      sha256 checked), else downloaded there from its row's first URL (200,
@@ -24,7 +25,7 @@
 #      --with's) and what the base leaves out of them, in any order
 #      (release.sh compares them so too); else it
 #      fails.
-# Relative paths (--with, $SKHID_STOCK_DB, $SKHID_PATCH_LIST, $SKHID_DBGRAB)
+# Relative paths (--with, --patches, $SKHID_STOCK_DB, $SKHID_PATCH_LIST, $SKHID_DBGRAB)
 # are of the folder it is run in.
 # Writes srp-026g/servers/web-server/{maps,damage,skills,wiki}/ of <checkout> (wiki:
 # the calculator's wiki pages and their icons) and the
@@ -32,11 +33,12 @@
 # seconds when the same inputs were built before (3., the site cache).
 . "$(dirname "$0")/lib.sh"
 
-tree='' with=''
+tree='' with='' patches=''
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --tree) (($# >= 2)) || usage 1; tree=$2; shift 2 ;;
+    --patches) (($# >= 2)) || usage 1; patches=$2; shift 2 ;;
     --with) (($# >= 2)) || usage 1; with=$2; shift 2 ;;
     *) die "unknown argument $1 (--help)" ;;
     esac
@@ -53,6 +55,7 @@ need_cmds curl sha256sum nix
 lower_priority
 load_env SKHID_STOCK_DB
 use_patches live
+if [[ -n $patches ]]; then PATCH_LIST=$patches; fi
 [[ -f $SKHID_STOCK_DB ]] || die "SKHID_STOCK_DB: $SKHID_STOCK_DB: no such file"
 SKHID_STOCK_DB=$(realpath -s -- "$SKHID_STOCK_DB")
 read_patch_list

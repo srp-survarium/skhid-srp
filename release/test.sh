@@ -1287,20 +1287,21 @@ cat >"$T/publish-dht" <<'STANDIN'
 printf '%s\n' "$*" >>"$TEST_DIR/publish-dht.args"
 STANDIN
 chmod +x "$T/publish-dht"
-# build-site --tree <dir> [--with <patch>]: the site's pages in <dir> built
-# from the list (SKHID_PATCH_LIST of the release.env) and --with's patch:
+# build-site --tree <dir> [--patches <list>] [--with <patch>]: the site's
+# pages in <dir> from the preflight list and --with's patch:
 # each built-from.tsv, and a page.js naming them; its arguments are a line of
 # $TEST_DIR/build-site.args. $TEST_DIR/build-site-fails: it fails;
 # $TEST_DIR/build-site-wrong: it leaves --with's patch out;
-# $TEST_DIR/build-site-wait-zip: the failure is in step 2, once the ZIP starts.
+# $TEST_DIR/build-site-wait-zip: finish in step 2, once the ZIP starts.
 cat >"$T/build-site" <<'STANDIN'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$TEST_DIR/build-site.args"
-tree='' with=''
+tree='' with='' patches=''
 while (($#)); do
     case $1 in
     --tree) tree=$2; shift 2 ;;
+    --patches) patches=$2; shift 2 ;;
     --with) with=$2; shift 2 ;;
     *) shift ;;
     esac
@@ -1313,7 +1314,7 @@ if [[ -e $TEST_DIR/build-site-wait-zip ]]; then
 fi
 if [[ -e $TEST_DIR/build-site-fails ]]; then echo "build.py: the Maps tab's build failed" >&2; exit 1; fi
 . "$SKHID_RELEASE_ENV"
-rows=$(grep -v '^#' "$SKHID_PATCH_LIST" | cut -f1,2)
+rows=$(grep -v '^#' "${patches:-$SKHID_PATCH_LIST}" | cut -f1,2)
 if [[ -n $with && ! -e $TEST_DIR/build-site-wrong ]]; then rows+=$'\n'"${with##*/}"$'\t'"$(sha256sum <"$with" | cut -c1-64)"; fi
 for dir in maps damage skills; do
     mkdir -p "$tree/srp-026g/servers/web-server/$dir"
@@ -1838,7 +1839,7 @@ cd - >/dev/null
 rm "$T/build-site-wait-zip" "$T/build-zip-wait-image"
 check "release: the rebuilt pages start the server image during the ZIP build" has "$out" "ZIP saw the image build start"
 check "release --resources (a relative path): rebuilds the site's pages with the new patch, in a worktree of the commit" bash -c \
-    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r13/resources.db.patch_13\$' $T/build-site.args"
+    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --patches $T/tmp/skhid-release\.[^ ]*/site-patches.tsv --with $T/r13/resources.db.patch_13\$' $T/build-site.args"
 check "release --resources: ... in the preflight, before the maintenance" bash -c \
     "r=\$(grep -n 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\" | head -n 1 | cut -d: -f1); p=\$(grep -n '4. planning the maintenance' <<<\"\$1\" | head -n 1 | cut -d: -f1); test -n \"\$r\" -a -n \"\$p\" && ((r < p))" _ "$out"
 check "release --resources: ... the server's source carries them" bash -c \
@@ -2200,7 +2201,7 @@ check "release --dry-run: ... builds none" bash -c "! grep -q '^build-image' $T/
 check "release --dry-run: says so" has "$out" "dry run: nothing was planned, uploaded or changed"
 check "release --dry-run: shows no world check in step 2" bash -c "! grep -qi 'world check' <<<\"\$1\"" _ "$out"
 check "release --dry-run: rebuilds the site's pages with the new patch, as a real run (here, nothing players see; the real run takes them from build-site's cache)" bash -c \
-    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r14/resources.db.patch_14\$' $T/build-site.args && grep -q 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\"" _ "$out"
+    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --patches $T/tmp/skhid-release\.[^ ]*/site-patches.tsv --with $T/r14/resources.db.patch_14\$' $T/build-site.args && grep -q 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\"" _ "$out"
 check "release --dry-run: ... and the record it would make commits them" has "$out" "release/patches.tsv as offered, the item tables of the server data where an item changed, the rebuilt Maps tab and calculator"
 check "release --dry-run: ... and step 4 makes the item tables, before staging" has "$out" \
     '^\[dry run\]    then the checks of release/deploy on both, the item tables of the server data (srp-item-tables: a failure stops here), and the release folder, its uploads at the same time:'
@@ -2307,6 +2308,13 @@ sb_run --with r5/resources.db.patch_5 && fail "build-site, the pages without --w
 check "build-site: pages that leave --with's patch out: fails" has "$out" \
     "built-from.tsv does not name exactly the patches of $T/patches.tsv and resources.db.patch_5"
 rm "$T/sb/drop-with"
+# Publication can append a row after the site job starts. Its snapshot
+# remains the source of the earlier patches even if the configured list grows.
+awk -F '\t' '$1 == "resources.db.patch_3"' "$T/patches.tsv" >"$T/sb/preflight.tsv"
+sb_run --patches sb/preflight.tsv --with r5/resources.db.patch_5 || fail "build-site, preflight list: $out"
+check "build-site: --patches fixes the input list before the new patch is published" \
+    test "$(grep -v '^#' "$T/sb/tree/srp-026g/servers/web-server/maps/built-from.tsv" | cut -f1 | sort -V)" = \
+    $'resources.db.patch_3\nresources.db.patch_5'
 # dbgrab's copy in the cache is kept by its source's tree hash: another
 # commit with the same tools/re-kit/common/dbgrab (a re-kit row) leaves it
 # (cargo then finds nothing to build); a changed source is copied anew.

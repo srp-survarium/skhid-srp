@@ -615,7 +615,12 @@ selftest_taken() { # <status>
 site_tree='' site_want=''
 site_start() {
     local args=(--tree "$work/site")
-    if [[ -n $resources ]]; then args+=(--with "$resources"); fi
+    if [[ -n $resources ]]; then
+        # Step 2 lists this patch while the pages may still be starting.
+        # Give the site the preflight list and the new patch exactly once.
+        cp "$PATCH_LIST" "$work/site-patches.tsv"
+        args+=(--patches "$work/site-patches.tsv" --with "$resources")
+    fi
     job_start site "the rebuild of the Maps tab and the calculator (release/build-site)" site_run "${args[@]}"
     say "  ...      ${JOB_WHAT[site]} started in the background (9 to 13 min, seconds from its cache; log: $work/site.log): the server's image is built once it is done"
 }
