@@ -42,7 +42,7 @@ pub(super) use planning::peek_end_since_mark;
 pub(super) use planning::{DROPPED_NOTE_MS, plan, plan_in};
 pub(super) use planning::{
     Dropped, EndsKept, Exhausted, Ground, Limits, Planning, SearchEnd, end_since_mark, ends_kept, last_end, mark_ends,
-    mark_no_exit, plan_start, plan_start_keeping, plan_start_known, plan_start_proven_no_way, plan_where,
+    mark_no_exit, plan_start, plan_start_keeping, plan_start_known, plan_start_proven_no_way, plan_toward_where, plan_where,
     plan_where_reaching, way_exists,
 };
 #[cfg(test)]

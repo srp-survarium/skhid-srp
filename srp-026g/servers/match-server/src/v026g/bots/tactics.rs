@@ -312,7 +312,7 @@ const SPAWN_BITS: u32 = 8;
 /// the spawn areas, the regions, the exits and the searches
 /// they come from), so a stored base of the old build is never read for the new.
 /// `the_base_and_its_digest_are_fixed` fails until then.
-const TACTICS_ALGO: u32 = 5;
+const TACTICS_ALGO: u32 = 6;
 
 /// [map tables] How many goals and anchors the trace lists.
 #[cfg(test)]
