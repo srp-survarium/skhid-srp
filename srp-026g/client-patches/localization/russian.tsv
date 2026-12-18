@@ -4100,6 +4100,7 @@ st_srp_crosshair_static	Статический прицел
 st_srp_crouch_speed	Скорость в приседе
 st_srp_deep_pockets_name	Хабарщик
 st_srp_distance_detail_hint	Как далеко видны детали предметов и травы.\n+ На максимуме реже меняются очертания предметов и теней.\n- На открытой местности частота кадров может снизиться.
+st_srp_drop_skin	Скин
 st_srp_equipment029_bm_back_6_desc	Описание пока недоступно.
 st_srp_equipment029_bm_back_6_name	Рюкзак часового
 st_srp_equipment029_bm_back_8_desc	Описание пока недоступно.
