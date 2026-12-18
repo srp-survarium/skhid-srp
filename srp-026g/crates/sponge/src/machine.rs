@@ -1,21 +1,22 @@
 //! What a sponge is and its one transition (AGENTS.md, types and states).
 //!
 //! - [`State::Held`]: an artefact as artefact_base has it (its game state
-//!   +280h 0..5: in an anomaly, held, dead); no fuse, no thrower.
-//! - [`State::InHand`]: armed at the pin's pull, in its holder's hand (+280h 6).
+//!   +280h 0..6: in an anomaly, held, dead or on the ground); no fuse, no thrower.
+//! - [`State::InHand`]: armed at the pin's pull, in its holder's hand (+280h 7).
 //! - [`State::InAir`]: armed and thrown (or dropped from the hand): its body
-//!   in a physics world (+280h 6), its contacts reported while it explodes
+//!   in a physics world (+280h 7), its contacts reported while it explodes
 //!   on contact.
-//! - [`State::Cloud`]: exploded, its damage zone on (+280h 7).
+//! - [`State::Cloud`]: exploded, its damage zone on (+280h 8).
 //! - [`State::Spent`]: its cloud over while a throw state still holds it
-//!   (+280h 7): it leaves its slot when the state lets it go.
+//!   (+280h 8): it leaves its slot when the state lets it go.
 //!
 //! The first contact is waiting from the
 //! pull, seen by a contact before the tick that rules on it, then bursts. From
 //! the pull on, a throw state holds it (its +17Ch): while one does it stays
 //! in its slot (a world saved then names it by its slot, and its load reads
 //! the slot back). The patch lets it go at the first tick its holder's
-//! weapon's current state is not that throw state holding it.
+//! weapon's current state is not that throw state holding it. Sponge II releases
+//! the throw state's reference at impact and starts an independent gas cloud.
 //!
 //! The layout is C's (`#[repr(C, u32)]`): the patch keeps the state in the
 //! sponge object at +41Ch, 24 bytes, where check_sponge_026g.py reads it.
@@ -30,13 +31,15 @@ use crate::{GameTime, Place};
 pub enum Thrower {
     Nobody,
     Place(Place),
+    /// The skill is decided at the pull, even if the thrower dies or changes kits in flight.
+    SpongeII(Place),
 }
 
 impl Thrower {
     pub const fn place(self) -> Option<Place> {
         match self {
             Thrower::Nobody => None,
-            Thrower::Place(place) => Some(place),
+            Thrower::Place(place) | Thrower::SpongeII(place) => Some(place),
         }
     }
 }
@@ -145,6 +148,13 @@ pub struct Rules {
     pub duration_ms: u32,
 }
 
+impl Rules {
+    /// Round once to the nearest millisecond. A nearly exhausted copy still bursts.
+    pub fn at_charge(self, charge: f32) -> Self {
+        Self { duration_ms: ((self.duration_ms as f32 * charge + 0.5) as u32).max(1) }
+    }
+}
+
 /// What happens to a sponge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -175,11 +185,13 @@ pub enum Consumed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     None,
-    /// Its game state 6 (armed).
+    /// Its game state 7 (armed).
     Arm,
-    /// The splash and the zone where it is, out of the physics world, game state 7.
+    /// The splash and the zone where it is, out of the physics world, game state 8.
     Explode(Consumed),
-    /// Its zone off; an artefact again (its game state 7 back to 0) or spent.
+    /// Start a cloud owned by this thrower and immediately return the item to the ground.
+    Recover { owner: Place, physics: Physics },
+    /// Its zone off; an artefact again (its game state 8 back to 0) or spent.
     CloudOff,
     /// Out of its slot.
     Consume,
@@ -235,6 +247,9 @@ pub fn transition(rules: &Rules, state: State, event: Event) -> Step {
             // The body and player sweep can report the same contact. Burst once on this tick.
             if air.armed.contact == Contact::Waiting {
                 return Step::same(state);
+            }
+            if let Thrower::SpongeII(owner) = air.armed.thrower {
+                return Step { state: State::Held, effect: Effect::Recover { owner, physics: air.physics } };
             }
             let consumed = match air.armed.hold {
                 Hold::Free => Consumed::Now,
@@ -296,6 +311,23 @@ mod tests {
         assert_eq!(core::mem::size_of::<Armed>(), 16);
         assert_eq!(core::mem::size_of::<Air>(), 20);
         assert_eq!(core::mem::size_of::<Cloud>(), 16);
+    }
+
+    #[test]
+    fn sponge_ii_frees_the_copy_on_first_impact_even_during_the_animation() {
+        let owner = Place::new(19).unwrap();
+        let pull = Event::Pull { thrower: Thrower::SpongeII(owner) };
+        let hand = transition(&RULES, State::Held, pull).state;
+        assert_eq!(transition(&RULES, hand, Event::LetGo), Step::same(State::Held));
+        let air = transition(&RULES, hand, Event::Launch { physics: physics() }).state;
+        for thrown in [air, transition(&RULES, air, Event::LetGo).state] {
+            let time = GameTime(99);
+            let hit = transition(&RULES, thrown, Event::Contact).state;
+            let burst = transition(&RULES, hit, Event::Tick { time });
+            assert_eq!(burst, Step { state: State::Held, effect: Effect::Recover { owner, physics: physics() } });
+            assert_eq!(transition(&RULES, burst.state, Event::Tick { time }), Step::same(State::Held));
+            assert_eq!(transition(&RULES, burst.state, pull).state, hand);
+        }
     }
 
     #[test]

@@ -2,13 +2,15 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ArtefactWear(u16);
 
-/// The share of its power a copy keeps per activation: its holder's.
+/// The share of its power a copy keeps per activation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WearRate {
     /// 80 %.
     Standard,
     /// 90 %: a holder with the Artifact-master in a pocket.
     Master,
+    /// A recovered Sponge keeps 70%, whoever picks it up.
+    Sponge,
 }
 
 impl WearRate {
@@ -17,10 +19,11 @@ impl WearRate {
         match self {
             Self::Standard => (4, 5),
             Self::Master => (9, 10),
+            Self::Sponge => (7, 10),
         }
     }
 
-    /// Exactly 0.8 and 0.9: an IEEE division is correctly rounded.
+    /// An IEEE division is correctly rounded.
     fn kept(self) -> f64 {
         let (kept, of) = self.kept_ratio();
         f64::from(kept) / f64::from(of)
@@ -29,7 +32,7 @@ impl WearRate {
 
 impl ArtefactWear {
     pub const FRESH: Self = Self(0);
-    /// Reserved low state 7. Followed by the little-endian count and native state.
+    /// Reserved combination (31 uses and state 7). Followed by the little-endian count and native state.
     pub const EXTENDED: u8 = 0xff;
 
     pub fn new(uses: u16) -> Self { Self(uses) }
@@ -56,7 +59,8 @@ impl ArtefactWear {
     /// Existing worlds encode a small count directly above the three state bits; a state past
     /// them (an exploded Sponge's, 8) takes the extended form.
     pub fn inline(self, state: u8) -> Option<u8> {
-        (self.0 < 32 && state < 8).then_some(((self.0 as u8) << 3) | state)
+        let byte = ((self.0 as u8) << 3) | state;
+        (self.0 < 32 && state < 8 && byte != Self::EXTENDED).then_some(byte)
     }
 
     pub fn from_inline(byte: u8) -> (u8, Self) { (byte & 7, Self(u16::from(byte >> 3))) }
@@ -71,15 +75,16 @@ mod tests {
         for uses in 0..512 {
             let next = wear.after_use();
             assert_eq!(next.firing(), wear);
-            for (rate, kept) in [(WearRate::Standard, 0.8_f64), (WearRate::Master, 0.9)] {
+            for (rate, kept) in [(WearRate::Standard, 0.8_f64), (WearRate::Master, 0.9), (WearRate::Sponge, 0.7)] {
                 let expected = (kept.powi(uses) as f32).max(f32::from_bits(1));
                 assert_eq!(wear.power(rate), expected);
             }
             assert_eq!(wear.inline(4).map(ArtefactWear::from_inline), (uses < 32).then_some((4, wear)));
+            assert_eq!(wear.inline(7).map(ArtefactWear::from_inline), (uses < 31).then_some((7, wear)));
             assert_eq!(wear.inline(8), None);
             wear = next;
         }
-        for rate in [WearRate::Standard, WearRate::Master] {
+        for rate in [WearRate::Standard, WearRate::Master, WearRate::Sponge] {
             assert!(ArtefactWear::new(u16::MAX).after_use().power(rate) > 0.0);
         }
     }

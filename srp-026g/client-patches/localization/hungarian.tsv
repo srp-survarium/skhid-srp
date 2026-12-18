@@ -305,7 +305,7 @@ st_artefact_rattle_description	Lépteid {data/passive/srp_quiet_steps_modifier %
 st_artefact_rattle_name	Csörgő
 st_artefact_search_failed	Nem találtál artefaktumot
 st_artefact_search_success	Szereztél egy artefaktumot! 
-st_artefact_sponge_description	Lassan helyreállítja a méreganyagszintet. Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
+st_artefact_sponge_description	Lassan helyreállítja a méreganyagszintet. Becsapódáskor szétpukkan, és legfeljebb 15 másodpercre mérgező felhőt hoz létre.
 st_artefact_sponge_name	Szivacs
 st_artefact_take_teammate	Artefaktum felvétele ({USE})
 st_ash12_description	A leírás még nem érhető el.
@@ -3954,7 +3954,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Különleges ajánlat
 st_speed_booster_description	Koffeines, taurinos energiaital. Élénkít és serkenti a központi idegrendszert.
 st_speed_booster_name	Tornado energiaital
-st_sponge_activation_hint	Becsapódáskor szétpukkan, és 15 másodpercre mérgező felhőt hoz létre.
+st_sponge_activation_hint	Becsapódáskor szétpukkan, és legfeljebb 15 másodpercre mérgező felhőt hoz létre.
 st_sponge_pickup_hint	Lassan helyreállítja a méreganyagszintet.
 st_spot_action	Ellenség megjelölése
 st_spring_activation_hint	Rugó aktiválva! Gyorsabban mozogsz, célzol és nyered vissza az energiádat. A találatok kevésbé lassítanak.
@@ -3977,6 +3977,8 @@ st_srp_ak74_stock	Másik válltámasz
 st_srp_ak74_stock_desc	AK-74 · Másik válltámasz
 st_srp_ammo069_23mm_r_desc	23 mm-es sörétes lőszer a KS-23M-hez. Nagy sebzést okoz a páncélozatlan célpontoknak.
 st_srp_ammo069_23mm_r_name	23x75R, sörét
+st_srp_ammo_23mm_slug_desc	Egyetlen nehéz lövedéket tartalmazó töltény a KS-23M-hez. Pontosabb a sörétnél, de közelről kevesebbet sebez.
+st_srp_ammo_23mm_slug_name	23x75R, golyós
 st_srp_ammo_buckshot	Sörét
 st_srp_ammo_fnc_desc	Csak az FN FNC-hez. A felszerelés szintjét 3-ra emeli.
 st_srp_ammo_fnc_name	5.56x45 FNC III
@@ -4026,10 +4028,14 @@ st_srp_artefact_534_description	Halál után a felszerelés artefaktumai átker�
 st_srp_artefact_534_name	Futár
 st_srp_artefact_535_description	A Tekercseid csak az ellenfelek artefaktumait gyengítik, a csapattársakét nem.
 st_srp_artefact_535_name	Tekercs II
+st_srp_artefact_536_description	Az eldobott Szivacsot becsapódáskor bárki felveheti, még az ellenség is. Megőrzi a maradék töltés 70%-át. Kisebb töltésnél a felhő rövidebb ideig tart, kevesebbet sebez másodpercenként, és a méreganyagszint lassabban áll helyre.
+st_srp_artefact_536_name	Szivacs II
 st_srp_artefact_541_description	Artefaktumaid passzív hatása az élő csapattársakra is hat 9 m-en belül.
 st_srp_artefact_541_name	Rezonancia
-st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. "Ők ragyognak, te tündökölsz"
+st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. A Tekercs impulzusa a körülöttük lévő területre is kiterjed. A képesség nem hat a Szivacsra. "Ők ragyognak, te tündökölsz"
 st_srp_artefact_542_name	Kaszkád
+st_srp_artefact_543_description	Amíg a Csörgő aktív, még sprintelve sem hozod működésbe a medvecsapdákat. Más játékosokra továbbra is lecsapnak.
+st_srp_artefact_543_name	Csörgő II
 st_srp_artefact_points	 pont
 st_srp_artefact_power	Artefaktum ereje
 st_srp_artefact_restore	Artefaktum erejének visszatöltése
@@ -4122,6 +4128,7 @@ st_srp_crosshair_static	Statikus célkereszt
 st_srp_crouch_speed	Sebesség guggolva
 st_srp_deep_pockets_name	Mély zsebek
 st_srp_distance_detail_hint	Milyen messziről látszanak a tárgyak és a fű részletei.\n+ Maximumon ritkábban változnak ugrásszerűen a körvonalak és az árnyékok.\n- Nyílt terepen csökkenhet az FPS.
+st_srp_drop_skin	Skin
 st_srp_equipment029_bm_back_6_desc	A leírás még nem érhető el.
 st_srp_equipment029_bm_back_6_name	Őrszem hátizsák
 st_srp_equipment029_bm_back_8_desc	A leírás még nem érhető el.

@@ -171,6 +171,19 @@ Static (`static_render_surface::load` 0x16EA30; declarations 0x9CBFD0 / 0x9CC060
 32 when surface+48h is 4. u16 indices; vertex count +10h, index count +14h; `res_geometry` at +4
 (+4 vertex buffer, +8 index buffer, +0Ch stride; each buffer's ID3D11Buffer at its +8). PROVEN.
 
+The static loader keeps an array of float3 positions and float2 UVs on
+the stack while it calculates the streaming factor. At 0x16EBE4 it takes
+20 bytes per vertex. The call at 0x16EC6E to
+`calculate_streaming_texture_factor` (0x1C83B0) takes another four bytes
+per triangle at 0x1C83D1. Both call `_alloca_probe_16` (0x424CA0) which
+aligns the new address then jumps to `_chkstk` (0x429F20). PROVEN.
+
+A London test load faulted at 0x429F47 inside the second allocation.
+Its largest surface had 43,565 vertices and 77,428 triangles, requiring
+1,181,012 bytes for those two arrays. Budget both arrays together when
+splitting surfaces. The 16-bit vertex indices can fit even when the thread
+stack cannot.
+
 ```
 offset  element      format
    0    POSITION     R32G32B32_FLOAT

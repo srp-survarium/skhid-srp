@@ -9,8 +9,10 @@
 //! u8   thrown()               1 armed in the air, else 0
 //! thrown: f32 x 16 m_transform, f32 x 3 linear_velocity, f32 x 3 angular_velocity
 //! u8   m_contact              armed: 1 waiting, 3 seen; else 0
-//! u8   m_zone_owner           the thrower's place (< 20), FFh nobody
-//! u8   m_throw_state_holds    0 or 1
+//! u8   m_zone_owner           place (< 20), bit 7 Sponge II when armed, FFh nobody
+//! u8   m_throw_state_holds    bit 0 holds, bit 7 a detached cloud mask follows
+//! if present: u32 m_cloud_mask (nonzero low 16 bits), then in zone index order:
+//!   u32 start, u8 owner, u32 prior uses (u16), f32 x 3 centre, damage_zone_core
 //! exploded with its cloud on: the damage zone's own record (damage_zone_core's
 //! serializable +130h, 0x3193F0), then f32 x 16, the cloud's transform
 //! ```
@@ -20,6 +22,7 @@
 //! ([`Saved::Cloud`]) or spent. Any other combination is no sponge the game
 //! writes and is refused, naming the field.
 
+use crate::gas::{Gas, Mask};
 use crate::machine::{Armed, Cloud, Contact, Hold, State, Thrower};
 use crate::{GameTime, Place};
 
@@ -27,6 +30,8 @@ use crate::{GameTime, Place};
 pub const NO_CLOUD: u32 = 0xFFFF_FFFF;
 /// m_zone_owner of no thrower.
 pub const NOBODY: u8 = 0xFF;
+const RECOVERABLE: u8 = 0x80;
+const HAS_CLOUDS: u8 = 0x80;
 /// The game states (artefact_base +280h) the Sponge adds: the two past every other artefact's,
 /// as in the builds that have it. Retail 0.69d0 arms its Sponge at the pull with 7 and bursts it
 /// with 8 (its set_state, vtable +170h, at 0x20039F84D and 0x20039FFDD), past its base game's
@@ -110,6 +115,7 @@ fn wire_thrower(thrower: Thrower) -> u8 {
     match thrower {
         Thrower::Nobody => NOBODY,
         Thrower::Place(place) => place.get(),
+        Thrower::SpongeII(place) => RECOVERABLE | place.get(),
     }
 }
 
@@ -122,7 +128,7 @@ fn wire_hold(hold: Hold) -> u8 {
 
 /// The sponge's fields of `saved`, in order (the zone's record and
 /// [`cloud_transform`] of a cloud are the caller's after them).
-pub fn write(saved: &Saved, mut put: impl FnMut(Field)) {
+pub fn write(saved: &Saved, clouds: Mask, mut put: impl FnMut(Field)) {
     let (explode, pin, armed) = match saved {
         Saved::Held { .. } | Saved::Spent => (NO_CLOUD, 0, None),
         Saved::InHand(armed) | Saved::InAir(armed, _) => (NO_CLOUD, 1, Some(armed)),
@@ -148,12 +154,24 @@ pub fn write(saved: &Saved, mut put: impl FnMut(Field)) {
     };
     put(Field::U8 { name: "m_contact", line: 0x48, value: armed.map_or(0, |a| wire_contact(a.contact)) });
     put(Field::U8 { name: "m_zone_owner", line: 0x49, value: wire_thrower(thrower) });
-    put(Field::U8 { name: "m_throw_state_holds", line: 0x4A, value: wire_hold(hold) });
+    let flags = wire_hold(hold) | if clouds.bits() == 0 { 0 } else { HAS_CLOUDS };
+    put(Field::U8 { name: "m_throw_state_holds", line: 0x4A, value: flags });
+    if clouds.bits() != 0 {
+        put(Field::U32 { name: "m_cloud_mask", line: 0x50, value: clouds.bits().into() });
+    }
+}
+
+/// One detached cloud, immediately followed by the native zone's own record.
+pub fn write_gas(gas: Gas, mut put: impl FnMut(Field)) {
+    put(Field::U32 { name: "m_cloud_start", line: 0x51, value: gas.started.0 });
+    put(Field::U8 { name: "m_cloud_owner", line: 0x52, value: gas.owner.get() });
+    put(Field::U32 { name: "m_cloud_prior_uses", line: 0x53, value: gas.prior_uses.into() });
+    put(Field::Float3 { name: "m_cloud_centre", line: 0x54, value: gas.centre });
 }
 
 /// [`write`]'s bytes, as a world holds them.
 pub fn write_bytes(saved: &Saved, out: &mut impl Extend<u8>) {
-    write(saved, |field| field.put_bytes(out));
+    write(saved, Mask::default(), |field| field.put_bytes(out));
 }
 
 /// Why bytes are no sponge's: where (from the start of the slice) and what.
@@ -209,7 +227,7 @@ fn refuse<T>(at: usize, field: &'static str, value: u32) -> Result<T, Fault> {
 /// The sponge's fields at the start of `bytes`, its game state `base` read
 /// before them: what they say and how many bytes they took. A cloud's
 /// zone record and transform follow them ([`parse_cloud_transform`]).
-pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
+pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, Mask, usize), Fault> {
     let mut r = Reader { bytes, at: 0 };
     let explode_at = r.at;
     let explode = r.u32()?;
@@ -242,16 +260,27 @@ pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
         _ => return refuse(contact_at, "m_contact", contact.into()),
     };
     let (owner_at, owner) = r.u8()?;
-    let thrower = match (owner, Place::new(owner)) {
+    let thrower = match (owner, Place::new(owner & !RECOVERABLE)) {
         (NOBODY, _) => Thrower::Nobody,
-        (_, Some(place)) => Thrower::Place(place),
-        (_, None) => return refuse(owner_at, "m_zone_owner", owner.into()),
+        (_, Some(place)) if owner & RECOVERABLE == 0 => Thrower::Place(place),
+        (_, Some(place)) if armed => Thrower::SpongeII(place),
+        _ => return refuse(owner_at, "m_zone_owner", owner.into()),
     };
-    let (hold_at, hold) = r.u8()?;
-    let hold = match hold {
+    let (hold_at, flags) = r.u8()?;
+    let hold = match flags & !HAS_CLOUDS {
         0 => Hold::Free,
         1 => Hold::ThrowState,
-        _ => return refuse(hold_at, "m_throw_state_holds", hold.into()),
+        _ => return refuse(hold_at, "m_throw_state_holds", flags.into()),
+    };
+    let clouds = if flags & HAS_CLOUDS != 0 {
+        let at = r.at;
+        let mask = r.u32()?;
+        match u16::try_from(mask) {
+            Ok(bits) if bits != 0 => Mask::from_bits(bits),
+            _ => return refuse(at, "m_cloud_mask", mask),
+        }
+    } else {
+        Mask::default()
     };
     let saved = if armed {
         if explode != NO_CLOUD {
@@ -282,7 +311,20 @@ pub fn parse(base: u8, bytes: &[u8]) -> Result<(Saved, usize), Fault> {
             _ => return refuse(hold_at, "m_throw_state_holds", wire_hold(hold).into()),
         }
     };
-    Ok((saved, r.at))
+    Ok((saved, clouds, r.at))
+}
+
+/// One detached cloud's fixed fields, before its native damage zone.
+pub fn parse_gas(bytes: &[u8]) -> Result<(Gas, usize), Fault> {
+    let mut r = Reader { bytes, at: 0 };
+    let started = GameTime(r.u32()?);
+    let (at, place) = r.u8()?;
+    let Some(owner) = Place::new(place) else { return refuse(at, "m_cloud_owner", place.into()) };
+    let at = r.at;
+    let uses = r.u32()?;
+    let Ok(prior_uses) = u16::try_from(uses) else { return refuse(at, "m_cloud_prior_uses", uses) };
+    let centre = r.floats("m_cloud_centre")?;
+    Ok((Gas { started, owner, prior_uses, centre }, r.at))
 }
 
 /// The cloud's transform after a cloud's zone record: 64 bytes.
@@ -314,6 +356,38 @@ mod tests {
     }
 
     #[test]
+    fn armed_skill_and_detached_zones_have_bounded_independent_records() {
+        let owner = Place::new(19).unwrap();
+        let armed = Armed { thrower: Thrower::SpongeII(owner), contact: Contact::Waiting, hold: Hold::ThrowState };
+        let saved = Saved::InHand(armed);
+        let mask = Mask::from_bits(0x8001);
+        let mut b = Vec::new();
+        write(&saved, mask, |f| f.put_bytes(&mut b));
+        assert_eq!(parse(STATE_ARMED, &b), Ok((saved, mask, 13)));
+        assert_eq!(b[7..9], [0x93, 0x81]);
+        for end in 0..b.len() { assert!(parse(STATE_ARMED, &b[..end]).is_err()); }
+        for bits in [0_u32, 0x1_0000] {
+            b[9..].copy_from_slice(&bits.to_le_bytes());
+            assert!(matches!(parse(STATE_ARMED, &b), Err(Fault::Value { field: "m_cloud_mask", .. })));
+        }
+        b[7] = 0x94;
+        assert!(matches!(parse(STATE_ARMED, &b), Err(Fault::Value { field: "m_zone_owner", .. })));
+        let gas = Gas { owner, started: GameTime(u32::MAX), prior_uses: 31, centre: [1.5, 0.0, -7.0] };
+        b.clear();
+        write_gas(gas, |f| f.put_bytes(&mut b));
+        assert_eq!(parse_gas(&b), Ok((gas, b.len())));
+        for end in 0..b.len() { assert!(parse_gas(&b[..end]).is_err()); }
+        b[4] = 20;
+        assert!(matches!(parse_gas(&b), Err(Fault::Value { field: "m_cloud_owner", .. })));
+        b[4] = 0;
+        b[7] = 1;
+        assert!(matches!(parse_gas(&b), Err(Fault::Value { field: "m_cloud_prior_uses", .. })));
+        b[7] = 0;
+        b[9..13].copy_from_slice(&f32::INFINITY.to_le_bytes());
+        assert!(matches!(parse_gas(&b), Err(Fault::NotNumber { field: "m_cloud_centre", .. })));
+    }
+
+    #[test]
     fn every_state_round_trips() {
         let thrower = Thrower::Place(Place::new(7).unwrap());
         let armed = Armed { thrower, contact: Contact::Seen, hold: Hold::ThrowState };
@@ -333,10 +407,30 @@ mod tests {
         ];
         for saved in all {
             let b = bytes(&saved);
-            assert_eq!(parse(base_of(&saved), &b), Ok((saved, b.len())), "{saved:?}");
+            assert_eq!(parse(base_of(&saved), &b), Ok((saved, Mask::default(), b.len())), "{saved:?}");
         }
         assert_eq!(bytes(&Saved::Held { base: 0 }).len(), 9);
         assert_eq!(bytes(&Saved::InAir(armed, motion)).len(), 9 + 64 + 24);
+    }
+
+    #[test]
+    fn a_container_copy_has_only_its_unarmed_fields() {
+        for base in [1, 2] {
+            let held = bytes(&Saved::Held { base });
+            for (at, value, field) in [
+                (0, 0, "m_explode_time_ms"),
+                (4, 1, "m_is_pin_pulled"),
+                (5, 1, "thrown()"),
+                (6, 1, "m_contact"),
+                (7, 0, "m_zone_owner"),
+                (8, 1, "m_throw_state_holds"),
+            ] {
+                let mut bad = held.clone();
+                bad[at] = value;
+                assert!(matches!(parse(base, &bad), Err(Fault::Value { at: pos, field: key, .. })
+                    if (pos, key) == (at, field)));
+            }
+        }
     }
 
     #[test]

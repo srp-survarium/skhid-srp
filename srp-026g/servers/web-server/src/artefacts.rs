@@ -31,10 +31,11 @@ use crate::{Lang, equipment, escape, formulas, skills};
 /// The page's address.
 pub(crate) const PATH: &str = "/wiki/artefacts";
 
-/// Each kind's skill of the artefact tree (exe patch 109: Spring II, Onyx II, Larkspur II, Coil II).
+/// Each kind's skill of the artefact tree (exe patch 109: Spring II, Onyx II, Larkspur II, Coil II, Sponge II, Rattle II).
 fn own_skill(kind: Kind) -> u16 {
     match kind {
-        Kind::Sponge | Kind::Rattle => 521,
+        Kind::Rattle => 543,
+        Kind::Sponge => 536,
         Kind::Coil => 535,
         Kind::Spring => 531,
         Kind::Onyx => 532,
@@ -129,10 +130,10 @@ fn time(lang: Lang, seconds: f32) -> String {
 /// (`human_hit_params`), each `(x + add) x mul` of the Sponge's (exe patch 59 links its passive
 /// as a Lifebone's, callback 0x312590): health a second, the delay after a hit, and the seconds
 /// from empty to its limit. None for a body without the pool or a pool it does not heal.
-fn toxin_heal(toxins: &Regeneration) -> Option<(f32, f32, f32)> {
+fn toxin_heal(toxins: &Regeneration, charge: f32) -> Option<(f32, f32, f32)> {
     let pool = damage::human().part(toxins.pool.key())?;
     let at = |own: f32, Affine { add, mul }: Affine| (own + add) * mul;
-    let rate = at(pool.regeneration_speed, toxins.speed);
+    let rate = at(pool.regeneration_speed, Affine { add: toxins.speed.add * charge, ..toxins.speed });
     let delay = at(pool.regeneration_timeout, toxins.delay).max(0.0);
     let limit = at(pool.regeneration_threshold, toxins.limit).min(1.0);
     (rate > 0.0 && limit > 0.0).then(|| (rate, delay, pool.health * limit / rate))
@@ -312,16 +313,16 @@ fn onyx_lines(lang: Lang, view: View, reduction: Reduction) -> Vec<Line> {
 
 /// What a kind gives carried, and fired (on top of it): all of it on the card; in a power
 /// table only what wears, at that power (what it is against and the injuries cured stay).
-fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
-    match effects {
-        // Thrown once, it never wears: every view is the card's.
+fn lines(lang: Lang, artefact: &ArtefactConfig, view: View) -> (Vec<Line>, Vec<Line>) {
+    match &artefact.effects {
+        // Only the passive rate and cloud duration follow charge.
         Effects::Sponge {
             toxins,
             burst,
             cloud,
         } => {
             let mut carried = Vec::new();
-            if let Some((rate, delay, full)) = toxin_heal(toxins) {
+            if let Some((rate, delay, full)) = toxin_heal(toxins, view.power()) {
                 carried.push((
                     format!(
                         "{} ({})",
@@ -340,6 +341,15 @@ fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
                         format!("×{}", number(rate / drug)),
                     ));
                 }
+            }
+            let rate = zone(cloud).part_rate_at(0.0) * view.power();
+            let gas = (
+                format!("{} ({})", lang.t("Cloud"), pool_names(lang, &cloud.pools)),
+                health_rate(lang, rate),
+            );
+            if let View::Wear(charge) = view {
+                let duration = (lang.t("Active time"), time(lang, artefact.active_s * charge));
+                return (carried, vec![duration, gas]);
             }
             let body = damage::human();
             let mut fired = Vec::new();
@@ -362,11 +372,7 @@ fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
                 format!("{} ({})", lang.t("Burst"), pool_names(lang, &hit)),
                 format!("{amount} · {}", metres(lang, burst.radius)),
             ));
-            let rate = zone(cloud).part_rate_at(0.0);
-            fired.push((
-                format!("{} ({})", lang.t("Cloud"), pool_names(lang, &cloud.pools)),
-                health_rate(lang, rate),
-            ));
+            fired.push(gas);
             // Standing in its middle: the first pool it empties that kills.
             let kills = cloud
                 .pools
@@ -380,8 +386,9 @@ fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
             }
             fired.push((lang.t("Cloud radius"), metres(lang, cloud.radius)));
             fired.push((lang.t("Cloud height"), metres(lang, cloud.height)));
-            // Its burst uses it up (crates/sponge: the spent item is consumed).
-            fired.push((lang.t("Uses"), "1".to_owned()));
+            let uses = skill_name(lang, own_skill(Kind::Sponge))
+                .map_or_else(|| "1".to_owned(), |name| format!("1 · ∞ ({name})"));
+            fired.push((lang.t("Uses"), uses));
             (carried, fired)
         }
         // Carried, its Interference (what it takes off other players' artefacts' power, its power's
@@ -398,7 +405,7 @@ fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
         }
         // Carried, how much less far its carrier's steps are heard: its quiet steps x its power
         // (exe patch 259, added to the kit's). Active, what a copy takes off a sound: (1 - its
-        // factor) x its power (rattle_026g.c `worn`).
+        // factor) x its power (patch 109, RattleGains::apply).
         Effects::Rattle {
             quiet_steps,
             active,
@@ -613,10 +620,19 @@ fn picture(artefact: &ArtefactConfig) -> String {
     })
 }
 
-/// Resonance and Cascade: what they share of a copy works at its power, as its own skill
-/// (Spring II, Onyx II, Larkspur II: the patch's reload nodes, landing and energy).
 const RESONANCE: u16 = 541;
 const CASCADE: u16 = 542;
+
+/// Skills whose effects follow the copy's power in the wear table. Cascade
+/// carries Rattle's sound reduction and Coil's disable time. Rattle II
+/// still bypasses traps at any power and Coil II only changes who is weakened.
+fn power_skills(kind: Kind) -> Vec<u16> {
+    match kind {
+        Kind::Spring | Kind::Onyx | Kind::Lifebone => vec![own_skill(kind), RESONANCE, CASCADE],
+        Kind::Rattle | Kind::Coil => vec![CASCADE],
+        Kind::Sponge => Vec::new(),
+    }
+}
 
 /// A skill's name in `lang`, none without the skill.
 fn skill_name(lang: Lang, id: u16) -> Option<String> {
@@ -636,26 +652,35 @@ fn power(uses: u16) -> f32 {
     power_at(uses, WearRate::Standard)
 }
 
-/// The power section: the rule in words, the power after each activation (without and with the
-/// Artifact-master), and each kind's numbers by activation, each kind's table folded.
+/// Compare the standard, Artifact-master and Sponge II retention rates. The
+/// detailed tables below use each kind's own rate without a booster.
 fn wear_section(lang: Lang) -> String {
-    let percent = |uses, rate| View::Wear(1.0).number(power_at(uses, rate) * 100.0);
-    let steps: String = (0..=ACTIVATIONS)
-        .map(|uses| {
-            format!(
-                "<li><small>{uses}</small><b>{}%</b><b>{}%</b></li>",
-                percent(uses, WearRate::Standard),
-                percent(uses, WearRate::Master),
-            )
-        })
-        .collect();
     let booster = modifiers::text(lang, ARTEFACT_MASTER);
-    let steps = format!(
-        "<ol class=wear-steps><li class=wear-steps-head><small>{}</small><b>{}</b><b>{}</b></li>{steps}</ol>",
+    let sponge = SkillsTree::shared().skill(own_skill(Kind::Sponge));
+    let mut rates = vec![
+        (lang.tc("artefact", "Power"), WearRate::Standard),
+        (booster.clone(), WearRate::Master),
+    ];
+    if let Some(skill) = sponge {
+        rates.push((modifiers::text(lang, &skill.name), WearRate::Sponge));
+    }
+    let mut steps = format!(
+        "<ol class=wear-steps><li class=wear-steps-head><small>{}</small>",
         escape(&lang.t("Activations")),
-        escape(&lang.tc("artefact", "Power")),
-        escape(&booster),
     );
+    for (name, _) in &rates {
+        let _ = write!(steps, "<b>{}</b>", escape(name));
+    }
+    steps.push_str("</li>");
+    for uses in 0..=ACTIVATIONS {
+        let _ = write!(steps, "<li><small>{uses}</small>");
+        for (_, rate) in &rates {
+            let percent = View::Wear(1.0).number(power_at(uses, *rate) * 100.0);
+            let _ = write!(steps, "<b>{percent}%</b>");
+        }
+        steps.push_str("</li>");
+    }
+    steps.push_str("</ol>");
     let text = lang.tf(
         "Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.",
         &[("booster", &booster)],
@@ -680,13 +705,13 @@ fn wear_section(lang: Lang) -> String {
     // modes (`stats-opener`, the site's style); the finer points in notes under it.
     let mut kinds = String::new();
     for artefact in artefacts::all() {
-        // Thrown once, the Sponge never wears.
-        if artefact.kind == Kind::Sponge {
-            continue;
-        }
+        let power = |uses| match artefact.kind {
+            Kind::Sponge => power_at(uses, WearRate::Sponge),
+            _ => power(uses),
+        };
         let rows: Vec<(u16, Vec<Line>, Vec<Line>)> = (0..=ACTIVATIONS)
             .map(|uses| {
-                let (carried, fired) = lines(lang, &artefact.effects, View::Wear(power(uses)));
+                let (carried, fired) = lines(lang, artefact, View::Wear(power(uses)));
                 (uses, carried, fired)
             })
             .collect();
@@ -721,7 +746,14 @@ fn wear_section(lang: Lang) -> String {
             }
             body.push_str("</tr>");
         }
-        let mut notes = vec![lang.t("Only the copies a press fires wear.")];
+        let mut notes = Vec::new();
+        if artefact.kind == Kind::Sponge {
+            if let Some(skill) = sponge {
+                notes.push(modifiers::text(lang, &skill.description));
+            }
+        } else {
+            notes.push(lang.t("Only the copies a press fires wear."));
+        }
         let limit = lang.t("Regeneration limit");
         if carried.iter().any(|(label, _)| label.starts_with(&limit)) {
             notes.push(
@@ -731,13 +763,11 @@ fn wear_section(lang: Lang) -> String {
         if matches!(&artefact.effects, Effects::Lifebone { cures, .. } if !cures.is_empty()) {
             notes.push(lang.t("It still cures injuries on every activation."));
         }
-        // The tree's kinds' skills share a copy at its power (the Rattle's is Keeper's gift).
-        let tree_kind = matches!(artefact.kind, Kind::Spring | Kind::Onyx | Kind::Lifebone);
-        let skills: Vec<String> = [own_skill(artefact.kind), RESONANCE, CASCADE]
+        let skills: Vec<String> = power_skills(artefact.kind)
             .into_iter()
             .filter_map(|id| skill_name(lang, id))
             .collect();
-        if tree_kind && !skills.is_empty() {
+        if !skills.is_empty() {
             notes.push(lang.tf(
                 "Its skills work at its power: {skills}.",
                 &[("skills", &skills.join(", "))],
@@ -785,8 +815,7 @@ pub(crate) fn body(lang: Lang) -> String {
     let code = lang.code();
     let seconds = modifiers::text(lang, "st_item_props_sec");
     let kg = modifiers::text(lang, "st_item_props_kg");
-    // A kind's cooldown starts when its active ends: a press every active time + cooldown. The
-    // Sponge is thrown once.
+    // A Sponge can be reused as soon as it is picked up. Other kinds cool down after activation.
     let cooldown = |artefact: &ArtefactConfig| match artefact.effects {
         Effects::Sponge { .. } => "—".to_owned(),
         _ => format!(
@@ -805,7 +834,7 @@ pub(crate) fn body(lang: Lang) -> String {
 
     let mut rows = String::new();
     for artefact in all {
-        let (carried, fired) = lines(lang, &artefact.effects, View::Card);
+        let (carried, fired) = lines(lang, artefact, View::Card);
         let picture = picture(artefact);
         let skill = SkillsTree::shared()
             .skill(own_skill(artefact.kind))
@@ -899,6 +928,16 @@ fn anchor(kind: Kind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cascade_also_shares_rattle_and_extends_coil() {
+        assert_eq!(power_skills(Kind::Rattle), [CASCADE]);
+        assert_eq!(power_skills(Kind::Coil), [CASCADE]);
+        assert!(power_skills(Kind::Sponge).is_empty());
+        for kind in [Kind::Spring, Kind::Lifebone, Kind::Onyx] {
+            assert_eq!(power_skills(kind), [own_skill(kind), RESONANCE, CASCADE]);
+        }
+    }
 
     #[test]
     fn every_language_names_every_artefact() {
@@ -996,14 +1035,29 @@ mod tests {
         for step in ["100%", "80%", "64%", "51.2%", "41%", "32.8%", "10.7%"] {
             assert!(page.contains(&format!("<b>{step}</b>")), "{step}");
         }
+        if let Some(sponge) = artefacts::all().iter().find(|a| a.kind == Kind::Sponge) {
+            let table = page.split_once("id=\"wear-sponge\"").unwrap().1.split_once("</details>").unwrap().0;
+            for (uses, charge) in [(1, 0.7), (2, 0.49), (3, 0.343)] {
+                let percent = View::Wear(charge).number(charge * 100.0);
+                let start = format!("<tr><th>{uses}</th><td>{percent}%</td>");
+                let row = table.split_once(&start).unwrap().1.split_once("</tr>").unwrap().0;
+                let Effects::Sponge { cloud, .. } = &sponge.effects else { unreachable!() };
+                assert!(row.contains(&time(Lang::En, sponge.active_s * charge)));
+                assert!(row.contains(&health_rate(Lang::En, zone(cloud).part_rate_at(0.0) * charge)));
+            }
+        }
         // With the Artifact-master: 90 % each.
-        assert!(page.contains("<li><small>3</small><b>51.2%</b><b>72.9%</b></li>"));
-        assert!(page.contains("<li><small>10</small><b>10.7%</b><b>34.9%</b></li>"));
-        assert!(page.contains("<b>Artifact-master</b></li>"));
+        assert!(page.contains("<li><small>3</small><b>51.2%</b><b>72.9%</b>"));
+        assert!(page.contains("<li><small>10</small><b>10.7%</b><b>34.9%</b>"));
+        assert!(page.contains("<b>Artifact-master</b>"));
+        if SkillsTree::shared().skill(own_skill(Kind::Sponge)).is_some() {
+            assert!(page.contains("<b>Artifact-master</b><b>Sponge II</b></li>"));
+            assert!(page.contains("<li><small>3</small><b>51.2%</b><b>72.9%</b><b>34.3%</b></li>"));
+        }
         // One column a line: every row has the fresh copy's lines, in its order.
         for artefact in artefacts::all() {
             let labels = |uses| {
-                let (carried, fired) = lines(Lang::En, &artefact.effects, View::Wear(power(uses)));
+                let (carried, fired) = lines(Lang::En, artefact, View::Wear(power(uses)));
                 carried
                     .into_iter()
                     .chain(fired)
@@ -1017,7 +1071,7 @@ mod tests {
         }
         // After one activation: 80 % of each fresh change (Spring's, Onyx's from the config).
         let after_one = |artefact: &ArtefactConfig| {
-            let (carried, fired) = lines(Lang::En, &artefact.effects, View::Wear(power(1)));
+            let (carried, fired) = lines(Lang::En, artefact, View::Wear(power(1)));
             carried.into_iter().chain(fired).collect::<Vec<_>>()
         };
         let one = |fraction: f32| {

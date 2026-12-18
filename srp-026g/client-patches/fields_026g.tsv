@@ -1133,9 +1133,10 @@ survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenera
 survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
 survarium::artefact_fire_frame	artefact	0x4	ptr<survarium::artefact>	artefact.fire's first argument (by the site ESP, the return address at +0): a copy patch 54's press would fire (state 3, cooldown 0)
 survarium::artefact_fire_frame	fires	0x8	u32	its second: pushed 1; 0 written for a copy past the 4 of its kind that count for its holder (it does not fire and stays ready)
-survarium::rattle_power_frame	rattle	0x4	ptr<survarium::artefact>	artefact.rattle_power's first argument (by the site ESP, the return address at +0): a Rattle in its holder's containers, in its passive (state 3) or active (4)
-survarium::rattle_power_frame	power	0x8	ptr<survarium::power_cell>	its second: where the Rattle's share of full power in that state goes
-survarium::power_cell	value	0x0	f32	a copy's share of full power by its wear (1 a fresh one), a float the caller owns (rattle_026g.c gains)
+survarium::rattle_gains_frame	player	0x4	ptr<survarium::player>	artefact.rattle_gains first argument, the player making the sound (ESP+0 holds the return address)
+survarium::rattle_gains_frame	gains	0x8	ptr<skhid::rattle_gains>	second argument, storage owned by rattle_026g.c for this call
+skhid::rattle_gains	steps	0x0	f32	step volume multiplier
+skhid::rattle_gains	shots	0x4	f32	shot volume multiplier
 survarium::skill_spring	item	0x0	obj<survarium::item>	the Spring's inventory item (its inventory +250h, holder +174h)
 survarium::skill_spring	active_left	0x394	u32	its active's milliseconds: enable_active 0x3118D0 writes trunc(+390h config x modifier 39) at 0x31193B, disable_active 0x311970 zeroes it; set when artefact_base::action's activation hook (0x313333) runs
 survarium::skill_spring	passive_reload	0x3E4	f32	Spring II's passive reload node's value (patch 54's node at +3D8h, list 13; the object grown to 3F8h)
@@ -1151,6 +1152,8 @@ survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Life
 survarium::artefact	onyx	0x0	obj<survarium::skill_onyx>	itself as an Onyx: only after its vtable is Onyx's (vostok::artefact::kind)
 survarium::artefact	rattle	0x0	obj<skhid::rattle>	itself as patch 59's Rattle object (rattle_026g.c struct rattle: a Rattle or a Coil): only after its vtable is one of theirs (vostok::artefact::kind)
 skhid::rattle	passive_quiet	0x368	f32	a Rattle's data/passive/srp_quiet_steps_modifier, read by patch 59's constructor (rattle_026g.c rt_construct): what a carried copy at full power adds to its holder's quiet steps (patch 259)
+skhid::rattle	active_steps	0x36C	f32	Rattle data/active/steps_sound_volume_3rd_person (rt_construct)
+skhid::rattle	active_shots	0x370	f32	Rattle data/active/shots_sound_volume_3rd_person (rt_construct)
 skhid::rattle	active_left	0x364	u32	its active's milliseconds (left_ms): rt_enable_active writes trunc(the config's duration x modifier 39), rt_tick_impl takes dt off it, the active ends at 0; set when artefact_base::action's activation hook (0x313333) runs
 skhid::rattle	reach	0x368	f32	a Coil's data/active/radius, metres (coil_construct); a Rattle has its passive_quiet there
 skhid::rattle	passive_reach	0x36C	f32	a Coil's data/passive/radius, metres its Interference weakens other players' artefacts within (coil_construct); a Rattle has its active steps factor there
@@ -2168,7 +2171,10 @@ survarium::zone_listener	inside	0x50	ptr<survarium::zone_entry>	the zone's insid
 survarium::zone_listener	inside_end	0x54	ptr<survarium::zone_entry>	the end of the inside list
 survarium::zone_entry	holder	0x0	ptr<survarium::zone_holder>	a loose_ptr: its holder
 survarium::zone_entry	size	0x4	size	a loose_ptr
-survarium::zone_holder	object	0x0	u32	the physics object a loose_ptr holder names (0 once it is gone); on_objects_left's find (0x308A40) compares entries by it
+survarium::zone_holder	object	0x0	ptr<survarium::sensed_body>	the loose_ptr's physics object +4 (null once gone). on_objects_left compares it at 0x308A40
+survarium::sensed_body	owner	0x8	ptr<survarium::collision_owner>	physics user data at object -4 +0Ch. The trap's distance loop calls its player slot +8 at 0x305765
+survarium::collision_sensor	vtable	0x0	u32	query_overlapping_objects calls the sensor's +3Ch for new contacts (0x307E05)
+survarium::image	trap_sensor_vtable	0xA045AC	u32	booby_trap's collision_sensor subobject at +10h, slot +3Ch = booby_trap_core::on_enter 0x304BD0
 survarium::image	client_zone_sensor_vtable	0xA0B8A4	u32	a client damage_zone's collision sensor vtable (its +108h; RTTI survarium::damage_zone): on_objects_entered 0x3198D0, on_objects_left 0x319780 at +3Ch, +44h
 survarium::image	core_zone_sensor_vtable	0xA165CC	u32	a damage_zone_core's collision sensor vtable (its +108h): the same handlers
 survarium::use_progress_frame	ui	0x4	ptr<survarium::game_world_ui>	set_using_progress_message's ui at its start (0x23A430, by the site's ESP): entry ESP+4 (player::st_draw pushes [player+F480h], 0x246FBA..0x246FC3)
@@ -2864,6 +2870,7 @@ survarium::artefact_query_frame	parent	0x4	u32	the artefact cook's query 0x25E80
 survarium::artefact_query_frame	artefact	0x8	ptr<survarium::artefact>	the artefact constructed
 survarium::artefact_query_frame	config	0xC	ptr<survarium::config_handle>	&its config
 survarium::throw_frame	hand	0x10	f32	the throw 0x33A770 at 0x33A7BB: the hand's transform (0x309F00's, normalized by 0x727B0), 16 f32
+survarium::zone_hit_frame	damage	0x8	f32	the receiver call's damage after the hit curve and tick interval (0x319C94 loads it, 0x319C98 stores it, two pushes before 0x319CA1)
 survarium::zone_hit_frame	inflictor	0x10	u32	damage_zone_core's hit loop at 0x319CA1: the receiver call's inflictor argument (pushed 0 at 0x319C8C)
 survarium::zone_hit_frame	item	0x14	u32	its item argument (pushed 0 at 0x319C8B)
 survarium::artefact	sponge	0x0	obj<skhid::sponge>	itself as a sponge (patch 59): only after its vtable is the Sponge's (vostok::sponge)
@@ -2887,7 +2894,12 @@ skhid::sponge	sound_local	0x48C	f32	the sound zones' own matrices (4 x 16 f32)
 skhid::sponge	effect_local	0x58C	f32	the effect zones' own matrices (4 x 16 f32)
 skhid::sponge	inflictor	0x68C	obj<survarium::hit_inflictor>	its hits' inflictor (0.28's +3C4h)
 skhid::sponge	contact_fn	0x6A8	obj<vostok::boost_function>	its contacts' callback, the physics world's while in the air (it keeps it by pointer, 0x78310)
-skhid::sponge	size	0x6C8	size	the object (the cook's size switch answers it)
+skhid::sponge	gas	0x6C8	obj<skhid::sponge_gas>	Sponge II's 16 independent damage zones (sponge::gas::CAPACITY)
+skhid::sponge	size	0x8C8	size	the object (the cook's size switch answers it)
+skhid::sponge_gas	zone	0x0	ptr<survarium::damage_zone>	the independently cooked zone, owned from loaded to destroy
+skhid::sponge_gas	made_geometry	0x4	ptr<survarium::collision_geometry>	the zone's collision geometry, owned by this slot
+skhid::sponge_gas	slot	0x8	u32	sponge::gas::Slot, 24 bytes, zeroed Vacant at construction
+skhid::sponge_gas	size	0x20	size	one of the Sponge's cloud slots
 survarium::splash_parameters	inflictor	0x0	ptr<survarium::hit_inflictor>	a splash's {inflictor, bodies[8], type, radius, min, max, pierce, stamina, stopping}: the grenade set's +278h (grenade_set_core::explosive 0x30A350), what splash_hit 0x339630 takes in ESI
 survarium::splash_parameters	bodies	0x4	u32	the bodies hit, eight i32, -1 after the last (the set's reader 0x309AE0)
 survarium::splash_parameters	kind	0x24	u32	the damage type (0x304370's index)

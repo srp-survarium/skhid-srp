@@ -280,6 +280,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/model_culling.rs`, `src/model_culling.toml`, `src/vostok/models_tree.rs`, `check_model_culling_026g.py` | Patch 234: render::scene's model tree (+9B7664h) answers its frusta from a mirror of its objects' boxes, four objects to a block of flat arrays and 32 to a group's box, tested four at a time in SSE; a copy of loose_oct_tree's vtable on the tree from its birth (insert, erase, move keep the mirror; the two object queries, unmove_all and the destructor are the mirror's). The same objects found (each by the game's own box test, lane for lane), in the mirror's order; rendering only. The check runs the scene's add, update, remove, select_models, unmove_all and destructor in both exes (needs Unicorn) |
 | `rust/patches/src/grass_culling.rs`, `src/grass_culling.toml`, `src/vostok/grass_tree.rs`, `detail_026g.c`, `check_grass_culling_026g.py` | Patch 307: grass_world's patches tree (+1C0h) walked only as far as its caller keeps patches: process_culling's camera query to the culling distance (100 m, the detail setting's; Maximum walks it all), the shadow pass's cascade queries to their draw distance (25 m), each with 2 m more. The walk is cuboid_object::query's (the same tests in the same order) with nodes and objects beyond that left out; a copy of loose_oct_tree's vtable on the tree from its birth, armed by the site before each query. What the callers keep is the same, in the same order (the shadow pass's query is the game's when two of its patches share a sort key); rendering only. The check runs process_culling and the shadow pass whole in the build with and without the patch's methods and in the original exe (needs Unicorn) |
 | `rust/patches/src/draw_no_tree.rs`, `src/draw_no_tree.toml`, `src/vostok/draw.rs` (`DeadTick`), `check_draw_no_tree_026g.py` | Patch 261: mt_draw does not tick a not alive player's animation player when it has no tree (a place's player never spawned: the crash of 2026-11-22 at 0x3A19F9; `../docs/notes/client_patch.md` 3.104): one lohook at the tick's time read (`player_draw.dead_tick`, 0x24752B) exits to the tick's join; one line a player in srp_patches.log; the draw alone; its check runs mt_draw's tick in both exes on made-up players (needs Unicorn) |
+| `physics_holders_026g.asm`, `rust/patches/src/physics_holders.toml`, `check_sponge_026g.py` | Patch 415 keeps the allocator with a physics reference until the last sensor releases it. Covered by `tools/check sponge` (Unicorn). |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
 | `rust/patches/src/profile_kit.rs`, `src/profile_kit.toml`, `src/vostok/profile_kit.rs`, `check_profile_kit_026g.py` | Patch 199: the lobby is given the kit it shows whole, in one call (`../docs/notes/client_patch.md` 3.104): lobby_menu::on_profile_changed's root.fill_player_profile_items (`lobby_menu.profile_items`, 0x222A07) is not made, and at its root.update_profile_slots_count (`lobby_menu.profile_counts`, 0x222CA1) the items value gets `item_slots` and `artifact_slots` and is given in its place; the lobby alone; its check runs both sites in both exes (needs Unicorn) |
@@ -478,8 +479,11 @@ that folder by what it was made from (the compiler, its flags, the bytes of
 the crates it links, and every file and environment variable its dep-info
 names), so a build that changes no Rust source compiles none (4 s instead of
 28 s) and a new worktree starts from the last build of any other; an output
-no build took for 30 days is deleted. The release and the self-test build
-with `SRP_ARENA_CACHE=off`: from source, as before. `python link_026g.py` prints the
+no build took for 30 days is deleted. Each build keeps rustc's temporary
+objects in its own directory. On POSIX, parallel checks in one worktree
+wait for the first build of a missing crate and recheck its inputs before
+reusing it. Warm hits take no lock. The release and the self-test build
+from source with `SRP_ARENA_CACHE=off`. `python link_026g.py` prints the
 rustc version with the others.
 
 **Adding a block:** one `ARENA` row and its source file; `global` the labels
@@ -3686,16 +3690,16 @@ Keeper can grant [Sponge](../docs/notes/sponge.md),
 Sponge bursts on contact and releases a cloud. Rattle, carried, makes
 footsteps heard less far (its `data/passive/srp_quiet_steps_modifier`, which
 patch 259 adds to the kit's quiet steps) and silences footsteps and shots
-while active; it wears as the
-other combat artefacts do (patch 109 counts its uses, and answers its
-quiet's code the power a worn copy has left: `artefact.rattle_power`).
+while active. Patch 109 counts its uses. The `artefact.rattle_gains` entry
+combines the emitting player's own and shared active Rattles at each copy's power.
 The Coil (type 13, `rust/patches/src/coil.rs`, `coil.toml`, `src/vostok/coil.rs` for the cook at
 the Sponge's sites; `rattle_026g.c` `coil_vtable`, `coil_construct`) is Rattle's object with the
 Rattle's slots in a vtable of its own; the cook's callback once its resources are loaded
 (`coil.loaded`, 0x25E98B) takes the Rattle's case, as that switch jumps through a table of the types
 3 to 8 with no bound (a Coil's 13 jumped to 0xF38B5550: the unreleased revision 98 test crashed at
-every match load, the hidden pool holding Coils on every map); its press disables the artefacts of every other living player
-within its reach to its active's end (patch 109's `on_coil`, `power`, `own`, the press's `fire`), and
+every match load, the hidden pool holding Coils on every map). Its press disables all artefacts
+within reach of the holder and each living teammate reached by Cascade, including the holder's own.
+The pulse uses patch 109's `on_coil`, `power`, `own` and the press's `fire`. In addition,
 patch 109 gives the core world's artefact registry room for 255 (`keeper.registry_room`,
 `keeper.registry_release`) so the pool's six kinds fit beside a map's own.
 
@@ -5944,10 +5948,12 @@ activation's Cascade reached. Spring II: patch 54 gives each
 Spring two reload nodes (list 13, +3D8h and +3E8h; the object 3F8h), the first linked with the
 passive (new hooks at 0x311AD0 / 0x311D10), the second with the active; patch 109's entry
 `artefact.spring_reload` sets their values at the passive's link (+0.05 / +0.10 with the skill, else 0).
-Resonance and Cascade (bits 4 and 8, an either/or pair): one aura, read where each effect is used and never
-kept: a living teammate's carried Springs, Lifebones and Onyx give a recipient their passives
-within 9 m (Resonance) and their actives within 6 m (Cascade), at most 4 copies of a kind for
-each, the recipient's own first. The Springs' nodes at the two getters (`artefact.shared_modifier`
+Resonance (bit 4) shares Spring, Lifebone and Onyx passives with living teammates within 9 m.
+Cascade (bit 8) shares their actives and Rattle with teammates within 6 m at activation. The
+existing saved places follow the recipients until expiry. Rattle II follows the carrier's skill.
+At most 4 copies of each kind count, the recipient's own first. Coil uses the same 6 m rule
+to extend the area of one pulse. Sponge has no shared activation.
+The Springs' nodes at the two getters (`artefact.shared_modifier`
 0x2D5AE6, `artefact.shared_modifiers` 0x2D5C18; the kit's player found in the match of the engine
 world's game's world), the Onyx before a part's protectors (`artefact.shared_protection`
 0x32A020), the Lifebones at a part's regeneration tick (`medical.regenerate`, before patch 94's);
@@ -10939,3 +10945,19 @@ show in 0.56 % of spawns, mostly bots. Checked: `cargo test -p patches spawn_cle
 `check_spawn_clearance_026g.py` (the whole select in both exes: the live data's London, School, Artifact Hunt
 and level_06 cases, every point taken, 300 random selects against the original on the kept points). Not run
 in a game.
+
+## Physics references that outlive their objects (patch 415, unreleased)
+
+A player leaving Research with a Sponge cloud active on revision 106 crashed
+in `collision_sensor::~collision_sensor`. Its last overlap was a reference to
+an object already destroyed. The holder needs three words so its last user
+can free it through the allocator that created it. The game allocated two.
+
+`rust/patches/src/physics_holders.toml` binds two code hooks in
+`physics_holders_026g.asm` to the shared constructor. It now requests
+12 bytes and saves the allocator before publishing the holder. Reference
+counts, physics calculations and saved worlds are unchanged.
+
+`tools/check sponge` runs all five constructor paths through holder creation,
+then exercises expiry and delayed destruction in Unicorn, including two
+sensors sharing one body. See [the native trace](../docs/notes/client_patch.md#3154-physics-reference-lifetime).

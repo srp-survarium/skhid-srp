@@ -305,7 +305,7 @@ st_artefact_rattle_description	Deine Schritte sind {data/passive/srp_quiet_steps
 st_artefact_rattle_name	Klapper
 st_artefact_search_failed	Artefakt ist nicht gefunden
 st_artefact_search_success	Sie haben das Artefakt erreicht!
-st_artefact_sponge_description	Stellt beim Tragen langsam den Toxinspiegel wieder her. Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
+st_artefact_sponge_description	Stellt beim Tragen langsam den Toxinspiegel wieder her. Platzt beim Aufprall und setzt für bis zu 15 s eine Giftwolke frei.
 st_artefact_sponge_name	Schwamm
 st_artefact_take_teammate	Artefakt nehmen ({USE})
 st_ash12_description	Description is not ready!!!
@@ -3954,7 +3954,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Sonderangebot
 st_speed_booster_description	Energie Getränke mit höche Koffein -  und Taurinhaltiges Getränk.  Erfrischt!
 st_speed_booster_name	Tornado
-st_sponge_activation_hint	Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
+st_sponge_activation_hint	Platzt beim Aufprall und setzt für bis zu 15 s eine Giftwolke frei.
 st_sponge_pickup_hint	Stellt beim Tragen langsam den Toxinspiegel wieder her.
 st_spot_action	Feind markieren
 st_spring_activation_hint	Feder aktiviert! Bewegung, Zielen und Ausdauerregeneration sind schneller. Kugeltreffer bremsen dich weniger.
@@ -3977,6 +3977,8 @@ st_srp_ak74_stock	Alternativschaft
 st_srp_ak74_stock_desc	AK-74 · Alternativschaft
 st_srp_ammo069_23mm_r_desc	Eine 23-mm-Schrotpatrone für die KS-23M. Bringt hohen Schaden gegen nicht gepanzerte Ziele.
 st_srp_ammo069_23mm_r_name	23x75R, Schrotkugel
+st_srp_ammo_23mm_slug_desc	Eine Patrone mit einem einzelnen schweren Geschoss für die KS-23M. Präziser als Schrot, verursacht aber auf kurze Distanz weniger Schaden.
+st_srp_ammo_23mm_slug_name	23x75R, Flintenlaufgeschoss
 st_srp_ammo_buckshot	Schrot
 st_srp_ammo_fnc_desc	Nur für die FN FNC. Erhöht die Ausrüstungsstufe des Sets auf 3.
 st_srp_ammo_fnc_name	5.56x45 FNC III
@@ -4026,10 +4028,14 @@ st_srp_artefact_534_description	Nach dem Tod wandern die Artefakte deiner Ausrü
 st_srp_artefact_534_name	Kurier
 st_srp_artefact_535_description	Deine Spulen schwächen nur die Artefakte deiner Gegner, nicht die deiner Teamkameraden.
 st_srp_artefact_535_name	Spule II
+st_srp_artefact_536_description	Wirfst du einen Schwamm, kann ihn beim Aufprall jeder aufheben, auch ein Gegner. Er behält 70 % seiner Restladung. Bei weniger Ladung hält die Wolke kürzer an, verursacht weniger Schaden pro Sekunde und der Toxinspiegel erholt sich langsamer.
+st_srp_artefact_536_name	Schwamm II
 st_srp_artefact_541_description	Die passiven Wirkungen deiner Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 9 m.
 st_srp_artefact_541_name	Resonanz
-st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. "Sie leuchten, du strahlst"
+st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. Der Impuls der Spule erfasst auch ihre Umgebung. Die Fähigkeit hat keinen Einfluss auf den Schwamm. "Sie leuchten, du strahlst"
 st_srp_artefact_542_name	Kaskade
+st_srp_artefact_543_description	Solange die Klapper aktiv ist, löst du auch beim Sprinten keine Bärenfallen aus. Für andere Spieler bleiben sie scharf.
+st_srp_artefact_543_name	Klapper II
 st_srp_artefact_points	 Punkte
 st_srp_artefact_power	Artefaktstärke
 st_srp_artefact_restore	Wiederhergestellte Artefaktstärke
@@ -4122,6 +4128,7 @@ st_srp_crosshair_static	Statisches Visier
 st_srp_crouch_speed	Geschwindigkeit in der Hocke
 st_srp_deep_pockets_name	Habarschik
 st_srp_distance_detail_hint	Legt fest, wie weit Details an Objekten und Gras sichtbar sind.\n+ Auf Maximal ändern sich Umrisse und Schatten seltener abrupt.\n- In offenem Gelände kann die Bildrate sinken.
+st_srp_drop_skin	Skin
 st_srp_equipment029_bm_back_6_desc	Beschreibung noch nicht verfügbar.
 st_srp_equipment029_bm_back_6_name	Wächterrucksack
 st_srp_equipment029_bm_back_8_desc	Beschreibung noch nicht verfügbar.

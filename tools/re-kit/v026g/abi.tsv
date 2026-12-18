@@ -960,7 +960,7 @@ va	name	source	ret_cleanup	result
 0x001f17c0	survarium::player::collision_transform	manual	0	EAX = ECX+2F4h (player+40Ch, the world transform)
 0x001f1930	survarium::player::inflicted_damage_collector::serialize	manual	0	
 0x001f2720	survarium::player::insert	manual	4	none; base_player::insert 0x2DA850 (+33Fh := 1; alive: activate_physics 0x2D9930; link 1: the world's tick lists +18860h/+18880h), then the 3D icon's and models' part (+0F4E0h := 1, 0x1F2300 with link 1); the respawn rule calls it through vtable+20h with 1 (0x316EA9)
-0x001f28e0	survarium::player::on_player_death	manual	4	none; remove_alive(this, 1), then the inventory, +33Eh := 1, +33Dh := 0
+0x001f28e0	survarium::player::on_player_death	manual	4	none. remove_alive(this, 1), then the inventory, +33Eh := 1, +33Dh := 0. Stops the damage sounds at +0F300h via 0x23F430, then stops, clears and releases the exhaustion sound at +0F2B0h (0x1F292C..0x1F2969).
 0x001f3480	survarium::player::update_camera	manual	4	none; for the camera's player (its +0F470h handler) the view (+48h) from update_inverted_view 0x2422B0, given in modes 0 and 4 the eyes' transform +44Ch (bone Item: 1.06 m over the feet crouched, 1.5 m standing, 0.13 m ahead; EAX at 0x1F3643), else the orbit; camera_director::apply 0x243440 takes it (head-clearance.md)
 0x001f37a0	survarium::player::set_head_visibility	manual	4	
 0x001f3740	survarium::player::set_effect_presenter	manual	0	void; the old holder's presenter cleared (vfn +4), the new one's set_player (vfn +20h) to ESI, and on a change the effect player's presenter (+390h) and its effects presented again (0x2DE560)
@@ -1039,7 +1039,7 @@ va	name	source	ret_cleanup	result
 0x0023dc70	survarium::base_game_scene::hide_movie	manual	0	
 0x0023dd60	survarium::base_game_scene::on_activate	manual	0	
 0x0023eea0	survarium::damage_sound_effect::on_broken_limb	manual	12	
-0x0023efd0	survarium::damage_sound_effect::on_poisoning	manual	12	
+0x0023efd0	survarium::damage_sound_effect::on_poisoning	manual	12	no result used. Only outside re-simulation for infection, +158h := (event == 0). If set and +28h empty, plays a sound via 0x23F280 with callback 0x23F0C0, keeping the proxy at +28h. A nonzero event lets the current clip finish.
 0x0023fe00	survarium::player_input_handler::on_keyboard_action	manual	12	AL: zero at each local return; higher EAX bits unspecified
 0x0023ff50	survarium::player_input_handler::on_mouse_key_action	manual	12	AL: zero at each local return; higher EAX bits unspecified
 0x00240050	survarium::player_input_handler::process_toggle_action	manual	4	
@@ -1629,6 +1629,18 @@ va	name	source	ret_cleanup	result
 0x0034ce30	vostok::render::culling::portal_sector_structure::sort_portal_ids	manual	4	
 0x0034ce80	vostok::render::culling::portal_sector_structure::initialize_portals_geometry	manual	4	
 0x0034d040	vostok::render::culling::portal_sector_structure::update_portals_visability	manual	8	
+0x00070b20	vostok::physics::loose_ptr_base::loose_ptr_base	manual	0	EAX = EDI. Allocates 8 bytes at 0x70B40 for {EDI, count 1} and publishes the holder at [EDI]. All five callers store ESI at [EDI+4]. Diagnostic 0x9E2890
+0x00070b70	vostok::physics::loose_ptr_base::~loose_ptr_base	manual	0	Drops the owner reference. At zero frees [ESI+4] through [ESI+8] and clears [ESI+4]. With other references clears the object word in the holder. Diagnostic 0x9E28C0
+0x00357010	vostok::physics::bt_dynamic_rigid_body::bt_dynamic_rigid_body	manual	12	EAX the object, vtable 0xA1F2F0. Constructs the holder at 0x357025 and sets the Bullet user pointer at 0x357046
+0x003579f0	vostok::physics::bt_ghost_object::collect_overlaps [descriptive]	manual	8	Appends a loose_ptr for each overlapping Bullet object via its user pointer (+F8h), 0x308620
+0x00308620	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::push_back	manual	4	Appends a reference with 0x2F9D50 and advances the end by four
+0x002f9d50	vostok::physics::assign_loose_ptr [descriptive]	manual	0	Releases the old holder and acquires the new one if they differ
+0x00309470	vostok::physics::release_loose_ptrs_reverse [descriptive]	manual	0	Drops references back to front. On zero, loose_ptr_data::destroy (0xA12CF4) calls the allocator at holder+8, vtable +18h (0x30949F..0x3094B1)
+0x003094d0	vostok::physics::release_loose_ptrs [descriptive]	manual	0	Drops references front to back. At zero frees through the allocator at holder+8 (0x3094EB..0x309504)
+0x0031aae0	vostok::physics::copy_loose_ptrs [descriptive]	manual	0	EAX destination end after copying the range forward with reference counting
+0x00298ab0	survarium::damage_zone::~damage_zone	manual	4	EAX the zone, its core destroyed at 0x298AEB
+0x003192c0	survarium::damage_zone_core::~damage_zone_core	manual	0	Releases the inside list (+158h) at 0x3193C7, destroys the collision sensor at 0x3193E0 and tail jumps to 0xF1850
+0x00356c20	vostok::physics::bt_static_rigid_body::bt_static_rigid_body	manual	12	EAX the object, vtable 0xA1F258. Constructs its holder at 0x356C35 and sets the Bullet user pointer at 0x356C67
 0x003578f0	vostok::physics::bt_ghost_object::bt_ghost_object	manual	12	EAX: the ghost
 0x00357aa0	vostok::physics::create_ghost_object	manual		EAX: the bt_ghost_object (kept at collision_geometry+18h)
 0x0030b2b0	survarium::weapon_core_cook::query_weapon_states	manual	20	config resource released at 0x30B97B, ret 14h at 0x30B98E
@@ -1977,6 +1989,8 @@ va	name	source	ret_cleanup	result
 0x00424b86	_ftol2	manual	0	EDX:EAX: high/low integer result after sign-sensitive correction
 0x00424c00		auto	16	
 0x00424c34		auto	None	
+0x00424ca0	_alloca_probe_16	manual	0	ESP reserves at least EAX bytes, rounded down to a 16-byte address before the tail jump to _chkstk
+0x00424cb6	_alloca_probe_8	manual	0	ESP reserves at least EAX bytes, rounded down to an 8-byte address before the tail jump to _chkstk
 0x00424ff0		auto	0	
 0x00425080		auto	0	
 0x00425f4b		auto	0	
@@ -3607,7 +3621,7 @@ va	name	source	ret_cleanup	result
 0x00303d10	survarium::grenade_core::reset_pin	manual	0	
 0x003041b0	survarium::grenade_core::on_contact	manual	4	nothing; with +156h and +155h set: (+14Ch - the holder's time [player+324h]) >= +150h clears +156h, else (none queued, +184h FFh) the explosion queued (0x2D2D70, kind 4: a tail jump)
 0x00304220	boost::function<void (vostok::physics::contact_point const &)>::function<grenade_core's bound on_contact>	manual	16	EAX: the function made, vtable 0xA13FAC|1 (manager 0x3042D0, invoker 0x202300), the bind in its buffer (+8)
-0x003076a0	survarium::collision_sensor::~collision_sensor	manual	0	its lists' memory freed; its ghosts not taken out of the physics world
+0x003076a0	survarium::collision_sensor::~collision_sensor	manual	0	Frees geometry slots, releases overlaps (+8..+Ch) via 0x309470 at 0x3076D8 and frees their storage. Leaves ghost removal to the physics world
 0x003080b0	survarium::collision_sensor::insert	manual	8	+1Ch 1; each geometry's ghost into the world (its +3Ch's vt+1Ch with its group and mask)
 0x00309ec0	survarium::grenade_set_core::register_in_game_world	manual	4	
 0x0030a090	survarium::grenade_set_core::ready_to_throw	manual	0	AL: count (+260h) above 0 and the last grenade (+268h) not armed
@@ -3621,7 +3635,7 @@ va	name	source	ret_cleanup	result
 0x00312fd0	survarium::artefact_base::artefact_base	manual	8	EAX: this; reads data/amount, cooldown_sec, spawn_sec, pickup_hint, activation_hint
 0x00313880	survarium::artefact_base::fill_ui_info	manual	4	out +0 the dict id, +4 the count, +6 100 - the cooldown %
 0x00319a70	survarium::damage_zone_core::tick	manual	12	the sensor's contacts (0x3078D0) and the hits
-0x00319d30	survarium::damage_zone_core::deactivate	manual	8	the sensor out (0x308170), +1A8h 0
+0x00319d30	survarium::damage_zone_core::deactivate	manual	8	Removes the sensor (0x308170), clears +1A8h, unsubscribes live players if flag zero and +1ACh set, releases the inside list (0x319DDB)
 0x00319e30	survarium::damage_zone_core::on_deserialized	manual	4	nothing: the zone's sensor contacts rebuilt and its 20 hit records' players found again in the world (active_player_ptr 0x2D0AB0, ESI the world)
 0x0031ba00	survarium::generic_anomaly_core::artefact_respawn_delay	manual	0	EAX: the next spawn's delay in ms from +130h and its variation; one draw of the core's random (+1B8h)
 0x00356f70	vostok::physics::bt_dynamic_rigid_body::bullet_object	manual	0	EAX: [ECX+14h], the Bullet body (a folded `mov eax,[ecx+14h] / ret`, the body's slots +4 and +0Ch)
@@ -3667,7 +3681,7 @@ va	name	source	ret_cleanup	result
 0x0019de90	vostok::render::spot_light_effect<1,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45bc slot 2
 0x00242ae0	survarium::replay_network_client::attach_to_player	manual	4	
 0x00298eb0	survarium::damage_zone::play_deactivated	manual	0	the deactivated sounds (+42Ch) and particles (+44Ch) at the zones' matrices once; draw 0x2993F0 calls it after stop_idle when the zone goes off
-0x00308170	survarium::collision_sensor::remove	manual	4	+1Ch 0; each geometry's ghost out of the world
+0x00308170	survarium::collision_sensor::remove	manual	4	Clears +1Ch, removes the ghost of each geometry on last subscriber and releases the overlaps via 0x3094D0 at 0x30820F
 0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	manual	8	particle_world's vtable 0xA1F93C slot +4Ch: each emitter's time in its cycle (+1FCh, against its duration +220h, the loops counted at +204h) set to the time through 0x35D1C0 (ESI the instance, XMM0 the time); nothing is ticked
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	manual	4	EAX: the entry at ESI, +0 the resource of EAX's handle, +4 the resource of the stack argument's (each count +DCh taken, as animations_pair 0x296F60 makes a pair), +0Ch to +14h (the map's node) zero; +8 (the id) not written
 0x002ef8d0	survarium::animations_registry::take_entry [descriptive]	manual	0	EAX: the head of the free list, taken off it; 0 when the list is empty (all 800h taken; an assertion, the countdown at 0xAE0D2C)
@@ -3736,6 +3750,27 @@ va	name	source	ret_cleanup	result
 0x0037ca00	boost::asio::basic_socket<boost::asio::ip::udp,boost::asio::datagram_socket_service<boost::asio::ip::udp> >::basic_socket<boost::asio::ip::udp,boost::asio::datagram_socket_service<boost::asio::ip::udp> >	manual		the socket opened for the endpoint's family (AF_INET, else AF_INET6; 0x37CA32..0x37CA50) by 0x37D080; an error makes system_error(ec, "open") (0x35B00, the text at 0xA0A7E8) and throws it through boost::throw_exception 0x113100, the engine's fatal "boost::throw_exception: open: <the error's text>" (debug.cpp line 71)
 0x002f43a0	survarium::players_checker::update	manual	8	none; +20h (a byte) the count of the objects inside it (its list +8..+0Ch, after collision_geometry_subscriber's update 0x3078D0) whose player's team ([obj+0Ch] vfn +8, then +6B8h, +45ECh) is the checker's (+24h): a respawn point's allies or enemies inside its ally_zones or enemy_zones geometries
 0x0005dc40	vostok::sound::voice_bridge::set_output_matrix_impl	manual	0	none used at 0x5C70B. Updates the cached matrix and calls XAudio2 when forced or the gains changed
+0x00304db0	survarium::booby_trap_core::tick	manual	12	none
+0x003078d0	survarium::collision_sensor::query_overlapping_objects	manual	8	none
+0x00307cf0	survarium::collision_sensor::notify_and_erase_left_objects	manual	12	none
+0x00307d90	survarium::collision_sensor::notify_and_add_incoming_objects	manual	8	none
+0x00307fa0	survarium::collision_sensor::contact_test	manual	8	AL 1 for contact with any of the sensor's geometries, 0 for none
+0x002a7fe0		manual	0	game effect presenter tick called at 0x2DDA6B. Normalizes the weights at +30h with count +40h, calls scene_renderer::set_environment_properties at 0x2A83FF, resets environment_properties at 0x2A840A, returns at 0x2A8477. Observed in the London radiation overlap test.
+0x001c9c00	vostok::render::light::update_for_view [descriptive]	manual	0	none used at 0x13D309. Sets +26Ch to 1 if the camera is more than one metre beyond range, otherwise 0. Updates animated colour in either case.
+0x001c9cb0	vostok::render::light::update_animated_color [descriptive]	manual	0	none used at 0x1C9CA4. Copies evaluated RGB directly to +204h through +20Ch at 0x1C9D22..0x1C9D31. Skips the static colour's pow 2.2 conversion and leaves intensity at +210h unchanged.
+0x0034ffa0	vostok::math::curve_line_color::load [descriptive]	manual	32	none used at 0x34FF3F. Reads Input (default 0) and passes source/data/ramp to 0x350080 when present.
+0x00128c00	vostok::render::skeleton_combined_model_cook::on_material_effects_loaded	manual	12	writes the part selector to each retained render surface
+0x0016f510	vostok::render::static_render_model_instance::get_lowest_lod_surfaces [descriptive]	manual	8	the chosen surfaces appended to the output vector
+0x0025e610	survarium::artefact_base::spawn_progress [descriptive]	manual	0	XMM0 the spawn progress, 1.0 if duration is zero, else 1.0 - remaining / duration (single precision, computed with x87)
+0x0025f4d0	survarium::artefact<survarium::artefact_onyx_core>::artefact	manual	8	EAX the constructed Onyx
+0x0025f520	survarium::artefact<survarium::artefact_onyx_core>::~artefact<survarium::artefact_onyx_core>	manual	0	tail jump to 0x260810 (RET at 0x260858)
+0x00260430	survarium::artefact_onyx::on_subresources_loaded [descriptive]	manual	4	retains results 0, 1 and 2 as Onyx +F34h, +F38h and +F3Ch
+0x002607f0	survarium::artefact<survarium::artefact_onyx_core>::`scalar deleting destructor'	manual	4	EAX the original address, freed when flag bit 0 is set
+0x0023ea30	survarium::damage_sound_effect::damage_sound_effect	manual	24	EAX the initialized receiver at player+0F300h. Copies the nine emitters, clears the proxy slots and +158h, subscribes on_broken_limb (0x23EAFC), on_poisoning (0x23EB87), 0x23F610 and 0x23F500.
+0x0023f0c0	survarium::damage_sound_effect::on_poisoning_sound_finished [descriptive]	manual	0	no result used. While +158h is set, plays another one-shot via 0x23F280 with this same callback (0x23F0EA, 0x23F11C), keeping its proxy at +28h. Otherwise clears +28h, plays the completion sound in +2Ch (0x23F1FB) with callback 0x23EE70.
+0x0023f280	survarium::damage_sound_effect::play_sound [descriptive]	manual	16	EAX the out slot. Emits a HUD (0x65100) or point proxy (0x65670), installs the callback at proxy+8 via 0x219470 and plays it once (vtable+0, mode 0 at 0x23F420), if a proxy was available.
+0x0023f430	survarium::damage_sound_effect::stop_on_death [descriptive]	manual	0	none. Returns unchanged when the owning player has a core and the time is at most core+18FC4h (0x23F444..0x23F44F). Otherwise stops (proxy vtable+0Ch), clears and releases each occupied +28h, +2Ch and +30h slot, then clears the infection repeat byte +158h. Called by player::on_player_death at 0x1F2927 before the separate exhaustion sound cleanup.
+0x0023f710	survarium::damage_sound_effect::uses_hud_sound [descriptive]	manual	0	EAX 1 if player+0F4E3h is zero and the local network player exists and has the same place (+114h), otherwise 0. Selects emitter slot 2 rather than 3 at 0x23F054 and 0x23F0D8.
 0x002e0ca0	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]	manual	0	idle with FIRE up, action 400h cycles the queue type and 800h selects the next ammo
 0x0030ecc0	survarium::weapon_core_fire_state_base::reset_fire_queue [descriptive]	manual	0	sets +13Ch to min(selected count, loaded rounds) and clears the reset flag at +13Dh
 0x0030f7f0	survarium::double_barreled_weapon_core_fire_state::initialize	manual	0	initializes the common fire queue through 0x30E910 and sets the animation index at +16Ch

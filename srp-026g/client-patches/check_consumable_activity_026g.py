@@ -272,4 +272,15 @@ def main():
         assert got == [(0, 6, shown[0], 17, shown[1])], (state, uses, now, got)
     print('ok Pilgrim set and Artifact-master: one number, climbing from the power after a use to the next use\'s')
 
+    # An enemy's recovered Sponge, the same backpack, set and Artifact-master.
+    # Its quick slot follows the 70% clock, even without the Sponge II skill.
+    r.word(ITEM2, base.arena().symbols["sponge_artefact_vtable"] + 4)
+    for state, uses, now, shown in [(3, 2, 0, 490000), (3, 2, 62500, 595000), (3, 1, 125000, 700000),
+                                    (3, 1, 312500, 850000), (7, 1, 312550, 700000), (3, 0, 500000, 1000000)]:
+        r.word(ITEM2 + 0x280, state)
+        r.emu.mem_write(ITEM2 + 0x286, uses.to_bytes(2, "little"))
+        got = r.update(False, 0, 0, cell=0, slot=index, time=now)
+        assert got == [(0, 5, uses, 17, shown)], (state, uses, now, got)
+    print("ok Sponge II charge and Pilgrim restoration, including the armed state")
+
 if __name__ == '__main__': main()

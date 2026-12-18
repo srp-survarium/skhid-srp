@@ -89,7 +89,7 @@ COOLDOWN_SEC = 60
 WEIGHT = 0.2
 ICON = [18, 1]
 EFFECT = 'artefact_coil'
-# a violet, no other kind's (Spring blue, Larkspur green, Onyx orange, Rattle greyish yellow), no
+# a violet, no other kind's (Spring blue, Larkspur green, Onyx orange, Rattle cool grey), no
 # brighter than Lifebone's green by either measure: its luminance 0.51 (the green's 0.57..0.59), its
 # strongest channel 0.80 (the green's 0.77..0.80). Was (0.70, 0.40, 1.00), its blue past the green's
 # strongest, more saturated ("coil is too bright", 2026-12-14).

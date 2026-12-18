@@ -18,8 +18,10 @@ package survarium.char
    import ArtefactSkill069533;
    import ArtefactSkill069534;
    import ArtefactSkill069535;
+   import ArtefactSkill069536;
    import ArtefactSkill069541;
    import ArtefactSkill069542;
+   import ArtefactSkill069543;
    import MedicalSkill069301;
    import MedicalSkill069302;
    import MedicalSkill069303;
@@ -127,16 +129,19 @@ package survarium.char
             case 533: type = ArtefactSkill069533; break;
             case 534: type = ArtefactSkill069534; break;
             case 535: type = ArtefactSkill069535; break;
+            case 536: type = ArtefactSkill069536; break;
             case 541: type = ArtefactSkill069541; break;
             case 542: type = ArtefactSkill069542; break;
+            case 543: type = ArtefactSkill069543; break;
             default: image.bitmapData = null; return false;
          }
          if(images[skill] == null) images[skill] = new type() as BitmapData;
          image.bitmapData = images[skill];
-         // Coil II uses the inventory cell with its transparent side margins.
-         // Keep its aspect ratio and restore the square box when recycling.
-         image.height = skill == 535 ? 23 : 34;
-         image.width = skill == 535 ? image.height * image.bitmapData.width / image.bitmapData.height : 34;
+         // Coil II, Sponge II and Rattle II use inventory cells with transparent side margins.
+         // Keep their aspect ratios and restore the square box when recycling.
+         var inventory:Boolean = skill == 535 || skill == 536 || skill == 543;
+         image.height = inventory ? 23 : 34;
+         image.width = inventory ? image.height * image.bitmapData.width / image.bitmapData.height : 34;
          image.x = -image.width / 2;
          image.y = -image.height / 2;
          return true;

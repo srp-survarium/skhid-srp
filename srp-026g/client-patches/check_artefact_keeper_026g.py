@@ -131,7 +131,7 @@ class Keeper(Game):
         return self.emu.reg_read(UC_X86_REG_ECX)
 
     def artefact(self, kind):
-        at = self.block(0x6C8 if kind == "Sponge" else 0x400)
+        at = self.block(0x8C8 if kind == "Sponge" else 0x400)
         self.word(at, VTABLES[kind])
         self.emu.mem_write(at + 0x27C, struct.pack('<H', 0xFFFF))
         self.emu.mem_write(at + 0x27E, b'\xff')

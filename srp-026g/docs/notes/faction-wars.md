@@ -37,13 +37,13 @@ factions at launch.
   applies only to a role that wears all the required pieces.
 - At level 3 Pilgrim meets Zubr UM-4, Heavy Armor and Nomad. These four sets
   stay the same when the opponent changes.
-- A faction's regular shop camouflage covers its vest and trousers. The
-  first such pattern in the game's price list gives Scavengers grey fabric,
-  Black Market black leather and Renaissance green in v101. The Fringe
-  sells no regular pattern and keeps its original finish. Each team also
-  wears its own first-rank badge in the first decal slot on the vest and
-  helmet, wherever supported (#4203). All markings use the same fit check
-  and default placement as a lobby attachment.
+- The [four faction colours](faction-wars-kits.md#uniform-colours) stay the same
+  across roles, equipment levels, opponents and team order. The server reads
+  `faction_wars/camouflages/<faction>` from `rooms.tsv` and checks that every
+  faction has a different pattern that fits both vest and trousers at every
+  level. Older archives without this table use each faction's first shop
+  camouflage if available. Each team keeps its first-rank badge in the first
+  decal slot on the vest and helmet wherever supported (#4203).
 - No exoskeleton is a uniform of the mode (a suit that covers the legs too):
   Duty's and Freedom's are one model in two paints, and "at a distance they
   all look the same" (the owner, 2026-12-17).

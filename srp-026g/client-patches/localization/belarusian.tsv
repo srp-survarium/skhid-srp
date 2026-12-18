@@ -305,7 +305,7 @@ st_artefact_rattle_description	Вашы крокі чуваць з адлегл�
 st_artefact_rattle_name	Бразготка
 st_artefact_search_failed	Артэфакт не знойдзены
 st_artefact_search_success	Вы дасталі артэфакт!
-st_artefact_sponge_description	Павольна аднаўляе ўзровень таксінаў. Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
+st_artefact_sponge_description	Павольна аднаўляе ўзровень таксінаў. Пры ўдары лопаецца і ўтварае таксічнае воблака на час да 15 с.
 st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Узяць артэфакт ({USE})
 st_ash12_description	Апісанне пакуль недаступнае.
@@ -3954,7 +3954,7 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Спецпрапанова
 st_speed_booster_description	Энергетычны напой з высокім утрыманнем кафеіну і таўрыну. Стымулюе цэнтральную нервовую сістэму і дае зарад бадзёрасці.
 st_speed_booster_name	Энергетык "Торнадо"
-st_sponge_activation_hint	Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
+st_sponge_activation_hint	Пры ўдары лопаецца і ўтварае таксічнае воблака на час да 15 с.
 st_sponge_pickup_hint	Павольна аднаўляе ўзровень таксінаў.
 st_spot_action	Пазначэнне праціўнікаў
 st_spring_activation_hint	Спружына актываваная! Вы хутчэй рухаецеся, цэліцеся і аднаўляеце энергію. Кулі менш запавольваюць вас.
@@ -3977,6 +3977,8 @@ st_srp_ak74_stock	Іншы прыклад
 st_srp_ak74_stock_desc	AK-74 · Іншы прыклад
 st_srp_ammo069_23mm_r_desc	Патрон калібру 23 мм, снараджаны шротам, для КС-23М. Наносіць высокую шкоду па небраніраваных мэтах.
 st_srp_ammo069_23mm_r_name	23x75R, шрот
+st_srp_ammo_23mm_slug_desc	Патрон з адной цяжкай куляй для КС-23М. Б’е дакладней за шрот, але зблізку наносіць менш шкоды.
+st_srp_ammo_23mm_slug_name	23x75R, куля
 st_srp_ammo_buckshot	Картэч
 st_srp_ammo_fnc_desc	Толькі для FN FNC. Павышае ўзровень рыштунку камплекта да 3.
 st_srp_ammo_fnc_name	5.56x45 FNC III
@@ -4026,10 +4028,14 @@ st_srp_artefact_534_description	Пасля смерці артэфакты ка�
 st_srp_artefact_534_name	Кур’ер
 st_srp_artefact_535_description	Вашы Катушкі слабяць толькі артэфакты ворагаў, але не саюзнікаў.
 st_srp_artefact_535_name	Катушка II
+st_srp_artefact_536_description	Пасля вашага кідка Губку пры ўдары можа падабраць хто заўгодна, нават вораг. Застаецца 70% ад бягучага зараду. Чым меншы зарад, тым карацей дзейнічае воблака, тым меншую шкоду яно наносіць за секунду і тым павольней аднаўляецца ўзровень таксінаў.
+st_srp_artefact_536_name	Губка II
 st_srp_artefact_541_description	Пасіўныя эфекты вашых артэфактаў дзейнічаюць і на жывых саюзнікаў у радыусе 9 м.
 st_srp_artefact_541_name	Рэзананс
-st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
+st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. Імпульс Катушкі ахоплівае і зону вакол іх. На Губку навык не ўплывае. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
+st_srp_artefact_543_description	Пакуль Бразготка актыўная, мядзведжыя капканы пад вамі не спрацоўваюць нават падчас спрынту. Для іншых яны застаюцца ўзведзенымі.
+st_srp_artefact_543_name	Бразготка II
 st_srp_artefact_points	 адз.
 st_srp_artefact_power	Сіла артэфакта
 st_srp_artefact_restore	Аднаўленне сілы артэфакта
@@ -4122,6 +4128,7 @@ st_srp_crosshair_static	Статычны прыцэл
 st_srp_crouch_speed	Хуткасць у прысядзе
 st_srp_deep_pockets_name	Збіральнік
 st_srp_distance_detail_hint	На якой адлегласці бачныя дэталі прадметаў і травы.\n+ На максімуме абрысы прадметаў і ценяў радзей змяняюцца рэзка.\n- На адкрытай мясцовасці частата кадраў можа знізіцца.
+st_srp_drop_skin	Скін
 st_srp_equipment029_bm_back_6_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_bm_back_6_name	Заплечнік вартавога
 st_srp_equipment029_bm_back_8_desc	Апісанне пакуль недаступнае.

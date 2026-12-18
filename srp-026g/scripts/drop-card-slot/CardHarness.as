@@ -86,6 +86,14 @@ package
          useOwned();
          reopenShowsTheItem();
          refusals();
+         try
+         {
+            skinDrops();
+         }
+         catch(err:Error)
+         {
+            failures.push("skin drops: " + err.getStackTrace());
+         }
          finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
       }
 
@@ -239,6 +247,55 @@ package
          show(report(105));
          expect("card refused, reopened: the slot not grey",results.treasureItem.alpha == 0.5 && !results.searchIcon.visible);
          trace("CARD a refused buy opens the slot again; a refused card greys it, reopened too");
+      }
+
+      private function skinDrops() : void
+      {
+         var hint:* = make("InventoryItemHint");
+         results.registerHintRenderer(hint);
+         show(report(106));
+         var Descriptor:Class = domain.getDefinition("survarium.data.ItemDescriptor") as Class;
+         new Descriptor("InventoryItems").setItemsDictionary([{dictId:88,name:"Kiparis"}]);
+         var skin:* = item();
+         skin.dictId = 3262;
+         skin.category = domain.getDefinition("survarium.constants.ItemCategory").CAMOUFLAGES;
+         skin.name = 'Kiparis "Flecktarn"';
+         domain.getDefinition("survarium.upgrade.UpgradeWindow").ownCamouflages[skin.dictId] = [88];
+         results.setMatchItemsDrop(skin);
+         results.setDropItem(skin);
+         for each(var cell:* in [results.droppedItem,results.treasureItem])
+         {
+            var slot:* = cell.itemSlot;
+            slot.validateNow();
+            expect(cell.name + " missing skin label",slot.textCount.visible && slot.textCount.text == "Skin");
+            cell.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+            expect(cell.name + " wrong skin title: " + hint.itemName.textField.text,
+                   hint.visible && hint.itemName.textField.text == 'Skin: Kiparis "Flecktarn"');
+         }
+         expect("changed the original name",skin.name == 'Kiparis "Flecktarn"');
+         var weapon:* = item();
+         weapon.dictId = 88;
+         weapon.name = "Kiparis";
+         weapon.isWeapon = true;
+         results.setMatchItemsDrop(weapon);
+         results.droppedItem.itemSlot.validateNow();
+         results.droppedItem.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+         expect("weapon labelled as skin",!results.droppedItem.itemSlot.textCount.visible && hint.itemName.textField.text == weapon.name);
+         var camo:* = item();
+         camo.dictId = 2851;
+         camo.category = skin.category;
+         camo.name = "Woodland Wave Fan";
+         results.setMatchItemsDrop(camo);
+         results.droppedItem.itemSlot.validateNow();
+         results.droppedItem.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+         expect("general camouflage labelled as skin",!results.droppedItem.itemSlot.textCount.visible && hint.itemName.textField.text == camo.name);
+         var stack:* = item();
+         stack.isStack = true;
+         stack.value = 3;
+         results.setDropItem(stack);
+         results.treasureItem.itemSlot.validateNow();
+         expect("lost the stack count",results.treasureItem.itemSlot.textCount.visible && results.treasureItem.itemSlot.textCount.text == "x3");
+         trace("CARD match and stash skin labels, hover titles and reuse");
       }
 
       private function finish(result:String) : void

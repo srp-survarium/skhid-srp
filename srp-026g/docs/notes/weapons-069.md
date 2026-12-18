@@ -49,6 +49,19 @@ G3SG/1's 7.62x51 in clips of 20 weapons-031's), so their rows come before this o
 - Texts: `st_srp_weapon069_<name>_name/_desc` and `st_srp_ammo069_23mm_r_name/_desc` in the ten
   localization tables.
 
+## KS-23M ammunition
+
+The KS-23M (2294) takes its usual smallshot (2253) and an optional 23x75R slug (2269).
+The compatibility pair is on the gun. Its appearance has no effect on ammunition.
+Smallshot remains the automatic choice. Both rounds are free and keep the same equipment level.
+
+The 0.69d0 Catbird used the game's 12x70 slug with its own weapon stats. Here
+`ammo-levels-1.json` copies the slug template, including its icon. The new
+`ammo.tsv` row gives the KS-23M one projectile at 430 m/s. With the base gun,
+damage is 195.6 through 14 m and drops to 97.8 at 28 m. Armour penetration is
+19.8%. The shared 12x70 slug would keep full damage over its entire flight because
+its minimum damage multiplier of 1.5 puts the gun's 70% floor above 100%.
+
 ## Rigs, clips and sounds
 
 The newest animations and sounds (the owner): every gun plays 0.69d0's own states, clips and sound

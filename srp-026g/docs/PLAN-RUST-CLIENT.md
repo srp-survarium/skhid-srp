@@ -14,6 +14,23 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Physics reference lifetime](notes/client_patch.md#3154-physics-reference-lifetime)
+  stays in the native constructor. Patch 415 keeps the allocator with the
+  reference so a sensor can release it after its object has gone. Unicorn
+  reproduced the revision 106 Sponge exit fault and verified both release
+  orders. In-game verification and release remain open.
+
+- [Sponge](notes/sponge.md) can enter its two unarmed container states in
+  the London garage. The shared reader uses the number of containers in
+  the *owning* anomaly. Keeper's hidden copies remain ineligible, even on a
+  map with regular Sponge deposits. No new fields, record version or native
+  action code for London. Host tests passed on the feature branch.
+  Local match `0x3892d66e` recorded the
+  first Sponge emerging, then entering inventory and making a cloud.
+  At 259.70 s a Sponge and an Onyx were ready together in separate sites.
+  See the [work log](RUST-CLIENT-WORK.md) for the limits of this evidence.
+  The combined build with Sponge II remains untested and unreleased.
+
 - [Duplet](notes/weapon_fire.md#duplet) uses the second fire mode of
   the TOZ-34, TOZ-66 and MP-27M. Patch 417 puts both shells on one
   animation event. A real pair gets two muzzle effects, a layered
@@ -304,10 +321,17 @@ See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
 
 ### Keeper items (PR #369)
 
-The Sponge lifecycle and world record live in the safe `sponge` crate.
-The Rust client and server share its parser. Rattle uses the native
-arena implementation. See [the work log](RUST-CLIENT-WORK.md) for the
-test status. A local match recording and corpus run are required before merge.
+The safe `sponge` crate owns the throw, independent gas clouds and the
+shared world record. Sponge II records the thrower's skill at the pin pull.
+The engine hands the item back to ground pickup at impact. Each cloud
+keeps its own timer, damage zone and kill credit. The artefact system owns
+charge and Pilgrim restoration. [Rattle II](notes/rattle.md#rattle-ii)
+filters bear trap contacts for the holder and Cascade recipients. The
+same active Rattles control sound volume. [Coil](notes/coil.md#resonance-and-cascade)
+extends one pulse around nearby teammates. Both use the existing saved places
+for an activation. See [Sponge II](notes/sponge.md#sponge-ii)
+and the [work log](RUST-CLIENT-WORK.md) for test coverage and the
+remaining local match and corpus checks.
 
 ### T0 Baseline and handoff
 

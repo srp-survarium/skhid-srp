@@ -70,21 +70,58 @@ function evaluate(r, a, distance, part, pellets = null, victim = target()) {
     hit_damage:b.D * E.armourFactor(victim.armour[part].ranged, b.P),
     penetration:b.P, pellets:pellets ?? b.pellets};
 }
+// Both the imported-weapon snapshot and the site may predate a new round.
+// Apply the content edits to weapons in each roster, retaining historical TSV support.
+function applyAmmoChoices(data, ammos) {
+  const items = table(path.join(ROOT, 'items.tsv'));
+  const ammoKey = name => name === 'ammo_9x19_7n21' ? 'ammo_9x19p_7n21' : name;
+  const price = Object.fromEntries(Object.values(items).map(item => [ammoKey(item.name), item.base_cost]));
+  const additions = require('../content-edit/ammo-levels-1.json');
+  for (const {like, values} of additions.add_entry) {
+    // The copy inherits the source's drag and lifetime.
+    data.ammo[values.name] ??= data.ammo[items[like.dict_id].name];
+  }
+  for (const {value} of additions.add_value) {
+    const key = 'wpn_' + items[value.first_item].name;
+    const round = ammoKey(items[value.second_item].name);
+    const choices = data.compat[key];
+    if (!choices || !ammos[round]) continue;
+    if (!choices.includes(round)) choices.push(round);
+    choices.sort((a, b) => price[a] - price[b] || a.localeCompare(b));
+    if (data.default_ammo) data.default_ammo[key] = choices[0];
+  }
+}
+function weaponStats(file) {
+  const stats = table(file);
+  // The retired PPSh Drum row now comes from the gun and its magazine.
+  if (!stats.wpn_ppsh_drum && stats.wpn_ppsh) {
+    const parts = require('../content-edit/weapon-parts-config-1.json').part_sets;
+    const drum = parts.find(p => p.key === 'ppsh').modifications.find(m => m.part === 2740);
+    stats.wpn_ppsh_drum = {...stats.wpn_ppsh, magazine: drum.capacity};
+  }
+  // The tactical AK-74 inherits the AK-74M's stats after the TSV step.
+  for (const {from, to} of require('../content-edit/weapons-stk2-config-1.json').copy) {
+    stats[path.basename(to, '.options')] ??= stats[path.basename(from, '.options')];
+  }
+  return stats;
+}
 function run(statsFile, ammoFile = path.join(ROOT, 'ammo.tsv')) {
-  const stats = table(statsFile), ammos = table(ammoFile), victim = target();
+  const stats = weaponStats(statsFile), ammos = table(ammoFile), victim = target();
+  const roster = structuredClone(REF);
+  applyAmmoChoices(roster, ammos);
   const out = [];
   for (const key of WEAPONS) {
     const r = stats[key];
-    if (!r || !REF.compat[key]?.length) throw new Error(`Missing weapon or ammo compatibility: ${key}`);
+    if (!r || !roster.compat[key]?.length) throw new Error(`Missing weapon or ammo compatibility: ${key}`);
     for (const distance of DISTANCES) for (const part of ['front', 'brain']) {
-      const choices = REF.compat[key].map(ak => {
-        const a = ammo(ammos[ak], ak);
+      const choices = roster.compat[key].map(ak => {
+        const a = ammo(ammos[ak], ak, roster.ammo);
         return {ammo:ak, ...evaluate(r, a, distance, part, null, victim)};
       }).sort((a,b) => a.ttk-b.ttk || b.hit_damage*b.pellets-a.hit_damage*a.pellets || a.ammo.localeCompare(b.ammo));
       const best = choices[0];
       out.push({weapon:key, distance, part, ...best, magazine:r.magazine, interval:interval(r),
         kills_half_accuracy:Math.floor(r.magazine / (best.shots * 2)),
-        half_pellets_shots:best.pellets > 1 ? evaluate(r, ammo(ammos[best.ammo], best.ammo),
+        half_pellets_shots:best.pellets > 1 ? evaluate(r, ammo(ammos[best.ammo], best.ammo, roster.ammo),
           distance, part, Math.floor(best.pellets / 2), victim).shots : null});
     }
   }
@@ -96,4 +133,4 @@ function tsv(rows) {
   return fields.join('\t')+'\n'+rows.map(r => fields.map(k=>cell(r[k])).join('\t')).join('\n')+'\n';
 }
 if (require.main === module) process.stdout.write(tsv(run(process.argv[2] || path.join(ROOT,'weapon-stats.tsv'), process.argv[3])));
-module.exports = {run, table, weapon, ammo, target, interval, firingTime, evaluate, WEAPONS, DISTANCES, tsv};
+module.exports = {run, applyAmmoChoices, weaponStats, table, weapon, ammo, target, interval, firingTime, evaluate, WEAPONS, DISTANCES, tsv};

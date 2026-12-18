@@ -139,17 +139,33 @@ package {
    removeEventListener(Event.ENTER_FRAME,tick);trace("DETAILS RESULT capture shot "+what);
   }
   private static const ROUND_PAIRS:Array=[[3,901],[902,3],[3,905],[2300,901],[2300,902],[2229,903],[2400,904],[2500,906],[2500,907],
-   [2600,908],[2600,910],[2600,909],[2700,908],[2700,909],[2800,909]].map(function(p:Array,...rest):Object{return {first_item_dict_id:p[0],second_item_dict_id:p[1]};});
+   [2600,908],[2600,910],[2600,909],[2700,908],[2700,909],[2800,909],[2294,2253],[2294,2269]].map(function(p:Array,...rest):Object{return {first_item_dict_id:p[0],second_item_dict_id:p[1]};});
   private function roundDescriptors():Array {
    var out:Array=[];
    for each(var r:Array in ROUNDS){
     var props:Array=[{prop_id:21,prop_value:String(r[2])},{prop_id:22,prop_value:String(r[3])},{prop_id:163,prop_value:String(r[4])}];
     if(r[5])props.push({prop_id:165,prop_value:String(r[5])});
+    if(r[0]==909)props.push({prop_id:164,prop_value:"150"});
     out.push({dictId:r[0],name:r[1],item_properties:props});
    }
+   out.push({dictId:2253,item_properties:[]});
+   out.push({dictId:2269,item_properties:[{prop_id:204,prop_value:"140"},{prop_id:205,prop_value:"112"},{prop_id:176,prop_value:"71.4286"}]});
    return out;
   }
   private function weapon(dictId:int,name:String):Object {var d:Object=item(false);d.dictId=dictId;d.name=name;return d;}
+  private function ammoRanges():void {
+   var Effects:Class=domain.getDefinition("survarium.player.MatchEffects") as Class;
+   var slot:int=domain.getDefinition("survarium.constants.ProfileSlot").WEAPON_1_AMMO_1;
+   var ks:Object=weapon(2294,"KS-23M");
+   var slug:Object=new Effects(null,[{slotId:slot,dictId:2269}]);
+   require(Math.abs(slug.stat(ks,139,10)-14)<.001 && Math.abs(slug.stat(ks,140,25)-28)<.001,"KS-23M slug distances");
+   require(Math.abs(slug.stat(ks,141,.7)-.5)<.001,"KS-23M slug minimum damage");
+   var shot:Object=new Effects(null,[{slotId:slot,dictId:2253}]);
+   require(shot.stat(ks,139,10)==10 && shot.stat(ks,140,25)==25,"KS-23M smallshot unchanged");
+   var shared:Object=new Effects(null,[{slotId:slot,dictId:909}]);
+   var rem:Object=weapon(2700,"Remington 870");
+   require(shared.stat(rem,139,10)==15 && shared.stat(rem,140,30)==45,"12x70 slug shared range factor");
+  }
   private function round(name:String,ap:String):Object {
    var Data:Class=domain.getDefinition("survarium.data.ItemData") as Class;
    var d:Object=new Data();d.name=name;d.category=9;d.superCategory=3;d.isWeapon=false;d.itemLevel=10;d.modifiers=[];d.modifiersDefault=[];
@@ -274,6 +290,15 @@ package {
    shows(round("7N22","120"),round("7N10","110"));
    var Ammo:Object=domain.getDefinition("survarium.item.AmmoDetails");
    for each(var row:Object in Ammo.read(cards[0].data).rows(true,Ammo.read(cards[1].data)))require(row.id!=174 && row.label!=M,"no row on a round's card");
+   var slugCard:Object=round("23x75R, slug","110");
+   slugCard.properties=slugCard.properties.concat(domain.getDefinition("survarium.data.ItemDescriptor").getItemDescriptor("InventoryItems").getItemDescription(2269).item_properties);
+   shows(slugCard,round("23x75R, smallshot","100"));
+   // Ammo cards have no native weapon bars for text() to compare against.
+   require(ammoValue(cards[0],"Full damage up to")=="140%","slug full damage distance multiplier");
+   require(ammoValue(cards[0],"Minimum damage from")=="112%","slug minimum damage distance multiplier");
+   require(ammoValue(cards[1],"Minimum damage from")=="–","smallshot keeps its own range");
+   require(overflows(cards[0],"slug").length==0 && overflows(cards[1],"shot").length==0,"ammo rows fit");
+   aligned();
    // Not comparable: no bar.
    shows(item(false),item(true));
    for(var i:int=1;i<=9;i++){var bar:Object=cards[0].itemCompare.getChildByName("diff_"+i);require(!bar || !bar.visible || bar.indicator.label!=M,"no pierce bar");}
@@ -1148,6 +1173,9 @@ package {
     for(var z:int=0;z<ZONES.length;z++)list.push({prop_id:194+z,prop_name:HarnessText.DATA.english["st_srp_armor_zone_"+ZONES[z]],direction:1,postfix:"",comparable:true,min_value:0,max_value:100,modifier_type:0});
     list.push({prop_id:186,prop_name:"Back armor",comparable:false,modifier_type:0});
     // A round's lines (AmmoDetails labels them by these names), and Pierces (PierceLine), no bar.
+    list.push({prop_id:204,prop_name:"Full damage up to",comparable:false},
+              {prop_id:205,prop_name:"Minimum damage from",comparable:false},
+              {prop_id:176,prop_name:"Minimum damage",comparable:false});
     for each(spec in [[21,"Damage"],[22,"Armor penetration"],[163,"Bullet speed"],[16,"Rounds in a pack"],[174,"Pierces"]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false});
     // The rolls' own properties, multiplied (modifier_type 1) as the exe tells the movie (mod_type 2).
     for each(id in [102,115,119])list.push({prop_id:id,comparable:false,modifier_type:1});
@@ -1167,6 +1195,7 @@ package {
     var Descriptor:Class=domain.getDefinition("survarium.data.ItemDescriptor") as Class;
     var descriptor:Object=new Descriptor("InventoryItems");descriptor.setItemsDictionary([{dictId:3,item_properties:items[1].properties}].concat(roundDescriptors()));
     domain.getDefinition("survarium.item.ItemFactory").setItemsCompatibility(ROUND_PAIRS);
+    ammoRanges();
     var Hint:Class=domain.getDefinition("InventoryItemHint") as Class;
     for(var i:int=0;i<2;i++){var card:Object=new Hint();card.x=40+i*440;card.y=20;card.scaleX=card.scaleY=.75;addChild(card as DisplayObject);cards.push(card);}
     addEventListener(Event.ENTER_FRAME,tick);
@@ -1246,6 +1275,14 @@ package {
   private function detailsView(card:Object):Object {
    for(var i:int=0;i<card.numChildren;i++)if(card.getChildAt(i) is DetailsView)return card.getChildAt(i);
    throw new Error("missing detail view");
+  }
+  private function ammoValue(card:Object,label:String):String {
+   var view:Object=detailsView(card);
+   for(var i:int=0;i<view.numChildren;i++){
+    var e:Object=view.getChildAt(i);
+    if(!(e is Caption) && e.indicator.textFieldLabel.text==label)return e.indicator.textFieldValue.text;
+   }
+   throw new Error("missing ammo stat: "+label);
   }
   private function color(card:Object,label:String):uint {
    var view:Object=detailsView(card);

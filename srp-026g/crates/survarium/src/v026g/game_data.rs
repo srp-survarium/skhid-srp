@@ -1063,8 +1063,9 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
         // The small 0.26g archive predates all three coloured medkits.
         let stock;
         let table = if *path == super::lobby::rooms::RULES_PATH {
-            // The test archive has TEST_SETS and predates the ported backpacks.
-            stock = table.lines().filter(|row| !row.starts_with("faction_wars/uniforms/"))
+            // TEST_SETS predate the ported backpacks and the camouflage atlas.
+            stock = table.lines().filter(|row| !row.starts_with("faction_wars/uniforms/")
+                && !row.starts_with("faction_wars/camouflages/"))
                 .collect::<Vec<_>>().join("\n").replace("military_medkit", "medkit")
                 .replace("science_medkit", "medkit").replace("blackmarket_medkit", "medkit");
             &stock

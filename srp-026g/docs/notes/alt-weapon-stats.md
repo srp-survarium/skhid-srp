@@ -275,7 +275,7 @@ with the round a match loads it with in the selected kit.
 | Armour piercing (bar 3) | `k_arp` | 22 | the same |
 | Bullet speed | `muzzle_speed` | 163 | the round's; the card's is the fastest |
 | Pierces (row 174) | `k_arp`, `srp_wall_pierce` | none (the lobby computes it, `PierceLine`) | the round's, with the weapon's own wall penetration roll; the card's the best round's, with the roll too |
-| Full damage up to, minimum damage from (139, 140) | `k_max_damage_distance`, `k_min_damage_distance` | 164 (both: ammo.tsv's cards refuse a round whose two differ) | x it |
+| Full damage up to, minimum damage from (139, 140) | `k_max_damage_distance`, `k_min_damage_distance` | 164 for a shared multiplier or 204 and 205 for separate multipliers | Multiply each distance by its factor |
 | Minimum damage (141) | `k_min_damage_amount` | 176 (since 2026-12-11) | x it, at most 100 % |
 | Chambering time (160) | `srp_chamber_time_k` (exe patch 342) | 191, the speed 1 / k - 1 | x k, then / max(0, 1 + S21) |
 | Stopping power (132) | `k_power` | none | 1 on every round: ammo.tsv's cards refuse another |

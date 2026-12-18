@@ -40,16 +40,17 @@ SYMBOLS = {"sp_vtable": ARENA.symbols["sponge_artefact_vtable"],
            "sp_inflictor_vtable": ARENA.symbols["sponge_inflictor_vtable"],
            "sp_contact": ARENA.symbols["sponge_on_contact"], "sp_loaded": ARENA.symbols["sponge_on_loaded"]}
 # vostok::sponge's ZONE_HIT (repr C, u32): 0 idle, 1 a sponge's zone ticking, 2 EBX lent; then {zone,
-# instigator, inflictor, item}
+# instigator, inflictor, item, charge (f32)}
 ZONE_HIT = local("ZONE_HIT")
 def zone_hit(r):
     """what the zone hit hooks name now: (zone, instigator, inflictor, item), zeros when idle"""
     return tuple(r.read(ZONE_HIT + 4 + 4 * i) for i in range(4)) if r.read(ZONE_HIT) in (1, 2) else (0, 0, 0, 0)
 
 
-def set_zone_hit(r, values):
+def set_zone_hit(r, values, charge=1.0):
     """a sponge's zone ticking naming `values` (zone, instigator, inflictor, item), or idle for ()"""
     r.word(ZONE_HIT, 1 if values else 0)
+    r.float(ZONE_HIT + 20, charge)
     for i in range(4):
         r.word(ZONE_HIT + 4 + 4 * i, values[i] if values else 0)
 
@@ -70,8 +71,11 @@ NEVER = 0xFFFFFFFF
 # skhid::sponge (fields_026g.tsv; its state the sponge crate's machine::State, repr C)
 S_LOADING, S_PASSIVE, S_DURATION, S_POWER, S_SPLASH, S_NODE, S_LINKED = \
     0x360, 0x370, 0x3A4, 0x3AC, 0x3B0, 0x3F0, 0x418
-S_STATE, S_BODY, S_TRANSFORM, S_ZONE, S_SIZE = 0x41C, 0x438, 0x440, 0x480, 0x6C8
+S_STATE, S_BODY, S_TRANSFORM, S_ZONE, S_SIZE = 0x41C, 0x438, 0x440, 0x480, 0x8C8
 S_CONTACT_FN = 0x6A8
+S_GAS, GAS_STRIDE, GAS_COUNT = 0x6C8, 0x20, 16
+REQUESTS = 4 + GAS_COUNT
+assert S_SIZE == S_GAS + GAS_STRIDE * GAS_COUNT
 SP_HELD, SP_IN_HAND, SP_IN_AIR, SP_CLOUD, SP_SPENT = range(5)
 # the Sponge's game states (artefact_base +280h): armed and exploded, past patch 78's ground copy (6)
 ARMED, EXPLODED = 7, 8
@@ -463,7 +467,8 @@ class Game:
 
     def make_player(self, place):
         r = self.run
-        player, profile = r.allocate(0x800), r.allocate(0x2200)
+        player, profile = r.allocate(0xF500), r.allocate(0x4600)
+        r.word(player + 0xD0, 2)  # roster and kit keep the player alive across Use's temporary references
         r.word(player + 0x6B8, profile)
         r.emu.mem_write(player + 0x110 + 4, bytes([place, 0]))       # the game object's id; kit 0 (+115h)
         r.emu.mem_write(player + 0x33C, b"\x01")
@@ -589,6 +594,130 @@ def splash_of(run, at):
             "stopping": values[15]}
 
 
+def check_sensor_lifetime(data, patched, check):
+    """A physics object seen by a cloud. Drive the game's holder allocation, overlap
+    collection and both destructors, including the last reference in the zone's cook."""
+    r = Run(pe_sections(data))
+    which = "build" if patched else "original"
+    allocations, frees, queued, deleted = [], [], [], []
+
+    def allocate(r):
+        size = r.arg(0)
+        p = r.allocate(size + 4, 0xCC)
+        r.word(p + size, 0x10)  # first word outside the allocation, as at holder+8 in the crash
+        allocations.append((p, size))
+        return p
+
+    def free(r):
+        frees.append((r.emu.reg_read(UC_X86_REG_ECX), r.arg(0), r.read(r.arg(0) + 4)))
+
+    allocator = r.allocate(4)
+    r.word(allocator, r.vtable({4: (allocate, 20), 6: (free, 16)}))
+    r.stub(lambda r: 0, at=0x420789)  # allocation diagnostics
+    r.stub(lambda r: queued.append(r.emu.reg_read(UC_X86_REG_ECX)), at=0xE0210)
+    r.stub(lambda r: r.emu.reg_read(UC_X86_REG_ECX), 4, at=0x260860)  # Rattle base
+    r.stub(lambda r: None, at=0x22FBB0)  # free a vector's storage
+    r.stub(lambda r: None, at=0xF1850)  # unmanaged_resource base
+    r.stub(lambda r: deleted.append(r.emu.reg_read(UC_X86_REG_EAX)), at=0x1015E0)
+    r.word(0x1F1D9C4, r.allocate(0x40))  # the cook's allocator
+
+    # All five callers of loose_ptr_base, up to each one's store of the owner allocator.
+    # The character controller has another vtable before its physics object.
+    r.word(0x1F1D384, allocator)
+    for start, end, offset in ((0x70E70, 0x70E8D, 4), (0x7B150, 0x7B173, 8), (0x356C20, 0x356C43, 4),
+                               (0x357010, 0x357031, 4), (0x3578F0, 0x357913, 4)):
+        obj = r.allocate(0x40)
+        reached, _ = r.span(start, end, {}, (STOP, obj, 0, 0))
+        holder, size = allocations[-1]
+        base = obj + offset
+        check(f"{which}, constructor {start:#x}: owner and holder point to each other, count one, allocator kept",
+              reached == end and r.read(base) == holder and r.read(base + 4) == allocator
+              and r.read(holder) == base and r.read(holder + 4) == 1 and r.read(holder + size) == 0x10
+              and (size, r.read(holder + 8)) == ((12, allocator) if patched else (8, 0x10)))
+        r.call(0x70B70, regs={UC_X86_REG_ESI: base - 4})
+        check(f"{which}, constructor {start:#x}: owner alone frees and clears its holder",
+              r.read(base) == 0 and frees == [(allocator, holder, 0)])
+        frees.clear()
+
+    for order in ("sensor first", "body first", "two sensors", "expiry after body"):
+        allocations.clear()
+        frees.clear()
+        queued.clear()
+        deleted.clear()
+        body, bullet = r.allocate(0x20), r.allocate(0x100)
+        r.word(bullet, r.vtable({1: (lambda r: None, 4)}))
+        r.word(0x1F1D384, allocator)
+        # bt_dynamic_rigid_body constructs the holder and sets the Bullet object's user pointer.
+        made, popped = r.call(0x357010, (body, 0, bullet))
+        (holder, size), = allocations
+        initial = (made, popped, r.read(body + 4), r.read(holder), r.read(holder + 4))
+        r.word(0x1F1D384, 0)  # the final release must use the allocator of this allocation
+        ghost, overlaps, objects = r.allocate(0x20), r.allocate(0x120), r.allocate(4)
+        r.word(ghost + 0x18, overlaps)
+        r.word(overlaps + 0x114, 1)
+        r.word(overlaps + 0x11C, objects)
+        r.word(objects, bullet)
+        zones = []
+        for _ in range(2 if order == "two sensors" else 1):
+            zone, entries = r.allocate(0x460), r.allocate(4)
+            zones.append(zone)
+            r.word(zone, 0xA0B87C)
+            r.word(zone + 0x108, 0xA0B8A4)
+            r.word(zone + 0x110, entries)
+            r.word(zone + 0x114, entries)
+            r.word(zone + 0x118, entries + 4)
+            r.word(zone + 0x124, 1)
+            r.call(0x3579F0, (ghost, zone + 0x110))  # collect this ghost's one overlap
+        refs = r.read(holder + 4)
+        zone = zones[0]
+        if order == "sensor first":
+            r.call(0x319D30, (zone, 0))  # ordinary cloud expiry
+        r.thiscall(0x357060, body, 0)
+        last = order != "sensor first"
+        check(f"{which}, {order}: the holder starts with one owner and gains a reference per sensor",
+              initial == (body, 12, holder, body + 4, 1) and refs == 1 + len(zones)
+              and (not last or (r.read(holder), r.read(holder + 4), len(frees)) == (0, len(zones), 0)),
+              f"{size} bytes, {refs} references")
+        fault = None
+        try:
+            if order == "expiry after body":
+                r.call(0x319D30, (zone, 0))  # release forwards at 0x3094D0
+            if patched:
+                # The Sponge drops the last resource reference. Its cook runs later.
+                item = r.allocate(S_SIZE)
+                r.word(item, SYMBOLS["sp_vtable"] + 4)
+                if order == "two sensors":
+                    for i, z in enumerate(zones):  # two independent Sponge II clouds
+                        slot = item + S_GAS + i * GAS_STRIDE
+                        r.word(slot, z)
+                        r.word(slot + 8, 1)  # Slot::Active
+                else:
+                    r.word(item + S_ZONE, zone)
+                    if r.read(zone + 0x124, 1):
+                        r.word(item + S_STATE, SP_CLOUD)
+                        r.word(item + STATE_AT, EXPLODED)
+                for z in zones:
+                    r.word(z + 0xD0, 1)
+                r.thiscall(r.read(r.read(item)), item, 0)
+                check(f"{order}: Sponge queues each zone once", queued == zones and all(r.read(z + 0xD0) == 0 for z in zones))
+            for z in zones:
+                r.call(0x256FA0, (z,))  # damage_zone_cook -> damage_zone -> sensor -> loose_ptr
+                if z != zones[-1]:
+                    check(f"{which}: the second sensor still owns the holder", not frees and r.read(holder + 4) == 1)
+        except RuntimeError:
+            if patched or not last:
+                raise
+            fault = tuple(r.emu.reg_read(reg) for reg in (UC_X86_REG_EIP, UC_X86_REG_EAX, UC_X86_REG_ECX))
+        if last and not patched:
+            ip = 0x3094F2 if order == "expiry after body" else 0x30949F
+            check(f"{which}, {order}: last sensor reference faults at {ip:#x} with ECX 0x10",
+                  size == 8 and fault == (ip, holder, 0x10) and not frees, str(fault))
+        else:
+            check(f"{which}, {order}: one free through the allocating instance at count zero, zones deleted",
+                  size == (12 if patched else 8) and r.read(holder + size) == 0x10
+                  and frees == [(allocator, holder, 0)] and deleted == zones, f"{frees}, {deleted}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original")
@@ -615,6 +744,8 @@ def main():
         check("the config written here is the pack's artefact_sponge.options, value for value, but the pack's "
               "passive (regen_add 1/60, timeout_mul 0) and description", shipped == mine)
 
+    check_sensor_lifetime(original, False, check)
+    check_sensor_lifetime(built, True, check)
     run = Run(pe_sections(built))
     stock = Run(pe_sections(original))
     game = Game(run, options)
@@ -625,7 +756,7 @@ def main():
 
     # 1. The cook: size and construct, type 12 ours, every other type the switch's.
     size, cleanup = r.thiscall(0x25E770, game.cook, game.resource_ptr)
-    check("the artefact cook's size for type 12 is the sponge's (6C8h), ret 4", size == S_SIZE and cleanup == 4,
+    check("the artefact cook's size for type 12 is the sponge's (8C8h), ret 4", size == S_SIZE and cleanup == 4,
           f"{size:#x}, cleanup {cleanup}")
     effect = r.allocate(4)
     sponge = r.allocate(S_SIZE, 0xAB)
@@ -694,18 +825,18 @@ def main():
     mine = asked[-1] if asked else {}
     functor = struct.unpack("<6I", mine.get("functor", bytes(0x18)))
     variant = struct.unpack("<II24s8xII", mine.get("variant", bytes(0x30)))
-    check("a sponge's query: four requests (the model 0Fh, the particle 3Dh, the sound 101h, damage_zone 75h), "
+    check("a Sponge queries the model, particle, sound and a separate damage_zone for each cloud, "
           "the parent's, flag 1, the cooks' allocator; ret 0Ch",
           cleanup == 0xC and mine.get("requests") == [("item/artefacts/artefact_sponge", 0xF),
                                                       ("fx/artifacts/pre_mochalka1", 0x3D),
-                                                      ("artefacts/artefact_appear_default", 257),
-                                                      ("damage_zone", 0x75)]
+                                                      ("artefacts/artefact_appear_default", 257)]
+          + [("damage_zone", 0x75)] * (1 + GAS_COUNT)
           and mine.get("parent") == parent and mine.get("flag") == 1 and mine.get("allocator") == 0x5A110C,
           str(mine.get("requests")))
     check("the zone's creation data: a variant<32> (vtable 0x9ED1E4) of data/active/damage_zone's value, itself at "
           "+28h, the binary_config_value type id (0x125790) at +2Ch; none for the other three",
           mine.get("creation", [1])[:3] == [0, 0, 0] and variant[0] == 0x9ED1E4
-          and variant[2] == r.bytes(zone_value, 24) and variant[3] == mine["creation"][3] and variant[4] == type_id,
+          and variant[2] == r.bytes(zone_value, 24) and mine["creation"][3:] == [variant[3]] * (1 + GAS_COUNT) and variant[4] == type_id,
           f"type id {type_id:#x}")
     check("the callback: the game's boost::function of a bound member (0xA09374, in place), {sp_loaded, 0, the "
           "sponge}; the cook and the config resource kept in the sponge (+360h, +364h) while it loads, the resource "
@@ -714,21 +845,26 @@ def main():
           and r.read(sponge + S_LOADING) == game.cook and r.read(sponge + S_LOADING + 4) == game.resource
           and r.read(game.resource + 0xD0) == 2, str([hex(v) for v in functor]))
     # the resources come (the resource system copies the function, then calls it)
-    results_at = r.allocate(4 * 0x2E0 + 0x200)
-    query_done = r.allocate(0x40)
-    r.word(results_at + 0x20, query_done)
-    resources = []
-    for i in range(4):
-        res = r.allocate(0x480)
-        r.word(res + 0xD0, 1)
-        r.word(results_at + 0x2E0 * i + 0x12C, res)
-        resources.append(res)
+    def cooked_resources():
+        place = r.allocate(REQUESTS * 0x2E0 + 0x200)
+        r.word(place + 0x20, r.allocate(0x40))
+        resources = []
+        for i in range(REQUESTS):
+            res = r.allocate(0x480)
+            r.word(res + 0xD0, 1)
+            r.word(place + 0x2E0 * i + 0x12C, res)
+            resources.append(res)
+            if i >= 3:
+                r.word(res + 0x11C, r.allocate(4))
+                r.word(res + 0x120, 1)
+                for at in (0x41C, 0x43C):
+                    r.word(res + at, r.allocate(0x40))
+                    r.word(res + at + 4, 1)
+        return place, resources
+
+    results_at, resources = cooked_resources()
+    query_done = r.read(results_at + 0x20)
     zone = resources[3]
-    r.word(zone + 0x11C, r.allocate(4))
-    r.word(zone + 0x120, 1)
-    for at in (0x41C, 0x43C):
-        r.word(zone + at, r.allocate(0x40))
-        r.word(zone + at + 4, 1)
     copy = r.allocate(0x18)
     r.emu.mem_write(copy, mine["functor"])
     invoker = r.read((functor[0] & ~1) + 4)
@@ -747,9 +883,14 @@ def main():
     check("the zone's collision geometry made from the inline config (as 0x3046F0: 24h bytes, vtables "
           "0xA13428/0xA13454) and loaded (0x2F8C30) from collision_geometries[0]",
           shape and r.read(shape) == 0xA13428 and r.read(shape + 4) == 0xA13454
-          and geometries == [(shape, child(r, CONFIG, "data", "active", "damage_zone", "collision_geometries")
-                              and r.read(child(r, CONFIG, "data", "active", "damage_zone", "collision_geometries")))],
-          str(geometries))
+          and geometries == [(r.read(r.read(z + 0x11C)),
+                              r.read(child(r, CONFIG, "data", "active", "damage_zone", "collision_geometries")))
+                             for z in resources[3:]], str(geometries))
+    check("each Sponge II zone is held independently with its own geometry",
+          len({shape for shape, _ in geometries}) == GAS_COUNT + 1 and
+          all(r.read(sponge + S_GAS + i * GAS_STRIDE) == z and r.read(z + 0xD0) == 2 and
+              r.read(sponge + S_GAS + i * GAS_STRIDE + 4) == r.read(r.read(z + 0x11C))
+              for i, z in enumerate(resources[4:])))
     check("one sound zone and one effect zone, their offsets kept (identity: both at the zone's origin)",
           r.read(sponge + S_SOUNDS) == 1 and r.read(sponge + S_EFFECTS) == 1
           and r.readf(sponge + S_SOUND_LOCAL, 16) == IDENTITY and r.readf(sponge + S_EFFECT_LOCAL, 16) == IDENTITY)
@@ -781,11 +922,12 @@ def main():
           and r.readf(bullet + 0x100) == f32(0.01), f"desc {desc.hex()}")
     drawables = []
     at = r.read(game.scene + 0xDC + 4)
-    while at and len(drawables) < 8:
+    while at and len(drawables) < REQUESTS:
         drawables.append(at)
         at = r.read(at + 8)
-    check("the scene's drawables: the sponge's (+340h, by Rattle's 0x25FB30), then its zone's (+408h)",
-          drawables == [sponge + 0x340, zone + 0x408] and r.read(game.scene + 0xDC + 8) == zone + 0x408,
+    check("the scene's drawables: the sponge's (+340h, by Rattle's 0x25FB30), then all of its zones (+408h)",
+          drawables == [sponge + 0x340] + [z + 0x408 for z in resources[3:]]
+          and r.read(game.scene + 0xDC + 8) == resources[-1] + 0x408,
           str([hex(d) for d in drawables]))
 
     # 3. Into the inventory (slot 13) as the game does it: set_inventory, added_to_inventory: the passive on.
@@ -912,7 +1054,8 @@ def main():
     r.stub(lambda r: (events.append(("activate", r.arg(0), r.arg(1))), r.emu.mem_write(r.arg(0) + 0x1C, b"\x01"))
            and None, 8, at=0x3080B0)
     g = lambda: zone_hit(r)
-    r.stub(lambda r: events.append(("zone_tick", r.emu.reg_read(UC_X86_REG_ECX), r.arg(0), r.arg(1), r.arg(2), g())),
+    r.stub(lambda r: events.append(("zone_tick", r.emu.reg_read(UC_X86_REG_ECX), r.arg(0), r.arg(1), r.arg(2),
+                                    g(), r.readf(ZONE_HIT + 20))),
            0xC, at=0x319A70)
     r.stub(lambda r: (events.append(("zone_off", r.arg(0), r.arg(1))), r.emu.mem_write(r.arg(0) + 0x124, b"\x00"))
            and None, 8, at=0x319D30)
@@ -1026,18 +1169,18 @@ def main():
           ("zone_off", zone, 0) in events and r.read(sponge + STATE_AT) == 0 and explode_of(r, sponge) == NEVER)
 
     # 7. The zone's hit call site (0x319C7C..0x319CAC): stock args, or the sponge's while it ticks its zone.
-    def site(emu, zone_at, g_values):
+    def site(emu, zone_at, g_values, charge=1.0, damage=0.75):
         hits = []
         receiver = emu.allocate(0x20)
         emu.word(receiver, emu.vtable({8: (lambda e: hits.append(tuple(e.arg(i) for i in range(8))), 0x20)}))
         frame = [0] * 0x40
         frame[0x24 // 4] = struct.unpack("<I", struct.pack("<f", 0.25))[0]    # the power ([esp+24h])
-        frame[0x10 // 4] = struct.unpack("<I", struct.pack("<f", 0.75))[0]    # the hit ([esp+20h] after 10h bytes)
+        frame[0x10 // 4] = struct.unpack("<I", struct.pack("<f", damage))[0]  # the hit ([esp+20h] after 10h bytes)
         frame[0x9C // 4] = 123456                                              # the time ([esp+0B4h] after 18h)
         zone_obj = emu.allocate(0x200)
         emu.word(zone_obj + 0x1BC, 4)
         if emu is not stock:
-            set_zone_hit(emu, g_values)
+            set_zone_hit(emu, g_values, charge)
         emu.emu.reg_write(UC_X86_REG_ECX, receiver)
         # to the loop's jnz after the call: the hook at 0x319CAC gives EBX back (0)
         eip, moved = emu.span(0x319C7C, 0x319CB1, {UC_X86_REG_EDI: zone_at or zone_obj, UC_X86_REG_EBX: 0,
@@ -1194,22 +1337,13 @@ def main():
         r.thiscall(0x25E660, game.cook, memory, game.resource_ptr, r.allocate(4), game.scene)
         r.thiscall(0x25E800, game.cook, r.allocate(0x40), memory, game.resource_ptr)
         functor = asked[-1]["functor"]
-        place = r.allocate(4 * 0x2E0 + 0x200)
-        r.word(place + 0x20, r.allocate(0x40))
-        for i in range(4):
-            res = r.allocate(0x480)
-            r.word(res + 0xD0, 1)
-            r.word(place + 0x2E0 * i + 0x12C, res)
+        place, results = cooked_resources()
         # the model's render instance (+108h), out of the scene
-        r.word(r.read(place + 0x12C) + 0x108, r.allocate(0x120))
-        zone_at = r.read(place + 0x2E0 * 3 + 0x12C)
-        r.word(zone_at, zone_vtable)
-        r.word(zone_at + 0x130, serial_vtable)
-        r.word(zone_at + 0x11C, r.allocate(4))
-        r.word(zone_at + 0x120, 1)
-        for at in (0x41C, 0x43C):
-            r.word(zone_at + at, r.allocate(0x40))
-            r.word(zone_at + at + 4, 1)
+        r.word(results[0] + 0x108, r.allocate(0x120))
+        zone_at = results[3]
+        for z in results[3:]:
+            r.word(z, zone_vtable)
+            r.word(z + 0x130, serial_vtable)
         held = r.allocate(0x18)
         r.emu.mem_write(held, functor)
         r.call(r.read((struct.unpack_from("<I", functor)[0] & ~1) + 4), (held + 8, place))
@@ -1484,9 +1618,9 @@ def main():
         r.thiscall(vt(obj, 11), obj, 1, at)
         r.thiscall(vt(obj, 11), obj, 0, at)
 
-    def throw(obj, x, y, z):
+    def throw(obj, x, y, z, player=None):
         r.word(throw_state + 0x17C, obj)
-        r.span(0x33A7BB, 0x33A7D9, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EDI: game.player},
+        r.span(0x33A7BB, 0x33A7D9, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EDI: player or game.player},
                [0, 0, 0, 0] + [struct.unpack("<I", struct.pack("<f", v))[0] for v in translation(x, y, z)])
 
     def tick_until(obj, start, state):
@@ -1655,7 +1789,10 @@ def main():
     r.word(s_zone + 0xD0, 2)
     set_zone_hit(r, (s_zone, 0, 0, 0))                  # the zone's hit hook's zone: this one
     events.clear()
+    extra = [r.read(spent + S_GAS + i * GAS_STRIDE) for i in range(GAS_COUNT)]
     faulted, kinds = destroyed_after_its_world(spent)
+    check("every detached zone loses exactly one reference and its owned geometry on teardown",
+          all(r.read(z + 0xD0) == 1 and r.read(r.read(z + 0x11C)) == 0 for z in extra))
     order = [x[0] for x in events]
     check("a sponge destroyed with its zone on, its world gone: the zone not switched off (its ghosts were the "
           "physics world's), the geometry it made out of the zone, destroyed (collision_geometry's destructor "
@@ -2139,6 +2276,145 @@ def main():
           "+10h, the position the Sponge keeps there", eip == 0x3308CF and moved == 0
           and where == struck + S_INFLICTOR + 0x10, f"{eip:#x} {moved} {where:#x}")
 
+    # Sponge II: real pull, first contact, inventory release, Use on the other team,
+    # rethrow while the first cloud is active, then a throw without the upgrade.
+    print("  Sponge II – the same registered item through three throws")
+    # The input path asks the diagnostic switches and reads the breadcrumb clock.
+    r.word(0x8701B4, r.stub(lambda r: 0, 12, name="GetEnvironmentVariableA"))
+    for iat in (0x870158, 0x870150):
+        r.word(iat, r.stub(lambda r: (r.word(r.arg(0), 1), r.word(r.arg(0) + 4, 0), 1)[2], 4, name="clock"))
+    use = 1 << 21
+    packet = r.allocate(8)
+    foe, other = game.make_player(12), r.allocate(0x200)
+    r.word(r.read(foe + 0x6B8) + 0x45EC, 1)
+    r.word(foe + 0x108, 0xA10B04)
+    r.word(foe + 0x2E0, game.model)
+    r.word(foe + 0x10C, other)
+    r.word(other + 0x174, foe + 0x108)
+    for player, inv in ((foe, other), (game.player, game.inventory)):
+        r.word(player + 0x120, CORE)
+        r.word(player + 0x350, CORE)
+        r.emu.mem_write(player + 0x33C, bytes([1, 0, 0, 1]))
+        r.word(inv + 0x168, inv + 0x10C + 4 * 13)
+        r.emu.mem_write(inv + 0x16C, b"\x01")
+        r.word(inv + 0x17C, 0x17)
+    game.targets.clear()
+    game.floor = 0.25
+    obj, final_zone, body = make_sponge(13)
+    slot = lambda inv: r.read(inv + 0x10C + 4 * 13)
+    spent_uses = lambda: r.read(obj + 0x286, 2)
+    zone_a, zone_b = (r.read(obj + S_GAS + GAS_STRIDE * i) for i in range(2))
+    registry = r.allocate(14 * 4)
+    r.word(registry + 13 * 4, obj)
+    r.word(CORE + 0x18940, registry)
+    r.word(CORE + 0x18944, registry + 14 * 4)
+
+    def launch_at(player, when, x, skilled):
+        game.modifier(40, (1 << 18) if skilled else 0, player)
+        r.word(player + 0x128, weapon)
+        r.word(weapon + 8, player)
+        r.word(weapon + 0x330, throw_state)
+        r.word(obj + 0xD0, r.read(obj + 0xD0) + 1)  # throw state's reference
+        r.word(throw_state + 0x17C, obj)
+        r.emu.mem_write(throw_state + 0x180, b"\x00")
+        tap(obj, when)
+        pull_pin(r, obj, when)
+        throw(obj, x, 1., 1., player)
+        r.floats(body + 0x100, translation(x, 1., 2.))
+        game.modifier(40, 0, player)  # the pin latched the skill
+        contact(obj)
+        events.clear()
+        r.thiscall(vt(obj, 29), obj, 50, when + 50)
+
+    def input_actions(player, now, actions):
+        r.word(player + 0x324, now)
+        r.word(CORE + 0x18FC0, now)
+        r.word(packet + 4, actions)
+        r.span(0x2D86E0, 0x2D86E6, {UC_X86_REG_ECX: player}, [STOP, now, packet])
+        r.word(player + 0x330, actions)
+        r.span(0x2D876F, 0x2D8774, {UC_X86_REG_EDI: player, UC_X86_REG_EAX: player + 0x32C})
+        return r.read(player + 0x330)
+
+    def pick(player, inv, now, x):
+        r.floats(player + 0x44C, translation(x, 0.35, 1.))
+        remaining = input_actions(player, now, use)
+        taken = slot(inv) == obj and not remaining & use and r.read(obj + STATE_AT) == 3
+        # The input hook remembers a press even when the item was already taken.
+        input_actions(player, now + 1, 0)
+        return taken
+
+    a, b, last = 4000050, 4001050, 4002050
+    launch_at(game.player, a - 50, 4., True)
+    eip, _ = r.span(0x33A51B, 0x33A527, {UC_X86_REG_EBX: throw_state})
+    check("on the first contact: ground copy on the floor, 70%, throw reference and inventory cleared, "
+          "the animation now serializes the empty slot",
+          r.read(obj + STATE_AT) == 6 and tag_of(r, obj) == SP_HELD and spent_uses() == 1
+          and r.read(obj + 0xD0) == 1 and not slot(game.inventory) and not r.read(obj + S_LINKED)
+          and not r.read(throw_state + 0x17C) and r.read(throw_state + 0x180, 1) == 0xFF
+          and r.emu.reg_read(UC_X86_REG_EDX) & 0xFF == 0x17 and r.readf(obj + S_TRANSFORM + 0x30, 3) == [4., 0.25, 2.]
+          and r.read(zone_a + 0x124, 1) == 1, str((tag_of(r, obj), spent_uses(), r.read(obj + 0xD0))))
+    ground, _ = write(obj)
+    check("the ground copy and active cloud round-trip together in the impact tick",
+          load(obj, ground) == (len(ground), 12) and write(obj)[0] == ground and ground.count(b"ZONE!") == 1)
+    check("the enemy takes that same Sponge with Use while gas is live, with one charge spent",
+          pick(foe, other, a, 4.) and spent_uses() == 1 and r.read(obj + S_LINKED) and r.read(zone_a + 0x124, 1))
+    check("a competing Use cannot take or duplicate the enemy's Sponge",
+          not pick(game.player, game.inventory, a, 4.) and not slot(game.inventory) and slot(other) == obj)
+    launch_at(foe, b - 50, 8., True)
+    ticks = [(e[1], e[5][1]) for e in events if e[0] == "zone_tick"]
+    check("the enemy's Sponge II leaves 49%, with both gas zones in their own places and both owners credited",
+          not slot(other) and spent_uses() == 2 and r.read(obj + STATE_AT) == 6
+          and ticks == [(zone_a, game.player + 0x110), (zone_b, foe + 0x110)]
+          and r.readf(r.read(zone_a + 0x41C) + 0x30, 3) == [4., 0.25, 2.]
+          and r.readf(r.read(zone_b + 0x41C) + 0x30, 3) == [8., 0.25, 2.], str(ticks))
+    pair, _ = write(obj)
+    check("rollback removes only the later cloud and replay restores it byte for byte",
+          load(obj, ground) == (len(ground), 12) and not r.read(zone_b + 0x124, 1)
+          and load(obj, pair) == (len(pair), 12) and write(obj)[0] == pair and pair.count(b"ZONE!") == 2)
+    check("original thrower can immediately take the 49% copy back",
+          pick(game.player, game.inventory, b, 8.) and spent_uses() == 2)
+    launch_at(game.player, last - 50, 12., False)
+    r.thiscall(0x33A490, throw_state)
+    r.thiscall(vt(obj, 29), obj, 50, last + 50)
+    triple, _ = write(obj)
+    check("a throw without the skill consumes it and preserves all three cloud records",
+          not slot(game.inventory) and r.read(obj + STATE_AT) == EXPLODED and triple.count(b"ZONE!") == 3
+          and load(obj, triple) == (len(triple), 12) and write(obj)[0] == triple)
+    # Take each restored cloud's live hook arguments through the real damage_zone_core call site.
+    events.clear()
+    r.thiscall(vt(obj, 29), obj, 50, last + 100)
+    amounts = {}
+    for tick in (e for e in events if e[0] == "zone_tick"):
+        _, _, hits, _, ebx = site(r, tick[1], tick[5], tick[6], 0.008)
+        assert len(hits) == 1 and ebx == 0 and hits[0][5] == f32w(0.25)
+        assert hits[0][1] == tick[5][1] and hits[0][6:] == tick[5][2:]
+        amounts[tick[1]] = round(struct.unpack("<f", struct.pack("<I", hits[0][4]))[0], 7)
+    check("overlapping clouds hit at 100%, 70% and 49% after reload, without scaling piercing",
+          amounts == {zone_a: 0.008, zone_b: 0.0056, final_zone: 0.00392}, str(amounts))
+    for zone_at, end in ((final_zone, last + 7350), (zone_b, b + 10500), (zone_a, a + 15000)):
+        r.thiscall(vt(obj, 29), obj, 49, end - 1)
+        before_end = r.read(zone_at + 0x124, 1)
+        r.thiscall(vt(obj, 29), obj, 1, end)
+        check(f"cloud runs until its own deadline {end} ms", before_end and not r.read(zone_at + 0x124, 1))
+
+    # Play the first pickup again, now by an enemy without the skill.
+    check("the first impact reloads after all three clouds have ended",
+          load(obj, ground) == (len(ground), 12) and spent_uses() == 1 and pick(foe, other, a, 4.))
+    launch_at(foe, b - 50, 8., False)
+    r.thiscall(0x33A490, throw_state)
+    r.thiscall(vt(obj, 29), obj, 50, b + 50)
+    strengths = {e[1]: round(e[6], 4) for e in events if e[0] == "zone_tick"}
+    check("the unskilled enemy can throw the 70% copy once, with no second drop",
+          not slot(other) and r.read(obj + STATE_AT) == EXPLODED and spent_uses() == 1
+          and strengths == {zone_a: 1.0, final_zone: 0.7}
+          and not pick(game.player, game.inventory, b + 50, 8.) and write(obj)[0].count(b"ZONE!") == 2)
+    r.thiscall(vt(obj, 29), obj, 49, b + 10499)
+    active = r.read(final_zone + 0x124, 1)
+    r.thiscall(vt(obj, 29), obj, 1, b + 10500)
+    check("its 10.5 seconds end independently of the first throw's 15 seconds",
+          active and not r.read(final_zone + 0x124, 1) and r.read(zone_a + 0x124, 1))
+    r.thiscall(vt(obj, 29), obj, 50, a + 15000)
+
     # 15. The content pack's own config (release/content.tsv sponge@12, SRP_SPONGE_PACK or --pack: its
     #     folder), loaded as the game loads it: the cook reads it, and its passive heals infection 1/60 a second.
     pack_config = os.path.join(args.pack, "files", "gameplay", "items", "artefacts", "artefact_sponge.options")
@@ -2193,6 +2469,12 @@ def main():
             p.word(pool + 0xB0, 20000)                        # the hit, just now
             p.call(0x32A4B0, (dt, 20000), {UC_X86_REG_EDI: pool})
             return round(p.readf(pool + 0xA0), 5)
+        speeds = []
+        for uses in (1, 2, 3, 0):
+            p.emu.mem_write(psponge + 0x286, struct.pack("<H", uses))
+            speeds.append(toxic(0.75, 8000, 1000))
+        check("the pack's regeneration slows at 70%, 49% and 34.3% without losing its ceiling or gaining a delay",
+              speeds == [0.76167, 0.75817, 0.75572, 0.76667], str(speeds))
         healed = [toxic(0.25, 0, 50), toxic(0.0001, 8000, 1), toxic(0.99, 0, 1000)]
         p.thiscall(pvt(psponge, 33), psponge)
         without = toxic(0.25, 0, 50)

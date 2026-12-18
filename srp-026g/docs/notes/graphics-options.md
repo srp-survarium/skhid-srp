@@ -83,9 +83,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   Motion blur says), no sun rays; the AO's temporal filter works only at High. Motion blur's three
   levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
 - Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
-- **Occlusion culling: Accurate or Fast** (the owner, 2026-12-17, on #4142's cost: "someone might take it
-  for fine framerate"; renderer-026g.md 5.7). The arrow picker immediately below Distance detail
-  (`SrpOcclusion`, #4207) uses the same `OptionStepperCyclic` control. Selecting High or Ultra sets
+- **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
+  framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
+  #4207) uses `OptionStepperCyclic` with quality increasing to the right. **Fast** is on the left
+  and **Accurate** on the right. The movie keeps patch 83's original indices when reading and
+  saving a choice (Fast = 1, Accurate = 0). Selecting High or Ultra sets
   Accurate. Selecting Fast under either changes Graphics quality to Custom. Other presets leave
   occlusion alone. Opening the tab preserves the player's saved value, including older profiles.
   Apply saves `srp_occlusion accurate|fast` in user.cfg (patch 83, `hud_options::Occlusion`). A missing

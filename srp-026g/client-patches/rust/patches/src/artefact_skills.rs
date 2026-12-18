@@ -6,8 +6,8 @@
 
 use crate::vostok::{
     ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit, ArtefactSkillsOnOwnModifierExit,
-    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, NoExit, artefact_skills,
-    carry_runtime,
+    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, ArtefactSkillsOnTrapContactExit,
+    Context, Flow, NoExit, artefact_skills, carry_runtime,
     side::{PlayerRecords, Slot},
 };
 
@@ -104,14 +104,16 @@ impl Skills {
     const COIL_II: u32 = 1 << 15;
     const SENSE_OF_NATURE: u32 = 1 << 16;
     const GIFTS_OF_NATURE: u32 = 1 << 17;
-    /// One past the highest payload: bits 0..17 (an f32 holds every integer below 2^24 exactly).
-    const END: u32 = 1 << 18;
+    const SPONGE_II: u32 = 1 << 18;
+    const RATTLE_II: u32 = 1 << 19;
+    /// One past the highest payload: bits 0..19 (an f32 holds every integer below 2^24 exactly).
+    const END: u32 = 1 << 20;
 
     /// Bits: 0..2 Resistance, 3 Keeper, 4 Resonance, 5 Spring II, 6 Onyx II, 7 Larkspur II,
     /// 8 Cascade, 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 12 Artifact
     /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier, 15
-    /// Coil II, 16 Sense of Nature, 17 Gifts of Nature. Anything else (a fraction, a negative, a
-    /// rank past 5, a draw of 7, a bit past 17) is no skill at all.
+    /// Coil II, 16 Sense of Nature, 17 Gifts of Nature, 18 Sponge II, 19 Rattle II. Anything else
+    /// (a fraction, a negative, a rank past 5, a draw of 7, a bit past 19) is no skill at all.
     pub fn parse(value: f32) -> Option<Self> {
         if !(0.0..Self::END as f32).contains(&value) || value != (value as u32) as f32 {
             return None;
@@ -146,13 +148,23 @@ impl Skills {
         self.has(Self::KEEPER)
     }
 
-    /// Courier taken: at a respawn into another kit, the artefacts of the kit that died come
-    /// along into the new kit's empty containers (crate::artefact_courier).
     /// Coil II (535; the owner, 2026-12-14): its holder's Coils weaken only enemies ([`Weakens`]).
     pub fn coil_ii(self) -> bool {
         self.has(Self::COIL_II)
     }
 
+    /// Sponge II (536) leaves the thrown copy for either team to take.
+    pub fn sponge_ii(self) -> bool {
+        self.has(Self::SPONGE_II)
+    }
+
+    /// Rattle II (543) protects everyone receiving this holder's active Rattle.
+    pub fn rattle_ii(self) -> bool {
+        self.has(Self::RATTLE_II)
+    }
+
+    /// Courier taken: at a respawn into another kit, the artefacts of the kit that died come
+    /// along into the new kit's empty containers (crate::artefact_courier).
     pub fn courier(self) -> bool {
         self.has(Self::COURIER)
     }
@@ -333,7 +345,7 @@ pub fn owed(told: Told, now: Option<Disabling>) -> Option<Disabling> {
     now.filter(|now| now.coil != told && now.left_ms > 0)
 }
 
-/// An artefact kind Resonance and Cascade share (the Rattle has no passive nor active to share).
+/// The three kinds whose passives Resonance can share and the leg glow can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Spring,
@@ -341,22 +353,49 @@ pub enum Kind {
     Onyx,
 }
 
-impl Kind {
-    /// The tree's kind of an artefact's kind (`vostok::artefact::kind`, its vtable's): none for
-    /// the Sponge, the Rattle and the Coil.
-    pub fn of(kind: keeper::Kind) -> Option<Kind> {
+/// A copy that can lend its effects to teammates. Coil changes the area of its own
+/// pulse at activation. Throwing a Sponge has no shared activation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedKind {
+    Both(Kind),
+    Rattle,
+}
+
+impl SharedKind {
+    pub fn of(kind: keeper::Kind) -> Option<Self> {
         match kind {
-            keeper::Kind::Spring => Some(Kind::Spring),
-            keeper::Kind::Larkspur => Some(Kind::Lifebone),
-            keeper::Kind::Onyx => Some(Kind::Onyx),
-            keeper::Kind::Sponge | keeper::Kind::Rattle | keeper::Kind::Coil => None,
+            keeper::Kind::Spring => Some(Self::Both(Kind::Spring)),
+            keeper::Kind::Larkspur => Some(Self::Both(Kind::Lifebone)),
+            keeper::Kind::Onyx => Some(Self::Both(Kind::Onyx)),
+            keeper::Kind::Rattle => Some(Self::Rattle),
+            keeper::Kind::Sponge | keeper::Kind::Coil => None,
         }
     }
 }
 
-/// Whether a kind's copies wear (artefacts.md, "Wear from activation"): every kind fired through
-/// artefact_base::action, each activation a use spent, its quick slot showing the power left and
-/// the Pilgrim container giving it back. The Sponge's key is its own (the throw, once).
+/// Step and shot volume for a player's own and shared active Rattles. Each worn
+/// copy removes its share of the sound a fresh copy would have removed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RattleGains {
+    pub steps: f32,
+    pub shots: f32,
+}
+
+impl RattleGains {
+    pub const NORMAL: Self = Self { steps: 1.0, shots: 1.0 };
+
+    pub fn apply(&mut self, steps: f32, shots: f32, power: f32) {
+        let worn = |factor: f32| {
+            let factor = factor.clamp(0.0, 1.0);
+            if power == 1.0 { factor } else { 1.0 - (1.0 - factor) * power }
+        };
+        self.steps *= worn(steps);
+        self.shots *= worn(shots);
+    }
+}
+
+/// Whether artefact_base::action spends a use. Sponge II spends charge separately on impact.
+/// All carried kinds are eligible for Pilgrim restoration while passive.
 pub fn wears(kind: keeper::Kind) -> bool {
     match kind {
         keeper::Kind::Spring | keeper::Kind::Larkspur | keeper::Kind::Onyx | keeper::Kind::Rattle | keeper::Kind::Coil => true,
@@ -390,16 +429,15 @@ pub enum Phase {
     Active,
 }
 
-impl Kind {
-    /// Whether a copy in `state` gives its `phase` as it does to its holder: Spring's and
-    /// Lifebone's passives are linked from pickup to death (3 and 4), Onyx's protect takes its
-    /// passive's share in 3 only (its active's in 4); every active in 4.
+impl SharedKind {
+    /// Spring and Lifebone keep their passive while active. Onyx replaces
+    /// it with its active. Rattle's passive always stays with its carrier.
     pub fn gives(self, phase: Phase, state: State) -> bool {
         matches!(
             (self, phase, state),
             (_, Phase::Active, State::Active)
-                | (_, Phase::Passive, State::Passive)
-                | (Self::Spring | Self::Lifebone, Phase::Passive, State::Active)
+                | (Self::Both(_), Phase::Passive, State::Passive)
+                | (Self::Both(Kind::Spring | Kind::Lifebone), Phase::Passive, State::Active)
         )
     }
 }
@@ -541,6 +579,11 @@ pub struct LifeboneRegeneration {
 }
 
 impl LifeboneRegeneration {
+    /// A used Sponge heals more slowly. Its recovery ceiling and delay stay the same.
+    pub fn at_charge(self, charge: f32) -> Self {
+        Self { rate_add: self.rate_add * charge, ..self }
+    }
+
     pub fn at_power(self, tick: Regeneration, power: f32) -> Regeneration {
         if power == 0.0 { return tick; }
         let full = self.apply(tick);
@@ -918,9 +961,19 @@ pub fn on_heal_amount(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Patch 59's quiet (rattle_026g.c) asks a carried Rattle's share of full power.
-pub fn on_rattle_power(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::rattle_power(ctx);
+/// Skip just this body. An unprotected player can enter on the same tick, and a
+/// stationary holder becomes a new entrant when the active ends.
+pub fn on_trap_contact(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnTrapContactExit> {
+    if artefact_skills::bypasses_trap(ctx) {
+        Flow::Exit(ArtefactSkillsOnTrapContactExit::Ignore)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// Patch 59 asks for the gains of the player making a step or firing a shot.
+pub fn on_rattle_gains(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::rattle_gains(ctx);
     Flow::Continue
 }
 
@@ -948,6 +1001,21 @@ pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sponge_charge_only_scales_the_added_healing() {
+        let passive = LifeboneRegeneration {
+            rate_add: 1.0 / 60.0, rate_mul: 1.0, delay_add: 0.0, delay_mul: 0.0, limit_add: 1.5, limit_mul: 1.0,
+        };
+        let pool = Regeneration { rate: 0.0, delay_ms: 8000, limit: 0.0 };
+        for (uses, charge) in [(0, 1.0), (1, 0.7), (2, 0.49), (3, 0.343)] {
+            let effect = passive.at_charge(ArtefactWear::new(uses).power(WearRate::Sponge));
+            let scaled = effect.apply(pool);
+            assert!((scaled.rate - charge / 60.0).abs() < 1e-8);
+            assert_eq!((scaled.delay_ms, scaled.limit), (0, 1.5));
+            assert_eq!(effect.at_power(pool, 0.0), pool);
+        }
+    }
 
     #[test]
     fn pilgrim_scales_remaining_power_and_onyx_protection() {
@@ -978,6 +1046,7 @@ mod tests {
         // A level is the time from no power to the copy's: 1250 s x kept^uses.
         let levels = |rate| (0..5).map(|uses| one.level(uses, rate)).collect::<std::vec::Vec<_>>();
         assert_eq!(levels(Standard), [1_250_000, 1_000_000, 800_000, 640_000, 512_000]);
+        assert_eq!(levels(WearRate::Sponge), [1_250_000, 875_000, 612_500, 428_750, 300_125]);
         assert_eq!(levels(Master), [1_250_000, 1_125_000, 1_012_500, 911_250, 820_125]);
         // Each tick's uses back, ending at `now`.
         let tick = |rate, uses: u16, now: u32, elapsed| one.restored(ArtefactWear::new(uses), rate, GameTime(now), elapsed).uses();
@@ -1019,17 +1088,18 @@ mod tests {
                 uneven.push(step);
                 left -= step;
             }
-            for rate in [Standard, Master] {
+            for rate in [Standard, Master, WearRate::Sponge] {
                 for uses in [1, 2, 7, 40, 500] {
                     let all = [run(rate, uses, &even), run(rate, uses, &uneven), run(rate, uses, &[total])];
                     assert!(all.iter().all(|&left| left == all[0]), "{total} {rate:?} {uses}: {all:?}");
                 }
             }
         }
-        // However many are spent, it is full within 1250 s and the first step (P: 250 s).
-        for rate in [Standard, Master] {
+        // Full within 1250 s plus one period (250 s standard, 125 s Master, 375 s Sponge).
+        for rate in [Standard, Master, WearRate::Sponge] {
+            let bound = one.full_ms() + (one.full_ms() - one.level(1, rate));
             for uses in [1, 5, 63, 64, 1_000, u16::MAX] {
-                assert_eq!(tick(rate, uses, 1_500_000, 1_500_000), 0, "{rate:?} {uses}");
+                assert_eq!(tick(rate, uses, bound, bound), 0, "{rate:?} {uses}");
             }
         }
         // Spent without end: the uses below a ms of the line all come back at once, at the first
@@ -1051,6 +1121,9 @@ mod tests {
         use WearRate::{Master, Standard};
         let one = Restoration::per_second(0.0008).unwrap();
         let next = |rate, uses, now| one.next_use(ArtefactWear::new(uses), rate, GameTime(now)).map(|(wear, ms)| (wear.uses(), ms));
+        // The 49% and 70% Sponge steps use the same clock as its quick slot.
+        assert_eq!(next(WearRate::Sponge, 2, 0), Some((1, 125_000)));
+        assert_eq!(next(WearRate::Sponge, 1, 125_000), Some((0, 375_000)));
         // Three spent, back at 50 s, 250 s and 500 s.
         assert_eq!([next(Standard, 3, 0), next(Standard, 3, 49_999)], [Some((2, 50_000)), Some((2, 1))]);
         assert_eq!([next(Standard, 2, 50_000), next(Standard, 2, 249_999)], [Some((1, 200_000)), Some((1, 1))]);
@@ -1147,7 +1220,7 @@ mod tests {
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {
-        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 262144.0, 262144.0 + 508.0, f32::INFINITY, f32::NAN] {
+        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 1048576.0, 1048576.0 + 508.0, f32::INFINITY, f32::NAN] {
             assert_eq!(Skills::parse(bad), None, "{bad}");
         }
         assert_eq!(Skills::parse(0.0), Some(Skills::default()));
@@ -1190,7 +1263,7 @@ mod tests {
     #[test]
     fn every_valid_payload_keeps_each_bit_and_every_other_is_none() {
         // Kept packed: each skill as its own decode of the payload's bits.
-        for bits in 0..262144u32 {
+        for bits in 0..Skills::END {
             let parsed = Skills::parse(bits as f32);
             let valid = bits & 7 <= 5 && (bits >> 9) & 7 <= 6;
             assert_eq!(parsed.is_some(), valid, "{bits}");
@@ -1199,8 +1272,8 @@ mod tests {
             assert_eq!(skills.resistance(), Resistance((bits & 7) as u8));
             assert_eq!(skills.draw().map(Draw::get), Some((bits >> 9) & 7).filter(|&draw| draw != 0).map(|draw| draw as u8));
             assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier(), skills.coil_ii(),
-                        skills.sense_of_nature(), skills.gifts_of_nature()],
-                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14), bit(15), bit(16), bit(17)], "{bits}");
+                        skills.sense_of_nature(), skills.gifts_of_nature(), skills.sponge_ii(), skills.rattle_ii()],
+                       [bit(3), bit(6), bit(7), bit(12), bit(13), bit(14), bit(15), bit(16), bit(17), bit(18), bit(19)], "{bits}");
             assert_eq!(skills.spring_reload(), if bit(5) { (0.05, 0.10) } else { (0.0, 0.0) });
             assert_eq!((skills.reach(Phase::Passive).is_some(), skills.reach(Phase::Active).is_some()), (bit(4), bit(8)));
             assert_eq!(Skills::parse(bits as f32 + 0.5), None);
@@ -1235,6 +1308,26 @@ mod tests {
     }
 
     #[test]
+    fn cascade_can_lend_a_rattle_but_never_copies_a_coil_or_sponge() {
+        assert_eq!(SharedKind::of(keeper::Kind::Rattle), Some(SharedKind::Rattle));
+        assert_eq!(SharedKind::of(keeper::Kind::Coil), None);
+        assert_eq!(SharedKind::of(keeper::Kind::Sponge), None);
+    }
+
+    #[test]
+    fn active_rattles_multiply_their_worn_step_and_shot_gains() {
+        let mut gains = RattleGains::NORMAL;
+        gains.apply(0.0, 0.5, 0.5);
+        assert_eq!(gains, RattleGains { steps: 0.5, shots: 0.75 });
+        gains.apply(0.5, 0.0, 0.5);
+        assert_eq!(gains, RattleGains { steps: 0.375, shots: 0.375 });
+        gains.apply(0.0, 0.0, 0.0);
+        assert_eq!(gains, RattleGains { steps: 0.375, shots: 0.375 });
+        gains.apply(-0.1, 0.0, 1.0);
+        assert_eq!(gains, RattleGains { steps: 0.0, shots: 0.0 });
+    }
+
+    #[test]
     fn copies_count_own_and_shared_up_to_four() {
         let copies = Copies::of(|kind| match kind {
             Kind::Spring => (1, 0),
@@ -1261,15 +1354,16 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_gives_its_phase_in_the_states_it_does_for_its_holder() {
-        use {Kind::*, Phase::*};
+    fn cascade_shares_each_active_and_resonance_only_the_three_passives() {
+        use {Kind::*, Phase::*, SharedKind::*};
         for state in [3, 4, 0, 1, 2, 5] {
             let state = State::parse(state);
             for kind in [Spring, Lifebone] {
-                assert_eq!(kind.gives(Passive, state), state != State::Other, "{kind:?} {state:?}");
+                assert_eq!(Both(kind).gives(Passive, state), state != State::Other, "{kind:?} {state:?}");
             }
-            assert_eq!(Onyx.gives(Passive, state), state == State::Passive);
-            for kind in [Spring, Lifebone, Onyx] {
+            assert_eq!(Both(Onyx).gives(Passive, state), state == State::Passive);
+            assert!(!Rattle.gives(Passive, state));
+            for kind in [Both(Spring), Both(Lifebone), Both(Onyx), Rattle] {
                 assert_eq!(kind.gives(Active, state), state == State::Active);
             }
         }

@@ -162,9 +162,9 @@
       svgEl("circle", { cx: x, cy: y, r: r * 0.56, fill: GLOW }),
       svgEl("circle", { cx: x - r * 0.18, cy: y - r * 0.18, r: r * 0.2, fill: "#fff", "fill-opacity": 0.9 }));
   };
-  // An anomaly is tinted by the artefacts it holds: each kind its glow's colour (artefacts.md, "The
-  // stock glow": Lifebone green, Spring blue, Onyx orange); one holding two kinds, in stripes of both.
-  const KIND = { lifebone: "#3fc41a", spring: "#2f7dff", onyx: "#ff8a1f" };
+  // Use the active glow for the three stock artefacts (artefacts.md).
+  // Sponge has no active glow. Its deposit gives off yellow-green light.
+  const KIND = { lifebone: "#3fc41a", spring: "#2f7dff", onyx: "#ff8a1f", sponge: "#dcdf45" };
   const kindsOf = a => a.gives.map(([k]) => k);
   // Its paint: a colour, or a stripes pattern of `defs` (drawn anew with the map: `u` metres a pixel).
   function tint(a, defs, u) {

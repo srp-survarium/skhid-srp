@@ -489,3 +489,6 @@ vtable	slot	va	class	base	basis
 0x009e4830	0x08	0x000a2b30	BridgeTriangleConvexcastCallback	btTriangleConvexcastCallback	observed: reportHit as 0xA2A40's, its normal not in world space (push 0)
 0x009e47d8	0x00	0x00075af0	btConvexCast::CastResult	btConvexCast::CastResult	observed: stored by processTriangle 0xB8755 on its cast result; DebugDraw, a ret 4
 0x009e47d8	0x08	0x0015a4b0	btConvexCast::CastResult	btConvexCast::CastResult	observed: reportFailure, a ret 8
+0x00a045ac	0x3c	0x00304bd0	survarium::booby_trap	survarium::collision_sensor	observed: the armed trap queries at +10h (0x304E0A), notify_and_add_incoming_objects calls the sensor slot at 0x307E11. on_enter subtracts 10h to fire
+0x009fb35c	0x48	0x00246f10	survarium::player	survarium::base_player	observed: tick. The client constructor writes this vtable at 0x1F1AA8. The tick gives its time to base_player::tick at 0x246F19.
+0x009fb35c	0x4c	0x001f28e0	survarium::player	survarium::base_player	observed: on_player_death. base_player::tick calls this with the step time at 0x2DAA8D when pending_death is set.

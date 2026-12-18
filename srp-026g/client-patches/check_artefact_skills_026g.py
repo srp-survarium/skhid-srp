@@ -68,7 +68,9 @@ def hit(g, kind, armour, piercing, damage, pool):
 def check_resistance(data, kit):
     outcomes = []
     for payload, rank in [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (5 + 8 + 256, 5), (4096 + 5, 5),
-                          (6, 0), (7, 0), (2.5, 0), (-1, 0), (65536, 0), (65536 + 5, 0), (32768 + 5, 5), (16384 + 5, 5), (8192 + 5, 5), (512 + 1, 1),
+                          (6, 0), (7, 0), (2.5, 0), (-1, 0), (1048576, 0), (1048576 + 5, 0),
+                          (524288 + 262144 + 5, 5), (262144 + 5, 5),
+                          (131072 + 5, 5), (65536 + 5, 5), (32768 + 5, 5), (16384 + 5, 5), (8192 + 5, 5), (512 + 1, 1),
                           (7 * 512 + 1, 0), (8 + 7 * 512 + 5, 0), (8 + 6 * 512 + 5, 5)]:
         g = MedicalGame(data)
         g.emu.mem_write(PLAYER + 0x115, bytes([kit]))
@@ -83,7 +85,7 @@ def check_resistance(data, kit):
                     close(have, want)
                     outcomes.append((payload, name, kind, armour, piercing, round(have, 4)))
     print(f'Resistance kit {kit}: anomalous hits (4..7) A + 0.05 a rank 0..5 before piercing and the clamp, '
-          'other types and refused payloads (6, 7, 2.5, -1, 65536, a draw of 7) unchanged, a draw without Keeper, Artifact Sight (bit 12), the late mark (bit 13), Courier (bit 14) and Coil II (bit 15) accepted: PASS')
+          'other types and refused payloads (6, 7, 2.5, -1, 1048576, a draw of 7) unchanged, a draw without Keeper, Artifact Sight (bit 12), the late mark (bit 13), Courier, Coil II, Sense, Gifts, Sponge II and Rattle II (bits 14–19) accepted: PASS')
     return outcomes
 
 
@@ -111,6 +113,7 @@ def inventory(g):
 # enable_active (its +80h), and the one every Rattle has (patch 59's, in the arena).
 KIND_VTABLES = {0x3118D0: 0xA05F44, 0x312250: 0xA05FE4, 0x3128C0: 0xA06084}
 RATTLE_VT = base.arena().symbols["rt_vtable"] + 4
+SPONGE_VT = base.arena().symbols["sponge_artefact_vtable"] + 4
 COIL_VT = base.arena().symbols["coil_vtable"] + 4
 
 
@@ -1581,6 +1584,22 @@ def check_restore(data):
     worn(m, rattle, 1)
     assert run(m, 249_950, [50]) == [(250_000, False)]
     assert uses(m, rattle) == 0
+    # A recovered Sponge keeps its own 70% steps under either holder rate.
+    for master in (0., 1.):
+        m = match({RESTORE: 0.0008, MASTER_MARK: master})
+        ready, armed = [m.artefact(PLAYER, None, state, vtable=SPONGE_VT) for state in (3, 7)]
+        worn(m, ready, 2)
+        worn(m, armed, 2)
+        run(m, 124_950, [49])
+        assert uses(m, ready) == 2
+        run(m, 124_999, [1])
+        assert (uses(m, ready), uses(m, armed)) == (1, 2)
+        run(m, 125_000, [374_999])
+        assert uses(m, ready) == 1
+        run(m, 499_999, [1])
+        assert (uses(m, ready), uses(m, armed)) == (0, 2)
+    print("Sponge II: Pilgrim restores 49% to 70% to full for the current holder, including with Artifact-master, "
+          "and never changes an armed throw: PASS")
     # No restoration without the container, for a dead holder, or with the key at 0.
     for parameters, alive in [(None, True), ({RESTORE: 0.0008}, False), ({RESTORE: 0.0}, True)]:
         m = match(parameters, alive)
@@ -1728,6 +1747,112 @@ def endable(m, item, cooldown_ms):
     g.word(item + 0x274, cooldown_ms)
 
 
+def check_cascade_rattle(data):
+    """Run the actual activation and sound entry, then restore the reached places into a new game."""
+    steps = base.arena().symbols['rt_steps']
+    pending = base.arena().symbols['rt_g']
+
+    def quiet(m):
+        m.g.call(steps, (PLAYER,))
+        return m.g.read(pending) & 0xFFFF
+
+    m = Match(data)
+    g = m.g
+    carrier = m.player(1, 0, (6, 0, 0), CASCADE)
+    m.player(2, 0, (12.01, 0, 0))                  # just outside
+    m.player(3, 1, (6, 0, 0))                      # enemy
+    m.player(4, 0, (6, 0, 0), alive=False)
+    m.player(5, 0, (6, 0, 1))
+    item = m.artefact(carrier, None, 4, activate=False, vtable=RATTLE_VT)
+    g.word(item + 0x290, g.effect_resource())
+    g.word(item + 0x364, 12000)
+    g.emu.mem_write(item + 0x286, struct.pack('<H', 2))
+    m.activate(item)
+    mask = save(m, item)
+    assert mask == struct.pack('<I', 1 | (1 << 5)), mask.hex()
+    assert g.effects == [PLAYER, g.read(g.places + 5 * 0x30)]
+    assert len(g.emitted) == 2 and all(g.float(e + 0x24) == 12 for e in g.emitted)
+    assert quiet(m) == 52428                       # 80% of 65535 on the second use
+    g.emu.mem_write(carrier + 0x43C, struct.pack('<fff', 30, 0, 0))
+    assert quiet(m) == 52428
+    g.emu.mem_write(carrier + 0x33C, b'\x00')
+    assert quiet(m) == 0
+    g.emu.mem_write(carrier + 0x33C, b'\x01')
+    m.activate(item)                               # same copy, now out of range
+    assert save(m, item) == bytes(4)
+    g.emu.mem_write(carrier + 0x43C, bytes(12))
+    assert quiet(m) == 0                           # coming closer cannot start a share
+
+    late = Match(data)
+    carrier = late.player(1, 0, (30, 0, 0), CASCADE)
+    item = late.artefact(carrier, None, 4, activate=False, vtable=RATTLE_VT)
+    assert quiet(late) == 0
+    assert load(late, item, mask) == 4 and save(late, item) == mask
+    assert quiet(late) == 65535
+    assert load(late, item, bytes(4)) == 4 and quiet(late) == 0
+    assert load(late, item, mask) == 4
+    for _ in range(3):
+        late.artefact(PLAYER, None, 3, vtable=RATTLE_VT)
+    assert quiet(late) == 65535
+    late.artefact(PLAYER, None, 3, vtable=RATTLE_VT)
+    assert quiet(late) == 0                        # four local copies fill the room
+    for skills in (0, RESONANCE):
+        m = Match(data)
+        carrier = m.player(1, 0, (1, 0, 0), skills)
+        item = m.artefact(carrier, None, 4, vtable=RATTLE_VT)
+        assert save(m, item) == bytes(4) and quiet(m) == 0
+    # A pulse hitting the carrier alone also stops the borrowed silence.
+    m = Match(data)
+    carrier = m.player(1, 0, (5, 0, 0), CASCADE)
+    item = m.artefact(carrier, None, 4, vtable=RATTLE_VT)
+    endable(m, item, 40000)
+    pulse = coil(m, m.player(2, 1, (15, 0, 0)), uses=1)
+    registry(m, [item, pulse])
+    # The carrier, exactly 10 m from the Coil, already feels Interference.
+    # The Coil has spent this use, so it takes 80% of 10% off the shared silence.
+    assert quiet(m) == round(65535 * (1 - 0.1 * 0.8))
+    m.activate(pulse)
+    assert save(m, pulse) == struct.pack('<I', 6) and quiet(m) == 0
+    assert m.g.read(item + 0x280) == 3 and m.g.read(item + 0x28C) == 50000
+    print("Cascade Rattle recipients, glow, power, death, movement, reactivation, late load, cap and Coil cutoff: PASS")
+
+
+def check_cascade_coil(data):
+    """Cascade supplies centres once. The single pulse still hits both teams and the holder."""
+    for skills, extended in [(0, False), (RESONANCE, False), (CASCADE, True), (CASCADE | COIL_II, True)]:
+        m = Match(data)
+        g = m.g
+        carrier = m.player(1, 1, (16, 0, 0), skills)
+        m.player(2, 1, (10, 0, 0))                 # at 6 m, PLAYER exactly 10 m farther
+        m.player(3, 1, (11, 0, 0))                 # second overlapping centre
+        m.player(4, 1, (6, 0, 0), CASCADE)         # hit, too far to relay
+        m.player(5, 0, (-0.01, 0, 0))              # beyond the extended edge
+        m.player(6, 0, (22, 0, 0))                 # enemy, cannot extend
+        m.player(7, 1, (22, 0, 0), alive=False)    # dead ally, cannot extend
+        m.player(8, 1, (22.01, 0, 0))              # ally just outside 6 m
+        m.player(9, 0, (29, 0, 0))                 # none of 6, 7 or 8 can reach it
+        m.player(10, 1, (16, 0, 6))                # separate centre off the first axis
+        m.player(11, 1, (16, 0, 16))               # ally hit by centre 10 only
+        stone = onyx(m, PLAYER, 4)
+        g.word(stone + 0xF14, 3000)
+        endable(m, stone, 60000)
+        c = coil(m, carrier, uses=2)
+        registry(m, [stone, c])
+        m.activate(c, time=20000)
+        expected = [1, 2, 3, 4, 6, 8, 10] + ([0, 11] if extended else [])
+        mask = struct.pack('<I', sum(1 << place for place in expected))
+        assert save(m, c) == mask, (skills, save(m, c).hex(), mask.hex())
+        assert g.read(c + 0x364) == 8000
+        assert g.read(stone + 0x280) == (3 if extended else 4)
+        assert g.read(stone + 0x28C) == (68000 if extended else 0)
+        assert load(m, c, bytes(4)) == 4 and save(m, c) == bytes(4)
+        assert load(m, c, mask) == 4 and save(m, c) == mask
+        g.emu.mem_write(PLAYER + 0x43C, struct.pack('<fff', -40, 0, 0))
+        m.spring(PLAYER, 3)
+        close(m.getter(4), 1.0 if extended else 1 + SPRING_PASSIVE[4])
+    print("Cascade Coil single pulse, both radii, team and life, no relays, duration and restored targets: PASS")
+
+
 def check_coil(data):
     """The Coil (docs/notes/coil.md). Its activation (artefact_base::action's hook 0x313333, after its
     enable_active) takes the places of every living player within its reach (10 m), its holder's
@@ -1858,6 +1983,8 @@ def main():
     check_share_matrix(patched)
     check_cascade_activation(patched)
     check_cascade_seconds(patched)
+    check_cascade_rattle(patched)
+    check_cascade_coil(patched)
     check_own_cap(patched)
     check_active_cap(patched)
     check_coil(patched)

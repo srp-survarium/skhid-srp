@@ -808,7 +808,6 @@ va	status	ref_021d	name
 0x00128170	inferred-medium	0x000deca2	vostok::render::skeleton_combined_model_cook::on_config_loaded
 0x00128260	inferred-medium	0x000ded57	vostok::render::skeleton_combined_model_cook::query_resources_by_data
 0x001284d0	inferred-medium	0x000def7b	vostok::render::skeleton_combined_model_cook::on_resources_loaded
-0x00128c00	inferred-medium	0x000df38f	vostok::render::skeleton_combined_model_cook::on_material_effects_loaded
 0x001290e0	inferred-medium	0x000df5ef	vostok::render::skeleton_combined_render_model_instance_cook::translate_query
 0x00129200	inferred-medium	0x000df6b0	vostok::render::skeleton_combined_render_model_instance_cook::on_resources_loaded
 0x001293b0	inferred-medium	0x000df789	vostok::render::skeleton_combined_model_instance_cook::translate_query
@@ -1528,7 +1527,6 @@ va	status	ref_021d	name
 0x0025dd10	inferred-medium	0x00194968	survarium::grenade_set_cook::new_derived_resource
 0x0025e800	inferred-medium	0x00194fc4	survarium::artefact_cook::query_for_derived_resources
 0x0025ea90	inferred-medium	0x001951d3	survarium::artefact<survarium::artefact_spring_core>::~artefact<survarium::artefact_spring_core>
-0x0025f520	inferred-medium	0x00195a47	survarium::artefact<survarium::artefact_onyx_core>::~artefact<survarium::artefact_onyx_core>
 0x0025fa60	inferred-medium	0x00195e83	survarium::artefact<survarium::artefact_rattle_core>::~artefact<survarium::artefact_rattle_core>
 0x00260fd0	inferred-medium	0x00196915	survarium::options_item_base::revert
 0x00261510	inferred-medium	0x00196c14	survarium::options_item_float::fill_data
@@ -2004,16 +2002,12 @@ va	status	ref_021d	name
 0x00307790	inferred-high	0x001eaea1	survarium::collision_sensor::resolve_links
 0x00307810	inferred-high	0x001eaf0a	survarium::objects_filter_predicate::operator()
 0x00307870	inferred-medium		survarium::collision_sensor::min_normalised_distance
-0x003078d0	inferred-high	0x001eaf45	survarium::collision_sensor::query_overlapping_objects
 0x00307a90	inferred-high	0x001eb072	survarium::collision_sensor::notify_and_erase_just_removed_objects
 0x00307b60	inferred-high	0x001eb12b	survarium::collision_sensor::remove_loosed_ptrs
 0x00307bf0	inferred-high	0x001eb1ba	survarium::collision_sensor::tick
 0x00307c50	inferred-high	0x001eb1d9	survarium::left_objects_predicate::operator()
-0x00307cf0	inferred-high	0x001eb215	survarium::collision_sensor::notify_and_erase_left_objects
-0x00307d90	inferred-high	0x001eb28d	survarium::collision_sensor::notify_and_add_incoming_objects
 0x00307e80	inferred-high	0x001eb33a	survarium::collision_sensor::notify_objects_inside
 0x00307f00	inferred-medium	0x001eb3bf	survarium::collision_sensor::filter_sensed_objects
-0x00307fa0	inferred-high	0x001eb4d7	survarium::collision_sensor::contact_test
 0x003080b0	inferred-high	0x001eb57a	survarium::collision_sensor::insert
 0x00308170	inferred-high	0x001eb5a0	survarium::collision_sensor::remove
 0x00308220	inferred-high	0x001eb5cf	survarium::collision_sensor::requery_overlapping_objects
@@ -3340,7 +3334,6 @@ va	status	ref_021d	name
 0x003aa6b0	inferred-medium		vostok::animation::skeleton_animation_cook::on_loaded
 0x003aa880	inferred-medium		vostok::animation::skeleton_animation_cook::request
 0x00201040	inferred-medium		survarium::game_options::deactivate
-0x00424ca0	inferred-high		_alloca_probe_16
 0x002d4850	inferred-high		survarium::timed_list::insert_before
 0x002d4ab0	inferred-medium		survarium::game_world_core::add_first_world_input_entry [descriptive]
 0x002d4b50	inferred-medium		survarium::game_world_core::add_first_world_profile_entry [descriptive]
@@ -3705,7 +3698,6 @@ va	status	ref_021d	name
 0x00303b60	inferred-medium		survarium::grenade_core::explode
 0x00303c10	inferred-medium		survarium::grenade_core::insert
 0x00303c10	inferred-high		survarium::grenade_core::add_to_physics_world
-0x00304db0	inferred-medium		survarium::booby_trap_core::tick
 0x003056d0	inferred-medium		survarium::booby_trap_core::explode
 0x0030a4a0	inferred-medium		survarium::grenade_core::apply_explosion
 0x00318400	inferred-medium		survarium::deserialize_player_input
@@ -3821,7 +3813,6 @@ va	status	ref_021d	name
 0x003107b0	inferred-high		survarium::weapon_core_melee_state::weapon_core_melee_state
 0x003043b0	inferred-medium		survarium::booby_trap_core::is_active
 0x003049c0	inferred-medium		survarium::booby_trap_core::set_transform
-0x00304bd0	inferred-high	0x001e9ed0	survarium::booby_trap_core::on_enter
 0x00304e80	inferred-high	0x001ea06a	survarium::booby_trap_core::insert
 0x00304f00	inferred-medium		survarium::booby_trap_core::remove
 0x00304f30	inferred-high	0x001ea169	survarium::booby_trap_core::use_execute
@@ -4100,7 +4091,6 @@ va	status	ref_021d	name
 0x002dc860	inferred-medium		boost::function1<void,float>::assign_to<bind(&survarium::base_player::on_physical_controller_landing, player, _1)> [descriptive]
 0x002dcd90	inferred-medium		boost::detail::function::void_function_obj_invoker1<bind_t<void,mf1<void,survarium::base_player,float>,...>,void,float>::invoke [descriptive]
 0x0023ea10	inferred-medium		survarium::base_player::is_resimulated_tick [descriptive]
-0x0023f430	inferred-medium		survarium::player_effects::stop_on_death [descriptive]
 0x00307200	inferred-medium		survarium::material_pair::next_collision_particle [descriptive]
 0x00307230	inferred-medium		survarium::material_pair::front_decal_size [descriptive]
 0x003072a0	inferred-medium		survarium::material_pair::back_decal_size [descriptive]
@@ -4227,3 +4217,7 @@ va	status	ref_021d	name
 0x000e25e0	inferred-high		vostok::math::min<u64> [descriptive]
 0x000ea900	inferred-high		vostok::math::max<u64> [descriptive]
 0x001062b0	inferred-medium		vostok::platform::get_adapter_video_memory [descriptive]
+0x002a7fe0	inferred-high		survarium::post_process_game_effect_presenter::blend_environment [descriptive]
+0x001c9c00	inferred-high		vostok::render::light::update_for_view [descriptive]
+0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
+0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]

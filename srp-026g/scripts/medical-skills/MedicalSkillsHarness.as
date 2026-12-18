@@ -13,7 +13,7 @@ package {
    333:"MedicalSkill069333",341:"MedicalSkill069341",342:"MedicalSkill069342",
    501:"ArtefactSkill069501",502:"ArtefactSkill069502",503:"ArtefactSkill069503",512:"ArtefactSkill069512",513:"ArtefactSkill069513",514:"ArtefactSkill069514",
    521:"ArtefactSkill069521",522:"ArtefactSkill069522",523:"ArtefactSkill069523",531:"ArtefactSkill069531",532:"ArtefactSkill069532",
-   533:"ArtefactSkill069533",534:"ArtefactSkill069534",535:"ArtefactSkill069535",541:"ArtefactSkill069541",542:"ArtefactSkill069542",
+   533:"ArtefactSkill069533",534:"ArtefactSkill069534",535:"ArtefactSkill069535",536:"ArtefactSkill069536",541:"ArtefactSkill069541",542:"ArtefactSkill069542",543:"ArtefactSkill069543",
    401:"TechnicalSkill069401",402:"TechnicalSkill069402",403:"TechnicalSkill069403",404:"TechnicalSkill069404",
    411:"TechnicalSkill069411",412:"TechnicalSkill069412",413:"TechnicalSkill069413",414:"TechnicalSkill069414",
    422:"TechnicalSkill069422",423:"TechnicalSkill069423",431:"TechnicalSkill069431",432:"TechnicalSkill069432",
@@ -123,7 +123,7 @@ package {
     check(Info.pocketUnits(11,size.HALF)==Math.min(5,capacity),"grenade capacity cap " + capacity);
     check(Info.pocketUnits(10,size.WHOLE)==1,"booster stays one " + capacity);
     check(Info.pocketUnits(11,size.WHOLE)==1,"whole nonmedicine keeps one " + capacity);
-    check(Info.pocketUnits(10,size.HALF,capacity)==5,"dialog override capped " + capacity);
+    check(Info.pockets().units(10,size.HALF)==5,"pocket rules capped " + capacity);
     item.value=20;check(Doll.pocketUnits(item)==5,"a put never takes a sixth medicine " + capacity);
    }
   }
@@ -241,6 +241,17 @@ package {
     check(pips(shown[id])==have.levels_amount,"artefact rank pips "+id);
    }
    check(shown[301]==null && shown[101]==null,"only the artefact tree on its tab");
+   check(artefacts[543].modifiers[0].artefact_power_modifier==524288,"Rattle II bit");
+   check(shown[543].x==0 && shown[543].y==4*step.y,"Rattle II at the left of row V");
+   check(shown[543].getBounds(win).right<=shown[541].getBounds(win).left,"Rattle II and Resonance do not overlap");
+   check(artefacts[536].modifiers[0].artefact_power_modifier==262144,"Sponge II bit");
+   check(shown[536].x==3*step.x && shown[536].y==4*step.y,"Sponge II at the right of row V");
+   check(shown[542].getBounds(win).right<=shown[536].getBounds(win).left,"Cascade and Sponge II do not overlap");
+   take(501,3);take(502,5);click(503);take(512,5);click(513);click(514);
+   check(click(536)==0 && click(543)==0,"Sponge II and Rattle II locked at 16");
+   check(click(535)==1 && click(543)==1 && click(536)==1,"Rattle II and Sponge II unlocked at 17");
+   check(click(541)==1 && shown[536].data.newValue==1 && shown[543].data.newValue==1,"Resonance with both upgrades");
+   check(click(541,true)==0 && click(542)==1 && shown[536].data.newValue==1 && shown[543].data.newValue==1,"Cascade with both upgrades");
    // The tab bar's icons (SkillBranchTabCh, its icon a MovieClip whose frame is the tab, set by
    // updateText): a selected tab's keyframes place another icon symbol than the others, so each tab's
    // glyph is checked in every state against the one it shows up (placements.tsv puts the fifth right).
@@ -337,7 +348,9 @@ package {
      var original:Bitmap = glyph.getChildAt(0) as Bitmap;
      check(original != null && original.bitmapData != null,"medical bitmap " + id);
      if(original != null && original.bitmapData != null) {
-      check(original.bitmapData.width == 77 && original.bitmapData.height == 77,"original bitmap dimensions " + id);
+      var inventory:Boolean=id==535 || id==536 || id==543;
+      check(original.bitmapData.width==(inventory?171:77) && original.bitmapData.height==(inventory?83:77),"original bitmap dimensions " + id);
+      if(inventory) check(Math.abs(original.width/original.height-171/83)<0.01,"inventory icon aspect "+id);
       check(!original.bitmapData.getColorBoundsRect(0xFF000000,0,false).isEmpty(),"nonempty original icon " + id);
       sources.push([id,original.bitmapData]);
      }

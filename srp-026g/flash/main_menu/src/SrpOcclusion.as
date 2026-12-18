@@ -4,13 +4,13 @@ package
     import scaleform.clik.data.DataProvider;
     import scaleform.clik.events.IndexEvent;
 
-    // The Distance detail picker with patch 83's user.cfg storage. The exe
-    // sends the translated choices in index order and applies a save at once.
+    // Quality increases to the right, like Distance detail. Patch 83 sends
+    // Accurate ("0", the default) before Fast ("1"). Only the picker reverses them.
     public class SrpOcclusion
     {
         public static const NAME:String = "srp_occlusion";
-        private static const ACCURATE:int = 0;
-        private static const FAST:int = 1;
+        private static const FAST:int = 0;
+        private static const ACCURATE:int = 1;
         // Native Graphics quality indices, as in the other quality pickers.
         private static const HIGH:int = 3;
         private static const ULTRA:int = 4;
@@ -36,7 +36,7 @@ package
         {
             if (values.length != 6 || (values[2] != "0" && values[2] != "1")) return;
             picker.label = values[1];
-            picker.dataProvider = new DataProvider(values.slice(4));
+            picker.dataProvider = new DataProvider([values[5], values[4]]);
             saved = values[2];
             revert();
         }
@@ -46,15 +46,20 @@ package
             return saved != null;
         }
 
+        private function state():String
+        {
+            return picker.selectedIndex == ACCURATE ? "0" : "1";
+        }
+
         public function get pending():Boolean
         {
-            return ready && picker.selectedIndex != int(saved);
+            return ready && state() != saved;
         }
 
         public function save():void
         {
             if (!pending) return;
-            saved = String(picker.selectedIndex);
+            saved = state();
             SrpExe.call(NAME, saved);
         }
 
@@ -64,7 +69,7 @@ package
             // CLIK dispatches a queued index change on draw. Finish the
             // baseline here so opening or cancelling cannot select Custom.
             picker.removeEventListener(IndexEvent.INDEX_CHANGE, onPick);
-            picker.selectedIndex = int(saved);
+            picker.selectedIndex = saved == "0" ? ACCURATE : FAST;
             picker.invalidateSelectedIndex();
             picker.validateNow();
             picker.addEventListener(IndexEvent.INDEX_CHANGE, onPick);

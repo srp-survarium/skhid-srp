@@ -4,15 +4,14 @@
 //!
 //! Root cause of there being nothing to build a pickup on: the map file named a core's artefact
 //! containers by a count alone, so a container could not be told from the core that owns it,
-//! nor how long taking its artefact holds a body (6 s, 2 s on London, 5 s at Vostok's antenna),
+//! nor how long a search takes (6 s in London's Gherkin garage, 5 s at Vostok's antenna),
 //! nor which artefacts the core draws from. Format version 3 keeps the names, the hold and
 //! cooldown times and the pool ([`mapdata::ArtefactCore`]); a version 2 file has none, and then
 //! every core here has no spots and the counts below stay empty.
 //!
 //! - **The places** ([`Spot`]): each container a core names, linked once at load to its zone
 //!   (`ZoneKind::ArtefactContainer`, the use box), with its hold and cooldown. A name the zones
-//!   lack, or a pool id that is not a 0.26g artefact, is counted ([`ArtefactKnow::unlinked`]),
-//!   not guessed.
+//!   lack and an unknown artefact id both count towards [`ArtefactKnow::unlinked`].
 //! - **What a core has** ([`CoreArtefacts`]): from the simulation the bots already run
 //!   (`anomalies.rs`: the core's draws, corrected from every checked world by its random value;
 //!   nothing here reads the world's bytes, so nothing is parsed twice, next to
@@ -26,28 +25,9 @@
 //!   re-arms a core with a new draw, so the later ones can differ: that is what is counted.
 
 use mapdata::{MapData, Vec3, ZoneKind};
+use survarium::v026g::keeper::{KINDS, Kind as ArtefactKind};
 
 use super::anomalies::{Anomalies, TICK_MS};
-
-/// The artefacts of 0.26g, by the item's id in the game's dictionary.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ArtefactKind {
-    Lifebone,
-    Spring,
-    Onyx,
-}
-
-impl ArtefactKind {
-    /// The kind of dictionary id `id`: 54 lifebone, 74 spring, 76 onyx; none for another item.
-    fn of_dict(id: u32) -> Option<Self> {
-        match id {
-            54 => Some(Self::Lifebone),
-            74 => Some(Self::Spring),
-            76 => Some(Self::Onyx),
-            _ => None,
-        }
-    }
-}
 
 /// A place an artefact lies at and is taken from: one container of one core.
 #[derive(Clone, Debug, PartialEq)]
@@ -220,7 +200,8 @@ impl ArtefactKnow {
                 continue;
             };
             for &(id, count) in &named.pool {
-                match ArtefactKind::of_dict(id) {
+                // Map pools and the hidden Keeper pool use the same dictionary.
+                match KINDS.into_iter().find(|kind| u32::from(kind.dict_id()) == id) {
                     Some(kind) => know.cores[core].kinds.push((kind, count)),
                     None => know.unlinked += 1,
                 }
@@ -368,8 +349,8 @@ mod tests {
                 },
             ],
             artefact_cores: vec![
-                // c1 and c2, one container no zone has, an onyx and an item that is no artefact.
-                named("core", &[("af/c1", 6.0), ("af/gone", 6.0), ("af/c2", 2.0)], &[(76, 5), (999, 1)]),
+                // Two places, a missing container, Onyx and Sponge, and an unknown item.
+                named("core", &[("af/c1", 6.0), ("af/gone", 6.0), ("af/c2", 2.0)], &[(76, 5), (999, 1), (758, 3)]),
                 // A core the map has no anomaly of.
                 named("ghost", &[("af/c1", 6.0)], &[]),
             ],
@@ -384,7 +365,7 @@ mod tests {
         );
         assert_eq!(spots[0].at, Vec3::new(1.0, 0.0, 2.0), "no use box: the zone's position");
         assert_eq!(know.spots_of(0).count(), 0, "the other core names none");
-        assert_eq!(know.kinds_of(1), &[(ArtefactKind::Onyx, 5)]);
+        assert_eq!(know.kinds_of(1), &[(ArtefactKind::Onyx, 5), (ArtefactKind::Sponge, 3)]);
         assert_eq!(know.unlinked(), 3, "a container, an item, a core");
         // A version 2 file: no artefact cores, no spots.
         let old = ArtefactKnow::of(&MapData {

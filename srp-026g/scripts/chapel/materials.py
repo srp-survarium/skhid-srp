@@ -145,18 +145,14 @@ def materials(inputs):
         scale_detail_normal=0.24,
         constant_specular_intensity_max=0.36,
     )
+    # The near bank gets its light from the roof, like the surrounding leaves.
+    # Keep both multipliers as floats, as shipped in the first Chapel pack.
     instance(
         'level/chapel/frond',
         LEAF,
-        constant_diffuse_attenuation_color=(1.86, 1.32, 1.35, 1.0),
-        constant_diffuse_attenuation_color_multiplier=3.92,
-        use_emissive=True,
-        use_emissive_map=True,
-        # The leaf specular map is linear grayscale and carries both
-        # rib and blade detail, including the darker undersides.
-        texture_emissive=LEAF + '_spec',
-        constant_emissive=(0.49, 0.476, 0.335, 1.0),
-        constant_emissive_multiplier=5.1,
+        alpha_ref=0.42,
+        constant_diffuse_attenuation_color_multiplier=1.0,
+        constant_emissive_multiplier=0.0,
     )
     # A softer green on the fronds in the shadow of the far bank.
     instance(

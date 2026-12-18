@@ -45,6 +45,12 @@ ICD or `LD_LIBRARY_PATH`). It initially contains `Local1` through `Local4`, each
 with `LocalTest123`. These are disposable local test credentials. The existing
 `/private/` ignore rule keeps configuration, game logs and account data out of Git.
 
+For an interactive test on the owner's desktop, set `"resolution": "2560x1440"`
+and `"fullscreen": true` in the setup's `config.json`. Leave `virtual_desktop`
+off. Fullscreen at the monitor's native resolution lets Wine capture the
+mouse under niri. Keep headless overrides in a separate setup. The launcher
+writes these settings to `game/user/user.cfg` on every start.
+
 ```sh
 python3 srp-026g/scripts/local-clients/run.py start --count 2
 python3 srp-026g/scripts/local-clients/run.py status

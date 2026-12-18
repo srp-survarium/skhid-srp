@@ -6816,7 +6816,38 @@ generator); not run in a game.
 - **The patch** (`resource_floor`): a lohook at 0xE90F5 over `or ebx,-1` / `or ebp,-1` (6 bytes, no relocation, no jump into them), `Flow::Skip`, EBX:EBP the floor read from the frame (+38h, +3Ch). Then the native key read; the key, when given, overwrites EBX:EBP as before.
 - **Checked:** `check_startup_memory_026g.py` (`tools/check startup-memory`). **Not run:** Windows, an integrated GPU, a match.
 
-### 3.154 Double-barrel duplet (patch 417, 2026-12-18)
+### 3.154 Physics reference lifetime
+
+The 2026-12-18 revision 106 dump shows a Research exit with an active Sponge
+cloud. The zone cook calls slot zero at `0x257128`. The zone and core destructors
+(`0x298AB0`, `0x3192C0`) reach the sensor at `0x3076A0`. Its overlap vector still
+contains one holder. The object word is zero and the count drops from one to
+zero. The last release loads the allocator from holder +8 at `0x309498` and
+faults at `0x30949F` with ECX equal to `0x10`.
+
+The diagnostics at `0x9E2890`, `0x9E28C0` and `0xA12CF4` identify the two
+different ways the game frees this memory. `physics::loose_ptr_base` creates
+an eight-byte holder at `0x70B20` with the object and count. The owner keeps
+the allocator alongside its pointer to the holder. If the owner drops the
+last reference, `0x70B70` uses that allocator. Otherwise it clears the object
+word and leaves the holder to the remaining references. Their final release
+uses `physics::loose_ptr_data::destroy`, which expects the allocator in a
+third word **inside the holder**. The dump's `0x10` is outside the allocation.
+
+Patch 415 changes the size at `0x70B39` to 12 and stores ESI at +8 at
+`0x70B48`, before `mov [edi],eax` publishes the pointer. The allocator call,
+owner fields and reference operations stay in the game. This also covers
+the forward release in sensor removal (`0x3094F2`). The late destructor
+can run with the world already gone.
+
+`check_sponge_026g.py` puts `0x10` just beyond the requested bytes. The
+game creates a body, collects its overlap at `0x3579F0`, then drops the
+references in both orders. The stock client faults at the reported instruction
+on delayed deletion and at `0x3094F2` on late expiry. The patch frees each
+holder once through its original allocator at count zero. The test also
+checks the unshared owner path in all five callers of `0x70B20`.
+
+### 3.155 Double-barrel duplet (patch 417, 2026-12-18)
 
 The [fire-mode selector](weapon_fire.md#duplet) is already present in
 the released data. Both TOZs and the MP-27M use `[1, 2]`. At 0x2E0CA0 input bit 0x400

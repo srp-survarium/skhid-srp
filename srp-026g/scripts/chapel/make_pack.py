@@ -143,12 +143,13 @@ def project(inputs, visuals):
             )
         )
 
+    # This broad light also reaches the player and foreground gravel.
+    # Only the small accent on the old fern crown is gone.
     lamp('fern', (-0.02, 1.35, 1.08), (1, 0.89, 0.75), 1.23, 2.39)
     lamp('shallows', (0.805, 0.39, 2.34), (1, 0.94, 0.88), 1.48, 0.75)
     lamp('brook', (1.15, 1.13, 5.3), (0.83, 0.84, 0.89), 0.68, 2.08)
     lamp('votives', at(-2.097, 1.054, -3.157), (1, 0.63, 0.37), 0.93, 1.46)
     lamp('wicks', at(-1.70, 1.019, -3.205), (1, 0.66, 0.41), 0.51, 0.69)
-    lamp('fronds', (0.25, 1.02, 2.21), (1, 0.97, 0.67), 0.74, 1.55)
     lamp('pew', at(1.92, 2.54, -3.52), (0.62, 0.74, 0.97), 1.43, 2.34, True)
     lamp('oil_lamp', LANTERN_FLAME, (1, 0.58, 0.25), 1.22, 1.48, True)
     lamp('case_bounce', at(1.81, 0.61, -1.32), (1, 0.74, 0.54), 0.51, 1.10)
@@ -200,8 +201,7 @@ def project(inputs, visuals):
         box((-1.76, 2, 2.0), (0.65, 2, 0.83)),
         box((-1.42, 2, 3.54), (1.02, 2, 1.15)),
         box((2.65, 2, -3.4), (1.05, 2, 1.49)),
-        # Low foliage beside the brook and at the west entrance.
-        box((0.20, 0.40, 1.98), (0.56, 0.40, 0.48)),
+        # Low foliage on the right bank and at the west entrance.
         box((2.75, 0.34, 1.58), (0.64, 0.34, 0.86)),
         box((-1.95, 0.36, -3.6), (0.6, 0.36, 0.78)),
     ]
@@ -255,7 +255,7 @@ def make(inputs, out):
     pack = dict(
         format_version=1,
         id='lobby-chapel',
-        version='1',
+        version='3',
         target_build='0.26g',
         description='Ruined chapel lobby, projects/lobby_scene/chapel',
         requires=['lobby-stk2-bunker', 'london-v042'],

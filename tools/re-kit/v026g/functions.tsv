@@ -1491,6 +1491,23 @@ va	status	ref_021d	name
 0x0034ce30	reviewed	0x002148e6	vostok::render::culling::portal_sector_structure::sort_portal_ids
 0x0034ce80	reviewed	0x002149aa	vostok::render::culling::portal_sector_structure::initialize_portals_geometry
 0x0034d040	reviewed	0x00214afc	vostok::render::culling::portal_sector_structure::update_portals_visability
+0x00070b20	observed		vostok::physics::loose_ptr_base::loose_ptr_base
+0x00070b70	observed		vostok::physics::loose_ptr_base::~loose_ptr_base
+0x00357010	reviewed		vostok::physics::bt_dynamic_rigid_body::bt_dynamic_rigid_body
+0x003579f0	reviewed		vostok::physics::bt_ghost_object::collect_overlaps [descriptive]
+0x00308620	reviewed	0x001eb903	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::push_back
+0x002f9d50	reviewed		vostok::physics::assign_loose_ptr [descriptive]
+0x00309470	reviewed		vostok::physics::release_loose_ptrs_reverse [descriptive]
+0x003094d0	reviewed		vostok::physics::release_loose_ptrs [descriptive]
+0x0031aae0	reviewed		vostok::physics::copy_loose_ptrs [descriptive]
+0x003192c0	reviewed		survarium::damage_zone_core::~damage_zone_core
+0x003076a0	reviewed	0x001eae06	survarium::collision_sensor::~collision_sensor
+0x00308170	reviewed	0x001eb5a0	survarium::collision_sensor::remove
+0x00319d30	reviewed	0x001f6a3b	survarium::damage_zone_core::deactivate
+0x00070e70	reviewed		vostok::physics::bt_animated_rigid_body::bt_animated_rigid_body
+0x0007b150	reviewed	0x0021cca5	vostok::physics::bullet_character_controller::bullet_character_controller
+0x00356c20	reviewed	0x0021bb7f	vostok::physics::bt_static_rigid_body::bt_static_rigid_body
+0x00357060	reviewed	0x0021c2e1	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'
 0x003578f0	reviewed	0x0021be7f	vostok::physics::bt_ghost_object::bt_ghost_object
 0x00357aa0	reviewed	0x0021bed1	vostok::physics::create_ghost_object
 0x0030b2b0	observed	0x001ef9e2	survarium::weapon_core_cook::query_weapon_states
@@ -1836,6 +1853,8 @@ va	status	ref_021d	name
 0x00424b86	verified	0x002b3de6	_ftol2
 0x00424c00	verified	0x002b3e60	_allmul
 0x00424c34	reviewed	0x002b3e94	__security_check_cookie
+0x00424ca0	verified	0x002b3f00	_alloca_probe_16
+0x00424cb6	verified		_alloca_probe_8
 0x00424ff0	verified	0x002b4250	shortsort
 0x00425080	verified	0x002b42e0	qsort
 0x00425f4b	verified	0x002b51e3	_strcats
@@ -3225,6 +3244,24 @@ va	status	ref_021d	name
 0x002f43a0	reviewed		survarium::players_checker::update [descriptive]
 0x002f4800	reviewed		survarium::respawn_point_core::is_free [descriptive]
 0x003171d0	reviewed		survarium::player_respawn_rule_base::select_respawn_points [descriptive]
+0x00304bd0	observed	0x001e9ed0	survarium::booby_trap_core::on_enter
+0x00304db0	observed		survarium::booby_trap_core::tick
+0x003078d0	observed	0x001eaf45	survarium::collision_sensor::query_overlapping_objects
+0x00307cf0	observed	0x001eb215	survarium::collision_sensor::notify_and_erase_left_objects
+0x00307d90	observed	0x001eb28d	survarium::collision_sensor::notify_and_add_incoming_objects
+0x00307fa0	observed	0x001eb4d7	survarium::collision_sensor::contact_test
+0x00128c00	observed	0x000df38f	vostok::render::skeleton_combined_model_cook::on_material_effects_loaded
+0x0016f510	observed		vostok::render::static_render_model_instance::get_lowest_lod_surfaces [descriptive]
+0x0025e610	observed		survarium::artefact_base::spawn_progress [descriptive]
+0x0025f4d0	observed		survarium::artefact<survarium::artefact_onyx_core>::artefact
+0x0025f520	observed	0x00195a47	survarium::artefact<survarium::artefact_onyx_core>::~artefact<survarium::artefact_onyx_core>
+0x00260430	observed		survarium::artefact_onyx::on_subresources_loaded [descriptive]
+0x002607f0	observed		survarium::artefact<survarium::artefact_onyx_core>::`scalar deleting destructor'
+0x0023ea30	observed		survarium::damage_sound_effect::damage_sound_effect
+0x0023f0c0	observed		survarium::damage_sound_effect::on_poisoning_sound_finished [descriptive]
+0x0023f280	observed		survarium::damage_sound_effect::play_sound [descriptive]
+0x0023f430	observed		survarium::damage_sound_effect::stop_on_death [descriptive]
+0x0023f710	observed		survarium::damage_sound_effect::uses_hud_sound [descriptive]
 0x002e0ca0	reviewed	0x001e3acf	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]
 0x0030ecc0	reviewed	0x001e3a64	survarium::weapon_core_fire_state_base::reset_fire_queue [descriptive]
 0x0030f7f0	reviewed	0x001f2c29	survarium::double_barreled_weapon_core_fire_state::initialize

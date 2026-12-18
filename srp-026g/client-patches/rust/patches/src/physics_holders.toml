@@ -1,0 +1,15 @@
+# Patch 415. A physics loose_ptr can outlive the object it names.
+name = "physics_holders"
+patch = 415
+
+[[hook]]
+site = "physics.holder_size"
+source = "physics_holders_026g.asm"
+symbol = "physics_holder_size"
+limit = 16
+
+[[hook]]
+site = "physics.holder_init"
+source = "physics_holders_026g.asm"
+symbol = "physics_holder_init"
+limit = 16

@@ -122,6 +122,20 @@ the capture units' `capture_zones`). Moving spawns or capture units, or changing
 stops (`collision_objects` `cgroup`/`cmask`), changes the simulation: the release that ships such a
 list needs the `next` row of `crates/session/src/v026g/simulation_changes.tsv`.
 
+When placing many objects, an explicit batch grows the indexed array once. Separate edits
+keep their existing byte layout, including each intermediate array.
+
+- With `"at_end": true`, `add_entry` accepts `"copies": [{...}, {...}]` in place of
+  `"values": {...}`. It selects the one `like` entry in each matching file once and makes an
+  independent copy for each set of changes, in order. `expected_files` counts matching files.
+  Keep separate actions for `after` or for different templates.
+- `append_entry` accepts `"values": [{...}, {...}]` in place of `"value": {...}`.
+  `expected_count` (or each of `expected_counts`) is the count before the batch.
+  The identity check includes earlier entries in the same batch. The usual `vectors`
+  setting applies to every object.
+
+Both batch lists must contain at least one object. The read-back checks every added index.
+
 ## Stats tables
 
 A table, `<table>.tsv` (`weapon-stats.tsv`): a row per config (or per level's projects, or per entry

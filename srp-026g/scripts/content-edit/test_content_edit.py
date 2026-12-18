@@ -2,6 +2,7 @@
 
 Run with: python3 -m unittest discover -s srp-026g/scripts/content-edit
 """
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -531,6 +532,80 @@ class MapEditorEdits(unittest.TestCase):
             self.assertEqual(ce.items_of(data, 'objects[0]/containers'), ['b', 'c'])
             self.assertEqual(value(data, 'objects[1]/full_name'), 'second')
 
+    def test_cli_batches_grow_each_array_once_and_preserve_single_edits(self):
+        template = dict(files='proj*', list='objects', at_end=True, like={'full_name': 'first'},
+                        only_if='objects[0]/geometries', expected_files=1)
+        copies = [{'full_name': 'third', 'spawned_item/count': 7},
+                  {'full_name': '{objects[2]/spawned_item/count}', 'geometries[0]/name': 'new'}]
+        # A later insertion and removal must shift every reported copy.
+        between = dict(files='project', list='objects', after={'full_name': 'first'},
+                       like={'full_name': 'second'}, values={'full_name': 'between'})
+        append = dict(files=['project'], list='objects', unique_key='full_name', vectors=True)
+        objects = [{'full_name': 'light', 'position': [1., 2., 3.]},
+                   {'full_name': 'spark', 'containers': []}]
+        remove = dict(file='project', list='objects', where={'full_name': 'first'})
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'live').mkdir()
+            (root / 'live/project').write_bytes(fixture())
+            (root / 'live/project_skip').write_bytes(config({'objects': [{'full_name': 'first'}]}))
+
+            def run(out, clones, additions):
+                edits = dict(add_entry=clones + [between], append_entry=additions, remove_entry=[remove])
+                (root / 'edits.json').write_text(json.dumps(edits))
+                result = subprocess.run([sys.executable, ce.__file__, str(root / 'edits.json'),
+                                         str(root / 'live'), str(root / out)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('1 files edited, 0 unexpected differences', result.stdout)
+                for i, name in enumerate(('third', '7', 'light', 'spark'), 2):
+                    self.assertIn(f"project /objects[{i}]/full_name: None -> b'{name}'", result.stdout)
+                return (root / out / 'project').read_bytes()
+
+            singles = run('single', [dict(template, values=row) for row in copies],
+                          [dict(append, value=row) for row in objects])
+            # The pre-batch writer's bytes, including both unreferenced arrays.
+            self.assertEqual(hashlib.sha256(singles).hexdigest(),
+                             'b742743a6d77a8ac2d1cfb5ac169c096f624c95ceed5709371d6210760cde193')
+            batch = run('batch', [dict(template, copies=copies)],
+                        [dict(append, values=objects, expected_counts=[5])])
+            self.assertEqual(ce.walk(batch), ce.walk(singles))
+            self.assertEqual(len(singles) - len(batch), (3 + 6) * ce.REC.size)
+            offsets = ce.value_offsets(batch)
+            self.assertEqual(len(set(offsets)), len(offsets))
+
+    def test_batches_refuse_malformed_actions_and_late_errors(self):
+        for one, many in (('values', 'copies'), ('value', 'values')):
+            for fields in ({}, {one: {}, many: [{}]}, {many: []}, {many: {}}, {many: [{}, 1]}):
+                with self.assertRaises(ValueError):
+                    ce.entry_rows(dict(fields, list='objects'), one, many)
+        for last in ({'unknown': 1}, {'spawned_item/count': 1.5}, {'position': [0, 1]}):
+            data = fixture()
+            with self.assertRaises((AssertionError, ValueError)):
+                ce.add_entries(data, 'objects', None, {'full_name': 'first'}, [{'full_name': 'new'}, last])
+            self.assertEqual(data, fixture())
+        with self.assertRaises(ValueError):
+            ce.add_entries(fixture(), 'objects', {'full_name': 'first'}, {'full_name': 'first'}, [{}, {}])
+        for last in ({}, {'full_name': 'new'}, {'full_name': 'first'}):
+            data = fixture()
+            with self.assertRaises(ValueError):
+                ce.append_entries(data, 'objects', 2, 'full_name', [{'full_name': 'new'}, last])
+            self.assertEqual(data, fixture())
+        with self.assertRaisesRegex(ValueError, 'duplicate position'):
+            ce.append_entries(fixture(), 'objects', None, 'position',
+                              [{'position': [0., 1., 2.]}, {'position': [0., 1.0004, 2.]}], vectors=True)
+
+    def test_append_checks_both_keys_at_packed_precision(self):
+        for a, b in ((65536.001, 65536.003), ([1., 65536.001], [1., 65536.003]), (-1, 0xffffffff)):
+            data = fixture()
+            with self.assertRaisesRegex(ValueError, 'duplicate large'):
+                ce.append_entries(data, 'objects', 2, 'large', [{'large': a}, {'large': b}], vectors=True)
+            self.assertEqual(data, fixture())
+            ce.append_entry(data, 'objects', 2, 'large', {'large': a}, vectors=True)
+            before = bytes(data)
+            with self.assertRaisesRegex(ValueError, 'duplicate large'):
+                ce.append_entry(data, 'objects', 3, 'large', {'large': b}, vectors=True)
+            self.assertEqual(data, before)
+
     def test_cli_sorts_a_list_by_its_key(self):
         """The items dictionary in ascending ids, ties in their order; the read-back follows each entry."""
         rows = [{'dict_id': 7, 'name': 'c', 'ids': [1]}, {'dict_id': 2, 'name': 'a'},
@@ -896,6 +971,22 @@ class OtherTables(unittest.TestCase):
                        'ui_desc': {'props_list': [{'prop_id': 164, 'prop_value': '110'}]}})
         self.assertEqual(ce.ammo_card(ammo), {21: '200', 22: '20', 16: '15', 15: '0.5', 163: '250', 164: '110',
                                               165: '10', 176: '100'})
+
+    def test_an_ammo_card_keeps_both_range_factors(self):
+        def card(*ids):
+            return ce.ammo_card(config({
+                'data': {'k_damage': 1.2, 'buck_shot': 1, 'k_arp': 1.1, 'muzzle_speed': 430,
+                         'k_max_damage_distance': 1.4, 'k_min_damage_distance': 1.12,
+                         'k_min_damage_amount': 0.714285714},
+                'parameters': {'clip_size': 15, 'clip_weight': 0.7},
+                'ui_desc': {'props_list': [{'prop_id': n, 'prop_value': '0'} for n in (*ids, 176)]}}))
+
+        slug = card(204, 205)
+        self.assertNotIn(164, slug)
+        self.assertEqual((slug[204], slug[205], slug[176]), ('140', '112', '71.4286'))
+        for ids in [(), (164,), (204,), (205,), (164, 204, 205)]:
+            with self.subTest(ids=ids), self.assertRaisesRegex(ValueError, '204 and 205'):
+                card(*ids)
 
     def test_an_ammo_card_shows_the_rounds_own_bonuses(self):
         lines = [{'prop_id': 191, 'prop_value': '0'}, {'prop_id': 192, 'prop_value': '0'}]

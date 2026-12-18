@@ -108,14 +108,14 @@ impl LeftFind {
             let listener = site::listener(ctx).expect("on_objects_left's sensor (EDI)");
             let holder = site::holder(ctx).expect("on_objects_left's holder (EBP)");
             let owner = site::object(ctx).expect("on_objects_left's object (ESI)");
-            let object = read(holder.object());
+            let object = holder.object();
             let (first, end) = (listener.inside(), listener.inside_end());
             let count = match (first, end) {
                 (Some(first), Some(end)) => end.index_from(first).unwrap_or(0),
                 _ => 0,
             };
             let found = first.is_some_and(|first| {
-                (0..count).any(|i| first.at(i).holder().is_some_and(|h| read(h.object()) == object))
+                (0..count).any(|i| first.at(i).holder().is_some_and(|h| h.object() == object))
             });
             if found {
                 return LeftFind::Found;

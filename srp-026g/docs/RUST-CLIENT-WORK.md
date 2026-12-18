@@ -3,6 +3,177 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-19 — Sponge exit and physics references
+
+The revision 106 Research exit fault at `0x30949F` came from the last
+sensor reference to a destroyed physics object. Its holder lacked space
+for the allocator read by the final release. Patch 415 keeps the allocator
+in a third word. It leaves the world's teardown order, reference counts
+and saved records alone. See the [native trace](notes/client_patch.md#3154-physics-reference-lifetime).
+
+On the revision 106 base, `tools/check sponge` reproduced the fault before
+the fix. With the fix it passed (`4bc69b08ce2b`), covering all five
+constructors and final release by the owner, sensor destructor or zone
+deactivation. The stock control also faulted on late expiry at `0x3094F2`.
+
+The merge with `release/next` at `0a1fc1be3e` passed `sponge`
+(`81458715299e`), `zone-guards` (`92681195e972`), `executable-report-native`
+(`31e81646ce37`) and `hook-entry` (`11546b3bd412`, 46,211 cases). Two active
+Sponge II zones queued independently. The first deletion left one reference
+and the second freed it once. `patches-crate` (`1d43dc65cafd`) passed
+1,047 tests with five ignored and passed Clippy with warnings denied.
+The local `tools/test-build 106` executable
+has SHA-256 `54a90d604dd5700eab2f38496198013a92f31ad7f6c6d1c0ccebb3c65433840c`.
+
+For an in-game check, leave Research while a Sponge cloud overlaps a body,
+then rejoin. Repeat with two active Sponge II clouds. In-game verification
+and release remain open.
+
+## 2026-12-18 — Cascade with Rattle and Coil
+
+Patch 109 takes the recipients at activation. A shared Rattle uses the
+holder's power for steps and shots and the holder's Rattle II for bear
+traps. Patch 59 asks Rust for the emitter's gains before handing the
+sound proxy to the sound thread. Patch 94 allocates up to 20 simultaneous
+Rattle glows. Coil computes one set of targets around the holder and
+around living teammates within 6 m. The existing active record holds the
+result. The pending replay row covers both changes. Sponge is unchanged.
+
+- `artefact-wear` passed (`2744df62444c`). Unicorn covered the 6 m and
+  10 m boundaries, overlap, no relays, recipient and carrier movement,
+  the four-copy limit, wear, a Coil cutting a shared Rattle, late loads
+  and rollback. All 90 round-trip cases over eight fixture worlds passed.
+- `rattle` passed for point and first-person proxies, the real trap tick,
+  the carrier's skill and expiry in place. The standalone medical test
+  passed on all three kits, including the 20-instance pool exercise.
+  `footsteps` (`9cbb48bc772a`) and `hook-entry` (`c7b97d1a7b34`) passed.
+- `patches-crate` passed 1,047 tests with five ignored. `cargo:session`
+  passed 649 and `cargo:web-server` passed 201 with three ignored.
+  Clippy passed for all three. The runner left the Rattle, patches and
+  web-server results uncached because other inputs changed during testing.
+- `localization` (`f0f64601ef17`) and `localization-harness`
+  (`fd82202bd93f`) passed for the updated Cascade tooltip.
+
+No live release or playtest. In a local match, check a teammate's mist,
+footsteps and shots after leaving the 6 m circle, then cross a trap during
+Rattle II. For Coil, place a teammate 6 m ahead and a target 16 m ahead.
+The server bots' hearing model still has no artefact state.
+
+## 2026-12-18 — London deposits
+
+Both London ports now use an ordinary Sponge pool alongside Onyx.
+The map gives each anomaly its own three containers. The two pools share
+neither a draw nor a search site. All six types in the existing Keeper
+pool still have no containers.
+
+The shared Sponge reader accepts spawning and ready (1 and 2) only as
+unarmed copies. The world reader passes the owning anomaly's container
+count through both walks of its records. A hidden copy of any type still
+cannot spawn. Worn items are ineligible to spawn. The merge retains
+the release branch's support for Coil on Radar, Rattle on Chemical Plant,
+Sponge on School and the independent clouds of Sponge II. London adds no
+new record fields. Bot telemetry resolves the item ID from the existing
+dictionary. The map display uses the localized Sponge name.
+
+On the London feature branch, host tests passed for Sponge (9) and the
+validator (173 unit, 10 and 5
+integration tests). The validator's Clippy step stopped in the existing
+constant assertion at `hit_report.rs:263`. The client and server were
+built locally. A v0.42 Free for All replay rendered a Sponge during
+emergence. The earlier live garage run checked lift impacts and radiation
+with the previous item mix.
+
+Local match `0x3892d66e` on map 163 recorded an ordinary Sponge (copy 121)
+spawning at 54.55 s, ready at 59.55 s, in the player's inventory at
+114.60 s and in cloud state 8 at 119.60 s. At 259.70 s Sponge 123 and
+Onyx 128 were ready together. The Onyx occupied global container 3 in a
+core with three containers. The owning core's count establishes eligibility.
+The map as a whole supplies the index range. Copies 0–119 remained in the
+separate Keeper pool. All 34 observed spawning or ready Sponge records in
+this match had zero wear and an unarmed tail. No live late join checked.
+The session suite passed 642 cases and stopped on the existing retired
+modifier fixture in `persist.rs:1408`. The match-server suite and corpus
+checks remain incomplete. The owner asked to stop CPU-intensive testing.
+
+The final local scene export covered all 29 London projects. The client
+started at 2560×1440 fullscreen, 75 Hz. That build preceded integration
+with `release/next`. The two-pool regression now reads the state and
+activation time from the borrowed Sponge II records. The merged tree
+has not been built, tested, played or released.
+
+## 2026-12-18 — Rattle II and active mist
+
+Skill 543 uses bit 19 of modifier 40. Patch 109 skips only a bear trap's
+contact with the wearer of an active Rattle. It does so before entry and
+closest-player selection (0x307A02). No new saved fields. The existing
+`next` replay row includes the changed simulation. See [Rattle II](notes/rattle.md#rattle-ii).
+
+The pack maker checked all 14 original inputs and produced `rattle@8`
+(82 files, pack.json SHA-256
+`7df25d84de2a9fc6b31e86a83e374e8775ab8a06c9b6a8a84818ebf71d3913b4`).
+The emission rate is 65% of the former rate. The mist and point light are
+cool grey for all Rattles.
+
+- Ruffle `medical-skills` passed (`db5eb5ccfcd7`). Row V, column 1, locked
+  at 16 points, open at 17 alongside Sponge II and either sharing skill.
+- Unicorn `rattle` passed (`533c0fa00762`). The original trap tick and
+  entry logic ran with supplied physics overlaps. Cases included a silent
+  sprint, the placer's own trap, allied and enemy traps, simultaneous and
+  later entrants, expiry in place, the passive and unskilled controls and
+  a sensor with a different vtable. Pack checks covered both views and
+  23 worn tiers. The last tier emits nothing with a particle limit of one.
+- `patches-crate` passed (1,045 tests, five ignored, Clippy, `b2a026fe83ec`).
+  `cargo:web-server` passed (200 tests, three ignored, Clippy). The runner
+  skipped caching the latter because its inputs changed during the run.
+  `localization` (`08234d00a70e`) and `content-edit` (`f45f8b5527fa`) passed.
+  All checks ran one at a time on one low-priority core.
+
+No local match, visual playtest or release. Check the visibility of both
+views in play. The outstanding Sponge world checks below still apply
+before merging the combined changes.
+
+## 2026-12-18 — Sponge II
+
+Skill 536 uses bit 18 of artefact modifier 40. The pull records the
+current holder's skill. At impact, Sponge II releases the native weapon
+reference and inventory slot and leaves the same registered item on the
+ground for either team. The first cloud keeps the charge at release. The
+next holder gets 70% of that charge. Both gas damage per tick and cloud
+duration scale with charge, as does toxin recovery. Burst damage stays
+the same. Pilgrim restores charge while a living player carries the item
+in a passive slot. The next thrower needs their own Sponge II to leave it
+behind again.
+
+The client and server parse the armed bit, cloud mask and each independent
+cloud with `sponge::record`. Older records omit the extension. The weapon
+can already save an empty throw slot while the animation finishes. Replay
+compatibility has a pending entry in `simulation_changes.tsv`.
+
+Implementation started from `82c735a1fa`. Before per-tick damage scaling,
+the client patch suite passed 1,045 tests with five ignored and Clippy
+passed. The Pilgrim and quick-slot checks verified 49% → 70% → 100% and
+the armed state. All 190 validator tests passed. Clippy stopped at the
+existing constant assertion in `hit_report.rs:263`.
+
+Sponge II moved to row V, column 4, directly below Coil II. The normal
+four-column layout is unchanged. The single-core Ruffle check
+`tools/dev tools/check medical-skills` passed (`b52fd24231ab`). It verified
+the slot clears Cascade, locks at 16 points, opens at 17 and allows either
+Resonance or Cascade alongside Sponge II.
+
+After adding per-tick scaling, the single-core rerun of
+`check_sponge_026g.py` with sponge@12 passed. It covered enemy Use at
+impact, a competing pickup, rethrows with and without the skill, owner
+credit, rollback and independent expiry at 15, 10.5 and 7.35 seconds.
+After reloading the three overlapping clouds, the native receiver got
+0.008, 0.0056 and 0.00392 damage from the same 0.008 input. Penetration
+was unchanged. The final wiki and translation edits have not been retested.
+
+The native world round trips passed with the earlier build. The server
+recording check and local game build were stopped to reduce CPU use.
+A local match with the new records and both corpus checks remain pending
+before merge. No release.
+
 ## 2026-12-18 — Duplet feedback and MP-27M
 
 Patch 417 now handles the MP-27M (item 108, `izh_27_lancaster`) as
@@ -21,7 +192,7 @@ decision still uses the saved game state alone.
 - The HUD's frame 2 shared the three-round drawing with frames 3 and
   4. `tools/check hud-rewrites` passed (bd185be04345), including
   the two-circle mark and restoring both single and burst artwork.
-- [Patch 417](notes/client_patch.md#3154-double-barrel-duplet-patch-417-2026-12-18)
+- [Patch 417](notes/client_patch.md#3155-double-barrel-duplet-patch-417-2026-12-18)
   passed `tools/check duplet` for all three item IDs (28c5924079e7).
   It compared the linked selector, pellet calls, recoil, wear and clip
   end with the original callback. Renderer stubs checked both muzzle effects,

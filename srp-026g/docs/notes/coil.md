@@ -85,10 +85,15 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
 
 ## Resonance and Cascade
 
-- They share the tree's kinds alone (Spring, Larkspur, Onyx: `artefact_skills::Kind::of` is none for
-  the Sponge, the Rattle and the Coil): Resonance never shares a Coil's Interference and Cascade never
-  shares its disabling. A teammate near a Coil carrier is weakened by its Interference like anyone
-  (until Coil II), not made a carrier.
+- With Cascade, the same pulse covers a 10 m radius around the holder and around each
+  living teammate within 6 m of the holder at activation. A teammate standing exactly
+  6 m ahead can bring a target 16 m ahead into the pulse. Only the holder selects
+  the centres. Teammates cannot relay it farther.
+- The game takes the union of those areas before interrupting any active copies.
+  Overlapping areas hit a player once. The existing saved set of affected places
+  keeps the same duration, including wear, across movement and world restores.
+- Resonance leaves Interference with the carrier. Coil II still affects only
+  the passive. The pulse always hits both teams and the holder.
 - A weakened or disabled carrier's tree copies share at the power they have (`power`, the one
   factor): a Resonance share of a copy weakened to 90 % gives 90 %; a disabled carrier's copies
   share nothing; a copy of a teammate who was not reached still gives a disabled player its share.

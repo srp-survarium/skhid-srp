@@ -16,7 +16,7 @@ use artefact_carry::keeper;
 use crate::{
     artefact_skills::{
         Copies, Disabling, HitKind, Interference, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Reach,
-        Regeneration, Restoration, Room, SPRING_LISTS, Skills, State, Told, Weakens, disabling_ms, wears,
+        RattleGains, Regeneration, Restoration, Room, SPRING_LISTS, SharedKind, Skills, State, Told, Weakens, disabling_ms, wears,
     },
     raw,
     srp_modifiers::SrpModifier,
@@ -54,27 +54,27 @@ fn artefact_kind(artefact: raw::Artefact) -> Option<keeper::Kind> {
     super::artefact::kind(unsafe { artefact.item() })
 }
 
-/// An artefact's kind as the tree shares it; none for the Sponge and the Rattle.
-pub(super) fn kind_of(artefact: raw::Artefact) -> Option<Kind> {
-    Kind::of(artefact_kind(artefact)?)
+/// The effects a carried copy can lend to a teammate.
+fn kind_of(artefact: raw::Artefact) -> Option<SharedKind> {
+    SharedKind::of(artefact_kind(artefact)?)
 }
 
-/// Whether `artefact` is of a kind whose copies wear ([`wears`]).
+/// Whether the quick slot shows charge. Sponge II spends its own charge at impact.
 pub(super) fn worn_kind(artefact: raw::Artefact) -> bool {
-    artefact_kind(artefact).is_some_and(wears)
+    artefact_kind(artefact).is_some()
 }
 
 /// A copy at its activation (artefact_base::action's hook, after its enable_active): its kind and
-/// its active's milliseconds as that enable_active set them; none for a kind Cascade does not
-/// share (the Rattle).
-pub(super) fn activated(artefact: raw::Artefact) -> Option<(Kind, u32)> {
+/// its active's milliseconds as that enable_active set them. Coil has its own area hook.
+pub(super) fn activated(artefact: raw::Artefact) -> Option<(SharedKind, u32)> {
     let kind = kind_of(artefact)?;
     // SAFETY: the activating copy of that kind (its vtable checked), its own field.
     let ms = unsafe {
         match kind {
-            Kind::Spring => *artefact.spring().active_left(),
-            Kind::Lifebone => *artefact.lifebone().active_left(),
-            Kind::Onyx => *artefact.onyx().active_left(),
+            SharedKind::Both(Kind::Spring) => *artefact.spring().active_left(),
+            SharedKind::Both(Kind::Lifebone) => *artefact.lifebone().active_left(),
+            SharedKind::Both(Kind::Onyx) => *artefact.onyx().active_left(),
+            SharedKind::Rattle => *artefact.rattle().active_left(),
         }
     };
     Some((kind, ms))
@@ -84,14 +84,13 @@ pub(super) fn activated(artefact: raw::Artefact) -> Option<(Kind, u32)> {
 #[derive(Clone, Copy)]
 struct Carried {
     at: raw::Artefact,
-    kind: Kind,
+    kind: SharedKind,
     state: State,
 }
 
-/// The artefacts of `player`'s containers the tree reads, in their order (the Sponge and the
-/// Rattle left out).
+/// The copies a player can share, in container order.
 fn carried(player: raw::Player) -> impl Iterator<Item = Carried> {
-    contained(player).filter_map(|(at, kind, state)| Some(Carried { at, kind: Kind::of(kind)?, state }))
+    contained(player).filter_map(|(at, kind, state)| Some(Carried { at, kind: SharedKind::of(kind)?, state }))
 }
 
 /// The artefacts of `player`'s containers, in their order, each with its kind and state (empty
@@ -129,12 +128,17 @@ struct Own {
 /// while a Coil disables them, [`disabled`]). The one count of own copies: the sharing's room and
 /// what each carrier shares, the leg quarters, the cap where each passive is applied and the
 /// press's.
-fn own(thread: &Thread, player: raw::Player, kind: Kind) -> impl Iterator<Item = Own> {
-    let working = !disabled(thread, player);
+fn own(thread: &Thread, player: raw::Player, kind: SharedKind) -> impl Iterator<Item = Own> + '_ {
+    // Most sound events find no Rattle. Scan the Coil registry at most
+    // once, and only if this player actually carries the requested kind.
+    let mut working = None;
     carried(player)
         .filter(move |copy| copy.kind == kind && copy.state != State::Other)
         .enumerate()
-        .map(move |(index, copy)| Own { copy, counts: working && Room::counts_own(index) })
+        .map(move |(index, copy)| Own {
+            copy,
+            counts: Room::counts_own(index) && *working.get_or_insert_with(|| !disabled(thread, player)),
+        })
 }
 
 /// The player whose inventory holds `artefact`; none for one in no inventory.
@@ -226,7 +230,7 @@ fn interference(thread: &Thread, core: raw::CoreWorld, player: raw::Player) -> I
 
 /// A Coil's activation (artefact_base::action's hook 0x313333, after its enable_active set its
 /// time: the config's duration x modifier 39): its time at the power it fires with, and the places
-/// of every living player whose feet are within its reach of its holder's, its holder too (the
+/// of every living player within reach of the holder or one of its Cascade teammates (the
 /// owner, 2026-12-14: "when you activate it, you cannot activate artis too"): until its active ends,
 /// wherever they go, their artefacts give nothing and fire nothing ([`disabled`]). Each active one
 /// of theirs, a Coil's but, ends now and starts its cooldown when the disabling ends
@@ -255,14 +259,24 @@ pub fn coil_activated(ctx: &Context<'_>) {
     let source = Player::new(thread, activator);
     // SAFETY: the live activator's world core (0 in the lobby).
     let roster = Roster::of(thread, unsafe { activator.world_core() });
+    // Take all centres from the holder's position before cutting any actives. A
+    // teammate in a pulse can never relay it again. Each place is cut only once.
+    let cascade = skills(activator).reach(Phase::Active);
+    let ally = source.allies();
+    let centres = core::iter::once(source).chain(roster.iter().filter(|&player| {
+        cascade.is_some_and(|squared| player.active() && ally(player) && source.distance_squared(player) <= squared)
+    }));
     let mut reached = Reached::EMPTY;
+    for centre in centres {
+        for (place, player) in roster.indexed() {
+            if !reached.contains(place) && player.active() && reach.holds(centre.distance_squared(player)) {
+                reached = reached.with(place);
+            }
+        }
+    }
     // SAFETY: the Coil's own time, scaled above: how long it disables.
     let disabling = unsafe { *artefact.rattle().active_left() };
-    for (place, player) in roster.indexed() {
-        if !player.active() || !reach.holds(source.distance_squared(player)) {
-            continue;
-        }
-        reached = reached.with(place);
+    for player in roster.restricted(reached).iter() {
         for (copy, kind, state) in contained(player.get()) {
             if state == State::Active && kind != keeper::Kind::Coil {
                 cut_active(copy, disabling);
@@ -320,11 +334,13 @@ pub fn lifebone_uncounted(ctx: &Context<'_>) -> bool {
         use raw::site::artefact_own_lifebone as site;
         let Some(item) = site::lifebone(ctx) else { return false };
         if uncounted(ctx.thread(), item) { return true; }
+        let sponge = artefact_kind(item) == Some(keeper::Kind::Sponge);
+        let charge = if sponge { wear(item).power(WearRate::Sponge) } else { 1.0 };
         let power = power(ctx.thread(), item, Phase::Passive);
-        if power == 1.0 { return false; }
+        if power == 1.0 && charge == 1.0 { return false; }
         let Some(args) = site::frame(ctx) else { return false };
         let (Some(tick), Some(record)) = (args.tick(), args.record()) else { return false };
-        let scaled = regeneration_values(record).at_power(Regeneration {
+        let scaled = regeneration_values(record).at_charge(charge).at_power(Regeneration {
             rate: *tick.rate(), delay_ms: *tick.delay(), limit: *tick.limit()
         }, power);
         *tick.rate() = scaled.rate;
@@ -353,7 +369,7 @@ pub fn fire(ctx: &Context<'_>) {
 
 /// Whether one of `player`'s artefact containers holds an active Onyx.
 fn active_onyx(player: raw::Player) -> bool {
-    carried(player).any(|copy| copy.kind == Kind::Onyx && copy.state == State::Active)
+    carried(player).any(|copy| copy.kind == SharedKind::Both(Kind::Onyx) && copy.state == State::Active)
 }
 
 /// Onyx II: the landing of a player does no damage while an Onyx of a holder with the skill is
@@ -361,12 +377,12 @@ fn active_onyx(player: raw::Player) -> bool {
 /// with the copy, as Spring II's reload nodes do).
 fn landing_power(thread: &Thread, player: raw::Player) -> f32 {
     let own = if skills(player).onyx() {
-        carried(player).find(|copy| copy.kind == Kind::Onyx && copy.state == State::Active)
+        carried(player).find(|copy| copy.kind == SharedKind::Both(Kind::Onyx) && copy.state == State::Active)
     } else { None };
     if let Some(own) = own { return power(thread, own.at, Phase::Active); }
     // SAFETY: the landing player's live world.
     let roster = Roster::of(thread, unsafe { player.world_core() });
-    let (_, actives) = shared(roster, Player::new(thread, player), Kind::Onyx);
+    let (_, actives) = shared(roster, Player::new(thread, player), SharedKind::Both(Kind::Onyx));
     actives.iter().find(|&onyx| holder(onyx).is_some_and(|carrier| skills(carrier).onyx()))
         .map_or(0.0, |onyx| power(thread, onyx, Phase::Active))
 }
@@ -388,7 +404,7 @@ pub fn larkspur(ctx: &Context<'_>) {
         };
         item.item().artefact()
     };
-    if kind_of(artefact) != Some(Kind::Lifebone) {
+    if kind_of(artefact) != Some(SharedKind::Both(Kind::Lifebone)) {
         return;
     }
     let Some(player) = holder(artefact).filter(|&player| skills(player).larkspur()) else {
@@ -570,7 +586,7 @@ pub fn load(ctx: &Context<'_>) {
 /// Read at every getter's call, so it stops as soon as the rest cannot change it: with no room
 /// left (4 own copies), at a carrier without the skills (before its distance), and once both
 /// rooms are full.
-fn shared(roster: Roster<'_>, recipient: Player<'_>, kind: Kind) -> (Shared, Shared) {
+fn shared(roster: Roster<'_>, recipient: Player<'_>, kind: SharedKind) -> (Shared, Shared) {
     let none = Shared::new(Room::NONE);
     // SAFETY: the live recipient's own place.
     let place = srp_validate::Place::new(unsafe { *recipient.get().place() });
@@ -578,7 +594,11 @@ fn shared(roster: Roster<'_>, recipient: Player<'_>, kind: Kind) -> (Shared, Sha
         return (none, none);
     };
     let counted = own(roster.thread, recipient.get(), kind).filter(|own| own.counts).count();
-    let (mut passives, mut actives) = (Shared::new(Room::after(counted)), Shared::new(Room::after(counted)));
+    let mut passives = Shared::new(match kind {
+        SharedKind::Both(_) => Room::after(counted),
+        SharedKind::Rattle => Room::NONE,
+    });
+    let mut actives = Shared::new(Room::after(counted));
     let ally = recipient.allies();
     for carrier in roster.iter() {
         if !passives.open() && !actives.open() {
@@ -588,7 +608,8 @@ fn shared(roster: Roster<'_>, recipient: Player<'_>, kind: Kind) -> (Shared, Sha
             continue;
         }
         let skills = skills(carrier.get());
-        let (resonance, cascade) = (skills.reach(Phase::Passive), skills.reach(Phase::Active).is_some());
+        let resonance = skills.reach(Phase::Passive).filter(|_| passives.open());
+        let cascade = actives.open() && skills.reach(Phase::Active).is_some();
         if resonance.is_none() && !cascade {
             continue;
         }
@@ -623,6 +644,7 @@ impl super::world::Player<'_> {
             return Copies::default();
         }
         Copies::of(|kind| {
+            let kind = SharedKind::Both(kind);
             let own = own(self.thread, self.this, kind).filter(|own| own.counts && kind.gives(Phase::Passive, own.copy.state)).count();
             let (passives, _) = shared(roster, recipient, kind);
             (own, passives.iter().count())
@@ -634,12 +656,10 @@ impl super::world::Player<'_> {
     /// passive adds its `data/passive/srp_quiet_steps_modifier` times its power; an active one
     /// adds none (its active silences the steps, patch 59).
     pub fn rattle_quiet_steps(&self) -> f32 {
-        contained(self.this)
-            .filter(|&(_, kind, state)| kind == keeper::Kind::Rattle && state != State::Other)
-            .enumerate()
-            .filter(|&(nth, (_, _, state))| Room::counts_own(nth) && state == State::Passive)
+        own(self.thread, self.this, SharedKind::Rattle)
+            .filter(|own| own.counts && own.copy.state == State::Passive)
             // SAFETY: a Rattle by its vtable (its kind), its own float.
-            .map(|(_, (at, _, _))| unsafe { *at.rattle().passive_quiet() } * power(self.thread, at, Phase::Passive))
+            .map(|own| unsafe { *own.copy.at.rattle().passive_quiet() } * power(self.thread, own.copy.at, Phase::Passive))
             .sum()
     }
 }
@@ -691,9 +711,14 @@ fn holder_rate(thread: &Thread, player: raw::Player) -> WearRate {
     if master { WearRate::Master } else { WearRate::Standard }
 }
 
-/// The rate a copy wears at: its holder's, the standard one in no inventory.
+/// Sponge II always keeps 70%, even if a different player takes it.
+fn copy_rate(kind: Option<keeper::Kind>, holder: WearRate) -> WearRate {
+    if kind == Some(keeper::Kind::Sponge) { WearRate::Sponge } else { holder }
+}
+
+/// The rate used by the quick slot and the Pilgrim restoration clock.
 pub(super) fn rate(thread: &Thread, item: raw::Artefact) -> WearRate {
-    holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player))
+    copy_rate(artefact_kind(item), holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player)))
 }
 
 fn holder_power(thread: &Thread, player: raw::Player, remaining: f32) -> f32 {
@@ -708,9 +733,12 @@ fn holder_power(thread: &Thread, player: raw::Player, remaining: f32) -> f32 {
 /// its holder's time, as [`restore`] gives it back).
 pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> (ArtefactWear, Strength) {
     let wear = wear(item);
-    let Some(player) = holder(item) else { return (wear, Strength::steady(wear.power(WearRate::Standard))) };
-    let rate = holder_rate(thread, player);
-    let share = |wear: ArtefactWear| holder_power(thread, player, wear.power(rate));
+    let rate = rate(thread, item);
+    let Some(player) = holder(item) else { return (wear, Strength::steady(wear.power(rate))) };
+    let share = |wear: ArtefactWear| {
+        let charge = wear.power(rate);
+        if rate == WearRate::Sponge { charge } else { holder_power(thread, player, charge) }
+    };
     // SAFETY: the live copy's own state.
     let state = State::parse(unsafe { *item.state() });
     if state == State::Active {
@@ -732,7 +760,9 @@ pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> (ArtefactWear
 /// ([`disabled`]). What every effect a copy gives is scaled by: a copy worn to 90 % near one Coil
 /// works at 81 %.
 pub(super) fn power(thread: &Thread, item: raw::Artefact, phase: Phase) -> f32 {
-    let wear = phase_wear(item, phase);
+    // The Sponge's own charge scales its rate addition in lifebone_uncounted. Kit bonuses
+    // and interference still apply to the whole modifier, as on a fresh Sponge.
+    let wear = if artefact_kind(item) == Some(keeper::Kind::Sponge) { ArtefactWear::FRESH } else { phase_wear(item, phase) };
     let Some(player) = holder(item) else {
         return wear.power(WearRate::Standard);
     };
@@ -788,7 +818,7 @@ fn own_springs(thread: &Thread, list: raw::ModifierList, index: u32) -> Option<f
         // SAFETY: a kit's lists, one for each of its 68 indices (the Spring lists among them).
         kit_modifiers(player.get()).is_some_and(|modifiers| unsafe { modifiers.lists().at(index as usize) } == list)
     })?;
-    let mut changed = own(thread, player.get(), Kind::Spring).filter_map(|own| SpringNodes::changed(thread, own));
+    let mut changed = own(thread, player.get(), SharedKind::Both(Kind::Spring)).filter_map(|own| SpringNodes::changed(thread, own));
     let first = changed.next()?;
     let mut springs = [const { None }; CONTAINERS];
     springs[0] = Some(first);
@@ -840,7 +870,7 @@ pub fn own_modifiers(ctx: &mut Context<'_>, index: u32) -> bool {
 fn shared_springs(thread: &Thread, modifiers: raw::PlayerParamsModifiersContainer, index: u32) -> Option<f32> {
     let roster = Roster::of(thread, Some(match_core()?));
     let recipient = roster.iter().find(|player| kit_modifiers(player.get()) == Some(modifiers))?;
-    let (passives, actives) = shared(roster, recipient, Kind::Spring);
+    let (passives, actives) = shared(roster, recipient, SharedKind::Both(Kind::Spring));
     let passive = passives.iter().fold(0.0, |sum, spring| sum + spring_nodes(thread, spring, Phase::Passive, index));
     Some(actives.iter().fold(passive, |sum, spring| sum + spring_nodes(thread, spring, Phase::Active, index)))
 }
@@ -993,7 +1023,7 @@ pub fn shared_protection(ctx: &mut Context<'_>) {
             return;
         };
         let roster = Roster::of(ctx.thread(), recipient.world_core());
-        let (passives, actives) = shared(roster, Player::new(ctx.thread(), recipient), Kind::Onyx);
+        let (passives, actives) = shared(roster, Player::new(ctx.thread(), recipient), SharedKind::Both(Kind::Onyx));
         let (kind, part) = (*hit.kind(), pool.name() as *const u8);
         let own_active = active_onyx(recipient);
         let protections = passives
@@ -1086,7 +1116,7 @@ pub fn shared_regeneration(ctx: &mut Context<'_>) {
             crate::artefact_skills::Pools::Outside => roster,
             crate::artefact_skills::Pools::Candidates(places) => roster.restricted(places),
         };
-        let (passives, _) = shared(roster, Player::new(ctx.thread(), recipient), Kind::Lifebone);
+        let (passives, _) = shared(roster, Player::new(ctx.thread(), recipient), SharedKind::Both(Kind::Lifebone));
         let part = pool.name() as *const u8;
         let mut tick = None;
         for (record, power) in passives.iter().filter_map(|item| lifebone_regeneration(item, part).map(|r| (r, power(ctx.thread(), item, Phase::Passive)))) {
@@ -1158,8 +1188,8 @@ pub fn wear_load(ctx: &mut Context<'_>) {
 
 /// The Pilgrim container's restoration at a player's tick (`battery.carrier_tick`: EDI now, EBP the
 /// tick's ms): a living holder whose current kit restores ([`SrpModifier::ArtefactRestore`]) gets
-/// the tick's uses back on each worn copy of its containers in its passive, of every kind that
-/// wears ([`wears`]), at the holder's wear rate (an active copy keeps the power it fires with). A
+/// the tick's uses back on each worn copy in its passive, at the same rate the quick slot
+/// shows. Armed copies and the clouds of earlier throws keep the charge they fired with. A
 /// restored Spring's movement node is read at the next selection of the holder's animations, so
 /// one is asked for this tick, as a Spring linked or unlinked is.
 pub fn restore(ctx: &Context<'_>) {
@@ -1170,7 +1200,7 @@ pub fn restore(ctx: &Context<'_>) {
     if unsafe { *player.alive() } == 0 {
         return;
     }
-    let resting = || contained(player).filter(|&(_, kind, state)| wears(kind) && state == State::Passive);
+    let resting = || contained(player).filter(|&(_, _, state)| state == State::Passive);
     if resting().all(|(copy, ..)| wear(copy) == ArtefactWear::FRESH) {
         return;
     }
@@ -1182,7 +1212,7 @@ pub fn restore(ctx: &Context<'_>) {
     let mut spring = false;
     for (copy, kind, _) in resting() {
         let worn = wear(copy);
-        let restored = restoration.restored(worn, rate, now, elapsed);
+        let restored = restoration.restored(worn, copy_rate(Some(kind), rate), now, elapsed);
         if restored != worn {
             set_wear(copy, restored);
             spring |= kind == keeper::Kind::Spring;
@@ -1193,29 +1223,73 @@ pub fn restore(ctx: &Context<'_>) {
     }
 }
 
+pub(super) fn spend_use(item: raw::Artefact) {
+    set_wear(item, wear(item).after_use());
+}
+
 pub fn wear_use(ctx: &mut Context<'_>) {
     // SAFETY: the site holds the live artefact base.
     if let Some(item) = unsafe { raw::site::artefact_wear_use::item(ctx) }
-        && worn_kind(item) {
-        set_wear(item, wear(item).after_use());
+        && artefact_kind(item).is_some_and(wears) {
+        spend_use(item);
     }
 }
 
-/// A carried Rattle's share of full power, for patch 59's quiet (`artefact.rattle_power`, from
-/// rattle_026g.c `gains`, a Rattle in its passive or active): its active's while it is active
-/// (the power it fired with), its passive's otherwise.
-pub fn rattle_power(ctx: &Context<'_>) {
-    use raw::site::artefact_rattle_power as site;
-    // SAFETY: the quiet's frame: a live Rattle in its holder's containers, and the float its
-    // caller owns.
-    unsafe {
+/// Both sound and trap contacts use the same active copies. Own copies take
+/// room first, including passive ones. A shared copy keeps its original holder.
+fn active_rattles(thread: &Thread, player: raw::Player) -> impl Iterator<Item = raw::Artefact> + '_ {
+    let local = own(thread, player, SharedKind::Rattle)
+        .filter(|own| own.counts && own.copy.state == State::Active)
+        .map(|own| own.copy.at);
+    // SAFETY: the emitting or touching player owns this world reference for the hook.
+    let roster = Roster::of(thread, unsafe { player.world_core() });
+    let (_, lent) = shared(roster, Player::new(thread, player), SharedKind::Rattle);
+    local.chain(lent.copies.into_iter().flatten())
+}
+
+/// Only the bear trap's sensor ignores a player receiving Rattle II. The normal active
+/// state ends on expiry, death or a Coil's cut_active. Wear still affects the
+/// sound, but this interaction lasts for the whole activation at any speed.
+pub fn bypasses_trap(ctx: &Context<'_>) -> bool {
+    use raw::site::artefact_trap_contact as site;
+    // SAFETY: query_overlapping_objects keeps its sensor and this loose_ptr
+    // alive until the contact loop finishes. Other sensors use this loop too.
+    let owner = unsafe {
+        let Some(sensor) = site::sensor(ctx) else { return false };
+        if *sensor.vtable() != raw::image::TRAP_SENSOR_VTABLE {
+            return false;
+        }
+        site::contact(ctx).and_then(|entry| entry.holder()?.object()?.owner())
+    };
+    // SAFETY: the live physics owner's player cast is the same one the
+    // trap uses to measure distance. Bodies without a player pass through.
+    let Some(player) = owner.and_then(|owner| unsafe { raw::engine_collision_owner(Some(owner)) }) else {
+        return false;
+    };
+    active_rattles(ctx.thread(), player)
+        .any(|item| holder(item).is_some_and(|carrier| skills(carrier).rattle_ii()))
+}
+
+/// Patch 59 asks once per sound, on the thread creating the proxy. The sound
+/// thread reads only the resulting quiet mark, never the active roster.
+pub fn rattle_gains(ctx: &Context<'_>) {
+    use raw::site::artefact_rattle_gains as site;
+    // SAFETY: patch 59 passes the emitting player and storage for both gains.
+    let (player, out) = unsafe {
         let Some(frame) = site::frame(ctx) else { return };
-        let (Some(rattle), Some(cell)) = (frame.rattle(), frame.power()) else { return };
-        let phase = match State::parse(*rattle.state()) {
-            State::Active => Phase::Active,
-            State::Passive | State::Other => Phase::Passive,
-        };
-        *cell.value() = power(ctx.thread(), rattle, phase);
+        let (Some(player), Some(out)) = (frame.player(), frame.gains()) else { return };
+        (player, out)
+    };
+    let mut gains = RattleGains::NORMAL;
+    for item in active_rattles(ctx.thread(), player) {
+        // SAFETY: active_rattles checked the Rattle vtable before reading its fields.
+        let (steps, shots) = unsafe { (*item.rattle().active_steps(), *item.rattle().active_shots()) };
+        gains.apply(steps, shots, power(ctx.thread(), item, Phase::Active));
+    }
+    // SAFETY: the caller owns this two-float result until the hook returns.
+    unsafe {
+        *out.steps() = gains.steps;
+        *out.shots() = gains.shots;
     }
 }
 

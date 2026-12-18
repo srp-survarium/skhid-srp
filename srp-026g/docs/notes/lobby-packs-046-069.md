@@ -286,6 +286,119 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
   0.26's), the shadow proxies (`shadow_proxy_geom`: 0.26 has none), the fridge's sound, 0.69d
   metalness and detail maps, exposure, white balance and tone curve.
 
+## Room lighting after the port
+
+`scripts/content-edit/room-lighting-1.json` edits the Room's
+`projects/lobby_scene/camp_069/client_project` and the two counters'
+resin decal over `lobby-camp-069@18`.
+The original light names identify the objects even when the light type
+changes. The named edits check the results of the indexed edits before
+any objects leave the list.
+
+- A point light outside the rear window projected bright strips onto the
+  ceiling. Just inside the window a point light still drew a wedge above
+  the curtain. A wide spot aimed into the room lights the character, with
+  a weaker unshadowed source for light reflected into the window recess.
+- The character spotlight used to end in a diagonal line above the axe
+  beside the door. Its cone ends at 3.515 m, but at a penumbra angle of
+  1.32 radians its [light fell off](renderer-026g.md#42-point-and-spot-lights)
+  over 5.73 m. At 2.4 radians the line disappeared from the wall, but
+  the end of the cone still crossed the rug. At 2.624 radians with a
+  slightly higher aim it clears the rug, too. The ambient box behind the
+  axe fades over 0.62 m. Softening the box alone left the line visible.
+  The contact shadows behind the axe and crate are separate.
+- At dusk the two side windows supply cooler light. A 30° elevation and
+  344° azimuth place the window shadows across the rug at the character's
+  feet. At 18° and 18° the light cut across the sink and chair. At 24°
+  and 322° much of it fell below the default camera. An unshadowed fill
+  near the sink keeps the far wall clear of spotlight edges.
+- Both kerosene lanterns use the standing model. The wall lamp's bracket
+  was hard to see from the lobby camera, so the lamp looked suspended
+  above the kettle. The bases now sit at the surface heights of the desk
+  (0.9725 m) and the cupboard (0.763 m). The bottle moved to the opposite
+  side of the stove to leave the lamp in view.
+- Each lantern has a frame, lit glass and an `fx/lights/oil_lamp` flame.
+  The workbench's two existing 256-texel spots cast shadows from beside
+  the glass. Their unshadowed fills keep detail on the dark side of the
+  mug and kettle. The lanterns supply most of the warm light. A less
+  saturated chandelier and cooler reflected light keep the ochre
+  wallpaper from tinting the whole scene yellow.
+- The weapon preview looks along −X at (−1.60, 1.37, 3.255). The lamp
+  handle used to cross the barrel in this view. The desk lantern now
+  sits at the near end of the desk, 0.63 m along Z from the weapon,
+  at 64% scale. The mug sits beside it. Workshop point light (2) lights
+  the receiver from above and on the camera side. Its 1.55 m range
+  keeps the light off the standing character. Check both Attachments
+  and Appearance with a dark weapon and the PPSh's wooden stock.
+- The pillow and blanket are a single model. They sit on a thin stock
+  mattress on the back rug, with an open book beside it. Light from the
+  rear sill crosses the folds. These props are decorative.
+- The two chandelier bulbs light the plaster without projecting the shades
+  onto it. Disabling only the upward face of the shared point light still
+  left shadows from its side faces. A single downward spot under the bulbs
+  now casts the chandelier's shadows below the fixture.
+- The fixture sits 0.71 m closer to the windows so the lit shade clears
+  the helmet in the default view. Its support, bulbs, three light sources,
+  collision shapes and camera blocker move by the same amount.
+- A local test with three coloured spots at the same position confirmed
+  their directions. Rotation `[0, 0, 0]` lit the floor, `[0, 0, π]` lit
+  the ceiling and `[π/2, 0, 0]` lit the wall behind the sink.
+- The two ambient spheres formerly at the bulbs spread reflected light
+  near the ceiling over the chair and near the bedding. At intensities
+  1.009 and 1.027 they add up to 0.009 and 0.027 times their colour.
+  The old 17 m sphere at intensity 0.04 darkened the plaster facing it.
+  Removing it and reducing the Room's ambient occlusion softens the wall
+  junctions. A dim upward spot near the door simulates light reflected by
+  the wallpaper.
+- The room probe's blend extends beyond the plaster. The shelf's two
+  ambient boxes fade over a wider band. In 0.26g an ambient light below
+  intensity 1 darkens or tints what is already there. See the blend rules
+  in [renderer-026g.md](renderer-026g.md#54-ambient-lights-0x181eb0-per-list-body-0x181660).
+- Only `counter3` and `counter4` use the ported `decals/resin` material.
+  Their lower panels were nearly black. Raising the multiply decal's
+  `constant_emissive_multiplier` from 1 to 3 reveals the wood grain on
+  the shelves and leaves the recesses dark. Changing transparency alone
+  had little effect. The diagnostic client crashed twice before login
+  with `use_temissive` disabled, including with a single clean patch.
+  The working material keeps the texture and shader variant.
+
+### Checking where Room spotlights stop
+
+The renderer stops drawing a spot at its axial range `r`. Light can
+still be visible on that plane inside a disc of radius
+`b = r / tan(penumbra / 2)`. Outside this disc only the shader's 0.001
+attenuation floor raised to the light's power remains. For a light at
+height `h` with unit direction `d`, check the disc's vertical extent
+`h + r * d.y ± b * sqrt(1 - d.y²)` against the room. All seven spots
+here have zero Y rotation, so `d.y = -cos(rotation.x) * cos(rotation.z)`.
+
+| Source (index in the port) | Disc height in metres |
+| --- | ---: |
+| Desk lantern (8) | −1.43 to −0.18 |
+| Cupboard lantern (10) | −1.42 to −0.13 |
+| Window (19) | −1.20 to −0.13 |
+| Reflected light by the door (20) | 5.23 |
+| Chandelier (21) | −1.45 |
+| Character (23) | 0.12 to 1.92 |
+| Rear sill (24) | −1.81 to −0.23 |
+
+Five discs are below the floor and one is above the ceiling. The
+character light ends in open space over the rug. Check that space
+again if adding furniture. Point lights fade inside their spherical
+volumes.
+
+The two lanterns and the window light now aim farther down. Check the
+contact shadows under the mug, stove and radiator as well as the rug.
+The bright bands across the rug come from the windows and should stay
+visible when the spotlights fade.
+
+For comparison, use the diagnostic camera at 1600 × 900 with shadow
+quality 1. Check yaw −10°, pitch 23°, distance 2.30 m facing the chandelier
+and yaw 160°, pitch 19°, distance 2.40 m looking back at the curtain.
+Inspect the junction above the doorway at yaw −65°, pitch 31°, distance
+2.25 m. Check the character and the empty Room at yaw 0°, pitch 0°,
+distance 1.96 m.
+
 ## What softens a shadow in 0.26g
 
 Read 2026-10-31 in the stock point-light shader (`shaders/sm_4_0/point_light_accumulator.ps`,

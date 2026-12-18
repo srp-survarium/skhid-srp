@@ -8,7 +8,7 @@
 //!
 //! The object is Rattle's (artefact<artefact_rattle_core>, 360h bytes, built
 //! by its constructor 0x25FA10: a bare artefact_base and its drawable at
-//! +340h), then the sponge's fields (`skhid::sponge`, 6C8h bytes). Its
+//! +340h), then the sponge's fields (`skhid::sponge`, 8C8h bytes). Its
 //! vtables are the generated copies of patch `sponge`'s TOML (Rattle's with
 //! ten slots ours, its drawable's, grenade_core's hit inflictor's).
 //!
@@ -23,10 +23,14 @@ use core::ffi::c_void;
 use core::num::NonZeroU32;
 use core::sync::atomic::{AtomicU32, Ordering};
 
+use ::sponge::gas::{self, Gas, Index, Mask, Slot};
 use ::sponge::machine::{self, Consumed, Effect, Event, Hold, Physics, Rules, State, Step, Thrower};
 use ::sponge::record::{self, Field, Motion, Saved};
 use ::sponge::{GameTime, Place, TICK};
-use artefact_carry::keeper::Kind;
+use artefact_carry::{carry::Time, ground::Drop, keeper::Kind};
+use srp_validate::world::{ArtefactWear, WearRate};
+
+use super::{artefact_skills, carry_ground::GroundItem};
 
 use super::world::{PhysicsWorld, read};
 use super::{Context, GameCell, Handle, Reg, Thread};
@@ -61,6 +65,10 @@ const MAX_ZONES: u32 = 4;
 const CLASS_MODEL: u32 = 0xF;
 const CLASS_PARTICLE: u32 = 0x3D;
 const CLASS_DAMAGE_ZONE: u32 = 0x75;
+/// Model, particle, sound, ordinary zone, then one zone per independent cloud.
+const REQUESTS: usize = 4 + gas::CAPACITY;
+const _: () = assert!(raw::Sponge::SIZE == 0x6C8 + gas::CAPACITY * raw::SpongeGas::SIZE);
+const _: () = assert!(raw::SpongeGas::SIZE == 8 + core::mem::size_of::<Slot>());
 /// The modifiers the splash and the throw take (0x30A3A0, 0x30A3D3, 0x30A2CC).
 const M_DAMAGE: u32 = 11;
 const M_RADIUS: u32 = 12;
@@ -380,6 +388,26 @@ impl<'t> Sponge<'t> {
         unsafe { self.this.zone() }
     }
 
+    fn gas(&self, index: Index) -> raw::SpongeGas {
+        // SAFETY: Index is bounded by the fixed array in this Sponge.
+        unsafe { self.this.gas().at(index.get()) }
+    }
+
+    fn gas_slot(&self, index: Index) -> Slot {
+        // SAFETY: the aligned field holds a Slot, initially zero (Vacant).
+        unsafe { self.gas(index).slot().cast::<Slot>().read() }
+    }
+
+    fn set_gas_slot(&self, index: Index, slot: Slot) {
+        // SAFETY: as gas_slot. Only the simulation thread changes it.
+        unsafe { self.gas(index).slot().cast::<Slot>().write(slot) }
+    }
+
+    fn gas_zone(&self, index: Index) -> Option<raw::DamageZone> {
+        // SAFETY: the resource held by this slot until destruction.
+        unsafe { self.gas(index).zone() }
+    }
+
     fn transform(&self) -> Matrix {
         // SAFETY: its m_transform field.
         read_matrix(unsafe { self.this.transform() })
@@ -402,9 +430,14 @@ impl<'t> Sponge<'t> {
         unsafe { core::ptr::write_unaligned(self.inflictor().position().cast::<[f32; 3]>(), position(m)) }
     }
 
-    fn rules(&self) -> Rules {
+    fn cloud_rules(&self, wear: ArtefactWear) -> Rules {
         // SAFETY: the cloud duration initialized from this Sponge's config.
-        Rules { duration_ms: unsafe { read(self.this.duration()) } }
+        let rules = Rules { duration_ms: unsafe { read(self.this.duration()) } };
+        rules.at_charge(wear.power(WearRate::Sponge))
+    }
+
+    fn rules(&self) -> Rules {
+        self.cloud_rules(artefact_skills::wear(self.artefact()))
     }
 
     fn physics_id(world: raw::BulletPhysicsWorld) -> Physics {
@@ -417,7 +450,7 @@ impl<'t> Sponge<'t> {
         self.physics_world().filter(|w| w.address() == physics.0.get())
     }
 
-    /// One event that only changes the state (and the game state 6 at the pull).
+    /// One event that only changes the state (and the game state 7 at the pull).
     fn step(&self, event: Event) -> Step {
         let step = machine::transition(&self.rules(), self.state(), event);
         self.set_state(step.state);
@@ -474,20 +507,15 @@ fn modified(player: raw::Player, index: u32, b: f32) -> f32 {
 }
 
 impl Sponge<'_> {
-    fn owner_player(&self) -> Option<raw::Player> {
-        let place = self.state().thrower().place()?;
-        place_player(self.world()?, place.get())
-    }
-
-    /// His game object: the killer a hit names.
-    fn owner_object(&self) -> Option<raw::HitInstigator> {
-        // SAFETY: the live player's game object, inside it.
-        self.owner_player().map(|p| unsafe { p.game_object() })
+    fn owner_player(&self, place: Option<Place>) -> Option<raw::Player> {
+        place_player(self.world()?, place?.get())
     }
 
     fn holder_thrower(&self) -> Thrower {
+        let Some(holder) = self.holder() else { return Thrower::Nobody };
         // SAFETY: the live holder's place byte.
-        match self.holder().and_then(|p| Place::new(unsafe { read(p.place()) })) {
+        match Place::new(unsafe { read(holder.place()) }) {
+            Some(place) if artefact_skills::skills(holder).sponge_ii() => Thrower::SpongeII(place),
             Some(place) => Thrower::Place(place),
             None => Thrower::Nobody,
         }
@@ -633,14 +661,15 @@ impl Sponge<'_> {
 // ---- the damage zone -------------------------------------------------------
 
 /// What a sponge's zone's hits name: its thrower's object (0 none), its
-/// inflictor and it.
+/// inflictor, the item and the charge of this particular throw.
 #[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 struct Hit {
     zone: u32,
     instigator: u32,
     inflictor: u32,
     item: u32,
+    charge: f32,
 }
 
 /// The zone hit hooks' state (sponge.zone_hit, sponge.zone_hit_done): no
@@ -661,8 +690,8 @@ impl Sponge<'_> {
     /// 0.28's 0x51E520 (as 0.26g's anomaly does it, 0x31B9A0): the zone's
     /// geometries' ghosts into the physics world, its timers reset. Its
     /// vt+1Ch activation is damage_zone's 0x75AF0 (`ret 4`): nothing.
-    fn zone_on(&self) {
-        let (Some(zone), Some(world)) = (self.zone(), self.physics_world()) else { return };
+    fn zone_on(&self, zone: raw::DamageZone) {
+        let Some(world) = self.physics_world() else { return };
         // SAFETY: our zone, the registered world's physics world.
         unsafe {
             zone.set_physics(Some(world));
@@ -672,28 +701,31 @@ impl Sponge<'_> {
         }
     }
 
-    fn zone_off(&self, flag: u32) {
-        if let Some(zone) = self.zone() {
-            // SAFETY: our zone.
-            unsafe { raw::engine_zone_deactivate(at!(zone), flag) };
-        }
+    fn zone_off(zone: raw::DamageZone, flag: u32) {
+        // SAFETY: our zone, active in this world.
+        unsafe { raw::engine_zone_deactivate(at!(zone), flag) };
     }
 
-    pub fn zone_active(&self) -> bool {
+    fn active(zone: raw::DamageZone) -> bool {
         // SAFETY: our zone's flag.
-        self.zone().is_some_and(|z| unsafe { read(z.active()) } != 0)
+        unsafe { read(zone.active()) != 0 }
     }
 
-    fn geometry(&self) -> Option<raw::CollisionGeometry> {
-        let zone = self.zone()?;
-        // SAFETY: our zone's geometry list, its count checked.
-        unsafe { (read(zone.geometry_count()) != 0).then(|| zone.geometries()).flatten()?.geometry() }
+    /// Only the one-shot zone belongs to the throw state. Clouds left on the
+    /// ground by Sponge II must never block the next pull or release.
+    pub fn zone_active(&self) -> bool {
+        self.zone().is_some_and(Self::active)
     }
 
-    /// 0.28's +A8h (0x4AE930): the zone's sound and effect zones where the
-    /// explosion is, their own offsets kept (local x transform).
-    fn zone_place(&self, transform: &Matrix) {
-        let Some(zone) = self.zone() else { return };
+    /// 0.28's +A8h (0x4AE930): the zone's collision, sound and effect zones
+    /// at the burst, with their own offsets (local x transform).
+    fn zone_place(&self, zone: raw::DamageZone, transform: &Matrix) {
+        // SAFETY: the zone owns the first geometry slot when the count is nonzero.
+        unsafe {
+            if read(zone.geometry_count()) != 0 && let Some(shape) = zone.geometries().and_then(|g| g.geometry()) {
+                raw::engine_geometry_set_transform(Some(shape), transform.as_ptr());
+            }
+        }
         // SAFETY: our zone's matrices, their counts checked; our locals.
         unsafe {
             let sounds = read(self.this.sounds()).min(read(zone.sound_count()));
@@ -712,9 +744,9 @@ impl Sponge<'_> {
     /// The zone's tick (0x319A70), its hits the thrower's (the hit hooks read
     /// ZONE_HIT): the instigator found again from the thrower's place for
     /// each tick, none kept after it.
-    fn zone_tick(&self, dt: u32, time: u32) {
-        let Some(zone) = self.zone() else { return };
-        let instigator = self.owner_object();
+    fn zone_tick(&self, zone: raw::DamageZone, owner: Option<Place>, wear: ArtefactWear, dt: u32, time: u32) {
+        // SAFETY: a live player's game object, inside it.
+        let instigator = self.owner_player(owner).map(|p| unsafe { p.game_object() });
         // SAFETY: our inflictor's field.
         unsafe { self.inflictor().set_instigator(instigator) };
         let hit = Hit {
@@ -722,6 +754,7 @@ impl Sponge<'_> {
             instigator: instigator.map_or(0, |o| o.address()),
             inflictor: self.inflictor().address(),
             item: self.this.address(),
+            charge: wear.power(WearRate::Sponge),
         };
         ZONE_HIT.set(self.thread, ZoneHit::Ticking(hit));
         // SAFETY: our zone, ticked as the anomaly ticks its own.
@@ -742,9 +775,12 @@ pub fn zone_hit(ctx: &mut Context<'_>) {
     if zone.address() != hit.zone {
         return;
     }
-    // SAFETY: the site's frame: the call's arguments pushed so far.
+    // SAFETY: this hook sees the live receiver call's arguments on the stack.
     if let Some(frame) = unsafe { raw::site::sponge_zone_hit::frame(ctx) } {
+        // SAFETY: the game pushed the damage after applying distance and elapsed
+        // time. Change only this hit, leaving penetration and the zone config intact.
         unsafe {
+            *frame.damage() *= hit.charge;
             *frame.inflictor() = hit.inflictor;
             *frame.item() = hit.item;
         }
@@ -828,13 +864,19 @@ impl Sponge<'_> {
 
 // ---- the explosion -------------------------------------------------------
 
+fn upright(centre: [f32; 3]) -> Matrix {
+    let mut cloud = IDENTITY;
+    cloud[12..15].copy_from_slice(&centre);
+    cloud
+}
+
 impl Sponge<'_> {
     /// 0.28's 0x513FD0: the splash's parameters, the thrower's radius (12)
     /// and damage (11) modifiers on them, the inflictor this one naming him
     /// (a thrower out of the match neither).
-    fn splash_hit(&self, centre: [f32; 3], time: u32) {
+    fn splash_hit(&self, centre: [f32; 3], time: u32, owner: Option<Place>) {
         let mut out = raw::SplashParametersStorage::zeroed();
-        let player = self.owner_player();
+        let player = self.owner_player(owner);
         // SAFETY: our template copied into our room, the world's hit manager.
         unsafe {
             let hit = out.handle();
@@ -859,27 +901,88 @@ impl Sponge<'_> {
     }
 
     /// The explosion at `transform`: the splash there, the zone on at the
-    /// cloud's place (`cloud_at`), out of the physics world, game state 7,
+    /// cloud's place (`cloud_at`), out of the physics world, game state 8,
     /// the passive out (0.28 leaves it in the thrower's list). Still in its
     /// slot while a throw state holds it.
     fn explode(&self, transform: &Matrix, physics: Option<Physics>, time: u32) {
         let burst = position(transform);
         self.place(transform);
-        self.splash_hit(burst, time);
+        self.splash_hit(burst, time, self.state().thrower().place());
         let cloud = self.cloud_at(burst);
         self.set_transform(&cloud); // the cloud's: its hits' position, and what a world keeps of it
         self.place(&cloud);
-        self.zone_on();
-        if let Some(geometry) = self.geometry() {
-            // SAFETY: our zone's geometry.
-            unsafe { raw::engine_geometry_set_transform(Some(geometry), cloud.as_ptr()) };
+        if let Some(zone) = self.zone() {
+            self.zone_on(zone);
+            self.zone_place(zone, &cloud);
         }
-        self.zone_place(&cloud);
         if let Some(physics) = physics {
             self.leave_physics(physics);
         }
         self.set_game_state(ST_ZONE);
         self.disable_passive();
+    }
+
+    /// The same registered copy goes from the thrower's slot to the ground
+    /// in this tick. Record the owner's place and charge before the transfer.
+    fn recover(&self, owner: Place, physics: Physics, now: GameTime) {
+        let at = self.current_transform();
+        let burst = position(&at);
+        let prior_uses = artefact_skills::wear(self.artefact()).uses();
+        self.release_throw();
+        self.leave_physics(physics);
+        self.set_state(State::Held);
+        self.disable_passive();
+        self.consume();
+        self.set_game_state(ST_NONE);
+        self.place(&at);
+        self.splash_hit(burst, now.0, Some(owner));
+        let cloud = self.cloud_at(burst);
+        let centre = position(&cloud);
+        self.set_transform(&cloud);
+        self.place(&cloud);
+        let gas = Gas { owner, prior_uses, started: now, centre };
+        let index = Index::choose(|i| match self.gas_slot(i) {
+            Slot::Vacant => None,
+            Slot::Active(old) => Some(self.remaining(old, now)),
+        });
+        self.clear_gas(index, 0);
+        if let Some(zone) = self.gas_zone(index) {
+            self.zone_on(zone);
+            self.zone_place(zone, &cloud);
+            self.set_gas_slot(index, Slot::Active(gas));
+        }
+        if self.inventory().is_none()
+            && let Some(item) = GroundItem::of_item(self.artefact(), self.thread)
+            && let Some(drop) = Drop::new(centre, centre[1], Time(now.0))
+        {
+            artefact_skills::spend_use(self.artefact());
+            item.release_from(drop);
+        }
+    }
+
+    fn remaining(&self, gas: Gas, now: GameTime) -> u32 {
+        gas.remaining(now, self.cloud_rules(ArtefactWear::new(gas.prior_uses)))
+    }
+
+    fn clear_gas(&self, index: Index, flag: u32) {
+        if let Slot::Active(_) = self.gas_slot(index) {
+            if let Some(zone) = self.gas_zone(index) { Self::zone_off(zone, flag); }
+            self.set_gas_slot(index, Slot::Vacant);
+        }
+    }
+
+    /// Each hit borrows the inflictor at its own position for the native tick.
+    /// The body and a later throw never move an earlier cloud.
+    fn tick_gas(&self, dt: u32, now: GameTime) {
+        for index in Index::all() {
+            let Slot::Active(gas) = self.gas_slot(index) else { continue };
+            if let Some(zone) = self.gas_zone(index) {
+                self.place(&upright(gas.centre));
+                self.zone_tick(zone, Some(gas.owner), ArtefactWear::new(gas.prior_uses), dt, now.0);
+                self.place(&self.transform());
+            }
+            if self.remaining(gas, now) == 0 { self.clear_gas(index, 0); }
+        }
     }
 
     /// The cloud of a burst at `burst`: upright on the floor below it (the
@@ -897,9 +1000,7 @@ impl Sponge<'_> {
         let physics = unsafe { PhysicsWorld::from_raw(self.thread, self.physics_world()) };
         let start = [burst[0], burst[1] + FLOOR_LIFT, burst[2]];
         let floor = physics.and_then(|p| p.ray_test(start, DOWN, FLOOR_REACH, WALKER_GROUP, WALKER_MASK));
-        let mut cloud = IDENTITY;
-        cloud[12..15].copy_from_slice(&floor.map_or(burst, |hit| hit.point));
-        cloud
+        upright(floor.map_or(burst, |hit| hit.point))
     }
 
     /// Out of its slot when it is still in it (0x2FC680; its
@@ -991,20 +1092,37 @@ impl Sponge<'_> {
         false
     }
 
-    /// Whether a throw state holds it now, from the world: its holder's held
-    /// item a weapon, its current state the throw-grenade state with this
-    /// sponge its grenade. Every game reads the same world.
-    fn throw_state_holds(&self) -> bool {
-        // SAFETY: the live holder's held item, its state checked by its vtable.
+    /// The live weapon's throw state only while its owning reference names this exact copy.
+    fn throw_state(&self) -> Option<raw::ThrowGrenadeState> {
+        let player = self.holder().or_else(|| self.owner_player(self.state().thrower().place()))?;
+        // SAFETY: the live player's held item, its state checked by its vtable.
         unsafe {
-            let Some(weapon) = self.holder().and_then(|p| p.held_item()) else { return false };
+            let weapon = player.held_item()?;
             let vtable = read(weapon.vtable());
             if vtable != raw::image::WEAPON_VTABLE && vtable != raw::image::WEAPON_CORE_VTABLE {
-                return false;
+                return None;
             }
-            let Some(state) = weapon.fsm_state() else { return false };
-            read(state.vtable()) == raw::image::THROW_GRENADE_STATE_VTABLE
-                && state.throw_grenade().grenade().map(|g| g.address()) == Some(self.id())
+            let state = weapon.fsm_state()?;
+            if read(state.vtable()) != raw::image::THROW_GRENADE_STATE_VTABLE { return None; }
+            let throw = state.throw_grenade();
+            (throw.grenade()?.address() == self.id()).then_some(throw)
+        }
+    }
+
+    /// The animation can still be playing when the Sponge lands. Leave its
+    /// native empty state (no item, no grenade index), as finalize at 0x33A490
+    /// would, before the same copy can be taken into another inventory.
+    fn release_throw(&self) {
+        let Some(throw) = self.throw_state() else { return };
+        // SAFETY: throw_state checked the owning field against this item. We
+        // clear it before giving back its one reference. The anomaly retains it.
+        unsafe {
+            throw.set_grenade(None);
+            *throw.grenade_index() = 0xff;
+            let refs = self.item().references();
+            if drop_reference(refs) {
+                raw::engine_release_item(Some(self.artefact()), refs);
+            }
         }
     }
 }
@@ -1088,7 +1206,7 @@ impl Sponge<'_> {
     /// sensor's sweep; then the transition, the zone between the explosion
     /// and the cloud's end.
     pub fn tick(&self, dt: u32, time: u32) {
-        if self.state().hold() == Hold::ThrowState && !self.throw_state_holds() {
+        if self.state().hold() == Hold::ThrowState && self.throw_state().is_none() {
             self.let_go();
         }
         if self.state() == State::Held {
@@ -1120,6 +1238,9 @@ impl Sponge<'_> {
                 };
                 self.explode(&at, physics, time);
             }
+            Effect::Recover { owner, physics } => {
+                self.recover(owner, physics, GameTime(time));
+            }
             Effect::CloudOff => {}
             Effect::None | Effect::Arm | Effect::Consume => self.set_state(step.state),
         }
@@ -1127,9 +1248,10 @@ impl Sponge<'_> {
             self.consume();
         }
         // the zone runs whatever the item's state; its last tick names the cloud's thrower too
-        if self.zone_active() {
-            self.zone_tick(dt, time);
+        if let Some(zone) = self.zone().filter(|&z| Self::active(z)) {
+            self.zone_tick(zone, self.state().thrower().place(), artefact_skills::wear(self.artefact()), dt, time);
         }
+        self.tick_gas(dt, GameTime(time));
         if step.effect == Effect::CloudOff {
             self.cloud_off(step.state);
         }
@@ -1138,7 +1260,7 @@ impl Sponge<'_> {
     /// Its cloud over: the zone off (0x319D30 with 0: its sensor out of the physics
     /// world, each player in it let out), then `state`.
     fn cloud_off(&self, state: State) {
-        self.zone_off(0);
+        if let Some(zone) = self.zone() { Self::zone_off(zone, 0); }
         self.set_state(state);
         if state == State::Held && self.game_state() == ST_ZONE {
             self.set_game_state(ST_NONE);
@@ -1148,6 +1270,7 @@ impl Sponge<'_> {
     /// A round's start: its cloud ends now, as at its time's end; any other
     /// state stays.
     fn round_start(&self) {
+        for index in Index::all() { self.clear_gas(index, 0); }
         let step = machine::transition(&self.rules(), self.state(), Event::RoundStart);
         if step.effect == Effect::CloudOff {
             self.cloud_off(step.state);
@@ -1223,7 +1346,7 @@ fn label(name: &str) -> *const u8 {
     c"".as_ptr().cast()
 }
 
-const LABELS: [&core::ffi::CStr; 10] = [
+const LABELS: [&core::ffi::CStr; 15] = [
     c"m_explode_time_ms",
     c"m_is_pin_pulled",
     c"thrown()",
@@ -1233,6 +1356,11 @@ const LABELS: [&core::ffi::CStr; 10] = [
     c"m_contact",
     c"m_zone_owner",
     c"m_throw_state_holds",
+    c"m_cloud_mask",
+    c"m_cloud_start",
+    c"m_cloud_owner",
+    c"m_cloud_prior_uses",
+    c"m_cloud_centre",
     c"m_damage_zone->get_collision_geometry(0)->transform()",
 ];
 
@@ -1280,7 +1408,18 @@ impl Sponge<'_> {
         let saved = Saved::of(&self.state(), base, || self.motion());
         // SAFETY: artefact_base's serialize first, as 0.28's.
         unsafe { raw::engine_artefact_serialize(Some(self.artefact()), Some(writer), dumper) };
-        record::write(&saved, |field| put(writer, field));
+        let mut mask = Mask::default();
+        for index in Index::all() {
+            if matches!(self.gas_slot(index), Slot::Active(_)) { mask.insert(index); }
+        }
+        record::write(&saved, mask, |field| put(writer, field));
+        for index in mask {
+            let Slot::Active(gas) = self.gas_slot(index) else { continue };
+            let zone = self.gas_zone(index).expect("an active cloud holds its zone");
+            record::write_gas(gas, |field| put(writer, field));
+            // SAFETY: this live cloud's own serializable and the world's writer.
+            unsafe { raw::engine_zone_serialize(Some(zone.serial()), at!(writer), dumper_pointer) };
+        }
         if let (Saved::Cloud(_), Some(zone)) = (saved, self.zone()) {
             // SAFETY: our zone's serializable.
             unsafe { raw::engine_zone_serialize(Some(zone.serial()), at!(writer), dumper_pointer) };
@@ -1296,12 +1435,25 @@ impl Sponge<'_> {
         unsafe { raw::engine_artefact_deserialize(Some(self.artefact()), Some(reader), a, b) };
         let was = self.state();
         let base = self.game_state() as u8;
-        // Every world a game loads is the server's own (untouched_objects) or passed its upload
-        // check, which parses each
-        // Sponge's record and cloud transform (world_validation.rs, objects); the game's own
-        // check (patch 87) does not read objects.
-        let (saved, used) = record::parse(base, unread(reader)).expect("a checked world has the sponge's record");
+        // The shared world parser checks the header, every live zone and its position.
+        let (saved, mask, used) = record::parse(base, unread(reader)).expect("a checked world has the sponge's record");
         advance(reader, used);
+        for index in Index::all() {
+            if !mask.contains(index) {
+                self.clear_gas(index, 1);
+                continue;
+            }
+            let (gas, used) = record::parse_gas(unread(reader)).expect("a checked world has the cloud's record");
+            advance(reader, used);
+            let zone = self.gas_zone(index).expect("the cook gave the registered Sponge every zone");
+            if !Self::active(zone) { self.zone_on(zone); }
+            // SAFETY: this zone's serializable reads its checked record from the live reader.
+            unsafe { raw::engine_zone_deserialize(Some(zone.serial()), at!(reader), a_pointer, b_pointer) };
+            self.zone_place(zone, &upright(gas.centre));
+            // SAFETY: the registered world and the same zone, with its geometry restored.
+            unsafe { raw::engine_zone_after_load(Some(zone.serial()), self.world()) };
+            self.set_gas_slot(index, Slot::Active(gas));
+        }
         let now = match saved {
             Saved::InAir(armed, motion) => {
                 self.set_transform(&motion.transform);
@@ -1345,8 +1497,8 @@ impl Sponge<'_> {
         unsafe { self.inflictor().set_instigator(None) };
         match (now, self.zone()) {
             (State::Cloud(_), Some(zone)) => {
-                if !self.zone_active() {
-                    self.zone_on();
+                if !Self::active(zone) {
+                    self.zone_on(zone);
                 }
                 // SAFETY: our zone's serializable on the live reader.
                 unsafe { raw::engine_zone_deserialize(Some(zone.serial()), at!(reader), a_pointer, b_pointer) };
@@ -1355,19 +1507,12 @@ impl Sponge<'_> {
                 advance(reader, used);
                 self.set_transform(&transform);
                 self.place(&transform);
-                if let Some(geometry) = self.geometry() {
-                    // SAFETY: our zone's geometry.
-                    unsafe { raw::engine_geometry_set_transform(Some(geometry), transform.as_ptr()) };
-                }
-                self.zone_place(&transform);
+                self.zone_place(zone, &transform);
                 // SAFETY: as above, the world registered.
                 unsafe { raw::engine_zone_after_load(Some(zone.serial()), self.world()) };
             }
-            _ => {
-                if self.zone_active() {
-                    self.zone_off(1);
-                }
-            }
+            (_, Some(zone)) if Self::active(zone) => Self::zone_off(zone, 1),
+            _ => {}
         }
         self.sync_passive();
     }
@@ -1423,20 +1568,51 @@ impl Sponge<'_> {
     }
 
     /// 0.28's set_world 0x46A760 / 0x514400: the world, the rigid body, both
-    /// drawables (the artefact's, as Rattle's 0x25FB30, and the zone's).
+    /// kinds of drawable (the artefact's, as Rattle's 0x25FB30, and the zones').
     pub fn set_world(&self, world: u32) {
         // SAFETY: Rattle's set_world on our artefact.
         unsafe { raw::engine_rattle_set_world(Some(self.artefact()), world) };
         if self.body().is_none() {
             self.make_body();
         }
-        // SAFETY: the client world the drawable names; our zone's drawable.
+        // SAFETY: the client world the drawable names and each owned zone's drawable.
         unsafe {
-            if let (Some(scene), Some(zone)) = (self.client().world(), self.zone()) {
-                unlink_drawable(scene.drawables(), zone.drawable()); // once, however often the world is set
-                link_drawable(scene.drawables(), zone.drawable());
+            if let Some(scene) = self.client().world() {
+                let zones = self.zone().into_iter().chain(Index::all().filter_map(|i| self.gas_zone(i)));
+                for zone in zones {
+                    unlink_drawable(scene.drawables(), zone.drawable()); // once, however often the world is set
+                    link_drawable(scene.drawables(), zone.drawable());
+                }
             }
         }
+    }
+
+    /// Release only what the cook created. The world, its physics list and
+    /// scene may already have gone by the time the last reference is released.
+    fn destroy_zone(&self, zone: Option<raw::DamageZone>, geometry: Option<raw::CollisionGeometry>) {
+        if let (ZoneHit::Ticking(hit) | ZoneHit::Lent(hit, _), Some(zone)) = (ZONE_HIT.get(self.thread), zone)
+            && hit.zone == zone.address()
+        {
+            ZONE_HIT.set(self.thread, ZoneHit::Idle);
+        }
+        if let Some(made) = geometry {
+            // SAFETY: the slot transferred its own geometry here, cleared
+            // from the zone before its one destruction and allocator free.
+            unsafe {
+                if let Some(zone) = zone
+                    && read(zone.geometry_count()) != 0
+                    && let Some(slot) = zone.geometries()
+                    && slot.geometry().map(|g| g.address()) == Some(made.address()) {
+                    slot.set_geometry(None);
+                }
+                raw::engine_geometry_destroy(at!(made));
+                let mut pointer = at!(made);
+                if let Some(allocator) = allocator() {
+                    raw::engine_free(allocator, at!(made), &mut pointer);
+                }
+            }
+        }
+        if let Some(zone) = zone { release_zone(zone); }
     }
 
     /// The destructor: the passive's link, the physics world and the zone
@@ -1448,31 +1624,20 @@ impl Sponge<'_> {
             self.this.set_linked(None);
             self.set_state(State::Held);
             let zone = self.zone();
-            if let (ZoneHit::Ticking(hit) | ZoneHit::Lent(hit, _), Some(zone)) = (ZONE_HIT.get(self.thread), zone)
-                && hit.zone == zone.address()
-            {
-                ZONE_HIT.set(self.thread, ZoneHit::Idle);
-            }
-            if let Some(made) = self.this.made_geometry() {
-                self.this.set_made_geometry(None);
-                if let Some(zone) = zone
-                    && read(zone.geometry_count()) != 0
-                        && let Some(slot) = zone.geometries()
-                            && slot.geometry().map(|g| g.address()) == Some(made.address()) {
-                                slot.set_geometry(None);
-                            }
-                raw::engine_geometry_destroy(at!(made));
-                let mut pointer = at!(made);
-                if let Some(allocator) = allocator() {
-                    raw::engine_free(allocator, at!(made), &mut pointer);
-                }
+            let geometry = self.this.made_geometry();
+            self.this.set_zone(None);
+            self.this.set_made_geometry(None);
+            self.destroy_zone(zone, geometry);
+            for index in Index::all() {
+                let slot = self.gas(index);
+                let zone = slot.zone();
+                let geometry = slot.made_geometry();
+                slot.set_zone(None);
+                slot.set_made_geometry(None);
+                self.destroy_zone(zone, geometry);
             }
             if let Some(body) = self.body() {
                 self.destroy_body(body);
-            }
-            if let Some(zone) = zone {
-                self.this.set_zone(None);
-                release_zone(zone);
             }
             raw::engine_rattle_destroy(Some(self.artefact()), flags)
         }
@@ -1704,10 +1869,9 @@ fn local_matrix(zone: raw::EngineCfg, rotated: bool) -> Matrix {
 /// The zone cooked: its collision geometry from the inline config (as the
 /// collision sensors with inline geometries do it, 0x3046F0), the sound and
 /// effect zones' own offsets kept for the explosion.
-fn zone_cooked(this: raw::Sponge, zone: raw::DamageZone, config: raw::EngineCfg) {
+fn hold_zone(zone: raw::DamageZone, config: raw::EngineCfg) -> Option<raw::CollisionGeometry> {
     // SAFETY: the zone resource the query made, one reference ours from here.
     unsafe {
-        this.set_zone(Some(zone));
         acquire(zone.references());
         let geometries = must(config, c"collision_geometries");
         if read(zone.geometry_count()) != 0 && count_of(geometries) != 0
@@ -1719,10 +1883,18 @@ fn zone_cooked(this: raw::Sponge, zone: raw::DamageZone, config: raw::EngineCfg)
                     *shape.vtable() = raw::image::COLLISION_GEOMETRY_VTABLE;
                     *shape.vtable2() = raw::image::COLLISION_GEOMETRY_VTABLE2;
                     slot.set_geometry(Some(shape));
-                    this.set_made_geometry(Some(shape));
                     raw::engine_geometry_load(at!(shape), at!(first));
+                    return Some(shape);
                 }
             }
+    }
+    None
+}
+
+/// Every zone uses the same local offsets from the Sponge's damage config.
+fn zone_locals(this: raw::Sponge, config: raw::EngineCfg) {
+    // SAFETY: the live config and the two inline arrays, bounded by MAX_ZONES.
+    unsafe {
         for (key, rotated, count, locals) in [
             (c"sound_zones", false, this.sounds(), this.sound_local()),
             (c"effect_zones", true, this.effects(), this.effect_local()),
@@ -1740,8 +1912,8 @@ fn zone_cooked(this: raw::Sponge, zone: raw::DamageZone, config: raw::EngineCfg)
     }
 }
 
-/// The four resources come: Rattle's loader for the model, the particle and
-/// the sound (0..2), the zone (3); then the cook's finish, as the stock
+/// Rattle's loader takes the model, the particle and the sound (0..2),
+/// then we take one reference on each zone (3 onwards); then the cook's finish, as the stock
 /// callback 0x25E960 does for Rattle.
 pub fn loaded(callee: &SpongeCallee<'_>, results: &SpongeLoad) {
     let (Some(sponge), Some(results)) = (callee.sponge(), results.0) else { return };
@@ -1751,10 +1923,20 @@ pub fn loaded(callee: &SpongeCallee<'_>, results: &SpongeLoad) {
         let cook = this.loading_cook();
         let config = this.loading_config();
         raw::engine_rattle_loaded(at!(this.artefact()), at!(results));
-        let zone = results.results().at(3).zone();
         let damage = config.and_then(|c| c.root()).map(|root| must(must(must(root, c"data"), c"active"), c"damage_zone"));
-        if let (Some(zone), Some(damage)) = (zone, damage) {
-            zone_cooked(this, zone, damage);
+        if let Some(damage) = damage {
+            zone_locals(this, damage);
+            if let Some(zone) = results.results().at(3).zone() {
+                this.set_zone(Some(zone));
+                this.set_made_geometry(hold_zone(zone, damage));
+            }
+            for index in Index::all() {
+                if let Some(zone) = results.results().at(4 + index.get()).zone() {
+                    let slot = sponge.gas(index);
+                    slot.set_zone(Some(zone));
+                    slot.set_made_geometry(hold_zone(zone, damage));
+                }
+            }
         }
         raw::engine_cook_finish_query(cook.map_or(core::ptr::null_mut(), |c| at!(c)), at!(this.loading_handle()),
                                       at!(this.artefact()),
@@ -1786,11 +1968,12 @@ pub fn query(ctx: &Context<'_>) -> bool {
     let sound = must(object, c"sound_on_spawn");
     let damage = must(must(must(root, c"data"), c"active"), c"damage_zone");
     let (Some(sound_kind), Some(sound_name)) = (item(sound, 0), item(sound, 1)) else { return false };
-    let mut requests = [raw::ResourceRequestStorage::zeroed(), raw::ResourceRequestStorage::zeroed(),
-                        raw::ResourceRequestStorage::zeroed(), raw::ResourceRequestStorage::zeroed()];
-    let names = [text(must(object, c"model")), text(must(object, c"particle_on_spawn")), text(sound_name),
-                 c"damage_zone".as_ptr().cast()];
-    let classes = [CLASS_MODEL, CLASS_PARTICLE, bits_of(sound_kind), CLASS_DAMAGE_ZONE];
+    let mut requests: [_; REQUESTS] = core::array::from_fn(|_| raw::ResourceRequestStorage::zeroed());
+    let objects = [
+        (text(must(object, c"model")), CLASS_MODEL),
+        (text(must(object, c"particle_on_spawn")), CLASS_PARTICLE),
+        (text(sound_name), bits_of(sound_kind)),
+    ];
     let mut variant = raw::ConfigVariantStorage::zeroed();
     let mut callback = raw::QueryCallbackStorage::zeroed();
     let Some(allocator) = allocator() else { return false };
@@ -1800,8 +1983,9 @@ pub fn query(ctx: &Context<'_>) -> bool {
     unsafe {
         for (i, room) in requests.iter_mut().enumerate() {
             let q = room.handle();
-            q.set_path(names[i].cast_mut());
-            *q.class() = classes[i];
+            let (path, class) = objects.get(i).copied().unwrap_or((c"damage_zone".as_ptr().cast(), CLASS_DAMAGE_ZONE));
+            q.set_path(path.cast_mut());
+            *q.class() = class;
         }
         let v = variant.handle();
         *v.vtable() = raw::image::CONFIG_VARIANT_VTABLE;
@@ -1818,8 +2002,9 @@ pub fn query(ctx: &Context<'_>) -> bool {
         }
         let member = super::sponge_on_loaded_entry().entry();
         let bound = raw::engine_bind_member_callback(Some(callback.handle()), member, 0, this.address(), 0);
-        let mut creation = [core::ptr::null_mut::<c_void>(), core::ptr::null_mut(), core::ptr::null_mut(), at!(v)];
-        raw::engine_query_resources(requests.as_ptr().cast(), 4, bound.map_or(core::ptr::null_mut(), |c| at!(c)),
+        let mut creation = [at!(v); REQUESTS];
+        creation[..objects.len()].fill(core::ptr::null_mut());
+        raw::engine_query_resources(requests.as_ptr().cast(), REQUESTS as u32, bound.map_or(core::ptr::null_mut(), |c| at!(c)),
                                     allocator, creation.as_mut_ptr().cast(), read(frame.parent()) as usize as *mut c_void, 1);
     }
     true

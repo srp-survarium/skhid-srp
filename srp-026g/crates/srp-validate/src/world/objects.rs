@@ -1358,14 +1358,50 @@ fn sponge_fault(at: usize, fault: sponge::record::Fault) -> ObjectFault {
     }
 }
 
+/// One independent cloud left behind by a throw with Sponge II.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpongeGas {
+    pub index: sponge::gas::Index,
+    pub gas: sponge::gas::Gas,
+    pub zone: DamageZoneCore,
+}
+
+impl SpongeGas {
+    fn read(reader: &mut Reader, index: sponge::gas::Index) -> Result<Self, ObjectFault> {
+        let at = reader.at();
+        let (gas, len) = sponge::record::parse_gas(reader.rest()).map_err(|fault| sponge_fault(at, fault))?;
+        reader.skip(len)?;
+        Ok(Self { index, gas, zone: DamageZoneCore::read(reader)? })
+    }
+}
+
+impl Layouts for sponge::gas::Mask {
+    type Layout = sponge::gas::Index;
+    fn next(&mut self) -> Option<Self::Layout> { Iterator::next(self) }
+}
+
+/// The live zones, in the same order the game ticks them.
+#[derive(Clone, Copy, Debug)]
+pub struct SpongeClouds<'a>(Run<'a, sponge::gas::Mask>);
+
+impl Iterator for SpongeClouds<'_> {
+    type Item = SpongeGas;
+    fn next(&mut self) -> Option<Self::Item> { self.0.next(SpongeGas::read) }
+}
+
+impl PartialEq for SpongeClouds<'_> {
+    fn eq(&self, other: &Self) -> bool { Iterator::eq(*self, *other) }
+}
+
 /// A Sponge's own fields after artefact_base's record of state `base`
 /// (`sponge::record::parse`, the format's one definition).
-fn sponge_own(reader: &mut Reader, base: u8) -> Result<sponge::record::Saved, ObjectFault> {
+fn sponge_own<'a>(reader: &mut Reader<'a>, base: u8) -> Result<(sponge::record::Saved, SpongeClouds<'a>), ObjectFault> {
     let at = reader.at();
-    let (saved, len) =
+    let (saved, mask, len) =
         sponge::record::parse(base, reader.rest()).map_err(|fault| sponge_fault(at, fault))?;
     reader.skip(len)?;
-    Ok(saved)
+    let clouds = SpongeClouds(Run::read(reader, mask, SpongeGas::read)?);
+    Ok((saved, clouds))
 }
 
 /// The cloud's transform after a cloud's zone record.
@@ -1390,7 +1426,8 @@ fn other_state(at: usize, base: u8) -> ObjectFault {
 /// An anomaly's artefact: its `inventory_item`, its `artefact_base` and,
 /// active, its core's own; a Sponge's own fields in its state.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ArtefactBase {
+pub struct ArtefactBase<'a> {
+    sponge_clouds: Option<SpongeClouds<'a>>,
     wear: super::ArtefactWear,
     amount: u16,
     owner: Option<Owner>,
@@ -1398,8 +1435,8 @@ pub struct ArtefactBase {
     last_activation_time_ms: u32,
 }
 
-impl ArtefactBase {
-    fn read(reader: &mut Reader, (item, containers): (ArtefactItem, usize)) -> Result<Self, ObjectFault> {
+impl<'a> ArtefactBase<'a> {
+    fn read(reader: &mut Reader<'a>, (item, containers): (ArtefactItem, usize)) -> Result<Self, ObjectFault> {
         let amount_at = reader.at();
         let amount = reader.u16()?;
         let at = reader.at();
@@ -1460,6 +1497,12 @@ impl ArtefactBase {
                 _ => true,
             })
             .ok_or(ObjectFault::Value { at, field: "artefact m_state", value: raw_state.into() })?;
+        let mut sponge_clouds = None;
+        let mut read_sponge = |reader: &mut Reader<'a>| {
+            let (saved, clouds) = sponge_own(reader, raw_state)?;
+            sponge_clouds = Some(clouds);
+            Ok::<_, ObjectFault>(saved)
+        };
         let (state, last_activation_time_ms) =
             match state_byte {
                 StateByte::Free => {
@@ -1501,7 +1544,7 @@ impl ArtefactBase {
                 StateByte::Armed => {
                     let (time_left_to_cool, last) = cooling(reader)?;
                     use sponge::record::Saved;
-                    let sponge = match sponge_own(reader, raw_state)? {
+                    let sponge = match read_sponge(reader)? {
                         Saved::InHand(armed) => SpongeArmed::InHand(armed),
                         Saved::InAir(armed, motion) => SpongeArmed::InAir(armed, motion),
                         Saved::Held { .. } | Saved::Cloud(_) | Saved::Spent => {
@@ -1517,7 +1560,7 @@ impl ArtefactBase {
                 StateByte::Exploded => {
                     let (time_left_to_cool, last) = cooling(reader)?;
                     use sponge::record::Saved;
-                    let sponge = match sponge_own(reader, raw_state)? {
+                    let sponge = match read_sponge(reader)? {
                         Saved::Cloud(cloud) => SpongeExploded::Cloud {
                             cloud,
                             zone: DamageZoneCore::read(reader)?,
@@ -1569,11 +1612,12 @@ impl ArtefactBase {
             });
         }
         if item.core == Artefact::Sponge && !matches!(state_byte, StateByte::Armed | StateByte::Exploded)
-            && !matches!(sponge_own(reader, raw_state)?, sponge::record::Saved::Held { .. })
+            && !matches!(read_sponge(reader)?, sponge::record::Saved::Held { .. })
         {
             return Err(other_state(at, raw_state));
         }
         Ok(Self {
+            sponge_clouds,
             amount,
             wear,
             owner,
@@ -1581,6 +1625,9 @@ impl ArtefactBase {
             last_activation_time_ms,
         })
     }
+
+    /// A Sponge's detached clouds, independent of its current artefact state.
+    pub fn sponge_clouds(&self) -> Option<SpongeClouds<'a>> { self.sponge_clouds }
 
     pub fn wear(&self) -> super::ArtefactWear { self.wear }
 
@@ -1608,9 +1655,9 @@ impl ArtefactBase {
 #[derive(Clone, Copy, Debug)]
 pub struct ArtefactBases<'a>(Run<'a, Artefacts<'a>>);
 
-impl Iterator for ArtefactBases<'_> {
-    type Item = ArtefactBase;
-    fn next(&mut self) -> Option<ArtefactBase> {
+impl<'a> Iterator for ArtefactBases<'a> {
+    type Item = ArtefactBase<'a>;
+    fn next(&mut self) -> Option<Self::Item> {
         self.0.next(ArtefactBase::read)
     }
 }
@@ -2230,7 +2277,7 @@ mod tests {
         assert_eq!(containers[0].artefact().map(ArtefactId::get), Some(1));
         assert_eq!(containers[1].artefact(), None);
         assert_eq!(containers[1].usable().users().count(), 0);
-        let own: Vec<ArtefactBase> = artefacts.artefacts().collect();
+        let own: Vec<ArtefactBase<'_>> = artefacts.artefacts().collect();
         let owner = own[0].owner().unwrap();
         assert_eq!(
             (
@@ -2678,6 +2725,72 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn a_sponge_can_spawn_in_a_map_anomaly_but_never_in_the_keeper_pool() {
+        use sponge::record::Saved;
+        // Two copies of the same item, first Keeper's, then the map's.
+        let items = [ArtefactItem { core: Artefact::Sponge, uses: Uses::of_amount(1) }];
+        let anomalies = [0, 1].map(|containers| Anomaly {
+            artefacts: Some(Artefacts { containers, artefacts: &items }),
+            states: &[],
+        });
+        let map = Map { damage_zones: 0, resupply_zones: 0, anomalies: &anomalies };
+        let list = Objects { held: &[], map: &map };
+        let world = |gift: &[u8], found: &[u8], container_item: u8| {
+            // No pending spawn, zero energy, no state, events or seed.
+            let header = [0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0];
+            let mut bytes = header.to_vec();
+            bytes.extend(gift);
+            bytes.extend(header);
+            bytes.extend([0, container_item, 0, 0, 0, 0]);
+            bytes.extend(found);
+            bytes
+        };
+        let copies = |bytes: &[u8]| {
+            assert_eq!(reason(&list, bytes), None);
+            let read = GameObjects::read(&section(bytes), &list).unwrap();
+            read.objects().map(|object| {
+                let GameObject::Anomaly(anomaly) = object else { panic!("anomaly") };
+                let item = anomaly.artefacts().unwrap().artefacts().next().unwrap();
+                (item.state(), item.last_activation_time_ms())
+            }).collect::<Vec<_>>()
+        };
+        let mut dormant = std::vec![0, 0, 0xFF, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF];
+        dormant.extend(own(&Saved::Held { base: 0 }));
+        for (state, expected) in [
+            (1, ArtefactState::Spawning { container_id: 0, time_left_to_spawn: 950 }),
+            (2, ArtefactState::Ready { container_id: 0 }),
+        ] {
+            let mut birth = std::vec![1, 0, 0xFF, state, 0];
+            if state == 1 {
+                birth.extend(950u32.to_le_bytes());
+            }
+            birth.extend(u32::MAX.to_le_bytes());
+            birth.extend(own(&Saved::Held { base: state }));
+            let valid = world(&dormant, &birth, 1);
+            let records = copies(&valid);
+            assert_eq!(records[0].0, ArtefactState::Free { time_left_to_cool: 0 });
+            assert_eq!(records[1].0, expected);
+            assert_eq!(records[1].1, u32::MAX);
+            assert!(matches!(reason(&list, &valid[..valid.len() - 1]), Some(Reason::ObjectsUnread { .. })));
+            // Giving the hidden copy this exact record must fail even with a
+            // container elsewhere on the map. A birth is fresh and unowned.
+            assert_eq!(field(&list, &world(&birth, &dormant, 0)), Some("artefact m_state"));
+            let mut worn = birth.clone();
+            worn[3] |= 1 << 3;
+            assert_eq!(field(&list, &world(&dormant, &worn, 1)), Some("artefact m_state"));
+            birth.splice(2..3, [0, 0, 13]);
+            assert_eq!(field(&list, &world(&dormant, &birth, 1)), Some("artefact m_state for its owner"));
+        }
+        // Keeper can give its copy as before. Both may be in the same kit.
+        let mut taken = std::vec![1, 0, 0, 0, 13, 3];
+        taken.extend([0; 8]); // cooldown and the gift's activation marker
+        taken.extend(own(&Saved::Held { base: 3 }));
+        let mut found = taken.clone();
+        found[4] = 14;
+        assert_eq!(reason(&list, &world(&taken, &found, 0xFF)), None);
+    }
+
     // The Sponge (exe patch 59): an anomaly with an onyx and a Sponge.
 
     const SPONGE_ANOMALIES: [Anomaly; 1] = [Anomaly {
@@ -2779,7 +2892,7 @@ mod tests {
         bytes
     }
 
-    fn sponge_state(bytes: &[u8]) -> ArtefactBase {
+    fn sponge_state(bytes: &[u8]) -> ArtefactBase<'_> {
         let read = GameObjects::read(&section(bytes), &SPONGE_LIST).unwrap();
         let Some(GameObject::Anomaly(anomaly)) = read.objects().next() else {
             panic!("an anomaly")
@@ -2919,6 +3032,49 @@ mod tests {
                 sponge: SpongeExploded::Spent
             }
         );
+    }
+
+    #[test]
+    fn sponge_ii_clouds_are_checked_even_on_the_ground_and_during_another_throw() {
+        use sponge::gas::{Gas, Mask};
+        use sponge::machine::{Contact, Thrower};
+        use sponge::record::{self, Saved};
+        let owner = sponge::Place::new(1).unwrap();
+        let gas = Gas { owner, started: sponge::GameTime(100), prior_uses: 0, centre: [1., 2., 3.] };
+        let mut hand = armed(Contact::Waiting);
+        hand.thrower = Thrower::SpongeII(owner);
+        for (base, saved) in [
+            (GROUND, Saved::Held { base: GROUND }),
+            (3, Saved::Held { base: 3 }),
+            (ARMED, Saved::InHand(hand)),
+            (EXPLODED, Saved::Cloud(cloud())),
+        ] {
+            let mut bytes = with_sponge(&saved, base);
+            let mut fields = Vec::new();
+            record::write(&saved, Mask::from_bits(0x8001), |f| f.put_bytes(&mut fields));
+            for prior_uses in [0, 1] {
+                record::write_gas(Gas { prior_uses, ..gas }, |f| f.put_bytes(&mut fields));
+                fields.extend(CLOUD_ZONE);
+            }
+            let start = own_at(base);
+            let last = start + fields.len() - 1;
+            bytes.splice(start..start + own(&saved).len(), fields);
+            let clouds: Vec<_> = sponge_state(&bytes).sponge_clouds().unwrap().collect();
+            assert_eq!(clouds.len(), 2);
+            assert_eq!((clouds[0].index.get(), clouds[1].index.get()), (0, 15));
+            assert_eq!(clouds[0].gas, gas);
+            assert_eq!(clouds[1].gas.prior_uses, 1);
+            assert!(clouds[0].zone.hitting());
+            for end in start..=last { assert!(GameObjects::read(&section(&bytes[..end]), &SPONGE_LIST).is_err()); }
+            bytes[last] = 1;
+            assert_eq!(field(&SPONGE_LIST, &bytes), Some("m_hitting"));
+        }
+
+        // 31 uses with state 7 would be the reserved extension byte if written inline.
+        let mut bytes = with_sponge(&Saved::InHand(hand), ARMED);
+        let at = state_at(ARMED);
+        bytes.splice(at..=at, [0xff, 31, 0, ARMED]);
+        assert_eq!(sponge_state(&bytes).wear().uses(), 31);
     }
 
     #[test]
