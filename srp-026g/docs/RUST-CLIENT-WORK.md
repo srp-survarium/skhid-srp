@@ -3,6 +3,25 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-18 — Faction Wars voting cards
+
+The room deals a `Matchup` on each Faction Wars card and keeps it in
+`twist::Played` through launch. The movie reads two optional faction IDs at
+the end of the card row. The match registry chooses kits at the final
+roster's level and preserves the advertised sides. Solo Player vs Bots
+keeps its existing draw. Match options and saved world formats are unchanged.
+
+I checked the local lobby movie's symbol 767 and the embedded pictures on
+frames 2–5. They are Scavengers, Black Market, Renaissance and Border in
+that order. All four frames share the same 56 × 61 bounds. Added tests
+for both team orders across equipment levels, mixed and private ballots,
+the bot vote's wire fields, late joins and the movie's actual emblem frames.
+Combined Rust and Ruffle results are pending. No playtest or release yet.
+
+For the in-game check, compare both cards before and after a player joins.
+Vote for one and verify its two factions on Tab. Repeat on the other row,
+then in a private room. Check that the map name and vote count remain clear.
+
 ## 2026-12-17 — Weapon parts on the original gun (#4190)
 
 The account owns parts as upgrades in slots 7–13. The lobby and match

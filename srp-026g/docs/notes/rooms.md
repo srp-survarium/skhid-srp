@@ -70,9 +70,11 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     and Faction Wars when drawn. Other modes follow in a fixed order.
     The server orders the cards after drawing the maps and before counting
     votes. The FFA-only room keeps its own order.
-    The top row has gold
-    “With bots” labels. The lower row has blue “PvP” labels. A short pool
+    The top row has “PvP” labels. The lower row has gold “With bots” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
+    Each [Faction Wars](faction-wars.md#the-draw) card shows the two
+    participating factions' emblems in team order. They stay on that card
+    until the ballot ends. The card index sent when voting stays the same.
   - A player or lone squad must vote for bots. An empty vote, a human lead
     or a tie across both rows waits for opponents. Choosing bots starts a
     5 s countdown, however the player came in (the owner's of 2026-12-14:

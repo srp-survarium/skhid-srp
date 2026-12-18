@@ -271,6 +271,14 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
+### Faction Wars voting (2026-12-18)
+
+The room commits both factions and their sides when dealing a card. The
+lobby movie displays their emblems in team order. At launch the roster
+determines the equipment level for that pairing. The existing match
+options carry the team IDs to late joiners and replays. See the
+[work log](RUST-CLIENT-WORK.md) for coverage and pending checks.
+
 ### Public room voting (2026-12-16)
 
 The lobby keeps mixed rooms at caps 6, 10 and 15 plus FFA-only. PLAY

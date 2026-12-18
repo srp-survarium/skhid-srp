@@ -15,9 +15,17 @@ choices and supply priorities.
 The initial roster's rounded match level selects equipment level 1, 2 or 3.
 A starter at level zero uses level 1. The server builds the draws from faction
 uniforms, the Roulette pool and the provisions in
-`scripts/content-edit/rooms.tsv`. It picks two factions, each pairing of
-factions as likely as another, then one of their draws, randomizes the
-sides and keeps the result for late joiners.
+`scripts/content-edit/rooms.tsv`.
+
+Each Faction Wars voting card picks a pair of factions with equal probability
+and assigns them to teams at random. The emblems show team 0 on the left
+and team 1 on the right. Public PvP and bot cards draw independently, even
+when both offer the same map. Private rooms use the same rule. Voting,
+changing the roster or retrying a start leaves the pair on that card intact.
+The winning card determines the two factions and sides. The match server
+chooses one of their draws at the roster's equipment level and keeps the
+result for late joiners. Solo Player vs Bots has no ballot and draws both
+factions at launch.
 
 - Every two factions meet at every equipment level (the owner, 2026-12-17).
   The server refuses game data where a pairing has no draw.
@@ -176,9 +184,9 @@ The local position, spotted enemies and objective marks remain, as in
 Blackout.
 
 The options block uses tag 2. `{2, 1, 1}` selects Blackout and
-`{2, 3, 2, team 0's faction, team 1's}` Faction Wars, its two factions the
-match server's draw (`static_info::MatchOptions::factions`, from
-`faction_wars::Teams`, a late joiner's static info the same); exe patch 65
+`{2, 3, 2, team 0's faction, team 1's}` selects Faction Wars. Both initial
+and late joiners receive the same pair in `static_info::MatchOptions::factions`
+from `faction_wars::Teams`. Exe patch 65
 gives them to the hud (`root.srp_faction_wars_teams`) right after
 `force_interface_hidden`. A match recorded before they were sent has
 `{2, 1, 2}`, which still reads as Faction Wars without them. The clients'
