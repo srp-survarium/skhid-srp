@@ -50,11 +50,13 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '28'
+VERSION = '31'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
-FIRST_ITEM, LAST_ITEM = 3260, 3399
+# 3400..3459 are the armour paints. Weapon part forms start at 3501.
+FIRST_ITEM = 3260
+WEAPON_IDS = (range(FIRST_ITEM, 3400), range(3460, 3500))
 FIRST_MOD = 132000
 PRICE = 1
 CONFIGS = 'gameplay/items/upgrades/camouflages/own/'
@@ -84,8 +86,8 @@ def rows():
     with (HERE / 'camouflages.tsv').open(encoding='utf-8', newline='') as stream:
         for row in csv.DictReader((line for line in stream if not line.startswith('#')), delimiter='\t'):
             row['id'] = int(row['id'])
-            if not FIRST_ITEM <= row['id'] <= LAST_ITEM or row['id'] in seen or row['name'] in seen:
-                raise ValueError(f'{row["name"]}: id {row["id"]} out of {FIRST_ITEM}..{LAST_ITEM} or twice')
+            if not any(row['id'] in block for block in WEAPON_IDS) or row['id'] in seen or row['name'] in seen:
+                raise ValueError(f'{row["name"]}: id {row["id"]} outside {WEAPON_IDS} or twice')
             seen.update((row['id'], row['name']))
             if row['id'] not in skip:
                 out.append(row)

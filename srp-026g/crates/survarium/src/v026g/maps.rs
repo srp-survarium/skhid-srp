@@ -1030,12 +1030,6 @@ pub fn world_objects(
                         "anomaly {name}: item {dict_id} is no artefact"
                     )));
                 };
-                if core.keeper_only()
-                    && (anomaly.get("full_name").and_then(ConfigValue::as_str) != Some("srp/artefact_keeper/pool")
-                        || anomaly.get("artefact_containers").is_some_and(|a| !a.children().is_empty()))
-                {
-                    return Err(ConfigError(format!("anomaly {name}: artefact {dict_id} is exclusive to Keeper")));
-                }
                 // Its uses, which bound an artefact's amount (`Uses`): the game
                 // reads `data.amount` as a 32-bit int (0x3130B9). An item without
                 // the key has no defined uses (the config's `operator[]` 0xF6B10
@@ -1052,10 +1046,18 @@ pub fn world_objects(
                 let count = int::<usize>(Some(artefact), "count")?;
                 artefacts.extend(std::iter::repeat_n(ArtefactItem { core, uses }, count));
             }
+            // The game identifies Keeper by a nonempty pool with no containers.
+            // All six kinds also occur in ordinary map anomalies.
+            let containers = anomaly.get("artefact_containers").map_or(0, |list| list.children().len());
+            let keeper = anomaly.get("full_name").and_then(ConfigValue::as_str) == Some("srp/artefact_keeper/pool");
+            if keeper && containers != 0 {
+                return Err(ConfigError("the Keeper pool must have no artefact containers".into()));
+            }
+            if !keeper && containers == 0 && !artefacts.is_empty() {
+                return Err(ConfigError(format!("anomaly {name}: a pool without containers would act as Keeper")));
+            }
             Some(Artefacts {
-                containers: anomaly
-                    .get("artefact_containers")
-                    .map_or(0, |containers| containers.children().len()),
+                containers,
                 artefacts: Box::leak(artefacts.into_boxed_slice()),
             })
         } else {

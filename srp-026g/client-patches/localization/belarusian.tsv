@@ -911,9 +911,14 @@ st_camo_own_akmsu_sum19	АКМСУ "Гарачае сонца"
 st_camo_own_aps_hallowen_2020	АПС "Хэлоўін 2020"
 st_camo_own_ash_12_ariadne	АШ-12 "Арыядна"
 st_camo_own_ash_12_ny16	АШ-12 "НГ 2016"
+st_camo_own_ash_12_pilgrim	АШ-12 "Пілігрым"
 st_camo_own_benelli_m4_newyear2018	Benelli M4 "НГ 2018"
 st_camo_own_benelli_m4_patrick20	Benelli M4 "Святы Патрык 2020"
 st_camo_own_beretta93r_premium	Beretta 93R "Піксель II"
+st_camo_own_catland_duet	АС Вал "Дуэт"
+st_camo_own_catland_love_set	H&K MP7 "Любоўны сэт"
+st_camo_own_catland_morning	FAMAS "Да раніцы"
+st_camo_own_catland_myself	FN FNC "З любоўю, я"
 st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Рускі заказ"
 st_camo_own_famas_patrick21	FAMAS "Святы Патрык 2021"
 st_camo_own_famas_premium	FAMAS "Легіянер"
@@ -4479,6 +4484,7 @@ st_srp_loadout_title	Камплект
 st_srp_loadout_unfit	не для бою
 st_srp_lobby_basement	Падвал
 st_srp_lobby_bunker	Бункер
+st_srp_lobby_chapel	Капліца
 st_srp_lobby_hangar	Ангар
 st_srp_lobby_room	Пакой
 st_srp_lobby_sync_pending	Сінхранізацыя з серверам. Непацверджаныя змены могуць быць скасаваныя.

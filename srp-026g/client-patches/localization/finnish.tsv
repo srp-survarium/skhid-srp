@@ -911,9 +911,14 @@ st_camo_own_akmsu_sum19	AKMSU "Kuuma aurinko"
 st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
 st_camo_own_ash_12_ariadne	Ash-12 "Ariadne"
 st_camo_own_ash_12_ny16	Ash-12 "Uusivuosi 2016"
+st_camo_own_ash_12_pilgrim	Ash-12 "Pyhiinvaeltaja"
 st_camo_own_benelli_m4_newyear2018	Benelli M4 "Uusivuosi 2018"
 st_camo_own_benelli_m4_patrick20	Benelli M4 "Pyhä Patrick 2020"
 st_camo_own_beretta93r_premium	Beretta 93R "Pikseli II"
+st_camo_own_catland_duet	AS Val "Duetto"
+st_camo_own_catland_love_set	H&K MP7 "Lemmen erä"
+st_camo_own_catland_morning	FAMAS "Aamuun asti"
+st_camo_own_catland_myself	FN FNC "Rakkaudella, minä"
 st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Venäläinen sopimus"
 st_camo_own_famas_patrick21	FAMAS "Pyhä Patrick 2021"
 st_camo_own_famas_premium	FAMAS "Legioonalainen"
@@ -4479,6 +4484,7 @@ st_srp_loadout_title	Varustesetti
 st_srp_loadout_unfit	ei pelikelpoinen
 st_srp_lobby_basement	Kellari
 st_srp_lobby_bunker	Bunkkeri
+st_srp_lobby_chapel	Kappeli
 st_srp_lobby_hangar	Halli
 st_srp_lobby_room	Huone
 st_srp_lobby_sync_pending	Synkronoidaan palvelimen kanssa. Vahvistamattomat muutokset voidaan perua.

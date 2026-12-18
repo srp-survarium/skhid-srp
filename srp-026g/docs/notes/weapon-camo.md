@@ -966,3 +966,64 @@ The builder follows the full and bare paths in the v5 record so the bare
 model uses the current attachment slots. It checks every existing icon and
 item against the previous pack, including the PPSh event paint whose model
 is switched later by the PPSh edit list.
+
+### ASh-12 The Pilgrim
+
+The Pilgrim (3398) fits the ASh-12 (364). The [plate and source
+credits](../../scripts/weapon-own-camo/ash_12_pilgrim/SOURCES.md) accompany
+the builder. Separate strips take the drawing over the top of the stock
+and fore-end and around the edges of the magazine. Only the body diffuse
+and roughness maps change. The bare model keeps the same projection, so
+fitted parts keep their own finish.
+
+Use the Red Dusk tools with weapon-modules@83 and its record, weapon-decal-uv@51,
+weapon-own-camo@28, weapons-031@13 and weapons-046@13.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/ash_12_pilgrim
+python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$patches/resources.db.patch_19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The outputs are weapon-modules@85 and its record, weapon-decal-uv@53 and
+weapon-own-camo@30. The builder checks the previous icons and item configs
+before adding the new paint.
+
+### Catland
+
+The [four plates and original scans](../../scripts/weapon-own-camo/catland/SOURCES.md)
+use one Louis Wain illustration per weapon. The projector seats the parts in
+the lobby idle pose before placing the drawing. Captions wrap around the
+fore-end of the FN FNC, the Val’s suppressor and the side of the MP7.
+The FAMAS carries the night scene across the stock, handle and magazine.
+
+| Item | Weapon | Finish |
+| --- | --- | --- |
+| 3467 | FN FNC (2216) | Love, Myself |
+| 3468 | AS Val (307) | The Duet |
+| 3469 | FAMAS (2291) | Till Morning |
+| 3470 | H&K MP7 (2220) | Love Set |
+
+Weapon appearances can use 3260–3399 and 3460–3499. The intervening
+3400–3459 and modifications 132140–132199 belong to armour appearances.
+The icon cell and modification still follow directly from the item ID.
+
+Use the Red Dusk tools with weapon-modules@85 and its record, weapon-decal-uv@53,
+weapon-own-camo@30, weapons-031@13, weapons-046@13, weapons-069@20 and
+rifle-scopes@19. The FAMAS shares textures with weapons-069. The MP7 also
+reads the scope pack and stock textures.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/catland
+for step in project collection; do
+    python3 "$art/$step.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+        --stock "$SKHID_STOCK_DB" --base-19 "$patches/resources.db.patch_19" \
+        --game-data srp-026g/target/release/srp-game-data || exit 1
+done
+```
+
+The outputs are weapon-modules@86 and its record, weapon-decal-uv@54 and
+weapon-own-camo@31. The 13 materials change only diffuse and roughness.
+The FN FNC, FAMAS and MP7 carry painted magazines on the complete models.
+Fitted magazines keep their own finish.

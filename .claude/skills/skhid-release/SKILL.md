@@ -675,7 +675,7 @@ The order, as it runs:
    kept by the tree hash of `tools/re-kit/common/dbgrab`: built again only when that changes) with the
    unpacker checked out as `tools/vostok-resources-db` in the main checkout,
    or `$SKHID_DBGRAB`). Nobody rebuilds them by hand before a release.
-   It is watched between the steps as the self-test is (below): its result
+   It is watched between steps and during the ZIP build. Its result
    is one line when it ends, and a failed rebuild stops the run when it is
    seen (in step 2: like any failure there), always before maintenance; a
    stop for anything else kills it. The server's source carries the
@@ -694,8 +694,8 @@ The order, as it runs:
    `srp-026g/client-patches/selftest_026g.py`, its Linux part, on
    `$SKHID_GAME`'s `survarium.exe`, in the commit's dev shell with nixpkgs'
    Python unicorn, its builds on every core, about 5 min, ~0.4 GB; log
-   `selftest.log` in the run's work folder. It is watched between the steps
-   from then on: a failed check stops the run when it comes (in the
+   `selftest.log` in the run's work folder. The script watches it between
+   steps and during the ZIP build. A failed check stops the run (in the
    preflight: nothing done; after the lock: like any failure of step 2,
    below), so a stale check is seen minutes in, not after the ZIP, the
    image and the staging. The dry run runs it too and waits for its result
@@ -737,25 +737,25 @@ The order, as it runs:
    the one the self-test linked (its `arena sha256` line against
    build-zip's `exe.sha256`; the record keeps that hash beside the exe's),
    else a stop.
-   **What runs at once, and where it is joined.** The site's pages (from
-   the preflight) → the image: the image starts at the first check between
-   the steps once the lock is taken and the pages are taken (at once without
-   a rebuild), beside `upload-patch`, `build-server-db`, `build-zip` and
-   `build-torrent`; `build-server-db` beside `build-zip` → `build-torrent`,
-   joined before the checks of `deploy`; the uploads to the host (the server
-   data, the ZIP, the bots' data, then `src.tar` and `image.tar.zst` once
-   the image is joined) at once, each with its own sha256 check there, all
-   joined before `docker tag` / `docker load`; the self-test and the pages
-   joined last, before maintenance. Each background part's output is a log of
+   **What runs at once, and where it is joined.** The server image needs
+   the lock and the finished pages. While the ZIP builds, the release takes
+   each result as it arrives, so the image can start as soon as the pages
+   pass. Without a page rebuild it starts when the lock is taken.
+   `build-server-db` runs alongside `build-zip` and then `build-torrent`.
+   All three must finish before the checks of `deploy`. The server data,
+   ZIP and bot data upload together. As soon as the image is ready,
+   `src.tar` and `image.tar.zst` join them. Each upload needs a matching
+   SHA-256 on the host before `docker tag` and `docker load`. The script
+   waits for any remaining self-test and page jobs before maintenance.
+   Each background part's output is a log of
    its own in the work folder (`site.log`, `selftest.log`, `image.log`,
-   `server_data.log`, `up_*.log`), its result one line in the main log when
-   it ends.
-   The local builds run at nice 10. A failure here (in a background part
-   too: it is seen at the next check between the steps; a stop kills every
-   part still running, and waits until none of its processes is left,
-   before anything is put back) stops before maintenance: the staged files removed, the
-   image tag put back, nothing planned, and the new patch's row taken out
-   of the list again (no server offered it). The file stays on the patches
+   `server_data.log`, `build-zip.log`, `up_*.log`). The ZIP also prints live
+   progress. Each completed job gets a summary in the main log.
+   The local builds run at nice 10. Any failure stops the release before
+   maintenance. Cleanup stops each running job and waits for its processes
+   to exit before putting anything back. The staged files are removed, the
+   image tag is restored and the new patch's row is removed from the list.
+   No maintenance has been planned. The file stays on the patches
    server, unlisted: a run with the same `--resources` takes it as it is
    (no second upload), one with other bytes replaces it (never listed,
    never offered).

@@ -1659,7 +1659,7 @@ fn install_vtables(this: raw::Sponge) {
 
 /// A round's start in a mode played in rounds (`round_countdown::respawn_tick`, at the step
 /// that respawns everyone, before its spawns): every sponge's cloud ends. Every sponge is one
-/// of the core world's registered artefacts (the Keeper pool's). The anomalies tick their
+/// of the core world's registered artefacts (School's or Keeper's). The anomalies tick their
 /// artefacts, and so the clouds' zones, in the step's last delegate list (6, 0x318B2C), the
 /// respawn rule in its first (0, 0x316A56): no zone of the last round ticks again, and no
 /// player of the new round is in one.

@@ -60,7 +60,7 @@ HERE = Path(__file__).resolve().parent
 SRP = HERE.parents[1]
 sys.path.insert(0, str(SRP / "scripts" / "released-game"))
 from released import LIST, die, extract, leave_out, offered, revision as revision_of, write_built_from  # noqa: E402
-from game_maps import ARTEFACT_HINT, BUILDS, FREE_FOR_ALL, WANTED, hud_minimaps, load, playable  # noqa: E402
+from game_maps import ARTEFACT_HINT, BATTERY_MESH, BUILDS, FREE_FOR_ALL, WANTED, hud_minimaps, load, playable  # noqa: E402
 sys.path.insert(0, str(SRP / "scripts" / "site-texts"))
 from texts import CODES, DICTIONARIES, WORDS, Texts  # noqa: E402
 sys.path.insert(0, str(SRP / "scripts" / "kill-feed-icons"))
@@ -145,9 +145,6 @@ def grouped(data_maps, builds):
 
 # The HUD's own icons, frame 1 of each class: the minimap's (Minimap._icons).
 HUD_ICONS = {"player": "PlayerBlue", "base": "Base", "charger": "SpawnIcon", "resupply": "ResupplyIcon"}
-# The battery's: the kill feed's battery (its mesh in three-quarter view, no
-# burst; scripts/kill-feed-icons/make_battery_icon.py), as a vector SVG.
-BATTERY_MESH = "models/weapons/electrobox.skinned_model/render/electrobox_s/converted_model"
 
 
 def lightness(svg):
@@ -210,14 +207,15 @@ def localization(raw):
 
 
 def artefact_names(texts, key):
-    """The names the game's pickup hints give, in each language."""
+    """Use the pickup hint, or the item name when the hint only describes its effect (Sponge)."""
     hint = f"st_{key}_pickup_hint"
     names = {}
     for code in CODES:
         found = re.match(r"\s*" + ARTEFACT_HINT[code], texts[code].get(hint, ""))
-        if not found:
-            die(f"{hint}: no artefact name in its {code} text")
-        names[code] = found.group(1)
+        name = found.group(1) if found else texts[code].get(f"st_artefact_{key}_name")
+        if not name:
+            die(f"{key}: no artefact name in the {code} pickup hint or item name")
+        names[code] = name
     return names
 
 

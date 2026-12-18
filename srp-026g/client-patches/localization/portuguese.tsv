@@ -911,9 +911,14 @@ st_camo_own_akmsu_sum19	AKMSU "Sol quente"
 st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
 st_camo_own_ash_12_ariadne	Ash-12 "Ariadne"
 st_camo_own_ash_12_ny16	Ash-12 "NY 2016"
+st_camo_own_ash_12_pilgrim	Ash-12 "O Peregrino"
 st_camo_own_benelli_m4_newyear2018	Benelli M4 "NY 2018"
 st_camo_own_benelli_m4_patrick20	Benelli M4 "São Patrício 2020"
 st_camo_own_beretta93r_premium	Beretta 93R "Pixel II"
+st_camo_own_catland_duet	AS Val "O dueto"
+st_camo_own_catland_love_set	H&K MP7 "Set de amor"
+st_camo_own_catland_morning	FAMAS "Até de manhã"
+st_camo_own_catland_myself	FN FNC "Com amor, eu"
 st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Contrato Russo"
 st_camo_own_famas_patrick21	FAMAS "São Patrício 2021"
 st_camo_own_famas_premium	FAMAS "Legionário"
@@ -4479,6 +4484,7 @@ st_srp_loadout_title	Kit
 st_srp_loadout_unfit	não jogável
 st_srp_lobby_basement	Porão
 st_srp_lobby_bunker	Bunker
+st_srp_lobby_chapel	Capela
 st_srp_lobby_hangar	Hangar
 st_srp_lobby_room	Sala
 st_srp_lobby_sync_pending	Sincronizando com o servidor. Alterações não confirmadas podem ser desfeitas.

@@ -221,7 +221,7 @@ Releases that break or regress Player vs Bots are **BLOCKED**.
   the server compiles only what differs from the commit tested before, and a worktree needs no
   target folder of its own to be tested.
 - `tools/dev <command...>` is `nix develop ./srp-026g --command <command...>` from a kept shell: 0.1 s
-  instead of 1 to 8 s a call. The release's scripts call `nix develop` themselves.
+  instead of 1 to 8 s a call. The release uses it for host tools. Player builds call `nix develop` directly.
 - The exe's Rust is kept by what it was built from (`~/.cache/skhid-arena`, every worktree's;
   `client-patches/README.md`, "A Rust crate as a source"): a build that changes no Rust source takes
   5 s, a new worktree's first build too. `SRP_ARENA_CACHE=off` builds from source, as the release does.

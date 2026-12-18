@@ -911,9 +911,14 @@ st_camo_own_akmsu_sum19	AKMSU "Heiße Sonne"
 st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
 st_camo_own_ash_12_ariadne	ASh-12 "Ariadne"
 st_camo_own_ash_12_ny16	ASh-12 "NJ 2016"
+st_camo_own_ash_12_pilgrim	ASh-12 "Der Pilger"
 st_camo_own_benelli_m4_newyear2018	Benelli M4 "NJ 2018"
 st_camo_own_benelli_m4_patrick20	Benelli M4 "St. Patrick 2020"
 st_camo_own_beretta93r_premium	Beretta 93R "Pixel II"
+st_camo_own_catland_duet	AS Wal "Das Duett"
+st_camo_own_catland_love_set	H&K MP7 "Spiel, Satz, Liebe"
+st_camo_own_catland_morning	FAMAS "Bis zum Morgen"
+st_camo_own_catland_myself	FN FNC "In Liebe, ich"
 st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Russlandabkommen"
 st_camo_own_famas_patrick21	FAMAS "St. Patrick 2021"
 st_camo_own_famas_premium	FAMAS "Der Legionär"
@@ -4479,6 +4484,7 @@ st_srp_loadout_title	Loadout
 st_srp_loadout_unfit	nicht spielbar
 st_srp_lobby_basement	Keller
 st_srp_lobby_bunker	Bunker
+st_srp_lobby_chapel	Kapelle
 st_srp_lobby_hangar	Hangar
 st_srp_lobby_room	Zimmer
 st_srp_lobby_sync_pending	Abgleich mit dem Server. Unbestätigte Änderungen können rückgängig gemacht werden.

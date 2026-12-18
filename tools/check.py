@@ -90,9 +90,8 @@ class Check:
 
 
 class Manifest:
-    def __init__(self, checks, ignore, exe):
+    def __init__(self, checks, ignore):
         self.checks, self.ignore = checks, ignore
-        self.exe = [w for w in exe if not w.startswith(('{main}/', '~/', '/', '!'))]  # the repo's own
 
 
 def workspace_crates(root):
@@ -119,6 +118,9 @@ def workspace_crates(root):
                 elif isinstance(spec, dict) and spec.get('workspace') and name in shared:
                     deps.add((workspace / shared[name]).resolve())
         crates[directory] = (manifest['package']['name'], deps)
+    # Many crates share the same dependencies. Read each source tree once
+    # per invocation, even when it is in dozens of closures.
+    included = {}
     result = {}
     for directory, (name, _) in crates.items():
         closure, todo = set(), [directory]
@@ -131,7 +133,9 @@ def workspace_crates(root):
         words = set()
         for crate_dir in closure:
             words.add(crate_dir.relative_to(root).as_posix() + '/**')
-            words |= included_files(root, crate_dir)
+            if crate_dir not in included:
+                included[crate_dir] = included_files(root, crate_dir)
+            words |= included[crate_dir]
         result[name] = (directory.relative_to(root).as_posix(), sorted(words))
     return result
 
@@ -185,8 +189,7 @@ def arena_crates(root):
     return sorted(words)
 
 
-def read_manifest(root, main):
-    path = root / 'tools' / 'checks.tsv'
+def read_rows(path):
     rows = []
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if not line.strip() or line.startswith('#'):
@@ -197,11 +200,19 @@ def read_manifest(root, main):
         if len(fields) < 3 or len(fields) > 4:
             raise ValueError(f'{path}:{number}: a row is name, inputs, command[, notes] (tab-separated)')
         rows.append((number, *[f.strip() for f in fields], *([''] * (4 - len(fields)))))
-    crates = None
-    checks, extras, ignore = {}, {}, []
+    return rows
+
+
+def exe_inputs(root, rows):
     exe = [w for _, name, inputs, _, _ in rows if name == 'exe' for w in inputs.split()]
     if exe:
         exe += arena_crates(root)
+    return exe
+
+
+def expand_checks(root, main, path, rows, exe):
+    crates = None
+    checks, extras, ignore = {}, {}, []
     for number, name, inputs, command, notes in rows:
         words = [x for w in inputs.split() for x in (exe if w == '{exe_inputs}' else [w])]
         if name == 'exe':
@@ -230,7 +241,7 @@ def read_manifest(root, main):
         for _, words in rows_of:
             checks[name][0] = checks[name][0] + words
     return Manifest([Check(name, Inputs(words, main), command, notes)
-                     for name, (words, command, notes) in checks.items()], ignore, exe)
+                     for name, (words, command, notes) in checks.items()], ignore)
 
 
 def blob_id(path):
@@ -371,15 +382,19 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     root = Path(git(Path.cwd(), 'rev-parse', '--show-toplevel').decode().strip())
-    main_tree = Path(git(root, 'worktree', 'list', '--porcelain').decode().splitlines()[0].split(' ', 1)[1])
     try:
-        manifest = read_manifest(root, main_tree)
+        path = root / 'tools' / 'checks.tsv'
+        rows = read_rows(path)
+        exe = exe_inputs(root, rows)
+        if args.exe_inputs:
+            # Only the repo's own inputs. No need to read the server crates.
+            print('\n'.join(w for w in exe if not w.startswith(('{main}/', '~/', '/', '!'))))
+            return 0
+        main_tree = Path(git(root, 'worktree', 'list', '--porcelain').decode().splitlines()[0].split(' ', 1)[1])
+        manifest = expand_checks(root, main_tree, path, rows, exe)
     except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as error:
         print(f'tools/check: {error}', file=sys.stderr)
         return 2
-    if args.exe_inputs:
-        print('\n'.join(manifest.exe))
-        return 0
     tree = Tree(root)
 
     base = args.base

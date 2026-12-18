@@ -104,12 +104,22 @@ def parse(walk, data, config_path=True):
     for one only with a table at its root, so a texture or a sound is never
     read as a config by chance."""
     try:
-        values = walk(bytearray(data))
+        values = walk(data)
     except (AssertionError, IndexError, ValueError, KeyError, struct.error, RecursionError) as error:
         raise NotAConfig(f"{type(error).__name__}: {error}") from None
     if not values or (not config_path and values[0][1] not in (T_NAMED, T_INDEXED)):
         raise NotAConfig("its root is not a table")
     return values
+
+
+def checked_values(walk, data, path, label):
+    """Keep the values for the type comparison and report a rejected config in the same pass."""
+    try:
+        return parse(walk, data, is_config_path(path)), None
+    except NotAConfig as why:
+        if is_config_path(path):
+            return [], f"{path} ({label}): a config the reader refuses ({why})"
+        return [], None
 
 
 def entry_kinds(values):
@@ -175,6 +185,8 @@ def keyed_entries(values, keys):
     """({an entry path of a keyed list (`keys`, list_keys' for the file): `<key>=<its value>`},
     [problems]): every entry of a keyed list has the key, a scalar, with a value no other entry of
     the list has; one that has not is a problem, never an entry silently known by its index."""
+    if not keys:
+        return {}, []
     entries = {}
     for path, _, _ in values:
         m = ENTRY_OF.fullmatch(path)
@@ -212,6 +224,8 @@ def raw_types(values, keyed=None):
     kinds, names, keyed = entry_kinds(values), entry_names(values), keyed or {}
 
     def own(path):
+        if "[" not in path:
+            return path
         out, at = [], 0
         for m in ENTRY.finditer(path):
             entry = path[:m.end()]
@@ -235,11 +249,15 @@ def types_of(walk, data, path=""):
         values = parse(walk, data, is_config_path(path))
     except NotAConfig:
         return None
-    kinds = entry_kinds(values)
     out = {}
+    add_types(out, values)
+    return out
+
+
+def add_types(out, values):
+    kinds = entry_kinds(values)
     for path, t, _ in values:
         out.setdefault(normalise(path, kinds), set()).add(t)
-    return out
 
 
 def leaf(path):
@@ -255,14 +273,17 @@ def corpus_with(walk, previous):
     allowlisted). The key is the whole path, not the leaf name, so a name like
     `value` (a scalar in an item, a vector in a material) is weighed in its
     own place. Non-config files are skipped."""
-    out = {}
+    return checked_corpus(walk, previous)[0]
+
+
+def checked_corpus(walk, previous):
+    out, problems = {}, []
     for path, data in previous.items():
-        types = types_of(walk, data, path)
-        if types is None:
-            continue
-        for path, kinds in types.items():
-            out.setdefault(path, set()).update(kinds)
-    return out
+        values, problem = checked_values(walk, data, path, "base")
+        if problem:
+            problems.append(problem)
+        add_types(out, values)
+    return out, problems
 
 
 def number_either(was, now, known):
@@ -287,19 +308,24 @@ def violations(walk, old, new, path, corp, allowlist, keys=None, changes=frozens
       has, is a problem (keyed_entries);
     - a value at a path new to the file, whose structural path 0.26g already
       uses (the corpus, and the file's own previous version), has one of the
-      types used there, unless `allowlist` has (file, structural path): a
-      new key only, never a key that exists.
+      types used there, unless `allowlist` has (file, structural path) or
+      (file, own path, type name). Both apply only to new keys.
     A `new` that is not a config walk reads has no problems here (build-
     content refuses one at a config path before)."""
-    try:
-        new_values = parse(walk, new, is_config_path(path))
-    except NotAConfig:
-        return []
-    try:
-        old_values = parse(walk, old, is_config_path(path)) if old is not None else []
-    except NotAConfig:
-        old_values = []
-    keys = keys or {}
+    return checked_file(walk, old, new, path, corp, allowlist, keys, changes)["types"]
+
+
+def checked_file(walk, old, new, path, corp, allowlist, keys=None, changes=frozenset()):
+    """Read each version once, even when both parse errors and type errors must be reported."""
+    new_values, made = checked_values(walk, new, path, "made")
+    old_values, previous = [], None
+    if old is not None and (new_values or is_config_path(path)):
+        old_values, previous = checked_values(walk, old, path, "previous")
+    problems = value_violations(old_values, new_values, path, corp, allowlist, keys or {}, changes) if new_values else []
+    return {"made": made, "previous": previous, "types": problems}
+
+
+def value_violations(old_values, new_values, path, corp, allowlist, keys, changes):
     old_keyed, old_bad = keyed_entries(old_values, keys)
     new_keyed, new_bad = keyed_entries(new_values, keys)
     out = [f"{path} (previous): {p}" for p in old_bad] + [f"{path}: {p}" for p in new_bad]
@@ -317,7 +343,8 @@ def violations(walk, old, new, path, corp, allowlist, keys=None, changes=frozens
                            f"(a key that exists keeps its value type)")
             continue
         known = corp.get(structural, set()) | own.get(structural, set())
-        if known and t not in known and (path, structural) not in allowlist:
+        if known and t not in known and (path, structural) not in allowlist \
+                and (path, key, type_name(t)) not in allowlist:
             out.append(f"{path}: new key {key or '/'} is {type_name(t)}, but 0.26g uses {fmt(known)} at "
                        f"{structural}; use that type, or allowlist (file, path) with a reason")
     return out

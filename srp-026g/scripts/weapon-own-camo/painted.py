@@ -138,6 +138,12 @@ class Material:
     texture_name: str | None = None  # If the material and texture basenames differ.
     glow: Glow | None = None
     whole_only: bool = False  # A removable surface absent from the bare body.
+    roughness_name: str | None = None  # A port can name this independently of its diffuse.
+
+    def target(self, dest, suffix):
+        if suffix == '_smap' and self.roughness_name is not None:
+            return f"{dest.rsplit('/', 1)[0]}/{self.roughness_name}"
+        return dest + suffix
 
     def maps_at(self, files, material):
         """The paint's texture path (the plain one's folder, as long) and {pack path: map file}."""
@@ -145,12 +151,12 @@ class Material:
         texture = config['material.g_stage.effect.texture_diffuse.value']
         dest = f"{texture.rsplit('/', 1)[0]}/{self.texture_name or self.name}"
         assert len(dest) == len(texture) and '' in self.channels
-        maps = {f'textures/{dest}{suffix}.dds': Path(f'{self.maps}{suffix}.dds') for suffix in self.channels}
+        maps = {f'textures/{self.target(dest, suffix)}.dds': Path(f'{self.maps}{suffix}.dds') for suffix in self.channels}
         if self.glow:
             maps[f'textures/{dest}_glow.dds'] = Path(f'{self.maps}_glow.dds')
         return dest, maps
 
-    def add(self, files, added, material):
+    def add(self, files, added, material, ports=()):
         """Keep the offsets of the binary configs. The material and its textures need not
         have the same path. Unchanged channels continue to reference the originals."""
         painted = f"{material.rsplit('/', 1)[0]}/{self.name}"
@@ -158,16 +164,17 @@ class Material:
         data = (files / f'material_instances/{material}.material').read_bytes()
         config = renderer.config_strings(data)
         dest, _ = self.maps_at(files, material)
+        sources = camo.Bodies([files, *(port / 'files' for port in ports)])
         for suffix in self.channels:
             # Some donor paths end in _smap_069, not _069_smap.
             channel = {'': 'diffuse', '_nmap': 'normal', '_smap': 'roughness', '_fmap': 'fresnel'}[suffix]
             old = config[f'material.g_stage.effect.texture_{channel}.value']
-            new = dest + suffix
+            new = self.target(dest, suffix)
             assert len(old) == len(new) and old != new, (old, new)
             assert data.count(old.encode() + b'\0') == 1, (material, old)
             data = data.replace(old.encode() + b'\0', new.encode() + b'\0')
             added[f'textures/{new}.dds'] = Path(f'{self.maps}{suffix}.dds').read_bytes()
-            added[f'textures/{new}.options'] = (files / f'textures/{old}.options').read_bytes()
+            added[f'textures/{new}.options'] = sources.file(f'textures/{old}.options').read_bytes()
         if self.glow:
             data = self.glow.set(data, dest + '_glow')
             added[f'textures/{dest}_glow.dds'] = Path(f'{self.maps}_glow.dds').read_bytes()
@@ -176,7 +183,7 @@ class Material:
         return painted
 
 
-def body(files, record, row, materials, decal_ops):
+def body(files, record, row, materials, decal_ops, ports=()):
     """Both versions of one appearance and their original mesh charts."""
     body = row['body']
     item, plain = record['items'][row['weapon']]
@@ -186,7 +193,7 @@ def body(files, record, row, materials, decal_ops):
     # Follow the record, including factory models and bare bodies with replaceable parts.
     # A previous bare body may still be on disk, with its old UVs.
     added, charts = {}, {}
-    replacements = {key: value.add(files, added, key) for key, value in materials.items()}
+    replacements = {key: value.add(files, added, key, ports) for key, value in materials.items()}
     for key, suffix in (('model', ''), ('bare', '_bare')):
         original = f"models/{gun[key]}.skinned_model/"
         gun[key] = f'weapons/remodel_069/{body}/{body}{suffix}'
@@ -215,7 +222,7 @@ def body(files, record, row, materials, decal_ops):
     return added, charts, item, gun['bare']
 
 
-def lay(args, paints, note, stage):
+def lay(args, paints, note, stage, ports):
     """Append each record to the same table. Advance each pack just once."""
     src = args.packs / f'weapon-modules-{args.modules[0]}'
     mods = stage / f'weapon-modules-{args.modules[1]}'
@@ -226,7 +233,7 @@ def lay(args, paints, note, stage):
     decal_ops = json.loads((decals / 'pack.json').read_text())['operations']
     added, charts = {}, {}
     for row, materials in paints:
-        new, coords, item, bare = body(src / 'files', record, row, materials, decal_ops)
+        new, coords, item, bare = body(src / 'files', record, row, materials, decal_ops, ports)
         assert not (added.keys() & new.keys() or charts.keys() & coords.keys()), row['name']
         added.update(new)
         charts.update(coords)
@@ -243,25 +250,11 @@ def lay(args, paints, note, stage):
             op.update(charts[op['path']], path=op['path'])
             assert hashlib.sha256((mods / 'files' / op['path']).read_bytes()).hexdigest() == op['base_sha256'], op['path']
     (uv / 'pack.json').write_text(json.dumps(uv_pack, indent=2) + '\n')
-    for row, materials in paints:
-        gun = record['guns'][row['body']]
-        for key in ('model', 'bare'):
-            model = f"models/{gun[key]}.skinned_model"
-            settings = renderer.config_strings((mods / 'files' / model / 'settings').read_bytes())
-            parts = renderer.rifle_parts(mods / 'files', model)
-            for material, spec in materials.items():
-                target = f"{material.rsplit('/', 1)[0]}/{spec.name}"
-                drawn = [part for part in parts if settings[f'material_settings.{part.name}.material_name'] == target]
-                if spec.whole_only and key == 'bare':
-                    assert not drawn, (model, target)
-                    continue
-                want = np.asarray(Image.open(f'{spec.maps}.dds').convert('RGBA'))
-                assert drawn and all(np.array_equal(p.diffuse, want) for p in drawn), (model, target)
     return mods, uv, record
 
 
-def items(args, paints, work, mods, record, ports, bases):
-    """Draw the new pictures and carry forward every existing icon and item unchanged."""
+def inputs(args, work, mods, ports, bases):
+    """Resolve the same body, shared textures and idle pose for projection and icons."""
     raw = work / 'raw'
     raw.mkdir()
 
@@ -291,19 +284,59 @@ def items(args, paints, work, mods, record, ports, bases):
             if op.get('table') == 'items_dict':
                 for item in op['entries']:
                     inventory[item['name']] = item['cfg_name'], item['item_category']
-    images = {}
-    for row, _ in paints:
-        weapon = row['weapon']
+    bodies = art.Files([mods / 'files', *(port / 'files' for port in ports)], raw)
+
+    def idle(weapon, model):
         config, category = inventory[weapon]
         get(config)
         clip = art.idle_clip((raw / art.raw_name(config)).read_bytes())
-        model = record['guns'][row['body']]['model']
-        plain_model = record['guns'][record['items'][weapon][1]]['model']
-        skeleton = renderer.config_strings((mods / 'files' / f'models/{model}.skinned_model/skeleton').read_bytes())['skeleton']
+        skeleton = renderer.config_strings(bodies.file(f'models/{model}.skinned_model/skeleton').read_bytes())['skeleton']
         get(clip + '.b-spline', clip + '.bones_names', skeleton.removeprefix('resources/') + '.skeleton')
+        # A plain model can still read stock maps, e.g. the MP7's sight.
+        missing = set()
+        for _, material in art.surfaces(bodies, model):
+            for path in art.textures(material):
+                try:
+                    bodies.file(path)
+                except FileNotFoundError:
+                    missing.add(path)
+        get(*sorted(missing))
+        return clip, category == art.PISTOL
+
+    return bodies, idle
+
+
+def drawn_maps(bodies, gun, materials, clip):
+    """Read both models through the same pack and stock lookup used to draw them."""
+    for key in ('model', 'bare'):
+        model = gun[key]
+        settings = renderer.config_strings(bodies.file(f'models/{model}.skinned_model/settings').read_bytes())
+        parts = art.body(bodies, lambda path: (bodies.raw / art.raw_name(path)).read_bytes(), model, clip)
+        for material, spec in materials.items():
+            target = f"{material.rsplit('/', 1)[0]}/{spec.name}"
+            drawn = [part for part in parts if settings[f'material_settings.{part.name}.material_name'] == target]
+            if spec.whole_only and key == 'bare':
+                assert not drawn, (model, target)
+                continue
+            want = np.asarray(Image.open(f'{spec.maps}.dds').convert('RGBA'))
+            assert drawn and all(np.array_equal(p.diffuse, want) for p in drawn), (model, target)
+
+
+def items(args, paints, work, mods, record, ports, bases):
+    """Draw the new pictures and carry forward every existing icon and item unchanged."""
+    bodies, idle = inputs(args, work, mods, ports, bases)
+    raw = bodies.raw
+    images = {}
+    for row, materials in paints:
+        weapon = row['weapon']
+        gun = record['guns'][row['body']]
+        plain_model = record['guns'][record['items'][weapon][1]]['model']
+        clip, pistol = idle(weapon, plain_model)
+        if materials is not None:  # retune.py only redraws the icons.
+            drawn_maps(bodies, gun, materials, clip)
         print(f"Rendering {row['name']}", flush=True)
-        name, _, picture, cells = art.draw((row['name'], model, plain_model, clip, category == art.PISTOL,
-                                            str(ICONS / 'items' / f"{weapon}.webp"), [str(mods / 'files')], str(raw)))
+        name, _, picture, cells = art.draw((row['name'], gun['model'], plain_model, clip, pistol,
+                                            str(ICONS / 'items' / f"{weapon}.webp"), bodies.packs.roots, raw))
         picture.save(ICONS / 'paints' / f'{name}.webp', 'WEBP', lossless=True, quality=100, method=6, exact=True)
         images[name] = cells
     art.files_rs(ICONS)
@@ -360,7 +393,7 @@ def build(args, paints, note, ports=(), bases=()):
             raise FileExistsError(args.packs / name)
     with tempfile.TemporaryDirectory(dir=args.packs) as stage:
         work = Path(stage)
-        mods, uv, record = lay(args, paints, note, work)
+        mods, uv, record = lay(args, paints, note, work, ports)
         out = items(args, paints, work, mods, record, ports, bases)
         for pack in (mods, uv, out):
             print(f"{pack.name}\t{hashlib.sha256((pack / 'pack.json').read_bytes()).hexdigest()}")

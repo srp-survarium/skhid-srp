@@ -476,7 +476,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if at is None:
                 text = '<div class="cap">On the server now</div>'
             else:
-                left = math.ceil(max(0.0, float(at) - time.time()) / minute)
+                # The first poll observes the plan. With a one-second test
+                # minute, a busy runner can take longer than the entire
+                # countdown to get here from the POST. Start the clock here.
+                if at.startswith("plan "):
+                    left = int(at.split()[1])
+                    with open(os.path.join(state, "maint"), "w") as file:
+                        file.write(str(time.time() + left * minute))
+                else:
+                    left = math.ceil(max(0.0, float(at) - time.time()) / minute)
                 text = '<div class="cap warn">' + (f"Maintenance in {left} min" if left else "Maintenance: the server is down") + "</div>"
             rows = "".join("<tr><td class=m>Rudnya</td><td class=e>"
                            + ("&mdash;" if each == "-" else f"&le; {each} min") + "</td></tr>"
@@ -539,7 +547,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             log.write("cancel\n")
             return self.answer(200, page + ("Maintenance cancelled." if was else "No maintenance was planned."))
         minutes = int(field("minutes"))
-        open(os.path.join(state, "maint"), "w").write(str(time.time() + minutes * minute))
+        open(os.path.join(state, "maint"), "w").write(f"plan {minutes}")
         log.write(f"plan {minutes}\n")
         staged = any(open(os.path.join(folder, "state")).read().strip() == "staging"
                      and os.path.isfile(os.path.join(folder, "server-game-data.db"))
@@ -625,8 +633,9 @@ changed_env() { # <sed expressions>: a copy of release.env changed so; prints it
 mkdir -p "$T/nix-only"
 ln -s "$real_nix" "$T/nix-only/nix"
 ln -s "$real_dirname" "$T/nix-only/dirname"
+"$real_nix" develop "$root/srp-026g" --profile "$T/dev" -c true
 dev_shell() { # <script and arguments, quoted for bash>
-    env PATH="$T/nix-only" "$BASH" -c ". $(printf '%q' "$here/lib.sh") && client_patches_python $(printf '%q' "$root") $1" 2>&1
+    env PATH="$T/nix-only" "$BASH" -c ". $(printf '%q' "$here/lib.sh") && client_patches_python $(printf '%q %q' "$root" "$T/dev") $1" 2>&1
 }
 out=$(dev_shell "make_client_026g.py" || true)
 check "build-zip's client-patches step: python3 in the dev shell with only nix on PATH, make_client_026g.py starts there (its usage)" \
@@ -1222,6 +1231,15 @@ while (($#)); do
     esac
 done
 if [[ -e $TEST_DIR/build-zip-fails ]]; then echo "build-zip: the build failed" >&2; exit 1; fi
+# The site builder waits for this ZIP to begin. Its result must start
+# the image while the ZIP is still building.
+if [[ -e $TEST_DIR/build-zip-wait-image ]]; then
+    until grep -q '^build-image ' "$TEST_LOG"; do
+        ((SECONDS < 60)) || { echo "timed out waiting for the image build" >&2; exit 1; }
+        sleep 0.1
+    done
+    echo "ZIP saw the image build start"
+fi
 # A slow build: the seconds of $TEST_DIR/build-zip-sleep.
 if [[ -s $TEST_DIR/build-zip-sleep ]]; then sleep "$(cat "$TEST_DIR/build-zip-sleep")"; fi
 git -C "$TEST_DIR/repo" cat-file -e "$ref^{commit}" || exit 1
@@ -1269,28 +1287,34 @@ cat >"$T/publish-dht" <<'STANDIN'
 printf '%s\n' "$*" >>"$TEST_DIR/publish-dht.args"
 STANDIN
 chmod +x "$T/publish-dht"
-# build-site --tree <dir> [--with <patch>]: the site's pages in <dir> built
-# from the list (SKHID_PATCH_LIST of the release.env) and --with's patch:
+# build-site --tree <dir> [--patches <list>] [--with <patch>]: the site's
+# pages in <dir> from the preflight list and --with's patch:
 # each built-from.tsv, and a page.js naming them; its arguments are a line of
 # $TEST_DIR/build-site.args. $TEST_DIR/build-site-fails: it fails;
 # $TEST_DIR/build-site-wrong: it leaves --with's patch out;
-# $TEST_DIR/build-site-sleep: it takes that many seconds first.
+# $TEST_DIR/build-site-wait-zip: finish in step 2, once the ZIP starts.
 cat >"$T/build-site" <<'STANDIN'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$TEST_DIR/build-site.args"
-tree='' with=''
+tree='' with='' patches=''
 while (($#)); do
     case $1 in
     --tree) tree=$2; shift 2 ;;
+    --patches) patches=$2; shift 2 ;;
     --with) with=$2; shift 2 ;;
     *) shift ;;
     esac
 done
-if [[ -e $TEST_DIR/build-site-sleep ]]; then sleep "$(cat "$TEST_DIR/build-site-sleep")"; fi
+if [[ -e $TEST_DIR/build-site-wait-zip ]]; then
+    until [[ -s $TEST_DIR/build-zip.args ]]; do
+        ((SECONDS < 300)) || { echo "timed out waiting for the ZIP build" >&2; exit 1; }
+        sleep 0.1
+    done
+fi
 if [[ -e $TEST_DIR/build-site-fails ]]; then echo "build.py: the Maps tab's build failed" >&2; exit 1; fi
 . "$SKHID_RELEASE_ENV"
-rows=$(grep -v '^#' "$SKHID_PATCH_LIST" | cut -f1,2)
+rows=$(grep -v '^#' "${patches:-$SKHID_PATCH_LIST}" | cut -f1,2)
 if [[ -n $with && ! -e $TEST_DIR/build-site-wrong ]]; then rows+=$'\n'"${with##*/}"$'\t'"$(sha256sum <"$with" | cut -c1-64)"; fi
 for dir in maps damage skills; do
     mkdir -p "$tree/srp-026g/servers/web-server/$dir"
@@ -1807,11 +1831,15 @@ running_before=$(cat "$T/docker/running")
 # worktree, has it absolute.
 mkdir -p "$T/item-tables"
 printf 'item\tweight_kg\nitem_a\t2.5\n' >"$T/item-tables/equipment.tsv"
+: >"$T/build-zip.args"
+touch "$T/build-site-wait-zip" "$T/build-zip-wait-image"
 cd "$T"
 SKHID_TEST_ITEM_TABLES_SHOWN=2 run --resources r13/resources.db.patch_13 --minutes 2 --label b || fail "release.sh --resources: $out"
 cd - >/dev/null
+rm "$T/build-site-wait-zip" "$T/build-zip-wait-image"
+check "release: the rebuilt pages start the server image during the ZIP build" has "$out" "ZIP saw the image build start"
 check "release --resources (a relative path): rebuilds the site's pages with the new patch, in a worktree of the commit" bash -c \
-    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r13/resources.db.patch_13\$' $T/build-site.args"
+    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --patches $T/tmp/skhid-release\.[^ ]*/site-patches.tsv --with $T/r13/resources.db.patch_13\$' $T/build-site.args"
 check "release --resources: ... in the preflight, before the maintenance" bash -c \
     "r=\$(grep -n 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\" | head -n 1 | cut -d: -f1); p=\$(grep -n '4. planning the maintenance' <<<\"\$1\" | head -n 1 | cut -d: -f1); test -n \"\$r\" -a -n \"\$p\" && ((r < p))" _ "$out"
 check "release --resources: ... the server's source carries them" bash -c \
@@ -2137,10 +2165,10 @@ check "release: ... no worktree of the rebuild left" bash -c "! git -C $T/repo w
 # patch's row out of the list, nothing staged, the lock freed.
 : >"$T/state/admin.log"
 list_before=$(cat "$T/patches.tsv")
-echo 10 >"$T/build-site-sleep"
-touch "$T/build-site-fails"
+: >"$T/build-zip.args"
+touch "$T/build-site-wait-zip" "$T/build-site-fails"
 run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label sbg && fail "release.sh, a rebuild failing in step 2: ran ($out)"
-rm "$T/build-site-fails" "$T/build-site-sleep"
+rm "$T/build-site-fails" "$T/build-site-wait-zip"
 check "release --resources: a rebuild failing after the preflight stops the run in step 2, before maintenance" bash -c \
     "grep -q '2. publishing resources.db.patch_14' <<<\"\$1\" && grep -q 'the Maps tab and the calculator: the rebuild failed (release/build-site; its log: .*): build.py: the Maps tab.s build failed' <<<\"\$1\" && grep -q 'STOPPED before the swap' <<<\"\$1\" && ! grep -q '4. planning the maintenance' <<<\"\$1\"" _ "$out"
 check "release: ... the new patch's row out of the list again" test "$(cat "$T/patches.tsv")" = "$list_before"
@@ -2173,7 +2201,7 @@ check "release --dry-run: ... builds none" bash -c "! grep -q '^build-image' $T/
 check "release --dry-run: says so" has "$out" "dry run: nothing was planned, uploaded or changed"
 check "release --dry-run: shows no world check in step 2" bash -c "! grep -qi 'world check' <<<\"\$1\"" _ "$out"
 check "release --dry-run: rebuilds the site's pages with the new patch, as a real run (here, nothing players see; the real run takes them from build-site's cache)" bash -c \
-    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r14/resources.db.patch_14\$' $T/build-site.args && grep -q 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\"" _ "$out"
+    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --patches $T/tmp/skhid-release\.[^ ]*/site-patches.tsv --with $T/r14/resources.db.patch_14\$' $T/build-site.args && grep -q 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\"" _ "$out"
 check "release --dry-run: ... and the record it would make commits them" has "$out" "release/patches.tsv as offered, the item tables of the server data where an item changed, the rebuilt Maps tab and calculator"
 check "release --dry-run: ... and step 4 makes the item tables, before staging" has "$out" \
     '^\[dry run\]    then the checks of release/deploy on both, the item tables of the server data (srp-item-tables: a failure stops here), and the release folder, its uploads at the same time:'
@@ -2227,6 +2255,8 @@ develop)
 esac
 STANDIN
 chmod +x "$T/sb/bin/nix"
+printf '%s\n' '#!/usr/bin/env bash' 'exec nix develop ./srp-026g -c "$@"' >"$T/sb/root/tools/dev"
+chmod +x "$T/sb/root/tools/dev"
 sb_repo() { # <dir> <main.rs>: a checkout whose commit has dbgrab's sources and the three builds
     mkdir -p "$1/tools/re-kit/common/dbgrab/src" "$1/srp-026g/scripts/maps-tab" "$1/srp-026g/scripts/damage-calc" "$1/srp-026g/scripts/skills-tab"
     echo '[package]' >"$1/tools/re-kit/common/dbgrab/Cargo.toml"
@@ -2278,6 +2308,13 @@ sb_run --with r5/resources.db.patch_5 && fail "build-site, the pages without --w
 check "build-site: pages that leave --with's patch out: fails" has "$out" \
     "built-from.tsv does not name exactly the patches of $T/patches.tsv and resources.db.patch_5"
 rm "$T/sb/drop-with"
+# Publication can append a row after the site job starts. Its snapshot
+# remains the source of the earlier patches even if the configured list grows.
+awk -F '\t' '$1 == "resources.db.patch_3"' "$T/patches.tsv" >"$T/sb/preflight.tsv"
+sb_run --patches sb/preflight.tsv --with r5/resources.db.patch_5 || fail "build-site, preflight list: $out"
+check "build-site: --patches fixes the input list before the new patch is published" \
+    test "$(grep -v '^#' "$T/sb/tree/srp-026g/servers/web-server/maps/built-from.tsv" | cut -f1 | sort -V)" = \
+    $'resources.db.patch_3\nresources.db.patch_5'
 # dbgrab's copy in the cache is kept by its source's tree hash: another
 # commit with the same tools/re-kit/common/dbgrab (a re-kit row) leaves it
 # (cargo then finds nothing to build); a changed source is copied anew.
@@ -3052,6 +3089,20 @@ else:
 EOF
 mkgun() { python3 "$T/mkgun.py" "$here/../srp-026g/scripts/content-edit" "$@"; }
 mkgun "$T/b40/gameplay/items/weapons/wpn_t.options" 0.5 50
+# Include the three grass worlds that the memory budget expects in the base.
+# One instance in each of 2,048 cells puts each above 32 MiB and below its
+# known maximum, with only a small positions and normals file in the fixture.
+python3 -I - "$here" "$T/b40" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from test_memory_budget import layer
+grass = layer([(x * 16, z * 16) for x in range(64) for z in range(32)])
+for name in ("v010b_cs_mp_firestation", "v010b_cs_mp_military_1", "v010b_cs_mp_bath"):
+    folder = Path(sys.argv[2]) / "projects" / name / "vegetation"
+    folder.mkdir(parents=True)
+    (folder / "test.veg").write_bytes(grass)
+PY
 quiet "$bin" pack --dir "$T/b40" --out "$T/patches/resources.db.patch_40"
 printf '{"schema": 2, "movie": "flash_movies/m.swf", "archive": "resources.db.patch_40", "movie_sha256": "%s"}\n' \
     "$(sha256sum <"$T/b40/flash_movies/m.swf" | cut -c1-64)" >"$C/srp-026g/flash/m/movie.json"
@@ -3089,6 +3140,7 @@ echo "$1: built"
 EOF
 cat >"$T/vostok-port" <<'EOF'
 #!/usr/bin/env bash
+set -e
 printf '%s\n' "$*" >"$TEST_DIR/vostok-args"
 out='' packs=() replaced=()
 while (($#)); do case $1 in --out-dir) out=$2; shift 2 ;; --pack) packs+=("$2"); shift 2 ;; --replace) replaced+=("$2"); shift 2 ;; *) shift ;; esac; done
@@ -3098,7 +3150,12 @@ mkdir -p "$out"
 for r in "${replaced[@]}"; do mkdir -p "$(dirname "$out/${r%%=*}")" && cp "${r#*=}" "$out/${r%%=*}"; done
 for p in "${packs[@]}"; do cp -r "$p/files/." "$out/"; done
 for p in "${packs[@]}"; do
-    [[ ! -f $p/edits ]] || while read -r path; do echo "edited by ${p##*/}" >>"$out/$path"; done <"$p/edits"
+    # An undeclared movie edit has no --replace to create its folder.
+    # Still write it so the check can see and reject the stray file.
+    [[ ! -f $p/edits ]] || while read -r path; do
+        mkdir -p "$(dirname "$out/$path")"
+        echo "edited by ${p##*/}" >>"$out/$path"
+    done <"$p/edits"
 done
 echo "pack patch: done"
 EOF
@@ -3201,7 +3258,7 @@ check "build-content --site: nothing to ship: the site's pages of the list alone
     "tail -n 1 $T/build-site.args | grep -qx -- '--tree $C' && grep -q 'the site.s pages: built from the list.s patches (built-from.tsv)' <<<\"\$1\"" _ "$out"
 check "build-content: ... every file unchanged, live in the patch that shipped it" \
     bash -c "grep -q 'unchanged gameplay/items/a.txt: edit e1.json; live in resources.db.patch_41' <<<\"\$1\" && test ! -e $T/work/c42/resources.db.patch_42" _ "$out"
-expect_refused "build-content: a revision not above the list's" "the list has patches up to 41" "$bc" 41 --out "$T/work/c41b"
+expect_refused "build-content: a revision not above the list's" "players have patches up to 41" "$bc" 41 --out "$T/work/c41b"
 
 # A retune of an edit list: its file only; a movie's source: the movie only.
 edit_list e1.json a.txt "old item" "newer item"
@@ -3447,6 +3504,24 @@ cases = [('identity', ctc.violations(walk, lvl(vec), lvl(vec), 'a', corp, {})),
          ('changed_allowlisted', ctc.violations(walk, lvl(vec), lvl(tab), 'a', corp, {('a', '/objects[]/position'): 'ok'}))]
 num = lambda x: build(('named', [('k', ('f', x) if isinstance(x, float) else ('i', x))]))
 both = ctc.corpus_with(walk, {'n1': num(1.5), 'n2': num(2)})
+reads = []
+def counted(data):
+    reads.append(data)
+    return walk(data)
+check_config = ctc.checked_file(counted, lvl(vec), lvl(tab), 'x.options', corp, {})
+assert reads == [lvl(tab), lvl(vec)] and len(check_config['types']) == 1
+bad = ctc.checked_file(walk, b'old', b'new', 'x.options', corp, {})
+assert '(made)' in bad['made'] and '(previous)' in bad['previous'] and not bad['types']
+reads.clear()
+known, problems = ctc.checked_corpus(counted, {'a.options': lvl(vec), 'b.options': b'bad'})
+assert reads == [lvl(vec), b'bad'] and known == corp and len(problems) == 1 and '(base)' in problems[0]
+only_first = {('b', '/objects[0]/position', 'float'): 'Only the first object uses a float'}
+integer, scalar = ('i', 1), ('f', 1.5)
+integers = ctc.corpus_with(walk, {'other': lvl(integer)})
+cases += [('exact_new', ctc.violations(walk, None, lvl(scalar), 'b', integers, only_first)),
+          ('exact_sibling', ctc.violations(walk, None, lvl(scalar, scalar), 'b', integers, only_first)),
+          ('exact_other_type', ctc.violations(walk, None, lvl(tab), 'b', integers, only_first)),
+          ('exact_existing', ctc.violations(walk, lvl(integer), lvl(scalar), 'b', integers, only_first))]
 cases += [('number_where_both', ctc.violations(walk, num(2), num(1.5), 'n', both, {})),
           ('number_where_float_only', ctc.violations(walk, num(2), num(1.5), 'n', ctc.corpus_with(walk, {'n1': num(1.5)}), {})),
           ('vector_to_float_where_both', ctc.violations(walk, lvl(vec), lvl(('f', 1.0)), 'a', ctc.corpus_with(walk, {'x': lvl(vec), 'y': lvl(('f', 2.0))}), {}))]
@@ -3493,6 +3568,11 @@ check "type check: ... and in a changed file whose previous version already mixe
 check "type check: a colour ramp's new key of another type than the ramp's keys is refused (key#)" \
     test "$(tc ramp_new_key_table | cut -f1)" = 1
 check "type check: an allowlisted new key passes" test "$(tc new_file_allowlisted | cut -f1)" = 0
+check "type check: an exact new field of the specified type passes" test "$(tc exact_new | cut -f1)" = 0
+check "type check: a sibling still has to match the corpus" \
+    bash -c "grep -P '^exact_sibling\t1\t' '$T/tc.log' | grep -q 'objects\[1\]/position'"
+check "type check: a different type on that field is refused" test "$(tc exact_other_type | cut -f1)" = 1
+check "type check: an exact row cannot change an existing field" test "$(tc exact_existing | cut -f1)" = 1
 check "type check: ... but an allowlist row never lets a key that exists change its type" \
     test "$(tc changed_allowlisted | cut -f1)" = 1
 check "type check: a number may turn float where the base configs have it int and float" test "$(tc number_where_both | cut -f1)" = 0
