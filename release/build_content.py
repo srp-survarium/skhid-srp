@@ -111,6 +111,28 @@ TYPE_CHANGES = {
 # Mode 8: Rudnya's and Chemical Plant's (v021d_level_04) Free for All projects are the Team
 # Deathmatch ones copied as they are (ffa-rudnya-v021-1.json, ffa-chemical-plant-v021-1.json).
 TYPE_ALLOWLIST = {
+    # Workshop content predates the restored pack. Keep only the four numeric fields and
+    # specific files that already shipped as floats, including the original material bytes.
+    **{(f'gameplay/items/weapons/wpn_metro_{gun}.options', f'/parameters/{edge}_damage_distance', 'float'):
+       'The live workshop ranges use float metres. weapons.rs reads both through number as f32.'
+       for gun in ('ashot', 'bastard', 'bulldog', 'kalash', 'revolver', 'sammy', 'shambler', 'stallion', 'valve')
+       for edge in ('min', 'max')},
+    **{(f'material_instances/weapons/metro/{name}.material', f'/material/g_stage/effect/constant_{key}/value', 'float'):
+       'The materials shipped in 105 with float Fresnel intensity 1.0 and specular power 42.0. '
+       'The restored pack preserves those material files byte for byte.'
+       for name in (
+           '12x70', '5x45', 'ak2_1', 'ak2_2', 'ak2_3', 'ak_mount', 'ak_sammy_balanced_furniture',
+           'ak_sammy_balanced_mag', 'ak_sammy_balanced_stock', 'ak_sammy_balanced_upper',
+           'ak_sammy_tommy_barrel', 'ak_sammy_tommy_base', 'ak_sammy_tommy_sights', 'ak_spring', 'ashot',
+           'ashot_4', 'ashot_custom_part', 'ashot_mount', 'ashot_two', 'closed_collimator', 'heavy_optics',
+           'holder_po', 'kolya1911', 'kolya1911_balanced_grip', 'kolya1911_bullet', 'kolya1911_slide',
+           'laser_sights', 'red_dot', 'revolver_base', 'revolver_base2', 'revolver_base3', 'revolver_base4',
+           'revolver_base5', 'revolver_mount', 'scope_po', 'ubludok_base_uv1', 'ubludok_base_uv2',
+           'uboynik_base_uv1_rust', 'uboynik_base_uv2', 'uboynik_base_uv2_rust', 'uboynik_part1',
+           'valve_body', 'valve_mag', 'valve_medium', 'valve_short', 'valve_standart', 'ventil_mount',
+           'vyhlop_attaches_01', 'vyhlop_attaches_02', 'vyhlop_base', 'vyhlop_base1', 'weapon_misc',
+       )
+       for key in ('fresnel_intensity', 'specular_power')},
     **MEDIKIT_DURATION,  # medicines@2 adds the config to builds starting from stock
     **{('projects/lobby_scene/camp_069/client_project',
         f'/client_objects[light:{group}/point_light({number})]/shadow_transparency', 'float'):
