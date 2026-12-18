@@ -697,6 +697,10 @@ items	name	base_cost	premium	form
 2119	shop_scope_leupold_3_7	17000	false	
 2120	shop_scope_walther_comp2	8000	false	
 2121	shop_scope_stk2_ak74	17000	false	
+2151	shop_scope_metro_red_dot	6500	false	
+2152	shop_scope_metro_closed_collimator	8500	false	
+2153	shop_scope_metro_scope_po	14000	false	
+2154	shop_scope_metro_scope_heavy	17000	false	
 2201	ammo_5.56x45	30	false	
 2202	ammo_4.6x30	35	false	
 2203	ammo_5.7x28	35	false	
@@ -1405,6 +1409,15 @@ items	name	base_cost	premium	form
 3468	camo_own_catland_duet	1	false	
 3469	camo_own_catland_morning	1	false	
 3470	camo_own_catland_love_set	1	false	
+4501	metro_kalash	34000	false	
+4502	metro_bastard	13500	false	
+4503	metro_valve	56000	false	
+4504	metro_bulldog	82000	false	
+4505	metro_shambler	78000	false	
+4506	metro_stallion	45000	false	
+4507	metro_sammy	120000	false	
+4508	metro_revolver	22000	false	
+4509	metro_ashot	9500	false	
 5001	decals_num_0001	0	true	
 5002	decals_num_0002	0	true	
 5003	decals_num_0003	0	true	

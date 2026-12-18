@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Söldner
 st_message_reroll_text	Die Fertigkeiten rücksetzen?
 st_messages_censor_option	Die Zensur der Mitteilungen aufzunehmen. 
 st_messages_only_from_friends_option	Die persönlichen Mitteilungen nur von Freunden zu nehmen
+st_metro_ashot_description	Handgefertigte Bockdoppelflinte, Kaliber 12. In behelfsmäßigen Werkstätten aus Stahlrohren und Schrott zusammengebaut. Einzelschuss oder beide Läufe zugleich.
+st_metro_ashot_name	Ashot Duplet
+st_metro_bastard_description	Handgefertigte Maschinenpistole, Munition: 9x19. In unterirdischen Werkstätten aus Altmetall geschweißt, mit seitlichem Flachmagazin. Schnell, laut und mit starkem Rückstoß. Einzel- und Dauerfeuer.
+st_metro_bastard_name	Bastard
+st_metro_bulldog_description	In Werkstätten gebautes Bullpup-Sturmgewehr, Munition: 5.45x39. Aus geborgenen Gewehrteilen zusammengesetzt; niedrigere Kadenz zugunsten von Kontrolle und Durchschlagskraft. Einzel- und Dauerfeuer.
+st_metro_bulldog_name	Bulldog
+st_metro_kalash_description	Vorkriegs-Sturmgewehr, Munition: 5.45x39. Ohne Gehäusedeckel mit freiliegender Schließfeder, jahrelang in unterirdischen Bunkern instand gehalten. Einzel- und Dauerfeuer.
+st_metro_kalash_name	Kalash
+st_metro_revolver_description	Handgefertigter Double-Action-Revolver, Munition: .357 Magnum. In unterirdischen Werkstätten geschmiedet, mit ausschwenkbarer Trommel und oberer Optikschiene. Nur Einzelfeuer.
+st_metro_revolver_name	Revolver
+st_metro_sammy_description	Umgebautes Sturmgewehr, Munition: 7.62x39. Von Hafenbüchsenmachern auf einem Vorkriegs-Prototyp mit offenem Magazin neu aufgebaut. Einzel-, Feuerstoß- und Dauerfeuer.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Geschlossenes Vorkriegs-Röhrenreflexvisier mit rotem Leuchtpunkt. Hält seine Treffpunktlage auch bei Staub, Nässe und Schmutz.
+st_metro_scope_closed_collimator_name	Geschlossenes Reflexvisier
+st_metro_scope_red_dot_description	Offenes Vorkriegs-Reflexvisier mit leuchtendem rotem Punkt. Bewahrt ein weites Sichtfeld für schnelle Schüsse in dunklen, engen Räumen.
+st_metro_scope_red_dot_name	Reflexvisier
+st_metro_scope_scope_heavy_description	Schweres Vorkriegs-Zielfernrohr mit 6-facher Vergrößerung, geborgen für präzises Schießen auf weite Entfernungen.
+st_metro_scope_scope_heavy_name	Schweres optisches Visier, x6
+st_metro_scope_scope_po_description	Robustes Vorkriegs-Zielfernrohr mit 4-facher Vergrößerung und Entfernungsmess-Absehen für mittlere und weite Distanzen.
+st_metro_scope_scope_po_name	PO optisches Visier, x4
+st_metro_shambler_description	Handgefertigte Selbstladeflinte, Kaliber 12. In unterirdischen Werkstätten mit offener Drehtrommel und Einzelladung für enge Tunnel gebaut. Nur Einzelfeuer.
+st_metro_shambler_name	Shambler
+st_metro_stallion_description	Amerikanische Vorkriegspistole, Munition: .45 ACP. Basiert auf der M1911 und wurde von örtlichen Büchsenmachern für saubere Handhabung und hohe Mannstoppwirkung überarbeitet. Nur Einzelfeuer.
+st_metro_stallion_name	Stallion
+st_metro_valve_description	Handgefertigtes Repetier-Scharfschützengewehr, Munition: 7.62x54. In unterirdischen Werkstätten aus gedrehtem Stahl und geborgenen Rohren für präzise Fernschüsse gebaut. Nur Einzelfeuer.
+st_metro_valve_name	Ventil
 st_microphone_sensitivity_option	Die Sensibilität des Mikrofons.
 st_military_medkit_description	Heilt Arme und Beine vollständig. Heilt Körper und Kopf teilweise und lindert Schmerz.
 st_military_medkit_name	Armee-Kit

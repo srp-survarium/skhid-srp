@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Zsoldosok
 st_message_reroll_text	Visszaállítod a képességeidet?
 st_messages_censor_option	Üzenetszűrés bekapcsolása
 st_messages_only_from_friends_option	Privát üzenetek csak barátoktól
+st_metro_ashot_description	Kézzel készített bock elrendezésű, billenőcsövű 12-es sörétes puska. Acélcsövekből és hulladékból eszkábálták rögtönzött műhelyekben. Egyes lövés vagy dupla sortűz.
+st_metro_ashot_name	Ashot Duplet
+st_metro_bastard_description	Kézzel készített géppisztoly, lőszer: 9x19. Föld alatti műhelyekben hegesztették ócskavasból, vízszintes tárléccel. Gyors, hangos és erősen rúg. Egyes és sorozatlövés.
+st_metro_bastard_name	Fattyú
+st_metro_bulldog_description	Műhelyben épített bullpup gépkarabély, lőszer: 5.45x39. Mentett fegyveralkatrészekből rakták össze; lassabb tűzgyorsaság mellett biztos uralhatóságot és nagy ütőerőt ad. Egyes és sorozatlövés.
+st_metro_bulldog_name	Bulldog
+st_metro_kalash_description	Háború előtti gépkarabély, lőszer: 5.45x39. Tokfedél nélkül, látható helyretoló rugóval, éveken át föld alatti óvóhelyeken tartották üzemben. Egyes és sorozatlövés.
+st_metro_kalash_name	Kalas
+st_metro_revolver_description	Kézzel készített revolver, lőszer: .357 Magnum. Föld alatti műhelyekben kovácsolták, kifordítható dobbal és felső optikasínnel. Csak egyes lövés.
+st_metro_revolver_name	Revolver
+st_metro_sammy_description	Átépített gépkarabély, lőszer: 7.62x39. Kikötői fegyvermesterek alakították át egy háború előtti prototípusból, kivágott tárral. Egyes, rövid sorozat és automatikus tűz.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Háború előtti, zárt csöves reflexirányzék vörös ponttal. Porban, nyirkosságban és sárban is tartja a belövést.
+st_metro_scope_closed_collimator_name	Zárt reflexirányzék
+st_metro_scope_red_dot_description	Háború előtti nyitott reflexirányzék világító vörös ponttal. Széles látómezőt hagy a gyors lövésekhez sötét, szűk helyeken.
+st_metro_scope_red_dot_name	Nyitott reflexirányzék
+st_metro_scope_scope_heavy_description	Nehéz, háború előtti 6x nagyítású céltávcső, nagy távolságú pontos lövésekhez megmentve.
+st_metro_scope_scope_heavy_name	Nehéz távcső, 6x
+st_metro_scope_scope_po_description	Strapabíró, háború előtti 4x nagyítású távcső távolságmérő szálkereszttel, közepes és hosszú távra.
+st_metro_scope_scope_po_name	PO távcső, 4x
+st_metro_shambler_description	Kézzel készített öntöltő sörétes puska, 12-es kaliber. Föld alatti műhelyekben épült nyitott forgódobbal és egyesével történő töltéssel, szűk alagutakra tervezve. Csak egyes lövés.
+st_metro_shambler_name	Shambler
+st_metro_stallion_description	Háború előtti amerikai pisztoly, lőszer: .45 ACP. Az M1911 alapjaira épül, helyi fegyvermesterek finomították a biztos fogás és a nagy megállítóerő érdekében. Csak egyes lövés.
+st_metro_stallion_name	Csődör
+st_metro_valve_description	Kézzel készített tolózáras mesterlövészpuska, lőszer: 7.62x54. Föld alatti műhelyekben esztergált acélból és mentett csövekből épült távoli, pontos lövésekhez. Csak egyes lövés.
+st_metro_valve_name	Szelep
 st_microphone_sensitivity_option	Mikrofon érzékenysége
 st_military_medkit_description	Teljesen meggyógyítja a karokat és lábakat. Részben gyógyítja a törzset és a fejet, és csökkenti a fájdalmat.
 st_military_medkit_name	Katonai elsősegélycsomag

@@ -195,13 +195,229 @@ impl Drop for Parts {
     }
 }
 
+/// Static per-round live ammo models attached to the weapon's magazine or drum bone.
+/// Driven purely at render time from the synced `loaded` (+0x5E5) and `capacity` (+0x5E4) fields.
+struct MetroAmmoSpec {
+    mag_bone: u16,
+    empty_model: bool,
+    paths: &'static [&'static CStr],
+}
+
+const KALASH_AMMO: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/kalash_01", c"weapons/attach/metro/ammo/kalash_02",
+    c"weapons/attach/metro/ammo/kalash_03", c"weapons/attach/metro/ammo/kalash_04",
+    c"weapons/attach/metro/ammo/kalash_05", c"weapons/attach/metro/ammo/kalash_06",
+    c"weapons/attach/metro/ammo/kalash_07", c"weapons/attach/metro/ammo/kalash_08",
+    c"weapons/attach/metro/ammo/kalash_09", c"weapons/attach/metro/ammo/kalash_10",
+    c"weapons/attach/metro/ammo/kalash_11", c"weapons/attach/metro/ammo/kalash_12",
+    c"weapons/attach/metro/ammo/kalash_13", c"weapons/attach/metro/ammo/kalash_14",
+    c"weapons/attach/metro/ammo/kalash_15", c"weapons/attach/metro/ammo/kalash_16",
+    c"weapons/attach/metro/ammo/kalash_17", c"weapons/attach/metro/ammo/kalash_18",
+    c"weapons/attach/metro/ammo/kalash_19", c"weapons/attach/metro/ammo/kalash_20",
+    c"weapons/attach/metro/ammo/kalash_21", c"weapons/attach/metro/ammo/kalash_22",
+    c"weapons/attach/metro/ammo/kalash_23", c"weapons/attach/metro/ammo/kalash_24",
+    c"weapons/attach/metro/ammo/kalash_25", c"weapons/attach/metro/ammo/kalash_26",
+    c"weapons/attach/metro/ammo/kalash_27", c"weapons/attach/metro/ammo/kalash_28",
+    c"weapons/attach/metro/ammo/kalash_29", c"weapons/attach/metro/ammo/kalash_30",
+];
+
+const BASTARD_AMMO: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/bastard_00", c"weapons/attach/metro/ammo/bastard_01",
+    c"weapons/attach/metro/ammo/bastard_02", c"weapons/attach/metro/ammo/bastard_03",
+    c"weapons/attach/metro/ammo/bastard_04", c"weapons/attach/metro/ammo/bastard_05",
+    c"weapons/attach/metro/ammo/bastard_06", c"weapons/attach/metro/ammo/bastard_07",
+    c"weapons/attach/metro/ammo/bastard_08", c"weapons/attach/metro/ammo/bastard_09",
+    c"weapons/attach/metro/ammo/bastard_10", c"weapons/attach/metro/ammo/bastard_11",
+    c"weapons/attach/metro/ammo/bastard_12", c"weapons/attach/metro/ammo/bastard_13",
+    c"weapons/attach/metro/ammo/bastard_14", c"weapons/attach/metro/ammo/bastard_15",
+    c"weapons/attach/metro/ammo/bastard_16", c"weapons/attach/metro/ammo/bastard_17",
+    c"weapons/attach/metro/ammo/bastard_18", c"weapons/attach/metro/ammo/bastard_19",
+    c"weapons/attach/metro/ammo/bastard_20", c"weapons/attach/metro/ammo/bastard_21",
+    c"weapons/attach/metro/ammo/bastard_22", c"weapons/attach/metro/ammo/bastard_23",
+    c"weapons/attach/metro/ammo/bastard_24", c"weapons/attach/metro/ammo/bastard_25",
+    c"weapons/attach/metro/ammo/bastard_26", c"weapons/attach/metro/ammo/bastard_27",
+    c"weapons/attach/metro/ammo/bastard_28", c"weapons/attach/metro/ammo/bastard_29",
+    c"weapons/attach/metro/ammo/bastard_30",
+];
+
+const VALVE_AMMO: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/valve_01", c"weapons/attach/metro/ammo/valve_02",
+    c"weapons/attach/metro/ammo/valve_03", c"weapons/attach/metro/ammo/valve_04",
+    c"weapons/attach/metro/ammo/valve_05",
+];
+
+const BULLDOG_AMMO: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/bulldog_01", c"weapons/attach/metro/ammo/bulldog_02",
+    c"weapons/attach/metro/ammo/bulldog_03", c"weapons/attach/metro/ammo/bulldog_04",
+    c"weapons/attach/metro/ammo/bulldog_05", c"weapons/attach/metro/ammo/bulldog_06",
+    c"weapons/attach/metro/ammo/bulldog_07", c"weapons/attach/metro/ammo/bulldog_08",
+    c"weapons/attach/metro/ammo/bulldog_09", c"weapons/attach/metro/ammo/bulldog_10",
+    c"weapons/attach/metro/ammo/bulldog_11", c"weapons/attach/metro/ammo/bulldog_12",
+    c"weapons/attach/metro/ammo/bulldog_13", c"weapons/attach/metro/ammo/bulldog_14",
+    c"weapons/attach/metro/ammo/bulldog_15", c"weapons/attach/metro/ammo/bulldog_16",
+    c"weapons/attach/metro/ammo/bulldog_17", c"weapons/attach/metro/ammo/bulldog_18",
+    c"weapons/attach/metro/ammo/bulldog_19", c"weapons/attach/metro/ammo/bulldog_20",
+    c"weapons/attach/metro/ammo/bulldog_21", c"weapons/attach/metro/ammo/bulldog_22",
+    c"weapons/attach/metro/ammo/bulldog_23", c"weapons/attach/metro/ammo/bulldog_24",
+    c"weapons/attach/metro/ammo/bulldog_25", c"weapons/attach/metro/ammo/bulldog_26",
+    c"weapons/attach/metro/ammo/bulldog_27", c"weapons/attach/metro/ammo/bulldog_28",
+    c"weapons/attach/metro/ammo/bulldog_29", c"weapons/attach/metro/ammo/bulldog_30",
+];
+
+const SHAMBLER_AMMO: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/shambler_00", c"weapons/attach/metro/ammo/shambler_01",
+    c"weapons/attach/metro/ammo/shambler_02", c"weapons/attach/metro/ammo/shambler_03",
+    c"weapons/attach/metro/ammo/shambler_04", c"weapons/attach/metro/ammo/shambler_05",
+    c"weapons/attach/metro/ammo/shambler_06",
+];
+
+const STALLION_AMMO: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/stallion_01", c"weapons/attach/metro/ammo/stallion_02",
+    c"weapons/attach/metro/ammo/stallion_03", c"weapons/attach/metro/ammo/stallion_04",
+    c"weapons/attach/metro/ammo/stallion_05", c"weapons/attach/metro/ammo/stallion_06",
+    c"weapons/attach/metro/ammo/stallion_07", c"weapons/attach/metro/ammo/stallion_08",
+];
+
+const SAMMY_AMMO: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/sammy_01", c"weapons/attach/metro/ammo/sammy_02",
+    c"weapons/attach/metro/ammo/sammy_03", c"weapons/attach/metro/ammo/sammy_04",
+    c"weapons/attach/metro/ammo/sammy_05", c"weapons/attach/metro/ammo/sammy_06",
+    c"weapons/attach/metro/ammo/sammy_07", c"weapons/attach/metro/ammo/sammy_08",
+    c"weapons/attach/metro/ammo/sammy_09", c"weapons/attach/metro/ammo/sammy_10",
+    c"weapons/attach/metro/ammo/sammy_11", c"weapons/attach/metro/ammo/sammy_12",
+    c"weapons/attach/metro/ammo/sammy_13", c"weapons/attach/metro/ammo/sammy_14",
+    c"weapons/attach/metro/ammo/sammy_15", c"weapons/attach/metro/ammo/sammy_16",
+    c"weapons/attach/metro/ammo/sammy_17", c"weapons/attach/metro/ammo/sammy_18",
+    c"weapons/attach/metro/ammo/sammy_19", c"weapons/attach/metro/ammo/sammy_20",
+    c"weapons/attach/metro/ammo/sammy_21", c"weapons/attach/metro/ammo/sammy_22",
+    c"weapons/attach/metro/ammo/sammy_23", c"weapons/attach/metro/ammo/sammy_24",
+    c"weapons/attach/metro/ammo/sammy_25",
+];
+
+fn metro_ammo_spec(gun: DictId) -> Option<MetroAmmoSpec> {
+    match gun.get() {
+        4501 => Some(MetroAmmoSpec { mag_bone: 3, empty_model: false, paths: KALASH_AMMO }),
+        4502 => Some(MetroAmmoSpec { mag_bone: 4, empty_model: true, paths: BASTARD_AMMO }),
+        4503 => Some(MetroAmmoSpec { mag_bone: 3, empty_model: false, paths: VALVE_AMMO }),
+        4504 => Some(MetroAmmoSpec { mag_bone: 4, empty_model: false, paths: BULLDOG_AMMO }),
+        4505 => Some(MetroAmmoSpec { mag_bone: 1, empty_model: true, paths: SHAMBLER_AMMO }),
+        4506 => Some(MetroAmmoSpec { mag_bone: 3, empty_model: false, paths: STALLION_AMMO }),
+        4507 => Some(MetroAmmoSpec { mag_bone: 5, empty_model: false, paths: SAMMY_AMMO }),
+        _ => None,
+    }
+}
+
+/// Number of per-round live ammo models to request for `gun` (0 for other weapons).
+pub fn live_ammo_count(gun: DictId) -> usize {
+    metro_ammo_spec(gun).map_or(0, |spec| spec.paths.len())
+}
+
+struct LiveAmmoInner {
+    first: core::ptr::NonNull<Model>,
+    count: usize,
+    room: usize,
+    at: raw::WeaponLocatorStorage,
+    lying: Option<Affine>,
+    empty_model: bool,
+    shown: Option<usize>,
+}
+
+impl Drop for LiveAmmoInner {
+    fn drop(&mut self) {
+        unsafe {
+            let slice = core::slice::from_raw_parts_mut(self.first.as_ptr(), self.count);
+            core::ptr::drop_in_place(slice);
+            free(self.first.as_ptr() as usize as u32);
+        }
+    }
+}
+
+/// Heap-boxed live ammo state so `Option<LiveAmmo>` stays 4 bytes in `FITTED`.
+struct LiveAmmo(core::ptr::NonNull<LiveAmmoInner>);
+
+impl core::ops::Deref for LiveAmmo {
+    type Target = LiveAmmoInner;
+    fn deref(&self) -> &Self::Target {
+        unsafe { self.0.as_ref() }
+    }
+}
+
+impl core::ops::DerefMut for LiveAmmo {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        unsafe { self.0.as_mut() }
+    }
+}
+
+impl LiveAmmo {
+    fn with_room(room: usize, mag_bone: u16, empty_model: bool) -> Option<Self> {
+        let alloc = allocator()?;
+        let bytes = u32::try_from(room.max(1).checked_mul(core::mem::size_of::<Model>())?).ok()?;
+        let memory = unsafe { raw::engine_malloc(alloc, bytes, LABEL.as_ptr().cast()) };
+        let mut at = raw::WeaponLocatorStorage::zeroed();
+        unsafe {
+            Records::place(at.handle(), &Placement { bone: BoneIndex(mag_bone), offset: Affine::IDENTITY });
+        }
+        let inner = LiveAmmoInner {
+            first: core::ptr::NonNull::new(memory.cast::<Model>())?,
+            count: 0,
+            room,
+            at,
+            lying: None,
+            empty_model,
+            shown: None,
+        };
+        let box_bytes = u32::try_from(core::mem::size_of::<LiveAmmoInner>()).ok()?;
+        let boxed = unsafe { raw::engine_malloc(alloc, box_bytes, LABEL.as_ptr().cast()) };
+        let ptr = core::ptr::NonNull::new(boxed.cast::<LiveAmmoInner>())?;
+        unsafe { ptr.write(inner) };
+        Some(Self(ptr))
+    }
+
+    fn push(&mut self, model: Model) -> bool {
+        if self.count >= self.room {
+            return false;
+        }
+        unsafe { self.first.add(self.count).write(model) };
+        self.count += 1;
+        true
+    }
+
+    fn models(&self) -> &[Model] {
+        unsafe { core::slice::from_raw_parts(self.first.as_ptr(), self.count) }
+    }
+
+    fn max_rounds(&self) -> usize {
+        if self.empty_model { self.count.saturating_sub(1) } else { self.count }
+    }
+
+    fn index_for(&self, rounds: usize) -> Option<usize> {
+        if self.count == 0 {
+            return None;
+        }
+        if self.empty_model {
+            Some(rounds.min(self.count - 1))
+        } else {
+            rounds.checked_sub(1).map(|i| i.min(self.count - 1))
+        }
+    }
+}
+
+impl Drop for LiveAmmo {
+    fn drop(&mut self) {
+        unsafe {
+            core::ptr::drop_in_place(self.0.as_ptr());
+            free(self.0.as_ptr() as usize as u32);
+        }
+    }
+}
+
 /// A fitted weapon, from the cook's requests to its release.
 enum Fit {
     /// The cook asked for its parts' models: `count` requests from `first`
     /// of its query.
     Asked { named: Named, first: usize, count: usize },
     /// The models came and are held.
-    Held { kept: Kept, parts: Parts },
+    Held { kept: Kept, parts: Parts, ammo: Option<LiveAmmo> },
 }
 
 // SAFETY: a Fit crosses the game's threads (the cook's callbacks, mt_draw's
@@ -601,9 +817,14 @@ pub fn more_requests(ctx: &mut Context<'_>, parts: usize) {
 /// results will be. All of it or nothing: with no room in the requests, no
 /// model request to change or every place of the registry taken, the cook
 /// goes on as the game's own and a line says so once.
-pub fn request_parts(ctx: &Context<'_>, named: Named, body: &'static CStr, parts: impl Iterator<Item = PartModels> + Clone) {
-    let models = parts.clone().map(|part| part.model).chain(parts.clone().filter_map(|part| part.aimed));
-    let parts = parts.map(|part| part.requests()).sum::<usize>();
+pub fn request_parts(ctx: &Context<'_>, named: Named, body: Option<&'static CStr>, parts: impl Iterator<Item = PartModels> + Clone) {
+    let ammo_paths: &'static [&'static CStr] = metro_ammo_spec(named.gun).map_or(&[], |s| s.paths);
+    let models = parts
+        .clone()
+        .map(|part| part.model)
+        .chain(parts.clone().filter_map(|part| part.aimed))
+        .chain(ammo_paths.iter().copied());
+    let total = parts.map(|part| part.requests()).sum::<usize>() + ammo_paths.len();
     // SAFETY: the site's EAX is the weapon allocate_weapon just made, EBP
     // on_weapon_config_loaded's frame: its requests a live buffer_vector
     // over the cook's alloca, read by query_resources after this (0x24AC84),
@@ -617,22 +838,24 @@ pub fn request_parts(ctx: &Context<'_>, named: Named, body: &'static CStr, parts
         };
         let (Some(first), Some(room)) = (end.index_from(begin), capacity.index_from(begin)) else { return };
         let model = (0..first).map(|index| begin.at(index)).find(|request| read(request.class()) == SKELETON_MODEL);
-        let registered = FITTED.with(ctx.thread(), |fitted| match (model, first.checked_add(parts)) {
+        let registered = FITTED.with(ctx.thread(), |fitted| match (model, first.checked_add(total)) {
             (Some(_), Some(last)) if last <= room && fitted.has_room() => {
-                fitted.put(weapon, Fit::Asked { named, first, count: parts }).is_none()
+                fitted.put(weapon, Fit::Asked { named, first, count: total }).is_none()
             }
             _ => false,
         });
         let (true, Some(model)) = (registered, model) else {
             return once(&NOT_ASKED, "attachments: a weapon's parts were not asked for, gun ", u32::from(named.gun.get()));
         };
-        model.set_path(body.as_ptr().cast_mut().cast());
+        if let Some(body) = body {
+            model.set_path(body.as_ptr().cast_mut().cast());
+        }
         for (index, path) in models.enumerate() {
             let request = begin.at(first + index);
             request.set_path(path.as_ptr().cast_mut().cast());
             *request.class() = STATIC_MODEL;
         }
-        requests.set_end(Some(begin.at(first + parts)));
+        requests.set_end(Some(begin.at(first + total)));
     }
 }
 
@@ -678,11 +901,14 @@ impl Asked<'_> {
     /// body alone) and a line says so once.
     pub fn hold(self, body: DictId, placements: impl Iterator<Item = (Placement, bool)> + Clone) {
         let own = placements.clone().count();
-        let asked = placements.clone().map(|(_, aimed)| 1 + usize::from(aimed)).sum::<usize>();
+        let part_asked = placements.clone().map(|(_, aimed)| 1 + usize::from(aimed)).sum::<usize>();
+        let ammo_spec = metro_ammo_spec(self.named.gun);
+        let ammo_asked = ammo_spec.as_ref().map_or(0, |s| s.paths.len());
+        let asked = part_asked + ammo_asked;
         // SAFETY: the results are alive for the callback, one a request in
         // its order; ours are `count` from `first`, each a static model's
-        // holder or 0, the part's own models before the aimed ones.
-        let parts = unsafe {
+        // holder or 0, the part's own models before the aimed ones, then live ammo models.
+        let (parts, ammo) = unsafe {
             let enough = asked == self.count
                 && self.first.checked_add(self.count).is_some_and(|last| read(self.results.count()) as usize == last);
             let mut parts = Parts::with_room(own).filter(|_| enough);
@@ -706,10 +932,31 @@ impl Asked<'_> {
                 let aimed = aimed.map(|model| Model::retain(model));
                 held.push(Drawn { model: Model::retain(model), aimed, at: record, lying: None });
             }
-            parts
+            let ammo = if parts.is_some() {
+                if let Some(spec) = ammo_spec {
+                    let mut live = LiveAmmo::with_room(spec.paths.len(), spec.mag_bone, spec.empty_model);
+                    for i in 0..spec.paths.len() {
+                        match (&mut live, model_at(part_asked + i)) {
+                            (Some(held), Some(model)) => {
+                                held.push(Model::retain(model));
+                            }
+                            _ => {
+                                live = None;
+                                break;
+                            }
+                        }
+                    }
+                    live
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            (parts, ammo)
         };
         let fit = match parts {
-            Some(parts) => Some(Fit::Held { kept: Kept { named: self.named, body, shells: None }, parts }),
+            Some(parts) => Some(Fit::Held { kept: Kept { named: self.named, body, shells: None }, parts, ammo }),
             None => {
                 once(&NOT_HELD, "attachments: a weapon's parts did not load, gun ", u32::from(self.named.gun.get()));
                 None
@@ -765,7 +1012,7 @@ pub fn draw(ctx: &Context<'_>, aimed_view: impl FnOnce() -> Shown) {
         });
         let pick = if aimed { aimed_view() } else { Shown::Own };
         FITTED.with(ctx.thread(), |fitted| {
-            let Some(Fit::Held { parts, .. }) = fitted.find(WeaponId(weapon.address())) else { return };
+            let Some(Fit::Held { parts, ammo, .. }) = fitted.find(WeaponId(weapon.address())) else { return };
             let Some(scene) = weapon.world().and_then(|world| Scene::of_world(world)) else { return };
             for part in parts.all() {
                 let (model, other) = match (&part.aimed, pick) {
@@ -786,6 +1033,35 @@ pub fn draw(ctx: &Context<'_>, aimed_view: impl FnOnce() -> Shown) {
                 let mut at = [0.0f32; 16];
                 raw::engine_weapon_locator(at.as_mut_ptr(), Some(part.at.handle()), frame.world(), frame.bones(), IDENTITY.as_ptr());
                 scene.present(model, &at);
+            }
+            if let Some(ammo) = ammo {
+                let cap = read(weapon.capacity());
+                let rounds = if cap > 0 { usize::from(read(weapon.loaded())) } else { ammo.max_rounds() };
+                let want = ammo.index_for(rounds);
+                if ammo.shown != want {
+                    if let Some(old_idx) = ammo.shown
+                        && let Some(old) = ammo.models().get(old_idx)
+                    {
+                        scene.remove(old.get());
+                    }
+                    ammo.shown = want;
+                }
+                if let Some(idx) = want
+                    && let Some(model) = ammo.models().get(idx)
+                {
+                    let m = model.get();
+                    if let Some((foreground, movable)) = drawn {
+                        if let Some(instance) = m.render_instance().instance() {
+                            instance.foreground().write(foreground);
+                            instance.movable().write(movable);
+                        }
+                        let mut at = [0.0f32; 16];
+                        raw::engine_weapon_locator(at.as_mut_ptr(), Some(ammo.at.handle()), frame.world(), frame.bones(), IDENTITY.as_ptr());
+                        scene.present(m, &at);
+                    } else {
+                        scene.remove(m);
+                    }
+                }
             }
         });
     }
@@ -859,7 +1135,7 @@ pub fn leave(ctx: &Context<'_>, at: Leaving) {
 pub(super) unsafe fn lie(thread: &Thread, weapon: raw::Weapon, scene: &Scene, transform: &[f32; 16], bones: Option<&[[f32; 16]]>) {
     let body = Affine::from_matrix(transform);
     FITTED.with(thread, |fitted| {
-        let Some(Fit::Held { parts, .. }) = fitted.find(WeaponId(weapon.address())) else { return };
+        let Some(Fit::Held { parts, ammo, .. }) = fitted.find(WeaponId(weapon.address())) else { return };
         for part in parts.all() {
             // SAFETY: the caller's; a part's record names a bone of the
             // model (checked where the weapon's records were written).
@@ -879,6 +1155,35 @@ pub(super) unsafe fn lie(thread: &Thread, weapon: raw::Weapon, scene: &Scene, tr
                 scene.present(part.model.get(), &lying.then(&body).matrix());
             }
         }
+        if let Some(ammo) = ammo {
+            unsafe {
+                if let Some(bones) = bones.filter(|bones| usize::from(read(ammo.at.handle().bone())) < bones.len())
+                    && ammo.lying.is_none()
+                {
+                    let mut at = [0.0f32; 16];
+                    raw::engine_weapon_locator(at.as_mut_ptr(), Some(ammo.at.handle()), IDENTITY.as_ptr(), bones.as_ptr().cast(), IDENTITY.as_ptr());
+                    ammo.lying = at.iter().all(|v| v.is_finite()).then(|| Affine::from_matrix(&at));
+                }
+                let cap = read(weapon.capacity());
+                let rounds = if cap > 0 { usize::from(read(weapon.loaded())) } else { ammo.max_rounds() };
+                let want = ammo.index_for(rounds);
+                if ammo.shown != want {
+                    if let Some(old_idx) = ammo.shown
+                        && let Some(old) = ammo.models().get(old_idx)
+                    {
+                        scene.remove(old.get());
+                    }
+                    ammo.shown = want;
+                }
+                if let Some(lying) = ammo.lying
+                    && let Some(idx) = want
+                    && let Some(model) = ammo.models().get(idx)
+                {
+                    Scene::as_world(model.get());
+                    scene.present(model.get(), &lying.then(&body).matrix());
+                }
+            }
+        }
     });
 }
 
@@ -890,12 +1195,18 @@ pub(super) unsafe fn lie(thread: &Thread, weapon: raw::Weapon, scene: &Scene, tr
 /// `weapon` is a live client weapon and `scene` its world's.
 pub(super) unsafe fn out_of_scene(thread: &Thread, weapon: raw::Weapon, scene: &Scene) {
     FITTED.with(thread, |fitted| {
-        let Some(Fit::Held { parts, .. }) = fitted.find(WeaponId(weapon.address())) else { return };
+        let Some(Fit::Held { parts, ammo, .. }) = fitted.find(WeaponId(weapon.address())) else { return };
         for part in parts.all() {
             for model in core::iter::once(&part.model).chain(&part.aimed) {
                 // SAFETY: the part's models are held by this place; the scene the caller's.
                 unsafe { scene.remove(model.get()) };
             }
+        }
+        if let Some(ammo) = ammo
+            && let Some(idx) = ammo.shown
+            && let Some(model) = ammo.models().get(idx)
+        {
+            unsafe { scene.remove(model.get()) };
         }
     });
 }

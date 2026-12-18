@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Žoldnéři
 st_message_reroll_text	Resetovat dovednosti?
 st_messages_censor_option	Zapnout filtr vulgarit
 st_messages_only_from_friends_option	Soukromé zprávy jen od přátel
+st_metro_ashot_description	Podomácku vyrobená zlamovací broková kozlice ráže 12. Stlučená z ocelových trubek a šrotu v improvizovaných dílnách. Střílí z jedné hlavně, nebo z obou najednou.
+st_metro_ashot_name	Ašot Duplet
+st_metro_bastard_description	Podomácku vyrobený samopal, náboj: 9x19. Svařený ze šrotu v podzemních dílnách, zásobovaný vodorovnou kazetou. Rychlý, hlučný a silně kope. Jednotlivá i automatická střelba.
+st_metro_bastard_name	Bastard
+st_metro_bulldog_description	Dílenská útočná puška typu bullpup, náboj: 5.45x39. Sestavená z nalezených dílů; nižší kadenci vyvažuje stabilním ovládáním a silným účinkem. Jednotlivá i automatická střelba.
+st_metro_bulldog_name	Bulldog
+st_metro_kalash_description	Předválečná útočná puška, náboj: 5.45x39. Bez krytu závěru s odkrytou vratnou pružinou, dlouhá léta udržovaná v chodu v podzemních krytech. Jednotlivá i automatická střelba.
+st_metro_kalash_name	Kalaš
+st_metro_revolver_description	Podomácku vyrobený dvoučinný revolver, náboj: .357 Magnum. Ukovaný v podzemních dílnách, s výklopným válcem a horní lištou pro optiku. Pouze jednotlivé rány.
+st_metro_revolver_name	Revolver
+st_metro_sammy_description	Přestavěná útočná puška, náboj: 7.62x39. Přístavní puškaři ji upravili na základě předválečného prototypu s otevřeným zásobníkem. Jednotlivá střelba, dávka i automat.
+st_metro_sammy_name	Sammy
+st_metro_scope_closed_collimator_description	Předválečný uzavřený tubusový kolimátor s červeným bodem. Drží nástřel i v prachu, vlhku a špíně.
+st_metro_scope_closed_collimator_name	Uzavřený kolimátor
+st_metro_scope_red_dot_description	Předválečný otevřený kolimátor se svítícím červeným bodem. Nechá široké zorné pole pro rychlé výstřely v temných, stísněných prostorách.
+st_metro_scope_red_dot_name	Otevřený kolimátor
+st_metro_scope_scope_heavy_description	Těžký předválečný puškohled se 6násobným zvětšením, zachráněný pro přesnou střelbu na dlouhé vzdálenosti.
+st_metro_scope_scope_heavy_name	Těžká optika, 6x
+st_metro_scope_scope_po_description	Odolný předválečný puškohled se 4násobným zvětšením a dálkoměrnou osnovou pro střední a dlouhé vzdálenosti.
+st_metro_scope_scope_po_name	Optika PO, 4x
+st_metro_shambler_description	Podomácku vyrobená samonabíjecí brokovnice ráže 12. Postavená v podzemních dílnách s odkrytým bubnem a nabíjením po nábojích pro stísněné tunely. Pouze jednotlivé rány.
+st_metro_shambler_name	Ubojnik
+st_metro_stallion_description	Předválečná americká pistole, náboj: .45 ACP. Vychází z M1911 a místní puškaři ji upravili pro jisté ovládání a vysoký zastavovací účinek. Pouze jednotlivé rány.
+st_metro_stallion_name	Hřebec
+st_metro_valve_description	Podomácku vyrobená opakovací odstřelovací puška, náboj: 7.62x54. Postavená v podzemních dílnách ze soustružené oceli a trubek pro přesnou střelbu z dálky. Pouze jednotlivé rány.
+st_metro_valve_name	Ventil
 st_microphone_sensitivity_option	Citlivost mikrofonu
 st_military_medkit_description	Zcela vyléčí ruce a nohy. Částečně vyléčí trup a hlavu a zmírní bolest.
 st_military_medkit_name	Vojenská lékárnička

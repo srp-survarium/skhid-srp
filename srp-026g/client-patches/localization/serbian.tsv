@@ -3082,6 +3082,32 @@ st_mercenaries_faction	Plaćenici
 st_message_reroll_text	Želite li da poništite veštine?
 st_messages_censor_option	Omogući filtriranje poruka
 st_messages_only_from_friends_option	Primaj privatne poruke samo od prijatelja
+st_metro_ashot_description	Ručno izrađena prelamača sa dve cevi jedna iznad druge, kalibar 12. Sklopljena od čeličnih cevi i otpada u improvizovanim radionicama. Puca iz jedne cevi ili iz obe odjednom.
+st_metro_ashot_name	Ašot Duplet
+st_metro_bastard_description	Ručno izrađeni automat, municija: 9x19. Zavaren od otpada u podzemnim radionicama, puni se horizontalnom kasetom. Brz, glasan i sa jakim trzajem. Pojedinačna i automatska paljba.
+st_metro_bastard_name	Bastard
+st_metro_bulldog_description	Radionička bulpap jurišna puška, municija: 5.45x39. Sklopljena od pronađenih delova; sporije puca ali nudi stabilnu kontrolu i snažan udar. Pojedinačna i automatska paljba.
+st_metro_bulldog_name	Buldog
+st_metro_kalash_description	Predratna jurišna puška, municija: 5.45x39. Bez poklopca sanduka, sa otvorenom povratnom oprugom, godinama održavana u podzemnim skloništima. Pojedinačna i automatska paljba.
+st_metro_kalash_name	Kalaš
+st_metro_revolver_description	Ručno izrađeni revolver dvostrukog dejstva, municija: .357 Magnum. Iskovan u podzemnim radionicama, sa bočnim dobošem i gornjom šinom za optiku. Samo pojedinačna paljba.
+st_metro_revolver_name	Revolver
+st_metro_sammy_description	Prerađena jurišna puška, municija: 7.62x39. Lučki oružari su je doradili na osnovi predratnog prototipa sa otvorenim okvirom. Pojedinačna, rafalna i automatska paljba.
+st_metro_sammy_name	Semi
+st_metro_scope_closed_collimator_description	Predratni zatvoreni cevasti refleksni nišan sa crvenom tačkom. Drži nulu uprkos prašini, vlazi i prljavštini.
+st_metro_scope_closed_collimator_name	Zatvoreni refleksni nišan
+st_metro_scope_red_dot_description	Predratni otvoreni refleksni nišan sa svetlećom crvenom tačkom. Ostavlja širok pregled za brze hitce u mračnim, tesnim prostorima.
+st_metro_scope_red_dot_name	Otvoreni refleksni nišan
+st_metro_scope_scope_heavy_description	Teški predratni optički nišan sa 6x uvećanjem, sačuvan za precizno gađanje na velikim daljinama.
+st_metro_scope_scope_heavy_name	Teški optički nišan, x6
+st_metro_scope_scope_po_description	Izdržljiv predratni optički nišan sa 4x uvećanjem i daljinomerskom končanicom za srednje i velike daljine.
+st_metro_scope_scope_po_name	Optički nišan PO, x4
+st_metro_shambler_description	Ručno izrađena poluautomatska sačmarica kalibra 12. Napravljena u podzemnim radionicama sa otvorenim dobošem i pojedinačnim punjenjem za tesne tunele. Samo pojedinačna paljba.
+st_metro_shambler_name	Ubojnik
+st_metro_stallion_description	Predratni američki pištolj, municija: .45 ACP. Zasnovan na M1911 i dorađen od strane lokalnih oružara radi pouzdanog rukovanja i jake zaustavne moći. Samo pojedinačna paljba.
+st_metro_stallion_name	Pastuv
+st_metro_valve_description	Ručno izrađena repetirajuća snajperska puška, municija: 7.62x54. Napravljena u podzemnim radionicama od obrađenog čelika i cevi za dalekometnu preciznost. Samo pojedinačna paljba.
+st_metro_valve_name	Ventil
 st_microphone_sensitivity_option	Osetljivost mikrofona
 st_military_medkit_description	Potpuno leči ruke i noge. Delimično leči trup i glavu i ublažava bol.
 st_military_medkit_name	Vojna prva pomoć
