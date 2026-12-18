@@ -2,11 +2,11 @@
 
 from math import cos, exp, hypot, pi, sin
 
-from mesh import add, cross, sub, unit
+from mesh import add, cross, mul, sub, unit
 from structure import OAK, SOIL, blade_uv
 
-# World z, x and half-width of the channel. The bends pass behind the fern
-# and island stone, then come back towards the foot of the double door.
+# World z, x and half-width of the channel. The bends pass the island
+# stone, then come back towards the foot of the double door.
 BENDS = (
     (-0.68, 0.21, 0.32),
     (0.25, 0.34, 0.51),
@@ -84,7 +84,7 @@ def water_section(left, right, z):
         crest = sin(25 * (run + 0.72 * side))
         ripple += 0.00165 * crest * exp(-12 * side**2 - 7 * (run - 0.52) ** 2)
         # A slight fall from the broken threshold, dropping further
-        # where the stream soaks into the gravel below the fern.
+        # where the stream soaks into the gravel at the foot of the bank.
         inlet = smooth((z - 0.8) / 9.3)
         wash = smooth((1.2 - z) / 0.5)
         return -0.0075 + 0.0015 * inlet - 0.003 * wash + ripple * smooth(shore / 0.09)
@@ -162,7 +162,7 @@ def gravel_uv(x, y, z, tile=2.0, warp=0.05):
 
 def moss_cover(x, y, z):
     # Narrow fingers of moss follow the shoreline, spreading out under
-    # the shaded fern, the left pile and behind the small foreground stone.
+    # the gravel lip, the left pile and behind the small foreground stone.
     shade = max(
         1 - ((x - cx) / width) ** 2 - ((z - cz) / length) ** 2
         for cx, cz, width, length in [
@@ -185,7 +185,7 @@ def moss_cover(x, y, z):
     # Gravel pokes through the thinner moss on the high, drier side.
     flecks = 0.52 * sin(39 * x - 41 * z) + 0.4 * sin(28 * x + 31 * z)
     # Let the moss follow the submerged contours right under the sill,
-    # breaking into fingers only where the stream runs out by the fern.
+    # breaking into fingers only where the stream runs out into the gravel.
     bed = min((-y - 0.029) / 0.023, (z - 2.19) / 0.33)
     return max(shade, bed) + growth + (flecks - 0.23) * smooth((2.3 - z) / 1.3)
 
@@ -271,7 +271,8 @@ def floor(frame):
     dry_end(prior, (10.77, 11, 12, 16))
 
 
-def fern(frame):
+def fern(frame, x, z, size):
+    base = (x, relief(x, z), z)
     # The two original leaves share a stem in the last tenth of the
     # lvl8_bigtree atlas. Wrap each around a raised midrib, arching from the
     # same crown. The drooping outer fronds shield the bare stalks.
@@ -301,16 +302,16 @@ def fern(frame):
             row = []
             for side in (-1, 0, 1):
                 point = (
-                    0.133 + dx * t + 4 * bend * t * (1 - t) + side_x * width * side,
+                    dx * t + 4 * bend * t * (1 - t) + side_x * width * side,
                     stalk + 4 * arch * t * (1 - t) + side_y * width * side,
-                    1.84 + dz * t + 0.021 * abs(side) + 0.016 * side * (1 - 2 * t),
+                    dz * t + 0.021 * abs(side) + 0.016 * side * (1 - 2 * t),
                 )
-                row.append((point, blade_uv(center, side, v)))
+                row.append((add(base, mul(point, size)), blade_uv(center, side, v)))
             rows.append(row)
         for i, (a, b) in enumerate(zip(rows, rows[1:])):
             # A raised midrib follows the fold and tapers before the tip.
             if i < 5:
-                frame.beam(OAK, a[1][0], b[1][0], 0.005 - 0.00045 * i)
+                frame.beam(OAK, a[1][0], b[1][0], size * (0.005 - 0.00045 * i))
             for k in (0, 1):
                 points, tex = zip(a[k], b[k], b[k + 1], a[k + 1])
                 # Each blade turns as it unfolds. Shade the two planes
@@ -443,9 +444,9 @@ def ground(frame, visual, rng):
             size = rng.uniform(0.022, 0.082)
             visual('flora/rock_06', (u, relief(u, v), v), (size, size * 0.58, size), rng.random() * 6)
 
-    fern(frame)
-    # Keep one broad pale fern against the dark bed, with a much smaller
-    # clump behind it. The opposite bank stays open towards the campfire.
+    # Keep the tall fronds inside the right bank's existing camera box,
+    # away from the character and the sight line along the stream.
+    fern(frame, 2.62, 1.56, 0.58)
     for x, z, size, yaw in [
         (-0.37, 2.92, 0.258, 2.4),
         (-2.84, 1.93, 0.23, 3.1),
@@ -462,7 +463,6 @@ def ground(frame, visual, rng):
         (-0.50, 2.88, 0.209, 0.44),
         (-0.91, 3.42, 0.31, -1.09),
         (-1.68, 1.35, 0.249, -0.88),
-        (2.62, 1.34, 0.29, -0.11),
         (1.34, 0.94, 0.125, 1.44),
         (1.17, 1.24, 0.087, 2.47),
         (1.55, 1.17, 0.116, 0.48),
