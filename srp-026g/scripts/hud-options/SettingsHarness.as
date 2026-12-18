@@ -929,7 +929,9 @@ package
                 for (var index:int = 0; index < 2; index++)
                 {
                     occlusionAnswer(t, index);
-                    require(picker.textField.text == t[OCCLUSION_LABEL]
+                    // The exe lists Accurate first. The picker puts it on the right in every language.
+                    require(picker.selectedIndex == (index == 0 ? 1 : 0)
+                        && picker.textField.text == t[OCCLUSION_LABEL]
                         && picker.textField.textWidth <= picker.textField.width - 3
                         && picker.textField2.text == t[OCCLUSION_LABEL + index + 1]
                         && picker.textField2.textWidth <= picker.textField2.width - 3,
