@@ -171,6 +171,7 @@ pub(super) use smoke::SmokeTuning;
 #[cfg(test)]
 pub(super) use smoke::WaitForCloud;
 pub(super) use spacing::LaneDrawTuning;
+pub(super) use spacing::ObjectiveWayTuning;
 use spacing::SpacingTuning;
 pub(super) use take::Spend;
 use take::TakeTuning;
@@ -327,6 +328,9 @@ impl Tuning {
         self.take.check()?;
         if let Some(draw) = self.spacing.lane_draw {
             draw.check()?;
+        }
+        if let Some(way) = self.spacing.objective_way {
+            way.check()?;
         }
         if let Some(regroup) = self.mods.raid_regroup {
             regroup.check()?;

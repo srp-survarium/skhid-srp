@@ -28,6 +28,9 @@
 //! - **The leash** (design 5.2, N5): a capturer's intent is leashed to its unit (`Intent::leash`): its reflex takes cover,
 //!   re-peeks and steps out to throw only onto the unit's stands, pushes on no one and takes no range or side step
 //!   (`reflex::Leashed`); with no stand in cover it fights from its own.
+//! - **The way in** (`objective_way.rs`): the first slot's bot, on its way to a unit not ours that nobody is capturing and no
+//!   enemy is known near, may come by a route humans took instead of the direct way. Not the second body (it goes in to help now),
+//!   the cover or a restore.
 //! - **Ends** when the unit is ours and full (a capture, or a restore of ours), or as the HUD shows it lost.
 
 use mapdata::NodeId;
@@ -35,6 +38,7 @@ use mapdata::NodeId;
 use super::collect::{Crossing, zone_spend_rows};
 use super::cover_spot::{self, Post};
 use super::memo::{Memo, RoutedRule};
+use super::objective_way::{Via, objective_way};
 use super::{
     Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
@@ -318,6 +322,8 @@ impl Floor {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
+    /// On its way to a stand by a human route's waypoints (the first slot), [`State::Going`] after them.
+    ByRoute { stand: Floor, via: Via },
     /// On its way to a stand.
     Going { stand: Floor },
     /// On its stand since `since` (match ms).
@@ -353,7 +359,11 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mu
             .filter(|s| mates.iter().all(|mate| mate.distance_xz(s.at) >= apart_m))
             .map(|s| (s.node, s.at, s.ground));
         let free = nearest_usable(cx, stands).map(|(node, at, ground)| Floor { node, at, ground });
-        return free.or_else(|| priced_stand(cx, index, spot, usize::from(second))).map_or(State::Unplaced, |stand| State::Going { stand });
+        if let Some(stand) = free {
+            let via = if !second && quiet(cx, unit, spot.station) { objective_way(cx, stand.at, rng) } else { None };
+            return via.map_or(State::Going { stand }, |via| State::ByRoute { stand, via });
+        }
+        return priced_stand(cx, index, spot, usize::from(second)).map_or(State::Unplaced, |stand| State::Going { stand });
     }
     if cx.tuning.research.cover_spot
         && let Some(Post { spot: watch, way_in }) = cover_spot::post(cx, spot, rng)
@@ -376,6 +386,13 @@ fn cover_look(cx: &Ctx, station: Vec3, watch: Floor, way_in: Option<Vec3>) -> Lo
         None if cx.tuning.research.cover_look => watch_point(cx, station, watch.at),
         None => station,
     })
+}
+
+/// Whether a bot going inside `unit` has the time for a longer way: the unit is not ours (a restore is), no enemy's ring runs on it
+/// and none is known near its `station`.
+fn quiet(cx: &Ctx, unit: &UnitShown, station: Vec3) -> bool {
+    let mine = cx.me.team;
+    unit.owner != Some(mine) && !matches!(unit.shown, Shown::Advancing { by, .. } if by != mine) && !enemies_near(cx, station)
 }
 
 /// Where a capturer looks: the nearest enemy it knows of, else past the station away from its own team (its mates' middle,
@@ -408,9 +425,22 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         return Step::Done("held long enough");
     }
     let inside = unit.own_inside(mine) >> cx.me.place & 1 != 0;
+    // On by its route's waypoints; past the last, the stand's own walk.
+    if let State::ByRoute { stand, via } = &*state {
+        let stand = *stand;
+        if !holds_now(cx, stand) {
+            return Step::Failed("its stand's zone comes on");
+        }
+        if let Some(via) = via.clone().onward(cx, stand.at) {
+            let leg = via.leg(cx);
+            *state = State::ByRoute { stand, via };
+            return Step::Continue(leg);
+        }
+        *state = State::Going { stand };
+    }
     match *state {
         State::Unplaced => Step::Failed("no stand it may use"),
-        State::Going { stand } => {
+        State::ByRoute { stand, .. } | State::Going { stand } => {
             if !holds_now(cx, stand) {
                 return Step::Failed("its stand's zone comes on");
             }
@@ -493,7 +523,7 @@ pub(super) fn capturing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
 /// The stand a running Capture holds or goes to; none for a cover.
 pub(super) fn stand_of(state: &State) -> Option<Vec3> {
     match state {
-        State::Going { stand } | State::Holding { stand, .. } => Some(stand.at),
+        State::ByRoute { stand, .. } | State::Going { stand } | State::Holding { stand, .. } => Some(stand.at),
         State::Covering { .. } | State::Unplaced => None,
     }
 }
@@ -502,7 +532,7 @@ pub(super) fn stand_of(state: &State) -> Option<Vec3> {
 /// (`feet` the bot's).
 pub(super) fn arriving(state: &State, feet: Vec3) -> bool {
     match state {
-        State::Going { .. } => true,
+        State::ByRoute { .. } | State::Going { .. } => true,
         State::Covering { watch, .. } => feet.distance_xz(watch.at) >= WATCH_M,
         State::Holding { .. } | State::Unplaced => false,
     }
@@ -766,6 +796,54 @@ mod tests {
         s.team.running.capture_stands = vec![(5, 0, alone)];
         let apart = stand_of(&s);
         assert!(apart.distance_xz(alone) >= s.tuning.number(n::STAND_APART_M), "{apart:?} by {alone:?}");
+    }
+
+    /// A route humans took round the wall's end to unit C: the first slot's bot walks it when it is drawn, then its stand, and holds
+    /// there, leashed on the stand only. The direct way for the cover, a restore, the second body, a unit an enemy's ring runs on
+    /// and one with an enemy known near.
+    #[test]
+    fn the_first_slot_may_come_by_a_human_route() {
+        use super::super::objective_way::tests::round_the_wall;
+        const C: TargetRef = TargetRef::Unit(2);
+        let world = |hud: Hud, key: u32| {
+            let mut s = field(hud);
+            round_the_wall(&mut s);
+            s.slot = Some(SlotKey { kind: PlayKind::Capture, key });
+            s
+        };
+        let by_route = |s: &Scenario| {
+            (0..100).filter(|&seed| matches!(start(C, s.slot, &s.cx(0), &mut Rng::new(seed)), State::ByRoute { .. })).count()
+        };
+        let mut s = world(NEUTRAL, 4);
+        assert!((10..60).contains(&by_route(&s)), "{}", by_route(&s));
+        // The walk: by the route's waypoints, then onto the stand.
+        let seed = (0..100).find(|&seed| matches!(start(C, s.slot, &s.cx(0), &mut Rng::new(seed)), State::ByRoute { .. }));
+        let mut rng = Rng::new(seed.expect("drawn"));
+        let mut state = start(C, s.slot, &s.cx(0), &mut rng);
+        let (mut legs, mut north) = (0, 0.0_f32);
+        for _ in 0..80 {
+            let Step::Continue(intent) = step(&mut state, C, &s.cx(0), &mut rng) else { break };
+            let Go::To { at, .. } = intent.go else { break };
+            assert_eq!(intent.way_drawn, matches!(state, State::ByRoute { .. }));
+            assert_eq!(intent.leash, None);
+            legs += usize::from(intent.way_drawn);
+            let me = s.view.places[0].feet;
+            let d = me.distance_xz(at);
+            s.view.places[0].feet = if d <= 1.25 { at } else { me + (at - me) * (1.25 / d) };
+            north = north.max(me.z);
+            s.view.clock += 250;
+        }
+        assert!(legs > 10 && north > 30.0, "{legs} {north}");
+        assert!(matches!(state, State::Holding { .. }), "{state:?}");
+        // The direct way for the others.
+        assert_eq!(by_route(&world(Hud { owners: [None, None, Some(Team::Zero)], drained: Some((2, 500)), ..NEUTRAL }, 4)), 0, "a restore");
+        assert!(matches!(start(C, Some(SlotKey { kind: PlayKind::Capture, key: 5 }), &s.cx(0), &mut Rng::new(1)), State::Covering { .. }));
+        let mut s = world(Hud { owners: [None, None, Some(Team::One)], ..NEUTRAL }, 4);
+        assert!(by_route(&s) > 0, "an enemy's unit with no one known near");
+        s.enemy(1, 1, Vec3::new(60.0, 0.0, 10.0), Some(Source::Seen));
+        assert_eq!(by_route(&s), 0, "an enemy known near");
+        s.slot = Some(SlotKey { kind: PlayKind::Capture, key: 5 });
+        assert_eq!(by_route(&s), 0, "the second body");
     }
 
     /// The second slot covers from a watch spot that sees the station.

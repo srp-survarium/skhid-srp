@@ -49,6 +49,7 @@ mod late_denial;
 pub(super) mod memo;
 pub(super) mod memory;
 pub(super) mod num;
+pub(super) mod objective_way;
 pub(super) mod pair_up;
 pub(super) mod raid;
 pub(super) mod resupply;
@@ -441,6 +442,9 @@ pub(super) struct Intent {
     /// battery's crossing, `collect`, which weighs the damage): no way out
     /// of the zone is walked for it while it has no goal.
     pub(super) zone_ok: bool,
+    /// [objective way] The goal is a waypoint of a way drawn from the humans' routes (`objective_way::Via`): the leg is walked by
+    /// the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
+    pub(super) way_drawn: bool,
     /// A take's stand this step gave up at (`collect`): the bot keeps it,
     /// so its next take of that battery stands elsewhere.
     pub(super) failed_stand: Option<collect::FailedStand>,
@@ -475,6 +479,7 @@ impl Intent {
             objective: false,
             straight: false,
             zone_ok: false,
+            way_drawn: false,
             failed_stand: None,
             resupplied: None,
             exact_arrive_m: None,
@@ -562,6 +567,14 @@ impl Intent {
     pub(super) fn zone_ok(self) -> Self {
         Self {
             zone_ok: true,
+            ..self
+        }
+    }
+
+    /// Along a way drawn from the humans' routes ([`Intent::way_drawn`]).
+    pub(super) fn way_drawn(self) -> Self {
+        Self {
+            way_drawn: true,
             ..self
         }
     }
@@ -1917,11 +1930,13 @@ impl Running {
         )
     }
 
-    /// The human route a Roam or Raid::Via run is on: the side's route number and when it was drawn/priced.
+    /// The human route a Roam or Raid::Via run, or a Capture's way to its unit (`objective_way`), is on: the side's
+    /// route number and when it was drawn/priced.
     pub(super) fn route_claim(&self) -> Option<(usize, u32)> {
         match self {
             Self::Roam(roam::State::Route { route, drawn, .. }) => Some((*route, *drawn)),
             Self::Raid(raid::State::Via { route: Some(route), priced, .. }) => Some((*route, *priced)),
+            Self::Capture(capture::State::ByRoute { via, .. }) => Some(via.claim()),
             _ => None,
         }
     }

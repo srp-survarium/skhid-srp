@@ -12,24 +12,24 @@ const APPROACH_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[
     crate::v026g::bots::routes::RouteRole::Sneak,
 ];
 /// Minimum direct distance (m) to consider an outgoing route approach (short grabs stay direct).
-const APPROACH_MIN_M: f32 = 35.0;
+pub(in super::super) const APPROACH_MIN_M: f32 = 35.0;
 /// Minimum map progress (0..1 from own base) to diversify outgoing approaches even without seen enemies.
 const APPROACH_PROGRESS_MIN: f32 = 0.42;
 /// Max distance (m) from a route waypoint to the battery/spawner to qualify as an approach.
-pub(super) const APPROACH_GOAL_M: f32 = 30.0;
+pub(in super::super) const APPROACH_GOAL_M: f32 = 30.0;
 /// Maximum total path detour ratio for outgoing approach routes.
 pub(super) const APPROACH_DETOUR: f32 = 1.45;
 /// Maximum number of intermediate waypoints walked before closing onto the battery/spawner.
-pub(super) const APPROACH_MAX_WP: usize = 3;
+pub(in super::super) const APPROACH_MAX_WP: usize = 3;
 /// Distance (m) from the battery/spawner at which `State::Approach` hands off directly to `Fetch`/`Search`.
-pub(super) const APPROACH_CLOSE_M: f32 = 18.0;
+pub(in super::super) const APPROACH_CLOSE_M: f32 = 18.0;
 /// Minimum cosine of the XZ angle between `me -> wp` and `me -> goal` (~75.5 deg) for an
 /// outgoing `Collect` approach waypoint so collectors never U-turn backward or hard-sideways.
 const APPROACH_MIN_COS: f32 = 0.25;
 
 /// Whether `wp` lies cleanly forward of `me` toward `goal` on the XZ plane (`dot > 0` and
 /// `cos(angle) >= APPROACH_MIN_COS`).
-pub(super) fn is_forward_approach(me: Vec3, goal: Vec3, direct: f32, wp: Vec3) -> bool {
+pub(in super::super) fn is_forward_approach(me: Vec3, goal: Vec3, direct: f32, wp: Vec3) -> bool {
     let (vx, vz) = (wp.x - me.x, wp.z - me.z);
     let d_me = vx.hypot(vz);
     if d_me <= 1e-4 || direct <= 1e-4 {
