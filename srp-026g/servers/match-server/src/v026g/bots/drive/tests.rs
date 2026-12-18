@@ -1244,6 +1244,43 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     assert_eq!(can_there_step(&off_intent, off_grid, feet, tactics::ARRIVE_M, &tactics, 1_000, None), None);
 }
 
+/// [objective way] A leg of a drawn way (`Intent::way_drawn`) is walked by the plain search, with no lane drawn for it; the same walk
+/// unmarked draws one (the hold of the lane draw, `LaneState::replan`).
+#[test]
+fn a_leg_of_a_drawn_way_draws_no_lane() {
+    let tactics = crate::v026g::bots::tactics::Tactics::new(crate::v026g::bots::tactics::tests::field_with(|_| {}), 1.0);
+    let tuning = crate::v026g::bots::tuning::Tuning::default();
+    let goal = Vec3::new(28.0, 0.0, 16.0);
+    for marked in [false, true] {
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let walk = Intent::to(goal, Pace::Walk);
+        bot.playing.intent = if marked { walk.way_drawn() } else { walk };
+        let me = PlaceView { feet: Vec3::new(10.0, 0.0, 10.0), ..on_the_slab(10.0, 0.0, 0.0) };
+        let view = MatchView {
+            mode: super::view::Mode::Research,
+            total_s: 600.0,
+            world_time: 1_000,
+            ..MatchView::for_test(1_000, vec![me.clone()])
+        };
+        let mut searching = Searching::default();
+        searching.new_poll(10_000, [1, 0]);
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let mut route_prog = RouteProgressCache::default();
+        drive_tick_inner(
+            &mut bot,
+            DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 },
+            &view,
+            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &threat::Picture::default(),
+            &mut route_prog,
+        );
+        assert!(bot.routing.route.is_some(), "marked {marked}: a route");
+        let undrawn = matches!(bot.features.lane.replan(goal, false), lane_draw::Replan::Draw);
+        assert_eq!(undrawn, marked, "marked {marked}");
+    }
+}
+
 /// [NAV-7] A `Flown(Cap)` riser pinned at its face after `RISER_LIFT_WAIT_MS` (or non-sprinting with
 /// `before <= 0.1 && along < 0.5`) emits `RiserStep::Refused` instead of returning `None` forever.
 #[test]
