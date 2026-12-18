@@ -1032,9 +1032,13 @@ mod tests {
         }
     }
 
+    /// The small archive has Scavengers versus Black Market at level 1 and
+    /// Renaissance versus Fringe at 2 and 3. Check every available pairing,
+    /// including the refusal to silently substitute another pair.
     #[test]
-    fn a_ballot_keeps_its_factions_and_sides_at_every_roster_level() {
-        let meetings = Matchup::meetings(Pair::all().unwrap().iter());
+    fn ballots_keep_the_advertised_factions_or_refuse_unavailable_kits() {
+        let draws = Pair::all().unwrap();
+        let meetings = Matchup::meetings(draws.iter());
         assert!(!meetings.is_empty());
         for (index, [a, b]) in meetings.into_iter().enumerate() {
             for (flip, order) in [[a, b], [b, a]].into_iter().enumerate() {
@@ -1042,9 +1046,15 @@ mod tests {
                 let matchup = Matchup::deal(&mut |_| picks.next().unwrap()).unwrap();
                 assert_eq!(matchup.factions(), order);
                 for grade in [0, 6, 7, 10, 11, 15] {
-                    let teams = Teams::for_match(grade, u32::from(grade) + 1, Some(matchup)).unwrap();
-                    assert_eq!(teams.factions(), order);
-                    verify(teams, EquipmentLevel::from_match(grade));
+                    let level = EquipmentLevel::from_match(grade);
+                    let teams = Teams::for_match(grade, u32::from(grade) + 1, Some(matchup));
+                    if draws.iter().any(|pair| pair.level == level && pair.factions() == [a, b]) {
+                        let teams = teams.expect("an advertised pair with kits at this level");
+                        assert_eq!(teams.factions(), order);
+                        verify(teams, level);
+                    } else {
+                        assert!(teams.is_none());
+                    }
                 }
             }
         }
@@ -1061,6 +1071,7 @@ mod tests {
     #[ignore = "needs SRP_GAME_DATA, run alone with the players' data"]
     fn all_live_pairings() {
         crate::v026g::game_data::init().unwrap();
+        ballots_keep_the_advertised_factions_or_refuse_unavailable_kits();
         let dictionary = Dictionary::shared();
         for level in EquipmentLevel::ALL {
             let mut count = 0;
