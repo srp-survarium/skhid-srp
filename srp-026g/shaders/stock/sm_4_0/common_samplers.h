@@ -72,8 +72,8 @@ Texture2D 			t_dn_a;                	//
 Texture2DMS<half4, MSAA_SAMPLES>	t_position;	
 Texture2DMS<half4, MSAA_SAMPLES>	t_normal;	
 #else
-Texture2D	t_position;	
-Texture2D	t_normal;	
+Texture2D	t_normal;
+Texture2D	t_position;
 #endif
 Texture2D	t_lmap;		// 2D/???cube projector lightmap
 Texture3D	t_material;	//	smp_material
