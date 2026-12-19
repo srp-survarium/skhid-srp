@@ -142,12 +142,17 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 	parameters.world_position			= input.position.xyz;
 	parameters.world_view_position 		= input.view_position;
 	parameters.tc 						= input.tc.xy;
-	parameters.detail_tc 				= input.tc.xy;
+	// detail_tc is left at 0 (as shipped: static meshes read their detail map at uv 0, issue #4311);
+	// stock/ must keep it so
 	parameters.normal 					= float3( input.tbn_x.z, input.tbn_y.z, input.tbn_z.z );
 	parameters.tangent_to_viewspace 	= float3x3( input.tbn_x.xyz, input.tbn_y.xyz, input.tbn_z.xyz);
 #if CONFIG_VERTEX_INPUT_TYPE==2
 	parameters.color					= input.color;
 	parameters.vertex_blend				= input.vertex_blend.x;
+#else // #if CONFIG_VERTEX_INPUT_TYPE==2
+	// without vertex colours the blend weight is the uv's x (as shipped: the plain statics' blended
+	// materials read v7.x)
+	parameters.vertex_blend				= input.tc.x;
 #endif // #if CONFIG_VERTEX_INPUT_TYPE==2
 	return parameters;
 }

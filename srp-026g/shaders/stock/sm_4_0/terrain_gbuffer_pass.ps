@@ -1,0 +1,124 @@
+////////////////////////////////////////////////////////////////////////////
+//	The terrain's G-buffer (renderer-026g.md 3.4): four layers under a mask
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_NUM_USED_TERRAIN_LAYERS,
+		CONFIG_TERRAIN_BLEND_MODE,
+		CONFIG_USED_TERRAIN_HEIGHT_MASK,
+		CONFIG_TDETAIL,
+		CONFIG_TNORMAL,
+		CONFIG_PARALLAX,
+*/
+
+#include "common_material.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+#include "psf_normal.h"
+#include "psf_parallax_terrain.h"
+
+Texture2D					texture_mask;
+Texture2D					texture_diffuse_0;
+Texture2D					texture_diffuse_1;
+Texture2D					texture_diffuse_2;
+Texture2D					texture_diffuse_3;
+Texture2D					texture_normal_0;
+Texture2D					texture_normal_1;
+Texture2D					texture_normal_2;
+Texture2D					texture_normal_3;
+Texture2D					texture_detail_0;
+Texture2D					texture_detail_1;
+Texture2D					texture_height_0;
+Texture2D					texture_height_1;
+Texture2D					texture_height_2;
+Texture2D					texture_height_3;
+
+uniform float4				constant_tiles;			// one tile rate per layer
+uniform float4				constant_detail_tiles;	// xy: the detail pair
+
+struct terrain_output
+{
+	float4	normal				: SV_Target0;
+	float4	color				: SV_Target1;
+	float4	surface_parameters	: SV_Target2;
+};
+
+// a layer is read only where the mask has it (its gradients from the whole quad)
+float3 sample_layer( Texture2D layer, bool used, float2 tc, float2 tc_ddx, float2 tc_ddy )
+{
+	float3 color					= 0.f;
+	[branch] if ( used )
+		color						= layer.SampleGrad( s_anisotropic, tc, tc_ddx, tc_ddy ).rgb;
+	return color;
+}
+
+// a layer's normal map, in view space
+float3 sample_layer_normal( Texture2D layer, bool used, float2 tc, float2 tc_ddx, float2 tc_ddy, float3x3 tangent_to_viewspace )
+{
+	float3 normal					= 0.f;
+	[branch] if ( used )
+	{
+		float3 tangent_normal;
+		tangent_normal.xy			= layer.SampleGrad( s_anisotropic, tc, tc_ddx, tc_ddy ).wy * 2.f - 1.f;
+		tangent_normal.z			= sqrt( max( 1.0f - dot( tangent_normal.xy, tangent_normal.xy ), 0.f ) );
+		tangent_normal.y			= -tangent_normal.y;
+		normal						= normalize( mul( tangent_to_viewspace, normalize( tangent_normal ) ) );
+	}
+	return normal;
+}
+
+terrain_output main( in vertex_output_struct input )
+{
+	material_parameters parameters	= get_material_parameters(input);
+
+	float2 tc0						= parameters.tc * constant_tiles.x;
+	float2 tc1						= parameters.tc * constant_tiles.y;
+	float2 tc2						= parameters.tc * constant_tiles.z;
+	float2 tc3						= parameters.tc * constant_tiles.w;
+
+	float4 mask						= texture_mask.Sample( s_anisotropic, parameters.tc );
+	bool4 used						= mask > 0.001f;
+	mask							/= mask.x + mask.y + mask.z + mask.w;
+
+	float2 tc0_ddx = ddx( tc0 ), tc0_ddy = ddy( tc0 );
+	float2 tc1_ddx = ddx( tc1 ), tc1_ddy = ddy( tc1 );
+	float2 tc2_ddx = ddx( tc2 ), tc2_ddy = ddy( tc2 );
+	float2 tc3_ddx = ddx( tc3 ), tc3_ddy = ddy( tc3 );
+
+	float3 c0						= sample_layer( texture_diffuse_0, used.x, tc0, tc0_ddx, tc0_ddy );
+	float3 c1						= sample_layer( texture_diffuse_1, used.y, tc1, tc1_ddx, tc1_ddy );
+	float3 c2						= sample_layer( texture_diffuse_2, used.z, tc2, tc2_ddx, tc2_ddy );
+	float3 c3						= sample_layer( texture_diffuse_3, used.w, tc3, tc3_ddx, tc3_ddy );
+
+#if CONFIG_TDETAIL
+	float3 detail					= texture_detail_0.Sample( s_anisotropic, parameters.tc * constant_detail_tiles.x ).rgb
+									+ texture_detail_1.Sample( s_base, parameters.tc * constant_detail_tiles.y ).rgb * 0.00001f;
+#endif // #if CONFIG_TDETAIL
+	float3 color					= mask.x * c0 + mask.y * c1 + mask.z * c2 + mask.w * c3;
+#if CONFIG_TDETAIL
+#	if CONFIG_TERRAIN_BLEND_MODE == 0
+	color							= detail * 0.5f + color * 0.5f;
+#	else // overlay
+	color							= detail < 0.5f ? color * detail * 2.f : 1.f - ( 1.f - detail ) * 2.f * ( 1.f - color );
+#	endif // #if CONFIG_TERRAIN_BLEND_MODE == 0
+#endif // #if CONFIG_TDETAIL
+
+	terrain_output output;
+	output.color					= float4( ABS_TO_REMOVE_WARNING( color ), 1.f );
+	float smoothness				= ( 1.f - color.g ) * 1.4f;
+	float linear_green				= convert_to_linear_space( color ).y;
+#if CONFIG_TNORMAL
+	float3 n0						= sample_layer_normal( texture_normal_0, used.x, tc0, tc0_ddx, tc0_ddy, parameters.tangent_to_viewspace );
+	float3 n1						= sample_layer_normal( texture_normal_1, used.y, tc1, tc1_ddx, tc1_ddy, parameters.tangent_to_viewspace );
+	float3 n2						= sample_layer_normal( texture_normal_2, used.z, tc2, tc2_ddx, tc2_ddy, parameters.tangent_to_viewspace );
+	float3 n3						= sample_layer_normal( texture_normal_3, used.w, tc3, tc3_ddx, tc3_ddy, parameters.tangent_to_viewspace );
+	float3 normal					= normalize( mask.x * n0 + mask.y * n1 + mask.z * n2 + mask.w * n3 );
+#else // #if CONFIG_TNORMAL
+	float3 normal					= normalize( mul( parameters.tangent_to_viewspace, float3( 0.f, 0.f, 1.f ) ) );
+#endif // #if CONFIG_TNORMAL
+	output.normal					= float4( gbuffer_pack_normal( normal ), 0.f, 0.f );
+	output.surface_parameters		= float4( 0.04f, smoothness, 0.f, 2.f - pow( linear_green * 1.5f, 1.9f ) );
+	return output;
+}

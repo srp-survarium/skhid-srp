@@ -11,6 +11,11 @@
 
 int			apply_sequence_to_normals_only;
 
+float get_vertex_blend( float weight, float mask )
+{
+	return saturate( pow( abs( weight ), ( 1.f - mask ) * ( 1.f - mask ) * vertex_blend_parameters.x ) * vertex_blend_parameters.y );
+}
+
 struct gbuffer_output
 {
 	float4	normal				: SV_Target0;
@@ -21,28 +26,22 @@ struct gbuffer_output
 gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFrontFace)
 {
 	material_parameters parameters	= get_material_parameters(input);
+	// uv scrolling: the normal map moves by uv_scrolling_parameters0.xy, the other maps by .zw
+	float2 normal_tc				= parameters.tc;
+#if CONFIG_USE_UV_SCROLLING
+	parameters.tc					+= scene_time * uv_scrolling_parameters0.zw;
+	normal_tc						+= scene_time * uv_scrolling_parameters0.xy;
+#endif // #if CONFIG_USE_UV_SCROLLING
+#if CONFIG_SEQUENCE
+	// a frame sequence (an atlas of sequence_parameters.xy frames at .w frames a second), each frame inset by
+	// .z texels of a 1024 atlas; apply_sequence_to_normals_only keeps the other maps on the mesh's own uv
+	float sequence_border			= sequence_parameters.z / 1024.f;
+	float2 sequence_tc				= psf_calculate_sequence_tc( frac( parameters.tc ) * ( 1.f - 2.f * sequence_border ) + sequence_border, sequence_parameters.x, sequence_parameters.y, 0.f, sequence_parameters.w * scene_time );
+	normal_tc						= sequence_tc;
+	parameters.tc					= lerp( sequence_tc, parameters.tc, apply_sequence_to_normals_only );
+#endif // #if CONFIG_SEQUENCE
 
-	// only the normal turns to the viewer on back faces
-	float face						= front_face ? 1.f : -1.f;
-
-#if CONFIG_TNORMAL
-	parameters.tangent_to_viewspace[0].z	*= face;
-	parameters.tangent_to_viewspace[1].z	*= face;
-	parameters.tangent_to_viewspace[2].z	*= face;
-	float3 normal					= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, parameters.tc ) ) );
-#else // #if CONFIG_TNORMAL
-	float3 normal					= face * parameters.normal;
-#endif // #if CONFIG_TNORMAL
-
-	float3 color					= solid_color_specular.rgb;
-#if CONFIG_TDIFFUSE
-	float4 diffuse					= t_base.Sample( s_anisotropic, parameters.tc );
-	color							= diffuse.rgb * color;
-#	if CONFIG_ALPHA_TEST
-	clip							( diffuse.a - alpha_ref_parameter );
-#	endif // #if CONFIG_ALPHA_TEST
-#endif // #if CONFIG_TDIFFUSE
-
+#if CONFIG_TDETAIL_NORMAL && CONFIG_TNORMAL
 	float fresnel					= specular_fresnel_roughness_parameters.x;
 #if CONFIG_TFRESNEL
 	fresnel							+= specular_fresnel_roughness_parameters.y * t_fresnel.Sample( s_anisotropic, parameters.tc ).g;
@@ -52,9 +51,139 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	roughness						+= specular_fresnel_roughness_parameters.w * t_roughness.Sample( s_anisotropic, parameters.tc ).g;
 #endif // #if CONFIG_TROUGHNESS
 
+	float smoothness				= 1.f - roughness;
+#endif
+
+#if CONFIG_VERTEX_BLENDED_TECHNIQUE
+	// the vertex colour's alpha blends a second material in: its weight is the vertex's, sharpened by a
+	// mask (the tiled mask, or the base's alpha)
+	float2 vertex_blend_tc			= parameters.tc * vertex_blend_parameters.z;
+#	if CONFIG_VERTEX_BLENDED_TILED_MASK
+	float vertex_blend				= get_vertex_blend( parameters.vertex_blend, t_vertex_blended_tiled_mask.Sample( s_anisotropic, psf_rotate_tc( parameters.tc, 0.5f, vertex_blend_tiled_mask_parameters.y, vertex_blend_tiled_mask_parameters.z ) * vertex_blend_tiled_mask_parameters.x ).x );
+#	elif !CONFIG_ALPHA_TEST_CONSIDER_VERTEX_BLEND
+	float vertex_blend				= get_vertex_blend( parameters.vertex_blend, 0.f );
+#	endif
+#	if CONFIG_VERTEX_BLENDED_TECHNIQUE == 2
+	clip							( vertex_blend - 0.4f );
+#	endif
+#endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE
+
+	// only the normal turns to the viewer on back faces
+	float face						= front_face ? 1 : -1;
+
+#if CONFIG_TNORMAL
+	parameters.tangent_to_viewspace[0].z	*= face;
+	parameters.tangent_to_viewspace[1].z	*= face;
+	parameters.tangent_to_viewspace[2].z	*= face;
+#	if CONFIG_TALPHABLENDED_NORMAL
+	float3 alphablended_normal		= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_alphablended_normal, parameters.tc ) ) );
+#	endif // #if CONFIG_TALPHABLENDED_NORMAL
+#	if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_VERTEX_BLENDED_NORMAL
+	float3 vertex_blended_normal	= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_vertex_blended_normal, vertex_blend_tc ) ) );
+#	endif
+#	if CONFIG_TDETAIL_NORMAL
+	float2 detail					= ( t_detail_normal.Sample( s_anisotropic, parameters.tc * detail_normal_parameters.zw ).wy * 2.f - 1.f ) * detail_normal_parameters.xy;
+	float3 normal_details			= ( smoothness * smoothness ) * float3( detail.x, -detail.y, 0.f );
+	float3 normal					= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, normal_tc ) + normal_details ) );
+#	else // #if CONFIG_TDETAIL_NORMAL
+	float3 normal					= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, normal_tc ) ) );
+#	endif // #if CONFIG_TDETAIL_NORMAL
+#	if CONFIG_TALPHABLENDED_NORMAL
+	normal							= lerp( alphablended_normal, normal, t_alphablended_diffuse.Sample( s_detail, parameters.detail_tc ).a );
+#	endif // #if CONFIG_TALPHABLENDED_NORMAL
+#elif CONFIG_USE_NORMAL_WAVES
+	parameters.tangent_to_viewspace[0].z	*= face;
+	parameters.tangent_to_viewspace[1].z	*= face;
+	parameters.tangent_to_viewspace[2].z	*= face;
+	float waves_time				= normal_waves_parameters.x * scene_time;
+	float3 waves					= psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( 0.5f, 0.7f ) ) * normal_waves_parameters.z ) + psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( -0.8f, -0.2f ) ) * normal_waves_parameters.z * 1.25f ) + psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( -0.1f, 0.1f ) ) * normal_waves_parameters.z * 1.5f );
+	float3 normal					= mul( parameters.tangent_to_viewspace, normalize( waves ) * normal_waves_parameters.y );
+#else // #if CONFIG_TNORMAL
+	float3 normal					= parameters.normal;
+	normal							*= face;
+#endif // #if CONFIG_TNORMAL
+
+	float alpha						= 1.f;
+#if CONFIG_USE_OLTA
+	// one-layer transparency: the half-transparent texels of every other screen row are left to the
+	// transparent pass
+	alpha							= t_transparency.Sample( s_linear, parameters.tc ).w;
+	[branch] if ( alpha > 0.025f && alpha < 0.975f && ( (uint)input.homogeneous_position.y & 1 ) == 0 )
+		discard;
+#endif // #if CONFIG_USE_OLTA
+
+	float4 color					= float4( solid_color_specular.rgb, 1.f );
+#if CONFIG_TDIFFUSE
+	color							= color * t_base.Sample( s_anisotropic, parameters.tc );
+#endif // #if CONFIG_TDIFFUSE
+#if CONFIG_VERTEX_BLENDED_TECHNIQUE && !CONFIG_VERTEX_BLENDED_TILED_MASK && CONFIG_ALPHA_TEST_CONSIDER_VERTEX_BLEND
+	float vertex_blend				= get_vertex_blend( parameters.vertex_blend, color.a );
+#endif
+#if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_VERTEX_BLENDED_NORMAL && CONFIG_TNORMAL
+	normal							= lerp( vertex_blended_normal, normal, vertex_blend );
+#endif
+#if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1
+	color.rgb						= lerp( t_vertex_blended_diffuse.Sample( s_anisotropic, vertex_blend_tc ).rgb, color.rgb, vertex_blend );
+#endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1
+#if CONFIG_TDETAIL
+	color.rgb						*= t_detail.Sample( s_anisotropic, parameters.detail_tc ).x * 2.f;
+#endif // #if CONFIG_TDETAIL
+#if !( CONFIG_TDETAIL_NORMAL && CONFIG_TNORMAL )
+	float fresnel					= specular_fresnel_roughness_parameters.x;
+#if CONFIG_TFRESNEL
+	fresnel							+= specular_fresnel_roughness_parameters.y * t_fresnel.Sample( s_anisotropic, parameters.tc ).g;
+#endif // #if CONFIG_TFRESNEL
+	float roughness					= specular_fresnel_roughness_parameters.z;
+#if CONFIG_TROUGHNESS
+	roughness						+= specular_fresnel_roughness_parameters.w * t_roughness.Sample( s_anisotropic, parameters.tc ).g;
+#endif // #if CONFIG_TROUGHNESS
+
+	float smoothness				= 1.f - roughness;
+#endif
+#if CONFIG_USE_DIFFUSE_MASKED_COLOR
+#	if CONFIG_USE_DIFFUSE_MASKED_COLOR_BY_HUE
+	float3 masked_color				= mul( color.rgb, float3x3( hue_matrix_component_x, hue_matrix_component_y, hue_matrix_component_z ) );
+#	else // #if CONFIG_USE_DIFFUSE_MASKED_COLOR_BY_HUE
+	float3 masked_color				= color.rgb * constant_diffuse_mask_color;
+#	endif // #if CONFIG_USE_DIFFUSE_MASKED_COLOR_BY_HUE
+	color.rgb						= lerp( color.rgb, masked_color, t_diffuse_color_mask.Sample( s_linear, parameters.tc ).x );
+#endif // #if CONFIG_USE_DIFFUSE_MASKED_COLOR
+	float gloss						= smoothness * smoothness_multiplier;
+#if CONFIG_USE_FUZZINESS
+	// velvet: a rim of the colour toward grazing angles
+	float3 view_direction			= parameters.world_view_position.xyz / max( length( parameters.world_view_position.xyz ), 0.00001f );
+	float fuzziness					= pow( max( ( 1.f - saturate( dot( -view_direction, normal ) ) ) * gloss, 0.f ), fuzziness_parameters.z );
+	float3 fuzziness_color;
+	[branch] if ( fuzziness_parameters.z <= 1.f )
+	{
+		float pulse					= sin( scene_time * 3.f ) * 0.5f + 0.5f;
+		float wave					= fuzziness * pulse + 0.17f;
+		float wave2					= pulse * pulse;
+		fuzziness_color				= color.rgb * 3.f + 1.f;
+		fuzziness					= wave2 * wave;
+	}
+	else
+		fuzziness_color				= lerp( color.rgb, 0.5f, fuzziness_parameters.x ) * fuzziness_parameters.y;
+	color.rgb						= lerp( color.rgb, fuzziness_color, fuzziness );
+#endif // #if CONFIG_USE_FUZZINESS
+#if CONFIG_TDIFFUSE && CONFIG_ALPHA_TEST
+	clip							( color.a - alpha_ref_parameter );
+#endif // #if CONFIG_TDIFFUSE && CONFIG_ALPHA_TEST
+
+	float specular					= specular_color_parameter.x;
+#if CONFIG_TSPECULAR_COLOR
+	specular						= ( specular_intensity_ranges.x + specular_intensity_ranges.y * t_specular_intensity.Sample( s_base, parameters.tc ).x ) * specular;
+#endif // #if CONFIG_TSPECULAR_COLOR
+
+	float translucency				= 0.f;
+#if CONFIG_TRANSLUCENCY
+	translucency					= t_translucency.Sample( s_linear, parameters.tc ).x;
+#endif // #if CONFIG_TRANSLUCENCY
+
+
 	gbuffer_output output;
 	output.normal					= float4( gbuffer_pack_normal( normal ), 0.f, 0.f );
-	output.color					= float4( convert_from_linear_space( color ), 1.f );
-	output.surface_parameters		= float4( fresnel, ( 1.f - roughness ) * smoothness_multiplier, 0.f, specular_color_parameter.x );
+	output.color					= float4( convert_from_linear_space( color.rgb ), alpha );
+	output.surface_parameters		= float4( fresnel, gloss, translucency, specular );
 	return output;
 }

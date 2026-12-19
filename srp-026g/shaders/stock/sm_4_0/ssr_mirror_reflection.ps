@@ -1,0 +1,92 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float3	s_eye_ray_corner;
+
+Texture2D	t_frame_color;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+struct ssr_output
+{
+	float4	color	: SV_Target0;
+	float4	weight	: SV_Target1;
+};
+
+struct trace_result
+{
+	float2	uv;
+	bool	valid;
+};
+
+float2 project( float3 position )
+{
+	float4	clip	= mul( m_P, float4( position, 1 ) );
+	return	clip.xy/clip.w*float2( 0.5f, -0.5f ) + 0.5f;
+}
+
+trace_result trace( float3 start, float3 ray )
+{
+	trace_result	result;
+	float3	step	= ray/24;
+	for ( int i = 0; i < 24; ++i )
+	{
+		float3	p		= ( i + 1 )*step + start;
+		float4	clip	= mul( m_P, float4( p, 1 ) );
+		float2	ndc		= clip.xy/clip.w;
+		if ( !( clip.w > 0 && ndc.x >= -1 && ndc.x <= 1 && ndc.y >= -1 && ndc.y <= 1 ) )
+			break;
+
+		float2	uv		= ndc*float2( 0.5f, -0.5f ) + 0.5f;
+		float	depth	= t_position.SampleLevel( s_position, uv, 0 ).x;
+		if ( depth < p.z && abs( p.z - depth ) < 1 )
+		{
+			result.uv		= uv;
+			result.valid	= true;
+			return	result;
+		}
+	}
+	result.uv		= project( start + ray );
+	result.valid	= true;
+	return	result;
+}
+
+ssr_output main( vertex_output_struct input )
+{
+	float3	normal		= gbuffer_read_frame_normal( input.uv );
+
+	float4	eye_ray;
+	eye_ray.xy			= ( 1 - input.uv*2 )*s_eye_ray_corner.xy;
+	float	depth		= t_position.SampleLevel( s_position, input.uv, 0 ).x;
+	eye_ray.xy			/= s_eye_ray_corner.z;
+	eye_ray.zw			= 1;
+	float4	position	= eye_ray;
+	position.xyz		= eye_ray.xyz*depth;
+
+	float3	view		= normalize( position.xyz );
+	float3	reflected	= reflect( view, normal );
+	float3	world		= mul( m_V2W, position );
+	float	n_dot_v		= dot( normal, -view );
+	float	fresnel		= pow( 1 - saturate( n_dot_v ), 7 );
+	float	distance	= length( eye_position - world );
+	float	ray_length	= ( fresnel*30 + 20 )*0.9f*( min( distance*0.1f, 1 )*0.9f + 0.1f );
+
+	ssr_output	output;
+	trace_result	hit	= trace( position.xyz + normal*0.1f, reflected*ray_length );
+	if ( hit.valid )
+	{
+		float	facing	= n_dot_v >= 0 ? 1 : 0;
+		float2	tc		= saturate( hit.uv );
+		float	fade	= smoothstep( 0, 0.25f, tc.y )*smoothstep( 0, 0.15f, 1 - tc.x )*smoothstep( 0, 0.15f, tc.x );
+		output.color	= float4( t_frame_color.SampleLevel( s_accumulator, hit.uv, 0 ).xyz, 0 );
+		output.weight	= facing*fade;
+		return	output;
+	}
+	output.color		= 0;
+	output.weight		= 0;
+	return	output;
+}
