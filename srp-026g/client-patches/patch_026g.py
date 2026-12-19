@@ -2503,6 +2503,11 @@ UPGRADE_PREVIEW_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E)  # relocate, dr
 # is linked (0 in the file and without an arena: patch 48's own apply)
 UPGRADE_PREVIEW_KIT_APPLY = 0x23
 WEAPON_KIT_PREVIEW_APPLY = "weapon_kit_on_preview_apply"   # the generated entry of weapon_kit.preview_apply
+# the dword after it: patch 418's entry range_bench.find (the Rust patch range_bench: the shooting range's
+# sandbox weapon, which no inventory holds, shown on the lobby's character from patch 32's scratch), which
+# its find calls for an item no kit and no stash shows (0 in the file and without an arena: no call)
+UPGRADE_PREVIEW_BENCH_FIND = 0x27
+RANGE_BENCH_FIND = "range_bench_on_find"   # the generated entry of range_bench.find
 UPGRADE_PREVIEW_HOOKS = (
     (0x29A9B2, bytes.fromhex("8b9620460000"), 0x0, 0xE8),          # relocate_upgrade_item: relocate
     (0x29AACF, bytes.fromhex("8b8e20460000"), 0x5, 0xE8),          # drop_upgrade_item: drop
@@ -5583,13 +5588,16 @@ def with_bake_name(code, at, linked):
 def with_kit_apply(code, linked):
     """upgrade_preview_026g.section.bin (`code`) with its kit_apply dword
     (UPGRADE_PREVIEW_KIT_APPLY, zeros in the file) holding patch 68's
-    weapon_kit_preview_apply of the arena `linked`; as it is without one."""
-    if code[UPGRADE_PREVIEW_KIT_APPLY:UPGRADE_PREVIEW_KIT_APPLY + 4] != bytes(4):
-        sys.exit("upgrade_preview_026g.section.bin: its kit_apply dword (+23h) is not the zeros the build fills")
-    if linked is None or WEAPON_KIT_PREVIEW_APPLY not in linked.symbols:
-        return code
-    target = struct.pack("<I", arena_target(linked, WEAPON_KIT_PREVIEW_APPLY))
-    return code[:UPGRADE_PREVIEW_KIT_APPLY] + target + code[UPGRADE_PREVIEW_KIT_APPLY + 4:]
+    weapon_kit_preview_apply of the arena `linked`, and its bench_find dword
+    (UPGRADE_PREVIEW_BENCH_FIND, zeros in the file) patch 418's
+    range_bench_on_find; each as it is without its entry."""
+    for at, what in ((UPGRADE_PREVIEW_KIT_APPLY, "kit_apply"), (UPGRADE_PREVIEW_BENCH_FIND, "bench_find")):
+        if code[at:at + 4] != bytes(4):
+            sys.exit(f"upgrade_preview_026g.section.bin: its {what} dword (+{at:X}h) is not the zeros the build fills")
+    for at, symbol in ((UPGRADE_PREVIEW_KIT_APPLY, WEAPON_KIT_PREVIEW_APPLY), (UPGRADE_PREVIEW_BENCH_FIND, RANGE_BENCH_FIND)):
+        if linked is not None and symbol in linked.symbols:
+            code = code[:at] + struct.pack("<I", arena_target(linked, symbol)) + code[at + 4:]
+    return code
 
 
 def artefacts_backs(linked):
