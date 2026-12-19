@@ -2812,7 +2812,7 @@ st_hk_mp7_silencer_special_description	Deutsche Verteidigungswaffe (PDW), Muniti
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legende"
 st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 Magazin, 30 Schuss
 st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 Magazin, 40 Schuss
-st_hold_artifact_action	Artefakt halten
+st_hold_artifact_action	Artefakt halten oder ablegen
 st_hour_short	st.
 st_hud_tutorial_frame_0_text_1	Kamera Lenkung
 st_hud_tutorial_frame_0_text_2	Verwenden Sie die Maus um sich umzuschauen

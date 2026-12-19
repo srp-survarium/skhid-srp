@@ -50,7 +50,8 @@ pub(super) const THROW_KEYS: u32 = key::GRENADE
     | key::QUICK[5];
 
 /// The keys a game plays of a relayed input's actions. Bit 29 ([`weapon_pickup::CHORD`]) marks a command carried in
-/// the six quick-use bits: client patch 78's carry (one bit, `artefact_carry::carry::QuickSlot::command`), patch 85's
+/// the six quick-use bits: client patch 78's carry (one bit, `artefact_carry::carry::QuickSlot::command`) and drop
+/// (bits 4 and 5, `artefact_carry::carry::DROP_COMMAND`), patch 85's
 /// pickup and patch 196's corpse shot (a pattern of two or more bits, `weapon_pickup::encode`,
 /// `weapon_pickup::encode_corpse_shot`) and patch 180's throw-back (all six, `technical_skills::throw_back::encode`).
 /// Patch 78's filter (`carry.filter`, base_player::set_input 0x2D876F, before process_quick_slots; every player of

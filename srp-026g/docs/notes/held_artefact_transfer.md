@@ -5,9 +5,10 @@
 - **The key:** hold H and press an artefact's quick-use key: the weapon goes
   down and an open right palm comes up with that artefact over it; everyone
   sees the same pose. H is the game's own unused action `artefact` (23h), a
-  row of Options, Controls ("Hold artifact"), rebound there like any other
+  row of Options, Controls ("Hold or drop artifact"), rebound there like any other
   key. Alt only shows names again. A quick-use key without H uses the item as
-  before; letting go of H before the quick key never uses it. H held, then
+  before (with no artefact in the hand); letting go of H before the quick
+  key never uses it. H held, then
   the quick key, is the chord as the other order: the game gives the action
   only on H's down and up ticks, so the carry keeps H's state between them
   (`CarryKey`); the quick key never reaches the native quick use.
@@ -19,18 +20,21 @@
 - **Switching:** another artefact's key lowers the one in hand (500 ms), then
   raises the new one (600 ms); no offer during either. The same key again
   puts it away, or, while it goes down, brings it back up from where it is.
+  With an artefact in the hand, the key needs no H (2026-12-19, below).
 - **Putting away:** fire, reload, aim, a weapon key or the wheel, grenade,
-  melee, or a quick-use key without H puts it away; each acts once the
-  weapon is back if still held. An empty quick slot does nothing.
+  melee, or a quick-use key without H of anything but an artefact puts it
+  away; each acts once the weapon is back if still held. An empty quick
+  slot does nothing with H.
 - **No sprint while carrying:** the sprint key does nothing while an artefact
   is in hand (it does not put it away); a carrier who was sprinting stops.
 - **Hit while carrying:** the raised arm takes hits where it is drawn (the
   damage pose is the drawn one), as now.
-- **Dropping:** only on death, including mid-raise or mid-lower; never by a
-  key. It falls from the palm (pulled back from a wall in front) to the
-  ground below, and stays there for the rest of the match: no return to its
-  anomaly. Either team takes it with Use. With no ground below the palm it
-  is not dropped: the game's own death handling keeps it (a Coil, Rattle's object as
+- **Dropping:** on death, including mid-raise or mid-lower, and by H with
+  the artefact up in the hand (2026-12-19, below). It falls from the palm
+  (pulled back from a wall in front) to the ground below, and stays there
+  for the rest of the match: no return to its anomaly. Either team takes it
+  with Use. With no ground below the palm it is not dropped: the game's own
+  death handling keeps it (a Coil, Rattle's object as
   the Sponge, draws by Rattle's callback too). The ground's state,
   6, is every kind's (`artefact_carry::ground::STATE`); a Sponge's armed and
   exploded states are past it ([Sponge](sponge.md), "Its states").
@@ -41,6 +45,63 @@
   alive, until native on_hide or the next life takes it back. A battery
   carrier drops no gun either (as before).
 - Stowed artefacts behave as in the game.
+
+## Rules: dropping by H, switching without it (the owner, 2026-12-19)
+
+- His words: "also implement feature to drop artifact, H(hold) + arti is
+  take into hand, H again is drop, any other button is switch", "just like
+  it was before"; then "H -> one arti -> arti in hand -> second arti ->
+  second arti in hand".
+- **Taking:** as before: H held and an artefact's quick-use key.
+- **Switching:** with an artefact in the hand (raised, raising, lowering or
+  switching), another artefact's key alone switches to it, as H with it
+  does; H held from the take still works. Before, that key without H put
+  the artefact away and used the other artefact once the weapon was back.
+- **Dropping:** with the artefact up in the hand, a new press of H drops it:
+  the death's drop by a living player (it leaves the container as at a
+  death or a hand-over, its passive ends, its cooldown and wear go with the
+  copy), the empty hand goes down and the weapon comes back as after a
+  take. Anyone takes it with Use, the dropper too.
+- Mine (correct me):
+  - Only up: H while it is still rising, going down or switching does
+    nothing (the press is not kept).
+  - H's press with a quick-use key already down is the chord, not a drop.
+    So H+key with an artefact up drops it, then raises that key's artefact
+    (the same key's: nothing more, it is gone).
+  - The same artefact's key again, alone or with H, still puts it away, or,
+    while it goes down, brings it back up.
+  - A quick-use key of anything but an artefact still puts it away.
+  - No ground below the palm: nothing happens, it stays in the hand.
+  - Bots never drop.
+  - The Controls row reads "Hold or drop artifact".
+
+### Its design
+
+- **The command.** H's own down event (the key handler's, not its repeats)
+  goes into the next input the builder makes as the drop command: the
+  marker, bit 29, with quick bits 4 and 5 (`carry::DROP_COMMAND`, the
+  pattern 48: past patch 85's 40 patterns, 3..=46, and not the throw-back's
+  63; one quick bit OR-merged into it never makes another command). Only
+  when the input has no quick-use key: then H is the chord's. One input, as
+  patch 85's pickup; the input after it has H only held. `CarryKey` is
+  `Up`, `Pressed` (down, its press in no input yet), `Down`; `Chord::step`
+  takes it and makes it `Down`. A press and release of H shorter than one
+  build of the input is not seen (accepted).
+- **The machine.** `Carry::drop_pressed(raw)` is the command's edge (it was
+  not in the last input) while `Offering`: its token. `on_input` then makes
+  the death's drop (`Player::drop_carried`); if the artefact left the
+  container, `Event::Taken { now, token }` (the offer left the hand) lowers
+  the empty hand. Refused (no ground below), nothing changes. The command's
+  quick bits and marker never reach the game, as every marked input's.
+- **Switching alone.** `Carry::slot(raw)` is the quick slot an input
+  names: the chord's; while the hand holds an artefact or one is coming
+  (`artefact()` or `pending()`), also one quick-use key alone. Its press
+  (another slot than the last input's) with an artefact in that slot is the
+  command, as the chord's was; held, it no longer puts the artefact away.
+- **The world.** No byte changes: the carry snapshot (its phases, the last
+  input) and the ground's state 6 with its release record are the death
+  drop's. The server relays the command as any marked input (its pickup and
+  throw-back checks do not name pattern 48) and bots never send one.
 
 ## Ownership and synchronization
 
@@ -64,9 +125,10 @@ reach the engine's eviction path.
 The command rides in the existing input stream: bit 29 (unused by the game)
 marks the chord, with exactly one quick-use bit (14..19) its slot. Bits 30
 and 31 stay clear, since the relays (0x31847B, 0x27C509) and replays
-(0x1EE2A1) strip bit 31 as the input's own flag; bit 29 with no or several
-quick bits (two inputs OR-merged in one node, 0x2C5B60) is no command, and
-its quick bits never reach the game. Input building composes with Blackout; apply_input observes edges
+(0x1EE2A1) strip bit 31 as the input's own flag; bit 29 with quick bits 4
+and 5 alone is H's press (the drop, above); with other several quick bits
+(two inputs OR-merged in one node, 0x2C5B60) it is no command, and its
+quick bits never reach the game. Input building composes with Blackout; apply_input observes edges
 before the native early-out and filters only the player's copied action mask.
 A consumed Use stays consumed until release. Teammate transfer checks same
 team, life, nearest target within 2.2 m, gaze cone 0.9 and static line of sight.
@@ -208,7 +270,8 @@ with the weapon and optics hidden; commands through the relay's 31-bit read; swi
 held-Use consumption; all four callback layouts; weapon on_hide ownership;
 Larkspur ground restoration; and matching render/damage output through pitch.
 The pure carry/drop tests cover cancellation, missing items, clock wrap and
-late/split ticks. `check_inventory_transfer.py` additionally exercises the
+late/split ticks; `h_drops_the_artefact_up_but_not_in_a_chord_and_a_key_alone_switches`
+H's drop (once, only up, not as the chord's) and the switch by a key alone. `check_inventory_transfer.py` additionally exercises the
 original Spring passive modifier list unlink/relink.
 
 The HUD harness loads the shipped movie in headless Ruffle and checks the

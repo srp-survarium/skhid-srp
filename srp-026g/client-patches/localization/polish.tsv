@@ -2812,7 +2812,7 @@ st_hk_mp7_silencer_special_description	Niemiecka broń osobista typu PDW, amunic
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legenda"
 st_hkmp7_30_round_mag_name	Magazynek H&K MP7 4.6x30, 30 poc.
 st_hkmp7_40_round_mag_name	Magazynek H&K MP7 4.6x30, 40 poc.
-st_hold_artifact_action	Trzymaj artefakt
+st_hold_artifact_action	Trzymaj lub upuść artefakt
 st_hour_short	godz.
 st_hud_tutorial_frame_0_text_1	Sterowanie kamerą
 st_hud_tutorial_frame_0_text_2	Użyj myszki, aby się rozejrzeć

@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use artefact_carry::{ArtefactId, Place, Refused};
-use artefact_carry::carry::{self, Carry, CarryKey, Event, KeyPress, QuickSlot, Token};
+use artefact_carry::carry::{self, Carry, CarryKey, Event, KeyPress, Token};
 use ragdoll::math::Vec3;
 use crate::vostok::{Action, ArtefactCarryOnInputExit, KeyboardAction, Context, Flow, InputHandler, Lock, GameCell, NoExit, ActionMask, Thread};
 
@@ -87,7 +87,11 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     if !allowed {
         event(&player, ctx, Event::Gone);
     }
-    let artefact = QuickSlot::from_actions(actions).filter(|_| allowed)
+    // H's press with the artefact up: the death's drop, by the living.
+    if allowed && let Some(token) = before.drop_pressed(actions) && player.drop_carried(token.artefact) {
+        event(&player, ctx, Event::Taken { now, token });
+    }
+    let artefact = machine(&player, ctx).slot(actions).filter(|_| allowed)
         .and_then(|slot| player.inventory()?.quick_artefact(slot));
     event(&player, ctx, Event::Input { now, actions, artefact });
     if hunt == crate::artefact_hunt::Input::Used || catch == crate::catch_battery::Input::Used {
@@ -245,9 +249,10 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(mut handler) = InputHandler::at_builder_end(ctx) {
         let actions = handler.actions().bits();
         let mut chord = CHORD.get(ctx.thread());
-        let key = CARRY_KEY.get(ctx.thread());
-        let encoded = chord.step(actions, key.is_down());
+        let mut key = CARRY_KEY.get(ctx.thread());
+        let encoded = chord.step(actions, &mut key);
         CHORD.set(ctx.thread(), chord);
+        CARRY_KEY.set(ctx.thread(), key);
         handler.set_actions(ActionMask::from_bits(encoded));
         // Patch 180: Use's press on an offered live enemy grenade is its throw-back (patch 85 then
         // sees Use consumed).
