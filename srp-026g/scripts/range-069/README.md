@@ -71,6 +71,10 @@ makes the map.
   - Keeper of the Artifacts' hidden anomaly, as `artefact-keeper-1.json` gives every other map (its
     `make_edit.py`'s anomaly): that list pins each project's count of client objects, which only the
     pack's build gives; once the pack is listed the range can move into it.
+- `artefacts.py` -> `content-edit/range-artefacts-1.json` (after `range-069-1.json`): every artefact
+  kind lying in a row behind the player's respawn point, one anomaly and one stock container a kind
+  (`docs/notes/shooting-range.md` 10a). `--prove <mapdata>` checks the spots against the range's
+  collision (`mapdata-dump --project v069d_shooting_range/day_4`); `--check` is the `range-artefacts` check.
 - `RangeHarness.as`, `check.sh`: the `range-ui` check (Ruffle): the minimap and its frame in the hud
   movie, the loading picture, its tile and the name in every language in the lobby movie.
 
