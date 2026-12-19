@@ -1009,6 +1009,10 @@ vostok::render::process_compression_frame	timer_scale	0x60	f32	[esp+60h]: the ti
 vostok::render::process_compression_frame	prologue_scale	0x64	f32	[esp+64h]: the prologue's second 1.0 (0x12EC79)
 vostok::render::backend_slot	backend	0x0	ptr<vostok::render::backend>	the render backend ([2260490h]; the compressor's reset 0x11F4D7)
 survarium::image	backend_global	0x2260490	obj<vostok::render::backend_slot>	the render backend's global (mov edi,[2260490h] / call backend::reset, 0x11F4D7)
+vostok::tasks::image	pool_slot	0xA86730	obj<vostok::tasks::pool_slot>	the engine's task pool and whether it runs: threading::event::wait (0xED210) tells the pool of each blocking wait of a task-aware thread through them (0xED26B..0xED285, 0xED2B5..0xED2CF), as engine_world::logic's wait does (0x1AA20..0x1AA8B)
+vostok::tasks::pool_slot	pool	0x0	u32	the task pool (thread_pool), the EDI of on_current_thread_locks 0x10D250 and on_current_thread_unlocks 0x10D300 (mov edi,[0A86730h] at 0xED27F, 0xED2C9)
+vostok::tasks::pool_slot	running	0x4	u32	nonzero while the pool is there: event::wait calls current_thread_index and the pool's locks and unlocks only then (mov edx,[0A86734h] / test edx,edx at 0xED26B, 0xED2B5)
+vostok::render::render_channel	event_handle	0x88	u32	one_way_render_channel's event (a threading::event inline at +88h), its first word the HANDLE: render_process_commands waits on it for the producer's commands (lea eax,[edi+88h] / call threading::event::wait 0xED210 with 16 ms, 0x21394..0x2139C)
 survarium::image	d3d9_module	0xAF1194	u32	the delayed import d3d9.dll's module slot (its descriptor's hmod): __delayLoadHelper2 0xE48E0 binds the import to the module there, LoadLibrary only while it is 0 (0xE4995), then InterlockedExchange (0xE4B25); patch 83 puts DXVK's d3d9 there
 survarium::image	dxgi_module	0xAF30CC	u32	the delayed import dxgi.dll's module slot (as d3d9_module); patch 83 puts DXVK's dxgi there
 survarium::image	d3d11_module	0xAF30D0	u32	the delayed import d3d11.dll's module slot (as d3d9_module); patch 83 puts DXVK's d3d11 there
