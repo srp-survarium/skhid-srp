@@ -1,0 +1,30 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 25.02.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#include "material.h"
+#include "vertex_input.h"
+
+uniform float4 geometry_complexity_parameters;
+
+float4 	main(in vertex_output_struct input): SV_TARGET
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	bool in_range = geometry_complexity_parameters.x >= 1.f && geometry_complexity_parameters.x <= 10000.f;
+
+	float t = geometry_complexity_parameters.x - 1.f;
+	float4 result = float4( lerp( float3(0.f, 0.f, 1.f), float3(1.f, 0.f, 0.f), t/9999.f), 0.f);
+
+	[flatten] if( in_range )
+		return result;
+
+	return float4(1.f, 1.f, 1.f, 1.f);
+}

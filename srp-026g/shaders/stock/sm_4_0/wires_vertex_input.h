@@ -1,5 +1,5 @@
 ////////////////////////////////////////////////////////////////////////////
-//	Created		: 24.10.2011
+//	Created		: 28.01.2011
 //	Author		: Nikolay Partas
 //	Copyright (C) GSC Game World - 2011
 ////////////////////////////////////////////////////////////////////////////
@@ -33,9 +33,8 @@ struct vertex_output_struct
 void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct output)
 {
 	output.position				= mul(m_W,  float4(input.position, 1.f));
+	output.homogeneous_position	= mul(m_VP,  float4(output.position, 1.f));
 	output.tc 					= input.tc;
-	output.homogeneous_position	= mul(m_WVP,  float4(input.position, 1.f));
-	
 	vsf_tangent_space_transform	(input.normal, input.tangent, input.binormal, output.tbn_x, output.tbn_y, output.tbn_z);
 }
 
@@ -43,17 +42,13 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 {
 	material_parameters 				parameters;
 	clear_material_parameters			(parameters);
-	
 	parameters.world_position			= input.position;
 	parameters.world_view_position 		= float4(mul(m_V, float4( input.position, 1.f)), 1.0f);
-	
 	parameters.tc 						= input.tc;
 	parameters.detail_tc 				= input.tc;
 	parameters.normal 					= float3(0.0f, 0.0f, 1.0f);
 	parameters.color					= float4(1.0f, 1.0f, 1.0f, 1.0f);
-	
 	parameters.tangent_to_viewspace 	= float3x3( input.tbn_x, input.tbn_y, input.tbn_z);
-	
 	return parameters;
 }
 

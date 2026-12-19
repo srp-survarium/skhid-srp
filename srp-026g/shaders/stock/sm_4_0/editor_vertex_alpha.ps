@@ -1,0 +1,21 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 25.02.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#include "material.h"
+#include "vertex_input.h"
+#include "gamma_correction.h"
+
+float4 	main(in vertex_output_struct input): SV_TARGET
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	return float4( parameters.vertex_blend.xxx, 1.0f);
+}

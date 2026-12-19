@@ -1,0 +1,60 @@
+////////////////////////////////////////////////////////////////////////////
+//	The G-buffer of a material (renderer-026g.md 3.2, 3.5)
+////////////////////////////////////////////////////////////////////////////
+
+#include "common_material.h"
+#include "gamma_correction.h"
+#include "psf_normal.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "psf_parallax.h"
+
+int			apply_sequence_to_normals_only;
+
+struct gbuffer_output
+{
+	float4	normal				: SV_Target0;
+	float4	color				: SV_Target1;
+	float4	surface_parameters	: SV_Target2;
+};
+
+gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFrontFace)
+{
+	material_parameters parameters	= get_material_parameters(input);
+
+	// only the normal turns to the viewer on back faces
+	float face						= front_face ? 1.f : -1.f;
+
+#if CONFIG_TNORMAL
+	parameters.tangent_to_viewspace[0].z	*= face;
+	parameters.tangent_to_viewspace[1].z	*= face;
+	parameters.tangent_to_viewspace[2].z	*= face;
+	float3 normal					= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, parameters.tc ) ) );
+#else // #if CONFIG_TNORMAL
+	float3 normal					= face * parameters.normal;
+#endif // #if CONFIG_TNORMAL
+
+	float3 color					= solid_color_specular.rgb;
+#if CONFIG_TDIFFUSE
+	float4 diffuse					= t_base.Sample( s_anisotropic, parameters.tc );
+	color							= diffuse.rgb * color;
+#	if CONFIG_ALPHA_TEST
+	clip							( diffuse.a - alpha_ref_parameter );
+#	endif // #if CONFIG_ALPHA_TEST
+#endif // #if CONFIG_TDIFFUSE
+
+	float fresnel					= specular_fresnel_roughness_parameters.x;
+#if CONFIG_TFRESNEL
+	fresnel							+= specular_fresnel_roughness_parameters.y * t_fresnel.Sample( s_anisotropic, parameters.tc ).g;
+#endif // #if CONFIG_TFRESNEL
+	float roughness					= specular_fresnel_roughness_parameters.z;
+#if CONFIG_TROUGHNESS
+	roughness						+= specular_fresnel_roughness_parameters.w * t_roughness.Sample( s_anisotropic, parameters.tc ).g;
+#endif // #if CONFIG_TROUGHNESS
+
+	gbuffer_output output;
+	output.normal					= float4( gbuffer_pack_normal( normal ), 0.f, 0.f );
+	output.color					= float4( convert_from_linear_space( color ), 1.f );
+	output.surface_parameters		= float4( fresnel, ( 1.f - roughness ) * smoothness_multiplier, 0.f, specular_color_parameter.x );
+	return output;
+}
