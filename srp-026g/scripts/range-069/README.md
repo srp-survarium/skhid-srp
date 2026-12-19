@@ -84,13 +84,12 @@ donor's 0).
 The range is for the shooting range alone. It is in no list of bot maps (`release/bot-data.tsv`) and
 needs no bot map data. The lobby offers every playable map of a mode it plays: its pools
 (`servers/lobby-server/src/v026g/mod.rs` `map_pool`, `maps::playable()`), so rooms, Play and the
-rooms' votes would offer the range as a Team Deathmatch map unless the lobby leaves out the map whose
-data has stations. That belongs to the lobby's side of the feature.
+rooms' votes would offer the range as a Team Deathmatch map if `maps::playable()` did not leave out the
+map whose data has stations (`docs/notes/shooting-range.md`).
 
 ## The release pack, as built on 2026-12-19
 
-Built by `build.sh` with resource-porter `v0.10b` (cce9496) and two commits over it that are not
-upstream yet (below):
+Built by `build.sh` with resource-porter `v0.10b` at 5e45513 (#149):
 
 - 1706 files, 268,438,475 bytes, and the dictionary row; `pack.json` sha256
   `896cd78690f3680be01fea742f9cfb99222637c2ab515f01c5e2c4575e9c7e73`.
@@ -114,19 +113,11 @@ tells this pack from the local one.
 
 ## Still to do
 
-- **The converter, upstream.** Two commits for resource-porter's `v0.10b`: `ao_fields` takes the two
-  defaults for an environment without the keys (without it the build stops on "the donor
-  environment's ssao_intensity"), and `three-maps-021-lighting@29`, the range's `exposure_profiles`
-  row. Without that row's programs the range must not ship: 0.26g's own tone block meters a scene in
-  0.69d's light scale and draws it about ten times too bright.
-- **The manifest**, once both are on `v0.10b` and the two packs are built again from that commit (the
-  `pack.json` hashes come out the same: the file lists do not change):
-  - `release/content.tsv`: `pack range-069@2 896cd786...` after `cologne-069d`'s row, and
-    `three-maps-021-lighting@29 8a146ba646dbd370ccc0eb532013178c7b235b9a8796934c15c85653b530a292` in
-    place of `@28`;
-  - `release/pack-sources.tsv`: `built range-069@2 <commit>` and `built three-maps-021-lighting@29
-    <commit>`, the full sha of the `v0.10b` commit. No `shares` row: the pack draws from no other.
-  Until then a content build of this tree stops at the range's rows.
+- **The manifest** lists both packs: `range-069@2` and `three-maps-021-lighting@29`, built from resource-porter
+  `v0.10b` at 5e45513 (#149: `ao_fields` takes the engine's occlusion defaults for an environment without the
+  keys, and the range's `exposure_profiles` row). The range must not ship without that lighting version: 0.26g's
+  own tone block meters a scene in 0.69d's light scale and draws it about ten times too bright. The release needs
+  both pack folders beside its others (`SKHID_PACKS_DIR`).
 - **The local pack** (`build.sh --local-unshared`) is a stand-in for tests only: built over the
   players' base instead of the stock db and lit by the template (native probes: Vostok's sky, fog,
   post-process and its ambient occlusion values, not 0.69d's), so it looks otherwise than the
