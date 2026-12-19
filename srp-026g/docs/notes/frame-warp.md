@@ -1704,6 +1704,33 @@ click.)
 - Automatic fire: a shot after the first leaves with the turn of the newest input before it
   (proven, `weapon_fire.md`): the mouse movement after that input's frame is not in it.
 
+## Limits, and the path that removes each
+
+A limit stays only while it has a path here (the owner, 2026-12-19: no compromises unless a thing
+cannot be done, or it can be done later by a clear path).
+
+- **No pictures between frames with the game's vsync on.** Cause: a picture's Present at sync
+  interval 1 blocks the render thread for up to a refresh, and at interval 0 between interval-1
+  frames the present mode alternates.
+  - Step one (with the game's device, after the pictures run): with the warp on every Present,
+    a frame's and a picture's, goes at interval 0, and the vsync setting chooses how: tear-free
+    without waiting (DXVK's mailbox, `dxvk.tearFree`; on Windows' DirectX 11 the flip-model swap
+    chain of patch 275 without the tearing flag, which the compositor shows whole) or tearing
+    allowed. The frames are then held to the display's rate by patch 255, as vsync held them.
+    Not known: what exclusive fullscreen does with a flip-model Present at interval 0 on
+    Windows (a Windows run decides whether the warp needs borderless there).
+  - Step two (with the device thread of "Our device context", or the helper process): the
+    thread that presents waits for the display itself, once a refresh, and turns the picture
+    to the mouse a millisecond or two before each: one picture a refresh exactly, tear-free, and
+    the game's render thread never waits. The display's phase comes from
+    DwmGetCompositionTimingInfo on Windows; under Wine from the Present's own return.
+- **Few pictures when the GPU is the limit** (a picture is drawn only when the GPU has finished
+  every Present). Path: the helper process, whose device the system schedules beside the
+  game's; and before it the stats' count of refusals for a busy GPU, to know how many players
+  it concerns.
+- **Stretched edges and the strip beside the gun.** Path: the margin (a frame drawn wider than
+  shown) and the gun layer; both planned pieces.
+
 ## Status
 
 - Measure (patch 422): implemented; builds and links, unit-tested; not run in the game. With the
