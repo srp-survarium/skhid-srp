@@ -1,0 +1,65 @@
+/*	$DEFINES$:
+		GLOBAL_SHADING_QUALITY,
+		CONFIG_SHADOWED_LIGHT,
+*/
+
+#include "common.h"
+#include "brdf.h"
+#include "gbuffer.h"
+#include "light.h"
+#include "positional_light.h"
+#include "colored_light.h"
+#include "spot_shadow.h"
+#include "light_ps_helper.h"
+
+uniform float3	s_eye_ray_corner;
+
+light_accumulator main(
+		float4	position		: SV_Position,
+		float3	light_color		: LightColor,
+		float	light_range		: LightRange,
+		float3	light_position	: LightPosition
+	)	: SV_Target
+{
+	light_accumulator			result;
+
+	float2	tc					= position.xy*screen_res.zw;
+
+	float3	eye_ray;
+	eye_ray.xy					= ( 1 - tc*2 )*s_eye_ray_corner.xy;
+
+	float	depth				= gbuffer_read_frame_depth( tc );
+
+	eye_ray.xy					/= s_eye_ray_corner.z;
+	eye_ray.z					= 1;
+
+	float3	surface_position	= eye_ray*depth;
+
+	float3	light_direction		= mul( m_V, float4( light_position, 1.f)) - surface_position;
+	float	square_distance		= squared_length( light_direction );
+
+	float	attenuation			= square( max( abs( 1.f - saturate( square_distance/square( light_range))), 0.001f));
+
+	if (0.0001f < attenuation)
+	{
+		float3	surface_normal	= gbuffer_read_frame_normal( tc );
+		float4	parameters		= t_parameters.SampleLevel( s_accumulator, tc, 0 );
+
+		light_direction			/= sqrt( square_distance );
+		float3	view_direction	= normalize( -surface_position );
+
+		light_factors	factors	= brdf( light_direction, view_direction, surface_normal, parameters.x, parameters.y );
+
+		float3	light_energy	= attenuation*light_color;
+
+		result.diffuse			= float4( light_energy*factors.diffuse, 0.f);
+		result.specular			= float4( light_energy*factors.specular, 0.f);
+	}
+	else
+	{
+		result.diffuse			= float4( 0.f, 0.f, 0.f, 0.f);
+		result.specular			= float4( 0.f, 0.f, 0.f, 0.f);
+	}
+
+	return	result;
+}

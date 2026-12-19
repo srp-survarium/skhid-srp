@@ -1,0 +1,74 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float2		rain_uv_scales;
+uniform float		rain_radius;
+uniform float		rain_density;
+uniform float		rain_speed;
+uniform float4x4	view_to_shadow;
+
+Texture2D	t_scroll_rain;
+Texture2D	t_frame_color;
+Texture2D	t_rain_shadow_map;
+Texture2D	t_diffuse_lighting;
+
+struct v2p_rain
+{
+	float4	hpos			: SV_Position;
+	float3	world_position	: TEXCOORD0;
+	float3	view_position	: TEXCOORD1;
+	float2	tc				: TEXCOORD2;
+};
+
+float4 main( v2p_rain I ) : SV_Target
+{
+	float4	view_position	= float4( mul( m_V, float4( I.world_position, 1.0f)), 1.0f);
+	float4	shadow_position	= mul( view_to_shadow, view_position);
+
+	shadow_position.xyz		/= shadow_position.w;
+
+	float	weight			= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy, shadow_position.z + 0.001f);
+	weight					+= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy + float2( -1.0f, -1.0f)/256.0f, shadow_position.z + 0.001f);
+	weight					+= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy + float2(  1.0f, -1.0f)/256.0f, shadow_position.z + 0.001f);
+	weight					+= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_position.xy + float2( -1.0f,  1.0f)/256.0f, shadow_position.z + 0.001f);
+
+	weight					*= rain_density;
+
+	float2	screen_uv		= I.hpos.xy*screen_res.zw;
+	float	frame_depth		= gbuffer_read_frame_depth( screen_uv);
+
+	float3	frame			= t_frame_color.SampleLevel( s_accumulator, screen_uv, 0).xyz;
+	float	brightness		= dot( frame, frame);
+
+	weight					*= saturate(( frame_depth - I.view_position.z)*0.6f);
+	weight					*= rain_radius;
+	weight					*= 0.125f;
+
+	float	near			= saturate( I.view_position.z);
+
+	weight					*= near*near;
+
+	if ( shadow_position.x < 0 || shadow_position.y < 0 || shadow_position.x > 1 || shadow_position.y > 1 )
+		weight				= 0;
+
+	float	edge			= ( 1.0f - I.tc.y)*I.tc.y;
+
+	weight					*= edge*edge;
+
+	float	scroll			= rain_speed*scene_time*0.25f/rain_radius;
+
+	float2	uv				= rain_uv_scales*float2( 1.0f, I.tc.y)*float2( I.tc.x, 2.0f) - float2( 0.0f, scroll);
+
+	uv						= ( rain_radius + rain_radius)*uv;
+
+	float4	rain			= t_scroll_rain.SampleLevel( s_linear, uv, 0);
+
+	float3	drops			= rain.xyz*weight;
+
+	float	drop_length		= sqrt( dot( drops, drops));
+
+	float	gain			= pow( brightness, 0.6f) + 0.0625f;
+	float	value			= gain*drop_length;
+
+	return	float4( brightness*0.0625f + float3( 10.125f, 13.5f, 13.5f), min( value*3.0f, 1.0f));
+}
