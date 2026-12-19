@@ -1,0 +1,63 @@
+#include "common.h"
+#include "luminance.h"
+#include "gbuffer.h"
+
+Texture2D	t_particle_lighting;
+Texture2D	t_particle_lighting_depth;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+// The half-resolution particles upsampled: the four texels about the pixel weighed bilinearly and by
+// how near their depth is to the scene's, or filtered where none is near.
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float4	bilinear_weights[4] =
+	{
+	float4( 0.5625f, 0.1875f, 0.1875f, 0.0625f),
+	float4( 0.1875f, 0.5625f, 0.0625f, 0.1875f),
+	float4( 0.1875f, 0.0625f, 0.5625f, 0.1875f),
+	float4( 0.0625f, 0.1875f, 0.1875f, 0.5625f)
+	};
+
+	int2	texel_offsets[16] =
+	{
+	int2( 0,  0), int2(  1,  0), int2(  1,  1), int2(  0,  1),
+	int2( 0,  0), int2( -1,  0), int2( -1,  1), int2(  0,  1),
+	int2( 0,  0), int2(  0, -1), int2(  1, -1), int2(  1,  0),
+	int2( 0,  0), int2(  0, -1), int2( -1, -1), int2( -1,  0)
+	};
+
+	int2	texel		= int2( input.position.xy*0.5f);
+	uint2	odd			= uint2( floor( input.position.xy)) & 1;
+	int2	quadrant	= odd ? int2( 1, 2) : 0;
+	int		corner		= 3 - ( quadrant.y + quadrant.x);
+
+	float	depth		= gbuffer_read_frame_depth( input.uv);
+
+	int2	texels[4];
+	float4	depths;
+	[unroll]
+	for ( int i = 0; i < 4; ++i)
+	{
+		texels[i]		= texel + texel_offsets[corner*4 + i];
+		depths[i]		= t_particle_lighting_depth.Load( int3( texels[i], 0)).x;
+	}
+
+	float4	weights		= 1.f/( abs( depth - depths) + 0.5f)*bilinear_weights[corner];
+	float	total		= dot( weights, 1.f);
+
+	float4	result;
+	if ( total <= 0.04f)
+		result			= t_particle_lighting.SampleLevel( s_material1, input.uv, 0);
+	else
+		result			= ( t_particle_lighting.Load( int3( texels[0], 0))*weights.x
+						+ t_particle_lighting.Load( int3( texels[1], 0))*weights.y
+						+ t_particle_lighting.Load( int3( texels[2], 0))*weights.z
+						+ t_particle_lighting.Load( int3( texels[3], 0))*weights.w)/max( total, 0.f);
+
+	return	float4( result.xyz, 1.f - result.w);
+}
