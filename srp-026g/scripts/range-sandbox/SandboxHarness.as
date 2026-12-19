@@ -718,7 +718,7 @@ package
       // A left click on a slot: the slot chosen (its kind listed).
       private function choose(slot:*) : void
       {
-         var e:* = new (C("scaleform.gfx.MouseEventEx"))("click",false);
+         var e:* = new (C("scaleform.gfx.MouseEventEx"))("click");
          e.buttonIdx = 0;
          slot.dispatchEvent(e);
       }
