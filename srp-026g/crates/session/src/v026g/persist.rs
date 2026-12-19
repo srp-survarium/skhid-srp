@@ -213,6 +213,8 @@ const MIGRATIONS: &[&str] = &[
     history::MIXED_MATCHES_MIGRATION,
     // 38: the reticle each account chose for each of its scope items (`reticles`).
     reticles::MIGRATION,
+    // 39: the ranks a skill build buys with armour sets' skill points (`skill_builds`).
+    skill_builds::SET_RANKS_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -1181,7 +1183,7 @@ mod tests {
         account.generic_money = 123_456;
         account.add_experience(40_000);
         account.add_reputation(2, 500);
-        rules::set_skills(&mut account, &[(101, 2), (201, 1)]).unwrap();
+        rules::set_skills(&mut account, &[(101, 2), (201, 1)], &[]).unwrap();
         rules::rename_kit(&mut account, 2, "Sniper").unwrap();
         rules::set_active_kit(&mut account, 2, 1_000).unwrap();
         quests::choose_faction(&mut account, 2).unwrap();

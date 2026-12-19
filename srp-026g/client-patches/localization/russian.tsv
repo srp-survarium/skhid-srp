@@ -4958,6 +4958,10 @@ st_srp_set_ozk_uv	ОЗК-УВ
 st_srp_set_paratrooper	Десантник
 st_srp_set_pathfinder	Следопыт
 st_srp_set_pilgrim	Пилигрим
+st_srp_set_points	Очки набора
+st_srp_set_points_all_kits	от всех профилей
+st_srp_set_points_kits	от профиля %s
+st_srp_set_points_tip	Только для этой ветки, во всех профилях комплекта. Ранги, взятые за них (зелёные), действуют, пока набор надет: %s.
 st_srp_set_private	Рядовой
 st_srp_set_quilted	Телогрейка
 st_srp_set_reinforced	Укрепленный
@@ -4984,6 +4988,9 @@ st_srp_sight_distance_note	+ дальше, - ближе
 st_srp_sight_distance_option	Расстояние до прицела
 st_srp_skill_build	Сборка
 st_srp_skill_build_tip	Сборка %1$s: очков %2$s. Правый клик: её значок
+st_srp_skill_points_anomalies	Очки знания мира
+st_srp_skill_points_survival	Очки навыков выживания
+st_srp_skill_points_technical	Очки технических навыков
 st_srp_skills	Навыки
 st_srp_speed_label	Скорость
 st_srp_speed_title	Скорость движения: %1$s

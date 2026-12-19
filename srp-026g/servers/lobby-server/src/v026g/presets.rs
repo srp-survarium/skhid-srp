@@ -19,8 +19,9 @@ use session::v026g::skill_builds::Ranks;
 use session::v026g::quests;
 use session::v026g::rules;
 use survarium::v026g::lobby::presets::{
-    self as wire, BuildRow, PresetDone, PresetList, PresetRequest, PresetRow,
+    self as wire, BuildRow, PresetDone, PresetList, PresetRequest, PresetRow, SetPool,
 };
+use survarium::v026g::armour_sets::SkillPoints;
 use survarium::v026g::skills::{BuildId, SkillsTree};
 
 use super::core::{Core, Who};
@@ -107,7 +108,7 @@ impl Core<'_> {
     pub(super) fn send_presets(&mut self, who: &Who, done: PresetDone, preset: u8) {
         let minutes = self.store.minutes_to_maintenance();
         let blocks = self.entry_blocks(who);
-        let (rows, active, uses, perks, quick_keys, builds) = {
+        let (rows, active, uses, perks, quick_keys, builds, pools) = {
             let account = who.account.locked();
             let levels = presets::levels(&account, quests::now());
             let rows: Vec<PresetRow> = (1..=presets::PRESETS as u8)
@@ -130,15 +131,35 @@ impl Core<'_> {
             let uses = presets::uses(&account);
             let quick_keys: Vec<(u32, quick_order::Order)> =
                 account.kits.iter().map(|kit| (kit.id, kit.quick_order)).collect();
-            let builds: Vec<(Option<u16>, Ranks)> = account
+            let builds: Vec<(Option<u16>, Ranks, Ranks)> = account
                 .skill_builds
                 .iter()
-                .map(|(build, ranks)| (account.skill_builds.icon(build), ranks.to_vec()))
+                .map(|(build, ranks)| {
+                    let set = account.skill_builds.set_ranks(build).to_vec();
+                    (account.skill_builds.icon(build), ranks.to_vec(), set)
+                })
                 .collect();
-            (rows, account.active_preset, uses, perks, quick_keys, builds)
+            // The active loadout's set skill points (`set-skill-points.md`): a tree each, the kits
+            // that wear such a set whole, the first one's set name.
+            let mut pools: Vec<(SkillPoints, u8, &'static str)> = Vec::new();
+            for kit in 0..account.kits.len() {
+                let Some(set) = account.kit_points_set(kit) else { continue };
+                let Some(points) = set.skill_points() else { continue };
+                match pools.iter_mut().find(|(pool, ..)| pool.tree == points.tree) {
+                    Some((_, kits, _)) => *kits |= 1 << kit,
+                    None => pools.push((points, 1 << kit, set.name_key())),
+                }
+            }
+            (rows, account.active_preset, uses, perks, quick_keys, builds, pools)
         };
-        let builds: Vec<BuildRow<'_>> =
-            builds.iter().map(|(icon, ranks)| BuildRow { icon: *icon, ranks }).collect();
+        let builds: Vec<BuildRow<'_>> = builds
+            .iter()
+            .map(|(icon, ranks, set_ranks)| BuildRow { icon: *icon, ranks, set_ranks })
+            .collect();
+        let set_points: Vec<SetPool<'_>> = pools
+            .iter()
+            .map(|&(points, kits, set)| SetPool { tree: points.tree, points: points.points, kits, set, icon: points.icon })
+            .collect();
         let list = PresetList {
             done,
             preset,
@@ -149,6 +170,7 @@ impl Core<'_> {
             perks: &perks,
             quick_keys: &quick_keys,
             builds: &builds,
+            set_points: &set_points,
             uses: &uses,
         };
         self.send_made(who.addr, wire::preset_list(&list));

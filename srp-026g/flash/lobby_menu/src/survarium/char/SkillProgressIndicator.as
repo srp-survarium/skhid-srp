@@ -1,6 +1,7 @@
 package survarium.char
 {
    import flash.display.MovieClip;
+   import flash.geom.ColorTransform;
    import flash.geom.Point;
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.controls.StatusIndicator;
@@ -13,6 +14,15 @@ package survarium.char
       protected var _progressRenderer:Class;
       
       protected var _renderers:Array = [];
+
+      // The last ranks drawn are bought with an armour set's skill points (set-skill-points.md):
+      // their pips green.
+      public var setRanks:int = 0;
+
+      // The pip's light drawn in SkillBuilds.SET_GREEN, lifted a third so it reads beside the others.
+      private static const SET_TINT:ColorTransform = new ColorTransform((SkillBuilds.SET_GREEN >> 16 & 255) / 255,(SkillBuilds.SET_GREEN >> 8 & 255) / 255,(SkillBuilds.SET_GREEN & 255) / 255,1,(SkillBuilds.SET_GREEN >> 16 & 255) * 0.35,(SkillBuilds.SET_GREEN >> 8 & 255) * 0.35,(SkillBuilds.SET_GREEN & 255) * 0.35);
+
+      private static const PLAIN:ColorTransform = new ColorTransform();
       
       public function SkillProgressIndicator()
       {
@@ -44,6 +54,7 @@ package survarium.char
          {
             renderer = this._renderers[i];
             renderer.gotoAndStop(i < _value ? 1 : 2);
+            renderer.transform.colorTransform = i < _value && i >= _value - this.setRanks ? SET_TINT : PLAIN;
             i++;
          }
       }

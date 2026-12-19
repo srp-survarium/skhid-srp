@@ -355,16 +355,23 @@ fn totals(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; M
 
 /// The bonus lines of the armour set a kit wears whole (`worn`: its items'
 /// `dict_id`s) as on its pieces' cards (a built-in line's tone: a set rolls
-/// nothing); none for a kit in no whole set or in a set of no bonus.
+/// nothing), then its skill points (`set-skill-points.md`); none for a kit in no
+/// whole set or in a set of no bonus.
 fn set_bonus(worn: &[u16], lang: Lang) -> Vec<Value> {
-    let Some((set, bonus)) = ArmourSets::shared().whole(worn.iter().copied()).and_then(|set| Some((set, set.bonus()?))) else {
+    let Some(set) = ArmourSets::shared().whole(worn.iter().copied()) else {
         return Vec::new();
     };
     let piece = set.pieces()[0].dict_id;
-    modifiers::shown(&bonus.modifications())
+    let mut lines: Vec<Value> = modifiers::shown(&set.bonus().map(|bonus| bonus.modifications()).unwrap_or_default())
         .into_iter()
         .map(|(modification, property)| self::bonus(piece, Origin::BuiltIn, modification, property, lang))
-        .collect()
+        .collect();
+    lines.extend(set.skill_points().map(|points| {
+        let (_, name, value) = crate::equipment::skill_points_line(lang, points);
+        let icon = icons::url(IconSet::Modifier, &points.icon.to_string());
+        json!({ "icon": icon, "name": name, "value": value, "tone": modifiers::Tone::Gain.word() })
+    }));
+    lines
 }
 
 /// An item of a kit: its name (and the one its owner gave it), picture,

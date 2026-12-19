@@ -179,6 +179,7 @@ fn a_suit_that_fills_several_slots_is_one_piece() {
                 }],
                 srp: SetLines::Empty,
             }),
+            skill_points: None,
         }],
         members: pieces
             .iter()
@@ -218,6 +219,7 @@ fn a_slot_a_worn_piece_covers_counts_as_its_piece_worn() {
                 .map(|&(dict_id, slot)| Piece { dict_id, slot })
                 .collect(),
             bonus: None,
+            skill_points: None,
         }],
         members: [(open, set(open), vec![]), (closed, set(open), vec![1]), (mask, set(mask), vec![]), (vest, set(vest), vec![]), (boots, set(boots), vec![])]
             .into_iter()
@@ -435,9 +437,9 @@ fn the_lobbys_tables_are_the_sets() {
     assert_eq!(
         sets,
         format!(
-            "set\tpieces\nzubr_um4\t{}\nkeeper\t{keeper}\nozk_18kb\t{ozk}\n\
-             survivor\t{}\nthug\t{}\nscout\t{}\nexplorer\t{}\n\
-             chemical\t{}\nmarodeur\t{}\nshturm\t{}\nstalker\t{}\n",
+            "set\tpieces\ttree\tpoints\ticon\nzubr_um4\t{}\t0\t0\t\nkeeper\t{keeper}\t0\t0\t\nozk_18kb\t{ozk}\t0\t0\t\n\
+             survivor\t{}\t1\t5\t46\nthug\t{}\t0\t0\t\nscout\t{}\t0\t0\t\nexplorer\t{}\t0\t0\t\n\
+             chemical\t{}\t0\t0\t\nmarodeur\t{}\t0\t0\t\nshturm\t{}\t0\t0\t\nstalker\t{}\t0\t0\t\n",
             ids(&ZUBR),
             ids(&["scav_torso_4", "scav_legs_4"]),
             ids(&["bm_torso_2", "bm_legs_2"]),

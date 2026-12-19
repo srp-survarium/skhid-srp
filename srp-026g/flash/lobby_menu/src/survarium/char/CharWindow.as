@@ -27,6 +27,7 @@ package survarium.char
    import survarium.constants.MoneyType;
    import survarium.controls.Transient;
    import survarium.controls.UIWindow;
+   import survarium.data.IconContainer;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
    import survarium.interfaces.ISkillRenderer;
@@ -193,6 +194,18 @@ package survarium.char
 
       // The icon picker open for a build: {view, build}; null while none is.
       private var _picker:Object = null;
+
+      // In `apply_skills` a rank bought with an armour set's skill points is the id SET_RANK_IDS +
+      // skill (set-skill-points.md; srp's `set_skill_points::REQUEST_ID_OFFSET`): the exe copies the
+      // ids as they are.
+      private static const SET_RANK_IDS:int = 1000;
+
+      // The open tree's set skill points, beside the points to spend: "Set points (Keeper): 3 / 5";
+      // hidden for a tree no kit of the active loadout has a set of.
+      private var _setLabel:TextField;
+
+      // Its icon, srp's of a set's skill points (the modifiers atlas's cell the list names), left of it.
+      private var _setIcon:Bitmap;
 
       public function CharWindow()
       {
@@ -413,6 +426,13 @@ package survarium.char
          this._buildGlow.mouseEnabled = false;
          this._buildGlow.mouseChildren = false;
          addChild(this._buildGlow);
+         // two short lines at the points band's right end: the points, then the kits that give them
+         this._setLabel = this.buildText(13,SkillBuilds.SET_GREEN);
+         this._setLabel.multiline = true;
+         this._setLabel.autoSize = TextFieldAutoSize.RIGHT;
+         this._setLabel.name = "setPoints";
+         this._setLabel.visible = false;
+         addChild(this._setLabel);
          this.makeRoomForBuilds(TABS_ROW_Y + this.skillsTabPage.height + ROW_GAP);
          SkillBuilds.changed = this.onBuildsChanged;
          this.drawBuildTabs();
@@ -735,7 +755,7 @@ package survarium.char
          var level:int = int(this._data.points_available);
          for each(var skillData:Object in this._skillsArray)
          {
-            level += int(skillData.value);
+            level += int(skillData.value) - int(skillData.setValue);
          }
          return level;
       }
@@ -749,11 +769,10 @@ package survarium.char
          var branches:Array = [0,0,0,0,0];
          for each(var skillData:Object in this._skillsArray)
          {
-            skillData.value = int(held[String(skillData.id)]);
-            skillData.newValue = skillData.value;
-            spent += skillData.value;
             var prop:Object = this._skillsPropDict[skillData.id];
             var tab:int = prop == null || prop.branch == undefined ? int(skillData.id / 100) - 1 : int(prop.branch);
+            spent += int(held[String(skillData.id)]);
+            this.takeRanks(skillData,int(held[String(skillData.id)]),this.shownSetRank(build,skillData.id,tab),tab);
             if(tab >= 0 && tab < branches.length)
             {
                branches[tab] += skillData.value;
@@ -776,7 +795,9 @@ package survarium.char
          this.btn_cancel.enabled = false;
       }
 
-      // srp's list: the tabs again; a refusal or a lost answer draws the active loadout's build.
+      // srp's list: the tabs again; a refusal or a lost answer draws the active loadout's build. Its
+      // set ranks and set skill points follow every kit change (set-skill-points.md): with nothing
+      // pending, the build shown is drawn again with them.
       private function onBuildsChanged(redraw:Boolean) : void
       {
          if(this._others)
@@ -791,7 +812,138 @@ package survarium.char
             }
             this.showBuildRanks(SkillBuilds.shown(),this.confirmedLevel());
          }
+         else if(!this.btn_cancel.enabled && this._skillList != null)
+         {
+            this.showBuildRanks(SkillBuilds.shown(),this.confirmedLevel());
+         }
          this.drawBuildTabs();
+      }
+
+      // A skill's ranks as the window holds them: `own` the build's, `set` those bought with the set's
+      // points; `value` and `newValue` (what the renderers draw and count) their sum, `newOwn` and
+      // `newSetValue` what is pending of each.
+      private function takeRanks(skillData:Object, own:int, set:int, tab:int) : void
+      {
+         skillData.setValue = set;
+         skillData.newSetValue = set;
+         skillData.newOwn = own;
+         skillData.value = own + set;
+         skillData.newValue = own + set;
+         var pool:Object = this._others ? null : SkillBuilds.pool(tab + 1);
+         skillData.setTip = pool != null ? LocalizationData.getName(pool.set) + ": " + LocalizationData.getName("st_srp_set_points_tip").split("%s").join(kitsText(pool)) : null;
+      }
+
+      // The set rank of skill `id` (of tab `tab`) the window shows for `build`: none for a tree no kit
+      // of the active loadout has a set of (the build keeps them).
+      private function shownSetRank(build:int, id:int, tab:int) : int
+      {
+         return !this._others && SkillBuilds.pool(tab + 1) != null ? int(SkillBuilds.setRanks(build)[String(id)]) : 0;
+      }
+
+      // The open tab's set skill points ({points, kits, set, icon}); null for none.
+      private function openPool() : Object
+      {
+         return this._others || this._activeSkillBranch < 0 ? null : SkillBuilds.pool(this._activeSkillBranch + 1);
+      }
+
+      // The open tab's set points not spent, pending spending counted.
+      private function setPointsLeft() : int
+      {
+         var pool:Object = this.openPool();
+         if(pool == null || this._skillList == null)
+         {
+            return 0;
+         }
+         var spent:int = 0;
+         for each(var skillData:Object in this._skillList[this._activeSkillBranch])
+         {
+            spent += int(skillData.newSetValue);
+         }
+         return int(pool.points) - spent;
+      }
+
+      // A renderer changed its rank by a point (`newValue`): an own point while there is one, else
+      // the set's (the owner, 2026-12-19: "those green points should be spent last always"); taken
+      // back, the set's first. `points_aviable` is still the own points before this one.
+      private function settlePoint(skillData:Object) : void
+      {
+         var change:int = int(skillData.newValue) - int(skillData.newOwn) - int(skillData.newSetValue);
+         if(change > 0)
+         {
+            if(this.points_aviable > 0)
+            {
+               skillData.newOwn = int(skillData.newOwn) + change;
+            }
+            else
+            {
+               skillData.newSetValue = int(skillData.newSetValue) + change;
+            }
+         }
+         else if(change < 0)
+         {
+            var back:int = Math.min(-change,int(skillData.newSetValue));
+            skillData.newSetValue = int(skillData.newSetValue) - back;
+            skillData.newOwn = int(skillData.newOwn) + change + back;
+         }
+      }
+
+      // The kits of the active loadout that give a tree's set points, wearing a set of it whole
+      // (`pool.kits`, bit k for the k-th of the account's three kits), as the kit tabs are titled:
+      // "from Profile 2", or all of them. The points are every kit's (set-skill-points.md).
+      private static function kitsText(pool:Object) : String
+      {
+         var kits:int = int(pool.kits);
+         if((kits & 7) == 7)
+         {
+            return LocalizationData.getName("st_srp_set_points_all_kits");
+         }
+         var numbers:Array = [];
+         for(var k:int = 0; k < 3; k++)
+         {
+            if(kits & 1 << k)
+            {
+               numbers.push(String(k + 1));
+            }
+         }
+         return LocalizationData.getName("st_srp_set_points_kits").split("%s").join(numbers.join(", "));
+      }
+
+      // The open tab's set points beside the points to spend, and the kits that give them.
+      private function drawSetPoints() : void
+      {
+         if(this._setLabel == null)
+         {
+            return;
+         }
+         var pool:Object = this.openPool();
+         this._setLabel.visible = pool != null;
+         if(this._setIcon == null)
+         {
+            this._setIcon = new Bitmap(null,"auto",true);
+            this._setIcon.name = "setPointsIcon";
+            addChild(this._setIcon);
+         }
+         var icons:IconContainer = IconContainer.getInstance("modifiers");
+         this._setIcon.bitmapData = pool != null && icons != null && int(pool.icon) >= 0 ? icons.iconData(uint(pool.icon)) : null;
+         this._setIcon.visible = this._setIcon.bitmapData != null;
+         if(pool == null)
+         {
+            return;
+         }
+         this._setLabel.text = LocalizationData.getName("st_srp_set_points") + ": " + this.setPointsLeft() + " / " + pool.points + "\n" + kitsText(pool);
+         // At the band's right end, as wide as the branch tabs' row, centred on the points' line;
+         // the points to spend stay where the window draws them.
+         var at:Rectangle = this.point_available_value.getBounds(this);
+         var right:Number = this.skillsTabPage.x + 5 * this.skillsTabPage.buttonWidth - 10;
+         this._setLabel.x = Math.round(right - this._setLabel.width);
+         this._setLabel.y = Math.round(at.y + (at.height - this._setLabel.height) / 2);
+         if(this._setIcon.visible)
+         {
+            // the atlas's 38 px cell at the two lines' height (its drawing fills about 24 of them)
+            this._setIcon.scaleX = this._setIcon.scaleY = (this._setLabel.height + 10) / 38;
+            this._setIcon.x = Math.round(this._setLabel.x - this._setIcon.width + 4);
+            this._setIcon.y = Math.round(at.y + (at.height - this._setIcon.height) / 2);
+         }
       }
       
       private function onSkillHideAntiskills(e:Event) : void
@@ -877,6 +1029,11 @@ package survarium.char
          if(this._others)
          {
             return;
+         }
+         var changed:MovieClip = e.target as MovieClip;
+         if(changed != null && changed.data != null)
+         {
+            this.settlePoint(changed.data);
          }
          this.btn_set.enabled = true;
          this.btn_cancel.enabled = true;
@@ -971,10 +1128,13 @@ package survarium.char
          {
             var renderer:ISkillRenderer = this._skillRenderers[i];
             var rendererData:Object = renderer.data;
+            // Rows open by the tree's points, whoever paid; a point to take is an own one or the
+            // open tab's set's (set-skill-points.md).
             renderer.enabled = rendererData.branch_points <= unlocked;
-            renderer.unlockable = !this._others && this.points_aviable > 0;
+            renderer.unlockable = !this._others && (this.points_aviable > 0 || this.setPointsLeft() > 0);
             renderer.invalidateData();
          }
+         this.drawSetPoints();
       }
       
       // Where branchPoints fall on the progress indicator, whose rows are POINTS_PER_LEVEL apart:
@@ -1082,7 +1242,8 @@ package survarium.char
                   var skillData:Object = _currentSkills[i];
                   if(skillData)
                   {
-                     value += skillData.newValue - skillData.value;
+                     // the own points only: the set's are not the account's to spend
+                     value += int(skillData.newValue) - int(skillData.newSetValue) - (int(skillData.value) - int(skillData.setValue));
                   }
                }
             }
@@ -1196,6 +1357,10 @@ package survarium.char
             if(skillData)
             {
                var skillProp:Object = this._skillsPropDict[skillData.id];
+               if(skillProp == null)
+               {
+                  continue;
+               }
                var skillTab:int = skillProp.branch == undefined ? (uint(skillData.id / 100) - 1) : (skillProp.branch);
                trace("Skill::fillSkill",skillData.id,skillData.value,skillData.enabled,skillTab);
                if(skillTab < 0 || skillTab > this._skillList.length - 1)
@@ -1204,7 +1369,8 @@ package survarium.char
                }
                else
                {
-                  skillData.newValue = skillData.value;
+                  // the exe's ranks are the build's own: the set's shown are srp's list's
+                  this.takeRanks(skillData,int(skillData.value),this.shownSetRank(SkillBuilds.shown(),skillData.id,skillTab),skillTab);
                   skillData.maxValue = skillProp.max_value;
                   skillData.name = skillProp.name;
                   skillData.branch = skillProp.branch;
@@ -1576,7 +1742,7 @@ package survarium.char
          for(var i:uint = 0; i < l; i++)
          {
             var rendererData:Object = this._skillsArray[i];
-            if(rendererData.value != rendererData.newValue)
+            if(rendererData.value != rendererData.newValue || int(rendererData.setValue) != int(rendererData.newSetValue))
             {
                this.btn_set.enabled = true;
                this.btn_cancel.enabled = true;
@@ -1735,11 +1901,33 @@ package survarium.char
          var l:uint = this._skillsArray.length;
          for(var i:int = 0; i < this._skillsArray.length; i++)
          {
-            if(this._skillsArray[i].newValue > 0)
+            var skill:Object = this._skillsArray[i];
+            var own:int = int(skill.newValue) - int(skill.newSetValue);
+            if(own > 0)
             {
                this.newSkills.push({
-                  id:uint(this._skillsArray[i].id),
-                  value:uint(this._skillsArray[i].newValue)
+                  id:uint(skill.id),
+                  value:uint(own)
+               });
+            }
+            if(int(skill.newSetValue) > 0)
+            {
+               this.newSkills.push({
+                  id:uint(SET_RANK_IDS + int(skill.id)),
+                  value:uint(skill.newSetValue)
+               });
+            }
+         }
+         // The set ranks of trees no kit of the loadout has a set of now: kept as they are (the
+         // request is the build's whole).
+         var kept:Object = SkillBuilds.setRanks(SkillBuilds.shown());
+         for(var id:String in kept)
+         {
+            if(SkillBuilds.pool(int(int(id) / 100)) == null && int(kept[id]) > 0)
+            {
+               this.newSkills.push({
+                  id:uint(SET_RANK_IDS + int(id)),
+                  value:uint(kept[id])
                });
             }
          }
@@ -1766,7 +1954,10 @@ package survarium.char
          var l:uint = this._skillsArray.length;
          for(var i:int = 0; i < this._skillsArray.length; i++)
          {
-            this._skillsArray[i].newValue = this._skillsArray[i].value;
+            var skill:Object = this._skillsArray[i];
+            skill.newValue = skill.value;
+            skill.newSetValue = int(skill.setValue);
+            skill.newOwn = int(skill.value) - int(skill.setValue);
          }
          if(this._data)
          {
