@@ -6,7 +6,7 @@ package
     import flash.system.*;
 
     // The shooting range's pictures and name in the built movies (check.sh): with -Pmovie=hud.swf its
-    // minimap (Minimap.as `shooting_range`: the bitmap bound, the donor's frame centre and the player's
+    // minimap (Minimap.as `level_21`: the bitmap bound, the donor's frame centre and the player's
     // point where 0.69d draws them); with -Pmovie=lobby_menu.swf its loading picture 37 and rooms tile
     // and st_level_21_name in every language. Ends with "RANGE RESULT pass" or "... fail: ...".
     public class RangeHarness extends Sprite
@@ -43,9 +43,9 @@ package
                     var map:* = new (d.getDefinition("SrvMinimap") as Class)();
                     addChild(map);
                     map.centerPlayer = false;
-                    var props:Object = {map:"shooting_range"};
+                    var props:Object = {map:"level_21"};
                     map.setProps(props);
-                    check(props.map == "shooting_range" && map.hasMap, "the range's own minimap, not the fallback");
+                    check(props.map == "level_21" && map.hasMap, "the range's own minimap, not the fallback");
                     check(map.getMapSize().x == 512 && map.getMapSize().y == 512, "its bitmap is bound");
                     map.updatePlayerPos(-38, -4, 0, 0);
                     check(near(map.minimap.player.x, 256) && near(map.minimap.player.y, 256), "the frame's centre at the picture's centre");

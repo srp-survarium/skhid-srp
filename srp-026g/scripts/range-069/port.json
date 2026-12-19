@@ -5,7 +5,7 @@
   "donor_water": true,
   "map": {
     "id": 251,
-    "level": "shooting_range",
+    "level": "level_21",
     "donor_project": "projects/shooting_range/test/client_project",
     "template_project": "projects/level_03/day_4/client_project",
     "template_mode": "gameplay/game_modes/level_03_day_4.options",

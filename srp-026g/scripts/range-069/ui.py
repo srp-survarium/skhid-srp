@@ -8,7 +8,7 @@ donor-loading.png (flash_movies/textures/ui_loading/shooting_range.png), as buil
 Writes:
 - flash/hud/bitmaps/minimap_shooting_range.png: 0.69d's minimap frame is centred at (-38, 4) with
   half-extents 100 x 90 m; its height is padded to 100 m for 0.26g's square frame (Minimap.as
-  `shooting_range`: size 100, posX -38, posY 4), the world's distances kept;
+  `level_21`: size 100, posX -38, posY 4), the world's distances kept;
 - flash/lobby_menu/pictures/Level_shooting_range.jpg: the loading picture (loading screen 37,
   tables/survarium/rooms/LoadingPictures.tsv), and its rooms tile (bitmaps/, src/) as map_tiles.py
   makes every map's.

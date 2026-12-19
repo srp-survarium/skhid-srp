@@ -10,7 +10,7 @@ makes the map.
 | `maps_dict` id | 251 (250 is Close Combat's Free for All) |
 | level (`match_making_params.map_id`) | 21 |
 | loading picture (`ui.loading_screen_id`) | 37 (`flash/lobby_menu/pictures/Level_shooting_range.jpg`) |
-| project | `v069d_shooting_range/day_4`, HUD key `shooting_range` |
+| project | `v069d_shooting_range/day_4`, `project_name` (the HUD's minimap key) `level_21` |
 | mode config | `gameplay/game_modes/v069d_shooting_range_day_4.options`, Team Deathmatch |
 | name | `st_level_21_name` (the twelve dictionaries) |
 | pack | `range-069@2` (`port.json`, `build.sh`) |
@@ -20,7 +20,9 @@ makes the map.
 - `port.json`: the converter's manifest (resource-porter `build-survarium-069d-map`), in the shape of
   the other 0.69d maps (Cologne's material templates and game materials, the donor's own probes,
   0.26g's textures where 0.69d kept the same image). The template is native Vostok's day project,
-  which has the point light the range needs. The scene keeps the donor's nine respawn points (the
+  which has the point light the range needs. Its `level` is `level_21`, not the donor's `shooting_range`: the
+  converter writes it as the project's `project_name` (the HUD's minimap key) and numbers the scene's
+  exposure marker by it (`mie_fog_base_height` 33000 + 21), which a name without a number refuses. The scene keeps the donor's nine respawn points (the
   converter puts each donor point on the template's), its target models, collision and its resupply
   zone; the converter leaves out 0.69d's anomalies and damage zones (one toxic zone stood 1.6 m from
   a target's point), artefacts and the patrol graphs.
