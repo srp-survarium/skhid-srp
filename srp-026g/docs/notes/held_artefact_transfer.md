@@ -68,8 +68,9 @@
   - H's press with a quick-use key already down is the chord, not a drop.
     So H+key with an artefact up drops it, then raises that key's artefact
     (the same key's: nothing more, it is gone).
-  - The same artefact's key again, alone or with H, still puts it away, or,
-    while it goes down, brings it back up.
+  - The same artefact's key again, alone or with H still held from the take,
+    still puts it away, or, while it goes down, brings it back up. H pressed
+    anew drops it first.
   - A quick-use key of anything but an artefact still puts it away.
   - No ground below the palm: nothing happens, it stays in the hand.
   - Bots never drop.
