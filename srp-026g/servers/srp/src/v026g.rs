@@ -252,8 +252,11 @@ impl MatchHost for RegistryHost {
 }
 
 /// The match server's result as the rewards take it: the same fields.
-pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
-    rewards::MatchResult {
+/// `None` for a match whose kind settles nothing (the shooting range): no
+/// field of it reaches the rewards.
+pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult> {
+    let paid_as = result.kind.paid_as()?;
+    Some(rewards::MatchResult {
         match_id: result.match_id,
         replay_id: result.replay_id,
         map_id: result.map_id,
@@ -274,7 +277,7 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
         played_ms: result.played_ms,
         trusted_snapshot_ms: result.trusted_snapshot_ms,
         trusted_by: result.trusted_by,
-        paid_as: result.kind.paid_as(),
+        paid_as,
         players: result
             .players
             .into_iter()
@@ -303,7 +306,7 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
                 against_humans: player.against_humans,
             })
             .collect(),
-    }
+    })
 }
 
 /// Where the match server's finished matches go: the rewards, the
@@ -395,10 +398,20 @@ impl matches::ResultsSink for Settler {
     /// One finished match: called on the match server's thread, before its
     /// clients hear the end.
     fn match_ended(&mut self, result: matches::MatchResult) {
+        let match_id = result.match_id;
+        let not_made = result.end == matches::MatchEnd::NotMade;
+        // A kind that settles nothing (the shooting range): no rewards, no
+        // history; the lobby is still told the match is finished.
+        let Some(result) = match_result(result) else {
+            log::info!("Match {match_id:#x}: a shooting range; nothing to settle");
+            log::logger().flush();
+            self.accounts.flush();
+            self.inbox.match_finished(MatchFinished { match_id, not_made });
+            return;
+        };
         // Each account's latest place: one it left and came back from is
         // nobody's (the rewards take the same, `settle`).
-        let result = match_result(result).latest_places();
-        let match_id = result.match_id;
+        let result = result.latest_places();
         let terms = Terms::at(quests::now());
         match self
             .results

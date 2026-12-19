@@ -46,7 +46,10 @@ impl Farming {
     pub fn of(kind: MatchKind, humans: usize) -> Self {
         match kind {
             MatchKind::WithBots(_) if humans <= 1 => Self::Alone,
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Self::Capped,
+            // The shooting range's result is never settled (`MatchKind::paid_as`): capped like any other.
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => {
+                Self::Capped
+            }
         }
     }
 }
