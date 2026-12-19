@@ -9,6 +9,28 @@ release that made it what it is now.
 
 ---
 
+## 19 Dec, 22:03 — Workshop weapons: casings, live rounds and a single-shot Valve (update required)
+
+<!-- Revision 110 (026g-rev110), released 2026-12-19 22:03 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 89 MB).
+
+- **You see the casings and the rounds on all nine workshop weapons.** Spent cases fly out as you shoot. The Valve, the Revolver and the Ashot Duplet throw theirs out when you reload.
+- **The Valve is a single-shot rifle now.** It holds 1 round instead of 5, and you load a fresh one by hand after each shot.
+  - Reload: 2.0 s (was 3.1 s).
+  - Damage: 124 (was 118). Armour penetration: 56 (was 53).
+  - Weight: 3.8 kg (was 4.6 kg), and it no longer slows you down (was −2%).
+  - Aiming: 0.28 s (was 0.31 s). Base spread: 0.05 (was 0.07).
+  - A Valve that rolled a chambering bonus has the same grade of weapon weight instead.
+- **The Ashot Duplet fires both barrels at the same instant** in its second fire mode. You see which shells are live and which are spent, and its sight tilts with the barrels when you open it.
+- **The Shambler’s drum turns** with every shot and is loaded shell by shell. It no longer locks up on the last shell when you shoot fast.
+- **The Revolver shows live and spent rounds.** On a reload the spent ones fall out and a speedloader brings the new ones.
+- **The Bastard has new shot sounds**, for you and for the others.
+- **Reload sounds of all nine play in time with the animation**; before, they came late. The Kalash, the Bulldog and the Valve have fuller shots in your own hands.
+- The **Reflex collimator** has worn glass.
+
+Replays recorded before update 110 won’t play on this version.
+
 ## 19 Dec, 11:31 — Shooting range (update required)
 
 <!-- Revision 109 (026g-rev109), released 2026-12-19 11:31 UTC. -->
