@@ -64,30 +64,6 @@ harness_display() {
         if [[ -d $path/bin ]]; then PATH=$path/bin:$PATH; fi
     done
     lvp=$(echo "$(grep -- '-mesa-[0-9.]*$' <<<"$paths")"/share/vulkan/icd.d/lvp_icd.*.json)
-    if [[ ! -w /tmp/.X11-unix ]]; then
-        # WSL mounts /tmp/.X11-unix read-only for its own desktop's server (WSLg, display 0): Xvfb
-        # can make no socket file there. It listens on the abstract socket alone then, on a display
-        # with no socket file, so a client that misses it never reaches the desktop's server.
-        local n
-        for n in $(seq 90 199); do
-            [[ -e /tmp/.X11-unix/X$n || -e /tmp/.X$n-lock ]] && continue
-            Xvfb ":$n" -screen 0 "${size}x24" -nolisten tcp -nolisten unix >"$work/xvfb.log" 2>&1 &
-            xvfb_pid=$!
-            for _ in $(seq 50); do
-                grep -q "@/tmp/.X11-unix/X$n\$" /proc/net/unix && break
-                kill -0 "$xvfb_pid" 2>/dev/null || break
-                sleep 0.1
-            done
-            if grep -q "@/tmp/.X11-unix/X$n\$" /proc/net/unix && kill -0 "$xvfb_pid" 2>/dev/null; then
-                display=:$n
-                return
-            fi
-            kill "$xvfb_pid" 2>/dev/null || true
-            xvfb_pid=''
-        done
-        cat "$work/xvfb.log"
-        exit 1
-    fi
     Xvfb -displayfd 3 -screen 0 "${size}x24" -nolisten tcp 3>"$work/display" >"$work/xvfb.log" 2>&1 &
     xvfb_pid=$!
     for _ in $(seq 100); do [[ -s $work/display ]] && break; sleep 0.1; done
