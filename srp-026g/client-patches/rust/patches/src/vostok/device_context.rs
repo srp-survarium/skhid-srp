@@ -257,6 +257,15 @@ pub struct Real<'t> {
     _thread: PhantomData<&'t Thread>,
 }
 
+/// The real context in a hook (`thread`'s, for its length): on the render
+/// thread with ours placed, None elsewhere. The frame's layers (frame warp)
+/// draw and copy through it at their sites of the frame's tail, where the
+/// game is between two of its context calls on this thread.
+pub fn real(thread: &Thread) -> Option<Real<'_>> {
+    let context = PLACED.with(thread, |placed| placed.as_ref().and_then(|bound| bound.get(thread).copied()))?;
+    Some(Real { context, _thread: PhantomData })
+}
+
 /// The most render targets a pipeline binds (D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT).
 pub const RENDER_TARGETS: usize = 8;
 /// The most viewports (D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE).
@@ -285,6 +294,7 @@ kinds! {
     RenderTargetView: "An ID3D11RenderTargetView.",
     DepthStencilView: "An ID3D11DepthStencilView.",
     VertexShader: "An ID3D11VertexShader.",
+    GeometryShader: "An ID3D11GeometryShader.",
     PixelShader: "An ID3D11PixelShader.",
     InputLayout: "An ID3D11InputLayout.",
     Buffer: "An ID3D11Buffer.",
@@ -306,7 +316,7 @@ impl<K: Kind> Held<K> {
     /// # Safety
     /// `at` is null or an object of kind `K` one of whose references is ours
     /// to release.
-    unsafe fn adopt(at: *mut c_void) -> Option<Held<K>> {
+    pub(in crate::vostok) unsafe fn adopt(at: *mut c_void) -> Option<Held<K>> {
         NonNull::new(at).map(|at| Held { at, _kind: PhantomData, _local: PhantomData })
     }
 
@@ -337,6 +347,31 @@ impl<K: Kind> Clone for Child<'_, K> {
 }
 
 impl<K: Kind> Copy for Child<'_, K> {}
+
+impl<'a, K: Kind> Child<'a, K> {
+    /// An object the engine (or Scaleform) holds a reference of for `'a`.
+    ///
+    /// # Safety
+    /// `at` is an object of kind `K` alive for `'a`.
+    pub(in crate::vostok) unsafe fn borrowed(at: NonNull<c_void>) -> Child<'a, K> {
+        Child { at, _held: PhantomData }
+    }
+
+    /// Its address, to compare it with another of its kind (never read through).
+    pub(in crate::vostok) fn address(self) -> u32 {
+        self.at.as_ptr() as usize as u32
+    }
+
+    /// One more reference of it, for whoever the caller hands its address to
+    /// (Scaleform's stack[0]): that holder releases it (a reference never
+    /// released only keeps the object alive).
+    pub(in crate::vostok) fn add_reference(self) -> u32 {
+        // SAFETY: AddRef of an object alive for 'a (a holder's, or the
+        // engine's at the hook): IUnknown's second slot.
+        unsafe { raw::engine_d3d_child_add_ref(self.at.as_ptr()) };
+        self.address()
+    }
+}
 
 fn pointer<K: Kind>(child: Option<Child<'_, K>>) -> *mut c_void {
     child.map_or(null_mut(), |child| child.at.as_ptr())
@@ -485,6 +520,22 @@ impl<'t> Real<'t> {
     pub fn vs_set_shader(&self, shader: Option<Child<'_, VertexShader>>) {
         // SAFETY: see the impl; no class instances.
         unsafe { raw::engine_context_vs_set_shader(Some(self.context), pointer(shader), null(), 0) }
+    }
+
+    /// The geometry shader (as [`Real::vs_shader`]): the engine has programs
+    /// with one; a picture draws with none.
+    pub fn gs_shader(&self) -> Option<Held<GeometryShader>> {
+        let (mut shader, mut instances) = (null_mut(), 0u32);
+        // SAFETY: see the impl; no room for class instances (0).
+        unsafe {
+            raw::engine_context_gs_get_shader(Some(self.context), &mut shader, null_mut(), &mut instances);
+            Held::adopt(shader)
+        }
+    }
+
+    pub fn gs_set_shader(&self, shader: Option<Child<'_, GeometryShader>>) {
+        // SAFETY: see the impl; no class instances.
+        unsafe { raw::engine_context_gs_set_shader(Some(self.context), pointer(shader), null(), 0) }
     }
 
     /// The pixel shader (as [`Real::vs_shader`]).
@@ -641,6 +692,23 @@ impl<'t> Real<'t> {
         unsafe { raw::engine_context_draw(Some(self.context), vertices, start) }
     }
 
+    /// Every texel of the view's target `colour` (RGBA, 0 to 1).
+    pub fn clear_render_target(&self, view: Child<'_, RenderTargetView>, colour: [f32; 4]) {
+        // SAFETY: see the impl; the colour's four floats.
+        unsafe { raw::engine_context_clear_render_target_view(Some(self.context), view.at.as_ptr(), colour.as_ptr()) }
+    }
+
+    /// The whole of `from` into `to` (CopyResource): two textures of one
+    /// size, format group and sample count, neither mapped (the callers'
+    /// textures are made from `from`'s own desc).
+    ///
+    /// # Safety
+    /// `to` and `from` are textures alive for the call that satisfy that.
+    pub(in crate::vostok) unsafe fn copy_resource(&self, to: raw::HwResource, from: raw::HwResource) {
+        // SAFETY: see the impl and the caller's.
+        unsafe { raw::engine_context_copy_resource(Some(self.context), Some(to), Some(from)) }
+    }
+
     /// The game's state a picture changes, asked of the context now (each
     /// object AddRef'd): dropped, it is all set again and released.
     pub fn save(&self) -> SavedState<'_, 't> {
@@ -649,6 +717,7 @@ impl<'t> Real<'t> {
             targets: self.om_render_targets(),
             viewports: self.rs_viewports(),
             vertex_shader: self.vs_shader(),
+            geometry_shader: self.gs_shader(),
             pixel_shader: self.ps_shader(),
             layout: self.ia_input_layout(),
             topology: self.ia_topology(),
@@ -664,18 +733,19 @@ impl<'t> Real<'t> {
 }
 
 /// The game's pipeline state a picture changes, as the context had it when
-/// [`Real::save`] asked: the render targets, the viewports, the vertex and
-/// pixel shaders, the input layout, the topology, vertex buffer 0, the blend,
-/// depth-stencil and rasterizer states, and the pixel shader's resources,
-/// samplers and constant buffers 0 and 1. Dropped, each is set again (the
-/// shader resources before the render targets, so no view the game binds is
-/// unbound by D3D's hazard rules) and every reference released. Nothing else
-/// may be changed by a picture.
+/// [`Real::save`] asked: the render targets, the viewports, the vertex,
+/// geometry and pixel shaders, the input layout, the topology, vertex buffer
+/// 0, the blend, depth-stencil and rasterizer states, and the pixel shader's
+/// resources, samplers and constant buffers 0 and 1. Dropped, each is set
+/// again (the shader resources before the render targets, so no view the
+/// game binds is unbound by D3D's hazard rules) and every reference
+/// released. Nothing else may be changed by a picture.
 pub struct SavedState<'r, 't> {
     real: &'r Real<'t>,
     targets: RenderTargets,
     viewports: Viewports,
     vertex_shader: Option<Held<VertexShader>>,
+    geometry_shader: Option<Held<GeometryShader>>,
     pixel_shader: Option<Held<PixelShader>>,
     layout: Option<Held<InputLayout>>,
     topology: Topology,
@@ -699,6 +769,7 @@ impl Drop for SavedState<'_, '_> {
         real.ps_set_samplers(&children(&self.samplers));
         real.ps_set_constant_buffers(&children(&self.constants));
         real.vs_set_shader(self.vertex_shader.as_ref().map(Held::child));
+        real.gs_set_shader(self.geometry_shader.as_ref().map(Held::child));
         real.ps_set_shader(self.pixel_shader.as_ref().map(Held::child));
         real.ia_set_input_layout(self.layout.as_ref().map(Held::child));
         real.ia_set_topology(self.topology);
