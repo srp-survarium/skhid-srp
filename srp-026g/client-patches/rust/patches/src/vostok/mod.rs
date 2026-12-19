@@ -53,6 +53,7 @@ pub mod clock;
 pub mod command_line;
 pub mod logic_pace;
 pub mod frame_warp;
+pub mod frame_layers;
 pub mod frame_warp_stats;
 pub mod device_context;
 pub mod console;

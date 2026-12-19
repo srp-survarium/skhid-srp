@@ -36,3 +36,30 @@ install = "on_demand"
 site = "renderer.present_kept"
 handler = "on_presented"
 install = "on_demand"
+
+# The layers (frame_warp/layers.rs, docs/notes/frame-warp.md, "Layers"): the interface drawn into a layer
+# of ours, the multiply draws into another, both laid over the back buffer before the frame's Present.
+
+# render_flash_ui before its flush (render thread): slot 0 the HUD layer, Scaleform's stack[0] pointed at it
+[[hook]]
+site = "flash_ui.flush"
+handler = "on_interface"
+install = "on_demand"
+
+# Scaleform binding a blend mode (render thread): the multiply draws go to the multiply layer
+[[hook]]
+site = "scaleform.blend_mode"
+handler = "on_blend_mode"
+install = "on_demand"
+
+# the post-interface draws' base target (render thread): the HUD layer
+[[hook]]
+site = "render.post_ui"
+handler = "on_post_interface"
+install = "on_demand"
+
+# renderer::render before its Present (render thread): the layers laid over the back buffer, the HUD kept
+[[hook]]
+site = "render.layers_over"
+handler = "on_lay_over"
+install = "on_demand"

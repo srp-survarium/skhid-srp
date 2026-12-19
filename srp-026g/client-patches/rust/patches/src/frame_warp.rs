@@ -31,8 +31,11 @@
 
 pub mod half;
 pub mod homography;
+pub mod layers;
 pub mod look;
 pub mod shown;
+
+pub use layers::{on_blend_mode, on_interface, on_lay_over, on_post_interface};
 
 use crate::by_frame::{self, ByFrame};
 use crate::mouse_stream::{FrameWarp, Mark, Reader, Seq, frame_warp};
@@ -193,8 +196,11 @@ pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let head = Text("frame warp: SKHID_FRAME_WARP=on, no picture turned: ");
     match present::start(ctx) {
-        Ok(()) => line(&[Text("frame warp: on (SKHID_FRAME_WARP=on): each first-person picture turned at the present \
-                               stage to the newest mouse reading")]),
+        Ok(()) => {
+            layers::start(ctx.thread());
+            line(&[Text("frame warp: on (SKHID_FRAME_WARP=on): each first-person picture turned at the present \
+                         stage to the newest mouse reading")])
+        }
         Err(StartRefused::NotTheStart) => line(&[head, Text("not the start")]),
         Err(StartRefused::Site(InstallRefused::Changed { site })) => line(&[head, Text("a site is not the game's, "), Hex(site)]),
         Err(StartRefused::Site(InstallRefused::Protect { site })) => line(&[head, Text("a site's page refused, "), Hex(site)]),
@@ -258,8 +264,11 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
         (present.host, present.reader)
     });
-    let Some(host) = host else { return Flow::Continue };
     let depth = crate::hud_options::scene_depth(thread);
+    let Some(host) = host else {
+        layers::keep(thread, &screen, depth, layers::Record { frame, view, showing: Showing::Unturned });
+        return Flow::Continue;
+    };
     let showing = match (view, reader, depth) {
         (Some(FrameView::Turnable(sight)), Some(reader), Some(depth)) => {
             let newest = reader.newest();
@@ -282,6 +291,7 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(frame) = frame {
         SHOWN.with(thread, |shown| shown.drawn(frame, showing));
     }
+    layers::keep(thread, &screen, depth, layers::Record { frame, view, showing });
     Flow::Continue
 }
 
@@ -307,6 +317,7 @@ fn first_turned(thread: &Thread, newest: Mark, depth: SceneDepth, bound: Bound) 
 /// returned, with the stream's newest event then.
 pub fn on_presented(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    layers::presented(thread);
     let reader = PRESENT.with(thread, |present| present.reader);
     if let Some(reader) = reader {
         let newest = reader.newest().seq();

@@ -35,7 +35,7 @@ const MOST: u32 = 16384;
 
 /// A D3D11_TEXTURE2D_DESC.
 #[repr(C)]
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Desc {
     pub(super) width: u32,
     pub(super) height: u32,
