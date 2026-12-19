@@ -21,6 +21,7 @@ pipeline	rudnya-069d	v0.10b
 pipeline	vostok-069d	v0.10b
 pipeline	school-069d	v0.10b
 pipeline	cologne-069d	v0.10b
+pipeline	range-069	v0.10b	srp-026g/scripts/range-069/build.sh
 pipeline	water-069d	v0.10b	scripts/build_water_069d_shader.py
 pipeline	three-maps-021-lighting	v0.10b	examples/lighting-021-pack.rs
 built	three-maps-021-lighting@22	8e9f97613600d0a2236f05aa241d517cd0564476	fix/069d-lighting-cologne (#109 with #114 and #119), port/069d-lighting's first tip; rebuilt from it on 2026-11-29 byte-identical to the listed folder (pack.json and every file)

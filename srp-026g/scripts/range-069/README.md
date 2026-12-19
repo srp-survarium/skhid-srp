@@ -27,9 +27,12 @@ makes the map.
   zone; the converter leaves out 0.69d's anomalies and damage zones (one toxic zone stood 1.6 m from
   a target's point), artefacts and the patrol graphs.
 - `build.sh`: the pack, from the 0.69d volumes and stock 0.26g with vostok-port of resource-porter's
-  `v0.10b`, drawing shared textures from the earlier 0.69d packs (`--shared-pack`), then the
-  donor's minimap and loading picture (`ui.py`) and the check that the edit list is made of
-  `donor.json`. It prints the sha256 of `pack.json` for the pack's row of `release/content.tsv`.
+  `v0.10b`, then the donor's minimap and loading picture (`ui.py`) and the check that the edit list
+  is made of `donor.json`. It prints the sha256 of `pack.json` for the pack's row of
+  `release/content.tsv`. The pack draws no texture from the earlier 0.69d packs (`--shared-pack`),
+  unlike those packs among themselves: Rudnya, Vostok, School and Cologne (v0.69) are retired and
+  `release/content.tsv`'s `drop` rows leave their textures out of players' `resources.db`. Built
+  with them it named 97 textures (155.7 MiB) in 62 of its materials that no archive of the players has.
 - `built.py`: the pack's built project against the keys the game's patches read at its root. The
   converter adds every root key of its template that the donor lacks as an empty table; over the
   players' base (the local form's target) the template, Vostok's day, carries our `srp_lamps` and
@@ -84,28 +87,51 @@ needs no bot map data. The lobby offers every playable map of a mode it plays: i
 rooms' votes would offer the range as a Team Deathmatch map unless the lobby leaves out the map whose
 data has stations. That belongs to the lobby's side of the feature.
 
+## The release pack, as built on 2026-12-19
+
+Built by `build.sh` with resource-porter `v0.10b` (cce9496) and two commits over it that are not
+upstream yet (below):
+
+- 1706 files, 268,438,475 bytes, and the dictionary row; `pack.json` sha256
+  `896cd78690f3680be01fea742f9cfb99222637c2ab515f01c5e2c4575e9c7e73`.
+- 89 client objects before the edit lists (43 ambient lights, 16 probe objects with the map-wide
+  sphere, 12 decals, 7 sounds, 4 lights, 2 particles, 2 resupply zones, the environment, the grass,
+  one collision box): the count the Keeper's list would pin.
+- The nine respawn points, every other server object and the collision as the local pack has them
+  (465 collision objects, each in the same place with the same mesh).
+- Static geometry 11.5 MiB of the 88 MB vertex pool. 111 render models, 11 of them 0.26g's; 156
+  textures drawn from 0.26g's own files; every model and texture named is in the pack or in the
+  players' archives.
+- Occlusion: 0.69d's environment has no `ssao_intensity` and no `ssao_radius`, and 0.69d then draws
+  with its engine's defaults, 4 and 0.5 (`tools/re-kit/v069d`, `set_defaults` 0x20017bd50 and
+  `resolve` 0x20017c520): `ao_saturation` 1, `ao_radius` 0.5 for exe patch 240.
+- Exposure: marker 33021 (`mie_fog_base_height`), EV 4 to 12.8, floor 0.000234, ceiling 0.104167, key
+  0.5985, vignette 0.15, eye adaptation 0.1 s toward light and 0.5 s toward darkness. The exe's
+  probe tiers (patch 203) take any whole marker from 33000 up, so no exe change.
+
+The version is 2: no manifest ever listed a `range-069`, and the sha256 of the row, not the number,
+tells this pack from the local one.
+
 ## Still to do
 
-- **The converter, upstream.** resource-porter `v0.10b` (cce9496) refuses this donor for a donor-lit
-  scene: "the donor environment's ssao_intensity". 0.69d's shooting range has no `ssao_intensity` or
-  `ssao_radius` in its environment (every other key the converter reads is there). `later.rs`
-  `ao_fields` must take 0.69d's own values for an environment without them, where it now requires
-  both; those two defaults must first be read in the 0.69d exe (the environment's loader), not guessed.
-- **The release-form pack** is `build.sh` as it is: the stock resources.db (`c74078be...`), the shared
-  0.69d packs (`rudnya-069d-14`, `vostok-069d-10`, `school-069d-13`, `cologne-069d-7`) and the fixed
-  converter. Then its row, `pack range-069@2 <sha256 of pack.json> ...`, after `cologne-069d`'s in
-  `release/content.tsv`, and its `built` and `shares` rows in `release/pack-sources.tsv`. The row is
-  not in the manifest yet: only that build gives its sha256, and until it is there a content build of
-  this tree stops at the range's rows.
-- **The exposure**: a row of the lighting pack's `exposure_profiles` (resource-porter's
-  `three-maps-021-lighting`), marker 33021 (`mie_fog_base_height` 33000 + level 21), as every donor-lit
-  0.69d map has.
+- **The converter, upstream.** Two commits for resource-porter's `v0.10b`: `ao_fields` takes the two
+  defaults for an environment without the keys (without it the build stops on "the donor
+  environment's ssao_intensity"), and `three-maps-021-lighting@29`, the range's `exposure_profiles`
+  row. Without that row's programs the range must not ship: 0.26g's own tone block meters a scene in
+  0.69d's light scale and draws it about ten times too bright.
+- **The manifest**, once both are on `v0.10b` and the two packs are built again from that commit (the
+  `pack.json` hashes come out the same: the file lists do not change):
+  - `release/content.tsv`: `pack range-069@2 896cd786...` after `cologne-069d`'s row, and
+    `three-maps-021-lighting@29 8a146ba646dbd370ccc0eb532013178c7b235b9a8796934c15c85653b530a292` in
+    place of `@28`;
+  - `release/pack-sources.tsv`: `built range-069@2 <commit>` and `built three-maps-021-lighting@29
+    <commit>`, the full sha of the `v0.10b` commit. No `shares` row: the pack draws from no other.
+  Until then a content build of this tree stops at the range's rows.
 - **The local pack** (`build.sh --local-unshared`) is a stand-in for tests only: built over the
-  players' base instead of the stock db, without the shared packs (every texture its own: 239 MiB),
-  and lit by the template (native probes: Vostok's sky, fog, post-process and its ambient occlusion
-  values, not 0.69d's), so it looks otherwise than the release pack will. What it showed (2026-12-19,
-  with the edit list over it): the nine points keep the donor's names and order (index = `point_id`),
-  the converter leaves out every anomaly, damage zone and artefact container (no damage zone in the
-  project), 13 models reused from 0.26g and 95 imported, 161 textures drawn from 0.26g's own files.
+  players' base instead of the stock db and lit by the template (native probes: Vostok's sky, fog,
+  post-process and its ambient occlusion values, not 0.69d's), so it looks otherwise than the
+  release pack. What it showed (2026-12-19, with the edit list over it): the nine points keep the
+  donor's names and order (index = `point_id`), the converter leaves out every anomaly, damage zone
+  and artefact container (no damage zone in the project).
 - In the game: the map against 0.69d's, the targets hurt from their first step, a target in every
   station through a long session, the HUD's clock with 24 hours, the patrol graphs' table loaded.
