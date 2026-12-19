@@ -70,6 +70,9 @@ package
       // A form of the set's helmet that covers the mask's slot (the Keeper's closed helmet).
       private static const CLOSED_HELMET:int = 9013;
 
+      // A sniper rifle the shop sells only at the locked seller: locked there, so not buyable at all.
+      private static const LOCKED_GUN:int = 9014;
+
       // What an item costs at the shop (offer), and what it sells for (a quarter: ItemPrice.SELL_DIVISOR).
       private static const COST:int = 100;
 
@@ -175,13 +178,13 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("inventory-menu-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false),item(MASK,Category("MASKS"),"Mask",false),item(CLOSED_HELMET,Category("HELMETS"),"Closed helmet",false)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false),item(MASK,Category("MASKS"),"Mask",false),item(CLOSED_HELMET,Category("HELMETS"),"Closed helmet",false),item(LOCKED_GUN,Category("SNIPER_RIFLES"),"Locked rifle",false)]);
             at = "the shop";
             var Shop:Class = C("survarium.controls.GangShop");
             shop = new Shop();
             shop.registerItemDescriptor(descriptor);
             // Each item at seller 0 (always unlocked), the rifle also at a seller's level 5.
-            shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5)]);
+            shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5),offer(LOCKED_GUN,LOCKED_SELLER,5)]);
             Shop.buyFunction = this.buy;
             at = "the lobby";
             // The lobby's root as the list and the card find it (parent["player_profile"]).
@@ -694,26 +697,27 @@ package
                calls().length = 0;
                chooseRange("the rifle's shop entry, the sandbox on");
                require(unowned.join(",") == RIFLE + "#0","the rifle's shop entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
-               require(calls().length == 0,"the rifle's shop entry sent [" + calls().join("; ") + "]");
+               require(sent().length == 0,"the rifle's shop entry sent [" + sent().join("; ") + "]");
                unowned.length = 0;
                // The locked seller's items only: the rifle's entry there is locked.
                inventory.optionControl.checkbox_all_traders.selected = false;
                inventory.sellersTabPage.selectedIndex = 1;
                return true;
             case 7:
-               entry = shopRow(RIFLE);
-               require(entry.data.canBuy == false,"the rifle's entry is locked at its seller");
+               // a weapon sold only there: locked, no seller sells it unlocked (no Buy)
+               entry = shopRow(LOCKED_GUN);
+               require(entry.data.canBuy == false,"the locked rifle's entry is locked at its seller");
                rightClick(entry);
                return true;
             case 8:
-               chooseRange("the rifle's locked entry, the sandbox on",true);
-               require(unowned.join(",") == RIFLE + "#0","the locked entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
+               chooseRange("the locked rifle's entry, the sandbox on",true);
+               require(unowned.join(",") == LOCKED_GUN + "#0","the locked entry handed on [" + unowned.join(",") + "], not " + LOCKED_GUN + "#0");
                unowned.length = 0;
                Entry.sandbox = false;
-               rightClick(shopRow(RIFLE));
+               rightClick(shopRow(LOCKED_GUN));
                return true;
             case 9:
-               require(menu("the rifle's locked entry, no sandbox") == null,"the rifle's locked entry has a menu without the sandbox");
+               require(menu("the locked rifle's entry, no sandbox") == null,"the locked rifle's entry has a menu without the sandbox");
                inventory.optionControl.checkbox_all_traders.selected = true;
                inventory.sellersTabPage.selectedIndex = 0;
                inventory.toggleShopMode(false);
@@ -737,7 +741,7 @@ package
             case 13:
                calls().length = 0;
                chooseRange("the rifle's row");
-               require(calls().join("; ") == "find_players SR1;" + RIFLE + ";11","the entry sent [" + calls().join("; ") + "], not find_players SR1;" + RIFLE + ";11");
+               require(sent().join("; ") == "find_players SR1;" + RIFLE + ";11","the entry sent [" + sent().join("; ") + "], not find_players SR1;" + RIFLE + ";11");
                require(Launch.running == true,"no launch after the entry");
                require(Launch.shownText == english["st_srp_range_preparing"],"the box shows " + Launch.shownText);
                require(Launch.start(Launch.ownedText(RIFLE,11)) == false,"a second launch started");
@@ -823,6 +827,15 @@ package
       private function calls() : Array
       {
          return domain.getDefinition("HarnessExternal").calls;
+      }
+
+      // Those calls but the interface's sounds (a box opening plays one).
+      private function sent() : Array
+      {
+         return calls().filter(function(c:String, n:int, a:Array):Boolean
+         {
+            return c.indexOf("sound_play ") != 0;
+         });
       }
 
       private function polls() : int
