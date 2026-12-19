@@ -2812,7 +2812,7 @@ st_hk_mp7_silencer_special_description	Немецкое оружие самоо�
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Легенда"
 st_hkmp7_30_round_mag_name	Магазин H&K MP7 4.6x30, 30 патр.
 st_hkmp7_40_round_mag_name	Магазин H&K MP7 4.6x30, 40 патр.
-st_hold_artifact_action	Держать артефакт
+st_hold_artifact_action	Держать или бросить артефакт
 st_hour_short	ч.
 st_hud_tutorial_frame_0_text_1	Управление камерой
 st_hud_tutorial_frame_0_text_2	Используйте мышку, чтобы оглядеться
