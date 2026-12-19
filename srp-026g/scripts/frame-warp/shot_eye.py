@@ -24,8 +24,8 @@ did not. A bullet off both models by more than OUTLIER (a hip shot's cone, a blo
 the fit, whichever model it is nearer: the bound takes no side.
 
 Exit 1 when a class with a measurable spread of turns (a slope known to MEASURABLE) is nearer the
-other model than the one the note states: the press's own turn not in the eye, every earlier
-input's turn in it.
+other model than the one the note states (the press's own turn not in the eye, every earlier
+input's turn in it), or when no press's own turn or no earlier input's is measured at all.
 """
 import bisect
 import collections
@@ -201,7 +201,7 @@ def main():
           f"bullets off both models by over {OUTLIER} rad left out")
     print("  own turn: slope 0 = the bullet read the eye before that input's turn, +1 = after it")
     print("  earlier input: slope 0 = that input's turn is in the eye the bullet read, -1 = it is not")
-    wrong = 0
+    wrong, measured = 0, set()
     for name, (fit, strong, closer) in sorted(fits.items()):
         found = fit.slope()
         head = f"  {name}: {fit.seen} bullets, {len(fit.points)} fitted"
@@ -215,6 +215,12 @@ def main():
                                                "  -> 0" if abs(slope) < abs(slope - other) else f"  -> {other:+.0f}"))
         if error < MEASURABLE and abs(slope - other) < abs(slope):
             wrong += 1
+        if error < MEASURABLE:
+            measured.add("press" if name.startswith("the press's") else "earlier" if "earlier" in name else "other")
+    if not {"press", "earlier"} <= measured:
+        print("not measured: " + ", ".join(sorted({"a press's own turn", "an earlier input's turn"} - {
+            {"press": "a press's own turn", "earlier": "an earlier input's turn"}[m] for m in measured if m != "other"})))
+        wrong += 1
     sys.exit(1 if wrong else 0)
 
 
