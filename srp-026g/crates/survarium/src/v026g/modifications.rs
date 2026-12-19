@@ -52,7 +52,8 @@
 //!   agree]. Types with a `drop_weight` of 0 (pockets, artefact slots, ammo
 //!   bags, the boosters' and premium items' bonuses) are only ever
 //!   `default_modifications`; in srp's data one ammo bag (1050, type 17)
-//!   rolls on body armour, a single strength (the owner, 2026-12-06;
+//!   rolls on body armour and on backpacks without bags of their own, a
+//!   single strength (the owner, 2026-12-06 and 2026-12-19;
 //!   `docs/notes/built-in-bonuses.md`), and the premium items' pay bonuses
 //!   roll, a single strength each (types 35 to 40, the owner, 2026-12-07):
 //!   silver (1230) on guns, experience (1240) and reputation with the
