@@ -71,7 +71,7 @@ package
       private static const CLOSED_HELMET:int = 9013;
 
       // A second rifle the shop sells only at the locked seller, at a level the account has not
-      // reached: no seller sells it unlocked (no Buy at all). Offered from the range's steps on.
+      // reached: no seller sells it unlocked (no Buy at all).
       private static const LOCKED_GUN:int = 9014;
 
       // What an item costs at the shop (offer), and what it sells for (a quarter: ItemPrice.SELL_DIVISOR).
@@ -185,7 +185,7 @@ package
             shop = new Shop();
             shop.registerItemDescriptor(descriptor);
             // Each item at seller 0 (always unlocked), the rifle also at a seller's level 5.
-            shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5)]);
+            shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5),offer(LOCKED_GUN,LOCKED_SELLER,5)]);
             Shop.buyFunction = this.buy;
             at = "the lobby";
             // The lobby's root as the list and the card find it (parent["player_profile"]).
@@ -325,8 +325,7 @@ package
                   inventory.sellersTabPage.selectedIndex = 1;
                   break;
                case 10:
-                  var entry:* = shopRow(RIFLE);
-                  require(entry.data.canBuy == false,"the rifle's entry is locked at its seller");
+                  var entry:* = lockedRow(RIFLE);
                   rightClick(entry);
                   break;
                case 11:
@@ -367,7 +366,7 @@ package
          catch(err:Error)
          {
             removeEventListener(Event.ENTER_FRAME,this.tick);
-            finish("fail: step " + (step - 1) + ": " + err + " " + err.getStackTrace());
+            finish("fail: step " + (step - 1) + ": " + err);
          }
       }
 
@@ -700,19 +699,7 @@ package
                require(unowned.join(",") == RIFLE + "#0","the rifle's shop entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
                require(sent().length == 0,"the rifle's shop entry sent [" + sent().join("; ") + "]");
                unowned.length = 0;
-               // The locked seller's items only: the locked rifle's entry there (offered from here on:
-               // at the start it changed the Buy checks' locked rifle entry).
-               trace("INVMENU debug: shop");
-               shop.setupShopItems([offer(LOCKED_GUN,LOCKED_SELLER,5)]);
-               trace("INVMENU debug: list");
-               var offers2:Array = [];
-               shop.forEachItem(function(entry:*):Boolean
-               {
-                  offers2.push(entry);
-                  return false;
-               });
-               inventory.setupShopItems(offers2);
-               trace("INVMENU debug: listed");
+               // The locked seller's items only: the locked rifle's entry there.
                inventory.optionControl.checkbox_all_traders.selected = false;
                inventory.sellersTabPage.selectedIndex = 1;
                return true;
@@ -985,6 +972,19 @@ package
             }
          }
          throw new Error("no buyable shop row for item " + dictId + ": " + names());
+      }
+
+      // The shop list's row of an item locked at the seller shown, by its dictionary id.
+      private function lockedRow(dictId:int) : *
+      {
+         for each(var r:* in rows())
+         {
+            if(r.data.dictId == dictId && r.data.canBuy == false)
+            {
+               return r;
+            }
+         }
+         throw new Error("no locked shop row for item " + dictId + ": " + names());
       }
 
       // The shop list's row of the bundle.
