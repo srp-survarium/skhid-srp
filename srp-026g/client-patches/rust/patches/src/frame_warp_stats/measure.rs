@@ -105,10 +105,11 @@ struct Presented {
     poll: Option<Moment>,
 }
 
-/// The spans of a window, in 0.1 ms bins.
+/// The spans of a window, in 0.1 ms bins (`N` of them: the last also every
+/// longer span). The frame warp's pictures keep theirs in fewer (patch 420).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Histogram {
-    bins: [u16; BINS],
+pub(crate) struct Histogram<const N: usize = BINS> {
+    bins: [u16; N],
     count: u32,
     sum: u64,
     worst: u64,
@@ -125,19 +126,19 @@ pub struct Summary {
     pub worst: u32,
 }
 
-impl Histogram {
-    const EMPTY: Histogram = Histogram { bins: [0; BINS], count: 0, sum: 0, worst: 0 };
+impl<const N: usize> Histogram<N> {
+    pub(crate) const EMPTY: Self = Histogram { bins: [0; N], count: 0, sum: 0, worst: 0 };
 
-    fn add(&mut self, span: Span, scale: Scale) {
+    pub(crate) fn add(&mut self, span: Span, scale: Scale) {
         let bin = (u32::try_from(span.0).unwrap_or(u32::MAX) / scale.bin) as usize;
-        let slot = &mut self.bins[bin.min(BINS - 1)];
+        let slot = &mut self.bins[bin.min(N - 1)];
         *slot = slot.saturating_add(1);
         self.count += 1;
         self.sum = self.sum.saturating_add(span.0);
         self.worst = self.worst.max(span.0);
     }
 
-    fn summary(&self, scale: Scale) -> Option<Summary> {
+    pub(crate) fn summary(&self, scale: Scale) -> Option<Summary> {
         if self.count == 0 {
             return None;
         }
@@ -149,7 +150,7 @@ impl Histogram {
             seen += u32::from(n);
             // the last bin has no upper edge but the worst
             let edge = || {
-                if bin == BINS - 1 { worst } else { scale.micros(u64::from(scale.bin) * (bin as u64 + 1)).min(worst) }
+                if bin == N - 1 { worst } else { scale.micros(u64::from(scale.bin) * (bin as u64 + 1)).min(worst) }
             };
             if median.is_none() && seen >= half {
                 median = Some(edge());
@@ -446,7 +447,7 @@ mod tests {
 
     #[test]
     fn percentiles_are_their_bins_upper_edges() {
-        let mut h = Histogram::EMPTY;
+        let mut h = Histogram::<BINS>::EMPTY;
         // 1000 spans: 1.00, 1.01, ... 10.99 ms
         for i in 0..1000u64 {
             h.add(Span(MS + i * 10), scale());
@@ -456,14 +457,14 @@ mod tests {
         // the 500th is 5.99 ms (bin 5.9..6.0), the 990th 10.89 (bin 10.8..10.9)
         assert_eq!((s.median, s.p99), (6000, 10_900));
         // one span past the bins: the last bin, the worst exact
-        let mut h = Histogram::EMPTY;
+        let mut h = Histogram::<BINS>::EMPTY;
         h.add(Span(900 * MS), scale());
         let s = h.summary(scale()).unwrap();
         assert_eq!((s.median, s.p99, s.worst), (900_000, 900_000, 900_000));
-        assert_eq!(Histogram::EMPTY.summary(scale()), None);
+        assert_eq!(Histogram::<BINS>::EMPTY.summary(scale()), None);
         // a counter of another rate: the same spans in its ticks
         let ticks = Scale::of(3_579_545);
-        let mut h = Histogram::EMPTY;
+        let mut h = Histogram::<BINS>::EMPTY;
         h.add(Span(3_579_545 / 100), ticks);
         let s = h.summary(ticks).unwrap();
         assert_eq!((s.mean, s.median, s.worst), (9999, 9999, 9999));

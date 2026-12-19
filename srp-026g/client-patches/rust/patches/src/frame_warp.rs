@@ -21,6 +21,10 @@
 //! - The record of each picture ([`shown`]), its Present's return
 //!   (`renderer.present_kept`) with the stream's newest event then: which
 //!   picture was on screen at a press ([`on_screen_at`], the click split's).
+//! - Between two frames, the newest published frame turned again to the
+//!   newest reading whenever the mouse moved and the display can show
+//!   another picture ([`show`]: on the render thread, at its draw calls and
+//!   in its waits).
 //!
 //! The maths are pure: [`look`] the turn a mouse's counts make and the look
 //! the simulation makes of it, exactly as the game; [`homography`] the
@@ -33,9 +37,12 @@ pub mod half;
 pub mod homography;
 pub mod layers;
 pub mod look;
+pub mod show;
 pub mod shown;
 
 pub use layers::{on_blend_mode, on_interface, on_lay_over, on_post_interface};
+pub(crate) use show::Pictures;
+pub use show::{on_game_present, on_logic_wait};
 
 use crate::by_frame::{self, ByFrame};
 use crate::mouse_stream::{FrameWarp, Mark, Reader, Seq, frame_warp};
@@ -198,6 +205,7 @@ pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match present::start(ctx) {
         Ok(()) => {
             layers::start(ctx.thread());
+            show::start(ctx.thread());
             line(&[Text("frame warp: on (SKHID_FRAME_WARP=on): each first-person picture turned at the present \
                          stage to the newest mouse reading")])
         }
@@ -255,6 +263,8 @@ pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// newest mouse reading, or as drawn.
 pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    // with the pictures between frames, the frame limit's wait (pictures drawn in it) before the turn
+    show::before_screen_image(thread);
     let Some(screen) = Screen::at(ctx) else { return Flow::Continue };
     let frame = by_frame::drawing(thread);
     let view = frame.and_then(|frame| DRAWN.with(thread, |drawn| drawn.take(frame)));
@@ -323,6 +333,7 @@ pub fn on_presented(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let newest = reader.newest().seq();
         SHOWN.with(thread, |shown| shown.presented(newest));
     }
+    show::presented(thread);
     Flow::Continue
 }
 
