@@ -18,6 +18,14 @@ float2 psf_rotate_tc(float2 tc, float2 center, float angle)
 					);
 }
 
+float2 psf_rotate_tc(float2 tc, float2 center, float sine, float cosine)
+{
+	return center + float2(
+						dot( float2(cosine,-sine), tc-center ),
+						dot( float2(sine,cosine),  tc-center )
+					);
+}
+
 float2 psf_move_tc(float2 in_tc, float2 offset)
 {
 	return in_tc + offset;
