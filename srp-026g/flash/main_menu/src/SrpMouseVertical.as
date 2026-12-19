@@ -19,7 +19,9 @@ package
     // Unticked, it is the player's own, starting from the value it showed: the
     // pitch then turns as the yaw does at that value. Settings counts a change
     // of either as a pending change of the tab: Apply saves them (save),
-    // Cancel puts the saved state back (revert).
+    // Cancel puts the saved state back (revert). Both sliders, this one and
+    // the main one, take a typed value too (OptionSlider's editable field,
+    // docs/notes/mouse-options.md); the greyed one takes none.
     public class SrpMouseVertical
     {
         public static const LOCKED:String = "srp_mouse_vertical_locked";
@@ -51,6 +53,7 @@ package
             slider = new SrvOptionSlider();
             slider.name = "_" + VERTICAL;
             slider.dataProvider = RANGE;
+            slider.editable = true;
             slider.visible = false;
             content.addChild(slider);
         }
@@ -82,6 +85,7 @@ package
                 main = stock;
                 if (main != null)
                 {
+                    main.editable = true;
                     main.addEventListener(IndexEvent.INDEX_CHANGE, followMain);
                 }
             }
@@ -168,8 +172,7 @@ package
         {
             var on:Boolean = !locked;
             followMain();
-            slider.slider.enabled = on;
-            slider.mouseChildren = on;
+            slider.greyed = !on;
             slider.alpha = on ? 1 : GREYED;
         }
 

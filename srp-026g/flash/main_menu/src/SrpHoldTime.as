@@ -4,14 +4,14 @@ package
 
     // The Controls tab's "Key hold time" slider (exe patch 258, docs/notes/quick-slots.md "Tap and
     // hold"; the owner, 2026-11-29: "a slider which tells how long held button takes"): how long a
-    // key with a hold binding stays down before its hold fires, in seconds, in the left column
-    // over the Bindings button (Settings.layoutControls). The exe owns the value and keeps it in
+    // key with a hold binding stays down before its hold fires, in seconds, in the Bindings window beside
+    // the keys it is about (SrpKeysWindow, which holds the slider). The exe owns the value and keeps it in
     // user.cfg (srp_hold_time): it answers ExternalInterface.call(NAME[, hundredths]) with
     // root.srp_slider_option(NAME, label, saved, least, most, default), all in hundredths of a
-    // second (20 to 100; 40 the default, which a double click on the value puts back), setting the
-    // position first. The slider snaps to the exe's positions, 0.05 s apart. Settings owns it as the
+    // second (20 to 100; 40 the default), setting the position first. The slider snaps to the exe's
+    // positions, 0.05 s apart, a typed value too (OptionSlider's field, as the tab's other sliders). Settings owns it as the
     // tab's other sliders: a move is a pending change of the tab (Apply saves it, Cancel or leaving
-    // without Apply puts the saved value back). A script-added child of the tab content, shown on
+    // without Apply puts the saved value back; the tab's Default settings shows the default), shown on
     // the controls frame once the exe has answered.
     public class SrpHoldTime
     {
@@ -32,15 +32,14 @@ package
             this.content = content;
             slider = new SrvOptionSlider();
             slider.name = "_" + NAME;
+            slider.editable = true;
+            slider.typedStep = STEP;
             slider.visible = false;
-            content.addChild(slider);
         }
 
-        // On every bind of a tab (create_content): on top of the tab, the exe asked on the controls
-        // frame.
+        // On every bind of a tab (create_content): the exe asked on the controls frame.
         public function place():void
         {
-            content.setChildIndex(slider, content.numChildren - 1);
             shown();
             if (content.currentFrame == FRAME)
             {

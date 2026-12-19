@@ -312,12 +312,11 @@ pub fn loading(ctx: &Context<'_>) -> Option<Loading> {
 
 /// What the view shows of `weapon`'s sights at its user's simulation time
 /// (+324h, a tick's): `None` for a weapon with no second sight or in no
-/// weapon slot of a player (patch 161's view reads it each frame).
+/// weapon slot of a player (patch 161's view reads it each frame at the
+/// frame's time; patch 112's scope sensitivity at this one).
 ///
 /// # Safety
 /// `weapon` is a live weapon on the caller's thread (a draw's or a hook's).
-// the view reads sight_at (a frame's time, a tick's): no reader at the user's time yet
-#[allow(dead_code)]
 pub(in crate::vostok) unsafe fn sight(thread: &Thread, weapon: raw::Weapon) -> Option<View> {
     // SAFETY: the caller's: its user and the user's time.
     let now = unsafe { GameTime(read(weapon.user()?.time())) };
