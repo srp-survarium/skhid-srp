@@ -1,0 +1,495 @@
+//! The shooting range's stations: where its targets stand, crouch or walk.
+//!
+//! A range map's project authors them as patrol graphs (`client_project`,
+//! table `server_objects/patrol_graphs`, the 0.69d range's shape): each graph
+//! has `vertices[i].position` and `edges[i] = {p0, p1, body_state,
+//! min_aim_time_in_ms}`. Read here once, at the boundary:
+//!
+//! - an edge from a vertex to itself with a wait (`min_aim_time_in_ms` over
+//!   0; the donor's is endless) is a **post** at that vertex: `body_state` 0
+//!   stands, 1 crouches;
+//! - edges between two vertices, with no wait and standing, form **loops**:
+//!   each vertex of a loop has one edge out and one in, and a loop's corners
+//!   are its vertices in walking order, from the first of its edges in the
+//!   table's order; a loop has three corners or more;
+//! - every graph of the table must give the same stations (the donor's eight
+//!   are the same graph, one a target).
+//!
+//! Anything else is an error ([`StationsError`]), never a panic.
+
+#![forbid(unsafe_code)]
+
+use binary_config_parser::tree::ConfigValue;
+
+/// A position in the map's frame, metres.
+pub type Point = [f32; 3];
+
+/// How a post's target holds itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stance {
+    Standing,
+    Crouched,
+}
+
+/// A place a target holds: it stays there, standing or crouched.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Post {
+    pub position: Point,
+    pub stance: Stance,
+}
+
+/// A closed path a target walks, corner to corner, back to the first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loop {
+    corners: Vec<Point>,
+}
+
+impl Loop {
+    /// The fewest corners a loop has.
+    pub const MIN_CORNERS: usize = 3;
+
+    /// A loop of `corners` in walking order: three or more, finite, no two
+    /// in a row at the same place (the last and the first are in a row too).
+    pub fn new(corners: Vec<Point>) -> Result<Self, StationsError> {
+        if corners.len() < Self::MIN_CORNERS {
+            return Err(StationsError::TooFewCorners(corners.len()));
+        }
+        if !corners.iter().flatten().all(|c| c.is_finite()) {
+            return Err(StationsError::NotFinite);
+        }
+        for (at, corner) in corners.iter().enumerate() {
+            let next = corners[(at + 1) % corners.len()];
+            if (corner[0] - next[0]).hypot(corner[2] - next[2]) < 0.1 {
+                return Err(StationsError::SameCorner(at));
+            }
+        }
+        Ok(Self { corners })
+    }
+
+    /// Its corners in walking order.
+    pub fn corners(&self) -> &[Point] {
+        &self.corners
+    }
+}
+
+/// A range's stations: its posts and its loops. At least one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stations {
+    posts: Vec<Post>,
+    loops: Vec<Loop>,
+}
+
+impl Stations {
+    pub fn new(posts: Vec<Post>, loops: Vec<Loop>) -> Result<Self, StationsError> {
+        if posts.is_empty() && loops.is_empty() {
+            return Err(StationsError::Empty);
+        }
+        if !posts.iter().flat_map(|post| post.position).all(f32::is_finite) {
+            return Err(StationsError::NotFinite);
+        }
+        Ok(Self { posts, loops })
+    }
+
+    pub fn posts(&self) -> &[Post] {
+        &self.posts
+    }
+
+    pub fn loops(&self) -> &[Loop] {
+        &self.loops
+    }
+
+    /// The stations of a project's `server_objects/patrol_graphs` table
+    /// (the module's rules); `None` for a table with no graph.
+    pub fn from_patrol_graphs(graphs: &ConfigValue) -> Result<Option<Self>, StationsError> {
+        let mut read: Option<Self> = None;
+        for (at, graph) in graphs.children().into_iter().enumerate() {
+            let stations = Self::of_graph(graph)?;
+            match &read {
+                None => read = Some(stations),
+                Some(first) if *first == stations => {}
+                Some(_) => return Err(StationsError::GraphsDiffer(at)),
+            }
+        }
+        Ok(read)
+    }
+
+    /// One graph's stations.
+    fn of_graph(graph: &ConfigValue) -> Result<Self, StationsError> {
+        let vertices: Vec<Point> = graph
+            .get("vertices")
+            .map(ConfigValue::children)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|vertex| vertex.float3_at("position").map_err(|cause| StationsError::Format(cause.0)))
+            .collect::<Result<_, _>>()?;
+        let mut posts: Vec<(usize, Post)> = Vec::new();
+        // A loop edge's ends, by edge, in the table's order.
+        let mut walked: Vec<(usize, usize)> = Vec::new();
+        let edges = graph.get("edges").map(ConfigValue::children).unwrap_or_default();
+        for (at, edge) in edges.into_iter().enumerate() {
+            let field = |key: &str| edge.i32_at(key).map_err(|cause| StationsError::Format(cause.0));
+            let vertex = |key: &str| -> Result<usize, StationsError> {
+                let index = field(key)?;
+                usize::try_from(index)
+                    .ok()
+                    .filter(|&index| index < vertices.len())
+                    .ok_or(StationsError::MissingVertex { edge: at, vertex: index })
+            };
+            let (from, to) = (vertex("p0")?, vertex("p1")?);
+            let stance = match field("body_state")? {
+                0 => Stance::Standing,
+                1 => Stance::Crouched,
+                other => return Err(StationsError::BodyState { edge: at, value: other }),
+            };
+            let wait = field("min_aim_time_in_ms")?;
+            if wait < 0 {
+                return Err(StationsError::Wait { edge: at, wait });
+            }
+            if from == to {
+                if wait == 0 {
+                    return Err(StationsError::Wait { edge: at, wait });
+                }
+                if posts.iter().any(|(vertex, _)| *vertex == from) {
+                    return Err(StationsError::TwoPosts(from));
+                }
+                posts.push((from, Post { position: vertices[from], stance }));
+            } else {
+                if wait != 0 || stance != Stance::Standing {
+                    return Err(StationsError::Wait { edge: at, wait });
+                }
+                walked.push((from, to));
+            }
+        }
+        // Each vertex of a loop: one edge out, one edge in, and no post.
+        for &(from, to) in &walked {
+            if walked.iter().filter(|(other, _)| *other == from).count() != 1
+                || walked.iter().filter(|(_, other)| *other == to).count() != 1
+            {
+                return Err(StationsError::Branches(from));
+            }
+            if let Some(&(vertex, _)) = posts.iter().find(|(vertex, _)| *vertex == from || *vertex == to) {
+                return Err(StationsError::PostOnLoop(vertex));
+            }
+        }
+        let mut loops = Vec::new();
+        let mut done = vec![false; walked.len()];
+        for start in 0..walked.len() {
+            if done[start] {
+                continue;
+            }
+            let first = walked[start].0;
+            let mut corners = Vec::new();
+            let mut at = start;
+            loop {
+                done[at] = true;
+                let (from, to) = walked[at];
+                corners.push(vertices[from]);
+                if to == first {
+                    break;
+                }
+                at = walked
+                    .iter()
+                    .position(|(next, _)| *next == to)
+                    .ok_or(StationsError::OpenPath(to))?;
+                if done[at] {
+                    return Err(StationsError::OpenPath(to));
+                }
+            }
+            loops.push(Loop::new(corners)?);
+        }
+        Self::new(posts.into_iter().map(|(_, post)| post).collect(), loops)
+    }
+}
+
+/// Why a project's patrol graphs are no stations.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StationsError {
+    /// A key missing or of the wrong type.
+    Format(String),
+    /// An edge names a vertex the graph does not have.
+    MissingVertex { edge: usize, vertex: i32 },
+    /// An edge's `body_state` is neither 0 (standing) nor 1 (crouched).
+    BodyState { edge: usize, value: i32 },
+    /// A post's edge has no wait, or a loop's edge has a wait or crouches.
+    Wait { edge: usize, wait: i32 },
+    /// A vertex has two posts.
+    TwoPosts(usize),
+    /// A loop's vertex has more than one edge out or in.
+    Branches(usize),
+    /// A vertex is both a post and a loop's corner.
+    PostOnLoop(usize),
+    /// A path's edges do not close into a loop at this vertex.
+    OpenPath(usize),
+    /// A loop of fewer than [`Loop::MIN_CORNERS`].
+    TooFewCorners(usize),
+    /// A loop's corner at this place in its order is where the next one is.
+    SameCorner(usize),
+    /// A position is not a finite number.
+    NotFinite,
+    /// No post and no loop.
+    Empty,
+    /// The graph at this place gives other stations than the first.
+    GraphsDiffer(usize),
+}
+
+impl std::fmt::Display for StationsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Format(cause) => write!(f, "a patrol graph: {cause}"),
+            Self::MissingVertex { edge, vertex } => write!(f, "edge {edge} names vertex {vertex}, which the graph lacks"),
+            Self::BodyState { edge, value } => write!(f, "edge {edge} has body state {value}: 0 or 1"),
+            Self::Wait { edge, wait } => write!(
+                f,
+                "edge {edge} waits {wait} ms: a post's edge waits, a loop's edge neither waits nor crouches"
+            ),
+            Self::TwoPosts(vertex) => write!(f, "vertex {vertex} has two posts"),
+            Self::Branches(vertex) => write!(f, "a loop branches at vertex {vertex}"),
+            Self::PostOnLoop(vertex) => write!(f, "vertex {vertex} is a post and a loop's corner"),
+            Self::OpenPath(vertex) => write!(f, "a path does not close at vertex {vertex}"),
+            Self::TooFewCorners(corners) => {
+                write!(f, "a loop of {corners} corners: {} at least", Loop::MIN_CORNERS)
+            }
+            Self::SameCorner(at) => write!(f, "a loop's corner {at} is where the next one is"),
+            Self::NotFinite => f.write_str("a position is not a finite number"),
+            Self::Empty => f.write_str("no post and no loop"),
+            Self::GraphsDiffer(at) => write!(f, "patrol graph {at} differs from the first"),
+        }
+    }
+}
+
+impl std::error::Error for StationsError {}
+
+/// What a map's project gives a shooting range ([`super::maps::MapMode::shooting_range`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MapStations {
+    /// The project has no patrol graph: no range can be played on it.
+    None,
+    /// Its patrol graphs, read as stations.
+    Read(&'static Stations),
+    /// Its patrol graphs are no stations, and why: no range can be played on
+    /// it. Nothing else of the map depends on them.
+    Refused(&'static StationsError),
+}
+
+impl MapStations {
+    /// Of a project's `server_objects` table. The values are leaked: the
+    /// rows live as long as the process.
+    pub fn of_server_objects(objects: Option<&ConfigValue>) -> Self {
+        let Some(graphs) = objects.and_then(|objects| objects.get("patrol_graphs")) else {
+            return Self::None;
+        };
+        match Stations::from_patrol_graphs(graphs) {
+            Ok(None) => Self::None,
+            Ok(Some(stations)) => Self::Read(Box::leak(Box::new(stations))),
+            Err(why) => Self::Refused(Box::leak(Box::new(why))),
+        }
+    }
+}
+
+/// The 0.69d range's patrol graph (`projects/shooting_range/test`, every one of
+/// its eight graphs), for tests here and in the match server.
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures {
+    use binary_config_parser::tree::ConfigValue;
+
+    use super::Point;
+
+    /// The donor's fourteen vertices.
+    pub const VERTICES: [Point; 14] = [
+        [-53.735, 1.073, -15.554],
+        [-68.283, 1.485, -16.904],
+        [-88.456, 1.740, 20.873],
+        [-62.647, 1.073, 24.076],
+        [-64.261, 1.266, 12.685],
+        [-90.014, 2.749, -18.497],
+        [-67.276, 1.073, -8.637],
+        [-62.549, 1.073, -15.777],
+        [-60.618, 1.073, -13.887],
+        [-55.701, 1.073, -21.731],
+        [-77.934, 1.088, 7.928],
+        [-77.527, 1.073, 15.345],
+        [-78.172, 1.073, 25.899],
+        [-80.068, 1.073, 13.885],
+    ];
+
+    /// The donor's edges: `(p0, p1, body_state, min_aim_time_in_ms)`.
+    pub const EDGES: [(i32, i32, i32, i32); 14] = [
+        (0, 0, 0, 1_000_000_000),
+        (1, 1, 0, 1_000_000_000),
+        (2, 2, 1, 1_000_000_000),
+        (3, 3, 1, 1_000_000_000),
+        (4, 4, 0, 1_000_000_000),
+        (5, 5, 0, 1_000_000_000),
+        (6, 8, 0, 0),
+        (8, 9, 0, 0),
+        (9, 7, 0, 0),
+        (7, 6, 0, 0),
+        (10, 11, 0, 0),
+        (11, 12, 0, 0),
+        (12, 13, 0, 0),
+        (13, 10, 0, 0),
+    ];
+
+    /// The donor's team-1 respawn points, in its order, and the station each
+    /// one is: `Post(vertex)` or `Loop(first corner's vertex)`.
+    pub const SPAWNS: [(Point, Station); 8] = [
+        ([-64.150, 1.073, 12.814], Station::Post(4)),
+        ([-77.703, 1.073, 7.751], Station::Loop(10)),
+        ([-53.831, 1.073, -15.628], Station::Post(0)),
+        ([-62.401, 1.073, 23.996], Station::Post(3)),
+        ([-89.949, 2.729, -18.750], Station::Post(5)),
+        ([-68.092, 1.566, -16.752], Station::Post(1)),
+        ([-67.436, 1.073, -8.307], Station::Loop(6)),
+        ([-88.421, 1.864, 20.906], Station::Post(2)),
+    ];
+
+    /// A donor spawn's station, by the donor's vertex numbers.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Station {
+        Post(usize),
+        Loop(usize),
+    }
+
+    /// A graph of `vertices` and `edges`, as a project's table holds it.
+    pub fn graph(vertices: &[Point], edges: &[(i32, i32, i32, i32)]) -> ConfigValue {
+        let vertex = |position: &Point| ConfigValue::Named(vec![("position".into(), ConfigValue::Float3(*position))]);
+        let edge = |&(p0, p1, body_state, wait): &(i32, i32, i32, i32)| {
+            ConfigValue::Named(vec![
+                ("p1".into(), ConfigValue::Integer(p1)),
+                ("min_aim_time_in_ms".into(), ConfigValue::Integer(wait)),
+                ("selection_weight".into(), ConfigValue::Integer(1)),
+                ("max_aim_time_in_ms".into(), ConfigValue::Integer(wait)),
+                ("movement_type".into(), ConfigValue::Integer(0)),
+                ("max_distance".into(), ConfigValue::Integer(10_000)),
+                ("p0".into(), ConfigValue::Integer(p0)),
+                ("body_state".into(), ConfigValue::Integer(body_state)),
+            ])
+        };
+        ConfigValue::Named(vec![
+            ("team_id".into(), ConfigValue::Integer(1)),
+            ("patrol_path_full_name".into(), ConfigValue::String("logic/bots/patrol_path".into())),
+            ("edges".into(), ConfigValue::Indexed(edges.iter().map(edge).collect())),
+            ("vertices".into(), ConfigValue::Indexed(vertices.iter().map(vertex).collect())),
+        ])
+    }
+
+    /// The donor's `patrol_graphs` table: eight of the same graph.
+    pub fn donor_graphs() -> ConfigValue {
+        ConfigValue::Indexed((0..8).map(|_| graph(&VERTICES, &EDGES)).collect())
+    }
+
+    /// The donor's stations, read.
+    pub fn donor_stations() -> super::Stations {
+        super::Stations::from_patrol_graphs(&donor_graphs())
+            .expect("the donor's graphs are stations")
+            .expect("the donor has graphs")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fixtures::{EDGES, VERTICES, donor_graphs, donor_stations, graph};
+    use super::*;
+
+    #[test]
+    fn the_donors_graph_gives_six_posts_two_crouched_and_two_loops_in_order() {
+        let stations = donor_stations();
+        let posts: Vec<(Point, Stance)> = stations.posts().iter().map(|post| (post.position, post.stance)).collect();
+        use Stance::{Crouched, Standing};
+        assert_eq!(
+            posts,
+            [
+                (VERTICES[0], Standing),
+                (VERTICES[1], Standing),
+                (VERTICES[2], Crouched),
+                (VERTICES[3], Crouched),
+                (VERTICES[4], Standing),
+                (VERTICES[5], Standing),
+            ]
+        );
+        let loops: Vec<&[Point]> = stations.loops().iter().map(Loop::corners).collect();
+        assert_eq!(
+            loops,
+            [
+                &[VERTICES[6], VERTICES[8], VERTICES[9], VERTICES[7]][..],
+                &[VERTICES[10], VERTICES[11], VERTICES[12], VERTICES[13]][..],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_project_without_graphs_has_no_stations() {
+        assert_eq!(MapStations::of_server_objects(None), MapStations::None);
+        let objects = ConfigValue::Named(vec![("respawn_points".into(), ConfigValue::Indexed(Vec::new()))]);
+        assert_eq!(MapStations::of_server_objects(Some(&objects)), MapStations::None);
+        let empty = ConfigValue::Named(vec![("patrol_graphs".into(), ConfigValue::Indexed(Vec::new()))]);
+        assert_eq!(MapStations::of_server_objects(Some(&empty)), MapStations::None);
+        let donor = ConfigValue::Named(vec![("patrol_graphs".into(), donor_graphs())]);
+        assert!(matches!(MapStations::of_server_objects(Some(&donor)), MapStations::Read(stations) if *stations == donor_stations()));
+    }
+
+    #[test]
+    fn bad_graphs_are_errors() {
+        let one = |edges: &[(i32, i32, i32, i32)]| {
+            Stations::from_patrol_graphs(&ConfigValue::Indexed(vec![graph(&VERTICES, edges)]))
+        };
+        // A loop of two corners.
+        assert_eq!(one(&[(6, 8, 0, 0), (8, 6, 0, 0)]), Err(StationsError::TooFewCorners(2)));
+        // An edge to a vertex the graph lacks.
+        assert_eq!(
+            one(&[(0, 0, 0, 1_000), (6, 14, 0, 0)]),
+            Err(StationsError::MissingVertex { edge: 1, vertex: 14 })
+        );
+        assert_eq!(one(&[(-1, 0, 0, 0)]), Err(StationsError::MissingVertex { edge: 0, vertex: -1 }));
+        // A path that does not close, one that branches, a post on a loop.
+        assert_eq!(one(&[(6, 8, 0, 0), (8, 9, 0, 0)]), Err(StationsError::OpenPath(9)));
+        assert_eq!(
+            one(&[(6, 8, 0, 0), (8, 9, 0, 0), (9, 6, 0, 0), (6, 7, 0, 0)]),
+            Err(StationsError::Branches(6))
+        );
+        assert_eq!(
+            one(&[(6, 6, 0, 1_000), (6, 8, 0, 0), (8, 9, 0, 0), (9, 6, 0, 0)]),
+            Err(StationsError::PostOnLoop(6))
+        );
+        // A post that does not wait, a walk that crouches, an unknown stance.
+        assert_eq!(one(&[(0, 0, 0, 0)]), Err(StationsError::Wait { edge: 0, wait: 0 }));
+        assert_eq!(
+            one(&[(6, 8, 1, 0), (8, 9, 0, 0), (9, 6, 0, 0)]),
+            Err(StationsError::Wait { edge: 0, wait: 0 })
+        );
+        assert_eq!(one(&[(0, 0, 2, 1_000)]), Err(StationsError::BodyState { edge: 0, value: 2 }));
+        assert_eq!(one(&[]), Err(StationsError::Empty));
+        // A graph that gives other stations than the first.
+        let mut edges = EDGES.to_vec();
+        edges[2].2 = 0;
+        let differ = ConfigValue::Indexed(vec![graph(&VERTICES, &EDGES), graph(&VERTICES, &edges)]);
+        assert_eq!(Stations::from_patrol_graphs(&differ), Err(StationsError::GraphsDiffer(1)));
+        // A vertex with no position.
+        let bare = ConfigValue::Indexed(vec![ConfigValue::Named(vec![(
+            "vertices".into(),
+            ConfigValue::Indexed(vec![ConfigValue::Named(Vec::new())]),
+        )])]);
+        assert!(matches!(Stations::from_patrol_graphs(&bare), Err(StationsError::Format(_))));
+        // Refused data is kept as such, not a panic.
+        let objects = ConfigValue::Named(vec![("patrol_graphs".into(), differ)]);
+        assert!(matches!(
+            MapStations::of_server_objects(Some(&objects)),
+            MapStations::Refused(StationsError::GraphsDiffer(1))
+        ));
+    }
+
+    #[test]
+    fn a_loop_is_three_distinct_corners_or_more() {
+        assert_eq!(Loop::new(vec![[0.0; 3]; 2]), Err(StationsError::TooFewCorners(2)));
+        assert_eq!(
+            Loop::new(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]),
+            Err(StationsError::SameCorner(1))
+        );
+        assert_eq!(
+            Loop::new(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [f32::NAN, 0.0, 1.0]]),
+            Err(StationsError::NotFinite)
+        );
+        assert!(Loop::new(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]]).is_ok());
+        assert_eq!(Stations::new(Vec::new(), Vec::new()), Err(StationsError::Empty));
+    }
+}
