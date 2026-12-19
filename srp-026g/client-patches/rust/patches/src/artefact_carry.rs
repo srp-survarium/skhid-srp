@@ -275,7 +275,7 @@ pub fn on_hud(ctx: &Context<'_>) {
     let local = native::local_player(ctx);
     if local.as_ref().is_some_and(|player| crate::artefact_hunt::offers(player) || crate::catch_battery::offers(player)) {
         crate::weapon_pickup::aim(ctx, None);
-        crate::range_desk::aimed(ctx.thread(), false);
+        crate::range_desk::aimed(ctx.thread(), None);
         HINT.set(ctx.thread(), None);
         return;
     }
@@ -283,8 +283,9 @@ pub fn on_hud(ctx: &Context<'_>) {
     let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
     let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry && grenade.is_none()));
     // Then the range desk (`shooting-range-desk.md`, 2.10).
-    let desk = gun.is_none() && !carry && grenade.is_none() && crate::range_desk::aims(ctx.thread(), local.as_ref());
+    let desk = (gun.is_none() && !carry && grenade.is_none()).then(|| crate::range_desk::aims(ctx.thread(), local.as_ref())).flatten();
     crate::range_desk::aimed(ctx.thread(), desk);
+    let desk = desk.is_some();
     let offer = match grenade {
         Some(grenade) => Some(Offer::Grenade(grenade)),
         None if carry => Some(Offer::Teammate),

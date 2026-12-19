@@ -53,12 +53,6 @@ site = "game_world.deactivate"
 handler = "on_deactivate"
 order = 12
 
-# the lobby movie's calls: the sandbox's Go at the desk (srp_desk_pick)
-[[hook]]
-site = "lobby.callback"
-handler = "on_lobby_call"
-order = 7
-
 # each frame: a request due to the match server (client report kind 9)
 [[hook]]
 site = "game.tick"

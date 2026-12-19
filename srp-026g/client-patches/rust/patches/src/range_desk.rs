@@ -148,8 +148,14 @@ pub fn on_place_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match played {
         Played::Started { dropped: false } | Played::Received => {}
         Played::Started { dropped: true } => log::line_of(&[&at, &[Text("a build began before the one coming ended (dropped)")]]),
-        Played::Chosen(index, _) => log::line_of(&[&at, &[Text("chose build "), Dec(u32::from(index.get()))]]),
-        Played::Refused => log::line_of(&[&at, &[Text("the server refused its build (its log says why)")]]),
+        Played::Chosen(index, _) => {
+            crate::range_desk_menu::answered(thread, tick.place, true);
+            log::line_of(&[&at, &[Text("chose build "), Dec(u32::from(index.get()))]]);
+        }
+        Played::Refused => {
+            crate::range_desk_menu::answered(thread, tick.place, false);
+            log::line_of(&[&at, &[Text("the server refused its build (its log says why)")]]);
+        }
         Played::Fault(fault) => log::line_of(&[&at, &[Text("a value the server never sends: "), Text(match fault {
             range_desk::Fault::DataWithoutNew => "bits with no build coming",
             range_desk::Fault::Undecodable => "bits that are no build",
@@ -158,6 +164,7 @@ pub fn on_place_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             range_desk::Fault::NoSuchBuild(_) => "a build not listed chosen",
         })]]),
         Played::Listed(index, _) => {
+            crate::range_desk_menu::answered(thread, tick.place, true);
             let Some(player) = tick.player else {
                 log::line_of(&[&at, &[Text("build listed, NOT cooked: the place has no player")]]);
                 return Flow::Continue;
@@ -313,15 +320,16 @@ pub fn on_project_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Whether the local player, alive in a range match, aims at the desk (artefact_carry's prompt,
-/// after the gun's): "Change weapon (E)".
-pub fn aims(thread: &Thread, viewer: Option<&crate::vostok::world::Player<'_>>) -> bool {
-    let (Some(viewer), Some(place)) = (viewer, PLACE.get(thread)) else { return false };
-    running(thread) && viewer.alive() && crate::weapon_pickup::aims_at(viewer, &place.pose)
+/// The place of the local player when he, alive in a range match, aims at the desk (artefact_carry's
+/// prompt, after the gun's): "Change weapon (E)".
+pub fn aims(thread: &Thread, viewer: Option<&crate::vostok::world::Player<'_>>) -> Option<u8> {
+    let (Some(viewer), Some(place)) = (viewer, PLACE.get(thread)) else { return None };
+    (running(thread) && viewer.alive() && crate::weapon_pickup::aims_at(viewer, &place.pose)).then(|| viewer.place())
 }
 
 /// Use's press at the desk: down while the desk is the prompt's opens the menus; the press stays
-/// the desk's (Use cleared) until Use is let go, so nothing else takes it.
+/// the desk's (Use cleared) until Use is let go, so nothing else takes it. The menus' close makes
+/// it the desk's too, so that Use held as they close (the key that closed them) opens nothing.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Press {
     Up,
@@ -330,25 +338,37 @@ enum Press {
 }
 
 static PRESS: GameCell<Press> = GameCell::new(Press::Up);
-static AIMED: GameCell<bool> = GameCell::new(false);
+/// The local player's place while the prompt is the desk's.
+static AIMED: GameCell<Option<u8>> = GameCell::new(None);
 
 /// The hud's update (artefact_carry's `on_hud`): what the prompt shows, for the input's end.
-pub fn aimed(thread: &Thread, at_desk: bool) {
+pub fn aimed(thread: &Thread, at_desk: Option<u8>) {
     AIMED.set(thread, at_desk);
+}
+
+/// The desk's menus closed (`range_desk_menu`): Use is the desk's until it is let go.
+pub fn menu_closed(thread: &Thread) {
+    PRESS.set(thread, Press::Desk);
+}
+
+/// The build `place` has chosen, if any: what the desk's menus open on.
+fn in_hand(thread: &Thread, place: u8) -> Option<Build> {
+    let Desk::Range { state, .. } = DESK.get(thread) else { return None };
+    range_desk::Place::new(place).and_then(|place| state.chosen(place)).map(|(_, build)| build)
 }
 
 /// The input builder's end (artefact_carry's `on_input_end`, after the gun's pickup).
 pub fn on_input_end(handler: &mut crate::vostok::InputHandler<'_>, thread: &Thread) {
     let actions = handler.actions().bits();
     let down = actions & weapon_pickup::USE != 0;
-    let next = match (PRESS.get(thread), down) {
-        (_, false) => Press::Up,
-        (Press::Up, true) if AIMED.get(thread) => {
-            crate::range_desk_menu::open(thread);
+    let next = match (PRESS.get(thread), down, AIMED.get(thread)) {
+        (_, false, _) => Press::Up,
+        (Press::Up, true, Some(place)) => {
+            crate::range_desk_menu::asked(thread, place, in_hand(thread, place));
             Press::Desk
         }
-        (Press::Up, true) => Press::Other,
-        (held, true) => held,
+        (Press::Up, true, None) => Press::Other,
+        (held, true, _) => held,
     };
     PRESS.set(thread, next);
     if next == Press::Desk {
@@ -357,9 +377,6 @@ pub fn on_input_end(handler: &mut crate::vostok::InputHandler<'_>, thread: &Thre
 }
 
 // ---- the request: the sandbox's Go at the desk (shooting-range-desk.md, 2.4 and 2.9) ----------
-
-/// The movie's call of the sandbox's Go at the desk.
-const PICK: &[u8] = b"srp_desk_pick";
 
 /// This game's requests: the next one's number, and the one the next frame sends.
 #[derive(Clone, Copy)]
@@ -373,7 +390,7 @@ static REQUESTS: GameCell<Requests> = GameCell::new(Requests { next: 0, due: Non
 /// `srp_desk_pick(gun, scope, muzzle, grip, second sight, side, parts mask, round)`'s eight whole
 /// numbers as a build (0 none for a module; the side 0 left, 1 right; the parts mask patch 418's):
 /// the structural rule of `range_desk::Build`. What fits is the server's check.
-fn requested(arguments: [Option<u32>; 8]) -> Option<Build> {
+pub fn requested(arguments: [Option<u32>; 8]) -> Option<Build> {
     let [gun, scope, muzzle, grip, second, side, parts, round] = arguments;
     let dict = |n: Option<u32>| u16::try_from(n?).ok();
     let mut bytes = [0u8; Build::BYTES];
@@ -386,28 +403,15 @@ fn requested(arguments: [Option<u32>; 8]) -> Option<Build> {
     Build::decode(&bytes)
 }
 
-/// The lobby movie's calls (`lobby.callback`): the sandbox's Go at the desk, in a range match only,
-/// asks the match server for the build (sent at the next frame, `on_frame`).
-pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<crate::vostok::RangeDeskOnLobbyCallExit> {
-    {
-        let Some(call) = crate::vostok::LobbyCall::at(ctx) else { return Flow::Continue };
-        if call.method().to_bytes() != PICK {
-            return Flow::Continue;
-        }
-        let thread = call.thread();
-        let build = requested(core::array::from_fn(|n| call.uint_argument(n as u32))).filter(|_| call.argument_count() == 8);
-        match (running(thread), build) {
-            (false, _) => log::refusal(thread, &[Text("range desk: srp_desk_pick outside a shooting range: refused")]),
-            (true, None) => log::refusal(thread, &[Text("range desk: srp_desk_pick refused: not eight whole numbers of a build")]),
-            (true, Some(build)) => {
-                let requests = REQUESTS.get(thread);
-                REQUESTS.set(thread, Requests { due: Some(build), ..requests });
-            }
-        }
+/// The sandbox's Go at the desk (`range_desk_menu`): `build` asked for at the next frame. Only in a
+/// range match (the menus come up in no other).
+pub fn ask(thread: &Thread, build: Build) {
+    if !running(thread) {
+        log::refusal(thread, &[Text("range desk: a pick outside a shooting range: refused")]);
+        return;
     }
-    // the menu's own handlers answer al 1, handled (GFx's caller drops it)
-    ctx.set_reg(crate::vostok::Reg::Eax, 1);
-    Flow::Exit(crate::vostok::RangeDeskOnLobbyCallExit::Done)
+    let requests = REQUESTS.get(thread);
+    REQUESTS.set(thread, Requests { due: Some(build), ..requests });
 }
 
 /// Each frame (`game.tick`): a request due goes to the match server as a client report (kind 9,

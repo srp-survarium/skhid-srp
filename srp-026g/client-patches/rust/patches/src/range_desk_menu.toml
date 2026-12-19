@@ -1,0 +1,41 @@
+# The shooting range desk's menus over the match (docs/notes/shooting-range-desk.md, 2.9): the
+# lobby movie in its desk mode shown into the game world's scene, an input handler of ours (a copy
+# of game_options' vtable) before the game world's. The logic is range_desk_menu.rs over
+# vostok/desk_menu.rs; range_desk.rs asks for it (Use at the desk) and tells it the server's answers.
+name = "range_desk_menu"
+patch = 85
+
+# the frame's end, after its input, world and network ticks: the menus shown, advanced, hidden
+[[hook]]
+site = "game.frame_end"
+handler = "on_frame_end"
+order = 1
+
+# the match's scene left: the menus hidden before the game takes its own handler and menu away
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 0
+
+# the lobby movie's calls, before every other handler of them (patch 418's too): the desk mode's
+# two, and while the menus are up all but a few swallowed
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = -1
+
+# the handler: a copy of game_options' input handler vtable, its key handler and priority ours
+[[vtable]]
+name = "handler"
+source = "game_options_methods"
+check = "check_range_desk_menu_026g.py"
+
+[[hook]]
+site = "desk_menu.on_keyboard"
+handler = "on_keyboard"
+proof = "driven: a key through the input world's dispatch to the added handler"
+
+[[hook]]
+site = "desk_menu.priority"
+handler = "on_priority"
+proof = "driven: add_handler's input_priority (0x3B7E04)"

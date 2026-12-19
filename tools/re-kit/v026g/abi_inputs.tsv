@@ -8808,3 +8808,11 @@ va	name	location	role	basis
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	ESI at 0x297D31	the effect after choosing variant +39h and before binding it into the queued sound	observed
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	EDI at 0x297D31	animation_callback_params still live, +10h event time and +8 event id	observed
 0x0023b820	survarium::game_world_ui::update_current_object	entry ESP+4	game_world_ui in EBX, +2E4h the ammunition info, +330h the ammo type, +324h the queue size copied at 0x23BB04..0x23BB4A to the third argument of the HUD call	observed
+0x003b7d60	vostok::input::input_world::add_handler	ECX	the input world (the game's +5358h, game::tick's dispatch 0x1ECB56)	observed
+0x003b7d60	vostok::input::input_world::add_handler	entry ESP+4	the handler to add: put in the list by its input_priority (its vtable+10h, 0x3B7E04); one already in the set is an assert (0x3B7D8D)	observed
+0x003b7e70	vostok::input::input_world::remove_handler	ECX	the input world (the game's +5358h)	observed
+0x003b7e70	vostok::input::input_world::remove_handler	entry ESP+4	the handler to take out; one not in the set is an assert (0x3B7E97)	observed
+0x00201080	survarium::game_options::tick	EAX	the frame's dt in ms (game::tick's EDI, 0x1ECBF8): the menu's (+0Ch) and cursor's (+10h) movies advanced by dt x 0.001 s (Advance, the movie's vtable+5Ch)	observed
+0x00201080	survarium::game_options::tick	ESI	the options: [[+0Ch]+108h]+4 and [[+10h]+108h]+4 the two movies	observed
+0x002015e0	survarium::game_options::on_keyboard_action	entry ESP+4	the input world (process_keyboard 0x1FDD70's ECX, 0x2016AF)	observed
+0x002080c0	survarium::game_options::input_priority	ECX	the handler, unread (game_options', the console's and the chat's input_priority)	observed

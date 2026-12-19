@@ -233,7 +233,7 @@ pub fn on_mouse(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if recording(thread)
         && let Some(read) = MouseRead::at(ctx)
     {
-        let view = MatchView::now(thread);
+        let view = MatchView::now(thread, crate::range_desk_menu::is_open(thread));
         let looking = view.active && view.cursor() == MatchCursor::Hidden;
         apply(thread, Event::Mouse { moment: moment(thread), read, looking }, &Later);
     }
