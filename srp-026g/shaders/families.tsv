@@ -147,7 +147,7 @@ gather_luminance_histogram_downsample_scene_color.ps	ps	1	1676	identical 1	ident
 gather_luminance_in_range.ps	ps	1	1096	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
 gbuffer_emissive_pass.ps	ps	142	295936	identical 142	far 8+0 instr 23% of 64	none	none	0.10b	0.26e:142 0.23h:72 0.21d:36 0.20e:36 0.1.1e:16 0.10b:16	3.3 Emission; 11 The captured frame	-
 gbuffer_nomaterial_pass.ps	ps	30	21536	identical 30	far 0+0 instr 125%	none	none	0.10b	0.26e:30 0.23h:30 0.21d:26 0.20e:26	9.3 One-layer transparency	-
-gbuffer_pass.ps	ps	5918	23540752	near 4070+516 instr 4%	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
+gbuffer_pass.ps	ps	5918	23540752	near 4080+522 instr 4%	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
 geometry_depth_pass.ps	ps	14	21660	none	near 0+0 instr 3%	none	none	0.10b	0.26e:14 0.23h:14	-	-
 ghost.ps	ps	1	432	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 god_rays.ps	ps	4	12420	identical 4	far 0+0 instr 14%	none	error 4	0.10b	0.26e:4 0.23h:4	8 Sky and atmosphere	-
@@ -187,10 +187,10 @@ motion_blur.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 
 motion_blur_apply.ps	ps	1	612	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	10.2 Motion blur	-
 motion_vectors_accumulation.ps	ps	51	75776	none	near 0+12 instr 2%	none	none	0.10b	0.26e:51 0.23h:51 0.21d:21 0.20e:21	10.1 Motion vectors and TAA	-
 obb_light_accumulator.ps	ps	8	54040	identical 8	far 0+0 instr 16%	none	none	0.10b	0.26e:8	-	-
-offscreen_particle_lighting.ps	ps	4320	27812016	none	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
+offscreen_particle_lighting.ps	ps	4320	27812016	near 4026+104 instr 0%	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
 olta.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 olta_blend.ps	ps	2	5916	identical 2	far 0+0 instr 107%	none	none	0.10b	0.26e:2 0.23h:2	9.2 Other passes, one line each; 9.3 One-layer transparency	-
-particle_selected.ps	ps	1	620	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+particle_selected.ps	ps	1	620	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 pick_lighting_luminace.ps	ps	1	1188	identical 1	far 0+0 instr 60%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 pick_lighting_luminace.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 plane_spot_light_accumulator.ps	ps	8	59848	identical 8	far 0+0 instr 15%	none	none	0.10b	0.26e:8	-	-
@@ -272,7 +272,7 @@ ui_font.ps	ps	1	692	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21
 vertex_base.vs	vs	153	582556	identical 153	far 24+0 instr 33% of 64	none	none	0.10b	0.26e:153 0.23h:112 0.21d:48 0.20e:48 0.1.1e:48 0.10b:48	2.2 Vertex layouts	-
 vertex_base_bake_decal_occlusion.vs	vs	15	69380	identical 15	none	none	none	-	0.26e:15 0.23h:6 0.21d:3 0.20e:3	-	-
 vertex_base_lpv.vs	vs	15	35244	identical 15	far 5+0 instr 52%	none	none	0.10b	0.26e:15 0.23h:12 0.21d:5 0.20e:5 0.1.1e:5 0.10b:5	-	-
-vertex_base_offscreen_particle_lighting.vs	vs	480	2611552	none	none	none	none	-	0.26e:480 0.23h:320 0.21d:96 0.20e:96	-	-
+vertex_base_offscreen_particle_lighting.vs	vs	480	2611552	identical 480	none	none	none	-	0.26e:480 0.23h:320 0.21d:96 0.20e:96	-	-
 vertex_base_shadow.vs	vs	80	216736	identical 80	far 24+0 instr 29% of 64	none	none	0.10b	0.26e:80 0.23h:58 0.21d:24 0.20e:24 0.1.1e:24 0.10b:24	-	-
 vertex_base_shadow_batched.vs	vs	42	145280	identical 42	far 19+0 instr 38%	none	none	0.10b	0.26e:42 0.23h:38 0.21d:19 0.20e:19 0.1.1e:19 0.10b:19	-	-
 vertex_base_unwrap.vs	vs	15	68220	identical 15	none	none	none	-	0.26e:15 0.23h:6 0.21d:3 0.20e:3	-	-
