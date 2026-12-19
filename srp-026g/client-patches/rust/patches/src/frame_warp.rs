@@ -33,6 +33,7 @@ pub mod half;
 pub mod homography;
 pub mod look;
 pub mod shown;
+pub mod split;
 
 use crate::by_frame::{self, ByFrame};
 use crate::mouse_stream::{FrameWarp, Mark, Reader, Seq, frame_warp};

@@ -883,6 +883,16 @@ pub fn polled_to(thread: &Thread) -> Option<Mark> {
     })
 }
 
+/// The mouse stream's marks the last poll handed the game between: the
+/// frame's own input was made of what came from the first to the second
+/// (patch 421 cuts it there). None while the mouse is not the stream's.
+pub fn polled_range(thread: &Thread) -> Option<(Mark, Mark)> {
+    MOUSE.with(thread, |mouse| match mouse {
+        Source::Raw(Raw { feed: Feed::Stream { polling, .. }, .. }) => Some(polling.last_hand()),
+        Source::Raw(_) | Source::Untried | Source::DirectInput => None,
+    })
+}
+
 /// The poll: the input since the last one, none of it while another window
 /// is in front.
 pub fn on_poll(ctx: &mut Context<'_>) -> Flow<RawMouseOnPollExit> {

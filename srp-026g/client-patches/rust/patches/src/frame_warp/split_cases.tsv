@@ -1,0 +1,14 @@
+# check_click_split_026g.py's frames, as frame_warp/split.rs cuts them (its test writes this table)
+# name	before (time,rotation,keys)	now	resync	our inputs, each snapped at its time (;)	the frame's own input (or skip)	the press (time,rotation,keys)
+off the grid, the frame before in its tick	57716,21C3AC78,1	57733	0	57729,9DC32878,1;57730,00000000,21	57733,97AC2324,21	57730,00000000,21
+off the grid, the frame before in the tick before	57699,21C3AC78,1	57733	0	57729,9DC32878,1;57730,00000000,21	57733,97AC2324,21	57730,00000000,21
+off the grid, no rest of the turn	57716,21C3AC78,1	57733	0	57729,9DC32878,1;57730,00000000,21	skip	57730,00000000,21
+the mouse still	57716,21C3AC78,1	57733	0	57730,00000000,21	skip	57730,00000000,21
+nothing before the press, a move after	57716,21C3AC78,1	57733	0	57724,00000000,21	57733,97AE2326,21	57724,00000000,21
+the press on the grid	57733,21C3AC78,1	57766	0	57750,9DC32878,1;57751,00000000,21	57766,97AC2324,21	57751,00000000,21
+the turn piece on the grid	57733,21C3AC78,1	57766	0	57750,9DC32878,1;57751,00000000,21	57766,97AC2324,21	57751,00000000,21
+a frame over two ticks, the frame before's input waiting in the first	57690,21C3AC78,1	57790	0	57704,9DC32878,1;57705,00000000,21	57790,97AC2324,21	57705,00000000,21
+a press a millisecond after the frame before	57716,21C3AC78,1	57733	0	57717,9DC32878,1;57718,00000000,21	57733,97AC2324,21	57718,00000000,21
+a press after the frame's time	57716,21C3AC78,1	57733	0	57732,9DC32878,1	57733,97AC2324,21	57733,97AC2324,21
+the turn piece at the last world loaded	57716,21C3AC78,1	57733	57729	57730,9DC32878,21	57733,97AC2324,21	57730,9DC32878,21
+the press at the frame's time on the grid	57733,21C3AC78,1	57750	0	57748,9DC32878,1;57749,00000000,21	skip	57749,00000000,21
