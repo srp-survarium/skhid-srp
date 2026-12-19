@@ -373,18 +373,18 @@ depends on it), `material.h`, `vertex_input.h`, `psf_parallax.h`.
   eye.z, 0.5, 1)`, at most 25 steps of `t_height_map.x * constant_parallax_scale` (`s_base`, an `[unroll(25)]`
   loop stepping while the height is below the ray), the intersection of the last two in a `[branch]` nearer than 20 m (no
   fade); it moves every map's uv, the normal map's too. At quality 0 the define reads nothing.
-- How the 1,848 permutations that were not identical at 4,070 fell (each counted once, in the first group
+- How the 1,848 permutations that were not identical at 4,070 fell (each counted once, in the first row
   that matches its defines):
 
 | Waited on | close | differ | what it took |
 |---|---|---|---|
+| the steep parallax at quality 3 | 0 | 136 | written (above) |
 | OLTA | 274 | 80 | the stipple test last as `[branch] if (...) clip(-1)`; the roughness before the fresnel, the specular before both, the alpha test after the albedo |
-| fuzziness, no vertex blend | 224 | 136 | the order above: the surface parameters before the normal map, the smoothness after it, the plain normal first |
 | the vertex blend with the alpha test | 0 | 548 | the alpha test's alpha: `lerp(1, a, weight)` with `ALPHA_TEST_CONSIDER_VERTEX_BLEND`, `weight * a` (no 0.4 clip) with technique 2; the mask is the base's alpha without a tiled mask |
 | the vertex blend with the masked colour | 0 | 196 | the masked colour before the blend weight |
 | the blended normal without a normal map | 0 | 112 | the basis flipped for it, its lerp outside the normal map's block; with the alpha-blended normal, that one too |
 | the vertex blend with fuzziness | 10 | 28 | the blended colour read before the weight |
-| the steep parallax at quality 3 | 0 | 136 | written (above) |
+| fuzziness, no vertex blend | 224 | 136 | the order above: the surface parameters before the normal map, the smoothness after it, the plain normal first |
 | the alpha test without a diffuse map | 0 | 36 | it clips the albedo's alpha of 1 |
 | the grass (type 11) without a normal map | 0 | 26 | the grass header's normal: its basis' third column, normalized |
 | the beam trails (type 9) without a normal map | 0 | 10 | the beam-trail header's normal: `m_V` times the vertex normal (the particle-lighting worker's) |
