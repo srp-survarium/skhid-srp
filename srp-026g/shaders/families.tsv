@@ -110,7 +110,7 @@ fill_environment_probe_face_cone.ps	ps	1	3720	identical 1	none	none	none	-	0.26e
 fill_environment_probe_face_diffuse.ps	ps	1	2348	none	none	none	none	-	0.26e:1	-	-
 fill_environment_probe_face_mirror.ps	ps	1	852	identical 1	none	none	none	-	0.26e:1	-	-
 fill_reflective_shadow_map.ps	ps	30	21536	identical 30	far 0+0 instr 448%	none	none	0.10b	0.26e:30 0.23h:30 0.21d:26 0.20e:26	-	-
-fill_reflective_shadow_map_backed.ps	ps	15	19792	none	far 0+0 instr 35%	none	none	0.10b	0.26e:15 0.23h:13 0.21d:12 0.20e:12	-	-
+fill_reflective_shadow_map_backed.ps	ps	15	19792	identical 15	far 0+0 instr 35%	none	none	0.10b	0.26e:15 0.23h:13 0.21d:12 0.20e:12	-	-
 fill_reflective_shadow_map_position.ps	ps	1	536	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 fill_sky_ao_map.ps	ps	1	1160	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 fill_sky_ao_map.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
@@ -147,7 +147,7 @@ gather_luminance_histogram_downsample_scene_color.ps	ps	1	1676	identical 1	ident
 gather_luminance_in_range.ps	ps	1	1096	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
 gbuffer_emissive_pass.ps	ps	142	295936	identical 142	far 8+0 instr 23% of 64	none	none	0.10b	0.26e:142 0.23h:72 0.21d:36 0.20e:36 0.1.1e:16 0.10b:16	3.3 Emission; 11 The captured frame	-
 gbuffer_nomaterial_pass.ps	ps	30	21536	identical 30	far 0+0 instr 125%	none	none	0.10b	0.26e:30 0.23h:30 0.21d:26 0.20e:26	9.3 One-layer transparency	-
-gbuffer_pass.ps	ps	5918	23540752	near 4080+522 instr 4%	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
+gbuffer_pass.ps	ps	5918	23540752	identical 5918	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
 geometry_depth_pass.ps	ps	14	21660	none	near 0+0 instr 3%	none	none	0.10b	0.26e:14 0.23h:14	-	-
 ghost.ps	ps	1	432	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 god_rays.ps	ps	4	12420	identical 4	far 0+0 instr 14%	none	error 4	0.10b	0.26e:4 0.23h:4	8 Sky and atmosphere	-
@@ -187,7 +187,7 @@ motion_blur.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 
 motion_blur_apply.ps	ps	1	612	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	10.2 Motion blur	-
 motion_vectors_accumulation.ps	ps	51	75776	none	near 0+12 instr 2%	none	none	0.10b	0.26e:51 0.23h:51 0.21d:21 0.20e:21	10.1 Motion vectors and TAA	-
 obb_light_accumulator.ps	ps	8	54040	identical 8	far 0+0 instr 16%	none	none	0.10b	0.26e:8	-	-
-offscreen_particle_lighting.ps	ps	4320	27812016	near 4026+104 instr 0%	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
+offscreen_particle_lighting.ps	ps	4320	27812016	near 4074+104 instr 0%	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
 olta.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 olta_blend.ps	ps	2	5916	identical 2	far 0+0 instr 107%	none	none	0.10b	0.26e:2 0.23h:2	9.2 Other passes, one line each; 9.3 One-layer transparency	-
 particle_selected.ps	ps	1	620	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
@@ -263,7 +263,7 @@ system_line_top.vs	vs	1	1260	identical 1	identical 1	none	none	0.10b	0.26e:1 0.2
 temporal_antialiasing.ps	ps	1	3800	identical 1	near 0+0 instr 2%	replacement	near 0+0 instr 2%	0.10b	0.26e:1 0.23h:1	10.1 Motion vectors and TAA	Skhid's resolve (pack temporal-aa, not stock) 0.995 ms median, static map, RTX 3060 Ti (renderer-026g.md 10.1)
 temporal_antialiasing.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10.1 Motion vectors and TAA	-
 temporal_mask.ps	ps	1	3304	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-terrain_gbuffer_pass.ps	ps	60	353012	near 48+0 instr 10%	far 0+0 instr 32%	none	none	0.10b	0.26e:60	3.4 Terrain; 9.3 One-layer transparency	-
+terrain_gbuffer_pass.ps	ps	60	353012	near 59+0 instr 0%	far 0+0 instr 32%	none	none	0.10b	0.26e:60	3.4 Terrain; 9.3 One-layer transparency	-
 test.vs	vs	1	1120	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 tracer.ps	ps	1	940	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 ui.ps	ps	1	664	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
