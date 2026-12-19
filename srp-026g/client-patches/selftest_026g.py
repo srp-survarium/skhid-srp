@@ -2153,14 +2153,17 @@ def test_replay_link(original, image, before):
     listing = ndisasm(body, block.va)
     texts = [text for _, _, text in listing]
     branches = {branch_target(text) for text in texts if branch_target(text) is not None}
-    slots = {int(m.group(1), 16) for text in texts if (m := re.fullmatch(r"call \[(0x[0-9a-f]+)\]", text))}
-    calls = {text for text in texts if text.startswith("call") and branch_target(text) is None}
-    addresses = {int(v, 16) for text in texts for v in re.findall(r"0x[0-9a-f]{7,}", text)} - slots \
+    slot_call = re.compile(r"call \[(?:dword )?(0x[0-9a-f]+)\]")       # ndisasm 2.16: `call [dword 0x870074]`
+    slots = {int(m.group(1), 16) for text in texts if (m := slot_call.fullmatch(text))}
+    others = {text for text in texts
+              if text.startswith("call") and branch_target(text) is None and not slot_call.fullmatch(text)}
+    addresses = {int(v, 16) for text in texts if branch_target(text) is None
+                 for v in re.findall(r"0x[0-9a-f]{7,}", text)} - slots \
         - {P.REPLAY_LINK_BUFFER}
     starts = {address for address, _, _ in listing}
     check(texts[0] == "pusha" and texts[-4:] == ["popa", "mov al,0x1", "pop esi", "ret 0x4"]
           and branches <= starts
-          and calls == {f"call [{slot:#x}]" for slot in slots} | {"call edx"}
+          and others == {"call edx"}
           and {table.get(slot, (None, None))[1] for slot in slots}
           == {"GetModuleFileNameW", "GetModuleHandleA", "GetProcAddress", "CloseHandle"}
           and code[data_at:data_end] == data
