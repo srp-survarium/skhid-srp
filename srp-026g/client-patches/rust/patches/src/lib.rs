@@ -388,5 +388,8 @@ pub mod range_bench;
 // patch 420: the frame warp (#3864, SKHID_FRAME_WARP=on): each first-person frame shown turned to the
 // newest mouse reading at the present stage; its turn and picture maths
 pub mod frame_warp;
+// patch 421: the click split (#3864, SKHID_FRAME_WARP=on): a press of fire cut out of the frame's own input at
+// the picture on screen at it, at its own millisecond
+pub mod frame_split;
 // a value that belongs to a frame, from the logic's tick to the render's draw (patches 420 and 422)
 pub mod by_frame;

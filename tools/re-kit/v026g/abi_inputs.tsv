@@ -8838,3 +8838,14 @@ va	name	location	role	basis
 0x002b2880	Scaleform::Render::D3D1x::HAL::applyBlendModeImpl	ECX	the HAL (thiscall: mov esi,ecx 0x2B2884)	observed
 0x002b2880	Scaleform::Render::D3D1x::HAL::applyBlendModeImpl	entry ESP+4	the BlendMode (3 Multiply): OMSetBlendState of HAL+FB7Ch[mode, + 18 when the next is set] (0x2B2906..0x2B2927); the blend table at 0xADC940, 18 entries of {op, src, dest, src alpha, dest alpha}, the second 18 with SRC_ALPHA made ONE (createBlendStates 0x2B2380)	observed
 0x002b2880	Scaleform::Render::D3D1x::HAL::applyBlendModeImpl	entry ESP+8	whether the source is premultiplied (a byte: +18 entries)	observed
+0x001eede0	survarium::game_world::change_local_input [descriptive]	ECX	the input record (game_world::tick's mov ecx,edi, 0x1F7919): the rotation's two halves, the action mask, the time, the place's word; its 16 bytes copied whole onto change_input's stack (two movq, 0x1EEDE4..0x1EEE0A)	observed
+0x001eede0	survarium::game_world::change_local_input [descriptive]	EAX	the out word change_input writes the input's time into (0x1FB35F; game_world::tick's [esp+14h], -1 before the call)	observed
+0x001eede0	survarium::game_world::change_local_input [descriptive]	entry ESP+4	the match (pvp_match, the world's +4D4Ch): its +1F8h is the core change_input is given (0x1EEE03)	observed
+0x001eede0	survarium::game_world::change_local_input [descriptive]	entry ESP+8	from network: change_input's +18h (0x1EEDE9..0x1EEDF0); 0 for the local input	observed
+0x001eede0	survarium::game_world::change_local_input [descriptive]	entry ESP+0Ch	precise: change_input's +20h (0x1EEDE0, 0x1EEDED); 0, the local path deciding by its own test	observed
+0x002d2e10	survarium::game_world_core::snap_inputs	ESI	the core (game_world_core): its local place's waiting own inputs and kit choices snapped onto their ticks (snap_input 0x2D4E40, 0x2D4F80); nothing for local place 20 (0x2D2E16) or no input event (+4, 0x2D2E1F)	observed
+0x002d2e10	survarium::game_world_core::snap_inputs	EDI	the time: an own input whose next grid tick is at or before it is put on that tick (move's target, 0x2D2E78; synchronize's frame time)	observed
+0x00147110	vostok::floating_timer::ticks [descriptive]	ESI	the floating timer (game+52D8h): base, start, end, held counter (u64 each), rate, extra (f32)	observed
+0x00147110	vostok::floating_timer::ticks [descriptive]	EAX	8 bytes the counter read is stored to (0x14713C)	observed
+0x001eea90	survarium::game::floating_timer_ms [descriptive]	ECX	the floating timer (game::tick's lea ecx,[ebx+52D8h], 0x1EC9E8)	observed
+0x001ee7d0	survarium::player_input::player_input [descriptive]	ESI	the record to make (game_world::tick's lea esi,[esp+20h], 0x1F78C3)	observed

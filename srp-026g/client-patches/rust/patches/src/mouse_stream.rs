@@ -681,6 +681,9 @@ const fn less(a: Buttons, b: Buttons) -> Buttons {
 /// the ring.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Polling {
+    /// Where the last hand began: it handed what came from here to `handed`
+    /// (`handed` itself after a let-go, which hands nothing).
+    began: Mark,
     /// Handed the game (or let go of) up to here.
     handed: Mark,
     /// Taken up to here: the next hand's end.
@@ -696,7 +699,7 @@ pub struct Polling {
 impl Polling {
     /// From `start`, the stream's newest when the poll begins to read it.
     pub fn new(start: Mark) -> Polling {
-        Polling { handed: start, taken: start, game: Buttons::NONE, ignored: start.held() }
+        Polling { began: start, handed: start, taken: start, game: Buttons::NONE, ignored: start.held() }
     }
 
     /// The stream taken up to `newest`: the packets that came since the
@@ -722,6 +725,7 @@ impl Polling {
     /// What was taken let go of: the movement, the wheel and the buttons.
     pub fn let_go(&mut self) {
         self.handed = self.taken;
+        self.began = self.taken;
         self.ignored = self.taken.held();
     }
 
@@ -735,13 +739,19 @@ impl Polling {
         // one the game did not have held: held for this poll (let go at the next)
         let game = either(held, less(pressed, self.game));
         let moved = to.moved_since(from);
-        *self = Polling { handed: to, taken: to, game, ignored };
+        *self = Polling { began: from, handed: to, taken: to, game, ignored };
         Sample { x: moved.x, y: moved.y, wheel: to.totals.wheel.wrapping_sub(from.totals.wheel), held: game }
     }
 
     /// The stream's mark the poll handed the game (or let go of) up to.
     pub fn handed(&self) -> Mark {
         self.handed
+    }
+
+    /// The marks the last hand was between: the game was handed the counts
+    /// and the buttons from the first to the second (none after a let-go).
+    pub fn last_hand(&self) -> (Mark, Mark) {
+        (self.began, self.handed)
     }
 }
 

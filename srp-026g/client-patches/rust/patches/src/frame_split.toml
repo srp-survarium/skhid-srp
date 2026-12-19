@@ -1,0 +1,20 @@
+# Patch 421: the click split, SKHID_FRAME_WARP=on (frame_split.rs, frame_warp/split.rs,
+# vostok/frame_split.rs; docs/notes/frame-warp.md, "Click split"): the frame's own input cut at a
+# press of fire into the turn the picture on screen at the press showed, the press at its own
+# millisecond and the rest. With the switch off its site keeps the game's bytes (written at the
+# start only when it is on) and its member of memory.arenas_ready only asks the switch.
+name = "frame_split"
+patch = 421
+uses = ["frame_warp", "mouse_stream", "raw_mouse"]
+
+# the process's start, after patch 420's (7) and 423's (8): the rule read, the site written
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 10
+
+# game_world::tick about to make the frame's own input (logic thread): a press cut out of it
+[[hook]]
+site = "frame_split.input"
+handler = "on_input"
+install = "on_demand"

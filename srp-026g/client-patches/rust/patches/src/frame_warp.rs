@@ -34,6 +34,7 @@ pub mod homography;
 pub mod layers;
 pub mod look;
 pub mod shown;
+pub mod split;
 
 pub use layers::{on_blend_mode, on_interface, on_lay_over, on_post_interface};
 
