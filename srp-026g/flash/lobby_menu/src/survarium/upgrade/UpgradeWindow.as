@@ -2321,7 +2321,8 @@ package survarium.upgrade
          }
          if(this._sandbox != null)
          {
-            this.sandboxPut(event.target as UpgradeSlot,Boolean(event.dragData.sandboxItem) ? event.dragData.sandboxItem : event.dragData);
+            // a list item, or another slot's (its data carries the item: sandboxSlotData)
+            this.sandboxPut(event.target as UpgradeSlot,event.dragData is ItemData ? event.dragData : event.dragData.sandboxItem);
             return;
          }
          if(int(event.dragData.descriptor) == ItemPlace.SHOP)

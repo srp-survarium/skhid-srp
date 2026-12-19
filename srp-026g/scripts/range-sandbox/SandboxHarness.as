@@ -255,12 +255,12 @@ package
             window.validateNow();
             window.setInventory(inventory);
             window.visible = false;
-            // LobbyMenu.closeModifierWindow: the window hidden, its sandbox ended
+            // LobbyMenu.closeModifierWindow: the window hidden, its sandbox ended (not its
+            // focusCategory: the filter tabs' buttons throw in Ruffle, colorTransform null)
             window.addEventListener(Event.CLOSE,function(e:Event):void
             {
                window.visible = false;
                window.endSandbox();
-               inventory.focusCategory(D("survarium.constants.SuperCategory").NO_FOCUS);
             });
             inventory.addEventListener(String(D("survarium.range.RangeEntry").CHOSEN),this.onChosen);
             at = "the boxes";
@@ -322,7 +322,6 @@ package
          {
             inventory.toggleShopMode(false);
          }
-         inventory.focusCategory(D("survarium.constants.SuperCategory").UPGRADES);
          window.visible = true;
          openedAt = calls().length;
          window.openSandbox(e.item);

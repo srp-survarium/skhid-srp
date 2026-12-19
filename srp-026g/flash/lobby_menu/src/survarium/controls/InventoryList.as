@@ -4458,9 +4458,9 @@ package survarium.controls
             var listed:Object = {};
             if(UpgradeWindow.sandboxOpen)
             {
-               for each(var owned:ItemData in filteredItems)
+               for each(var shown:ItemData in filteredItems)
                {
-                  listed[owned.dictId] = true;
+                  listed[shown.dictId] = true;
                }
             }
             for(i = 0; i < shopCount; ++i)
