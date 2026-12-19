@@ -76,21 +76,26 @@ data has stations. That belongs to the lobby's side of the feature.
 
 ## Still to do
 
-- The converter (resource-porter `v0.10b`, cce9496) stops on this donor: "the donor environment's
-  ssao_intensity". 0.69d's shooting range has no `ssao_intensity` or `ssao_radius` in its environment
-  (every other key the converter reads is there), and `later.rs` `ao_fields` requires both for a
-  donor-lit scene. It needs 0.69d's own values for an environment without them (0.69d's defaults: to
-  be read in its exe), a fix of the converter before the pack can be built.
-- The release build is `build.sh` as it is, with the shared 0.69d packs; `--local-unshared` (every
-  texture the range's own, a bigger pack) is for a local test only.
-- Build the pack (`build.sh`) and add its row, `pack range-069@2 <sha256 of pack.json> ...`, after
-  `cologne-069d`'s in `release/content.tsv`, and its `built` and `shares` rows in
-  `release/pack-sources.tsv`. Until then a content build of this tree stops at the range's rows.
-- Read the build's `port-manifest.json` notes: no damage zone, anomaly or artefact near the targets;
-  the nine points with the donor's names and order (their index is their `point_id`: the edit list
-  addresses the loop starts' zones by index); the static geometry (the first port: 112 models,
-  11.6 MiB).
-- The donor's exposure: a row of the lighting pack's `exposure_profiles` (resource-porter's
-  `three-maps-021-lighting` manifest), as every 0.69d map has.
+- **The converter, upstream.** resource-porter `v0.10b` (cce9496) refuses this donor for a donor-lit
+  scene: "the donor environment's ssao_intensity". 0.69d's shooting range has no `ssao_intensity` or
+  `ssao_radius` in its environment (every other key the converter reads is there). `later.rs`
+  `ao_fields` must take 0.69d's own values for an environment without them, where it now requires
+  both; those two defaults must first be read in the 0.69d exe (the environment's loader), not guessed.
+- **The release-form pack** is `build.sh` as it is: the stock resources.db (`c74078be...`), the shared
+  0.69d packs (`rudnya-069d-14`, `vostok-069d-10`, `school-069d-13`, `cologne-069d-7`) and the fixed
+  converter. Then its row, `pack range-069@2 <sha256 of pack.json> ...`, after `cologne-069d`'s in
+  `release/content.tsv`, and its `built` and `shares` rows in `release/pack-sources.tsv`. The row is
+  not in the manifest yet: only that build gives its sha256, and until it is there a content build of
+  this tree stops at the range's rows.
+- **The exposure**: a row of the lighting pack's `exposure_profiles` (resource-porter's
+  `three-maps-021-lighting`), marker 33021 (`mie_fog_base_height` 33000 + level 21), as every donor-lit
+  0.69d map has.
+- **The local pack** (`build.sh --local-unshared`) is a stand-in for tests only: built over the
+  players' base instead of the stock db, without the shared packs (every texture its own: 239 MiB),
+  and lit by the template (native probes: Vostok's sky, fog, post-process and its ambient occlusion
+  values, not 0.69d's), so it looks otherwise than the release pack will. What it showed (2026-12-19,
+  with the edit list over it): the nine points keep the donor's names and order (index = `point_id`),
+  the converter leaves out every anomaly, damage zone and artefact container (no damage zone in the
+  project), 13 models reused from 0.26g and 95 imported, 161 textures drawn from 0.26g's own files.
 - In the game: the map against 0.69d's, the targets hurt from their first step, a target in every
-  station through a long session, the HUD's clock with 24 hours.
+  station through a long session, the HUD's clock with 24 hours, the patrol graphs' table loaded.
