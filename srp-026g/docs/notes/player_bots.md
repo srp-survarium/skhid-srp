@@ -563,6 +563,27 @@ Of the 79 School v0.21 bush positions without collision, 77 coincide with
 the 91 positions on the original. All five at Chemical Plant coincide.
 Check travel between waypoints, cover and battery returns in play.
 
+Faction Wars shares the 36 Batteries sources. Timed Batteries and Research
+add 48 choices on 16 further daytime layouts of the original eight levels.
+That makes 192 choices on 40 sources before London.
+
+London adds 21 choices across ten independent layouts. Both versions
+offer Batteries, Timed Batteries and Team Deathmatch by day, evening
+and rain. The match retains its selected weather and map id.
+
+- London 0.32 (`v032a_level_09`, level 9) also offers day Research,
+  Blackout and Faction Wars. Evening changes the lamps only. Rain has
+  extra walker collision around a barrel and two plywood panels near
+  (−30, 5.4, 42), so it has its own files for all three modes.
+- London 0.42 (`v044a_level_09`, level 32) shares its daytime files.
+  Evening and rain add the same lamp and glass. Neither London shares
+  navigation with the other.
+
+The weather variants agree on spawns, objectives, anomaly zones and
+bounds within each mode and version. The foliage table includes all
+19 projects. Where evening or rain shares day, bots use the day bushes
+including six that are absent in the other weather.
+
 To check the list, dump all projects from the same mounted game resources
 with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and
 `SRP_GAME_DATA` to the corresponding server game data. Run the ignored
@@ -593,8 +614,9 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 
 - **The match.** The player alone on team 0 and 2N − 1 of the server's
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
-  10 a side, with 36 choices each in Batteries, Team Deathmatch and Blackout.
-  Blackout uses the Batteries map files and bot awareness. Teams are fixed at launch.
+  10 a side. With both Londons the release data has 42 choices each in
+  Batteries and Team Deathmatch, 37 each in Blackout and Faction Wars,
+  30 in Timed Batteries and 25 in Research. Teams are fixed at launch.
   `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its
   uploads are trusted on its word alone (one voucher, as with a test bot),
