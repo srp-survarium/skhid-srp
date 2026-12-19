@@ -154,8 +154,9 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
   4. A piece at or before the last world loaded from the network (core+18FD4h) is refused by
      `change_input` (6, no node, nothing sent: run), and the game makes no own input while the
      frame's time is under the network client's +18h (one past its newest own input's event, set
-     by 0xE5; `game_world::tick` 0x1F78B5). A piece not over both is not made; its turn goes into
-     the next piece.
+     by 0xE5; `game_world::tick` 0x1F78B5). A turn piece not over both is not made, its turn goes
+     into the press; a press not over both is made at the frame's time with the whole turn, as
+     today (refused, the FIRE would be lost).
   5. The pieces replace the game's one call at 0x1F7923; `input_changed` 0x1F64C0 still decides
      whether the frame makes an input at all, and the last-sent fields +340h/+344h are written
      after as today (0x1F793E, 0x1F7944: the frame's turn and keys).
@@ -183,9 +184,9 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
     taken. The world is 500 to 1,000 ms old when it arrives (`RESYNC_WORLD_MIN_AGE_MS`,
     `RESYNC_WORLD_MAX_AGE_MS`), loaded by S + 1,200 (`RESYNC_LOAD_BY_MS`). In that second a player
     who moves the mouse makes 20 grid nodes, which leaves 6: today 2 to 3 clicks in that second
-    set it off (2 to 4 nodes each), cut 2 (3 to 5 each). So the cut moves this
-    limit by under a click: two clicks a second already redo a resync's world today, and only
-    while some game resyncs. Nothing is refused for it.
+    set it off (2 to 4 nodes each), cut 2 (3 to 5 each). So the cut moves this limit by under a
+    click: two clicks a second already redo a resync's world today, and only while some game
+    resyncs. Nothing is refused for it.
   - That limit is the stock game's ring of 27. Since patch 318 (revision 91) a game keeps 128
     nodes a place and 512 input events: in the 1.2 s of a load, 24 grid nodes leave 104 a place
     (about 20 clicks cut, 17 a second), and 512 events less 24 grid times leave about 120 clicks

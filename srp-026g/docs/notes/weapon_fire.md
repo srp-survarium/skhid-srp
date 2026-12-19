@@ -108,6 +108,21 @@ choice. The shells still leave on the same tick.
 3. A weapon with a chamber state empties its chamber, any other takes one from the magazine (0x2E2533).
 4. The recoil's `fire` 0x331C50, the dispersion's 0x331150, the statistics, the wear.
 
+**Two generators.** The weapon's own (+5BCh, minstd) gives the direction: 3 steps a bullet, 3 more a pellet. The
+recoil's is another: x = x x 0x8088405 + 1, a draw (x >> 12) / 2^20, **4 draws a shot in the order right, left,
+top, shake**, seeded with the time the weapon was taken in hand (0x2E2C1E). Both states are saved in a world, so the
+number of shots between two worlds of a body is known exactly. Counted: 364,910 of 365,049 pairs of worlds have a
+draw count that is a multiple of 4 (130 were seeded again); 286,917 of 286,945 pairs of bullet weapons have 3 steps
+a shot; the magazine fell by exactly the shots in 56,617 pairs and by more in none.
+
+**What the kick turns.** The side kick x plays the hands' clip `recoil_horiz` at the fraction 0.5 - 0.5 x of its
+length (0x2E12B6, 0x2E165A); the clip turns the eye bone `Item`, and with it the head matrix (0x2DA4B0), **2.22
+degrees to the right at x = +1 and 2.44 to the left at x = -1**. The shake axis is the weight of the hands' clip
+`camerashake_v2` (0x2E39B0, for any living body), which turns `Item` 0.17 to 0.90 degrees off the aim at weight 1
+(mean 0.59; mean yaw 0.52 to the left) and moves only while the weapon is in its fire state (weapon+330h is the
+weapon machine's current state, its +124h the state's id: 1 show, 2 hide, 3 idle, 4 reload, 5 fire, 6 chamber, 7
+throw, 8 melee; 0x2E13DB).
+
 ## Which eye a shot reads
 
 **A bullet leaves along the eye of the step boundary before its millisecond**: every turn of its
@@ -121,8 +136,9 @@ be in an input of its own at least a millisecond before it (`frame-warp.md`, "Cl
   +40Ch), called from `assign_physics_transform` 0x2D93A0 (0x2D941C dead, 0x2D9485 alive),
   `set_transform` 0x2DAB70 (0x2DABC9) and `deserialize` 0x2DB490 (0x2DB8CC): every rel32 call
   of the image. No other instruction with displacement 44Ch writes it; the readers are
-  `instant_fire`, the camera (0x1F2B98, 0x1F356E), the throws (0x306407, 0x3064E7, 0x30A250
-  through 0x33A7C1) and 0x33AB69.
+  `instant_fire`, the camera (`player::update_camera` 0x1F3480: 0x1F356E, 0x1F35A5), the name
+  label (`render_name`, 0x1F2B98), a trap's place (0x306407, 0x3064E7), melee (0x33AB69) and
+  0x30A250 through 0x33A7C1.
 - **The order** (read in the code). `assign_physics_transform` is the player's delegate in list 4
   (player+6A0h, core+18880h, linked by `insert` 0x2DA943), and `atomic_tick` 0x2D1E20 runs every
   list at every step's end, a part's too. The input stamped T is applied in list 2 (`update_to`
@@ -159,21 +175,6 @@ be in an input of its own at least a millisecond before it (`frame-warp.md`, "Cl
   boundary are not saved, so the yaw is proven and the rest is the reading above; that the
   bullet's matrix is the one the camera of a frame ending at that boundary shows (it reads +44Ch
   too) is read, not measured. Only a game run measures it.
-
-**Two generators.** The weapon's own (+5BCh, minstd) gives the direction: 3 steps a bullet, 3 more a pellet. The
-recoil's is another: x = x x 0x8088405 + 1, a draw (x >> 12) / 2^20, **4 draws a shot in the order right, left,
-top, shake**, seeded with the time the weapon was taken in hand (0x2E2C1E). Both states are saved in a world, so the
-number of shots between two worlds of a body is known exactly. Counted: 364,910 of 365,049 pairs of worlds have a
-draw count that is a multiple of 4 (130 were seeded again); 286,917 of 286,945 pairs of bullet weapons have 3 steps
-a shot; the magazine fell by exactly the shots in 56,617 pairs and by more in none.
-
-**What the kick turns.** The side kick x plays the hands' clip `recoil_horiz` at the fraction 0.5 - 0.5 x of its
-length (0x2E12B6, 0x2E165A); the clip turns the eye bone `Item`, and with it the head matrix (0x2DA4B0), **2.22
-degrees to the right at x = +1 and 2.44 to the left at x = -1**. The shake axis is the weight of the hands' clip
-`camerashake_v2` (0x2E39B0, for any living body), which turns `Item` 0.17 to 0.90 degrees off the aim at weight 1
-(mean 0.59; mean yaw 0.52 to the left) and moves only while the weapon is in its fire state (weapon+330h is the
-weapon machine's current state, its +124h the state's id: 1 show, 2 hide, 3 idle, 4 reload, 5 fire, 6 chamber, 7
-throw, 8 melee; 0x2E13DB).
 
 ## The recoil
 
