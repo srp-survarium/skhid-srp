@@ -197,14 +197,6 @@ pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -
     if !is_gun {
         return Err("no gun of weapon 1's slot");
     }
-    let owned_item = |item: u32| -> Result<&Item, Unfit> {
-        account
-            .inventory
-            .iter()
-            .find(|owned| owned.item_id == item)
-            .filter(|owned| owned.dict_id == weapon)
-            .ok_or("no item of the account's of that weapon")
-    };
     let owns = account.inventory.iter().any(|item| item.dict_id == weapon);
     let offered = shop_offers::price_list().iter().any(|price| price.dict_id == weapon);
     if !owns && !offered {
@@ -212,7 +204,7 @@ pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -
     }
     match &ask.gun {
         AskGun::Owned { item } => {
-            let owned = owned_item(*item)?;
+            let owned = owned_item(account, *item, weapon)?;
             Ok(TestedGun {
                 weapon,
                 owned: Some(owned.item_id),
@@ -222,7 +214,7 @@ pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -
             })
         }
         AskGun::Build { item, build } => {
-            let owned = item.map(owned_item).transpose()?;
+            let owned = item.map(|item| owned_item(account, item, weapon)).transpose()?;
             // An owned gun keeps its cosmetics (decals, camouflage) and rolls; its modules and parts
             // are the ask's.
             let kept: Vec<Upgrade> = owned
@@ -269,6 +261,16 @@ pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -
             })
         }
     }
+}
+
+/// The account's own item `item`, of `weapon`.
+fn owned_item(account: &Account, item: u32, weapon: u16) -> Result<&Item, Unfit> {
+    account
+        .inventory
+        .iter()
+        .find(|owned| owned.item_id == item)
+        .filter(|owned| owned.dict_id == weapon)
+        .ok_or("no item of the account's of that weapon")
 }
 
 /// The modules and parts of a sandbox build as the gun's logical records (item ids 0): each that

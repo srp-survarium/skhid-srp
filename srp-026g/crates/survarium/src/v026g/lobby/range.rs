@@ -17,7 +17,8 @@
 //! - **The link**: just before the first `R1;prepare`, a `9E` with show off and the text
 //!   `range <32 lower-case hex digits>` ([`link_text`]), as a replay's link is sent.
 
-use super::{Ranked, ServerMessage, WireError, elo_rows};
+use super::push::elo_rows;
+use super::{Ranked, ServerMessage, WireError};
 
 /// The start of the ask's text: no player's name.
 pub const ASK_TEXT: &str = "SR1;";

@@ -1,0 +1,158 @@
+# The shooting range: the server side (0.26g)
+
+**Status: built and tested here (unit and lobby tests); not run against a game, not deployed.** The game side (the
+link hook, the updater's `range` verb, the local host `srp_offline range`, the lobby movie's entry and sandbox) is in
+their own pieces; the match itself (the kind `MatchKind::ShootingRange`, the stations, the targets' driver) is
+`match-server`'s `range_targets.rs` and `registry.rs`.
+
+A player tests a gun, owned or not, with any attachments that fit, on the 0.69d range against eight targets that stand,
+crouch and walk and never fire. The match runs on the player's own PC: the real server makes no match, pays nothing and
+records nothing. Offline mode makes the match in its own match server.
+
+## 1. The ask
+
+The game's player search, `4E 06` (Flash `find_players`, as a private room's create in one request, `lobby.md`
+2.16.3). ASCII, at most 255 bytes, every field a decimal number, 0 "none"
+(`survarium::v026g::lobby::range::RangeAsk`):
+
+    SR1;<weapon dict>;<owned item>                                                  the account's own weapon, as it is
+    SR1;<weapon dict>;<owned item>;<scope>;<muzzle>;<grip>;<second sight>;<side>;<ammo>;<parts>
+
+- `<parts>`: part dict ids joined by `,`, each once, at most seven; may be empty. `<side>`: 0 or 1, and 0 when there
+  is no second sight. `<ammo>` 0: the gun's usual round.
+- A text starting `SR1;` is never a player search and gets no search list. The ask is not answered by itself.
+
+## 2. The answers
+
+The movie polls `3B 00 <2 099 000 000> 01` once a second; each poll gets one `91` row at that start
+(`lobby::range::range_answer`): `R1;none`, `R1;prepare`, `R1;starting` or `R1;no;<code>`. Only the asker's own
+session's answer is ever sent.
+
+| code | meaning |
+|---|---|
+| 2 | the ask is none: a weapon neither offered by the shop nor owned, an item that is not the account's or not of that weapon, a module that does not exist, is not of its kind for the gun or does not fit beside the others, a side with no second sight, a part the gun's set does not take or a selection the game's rules refuse, more rolls and parts than the gun's eight places, an ammunition the gun does not fire |
+| 3 | busy: in a match or sent to one, waiting, in a room, in a clan team, in a squad with others, or at the range already |
+| 4 | the game's patch revision is unknown or under the range's least (below) |
+| 5 | the updater said the local host did not start |
+| 6 | the server's game data has no range map |
+| 7 | no "ready" within 60 s |
+| 8 | the range is switched off (`SRP_SHOOTING_RANGE=off`), or the server has no token desk |
+
+The checks run in that order: 8, 6, 4, 3, then the ask itself (2).
+
+**The poll's start lies inside the quick keys' span** (`lobby::presets::QUICK_KEYS_BASE`, three kits of 14^6 orders:
+2 098 000 000 to 2 120 588 607). There it names kit 0's quick-key order of code 1 000 000. The lobby takes the start
+as the range's poll before it reads any preset request, so that one order of kit 0 cannot be saved by its start.
+
+## 3. The player's profile
+
+`lobby_server::v026g::range` (`tested_gun`, `range_profile`), made of a **copy** of the account, which is never written:
+
+- the active kit as it is: its armour, pockets, skills and quick keys;
+- the tested gun as weapon 1, as many rounds of its ammunition in weapon 1's ammo slot as the kit's ammo bags take; no
+  weapon 2 and no other ammunition;
+- the kit is the profile's first and only loaded kit; the others go empty and not loaded, as Arms Race's do;
+- an **owned** gun keeps its camouflage, decals and rolled modifications; in the short form also its modules and parts;
+- a **shop** gun is stock: no rolled modification; its modules and parts are the ask's, their records' item ids new
+  ones that are no item of the account's;
+- the usual round: the one a kit wearing the owned gun loads for it, else the lowest-level round the gun fires;
+- **the gun is never changed for the kit's weight.** A kit too heavy with it is relieved on its armour as Arms Race and
+  Roulette relieve theirs (`roulette::reliefs`): its pieces, the heaviest first, each given the weight relief where its
+  type takes it and it has a free place of its three rolls, then each the carry relief, until the kit is carried. A
+  piece with three rolls already gets none;
+- a kit the match would not load (a covered slot, a pocket type twice) is refused (code 2);
+- no mode notice is shown: the range counts no match of a mode.
+
+## 4. The setup
+
+`session::v026g::range_setup::RangeSetup` with `encode` and `decode`: a version byte (1), the match id, the match
+session, the range map's id and the player's whole match profile. The targets are not in it. A setup is at most
+65 536 bytes; `decode` refuses another version, a field cut short, bytes left over, a kit slot naming no item, and
+values that are none (a team other than 0 or 1, a face past every list, a quick-key code that is no order).
+
+- The match id is fresh: random, never 0, its top bit clear (a static info's id has it set), never one of the lobby's
+  own matches.
+- The match session is the session the game signs its match connection with (`0xD8`): the lobby session's.
+
+## 5. The range match
+
+`lobby_server::v026g::range_match(setup, account_id)`: the lobby's `MatchSetup` of kind `ShootingRange` on the setup's
+map; the player at place 0 on team 0 with the setup's session; the eight targets on team 1, driven by the match server,
+each `Target 1` to `Target 8` in one plain kit (`shooting_range::target_profile`: the stock account's pistol and a clip
+of its round, no armour, no grenade, no pocket item, no skill). Its pool is the growing-roster dialect: every game the
+range admits speaks it. `servers/srp`'s `match_setup` moves it over to the match server's own `MatchSetup`, as the
+lobby's match host does; the offline lobby makes it through its match host, the local host through its registry. Both
+make the same match.
+
+## 6. Online: the real server
+
+1. The ask is checked and the profile made; the setup is kept under a token (`session::v026g::range_desk`): 128 bits
+   from the system's generator, 32 lower-case hex digits, one a session, 90 s of life at most, in memory only. The
+   answer is `prepare`.
+2. Just before the first `prepare`, the game is sent `9E` with show off and the text `range <token>`, once. The
+   packet log redacts every `9E`, as for a replay's link.
+3. The web page (below) serves the setup once and takes the updater's `ready` or `failed`.
+4. On `ready` with its port, the lobby sends `85` "match found" and, once that is acked, `82` with host `127.0.0.1`,
+   that port, the setup's match id, team 0 and the session. The answer is `starting`. The token is withdrawn.
+5. `failed`: `R1;no;5`. Nothing within 60 s: `R1;no;7`. Either withdraws the token.
+
+The real server makes **no match**, settles nothing and records nothing for the range.
+
+### The mark "at the range"
+
+It belongs to the **session**, not the link (`range::Range`, by session id):
+
+- While the host is prepared or the player is at the range, it is busy as a player in a match: a room cannot take it
+  (`rooms`' fit and free checks), it cannot start a match against bots (`pvb_fit`), its Play, clan Play, room create
+  and squad requests start nothing, a squad invite to it is not sent, and its friends see it "in game".
+- Its lobby link has the match link timeout (120 s); a link that goes silent keeps the session as a match does, and
+  the session's wait starts when the mark ends.
+- A new lobby link of the same session keeps it.
+- It ends with the leave (`31`, answered as any leave: `85` state 0, no `97`), with the session's end (a sign-out, a
+  new session of the account, an ended wait), or 10 minutes after "ready" while the session has no lobby link.
+
+## 7. The web page
+
+`web-server/src/range.rs`. Only a `GET` whose target, exactly as sent, is one of these is looked up:
+
+| target | answer |
+|---|---|
+| `/range/<token>` | `200`, `application/octet-stream`, the setup's bytes, once |
+| `/range/<token>/ready?port=<1-65535>` | `200` once, after the setup was served |
+| `/range/<token>/failed?code=<1-255>` | `200` once, after the setup was served |
+
+Everything else under `/range` gets the replays' one "not found" (64 bytes) and counts as a failed lookup of its
+address, with `/replays/`'s: 30 in a minute, then `429` for a minute. Nothing is read from a disk; a log line shows a
+token's first six hex digits only.
+
+## 8. Offline
+
+The offline server (`srp_offline`) is the lobby and the match server in one program: the same ask and checks, then the
+lobby makes the match with `range_match` in its own match server (its account is the player's), answers `starting` and
+sends `85` / `82` as for any match. No link, no token, no `prepare`. The match's end reaches the lobby with no result
+(`Settler::match_ended`): the player is back in the lobby, nothing is settled, nothing goes into the offline journal.
+
+## 9. The range map out of everything else
+
+A map whose project has patrol graphs is a range map (`MapMode::is_range`). `maps::playable` leaves it out: that one
+function feeds the match pools, the rooms' pools and votes, `SRP_MATCH_MAPS`, the wiki's lists and the bots' maps. A
+range match is played on `maps::range_map`, the one map whose stations read, found by its data and never by its id.
+Every stock map has no patrol graph, so every pool is what it was.
+
+## 10. Settings
+
+| setting | default | what |
+|---|---|---|
+| `SRP_SHOOTING_RANGE` | `on` | `off`: every ask is refused with code 8 |
+
+Read once at start with the lobby's others. The range map is the game data's. The least patch revision of a game sent
+to the range is the newest `resources.db` patch the server's game data was made of (`patch_check::
+newest_patch_revision`): the release that ships the range carries its map and the game's link hook in that patch, so
+from then on every game let in has both. No revision number is written in code.
+
+## 11. Not proven
+
+- Nothing here was played against a game: the hand-off to 127.0.0.1, the link hook and the local host are the first
+  live test.
+- What the game does with a `9E` link while its movie polls was read, not seen.
+- The relief of an overloaded kit was tested on the test data's heaviest pieces only.

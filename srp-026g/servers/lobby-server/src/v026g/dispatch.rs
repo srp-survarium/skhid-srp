@@ -708,7 +708,6 @@ impl Core<'_> {
 /// range may not do, as a player in a match cannot (`range`). A room's own requests and a choice
 /// against bots refuse such a player by their rules (`rooms::room_fit_of`, `pvb::pvb_fit`).
 fn starts_something(message: &ClientMessage) -> bool {
-    use survarium::v026g::lobby::important;
     matches!(
         message,
         ClientMessage::Play { .. }
