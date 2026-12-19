@@ -4968,7 +4968,6 @@ st_srp_set_reinforced	Ojačani
 st_srp_set_saboteur	Saboter
 st_srp_set_scout	Izviđač
 st_srp_set_shturm	Shturm
-st_srp_set_skill_points	Bodovi vještina, cijeli komplet
 st_srp_set_sniper	Snajperist
 st_srp_set_snow_20	Snow-20
 st_srp_set_stalker	Stalker
@@ -4989,6 +4988,9 @@ st_srp_sight_distance_note	+ dalje, - bliže
 st_srp_sight_distance_option	Udaljenost nišana
 st_srp_skill_build	Varijanta
 st_srp_skill_build_tip	Varijanta %1$s: bodova %2$s. Desni klik: njezina ikona
+st_srp_skill_points_anomalies	Bodovi poznavanja Šume
+st_srp_skill_points_survival	Bodovi vještina preživljavanja
+st_srp_skill_points_technical	Bodovi tehničkih vještina
 st_srp_skills	Vještine
 st_srp_speed_label	Brzina
 st_srp_speed_title	Brzina kretanja: %1$s

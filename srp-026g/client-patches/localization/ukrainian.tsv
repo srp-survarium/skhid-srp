@@ -4968,7 +4968,6 @@ st_srp_set_reinforced	Укріплений
 st_srp_set_saboteur	Диверсант
 st_srp_set_scout	Розвідник
 st_srp_set_shturm	Штурм
-st_srp_set_skill_points	Очки навичок, увесь комплект
 st_srp_set_sniper	Снайпер
 st_srp_set_snow_20	Сніг-20
 st_srp_set_stalker	Сталкер
@@ -4989,6 +4988,9 @@ st_srp_sight_distance_note	+ далі, - ближче
 st_srp_sight_distance_option	Відстань до прицілу
 st_srp_skill_build	Збірка
 st_srp_skill_build_tip	Збірка %1$s: очок %2$s. Правий клік: її значок
+st_srp_skill_points_anomalies	Очки знання світу
+st_srp_skill_points_survival	Очки навичок виживання
+st_srp_skill_points_technical	Очки технічних навичок
 st_srp_skills	Навички
 st_srp_speed_label	Швидкість
 st_srp_speed_title	Швидкість руху: %1$s

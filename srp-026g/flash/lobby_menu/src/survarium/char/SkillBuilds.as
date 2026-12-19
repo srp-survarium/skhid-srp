@@ -6,7 +6,6 @@ package survarium.char
    import flash.geom.Rectangle;
    import flash.utils.getDefinitionByName;
    import flash.utils.getTimer;
-   import survarium.data.LocalizationData;
 
    // The account's skill builds (skill-loadouts.md): each build's ranks and the active loadout's
    // build, from srp's presets list (LocalPlayerProfile.takePresets), and the build the skills
@@ -53,9 +52,6 @@ package survarium.char
       // The active loadout's set skill points, by tree (a skill id's hundreds): {points, kits, set,
       // icon}, from the list's `P;` row.
       private static var _pools:Object = {};
-
-      // The skills trees' tab names by tree: the exe's (0x224828, data.md).
-      private static const TREE_NAMES:Array = ["st_shooting_skills_label","st_physical_skills_label","st_survival_skills_label","st_engineering_skills_label","st_anomaly_skills_label"];
 
       // An icon picked and not answered: {build, skill, at}; null for none.
       private static var _iconAsked:Object = null;
@@ -106,12 +102,6 @@ package survarium.char
       public static function pool(tree:int) : Object
       {
          return _pools[String(tree)] != undefined ? _pools[String(tree)] : null;
-      }
-
-      // Tree `tree`'s tab name, localized.
-      public static function treeName(tree:int) : String
-      {
-         return tree >= 1 && tree <= TREE_NAMES.length ? LocalizationData.getName(TREE_NAMES[tree - 1]) : "";
       }
 
 

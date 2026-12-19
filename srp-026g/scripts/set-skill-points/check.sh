@@ -4,7 +4,8 @@
 # makes the lobby movie's own SrvCharWindow for the owner's test account of 2026-12-19 (set points in
 # three trees from three kits, the technical tree's five in its row I) and spends every free point on
 # its technical tab: own points first, in the rows the set's points open, the set's last; then shows
-# the survival tab. The pool's label and icon beside the points, the ranks bought with set points.
+# the survival tab, and the kit panel's set card of a set of each tree (its skill points' line names
+# the tree, never a key the movie lacks). The pool's label and icon beside the points, the ranks bought with set points.
 # technical-<size>.png and survival-<size>.png into the work dir. Exits 0 when the run says pass.
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail

@@ -83,6 +83,23 @@ pub struct SkillPoints {
     pub icon: u32,
 }
 
+/// The text of each tree's skill points, the set card's, the wiki's and the site's line ("Technical
+/// skill points  +5"). srp's own texts: the lobby movie is given srp's texts and those its table
+/// maps, and the skills tabs' names are not among them (the exe hands the tabs their names,
+/// `fill_skills_progress` 0x224828). The movie's copy: `ArmourSet.POINTS_TEXTS`.
+const SKILL_POINTS_TEXTS: [(u16, &str); 3] = [
+    (3, "st_srp_skill_points_survival"),
+    (4, "st_srp_skill_points_technical"),
+    (5, "st_srp_skill_points_anomalies"),
+];
+
+impl SkillPoints {
+    /// The localization key of their line ([`SKILL_POINTS_TEXTS`]); none for a tree without one.
+    pub fn text(self) -> Option<&'static str> {
+        SKILL_POINTS_TEXTS.iter().find(|&&(tree, _)| tree == self.tree).map(|&(_, key)| key)
+    }
+}
+
 /// A set as the table says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetRow {

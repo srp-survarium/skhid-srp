@@ -100,14 +100,25 @@ package survarium.item
          return lacks;
       }
 
-      // The skill points the whole set gives (set-skill-points.md), {tree, points, icon}: `tree` its
-      // skills' branch, 3 to 5, `icon` the modifiers atlas's cell of their line, the tree's (-1: none,
-      // in data srp's table check refuses); null for a set that gives none.
+      // The text of each tree's skill points, the set card's line ("Technical skill points"): srp's
+      // own, as the movie has srp's texts and not the skills tabs' names (the exe hands the tabs
+      // theirs). srp's copy: armour_sets.rs `SKILL_POINTS_TEXTS`.
+      private static const POINTS_TEXTS:Object = {
+         3:"st_srp_skill_points_survival",
+         4:"st_srp_skill_points_technical",
+         5:"st_srp_skill_points_anomalies"
+      };
+
+      // The skill points the whole set gives (set-skill-points.md), {tree, points, icon, text}: `tree`
+      // its skills' branch, 3 to 5, `icon` the modifiers atlas's cell of their line, the tree's (-1:
+      // none, in data srp's table check refuses), `text` their line's key; null for a set that gives
+      // none.
       public function get skillPoints() : Object
       {
          var points:int = int(Sets.points[_key]);
          var icon:String = String(Sets.icon[_key]);
-         return points > 0 ? {tree:int(Sets.tree[_key]),points:points,icon:(icon == "" ? -1 : int(icon))} : null;
+         var tree:int = int(Sets.tree[_key]);
+         return points > 0 ? {tree:tree,points:points,icon:(icon == "" ? -1 : int(icon)),text:POINTS_TEXTS[tree]} : null;
       }
 
       // Whether the whole set gives anything: bonus lines, skill points or both.

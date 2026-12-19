@@ -12,8 +12,11 @@ package {
  // spent in its row I: "I spent green ones on lvl1 (5)"), the presets list's `T;` and `P;` rows as
  // srp sends them, the exe's own ranks as fill_char_info gives them. On the technical tab it spends
  // every free point: own points in the rows the set's five open, a set point taken back and spent
- // again after the own, last. Then the survival tab. Traces SETPOINTS lines, `SETPOINTS shot <name>`
- // when a capture is due, and `SETPOINTS RESULT pass|fail: ...`.
+ // again after the own, last. Then the survival tab. The kit panel's set card (KitSetBonus) of a set of
+ // each tree draws its skill points' line. The texts are the game's: srp's own under their names, as
+ // the exe gives them to the lobby (harness_text.py); a key the movie is not given reads "#key" here
+ // as in the game. Traces SETPOINTS lines, `SETPOINTS shot <name>` when a capture is due, and
+ // `SETPOINTS RESULT pass|fail: ...`.
  public class SetPointsHarness extends Sprite {
   private var loader:Loader = new Loader();
   private var failures:Array = [];
@@ -164,6 +167,31 @@ package {
    check(click(402)=="1+1" && l.text.indexOf("0 / 5")>=0,"then the set's: "+l.text);
    check(points()==0,"every point spent: "+points());
    report();
+   setCards();
+  }
+  // A set card of a set of each tree that gives points (made up: two pieces, five points): its last
+  // line is the tree's skill points, named by a text the movie has (the owner's test, 2026-12-19:
+  // "#st_engineering_skills_label", the skills tab's name, which the exe hands only to the tabs).
+  private function setCards():void {
+   stage_="the set card";
+   var Sets:Object=domain.getDefinition("survarium.data.Sets");
+   var Pieces:Object=domain.getDefinition("survarium.data.ArmourSets");
+   var Card:Class=domain.getDefinition("survarium.player.KitSetBonus") as Class;
+   for(var tree:int=3;tree<=5;tree++) {
+    var key:String="harness_"+tree;
+    var a:String=String(9000+tree*10), b:String=String(9001+tree*10);
+    Sets.pieces[key]=a+" "+b;Sets.tree[key]=String(tree);Sets.points[key]="5";Sets.icon[key]=String(43+tree);
+    Pieces.set[a]=key;Pieces.slot[a]="2";Pieces.set[b]=key;Pieces.slot[b]="4";
+    var panel:Sprite=new Sprite();var head:Sprite=new Sprite();
+    head.graphics.beginFill(0);head.graphics.drawRect(100,0,60,60);head.graphics.endFill();panel.addChild(head);
+    var card:Object=new Card(panel,head,0);
+    card.showWorn([uint(a),uint(b)]);
+    var rows:Array=card.rows();
+    var line:Object=rows.length ? rows[rows.length-1] : null;
+    var label:String=line ? String(line.label) : "";
+    trace("SETPOINTS set card of tree "+tree+": "+label+" | "+(line ? line.value : "none"));
+    check(label!="" && label.indexOf("#")<0 && String(line.value).indexOf("+5")>=0,"tree "+tree+"'s line: '"+label+"'");
+   }
   }
   private function finish():void {
    trace("SETPOINTS RESULT "+(failures.length ? "fail: "+failures.join("; ") : "pass"));

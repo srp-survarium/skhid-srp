@@ -108,21 +108,6 @@ pub fn metabolism_rank(modifiers: &[f32; MODIFIERS]) -> u32 {
     }
 }
 
-/// The skills window's tabs' names, a localization key each, by tree (a skill id's hundreds, 1
-/// first): the exe's (`fill_skills_progress`, 0x224828, `data.md` §3).
-pub const TREE_NAMES: [&str; 5] = [
-    "st_shooting_skills_label",
-    "st_physical_skills_label",
-    "st_survival_skills_label",
-    "st_engineering_skills_label",
-    "st_anomaly_skills_label",
-];
-
-/// The localization key of tree `tree`'s tab name ([`TREE_NAMES`]).
-pub fn tree_name(tree: u16) -> Option<&'static str> {
-    TREE_NAMES.get(usize::from(tree).checked_sub(1)?).copied()
-}
-
 /// The suffix every modifier's key has in the configs.
 const SUFFIX: &str = "_modifier";
 

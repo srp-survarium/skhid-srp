@@ -4968,7 +4968,6 @@ st_srp_set_reinforced	Verstärkt
 st_srp_set_saboteur	Saboteur
 st_srp_set_scout	Späher
 st_srp_set_shturm	Sturm
-st_srp_set_skill_points	Fertigkeitspunkte, ganzes Loadout
 st_srp_set_sniper	Scharfschütze
 st_srp_set_snow_20	Schnee-20
 st_srp_set_stalker	Stalker
@@ -4989,6 +4988,9 @@ st_srp_sight_distance_note	+ weiter weg, - näher
 st_srp_sight_distance_option	Visierabstand
 st_srp_skill_build	Build
 st_srp_skill_build_tip	Build %1$s: %2$s Punkte. Rechtsklick: sein Symbol
+st_srp_skill_points_anomalies	Fertigkeitspunkte: Weltwissen
+st_srp_skill_points_survival	Fertigkeitspunkte: Überleben
+st_srp_skill_points_technical	Fertigkeitspunkte: Technik
 st_srp_skills	Fähigkeiten
 st_srp_speed_label	Tempo
 st_srp_speed_title	Bewegungstempo: %1$s

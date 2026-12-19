@@ -270,7 +270,13 @@ changes every kit's ranks, so all three kits follow, through the path a change o
 ## Shown
 
 - The kit panel's set badge counts a set with skill points as a set with a bonus; its card has the
-  line "Skill points, whole loadout: <tree>  +5" (`st_srp_set_skill_points` and the tree's tab name).
+  line "Technical skill points  +5", as "Pocket capacity  +1" reads above it: one short text a tree
+  (`st_srp_skill_points_survival`, `_technical`, `_anomalies`: "Survival skill points", "Technical
+  skill points", "Forest knowledge points"; `SkillPoints::text`, the movie's `ArmourSet.POINTS_TEXTS`).
+  The owner, 2026-12-19, on the first one ("Skill points, whole loadout: <tree>"): "it should have
+  short text "whole loadout" is useless". srp's own texts, not the skills tabs' names: the exe hands
+  those to the tabs alone (`fill_skills_progress` 0x224828), the lobby movie is not given them, and
+  his test card read `#st_engineering_skills_label`.
 - The wiki's Sets table and the site's set card name the points beside the lines, with the icon, in
   the same words.
 - **The icons**, one a tree (the owner, 2026-12-19: "also draw good icon", then on one icon for all

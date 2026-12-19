@@ -4968,7 +4968,6 @@ st_srp_set_reinforced	Wzmocniony
 st_srp_set_saboteur	Dywersant
 st_srp_set_scout	Zwiadowca
 st_srp_set_shturm	Szturm
-st_srp_set_skill_points	Punkty umiejętności, cały zestaw
 st_srp_set_sniper	Snajper
 st_srp_set_snow_20	Śnieg-20
 st_srp_set_stalker	Stalker
@@ -4989,6 +4988,9 @@ st_srp_sight_distance_note	+ dalej, - bliżej
 st_srp_sight_distance_option	Odległość celownika
 st_srp_skill_build	Build
 st_srp_skill_build_tip	Build %1$s: punkty %2$s. Prawy przycisk: jego ikona
+st_srp_skill_points_anomalies	Punkty wiedzy o świecie
+st_srp_skill_points_survival	Punkty umiejętności przetrwania
+st_srp_skill_points_technical	Punkty umiejętności technicznych
 st_srp_skills	Umiejętności
 st_srp_speed_label	Szybkość
 st_srp_speed_title	Szybkość ruchu: %1$s
