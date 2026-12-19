@@ -4731,6 +4731,17 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Клавіша хуткага слота
 st_srp_quiet_steps	Ціхія крокі
+st_srp_range_failed	Не ўдалося запусціць стрэльбішча.
+st_srp_range_go	Перайсці на стрэльбішча
+st_srp_range_no_answer	Сервер не адказаў. Паспрабуйце пазней.
+st_srp_range_preparing	Падрыхтоўка стрэльбішча…
+st_srp_range_refused_bad	Гэтую зброю нельга ўзяць на стрэльбішча.
+st_srp_range_refused_busy	Зараз нельга перайсці на стрэльбішча. Спачатку выйдзіце з пакоя, чаргі або атрада.
+st_srp_range_refused_host	Не ўдалося запусціць стрэльбішча на вашым камп'ютары.
+st_srp_range_refused_no_map	На гэтым серверы няма карты стрэльбішча.
+st_srp_range_refused_off	Стрэльбішча выключана на гэтым серверы.
+st_srp_range_refused_old_game	У вашай версіі гульні няма стрэльбішча. Абнавіце гульню: запусціце яе зноў праз лаўнчар.
+st_srp_range_refused_timed_out	Стрэльбішча запускалася занадта доўга. Паспрабуйце яшчэ раз.
 st_srp_regeneration_delay	Рэгенерацыя праз
 st_srp_regeneration_label	Рэген
 st_srp_regeneration_stamina	Аднаўленне энергіі

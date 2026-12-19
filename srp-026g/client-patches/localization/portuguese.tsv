@@ -4731,6 +4731,17 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Tecla de atalho
 st_srp_quiet_steps	Passos silenciosos
+st_srp_range_failed	Não foi possível iniciar o estande de tiro.
+st_srp_range_go	Ir ao estande de tiro
+st_srp_range_no_answer	O servidor não respondeu. Tente de novo mais tarde.
+st_srp_range_preparing	Preparando o estande de tiro…
+st_srp_range_refused_bad	Esta arma não pode ser levada ao estande de tiro.
+st_srp_range_refused_busy	Você não pode ir ao estande de tiro agora. Saia primeiro da sala, da fila ou do esquadrão.
+st_srp_range_refused_host	Não foi possível iniciar o estande de tiro no seu computador.
+st_srp_range_refused_no_map	Este servidor não tem o mapa do estande de tiro.
+st_srp_range_refused_off	O estande de tiro está desativado neste servidor.
+st_srp_range_refused_old_game	Sua versão do jogo não tem estande de tiro. Atualize o jogo: abra-o de novo pelo launcher.
+st_srp_range_refused_timed_out	O estande de tiro demorou demais para iniciar. Tente de novo.
 st_srp_regeneration_delay	Regeneração após
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneração de estamina

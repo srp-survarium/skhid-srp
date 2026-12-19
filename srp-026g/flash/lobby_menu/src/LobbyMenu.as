@@ -52,6 +52,7 @@ package
    import scaleform.gfx.MouseEventEx;
    import survarium.data.Relocation;
    import survarium.rooms.MapPictures;
+   import survarium.range.RangeLaunch;
    import survarium.Util;
    import survarium.ammo.AmmoShareControll;
    import survarium.ammo.AmmoShareElement;
@@ -1718,7 +1719,7 @@ package
       {
          ExternalInterface.call("show_match_result",e.match_id);
          var reportData:Object = e;
-         this.show_victory_screen();
+         this.openResults();
          this.victory_screen.setData(reportData);
          if((reportData) && (reportData.statistics_money))
          {
@@ -3555,7 +3556,19 @@ package
          this.victory_screen.setPlayerData(value,skills);
       }
       
+      // The game's results of the match just played; a shooting range's (RangeLaunch: the range makes
+      // no result, its spinner would stay) closed at once.
       public function show_victory_screen() : void
+      {
+         this.openResults();
+         if(RangeLaunch.takeResults())
+         {
+            this.victory_screen.closeWindow();
+         }
+      }
+
+      // The results screen: the game's (show_victory_screen), or a report of the History's.
+      private function openResults() : void
       {
          this.showInterface();
          this.showRoomUnderResults();
@@ -4282,6 +4295,8 @@ package
          else
          {
             this.lobbyGameLoad.releaseBackground();
+            // a match begins: a shooting range's launch is over, its match is the range's or not
+            RangeLaunch.lobbyGone();
          }
       }
       

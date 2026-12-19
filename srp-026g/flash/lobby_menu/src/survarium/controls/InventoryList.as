@@ -57,6 +57,8 @@ package survarium.controls
    import survarium.item.WeaponParts;
    import survarium.item.ModificationRolls;
    import survarium.messages.MessageCraftItem;
+   import survarium.range.RangeEntry;
+   import survarium.range.RangeLaunch;
    import survarium.upgrade.UpgradeWindow;
    import survarium.constants.BuyOrigin;
    import survarium.constants.Faction;
@@ -4120,9 +4122,11 @@ package survarium.controls
          }
          trace("itemData::",itemData.enabled);
          _menuItem = itemData;
+         // The entries; a shop entry the account cannot buy (locked at its seller) gets only the
+         // shooting range's (below).
+         options = [];
          if((itemData) && (itemData.enabled || this.buyable(itemData)))
          {
-            options = [];
             itemAvailable = itemData.descriptor <= ItemPlace.INVENTORY && itemData.enabled;
             // Repair, Modification, Upgrade and Attachments: only for an item the account owns
             // (the server refuses any other)
@@ -4249,10 +4253,51 @@ package survarium.controls
                   click_function:this.sellMenuItem
                });
             }
-            if((options.length))
-            {
-               SrvContextMenu.show(options,0,0,this);
-            }
+         }
+         if(itemData && this.offersRange(itemData))
+         {
+            options.push({
+               name:LocalizationData.getName("st_srp_range_go"),
+               click_function:this.goToRange
+            });
+         }
+         if((options.length))
+         {
+            SrvContextMenu.show(options,0,0,this);
+         }
+      }
+
+      // "Go to shooting range" (survarium.range): on a weapon that is no stack, while the player can go;
+      // an owned one (an inventory row, a kit's), others while the sandbox takes them.
+      private function offersRange(item:ItemData) : Boolean
+      {
+         if(item.isStack || !UpgradeWindow.isWeaponCategory(int(item.category)) || !RangeLaunch.canGo())
+         {
+            return false;
+         }
+         return RangeEntry.offered(this.ownedWeapon(item));
+      }
+
+      private function ownedWeapon(item:ItemData) : Boolean
+      {
+         return item.descriptor <= ItemPlace.INVENTORY && this.owns(item.itemId);
+      }
+
+      // The menu's "Go to shooting range": an owned weapon goes as it is; another is the sandbox's.
+      protected function goToRange(event:Event = null) : void
+      {
+         var item:ItemData = this._menuItem;
+         if(item == null || !RangeLaunch.canGo())
+         {
+            return;
+         }
+         if(this.ownedWeapon(item))
+         {
+            RangeLaunch.start(RangeLaunch.ownedText(uint(item.dictId),uint(item.itemId)));
+         }
+         else
+         {
+            dispatchEvent(new RangeEntry(RangeEntry.UNOWNED,item));
          }
       }
       

@@ -37,6 +37,7 @@ package
    // of the highest grade (a rolled bonus over none), of one grade the one the list shows first;
    // no mask under a helmet form that covers its slot, and no such helmet with the mask's menu.
    // With the set worn no menu lists it.
+   // Go to shooting range (docs/notes/shooting-range-menu.md): rangeStep.
    // Prints "INVMENU ..." lines and ends with "INVMENU RESULT pass" or "INVMENU RESULT fail: ...".
    public class InventoryMenuHarness extends Sprite
    {
@@ -99,6 +100,12 @@ package
 
       // The Equip whole set checks (setStep), after the Sell checks.
       private var setAt:int = 0;
+
+      // The shooting range checks (rangeStep), after those.
+      private var rangeAt:int = 0;
+
+      // The RangeEntry.UNOWNED events the inventory list dispatched (the items' dict and item ids).
+      private var unowned:Array = [];
 
       private var boxes:Sprite;
 
@@ -342,6 +349,10 @@ package
                   }
                   closeAsked();
                   if(setStep(setAt++))
+                  {
+                     break;
+                  }
+                  if(rangeStep(rangeAt++))
                   {
                      break;
                   }
@@ -617,6 +628,268 @@ package
             expected.push(pair[0] + " from 100 to " + pair[1] + " x1 of kit 1");
          }
          require(said.join("; ") == expected.join("; "),what + ": asked [" + said.join("; ") + "], not [" + expected.join("; ") + "]");
+      }
+
+      // The shooting range checks (docs/notes/shooting-range-menu.md), a step a call; false when they
+      // are done. The menu's "Go to shooting range" on an owned rifle's row and the kit's rifle (it
+      // sends `SR1;<dict>;<item>`), never on a medkit; on the rifle's buyable and locked shop entries
+      // only while the sandbox takes them (RangeEntry.sandbox: the entry then hands the item on as
+      // RangeEntry.UNOWNED and sends nothing); none in a squad, with the inventory locked or while a
+      // launch runs. Then the launch against scripted lobby answers (RangeLaunch.take, as
+      // PlayerRanking.fillPlayers gives it the `91` rows): the polls, `prepare` clicking the link once,
+      // `starting` and the game leaving the lobby (the range's results closed, a later one's not),
+      // `no;<code>` with its text, `none`, Cancel (Esc) and the time-out after 90 polls.
+      private function rangeStep(at:int) : Boolean
+      {
+         var Launch:Object = domain.getDefinition("survarium.range.RangeLaunch");
+         var Entry:Object = domain.getDefinition("survarium.range.RangeEntry");
+         var english:Object = HarnessText.DATA["english"];
+         var go:String = String(english["st_srp_range_go"]);
+         var entry:Object = null;
+         var start:int = 0;
+         switch(at)
+         {
+            case 0:
+               var words:Object = {buy:"Buy",sell:"Sell",wear:"Wear",drop:"Drop",fix:"Repair",non_faction_items:"Any",item_piece_postfix:" pcs",st_srp_wear_set:"Equip whole set",close:"Close",cancel:"Cancel",ok:"OK"};
+               for(var k:String in english)
+               {
+                  words[k] = english[k];
+               }
+               domain.getDefinition("survarium.data.LocalizationData").setData(words);
+               domain.getDefinition("survarium.controls.Message").registerMessage("apply",C("survarium.messages.MessageApply"));
+               inventory.addEventListener(String(Entry.UNOWNED),function(e:*):void
+               {
+                  unowned.push(e.item.dictId + "#" + e.item.itemId);
+               });
+               inventory.toggleShopMode(false);
+               inventory.inventoryTabPage.selectedIndex = 0;
+               rightClick(row(11));
+               return true;
+            case 1:
+               require(menu("the rifle's row").indexOf(go) != -1,"the rifle's row: no " + go);
+               rightClick(row(12));
+               return true;
+            case 2:
+               require(menu("the medkit's row").indexOf(go) == -1,"the medkit's row lists " + go);
+               kitClick(Slot("WEAPON_1"));
+               return true;
+            case 3:
+               require(menu("the kit's rifle").indexOf(go) != -1,"the kit's rifle: no " + go);
+               inventory.toggleShopMode(true);
+               inventory.inventoryTabPage.selectedIndex = 0;
+               inventory.optionControl.checkbox_all_traders.selected = true;
+               inventory.sellersTabPage.selectedIndex = 0;
+               inventory.itemsTileList.selectedIndex = -1;
+               return true;
+            case 4:
+               entry = shopRow(RIFLE);
+               require(entry.data.canBuy == true,"the rifle's shop entry can be bought");
+               rightClick(entry);
+               return true;
+            case 5:
+               var buyable:Array = menu("the rifle's shop entry, no sandbox");
+               require(buyable.indexOf("Buy") != -1 && buyable.indexOf(go) == -1,"the rifle's shop entry, no sandbox: [" + buyable.join(", ") + "]");
+               Entry.sandbox = true;
+               rightClick(shopRow(RIFLE));
+               return true;
+            case 6:
+               calls().length = 0;
+               chooseRange("the rifle's shop entry, the sandbox on");
+               require(unowned.join(",") == RIFLE + "#0","the rifle's shop entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
+               require(calls().length == 0,"the rifle's shop entry sent [" + calls().join("; ") + "]");
+               unowned.length = 0;
+               // The locked seller's items only: the rifle's entry there is locked.
+               inventory.optionControl.checkbox_all_traders.selected = false;
+               inventory.sellersTabPage.selectedIndex = 1;
+               return true;
+            case 7:
+               entry = shopRow(RIFLE);
+               require(entry.data.canBuy == false,"the rifle's entry is locked at its seller");
+               rightClick(entry);
+               return true;
+            case 8:
+               chooseRange("the rifle's locked entry, the sandbox on",true);
+               require(unowned.join(",") == RIFLE + "#0","the locked entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
+               unowned.length = 0;
+               Entry.sandbox = false;
+               rightClick(shopRow(RIFLE));
+               return true;
+            case 9:
+               require(menu("the rifle's locked entry, no sandbox") == null,"the rifle's locked entry has a menu without the sandbox");
+               inventory.optionControl.checkbox_all_traders.selected = true;
+               inventory.sellersTabPage.selectedIndex = 0;
+               inventory.toggleShopMode(false);
+               inventory.inventoryTabPage.selectedIndex = 0;
+               domain.getDefinition("survarium.controls.PlayerInfo").isInSquad = true;
+               return true;
+            case 10:
+               rightClick(row(11));
+               return true;
+            case 11:
+               require(menu("the rifle's row in a squad").indexOf(go) == -1,"the rifle's row lists " + go + " in a squad");
+               domain.getDefinition("survarium.controls.PlayerInfo").isInSquad = false;
+               inventory.lockControls(true);
+               rightClick(row(11));
+               return true;
+            case 12:
+               require(menu("the rifle's row, the inventory locked") == null,"a menu with the inventory locked");
+               inventory.lockControls(false);
+               rightClick(row(11));
+               return true;
+            case 13:
+               calls().length = 0;
+               chooseRange("the rifle's row");
+               require(calls().join("; ") == "find_players SR1;" + RIFLE + ";11","the entry sent [" + calls().join("; ") + "], not find_players SR1;" + RIFLE + ";11");
+               require(Launch.running == true,"no launch after the entry");
+               require(Launch.shownText == english["st_srp_range_preparing"],"the box shows " + Launch.shownText);
+               require(Launch.start(Launch.ownedText(RIFLE,11)) == false,"a second launch started");
+               rightClick(row(11));
+               return true;
+            case 14:
+               require(menu("the rifle's row, a launch running").indexOf(go) == -1,"the rifle's row lists " + go + " while a launch runs");
+               calls().length = 0;
+               Launch.tick();
+               require(polls() >= 1,"a second's tick sent no poll: [" + calls().join("; ") + "]");
+               answer("R1;prepare");
+               answer("R1;prepare");
+               // a replay's answer is not the range's
+               require(Launch.take([{place:2200000000,nickname:"R1;ready;0000002a;1"}]) == false,"the range took a replay's answer");
+               answer("R1;starting");
+               require(count("video_tutorial_link_clicked") == 1,"the link clicked " + count("video_tutorial_link_clicked") + " times, not once");
+               require(Launch.shownText == english["st_srp_range_preparing"],"after starting the box shows " + Launch.shownText);
+               Launch.lobbyGone();
+               require(Launch.running == false && Launch.shownText == null,"the launch runs on after the lobby went");
+               require(Launch.takeResults() == true,"the range's results were not closed");
+               require(Launch.takeResults() == false,"a second results screen was closed");
+               // refused: busy, an unknown code; the entry is offered again
+               refusal("R1;no;3",english["st_srp_range_refused_busy"]);
+               refusal("R1;no;99",english["st_srp_range_failed"]);
+               // starting, then refused: the next results are no range's
+               start = calls().length;
+               Launch.start(Launch.ownedText(RIFLE,11));
+               answer("R1;starting");
+               answer("R1;no;5");
+               require(Launch.shownText == english["st_srp_range_refused_host"],"no;5 shows " + Launch.shownText);
+               Launch.lobbyGone();
+               require(Launch.takeResults() == false,"a match after a refused range was taken for the range's");
+               // none: stops, nothing shown
+               Launch.start(Launch.ownedText(RIFLE,11));
+               answer("R1;none");
+               require(Launch.running == false && Launch.shownText == null,"none: the launch runs on or a box is up");
+               // Cancel by Esc: the polling stops
+               Launch.start(Launch.ownedText(RIFLE,11));
+               domain.getDefinition("survarium.controls.Modals").escape();
+               require(Launch.running == false && Launch.shownText == null,"Esc did not cancel the launch");
+               start = calls().length;
+               Launch.tick();
+               require(calls().length == start,"a poll after Cancel: [" + calls().slice(start).join("; ") + "]");
+               // no answer: 90 polls, then the time-out's text
+               start = calls().length;
+               Launch.start(Launch.ownedText(RIFLE,11));
+               for(var i:int = 0; i <= 90; i++)
+               {
+                  Launch.tick();
+               }
+               var sent:int = calls().slice(start).filter(function(c:String, n:int, a:Array):Boolean
+               {
+                  return c == "request_players_range 2099000000 1";
+               }).length;
+               require(sent == 90,sent + " polls before the time-out, not 90");
+               require(Launch.running == false && Launch.shownText == english["st_srp_range_no_answer"],"after 90 polls the box shows " + Launch.shownText);
+               require(Launch.canGo() == true,"the entry is not offered after the time-out");
+               trace("INVMENU the range's launch: " + calls().length + " calls, the link clicked " + count("video_tutorial_link_clicked") + " time(s)");
+               domain.getDefinition("survarium.controls.Modals").escape();
+               return true;
+         }
+         return false;
+      }
+
+      // The lobby's `91` row at the range's start, as PlayerRanking.fillPlayers hands it on.
+      private function answer(name:String) : void
+      {
+         var Launch:Object = domain.getDefinition("survarium.range.RangeLaunch");
+         require(Launch.take([{place:2099000000,nickname:name}]) == true,"the range did not take " + name);
+      }
+
+      // A launch refused with `name`: its box shows `text`, the entry is offered again.
+      private function refusal(name:String, text:String) : void
+      {
+         var Launch:Object = domain.getDefinition("survarium.range.RangeLaunch");
+         Launch.start(Launch.ownedText(RIFLE,11));
+         answer(name);
+         require(Launch.running == false && Launch.shownText == text,name + ": the box shows " + Launch.shownText + ", not " + text);
+         require(Launch.canGo() == true,name + ": the entry is not offered again");
+      }
+
+      // ExternalInterface's calls the movie made (HarnessExternal).
+      private function calls() : Array
+      {
+         return domain.getDefinition("HarnessExternal").calls;
+      }
+
+      private function polls() : int
+      {
+         return count("request_players_range 2099000000 1");
+      }
+
+      private function count(call:String) : int
+      {
+         var n:int = 0;
+         for each(var c:String in calls())
+         {
+            if(c == call)
+            {
+               n++;
+            }
+         }
+         return n;
+      }
+
+      // The open right-click menu's entries (null: none), the menu closed.
+      private function menu(what:String) : Array
+      {
+         var Menu:Object = domain.getDefinition("survarium.controls.SrvContextMenu");
+         var shown:* = Menu.visisble ? Menu.getInstance().contextList.list.dataProvider : null;
+         if(shown == null)
+         {
+            trace("INVMENU the menu of " + what + ": none");
+            return null;
+         }
+         var options:Array = [];
+         for(var i:int = 0; i < shown.length; i++)
+         {
+            options.push(shown[i].name);
+         }
+         trace("INVMENU the menu of " + what + ": " + options.join(", "));
+         Menu.hide();
+         return options;
+      }
+
+      // Chooses "Go to shooting range" in the open menu (alone: the menu's only entry).
+      private function chooseRange(what:String, alone:Boolean = false) : void
+      {
+         var Menu:Object = domain.getDefinition("survarium.controls.SrvContextMenu");
+         var go:String = String(HarnessText.DATA["english"]["st_srp_range_go"]);
+         var shown:* = Menu.visisble ? Menu.getInstance().contextList.list.dataProvider : null;
+         var options:Array = [];
+         var chosen:Object = null;
+         for(var i:int = 0; shown != null && i < shown.length; i++)
+         {
+            options.push(shown[i].name);
+            if(shown[i].name == go)
+            {
+               chosen = shown[i];
+            }
+         }
+         trace("INVMENU the menu of " + what + ": " + options.join(", "));
+         if(chosen == null)
+         {
+            require(false,what + ": no " + go);
+            return;
+         }
+         require(!alone || options.length == 1,what + ": [" + options.join(", ") + "], not " + go + " alone");
+         Menu.hide();
+         chosen.click_function();
       }
 
       private function require(ok:Boolean, why:String) : void

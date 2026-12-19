@@ -4731,6 +4731,17 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Taster brzog mesta
 st_srp_quiet_steps	Tihi koraci
+st_srp_range_failed	Strelište nije moglo da se pokrene.
+st_srp_range_go	Idi na strelište
+st_srp_range_no_answer	Server nije odgovorio. Pokušaj kasnije.
+st_srp_range_preparing	Priprema strelišta…
+st_srp_range_refused_bad	Ovo oružje ne može na strelište.
+st_srp_range_refused_busy	Sada ne možeš na strelište. Prvo napusti sobu, red ili odred.
+st_srp_range_refused_host	Strelište nije moglo da se pokrene na tvom računaru.
+st_srp_range_refused_no_map	Ovaj server nema mapu strelišta.
+st_srp_range_refused_off	Strelište je isključeno na ovom serveru.
+st_srp_range_refused_old_game	Tvoja verzija igre nema strelište. Ažuriraj igru: ponovo je pokreni preko pokretača.
+st_srp_range_refused_timed_out	Strelište se predugo pokretalo. Pokušaj ponovo.
 st_srp_regeneration_delay	Regeneracija posle
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
