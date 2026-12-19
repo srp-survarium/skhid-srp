@@ -64,8 +64,9 @@ package
                     var pictures:* = d.getDefinition("survarium.rooms.MapPictures");
                     var Loading:Class = pictures.loading(37);
                     check(Loading != null, "loading screen 37 has a picture");
-                    var picture:BitmapData = new Loading();
-                    check(picture.width == 1920 && picture.height == 798, "the loading picture is the donor's, 1920 x 798");
+                    // A loading picture is a class of its own movie (flash_tree.py picture_classes), not a bitmap.
+                    check(Loading["WIDTH"] == 1920 && Loading["HEIGHT"] == 798 && String(Loading["MOVIE"]).length > 0,
+                        "the loading picture is the donor's, 1920 x 798");
                     var tile:BitmapData = new (d.getDefinition("Level_shooting_rangeTile") as Class)();
                     check(tile.width == 640 && tile.height == 266, "its rooms tile, 640 x 266");
                 }
