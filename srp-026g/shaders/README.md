@@ -410,7 +410,13 @@ depends on it), `material.h`, `vertex_input.h`, `psf_parallax.h`.
   NaN constants: the same instructions, the three layers' `1 - amount` in other lanes (`r0.y`, `r0.z`, `r0.x`
   where ours has `r0.x`, `r0.y`, `r0.z`); tried the near test passed in or inside, `[branch]` or plain, the
   gradients' statements, the fade's place and product order, `step * delta` against `delta * step`, the
-  intersection's two differences in either order, the result returned from the branch.
+  intersection's two differences in either order, the result returned from the branch; then (`recover.py
+  vary`) seven spellings of the offset (`delta*((1 - amount)*fade)`, `(1 - amount)*fade*delta`, a named
+  offset, `lerp(0, delta, ...)`, per component): all compile to the same program on this vertex type; the
+  layers' calls in other orders (only the blob's order keeps its loops' order) and the parallax returning its
+  offset to `main`. With every input constant the three `1 - amount` are one vector multiply, and fxc puts
+  layer 0, 2 and 3 in lanes y, z, x in the blob where ours gets x, y, z: the order of that packing, decided
+  by something of the program other than these statements.
 - `fill_reflective_shadow_map_backed.ps` (15 of 15): the baked lights' reflective shadow map over
   `material.h`, `vertex_input.h` (the LPV layout), `gamma_correction.h` and `light_ps_helper.h` (`$Globals`:
   `colored_light.h`'s `light_color`, `light_intensity`, then its own two factors): the light `light_color *
@@ -500,13 +506,14 @@ Close, not identical (their files are in `close/sm_4_0/`):
   `float3` constructor, the radii as a table or a loop, the expected depth as its own statement before or
   after the samples, six endings; then 31 iterations and the last written apart, the body as a helper
   called 32 times, `[unroll(32)]`, a `while`, the 0.02 tap first, the expected depth and the accumulation
-  in other operand orders.
+  in other operand orders; a third round in `close/README.md`.
 - `filter_fog_ambient_occlusion.ps` (1): the inner loop's break test in `r1.w` where the blob has `r2.x`
   (10 lines; the blob never uses `r1.w`). Tried the loops' counters, attributes and order, the offset's
   spelling, the depth read after the loops; then `< 2` bounds, `[loop]` on one or both loops,
-  `squared_length`, the sample inline in it, `2*sample`.
+  `squared_length`, the sample inline in it, `2*sample`; a third round in `close/README.md`.
 - `resolve_particles.ps` (1, the particles' bilateral upsample): differs by 8 listing lines; the corner's
-  `3 - (y + x)` is folded otherwise by fxc in every spelling tried (`close/README.md` lists them).
+  `3 - (y + x)` is folded otherwise by fxc in every spelling tried (`close/README.md` lists them; of a
+  third round only `index ^ 3` keeps the blob's shape, with `xor` for its `iadd`).
 
 The blur pair (`blur_horizontally.ps`, `blur_vertically.ps`, close before) is identical now: next section.
 
@@ -534,11 +541,29 @@ Families of 1 to 8 permutations that build on no material header. Byte-identical
 | `blur_horizontally.ps`, `blur_vertically.ps` | 16 + 16 | `close/`'s, the surface half respelled | the blur along the surface (`CONFIG_TNORMAL`) spelled as `ssr_apply.ps` is: the eye ray's divide after the depth read, the view ray from the eye, the tangent `cross(normal, -view)` before the facing, the parameter read after the facing's square, `reach*normalize(direction)`; `blur_common.h`'s helper returns the tangent |
 | `block_compression_bc1.ps`, `_bc3.ps`, `_bc3nm.ps` | 3 | written from the blobs | the runtime block compressors over `block_compression_common.h` (new, the records' name): BC1 end points from the colour box (`c0 = swap ? min : max` as floats: the blob's in-place `itof`), each texel's index from its projection on the diagonal (thresholds 1/6, 1/2, 5/6); BC3's alpha by van Waveren's integer thresholds ("Real-Time DXT Compression", 2006; `[unroll]` reads, an `int` index); BC3nm after van Waveren and Castaño's "Real-Time Normal Map DXT Compression" (2008), green and alpha in the inset box, first try |
 
-Close, not identical (`close/sm_4_0/`, `close/README.md` says what differs and what was tried):
-`rain_sprite_drops.vs` (the fall's two products), `deferred_decal.ps` (4 of 8: one cross product's lanes;
-it needs `t_fresnel` in `common_samplers.h`), `fill_environment_probe_face_diffuse.ps` (the lights' bake
-residual: the middle loop's count in `r2.w` where the blob has `r3.w`; tried again: the direction's
-components per loop level as floats, a `float3` or a `float4`, the count before or after the sum).
+Close, not identical (`close/sm_4_0/`, `close/README.md` says what differs and what was tried, three
+rounds each now): `rain_sprite_drops.vs` (the fall's two products), `fill_environment_probe_face_diffuse.ps`
+(the lights' bake residual: the middle loop's count in `r2.w` where the blob has `r3.w`; tried again: the
+direction's components per loop level as floats, a `float3` or a `float4`, the count before or after the sum).
+`deferred_decal.ps` is identical now (next section).
+
+### The decals, their bake and the skin's scattering
+
+The decals laid over the G-buffer (renderer-026g.md 9.1), the bake that paints camouflage and decals into a
+surface's textures (`weapon-camo.md`), and the subsurface scattering of skin: 6 families, 347 permutations,
+all byte-identical.
+
+| Family | Permutations | Source | What it took |
+|---|---|---|---|
+| `decal_base.ps` | 135 | 0.10b's (vostok's, 30 of 30 there) | 0.26g's targets (normal, albedo, surface parameters in that order); the G-buffer normal as `gbuffer.h` decodes it (no `z` flip); the box's back face `z <= 0`; the maps `t_normal_map`, `t_smoothness` (`CONFIG_TROUGHNESS`), `t_specular_mask` (`CONFIG_TTRANSPARENCY`), `t_normal_mask` (`CONFIG_TDETAIL_NORMAL`) declared after the includes, `t_fresnel` `common_samplers.h`'s; the constants `constant_smoothness`, `constant_fresnel`, `constant_specular_mask` before `blend_with_geometry_normals`; the albedo's alpha `a*diffuse_alpha*scattered`; the normal packed `gbuffer_pack_normal(normal*alpha)` with the normal mask's alpha (else the scattered alpha alone, the coverage then the albedo's), the roughness read before the fresnel; `psf_reflection.h` 0.10b's as it is (the records list it, nothing calls it) |
+| `deferred_decal.ps` | 8 | `close/`'s, the basis respelled | the basis as `decal_base.ps` spells it, `binormal = -cross(tangent, normal)`, `tangent = cross(binormal, normal)`: with it fxc keeps the first cross product in the blob's rotated lanes |
+| `bake_decal_composition.ps` | 140 | written from the blobs | the surface's four maps at its uv (`get_material_parameters`), the camouflage by `_aoac` where any of `camouflage_texture_use_flags` is set and `use_ao_texture`: its smoothness and its weave (`psf_tnormal` of both, the weave's `x, y` and the surface normal times its `z`, back to `* (0.5, -0.5) + 0.5`) lerped by `1 - aoac.g`, the albedo too, then the decal's albedo, the overlay by `aoac.b`, `* aoac.r`; the decals' normal (half its alpha), fresnel and smoothness after; the targets `.bgra`, the albedo decoded unless `use_compression`, the normal's `x` 0 unless `use_compression == 1`. The flags one `bool4` (its lanes reused by the inner tests); the decal's albedo a helper called in the three arms; the normal map's `.wy` read into a `float2` and the target built after the decal's normal (built earlier, fxc copies the read on every path) |
+| `bake_decal_accumulate.ps` | 15 | written from the blobs | a decal's four maps where its projection (`decal_transform`) covers the uv (all 0 outside, a `return`), weighted by a 5 x 5 comparison of the occlusion bake (`[loop]`s, `0.6/width` apart, 0.01 nearer, nothing outside its depth range: an `if` per tap) times `decal_texture_use_flags` and the decal's alpha (`alpha*weight.x`); the albedo encoded right after its read |
+| `bake_decal_occlusion.ps` | 15 | | the occlusion bake's colour: 0 |
+| `subsurface_scattering.ps` | 34 | written from the blobs (0.10b's is another program) | over `parallel_light.h`: at the centre the sun's specular (`brdf()`, the roughness saturated after the view direction) times `t_sun_shadow_and_scattering.x`, plus `t_specular_lighting`; 16 Poisson directions (a `static float2` table: the blob's indexable temps) at radii 0.8, 0.16 and 0.08 over `max(view z * 0.333, 0.125)`, each tap the sun's diffuse at the tap's normal and fresnel (`brdf().diffuse`) times `sun_color` and the tap's shadow, plus `t_diffuse_lighting`, the tap 0.5 lit when more than 5 m off the centre's depth and pulled back to the centre beyond 0.01; the albedo times the sum over 16 (`scattered *= albedo`, the sixteenth late); `CONFIG_USE_THICKNESS_MAP` adds `pow(saturate(-v.l), 4) * thickness * sun_light_parameters.w * shadow * (0.2, 0.006, 0.002)`, `CONFIG_USE_SUBSURFACE_SCATTERING_MASK_MAP` the alpha `mask * 0.75`. The three radii as scalar chains written stage by stage (the three uv, the three diffuse terms, the three depth reads, each depth test, the three pulls, the three light reads): fxc keeps that order |
+
+Headers: `psf_reflection.h` (0.10b's). `common_samplers.h`'s `t_roughness` and `t_fresnel` after `t_base` (the
+forward group's lines) are the decals' slots too; `bake_decal_common.h` stays the four indices.
 
 ### The particles' offscreen lighting (`offscreen_particle_lighting.ps`, its vertex shader)
 
