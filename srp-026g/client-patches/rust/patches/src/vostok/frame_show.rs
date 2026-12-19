@@ -14,8 +14,9 @@
 //!   its Presents, `render_output.present`), read when a picture is asked:
 //!   its back buffer's view and size, its sync interval, its window.
 //! - The waits: [`LogicWait`] (render_process_commands' wait for the logic's
-//!   commands) and [`wait_until`] (patch 255's frame limit), each woken by
-//!   the show's event as by what it waits for.
+//!   commands, from its start) and [`wait_until`] (patch 255's frame limit),
+//!   each woken by the show's event as by what it waits for, each asking for
+//!   a picture only at the event or once the moment one named has come.
 //! - The mouse stream's side ([`after_stream`]): a move that makes a picture
 //!   due raises the device context's byte and sets the show's event.
 
@@ -34,7 +35,7 @@ use super::hook::Thread;
 use super::world::read;
 use super::{GameCell, Lock, ThreadBound};
 use crate::frame_warp::layers::Published;
-use crate::frame_warp::show::{Gpu, Rate, SyncInterval, Trigger, Window};
+use crate::frame_warp::show::{Gpu, Rate, StreamCounts, SyncInterval, Trigger, Wakes, Window, Woke, asks};
 use crate::mouse_stream::{Mark, Stamp};
 use crate::raw;
 
@@ -470,12 +471,6 @@ pub fn present(thread: &Thread, screen: &Screen) -> Option<Presented> {
     Some(Presented { called, returned, code })
 }
 
-/// The device context's byte raised again (a picture not due yet at a draw:
-/// the next draws ask again).
-pub fn raise(thread: &Thread) {
-    device_context::raise_due(thread);
-}
-
 // ---- the mouse stream's thread ----------------------------------------------------
 
 /// The stream's thread tells its id (once, as it starts reading).
@@ -483,12 +478,46 @@ pub(in crate::vostok) fn stream_runs(id: u32) {
     STREAM_THREAD.store(id, Ordering::Release);
 }
 
+/// What made the stream's thread look at the pictures' schedule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::vostok) enum Look {
+    /// Packets taken.
+    Packets,
+    /// Its armed moment came (its wait's timeout).
+    Moment,
+}
+
+/// The stream's thread's counts since the render thread last took them.
+static RAISED: AtomicU32 = AtomicU32::new(0);
+static ARMS: AtomicU32 = AtomicU32::new(0);
+static FIRED: AtomicU32 = AtomicU32::new(0);
+static LOOKED: AtomicU32 = AtomicU32::new(0);
+
+/// The render thread's message (`LOOK_AGAIN`) taken by the stream's thread.
+pub(in crate::vostok) fn stream_looked() {
+    LOOKED.fetch_add(1, Ordering::Relaxed);
+}
+
+/// The stream's thread's counts since the last ask (the render thread's).
+pub fn stream_counts(_: &Thread) -> StreamCounts {
+    StreamCounts {
+        raised: RAISED.swap(0, Ordering::Relaxed),
+        armed: ARMS.swap(0, Ordering::Relaxed),
+        fired: FIRED.swap(0, Ordering::Relaxed),
+        looked: LOOKED.swap(0, Ordering::Relaxed),
+    }
+}
+
 /// After the stream took packets or its armed moment came (its thread's):
 /// a picture due raises the device context's byte and sets the show's event;
 /// the moment of the counter to wake at when one will be.
-pub(in crate::vostok) fn after_stream(newest: Mark, now: Stamp) -> Option<u64> {
+pub(in crate::vostok) fn after_stream(newest: Mark, now: Stamp, look: Look) -> Option<u64> {
     match crate::frame_warp::show::trigger(newest, now) {
         Trigger::Raise => {
+            RAISED.fetch_add(1, Ordering::Relaxed);
+            if look == Look::Moment {
+                FIRED.fetch_add(1, Ordering::Relaxed);
+            }
             device_context::raise_due_off_hook();
             let event = EVENT.load(Ordering::Acquire);
             if event != 0 {
@@ -497,7 +526,10 @@ pub(in crate::vostok) fn after_stream(newest: Mark, now: Stamp) -> Option<u64> {
             }
             None
         }
-        Trigger::Arm(at) => Some(at.ticks()),
+        Trigger::Arm(at) => {
+            ARMS.fetch_add(1, Ordering::Relaxed);
+            Some(at.ticks())
+        }
         Trigger::Nothing => None,
     }
 }
@@ -521,44 +553,57 @@ fn pool(_: &Thread) -> Option<NonNull<c_void>> {
     }
 }
 
-/// render_process_commands' wait for the logic's commands
-/// (`render_channel.event_wait`): the channel's event.
+/// render_process_commands about to wait for the logic's commands
+/// (`render_channel.wait`, its wait argument set): the channel's event.
 pub struct LogicWait<'h> {
     channel: NonNull<c_void>,
     _hook: PhantomData<&'h Context<'h>>,
 }
 
 impl<'h> LogicWait<'h> {
+    /// None with the wait argument 0 (the game's own goes on, past the wait).
     pub fn at(ctx: &'h Context<'_>) -> Option<LogicWait<'h>> {
-        // SAFETY: the context is this site's: EDI the render channel, its
-        // event's handle (+88h) the producer sets.
-        let handle = unsafe { raw::site::render_channel_event_wait::channel(ctx).map(|channel| read(channel.event_handle())) }?;
+        // SAFETY: the context is this site's: ESP's +14h the wait argument (a
+        // byte of the caller's push), EDI the render channel, its event's
+        // handle (+88h) the producer sets when it pushes into an empty queue
+        // (owner_push_back 0x1F2EF..0x1F2FB).
+        let (wait, handle) = unsafe {
+            let wait = raw::site::render_channel_wait::frame(ctx).map(|frame| read(frame.wait()))?;
+            let handle = raw::site::render_channel_wait::channel(ctx).map(|channel| read(channel.event_handle()))?;
+            (wait, handle)
+        };
+        if wait == 0 {
+            return None;
+        }
         NonNull::new(handle as usize as *mut c_void).map(|channel| LogicWait { channel, _hook: PhantomData })
     }
 
-    /// The wait threading::event::wait makes there (`milliseconds`, the
-    /// site's 16): a poll, then, the task pool told of it as event::wait
-    /// tells it, a wait on the channel's event (the first of the two, so it
-    /// wins when both are set and is reset as the game's wait resets it)
-    /// and the show's; at the show's, or at the moment `woken` last asked,
-    /// `woken` runs (the pool told it no longer waits) and the wait goes on
-    /// to the same end. Returns when the channel's event is set or the
-    /// milliseconds since its start have passed.
+    /// The wait render_process_commands makes there, in place of its 64
+    /// yields and its threading::event::wait of `milliseconds` (the 16 of
+    /// 0x21394): a poll of the channel's event, then, the task pool told of
+    /// each blocking wait as event::wait tells it, waits on the channel's
+    /// event (the first of the two, so it wins when both are set and is
+    /// reset as the game's wait resets it) and the show's; at the show's, or
+    /// at the moment `woken` last asked (`show::asks`), `woken` runs (the pool
+    /// told it no longer waits) and the wait goes on to the same end. Returns
+    /// when the channel's event is set or the milliseconds since its start
+    /// have passed: the ticks it waited (`woken`'s left out) and its wakes.
     pub fn wait(&self, thread: &Thread, waker: Waker, milliseconds: u32,
-                woken: &mut dyn FnMut(&Thread) -> Option<u64>) {
+                woken: &mut dyn FnMut(&Thread) -> Option<u64>) -> (u64, Wakes) {
+        let started = counter(thread);
         let millisecond = crate::vostok::clock::divide(frequency(thread), 1000).max(1);
-        let end = counter(thread).saturating_add(u64::from(milliseconds) * millisecond);
+        let end = started.saturating_add(u64::from(milliseconds) * millisecond);
+        let (mut asked, mut spent, mut wakes) = (None::<u64>, 0u64, Wakes::NONE);
         // SAFETY: the exe's import on the channel's live event, no wait.
         if unsafe { (raw::engine_wait_for_single_object)(self.channel.as_ptr(), 0) } == 0 {
-            return;
+            return (counter(thread).saturating_sub(started), wakes);
         }
         let pool = pool(thread);
         let handles = [self.channel.as_ptr(), waker.event.as_ptr()];
-        let mut asked = None::<u64>;
         loop {
             let now = counter(thread);
             if now >= end {
-                return;
+                break;
             }
             let until = asked.map_or(end, |at| at.min(end));
             let timeout =
@@ -577,21 +622,28 @@ impl<'h> LogicWait<'h> {
                 }
                 answer
             };
-            match answer {
-                1 => {}
-                WAIT_TIMEOUT if asked.is_some() && counter(thread) < end => {}
-                WAIT_TIMEOUT => continue,
-                _ => return,
+            let woke = match answer {
+                1 => Woke::Event,
+                WAIT_TIMEOUT => Woke::Timeout,
+                _ => break,
+            };
+            let now = counter(thread);
+            if !asks(woke, asked.map(Stamp::at), Stamp::at(now)) {
+                continue;
             }
+            wakes.count(woke);
             asked = woken(thread);
+            spent += counter(thread).saturating_sub(now);
         }
+        (counter(thread).saturating_sub(started).saturating_sub(spent), wakes)
     }
 }
 
 /// Patch 255's wait for its schedule's `due`, at a screen image: woken by
-/// the show's event in its system part (`Sleeper::sleep_until_woken`), the
-/// ticks it waited returned (`woken`'s left out).
-pub fn wait_until(thread: &Thread, waker: Waker, due: u64, woken: &mut dyn FnMut(&Thread) -> Option<u64>) -> u64 {
+/// the show's event in its system part (`Sleeper::sleep_until_woken`): the
+/// ticks it waited (`woken`'s left out) and its wakes.
+pub fn wait_until(thread: &Thread, waker: Waker, due: u64,
+                  woken: &mut dyn FnMut(&Thread) -> Option<u64>) -> (u64, Wakes) {
     let mut sleeper = SLEEPER.get(thread);
     let waited = sleeper.sleep_until_woken(thread, due, frequency(thread), waker.event, waker.wait_any, woken);
     SLEEPER.set(thread, sleeper);

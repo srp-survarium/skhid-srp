@@ -17,6 +17,7 @@
 use core::ffi::{CStr, c_void};
 use core::ptr::{NonNull, null, null_mut};
 
+use super::frame_show::Look;
 use super::raw_mouse::{Clicks, INPUT, User32, Window};
 use super::{Lock, Thread, clock, generated};
 use crate::mouse_stream::{Mark, Reader, SIZE, Shared, Slot, Stamp, Writer, begin};
@@ -259,9 +260,11 @@ fn read(calls: Calls, window: Window, mut writer: Writer) {
         let woke = unsafe {
             raw::engine_msg_wait_for_multiple_objects_ex(calls.wait, 0, null(), timeout, ALL_INPUT, INPUT_AVAILABLE)
         };
-        if woke != 0 && woke != WAIT_TIMEOUT {
-            return;
-        }
+        let look = match woke {
+            0 => Look::Packets,
+            WAIT_TIMEOUT => Look::Moment,
+            _ => return,
+        };
         // SAFETY: PeekMessageW writes the MSG it is given: any message of
         // this thread's (no window, no range), taken off the queue.
         while unsafe { raw::engine_peek_message_w(calls.peek, message.as_mut_ptr().cast(), null_mut(), 0, 0, REMOVE) } != 0 {
@@ -269,6 +272,9 @@ fn read(calls: Calls, window: Window, mut writer: Writer) {
             let [to, kind, wparam, lparam, ..] = message;
             if kind == QUIT {
                 return;
+            }
+            if to == 0 && kind == super::frame_show::LOOK_AGAIN {
+                super::frame_show::stream_looked();
             }
             // nothing else is posted to the window; the thread gets LOOK_AGAIN alone
             if kind != INPUT || Window::of(to) != Some(window) {
@@ -278,7 +284,7 @@ fn read(calls: Calls, window: Window, mut writer: Writer) {
                 writer.push(packet, stamp);
             }
         }
-        armed = super::frame_show::after_stream(writer.newest(), Stamp::at(clock::ticks()));
+        armed = super::frame_show::after_stream(writer.newest(), Stamp::at(clock::ticks()), look);
     }
 }
 

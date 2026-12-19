@@ -34,6 +34,7 @@ order = 9
 [[hook]]
 site = "render_channel.wait"
 handler = "on_render_wait"
+order = 0
 
 [[hook]]
 site = "render_channel.waited"

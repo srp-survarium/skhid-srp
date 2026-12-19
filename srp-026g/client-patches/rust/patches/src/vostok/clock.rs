@@ -6,6 +6,8 @@ use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut};
 
 use super::hook::Thread;
+use crate::frame_warp::show::{Wakes, Woke, asks};
+use crate::mouse_stream::Stamp;
 use crate::raw;
 
 /// The performance counter now, in its ticks.
@@ -212,12 +214,15 @@ impl Sleeper {
     /// As [`Sleeper::sleep_until`], and woken meanwhile by `event` (an
     /// auto-reset event's handle; `wait_any` WaitForMultipleObjects) during
     /// the system's part of the sleep: `woken` runs at each wake on this
-    /// thread, and again at the counter's moment it last returned (Some),
-    /// never in the last 1-2 ms (the spin's). Returns the ticks slept and
-    /// spun, `woken`'s own left out.
+    /// thread, and at the counter's moment it last returned (Some), never in
+    /// the last 1-2 ms (the spin's). The timer is set at each turn for that
+    /// turn's moment (the next asked one, or the system part's end), so a
+    /// signal left on it from before, or one that comes early, only makes a
+    /// turn more. Returns the ticks slept and spun (`woken`'s own left out)
+    /// and the wakes that asked.
     pub(in crate::vostok) fn sleep_until_woken(&mut self, thread: &Thread, due: u64, frequency: u64,
                                                event: NonNull<c_void>, wait_any: NonNull<c_void>,
-                                               woken: &mut dyn FnMut(&Thread) -> Option<u64>) -> u64 {
+                                               woken: &mut dyn FnMut(&Thread) -> Option<u64>) -> (u64, Wakes) {
         const WAIT_TIMEOUT: u32 = 0x102;
         let started = counter(thread);
         let millisecond = divide(frequency, 1000).max(1);
@@ -226,18 +231,7 @@ impl Sleeper {
             SleepKind::Coarse => 2 * millisecond,
         };
         let wake = due.saturating_sub(early);
-        let timer = match self.0 {
-            Sleeping::Timer(timer) if started < wake => {
-                let after = -(divide((wake - started) * FILE_TIME_SECOND, frequency) as i64);
-                let words = [after as u32, (after >> 32) as u32];
-                // SAFETY: SetWaitableTimer on the timer this Sleeper made and keeps
-                // (never closed), reading the 8 bytes given.
-                let set = unsafe { (raw::engine_set_waitable_timer)(timer.as_ptr(), words.as_ptr(), 0, null_mut(), null_mut(), 0) };
-                (set != 0).then_some(timer)
-            }
-            Sleeping::Timer(_) | Sleeping::Coarse | Sleeping::Unmade => None,
-        };
-        let (mut asked, mut spent) = (None::<u64>, 0u64);
+        let (mut asked, mut spent, mut wakes) = (None::<u64>, 0u64, Wakes::NONE);
         loop {
             let now = counter(thread);
             if now >= wake {
@@ -245,38 +239,49 @@ impl Sleeper {
             }
             // the system's wait to the end of the sleep's part, or the moment asked
             let until = asked.map_or(wake, |at| at.min(wake));
-            let timeout = divide(until.saturating_sub(now).saturating_add(millisecond - 1), millisecond) as u32;
-            let answer = match timer {
-                Some(timer) => {
+            let woke = match self.0 {
+                Sleeping::Timer(timer) => {
+                    let after = -(divide(until.saturating_sub(now) * FILE_TIME_SECOND, frequency).max(1) as i64);
+                    let words = [after as u32, (after >> 32) as u32];
                     let handles = [timer.as_ptr(), event.as_ptr()];
-                    let timeout = if asked.is_some() { timeout } else { FOREVER };
-                    // SAFETY: WaitForMultipleObjects (its export, the caller's) on two
-                    // live handles: the timer and the caller's event; any, a timeout.
-                    match unsafe { raw::engine_wait_for_multiple_objects(wait_any, 2, handles.as_ptr().cast(), 0, timeout) } {
-                        0 => break,
-                        1 => 1,
-                        WAIT_TIMEOUT => WAIT_TIMEOUT,
+                    // SAFETY: SetWaitableTimer on the timer this Sleeper made and
+                    // keeps (never closed), reading the 8 bytes given; then
+                    // WaitForMultipleObjects (its export, the caller's) on two live
+                    // handles, the timer and the caller's event, any.
+                    let answer = unsafe {
+                        if (raw::engine_set_waitable_timer)(timer.as_ptr(), words.as_ptr(), 0, null_mut(), null_mut(), 0) == 0 {
+                            break;
+                        }
+                        raw::engine_wait_for_multiple_objects(wait_any, 2, handles.as_ptr().cast(), 0, FOREVER)
+                    };
+                    match answer {
+                        0 => Woke::Timeout,
+                        1 => Woke::Event,
                         _ => break,
                     }
                 }
-                // SAFETY: the exe's import on the caller's live event, a timeout.
-                None => match unsafe { (raw::engine_wait_for_single_object)(event.as_ptr(), timeout) } {
-                    0 => 1,
-                    WAIT_TIMEOUT => WAIT_TIMEOUT,
-                    _ => break,
-                },
+                Sleeping::Coarse | Sleeping::Unmade => {
+                    let timeout = divide(until.saturating_sub(now).saturating_add(millisecond - 1), millisecond) as u32;
+                    // SAFETY: the exe's import on the caller's live event, a timeout.
+                    match unsafe { (raw::engine_wait_for_single_object)(event.as_ptr(), timeout) } {
+                        0 => Woke::Event,
+                        WAIT_TIMEOUT => Woke::Timeout,
+                        _ => break,
+                    }
+                }
             };
-            if answer == WAIT_TIMEOUT && asked.is_none() {
+            let now = counter(thread);
+            if !asks(woke, asked.map(Stamp::at), Stamp::at(now)) {
                 continue;
             }
-            let before = counter(thread);
+            wakes.count(woke);
             asked = woken(thread);
-            spent += counter(thread).saturating_sub(before);
+            spent += counter(thread).saturating_sub(now);
         }
         while counter(thread) < due {
             core::hint::spin_loop();
         }
-        counter(thread).saturating_sub(started).saturating_sub(spent)
+        (counter(thread).saturating_sub(started).saturating_sub(spent), wakes)
     }
 }
 
