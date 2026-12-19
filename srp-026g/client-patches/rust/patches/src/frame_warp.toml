@@ -1,0 +1,38 @@
+# Patch 420: the frame warp's turn at the present stage, SKHID_FRAME_WARP=on (frame_warp.rs,
+# vostok/frame_warp.rs; docs/notes/frame-warp.md, "Turn at the present stage"): each first-person
+# frame shown turned to the newest mouse reading. With the switch off its four sites keep the
+# game's bytes (written at the start only when it is on) and its member of memory.arenas_ready
+# only asks the switch.
+name = "frame_warp"
+patch = 420
+uses = ["mouse_stream", "raw_mouse", "low_latency", "frame_warp_stats", "hud_options", "mouse_pitch"]
+
+# the process's start, after the other patches' (orders 0 to 6): the switch read, the sites written
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 7
+
+# game::tick about to draw the frame (logic thread): what the frame is drawn from
+[[hook]]
+site = "game.draw"
+handler = "on_draw"
+install = "on_demand"
+
+# the screen image's stage made, where the renderer registers its constant hosts: srp_frame_warp's
+[[hook]]
+site = "screen_image.constructed"
+handler = "on_constructed"
+install = "on_demand"
+
+# the screen image's program applied (render thread): the warp's matrix and the scene's depth
+[[hook]]
+site = "screen.warp"
+handler = "on_screen"
+install = "on_demand"
+
+# renderer::render's Present returned (render thread): the picture's record gets the stream's newest event
+[[hook]]
+site = "renderer.present_kept"
+handler = "on_presented"
+install = "on_demand"
