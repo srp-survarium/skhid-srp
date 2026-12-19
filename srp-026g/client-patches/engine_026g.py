@@ -38,7 +38,10 @@ global symbol of its own, which the link resolves for every caller):
                `this` the first stack argument; arguments "-", no re-kit
                row: the interface's declaration (d3d11.h) is the contract;
                a cdecl thunk that pushes the arguments, `this` last, and
-               calls `[[this]+slot]`),
+               calls `[[this]+slot]`; an ID3D11DeviceContext method's
+               symbol is engine_context_<its d3d11.h name in snake case>,
+               and its slot must be that method's in
+               d3d11_context_026g.tsv, the context's one table),
                "dynamic" (a function of a DLL the game does not import, whose
                address a GetProcAddress gives at run time: va and arguments
                "-", stdcall as its prototype says; the `raw` layer's
@@ -95,12 +98,14 @@ import csv
 from pathlib import Path
 import re
 import tempfile
+from typing import NamedTuple
 
 import link_026g as linker
 
 HERE = Path(__file__).resolve().parent
 REKIT = HERE / ".." / ".." / "tools" / "re-kit" / "v026g"
 SPEC = HERE / "engine_026g.tsv"
+CONTEXT = HERE / "d3d11_context_026g.tsv"
 FIELDS = HERE / "fields_026g.tsv"
 SITES = HERE / "sites_026g.tsv"
 HEADER, INCLUDE, ASM, RUST = (HERE / f"engine_026g{suffix}" for suffix in (".h", ".inc", ".asm", ".rs"))
@@ -373,6 +378,35 @@ def function(row, abi=None, inputs=None, vtables=None):
             "prototype": row["prototype"].strip(), "call": call, "vostok": vostok}
 
 
+CONTEXT_THUNKS = ("pass", "due", "ours")
+
+
+class ContextMethod(NamedTuple):
+    slot: int
+    name: str
+    thunk: str          # pass: on to the real context; due: a picture's check first; ours: our own entry
+
+
+def context_methods(rows=None):
+    """d3d11_context_026g.tsv, checked: ID3D11DeviceContext's vtable in d3d11.h's
+    order (IUnknown's three, ID3D11DeviceChild's four, then the context's own),
+    one row a slot from 0 with no gap, each method's name once; QueryInterface
+    alone is `ours` (patch 423's device context, hooks_026g.py)."""
+    rows = read_tsv(CONTEXT) if rows is None else rows
+    out = [ContextMethod(int(r["slot"]), r["method"].strip(), r["thunk"].strip()) for r in rows]
+    if [m.slot for m in out] != list(range(len(out))):
+        raise Refused("d3d11_context_026g.tsv: the slots are 0, 1, 2, ... in order")
+    if len({m.name for m in out}) != len(out) or not all(re.fullmatch(r"[A-Z][A-Za-z0-9]*", m.name) for m in out):
+        raise Refused("d3d11_context_026g.tsv: each method once, by its d3d11.h name")
+    if [m.name for m in out[:7]] != ["QueryInterface", "AddRef", "Release", "GetDevice", "GetPrivateData",
+                                     "SetPrivateData", "SetPrivateDataInterface"]:
+        raise Refused("d3d11_context_026g.tsv: IUnknown's three methods, then ID3D11DeviceChild's four")
+    if any(m.thunk not in CONTEXT_THUNKS for m in out) or [m.slot for m in out if m.thunk == "ours"] != [0]:
+        raise Refused(f"d3d11_context_026g.tsv: a thunk is one of {', '.join(CONTEXT_THUNKS)}; QueryInterface "
+                      "alone is ours")
+    return out
+
+
 def com_method(row, name, params, ret, vostok):
     """A `com` row: a method of a system DLL's COM interface, stdcall with
     `this` the first stack argument, through `[[this]+slot]`."""
@@ -380,6 +414,14 @@ def com_method(row, name, params, ret, vostok):
     if not match:
         raise Refused(f"{name}: a COM method's va {row['va']!r} is <Interface>+<slot> (ID3D11DeviceContext+0x3c)")
     interface, slot = match.group(1), number(match.group(2))
+    if interface == "ID3D11DeviceContext":
+        method = {m.name.lower(): m for m in context_methods()}.get(name.removeprefix("engine_context_").replace("_", ""))
+        if not name.startswith("engine_context_") or method is None:
+            raise Refused(f"{name}: an ID3D11DeviceContext method's symbol is engine_context_<its d3d11.h name in "
+                          "snake case> (d3d11_context_026g.tsv)")
+        if slot != 4 * method.slot:
+            raise Refused(f"{name}: {method.name} is ID3D11DeviceContext+{4 * method.slot:#x} "
+                          f"(d3d11_context_026g.tsv's slot {method.slot}), not +{slot:#x}")
     if slot % 4 or not 8 <= slot < 0x400:
         raise Refused(f"{name}: {row['va']}: a method's slot is a multiple of 4, Release (8) or past IUnknown's three, "
                       "under 0x400")
