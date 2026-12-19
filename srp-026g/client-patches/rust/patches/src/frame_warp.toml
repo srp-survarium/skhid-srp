@@ -5,7 +5,7 @@
 # only asks the switch.
 name = "frame_warp"
 patch = 420
-uses = ["mouse_stream", "raw_mouse", "low_latency", "frame_warp_stats", "hud_options", "mouse_pitch", "frame_limit", "borderless"]
+uses = ["mouse_stream", "raw_mouse", "low_latency", "frame_warp_stats", "hud_options", "mouse_pitch", "frame_limit", "borderless", "frame_margin"]
 
 # the process's start, after the other patches' (orders 0 to 6): the switch read, the sites written
 [[hook]]

@@ -1,6 +1,9 @@
-//! Supersampling of the scene before the native-size HUD.
+//! The scene drawn at a size other than the output's: supersampled before
+//! the native-size HUD (render scale), and drawn with the frame warp's margin
+//! around the picture shown (docs/notes/frame-warp.md, "The margin").
 #![forbid(unsafe_code)]
 
+use crate::frame_warp::margin::{Crop, Margin};
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread, ThreadBound};
 use crate::vostok::frame_warp::SceneDepth;
 use crate::vostok::log::{line, Piece::*};
@@ -31,59 +34,144 @@ impl Factor {
     }
 }
 
+impl Scale {
+    /// The picture shown's size in the scene's pixels: the output's, or
+    /// render scale's supersampled size.
+    fn shown(self, output: Size) -> Option<Size> {
+        match self {
+            Scale::Native => Some(output),
+            Scale::Supersample(factor) => factor.size(output),
+        }
+    }
+}
+
+/// How the scene is drawn when not at the output's own size: render scale's
+/// factor and the frame warp's margin (`Margin::None` without the switch or
+/// at 0). Never both Native and None: that frame is the output's
+/// ([`Frame::Native`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Shape {
+    scale: Scale,
+    margin: Margin,
+}
+
+impl Shape {
+    fn of(scale: Scale, margin: Margin) -> Option<Shape> {
+        (scale != Scale::Native || margin != Margin::None).then_some(Shape { scale, margin })
+    }
+}
+
 enum Frame {
     Native,
-    Requested(Factor),
-    Unavailable(Factor),
-    Scaled(Factor, ThreadBound<DepthTarget>),
+    Requested(Shape),
+    Unavailable(Shape),
+    /// The frame's targets made at the shape's size: the picture shown is
+    /// `crop`'s part of them, `depth` their depth-stencil.
+    Drawn(Shape, Crop, ThreadBound<DepthTarget>),
 }
 
 impl Frame {
     fn depth(&self, thread: &Thread) -> Option<&DepthTarget> {
-        match self { Self::Scaled(_, target) => target.get(thread), _ => None }
+        match self { Self::Drawn(_, _, target) => target.get(thread), _ => None }
     }
 }
 
 static OWNER: Lock<Frame> = Lock::new(Frame::Native);
 
+/// The process's start (patch 83's, before the frame warp's): render scale
+/// from user.cfg.
 pub(super) fn start(thread: &Thread, scale: Scale) {
-    if let Scale::Supersample(scale) = scale {
+    if let Some(shape) = Shape::of(scale, Margin::None) {
         if render_size::install(thread).is_ok() {
-            OWNER.with(thread, |frame| *frame = Frame::Requested(scale));
+            OWNER.with(thread, |frame| *frame = Frame::Requested(shape));
         } else {
             line(&[Text("render scale: could not install, using native resolution")]);
         }
     }
 }
 
+/// Why [`start_margin`] drew no margin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarginRefused {
+    /// The sites refused (or the device exists already).
+    Install,
+    /// Not at the process's start: the targets may be made.
+    NotTheStart,
+}
+
+/// The frame warp's start (patch 420, `memory.arenas_ready`, after patch
+/// 83's): the scene drawn with `margin` around the picture shown, at
+/// render scale's size or the output's. The scene's size is decided before
+/// the device and kept for the run.
+pub fn start_margin(thread: &Thread, margin: Margin) -> Result<(), MarginRefused> {
+    let Some(shape) = Shape::of(Scale::Native, margin) else { return Ok(()) };
+    render_size::install(thread).map_err(|_| MarginRefused::Install)?;
+    OWNER.with(thread, |frame| match frame {
+        Frame::Native => {
+            *frame = Frame::Requested(shape);
+            Ok(())
+        }
+        Frame::Requested(asked) => {
+            asked.margin = margin;
+            Ok(())
+        }
+        Frame::Unavailable(_) | Frame::Drawn(..) => Err(MarginRefused::NotTheStart),
+    })
+}
+
 pub fn on_targets_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(targets) = TargetsSize::at(ctx) else { return Flow::Continue };
     OWNER.with(thread, |frame| {
-        let scale = match frame {
+        let shape = match frame {
             Frame::Native => return,
-            Frame::Requested(scale) | Frame::Unavailable(scale) | Frame::Scaled(scale, _) => *scale,
+            Frame::Requested(shape) | Frame::Unavailable(shape) | Frame::Drawn(shape, ..) => *shape,
         };
         let output = targets.asked();
-        let depth = scale.size(output).and_then(|size| DepthTarget::make(thread, size));
-        let next = match depth {
-            Some(depth) => {
+        let next = match make(thread, shape, output) {
+            Some((crop, depth)) => {
                 let size = depth.size();
                 targets.make_at(size);
-                line(&[Text("render scale: scene "), Dec(size.width), Text("x"), Dec(size.height),
-                       Text(", output "), Dec(output.width), Text("x"), Dec(output.height)]);
-                Frame::Scaled(scale, ThreadBound::new(thread, depth))
+                tell(shape, crop, size, output);
+                Frame::Drawn(shape, crop, ThreadBound::new(thread, depth))
             }
             None => {
                 line(&[Text("render scale: cannot allocate scene depth, using native resolution")]);
-                Frame::Unavailable(scale)
+                Frame::Unavailable(shape)
             }
         };
-        if let Frame::Scaled(_, old) = core::mem::replace(frame, next) {
+        if let Frame::Drawn(_, _, old) = core::mem::replace(frame, next) {
             drop(old.into_inner(thread));
         }
     });
     Flow::Continue
+}
+
+/// The frame's crop and depth for `shape` at `output`; a margin that would
+/// pass the device's largest side is left out (said).
+fn make(thread: &Thread, shape: Shape, output: Size) -> Option<(Crop, DepthTarget)> {
+    let shown = shape.scale.shown(output)?;
+    let crop = shape.margin.around(shown).unwrap_or_else(|| {
+        line(&[Text("frame warp margin: the frame would pass 8192 pixels a side: drawn without the margin, scene "),
+               Dec(shown.width), Text("x"), Dec(shown.height)]);
+        Crop::Whole
+    });
+    let depth = DepthTarget::make(thread, crop.frame(shown))?;
+    Some((crop, depth))
+}
+
+fn tell(shape: Shape, crop: Crop, frame: Size, output: Size) {
+    match (shape.margin, crop) {
+        (Margin::Percent(percent), Crop::Middle { shown, origin }) => line(&[
+            Text("frame warp margin: "), Dec(percent.get()), Text(" % (SKHID_FRAME_WARP_MARGIN): the frame drawn "),
+            Dec(frame.width), Text("x"), Dec(frame.height), Text(", the picture shown its middle "), Dec(shown.width),
+            Text("x"), Dec(shown.height), Text(" from "), Dec(origin[0]), Text(", "), Dec(origin[1]),
+            Text(" (the projection widened by the frame over the picture on each axis), output "), Dec(output.width),
+            Text("x"), Dec(output.height),
+        ]),
+        _ => line(&[Text("render scale: scene "), Dec(frame.width), Text("x"), Dec(frame.height),
+                    Text(", output "), Dec(output.width), Text("x"), Dec(output.height)]),
+    }
 }
 
 /// The window constructor can create native targets before set_size has to resize it.
@@ -99,13 +187,22 @@ pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The depth the frame's scene drew into, for the frame warp's mask (patch
-/// 420, the render thread): render scale's own while it scales, else the
-/// render output's. None for a scaled frame whose target is another thread's
-/// (the render thread makes it: not met).
+/// 420, the render thread): our own while the scene is not the output's
+/// size, else the render output's. None for such a frame whose target is
+/// another thread's (the render thread makes it: not met).
 pub fn scene_depth(thread: &Thread) -> Option<SceneDepth> {
     OWNER.with(thread, |frame| match frame {
-        Frame::Scaled(_, target) => target.get(thread).and_then(DepthTarget::texture).map(SceneDepth::Scaled),
+        Frame::Drawn(_, _, target) => target.get(thread).and_then(DepthTarget::texture).map(SceneDepth::Own),
         Frame::Native | Frame::Requested(_) | Frame::Unavailable(_) => Some(SceneDepth::Output),
+    })
+}
+
+/// Where the picture shown is in the frame's targets (the margin's crop;
+/// the whole frame without one).
+pub fn scene_crop(thread: &Thread) -> Crop {
+    OWNER.with(thread, |frame| match frame {
+        Frame::Drawn(_, crop, _) => *crop,
+        Frame::Native | Frame::Requested(_) | Frame::Unavailable(_) => Crop::Whole,
     })
 }
 
@@ -181,7 +278,7 @@ impl super::ListChoice for Scale {
 pub(super) fn running(thread: &Thread) -> Scale {
     OWNER.with(thread, |frame| match frame {
         Frame::Native | Frame::Requested(_) | Frame::Unavailable(_) => Scale::Native,
-        Frame::Scaled(scale, _) => Scale::Supersample(*scale),
+        Frame::Drawn(shape, ..) => shape.scale,
     })
 }
 
@@ -195,5 +292,17 @@ mod tests {
         assert_eq!(Factor::Percent150.size(hd), Some(Size { width: 2880, height: 1620 }));
         assert_eq!(Factor::Percent150.size(Size { width: 8192, height: 720 }), None);
         assert_eq!(Factor::Percent125.size(Size { width: u32::MAX, height: 720 }), None);
+    }
+
+    /// The margin goes around render scale's scene: the picture shown is
+    /// the scaled scene, the frame it and the margin.
+    #[test]
+    fn the_margin_is_around_render_scales_scene() {
+        let hd = Size { width: 1920, height: 1080 };
+        let shown = Scale::Supersample(Factor::Percent125).shown(hd).unwrap();
+        let crop = Margin::DEFAULT.around(shown).unwrap();
+        assert_eq!((shown, crop.frame(shown), crop.origin()), (Size { width: 2400, height: 1350 }, Size { width: 3024, height: 1686 }, [312, 168]));
+        assert!(Shape::of(Scale::Native, Margin::None).is_none());
+        assert!(Shape::of(Scale::Native, Margin::DEFAULT).is_some());
     }
 }

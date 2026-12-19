@@ -3129,3 +3129,10 @@ survarium::player_input_list	newest	0x8	ptr<survarium::player_input_node>	the li
 survarium::player_input_list	size	0x480	size	a place's list (change_input's local path: place x 480h, 0x1FB227)
 survarium::player_input_node	actions	0xC	u32	the input's keys (the merge 0x2C5B60 ORs a merged input's into it; change_input's precise test reads its bit 5, 0x1FB2AE)
 survarium::player_input_handler	last_actions	0x344	u32	the keys last sent: game_world::tick writes +33Ch here after the frame's own input (0x1F7944), input_changed compares (0x1F64C0)
+vostok::render::projection_command_frame	scene_view	0xC	ptr<vostok::render::scene_view_slot>	engine::world::set_projection_matrix (0x118300, the render command scene_renderer::set_projection_matrix pushes at 0x21C10) at 0x118319, after its two pushes: [esp+0Ch] its first argument, the slot holding the scene view whose +42Ch it copied the camera's projection into
+vostok::render::scene_view_slot	view	0x0	ptr<vostok::render::scene_view>	the scene view the slot holds (0x11830A: mov edi,[eax])
+vostok::render::scene_view	camera_projection	0x42C	f32	the camera's projection, 16 f32 (row vectors): written by engine::world::set_projection_matrix 0x118300, a render command (rep movs at 0x118317, from set_projection_matrix 0x21B50, apply_camera's), read by set_scene_view 0x149A90 alone (0x149AEA, into set_p 0x14A6F0: the render context's p, p inverse, vp)
+vostok::render::select_lod_frame	min_x	0x18	f32	static_render_model_instance::select_lod (0x16EEC0) type 1 at 0x16F28C: the box's smallest NDC x over its eight corners (the loop 0x16F143..0x16F27A), xmm0 the largest
+vostok::render::select_lod_frame	min_y	0x1C	f32	the smallest NDC y, xmm1 the largest
+vostok::render::cascade_rays_frame	ray_x	0x24	f32	stage_shadow_direct::calculate_matrices (0x174240) at 0x174499: the view-space eye ray of corner ebp/0Ch (render context +53A8h + ebp, update_eye_rays 0x14AA50's far-plane corners) it places the first cascade by, x
+vostok::render::cascade_rays_frame	ray_y	0x28	f32	that ray's y (z at +2Ch, stored at the site)

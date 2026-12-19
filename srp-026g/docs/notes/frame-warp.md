@@ -53,7 +53,8 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Pictures between frames | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs`, `shaders/sm_4_0/frame_picture.vs`, `frame_limit.rs` | turn at present, our device context, layers, stream |
 | Click split | 421 | `frame_split.rs`, `frame_warp/split.rs`, `vostok/frame_split.rs` | stream, show records |
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
-| Margin, effects, markers | 420 | - | pictures between frames |
+| Margin | 424 | `frame_margin.rs`, `frame_warp/margin.rs`, `vostok/frame_margin.rs`, `hud_options/render_size.rs`, `present.ps` (pack `render-scale@5`) | turn at present, pictures between frames |
+| Effects, markers | 420 | - | pictures between frames |
 | Gun layer | 420 | - | pictures between frames |
 
 ### Mouse stream (patch 419)
@@ -287,10 +288,11 @@ nothing calls it yet; not played, not released.
     the seven sets. `apply_rotation`, `apply_look_pitch` and `look_pitch` are modelled from their
     code (unit tests), not run.
 - `frame_warp/homography.rs`: `Projection::of_scales(m00, m11)` (the renderer context's
-  projection, +4F58h) or `Projection::of_fov(vertical, aspect)`; `warp(projection, frame:
-  ViewAngles, shown: ViewAngles) -> Warp`, the 3x3 matrix from an output pixel's texture
-  coordinates (u, v, 1) to the frame's homogeneous ones (K Rframe Rshown^T K^-1); the same two
-  views give `Warp::IDENTITY` exactly; `Warp::constant() -> [f32; 12]` is the shader's constant.
+  projection, +4F58h) or `Projection::of_fov(vertical, aspect)`; `warp(projection, crop,
+  frame: ViewAngles, shown: ViewAngles) -> Warp`, the 3x3 matrix from an output pixel's texture
+  coordinates (u, v, 1) to the frame's homogeneous ones (K_frame Rframe Rshown^T K^-1; K_frame the
+  projection widened by the margin's `crop`, "The margin"); the same two views give
+  `Warp::Unturned`; `Warp::constant(crop) -> [f32; 12]` is the shader's constant.
   In texture coordinates the matrix is the same at every render scale. Tests: the identity; a yaw
   moves the centre by focal x tan(angle); two turns compose; a world direction lands where the
   projection puts it; behind the eye is nowhere.
@@ -314,7 +316,8 @@ inputs yet; not played, not released.
 
 - `present.ps` gains two inputs, both by name, and no switch of its own:
   - `srp_frame_warp`, a `row_major float3x4` in a constant buffer of its own
-    (`srp_frame_warp_constants`, b0): 48 bytes, row i = (H[i][0], H[i][1], H[i][2], 0), what
+    (`srp_frame_warp_constants`, b0): 48 bytes, row i = (H[i][0], H[i][1], H[i][2], w_i), w the margin's origin since `@5` ("The
+    margin"; 0 before), what
     `Warp::constant()` returns. A new buffer name because `create_constant_buffer` (0x3BFEC0)
     shares a buffer between programs by name and size and makes a new one zeroed (0x3DDFB6): a
     `$Globals` of 48 bytes could hold another program's values. `parse_constant_buffer`
@@ -443,7 +446,8 @@ view_angles(look), view_angles(shown))`; its `constant()` goes to `srp_frame_war
 (`engine_set_ps_constant`, the screen image's program applied) and the scene's depth to
 `t_srp_frame_depth` (`engine_ps_texture_set` on the backend's pixel textures, then +6Dh, as the
 stage does for t_base). Every other frame (a fixed view, no view for the frame: the lobby, loading
-screens, the first frames; or no depth) gets `Warp::IDENTITY`, which present.ps draws as today. No
+screens, the first frames; or no depth) gets `Warp::Unturned` (the identity's rows and the crop),
+which present.ps draws as today (with a margin, the frame's middle). No
 lock on this path but the pairing's and the record's (spin locks of a few stores); the stream is
 read by its seqlock alone. The host is registered at `screen_image.constructed` (no host: the log
 says `frame warp: no host srp_frame_warp: every picture as drawn`, and nothing is set).
@@ -513,7 +517,7 @@ Scaleform's.
 when the frames' views change between the two (at most 500 a run, then `frame warp: no more lines
 of the views`); `frame warp: the first turned picture, to the
 stream's event <n>; the depth the render output's|render scale's, taken` (or `not taken (no
-t_srp_frame_depth in present.ps: is the pack render-scale@4 in this game?)`: ps_texture_set found
+t_srp_frame_depth in present.ps: is the pack render-scale@5 in this game?)`: ps_texture_set found
 no such name in the screen image's program).
 
 **Input timing and the match.** Nothing of when a move or a click reaches the simulation changes:
@@ -529,9 +533,10 @@ side: the margin and gun layer pieces); the forward surfaces above; the measure'
 
 **The first game run.**
 
-- The test build must have the pack `render-scale@4` (present.ps with the warp's inputs; built by
-  `srp-026g/shaders/present_pack.py`, its folder `$SKHID_PACKS_DIR/render-scale-4`): `tools/test-patch
-  <setup> $SKHID_PACKS_DIR/render-scale-4 --exe <name>` with this branch's tree, or a test build whose
+- The test build must have the pack `render-scale@5` since the margin (`@4` before it: present.ps with
+  the warp's inputs; built by `srp-026g/shaders/present_pack.py`, its folder
+  `$SKHID_PACKS_DIR/render-scale-5`): `tools/test-patch <setup> $SKHID_PACKS_DIR/render-scale-5 --exe
+  <name>` with this branch's tree, or a test build whose
   content has it. Without it the log says `... not taken (no t_srp_frame_depth in present.ps ...)`
   and nothing turns.
 - The game's environment: `SKHID_FRAME_WARP=on` (the warp and the mouse stream) and
@@ -816,7 +821,7 @@ between frames, each frame's own turn alone` (the A/B of the feel test: the limi
 
 **The feel test** (a game run arranged with the owner):
 
-- The build: this branch's exe with the pack `render-scale@4` (the frame's own turn needs it, and
+- The build: this branch's exe with the pack `render-scale@5` (`@4` before the margin; the frame's own turn needs it, and
   pictures need a turned frame): as "The first game run" above.
 - The environment: `SKHID_FRAME_WARP=on`, `SKHID_FRAME_WARP_STATS=1`, and to emulate a slow PC
   `SKHID_FRAME_WARP_LIMIT=30` (or 40): patch 255 then holds the game's frames to 30 a second
@@ -1293,7 +1298,7 @@ off the frame's jittered lens; how the cover's threshold looks on each lens (the
 fitted).
 
 **What only a run shows** (`SKHID_FRAME_WARP=on` beside a run without it, render scale 100 % and
-125 %, the pack `render-scale@4`):
+125 %, the pack `render-scale@5`, `@4` before the margin):
 
 - The log's `frame glass: ready: the cover ...` once, its size the scene's (the window's at 100 %,
   1.25 times it at 125 %), and no `stood down` or `not kept` line.
@@ -1786,12 +1791,270 @@ click.)
 - The age of the reading a turned picture used: with the warp on, its own line after the report
   (patch 420's section, "The measure").
 
+### The margin (patches 424, 420, 83, 161)
+
+**Status: implemented, compiled and linked (the exe of this branch, revision byte 110 for the test:
+`frame_margin` 1,105 bytes of code, `frame_warp` 23,077; present.ps's 40,052 bytes among the
+arena's constants; the arena at 99.2 % of its limit 0x420000, 33,732 bytes left, about 8,200 fewer
+than before the margin; ARENA_LIMIT unchanged), unit-tested (`cargo test -p patches frame_warp
+frame_margin render_size attachments::view`, 91 tests: the setting's text, the margins' sizes,
+the middle at the picture's density, no margin the same bits, the extents back to the picture's,
+the warp with a margin, the lens), the shader drawn (`tools/check temporal-aa`, the identical
+middle below). Not run in a game: not under Wine, not on Windows; nothing of it seen on screen.**
+
+The first feel test's sides: a turn brings in picture that was never drawn, 232 px at 2560 wide
+for a turn of 90 degrees a second at the frame's Present, 338 px just before the next frame (425
+and 599 at 180 degrees a second), and present.ps stretched the frame's edge pixel into it. Now the
+frame is drawn wider and taller than the picture shown, the picture is its middle, and a turn
+shows picture that was drawn as far as the margin reaches; the stretch begins only past it.
+
+**The geometry.** The picture shown is W_s x H_s pixels (render scale's scene: the output at 100
+%, 1.25 or 1.5 times it). The frame is W_f = W_s + 2 m_x by H_f = H_s + 2 m_y, whole pixels a
+side, and its projection is the picture's with m00 / s_x and m11 / s_y, s_x = W_f / W_s, s_y =
+H_f / H_s (per axis, from the sizes; not the asked percent). A direction of tangent t lands at
+frame pixel W_f / 2 (1 + m00 t / s_x) = m_x + W_s / 2 (1 + m00 t): the picture's pixel plus the
+margin. So every pixel of the middle is sampled on the same ray as without the margin, at the same
+density, and the jitter too (push_jittering sets p[8] = 2 jx / W_f from the scene's size, the same
+jx pixels). The frame's middle is the picture without the margin; what differs in it is what reads
+beyond the picture's edges or the frame as one screen ("What changes in the picture").
+
+- The margin a side is half the percent of the picture's side, to the nearest multiple of 24
+  pixels (`frame_warp/margin.rs`): so the half, quarter and eighth sized targets (SSAO, SSDO,
+  bloom), SSDO's rotations (a period of 8 pixels, `ssdo.ps`) and patch 240's contact occlusion (its
+  period of 3, `ssao_contact.ps`) sample the middle on the grid they sample it on without one. A
+  frame past 8192 pixels a side (the device's limit, as render scale's) is drawn without the margin
+  (a line says so).
+
+  | Output (100 %) | 15 % | 25 % |
+  |---|---|---|
+  | 1920 x 1080 | 2208 x 1224 (144, 72 a side; s 1.150, 1.133) | 2400 x 1368 (240, 144; 1.250, 1.267) |
+  | 2560 x 1440 | 2944 x 1680 (192, 120; 1.150, 1.167) | 3184 x 1824 (312, 192; 1.244, 1.267) |
+
+  At 125 % of 1080p the picture is 2400 x 1350 and a 25 % frame 3024 x 1686.
+- How far it reaches: at 2560 wide, 65 degrees vertical, 25 %: the frame's half tangent across is
+  1.4086 against the picture's 1.1326, 54.6 degrees from the centre against 48.6: a turn of up to
+  6.0 degrees is all drawn at the picture's edge (90 degrees a second for 67 ms), and at 15 % 3.9
+  degrees. The first test's 5.7 degrees at the frame's Present fit in 25 %; the 8.7 degrees before
+  the next frame and the turns at 180 degrees a second still stretch past it, by the rest.
+
+**The proof of the identical middle** (`tools/check temporal-aa`, Wine's D3D11 on llvmpipe,
+render-scale@5 against @3 and @4, all byte for byte):
+
+- with no margin (the constant's w 0, every frame of a game without the margin) a warp never set
+  and the identity draw @3's picture at 100 %, 125 % and 150 % (the check before the margin, kept),
+  and three turns (a shift, a shift with a lift, a small turn with perspective), over a frame with
+  first-person bands, draw @4's picture at all three: a game without the margin is the game before;
+- with a margin, no turn: the frame's middle drawn by @5 is what @3 draws of the middle alone: at
+  100 % for every pixel whatever the margin holds (two shapes, an even and an uneven margin); at
+  125 % and 150 % for every pixel whose resolve (5 x 5) stays in the middle when the margin is
+  random, and for every pixel when the margin holds the middle's edge repeated (what @3's clamp
+  reads there);
+- with a margin, turned 3 frame pixels (within the 8 of the test's margin) every pixel shows the
+  margin's texel (none stretched); 12 pixels, the last 4 columns stretch at the frame's edge; the
+  first person kept, a fetch onto it walking past it, in frame space.
+
+**Where the projection is widened.** The logic builds the camera's projection (`fov_projection`,
+slot 0 of the camera vtables at 0x242900, 0xEEE30) and apply_camera (0x23DDD0) copies it into the
+scene's +4Ch and hands it to `scene_renderer::set_projection_matrix` (0x21B50, its one caller),
+which pushes a render command, the render world's `set_projection_matrix` (0x118300): on the render
+thread it copies the 16 floats into its scene view's +42Ch, which `set_scene_view` (0x149A90, its
+one reader) gives `set_p` (0x14A6F0) for the frame. Patch 424's `projection.arrived` (0x118319,
+after that copy: pop edi / pop esi / ret 8, replayed whole) divides +42Ch's m00 and m11 by the
+frame's widening (`margin::Crop::narrow`, the frame's sizes as render scale made them): everything
+the render thread derives from it is the frame's, and the logic's +4Ch stays the picture's. Not in
+`fov_projection` (logic readers need the picture's) and not in set_p (shadow stages, foreground_begin
+and push_jittering call it with their own matrices). A frame drawn before the first targets of the
+run (a loading screen's) or the first after a resize takes the factors of the targets before: one
+frame.
+
+**Every reader, its verdict** (read in the exe; "consistent": right as it is for a wider frame and
+its targets):
+
+| Reader | Reads | Verdict |
+|---|---|---|
+| `base_game_scene::point_to_screen` 0x23DEC0 (name tags, player and object icons, traps, the lobby's player region) | the logic's +4Ch | the picture's, placed in the picture shown: unchanged |
+| patch 420's `Sight` (game.draw) | the logic's +4Ch | the picture's; the warp widens it by the frame's record's crop (below) |
+| `set_projection_matrix`'s logic frustum (scene_renderer +0Ch) | - | never made (+0Ch is 0 from the constructor, 0x21941): nothing on the logic side culls |
+| set_p's products: p, its transpose, p inverse, vp (+4F58h, +4F98h, +4FD8h, +5098h) | +42Ch | the frame's: consistent |
+| near and far (+4144h..+4150h, 0x14A890) | p inverse | independent of m00, m11: unchanged |
+| `update_eye_rays` 0x14AA50 | p inverse | one corner unprojected and mirrored: right for a symmetric frame; the deferred passes' eye rays consistent |
+| frustum culling 0x1B74D0, portals 0x1C5F20, grass culling 0x16051A, the grass shadows' patches 0x17568E, distortion 0x17B54E, volume fog 0x1AEBE2 | vp | the frame's frustum: more drawn (the cost below) |
+| the Hi-Z manager's copies (0x1D7DE1), its test | v, p, vp, the frame's depth of the frame before | consistent (a bound partly off the frame is visible, patch 392's rule) |
+| `foreground_begin` 0x13E010 | p, near and far replaced | the frame's first person, cropped the picture's: consistent |
+| patch 161/218's lens (`weapon_view.foreground`, `Focal::diagonal`) | an absolute focal length | wrong as it was (the gun s times larger after the crop): `Focal::in_frame` divides it by s_y, the world's aspect then gives the x term over s_x: as without the margin |
+| patch 386's marks (`render_stage::centre_foreground`, `Footprint`) | p[8], p[9] cleared; the mark's sphere through the foreground's vp and focal | the frame's, centred (symmetric): consistent; the footprints are in the frame's uv, which the TAA reads |
+| `push_jittering` 0x1BE4A0 | sets p[8], p[9] = 2 jx / W, 2 jy / H, the scene's size (render.scene_dimensions: the frame's) | the same jitter in pixels: consistent |
+| `select_lod` 0x16EEC0 (type 1) | vp | was a lower LOD (extents 1/s): folded (below) |
+| `grass_patch_select_model_lod` 0x1CC470 (its screen measure, 0x1CC7F7) | vp | was a lower grass model LOD: folded |
+| `calculate_screen_factor` 0x158D80 (shader LOD 0x158D20 / 0x177449, the sun's casters 0x176340, spot shadow casters 0x190E49, rain occluders 0x17C7ED, LPV) | the context's p (one caller, 0x1B6B99) | was 1/s: folded |
+| the sun's cascades, `calculate_matrices` 0x174240 | the view-space eye rays (+53A8h..), first cascade; later cascades from rays it stored | their sizes and texel density are fixed (+10Ch, x sqrt 2 + 300), but their placement follows the rays (0x1716B0): with the frame's corners each cascade's reach came about 3 % nearer (34.9 -> 33.9 m, 89.6 -> 86.7 m, the shadow's end 276 -> 269 m, LIKELY): the rays' x and y over the widening (`cascades.ray`, 0x174499): placed as without the margin; a margin pixel past a cascade takes the next one |
+| `r_csm_cull_shadow_outside_frustum` (0x1F1D9A5, 0x1740D0) | the camera's frustum | off (its default 0); on, more casters kept for the margin |
+| local lights' shadow maps | their config's size; a caster's screen factor | folded with the factor: unchanged |
+| texture streaming, `process_streaming` 0x154020 -> `calculate_needed_texture_mip_levels` 0x1C8640 | the scene's width and height alone, with a fixed field of view (max(1.7 W, 3.12 H) r / sqrt(d^2 - r^2), 0x1C886E..0x1C88C5) | would want every mip log2(1.25) = 0.32 of a level finer (memory, and address space under DXVK): given the picture's size (`render.streaming_size`, 0x13D443): the wanted mips as without the margin; it is per object, so the margin's are streamed |
+| particles (`check_lods` 0x35A8E0) | distance | unchanged |
+| skeletons (`object_skeleton_visual::tick` 0x2929D0), `player::mt_draw`'s cull (+110h, the render's seen) | - / the render's visibility | the margin's players are seen and animated: a cost |
+| renderer::render's post-interface pass (set_scene_view 0x13DB90: the editor's selections and system lines over the interface, 0x13DC36..0x13DD0B) | +42Ch | the frame's projection on the output-sized back buffer: drawn 1/s smaller about the centre; nothing of it is drawn in play (debug lines of patches go into the frame at `render.debug_lines`: cropped as the frame) |
+| programs that project with m_P (patch 240's contact occlusion, SSDO, the lights, the probes) | the frame's p and the frame's targets | consistent |
+| the layers' kept picture and depth, the aimed optics' cover | the scene's size | the frame's: consistent; the HUD layer is the output's |
+| F11/F12, the capture tool, patch 176's poses | the back buffer after the screen image; the pose's aspect from the logic's projection | the cropped picture, as before |
+
+**LOD and screen factors, exactly the picture's.** All three measures are differences of a box's
+corners on screen: NDC x = m00 x / z + p[8] (a symmetric projection: w = z), so an extent is
+linear in m00 (p[8], the jitter, cancels), and the frame's is the picture's over s_x (y: s_y).
+Patch 424 takes each measure's two extents where the game is about to subtract them, does the same
+single-precision subtraction, multiplies by s_x and s_y in double and rounds once, and skips the
+game's subtraction (`frame_margin::measure`): select_lod at 0x16F28C (`lod.extents`: xmm0 and xmm1
+less the minima at [esp+18h], [esp+1Ch]), the grass's at 0x1CC7F7 (xmm4 - xmm3, xmm0 - xmm5), the
+screen factor at 0x15907F (xmm3 - xmm2, xmm1 - xmm4). Then the game's own: the larger, x 0.5 or x
+100, patch 40's k (0x16F2A4, 0x1590AF; k stays the logic's, the picture's angle), the
+thresholds. The numbers: the unit test `the_extents_come_back_to_the_shown_projections` (an extent
+through the narrowed terms, times the widening, is the picture's within 2 units in the last place);
+the Kamaz box that goes out at 113.7 m at 65 degrees (patch 40's check) goes out at 113.7 m with
+the fold and at 91.4 m without it (s_x 1.244 at 1440p 25 %); a London model at 40 % of the
+picture keeps LOD 0 to the same distance. A selection is folded only when it was given the camera's
+view-projection, the render context's own +5098h (kept each frame at `render.streaming_size`):
+the camera's selections (frustum_culling 0x1B790D and 0x1B7930), the sun cascades' casters, which
+take the camera's LOD (prepare_visibile_objects passes the context's vp, 0x17512D), distortion and
+debug; rain's occluders bring their own (0x17C710) and are not. Exact for a box with a corner
+inside the picture on each axis; a box wholly outside it (in the margin, or a caster beyond the
+screen) is measured unclamped where the game clamped its corners at the screen's edge (the loops'
+starts of 1 and -1), so such a caster's shadow can take a finer LOD than without the margin.
+
+**The sizes** (`hud_options/render_size.rs`). The scene's shape is render scale's factor and the
+margin (`Shape`); render scale's machinery makes every frame target at the shape's size
+(`render_window.targets_size`), its own depth-stencil (`DepthTarget`), the stages' viewport
+(`render.output_set`), the linear depth's copy (`gbuffer.depth_texture`), the scene's size for the
+jitter (`render.scene_dimensions`) and the present stage's viewport (`render.present_stage`); with
+a margin they are installed at 100 % too. The frame's state is one enum (`Frame::Native |
+Requested(Shape) | Unavailable(Shape) | Drawn(Shape, Crop, depth)`), the crop (`margin::Crop::Whole
+| Middle { shown, origin }`) what everything else asks (`hud_options::scene_crop`).
+
+**Video memory.** Every target `create_targets` (0x162DA0) makes is sized max(1, W >> k) from the
+scene's size; summed by their formats (read there and in `rt_index_to_name`'s table; the sum at
+2560 x 1440 is the game's own count, 364 MiB, `new_rt` 0x1629C3), with SSR on and the light
+scattering at half: 107.1 bytes a scene pixel stock, 113.1 in this build (patch 343's R32 position,
+the signed motion vectors' RGBA16F), the scene's depth-stencil included. The frame warp's own at the
+scene's size: the two sets' picture and depth copies and the aimed optics' cover, 20 bytes. With a
+margin the scene's depth is render scale's own and the output's stays (Scaleform's: 4 bytes an
+output pixel). The Hi-Z levels are 512 x 256 whatever the scene (options +B8h, +BCh); the
+luminance chain, the scattering tables, the shadow maps and the HUD layers do not follow it.
+
+| Output | Scene, margin | The frame's targets (113.1 B) | With the warp's own (133.1 B) | More than without a margin |
+|---|---|---|---|---|
+| 1920 x 1080 | 1920 x 1080, none | 223.7 MiB | 263.2 MiB | - |
+| 1920 x 1080 | 2208 x 1224, 15 % | 291.5 MiB | 343.0 MiB | +87.7 MiB |
+| 1920 x 1080 | 2400 x 1368, 25 % | 354.1 MiB | 416.7 MiB | +161.4 MiB |
+| 2560 x 1440 | 2560 x 1440, none | 397.6 MiB | 467.9 MiB | - |
+| 2560 x 1440 | 2944 x 1680, 15 % | 533.5 MiB | 627.8 MiB | +174.0 MiB |
+| 2560 x 1440 | 3184 x 1824, 25 % | 626.4 MiB | 737.2 MiB | +283.4 MiB |
+
+(Without SSR 4 bytes a pixel less.) All of it is device memory the engine and patch 424's render
+scale make without CPU access (create_render_target's default usage, the layers' own descs: no
+CPU access): LIKELY none of the process's address space under DXVK (a device-local image with no
+host access is not mapped into the process), not measured. What would have cost more (device memory, and
+the uploads' staging, which DXVK maps) is the texture streamer wanting finer mips for a wider
+scene: given the picture's size, it wants none more.
+
+
+**The turn and the crop are one mapping** (`homography::warp(projection, crop, frame, shown)`):
+an output pixel's uv through the picture's projection to a direction, turned, through the frame's
+projection (the picture's widened by the crop) to the frame's uv. The same two views are
+`Warp::Unturned` (no float identity through a divide). The constant: rows' xyz the matrix (the
+identity for Unturned), the first two rows' w the crop's origin in frame texels (0 without a
+margin, which is what every frame before the margin set). present.ps (`render-scale@5`):
+
+- unturned (never set, or the identity): `present(uv, shown, origin)`: at 100 % a point sample at
+  the centre of the output pixel's own texel, (floor(uv x shown) + origin + 0.5) / frame (with no
+  margin uv as it is, a select: the instructions before the margin); above it the resolve of the
+  middle, its centre `uv x shown` as before and its texels offset by the origin and clamped at the
+  frame's edges; shown = the frame's size less twice the origin, the footprint ddx(uv) x shown;
+- turned: the output pixel's own frame pixel `(uv x shown + origin) / frame` (with no margin its
+  uv as it is, a select: a frame without a margin turns exactly as before); first person there:
+  the picture's own pixel as unturned; else the matrix's fetch, clamped at the frame's outermost
+  texels (the margin's outer edge), the walk past the first person in frame space as before. One
+  call of the resolve in the turned path, as before (the program 40,052 bytes, 39,144 before).
+
+The frame's record (`layers::Record::crop`) carries the crop it was drawn with, and the pictures
+between frames turn the published frame by it (the same program, `frame_picture.sh`'s
+`present.ps.dxbc`, the same 48 bytes).
+
+**The setting.** `SKHID_FRAME_WARP_MARGIN=<percent>`, 0 to 50 (a `%` after it is taken), read once
+at patch 420's start (memory.arenas_ready, before the device: the scene's size cannot change in a
+running game); unset, 25 while `SKHID_FRAME_WARP=on`. 0: no site of patch 424 is written and
+render scale's are as without the warp. Off (`SKHID_FRAME_WARP` not on): nothing of it runs. The
+log: `frame warp margin: 25 % (SKHID_FRAME_WARP_MARGIN): the frame drawn 3184x1824, the picture
+shown its middle 2560x1440 from 312, 192 (the projection widened by the frame over the picture on
+each axis), output 2560x1440` at each making of the targets; `frame warp margin: none ...` and why
+(0, not a percent, a site refused); `frame warp margin: the frame would pass 8192 pixels a side:
+drawn without the margin, ...`. Patch 424's sites (`frame_margin.toml`, all installed on demand at
+the start with a margin; `sites_026g.tsv`): `projection.arrived` 0x118319, `render.streaming_size`
+0x13D443, `lod.extents` 0x16F28C, `grass_lod.extents` 0x1CC7F7, `screen_factor.extents` 0x15907F,
+`cascades.ray` 0x174499; none has a branch into it.
+
+**The draw calls.** The frame's frustum: at 65 degrees and 16:9, 97.1 degrees across, 1.658 sr;
+25 % at 1440p 109.4 degrees across, 2.151 sr (x 1.30), 15 % 105.0, 1.972 sr (x 1.19). Things spread
+over the horizon scale with the angle across (+13 % and +8 %), things all round with the solid angle
+(+30 % and +19 %): the models, their shadow casters for the camera's LOD, grass patches, decals,
+lights and probes in the margin are culled in and drawn, each with its draw calls and its share
+of the visibility and Hi-Z work, on the render thread a slow PC pays it on. Every full-screen pass
+works s_x s_y times the pixels: 1.58 at 25 %, 1.30 to 1.34 at 15 % (the table). Not measured.
+
+**What changes in the picture** (none of it measured):
+
+- Better: the TAA and motion blur find history and neighbours beyond the picture's edge (no edge
+  rejection there); patch 240's contact occlusion and SSDO read real depth past the edge (the
+  lighter band at the edges goes); SSR finds what is just past the edge; bloom and god rays take
+  the light of a bright thing or the sun just past the edge (as a wider screen would).
+- Different: the eye adaptation measures the whole frame, a view 1.2 to 1.3 times wider: the
+  exposure follows what is in the margin too; the vignette (off on match maps, on in some lobby
+  environments) and the aberration (patch 94's overdose, an environment's) are centred on the frame
+  and reach the frame's edge, so they are weaker at the picture's edge (their radius 1 / s); lens
+  dirt, laid over the frame's uv, is magnified by s; the dithers keyed on the frame's pixel and not
+  periodic (the local lights' PCSS rotation, interleaved gradient noise) take other values in the
+  middle; the sun's shadows past a cascade's reach in the margin.
+- The same: the gun, the hands, the reticle and the marks (the lens folded, the marks centred), name
+  tags and markers (the logic's projection), LODs, shader LODs, shadow casters and grass at the
+  picture's edge (the folds), the cascades' reach (placed by the picture's frustum), the textures'
+  mips (the streamer's size), screenshots.
+
+**The test** (a game run arranged with the owner; this branch's exe with the pack `render-scale@5`,
+`tools/test-patch <setup> $SKHID_PACKS_DIR/render-scale-5 --exe <name>`; `SKHID_FRAME_WARP=on`
+`SKHID_FRAME_WARP_STATS=1`, `SKHID_FRAME_WARP_LIMIT=30` as the feel test):
+
+- Runs of `SKHID_FRAME_WARP_MARGIN=0`, `15` and `25` (Windows: `set`, then `Skhid.bat` in the same
+  window). The log's `frame warp margin:` line with the sizes, and `frame warp: the first turned
+  picture ...; the depth the scene's own ..., taken`.
+- The edges in a turn: at 0 the sides stretch as in the first test; at 15 the stretch begins later
+  and narrower, at 25 a turn of up to about 6 degrees within a frame shows no stretch at all
+  (turning steadily at 90 degrees a second at 30 frames a second). Flicks still stretch past the
+  margin.
+- The still picture exactly as without the margin: screenshots (F12) with the mouse still at 0 and
+  at 25, the same place: the gun, hands, the reticle of a collimator and of a scope aimed, name tags
+  and the markers over players, LODs at a distance (a Kamaz or UAZ at 80 to 120 m, London's
+  buildings), shadows and grass at the picture's edges, the sun's shadow's far end, textures'
+  sharpness. Expected different: the exposure where a bright thing is just off the picture, bloom
+  near the edges, the lobby's vignette.
+- The frame rate: the stats' frames a second at 0, 15 and 25 with the limit off
+  (`SKHID_FRAME_WARP_LIMIT` unset, the Settings' limit off): GPU-bound, about 1 / 1.3 and 1 / 1.6
+  of the frames at 0; on a CPU-bound place the visibility's draw calls.
+- Wrong signs: the picture zoomed out (the pack is @4: no crop) or in, the gun larger or smaller
+  than at 0, a mark off the centre, name tags off their heads, a black or stretched band at an edge
+  with the mouse still, shadows popping at a distance, blurrier textures.
+
+**Not known** (read, not run): that Direct3D and DXVK make every target at the frame's size as
+render scale's (render scale's machinery, run at 125 and 150 %, at 100 % with a margin never);
+the frame rate's cost; how the exposure and bloom change look in play; a lens dirt map's look;
+that no shader of the game's own (the stock post-process, the forward and particle programs)
+assumes the picture's angle other than through its constants (the repo's are read; the stock
+blobs not); the cascade placement's 3 % (from the code, not drawn).
+
 ## What a player gets, and does not
 
 - Turning is as smooth as the display. Walking, other players, animations, recoil kicks and the
   zoom still step at the game's frame rate.
 - Beside the gun, a turn uncovers world that was never drawn: stretched until the gun layer.
-- At the screen's edges, the same: stretched until the margin.
+- At the screen's edges a turn shows the margin, drawn; past it (a turn of over about 6 degrees
+  within a frame at the default 25 %) stretched.
 - The target on screen is as old as today at that frame rate; the shot leaves with the turn shown at
   the click (its origin is the eye a millisecond before the press, up to a frame from the picture's).
 - Muzzle flash, recoil and the hit marker arrive at the game's frame rate.
@@ -1822,8 +2085,51 @@ cannot be done, or it can be done later by a clear path).
   every Present). Path: the helper process, whose device the system schedules beside the
   game's; and before it the stats' count of refusals for a busy GPU, to know how many players
   it concerns.
-- **Stretched edges and the strip beside the gun.** Path: the margin (a frame drawn wider than
-  shown) and the gun layer; both planned pieces.
+- **The strip beside the gun.** Path: the gun layer, a planned piece.
+- **Stretched edges past the margin; the margin's cost.** The margin (its section) draws the frame
+  wider by a fixed percent for the whole run, at full quality, also outside matches. Each of these
+  is a piece of its own:
+  - *A margin drawn at lower quality* (the owner's "foviated"). On Direct3D 11 the rasterized passes
+    (the G-buffer, forward, particles, the first person) run at one rate over a target; what can
+    run cheaper in the margin is what is drawn per pixel over the screen: the lights' accumulation
+    (each light's volume or quad), the ambient and probe passes, SSAO and SSDO, SSR, the volume fog,
+    the sun's shadow mask, the post-process. Path: a stencil bit for the margin written once after
+    the G-buffer (a quad of the margin's frame), and those passes drawn with a stencil test that
+    shades one pixel of each 2 x 2 in the margin (the TAA's history and a cheap fill pass complete
+    it), or skipped there for the costliest (SSR: the margin shows the unreflected surface). Per
+    stage, its draw's depth-stencil state (`state_descriptor`, 0x3E2EA0) and the stencil reference:
+    a site a pass. The rasterized passes at a lower rate need variable-rate shading: Vulkan's
+    `VK_KHR_fragment_shading_rate` attachment (a rate per 16 x 16 tile: 2 x 2 or 4 x 4 in the
+    margin, 1 x 1 in the middle) bound by DXVK for every pass of the frame; Direct3D 11 has none
+    (NVAPI's VRS is NVIDIA's and Windows' alone). That is a DXVK change of ours (its D3D11 context
+    binding a rate image for the frame's targets' size) and a way to name the frame's targets to
+    it: DXVK's source not read for it yet.
+  - *A margin placed toward the turn.* The frame keeps its size (the targets are made once); the
+    picture's window in it moves, the projection off centre by a lens shift (p[8], p[9]). What
+    assumes a centred projection: `update_eye_rays` (one corner unprojected, the other three
+    mirrored: four corners each unprojected), `push_jittering` (sets p[8], p[9] to the jitter: the
+    shift added after it, 0x1BE643), patch 386's `centre_foreground` (clears p[8], p[9]: keep the
+    shift, clear the jitter), the cascades' rays (mirrored corners), present.ps's crop (the origin
+    from the left and top only, the right and bottom as much again: both origins in the constant),
+    `margin::Crop` and the warp (a shifted frame projection), the vignette and aberration (centred
+    on the frame). The folds are unaffected (extents do not see a shift). Which way to shift is the
+    turn's of the frame's poll: the logic knows it at game.draw, the render applies it at
+    `projection.arrived`.
+  - *A margin sized from the frame's age and the mouse's speed.* The strip needed is the turn
+    during the frame's age (patch 422's poll to Present, the stats' turned reading). The targets
+    cannot change size per frame (render scale's set_size makes them all again, a hitch and the
+    layers made again), so: targets of the largest margin, and each frame drawn into the part it
+    needs (a viewport of the used frame at `render.output_set`, the scene's size the used frame's at
+    `render.scene_dimensions`, the crop and widening the frame's own, in its record). Every
+    full-screen pass reads its screen size from its targets' size (`screen_res` constants, the
+    targets' own uv) and would need the used frame's: a site per pass, not read. Before that, the
+    stats tell which fixed percent covers a player's turns (the strip past the margin, counted).
+  - *No margin outside matches.* The targets are made at the run's start for the margin; the lobby
+    and menus pay it. Path: render scale's `Requested` state changed at a match's load and at its
+    end, and the targets made again then by the engine's own forced set_size
+    (`render_size::remake_targets`, as render scale's first frame), behind the loading screen; the
+    layers are made again on the shape's change (they already are). Not built: the site at the
+    load and the end.
 
 ## Status
 
@@ -1849,4 +2155,5 @@ cannot be done, or it can be done later by a clear path).
   Unicorn in the original and the build (`tools/check click-split`); not run in a game, not
   played, not released (its section). What a bullet reads is shown on recorded matches (`tools/check
   shot-eye`).
+- The margin (patches 424, 420, 83, 161): implemented, compiled and linked, unit-tested, the shader drawn offline; not run in a game, not played, not released (its section).
 - The rest: not built.

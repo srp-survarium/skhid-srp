@@ -53,6 +53,7 @@ pub mod clock;
 pub mod command_line;
 pub mod logic_pace;
 pub mod frame_split;
+pub mod frame_margin;
 pub mod frame_warp;
 pub mod frame_layers;
 pub mod frame_glass;

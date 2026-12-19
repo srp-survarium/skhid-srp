@@ -38,6 +38,7 @@ pub mod half;
 pub mod homography;
 pub mod layers;
 pub mod look;
+pub mod margin;
 pub mod show;
 pub mod shown;
 pub mod split;
@@ -53,6 +54,7 @@ use crate::vostok::log::{Piece::*, line};
 use crate::vostok::mouse_stream as stream;
 use crate::vostok::{Context, Flow, GameCell, InstallRefused, Lock, NoExit, Thread};
 use homography::{Projection, Warp, warp};
+use margin::Crop;
 use look::{Factors, Look, Turn, apply, turn, view_angles};
 use shown::{Picture, Showing, Shown};
 
@@ -120,7 +122,8 @@ pub struct Sight {
     /// What the next poll turns counts by (the zoom as this frame's camera
     /// left it, the sensitivity, patch 112's pitch, the invert).
     pub factors: Factors,
-    /// The scene's projection as the frame was drawn.
+    /// The scene's projection as the logic made it: the picture shown's (the
+    /// frame is drawn with it widened by the margin, `margin::Crop`).
     pub projection: Projection,
 }
 
@@ -145,12 +148,12 @@ pub struct Turned {
 impl Sight {
     /// The picture turned to the stream's `newest` mark: the turn the counts
     /// since the frame's mark make, the look the simulation makes of it, the
-    /// matrix from the shown view to the frame's.
-    pub fn turned(&self, newest: Mark) -> Turned {
+    /// matrix from the shown view to the frame's, drawn with `crop`'s margin.
+    pub fn turned(&self, newest: Mark, crop: Crop) -> Turned {
         let moved = newest.moved_since(self.mark);
         let turn = turn(look::Counts { x: moved.x, y: moved.y }, &self.factors);
         let shown = apply(self.look, turn);
-        Turned { turn, look: shown, warp: warp(self.projection, view_angles(self.look), view_angles(shown)) }
+        Turned { turn, look: shown, warp: warp(self.projection, crop, view_angles(self.look), view_angles(shown)) }
     }
 }
 
@@ -212,7 +215,9 @@ pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
             glass::start(ctx.thread());
             show::start(ctx.thread());
             line(&[Text("frame warp: on (SKHID_FRAME_WARP=on): each first-person picture turned at the present \
-                         stage to the newest mouse reading")])
+                         stage to the newest mouse reading")]);
+            // the frame drawn around the picture (patch 424): its size decided here, before the device
+            crate::frame_margin::start(ctx);
         }
         Err(StartRefused::NotTheStart) => line(&[head, Text("not the start")]),
         Err(StartRefused::Site(InstallRefused::Changed { site })) => line(&[head, Text("a site is not the game's, "), Hex(site)]),
@@ -281,15 +286,18 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
         (present.host, present.reader)
     });
     let depth = crate::hud_options::scene_depth(thread);
+    // where the picture is in the frame drawn (the margin), for every frame: a frame with a margin is
+    // drawn wide in the lobby and the menus too
+    let crop = crate::hud_options::scene_crop(thread);
     let Some(host) = host else {
-        layers::keep(thread, &screen, depth, layers::Record { frame, view, showing: Showing::Unturned });
+        layers::keep(thread, &screen, depth, layers::Record { frame, view, showing: Showing::Unturned, crop });
         return Flow::Continue;
     };
     let showing = match (view, reader, depth) {
         (Some(FrameView::Turnable(sight)), Some(reader), Some(depth)) => {
             let newest = reader.newest();
-            let turned = sight.turned(newest);
-            screen.set_warp(host, &turned.warp.constant());
+            let turned = sight.turned(newest, crop);
+            screen.set_warp(host, &turned.warp.constant(crop));
             let bound = screen.bind_depth(depth);
             first_turned(thread, newest, depth, bound);
             // the newest packet's age is the reading's while the mouse moves
@@ -300,14 +308,14 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Showing::Turned { mark: newest, turn: turned.turn, look: turned.look }
         }
         _ => {
-            screen.set_warp(host, &Warp::IDENTITY.constant());
+            screen.set_warp(host, &Warp::Unturned.constant(crop));
             Showing::Unturned
         }
     };
     if let Some(frame) = frame {
         SHOWN.with(thread, |shown| shown.drawn(frame, showing));
     }
-    layers::keep(thread, &screen, depth, layers::Record { frame, view, showing });
+    layers::keep(thread, &screen, depth, layers::Record { frame, view, showing, crop });
     Flow::Continue
 }
 
@@ -335,11 +343,11 @@ fn first_turned(thread: &Thread, newest: Mark, depth: SceneDepth, bound: Bound) 
     }
     let depth = match depth {
         SceneDepth::Output => "the render output's",
-        SceneDepth::Scaled(_) => "render scale's",
+        SceneDepth::Own(_) => "the scene's own (render scale's or the margin's)",
     };
     let bound = match bound {
         Bound::Taken => "taken",
-        Bound::NotTaken => "not taken (no t_srp_frame_depth in present.ps: is the pack render-scale@4 in this game?)",
+        Bound::NotTaken => "not taken (no t_srp_frame_depth in present.ps: is the pack render-scale@5 in this game?)",
     };
     line(&[Text("frame warp: the first turned picture, to the stream's event "), Dec(newest.seq().get() as u32),
            Text("; the depth "), Text(depth), Text(", "), Text(bound)]);
@@ -388,8 +396,8 @@ mod tests {
         let mut stream = Stream::new();
         stream.push(moved(40, -3));
         let frame = sight(stream.newest());
-        let turned = frame.turned(stream.newest());
-        assert_eq!((turned.turn, turned.look, turned.warp), (Turn::ZERO, frame.look, Warp::IDENTITY));
+        let turned = frame.turned(stream.newest(), Crop::Whole);
+        assert_eq!((turned.turn, turned.look, turned.warp), (Turn::ZERO, frame.look, Warp::Unturned));
     }
 
     /// The counts since the frame's mark, and only those, turn the picture,
@@ -401,13 +409,13 @@ mod tests {
         let frame = sight(stream.newest());
         stream.push(moved(7, -2));
         stream.push(moved(3, 0));
-        let turned = frame.turned(stream.newest());
+        let turned = frame.turned(stream.newest(), Crop::Whole);
         let want = turn(look::Counts { x: 10, y: -2 }, &frame.factors);
         assert_eq!(turned.turn, want);
         assert_eq!(turned.look, apply(frame.look, want));
         // to the right (less yaw) and up: the centre shows the frame's pixel right of and above its centre
         assert!(turned.look.yaw < frame.look.yaw && turned.look.pitch > frame.look.pitch);
-        let centre = turned.warp.map([0.5, 0.5]).unwrap();
+        let centre = turned.warp.map(Crop::Whole, [0.5, 0.5]).unwrap();
         assert!(centre[0] > 0.5 && centre[1] < 0.5, "{centre:?}");
     }
 }

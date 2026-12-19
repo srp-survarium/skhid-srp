@@ -4234,3 +4234,5 @@ va	status	ref_021d	name
 0x001eea90	inferred-high		survarium::game::floating_timer_ms [descriptive]
 0x001ee9e0	inferred-high		survarium::game::set_offset [descriptive]
 0x001ee7d0	inferred-high		survarium::player_input::player_input [descriptive]
+0x0014a890	inferred-high		vostok::render::renderer_context::update_depth_range [descriptive]
+0x001716b0	inferred-medium		vostok::render::stage_shadow_direct::place_cascade_by_rays [descriptive]

@@ -30,6 +30,7 @@
 #![forbid(unsafe_code)]
 
 use super::FrameView;
+use super::margin::Crop;
 use super::shown::Showing;
 use crate::by_frame::Frame;
 use crate::vostok::device_context::{self, ShaderResourceView};
@@ -68,12 +69,14 @@ impl SetId {
 
 /// What a frame was shown from (patch 420's): its number, what it was drawn
 /// from (the warp's inputs: the look, the factors, the projection and the
-/// poll's mark) and how its own picture was turned.
+/// poll's mark), how its own picture was turned, and where the picture is in
+/// the frame drawn (the margin's crop).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Record {
     pub frame: Option<Frame>,
     pub view: Option<FrameView>,
     pub showing: Showing,
+    pub crop: Crop,
 }
 
 /// A multiply layer's content.
@@ -574,7 +577,7 @@ mod tests {
     use super::*;
 
     fn record(n: u32) -> Record {
-        Record { frame: Some(Frame(n)), view: None, showing: Showing::Unturned }
+        Record { frame: Some(Frame(n)), view: None, showing: Showing::Unturned, crop: Crop::Whole }
     }
 
     fn run(frames: Frames, events: &[Event]) -> (Frames, [Action; 8]) {
