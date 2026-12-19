@@ -347,8 +347,9 @@ inputs yet; not played, not released.
 
 ### Turn at the present stage (patch 420)
 
-**Status: implemented, compiled and linked (the exe of this branch: `frame_warp` 5336 bytes of
-code; the arena at 99.4 % of its limit, 25,764 bytes left; ARENA_LIMIT unchanged), unit-tested
+**Status: implemented, compiled and linked (the exe of this branch: `frame_warp` 5412 bytes of
+code; the arena at 99.4 % of its limit, 25,764 bytes left, 12,288 fewer than feat/frame-warp
+before it (38,052: patch 422's fifth histogram of 4 KiB is part of that); ARENA_LIMIT unchanged), unit-tested
 (`cargo test -p patches frame_warp`, 34 tests with the maths', and `by_frame`, 3: the pairing by
 the frame's number and its wrap, no move since the poll is the frame as drawn, the counts since
 the poll and only they turn it, the picture on screen at a press, a picture whose Present never
