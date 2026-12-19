@@ -584,6 +584,18 @@ bounds within each mode and version. The foliage table includes all
 19 projects. Where evening or rain shares day, bots use the day bushes
 including six that are absent in the other weather.
 
+London status 2026-12-19: implemented and listed in
+`release/bot-data.tsv` (ten `.mapdata` files and their grids, sight
+trees and tactics, made from revision 108's game data; with revision
+109's patch over it the 19 projects dump to the same bytes and give the
+same bushes and grass). Tested: the lobby's offered-map tests against
+revision 108's server data; on each of the ten grids every spawn and
+objective is on the grid, both teams' starts reach the other side and
+every battery can be picked up (from beside only: one on London 0.32's
+Batteries layouts, two on each Timed Batteries layout); the Research
+layout's three units have stands both sides reach. Not played. Not
+released.
+
 To check the list, dump all projects from the same mounted game resources
 with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and
 `SRP_GAME_DATA` to the corresponding server game data. Run the ignored
