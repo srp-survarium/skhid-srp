@@ -1,4 +1,4 @@
-# Scope sensitivity, mouse acceleration and typed values (patch 112)
+# Aim and scope sensitivity, mouse acceleration and typed values (patch 112)
 
 The owner, 2026-12-19: "let's also add sensitivity in scope option, it is just a multiplier over
 normal sensitivity (either >1 or <1)", "also maybe sensitivity sliders should also allow numbers to
@@ -6,8 +6,8 @@ be written", then "also there is this option in games for sensitivity accelerati
 cool to have it here too", "though it should be nicely done". The rest below are the coordinator's and
 the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mouse_pitch.rs`,
 `vostok/mouse.rs`; [mouse-pitch.md](mouse-pitch.md)) and the main menu movie
-(`flash/main_menu/src`: `survarium/menu/OptionSlider.as`, `SrpMouseSlider.as`, `SrpMouseVertical.as`,
-`survarium/menu/Settings.as`).
+(`flash/main_menu/src`: `survarium/menu/OptionSlider.as`, `SrpMouseSlider.as`, `SrpAccel.as`,
+`SrpMouseVertical.as`, `survarium/menu/Settings.as`).
 
 ## What the stock game does while aiming
 
@@ -19,37 +19,43 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   between two sights during a switch.
 - The options below multiply whatever the game does today: nothing of the stock scale is taken away.
 
-## Scope sensitivity
+## Aim and scope sensitivity
 
-- **Setting:** `srp_mouse_scope`, a multiplier of the normal sensitivity: x0.10 to x4.00, default
-  x1.00 (nothing changes for anyone at the update) **(mine: range)**. Shown with two decimals (x0.50,
-  x1.75), not as a percent; the slider steps by 0.05, a typed value by 0.01 **(mine)**.
-- **Where:** Settings, Controls, a slider "Scope sensitivity" under "Vertical sensitivity".
-- **When ("in a scope", mine from his word):** the local player, alive, holds a client weapon whose
-  optic (+1808h) has `hide_weapon_on_aim` (+11Ch): the optic whose aimed view replaces the gun's (the
-  built-in PSO-1, Giperon and Leupold, the sold optical sights: aperture, TA01, Leupold 3-7, ...). Iron
-  sights, every collimator (also the x2 ones: the gun stays drawn under them) and patch 206's second
-  sight (only collimators ship as one) are not a scope: normal sensitivity. That byte is the game's
-  own test of a scope (`add_aimed_rifle_scope_to_scene` 0x244BCF hides the gun by it); a zoom
-  threshold would be a number of ours.
-- **Effect:** the yaw's and the pitch's steps x m, m = 1 + (scope - 1) x w, on top of the stock zoom
-  scale, the main and the vertical sensitivity (both axes alike).
-- **It eases in and out:** w = the gun's aim progress (+5FCh, the same value the stock zoom eases by)
-  x the main sight's share of a sight switch (patch 206's state at the user's last tick: 1 settled on
-  the main sight, 0 on the second, 1 - s and s while switching). No jump at the start or the end of
-  the aim, nor through a switch.
+- **The owner, 2026-12-19,** on whether a x2 red dot is a scope: "let's do this for now", taking the
+  Call of Duty way: "Two multipliers: low zoom and high zoom. Call of Duty splits aiming into low zoom
+  (iron sights, red dots, small magnifications) and high zoom (real scopes). A x2 sight falls on the
+  low-zoom side there."
+- **Settings:** `srp_mouse_aim` "Aim sensitivity" (low zoom) and `srp_mouse_scope` "Scope sensitivity"
+  (high zoom), each a multiplier of the normal sensitivity: x0.10 to x4.00, default x1.00 (nothing
+  changes for anyone at the update) **(mine: range)**. Shown with two decimals (x0.50, x1.75), not as a
+  percent; the slider steps by 0.05, a typed value by 0.01 **(mine)**.
+- **Where:** Settings, Controls, the left column: "Aim sensitivity", then "Scope sensitivity", under
+  "Vertical sensitivity".
+- **Which slider applies:** one test, of the sight in use. The local player, alive, holds a client
+  weapon; its main sight is high zoom when its optic (+1808h) has `hide_weapon_on_aim` (+11Ch), the optic
+  whose aimed view replaces the gun's (the built-in PSO-1, Giperon and Leupold; the sold optical sights:
+  aperture, TA01, Leupold 3-7, ...). That byte is the game's own test of a scope
+  (`add_aimed_rifle_scope_to_scene` 0x244BCF hides the gun by it); a zoom threshold would be a number of
+  ours. Every other sight is low zoom: iron sights, every red dot (also the x2 ones: the gun stays drawn
+  under them) and patch 206's second sight (only red dots ship as one). Hip fire takes neither.
+- **Effect:** the yaw's and the pitch's steps x m, on top of the stock zoom scale, the main and the
+  vertical sensitivity and the acceleration (both axes alike). With p the gun's aim progress (+5FCh, the
+  value the stock zoom eases by, held to 0..1) and w the main sight's share of a switch (patch 206's state
+  at the user's last tick: 1 settled on the main sight, 0 on the second, 1 - s and s while switching):
+  m = 1 + p x (w x (g_main - 1) + (1 - w) x (aim - 1)), g_main the main sight's slider (aim or scope).
+  One formula for every case: the hip (p 0: x1), iron sights or a red dot (x aim), a scope (x scope), a
+  switch either way (the two blended: a scope's gain fades to the red dot's). Both at x1.00: exactly 1.
 - **Edge cases:**
-  - switching to the second sight mid-aim: the scope's share goes to 0 over the switch's 500 ms, back
-    to 1 on the way back; it follows the tick's s, so it moves in 50 ms steps of a tenth (accepted);
-  - leaving the aim: w follows the progress back to 0;
+  - switching sights mid-aim: w follows the tick's s, so the blend moves in 50 ms steps of a tenth over
+    the switch's 500 ms (accepted);
+  - leaving the aim: m follows the progress back to x1;
   - a weapon switch while aimed: m follows the held item, as the stock zoom does (both read the same
     weapon and progress);
-  - a gun without an optic, a grenade, a medkit, nothing held, a dead player, a spectator: m = 1.
-
+  - a grenade, a medkit, nothing held, a dead player, a spectator: x1.
 ## Typed values
 
-- Every sensitivity slider of the Controls tab (Mouse sensitivity, Vertical sensitivity, Scope
-  sensitivity, Mouse acceleration, Acceleration limit) shows its value in a field that can be typed
+- Every sensitivity slider of the Controls tab (Mouse sensitivity, Vertical sensitivity, Aim
+  sensitivity, Scope sensitivity, Mouse acceleration, Acceleration limit) shows its value in a field that can be typed
   into: one piece, the stock `OptionSlider`'s own `editable` mode (which the stock movie has, unused
   and live on every keystroke), made to these rules:
   - Enter or leaving the field applies it; a value outside the slider's range is held to the range;
@@ -63,6 +69,19 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   range). The vertical slider takes the main one's range and step as before.
 - Greyed sliders (the locked vertical one, the limit while acceleration is 0) take no typing.
 
+## Default settings
+
+- **The owner, 2026-12-19,** on whether the Controls tab's "Default settings" resets the new sliders:
+  "I think it should wdyt?". It does: Aim and Scope sensitivity to x1.00, Mouse acceleration to 0 (off)
+  and Acceleration limit to x2.00, with patch 258's Key hold time, in the button's one handler
+  (`Settings.controlsDefault`); each shows its default as a move would (the field, the greyed limit),
+  pending until Apply saves it as any changed value, Cancel puts the saved one back.
+- What the button does in the stock game: the exe's callback (`button_default_controls`,
+  `game_options::scaleform_callback` 0x1FF854) resets the key bindings alone (`key_binder::
+  set_default_controls` 0x2078A0, `reset_bindings` 0x201CF0, `apply_key_bindings` 0x201F20): the stock
+  Mouse sensitivity and Invert mouse stay as they are. So does Vertical sensitivity (it follows the main
+  one's rule: left alone).
+
 ## Mouse acceleration
 
 - **The curve** (mine: Quake Live's `cl_mouseAccel`, Raw Accel's "linear"): gain = min(1 + a x
@@ -75,12 +94,14 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   - `srp_mouse_accel_limit`: the most the gain reaches, x1.00 to x4.00, default x2.00, step 0.05;
     greyed while a is 0.
   - The offset stays 0 and is no option (fewer knobs): the gain starts at x1 at rest.
-- **Where:** Controls, the right column under the lobby's keys: "Mouse acceleration" (its label in the
-  column's headings' look, as the gameplay tab's Field of view), "Acceleration limit", a picture of the
-  curve (two axes and the line, no numbers: the speed across, 0 to 40 counts/ms; the gain up, x1 to x4;
-  redrawn as the two sliders move, faded while the acceleration is 0) and a one-line tip ("Fast mouse
-  moves turn further; slow ones stay as they are. 0 is off.") **(mine: the left column has no room for
-  two more slider rows above the window's bottom)**.
+- **Where:** Controls, the right column, under the lobby's keys and Key hold time: "Mouse acceleration"
+  (its label in the column's headings' look, as the gameplay tab's Field of view), "Acceleration limit"
+  and a one-line tip ("Fast moves turn further. 0 is off.") **(mine)**.
+- **The layout (mine, for the owner to see first):** the tab is 400 px tall. With Aim and Scope
+  sensitivity the left column (a slider row 54 px) would end at about 405 px, so Key hold time moved
+  from over the Bindings button to the right column under the lobby's keys; there the mouse
+  acceleration fits with its tip to about 392 px, and the picture of its curve (it fitted before the
+  Aim slider) is left out.
 - **The time:** the performance counter at every poll of the mouse (`mouse.read`, 0x3B96DE: every poll
   that read it, DirectInput's and patch 271's raw input alike, so both behave the same), the poll's
   counts over the real time since the last poll. A poll with no movement counts too (its speed is 0),
@@ -98,8 +119,8 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
 - **Edge cases:** the first poll of a run and a poll with no time since the last one add no
   acceleration (no speed); a long stall (a load) is its counts over its whole time; the menus' polls
   move the speed but nothing applies it there.
-- **Order:** the gain is of the raw counts; the main, vertical and scope multipliers come after it, so
-  "Scope sensitivity" stays "x of normal" at any speed.
+- **Order:** the gain is of the raw counts; the main, vertical, aim and scope multipliers come after it,
+  so "Aim" and "Scope sensitivity" stay "x of normal" at any speed.
 
 ## Common
 
@@ -112,9 +133,9 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   `simulation_changes.tsv`.
 - **Saved:** with the other srp settings in user.cfg (saved console variables, set at once by the
   Settings' Apply). A missing value is the default; a hand-edited value out of the option's range or
-  not a number too (the console stores its least for one, 0: the scope's and the limit's ranges start
-  above it, the acceleration's 0 is its default).
-- **Texts:** `st_srp_mouse_scope_option` "Scope sensitivity", `st_srp_mouse_accel_option` "Mouse
+  not a number too (the console stores its least for one, 0: the aim's, the scope's and the limit's
+  ranges start above it, the acceleration's 0 is its default).
+- **Texts:** `st_srp_mouse_aim_option` "Aim sensitivity", `st_srp_mouse_scope_option` "Scope sensitivity", `st_srp_mouse_accel_option` "Mouse
   acceleration", `st_srp_mouse_accel_limit_option` "Acceleration limit", `st_srp_mouse_accel_hint` (the
   tip), in every dictionary; the exe hands the movie their translations with its answers.
 - **Release impact:** the exe (patch 112) and the main menu movie; the dictionaries. No server change.

@@ -6,8 +6,8 @@
 //! pitch's step * invert * 3/pi units ([`View`] says what a unit turns). The
 //! stock pitch's step is the render window's h / w x s (0x2402E9..0x2402FA,
 //! `mouse.pitch_step`); patch 46's death camera turns by its own steps, in
-//! radians (`mouse.death_pitch`). The local player's scoped gun and a poll's
-//! moment are read here for the scope sensitivity and the acceleration
+//! radians (`mouse.death_pitch`). The local player's held gun and a poll's
+//! moment are read here for the aim and scope sensitivities and the acceleration
 //! (docs/notes/mouse-options.md).
 
 use second_sight::View as Sights;
@@ -44,15 +44,25 @@ impl View {
     }
 }
 
-/// The gun the local player holds when its optic is a scope: one with
-/// `hide_weapon_on_aim` (+1808h, +11Ch), whose aimed view replaces the gun's
-/// (add_aimed_rifle_scope_to_scene 0x244BCF hides the gun by it); iron
-/// sights and a red dot keep the gun drawn and are none.
+/// What a gun's main sight is to the look's multipliers (Call of Duty's
+/// split): a scope, whose aimed view replaces the gun's (`hide_weapon_on_aim`,
+/// +1808h, +11Ch: add_aimed_rifle_scope_to_scene 0x244BCF hides the gun by
+/// it), is high zoom; iron sights and any optic over the gun (every red dot,
+/// a x2 one too) are low zoom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zoom {
+    Low,
+    High,
+}
+
+/// The client weapon the local player holds, alive, as the look reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ScopedGun {
+pub struct AimedGun {
     /// The aim's progress (+5FCh), the game's float: 0 at the hip, 1 aimed
     /// (update_camera's zoom eases by it, 0x1F350F).
     pub progress: f32,
+    /// Its main sight's kind.
+    pub zoom: Zoom,
     /// Patch 206's two sights at the user's last tick; none for a gun of
     /// one sight.
     pub sights: Option<Sights>,
@@ -60,14 +70,14 @@ pub struct ScopedGun {
 
 /// on_mouse_move at its pitch step (`mouse.pitch_step`): the yaw's step the
 /// game made, the handler's fov factor, what the pitch turns and the local
-/// player's scoped gun, read once; `set` writes the two steps where the
-/// replaced lines leave them.
+/// player's gun, read once; `set` writes the two steps where the replaced
+/// lines leave them.
 pub struct PitchStep<'a, 'c> {
     ctx: &'a mut Context<'c>,
     horizontal: f32,
     fov_factor: f32,
     view: View,
-    scoped: Option<ScopedGun>,
+    gun: Option<AimedGun>,
 }
 
 impl<'a, 'c> PitchStep<'a, 'c> {
@@ -79,21 +89,21 @@ impl<'a, 'c> PitchStep<'a, 'c> {
         // the call), its [esp+28h] the float the game stored at 0x240289;
         // the handler's game world, its game, network client and local
         // player are the game's for the call (patch 46 reads the same chain).
-        let (horizontal, fov_factor, view, scoped) = unsafe {
+        let (horizontal, fov_factor, view, gun) = unsafe {
             let frame = site::frame(ctx)?;
             let handler = frame.handler()?;
             let player = handler.game_world().and_then(|world| world.game()).and_then(|game| game.network_client())
                 .and_then(|client| client.local_player());
             let look_pitch = player.map(|player| *player.look_pitch());
-            let scoped = player.and_then(|player| scoped_gun(thread, player));
-            (*frame.horizontal(), *handler.fov_factor(), View::of(*handler.mode(), look_pitch), scoped)
+            let gun = player.and_then(|player| aimed_gun(thread, player));
+            (*frame.horizontal(), *handler.fov_factor(), View::of(*handler.mode(), look_pitch), gun)
         };
-        Some(PitchStep { ctx, horizontal, fov_factor, view, scoped })
+        Some(PitchStep { ctx, horizontal, fov_factor, view, gun })
     }
 
-    /// The local player's gun when it is alive and holds one with a scope.
-    pub fn scoped(&self) -> Option<ScopedGun> {
-        self.scoped
+    /// The gun the local player holds when it is alive and holds one.
+    pub fn gun(&self) -> Option<AimedGun> {
+        self.gun
     }
 
     pub fn view(&self) -> View {
@@ -119,12 +129,12 @@ impl<'a, 'c> PitchStep<'a, 'c> {
     }
 }
 
-/// `player`'s held gun when it is alive and the gun's optic is a scope.
+/// `player`'s held client weapon when it is alive and holds one.
 ///
 /// # Safety
 /// `player` is the network client's local player, alive for the caller's
 /// hook on the game's thread.
-unsafe fn scoped_gun(thread: &Thread, player: raw::Player) -> Option<ScopedGun> {
+unsafe fn aimed_gun(thread: &Thread, player: raw::Player) -> Option<AimedGun> {
     // SAFETY: the caller's live player: its byte and its held item (0 or
     // its active object); the item is read as a client weapon only after
     // its vtable says it is one (update_camera's cast, 0x1F34C5, takes the
@@ -138,10 +148,12 @@ unsafe fn scoped_gun(thread: &Thread, player: raw::Player) -> Option<ScopedGun> 
             return None;
         }
         let weapon = held.weapon();
-        if read(weapon.optics()?.hide_weapon_on_aim()) == 0 {
-            return None;
-        }
-        Some(ScopedGun { progress: read(weapon.aim_progress()), sights: super::second_sight::sight(thread, weapon) })
+        let scope = weapon.optics().is_some_and(|optic| read(optic.hide_weapon_on_aim()) != 0);
+        Some(AimedGun {
+            progress: read(weapon.aim_progress()),
+            zoom: if scope { Zoom::High } else { Zoom::Low },
+            sights: super::second_sight::sight(thread, weapon),
+        })
     }
 }
 

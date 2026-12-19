@@ -4620,9 +4620,10 @@ st_srp_mode_team_deathmatch	Kommandokampf
 st_srp_motion_blur_quality_hint	Verwischt bewegte Objekte und das Bild beim Drehen.\n+ Bei niedriger Bildrate wirkt Bewegung flüssiger.\n- Beim Drehen sind Details schwerer zu erkennen.\nDie Nachbearbeitung muss über Minimal liegen.
 st_srp_mountain_rucksack_desc	Ein Gebirgsrucksack aus Segeltuch mit zwei Seitentaschen und verstärktem Boden. Die Schultergurte sind nach Jahren im Einsatz glatt gescheuert.
 st_srp_mountain_rucksack_name	Bundeswehr-Gebirgsrucksack, 35 l
-st_srp_mouse_accel_hint	Schnelle Mausbewegungen drehen weiter, langsame bleiben gleich. 0 ist aus.
+st_srp_mouse_accel_hint	Schnelle Bewegungen drehen weiter. 0 ist aus.
 st_srp_mouse_accel_limit_option	Beschleunigungsgrenze
 st_srp_mouse_accel_option	Mausbeschleunigung
+st_srp_mouse_aim_option	Zielempfindlichkeit
 st_srp_mouse_lock_option	Vertikale Empfindlichkeit koppeln
 st_srp_mouse_scope_option	Zielfernrohr-Empfindlichkeit
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit

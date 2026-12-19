@@ -2,15 +2,15 @@ package
 {
     import flash.display.MovieClip;
 
-    // One of exe patch 112's sliders on the Controls tab (docs/notes/mouse-options.md): "Scope
-    // sensitivity" (srp_mouse_scope), "Mouse acceleration" and "Acceleration limit" (SrpMouseAccel's).
-    // The exe owns the value and keeps it in user.cfg: it answers
+    // One of exe patch 112's sliders on the Controls tab (docs/notes/mouse-options.md): "Aim
+    // sensitivity" (srp_mouse_aim), "Scope sensitivity" (srp_mouse_scope), "Mouse acceleration" and
+    // "Acceleration limit" (SrpAccel's). The exe owns the value and keeps it in user.cfg: it answers
     // ExternalInterface.call(name[, hundredths]) with root.srp_slider_option(name, label, saved, least,
     // most, default), all in hundredths, setting the value first. The stock slider, its value typed or
     // dragged (OptionSlider's editable field), shown by `format`. Settings owns it as the tab's other
     // sliders: a move is a pending change of the tab (Apply saves it, Cancel or leaving without Apply puts
-    // the saved value back). A script-added child of the tab content, shown on the controls frame once
-    // the exe has answered.
+    // the saved value back; the tab's Default settings shows the default, for Apply). A script-added
+    // child of the tab content, shown on the controls frame once the exe has answered.
     public class SrpMouseSlider
     {
         private static const FRAME:int = SrpCheckOption.CONTROLS_FRAME;
@@ -26,6 +26,8 @@ package
         private var step:Number;
         // The saved hundredths; -1 until the exe answers.
         private var saved:int = -1;
+        // The exe's default, in hundredths.
+        private var byDefault:int = 0;
         // Greyed and inactive (the limit while the acceleration is 0).
         private var off:Boolean = false;
 
@@ -64,7 +66,7 @@ package
             tip = values.length > 6 ? values[6] : "";
             slider.label = values[1];
             slider.dataProvider = {minimum: int(values[3]) / 100, maximum: int(values[4]) / 100, snapInterval: step};
-            slider.defaultValue = int(values[5]) / 100;
+            byDefault = int(values[5]);
             saved = int(values[2]);
             revert();
             shown();
@@ -93,17 +95,32 @@ package
             SrpExe.call(name, String(saved));
         }
 
-        // Cancel: the saved value, the thumb drawn now (a disabled slider draws no later).
+        // Cancel: the saved value.
         public function revert():void
         {
             if (saved >= 0)
             {
-                var on:Boolean = slider.slider.enabled;
-                slider.slider.enabled = true;
-                slider.selectedIndex = saved / 100;
-                slider.slider.validateNow();
-                slider.slider.enabled = on;
+                show(saved);
             }
+        }
+
+        // The tab's Default settings: the exe's default shown, a change for Apply as any move is.
+        public function toDefault():void
+        {
+            if (saved >= 0)
+            {
+                show(byDefault);
+            }
+        }
+
+        // A value in hundredths shown, the thumb drawn now (a disabled slider draws no later).
+        private function show(n:int):void
+        {
+            var on:Boolean = slider.slider.enabled;
+            slider.slider.enabled = true;
+            slider.selectedIndex = n / 100;
+            slider.slider.validateNow();
+            slider.slider.enabled = on;
         }
 
         // Greyed and inactive, or not: no drag and no typing while greyed.

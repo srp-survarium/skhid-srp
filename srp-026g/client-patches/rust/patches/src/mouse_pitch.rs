@@ -5,7 +5,7 @@
 //!   console variables `srp_mouse_vertical_locked` (on|off, on by default:
 //!   "Lock vertical sensitivity") and `srp_mouse_vertical` (the vertical
 //!   sensitivity, 0.01 to 10 as the stock `mouse_sensitivity`, 1 by default),
-//!   and the [`Slider`]s' (`srp_mouse_scope`, `srp_mouse_accel`,
+//!   and the [`Slider`]s' (`srp_mouse_aim`, `srp_mouse_scope`, `srp_mouse_accel`,
 //!   `srp_mouse_accel_limit`), saved in user.cfg;
 //! - the Settings' call (`options.callback`, after patches 79 and 83):
 //!   `srp_mouse_vertical_locked` answers `root.srp_check_option(name, label,
@@ -17,7 +17,7 @@
 //!   16:9 window); unlocked, the factor that makes a count's pitch radians
 //!   the yaw's at the vertical sensitivity, looking up and down ([`View`]);
 //!   then both steps x the acceleration's gain ([`Acceleration`]) and the
-//!   scope sensitivity's ([`ScopeSensitivity`], docs/notes/mouse-options.md);
+//!   aimed one ([`AimSensitivity`]: aim or scope, docs/notes/mouse-options.md);
 //! - every poll that read the mouse (`mouse.read`): its counts' speed over
 //!   the time since the last poll, smoothed ([`Pace`]);
 //! - patch 46's death camera asks the same [`Pitch`] (`mouse.death_pitch`).
@@ -32,7 +32,7 @@ use ragdoll::math::{exp_neg, min, sqrt};
 use second_sight::{Sight, View as Sights};
 
 use crate::vostok::match_input::MouseRead;
-use crate::vostok::mouse::{DeathPitch, PitchStep, PollMoment, ScopedGun, View};
+use crate::vostok::mouse::{AimedGun, DeathPitch, PitchStep, PollMoment, View, Zoom};
 use crate::vostok::settings::{ConsoleBool, ConsoleFloat, OptionsCall, SliderSteps, save_user_config};
 use crate::vostok::{Context, Flow, Lock, MousePitchOnOptionsCallExit, NoExit, Thread};
 
@@ -169,9 +169,18 @@ impl Slider {
     }
 }
 
-/// "Scope sensitivity": a multiplier of the normal sensitivity while aimed
-/// through a scope, x0.10 to x4.00, x1.00 by default (nobody's aim changes
-/// at the update).
+/// "Aim sensitivity" (low zoom): a multiplier of the normal sensitivity
+/// while aimed with anything but a scope (iron sights, every red dot, a
+/// second sight), x0.10 to x4.00, x1.00 by default (nobody's aim changes at
+/// the update).
+pub static AIM: Slider = Slider::new(
+    c"srp_mouse_aim",
+    c"st_srp_mouse_aim_option",
+    None,
+    Range { least: 10, most: 400, default: 100 },
+);
+
+/// "Scope sensitivity" (high zoom): the same while aimed through a scope.
 pub static SCOPE: Slider = Slider::new(
     c"srp_mouse_scope",
     c"st_srp_mouse_scope_option",
@@ -179,19 +188,36 @@ pub static SCOPE: Slider = Slider::new(
     Range { least: 10, most: 400, default: 100 },
 );
 
-/// The scope sensitivity's multiplier, read once.
+/// The two aimed multipliers, read once: low zoom's and high zoom's.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ScopeSensitivity(f32);
+pub struct AimSensitivity {
+    low: f32,
+    high: f32,
+}
 
-impl ScopeSensitivity {
-    pub fn now(thread: &Thread) -> ScopeSensitivity {
-        ScopeSensitivity(SCOPE.value(thread))
+impl AimSensitivity {
+    pub fn now(thread: &Thread) -> AimSensitivity {
+        AimSensitivity { low: AIM.value(thread), high: SCOPE.value(thread) }
     }
 
-    /// The steps' gain while a scope's view is `share` in (0 to 1): from x1
-    /// at the hip to the multiplier through the scope.
-    pub fn gain(self, share: f32) -> f32 {
-        1.0 + (self.0 - 1.0) * share
+    fn of(self, zoom: Zoom) -> f32 {
+        match zoom {
+            Zoom::Low => self.low,
+            Zoom::High => self.high,
+        }
+    }
+
+    /// The steps' gain with the gun the local player holds: x1 at the hip,
+    /// eased by the aim's progress (held to 0..1, a NaN 0) to its sight's
+    /// multiplier, during a switch of two sights the main sight's and the
+    /// second's (a red dot: low zoom) blended by their shares; x1 without a
+    /// gun.
+    pub fn gain(self, gun: Option<AimedGun>) -> f32 {
+        let Some(gun) = gun else { return 1.0 };
+        let progress = if gun.progress >= 0.0 { gun.progress.min(1.0) } else { 0.0 };
+        let main = gun.sights.map_or(1.0, |sights| main_share(&sights));
+        let aimed = main * (self.of(gun.zoom) - 1.0) + (1.0 - main) * (self.of(Zoom::Low) - 1.0);
+        1.0 + progress * aimed
     }
 }
 
@@ -282,15 +308,6 @@ impl Pace {
 /// The game's thread polls the mouse and turns the look by it.
 static PACE: Lock<Pace> = Lock::new(Pace::Unstarted);
 
-/// How far the scope's view is in (0 to 1): the aim's progress (held to
-/// 0..1, a NaN 0) x the main sight's share of a switch; 0 without a scoped
-/// gun.
-pub fn scope_share(gun: Option<ScopedGun>) -> f32 {
-    let Some(gun) = gun else { return 0.0 };
-    let progress = if gun.progress >= 0.0 { gun.progress.min(1.0) } else { 0.0 };
-    progress * gun.sights.map_or(1.0, |sights| main_share(&sights))
-}
-
 /// The main sight's share of the view in a switch of two sights: 1 settled
 /// on it, 0 on the second, 1 - s and s on the way out and in.
 fn main_share(sights: &Sights) -> f32 {
@@ -378,6 +395,7 @@ impl Pitch {
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     LOCKED.register(ctx.thread(), LOCKED_NAME);
     VERTICAL.register(ctx.thread(), VERTICAL_NAME);
+    AIM.register(ctx.thread());
     SCOPE.register(ctx.thread());
     ACCEL.register(ctx.thread());
     ACCEL_LIMIT.register(ctx.thread());
@@ -416,7 +434,7 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<MousePitchOnOptionsCallExi
         let mut text = [0; 8];
         let saved = Hundredths::nearest(Sensitivity::of(VERTICAL.get(thread))).text(&mut text);
         call.answer(c"root.srp_slider_option", &[VERTICAL_NAME, label, saved]);
-    } else if let Some(slider) = [&SCOPE, &ACCEL, &ACCEL_LIMIT].into_iter().find(|slider| call.method() == slider.name) {
+    } else if let Some(slider) = [&AIM, &SCOPE, &ACCEL, &ACCEL_LIMIT].into_iter().find(|slider| call.method() == slider.name) {
         slider.answer(&call);
     } else {
         return Flow::Continue;
@@ -439,15 +457,16 @@ pub fn on_mouse_read(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// on_mouse_move's pitch step: the replaced lines' XMM1 and XMM2, skipped;
 /// in the first-person look (not the warmup's orbit) both x the
-/// acceleration's gain of the poll's speed and the scope sensitivity's.
+/// acceleration's gain of the poll's speed and the aim's (aim or scope
+/// sensitivity).
 pub fn on_pitch_step(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let pitch = Pitch::now(thread);
-    let scope = ScopeSensitivity::now(thread);
+    let aimed = AimSensitivity::now(thread);
     let accelerated = Acceleration::now(thread).gain(PACE.with(thread, |pace| pace.mean()));
     let Some(step) = PitchStep::at(ctx) else { return Flow::Continue };
     let gain = match step.view() {
-        View::Up | View::Down => accelerated * scope.gain(scope_share(step.scoped())),
+        View::Up | View::Down => accelerated * aimed.gain(step.gun()),
         View::Orbit => 1.0,
     };
     let yaw = step.horizontal();
@@ -542,23 +561,32 @@ mod tests {
         assert_eq!(choice(c"on"), None);
     }
 
-    /// The scope's gain eases with the aim through a scope alone, by the
-    /// main sight's share of a switch; x1 by default and without a scope.
+    /// Aimed, iron sights and red dots take the aim multiplier, a scope the
+    /// scope one, eased by the aim's progress; a switch of a scope to its
+    /// second sight (a red dot) blends the two; x1 at the hip, without a gun
+    /// and at the defaults.
     #[test]
-    fn the_scope_gain_follows_the_aim_through_a_scope() {
-        let half = ScopeSensitivity(0.5);
-        let scoped = |progress, sights| scope_share(Some(ScopedGun { progress, sights }));
-        assert_eq!(half.gain(scope_share(None)), 1.0, "no scoped gun: normal sensitivity");
-        assert_eq!(half.gain(scoped(0.0, None)), 1.0);
-        assert_eq!(half.gain(scoped(0.5, None)), 0.75);
-        assert_eq!(half.gain(scoped(1.0, None)), 0.5);
-        assert_eq!(half.gain(scoped(f32::NAN, None)), 1.0);
-        let to_second = Sights { from: Sight::Main, to: Sight::Second, s: 0.25 };
-        assert_eq!(scoped(1.0, Some(to_second)), 0.75, "a switch to the second sight takes the scope out");
-        assert_eq!(scoped(1.0, Some(Sights { from: Sight::Second, to: Sight::Main, s: 0.25 })), 0.25);
-        assert_eq!(scoped(1.0, Some(Sights { from: Sight::Second, to: Sight::Second, s: 0.0 })), 0.0);
-        let default = ScopeSensitivity(SCOPE.range.value(1.0));
-        assert_eq!(default.gain(scoped(1.0, None)).to_bits(), 1.0f32.to_bits(), "x1.00 changes nothing");
+    fn iron_sights_take_the_aim_gain_a_scope_the_scope_gain() {
+        let set = AimSensitivity { low: 2.0, high: 0.5 };
+        let gun = |zoom, progress, sights| Some(AimedGun { progress, zoom, sights });
+        assert_eq!(set.gain(None), 1.0, "no gun: normal sensitivity");
+        assert_eq!(set.gain(gun(Zoom::Low, 0.0, None)), 1.0, "at the hip");
+        assert_eq!(set.gain(gun(Zoom::Low, 1.0, None)), 2.0, "iron sights, a red dot: the aim gain");
+        assert_eq!(set.gain(gun(Zoom::Low, 0.5, None)), 1.5);
+        assert_eq!(set.gain(gun(Zoom::High, 1.0, None)), 0.5, "a scope: the scope gain");
+        assert_eq!(set.gain(gun(Zoom::High, 0.5, None)), 0.75);
+        assert_eq!(set.gain(gun(Zoom::High, f32::NAN, None)), 1.0);
+        let switching = |from, to, s| Some(Sights { from, to, s });
+        assert_eq!(set.gain(gun(Zoom::High, 1.0, switching(Sight::Main, Sight::Second, 0.25))), 0.75 * 0.5 + 0.25 * 2.0,
+            "the scope's gain fades to the second sight's aim gain");
+        assert_eq!(set.gain(gun(Zoom::High, 1.0, switching(Sight::Second, Sight::Main, 0.25))), 0.25 * 0.5 + 0.75 * 2.0);
+        assert_eq!(set.gain(gun(Zoom::High, 1.0, switching(Sight::Second, Sight::Second, 0.0))), 2.0);
+        let default = AimSensitivity { low: AIM.range.value(1.0), high: SCOPE.range.value(1.0) };
+        for zoom in [Zoom::Low, Zoom::High] {
+            for sights in [None, switching(Sight::Main, Sight::Second, 0.3)] {
+                assert_eq!(default.gain(gun(zoom, 0.7, sights)).to_bits(), 1.0f32.to_bits(), "x1.00 changes nothing");
+            }
+        }
         // what user.cfg holds: a position's float, or the console's 0 for a value it cannot read
         assert_eq!(SCOPE.range.value(hundredths(SliderSteps::new(37))), 0.37);
         assert_eq!(SCOPE.range.value(0.0), 1.0);

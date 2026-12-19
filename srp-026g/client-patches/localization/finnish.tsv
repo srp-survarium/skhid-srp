@@ -4620,9 +4620,10 @@ st_srp_mode_team_deathmatch	Joukkuetaistelu
 st_srp_motion_blur_quality_hint	Sumentaa liikkuvia esineitä ja kuvaa käännyttäessä.\n+ Liike näyttää tasaisemmalta pienellä kuvataajuudella.\n- Yksityiskohtia on vaikeampi nähdä käännyttäessä.\nJälkikäsittelyn on oltava pienintä tasoa korkeampi.
 st_srp_mountain_rucksack_desc	Kankainen vuoristoreppu, jossa on kaksi sivutaskua ja vahvistettu pohja. Olkahihnat ovat kuluneet sileiksi vuosien käytössä.
 st_srp_mountain_rucksack_name	Bundeswehrin reppu, 35 l
-st_srp_mouse_accel_hint	Nopeat hiiren liikkeet kääntävät pidemmälle, hitaat pysyvät ennallaan. 0 on pois päältä.
+st_srp_mouse_accel_hint	Nopeat liikkeet kääntävät pidemmälle. 0 on pois.
 st_srp_mouse_accel_limit_option	Kiihtyvyyden raja
 st_srp_mouse_accel_option	Hiiren kiihtyvyys
+st_srp_mouse_aim_option	Tähtäysherkkyys
 st_srp_mouse_lock_option	Lukitse pystyherkkyys
 st_srp_mouse_scope_option	Kiikaritähtäimen herkkyys
 st_srp_mouse_vertical_option	Pystyherkkyys

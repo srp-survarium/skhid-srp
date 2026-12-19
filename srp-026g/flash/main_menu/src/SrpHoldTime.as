@@ -4,8 +4,8 @@ package
 
     // The Controls tab's "Key hold time" slider (exe patch 258, docs/notes/quick-slots.md "Tap and
     // hold"; the owner, 2026-11-29: "a slider which tells how long held button takes"): how long a
-    // key with a hold binding stays down before its hold fires, in seconds, in the left column
-    // over the Bindings button (Settings.layoutControls). The exe owns the value and keeps it in
+    // key with a hold binding stays down before its hold fires, in seconds, in the right column
+    // under the lobby's keys (Settings.layoutControls). The exe owns the value and keeps it in
     // user.cfg (srp_hold_time): it answers ExternalInterface.call(NAME[, hundredths]) with
     // root.srp_slider_option(NAME, label, saved, least, most, default), all in hundredths of a
     // second (20 to 100; 40 the default, which a double click on the value puts back), setting the

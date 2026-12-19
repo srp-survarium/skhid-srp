@@ -4620,9 +4620,10 @@ st_srp_mode_team_deathmatch	Timska eliminacija
 st_srp_motion_blur_quality_hint	Zamućuje predmete u pokretu i sliku pri okretanju.\n+ Pokret deluje tečnije pri niskom FPS-u.\n- Pri okretanju je teže uočiti detalje.\nZahteva naknadnu obradu iznad minimuma.
 st_srp_mountain_rucksack_desc	Platneni planinski ranac sa dva bočna džepa i ojačanim dnom. Naramenice su se tokom godina izlizale.
 st_srp_mountain_rucksack_name	Ranac Bundesvera, 35 l
-st_srp_mouse_accel_hint	Brzi pokreti miša okreću dalje, spori ostaju isti. 0 je isključeno.
+st_srp_mouse_accel_hint	Brzi pokreti okreću dalje. 0 je isključeno.
 st_srp_mouse_accel_limit_option	Granica ubrzanja
 st_srp_mouse_accel_option	Ubrzanje miša
+st_srp_mouse_aim_option	Osetljivost pri nišanjenju
 st_srp_mouse_lock_option	Zaključaj vertikalnu osetljivost
 st_srp_mouse_scope_option	Osetljivost optike
 st_srp_mouse_vertical_option	Vertikalna osetljivost
