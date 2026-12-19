@@ -78,9 +78,28 @@ values that are none (a team other than 0 or 1, a face past every list, a quick-
 
 `lobby_server::v026g::range_match(setup, account_id)`: the lobby's `MatchSetup` of kind `ShootingRange` on the setup's
 map; the player at place 0 on team 0 with the setup's session; the eight targets on team 1, driven by the match server,
-each `Target 1` to `Target 8` in one plain kit (`shooting_range::target_profile`: the stock account's pistol and a clip
-of its round, no armour, no grenade, no pocket item, no skill). Its pool is the growing-roster dialect: every game the
-range admits speaks it. `servers/srp`'s `match_setup` moves it over to the match server's own `MatchSetup`, as the
+named `Target 1` to `Target 8` with no clan tag. Its pool is the growing-roster dialect: every game the range admits
+speaks it.
+
+The targets wear what Player vs Bots' bots would wear against this player:
+
+- **The tier** (`shooting_range::target_equipment`): `BotTier::of_gear` of the player's gear level in the kit it
+  enters the range with, the setup's profile (`bot_skills::profile_gear_level`: the highest `match_making_level` of
+  what its playable kits hold, times the slot's weight, rounded; the client's rule, the same one
+  `matchmaking::kit_level` counts an account's kit with, `bot_skills::held_gear_level`). That kit is the active kit's
+  armour and pockets with the tested gun and its round, so a sandbox build of a shop gun above anything the account
+  owns raises it as that gun in the kit would. Player vs Bots takes the highest of all the account's playable kits;
+  the range has one. The rusher's kit and the mask are the lobby's defaults (`RusherKits::owners`), as the local host
+  has no lobby settings.
+- **The outfit** (`shooting_range::target_profile`): target `n` plays the role Player vs Bots gives a team's `n`-th
+  bot (`BotRole::nth`, `loadouts::bot_roles`): flanker, rusher, support, camper, flanker, rusher, support, flanker.
+  It wears that bot's first kit of the tier (`loadouts::bot_kits`: armour with its upgrades and mask, the role's gun
+  and round) without its pockets (no medicine, grenade, smoke, trap or radio), and that bot's skills
+  (`bot_skills::bot_modifiers`), which change the damage it takes. A role goes with the target's place, not with a
+  station: a target takes the station nearest to where it spawns, and the game picks its respawn point.
+- **Still targets.** The driver is the range's (`range_targets`) for every place of a range match, whatever its
+  profile; the fighting bots' code reads no range profile (`driven::Walkers::new` is none for the range, the registry
+  rebuilds no range target's pockets, `Equipment::FactionWars` is Faction Wars' only). `servers/srp`'s `match_setup` moves it over to the match server's own `MatchSetup`, as the
 lobby's match host does; the offline lobby makes it through its match host, the local host through its registry. Both
 make the same match.
 
