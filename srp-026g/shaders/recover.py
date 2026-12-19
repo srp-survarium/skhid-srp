@@ -11,6 +11,10 @@ to 0.26g); run it under tools/dev (python3, Wine).
   recover.py builds <db> <other db> ...                per family, how many permutations' bytecode the
                                                        other builds ship too
   recover.py registry <db>                             the define slots of the permutation names
+  recover.py vary <db> <family> <template> [--as <file>] [--perm P ...]
+                                                       compile every combination of a template's
+                                                       alternatives and rank them by distance to the
+                                                       shipped blobs (below)
   recover.py tables <db> [--build 0.21d=<db> ...] [--vostok <dir>]
                                                        rewrite families.tsv (and families-021d.tsv with
                                                        0.21d's db) from the harness: never edit them by hand
@@ -541,6 +545,80 @@ def cmd_check(args):
     sys.exit(0 if counts['identical'] == total else 1)
 
 
+VARY_OPEN, VARY_OR, VARY_CLOSE = '//[[', '//||', '//]]'
+
+
+def vary_blocks(text):
+    """The template as [str | [alternative, ...]]: lines between `//[[`, `//||` and `//]]` (each on a
+    line of its own) are one choice point, the text outside them stays."""
+    parts, current, choices = [], [], None
+    for line in text.splitlines(keepends=True):
+        mark = line.strip()
+        if mark == VARY_OPEN:
+            parts.append(''.join(current)); current, choices = [], []
+        elif mark == VARY_OR and choices is not None:
+            choices.append(''.join(current)); current = []
+        elif mark == VARY_CLOSE and choices is not None:
+            choices.append(''.join(current)); parts.append(choices); current, choices = [], None
+        else:
+            current.append(line)
+    if choices is not None:
+        sys.exit(f'unclosed {VARY_OPEN}')
+    parts.append(''.join(current))
+    return parts
+
+
+def distance(fxc, shipped, built):
+    """0 for identical; else the count of differing listing lines (+1 so close beats nothing)."""
+    if built.data == shipped.data:
+        return 0
+    a, b = fxc.disassembly(shipped), fxc.disassembly(built)
+    return 1 + sum(1 for l in difflib.unified_diff(a, b, lineterm='', n=0) if l[:1] in '+-' and l[:3] not in ('+++', '---'))
+
+
+def cmd_vary(args):
+    """Every combination of the template's alternatives, compiled for the permutations (all, or --perm,
+    at most --sample spread over the names) in a copy of the template's folder, ranked by identical
+    permutations, then by the summed listing distance."""
+    import itertools
+    db = Db(args.db)
+    template = Path(args.template)
+    name = args.as_ or template.name
+    parts = vary_blocks(template.read_text())
+    points = [p for p in parts if isinstance(p, list)]
+    combos = list(itertools.product(*[range(len(p)) for p in points]))
+    if len(combos) > args.limit:
+        sys.exit(f'{len(combos)} combinations, more than --limit {args.limit}')
+    blobs = db.blobs([args.family])[args.family]
+    perms = args.perm or sorted(blobs)
+    if len(perms) > args.sample:
+        perms = perms[::max(1, len(perms) // args.sample)][:args.sample]
+    fxc = Fxc(args.jobs)
+    with tempfile.TemporaryDirectory() as tmp:
+        jobs, meta = [], []
+        for i, combo in enumerate(combos):
+            tree = Path(tmp) / str(i)
+            shutil.copytree(Path(args.tree) if args.tree else template.parent, tree, ignore=shutil.ignore_patterns('*.vary*'))
+            choice = iter(combo)
+            (tree / name).write_text(''.join(p if isinstance(p, str) else p[next(choice)] for p in parts))
+            for perm in perms:
+                jobs.append((tree / args.family, family_profile(args.family), db.registry.defines(args.family, perm)))
+                meta.append((combo, perm))
+        scores = collections.defaultdict(lambda: [0, 0, 0])
+        for (combo, perm), (built, errors) in zip(meta, fxc.map(jobs)):
+            score = scores[combo]
+            if built is None:
+                score[2] += 1
+                continue
+            d = distance(fxc, blobs[perm].dxbc, built)
+            score[0] += d == 0
+            score[1] += d
+    ranked = sorted(scores.items(), key=lambda kv: (kv[1][2], -kv[1][0], kv[1][1]))
+    print(f'{len(combos)} combinations x {len(perms)} permutations; choices are 0-based per //[[ block')
+    for combo, (identical, dist, errors) in ranked[:args.top]:
+        print(f'{" ".join(map(str, combo)) or "-"}\tidentical {identical}/{len(perms)}\tdistance {dist}' + (f'\terrors {errors}' if errors else ''))
+
+
 def cmd_registry(args):
     db = Db(args.db)
     r = db.registry
@@ -830,6 +908,18 @@ def main():
     p.add_argument('db')
     p.add_argument('others', nargs='+')
     p.set_defaults(run=cmd_builds)
+    p = sub.add_parser('vary')
+    p.add_argument('db')
+    p.add_argument('family')
+    p.add_argument('template', help='a file of the tree with //[[ ... //|| ... //]] alternatives')
+    p.add_argument('--as', dest='as_', help="the file's name in the tree (default: its own)")
+    p.add_argument('--tree', help="the source folder the variants are built in (default: the template's)")
+    p.add_argument('--perm', action='append', default=[])
+    p.add_argument('--sample', type=int, default=16, help='permutations at most, spread over the names')
+    p.add_argument('--limit', type=int, default=256, help='combinations at most')
+    p.add_argument('--top', type=int, default=10)
+    p.add_argument('--jobs', type=int, default=4)
+    p.set_defaults(run=cmd_vary)
     p = sub.add_parser('tables')
     p.add_argument('db', help="0.26g's resources.db")
     p.add_argument('--build', action='append', default=[], metavar='LABEL=DB',
