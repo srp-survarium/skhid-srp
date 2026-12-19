@@ -49,7 +49,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Turn at the present stage | 420 | `frame_warp.rs`, `frame_warp/shown.rs`, `by_frame.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
 | Our device context | 423 | `device_context.rs`, `vostok/device_context.rs`, `d3d11_context_026g.tsv` | stream (its switch) |
 | Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs` | turn at present, our device context |
-| Click split | 421 | `frame_warp/split.rs` | stream, show records |
+| Click split | 421 | `frame_split.rs`, `frame_warp/split.rs`, `vostok/frame_split.rs` | stream, show records |
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
 | Margin, effects, markers | 420 | - | show thread |
 | Gun layer | 420 | - | show thread |
@@ -740,7 +740,7 @@ had 1150 draws (RenderDoc's 1161 actions), and each draw comes with its state ca
 Status: implemented; the exe builds and links (2026-12-19), `cargo test -p patches device_context`
 passes (5 tests); not run in the game, not played, not released.
 
-### Click split (patch 421, later stage)
+### Click split (patch 421)
 
 - For a press found in the stream: the picture shown at the click is the last record whose
   Present had returned before the press's sequence number. The input made for the frame is cut:
@@ -821,8 +821,143 @@ passes (5 tests); not run in the game, not played, not released.
   - No rate limit: the server drops or moves only late inputs (time + 250 ms at or before its
     clock, `place`); the cut's pieces are stamped up to a frame earlier than today's one input,
     so a 30 fps frame spends 33 of those 250 ms.
-- Status: the eye proven on recordings; the inputs run under Unicorn; nothing built, nothing
-  played.
+
+**Status: implemented, compiled and linked (the exe of this branch: `frame_split` 7,511 bytes of
+code; the arena at 96.8 % of 0x420000, 140,308 bytes left), unit-tested (`cargo test -p patches
+frame_warp::split`, 22 tests), its pieces run under Unicorn (`tools/check click-split`: the recipe's
+224 cases, the clock on 1,500 drawn timers, 312 checks of the cut's own 12 frames, in the original
+and the build). Not run in a game, not played, not released.**
+
+What was built (`frame_warp/split.rs` pure, `frame_split.rs` the hook, `vostok/frame_split.rs`
+the game's side):
+
+- **The site.** `frame_split.input`, game_world::tick at 0x1F7903 (after 0x248F00 read the record,
+  before `mov ecx,[ebp+0Ch]` / `mov edx,[ebx+4D4Ch]` and the call at 0x1F7923; EBX the world, EDI
+  the record, EBP the tick's frame; no branch into its 9 bytes), its one exit `skip` past the call
+  (0x1F7928, the stack as at the site). Installed on demand by the start member (memory.arenas_ready,
+  order 10) only with `SKHID_FRAME_WARP=on`; off, the game's bytes. Reached only when the game makes
+  the frame's input at all (input_changed, the player alive, no long frame, the client's +18h).
+- **Every frame's cost**: the record's keys and the handler's last sent (+344h), one test (FIRE rose:
+  `split::rises`). Only then: the poll's range of the stream (`raw_mouse::polled_range`: the marks
+  the poll's last hand was between, kept by `Polling` since this piece), the frame (`OwnInput::held`:
+  the frame's time, the frame before's (game+5854h), the core's grid origin (+18FBCh), last world
+  loaded (+18FD4h), the client's first own time (+18h), the newest node of the local place's list
+  and its keys, the local player's yaw, look pitch and climb, the poll's factors, the clock), the
+  stream's events of that range, the binder (only once a press is the frame's), the picture record.
+- **The fire buttons** are the binder's: each mouse button's key (151h + its number) asked of the
+  game's binder as the player's handler asks (`get_binded_action`, kind 1), fire (26h) without a
+  toggle. A press is the first down edge of one of them in the poll's events.
+- **The clock.** A press's millisecond is its stamp through the game's clock as the frame found it
+  (game+52D8h, `GameClock::ms_at`: 0x147110's ticks, base + ftol((min(now, end) - start) x extra)
+  + ftol((now - start) x rate), x 1000 / the thread's frequency, the low word). Exact: the exe's
+  0x1EEA90 on 1,500 drawn timers in Unicorn (QueryPerformanceCounter answering the counter) gives
+  the ms `clock_exe.tsv` holds, which the unit test compares with `ms_at` (the rate 1 and the
+  corrections' 0.3 over under 2^28 ticks, and any rate over under 2^23, make the same product at the
+  x87's 53 and 64 bits). A press before the clock's last set (a 0xE5 or 0xE7 after it) has no
+  millisecond of this clock: as today.
+- **The cut** (`split::cut`, one function, total; its result `Cut::AsMade(why)` or `Cut::Split`):
+  the counts from the simulation's mark (the poll's `from`) to the cut and from the cut to the poll's
+  `to`. None before it: no turn piece. None after it: no rest, the turn piece is the frame's own turn
+  exactly. Else the turn piece's yaw is the difference of the picture's look and the simulation's
+  (`nearest`: the half whose single-precision sum comes nearest, among half(difference) and its two
+  neighbours each side), its pitch the counts' turn (look.rs's on_mouse_move); the rest takes the
+  look after the turn piece to where the frame's own input ends it today (yaw by `nearest`, pitch the
+  frame's pitch less the piece's). The press carries no turn; the frame's keys.
+- **The times** (`place`): the press at its millisecond clamped into (the frame before, the frame]:
+  at least a millisecond after the frame before's time, two with a turn piece; on the grid (the
+  core's), a millisecond later, or, at the frame's own time, one earlier; the turn piece a
+  millisecond before it. A turn piece at or before the last world loaded or before the first own
+  time goes into the press (`dropped`); a press there, on the grid with no millisecond beside it,
+  in a frame of a millisecond, or at the frame's time with no turn piece, is the input as made.
+- **The pieces made** (the glue): each piece before the frame's time through change_local_input
+  (`engine_change_local_input`, 0x1EEDE0: a record of the game's layout, the place's word copied
+  from the game's, an out word, the world's match, from network 0, precise 0), then
+  `engine_snap_inputs` (0x2D2E10) at its time; then the rest as the game's own call (the record's
+  turn set, the game writes its time and calls), or, with nothing after a press before the frame's
+  time, `skip`. A press at the frame's time is the game's own call with the rest's turn. The
+  last-sent fields are written after as today (the frame's whole turn and keys).
+- **The rule switch.** `SKHID_FRAME_WARP_CLICK=hand` (read once at the start, its line says which):
+  every cut at the press's place in the stream. Default: at the picture on screen at the press
+  (`frame_warp::on_screen_at`), at the press's place where no record says (none presented before it,
+  or an unturned one: aimed through an optic, not first person).
+- **The counters**, a third line after patch 422's report (with both switches on):
+
+  ```
+  frame warp stats: presses cut <n> (at the picture <p>, at the press <h> by the switch, <x> with
+  no picture, <u> unturned), <s> with no input more, <e> inputs more; turned back <b> (mean <m> urad,
+  worst <w> urad); the turn in the press <r> at the last world, <f> before the first own time; as
+  today: the clock set <c>, at the frame <a>, on the grid <g>, at the last world <l>, before the
+  first own time <o>; not cut: the turn not the counts' <t>, fire held in the list <k>, no fire
+  button down <d>, lost <z>
+  ```
+
+  (one line.) A turn back's size is the larger of its yaw and its view pitch (a unit 60 degrees up,
+  67.5 down).
+
+Input timing (with the switch on; off, nothing changes):
+
+- **A press is made at its own millisecond** (the click's stamp on the game's clock) in place of the
+  frame's time: earlier by the time from the click to the frame's time read, up to a frame and the
+  poll's lead (0 to 33 ms at 30 frames a second, 0 to 7 at 144). A click after the frame's time was
+  read and before its poll stays at the frame's time. Never within a millisecond of the frame
+  before's (two with a turn piece), never on the grid (a millisecond off).
+- **The frame's other keys go with the press**, at its millisecond: the press carries the frame's
+  keys (the recipe's), so a key that changed in the same frame changes up to a frame earlier.
+- **The turn the picture showed is a millisecond before the press**, in an input of its own (keys:
+  those last sent); the rest of the frame's turn stays at the frame's time. When the picture's
+  reading is older than the simulation's, the turn piece turns back to it and the rest forward
+  again: the simulation's look between the two is the picture's, not the hand's.
+- **Inputs per press**: at most 2 more than today (the turn piece, the rest), none when nothing moved
+  around the cut (the common case: a still mouse costs nothing, the press alone at its millisecond).
+  Nodes and the limits: the "cost" paragraph above.
+- Nothing a match computes changes in kind: the same 0xDC and 0xDD of the same inputs, read and voted
+  as today, the other game's list the local one's (Unicorn). No `simulation_changes.tsv` row.
+
+How exact: the turn piece is the picture's look bit for bit when the picture is the frame before's
+turned (its turn is the counts' since the simulation's mark: the same halves). Else, the worst error
+of the yaw is half a half's spacing at the turn (at most 2^-11 of it: 1.5e-5 rad, 0.0009 degrees,
+for a turn back of 3 degrees, 30 counts at sensitivity 1) and half a single's spacing at the yaw
+(6e-8 rad below 2 rad, 1.9e-6 below 64; the yaw is never wrapped); the unit test holds every case of
+200,000 drawn to that bound. The pitch is the counts' turn, which the view moves by whatever the
+climb (the picture's own pitch differs from it by the frames' halves since its frame and the climb's
+move since). The frame ends at today's end up to 2^-11 of the rest's turn.
+
+Decisions the recipe did not settle:
+
+- The turn piece's pitch is the counts' turn, not the look pitch's difference: a downward turn the
+  climb takes moves the view, not the look pitch, so a look-pitch target would lose it, and a
+  view-pitch target would fold the recoil's move since the picture's frame into the turn (a turn
+  piece for a still mouse). The yaw's look difference is taken only within 1/64 of the counts' turn
+  and a milliradian of it; else (a spawn, a world loaded, the zoom changed the factors since the
+  picture's frame) the counts' turn.
+- No counts between the simulation's mark and the cut: no turn piece, whatever the looks (the climb).
+- "The previous frame's input time" is the frame before's time (game+5854h): every own input so far
+  is at or before it.
+- The press's millisecond on the grid at the frame's own time: one earlier (one later is past the
+  frame).
+- FIRE's rise is the frame's keys against those last sent (+344h); a newest node that holds FIRE (a
+  release merged into it) is not cut: change_input would not make the press precise.
+- A range of the poll's events lost before the press: not cut (an earlier press may be in it).
+- A frame whose turn is not the one the poll's counts make (look.rs's on_mouse_move, bit for bit
+  the exe's) is not cut: something else made it (the warmup's orbit takes the turn, the input
+  journal), and the stream does not say where it came from.
+- An unturned picture is the hand's cut (the press's place), as briefed; the picture's own look
+  would be the simulation's mark (no turn piece).
+- The site is before the call, not the call: the game's own call stays for the rest (and for a
+  press at the frame's time), and is skipped when nothing follows a press made before.
+
+What only a game run can show (with `SKHID_FRAME_WARP=on` and `SKHID_FRAME_WARP_STATS=1`):
+
+- The start line `frame warp: a press of fire cut at the picture on screen at it ...`, and the
+  stats' third line: presses cut, most of them with no input more while the mouse is still; turned
+  back counts and sizes (a frame's turn or less); the fallbacks near 0.
+- No resync and no hash mismatch after clicks (the server's log, `sync_log`), in matches with other
+  players and bots; the press's 0xDD at its millisecond in a recording (`srp-rec-table`), the turn
+  piece a millisecond before it.
+- Shots: a flick and a click in the same frame, at 30 and at 144 frames a second, should leave where
+  the crosshair was on screen; with `SKHID_FRAME_WARP_CLICK=hand`, where the hand was at the click.
+  Wrong signs: a first shot off by the frame's turn (the cut not made: the counters), a shot going
+  the other way (a sign), a click lost (no shot), a double shot.
 
 ### Measure (patch 422)
 
@@ -945,7 +1080,8 @@ click.)
   in the game (its section says what a run must show).
 - Turn and picture maths, warp shader: implemented and tested (sections above); patch 420 calls
   them; not played, not released.
-- Click split: not built. What a bullet reads is shown on recorded matches (`tools/check
-  shot-eye`), and the cut's inputs are run under Unicorn (`tools/check click-split`); its
-  section has the recipe.
+- Click split (patch 421): implemented, compiled and linked, unit-tested, its pieces run under
+  Unicorn in the original and the build (`tools/check click-split`); not run in a game, not
+  played, not released (its section). What a bullet reads is shown on recorded matches (`tools/check
+  shot-eye`).
 - The rest: not built.

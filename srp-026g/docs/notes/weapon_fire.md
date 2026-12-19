@@ -128,7 +128,10 @@ throw, 8 melee; 0x2E13DB).
 **A bullet leaves along the eye of the step boundary before its millisecond**: every turn of its
 shooter's inputs older than the shot is in it, the turn of an input at the shot's own millisecond
 (a press's own, or any input that falls on a shot of a burst) is not. To move a shot, a turn must
-be in an input of its own at least a millisecond before it (`frame-warp.md`, "Click split").
+be in an input of its own at least a millisecond before it (`frame-warp.md`, "Click split"): with
+`SKHID_FRAME_WARP=on` patch 421 makes the press frame's input so (the turn the picture showed a
+millisecond before the press, the press at its own millisecond); off, the press frame's whole turn
+rides in the press, as before.
 
 - **The frame** (read in the code). `instant_fire` copies its user's eye, player+44Ch (16 dwords,
   0x2E243D), and turns its forward by the cone (0x2E1D50). +44Ch has one writer,
