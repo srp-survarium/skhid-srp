@@ -2,7 +2,8 @@
 //	The water (renderer-026g.md 7), written from the blobs: three scrolled
 //	reads of the wave map bend the normal; the refracted frame fogged toward
 //	the water's colour, the probe and the local reflections by the fresnel,
-//	the foam lit by the diffuse light, then the atmosphere's fog
+//	the foam lit by the diffuse light, then the atmosphere's fog; at shading quality 3 the
+//	sun's GGX specular under its four cascades and the rain's rings bend the normal too
 ////////////////////////////////////////////////////////////////////////////
 
 #include "common.h"
@@ -44,54 +45,145 @@ float3 rgbm( float4 c )
 	return		c.xyz/c.w;
 }
 
+//	the sun's cascades at shading quality 3, as forward_lighting.ps samples them (its first Poisson tap
+//	written out: spot_shadow.h is not included here); the water multiplies all four (1 outside each)
+#if GLOBAL_SHADOWMAP_QUALITY < 2
+static const float cascade_shadow_texel	= 0.9f/( 1280.f*( GLOBAL_SHADOWMAP_QUALITY + 1 ) );
+#else // #if GLOBAL_SHADOWMAP_QUALITY < 2
+static const float cascade_shadow_texel	= 1.5f/( 1280.f*( GLOBAL_SHADOWMAP_QUALITY - 1 ) );
+#endif // #if GLOBAL_SHADOWMAP_QUALITY < 2
+
+bool inside_cascade( float3 tc )
+{
+	return	tc.x >= 0.f && tc.x <= 1.f && tc.y >= 0.f && tc.y <= 1.f && tc.z >= 0.f && tc.z <= 1.f;
+}
+
+float sample_cascade( Texture2D shadow_map, float3 tc )
+{
+#if GLOBAL_SHADOWMAP_QUALITY < 2
+	float s0		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, -1.f )*cascade_shadow_texel, tc.z ).x;
+	float s1		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( +1.f, -1.f )*cascade_shadow_texel, tc.z ).x;
+	float s2		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, +1.f )*cascade_shadow_texel, tc.z ).x;
+	float s3		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( +1.f, +1.f )*cascade_shadow_texel, tc.z ).x;
+	return			( s0 + s1 + s2 + s3 )/4.f;
+#else // #if GLOBAL_SHADOWMAP_QUALITY < 2
+	float2 seed		= fmod( tc.xy, 0.25f ) + 3.f;
+	float angle		= frac( pow( 9.213f, seed.x )*pow( 7.12345f, seed.y ) ) - 0.5f;
+	float2x2 rotation	= float2x2( cos( angle ), sin( -angle ), sin( angle ), cos( angle ) );
+	return			shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + ( mul( float2( -0.94201624f, -0.39906216f ), rotation )*4.f + 1.f )*( cascade_shadow_texel*0.5f ), tc.z ).x;
+#endif // #if GLOBAL_SHADOWMAP_QUALITY < 2
+}
+
+float get_water_shadow( float3 position )
+{
+	float4 shadow_position	= float4( position, 1.f );
+	float4 tc0		= mul( m_shadow0, shadow_position );
+	float4 tc1		= mul( m_shadow1, shadow_position );
+	float4 tc2		= mul( m_shadow2, shadow_position );
+	float4 tc3		= mul( m_shadow3, shadow_position );
+
+	float3 t0		= tc0.xyz/tc0.w;
+	float3 t1		= tc1.xyz/tc1.w;
+	float3 t2		= tc2.xyz/tc2.w;
+	float3 t3		= tc3.xyz/tc3.w;
+
+	bool inside0	= inside_cascade( t0 );
+	bool inside1	= inside_cascade( t1 );
+	bool inside2	= inside_cascade( t2 );
+	bool inside3	= inside_cascade( t3 );
+
+	return			( inside0 ? sample_cascade( t_cascaded_shadow_map0, t0 ) : 1.f )*( inside1 ? sample_cascade( t_cascaded_shadow_map1, t1 ) : 1.f )*
+					( inside2 ? sample_cascade( t_cascaded_shadow_map2, t2 ) : 1.f )*( inside3 ? sample_cascade( t_cascaded_shadow_map3, t3 ) : 1.f );
+}
+
+//	the rain's shadow: four taps 1/256 apart, none outside the map
+float get_rain_shadow( float3 position )
+{
+	float4 shadow_position	= mul( view_to_shadow, float4( position, 1.f ) );
+	float3 tc		= shadow_position.xyz/shadow_position.w;
+	float depth		= tc.z + 0.001f;
+	float s0		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy, depth ).x;
+	float s1		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, -1.f )/256.f, depth ).x;
+	float s2		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( +1.f, -1.f )/256.f, depth ).x;
+	float s3		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, +1.f )/256.f, depth ).x;
+	bool outside	= tc.x < 0.f || tc.y < 0.f || tc.x > 1.f || tc.y > 1.f;
+	float shadow	= ( s0 + s1 + s2 + s3 )*0.25f;
+	return			outside ? 0.f : shadow;
+}
+
 float4 	main			(in vertex_output_struct input): SV_TARGET0
 {
 	material_parameters parameters = get_material_parameters(input);
 	fill_material_parameters(parameters);
 
 	float2 screen_tc		= input.homogeneous_position.xy*screen_res.zw;
+	float frame_depth		= t_position.SampleLevel( s_position, screen_tc, 0 ).x;
+	float pixel_depth		= parameters.world_view_position.z;
+	float depth_fade		= min( abs( clamp( frame_depth, 0.001f, 1000.f ) - pixel_depth )*0.001f, 1.f );
 
 	float blend				= ( sin( scene_time*0.2f )*sin( scene_time - 1.f ) + 1.f )*0.5f;
 	float2 speed			= scene_time*float2( 0.24f, 0.f );
 	float4 wave_tc			= abs( parameters.world_position.xzxz )*0.6f + speed.xyyx;
-	float2 wave0			= t_normal_map.Sample( s_linear, abs( parameters.world_position.xz )*4.f + scene_time*float2( 0.f, -0.24f ) ).yw;
-	wave0					= lerp( wave0, 0.5f, blend );
 	float2 wave1			= t_normal_map.Sample( s_linear, wave_tc.xy ).yw;
 	float2 wave2			= t_normal_map.Sample( s_linear, wave_tc.zw ).yw;
-	float2 waves			= ( ( wave1 + wave2 + wave0 )/3.f*2.f - 1.f )*0.5f;
+	float2 wave12			= wave1 + wave2;
+	float2 wave0			= t_normal_map.Sample( s_linear, abs( parameters.world_position.xz )*4.f + scene_time*float2( 0.f, -0.24f ) ).yw;
+	wave0					= lerp( wave0, 0.5f, blend );
+	float2 waves			= ( ( wave12 + wave0 )/3.f*2.f - 1.f )*0.5f;
 	float3 normal			= normalize( mul( (float3x3)m_V2W, mul( parameters.tangent_to_viewspace, float3( waves, 1.f ) ) ) );
+
+#if GLOBAL_SHADING_QUALITY >= 3
+	if ( use_rain > 0.5f )
+	{
+		float rain_shadow	= get_rain_shadow( parameters.world_view_position.xyz + mul( parameters.tangent_to_viewspace, float3( 0.f, 0.f, 1.f ) )*0.015625f );
+		float2 rings		= t_puddle_rings.SampleLevel( s_linear, float3( parameters.world_position.xz, frac( scene_time )*0.5f + 0.5f ), 0 ).wy*2.f - 1.f;
+		rings.y				= -rings.y;
+		normal.xz			+= rain_shadow*rings*float2( 0.5f, 2.5f );
+	}
+#endif // #if GLOBAL_SHADING_QUALITY >= 3
 
 	float3 view_direction	= normalize( eye_position - parameters.world_position );
 	float view_dot_normal	= dot( view_direction, normal );
-	float3 reflection		= -reflect( view_direction, normal );
-	float view_power		= pow( abs( view_direction.y ), 0.4f );
+	float3 reflection		= reflect( view_direction, normal );
+	float fresnel			= saturate( pow( 1.f - view_dot_normal, 5.f )*0.98f + 0.02f );
+	float3 probe			= rgbm( t_probe_specular.Sample( s_rtlinear, -reflection ) )*0.25f;
 
-	float3 probe			= rgbm( t_probe_specular.Sample( s_rtlinear, reflection ) )*0.25f;
-	float4 local			= t_local_reflections_result.SampleLevel( s_material1, screen_tc - normal.xz*0.4f, 0 );
-	float3 reflection_color	= lerp( local.rgb, probe, pow( abs( 1.f - local.a ), 12.f ) );
 
-	float frame_depth		= t_position.SampleLevel( s_position, screen_tc, 0 ).x;
-	float3 lighting			= 1.f/rsqrt( t_diffuse_lighting.SampleLevel( s_position, screen_tc, 0 ).rgb );
-	float pixel_depth		= parameters.world_view_position.z;
-	float depth_fade		= min( abs( clamp( frame_depth, 0.001f, 1000.f ) - pixel_depth )*0.001f, 1.f );
-	float soft				= min( depth_fade*2000.f, 1.f );
 	float2 fade				= min( ( 1.f/rsqrt( depth_fade ) )*float2( 40.f, 20.f ), 1.f );
 	float distortion		= dot( ( fade.x*0.2f ).xx, ( fade.x*0.2f ).xx );
-	float fog				= min( exp2( fade.y*packed_water_parameters_0.w*-15.f + 2.f ), 1.f );
-
-	float2 foam_tc			= parameters.world_position.xz + normal.xz*0.2f + scene_time*0.007f;
-	float4 foam				= t_foam.Sample( s_linear, foam_tc );
+	float fog				= exp2( fade.y*packed_water_parameters_0.w*-15.f + 2.f );
+	float soft				= min( depth_fade*2000.f, 1.f );
 
 	float2 refraction_tc	= saturate( screen_tc + distortion*normal.xz/max( pixel_depth, 0.00001f ) );
-	float3 refraction		= lerp( packed_water_parameters_0.xyz, t_frame_color.Sample( s_accumulator, refraction_tc ).rgb, fog );
+	float3 refraction_color	= t_frame_color.Sample( s_accumulator, refraction_tc ).rgb;
+	float4 local			= t_local_reflections_result.SampleLevel( s_material1, screen_tc - normal.xz*0.4f, 0 );
 
-	float fresnel			= saturate( pow( 1.f - view_dot_normal, 5.f )*0.98f + 0.02f );
-	float3 color			= lerp( refraction, reflection_color, fresnel*saturate( soft*( view_dot_normal + 5.f ) ) );
+	fog						= min( fog, 1.f );
+	float weight			= saturate( soft*( view_dot_normal + 5.f ) );
+	float3 refraction		= lerp( packed_water_parameters_0.xyz, refraction_color, fog );
+	float3 reflection_color	= lerp( local.rgb, probe, pow( abs( 1.f - local.a ), 12.f ) );
 
-	view_power				*= soft;
+	float3 color			= lerp( refraction, reflection_color, fresnel*weight );
+
+#if GLOBAL_SHADING_QUALITY >= 3
+	float4 surface			= t_parameters.SampleLevel( s_accumulator, screen_tc, 0 );
+	light_factors sun		= brdf( to_sun_direction, view_direction, normal, 0.02f, lerp( surface.y, 0.1f, soft ) );
+	float3 specular			= min( sun.specular, 1.f )*sun_color;
+	float shadow			= 1.f;
+	if ( dot( specular, specular ) > 0.f )
+		shadow				= get_water_shadow( parameters.world_view_position.xyz + normal*0.1f );
+#endif // #if GLOBAL_SHADING_QUALITY >= 3
+
+	float3 lighting			= 1.f/rsqrt( t_diffuse_lighting.SampleLevel( s_position, screen_tc, 0 ).rgb );
+	float2 foam_tc			= parameters.world_position.xz + normal.xz*0.2f + scene_time*0.007f;
+	float4 foam				= t_foam.Sample( s_linear, foam_tc );
+	float view_power		= soft*pow( abs( view_direction.y ), 0.4f );
 	float foam_amount		= foam.x*saturate( foam.x - view_power*( 2.f - soft_intersection_factor ) );
 	foam_amount				= foam_amount*saturate( view_power - view_power*view_power )*foam_intensity*30.f;
 	color					= lerp( color, lighting*foam.rgb, foam_amount );
+#if GLOBAL_SHADING_QUALITY >= 3
+	color					= specular*shadow + color;
+#endif // #if GLOBAL_SHADING_QUALITY >= 3
 
 	float4 atmosphere		= calculate_fog( parameters.world_position - eye_position, to_sun_direction, t_rayleigh_scattering );
 	return float4( lerp( color, atmosphere.rgb, atmosphere.a ), 1.f - atmosphere.a );
