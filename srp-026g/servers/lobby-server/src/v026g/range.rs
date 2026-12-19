@@ -520,24 +520,26 @@ pub(crate) fn relieve(profile: &mut MatchProfile) {
 /// [`MatchKind::ShootingRange`] on the setup's map, the player at place 0 on team 0 (its session
 /// the setup's, its account `account_id`: the offline lobby's account, any non-zero id on a local
 /// host, which has no accounts), then the eight targets on team 1, driven by the match server, in
-/// the outfit Player vs Bots gives its bots against this player: the tier of the player's gear
-/// level in the kit it enters with (`shooting_range::target_equipment`), each target its role's
-/// first kit without its pockets (`shooting_range::target_profile`). The setup carries the player's
-/// profile, so the offline lobby and the local host make the same targets of it. A game the range
-/// admits speaks the growing-roster dialect (`late_join::spoken_by`): the pool is that. `Err` when
-/// the setup's map is no map a match can be played on.
+/// the outfit Player vs Bots gives its bots against a player of the tested gun's gear level, the
+/// gun alone (`shooting_range::tested_gun`, weapon 1 of the setup's profile;
+/// `shooting_range::target_equipment`), each target its role's first kit without its pockets
+/// (`shooting_range::target_profile`). The setup carries the player's profile, so the offline lobby
+/// and the local host make the same targets of it. A game the range admits speaks the
+/// growing-roster dialect (`late_join::spoken_by`): the pool is that. `Err` when the setup's map is
+/// no map a match can be played on, or its profile holds no tested gun.
 pub fn range_match(setup: &RangeSetup, account_id: u32) -> Result<MatchSetup, String> {
-    use survarium::v026g::shooting_range::{TARGETS, target_equipment, target_profile};
+    use survarium::v026g::shooting_range::{TARGETS, target_equipment, target_profile, tested_gun, tested_gun_level};
     let map = maps::MatchMap::of(setup.map).ok_or_else(|| format!("map {} cannot be played", setup.map))?;
     let mut profile = setup.profile.clone();
     profile.team = 0;
     profile.squad = 0;
-    let equipment = target_equipment(&profile);
+    let gun = tested_gun(&profile).ok_or("the setup's profile holds no tested gun as weapon 1")?;
+    let equipment = target_equipment(gun);
     log::info!(
-        "Range match {:#x}: targets in the equipment of level {} (the player's gear level is {}), their rusher in the `{}` kit",
+        "Range match {:#x}: targets in the equipment of level {} (the tested gun {gun}'s gear level is {}), their rusher in the `{}` kit",
         setup.match_id,
         equipment.tier,
-        survarium::v026g::bot_skills::profile_gear_level(&profile),
+        tested_gun_level(gun),
         equipment.rusher.name()
     );
     let player = MatchPlayer {

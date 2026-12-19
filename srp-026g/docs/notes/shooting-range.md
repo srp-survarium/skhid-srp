@@ -84,16 +84,15 @@ map; the player at place 0 on team 0 with the setup's session; the eight targets
 named `Target 1` to `Target 8` with no clan tag. Its pool is the growing-roster dialect: every game the range admits
 speaks it.
 
-The targets wear what Player vs Bots' bots would wear against this player:
+The targets wear what Player vs Bots' bots would wear against a player of the tested gun's level:
 
-- **The tier** (`shooting_range::target_equipment`): `BotTier::of_gear` of the player's gear level in the kit it
-  enters the range with, the setup's profile (`bot_skills::profile_gear_level`: the highest `match_making_level` of
-  what its playable kits hold, times the slot's weight, rounded; the client's rule, the same one
-  `matchmaking::kit_level` counts an account's kit with, `bot_skills::held_gear_level`). That kit is the active kit's
-  armour and pockets with the tested gun and its round, so a sandbox build of a shop gun above anything the account
-  owns raises it as that gun in the kit would. Player vs Bots takes the highest of all the account's playable kits;
-  the range has one. The rusher's kit and the mask are the lobby's defaults (`RusherKits::owners`), as the local host
-  has no lobby settings.
+- **The tier** (`shooting_range::target_equipment`): `BotTier::of_gear` of the tested gun's gear level, the gun
+  alone (`shooting_range::tested_gun_level`: the client's rule for a kit's level, `bot_skills::held_gear_level`, over
+  that one item in weapon 1's slot: its `match_making_level` times the slot's weight, rounded). The player's armour,
+  pockets and round do not count, nor the gun's modules and parts. The gun is weapon 1 of the setup's profile
+  (`shooting_range::tested_gun`; the setup holds the tested gun there and no weapon 2), the owned gun or the sandbox
+  build alike; a setup without one makes no range match. The rusher's kit and the mask are the lobby's defaults
+  (`RusherKits::owners`), as the local host has no lobby settings.
 - **The outfit** (`shooting_range::target_profile`): target `n` plays the role Player vs Bots gives a team's `n`-th
   bot (`BotRole::nth`, `loadouts::bot_roles`): flanker, rusher, support, camper, flanker, rusher, support, flanker.
   It wears that bot's first kit of the tier (`loadouts::bot_kits`: armour with its upgrades and mask, the role's gun

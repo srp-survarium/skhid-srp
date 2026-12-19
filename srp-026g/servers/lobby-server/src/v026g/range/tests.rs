@@ -11,7 +11,9 @@ use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
 use survarium::v026g::weapon_modules::{Kind, Modules, fixtures};
 
 use survarium::v026g::loadouts::{BotRole, BotTier, POCKET_SLOTS};
-use survarium::v026g::shooting_range::{TARGETS, target_equipment, target_profile, target_role};
+use survarium::v026g::shooting_range::{
+    TARGETS, target_equipment, target_profile, target_role, tested_gun as range_gun, tested_gun_level,
+};
 
 use super::*;
 
@@ -335,9 +337,10 @@ fn the_range_match_is_the_player_and_eight_targets_on_its_map() {
     let player = &made.players[0];
     assert_eq!((player.session_id, player.account_id, player.driven, player.bot), (0x55, 7, false, false));
     assert_eq!(player.profile, profile);
-    // The stock kit is of the lowest tier, as Player vs Bots counts the account.
-    let equipment = target_equipment(&profile);
-    assert_eq!(equipment.tier, BotTier::of_gear(session::v026g::matchmaking::gear_level(&account, 0)));
+    // The tested gun is the account's pistol; its level is of the lowest tier.
+    let gun = range_gun(&profile).expect("the tested gun");
+    assert_eq!(gun, account.item(pistol).unwrap().dict_id);
+    let equipment = target_equipment(gun);
     assert_eq!(equipment.tier, BotTier::Low);
     for (n, target) in made.players[1..].iter().enumerate() {
         assert!(target.driven && !target.bot);
@@ -351,13 +354,14 @@ fn the_range_match_is_the_player_and_eight_targets_on_its_map() {
     assert!(range_match(&nowhere, 7).is_err());
 }
 
-/// A stock account with a sandbox build of the shop's highest gun: the gun decides the level, as it
-/// would in the account's kit (the client's rule: the highest `match_making_level` of what the kit
-/// holds), and the targets wear the highest tier; with its own pistol the same account's targets
-/// wear the lowest. Every target holds its role's gun of the tier and armour, nothing in a pocket.
+/// The tested gun alone decides the targets' tier. A stock account (no armour) with a sandbox build
+/// of the shop's highest gun: the highest tier; every target holds its role's gun of the tier and
+/// armour, nothing in a pocket. The same account in the data's highest armour with its own pistol:
+/// the kit's level is high, the targets' tier the pistol's, the lowest. A profile without a gun in
+/// weapon 1's slot makes no range match.
 #[test]
-fn the_targets_wear_the_tier_of_the_kit_the_player_enters_with() {
-    let account = Account::new("Alice");
+fn the_targets_wear_the_tier_of_the_tested_gun_alone() {
+    let mut account = Account::new("Alice");
     let level = |dict_id: u16| item_params::item_params(dict_id).map_or(0, |params| params.match_making_level);
     let owned: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
     let gun = shop_offers::price_list()
@@ -369,16 +373,15 @@ fn the_targets_wear_the_tier_of_the_kit_the_player_enters_with() {
     let ask = RangeAsk { weapon: gun, gun: AskGun::Build { item: None, build: bare() } };
     let tested = tested_gun(&account, &ask, &Modules::NONE).unwrap();
     let profile = range_profile(&account, &tested, 0).unwrap();
-    // The stock kit without its pistol and round, then the gun and its round: what the kit holds.
-    let stock = session::v026g::matchmaking::kit_level(&account, &account.kits[0]);
-    let gear = bot_skills::profile_gear_level(&profile);
-    assert_eq!(gear, stock.max(level(gun)).max(level(tested.ammo)), "the kit's level: stock {stock}, gun {}", level(gun));
-    assert!(gear > 10, "the shop's highest gun is of the highest tier: {gear}");
-    let high = target_equipment(&profile);
-    assert_eq!(high.tier, BotTier::High);
+    assert_eq!(range_gun(&profile), Some(gun), "the setup's weapon 1 is the asked gun");
+    assert_eq!(tested_gun_level(gun), level(gun));
+    assert!(level(gun) > 10, "the shop's highest gun is of the highest tier: {}", level(gun));
+    let high = target_equipment(gun);
+    assert_eq!(high.tier, BotTier::High, "low armour (none), high gun");
 
     let map = maps::playable_in(maps::GameMode::TeamDeathmatch).next().unwrap().id;
-    let made = range_match(&RangeSetup { match_id: 0x4321, match_session: 0x56, map, profile }, 7).unwrap();
+    let setup = RangeSetup { match_id: 0x4321, match_session: 0x56, map, profile };
+    let made = range_match(&RangeSetup::decode(&setup.encode()).unwrap(), 7).unwrap();
     let dictionary = Dictionary::shared();
     let mut roles = Vec::new();
     for n in 1..=TARGETS {
@@ -395,9 +398,31 @@ fn the_targets_wear_the_tier_of_the_kit_the_player_enters_with() {
     }
     assert!(BotRole::ALL.iter().all(|role| roles.contains(role)), "every role: {roles:?}");
 
-    // The same account with its own pistol: the lowest tier.
+    // The highest armour piece of the data on the torso, and the account's own pistol: high armour, low gun.
+    let torso = dictionary
+        .items
+        .iter()
+        .filter(|item| !item.is_stack && dictionary.fits(item.dict_id, 2))
+        .max_by_key(|item| (level(item.dict_id), item.dict_id))
+        .expect("a torso piece");
+    let piece = account.add_item(torso.dict_id, lobby::FULL_CONDITION);
+    account.kits[0].slots[2] = Some(KitSlot { item_id: piece, count: 1 });
+    let kit_level = session::v026g::matchmaking::kit_level(&account, &account.kits[0]);
+    assert!(kit_level > 10, "the kit with the armour is of the highest tier: {kit_level}");
     let pistol = account.kits[0].slots[7].unwrap().item_id;
     let own = RangeAsk { weapon: account.item(pistol).unwrap().dict_id, gun: AskGun::Owned { item: pistol } };
     let profile = range_profile(&account, &tested_gun(&account, &own, &Modules::NONE).unwrap(), 0).unwrap();
-    assert_eq!(target_equipment(&profile).tier, BotTier::Low);
+    assert!(profile.kits[0].slots[2].is_some(), "the armour goes to the range");
+    let pistol_gun = range_gun(&profile).expect("the pistol");
+    assert!(tested_gun_level(pistol_gun) <= 5);
+    let setup = RangeSetup { match_id: 0x4322, match_session: 0x56, map, profile };
+    let made = range_match(&setup, 7).unwrap();
+    let low = target_equipment(pistol_gun);
+    assert_eq!(low.tier, BotTier::Low, "high armour, low gun");
+    assert_eq!(made.players[1].profile, target_profile(1, low));
+
+    // No gun in weapon 1's slot: no range match.
+    let mut gunless = setup;
+    gunless.profile.kits[0].slots[7] = None;
+    assert!(range_match(&gunless, 7).is_err());
 }

@@ -301,15 +301,31 @@ pub fn target_name(n: usize) -> String {
     format!("Target {n}")
 }
 
-/// What the targets wear against `player` (the profile the player enters the range with): the equipment Player vs
-/// Bots gives its bots against that player. Its tier is [`BotTier::of_gear`] of the player's gear level, counted as
-/// the lobby counts an account's (`bot_skills::profile_gear_level`: the highest `match_making_level` of what its
-/// playable kits hold, each times its slot's weight, the client's rule; the range's profile has one playable kit, its
-/// armour and pockets and the tested gun with its round). Its rusher's kit and mask are the lobby's defaults
-/// ([`RusherKits::owners`]): the local host has no lobby settings, so the offline lobby and the local host give the
-/// same outfit.
-pub fn target_equipment(player: &MatchProfile) -> BotEquipment {
-    BotEquipment::of(BotTier::of_gear(bot_skills::profile_gear_level(player)), RusherKits::owners())
+/// Weapon 1's kit slot: where the range's profile holds the tested gun.
+const WEAPON_1: usize = 7;
+
+/// The tested gun (its dict id) of the profile a player enters the range with: weapon 1 of its first kit. The setup
+/// says so (`session::v026g::range_setup`: the profile's first kit is the only one loaded, and holds the tested gun as
+/// weapon 1 and no weapon 2; the lobby's `range_profile` makes it so, owned gun and sandbox build alike). `None` for a
+/// profile without one.
+pub fn tested_gun(player: &MatchProfile) -> Option<u16> {
+    let (index, _) = player.kits.first()?.slots[WEAPON_1]?;
+    Some(player.items.get(usize::from(index))?.dict_id)
+}
+
+/// The tested gun's gear level, the gun alone: the client's rule for a kit's level (`bot_skills::held_gear_level`)
+/// over that one item in weapon 1's slot, its `match_making_level` times the slot's weight, rounded. The armour, the
+/// pockets and the round do not count, nor the gun's modules and parts (they hold no slot).
+pub fn tested_gun_level(gun: u16) -> u8 {
+    bot_skills::held_gear_level([(WEAPON_1, gun)])
+}
+
+/// What the targets wear against the tested gun `gun`: the equipment Player vs Bots gives its bots against a player of
+/// that gun's gear level ([`BotTier::of_gear`] of [`tested_gun_level`]), whatever else the player wears. Its rusher's
+/// kit and mask are the lobby's defaults ([`RusherKits::owners`]): the local host has no lobby settings, so the
+/// offline lobby and the local host give the same outfit.
+pub fn target_equipment(gun: u16) -> BotEquipment {
+    BotEquipment::of(BotTier::of_gear(tested_gun_level(gun)), RusherKits::owners())
 }
 
 /// Target `n`'s role (1 to [`TARGETS`]): Player vs Bots' rule for the `n`-th bot of a team (`loadouts::bot_roles`,
@@ -451,59 +467,46 @@ mod tests {
         changed
     }
 
-    /// The targets' tier is Player vs Bots' for the player's gear level: the stock account's kit is of the lowest tier;
-    /// a player in each tier's own bot kit (levels 4-5, 6, 9-10, 13-15) gets that tier; the stock kit with the highest
-    /// gun of the data (a sandbox build of a shop gun) gets the gun's tier; a kit the player cannot play counts nothing.
+    /// The targets' tier is Player vs Bots' for the tested gun's gear level, the gun alone: every gun of the data gets
+    /// the tier of its own `match_making_level`; the stock kit's pistol the lowest; a kit of the highest tier's armour
+    /// and round with the lowest gun the lowest tier; the lowest tier's armour with the highest gun the highest tier.
     #[test]
-    fn the_targets_tier_is_player_vs_bots_for_the_players_gear() {
+    fn the_targets_tier_is_player_vs_bots_for_the_tested_guns_level_alone() {
         use super::super::item_params::item_params;
-        use super::super::match_msgs::static_info::KIT_NOT_LOADED;
-        let starter = loadouts::starter();
-        let low = player(starter);
-        let low_gear = bot_skills::profile_gear_level(&low);
-        assert!(low_gear <= 5, "the stock kit's gear level: {low_gear}");
-        assert_eq!(target_equipment(&low).tier, BotTier::Low);
-        for tier in BotTier::ALL {
-            for role in BotRole::ALL {
-                let kit = loadouts::bot_kits(BotEquipment::of(tier, RusherKits::owners()), role)[0];
-                let gear = bot_skills::profile_gear_level(&player(kit));
-                assert!(tier.levels().contains(&gear), "{tier} {role}: gear level {gear}");
-                let equipment = target_equipment(&player(kit));
-                assert_eq!(equipment, BotEquipment::of(tier, RusherKits::owners()), "{tier} {role}");
-            }
-        }
-        // A low account with the data's highest gun: the gun decides.
         let dictionary = Dictionary::shared();
-        let (gun, level) = dictionary
+        let mut guns: Vec<(u16, u8)> = dictionary
             .items
             .iter()
-            .filter(|item| !item.is_stack && dictionary.fits(item.dict_id, 7))
+            .filter(|item| !item.is_stack && dictionary.fits(item.dict_id, WEAPON_1 as u8))
             .filter_map(|item| item_params(item.dict_id).filter(|p| p.gun.is_some()).map(|p| (item.dict_id, p.match_making_level)))
-            .max_by_key(|&(dict_id, level)| (level, dict_id))
-            .expect("a gun");
-        let sandbox = player(&with_item(starter, 7, gun));
-        assert_eq!(bot_skills::profile_gear_level(&sandbox), level.max(low_gear));
-        assert!(level > 10, "the data's highest gun is of the highest tier: {level}");
-        assert_eq!(target_equipment(&sandbox).tier, BotTier::High);
-        // The same gun in a kit the player cannot play: the stock kit decides.
-        let mut parked = low.clone();
-        let mut second = sandbox.kits[0].clone();
-        second.state = KIT_NOT_LOADED;
-        let offset = parked.items.len() as u16;
-        for (index, _) in second.slots.iter_mut().flatten() {
-            *index += offset;
+            .collect();
+        guns.sort_by_key(|&(dict_id, level)| (level, dict_id));
+        for &(gun, level) in &guns {
+            // The data's slot weights are all 1: the gun's level is its own.
+            assert_eq!(tested_gun_level(gun), level, "gun {gun}");
+            assert_eq!(target_equipment(gun).tier, BotTier::of_gear(level), "gun {gun} of level {level}");
         }
-        parked.items.extend(sandbox.items.iter().cloned());
-        parked.kits.push(second);
-        assert_eq!(bot_skills::profile_gear_level(&parked), low_gear);
-        // A stack with no units in its slot counts nothing.
-        let ammo = starter.items.iter().find(|item| item.slot == 8).expect("the stock round");
-        let mut empty = low.clone();
-        if let Some((_, count)) = empty.kits[0].slots[8].as_mut() {
-            *count = 0;
-        }
-        let without = player(&loadouts::Loadout { items: starter.items.iter().filter(|item| item.slot != 8).copied().collect() });
-        assert_eq!(bot_skills::profile_gear_level(&empty), bot_skills::profile_gear_level(&without), "round {}", ammo.dict_id);
+        let (lowest, low_level) = guns[0];
+        let (highest, high_level) = *guns.last().expect("a gun");
+        assert!(low_level <= 5 && high_level > 10, "the data's guns span the tiers: {low_level} to {high_level}");
+        // The stock kit: its pistol.
+        let starter = player(loadouts::starter());
+        let pistol = tested_gun(&starter).expect("the stock pistol");
+        assert_eq!(Some(pistol), starter.kits[0].slots[WEAPON_1].map(|(index, _)| starter.items[usize::from(index)].dict_id));
+        assert_eq!(target_equipment(pistol).tier, BotTier::Low);
+        // The highest tier's armour and round with the lowest gun: the gun decides, the lowest tier.
+        let high_kit = loadouts::bot_kits(BotEquipment::of(BotTier::High, RusherKits::owners()), BotRole::Flanker)[0];
+        let armoured = player(&with_item(high_kit, WEAPON_1 as u8, lowest));
+        assert_eq!(tested_gun(&armoured), Some(lowest));
+        assert_eq!(target_equipment(lowest).tier, BotTier::Low, "high armour, low gun");
+        // The lowest tier's armour with the highest gun: the highest tier.
+        let low_kit = loadouts::bot_kits(BotEquipment::of(BotTier::Low, RusherKits::owners()), BotRole::Flanker)[0];
+        let gunned = player(&with_item(low_kit, WEAPON_1 as u8, highest));
+        assert_eq!(tested_gun(&gunned), Some(highest));
+        assert_eq!(target_equipment(highest).tier, BotTier::High, "low armour, high gun");
+        // A profile without a gun in weapon 1's slot names none.
+        let bare = player(&loadouts::Loadout { items: high_kit.items.iter().filter(|item| usize::from(item.slot) != WEAPON_1).copied().collect() });
+        assert_eq!(tested_gun(&bare), None);
     }
 
     /// Each target wears its role's Player vs Bots kit of the tier, its first, without its pockets, with that bot's

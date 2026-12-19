@@ -31,7 +31,7 @@
 use super::dictionary::Dictionary;
 use super::item_params;
 use super::loadouts::{Loadout, default_modifier};
-use super::match_msgs::static_info::{KIT_USABLE, MatchItem, MatchKit, MatchProfile};
+use super::match_msgs::static_info::{MatchItem, MatchProfile};
 use super::modifications::{Modifications, Modifier};
 use super::skills::{MODIFIERS, SkillError, SkillsTree, modifier_index};
 
@@ -538,8 +538,8 @@ impl BotSkillTier {
 /// The one rule of a kit's gear level, the client's (PROVEN, 0x2F79A0; `session::v026g::matchmaking`, step 1): the
 /// highest `match_making_level` of the items `held` (each its kit slot and dict id) times its slot's `slots_weight`,
 /// plus a half, floored (0x2F7A9E). Which items count (a stack only while it has units) is the caller's: an account's
-/// kit (`matchmaking::kit_level`), a bot's loadout ([`kit_gear_level`]), a match profile's kit
-/// ([`match_kit_gear_level`]).
+/// kit (`matchmaking::kit_level`), a bot's loadout ([`kit_gear_level`]), the shooting range's tested gun alone
+/// (`shooting_range::tested_gun_level`).
 pub fn held_gear_level(held: impl IntoIterator<Item = (usize, u16)>) -> u8 {
     let weights = &Dictionary::shared().match_maker.slots_weight;
     let highest = held
@@ -562,30 +562,6 @@ pub fn kit_gear_level(kit: &Loadout) -> u8 {
             .filter(|item| item.count > 0)
             .map(|item| (usize::from(item.slot), item.dict_id)),
     )
-}
-
-/// A match kit's gear level ([`held_gear_level`]; its slots index `items`), counted as the client counts an account's
-/// kit (`matchmaking::kit_level`): a stack only while it has units in the slot and left of it (0x2F7A26..0x2F7A3A).
-pub fn match_kit_gear_level(kit: &MatchKit, items: &[MatchItem]) -> u8 {
-    let dictionary = Dictionary::shared();
-    held_gear_level(kit.slots.iter().enumerate().filter_map(|(slot, held)| {
-        let (index, count) = (*held)?;
-        let item = items.get(usize::from(index))?;
-        let empty = dictionary.is_stack(item.dict_id) && (count == 0 || item.condition_or_stack == 0);
-        (!empty).then_some((slot, item.dict_id))
-    }))
-}
-
-/// A match profile's gear level as the lobby counts an account's (`matchmaking::gear_level`): the highest
-/// [`match_kit_gear_level`] of the kits it can play ([`KIT_USABLE`]); 0 with none.
-pub fn profile_gear_level(profile: &MatchProfile) -> u8 {
-    profile
-        .kits
-        .iter()
-        .filter(|kit| kit.state == KIT_USABLE)
-        .map(|kit| match_kit_gear_level(kit, &profile.items))
-        .max()
-        .unwrap_or(0)
 }
 
 /// The highest gear level of `kits` ([`kit_gear_level`]).

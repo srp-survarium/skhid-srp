@@ -8,9 +8,9 @@
 //! plays a while against the eight targets, and leaves. Then the real server holds nothing of it: no match, no
 //! result, no mark, and the account's stored rows as they were.
 //!
-//! The targets wear what Player vs Bots' bots would wear against the player's kit (its gear level's tier, each target
-//! its role's first kit without pockets): checked on the static info the game gets, for the account's own gun in a
-//! kit that holds only it and its round, and for a shop gun with parts picked to put the targets in another tier.
+//! The targets wear what Player vs Bots' bots would wear against a player of the tested gun's gear level (the gun
+//! alone; each target its role's first kit without pockets): checked on the static info the game gets, for the
+//! account's own gun and for a shop gun with parts picked to put the targets in another tier.
 //!
 //! The rule that the targets never attack is checked on everything the host relayed to the game for the whole run: a
 //! target's input carries only `FORWARD`, `CROUCH` and a yaw turn (no fire, aim, melee, throw, reload, jump, use, no
@@ -62,7 +62,8 @@ use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::loadouts::{BotRole, BotTier, POCKET_SLOTS};
 use survarium::v026g::shooting_range::{
-    MapStations, Stance, Stations, TARGETS, fixtures, target_equipment, target_profile, target_role,
+    MapStations, Stance, Stations, TARGETS, fixtures, target_equipment, target_profile, target_role, tested_gun,
+    tested_gun_level,
 };
 use survarium::v026g::weapon_modules::{Fitted, Kind, Modules};
 use survarium::v026g::{game_data, item_params, shop_offers};
@@ -715,9 +716,11 @@ fn one_range(stack: &Stack, web: SocketAddr, game: &mut Game, text: &str, first:
     };
     assert_eq!(held(player), tested.dict_id, "the tested gun in the player's hands");
     assert!(player.kits[0].slots[WEAPON_2].is_none(), "no weapon 2");
-    // The targets: Player vs Bots' outfit of the tier of the kit the setup carries, each its role's.
-    let equipment = target_equipment(&setup.profile);
-    let gear = survarium::v026g::bot_skills::profile_gear_level(&setup.profile);
+    // The targets: Player vs Bots' outfit of the tier of the tested gun alone, each its role's.
+    let asked = tested_gun(&setup.profile).expect("the tested gun");
+    assert_eq!(asked, tested.dict_id, "the setup's tested gun is its weapon 1");
+    let equipment = target_equipment(asked);
+    let gear = tested_gun_level(asked);
     let artefact_power = survarium::v026g::skills::modifier_index("artefact_power").expect("a modifier");
     for (slot, held) in setup.profile.kits[0].slots.iter().enumerate() {
         let Some((index, count)) = held else { continue };
@@ -727,7 +730,9 @@ fn one_range(stack: &Stack, web: SocketAddr, game: &mut Game, text: &str, first:
         println!("{text}: the player's slot {slot}: {name} ({dict}) x{count}, match making level {level}");
     }
     assert_eq!(equipment.tier, BotTier::of_gear(gear), "the tier of gear level {gear}");
-    println!("{text}: the player's gear level {gear}, the targets' tier {}", equipment.tier);
+    let gun_level = item_params::item_params(asked).map_or(0, |params| params.match_making_level);
+    assert_eq!(gear, gun_level, "the gun's own level, nothing else of the kit");
+    println!("{text}: the tested gun's gear level {gear}, the targets' tier {}", equipment.tier);
     let mut roles = Vec::new();
     for n in 1..=TARGETS {
         let (target, outfit) = (&options.players[n], target_profile(n, equipment));
@@ -929,21 +934,6 @@ fn a_range_online_from_the_ask_to_the_leave_with_an_owned_gun_then_a_sandbox_gun
     let (stack, web) = start(&dir);
     let mut game = Game::signed_in(&stack, "RangeShooter");
     game.run_for(Duration::from_millis(1500));
-    // The active kit holds only its gun and that gun's round (no armour, no pocket): the targets' tier is then the
-    // gun's, and the sandbox gun below is picked to put them in another.
-    {
-        let (id, _) = account(&stack, game.name);
-        let shared = stack.accounts.get(id).expect("the account");
-        let mut account = shared.locked();
-        let active = account.active().map(|kit| kit.id).expect("an active kit");
-        let at = account.kit_index(active).expect("its kit");
-        let kit = &mut account.kits[at];
-        for (slot, held) in kit.slots.iter_mut().enumerate() {
-            if slot != WEAPON_1 && slot != 8 {
-                *held = None;
-            }
-        }
-    }
     let (id, account) = account(&stack, game.name);
     let row = stored_row(&stack, &dir, id);
 

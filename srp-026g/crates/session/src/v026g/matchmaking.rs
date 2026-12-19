@@ -32,7 +32,7 @@ use crate::Level;
 pub fn kit_level(account: &Account, kit: &Kit) -> u8 {
     let dictionary = Dictionary::shared();
     // The level of what the kit holds: one rule, the client's (it adds 0.5 and floors, 0x2F7A9E), shared with
-    // the match profiles' (`bot_skills::match_kit_gear_level`).
+    // a bot's loadout's and the shooting range's tested gun's (`bot_skills::held_gear_level`).
     bot_skills::held_gear_level(kit.slots.iter().enumerate().filter_map(|(slot, held)| {
         let held = held.as_ref()?;
         let item = account.item(held.item_id)?;
