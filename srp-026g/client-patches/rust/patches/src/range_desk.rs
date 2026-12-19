@@ -239,6 +239,76 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>, rules: &srp_va
     true
 }
 
+// ---- the request: the sandbox's Go at the desk (shooting-range-desk.md, 2.4 and 2.9) ----------
+
+/// The movie's call of the sandbox's Go at the desk.
+const PICK: &[u8] = b"srp_desk_pick";
+
+/// This game's requests: the next one's number, and the one the next frame sends.
+#[derive(Clone, Copy)]
+struct Requests {
+    next: u16,
+    due: Option<Build>,
+}
+
+static REQUESTS: GameCell<Requests> = GameCell::new(Requests { next: 0, due: None });
+
+/// `srp_desk_pick(gun, scope, muzzle, grip, second sight, side, parts mask, round)`'s eight whole
+/// numbers as a build (0 none for a module; the side 0 left, 1 right; the parts mask patch 418's):
+/// the structural rule of `range_desk::Build`. What fits is the server's check.
+fn requested(arguments: [Option<u32>; 8]) -> Option<Build> {
+    let [gun, scope, muzzle, grip, second, side, parts, round] = arguments;
+    let dict = |n: Option<u32>| u16::try_from(n?).ok();
+    let mut bytes = [0u8; Build::BYTES];
+    for (at, n) in [gun, scope, muzzle, grip, second].into_iter().enumerate() {
+        bytes[2 * at..2 * at + 2].copy_from_slice(&dict(n)?.to_le_bytes());
+    }
+    bytes[10] = u8::try_from(side?).ok()?;
+    bytes[11..15].copy_from_slice(&parts?.to_le_bytes());
+    bytes[15..17].copy_from_slice(&dict(round)?.to_le_bytes());
+    Build::decode(&bytes)
+}
+
+/// The lobby movie's calls (`lobby.callback`): the sandbox's Go at the desk, in a range match only,
+/// asks the match server for the build (sent at the next frame, `on_frame`).
+pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<crate::vostok::RangeDeskOnLobbyCallExit> {
+    {
+        let Some(call) = crate::vostok::LobbyCall::at(ctx) else { return Flow::Continue };
+        if call.method().to_bytes() != PICK {
+            return Flow::Continue;
+        }
+        let thread = call.thread();
+        let build = requested(core::array::from_fn(|n| call.uint_argument(n as u32))).filter(|_| call.argument_count() == 8);
+        match (running(thread), build) {
+            (false, _) => log::refusal(thread, &[Text("range desk: srp_desk_pick outside a shooting range: refused")]),
+            (true, None) => log::refusal(thread, &[Text("range desk: srp_desk_pick refused: not eight whole numbers of a build")]),
+            (true, Some(build)) => {
+                let requests = REQUESTS.get(thread);
+                REQUESTS.set(thread, Requests { due: Some(build), ..requests });
+            }
+        }
+    }
+    // the menu's own handlers answer al 1, handled (GFx's caller drops it)
+    ctx.set_reg(crate::vostok::Reg::Eax, 1);
+    Flow::Exit(crate::vostok::RangeDeskOnLobbyCallExit::Done)
+}
+
+/// Each frame (`game.tick`): a request due goes to the match server as a client report (kind 9,
+/// `srp_validate::desk_request`); one the transport has no room for now goes at a next frame.
+pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let requests = REQUESTS.get(thread);
+    let Some(build) = requests.due else { return Flow::Continue };
+    let Some(connection) = crate::vostok::packet_recovery::Connection::at_game_tick(ctx) else { return Flow::Continue };
+    let request = srp_validate::desk_request::Request { number: requests.next, build };
+    if connection.tell(&srp_validate::report::Report::Desk(request)) {
+        REQUESTS.set(thread, Requests { next: requests.next.wrapping_add(1), due: None });
+        log::line(&[Text("range desk: build of gun "), Dec(u32::from(build.gun.get())), Text(" asked for (request "),
+                    Dec(u32::from(request.number)), Text(")")]);
+    }
+    Flow::Continue
+}
+
 /// The match's end (`game_world.deactivate`): the registry is emptied with the game world, so is
 /// what this game registered of the desk.
 pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {

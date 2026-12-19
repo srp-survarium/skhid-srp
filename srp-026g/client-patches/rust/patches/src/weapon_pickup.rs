@@ -1603,13 +1603,14 @@ fn ladder_copy(player: &Player<'_>, thread: &Thread, place: Place, slot: WeaponS
 /// rule's, simulated in every game and again by a rollback).
 pub fn ladder_spawn(player: &Player<'_>, thread: &Thread, gun: LadderGun) {
     let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Ladder(gun) };
-    spawn_slot_7(player, thread, pick, "arms race", |place| ladder_copy(player, thread, place, WeaponSlot::First, pick));
+    spawn_slot_7(player, thread, pick, ("arms race", "arms race: installed at the spawn (taken in hand by the spawn)"),
+                 |place| ladder_copy(player, thread, place, WeaponSlot::First, pick));
 }
 
 /// The spawn of `player` holding `pick` in slot 7 (Arms Race's ladder gun, the range desk's
-/// build; `what` names it in the log): its copy (`copy`) installed before anything is in hands
+/// build; `what` names it and its install in the log): its copy (`copy`) installed before anything is in hands
 /// ([`Mode::Spawn`]), the pick the record's, the same in every game.
-fn spawn_slot_7(player: &Player<'_>, thread: &Thread, pick: Pick, what: &str,
+fn spawn_slot_7(player: &Player<'_>, thread: &Thread, pick: Pick, (what, installed_line): (&str, &str),
                 copy: impl FnOnce(Place) -> Result<(CookId, DropOf), Why>) {
     let Some((world, place)) = located(player) else { return };
     let slot = WeaponSlot::First;
@@ -1631,12 +1632,11 @@ fn spawn_slot_7(player: &Player<'_>, thread: &Thread, pick: Pick, what: &str,
     })();
     match outcome {
         Ok(installed) => {
-            log_gun(player, "installed at the spawn (taken in hand by the spawn)", installed.gun(), Some(installed.id()),
-                    slot, what);
+            log_gun(player, installed_line, installed.gun(), Some(installed.id()), slot, "");
             log_installed(player, None, &installed);
         }
         Err(why) => log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()), Text(" ms: "),
-                          Text(what), Text(": the spawn's "), recipe_pieces(pick.recipe)[0], recipe_pieces(pick.recipe)[1],
+                          Text(what), Text(": the spawn's gun, "), recipe_pieces(pick.recipe)[0], recipe_pieces(pick.recipe)[1],
                           Text(" NOT installed (the kit's own gun in hand), "), Text(why.text())]),
     }
 }
@@ -1683,7 +1683,8 @@ pub fn desk_arm(player: &Player<'_>, thread: &Thread, want: DeskBuild) {
 /// holding it, as [`ladder_spawn`] a rung's gun.
 pub fn desk_spawn(player: &Player<'_>, thread: &Thread, build: DeskBuild) {
     let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Desk(build) };
-    spawn_slot_7(player, thread, pick, "the range desk", |_| desk_copy(player, thread, WeaponSlot::First, pick));
+    spawn_slot_7(player, thread, pick, ("the range desk", "the range desk: installed at the spawn (taken in hand by the spawn)"),
+                 |_| desk_copy(player, thread, WeaponSlot::First, pick));
 }
 
 /// A made copy of the desk pick `pick` for `player`'s `slot`: an idle one ([`idle_copy`]: listed
