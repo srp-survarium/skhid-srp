@@ -70,11 +70,9 @@ package
       // A form of the set's helmet that covers the mask's slot (the Keeper's closed helmet).
       private static const CLOSED_HELMET:int = 9013;
 
-      // A sniper rifle the shop sells only at a third seller, at a level the account has not
-      // reached: locked there, and no seller sells it unlocked (no Buy at all).
+      // A sniper rifle the shop sells only at the locked seller, at a level the account has not
+      // reached: no seller sells it unlocked (no Buy at all). Offered from the range's steps on.
       private static const LOCKED_GUN:int = 9014;
-
-      private static const LOCKED_GUN_SELLER:int = 2;
 
       // What an item costs at the shop (offer), and what it sells for (a quarter: ItemPrice.SELL_DIVISOR).
       private static const COST:int = 100;
@@ -266,7 +264,7 @@ package
             {
                case 0:
                   // The inventory tab, every seller's items: the rifle, a medkit, a helmet.
-                  inventory.fillSellers([{faction_id:LOCKED_SELLER,name:"Seller"},{faction_id:LOCKED_GUN_SELLER,name:"Seller 2"}]);
+                  inventory.fillSellers([{faction_id:LOCKED_SELLER,name:"Seller"}]);
                   inventory.sellersTabPage.selectedIndex = 0;
                   inventory.toggleShopMode(false);
                   inventory.filterItems(null);
@@ -702,9 +700,9 @@ package
                require(unowned.join(",") == RIFLE + "#0","the rifle's shop entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
                require(sent().length == 0,"the rifle's shop entry sent [" + sent().join("; ") + "]");
                unowned.length = 0;
-               // The third seller's items only: the locked rifle's entry there (offered from here on:
+               // The locked seller's items only: the locked rifle's entry there (offered from here on:
                // at the start it changed the Buy checks' locked rifle entry).
-               shop.setupShopItems([offer(LOCKED_GUN,LOCKED_GUN_SELLER,5)]);
+               shop.setupShopItems([offer(LOCKED_GUN,LOCKED_SELLER,5)]);
                var offers2:Array = [];
                shop.forEachItem(function(entry:*):Boolean
                {
@@ -713,7 +711,7 @@ package
                });
                inventory.setupShopItems(offers2);
                inventory.optionControl.checkbox_all_traders.selected = false;
-               inventory.sellersTabPage.selectedIndex = 2;
+               inventory.sellersTabPage.selectedIndex = 1;
                return true;
             case 7:
                // a weapon sold only there: locked, no seller sells it unlocked (no Buy)
