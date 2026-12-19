@@ -23,7 +23,8 @@ struct gbuffer_output
 	float4	surface_parameters	: SV_Target2;
 };
 
-
+// a frame of a sequence (an atlas of size_u x size_v frames), its uv inset by border texels of a 1024 atlas;
+// the inset is computed after the frame's size, as shipped
 float2 calculate_sequence_tc( float2 tc, float size_u, float size_v, float start_frame, float time, float border )
 {
 	const float num_images 		= 	size_u * size_v;
@@ -32,8 +33,8 @@ float2 calculate_sequence_tc( float2 tc, float size_u, float size_v, float start
 	const float index_u			=	floor(index - size_u * index_v);
 	const float2 uv_pos			=	float2(index_u, index_v) / float2(size_u, size_v);
 	const float2 uv_size		=	(1.0f).xx / float2(size_u, size_v);
-	const float inset = border / 1024.f;
-	tc = frac(tc) * (1.f - 2.f * inset) + inset;
+	const float inset			=	border / 1024.f;
+	tc							=	frac(tc) * (1.f - 2.f * inset) + inset;
 	return uv_pos + tc * uv_size;
 }
 
@@ -48,7 +49,7 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 #endif // #if CONFIG_USE_UV_SCROLLING
 #if CONFIG_SEQUENCE
 	// a frame sequence (an atlas of sequence_parameters.xy frames at .w frames a second), each frame inset by
-	// .z texels of a 1024 atlas; apply_sequence_to_normals_only keeps the other maps on the mesh's own uv
+	// .z texels; apply_sequence_to_normals_only keeps the other maps on the mesh's own uv
 	float2 sequence_tc				= calculate_sequence_tc( parameters.tc, sequence_parameters.x, sequence_parameters.y, 0.f, sequence_parameters.w * scene_time, sequence_parameters.z );
 	normal_tc						= sequence_tc;
 	parameters.tc					= lerp( sequence_tc, parameters.tc, apply_sequence_to_normals_only );
@@ -56,15 +57,44 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 
 	// only the normal turns to the viewer on back faces
 	float face						= front_face ? 1 : -1;
-#if CONFIG_TNORMAL || CONFIG_USE_NORMAL_WAVES || CONFIG_TALPHABLENDED_NORMAL || ( CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_VERTEX_BLENDED_NORMAL )
-	parameters.tangent_to_viewspace[0].z	*= face;
-	parameters.tangent_to_viewspace[1].z	*= face;
-	parameters.tangent_to_viewspace[2].z	*= face;
-#endif
 #if !CONFIG_TNORMAL && !CONFIG_USE_NORMAL_WAVES
 	float3 normal					= parameters.normal;
 	normal							*= face;
 #endif
+#if CONFIG_TNORMAL || CONFIG_USE_NORMAL_WAVES || CONFIG_TALPHABLENDED_NORMAL || ( CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_VERTEX_BLENDED_NORMAL ) || ( CONFIG_PARALLAX && GLOBAL_SHADING_QUALITY == 3 )
+	parameters.tangent_to_viewspace[0].z	*= face;
+	parameters.tangent_to_viewspace[1].z	*= face;
+	parameters.tangent_to_viewspace[2].z	*= face;
+#endif
+#if CONFIG_PARALLAX && GLOBAL_SHADING_QUALITY == 3
+	// steep parallax: up to 25 steps of t_height_map along the eye ray in tangent space (40 to 10 by the
+	// ray's slant), the intersection between the last two applied nearer than 20 m; it moves every map
+	bool parallax_near				= parameters.world_view_position.z < 20.f;
+	float3 parallax_eye				= normalize( mul( transpose( parameters.tangent_to_viewspace ), -parameters.world_view_position.xyz ) );
+	float parallax_step				= 1.f / lerp( 40.f, 10.f, parallax_eye.z );
+	float2 parallax_delta			= parallax_eye.xy * -0.026f;
+	parallax_delta					*= clamp( 1.f - parallax_eye.z, 0.5f, 1.f );
+	float2 parallax_tc_step			= parallax_step * parallax_delta;
+	float2 parallax_tc				= parameters.tc;
+	float parallax_height			= 0.f;
+	float parallax_bound			= 1.f;
+	[unroll(25)]
+	for ( ; parallax_height < parallax_bound; parallax_bound -= parallax_step )
+	{
+		parallax_tc					+= parallax_tc_step;
+		parallax_height				= t_height_map.Sample( s_base, parallax_tc ).x * constant_parallax_scale;
+	}
+	parallax_tc						-= parallax_tc_step;
+	float parallax_previous			= t_height_map.Sample( s_base, parallax_tc ).x * constant_parallax_scale;
+	[branch] if ( parallax_near )
+	{
+		float parallax_delta2		= ( parallax_bound + parallax_step ) - parallax_previous;
+		float parallax_delta1		= parallax_bound - parallax_height;
+		float parallax_amount		= ( parallax_bound * parallax_delta2 - ( parallax_bound + parallax_step ) * parallax_delta1 ) / ( parallax_delta2 - parallax_delta1 );
+		parameters.tc				+= parallax_delta * ( 1.f - parallax_amount );
+	}
+	normal_tc						= parameters.tc;
+#endif // #if CONFIG_PARALLAX && GLOBAL_SHADING_QUALITY == 3
 
 	float4 color					= float4( solid_color_specular.rgb, 1.f );
 #if CONFIG_TDIFFUSE
@@ -81,7 +111,7 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 
 #if CONFIG_VERTEX_BLENDED_TECHNIQUE
 	// the vertex colour's alpha blends a second material in: its weight is the vertex's, sharpened by a
-	// mask (the tiled mask, or the base's alpha)
+	// mask (the tiled mask, or the base's alpha); technique 2 cuts the surface at the weight instead
 #	if CONFIG_VERTEX_BLENDED_TILED_MASK
 	float vertex_blend_mask			= t_vertex_blended_tiled_mask.Sample( s_anisotropic, psf_rotate_tc( parameters.tc, 0.5f, vertex_blend_tiled_mask_parameters.y, vertex_blend_tiled_mask_parameters.z ) * vertex_blend_tiled_mask_parameters.x ).x;
 #	else
@@ -93,7 +123,6 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 #	endif
 	float vertex_blend				= get_vertex_blend( parameters.vertex_blend, vertex_blend_mask );
 #endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE
-
 
 #if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1
 	color.rgb						= lerp( vertex_blended_color, color.rgb, vertex_blend );
@@ -181,8 +210,8 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 
 	float alpha						= 1.f;
 #if CONFIG_USE_OLTA
-	// one-layer transparency: the half-transparent texels of every other screen row are left to the
-	// transparent pass
+	// one-layer transparency: the half-transparent texels of every other screen row are discarded
+	// (olta_blend resolves the pairs)
 	alpha							= t_transparency.Sample( s_linear, parameters.tc ).w;
 	[branch] if ( alpha > 0.025f && alpha < 0.975f && ( (uint)input.homogeneous_position.y & 1 ) == 0 )
 		clip( -1.f );
