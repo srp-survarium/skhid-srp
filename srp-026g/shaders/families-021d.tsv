@@ -147,7 +147,7 @@ gather_luminance_histogram_downsample_scene_color.ps	ps	1	1676	identical 1	ident
 gather_luminance_in_range.ps	ps	1	1124	none	near 0+0 instr 0%	0	0.23h:1 0.20e:1
 gbuffer_emissive_pass.ps	ps	79	108284	near 44+0 instr 0% of 64	far 20+0 instr 17% of 64	44	0.26e:44 0.23h:44 0.20e:46 0.1.1e:20 0.10b:20
 gbuffer_nomaterial_pass.ps	ps	30	21632	near 26+0 instr 0%	far 0+0 instr 125%	26	0.26e:26 0.23h:26 0.20e:30
-gbuffer_pass.ps	ps	5958	24008240	none	error 64 of 64	0	0.20e:5162
+gbuffer_pass.ps	ps	5958	24008240	far 0+0 instr 14% of 64	error 64 of 64	0	0.20e:5162
 geometry_depth_pass.ps	ps	14	20980	none	near 0+0 instr 3%	0	0.20e:14
 ghost.ps	ps	1	432	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 god_rays.ps	ps	5	15216	none	far 0+0 instr 12%	0	0.20e:5

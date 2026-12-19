@@ -137,7 +137,7 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 	parameters.world_view_position 		= float4(input.view_position, 1.0f);
 	parameters.tc 						= input.tc;
 	parameters.detail_tc 				= input.tc;
-	parameters.normal 					= input.tbn_z;
+	parameters.normal 					= float3( input.tbn_x.z, input.tbn_y.z, input.tbn_z.z );
 	parameters.tangent_to_viewspace 	= float3x3( input.tbn_x, input.tbn_y, input.tbn_z);
 	return parameters;
 }

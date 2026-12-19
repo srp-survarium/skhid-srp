@@ -143,7 +143,7 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 	parameters.world_view_position 		= input.view_position;
 	parameters.tc 						= input.tc.xy;
 	parameters.detail_tc 				= input.tc.xy;
-	parameters.normal 					= input.tbn_z.xyz;
+	parameters.normal 					= float3( input.tbn_x.z, input.tbn_y.z, input.tbn_z.z );
 	parameters.tangent_to_viewspace 	= float3x3( input.tbn_x.xyz, input.tbn_y.xyz, input.tbn_z.xyz);
 #if CONFIG_VERTEX_INPUT_TYPE==2
 	parameters.color					= input.color;
