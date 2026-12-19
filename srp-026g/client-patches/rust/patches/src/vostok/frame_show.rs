@@ -445,25 +445,26 @@ pub struct Presented {
 }
 
 /// The back buffer presented with no sync interval (with the tearing flag
-/// where patch 275's flip-model swap chain allows it; after such a Present
-/// the back buffer is no longer bound, so the backend's slot 0 is marked
-/// changed as patch 275 marks it). None without a swap chain.
+/// where patch 275's flip-model swap chain allows it). A flip-model Present
+/// leaves the back buffer unbound (patch 275's, and Windows 11's own for a
+/// windowed game's swap chain), so after every picture's the backend's slot 0
+/// is marked changed, as patch 275 marks it after the game's: its next flush
+/// binds its targets again (one OMSetRenderTargets more where nothing was
+/// unbound). None without a swap chain.
 pub fn present(thread: &Thread, screen: &Screen) -> Option<Presented> {
     // SAFETY: the output's swap chain field (the game's live swap chain).
     let chain = unsafe { screen.output.swap_chain() }?;
-    let (flags, flip) = crate::borderless::picture_present(thread);
+    let flags = crate::borderless::picture_present(thread);
     let called = Stamp::at(counter(thread));
     // SAFETY: IDXGISwapChain::Present of the game's live swap chain on the
     // thread that renders, as the engine's own call.
     let code = unsafe { raw::engine_swap_chain_present(Some(chain), 0, flags) };
     let returned = Stamp::at(counter(thread));
-    if flip {
-        // SAFETY: the render backend's global, set once; its slot 0's changed
-        // byte, which its own set_render_targets writes on this thread.
-        unsafe {
-            if let Some(backend) = raw::image::backend_global().backend() {
-                *backend.render_target0_changed() = 1;
-            }
+    // SAFETY: the render backend's global, set once; its slot 0's changed
+    // byte, which its own set_render_targets writes on this thread.
+    unsafe {
+        if let Some(backend) = raw::image::backend_global().backend() {
+            *backend.render_target0_changed() = 1;
         }
     }
     Some(Presented { called, returned, code })

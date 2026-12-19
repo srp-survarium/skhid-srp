@@ -711,8 +711,9 @@ tears in exclusive fullscreen (a window: DWM, or DXVK's mailbox with Tear-free, 
 - the GPU's event query ended; the state set again;
 - the record in the shown ring as a frame's own (`Showing::Turned { mark, turn, look }` of the
   newest mark), the Present (IDXGISwapChain at +CCh, sync interval 0, DXGI_PRESENT_ALLOW_TEARING
-  where patch 275's flip-model swap chain has tearing; after a flip Present the backend's slot 0
-  marked changed, as patch 275 does), the record's return with the stream's newest Seq then; the
+  where patch 275's flip-model swap chain has tearing; after it the backend's slot 0 marked changed,
+  as patch 275 does after a flip Present, which leaves the back buffer unbound: patch 275's and
+  Windows 11's own for a windowed game), the record's return with the stream's newest Seq then; the
   schedule published; a failed Present (bit 31: removed, reset) stands the pictures down.
 
 A picture's Present is not the game's: patch 255 does not limit it, patch 285 and 422 count no
@@ -784,7 +785,8 @@ demand with patch 420's sites) and `on_game_present` (the Present's chain, order
 missing, a picture's Present failed); `frame warp: pictures paced to the display's <hz> Hz, <device>:
 at most one each <us> us` at each change of the display; `frame limit: <n> a second before each
 Present (...) (SKHID_FRAME_WARP_LIMIT)`; under DXVK `dxvk: SKHID_FRAME_WARP=on: DXVK paces no
-Present ...`.
+Present ...`; with `SKHID_FRAME_WARP_PICTURES=off` `frame warp: SKHID_FRAME_WARP_PICTURES=off: no pictures
+between frames, each frame's own turn alone` (the A/B of the feel test: the limit's wait at the Present).
 
 **The feel test** (a game run arranged with the owner):
 

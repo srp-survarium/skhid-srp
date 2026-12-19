@@ -360,13 +360,11 @@ pub fn on_swap_present(ctx: &mut Context<'_>) -> Flow<BorderlessOnSwapPresentExi
 }
 
 /// A Present of the frame warp's pictures (patch 420), at sync interval 0:
-/// its flags (the tearing flag where the flip-model swap chain allows it),
-/// and whether the swap chain is the flip model's (its back buffer is
-/// unbound by the Present then, as [`on_swap_present`]'s).
-pub fn picture_present(thread: &Thread) -> (u32, bool) {
+/// its flags (the tearing flag where the flip-model swap chain allows it).
+pub fn picture_present(thread: &Thread) -> u32 {
     match display(thread) {
-        Display::Borderless { chain, .. } => chain.present_flags(0).map_or((0, false), |flags| (flags, true)),
-        Display::Unread | Display::Exclusive => (0, false),
+        Display::Borderless { chain, .. } => chain.present_flags(0).unwrap_or(0),
+        Display::Unread | Display::Exclusive => 0,
     }
 }
 
