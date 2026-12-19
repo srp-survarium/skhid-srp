@@ -5,7 +5,8 @@ The rules that the code and the checks follow. Code: the Rust patch `mouse_pitch
 (patch 46), the main menu movie (`flash/main_menu/src`: `SrpMouseVertical`, `SrpCheckOption`,
 `survarium/menu/Settings.as`). See README patch 112 and `client_patch.md` section 3.70. Checks:
 `check_mouse_pitch_026g.py`, `check_death_camera_026g.py`, selftest checks 112 and 46,
-`scripts/hud-options/check.sh`.
+`scripts/hud-options/check.sh`. The same patch's scope sensitivity, mouse acceleration and the
+sliders' typed values: [mouse-options.md](mouse-options.md).
 
 - **The report:** the Discord suggestions thread "Чувствительность мыши на широкоформатных
   разрешениях экрана" (2026-11-03). The mouse is right only at 4:3. At 16:9, looking up and down
