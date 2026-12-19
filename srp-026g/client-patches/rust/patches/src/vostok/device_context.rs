@@ -403,6 +403,15 @@ pub struct HeldDepthStencilState {
     _local: PhantomData<*const ()>,
 }
 
+impl HeldDepthStencilState {
+    /// # Safety
+    /// `state` is a depth-stencil state one of whose references is ours to
+    /// release (CreateDepthStencilState's).
+    pub(in crate::vostok) unsafe fn adopt(state: raw::DepthStencilState) -> HeldDepthStencilState {
+        HeldDepthStencilState { state, _local: PhantomData }
+    }
+}
+
 impl Drop for HeldDepthStencilState {
     fn drop(&mut self) {
         // SAFETY: OMGetDepthStencilState AddRef'd it; released once.

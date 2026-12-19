@@ -1,0 +1,19 @@
+// Frame warp's glass (docs/notes/frame-warp.md, "Aimed optics"): the first person's forward surfaces
+// (an optic's lens and glass, its dots and reticles) write no depth. Exe patch 386 draws them once more
+// into the cover, cleared to GREY, with their own shaders, blends and the scene's depth test. Each pixel
+// where they changed the cover by HIDES or more passes this program and the triangle's depth (0) is
+// written there, inside the first person's slice: present.ps keeps it as drawn and turns the world
+// around it. An alpha blend of black over the grey moves it by its alpha, light added by twice the light.
+// Drawn by patch 420 through its own context calls with no render target; the bytes the exe carries are
+// frame_layer.sh's build of this file.
+Texture2D<float4> t_cover : register(t0);
+
+static const float GREY = 0.5;
+static const float HIDES = 0.5;
+
+void main(float4 position : SV_Position)
+{
+    float3 moved = abs(t_cover.Load(int3(position.xy, 0)).rgb - GREY) / GREY;
+    if (max(moved.r, max(moved.g, moved.b)) < HIDES)
+        discard;
+}
