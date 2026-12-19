@@ -26,7 +26,7 @@ package survarium.range
    public class RangeLaunch
    {
       // The lobby's reserved start of the range's answers (lobby.md 2.16).
-      public static const RANGE_START:int = 2099000000;
+      public static const RANGE_START:int = 2085000000;
 
       // The most polls of one launch, one a second.
       public static const POLLS:int = 90;

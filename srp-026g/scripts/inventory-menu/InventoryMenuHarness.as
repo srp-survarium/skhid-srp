@@ -797,7 +797,7 @@ package
                }
                var polled:int = calls().slice(start).filter(function(c:String, n:int, a:Array):Boolean
                {
-                  return c == "request_players_range 2099000000 1";
+                  return c == "request_players_range 2085000000 1";
                }).length;
                require(polled == 90,polled + " polls before the time-out, not 90");
                require(Launch.running == false && Launch.shownText == english["st_srp_range_no_answer"],"after 90 polls the box shows " + Launch.shownText);
@@ -813,7 +813,7 @@ package
       private function answer(name:String) : void
       {
          var Launch:Object = domain.getDefinition("survarium.range.RangeLaunch");
-         require(Launch.take([{place:2099000000,nickname:name}]) == true,"the range did not take " + name);
+         require(Launch.take([{place:2085000000,nickname:name}]) == true,"the range did not take " + name);
       }
 
       // A launch refused with `name`: its box shows `text`, the entry is offered again.
@@ -843,7 +843,7 @@ package
 
       private function polls() : int
       {
-         return count("request_players_range 2099000000 1");
+         return count("request_players_range 2085000000 1");
       }
 
       private function count(call:String) : int

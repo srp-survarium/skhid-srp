@@ -25,7 +25,7 @@ pub const ASK_TEXT: &str = "SR1;";
 
 /// The `start` of a `3B` that polls for the asker's shooting range answer. srp's own
 /// ([`super::RESERVED_START`]); apart from every other reserved start.
-pub const RANGE_START: u32 = 2_099_000_000;
+pub const RANGE_START: u32 = 2_085_000_000;
 
 /// The first field of every answer's row (the replay answer's rows start so too, at their own
 /// start, [`super::REPLAY_START`]).
@@ -290,24 +290,23 @@ mod tests {
         assert_eq!(link_text(&"a".repeat(32)), format!("range {}", "a".repeat(32)));
     }
 
-    /// The range's start is apart from every other start srp answers but one: it lies in the quick keys' span
-    /// (`presets::QUICK_KEYS_BASE`, three kits of 14^6 orders), where it names kit 0's order of code 1 000 000. The
-    /// lobby takes it as the range's poll first; that one order of kit 0 cannot be saved by its start.
+    /// The range's start is apart from every other start srp answers: past the rooms' span
+    /// (`rooms::ROOMS_LAST`) and before the presets' (`presets::PRESETS_FIRST`), so below the quick keys'
+    /// span (`presets::QUICK_KEYS_BASE`) too.
     #[test]
-    fn the_ranges_start_is_its_own_but_for_one_quick_key_order() {
-        use super::super::presets::{PresetRequest, QUICK_KEYS_BASE, preset_request};
-        use super::super::{ACTION_MARK_START, PLAYER_SKILLS_PLACE, PVB_CHOOSE_LAST, REPLAY_START, RESERVED_START};
+    fn the_ranges_start_is_its_own() {
+        use super::super::presets::{PRESETS_FIRST, QUICK_KEYS_BASE, preset_request};
+        use super::super::rooms::ROOMS_LAST;
+        use super::super::{PVB_CHOOSE_LAST, REPLAY_START, RESERVED_START};
         const {
             assert!(RANGE_START > RESERVED_START);
-            assert!(RANGE_START > PVB_CHOOSE_LAST && RANGE_START > ACTION_MARK_START && RANGE_START > PLAYER_SKILLS_PLACE);
+            assert!(RANGE_START > PVB_CHOOSE_LAST && RANGE_START > ROOMS_LAST);
+            assert!(RANGE_START < PRESETS_FIRST && RANGE_START < QUICK_KEYS_BASE);
             assert!(RANGE_START < REPLAY_START);
         }
         assert!(super::super::rooms::room_request(RANGE_START, 1).is_none());
         assert!(super::super::lobby_pick::LobbyPick::of_start(RANGE_START).is_none());
         assert!(super::super::shop_filter::shop_filter_request(RANGE_START).is_none());
-        assert!(matches!(
-            preset_request(RANGE_START),
-            Some(PresetRequest::QuickKeys { kit: 0, order }) if order.code() == RANGE_START - QUICK_KEYS_BASE
-        ));
+        assert!(preset_request(RANGE_START).is_none());
     }
 }

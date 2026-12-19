@@ -24,7 +24,7 @@ The game's player search, `4E 06` (Flash `find_players`, as a private room's cre
 
 ## 2. The answers
 
-The movie polls `3B 00 <2 099 000 000> 01` once a second; each poll gets one `91` row at that start
+The movie polls `3B 00 <2 085 000 000> 01` once a second; each poll gets one `91` row at that start
 (`lobby::range::range_answer`): `R1;none`, `R1;prepare`, `R1;starting` or `R1;no;<code>`. Only the asker's own
 session's answer is ever sent.
 
@@ -40,9 +40,9 @@ session's answer is ever sent.
 
 The checks run in that order: 8, 6, 4, 3, then the ask itself (2).
 
-**The poll's start lies inside the quick keys' span** (`lobby::presets::QUICK_KEYS_BASE`, three kits of 14^6 orders:
-2 098 000 000 to 2 120 588 607). There it names kit 0's quick-key order of code 1 000 000. The lobby takes the start
-as the range's poll before it reads any preset request, so that one order of kit 0 cannot be saved by its start.
+The poll's start is apart from every other reserved start: past the rooms' (which end at 2 079 999 999) and before
+the presets' (from 2 090 000 000), so below the quick keys' span (`lobby::presets::QUICK_KEYS_BASE`, 2 098 000 000 to
+2 120 588 607) too.
 
 ## 3. The player's profile
 

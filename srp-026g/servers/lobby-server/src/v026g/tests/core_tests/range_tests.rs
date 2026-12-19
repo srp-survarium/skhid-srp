@@ -412,8 +412,7 @@ fn the_accounts_stored_rows_are_the_same_before_and_after() {
     world.assert_clean();
 }
 
-/// The range's poll start lies in the quick keys' span (`lobby::presets::QUICK_KEYS_BASE`): it is
-/// the range's, and kit 0's quick keys are left as they were.
+/// The range's poll is the range's, and kit 0's quick keys are left as they were.
 #[test]
 fn the_poll_is_the_ranges_and_no_quick_keys() {
     let (mut world, _) = online();
@@ -421,5 +420,23 @@ fn the_poll_is_the_ranges_and_no_quick_keys() {
     let keys = world.account(alice).kits[0].quick_order;
     assert_eq!(poll(&mut world, alice).1, "R1;none");
     assert_eq!(world.account(alice).kits[0].quick_order, keys);
+    world.assert_clean();
+}
+
+/// Kit 0's quick-key order of code 1 000 000 (`lobby::presets::QUICK_KEYS_BASE` + 1 000 000, the
+/// range's poll start once) is saved as every other order, and the range's poll still answers.
+#[test]
+fn kit_0s_quick_key_order_1_000_000_is_saved() {
+    use survarium::v026g::lobby::presets::QUICK_KEYS_BASE;
+
+    let (mut world, _) = online();
+    let alice = world.connect("Alice");
+    let order = quick_order::Order::of_code(1_000_000).expect("a valid order");
+    assert_ne!(world.account(alice).kits[0].quick_order, order);
+    world.take(alice);
+    world.ask(alice, request::ranking(QUICK_KEYS_BASE + 1_000_000, 1));
+    world.take(alice);
+    assert_eq!(world.account(alice).kits[0].quick_order, order);
+    assert_eq!(poll(&mut world, alice).1, "R1;none");
     world.assert_clean();
 }

@@ -649,11 +649,6 @@ impl Core<'_> {
             self.sync_item_rolls(who, None);
             return;
         }
-        // Before the quick keys' starts, whose span holds it (`lobby::range::RANGE_START`).
-        if start == lobby::range::RANGE_START {
-            self.range_poll(who, now);
-            return;
-        }
         if start == lobby::ACTION_MARK_START {
             self.send_made(who.addr, lobby::action_answer(lobby::ActionAnswer::Done));
             return;
@@ -695,6 +690,10 @@ impl Core<'_> {
         }
         if start == lobby::REPLAY_START {
             self.replay_poll(who, now);
+            return;
+        }
+        if start == lobby::range::RANGE_START {
+            self.range_poll(who, now);
             return;
         }
         log::debug!(
