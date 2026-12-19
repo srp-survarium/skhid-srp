@@ -29,7 +29,8 @@ What must hold:
   patch 32's serial it; place_decal_markers never entered, the markers' release once with the
   character; the account's profile and inventory byte for byte as before;
 - the same call again: nothing asked; the lobby's own refresh (setup_profile on the account's
-  profile) gets the scratch with the same revision; a squad mate's setup_profile its own profile;
+  profile) gets the scratch again, a new revision (as the stash's); a squad mate's setup_profile
+  its own profile;
 - refused, nothing asked, the state as it was, one log line each: a scope (no modules table
   fits it), a parts mask the weapon has no parts for, armour as the weapon, an unknown dict id,
   a side 2, seven arguments, an owned item of another weapon;
@@ -323,8 +324,11 @@ def main():
     report(handled(result) and r.setups == [] and r.cameras == 0, "the same call: nothing asked")
     sp_regs = {UC_X86_REG_EAX: ACCOUNT}
     r.call0(SETUP, sp_regs, (CHARACTER, 1))
-    report(len(r.setups) == 1 and r.setups[0][:3] == (SCRATCH, CHARACTER, 1) and r.setups[0][3][3] == serial,
-           f"the lobby's setup_profile of the account: the scratch, the same revision ({r.setups})")
+    report(len(r.setups) == 1 and r.setups[0][:3] == (SCRATCH, CHARACTER, 1)
+           and r.setups[0][3][2] == (SANDBOX, RIFLE, 1000000, [], [], True)
+           and r.setups[0][3][3] not in (serial, 0) and r.setups[0][3][3] & 0x80000000,
+           f"the lobby's setup_profile of the account: the scratch again, a new revision ({r.setups})")
+    serial = r.setups[0][3][3]
     r.call0(SETUP, {UC_X86_REG_EAX: OTHER}, (SQUAD, 0))
     report([s[:3] for s in r.setups] == [(OTHER, SQUAD, 0)], f"a squad mate's: its own profile ({r.setups})")
     report(r.account() == before, "the account untouched")

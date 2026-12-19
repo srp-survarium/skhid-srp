@@ -6939,9 +6939,10 @@ So the sandbox weapon has an item id no item has, `SANDBOX_ITEM` = 0xFFFFFE00, a
   never freed, as the stash makes it), the account's profile copied into it (0x284D10), the sandbox's
   record after its last item, constructed (0x2F7C10) then the build written in it (or, with a full
   table of 69, in place of the chosen kit's weapon 1's record), the chosen kit's weapon 1 that
-  record, and the kit's revision one of patch 32's serial (+10h, bit 31 set: never a revision srp
-  sends). The same build keeps its revision, so setup_profile's early return makes nothing again
-  at the lobby's refreshes. There is one scratch and one serial: the stash's, patch 48's and this.
+  record, and the kit's revision a new one of patch 32's serial (+10h, bit 31 set: never a revision
+  srp sends) at every find, as the stash's: a lobby refresh (the account received again) makes the
+  character again from what the account holds then. There is one scratch and one serial: the
+  stash's, patch 48's and this.
 
 **The record.** A stock gun: the weapon's dict id, condition 1 000 000, the parts' modifications
 (`part_sets`, state 0) and the attachments as srp packs a weapon's records (`weapon_kit`
@@ -6961,7 +6962,7 @@ account's, of that weapon, its records a weapon kit; the rolls and parts at most
 records holding every attachment asked (a second sight the wide kit cannot name is refused) and
 expanding for the cook. A call that fails does nothing and writes one line to `srp_patches.log`.
 
-**The state** is one enum (closed, or open on a build and the revision its scratch was last given)
+**The state** is one enum (closed, or open on a build)
 and one transition (`step`): a build with no window open starts one (the game's
 start_item_upgrade, `engine_lobby_character_start_item_upgrade`); with the sandbox's window open
 another build makes the character again (setup_profile of the account's profile: patch 32's

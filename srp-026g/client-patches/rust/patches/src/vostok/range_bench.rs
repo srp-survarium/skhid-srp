@@ -230,9 +230,10 @@ impl<'c> SandboxFind<'c> {
     /// The account's profile with `shown` in its chosen kit's hands: patch 32's scratch (made
     /// once, as the stash makes it), a copy of the account's profile, the sandbox's record after
     /// its last item (or in place of the chosen kit's weapon 1 when the table is full), its kit's
-    /// revision `revision` (None: a new one of patch 32's serial). The answer is that kit and the
-    /// scratch; the revision is given back. Nothing but the scratch is written.
-    pub fn show(&self, shown: &Shown, revision: Option<u32>) -> Result<u32, NotShown> {
+    /// revision a new one of patch 32's serial, as the stash gives every scratch (the character is
+    /// made again from what the account holds now). The answer is that kit and the scratch.
+    /// Nothing but the scratch is written.
+    pub fn show(&self, shown: &Shown) -> Result<(), NotShown> {
         // SAFETY: on the lobby's thread, in patch 48's find (setup_profile and start_item_upgrade
         // are not reading the scratch: they read the profile this answer names after it): the
         // game's account profile (the lobby client's own), the dictionary, patch 32's state and
@@ -290,16 +291,13 @@ impl<'c> SandboxFind<'c> {
                 *scratch.item_count() = (index + 1) as u8;
             }
             *slot = index as u16;
-            let revision = revision.unwrap_or_else(|| {
-                let next = (*state.serial()).wrapping_add(1) | 0x8000_0000;
-                *state.serial() = next;
-                next
-            });
+            let revision = (*state.serial()).wrapping_add(1) | 0x8000_0000;
+            *state.serial() = revision;
             *scratch.kit_revisions().at(usize::from(kit)).value() = revision;
             let answer = self.frame.answer().ok_or(NotShown::NoLobby)?;
             *answer.kit() = u32::from(kit);
             answer.set_profile(Some(scratch));
-            Ok(revision)
+            Ok(())
         }
     }
 }

@@ -208,12 +208,11 @@ pub fn build(request: &Request, game: &impl Game, parts: Option<Parts>) -> Resul
     Ok(Shown { gun, owned: request.owned, records, parts })
 }
 
-/// The sandbox: closed, or open on a build (and the kit revision its scratch was last given,
-/// while that build is shown).
+/// The sandbox: closed, or open on a build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Bench {
     Closed,
-    Open { shown: Shown, revision: Option<u32> },
+    Open { shown: Shown },
 }
 
 /// What happens to the sandbox.
@@ -225,8 +224,6 @@ enum Event {
     Exit(Window),
     /// The movie's own start or end of an upgrade window; the lobby leaving for a match.
     Stock,
-    /// A find gave the build's scratch this revision.
-    Shown(u32),
 }
 
 /// What the game is asked to do.
@@ -247,13 +244,11 @@ enum Action {
 fn step(bench: Bench, event: Event) -> (Bench, Action) {
     match (event, bench) {
         (Event::Preview(_, Window::Other), _) => (bench, Action::Busy),
-        (Event::Preview(shown, Window::Sandbox), Bench::Open { shown: now, .. }) if now == shown => (bench, Action::None),
-        (Event::Preview(shown, Window::Sandbox), _) => (Bench::Open { shown, revision: None }, Action::Refresh),
-        (Event::Preview(shown, Window::Closed), _) => (Bench::Open { shown, revision: None }, Action::Start),
+        (Event::Preview(shown, Window::Sandbox), Bench::Open { shown: now }) if now == shown => (bench, Action::None),
+        (Event::Preview(shown, Window::Sandbox), _) => (Bench::Open { shown }, Action::Refresh),
+        (Event::Preview(shown, Window::Closed), _) => (Bench::Open { shown }, Action::Start),
         (Event::Exit(Window::Sandbox), _) => (Bench::Closed, Action::End),
         (Event::Exit(_) | Event::Stock, _) => (Bench::Closed, Action::None),
-        (Event::Shown(revision), Bench::Open { shown, .. }) => (Bench::Open { shown, revision: Some(revision) }, Action::None),
-        (Event::Shown(_), Bench::Closed) => (bench, Action::None),
     }
 }
 
@@ -343,12 +338,9 @@ pub fn on_find(ctx: &mut Context<'_>) -> Flow<NoExit> {
         return Flow::Continue;
     }
     let thread = find.thread();
-    if let Bench::Open { shown, revision } = BENCH.get(thread) {
-        match find.show(&shown, revision) {
-            Ok(given) => {
-                take(thread, Event::Shown(given));
-            }
-            Err(NotShown::NotAccount) => {}
+    if let Bench::Open { shown } = BENCH.get(thread) {
+        match find.show(&shown) {
+            Ok(()) | Err(NotShown::NotAccount) => {}
             Err(why) => log::refusal(thread, &[Piece::Text("range bench: the sandbox weapon not shown: "), Piece::Text(match why {
                 NotShown::NoLobby => "no lobby",
                 NotShown::NoMemory => "no memory for the scratch",
@@ -492,13 +484,11 @@ mod tests {
     fn the_sandbox_opens_refreshes_and_closes() {
         let shown = Shown { gun: GUN, owned: None, records: Default::default(), parts: Parts::default() };
         let other = Shown { gun: 2297, ..shown };
-        let (open, action) = step(Bench::Closed, Event::Preview(shown, Window::Closed));
-        assert_eq!(action, Action::Start);
-        let (given, _) = step(open, Event::Shown(0x8000_0007));
-        assert_eq!(given, Bench::Open { shown, revision: Some(0x8000_0007) });
-        // the same build again: nothing; another: made again, a new revision
+        let (given, action) = step(Bench::Closed, Event::Preview(shown, Window::Closed));
+        assert_eq!((given, action), (Bench::Open { shown }, Action::Start));
+        // the same build again: nothing; another: made again
         assert_eq!(step(given, Event::Preview(shown, Window::Sandbox)), (given, Action::None));
-        assert_eq!(step(given, Event::Preview(other, Window::Sandbox)), (Bench::Open { shown: other, revision: None }, Action::Refresh));
+        assert_eq!(step(given, Event::Preview(other, Window::Sandbox)), (Bench::Open { shown: other }, Action::Refresh));
         // a real window open: refused, the state as it was
         assert_eq!(step(given, Event::Preview(other, Window::Other)), (given, Action::Busy));
         // the movie's real window, the stock end, the lobby leaving: closed, nothing called
@@ -507,6 +497,5 @@ mod tests {
         assert_eq!(step(given, Event::Exit(Window::Sandbox)), (Bench::Closed, Action::End));
         assert_eq!(step(Bench::Closed, Event::Exit(Window::Sandbox)), (Bench::Closed, Action::End));
         assert_eq!(step(given, Event::Exit(Window::Other)), (Bench::Closed, Action::None));
-        assert_eq!(step(Bench::Closed, Event::Shown(3)), (Bench::Closed, Action::None));
     }
 }
