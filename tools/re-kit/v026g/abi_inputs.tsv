@@ -8812,3 +8812,11 @@ va	name	location	role	basis
 0x0033bd50	survarium::generic_anomaly_core::load	ECX	+128h min(max_artefacts_count, the containers; the containers without the key), +13Ch the first spawn (artefacts_first_spawn_time_sec + a draw in [-min(v, first), v]) x 1000 ms, v +130h (0 without the key); the constructor sets +138h 1 (0x31AE85)	observed
 0x0031b6c0	survarium::generic_anomaly_core::spawn_artefact	at 0x31B7B5..0x31B7C1	a container holding an artefact (+4Ch) is counted, one whose +60h is after the clock is not free (the earliest such is the next try); when the counted ones are +128h - 1 the spawn clears +138h: no spawn again until a take (on_artefact_container_use 0x33BCD0 sets it, +13Ch = now + 0x31BA00)	observed
 0x0031c780	survarium::artefact_container_core::use_execute	at 0x31C81C..0x31C836	the take done (the search +58h x modifier 7 elapsed): transfer_artefact, then +60h = now + the cooldown +5Ch (artefacts_cooldown_time_sec x 1000, 0 without the key: load 0x31C523), then the owner anomaly (+50h) vfn +28h (on_artefact_container_use) with (container, now)	observed
+0x003b7d60	vostok::input::input_world::add_handler	ECX	the input world (the game's +5358h, game::tick's dispatch 0x1ECB56)	observed
+0x003b7d60	vostok::input::input_world::add_handler	entry ESP+4	the handler to add: put in the list by its input_priority (its vtable+10h, 0x3B7E04); one already in the set is an assert (0x3B7D8D)	observed
+0x003b7e70	vostok::input::input_world::remove_handler	ECX	the input world (the game's +5358h)	observed
+0x003b7e70	vostok::input::input_world::remove_handler	entry ESP+4	the handler to take out; one not in the set is an assert (0x3B7E97)	observed
+0x00201080	survarium::game_options::tick	EAX	the frame's dt in ms (game::tick's EDI, 0x1ECBF8): the menu's (+0Ch) and cursor's (+10h) movies advanced by dt x 0.001 s (Advance, the movie's vtable+5Ch)	observed
+0x00201080	survarium::game_options::tick	ESI	the options: [[+0Ch]+108h]+4 and [[+10h]+108h]+4 the two movies	observed
+0x002015e0	survarium::game_options::on_keyboard_action	entry ESP+4	the input world (process_keyboard 0x1FDD70's ECX, 0x2016AF)	observed
+0x002080c0	survarium::game_options::input_priority	ECX	the handler, unread (game_options', the console's and the chat's input_priority)	observed

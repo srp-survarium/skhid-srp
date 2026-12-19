@@ -50,7 +50,7 @@ use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
     Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
-    CatchTheBattery, PlaceList, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
+    CatchTheBattery, PlaceList, Range, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
     Timelimit,
     rules,
 };
@@ -132,6 +132,10 @@ pub struct Context<'a> {
     /// reader reads them (the game: its rule's own; the server: the mode
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
+    /// Whether the match is a shooting range's (srp's options tag 13,
+    /// `shooting-range-desk.md`): its rules carry the desk after the respawn
+    /// rule, and a player's record may name a desk build.
+    pub desk: Desk,
     /// The clip pairs the match's games registered, when known: every clip
     /// id of the players' trees is an index into them, below their count. The server's, from the game data
     /// and the match's kits (`survarium::v026g::animation_registry`). The
@@ -139,6 +143,15 @@ pub struct Context<'a> {
     /// ([`Frame::clips_within`]) once the guns its world names are
     /// registered (patch 87, after patch 279's ladder guns).
     pub clips: Option<Clips>,
+}
+
+/// The shooting range's weapon desk in a match (`shooting-range-desk.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Desk {
+    /// Every other match: no desk in its rules, no desk build in a record.
+    Off,
+    /// A range match: [`range_desk::State`] after the respawn rule's bytes.
+    Range,
 }
 
 /// What a world's player block is checked against.
@@ -247,6 +260,7 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
     statistics(&frame.statistics(), context)?;
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
+    desk(frame, context)?;
     artefact_hunt(frame, context)?;
     relations(frame, context)?;
     physics(&frame.physics())?;
@@ -256,6 +270,26 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
 /// The players' clip ids within the match's registry, when the context has it ([`Context::clips`]).
 fn clips(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
     context.clips.map_or(Ok(()), |clips| frame.clips_within(clips))
+}
+
+/// A shooting range's world: every desk build its players' records name is
+/// one its rules list (the game's reader installs that build's gun before it
+/// reads the state). The rules are read again; nothing in other matches.
+pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
+    if context.desk == Desk::Off {
+        return Ok(());
+    }
+    let read = Rules::read(&frame.rules(), context)?;
+    let ModeRule::Range(range) = read.mode_rule() else {
+        return Err(Refusal::new(Part::Rules, frame.rules().at, Reason::NoRangeDesk));
+    };
+    let count = range.desk().count();
+    for block in frame.blocks() {
+        if player_tail::desk_builds(&block).iter().flatten().any(|build| build.get() >= count) {
+            return Err(Refusal::new(Part::Player(block.place), block.at.saturating_add(2), Reason::PickupRecord));
+        }
+    }
+    Ok(())
 }
 
 /// Mode 13: the statistics' standing is the rule's
@@ -452,6 +486,7 @@ pub fn validate_kept<'a>(
     statistics(&frame.statistics(), context)?;
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
+    desk(&frame, context)?;
     physics(&frame.physics())?;
     effects(&frame.effects())
 }

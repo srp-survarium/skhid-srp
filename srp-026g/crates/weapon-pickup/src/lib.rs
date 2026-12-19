@@ -348,6 +348,10 @@ pub enum Recipe {
     /// its holder's slot 7, cooked from his own profile, whose items hold the
     /// match's ladder (every profile alike: gun n is item n).
     Ladder(LadderGun),
+    /// The shooting range's desk (`shooting-range-desk.md`): one of the match's
+    /// builds, put in its holder's slot 7, cooked from his own profile with the
+    /// build written into a copy of it.
+    Desk(DeskBuild),
 }
 
 /// A kit's own gun: its place, kit and weapon slot.
@@ -377,13 +381,31 @@ impl LadderGun {
     }
 }
 
+/// A desk build of the match: its index in the match's builds
+/// (`range_desk::State`), 0..31.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DeskBuild(u8);
+
+impl DeskBuild {
+    /// The builds a match lists at most: the recipe byte's five bits.
+    pub const BUILDS: u8 = 32;
+
+    pub const fn new(index: u8) -> Option<DeskBuild> {
+        if index < Self::BUILDS { Some(DeskBuild(index)) } else { None }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
 impl Recipe {
     /// The weapon slot its gun is in in its cooked inventory: a kit gun's own,
-    /// a ladder gun's slot 7.
+    /// a ladder gun's and a desk build's slot 7.
     pub const fn slot(self) -> WeaponSlot {
         match self {
             Recipe::Kit(gun) => gun.slot,
-            Recipe::Ladder(_) => WeaponSlot::First,
+            Recipe::Ladder(_) | Recipe::Desk(_) => WeaponSlot::First,
         }
     }
 }
@@ -472,7 +494,8 @@ impl Record {
     /// alone, its body gone), then for slot 7 and
     /// slot 10 a byte (0 none, else the recipe's place + 1, its kit << 5,
     /// its slot << 7; an Arms Race ladder gun's index + 1, 3 << 5, slot 7's
-    /// bit 0) and the tick (u32); then the pending pickup: its
+    /// bit 0; a range desk build's index, 3 << 5, 1 << 7, in slot 7's pick
+    /// and a pending pickup into slot 7 only) and the tick (u32); then the pending pickup: its
     /// weapon slot (0 none, 1 slot 7, 2 slot 10) with the place it was taken
     /// from << 2, its pick as a slot's, the magazine and a byte (bit 0 the
     /// donor's magazine known, bit 1 its chamber); then for slot 7 and slot
@@ -519,19 +542,26 @@ impl Record {
     }
 
     /// A recipe's byte: a kit gun's place + 1, its kit << 5, its slot << 7;
-    /// a ladder gun's index + 1, 3 << 5 (no kit is 3), slot 7's bit (0).
+    /// a ladder gun's index + 1, 3 << 5 (no kit is 3), slot 7's bit (0); a
+    /// desk build's index, 3 << 5 and slot 10's bit (no ladder gun has it).
     fn recipe_byte(r: Recipe) -> u8 {
         match r {
             Recipe::Kit(g) => (g.place.0 + 1) | g.kit.0 << 5 | g.slot.bit() << 7,
             Recipe::Ladder(g) => (g.0 + 1) | Self::LADDER_KIT << 5,
+            Recipe::Desk(b) => b.0 | Self::DESK,
         }
     }
 
     /// The kit bits of a ladder recipe (kits are 0..2).
     const LADDER_KIT: u8 = 3;
+    /// A desk recipe's top three bits: the ladder's kit bits with slot 10's.
+    const DESK: u8 = Self::LADDER_KIT << 5 | 1 << 7;
 
     /// The recipe of a nonzero [`recipe_byte`](Self::recipe_byte).
     fn recipe_of(b: u8) -> Option<Recipe> {
+        if b & Self::DESK == Self::DESK {
+            return DeskBuild::new(b & 0x1F).map(Recipe::Desk);
+        }
         let low = (b & 0x1F).checked_sub(1)?;
         match b >> 5 & 3 {
             Self::LADDER_KIT if b >> 7 == 0 => Some(Recipe::Ladder(LadderGun::new(low)?)),
@@ -611,7 +641,16 @@ impl Record {
         };
         let picks = [held(2, 20)?, held(7, 24)?];
         let record = Record { drop, picks, pending };
-        (bytes[0] == record.version()).then_some(record)
+        (bytes[0] == record.version() && record.desk_in_slot_7()).then_some(record)
+    }
+
+    /// Whether every desk recipe it names is slot 7's: its pick, or the
+    /// pending pickup into it; never a drop's nor slot 10's.
+    fn desk_in_slot_7(&self) -> bool {
+        let desk = |recipe: Recipe| matches!(recipe, Recipe::Desk(_));
+        !self.drop.gun().is_some_and(|gun| desk(gun.recipe))
+            && !self.picks[1].is_some_and(|held| desk(held.pick.recipe))
+            && !self.pending.is_some_and(|p| p.slot == WeaponSlot::Second && desk(p.pick.recipe))
     }
 }
 
@@ -1010,11 +1049,34 @@ mod tests {
         assert_eq!(Record::decode(switching.encode()), Some(switching));
         let bytes = switching.encode();
         assert_eq!((bytes[2], bytes[13]), (4 | 3 << 5, 15 | 3 << 5));
-        for (value, why) in [(1 | 3 << 5, "gun 0"), (16 | 3 << 5, "gun 15"), (4 | 3 << 5 | 1 << 7, "slot 10's bit")] {
+        for (value, why) in [(1 | 3 << 5, "gun 0"), (16 | 3 << 5, "gun 15")] {
             let mut bad = bytes;
             bad[2] = value;
             assert_eq!(Record::decode(bad), None, "{why}");
         }
+    }
+
+    /// The range desk's build k in slot 7 and pending: its byte is k with the ladder's kit bits
+    /// and slot 10's bit; a desk recipe in a drop, slot 10's pick or a pending pickup into slot 10
+    /// is refused.
+    #[test]
+    fn a_desk_build_round_trips_in_slot_7_only() {
+        let build = |k| Recipe::Desk(DeskBuild::new(k).unwrap());
+        assert_eq!((DeskBuild::new(31).map(DeskBuild::get), DeskBuild::new(32)), (Some(31), None));
+        let held = Held { pick: Pick { taken: Ms(3_050), recipe: build(0) }, own: Wear::of(1.0) };
+        let pending = Pending { reload: PairReload::Swap, slot: WeaponSlot::First, from: Place::new(0).unwrap(),
+                                pick: Pick { taken: Ms(9_100), recipe: build(31) }, magazine: None };
+        let switching = Record { drop: Drop::None, picks: [Some(held), None], pending: Some(pending) };
+        let bytes = switching.encode();
+        assert_eq!((bytes[2], bytes[13]), (0xE0, 0xFF));
+        assert_eq!(Record::decode(bytes), Some(switching));
+        let slot_10 = Record { picks: [None, Some(held)], pending: None, ..switching };
+        assert_eq!(Record::decode(slot_10.encode()), None, "slot 10's pick");
+        let into_10 = Record { pending: Some(Pending { slot: WeaponSlot::Second, ..pending }), ..switching };
+        assert_eq!(Record::decode(into_10.encode()), None, "a pending pickup into slot 10");
+        let dropped = Dropped { reload: PairReload::Swap, recipe: build(2), held: WeaponSlot::First, lying: Lying::OnBody };
+        let drop = Record { drop: Drop::Open(dropped), ..Record::EMPTY };
+        assert_eq!(Record::decode(drop.encode()), None, "a drop");
     }
 
     #[test]

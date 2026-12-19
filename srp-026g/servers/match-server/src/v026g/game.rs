@@ -135,6 +135,7 @@ use super::{LateInputs, Settings};
 use super::world_validation;
 
 mod afk_watch;
+mod desk;
 mod desync_capture;
 mod driven;
 #[cfg(test)]
@@ -1249,6 +1250,15 @@ enum Relayed {
     Profile { tick: u8, value: u8 },
 }
 
+/// Whom a relay goes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Recipients {
+    /// Every game but the player's own (its own input is its game's already).
+    Others,
+    /// Every game: a value the server made for the player (the weapon desk's commit).
+    Everyone,
+}
+
 pub(crate) struct Game {
     pub id: u32,
     port: u16,
@@ -1323,6 +1333,9 @@ pub(crate) struct Game {
     drives: Vec<Option<driven::PlaceDriver>>,
     /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
     range: Option<super::range_targets::RangeTargets>,
+    /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
+    /// other match.
+    desk: Option<desk::Desk>,
     /// The server's bots that walk the map, with `SRP_MAPDATA_DIR`
     /// ([`driven`], stage 2).
     walkers: Option<driven::Walkers>,
@@ -1421,6 +1434,7 @@ impl Game {
             afk,
             drives,
             range,
+            desk: desk::Desk::of(formed.played.match_map().map()),
             walkers,
             formed,
         }
@@ -1888,13 +1902,20 @@ impl Game {
     /// `srp_validate::report`): only logged (`client_report`), each part
     /// once per connection, of this match only, whatever its stage (a game
     /// given its farewell tells its match's end after it).
-    fn accept_report(&mut self, index: usize, message: u8, payload: &[u8]) -> bool {
+    fn accept_report(&mut self, index: usize, message: u8, payload: &[u8], now: Instant) -> bool {
         if message != survarium::v026g::match_msgs::id::LEAVE {
             return false;
         }
         let Some(carrier) = srp_validate::report::Carrier::parse(payload) else {
             return false;
         };
+        // The weapon desk's requests are told apart by their number (`desk`), not by the key.
+        if let srp_validate::report::Body::Desk(request) = carrier.body {
+            if carrier.match_id == super::registry::static_id(self.id) {
+                self.desk_request(index, request, now);
+            }
+            return true;
+        }
         let (Some(peer), Some(place)) = (
             self.peers.get_mut(index).and_then(Option::as_mut),
             self.formed.places.get(index),
@@ -2022,7 +2043,7 @@ impl Game {
     fn message(&mut self, index: usize, id: u8, payload: &[u8], now: Instant) {
         if self.accept_world_receipt(index, id, payload, now)
             || self.accept_executable(index, id, payload, now)
-            || self.accept_report(index, id, payload)
+            || self.accept_report(index, id, payload, now)
             || self.accept_prepared(index, id, payload)
         {
             return;
@@ -4285,6 +4306,13 @@ impl Game {
             let oldest = clock.saturating_sub(INPUT_MAX_AGE_MS);
             peer.profiles_seen.retain(|(seen, _)| *seen >= oldest);
         }
+        // A weapon desk's value only this server makes (`desk`), in every match: a game never sends
+        // one; its owner drops it as a late one.
+        if range_desk::Value::parse(value).is_some() {
+            log::warn!("Match {:#x}: player {index} sent the desk's value {value:#x} itself: discarded", self.id);
+            answer_owner(peer, Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None), clock, now);
+            return;
+        }
         let mut relayed_tick = tick;
         let mut relayed_time = time;
         let behind = estimated_lag(peer, now).map_or(0, |lag| lag.max(0) as u32);
@@ -4390,6 +4418,12 @@ impl Game {
     }
 
     fn relay_to_others(&mut self, index: usize, what: &Relayed, time: u32, now: Instant) {
+        self.relay_to(index, what, time, now, Recipients::Others);
+    }
+
+    /// [`Self::relay_to_others`], or to every game, the player's own too (the weapon desk's
+    /// commit, which this server makes: `desk`).
+    fn relay_to(&mut self, index: usize, what: &Relayed, time: u32, now: Instant, to: Recipients) {
         // A solo human's inputs have no recipient. Keep the accepted
         // action after rejection/retiming, not the unchecked inbound packet.
         if self.formed.kind.vs_bots()
@@ -4406,7 +4440,7 @@ impl Game {
         let message = relay(index, what);
         let clock = self.clock(now);
         for (other, peer) in self.peers.iter_mut().enumerate() {
-            if other == index {
+            if other == index && to == Recipients::Others {
                 continue;
             }
             let Some(peer) = peer else {
@@ -4502,7 +4536,8 @@ impl Game {
             Some(Wanted::Vote(round)) if !joiner => Some(Judged::Asked(round)),
             _ => None,
         };
-        let roster = world_validation::Roster::of(&self.formed);
+        let builds = self.desk.as_ref().map(desk::Desk::builds).unwrap_or_default();
+        let roster = world_validation::Roster::of(&self.formed).with_desk(&builds);
         let checked = match world_validation::check_kept(&snapshot.body, snapshot.time, places, roster) {
             Ok(checked) => checked,
             Err(refusal) => {

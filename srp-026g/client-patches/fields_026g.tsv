@@ -3069,3 +3069,16 @@ survarium::weapon_sound_effect	third_end	0x1C	ptr<survarium::weapon_sound_slot>	
 survarium::weapon_sound_effect	index	0x39	u8	the sound index chosen by the animation event, bound in AL at 0x297E00 and read as the callback's first argument at 0x297F1F
 survarium::weapon_sound_slot	size	0x4	size	one emitter pointer of either view (0x297F23)
 survarium::weapon_state	firing	0x0	obj<survarium::weapon_fire_state>	the fire-state base when its id at +124h is 5, including double-barrels
+survarium::desk_handler	size	0x48	size	the shooting range desk's input handler (range_desk_menu.rs), game_options-shaped (game options +0 to +47h) so that game_options' own button and move handlers (0x2016D0, 0x2017A0) and its tick (0x201080) work on it
+survarium::desk_handler	vtable	0x0	u32	its vtable: range_desk_menu's copy of game_options' 0x9FD450, on_keyboard_action and input_priority ours
+survarium::desk_handler	menu	0xC	obj<survarium::movie_slot>	the lobby movie's holder (lobby menu +690h's), where game_options keeps its menu movie's: its handlers and tick use [[+0Ch]+108h] (0x201696, 0x2016FB, 0x201898, 0x201091)
+survarium::desk_handler	cursor	0x10	obj<survarium::movie_slot>	the lobby cursor movie's holder (lobby menu +68Ch's), where game_options keeps its cursor movie's (0x20185A, 0x2010B5)
+survarium::desk_handler	scene	0x30	ptr<survarium::game_world>	the game world, the scene the movies are shown in: game_options' handlers read its pointer (+8Ch, +90h: 0x201733, 0x201845), its game (+9Ch, 0x2016A8) and its input handler's move (0x201823)
+survarium::desk_handler	game	0x34	ptr<survarium::game>	the game: game_options::on_keyboard_action reads its binder (+5344h, 0x20161F) and its time (+5854h, 0x201690)
+survarium::desk_handler	awaited	0x3C	u32	48h, no key awaited: only then do game_options' handlers pass keys, buttons and moves to the movies (0x2015E3, 0x2016DD, 0x2017AD)
+survarium::game_options_methods	rtti	-4	u32	native complete object locator (0xA46D10)
+survarium::game_options_methods	size	0x24	size	nine slots: on_keyboard_action 0x2015E0, on_gamepad_action 0x28DCB0, on_mouse_key_action 0x2016D0, on_mouse_move 0x2017A0, input_priority 0x2080C0, two empty ones 0x75AF0 (ret 4), the deleting destructor 0x1FFAD0, 0x246380 (mov eax,ecx)
+survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_methods>	game_options' input handler vtable including RTTI at -4 (the handler at game_options +0, priority 5)
+survarium::game	input_world	0x5358	ptr<vostok::input::input_world>	the input world: game::tick ticks it (0x1ECB56, [+5358h] vtable+0: the frame's keys, buttons and moves dispatched to its handlers); add_handler 0x3B7D60 and remove_handler 0x3B7E70 take handlers in and out of it
+survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movie's holder: update_ui advances it every call (0x220A00: [[+68Ch]+108h]+4)
+vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100

@@ -38,16 +38,17 @@ use session::v026g::range_desk::News;
 use session::v026g::range_setup::RangeSetup;
 use session::v026g::{Account, quests, rounds};
 use session::{LockExt, QueuePool};
-use survarium::v026g::dictionary::{BodySlot, Dictionary};
-use survarium::v026g::lobby::range::{AskBuild, AskGun, AskSide, BadAsk, RangeAnswer, RangeAsk, RangeCode};
+use survarium::v026g::dictionary::BodySlot;
+use survarium::v026g::lobby::range::{AskBuild, AskGun, BadAsk, RangeAnswer, RangeAsk, RangeCode};
 use survarium::v026g::lobby::{self, ClientState, FULL_CONDITION, limits};
 use survarium::v026g::loadouts::AMMO_SLOTS;
 use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE, MatchKit, MatchProfile, Notice};
 use survarium::v026g::item_params;
+use survarium::v026g::shooting_range as sandbox;
 use survarium::v026g::twist::Played;
-use survarium::v026g::weapon_modules::{Fitted, Kind, Modules, Side};
-use survarium::v026g::{bot_skills, modifications::Modifications, roulette, shop_offers, weapon_kit};
+use survarium::v026g::weapon_modules::Modules;
+use survarium::v026g::{bot_skills, modifications::Modifications, roulette, weapon_kit};
 use session::v026g::match_kind::MatchKind;
 
 use super::core::{Core, Who};
@@ -194,17 +195,12 @@ pub(crate) type Unfit = &'static str;
 /// The checked gun of `ask` for `account`, its modules fitted by `modules` (the game data's table,
 /// `Modules::shared`).
 pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -> Result<TestedGun, Unfit> {
-    let dictionary = Dictionary::shared();
     let weapon = ask.weapon;
-    let is_gun = dictionary.item(weapon).is_some_and(|item| !item.is_stack)
-        && dictionary.fits(weapon, WEAPON_1 as u8)
-        && item_params::item_params(weapon).is_some_and(|params| params.gun.is_some());
-    if !is_gun {
+    if !sandbox::is_gun(weapon) {
         return Err("no gun of weapon 1's slot");
     }
     let owns = account.inventory.iter().any(|item| item.dict_id == weapon);
-    let offered = shop_offers::price_list().iter().any(|price| price.dict_id == weapon);
-    if !owns && !offered {
+    if !owns && !sandbox::offered(weapon) {
         return Err("a weapon neither offered nor owned");
     }
     match &ask.gun {
@@ -254,10 +250,10 @@ pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -
                 return Err("the weapon kit cannot carry them");
             }
             let ammo = match build.ammo {
-                Some(ammo) => takes_round(weapon, ammo).then_some(ammo).ok_or("a round the gun does not take")?,
+                Some(ammo) => sandbox::takes_round(weapon, ammo).then_some(ammo).ok_or("a round the gun does not take")?,
                 None => match owned {
                     Some(owned) => usual_ammo(account, owned.item_id, weapon),
-                    None => default_ammo(weapon),
+                    None => sandbox::usual_round(weapon),
                 }
                 .ok_or("no round for the gun")?,
             };
@@ -299,80 +295,14 @@ fn keep_held(held: &[Upgrade], asked: Vec<Upgrade>) -> Vec<Upgrade> {
         .collect()
 }
 
-/// The modules and parts of a sandbox build as the gun's logical records (item ids 0): each that
-/// exists, is of its kind for the gun, and fits beside the others by the game's own rules
-/// (`Modules::check`, with the parts `Modules::check_selection`).
+/// The modules and parts of a sandbox build as the gun's logical records (item ids 0), by the one
+/// rule the weapon desk takes too (`shooting_range::build_records`).
 fn build_upgrades(weapon: u16, build: &AskBuild, modules: &Modules) -> Result<Vec<Upgrade>, Unfit> {
-    let dictionary = Dictionary::shared();
-    let asked = [
-        (Kind::Scope, build.scope),
-        (Kind::Muzzle, build.muzzle),
-        (Kind::Grip, build.grip),
-        (Kind::SecondSight, build.second_sight.map(|(module, _)| module)),
-    ];
-    let mut fitted = Fitted::default();
-    let mut upgrades = Vec::new();
-    for (kind, module) in asked {
-        let Some(module) = module else { continue };
-        if dictionary.item(module).is_none() {
-            return Err("no such module");
-        }
-        if !modules.takes(weapon, module, kind) {
-            return Err("a module the gun does not take as its kind");
-        }
-        // One item a gun holds once (`weapon_kit::Malformed::DictTwice`).
-        if asked.iter().filter(|(_, other)| *other == Some(module)).count() > 1 {
-            return Err("one module in two places");
-        }
-        fitted = fitted.with(kind, Some(module));
-        let value = match (kind, build.second_sight) {
-            (Kind::SecondSight, Some((_, side))) => {
-                let side = match side {
-                    AskSide::Left => Side::Left,
-                    AskSide::Right => Side::Right,
-                };
-                fitted = fitted.on_side(side);
-                survarium::v026g::weapon_modules::side_value(side)
-            }
-            _ => 0,
-        };
-        upgrades.push(Upgrade {
-            id: 0,
-            a: u32::from(module),
-            value,
-            param: survarium::v026g::weapon_modules::slot_of(kind),
-        });
-    }
-    let checked = match dictionary.part_set(weapon) {
-        Some(set) => {
-            for &part in &build.parts {
-                let fit = set.fits.get(&part).ok_or("a part the gun does not take")?;
-                if dictionary.item(part).is_none() {
-                    return Err("no such part");
-                }
-                upgrades.push(Upgrade {
-                    id: 0,
-                    a: u32::from(part),
-                    value: 0,
-                    param: fit.slot as u8,
-                });
-            }
-            modules.check_selection(set, &build.parts, fitted)
-        }
-        None if build.parts.is_empty() => modules.check(weapon, fitted),
-        None => return Err("parts on a gun that takes none"),
-    };
-    checked.map_err(|_| "modules or parts that do not fit together")?;
-    Ok(upgrades)
-}
-
-/// Whether `ammo` is a round `weapon` fires from weapon 1's ammo slot.
-fn takes_round(weapon: u16, ammo: u16) -> bool {
-    let dictionary = Dictionary::shared();
-    rounds::of_dict(ammo).is_some()
-        && dictionary.compatible(weapon, ammo)
-        && dictionary.fits(ammo, WEAPON_1_AMMO as u8)
-        && item_params::item_params(ammo).is_some_and(|params| params.clip_size > 0 && params.required_bags > 0)
+    let records = sandbox::build_records(weapon, build, modules)?;
+    Ok(records
+        .into_iter()
+        .map(|record| Upgrade { id: 0, a: u32::from(record.dict), value: record.value, param: record.slot })
+        .collect())
 }
 
 /// The usual ammunition of the account's gun `item`: the round a kit wearing it loads for it
@@ -390,19 +320,11 @@ fn usual_ammo(account: &Account, item: u32, weapon: u16) -> Option<u16> {
             .filter_map(|&ammo| kit.slots[ammo])
             .filter_map(|held| account.item(held.item_id))
             .map(|ammo| ammo.dict_id)
-            .find(|&ammo| takes_round(weapon, ammo))
+            .find(|&ammo| sandbox::takes_round(weapon, ammo))
     });
-    worn.or_else(|| default_ammo(weapon))
+    worn.or_else(|| sandbox::usual_round(weapon))
 }
 
-/// A gun's default round: the lowest level round it fires (the lowest dict id of two alike).
-fn default_ammo(weapon: u16) -> Option<u16> {
-    rounds::all()
-        .iter()
-        .map(|round| round.dict_id)
-        .filter(|&ammo| takes_round(weapon, ammo))
-        .min_by_key(|&ammo| (item_params::item_params(ammo).map_or(u8::MAX, |params| params.match_making_level), ammo))
-}
 
 /// The player's profile at the range, of a copy of `account` (never written): its active kit
 /// as it is (armour, pockets, skills, quick keys), the tested gun as weapon 1 with as many rounds

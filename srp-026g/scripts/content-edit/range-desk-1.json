@@ -1,0 +1,9 @@
+{
+ "_about": "The shooting range's weapon desk (docs/notes/shooting-range-desk.md 2.10; scripts/range-069/make_desk.py): the empty office table in front of the spawn as the project's srp_range_desk (the box a player aims at), and its prompt \"Change weapon (E)\" in the hud's strings.",
+ "add_value": [
+  {"files": ["projects/v069d_shooting_range/day_4/client_project"], "table": "", "key": "srp_range_desk", "vectors": true, "value": {"position": [-42.489, 1.5395, -0.296], "half_sizes": [0.4875, 0.4265, 0.8125], "rotation_y": 0.0}}
+ ],
+ "append_rows": [
+  {"file": "localization/flash_movies_localizations.options", "path": "hud_strings", "rows": [["st_srp_desk_change", "st_srp_desk_change"]]}
+ ]
+}

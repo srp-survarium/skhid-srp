@@ -657,6 +657,9 @@ pub struct MatchView {
     pub hud: bool,
     /// The main menu shown (+44h).
     pub menu: bool,
+    /// The shooting range desk's menus up (patch 85's `range_desk_menu`), a cursor as the main
+    /// menu's: the main menu's own on_mouse_move (0x2017A0) gives the moves to the game world's.
+    pub desk: bool,
 }
 
 impl MatchView {
@@ -669,7 +672,7 @@ impl MatchView {
     /// every move while the menu is shown over the world (+44h). Either
     /// counts while the game world is the active scene (+D4h): the lobby's
     /// and the login's cursors move by the mouse's counts (0x26D090).
-    pub fn now(_: &Thread) -> MatchView {
+    pub fn now(_: &Thread, desk: bool) -> MatchView {
         let game = raw::image::game();
         // SAFETY: the game is a static object of the image (all 0 before
         // game::game: nothing shown), its world, hud and menu inside it;
@@ -677,12 +680,12 @@ impl MatchView {
         // poll and set_exclusive run there).
         unsafe {
             let world = game.world();
-            MatchView { active: *world.active() != 0, hud: *world.ui().cursor_shown() != 0, menu: *game.options().shown() != 0 }
+            MatchView { active: *world.active() != 0, hud: *world.ui().cursor_shown() != 0, menu: *game.options().shown() != 0, desk }
         }
     }
 
     pub fn cursor(self) -> MatchCursor {
-        if self.active && (self.hud || self.menu) { MatchCursor::Shown } else { MatchCursor::Hidden }
+        if self.active && (self.hud || self.menu || self.desk) { MatchCursor::Shown } else { MatchCursor::Hidden }
     }
 }
 

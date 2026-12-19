@@ -52,6 +52,8 @@ research-rule = { workspace = true }
 recoil = { path = "../../crates/recoil" }
 # Client patch 85's pickup command, checked as the clients check it.
 weapon-pickup = { path = "../../crates/weapon-pickup" }
+# The shooting range desk's commits and its mirror (`shooting-range-desk.md`).
+range-desk = { path = "../../crates/range-desk" }
 # [body physics S3] The one model of the client's body: the bots' reckoning moves by it (`bots::body`), as the bench's stand-in does.
 client-body = { path = "../../crates/client-body" }
 # Client patch 180's throw-back command (Return to Sender), checked against the kits' skills.

@@ -403,6 +403,20 @@ impl Movie<'_> {
         taken & 0xFF != 0
     }
 
+    /// The answer of the movie's `method` called with no arguments, when it is a bool (as the
+    /// lobby asks `root.has_active_window`, 0x26CBFE); None when the movie has no such method or
+    /// answers no bool.
+    pub fn invoke_for_bool(&self, method: &CStr) -> Option<bool> {
+        let mut answer = raw::GfxValueStorage::zeroed();
+        let result = answer.handle();
+        // SAFETY: a live movie on the hook's thread; the name a C string; the result our own
+        // value, which a bool answer leaves unmanaged (nothing to release).
+        unsafe {
+            let taken = raw::engine_movie_invoke(Some(self.this), method.as_ptr().cast(), Some(result), None, 0);
+            (taken & 0xFF != 0 && *result.kind() == GFX_BOOL).then(|| *result.value() & 0xFF != 0)
+        }
+    }
+
     /// Invokes the movie's `method` with one bool; whether the movie took it
     /// (it has that method: its root is made).
     pub fn invoke_bool(&self, method: &CStr, value: bool) -> bool {

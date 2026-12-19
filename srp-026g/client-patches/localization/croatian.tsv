@@ -4128,6 +4128,10 @@ st_srp_crosshair_hidden	Skriveni nišan
 st_srp_crosshair_static	Statični nišan
 st_srp_crouch_speed	Brzina u čučnju
 st_srp_deep_pockets_name	Duboki džepovi
+st_srp_desk_change	Promijeni oružje ({USE})
+st_srp_desk_choose	Promijeni oružje
+st_srp_desk_refused	Ovo oružje se sada ne može izdati.
+st_srp_desk_take	Uzmi ovo oružje
 st_srp_distance_detail_hint	Određuje dokle se vide detalji predmeta i trave.\n+ Na najvišoj razini obrisi i sjene rjeđe se naglo mijenjaju.\n- Na otvorenom može pasti broj sličica u sekundi.
 st_srp_drop_skin	Skin
 st_srp_equipment029_bm_back_6_desc	Opis još nije dostupan.

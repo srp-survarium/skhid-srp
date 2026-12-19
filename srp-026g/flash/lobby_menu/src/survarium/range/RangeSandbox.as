@@ -74,11 +74,11 @@ package survarium.range
          return _open != null;
       }
 
-      // The guard: while a sandbox is open, true (and a trace) for every call that would change the
-      // account; its caller sends nothing then.
+      // The guard: while a sandbox is open, or the shooting range's desk is on (DeskMode), true (and
+      // a trace) for every call that would change the account; its caller sends nothing then.
       public static function refuses(name:String, args:Array = null) : Boolean
       {
-         if(_open == null)
+         if(_open == null && !DeskMode.on)
          {
             return false;
          }
@@ -105,6 +105,10 @@ package survarium.range
             return;
          }
          _open = null;
+         if(DeskMode.on)
+         {
+            return;
+         }
          try
          {
             ExternalInterface.call("srp_range_preview_exit");
@@ -235,16 +239,7 @@ package survarium.range
       // parts in their dict ids' order (its PartMods rows, as srp writes them).
       public function partsMask() : uint
       {
-         var known:Array = [];
-         var row:Object = null;
-         for each(row in PartMods.mods)
-         {
-            if(int(row.gun) == this._weapon && known.indexOf(int(row.part)) == -1)
-            {
-               known.push(int(row.part));
-            }
-         }
-         known.sort(Array.NUMERIC);
+         var known:Array = partSet(this._weapon);
          var mask:uint = 0;
          for(var slot:int = PART_FIRST; slot <= PART_LAST; slot++)
          {
@@ -257,10 +252,11 @@ package survarium.range
          return mask;
       }
 
-      // The build on the game's bench (client_patch.md 3.156). Nothing without the game's patch.
+      // The build on the game's bench (client_patch.md 3.156). Nothing without the game's patch,
+      // nor at the shooting range's desk (no lobby scene in a match: the sandbox in 2D).
       public function preview() : void
       {
-         if(_open != this)
+         if(_open != this || DeskMode.on)
          {
             return;
          }
@@ -272,6 +268,30 @@ package survarium.range
          catch(e:Error)
          {
          }
+      }
+
+      // A weapon's parts by dict id, ascending (its PartMods rows): the mask's bit i is the i-th.
+      public static function partSet(weapon:int) : Array
+      {
+         var known:Array = [];
+         for each(var row:Object in PartMods.mods)
+         {
+            if(int(row.gun) == weapon && known.indexOf(int(row.part)) == -1)
+            {
+               known.push(int(row.part));
+            }
+         }
+         known.sort(Array.NUMERIC);
+         return known;
+      }
+
+      // The build as the desk asks for it (DeskMode.pick, srp_desk_pick): the weapon, the scope,
+      // muzzle device, grip and second sight (0 none), the side (0 without a second sight), the
+      // parts mask (partsMask) and the round.
+      public function deskBuild() : Array
+      {
+         var second:int = this.dictIn(CosmeticSlot.SECOND_SIGHT);
+         return [uint(this._weapon),uint(this.dictIn(SCOPE)),uint(this.dictIn(CosmeticSlot.MUZZLE)),uint(this.dictIn(CosmeticSlot.GRIP)),uint(second),uint(second != 0 ? this._side : 0),this.partsMask(),uint(this._round)];
       }
 
       private static function copy(held:Object) : Object

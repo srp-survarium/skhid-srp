@@ -135,6 +135,10 @@ pub mod forced_rollback;
 pub mod side_state;
 
 pub mod weapon_pickup;
+// the shooting range's weapon desk: its state in the world and the place's build in slot 7 (patch 85's switch)
+pub mod range_desk;
+// the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
+pub mod range_desk_menu;
 
 pub mod medical_skills;
 pub mod artefact_skills;

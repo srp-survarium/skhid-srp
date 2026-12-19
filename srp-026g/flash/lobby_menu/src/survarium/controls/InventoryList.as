@@ -60,6 +60,7 @@ package survarium.controls
    import survarium.range.RangeEntry;
    import survarium.range.RangeLaunch;
    import survarium.range.RangeSandbox;
+   import survarium.range.DeskMode;
    import survarium.upgrade.UpgradeWindow;
    import survarium.constants.BuyOrigin;
    import survarium.constants.Faction;
@@ -449,11 +450,12 @@ package survarium.controls
          var pp:MovieClip = parent["player_profile"];
          trace("II:visible",pp);
          super.visible = value;
-         // the character menu (kits, paper doll) on the left in the shop too (owner 2026-10-22)
-         pp.visible = value;
+         // the character menu (kits, paper doll) on the left in the shop too (owner 2026-10-22);
+         // neither it nor the item card at the shooting range's desk (DeskMode: no account's door)
+         pp.visible = value && !DeskMode.on;
          if(!this.isShop)
          {
-            this._item_control.visible = value;
+            this._item_control.visible = value && !DeskMode.on;
             if(!this._activated)
             {
                _activated = true;
@@ -1688,6 +1690,25 @@ package survarium.controls
          return descrData;
       }
       
+      // An item of this dictionary id the lists show: the account's own (the first), else the
+      // shop's entry; null for none (the shooting range's desk: a build's weapon and modules).
+      public function listedByDictId(dictId:uint) : ItemData
+      {
+         var owned:ItemData = this.getItemDataByDictId(dictId);
+         if(owned != null)
+         {
+            return owned;
+         }
+         for each(var item:ItemData in this._shopItems != null ? this._shopItems : [])
+         {
+            if(item != null && uint(item.dictId) == dictId)
+            {
+               return item;
+            }
+         }
+         return null;
+      }
+
       public function getItemDataByDictId(dictId:uint) : ItemData
       {
          for(var i:uint = 0; i < this._inventoryItems.length; i++)
@@ -4123,6 +4144,19 @@ package survarium.controls
          {
             return;
          }
+         // the shooting range's desk (DeskMode): a weapon's one entry, its sandbox ("Change weapon")
+         if(DeskMode.on)
+         {
+            if(itemData && this.offersRange(itemData))
+            {
+               _menuItem = itemData;
+               SrvContextMenu.show([{
+                  name:LocalizationData.getName("st_srp_desk_choose"),
+                  click_function:this.goToRange
+               }],0,0,this);
+            }
+            return;
+         }
          if(craft != null || upgrade != null)
          {
             this.showWindowMenu(itemData,craft,upgrade);
@@ -4297,7 +4331,7 @@ package survarium.controls
       protected function goToRange(event:Event = null) : void
       {
          var item:ItemData = this._menuItem;
-         if(item == null || !RangeLaunch.canGo())
+         if(item == null || !(DeskMode.on || RangeLaunch.canGo()))
          {
             return;
          }

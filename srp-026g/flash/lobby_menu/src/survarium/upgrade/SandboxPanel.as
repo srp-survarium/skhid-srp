@@ -58,13 +58,13 @@ package survarium.upgrade
       }
 
       // Shows the round (its dict id, 0 none known) and whether there is another to step to, and
-      // whether Go may be pressed now.
-      public function show(round:int, rounds:int, canGo:Boolean) : void
+      // whether Go may be pressed now; `desk`: Go takes the weapon at the shooting range's desk.
+      public function show(round:int, rounds:int, canGo:Boolean, desk:Boolean = false) : void
       {
          visible = true;
          picker.show(round,rounds);
          resetButton.text = LocalizationData.getName("st_srp_range_reset");
-         goButton.text = LocalizationData.getName("st_srp_range_go");
+         goButton.text = LocalizationData.getName(desk ? "st_srp_desk_take" : "st_srp_range_go");
          goButton.enabled = canGo;
       }
    }
