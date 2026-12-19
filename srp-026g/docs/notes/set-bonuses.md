@@ -17,7 +17,8 @@ each, of one item level, one a slot of helmet, mask, vest, backpack, pants, glov
 piece dresses its slot and those it covers (`additional_model_slots`: an exoskeleton's suit the
 backpack's and the pants', a closed helmet the mask's); no two pieces dress one slot, and a set
 dresses two slots or more. A piece is of one set; another form of it (`items.tsv` `form`) counts as it
-and is never listed. A bonus is optional.
+and is never listed. A bonus is optional: modification lines, or skill points in one tree
+([set-skill-points.md](set-skill-points.md)), or both.
 
 The 46 sets of the first table were the ones the names gave on main before it (`armour_sets.rs`
 inferred them from config families, the English set words and, for back pieces, faction, level and
