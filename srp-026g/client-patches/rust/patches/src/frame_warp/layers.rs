@@ -458,11 +458,18 @@ pub fn presented(thread: &Thread) {
 
 /// The newest frame whose Present returned, its layers and its record.
 pub struct Published<'a> {
+    made: &'a Made,
     set: &'a Set,
     kept: Kept,
 }
 
 impl<'a> Published<'a> {
+    /// Everything the layers are (their shape, their draw): what a picture
+    /// lays them over with ([`Made::lay`]).
+    pub fn made(&self) -> &'a Made {
+        self.made
+    }
+
     /// The frame's picture before the warp (rt 52's copy).
     pub fn picture(&self) -> Child<'a, ShaderResourceView> {
         self.set.picture()
@@ -496,7 +503,7 @@ pub fn with_published<R>(thread: &Thread, f: impl FnOnce(Option<Published<'_>>) 
     LIFE.with(thread, |life| {
         let published = match life {
             Life::Ready(made, frames) => made.get(thread).zip(frames.published())
-                .map(|(made, kept)| Published { set: made.set(kept.set.index()), kept }),
+                .map(|(made, kept)| Published { made, set: made.set(kept.set.index()), kept }),
             Life::Off | Life::Waiting | Life::Lost(_) => None,
         };
         f(published)
