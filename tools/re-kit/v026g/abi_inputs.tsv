@@ -1181,6 +1181,7 @@ va	name	location	role	basis
 0x0013d010	vostok::render::renderer::render	stack+20	normalized viewport rectangle reference	inferred
 0x0013d010	vostok::render::renderer::render	stack+24	scene-draw callback reference	inferred
 0x0013d010	vostok::render::renderer::render	stack+28	default font pointer	inferred
+0x0013d010	vostok::render::renderer::render	[EBX+0DCh] at 0x13DE1F	the frame's event query: waited for (event_query::wait 0x3CF4B0) right after this frame's Present, then ended again (0x13DE3E, ID3D11DeviceContext::End, vtable +70h), so each wait is for the GPU to have done the frame before's commands up to its Present; with r_gpu_sync (byte 0xA71BF7) 0 none of it runs (je 0x13DE5F at 0x13DDD3); patch 422's site renderer.gpu_waited	observed
 0x0013e010	vostok::render::renderer::foreground_begin	stack+4	renderer receiver	inferred
 0x0013e120	vostok::render::renderer::foreground_end	EAX	renderer receiver	inferred
 0x0013f600	vostok::render::renderer::draw_stages_stats	stack+4	font pointer	inferred
@@ -7289,9 +7290,12 @@ va	name	location	role	basis
 0x002fe8b0	survarium::inventory::first_grenade_pocket	stack+4	inventory	observed
 0x002ffb80	survarium::inventory_item::inventory_item	entry ESP+8	the item's kind, kept at +24Ch (0x2FFBCD): 1 for a grenade set (0x309AE8), a booby trap (0x305961), an artefact (0x312FDA), a medkit (0x33CAD2) and an oxygen tank (0x33E01F), 0 for a weapon (0x31F7E3); quick_slot_to_inventory_slot counts a slot's item only with it set	observed
 0x0033d700	survarium::medkit::action	at 0x33D708..0x33D72C	what a press uses: pressed, not active (+2B0h, the use delay included), and an item that is no stack (its entry +22Ah) or a stack with a count (+260h) left; else nothing (patch 149's Next medkit reads the same)	observed
+0x003b9610	vostok::input::platform::mouse::set_state [descriptive]	ECX	the state kept: the mouse's +4h (x +4h, y +8h, wheel +0Ch, buttons +10h, a bit each); mov ecx,edi at 0x3B96E2, EDI the mouse + 4 (0x3B96B6)	observed
+0x003b9610	vostok::input::platform::mouse::set_state [descriptive]	EAX	the DIMOUSESTATE2 read (lea eax,[esp+14h] at 0x3B96DE, the poll's local)	observed
 0x003b9680	vostok::input::platform::mouse::execute	ECX	the platform mouse (vtable 0xA25518; +24h its window, +28h its IDirectInputDevice8, +30h its spin lock, kept in EBP to the returns, +34h set_exclusive's flag)	observed
 0x003b9680	vostok::input::platform::mouse::execute	EAX at 0x3B97E8	from the jl at 0x3B971E: Acquire's failed HRESULT, ESI the mouse; from the lost-device line (0x3B97DD, 0x3B97E3): no HRESULT, ESI the device or the line's frame; patch 202's site mouse.acquire_join	observed
 0x003b9680	vostok::input::platform::mouse::execute	EAX at 0x3B9704	GetDeviceState's failed HRESULT, neither DIERR_NOTACQUIRED nor DIERR_INPUTLOST (the poll's read or the one after an Acquire); patch 202's site mouse.read_failed	observed
+0x003b9680	vostok::input::platform::mouse::execute	[ESI+10h], [ESI+20h] at 0x3B96E9	the buttons held at this poll and at the poll before, a bit each: set_state (0x3B9610) has just written +10h, the poll's start copied the kept state +4h..+13h to +14h..+23h (0x3B96B1..0x3B96C7) before the read; a bit in +10h and not in +20h went down at this poll; patch 422's site mouse.polled	observed
 0x003b9800	vostok::input::platform::mouse::set_exclusive [descriptive]	ECX	the platform mouse	observed
 0x003b9800	vostok::input::platform::mouse::set_exclusive [descriptive]	entry ESP+4	exclusive (a byte), kept at +34h: not 0, the device's level DISCL_EXCLUSIVE | DISCL_FOREGROUND (5), 0 DISCL_NONEXCLUSIVE | DISCL_FOREGROUND (6) (0x3B9833..0x3B983A); the window +24h	observed
 0x00020310	vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::ctor	EDI	freshly allocated command, 0xB8 bytes at 0x1F8A9	observed
