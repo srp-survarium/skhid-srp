@@ -16,7 +16,7 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -219,21 +219,13 @@ impl Running {
         // thread ends with the updater, the pipe's end with it.
         std::thread::spawn(move || {
             let mut line = Vec::new();
-            let silence = 'read: {
-                for byte in output.bytes() {
-                    let Ok(byte) = byte else { break 'read Silence::Ended };
-                    line.push(byte);
-                    if byte == b'\n' {
-                        let _ = said.send(Ok(line));
-                        return;
-                    }
-                    if line.len() >= range::MAX_READY_LINE {
-                        break 'read Silence::Other;
-                    }
-                }
-                Silence::Ended
+            let mut first = BufReader::new(output).take(range::MAX_READY_LINE as u64);
+            let found = match first.read_until(b'\n', &mut line) {
+                Ok(_) if line.ends_with(b"\n") => Ok(line),
+                Ok(_) if line.len() >= range::MAX_READY_LINE => Err(Silence::Other),
+                _ => Err(Silence::Ended),
             };
-            let _ = said.send(Err(silence));
+            let _ = said.send(found);
         });
         self.host = Some(host);
         self.line = Some(line);
