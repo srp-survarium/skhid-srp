@@ -454,7 +454,34 @@ def trap_contacts(check, r, game, world, make):
 
     safe, caught = (1, []), (2, [first_hit])
     game.modifier(40, 1 << 19)
-    check("Rattle II with a passive Rattle still triggers the trap", tick(place(follower), runner) == caught)
+    # The controller's effective crouch is independent of the requested stance.
+    wrapper, controller = r.allocate(8), r.allocate(0x300)
+    r.word(player + 0x494, wrapper)
+    r.word(wrapper, controller)
+
+    def crouch(on):
+        r.emu.mem_write(controller + 0x201, bytes([int(on)]))
+
+    crouch(False)
+    r.word(player + 0x330, 0x100)
+    check("passive Rattle II: pressing crouch while still standing triggers the trap",
+          tick(place(follower), runner) == caught)
+    r.word(player + 0x330, 0)
+    crouch(True)
+    r.word(motion, 1)  # crouch_walk
+    game.modifier(40, 0)
+    check("crouching with a passive Rattle needs Rattle II", tick(place(follower), runner) == caught)
+    game.modifier(40, 1 << 19)
+    r.word(game.inventory + 0x16C, 1)
+    check("crouching with Rattle II needs a carried Rattle", tick(place(follower), runner) == caught)
+    r.word(game.inventory + 0x16C, 2)
+    trap = place(follower)
+    check("passive Rattle II: crouch across the trap and leave it armed for the next player",
+          tick(trap, runner) == safe and tick(trap) == safe and tick(trap, behind) == (2, [next_hit]))
+    trap = place(follower)
+    check("effective crouch protects after the key is released", tick(trap, runner) == safe)
+    crouch(False)
+    check("standing up on the same trap triggers it immediately", tick(trap, runner) == caught)
     r.thiscall(r.read(r.read(item) + 11 * 4), item, 1, 90000)
     game.modifier(40, 1 << 18)
     check("an active Rattle without Rattle II gives no protection", tick(place(follower), runner) == caught)
@@ -481,6 +508,11 @@ def trap_contacts(check, r, game, world, make):
     r.thiscall(r.read(r.read(item) + 29 * 4), item, 10000, 100000)
     check("standing on a trap at expiry: caught without leaving and re-entering",
           before == safe and r.read(item + STATE_AT) == 3 and tick(trap, runner) == caught)
+
+    crouch(True)
+    check("Rattle II also protects a crouched carrier during cooldown",
+          r.read(item + COOLDOWN) > 0 and tick(place(follower), runner) == safe)
+    crouch(False)
 
     # Put the two sound emitters themselves in the core roster. A registered
     # Rattle takes its recipients on the press, including the 6 m boundary.

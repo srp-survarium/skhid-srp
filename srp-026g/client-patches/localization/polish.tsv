@@ -4035,7 +4035,7 @@ st_srp_artefact_541_description	Pasywne efekty twoich artefaktów działają te�
 st_srp_artefact_541_name	Rezonans
 st_srp_artefact_542_description	Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. Impuls Cewki obejmuje też obszar wokół nich. Umiejętność nie wpływa na Myjkę. "Oni lśnią, ty błyszczysz"
 st_srp_artefact_542_name	Kaskada
-st_srp_artefact_543_description	Gdy Grzechotka jest aktywna, nie uruchamiasz pułapek na niedźwiedzie nawet podczas sprintu. Inni gracze wciąż mogą je uruchomić.
+st_srp_artefact_543_description	Z pasywną Grzechotką możesz przechodzić przez pułapki na niedźwiedzie w przykucu. Z aktywną możesz nawet przebiec. Pułapki pozostają uzbrojone dla innych graczy.
 st_srp_artefact_543_name	Grzechotka II
 st_srp_artefact_points	 pkt
 st_srp_artefact_power	Moc artefaktu

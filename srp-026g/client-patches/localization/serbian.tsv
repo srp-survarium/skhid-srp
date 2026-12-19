@@ -4035,7 +4035,7 @@ st_srp_artefact_541_description	Pasivni efekti tvojih artefakata deluju i na ži
 st_srp_artefact_541_name	Rezonanca
 st_srp_artefact_542_description	Aktivirani artefakti deluju i na žive saigrače u krugu od 6 m. Impuls Kalema obuhvata i područje oko njih. Veština ne utiče na Sunđer. "Oni sijaju, ti blistaš"
 st_srp_artefact_542_name	Kaskada
-st_srp_artefact_543_description	Dok je Zvečka aktivna, ne aktivirate medveđe zamke čak ni u sprintu. Ostali igrači i dalje mogu da ih aktiviraju.
+st_srp_artefact_543_description	Dok je Zvečka pasivna, možete čučeći preći preko zamki za medvede. Dok je aktivna, možete i protrčati. Zamke ostaju aktivne za druge igrače.
 st_srp_artefact_543_name	Zvečka II
 st_srp_artefact_points	 poena
 st_srp_artefact_power	Snaga artefakta
