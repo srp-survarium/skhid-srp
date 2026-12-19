@@ -3981,8 +3981,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # teammate model instances and bounded pickup history took it to 0x3d0000,
 # the performance patches of December 17 (the geometry share's index, the
 # bake starts' queue) to 0x3e0000, the parts guns wear (patch 161's look, the
-# lobby's part sets) to 0x3f0000.
-ARENA_LIMIT = 0x3f0000
+# lobby's part sets) to 0x3f0000, the shooting range's bench (patch 418) to 0x400000.
+ARENA_LIMIT = 0x400000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
