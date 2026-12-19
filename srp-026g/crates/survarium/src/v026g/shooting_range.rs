@@ -288,6 +288,30 @@ impl MapStations {
 
 /// The 0.69d range's patrol graph (`projects/shooting_range/test`, every one of
 /// its eight graphs), for tests here and in the match server.
+/// How many targets a range match has: one a station (six posts, two loops).
+pub const TARGETS: usize = 8;
+
+/// The name target `n` (1 to [`TARGETS`]) plays under.
+pub fn target_name(n: usize) -> String {
+    format!("Target {n}")
+}
+
+/// Target `n`'s profile (1 to [`TARGETS`]), on team 1: every target the same plain kit, the stock account's
+/// (`loadouts::starter`: its pistol and a clip of its round), and nothing else: no armour piece, no grenade, no pocket
+/// item, no skill. Its gun never fires (the targets' driver sends no fire, `range_targets`).
+pub fn target_profile(n: usize) -> super::match_msgs::static_info::MatchProfile {
+    use super::match_msgs::static_info::MatchProfile;
+    let loadout = super::loadouts::starter();
+    MatchProfile::from_loadout(
+        &target_name(n),
+        1,
+        loadout,
+        [0.0; super::skills::MODIFIERS],
+        super::dictionary::Dictionary::shared(),
+        1,
+    )
+}
+
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures {
     use binary_config_parser::tree::ConfigValue;
@@ -390,6 +414,31 @@ pub mod fixtures {
 mod tests {
     use super::fixtures::{EDGES, VERTICES, donor_graphs, donor_stations, graph};
     use super::*;
+
+    /// Every target wears the one plain kit: a gun and its round, no armour, no pocket item; named "Target n", team 1.
+    #[test]
+    fn every_target_wears_the_one_plain_kit() {
+        use super::super::dictionary::Dictionary;
+        use super::super::loadouts::{AMMO_SLOTS, POCKET_SLOTS};
+        let dictionary = Dictionary::shared();
+        let first = target_profile(1);
+        for n in 1..=TARGETS {
+            let profile = target_profile(n);
+            assert_eq!(profile.name, format!("Target {n}"));
+            assert_eq!(profile.team, 1);
+            assert_eq!((profile.kits.clone(), profile.items.clone()), (first.kits.clone(), first.items.clone()));
+        }
+        assert_eq!(first.kits.len(), 1);
+        let kit = &first.kits[0];
+        let held: Vec<usize> = (0..kit.slots.len()).filter(|&slot| kit.slots[slot].is_some()).collect();
+        assert!(held.contains(&7), "a gun in hand: {held:?}");
+        for slot in held {
+            assert!(slot == 7 || AMMO_SLOTS.contains(&(slot as u8)), "slot {slot}");
+            assert!(!POCKET_SLOTS.contains(&(slot as u8)));
+        }
+        assert!(first.items.iter().all(|item| dictionary.item(item.dict_id).is_some()));
+    }
+
 
     #[test]
     fn the_donors_graph_gives_six_posts_two_crouched_and_two_loops_in_order() {
