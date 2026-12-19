@@ -94,7 +94,8 @@ package survarium.controls
          "soc_ug_station":minimap_soc_ug_station,
          "soc_ug_depository":minimap_soc_ug_depository,
          "cs_mp_firestation":minimap_cs_mp_firestation,
-         "cop_close_combat":minimap_cop_close_combat
+         "cop_close_combat":minimap_cop_close_combat,
+         "shooting_range":minimap_shooting_range
       };
       
       // The corner and Tab maps display the same unmodified bitmap. Keep only the current map
@@ -290,6 +291,13 @@ package survarium.controls
             "size":73.143,
             "posX":-418.415,
             "posY":-355.897
+         };
+         // The 0.69d shooting range: its own minimap, 100 x 90 m half-extents about (-38, 4), its
+         // height padded to 100 m for the square frame (scripts/range-069/ui.py).
+         this._minimapProps.shooting_range = {
+            "size":100,
+            "posX":-38,
+            "posY":4
          };
          this._minimapProps.level_05 = {
             "size":90,
