@@ -367,7 +367,7 @@ package
          catch(err:Error)
          {
             removeEventListener(Event.ENTER_FRAME,this.tick);
-            finish("fail: step " + (step - 1) + ": " + err);
+            finish("fail: step " + (step - 1) + ": " + err + " " + err.getStackTrace());
          }
       }
 
@@ -702,7 +702,9 @@ package
                unowned.length = 0;
                // The locked seller's items only: the locked rifle's entry there (offered from here on:
                // at the start it changed the Buy checks' locked rifle entry).
+               trace("INVMENU debug: shop");
                shop.setupShopItems([offer(LOCKED_GUN,LOCKED_SELLER,5)]);
+               trace("INVMENU debug: list");
                var offers2:Array = [];
                shop.forEachItem(function(entry:*):Boolean
                {
@@ -710,6 +712,7 @@ package
                   return false;
                });
                inventory.setupShopItems(offers2);
+               trace("INVMENU debug: listed");
                inventory.optionControl.checkbox_all_traders.selected = false;
                inventory.sellersTabPage.selectedIndex = 1;
                return true;
