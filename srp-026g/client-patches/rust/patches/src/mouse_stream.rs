@@ -745,15 +745,62 @@ impl Polling {
     }
 }
 
+/// Streams of their own for the tests of the stream's readers (the frame
+/// warp's): marks and numbers are made by a stream alone.
 #[cfg(test)]
-mod tests {
+pub mod testing {
     use super::*;
     use std::boxed::Box;
-    use std::vec::Vec;
 
-    fn moved(x: i32, y: i32) -> Packet {
+    pub fn moved(x: i32, y: i32) -> Packet {
         Packet { motion: Motion::By { x, y }, pressed: Buttons::NONE, released: Buttons::NONE, wheel: 0 }
     }
+
+    /// A stream of its own, begun at `stamp`.
+    pub fn stream(stamp: Stamp) -> (Writer, Reader) {
+        let shared = Box::leak(Box::new(Shared::unbegun()));
+        let slots: Box<[Slot]> = (0..SIZE).map(|_| Slot::empty()).collect();
+        let slots: Box<[Slot; SIZE]> = slots.try_into().unwrap_or_else(|_| panic!("SIZE slots"));
+        begin(shared, Box::leak(slots), stamp)
+    }
+
+    /// A stream whose packets come a millisecond apart (of a counter of
+    /// 1 MHz), from 0.
+    pub struct Stream {
+        writer: Writer,
+        reader: Reader,
+        at: u64,
+    }
+
+    impl Stream {
+        pub fn new() -> Stream {
+            let (writer, reader) = stream(Stamp(0));
+            Stream { writer, reader, at: 0 }
+        }
+
+        pub fn push(&mut self, packet: Packet) {
+            self.at += 1000;
+            self.writer.push(packet, Stamp(self.at));
+        }
+
+        pub fn newest(&self) -> Mark {
+            self.reader.newest()
+        }
+    }
+
+    impl Seq {
+        /// A made-up number, for a reader's test.
+        pub const fn of(n: u64) -> Seq {
+            Seq(n)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{moved, stream};
+    use super::*;
+    use std::vec::Vec;
 
     fn pressed(button: Button) -> Packet {
         Packet { pressed: Buttons::only(button), ..moved(0, 0) }
@@ -761,14 +808,6 @@ mod tests {
 
     fn released(button: Button) -> Packet {
         Packet { released: Buttons::only(button), ..moved(0, 0) }
-    }
-
-    /// A stream of its own, begun at `stamp`.
-    fn stream(stamp: Stamp) -> (Writer, Reader) {
-        let shared = Box::leak(Box::new(Shared::unbegun()));
-        let slots: Box<[Slot]> = (0..SIZE).map(|_| Slot::empty()).collect();
-        let slots: Box<[Slot; SIZE]> = slots.try_into().unwrap_or_else(|_| panic!("SIZE slots"));
-        begin(shared, Box::leak(slots), stamp)
     }
 
     fn read(reader: Reader, from: Mark, to: Mark) -> Vec<Step> {

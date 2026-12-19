@@ -13,6 +13,9 @@
 //!   for the GPU returned (`renderer.gpu_waited`, with r_gpu_sync): the
 //!   counter.
 //!
+//! - With the frame warp on (patch 420), the stamp of the mouse reading each
+//!   picture was turned to ([`turned`]), timed to its Present called.
+//!
 //! Every 1000 frames renderer::render presented, one line in srp_patches.log
 //! (`measure`). Off (the default) the three sites keep the game's bytes and
 //! the member of the Present's chain is gated off: nothing of this patch
@@ -22,7 +25,9 @@
 
 mod measure;
 
-use crate::low_latency::{self, Frame, Moment};
+use crate::by_frame;
+use crate::low_latency::Moment;
+use crate::mouse_stream::{FrameWarp, Stamp, frame_warp};
 use crate::vostok::clock::{counter, frequency};
 use crate::vostok::frame_warp_stats::{self as sites, MousePoll, StartRefused};
 use crate::vostok::frame_warp_stats_gate_Measure as MEASURE;
@@ -52,7 +57,7 @@ fn step(thread: &Thread, event: Event) {
         Measure::Collecting(collecting) => collecting.step(event),
     });
     if let Some(report) = report {
-        say(&report);
+        say(thread, &report);
     }
 }
 
@@ -94,7 +99,7 @@ pub fn on_poll(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let at = Moment(counter(thread));
     if let Some(poll) = MousePoll::at(ctx) {
         let buttons = Buttons::of(poll.held, poll.before);
-        step(thread, Event::Polled { frame: Frame(poll.ticked).next(), at, buttons });
+        step(thread, Event::Polled { frame: by_frame::ticking(poll.ticked), at, buttons });
     }
     Flow::Continue
 }
@@ -103,10 +108,17 @@ pub fn on_poll(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let at = Moment(counter(thread));
-    if let Some(ended) = low_latency::last_ended(thread) {
-        step(thread, Event::PresentCalled { frame: ended.frame.next(), at });
+    if let Some(frame) = by_frame::drawing(thread) {
+        step(thread, Event::PresentCalled { frame, at });
     }
     Flow::Continue
+}
+
+/// The frame warp drew the picture of the coming Present turned to the
+/// stream's reading stamped `reading`, an event after the frame's poll
+/// (render thread).
+pub fn turned(thread: &Thread, reading: Stamp) {
+    step(thread, Event::Turned { reading: Moment(reading.ticks()) });
 }
 
 /// renderer::render's Present returned.
@@ -132,7 +144,7 @@ fn pieces(summary: Option<Summary>) -> [Piece<'static>; 8] {
     }
 }
 
-fn say(report: &Report) {
+fn say(thread: &Thread, report: &Report) {
     let drawn = report.drawn.map_or(0, |s| s.count);
     let clicks = match report.clicks {
         Some(c) => [Text("; clicks "), Dec(c.count), Text(", poll to Present called "), Dec(c.mean), Text(" us (worst "),
@@ -151,4 +163,13 @@ fn say(report: &Report) {
         &clicks,
         &[Text("; frames with no poll "), Dec(report.unpaired)],
     ]);
+    // the warp's own line: one more would cut the line above (512 bytes)
+    if frame_warp(thread) == FrameWarp::On {
+        let turned = report.turned.map_or(0, |s| s.count);
+        parts(&[
+            &[Text("frame warp stats: "), Dec(turned),
+              Text(" pictures turned to a mouse event after their frame's poll; that reading to Present called ")],
+            &pieces(report.turned),
+        ]);
+    }
 }
