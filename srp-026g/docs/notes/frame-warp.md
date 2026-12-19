@@ -567,12 +567,15 @@ side: the margin and gun layer pieces); the forward surfaces above; the measure'
 
 ### Pictures between frames (patch 420)
 
-**Status: implemented, compiled and linked (see the end of this section for the build's numbers),
+**Status: implemented, compiled and linked (the exe of this branch, revision byte 110 for the test:
+`frame_warp` 17,182 bytes of code, 10,046 before; `mouse_stream` 2,479, 1,619 before; present.ps's
+39,144 bytes and the vertex shader's 692 among the arena's constants; the arena at 98.5 % of its
+limit 0x420000, 66,564 bytes left, 65,680 fewer than the layers left; ARENA_LIMIT unchanged),
 unit-tested (`cargo test -p patches frame_warp frame_limit`: the decision with each condition alone,
 the trigger and its cell, the schedule, the pictures at the display's rate while the mouse moves,
 the show's transitions, a window's report, the limit's step at the screen image), the programs'
-bytes checked against their sources (`tools/check frame-picture-shaders`). Not run in a game: not
-under Wine, not on Windows; nothing of it seen on screen.**
+bytes checked against their sources (`frame_picture.sh check`, the row `frame-picture-shaders`).
+Not run in a game: not under Wine, not on Windows; nothing of it seen on screen.**
 
 Between two frames of the game, whenever the mouse has moved since the reading on screen and the
 display can show another picture, the newest published frame is shown again: its picture before
