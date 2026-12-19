@@ -566,7 +566,8 @@ bytes checked against their sources (`frame_picture.sh check`, the row `frame-pi
 Run once (the first feel test, Wine and DXVK, below): the pictures did not run (58 in 1000 frames).
 The cascade it showed fixed, the wait for the logic taken from its start, the waits' asks and the
 stats made to show where the render thread is; the simulated timeline tested; built and linked
-again; not run again.**
+again (with the click split and the aimed optics merged: the arena at 99.0 %, 41,924 bytes left);
+not run again.**
 
 Between two frames of the game, whenever the mouse has moved since the reading on screen and the
 display can show another picture, the newest published frame is shown again: its picture before
