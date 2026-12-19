@@ -1,0 +1,96 @@
+#include "common.h"
+#include "bake_decal_common.h"
+
+uniform int		texture_type_index;
+
+Texture2D	t_source_diffuse;
+Texture2D	t_source_normal;
+Texture2D	t_source_fresnel;
+Texture2D	t_source_smoothness;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+struct bake_decal_output
+{
+	float4	diffuse		: SV_Target0;
+	float4	normal		: SV_Target1;
+	float4	fresnel		: SV_Target2;
+	float4	smoothness	: SV_Target3;
+};
+
+bake_decal_output read_sources( float2 uv )
+{
+	bake_decal_output	output;
+	output.diffuse		= t_source_diffuse.SampleLevel( s_nofilter, uv, 0 );
+	output.normal		= t_source_normal.SampleLevel( s_nofilter, uv, 0 );
+	output.fresnel		= t_source_fresnel.SampleLevel( s_nofilter, uv, 0 );
+	output.smoothness	= t_source_smoothness.SampleLevel( s_nofilter, uv, 0 );
+	return	output;
+}
+
+float2 source_texel_size( )
+{
+	uint2	size	= 1;
+	uint	levels;
+	if ( texture_type_index == BAKE_DECAL_TEXTURE_DIFFUSE )
+		t_source_diffuse.GetDimensions( 0, size.x, size.y, levels );
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_NORMAL )
+		t_source_normal.GetDimensions( 0, size.x, size.y, levels );
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_FRESNEL )
+		t_source_fresnel.GetDimensions( 0, size.x, size.y, levels );
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_SMOOTHNESS )
+		t_source_smoothness.GetDimensions( 0, size.x, size.y, levels );
+	return	1.0f/size;
+}
+
+float source_alpha( float2 uv )
+{
+	float	alpha;
+	if ( texture_type_index == BAKE_DECAL_TEXTURE_DIFFUSE )
+		alpha	= t_source_diffuse.SampleLevel( s_nofilter, uv, 0 ).w;
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_NORMAL )
+		alpha	= t_source_normal.SampleLevel( s_nofilter, uv, 0 ).w;
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_FRESNEL )
+		alpha	= t_source_fresnel.SampleLevel( s_nofilter, uv, 0 ).w;
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_SMOOTHNESS )
+		alpha	= t_source_smoothness.SampleLevel( s_nofilter, uv, 0 ).w;
+	else
+		alpha	= 0;
+	return	alpha;
+}
+
+bool filled( bake_decal_output sources )
+{
+	if ( texture_type_index == BAKE_DECAL_TEXTURE_DIFFUSE )
+		return	sources.diffuse.w > 0;
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_NORMAL )
+		return	sources.normal.w > 0;
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_FRESNEL )
+		return	sources.fresnel.w > 0;
+	else if ( texture_type_index == BAKE_DECAL_TEXTURE_SMOOTHNESS )
+		return	sources.smoothness.w > 0;
+	return	true;
+}
+
+bake_decal_output main( vertex_output_struct input )
+{
+	bake_decal_output	sources	= read_sources( input.uv );
+	if ( filled( sources ) )
+		return	sources;
+
+	float2	texel	= source_texel_size( );
+	for ( int x = -2; x <= 2; ++x )
+	{
+		for ( int y = -2; y <= 2; ++y )
+		{
+			float2	uv	= float2( x, y )*texel + input.uv;
+			if ( source_alpha( uv ) > 0 )
+				return	read_sources( uv );
+		}
+	}
+	return	sources;
+}
