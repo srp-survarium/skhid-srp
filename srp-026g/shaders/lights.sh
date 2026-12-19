@@ -5,8 +5,7 @@
 # The 0.26g point and spot light accumulators from sm_4_0/*.ps, all 16 permutations of each:
 # `____A_B___________________C`, A = shadow quality (r_shadow_quality 0..3), B = SSDO, C = shadowed.
 #   check: compile the stock build and compare with the shipped DXBC in <resources.db>. Expected:
-#          12 of 16 byte-identical per shader, and the four with B = 1 and C = 1 differing only in
-#          where fxc schedules one `mov r4.w, l(1.0)` (README.md). Exits 1 on anything else.
+#          all 16 of each byte-identical. Exits 1 on anything else.
 #   build: compile into db-ready blobs (the shipped blob's include records + the new DXBC) under
 #          <out>/shaders/sm_4_0/<family>.ps/<permutation>, the files of a resources patch. --pcss
 #          builds the soft-shadow variant (sm_4_0/pcss.h); further /D set its options.
@@ -38,7 +37,6 @@ for fam in point_light_accumulator spot_light_accumulator; do
       "$(winpath "$here/sm_4_0/$fam.ps")" > "$tmp/log" 2>&1 || { cat "$tmp/log" >&2; exit 1; }
     if [ "$mode" = check ]; then
       if cmp -s <(dxbc "$stock") "$tmp/out.dxbc"; then r=byte-identical; count=$((count + 1))
-      elif [ $b = 1 ] && [ $c = 1 ] && [ "$(stat -c %s "$tmp/out.dxbc")" = "$(dxbc "$stock" | wc -c)" ]; then r="same size (the one-mov scheduling difference)"
       else r=DIFF; bad=$((bad + 1)); fi
       echo "$fam $a$b$c $r"
     else
@@ -49,8 +47,8 @@ for fam in point_light_accumulator spot_light_accumulator; do
   done; done; done
 done
 if [ "$mode" = check ]; then
-  echo "$count of 32 byte-identical, $bad unexpected"
-  [ $count = 24 ] && [ $bad = 0 ]
+  echo "$count of 32 byte-identical, $bad differ"
+  [ $count = 32 ]
 else
   echo "32 blobs in $out/shaders/sm_4_0 ($([ $pcss = 1 ] && echo PCSS || echo stock))"
 fi
