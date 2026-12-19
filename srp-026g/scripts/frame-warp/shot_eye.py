@@ -5,10 +5,11 @@ real games fired (../../docs/notes/weapon_fire.md, "Which eye a shot reads").
     python3 shot_eye.py <srp-rec-table output folder>...
 
 Each folder is `srp-rec-table`'s tables of one match recording (`rec_inputs.csv`, `rec_worlds.csv`,
-`rec_bullets.csv`, each perhaps gzipped), or a folder of such folders. A player's yaw (player+490h) is changed only by his inputs, each adding its
-first half as an f32 (`apply_rotation` 0x2D8AD0), so between two saved worlds of one life it is
-known exactly at every input: the world before, plus the inputs after it in order. An interval is
-used only where that sum gives the later world's saved yaw bit for bit.
+`rec_bullets.csv`, each perhaps gzipped), or a folder of such folders (`tools/checks/shot_eye.sh`
+makes them). A player's yaw (player+490h) is changed only by his inputs, each adding its first half
+as an f32 (`apply_rotation` 0x2D8AD0), so between two saved worlds of one life it is known exactly
+at every input: the world before, plus the inputs after it in order. A shot is used only where its
+interval's sum gives the later world's saved yaw bit for bit.
 
 A bullet still on its first segment keeps the direction it left with (its saved start velocity).
 Its heading against two yaws of its shooter at its born time:
@@ -116,12 +117,13 @@ class Fit:
     """Least squares of a residual on a turn, with its standard error."""
 
     def __init__(self):
-        self.points = []
+        self.points, self.seen = [], 0
 
     def add(self, turn, residual, other):
         """`residual` against the model fitted, `other` against the other one: a point off both is left out."""
-        self.points += [(turn, residual)] if min(abs(residual), abs(other)) < OUTLIER else []
-        self.seen = getattr(self, "seen", 0) + 1
+        self.seen += 1
+        if min(abs(residual), abs(other)) < OUTLIER:
+            self.points.append((turn, residual))
 
     def slope(self):
         n = len(self.points)
