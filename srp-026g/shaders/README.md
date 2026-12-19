@@ -254,6 +254,7 @@ families above read them.
 | `gbuffer_nomaterial_pass.ps` | 30 | every target 0.5 | minutes |
 | `gbuffer_pass.ps` | 3,866 of 5,918 | the section below | hours |
 | `terrain_gbuffer_pass.ps` | 48 of 60 | the section below | an hour |
+| `vertex_base_unwrap.vs`, `vertex_base_z_shifted.vs`, `vertex_base_bake_decal_occlusion.vs` | 15 each | `vertex_base.vs` then: the statics and skinned placed at their uv (`frac`, x twice, `* 2 - 1`, y flipped, z 0.1) with the uv kept; the clip depth past 50 pulled in by 0.0002; the statics and skinned through `local_to_occlusion` (after an unused `decal_transform`) | minutes |
 | `gbuffer_emissive_pass.ps` | 142 | the alpha test samples `t_base` through `s_anisotropic`; the flicker `(sin(f * t * 2 * 3.14159265) * 0.5 + 1) * amplitude` when `.z > 0.5` (`6.283185f` is not the shipped float); `CONFIG_EMISSIVE` 2 samples `t_emission` (`psf_emissive.h`) at the uv scrolled by `uv_scrolling_parameters1`; the emission times the vertex colour's alpha (`parameters.color.a`: particles, beam trails, grass, coloured statics) | 30 min |
 
 ### The vertex inputs (`vertex_input.h` and the 13 headers it picks)
