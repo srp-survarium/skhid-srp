@@ -150,6 +150,9 @@ recover.py builds  <db> <other db> ...         per family, the permutations whos
 recover.py headers <db> [<other db> ...]       each included file's versions (mtimes) and families
 recover.py registry <db>                       the macro of every slot of the permutation names
 recover.py tables  <db> [--build 0.21d=<db> ...] [--vostok <dir>]
+recover.py vary    <db> <family> <template> [--tree <dir>] [--as <file>] [--perm P ...]
+                                               every combination of the template's //[[ a //|| b //]] blocks,
+                                               ranked: identical permutations, then listing lines apart
                                                rewrite families.tsv (and families-021d.tsv with 0.21d)
 ```
 
