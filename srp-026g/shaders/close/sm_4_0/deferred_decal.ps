@@ -1,0 +1,83 @@
+// Needs `Texture2D t_fresnel;` in common_samplers.h between t_base and the G-buffer targets (its slot
+// is 1: t_base, t_fresnel, t_normal, t_position, t_normal_map, t_smoothness); stock's has none.
+#include "common.h"
+#include "gbuffer.h"
+#include "psf_normal.h"
+
+uniform float4x4	world_to_decal;
+uniform float4x4	decal_tangent_to_view_space_matrix;
+uniform float3		s_eye_ray_corner;
+
+Texture2D	t_normal_map;
+Texture2D	t_smoothness;
+
+struct vertex_output_struct
+{
+	float4	position	: SV_Position;
+	float3	unused		: TEXCOORD0;
+	float	unused_w	: TEXCOORD1;
+};
+
+struct deferred_decal_output
+{
+	float4	normal		: SV_Target0;
+	float4	diffuse		: SV_Target1;
+	float4	parameters	: SV_Target2;
+};
+
+deferred_decal_output main( vertex_output_struct input )
+{
+	float2	tc					= input.position.xy/screen_res.xy;
+
+	float3	eye_ray;
+	eye_ray.xy					= ( 1 - tc*2 )*s_eye_ray_corner.xy;
+	float	depth				= gbuffer_read_frame_depth( tc );
+	eye_ray.xy					/= s_eye_ray_corner.z;
+	eye_ray.z					= 1;
+	float3	position			= eye_ray*depth;
+
+	float3	normal				= gbuffer_read_frame_normal( tc );
+	float3	world_normal		= mul( (float3x3)m_V2W, normal );
+	float3	world_position		= mul( m_V2W, float4( position, 1.0f ) );
+	float3	decal_position		= mul( world_to_decal, float4( world_position, 1.0f ) ).xyz;
+	float3	decal_normal		= -decal_tangent_to_view_space_matrix[2].xyz;
+	clip( decal_position.x < -1 || decal_position.y < -1 || decal_position.x > 1 || decal_position.y > 1 || decal_position.z >= 1 || decal_position.z <= 0 ? -1 : 1 );
+	if ( dot( world_normal, decal_normal ) <= 0 )
+		discard;
+
+	float3	binormal			= cross( decal_tangent_to_view_space_matrix[0].xyz, decal_normal );
+	float3	tangent				= cross( binormal, decal_tangent_to_view_space_matrix[2].xyz );
+	float3x3	tangent_to_view	= mul( (float3x3)m_V, transpose( float3x3( tangent, -binormal, decal_normal ) ) );
+
+	float4	projected			= mul( world_to_decal, float4( world_position, 1.0f ) );
+	float2	uv					= ( projected.xy*float2( 1, -1 ) + projected.w )*0.5f/projected.w;
+	float	stretch				= saturate( projected.z - 0.5f );
+	stretch						= stretch*stretch*stretch;
+	uv							= saturate( normalize( projected.xy*float2( 1, -1 )/projected.w )*stretch + uv );
+
+	deferred_decal_output	output;
+	float4	base				= t_base.Sample( s_linear, uv );
+	output.diffuse				= float4( convert_from_linear_space( base.rgb ), base.a );
+#if CONFIG_TNORMAL
+	float3	decal_tangent_normal = psf_tnormal( t_normal_map, uv );
+	output.normal				= float4( gbuffer_pack_normal( normalize( mul( tangent_to_view, decal_tangent_normal ) ) ), 0, base.a );
+#else
+	output.normal				= 0;
+#endif
+#if CONFIG_TFRESNEL || CONFIG_TROUGHNESS
+#	if CONFIG_TROUGHNESS
+	float	smoothness			= t_smoothness.Sample( s_linear, uv ).x;
+#	else
+	float	smoothness			= 0;
+#	endif
+#	if CONFIG_TFRESNEL
+	float	fresnel				= t_fresnel.Sample( s_linear, uv ).x;
+#	else
+	float	fresnel				= 0;
+#	endif
+	output.parameters			= float4( fresnel, 1 - smoothness, 0, base.a );
+#else
+	output.parameters			= 0;
+#endif
+	return	output;
+}
