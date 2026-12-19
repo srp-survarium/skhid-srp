@@ -60,8 +60,11 @@ pub struct Draw<'t> {
 
 /// The held item's look, by its vtable's look methods.
 enum Held {
-    /// weapon_core's: the recoil's climb in the view.
-    Weapon { client: bool },
+    /// weapon_core's, the recoil's climb in the view, of a client weapon
+    /// (its vtable WEAPON_VTABLE: an optic and an aim, update_camera's zoom).
+    ClientWeapon,
+    /// weapon_core's of another weapon class.
+    Weapon,
     /// active_object's: the look pitch alone.
     Plain,
 }
@@ -144,12 +147,12 @@ impl<'t> Draw<'t> {
         let item = item.ok_or(Fixed::HeldItem)?;
         let climb = match held(item).ok_or(Fixed::HeldItem)? {
             Held::Plain => Climb::Rested(0.0),
-            Held::Weapon { client } => {
-                // SAFETY: a weapon (its look methods weapon_core's): a client
-                // weapon's optic (+1808h) and aim (+5FCh), update_camera's
-                // reads (0x1F34D8, 0x1F350F), written by its tick on this
-                // thread.
-                let scoped = client && unsafe { item.weapon().optics().is_some() && read(item.weapon().aim_progress()) > 0.0 };
+            held @ (Held::ClientWeapon | Held::Weapon) => {
+                // SAFETY: a client weapon (its vtable checked): its optic
+                // (+1808h) and aim (+5FCh), update_camera's reads (0x1F34D8,
+                // 0x1F350F), written by its tick on this thread.
+                let scoped = matches!(held, Held::ClientWeapon)
+                    && unsafe { item.weapon().optics().is_some() && read(item.weapon().aim_progress()) > 0.0 };
                 if scoped {
                     return Err(Fixed::Scoped);
                 }
@@ -198,7 +201,7 @@ fn held(item: raw::Item) -> Option<Held> {
     let slots = unsafe { (read(methods.look_pitch()), read(methods.apply_look_pitch())) };
     match slots {
         (raw::image::WEAPON_CORE_LOOK_PITCH, raw::image::WEAPON_CORE_APPLY_LOOK_PITCH) => {
-            Some(Held::Weapon { client: vtable == raw::image::WEAPON_VTABLE })
+            Some(if vtable == raw::image::WEAPON_VTABLE { Held::ClientWeapon } else { Held::Weapon })
         }
         (raw::image::ACTIVE_OBJECT_LOOK_PITCH, raw::image::ACTIVE_OBJECT_APPLY_LOOK_PITCH) => Some(Held::Plain),
         _ => None,
