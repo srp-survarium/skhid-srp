@@ -1768,6 +1768,7 @@ va	name	location	role	basis
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	ESI	AO stage receiver	inferred
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	ECX	renderer	inferred
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	EAX	renderer context	inferred
+0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	ECX	the stage: slot +1Ch of its vtable (0x9F363C); execute calls it first (0x17D8A4..0x17D8AC) and leaves without a pass when it is 0 (0x17D8B0)	observed
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	ECX	AO stage receiver	inferred
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	ECX	AO stage receiver: +4 the renderer context; its effects +14h effect_ssao_accumulation (0x1CE5D0), +18h effect_decode_position (0x17CDA0: the pass into render target 1, 0x17D92B..0x17D987), +1Ch effect_ssdo (0x1CE930), +20h and +24h the two filter effects (0x17E080, 0x17EBF0: without and with SSDO); its constant hosts +3Ch ao_parameters, +40h s_eye_ray_corner (set for the decode, SSAO and filter passes: 0x17D94C, 0x17DA9A, 0x17DB60), +44h prev_view, +48h prev_ssao_valid (the constructor 0x17CEC0: 0x17CF25..0x17D081)	observed
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	entry ESP+4	effect compiler object forwarded to state/pass methods	observed
@@ -4519,6 +4520,7 @@ va	name	location	role	basis
 0x003e31e0	vostok::render::xs_descriptor<vostok::render::gs_data>::use_texture	stack+4	texture binding name copied into EBP	inferred
 0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	EAX	shader descriptor receiver copied into ESI	inferred
 0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	stack+4	texture binding name copied into EBP	inferred
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	EAX	the shader whose texture records are searched: a compiler's descriptor (effect_compiler +504E4h, +561F8h, +5BF08h: set_texture 0x3D99BB..0x3D9A0C) or a hardware shader itself (res_xs_hw), whose fields from +4 the descriptor holds at the same offsets after the hardware shader's pointer (0x3E3190 and 0x3E3140 copy +4 on with 0x3E3350, the vertex one 0x3E3010 with 0x3E3290: the records' vector +8F4h of the copy, +8F8h of either object)	observed
 0x003e33e0	vostok::render::shader_constant_table::operator=	EDI	source constant-table pointer	observed
 0x003e33e0	vostok::render::shader_constant_table::operator=	entry ESP+4	destination constant-table pointer	observed
 0x003f2590	vostok::network_core::udp_match_client::start_receiving	ECX	UDP-client receiver	observed

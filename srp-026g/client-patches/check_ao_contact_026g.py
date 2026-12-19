@@ -5,15 +5,19 @@ vostok/ssao.rs; ../docs/notes/renderer-026g.md 5.6), in the default build beside
     python check_ao_contact_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. Three steps of stage_ambient_occlusion::execute run in both exes over a
-made-up stage, effect, scene view, render options and stack; every import a failure,
-GetCurrentThreadId 1:
+made-up stage, its effects with their passes and shaders, scene view, render options and stack;
+every import a failure, GetCurrentThreadId 1:
 
 - `ssao.decode_position` (0x17D92B, mov edi,[ebp+4] / mov eax,[ebp+18h]) to the stage's first pass
   (its apply_pass call, 0x17D93D) or past it (0x17D987, the depth downsample): the original always
   draws the pass (decode_position.ps into $user$frame_position_downsampled, render target 1); the
-  build goes past it unless SSDO will draw (options::use_ssdo: quality 3 with r_ssdo), whatever the
-  map's ao_radius, since only the SSDO program reads that target, and draws it as the original
-  does with SSDO.
+  build draws it, as the original does, only when a shader of a pass that can follow declares
+  t_frame_position_downsampled (the game's own use_texture 0x3E31E0, run here on made-up hardware
+  shaders): any technique of the SSAO effect (stage +14h), or the SSDO effect's (+1Ch) technique 0
+  when SSDO will draw (options::use_ssdo: quality 3 with r_ssdo), whatever the map's ao_radius.
+  With the players' programs (ssao-filter's ssdo.ps) no frame draws it; with the stock ssdo.ps a
+  frame with SSDO does; a vertex or geometry shader counts as a pixel shader does; the effects
+  are only read.
 - `ssao.technique` (0x17DA44, mov [eax+5620h],ecx) to 0x17DA4A: the original stores the
   technique it chose (0 at r_ambient_occlusion_quality 1, 1 at 2 and 3); the build stores 2 or 3
   when the scene view's ao_radius (+28Ch) is 0 or more (the contact twins the compile adds), the
@@ -46,6 +50,7 @@ OPTIONS_SLOT = 0x2260498                                       # the render opti
 THREAD_SLOT = 0x870118
 ENGINE_TSV = "engine_026g.tsv"
 DATA, STACK, STUBS = 0x30000000, 0x21000000, 0x31000000
+EFFECTS, EFFECTS_SIZE = 0x32000000, 0x20000                    # the SSAO and SSDO effects, made up
 FORBIDDEN, THREAD = STUBS, STUBS + 0x10
 EFFECT, VIEW = DATA, DATA + 0x8000
 STAGE, CONTEXT, OPTIONS, DECODE_EFFECT = DATA + 0x9000, DATA + 0xA000, DATA + 0xF000, DATA + 0x6000
@@ -60,19 +65,41 @@ PASSES = (
     ("quality 2/3, a map switched off (-1.5)", 1, 1.2, -1.5),
     ("quality 1, a radius that is no number", 0, 1.0, float("nan")),
 )
-# (what, r_ambient_occlusion_quality, r_ssdo, the scene view's ao_radius, whether the build draws the pass)
+# (what, r_ambient_occlusion_quality, r_ssdo, the scene view's ao_radius)
 DECODES = (
-    ("quality 1, a native map (1.25)", 1, 0, 1.25, False),
-    ("quality 2, a native map", 2, 0, 1.25, False),
-    ("quality 3 without r_ssdo", 3, 0, 1.25, False),
-    ("quality 2 with r_ssdo set (no SSDO below quality 3)", 2, 1, 1.25, False),
-    ("quality 1, a radius of 0", 1, 0, 0.0, False),
-    ("quality 1, a map switched off (-1.25: 0.26g's technique)", 1, 0, -1.25, False),
-    ("quality 2, a map switched off (-1.5)", 2, 0, -1.5, False),
-    ("quality 3 without r_ssdo, a map switched off", 3, 0, -1.5, False),
-    ("quality 1, a radius that is no number", 1, 0, float("nan"), False),
-    ("quality 3 with r_ssdo (the SSDO pass reads the target)", 3, 1, 1.25, True),
-    ("quality 3 with r_ssdo, a map switched off", 3, 1, -1.5, True),
+    ("quality 1, a native map (1.25)", 1, 0, 1.25),
+    ("quality 2, a native map", 2, 0, 1.25),
+    ("quality 3 without r_ssdo", 3, 0, 1.25),
+    ("quality 2 with r_ssdo set (no SSDO below quality 3)", 2, 1, 1.25),
+    ("quality 1, a radius of 0", 1, 0, 0.0),
+    ("quality 1, a map switched off (-1.25: 0.26g's technique)", 1, 0, -1.25),
+    ("quality 2, a map switched off (-1.5)", 2, 0, -1.5),
+    ("quality 3 without r_ssdo, a map switched off", 3, 0, -1.5),
+    ("quality 1, a radius that is no number", 1, 0, float("nan")),
+    ("quality 3 with r_ssdo (the SSDO pass is drawn)", 3, 1, 1.25),
+    ("quality 3 with r_ssdo, a map switched off", 3, 1, -1.5),
+)
+# The textures the stage's shaders declare (their DXBC's reflection): a pass is (vertex, geometry,
+# pixel), None for no geometry shader. HALF is render target 1's name in a shader.
+HALF = "t_frame_position_downsampled"
+DEPTH = ("t_normal", "t_position", "t_random_rotates", "t_frame_depth_downsampled")
+V011W = ("t_position", "t_normal", "t_random_rotates")
+PASS = ((), None, DEPTH)                                       # no texture in the vertex shader, no geometry shader
+# effect_ssao_accumulation's six techniques (0.26g's two, the contact pair, 0.11e's pair) and
+# effect_ssdo's one, as the players' files compile them (ssao-filter's ssdo.ps reads the depth)
+SSAO = (PASS, PASS, PASS, PASS, ((), None, V011W), ((), None, V011W))
+SSDO = ((), None, ("t_normal", "t_random_rotates", "t_position"))
+STOCK_SSDO = ((), None, ("t_normal", "t_random_rotates", HALF))
+READS = ((), None, DEPTH + (HALF,))
+NEVER, WITH_SSDO, ALWAYS = "in no frame", "with SSDO", "in every frame"
+# (what, the SSAO effect's passes, the SSDO effect's pass, when the build draws the position pass)
+PROGRAMS = (
+    ("the players' programs", SSAO, SSDO, NEVER),
+    ("the stock ssdo.ps", SSAO, STOCK_SSDO, WITH_SSDO),
+    ("0.26g's quality 1 program declaring the texture", (READS,) + SSAO[1:], SSDO, ALWAYS),
+    ("the last technique's program declaring it", SSAO[:5] + (READS,), SSDO, ALWAYS),
+    ("the SSDO pass's vertex shader declaring it", SSAO, ((HALF,), None, SSDO[2]), WITH_SSDO),
+    ("an SSAO pass's geometry shader declaring it", SSAO[:2] + (((), (HALF,), DEPTH),) + SSAO[3:], SSDO, ALWAYS),
 )
 KEPT = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP)
@@ -90,7 +117,7 @@ class Run:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
-        for at, size in ((DATA, 0x10000), (STACK, 0x10000), (STUBS, 0x1000)):
+        for at, size in ((DATA, 0x10000), (STACK, 0x10000), (STUBS, 0x1000), (EFFECTS, EFFECTS_SIZE)):
             emu.mem_map(at, size, UC_PROT_ALL)
         emu.mem_write(THREAD, bytes.fromhex("b801000000c3"))     # GetCurrentThreadId: mov eax,1 / ret
         self.forbidden = []
@@ -103,6 +130,49 @@ class Run:
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value & 0xFFFFFFFF))
+
+    def effects(self, ssao, ssdo):
+        """The stage's SSAO and SSDO effects as their compiles leave them: a res_effect's techniques
+        (+5624h..+5628h), a technique's passes (+8..+0Ch), a pass's vertex, geometry and pixel shader
+        (+8, +0Ch, +10h), a shader's hardware shader (+4, 0 for none) and its texture records
+        (+8F8h..+8FCh, 54h each: the name's pointer, the name at +0Ch)."""
+        emu = self.emu
+        emu.mem_write(EFFECTS, bytes(EFFECTS_SIZE))
+        free = EFFECTS
+
+        def room(size):
+            nonlocal free
+            at, free = free, free + ((size + 15) & ~15)
+            assert free <= EFFECTS + EFFECTS_SIZE
+            return at
+
+        def shader(textures):
+            at = room(0x1C)
+            if textures is not None:
+                hardware, records = room(0x900), room(0x54 * len(textures))
+                for index, name in enumerate(textures):
+                    self.word(records + 0x54 * index, records + 0x54 * index + 0xC)
+                    emu.mem_write(records + 0x54 * index + 0xC, name.encode() + b"\0")
+                self.word(hardware + 0x8F8, records)
+                self.word(hardware + 0x8FC, records + 0x54 * len(textures))
+                self.word(at + 4, hardware)
+            return at
+
+        def effect(passes):
+            at, slots = room(0x5630), room(4 * len(passes))
+            for index, shaders in enumerate(passes):
+                technique, first, the_pass = room(0x10), room(4), room(0x18)
+                self.word(slots + 4 * index, technique)
+                self.word(technique + 8, first)
+                self.word(technique + 0xC, first + 4)
+                self.word(first, the_pass)
+                for offset, textures in zip((8, 0xC, 0x10), shaders):
+                    self.word(the_pass + offset, shader(textures))
+            self.word(at + 0x5624, slots)
+            self.word(at + 0x5628, slots + 4 * len(passes))
+            return at
+
+        return effect(ssao), effect((ssdo,))
 
     def stub(self, emu, address, size, _):
         self.forbidden.append(hex(struct.unpack("<I", bytes(emu.mem_read(emu.reg_read(UC_X86_REG_ESP), 4)))[0]))
@@ -130,13 +200,17 @@ class Run:
             "stack pointer": emu.reg_read(UC_X86_REG_ESP) - SP,
         }
 
-    def decode(self, quality, ssdo, radius):
+    def decode(self, quality, ssdo, radius, ssao_passes, ssdo_pass):
         emu = self.emu
         self.word(OPTIONS_SLOT, OPTIONS)
         emu.mem_write(OPTIONS + 0xEC, struct.pack("<I", quality))
         emu.mem_write(OPTIONS + 0x106, bytes([ssdo]))
         emu.mem_write(STAGE + 4, struct.pack("<I", CONTEXT))
         emu.mem_write(STAGE + 0x18, struct.pack("<I", DECODE_EFFECT))
+        ssao_effect, ssdo_effect = self.effects(ssao_passes, ssdo_pass)
+        self.word(STAGE + 0x14, ssao_effect)
+        self.word(STAGE + 0x1C, ssdo_effect)
+        made = bytes(emu.mem_read(EFFECTS, EFFECTS_SIZE))
         emu.mem_write(CONTEXT + 0x4170, struct.pack("<I", VIEW))
         emu.mem_write(VIEW + 0x288, struct.pack("<2f", 1.0, radius))
         emu.mem_write(DECODE_EFFECT + 0x5620, struct.pack("<I", 0x77777777))
@@ -145,6 +219,7 @@ class Run:
                 UC_X86_REG_EDX: 0x22222222, UC_X86_REG_ESI: 0, UC_X86_REG_EDI: 0x66666666,
                 UC_X86_REG_EBP: STAGE}
         out = self.run(DECODE, DECODE_PASS, regs, other_end=DOWNSAMPLE)
+        out["effects"] = bytes(emu.mem_read(EFFECTS, EFFECTS_SIZE)) == made
         out["technique"] = struct.unpack("<I", bytes(emu.mem_read(DECODE_EFFECT + 0x5620, 4)))[0]
         out["frame"] = bytes(emu.mem_read(SP, 0x40))
         return out
@@ -196,10 +271,15 @@ def main():
              at(original, site, len(want)).hex())
         case(f"{site:#x}: hooked in the build", at(built, site, 1) == b"\xe9", at(built, site, 1).hex())
     stock_run, build_run = Run(original), Run(bytes(built))
-    for what, quality, ssdo, radius, drawn in DECODES:
-        was, now = stock_run.decode(quality, ssdo, radius), build_run.decode(quality, ssdo, radius)
+    frames = [(f"{programs}, {what}", quality, ssdo, radius, ssao_passes, ssdo_pass,
+               when == ALWAYS or (when == WITH_SSDO and quality == 3 and ssdo == 1))
+              for programs, ssao_passes, ssdo_pass, when in PROGRAMS for what, quality, ssdo, radius in DECODES]
+    for what, quality, ssdo, radius, ssao_passes, ssdo_pass, drawn in frames:
+        was = stock_run.decode(quality, ssdo, radius, ssao_passes, ssdo_pass)
+        now = build_run.decode(quality, ssdo, radius, ssao_passes, ssdo_pass)
         case(f"{what}: the original draws the position pass", was["end"] == DECODE_PASS and was["technique"] == 0,
              f"{was['end']:#x}, technique {was['technique']:#x}")
+        case(f"{what}: the build only reads the effects", now["effects"])
         if drawn:
             case(f"{what}: the build draws it", now["end"] == DECODE_PASS, f"{now['end']:#x}")
             keys = ("registers", "flags", "stack pointer", "frame", "technique")
@@ -237,8 +317,9 @@ def main():
         raise SystemExit(f"patch 240: {failed} failed")
     print(f"patch 240: {len(PASSES)} passes: the contact twin (technique 2, 3) on a map whose ao_radius is 0 or more, "
           f"0.26g's below 0 with the radius's magnitude sent; registers, flags and stack the original's; the "
-          f"compile's three sites hooked; {len(DECODES)} frames: the half-resolution position pass drawn only "
-          f"with SSDO")
+          f"compile's three sites hooked; {len(frames)} frames ({len(PROGRAMS)} sets of programs at {len(DECODES)} "
+          f"settings): the half-resolution position pass drawn only when a shader of an SSAO technique, or of "
+          f"the SSDO pass in a frame with SSDO, declares its texture")
 
 
 if __name__ == "__main__":

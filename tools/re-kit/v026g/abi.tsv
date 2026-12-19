@@ -691,6 +691,7 @@ va	name	source	ret_cleanup	result
 0x0017c2f0	vostok::render::stage_pre_rain::render_rain_shadow_map	manual	8	
 0x0017ca20	vostok::render::stage_pre_rain::execute	manual	0	
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	manual	0	
+0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	manual	0	EAX: 1 when its six effect pointers (+14h, +18h, +1Ch, +20h, +24h, +28h) are all set, else 0
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	manual	0	
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	manual	0	
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	manual	12	
@@ -1944,9 +1945,9 @@ va	name	source	ret_cleanup	result
 0x003e3060	vostok::render::xs_descriptor<vostok::render::vs_data>::set_texture	manual	8	
 0x003e3060	vostok::render::xs_descriptor<vostok::render::gs_data>::set_texture	manual	8	
 0x003e3060	vostok::render::xs_descriptor<vostok::render::ps_data>::set_texture	manual	8	
-0x003e31e0	vostok::render::xs_descriptor<vostok::render::vs_data>::use_texture	manual	4	
-0x003e31e0	vostok::render::xs_descriptor<vostok::render::gs_data>::use_texture	manual	4	
-0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	manual	4	
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::vs_data>::use_texture	manual	4	AL: 1 when one of the receiver's texture records (the vector +8F8h..+8FCh, 54h a record, its name's pointer first) has the name (0x3E327D), else 0 (0x3E3274); the rest of EAX is not set
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::gs_data>::use_texture	manual	4	AL: 1 when one of the receiver's texture records (the vector +8F8h..+8FCh, 54h a record, its name's pointer first) has the name (0x3E327D), else 0 (0x3E3274); the rest of EAX is not set
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	manual	4	AL: 1 when one of the receiver's texture records (the vector +8F8h..+8FCh, 54h a record, its name's pointer first) has the name (0x3E327D), else 0 (0x3E3274); the rest of EAX is not set
 0x003e33e0	vostok::render::shader_constant_table::operator=	manual	4	EAX: EAX destination table pointer
 0x003f2590	vostok::network_core::udp_match_client::start_receiving	manual	0	
 0x003f2610	vostok::network_core::udp_match_client::connect_impl	manual	8	

@@ -546,6 +546,9 @@ engine_sort_models	0x13c160	ESP+4:vector ESP+8:pass ESP+12:flag	void engine_sort
 engine_surface_material_effects	0x158870	EAX:surface	struct material_effects *engine_surface_material_effects(struct render_surface *surface)	thunk	
 engine_shader_lod_index	0x158d20	ESP+4:receiver	unsigned char engine_shader_lod_index(struct render_surface_instance *instance)	stdcall	
 engine_use_ssdo	0x3cd440	EAX:options	unsigned int engine_use_ssdo(const struct render_options *options)	thunk	
+engine_vs_uses_texture	0x3e31e0	EAX:shader ESP+4:name	unsigned int engine_vs_uses_texture(const struct vs_hardware *shader, const char *name)	thunk	
+engine_gs_uses_texture	0x3e31e0	EAX:shader ESP+4:name	unsigned int engine_gs_uses_texture(const struct gs_hardware *shader, const char *name)	thunk	
+engine_ps_uses_texture	0x3e31e0	EAX:shader ESP+4:name	unsigned int engine_ps_uses_texture(const struct ps_hardware *shader, const char *name)	thunk	
 engine_image_source_size	Scaleform::Render::ImageSource+0x14	ECX:source ESP+4:size	void engine_image_source_size(struct image_source *source, struct image_size *size)	virtual	
 engine_texture_made_on_this_thread	Scaleform::Render::TextureManager+0x1c	ECX:manager	unsigned char engine_texture_made_on_this_thread(struct texture_manager *manager)	virtual	
 engine_malloc_geometry	0x0e4f90	ESI:allocator EAX:size ESP+4:description	struct collision_geometry *engine_malloc_geometry(void *allocator, unsigned int size, const void *where)	thunk	
