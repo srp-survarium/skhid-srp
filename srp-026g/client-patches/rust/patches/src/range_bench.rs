@@ -442,14 +442,14 @@ mod tests {
         let magic = 0xA7u64 << 56;
         let records = [
             Record { id: 11, dict: DECAL, value: 0x1234, slot: 0 },
-            Record { id: 12, dict: 650, value: magic | 3 << 48 | 900, slot: 3 },
+            Record { id: 12, dict: 650, value: magic | 3 << 48 | 901, slot: 3 },
         ];
         let owned = Owned { dict: GUN, records: crate::vostok::Records::of(&records).unwrap(), rolls: 2 };
         let made = Made { owned: Some(owned) };
         let shown = build(&request([0, u32::from(MUZZLE), 0, 0], 0, 0, 5).unwrap(), &made, Some(Parts::default())).unwrap();
         let back = Logical::unpack(shown.records.as_slice()).unwrap();
         assert_eq!(back.get(Slot::Decal0).map(|h| (h.dict(), h.value())), Some((DECAL, 0x1234)));
-        assert_eq!(back.get(Slot::Camo).map(|h| h.dict()), Some(900));
+        assert_eq!(back.get(Slot::Camo).map(|h| h.dict()), Some(901));
         assert_eq!(back.get(Slot::Scope), None);
         assert_eq!(back.get(Slot::Muzzle).map(|h| h.dict()), Some(u32::from(MUZZLE)));
         assert_eq!(shown.owned, Some(5));
