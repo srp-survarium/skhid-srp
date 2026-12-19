@@ -49,6 +49,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Turn at the present stage | 420 | `frame_warp.rs`, `frame_warp/shown.rs`, `by_frame.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
 | Our device context | 423 | `device_context.rs`, `vostok/device_context.rs`, `d3d11_context_026g.tsv` | stream (its switch) |
 | Layers | 420 | `frame_warp/layers.rs`, `vostok/frame_layers.rs`, `shaders/sm_4_0/frame_layer.vs`, `.ps` | turn at present, our device context |
+| Aimed optics | 420, 386 | `frame_warp/glass.rs`, `vostok/frame_glass.rs`, `scope_reticle.rs`, `shaders/sm_4_0/frame_glass.ps` | turn at present, our device context |
 | Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs` | turn at present, our device context, layers |
 | Click split | 421 | `frame_warp/split.rs` | stream, show records |
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
@@ -394,10 +395,12 @@ projection })` or `Fixed(why)`, the first that holds of:
 - `HeldItem`: the held item's (+128h) look methods (its vtable's +8, +0Ch) neither
   weapon_core's (0x2E0F60, 0x2E0FB0) nor active_object's (0x3035F0, 0x303600): the only two pairs
   in the exe (every reference of the four functions: two weapon vtables, five others);
-- `Scoped`: a client weapon (vtable 0xA04174) with an optic (+1808h) and its aim (+5FCh) above 0
-  ("Scopes" below);
 - `Projection`: the world's projection (+4Ch, `camera_projection`) has no m00 and m11 a picture has;
 - `NoStream`: `raw_mouse::polled_to` none (the mouse is not the stream's).
+
+Aimed through an optic is turnable (until the "Aimed optics" piece it was `Scoped`, a fixed view).
+One more reason is the render thread's, at the screen image: `Glass(why)`, the frame's first-person
+glass or marks were met and not made first person ("Aimed optics").
 
 Then: the mark is `polled_to` (the poll of this tick read up to it); the look is the player's yaw
 (+490h), look pitch (+48Ch) and, for a weapon, the recoil calculator's climb (+478h) with its
@@ -471,26 +474,11 @@ samples and binds as a target later (the engine never unbinds a pixel texture). 
 the view of render scale's depth stays on its slot until a stage binds another there or the next
 frame binds that depth as its target (the same forced unbinding).
 
-**Scopes: aimed through an optic is shown as drawn (`Fixed::Scoped`).** The optic's surround
-(the PSO-1's black tube) is an opaque first-person surface: depth below 0.12, kept. Its
-reticle is not: patch 386's marks (`weapons/modules/scopes/scope_aimgrid`, `weapons/loc2/scope_reddot`,
-the two `collimator_glowing_dot_red`) are surfaces render_forward_models draws (patch 386 selects
-them there, and draws them again after bloom through `execute_foreground` with the same states),
-and the forward family's compile (`effect_fstage_default_materials::compile` 0x1D8F40) sets depth
-test LESS_EQUAL and no depth write right after compile_begin (0x1D913E, whatever compile_begin set
-by the material's blend, 0x1CD1EB..0x1CD311; nothing in the compile writes it again; with the
-compiler's +61F4Ch set neither sets a state: not read). The collimators' dots are transparent
-(`constant_transparency` 0.3) with no other pass; whether the magnified grids' black material
-also has an opaque G-buffer pass is not read. So the depth under a dot is the world's behind the
-glass, and present.ps would turn it with the world: the dot would leave the point the shot goes
-to by the turn.
-A fix would give the marks a depth write in the first person's slice (a state of their own in
-patch 386's redraw, alpha-tested so a dot's quad does not mark a square of world as first person):
-not small, not done. So a client weapon with an optic (+1808h) and its aim above 0 is a fixed
-view; an optic not aimed (its reticle is the aimed model's) and iron sights (geometry, G-buffer)
-are turned. The lens tint, a muzzle flash, smoke and any other first-person forward surface write
-no depth either: they are fetched as the world behind them, turned with it (not seen; the gun
-layer's concern).
+**Scopes.** Until the "Aimed optics" piece a client weapon with an optic (+1808h) and its aim
+(+5FCh) above 0 was shown as drawn (`Fixed::Scoped`): its reticle writes no depth (the forward
+compile, 0x1D913E) and would turn with the world. That piece makes the first person's forward
+surfaces first person where they hide or outshine the world, and removed the case; its section has
+what is drawn while aimed and what keeps each.
 
 **Screenshots and captures** (patch 152 at `render.flash_ui`, F12 without the interface, and at
 the Present, F11; `capture.rs` at `render.flash_ui`) read the back buffer after the screen image's
@@ -522,8 +510,8 @@ gain: the reading's age at the Present, from a frame or more down to the present
 Scaleform's.
 
 **The log lines.** `frame warp: the pictures turned` and `frame warp: the pictures as drawn: <why>`
-when the frames' views change between the two (aiming through an optic makes two; at most 500 a
-run, then `frame warp: no more lines of the views`); `frame warp: the first turned picture, to the
+when the frames' views change between the two (at most 500 a run, then `frame warp: no more lines
+of the views`); `frame warp: the first turned picture, to the
 stream's event <n>; the depth the render output's|render scale's, taken` (or `not taken (no
 t_srp_frame_depth in present.ps: is the pack render-scale@4 in this game?)`: ps_texture_set found
 no such name in the screen image's program).
@@ -556,14 +544,14 @@ side: the margin and gun layer pieces); the forward surfaces above; the measure'
   `frame warp: the first turned picture, ...; the depth ..., taken`, and every 1000 frames patch
   422's report and its `... pictures turned to a mouse event after their frame's poll; that reading
   to Present called ...` (expected: well under a frame, against the report's poll to Present
-  called of one to three frames). Aiming through an optic: `the pictures as drawn: aimed through an
-  optic`, and back.
+  called of one to three frames). Aiming through an optic: no line (it turns; "Aimed optics").
 - On screen: in the first person, a turn feels as if the frame rate were the same but the view
   follows the hand sooner; the gun, hands and HUD stay as drawn; beside the gun and at the screen's
   edges the turn uncovers world not drawn (stretched, the margin and gun layer pieces). Wrong
   signs: the world moving against the mouse, a jump at every frame, the gun or the reticle swimming
   with the world, a black or frozen picture. Compare render scale 100 % and 125 %; aim through an
-  optic (no warp there); `r_foreground_pass 0` in the console makes every picture as drawn.
+  optic ("Aimed optics" says what to look at); `r_foreground_pass 0` in the console makes every
+  picture as drawn.
 
 ### Show thread (patch 420, later stage)
 
@@ -807,6 +795,187 @@ drawn as without them (<why>); said once` for a frame with nothing to keep.
   after a size change; the exit without a crash report.
 - Frame rate as without the switch (the copies and the draw); the HUD's colours as before (the
   rounding is a level at most, not visible).
+
+### Aimed optics (patches 420, 386)
+
+**Status: implemented, compiled and linked (the exe of this branch, 2026-12-19: the arena at 97.0 %
+of its limit 0x420000, 128,148 bytes left, 4,096 fewer than the layers' 132,244 with the shader's
+684; ARENA_LIMIT unchanged), unit-tested (`cargo test -p patches`: patch 386's choices with the warp
+off and on, a frame's glass its own, the depth writer's desc). Not run in a game: not under Wine,
+not on Windows; nothing of it seen on screen.**
+
+Aimed through an optic was shown as drawn (`Fixed::Scoped`): exactly while a player aims and shoots
+the warp was off. The reason: the reticle marks are forward surfaces, and the forward compile
+(`effect_fstage_default_materials::compile` 0x1D8F40) sets the depth test LESS_EQUAL and no depth
+write (0x1D913E, over what compile_begin set by the blend mode), so the depth under a mark is the
+world's and present.ps turns the mark with the world, away from the point the shot goes to. This
+piece makes every first-person forward surface first person where it hides or outshines the world,
+and removes `Scoped`.
+
+**What is drawn while aimed** (read 2026-12-19: the live aimed models of every scope item's
+`data/aimed_model`, their `material_settings`, each material's stages and switches, the lens maps'
+alpha decoded; the forward compile's blend states from compile_begin's switch 0x1CD1D2:
+`blend_mode` 0 opaque, 1 SRC_ALPHA / INV_SRC_ALPHA, 2 SRC_ALPHA / ONE, 3 ZERO / SRC_COLOR, 4 ONE /
+ONE reverse-subtracted, every one with alpha ONE / ZERO, depth written only by 0 and never by a
+forward surface). "Before" is patch 420 before this piece, aimed frames counted as turned (they were
+shown as drawn).
+
+| Surface | Material, kind | Depth | Before | Right? | Now |
+|---|---|---|---|---|---|
+| Housing, eyepiece, rails, the guns' own optics' bodies | G-buffer (`complex`) | first person | kept | right | kept |
+| Magnified grid and numbers (`scope_aimgrid_s`) | `weapons/loc2/scope_aimgrid`, G-buffer, black (`scope-grid-1.json`; `weapons/modules/scopes/scope_aimgrid` before it is G-buffer too) | first person | kept | right | kept |
+| Magnified centre dot (`scope_reddot_s`) | `weapons/loc2/scope_reddot`, forward, blend 1, transparency 1 (opaque), red x 2; patch 386 mark | none | turned | wrong | kept |
+| Magnified lens (`scope_lense_1p_s`) | `weapons/loc2/scope_lense_1p`, `forward_lens`: its forward stage blends black by its map's alpha (0 in a disc, 1 outside it, a soft edge of about 3 % of the map), by the view's angle (`forward_default_view_angle_dependent`); a lit stage (additive specular); a distortion stage of scale 0 | none | turned: the dark ring slides against the eyepiece | wrong (ring), right (window) | ring kept, window turned |
+| Collimator dot or ring (`collimator_glowing_dot_s`, the second sights' too) | `weapons/modules_069/collimator_glowing_dot_red`, forward, blend 1, transparency 0.3, red x 20 (4.8 of light added); mark | none | turned | wrong | kept |
+| Chosen reticle (patch 396's appended material on the pattern quad) | `weapons/reticles_069/reticle`, forward, blend 2 (added), the atlas as emission and alpha, its multiplier 0.88 to 5; mark | none | turned | wrong | kept where its light is 0.25 or more |
+| The guns' own EOTech 552 and Walther (items 2206, 2207) emitters | `weapons/attach/eotech_552/eotech_552_emissive` (transparency 0.2, x 10), `walther_comp2/walther_comp2_emissive` (0.2, x 15), forward blend 1; no patch 386 marks (drawn in the normal forward passes) | none | turned | wrong | kept |
+| Their glass | `eotech_552_glass`, `walther_comp2_glass`: forward blend 1, transparency 0.1 times the map, emission map x 15 | none | turned | wrong where it shows a marking | kept where it moves the cover by half |
+| 0.26g's own scopes (304 PSO-1, 69 Leupold, 362 1P69) lens | `weapons/pso_1_lens` (`forward_lighting_no_distort`), `leupold_lens_aim`, `1p_69_giperon_lens_aim` (`forward_lens`): black by a map whose lens part is a clear window in an opaque surround (alpha read) | none | turned: the surround slides | wrong | surround kept, window turned |
+| Their reticle | not in the lens map (its alpha and colour are the window): one of the aimed model's G-buffer surfaces (LIKELY, not seen) | first person | kept | right | kept |
+| Collimators' aimed glass | none: the pack leaves the first-person lens out of every collimator's aimed model | - | - | - | - |
+| Metro items 2151, 2152's own models | glass `weapons/metro/*_glass_glass`, forward blend 1, transparency 0.14; body G-buffer; no emitter among their materials | none | turned | right (see-through) | turned (moves the cover by 0.14) |
+| The magnified view (the world at the zoom, 16.25 degrees at x4) | the scene | world | turned | right | turned |
+| Iron sights | the gun's G-buffer geometry | first person | kept | right | kept |
+| Muzzle flash, smoke | particles (not render_forward_models) | none | turned | wrong (the gun layer's) | turned |
+
+Patch 386's redraw (the marks drawn once, after bloom, on a steady projection, their footprints in
+the TAA's `frame_index` bits) is unchanged: the marks reach the frame as before, and the footprints
+are that redraw's, so the antialiasing treats as marks the places it treats as marks today.
+
+**The design as built.** The marks stay in the frame and become first person, as the gun they are
+mounted on, in place of going into the HUD layer:
+
+- Patch 386's late foreground pass notes the frame's first first-person forward surface
+  (`frame_warp::glass::met`). At its post-process site (`postprocess.reticle` 0x1B29D3 after bloom,
+  or `postprocess.reticle_plain` 0x1B172E), after its own redraw of the marks, it calls
+  execute_foreground once more (`Pass::Glass`): every surface the late pass draws (the marks, the
+  lenses, the glass; patch 396's pattern only while submitted, as in the frame) goes into the
+  *cover* (`frame_glass::Made`): an R11G11B10_FLOAT target of the scene's depth-stencil's size,
+  cleared to grey 0.5. Each surface draws with its own shaders and blend state and the scene's
+  depth test, so the housing in front clips it exactly as in the frame. The redirect is the
+  backend's slot 0 (+298Ch, its changed byte +71h) written at each surface (`forward.reticle`),
+  which the draw's flush binds with execute_foreground's depth-stencil (the base one, +29D4h:
+  render scale's own at 125 and 150 %, the output's at 100 %, 0x1AB805); the engine's view is put
+  back after.
+- Then a pass of ours (`frame_glass.ps`, through patch 423's real context, the game's state saved
+  and set again): one triangle over the scene's depth-stencil, no render target, depth ALWAYS and
+  written, stencil off; a pixel whose cover moved from the grey by half or more (any channel)
+  passes, and the triangle's depth, 0, is written there. A black alpha blend moves the grey by its
+  alpha, an emitter by twice its light: a black overlay of alpha 0.5 or more and light of 0.25 or
+  more added are kept, see-through glass is not.
+- present.ps is unchanged: those pixels are below 0.12, kept as drawn; the world around them turns,
+  and a world pixel whose turned place falls on one takes the nearest world further along the turn
+  (its walk). The layers copy the depth at the screen image, after it, so the published frame (the
+  show thread's pictures) keeps them the same way.
+- Off (no `SKHID_FRAME_WARP=on`): `glass::wanted` is false, patch 386 decides every surface as
+  before (the test `without_the_warp_the_marks_are_drawn_once_after_bloom`), no cover, no pass.
+
+Why not the HUD layer: the marks are drawn into the HDR frame before the tone curve and are clipped
+by the housing through the scene's depth. In the HUD layer (the back buffer's size and 8-bit
+format) a mark would need the frame's whole post-process again (exposure from the adapted
+luminance, each map's tone curve and grading, patch 350's 0.11e curves among them, the sharpen),
+the scene's depth at another size than the layer at 125 and 150 % (Direct3D binds a depth-stencil
+only with targets of its size), blend states of ours for a premultiplied layer, and a redirect
+inside execute_foreground; and over a turned world its light would still be composed after the
+tone curve, not before (a bright sky behind a red dot differs). The lens's ring, the guns' own
+emitters and the 0.26g scopes' surrounds would need the same. Kept in the frame, every mark looks
+exactly as today, by construction.
+
+**What a player sees, with the warp on, aimed** (against the warp off):
+
+- With the mouse still since the frame's poll, the picture is today's (the warp is the identity).
+- Turning: the world through the optic follows the newest reading; the housing, the lens's ring,
+  the grid, the dots and the reticles stay where the frame drew them (at the screen's centre at
+  rest).
+- Inside a mark's own kept pixels the world behind it is the frame's: the 70 % a collimator dot
+  lets through before the tone curve (in practice hidden by its light), what an added pattern's
+  core lies over. A dot is 2 to 4 pixels, a ring its band.
+- Beside a mark the world is stretched by the mark's width along the turn (present.ps's walk).
+- The lens ring's soft inner edge where its alpha is under 0.5 (about half of a gradient some 20
+  pixels wide at 1080p) turns with the world: during a flick part of the vignette's gradient is
+  shown from where the frame had it.
+- The lens's lit stage (a specular glint on the glass, drawn by stage_lights' foreground pass, not
+  into the cover) and a pattern's faint halo (light under 0.25) turn with the world.
+- Muzzle flash and smoke are particles, turned as before.
+
+**Still shown as drawn** (`Fixed::Glass(why)`, decided by the render thread at the screen image; the
+record the layers publish says it too, so the show thread does not turn the frame either): a
+turnable frame whose first-person forward surfaces were met by the late pass and not made first
+person: `NotCovered` (the post-process reached neither marks site after the late pass met them),
+`NoCover` (patch 423's context not ours, or the device refused the cover or a shader or state),
+`NoDepth` (no base depth-stencil view, or one of another size than the cover just made). A frame
+whose late pass met no forward first-person surface is turned as before.
+
+**The mark and the shot** (read; no run). The bullets leave from the eye (`Item`) along the
+camera's forward, so they go to the picture's centre (weapon_scopes.md: "bullets land at the screen
+centre whatever the scope shows", seen in a local game); nothing of a scope enters the shot. A
+mark lies on the optic's eye line and the game moves the gun until the eye sits on the camera
+(`calculate_aim_alignment` 0x244D40, the eye's record the optic's own `aim` in the gun's aimed idle
+pose, attachments-scopes.md "The reticle's centre"): at rest the mark is at the centre, every
+projection used being centred (the marks' redraw clears the jitter).
+
+- At rest: mark and shot coincide, with or without the warp, for every optic kind (collimator dots
+  and rings, second sights by their own eye, magnified dots and grids, the 0.26g scopes): computed
+  within 0.0003 mrad of the eye's line through the aimed idle clip for 1,221 fits, seen within 0.5 px
+  of the centre in games. One exception that exists today: the Elcan Specter DR, 1.89 mrad off (3.6
+  px at x4 at 1280 x 720) on every gun, a property of its model.
+- With the warp: the turned picture's centre shows the world along the shown look's forward (the
+  warp is K R_frame R_shown^T K^-1 about the eye), and the click piece makes the shot take the shown
+  turn, so the world under the mark is where the shot goes. Approximate by the warp's one
+  assumption (the eye turns about itself; the game's eye also moves with the look pitch: parallax
+  for near things only, not measured) and by the shot's origin being the eye of the step before the
+  press (up to a frame of walking and sway from the picture's: the click split's section).
+- Without the warp (today): the mark marks the picture's centre, and the shot goes to the centre of
+  the camera of the input the press rides in (the click split's section): off the mark by the turn
+  made since that picture's frame while the mouse moves.
+- In both: while the gun's clips move the optic against the eye (the kick of a shot, patch 172:
+  the L85A2's ACOG dot lifts 22 to 25 px for 4 to 8 frames, the SVD's eyepiece 30 to 34 px; the aim
+  coming in), the mark leaves the centre and the shot does not: a mismatch that exists today and is
+  not this piece's.
+
+**Cost** (not measured). Per frame with a first-person forward surface and the warp on: one more
+execute_foreground (the forward list copied, both groups walked, the first person's forward
+surfaces drawn into the cover), a clear and one full-screen triangle at the scene's size. Video
+memory: the cover, four bytes a texel at the scene's size: 8.3 MB at 1920 x 1080, 13.0 MB at 125 %
+of it (2400 x 1350), 14.7 MB at 2560 x 1440. Two engine rows (`engine_device_create_depth_stencil_state`
+ID3D11Device+0x54, `engine_view_get_resource` ID3D11View+0x1C).
+
+**The log.** `frame glass: ready: the cover <w>x<h>; the first person's glass and marks kept where
+they hide or outshine the world` at the first glass pass (`the cover made again, ...` after a change
+of size); `frame glass: stood down, every picture with a first-person glass or mark as drawn: <why>`;
+on the render thread, when it changes (at most 100 a run): `frame warp: the pictures as drawn: a
+first-person glass or mark not kept, <why>` and `frame warp: the first person's glass and marks
+kept again, the pictures turned`.
+
+**Built.** The exe of this branch compiles and links (the status line's numbers; link_026g's count
+of the Rust patches' own code: `frame_warp` 9,009 bytes, `scope_reticle` 4,356); `frame_layer.sh
+build` makes `frame_glass.ps.dxbc` (684 bytes) with the game's compiler, and the layers' two blobs
+came out byte for byte as committed.
+
+**Not known** (read, not run): that no pass after the marks sites reads the scene's depth-stencil
+as a texture (a depth-of-field variant of the complex blend would see the kept glass at depth 0;
+the TAA and the motion blur read the linear depth, rt 9, made before); that the forward programs
+draw into the cover as into the frame (the blend takes their alpha; the cover has none to keep);
+the glass pass draws on the marks' steady projection, so the lens's coverage is up to half a pixel
+off the frame's jittered lens; how the cover's threshold looks on each lens (the 0.5 is chosen, not
+fitted).
+
+**What only a run shows** (`SKHID_FRAME_WARP=on` beside a run without it, render scale 100 % and
+125 %, the pack `render-scale@4`):
+
+- The log's `frame glass: ready: the cover ...` once, its size the scene's (the window's at 100 %,
+  1.25 times it at 125 %), and no `stood down` or `not kept` line.
+- Each optic kind aimed: a collimator dot (Cobra, Aimpoint), the EOTech's ring (shop 552 and XPS2),
+  a chosen reticle pattern (patch 396), a second sight (a DeltaPoint on an angled rail), a magnified
+  scope (ACOG TA01, PSO-1, Leupold Mk4: grid, centre dot, lens ring), a gun's own optic (HK416's
+  EOTech 552, Kriss's Walther, the SVD's own PSO-1), iron sights. For each: a slow turn and a flick,
+  against a bright sky and in a dark room. Right: the world turns smoothly through the glass while
+  every mark, the grid, the ring and the housing stay put; the dot's colour and brightness as with
+  the warp off. Wrong: a mark or the lens ring sliding with the world, a hole or a frozen patch of
+  world around a dot, a black or grey disc over the view (the cover's grey reaching the picture),
+  the whole view through a scope not turning (its glass counted as hiding the world).
+- At rest the picture with the warp on is the picture with it off (screenshots side by side).
+- The frame rate aimed, against the warp on at the hip and the warp off.
 
 ### Our device context (patch 423)
 
@@ -1167,13 +1336,16 @@ click.)
 - Measure (patch 422): implemented; builds and links, unit-tested; not run in the game. With the
   warp on, a second line of the turned pictures' reading (patch 420).
 - Turn at the present stage (patch 420): implemented, compiled and linked, unit-tested; not run in
-  a game, not played, not released (its section). Aimed through an optic is shown as drawn.
+  a game, not played, not released (its section). Aimed through an optic is turned since "Aimed
+  optics".
 - Mouse stream (patch 419): implemented, compiled, unit-tested; not played, not run on Windows
   (its section).
 - Our device context (patch 423): implemented; the exe builds and links, unit-tested; not run
   in the game (its section says what a run must show).
 - Layers (patch 420): implemented, compiled and linked, unit-tested; the frame composed from
   them; not run in a game, not played, not released (its section says what a run must show).
+- Aimed optics (patches 420, 386): implemented, compiled and linked, unit-tested; not run in a
+  game, not played, not released (its section says what a run must show).
 - Turn and picture maths, warp shader: implemented and tested (sections above); patch 420 calls
   them; not played, not released.
 - Click split: not built. What a bullet reads is shown on recorded matches (`tools/check

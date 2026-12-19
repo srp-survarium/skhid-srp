@@ -53,6 +53,10 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
   so the lines looked broken against the sky. `scope-grid-1.json` restores patch 19's solid
   black `weapons/loc2/scope_aimgrid`, the material the older Aperture models used. Only the
   grid material binding changes. The lens, red dot and collimator patterns remain separate.
+  Both grid materials are G-buffer ones (`complex`, a `g_stage` alone): the grid writes the first
+  person's depth like the housing, and never reaches patch 386's forward selector, whose list
+  still names `weapons/modules/scopes/scope_aimgrid` (read 2026-12-19, frame-warp.md "Aimed
+  optics").
 - **The reticle's material** (pack version 8): the players' emitter (`weapons/loc2/collimator_glowing_dot_red`,
   patch 21's: red, 20 times, `constant_transparency` 0.3) without its fade by the view's angle, as
   `weapons/modules_069/collimator_glowing_dot_red` (the one setting that differs). The fade
@@ -69,7 +73,10 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
 - **The reticle and distortion** (patch 386). The first-person reticle is drawn once
   after distortion. The stock forward stages also draw it earlier, so distortion can
   displace one copy while firing. The lens keeps its original passes
-  ([draw order](renderer-026g.md#92-other-passes-one-line-each)).
+  ([draw order](renderer-026g.md#92-other-passes-one-line-each)). With the frame warp on, patch
+  386 draws every first-person forward surface (marks, lenses, glass) once more into the warp's
+  cover and the first person's depth is written where they hide or outshine the world, so the
+  turned picture keeps them in place (frame-warp.md, "Aimed optics"); off, nothing of it runs.
 - **The reticle and the hi-Z occlusion**: the dot is a surface of its own, a disk 0.66 mm across, and
   until patch 213 it took the world's hi-Z test like any surface in view, the housing around it a
   separate answer (`renderer-026g.md` 5.7): a wrong answer dropped the dot alone for a frame or more.
