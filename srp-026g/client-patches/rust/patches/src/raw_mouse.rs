@@ -23,12 +23,20 @@
 //!
 //! When Windows refuses raw input, the engine's DirectInput code runs as it
 //! did (patch 202's lines then say what the device answers).
+//!
+//! With the frame warp's switch on (`SKHID_FRAME_WARP=on`) the packets come
+//! from the mouse stream (patch 419, `mouse_stream`), whose thread owns the
+//! window, in place of the polling thread's own ([`Feed`]); the poll hands
+//! the game the same, and every registration of the mouse is for the
+//! stream's window.
 
 #![forbid(unsafe_code)]
 
+use crate::mouse_stream::{self, FrameWarp, Mark, Polling};
 use crate::vostok::display::CursorSet;
 use crate::vostok::log::{Piece, Piece::*, line, parts};
 use crate::vostok::mouse_device::Level;
+use crate::vostok::mouse_stream as stream;
 use crate::vostok::raw_mouse::{
     Asked, Buttons, Clicks, FOCUS_GAINED, FOCUS_LOST, Focus, Inbox, MatchCursor, MatchView, Motion, Named, Packet, Polled, Rect, Refused, Sample, Target,
     User32, Window,
@@ -144,12 +152,103 @@ enum Seen {
     Behind,
 }
 
+/// Where the mouse's packets come from, as the frame warp's switch says
+/// once: the polling thread's own window (off), or the mouse stream's
+/// thread's (on).
+enum Feed {
+    /// The polling thread's window, and its packets taken since the last
+    /// poll.
+    Inbox { inbox: ThreadBound<Inbox>, pending: Pending },
+    /// The mouse stream, read up to its newest mark at each poll.
+    Stream(Polling),
+}
+
+/// Why there is no feed.
+enum NotOpened {
+    Inbox(Refused),
+    /// The stream did not start (its line says why).
+    Stream,
+}
+
+/// Why a poll cannot take the packets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gone {
+    /// The inbox is another thread's.
+    OtherThread,
+    /// The stream's thread ended its wait.
+    Ended,
+}
+
+impl Feed {
+    /// The feed the frame warp's switch asks for, and the window the mouse's
+    /// raw input is registered for.
+    fn open(thread: &Thread, user: User32, game: Window) -> Result<(Feed, Window), NotOpened> {
+        match mouse_stream::frame_warp(thread) {
+            FrameWarp::Off => {
+                let (inbox, target) = user.open(thread, game).map_err(NotOpened::Inbox)?;
+                Ok((Feed::Inbox { inbox, pending: Pending::NONE }, target))
+            }
+            FrameWarp::On => {
+                let started = mouse_stream::start(thread, user).map_err(|_| NotOpened::Stream)?;
+                Ok((Feed::Stream(Polling::new(started.mark)), started.window))
+            }
+        }
+    }
+
+    /// Takes the packets that have come: how many.
+    fn take(&mut self, thread: &Thread) -> Result<u32, Gone> {
+        match self {
+            Feed::Inbox { inbox, pending } => {
+                let inbox = inbox.get(thread).ok_or(Gone::OtherThread)?;
+                let mut packets = 0u32;
+                inbox.take(|packet| {
+                    *pending = pending.with(packet);
+                    packets = packets.saturating_add(1);
+                });
+                Ok(packets)
+            }
+            Feed::Stream(polling) => Ok(polling.take(stream::newest(thread).ok_or(Gone::Ended)?)),
+        }
+    }
+
+    /// The buttons held as raw input has reported them, taken so far.
+    fn held(&self) -> Buttons {
+        match self {
+            Feed::Inbox { pending, .. } => pending.sample.held,
+            Feed::Stream(polling) => polling.held(),
+        }
+    }
+
+    /// Everything taken let go of: the movement, the wheel and the buttons,
+    /// as the device's state began anew at each Acquire.
+    fn let_go(&mut self, thread: &Thread) {
+        match self {
+            Feed::Inbox { pending, .. } => *pending = Pending::NONE,
+            Feed::Stream(polling) => {
+                polling.let_go();
+                stream::forget_place(thread);
+            }
+        }
+    }
+
+    /// What a poll hands the game; the buttons held stay.
+    fn hand(&mut self) -> Sample {
+        match self {
+            Feed::Inbox { pending, .. } => {
+                let (left, sample) = pending.polled();
+                *pending = left;
+                sample
+            }
+            Feed::Stream(polling) => polling.hand(),
+        }
+    }
+}
+
 /// The mouse by raw input.
 struct Raw {
     user: User32,
-    /// Where its packets come, the polling thread's.
-    inbox: ThreadBound<Inbox>,
-    pending: Pending,
+    /// Where its packets come.
+    feed: Feed,
     cursor: Cursor,
     seen: Seen,
     /// The packets taken so far, for the log.
@@ -173,8 +272,9 @@ struct Raw {
     /// What the system last made of a clip told that was not the clip
     /// (said once a rectangle).
     strange: Option<Rect>,
-    /// The inbox's window: what the mouse's raw input is registered for (a
-    /// focus message's handler tells the system from the main thread).
+    /// The feed's window (the inbox's, or the stream's thread's): what the
+    /// mouse's raw input is registered for (a focus message's handler tells
+    /// the system from the main thread, a poll from the logic thread).
     target: Window,
     /// Whether the system lets the mouse be raw input's alone.
     alone: Alone,
@@ -443,7 +543,7 @@ impl Raw {
         match (self.cursor, self.alone) {
             (Cursor::Kept { clicks: Clicks::Alone, .. }, _) => Clicks::Alone,
             (_, Alone::Refused) => Clicks::Shared,
-            _ if self.pending.sample.held == Buttons::NONE && self.user.held() == Buttons::NONE => Clicks::Alone,
+            _ if self.feed.held() == Buttons::NONE && self.user.held() == Buttons::NONE => Clicks::Alone,
             _ => Clicks::Shared,
         }
     }
@@ -542,24 +642,18 @@ impl Raw {
         true
     }
 
-    /// Takes the packets that have come into `pending`: the polls in a row
-    /// with none before these, if any came. None on another thread than the
-    /// inbox's, which cannot take them.
-    fn take(&mut self, thread: &Thread) -> Option<Took> {
-        let inbox = self.inbox.get(thread)?;
-        let (mut pending, mut packets) = (self.pending, 0u32);
-        inbox.take(|packet| {
-            pending = pending.with(packet);
-            packets = packets.saturating_add(1);
-        });
+    /// Takes the packets that have come into the feed: the polls in a row
+    /// with none before these, if any came. Gone on another thread than the
+    /// inbox's, which cannot take them, and once the stream's wait ended.
+    fn take(&mut self, thread: &Thread) -> Result<Took, Gone> {
+        let packets = self.feed.take(thread)?;
         if self.packets == 0 && packets != 0 {
             line(&[Text("raw_mouse: the first packet of the mouse")]);
         }
         self.packets = self.packets.saturating_add(packets);
         let quiet = self.quiet;
         self.quiet = if packets == 0 { quiet.saturating_add(1) } else { 0 };
-        self.pending = pending;
-        Some(if packets == 0 { Took::None } else { Took::After { quiet } })
+        Ok(if packets == 0 { Took::None } else { Took::After { quiet } })
     }
 
     /// At a poll with the game in front: a silence of the mouse of
@@ -606,7 +700,7 @@ impl Raw {
     /// its next press and release. [`APART`] polls apart, the log says so,
     /// with how long no packet came and who the mouse's raw input is for.
     fn compare(&mut self) {
-        let (system, reported) = (self.user.held(), self.pending.sample.held);
+        let (system, reported) = (self.user.held(), self.feed.held());
         self.buttons = self.buttons.then(system == reported);
         if self.buttons != Agreement::Apart(APART) {
             return;
@@ -632,8 +726,9 @@ impl Raw {
     /// Lets go of everything that has come: the movement, the wheel and
     /// the buttons, as the device's state began anew at each Acquire.
     fn forget(&mut self, thread: &Thread) {
-        self.take(thread);
-        self.pending = Pending::NONE;
+        // a feed that is gone is the next poll's to say
+        let _ = self.take(thread);
+        self.feed.let_go(thread);
         self.buttons = Agreement::Unsettled;
     }
 }
@@ -661,7 +756,7 @@ static MOUSE: Lock<Source> = Lock::new(Source::Untried);
 impl Source {
     /// The raw mouse, asked for at the first call (`window` the mouse's,
     /// the game's): its inbox is the calling thread's, the one the engine's
-    /// mouse runs on.
+    /// mouse runs on, or with the frame warp's switch on the mouse stream.
     fn device(&mut self, thread: &Thread, window: Window) -> Option<&mut Raw> {
         if let Source::Untried = self {
             if direct_input_asked(thread) {
@@ -669,13 +764,12 @@ impl Source {
                 *self = Source::DirectInput;
                 return None;
             }
-            *self = match User32::find(thread).map(|user| (user, user.open(thread, window))) {
-                Some((user, Ok((inbox, target)))) => {
+            *self = match User32::find(thread).map(|user| (user, Feed::open(thread, user, window))) {
+                Some((user, Ok((feed, target)))) => {
                     line(&[Text("raw_mouse: the mouse is read from raw input")]);
                     Source::Raw(Raw {
                         user,
-                        inbox,
-                        pending: Pending::NONE,
+                        feed,
                         cursor: Cursor::Free,
                         seen: Seen::Never,
                         packets: 0,
@@ -694,16 +788,20 @@ impl Source {
                         held_for: 0,
                     })
                 }
-                Some((_, Err(Refused::Window(error)))) => {
+                Some((_, Err(NotOpened::Inbox(Refused::Window(error))))) => {
                     line(&[Text("raw_mouse: no window for raw input, error "), Dec(error), Text(": the mouse is DirectInput's")]);
                     Source::DirectInput
                 }
-                Some((_, Err(Refused::Input(error)))) => {
+                Some((_, Err(NotOpened::Inbox(Refused::Input(error))))) => {
                     line(&[Text("raw_mouse: RegisterRawInputDevices refused, error "), Dec(error), Text(": the mouse is DirectInput's")]);
                     Source::DirectInput
                 }
-                Some((_, Err(Refused::Pumped))) => {
+                Some((_, Err(NotOpened::Inbox(Refused::Pumped)))) => {
                     line(&[Text("raw_mouse: the game on one core polls on its window's thread: the mouse is DirectInput's")]);
+                    Source::DirectInput
+                }
+                Some((_, Err(NotOpened::Stream))) => {
+                    line(&[Text("raw_mouse: the mouse stream did not start: the mouse is DirectInput's")]);
                     Source::DirectInput
                 }
                 None => {
@@ -720,18 +818,25 @@ impl Source {
 
     /// A poll of the raw mouse: what it hands the game. None when the mouse
     /// is DirectInput's, which it also becomes when the poll runs on
-    /// another thread than the inbox's (the engine polls where it asks).
+    /// another thread than the inbox's (the engine polls where it asks),
+    /// or when the stream's thread ended its wait.
     fn polled(&mut self, thread: &Thread, window: Window, level: Level) -> Option<Sample> {
         let device = self.device(thread, window)?;
-        let Some(took) = device.take(thread) else {
-            device.keep(None, Clicks::Shared);
-            line(&[Text("raw_mouse: polled on another thread than raw input was asked on: the mouse is DirectInput's")]);
-            *self = Source::DirectInput;
-            return None;
+        let took = match device.take(thread) {
+            Ok(took) => took,
+            Err(gone) => {
+                device.keep(None, Clicks::Shared);
+                line(&[Text(match gone {
+                    Gone::OtherThread => "raw_mouse: polled on another thread than raw input was asked on: the mouse is DirectInput's",
+                    Gone::Ended => "raw_mouse: the mouse stream's thread ended its wait: the mouse is DirectInput's",
+                })]);
+                *self = Source::DirectInput;
+                return None;
+            }
         };
         // a button's release goes to the window in front: none stays held
         if !device.hold(thread, window, level) {
-            device.pending = Pending::NONE;
+            device.feed.let_go(thread);
             device.buttons = Agreement::Unsettled;
         } else {
             device.hear(took);
@@ -742,8 +847,7 @@ impl Source {
                 device.compare();
             }
         }
-        let (pending, sample) = device.pending.polled();
-        device.pending = pending;
+        let sample = device.feed.hand();
         // a button held while a match's cursor is shown is a click or a drag of the camera
         if sample.held != device.handed && device.wanted == Some(Wanted::Confined) {
             device.chat(&[Text("raw_mouse: the buttons held with a match's cursor shown "), Hex(sample.held.bits().into())]);
@@ -763,7 +867,18 @@ impl Source {
 /// state is the one to ask.
 pub fn held_alone(thread: &Thread) -> Option<Buttons> {
     MOUSE.with(thread, |mouse| match mouse {
-        Source::Raw(Raw { cursor: Cursor::Kept { clicks: Clicks::Alone, .. }, pending, .. }) => Some(pending.sample.held),
+        Source::Raw(Raw { cursor: Cursor::Kept { clicks: Clicks::Alone, .. }, feed, .. }) => Some(feed.held()),
+        Source::Raw(_) | Source::Untried | Source::DirectInput => None,
+    })
+}
+
+/// The mouse stream's mark the last poll read up to (handed the game, or
+/// let go of): what a frame drawn after that poll was made from (the frame
+/// warp sends it with the frame). None while the mouse is not the stream's
+/// (the switch off, DirectInput, no poll yet).
+pub fn polled_to(thread: &Thread) -> Option<Mark> {
+    MOUSE.with(thread, |mouse| match mouse {
+        Source::Raw(Raw { feed: Feed::Stream(polling), .. }) => Some(polling.handed()),
         Source::Raw(_) | Source::Untried | Source::DirectInput => None,
     })
 }
@@ -835,7 +950,7 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 if focus == Focus::Lost {
                     device.keep(None, Clicks::Shared);
                 }
-                device.pending = Pending::NONE;
+                device.feed.let_go(ctx.thread());
                 device.buttons = Agreement::Unsettled;
             }
         });
