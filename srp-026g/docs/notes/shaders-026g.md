@@ -55,7 +55,7 @@ rules that decide whether a change is admissible at all.
 10. **B2, the exposure follows the arithmetic mean of luminance.** `gather_log_luminance` takes no log, so
     a few bright pixels set the exposure of the whole frame; a design choice to look at, not a fix.
 
-Count: 9 entries of kind (a), 6 of kind (b), 3 of kind (c).
+Count: 9 entries of kind (a), 7 of kind (b), 3 of kind (c).
 
 ## 1. The map
 
@@ -499,6 +499,22 @@ the Rayleigh table at `u = atan(min(distance, 350) * 0.002)`: at most atan(0.7) 
 255 of the 256 are never read by the geometry fog, and the dome (renderer 8) reads the same table by its
 own UVs, another parameterization. **The change:** none proposed without knowing what the table holds
 along u (`make_mie_rayleigh_texture.ps` was not read). Listed so it is not rediscovered. PROVEN (source).
+
+**B7. The half-resolution depth is an average across edges.** `ssao_downsample_depth.ps` (recovered on
+`feat/shader-sources-post`; LIKELY the program of `renderer::downsample` into
+`$user$frame_depth_downsampled`, renderer 5.6) writes the mean of nine reads at -0.25, 0 and +0.25 of a
+full-resolution texel around the half-resolution pixel, so where a near and a far surface meet, the
+half-resolution depth is a depth of neither. The stock SSAO programs take their taps from it, and the
+upsample filters (`ssao_filter_upsample.ps`, stock and `ssao-filter`'s) weigh every tap by how close this
+depth is to the full-resolution one: at silhouettes the weights are taken against a surface that does
+not exist. `ssao_downsample_depth_and_normals.ps` (25 depth and 25 normal reads, averaged) does the
+same with normals; which pass draws it was not read (patch 240's notes name `decode_position.ps` as the
+program of target 1, where renderer 5.6 says "downsample depth+normals"). **The change:** the nearest (or the farthest) of the
+2 x 2 full-resolution depths, or one of them by a fixed pattern, instead of their mean. **Cost/risk:**
+changes the AO along every silhouette; with a fixed choice the half-resolution depth keeps its place
+from frame to frame, an average does too, so no new shimmer is expected, but edges need a look. The
+filter of `s_position` (point or linear, which decides what the 0 offsets read) was not read. PROVEN
+(source), LIKELY (which pass draws it).
 
 ### 2.4 (c) Bugs
 
