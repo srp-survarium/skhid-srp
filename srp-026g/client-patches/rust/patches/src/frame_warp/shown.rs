@@ -13,7 +13,7 @@ use super::look::{Look, Turn};
 use crate::by_frame::Frame;
 use crate::mouse_stream::{Mark, Seq};
 
-/// The pictures kept: at 360 a second, 44 ms of them; the logic asks within
+/// The pictures kept: at 360 a second, 178 ms of them; the logic asks within
 /// a frame of a press.
 pub const KEPT: usize = 64;
 
