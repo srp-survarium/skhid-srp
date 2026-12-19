@@ -1,0 +1,33 @@
+#include "common.h"
+
+uniform float4	to_sun_direction_parameter;
+uniform float4	atmosphere_cloud_parameters;
+
+Texture2D		t_mie_scattering;
+Texture2D		t_rayleigh_scattering;
+
+struct v2p_atmosphere
+{
+	float4	hpos			: SV_Position;
+	float3	world_position	: TEXCOORD0;
+	float3	object_position	: TEXCOORD1;
+	float2	tc				: TEXCOORD2;
+};
+
+float4 main( v2p_atmosphere I ) : SV_Target
+{
+	float3	view		= normalize( eye_position - I.world_position);
+	float	cos_angle	= max( dot( to_sun_direction_parameter.xyz, view), -0.9999f);
+
+	float	denominator	= 1.990025f - cos_angle*-1.99f;
+	float	common_term	= cos_angle*cos_angle + 1.0f;
+	float	phase_ray	= common_term*0.75f;
+	float	phase_mie	= common_term*0.0050041387f/pow( denominator, atmosphere_cloud_parameters.x);
+
+	float3	rayleigh	= pow( abs( t_rayleigh_scattering.Sample( s_base, float2( min( max( I.tc.x, 0.0f), 0.87f), I.tc.y)).xyz), 1.4f);
+	float4	mie			= t_mie_scattering.Sample( s_base, I.tc);
+	float3	color		= phase_mie*sun_color + ( phase_ray*rayleigh + mie.xyz);
+	color				= lerp( color, 0.0f, saturate( mie.x));
+
+	return	float4( min( max( color, 0.0f), 10.0f), 1.0f);
+}
