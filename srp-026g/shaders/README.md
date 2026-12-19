@@ -194,7 +194,7 @@ near                  54          698
 far                   58        1,747
 error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
 no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
-recovered (stock/)    84           84      the 79, fix_irradiance_texture and the four below
+recovered (stock/)    87          474      the 79, fix_irradiance_texture, the four and the three below
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
@@ -240,3 +240,42 @@ families above read them.
 | `atmospheric_scattering_on_geometry_mul.ps` (fog) | 1 | the 0.26g `static_globals`; includes `atmospheric_scattering_common.h` | 10 min |
 | `temporal_antialiasing.ps` (stock resolve) | 1 | object motion weighs the screen motion by its `.z`, and a second read of it (`s_linear`) at the reprojected point keeps the object's motion where an object was | 5 min |
 | `atmospheric_scattering_on_geometry_add.ps` (fog) | 1 | the mie table read at (0.92, 0.5) times the scattered red, 50 and a Cornette-Shanks phase (g = -0.995, at most 1000), and 0.11e's fade over the first quarter; tables bound mie first | 45 min: the last two instructions were fxc moving `* 50` into the `mad` until the mie term was written before its phase |
+| `vertex_base.vs` | 153 | the vertex input headers below; the program itself is `fill_output_vertex` | the group |
+| `depth_accumulate.ps` | 144 | includes `common.h`, `material.h`, `vertex_input.h` (the records' order); the alpha test reads `get_material_parameters(input).tc` | minutes |
+| `z_only.ps` | 93 | as `depth_accumulate.ps`, `t_base` through `s_anisotropic` with `CONFIG_TDIFFUSE`, alpha 0 without | minutes |
+
+### The vertex inputs (`vertex_input.h` and the 13 headers it picks)
+
+56 families and 14,243 permutations include `material.h`, `vsf_tangent_space_transform.h` and `vertex_input.h`,
+which picks one header per `CONFIG_VERTEX_INPUT_TYPE` (the records show which): 0 `null_mesh`, 1 and 2
+`static_mesh` (2: with vertex colour), 3 to 6 `skeleton_{4,3,2,1}_bones_mesh`, 7 and 8 `particle` (8: sub-UV),
+9 `particle_beamtrail`, 10 `decal`, 11 `grassmesh`, 12 `postprocess`, 13 `wires`, 14 `user`
+(`common_defines.h` names them; 0.10b's own numbering there was older than its ship). Each header has the
+vertex shader's `vertex_input_struct`, `vertex_output_struct` and `fill_output_vertex`, and the pixel shaders'
+`get_material_parameters`; `vertex_base.vs` is every vertex type's program (all 153 identical), so the
+output structures and the vertex code are proven; `get_material_parameters` only as far as the recovered
+pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
+
+- `static_mesh`: every element of the input and output is a `float4` (output: the basis rows with `w` 0,
+  world and view position with `w` 1, the clip position twice, `tc` with `zw` 0, and for type 2 the colour and
+  its alpha alone); instancing reads the world matrix from `Buffer<float4> s_buffer : register(vs, t0)` at
+  `buffer_offset + 4 * SV_InstanceID` (the `vs` profile binding: the pixel shaders that include the header
+  keep `t0` free); `CONFIG_WIND_MOTION` 1 or 2 is `wind.h`'s sway, but 1 with vertex colours is its detailed
+  bending (triangle waves weighted by the colour); `CONFIG_USE_DISPLACEMENT` moves the vertex along its
+  normal by a frame-blended sequence of `t_displacement` (`psf_tc_modifiers.h`'s sequence, with
+  `+ num_images` inside its `frac`) and adds the same height to the normal's `z` (as shipped).
+- `vsf_tangent_space_transform.h` normalizes the world-view rotation's columns (scale does not reach the
+  basis), and has an overload taking that matrix (instancing: `m_V` times the instance's rotation).
+- `skeleton_N_bones`: their own files (no shared one), with `skeleton_bones` and `skeleton_bones_prev`; the
+  normal is skinned at every LOD, tangent and binormal and the previous position only at LOD 0 (LOD 1 and 2
+  pass the current skinned position as the previous one); `bone_weights.h`'s two 80-entry tables are
+  `static float` (not `const`: fxc then keeps them in indexable temps, as shipped) and the output's
+  `TEXCOORD7` is their blend by the vertex's weights, one component at a time.
+- `particle`: the billboard is built on the CPU; the vertex carries position, colour, uv, size, the basis.
+- `grassmesh`: scale in `GrassColor.w * 10`, the instance rotation packed in `WorldTransform0..2` (`* 2 - 1`)
+  with `WorldPosition`, a sway bent down by its own length; no column normalization.
+- `decal`: a distance fade in `TEXCOORD1` (`saturate(distance * near_far_invn_invf.w * 1.7)`);
+  `particle_beamtrail` and `wires` transform by `m_VP` after `m_W`.
+- `common_cbuffers.h` gains `deferred_material_parameters` (22 members, between `dynamic_transforms` and
+  `material_parameters`: the cbuffer slots of the wind and G-buffer programs follow declaration order), where
+  0.26g keeps `alpha_ref_parameter`, the wind, displacement and vertex-blend constants.

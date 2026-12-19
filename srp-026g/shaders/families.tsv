@@ -72,7 +72,7 @@ decal_base.ps	ps	135	812580	none	near 0+0 instr 9% of 64	none	none	0.10b	0.26e:1
 decode_position.ps	ps	1	952	none	none	none	none	-	0.26e:1	-	-
 deferred_decal.ps	ps	8	37968	none	none	none	none	-	0.26e:8	9.1 Decals	-
 deferred_decal.vs	vs	1	808	none	none	none	none	-	0.26e:1	9.1 Decals	-
-depth_accumulate.ps	ps	144	195432	none	near 12+0 instr 0% of 64	none	none	0.10b	0.26e:144 0.23h:144 0.21d:50 0.20e:50 0.1.1e:24 0.10b:24	-	-
+depth_accumulate.ps	ps	144	195432	identical 144	near 12+0 instr 0% of 64	none	none	0.10b	0.26e:144 0.23h:144 0.21d:50 0.20e:50 0.1.1e:24 0.10b:24	-	-
 depth_accumulate_batched.ps	ps	73	39408	none	far 0+0 instr 615% of 64	none	none	0.10b	0.26e:73 0.23h:73 0.21d:69 0.20e:69	-	-
 distortion_base.ps	ps	60	166844	none	far 0+0 instr 58%	none	none	0.10b	0.26e:60 0.23h:15 0.21d:13 0.20e:13	9.2 Other passes, one line each	-
 distortion_panner.ps	ps	30	76400	none	far 0+0 instr 44%	none	none	0.10b	0.26e:30 0.23h:13	9.2 Other passes, one line each	-
@@ -269,7 +269,7 @@ tracer.ps	ps	1	940	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:
 ui.ps	ps	1	664	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 ui_fill.ps	ps	1	496	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 ui_font.ps	ps	1	692	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-vertex_base.vs	vs	153	582556	none	far 24+0 instr 33% of 64	none	none	0.10b	0.26e:153 0.23h:112 0.21d:48 0.20e:48 0.1.1e:48 0.10b:48	2.2 Vertex layouts	-
+vertex_base.vs	vs	153	582556	identical 153	far 24+0 instr 33% of 64	none	none	0.10b	0.26e:153 0.23h:112 0.21d:48 0.20e:48 0.1.1e:48 0.10b:48	2.2 Vertex layouts	-
 vertex_base_bake_decal_occlusion.vs	vs	15	69380	none	none	none	none	-	0.26e:15 0.23h:6 0.21d:3 0.20e:3	-	-
 vertex_base_lpv.vs	vs	15	35244	none	far 5+0 instr 52%	none	none	0.10b	0.26e:15 0.23h:12 0.21d:5 0.20e:5 0.1.1e:5 0.10b:5	-	-
 vertex_base_offscreen_particle_lighting.vs	vs	480	2611552	none	none	none	none	-	0.26e:480 0.23h:320 0.21d:96 0.20e:96	-	-
@@ -284,4 +284,4 @@ wet_surface.ps	ps	1	7808	none	none	none	none	-	0.26e:1	-	-
 wet_surface.vs	vs	1	548	none	none	none	none	-	0.26e:1	-	-
 wet_surface_copy.ps	ps	1	748	none	none	none	none	-	0.26e:1	-	-
 wet_surface_write_normal.ps	ps	1	816	none	none	none	none	-	0.26e:1	-	-
-z_only.ps	ps	93	117016	none	near 16+0 instr 0% of 64	none	none	0.10b	0.26e:93 0.23h:93 0.21d:44 0.20e:44 0.1.1e:16 0.10b:16	-	-
+z_only.ps	ps	93	117016	identical 93	near 16+0 instr 0% of 64	none	none	0.10b	0.26e:93 0.23h:93 0.21d:44 0.20e:44 0.1.1e:16 0.10b:16	-	-

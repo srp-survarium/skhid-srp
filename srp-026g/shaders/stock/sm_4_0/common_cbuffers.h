@@ -8,6 +8,32 @@ cbuffer	dynamic_transforms
 	float3x4	    m_W;
 }
 
+cbuffer	deferred_material_parameters
+{
+	float4			specular_fresnel_roughness_parameters;
+	float4			detail_normal_parameters;
+	float4			sequence_parameters;
+	float4			uv_scrolling_parameters0;
+	float4			uv_scrolling_parameters1;
+	float3			fuzziness_parameters;
+	float3			hue_matrix_component_x;
+	float3			hue_matrix_component_y;
+	float3			hue_matrix_component_z;
+	float3			constant_diffuse_mask_color;
+	float3			normal_waves_parameters;
+	float3			detailed_bending_parameters;
+	float3			wind_info_parameters;
+	float3			vertex_blend_tiled_mask_parameters;
+	float3			vertex_blend_parameters;
+	float2			specular_intensity_ranges;
+	float			alpha_ref_parameter;
+	float			ditail_texture_tile;
+	float			smoothness_multiplier;
+	float			displacement_tile;
+	float			displacement_scale;
+	float			wind_scale;
+}
+
 cbuffer	material_parameters
 {
 	float4	    	solid_color_specular;		// color.xyz, specular_intensity

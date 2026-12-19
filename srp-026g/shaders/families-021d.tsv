@@ -75,7 +75,7 @@ copy_shadow_map.vs	vs	1	548	none	none	1	0.26e:1 0.23h:1 0.20e:1
 debug_modify_gbuffer.ps	ps	1	596	none	none	1	0.26e:1 0.23h:1 0.20e:1
 debug_modify_gbuffer.vs	vs	1	548	none	none	1	0.26e:1 0.23h:1 0.20e:1
 decal_base.ps	ps	105	633880	none	near 0+0 instr 7% of 64	0	-
-depth_accumulate.ps	ps	146	195856	none	near 12+0 instr 0% of 64	50	0.26e:50 0.23h:50 0.20e:146 0.1.1e:24 0.10b:24
+depth_accumulate.ps	ps	146	195856	near 25+0 instr 0% of 64	near 12+0 instr 0% of 64	50	0.26e:50 0.23h:50 0.20e:146 0.1.1e:24 0.10b:24
 depth_accumulate_batched.ps	ps	74	39996	none	far 0+0 instr 618% of 64	70	0.26e:70 0.23h:70 0.20e:74
 distortion_base.ps	ps	45	124552	none	far 0+0 instr 54%	13	0.26e:13 0.23h:13 0.20e:45
 distortion_panner.ps	ps	15	33200	none	far 0+0 instr 17%	0	0.20e:15
@@ -271,7 +271,7 @@ tracer.ps	ps	1	940	none	near 0+0 instr 0%	1	0.26e:1 0.23h:1 0.20e:1
 ui.ps	ps	1	664	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 ui_fill.ps	ps	1	496	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 ui_font.ps	ps	1	692	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
-vertex_base.vs	vs	153	629996	none	far 24+0 instr 34% of 64	48	0.26e:48 0.23h:48 0.20e:153 0.1.1e:48 0.10b:48
+vertex_base.vs	vs	153	629996	near 24+0 instr 2% of 64	far 24+0 instr 34% of 64	48	0.26e:48 0.23h:48 0.20e:153 0.1.1e:48 0.10b:48
 vertex_base_bake_decal_occlusion.vs	vs	15	81724	none	none	3	0.26e:3 0.23h:3 0.20e:15
 vertex_base_lpv.vs	vs	15	47628	none	far 5+0 instr 19%	5	0.26e:5 0.23h:5 0.20e:15 0.1.1e:5 0.10b:5
 vertex_base_offscreen_particle_lighting.vs	vs	960	5815872	none	none	192	0.26e:192 0.23h:192 0.20e:912
@@ -286,4 +286,4 @@ wet_sufrace.ps	ps	1	7756	none	none	0	-
 wet_sufrace.vs	vs	1	548	none	identical 1	0	0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 wet_sufrace_copy.ps	ps	1	748	none	far 0+0 instr 33%	0	0.23h:1 0.20e:1
 wet_sufrace_write_normal.ps	ps	1	788	none	none	0	0.23h:1 0.20e:1
-z_only.ps	ps	94	119096	none	near 16+0 instr 0% of 64	44	0.26e:44 0.23h:44 0.20e:94 0.1.1e:16 0.10b:16
+z_only.ps	ps	94	119096	near 44+0 instr 0% of 64	near 16+0 instr 0% of 64	44	0.26e:44 0.23h:44 0.20e:94 0.1.1e:16 0.10b:16
