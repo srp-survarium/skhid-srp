@@ -24,6 +24,7 @@
 //! It grows with what the patches need, and no further.
 
 pub mod attachments;
+mod metro_ammo;
 pub mod reticle;
 pub mod reload;
 pub mod weapon_view;
