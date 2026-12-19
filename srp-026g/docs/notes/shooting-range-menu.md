@@ -1,7 +1,7 @@
 # "Go to shooting range": the lobby movie's entry and launch (0.26g)
 
 **Status: built and checked in Ruffle (`tools/check inventory-menu`, `tools/check range-sandbox`);
-played in local games (2026-12-19), not released.** The lobby's side (`SR1`, the `R1` answers), the game's (the `range <token>`
+played in local games (2026-12-19), released in revision 109 (2026-12-19).** The lobby's side (`SR1`, the `R1` answers), the game's (the `range <token>`
 link, the updater, the local host) and the bench patch behind `srp_range_preview` are other parts of
 the feature.
 
