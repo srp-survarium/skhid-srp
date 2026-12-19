@@ -669,6 +669,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "range-desk"
+version = "0.1.0"
+dependencies = [
+ "weapon-pickup",
+]
+
+[[package]]
 name = "recoil"
 version = "0.1.0"
 

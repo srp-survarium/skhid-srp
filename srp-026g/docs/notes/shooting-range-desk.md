@@ -222,7 +222,57 @@ it has the rung:
 
 ### 2.9 The menus
 
-To be filled from the investigation of the lobby movie in a match (in progress).
+The owner's "through already existing menus": the lobby movie's weapon lists (inventory, shop) and
+the workshop's sandbox (`shooting-range-menu.md`), shown over the running match. What the exe has for
+it (read in the exe, 2026-12-19):
+
+- **Kept, not running** (PROVEN). The lobby menu and its movie (lobby menu +690h, the cursor movie
+  +68Ch) are made once and released only at exit (`lobby_menu::clear_resources` 0x21D080); a match
+  hides the lobby scene but keeps the movie in the lobby's render scene. The movie is advanced only by
+  `lobby_menu::update_ui` 0x220A00 (GFx Advance, vtable +5Ch, at most every 16 ms), from
+  `lobby_menu::tick` 0x21D5E0, which `game::tick` calls for the active scene alone (0x1ECBC1..
+  0x1ECBE1); in a match the active scene is the game world (`switch_to_game_world` 0x1ED170). So the
+  movie neither advances nor draws during a match, and showing it loads nothing new.
+- **Drawn over the match** (PROVEN, the mechanism): movies are listed per render scene
+  (`base_game_scene::show_movie` 0x23DC00 / `hide_movie` 0x23DC70, scene +1DD30h) and presented in
+  order (`render_flash_ui` 0x13CED0); the viewport is the output's (0x2AF400), nothing of the movie is
+  bound to the lobby's 3D scene. The game's own menu (`game_options`, game +57F4h) is shown over any
+  scene this way: `activate` 0x200F50 shows its movies into the scene and adds an input handler of
+  priority 5 (0x2080C0), `game::tick` advances it (0x1ECBFA), `deactivate` 0x201040 takes both away.
+  The desk does the same with the lobby movie: shown into the game world's scene, advanced each frame
+  as `update_ui` does, taken out before the game world deactivates (0x1F9520) or the match ends.
+- **Input** (PROVEN): the lobby's own handler (lobby +ECh) is removed while the lobby is hidden and its
+  paths require the lobby state (0 or 4), so the desk has a handler of its own, before the game
+  world's (7) and the player's (10), as `game_options`' is: moves, clicks and the wheel to the lobby
+  movie through the generic calls (0x2AF540, 0x2AF610), keys through `process_keyboard` 0x1FDD70 and
+  0x2AF680/0x2AF700, every key and move consumed while the desk is open (the player stands); the
+  cursor by `game_world_ui::show_cursor` 0x23A930. Esc goes to the movie's `has_active_window` /
+  `close_active_window` (`esc.md`) and closes the desk when nothing is open.
+- **Data** (LIKELY): the account's profile, inventory and the shop's lists are kept by the lobby link,
+  whose dispatch runs whatever scene is active (0x274B92, 0x274DA3); the lobby link is up during a
+  range match (`shooting-range.md` section 6, "The mark").
+- **What cannot run in a match**:
+  - the sandbox's 3D workbench (patch 418, `srp_range_preview`): it shows the build on the lobby
+    character in the lobby scene, which is neither drawn nor ticked in a match. In desk mode the
+    sandbox does not call it; the numbers and slots are the same in 2D (`shooting-range-menu.md`: "the
+    sandbox is the same in 2D");
+  - the Go: `RangeLaunch.start` asks the lobby for a range match (`find_players`). In desk mode the
+    sandbox's Go is `srp_desk_pick(<the long form>)`, which the exe turns into the request (2.4).
+- **The movie's side**: a desk mode (`survarium.range.DeskMode`, its own class): while it is on, the
+  stage shows only the weapons list (the inventory's weapons and the shop's, with their right-click
+  "Change weapon" entry) and the workshop's sandbox over a dim; the rest of the lobby's layout (top
+  bar, chat, panels) is not on it. Opened by the exe with `root.srp_desk_open(<the build in hand, as
+  the long form>)`, which opens the sandbox on that build (the coordinator's rule: opening again
+  starts from the build in hand); closed by the sandbox's Close, Esc, a pick, the player's death
+  (`root.srp_desk_close()`). The sandbox's rules (`RangeSandbox`, the fits, the round picker) are the
+  same classes; nothing of them is copied.
+- **Owned guns** (mine): the lists show the account's guns too; at the desk an owned gun is a shop
+  build of its dict id (the local host has only the setup's profile): its camouflage, decals and rolls
+  are not carried. A gun the shop does not offer is refused by the server (2.4), and the movie greys
+  it at the desk (the shop's price list is the movie's).
+- **Risks** not measured: the lobby movie's allocations while it runs in a match (a 32-bit process;
+  `memory-profile.md`'s snapshot can measure them); its timers and tweens after hours without an
+  advance (they jump once, as the HUD's did after a hide, client_patch.md around line 1670).
 
 ### 2.10 The desk in the map and the prompt
 
