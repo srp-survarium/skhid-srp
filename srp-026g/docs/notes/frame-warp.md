@@ -410,12 +410,15 @@ aim's zoom), after this frame's poll, and the counts the picture shows are the o
 hands the game. They differ from the frame's poll's only while the aim zooms in or out.
 
 The look is the one the camera was built from: the poll runs at game::tick's start (0x1ECB67), the
-world's tick (0x1ECBE1) takes the poll's input at once (game_world::tick 0x1F7923 to
-change_input, `apply_rotation` in its move) and then draws its players (mt_draw 0x1F7DCE, its
-update_camera and camera_director::apply), all before `game.draw` on the same thread. A frame under
-a millisecond after the last runs no world tick (client_patch.md, the jumpy weapon): its poll's
-turn is never applied and its camera is the last tick's, and the picture is turned from the
-last tick's look by the counts after this poll: what the game does too.
+world's tick (0x1ECBE1) takes the local input (game_world::tick 0x1F7923 to change_input,
+client_patch.md's 0.26g change_input; `apply_rotation` in its move: turning_and_jumps.md, the yaw
+follows the input at once) and then draws its players (mt_draw in its loop, 0x1F7DCE: update_camera
+and camera_director::apply), all before `game.draw` on the same thread; read from the code and the
+notes, not traced through a frame. A frame under a millisecond after the last runs no world tick
+(client_patch.md, the jumpy weapon): its camera is the last tick's, and the picture is turned from
+that look by the counts after this frame's poll; whether the game drops that poll's turn or
+carries it to the next tick is not read (at worst a picture short by the counts of under a
+millisecond, at over 1000 frames a second).
 
 **The pairing** (`by_frame.rs`, the one mechanism for a value of frame n, shared with patch 422).
 `ByFrame<T>`: four slots by the frame's number, a value taken only by its own frame
@@ -466,14 +469,18 @@ the view of render scale's depth stays on its slot until a stage binds another t
 frame binds that depth as its target (the same forced unbinding).
 
 **Scopes: aimed through an optic is shown as drawn (`Fixed::Scoped`).** The optic's surround
-(the PSO-1's black tube) is a G-buffer surface of the first person: depth below 0.12, kept. Its
-reticle is not: every reticle and lens material is a forward material
-(`effect_fstage_default_materials::compile` 0x1D8F40 sets depth test LESS_EQUAL and no depth write
-right after compile_begin, 0x1D913E, and nothing in it writes it again), and patch 386's marks
-(`weapons/modules/scopes/scope_aimgrid`, `weapons/loc2/scope_reddot`, the two
-`collimator_glowing_dot_red`) are those surfaces drawn again through `execute_foreground`, with the
-same states. So the depth under a reticle is the world's behind the glass, and present.ps would
-turn the reticle with the world: the reticle would leave the point the shot goes to by the turn.
+(the PSO-1's black tube) is an opaque first-person surface: depth below 0.12, kept. Its
+reticle is not: patch 386's marks (`weapons/modules/scopes/scope_aimgrid`, `weapons/loc2/scope_reddot`,
+the two `collimator_glowing_dot_red`) are surfaces render_forward_models draws (patch 386 selects
+them there, and draws them again after bloom through `execute_foreground` with the same states),
+and the forward family's compile (`effect_fstage_default_materials::compile` 0x1D8F40) sets depth
+test LESS_EQUAL and no depth write right after compile_begin (0x1D913E, whatever compile_begin set
+by the material's blend, 0x1CD1EB..0x1CD311; nothing in the compile writes it again; with the
+compiler's +61F4Ch set neither sets a state: not read). The collimators' dots are transparent
+(`constant_transparency` 0.3) with no other pass; whether the magnified grids' black material
+also has an opaque G-buffer pass is not read. So the depth under a dot is the world's behind the
+glass, and present.ps would turn it with the world: the dot would leave the point the shot goes
+to by the turn.
 A fix would give the marks a depth write in the first person's slice (a state of their own in
 patch 386's redraw, alpha-tested so a dot's quad does not mark a square of world as first person):
 not small, not done. So a client weapon with an optic (+1808h) and its aim above 0 is a fixed
