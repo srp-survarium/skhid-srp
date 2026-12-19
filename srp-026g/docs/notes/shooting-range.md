@@ -36,7 +36,7 @@ session's answer is ever sent.
 | 4 | the game's patch revision is unknown or under the range's least (below) |
 | 5 | the updater said the local host did not start |
 | 6 | the server's game data has no range map |
-| 7 | no "ready" within 60 s |
+| 7 | the setup not fetched within 60 s, or no "ready" within 200 s |
 | 8 | the range is switched off (`SRP_SHOOTING_RANGE=off`), or the server has no token desk |
 
 The checks run in that order: 8, 6, 4, 3, then the ask itself (2).
@@ -109,14 +109,21 @@ make the same match.
 ## 6. Online: the real server
 
 1. The ask is checked and the profile made; the setup is kept under a token (`session::v026g::range_desk`): 128 bits
-   from the system's generator, 32 lower-case hex digits, one a session, 90 s of life at most, in memory only. The
+   from the system's generator, 32 lower-case hex digits, one a session, 230 s of life at most, in memory only. The
    answer is `prepare`.
 2. Just before the first `prepare`, the game is sent `9E` with show off and the text `range <token>`, once. The
    packet log redacts every `9E`, as for a replay's link.
 3. The web page (below) serves the setup once and takes the updater's `ready` or `failed`.
 4. On `ready` with its port, the lobby sends `85` "match found" and, once that is acked, `82` with host `127.0.0.1`,
    that port, the setup's match id, team 0 and the session. The answer is `starting`. The token is withdrawn.
-5. `failed`: `R1;no;5`. Nothing within 60 s: `R1;no;7`. Either withdraws the token.
+5. `failed`: `R1;no;5`. The setup not fetched within 60 s (no updater started), or nothing said within 200 s:
+   `R1;no;7`. Each withdraws the token.
+
+The waits, each shorter than the next, so that the player gets the first one's word: the updater's for its host's
+`ready` 180 s (`READY_WAIT_MS`; then `failed`), the lobby's 200 s from the ask (`range::PREPARE_WAIT`), the movie's
+polling 210 s (`RangeLaunch.POLLS`), the token's life 230 s (`range_desk::TOKEN_LIFE`). They are this long for the
+first start after an update, which makes the game data (8a); a later one takes seconds. The player can close the
+movie's box at any time.
 
 The real server makes **no match**, settles nothing and records nothing for the range.
 
@@ -168,6 +175,18 @@ What the updater starts once it has the setup (`servers/srp`: `offline::range`, 
    whole through a file named for the process (`server-game-data.<pid>.part`) and moved into place, then its record.
    A `serve` or another `range` making it at the same moment cannot leave half a file, and makes the same bytes.
    `range` never writes `made-of.txt`, so a later `serve` still makes its bots' maps.
+   - The data names the sha256 of every archive. `range` and `serve` take it from the updater's records beside it
+     (`updater_skhid.base.checked`, `updater_skhid.patches.checked`) for a file whose size, last-write time, volume
+     and index are those it was hashed with, less than a week ago: the updater's own rule (`offline::checked`). A
+     file no record vouches for is read whole, 21 GB for all. The bytes are the same either way. Nothing on the
+     player's PC decides anything by these sums: the updater checks the files against the server's list itself, and
+     the real server never sees this data.
+   - What is left to read is 2.7 GB in 29 000 reads (2026-12-19, 109's files): the files the server reads, the
+     animation clips' lengths and the files a match asks games to hash. 14 s where by hashing it took 108 s; about
+     2 to 4 minutes on a hard disk (reckoned, not measured).
+   - One `range` at a time makes it (`server-game-data.lock`). A host the updater stopped waiting for is not ended:
+     it finishes the data, finds no reader for its `ready` and exits, and the next try's host waits for that data or
+     finds it made.
 3. One match, made with `range_match` and `match_setup` as the offline lobby's, in a match registry of its own,
    **under the setup's match id** (`MatchRegistry::create_growing_as`, a `GivenMatchId`: never 0, never with the
    static info's bit; refused while a match has it). Its static info carries `static_id` of that id, as every match's:

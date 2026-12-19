@@ -38,7 +38,7 @@ use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use lobby_server::v026g::range::{Config as RangeConfig, PREPARE_WAIT};
+use lobby_server::v026g::range::{Config as RangeConfig, FETCH_WAIT};
 use lobby_server::v026g::test_client::{TestClient, request};
 use login_server::sealed::test_key;
 use match_server::v026g::drive::key;
@@ -1010,10 +1010,11 @@ fn a_host_that_did_not_start_is_code_5_and_the_next_ask_is_taken() {
     stack.stop();
 }
 
-/// Step 9: a host that never reports ready: the lobby's own deadline (`PREPARE_WAIT`, 60 s, waited for in real time:
-/// the stack runs on the real clock and the lobby has no other) ends it with `R1;no;7`, and the token is withdrawn.
+/// Step 9: no updater fetches the setup: the lobby's own deadline (`FETCH_WAIT`, 60 s, waited for in real time: the stack
+/// runs on the real clock and the lobby has no other) ends it with `R1;no;7`, and the token is withdrawn. The deadline
+/// of a host that never says ready (`PREPARE_WAIT`, 200 s) is the same code: the lobby's own tests, on their clock.
 #[test]
-fn a_host_that_never_says_ready_is_code_7_at_the_lobbys_deadline() {
+fn a_setup_no_updater_fetches_is_code_7_at_the_lobbys_deadline() {
     announce("the range's silent host");
     let dir = temp_dir("silent");
     let (stack, web) = start(&dir);
@@ -1024,19 +1025,17 @@ fn a_host_that_never_says_ready_is_code_7_at_the_lobbys_deadline() {
     game.ask_range(&text);
     let asked = Instant::now();
     let token = token_of(&game.poll().link.expect("the link"));
-    // The updater fetches the setup and its host never says ready; the movie polls once a second.
-    let (status, _, _) = get(web, &format!("/range/{token}"));
-    assert!(found(&status), "{status}");
+    // No updater comes; the movie polls once a second.
     let row = loop {
         let row = game.poll().row;
-        if row != "R1;prepare" || asked.elapsed() > PREPARE_WAIT + Duration::from_secs(15) {
+        if row != "R1;prepare" || asked.elapsed() > FETCH_WAIT + Duration::from_secs(15) {
             break row;
         }
         game.run_for(Duration::from_secs(1));
     };
     assert_eq!(row, "R1;no;7", "after {:?}", asked.elapsed());
-    assert!(asked.elapsed() >= PREPARE_WAIT - Duration::from_secs(1), "{:?}", asked.elapsed());
-    let (status, _, _) = get(web, &format!("/range/{token}/ready?port=47001"));
+    assert!(asked.elapsed() >= FETCH_WAIT - Duration::from_secs(1), "{:?}", asked.elapsed());
+    let (status, _, _) = get(web, &format!("/range/{token}"));
     assert!(not_found(&status), "the token is withdrawn: {status}");
     assert!(connect_of(&game.take()).is_none());
     assert_eq!(stack.registry.match_count(), 0);

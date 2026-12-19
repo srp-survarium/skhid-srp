@@ -639,17 +639,25 @@ The updater (`exe/src/range.rs`, its machine and rules in
 4. Starts `<game>\binaries\x86\srp_offline.exe range --setup <that file>
    --game <game>` from `binaries\x86`, with no window (`CREATE_NO_WINDOW`),
    its input and errors nothing, its output a pipe of which one line is read:
-   exactly `ready <port>` (1 to 65535, `\n` or `\r\n` after it), within 60 s.
+   exactly `ready <port>` (1 to 65535, `\n` or `\r\n` after it), within
+   180 s (the first start after an update makes the server's game data,
+   minutes on a hard disk; the lobby waits 200 s, so it hears of a late host
+   from here). The host takes the archives' SHA-256 from this updater's
+   records of them ("The quick check" below, and the base's) by the same
+   rule; the records' format and rule are read there too
+   (`srp-026g/servers/srp/src/offline/checked.rs`): change both together.
 5. Tells the site `GET /range/<token>/ready?port=<port>` (200), and exits.
    The host runs on: it is in no job object of the updater's, and nothing of
    the updater's ends it.
 6. On a failure it tells the site `GET /range/<token>/failed?code=<n>`, best
    effort: 1 no `srp_offline.exe`, 2 it did not say `ready` (it ended, its
-   first line was something else, or it said nothing in 60 s), 3 anything
+   first line was something else, or it said nothing in 180 s), 3 anything
    else (the setup not fetched or not written, the host not started, the
-   site not taking the port). A host that runs on without `ready`, or whose
-   port the site did not take, is ended; a setup file the host did not take
-   is deleted.
+   site not taking the port). A host whose first line was something else, or
+   whose port the site did not take, is ended. One that said nothing in time
+   is left to finish the game data it makes, for the next try: its `ready`
+   then finds no reader and it exits. A setup file the host did not take is
+   deleted.
 
 Never a window or a message box, on any path: no install lock, no launcher,
 no game restart. The log has each step (`range: ...`) and names the token

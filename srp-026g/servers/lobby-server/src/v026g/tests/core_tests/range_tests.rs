@@ -3,7 +3,7 @@
 //! account's stored rows, which no range changes.
 
 use session::v026g::persist::{GameRepository, MemoryGameRepository};
-use session::v026g::range_desk::RangeDesk;
+use session::v026g::range_desk::{RangeDesk, Refused};
 use session::v026g::range_setup::RangeSetup;
 use survarium::v026g::lobby::range::RANGE_START;
 use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
@@ -12,7 +12,7 @@ use survarium::v026g::maps::MapId;
 
 use super::*;
 use crate::v026g::Profile;
-use crate::v026g::range::{Config, MARK_WITHOUT_LINK, PREPARE_WAIT};
+use crate::v026g::range::{Config, FETCH_WAIT, MARK_WITHOUT_LINK, PREPARE_WAIT};
 
 /// The range's map of these tests: a Team Deathmatch map of the test data (it has no range map; the
 /// lobby takes the map its settings name, `Config::map`).
@@ -309,10 +309,28 @@ fn no_ready_in_time_is_code_7_and_a_failed_host_code_5() {
     let (dict, item) = worn_gun(&world, alice);
     ask(&mut world, alice, &format!("SR1;{dict};{item}"));
     let token = poll(&mut world, alice).0.unwrap().strip_prefix("range ").unwrap().to_owned();
-    world.advance(PREPARE_WAIT + Duration::from_secs(2));
-    assert_eq!(poll(&mut world, alice).1, "R1;no;7");
+    world.advance(FETCH_WAIT + Duration::from_secs(2));
+    assert_eq!(poll(&mut world, alice).1, "R1;no;7", "no updater fetched the setup");
     assert_eq!(desk.take_setup(&token, world.now), None, "the token is withdrawn");
     assert!(!world.core.at_range(world.ids[alice].1));
+    // An updater that fetched it is waited for longer: its host may make the game data first.
+    ask(&mut world, alice, &format!("SR1;{dict};{item}"));
+    let token = poll(&mut world, alice).0.unwrap().strip_prefix("range ").unwrap().to_owned();
+    desk.take_setup(&token, world.now).unwrap();
+    world.advance(PREPARE_WAIT - Duration::from_secs(5));
+    assert_eq!(poll(&mut world, alice).1, "R1;prepare");
+    world.advance(Duration::from_secs(7));
+    assert_eq!(poll(&mut world, alice).1, "R1;no;7");
+    assert_eq!(desk.ready(&token, 47_306, world.now), Err(Refused::Unknown), "the token is withdrawn");
+    assert!(!world.core.at_range(world.ids[alice].1));
+    // A host ready late, within the wait, is still played on.
+    ask(&mut world, alice, &format!("SR1;{dict};{item}"));
+    let token = poll(&mut world, alice).0.unwrap().strip_prefix("range ").unwrap().to_owned();
+    desk.take_setup(&token, world.now).unwrap();
+    world.advance(PREPARE_WAIT - Duration::from_secs(5));
+    desk.ready(&token, 47_307, world.now).unwrap();
+    world.advance(Duration::from_millis(1500));
+    assert_eq!(poll(&mut world, alice).1, "R1;starting");
 
     let (dict, item) = worn_gun(&world, bob);
     ask(&mut world, bob, &format!("SR1;{dict};{item}"));

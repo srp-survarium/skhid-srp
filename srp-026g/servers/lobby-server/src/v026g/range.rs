@@ -20,8 +20,8 @@
 //!   updater fetches it from the web page and starts the host. When the web page has the host's
 //!   `ready` with its port, the game is sent `85` "match found" and `82` to 127.0.0.1 at that port,
 //!   with the setup's match id and the session: the player is "at the range". No match is made,
-//!   nothing is settled. No `ready` in [`PREPARE_WAIT`]: `R1;no;7`; the updater's `failed`:
-//!   `R1;no;5`.
+//!   nothing is settled. The setup not fetched in [`FETCH_WAIT`], or no `ready` in [`PREPARE_WAIT`]:
+//!   `R1;no;7`; the updater's `failed`: `R1;no;5`.
 //! - **Offline**: the offline lobby makes the match in its own match server and answers
 //!   `R1;starting`; `85` / `82` as for any match. Its end settles nothing and frees the player.
 //! - **The mark** ([`Range`]): it belongs to the session, so a new lobby link of the same session
@@ -53,8 +53,13 @@ use session::v026g::match_kind::MatchKind;
 use super::core::{Core, Who};
 use super::play::{MatchPlayer, MatchSetup, MatchTicket, match_profile};
 
-/// How long the lobby waits for the local host's "ready" (docs/notes/shooting-range.md, code 7).
-pub const PREPARE_WAIT: Duration = Duration::from_secs(60);
+/// How long the lobby waits for the updater to fetch the setup (docs/notes/shooting-range.md, code 7): after it, no
+/// updater started.
+pub const FETCH_WAIT: Duration = Duration::from_secs(60);
+/// How long it waits for the local host's "ready", from the ask (code 7). More than the updater's own wait
+/// (`READY_WAIT_MS`, 180 s, `client/updater/logic/src/range.rs`), so that a late host is the updater's `failed`
+/// (code 5); less than the token's life and the movie's polling (`RangeLaunch.POLLS`, 210 s).
+pub const PREPARE_WAIT: Duration = Duration::from_secs(200);
 /// How long the mark stays, from "ready", while its session has no lobby link (docs/notes/shooting-range.md).
 pub const MARK_WITHOUT_LINK: Duration = Duration::from_secs(600);
 
@@ -818,10 +823,15 @@ impl Core<'_> {
                         let why = format!("(its updater said failed, code {code})");
                         self.range_refuse(session_id, &name, RangeCode::HostFailed, &why);
                     }
-                    None if now.saturating_duration_since(since) >= PREPARE_WAIT => {
-                        self.range_refuse(session_id, &name, RangeCode::TimedOut, "(no ready in time)");
+                    None => {
+                        let waited = now.saturating_duration_since(since);
+                        let fetched = self.range_desk.is_some_and(|desk| desk.served(&token));
+                        if waited >= PREPARE_WAIT {
+                            self.range_refuse(session_id, &name, RangeCode::TimedOut, "(no ready in time)");
+                        } else if waited >= FETCH_WAIT && !fetched {
+                            self.range_refuse(session_id, &name, RangeCode::TimedOut, "(its updater did not fetch the setup)");
+                        }
                     }
-                    None => {}
                 }
             }
             Range::Playing { match_id, since, host } => {

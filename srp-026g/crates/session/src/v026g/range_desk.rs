@@ -25,8 +25,8 @@ use password_hash::rand_core::{OsRng, RngCore};
 
 use crate::LockExt;
 
-/// How long a token lives: the lobby's wait for "ready" (60 s) and a little more.
-pub const TOKEN_LIFE: Duration = Duration::from_secs(90);
+/// How long a token lives: the lobby's wait for "ready" (200 s) and a little more.
+pub const TOKEN_LIFE: Duration = Duration::from_secs(230);
 
 /// Live tokens at most, the whole server's: past it the oldest goes.
 const MAX_TOKENS: usize = 4096;

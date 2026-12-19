@@ -249,7 +249,13 @@ impl Running {
                 log!("range: the host said no `ready` ({silence:?}); its end: {status:?}");
                 Event::NoReady(silence)
             }
-            Err(_) => Event::NoReady(Silence::TimedOut),
+            Err(_) => {
+                log!(
+                    "range: no `ready` in {} s: the host is left to finish the game data it makes, then it exits",
+                    range::READY_WAIT_MS / 1000
+                );
+                Event::NoReady(Silence::TimedOut)
+            }
         }
     }
 
