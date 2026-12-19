@@ -67,6 +67,7 @@ mod new_account;
 mod password_reset;
 mod patches;
 mod quests;
+mod range;
 mod rename;
 mod skills;
 mod stats;
@@ -925,6 +926,10 @@ impl Web {
         };
         if replay_route(&request) {
             self.replay(&mut stream, &request, Instant::now());
+            return;
+        }
+        if range::route(&request) {
+            self.range(&mut stream, &request, Instant::now());
             return;
         }
         if request.path == "/download"

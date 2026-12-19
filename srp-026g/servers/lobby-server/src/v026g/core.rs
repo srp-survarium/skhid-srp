@@ -30,6 +30,7 @@ use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
 use session::v026g::wire::{self, SignInInfo};
@@ -268,6 +269,10 @@ pub(super) struct Core<'a> {
     /// The general chat's view: its last lines, the oldest first
     /// (`room_chat::GENERAL_KEPT`).
     pub general_chat: VecDeque<super::room_chat::Line>,
+    /// The shooting range's starts and marks, by session (`range`).
+    pub ranges: super::range::Ranges,
+    /// The shooting range's tokens, shared with the web page (`range`); none offline.
+    pub range_desk: Option<&'a RangeDesk>,
 }
 
 impl<'a> Core<'a> {
@@ -319,6 +324,8 @@ impl<'a> Core<'a> {
             room_join_at: HashMap::new(),
             room_unseen: HashMap::new(),
             general_chat: VecDeque::new(),
+            ranges: HashMap::new(),
+            range_desk: None,
         }
     }
 
@@ -829,6 +836,9 @@ impl<'a> Core<'a> {
         if room_ends {
             self.room_gone(player.account_id);
         }
+        if end.is_some() {
+            self.range_session_ended(player.session_id);
+        }
         if let Some(end) = end {
             // A seat in a match is kept by the store until the match is
             // over; its squad, unless it signed out (`SessionEnd`).
@@ -941,6 +951,7 @@ impl<'a> Core<'a> {
                     &link.stage,
                     Stage::Player(player)
                         if player.in_match.is_some_and(|id| self.matches.contains_key(&id))
+                            || self.ranges.get(&player.session_id).is_some_and(super::range::Range::busy)
                 );
                 let timeout = if in_match { match_timeout } else { timeout };
                 if link.transport.is_gone_after(now, timeout) {
@@ -979,6 +990,7 @@ impl<'a> Core<'a> {
         self.clan_matches(now);
         self.room_tick(now);
         self.room_chat_tick();
+        self.range_tick(now);
         let online = self.online_counts();
         let accounts = self.accounts.len();
         if accounts != self.ranked.0 {
@@ -996,7 +1008,8 @@ impl<'a> Core<'a> {
             // (`8F` stores it, the `9D` after it hands it to the page;
             // with `show` off a `9D` does nothing else, 0x271340). Not in
             // a match: the client has its lobby again when it is back.
-            if player.in_match.is_none() && player.ranked_sent != ranked {
+            let in_game = player.in_match.is_some() || self.at_range(player.session_id);
+            if !in_game && player.ranked_sent != ranked {
                 let count = lobby::base_info(ranked, &player.name);
                 let recount = tutorial::message(false);
                 self.send(addr, count);
@@ -1016,7 +1029,8 @@ impl<'a> Core<'a> {
             // there, and each 0x9F has the client log why (`PlayBtn
             // disabled reason is: state=2`, social.md §2.2); the counts go
             // when it is back in the lobby.
-            let stats_due = player.in_match.is_none()
+            let in_game = player.in_match.is_some() || self.at_range(player.session_id);
+            let stats_due = !in_game
                 && (online != online_sent
                     || player
                         .online_at
@@ -1037,9 +1051,9 @@ impl<'a> Core<'a> {
             }
             self.friend_statuses(addr);
             // A match that ended after its player had left it.
-            let in_lobby = self
-                .player(addr)
-                .is_some_and(|player| player.in_match.is_none() && player.queued_since.is_none());
+            let in_lobby = self.player(addr).is_some_and(|player| {
+                player.in_match.is_none() && player.queued_since.is_none() && !self.at_range(player.session_id)
+            });
             if in_lobby {
                 self.show_results(addr, false);
             }

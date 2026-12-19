@@ -669,8 +669,9 @@ pub(super) fn modification_of(path: &str, value: f32) -> Option<u32> {
         .map(|row| row.id)
 }
 
-/// The relief modifications: `(weight, carry)`.
-fn reliefs() -> Option<(u32, u32)> {
+/// The relief modifications: `(weight, carry)`. The shooting range relieves an overloaded kit's armour with them
+/// too (`lobby_server::v026g::range`), never its tested gun.
+pub fn reliefs() -> Option<(u32, u32)> {
     static SHARED: std::sync::OnceLock<Option<(u32, u32)>> = std::sync::OnceLock::new();
     *SHARED.get_or_init(|| {
         Some((modification_of("parameters/weight", RELIEF_WEIGHT)?,
