@@ -1,5 +1,5 @@
 family	kind	permutations	bytes	stock	source_0.10b	source_repo	source_0.11e	closest_source	same_bytecode_in	frame	cost
-aberration.ps	ps	8	16016	none	far 0+0 instr 207%	replacement	far 0+0 instr 171%	0.10b	0.26e:8 0.23h:8 0.21d:2 0.20e:2	10.1 Motion vectors and TAA	-
+aberration.ps	ps	8	16016	none	far 0+0 instr 207%	replacement	far 0+0 instr 171%	0.11e	0.26e:8 0.23h:8 0.21d:2 0.20e:2	10.1 Motion vectors and TAA	-
 aberration.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10.1 Motion vectors and TAA	-
 accum_mask.vs	vs	1	1672	none	far 0+0 instr 38%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 accum_sun_mask.ps	ps	1	492	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
@@ -37,7 +37,7 @@ block_compression_bc3.ps	ps	1	23240	none	none	none	none	-	0.26e:1	-	-
 block_compression_bc3nm.ps	ps	1	8908	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 block_compression_box_filter.ps	ps	1	604	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 block_compression_kaiser_filter.ps	ps	1	604	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-bloom_combine.ps	ps	2	3472	none	none	none	far 0+0 instr 53%	0.11e	0.26e:2	-	every one of 10,900 captured draws used the six-level permutation (performance-026g.md)
+bloom_combine.ps	ps	2	3472	none	none	none	far 0+0 instr 53%	0.11e	0.26e:2	10 Post-process	every one of 10,900 captured draws used the six-level permutation (performance-026g.md)
 blur.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1	-	-
 blur_horizontally.ps	ps	16	25952	none	far 0+0 instr 152%	none	none	0.10b	0.26e:16 0.23h:16	-	-
 blur_irradiance_texture.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
@@ -56,13 +56,13 @@ color_grading_lut_blending.ps	ps	1	852	none	none	none	none	-	0.26e:1 0.23h:1 0.2
 color_grading_lut_blending.vs	vs	1	540	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 color_top.vs	vs	1	900	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 color_wireframe.ps	ps	1	484	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-complex_post_process_blend.ps	ps	12	49884	none	far 0+0 instr 49%	none	far 0+0 instr 15%	0.10b	0.26e:12	-	-
+complex_post_process_blend.ps	ps	12	49884	none	far 0+0 instr 49%	none	far 0+0 instr 15%	0.11e	0.26e:12	10 Post-process	-
 composition.ps	ps	64	418304	none	none	none	none	-	0.26e:64	6.1 Composition	-
 composition.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	6.1 Composition	-
 copy.ps	ps	1	604	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 copy_depth_rt.ps	ps	1	1728	none	far 0+0 instr 11%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-copy_image.ps	ps	1	976	identical 1	far 0+0 instr 11%	none	far 0+0 instr 11%	0.10b	0.26e:1	-	two draws a frame, medians 0.138 and 0.048 ms, 1,720-frame high-settings trace (performance-026g.md)
-copy_image.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1	-	-
+copy_image.ps	ps	1	976	identical 1	far 0+0 instr 11%	none	far 0+0 instr 11%	0.10b	0.26e:1	10.1 Motion vectors and TAA	two draws a frame, medians 0.138 and 0.048 ms, 1,720-frame high-settings trace (performance-026g.md)
+copy_image.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1	10.1 Motion vectors and TAA	-
 copy_image_simple.ps	ps	1	996	none	far 0+0 instr 11%	none	none	0.10b	0.26e:1	-	-
 copy_shadow_map.ps	ps	1	884	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.5 The sun's cascades and their cache	-
 copy_shadow_map.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.5 The sun's cascades and their cache	-
@@ -97,13 +97,13 @@ editor_texture_mip_level.ps	ps	14	11316	none	near 3+0 instr 0%	none	none	0.10b	0
 editor_vertex_alpha.ps	ps	1	680	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 editor_wireframe_accumulation.ps	ps	14	18840	none	near 0+0 instr 2%	none	none	0.10b	0.26e:14 0.23h:12 0.21d:6 0.20e:6	-	-
 environment_probe_index.ps	ps	1	1124	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-environment_probe_lighting.ps	ps	32	205216	none	far 0+0 instr 115%	box programs: 6 of 8 identical (probes.sh, its own /D names)	none	0.10b	0.26e:32	5.3 Environment probes	-
+environment_probe_lighting.ps	ps	32	205216	none	far 0+0 instr 115%	replacement	none	0.10b	0.26e:32	5.3 Environment probes	-
 environment_probe_preview.ps	ps	1	1388	none	far 0+0 instr 56%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 environment_probe_preview.vs	vs	1	2200	none	far 0+0 instr 12%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 environment_probe_preview_diffuse.ps	ps	1	2672	none	none	none	none	-	0.26e:1 0.23h:1	-	-
 environment_probe_preview_null.ps	ps	1	516	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-eye_adaptation.ps	ps	1	1036	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	11 The captured frame	-
-eye_adaptation.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	11 The captured frame	-
+eye_adaptation.ps	ps	1	1036	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10 Post-process; 11 The captured frame	-
+eye_adaptation.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10 Post-process; 11 The captured frame	-
 eye_adaptation_copy.ps	ps	1	608	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 fill_environment_probe_face.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 fill_environment_probe_face_cone.ps	ps	1	3720	none	none	none	none	-	0.26e:1	-	-
@@ -134,10 +134,10 @@ forward_volume_cone_base.ps	ps	30	108548	none	near 0+0 instr 10%	none	near 0+0 i
 forward_volume_sphere_base.ps	ps	15	50088	none	near 0+0 instr 8%	none	none	0.10b	0.26e:15 0.23h:1 0.21d:1 0.20e:1	-	-
 forward_water.ps	ps	120	1371056	none	none	none	none	-	0.26e:120	7 Water	-
 forward_water_local_reflections.ps	ps	30	129384	none	none	none	none	-	0.26e:30 0.23h:30	7 Water	-
-gather_bloom.ps	ps	1	1404	none	far 0+0 instr 738%	none	far 0+0 instr 738%	0.10b	0.26e:1	-	-
-gather_bloom.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1	-	-
+gather_bloom.ps	ps	1	1404	none	far 0+0 instr 738%	none	far 0+0 instr 738%	0.10b	0.26e:1	10 Post-process	-
+gather_bloom.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1	10 Post-process	-
 gather_exp_luminance.ps	ps	1	1088	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-gather_log_luminance.ps	ps	1	792	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
+gather_log_luminance.ps	ps	1	792	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10 Post-process	-
 gather_luminance.ps	ps	1	1060	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 gather_luminance.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 gather_luminance2.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
@@ -147,7 +147,7 @@ gather_luminance_histogram_downsample_scene_color.ps	ps	1	1676	identical 1	ident
 gather_luminance_in_range.ps	ps	1	1096	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
 gbuffer_emissive_pass.ps	ps	142	295936	none	far 8+0 instr 23% of 64	none	none	0.10b	0.26e:142 0.23h:72 0.21d:36 0.20e:36 0.1.1e:16 0.10b:16	3.3 Emission; 11 The captured frame	-
 gbuffer_nomaterial_pass.ps	ps	30	21536	none	far 0+0 instr 125%	none	none	0.10b	0.26e:30 0.23h:30 0.21d:26 0.20e:26	9.3 One-layer transparency	-
-gbuffer_pass.ps	ps	5918	23540752	none	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
+gbuffer_pass.ps	ps	5918	23540752	none	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
 geometry_depth_pass.ps	ps	14	21660	none	near 0+0 instr 3%	none	none	0.10b	0.26e:14 0.23h:14	-	-
 ghost.ps	ps	1	432	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 god_rays.ps	ps	4	12420	none	far 0+0 instr 14%	none	error 4	0.10b	0.26e:4 0.23h:4	8 Sky and atmosphere	-
@@ -194,7 +194,7 @@ particle_selected.ps	ps	1	620	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.2
 pick_lighting_luminace.ps	ps	1	1188	none	far 0+0 instr 60%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 pick_lighting_luminace.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 plane_spot_light_accumulator.ps	ps	8	59848	none	far 0+0 instr 15%	none	none	0.10b	0.26e:8	-	-
-point_light_accumulator.ps	ps	16	105552	none	far 0+0 instr 11%	close 12+4 (lights.sh, its own /D names)	none	repo	0.26e:16	4.4 The light shaders; 12 Compiling replacement shaders	shadowed point and spot draws of a frame 182 us (r_shadow_quality 1) / 355 us (2), 21 unshadowed draws ~95 us, 1280x720 (renderer-026g.md 13)
+point_light_accumulator.ps	ps	16	105552	none	far 0+0 instr 11%	replacement	none	0.10b	0.26e:16	4.4 The light shaders; 12 Compiling replacement shaders	shadowed point and spot draws of a frame 182 us (r_shadow_quality 1) / 355 us (2), 21 unshadowed draws ~95 us, 1280x720 (renderer-026g.md 13)
 post_process0.vs	vs	1	1644	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 post_process_downsample_frame.ps	ps	1	608	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 post_process_downsample_frame.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
@@ -202,12 +202,12 @@ post_process_downsample_frame_blur.ps	ps	1	2504	identical 1	identical 1	none	non
 post_process_fxaa.ps	ps	1	12748	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 post_process_fxaa.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 post_process_mlaa.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-post_process_post_sharpen.ps	ps	1	2832	none	near 0+0 instr 7%	none	none	0.10b	0.26e:1	-	-
+post_process_post_sharpen.ps	ps	1	2832	none	near 0+0 instr 7%	none	none	0.10b	0.26e:1	10 Post-process	-
 post_process_pre_sharpen.ps	ps	1	3056	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 post_process_sharpen.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 post_process_sraa.ps	ps	1	6580	none	far 0+0 instr 97%	none	none	0.10b	0.26e:1	-	-
 post_process_sraa.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-present.ps	ps	1	604	identical 1	identical 1	replacement	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10.1 Motion vectors and TAA	-
+present.ps	ps	1	604	identical 1	identical 1	replacement	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10 Post-process; 10.1 Motion vectors and TAA	-
 present_2rt.ps	ps	1	628	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 probe_brdf.ps	ps	2	5192	none	none	none	none	-	0.26e:2 0.23h:2 0.21d:2	-	-
 probe_brdf.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
@@ -235,15 +235,15 @@ sky_sphere.vs	vs	1	2752	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	8
 sky_sphere_preview.ps	ps	1	748	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 skylight.ps	ps	1	1056	none	far 0+0 instr 1767%	none	far 0+0 instr 1767%	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	5.1 Skylight	-
 skylight.vs	vs	1	1692	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.1 Skylight	-
-spot_light_accumulator.ps	ps	16	117984	none	far 0+0 instr 11%	close 12+4 (lights.sh, its own /D names)	none	repo	0.26e:16	4.4 The light shaders; 12 Compiling replacement shaders	with point_light_accumulator.ps (renderer-026g.md 13)
+spot_light_accumulator.ps	ps	16	117984	none	far 0+0 instr 11%	replacement	none	0.10b	0.26e:16	4.4 The light shaders; 12 Compiling replacement shaders	with point_light_accumulator.ps (renderer-026g.md 13)
 ssao_downsample_depth.ps	ps	1	1892	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 ssao_downsample_depth_and_normals.ps	ps	1	2476	none	near 0+0 instr 5%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 ssao_downsample_depth_and_normals.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 ssao_filter4x4.ps	ps	2	1348	none	far 0+0 instr 25%	none	none	0.10b	0.26e:2	-	-
-ssao_filter_upsample.ps	ps	2	5344	none	near 0+0 instr 8%	replacement	none	0.10b	0.26e:2	-	-
-ssao_filter_upsample_temporal.ps	ps	2	11364	none	near 0+0 instr 4%	none	none	0.10b	0.26e:2	-	-
-ssao_hemisphere_optimized.ps	ps	1	15392	none	none	none	none	-	0.26e:1	-	-
-ssao_hemisphere_stable_radius.ps	ps	1	30404	none	none	none	none	-	0.26e:1	-	-
+ssao_filter_upsample.ps	ps	2	5344	none	near 0+0 instr 8%	replacement	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
+ssao_filter_upsample_temporal.ps	ps	2	11364	none	near 0+0 instr 4%	none	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
+ssao_hemisphere_optimized.ps	ps	1	15392	none	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
+ssao_hemisphere_stable_radius.ps	ps	1	30404	none	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
 ssdo.ps	ps	1	22432	none	none	replacement	none	-	0.26e:1	5.6 SSAO and SSDO	-
 ssr.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
 ssr_apply.ps	ps	1	4488	none	none	none	none	-	0.26e:1	-	-

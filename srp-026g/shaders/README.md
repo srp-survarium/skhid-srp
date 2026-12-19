@@ -146,6 +146,8 @@ recover.py inventory <db> <out> label=dir ...  every family against each tree's 
 recover.py builds  <db> <other db> ...         per family, the permutations whose bytecode others ship
 recover.py headers <db> [<other db> ...]       each included file's versions (mtimes) and families
 recover.py registry <db>                       the macro of every slot of the permutation names
+recover.py tables  <db> [--build 0.21d=<db> ...] [--vostok <dir>]
+                                               rewrite families.tsv (and families-021d.tsv with 0.21d)
 ```
 
 It needs only the db's path (and dbgrab, as `lights.sh`): the permutation name of a blob is one slot per
@@ -163,11 +165,26 @@ sample differs but keeps its instruction counts within 10 % on average, `far` be
 that does not compile with the build's macros (inventory compiles at most 64 permutations a family,
 spread over its names, `of 64` in the cell).
 
-**families.tsv** (0.26g, `recover.py inventory` with the trees `stock`, `0.10b`, `repo` = `sm_4_0/`,
-`0.11e` = `v011w/`, and `recover.py builds` against 0.10b, 0.1.1e, 0.20e, 0.21d, 0.23h, 0.26e):
-`stock` the recovered state, `source_*` each tree compiled as it is (`replacement`: Skhid's program, not
-stock), `closest_source`, `same_bytecode_in`, `frame` (the sections of `../docs/notes/renderer-026g.md`
-that name the family) and `cost` (only what the notes measured). 286 families, 14,745 permutations; the
+**The tables are written by `recover.py tables`, never by hand** (after a family is recovered, run it
+and commit the tables with the source):
+
+```
+recover.py tables <0.26g db> --vostok <v0.10b>/resources/sources/shaders/sm_4_0 \
+    --build 0.26e=<db> --build 0.23h=<db> --build 0.21d=<db> --build 0.20e=<db> --build 0.1.1e=<db>
+```
+
+(`/mnt/toshiba/surv-resources/<build>/resources.db` here, 0.1.1e's in `app/`; a minute with the fxc
+cache warm; 0.10b's db is no longer here, its counts stay as the first inventory found them). A build
+whose db is not given keeps its counts from the table as it was, and so does
+`source_0.10b` without `--vostok`; it prints what it kept and the summary of the `stock` column.
+
+**families.tsv** (0.26g): `stock` the recovered state (`stock/sm_4_0/`, every permutation compiled),
+`source_0.10b` and `source_0.11e` (`v011w/`) each tree's file compiled as it is (64 permutations at most),
+`source_repo` (`replacement` where `sm_4_0/` has Skhid's own program of the family's name: not stock,
+not compiled), `closest_source` (the tree whose file compiles closest: state, then instruction-count
+distance), `same_bytecode_in` (the builds that ship the same bytecode for that many permutations),
+`frame` (the sections of `../docs/notes/renderer-026g.md` naming the family) and `cost` (only what the
+notes measured: the one column written by hand, which the command keeps). 286 families, 14,745 permutations; the
 0.10b file of the family's name compiled as it is:
 
 ```
@@ -181,8 +198,8 @@ recovered (stock/)    84           84      the 79, fix_irradiance_texture and th
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
-0.21d (80 families identical: shared sources need recovering once), `source_0.10b`, and
-`same_bytecode_in_0.26g`: 134 families ship the same bytecode in both builds for all their permutations,
+0.21d (64 permutations at most; 80 families identical: shared sources need recovering once),
+`source_0.10b`, `same_bytecode_in` (the other builds but 0.26g), and `same_bytecode_in_0.26g`: 134 families ship the same bytecode in both builds for all their permutations,
 32 for some (4,237 permutations in all, 1,872 of them `offscreen_particle_lighting.ps`), 102 for none.
 
 ### The recipe, family by family
