@@ -2535,6 +2535,75 @@ vkd3d-shader 2.0 (`vkd3d-compiler`) reads DXBC and was used for nothing here: fx
 `/dumpbin` gives the reflection (cbuffer layouts, `[unused]` members, bindings) the
 reconstruction needs, and only fxc reproduces the shipped bytes.
 
+**What a session creates** (2026-12-19, #4274; read in the exe beside 0.10b's `resource_manager.cpp`,
+`effect_cook.cpp` and `shader_binary_source_cook.cpp`, which 0.26g follows but for the points below).
+
+- *When.* Nothing is created for the whole of `shaders/sm_4_0` at the start. An effect is compiled
+  when its resource is asked for: `effect_cook::translate_query` (0x3E0330) runs the effect's
+  `compile` once caching (`begin_pass` 0x3D9F60 only records each pass's three names and
+  configurations, compiler +61F4Ch), asks for one binary per name (three requests a pass; no test
+  of the registry was seen there, so a registered shader's file is read again), and
+  `on_binary_shaders` (0x3DF800) compiles again: `begin_pass` calls
+  `resource_manager::create_xs_hw_impl` (0x3C24F0 vertex, 0x3C2B60 geometry, 0x3C31D0 pixel; its
+  three calls 0x3DA0F4, 0x3DA149, 0x3DA1A5 are their only callers). PROVEN.
+- *One shader a name.* `modify_shader_configuration` (0x3D9DC0) writes the option globals into the
+  configuration and, when `shaders/masks` lists the family for the stage, keeps only the listed
+  macros. The manager's registry (an STLport map at +8803Ch, +88054h, +8806Ch) is keyed by the
+  family's name and those 16 bytes: found, the shader is returned (0x3C3246; 0.10b had this lookup
+  commented out and made a shader a pass). So there is one hardware shader for each family and
+  masked configuration, which is one for each file. Nothing is keyed by the bytes: two names with
+  the same DXBC are two shaders. The reload flag (+94920h) is written by the constructor alone.
+  Two counters nothing reads: shaders made (+96BB8h) and requests the registry answered (+96BBCh).
+  PROVEN.
+- *What a shader keeps.* A `res_xs_hw` of 5D20h (vertex) or 5D1Ch bytes (geometry, pixel) from the
+  render's allocator ([1F1D960h], the arena "render", a fixed 320 MiB): its references, the
+  device's shader (+8), the family's name, the DXBC's size, and five vectors with their room
+  inline (0x3DEF50: 768, 128, 1,344, 10,752 and 10,752 bytes) that `D3DReflect`'s constants,
+  samplers, textures and buffers are parsed into (0x3DF22C..0x3DF277). The reflection is released
+  (0x3DF28E). The DXBC is copied into a `D3DCreateBlob` for the call and released after it
+  (0x3C35BB..0x3C381E). `begin_pass` copies the shader's data into the compiler's own
+  (0x3DA1EE..0x3DA2B0); nothing writes it afterwards. It dies in `release_impl` (0x3C3840,
+  0x3C38F0, 0x3C39A0), the destructors' only caller, when its references reach 0. PROVEN.
+- *The file.* The whole file is read as a raw managed resource, the include records with it.
+  `converted_shader_loaded` (0x3DC950) reads their count alone, to point past them (4 + 108h x
+  count, 0x3DCA6D..0x3DCA83): nothing reads a record. The `binary_shader_source` holds the file
+  (+118h) until it is destroyed (0x3DC790); the effect's sources are a map local to
+  `on_binary_shaders` (destroyed at 0x3E0041), so the file is held for the effect's compile.
+  PROVEN for the reads; LIKELY for the release (the resource system's own keeping was not read).
+- *How many.* The players' base archive (2026-12-13) holds 36,956 shader files (879 MB: 573 MB of include
+  records, 306 MB of DXBC), 6,540 distinct programs (90 MB); the stock db's 14,745 files are 4,356
+  programs. DXVK 3.1.1 names a cached shader by its stage and the DXBC's own checksum (bytes
+  4..20: of the 159 `vertex_base.vs` files, 32 programs, 153 have theirs in one install's cache),
+  so its cache counts the programs a game created: 1,344 after nine days of play (195 vertex, 1
+  geometry, 1,148 pixel; 232 of `gbuffer_pass.ps`'s 1,704, 29 of `vertex_base.vs`'s 32), 960 in a
+  player's report. PROVEN (counted). Identical programs exist across families too (counted family
+  by family the archive's are 6,753), so a family's name is part of what a shader is.
+  A match held about 1,330 live hardware shaders, 30 MiB of the render arena (a probe of the arena
+  on 2026-12-01, not repeated).
+- *What a duplicate costs.* One more `res_xs_hw` (23.8 KB of the render arena, which has been full
+  in live games: `memory-profile.md`), one more `CreateVertexShader` or `CreatePixelShader` with
+  its `D3DReflect` and parse, and one more device object. DXVK up to 2.x finds an existing shader
+  module by the bytecode's hash (`D3D11ShaderModuleSet`), so there the object is a small wrapper;
+  3.1.1's lookup was not read. What a Windows driver keeps per shader is NOT KNOWN. The arena is
+  reserved whole, so its shaders take nothing from the address space outside it. How many of a
+  match's shaders are duplicates is NOT MEASURED: `vertex_base.vs` cannot have more than 32
+  different ones, and one match's shaders of every name are as many as the programs nine days
+  created, so LIKELY hundreds.
+- *Patch 419* (`shader_share`, `client_patch.md` section 3.157): a vertex or pixel shader about to
+  be made from the DXBC a live shader of the same family was made from is that shader. Its table
+  is 64 KiB of the patches' arena.
+- *The measurement* (not run): one replay of a full match in the exe without patch 419 and with
+  it, `SKHID_MEMORY_PROFILE=on`, the snapshot at the match's close. Compare the live blocks of the
+  three sites in `create_xs_hw_impl` (0x3C27B9, 0x3C2E29, 0x3C3499; a block is a shader) and the
+  render arena's used bytes and largest free block; the patched exe's `shaders` line says how many
+  requests a kept shader answered. On Windows with DirectX 11, also the snapshot's free address
+  space and largest free region: the driver's share, which no reading tells.
+- *Not done.* Files without their include records, and masks without the macros that change
+  nothing (#4274 lists them): both rewrite tens of thousands of files of players'
+  `resources.db`. What they would give: the download and the disk (573 MB of records), the file
+  tables (about 123 bytes a file kept for the run, `client-patches/README.md` "The archives' file
+  tables": 4.5 MiB for 36,956 files) and the records' share of each read.
+
 ## 13. Soft shadows (PCSS) for the local lights
 
 **Possible without the executable.** Every input a contact-hardening filter needs is already

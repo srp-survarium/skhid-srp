@@ -3782,3 +3782,12 @@ va	name	source	ret_cleanup	result
 0x003b7e70	vostok::input::input_world::remove_handler	manual	4	
 0x00201080	survarium::game_options::tick	manual	0	
 0x002080c0	survarium::game_options::input_priority	manual	0	EAX: 5 (mov eax,5 / ret), the priority add_handler orders the input world's handlers by, lower first
+0x003c3840	vostok::render::resource_manager::release_impl<vostok::render::vs_data>	manual	4	none: with the shader registered (+5D1Ch) it takes its entry out of the vertex registry (+8803Ch, found by its value in a walk of the whole map), takes its DXBC's bytes (+5D18h) off the manager's count (+88198h), runs its destructor 0x3C7D50 and frees it to the render's allocator; not registered: nothing
+0x003c38f0	vostok::render::resource_manager::release_impl<vostok::render::gs_data>	manual	4	none: the same for a geometry shader (registry +88054h, registered +5D18h, bytes +5D14h, destructor 0x3C7DA0)
+0x003c39a0	vostok::render::resource_manager::release_impl<vostok::render::ps_data>	manual	4	none: the same for a pixel shader (registry +8806Ch, registered +5D18h, bytes +5D14h, destructor 0x3C7DA0)
+0x003c7700	vostok::render::resource_manager::find_xs_hw [descriptive]	manual	4	EAX: the registry's node whose key is the name (compared as text) and the 16-byte configuration, or the header when none; the shader is the node's +28h
+0x003c7d50	vostok::render::res_xs_hw<vostok::render::vs_data>::~res_xs_hw	manual	0	none: releases the ID3D11VertexShader (+8), drops the name (+5D14h) and destroys the shader's data (0x3D9620)
+0x003c7da0	vostok::render::res_xs_hw<vostok::render::gs_data>::~res_xs_hw	manual	0	none: releases the device's shader (+8), drops the name (+5D10h) and destroys the shader's data (0x3D96B0); the pixel shaders' destructor too
+0x003c7da0	vostok::render::res_xs_hw<vostok::render::ps_data>::~res_xs_hw	manual	0	none: one body with the geometry shaders'
+0x003def50	vostok::render::gs_data::gs_data	manual	0	none: instruction count and device shader 0, and five empty vectors with their room inline: constants (+0Ch, 300h bytes at +18h), +318h (80h at +324h), samplers (+3A8h, 540h at +3B4h), textures (+8F4h, 2A00h at +900h), buffers (+3300h, 2A00h at +330Ch); offsets from the data, the shader's +4
+0x003def50	vostok::render::ps_data::ps_data	manual	0	none: one body with the geometry shaders'

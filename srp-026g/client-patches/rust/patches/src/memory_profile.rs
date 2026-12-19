@@ -877,6 +877,10 @@ fn write_snapshot<W: FnMut(&[u8])>(thread: &Thread, text: &mut Text<'_, W>, prof
     text.word("pool").word("shared").dec(u64::from(shared.ranges)).dec(u64::from(shared.sharers));
     text.dec(shared.saved).dec(shared.peak_saved).dec(u64::from(shared.refused));
     text.end();
+    let shaders = crate::shader_share::sharing(thread);
+    text.word("shaders").dec(u64::from(shaders.vertex.kept)).dec(u64::from(shaders.vertex.requests));
+    text.dec(u64::from(shaders.pixel.kept)).dec(u64::from(shaders.pixel.requests)).dec(u64::from(shaders.refused));
+    text.end();
     text.word("blocks").dec(profiler.blocks.count as u64).word("sites").dec(profiler.sites.count as u64);
     text.end();
     for (index, arena) in placed(thread).enumerate().take(MAX_ARENAS) {
