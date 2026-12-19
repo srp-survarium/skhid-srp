@@ -633,10 +633,12 @@ dispatch):
 | `forward_sphere_projection.ps`, `forward_view_angle_dependent.ps`, `forward_fake_translucency.ps` | 15 + 15 + 7 | from the blobs; 0.10b's; from the blobs | the projection's bone-weight fade (an exponent helper per weight); `t_emissive_color`; the translucency's ramp colour a `float4` |
 | `forward_sky.ps`, `.vs`, `tracer.ps`, `motion_vectors_accumulation.ps`, `depth_accumulate_batched.ps`, `geometry_depth_pass.ps`, `fill_view_space_depth.ps` | 15 + 15 + 1 + 51 + 73 + 14 + 1 | 0.10b's, `vertex_base.vs` | the velocity no longer doubled, 1 in `.z`; the batched depth writes 0 even alpha-tested; the shadow-batched layout |
 
-Headers: `forward_material_fixes.h` (new, ours: no record names it) holds what the material and vertex
-headers lack, each part naming the header it belongs in: the grass's `parameters.normal` (the basis' third
-column normalized, `grassmesh_vertex_input.h`) and `psf_calculate_sequence_tc` with a border (the uv inset
-by `sequence_parameters.z/1024`, computed after the frame's size: with a constant uv fxc keeps that order;
-`psf_tc_modifiers.h`). `common_samplers.h` declares `t_roughness`, `t_fresnel` after `t_base` and
+Headers: `forward_material_fixes.h` (new, ours: no record names it) holds what `psf_tc_modifiers.h` lacks:
+`psf_calculate_sequence_tc` with a border (the uv inset by `sequence_parameters.z/1024`, no `frac`, computed
+after the frame's size: with a constant uv fxc keeps that order), for the five forward families with
+`CONFIG_SEQUENCE`; the grass normal they read is `grassmesh_vertex_input.h`'s now. `forward_lighting.ps` alone
+still calls `fix_material_normal` there (the grass normal set again, a no-op elsewhere): without that call
+fxc allocates the registers of 4 of its 900 permutations otherwise, and no spelling of the light state tried
+(32 by `recover.py vary`, then 3 over all 900) gives the 900 without it. `common_samplers.h` declares `t_roughness`, `t_fresnel` after `t_base` and
 `t_translucency` before `t_diffuse` (with the particle group's `t_transparency`): the forward families' slots.
 0.10b's `psf_alpha_test.h` and `psf_detail.h` as they are (the records list them). No light header changed.

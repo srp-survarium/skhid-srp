@@ -1,14 +1,14 @@
 ////////////////////////////////////////////////////////////////////////////
-//	What the forward families need of the material and vertex-input headers that
-//	those do not have yet (no 0.26g record names this file): each part belongs in
-//	the header named above it, and this file goes once it is there
+//	The forward families' own additions to the material headers (no 0.26g record
+//	names this file): the bordered sequence belongs in psf_tc_modifiers.h
 ////////////////////////////////////////////////////////////////////////////
 
 #ifndef FORWARD_MATERIAL_FIXES_H_INCLUDED
 #define FORWARD_MATERIAL_FIXES_H_INCLUDED
 
-// grassmesh_vertex_input.h: get_material_parameters' normal of the grass, the basis' third column
-// normalized, as 0.26g has it (the forward and G-buffer programs read it so)
+// the grass's normal set again as grassmesh_vertex_input.h sets it (a no-op for every type but the
+// grass): forward_lighting.ps keeps the call, without it fxc allocates the registers of 4 of its 900
+// permutations otherwise (the null and user meshes with a normal map, transparency and soft edges)
 void fix_material_normal( inout material_parameters parameters, vertex_output_struct input )
 {
 #if CONFIG_VERTEX_INPUT_TYPE==GRASSMESH_VERTEX_INPUT_TYPE

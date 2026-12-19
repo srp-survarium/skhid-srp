@@ -53,7 +53,6 @@ float3 sample_probe_diffuse( float3 direction )
 float4 	main			(in vertex_output_struct input): SV_TARGET0
 {
 	material_parameters parameters = get_material_parameters(input);
-	fix_material_normal(parameters, input);
 	fill_material_parameters(parameters);
 
 #if CONFIG_SEQUENCE

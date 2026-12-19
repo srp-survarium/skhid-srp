@@ -11,7 +11,6 @@
 #include "material.h"
 #include "vertex_input.h"
 #include "distortion_common.h"
-#include "forward_material_fixes.h"
 
 float 	  solid_transparency;
 
@@ -25,7 +24,6 @@ Texture2D	t_uv_distortion;
 float4 	main			(in vertex_output_struct input): SV_TARGET0
 {
 	material_parameters parameters = get_material_parameters(input);
-	fix_material_normal(parameters, input);
 	fill_material_parameters(parameters);
 
 #if CONFIG_TNORMAL
