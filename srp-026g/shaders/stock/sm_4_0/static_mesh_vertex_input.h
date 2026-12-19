@@ -40,7 +40,7 @@ struct vertex_output_struct
 	float4	tc					: TEXCOORD6;
 #if CONFIG_VERTEX_INPUT_TYPE==2
 	float4	color				: TEXCOORD7;
-	float4	color_alpha			: TEXCOORD8;
+	float4	vertex_blend		: TEXCOORD8;
 #endif // #if CONFIG_VERTEX_INPUT_TYPE==2
 };
 
@@ -131,7 +131,7 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 
 #if CONFIG_VERTEX_INPUT_TYPE==2
 	output.color				= input.color;
-	output.color_alpha			= float4(input.color.w, 0.f, 0.f, 0.f);
+	output.vertex_blend			= float4(input.color.w, 0.f, 0.f, 0.f);
 #endif // #if CONFIG_VERTEX_INPUT_TYPE==2
 }
 
@@ -146,7 +146,8 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 	parameters.normal 					= input.tbn_z.xyz;
 	parameters.tangent_to_viewspace 	= float3x3( input.tbn_x.xyz, input.tbn_y.xyz, input.tbn_z.xyz);
 #if CONFIG_VERTEX_INPUT_TYPE==2
-	parameters.color					= float4( input.color.xyz, input.color_alpha.x);
+	parameters.color					= input.color;
+	parameters.vertex_blend				= input.vertex_blend.x;
 #endif // #if CONFIG_VERTEX_INPUT_TYPE==2
 	return parameters;
 }

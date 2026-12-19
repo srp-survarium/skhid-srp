@@ -1,0 +1,27 @@
+////////////////////////////////////////////////////////////////////////////
+//	The G-buffer of a surface without a material: every target 0.5
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#include "common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+
+struct ps_output
+{
+	float4	target0			: SV_Target0;
+	float4	target1			: SV_Target1;
+	float4	target2			: SV_Target2;
+};
+
+ps_output 	main			(in vertex_output_struct input)
+{
+	ps_output	output;
+	output.target0			= 0.5f;
+	output.target1			= 0.5f;
+	output.target2			= 0.5f;
+	return	output;
+}
