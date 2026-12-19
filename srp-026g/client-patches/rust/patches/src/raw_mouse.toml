@@ -2,6 +2,8 @@
 # never acquired (raw_mouse.rs, vostok/raw_mouse.rs; docs/notes/raw-mouse.md).
 name = "raw_mouse"
 patch = 271
+# with SKHID_FRAME_WARP=on its packets come from patch 419's stream
+uses = ["mouse_stream"]
 
 # mouse::execute before its read of the device: the poll's state is ours
 [[hook]]

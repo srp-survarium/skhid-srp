@@ -10,6 +10,12 @@ use crate::raw;
 
 /// The performance counter now, in its ticks.
 pub fn counter(_: &Thread) -> u64 {
+    ticks()
+}
+
+/// The performance counter now, on any thread (a thread of vostok's own
+/// has no [`Thread`]: the mouse stream's).
+pub(in crate::vostok) fn ticks() -> u64 {
     let mut out = [0u32; 2];
     // SAFETY: the exe's import; it writes the 8 bytes it is given.
     unsafe { (raw::engine_query_performance_counter)(out.as_mut_ptr()) };

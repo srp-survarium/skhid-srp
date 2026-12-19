@@ -165,6 +165,8 @@ pub mod mouse_pitch;
 // patch 202: a line in the patches' log when the game cannot take the mouse
 pub mod mouse_acquire;
 pub mod raw_mouse;
+// patch 419: with SKHID_FRAME_WARP=on the mouse's raw input on a thread of its own, a stream of stamped events
+pub mod mouse_stream;
 // patch 207: the lobby movie's srp_set_upgrade_value is the decal editor's 46 05
 pub mod upgrade_value;
 pub mod bake_cache;
