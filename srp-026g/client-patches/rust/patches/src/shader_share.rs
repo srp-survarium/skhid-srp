@@ -10,10 +10,13 @@
 //! `LOD_INDEX` and `WIND_MOTION` of `gbuffer_pass.ps`), so names that differ
 //! in those alone made a shader each from one program.
 //!
-//! A hardware shader is not written after it is made: a pass copies what it
-//! binds out of it (effect_compiler::begin_pass 0x3DA1EE..0x3DA2B0), and the game
-//! itself gives one to every pass that names it. So [`Table`] keeps each live
-//! shader with the [`Program`] it was made from:
+//! After it is made a hardware shader is written in one place only: the samplers'
+//! registration (register_samplers 0x157730, on to 0x3BBA10 and 0x3DB470) stores
+//! in each of its sampler slots the registered sampler of the slot's own name
+//! (0x3DB4A9), which is the same for every name that shares the program. A pass
+//! copies what it binds out of the shader (effect_compiler::begin_pass
+//! 0x3DA1EE..0x3DA2B0), and the game itself gives one to every pass that names it.
+//! So [`Table`] keeps each live shader with the [`Program`] it was made from:
 //!
 //! - create_xs_hw_impl about to make one (`on_*_request`): a kept shader of
 //!   the same program is returned as a registered one is. Its name's own
