@@ -167,15 +167,16 @@ float4 	main			(in vertex_output_struct input): SV_TARGET0
 
 	float	smoothness			=	1.f - roughness;
 
-	light_factors light;
-	light.diffuse				= 0.f;
-	light.specular				= 0.f;
+	light_factors light			= (light_factors)0;
 	float shadow				= 1.f;
 
 	if ( light_type == LIGHT_TYPE_POINT)
 		light					= point_light_impl( position, normal, light_position, light_range, fresnel, smoothness );
 	else if ( light_type == LIGHT_TYPE_SPOT)
+	{
 		light					= spot_light_impl( position, normal, light_position, light_direction, light_range, fresnel, smoothness );
+		shadow					= 1.f;
+	}
 	else if ( light_type == LIGHT_TYPE_PARALLEL)
 	{
 		light					= forward_parallel_light( position, normal, fresnel, smoothness );
