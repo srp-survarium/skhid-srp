@@ -17,6 +17,7 @@ pub(crate) enum Gun {
     Toz34,
     Toz66,
     Lancaster,
+    Ashot,
 }
 
 impl Gun {
@@ -25,6 +26,7 @@ impl Gun {
             DictId(16) => Some(Self::Toz34),
             DictId(17) => Some(Self::Toz66),
             DictId(108) => Some(Self::Lancaster), // MP-27M, izh_27_lancaster in items_dict
+            DictId(4509) => Some(Self::Ashot),
             _ => None,
         }
     }
@@ -36,6 +38,7 @@ impl Gun {
             Self::Toz66 => [(-0.0118, -0.0012), (0.0118, -0.0012)],
             Self::Toz34 => [(0.0, -0.0201), (0.0, 0.0036)],
             Self::Lancaster => [(0.001, -0.0009), (0.001, 0.0309)],
+            Self::Ashot => [(0.0, -0.0208), (0.0, 0.0209)],
         };
         offsets.map(|(x, y)| {
             let mut muzzle = base;
