@@ -21,6 +21,9 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
+| `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below) |
+| `recover.py` | the recovery harness, for any build's `resources.db` (below) |
+| `families.tsv`, `families-021d.tsv` | every 0.26g and 0.21d family: what source exists for it and how close it compiles (below) |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 
 ## The compiler
@@ -113,3 +116,110 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Recovering the shipped sources (`recover.py`, `stock/`, `families.tsv`)
+
+The goal: the source of every shipped program, each permutation rebuilding byte for byte (container
+checksum and all) with the pinned fxc. `stock/sm_4_0/` holds what is recovered; `sm_4_0/` above stays
+Skhid's own programs (reconstructions with their own `/D` names, and replacements of stock ones).
+
+**What source exists.** No build ships source text: every `resources.db` from 0.10b to 0.26e holds
+bytecode only (`shaders/sm_4_0/` and `shaders/masks`), and the 0.69d archives too. The only blobs with
+source inside are seven `/Zi` blobs of 0.1.1a (SDBG chunks: `god_rays.ps` and six
+`complex_post_process_blend.ps`), already mined by vostok. The source trees are therefore
+vostok's `v0.10b` branch (`resources/sources/shaders/sm_4_0`, GPL-3.0, github.com/srp-survarium/vostok):
+GSC's 2010 source drop brought to 0.10b's ship state, all 3,402 0.10b blobs byte-proven
+(`docs/shaders.md` there); `v011w/` (0.10b with 0.11e's edits, for the 0.11 weathers); and `sm_4_0/`.
+Every 0.26g family's bytecode was also compared with each older build's: 0.26e ships 14,605 of 0.26g's
+14,745 permutations, 0.23h 3,982, 0.21d 2,672, 0.20e 789, 0.1.1e 266 and 0.10b 263 (column
+`same_bytecode_in`). The include records show 0.26g's shared headers rewritten in 2013-12..2015-01, after
+0.23h: the source to start from is 0.10b's, edited.
+
+**The harness** (`tools/dev python3 srp-026g/shaders/recover.py ...`, its header has the details):
+
+```
+recover.py perms   <db> <family>               permutations, their /D, signatures, include records in order
+recover.py listing <db> <family> [<perm>]      fxc's disassembly of a shipped blob (reflection included)
+recover.py check   <db> <family> <source>      compile every permutation and compare; --perm, --define,
+                                               --diffs N: the first N disassembly diffs
+recover.py inventory <db> <out> label=dir ...  every family against each tree's file of its name
+recover.py builds  <db> <other db> ...         per family, the permutations whose bytecode others ship
+recover.py headers <db> [<other db> ...]       each included file's versions (mtimes) and families
+recover.py registry <db>                       the macro of every slot of the permutation names
+```
+
+It needs only the db's path (and dbgrab, as `lights.sh`): the permutation name of a blob is one slot per
+macro of the engine's macro list, the value where `shaders/masks` lists the macro for the family, `_`
+elsewhere. The lists are read from the exes (0.26g `fill_shader_configuration_macros` 0x3C9B80 after
+five option globals; 0.21d's from its PDB's exe; 0.10b's from vostok) and the db picks the one that
+agrees with every slot its own names fix and parses all of them: 0.26g (67 slots, 14,745 names),
+0.21d (67, 19,236), and 0.10b; 0.20e, 0.23h and 0.26e parse with the 0.21d or 0.26g list. fxc runs are
+cached by their inputs (`~/.cache/skhid-shader-recover`, kilobytes a run) and run four at a time.
+
+**Verdicts.** `identical`: byte for byte. `close`: same declarations, signatures and reflection, same
+opcodes, another order or other operands (scheduling, operand order); not a pass. `differs`: anything
+else, with the first differing lines of the two listings. In the inventory `near` is a family whose
+sample differs but keeps its instruction counts within 10 % on average, `far` beyond, `error` a source
+that does not compile with the build's macros (inventory compiles at most 64 permutations a family,
+spread over its names, `of 64` in the cell).
+
+**families.tsv** (0.26g, `recover.py inventory` with the trees `stock`, `0.10b`, `repo` = `sm_4_0/`,
+`0.11e` = `v011w/`, and `recover.py builds` against 0.10b, 0.1.1e, 0.20e, 0.21d, 0.23h, 0.26e):
+`stock` the recovered state, `source_*` each tree compiled as it is (`replacement`: Skhid's program, not
+stock), `closest_source`, `same_bytecode_in`, `frame` (the sections of `../docs/notes/renderer-026g.md`
+that name the family) and `cost` (only what the notes measured). 286 families, 14,745 permutations; the
+0.10b file of the family's name compiled as it is:
+
+```
+                  families   permutations
+identical             79           79      (one-permutation utilities)
+near                  54          698
+far                   58        1,747
+error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
+no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
+recovered (stock/)    84           84      the 79, fix_irradiance_texture and the four below
+```
+
+**families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
+0.21d (80 families identical: shared sources need recovering once), `source_0.10b`, and
+`same_bytecode_in_0.26g`: 134 families ship the same bytecode in both builds for all their permutations,
+32 for some (4,237 permutations in all, 1,872 of them `offscreen_particle_lighting.ps`), 102 for none.
+
+### The recipe, family by family
+
+1. `perms` the family: the include records list, in order, every file fxc opened, so they give the
+   headers and their `#include` order; their mtimes date each file (one mtime is one version: a family
+   whose permutations show two mtimes of a header was compiled at two times, its permutations may need
+   two versions).
+2. Copy the 0.10b file (and any header `stock/` lacks) into `stock/sm_4_0/` and `check` it. Read the
+   diff: reflection first (`$Globals` and cbuffer members in declaration order, resource and sampler
+   slots in declaration order of the used ones), then signatures (semantic spelling and case are kept,
+   every struct member takes a slot), then code.
+3. A difference shared with other families belongs in a header: fix it there and rerun the inventory
+   of `stock/` (`recover.py inventory <db> <out> stock=srp-026g/shaders/stock/sm_4_0`, seconds with the
+   cache) so nothing recovered breaks.
+4. When the instructions match and only their order or operands differ, move statements before rewriting
+   expressions, then try operand orders; vostok's `docs/shaders.md` lists fxc 9.29's habits. Many
+   spellings at once: write the variants as files beside the header copies and run them through
+   `recover.Fxc(4).map` with `recover.verdict` (the fog's mie term below took 60 at once, 16 s).
+5. A family is recovered when `check` says `N/N identical`. Commit the file and the header edits; a
+   header edit is proven only for the families that read it.
+
+### Recovered
+
+The shared headers, from 0.10b's: `common.h` no longer includes `common_policies.h` (no 0.26g record
+lists it); `common_cbuffers.h` has 0.26g's `static_globals` (the light shaders' layout, with
+`near_far_invn_invf` in it, so `gbuffer.h` loses its loose one) and 0.26g's six-member
+`material_parameters` (as `gbuffer_pass.ps`'s reflection shows); `gamma_correction.h` is 0.26g's sRGB-like
+curve (2.4, `* 1.055 - 0.055` out, `(x + 0.055) / 1.055` in; the decode as composition reads it, not yet
+proven by a recovered family). The rest of the copied headers are 0.10b's, proven only as far as the
+families above read them.
+
+| Family | Permutations | From 0.10b | Time |
+|---|---|---|---|
+| 79 utilities (`families.tsv`) | 1 each | as they are, with the 0.26g headers | minutes |
+| `fix_irradiance_texture.ps` | 1 | 0.26g passes no `GLOBAL_ORGANIC_IRRADIANCE_TEXTURE_SIZE`: defined in the file (1024) | minutes |
+| `copy_image.ps` (two draws a frame) | 1 | the gamma curve; its input is `SV_POSITION` + `TEXCOORD0` (the post-process passes left `v2p_TL`, which keeps `COLOR`) | 20 min, the first |
+| `atmospheric_scattering_on_geometry_mul.ps` (fog) | 1 | the 0.26g `static_globals`; includes `atmospheric_scattering_common.h` | 10 min |
+| `temporal_antialiasing.ps` (stock resolve) | 1 | object motion weighs the screen motion by its `.z`, and a second read of it (`s_linear`) at the reprojected point keeps the object's motion where an object was | 5 min |
+| `atmospheric_scattering_on_geometry_add.ps` (fog) | 1 | the mie table read at (0.92, 0.5) times the scattered red, 50 and a Cornette-Shanks phase (g = -0.995, at most 1000), and 0.11e's fade over the first quarter; tables bound mie first | 45 min: the last two instructions were fxc moving `* 50` into the `mad` until the mie term was written before its phase |

@@ -1,0 +1,14 @@
+#include "common.h"
+
+Texture2D	t_frame_color;
+
+struct v2p_quad
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_quad I ) : SV_TARGET
+{
+	return	t_frame_color.SampleLevel( s_material1, I.tc, 0 );
+}
