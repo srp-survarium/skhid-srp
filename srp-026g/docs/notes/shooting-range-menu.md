@@ -98,3 +98,25 @@ side, a reticle, a decal edit, a rename, a craft or reroll; a waiting caller is 
 kit's moves (`relocate_item`), the sales and `LobbyMenu.try_buy_item` (every buy). The sandbox's own
 paths call none of them. `tools/check range-sandbox` records every call the movie makes while one is
 open: only the bench's, the interface's sounds and the list's look-ahead (`srp_near_items`) leave.
+
+## The workshop's button (`UpgradeWindow.rangeGo`)
+
+The workshop of an owned weapon (the Attachments and Appearance pages, opened from the inventory as
+before) has its own "Go to shooting range" (`st_srp_range_go`): the sandbox's Go (a `SightButton`
+260 x 38) in a strip of its own (`RangeStrip`, in the second sight's strip's look), centred below the
+model at the strips' scale, 8 px above the band where the second sight's strip or the preview hint
+shows, so it covers and moves neither, and nothing of the window's column.
+
+- **When.** Offered for a weapon the account owns with the server's item id (not a guessed one),
+  outside the sandbox (its strip has its own Go) and the decal editor, with no attachment bought
+  from the list still waiting for its buy's answer before its attach goes out, and only where the
+  inventory's entry is offered: one gate, `RangeEntry.offered` (a weapon that is no stack, and
+  `RangeLaunch.canGo`), used by `InventoryList.offersRange` and the button. The window shows it
+  again at each of its updates; a press checks again and does nothing when it is not offered.
+- **What it sends.** The window closes first (as the sandbox's Go: the lobby's `exit_item_upgrade`
+  goes before the ask), then `RangeLaunch.start` with the short form `SR1;<dict id>;<item id>`: the
+  weapon as the account has it. The workshop holds nothing unsaved: each put, drop and second sight
+  side went out when it was made, so what it shows is what the lobby takes. The button saves and
+  buys nothing.
+- **After it.** The launch is the inventory's (the box, Cancel, the refusals). While it runs the
+  button is not offered; after a refusal, a time-out or Cancel it is again.

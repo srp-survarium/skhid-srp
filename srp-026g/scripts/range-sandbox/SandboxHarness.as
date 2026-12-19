@@ -403,6 +403,7 @@ package
                expectPreview("the AK-74 opened","2296 2150 2601 0 0 0 1 14");
                require(window.sandbox.round == ROUND_A && window.sandboxPanel.visible,"the round is " + window.sandbox.round + ", the strip shown " + window.sandboxPanel.visible);
                require(String(window.btnAccept.label) == "Close","the footer button says " + window.btnAccept.label);
+               require(!window.rangeStrip.visible,"the sandbox shows the owned workshop's range button too");
                require(!window.secondSightSlot.visible,"a rifle without second sights shows its slot");
                // the list: every attachment that fits, owned ones once, the locked grip too, no price
                var listed:Array = rows().map(function(r:*, i:int, a:Array):String
@@ -590,8 +591,109 @@ package
                window.closePopup();
                trace("SANDBOX the calls: " + calls().length + " recorded");
                return true;
+            case 10:
+               // The owned workshop's "Go to shooting range" (UpgradeWindow.rangeGo): on both pages,
+               // clear of the window, the second sight's band and the preview hint
+               openStock(-1);
+               require(window.rangeStrip.visible && String(window.rangeStrip.goButton.caption.text) == go,"the owned AK-74's workshop: the range button shown " + window.rangeStrip.visible + ", says " + window.rangeStrip.goButton.caption.text);
+               checkStripPlace("the attachments page");
+               openStock(1);
+               require(window.rangeStrip.visible,"no range button on the appearance page");
+               checkStripPlace("the appearance page");
+               // pressed: the window closes, then the owned gun's ask (the short form), nothing else
+               start = calls().length;
+               click(window.rangeStrip.goButton);
+               require(asked(start) == "find_players SR1;" + AK74 + ";" + AK74_ID,"the range button sent [" + asked(start) + "], not find_players SR1;" + AK74 + ";" + AK74_ID);
+               require(!window.visible && Launch.running && Launch.shownText == english["st_srp_range_preparing"],"after the range button: the window " + window.visible + ", the launch " + Launch.running + ", the box " + Launch.shownText);
+               checkDoors("the range button");
+               // while the launch runs: not offered, and a press does nothing
+               openStock(-1);
+               require(!window.rangeStrip.visible,"the range button shown while a launch runs");
+               start = calls().length;
+               require(window.rangeGo() == false && asked(start) == "" && window.visible,"a press while a launch runs sent [" + asked(start) + "]");
+               window.closePopup();
+               // refused (busy): the box says so, the button is offered again
+               require(Launch.take([{place:2085000000,nickname:"R1;no;3"}]) == true,"the range did not take R1;no;3");
+               require(!Launch.running && Launch.shownText == english["st_srp_range_refused_busy"],"no;3: the launch " + Launch.running + ", the box " + Launch.shownText);
+               D("survarium.controls.Modals").escape();
+               openStock(-1);
+               require(window.rangeStrip.visible,"the range button is not offered again after a refusal");
+               window.closePopup();
+               return true;
+            case 11:
+               // where the inventory's entry is not offered, no button: in a squad, while a search runs
+               var Info:Object = D("survarium.controls.PlayerInfo");
+               var Scene:Object = D("MainScene");
+               Info.isInSquad = true;
+               openStock(-1);
+               require(!window.rangeStrip.visible,"the range button shown in a squad");
+               start = calls().length;
+               require(window.rangeGo() == false && asked(start) == "","a press in a squad sent [" + asked(start) + "]");
+               window.closePopup();
+               Info.isInSquad = false;
+               Scene.activeMatchMaking = true;
+               openStock(-1);
+               require(!window.rangeStrip.visible,"the range button shown while a search runs");
+               window.closePopup();
+               Scene.activeMatchMaking = false;
+               // not a weapon: none
+               window.visible = true;
+               window.setData(inventory.getInventoryItem(HELMET_ID),true,-1);
+               require(!window.rangeStrip.visible,"the range button shown for a helmet");
+               window.closePopup();
+               // the sandbox of the same rifle: its own Go only; its close leaves none behind
+               window.visible = true;
+               openedAt = calls().length;
+               window.openSandbox(inventory.getInventoryItem(AK74_ID));
+               require(!window.rangeStrip.visible && window.sandboxPanel.visible,"the sandbox: the range button " + window.rangeStrip.visible + ", its strip " + window.sandboxPanel.visible);
+               window.closePopup();
+               require(!window.rangeStrip.visible,"the range button left shown after the sandbox closed");
+               openStock(-1);
+               require(window.rangeStrip.visible,"the range button not offered after the sandbox");
+               window.closePopup();
+               D("survarium.controls.Modals").escape();
+               return true;
          }
          return false;
+      }
+
+      // The owned AK-74's workshop, as LobbyMenu.openModifierWindow opens it, on a page (-1 its own).
+      private function openStock(page:int) : void
+      {
+         window.visible = true;
+         window.setData(inventory.getInventoryItem(AK74_ID),true,page);
+      }
+
+      // The range button's strip: inside the screen, clear of the window's column, above the second
+      // sight's band (at the strips' scale) and the preview hint, clear of whatever of them shows.
+      private function checkStripPlace(what:String) : void
+      {
+         var strip:* = window.rangeStrip;
+         var r:* = strip.getBounds(window);
+         var column:* = window.container.getBounds(window);
+         var bottom:Number = Number(D("MainScene").stageHeight) - window.y;
+         var band:Number = bottom - 96 - 56 * strip.scaleX;
+         var onStage:* = strip.getBounds(this);
+         trace("SANDBOX the range button on " + what + ": " + r + ", the column " + column + ", the band from " + band + ", the hint " + (window.previewHint.visible ? window.previewHint.getBounds(window) : "hidden") + ", on the stage " + onStage);
+         require(onStage.left >= 0 && onStage.top >= 0 && onStage.right <= 1280 && onStage.bottom <= 720,what + ": the range button leaves the screen " + onStage);
+         require(!r.intersects(column),what + ": the range button covers the window's column");
+         require(r.bottom <= band + 0.5 && r.bottom <= bottom - 119 + 0.5,what + ": the range button reaches into the band below the model (" + r.bottom + ")");
+         for each(var other:* in [window.placement,window.previewHint,window.sandboxPanel])
+         {
+            if(other.visible)
+            {
+               require(!r.intersects(other.getBounds(window)),what + ": the range button covers " + other.name);
+            }
+         }
+      }
+
+      // The calls since `start` that are no sound, look-ahead or reticle preview.
+      private function asked(start:int) : String
+      {
+         return calls().slice(start).filter(function(c:String, n:int, a:Array):Boolean
+         {
+            return c.indexOf("sound_play ") != 0 && c.indexOf("srp_near_") != 0 && c.indexOf("srp_bench_reticles ") != 0;
+         }).join("; ");
       }
 
       // The window's slots as the sandbox holds them: scope, muzzle device, grip, second sight, parts 7

@@ -4280,10 +4280,10 @@ package survarium.controls
       }
 
       // "Go to shooting range" (survarium.range): on every weapon that is no stack, owned or not,
-      // while the player can go.
+      // while the player can go (RangeEntry.offered, the owned workshop's button's gate too).
       private function offersRange(item:ItemData) : Boolean
       {
-         return !item.isStack && UpgradeWindow.isWeaponCategory(int(item.category)) && RangeLaunch.canGo();
+         return RangeEntry.offered(item);
       }
 
       private function ownedWeapon(item:ItemData) : Boolean
