@@ -682,15 +682,13 @@ package
                inventory.itemsTileList.selectedIndex = -1;
                return true;
             case 4:
-               entry = shopRow(RIFLE);
-               require(entry.data.canBuy == true,"the rifle's shop entry can be bought");
-               rightClick(entry);
+               rightClick(buyableRow(RIFLE));
                return true;
             case 5:
                var buyable:Array = menu("the rifle's shop entry, no sandbox");
                require(buyable.indexOf("Buy") != -1 && buyable.indexOf(go) == -1,"the rifle's shop entry, no sandbox: [" + buyable.join(", ") + "]");
                Entry.sandbox = true;
-               rightClick(shopRow(RIFLE));
+               rightClick(buyableRow(RIFLE));
                return true;
             case 6:
                calls().length = 0;
@@ -948,6 +946,19 @@ package
             }
          }
          throw new Error("no shop row for item " + dictId);
+      }
+
+      // The shop list's row of an item the account can buy there, by its dictionary id.
+      private function buyableRow(dictId:int) : *
+      {
+         for each(var r:* in rows())
+         {
+            if(r.data.dictId == dictId && r.data.canBuy == true)
+            {
+               return r;
+            }
+         }
+         throw new Error("no buyable shop row for item " + dictId + ": " + names());
       }
 
       // The shop list's row of the bundle.

@@ -143,7 +143,9 @@ package survarium.range
          if(_timer == null)
          {
             _timer = new Timer(1000,0);
-            _timer.addEventListener(TimerEvent.TIMER,onTimer,false,0,true);
+            // a strong listener: the class holds the timer, and a static method's closure has no
+            // other holder
+            _timer.addEventListener(TimerEvent.TIMER,onTimer);
          }
          _timer.reset();
          _timer.start();
