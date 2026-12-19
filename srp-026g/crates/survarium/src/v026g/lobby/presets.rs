@@ -58,6 +58,10 @@ pub const PERKS: &str = "K";
 pub const QUICK_KEYS: &str = "Q";
 /// The first field of a row of a skill build's ranks.
 pub const SKILL_BUILD: &str = "S";
+/// The first field of a row of the ranks a skill build bought with armour sets' skill points.
+pub const SET_RANKS: &str = "T";
+/// The first field of the row of the active loadout's set skill points.
+pub const SET_POINTS: &str = "P";
 
 /// A loadout (a kit preset), 1 to [`PRESET_COUNT`]: what players call one and what its rename
 /// names (`46 0D`, `item-names.md`).
@@ -208,6 +212,23 @@ pub struct BuildRow<'a> {
     pub icon: Option<u16>,
     /// Its ranks, `(skill id, points)`.
     pub ranks: &'a [(u16, u8)],
+    /// The ranks it bought with armour sets' skill points (`set-skill-points.md`).
+    pub set_ranks: &'a [(u16, u8)],
+}
+
+/// Skill points a set the active loadout's kits wear whole gives (`set-skill-points.md`): one a
+/// tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetPool<'a> {
+    /// The tree: its skills' branch.
+    pub tree: u16,
+    pub points: u8,
+    /// The kits that wear such a set whole: bit `k` for the account's k-th kit.
+    pub kits: u8,
+    /// The localization key of the name of the first of those sets.
+    pub set: &'a str,
+    /// The tree's skills the points do not buy (`set_skill_points::buyable`).
+    pub excluded: &'a [u16],
 }
 
 /// Everything the list says ([`preset_list`]).
@@ -233,6 +254,8 @@ pub struct PresetList<'a> {
     pub quick_keys: &'a [(u32, Order)],
     /// Each skill build, build 1 first.
     pub builds: &'a [BuildRow<'a>],
+    /// The set skill points of the active loadout's kits, a tree each.
+    pub set_points: &'a [SetPool<'a>],
     /// The items the presets use, item ids rising.
     pub uses: &'a [PresetUse],
 }
@@ -276,7 +299,11 @@ const _: () = assert!(PRESET_COUNT as usize + limits::KITS <= 8);
 /// before it reads it as no preset), then the kits' quick keys, `Q;<kit id>:<order>,...` (each
 /// [`Order::code`]; a movie before it reads it as no preset either), then each skill build's ranks,
 /// `S;<build>;<icon>;<skill>.<points>,...` (`icon` the skill whose icon names it, 0: none chosen; a
-/// build with no ranks `S;<build>;<icon>;`, a long one in several rows of its number, in order), then the items the presets use, `U;<item id>:<uses>,...`
+/// build with no ranks `S;<build>;<icon>;`, a long one in several rows of its number, in order), the
+/// ranks each build bought with sets' skill points, `T;<build>;<skill>.<points>,...` (none: no row),
+/// the active loadout's set skill points, `P;<tree>:<points>:<kits>:<set>:<skill> <skill>...,...` (a
+/// tree each; `kits` the bits of the kits that wear such a set whole, then the tree's skills the
+/// points do not buy; `set-skill-points.md`), then the items the presets use, `U;<item id>:<uses>,...`
 /// (`uses` a [`PresetUse::code`]: bit `n - 1` for preset n, then bit `5 + k` for the account's
 /// k-th kit that holds the item now), as many to a row as a name
 /// holds, item ids rising. The lobby asks before a sale of one of them
@@ -300,6 +327,25 @@ pub fn preset_list(list: &PresetList<'_>) -> Result<ServerMessage, WireError> {
         .collect();
     let rows: Vec<(u32, &Ranked)> = rows.iter().map(|(place, row)| (*place, row)).collect();
     elo_rows(&rows)
+}
+
+/// `ranks` as rows that each start with `start`, `<skill>.<points>,...`, as many to a row as a name
+/// holds; one row of `start` alone for none.
+fn rank_rows(start: &str, ranks: &[(u16, u8)]) -> Vec<String> {
+    let mut rows = Vec::new();
+    let mut row = start.to_owned();
+    for &(skill, points) in ranks {
+        let entry = format!("{skill}.{points}");
+        if row.len() > start.len() && row.len() + 1 + entry.len() > limits::NAME {
+            rows.push(std::mem::replace(&mut row, start.to_owned()));
+        }
+        if row.len() > start.len() {
+            row.push(',');
+        }
+        row.push_str(&entry);
+    }
+    rows.push(row);
+    rows
 }
 
 fn list_names(list: &PresetList<'_>) -> Vec<String> {
@@ -337,20 +383,20 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
     names.push(format!("{QUICK_KEYS};{}", quick_keys.join(",")));
     for (build, row) in BuildId::ALL.into_iter().zip(list.builds) {
         let start = format!("{SKILL_BUILD};{};{};", build.number(), row.icon.unwrap_or(0));
-        let ranks = row.ranks;
-        let mut row = start.clone();
-        for &(skill, points) in ranks.iter() {
-            let entry = format!("{skill}.{points}");
-            if row.len() > start.len() && row.len() + 1 + entry.len() > limits::NAME {
-                names.push(std::mem::replace(&mut row, start.clone()));
-            }
-            if row.len() > start.len() {
-                row.push(',');
-            }
-            row.push_str(&entry);
+        names.extend(rank_rows(&start, row.ranks));
+        if !row.set_ranks.is_empty() {
+            names.extend(rank_rows(&format!("{SET_RANKS};{};", build.number()), row.set_ranks));
         }
-        names.push(row);
     }
+    let pools: Vec<String> = list
+        .set_points
+        .iter()
+        .map(|pool| {
+            let excluded: Vec<String> = pool.excluded.iter().map(u16::to_string).collect();
+            format!("{}:{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set, excluded.join(" "))
+        })
+        .collect();
+    names.push(format!("{SET_POINTS};{}", pools.join(",")));
     let mut row = String::new();
     for used in list.uses {
         let entry = format!("{}:{}", used.item_id, used.code());
@@ -395,6 +441,7 @@ mod tests {
             perks,
             quick_keys: &[],
             builds: &[],
+            set_points: &[],
             uses,
         }
     }
@@ -484,6 +531,7 @@ mod tests {
                 "5;0;-1;1",
                 "K;1:1:0,2:2:1,7:1:2",
                 "Q;",
+                "P;",
                 "U;12:161,40:5"
             ]
         );
@@ -528,7 +576,7 @@ mod tests {
         // Build 1 short, build 2 empty, build 3 long enough for two rows.
         let long: Vec<(u16, u8)> = (0..14).map(|n| (301 + n, (n % 5 + 1) as u8)).collect();
         let ranks: [&[(u16, u8)]; 5] = [&[(101, 5), (203, 2)], &[], &long, &[], &[(501, 1)]];
-        let mut builds = ranks.map(|ranks| BuildRow { icon: None, ranks });
+        let mut builds = ranks.map(|ranks| BuildRow { icon: None, ranks, set_ranks: &[] });
         builds[4].icon = Some(501);
         let rows = [PresetRow::default(); 5];
         let uses = [used(9, 1, 0)];

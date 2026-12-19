@@ -37,6 +37,7 @@ pub mod scopes;
 pub mod shooting_range;
 pub mod shop_offers;
 pub mod shot_reach;
+pub mod set_skill_points;
 pub mod skills;
 pub mod sounds;
 pub mod tables;

@@ -20,6 +20,10 @@
 #                     down to its units, as a backpack taken off does), an artifact container is one (a
 #                     kit holds nothing in one outside a match: a piece taken off takes it as a
 #                     container's own piece does). Not armour
+#   <set>/skill_points  optional, beside a bonus or instead of it: skill points the whole set gives a kit,
+#                     to spend in one tree only (docs/notes/set-skill-points.md): tree, the tree's
+#                     branch (a skill id's hundreds: 3 survival, 4 technical, 5 the artefact tree);
+#                     points, 1 to 5; the sets of one tree give one number
 # srp refuses a table that breaks any of this, naming the row.
 key	value
 animal_skin/name	st_srp_set_animal_skin
@@ -66,10 +70,14 @@ ozk_uv/pieces[1]	eq046_renesanse_legs_3
 ozk_uv/pieces[2]	eq046_renesanse_gloves_3
 ozk_uv/pieces[3]	eq046_renesanse_boots_3
 ozk_uv/bonus[0]	1040
+ozk_uv/skill_points/tree	5
+ozk_uv/skill_points/points	5
 survivor/name	st_srp_set_survivor
 survivor/pieces[0]	scav_torso_4
 survivor/pieces[1]	scav_legs_4
 survivor/bonus[0]	1291
+survivor/skill_points/tree	3
+survivor/skill_points/points	5
 thug/name	st_srp_set_thug
 thug/pieces[0]	bm_torso_2
 thug/pieces[1]	bm_legs_2
@@ -109,6 +117,8 @@ saboteur/pieces[1]	scav_legs_6
 saboteur/pieces[2]	scav_gloves_6
 saboteur/pieces[3]	eq046_scavenger_boots_5
 saboteur/bonus[0]	1382
+saboteur/skill_points/tree	4
+saboteur/skill_points/points	5
 army/name	st_srp_set_army
 army/pieces[0]	ren_torso_1
 army/pieces[1]	ren_legs_1
@@ -148,6 +158,8 @@ explorer/pieces[4]	edge_legs_3
 explorer/pieces[5]	edge_gloves_3
 explorer/pieces[6]	edge_boots_3
 explorer/bonus[0]	1170
+explorer/skill_points/tree	5
+explorer/skill_points/points	5
 scout/name	st_srp_set_scout
 scout/pieces[0]	ren_helmet_3
 scout/pieces[1]	ren_mask_3
@@ -157,6 +169,8 @@ scout/pieces[4]	ren_legs_3
 scout/pieces[5]	eq046_renesanse_gloves_5
 scout/pieces[6]	ren_boots_3
 scout/bonus[0]	1482
+scout/skill_points/tree	3
+scout/skill_points/points	5
 viper/name	st_srp_set_viper
 viper/pieces[0]	bm_helmet_6
 viper/pieces[1]	bm_torso_6
@@ -178,6 +192,8 @@ shturm/pieces[2]	ren_torso_2
 shturm/pieces[3]	ren_legs_2
 shturm/pieces[4]	eq046_renesanse_gloves_6
 shturm/bonus[0]	1170
+shturm/skill_points/tree	4
+shturm/skill_points/points	5
 stalker/name	st_srp_set_stalker
 stalker/pieces[0]	eq046_edge_helmet_6
 stalker/pieces[1]	eq046_edge_mask_6
@@ -221,6 +237,8 @@ leshy/pieces[1]	edge_torso_4
 leshy/pieces[2]	edge_legs_4
 leshy/pieces[3]	edge_gloves_4
 leshy/pieces[4]	edge_boots_4
+leshy/skill_points/tree	3
+leshy/skill_points/points	5
 molot_um2/name	st_srp_set_molot_um2
 molot_um2/pieces[0]	ren_helmet_4
 molot_um2/pieces[1]	ren_torso_4
@@ -257,6 +275,8 @@ keeper/pieces[3]	edge_back_5
 keeper/pieces[4]	edge_legs_5
 keeper/pieces[5]	edge_gloves_5
 keeper/pieces[6]	edge_boots_5
+keeper/skill_points/tree	5
+keeper/skill_points/points	5
 mercenary/name	st_srp_set_mercenary
 mercenary/pieces[0]	bm_helmet_9
 mercenary/pieces[1]	bm_torso_9
@@ -264,6 +284,8 @@ mercenary/pieces[2]	bm_back_9
 mercenary/pieces[3]	bm_legs_9
 mercenary/pieces[4]	bm_gloves_9
 mercenary/pieces[5]	bm_boots_9
+mercenary/skill_points/tree	4
+mercenary/skill_points/points	5
 ozk_18kb/name	st_srp_set_ozk_18kb
 ozk_18kb/pieces[0]	ren_helmet_5
 ozk_18kb/pieces[1]	ren_mask_5

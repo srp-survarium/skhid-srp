@@ -21,6 +21,8 @@ pub use survarium::v026g::loadouts::{
 use survarium::v026g::lobby::{FULL_CONDITION, limits};
 use survarium::v026g::modifications::RerollChoices;
 use survarium::v026g::quests::FACTIONS;
+use survarium::v026g::armour_sets::{ArmourSet, ArmourSets};
+use survarium::v026g::set_skill_points::{self, Ranks};
 use survarium::v026g::skills::{self, BuildId, SkillsTree};
 
 use super::skill_builds::SkillBuilds;
@@ -266,6 +268,11 @@ fn perk_owned(skills: &[(u16, u8)], perk: SlotPerk) -> bool {
     skills
         .iter()
         .any(|&(id, points)| points > 0 && perk.skills().contains(&id))
+}
+
+/// The skill points the armour sets of `tree` give (the game data's table).
+fn tree_points(tree: u16) -> Option<u8> {
+    ArmourSets::shared().tree_points(tree)
 }
 
 /// The ids of the items `slots` hold.
@@ -744,8 +751,9 @@ impl Account {
         let mut changed = false;
         for build in BuildId::ALL {
             let settled = tree.settle(level, self.skill_builds.build(build));
-            if settled != self.skill_builds.build(build) {
-                self.change_build(build, settled, tree);
+            let set = set_skill_points::settle(tree, &settled, self.skill_builds.set_ranks(build), tree_points);
+            if settled != self.skill_builds.build(build) || set != self.skill_builds.set_ranks(build) {
+                self.change_build(build, settled, set, tree);
                 changed = true;
             }
         }
@@ -755,13 +763,31 @@ impl Account {
     /// The skills in effect (the active loadout's build) become `skills` (of `tree`):
     /// [`Self::change_build`].
     pub fn change_skills(&mut self, skills: Vec<(u16, u8)>, tree: &SkillsTree) {
-        self.change_build(self.active_build(), skills, tree);
+        let build = self.active_build();
+        let set = self.skill_builds.set_ranks(build).to_vec();
+        self.change_build(build, skills, set, tree);
     }
 
-    /// Skill build `build` becomes `ranks` (of `tree`), for every loadout that carries it. Their
-    /// kits carry the skills' modifiers, so each of the active loadout's gets a new revision, and
-    /// every kit of those loadouts is held to its layout with them ([`Self::follow_skills`]).
-    pub fn change_build(&mut self, build: BuildId, ranks: Vec<(u16, u8)>, tree: &SkillsTree) {
+    /// The skills in effect become `skills`, and the ranks the build bought with sets' skill
+    /// points `set` (the whole of `48 00`, checked by `rules::set_skills`): [`Self::change_build`].
+    pub fn change_skills_with_set(&mut self, skills: Ranks, set: Ranks, tree: &SkillsTree) {
+        self.change_build(self.active_build(), skills, set, tree);
+    }
+
+    /// The set ranks of the build in effect (`set-skill-points.md`): those a kit of the active
+    /// loadout that wears a set of their tree whole has on top of the build.
+    pub fn set_ranks(&self) -> &[(u16, u8)] {
+        self.skill_builds.set_ranks(self.active_build())
+    }
+
+    /// Skill build `build` becomes `ranks` (of `tree`) and the ranks it bought with sets' skill
+    /// points `set`, settled on them ([`set_skill_points::settle`]: what the new own ranks no
+    /// longer hold up goes), for every loadout that carries it. Their kits carry the skills'
+    /// modifiers, so each of the active loadout's gets a new revision, and every kit of those
+    /// loadouts is held to its layout with them ([`Self::follow_skills`]; set ranks change no
+    /// layout, `loadouts::same_layout`).
+    pub fn change_build(&mut self, build: BuildId, ranks: Ranks, set: Ranks, tree: &SkillsTree) {
+        *self.skill_builds.set_ranks_mut(build) = set_skill_points::settle(tree, &ranks, &set, tree_points);
         let before = std::mem::replace(self.skill_builds.build_mut(build), ranks);
         let loadouts: Vec<u8> = self.skill_builds.loadouts_of(build).collect();
         self.follow_skills(&loadouts, &before, tree);
@@ -915,13 +941,38 @@ impl Account {
         SkillsTree::shared().modifiers(&self.kit_skills(kit_index))
     }
 
-    /// The skills of [`Self::kit_modifiers`].
+    /// The skills of [`Self::kit_modifiers`]: its ranks in effect ([`Self::kit_ranks`]) but the
+    /// perks' it declines and Tank Container's without a tank.
     fn kit_skills(&self, kit_index: usize) -> Vec<(u16, u8)> {
+        let ranks = self.kit_ranks(kit_index);
         let Some(kit) = self.kits.get(kit_index) else {
-            return loadouts::kit_skills(self.skills(), KitPerks::ALL_TAKEN, false);
+            return loadouts::kit_skills(&ranks, KitPerks::ALL_TAKEN, false);
         };
         let worn = kit.slots.iter().flatten().map(|held| held.item_id);
-        loadouts::kit_skills(self.skills(), kit.perks, self.wears_oxygen_tank(worn))
+        loadouts::kit_skills(&ranks, kit.perks, self.wears_oxygen_tank(worn))
+    }
+
+    /// The skill ranks in effect of the kit at `kit_index` (`set-skill-points.md`): the build's
+    /// own, and on top of them its set ranks of the tree of the set the kit wears whole
+    /// ([`ArmourSets::whole`]), if that set gives skill points. The one source of a kit's ranks:
+    /// its block ([`Self::kit_modifiers`]: the lobby, a match's static info, a late join and a
+    /// resync) and its layout ([`Self::kit_layout`], the same as the build's own by
+    /// `set_skill_points::validate`) read it.
+    pub fn kit_ranks(&self, kit_index: usize) -> Ranks {
+        let own = self.skills();
+        match self.kit_points_set(kit_index).and_then(ArmourSet::skill_points) {
+            Some(points) => set_skill_points::merged(own, &set_skill_points::in_tree(self.set_ranks(), points.tree)),
+            None => own.to_vec(),
+        }
+    }
+
+    /// The armour set the kit at `kit_index` wears whole ([`ArmourSets::whole`]), if it gives skill
+    /// points: whose tree's set ranks the kit has ([`Self::kit_ranks`]; the skills window's points,
+    /// srp's presets list).
+    pub fn kit_points_set(&self, kit_index: usize) -> Option<&'static ArmourSet> {
+        let worn = self.kits.get(kit_index).into_iter().flat_map(|kit| worn_ids(&kit.slots));
+        let worn = worn.filter_map(|item_id| self.item(item_id)).map(|item| item.dict_id);
+        ArmourSets::shared().whole(worn).filter(|set| set.skill_points().is_some())
     }
 
     /// The kit at `kit_index` takes or declines `perk`'s slot (the lobby's click, `presets.md`):
@@ -1979,6 +2030,34 @@ mod tests {
         // The boots off: the bonus goes with them.
         account.kits[0].slots[6] = None;
         assert_eq!(account.kit_modifiers(0), skills);
+    }
+
+    /// A set's skill points (`set-skill-points.md`; the test data's Survivor gives 5 in the second
+    /// tree): the ranks bought with them are in the block of the kit that wears the set whole, not
+    /// in that of the same build's kit beside it, and go with a piece taken off.
+    #[test]
+    fn set_ranks_count_only_in_the_kit_that_wears_the_set() {
+        let dictionary = Dictionary::shared();
+        let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let mut account = Account::new("Alice");
+        account.exp_total = level_start(10);
+        // Endurance's five points open row II, where the set's points buy Athlete (209).
+        crate::v026g::rules::set_skills(&mut account, &[(201, 5)], &[(209, 3)]).unwrap();
+        let tree = SkillsTree::shared();
+        let own = tree.modifiers(&[(201, 5)]);
+        let with_set = tree.modifiers(&[(201, 5), (209, 3)]);
+        assert_eq!(account.kit_modifiers(0), own);
+        for (slot, name) in [(2, "scav_torso_4"), (4, "scav_legs_4")] {
+            let item_id = account.add_item(dict(name), FULL_CONDITION);
+            account.kits[0].slots[slot] = Some(KitSlot { item_id, count: 1 });
+        }
+        assert_eq!(account.kit_modifiers(0), with_set);
+        assert_eq!(account.kit_modifiers(1), own);
+        account.kits[0].slots[4] = None;
+        assert_eq!(account.kit_modifiers(0), own);
+        // More than the set gives, and ranks no row of the own and set points reaches, are refused.
+        assert!(crate::v026g::rules::set_skills(&mut account, &[(201, 5)], &[(209, 6)]).is_err());
+        assert!(crate::v026g::rules::set_skills(&mut account, &[(201, 4)], &[(209, 3)]).is_err());
     }
 
     /// The skill refunded: every kit and preset kit has the container again, so the skill

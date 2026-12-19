@@ -4958,12 +4958,15 @@ st_srp_set_ozk_uv	ОЗК-УВ
 st_srp_set_paratrooper	Десантник
 st_srp_set_pathfinder	Слідопит
 st_srp_set_pilgrim	Пілігрим
+st_srp_set_points	Очки набору
+st_srp_set_points_tip	Лише для цієї гілки. Ранги, взяті за них (зелені), діють лише в спорядженні з усім набором.
 st_srp_set_private	Рядовий
 st_srp_set_quilted	Тілогрійка
 st_srp_set_reinforced	Укріплений
 st_srp_set_saboteur	Диверсант
 st_srp_set_scout	Розвідник
 st_srp_set_shturm	Штурм
+st_srp_set_skill_points	Очки навичок
 st_srp_set_sniper	Снайпер
 st_srp_set_snow_20	Сніг-20
 st_srp_set_stalker	Сталкер

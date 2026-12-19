@@ -4958,12 +4958,15 @@ st_srp_set_ozk_uv	АЗК-УВ
 st_srp_set_paratrooper	Дэсантнік
 st_srp_set_pathfinder	Следапыт
 st_srp_set_pilgrim	Пілігрым
+st_srp_set_points	Ачкі набору
+st_srp_set_points_tip	Толькі для гэтай галіны. Узроўні, набытыя за іх (зялёныя), дзейнічаюць толькі ў камплекце з усім наборам.
 st_srp_set_private	Радавы
 st_srp_set_quilted	Целагрэйка
 st_srp_set_reinforced	Умацаваны
 st_srp_set_saboteur	Дыверсант
 st_srp_set_scout	Разведчык
 st_srp_set_shturm	Штурм
+st_srp_set_skill_points	Ачкі навыкаў
 st_srp_set_sniper	Снайпер
 st_srp_set_snow_20	Снег-20
 st_srp_set_stalker	Сталкер

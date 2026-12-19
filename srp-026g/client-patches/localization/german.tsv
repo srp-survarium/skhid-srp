@@ -4958,12 +4958,15 @@ st_srp_set_ozk_uv	OZK-UV
 st_srp_set_paratrooper	Fallschirmjäger
 st_srp_set_pathfinder	Pfadfinder
 st_srp_set_pilgrim	Pilger
+st_srp_set_points	Set-Punkte
+st_srp_set_points_tip	Nur für diesen Baum. Damit gekaufte Stufen (grün) zählen nur in einer Ausrüstung mit dem ganzen Set.
 st_srp_set_private	Soldat
 st_srp_set_quilted	Wattierte Jacke
 st_srp_set_reinforced	Verstärkt
 st_srp_set_saboteur	Saboteur
 st_srp_set_scout	Späher
 st_srp_set_shturm	Sturm
+st_srp_set_skill_points	Fertigkeitspunkte
 st_srp_set_sniper	Scharfschütze
 st_srp_set_snow_20	Schnee-20
 st_srp_set_stalker	Stalker

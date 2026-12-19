@@ -27,7 +27,8 @@ use std::sync::OnceLock;
 use session::v026g::Wearers;
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour::{self, Armour, BodyPart, HitType};
-use survarium::v026g::armour_sets::{ArmourSets, Bonus};
+use survarium::v026g::armour_sets::{ArmourSets, Bonus, SkillPoints};
+use survarium::v026g::skills::tree_name;
 use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::item_params::{self, ItemParams};
 
@@ -495,11 +496,13 @@ fn sets_html(lang: Lang, rows: &[(&Item, &ItemParams, &Armour, Group)]) -> Strin
                 }
             })
             .collect();
+        let mut lines = modifiers::lines(lang, &modifiers::shown(&set.bonus().map(Bonus::modifications).unwrap_or_default()));
+        lines.extend(set.skill_points().map(|points| skill_points_line(lang, points)));
         let _ = write!(
             body,
             "<tr><th>{}</th><td><ul>{pieces}</ul></td><td>{}</td></tr>",
             escape(&modifiers::text(lang, set.name_key())),
-            bonus_list(modifiers::lines(lang, &modifiers::shown(&set.bonus().map(Bonus::modifications).unwrap_or_default()))),
+            bonus_list(lines),
         );
     }
     format!(
@@ -510,6 +513,17 @@ fn sets_html(lang: Lang, rows: &[(&Item, &ItemParams, &Armour, Group)]) -> Strin
         lang.t("Set"),
         lang.t("Pieces"),
         lang.t("Bonus"),
+    )
+}
+
+/// A set's skill points as a bonus line (no icon, the name, the strength): "Skill points: <tree>",
+/// "+5" (`docs/notes/set-skill-points.md`).
+pub(crate) fn skill_points_line(lang: Lang, points: SkillPoints) -> (String, String, String) {
+    let tree = tree_name(points.tree).map_or_else(|| points.tree.to_string(), |key| modifiers::text(lang, key));
+    (
+        String::new(),
+        format!("{}: {tree}", modifiers::text(lang, "st_srp_set_skill_points")),
+        format!("+{}", points.points),
     )
 }
 

@@ -8,6 +8,7 @@ package survarium.player
    import survarium.Util;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
+   import survarium.char.SkillBuilds;
    import survarium.item.ModificationRolls;
 
    // One mark beside the helmet. Its card previews what completing this set grants.
@@ -88,6 +89,12 @@ package survarium.player
             var description:Object = properties.getPropertyDescription(line.prop);
             if(description == null) continue;
             rows.push({icon:line.icon,label:description.prop_name,value:Util.styledChar(ModificationRolls.format(description,line.value),_progress.complete ? ModificationRolls.plainStyle(description,line.value) : "white")});
+         }
+         // Its skill points (set-skill-points.md): "Skill points: <tree>  +5", its tree's icon.
+         var points:Object = _progress.skillPoints;
+         if(points != null)
+         {
+            rows.push({skill:SkillBuilds.treeSkill(points.tree),label:LocalizationData.getName("st_srp_set_skill_points") + ": " + SkillBuilds.treeName(points.tree),value:Util.styledChar("+" + points.points,_progress.complete ? "green" : "white")});
          }
          return rows;
       }

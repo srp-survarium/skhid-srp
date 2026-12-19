@@ -100,6 +100,20 @@ package survarium.item
          return lacks;
       }
 
+      // The skill points the whole set gives (set-skill-points.md), {tree, points}: `tree` its skills'
+      // branch, 3 to 5; null for a set that gives none.
+      public function get skillPoints() : Object
+      {
+         var points:int = int(Sets.points[_key]);
+         return points > 0 ? {tree:int(Sets.tree[_key]),points:points} : null;
+      }
+
+      // Whether the whole set gives anything: bonus lines, skill points or both.
+      public function get hasBonus() : Boolean
+      {
+         return this.lines.length > 0 || this.skillPoints != null;
+      }
+
       // Its bonus lines, {icon, prop, value, index, add}: the modification's card line (its icon,
       // property and printed value) and what it adds to the kit's player modifier `index`.
       public function get lines() : Array

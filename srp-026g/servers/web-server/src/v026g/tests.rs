@@ -460,7 +460,7 @@ fn a_level_under_the_spent_skill_points_is_refused() {
         account.exp_total = level_start(5);
         // Spent in a build no loadout of its own carries yet: it counts all the same.
         let other = survarium::v026g::skills::BuildId::ALL[3];
-        account.change_build(other, vec![(1, 4)], survarium::v026g::skills::SkillsTree::shared());
+        account.change_build(other, vec![(1, 4)], Vec::new(), survarium::v026g::skills::SkillsTree::shared());
         assert!(account.skills().is_empty());
     }
     let refused = world.admin(&[("tab", "account"), ("acc_user", "skilled"), ("level", "3")]);

@@ -895,7 +895,7 @@ fn a_loadout_carries_the_skill_build_asked() {
     let alice = world.connect("Alice");
     world.change(alice, |account| {
         account.exp_total = 1_000_000;
-        session::v026g::rules::set_skills(account, &[(101, 5)]).unwrap();
+        session::v026g::rules::set_skills(account, &[(101, 5)], &[]).unwrap();
     });
     let header = |list: &[String]| list[0].split(';').take(4).collect::<Vec<_>>().join(";");
     let builds = |list: &[String]| -> Vec<String> {

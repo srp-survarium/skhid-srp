@@ -4958,12 +4958,15 @@ st_srp_set_ozk_uv	OZK-UV
 st_srp_set_paratrooper	Paraquedista
 st_srp_set_pathfinder	Descobridor
 st_srp_set_pilgrim	Peregrino
+st_srp_set_points	Pontos do conjunto
+st_srp_set_points_tip	Só para esta árvore. Os níveis comprados com eles (verdes) valem só num kit com o conjunto inteiro.
 st_srp_set_private	Soldado
 st_srp_set_quilted	Jaqueta Acolchoada
 st_srp_set_reinforced	Reforçado
 st_srp_set_saboteur	Sabotador
 st_srp_set_scout	Batedor
 st_srp_set_shturm	Shturm
+st_srp_set_skill_points	Pontos de habilidade
 st_srp_set_sniper	Atirador
 st_srp_set_snow_20	Neve-20
 st_srp_set_stalker	Perseguidor

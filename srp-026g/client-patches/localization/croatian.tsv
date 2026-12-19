@@ -4958,12 +4958,15 @@ st_srp_set_ozk_uv	OZK-UV
 st_srp_set_paratrooper	Padobranac
 st_srp_set_pathfinder	Tragač
 st_srp_set_pilgrim	Hodočasnik
+st_srp_set_points	Bodovi seta
+st_srp_set_points_tip	Samo za ovo stablo. Razine kupljene njima (zelene) vrijede samo u opremi koja nosi cijeli set.
 st_srp_set_private	Ročnik
 st_srp_set_quilted	Prošivena jakna
 st_srp_set_reinforced	Ojačani
 st_srp_set_saboteur	Saboter
 st_srp_set_scout	Izviđač
 st_srp_set_shturm	Shturm
+st_srp_set_skill_points	Bodovi vještina
 st_srp_set_sniper	Snajperist
 st_srp_set_snow_20	Snow-20
 st_srp_set_stalker	Stalker

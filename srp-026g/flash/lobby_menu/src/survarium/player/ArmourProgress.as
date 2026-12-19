@@ -15,6 +15,7 @@ package survarium.player
       private var _pieces:Array;
       private var _missing:Array;
       private var _lines:Array;
+      private var _skillPoints:Object;
 
       public function ArmourProgress(set:ArmourSet, worn:Array)
       {
@@ -22,6 +23,7 @@ package survarium.player
          _pieces = set.pieces;
          _missing = set.missing(worn);
          _lines = set.lines;
+         _skillPoints = set.skillPoints;
       }
 
       // Prefer the fewest pieces left to equip, then the most already worn.
@@ -36,7 +38,7 @@ package survarium.player
             if(set == null || seen[set.key]) continue;
             seen[set.key] = true;
             var candidate:ArmourProgress = new ArmourProgress(set,worn);
-            if(!candidate.lines.length) continue;
+            if(!set.hasBonus) continue;
             if(best == null || candidate._missing.length < best._missing.length ||
                candidate._missing.length == best._missing.length && candidate.total > best.total)
                best = candidate;
@@ -49,6 +51,8 @@ package survarium.player
       public function get count() : int { return total - _missing.length; }
       public function get complete() : Boolean { return _missing.length == 0; }
       public function get lines() : Array { return _lines; }
+      // The skill points the whole set gives, {tree, points}; null for none (ArmourSet.skillPoints).
+      public function get skillPoints() : Object { return _skillPoints; }
       public function get fraction() : String { return count + " / " + total; }
 
       // Use whole inventory cells. Keep the last row centred for large sets on narrow cards.

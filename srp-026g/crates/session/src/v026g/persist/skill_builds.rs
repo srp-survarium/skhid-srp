@@ -1,7 +1,9 @@
 //! An account's skill builds (`crate::v026g::skill_builds`, `skill-loadouts.md`): its rows in
 //! `g26_skills`, a rank of a build each (`build` the build's place, 0 for build 1), and a row in
 //! `g26_preset_builds` for each loadout that carries a build other than build 1, and a row in
-//! `g26_skill_build_icons` for each build whose icon the player picked.
+//! `g26_skill_build_icons` for each build whose icon the player picked, and a row in
+//! `g26_set_skills` for each rank a build bought with armour sets' skill points
+//! (`set-skill-points.md`).
 
 use rusqlite::{Connection, params};
 use survarium::v026g::skills::{BuildId, SKILL_BUILDS};
@@ -30,6 +32,17 @@ pub(super) const ICONS_MIGRATION: &str = "
         build      INTEGER NOT NULL,
         skill      INTEGER NOT NULL,
         PRIMARY KEY (account_id, build)
+    );
+    ";
+
+/// The schema step that keeps the ranks a build buys with sets' skill points (none: no rows).
+pub(super) const SET_RANKS_MIGRATION: &str = "
+    CREATE TABLE g26_set_skills (
+        account_id INTEGER NOT NULL REFERENCES g26_accounts(account_id) ON DELETE CASCADE,
+        build      INTEGER NOT NULL,
+        skill_id   INTEGER NOT NULL,
+        points     INTEGER NOT NULL,
+        PRIMARY KEY (account_id, build, skill_id)
     );
     ";
 
@@ -76,6 +89,18 @@ pub(super) fn load(connection: &Connection, account_id: u32) -> Result<SkillBuil
         let (build, skill) = row?;
         builds.set_icon(build_at(account_id, build, "skill build's icon")?, Some(skill));
     }
+    let mut statement = connection.prepare_cached(
+        "SELECT build, skill_id, points FROM g26_set_skills WHERE account_id = ?1 ORDER BY build, skill_id",
+    )?;
+    let rows = statement.query_map([account_id], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, u16>(1)?, row.get::<_, u8>(2)?))
+    })?;
+    for row in rows {
+        let (build, skill, points) = row?;
+        builds
+            .set_ranks_mut(build_at(account_id, build, "set skill build")?)
+            .push((skill, points));
+    }
     Ok(builds)
 }
 
@@ -87,6 +112,15 @@ pub(super) fn save(
 ) -> Result<(), PersistError> {
     connection.execute("DELETE FROM g26_preset_builds WHERE account_id = ?1", [account_id])?;
     connection.execute("DELETE FROM g26_skill_build_icons WHERE account_id = ?1", [account_id])?;
+    connection.execute("DELETE FROM g26_set_skills WHERE account_id = ?1", [account_id])?;
+    for build in BuildId::ALL {
+        for &(skill, points) in builds.set_ranks(build) {
+            connection.execute(
+                "INSERT INTO g26_set_skills (account_id, build, skill_id, points) VALUES (?1, ?2, ?3, ?4)",
+                params![account_id, build.index() as i64, skill, points],
+            )?;
+        }
+    }
     for build in BuildId::ALL {
         if let Some(skill) = builds.icon(build) {
             connection.execute(
@@ -147,11 +181,11 @@ mod tests {
         let dir = dir("skill-builds");
         let mut account = Account::new("Alice");
         account.exp_total = 1_000_000;
-        rules::set_skills(&mut account, &[(101, 5), (201, 2)]).unwrap();
+        rules::set_skills(&mut account, &[(101, 5), (201, 2)], &[]).unwrap();
         // Loadout 2 carries build 3, with its own ranks.
         presets::choose(&mut account, 2, 0).unwrap();
         assert!(presets::choose_skill_build(&mut account, BuildId::ALL[2]));
-        rules::set_skills(&mut account, &[(102, 4)]).unwrap();
+        rules::set_skills(&mut account, &[(102, 4)], &[]).unwrap();
         assert!(presets::choose_skill_icon(&mut account, BuildId::ALL[2], Some(102)));
         presets::choose(&mut account, 1, 0).unwrap();
         assert_eq!(account.skills(), [(101, 5), (201, 2)]);

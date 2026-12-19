@@ -4958,12 +4958,15 @@ st_srp_set_ozk_uv	OZK-UV
 st_srp_set_paratrooper	Ejtőernyős
 st_srp_set_pathfinder	Nyomkereső
 st_srp_set_pilgrim	Zarándok
+st_srp_set_points	Szettpontok
+st_srp_set_points_tip	Csak ehhez a fához. A velük vett szintek (zöldek) csak a teljes szettet viselő felszerelésben számítanak.
 st_srp_set_private	Közlegény
 st_srp_set_quilted	Steppelt kabát
 st_srp_set_reinforced	Megerősített
 st_srp_set_saboteur	Szabotőr
 st_srp_set_scout	Felderítő
 st_srp_set_shturm	Sturm
+st_srp_set_skill_points	Képességpontok
 st_srp_set_sniper	Mesterlövész
 st_srp_set_snow_20	Hó-20
 st_srp_set_stalker	Sztalker
