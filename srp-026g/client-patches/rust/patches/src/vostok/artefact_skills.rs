@@ -18,6 +18,7 @@ use crate::{
         Copies, Disabling, HitKind, Interference, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Reach,
         RattleGains, Regeneration, Restoration, Room, SPRING_LISTS, SharedKind, Skills, State, Told, Weakens, disabling_ms, wears,
     },
+    medical_skills::Stance,
     raw,
     srp_modifiers::SrpModifier,
 };
@@ -626,6 +627,14 @@ fn shared(roster: Roster<'_>, recipient: Player<'_>, kind: SharedKind) -> (Share
     (passives, actives)
 }
 
+/// Passive Rattles only apply to their carrier. Quiet steps and trap contacts
+/// use the same container limit and Coil suppression, including on cooldown.
+fn passive_rattles(thread: &Thread, player: raw::Player) -> impl Iterator<Item = raw::Artefact> + '_ {
+    own(thread, player, SharedKind::Rattle)
+        .filter(|own| own.counts && own.copy.state == State::Passive)
+        .map(|own| own.copy.at)
+}
+
 impl super::world::Player<'_> {
     /// Its passive copies of each kind that count for it (the leg quarters, patch 111): its own
     /// copies that count and give their passive and the passives Resonance shares with it, counted
@@ -656,10 +665,9 @@ impl super::world::Player<'_> {
     /// passive adds its `data/passive/srp_quiet_steps_modifier` times its power; an active one
     /// adds none (its active silences the steps, patch 59).
     pub fn rattle_quiet_steps(&self) -> f32 {
-        own(self.thread, self.this, SharedKind::Rattle)
-            .filter(|own| own.counts && own.copy.state == State::Passive)
+        passive_rattles(self.thread, self.this)
             // SAFETY: a Rattle by its vtable (its kind), its own float.
-            .map(|own| unsafe { *own.copy.at.rattle().passive_quiet() } * power(self.thread, own.copy.at, Phase::Passive))
+            .map(|item| unsafe { *item.rattle().passive_quiet() } * power(self.thread, item, Phase::Passive))
             .sum()
     }
 }
@@ -1247,9 +1255,8 @@ fn active_rattles(thread: &Thread, player: raw::Player) -> impl Iterator<Item = 
     local.chain(lent.copies.into_iter().flatten())
 }
 
-/// Only the bear trap's sensor ignores a player receiving Rattle II. The normal active
-/// state ends on expiry, death or a Coil's cut_active. Wear still affects the
-/// sound, but this interaction lasts for the whole activation at any speed.
+/// The trap checks the effective stance on every contact. Rising over an armed
+/// trap can trigger it immediately. Only active protection travels via Cascade.
 pub fn bypasses_trap(ctx: &Context<'_>) -> bool {
     use raw::site::artefact_trap_contact as site;
     // SAFETY: query_overlapping_objects keeps its sensor and this loose_ptr
@@ -1266,6 +1273,12 @@ pub fn bypasses_trap(ctx: &Context<'_>) -> bool {
     let Some(player) = owner.and_then(|owner| unsafe { raw::engine_collision_owner(Some(owner)) }) else {
         return false;
     };
+    let body = Player::new(ctx.thread(), player);
+    if skills(player).rattle_ii() && body.stance() == Stance::Crouched
+        && passive_rattles(ctx.thread(), player).next().is_some()
+    {
+        return true;
+    }
     active_rattles(ctx.thread(), player)
         .any(|item| holder(item).is_some_and(|carrier| skills(carrier).rattle_ii()))
 }
