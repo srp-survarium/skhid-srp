@@ -69,17 +69,25 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   registration 0x851EF6); a drag snaps to 0.05 as before, a typed value keeps its hundredths (the
   stock item stores the double it is given, 0x261760, and the console variable keeps any value in its
   range). The vertical slider takes the main one's range and step as before.
-- **It looks typeable:** a box behind the number in the main menu's own text input look
-  (`TextInputFriendName`, the promo code's field: black at 0.80 drawn at 0.51), drawn in vector (nothing
-  of the movie's library, the same in a test patch and a release), at a lower contrast (black at 0.32)
-  so it reads as part of the row, and a hairline frame (white at 0.10 at rest, 0.20 on hover, 0.34
-  focused), the caret while focused, the whole number selected by a press so typing replaces it; the
-  number where it was (its place and baseline). Greyed sliders (the locked vertical one, the start and
-  the limit while acceleration is 0) look greyed (no frame) and take no focus.
+- **It looks typeable:** a dark box behind the number, the field's own background and border over its
+  rectangle: the main menu's text input look (`TextInputFriendName`, the promo code's field) at a lower
+  contrast, so it reads as part of the row in both columns (fill 0x121416; frame 0x333537 at rest,
+  0x494B4D on hover, 0x696B6D focused), the caret while focused, the whole number selected by a press
+  so typing replaces it; the number where it was (its place and baseline). Greyed sliders (the locked
+  vertical one, the start and the limit while acceleration is 0) look greyed (no frame) and take no
+  focus.
+- **Nothing is added to the slider's clip.** A script-added child of an `OptionSlider` (the box as a
+  Sprite with the library's `backTx` in d69a914d1b, as two Shapes in 2b9dcc7440, whatever its index,
+  in a Sprite with the pointer off, or drawn as fills only) makes the game's Scaleform send every press
+  on the Controls tab to one slider: the topmost greyed one (the acceleration limit's, whose
+  `mouseChildren` is off), else the acceleration's track. No slider dragged, no field took typing, Invert
+  mouse did not toggle (the owner, 2026-12-19: "sliders no longer work", "cannot write text", "i cannot
+  write numbers, nor I can scroll sliders"); the other tabs, and the Bindings button over the tab,
+  worked. Found in a headless game (a press's target written on the screen); Ruffle does not do it, so
+  the harness passed throughout.
 - **A press gives the field the focus as CLIK's TextInput does** (in the game Scaleform's
   `FocusManager.setFocus`, elsewhere `stage.focus`): CLIK's FocusHandler refuses a text field the focus
-  a press would give it, so in the game a plain field took no typing (the owner, 2026-12-19: "cannot
-  write text", "sliders no longer work"; Ruffle does not refuse it, so the harness did not show it).
+  a press would give it.
 
 ## Default settings
 

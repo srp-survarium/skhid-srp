@@ -1,13 +1,10 @@
 package survarium.menu
 {
-   import flash.display.Graphics;
    import flash.display.MovieClip;
-   import flash.display.Shape;
    import flash.events.Event;
    import flash.events.FocusEvent;
    import flash.events.KeyboardEvent;
    import flash.events.MouseEvent;
-   import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFieldType;
    import flash.ui.Keyboard;
@@ -42,25 +39,22 @@ package survarium.menu
 
       protected var _editable:Boolean = false;
 
-      // The typed field's look (editable), drawn in vector so it needs nothing of the movie's library: the
-      // stock text input's (TextInputFriendName, the promo code's field: backTx, black at 0.80 drawn at
-      // 0.51) dark fill behind the number, at a lower contrast so it reads as part of the row, and a hairline
-      // frame, brighter on hover and focused; none greyed.
-      protected var _back:Shape;
-
-      protected var _frame:Shape;
-
       protected var _greyed:Boolean = false;
 
       protected var _over:Boolean = false;
 
-      protected static const FIELD_BACK:Number = 0.32;
+      // The typed field's look (editable), the field's own background and border over its rectangle (nothing
+      // added to the slider: in the game a script-added child of it, a Shape or a Sprite, sent every press on
+      // the Controls tab to a slider, found in the game on 2026-12-19, which Ruffle does not do): the stock
+      // text input's dark fill (TextInputFriendName, the promo code's field) at a lower contrast, so it reads
+      // as part of the row in both columns, and a hairline frame, brighter on hover and focused; none greyed.
+      protected static const FIELD_BACK:uint = 0x121416;
 
-      protected static const FIELD_REST:Number = 0.1;
+      protected static const FIELD_REST:uint = 0x333537;
 
-      protected static const FIELD_OVER:Number = 0.2;
+      protected static const FIELD_OVER:uint = 0x494B4D;
 
-      protected static const FIELD_FOCUSED:Number = 0.34;
+      protected static const FIELD_FOCUSED:uint = 0x696B6D;
 
       public function OptionSlider()
       {
@@ -81,11 +75,11 @@ package survarium.menu
       // leaving the field applies the number typed (a decimal comma as a point, the format's "x" left out),
       // held to the slider's range and rounded to `typedStep`; a text that is no number puts the shown value
       // back. A press on it gives it the focus as CLIK's TextInput gives its field (in the game Scaleform's
-      // FocusManager: CLIK's FocusHandler refuses a text field the focus a press would give it, and the field
-      // would take the pointer and keep it) and selects the whole value, so what is typed replaces it. An
+      // FocusManager: CLIK's FocusHandler refuses a text field the focus a press would give it) and selects
+      // the whole value, so what is typed replaces it. An
       // applied value moves the slider and is its change (INDEX_CHANGE), as a drag is; the slider's moves show
       // in the field. A greyed slider's field looks greyed and takes no focus; the field takes no Tab. The
-      // field stays where the stock value is (its place and baseline), the box drawn behind it.
+      // field stays where the stock value is (its place and baseline), its box its own.
       public function set editable(value:Boolean) : void
       {
          if(value == this._editable)
@@ -115,14 +109,10 @@ package survarium.menu
          {
             field.maxChars = 6;
             field.restrict = "0-9.,";
-            this.makeField();
+            field.backgroundColor = FIELD_BACK;
          }
-         else if(this._back != null)
-         {
-            removeChild(this._back);
-            removeChild(this._frame);
-            this._back = this._frame = null;
-         }
+         field.background = value;
+         this.paintField();
       }
 
       // The label as wide as the row (to its value's box's right edge): a long translation is not cut at the
@@ -145,44 +135,17 @@ package survarium.menu
          this.paintField();
       }
 
-      // The box behind the value field over the field's own rectangle: its fill, and its frame on a pixel
-      // line inside it. Shapes: nothing of them takes the pointer.
-      protected function makeField() : void
-      {
-         var field:TextField = this.textFieldValue;
-         var box:Rectangle = field.getBounds(this);
-         this._back = new Shape();
-         var g:Graphics = this._back.graphics;
-         g.beginFill(0x000000,1);
-         g.drawRect(0,0,Math.round(box.width),Math.round(box.height));
-         g.endFill();
-         this._back.alpha = FIELD_BACK;
-         this._frame = new Shape();
-         g = this._frame.graphics;
-         g.lineStyle(1,0xFFFFFF,1,true);
-         g.drawRect(0.5,0.5,Math.round(box.width) - 1,Math.round(box.height) - 1);
-         for each(var part:Shape in [this._back,this._frame])
-         {
-            part.x = Math.round(box.x);
-            part.y = Math.round(box.y);
-            addChildAt(part,getChildIndex(field));
-         }
-         this.paintField();
-      }
-
       protected function get focused() : Boolean
       {
          return stage != null && stage.focus == this.textFieldValue;
       }
 
-      // The frame's strength: none greyed, brightest while typed into, fainter on hover and at rest.
+      // The frame: none greyed or not typed into, brightest while typed into, fainter on hover and at rest.
       protected function paintField() : void
       {
-         if(this._frame == null)
-         {
-            return;
-         }
-         this._frame.alpha = this._greyed ? 0 : (this.focused ? FIELD_FOCUSED : (this._over ? FIELD_OVER : FIELD_REST));
+         var field:TextField = this.textFieldValue;
+         field.border = this._editable && !this._greyed;
+         field.borderColor = this.focused ? FIELD_FOCUSED : (this._over ? FIELD_OVER : FIELD_REST);
       }
 
       // A press on the field: the focus given to it (Scaleform's FocusManager in the game, the stage's
