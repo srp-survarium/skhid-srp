@@ -25,8 +25,11 @@ pub const HOST: &str = crate::offline::SERVER;
 pub const FOLDER: &str = "offline";
 /// The most bytes a setup may have (the site's limit is the same).
 pub const MAX_SETUP: usize = 65_536;
-/// How long the host has to say `ready <port>`, from its start.
-pub const READY_WAIT_MS: u32 = 60_000;
+/// How long the host has to say `ready <port>`, from its start: its first
+/// one after an update makes the server's game data, minutes on a hard disk.
+/// Less than the lobby's wait for it (200 s from the ask, `PREPARE_WAIT`,
+/// srp-026g/servers/lobby-server/src/v026g/range.rs), which tells the player.
+pub const READY_WAIT_MS: u32 = 180_000;
 /// The longest line the host's first one may be, its line end included;
 /// `ready 65535\r\n` is 13 bytes.
 pub const MAX_READY_LINE: usize = 64;
@@ -158,7 +161,7 @@ pub enum Silence {
     Ended,
     /// Its first line was not `ready <port>`.
     Other,
-    /// Nothing in [`READY_WAIT_MS`].
+    /// Nothing in [`READY_WAIT_MS`]: it still works.
     TimedOut,
 }
 
@@ -250,9 +253,13 @@ impl Range {
             (R::Starting, E::NoHost) => failed(Failure::NoHost, alloc::vec![A::DeleteSetup]),
             (R::Starting, E::HostNotStarted) => failed(Failure::Other, alloc::vec![A::DeleteSetup]),
             (R::Waiting, E::Ready(port)) => (R::Reporting(port), alloc::vec![A::ReportReady(port)]),
-            // Its output ended (it closed it, or exited), its first line was
-            // something else, or nothing came: it is not used, and ended.
-            (R::Waiting, E::NoReady(_)) => failed(Failure::NotReady, alloc::vec![A::StopHost, A::DeleteSetup]),
+            // Late: it makes the game data (its first start after an update)
+            // and is left to finish and keep it, so that the next try finds
+            // it made. Its `ready` then finds no reader, and it exits.
+            (R::Waiting, E::NoReady(Silence::TimedOut)) => failed(Failure::NotReady, alloc::vec![A::DeleteSetup]),
+            // Its output ended (it closed it, or exited), or its first line
+            // was something else: it is not used, and ended.
+            (R::Waiting, E::NoReady(Silence::Ended | Silence::Other)) => failed(Failure::NotReady, alloc::vec![A::StopHost, A::DeleteSetup]),
             (R::Reporting(port), E::Reported) => (R::Done(Outcome::Ready(port)), Vec::new()),
             (R::Reporting(_), E::NotReported) => failed(Failure::Other, alloc::vec![A::StopHost]),
             (done @ R::Done(_), _) => (done, Vec::new()),
@@ -425,12 +432,16 @@ mod tests {
             Some(&ReportFailure(Failure::Other))
         );
         let started = [E::Fetched, E::Written, E::HostStarted];
-        // Its output ended, another line, or none in time: it is stopped.
-        for silence in [Silence::Ended, Silence::Other, Silence::TimedOut] {
+        // Its output ended, or another line: it is stopped.
+        for silence in [Silence::Ended, Silence::Other] {
             let (state, actions) = run(&[&started[..], &[E::NoReady(silence)][..]].concat());
             assert_eq!(state, failed(Failure::NotReady));
             assert_eq!(actions[4..], [StopHost, DeleteSetup, ReportFailure(Failure::NotReady)]);
         }
+        // None in time: it is left to finish the game data it makes.
+        let (state, actions) = run(&[&started[..], &[E::NoReady(Silence::TimedOut)][..]].concat());
+        assert_eq!(state, failed(Failure::NotReady));
+        assert_eq!(actions[4..], [DeleteSetup, ReportFailure(Failure::NotReady)]);
         // The site did not take the port: the host is not used.
         let (state, actions) = run(&[&started[..], &[E::Ready(port(4000)), E::NotReported][..]].concat());
         assert_eq!(state, failed(Failure::Other));

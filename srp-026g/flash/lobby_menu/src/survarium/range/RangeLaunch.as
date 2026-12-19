@@ -13,7 +13,7 @@ package survarium.range
    // `start(text)` takes any `SR1` text (the short form of an owned weapon, the long form of a
    // sandbox build) and sends it as the game's player search (`find_players`, as a room's create
    // in one request); then it polls the lobby once a second (`request_players_range` at
-   // RANGE_START, 90 polls at most) and reads its `91` rows (`take`, from PlayerRanking.fillPlayers):
+   // RANGE_START, 210 polls at most) and reads its `91` rows (`take`, from PlayerRanking.fillPlayers):
    // `R1;prepare` calls `video_tutorial_link_clicked` once (the game starts the updater with the
    // link the lobby sent just before), `R1;starting` waits for the game to leave the lobby,
    // `R1;no;<code>` shows the code's text, `R1;none` stops. A modal "Preparing the shooting range"
@@ -28,8 +28,9 @@ package survarium.range
       // The lobby's reserved start of the range's answers (lobby.md 2.16).
       public static const RANGE_START:int = 2085000000;
 
-      // The most polls of one launch, one a second.
-      public static const POLLS:int = 90;
+      // The most polls of one launch, one a second: past the lobby's own wait for the local host
+      // (200 s), whose refusal then says what went wrong.
+      public static const POLLS:int = 210;
 
       // How long after `R1;starting` the game's leaving the lobby is still the range's match.
       public static const STARTING_LIFE_MS:int = 300000;

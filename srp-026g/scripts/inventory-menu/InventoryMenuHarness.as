@@ -643,7 +643,7 @@ package
       // (RangeLaunch.start with the short form) against scripted lobby answers (RangeLaunch.take, as
       // PlayerRanking.fillPlayers gives it the `91` rows): the polls, `prepare` clicking the link once,
       // `starting` and the game leaving the lobby (the range's results closed, a later one's not),
-      // `no;<code>` with its text, `none`, Cancel (Esc) and the time-out after 90 polls.
+      // `no;<code>` with its text, `none`, Cancel (Esc) and the time-out after 210 polls.
       private function rangeStep(at:int) : Boolean
       {
          var Launch:Object = domain.getDefinition("survarium.range.RangeLaunch");
@@ -788,10 +788,10 @@ package
                start = calls().length;
                Launch.tick();
                require(calls().length == start,"a poll after Cancel: [" + calls().slice(start).join("; ") + "]");
-               // no answer: 90 polls, then the time-out's text
+               // no answer: 210 polls, then the time-out's text
                start = calls().length;
                Launch.start(Launch.ownedText(RIFLE,11));
-               for(var i:int = 0; i <= 90; i++)
+               for(var i:int = 0; i <= 210; i++)
                {
                   Launch.tick();
                }
@@ -799,8 +799,8 @@ package
                {
                   return c == "request_players_range 2085000000 1";
                }).length;
-               require(polled == 90,polled + " polls before the time-out, not 90");
-               require(Launch.running == false && Launch.shownText == english["st_srp_range_no_answer"],"after 90 polls the box shows " + Launch.shownText);
+               require(polled == 210,polled + " polls before the time-out, not 210");
+               require(Launch.running == false && Launch.shownText == english["st_srp_range_no_answer"],"after 210 polls the box shows " + Launch.shownText);
                require(Launch.canGo() == true,"the entry is not offered after the time-out");
                trace("INVMENU the range's launch: " + calls().length + " calls, the link clicked " + count("video_tutorial_link_clicked") + " time(s)");
                domain.getDefinition("survarium.controls.Modals").escape();

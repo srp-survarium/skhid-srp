@@ -435,6 +435,36 @@ fn the_same_inputs_give_the_same_bytes_and_other_inputs_other_bytes() {
 
 /// A client object of a type srp knows neither as saved in a world's game
 /// objects nor as saving nothing stops the data, by its type.
+/// A known sum is written as it is given, the file not hashed; a sum for another size, or none, and the file is hashed.
+#[test]
+fn a_known_sum_is_taken_for_a_file_of_its_size_and_gives_the_same_bytes() {
+    let folder = Folder::new("known");
+    let (db, two, fourteen) = game(&folder);
+    let patches = [patch(&two), patch(&fourteen)];
+    let hashed = build(&db, &patches, None).unwrap();
+    let sum_of = |path: &Path| {
+        let bytes = std::fs::read(path).unwrap();
+        KnownSum {
+            size: bytes.len() as u64,
+            sha256: Sha256::digest(&bytes).into(),
+        }
+    };
+    let built = build_knowing(&db, &patches, None, &|path| Some(sum_of(path))).unwrap();
+    assert!(built == hashed, "every sum known");
+    let built = build_knowing(&db, &patches, None, &|path| (path == db).then(|| sum_of(path))).unwrap();
+    assert!(built == hashed, "one known");
+    // The caller answers for the sum: nothing here reads the file to check it.
+    let marked = |path: &Path, more: u64| KnownSum {
+        size: sum_of(path).size + more,
+        sha256: [0xab; 32],
+    };
+    let built = build_knowing(&db, &patches, None, &|path| Some(marked(path, 0))).unwrap();
+    assert_eq!(built.provenance.db.sha256, "ab".repeat(32));
+    assert_eq!(built.provenance.patches[1].input.sha256, "ab".repeat(32));
+    let built = build_knowing(&db, &patches, None, &|path| Some(marked(path, 1))).unwrap();
+    assert!(built == hashed, "sums of other sizes");
+}
+
 #[test]
 fn a_client_object_of_an_unknown_type_is_refused() {
     use binary_config_parser::tree::ConfigValue;

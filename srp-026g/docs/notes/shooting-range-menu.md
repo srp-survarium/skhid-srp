@@ -34,7 +34,7 @@ long form (at most 255 bytes), and refuses while another runs.
 2. A message box "Preparing the shooting range…" (`st_srp_range_preparing`) with Cancel. It is a
    message box (`MessageApply`), so it is a modal of the movie's rules (`esc.md`): Esc is its Cancel.
    Cancel only stops the polling and closes the box.
-3. Once a second `request_players_range(2 085 000 000, 1)`, 90 times at most. Each answer is one `91`
+3. Once a second `request_players_range(2 085 000 000, 1)`, 210 times at most (the lobby waits 200 s). Each answer is one `91`
    row at that start (`PlayerRanking.fillPlayers` hands it to `RangeLaunch.take` before the replay's
    `R1` rows, which are told by their own start):
    - `R1;prepare`: the first one calls `video_tutorial_link_clicked` (the game starts the updater
@@ -44,7 +44,7 @@ long form (at most 255 bytes), and refuses while another runs.
      `_busy`, 4 `_old_game`, 5 `_host`, 6 `_no_map`, 7 `_timed_out`, 8 `_off`; any other code
      `st_srp_range_failed`.
    - `R1;none`: stops, the box closes.
-4. After 90 polls with no end: `st_srp_range_no_answer`.
+4. After 210 polls with no end: `st_srp_range_no_answer`.
 5. The game leaving the lobby (`show_loading_screen(false)`, the lobby menu's `on_deactivate`) ends a
    launch still running.
 
