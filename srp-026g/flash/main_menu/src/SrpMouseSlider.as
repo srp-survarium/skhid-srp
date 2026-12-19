@@ -127,8 +127,7 @@ package
         public function set greyed(value:Boolean):void
         {
             off = value;
-            slider.slider.enabled = !value;
-            slider.mouseChildren = !value;
+            slider.greyed = value;
             shown();
         }
 

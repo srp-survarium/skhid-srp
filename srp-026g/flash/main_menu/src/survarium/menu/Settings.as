@@ -883,6 +883,8 @@ package survarium.menu
          this._language.menu.addEventListener(ListEvent.INDEX_CHANGE,this.languageChanged);
          this._keysWindow = new SrpKeysWindow(this.settings_content);
          addChild(this._keysWindow);
+         // Key hold time in the Bindings window, beside the keys it is about
+         this._keysWindow.holdTime = this._holdTime.slider;
          this._changed[this._keysWindow] = 0;
          this.tabs.addEventListener(IndexEvent.INDEX_CHANGE,this.takeAction);
       }
@@ -1421,7 +1423,8 @@ package survarium.menu
       // The controls tab's left column: the stock Mouse sensitivity slider, then patch 112's "Lock vertical
       // sensitivity", "Vertical sensitivity", "Aim sensitivity" and "Scope sensitivity" under it, then Invert
       // mouse and the buttons, at the tab's own spacing (the timeline's, read once). The right column: the
-      // lobby's keys, patch 258's "Key hold time" and the mouse acceleration's group (SrpAccel). The chat's keys
+      // lobby's keys and the mouse acceleration's group (SrpAccel); patch 258's "Key hold time" is the Bindings
+      // window's (SrpKeysWindow). The chat's keys
       // go to the right column under the game's, whose list (it scrolls) ends where they begin (both hidden).
       protected static const GAME_LIST_GAP:Number = 4;
 
@@ -1429,7 +1432,7 @@ package survarium.menu
       protected static const LEFT_COLUMN_END:Number = 289;
       protected static const BUTTONS_GAP:Number = 18;
 
-      // The right column: a group to the one above it (the lobby's keys' list, the key hold time).
+      // The right column: the lobby's keys' list to the mouse acceleration's heading under it.
       protected static const GROUP_GAP:Number = 14;
 
       protected function layoutControls() : void
@@ -1504,18 +1507,10 @@ package survarium.menu
          c.keysLobby.y = c.s_lobby.y + space.list;
          c.keysLobby.mouseEnabled = c.keysLobby.mouseChildren = false;
          c.keysLobby.focusable = false;
-         // the right column under the lobby's keys (the left column has no room for them above the window's
-         // bottom with the two aim sliders): patch 258's key hold time, its label as the slider's in the
-         // left column, then the mouse acceleration, its first label a heading as "Lobby:" is
-         var rightTop:Number = c.keysLobby.y + c.keysLobby.height + GROUP_GAP;
-         if(this._holdTime.visible)
-         {
-            var hold:Object = this._holdTime.slider;
-            hold.x = c.s_lobby.x - hold.textField.x;
-            hold.y = rightTop + space.sliderTop;
-            rightTop = hold.getBounds(c).bottom + GROUP_GAP;
-         }
-         this._accel.layout(c.s_lobby,c.s_lobby.x,rightTop,space.gap,space.sliderTop);
+         // the mouse acceleration in the right column under the lobby's keys (the left column has no room for it
+         // above the window's bottom), its first label a heading as "Lobby:" is; Key hold time is the Bindings
+         // window's
+         this._accel.layout(c.s_lobby,c.s_lobby.x,c.keysLobby.y + c.keysLobby.height + GROUP_GAP,space.gap,space.sliderTop);
          var invert:Object = c._setter_inverse_mouse;
          var buttonsTop:Number = invert.y + Math.max(invert.textField.y + invert.textField.textHeight + 4,26);
          this._keysWindow.layout(c.button_default_controls,c._slider_mouse_sens.x,LEFT_COLUMN_END,buttonsTop + BUTTONS_GAP);

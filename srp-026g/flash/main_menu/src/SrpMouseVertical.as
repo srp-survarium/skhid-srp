@@ -172,8 +172,7 @@ package
         {
             var on:Boolean = !locked;
             followMain();
-            slider.slider.enabled = on;
-            slider.mouseChildren = on;
+            slider.greyed = !on;
             slider.alpha = on ? 1 : GREYED;
         }
 

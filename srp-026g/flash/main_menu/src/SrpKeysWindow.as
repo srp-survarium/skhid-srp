@@ -11,6 +11,7 @@ package
     import flash.external.ExternalInterface;
     import flash.geom.Matrix;
     import flash.geom.Point;
+    import flash.geom.Rectangle;
     import flash.text.TextField;
     import flash.text.TextFieldAutoSize;
     import flash.text.TextFormat;
@@ -28,7 +29,8 @@ package
     // column under the mouse settings, over Default settings, opens a window in the
     // Settings window's own skin (its frame and title bar: SrpSettingsGround, the title's text, its close
     // button) laid out as the owner's key page: the keyboard and the mouse with every bound key's action
-    // written on it, the kinds' chips under them, and the bindings' lists by kind under those.
+    // written on it, the kinds' chips under them, patch 258's Key hold time under those (SrpHoldTime's slider,
+    // typeable; its value the tab's, as the rows' keys), and the bindings' lists by kind under it.
     //
     // - The keyboard: a full-size layout without the numpad (the keys the key binder names, by their names;
     //   a key bound but not drawn shows beside the mouse); each key its dictionary's name in its corner (the
@@ -197,6 +199,9 @@ package
         // The lists' key box (as wide as the binder's widest key text at KEY_FONT), the keys' names' and actions'
         // one size each (the unit's): set by build.
         private var keyBox:Number = KEY_BOX;
+        // Patch 258's Key hold time (SrpHoldTime's slider, typeable as the tab's others): a row of the window
+        // under the kinds' chips, over the lists, beside the keys and holds it is about; null until Settings gives it.
+        private var holdSlider:SrvOptionSlider = null;
         private var legendSize:Number = 10;
         private var actionSize:Number = 10;
 
@@ -409,6 +414,13 @@ package
                 label_cancel: Settings.get_label("button_cancel"),
                 onYes: function():void { SrpExe.call("srp_move_hold", action + " " + code); }
             }, true);
+        }
+
+        // The key hold time's slider, a part of the board (Settings owns its value: SrpHoldTime).
+        public function set holdTime(slider:SrvOptionSlider):void
+        {
+            holdSlider = slider;
+            panel.addChild(slider);
         }
 
         public function get open():Boolean
@@ -653,7 +665,10 @@ package
             var parts:Array = sections();
             var roomWidth:Number = screenWidth - 2 * MARGIN - FRAME_LEFT - FRAME_RIGHT - 2 * SIDE;
             var roomHeight:Number = screenHeight - 2 * MARGIN;
-            var fixed:Number = FRAME_TOP + SPACE + SPACE + CHIP_HEIGHT + SPACE + SPACE + SPACE + FRAME_BOTTOM;
+            // the key hold time's row under the chips (its slider's own height, its label on top), when it is there
+            var holdBounds:Rectangle = holdSlider != null && holdSlider.visible ? holdSlider.getBounds(holdSlider) : null;
+            var holdRow:Number = holdBounds != null ? holdBounds.height + SPACE : 0;
+            var fixed:Number = FRAME_TOP + SPACE + SPACE + CHIP_HEIGHT + SPACE + SPACE + holdRow + SPACE + FRAME_BOTTOM;
             // the lists as many columns as the window's width takes; the keyboard the largest the rest leaves
             var width:Number = Math.min(roomWidth, MAX_WIDTH);
             keyBox = KEY_BOX;
@@ -685,7 +700,8 @@ package
             var w:Number = FRAME_LEFT + FRAME_RIGHT + 2 * SIDE + width;
             var deskTop:Number = FRAME_TOP + SPACE;
             var chipsTop:Number = deskTop + unit * DESK_ROWS + SPACE;
-            var listTop:Number = chipsTop + CHIP_HEIGHT + SPACE + SPACE;
+            var holdTop:Number = chipsTop + CHIP_HEIGHT + SPACE + SPACE;
+            var listTop:Number = holdTop + holdRow;
             var h:Number = listTop + tallest + SPACE + FRAME_BOTTOM;
             var left:Number = FRAME_LEFT + SIDE;
             var deskWidth:Number = unit * (DESK_UNITS + MOUSE_GAP + MOUSE_UNITS);
@@ -693,6 +709,13 @@ package
             drawMouse(deskLeft + unit * (DESK_UNITS + MOUSE_GAP), deskTop);
             drawCaps(capsOf(deskLeft, deskTop));
             legend(left, chipsTop, width);
+            if (holdBounds != null)
+            {
+                // its label at the lists' left edge, as their headings
+                holdSlider.x = Math.round(left - holdSlider.textField.x);
+                holdSlider.y = Math.round(holdTop - holdBounds.top);
+                panel.setChildIndex(holdSlider, panel.numChildren - 1);
+            }
             keyUses = usesOf();
             drawLists(columns, left, listTop, width);
             drawFrame(w, h);

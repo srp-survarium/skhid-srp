@@ -54,12 +54,14 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   - a grenade, a medkit, nothing held, a dead player, a spectator: x1.
 ## Typed values
 
-- Every sensitivity slider of the Controls tab (Mouse sensitivity, Vertical sensitivity, Aim
-  sensitivity, Scope sensitivity, Mouse acceleration, Acceleration limit) shows its value in a field that can be typed
-  into: one piece, the stock `OptionSlider`'s own `editable` mode (which the stock movie has, unused
+- **The owner, 2026-12-19,** in the game: "it is not obvious which can and cannot be written down". So
+  every slider of the Controls tab and its Bindings window (Mouse sensitivity, Vertical, Aim and Scope
+  sensitivity, Mouse acceleration, Acceleration limit, Key hold time) shows its value in a field that can
+  be typed into, and no slider of another tab does (the piece is opt-in a slider: kept to Controls): one piece, the stock `OptionSlider`'s own `editable` mode (which the stock movie has, unused
   and live on every keystroke), made to these rules:
   - Enter or leaving the field applies it; a value outside the slider's range is held to the range;
-    a text that is no number (or empty) puts the shown value back; the value is rounded to 0.01;
+    a text that is no number (or empty) puts the shown value back; the value is rounded to 0.01 (Key
+    hold time to its 0.05, the exe's positions);
   - the slider follows the field, the field follows the slider; an applied value is a change of the
     tab as a drag is (Apply saves it, Cancel puts the saved one back).
 - **The main slider keeps the stock range and step:** the options' "sensitivity" item (0x262C97) is
@@ -67,7 +69,12 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   registration 0x851EF6); a drag snaps to 0.05 as before, a typed value keeps its hundredths (the
   stock item stores the double it is given, 0x261760, and the console variable keeps any value in its
   range). The vertical slider takes the main one's range and step as before.
-- Greyed sliders (the locked vertical one, the limit while acceleration is 0) take no typing.
+- **It looks typeable:** the field in the main menu's own text input look (`TextInputFriendName`, the
+  promo code's field): its tiled background (`backTx` at its 0.51) behind the number, its thin white
+  frame (0.5 px; 0.14 at rest, 0.26 on hover, 0.40 focused as the stock one's), the caret while focused,
+  the whole number selected by a click so typing replaces it; the number where it was (its place and
+  baseline). Greyed sliders (the locked vertical one, the limit while acceleration is 0) look greyed
+  (no frame) and take no focus.
 
 ## Default settings
 
@@ -94,14 +101,17 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   - `srp_mouse_accel_limit`: the most the gain reaches, x1.00 to x4.00, default x2.00, step 0.05;
     greyed while a is 0.
   - The offset stays 0 and is no option (fewer knobs): the gain starts at x1 at rest.
-- **Where:** Controls, the right column, under the lobby's keys and Key hold time: "Mouse acceleration"
-  (its label in the column's headings' look, as the gameplay tab's Field of view), "Acceleration limit"
-  and a one-line tip ("Fast moves turn further. 0 is off.") **(mine)**.
-- **The layout (mine, for the owner to see first):** the tab is 400 px tall. With Aim and Scope
-  sensitivity the left column (a slider row 54 px) would end at about 405 px, so Key hold time moved
-  from over the Bindings button to the right column under the lobby's keys; there the mouse
-  acceleration fits with its tip to about 392 px, and the picture of its curve (it fitted before the
-  Aim slider) is left out.
+- **Where:** Controls, the right column, under the lobby's keys: "Mouse acceleration" (its label in the
+  column's headings' look, as the gameplay tab's Field of view), "Acceleration limit", the picture of the
+  curve (two axes and the line: the speed across, 0 to 40 counts/ms; the gain up, x1 to x4; no axis
+  labels; the limit's value, "x2.00", over the flat part; redrawn as the two sliders move, faded while the
+  acceleration is 0; the owner: "also where is the graph again") and a one-line tip ("Fast moves turn
+  further. 0 is off.") **(mine)**.
+- **The layout (the coordinator's pick, the owner has not decided):** the tab is 400 px tall; with Aim
+  and Scope sensitivity the left column (a slider row 54 px) has no room for Key hold time, so it is the
+  Bindings window's, a row under the kinds' chips over the lists, beside the keys and holds it is about
+  (still reset by Default settings, saved by the tab's Apply). The left column ends at about 352 px (Default
+  settings), the right one at about 371 px (the tip, two lines).
 - **The time:** the performance counter at every poll of the mouse (`mouse.read`, 0x3B96DE: every poll
   that read it, DirectInput's and patch 271's raw input alike, so both behave the same), the poll's
   counts over the real time since the last poll. A poll with no movement counts too (its speed is 0),
