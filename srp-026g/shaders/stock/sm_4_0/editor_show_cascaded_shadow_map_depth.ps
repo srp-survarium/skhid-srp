@@ -1,40 +1,36 @@
+// 0.26g: the editor's view of the sun's four cascade maps, a column of quarter-height squares at the
+// left of the screen
 #include "common.h"
 #include "luminance.h"
-
-// the four cascades of the sun's shadow map stacked down the left of the screen
 
 Texture2D	cascaded_shadow_map0;
 Texture2D	cascaded_shadow_map1;
 Texture2D	cascaded_shadow_map2;
 Texture2D	cascaded_shadow_map3;
 
-struct vertex_output
+struct v2p_show_cascades
 {
-	float4	position	: SV_POSITION;
-	float2	uv			: TEXCOORD0;
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
 };
 
-float4 main(vertex_output input) : SV_Target
+float4 main( v2p_show_cascades I ) : SV_Target
 {
-	float cascade_height	= screen_res.y * 0.25f;
-	float cascade_width		= cascade_height / screen_res.x;
-	int cascade_index		= (int)clamp(input.position.y / cascade_height, 0.f, 3.f);
-
-	clip					(input.uv.x > cascade_width ? -1.f : 1.f);
-
-	float2 uv;
-	uv.x					= frac(input.uv.x / cascade_width);
-	uv.y					= frac(input.uv.y * 4.f);
-
-	if (cascade_index == 0)
-		return cascaded_shadow_map0.SampleLevel(s_nofilter, uv, 0).xxxx;
-	if (cascade_index == 1)
-		return cascaded_shadow_map1.SampleLevel(s_nofilter, uv, 0).xxxx;
-	if (cascade_index == 2)
-		return cascaded_shadow_map2.SampleLevel(s_nofilter, uv, 0).xxxx;
-	if (cascade_index == 3)
-		return cascaded_shadow_map3.SampleLevel(s_nofilter, uv, 0).xxxx;
-
-	clip(-1.f);
-	return 0.f;
+	float	side	= screen_res.y*0.25f;
+	float	width	= side/screen_res.x;
+	int		cascade	= (int)clamp( I.hpos.y/side, 0.0f, 3.0f );
+	clip( I.tc.x > width ? -1.0f : 1.0f );
+	float2	uv;
+	uv.x			= frac( I.tc.x/width );
+	uv.y			= frac( I.tc.y*4.0f );
+	if ( cascade == 0 )
+		return		cascaded_shadow_map0.SampleLevel( s_nofilter, uv, 0 ).xxxx;
+	if ( cascade == 1 )
+		return		cascaded_shadow_map1.SampleLevel( s_nofilter, uv, 0 ).xxxx;
+	if ( cascade == 2 )
+		return		cascaded_shadow_map2.SampleLevel( s_nofilter, uv, 0 ).xxxx;
+	if ( cascade == 3 )
+		return		cascaded_shadow_map3.SampleLevel( s_nofilter, uv, 0 ).xxxx;
+	discard;
+	return			0.0f;
 }

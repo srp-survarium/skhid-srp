@@ -60,7 +60,10 @@ B = 1 and C = 1 (SSDO + shadowed)                4/16    4/16
 ```
 
 The four in the last row have the same instructions, declarations and reflection as the shipped
-ones; fxc schedules one `mov r4.w, l(1.000000)` one instruction later. No source order tried moved it.
+ones; fxc schedules one `mov r4.w, l(1.000000)` one instruction later. The stock programs in
+`stock/sm_4_0/` rebuild all 32 (below, "The lights, the ambient and the shadows"): the SSDO result's
+direction decoded on its own, `ssdo.xyz = ssdo.xyz*2 - 1`, in place of the `float4` multiply-add of
+all four channels these files keep.
 
 `lights.sh` reads the shipped blobs with `tools/re-kit/common/dbgrab` (build it with cargo; it needs
 `tools/vostok-resources-db`, see `docs/RE-TOOLKIT.md`), or `DBGRAB=<path>`.
@@ -244,7 +247,7 @@ families above read them.
 | `depth_accumulate.ps` | 144 | includes `common.h`, `material.h`, `vertex_input.h` (the records' order); the alpha test reads `get_material_parameters(input).tc` | minutes |
 | `z_only.ps` | 93 | as `depth_accumulate.ps`, `t_base` through `s_anisotropic` with `CONFIG_TDIFFUSE`, alpha 0 without | minutes |
 | `vertex_base_shadow.vs`, `vertex_base_lpv.vs`, `vertex_base_shadow_batched.vs` | 80, 15, 42 | `vertex_base.vs` with a switch for the headers (below) | minutes |
-| the editor views: `editor_accumulate_overdraw`, `_selection`, `_geometry_complexity`, `_shader_complexity`, `_texture_mip_level`, `_wireframe_accumulation`, `_texture_density`, `_vertex_alpha`, `_apply_wireframe`, `_show_cascaded_shadow_map_depth` (`.ps`, `.vs`) | 60, 14 each, 1 | 0.10b's bodies over `material.h` and `vertex_input.h`; their own uniforms after the includes, `selection_color` before; texture density's bands centre on 256² texels (65536, over to 4128768, under to 61440); the cascade view (no 0.10b source) discards with `clip(cond ? -1 : 1)` | an hour |
+| the editor views: `editor_accumulate_overdraw`, `_selection`, `_geometry_complexity`, `_shader_complexity`, `_texture_mip_level`, `_wireframe_accumulation`, `_texture_density`, `_vertex_alpha`, `_apply_wireframe` | 60, 14 each, 1 | 0.10b's bodies over `material.h` and `vertex_input.h`; their own uniforms after the includes, `selection_color` before; texture density's bands centre on 256² texels (65536, over to 4128768, under to 61440) | an hour |
 | `fill_reflective_shadow_map_position.ps` | 1 | now over `vertex_input.h` with the LPV layout, as its records show | minutes |
 
 ### The vertex inputs (`vertex_input.h` and the 13 headers it picks)
@@ -291,3 +294,44 @@ pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
 - `common_cbuffers.h` gains `deferred_material_parameters` (22 members, between `dynamic_transforms` and
   `material_parameters`: the cbuffer slots of the wind and G-buffer programs follow declaration order), where
   0.26g keeps `alpha_ref_parameter`, the wind, displacement and vertex-blend constants.
+
+### The lights, the ambient and the shadows
+
+The deferred lights, the composition (the sun is lit there), the ambient stage, the probes and their
+bake, the sun's shadow and the masks: 41 families, 235 permutations, all byte-identical. They include
+the light headers the include records name, written for 0.26g: `light_ps_helper.h` (the lights' view of
+the G-buffer: linear depth along the eye ray, the normal of `t_normal.xy`, fresnel and roughness in
+`t_parameters.xy`; the accumulator, linear and unpacked, without the influence factors), `brdf.h` (GGX:
+Schlick on v.h for the specular and on n.l for the diffuse, Schlick-Smith with k = roughness/2,
+alpha = roughness^6/2 + roughness/10, the distribution at most 1000), `point_light.h` (the radial
+attenuation and the shadow's normal offset), `spot_light.h`, `spot_shadow.h` (the local shadow map, its
+constants and kernels), `shadow_quality.h` (the kernel by `GLOBAL_SHADOWMAP_QUALITY`), `ssdo_common.h`
+(`t_ssdo_result`, its decode and a light's occlusion), `shadow.h` (only the cascade matrices),
+`parallel_light.h`, `capsule_light.h`, `obb_light.h`, `plane_spot_light.h`; `colored_light.h`,
+`light_accumulator.h`, `positional_light.h`, `directional_light.h` and `light_functions.h` are 0.10b's as
+they are. The headers' text is a reconstruction: the include records fix which file holds a declaration
+(their order is the reflection's), the bytes fix nothing of their shape. `common_samplers.h` declares the
+G-buffer's `t_normal`, `t_diffuse`, `t_parameters`, `t_position` in that order (every 0.26g family that
+reads two of them binds them so; the 84 above stay identical).
+
+| Family | Permutations | Source | What it took |
+|---|---|---|---|
+| `point_light_accumulator.ps`, `spot_light_accumulator.ps` | 16 + 16 | `sm_4_0/` (12 + 12), on the headers | the SSDO direction decoded on its own (`ssdo.xyz*2 - 1`) |
+| `capsule_light_accumulator.ps`, `obb_light_accumulator.ps`, `plane_spot_light_accumulator.ps` | 1 + 8 + 8 | `point_light_impl` from 0.10b's nearest points | first try; the obb and plane spot shadows take no depth bias and no normal offset |
+| `light.vs`, `accum_mask.vs`, `shadow_mask.vs` | 1 each | a volume past the far plane flattened onto it, 5 m short | |
+| `composition.ps` | 64 | 0.10b's `resolve_lighting.ps` with the sun (GGX, `$user$sun_shadow_and_scattering`, SSDO), the light through thin surfaces, the albedo's specular tint at lighting quality 3, the SSR target, the rain | the accumulations read after the sun's sums, the rain's shadow computed before its wetness and spelled `if outside 1 else taps`, the light through thin surfaces a `[branch]` |
+| `ambient_light.ps` | 24 | sphere and box, plain, dot_normal and smart attenuation (renderer-026g.md 5.4) | the box's fade is `smoothstep(1 - side, 1, min(|p|, 1))`: written out by hand fxc emits `div_sat` and a negated `mad` |
+| `environment_probe_lighting.ps` | 32 | `sm_4_0/`'s box program (6 of 8), the sphere and the box's smart attenuation | the SSAO read raw and scaled where the specular takes it; `color_parameters.x*diffuse` (the other order is vectorised with the SSAO's scale) |
+| `sun_shadow.ps` | 32 | the game's program of the 2026-11-29 prototype (20 of 32) | at quality 0 and 1 the compared depth before the taps' places, each depth tap its own local |
+| `ssdo.ps` | 1 | the game's (the program `sm_4_0/ssdo.ps` replaces) | the listing's `0.152688` and `0.017631` are 4.886/32 and 0.56418/32: compare the SHDR words when a listing matches |
+| `ambient_volume.ps`, `apply_ambient_lights.ps`, `apply_ssao_and_hba.ps` (2), `skylight.ps`, `sky_ambient_occlusion.ps`, `probe_brdf.ps` (2) | 8 | | `skylight.ps` writes `skylight_parameters0` |
+| `environment_probe_index.ps`, `environment_probe_preview.ps`, `.vs`, `_diffuse.ps`, `_null.ps`, `fill_environment_probe_face_cone.ps`, `_mirror.ps` | 7 | the editor's previews and the probes' bake (RGBM: sqrt of the colour over its brightest channel, at least 1) | the previews' `0.000002` is 0.25 * 0.00001; the cone's 32 directions from the blob's table |
+| `shadow_mask.ps`, `mask_far_plane.ps`, `copy_shadow_map.ps`, `editor_show_cascaded_shadow_map_depth.ps`, `editor_show_shadow_geometry.ps` | 5 | | the editor's clip spelled `clip(c ? -1 : 1)` (vostok's: an `if` discard hoists its test) |
+| `ambient_light.vs`, `composition.vs`, `apply_ambient_lights.vs`, `apply_ssao.vs`, `sun_shadow.vs`, `copy_shadow_map.vs`, `mask_far_plane.vs`, `probe_brdf.vs`, `filter_fog_ambient_occlusion.vs`, `editor_show_cascaded_shadow_map_depth.vs` | 10 | the pass-through and `ambient_volume.vs` | |
+
+Not identical: `fill_environment_probe_face_diffuse.ps` (1, the diffuse cube's bake) is close: the
+same instructions, the registers of its three nested loops allocated otherwise (the shipped blob keeps
+the middle loop's count in `r3.w`, every spelling tried puts it in `r2.w`). Tried: the step vector built
+per loop level, as one `float3` or three floats, inside or outside `normalize`; the count before the sum,
+the sum and count as one `float4`; the count's increment before the sample. Not taken: the SSAO filters
+(`filters.h`), `filter_fog_ambient_occlusion.ps` (`fog_common.h`) and the reflective shadow maps.
