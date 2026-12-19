@@ -123,6 +123,59 @@ degrees to the right at x = +1 and 2.44 to the left at x = -1**. The shake axis 
 weapon machine's current state, its +124h the state's id: 1 show, 2 hide, 3 idle, 4 reload, 5 fire, 6 chamber, 7
 throw, 8 melee; 0x2E13DB).
 
+## Which eye a shot reads
+
+**A bullet leaves along the eye of the step boundary before its millisecond**: every turn of its
+shooter's inputs older than the shot is in it, the turn of an input at the shot's own millisecond
+(a press's own, or any input that falls on a shot of a burst) is not. To move a shot, a turn must
+be in an input of its own at least a millisecond before it (`frame-warp.md`, "Click split").
+
+- **The frame** (read in the code). `instant_fire` copies its user's eye, player+44Ch (16 dwords,
+  0x2E243D), and turns its forward by the cone (0x2E1D50). +44Ch has one writer,
+  `computed_head_transform` 0x2DA4B0 (the animation player's `Item` bone x the body's transform
+  +40Ch), called from `assign_physics_transform` 0x2D93A0 (0x2D941C dead, 0x2D9485 alive),
+  `set_transform` 0x2DAB70 (0x2DABC9) and `deserialize` 0x2DB490 (0x2DB8CC): every rel32 call
+  of the image. No other instruction with displacement 44Ch writes it; the readers are
+  `instant_fire`, the camera (`player::update_camera` 0x1F3480: 0x1F356E, 0x1F35A5), the name
+  label (`render_name`, 0x1F2B98), a trap's place (0x306407, 0x3064E7), melee (0x33AB69) and
+  0x30A250 through 0x33A7C1.
+- **The order** (read in the code). `assign_physics_transform` is the player's delegate in list 4
+  (player+6A0h, core+18880h, linked by `insert` 0x2DA943), and `atomic_tick` 0x2D1E20 runs every
+  list at every step's end, a part's too. The input stamped T is applied in list 2 (`update_to`
+  0x2DA9A0, `apply_new_input` 0x2D86E0): `apply_rotation` first (0x2D89D5: the yaw +490h += the
+  input's first half), then `tick_animations` to T (0x2D8A01), whose shot event at T fires
+  `instant_fire` (`on_shot_event` 0x30EC7E) while +44Ch is still the step before's.
+- **The run** (2026-12-19, `scripts/frame-warp/shot_eye.py` over `srp-rec-table`'s tables of
+  1,606 recordings: 1,591 live matches of 2026-11-03 to 12-11, 15 local; `tools/check shot-eye`
+  runs it on the world corpus). Only his inputs change a player's yaw, so it is rebuilt between
+  two saved worlds of one life: the later world's bit for bit on 392,980 of 393,719 intervals
+  that hold a shot (only those are used). Each bullet on its first segment has its heading
+  (atan2(-vx, vz) of its saved start velocity) laid against the shooter's yaw after every input
+  older than its born time. The residual (the cone and the eye's bone, a median of about half a
+  degree) is fitted on a turn: slope 0 when the yaw is right about that turn, and +1 (own turn) or
+  -1 (an earlier input's) when it is not. A bullet off both by over 0.03 rad is left out.
+
+| the turn | bullets fitted | slope | so |
+|---|---|---|---|
+| a player's press off the grid (0xDD), its own | 7,384 | -0.06 ± 0.03 | not in the eye |
+| a press on the grid (the server's bots), its own | 463,587 | +0.16 ± 0.001 | not in the eye |
+| an input with FIRE held at a shot of a burst, its own | 2,399 | +0.16 ± 0.02 | not in the eye |
+| the input before a player's press, in its tick off the grid | 4,533 | -0.12 ± 0.01 | in the eye |
+| the same, 1 to 9 ms before the press | 2,356 | -0.08 ± 0.01 | in the eye |
+| the input before a press, on the grid | 463,371 | -0.08 ± 0.001 | in the eye |
+| the input before a shot of a burst, on the grid | 512,689 | -0.06 ± 0.001 | in the eye |
+| the input before a shot of a burst, in its tick off the grid | 577 | -0.31 ± 0.05 | in the eye |
+
+- The slopes of 0.06 to 0.16 (0.31 on the last, small row) are no mix of the two eyes: in every
+  sixth recording the 33 bot presses with an own turn over 0.05 rad have their residual between
+  -1 and +0.9 of the turn, median 0, none near 1; with turns of 0.02 to 0.05 rad (16,547) the
+  ratio is one hump at 0. What else moves with the turns (the bots' aim, a lag of the eye's bone)
+  was not found.
+- Not shown by the run: the eye's matrix itself. The bone's pose and the body's position at the
+  boundary are not saved, so the yaw is proven and the rest is the reading above; that the
+  bullet's matrix is the one the camera of a frame ending at that boundary shows (it reads +44Ch
+  too) is read, not measured. Only a game run measures it.
+
 ## The recoil
 
 A shot adds to each axis a draw between its least and most, less as the axis nears 1 (`recoil_power`), times

@@ -11,10 +11,11 @@
 //! Writes, read the way the replay converter reads them (`sur_convert::tables_of_file`):
 //!
 //! - `rec_inputs.csv`: `match,time,place,actions,rot_a,rot_b`: every input relayed (0xEB/0xEC/0xED/0xEE) or accepted, at its
-//!   match time; `rot_a`, `rot_b` the two halves of the relayed `half2 rotation`, as floats;
+//!   match time; `rot_a`, `rot_b` the two halves of the relayed `half2 rotation`, as floats (exact: a half is an f32);
 //! - `rec_worlds.csv`: `match,time,upload,uploads,same,place,alive,cx,cy,cz,fx,fy,fz,yaw,pitch,keys,speed,inserted,kit,hands,
 //!   carrying,speeds,reload_ms,carried_id`: every player block of every world a client uploaded (upload `k` of `uploads` at that time, `same`
-//!   1 when all the uploads of the time are byte-equal), the body's centre (`m_last_pos`) and feet in the map's frame; [A334] the
+//!   1 when all the uploads of the time are byte-equal), the body's centre (`m_last_pos`) and feet in the map's frame, `yaw` and
+//!   `pitch` exactly (the shortest decimal that reads back as the f32); [A334] the
 //!   block's `Supplies` (kit in use, `hands_slot`, `carrying`; empty where unread) and the speed factors the server hands the
 //!   reckoning for them (`speeds`, `;`-joined: `KitSpeeds::in_hands` with the hands known, else `KitSpeeds::candidates`); the
 //!   shortest reload the weapon in hands can have, ms ([`reload_ms`]; empty where none is known); [TL2] the carried battery's id
@@ -37,6 +38,11 @@
 //!   server reckons it (`bot_skills::profile_movement_level_in`, no weapon term), the kit's weight (kg, no loaded rounds) and every
 //!   weapon slot's `movement_speed_modifier` (`slot:modifier` joined by `;`); a life's level is `level_none` + its held weapon's
 //!   modifier. Needs `SRP_GAME_DATA` (the patches' items);
+//! - `rec_bullets.csv`: `match,time,upload,shooter,id,born,changes,slot,pellet,px,py,pz,vx,vy,vz`: every bullet of every world a
+//!   client uploaded (`srp_validate::world::Bullets`): its shooter's place, `m_born_time_in_ms`, the segments past its first
+//!   (`m_change_trajectory_count`), the weapon's kit slot, the pellet's number in its shot, and its segment's start position and
+//!   velocity as saved (physics space), floats exactly; a world whose frame or bullets do not read has no row
+//!   (`scripts/frame-warp/shot_eye.py` reads it, `docs/notes/weapon_fire.md` "Which eye a shot reads");
 //! - `rec_head.txt`: the header's map, mode and place count, the note kinds, the report's counts. No account is written.
 
 use std::collections::BTreeMap;
@@ -136,7 +142,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let r = value.rotation;
         writeln!(
             inputs,
-            "{id},{time},{place},{:#x},{:.4},{:.4}",
+            "{id},{time},{place},{:#x},{},{}",
             value.actions,
             half(u16::from_le_bytes([r[0], r[1]])),
             half(u16::from_le_bytes([r[2], r[3]]))
@@ -191,9 +197,28 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let layouts: Vec<Option<u16>> =
         revisions.values().copied().collect::<std::collections::BTreeSet<_>>().into_iter().map(Some).chain(std::iter::once(None)).collect();
     let mut read_at: BTreeMap<Option<u16>, usize> = BTreeMap::new();
+    let mut bullets = std::io::BufWriter::new(std::fs::File::create(out.join("rec_bullets.csv"))?);
+    writeln!(bullets, "match,time,upload,shooter,id,born,changes,slot,pellet,px,py,pz,vx,vy,vz")?;
     for (&time, bodies) in &tables.worlds {
         let same = u8::from(bodies.windows(2).all(|w| w[0] == w[1]));
         for (k, body) in bodies.iter().enumerate() {
+            let saved = srp_validate::world::frame(body, tables.report.places)
+                .ok()
+                .and_then(|frame| srp_validate::world::Bullets::read(&frame.bullets()).ok());
+            for bullet in saved.iter().flat_map(srp_validate::world::Bullets::iter) {
+                let [px, py, pz] = bullet.start_position().map(srp_validate::Finite::get);
+                let [vx, vy, vz] = bullet.start_velocity().map(srp_validate::Finite::get);
+                writeln!(
+                    bullets,
+                    "{id},{time},{k},{},{},{},{},{},{},{px},{py},{pz},{vx},{vy},{vz}",
+                    bullet.initiator().get(),
+                    bullet.id(),
+                    bullet.born_time_ms(),
+                    bullet.trajectory_changes(),
+                    bullet.weapon_slot().get(),
+                    bullet.buck_shot()
+                )?;
+            }
             for raw in players::walk(body).map(|(blocks, _)| blocks).unwrap_or_default() {
                 let found = layouts.iter().find_map(|&revision| {
                     let state = match revision {
@@ -303,7 +328,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 });
                 writeln!(
                     worlds,
-                    "{id},{time},{k},{},{same},{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.4},{:.4},{:#x},{speed:.3},{},{kit},{hands},{carrying},{speeds},{reload},{carried_id}",
+                    "{id},{time},{k},{},{same},{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{},{},{:#x},{speed:.3},{},{kit},{hands},{carrying},{speeds},{reload},{carried_id}",
                     bodies.len(),
                     block.place,
                     u8::from(motion.alive),
@@ -323,6 +348,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     }
     worlds.flush()?;
     motions.flush()?;
+    bullets.flush()?;
     let r = &tables.report;
     let text = format!(
         "{head}\nnote kinds: {kinds:?}\nclock offset ms: {}\ndatagrams in {} out {} unparsed {} {:?}\nworlds complete {} world times {}\ninputs {} copies {} conflicts {} flagged {} dropped_future {}\nplayer blocks read {read} unread {unread}\nrevisions by place {revisions:?}; blocks read at (None = as they are) {read_at:?}\n",
