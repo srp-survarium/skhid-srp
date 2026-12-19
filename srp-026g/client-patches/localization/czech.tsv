@@ -4035,7 +4035,7 @@ st_srp_artefact_541_description	Pasivní účinky tvých artefaktů působí i n
 st_srp_artefact_541_name	Rezonance
 st_srp_artefact_542_description	Aktivované artefakty působí i na živé spoluhráče do 6 m. Impuls Cívky zasáhne i oblast kolem nich. Na Houbu dovednost nemá vliv. "Oni září, ty zazáříš"
 st_srp_artefact_542_name	Kaskáda
-st_srp_artefact_543_description	Dokud je Chrastítko aktivní, nespustíte medvědí pasti ani při sprintu. Ostatní hráči je stále mohou spustit.
+st_srp_artefact_543_description	S pasivním Chrastítkem můžete přes medvědí pasti přejít v podřepu. S aktivním přes ně můžete i sprintovat. Pro ostatní hráče zůstávají nastražené.
 st_srp_artefact_543_name	Chrastítko II
 st_srp_artefact_points	 bodů
 st_srp_artefact_power	Síla artefaktu

@@ -35,7 +35,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
 | 5 | 17 | 541 | Resonance | 1 | passives shared, 9 m; or Cascade | exe |
 | 5 | 17 | 542 | Cascade | 1 | actives shared, 6 m; or Resonance | exe |
 | 5 | 17 | 536 | Sponge II | 1 | on impact, anyone can pick up the Sponge with 70% of its remaining charge ([Sponge](sponge.md#sponge-ii)) | exe |
-| 5 | 17 | 543 | Rattle II | 1 | cross bear traps while Rattle is active, even at a sprint ([Rattle](rattle.md#rattle-ii)) | exe |
+| 5 | 17 | 543 | Rattle II | 1 | cross bear traps crouched with a passive Rattle or at any speed with an active one ([Rattle](rattle.md#rattle-ii)) | exe |
 
 - Rattle II and Sponge II take the outer two slots of row V. Both work with
   either Resonance or Cascade. Only the middle two skills exclude each other.

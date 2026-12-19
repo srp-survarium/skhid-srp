@@ -126,7 +126,7 @@ impl<'t> Player<'t> {
     }
     /// The controller's effective crouch (+201h): it stays set under a low
     /// ceiling after the crouch key is released (0x337830).
-    fn stance(self) -> Stance {
+    pub(super) fn stance(self) -> Stance {
         // SAFETY: the player owns its controller wrapper and Bullet controller.
         let crouched = unsafe {
             self.at

@@ -4035,7 +4035,7 @@ st_srp_artefact_541_description	Artefaktumaid passzív hatása az élő csapatt�
 st_srp_artefact_541_name	Rezonancia
 st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. A Tekercs impulzusa a körülöttük lévő területre is kiterjed. A képesség nem hat a Szivacsra. "Ők ragyognak, te tündökölsz"
 st_srp_artefact_542_name	Kaszkád
-st_srp_artefact_543_description	Amíg a Csörgő aktív, még sprintelve sem hozod működésbe a medvecsapdákat. Más játékosokra továbbra is lecsapnak.
+st_srp_artefact_543_description	Passzív Csörgővel guggolva kelhetsz át a medvecsapdákon. Aktív Csörgővel akár át is sprintelhetsz rajtuk. A csapdák másokra továbbra is lecsaphatnak.
 st_srp_artefact_543_name	Csörgő II
 st_srp_artefact_points	 pont
 st_srp_artefact_power	Artefaktum ereje

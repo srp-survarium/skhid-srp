@@ -3,6 +3,21 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-19 — Rattle II while crouched
+
+Implemented after revision 108. A passive Rattle now bypasses a bear trap for
+its crouched holder with skill 543. The contact filter uses the existing
+controller stance and the same eligible copies as quiet steps. Active Rattles
+still protect Cascade recipients. No change to world fields. The simulation
+change is recorded for the next release.
+
+`tools/check rattle` (`81f9c31d9e9b`) exercised the native trap tick, a held
+key before crouch takes effect, a missing skill or item, standing up over an
+armed trap, a pursuer, cooldown, sprint and Cascade. `patches-crate`
+(`344c173df4b6`) passed 1,047 tests with five ignored and passed Clippy.
+`localization` (`d7d192e0a622`) and `localization-harness` (`9db59bf1381b`)
+passed. No playtest or release yet.
+
 ## 2026-12-19 — Sponge exit and physics references
 
 The revision 106 Research exit fault at `0x30949F` came from the last

@@ -31,13 +31,17 @@ is `tools/check artefact-keeper`.
 ## Rattle II
 
 Skill 543 costs one point after spending 17 in Knowledge of the Forest.
-It sits in row V, column 1. When the holder has Rattle II, the holder and
-everyone receiving that Rattle through Cascade can cross any [bear trap](bear_traps.md)
-at a sprint. A recipient's own Rattle II only applies to their own copies.
-The trap stays armed for the next unprotected player. Standing
-on it when the effect ends can trigger it too. Wear affects the sound
-reduction but the bypass lasts for the whole activation. A Coil that ends
-the activation also ends the bypass.
+It sits in row V, column 1. A passive Rattle lets its holder cross a
+[bear trap](bear_traps.md) while crouched, even during cooldown. The game checks
+the controller's effective crouch (0x337830, +201h) each tick, just as Take
+Cover does. Standing up on the trap can trigger it immediately. Quiet steps
+and the passive bypass use the same carried copies and Coil suppression.
+
+An active Rattle protects the holder and everyone receiving that Rattle through
+Cascade at any speed. A recipient's own Rattle II only applies to their own
+copies. The trap stays armed for the next unprotected player. Wear affects
+sound reduction. When activation ends, any passive protection depends on
+the player's own Rattle and current stance.
 
 Each armed trap calls the collision sensor at trap +10h from `tick`
 (0x304E0D). Patch 109 checks the sensor vtable (0xA045AC) and the holder's
@@ -50,7 +54,7 @@ The native entry callback (0x304BD0, slot +3Ch) chooses the closest new
 entrant. Once it returns, the sensor remembers entrants while it stays
 active (0x307E13). Filtering before both steps lets another body trigger
 the trap in the same tick and makes expiry work without movement. The check
-reads the existing active state (4) and container slots on each contact.
+reads the existing passive (3) and active (4) states and container slots on each contact.
 It adds no timer, remembered contacts or world fields.
 
 ## Active mist
