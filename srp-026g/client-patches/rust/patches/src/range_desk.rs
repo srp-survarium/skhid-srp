@@ -258,6 +258,104 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>, rules: &srp_va
     true
 }
 
+// ---- the desk in the map, its prompt and Use (shooting-range-desk.md, 2.10) --------------------
+
+/// The desk as the range's project gives it (its root key `srp_range_desk`, the edit list
+/// `range-desk-1.json`): the box a player aims at, as a pose of the gun prompt's kind.
+#[derive(Clone, Copy)]
+struct Place {
+    project: crate::vostok::project::ProjectId,
+    pose: crate::vostok::pickup::GunPose,
+}
+
+static PLACE: GameCell<Option<Place>> = GameCell::new(None);
+
+/// `srp_range_desk { position = [x, y, z]; half_sizes = [x, y, z]; rotation_y = a }`: the box's
+/// centre, its half sizes along its own axes and its turn about the up axis (the engine's: +z turns
+/// to (-sin a, 0, cos a)). None for a project without the key; Err for one that has it unreadable.
+fn place_of(table: &crate::vostok::config::ConfigTable<'_>) -> Result<Option<crate::vostok::pickup::GunPose>, &'static str> {
+    let Ok(Some(desk)) = table.get(c"srp_range_desk") else { return Ok(None) };
+    let desk = desk.table().map_err(|_| "srp_range_desk is no table")?;
+    let vector = |name| desk.required(name).and_then(|value| value.vector()).map_err(|_| "a vector of srp_range_desk is missing");
+    let (centre, half) = (vector(c"position")?, vector(c"half_sizes")?);
+    let turn = desk.required(c"rotation_y").and_then(|value| value.number()).map_err(|_| "srp_range_desk has no rotation_y")?;
+    if half.iter().any(|h| !(*h > 0.0 && *h < 4.0)) {
+        return Err("srp_range_desk's half sizes are not between 0 and 4 m");
+    }
+    let (Some(sin), Some(cos)) = (crate::vostok::trig::sin(turn), crate::vostok::trig::cos(turn)) else {
+        return Err("srp_range_desk's rotation_y is not a turn the game's sine takes");
+    };
+    let transform = [cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, centre[0], centre[1], centre[2], 1.0];
+    let model = crate::vostok::pickup::GunBox { lo: [-half[0], -half[1], -half[2]], hi: half };
+    crate::vostok::pickup::GunPose::at(transform, model).map(Some).ok_or("srp_range_desk is not finite")
+}
+
+/// A project inserted (`project.insert`): the range's desk, when its project has one.
+pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Ok(project) = crate::vostok::project::ProjectView::at_insert(ctx) else { return Flow::Continue };
+    let Ok(root) = project.root().and_then(|root| Ok(root.table()?)) else { return Flow::Continue };
+    match place_of(&root) {
+        Ok(None) => {}
+        Ok(Some(pose)) => PLACE.set(thread, Some(Place { project: project.id(), pose })),
+        Err(why) => log::refusal(thread, &[Text("range desk: the map's desk is not read: "), Text(why)]),
+    }
+    Flow::Continue
+}
+
+/// A project removed (`project.removed`): its desk goes with it.
+pub fn on_project_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if let (Some(place), Some(removed)) = (PLACE.get(thread), crate::vostok::project::ProjectId::removed(ctx))
+        && place.project == removed {
+        PLACE.set(thread, None);
+    }
+    Flow::Continue
+}
+
+/// Whether the local player, alive in a range match, aims at the desk (artefact_carry's prompt,
+/// after the gun's): "Change weapon (E)".
+pub fn aims(thread: &Thread, viewer: Option<&crate::vostok::world::Player<'_>>) -> bool {
+    let (Some(viewer), Some(place)) = (viewer, PLACE.get(thread)) else { return false };
+    running(thread) && viewer.alive() && crate::weapon_pickup::aims_at(viewer, &place.pose)
+}
+
+/// Use's press at the desk: down while the desk is the prompt's opens the menus; the press stays
+/// the desk's (Use cleared) until Use is let go, so nothing else takes it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Press {
+    Up,
+    Desk,
+    Other,
+}
+
+static PRESS: GameCell<Press> = GameCell::new(Press::Up);
+static AIMED: GameCell<bool> = GameCell::new(false);
+
+/// The hud's update (artefact_carry's `on_hud`): what the prompt shows, for the input's end.
+pub fn aimed(thread: &Thread, at_desk: bool) {
+    AIMED.set(thread, at_desk);
+}
+
+/// The input builder's end (artefact_carry's `on_input_end`, after the gun's pickup).
+pub fn on_input_end(handler: &mut crate::vostok::InputHandler<'_>, thread: &Thread) {
+    let actions = handler.actions().bits();
+    let down = actions & weapon_pickup::USE != 0;
+    let next = match (PRESS.get(thread), down) {
+        (_, false) => Press::Up,
+        (Press::Up, true) if AIMED.get(thread) => {
+            crate::range_desk_menu::open(thread);
+            Press::Desk
+        }
+        (Press::Up, true) => Press::Other,
+        (held, true) => held,
+    };
+    PRESS.set(thread, next);
+    if next == Press::Desk {
+        handler.set_actions(crate::vostok::ActionMask::from_bits(actions & !weapon_pickup::USE));
+    }
+}
+
 // ---- the request: the sandbox's Go at the desk (shooting-range-desk.md, 2.4 and 2.9) ----------
 
 /// The movie's call of the sandbox's Go at the desk.

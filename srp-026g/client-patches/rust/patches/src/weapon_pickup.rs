@@ -2697,6 +2697,22 @@ fn offer(thread: &Thread, viewer: &Player<'_>, world: WorldKey, place: Place, ta
     Ok(gun)
 }
 
+/// Whether `viewer` aims at `pose`'s box (padded by [`PAD`]) within [`REACH`], the level's ray
+/// clear up to it, and nothing the game's own Use takes there first (patch 23's scan): the
+/// shooting range desk's prompt (`range_desk::aims`), by a gun's own rule.
+pub fn aims_at(viewer: &Player<'_>, pose: &GunPose) -> bool {
+    if use_owner(crate::use_scan::detect(viewer)) == UseOwner::Game {
+        return false;
+    }
+    let Some(physics) = viewer.physics_world() else { return false };
+    let (eye, forward) = viewer.carry_eye();
+    let Some(forward) = unit(forward) else { return false };
+    match enters(pose, eye, forward, REACH, PAD) {
+        Some(distance) => distance <= 0.01 || physics.ray_test(eye, forward, distance, 0x24, 2).is_none(),
+        None => false,
+    }
+}
+
 /// Whether the gun's box (padded by `pad`) is within `reach` of `eye`: its
 /// centre nearer than the reach and the box's half diagonal.
 fn within(pose: &GunPose, eye: [f32; 3], reach: f32, pad: f32) -> bool {

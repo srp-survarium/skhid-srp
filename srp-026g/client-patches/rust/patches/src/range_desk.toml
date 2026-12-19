@@ -64,3 +64,14 @@ order = 7
 site = "game.tick"
 handler = "on_frame"
 order = 20
+
+# the map's project: its desk (`srp_range_desk`, the edit list range-desk-1.json), read at its insert
+[[hook]]
+site = "project.insert"
+handler = "on_project_insert"
+order = 6
+
+[[hook]]
+site = "project.removed"
+handler = "on_project_removed"
+order = 6
