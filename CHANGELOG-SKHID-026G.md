@@ -9,6 +9,16 @@ release that made it what it is now.
 
 ---
 
+## 19 Dec, 01:56 — TODO: the owner's words (update required)
+
+<!-- Revision 108 (026g-rev108), released 2026-12-19 01:56 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #4253 Release revision 107
+- TODO: #4254 Fire both barrels together on the TOZ-34, TOZ-66 and MP-27M
+- TODO: #4255 Bring London’s cavern, artefact skills, the KS-23M slug and lobby updates to main
+- TODO: #4256 Restore the workshop weapon sources and keep the live reload timings
+- TODO: #4257 Restore workshop firing inputs and preserve the original numeric types
+
 ## 18 Dec, 23:05 — hands sit right on the guns (update required)
 
 Start the game through the launcher: it downloads the update (about 37 MB).

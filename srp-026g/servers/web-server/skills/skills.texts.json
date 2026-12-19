@@ -3530,6 +3530,38 @@
 },
 {
 "game": {
+"en": "Rattle II",
+"uk": "Брязкальце II",
+"ru": "Погремушка II",
+"de": "Klapper II",
+"pl": "Grzechotka II",
+"sr": "Zvečka II",
+"cs": "Chrastítko II",
+"hu": "Csörgő II",
+"fi": "Helistin II",
+"be": "Бразготка II",
+"hr": "Zvečka II",
+"pt": "Chocalho II"
+}
+},
+{
+"html": {
+"en": "While Rattle is active, you can cross bear traps without triggering them, even at a sprint. They stay armed for other players.",
+"uk": "Поки Брязкальце активне, ведмежі капкани під вами не спрацьовують навіть під час спринту. Для інших гравців вони залишаються зведеними.",
+"ru": "Пока Погремушка активна, медвежьи капканы под вами не срабатывают даже на бегу. Для других игроков они остаются взведёнными.",
+"de": "Solange die Klapper aktiv ist, löst du auch beim Sprinten keine Bärenfallen aus. Für andere Spieler bleiben sie scharf.",
+"pl": "Gdy Grzechotka jest aktywna, nie uruchamiasz pułapek na niedźwiedzie nawet podczas sprintu. Inni gracze wciąż mogą je uruchomić.",
+"sr": "Dok je Zvečka aktivna, ne aktivirate medveđe zamke čak ni u sprintu. Ostali igrači i dalje mogu da ih aktiviraju.",
+"cs": "Dokud je Chrastítko aktivní, nespustíte medvědí pasti ani při sprintu. Ostatní hráči je stále mohou spustit.",
+"hu": "Amíg a Csörgő aktív, még sprintelve sem hozod működésbe a medvecsapdákat. Más játékosokra továbbra is lecsapnak.",
+"fi": "Kun Helistin on aktiivinen, voit juosta karhunrautojen yli laukaisematta niitä. Ne voivat yhä laueta muiden pelaajien kohdalla.",
+"be": "Пакуль Бразготка актыўная, мядзведжыя капканы пад вамі не спрацоўваюць нават падчас спрынту. Для іншых яны застаюцца ўзведзенымі.",
+"hr": "Dok je Zvečka aktivna, ne aktivirate medvjeđe zamke čak ni u sprintu. Zamke ostaju spremne za druge igrače.",
+"pt": "Enquanto o Chocalho estiver ativo, você pode passar por armadilhas de urso sem acioná-las, mesmo correndo. Elas continuam armadas para os outros jogadores."
+}
+},
+{
+"game": {
 "en": "Resonance",
 "uk": "Резонанс",
 "ru": "Резонанс",
@@ -3578,18 +3610,50 @@
 },
 {
 "html": {
-"en": "Activated artifacts also work on living teammates within 6 m. &quot;They glow, you shine&quot;",
-"uk": "Активовані артефакти діють і на живих союзників у радіусі 6 м. &quot;Вони сяють, а ти виблискуєш&quot;",
-"ru": "Активированные артефакты действуют и на живых союзников в радиусе 6 м. &quot;Они сияют, а ты блистаешь&quot;",
-"de": "Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. &quot;Sie leuchten, du strahlst&quot;",
-"pl": "Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. &quot;Oni lśnią, ty błyszczysz&quot;",
-"sr": "Aktivirani artefakti deluju i na žive saigrače u krugu od 6 m. &quot;Oni sijaju, ti blistaš&quot;",
-"cs": "Aktivované artefakty působí i na živé spoluhráče do 6 m. &quot;Oni září, ty zazáříš&quot;",
-"hu": "Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. &quot;Ők ragyognak, te tündökölsz&quot;",
-"fi": "Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. &quot;He hehkuvat, sinä loistat&quot;",
-"be": "Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. &quot;Яны ззяюць, а ты бліскаеш&quot;",
-"hr": "Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. „Oni svijetle, vi blistate”",
-"pt": "Artefatos ativados também funcionam em aliados vivos a até 6 m. &quot;Eles brilham, você reluz&quot;"
+"en": "Activated artifacts also work on living teammates within 6 m. Coil also pulses around them. Sponge is unaffected. &quot;They glow, you shine&quot;",
+"uk": "Активовані артефакти діють і на живих союзників у радіусі 6 м. Імпульс Котушки охоплює й ділянку навколо них. На Губку навичка не впливає. &quot;Вони сяють, а ти виблискуєш&quot;",
+"ru": "Активированные артефакты действуют и на живых союзников в радиусе 6 м. Импульс Катушки охватывает и область вокруг них. На Мочалку навык не влияет. &quot;Они сияют, а ты блистаешь&quot;",
+"de": "Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. Der Impuls der Spule erfasst auch ihre Umgebung. Die Fähigkeit hat keinen Einfluss auf den Schwamm. &quot;Sie leuchten, du strahlst&quot;",
+"pl": "Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. Impuls Cewki obejmuje też obszar wokół nich. Umiejętność nie wpływa na Myjkę. &quot;Oni lśnią, ty błyszczysz&quot;",
+"sr": "Aktivirani artefakti deluju i na žive saigrače u krugu od 6 m. Impuls Kalema obuhvata i područje oko njih. Veština ne utiče na Sunđer. &quot;Oni sijaju, ti blistaš&quot;",
+"cs": "Aktivované artefakty působí i na živé spoluhráče do 6 m. Impuls Cívky zasáhne i oblast kolem nich. Na Houbu dovednost nemá vliv. &quot;Oni září, ty zazáříš&quot;",
+"hu": "Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. A Tekercs impulzusa a körülöttük lévő területre is kiterjed. A képesség nem hat a Szivacsra. &quot;Ők ragyognak, te tündökölsz&quot;",
+"fi": "Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. Kelan pulssi ulottuu myös heidän ympärilleen. Taito ei vaikuta Sieneen. &quot;He hehkuvat, sinä loistat&quot;",
+"be": "Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. Імпульс Катушкі ахоплівае і зону вакол іх. На Губку навык не ўплывае. &quot;Яны ззяюць, а ты бліскаеш&quot;",
+"hr": "Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. Impuls Zavojnice obuhvaća i područje oko njih. Vještina ne utječe na Spužvu. „Oni svijetle, vi blistate”",
+"pt": "Artefatos ativados também funcionam em aliados vivos a até 6 m. O pulso da Bobina também cobre a área ao redor deles. A habilidade não afeta a Esponja. &quot;Eles brilham, você reluz&quot;"
+}
+},
+{
+"game": {
+"en": "Sponge II",
+"uk": "Губка II",
+"ru": "Мочалка II",
+"de": "Schwamm II",
+"pl": "Myjka II",
+"sr": "Sunđer II",
+"cs": "Houba II",
+"hu": "Szivacs II",
+"fi": "Sieni II",
+"be": "Губка II",
+"hr": "Spužva II",
+"pt": "Esponja II"
+}
+},
+{
+"html": {
+"en": "Anyone, even an enemy, can pick up your Sponge on impact. It keeps 70% of its current charge. Lower charge slows toxin recovery and makes the next cloud last less time and deal less damage per second.",
+"uk": "Кинуту вами Губку в мить удару може підібрати будь-хто, навіть ворог. Вона зберігає 70% залишку заряду. Що менший заряд, то менше шкоди за секунду завдає хмара, швидше розсіюється й повільніше відновлюється рівень токсинів.",
+"ru": "Брошенную вами Мочалку при ударе может подобрать кто угодно, даже враг. Она сохраняет 70% оставшегося заряда. Чем меньше заряд, тем меньше урона в секунду наносит облако, тем быстрее оно рассеивается и тем медленнее восстанавливается уровень токсинов.",
+"de": "Wirfst du einen Schwamm, kann ihn beim Aufprall jeder aufheben, auch ein Gegner. Er behält 70 % seiner Restladung. Bei weniger Ladung hält die Wolke kürzer an, verursacht weniger Schaden pro Sekunde und der Toxinspiegel erholt sich langsamer.",
+"pl": "Po twoim rzucie każdy, nawet wróg, może podnieść Myjkę w chwili uderzenia. Zachowuje ona 70% pozostałego ładunku. Im mniej ładunku, tym krócej działa chmura, tym mniej obrażeń zadaje na sekundę i tym wolniej wraca do normy poziom toksyn.",
+"sr": "Kad bacite Sunđer, svako može da ga pokupi čim udari, čak i neprijatelj. Zadržava 70% preostalog naboja. Uz manji naboj oblak traje kraće, nanosi manje štete u sekundi i nivo toksina se sporije obnavlja.",
+"cs": "Po vašem hodu může Houbu hned při dopadu sebrat kdokoli, i nepřítel. Zůstane jí 70 % zbývajícího náboje. Při nižším nabití oblak působí kratší dobu, způsobuje méně poškození za sekundu a hladina toxinů se obnovuje pomaleji.",
+"hu": "Az eldobott Szivacsot becsapódáskor bárki felveheti, még az ellenség is. Megőrzi a maradék töltés 70%-át. Kisebb töltésnél a felhő rövidebb ideig tart, kevesebbet sebez másodpercenként, és a méreganyagszint lassabban áll helyre.",
+"fi": "Kuka tahansa, myös vihollinen, voi poimia heittämäsi Sienen heti sen osuessa. Siihen jää 70 % jäljellä olevasta latauksesta. Pienempi lataus lyhentää pilven kestoa, vähentää sen vahinkoa sekunnissa ja hidastaa toksiinitason palautumista.",
+"be": "Пасля вашага кідка Губку пры ўдары можа падабраць хто заўгодна, нават вораг. Застаецца 70% ад бягучага зараду. Чым меншы зарад, тым карацей дзейнічае воблака, тым меншую шкоду яно наносіць за секунду і тым павольней аднаўляецца ўзровень таксінаў.",
+"hr": "Kad bacite Spužvu, svatko je može pokupiti čim udari, čak i neprijatelj. Zadržava 70 % preostalog naboja. Uz manji naboj oblak traje kraće, nanosi manje štete u sekundi i razina toksina sporije se obnavlja.",
+"pt": "Ao lançar uma Esponja, qualquer pessoa, até um inimigo, pode pegá-la no impacto. Ela mantém 70% da carga restante. Com menos carga, a nuvem dura menos, causa menos dano por segundo e o nível de toxinas se recupera mais devagar."
 }
 }
 ]

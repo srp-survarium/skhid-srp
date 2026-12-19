@@ -278,6 +278,38 @@
 },
 {
 "game": {
+"en": "Ashot Duplet",
+"uk": "Ашот-Дуплет",
+"ru": "Ашот-Дуплет",
+"de": "Ashot Duplet",
+"pl": "Aszot Duplet",
+"sr": "Ašot Duplet",
+"cs": "Ašot Duplet",
+"hu": "Ashot Duplet",
+"fi": "Ashot Duplet",
+"be": "Ашот-Дуплет",
+"hr": "Ašot Duplet",
+"pt": "Ashot Duplet"
+}
+},
+{
+"game": {
+"en": "Bastard",
+"uk": "Ублюдок",
+"ru": "Ублюдок",
+"de": "Bastard",
+"pl": "Bękart",
+"sr": "Bastard",
+"cs": "Bastard",
+"hu": "Fattyú",
+"fi": "Bastard",
+"be": "Вылюдак",
+"hr": "Bastard",
+"pt": "Bastard"
+}
+},
+{
+"game": {
 "en": "Benelli M4 Super 90",
 "uk": "Benelli M4 Super 90",
 "ru": "Benelli M4 Super 90",
@@ -306,6 +338,22 @@
 "be": "Beretta 93R",
 "hr": "Beretta 93R",
 "pt": "Beretta 93R"
+}
+},
+{
+"game": {
+"en": "Bulldog",
+"uk": "Бульдог",
+"ru": "Бульдог",
+"de": "Bulldog",
+"pl": "Buldog",
+"sr": "Buldog",
+"cs": "Bulldog",
+"hu": "Bulldog",
+"fi": "Bulldog",
+"be": "Бульдог",
+"hr": "Buldog",
+"pt": "Bulldog"
 }
 },
 {
@@ -610,6 +658,22 @@
 "be": "КС-23М",
 "hr": "KS-23M",
 "pt": "KS-23M"
+}
+},
+{
+"game": {
+"en": "Kalash",
+"uk": "Калаш",
+"ru": "Калаш",
+"de": "Kalash",
+"pl": "Kałasz",
+"sr": "Kalaš",
+"cs": "Kalaš",
+"hu": "Kalas",
+"fi": "Kalash",
+"be": "Калаш",
+"hr": "Kalaš",
+"pt": "Kalash"
 }
 },
 {
@@ -966,6 +1030,22 @@
 },
 {
 "game": {
+"en": "Revolver",
+"uk": "Револьвер",
+"ru": "Револьвер",
+"de": "Revolver",
+"pl": "Rewolwer",
+"sr": "Revolver",
+"cs": "Revolver",
+"hu": "Revolver",
+"fi": "Revolveri",
+"be": "Рэвальвер",
+"hr": "Revolver",
+"pt": "Revólver"
+}
+},
+{
+"game": {
 "en": "SKS",
 "uk": "СКС",
 "ru": "СКС",
@@ -1106,6 +1186,54 @@
 "be": "Сайга-12К",
 "hr": "Saiga-12K",
 "pt": "Saiga-12K"
+}
+},
+{
+"game": {
+"en": "Sammy",
+"uk": "Семмі",
+"ru": "Сэмми",
+"de": "Sammy",
+"pl": "Sammy",
+"sr": "Semi",
+"cs": "Sammy",
+"hu": "Sammy",
+"fi": "Sammy",
+"be": "Сэмі",
+"hr": "Sammy",
+"pt": "Sammy"
+}
+},
+{
+"game": {
+"en": "Shambler",
+"uk": "Убійник",
+"ru": "Убойник",
+"de": "Shambler",
+"pl": "Uboinik",
+"sr": "Ubojnik",
+"cs": "Ubojnik",
+"hu": "Shambler",
+"fi": "Shambler",
+"be": "Убойнік",
+"hr": "Ubojnik",
+"pt": "Shambler"
+}
+},
+{
+"game": {
+"en": "Stallion",
+"uk": "Жеребець",
+"ru": "Жеребец",
+"de": "Stallion",
+"pl": "Ogier",
+"sr": "Pastuv",
+"cs": "Hřebec",
+"hu": "Csődör",
+"fi": "Stallion",
+"be": "Жарабец",
+"hr": "Pastuh",
+"pt": "Stallion"
 }
 },
 {
@@ -1266,6 +1394,22 @@
 "be": "Valmet Rk.62",
 "hr": "Valmet Rk.62",
 "pt": "Valmet Rk.62"
+}
+},
+{
+"game": {
+"en": "Valve",
+"uk": "Вентиль",
+"ru": "Вентиль",
+"de": "Ventil",
+"pl": "Zawór",
+"sr": "Ventil",
+"cs": "Ventil",
+"hu": "Szelep",
+"fi": "Venttiili",
+"be": "Вентыль",
+"hr": "Ventil",
+"pt": "Válvula"
 }
 },
 {
@@ -1502,6 +1646,22 @@
 "be": "23x75R, шрот",
 "hr": "23x75R, sitna sačma",
 "pt": "23x75R, chumbo"
+}
+},
+{
+"game": {
+"en": "23x75R, slug",
+"uk": "23x75R, куля",
+"ru": "23x75R, пуля",
+"de": "23x75R, Flintenlaufgeschoss",
+"pl": "23x75R, breneka",
+"sr": "23x75R, jedinačno zrno",
+"cs": "23x75R, jednotná střela",
+"hu": "23x75R, golyós",
+"fi": "23x75R, täyteinen",
+"be": "23x75R, куля",
+"hr": "23x75R, jedinačno zrno",
+"pt": "23x75R, balote"
 }
 },
 {
