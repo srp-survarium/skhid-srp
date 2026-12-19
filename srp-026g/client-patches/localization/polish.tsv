@@ -4732,6 +4732,20 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Klawisz szybkiego slotu
 st_srp_quiet_steps	Ciche kroki
+st_srp_range_ammo	Amunicja
+st_srp_range_failed	Nie udało się uruchomić strzelnicy.
+st_srp_range_go	Idź na strzelnicę
+st_srp_range_no_answer	Serwer nie odpowiedział. Spróbuj później.
+st_srp_range_nothing_fits	Do tej broni nic nie pasuje.
+st_srp_range_preparing	Przygotowywanie strzelnicy…
+st_srp_range_refused_bad	Tej broni nie można zabrać na strzelnicę.
+st_srp_range_refused_busy	Nie możesz teraz iść na strzelnicę. Najpierw opuść pokój, kolejkę lub drużynę.
+st_srp_range_refused_host	Nie udało się uruchomić strzelnicy na twoim komputerze.
+st_srp_range_refused_no_map	Ten serwer nie ma mapy strzelnicy.
+st_srp_range_refused_off	Strzelnica jest wyłączona na tym serwerze.
+st_srp_range_refused_old_game	Twoja wersja gry nie ma strzelnicy. Zaktualizuj grę: uruchom ją ponownie przez launcher.
+st_srp_range_refused_timed_out	Uruchamianie strzelnicy trwało zbyt długo. Spróbuj ponownie.
+st_srp_range_reset	Resetuj
 st_srp_regeneration_delay	Regeneracja po
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneracja kondycji
