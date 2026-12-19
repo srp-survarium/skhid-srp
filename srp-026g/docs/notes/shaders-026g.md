@@ -1,8 +1,9 @@
 # The 0.26g shaders: a map, and what could be better
 
 What every shipped 0.26g shader family computes, where the frame draws it and what its source state is
-(part 1), and what reading the programs turned up that could cost less or look better (part 2; the ten
-entries to look at first come before both). Nothing here changes a shader. How the frame uses the passes is
+(part 1), what reading the programs turned up that could cost less or look better (part 2; the ten
+entries to look at first come before both), and visual improvements that could be offered as options
+(part 3). Nothing here changes a shader. How the frame uses the passes is
 [renderer-026g.md](renderer-026g.md); the sources, the compiler and the recovery harness are
 [`shaders/README.md`](../../shaders/README.md); this note does not repeat them.
 
@@ -564,3 +565,314 @@ as a base. PROVEN (source).
   and whether a native driver shares identical bytecode.
 - The sizes of the luminance targets (B2) and the format of the adapted-luminance target (A1).
 - How much of a typical view is sky (B1) and how much of a light's volume faces away from it (A5).
+
+## 3. Visual improvements that could be options
+
+What would make the picture better and could be offered as a Settings option, or as a higher step of an
+existing quality row, so that players with the GPU for it can turn it on and everyone else keeps
+today's picture. This part draws on three sources:
+
+- the stock renderer's cheap paths (parts 1 and 2);
+- what later builds of the game draw (3.2);
+- what rendering has learned since 2013-2015 that fits this deferred Direct3D 11 renderer (3.3).
+
+Each entry is one candidate. It is proposed as an option, off (or at today's look) by default.
+
+### 3.1 What decides an option here
+
+The rules of 2.1 hold. An option adds two more:
+
+6. **A clear improvement for whoever turns it on** (the owner: no option that looks bad, and graphics-options.md's
+   "we shouldn't have options which make the game look bad"). "Different" is not enough. An option that
+   is unstable in motion (shimmer, crawling, ghosting) is not admissible, however good it looks
+   standing still.
+7. **The look may differ between players; what they can see may not** (#4192, "Fairness"). Darkness in
+   corners, fog density, shadow coverage and the size of distant players decide visibility. An option
+   must not hide anything from the player who turns it on, and must not reveal to that player
+   anything that others cannot see. It must also not make turning it off the better choice in a fight.
+
+Already there, so not proposed again; mentioned only as context:
+
+- shipped: the accumulating TAA (`temporal-aa`); the sun's tent filter with blended cascades (`sun-shadow`,
+  patch 341); 0.69d's contact occlusion (`ao-contact`, patch 240); R32F depth (patch 343); 16x anisotropy
+  (patch 348); the render scale 100/125/150 % (`render-scale`); the DXVK renderer; occlusion culling Fast
+  or Accurate;
+- decided: soft local shadows (PCSS, renderer 13), built but parked; whole-frame ray tracing, dropped
+  (the maps' light is static), with a limited hardware form as #4192; DLSS as #4191.
+- The old-builds study of 2026-12-17 found 0.11's TAA, motion blur and bokeh never cut (stock 0.26g has
+  them), and 0.11's clouds and LPV never drawn for players. Not proposed.
+
+### 3.2 What a later build draws that 0.26g does not
+
+0.69d's archive (`resources.01.db` and others inside `Survarium.zip`) has 123 shader families
+whose names 0.26g lacks. Most are 0.26g's passes under new names, or editor views. The families that
+draw something 0.26g does not:
+
+| 0.69d families | What (from the names, and what resource-porter read of them) | In 0.26g |
+|---|---|---|
+| `ssao_prepare_depth`, `ssao_generate`, `ssao_blur`, `ssao_apply`, `downsample_occlusion_depth` | contact occlusion faded with distance (renderer 5.6) | ported: `ao-contact` |
+| `ssr_ray_cast`, `ssr_blur`, `downsample_ssr_depth` | screen-space reflections cast by ray in a depth pyramid, then blurred | SSR only for water materials (renderer 7, 9.2): V5 |
+| `downsample_for_bloom`, `upsample_for_bloom`, `directional_bloom_blur`, `directional_bloom_apply` | a bloom built down and back up, and a directional (streak) bloom | a 4-tap gather and blur chain (renderer 10, step 3): V2 |
+| `bloom_light_shafts_downsample`, `_blur`, `_apply` | light shafts from the bloom's bright pass; "0.26g has no program for" them (resource-porter, `survarium-069d-to-026.md`) | god rays from a sky mask (renderer 8) |
+| `tone_mapping` (24), `sample_luminance`, `downsample_luminance` | exposure `1 / (1.2 * 2^EV)`, EV from the metered luminance clamped per environment; Unreal's white balance; grading in AP1; the curve `x^a / (x^d b + c)` (resource-porter, same note) | the exponential curve of the post blend: V9 |
+| `calculate_atmospheric_transmittance`, `_single_scattering`, `_multiple_scattering`, `_scattering_density`, `_direct_irradiance`, `_indirect_irradiance` | a precomputed atmosphere (transmittance, single and multiple scattering, irradiance tables) | 256x128 Mie and Rayleigh tables (renderer 8); not proposed, below |
+| `cloud_shadows` | moving cloud shadows on the ground | none; not proposed (rule 7: moving shade over players) |
+| `upscale_particles_bilateral`, `downsample_particle_depth` | particles drawn small and upscaled along depth edges | `resolve_particles*` (not read); not proposed until read |
+| `compose_global_probe_lighting`, `_local_`, `_detail_`, `create_probe_mask` | probe light in three layers | one probe blend (renderer 5.3) |
+| `depth_of_field_composition`, `view_mode_scope_exposure_mask` | DOF and a separate exposure inside scopes | bokeh DOF exists (0.26g) |
+| `view_mode_metalness`, `g_stage_default` | a metalness material model | Fresnel and roughness, no metalness (renderer 3.2) |
+
+The blobs were not disassembled for this note: the database has to be taken out of the 13 GB
+archive, and that job waited for memory on a busy machine. The table's second column is what the names
+and resource-porter's notes say; each V entry that rests on a 0.69d program says so.
+
+### 3.3 Candidates
+
+Numbered V1.. in the order of 3.4. Each entry: what the player sees, what it needs, its cost, the risks
+against the rules, what it depends on that is missing here, and how sure I am it would look better.
+
+**V1. Specular antialiasing: roughness from the normal's variation on the screen.** *The player sees:*
+highlights on bumpy and glossy surfaces seen far or at a slant stay steady while moving: wet ground in
+rain, metal, polished floors, weapon metal at a distance. Today these sparkle and crawl pixel by pixel.
+The geometry stays sharp.
+*What it does:* where the G-buffer normal changes fast from pixel to pixel, the smoothness is lowered
+enough that the highlight covers the change instead of flickering on and off. This is Kaplanyan and
+Hoffman's normal-variance filtering (2016), here applied to the deferred normal.
+*Needs:* either
+- a pass of ours after the decals (slot 2) that reads the normal target's 2x2 neighbourhood and writes
+  a smoothness cap into `surface_parameters.y`, blend op MIN with write mask G (no copy of the target
+  is needed; an exe patch at a stage site, our device context or a stage hook); or
+- the same in `gbuffer_pass.ps`'s write, shader-only, once that family is recovered (5,918 blobs).
+
+*Cost:* one full-screen pass, five normal reads; not measured.
+*Risks:* the reduction itself aliases where the variation is a single pixel wide. Take the variation
+over 2x2 and clamp the cap so that a flat surface is left alone.
+*Rules:* no change to what is drawn or hit; less shimmer by design (rule 2).
+*How sure:* LIKELY better. The technique exists to remove exactly this flicker. It was not seen here,
+and the gain depends on how glossy the maps' materials are.
+
+**V2. A wide bloom built down and back up.** *The player sees:* the glow round lamps, fires, muzzle
+flashes, the sun's glints on metal and windows stays steady as they move across the screen, instead of
+pulsing. The falloff is wider and softer.
+*Why:* today `gather_bloom.ps` takes 4 taps into a quarter-resolution target. A highlight smaller than
+the footprint is caught or missed depending on where it falls, so small lights blink in motion. A
+13-tap downsample with a weighted average at the first level (Jimenez, 2014, Call of Duty: Advanced
+Warfare) and a tent upsample keep the energy of every pixel. 0.69d's `downsample_for_bloom` /
+`upsample_for_bloom` pair is that kind of chain (not disassembled).
+*Needs:* an exe patch for the chain's passes (the six bloom levels, rt 40 to 51, RGBA16F, can be reused),
+and our programs.
+*Cost:* comparable to today's chain (the same levels); not measured.
+*Risks:* bloom's look changes on maps tuned with `bloom_intensity`; keep the strength's meaning.
+*Rules:* rule 2 is the point.
+*How sure:* LIKELY better in motion. Standing still it looks wider, which a tune can bring back.
+
+**V3. Contact shadows for the sun.** *The player sees:* small objects, character's feet and hands, the gun
+on a table, fence posts and grass bases get a short dark contact on the side away from the sun. The
+cascades miss these past a few metres: a cascade texel is 1 to 23 cm (renderer 4.6).
+*Needs:*
+- a pass of ours after slot 9 that marches 8 to 16 steps from each pixel toward the sun through the
+  R32F depth, in screen space, with a thickness threshold and a fade by distance;
+- its result multiplied into `sun_shadow_and_scattering.x` (blend DEST_COLOR on R);
+- an exe patch for the pass's site.
+
+*Cost:* 8 to 16 depth reads per geometry pixel, at full or half resolution; not measured.
+*Risks:*
+- With a fixed step pattern (no noise) the shadow's end steps across slanted surfaces, and the steps
+  move as the camera moves: rule 2. Steps must be fine enough, or the march must end with a refinement
+  between the last two steps.
+- Depth has no thickness: a thin pole casts a contact shadow as long as the march allows.
+- Rule 7: the shadows reach a few centimetres to decimetres, too short to hide a player.
+
+*Depends on:* nothing missing.
+*How sure:* LIKELY better where it is short; uncertain on foliage.
+
+**V4. Ambient occlusion by horizons, with bent normals (GTAO class), filtered in space only.** *The
+player sees:* corners, contact under objects and the inside of doorways darkened by how much sky the
+point sees, without the stock HDAO's self-occlusion stripes on flat walls (renderer 5.6). The bent
+normal also gives local lights and the sun a directional occlusion, in place of SSDO's 650-slot pass.
+*Needs:*
+- a new program in the AO pass, in patch 240's way (a technique of its own, selected by the hook that
+  selects `ao-contact`): half resolution, 2 slices x 8 steps;
+- a filter over its noise period (a 4x4 interleaved pattern and a 4x4 depth-aware blur). No temporal
+  history, because a history ghosts on moving characters (rule 2, and the owner's rule on moving
+  players).
+
+*Cost:* around the stock HDAO's 99 reads, less than SSDO's pass; not measured.
+*Risks:*
+- A screen-fixed noise pattern crawls over the world unless the filter removes it whole. The 4x4 box
+  over a period-4 pattern does, the same arithmetic as renderer 5.6's stripes.
+- Rule 7: AO darkens corners. The AO row already offers Off, so this adds no new kind of difference.
+
+*Depends on:* nothing missing.
+*How sure:* LIKELY better than the stock HDAO and SSDO. Against `ao-contact` the gain is the bent
+normal and the cosine weighting, smaller; needs a look.
+
+**V5. Screen-space reflections for every glossy surface, cast against the depth pyramid.** *The player
+sees:* wet streets in rain, puddles, polished floors and glass reflect what is on the screen. Today
+only water materials do (renderer 7, 9.2).
+*Needs:*
+- an exe patch: the SSR stage takes surfaces by smoothness, not only water;
+- a ray-cast pass in a depth pyramid (the hi-Z levels exist, patch 392; 0.69d's `ssr_ray_cast` /
+  `ssr_blur` / `downsample_ssr_depth` are the reference, not disassembled);
+- a fallback to the probe where the ray leaves the screen.
+
+*Cost:* high: a march per glossy pixel, at half resolution in 0.69d; not measured.
+*Risks:*
+- The gun, the hands and a player in front of a reflector hide what they cover from the reflection,
+  and that hole moves with them. The usual fade does not remove it, it only softens it.
+- A deterministic march (no noise, no history) is stable but shows its steps on rough surfaces: keep
+  SSR to smooth ones.
+- Rule 7: reflections show what is on the screen only.
+
+*How sure:* better on rain maps if limited to smooth surfaces. The moving holes need the owner's look.
+
+**V6. Shader Model 5 programs where the device has feature level 11_0.** *An enabler, not a picture of
+its own.*
+- `res_xs_hw<ps_data>::create_hw_shader` (0x3DF1B0) hands the blob straight to
+  `ID3D11Device::CreatePixelShader` (device +3Ch, the call at 0x3DF20E) and reflects it with
+  `D3DReflect` (0x3DF22C, D3DCompiler_43) afterwards. Nothing reads the bytecode's version before.
+- The device is created asking for feature levels 11_0, 10_1, 10_0, 9_3, 9_2, 9_1 (0x3BB164..0x3BB18C).
+- So a ps_5_0 blob loads on an 11_0 device. On 10_x hardware its creation fails and takes the error
+  path at 0x3DF29D, so feature-level-10 players must keep a ps_4_0 blob.
+- Hence: an exe patch that looks a family up under a second name (`<family>_sm5`) when the device's
+  feature level (+124h) is 11_0 or more, the stock name otherwise.
+
+*What it opens:*
+- `GatherCmpRed`: four shadow compares in one read, so today's 16 bilinear compare reads for a tent
+  become fewer, or the same reads give a wider tent;
+- `Gather` of any channel (depth pyramids, AO and bloom filters);
+- `ddx_fine` / `ddy_fine`: PCSS's exact receiver plane, which ps_4_0's coarse derivatives made blocky
+  (renderer 13);
+- compute shaders for our own passes: the histogram exposure of V9, a separable AO filter in group
+  memory.
+
+June 2010 fxc compiles ps_5_0 and cs_5_0.
+*Cost:* none by itself.
+*Risks:* two programs per family to keep in step. Rule 4: both renderers support SM5.
+*How sure:* PROVEN for the load path (read in the exe); not tried.
+
+**V7. Temporal upscaling below 100 % render scale.** *The player sees:* more frames on a weak GPU, at a
+picture close to native. This is the one candidate that helps the players with the weakest PCs.
+*Needs:* the render scale's lower steps (67 to 85 %), with `temporal-aa`'s history doing the upscale
+(FSR 2's design: jitter, motion vectors, a lanczos-like gather of the history), our programs, and an
+exe patch for the steps.
+*Depends on:* motion vectors for everything that moves.
+- Skinned and moved models write theirs only while the motion pass runs, which it does with TAA
+  (renderer 10.1).
+- Particles, the first person's optics and the interface drawn into the scene have none (#4191, "What
+  is open").
+
+*Risks:*
+- Rule 1 and the owner's rule on moving players: a reconstruction that lags or smears moving
+  characters is not admissible.
+- The history must be rejected on disocclusion, as `temporal-aa` does.
+- Rule 7: a lower internal resolution makes distant players fewer pixels; that is the player's own
+  trade, as a lower screen resolution is today.
+
+*Cost:* below native by the pixel count; the reconstruction around 1 ms (Skhid's TAA resolve 0.995 ms,
+renderer 10.1).
+*How sure:* uncertain at 67 %; plausible at 85 %. DLSS (#4191) is the same idea for RTX on DXVK; this
+one would run on any GPU without the helper process.
+
+**V8. SMAA in place of the stock MLAA.** *The player sees:* edges smoothed without FXAA's blur of the
+texture detail, for players who keep TAA off.
+*Needs:* stock 0.26g has MLAA (`mlaa_color_edge_detection`, `mlaa_blending_weight_calculation` with
+`t_area`, `mlaa_neighborhood_blending`). SMAA 1x (Jimenez et al., 2012) is MLAA's three passes made
+better (luma edges with local contrast adaptation, diagonal and corner patterns, an area texture and a
+search texture), so its programs can take MLAA's three places: shader programs and two textures
+(content). Whether the menu offers MLAA (`r_antialiasing_method`) was not read; if not, an exe or menu
+change.
+*Cost:* three full-screen passes, as MLAA; not measured.
+*Risks:* a single-frame method: thin railings, wires and grass still crawl in motion, as with FXAA
+(graphics-options.md). Rule 2 is no worse than FXAA, and no better.
+*How sure:* LIKELY better than FXAA standing still; not a fix for crawling.
+
+**V9. A filmic tone curve and a histogram exposure.** *The player sees:* bright colours keep their hue
+(fire, lamps, a red flag in the sun) instead of going toward white along each channel. The exposure no
+longer swings when a lamp or a patch of sky enters the view.
+*Needs:*
+- a tone block in the post blend (shader-only): a curve of the kind 0.69d uses
+  (`x^a / (x^d b + c)`), or AgX or ACES, applied to luminance with the hue kept;
+- the exposure from a luminance histogram that drops the brightest and darkest few percent. The
+  stock has unused histogram programs (`gather_luminance_histogram*`, `gather_luminance_in_range`,
+  `gather_luminance_count`; how they would be drawn was not read), or a compute pass (V6). This is
+  #4279's question taken further.
+
+*Cost:* small; not measured.
+*Risks:*
+- Every map's and weather's look changes, and they were tuned on the stock curve (v011-weather.md,
+  the 0.69 ports' exposure profiles).
+- Rule 7: exposure decides what is visible in dark corners; a histogram that ignores highlights lifts
+  shade.
+
+*How sure:* different rather than surely better. An option to look at with the owner on several maps;
+lowest of the shader-only ones.
+
+**V10. HDR output.** *The player sees*, on an HDR monitor: highlights (the sun, lamps, fire, muzzle
+flashes) brighter than paper white while the scene keeps its exposure; deep shade keeps its detail.
+*Needs:*
+- an exe patch: the swap chain in RGBA16F (scRGB) or R10G10B10A2 with the HDR10 colour space, the
+  DXGI flip model;
+- the tone curve's output in nits to the display's peak (from DXGI's output description);
+- Scaleform's interface composed at a paper-white level;
+- our present program.
+
+*Cost:* low on the GPU.
+*Risks:*
+- Rule 4: Windows' Direct3D 11 supports it; under DXVK it needs `DXVK_HDR` and a compositor that
+  passes HDR (gamescope or an HDR-capable Wayland desktop). Both renderers can reach it, by different
+  roads.
+- The screenshots (F11/F12, patch 152) need a tone-mapped copy.
+
+*How sure:* better on HDR screens when the paper white is right; a large piece of work for the share of
+players with such screens.
+
+**V11. Glass lit in the forward pass instead of the one-row stipple.** *The player sees:* windows,
+lamp glass and flasks at full resolution, two panes in a row both visible. Today OLTA halves the
+vertical resolution of glass and what is behind it, and keeps one layer (renderer 9.3).
+*Needs:* the OLTA materials (renderer 9.3, "Live OLTA materials", about 20) moved to a forward effect
+(content), lit by `forward_lighting.ps`'s sun, local lights and probes, sorted back to front.
+*Cost:* forward lighting of glass pixels (forward_lighting is 254 to 495 slots); not measured.
+*Risks:* the glass's look changes (lit like a transparent surface rather than a deferred one).
+Rule 7: glass hides nothing more.
+*How sure:* uncertain; one material to try first.
+
+**Not proposed:**
+- a froxel volumetric fog: needs temporal reprojection to be stable at a usable resolution (rule 2) and
+  compute;
+- 0.69d's precomputed atmosphere: every weather's look, tuned, would change for a different, not surely
+  better, sky;
+- cloud shadows: rule 7;
+- 0.69d's light shafts and directional bloom: looks, not improvements;
+- a wider tent for local light shadows: the stock 16-tap disc is not turned and is stable, and PCSS was
+  parked;
+- contrast-adaptive sharpening after TAA: more contrast brings out noise in motion
+  (high-end-rendering.md, the render-scale trial: +14.6 % neighbour contrast);
+- parallax occlusion mapping: few steps alias at grazing angles in motion;
+- skin subsurface scattering: 0.26g draws it already (`subsurface_scattering.ps`, renderer 11).
+
+### 3.4 Which to try first
+
+1. **V1** (specular antialiasing): it serves the project's own rule against shimmer, costs one small
+   pass, needs no recovered family, and is the standard fix for the flicker players see most in rain.
+2. **V2** (bloom chain): blinking lights in motion are the same kind of fault, and 0.69d already went
+   this way.
+3. **V3** (sun contact shadows): visible on every outdoor map, cheap, no history needed.
+4. **V4** (horizon AO with bent normals): improves both AO and SSDO at High and Ultra, in patch 240's
+   existing way.
+5. **V6** (SM5 path): small, opens cheaper filters for V2 to V4 and the sun's shadows; nothing to see by
+   itself.
+6. **V7** (upscaling below 100 %): the only one for the weakest players; risky on moving characters.
+7. **V5** (SSR): best on rain maps, costly, with the gun's moving hole.
+8. **V8** (SMAA), **V9** (tone curve), **V10** (HDR), **V11** (glass): narrower or a matter of taste.
+
+### 3.5 Not judged without seeing it in the game
+
+Every V entry's look in motion: none was built or captured. In particular:
+- whether V1's cap leaves flat glossy surfaces alone;
+- V3's step pattern on slanted ground while walking;
+- V4's residual noise after the filter;
+- V5's holes behind the gun;
+- V7 at 67 % on a moving player;
+- V9's look on the tuned weathers;
+- the GPU cost of each (no GPU timing was taken).
