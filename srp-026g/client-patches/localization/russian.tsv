@@ -4129,6 +4129,7 @@ st_srp_crosshair_static	Статический прицел
 st_srp_crouch_speed	Скорость в приседе
 st_srp_deep_pockets_name	Хабарщик
 st_srp_desk_change	Сменить оружие ({USE})
+st_srp_desk_choose	Сменить оружие
 st_srp_desk_refused	Это оружие сейчас нельзя выдать.
 st_srp_desk_take	Взять это оружие
 st_srp_distance_detail_hint	Как далеко видны детали предметов и травы.\n+ На максимуме реже меняются очертания предметов и теней.\n- На открытой местности частота кадров может снизиться.

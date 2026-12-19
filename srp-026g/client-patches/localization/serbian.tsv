@@ -4129,6 +4129,7 @@ st_srp_crosshair_static	Statični nišan
 st_srp_crouch_speed	Brzina u čučnju
 st_srp_deep_pockets_name	Duboki džepovi
 st_srp_desk_change	Promeni oružje ({USE})
+st_srp_desk_choose	Promeni oružje
 st_srp_desk_refused	Ovo oružje se sada ne može izdati.
 st_srp_desk_take	Uzmi ovo oružje
 st_srp_distance_detail_hint	Određuje dokle se vide detalji predmeta i trave.\n+ Na maksimumu se obrisi i senke ređe naglo menjaju.\n- Na otvorenom može pasti broj kadrova u sekundi.

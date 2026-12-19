@@ -4129,6 +4129,7 @@ st_srp_crosshair_static	Static crosshair
 st_srp_crouch_speed	Crouch-walk speed
 st_srp_deep_pockets_name	Deep Pockets
 st_srp_desk_change	Change weapon ({USE})
+st_srp_desk_choose	Change weapon
 st_srp_desk_refused	This weapon cannot be given now.
 st_srp_desk_take	Take this weapon
 st_srp_distance_detail_hint	Sets how far objects and grass keep their detail.\n+ Maximum reduces sudden changes in shape and shadows.\n- Drawing distant detail can lower FPS in open areas.
