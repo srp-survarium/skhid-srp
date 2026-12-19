@@ -1,0 +1,72 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	A fire's forward particle: the sub-uv frames blended, faded by the angle
+//	between the view and the surface, the particle lighting added
+
+#include "common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "distortion_common.h"
+#include "forward_material_fixes.h"
+
+float 	  solid_transparency;
+
+Texture2D t_particle_lighting;
+
+float4		uv_distortion_movement;
+float		uv_distortion_multiplier;
+float		uv_distortion_tile;
+Texture2D	t_uv_distortion;
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fix_material_normal(parameters, input);
+	fill_material_parameters(parameters);
+
+#if CONFIG_TNORMAL
+	parameters.tc				= distort_uv( t_uv_distortion, parameters.tc, uv_distortion_movement, uv_distortion_multiplier, uv_distortion_tile );
+#endif // #if CONFIG_TNORMAL
+
+	float3 eye_vector 			=
+		normalize(
+			parameters.world_view_position.xyz -
+			mul(
+				m_V,
+				float4(eye_position,1)
+			).xyz
+		).xyz;
+	float alpha 				= pow(min(abs(dot(-parameters.normal.xyz, eye_vector)), 1.0f),3.0f);
+
+	float4 final_color			= solid_color_specular;
+	final_color.rgb				*= solid_color_specular.a;
+
+	if( CONFIG_EMISSIVE==2)
+		final_color.rgb			*= blend_subuv_sample(t_base, parameters).rgb;
+
+	final_color.a				= solid_transparency;
+	if (CONFIG_TTRANSPARENCY)
+		final_color.a			*= blend_subuv_sample(t_transparency, parameters).a;
+
+	final_color					*= parameters.color;
+	final_color.a				*= alpha;
+
+	if (CONFIG_USE_SOFT_EDGES)
+	{
+		float pixel_depth 		= parameters.world_view_position.z;
+		float frame_depth		= gbuffer_read_frame_depth(input.homogeneous_position.xy * screen_res.zw);
+		final_color.a			*= saturate((frame_depth - pixel_depth) * 3.99f);
+	}
+
+#if CONFIG_VERTEX_INPUT_TYPE==7 || CONFIG_VERTEX_INPUT_TYPE==8 || CONFIG_VERTEX_INPUT_TYPE==9
+	float2 screen_uv			= input.homogeneous_position.xy / screen_res.xy;
+	float3 lighting				= final_color.a * t_particle_lighting.SampleLevel( s_material1, screen_uv, 0).rgb;
+	final_color.rgb				+= max(lighting, 0.f);
+#endif
+
+	return final_color;
+}
