@@ -13,10 +13,15 @@
 #include "gamma_correction.h"
 #include "psf_tc_modifiers.h"
 
-Texture2D	t_rayleigh_scattering;
-
 #include "distortion_common.h"
 #include "forward_material_fixes.h"
+
+Texture2D	t_rayleigh_scattering;
+
+float4		uv_distortion_movement;
+float		uv_distortion_multiplier;
+float		uv_distortion_tile;
+Texture2D	t_uv_distortion;
 
 float		solid_transparency;
 float		attenuation_power;
@@ -30,7 +35,7 @@ float4 	main			(in vertex_output_struct input): SV_TARGET0
 	parameters.tc				*= constant_tile_uv;
 
 #if CONFIG_TNORMAL
-	parameters.tc				= apply_uv_distortion( parameters.tc );
+	parameters.tc				= distort_uv( t_uv_distortion, parameters.tc, uv_distortion_movement, uv_distortion_multiplier, uv_distortion_tile );
 #endif // #if CONFIG_TNORMAL
 
 #if CONFIG_SEQUENCE

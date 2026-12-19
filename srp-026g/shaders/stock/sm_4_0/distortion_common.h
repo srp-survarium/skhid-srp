@@ -1,24 +1,18 @@
-////////////////////////////////////////////////////////////////////////////
-//	The forward materials' uv distortion (CONFIG_TNORMAL): the uv moved by two
-//	scrolled reads of a normal map
-////////////////////////////////////////////////////////////////////////////
+// 0.26g: the scrolled uv distortion of the particle and forward programs (offscreen_particle_lighting.ps
+// with CONFIG_VARIATION_MASK): a normal map read twice, each read scrolled by its half of
+// movement and both tiled, the two normals' xy summed and scaled into an offset of the uv. The family
+// declares the texture and the constants itself.
 
 #ifndef DISTORTION_COMMON_H_INCLUDED
 #define DISTORTION_COMMON_H_INCLUDED
 
 #include "psf_normal.h"
 
-float4		uv_distortion_movement;
-float		uv_distortion_multiplier;
-float		uv_distortion_tile;
-
-Texture2D	t_uv_distortion;
-
-float2 apply_uv_distortion( float2 tc )
+float2 distort_uv	( Texture2D distortion, float2 tc, float4 movement, float multiplier, float tile )
 {
-	float4 distortion_tc	= ( tc.xyxy + uv_distortion_movement * scene_time ) * uv_distortion_tile;
-	float3 distortion		= psf_tnormal( t_uv_distortion, distortion_tc.xy ) + psf_tnormal( t_uv_distortion, distortion_tc.zw );
-	return tc + distortion.xy * uv_distortion_multiplier * 0.5f;
+	float4 distortion_tc	= ( tc.xyxy + movement*scene_time )*tile;
+	float2 offset			= psf_tnormal( distortion, distortion_tc.xy ).xy + psf_tnormal( distortion, distortion_tc.zw ).xy;
+	return					offset*multiplier*0.5f + tc;
 }
 
 #endif // #ifndef DISTORTION_COMMON_H_INCLUDED
