@@ -11,6 +11,9 @@ to 0.26g); run it under tools/dev (python3, Wine).
   recover.py builds <db> <other db> ...                per family, how many permutations' bytecode the
                                                        other builds ship too
   recover.py registry <db>                             the define slots of the permutation names
+  recover.py tables <db> [--build 0.21d=<db> ...] [--vostok <dir>]
+                                                       rewrite families.tsv (and families-021d.tsv with
+                                                       0.21d's db) from the harness: never edit them by hand
 
 <family> is `<name>.<ps|vs|gs>` (`copy_image.ps`). check's options: --perm P (repeatable, else all),
 --define NAME=VALUE (repeatable, added to every compile), --diffs N (disassembly diffs shown, default 1),
@@ -528,6 +531,27 @@ def cmd_registry(args):
     print(f'{sum(len(p) for p in db.families.values())} permutation names parsed')
 
 
+def tree_cell(db, blobs, fxc, family, tree, sample):
+    """How the tree's file of the family's name compiles as it is, over `sample` permutations spread over
+    its names (None: all of them): a classify() cell, or 'none' when the tree has no such file."""
+    source = tree / family
+    if not source.exists():
+        return 'none'
+    perms = sorted(blobs[family])
+    if sample is not None and len(perms) > sample:
+        perms = perms[::max(1, len(perms) // sample)][:sample]
+    jobs = [(source, family_profile(family), db.registry.defines(family, p)) for p in perms]
+    counts, ratio = collections.Counter(), []
+    for perm, (built, errors) in zip(perms, fxc.map(jobs)):
+        shipped = blobs[family][perm].dxbc
+        if built is None:
+            counts['error'] += 1
+            continue
+        counts[verdict(shipped, built)] += 1
+        ratio.append(built.instruction_count() / max(1, shipped.instruction_count()))
+    return classify(counts, ratio, len(perms), len(blobs[family]))
+
+
 def cmd_inventory(args):
     db = Db(args.db)
     trees = [(label, Path(path)) for label, path in (t.split('=', 1) for t in args.sources)]
@@ -539,23 +563,7 @@ def cmd_inventory(args):
         for family in families:
             perms = sorted(blobs[family])
             size = sum(len(blobs[family][p].dxbc.data) for p in perms)
-            cells = []
-            for label, tree in trees:
-                source = tree / family
-                if not source.exists():
-                    cells.append('none')
-                    continue
-                sample = perms if len(perms) <= args.sample else perms[::max(1, len(perms) // args.sample)][:args.sample]
-                jobs = [(source, family_profile(family), db.registry.defines(family, p)) for p in sample]
-                counts, ratio = collections.Counter(), []
-                for perm, (built, errors) in zip(sample, fxc.map(jobs)):
-                    shipped = blobs[family][perm].dxbc
-                    if built is None:
-                        counts['error'] += 1
-                        continue
-                    counts[verdict(shipped, built)] += 1
-                    ratio.append(built.instruction_count() / max(1, shipped.instruction_count()))
-                cells.append(classify(counts, ratio, len(sample), len(perms)))
+            cells = [tree_cell(db, blobs, fxc, family, tree, args.sample) for _, tree in trees]
             out.write(f'{family}\t{family.rsplit(".", 1)[1]}\t{len(perms)}\t{size}\t' + '\t'.join(cells) + '\n')
             out.flush()
             print(family, *cells, flush=True)
@@ -596,11 +604,15 @@ def cmd_headers(args):
         print(f'{name}\t{len(versions)}\t{len(families)}\t{mtime_text(latest)}\t' + '\t'.join(same))
 
 
+def shipped_shas(db):
+    return {f: {b.dxbc.sha for b in perms.values()} for f, perms in db.blobs(sorted(db.families)).items()}
+
+
 def cmd_builds(args):
     db = Db(args.db)
     others = [Db(o) for o in args.others]
     mine = db.blobs(sorted(db.families))
-    theirs = [{f: {b.dxbc.sha for b in perms.values()} for f, perms in o.blobs(sorted(o.families)).items()} for o in others]
+    theirs = [shipped_shas(o) for o in others]
     print('family\tpermutations\t' + '\t'.join(str(o.path) for o in others))
     for family in sorted(mine):
         cells = []
@@ -610,6 +622,154 @@ def cmd_builds(args):
             else:
                 cells.append(str(sum(1 for b in mine[family].values() if b.dxbc.sha in t[family])))
         print(f'{family}\t{len(mine[family])}\t' + '\t'.join(cells))
+
+
+# ---- the tables --------------------------------------------------------------------------------------
+
+# The builds `same_bytecode_in` counts, newest first (its order); 0.26g and 0.21d have their own tables.
+BUILDS = ['0.26g', '0.26e', '0.23h', '0.21d', '0.20e', '0.1.1e', '0.10b']
+# The source trees each table compiles as they are, beside `stock` (the recovered state), for the
+# column `closest_source`: (label, directory relative to this folder, or None for vostok's 0.10b tree).
+TREES = [('0.10b', None), ('0.11e', 'v011w')]
+STATES = ['identical', 'close', 'near', 'far', 'error']
+NOTES = HERE.parent / 'docs/notes/renderer-026g.md'
+
+
+def cell_rank(cell):
+    """Lower is closer to the shipped bytecode: the state, then the instruction count's mean distance."""
+    state = cell.split()[0]
+    if state not in STATES:
+        return (len(STATES), 0)
+    distance = re.search(r'instr (\d+)%', cell)
+    return (STATES.index(state), int(distance.group(1)) if distance else 0)
+
+
+def frame_sections(notes):
+    """[(section title, its text)] of the renderer notes, one per `##` and `###` heading; the title is the
+    heading without its trailing parenthesis (the code it names), the text includes the heading."""
+    sections = []
+    for line in notes.read_text().splitlines():
+        heading = re.match(r'#{2,3} (.*)', line)
+        if heading:
+            title = re.sub(r'\s*\(.*\)\s*$', '', heading.group(1))
+            sections.append((re.sub(r'^(\d+(?:\.\d+)*)\.? ', r'\1 ', title), [heading.group(1)]))
+        elif sections:
+            sections[-1][1].append(line)
+    return sections
+
+
+def frame_cell(sections, family):
+    """The sections naming the family: `name`, `name.ps` (any stage) or name.ps written out."""
+    base = re.escape(family.rsplit('.', 1)[0])
+    mention = re.compile(rf'`{base}(\.(ps|vs|gs))?`|(?<![\w.]){base}\.(ps|vs|gs)(?!\w)')
+    return '; '.join(title for title, text in sections if any(mention.search(line) for line in text)) or '-'
+
+
+def read_table(path):
+    if not path.exists():
+        return {}
+    lines = path.read_text().splitlines()
+    head = lines[0].split('\t')
+    return {row[0]: dict(zip(head, row)) for row in (line.split('\t') for line in lines[1:])}
+
+
+def same_bytecode(mine, theirs, kept, labels):
+    """`label:count` of the builds that ship the bytecode of `count` of the family's permutations (`mine`,
+    one sha each), newest first; a build without a db given keeps its count from the table as it was."""
+    old = dict(item.split(':') for item in kept.split() if ':' in item) if kept else {}
+    cells = []
+    for label in labels:
+        if label in theirs:
+            count = sum(1 for sha in mine if sha in theirs[label])
+        else:
+            count = int(old.get(label, 0))
+        if count:
+            cells.append(f'{label}:{count}')
+    return ' '.join(cells) or '-'
+
+
+def write_table(path, head, rows):
+    path.write_text('\t'.join(head) + '\n' + ''.join('\t'.join(row) + '\n' for row in rows))
+
+
+def tables_summary(label, rows, head):
+    """Families and permutations per state of the stock column, for the README."""
+    at, permutations = head.index(label), head.index('permutations')
+    states = collections.defaultdict(lambda: [0, 0])
+    for row in rows:
+        state = row[at].split()[0]
+        states[state][0] += 1
+        states[state][1] += int(row[permutations])
+    return f'{label}: ' + ', '.join(f'{s} {n[0]} families ({n[1]} permutations)' for s, n in sorted(states.items()))
+
+
+def cmd_tables(args):
+    """families.tsv from the 0.26g db, and families-021d.tsv when 0.21d's db is given."""
+    fxc = Fxc(args.jobs)
+    dbs = {'0.26g': Db(args.db)}
+    for item in args.build:
+        label, path = item.split('=', 1)
+        if label not in BUILDS:
+            sys.exit(f'{label}: not one of {" ".join(BUILDS)}')
+        dbs[label] = Db(path)
+    shas = {label: shipped_shas(db) for label, db in dbs.items()}
+    trees = [(label, Path(args.vostok) if path is None and args.vostok else HERE / path if path else None)
+             for label, path in TREES]
+    stock, repo = HERE / 'stock/sm_4_0', HERE / 'sm_4_0'
+    sections = frame_sections(NOTES)
+
+    def rows_of(build, table, stock_label, columns):
+        db, old = dbs[build], read_table(table)
+        blobs = db.blobs(sorted(db.families))
+        others = [b for b in BUILDS if b != build and (build == '0.26g' or b != '0.26g')]
+        kept = set()
+        rows = []
+        for family in sorted(db.families):
+            perms = blobs[family]
+            before = old.get(family, {})
+            row = {'family': family, 'kind': family.rsplit('.', 1)[1], 'permutations': str(len(perms)),
+                   'bytes': str(sum(len(b.dxbc.data) for b in perms.values()))}
+            # the recovered state: every permutation for 0.26g, the build the sources are for
+            row[stock_label] = tree_cell(db, blobs, fxc, family, stock, None if build == '0.26g' else args.sample)
+            for label, tree in trees:
+                if f'source_{label}' not in columns:
+                    continue
+                if tree is None:
+                    row[f'source_{label}'] = before.get(f'source_{label}', 'none')
+                    kept.add(f'source_{label}')
+                else:
+                    row[f'source_{label}'] = tree_cell(db, blobs, fxc, family, tree, args.sample)
+            if 'source_repo' in columns:
+                row['source_repo'] = 'replacement' if (repo / family).exists() else 'none'
+            if 'closest_source' in columns:
+                cells = [(cell_rank(row[f'source_{label}']), label) for label, _ in TREES
+                         if row[f'source_{label}'] != 'none']
+                row['closest_source'] = min(cells)[1] if cells else '-'
+            mine = [b.dxbc.sha for b in perms.values()]
+            if 'same_bytecode_in_0.26g' in columns:
+                row['same_bytecode_in_0.26g'] = str(sum(1 for sha in mine if sha in shas['0.26g'].get(family, ())))
+            theirs = {label: s.get(family, set()) for label, s in shas.items() if label in others}
+            row['same_bytecode_in'] = same_bytecode(mine, theirs, before.get('same_bytecode_in'), others)
+            kept |= {f'same_bytecode_in {label}' for label in others if label not in theirs}
+            if 'frame' in columns:
+                row['frame'] = frame_cell(sections, family)
+            if 'cost' in columns:
+                row['cost'] = before.get('cost', '-')
+            rows.append([row[c] for c in columns])
+            print(family, row[stock_label], flush=True)
+        write_table(table, columns, rows)
+        print(f'{table.name}: {len(rows)} families; kept from the table as it was: '
+              f'{", ".join(sorted(kept)) or "nothing"}' + (', cost (written by hand)' if 'cost' in columns else ''))
+        print(tables_summary(stock_label, rows, columns))
+
+    rows_of('0.26g', HERE / 'families.tsv', 'stock',
+            ['family', 'kind', 'permutations', 'bytes', 'stock'] + [f'source_{l}' for l, _ in TREES[:1]]
+            + ['source_repo'] + [f'source_{l}' for l, _ in TREES[1:]]
+            + ['closest_source', 'same_bytecode_in', 'frame', 'cost'])
+    if '0.21d' in dbs:
+        rows_of('0.21d', HERE / 'families-021d.tsv', 'stock_0.26g',
+                ['family', 'kind', 'permutations', 'bytes', 'stock_0.26g', 'source_0.10b',
+                 'same_bytecode_in_0.26g', 'same_bytecode_in'])
 
 
 def main():
@@ -647,6 +807,14 @@ def main():
     p.add_argument('db')
     p.add_argument('others', nargs='+')
     p.set_defaults(run=cmd_builds)
+    p = sub.add_parser('tables')
+    p.add_argument('db', help="0.26g's resources.db")
+    p.add_argument('--build', action='append', default=[], metavar='LABEL=DB',
+                   help='another build for same_bytecode_in (0.21d also writes families-021d.tsv)')
+    p.add_argument('--vostok', help="vostok v0.10b's resources/sources/shaders/sm_4_0, for source_0.10b")
+    p.add_argument('--sample', type=int, default=64, help='permutations compiled per family at most, but stock')
+    p.add_argument('--jobs', type=int, default=4)
+    p.set_defaults(run=cmd_tables)
     p = sub.add_parser('headers')
     p.add_argument('db')
     p.add_argument('others', nargs='*')
