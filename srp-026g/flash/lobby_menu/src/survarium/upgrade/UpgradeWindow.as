@@ -36,9 +36,10 @@ package survarium.upgrade
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemDictId;
+   import survarium.range.RangeEntry;
    import survarium.range.RangeLaunch;
    import survarium.range.RangeSandbox;
-   
+
    public class UpgradeWindow extends UIComponent
    {
       
@@ -402,6 +403,9 @@ package survarium.upgrade
       protected var _sandbox:RangeSandbox = null;
 
       public var sandboxPanel:SandboxPanel;
+
+      // The owned workshop's "Go to shooting range" (showRangeStrip); never in the sandbox.
+      public var rangeStrip:RangeStrip;
 
       protected var _nothingFits:TextField;
 
@@ -1581,6 +1585,7 @@ package survarium.upgrade
          }
          this.keepNeededParts();
          this.showSandboxPanel();
+         this.showRangeStrip();
       }
 
       protected function placeSlot(slot:UpgradeSlot, place:Array) : void
@@ -1839,6 +1844,7 @@ package survarium.upgrade
          trace("closeUpgadePopup",this.decalControl.visible,visible);
          this.endSandbox();
          hostDictId = -1;
+         this.rangeStrip.visible = false;
          this._chosenSlot = null;
          if(this.decalControl.visible)
          {
@@ -1916,6 +1922,9 @@ package survarium.upgrade
          this.sandboxPanel.resetButton.addEventListener(ButtonEvent.CLICK,this.onSandboxReset);
          this.sandboxPanel.goButton.addEventListener(ButtonEvent.CLICK,this.onSandboxGo);
          addChild(this.sandboxPanel);
+         this.rangeStrip = new RangeStrip();
+         this.rangeStrip.goButton.addEventListener(ButtonEvent.CLICK,this.onRangeGo);
+         addChild(this.rangeStrip);
          LocalizationData.addTextField(this.container.textField,"btn_upgrade_label");
          this.infoContainer.visible = false;
          this.btnCancel.enabled = true;
@@ -2370,6 +2379,8 @@ package survarium.upgrade
                slot.data = null;
                window.showPlacement();
             }
+            // the range's button waits for no attach now (rangeOffered)
+            window.showRangeStrip();
          };
       }
 
@@ -2640,6 +2651,74 @@ package survarium.upgrade
          var text:String = this._sandbox.text();
          this.closePopup();
          return RangeLaunch.start(text);
+      }
+
+      // The owned workshop's "Go to shooting range" (docs/notes/shooting-range-menu.md, "The workshop's
+      // button"): offered for an owned weapon the server has (no guessed id), outside the sandbox
+      // (its strip has its own Go) and the decal editor, with no attach waiting for its buy's
+      // answer (_buying), and where the inventory's entry is (RangeEntry.offered). Everything else
+      // the window shows is the account's already: each put, drop and side went out at once.
+      protected function rangeOffered() : Boolean
+      {
+         if(this._data == null || hostDictId < 0 || this._sandbox != null || this.decalControl.visible || this._inventory == null)
+         {
+            return false;
+         }
+         var itemId:uint = uint(this._data.itemId);
+         if(itemId == 0 || Guesses.guessedId(itemId) || !this._inventory.owns(itemId))
+         {
+            return false;
+         }
+         for(var waiting:Object in this._buying)
+         {
+            return false;
+         }
+         return RangeEntry.offered(this._data);
+      }
+
+      // The button's strip: centred below the model as the second sight's, at their scale, above both
+      // the band that strip shows in and the preview hint, so it covers and moves neither.
+      public function showRangeStrip() : void
+      {
+         var strip:RangeStrip = this.rangeStrip;
+         if(strip == null)
+         {
+            return;
+         }
+         if(!this.rangeOffered())
+         {
+            strip.visible = false;
+            return;
+         }
+         strip.show();
+         var room:Number = this.container.x + x;
+         var scale:Number = Math.min(1,Math.max(1,room - 48) / SecondSightPanel.WIDTH);
+         strip.scaleX = strip.scaleY = scale;
+         strip.x = Math.round((room - RangeStrip.WIDTH * scale) / 2 - x);
+         var bottom:Number = MainScene.stageHeight - y;
+         // the second sight's strip's top (showPlacement) and the preview hint's (PreviewHint.place)
+         var band:Number = Math.min(bottom - 96 - SecondSightPanel.HEIGHT * scale,bottom - 119);
+         strip.y = Math.round(band - 8 - RangeStrip.HEIGHT * scale);
+      }
+
+      // The button: the window closes first (as Go's: LobbyMenu.closeModifierWindow's exit_item_upgrade
+      // goes before the ask), then the launch with the short SR1 form, the weapon as the account has
+      // it. Nothing is saved or bought. False, and nothing done, when it is not offered now.
+      public function rangeGo() : Boolean
+      {
+         if(!this.rangeOffered())
+         {
+            this.showRangeStrip();
+            return false;
+         }
+         var text:String = RangeLaunch.ownedText(uint(this._data.dictId),uint(this._data.itemId));
+         this.closePopup();
+         return RangeLaunch.start(text);
+      }
+
+      private function onRangeGo(event:ButtonEvent) : void
+      {
+         this.rangeGo();
       }
 
       // Reset: back to the start (RangeSandbox.reset).
