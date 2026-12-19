@@ -3,7 +3,9 @@
 HLSL sources of shipped 0.26g shaders, rewritten from the shipped bytecode, and the tools to compile
 them into blobs the game loads. The game cannot compile HLSL: it reads the DXBC blobs in
 `resources.db` (`shaders/sm_4_0/<family>.<ps|vs>/<permutation>`). What the shaders do and how the
-frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4, 12 and 13.
+frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4, 12 and 13. Every family
+by stage, the shared headers, the dead permutations and what could cost less or look better:
+[shaders-026g.md](../docs/notes/shaders-026g.md).
 
 | File | What |
 |---|---|
