@@ -653,3 +653,5 @@ engine_context_draw	ID3D11DeviceContext+0x34	-	void engine_context_draw(struct i
 engine_d3d_child_release	IUnknown+0x8	-	unsigned int engine_d3d_child_release(void *child)	com	
 engine_depth_stencil_state_release	IUnknown+0x8	-	unsigned int engine_depth_stencil_state_release(struct depth_stencil_state *state)	com	
 device_context_object	-	-	struct immediate_context *device_context_object(void)	arena	
+engine_change_local_input	0x1eede0	ECX:record EAX:out ESP+4:match ESP+8:network ESP+12:precise	void engine_change_local_input(const struct player_input_record *record, unsigned int *out, struct pvp_match *match, unsigned int network, unsigned int precise)	thunk	
+engine_snap_inputs	0x2d2e10	ESI:core EDI:time	void engine_snap_inputs(struct core_world *core, unsigned int time)	thunk	

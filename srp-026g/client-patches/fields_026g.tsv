@@ -3086,3 +3086,28 @@ survarium::input_flags	mouse_invertion	0x3	u8	mouse_invertion's value, 0x1F1D9D3
 vostok::render::image	foreground_flags	0xA71BC4	obj<vostok::render::foreground_flags>	four bytes of console variables' values (one byte each), as a dword for the image's alignment
 vostok::render::foreground_flags	foreground_pass	0x2	u8	r_foreground_pass's value, 0xA71BC6 (a saved console bool, 1 by default; its registration 0x84EEC9): 0, foreground_begin (0x13E019) and foreground_end (0x13E123) do nothing, so the first person is drawn at the world's depth range and the frame has no first-person depth slice
 vostok::render::res_render_output	depth_texture	0xD8	ptr<vostok::render::res_texture>	its depth-stencil as a texture: update_depth_stencil_buffer (0x3D0040) makes an R24G8_TYPELESS texture of the back buffer's size bound as a depth-stencil and a shader resource (bind flags 48h, 0x3D0097), its D24_UNORM_S8_UINT view at +D4h and this res_texture (0x3D02A9) whose view 0x3D0B80 makes R24_UNORM_X8_TYPELESS, a Texture2D of one mip (0x3D0C5F); stage_gbuffer reads it for t_depth_render_target (0x177CEE)
+survarium::player_input_record	turn	0x0	u32	game_world::tick's own input (lea edi,[esp+20h], made by 0x1EE7D0): its turn, the two halves of the handler's +338h (0x1F78F6; the yaw's half low)
+survarium::player_input_record	actions	0x4	u32	its keys, the handler's +33Ch (0x1F78FA)
+survarium::player_input_record	time	0x8	u32	its time, the frame's (0x1F7910; -1 from the constructor)
+survarium::player_input_record	place	0xC	u32	its place in the low byte (the player's +114h, 0x1F78F2), +0Dh 0 (0x1EE80C), the rest as the stack held it: change_local_input copies the 16 bytes whole (two movq, 0x1EEDE4)
+survarium::player_input_record	size	0x10	size	the record change_local_input (0x1EEDE0) takes at ECX
+survarium::game_world_tick_frame	now	0xC	u32	game_world::tick's second argument ([ebp+0Ch]): the frame's time, ms (game::tick's [esp+10h], 0x1ECBD8)
+survarium::game	floating_timer	0x52D8	obj<survarium::floating_timer>	the game's clock: game::tick reads the frame's time from it (0x1EC9EE: floating_timer 0x1EEA90), 0xE5 sets it (set_time_in_ms 0x1EE4A0), 0xE7 corrects it (set_offset 0x1EE9E0)
+survarium::floating_timer	base_low	0x0	u32	its ticks at its start, a u64 (0x147212; the rebase 0x146B95 and set_time_in_ms 0x1EE4EF write it): its low word
+survarium::floating_timer	base_high	0x4	u32	the same, its high word
+survarium::floating_timer	start_low	0x8	u32	the performance counter at its last rebase (0x146C25), a u64: its low word; 0x147110 reads min(now, end) and now less it
+survarium::floating_timer	start_high	0xC	u32	the same, its high word
+survarium::floating_timer	end_low	0x10	u32	the counter where a correction's extra rate ends (set_offset 0x1EEA81; the rebase's 0x146C02, or the start when none runs, 0x146C0A), a u64: its low word
+survarium::floating_timer	end_high	0x14	u32	the same, its high word
+survarium::floating_timer	held_low	0x18	u32	a counter 0x147110 reads in place of QueryPerformanceCounter's when not 0 (0x147120..0x147127), a u64: its low word
+survarium::floating_timer	held_high	0x1C	u32	the same, its high word
+survarium::floating_timer	rate	0x20	f32	its rate from the start (0x147202; the rebase's argument, game+52F8h at set_time_in_ms)
+survarium::floating_timer	extra	0x24	f32	a correction's extra rate up to its end (0x1471B9; set_offset: +28h times the offset's sign, 0x1EEA27)
+survarium::network_client	own_input_from	0x18	u32	the first time the game makes an own input at: game_world::tick makes none while it is past the frame's time (0x1F78BE); one past its newest own input's event at a 0xE5 (resync_clock_margin.md)
+survarium::core_world	player_inputs	0x2FCC	ptr<survarium::player_input_list>	the places' player-input lists, 480h a place (change_input's local path 0x1FB227..0x1FB22D: [core+2FCCh] + place x 480h)
+survarium::core_world	resync	0x18FD4	u32	the time of the last world loaded from the network: change_input refuses an input at or before it (0x1FAD10)
+survarium::core_world	local_place	0x18FDC	u8	the local place, 20 for none (snap_inputs 0x2D2E16 snaps nothing then)
+survarium::player_input_list	newest	0x8	ptr<survarium::player_input_node>	the list's newest node (its last; change_input's local path walks from it to older ones, 0x1FB233)
+survarium::player_input_list	size	0x480	size	a place's list (change_input's local path: place x 480h, 0x1FB227)
+survarium::player_input_node	actions	0xC	u32	the input's keys (the merge 0x2C5B60 ORs a merged input's into it; change_input's precise test reads its bit 5, 0x1FB2AE)
+survarium::player_input_handler	last_actions	0x344	u32	the keys last sent: game_world::tick writes +33Ch here after the frame's own input (0x1F7944), input_changed compares (0x1F64C0)

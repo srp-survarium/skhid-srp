@@ -313,7 +313,7 @@ pub fn cut(
     rule: Rule,
     on_screen: impl FnOnce(Seq) -> Option<Picture>,
 ) -> Cut {
-    if !holds_fire(frame.keys) || holds_fire(frame.sent) {
+    if !rises(frame.keys, frame.sent) {
         return Cut::AsMade(AsMade::NoPress);
     }
     if frame.newest.is_some_and(holds_fire) {
@@ -367,6 +367,12 @@ pub fn cut(
 /// FIRE (bit 5, the bit change_input's precise test reads).
 fn holds_fire(keys: ActionMask) -> bool {
     keys.intersection(ActionMask::FIRE) != ActionMask::NONE
+}
+
+/// Whether the frame's `keys` press fire against those last `sent`: the one
+/// test every frame's input pays (the glue asks it before reading the rest).
+pub fn rises(keys: ActionMask, sent: ActionMask) -> bool {
+    holds_fire(keys) && !holds_fire(sent)
 }
 
 /// The pieces at their times: the press at its millisecond, off the grid and

@@ -3793,3 +3793,7 @@ va	name	source	ret_cleanup	result
 0x001bd320	vostok::render::stage_screen_image::execute	manual	4	none; the depth-stencil the next flush binds (backend +299Ch) := 0 (0x1BD3B5), technique 0 of the stage's effect (+10h) applied (0x1BD3CA), t_base := the argument by name (0x1BD3E5), the input layout +14h, a strip of four vertices (x, y, u, v; uv 0,0 at the top left), the state flushed (0x3C8CB0 at 0x1BD551), Draw(4) (0x1BD57D)
 0x002aeff0	vostok::render::flash_renderer::flash_renderer	manual	12	
 0x002af180	vostok::render::flash_renderer::on_reset_device	manual	12	
+0x002d2e10	survarium::game_world_core::snap_inputs	manual	0	
+0x00147110	vostok::floating_timer::ticks [descriptive]	manual	0	EDX:EAX: the clock's ticks, base (+0) + ftol((min(now, end +10h) - start +8) x extra +24h) + ftol((now - start) x rate +20h), now the counter held at +18h when not 0, else QueryPerformanceCounter's (also stored at [EAX])
+0x001eea90	survarium::game::floating_timer_ms [descriptive]	manual	0	EAX: the clock's ms, low word (0x147110's ticks x 1000 by _allmul 0x424C00, / the thread's TLS frequency by _aulldiv 0x4294D0; EDX the high word): game::tick's frame time (0x1EC9EE)
+0x001ee7d0	survarium::player_input::player_input [descriptive]	manual	0	EAX = ESI: the input record made, both halves half(0), the actions 0, the time -1, +0Ch 0FFh, +0Dh 0 (+0Eh, +0Fh left)

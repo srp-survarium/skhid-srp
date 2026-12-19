@@ -1,3 +1,8 @@
+//! The click split's tests: game times and counters as plain values (the
+//! layer check reads a file up to its first `#[cfg(test)]`, as the game's
+//! build drops it).
+
+#[cfg(test)]
 use std::string::String;
 use std::vec::Vec;
 

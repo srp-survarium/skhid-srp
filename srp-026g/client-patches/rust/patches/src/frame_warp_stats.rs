@@ -171,5 +171,7 @@ fn say(thread: &Thread, report: &Report) {
               Text(" pictures turned to a mouse event after their frame's poll; that reading to Present called ")],
             &pieces(report.turned),
         ]);
+        // patch 421's counters, a line of their own
+        crate::frame_split::say(thread);
     }
 }

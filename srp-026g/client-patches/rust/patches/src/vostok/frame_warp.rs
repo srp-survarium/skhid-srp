@@ -145,45 +145,58 @@ impl<'t> Draw<'t> {
             return Err(Fixed::NoForeground);
         }
         let item = item.ok_or(Fixed::HeldItem)?;
-        let climb = match held(item).ok_or(Fixed::HeldItem)? {
-            Held::Plain => Climb::Rested(0.0),
-            held @ (Held::ClientWeapon | Held::Weapon) => {
-                // SAFETY: a client weapon (its vtable checked): its optic
-                // (+1808h) and aim (+5FCh), update_camera's reads (0x1F34D8,
-                // 0x1F350F), written by its tick on this thread.
-                let scoped = matches!(held, Held::ClientWeapon)
-                    && unsafe { item.weapon().optics().is_some() && read(item.weapon().aim_progress()) > 0.0 };
-                if scoped {
-                    return Err(Fixed::Scoped);
-                }
-                // SAFETY: weapon_core's recoil calculator (+468h): its last
-                // shot (+470h) and its three kicks (+474h, the climb +478h,
-                // +47Ch), apply_look_pitch's and look_pitch's reads.
-                let (last_shot, climb) = unsafe {
-                    let recoil = item.weapon().recoil_calculator();
-                    (read(recoil.last_shot()), read(recoil.recoil().add(1)))
-                };
-                if last_shot == NO_SHOT { Climb::Rested(climb) } else { Climb::Kicked(climb) }
-            }
-        };
+        // SAFETY: a client weapon (its vtable checked): its optic (+1808h) and
+        // aim (+5FCh), update_camera's reads (0x1F34D8, 0x1F350F), written by
+        // its tick on this thread.
+        let scoped = matches!(held(item), Some(Held::ClientWeapon))
+            && unsafe { item.weapon().optics().is_some() && read(item.weapon().aim_progress()) > 0.0 };
+        if scoped {
+            return Err(Fixed::Scoped);
+        }
+        let climb = climb_of(item).ok_or(Fixed::HeldItem)?;
         // SAFETY: the world's own 16 floats (+4Ch), which apply_camera
         // copied in this thread's world tick (or an earlier frame's).
         let projection: [f32; 16] = unsafe { super::world::floats(world.camera_projection()) };
         let projection = Projection::of_scales(projection[0], projection[5]).ok_or(Fixed::Projection)?;
-        // SAFETY: the image's console values on_mouse_move reads at each poll.
-        let (sensitivity, invert) = unsafe {
-            (read(raw::image::mouse_sensitivity().value()), read(raw::image::input_flags().mouse_invertion()))
-        };
-        let factors = Factors {
-            sensitivity,
-            fov_factor,
-            invert: if invert != 0 { Invert::On } else { Invert::Off },
-            pitch: Pitch::now(self.thread),
-            view: View::of(mode, Some(pitch)),
-        };
+        let factors = factors_of(self.thread, fov_factor, mode, pitch);
         let mark = mark.ok_or(Fixed::NoStream)?;
         Ok(Sight { mark, look: Look { yaw, pitch, climb }, factors, projection })
     }
+}
+
+/// What on_mouse_move turns a poll's counts by: the handler's fov factor and
+/// mode, the look pitch's side, the image's console values it reads at each
+/// poll, patch 112's pitch.
+pub(super) fn factors_of(thread: &Thread, fov_factor: f32, mode: u32, pitch: f32) -> Factors {
+    // SAFETY: the image's console values on_mouse_move reads at each poll.
+    let (sensitivity, invert) =
+        unsafe { (read(raw::image::mouse_sensitivity().value()), read(raw::image::input_flags().mouse_invertion())) };
+    Factors {
+        sensitivity,
+        fov_factor,
+        invert: if invert != 0 { Invert::On } else { Invert::Off },
+        pitch: Pitch::now(thread),
+        view: View::of(mode, Some(pitch)),
+    }
+}
+
+/// The recoil's climb a held item's look methods add to the view
+/// (weapon_core's: the calculator's; active_object's: none); None for an
+/// item of other look methods.
+pub(super) fn climb_of(item: raw::Item) -> Option<Climb> {
+    Some(match held(item)? {
+        Held::Plain => Climb::Rested(0.0),
+        Held::ClientWeapon | Held::Weapon => {
+            // SAFETY: weapon_core's recoil calculator (+468h): its last shot
+            // (+470h) and its three kicks (+474h, the climb +478h, +47Ch),
+            // apply_look_pitch's and look_pitch's reads.
+            let (last_shot, climb) = unsafe {
+                let recoil = item.weapon().recoil_calculator();
+                (read(recoil.last_shot()), read(recoil.recoil().add(1)))
+            };
+            if last_shot == NO_SHOT { Climb::Rested(climb) } else { Climb::Kicked(climb) }
+        }
+    })
 }
 
 /// The handler's first-person mode.

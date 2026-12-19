@@ -4228,3 +4228,8 @@ va	status	ref_021d	name
 0x00018800	inferred-medium		vostok::engine::engine_world::create_render
 0x002aeff0	inferred-medium		vostok::render::flash_renderer::flash_renderer
 0x002af180	inferred-medium		vostok::render::flash_renderer::on_reset_device
+0x00147110	inferred-high		vostok::floating_timer::ticks [descriptive]
+0x00146b60	inferred-high		vostok::floating_timer::rebase [descriptive]
+0x001eea90	inferred-high		survarium::game::floating_timer_ms [descriptive]
+0x001ee9e0	inferred-high		survarium::game::set_offset [descriptive]
+0x001ee7d0	inferred-high		survarium::player_input::player_input [descriptive]
