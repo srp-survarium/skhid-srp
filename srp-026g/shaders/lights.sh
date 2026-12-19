@@ -2,10 +2,11 @@
 # lights.sh check <resources.db>
 # lights.sh build <resources.db> <out files dir> [--pcss] [fxc /D NAME=VALUE ...]
 #
-# The 0.26g point and spot light accumulators from sm_4_0/*.ps, all 16 permutations of each:
-# `____A_B___________________C`, A = shadow quality (r_shadow_quality 0..3), B = SSDO, C = shadowed.
+# The 0.26g local light accumulators from sm_4_0/*.ps: point and spot, all 16 permutations of each,
+# `____A_B___________________C`, A = shadow quality (r_shadow_quality 0..3), B = SSDO, C = shadowed;
+# obb and plane spot, all 8 of each, `____A_____________________C`.
 #   check: compile the stock build and compare with the shipped DXBC in <resources.db>. Expected:
-#          all 16 of each byte-identical. Exits 1 on anything else.
+#          all 48 byte-identical. Exits 1 on anything else.
 #   build: compile into db-ready blobs (the shipped blob's include records + the new DXBC) under
 #          <out>/shaders/sm_4_0/<family>.ps/<permutation>, the files of a resources patch. --pcss
 #          builds the soft-shadow variant (sm_4_0/pcss.h); further /D set its options.
@@ -26,12 +27,15 @@ if [ "$mode" = build ]; then out=$1; shift; fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 "$dbgrab" "$db" get light_accumulator.ps/ "$tmp/stock" > /dev/null
 dxbc() { python3 -c 'import sys,struct; d=open(sys.argv[1],"rb").read(); n=struct.unpack_from("<I",d)[0]; sys.stdout.buffer.write(d[4+264*n:])' "$1"; }
-count=0; bad=0
-for fam in point_light_accumulator spot_light_accumulator; do
-  for a in 0 1 2 3; do for b in 0 1; do for c in 0 1; do
+count=0; bad=0; total=0
+for fam in point_light_accumulator spot_light_accumulator obb_light_accumulator plane_spot_light_accumulator; do
+  case $fam in point*|spot*) ssdo="0 1";; *) ssdo=_;; esac
+  for a in 0 1 2 3; do for b in $ssdo; do for c in 0 1; do
+    total=$((total + 1))
     perm="____${a}_${b}___________________${c}________________________________________"
     stock="$tmp/stock/shaders__sm_4_0__$fam.ps__$perm"
-    defs=(/D SHADOW_QUALITY=$a /D USE_SSDO=$b /D SHADOWED=$c)
+    defs=(/D SHADOW_QUALITY=$a /D SHADOWED=$c)
+    [ $b = _ ] || defs+=(/D USE_SSDO=$b)
     [ $pcss = 1 ] && defs+=(/D PCSS=1 "$@")
     "$here/fxc.sh" /nologo /Zpr /O3 /T ps_4_0 /E main "${defs[@]}" /Fo "$(winpath "$tmp/out.dxbc")" \
       "$(winpath "$here/sm_4_0/$fam.ps")" > "$tmp/log" 2>&1 || { cat "$tmp/log" >&2; exit 1; }
@@ -47,8 +51,8 @@ for fam in point_light_accumulator spot_light_accumulator; do
   done; done; done
 done
 if [ "$mode" = check ]; then
-  echo "$count of 32 byte-identical, $bad differ"
-  [ $count = 32 ]
+  echo "$count of $total byte-identical, $bad differ"
+  [ $count = $total ]
 else
-  echo "32 blobs in $out/shaders/sm_4_0 ($([ $pcss = 1 ] && echo PCSS || echo stock))"
+  echo "$total blobs in $out/shaders/sm_4_0 ($([ $pcss = 1 ] && echo PCSS || echo stock))"
 fi

@@ -1,7 +1,7 @@
 // point_light_accumulator.ps for Survarium 0.26g, reconstructed from the shipped blobs.
 // Permutation string ____A_B___________________C : A = shadow quality (0..3), B = SSDO, C = shadowed.
 // Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D SHADOW_QUALITY=A /D USE_SSDO=B /D SHADOWED=C [/D PCSS=1]
-// Without PCSS or SRP_POINT_FACE it compiles to the stock blobs, all 16 byte-identical.
+// Without PCSS, SRP_POINT_FACE or SRP_SKIP_UNLIT it compiles to the stock blobs, all 16 byte-identical.
 #ifndef SHADOW_QUALITY
 #define SHADOW_QUALITY 3
 #endif
@@ -224,6 +224,14 @@ light_accumulator main( pixel_shader_input input )
 	float diffuse			= diffuse_term*attenuation;
 	float specular			= specular_term*attenuation;
 
+#if SRP_SKIP_UNLIT && ( USE_SSDO || SHADOWED )
+	// Where the light adds nothing (the surface faces away from it) both terms are exactly 0, and the
+	// factors below (SSDO 0.5^6..1.5^6, the shadow 0..1) leave a 0 as it is: their reads are skipped
+	// there. A NaN is not equal to 0 and takes the reads as before.
+	[branch] if ( diffuse != 0.0f || specular != 0.0f )
+	{
+#endif
+
 #if USE_SSDO
 	diffuse					= diffuse*ssdo_light_occlusion( normalize( to_light ), tc );
 #endif
@@ -247,6 +255,10 @@ light_accumulator main( pixel_shader_input input )
 #endif
 	diffuse					= diffuse*shadow;
 	specular				= specular*shadow;
+#endif
+
+#if SRP_SKIP_UNLIT && ( USE_SSDO || SHADOWED )
+	}
 #endif
 
 	float3 light			= light_color*light_intensity;

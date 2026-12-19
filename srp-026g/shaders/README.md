@@ -9,6 +9,8 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 |---|---|
 | `sm_4_0/point_light_accumulator.ps` | the point light's deferred accumulator, all 16 permutations |
 | `sm_4_0/spot_light_accumulator.ps` | the spot light's, all 16 permutations |
+| `sm_4_0/obb_light_accumulator.ps`, `sm_4_0/plane_spot_light_accumulator.ps` | the box light's and the plane spot's, all 8 permutations of each (shadow quality, shadowed) |
+| `light_skip_pack.py`, `light_skip_proof.py` | the pack `light-skip`: the four families' programs with `/D SRP_SKIP_UNLIT=1`, each shown from its bytecode to draw what the installed one draws (below) |
 | `sm_4_0/pcss.h` | soft shadows (PCSS) for both, compiled in only with `/D PCSS=1` |
 | `fxc.sh` | the compiler, fxc under Wine |
 | `fxc.nix` | fetches and unpacks that compiler from Microsoft's installer |
@@ -47,8 +49,9 @@ must not be used.
 lights.sh check <stock resources.db>
 ```
 
-compiles all 32 permutations and compares them with the shipped DXBC. Expected, and the exit
-status checks it: 16 of 16 point and 16 of 16 spot byte-identical (container, checksum and all).
+compiles all 48 permutations and compares them with the shipped DXBC. Expected, and the exit
+status checks it: 16 of 16 point, 16 of 16 spot, 8 of 8 obb and 8 of 8 plane spot byte-identical
+(container, checksum and all).
 The SSDO result's direction is decoded on its own (`ssdo.xyz = ssdo.xyz*2 - 1`): decoded with a
 `float4` multiply-add of all four channels, fxc schedules one `mov r4.w, l(1.000000)` one
 instruction later in the four permutations with SSDO and shadows (B = 1, C = 1).
@@ -73,6 +76,21 @@ starts with the programs in `three-maps-021-lighting@28`. Rebuild it with
 The builder compiles the `SRP_POINT_FACE` test with and without SSDO and inserts it before the
 map selection in all eight shadowed point-light programs. This preserves the 0.21 lighting and
 the native fallback. See [the stencil measurements](../docs/notes/renderer-026g.md#point-light-face-overlap).
+
+`light-skip` goes over both. With `/D SRP_SKIP_UNLIT=1` the four sources take the SSDO read and the
+shadow lookup inside `[branch] if ( diffuse != 0.0f || specular != 0.0f )`: the SSDO factor
+(0.5^6 to 1.5^6) and the shadow (0 to 1) leave a term that is exactly 0 as it is, so the picture is
+the same and a surface facing away from the light, or outside a spot's cone, costs no shadow taps.
+Rebuild it with `tools/dev python3 srp-026g/shaders/light_skip_pack.py <stock resources.db>
+<lighting pack folder> <point-light-faces pack folder> <new pack folder>`: 32 programs (12 point and
+12 spot, shadowed or with SSDO; 4 obb and 4 plane spot, shadowed). In an installed point or spot
+program the 0.26g body, which must be the source's without the switch, is replaced by the one with
+it, and each shadowed 0.21 body (0.21d's bytecode: no source) gets the same test around its shadow
+lookup, at the instructions the builder pins by the body's hash. The builder writes a program only
+when `light_skip_proof.py` shows it equal to the installed one: both run symbolically, every path;
+with the test true the same expressions, with it false the old outputs with each `0 * factor`
+taken as the 0, the factor finite and not negative whatever its inputs. See
+[renderer-026g.md 4.4](../docs/notes/renderer-026g.md#44-the-light-shaders-point_light_accumulatorps-spot_light_accumulatorps).
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 
