@@ -46,6 +46,7 @@ impl Match {
             // checks uploads, whose profiles carry the match's draw already.
             keeper: survarium::v026g::keeper::draw(0),
             equipment: super::registry::Equipment::AsPlayed,
+            range: None,
         }))
     }
 

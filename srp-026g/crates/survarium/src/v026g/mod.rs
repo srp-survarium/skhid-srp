@@ -34,6 +34,7 @@ pub mod reticles;
 pub mod roulette;
 pub mod rounds;
 pub mod scopes;
+pub mod shooting_range;
 pub mod shop_offers;
 pub mod shot_reach;
 pub mod skills;

@@ -57,6 +57,8 @@ pub mod premium;
 pub mod presets;
 pub mod pvb;
 pub mod quests;
+pub mod range_desk;
+pub mod range_setup;
 pub mod replays;
 pub mod reticles;
 pub mod rewards;

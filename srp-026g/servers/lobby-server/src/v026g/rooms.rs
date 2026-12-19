@@ -266,7 +266,8 @@ fn parse_extra(value: &str) -> Option<Vec<maps::MapId>> {
     Some(
         ids.into_iter()
             .filter(|&id| {
-                let playable = maps::map_mode(id).is_some_and(|map| map.is_playable());
+                // `maps::playable`: never a shooting range's map.
+                let playable = maps::playable().any(|map| map.id == id);
                 if !playable {
                     log::warn!("SRP_ROOMS_EXTRA_MAPS: map {id} cannot be played with this game data: left out");
                 }
@@ -553,6 +554,7 @@ impl Core<'_> {
         if player.in_match.is_some()
             || player.connect.is_some()
             || player.queued_since.is_some()
+            || self.at_range(player.session_id)
             || self
                 .store
                 .matchmaking()
@@ -2414,8 +2416,11 @@ impl Core<'_> {
         }
         let addr = *self.by_account.get(&account_id)?;
         let player = self.player(addr)?;
-        (player.in_match.is_none() && player.connect.is_none() && player.queued_since.is_none())
-            .then_some(addr)
+        (player.in_match.is_none()
+            && player.connect.is_none()
+            && player.queued_since.is_none()
+            && !self.at_range(player.session_id))
+        .then_some(addr)
     }
 
     /// The member as its room's match takes it as a new place: free in the

@@ -1,0 +1,30 @@
+# Patch 418: the shooting range's sandbox weapon on the lobby's workbench (range_bench.rs;
+# client_patch.md section 3.156). The movie's srp_range_preview / srp_range_preview_exit, the
+# stock window's start and end, the account's changes swallowed while the sandbox is open; patch
+# 48's find asks on_find for the sandbox weapon; the markers' cave keeps start_item_upgrade's last
+# step off an item no inventory holds.
+name = "range_bench"
+patch = 418
+
+# Before every other patch's handler of the movie's calls: the swallowed ones never reach them.
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = 0
+
+[[hook]]
+site = "lobby_menu.deactivate"
+handler = "on_deactivate"
+order = 4
+
+# Patch 48's find calls this through the dword +27h of its code, which the build writes
+# (patch_026g.py, with_kit_apply): a generated entry, aligned as a lohook's.
+[[hook]]
+site = "range_bench.find"
+handler = "on_find"
+
+[[hook]]
+site = "range_bench.markers"
+source = "range_bench_026g.asm"
+symbol = "range_bench_markers"
+limit = 48

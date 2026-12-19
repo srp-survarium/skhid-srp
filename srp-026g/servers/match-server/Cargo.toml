@@ -12,6 +12,9 @@ jump-test = []
 # TEST ONLY (`bots/client_tests`): the client-test runner, inert unless `SRP_CLIENT_TEST=<plan>` is set on a local server. Off by
 # default, so normal and live builds do not compile it, and a server built without it refuses to start with the variable set.
 client-test = []
+# TEST ONLY: what the tests of other crates need of this one (`MatchRegistry::with_range_stations`: the test data has no
+# range map). Enabled by their dev-dependencies only, never by a release build.
+test-support = []
 
 [dependencies]
 crc32fast = { workspace = true }

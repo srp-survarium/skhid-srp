@@ -25,6 +25,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::catch_battery::HeldMs;
 use survarium::v026g::loadouts::{BotEquipment, BotPocketKit, BotRole, bot_equipment_of};
 use survarium::v026g::maps::{self, GameMode, Sides};
+use survarium::v026g::shooting_range::{MapStations, Stations, StationsError};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
@@ -51,6 +52,23 @@ const STATIC_ID_BIT: u32 = 0x8000_0000;
 /// again (seen live that day).
 pub fn static_id(match_id: u32) -> u32 {
     match_id | STATIC_ID_BIT
+}
+
+/// A match id chosen before the match is made, by a lobby that already told its game (its `82`): a shooting range's
+/// setup's, which the range's local host makes its one match under ([`MatchRegistry::create_growing_as`]). Never 0 and
+/// never a [`static_id`], as the ids the registry picks itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct GivenMatchId(u32);
+
+impl GivenMatchId {
+    /// `None` for 0 or an id with the static info's bit.
+    pub fn new(match_id: u32) -> Option<Self> {
+        (match_id != 0 && match_id & STATIC_ID_BIT == 0).then_some(Self(match_id))
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
 }
 
 /// What a match of `kind` tells its games of its room (the static info's
@@ -159,6 +177,10 @@ pub enum CreateError {
     /// An Arms Race map, and the game data has no ladder to draw (srp refuses such data at start).
     NoLadder,
     NoFactions,
+    /// A shooting range that cannot be played ([`RangeError`]).
+    Range(RangeError),
+    /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
+    IdInUse(u32),
 }
 
 impl std::fmt::Display for CreateError {
@@ -179,6 +201,8 @@ impl std::fmt::Display for CreateError {
                 "session {session_id:#x} still has a place in match {match_id:#x}"
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
+            Self::Range(why) => write!(f, "a shooting range: {why}"),
+            Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
 }
@@ -243,6 +267,9 @@ pub(crate) struct Formed {
     pub keeper: keeper::Kind,
     /// A match's equipment draw, kept for all later admissions.
     pub equipment: Equipment,
+    /// The stations its targets play: Some exactly for a [`MatchKind::ShootingRange`] match (the map's, checked when it
+    /// is made: [`range_stations`]).
+    pub range: Option<&'static Stations>,
 }
 
 #[derive(Clone)]
@@ -302,10 +329,62 @@ impl Equipment {
 }
 
 impl Formed {
-    /// When its play begins: decided by the places it was made with, whoever joined later.
+    /// When its play begins: decided by its kind and the places it was made with, whoever joined later.
     pub fn start(&self) -> Start {
-        Start::of_roster(self.initial_players)
+        start_of(self.kind, self.initial_players)
     }
+}
+
+/// When a match of `kind` made with `places` roster places begins: a shooting range at once, whatever its roster (its
+/// player waits for no one: its targets are the server's); any other at once for one place
+/// ([`Start::of_roster`]).
+pub fn start_of(kind: MatchKind, places: usize) -> Start {
+    match kind {
+        MatchKind::ShootingRange => Start::AtOnce,
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Start::of_roster(places),
+    }
+}
+
+/// Why a shooting range match cannot be made ([`CreateError::Range`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RangeError {
+    /// Its map's project has no patrol graphs.
+    NoStations,
+    /// Its map's patrol graphs are no stations.
+    Stations(StationsError),
+    /// Its roster is not one player on team 0 and the server's targets on team 1.
+    Roster,
+}
+
+impl std::fmt::Display for RangeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoStations => f.write_str("its map has no stations (no patrol graphs)"),
+            Self::Stations(why) => write!(f, "its map's stations: {why}"),
+            Self::Roster => f.write_str("its roster is not one player on team 0 and the server's targets on team 1"),
+        }
+    }
+}
+
+/// The stations a shooting range match plays on `map` (`MapMode::shooting_range`), or why it cannot be played there.
+fn range_stations(map: &maps::MapMode) -> Result<&'static Stations, RangeError> {
+    match map.shooting_range {
+        MapStations::Read(stations) => Ok(stations),
+        MapStations::None => Err(RangeError::NoStations),
+        MapStations::Refused(why) => Err(RangeError::Stations(why.clone())),
+    }
+}
+
+/// Whether a shooting range's roster is one player (a game's: neither a test bot nor the server's) on team 0 and only
+/// the server's places, its targets, on team 1.
+fn range_roster(players: &[MatchPlayer]) -> bool {
+    let human = |player: &&MatchPlayer| !player.driven && !player.bot;
+    players.iter().filter(human).count() == 1
+        && players.iter().all(|player| match (player.driven, player.bot) {
+            (true, false) => player.profile.team == 1,
+            (false, false) => player.profile.team == 0,
+            (_, true) => false,
+        })
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -550,9 +629,30 @@ pub struct MatchRegistry {
     bot_pockets: BotPocketKit,
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
     pool_race_tier: arms_race::Tier,
+    /// TEST ONLY: the stations every shooting range of this registry plays, whatever its map (the test data has no
+    /// range map). Also in the tests of the crates that enable `test-support`.
+    #[cfg(any(test, feature = "test-support"))]
+    test_range_stations: Option<&'static Stations>,
 }
 
 impl MatchRegistry {
+    /// The stations a shooting range plays on `map` ([`range_stations`]).
+    fn range_stations_of(&self, map: &maps::MapMode) -> Result<&'static Stations, RangeError> {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(stations) = self.test_range_stations {
+            return Ok(stations);
+        }
+        range_stations(map)
+    }
+
+    /// TEST ONLY: every shooting range of this registry plays `stations` ([`Self::range_stations_of`]): in this crate's
+    /// tests, and in those of a crate that enables the feature `test-support` (the test data has no range map).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_range_stations(mut self, stations: &'static Stations) -> Self {
+        self.test_range_stations = Some(stations);
+        self
+    }
+
     /// A registry for a match server the clients reach at `host:port`.
     pub fn new(host: &str, port: u16) -> Self {
         Self {
@@ -564,6 +664,8 @@ impl MatchRegistry {
             }),
             bot_pockets: BotPocketKit::default(),
             pool_race_tier: arms_race::Tier::Full,
+            #[cfg(any(test, feature = "test-support"))]
+            test_range_stations: None,
         }
     }
 
@@ -635,25 +737,56 @@ impl MatchRegistry {
 
     pub(crate) fn create_with_dialect(
         &self,
+        setup: MatchSetup,
+        now: Instant,
+        growing_roster: bool,
+    ) -> Result<MatchTicket, CreateError> {
+        self.create_under(setup, now, growing_roster, None)
+    }
+
+    /// [`Self::create_growing`] under the id `match_id`, which a lobby chose and already told its game: a shooting
+    /// range's local host makes its one match so (`srp_offline range`), and its game's static info carries
+    /// [`static_id`] of it, as any match's. An id that is a match's here already is refused
+    /// ([`CreateError::IdInUse`]); the ids the registry picks itself go on as before.
+    pub fn create_growing_as(&self, match_id: GivenMatchId, setup: MatchSetup) -> Result<MatchTicket, CreateError> {
+        self.create_under(setup, Instant::now(), true, Some(match_id))
+    }
+
+    /// The one maker of a match: under `given`, or under an id of the registry's own when `None`.
+    fn create_under(
+        &self,
         mut setup: MatchSetup,
         now: Instant,
         growing_roster: bool,
+        given: Option<GivenMatchId>,
     ) -> Result<MatchTicket, CreateError> {
         if setup.players.is_empty() || setup.players.len() > MAX_PLAYERS {
             return Err(CreateError::Roster(setup.players.len()));
         }
         let played = setup.played;
         let map = played.map();
+        // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
+        let range = match setup.kind {
+            MatchKind::ShootingRange => {
+                if !range_roster(&setup.players) {
+                    return Err(CreateError::Range(RangeError::Roster));
+                }
+                Some(self.range_stations_of(map).map_err(CreateError::Range)?)
+            }
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => None,
+        };
         // The server's bots play only on the offered Player vs Bots maps (`session::v026g::pvb::MAPS`), and only where
         // their mode rules hold (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots
         // play its source's project.
-        if setup.players.iter().any(|player| player.driven)
+        if range.is_none()
+            && setup.players.iter().any(|player| player.driven)
             && (!session::v026g::pvb::MAPS.contains(&map.id)
                 || crate::v026g::bots::objective::ModeRules::of(map).is_err())
         {
             return Err(CreateError::Map(map.id));
         }
-        if self.bot_pockets != BotPocketKit::default() {
+        // A range's targets keep the kits they were given: they never use a pocket.
+        if range.is_none() && self.bot_pockets != BotPocketKit::default() {
             for player in setup.players.iter_mut().filter(|player| player.driven) {
                 survarium::v026g::loadouts::with_bot_pockets(&mut player.profile, self.bot_pockets);
             }
@@ -680,18 +813,27 @@ impl MatchRegistry {
                 });
             }
         }
-        let mut match_id = inner.last_id;
-        loop {
-            // Never 0, never one in use, never a [`static_id`].
-            match_id = match_id.wrapping_mul(0x9E37_79B1).wrapping_add(0x7F4A_7C15);
-            if match_id != 0
-                && match_id & STATIC_ID_BIT == 0
-                && !inner.matches.contains_key(&match_id)
-            {
-                break;
+        let match_id = match given {
+            Some(given) if inner.matches.contains_key(&given.get()) => {
+                return Err(CreateError::IdInUse(given.get()));
             }
-        }
-        inner.last_id = match_id;
+            Some(given) => given.get(),
+            None => {
+                let mut match_id = inner.last_id;
+                loop {
+                    // Never 0, never one in use, never a [`static_id`].
+                    match_id = match_id.wrapping_mul(0x9E37_79B1).wrapping_add(0x7F4A_7C15);
+                    if match_id != 0
+                        && match_id & STATIC_ID_BIT == 0
+                        && !inner.matches.contains_key(&match_id)
+                    {
+                        break;
+                    }
+                }
+                inner.last_id = match_id;
+                match_id
+            }
+        };
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
@@ -734,7 +876,7 @@ impl MatchRegistry {
             privacy: privacy(setup.kind),
             ladder,
             factions: equipment.factions(),
-            start: Start::of_roster(places.len()),
+            start: start_of(setup.kind, places.len()),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -769,6 +911,7 @@ impl MatchRegistry {
                 room_minimum: setup.room_minimum,
                 keeper,
                 equipment,
+                range,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -785,10 +928,10 @@ impl MatchRegistry {
             map.name,
             played.lobby_number(),
             options.players.len(),
-            if setup.kind.vs_bots() {
-                ", one player against the server's bots"
-            } else {
-                ""
+            match setup.kind {
+                MatchKind::ShootingRange => ", a shooting range: one player and the server's targets",
+                _ if setup.kind.vs_bots() => ", one player against the server's bots",
+                _ => "",
             },
             if bots == 0 {
                 String::new()
@@ -837,7 +980,8 @@ impl MatchRegistry {
         }
         let mut inner = self.inner();
         let formed = inner.matches.get(&match_id).ok_or(JoinError::Unavailable)?;
-        if !formed.growing_roster {
+        // A shooting range is its one player's: nobody joins it, whatever its roster's dialect.
+        if formed.kind == MatchKind::ShootingRange || !formed.growing_roster {
             return Err(JoinError::Unavailable);
         }
         if players.len() > MAX_PLAYERS.saturating_sub(formed.places.len()) {

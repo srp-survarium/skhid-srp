@@ -2382,7 +2382,7 @@ impl World {
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
             players,
-            paid_as: setup.kind.paid_as(),
+            paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2458,7 +2458,7 @@ impl World {
             trusted_snapshot_ms: None,
             trusted_by: 0,
             players,
-            paid_as: setup.kind.paid_as(),
+            paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2935,6 +2935,7 @@ mod patch_check_tests;
 mod prediction_tests;
 mod presets_tests;
 mod pvb_tests;
+mod range_tests;
 mod reconnect_tests;
 mod replay_tests;
 mod room_chat_tests;

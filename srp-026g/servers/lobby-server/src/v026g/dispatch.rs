@@ -38,6 +38,12 @@ impl Core<'_> {
         };
         let who = &who;
         log::debug!("{}: {message:?}", who.name);
+        // A player at the shooting range (or whose range is being prepared) is busy, as one in a
+        // match: it starts nothing else (`range`).
+        if self.at_range(who.session_id) && starts_something(&message) {
+            log::info!("{}: {message:?} ignored: it is at the shooting range", who.name);
+            return;
+        }
         let unix = quests::now();
         match message {
             // The transport delivers a sign-in once; one on a signed-in
@@ -429,6 +435,7 @@ impl Core<'_> {
             } => self.important(who, &target_name, kind, &text, now),
             M::Friendship(action) => self.friendship(who, &action, now),
             M::RoomCreate(create) => self.room_create_text(who, create, now),
+            M::RangeAsk(ask) => self.range_ask(who, ask, now),
             M::Subscribe {
                 channel_ids,
                 language,
@@ -685,9 +692,30 @@ impl Core<'_> {
             self.replay_poll(who, now);
             return;
         }
+        if start == lobby::range::RANGE_START {
+            self.range_poll(who, now);
+            return;
+        }
         log::debug!(
             "{} asked for the reserved ranking start {start}: not answered",
             who.name
         );
     }
+}
+
+/// Whether a request starts a match, a wait, a room or a squad: what a player at the shooting
+/// range may not do, as a player in a match cannot (`range`). A room's own requests and a choice
+/// against bots refuse such a player by their rules (`rooms::room_fit_of`, `pvb::pvb_fit`).
+fn starts_something(message: &ClientMessage) -> bool {
+    matches!(
+        message,
+        ClientMessage::Play { .. }
+            | ClientMessage::ClanPlay { .. }
+            | ClientMessage::RoomCreate(_)
+            | ClientMessage::AddSquadMember { .. }
+            | ClientMessage::Important {
+                kind: important::SQUAD_INVITE | important::SQUAD_INVITE_ACCEPTED,
+                ..
+            }
+    )
 }

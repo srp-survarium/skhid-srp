@@ -141,6 +141,7 @@ one.
 | `updater_skhid.exe offline [<game options>]` | the launcher's OFFLINE (its patch 19), with PLAY's game options | Bot matches against `srp_offline.exe` on this computer ("Offline" below). No download, no lock. Exit code 1 when it could not be played |
 | `updater_skhid.exe replay <id> <token> <sha256> <size>` | the patched game (patch revision 14) | "Watch replay": fetches one replay and starts a second game that plays it (below). A problem is a message box |
 | `updater_skhid.exe replay <id> <token> <sha256> <size> quiet` | the tests | The same with no window at all: the problem is in the log and the exit code (1) |
+| `updater_skhid.exe range <token>` | the patched game, with the lobby's range link | The shooting range: fetches the range's setup, starts the local host `srp_offline.exe range` and tells the site its port ("The shooting range" below). Never a window or a box, no lock; exit code 1 when it did not start (the reason is in the log and in the site's `failed` call) |
 | `"<exe>" seed \\.\pipe\skhid_seed-<pid>` | the patched game, started by the launcher with "Allow torrent" on: from its login screen on, matches too | Shares the folder's revision torrent until the game closes its pipe (the game's end); answers the game's stats switch. No window, no box, no lock, nothing fetched or installed; its own run logs, in `game\logs\seed\` ("BitTorrent" below). Anything after `seed` but the game's pipe: exit code 1 |
 
 Exit codes: 0, 1 (failed), 2 (the launcher's pipe could not be opened), 3
@@ -619,6 +620,49 @@ The one call of the message box in the replay's code is `notify` in
 `exe/src/replay.rs`, behind `if !quiet`, and the replay returns from `run`
 before any of `main.rs`'s own calls of it: with `quiet` no window is made
 (`tests/test_replay.py`, `QuietSource`, reads the source to keep it so).
+
+## The shooting range
+
+The lobby's "Go to shooting range" makes the server send the game the link
+`range <token>` (32 lower-case hex digits); the patched game (patch 29's
+second link shape) starts `updater_skhid.exe range <token>` beside itself.
+The updater (`exe/src/range.rs`, its machine and rules in
+`logic/src/range.rs`):
+
+1. Takes `range` only as that exact word, then exactly one argument of 32
+   lower-case hex digits; anything else is logged and nothing is done.
+2. Asks its configured site, with the replay download's rules and the run's
+   route, for `GET /range/<token>`: 200 with 1 to 65 536 bytes, the range's
+   setup. The site answers a token once, so a GET is tried again only when
+   it never left this computer (no connection, no TLS).
+3. Writes it to `<game>\offline\range-<token>.setup`.
+4. Starts `<game>\binaries\x86\srp_offline.exe range --setup <that file>
+   --game <game>` from `binaries\x86`, with no window (`CREATE_NO_WINDOW`),
+   its input and errors nothing, its output a pipe of which one line is read:
+   exactly `ready <port>` (1 to 65535, `\n` or `\r\n` after it), within
+   180 s (the first start after an update makes the server's game data,
+   minutes on a hard disk; the lobby waits 200 s, so it hears of a late host
+   from here). The host takes the archives' SHA-256 from this updater's
+   records of them ("The quick check" below, and the base's) by the same
+   rule; the records' format and rule are read there too
+   (`srp-026g/servers/srp/src/offline/checked.rs`): change both together.
+5. Tells the site `GET /range/<token>/ready?port=<port>` (200), and exits.
+   The host runs on: it is in no job object of the updater's, and nothing of
+   the updater's ends it.
+6. On a failure it tells the site `GET /range/<token>/failed?code=<n>`, best
+   effort: 1 no `srp_offline.exe`, 2 it did not say `ready` (it ended, its
+   first line was something else, or it said nothing in 180 s), 3 anything
+   else (the setup not fetched or not written, the host not started, the
+   site not taking the port). A host whose first line was something else, or
+   whose port the site did not take, is ended. One that said nothing in time
+   is left to finish the game data it makes, for the next try: its `ready`
+   then finds no reader and it exits. A setup file the host did not take is
+   deleted.
+
+Never a window or a message box, on any path: no install lock, no launcher,
+no game restart. The log has each step (`range: ...`) and names the token
+by its first 6 hex digits only. The host must write nothing on its output
+after the `ready` line: once the updater exits no one reads it.
 
 ## BitTorrent
 

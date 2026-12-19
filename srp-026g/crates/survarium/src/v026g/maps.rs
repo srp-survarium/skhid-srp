@@ -32,6 +32,7 @@ pub use super::dictionary::MapId;
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::ItemClass;
+use super::shooting_range::MapStations;
 use super::twist::OpenPlay;
 
 #[cfg(any(test, feature = "fixtures"))]
@@ -466,6 +467,10 @@ pub struct MapMode {
     /// Research: its rule's parameters and units, as the game's rule reads them from the same config
     /// ([`research_params`], `research_rule::Params::parse`). Some exactly when `mode` is [`GameMode::Research`].
     pub research: Option<&'static research_rule::Params>,
+    /// The shooting range's stations, from the project's `server_objects.patrol_graphs`
+    /// ([`super::shooting_range`]): what a range match on it plays; a project with no graph has none. Nothing else reads
+    /// them.
+    pub shooting_range: MapStations,
     /// How many respawn points the project has: every entry of its
     /// `server_objects.respawn_points`, whatever its team or layer, is
     /// loaded (`player_respawn_rule_cook` 0x2C6910), so this is how many
@@ -499,6 +504,13 @@ impl MapMode {
     /// would have no row.
     pub fn is_playable(&self) -> bool {
         self.has_project
+    }
+
+    /// Whether it is a shooting range's map: its project has patrol graphs ([`Self::shooting_range`], read as
+    /// stations or refused). A range map is no pool's: [`playable`] leaves it out, so no room, vote, pool or match
+    /// against bots offers it; only a range match is played on it ([`range_map`]).
+    pub fn is_range(&self) -> bool {
+        !matches!(self.shooting_range, MapStations::None)
     }
 
     /// One of the STALKER maps (`stalker-maps.md`): its project a `v010b_` port (Clear Sky's
@@ -835,10 +847,12 @@ fn leak_str(text: &str) -> &'static str {
 
 /// What the server reads of a project (its `client_project`, or the
 /// server data's cut of it: [`resources_db::server::objects_of`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProjectObjects {
     /// [`MapMode::respawn_points`].
     pub respawn_points: usize,
+    /// [`MapMode::shooting_range`].
+    pub shooting_range: MapStations,
     /// [`MapMode::spawn_protection_ms`].
     pub spawn_protection_ms: [Option<u32>; 2],
     /// [`MapMode::solo_respawn_points`].
@@ -920,6 +934,7 @@ impl ProjectObjects {
         };
         Ok(Self {
             respawn_points,
+            shooting_range: MapStations::of_server_objects(objects),
             spawn_protection_ms,
             solo_respawn_points,
             container_teams,
@@ -1249,6 +1264,7 @@ impl MapMode {
             .transpose()?
             .unwrap_or(ProjectObjects {
                 respawn_points: 0,
+                shooting_range: MapStations::None,
                 spawn_protection_ms: [None, None],
                 solo_respawn_points: 0,
                 container_teams: None,
@@ -1291,6 +1307,7 @@ impl MapMode {
             artefact_hunt,
             research,
             catch_battery,
+            shooting_range: objects.shooting_range,
             respawn_points: objects.respawn_points,
             spawn_protection_ms: objects.spawn_protection_ms,
             solo_respawn_points: objects.solo_respawn_points,
@@ -1405,9 +1422,24 @@ pub fn map_mode(id: MapId) -> Option<&'static MapMode> {
         .map(|index| &all[index])
 }
 
-/// Every id a match may use, by id.
+/// Every id a match may use, by id: the pools', rooms', votes' and bots' maps. A shooting range's map
+/// ([`MapMode::is_range`]) is none of them: the one place it is kept out of everything else.
 pub fn playable() -> impl Iterator<Item = &'static MapMode> {
-    all().iter().filter(|map| map.is_playable())
+    all().iter().filter(|map| map.is_playable() && !map.is_range())
+}
+
+/// The shooting range's map: the one map whose data has stations (the lowest id, should the data have
+/// more), as a range match plays it. None when the game data has none. No id is written in code.
+pub fn range_map() -> Option<MatchMap> {
+    range_map_of(all())
+}
+
+/// [`range_map`] of a table of maps.
+pub fn range_map_of(table: &'static [MapMode]) -> Option<MatchMap> {
+    table
+        .iter()
+        .find(|map| map.is_playable() && matches!(map.shooting_range, MapStations::Read(_)))
+        .map(MatchMap)
 }
 
 /// `entries` in the order the rooms' create window lists them, each told by `of` as its map's
@@ -1878,6 +1910,53 @@ mod tests {
         assert!(map.id.over_a_byte());
         assert_eq!(map.id.low_byte(), 44);
         assert!(MapId::try_from(65_536).is_err());
+    }
+
+    /// A map whose project has patrol graphs (the 0.69d range's) has their stations; every map of the test data has none,
+    /// as no stock project is a range's.
+    #[test]
+    fn a_shooting_range_map_has_the_stations_of_its_patrol_graphs() {
+        use super::super::shooting_range::fixtures::{donor_graphs, donor_stations};
+        let added = fixtures::AddedMap::level_12_tdm();
+        let data = fixtures::with_map(&added);
+        let mut project = ConfigValue::parse(data.project(added.project).unwrap()).unwrap();
+        let ConfigValue::Named(entries) = &mut project else { panic!("a project is a table") };
+        let (_, objects) = entries.iter_mut().find(|(name, _)| name == resources_db::server::SERVER_OBJECTS).unwrap();
+        let ConfigValue::Named(objects) = objects else { panic!("server objects are a table") };
+        objects.push(("patrol_graphs".into(), donor_graphs()));
+        let path = format!("projects/{}/client_project", added.project);
+        let data = data.laid_over("a range map", vec![(path, project.to_bytes().unwrap())]);
+        let table = fixtures::table_of(&data).unwrap();
+        let map = table.iter().find(|map| map.id == added.id).unwrap();
+        assert!(matches!(map.shooting_range, MapStations::Read(stations) if *stations == donor_stations()));
+        assert_eq!(map.respawn_points, added.respawn_points, "its other objects are read as before");
+        assert!(table.iter().filter(|row| row.id != added.id).all(|row| row.shooting_range == MapStations::None));
+        assert!(all().iter().all(|row| row.shooting_range == MapStations::None));
+    }
+
+    /// The range map is found by its stations, never by its id, and is no other match's: the stock maps are what they
+    /// were.
+    #[test]
+    fn the_range_map_is_found_by_its_stations_and_offered_nowhere_else() {
+        use super::super::shooting_range::fixtures::donor_graphs;
+        let added = fixtures::AddedMap::level_12_tdm();
+        let data = fixtures::with_map(&added);
+        let mut project = ConfigValue::parse(data.project(added.project).unwrap()).unwrap();
+        let ConfigValue::Named(entries) = &mut project else { panic!("a project is a table") };
+        let (_, objects) = entries.iter_mut().find(|(name, _)| name == resources_db::server::SERVER_OBJECTS).unwrap();
+        let ConfigValue::Named(objects) = objects else { panic!("server objects are a table") };
+        objects.push(("patrol_graphs".into(), donor_graphs()));
+        let path = format!("projects/{}/client_project", added.project);
+        let data = data.laid_over("a range map", vec![(path, project.to_bytes().unwrap())]);
+        let table: &'static [MapMode] = Box::leak(fixtures::table_of(&data).unwrap().into_boxed_slice());
+        let range = range_map_of(table).expect("the map with stations");
+        assert_eq!(range.map().id, added.id);
+        assert!(range.map().is_range() && range.map().is_playable());
+        assert!(table.iter().filter(|map| map.id != added.id).all(|map| !map.is_range()));
+        // Without it: no range map; the stock data's pools are every playable map, as before.
+        assert_eq!(range_map_of(all()), None);
+        assert_eq!(range_map(), None);
+        assert_eq!(playable().count(), all().iter().filter(|map| map.is_playable()).count());
     }
 
     #[test]

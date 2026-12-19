@@ -61,8 +61,10 @@ impl Core<'_> {
         };
         // Its session stays for now, unless nothing is to be waited for.
         let wait = !self.settings.session_grace.is_zero();
-        let in_match =
-            player.is_some_and(|(_, _, in_match)| in_match.is_some_and(|id| self.runs(id)));
+        // At the shooting range too (`range`): its game plays a match.
+        let in_match = player.is_some_and(|(session_id, _, in_match)| {
+            in_match.is_some_and(|id| self.runs(id)) || self.at_range(session_id)
+        });
         let end = (!(wait || in_match)).then_some(SessionEnd::Lapsed);
         self.retire(addr, "nothing came from its client", end);
         self.links.remove(&addr);
@@ -104,8 +106,10 @@ impl Core<'_> {
         let grace = self.settings.session_grace;
         let mut ended = Vec::new();
         let matches = &self.matches;
+        let ranges = &self.ranges;
         for (session_id, away) in &mut self.away {
-            if away.in_match.is_some_and(|id| matches.contains_key(&id)) {
+            let at_range = ranges.get(session_id).is_some_and(super::range::Range::busy);
+            if away.in_match.is_some_and(|id| matches.contains_key(&id)) || at_range {
                 // The wait starts when the match is over.
                 away.since = now;
             } else if now.saturating_duration_since(away.since) >= grace {

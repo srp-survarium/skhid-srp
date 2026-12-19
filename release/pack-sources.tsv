@@ -21,12 +21,14 @@ pipeline	rudnya-069d	v0.10b
 pipeline	vostok-069d	v0.10b
 pipeline	school-069d	v0.10b
 pipeline	cologne-069d	v0.10b
+pipeline	range-069	v0.10b	srp-026g/scripts/range-069/build.sh
 pipeline	water-069d	v0.10b	scripts/build_water_069d_shader.py
 pipeline	three-maps-021-lighting	v0.10b	examples/lighting-021-pack.rs
 built	three-maps-021-lighting@22	8e9f97613600d0a2236f05aa241d517cd0564476	fix/069d-lighting-cologne (#109 with #114 and #119), port/069d-lighting's first tip; rebuilt from it on 2026-11-29 byte-identical to the listed folder (pack.json and every file)
 built	three-maps-021-lighting@23	2c6b9302c921f06947a168cce57859de0a2a0d3d	port/069d-lighting with #128 (fix/069d-lighting-23): Vostok's key 0.3102, Rudnya's 0.3368; against @22 only the 10 complex_post_process_blend.ps programs
 built	three-maps-021-lighting@24	c5f96ec5b74f694cbcec4629df134216060369ed	port/069d-lighting with #130 (c5f96ec, the tree of fix/069d-probe-reflection-mip dcac7d6): against @23 only the 8 environment_probe_tier_light.ps programs
 built	three-maps-021-lighting@28	adb0365992755c8dc221490e49f57bdeab2f9063	port/069d-lighting with #136 (@26) and #138 (@28) over @25, not the metering-floor draft #137 (@27); against @24: the 10 complex_post_process_blend.ps programs, and eye_adaptation.ps and the environment_probe_tier_falloff families new
+built	three-maps-021-lighting@29	5e45513137774861f49b7fba52153d7f371e582f	v0.10b with #149 (the shooting range's exposure_profiles row, marker 33021); against @28 the 22 programs that carry the profiles differ, no other. Built from a 0.21d archive with another sha256 (5565446439c6...) than the manifest pins; the same build of @28 gives its listed pack.json, and its 194 programs are the ones players' resources.db serves
 built	school-069d@10	fb9f6d093a6cb97b006b0b9e8fa209d8ccbb1f3e	fix/school-069d-white-balance (#120), as skhid-srp #2818 says (not listed yet)
 built	cologne-069d@4	67452f998135521ef1d4d4107ff41e3371778ded	port/cologne-v069 after #115, #116 and #118, as skhid-srp #2819 says (not listed yet)
 built	water-069d@1	67452f998135521ef1d4d4107ff41e3371778ded	the same tree as cologne-069d@4, as skhid-srp #2819 says (not listed yet)
@@ -34,6 +36,7 @@ built	rudnya-069d@14	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	port/069d with #13
 built	vostok-069d@10	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	the same tree; --shared-pack rudnya-069d-14 (125 textures drawn from it); against @9 only the 2 projects' ao_radius
 built	school-069d@13	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	the same tree; --shared-pack rudnya-069d-14 vostok-069d-10 (197 textures drawn from them); against @12 only the 4 projects (152 probe radii, a probe's scale, the AO)
 built	cologne-069d@7	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	the same tree; --shared-pack rudnya-069d-14 vostok-069d-10 school-069d-13 (65 textures drawn from the first two, none from School); against @6 only the 4 projects (63 probe radii, ao_radius)
+built	range-069@2	5e45513137774861f49b7fba52153d7f371e582f	v0.10b with #149 (the occlusion defaults an environment leaves out); no --shared-pack: every texture its own
 shares	vostok-069d@10	rudnya-069d@14	125 textures, 144.6 MiB
 shares	school-069d@13	rudnya-069d@14	135 textures
 shares	school-069d@13	vostok-069d@10	62 textures (197 in all, 243.3 MiB)

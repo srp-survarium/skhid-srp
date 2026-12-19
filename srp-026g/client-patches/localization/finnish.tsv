@@ -2982,6 +2982,7 @@ st_level_11_name	Mamajevin kurgaani (v0.21)
 st_level_12_name	Kemiantehdas (v0.11)
 st_level_13_name	Vostokin tutka-asema (v0.11-skhid)
 st_level_14_name	Rudnja (v0.69)
+st_level_21_name	Ampumarata
 st_level_25_name	Koulu (v0.21)
 st_level_26_name	Tarakanovin linnoitus (v0.21)
 st_level_27_name	Koulu (v0.69)
@@ -4731,6 +4732,20 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Pikanäppäin
 st_srp_quiet_steps	Hiljaiset askeleet
+st_srp_range_ammo	Ammukset
+st_srp_range_failed	Ampumarataa ei voitu käynnistää.
+st_srp_range_go	Mene ampumaradalle
+st_srp_range_no_answer	Palvelin ei vastannut. Yritä myöhemmin uudelleen.
+st_srp_range_nothing_fits	Tähän aseeseen ei sovi mitään.
+st_srp_range_preparing	Ampumarataa valmistellaan…
+st_srp_range_refused_bad	Tätä asetta ei voi viedä ampumaradalle.
+st_srp_range_refused_busy	Et voi mennä ampumaradalle nyt. Poistu ensin huoneesta, jonosta tai ryhmästä.
+st_srp_range_refused_host	Ampumarataa ei voitu käynnistää tietokoneellasi.
+st_srp_range_refused_no_map	Tällä palvelimella ei ole ampumaradan karttaa.
+st_srp_range_refused_off	Ampumarata on poistettu käytöstä tällä palvelimella.
+st_srp_range_refused_old_game	Peliversiossasi ei ole ampumarataa. Päivitä peli käynnistämällä se uudelleen käynnistimestä.
+st_srp_range_refused_timed_out	Ampumaradan käynnistys kesti liian kauan. Yritä uudelleen.
+st_srp_range_reset	Palauta
 st_srp_regeneration_delay	Palautuminen alkaa
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen

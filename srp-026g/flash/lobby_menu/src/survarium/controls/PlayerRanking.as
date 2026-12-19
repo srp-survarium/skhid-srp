@@ -20,6 +20,7 @@ package survarium.controls
    import survarium.face.FaceChoice;
    import survarium.gsearch.MatchMakingSettings;
    import survarium.player.LocalPlayerProfile;
+   import survarium.range.RangeLaunch;
    import survarium.rooms.RoomsWindow;
    
    import survarium.item.ItemNames;
@@ -178,6 +179,11 @@ package survarium.controls
          }
          // The rooms' answers come as ranking rows of their own range.
          if(RoomsWindow.take(players))
+         {
+            return;
+         }
+         // The shooting range's answers (`R1;...` at its own start, before the replay's R1 rows).
+         if(RangeLaunch.take(players))
          {
             return;
          }

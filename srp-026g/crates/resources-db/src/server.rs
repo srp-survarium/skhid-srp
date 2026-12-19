@@ -362,17 +362,7 @@ impl Input {
     /// The file at `path`: its name, its size and its sha256, read through
     /// once.
     pub fn of(path: &Path) -> Result<Self, Error> {
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty() && !name.chars().any(char::is_whitespace))
-            .ok_or_else(|| {
-                content(format!(
-                    "{}: a file name of UTF-8 without spaces is needed",
-                    path.display()
-                ))
-            })?
-            .to_owned();
+        let name = Self::name_of(path)?;
         let at = |cause: std::io::Error| content(format!("{}: {cause}", path.display()));
         let mut file = File::open(path).map_err(at)?;
         let mut hasher = Sha256::new();
@@ -386,14 +376,51 @@ impl Input {
             hasher.update(&buffer[..read]);
             size += read as u64;
         }
-        let sha256 = hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let sha256 = hex(&hasher.finalize());
         Ok(Self { name, size, sha256 })
     }
+
+    /// [`Self::of`], the file not read when `known` gives its sum for the
+    /// size the file has.
+    fn knowing(path: &Path, known: &KnownSums<'_>) -> Result<Self, Error> {
+        match known(path) {
+            Some(sum) if std::fs::metadata(path).is_ok_and(|file| file.len() == sum.size) => Ok(Self {
+                name: Self::name_of(path)?,
+                size: sum.size,
+                sha256: hex(&sum.sha256),
+            }),
+            _ => Self::of(path),
+        }
+    }
+
+    fn name_of(path: &Path) -> Result<String, Error> {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty() && !name.chars().any(char::is_whitespace))
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                content(format!(
+                    "{}: a file name of UTF-8 without spaces is needed",
+                    path.display()
+                ))
+            })
+    }
 }
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The size and sha256 of a whole archive, known without reading it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KnownSum {
+    pub size: u64,
+    pub sha256: [u8; 32],
+}
+
+/// What is known of the archive at a path as it is now ([`build_knowing`]):
+/// none, and it is read through to hash it.
+pub type KnownSums<'a> = dyn Fn(&Path) -> Option<KnownSum> + 'a;
 
 /// The game's archive, from which the players' updater installs the
 /// original game (`client/updater/README.md`, "Mirrors"): its file name,
@@ -769,23 +796,24 @@ pub fn provenance_of(
     patches: &[PatchFile],
     game: Option<&GameArchive>,
 ) -> Result<Provenance, Error> {
-    provenance_in_order(db, &in_order(patches)?, game)
+    provenance_in_order(db, &in_order(patches)?, game, &|_| None)
 }
 
 fn provenance_in_order(
     db: &Path,
     patches: &[(u32, &PatchFile)],
     game: Option<&GameArchive>,
+    known: &KnownSums<'_>,
 ) -> Result<Provenance, Error> {
     Ok(Provenance {
-        db: Input::of(db)?,
+        db: Input::knowing(db, known)?,
         game: game.cloned(),
         patches: patches
             .iter()
             .map(|&(number, patch)| {
                 Ok(Patch {
                     number,
-                    input: Input::of(&patch.path)?,
+                    input: Input::knowing(&patch.path, known)?,
                     urls: patch.urls.clone(),
                 })
             })
@@ -798,8 +826,19 @@ fn provenance_in_order(
 /// Only the archives' tables and the server's files are read from them, and
 /// each file once more to hash it.
 pub fn build(db: &Path, patches: &[PatchFile], game: Option<&GameArchive>) -> Result<Built, Error> {
+    build_knowing(db, patches, game, &|_| None)
+}
+
+/// [`build`], the same bytes, without hashing an archive whose sum `known`
+/// gives: the caller answers for that sum being the file's as it is now.
+pub fn build_knowing(
+    db: &Path,
+    patches: &[PatchFile],
+    game: Option<&GameArchive>,
+    known: &KnownSums<'_>,
+) -> Result<Built, Error> {
     let patches = in_order(patches)?;
-    let provenance = provenance_in_order(db, &patches, game)?;
+    let provenance = provenance_in_order(db, &patches, game, known)?;
     let paths: Vec<&Path> = std::iter::once(db)
         .chain(patches.iter().map(|(_, patch)| patch.path.as_path()))
         .collect();

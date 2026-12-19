@@ -36,7 +36,10 @@ package survarium.upgrade
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemDictId;
-   
+   import survarium.range.RangeEntry;
+   import survarium.range.RangeLaunch;
+   import survarium.range.RangeSandbox;
+
    public class UpgradeWindow extends UIComponent
    {
       
@@ -157,7 +160,7 @@ package survarium.upgrade
          {
             return null;
          }
-         if(slot >= PART_FIRST && LocalPlayerProfile.kitsLocked)
+         if(slot >= PART_FIRST && this._sandbox == null && LocalPlayerProfile.kitsLocked)
          {
             return LocalizationData.getName("st_srp_parts_locked");
          }
@@ -190,6 +193,10 @@ package survarium.upgrade
       {
          var shown:UpgradeSlot = null;
          var item:Object = null;
+         if(this._sandbox != null)
+         {
+            return this._sandbox.dictIn(slot);
+         }
          for each(shown in this._slots)
          {
             if(shown.index == slot && Boolean(shown.data))
@@ -390,6 +397,27 @@ package survarium.upgrade
       // the side the second sight's slot shows its optic on (SightPlace): the kit's (kit_side), a
       // toggle's press at once, the left for an optic put in the empty slot (the server's default)
       protected var _side:int = SightPlace.LEFT;
+
+      // The shooting range's sandbox shown (openSandbox), null for the workshop of an owned item. Its
+      // strip below the model (SandboxPanel), and the line a weapon with nothing that fits shows.
+      protected var _sandbox:RangeSandbox = null;
+
+      public var sandboxPanel:SandboxPanel;
+
+      // The owned workshop's "Go to shooting range" and its round (showRangeStrip); never in the
+      // sandbox.
+      public var rangeStrip:RangeStrip;
+
+      // Its round, as the sandbox holds one: chosen for the item `_rangeItem` while the window shows
+      // it, from the rounds the weapon takes (`_rangeRounds`, ascending), first the chosen kit's
+      // round for it (kitRound). Changes nothing of the account.
+      protected var _rangeItem:uint = 0;
+
+      protected var _rangeRounds:Array = [];
+
+      protected var _rangeRound:int = 0;
+
+      protected var _nothingFits:TextField;
 
       // Keep every slot's label above the Confirm button at 527.
       protected static const ATTACHMENTS_BOTTOM:Number = 521;
@@ -709,6 +737,10 @@ package survarium.upgrade
          {
             return false;
          }
+         if(instance._sandbox != null)
+         {
+            return instance.sandboxPick(item);
+         }
          slot = instance.slotFor(item);
          if(slot == null)
          {
@@ -721,7 +753,7 @@ package survarium.upgrade
       // The weapon the window is open for (its item id), 0 when it is open for none.
       public static function openWeapon() : uint
       {
-         return Boolean(instance) && instance.visible && hostDictId >= 0 && Boolean(instance._data) && !instance.decalControl.visible ? uint(instance._data.itemId) : 0;
+         return Boolean(instance) && instance.visible && hostDictId >= 0 && Boolean(instance._data) && !instance.decalControl.visible && instance._sandbox == null ? uint(instance._data.itemId) : 0;
       }
 
       // The window's slot a double click on an owned item would put it in (slotFor), -1 for none:
@@ -742,6 +774,10 @@ package survarium.upgrade
          if(!offersToBuy(item) || !instance._data || instance.decalControl.visible)
          {
             return false;
+         }
+         if(instance._sandbox != null)
+         {
+            return instance.sandboxPick(item);
          }
          slot = instance.slotFor(item);
          if(slot == null)
@@ -1078,6 +1114,11 @@ package survarium.upgrade
          if(resetSlots) this._scroll.position = 0;
          this._data = itemData;
          this._openOn = page;
+         // a window opened (not the account's update): the range's round starts again
+         if(resetSlots)
+         {
+            this._rangeItem = 0;
+         }
          this._hasChanges = false;
          this.container.x = columnRight(this._inventory) - x - 184;
          this.container.y = columnTop(this._inventory) - y;
@@ -1089,7 +1130,10 @@ package survarium.upgrade
          this.infoContainer.visible = true;
          hostDictId = Boolean(itemData) && isWeaponCategory(int(itemData.category)) ? int(itemData.dictId) : -1;
          this.updateData(resetSlots);
-         this.previewReticles();
+         if(this._sandbox == null)
+         {
+            this.previewReticles();
+         }
       }
 
       // Each fitted copy has its own mark. The lobby's display player can
@@ -1114,7 +1158,7 @@ package survarium.upgrade
          var upgrades:Array = null;
          if(Boolean(this._data))
          {
-            trace("UW:upgrade_item_selected::",this._data.itemId,"up",this._data.upgrades.length,resetSlots,"decalSlots::",this._data.decalAvailable,"camoSlots::",this._data.camoAvailable);
+            trace("UW:upgrade_item_selected::",this._data.itemId,"up",this._data.upgrades ? this._data.upgrades.length : 0,resetSlots,"decalSlots::",this._data.decalAvailable,"camoSlots::",this._data.camoAvailable);
             this.decalSlot.visible = this.armourDecals() > 0;
             this.decalSlot1.visible = this.armourDecals() > 1;
             this.decalSlot2.visible = this.armourDecals() > 2;
@@ -1145,12 +1189,14 @@ package survarium.upgrade
                      this._attachmentSlots.push(slot);
                   }
                }
-               this._hasAppearance = this.decalSlot.visible || this.decalSlot2.visible;
+               // the sandbox has no Appearance page (docs/notes/shooting-range.md: an owned weapon keeps its own)
+               this._hasAppearance = this._sandbox == null && (this.decalSlot.visible || this.decalSlot2.visible);
                // a new window opens on the attachments when the weapon takes any; the account's
                // update keeps the page
                if(resetSlots || !(this._page == PAGE_ATTACHMENTS ? this._attachmentSlots.length > 0 : this._hasAppearance))
                {
-                  this._page = this._attachmentSlots.length > 0 && !(this._openOn == PAGE_APPEARANCE && this._hasAppearance) ? PAGE_ATTACHMENTS : PAGE_APPEARANCE;
+                  // the sandbox's one page, even with nothing that fits
+                  this._page = this._sandbox != null || this._attachmentSlots.length > 0 && !(this._openOn == PAGE_APPEARANCE && this._hasAppearance) ? PAGE_ATTACHMENTS : PAGE_APPEARANCE;
                }
                this.placeWeaponSlots();
                if(!resetSlots)
@@ -1188,7 +1234,11 @@ package survarium.upgrade
             {
                this.cleanSlots();
             }
-            if(Boolean(this._data.upgrades) && resetSlots)
+            if(this._sandbox != null)
+            {
+               this.showSandbox();
+            }
+            else if(Boolean(this._data.upgrades) && resetSlots)
             {
                upgrades = hostDictId >= 0 ? fitted(this._data) : this._data.upgrades;
                upgradeCount = int(upgrades.length);
@@ -1254,7 +1304,7 @@ package survarium.upgrade
       // shows what the weapon holds now. Nothing else of the window changes (a decal's edit stays).
       public function itemUpdated(item:ItemData) : void
       {
-         if(!visible || hostDictId < 0 || !this._data || !item || item.itemId != this._data.itemId)
+         if(!visible || hostDictId < 0 || !this._data || !item || item.itemId != this._data.itemId || this._sandbox != null)
          {
             return;
          }
@@ -1276,6 +1326,10 @@ package survarium.upgrade
          var slot:UpgradeSlot = null;
          var upgrade:Object = null;
          var held:uint = 0;
+         if(this._sandbox != null)
+         {
+            return;
+         }
          var upgrades:Array = fitted(this._data);
          for each(slot in this.weaponAttachmentSlots())
          {
@@ -1486,6 +1540,11 @@ package survarium.upgrade
          }
          this._side = side;
          this.showPlacement();
+         if(this._sandbox != null)
+         {
+            this._sandbox.side = side;
+            return;
+         }
          trace("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
          LocalPlayerProfile.itemCall("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
       }
@@ -1496,6 +1555,10 @@ package survarium.upgrade
          {
             return null;
          }
+         if(this._sandbox != null)
+         {
+            return this._sandbox.heldIn(slot.index) as ItemData;
+         }
          return inventoryItem(uint(slot.data.itemId)) as ItemData;
       }
 
@@ -1503,7 +1566,7 @@ package survarium.upgrade
       // Its shortcuts follow the actual fitted copies even when their models match.
       public function get reticleSlots() : Array
       {
-         return visible ? [fittedAttachment(camoSlot),fittedAttachment(secondSightSlot)] : [];
+         return visible && this._sandbox == null ? [fittedAttachment(camoSlot),fittedAttachment(secondSightSlot)] : [];
       }
 
       public static function columnRight(inventory:InventoryList) : Number
@@ -1524,7 +1587,7 @@ package survarium.upgrade
          if(this._data && hostDictId >= 0)
          {
             this.infoContainer.visible = false;
-            if(panel.visible || this.decalControl.visible) this.previewHint.visible = false;
+            if(panel.visible || this.decalControl.visible || this._sandbox != null) this.previewHint.visible = false;
             else this.previewHint.place(-x,this.container.x,MainScene.stageHeight - y);
          }
          if(second)
@@ -1536,6 +1599,8 @@ package survarium.upgrade
             panel.y = Math.round(MainScene.stageHeight - y - 96 - SecondSightPanel.HEIGHT * panel.scaleY);
          }
          this.keepNeededParts();
+         this.showSandboxPanel();
+         this.showRangeStrip();
       }
 
       protected function placeSlot(slot:UpgradeSlot, place:Array) : void
@@ -1589,6 +1654,7 @@ package survarium.upgrade
             this._separator.visible = !attachments;
          }
          this.showTitle(LocalizationData.getName(attachments ? "scope_window_title" : "btn_upgrade_label"),hasAttachments && this._hasAppearance);
+         this.showNothingFits();
          if(selectFilter && Boolean(this._inventory))
          {
             this._inventory.selectCategory(attachments ? [ItemCategory.SCOPES,ItemCategory.MUZZLE_DEVICES,ItemCategory.GRIPS,ItemCategory.OTHER_ATTACHMENTS] : [ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
@@ -1791,7 +1857,10 @@ package survarium.upgrade
       {
          this.finishScroll();
          trace("closeUpgadePopup",this.decalControl.visible,visible);
+         this.endSandbox();
          hostDictId = -1;
+         this.rangeStrip.visible = false;
+         this._rangeItem = 0;
          this._chosenSlot = null;
          if(this.decalControl.visible)
          {
@@ -1863,6 +1932,17 @@ package survarium.upgrade
          }
          addChild(this.placement);
          addChild(this.previewHint);
+         this.sandboxPanel = new SandboxPanel();
+         this.sandboxPanel.prevRound.addEventListener(ButtonEvent.CLICK,this.onSandboxRound);
+         this.sandboxPanel.nextRound.addEventListener(ButtonEvent.CLICK,this.onSandboxRound);
+         this.sandboxPanel.resetButton.addEventListener(ButtonEvent.CLICK,this.onSandboxReset);
+         this.sandboxPanel.goButton.addEventListener(ButtonEvent.CLICK,this.onSandboxGo);
+         addChild(this.sandboxPanel);
+         this.rangeStrip = new RangeStrip();
+         this.rangeStrip.goButton.addEventListener(ButtonEvent.CLICK,this.onRangeGo);
+         this.rangeStrip.picker.prevRound.addEventListener(ButtonEvent.CLICK,this.onRangeRound);
+         this.rangeStrip.picker.nextRound.addEventListener(ButtonEvent.CLICK,this.onRangeRound);
+         addChild(this.rangeStrip);
          LocalizationData.addTextField(this.container.textField,"btn_upgrade_label");
          this.infoContainer.visible = false;
          this.btnCancel.enabled = true;
@@ -1917,6 +1997,10 @@ package survarium.upgrade
          this._rowLayer.mouseEnabled = this._rowMask.mouseEnabled = false;
          this.container.addChild(this._rowLayer);
          this.container.addChild(this._rowMask);
+         this._nothingFits = SightButton.field(this.container,"sandboxNothingFits",8,int(this._slotPlaces[this.decalSlot1][1]) + 20,168);
+         this._nothingFits.multiline = this._nothingFits.wordWrap = true;
+         this._nothingFits.height = 120;
+         this._nothingFits.visible = false;
          for each(var attachment:UpgradeSlot in this.weaponAttachmentSlots())
          {
             this._rowLayer.addChild(attachment);
@@ -1974,7 +2058,10 @@ package survarium.upgrade
             var mouse:MouseEventEx = event as MouseEventEx;
             if(mouse && mouse.buttonIdx == MouseEventEx.RIGHT_BUTTON)
             {
-               this._inventory.showAttachmentMenu(this.fittedAttachment(slot),this);
+               if(this._sandbox == null)
+               {
+                  this._inventory.showAttachmentMenu(this.fittedAttachment(slot),this);
+               }
                return;
             }
             // the slot chosen: its own attachments bright in the list, the others dim (greyed)
@@ -2130,7 +2217,7 @@ package survarium.upgrade
          stackTrace("onItemClciked");
          var slotData:Object = event.currentTarget.data;
          trace("onItemClicked:;",slotData ? slotData.category : null,event.target,event.currentTarget);
-         if(slotData && slotData.category == ItemCategory.DECALS)
+         if(slotData && slotData.category == ItemCategory.DECALS && this._sandbox == null)
          {
             if(event.target.name == "btnDrop")
             {
@@ -2196,7 +2283,7 @@ package survarium.upgrade
       private function onItemOver(event:Event) : void
       {
          var slot:UpgradeSlot = event.currentTarget as UpgradeSlot;
-         var item:Object = Boolean(slot) && Boolean(slot.data) ? inventoryItem(uint(slot.data.itemId)) : null;
+         var item:Object = Boolean(slot) && Boolean(slot.data) ? (this._sandbox != null ? this._sandbox.heldIn(slot.index) : inventoryItem(uint(slot.data.itemId))) : null;
          if(!item)
          {
             return;
@@ -2214,6 +2301,16 @@ package survarium.upgrade
          var slot:UpgradeSlot = event.target as UpgradeSlot;
          var lastData:Object = slot.getLastData();
          trace("updateData::",slot.data,lastData);
+         if(this._sandbox != null)
+         {
+            // emptied (its drop button, dragged out or to another slot): the sandbox's slot too
+            if(!slot.data && this._sandbox.heldIn(slot.index) != null)
+            {
+               this._sandbox.put(slot.index,null);
+            }
+            this.showPlacement();
+            return;
+         }
          if(lastData && !slot.data && !this._moving && !this.holds(slot,uint(lastData.itemId)))
          {
             trace("drop_upgrade_item::updated",this._data.itemId,lastData.itemId);
@@ -2247,6 +2344,12 @@ package survarium.upgrade
          trace("onItemDropped::",event.dragData);
          if(!event.dragData)
          {
+            return;
+         }
+         if(this._sandbox != null)
+         {
+            // a list item, or another slot's (its data carries the item: sandboxSlotData)
+            this.sandboxPut(event.target as UpgradeSlot,event.dragData is ItemData ? event.dragData : event.dragData.sandboxItem);
             return;
          }
          if(int(event.dragData.descriptor) == ItemPlace.SHOP)
@@ -2294,6 +2397,8 @@ package survarium.upgrade
                slot.data = null;
                window.showPlacement();
             }
+            // the range's button waits for no attach now (rangeOffered)
+            window.showRangeStrip();
          };
       }
 
@@ -2347,6 +2452,427 @@ package survarium.upgrade
          LocalPlayerProfile.itemCall("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
       }
       
+      // The shooting range's sandbox (docs/notes/shooting-range-menu.md, "The sandbox"): this window
+      // for any weapon's data, an owned item or a shop entry (locked or not), every attachment that
+      // fits it tried for free. Its state is one RangeSandbox (the slots' dict ids, the second
+      // sight's side, the round); the slots show it. Nothing it does calls the account: the list's
+      // clicks and drops (sandboxTakes, attach, buyAttachment, onItemDropped) put a fitting item in
+      // the state, a slot emptied (onItemUpdated) takes it out, the side (onSideButton) is the
+      // state's; RangeSandbox.refuses keeps the account's doors shut while it is open. An owned
+      // weapon starts from what it wears, a shop one from nothing. No Appearance page, no decal,
+      // no reticle's edit, no right-click menu. Its strip (SandboxPanel) has the round, Reset and Go;
+      // the footer's button is its Close.
+      public function openSandbox(weapon:ItemData) : void
+      {
+         var held:Object = {};
+         var side:int = SightPlace.LEFT;
+         this.endSandbox();
+         // an owned weapon: the inventory's item (a guessed one is not the server's yet: a shop one)
+         var owned:ItemData = Boolean(weapon) && weapon.descriptor <= ItemPlace.INVENTORY && !Guesses.guessedId(uint(weapon.itemId)) ? inventoryItem(uint(weapon.itemId)) as ItemData : null;
+         var shown:ItemData = owned != null ? owned : weapon;
+         if(shown == null || !isWeaponCategory(int(shown.category)))
+         {
+            return;
+         }
+         if(owned != null)
+         {
+            var fit:Object = savedFit(owned);
+            held = fit.held;
+            side = int(fit.side);
+         }
+         var dictId:int = int(shown.dictId);
+         this._sandbox = new RangeSandbox(dictId,owned != null ? uint(owned.itemId) : 0,held,side,Boolean(this._inventory) ? this._inventory.roundsFor(dictId) : [],kitRound(dictId));
+         this._sandbox.begin();
+         this.btnAccept.label = LocalizationData.getName("close");
+         this.setData(shown,true,PAGE_ATTACHMENTS);
+      }
+
+      // An owned weapon's attachments as the account has them (its kit record and its parts, as the
+      // workshop reads them): `held`, slot -> the inventory's item (RangeSandbox's slots), and the
+      // second sight's `side`.
+      protected static function savedFit(owned:ItemData) : Object
+      {
+         var held:Object = {};
+         var side:int = SightPlace.LEFT;
+         var slot:int = 0;
+         var item:Object = null;
+         for each(var upgrade:Object in fitted(owned))
+         {
+            slot = upgrade == null ? -1 : (upgrade.param == undefined ? CosmeticSlot.CAMOUFLAGE : int(upgrade.param));
+            item = slot >= CosmeticSlot.CAMOUFLAGE ? inventoryItem(uint(upgrade.id)) : null;
+            if(item != null)
+            {
+               held[slot] = item;
+               if(slot == CosmeticSlot.SECOND_SIGHT)
+               {
+                  side = int(upgrade.side);
+               }
+            }
+         }
+         return {"held":held,"side":side};
+      }
+
+      // The sandbox's end, whatever closed the window (closePopup, LobbyMenu.closeModifierWindow):
+      // its guard off, the game's bench back (RangeSandbox.end). Nothing when none is open.
+      public function endSandbox() : void
+      {
+         var ended:RangeSandbox = this._sandbox;
+         if(ended == null)
+         {
+            return;
+         }
+         this._sandbox = null;
+         ended.end();
+         this.sandboxPanel.visible = false;
+         this._nothingFits.visible = false;
+         this.btnAccept.label = LocalizationData.getName("confirm");
+      }
+
+      public static function get sandboxOpen() : Boolean
+      {
+         return Boolean(instance) && instance._sandbox != null;
+      }
+
+      // The list's double click while the sandbox is open (InventoryList.onItemDoubleClick): an
+      // attachment that fits goes into its slot (sandboxPick); true, the click taken, whatever it
+      // was on. False when no sandbox is open.
+      public static function sandboxTakes(item:Object) : Boolean
+      {
+         if(!sandboxOpen)
+         {
+            return false;
+         }
+         if(Boolean(item) && instance.visible && !instance.decalControl.visible)
+         {
+            instance.sandboxPick(item);
+         }
+         return true;
+      }
+
+      // Whether the sandbox lists an item whatever the list's seller and lock filters: every
+      // attachment that fits its weapon.
+      public static function sandboxLists(item:Object) : Boolean
+      {
+         return sandboxOpen && instance.visible && hostDictId >= 0 && Boolean(item) && int(item.category) == ItemCategory.SCOPES && fits(hostDictId,int(item.dictId));
+      }
+
+      // The round the chosen kit loads a weapon with (MatchEffects.roundOf), 0 for none.
+      private static function kitRound(weaponDictId:int) : int
+      {
+         try
+         {
+            var effects:Object = LocalPlayerProfile.me != null ? LocalPlayerProfile.me.matchEffects() : null;
+            var round:Object = effects != null ? effects.roundOf(weaponDictId) : null;
+            return round != null ? int(round.id) : 0;
+         }
+         catch(e:Error)
+         {
+         }
+         return 0;
+      }
+
+      // The slots as the sandbox holds them.
+      protected function showSandbox() : void
+      {
+         var slot:UpgradeSlot = null;
+         var held:Object = null;
+         for each(slot in this.weaponAttachmentSlots())
+         {
+            held = this._sandbox.heldIn(slot.index);
+            slot.data = held != null ? this.sandboxSlotData(held) : null;
+            slot.startData = null;
+         }
+         this._side = this._sandbox.side;
+      }
+
+      // A slot's data for an item the sandbox holds (an owned item or a shop entry), as create_item
+      // makes an owned one's; `sandboxItem` the item itself (a drag from the slot carries it).
+      protected function sandboxSlotData(item:Object) : Object
+      {
+         var scope:Boolean = int(item.category) == ItemCategory.SCOPES;
+         var iconContainer:IconContainer = scope ? IconContainer.getInstance("consumables") : this._iconContainerBig;
+         var icon:Icon = iconContainer.getIcon(item.iconId);
+         if(scope)
+         {
+            icon.scaleX = 0.55;
+            icon.scaleY = 0.55;
+         }
+         return {
+            "itemId":(int(item.descriptor) <= ItemPlace.INVENTORY ? uint(item.itemId) : 0),
+            "dictId":int(item.dictId),
+            "name":item.name,
+            "icon":icon,
+            "dragIcon":(item.dragIcon is Icon ? (item.dragIcon as Icon).clone() : iconContainer.getIcon(item.iconId)),
+            "attachedId":0,
+            "category":item.category,
+            "sandboxItem":item
+         };
+      }
+
+      // A double click's item into the sandbox: the slot chosen when it takes the item, else the
+      // first slot shown that takes it and is empty, else the first that takes it; nothing when a
+      // slot holds that attachment already (and none is chosen) or none takes it.
+      protected function sandboxPick(item:Object) : Boolean
+      {
+         var category:int = int(item.category);
+         var dictId:int = int(item.dictId);
+         var slot:UpgradeSlot = null;
+         var first:UpgradeSlot = null;
+         var each:UpgradeSlot = null;
+         if(Boolean(this._chosenSlot) && this.takes(this._chosenSlot,category,dictId))
+         {
+            return this.sandboxPut(this._chosenSlot,item);
+         }
+         for each(each in this.weaponAttachmentSlots())
+         {
+            if(this._sandbox.dictIn(each.index) == dictId)
+            {
+               return false;
+            }
+         }
+         for each(each in this.weaponAttachmentSlots())
+         {
+            if(this.takes(each,category,dictId))
+            {
+               if(!each.data)
+               {
+                  slot = each;
+                  break;
+               }
+               if(first == null)
+               {
+                  first = each;
+               }
+            }
+         }
+         return this.sandboxPut(slot != null ? slot : first,item);
+      }
+
+      // An item into one of the sandbox's slots (a double click's, a drop's): only where it fits
+      // with nothing in its way (takes: the pairs, SecondSights, PartExcludes as the slots show
+      // them); shown at once, the game's bench told (RangeSandbox.put). False when it does not go.
+      protected function sandboxPut(slot:UpgradeSlot, item:Object) : Boolean
+      {
+         if(slot == null || item == null || this._attachmentSlots.indexOf(slot) < 0 || !this.takes(slot,int(item.category),int(item.dictId)))
+         {
+            return false;
+         }
+         var held:Object = this._sandbox.heldIn(slot.index);
+         if(held != null && int(held.dictId) == int(item.dictId))
+         {
+            return false;
+         }
+         this.revealAttachment(slot);
+         this._sandbox.put(slot.index,item);
+         this._side = this._sandbox.side;
+         slot.setData(this.sandboxSlotData(item));
+         this.showPlacement();
+         return true;
+      }
+
+      // Go: the sandbox's build to the range (RangeLaunch, the long SR1 form); the window closes
+      // first. False, and nothing done, when no sandbox is open or the player cannot go now.
+      public function sandboxGo() : Boolean
+      {
+         if(this._sandbox == null || !RangeLaunch.canGo())
+         {
+            return false;
+         }
+         var text:String = this._sandbox.text();
+         this.closePopup();
+         return RangeLaunch.start(text);
+      }
+
+      // The owned workshop's "Go to shooting range" (docs/notes/shooting-range-menu.md, "The workshop's
+      // button"): offered for an owned weapon the server has (no guessed id), outside the sandbox
+      // (its strip has its own Go) and the decal editor, with no attach waiting for its buy's
+      // answer (_buying), and where the inventory's entry is (RangeEntry.offered). Everything else
+      // the window shows is the account's already: each put, drop and side went out at once.
+      protected function rangeOffered() : Boolean
+      {
+         if(this._data == null || hostDictId < 0 || this._sandbox != null || this.decalControl.visible || this._inventory == null)
+         {
+            return false;
+         }
+         var itemId:uint = uint(this._data.itemId);
+         if(itemId == 0 || Guesses.guessedId(itemId) || !this._inventory.owns(itemId))
+         {
+            return false;
+         }
+         for(var waiting:Object in this._buying)
+         {
+            return false;
+         }
+         return RangeEntry.offered(this._data);
+      }
+
+      // The button's strip: centred below the model as the second sight's, at their scale, above both
+      // the band that strip shows in and the preview hint, so it covers and moves neither.
+      public function showRangeStrip() : void
+      {
+         var strip:RangeStrip = this.rangeStrip;
+         if(strip == null)
+         {
+            return;
+         }
+         if(!this.rangeOffered())
+         {
+            strip.visible = false;
+            return;
+         }
+         var itemId:uint = uint(this._data.itemId);
+         if(this._rangeItem != itemId)
+         {
+            // the round starts as the sandbox's: the chosen kit's round for the weapon, else the
+            // lowest it takes (RangeSandbox's rule)
+            var dictId:int = int(this._data.dictId);
+            var start:RangeSandbox = new RangeSandbox(dictId,itemId,{},SightPlace.LEFT,Boolean(this._inventory) ? this._inventory.roundsFor(dictId) : [],kitRound(dictId));
+            this._rangeItem = itemId;
+            this._rangeRounds = start.rounds;
+            this._rangeRound = start.round;
+         }
+         strip.show(this._rangeRound,this._rangeRounds.length);
+         var room:Number = this.container.x + x;
+         var scale:Number = Math.min(1,Math.max(1,room - 48) / SecondSightPanel.WIDTH);
+         strip.scaleX = strip.scaleY = scale;
+         strip.x = Math.round((room - RangeStrip.WIDTH * scale) / 2 - x);
+         var bottom:Number = MainScene.stageHeight - y;
+         // the second sight's strip's top (showPlacement) and the preview hint's (PreviewHint.place)
+         var band:Number = Math.min(bottom - 96 - SecondSightPanel.HEIGHT * scale,bottom - 119);
+         strip.y = Math.round(band - 8 - RangeStrip.HEIGHT * scale);
+      }
+
+      // The button: the window closes first (as Go's: LobbyMenu.closeModifierWindow's exit_item_upgrade
+      // goes before the ask), then the launch with the long SR1 form of the weapon as the account has
+      // it (savedFit: what the window shows, each change having gone out when made) and the round
+      // chosen, made by RangeSandbox's own text() (no sandbox is begun: no guard, no bench). The
+      // lobby keeps the gun's records of the modules and parts it names, so the chosen reticles go
+      // too. Nothing is saved or bought. False, and nothing done, when it is not offered now.
+      public function rangeGo() : Boolean
+      {
+         if(!this.rangeOffered())
+         {
+            this.showRangeStrip();
+            return false;
+         }
+         var text:String = this.rangeText();
+         this.closePopup();
+         return RangeLaunch.start(text);
+      }
+
+      // The ask the button sends now (the harness's too).
+      public function rangeText() : String
+      {
+         // the inventory's item (the window may show a kit's copy of it), as the sandbox reads it
+         var owned:ItemData = inventoryItem(uint(this._data.itemId)) as ItemData;
+         if(owned == null)
+         {
+            owned = this._data;
+         }
+         var fit:Object = savedFit(owned);
+         return new RangeSandbox(int(owned.dictId),uint(owned.itemId),fit.held,int(fit.side),this._rangeRounds,this._rangeRound).text();
+      }
+
+      public function get rangeRound() : int
+      {
+         return this._rangeRound;
+      }
+
+      private function onRangeGo(event:ButtonEvent) : void
+      {
+         this.rangeGo();
+      }
+
+      // The picker's arrows: the next or the previous round the weapon takes, round the list.
+      private function onRangeRound(event:ButtonEvent) : void
+      {
+         var count:int = this._rangeRounds.length;
+         if(count == 0 || !this.rangeStrip.visible)
+         {
+            return;
+         }
+         var at:int = this._rangeRounds.indexOf(this._rangeRound);
+         var step:int = event.currentTarget == this.rangeStrip.picker.prevRound ? -1 : 1;
+         this._rangeRound = int(this._rangeRounds[((at + step) % count + count) % count]);
+         this.showRangeStrip();
+      }
+
+      // Reset: back to the start (RangeSandbox.reset).
+      public function sandboxReset() : void
+      {
+         if(this._sandbox == null)
+         {
+            return;
+         }
+         this._sandbox.reset();
+         this.showSandbox();
+         this.showPlacement();
+      }
+
+      // The state shown (the harness's).
+      public function get sandbox() : RangeSandbox
+      {
+         return this._sandbox;
+      }
+
+      private function onSandboxRound(event:ButtonEvent) : void
+      {
+         if(this._sandbox == null)
+         {
+            return;
+         }
+         this._sandbox.stepRound(event.currentTarget == this.sandboxPanel.prevRound ? -1 : 1);
+         this.showSandboxPanel();
+      }
+
+      private function onSandboxReset(event:ButtonEvent) : void
+      {
+         this.sandboxReset();
+      }
+
+      private function onSandboxGo(event:ButtonEvent) : void
+      {
+         this.sandboxGo();
+      }
+
+      // The strip below the model: over the second sight's when that shows, else where it would be.
+      protected function showSandboxPanel() : void
+      {
+         var panel:SandboxPanel = this.sandboxPanel;
+         if(panel == null)
+         {
+            return;
+         }
+         if(this._sandbox == null)
+         {
+            panel.visible = false;
+            return;
+         }
+         panel.show(this._sandbox.round,this._sandbox.rounds.length,RangeLaunch.canGo());
+         var room:Number = this.container.x + x;
+         panel.scaleX = panel.scaleY = Math.min(1,Math.max(1,room - 48) / SandboxPanel.WIDTH);
+         panel.x = Math.round((room - SandboxPanel.WIDTH * panel.scaleX) / 2 - x);
+         var bottom:Number = this.placement.visible ? this.placement.y - 8 : MainScene.stageHeight - y - 96;
+         panel.y = Math.round(bottom - SandboxPanel.HEIGHT * panel.scaleY);
+      }
+
+      // A weapon with nothing that fits, in the sandbox: a line where the slots would be.
+      protected function showNothingFits() : void
+      {
+         if(this._nothingFits == null)
+         {
+            return;
+         }
+         this._nothingFits.visible = this._sandbox != null && this._attachmentSlots.length == 0;
+         if(this._nothingFits.visible)
+         {
+            var format:TextFormat = new TextFormat("Calibri",18,0xB4C0C7,true);
+            format.align = "center";
+            this._nothingFits.defaultTextFormat = format;
+            this._nothingFits.text = LocalizationData.getName("st_srp_range_nothing_fits");
+         }
+      }
+
       private function completeRelocate(result:Object) : void
       {
          var dragEvent:DragEvent = result.dragEvent;

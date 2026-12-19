@@ -369,6 +369,8 @@ pub enum ClientMessage {
     /// `4E 06` whose text is a room create (`rooms::RoomCreate`), not a search: srp's lobby
     /// movie's create in one request.
     RoomCreate(Result<super::rooms::RoomCreate, super::rooms::BadCreate>),
+    /// `4E 06` whose text is a shooting range's ask (`range::RangeAsk`), not a search.
+    RangeAsk(Result<super::range::RangeAsk, super::range::BadAsk>),
     /// `4F`: the chat channels' ids by channel number, and the language
     /// (0 english, 1 russian, 2 ukrainian, 3 german, 4 polish).
     Subscribe {
@@ -674,9 +676,10 @@ fn parse_body(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             }),
             6 => {
                 let name = r.str()?;
-                match super::rooms::RoomCreate::parse(&name) {
-                    Some(create) => M::RoomCreate(create),
-                    None => M::Friendship(FriendshipAction::FindPlayers { name }),
+                match (super::rooms::RoomCreate::parse(&name), super::range::RangeAsk::parse(&name)) {
+                    (Some(create), _) => M::RoomCreate(create),
+                    (None, Some(ask)) => M::RangeAsk(ask),
+                    (None, None) => M::Friendship(FriendshipAction::FindPlayers { name }),
                 }
             }
             sub => return Err(r.unknown_sub(sub)),

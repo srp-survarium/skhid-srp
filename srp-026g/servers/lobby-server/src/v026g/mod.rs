@@ -110,6 +110,7 @@ mod patch_check;
 mod play;
 mod presets;
 pub mod pvb;
+pub mod range;
 mod replay;
 mod room_chat;
 pub mod rooms;
@@ -134,6 +135,7 @@ use std::time::{Duration, Instant};
 
 use session::v026g::GameAccounts;
 use session::v026g::balance::Weights;
+use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
 use session::{LockExt, SessionStore};
@@ -145,6 +147,7 @@ pub use patch_check::{
     check_min_patch_revision, min_patch_revision_from_env, newest_patch_revision,
 };
 pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
+pub use range::range_match;
 
 /// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery and
 /// Arms Race (20, the same way),
@@ -223,6 +226,8 @@ pub struct Settings {
     pub rooms: rooms::Config,
     /// [`Profile`]: what `srp` runs.
     pub profile: Profile,
+    /// The shooting range (`SRP_SHOOTING_RANGE`, the range map; `range`).
+    pub range: range::Config,
 }
 
 /// As which server the lobby runs: `srp` sets it from its own (`login_server::offline_sync::Profile`) when it starts
@@ -336,6 +341,7 @@ impl Settings {
         Self {
             pvb: pvb::Config::from_env(),
             rooms: rooms::Config::from_env(),
+            range: range::Config::from_env(),
             balance,
             min_patch_revision,
             bind: config.bind_addr(),
@@ -366,6 +372,7 @@ impl Settings {
             pvb: pvb::Config::default(),
             rooms: rooms::Config::default(),
             profile: Profile::Online,
+            range: range::Config::default(),
         }
     }
 }
@@ -560,6 +567,9 @@ pub struct Lobby {
     /// "Watch replay" (`replay`): srp's replays, shared with the match
     /// server and the web page; none, every ask is answered `off`.
     replays: Option<Arc<Replays>>,
+    /// The shooting range's tokens (`range`), shared with the web page; none: an online ask is
+    /// refused (code 8).
+    range_desk: Option<Arc<RangeDesk>>,
 }
 
 /// How long the loop waits for a datagram before it looks at its timers.
@@ -587,12 +597,19 @@ impl Lobby {
             settings,
             relays,
             replays: None,
+            range_desk: None,
         })
     }
 
     /// The replays the History's "Watch replay" asks for (`replay`).
     pub fn with_replays(mut self, replays: Arc<Replays>) -> Self {
         self.replays = Some(replays);
+        self
+    }
+
+    /// The shooting range's tokens the web page serves (`range`).
+    pub fn with_range_desk(mut self, desk: Arc<RangeDesk>) -> Self {
+        self.range_desk = Some(desk);
         self
     }
 
@@ -619,6 +636,7 @@ impl Lobby {
         );
         core.packet_log = PacketLog::from_env();
         core.replays = self.replays.as_deref();
+        core.range_desk = self.range_desk.as_deref();
         let mut socket = udp_transport::relay::Datagrams::new(
             &self.socket, self.relays.clone(),
         )?;

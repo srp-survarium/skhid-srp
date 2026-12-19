@@ -136,6 +136,8 @@ ORG CAVE
     jmp near early                  ; +1Eh 0x284B7C (setup_profile's early return)
 kit_apply:
     dd 0                            ; +23h patch 68's weapon_kit_preview_apply, written by the build (0: none)
+bench_find:
+    dd 0                            ; +27h patch 418's range_bench_on_find, written by the build (0: none)
 
 ; 0x29A9B2 `mov edx,[esi+4620h]` -> call relocate + nop: edi = the host,
 ; ebx = the upgrade, cl = the slot, esi = the account's profile, eax = the
@@ -277,14 +279,18 @@ pop_op:
 ; shown from the account's profile: eax = the scratch, the queue applied to
 ; the item's record, the kit's revision the last one given while the
 ; item's upgrades are those it was given for. Every other register kept, as
-; find_kit_or_show (xmm0 not).
+; find_kit_or_show (xmm0 not). An item no kit shows and the stash does not
+; show either goes to patch 418 (bench_find, written by the build: the
+; shooting range's sandbox weapon, which no inventory holds), cdecl
+; (the profile given, the item id, &{kit, profile}): it leaves the kit -1
+; for every item but its own.
 find:
     push eax
     call FIND
     pushad                          ; [esp+28] eax, [esp+24] ecx, [esp+20] edx, [esp+32] the profile given
     mov ebp, [esp+32]
     test edx, edx
-    js .ret
+    js .bench
     test ebp, ebp
     jz .ret
     mov eax, [GAME_ALLOCATOR]
@@ -363,6 +369,24 @@ find:
     popad
     add esp, 4
     ret
+.bench:
+    cmp dword [bench_find], 0
+    je .ret
+    push -1                         ; the answer's profile
+    push -1                         ; the answer's kit
+    mov eax, esp
+    push eax
+    push dword [esp+4+8+24]         ; the item id (pushad's ecx)
+    push ebp                        ; the profile given
+    call [bench_find]
+    add esp, 12
+    pop edx
+    pop eax
+    test edx, edx
+    js .ret
+    mov [esp+20], edx               ; the kit
+    mov [esp+28], eax               ; the profile it is shown from
+    jmp .ret
 
 ; edi = a record, ebx = the state: the queue applied in order, as the
 ; server does. With patch 68 (kit_apply, written by the build): its

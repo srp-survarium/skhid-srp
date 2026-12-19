@@ -54,6 +54,7 @@ package survarium.player
    import survarium.char.SkillBuilds;
    import survarium.rooms.RoomsLook;
    import survarium.rooms.RoomsWindow;
+   import survarium.range.RangeSandbox;
    
    public class LocalPlayerProfile extends PlayerProfileBase implements ILocalPlayerProfile
    {
@@ -265,12 +266,19 @@ package survarium.player
          sendItemCall(name,args,told);
       }
 
+      // While the shooting range's sandbox is open (RangeSandbox.refuses) no item call goes out:
+      // each is dropped (its caller told so), as is a kit's move or a sale.
       private static function sendItemCall(name:String, args:Array, told:Function) : void
       {
          var at:Array = ITEM_ARGS[name];
          if(at == null)
          {
             throw new Error("itemCall: " + name + " is not in ITEM_ARGS");
+         }
+         if(RangeSandbox.refuses(name,args))
+         {
+            dropCall({kind:Guesses.CALL,name:name,args:args,at:at,told:told});
+            return;
          }
          var made:Object = {kind:Guesses.CALL,name:name,args:args,at:at,told:told};
          var step:int = me == null ? Guesses.ASK : me._guesses.guess(made);
@@ -517,6 +525,10 @@ package survarium.player
       // of an item bought by guess are held: sent at the buy's answer, with the server's id.
       private function predictMove(moves:Array) : *
       {
+         if(RangeSandbox.refuses("relocate_item",moves))
+         {
+            return false;
+         }
          var made:Object = this.movesGuess(moves);
          var step:int = made == null ? Guesses.ASK : this._guesses.guess(made);
          if(step == Guesses.DROP)
@@ -670,6 +682,10 @@ package survarium.player
       // after the last. One draw per sale rebuilt the whole inventory list each time.
       public static function sellAll(sales:Array) : void
       {
+         if(RangeSandbox.refuses("sell_ok_clicked",sales))
+         {
+            return;
+         }
          var drawn:int = 0;
          for each(var made:Object in sales)
          {
