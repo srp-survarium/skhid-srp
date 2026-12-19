@@ -317,6 +317,24 @@ mod tests {
         assert_eq!(parse_record(lf.as_bytes()), self::record());
     }
 
+    /// The samples srp_offline's reader of these records is held to
+    /// (srp-026g/servers/srp/src/offline/checked.rs: it takes a file's
+    /// SHA-256 from them by the same rule): change the format or the rule
+    /// there, here and in the files together.
+    #[test]
+    fn the_samples_srp_offline_reads_are_these_records() {
+        let crlf = |text: &str| text.replace("\r\n", "\n").replace('\n', "\r\n").into_bytes();
+        let patches = crlf(include_str!("../tests/data/updater_skhid.patches.checked"));
+        let record = parse_record(&patches);
+        assert_eq!(record.files.iter().map(|f| f.number).collect::<Vec<_>>(), [97, 108]);
+        assert_eq!(record.files[0].sha256, digest(b"97"));
+        assert_eq!(write_record(&record), patches);
+        let base = crlf(include_str!("../tests/data/updater_skhid.base.checked"));
+        let checked = crate::base::Checked::parse(&base).unwrap();
+        assert_eq!(checked.sha256, digest(b"base"));
+        assert_eq!(checked.write(), base);
+    }
+
     #[test]
     fn a_record_that_cannot_be_read_is_none() {
         let good = String::from_utf8(write_record(&record())).unwrap();

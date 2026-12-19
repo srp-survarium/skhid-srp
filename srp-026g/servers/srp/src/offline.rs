@@ -32,6 +32,8 @@ use session::v026g::{GameAccounts, SqliteGameRepository};
 
 use crate::v026g::{Options, Stack};
 
+mod checked;
+
 /// The login server's TCP port; the lobby's UDP port is the next, the match
 /// server's the one after.
 pub const LOGIN_PORT: u16 = 47234;
@@ -92,6 +94,16 @@ impl Folders {
         self.data.join("made-of-game-data.txt")
     }
 
+    /// Held while `range` makes the game data ([`range_game_data_in_place`]).
+    fn game_data_lock(&self) -> PathBuf {
+        self.data.join("server-game-data.lock")
+    }
+
+    /// The updater's folder, where it keeps its records ([`checked`]).
+    fn updater(&self) -> PathBuf {
+        self.game.join("binaries").join("x86")
+    }
+
     fn logs(&self) -> PathBuf {
         self.game.join("logs")
     }
@@ -117,12 +129,7 @@ pub struct DataLock(#[expect(dead_code, reason = "held, not read")] File);
 
 impl DataLock {
     fn file(folders: &Folders) -> io::Result<File> {
-        fs::create_dir_all(&folders.data)?;
-        File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(folders.data.join("srp_offline.lock"))
+        lock_file(folders, &folders.data.join("srp_offline.lock"))
     }
 
     /// Waits for whoever holds it.
@@ -141,6 +148,12 @@ impl DataLock {
             Err(fs::TryLockError::Error(error)) => Err(error),
         }
     }
+}
+
+/// The lock file at `path` in `folders`' data, made if it is not there; not locked yet.
+fn lock_file(folders: &Folders, path: &Path) -> io::Result<File> {
+    fs::create_dir_all(&folders.data)?;
+    File::options().create(true).truncate(false).write(true).open(path)
 }
 
 /// How `sync` ended: its exit code.
@@ -305,7 +318,7 @@ pub fn prepare(
             patches.len()
         );
         let _ = fs::remove_file(folders.made_of());
-        write_whole(&folders.game_data(), &built_game_data(&db, &patches)?)?;
+        write_whole(&folders.game_data(), &built_game_data(folders, &db, &patches)?)?;
     }
     let data = survarium::v026g::game_data::init_from(&folders.game_data())
         .map_err(|error| error.to_string())?;
@@ -317,9 +330,29 @@ pub fn prepare(
     Ok(data)
 }
 
-/// The server's game data made of `db` and `patches`: its bytes.
-fn built_game_data(db: &Path, patches: &[PathBuf]) -> Result<Vec<u8>, String> {
-    use resources_db::server::{PatchFile, build, url_in};
+/// The server's game data made of `db` and `patches`, the archives of `folders`' game: its bytes. It names the sha256 of
+/// each archive: the updater's where its record vouches for the file as it is now ([`checked`]), else the file is read
+/// whole to hash it (21 GB in all, which a slow disk takes minutes for). The bytes are the same either way.
+fn built_game_data(folders: &Folders, db: &Path, patches: &[PathBuf]) -> Result<Vec<u8>, String> {
+    let records = checked::Checked::read(&folders.updater());
+    let now = checked::now();
+    game_data_of(db, patches, &|path| {
+        let name = path.file_name()?.to_str()?;
+        let sum = checked::Identity::of(path).and_then(|file| records.sum(name, &file, now));
+        if sum.is_none() {
+            log::info!("srp_offline: {name}: no record of the updater's vouches for it; read whole to hash it");
+        }
+        sum
+    })
+}
+
+/// [`built_game_data`] with the archives' sums `known` gives.
+fn game_data_of(
+    db: &Path,
+    patches: &[PathBuf],
+    known: &resources_db::server::KnownSums<'_>,
+) -> Result<Vec<u8>, String> {
+    use resources_db::server::{PatchFile, build_knowing, url_in};
     // The data names the URLs the players' updater takes a patch from;
     // the offline server offers none.
     let patches: Vec<PatchFile> = patches
@@ -332,39 +365,60 @@ fn built_game_data(db: &Path, patches: &[PathBuf]) -> Result<Vec<u8>, String> {
             )],
         })
         .collect();
-    let built = build(db, &patches, None).map_err(|error| error.to_string())?;
+    let built = build_knowing(db, &patches, None, known).map_err(|error| error.to_string())?;
     Ok(built.bytes)
 }
 
 /// `srp_offline range`'s game data: as [`prepare`] makes and reads it, without the bots' maps and without the
-/// [`DataLock`], which a running `serve` holds for as long as it runs. In place when `made-of.txt` ([`prepare`]'s) or
-/// `made-of-game-data.txt` (this function's) names the game folder's files as they are now.
+/// [`DataLock`], which a running `serve` holds for as long as it runs.
+pub fn range_game_data(
+    folders: &Folders,
+) -> Result<&'static survarium::v026g::game_data::GameData, String> {
+    range_game_data_in_place(folders)?;
+    survarium::v026g::game_data::init_from(&folders.game_data()).map_err(|error| error.to_string())
+}
+
+/// Makes the game data unless it is in place: `made-of.txt` ([`prepare`]'s) or `made-of-game-data.txt` (this
+/// function's) names the game folder's files as they are now.
 ///
 /// Safe beside a `serve` or another `range` that makes it at the same moment: each writes the data whole through a
 /// file of its own and moves it into place, then its own record, so a reader finds the old data or a new one, never
 /// half of one, and two builders of the same files write the same bytes. It never writes `made-of.txt`: a `serve`
 /// after it still makes its bots' maps (and the game data again, once).
-pub fn range_game_data(
-    folders: &Folders,
-) -> Result<&'static survarium::v026g::game_data::GameData, String> {
+///
+/// One `range` at a time makes it ([`Folders::game_data_lock`]): the updater leaves a host that is late to finish its
+/// work alone, and the host of the next try waits for that one's data instead of starting from nothing beside it.
+fn range_game_data_in_place(folders: &Folders) -> Result<(), String> {
     use resources_db::server::archives_in;
     let (db, patches) = archives_in(&folders.game).map_err(|error| error.to_string())?;
     let made_of = made_of(std::iter::once(&db).chain(&patches))
         .map_err(|error| format!("{}: {error}", folders.game.display()))?;
     let names_now = |record: PathBuf| fs::read_to_string(record).is_ok_and(|kept| kept == made_of);
-    let fresh = folders.game_data().is_file()
-        && (names_now(folders.made_of()) || names_now(folders.game_data_made_of()));
-    if !fresh {
-        log::info!(
-            "srp_offline range: making the server's game data of {} and {} patch(es) (minutes)",
-            db.display(),
-            patches.len()
-        );
-        write_whole_alone(&folders.game_data(), &built_game_data(&db, &patches)?)?;
-        write_whole_alone(&folders.game_data_made_of(), made_of.as_bytes())?;
-        log::info!("srp_offline range: the game data is made");
+    let in_place = || {
+        folders.game_data().is_file()
+            && (names_now(folders.made_of()) || names_now(folders.game_data_made_of()))
+    };
+    if in_place() {
+        return Ok(());
     }
-    survarium::v026g::game_data::init_from(&folders.game_data()).map_err(|error| error.to_string())
+    let lock = lock_file(folders, &folders.game_data_lock()).and_then(|file| file.lock().map(|()| file));
+    if let Err(error) = &lock {
+        // Only the waiting is lost.
+        log::warn!("srp_offline range: {}: {error}", folders.game_data_lock().display());
+    }
+    if in_place() {
+        log::info!("srp_offline range: another range made the server's game data");
+        return Ok(());
+    }
+    log::info!(
+        "srp_offline range: making the server's game data of {} and {} patch(es)",
+        db.display(),
+        patches.len()
+    );
+    write_whole_alone(&folders.game_data(), &built_game_data(folders, &db, &patches)?)?;
+    write_whole_alone(&folders.game_data_made_of(), made_of.as_bytes())?;
+    log::info!("srp_offline range: the game data is made");
+    Ok(())
 }
 
 /// `srp_offline range`: the setup at `setup` read and deleted, the game data ([`range_game_data`]), and its one match
@@ -580,7 +634,81 @@ fn utc_stamp(seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::to_make;
+    use std::collections::BTreeMap;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use super::*;
+
+    /// A game's folder of its own with a `resources.db` and a patch, removed after.
+    struct Game(Folders);
+
+    impl Game {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("srp-offline-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            let game = Self(Folders::of_game(path));
+            game.archive("resources.db", "stock");
+            game.archive("resources.db.patch_97", "patched");
+            game
+        }
+
+        fn archive(&self, name: &str, item: &str) {
+            let files = BTreeMap::from([("gameplay/items/item.options".to_owned(), item.as_bytes().to_vec())]);
+            fs::write(self.0.game.join(name), resources_db::write::write(&files).unwrap()).unwrap();
+        }
+
+        fn data(&self) -> Vec<u8> {
+            fs::read(self.0.game_data()).unwrap()
+        }
+    }
+
+    impl Drop for Game {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0.game);
+        }
+    }
+
+    #[test]
+    fn a_range_makes_the_game_data_once_and_again_when_an_archive_changed() {
+        let game = Game::new("range-data");
+        range_game_data_in_place(&game.0).unwrap();
+        let made = game.data();
+        let (db, patches) = resources_db::server::archives_in(&game.0.game).unwrap();
+        assert_eq!(patches.len(), 1);
+        assert_eq!(made, game_data_of(&db, &patches, &|_| None).unwrap());
+        // In place: not made again.
+        fs::write(game.0.game_data(), b"kept").unwrap();
+        range_game_data_in_place(&game.0).unwrap();
+        assert_eq!(game.data(), b"kept");
+        game.archive("resources.db.patch_97", "patched again");
+        range_game_data_in_place(&game.0).unwrap();
+        assert_ne!(game.data(), made);
+        assert!(!game.0.made_of().exists(), "serve's record is serve's");
+    }
+
+    /// The host of a second try waits for the first one's work and takes it.
+    #[test]
+    fn a_range_waits_for_the_one_that_makes_the_game_data_and_takes_it() {
+        let game = Game::new("range-waits");
+        let folders = &game.0;
+        let first = lock_file(folders, &folders.game_data_lock()).unwrap();
+        first.lock().unwrap();
+        thread::scope(|scope| {
+            let (done, over) = mpsc::channel();
+            scope.spawn(move || done.send(range_game_data_in_place(folders)));
+            assert!(over.recv_timeout(Duration::from_millis(300)).is_err(), "it waits");
+            let (db, patches) = resources_db::server::archives_in(&folders.game).unwrap();
+            write_whole_alone(&folders.game_data(), b"the first one's").unwrap();
+            let files = made_of(std::iter::once(&db).chain(&patches)).unwrap();
+            write_whole_alone(&folders.game_data_made_of(), files.as_bytes()).unwrap();
+            drop(first);
+            assert_eq!(over.recv_timeout(Duration::from_secs(20)), Ok(Ok(())));
+        });
+        assert_eq!(game.data(), b"the first one's");
+    }
 
     /// The map files the updater's ledger names are its own: only the others are made.
     #[test]
