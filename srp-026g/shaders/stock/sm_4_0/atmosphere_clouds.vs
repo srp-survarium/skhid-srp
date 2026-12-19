@@ -7,9 +7,9 @@ struct v_in
 {
 	float4	position	: POSITION;
 	float2	tc			: TEXCOORD0;
-	float3	normal		: TEXCOORD1;
-	float3	tangent		: TEXCOORD2;
-	float3	binormal	: TEXCOORD3;
+	float3	tangent		: TEXCOORD1;
+	float3	binormal	: TEXCOORD2;
+	float3	normal		: TEXCOORD3;
 };
 
 struct v2p_atmosphere_clouds
@@ -19,9 +19,9 @@ struct v2p_atmosphere_clouds
 	float3	object_position	: TEXCOORD1;
 	float3	view_direction	: TEXCOORD2;
 	float2	tc				: TEXCOORD3;
-	float3	normal			: TEXCOORD4;
-	float3	tangent			: TEXCOORD5;
-	float3	binormal		: TEXCOORD6;
+	float3	tangent			: TEXCOORD4;
+	float3	binormal		: TEXCOORD5;
+	float3	normal			: TEXCOORD6;
 };
 
 void main( in v_in I, out v2p_atmosphere_clouds O )
@@ -41,7 +41,7 @@ void main( in v_in I, out v2p_atmosphere_clouds O )
 	O.view_direction	= normalize( world.xyz - eye_position);
 	O.tc				= I.tc*float2( 1.0f, 0.96f);
 	O.tc.x				+= sky_clouds_parameters2.z*scene_time*0.01f;
-	O.normal			= float3( dot( I.normal, row_x.xyz), dot( I.normal, row_y.xyz), dot( I.normal, row_z.xyz));
 	O.tangent			= float3( dot( I.tangent, row_x.xyz), dot( I.tangent, row_y.xyz), dot( I.tangent, row_z.xyz));
 	O.binormal			= float3( dot( I.binormal, row_x.xyz), dot( I.binormal, row_y.xyz), dot( I.binormal, row_z.xyz));
+	O.normal			= float3( dot( I.normal, row_x.xyz), dot( I.normal, row_y.xyz), dot( I.normal, row_z.xyz));
 }

@@ -21,9 +21,9 @@ struct v2p_atmosphere_clouds
 	float3	object_position	: TEXCOORD1;
 	float3	view_direction	: TEXCOORD2;
 	float2	tc				: TEXCOORD3;
-	float3	normal			: TEXCOORD4;
-	float3	tangent			: TEXCOORD5;
-	float3	binormal		: TEXCOORD6;
+	float3	tangent			: TEXCOORD4;
+	float3	binormal		: TEXCOORD5;
+	float3	normal			: TEXCOORD6;
 };
 
 float4 main( v2p_atmosphere_clouds I ) : SV_Target
@@ -43,10 +43,10 @@ float4 main( v2p_atmosphere_clouds I ) : SV_Target
 	normal.z				= sqrt( saturate( 1.0f - dot( normal.xy, normal.xy)));
 	normal.y				= -normal.y;
 	normal					= normalize( normal);
-	normal					= normalize( normal.x*I.normal + normal.y*I.tangent + normal.z*I.binormal);
+	normal					= normalize( normal.x*I.tangent + normal.y*I.binormal + normal.z*I.normal);
 #endif // #if CONFIG_LOD_INDEX && CONFIG_TNORMAL
 
-	float4	fog				= calculate_fog( normalize( I.world_position)*sky_clouds_parameters4.y, t_rayleigh_scattering);
+	float4	fog				= calculate_fog( normalize( I.world_position)*sky_clouds_parameters4.y, to_sun_direction, t_rayleigh_scattering);
 
 #if CONFIG_LOD_INDEX
 #	if !CONFIG_TNORMAL

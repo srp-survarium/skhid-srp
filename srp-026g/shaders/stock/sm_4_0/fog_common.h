@@ -4,16 +4,17 @@
 #include "common.h"
 #include "gbuffer.h"
 
-// The fog over a view vector (from the eye): a height fog (atmosphere_parameters3: start, range, height
-// falloff, base height; atmosphere_parameters2: colour, density), lit toward the sun
-// (atmosphere_parameters1.z, .w), and the scattering table's colour over distance
-// (atmosphere_parameters1.x, .y; atmosphere_parameters0.w). Its colour premultiplied, its alpha clamped.
-float4 calculate_fog( float3 view, Texture2D rayleigh_scattering )
+// The fog over a view vector (from the eye): a height fog (atmosphere_parameters3: start, range,
+// height falloff, base height; atmosphere_parameters2: colour, density) lit toward to_sun (the sun,
+// or a light; atmosphere_parameters1.z, .w), and the scattering table's colour over distance
+// (atmosphere_parameters1.x, .y; atmosphere_parameters0.w). Its colour divided by its alpha, which
+// is clamped.
+float4 calculate_fog( float3 view, float3 to_sun, Texture2D rayleigh_scattering )
 {
 	float	distance		= length( view);
 	float3	direction		= normalize( view);
 	float3	rayleigh		= rayleigh_scattering.SampleLevel( s_linear, min( distance/1300.f, 0.8f).xx, 0).xyz;
-	float	sun				= pow( max( dot( direction, to_sun_direction), 0.f), atmosphere_parameters1.w);
+	float	sun				= pow( max( dot( direction, to_sun), 0.f), atmosphere_parameters1.w);
 	float	scattering		= pow( abs( 1.f - exp( -max( distance - atmosphere_parameters1.x, 0.001f)/atmosphere_parameters1.y)), 1.5f);
 	float3	scattered		= rayleigh*( atmosphere_parameters0.w*scattering);
 	float	eye_density		= min( exp( ( eye_position.y - atmosphere_parameters3.w)*-atmosphere_parameters3.z), 1.f);
