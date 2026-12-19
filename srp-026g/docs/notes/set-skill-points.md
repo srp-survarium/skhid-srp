@@ -3,8 +3,8 @@
 Status (2026-12-19): built on `feat/set-skill-points`: the table's nine rows (chosen by the rule
 below) and reader, the set ranks (state, database, `48 00`, settle at load), the kits' blocks, the
 presets list's rows, the skills window, the set card's line, the wiki's and the site's line with
-the new icon (modifiers cell 46), the texts. Compiled (`cargo check` of `survarium`, `session`,
-`lobby-server`, `web-server` with their tests; the lobby movie, 13 atlas cells); one unit case
+an icon a tree (modifiers cells 46-48), the texts. Compiled (`cargo check` of `survarium`, `session`,
+`lobby-server`, `web-server` with their tests; the lobby movie, 15 atlas cells); one unit case
 written, not run. Nothing played, no check run.
 
 The owner, 2026-12-19: "we need some armor set give new interesting bonus +5 skill points in a
@@ -33,7 +33,7 @@ the owner's words leave open.
   lines already).
 - The reader refuses, naming the row: points outside 1..=5 (`SetsTable::parse`), two sets of one
   tree with different points (`ArmourSets::resolve`: one pool a tree, mine), a tree the skills tree
-  has no skill of (`ArmourSets::check_trees`, run with it by `tables::check` and `shared`).
+  has no skill of, or one without an icon of its own (`ArmourSets::check_trees`, run by `tables::check`).
 - Which sets: the owner, 2026-12-19, "idk, you choose balance wise"; his standing words on sets, that
   they "should slightly improve whole equipment bonuses", "not make them stronger than mixing sets,
   more like bring everything to an equal level". So the points go to sets that are behind, never to
@@ -189,16 +189,24 @@ the owner's words leave open.
 - The kit panel's set badge counts a set with skill points as a set with a bonus; its card has the
   line "Skill points: <tree>  +5" (`st_srp_set_skill_points` and the tree's tab name).
 - The wiki's Sets table and the site's set card name the points beside the lines, with the icon.
-- **The icon** (the owner, 2026-12-19: "also draw good icon"): modifiers atlas cell 46
-  (`flash/lobby_menu/cells.tsv`), `cells/skill_points.png` drawn by
-  `scripts/set-skill-points/make_icon.py`: two ranks stacked upwards (the skills window's step up)
-  with a plus at the lower right (the badge place of the crate refill icon, cell 30), in the stock
-  cells' look (the grey body with a light top edge, a rank's left arm a facet in shade as the
-  stock shield's, the soft shadow, the stock drawings' size). One icon for every tree: the line
-  names the tree, and the trees' tab emblems are vector art of the original movie, not atlas
-  cells. `armour_sets::SKILL_POINTS_ICON` is its one number: the lobby's `Sets` table (`icon`)
-  and the presets list's `P;` row carry it to the movie, the site and the wiki read it (its
-  `mods/46` file comes with the release's icon build, which cuts every drawn cell).
+- **The icons**, one a tree (the owner, 2026-12-19: "also draw good icon", then on one icon for all
+  "almost but it needs to be different for each skill tree?"): the tree's emblem of the skills
+  window's tab (`lobby_menu.swf` sprite 2033, bitmaps) redrawn in the stock cells' look (the grey
+  body with a light top edge, a facet in shade as the stock shield's, the soft shadow, the stock
+  drawings' size) with a plus at the lower right (the badge place of the crate refill icon, cell
+  30), by `scripts/set-skill-points/make_icon.py` into `flash/lobby_menu/cells/`:
+  - survival, cell 46: the tab's syringe, plunger at the lower left, needle at the upper right;
+    the tab's cross behind it left out (beside the badge it read as a second plus);
+  - technical, cell 47: the tab's open bear trap seen from above, simplified to its jaws' ring
+    with inward teeth, the hinges at both ends and the pressure plate (its springs left out); not
+    the stock wrench and hammer (cell 20);
+  - anomalies, cell 48: the tab's leaf, its stem at the lower left, its midrib a groove.
+  `armour_sets::TREE_ICONS` is the one place a tree's icon is named (`SkillPoints::icon`): the
+  lobby's `Sets` table (`icon`) and the presets list's `P;` row carry it to the set card and the
+  skills window's set points, the wiki and the site read it (their `mods/<cell>` files come with
+  the release's icon build, which cuts every drawn cell). A set of a tree without an icon is refused
+  by the table check (`ArmourSets::check_trees`, `tables::check`: `srp` at start,
+  `srp-check-game-data`).
 - Texts in every `client-patches/localization/*.tsv`.
 
 ## In a match: ordinary skill points

@@ -908,7 +908,7 @@ package survarium.char
             addChild(this._setIcon);
          }
          var icons:IconContainer = IconContainer.getInstance("modifiers");
-         this._setIcon.bitmapData = pool != null && icons != null ? icons.iconData(uint(pool.icon)) : null;
+         this._setIcon.bitmapData = pool != null && icons != null && int(pool.icon) >= 0 ? icons.iconData(uint(pool.icon)) : null;
          this._setIcon.visible = this._setIcon.bitmapData != null;
          if(pool == null)
          {

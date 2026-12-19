@@ -268,7 +268,7 @@ package survarium.char
                   {
                      excluded[String(int(skill))] = true;
                   }
-                  pools[String(int(p[0]))] = {points:int(p[1]),kits:int(p[2]),set:String(p[3]),icon:int(p[4]),excluded:excluded};
+                  pools[String(int(p[0]))] = {points:int(p[1]),kits:int(p[2]),set:String(p[3]),icon:(p.length > 4 && p[4] != "" ? int(p[4]) : -1),excluded:excluded};
                }
                continue;
             }

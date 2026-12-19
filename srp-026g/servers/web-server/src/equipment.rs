@@ -27,7 +27,7 @@ use std::sync::OnceLock;
 use session::v026g::Wearers;
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::armour::{self, Armour, BodyPart, HitType};
-use survarium::v026g::armour_sets::{ArmourSets, Bonus, SKILL_POINTS_ICON, SkillPoints};
+use survarium::v026g::armour_sets::{ArmourSets, Bonus, SkillPoints};
 use survarium::v026g::skills::tree_name;
 use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::item_params::{self, ItemParams};
@@ -521,7 +521,7 @@ fn sets_html(lang: Lang, rows: &[(&Item, &ItemParams, &Armour, Group)]) -> Strin
 pub(crate) fn skill_points_line(lang: Lang, points: SkillPoints) -> (String, String, String) {
     let tree = tree_name(points.tree).map_or_else(|| points.tree.to_string(), |key| modifiers::text(lang, key));
     (
-        modifiers::glyph(IconSet::Modifier, &SKILL_POINTS_ICON.to_string()),
+        points.icon().map_or_else(String::new, |icon| modifiers::glyph(IconSet::Modifier, &icon.to_string())),
         format!("{}: {tree}", modifiers::text(lang, "st_srp_set_skill_points")),
         format!("+{}", points.points),
     )

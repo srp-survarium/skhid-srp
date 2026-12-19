@@ -67,10 +67,13 @@ const REFUSED: [usize; 8] = [
 /// spending of them, and five is the owner's number (`set-skill-points.md`).
 pub const MOST_SKILL_POINTS: u8 = 5;
 
-/// The modifiers atlas's cell of a set's skill points line (`flash/lobby_menu/cells.tsv`, drawn by
-/// `scripts/set-skill-points/make_icon.py`): the lobby's set card (the `Sets` table's `icon`), the
-/// wiki's Sets table and the site's set card show it.
-pub const SKILL_POINTS_ICON: u32 = 46;
+/// The modifiers atlas's cell of each tree's skill points line, `(tree, cell)`: its tab's emblem with
+/// a plus (`flash/lobby_menu/cells.tsv`, drawn by `scripts/set-skill-points/make_icon.py`). The one
+/// place a tree's icon is named: the lobby's set card (the `Sets` table's `icon`), the skills window's
+/// set points (the presets list's `P;` row), the wiki's Sets table and the site's set card read it
+/// ([`SkillPoints::icon`]). The table check refuses a set of a tree without one
+/// ([`ArmourSets::check_trees`]: `srp` at start, `srp-check-game-data`).
+const TREE_ICONS: [(u16, u32); 3] = [(3, 46), (4, 47), (5, 48)];
 
 /// Skill points a whole set gives, to spend in one tree only (`docs/notes/set-skill-points.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +83,14 @@ pub struct SkillPoints {
     pub tree: u16,
     /// 1 to [`MOST_SKILL_POINTS`].
     pub points: u8,
+}
+
+impl SkillPoints {
+    /// The modifiers atlas's cell of the line that shows them, the tree's ([`TREE_ICONS`]); none
+    /// only in data the table check refuses.
+    pub fn icon(self) -> Option<u32> {
+        TREE_ICONS.iter().find(|&&(tree, _)| tree == self.tree).map(|&(_, icon)| icon)
+    }
 }
 
 /// A set as the table says it.
@@ -482,7 +493,8 @@ impl ArmourSets {
                 });
                 Bonus { lines, srp }
             });
-            if let Some(points) = row.skill_points
+            let skill_points = row.skill_points;
+            if let Some(points) = skill_points
                 && let Some(other) = sets.iter().find(|set| {
                     set.skill_points.is_some_and(|other| other.tree == points.tree && other.points != points.points)
                 })
@@ -501,7 +513,7 @@ impl ArmourSets {
                 level,
                 pieces,
                 bonus,
-                skill_points: row.skill_points,
+                skill_points,
             });
         }
         if !wrong.is_empty() {
@@ -564,17 +576,14 @@ impl ArmourSets {
         SHARED.get_or_init(|| {
             let table =
                 SetsTable::parse(game_data::file(PATH)).unwrap_or_else(|why| panic!("{why}"));
-            let sets = Self::resolve(
+            Self::resolve(
                 &table,
                 Dictionary::shared(),
                 item_params::all(),
                 Modifications::shared(),
                 super::localization::shared(Language::English),
             )
-            .unwrap_or_else(|wrong| panic!("{}", refused(wrong)));
-            sets.check_trees(skills::SkillsTree::shared())
-                .unwrap_or_else(|wrong| panic!("{}", refused(wrong)));
-            sets
+            .unwrap_or_else(|wrong| panic!("{}", refused(wrong)))
         })
     }
 
@@ -593,16 +602,24 @@ impl ArmourSets {
             .map(|points| points.points)
     }
 
-    /// Whether every set's skill points name a tree `tree` has skills of; else what is wrong, a
-    /// line a set (`tables::check`, beside [`Self::resolve`], which has no tree).
+    /// Whether every set's skill points name a tree `tree` has skills of, and one with an icon of
+    /// its own ([`TREE_ICONS`]); else what is wrong, a line a set (`tables::check`, beside
+    /// [`Self::resolve`], which has no tree).
     pub fn check_trees(&self, tree: &skills::SkillsTree) -> Result<(), Vec<String>> {
-        let wrong: Vec<String> = self
-            .sets
-            .iter()
-            .filter_map(|set| Some((set, set.skill_points?)))
-            .filter(|(_, points)| !tree.skills.iter().any(|skill| skill.branch() == points.tree))
-            .map(|(set, points)| format!("`{}/skill_points`: the skills tree has no tree {}", set.key, points.tree))
-            .collect();
+        let mut wrong = Vec::new();
+        for (set, points) in self.sets.iter().filter_map(|set| Some((set, set.skill_points?))) {
+            if !tree.skills.iter().any(|skill| skill.branch() == points.tree) {
+                wrong.push(format!("`{}/skill_points`: the skills tree has no tree {}", set.key, points.tree));
+            }
+            if points.icon().is_none() {
+                wrong.push(format!(
+                    "`{}/skill_points`: tree {} has no icon of its skill points: draw one \
+                     (scripts/set-skill-points/make_icon.py, flash/lobby_menu/cells.tsv) and name it in \
+                     armour_sets::TREE_ICONS",
+                    set.key, points.tree
+                ));
+            }
+        }
         if wrong.is_empty() { Ok(()) } else { Err(wrong) }
     }
 
@@ -727,7 +744,8 @@ pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
 ///   piece, its copies and its other forms), its set's key, the slot it is worn in and the set's
 ///   slots it covers, space-separated (the Keeper's closed helmet the mask's: [`ArmourSets::whole`]);
 /// - `Sets.tsv`: a row a set, in the table's order: its key, its pieces' `dict_id`s, and the tree,
-///   points and icon ([`SKILL_POINTS_ICON`]) of its skill points (`set-skill-points.md`; 0 for none);
+///   points and icon ([`SkillPoints::icon`]) of its skill points (`set-skill-points.md`; 0, 0 and
+///   nothing for none);
 /// - `SetBonusLines.tsv`: a row a line of a set's bonus, in the table's order: its modification,
 ///   the line the cards print for one (its icon, property and value, as `RollRows` has them) and
 ///   what it adds to the kit's block (the player modifier's index, the value), which the lobby
@@ -758,8 +776,8 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
             .iter()
             .map(|piece| piece.dict_id.to_string())
             .collect();
-        let (tree, points, icon) =
-            set.skill_points.map_or((0, 0, 0), |points| (points.tree, points.points, SKILL_POINTS_ICON));
+        let (tree, points, icon) = set.skill_points.map_or((0, 0, None), |points| (points.tree, points.points, points.icon()));
+        let icon = icon.map_or_else(String::new, |icon| icon.to_string());
         names.push_str(&format!("{}\t{}\t{tree}\t{points}\t{icon}\n", set.key, ids.join(" ")));
         for line in set.bonus().map_or(&[][..], Bonus::lines) {
             let shown = modifications
