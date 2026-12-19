@@ -1015,6 +1015,49 @@ postprocessing quality breaks grass", Low and Medium, not High). PROVEN (bytecod
 `ssao-filter` (`../../shaders/sm_4_0/ssao_filter_upsample.ps`) gives the SSDO the centre tap
 there too, and sum(ssdo w) / sum(w) wherever a tap counts.
 
+**The sky in the pass (#4278).** The position target holds the far plane's distance on the sky:
+`copy_depth_rt.ps` turns the depth buffer into view depth, n f / (f - n) / (f / (f - n) - d), which
+at the cleared depth 1 is f (`near_far_invn_invf.y`) to the rounding of f / (f - n) beside 1 (1498.0
+for 0.05 and 1500 m, within 0.15 % for the planes tried). The stages after this one take the same
+constant for the far plane (`light.vs`, `accum_mask.vs`, `shadow_mask.vs`). No program reads the
+pass's result on the sky: the composition reads every target at its own pixel (`composition.ps`,
+`ssdo_common.h`) and draws under stencil != 0 (6.1). PROVEN (bytecode, sources).
+
+```
+what a sky pixel costs
+ssao_contact, ssao_contact_hq    one read, then 1: the fade's branch, from 48.5 m on
+ssdo.ps (ssao-filter@3)          one read, then (0.5, 0.5, 0.5, 0), what the taps give when none counts:
+                                 from 0.9 f on, 24 of 984 instructions, 1 of 39 reads
+ssao_filter_upsample.ps (@3)     the centre tap, from 0.9 f on: 2 or 3 reads for 19 or 28, with and
+                                 without SSDO
+ssao_hemisphere_*.ps, ssao_accumulation_hq_v011w.ps, ssao_filter_upsample_temporal.ps
+                                 every tap (the stock programs and 0.11e's, unchanged)
+```
+
+@2's and @3's blobs and the stock filter, drawn on a software D3D11 device (Wine, llvmpipe) over a
+depth buffer with a roof, bars 1 to 6 pixels wide, hills at 400, 1340 and 1360 m and the sky, at
+fields of view of 60 and 10.833 degrees, moved in eighths of a pixel (20 frames of 160 x 120): the
+same bytes on every pixel that is not sky (228,392 in each of the filter's three outputs) and in the
+whole half-resolution SSDO, whose old program already wrote (0.5, 0.5, 0.5, 0) on the sky; the
+filtered SSDO differs on 3,267 of 155,608 sky pixels, all within 4 pixels of a surface. With the
+sky's depth and the surfaces' 0.4 % apart either way no pixel changes sides of the test. OBSERVED.
+
+At a silhouette against the sky the two filters differ, and neither changed. The temporal one
+weighs a tap 1 / (|z - z_s| + 0.1): a sky tap counts under a thousandth of a tap on the pixel's
+own surface. `ssao_filter_upsample.ps` weighs every farther tap 1, so the sky's value (no
+occlusion, from the contact programs and the SSDO) is averaged into the last two or three pixels
+of a surface, as a far wall's is. The tap's depth cannot take it out: the half-resolution depth
+is the mean of nine reads over four pixels (`ssao_downsample_depth.ps`), the occlusion beside it
+is one pixel's, and a tap is four such texels mixed, so its depth does not say which of them hold
+the sky's value. In a model of the pass (occlusion 0.5 on the surface, 1 on the sky, the surface
+moved in sixteenths of a pixel) weights lowered by how far a tap's depth lies toward the far
+plane took over 90 % of the sky's share off a straight edge, none off a bar 1 or 2 pixels wide
+(every tap there is part sky), and on bars 3 and 4 pixels wide the value's step from one
+sixteenth to the next grew from 14 to 73 and from 11 to 51 of 255 (99th percentile): a branch
+against the sky would flicker where it is steady now. Taking it out needs the filter to know which texels hold the sky's value: the
+occlusion programs deciding sky on the half-resolution depth, and the filter reading its sixteen
+texels' own depths (16 more reads in the pass drawn at the lowest post-process settings).
+
 What follows from it, for every map: the kernel's reach is a share of the screen, 0.108 x
 `ao_radius` x the depth in metres at its longest (90 degree field of view), so a far object casts a
 wide ring; a flat surface seen at a slant changes depth across any screen offset, so it occludes
