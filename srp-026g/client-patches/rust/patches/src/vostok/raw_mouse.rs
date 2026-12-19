@@ -17,7 +17,9 @@
 //! - [`Inbox`]: a window of the polling thread's own that the mouse's raw
 //!   input is posted to, so that a poll takes every [`Packet`] that has
 //!   come, as a read of the device did (the game's window gets its messages
-//!   on the main thread, once a frame it draws);
+//!   on the main thread, once a frame it draws); with the frame warp's
+//!   switch on, the mouse stream's thread owns that window instead
+//!   (`vostok::mouse_stream`, patch 419);
 //! - [`User32`]: the system's side, raw input and the cursor's clip.
 
 use core::ffi::{CStr, c_void};
@@ -34,14 +36,14 @@ pub const FOCUS_LOST: u32 = 0x08;
 /// The window gets the keyboard focus (WM_SETFOCUS).
 pub const FOCUS_GAINED: u32 = 0x07;
 /// Raw input for a window (WM_INPUT).
-const INPUT: u32 = 0xFF;
+pub(in crate::vostok) const INPUT: u32 = 0xFF;
 
 /// A window (an HWND): never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Window(NonZeroU32);
 
 impl Window {
-    fn of(raw: u32) -> Option<Window> {
+    pub(in crate::vostok) fn of(raw: u32) -> Option<Window> {
         NonZeroU32::new(raw).map(Window)
     }
 
@@ -101,6 +103,26 @@ impl Rect {
     }
 }
 
+/// One of the mouse's buttons, in DirectInput's order (and raw input's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Right,
+    Middle,
+    Fourth,
+    Fifth,
+}
+
+impl Button {
+    /// Every one, in their order.
+    pub const ALL: [Button; 5] = [Button::Left, Button::Right, Button::Middle, Button::Fourth, Button::Fifth];
+
+    /// Its place in their order, 0 the left.
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// The mouse's buttons: bit n its (n + 1)th, left, right, middle and two
 /// more, the order of DirectInput's and of the engine's own state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -113,6 +135,16 @@ impl Buttons {
     #[cfg(test)]
     pub const fn of(bits: u8) -> Buttons {
         Buttons(bits)
+    }
+
+    /// `button` alone.
+    pub const fn only(button: Button) -> Buttons {
+        Buttons(1 << button as u8)
+    }
+
+    /// Whether `button` is one of these.
+    pub const fn holds(self, button: Button) -> bool {
+        self.0 >> button as u8 & 1 != 0
     }
 
     /// One bit a button held.
@@ -273,6 +305,15 @@ impl User32 {
         if pump == ThreadId::current(thread).id() {
             return Err(Refused::Pumped);
         }
+        let window = self.message_window().map_err(Refused::Window)?;
+        self.register(window, Clicks::Shared).map_err(Refused::Input)?;
+        Ok((ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }), window))
+    }
+
+    /// A window of the calling thread's that only gets messages: of the
+    /// system's class "Message" under HWND_MESSAGE. Err: the system's error
+    /// number.
+    pub(in crate::vostok) fn message_window(self) -> Result<Window, u32> {
         let message_only = -3isize as usize as *mut c_void; // HWND_MESSAGE
         // SAFETY: CreateWindowExA of a system class by its NUL-terminated
         // name, no title, style, place, menu, module or parameter: a
@@ -294,12 +335,10 @@ impl User32 {
                 core::ptr::null_mut(),
             )
         };
-        let Some(window) = Window::of(window as usize as u32) else {
+        Window::of(window as usize as u32).ok_or_else(|| {
             // SAFETY: kernel32's import, the calling thread's last error.
-            return Err(Refused::Window(unsafe { (raw::engine_get_last_error)() }));
-        };
-        self.register(window, Clicks::Shared).map_err(Refused::Input)?;
-        Ok((ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }), window))
+            unsafe { (raw::engine_get_last_error)() }
+        })
     }
 
     /// The mouse's raw input registered for `target`, an inbox's window,
@@ -440,7 +479,20 @@ impl User32 {
         unsafe { raw::engine_clip_cursor(self.clip, rect) != 0 }
     }
 
-    /// The mouse's packet of a WM_INPUT; None for another device's.
+    /// The mouse's packet of a WM_INPUT of `window` (its wParam and
+    /// lParam, as the message was taken), the message's data then freed:
+    /// DefWindowProcA, where the system frees it. None for another
+    /// device's.
+    pub(in crate::vostok) fn input(self, window: Window, wparam: u32, lparam: u32) -> Option<Packet> {
+        let packet = self.packet(lparam);
+        // SAFETY: DefWindowProcA with the message as it was taken: the
+        // system frees a WM_INPUT's data there.
+        unsafe { raw::engine_def_window_proc_a(self.default, window.handle(), INPUT, wparam, lparam) };
+        packet
+    }
+
+    /// The mouse's packet of a WM_INPUT (its lParam); None for another
+    /// device's.
     fn packet(self, input: u32) -> Option<Packet> {
         const INPUT: u32 = 1 << 28 | 3; // RID_INPUT
         const HEADER: u32 = 16; // RAWINPUTHEADER
@@ -558,12 +610,7 @@ impl Inbox {
             if found == 0 {
                 return;
             }
-            let (wparam, lparam) = (message[2], message[3]);
-            let packet = self.user.packet(lparam);
-            // SAFETY: DefWindowProcA with the message as it was taken: the
-            // system frees a WM_INPUT's data there.
-            unsafe { raw::engine_def_window_proc_a(self.user.default, self.window.handle(), INPUT, wparam, lparam) };
-            if let Some(packet) = packet {
+            if let Some(packet) = self.user.input(self.window, message[2], message[3]) {
                 each(packet);
             }
         }

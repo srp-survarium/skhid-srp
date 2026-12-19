@@ -1,0 +1,12 @@
+# Patch 419: the mouse stream (mouse_stream.rs, vostok/mouse_stream.rs;
+# docs/notes/frame-warp.md, "Mouse stream"). With SKHID_FRAME_WARP=on a
+# thread of its own owns the mouse's raw input window and turns each packet
+# into events stamped with the performance counter; patch 271's poll reads
+# it. No hook of its own: patch 271's first mouse hook starts it.
+name = "mouse_stream"
+patch = 419
+
+# the stream's thread
+[[windows_callback]]
+handler = "worker"
+signature = "ThreadProc"
