@@ -4,8 +4,8 @@
 //! pass in stage_ambient_occlusion::execute (0x17D880), which picks the
 //! technique and sends the scene view's ao_saturation and ao_radius as
 //! ao_parameters, after the stage's first pass, the half-resolution position
-//! the SSDO pass reads. Every field is fields_026g.tsv's, every site
-//! sites_026g.tsv's.
+//! a pass reads only if a shader of it declares the texture. Every field is
+//! fields_026g.tsv's, every site sites_026g.tsv's.
 
 use core::ffi::CStr;
 use core::num::NonZeroU32;
@@ -71,6 +71,77 @@ pub fn ssdo_drawn() -> bool {
     // start and keeps (the stage read its fields before any pass, 0x17D8B6);
     // use_ssdo reads two of its fields and writes nothing.
     unsafe { raw::engine_use_ssdo(raw::image::render_options_global().options()) != 0 }
+}
+
+/// The texture the stage's first pass's target (render target 1,
+/// `$user$frame_position_downsampled`) is offered as, to each technique of
+/// the two effects below and to nothing else (0x1CE6F3, 0x1CE88C, 0x1CEA3A).
+const HALF_POSITION: &CStr = c"t_frame_position_downsampled";
+
+/// The stage's passes the target of its first pass is offered to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reader {
+    /// The SSAO pass: any technique of effect_ssao_accumulation, 0.26g's two
+    /// and the ones patch 240's compiles append. The stage applies one of
+    /// them, chosen after its first pass (`ssao.technique`).
+    Ssao,
+    /// The SSDO pass: effect_ssdo's technique 0, applied in a frame with
+    /// [`ssdo_drawn`].
+    Ssdo,
+}
+
+/// Whether the pass the technique in `slot` applies has the target bound: a
+/// shader of it declares [`HALF_POSITION`]. effect_compiler::set_texture
+/// (0x3D98B0) binds a texture to a pass only then, asking use_texture
+/// (0x3E31E0) of the pass's vertex, geometry and pixel shader
+/// (0x3D99A5..0x3D9A17), and this asks the same of the same three.
+///
+/// # Safety
+/// `slot` is a technique's slot of a compiled effect, alive: one whose pass
+/// res_effect::apply_pass (0x3D7230) could apply now.
+unsafe fn binds_half_position(slot: raw::TechniqueSlot) -> bool {
+    let name = HALF_POSITION.as_ptr().cast();
+    // SAFETY: the technique's first pass, as apply_pass takes it
+    // (0x3D7240..0x3D7251); its three shaders are the res_xs end_pass made it
+    // of, each holding its hardware shader (0 for no geometry shader), whose
+    // texture records use_texture reads as it reads the compiler's copy of
+    // them (the same offsets: 0x3E3190, 0x3E3350) and which nothing writes
+    // after the shader is made. `name` is a C string.
+    unsafe {
+        let pass = slot.technique().and_then(|technique| technique.passes()).and_then(|first| first.pass());
+        let pass = pass.expect("a technique's pass");
+        let vertex = pass.vertex_shader().and_then(|shader| shader.hardware());
+        let geometry = pass.geometry_shader().and_then(|shader| shader.hardware());
+        let pixel = pass.pixel_shader().and_then(|shader| shader.hardware());
+        vertex.is_some_and(|shader| raw::engine_vs_uses_texture(Some(shader), name) != 0)
+            || geometry.is_some_and(|shader| raw::engine_gs_uses_texture(Some(shader), name) != 0)
+            || pixel.is_some_and(|shader| raw::engine_ps_uses_texture(Some(shader), name) != 0)
+    }
+}
+
+/// Whether `reader` has the first pass's target bound (`ssao.decode_position`):
+/// asked of the compiled passes each frame, so a replaced program answers for
+/// itself.
+pub fn reads_half_position(ctx: &Context<'_>, reader: Reader) -> bool {
+    // SAFETY: the site's EBP is the stage (0x17D88D), past execute's own
+    // test that its effects are there (is_effects_ready 0x17D230, 0x17D8AC):
+    // compiled effects it holds, and it applies a pass of each in this call
+    // (0x17DA4A; 0x17D9DA with SSDO), on this thread.
+    unsafe {
+        let stage = raw::site::ssao_decode_position::stage(ctx).expect("the stage");
+        match reader {
+            Reader::Ssao => {
+                let effect = stage.ssao_effect().expect("the SSAO effect");
+                let first = effect.techniques().expect("its techniques");
+                let count = effect.techniques_end().and_then(|end| end.index_from(first)).expect("their end");
+                (0..count).any(|technique| binds_half_position(first.at(technique)))
+            }
+            Reader::Ssdo => {
+                let effect = stage.ssdo_effect().expect("the SSDO effect");
+                binds_half_position(effect.techniques().expect("its technique"))
+            }
+        }
+    }
 }
 
 /// The technique the pass chose (`ssao.technique`, ECX: 0 or 1) and the
