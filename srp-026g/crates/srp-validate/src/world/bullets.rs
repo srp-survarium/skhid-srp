@@ -637,6 +637,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
             clips: None,
         }
     }
@@ -714,6 +715,7 @@ mod tests {
         let inventory = Inventory {
             kits: &kits,
             ladder: &[],
+            desk: &[],
             body_parts: 1,
         };
         let usable = |kits| Profile {

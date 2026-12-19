@@ -51,6 +51,8 @@ enum Offer {
     Grenade(crate::technical_return_to_sender::Prompt),
     Teammate,
     Gun(crate::weapon_pickup::Prompt),
+    /// The shooting range's weapon desk (`range_desk::aims`).
+    Desk,
 }
 
 fn machine(player: &Player<'_>, ctx: &Context<'_>) -> Carry {
@@ -254,6 +256,8 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
         crate::technical_return_to_sender::on_input_end(&mut handler, ctx.thread());
         // Patch 85: Use's press on a dropped gun is sent as its pickup.
         crate::weapon_pickup::on_input_end(&mut handler, ctx.thread());
+        // The range desk: Use's press at the desk opens its menus (the gun's pickup first).
+        crate::range_desk::on_input_end(&mut handler, ctx.thread());
         // Patch 196: a shot into a corpse told in an input free of keys and commands.
         crate::corpse_shot_dark::on_input_end(&mut handler, ctx.thread());
     }
@@ -271,16 +275,21 @@ pub fn on_hud(ctx: &Context<'_>) {
     let local = native::local_player(ctx);
     if local.as_ref().is_some_and(|player| crate::artefact_hunt::offers(player) || crate::catch_battery::offers(player)) {
         crate::weapon_pickup::aim(ctx, None);
+        crate::range_desk::aimed(ctx.thread(), None);
         HINT.set(ctx.thread(), None);
         return;
     }
     let grenade = crate::technical_return_to_sender::aim(ctx, local.as_ref());
     let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
     let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry && grenade.is_none()));
+    // Then the range desk (`shooting-range-desk.md`, 2.10).
+    let desk = (gun.is_none() && !carry && grenade.is_none()).then(|| crate::range_desk::aims(ctx.thread(), local.as_ref())).flatten();
+    crate::range_desk::aimed(ctx.thread(), desk);
+    let desk = desk.is_some();
     let offer = match grenade {
         Some(grenade) => Some(Offer::Grenade(grenade)),
         None if carry => Some(Offer::Teammate),
-        None => gun.map(Offer::Gun),
+        None => gun.map(Offer::Gun).or(desk.then_some(Offer::Desk)),
     };
     let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return };
     if let Some(movie) = ui.hud_movie() {
@@ -304,6 +313,7 @@ pub fn on_hud(ctx: &Context<'_>) {
             }
             // Why it cannot be taken (none is silent).
             Some(Offer::Gun(crate::weapon_pickup::Prompt::Cannot(key))) => movie.invoke_text(c"root.show_artefact_offer", key),
+            Some(Offer::Desk) => movie.invoke_text(c"root.show_artefact_offer", c"st_srp_desk_change"),
             None => movie.invoke_text(c"root.show_artefact_offer", c""),
         };
         if shown { HINT.set(ctx.thread(), Some((movie.id(), offer))); }

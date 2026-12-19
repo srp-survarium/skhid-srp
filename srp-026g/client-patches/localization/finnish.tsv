@@ -4128,6 +4128,10 @@ st_srp_crosshair_hidden	Piilotettu tähtäin
 st_srp_crosshair_static	Kiinteä tähtäin
 st_srp_crouch_speed	Kyykkyliikkeen nopeus
 st_srp_deep_pockets_name	Syvät taskut
+st_srp_desk_change	Vaihda ase ({USE})
+st_srp_desk_choose	Vaihda ase
+st_srp_desk_refused	Tätä asetta ei voi nyt antaa.
+st_srp_desk_take	Ota tämä ase
 st_srp_distance_detail_hint	Miten kauas esineiden ja ruohon yksityiskohdat näkyvät.\n+ Maksimilla ääriviivat ja varjot muuttuvat harvemmin äkillisesti.\n- Avoimilla alueilla kuvataajuus voi laskea.
 st_srp_drop_skin	Skini
 st_srp_equipment029_bm_back_6_desc	Kuvausta ei vielä ole.

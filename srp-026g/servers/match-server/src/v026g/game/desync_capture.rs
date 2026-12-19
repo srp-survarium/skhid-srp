@@ -525,7 +525,8 @@ impl Game {
         }
         let diff = match (&pending.sides[0].world, &pending.sides[1].world) {
             (Some(a), Some(b)) => {
-                let roster = Roster::of(&self.formed);
+                let builds = self.desk.as_ref().map(super::desk::Desk::builds).unwrap_or_default();
+                let roster = Roster::of(&self.formed).with_desk(&builds);
                 let time = a.time.max(b.time);
                 Some(world_validation::with_contexts(
                     time,

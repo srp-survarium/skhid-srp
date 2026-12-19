@@ -464,6 +464,8 @@ impl Raw {
                     Dec(view.hud.into()),
                     Text(", menu "),
                     Dec(view.menu.into()),
+                    Text(", desk "),
+                    Dec(view.desk.into()),
                 ]);
             }
             return;
@@ -483,6 +485,8 @@ impl Raw {
                 Dec(view.hud.into()),
                 Text(", menu "),
                 Dec(view.menu.into()),
+                Text(", desk "),
+                Dec(view.desk.into()),
                 Text(")"),
             ]),
             None => self.note(&[Text(what)]),
@@ -523,7 +527,7 @@ impl Raw {
         }
         let mut view = None;
         let want = Wanted::of(level, || {
-            let now = MatchView::now(thread);
+            let now = MatchView::now(thread, crate::range_desk_menu::is_open(thread));
             view = Some(now);
             now.cursor()
         });

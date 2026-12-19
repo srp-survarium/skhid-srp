@@ -15,7 +15,9 @@ range's project gets both empty. The game reads them when the map loads:
 - srp_sound_environments (room_acoustics.rs `parse`): it must carry its version and environments,
   otherwise the map's sound zones are left off (a log line).
 
-The range has neither lamps nor sound zones: its project carries no srp_* root key at all. `strip`
+The range has neither lamps nor sound zones: the pack's project carries no srp_* root key at all (the
+edit lists come after it: range-desk-1.json gives the project its srp_range_desk, which only the desk
+reads). `strip`
 removes the empty ones (a non-empty one is not the converter's and is refused); `check` refuses any.
 """
 import importlib.util

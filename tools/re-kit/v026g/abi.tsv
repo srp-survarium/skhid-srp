@@ -3778,3 +3778,7 @@ va	name	source	ret_cleanup	result
 0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	manual	16	binds 0x244120 to the weapon, adds the callback to its queue at +9FCh via 0x2454A0
 0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	manual	4	tests effect history with 0x245430 then queues the flash via 0x2441D0
 0x0023b820	survarium::game_world_ui::update_current_object	manual	4	updates root.update_current_player_weapon_stats in the HUD via Invoke at 0x23BCF6
+0x003b7d60	vostok::input::input_world::add_handler	manual	4	
+0x003b7e70	vostok::input::input_world::remove_handler	manual	4	
+0x00201080	survarium::game_options::tick	manual	0	
+0x002080c0	survarium::game_options::input_priority	manual	0	EAX: 5 (mov eax,5 / ret), the priority add_handler orders the input world's handlers by, lower first

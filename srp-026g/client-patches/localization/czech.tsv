@@ -4128,6 +4128,10 @@ st_srp_crosshair_hidden	Skrytý zaměřovač
 st_srp_crosshair_static	Pevný zaměřovač
 st_srp_crouch_speed	Rychlost v podřepu
 st_srp_deep_pockets_name	Hluboké kapsy
+st_srp_desk_change	Vyměnit zbraň ({USE})
+st_srp_desk_choose	Vyměnit zbraň
+st_srp_desk_refused	Tuto zbraň teď nelze vydat.
+st_srp_desk_take	Vzít tuto zbraň
 st_srp_distance_detail_hint	Určuje, jak daleko uvidíte detaily objektů a trávy.\n+ Na maximum se obrysy a stíny mění méně skokově.\n- V otevřené krajině může klesnout snímková frekvence.
 st_srp_drop_skin	Skin
 st_srp_equipment029_bm_back_6_desc	Popis zatím není k dispozici.

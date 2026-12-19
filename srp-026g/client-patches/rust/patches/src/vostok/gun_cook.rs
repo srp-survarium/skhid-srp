@@ -50,6 +50,10 @@ pub enum Refusal {
     NoTicket,
     /// The completion's result is empty or not one result: the cook failed.
     NotMade,
+    /// A desk build: the profile's item table has no room for its gun and round.
+    NoRoom,
+    /// A desk build: its gun's record did not take its modules or parts.
+    NotDressed,
 }
 
 impl Refusal {
@@ -60,6 +64,8 @@ impl Refusal {
             Refusal::OutOfMemory => "out of memory",
             Refusal::NoTicket => "every cook ticket is in use",
             Refusal::NotMade => "the inventory's cook failed (empty result)",
+            Refusal::NoRoom => "the profile's item table has no room for the desk build's gun and round",
+            Refusal::NotDressed => "the desk build's gun record did not take its modules or parts",
         }
     }
 }
@@ -205,6 +211,75 @@ impl ProfileCopy {
         }
         Ok(copy)
     }
+
+    /// A copy of `source` whose kit `kit` holds only the desk build `desk` in slot 7 and its round
+    /// in slot 8 (at the kit's own slot-8 allowance, as the ladder's): two item records appended
+    /// after the profile's items, the gun's with condition 1.0, no rolled modification, the build's
+    /// module records and parts (patch 418's writers), the round's a full stock. Only this copy is
+    /// written: the place's profile and its item count, which a player state's head counts, stay.
+    ///
+    /// # Safety
+    /// As [`new`](Self::new); `dictionary` is the game's live items dictionary.
+    unsafe fn desk(source: raw::PlayerProfile, kit: Kit, desk: &DeskCook, dictionary: Option<raw::ItemsDictionary>)
+                   -> Result<ProfileCopy, Refusal> {
+        // SAFETY: the caller's; then our copy's records past its count and its kit slot words.
+        let copy = unsafe { ProfileCopy::new(source, kit, WeaponSlot::First) }?;
+        unsafe {
+            let profile = copy.0;
+            let count = usize::from(*profile.item_count());
+            if count + 2 > DESK_ITEMS {
+                return Err(Refusal::NoRoom);
+            }
+            let gun = profile.items().at(count);
+            raw::engine_item_record_construct(Some(gun));
+            *gun.dict() = desk.gun;
+            *gun.condition_or_stack() = WHOLE;
+            *gun.id() = DESK_GUN_ITEM;
+            if !super::upgrades::set_parts(gun, dictionary, desk.parts) || !super::upgrades::set_records(gun, desk.records.as_slice()) {
+                return Err(Refusal::NotDressed);
+            }
+            let round = profile.items().at(count + 1);
+            raw::engine_item_record_construct(Some(round));
+            *round.dict() = desk.round;
+            *round.condition_or_stack() = DESK_ROUNDS;
+            *round.id() = DESK_GUN_ITEM + 1;
+            *profile.item_count() = (count + 2) as u8;
+            let slots = profile.kit_slots().at(usize::from(kit.get())).slots();
+            let rounds = read(slots.at(8).allowance());
+            for slot in 0..SLOTS {
+                let word = slots.at(usize::from(slot));
+                let (item, allowance) = match slot {
+                    7 => (count as u16, 1),
+                    8 => ((count + 1) as u16, rounds.max(1)),
+                    _ => (EMPTY_SLOT, 0),
+                };
+                *word.item() = item;
+                *word.allowance() = allowance;
+            }
+        }
+        Ok(copy)
+    }
+}
+
+/// A profile's item table (`player_profile`, static_info.md): a desk copy's gun and round are
+/// appended within it.
+const DESK_ITEMS: usize = 69;
+/// A whole item's condition (1.0 as the game stores it, patch 418's).
+const WHOLE: u32 = 1000 * 1000;
+/// A desk round's stock: every round is every account's, always full (`session::v026g::rounds`).
+const DESK_ROUNDS: u32 = 100 * 1000;
+/// The item ids of a desk copy's gun and round (+1): none an account's item has (its ids count up
+/// from 1, patch 418's sandbox ids are `u32::MAX - 0x1FF` and up). Nothing of a match looks a
+/// cooked copy's item up by its id.
+const DESK_GUN_ITEM: u32 = u32::MAX - 0x2FF;
+
+/// What a desk build's copy is cooked with: its gun, its module records (packed as patch 418 packs
+/// a sandbox build's), its parts and its round.
+pub struct DeskCook {
+    pub gun: u16,
+    pub records: weapon_kit::Wire,
+    pub parts: crate::part_sets::Parts,
+    pub round: u16,
 }
 
 impl Drop for ProfileCopy {
@@ -512,6 +587,17 @@ pub fn start_ladder(player: &Player<'_>, gun: u8, ammo: u8) -> Result<Gun, Refus
     let kit = player.kit().ok_or(Refusal::NoContext)?;
     // SAFETY: the player's live profile (match_of's).
     cook(player, kit, |source| unsafe { ProfileCopy::ladder(source, kit, gun, ammo) })
+}
+
+/// Asks for the shooting range's desk build `desk` alone, in slot 7 of `player`'s current kit, its
+/// round in slot 8, from a copy of its own profile the build is written into
+/// (`shooting-range-desk.md`, 2.6). As [`start`].
+pub fn start_desk(player: &Player<'_>, desk: &DeskCook) -> Result<Gun, Refusal> {
+    let kit = player.kit().ok_or(Refusal::NoContext)?;
+    // SAFETY: the game's live dictionary (the match's, the one the cook reads), on its thread.
+    let dictionary = unsafe { raw::image::game().dictionary() };
+    // SAFETY: the player's live profile (match_of's) and that dictionary.
+    cook(player, kit, |source| unsafe { ProfileCopy::desk(source, kit, desk, dictionary) })
 }
 
 /// The cook of `player`'s kit `kit` from the profile copy `copy` makes of

@@ -351,6 +351,177 @@ pub fn target_profile(n: usize, equipment: BotEquipment) -> MatchProfile {
     MatchProfile::from_loadout(&target_name(n), 1, &worn, skills, Dictionary::shared(), 1)
 }
 
+// ---- A range build: the lobby's ask and the weapon desk take it by one rule ----------------------
+
+/// Why a build is refused (`shooting-range.md` code 2; the desk's server log), said as a reason.
+pub type Unfit = &'static str;
+
+/// Weapon 1's ammunition slot: where a build's round goes.
+const WEAPON_1_AMMO: u8 = 8;
+
+/// A gun of weapon 1's slot: an item that is no stack, fits slot 7 and has a gun's parameters.
+pub fn is_gun(weapon: u16) -> bool {
+    Dictionary::shared().item(weapon).is_some_and(|item| !item.is_stack)
+        && Dictionary::shared().fits(weapon, WEAPON_1 as u8)
+        && super::item_params::item_params(weapon).is_some_and(|params| params.gun.is_some())
+}
+
+/// Whether the shop offers `weapon` (its price list, whoever sells it).
+pub fn offered(weapon: u16) -> bool {
+    super::shop_offers::price_list().iter().any(|price| price.dict_id == weapon)
+}
+
+/// Whether `ammo` is a round `weapon` fires from weapon 1's ammo slot.
+pub fn takes_round(weapon: u16, ammo: u16) -> bool {
+    let dictionary = Dictionary::shared();
+    dictionary.item(ammo).is_some_and(super::rounds::is_round)
+        && dictionary.compatible(weapon, ammo)
+        && dictionary.fits(ammo, WEAPON_1_AMMO)
+        && super::item_params::item_params(ammo).is_some_and(|params| params.clip_size > 0 && params.required_bags > 0)
+}
+
+/// A gun's usual round: the lowest-level round it fires (the lowest dict id of two alike).
+pub fn usual_round(weapon: u16) -> Option<u16> {
+    Dictionary::shared()
+        .items
+        .iter()
+        .filter(|item| super::rounds::is_round(item))
+        .map(|item| item.dict_id)
+        .filter(|&ammo| takes_round(weapon, ammo))
+        .min_by_key(|&ammo| (super::item_params::item_params(ammo).map_or(u8::MAX, |params| params.match_making_level), ammo))
+}
+
+/// A module or a part of a build as the gun's logical record holds it: its dict id, its slot byte
+/// (`weapon_modules::slot_of`, a part's own slot) and its value (a second sight's side).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub dict: u16,
+    pub value: u64,
+    pub slot: u8,
+}
+
+/// The modules and parts of a sandbox build as the gun's records: each that exists, is of its kind
+/// for the gun, and fits beside the others by the game's own rules (`Modules::check`, with the parts
+/// `Modules::check_selection`).
+pub fn build_records(weapon: u16, build: &super::lobby::range::AskBuild, modules: &super::weapon_modules::Modules)
+                     -> Result<Vec<Record>, Unfit> {
+    use super::lobby::range::AskSide;
+    use super::weapon_modules::{Fitted, Kind, Side, side_value, slot_of};
+    let dictionary = Dictionary::shared();
+    let asked = [
+        (Kind::Scope, build.scope),
+        (Kind::Muzzle, build.muzzle),
+        (Kind::Grip, build.grip),
+        (Kind::SecondSight, build.second_sight.map(|(module, _)| module)),
+    ];
+    let mut fitted = Fitted::default();
+    let mut records = Vec::new();
+    for (kind, module) in asked {
+        let Some(module) = module else { continue };
+        if dictionary.item(module).is_none() {
+            return Err("no such module");
+        }
+        if !modules.takes(weapon, module, kind) {
+            return Err("a module the gun does not take as its kind");
+        }
+        // One item a gun holds once (`weapon_kit::Malformed::DictTwice`).
+        if asked.iter().filter(|(_, other)| *other == Some(module)).count() > 1 {
+            return Err("one module in two places");
+        }
+        fitted = fitted.with(kind, Some(module));
+        let value = match (kind, build.second_sight) {
+            (Kind::SecondSight, Some((_, side))) => {
+                let side = match side {
+                    AskSide::Left => Side::Left,
+                    AskSide::Right => Side::Right,
+                };
+                fitted = fitted.on_side(side);
+                side_value(side)
+            }
+            _ => 0,
+        };
+        records.push(Record { dict: module, value, slot: slot_of(kind) });
+    }
+    let checked = match dictionary.part_set(weapon) {
+        Some(set) => {
+            for &part in &build.parts {
+                let fit = set.fits.get(&part).ok_or("a part the gun does not take")?;
+                if dictionary.item(part).is_none() {
+                    return Err("no such part");
+                }
+                records.push(Record { dict: part, value: 0, slot: fit.slot as u8 });
+            }
+            modules.check_selection(set, &build.parts, fitted)
+        }
+        None if build.parts.is_empty() => modules.check(weapon, fitted),
+        None => return Err("parts on a gun that takes none"),
+    };
+    checked.map_err(|_| "modules or parts that do not fit together")?;
+    Ok(records)
+}
+
+/// The parts `mask` names on `weapon`: bit i the i-th part of its set by dict id (exe patch 418's
+/// mask, the lobby movie's PartMods order). None: a bit past them.
+pub fn parts_of(weapon: u16, mask: u32) -> Option<Vec<u16>> {
+    let parts: Vec<u16> = Dictionary::shared().part_set(weapon).map_or(Vec::new(), |set| set.fits.keys().copied().collect());
+    if parts.len() < 32 && mask >> parts.len() != 0 {
+        return None;
+    }
+    Some(parts.into_iter().enumerate().filter(|(bit, _)| mask >> bit & 1 != 0).map(|(_, part)| part).collect())
+}
+
+/// A weapon desk's build (`shooting-range-desk.md`), the lobby's rule for a shop gun's sandbox
+/// build (code 2): a gun of weapon 1's slot the shop offers, its modules and parts fitting, a round
+/// it fires.
+pub fn desk_fits(build: &range_desk::Build, modules: &super::weapon_modules::Modules) -> Result<(), Unfit> {
+    use super::lobby::range::{AskBuild, AskSide};
+    let gun = build.gun.get();
+    if !is_gun(gun) {
+        return Err("no gun of weapon 1's slot");
+    }
+    if !offered(gun) {
+        return Err("a gun the shop does not offer");
+    }
+    if !takes_round(gun, build.round.get()) {
+        return Err("a round the gun does not take");
+    }
+    let ask = AskBuild {
+        scope: build.scope.map(range_desk::Item::get),
+        muzzle: build.muzzle.map(range_desk::Item::get),
+        grip: build.grip.map(range_desk::Item::get),
+        second_sight: build.second_sight.map(|(sight, side)| {
+            (sight.get(), match side {
+                range_desk::Side::Left => AskSide::Left,
+                range_desk::Side::Right => AskSide::Right,
+            })
+        }),
+        ammo: Some(build.round.get()),
+        parts: parts_of(gun, build.parts.0).ok_or("a part past the gun's set")?,
+    };
+    build_records(gun, &ask, modules).map(drop)
+}
+
+/// The listed desk builds' guns as the world check walks a slot-7 gun
+/// (`srp_validate::world::Inventory::desk`): what a desk pick (`weapon_pickup::Recipe::Desk`)
+/// puts in its holder's slot 7, build `k`'s at index `k`; its ammo list the picker's game's own,
+/// as any pick's.
+pub fn desk_items(builds: &[range_desk::Build]) -> Result<Vec<srp_validate::world::Item<'static>>, String> {
+    use srp_validate::world::{Ammo, Body, Gun as Shape, Item, Measure};
+    builds
+        .iter()
+        .map(|build| {
+            let gun = super::item_params::item_params(build.gun.get())
+                .and_then(|params| params.gun)
+                .ok_or_else(|| format!("the desk's gun {} has no states", build.gun.get()))?;
+            Ok(Item {
+                slot: WEAPON_1 as u8,
+                measure: Measure::Condition,
+                body: Body::Weapon(Shape { states: gun.states, chamber: gun.chamber, ammo: Ammo::Picked }),
+            })
+        })
+        .collect()
+}
+
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures {
     use binary_config_parser::tree::ConfigValue;

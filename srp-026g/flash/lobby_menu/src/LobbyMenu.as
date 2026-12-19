@@ -59,6 +59,8 @@ package
    import survarium.range.RangeLaunch;
    import survarium.range.RangeEntry;
    import survarium.range.RangeSandbox;
+   import survarium.range.DeskMode;
+   import survarium.constants.CosmeticSlot;
    import survarium.buttons.TabToggleButton;
    import survarium.char.CharWindow;
    import survarium.char.PlayerSkills;
@@ -2010,8 +2012,9 @@ package
             this.inventory_list.toggleShopMode(true);
             _upgradeFromShop = false;
          }
-         this.inventory_list.focusCategory(SuperCategory.NO_FOCUS);
-         this.player_profile.visible = this.inventory_list.visible;
+         // at the shooting range's desk (DeskMode) the list of weapons again, and no character panel
+         this.inventory_list.focusCategory(DeskMode.on ? SuperCategory.WEAPONS : SuperCategory.NO_FOCUS);
+         this.player_profile.visible = this.inventory_list.visible && !DeskMode.on;
          this.dragRegion.mouseEnabled = true;
          if(this._upgradeShown)
          {
@@ -2024,7 +2027,7 @@ package
          if(!this.item_control.mouseChildren)
          {
             trace("item_control.vs",this.inventory_list.visible);
-            this.item_control.visible = this.inventory_list.visible;
+            this.item_control.visible = this.inventory_list.visible && !DeskMode.on;
             this.item_control.mouseChildren = true;
          }
          this.inventory_list.toggleUpgradeMode();
@@ -2282,8 +2285,14 @@ package
       private function openRangeSandbox(e:Event) : void
       {
          var chosen:RangeEntry = e as RangeEntry;
-         var itemData:ItemData = chosen != null ? chosen.item as ItemData : null;
-         if(itemData == null || this.modifierWindow.visible == true || !RangeLaunch.canGo())
+         this.openSandboxOn(chosen != null ? chosen.item as ItemData : null,null);
+      }
+
+      // The sandbox on `itemData`, from what it wears or from `start` (the shooting range's desk:
+      // the build in hand, UpgradeWindow.openSandbox).
+      private function openSandboxOn(itemData:ItemData, start:Object) : void
+      {
+         if(itemData == null || this.modifierWindow.visible == true || !(DeskMode.on || RangeLaunch.canGo()))
          {
             return;
          }
@@ -2301,7 +2310,7 @@ package
          this.dragRegion.mouseEnabled = false;
          MainScene.activePop = this.modifierWindow;
          addChild(this.modifierWindow);
-         this.modifierWindow.openSandbox(itemData);
+         this.modifierWindow.openSandbox(itemData,start);
          this._upgradeShown = false;
          this.modifierWindow.addEventListener(Event.CLOSE,this.closeModifierWindow);
          this.inventory_list.addEventListener(Event.CLOSE,this.closeModifierWindow);
@@ -4905,6 +4914,98 @@ package
          {
             this._lobbyWindow.state(pick,shown);
          }
+      }
+
+      // The shooting range's weapon desk (exe patch 85, docs/notes/shooting-range-desk.md 2.9): the
+      // exe shows this movie over the running range match and tells it the build in hand, as the
+      // sandbox's long form's numbers (all 0: the kit's own gun, whose modules the exe does not
+      // read). On the stage only the inventory window, its weapons, and the workshop's sandbox on
+      // that build (DeskMode); the inventory's menu gives a weapon's sandbox ("Change weapon").
+      public function srp_desk_open(gun:uint, scope:uint, muzzle:uint, grip:uint, second:uint, side:uint, parts:uint, round:uint) : void
+      {
+         if(DeskMode.on)
+         {
+            return;
+         }
+         if(SrvContextMenu.visisble)
+         {
+            SrvContextMenu.hide();
+         }
+         this.hideItemHint(null);
+         DeskMode.begin(this,[this.inventory_list,this.modifierWindow,this._stageLayer],this.closeDeskWindows);
+         // the inventory window opened afresh, whatever the lobby left chosen
+         this.topMenu.selectActiveWindow(-1,false);
+         this.topMenu.selectActiveWindow(this.topMenu.INV_INDEX,false);
+         this.inventory_list.focusCategory(SuperCategory.WEAPONS);
+         this.topMenu.tabPage.addEventListener(IndexEvent.INDEX_CHANGE,this.onDeskWindow);
+         var weapon:ItemData = gun != 0 ? this.inventory_list.listedByDictId(gun) : null;
+         if(weapon != null)
+         {
+            this.openSandboxOn(weapon,this.deskStart(gun,[scope,muzzle,grip,second],side,parts,round));
+         }
+      }
+
+      // The exe closed the desk's menus (Esc or Use with nothing open, a pick the server took, the
+      // player's death, the match's end): the desk mode ends, the exe not told again.
+      public function srp_desk_close() : void
+      {
+         DeskMode.end(false);
+      }
+
+      // The server refused the build the sandbox's Go asked for.
+      public function srp_desk_refused() : void
+      {
+         DeskMode.refused();
+      }
+
+      // The inventory window closed, or another top window chosen, at the desk: the player closed
+      // the desk (the exe told).
+      private function onDeskWindow(e:Event) : void
+      {
+         var shown:int = this.topMenu.getActiveWindow();
+         if(shown != this.topMenu.INV_INDEX && shown != this.topMenu.SHOP_INDEX)
+         {
+            DeskMode.end(true);
+         }
+      }
+
+      // The desk's windows closed as their own closes do, at its end.
+      private function closeDeskWindows() : void
+      {
+         this.topMenu.tabPage.removeEventListener(IndexEvent.INDEX_CHANGE,this.onDeskWindow);
+         this.closeModifierWindow(null);
+         if(MainScene.activeWindow == this.inventory_list)
+         {
+            this.topMenu.selectActiveWindow(-1);
+         }
+      }
+
+      // The desk's build in hand as the sandbox's start: its modules (scope, muzzle device, grip,
+      // second sight), each the lists' item of its dict id, its side and round, and its parts by the
+      // mask (RangeSandbox.partSet's order). A module the lists do not show is left out.
+      private function deskStart(gun:uint, modules:Array, side:uint, parts:uint, round:uint) : Object
+      {
+         var held:Object = {};
+         var slots:Array = [CosmeticSlot.CAMOUFLAGE,CosmeticSlot.MUZZLE,CosmeticSlot.GRIP,CosmeticSlot.SECOND_SIGHT];
+         for(var i:int = 0; i < slots.length; i++)
+         {
+            var item:ItemData = uint(modules[i]) != 0 ? this.inventory_list.listedByDictId(uint(modules[i])) : null;
+            if(item != null)
+            {
+               held[slots[i]] = item;
+            }
+         }
+         var picked:Array = [];
+         var known:Array = RangeSandbox.partSet(int(gun));
+         for(var bit:int = 0; bit < known.length && bit < 32; bit++)
+         {
+            var part:ItemData = (parts >> bit & 1) != 0 ? this.inventory_list.listedByDictId(uint(known[bit])) : null;
+            if(part != null)
+            {
+               picked.push(part);
+            }
+         }
+         return {"held":held,"side":int(side),"round":int(round),"parts":picked};
       }
 
       // The game plays offline: signed in to the server on the player's own computer (exe patch
