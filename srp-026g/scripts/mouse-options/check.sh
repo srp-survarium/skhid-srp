@@ -11,7 +11,7 @@ here=$(dirname "$(readlink -f "$0")")
 menu=$(readlink -f "$1")
 . "$here/../ruffle_harness.sh"
 harness_work "${2:-}"
-export HARNESS_TIMEOUT=${HARNESS_TIMEOUT:-1500}
+export HARNESS_TIMEOUT=${HARNESS_TIMEOUT:-3000}
 sizes=("${@:3}")
 [[ ${#sizes[@]} -gt 0 ]] || sizes=(1920x1080 2560x1440)
 
@@ -42,6 +42,13 @@ for size in "${sizes[@]}"; do
         "-Prows=$rows" "-Ptexts=$texts" MouseOptionsHarness.swf
     window=$(DISPLAY=$display timeout 30 xdotool search --sync --onlyvisible --name "." | head -1 || true)
     x() { DISPLAY=$display xdotool "$@"; }
+    # mark <x> <what>: the pointer held in the corner's mark until the harness says what it saw (Ruffle on the CPU
+    # draws a 1440p stage at a few frames a second), then away
+    mark() {
+        x mousemove --window "$window" "$1" 5
+        wait_for "$log" "MOUSE $name $2:" 600 || true
+        x mousemove --window "$window" 200 200; sleep 0.3
+    }
     done_at=0 shots=' '
     while kill -0 "$ruffle_pid" 2>/dev/null && ! grep -q "MOUSE END" "$work/$log"; do
         for shot in $(grep -o 'MOUSE SHOT [a-z-]*$' "$work/$log" | cut -d' ' -f3); do
@@ -60,12 +67,12 @@ for size in "${sizes[@]}"; do
             # the thumb pressed and dragged a quarter of the track to the right, then let go
             x mousemove --window "$window" "$tx" "$ty" mousedown 1
             for step in 1 2 3 4 5 6; do x mousemove --window "$window" $((tx + (x1 - x0) * step / 24)) "$ty"; sleep 0.05; done
-            x mouseup 1; sleep 0.5; x mousemove --window "$window" 5 5; sleep 0.5; x mousemove --window "$window" 200 200; sleep 0.3
+            x mouseup 1; sleep 0.5; mark 5 drag
             # the track clicked at three quarters of its length
-            x mousemove --window "$window" $((x0 + (x1 - x0) * 3 / 4)) "$ky" click 1; sleep 0.5; x mousemove --window "$window" 15 5; sleep 0.5; x mousemove --window "$window" 200 200; sleep 0.3
+            x mousemove --window "$window" $((x0 + (x1 - x0) * 3 / 4)) "$ky" click 1; sleep 0.5; mark 15 "track click"
             # the value typed into its field and applied with Enter
             x mousemove --window "$window" "$fx" "$fy" click 1; sleep 0.3
-            x type --delay 60 "$value"; x key Return; sleep 0.5; x mousemove --window "$window" 25 5; sleep 0.5; x mousemove --window "$window" 200 200; sleep 0.3
+            x type --delay 60 "$value"; x key Return; sleep 0.5; mark 25 typed
         fi
         sleep 0.2
     done
