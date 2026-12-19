@@ -2,12 +2,13 @@
 """The game's own numbers for frame warp's turn maths
 (rust/patches/src/frame_warp/look.rs, half.rs; docs/notes/frame-warp.md).
 
-    python check_frame_warp_look_026g.py <original survarium.exe> [--write <look_exe.tsv>]
+    python check_frame_warp_look_026g.py <original survarium.exe> [--write]
 
 Requires Python `unicorn`. Runs the original exe's routines in Unicorn and
 prints, a set a line, how many outputs and the FNV-1a 64 of their bytes in
-order; `--write` writes them for look.rs's tests (`cargo test -p patches
-frame_warp`), which make the same inputs and compare:
+order, and compares them with look.rs's table (LOOK_EXE: a difference fails);
+`--write` writes the table instead. look.rs's tests (`cargo test -p patches
+frame_warp`) make the same inputs and compare with it:
 
 - float_to_half (0xF65A0, cdecl): every value of a float's top 20 bits with
   four low parts (0, 1, 0xFFF, a mix of the top), 4 Mi floats: the low 12
@@ -32,6 +33,7 @@ import math
 import struct
 import sys
 from array import array
+from pathlib import Path
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EIP,
@@ -45,6 +47,8 @@ OBJECTS = 0x66000000
 HANDLER, WORLD, GAME, RENDER, RVT = (OBJECTS + 0x1000 * i for i in range(5))
 SIZE_STUB, RETURN, SP = OBJECTS + 0x8000, OBJECTS + 0x8010, OBJECTS + 0xF000
 CHUNK = 1 << 20
+LOOK_EXE = Path(__file__).resolve().parent / 'rust/patches/src/frame_warp/look_exe.tsv'
+HEADER = '# set\toutputs\tFNV-1a 64 of their bytes: written by check_frame_warp_look_026g.py from the original exe\n'
 
 EDGES = (0x0000, 0x0001, 0x0002, 0x0007, 0x0100, 0x01FF, 0x0200, 0x03FF, 0x0400, 0x0401, 0x07FF, 0x0800,
          0x0C00, 0x1000, 0x2000, 0x2E66, 0x3555, 0x3800, 0x3BFF, 0x3C00, 0x3C01, 0x3E00, 0x4000, 0x4248,
@@ -263,7 +267,7 @@ def moves(mouse, seed, split):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('exe')
-    parser.add_argument('--write')
+    parser.add_argument('--write', action='store_true', help='write the table instead of comparing')
     args = parser.parse_args()
     exe = Exe(open(args.exe, 'rb').read())
     rows = []
@@ -308,11 +312,13 @@ def main():
     row('on_mouse_move_locked', *moves(mouse, 0x0C0FFEE5, False))
     row('on_mouse_move_split', *moves(mouse, 0x5EED1E55, True))
 
+    table = HEADER + ''.join(line + '\n' for line in rows)
     if args.write:
-        with open(args.write, 'w') as out:
-            out.write('# set\toutputs\tFNV-1a 64 of their bytes: written by check_frame_warp_look_026g.py from the '
-                      'original exe\n')
-            out.write(''.join(line + '\n' for line in rows))
+        LOOK_EXE.write_text(table)
+    elif LOOK_EXE.read_text() != table:
+        return f"FAIL the exe's numbers differ from {LOOK_EXE.name}"
+    else:
+        print(f"ok {LOOK_EXE.name}: the exe's numbers, all {len(rows)} sets")
 
 
 if __name__ == '__main__':
