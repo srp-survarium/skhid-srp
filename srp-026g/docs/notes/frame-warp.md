@@ -48,7 +48,8 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Warp shader | - | `shaders/sm_4_0/present.ps` (pack `render-scale`) | - |
 | Turn at the present stage | 420 | `frame_warp.rs`, `frame_warp/shown.rs`, `by_frame.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
 | Our device context | 423 | `device_context.rs`, `vostok/device_context.rs`, `d3d11_context_026g.tsv` | stream (its switch) |
-| Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs` | turn at present, our device context |
+| Layers | 420 | `frame_warp/layers.rs`, `vostok/frame_layers.rs`, `shaders/sm_4_0/frame_layer.vs`, `.ps` | turn at present, our device context |
+| Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs` | turn at present, our device context, layers |
 | Click split | 421 | `frame_warp/split.rs` | stream, show records |
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
 | Margin, effects, markers | 420 | - | show thread |
@@ -566,8 +567,8 @@ side: the margin and gun layer pieces); the forward surfaces above; the measure'
 
 ### Show thread (patch 420, later stage)
 
-- The finished frame is kept as layers the game no longer writes: the world (with the mask), the
-  HUD drawn into its own layer.
+- The finished frame is kept as layers the game no longer writes (built: "Layers", below): the
+  world (with the mask), the HUD drawn into its own layer.
 - The game is given a device context of our own in place of Direct3D's (the pointer the engine
   keeps at device +180h, and the one handed to Scaleform): every call the game makes passes
   through it to the real context (built: "Our device context", patch 423, below). So the current state is known exactly at every call (no
@@ -583,6 +584,229 @@ side: the margin and gun layer pieces); the forward surfaces above; the measure'
   pictures between them, as retail 0.69d splits its render in two threads. That also takes the
   driver's time off the render thread.
 - The game's own Present is replaced by publishing the layers.
+
+### Layers (patch 420)
+
+**Status: implemented, compiled and linked (the exe of this branch: `frame_warp` 10,046 bytes of
+code, 5,412 before; `device_context` 3,672; the arena at 96.9 % of its limit 0x420000, 132,244
+bytes left; ARENA_LIMIT unchanged), unit-tested (`cargo test -p patches frame_warp device_context
+frame_layers`: five tests of the tail's transitions, three of the Direct3D descs and the memory
+count), the shaders' bytes checked against their sources (`srp-026g/shaders/frame_layer.sh check`).
+Not run in a game: not under Wine, not on Windows; nothing of it seen on screen.**
+
+Each frame is kept as layers the game no longer writes, and the frame's own picture is composed
+from them: the same picture as without them (the differences below), frame for frame. Nothing
+draws between the frames yet: that is the show thread's.
+
+**What is kept.** Two sets, used in turn: a frame is built in one while the newest published frame
+is the other's, so no published layer is written while it may be read. A set is:
+
+- the frame's picture before the warp: rt 52's texture, the screen image's argument (copied at
+  `screen.warp`, after patch 420's turn is set; the screen image still draws the back buffer as
+  before);
+- its depth: the output's D24S8 at 100 %, render scale's `DepthTarget` at 125 and 150 % (the same
+  `SceneDepth` patch 420 binds), copied at the same site, before render_flash_ui clears it
+  (0x13CFC7) and the post-interface pass does again (0x13DC20);
+- a copy of the HUD layer (below), made before the Present;
+- a multiply layer (below), drawn into during the frame.
+
+Each copy's texture is made of its source's own desc (size, format, mips, samples, bindings; no
+CPU access, nothing shared), so CopyResource takes it whole. A source of several samples or array
+layers is not kept (none is). The shape (the HUD's desc and both sources') is compared at each
+screen image: another (a resize, a scale) makes everything again and drops the published frame.
+
+**The HUD layer.** An RGBA8 target of ours of the back buffer's size and format (the output's
+swap-chain desc, +90h, +94h, +A0h: 1Ch from its constructor), cleared to (0, 0, 0, 0) at the
+screen image. The interface and the post-interface draws go into it, by two redirects:
+
+- the backend's slot 0 (+298Ch, changed byte +71h) at `flash_ui.flush`: render_flash_ui's flush at
+  0x13CFCE binds it with the output's depth-stencil, and Scaleform's BeginScene (0x2B0850) takes
+  what is bound (OMGetRenderTargets at 0x2B08D7);
+- Scaleform's stack[0], which PopRenderTarget (0x2B35F0) binds after every filter (and layer) and
+  BeginScene does not: the HAL's render-target stack (HAL +1E8h, its size +1ECh, entries of 2F0h)
+  -> entry +0 the RenderTarget -> +10h its RenderTargetData -> +10h the view, +14h the
+  depth-stencil view, one reference each the data's. PrepareForReset (0x2B0760, from set_size at
+  0x119B45) releases both and writes 0; RestoreAfterReset (0x2B07D0, from on_reset_device
+  0x2AF201) stores what is bound then (set_size's flush at 0x119BB3 binds the output's back buffer
+  view and depth-stencil). It calls no createDefaultRenderBuffer: only InitHAL does. At
+  `flash_ui.flush` (Scaleform outside its display) the data's view is made the HUD layer's when it
+  is another (one reference given to the data, AddRef, its old one released), the depth-stencil
+  left (the masks' stencil, the same as without layers): so it is written once when the layers
+  are made, and again after each resize's RestoreAfterReset or a change between frames with and
+  without layers; a frame with nothing to keep (no screen image: the login) points it back at the
+  back buffer's view (the output's +D0h), as the engine had it;
+- the post-interface pass's base target (+29D0h) at `render.post_ui`: backend::reset (0x13DB57)
+  and setup_render_output_window (0x13DBE3) set it to the back buffer again just before, and
+  reset_render_targets (0x13DBFC) copies it into slot 0 for the editor's selections and the debug
+  lines and triangles (system_renderer, 0x13DC36..0x13DD0B), still drawn over the interface.
+
+Before the Present (`render.layers_over`) the backend's base target and slot 0 are the back
+buffer's view again (slot 0 marked changed), as the stock frame leaves them.
+
+**Blend modes.** Scaleform's D3D1x table (createBlendStates 0x2B2380 from 0xADC940: 18 entries of
+{op, source, destination, source alpha, destination alpha}; entries 18 to 35 the same with
+SRC_ALPHA made ONE for a premultiplied source; the 37th writes no colour, for the masks):
+
+| Mode | Colour | Alpha | Over a transparent layer |
+|---|---|---|---|
+| None, Normal, Layer, Difference, Invert, Overlay, HardLight (0..2, 7, 10, 13, 14) | SRC_ALPHA / INV_SRC_ALPHA | ONE / INV_SRC_ALPHA | exact: premultiplied colour and coverage |
+| Multiply (3) | DEST_COLOR / ZERO | DEST_ALPHA / ZERO | nothing (0 x anything) |
+| Screen (4) | as Normal | as Normal | exact |
+| Lighten (5), Darken (6) | MAX, MIN | MAX, MIN | wrong |
+| Add (8) | SRC_ALPHA / ONE | ZERO / ONE | exact: colour added, coverage kept |
+| Subtract (9) | REV_SUBTRACT SRC_ALPHA / ONE | ZERO / ONE | wrong |
+| Alpha, Erase (11, 12) | ZERO / ZERO | ONE / ONE | wrong |
+| Overwrite, OverwriteAll (15, 16) | ONE / ZERO | ZERO / ONE, ONE / ZERO | wrong |
+| FullAdditive (17) | ONE / ONE | ONE / ONE | wrong |
+
+What the shipped movies use: every PlaceObject3 of the eight movies' timelines (the originals of
+`srp-026g/flash/*/movie.json`, `cursor` and `debug_animations` taken from resources.db) and every
+`blendMode` of the ActionScript trees: the hud Multiply 8 times (sprites 386, 462 four times, 754,
+890, 940) and Add once (386), and `HUD.as` sets Multiply on BLOOD_EFFECT and BLOOD_DRIP1..3 (they
+lie in `effectContainer`, the lowest child of the hud's stage, under its root); the lobby Add 14
+times; the main menu Add once and Overlay once (Normal's state); player_icons Layer once; login,
+replay, cursor and debug none. Filters: drop shadows everywhere (hud 67, lobby 423, main menu 51,
+login 14, replay 7), glows (hud 6, lobby 9). So the modes drawn are Normal's state, Add and
+Multiply.
+
+The design: Normal and Add go into the HUD layer as they are (premultiplied over a transparent
+layer: laid over with ONE / INV_SRC_ALPHA, the frame is the same as drawing them on the back
+buffer, by induction over the draws; an Add keeps the coverage and adds the colour, which commutes
+with that). Multiply goes into the set's multiply layer, cleared to white (only when something
+multiplied on it since its last clear): at `scaleform.blend_mode` (applyBlendModeImpl 0x2B2880
+before its OMSetBlendState), a Multiply while the HUD layer is bound binds the multiply layer with
+the same depth-stencil, and the next other mode the HUD layer again, each only when the other one
+is what is bound (so never inside a filter's or a layer's own target). Laid over: first the
+multiply layer (colour ZERO / SRC_COLOR, alpha ZERO / SRC_ALPHA: the back buffer's colour and
+alpha times its own, as Multiply did on it), then the HUD layer. The HAL's table is not changed.
+
+What stays different:
+
+- Rounding: the HUD layer holds premultiplied colour in 8 bits, so a partly transparent HUD
+  pixel can be a level off (rarely two) from blending each draw on the back buffer.
+- Order: a Normal or Add draw made before a Multiply draw and under it is not multiplied by it
+  (it lies in the HUD layer, which is laid over after). In the hud the multiplied effects are the
+  lowest of its stage; what can lie under them is another movie drawn earlier in the same frame
+  (the order of the scene view's movies, +1DD30h, is not read) and the effects sorted under the
+  blood in `effectContainer` (the grenade's flash, by the priority the game gives each).
+- Saturation: Add content summed past white in the HUD layer, under a translucent element drawn
+  after it, comes out brighter by the back buffer's share (clamped at white).
+- A Multiply draw inside a filter's target or a layer's (none in the shipped movies) is composed
+  where Scaleform puts it; a Multiply composed from such a target after its PopRenderTarget goes
+  to the multiply layer only if applyBlendModeImpl runs after the pop (not read).
+- Lighten, Darken, Subtract, Alpha, Erase, Overwrite and FullAdditive would be wrong; no shipped
+  movie uses them.
+- A draw that sets its blend state without applyBlendModeImpl (clearSolidRectangle 0x2B2190, a
+  movie's background of an alpha over 0) while the multiply layer is bound goes into it; the
+  multiply layer is bound only from a Multiply until the next other mode.
+- The post-interface draws (debug lines, triangles, the editor's selections) are opaque or
+  alpha-blended in the stock engine (not read): one drawn with blending off and an alpha under 1
+  would come out partly transparent.
+
+**The laying over** is our own code through the real context (`device_context::real`, patch 423's
+`Real` in a hook on the render thread), not the engine's effects: a triangle over the target by
+SV_VertexID (`shaders/sm_4_0/frame_layer.vs`), the layer's texel under each pixel
+(`frame_layer.ps`, Texture2D.Load: no sampler), a rasterizer state of ours (solid, no culling, no
+scissor), two blend states, no input layout, no geometry shader, the back buffer's view alone
+bound (no depth-stencil: no depth or stencil test), the viewport its size. The game's state is
+saved first and set again after (`Real::save`, which now keeps the geometry shader too). The
+shaders' bytecode is in the exe: `frame_layer.sh build` compiles the sources with the game's
+compiler and flags (`fxc.sh`, `/Zpr /O3`, vs_4_0 and ps_4_0) into
+`client-patches/rust/patches/src/frame_warp/frame_layer.{vs,ps}.dxbc` (624 and 560 bytes), which
+the crate takes with `include_bytes!` (so the arena's cache keys on them); `frame_layer.sh check`
+(`tools/check frame-layer-shaders`) compiles them again and compares byte for byte. No patch
+carried bytecode before; loading it from resources.db would need the engine's resource queries and
+a content patch for an exe change.
+
+**What reads the back buffer** gets what it got: patch 152's F12 and the capture tool at
+`render.flash_ui` the scene without the interface (nothing is redirected before
+`flash_ui.flush`); F11 at `render_output.present` everything (laid over at `render.layers_over`,
+before present is called). The other Presents (renderer::is_ready_for_render's 0x13CA02 and
+0x13CB73, flush_hw_commands' 0x117EDF) are outside a frame's tail: nothing is laid over there.
+Patch 275's flip model: the back buffer's view is bound explicitly for the laying over each frame,
+and slot 0 is marked changed after it (patch 275 marks it after the Present too). A resize: we
+hold no reference to the back buffer (only the HAL's data holds one of our HUD layer's view, which
+PrepareForReset releases), so ResizeBuffers is not held up; our textures follow the output's size
+at the next screen image. Fullscreen switches and Alt+Tab are resizes or nothing to us. The device
+removed: a frame whose Present never returned asks GetDeviceRemovedReason at the next screen
+image; removed, the layers stand down.
+
+**The published frame** (`frame_warp::layers`, for the show thread):
+
+- `with_published(thread, |frame: Option<Published>| ...)`: the newest frame whose Present
+  returned, borrowed for the closure (the layers' lock held: no frame is built into its set
+  meanwhile; do not ask `moment` inside). `Published::picture()`, `depth()`, `hud()` (shader views,
+  `Child<'_, ShaderResourceView>`, to bind with `Real`), `multiply() -> Option<..>` (None when
+  nothing multiplied: lay it under the HUD with ZERO / SRC_COLOR, alpha ZERO / SRC_ALPHA),
+  `record() -> Record { frame, view: Option<FrameView>, showing: Showing }` (the warp's inputs:
+  the frame's `Sight` or why it is fixed, and how its own picture was turned). None before the
+  first frame, after the layers were made again, and while they are not ready.
+- `moment(thread) -> Option<Moment>`: `BetweenFrames` (from a Present's return to the next screen
+  image: the back buffer is free) or `InTail` (from the screen image's draw to the Present's
+  return).
+- The frame being built is not reachable.
+
+**The layers' life**, one enum (`layers::Life`): `Off` (the switch off: no site written),
+`Waiting` (on, nothing made: the first screen image makes it), `Ready(made, frames)`, `Lost(why)`
+(the device context not ours, the device refused a layer with its HRESULT, the device removed):
+stood down, every picture drawn as without layers (slot 0 left alone, Scaleform's stack[0] pointed
+back at the back buffer at its next interface). The frame's tail is one transition function
+(`Frames::step`: the screen image, the interface, a blend mode, the post-interface pass, the
+laying over, the Present returned), its stage `Between`, `Tail { set, record, hud }` or
+`Presenting(kept)`; a Present that never returned leaves its frame unpublished, built again in the
+same set.
+
+**Sites** (`sites_026g.tsv`, all installed on demand with patch 420's, the switch on):
+
+| Site | VA | What |
+|---|---|---|
+| `screen.warp` | 0x1BD3D4 | patch 420's; now holds the stage's frame ([EBP+8] the picture): the picture and depth kept |
+| `flash_ui.flush` | 0x13CF83 | render_flash_ui past its early exits, before its depth-stencil and flush: `mov ecx,[eax+29D4h]` |
+| `scaleform.blend_mode` | 0x2B290A | applyBlendModeImpl before its OMSetBlendState: `mov eax,[esi+0F9D4h]`, EBX the mode |
+| `render.post_ui` | 0x13DBE8 | after the post-interface setup_render_output_window: `mov edx,[ebx+1D4h]` |
+| `render.layers_over` | 0x13DD3F | before renderer::render's present: `mov eax,[edx+30ACh]` / `push ecx` |
+| `renderer.present_kept` | 0x13DD59 | patch 420's: the frame published |
+
+None has a relocation under it or a branch into it.
+
+**Memory.** Nine textures of four bytes a texel (RGBA8, D24S8): the HUD layer, and in each set a
+picture, a depth, a HUD copy and a multiply layer. All video memory, created with no CPU access:
+LIKELY none of the process's address space (on native Direct3D 11 a texture without CPU access is
+GPU memory; under DXVK it depends on the memory type its allocator gives an image, not read in its
+source); not measured.
+
+| Output, scale | Video memory |
+|---|---|
+| 1920 x 1080, 100 % | 74.6 MB (71 MiB) |
+| 2560 x 1440, 100 % | 132.7 MB (127 MiB) |
+| 1920 x 1080, 125 % (the scene 2400 x 1350) | 93.3 MB (89 MiB) |
+| 2560 x 1440, 125 % (3200 x 1800) | 165.9 MB (158 MiB) |
+
+Per frame on the GPU: two copies at the scene's size, a clear, a full-screen draw, a copy at the
+output's (and, with something multiplied, a clear and one more draw). Not measured.
+
+**The log.** `frame layers: ready: the HUD <w>x<h>, the picture <w>x<h>, the depth <w>x<h>; 9
+textures, <n> MiB of video memory` at the first frame (`made again` after a change of shape);
+`frame layers: stood down, every picture drawn as without them: <why>`; `frame layers: a frame
+drawn as without them (<why>); said once` for a frame with nothing to keep.
+
+**What only a run shows** (`SKHID_FRAME_WARP=on`, both renderers, render scale 100 % and 125 %):
+
+- The log's `frame layers: ready: ...` once, the sizes right (the HUD the window's, the picture and
+  depth the scene's), and no `stood down` line.
+- The login and the lobby (menus with drop shadows and glows: a filter returns to stack[0]), the
+  lobby's Add effects, the main menu: as without the switch. A wrong stack[0] shows as a menu cut
+  where a filtered element is drawn (half of it on the back buffer, half in the layer, the later
+  ones over the earlier).
+- A match's HUD and its masked panels (stencil), the crosshair, the kill feed, chat; damage: the
+  blood overlays (BLOOD_EFFECT, the drips) darken the world as before, the HUD over them not
+  darkened; a grenade's flash while bloody (the order case above).
+- F11 (with the interface) and F12 (without) as before; the capture tool's pictures.
+- A resize (Settings), Alt+Tab in exclusive fullscreen and in borderless (patch 275's flip
+  model), a change of render scale and restart: the HUD sharp and placed, the log's `made again`
+  after a size change; the exit without a crash report.
+- Frame rate as without the switch (the copies and the draw); the HUD's colours as before (the
+  rounding is a level at most, not visible).
 
 ### Our device context (patch 423)
 
@@ -719,6 +943,11 @@ device: the context D3D11CreateDevice gives is DXVK's, and ours passes calls to 
   exactly), and releases. A picture binds its render target before its shader resources, and
   changes nothing else (the index buffer, the scissor rectangles, the other stages and slots).
 - In this piece nothing raises the byte and `on_due` does nothing.
+- Since the layers (patch 420): `device_context::real(thread)` gives a hook on the render thread
+  the same `Real` (the layers draw and copy at sites of the frame's tail, between two of the
+  game's context calls); `Real` also gets and sets the geometry shader (the engine has programs
+  with one), clears a render target and copies a resource, and `SavedState` keeps the geometry
+  shader too.
 
 **Cost.** A `pass` call: the caller's indirect call lands in our thunk, then 4 instructions (3
 loads, a store) and an indirect jump. A `due` call: 2 more (a byte test, a branch not taken).
@@ -943,6 +1172,8 @@ click.)
   (its section).
 - Our device context (patch 423): implemented; the exe builds and links, unit-tested; not run
   in the game (its section says what a run must show).
+- Layers (patch 420): implemented, compiled and linked, unit-tested; the frame composed from
+  them; not run in a game, not played, not released (its section says what a run must show).
 - Turn and picture maths, warp shader: implemented and tested (sections above); patch 420 calls
   them; not played, not released.
 - Click split: not built. What a bullet reads is shown on recorded matches (`tools/check

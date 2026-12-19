@@ -1,0 +1,11 @@
+// Frame warp's layers (docs/notes/frame-warp.md, "Layers"): a layer of the
+// target's own size, its texel under each pixel as it is (no filter). Laid
+// over the back buffer by the blend state the exe binds with it: the HUD
+// layer (premultiplied, ONE / INV_SRC_ALPHA) and the multiply layer (ZERO /
+// SRC_COLOR, alpha ZERO / SRC_ALPHA).
+Texture2D<float4> t_layer : register(t0);
+
+float4 main(float4 position : SV_Position) : SV_Target
+{
+    return t_layer.Load(int3(position.xy, 0));
+}

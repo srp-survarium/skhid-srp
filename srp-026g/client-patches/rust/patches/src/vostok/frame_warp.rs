@@ -239,6 +239,8 @@ pub enum SceneDepth {
 /// The screen image's draw with its program bound (`screen.warp`).
 pub struct Screen<'hook> {
     backend: raw::Backend,
+    /// The frame's finished picture the stage draws (rt 52's texture).
+    picture: Option<raw::ResTexture>,
     _hook: PhantomData<&'hook Context<'hook>>,
 }
 
@@ -255,7 +257,33 @@ impl<'hook> Screen<'hook> {
     pub fn at(ctx: &'hook Context<'_>) -> Option<Screen<'hook>> {
         // SAFETY: the context is this site's: EAX the backend's global.
         let backend = unsafe { raw::site::screen_warp::backend(ctx) }?;
-        Some(Screen { backend, _hook: PhantomData })
+        // SAFETY: the site's EBP is stage_screen_image::execute's frame, its
+        // argument the texture it draws, a reference of it held by
+        // renderer::present for the stage's length.
+        let picture = unsafe { raw::site::screen_warp::frame(ctx).and_then(|frame| frame.texture()) };
+        Some(Screen { backend, picture, _hook: PhantomData })
+    }
+
+    /// The frame's finished picture (the frame layers keep a copy).
+    pub(in crate::vostok) fn picture(&self) -> Option<raw::ResTexture> {
+        self.picture
+    }
+
+    /// The render output the frame presents to.
+    pub(in crate::vostok) fn output(&self) -> Option<raw::ResRenderOutput> {
+        // SAFETY: the backend's render output (+29A0h), the frame's, set by
+        // setup_render_output_window at the frame's start.
+        unsafe { self.backend.render_output() }
+    }
+
+    /// The scene's depth as the engine's texture.
+    pub(in crate::vostok) fn depth_texture(&self, depth: SceneDepth) -> Option<raw::ResTexture> {
+        match depth {
+            // SAFETY: the backend's render output (the frame's), its depth
+            // res_texture (+D8h) as stage_gbuffer reads it (0x177CEE).
+            SceneDepth::Output => unsafe { self.backend.render_output().and_then(|output| output.depth_texture()) },
+            SceneDepth::Scaled(texture) => Some(texture.res_texture()),
+        }
     }
 
     /// The warp's matrix (`Warp::constant`'s twelve floats) for the program.
@@ -272,13 +300,7 @@ impl<'hook> Screen<'hook> {
     /// their dirty byte set when it changed. Neither depth is a target of
     /// this pass's flush (+299Ch cleared at 0x1BD3B5), so its view binds.
     pub fn bind_depth(&self, depth: SceneDepth) -> Bound {
-        let texture = match depth {
-            // SAFETY: the backend's render output (the frame's), its depth
-            // res_texture (+D8h) as stage_gbuffer reads it (0x177CEE).
-            SceneDepth::Output => unsafe { self.backend.render_output().and_then(|output| output.depth_texture()) },
-            SceneDepth::Scaled(texture) => Some(texture.res_texture()),
-        };
-        let Some(texture) = texture else { return Bound::NotTaken };
+        let Some(texture) = self.depth_texture(depth) else { return Bound::NotTaken };
         // SAFETY: the backend's pixel textures (+1720h) on the render thread,
         // a name of ours and a texture alive for the frame (the output's, or
         // render scale's held by its owner); ps_texture_set (0x3D6960)

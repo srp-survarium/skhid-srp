@@ -3793,3 +3793,5 @@ va	name	source	ret_cleanup	result
 0x001bd320	vostok::render::stage_screen_image::execute	manual	4	none; the depth-stencil the next flush binds (backend +299Ch) := 0 (0x1BD3B5), technique 0 of the stage's effect (+10h) applied (0x1BD3CA), t_base := the argument by name (0x1BD3E5), the input layout +14h, a strip of four vertices (x, y, u, v; uv 0,0 at the top left), the state flushed (0x3C8CB0 at 0x1BD551), Draw(4) (0x1BD57D)
 0x002aeff0	vostok::render::flash_renderer::flash_renderer	manual	12	
 0x002af180	vostok::render::flash_renderer::on_reset_device	manual	12	
+0x002b0760	Scaleform::Render::D3D1x::HAL::PrepareForReset	manual	0	
+0x002b2880	Scaleform::Render::D3D1x::HAL::applyBlendModeImpl	manual	12	

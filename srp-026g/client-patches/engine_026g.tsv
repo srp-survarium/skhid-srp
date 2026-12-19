@@ -652,4 +652,15 @@ engine_context_ps_set_constant_buffers	ID3D11DeviceContext+0x40	-	void engine_co
 engine_context_draw	ID3D11DeviceContext+0x34	-	void engine_context_draw(struct immediate_context *context, unsigned int count, unsigned int start)	com	
 engine_d3d_child_release	IUnknown+0x8	-	unsigned int engine_d3d_child_release(void *child)	com	
 engine_depth_stencil_state_release	IUnknown+0x8	-	unsigned int engine_depth_stencil_state_release(struct depth_stencil_state *state)	com	
+engine_d3d_child_add_ref	IUnknown+0x4	-	unsigned int engine_d3d_child_add_ref(void *child)	com	
+engine_device_create_shader_resource_view	ID3D11Device+0x1c	-	unsigned int engine_device_create_shader_resource_view(struct d3d_device *device, struct hw_resource *resource, const void *desc, void **view)	com	
+engine_device_create_render_target_view	ID3D11Device+0x24	-	unsigned int engine_device_create_render_target_view(struct d3d_device *device, struct hw_resource *resource, const void *desc, void **view)	com	
+engine_device_create_vertex_shader	ID3D11Device+0x30	-	unsigned int engine_device_create_vertex_shader(struct d3d_device *device, const void *code, unsigned int size, void *linkage, void **shader)	com	
+engine_device_create_pixel_shader	ID3D11Device+0x3c	-	unsigned int engine_device_create_pixel_shader(struct d3d_device *device, const void *code, unsigned int size, void *linkage, void **shader)	com	
+engine_device_create_blend_state	ID3D11Device+0x50	-	unsigned int engine_device_create_blend_state(struct d3d_device *device, const void *desc, void **state)	com	
+engine_device_create_rasterizer_state	ID3D11Device+0x58	-	unsigned int engine_device_create_rasterizer_state(struct d3d_device *device, const void *desc, void **state)	com	
+engine_device_get_device_removed_reason	ID3D11Device+0x9c	-	unsigned int engine_device_get_device_removed_reason(struct d3d_device *device)	com	
+engine_context_clear_render_target_view	ID3D11DeviceContext+0xc8	-	void engine_context_clear_render_target_view(struct immediate_context *context, void *view, const float *colour)	com	
+engine_context_gs_set_shader	ID3D11DeviceContext+0x5c	-	void engine_context_gs_set_shader(struct immediate_context *context, void *shader, void *const *instances, unsigned int count)	com	
+engine_context_gs_get_shader	ID3D11DeviceContext+0x148	-	void engine_context_gs_get_shader(struct immediate_context *context, void **shader, void **instances, unsigned int *count)	com	
 device_context_object	-	-	struct immediate_context *device_context_object(void)	arena	
