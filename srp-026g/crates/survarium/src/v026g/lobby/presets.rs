@@ -301,9 +301,9 @@ const _: () = assert!(PRESET_COUNT as usize + limits::KITS <= 8);
 /// `S;<build>;<icon>;<skill>.<points>,...` (`icon` the skill whose icon names it, 0: none chosen; a
 /// build with no ranks `S;<build>;<icon>;`, a long one in several rows of its number, in order), the
 /// ranks each build bought with sets' skill points, `T;<build>;<skill>.<points>,...` (none: no row),
-/// the active loadout's set skill points, `P;<tree>:<points>:<kits>:<set>:<icon>,...` (a tree each;
-/// `kits` the bits of the kits that wear such a set whole, the set's name key, the tree's icon of
-/// skill points; `set-skill-points.md`), then the items the presets use, `U;<item id>:<uses>,...`
+/// the active loadout's set skill points, a row a tree, `P;<tree>:<points>:<kits>:<set>:<icon>` (`kits`
+/// the bits of the kits that wear such a set whole, the set's name key, the tree's icon of skill
+/// points; none: no row; `set-skill-points.md`), then the items the presets use, `U;<item id>:<uses>,...`
 /// (`uses` a [`PresetUse::code`]: bit `n - 1` for preset n, then bit `5 + k` for the account's
 /// k-th kit that holds the item now), as many to a row as a name
 /// holds, item ids rising. The lobby asks before a sale of one of them
@@ -388,14 +388,10 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
             names.extend(rank_rows(&format!("{SET_RANKS};{};", build.number()), row.set_ranks));
         }
     }
-    let pools: Vec<String> = list
-        .set_points
-        .iter()
-        .map(|pool| {
-            format!("{}:{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set, pool.icon)
-        })
-        .collect();
-    names.push(format!("{SET_POINTS};{}", pools.join(",")));
+    // A row a pool: three in one passed the 63 bytes a name holds (the third pool was cut off).
+    for pool in list.set_points {
+        names.push(format!("{SET_POINTS};{}:{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set, pool.icon));
+    }
     let mut row = String::new();
     for used in list.uses {
         let entry = format!("{}:{}", used.item_id, used.code());
@@ -530,7 +526,6 @@ mod tests {
                 "5;0;-1;1",
                 "K;1:1:0,2:2:1,7:1:2",
                 "Q;",
-                "P;",
                 "U;12:161,40:5"
             ]
         );

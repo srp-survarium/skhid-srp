@@ -426,7 +426,10 @@ package survarium.char
          this._buildGlow.mouseEnabled = false;
          this._buildGlow.mouseChildren = false;
          addChild(this._buildGlow);
-         this._setLabel = this.buildText(16,0x98BF70);
+         // two short lines at the points band's right end: the points, then the kits that give them
+         this._setLabel = this.buildText(13,SkillBuilds.SET_GREEN);
+         this._setLabel.multiline = true;
+         this._setLabel.autoSize = TextFieldAutoSize.RIGHT;
          this._setLabel.name = "setPoints";
          this._setLabel.visible = false;
          addChild(this._setLabel);
@@ -935,19 +938,20 @@ package survarium.char
          {
             return;
          }
-         this._setLabel.text = LocalizationData.getName("st_srp_set_points") + ": " + this.setPointsLeft() + " / " + pool.points + "  \u00b7  " + kitsText(pool);
+         this._setLabel.text = LocalizationData.getName("st_srp_set_points") + ": " + this.setPointsLeft() + " / " + pool.points + "\n" + kitsText(pool);
+         // At the band's right end, as wide as the branch tabs' row, centred on the points' line;
+         // the points to spend stay where the window draws them.
          var at:Rectangle = this.point_available_value.getBounds(this);
-         var x:Number = at.x + this.point_available_value.textWidth + 20;
+         var right:Number = this.skillsTabPage.x + 5 * this.skillsTabPage.buttonWidth - 10;
+         this._setLabel.x = Math.round(right - this._setLabel.width);
+         this._setLabel.y = Math.round(at.y + (at.height - this._setLabel.height) / 2);
          if(this._setIcon.visible)
          {
-            // the atlas's 38 px cell at the text's height (its drawing fills about 24 of them)
-            this._setIcon.scaleX = this._setIcon.scaleY = (this._setLabel.height + 6) / 38;
-            this._setIcon.x = Math.round(x - 4);
+            // the atlas's 38 px cell at the two lines' height (its drawing fills about 24 of them)
+            this._setIcon.scaleX = this._setIcon.scaleY = (this._setLabel.height + 10) / 38;
+            this._setIcon.x = Math.round(this._setLabel.x - this._setIcon.width + 4);
             this._setIcon.y = Math.round(at.y + (at.height - this._setIcon.height) / 2);
-            x = this._setIcon.x + this._setIcon.width - 4;
          }
-         this._setLabel.x = Math.round(x);
-         this._setLabel.y = Math.round(at.y + (at.height - this._setLabel.height) / 2);
       }
       
       private function onSkillHideAntiskills(e:Event) : void
@@ -1144,10 +1148,13 @@ package survarium.char
          {
             var renderer:ISkillRenderer = this._skillRenderers[i];
             var rendererData:Object = renderer.data;
-            // A row is open by own and set points; a point is taken there if the set has one for
-            // the skill, or the own points reach the row (set-skill-points.md).
-            renderer.enabled = rendererData.branch_points <= unlocked;
-            renderer.unlockable = !this._others && (this.takesSetPoint(rendererData,unlocked) || this.points_aviable > 0 && rendererData.branch_points <= ownUnlocked);
+            // A point is taken in a row the set's points open while they last, else in a row the own
+            // points open (own ranks never hang on the set's: set-skill-points.md). A row neither
+            // opens now is drawn locked, but for a skill that holds ranks of the set's.
+            var setPoint:Boolean = this.takesSetPoint(rendererData,unlocked);
+            var ownRow:Boolean = rendererData.branch_points <= ownUnlocked;
+            renderer.enabled = ownRow || setPoint || int(rendererData.newSetValue) > 0 && rendererData.branch_points <= unlocked;
+            renderer.unlockable = !this._others && (setPoint || this.points_aviable > 0 && ownRow);
             renderer.invalidateData();
          }
          this.drawSetPoints();

@@ -210,8 +210,8 @@ changes every kit's ranks, so all three kits follow, through the path a change o
 ## The window
 
 - In a tree with set points in effect (a kit of the active loadout wears such a set whole), the
-  points band shows the set's points beside the own ones, after the icon below: "Set points: 3 / 5 ·
-  from Profile 2" in green, naming the kits that give them (`P;`'s `kits`, as the kit tabs are
+  points band shows the set's points at its right end, clear of the own points, in two short lines
+  after the tree's icon (below): "Set points: 3 / 5" and "from Profile 2", naming the kits that give them (`P;`'s `kits`, as the kit tabs are
   titled; "from all profiles" when all three do: `st_srp_set_points_kits`,
   `st_srp_set_points_all_kits`). A skill's tip says, under its ranks bought with them, that they hold
   in every profile of the loadout while the set is worn, and where (`st_srp_set_points_tip`).
@@ -219,9 +219,16 @@ changes every kit's ranks, so all three kits follow, through the path a change o
   (set points can go nowhere else: mine). A row opens for a set point by own and set points above
   it, for an own point by own points above it. A right click takes back the skill's set rank
   first. A take-back that strands a rank is refused as today.
-- A set rank is drawn as a green pip of the skill's ranks.
+- A set rank is drawn as a green pip of the skill's ranks. The green is the lobby's own `green` text
+  style (#5c7d47, the skills' values in their tips; `SkillBuilds.SET_GREEN`), for the pips (their
+  light in it, lifted a third), the label and the tips (the owner, 2026-12-19, on the first green:
+  "a bit too едкий", acid).
+- A row is drawn open where a click can take a point: a row the set's points open while the pool
+  has points left, a row the own points open, and a skill that holds set ranks; another row is drawn
+  locked. So with the pool spent, a row only the set's points opened is locked for own points
+  (the owner's "2 points I cannot spend" there: own ranks open rows by own points alone).
 - srp's presets list carries the set ranks (`T;<build>;<skill>.<points>,...`) and the active
-  loadout's pools (`P;<tree>:<points>:<kits>:<set's name key>:<icon>`); the movie asks for the list after
+  loadout's pools, a row each (`P;<tree>:<points>:<kits>:<set's name key>:<icon>`: three in one row passed the 63 bytes a name holds, and the third was cut off); the movie asks for the list after
   every account push, and draws the build shown again with it when nothing is pending.
 - Confirm sends own and set ranks in one `apply_skills`; set ranks of a tree the loadout has no
   set of now go back as they were (the request is the build's whole).

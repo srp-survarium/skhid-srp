@@ -19,7 +19,8 @@ package survarium.char
       // their pips green.
       public var setRanks:int = 0;
 
-      private static const SET_TINT:ColorTransform = new ColorTransform(0.45,1,0.35);
+      // The pip's light drawn in SkillBuilds.SET_GREEN, lifted a third so it reads beside the others.
+      private static const SET_TINT:ColorTransform = new ColorTransform((SkillBuilds.SET_GREEN >> 16 & 255) / 255,(SkillBuilds.SET_GREEN >> 8 & 255) / 255,(SkillBuilds.SET_GREEN & 255) / 255,1,(SkillBuilds.SET_GREEN >> 16 & 255) * 0.35,(SkillBuilds.SET_GREEN >> 8 & 255) * 0.35,(SkillBuilds.SET_GREEN & 255) * 0.35);
 
       private static const PLAIN:ColorTransform = new ColorTransform();
       

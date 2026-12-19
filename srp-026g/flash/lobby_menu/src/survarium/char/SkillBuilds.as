@@ -16,6 +16,11 @@ package survarium.char
    {
       public static const COUNT:int = 5;
 
+      // The colour of what armour sets' skill points bought (set-skill-points.md): their pips, their
+      // pool's label, their tips (the `green` style). The lobby's own `green` text style
+      // (LobbyMenu's style sheet, #5c7d47), the green of the skills' values in their tips.
+      public static const SET_GREEN:uint = 0x5C7D47;
+
       // What the list's header says of a build request it answers: set, refused.
       public static const SET:int = 7;
 
