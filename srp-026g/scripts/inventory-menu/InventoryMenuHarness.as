@@ -704,7 +704,7 @@ package
                unowned.length = 0;
                // The third seller's items only: the locked rifle's entry there (offered from here on:
                // at the start it changed the Buy checks' locked rifle entry).
-               shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5),offer(LOCKED_GUN,LOCKED_GUN_SELLER,5)]);
+               shop.setupShopItems([offer(LOCKED_GUN,LOCKED_GUN_SELLER,5)]);
                var offers2:Array = [];
                shop.forEachItem(function(entry:*):Boolean
                {
