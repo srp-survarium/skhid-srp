@@ -1,7 +1,7 @@
 // spot_light_accumulator.ps for Survarium 0.26g, reconstructed from the shipped blobs.
 // Permutation string ____A_B___________________C : A = shadow quality (0..3), B = SSDO, C = shadowed.
 // Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D SHADOW_QUALITY=A /D USE_SSDO=B /D SHADOWED=C [/D PCSS=1]
-// Without PCSS it compiles to the shipped blobs (12 of 16 byte-identical, 4 differ in the place of one mov).
+// Without PCSS it compiles to the shipped blobs, all 16 byte-identical.
 #ifndef SHADOW_QUALITY
 #define SHADOW_QUALITY 3
 #endif
@@ -100,7 +100,8 @@ static const float2 poisson_disk[16] = {
 
 float ssdo_light_occlusion( float3 light_direction, float2 tc )
 {
-	float4 ssdo				= t_ssdo_result.SampleLevel( s_material1, tc, 0 )*float4( 2.0f, 2.0f, 2.0f, 1.0f ) + float4( -1.0f, -1.0f, -1.0f, 0.0f );
+	float4 ssdo				= t_ssdo_result.SampleLevel( s_material1, tc, 0 );
+	ssdo.xyz				= ssdo.xyz*2.0f - 1.0f;
 	return					pow( saturate( 1.0f - ( dot( float4( light_direction, 1.0f ), ssdo )*0.5f + 0.5f ) ) + 0.5f, 6.0f );
 }
 

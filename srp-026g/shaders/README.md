@@ -48,16 +48,10 @@ lights.sh check <stock resources.db>
 ```
 
 compiles all 32 permutations and compares them with the shipped DXBC. Expected, and the exit
-status checks it:
-
-```
-                                point   spot
-byte-identical (container, checksum and all)   12/16   12/16
-B = 1 and C = 1 (SSDO + shadowed)                4/16    4/16
-```
-
-The four in the last row have the same instructions, declarations and reflection as the shipped
-ones; fxc schedules one `mov r4.w, l(1.000000)` one instruction later. No source order tried moved it.
+status checks it: 16 of 16 point and 16 of 16 spot byte-identical (container, checksum and all).
+The SSDO result's direction is decoded on its own (`ssdo.xyz = ssdo.xyz*2 - 1`): decoded with a
+`float4` multiply-add of all four channels, fxc schedules one `mov r4.w, l(1.000000)` one
+instruction later in the four permutations with SSDO and shadows (B = 1, C = 1).
 
 `lights.sh` reads the shipped blobs with `tools/re-kit/common/dbgrab` (build it with cargo; it needs
 `tools/vostok-resources-db`, see `docs/RE-TOOLKIT.md`), or `DBGRAB=<path>`.
