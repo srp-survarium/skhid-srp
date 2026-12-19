@@ -18,7 +18,9 @@ xvfb=$(nix build --no-link --print-out-paths --inputs-from ./srp-026g nixpkgs#xv
 "$cc/bin/x86_64-w64-mingw32-gcc" -O2 tools/checks/temporal_aa.c -o "$tmp/check.exe" -L"$threads/lib" -ld3d11
 cp "$threads/bin/libmcfgthread-2.dll" "$tmp/"
 cp "$tmp"/temporal-aa-21/files/shaders/sm_4_0/temporal_antialiasing.ps/* "$tmp/taa.blob"
-cp "$SKHID_PACKS_DIR"/render-scale-3/files/shaders/sm_4_0/present.ps/* "$tmp/present.blob"
+cp "$SKHID_PACKS_DIR"/render-scale-4/files/shaders/sm_4_0/present.ps/* "$tmp/present.blob"
+# the presentation before frame warp: a warp never set, or the identity, draws its picture
+cp "$SKHID_PACKS_DIR"/render-scale-3/files/shaders/sm_4_0/present.ps/* "$tmp/present_old.blob"
 cat >"$tmp/quad.hlsl" <<'HLSL'
 // present.ps expects the texture coordinates in register 0.
 struct Vertex { float2 uv : TEXCOORD0; float4 position : SV_Position; };

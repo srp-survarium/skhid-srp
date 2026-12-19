@@ -5,6 +5,25 @@
 Texture2D<float4> t_base;
 SamplerState s_accumulator;
 
+// Frame warp (docs/notes/frame-warp.md, "Warp shader"). The exe's present
+// stage sets both by name after the screen image's apply_pass. The rows take
+// an output pixel's (u, v, 1) to the frame's homogeneous texture
+// coordinates; w is unused. The buffer is this program's alone, so a warp
+// never set reads 0: 0 or the identity draws today's picture.
+cbuffer srp_frame_warp_constants : register(b0)
+{
+    row_major float3x4 srp_frame_warp;
+};
+// The frame's depth-stencil (its R24 view): the first person is drawn in
+// front of the world's range, at depths below foreground_begin's 0.12.
+Texture2D<float> t_srp_frame_depth : register(t1);
+
+static const float FIRST_PERSON = 0.12;
+// A walk off the first person doubles its step from 2 to 512 frame pixels,
+// then halves the last step four times towards the first world pixel.
+static const int REACH = 9;
+static const int REFINE = 4;
+
 struct Input {
     float2 uv : TEXCOORD0;
     float4 position : SV_Position;
@@ -30,18 +49,10 @@ float2 cubic(float2 d)
     return d < 1 ? inner : (d < 2 ? outer : 0);
 }
 
-float4 main(Input input) : SV_Target
+// The 5x5 cubic resolve of a render scale above 100%.
+float4 resolve(float2 uv, float2 source_size, uint width, uint height, float2 footprint)
 {
-    uint width, height;
-    t_base.GetDimensions(width, height);
-    float2 source_size = float2(width, height);
-    float2 footprint = float2(ddx(input.uv.x), ddy(input.uv.y)) * source_size;
-    // At large resolutions interpolation can move the estimated width by a
-    // fraction of a texel. The next supported scale is a full 25% larger.
-    if (all(footprint < 1.01))
-        return float4(t_base.SampleLevel(s_accumulator, input.uv, 0).rgb, 1);
-
-    float2 center = input.uv * source_size;
+    float2 center = uv * source_size;
     int2 middle = int2(floor(center));
     float2 offset = center - (float2(middle) + 0.5);
     // Five nearest texels per axis. At 125% this covers the kernel. At
@@ -81,4 +92,120 @@ float4 main(Input input) : SV_Target
     float3 filtered = lerp(sum / (total.x * total.y), box / (footprint.x * footprint.y),
                            smoothstep(0.30, 0.55, contrast));
     return float4(clamp(encode(max(filtered, 0)), low, high), 1);
+}
+
+// The frame's picture at `uv` for an output pixel of `footprint` frame pixels.
+float4 present(float2 uv, float2 source_size, uint width, uint height, float2 footprint)
+{
+    // At large resolutions interpolation can move the estimated width by a
+    // fraction of a texel. The next supported scale is a full 25% larger.
+    float4 picture;
+    if (all(footprint < 1.01))
+        picture = float4(t_base.SampleLevel(s_accumulator, uv, 0).rgb, 1);
+    else
+        picture = resolve(uv, source_size, width, height, footprint);
+    return picture;
+}
+
+// No warp: never set (0) or the identity.
+bool unturned()
+{
+    float3 w = srp_frame_warp[2].xyz;
+    bool identity = all(srp_frame_warp[0].xyz == float3(1, 0, 0)) && all(srp_frame_warp[1].xyz == float3(0, 1, 0))
+                    && all(w == float3(0, 0, 1));
+    return identity || all(w == 0);
+}
+
+// `uv` within the frame's outermost texel centres.
+float2 inside(float2 uv, float2 size)
+{
+    float2 rim = 0.5 / size;
+    return clamp(uv, rim, 1 - rim);
+}
+
+int2 texel_at(float2 uv, uint2 size)
+{
+    return clamp(int2(floor(uv * size)), 0, int2(size) - 1);
+}
+
+bool world(float2 uv, uint2 depth_size)
+{
+    return t_srp_frame_depth.Load(int3(texel_at(uv, depth_size), 0)) >= FIRST_PERSON;
+}
+
+// From a first-person `start`, along `step` (texture units a frame pixel):
+// the first world pixel the walk meets, inside the frame.
+bool walk(float2 start, float2 step, float2 source_size, uint2 depth_size, out float2 found)
+{
+    float last = 0, met = 0;
+    [loop] for (int i = 1; i <= REACH; ++i) {
+        float distance = exp2(i);
+        if (world(inside(start + step * distance, source_size), depth_size)) {
+            met = distance;
+            break;
+        }
+        last = distance;
+    }
+    found = start;
+    if (met == 0)
+        return false;
+    [loop] for (int j = 0; j < REFINE; ++j) {
+        float between = 0.5 * (last + met);
+        if (world(inside(start + step * between, source_size), depth_size))
+            met = between;
+        else
+            last = between;
+    }
+    found = inside(start + step * met, source_size);
+    return true;
+}
+
+float4 turned(float2 uv, float2 source_size, uint width, uint height, float2 footprint)
+{
+    uint depth_width, depth_height;
+    t_srp_frame_depth.GetDimensions(depth_width, depth_height);
+    uint2 depth_size = uint2(depth_width, depth_height);
+    // The first person stays where the frame drew it; the world is fetched
+    // through the warp, its edge clamped.
+    float2 centre = uv;
+    bool walked = false;
+    if (world(uv, depth_size)) {
+        float3 p = float3(uv, 1);
+        float3 h = float3(dot(srp_frame_warp[0].xyz, p), dot(srp_frame_warp[1].xyz, p), dot(srp_frame_warp[2].xyz, p));
+        float2 aim = h.z > 0 ? h.xy / h.z : uv;
+        float2 fetch = inside(aim, source_size);
+        if (world(fetch, depth_size)) {
+            centre = fetch;
+        } else {
+            // World the frame never drew (behind the gun, or past an edge it
+            // reaches): the nearest drawn further along the turn, else back
+            // towards the pixel; else the pixel's own, unturned.
+            float2 along = (aim - uv) * source_size;
+            float2 step = dot(along, along) > 0 ? normalize(along) / source_size : 0;
+            // (HLSL's || evaluates both sides: one walk, then the other)
+            float2 found;
+            walked = walk(fetch, step, source_size, depth_size, found);
+            if (!walked)
+                walked = walk(fetch, -step, source_size, depth_size, found);
+            if (walked)
+                centre = found;
+        }
+    }
+    float4 picture;
+    if (walked)
+        picture = float4(t_base.Load(int3(texel_at(centre, uint2(width, height)), 0)).rgb, 1);
+    else
+        picture = present(centre, source_size, width, height, footprint);
+    return picture;
+}
+
+float4 main(Input input) : SV_Target
+{
+    uint width, height;
+    t_base.GetDimensions(width, height);
+    float2 source_size = float2(width, height);
+    float2 footprint = float2(ddx(input.uv.x), ddy(input.uv.y)) * source_size;
+    [branch] if (!unturned())
+        return turned(input.uv, source_size, width, height, footprint);
+    return present(input.uv, source_size, width, height, footprint);
 }
