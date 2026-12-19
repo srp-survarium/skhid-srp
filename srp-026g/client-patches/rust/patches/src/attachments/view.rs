@@ -161,6 +161,15 @@ impl Focal {
     pub(crate) fn diagonal(self, world_x: f32, world_y: f32) -> [f32; 2] {
         [self.0 * (world_x / world_y), self.0]
     }
+
+    /// The lens in a frame drawn with the frame warp's margin (`crop`): the
+    /// frame's projection is the picture's widened, so the lens is too (its
+    /// vertical focal length over the frame's height over the picture's; the
+    /// world's aspect then gives the horizontal its own), and the first person
+    /// in the picture is drawn as without the margin. The same lens without one.
+    pub(crate) fn in_frame(self, crop: crate::frame_warp::margin::Crop) -> Self {
+        Self(crop.narrow(1.0, self.0)[1])
+    }
 }
 
 /// How the sight distance moves a sight's eye.
@@ -373,7 +382,7 @@ pub fn on_view_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(focal) = DRAW.with(ctx.thread(), |draw| *draw) {
-        engine::project(ctx, focal);
+        engine::project(ctx, focal.in_frame(crate::hud_options::scene_crop(ctx.thread())));
         let first = DRAWN.with(ctx.thread(), |drawn| !core::mem::replace(drawn, true));
         if first {
             line(&[Piece::Text("weapon view: the foreground draws what is held at its own projection, focal length "),
@@ -486,6 +495,25 @@ mod tests {
 
     fn lens(gun: &HeldGun, eyes: Option<(Option<Relief>, Option<Relief>)>, options: ViewOptions) -> Option<Focal> {
         held(gun, aims(gun, eyes, 0.0), options).lens
+    }
+
+    /// With the frame warp's margin the lens is the frame's: over the frame's
+    /// widened world projection it gives the scale terms of the picture's
+    /// lens over the widening, so the gun in the picture is drawn as without
+    /// the margin; without one, the same bits.
+    #[test]
+    fn the_lens_in_a_frame_with_a_margin_is_the_pictures() {
+        use crate::frame_warp::margin::{Crop, Margin};
+        use crate::vostok::render_size::Size;
+        let lens = Focal(focal(52.0));
+        let (m00, m11) = (0.881_174_6_f32, 1.566_532_6_f32);
+        assert_eq!(lens.in_frame(Crop::Whole).diagonal(m00, m11), lens.diagonal(m00, m11));
+        let crop = Margin::DEFAULT.around(Size { width: 2560, height: 1440 }).unwrap();
+        let [wide_x, wide_y] = crop.narrow(m00, m11);
+        let [x, y] = lens.in_frame(crop).diagonal(wide_x, wide_y);
+        let [shown_x, shown_y] = lens.diagonal(m00, m11);
+        let [sx, sy] = crop.widening();
+        assert!((f64::from(x) * sx - f64::from(shown_x)).abs() < 1e-6 && (f64::from(y) * sy - f64::from(shown_y)).abs() < 1e-6);
     }
 
     #[test]

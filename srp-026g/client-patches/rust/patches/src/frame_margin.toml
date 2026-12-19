@@ -1,0 +1,43 @@
+# Patch 424: the frame warp's margin, SKHID_FRAME_WARP=on and SKHID_FRAME_WARP_MARGIN 1 to 50 (25 unset)
+# (frame_margin.rs, vostok/frame_margin.rs, frame_warp/margin.rs; docs/notes/frame-warp.md, "The margin"): the
+# frame drawn wider and taller than the picture shown, its middle. Every site is installed on demand by patch 420's
+# start with a margin; off, the game's bytes.
+name = "frame_margin"
+patch = 424
+uses = ["hud_options"]
+
+# the camera's projection at the render thread (its scene view's +42Ch): widened
+[[hook]]
+site = "projection.arrived"
+handler = "on_projection"
+install = "on_demand"
+
+# renderer::render before the streamer's size (every frame): the camera's view-projection kept, the picture's size given
+[[hook]]
+site = "render.streaming_size"
+handler = "on_streaming"
+install = "on_demand"
+
+# a static model's LOD by its size on screen (type 1): the picture's extents
+[[hook]]
+site = "lod.extents"
+handler = "on_model_lod"
+install = "on_demand"
+
+# a grass model's LOD by its size on screen: the picture's extents
+[[hook]]
+site = "grass_lod.extents"
+handler = "on_grass_lod"
+install = "on_demand"
+
+# a surface's screen factor (shader LOD, shadow casters, rain, LPV): the picture's extents
+[[hook]]
+site = "screen_factor.extents"
+handler = "on_screen_factor"
+install = "on_demand"
+
+# the sun's first cascade placed by the eye rays: the picture's frustum's
+[[hook]]
+site = "cascades.ray"
+handler = "on_cascade_ray"
+install = "on_demand"

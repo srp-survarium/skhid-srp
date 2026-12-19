@@ -160,7 +160,7 @@ impl Frame {
     pub fn of(record: Option<Record>) -> Frame {
         match record {
             None => Frame::None,
-            Some(Record { frame: Some(frame), view: Some(FrameView::Turnable(sight)), showing: Showing::Turned { .. } }) => {
+            Some(Record { frame: Some(frame), view: Some(FrameView::Turnable(sight)), showing: Showing::Turned { .. }, .. }) => {
                 Frame::Turned { frame, sight }
             }
             Some(_) => Frame::Fixed,
@@ -1087,8 +1087,10 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
                 Verdict::Draw { frame, sight, shown, due } => {
                     // the decision had both (a frame, a window)
                     let (Some(published), Some(screen)) = (published, screen) else { return Err(Not::Skip(Why::NoFrame)) };
-                    let turned = sight.turned(newest);
-                    if !kit.draw(real, &published, &screen, &turned.warp.constant()) {
+                    // with the margin the published frame was drawn with (its record's crop)
+                    let crop = published.record().crop;
+                    let turned = sight.turned(newest, crop);
+                    if !kit.draw(real, &published, &screen, &turned.warp.constant(crop)) {
                         return Err(Not::Skip(Why::NoFrame));
                     }
                     // no raise on this schedule while the picture is presented: the next is published after

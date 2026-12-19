@@ -231,10 +231,11 @@ pub fn register_host(_: &Context<'_>) -> Option<Host> {
 /// The depth the frame's scene drew into.
 #[derive(Clone, Copy)]
 pub enum SceneDepth {
-    /// The render output's depth-stencil (render scale off).
+    /// The render output's depth-stencil (the scene at the output's size).
     Output,
-    /// Render scale's own (`hud_options`, 125 and 150 %).
-    Scaled(DepthTexture),
+    /// The scene's own (`hud_options`: render scale's at 125 and 150 %, the
+    /// margin's frame at any scale).
+    Own(DepthTexture),
 }
 
 /// The screen image's draw with its program bound (`screen.warp`).
@@ -283,7 +284,7 @@ impl<'hook> Screen<'hook> {
             // SAFETY: the backend's render output (the frame's), its depth
             // res_texture (+D8h) as stage_gbuffer reads it (0x177CEE).
             SceneDepth::Output => unsafe { self.backend.render_output().and_then(|output| output.depth_texture()) },
-            SceneDepth::Scaled(texture) => Some(texture.res_texture()),
+            SceneDepth::Own(texture) => Some(texture.res_texture()),
         }
     }
 
