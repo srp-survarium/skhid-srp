@@ -1,0 +1,31 @@
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+uniform float4	radial_blur_parameters0;
+uniform float	radial_blur_amount;
+uniform float	radial_blur_intensity;
+uniform float	radial_blur_power;
+
+Texture2D	t_frame_color;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float2	step		= radial_blur_intensity*screen_res.zw;
+	float2	to_center	= 0.5f - input.uv;
+
+	float	alpha		= pow( 1.f/rsqrt( dot( to_center, to_center)*2), max( radial_blur_power, 0.001f))*radial_blur_amount;
+	float3	color		= 0;
+	[unroll]
+	for ( int i = 0; i < 8; ++i)
+		color			+= t_frame_color.SampleLevel( s_accumulator, input.uv + to_center*step*i, 0).xyz;
+
+
+	return	float4( color/8, alpha);
+}
