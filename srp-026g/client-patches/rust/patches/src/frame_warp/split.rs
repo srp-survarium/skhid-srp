@@ -223,6 +223,11 @@ pub enum AsMade {
     /// FIRE did not rise in the frame's keys against those last sent: no
     /// press (nearly every frame).
     NoPress,
+    /// FIRE rose, and the frame's turn is not the one the poll's counts make
+    /// (on_mouse_move's, `look::turn`): something else made it (the warmup's
+    /// orbit takes the turn, the input journal, a key's look), so the stream
+    /// does not say where it came from.
+    OtherTurn,
     /// FIRE rose, and the newest own input already holds it (a release
     /// merged away): change_input would not make the press precise.
     HeldInList,
@@ -315,6 +320,10 @@ pub fn cut(
 ) -> Cut {
     if !rises(frame.keys, frame.sent) {
         return Cut::AsMade(AsMade::NoPress);
+    }
+    let polled = frame.to.moved_since(frame.from);
+    if frame.turn != turn(look::Counts { x: polled.x, y: polled.y }, &frame.factors) {
+        return Cut::AsMade(AsMade::OtherTurn);
     }
     if frame.newest.is_some_and(holds_fire) {
         return Cut::AsMade(AsMade::HeldInList);
@@ -515,7 +524,9 @@ pub struct Tally {
     pub back_worst: f32,
     /// Made as today, by the fallback ([`Fallback::index`]).
     pub fallback: [u32; Fallback::KINDS],
-    /// A rise of FIRE not split: held in the list, not in the stream, lost.
+    /// A rise of FIRE not split: the turn not the counts', held in the list,
+    /// not in the stream, lost.
+    pub other_turn: u32,
     pub held: u32,
     pub not_in_stream: u32,
     pub lost: u32,
@@ -533,6 +544,7 @@ impl Tally {
         back_sum: 0.0,
         back_worst: 0.0,
         fallback: [0; Fallback::KINDS],
+        other_turn: 0,
         held: 0,
         not_in_stream: 0,
         lost: 0,
@@ -543,6 +555,7 @@ impl Tally {
         let bump = |n: &mut u32| *n = n.saturating_add(1);
         match *cut {
             Cut::AsMade(AsMade::NoPress) => {}
+            Cut::AsMade(AsMade::OtherTurn) => bump(&mut self.other_turn),
             Cut::AsMade(AsMade::HeldInList) => bump(&mut self.held),
             Cut::AsMade(AsMade::NotInStream) => bump(&mut self.not_in_stream),
             Cut::AsMade(AsMade::Lost) => bump(&mut self.lost),

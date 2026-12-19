@@ -114,7 +114,7 @@ pub fn say(thread: &Thread) {
           Text(" before the first own time")],
         &[Text("; as today: the clock set "), Dec(clock), Text(", at the frame "), Dec(at_frame), Text(", on the grid "),
           Dec(on_grid), Text(", at the last world "), Dec(past_world), Text(", before the first own time "), Dec(before_own)],
-        &[Text("; not cut: fire held in the list "), Dec(tally.held), Text(", no fire button down "),
-          Dec(tally.not_in_stream), Text(", lost "), Dec(tally.lost)],
+        &[Text("; not cut: the turn not the counts' "), Dec(tally.other_turn), Text(", fire held in the list "),
+          Dec(tally.held), Text(", no fire button down "), Dec(tally.not_in_stream), Text(", lost "), Dec(tally.lost)],
     ]);
 }

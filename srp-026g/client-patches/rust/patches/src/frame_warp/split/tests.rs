@@ -354,6 +354,20 @@ fn the_fire_button_is_the_bindings() {
     assert!(matches!(cut, Cut::Split(_)), "{cut:?}");
 }
 
+/// The frame's turn not the counts' (the warmup's orbit took it): not cut,
+/// and the stream not read.
+#[test]
+fn a_turn_not_the_counts_is_not_cut() {
+    let mut scene = Scene::new(57_716);
+    scene.at(57_720, moved(-9, 0));
+    scene.picture();
+    scene.at(57_722, down(Button::Left));
+    let frame = Frame { turn: Turn::ZERO, ..scene.frame(57_733, FIRING) };
+    let unread = core::iter::from_fn(|| -> Option<Step> { panic!("the stream read") });
+    let cut = cut(&frame, unread, || panic!("the binding asked"), Rule::Picture, |_| panic!("the pictures asked"));
+    assert_eq!(cut, Cut::AsMade(AsMade::OtherTurn));
+}
+
 /// The newest own input holds FIRE (a release merged away): change_input would
 /// not make the press precise; nothing is cut.
 #[test]
