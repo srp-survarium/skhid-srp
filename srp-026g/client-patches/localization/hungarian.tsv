@@ -4620,9 +4620,10 @@ st_srp_mode_team_deathmatch	Csapatos deathmatch
 st_srp_motion_blur_quality_hint	Elmossa a mozgó tárgyakat és forduláskor a képet.\n+ Alacsony FPS mellett folyamatosabbnak tűnik a mozgás.\n- Forduláskor nehezebb kivenni a részleteket.\nAz utófeldolgozást a minimum fölé kell állítani.
 st_srp_mountain_rucksack_desc	Vászon túrahátizsák két oldalzsebbel és megerősített aljjal. A vállpántok az évek során simára koptak.
 st_srp_mountain_rucksack_name	Bundeswehr hátizsák, 35 l
-st_srp_mouse_accel_hint	A gyors mozdulatok tovább fordítanak. 0: ki.
+st_srp_mouse_accel_hint	A gyors mozdulat tovább fordít.
 st_srp_mouse_accel_limit_option	Gyorsítás korlátja
 st_srp_mouse_accel_option	Egérgyorsítás
+st_srp_mouse_accel_start_option	Gyorsítás kezdete
 st_srp_mouse_aim_option	Célzási érzékenység
 st_srp_mouse_lock_option	Függőleges érzékenység rögzítése
 st_srp_mouse_scope_option	Távcső érzékenysége

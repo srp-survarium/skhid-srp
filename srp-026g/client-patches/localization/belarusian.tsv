@@ -4620,9 +4620,10 @@ st_srp_mode_team_deathmatch	Камандны бой
 st_srp_motion_blur_quality_hint	Размывае рухомыя прадметы і выяву пры павароце.\n+ Пры нізкай частаце кадраў рух здаецца плаўнейшым.\n- Пры павароце цяжэй заўважыць дробныя дэталі.\nПатрэбна постапрацоўка вышэй за мінімум.
 st_srp_mountain_rucksack_desc	Брызентавы горны заплечнік з дзвюма бакавымі кішэнямі і ўмацаваным дном. За гады службы шлейкі на плячах выцерліся да бляску.
 st_srp_mountain_rucksack_name	Заплечнік бундэсвера, 35 л
-st_srp_mouse_accel_hint	Хуткія рухі паварочваюць далей. 0 — выключана.
+st_srp_mouse_accel_hint	Хуткія рухі паварочваюць далей.
 st_srp_mouse_accel_limit_option	Мяжа паскарэння
 st_srp_mouse_accel_option	Паскарэнне мышы
+st_srp_mouse_accel_start_option	Пачатак паскарэння
 st_srp_mouse_aim_option	Адчувальнасць пры прыцэльванні
 st_srp_mouse_lock_option	Зафіксаваць вертыкальную адчувальнасць
 st_srp_mouse_scope_option	Адчувальнасць у оптыцы

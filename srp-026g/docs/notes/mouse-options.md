@@ -79,8 +79,8 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
 ## Default settings
 
 - **The owner, 2026-12-19,** on whether the Controls tab's "Default settings" resets the new sliders:
-  "I think it should wdyt?". It does: Aim and Scope sensitivity to x1.00, Mouse acceleration to 0 (off)
-  and Acceleration limit to x2.00, with patch 258's Key hold time, in the button's one handler
+  "I think it should wdyt?". It does: Aim and Scope sensitivity to x1.00, Mouse acceleration to 0 (off),
+  Acceleration start to 0 and Acceleration limit to x2.00, with patch 258's Key hold time, in the button's one handler
   (`Settings.controlsDefault`); each shows its default as a move would (the field, the greyed limit),
   pending until Apply saves it as any changed value, Cancel puts the saved one back.
 - What the button does in the stock game: the exe's callback (`button_default_controls`,
@@ -91,8 +91,9 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
 
 ## Mouse acceleration
 
-- **The curve** (mine: Quake Live's `cl_mouseAccel`, Raw Accel's "linear"): gain = min(1 + a x
-  speed, limit). The speed is the mouse's in counts per millisecond, of both axes together (the length
+- **The curve** (mine: Quake Live's `cl_mouseAccel` with its offset, Raw Accel's "linear"): gain =
+  min(1 + a x max(0, speed - start), limit): x1 up to the start, then the ramp, then the limit, kinks at
+  both and no jump. The smoothed speed is what is compared with the start. The speed is the mouse's in counts per millisecond, of both axes together (the length
   of the step: a diagonal move is accelerated as a straight one); the gain scales both axes alike.
 - **Settings:**
   - `srp_mouse_accel`, a: 0 (off, the default) to 0.20, in added sensitivity per count per
@@ -100,18 +101,23 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
     **(mine: the top, a step of 0.01)**;
   - `srp_mouse_accel_limit`: the most the gain reaches, x1.00 to x4.00, default x2.00, step 0.05;
     greyed while a is 0.
-  - The offset stays 0 and is no option (fewer knobs): the gain starts at x1 at rest.
+  - `srp_mouse_accel_start`: the mouse's speed below which there is no acceleration, 0 (from rest,
+    the default: as built before) to 20 counts/ms, slider step 0.5, typed to 0.1, shown "2.5"; greyed
+    while a is 0 **(mine: the top, half the picture's 40, so the ramp after it stays in sight)**. The
+    owner, 2026-12-19: "kind of interesting whether when accel starts should be configurable or not",
+    then, to a third slider: "let's ad it". The number alone depends on the mouse's dpi: the picture
+    carries it (the flat x1 part up to it, a tick on the speed axis at it).
 - **Where:** Controls, the right column, under the lobby's keys: "Mouse acceleration" (its label in the
-  column's headings' look, as the gameplay tab's Field of view), "Acceleration limit", the picture of the
-  curve (two axes and the line: the speed across, 0 to 40 counts/ms; the gain up, x1 to x4; no axis
-  labels; the limit's value, "x2.00", over the flat part; redrawn as the two sliders move, faded while the
-  acceleration is 0; the owner: "also where is the graph again") and a one-line tip ("Fast moves turn
-  further. 0 is off.") **(mine)**.
+  column's headings' look, as the gameplay tab's Field of view), "Acceleration start", "Acceleration
+  limit", the picture of the curve (two axes and the line, 26 px tall: the speed across, 0 to 40 counts/ms;
+  the gain up, x1 to x4; no axis labels; a tick at the start, the limit's value, "x2.00", over the flat
+  part; redrawn as any of the three sliders moves, faded while the acceleration is 0; the owner: "also
+  where is the graph again") and a one-line tip ("Fast moves turn further.") **(mine)**.
 - **The layout (the coordinator's pick, the owner has not decided):** the tab is 400 px tall; with Aim
   and Scope sensitivity the left column (a slider row 54 px) has no room for Key hold time, so it is the
   Bindings window's, a row under the kinds' chips over the lists, beside the keys and holds it is about
   (still reset by Default settings, saved by the tab's Apply). The left column ends at about 352 px (Default
-  settings), the right one at about 371 px (the tip, two lines).
+  settings), the right one at about 395 px (the tip, one line in every language).
 - **The time:** the performance counter at every poll of the mouse (`mouse.read`, 0x3B96DE: every poll
   that read it, DirectInput's and patch 271's raw input alike, so both behave the same), the poll's
   counts over the real time since the last poll. A poll with no movement counts too (its speed is 0),
@@ -144,9 +150,9 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
 - **Saved:** with the other srp settings in user.cfg (saved console variables, set at once by the
   Settings' Apply). A missing value is the default; a hand-edited value out of the option's range or
   not a number too (the console stores its least for one, 0: the aim's, the scope's and the limit's
-  ranges start above it, the acceleration's 0 is its default).
+  ranges start above it, the acceleration's and the start's 0 is their default).
 - **Texts:** `st_srp_mouse_aim_option` "Aim sensitivity", `st_srp_mouse_scope_option` "Scope sensitivity", `st_srp_mouse_accel_option` "Mouse
-  acceleration", `st_srp_mouse_accel_limit_option` "Acceleration limit", `st_srp_mouse_accel_hint` (the
+  acceleration", `st_srp_mouse_accel_start_option` "Acceleration start", `st_srp_mouse_accel_limit_option` "Acceleration limit", `st_srp_mouse_accel_hint` (the
   tip), in every dictionary; the exe hands the movie their translations with its answers.
 - **Release impact:** the exe (patch 112) and the main menu movie; the dictionaries. No server change.
 - **Accepted limits:** the second sight's share steps with the tick (above); the input journal's

@@ -1247,7 +1247,7 @@ package survarium.menu
 
       // The tab's Default settings pressed (the exe's callback, 0x1FF854, resets the key bindings alone:
       // key_binder::set_default_controls): the hold time's default and patch 112's sliders' (aim and scope
-      // x1.00, acceleration off, its limit x2.00), for Apply. The stock Mouse sensitivity stays as it is,
+      // x1.00, acceleration off from rest, its limit x2.00), for Apply. The stock Mouse sensitivity stays as it is,
       // and so does the vertical one.
       protected function controlsDefault(event:Event) : void
       {

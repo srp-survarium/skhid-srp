@@ -4620,9 +4620,10 @@ st_srp_mode_team_deathmatch	Walka drużynowa
 st_srp_motion_blur_quality_hint	Rozmywa ruchome obiekty i obraz przy obracaniu widoku.\n+ Ruch wydaje się płynniejszy przy niskim FPS.\n- Podczas obrotu trudniej dostrzec szczegóły.\nWymaga postprocessingu powyżej minimum.
 st_srp_mountain_rucksack_desc	Płócienny plecak górski z dwiema bocznymi kieszeniami i wzmocnionym dnem. Po latach noszenia szelki wytarły się na gładko.
 st_srp_mountain_rucksack_name	Plecak Bundeswehry, 35 l
-st_srp_mouse_accel_hint	Szybkie ruchy obracają dalej. 0 to wyłączone.
+st_srp_mouse_accel_hint	Szybkie ruchy obracają dalej.
 st_srp_mouse_accel_limit_option	Limit akceleracji
 st_srp_mouse_accel_option	Akceleracja myszy
+st_srp_mouse_accel_start_option	Początek akceleracji
 st_srp_mouse_aim_option	Czułość celowania
 st_srp_mouse_lock_option	Zablokuj czułość pionową
 st_srp_mouse_scope_option	Czułość celownika optycznego

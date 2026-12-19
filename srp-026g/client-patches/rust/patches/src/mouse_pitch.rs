@@ -6,7 +6,7 @@
 //!   "Lock vertical sensitivity") and `srp_mouse_vertical` (the vertical
 //!   sensitivity, 0.01 to 10 as the stock `mouse_sensitivity`, 1 by default),
 //!   and the [`Slider`]s' (`srp_mouse_aim`, `srp_mouse_scope`, `srp_mouse_accel`,
-//!   `srp_mouse_accel_limit`), saved in user.cfg;
+//!   `srp_mouse_accel_start`, `srp_mouse_accel_limit`), saved in user.cfg;
 //! - the Settings' call (`options.callback`, after patches 79 and 83):
 //!   `srp_mouse_vertical_locked` answers `root.srp_check_option(name, label,
 //!   saved)`, `srp_mouse_vertical` answers `root.srp_slider_option(name,
@@ -28,7 +28,7 @@
 
 use core::ffi::CStr;
 
-use ragdoll::math::{exp_neg, min, sqrt};
+use ragdoll::math::{exp_neg, max, min, sqrt};
 use second_sight::{Sight, View as Sights};
 
 use crate::vostok::match_input::MouseRead;
@@ -239,25 +239,37 @@ pub static ACCEL_LIMIT: Slider = Slider::new(
     Range { least: 100, most: 400, default: 200 },
 );
 
+/// "Acceleration start": the mouse's speed below which there is no
+/// acceleration, 0 (from rest, the default) to 20 counts per millisecond (the
+/// curve's picture runs to 40: its ramp stays in it).
+pub static ACCEL_START: Slider = Slider::new(
+    c"srp_mouse_accel_start",
+    c"st_srp_mouse_accel_start_option",
+    None,
+    Range { least: 0, most: 2000, default: 0 },
+);
+
 /// The tip under the acceleration's sliders, given with its answer.
 const ACCEL_HINT: &CStr = c"st_srp_mouse_accel_hint";
 
-/// The acceleration's curve, read once: gain = min(1 + rate x speed, limit),
-/// the speed in counts per millisecond (Quake Live's `cl_mouseAccel`, Raw
-/// Accel's "linear", no offset). A rate of 0 is x1 at every speed.
+/// The acceleration's curve, read once: gain = min(1 + rate x max(0, speed -
+/// start), limit), the speed in counts per millisecond (Quake Live's
+/// `cl_mouseAccel` with its offset, Raw Accel's "linear"): x1 up to the start,
+/// a kink there and at the limit, no jump. A rate of 0 is x1 at every speed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Acceleration {
     rate: f32,
+    start: f32,
     limit: f32,
 }
 
 impl Acceleration {
     pub fn now(thread: &Thread) -> Acceleration {
-        Acceleration { rate: ACCEL.value(thread), limit: ACCEL_LIMIT.value(thread) }
+        Acceleration { rate: ACCEL.value(thread), start: ACCEL_START.value(thread), limit: ACCEL_LIMIT.value(thread) }
     }
 
     pub fn gain(self, speed: f32) -> f32 {
-        min(1.0 + self.rate * speed, self.limit)
+        min(1.0 + self.rate * max(0.0, speed - self.start), self.limit)
     }
 }
 
@@ -398,6 +410,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     AIM.register(ctx.thread());
     SCOPE.register(ctx.thread());
     ACCEL.register(ctx.thread());
+    ACCEL_START.register(ctx.thread());
     ACCEL_LIMIT.register(ctx.thread());
     Flow::Continue
 }
@@ -434,7 +447,7 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<MousePitchOnOptionsCallExi
         let mut text = [0; 8];
         let saved = Hundredths::nearest(Sensitivity::of(VERTICAL.get(thread))).text(&mut text);
         call.answer(c"root.srp_slider_option", &[VERTICAL_NAME, label, saved]);
-    } else if let Some(slider) = [&AIM, &SCOPE, &ACCEL, &ACCEL_LIMIT].into_iter().find(|slider| call.method() == slider.name) {
+    } else if let Some(slider) = [&AIM, &SCOPE, &ACCEL, &ACCEL_START, &ACCEL_LIMIT].into_iter().find(|slider| call.method() == slider.name) {
         slider.answer(&call);
     } else {
         return Flow::Continue;
@@ -598,13 +611,17 @@ mod tests {
     /// The curve, and the same swipe polled at 30 and at 300 fps: 200 ms
     /// still, 300 ms at 8 counts/ms, 200 ms still. Under the limit both turn
     /// the same (the smoothing is exact for each poll's speed); with the
-    /// limit reached, within its crossing in the swipe's first frame.
+    /// limit reached or a start, within their crossing in the swipe's first
+    /// frames.
     #[test]
     fn a_swipe_turns_the_same_at_30_and_300_fps() {
-        let off = Acceleration { rate: 0.0, limit: 2.0 };
+        let off = Acceleration { rate: 0.0, start: 0.0, limit: 2.0 };
         assert_eq!(off.gain(1.0e6).to_bits(), 1.0f32.to_bits(), "off: x1 at any speed");
-        let curve = Acceleration { rate: 0.05, limit: 2.0 };
+        let curve = Acceleration { rate: 0.05, start: 0.0, limit: 2.0 };
         assert_eq!((curve.gain(0.0), curve.gain(10.0), curve.gain(100.0)), (1.0, 1.5, 2.0));
+        let started = Acceleration { rate: 0.05, start: 3.0, limit: 2.0 };
+        assert_eq!((started.gain(2.0), started.gain(3.0), started.gain(13.0), started.gain(100.0)), (1.0, 1.0, 1.5, 2.0),
+            "x1 up to the start, then the ramp from it");
         let first = Pace::Unstarted.polled(PollMoment::at(5.0), 100.0);
         assert_eq!((first.mean(), first.polled(PollMoment::at(5.0), 100.0).mean()), (0.0, 0.0),
             "the first poll and a poll with no time since the last: no speed");
@@ -623,8 +640,11 @@ mod tests {
         let (slow, fast) = (turned(curve, 100.0 / 3.0), turned(curve, 10.0 / 3.0));
         assert!((slow / fast - 1.0).abs() < 1.0e-4, "30 fps {slow}, 300 fps {fast}");
         assert!(slow > 2400.0 * 1.35 && slow < 2400.0 * 1.4, "accelerated by up to x1.4: {slow}");
-        let limited = Acceleration { rate: 0.05, limit: 1.2 };
+        let limited = Acceleration { rate: 0.05, start: 0.0, limit: 1.2 };
         let (slow, fast) = (turned(limited, 100.0 / 3.0), turned(limited, 10.0 / 3.0));
         assert!((slow / fast - 1.0).abs() < 5.0e-3, "30 fps {slow}, 300 fps {fast}");
+        let (slow, fast) = (turned(started, 100.0 / 3.0), turned(started, 10.0 / 3.0));
+        assert!((slow / fast - 1.0).abs() < 2.0e-3, "a start: 30 fps {slow}, 300 fps {fast}");
+        assert!(slow > 2400.0 * 1.2 && slow < 2400.0 * 1.25, "accelerated by up to x1.25 from 3 counts/ms: {slow}");
     }
 }
