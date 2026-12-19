@@ -452,6 +452,81 @@ pub fn trigger(newest: Mark, now: Stamp) -> Trigger {
     ARMED.get().trigger(newest.counts(), now)
 }
 
+// ---- the waits --------------------------------------------------------------------
+
+/// The render thread's waits for something else that a picture may use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wait {
+    /// For the logic's commands (render_process_commands).
+    Logic,
+    /// Patch 255's frame limit, at the screen image.
+    Limit,
+}
+
+impl Wait {
+    const COUNT: usize = 2;
+
+    fn index(self) -> usize {
+        match self {
+            Wait::Logic => 0,
+            Wait::Limit => 1,
+        }
+    }
+}
+
+/// What ended a wait's system wait (a turn of it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Woke {
+    /// The show's event: the stream's thread raised a picture.
+    Event,
+    /// Its timer or timeout: the moment a picture said it will be due, or the
+    /// wait's own end.
+    Timeout,
+}
+
+/// Whether a wait asks for a picture after a turn: at the show's event; at a
+/// timeout only once the moment the last ask named has come (a system wait
+/// that answers early, or a timer signal left from before, waits again for
+/// the rest, and the wait's own end asks nothing).
+pub fn asks(woke: Woke, asked: Option<Stamp>, now: Stamp) -> bool {
+    match woke {
+        Woke::Event => true,
+        Woke::Timeout => asked.is_some_and(|at| now >= at),
+    }
+}
+
+/// How often a wait asked for a picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Wakes {
+    /// At the show's event.
+    pub event: u32,
+    /// At the moment a picture said it will be due.
+    pub moment: u32,
+}
+
+impl Wakes {
+    pub const NONE: Wakes = Wakes { event: 0, moment: 0 };
+
+    pub fn count(&mut self, woke: Woke) {
+        match woke {
+            Woke::Event => self.event += 1,
+            Woke::Timeout => self.moment += 1,
+        }
+    }
+}
+
+/// One wait of the render thread's that a picture may use, ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Waited {
+    pub wait: Wait,
+    /// From its start to its end, the pictures drawn in it left out.
+    pub length: Ticks,
+    pub wakes: Wakes,
+    /// It ended before the next picture was due by the schedule at its start
+    /// (none could be drawn in it).
+    pub short: bool,
+}
+
 // ---- the stats --------------------------------------------------------------------
 
 /// The pictures' histograms' bins: 0.1 ms each, to 25.6 ms (the last also
@@ -473,6 +548,69 @@ pub struct Drawn {
     pub cost: Ticks,
 }
 
+/// What the mouse stream's thread did with the pictures' schedule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StreamCounts {
+    /// Raised a picture (the device context's byte and the show's event).
+    pub raised: u32,
+    /// Armed its wait for a picture's moment.
+    pub armed: u32,
+    /// Raised at the moment it had armed for.
+    pub fired: u32,
+    /// Looked again at the render thread's message.
+    pub looked: u32,
+}
+
+impl StreamCounts {
+    fn add(self, more: StreamCounts) -> StreamCounts {
+        StreamCounts {
+            raised: self.raised.saturating_add(more.raised),
+            armed: self.armed.saturating_add(more.armed),
+            fired: self.fired.saturating_add(more.fired),
+            looked: self.looked.saturating_add(more.looked),
+        }
+    }
+}
+
+/// The asks of one place that drew nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asks {
+    pub not_yet: u32,
+    /// Any other refusal.
+    pub refused: u32,
+}
+
+/// A wait's counts in a window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WaitCounts {
+    pub waits: u32,
+    /// Their time in all, in the counter's ticks.
+    pub ticks: u64,
+    pub wakes: Wakes,
+    /// Ended before the next picture was due.
+    pub short: u32,
+}
+
+/// Where the render thread was in the window's frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Parts {
+    /// A frame's Present returned to the next screen image.
+    scene: Histogram<BINS>,
+    /// The frame limit's wait at a screen image.
+    limit: Histogram<BINS>,
+    /// The screen image after its wait to the frame's Present called.
+    tail: Histogram<BINS>,
+}
+
+/// The moments a frame's parts are timed from (kept across windows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Marks {
+    /// The last frame's Present returned.
+    presented: Option<Stamp>,
+    /// The frame's tail began (its screen image after the wait).
+    tail: Option<Stamp>,
+}
+
 /// The pictures of a window of the game's frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tally {
@@ -482,10 +620,15 @@ pub struct Tally {
     /// The window's first frame's Present.
     since: Option<Stamp>,
     drawn: [u32; Place::COUNT],
+    asks: [Asks; Place::COUNT],
     not: [u32; Why::COUNT],
     reading: Histogram<BINS>,
     late: [Histogram<BINS>; Place::COUNT],
     cost: Histogram<BINS>,
+    waits: [WaitCounts; Wait::COUNT],
+    parts: Parts,
+    marks: Marks,
+    stream: StreamCounts,
 }
 
 /// A window's lines.
@@ -495,16 +638,26 @@ pub struct Report {
     /// The window's time, in milliseconds.
     pub milliseconds: u32,
     pub drawn: [u32; Place::COUNT],
+    pub asks: [Asks; Place::COUNT],
     pub not: [u32; Why::COUNT],
     pub reading: Option<Summary>,
     pub late: [Option<Summary>; Place::COUNT],
     pub cost: Option<Summary>,
+    pub waits: [WaitCounts; Wait::COUNT],
+    pub scene: Option<Summary>,
+    pub limit: Option<Summary>,
+    pub tail: Option<Summary>,
+    pub stream: StreamCounts,
 }
 
 impl Report {
     /// `count` a second of the window.
     fn per_second(&self, count: u32) -> u32 {
         divide(u64::from(count) * 1000, u64::from(self.milliseconds.max(1))) as u32
+    }
+
+    fn milliseconds_of(&self, ticks: u64, second: u64) -> u32 {
+        divide(ticks.saturating_mul(1000), second.max(1)) as u32
     }
 }
 
@@ -517,10 +670,15 @@ impl Tally {
             frames: 0,
             since: None,
             drawn: [0; Place::COUNT],
+            asks: [Asks::default(); Place::COUNT],
             not: [0; Why::COUNT],
             reading: Histogram::EMPTY,
             late: [Histogram::EMPTY; Place::COUNT],
             cost: Histogram::EMPTY,
+            waits: [WaitCounts::default(); Wait::COUNT],
+            parts: Parts { scene: Histogram::EMPTY, limit: Histogram::EMPTY, tail: Histogram::EMPTY },
+            marks: Marks { presented: None, tail: None },
+            stream: StreamCounts::default(),
         }
     }
 
@@ -531,13 +689,58 @@ impl Tally {
         self.cost.add(drawn.cost, self.scale);
     }
 
-    pub fn not_drawn(&mut self, why: Why, count: u32) {
+    /// An ask at `place` refused for `why`.
+    pub fn not_drawn(&mut self, place: Place, why: Why) {
+        let asks = &mut self.asks[place.index()];
+        match why {
+            Why::NotYet => asks.not_yet = asks.not_yet.saturating_add(1),
+            _ => asks.refused = asks.refused.saturating_add(1),
+        }
+        self.refused(why, 1);
+    }
+
+    /// `count` refusals for `why` (another thread's, counted aside).
+    pub fn refused(&mut self, why: Why, count: u32) {
         let slot = &mut self.not[why.index()];
         *slot = slot.saturating_add(count);
     }
 
-    /// A frame of the game's presented at `at`: a full window's report.
+    pub fn waited(&mut self, waited: Waited) {
+        let counts = &mut self.waits[waited.wait.index()];
+        counts.waits += 1;
+        counts.ticks = counts.ticks.saturating_add(waited.length.0);
+        counts.wakes.event = counts.wakes.event.saturating_add(waited.wakes.event);
+        counts.wakes.moment = counts.wakes.moment.saturating_add(waited.wakes.moment);
+        counts.short += u32::from(waited.short);
+        if waited.wait == Wait::Limit {
+            self.parts.limit.add(waited.length, self.scale);
+        }
+    }
+
+    pub fn stream(&mut self, counts: StreamCounts) {
+        self.stream = self.stream.add(counts);
+    }
+
+    /// A screen image reached at `arrived` (before its wait), its tail begun
+    /// at `tail`.
+    pub fn screen_image(&mut self, arrived: Stamp, tail: Stamp) {
+        if let Some(presented) = self.marks.presented {
+            self.parts.scene.add(Ticks(arrived.since(presented).ticks()), self.scale);
+        }
+        self.marks.tail = Some(tail);
+    }
+
+    /// The frame's own Present about to be called at `at`.
+    pub fn game_present(&mut self, at: Stamp) {
+        if let Some(tail) = self.marks.tail.take() {
+            self.parts.tail.add(Ticks(at.since(tail).ticks()), self.scale);
+        }
+    }
+
+    /// A frame of the game's presented at `at` (its Present returned): a
+    /// full window's report.
     pub fn frame(&mut self, at: Stamp) -> Option<Report> {
+        self.marks.presented = Some(at);
         let since = *self.since.get_or_insert(at);
         self.frames += 1;
         if self.frames < WINDOW {
@@ -548,17 +751,24 @@ impl Tally {
             frames: self.frames,
             milliseconds: divide(at.since(since).ticks().saturating_mul(1000), self.second) as u32,
             drawn: self.drawn,
+            asks: self.asks,
             not: self.not,
             reading: self.reading.summary(scale),
             late: self.late.map(|late| late.summary(scale)),
             cost: self.cost.summary(scale),
+            waits: self.waits,
+            scene: self.parts.scene.summary(scale),
+            limit: self.parts.limit.summary(scale),
+            tail: self.parts.tail.summary(scale),
+            stream: self.stream,
         };
-        *self = Tally::new(self.second);
+        let marks = self.marks;
+        *self = Tally { marks, ..Tally::new(self.second) };
         Some(report)
     }
 }
 
-fn say(report: &Report) {
+fn say(report: &Report, second: u64) {
     let [draw, logic, limit] = report.drawn;
     let pictures = draw + logic + limit;
     parts(&[
@@ -587,6 +797,30 @@ fn say(report: &Report) {
         not[2 + 2 * i] = Dec(report.not[i]);
     }
     line(&not);
+    // where the asks came from, and the stream's thread's part
+    let [draw, logic, limit] = report.asks;
+    let s = report.stream;
+    line(&[Text("frame warp pictures: asks not drawn at draw calls "), Dec(draw.not_yet), Text(" not yet, "),
+           Dec(draw.refused), Text(" refused; in the wait for the logic "), Dec(logic.not_yet), Text(" not yet, "),
+           Dec(logic.refused), Text(" refused; in the frame limit's "), Dec(limit.not_yet), Text(" not yet, "),
+           Dec(limit.refused), Text(" refused; the stream's thread raised "), Dec(s.raised), Text(", armed "),
+           Dec(s.armed), Text(", raised at its armed moment "), Dec(s.fired), Text(", looked again "),
+           Dec(s.looked)]);
+    // where the render thread was
+    let [logic, limit] = report.waits;
+    parts(&[
+        &[Text("frame warp pictures: waits for the logic "), Dec(logic.waits), Text(" ("),
+          Dec(report.milliseconds_of(logic.ticks, second)), Text(" ms; woken "), Dec(logic.wakes.event),
+          Text(" by the show, "), Dec(logic.wakes.moment), Text(" at a due moment), the frame limit's "),
+          Dec(limit.waits), Text(" ("), Dec(report.milliseconds_of(limit.ticks, second)), Text(" ms; woken "),
+          Dec(limit.wakes.event), Text(", "), Dec(limit.wakes.moment), Text("; "), Dec(limit.short),
+          Text(" ended before a picture was due); a frame's Present to its next screen image ")],
+        &pieces(report.scene),
+        &[Text(", the limit's wait ")],
+        &pieces(report.limit),
+        &[Text(", the screen image to its Present ")],
+        &pieces(report.tail),
+    ]);
 }
 
 // ---- the show -------------------------------------------------------------------
@@ -710,9 +944,9 @@ fn stood_down(thread: &Thread, lost: Lost) {
 
 /// `render_output.present`, its chain's last member (gated: while the
 /// pictures may run): a Present of the game's about to be called. Its
-/// render output kept for the pictures, the GPU's query ended before it, and
-/// a Present not of the frame's tail (a loading screen's) told: no picture
-/// until the next frame is published.
+/// render output kept for the pictures, the GPU's query ended before it, the
+/// frame's tail timed, and a Present not of the frame's tail (a loading
+/// screen's) told: no picture until the next frame is published.
 pub fn on_game_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     d3d::keep_output(ctx);
     let thread = ctx.thread();
@@ -720,13 +954,16 @@ pub fn on_game_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let real = device_context::real(thread);
     let at = Stamp::now(thread);
     SHOW.with(thread, |show| {
-        let Show::Running { kit, pace, .. } = show else { return };
+        let Show::Running { kit, pace, tally } = show else { return };
         if let (Some(kit), Some(real)) = (kit.get(thread), real.as_ref()) {
             kit.end(real);
         }
-        if !frame {
-            *pace = pace.step(PaceEvent::Presented(Presented { at, showed: Showed::Elsewhere }));
-            ARMED.set(Armed::Closed);
+        match frame {
+            true => tally.game_present(at),
+            false => {
+                *pace = pace.step(PaceEvent::Presented(Presented { at, showed: Showed::Elsewhere }));
+                ARMED.set(Armed::Closed);
+            }
         }
     });
     Flow::Continue
@@ -772,13 +1009,16 @@ pub fn presented(thread: &Thread) {
         *pace = pace.step(PaceEvent::Presented(Presented { at, showed }));
         let sync = screen.map_or(SyncInterval::Free, |screen| screen.sync());
         let armed = pace.armed(frame.turned(), sync);
+        // the schedule for the frames' next part (the tail closed it): the stream's thread looks
+        // again when a move came after the frame's own reading
         ARMED.set(armed);
         if let (Armed::Open { shown, .. }, Some(reader)) = (armed, reader)
             && reader.newest().counts() != shown
         {
             kit.wake_stream(thread);
         }
-        tally.not_drawn(Why::Other, OTHER.swap(0, Ordering::Relaxed));
+        tally.refused(Why::Other, OTHER.swap(0, Ordering::Relaxed));
+        tally.stream(d3d::stream_counts(thread));
         (tally.frame(at), display.map(|(rate, name)| (rate, name, Interval::of(rate, second))))
     });
     if let Some((rate, name, interval)) = display {
@@ -794,7 +1034,7 @@ pub fn presented(thread: &Thread) {
     if let Some(report) = report
         && measuring(thread)
     {
-        say(&report);
+        say(&report, second);
     }
 }
 
@@ -851,6 +1091,8 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
                     if !kit.draw(real, &published, &screen, &turned.warp.constant()) {
                         return Err(Not::Skip(Why::NoFrame));
                     }
+                    // no raise on this schedule while the picture is presented: the next is published after
+                    ARMED.set(Armed::Closed);
                     Ok(Ready { frame, turned, shown, due, screen })
                 }
                 Verdict::NotYet(at) => Err(Not::Yet(at)),
@@ -859,11 +1101,11 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
         });
         drawn.map_err(|not| match not {
             Not::Yet(at) => {
-                tally.not_drawn(Why::NotYet, 1);
+                tally.not_drawn(place, Why::NotYet);
                 Outcome::NotYet(at)
             }
             Not::Skip(why) => {
-                tally.not_drawn(why, 1);
+                tally.not_drawn(place, why);
                 Outcome::Skipped
             }
         })
@@ -925,10 +1167,24 @@ fn asked(thread: &Thread, real: Option<&Real<'_>>, place: Place) -> Option<u64> 
     }
 }
 
+/// The stream's thread told to look at the schedule again: after a draw
+/// call found a picture not due yet, it arms for the moment (the draw calls
+/// do not ask again meanwhile: the byte stays low until the stream raises it).
+fn look_again(thread: &Thread) {
+    SHOW.with(thread, |show| {
+        if let Show::Running { kit, .. } = show
+            && let Some(kit) = kit.get(thread)
+        {
+            kit.wake_stream(thread);
+        }
+    });
+}
+
 /// Patch 423's check point (from `device_context::on_due`): a draw call of
 /// the game's while the byte is raised. On the render thread, the byte
-/// lowered and a picture asked for (raised again when one is due later: the
-/// next draws ask); on another, the byte left for the render thread.
+/// lowered and a picture asked for; one not due yet leaves the byte low and
+/// tells the stream's thread to raise it at its moment. On another thread
+/// the byte is left for the render thread.
 pub fn on_due(call: &DueCall<'_>) {
     match call.caller() {
         Caller::Other(_) => {
@@ -937,39 +1193,75 @@ pub fn on_due(call: &DueCall<'_>) {
         Caller::Render(real) => {
             call.lower();
             if let Outcome::NotYet(_) = picture(call.thread(), real, Place::Draw) {
-                d3d::raise(call.thread());
+                look_again(call.thread());
             }
         }
     }
 }
 
 /// The milliseconds render_process_commands waits for the logic's commands
-/// at a time (its push 10h at 0x21394).
+/// at a time (its push 10h at 0x21394, after 64 yields).
 const LOGIC_WAIT: u32 = 16;
 
-/// `render_channel.event_wait`: the render thread's wait for the logic's
-/// commands, while the pictures run, made by us: the same wait (the
-/// channel's event, the same 16 ms, the task pool told), woken for a due
-/// picture too; else the game's own.
+/// The pictures' schedule's next due moment, for a wait that begins: None
+/// when no picture can be due (the schedule closed).
+fn next_due() -> Option<Stamp> {
+    match ARMED.get() {
+        Armed::Open { due, .. } => Some(due),
+        Armed::Closed => None,
+    }
+}
+
+/// `render_channel.wait` (after patch 286's stamp): render_process_commands
+/// about to wait for the logic's commands, while the pictures run: the wait
+/// made by us from its start (in place of its 64 yields and its event's
+/// wait of 16 ms): the channel's event, the same 16 ms, the task pool told,
+/// woken for a due picture too. With the wait argument 0, or the pictures
+/// not running, the game's own.
 pub fn on_logic_wait(ctx: &mut Context<'_>) -> Flow<FrameWarpOnLogicWaitExit> {
     let thread = ctx.thread();
     let Some(waker) = waker(thread) else { return Flow::Continue };
     let Some(wait) = LogicWait::at(ctx) else { return Flow::Continue };
     let real = device_context::real(thread);
-    wait.wait(thread, waker, LOGIC_WAIT, &mut |thread| asked(thread, real.as_ref(), Place::LogicWait));
+    let due = next_due();
+    let (length, wakes) = wait.wait(thread, waker, LOGIC_WAIT, &mut |thread| asked(thread, real.as_ref(), Place::LogicWait));
+    let short = due.is_none_or(|due| Stamp::now(thread) < due);
+    SHOW.with(thread, |show| {
+        if let Show::Running { tally, .. } = show {
+            tally.waited(Waited { wait: Wait::Logic, length: Ticks(length), wakes, short });
+        }
+    });
     Flow::Exit(FrameWarpOnLogicWaitExit::Waited)
 }
 
 /// `screen.warp` before the frame's turn (from patch 420's `on_screen`):
 /// while the pictures run, patch 255's frame limit waits here, between two
 /// frames, woken for due pictures; the frame is then turned to the reading
-/// after its wait and presented at the end of its tail.
+/// after its wait and presented at the end of its tail. The tail begins:
+/// the schedule is closed until the frame's Present returned (no picture can
+/// be drawn in it, so the stream's thread raises none there).
 pub fn before_screen_image(thread: &Thread) {
     let Some(waker) = waker(thread) else { return };
-    let Some(due) = crate::frame_limit::step_at_screen_image(thread) else { return };
-    let real = device_context::real(thread);
-    let waited = d3d::wait_until(thread, waker, due, &mut |thread| asked(thread, real.as_ref(), Place::LimitWait));
-    crate::frame_limit::add_waited(thread, waited);
+    let arrived = Stamp::now(thread);
+    let waited = crate::frame_limit::step_at_screen_image(thread).map(|due| {
+        let next = next_due();
+        let real = device_context::real(thread);
+        let (length, wakes) =
+            d3d::wait_until(thread, waker, due, &mut |thread| asked(thread, real.as_ref(), Place::LimitWait));
+        let short = next.is_none_or(|next| Stamp::now(thread) < next);
+        crate::frame_limit::add_waited(thread, length);
+        Waited { wait: Wait::Limit, length: Ticks(length), wakes, short }
+    });
+    ARMED.set(Armed::Closed);
+    let tail = Stamp::now(thread);
+    SHOW.with(thread, |show| {
+        if let Show::Running { tally, .. } = show {
+            if let Some(waited) = waited {
+                tally.waited(waited);
+            }
+            tally.screen_image(arrived, tail);
+        }
+    });
 }
 
 #[cfg(test)]
@@ -1176,16 +1468,32 @@ mod tests {
         let mut tally = Tally::new(SECOND);
         tally.drew(Drawn { place: Place::Draw, late: Ticks(300), reading: Ticks(900), cost: Ticks(250) });
         tally.drew(Drawn { place: Place::LimitWait, late: Ticks(1100), reading: Ticks(1500), cost: Ticks(350) });
-        tally.not_drawn(Why::GpuBusy, 3);
-        tally.not_drawn(Why::Still, 1);
+        tally.refused(Why::GpuBusy, 3);
+        tally.not_drawn(Place::LimitWait, Why::Still);
+        tally.not_drawn(Place::Draw, Why::NotYet);
+        tally.waited(Waited { wait: Wait::Limit, length: Ticks(20_000), wakes: Wakes { event: 2, moment: 1 }, short: false });
+        tally.waited(Waited { wait: Wait::Logic, length: Ticks(4_000), wakes: Wakes::NONE, short: true });
+        tally.stream(StreamCounts { raised: 4, armed: 7, fired: 2, looked: 1 });
         for frame in 0..WINDOW - 1 {
-            assert_eq!(tally.frame(Stamp::at(u64::from(frame) * 33_333)), None);
+            // a screen image 5 ms after each Present, its tail 1.5 ms
+            let at = u64::from(frame) * 33_333;
+            assert_eq!(tally.frame(Stamp::at(at)), None);
+            tally.screen_image(Stamp::at(at + 5_000), Stamp::at(at + 31_800));
+            tally.game_present(Stamp::at(at + 33_300));
         }
         let report = tally.frame(Stamp::at(u64::from(WINDOW - 1) * 33_333 + 33_333)).unwrap();
         assert_eq!((report.frames, report.milliseconds), (WINDOW, 33_333));
         assert_eq!(report.per_second(report.frames), 30);
         assert_eq!(report.drawn, [1, 0, 1]);
         assert_eq!((report.not[Why::GpuBusy.index()], report.not[Why::Still.index()]), (3, 1));
+        assert_eq!(report.asks[Place::Draw.index()], Asks { not_yet: 1, refused: 0 });
+        assert_eq!(report.asks[Place::LimitWait.index()], Asks { not_yet: 0, refused: 1 });
+        let [logic, limit] = report.waits;
+        assert_eq!((logic.waits, logic.short, limit.waits, limit.wakes, limit.ticks), (1, 1, 1, Wakes { event: 2, moment: 1 },
+                                                                                      20_000));
+        assert_eq!(report.stream, StreamCounts { raised: 4, armed: 7, fired: 2, looked: 1 });
+        let (scene, tail) = (report.scene.unwrap(), report.tail.unwrap());
+        assert_eq!((scene.count, scene.mean, tail.count, tail.mean), (WINDOW - 1, 5_000, WINDOW - 1, 1_500));
         let reading = report.reading.unwrap();
         assert_eq!((reading.count, reading.mean, reading.worst), (2, 1200, 1500));
         assert_eq!(report.late[Place::LogicWait.index()], None);
@@ -1193,5 +1501,236 @@ mod tests {
         // the next window starts empty
         assert_eq!(tally.frame(Stamp::at(40_000_000)), None);
         assert_eq!(tally.drawn, [0; Place::COUNT]);
+    }
+
+    /// The render thread's and the stream's thread's timeline of a game held
+    /// to 30 frames a second on a 75 Hz display, simulated in steps of 25 us
+    /// with this module's rules (the decision, the trigger, the schedule,
+    /// the waits' asks) and the vostok waits' and threads' order of things:
+    /// the stream's packets every millisecond, its armed wait in whole
+    /// milliseconds rounded up; a frame's scene of `scene` us of draw calls
+    /// (one every 50 us), the frame limit's wait at its screen image to the
+    /// limit's moment (the system's part to 1 ms before it), the tail of
+    /// 1.5 ms of draw calls (the schedule closed), the frame's Present; a
+    /// picture 300 us on the render thread.
+    struct Timeline {
+        stream: Stream,
+        packets: u64,
+        armed: Armed,
+        /// The stream's thread's armed wake, and whether the render thread
+        /// asked it to look again.
+        wake: Option<u64>,
+        look: Option<u64>,
+        event: bool,
+        byte: bool,
+        pace: Pace,
+        frame: Frame,
+        /// The limit's wait's asked moment.
+        asked: Option<Stamp>,
+        /// A picture's Present returns: its schedule published then.
+        publish: Option<u64>,
+        busy_until: u64,
+        drawn: [u32; Place::COUNT],
+        not_yet: [u32; Place::COUNT],
+        raised: u32,
+    }
+
+    impl Timeline {
+        fn new() -> Timeline {
+            let stream = Stream::new();
+            let frame = turned(0, stream.newest());
+            Timeline {
+                stream, packets: 0, armed: Armed::Closed, wake: None, look: None, event: false, byte: false,
+                pace: Pace::new(Interval::of(Rate::Hz(75), SECOND)), frame, asked: None, publish: None, busy_until: 0,
+                drawn: [0; Place::COUNT], not_yet: [0; Place::COUNT], raised: 0,
+            }
+        }
+
+        /// The stream's thread at `now`: its packets, its armed moment, the
+        /// render thread's message.
+        fn stream_at(&mut self, now: u64) {
+            if self.publish.is_some_and(|at| now >= at) {
+                self.publish = None;
+                self.armed = self.pace.armed(true, SyncInterval::Free);
+                self.look_again(now);
+            }
+            let mut looked = false;
+            while (self.packets + 1) * 1000 <= now {
+                self.stream.push(moved(1, 0));
+                self.packets += 1;
+                looked = true;
+            }
+            if self.wake.is_some_and(|at| now >= at) || self.look.is_some_and(|at| now >= at) {
+                looked = true;
+                self.look = None;
+            }
+            if !looked {
+                return;
+            }
+            self.wake = match self.armed.trigger(self.stream.newest().counts(), Stamp::at(now)) {
+                Trigger::Raise => {
+                    self.raised += 1;
+                    self.byte = true;
+                    self.event = true;
+                    None
+                }
+                // the wait's timeout in whole milliseconds, rounded up
+                Trigger::Arm(at) => Some(now + (at.ticks() - now).div_ceil(1000) * 1000),
+                Trigger::Nothing => None,
+            };
+        }
+
+        fn look_again(&mut self, now: u64) {
+            self.look = Some(now + 20);
+        }
+
+        /// A picture asked for at `place`: the verdict, a picture drawn.
+        fn ask(&mut self, now: u64, place: Place, moment: Moment) -> Option<Stamp> {
+            let newest = self.stream.newest();
+            let ask = Ask { now: Stamp::at(now), asker: Asker::Render, moment: Some(moment), frame: self.frame, newest,
+                            window: Some(Window::Shown), sync: SyncInterval::Free };
+            match decide(&self.pace, &ask, || Gpu::Idle) {
+                Verdict::Draw { .. } => {
+                    self.drawn[place.index()] += 1;
+                    let returned = now + 300;
+                    self.busy_until = returned;
+                    self.pace = self.pace.step(PaceEvent::Presented(Presented { at: Stamp::at(returned),
+                                                                              showed: Showed::Turned(newest) }));
+                    // closed while it is presented, the new schedule published once its Present returned
+                    self.armed = Armed::Closed;
+                    self.publish = Some(returned);
+                    None
+                }
+                Verdict::NotYet(at) => {
+                    self.not_yet[place.index()] += 1;
+                    Some(at)
+                }
+                Verdict::Skip(_) => None,
+            }
+        }
+
+        /// Patch 423's check point at a draw call at `now`.
+        fn draw(&mut self, now: u64, moment: Moment) {
+            if !self.byte || now < self.busy_until {
+                return;
+            }
+            self.byte = false;
+            if self.ask(now, Place::Draw, moment).is_some() {
+                self.look_again(now);
+            }
+        }
+
+        /// One step of the limit's wait at `now`: its event, its asked moment.
+        fn wait(&mut self, now: u64) {
+            if now < self.busy_until {
+                return;
+            }
+            let woke = if self.event {
+                self.event = false;
+                Some(Woke::Event)
+            } else {
+                self.asked.filter(|at| now >= at.ticks()).map(|_| Woke::Timeout)
+            };
+            if let Some(woke) = woke
+                && asks(woke, self.asked, Stamp::at(now))
+            {
+                self.asked = self.ask(now, Place::LimitWait, Moment::BetweenFrames);
+            }
+        }
+
+        /// `frames` frames of a scene of `scene` us; the pictures drawn.
+        fn run(&mut self, frames: u64, scene: u64) {
+            const STEP: u64 = 25;
+            let period = SECOND / 30;
+            let (tail, mut now) = (1_500, 0u64);
+            let mut presented = 0u64;
+            for k in 1..=frames {
+                let due = k * period;
+                // the scene, its draw calls
+                while now < presented + scene {
+                    self.stream_at(now);
+                    if now % 50 == 0 {
+                        self.draw(now, Moment::BetweenFrames);
+                    }
+                    now += STEP;
+                }
+                // the limit's wait at the screen image: its system part, then the spin
+                self.asked = None;
+                while now < due {
+                    self.stream_at(now);
+                    if now + 1000 < due {
+                        self.wait(now);
+                    }
+                    now += STEP;
+                }
+                // the tail: the schedule closed, the frame turned to the newest reading
+                self.armed = Armed::Closed;
+                let mark = self.stream.newest();
+                while now < due + tail {
+                    self.stream_at(now);
+                    if now % 50 == 0 {
+                        self.draw(now, Moment::InTail);
+                    }
+                    now += STEP;
+                }
+                // its Present returned: published, the schedule opened
+                presented = now;
+                self.frame = turned(k as u32, mark);
+                self.pace = self.pace.step(PaceEvent::Presented(Presented { at: Stamp::at(now), showed: Showed::Turned(mark) }));
+                self.armed = self.pace.armed(true, SyncInterval::Free);
+                if self.stream.newest().counts() != mark.counts() {
+                    self.look_again(now);
+                }
+            }
+        }
+    }
+
+    /// A game held to 30 frames a second on a 75 Hz display (13.3 ms between
+    /// two Presents), the mouse moving: two pictures between each two frames
+    /// (at 13.3 and 26.7 ms after a frame's Present, both in the limit's wait;
+    /// the next picture would be after the next frame), in the limit's wait
+    /// and none elsewhere, and about one ask not due a picture.
+    #[test]
+    fn a_game_at_30_shows_the_pictures_its_display_allows() {
+        let mut timeline = Timeline::new();
+        timeline.run(1000, 5_000);
+        std::eprintln!("30 fps, a 5 ms scene: drawn {:?}, not yet {:?}, raised {}", timeline.drawn, timeline.not_yet,
+                       timeline.raised);
+        let [draw, logic, limit] = timeline.drawn;
+        assert_eq!((draw, logic), (0, 0), "{:?}", timeline.drawn);
+        assert!((1950..=2000).contains(&limit), "{limit} pictures in 1000 frames");
+        let not_yet: u32 = timeline.not_yet.iter().sum();
+        assert!(not_yet <= limit + 50, "{not_yet} asks not due for {limit} pictures");
+        assert!(timeline.raised <= 4 * limit, "{} raises", timeline.raised);
+    }
+
+    /// A long scene (18 ms of draw calls): the first picture at a draw call,
+    /// the second in the limit's wait; no ask at a draw call before one is due.
+    #[test]
+    fn a_long_scene_draws_its_picture_at_a_draw_call() {
+        let mut timeline = Timeline::new();
+        timeline.run(1000, 18_000);
+        std::eprintln!("30 fps, an 18 ms scene: drawn {:?}, not yet {:?}, raised {}", timeline.drawn, timeline.not_yet,
+                       timeline.raised);
+        let [draw, _, limit] = timeline.drawn;
+        assert!(draw >= 950 && limit >= 950, "{:?}", timeline.drawn);
+        assert!(timeline.not_yet[Place::Draw.index()] <= 50, "{:?}", timeline.not_yet);
+    }
+
+    #[test]
+    fn a_wait_asks_at_the_event_or_once_its_moment_came() {
+        let at = Stamp::at(5000);
+        assert!(asks(Woke::Event, None, Stamp::at(100)));
+        assert!(asks(Woke::Event, Some(at), Stamp::at(100)));
+        // a timeout before the moment (early, or a timer's signal left from before) asks nothing
+        assert!(!asks(Woke::Timeout, Some(at), Stamp::at(4999)));
+        assert!(asks(Woke::Timeout, Some(at), Stamp::at(5000)));
+        // the wait's own end asks nothing
+        assert!(!asks(Woke::Timeout, None, Stamp::at(9000)));
+        let mut wakes = Wakes::NONE;
+        wakes.count(Woke::Event);
+        wakes.count(Woke::Timeout);
+        wakes.count(Woke::Event);
+        assert_eq!(wakes, Wakes { event: 2, moment: 1 });
     }
 }

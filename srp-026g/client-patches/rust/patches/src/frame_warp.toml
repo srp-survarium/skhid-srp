@@ -69,11 +69,13 @@ install = "on_demand"
 # are drawn at the device context's check point (patch 423's on_due), in the frame limit's wait at the screen
 # image (on_screen) and in these:
 
-# render_process_commands' wait for the logic's commands (render thread): the same wait, woken for a picture too
+# render_process_commands' wait for the logic's commands (render thread), from its start (its 64 yields too), after
+# patch 286's stamp (order 0), while the pictures may run: the same wait on the channel's event, woken for a picture too
 [[hook]]
-site = "render_channel.event_wait"
+gate = "Pictures"
+site = "render_channel.wait"
 handler = "on_logic_wait"
-install = "on_demand"
+order = 1
 
 # each Present of the game's swap chain, the chain's last (after patches 83 to 422, orders 1 to 6), while the
 # pictures may run: its output kept, the GPU's query ended before it, a loading screen's told

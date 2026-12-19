@@ -50,7 +50,7 @@ use crate::vostok::clock::{counter, frequency};
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::perf::{Budget, CpuTime, OpenThread, Presenter, ThreadClock, VideoMemory, VideoMemoryUse,
                           present_synced};
-use crate::vostok::{Context, Flow, GameCell, GameWorldUi, Lock, NoExit, Thread, ThreadId};
+use crate::vostok::{Context, Flow, GameCell, GameWorldUi, Lock, NoExit, PerfReadoutOnRenderWaitExit, Thread, ThreadId};
 
 /// Whether the seconds are measured: for the hud, or for patch 286.
 fn measured(thread: &Thread) -> bool {
@@ -734,8 +734,9 @@ pub fn on_presented(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// render_process_commands about to wait for the logic thread's frame.
-pub fn on_render_wait(ctx: &mut Context<'_>) -> Flow<NoExit> {
+/// render_process_commands about to wait for the logic thread's frame (the
+/// site's exit is the frame warp's, patch 420, the chain's next member).
+pub fn on_render_wait(ctx: &mut Context<'_>) -> Flow<PerfReadoutOnRenderWaitExit> {
     let thread = ctx.thread();
     if let Meter::Counting(mut counting) = METER.get(thread) {
         counting.wait(counter(thread));

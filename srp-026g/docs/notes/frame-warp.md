@@ -563,7 +563,10 @@ unit-tested (`cargo test -p patches frame_warp frame_limit`: the decision with e
 the trigger and its cell, the schedule, the pictures at the display's rate while the mouse moves,
 the show's transitions, a window's report, the limit's step at the screen image), the programs'
 bytes checked against their sources (`frame_picture.sh check`, the row `frame-picture-shaders`).
-Not run in a game: not under Wine, not on Windows; nothing of it seen on screen.**
+Run once (the first feel test, Wine and DXVK, below): the pictures did not run (58 in 1000 frames).
+The cascade it showed fixed, the wait for the logic taken from its start, the waits' asks and the
+stats made to show where the render thread is; the simulated timeline tested; built and linked
+again; not run again.**
 
 Between two frames of the game, whenever the mouse has moved since the reading on screen and the
 display can show another picture, the newest published frame is shown again: its picture before
@@ -612,19 +615,30 @@ GetMessageW: the same queue read whole, each packet stamped as it is taken, a WM
 wait ending it as before. After a Present that leaves a move newer than its reading (it came
 during the picture or the frame's tail), the render thread posts the stream's thread a message of
 its own (WM_APP + 420h) so it looks again and arms. So the last move of a turn is shown one
-interval after the last picture, not at the next frame.
+interval after the last picture, not at the next frame. The schedule is closed while no picture can
+be drawn or one is being presented: from a frame's screen image (after the limit's wait) to its
+Present's return (the tail), and from a picture's draw to its Present's return; so the stream's
+thread never raises on a schedule the render thread has already moved on from (the first feel
+test's cascade, below).
 
 **Where pictures are drawn:**
 
 - **At the game's draw calls** (`show::on_due`, from patch 423's `on_due`): on the render thread
-  the byte is lowered first, then a picture asked for; `NotYet` raises it again (the next draws
-  ask). On another thread (a bake's) it is left raised and counted.
-- **In the wait for the logic's commands** (`render_channel.event_wait`, 0x21394, a new site:
-  `push 10h` / `lea eax,[edi+88h]` before render_process_commands' call of
-  threading::event::wait 0xED210, exit `waited` 0x213A1). While the pictures run the wait is
-  ours, the same wait: a poll of the channel's event (event::wait polls it [0A7A978h] times, 5;
-  one here), then WaitForMultipleObjects on the channel's event and the show's, any, until 16 ms
-  from the wait's start, the task pool told before each blocking call and after it as event::wait
+  the byte is lowered first, then a picture asked for; `NotYet` leaves the byte low and posts the
+  stream's thread its message, so it arms for the moment and raises the byte then (no draw call
+  asks again before it: the first build raised the byte again at `NotYet`, and every draw call
+  of the frame asked, 56 a frame in the first feel test). On another thread (a bake's) the byte
+  is left raised and counted.
+- **In the wait for the logic's commands** (`render_channel.wait`, 0x2135D, patch 286's site with a
+  member of ours after its stamp (orders 0 and 1, ours gated by `Pictures`), exit `waited`
+  0x213A1, the join the wait argument 0 jumps to from there). While the pictures run, and the wait
+  argument (ESP's +14h) is set, the whole wait is ours, from its start: in place of its 64 yields
+  (SwitchToThread, Sleep(0) when it ran nothing: on a busy machine tens of milliseconds with no
+  wake for a picture) and its threading::event::wait 0xED210 of 16 ms. The same wait: a poll of the
+  channel's event (event::wait polls it [0A7A978h] times, 5; one here), then WaitForMultipleObjects
+  on the channel's event and the show's, any, until 16 ms from the wait's start; the producer sets
+  the event whenever it pushes into an empty queue (owner_push_back 0x1F2EF..0x1F2FB), which is what
+  both the yields' test and the game's wait wait for; the task pool told before each blocking call and after it as event::wait
   tells it (`on_current_thread_locks` 0x10D250 / `unlocks` 0x10D300, EDI the pool [0A86730h], when
   [0A86734h] is set and `current_thread_index` 0xE3BC0 is not -1: new engine rows and re-kit ABI
   rows). At the show's event, or at the moment a picture said it will be due, a picture is asked
@@ -633,8 +647,10 @@ interval after the last picture, not at the next frame.
   WaitForSingleObject (an auto-reset event by the wait it satisfies; neither wait resets a
   manual-reset one); the timeout ends 16 ms after the wait began, as the game's; the only change
   is a picture under way when the commands come, which delays the return by the rest of that
-  picture (its time on the render thread, measured below). render_process_commands' result is
-  the game's (the call's result is not read; the join's registers are the site's).
+  picture (its time on the render thread, measured below), and the yields' busy test replaced by
+  the event (commands that come during the first moments are taken at the event's wake, not at a
+  yield's return). render_process_commands' result is the game's (the join's registers are the
+  site's, as the wait argument 0's jump leaves them).
 - **In the frame limit's wait, now at the screen image** (`show::before_screen_image`, the first
   thing of patch 420's `screen.warp`). Patch 255's wait right before the swap chain's Present is
   inside the frame's tail: the back buffer holds the composed frame, so no picture can go there,
@@ -643,8 +659,12 @@ interval after the last picture, not at the next frame.
   screen image, between two frames; its Present takes none (`Stepped::at_present`); a Present with
   no screen image before it (a loading screen's) steps at the Present as before. The wait is patch
   255's Sleeper (its high-resolution timer, else Sleep at 1 ms) woken by the show's event too
-  (`Sleeper::sleep_until_woken`: WaitForMultipleObjects on the timer and the event); pictures are
+  (`Sleeper::sleep_until_woken`: WaitForMultipleObjects on the timer and the event, the timer set
+  at each turn for that turn's moment: the next asked one or the system part's end, so a signal left
+  on it, or one that comes early, only makes a turn more); pictures are
   drawn only in its system part, never in the last 1 ms (2 ms with Sleep) it spins to the moment.
+  Both waits ask for a picture only at the show's event or once the moment a picture named has
+  come (`show::asks`: a system timeout that answers early waits again for the rest).
   What changes for the game's frame: its Present follows the frame's tail at once (Scaleform, the
   layers, F11) instead of the limit's moment: later by the tail's time, the cadence the
   schedule's; and its own turn reads the mouse after the wait, so the frame on screen is no older
@@ -735,7 +755,7 @@ thread a picture costs the state's save and set (some 30 context calls each way)
 a GetData, an UpdateSubresource and the Present: measured by the stats below.
 
 **The stats** (with `SKHID_FRAME_WARP_STATS=1` too; every 1000 of the game's frames, beside patch
-422's lines; three lines, each under the log's 512 bytes):
+422's lines; five lines, each under the log's 512 bytes):
 
 ```
 frame warp pictures: <n> frames in <ms> ms (<f> a second) and <p> pictures between them (<q> a
@@ -747,11 +767,23 @@ frame limit's <...>
 frame warp pictures: not drawn: the mouse still <n>, not yet due <n>, in the frame's tail <n>, the
 GPU busy <n>, another thread <n>, the view fixed <n>, no frame <n>, a loading screen <n>, vsync <n>,
 minimised <n>, resized <n>, no layers <n>
+frame warp pictures: asks not drawn at draw calls <n> not yet, <n> refused; in the wait for the
+logic <n> not yet, <n> refused; in the frame limit's <n> not yet, <n> refused; the stream's thread
+raised <n>, armed <n>, raised at its armed moment <n>, looked again <n>
+frame warp pictures: waits for the logic <n> (<ms> ms; woken <n> by the show, <n> at a due moment),
+the frame limit's <n> (<ms> ms; woken <n>, <n>; <n> ended before a picture was due); a frame's
+Present to its next screen image <...>, the limit's wait <...>, the screen image to its Present <...>
 ```
 
 (one line each in the log; wrapped here.) "Due" is the later of one interval after the last Present
 and the first move after the reading on screen (the stream's ring); the spans are in 0.1 ms bins to
-25.6 ms, the worst exact. "Not drawn" counts each ask that did not draw (a check point, a wake).
+25.6 ms, the worst exact. "Not drawn" counts each ask that did not draw (a check point, a wake), and
+the fourth line splits them by place. The last two lines say where the render thread was: the
+stream's thread's raises (each a byte raised and the event set), its arms and those that fired, its
+looks at the render thread's message; each wait's count, time and wakes ("ended before a picture was
+due": a wait that ended before the schedule's next moment at its start, so none could be drawn in
+it); a frame's parts: from its Present's return to the next screen image (the scene: draw calls,
+the wait for the logic, any other work), the limit's wait, the tail.
 
 **The second step's number.** A device thread that plays the frame's recorded calls (the spec's
 step two) is needed if pictures come late where the render thread works without a draw call or a
@@ -761,15 +793,17 @@ steadily and the GPU is idle (say under 90 %: 130 at 144 Hz), with "drawn after 
 p99 over one interval (6.9 ms at 144 Hz) or "in the frame's tail" a large share of the asks. Pictures
 on time in the waits and at draw calls (p99 a millisecond or two) mean step one suffices.
 
-**Sites and rows.** `render_channel.event_wait` (sites_026g.tsv); `vostok::render::render_channel`
-`event_handle` +88h, `vostok::tasks::image` `pool_slot` 0xA86730 with `pool` and `running`
-(fields_026g.tsv); engine rows `engine_device_create_buffer`, `_sampler_state`, `_query`,
+**Sites and rows.** `render_channel.wait` given its exit `waited` and its holds (EDI the channel,
+ESP the frame) (sites_026g.tsv); `vostok::render::render_channel` `event_handle` +88h,
+`vostok::render::render_commands_frame` `wait` +14h, `vostok::tasks::image` `pool_slot` 0xA86730
+with `pool` and `running` (fields_026g.tsv); engine rows `engine_device_create_buffer`, `_sampler_state`, `_query`,
 `engine_context_end`, `engine_context_get_data`, `engine_wait_for_multiple_objects`,
 `engine_post_thread_message_w`, `engine_monitor_from_window` (dynamic), `engine_current_thread_index`
 0xE3BC0, `engine_pool_thread_locks` 0x10D250, `engine_pool_thread_unlocks` 0x10D300; re-kit ABI
-rows of the last two (abi.tsv, abi_inputs.tsv). frame_warp.toml: `on_logic_wait` (installed on
-demand with patch 420's sites) and `on_game_present` (the Present's chain, order 7, gated by
-`Pictures`: off until the switch's start, off again when the pictures stand down).
+rows of the last two (abi.tsv, abi_inputs.tsv). frame_warp.toml: `on_logic_wait`
+(`render_channel.wait`'s chain, order 1 after patch 286's 0) and `on_game_present` (the Present's
+chain, order 7), both gated by `Pictures`: off until the switch's start, off again when the pictures
+stand down; patch 286's member returns the site's exit type now (it never takes the exit).
 
 **The log.** `frame warp: pictures between frames: ready (...)` at the first published frame (or
 `frame warp: no pictures between frames:` and why: a creation refused with its HRESULT, an export
@@ -792,10 +826,14 @@ between frames, each frame's own turn alone` (the A/B of the feel test: the limi
 - The log: `frame warp: on`, `frame layers: ready`, `frame warp: pictures between frames: ready`,
   `frame warp: pictures paced to the display's 144 Hz`, `frame limit: 30 a second ...
   (SKHID_FRAME_WARP_LIMIT)`, then every 1000 frames (33 s at 30) the three `frame warp pictures:`
-  lines: expected while turning, frames 30 a second and pictures near the display's rate less 30
-  (`in the frame limit's` most of them), the reading to Present a millisecond or two, a picture's
-  time on the render thread under a millisecond, `drawn after due` a millisecond or two, `the GPU
-  busy` few.
+  lines: expected while turning, frames 30 a second and pictures near twice the frames (at 75 Hz:
+  one 13.3 ms after a Present, another 13.3 ms after it; `in the frame limit's` most of them if the
+  limit holds the frames, `in the wait for the logic` if the logic does), the reading to Present a
+  millisecond or two, a picture's time on the render thread under a millisecond, `drawn after due`
+  a millisecond or two, `the GPU busy` few; the fourth line's "not yet" of the order of the
+  pictures (not 56 a frame), the stream's raises about the pictures' count; the fifth line's waits
+  adding up with the frame's parts to the frame (33 ms), "ended before a picture was due" few. A
+  picture's time on the render thread far over a millisecond is a FIFO present mode holding it.
 - Smooth: turning in the first person follows the hand at the display's rate, as at 144 frames,
   while walking, other players and animations step at 30; the HUD and the gun steady. Broken: the
   view jumping back at each frame (a frame shown with an older turn than the pictures before it),
@@ -803,6 +841,61 @@ between frames, each frame's own turn alone` (the A/B of the feel test: the limi
   pictures over a loading screen, the frame rate falling with the switch on (compare `30 a second`
   against the frames a second), a hitch when turning starts or stops, pictures over the lobby or a
   menu (a fixed view must show none).
+
+**The first feel test (2026-12-19, Wine and DXVK, 2560 x 1440, the display read as 75 Hz,
+`SKHID_FRAME_WARP_LIMIT=30`, vsync off).** The owner: "a lot of artifacts on sides and input still
+feels delayed". The pictures almost never happened: in a window of 1000 frames (33.4 s, the mouse
+moving in 877 of them) 58 pictures (3 at draw calls, 7 in the wait for the logic, 48 in the limit's
+wait), against "not yet due" 55,839 asks (56 a frame) and "in the frame's tail" 1,113 (one a frame).
+
+- What the code did (read; the counts fit it). The schedule the stream's thread raises by was left
+  open through the frame's tail: the last Present before the tail was a frame's or a picture's
+  more than an interval earlier, so each packet in the tail raised the byte and set the event.
+  The tail's draw calls refused it (`InTail`, lowered: one a frame), and the last raise of the tail
+  outlived the Present: at the next frame's first draw call the byte was up and the picture not
+  due (the frame had just been presented), and `NotYet` raised the byte again at every draw call
+  of the scene up to the screen image's draw (`InTail` again): 56 asks a frame, every one a lock
+  and the published frame's borrow. That is the cascade; it drew nothing and it is fixed (the
+  schedule closed in the tail and during a picture's Present; `NotYet` at a draw call leaves the
+  byte low and tells the stream's thread to arm).
+- What the counts say of the render thread: the cascade ran to the screen image in nearly every
+  frame without reaching the moment a picture was due (13.3 ms after the frame's Present), so the
+  scene was done before it; yet the limit's wait, which should have spanned that moment (the frame
+  33.3 ms, its tail about 1.4 ms by patch 422's frames' own readings), drew a picture in 5 % of the
+  frames, each on time (0.25 ms after due). So in most frames the render thread was not in that
+  wait at the moment: either the limit did not hold the frames there (the frames came at 30 a
+  second on their own, the machine busy: the render thread then waits for the logic, where its 64
+  yields came before the wait the pictures could wake, which was not ours), or something blocked
+  between the scene and the screen image. The code alone does not settle which; the simulation of
+  this module's rules (below) with the render thread where the build put it draws two pictures a
+  frame. The next run's new lines settle it: the waits' counts, times and wakes, the frame's parts.
+  The wait for the logic is now ours from its start, yields included.
+- The simulated timeline (`show.rs`' tests: the decision, the trigger, the schedule and the waits'
+  asks, the stream's packets every millisecond and its armed wake in whole milliseconds, 30 frames
+  a second, a 75 Hz display, a picture 0.3 ms): with a 5 ms scene 1,998 pictures in 1000 frames,
+  all in the limit's wait, no ask "not yet", 1,998 raises; with an 18 ms scene 999 at draw calls
+  and 999 in the limit's wait, 999 asks "not yet" (the event the draw call's raise left, met once by
+  the limit's wait), no ask at a draw call before one is due. Two a frame, not 1,500 in 1000 frames
+  (the display's 75 less the frames' 30): a picture goes once an interval has passed since the last
+  Present, and the frame's own Present comes 6.7 ms after the second; the display shows 75 of the
+  90 Presents a second. Under a FIFO present mode that is a queue; the next run says which mode
+  DXVK takes at interval 0 (its log printed FIFO at its start).
+- The sides. The frame's own picture is turned by the mouse's whole movement from its poll to its
+  screen image: patch 422's poll to Present called 65 ms less the 1.4 ms tail, 64 ms (the logic's
+  lead of a frame, and since the pictures the limit's wait before the turn too, where it was after
+  it). At the default vertical field of view of 65 degrees (97 across, a focal length of 1,130 px at
+  2560 wide) a turn of 90 degrees a second is 5.7 degrees in 64 ms: 232 px of the side never drawn;
+  180 a second, 11.4 degrees: 425 px. The pictures show the frame longer, up to the next frame's
+  Present (97 ms): 8.7 and 17.5 degrees, 338 and 599 px, then the next frame narrows it again. The
+  width is the frame's view's age: "Reduce input lag" (patch 349's lead none) takes a frame off it
+  (half the width at 30 a second); the margin piece (a wider frame) is what fills it.
+- The frames' own reading's p99 of 57 ms (median 1.4): the stat times the newest packet when the
+  stream has one after the frame's poll; a mouse that slowed or stopped early in the 64 ms leaves its
+  newest packet that old with nothing newer. It is the stillness, not a reading held up; the median
+  is the tail's length.
+- "Input still feels delayed": with the pictures not running, turning showed 30 times a second, each
+  frame's turn 1.4 ms old at its Present but held for 33 ms; the world, the gun and the HUD 65 ms
+  old (two frames at 30); and a FIFO Present waits for the display's refresh.
 
 **Not known** (none of it run): that the device context's check point is entered often enough in a
 frame (draws between long CPU stretches); the lateness of the stream's armed wake (whole
@@ -1721,8 +1814,9 @@ click.)
   game, not played, not released (its section says what a run must show).
 - Turn and picture maths, warp shader: implemented and tested (sections above); patch 420 calls
   them; not played, not released.
-- Pictures between frames (patch 420): implemented, compiled and linked, unit-tested; not run in
-  a game, not played, not released (its section says how to see them and what a run must show).
+- Pictures between frames (patch 420): implemented, compiled and linked, unit-tested; run once
+  (the first feel test: the pictures did not run, the cause it showed fixed, see its section);
+  not played, not released.
 - Click split (patch 421): implemented, compiled and linked, unit-tested, its pieces run under
   Unicorn in the original and the build (`tools/check click-split`); not run in a game, not
   played, not released (its section). What a bullet reads is shown on recorded matches (`tools/check
