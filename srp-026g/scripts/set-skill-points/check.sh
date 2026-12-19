@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # check.sh <lobby_menu.swf> [work dir]: the skills window's set points (docs/notes/set-skill-points.md)
 # in Ruffle (CPU only: lavapipe on its own virtual X display, never the GPU). SetPointsHarness.as
-# makes the lobby movie's own SrvCharWindow with set points in three trees from three kits and no own
-# rank in the technical tree, shows its technical and survival tabs and spends a set point there: the
-# pool's label and icon beside the points, the ranks bought with set points. technical-<size>.png and
-# survival-<size>.png into the work dir. Exits 0 when the run says pass.
+# makes the lobby movie's own SrvCharWindow for the owner's test account of 2026-12-19 (set points in
+# three trees from three kits, the technical tree's five in its row I) and spends every free point on
+# its technical tab: own points first, in the rows the set's points open, the set's last; then shows
+# the survival tab. The pool's label and icon beside the points, the ranks bought with set points.
+# technical-<size>.png and survival-<size>.png into the work dir. Exits 0 when the run says pass.
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")

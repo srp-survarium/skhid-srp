@@ -770,25 +770,49 @@ impl Account {
                 kit.revision = kit.revision.wrapping_add(1);
             }
         }
-        any
+        // The kits as they end up (a request's moves made, another loadout put on) give the set
+        // points the build in effect settles to.
+        self.settle_to_gear(SkillsTree::shared()) || any
     }
 
     /// The saved skills after a change of `tree` ([`SkillsTree::settle`]), each build's:
     /// ranks past a skill's levels, a skill the tree dropped, the second of
     /// an exclusive pair and rows no longer reached are taken back, so their
-    /// points are the account's to spend again. `true` if anything changed.
+    /// points are the account's to spend again; with its set ranks ([`Self::settle_build`]).
+    /// `true` if anything changed.
     pub fn settle_skills(&mut self, tree: &SkillsTree) -> bool {
-        let level = self.level();
         let mut changed = false;
         for build in BuildId::ALL {
-            let settled = tree.settle(level, self.skill_builds.build(build));
-            let set = set_skill_points::settle(tree, &settled, self.skill_builds.set_ranks(build), tree_points);
-            if settled != self.skill_builds.build(build) || set != self.skill_builds.set_ranks(build) {
-                self.change_build(build, settled, set, tree);
-                changed = true;
-            }
+            changed |= self.settle_build(build, tree);
         }
         changed
+    }
+
+    /// Build `build` and its set ranks settled as one build ([`set_skill_points::settle`]) with
+    /// the set points of the trees they count in: the active loadout's kits' for the build in
+    /// effect ([`Self::pool_trees`]); for another, every tree it has set ranks in (it settles to
+    /// its loadout's kits when it is in effect). Whether it changed.
+    fn settle_build(&mut self, build: BuildId, tree: &SkillsTree) -> bool {
+        let (own, set) = (self.skill_builds.build(build), self.skill_builds.set_ranks(build));
+        let trees = match build == self.active_build() {
+            true => self.pool_trees(),
+            false => set_skill_points::trees_of(set),
+        };
+        let (own, set) = set_skill_points::settle(tree, self.level(), own, set, &trees, tree_points);
+        if own == self.skill_builds.build(build) && set == self.skill_builds.set_ranks(build) {
+            return false;
+        }
+        self.change_build(build, own, set, tree);
+        true
+    }
+
+    /// The build in effect settled to the set points its loadout's kits give now, when it has set
+    /// ranks (`set-skill-points.md`: a set taken off takes its tree's set ranks out of effect and
+    /// gives back the own ranks only they reached, a set put on brings them back as far as they
+    /// fit); a build without any has nothing that hangs on the kits. Whether it changed.
+    fn settle_to_gear(&mut self, tree: &SkillsTree) -> bool {
+        let build = self.active_build();
+        !self.skill_builds.set_ranks(build).is_empty() && self.settle_build(build, tree)
     }
 
     /// The skills in effect (the active loadout's build) become `skills` (of `tree`):
@@ -812,21 +836,22 @@ impl Account {
     }
 
     /// Skill build `build` becomes `ranks` (of `tree`) and the ranks it bought with sets' skill
-    /// points `set`, settled on them ([`set_skill_points::settle`]: what the new own ranks no
-    /// longer hold up goes), for every loadout that carries it. Their kits carry the skills'
-    /// modifiers, so each of the active loadout's gets a new revision, and every kit of those
-    /// loadouts is held to its layout with the loadout's ranks in effect ([`Self::follow_skills`]).
+    /// points `set` (checked or settled: `rules::set_skills`, [`Self::settle_build`]), for every
+    /// loadout that carries it. Their kits carry the skills' modifiers, so each of the active
+    /// loadout's gets a new revision, and every kit of those loadouts is held to its layout with the
+    /// loadout's ranks in effect ([`Self::follow_skills`]).
     pub fn change_build(&mut self, build: BuildId, ranks: Ranks, set: Ranks, tree: &SkillsTree) {
         let before: Vec<(u8, Ranks)> =
             self.skill_builds.loadouts_of(build).map(|number| (number, self.loadout_ranks_of(number))).collect();
-        *self.skill_builds.set_ranks_mut(build) = set_skill_points::settle(tree, &ranks, &set, tree_points);
+        *self.skill_builds.set_ranks_mut(build) = set;
         *self.skill_builds.build_mut(build) = ranks;
         self.follow_skills(&before, tree);
     }
 
     /// The active loadout carries skill build `build` from now on (the skills window's build
     /// tabs, `skill-loadouts.md`): its kits are held to the new build's layout from the old one's
-    /// ([`Self::follow_skills`]), as after a change of skills. Whether it changed.
+    /// ([`Self::follow_skills`]), as after a change of skills, and the build settles to the set
+    /// points the kits give ([`Self::settle_to_gear`]). Whether it changed.
     pub fn choose_build(&mut self, build: BuildId, tree: &SkillsTree) -> bool {
         if build == self.active_build() {
             return false;
@@ -834,6 +859,7 @@ impl Account {
         let before = self.loadout_ranks();
         self.skill_builds.set_pick(self.active_preset, build);
         self.follow_skills(&[(self.active_preset, before)], tree);
+        self.settle_to_gear(tree);
         true
     }
 
@@ -1014,8 +1040,13 @@ impl Account {
     /// [`Self::change_item`], [`Self::sync_kits`]), its pockets' roles and perks
     /// ([`Self::kit_pockets`], [`Self::has_perk`], [`Self::set_perk_slot`]) read it.
     pub fn loadout_ranks(&self) -> Ranks {
-        let trees = set_trees(self.kits.iter().map(|kit| self.worn_dicts(&kit.slots)));
-        ranks_in_effect(self.skills(), self.set_ranks(), &trees)
+        ranks_in_effect(self.skills(), self.set_ranks(), &self.pool_trees())
+    }
+
+    /// The trees whose set points the active loadout has: a set of each one of its kits wears whole
+    /// ([`set_trees`]).
+    pub fn pool_trees(&self) -> Vec<u16> {
+        set_trees(self.kits.iter().map(|kit| self.worn_dicts(&kit.slots)))
     }
 
     /// [`Self::loadout_ranks`] of loadout `number` (1 to 5): the active one's, or of another its build
@@ -2120,22 +2151,20 @@ mod tests {
     }
 
     /// A set's skill points (`set-skill-points.md`; the test data's Survivor gives 5 in the first
-    /// tree) are the equipment's: one kit wearing the set whole gives the ranks bought with them to
-    /// all its kits; two kits wearing sets of the tree give them once; the last piece taken off ends
-    /// them in every kit, and the pocket they opened in another kit goes, what it held staying owned.
+    /// tree) are points as the own are, and the equipment's. Five spent in row I open the rows below
+    /// for own points (the owner's test of 2026-12-19: "I spent green ones on lvl1 (5)"); one kit
+    /// wearing the set whole gives them to all its kits, two kits once. The last piece taken off
+    /// takes them out of effect: the own rank only they reached is a free point again and the
+    /// pocket it opened goes in every kit, what it held staying owned. The set on again brings them
+    /// back; the point stays free.
     #[test]
-    fn set_ranks_count_in_every_kit_of_the_equipment() {
+    fn set_points_are_points_of_the_equipment() {
+        use crate::v026g::rules::set_skills;
         let dictionary = Dictionary::shared();
         let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
         let mut account = Account::new("Alice");
         account.exp_total = level_start(25);
-        // Rows I to IV's twenty own points open row V, where the set's point buys Terminator (113):
-        // a pocket more.
-        let own = [(101, 5), (102, 5), (103, 3), (104, 2), (106, 5)];
-        crate::v026g::rules::set_skills(&mut account, &own, &[(113, 1)]).unwrap();
         let tree = SkillsTree::shared();
-        let with_set: Vec<(u16, u8)> = own.iter().copied().chain([(113, 1)]).collect();
-        assert_eq!(account.kit_modifiers(1), tree.modifiers(&own));
         let wear = |account: &mut Account, kit: usize| {
             for (slot, name) in [(2, "scav_torso_4"), (4, "scav_legs_4")] {
                 let item_id = account.add_item(dict(name), FULL_CONDITION);
@@ -2143,31 +2172,46 @@ mod tests {
             }
         };
         wear(&mut account, 0);
+        // The set's five in row I (101); on them the own points reach row V, Deep Pockets (113):
+        // a pocket more.
+        let set = [(101, 5)];
+        let own = [(102, 5), (103, 3), (104, 2), (106, 5), (113, 1)];
+        set_skills(&mut account, &own, &set).unwrap();
+        assert_eq!(account.free_skill_points(), 25 - 16);
+        // Without them row V is out of reach; more than the set gives is refused.
+        assert!(set_skills(&mut account, &own, &[]).is_err());
+        assert!(set_skills(&mut account, &own, &[(101, 6)]).is_err());
+        // Saved so, the build is one of the tree: a load leaves it as it is.
+        assert!(!account.settle_skills(tree));
+        let with_set = set_skill_points::merged(&own, &set);
         assert_eq!(account.kit_modifiers(0), tree.modifiers(&with_set));
         assert_eq!(account.kit_modifiers(1), tree.modifiers(&with_set));
-        // Kit 1 in the set too: the tree's points once.
         wear(&mut account, 1);
         assert_eq!(account.kit_modifiers(1), tree.modifiers(&with_set));
         account.kits[1].slots = [None; KIT_SLOTS];
-        // Grenades in the pocket the set's rank opened in kit 1; kit 0's trousers off: the pocket
-        // goes in kit 1 too, emptied.
+        // Grenades in the pocket Deep Pockets opened in kit 1; kit 0's trousers off.
         let kit_id = account.kits[1].id;
-        let without = account.layout_of(worn_ids(&account.kits[1].slots), &tree.modifiers(&own)).pockets();
+        let without = own[..4].to_vec();
+        let pockets = account.layout_of(worn_ids(&account.kits[1].slots), &tree.modifiers(&without)).pockets();
         let open = account.open_pockets(kit_id);
-        assert_eq!(open, without + 1);
+        assert_eq!(open, pockets + 1);
         let grenades = account.add_item(dict("rgd-5"), 4);
         let pocket = 13 + open as usize - 1;
         in_pocket(&mut account, 1, pocket, grenades, 2);
         let inventory = account.inventory.clone();
         account.kits[0].slots[4] = None;
         account.sync_kits();
-        assert_eq!(account.kit_modifiers(1), tree.modifiers(&own));
-        assert_eq!(account.open_pockets(kit_id), without);
+        assert_eq!(account.skills(), without);
+        assert_eq!(account.set_ranks(), set);
+        assert_eq!(account.free_skill_points(), 25 - 15);
+        assert_eq!(account.kit_modifiers(1), tree.modifiers(&without));
+        assert_eq!(account.open_pockets(kit_id), pockets);
         assert_eq!(account.kits[1].slots[pocket], None);
         assert_eq!(account.inventory, inventory);
-        // More than the set gives, and ranks no row of the own and set points reaches, are refused.
-        assert!(crate::v026g::rules::set_skills(&mut account, &own, &[(113, 6)]).is_err());
-        assert!(crate::v026g::rules::set_skills(&mut account, &own[..4], &[(113, 1)]).is_err());
+        wear(&mut account, 0);
+        account.sync_kits();
+        assert_eq!(account.loadout_ranks(), set_skill_points::merged(&without, &set));
+        assert_eq!(account.free_skill_points(), 25 - 15);
     }
 
     /// The skill refunded: every kit and preset kit has the container again, so the skill

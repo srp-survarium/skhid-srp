@@ -232,6 +232,7 @@ mod tests {
             .unwrap();
         connection.execute_batch(super::MIGRATION).unwrap();
         connection.execute_batch(super::ICONS_MIGRATION).unwrap();
+        connection.execute_batch(super::SET_RANKS_MIGRATION).unwrap();
         let builds = super::load(&connection, 3).unwrap();
         assert_eq!(builds, crate::v026g::skill_builds::SkillBuilds::single(vec![(101, 3), (201, 2)]));
         for number in 1..=5 {

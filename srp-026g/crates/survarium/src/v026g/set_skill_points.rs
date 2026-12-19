@@ -3,18 +3,15 @@
 //! ([`super::armour_sets::SkillPoints`]). A loadout one of whose kits wears such a set whole has
 //! them on top of the build in all its kits ([`merged`]); a tree's points do not stack.
 //!
-//! Set ranks are valid ([`validate`]) beside own ranks that are valid alone
-//! ([`SkillsTree::validate`] against the level), when:
-//! - each tree's set ranks spend at most the points its sets give;
-//! - own and set ranks together keep the tree's rules (rows open by both, a skill's ranks at most
-//!   its levels, exclusive pairs).
+//! They are points as the account's own are (the owner, 2026-12-19: "should act just like normal
+//! points"): the own ranks and the set ranks in effect are one build of the tree, whoever paid for
+//! a rank ([`validate`]); the own ranks cost at most the level, a tree's set ranks at most the points
+//! its sets give. The skills window spends them last ("those green points should be spent last
+//! always"): a skill's set ranks are the last of its ranks.
 //!
-//! They buy any skill of the tree (the owner, 2026-12-19: "considering those are just normal
-//! points"): one that opens a pocket opens it in every kit of the loadout, and a piece taken off
-//! that ends the loadout's set of the tree trims its kits to their layout without it, as any gear
-//! taken off does (`Account::loadout_ranks`).
-//!
-//! Own ranks never hang on set points: a row opens for them by their own points.
+//! The set ranks of a tree no kit of the loadout has a set of now are kept out of effect, and come
+//! back with the set as far as they still fit ([`settle`]); own ranks in a row only they reached go
+//! back as free points then, as in any build that no longer fits.
 
 use super::skills::{SkillError, SkillsTree};
 
@@ -34,7 +31,8 @@ pub enum SetRankError {
     Repeated(u16),
     /// More set ranks in `tree` than its sets give.
     OverPoints { tree: u16, spent: u32, points: u8 },
-    /// Own and set ranks together break the tree's rules.
+    /// The own and the set ranks in effect break the tree's rules, or the own spend more than the
+    /// level.
     Tree(SkillError),
 }
 
@@ -58,6 +56,11 @@ fn tree_of(id: u16) -> u16 {
     id / 100
 }
 
+/// The points `ranks` spend.
+fn spent(ranks: &[(u16, u8)]) -> u32 {
+    ranks.iter().map(|&(_, points)| u32::from(points)).sum()
+}
+
 /// `own` and `set` merged rank by rank, sorted by id: the ranks in effect of a loadout one of whose
 /// kits wears a set of each of `set`'s trees whole.
 pub fn merged(own: &[(u16, u8)], set: &[(u16, u8)]) -> Ranks {
@@ -77,15 +80,29 @@ pub fn in_trees(set: &[(u16, u8)], trees: &[u16]) -> Ranks {
     set.iter().copied().filter(|&(id, _)| trees.contains(&tree_of(id))).collect()
 }
 
-/// Whether `set` may be the set ranks beside `own` (valid alone) in `tree`, the points the sets
-/// of a tree give being `points_of(tree)` (`ArmourSets::tree_points`).
+/// The trees `set` has ranks in.
+pub fn trees_of(set: &[(u16, u8)]) -> Vec<u16> {
+    let mut trees: Vec<u16> = set.iter().map(|&(id, _)| tree_of(id)).collect();
+    trees.sort_unstable();
+    trees.dedup();
+    trees
+}
+
+/// Whether own ranks `own` and set ranks `set` may be the build of an account of `level` whose
+/// loadout has the set points of `trees`, the points a tree's sets give being `points_of(tree)`
+/// (`ArmourSets::tree_points`): each tree's set ranks spend at most its points, the own at most the
+/// level, and the own and the set ranks in effect are one build by the tree's rules (rows open by
+/// both, a skill's ranks at most its levels, exclusive pairs). The set ranks out of effect are held
+/// to their points only: they settle when they are in effect again ([`settle`]).
 pub fn validate(
     tree: &SkillsTree,
+    level: u8,
     own: &[(u16, u8)],
     set: &[(u16, u8)],
+    trees: &[u16],
     points_of: impl Fn(u16) -> Option<u8>,
 ) -> Result<(), SetRankError> {
-    let mut trees: Vec<(u16, u32)> = Vec::new();
+    let mut spent_in: Vec<(u16, u32)> = Vec::new();
     for (index, &(id, points)) in set.iter().enumerate() {
         if set[..index].iter().any(|&(other, _)| other == id) {
             return Err(SetRankError::Repeated(id));
@@ -94,34 +111,44 @@ pub fn validate(
         if points_of(at).is_none() {
             return Err(SetRankError::NoSet { skill: id });
         }
-        match trees.iter_mut().find(|(other, _)| *other == at) {
+        match spent_in.iter_mut().find(|(other, _)| *other == at) {
             Some((_, spent)) => *spent += u32::from(points),
-            None => trees.push((at, u32::from(points))),
+            None => spent_in.push((at, u32::from(points))),
         }
     }
-    for &(at, spent) in &trees {
+    for &(at, spent) in &spent_in {
         let points = points_of(at).unwrap_or(0);
         if spent > u32::from(points) {
             return Err(SetRankError::OverPoints { tree: at, spent, points });
         }
     }
-    let all = merged(own, set);
-    let spent: u32 = all.iter().map(|&(_, points)| u32::from(points)).sum();
-    tree.validate(u8::try_from(spent).unwrap_or(u8::MAX), &all)
+    let own_spent = spent(own);
+    if own_spent > u32::from(level) {
+        return Err(SetRankError::Tree(SkillError::OverLevel { spent: own_spent, level }));
+    }
+    let all = merged(own, &in_trees(set, trees));
+    tree.validate(u8::try_from(spent(&all)).unwrap_or(u8::MAX), &all)
         .map_err(SetRankError::Tree)
 }
 
-/// `set` made valid again beside `own` (valid alone) after either changed, or the tree or the sets'
-/// table did ([`validate`]), by taking set ranks back and never adding any: a rank of a tree no set
-/// gives points in goes, as one of a skill the tree lacks; a tree's ranks over its points come back
-/// from its deepest row first (then the higher id); then a skill whose row is no longer reached,
-/// over its levels or beside its exclusive skill loses its set ranks, until all is valid.
+/// `own` and `set` (an account of `level`'s, its loadout having the set points of `trees`) made a
+/// build again ([`validate`]) after either changed, the trees did (a set put on or taken off), or
+/// the tree or the sets' table did, by taking ranks back and never adding any:
+/// - a set rank of a tree no set gives points in goes, as one of a skill the tree lacks; a tree's
+///   set ranks over its points come back from its deepest row first (then the higher id);
+/// - the own ranks and the set ranks in effect are settled as one build is
+///   ([`SkillsTree::settle`]), a skill's set ranks on top of its own: a skill over its levels loses
+///   its set ranks first, a skill that goes loses both. An own rank taken back is a free point again.
+///
+/// The set ranks out of effect stay as they are: they settle with the set back.
 pub fn settle(
     tree: &SkillsTree,
+    level: u8,
     own: &[(u16, u8)],
     set: &[(u16, u8)],
+    trees: &[u16],
     points_of: impl Fn(u16) -> Option<u8>,
-) -> Ranks {
+) -> (Ranks, Ranks) {
     let mut kept: Ranks = Vec::new();
     for &(id, points) in set {
         let fits = points > 0
@@ -135,11 +162,9 @@ pub fn settle(
     // Deepest row first, then the higher id.
     let depth = |id: u16| tree.skill(id).map_or(0, |skill| skill.branch_points);
     kept.sort_by_key(|&(id, _)| std::cmp::Reverse((depth(id), id)));
-    let mut trees: Vec<u16> = kept.iter().map(|&(id, _)| tree_of(id)).collect();
-    trees.dedup();
-    for at in trees {
+    for at in trees_of(&kept) {
         let points = u32::from(points_of(at).unwrap_or(0));
-        let mut spent: u32 = in_trees(&kept, &[at]).iter().map(|&(_, p)| u32::from(p)).sum();
+        let mut spent = spent(&in_trees(&kept, &[at]));
         for (_, held) in kept.iter_mut().filter(|(id, _)| tree_of(*id) == at) {
             let back = u32::from(*held).min(spent.saturating_sub(points));
             *held -= back as u8;
@@ -147,28 +172,24 @@ pub fn settle(
         }
     }
     kept.retain(|&(_, points)| points > 0);
-    loop {
-        let all = merged(own, &kept);
-        let spent: u32 = all.iter().map(|&(_, points)| u32::from(points)).sum();
-        let failing = match tree.validate(u8::try_from(spent).unwrap_or(u8::MAX), &all) {
-            Ok(()) => break,
-            Err(SkillError::Locked { skill, .. } | SkillError::TooManyPoints { skill, .. }) => [skill, skill],
-            Err(SkillError::Exclusive(a, b)) => [a, b],
-            Err(SkillError::Unknown(skill) | SkillError::Repeated(skill)) => [skill, skill],
-            Err(SkillError::OverLevel { .. }) => break,
-        };
-        match failing.iter().find_map(|id| kept.iter().position(|(other, _)| other == id)) {
-            Some(at) => {
-                kept.remove(at);
-            }
-            // The own ranks break the tree alone: nothing of the set stays on them.
-            None => {
-                kept.clear();
-                break;
-            }
-        }
-    }
     kept.sort_unstable();
-    kept
+    // The build may spend the level and the set's points: one spending more is left as it is.
+    let effect = in_trees(&kept, trees);
+    let may_spend = u8::try_from(u32::from(level) + spent(&effect)).unwrap_or(u8::MAX);
+    let all = tree.settle(may_spend, &merged(own, &effect));
+    let held = |ranks: &[(u16, u8)], id: u16| ranks.iter().find(|&&(other, _)| other == id).map_or(0, |&(_, points)| points);
+    let own: Ranks = own
+        .iter()
+        .map(|&(id, points)| (id, points.min(held(&all, id))))
+        .filter(|&(_, points)| points > 0)
+        .collect();
+    let set = kept
+        .into_iter()
+        .map(|(id, points)| match trees.contains(&tree_of(id)) {
+            true => (id, points.min(held(&all, id).saturating_sub(held(&own, id)))),
+            false => (id, points),
+        })
+        .filter(|&(_, points)| points > 0)
+        .collect();
+    (own, set)
 }
-

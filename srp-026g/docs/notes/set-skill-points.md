@@ -4,9 +4,11 @@ Status (2026-12-19): built on `feat/set-skill-points`: the table's nine rows (ch
 below) and reader, the set ranks (state, database, `48 00`, settle at load), the kits' blocks, the
 presets list's rows, the skills window, the set card's line, the wiki's and the site's line with
 an icon a tree (modifiers cells 46-48), the texts; set points buy any skill of the tree and are the
-equipment's (a tree's points while any kit of the loadout wears its set, in every kit, a tree once). Compiled (`cargo check` of `survarium`, `session`,
-`lobby-server`, `web-server` with their tests; the lobby movie, 15 atlas cells); one unit case
-written, not run. Nothing played, no check run.
+equipment's (a tree's points while any kit of the loadout wears its set, in every kit, a tree once);
+since the owner's test of 2026-12-19 they are points as the own are, one build of the tree with
+them, and spent last. Compiled (`cargo check` of `survarium`, `session`, `lobby-server`,
+`web-server` with their tests; the lobby movie); the unit case, the session tests about skills
+and the window's Ruffle harness (`scripts/set-skill-points/`) run and pass. The owner tested the builds before it in the game; not this one.
 
 The owner, 2026-12-19: "we need some armor set give new interesting bonus +5 skill points in a
 give[n] skill tree", then "techincal, survival, anomalies", then "lower level sets can give it
@@ -28,8 +30,9 @@ the owner's words leave open.
 - The three trees: technical (the fourth tab, 401..445), survival (the third, "Survival and first
   aid", the medical tree 301..342: the owner confirmed it, 2026-12-19) and anomalies (the fifth,
   "Knowledge of the Forest", the artefact tree 501..543).
-- They are spent in the skills window as the account's own points are, only in their tree, and
-  shown apart from them (green, their own pool): the ranks bought with them hang on the set.
+- They are points as the own are (the owner, 2026-12-19, after his test: "should act just like
+  normal points"), only in their tree, spent after the own ("those green points should be spent last
+  always") and shown apart (green, their own pool): the ranks bought with them hang on the set.
 - Any kit gives them, a kit that can not play too (an empty kit wearing the set; no "loaded" rule:
   the owner's "you have to have 3 different types of equipment").
 - Bots, new accounts and accounts without such a set are untouched.
@@ -133,12 +136,22 @@ the owner's words leave open.
 - `SkillBuilds` keeps beside each build's ranks its **set ranks**: `(skill, points)` bought with
   sets' points, in set trees only, at most the tree's points each tree. Each build keeps its own
   (rule 4: a loadout's build and its set go together). One owner, as the builds.
-- Valid by these rules (`survarium::v026g::set_skill_points`), checked where they are made (the
-  request, the load):
-  - the build's own ranks are valid alone, as today (`SkillsTree::validate` against the level):
-    an own rank never hangs on set points;
-  - own and set ranks together keep the tree's rules (rows open by the tree's points in effect,
-    own plus the set's; a skill's ranks at most its levels; exclusive pairs);
+- Valid by these rules (`survarium::v026g::set_skill_points::validate`), checked where they are
+  made (the request) and settled where what they hang on changes (below, "Rules"):
+  - the own ranks and the set ranks in effect are one build of the tree, by its ordinary rules: rows
+    open by the tree's points, whoever paid; a skill's ranks, own and set, at most its levels;
+    exclusive pairs. Nothing is locked because of who paid;
+  - the own ranks cost at most the level; a tree's set ranks at most its points;
+  - set ranks of a tree no kit of the loadout has a set of now are out of effect, held to their
+    points only.
+- Why (the owner's test, 2026-12-19: "I cannot spend 8 points", "I spent green ones on lvl1 (5)"):
+  the first build held the own ranks valid alone, so a row opened for own points by own points
+  above it only, and the window spent set points first. He took 8 own points back in the anomalies
+  tree and confirmed (22 own ranks of 32 saved, 10 free); in the technical tree his first clicks in
+  row I took its 5 set points; row II asks 4 own points above it under that rule, so his own points
+  had no row open there past row I (the 8 he named: the 10 less two in row I, it seems; the window's
+  pending clicks are not logged). Under one build those 5 open row II (4 asked) for any
+  point, and the clicks take the own points first.
 - They buy any skill of the set's tree (the owner, 2026-12-19, asked why six skills that change a
   kit's layout were left out: "considering those are just normal points"; first built without
   Tank Pocket, Tank Depth, Toxic Smoke, Bear Trap, Additional Medicine and Artifact Container). A
@@ -161,15 +174,29 @@ the owner's words leave open.
 ## Rules (2, 3, 8)
 
 - Whole set only. The last piece off of the equipment's last set of a tree: the tree's set ranks
-  are gone from every kit's block at once (the blocks are made again with the account); a set of
-  the tree whole again in any kit, they are back as spent. They stay in the build.
+  are out of effect in every kit at once (the blocks are made again with the account); they stay in
+  the build. The own ranks are then settled as any build that no longer fits
+  (`SkillsTree::settle`, on the own and the set ranks still in effect): an own rank in a row the
+  smaller sum no longer reaches is taken back, a free point again. What the player sees: the
+  technical set's 5 green ranks in row I, his own in rows II and III; he takes the gloves off: the 5
+  green ranks go from the window, and his own ranks of rows II and III, which those 5 had opened,
+  come back as free points; row I's own ranks stay.
+- The set whole again in any kit: its set ranks are back as spent where they still fit the tree as
+  it stands; a skill the own points have filled to its levels meanwhile keeps its own ranks and the
+  green over them is dropped, free in the pool; of an exclusive pair the higher id stays, whoever
+  paid (the tree's rule). The refunded own points stay free.
+- One path for it: `Account::settle_build` (`set_skill_points::settle`), for every build at the
+  load (`settle_skills`; another loadout's build as if its sets were worn), and for the build in
+  effect, when it has set ranks, at the end of every change of the kits (`sync_kits`: a request's
+  moves, a purchase, a sale, another loadout put on) and of the build chosen (`choose_build`);
+  then the trim, as for any change of the build (`change_build` → `follow_skills`). Never in the
+  middle of a change: a loadout put on fills its kits one by one, and a kit emptied on the way would
+  refund ranks the loadout has.
 - `48 00` carries the whole: the own ranks, and the set ranks as ids `1000 + skill` (the exe copies
   the movie's `{id, value}` pairs as they are, `apply_skills` 0x2A5580). One request, one check.
 - A reset of a tree (`48 01`) takes back its own and set ranks.
-- Own ranks changed in any other way (the load's settle, a new account's grant): the set ranks are
-  settled on them by refunding (`settle`: a set rank no longer valid goes, deepest row first, as
-  `SkillsTree::settle`). A set row changed or gone: its tree's set ranks are settled to the new
-  points, or all go.
+- A set row changed or gone: its tree's set ranks are settled to the new points (deepest row
+  first), or all go, at the load (the same `settle`).
 - A loadout with no kit in such a set shows no set points; its build keeps its set ranks.
 
 ### Order of events: one trim
@@ -186,8 +213,9 @@ changes every kit's ranks, so all three kits follow, through the path a change o
   from the ranks before to after. The player takes the gloves off kit 2, the last set of the tree in
   the equipment: a pocket the set's ranks opened disappears in kit 1 and kit 3 as in kit 2, its
   items back in the stash; a deeper pocket comes down to the units the smaller one holds; every
-  kit's totals lose the ranks; the window's set points go. With another kit still in a set of the
-  tree, nothing changes but kit 2's own gear.
+  kit's totals lose the ranks; the window's set points go. Then `sync_kits` settles the build (above,
+  "Rules"): the own ranks only the set's reached are refunded, and `follow_skills` trims for those.
+  With another kit still in a set of the tree, nothing changes but kit 2's own gear.
 - **The piece put back**: every kit has the ranks again; a pocket they open is back, empty; a deeper
   pocket fills as far as the units owned go (`followed`'s rule for a pocket made larger).
 - **A worn piece sold** (or gone otherwise): `sync_kits` holds every kit to its layout with the
@@ -215,18 +243,18 @@ changes every kit's ranks, so all three kits follow, through the path a change o
   titled; "from all profiles" when all three do: `st_srp_set_points_kits`,
   `st_srp_set_points_all_kits`). A skill's tip says, under its ranks bought with them, that they hold
   in every profile of the loadout while the set is worn, and where (`st_srp_set_points_tip`).
-- A click in that tree spends a set point while the set has points left there, then own points
-  (set points can go nowhere else: mine). A row opens for a set point by own and set points above
-  it, for an own point by own points above it. A right click takes back the skill's set rank
-  first. A take-back that strands a rank is refused as today.
+- A click spends an own point while one is free, and a set point of the tree only when the own
+  points are all spent (the owner, 2026-12-19: "those green points should be spent last always").
+  Rows open by the tree's points, whoever paid. A right click takes back the skill's set rank first,
+  else an own one; a take-back that strands a rank is refused as for any build (`strandedSkills`).
+- So in a tree with points of both, the clicks take the own points first: a player who wants his
+  own points in another tree spends them there first, or takes them back here. A saved build with
+  set ranks low and own ranks high (the first build spent the set's first) is as valid: one build of
+  the tree.
 - A set rank is drawn as a green pip of the skill's ranks. The green is the lobby's own `green` text
   style (#5c7d47, the skills' values in their tips; `SkillBuilds.SET_GREEN`), for the pips (their
   light in it, lifted a third), the label and the tips (the owner, 2026-12-19, on the first green:
   "a bit too едкий", acid).
-- A row is drawn open where a click can take a point: a row the set's points open while the pool
-  has points left, a row the own points open, and a skill that holds set ranks; another row is drawn
-  locked. So with the pool spent, a row only the set's points opened is locked for own points
-  (the owner's "2 points I cannot spend" there: own ranks open rows by own points alone).
 - srp's presets list carries the set ranks (`T;<build>;<skill>.<points>,...`) and the active
   loadout's pools, a row each (`P;<tree>:<points>:<kits>:<set's name key>:<icon>`: three in one row passed the 63 bytes a name holds, and the third was cut off); the movie asks for the list after
   every account push, and draws the build shown again with it when nothing is pending.
@@ -284,4 +312,6 @@ treats them otherwise, and nothing strips or derives them again.
 
 - Between Confirm and the next presets list the window may draw the set ranks as they were (a
   list asked before the request answers first); the list after the account push draws them right.
+- A build two loadouts carry (`skill-loadouts.md`) settles to the loadout in effect: put on the one
+  without the set, the own ranks only the set reached are refunded for both.
 

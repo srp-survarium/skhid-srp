@@ -591,21 +591,24 @@ pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, Act
 /// longer reaches is [`SkillError::Locked`], and nothing changes.
 ///
 /// `set` is the ranks the build buys with armour sets' skill points (`set-skill-points.md`), the
-/// request's ids from `set_skill_points::REQUEST_ID_OFFSET`: held to the own ranks, the tree and
-/// the sets' table ([`set_skill_points::validate`]), so that a kit wearing such a set whole has
-/// them on top of the build. Own and set ranks are the request's whole, changed together.
+/// request's ids from `set_skill_points::REQUEST_ID_OFFSET`: the own and the set ranks in effect
+/// (the trees the loadout's kits give points in) are one build of the tree, the own within the
+/// level, each tree's set ranks within its points ([`set_skill_points::validate`]). Own and set
+/// ranks are the request's whole, changed together.
 pub fn set_skills(account: &mut Account, skills: &[(u16, u8)], set: &[(u16, u8)]) -> Result<(), ActionError> {
     let tree = SkillsTree::shared();
-    tree.validate(account.level(), skills)
-        .map_err(ActionError::Skills)?;
     let kept = |ranks: &[(u16, u8)]| {
         let mut kept: Vec<(u16, u8)> = ranks.iter().copied().filter(|&(_, points)| points > 0).collect();
         kept.sort_unstable();
         kept
     };
     let (own, set) = (kept(skills), kept(set));
-    set_skill_points::validate(tree, &own, &set, |at| ArmourSets::shared().tree_points(at))
-        .map_err(ActionError::SetSkills)?;
+    let trees = account.pool_trees();
+    set_skill_points::validate(tree, account.level(), &own, &set, &trees, |at| ArmourSets::shared().tree_points(at))
+        .map_err(|error| match error {
+            SetRankError::Tree(error) => ActionError::Skills(error),
+            error => ActionError::SetSkills(error),
+        })?;
     if own != account.skills() || set != account.set_ranks() {
         account.change_skills_with_set(own, set, tree);
     }

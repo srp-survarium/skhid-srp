@@ -862,29 +862,21 @@ package survarium.char
          return int(pool.points) - spent;
       }
 
-      // Whether a point taken now in `skillData`'s skill is the set's: the open tab has set points
-      // left, and own and set points above reach its row (`unlocked`). Set points go first, as they go
-      // nowhere else (set-skill-points.md).
-      private function takesSetPoint(skillData:Object, unlocked:uint) : Boolean
-      {
-         var pool:Object = this.openPool();
-         return pool != null && this.setPointsLeft() > 0 && skillData.branch_points <= unlocked;
-      }
-
-      // A renderer changed its rank by a point (`newValue`): the point is the set's or the own (taken
-      // back: the set's first).
+      // A renderer changed its rank by a point (`newValue`): an own point while there is one, else
+      // the set's (the owner, 2026-12-19: "those green points should be spent last always"); taken
+      // back, the set's first. `points_aviable` is still the own points before this one.
       private function settlePoint(skillData:Object) : void
       {
          var change:int = int(skillData.newValue) - int(skillData.newOwn) - int(skillData.newSetValue);
          if(change > 0)
          {
-            if(this.takesSetPoint(skillData,this.getBranchUnlockedLevel().points))
+            if(this.points_aviable > 0)
             {
-               skillData.newSetValue = int(skillData.newSetValue) + change;
+               skillData.newOwn = int(skillData.newOwn) + change;
             }
             else
             {
-               skillData.newOwn = int(skillData.newOwn) + change;
+               skillData.newSetValue = int(skillData.newSetValue) + change;
             }
          }
          else if(change < 0)
@@ -1066,13 +1058,9 @@ package survarium.char
          }
          var renderer:MovieClip = e.target as MovieClip;
          var skillData:Object = renderer.data;
-         // the point that goes: a set rank first
-         var fromSet:int = int(skillData.newSetValue) > 0 ? 1 : 0;
          skillData.newValue -= 1;
-         skillData.newSetValue -= fromSet;
          var stranded:Array = this.strandedSkills();
          skillData.newValue += 1;
-         skillData.newSetValue += fromSet;
          if(stranded.length > 0)
          {
             this.showRefusal(renderer,stranded);
@@ -1081,22 +1069,15 @@ package survarium.char
          ISkillRenderer(renderer).takeBack();
       }
 
-      // The open branch's skills with points in a row its points no longer reach: own ranks by the
-      // own points above, set ranks by own and set points (set-skill-points.md).
+      // The open branch's skills with points in a row its points no longer reach.
       private function strandedSkills() : Array
       {
          var unlocked:uint = this.getBranchUnlockedLevel().points;
-         var ownUnlocked:uint = this.getBranchUnlockedLevel(true).points;
          var stranded:Array = [];
          for each(var renderer:MovieClip in this._skillRenderers)
          {
             var rendererData:Object = renderer.data;
-            if(renderer.parent != this._skillContainer || !rendererData)
-            {
-               continue;
-            }
-            var own:int = int(rendererData.newValue) - int(rendererData.newSetValue);
-            if(own > 0 && rendererData.branch_points > ownUnlocked || int(rendererData.newSetValue) > 0 && rendererData.branch_points > unlocked)
+            if(renderer.parent == this._skillContainer && rendererData && rendererData.newValue > 0 && rendererData.branch_points > unlocked)
             {
                stranded.push(renderer);
             }
@@ -1137,7 +1118,6 @@ package survarium.char
          this.progressIndicator.value = Math.min(this.indicatorPoints(branchPoints) + 1,this.progressIndicator.maximum - this.POINTS_PER_LEVEL);
          var unclockedData:Object = this.getBranchUnlockedLevel();
          var unlocked:uint = unclockedData.points;
-         var ownUnlocked:uint = this.getBranchUnlockedLevel(true).points;
          if(unclockedData.lastUnlocked == true)
          {
             this.progressIndicator.value = this.progressIndicator.maximum;
@@ -1148,13 +1128,10 @@ package survarium.char
          {
             var renderer:ISkillRenderer = this._skillRenderers[i];
             var rendererData:Object = renderer.data;
-            // A point is taken in a row the set's points open while they last, else in a row the own
-            // points open (own ranks never hang on the set's: set-skill-points.md). A row neither
-            // opens now is drawn locked, but for a skill that holds ranks of the set's.
-            var setPoint:Boolean = this.takesSetPoint(rendererData,unlocked);
-            var ownRow:Boolean = rendererData.branch_points <= ownUnlocked;
-            renderer.enabled = ownRow || setPoint || int(rendererData.newSetValue) > 0 && rendererData.branch_points <= unlocked;
-            renderer.unlockable = !this._others && (setPoint || this.points_aviable > 0 && ownRow);
+            // Rows open by the tree's points, whoever paid; a point to take is an own one or the
+            // open tab's set's (set-skill-points.md).
+            renderer.enabled = rendererData.branch_points <= unlocked;
+            renderer.unlockable = !this._others && (this.points_aviable > 0 || this.setPointsLeft() > 0);
             renderer.invalidateData();
          }
          this.drawSetPoints();
@@ -1200,8 +1177,7 @@ package survarium.char
          return at + this.POINTS_PER_LEVEL * (rows[k + 1] - rows[k]) * over / (thresholds[rows[k + 1]] - thresholds[rows[k]]);
       }
       
-      // `ownOnly`: by the own points alone, not the set's (set-skill-points.md).
-      private function getBranchUnlockedLevel(ownOnly:Boolean = false) : Object
+      private function getBranchUnlockedLevel() : Object
       {
          var _currentSkills:Array = this._skillList[this._activeSkillBranch];
          _currentSkills.sortOn(["level","id"],Array.NUMERIC);
@@ -1240,7 +1216,7 @@ package survarium.char
                {
                   break;
                }
-               value += ownOnly ? int(skillData.newValue) - int(skillData.newSetValue) : int(skillData.newValue);
+               value += skillData.newValue;
             }
          }
          data.points = points;

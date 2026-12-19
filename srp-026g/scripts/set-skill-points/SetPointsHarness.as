@@ -7,17 +7,20 @@ package {
  import flash.text.*;
  import flash.utils.*;
  // The skills window's set points (set-skill-points.md): the lobby movie's own SrvCharWindow on the
- // survival, technical and artefact trees' first rows, an account of 32 points with set points in
- // the three trees from three kits (the presets list's `T;` and `P;` rows as srp sends them), the exe's
- // own ranks as fill_char_info gives them. Shows the technical tab, which has set points and no own
- // ranks, and the survival tab; clicks a technical skill (a set point). Traces SETPOINTS lines,
- // `SETPOINTS shot <name>` when a capture is due, and `SETPOINTS RESULT pass|fail: ...`.
+ // survival, technical and artefact trees' first rows, the owner's test account of 2026-12-19 (level
+ // 32, 22 own points spent, set points in the three trees from three kits, the technical tree's five
+ // spent in its row I: "I spent green ones on lvl1 (5)"), the presets list's `T;` and `P;` rows as
+ // srp sends them, the exe's own ranks as fill_char_info gives them. On the technical tab it spends
+ // every free point: own points in the rows the set's five open, a set point taken back and spent
+ // again after the own, last. Then the survival tab. Traces SETPOINTS lines, `SETPOINTS shot <name>`
+ // when a capture is due, and `SETPOINTS RESULT pass|fail: ...`.
  public class SetPointsHarness extends Sprite {
   private var loader:Loader = new Loader();
   private var failures:Array = [];
   private var domain:ApplicationDomain;
   private var stage_:String = "";
   private var win:Object;
+  private var Ex:Class;
   public function SetPointsHarness() {
    loader.contentLoaderInfo.addEventListener(Event.INIT,function(e:Event):void {loaded();});
    loader.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,function(e:UncaughtErrorEvent):void {e.preventDefault();failures.push("uncaught "+e.error);});
@@ -39,11 +42,9 @@ package {
     stage_="the survival tab";
     win.skillsTabPage.selectedIndex=2;
     report();
-    // The survival pool spent, one own point in row I: row II takes no point (own ranks need three
-    // own points above), so it is drawn locked; the skills holding set ranks stay drawn open.
+    // Row I's own point and five set points open row II (three asked), whoever paid.
     for each(var r:Object in renderers()) {
-     if(r.data.id==311 || r.data.id==312) check(!r.enabled,"row II locked for an own point: "+r.data.id);
-     if(r.data.id==302 || r.data.id==324) check(r.enabled,"a skill with set ranks drawn open: "+r.data.id);
+     if(r.data.id==311 || r.data.id==312) check(r.enabled,"row II open: "+r.data.id);
     }
     trace("SETPOINTS shot survival");
     later(2500,finish);
@@ -65,6 +66,21 @@ package {
    }
    return out;
   }
+  private function renderer(id:int):Object {
+   for each(var r:Object in renderers()) if(r.data.id==id) return r;
+   failures.push(stage_+": no skill "+id);
+   return null;
+  }
+  // A click on skill `id` (`right`: a point taken back); its ranks after it, own and set.
+  private function click(id:int,right:Boolean=false):String {
+   var r:Object=renderer(id);
+   if(r==null) return "none";
+   r.validateNow();r.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+   var e:Object=new Ex(MouseEvent.CLICK);e.buttonIdx=right ? 1 : 0;r.dispatchEvent(e);
+   r.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+   return (int(r.data.newValue)-int(r.data.newSetValue))+"+"+int(r.data.newSetValue);
+  }
+  private function points():int {return int(win.points_aviable);}
   private function label():TextField {return DisplayObjectContainer(win).getChildByName("setPoints") as TextField;}
   private function icon():DisplayObject {return DisplayObjectContainer(win).getChildByName("setPointsIcon");}
   private function report():void {
@@ -81,20 +97,21 @@ package {
    var props:Array=[prop(201,1,1,1,3,0),prop(204,1,2,1,3,0),prop(208,1,3,2,5,5),prop(209,1,4,2,5,5),
     prop(342,2,2,1,1,0),prop(302,2,3,1,2,0),prop(324,2,4,1,3,0),prop(311,2,2,2,3,3),prop(312,2,3,2,3,3),
     prop(401,3,3,1,3,0),prop(402,3,1,1,3,0),prop(403,3,4,1,2,0),prop(404,3,2,1,2,0),prop(411,3,3,2,3,4),prop(412,3,2,2,1,4),
+    prop(413,3,1,2,2,4),prop(414,3,4,2,2,4),prop(422,3,1,3,1,8),prop(423,3,2,3,1,8),prop(431,3,3,3,3,8),
     prop(501,4,2,1,3,0),prop(502,4,3,1,5,0),prop(503,4,1,1,1,0),prop(512,4,3,2,5,5),prop(513,4,4,2,1,5),
     prop(521,4,2,3,1,10),prop(522,4,3,3,1,10),prop(523,4,1,3,4,10),prop(534,4,4,3,1,10)];
    var Window:Class=domain.getDefinition("SrvCharWindow") as Class;
    var Renderer:Class=domain.getDefinition("SrvSkillRendererCh") as Class;
    var Builds:Object=domain.getDefinition("survarium.char.SkillBuilds");
    var Text:Object=domain.getDefinition("survarium.data.LocalizationData");
-   var Ex:Class=domain.getDefinition("scaleform.gfx.MouseEventEx") as Class;
+   Ex=domain.getDefinition("scaleform.gfx.MouseEventEx") as Class;
    Text.setData(HarnessText.DATA["english"]);
    // The lobby's modifiers atlas, as LobbyMenu makes it: the pool's icon is a cell of it.
    var Icons:Class=domain.getDefinition("survarium.data.IconContainer") as Class;
    var Sheet:Class=domain.getDefinition("LobbyMenu_ModifierIcons") as Class;
    new Icons("modifiers",38,38,new Sheet(),true,0,0,0,false);
    var level:int=32;
-   var own:Object={201:3,204:3,208:5,209:4,342:1,502:5,512:5,521:1,522:1,523:2};
+   var own:Object={201:3,204:3,208:5,209:4,342:1,502:5,512:1};
    stage_="window";win=new Window();win.registerRenderer(Renderer);addChild(DisplayObject(win));
    var layer:Sprite=new Sprite();
    domain.getDefinition("survarium.controls.Transient").layer=layer;
@@ -110,7 +127,7 @@ package {
    win.setData({points_available:level-spent});
    win.fillSkillsProgress([{points:branches[0]},{points:branches[1]},{points:branches[2]},{points:branches[3]},{points:branches[4]}]);
    // srp's list as the test server sent it, the pools a row each.
-   var rows:Array=["S;1;0;201.3,204.3,208.5,209.4,342.1,502.5,512.5,521.1,522.1","S;1;0;523.2","T;1;302.2,324.3,501.3,513.1,534.1",
+   var rows:Array=["S;1;0;201.3,204.3,208.5,209.4,342.1,502.5,512.1","T;1;302.2,324.3,401.3,404.2,501.3,513.1,534.1",
     "S;2;0;","S;3;0;","S;4;0;","S;5;0;","P;3:5:1:st_srp_set_pathfinder:46","P;5:5:2:st_srp_set_firefighter:48","P;4:5:4:st_srp_set_shturm:47"];
    Builds.take(Builds.parseRows(rows),0,0,-1);
    check(Builds.pool(4)!=null && Builds.pool(4).points==5,"the technical pool read");
@@ -119,7 +136,7 @@ package {
    win.skillsTabPage.selectedIndex=3;
    report();
    var l:TextField=label();
-   check(l!=null && l.visible && l.text.indexOf("5 / 5")>=0 && l.text.indexOf("Profile 3")>=0,"the label: "+(l ? l.text : "none"));
+   check(l!=null && l.visible && l.text.indexOf("0 / 5")>=0 && l.text.indexOf("Profile 3")>=0,"the label: "+(l ? l.text : "none"));
    check(icon()!=null && icon().visible,"the icon shown");
    // Clear of the points to spend and their words, inside the window.
    var lb:Rectangle=l.getBounds(DisplayObject(win));
@@ -128,15 +145,24 @@ package {
    var drawn:Number=words.x+(words.width-win.point_available.textWidth)/2+win.point_available.textWidth;
    check(lb.left>=Math.max(value.x+win.point_available_value.textWidth,drawn) && lb.right<=575,"the label clear of the points: "+lb+" words end "+drawn);
    if(icon()!=null) check(icon().getBounds(DisplayObject(win)).left>=drawn,"the icon clear of the points: "+icon().getBounds(DisplayObject(win)));
-   var skill:Object=null;
-   for each(var r:Object in renderers()) if(r.data.id==401) skill=r;
-   check(skill!=null && skill.enabled,"skill 401 open");
-   if(skill) {
-    skill.validateNow();skill.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
-    var e:Object=new Ex(MouseEvent.CLICK);e.buttonIdx=0;skill.dispatchEvent(e);
-    check(skill.data.newSetValue==1 && skill.data.newValue==1,"a click spends a set point: "+skill.data.newValue+" set "+skill.data.newSetValue);
-    check(l.text.indexOf("4 / 5")>=0,"the label counts it: "+l.text);
-   }
+   check(points()==10,"ten own points to spend: "+points());
+   // The set's five in row I open row II (four asked) for own points; row III (eight) not yet.
+   check(renderer(411).enabled && renderer(412).enabled && renderer(413).enabled,"row II open");
+   check(!renderer(422).enabled,"row III closed");
+   // Every own point, in rows II and III: each click an own point.
+   var clicks:Array=[[411,"1+0"],[411,"2+0"],[411,"3+0"],[412,"1+0"],[413,"1+0"],[413,"2+0"],[422,"1+0"],[423,"1+0"],[431,"1+0"],[431,"2+0"]];
+   for each(var c:Array in clicks) {var got:String=click(c[0]);check(got==c[1],"own point in "+c[0]+": "+got);}
+   check(points()==0,"the own points spent: "+points());
+   check(l.text.indexOf("0 / 5")>=0,"the set's still spent: "+l.text);
+   check(click(402)=="0+0","no point left to spend in 402");
+   // A set point taken back from row I (row II keeps its four, row III its eight), an own one from
+   // row III; then a click spends the own point, the next the set's.
+   check(click(404,true)=="0+1","a set point back from 404 first");
+   check(l.text.indexOf("1 / 5")>=0,"the label counts it back: "+l.text);
+   check(click(431,true)=="1+0" && points()==1,"an own point back from 431: "+points());
+   check(click(402)=="1+0" && points()==0,"the own point spent first");
+   check(click(402)=="1+1" && l.text.indexOf("0 / 5")>=0,"then the set's: "+l.text);
+   check(points()==0,"every point spent: "+points());
    report();
   }
   private function finish():void {
