@@ -2500,6 +2500,11 @@ UPGRADE_PREVIEW_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E)  # relocate, dr
 # is linked (0 in the file and without an arena: patch 48's own apply)
 UPGRADE_PREVIEW_KIT_APPLY = 0x23
 WEAPON_KIT_PREVIEW_APPLY = "weapon_kit_on_preview_apply"   # the generated entry of weapon_kit.preview_apply
+# the dword after it: patch 418's entry range_bench.find (the Rust patch range_bench: the shooting range's
+# sandbox weapon, which no inventory holds, shown on the lobby's character from patch 32's scratch), which
+# its find calls for an item no kit and no stash shows (0 in the file and without an arena: no call)
+UPGRADE_PREVIEW_BENCH_FIND = 0x27
+RANGE_BENCH_FIND = "range_bench_on_find"   # the generated entry of range_bench.find
 UPGRADE_PREVIEW_HOOKS = (
     (0x29A9B2, bytes.fromhex("8b9620460000"), 0x0, 0xE8),          # relocate_upgrade_item: relocate
     (0x29AACF, bytes.fromhex("8b8e20460000"), 0x5, 0xE8),          # drop_upgrade_item: drop
@@ -3718,6 +3723,11 @@ INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Textu
 # patch 395 (delayed_catch_up_026g.asm)
 INSTALLS[0x245904] = (JUMP, "delayed_callbacks_queue::process 0x245860 after a chain's head played: delayed_chain_shift "
                       "makes the shift 0 for a head played late and goes on at the chain's loop 0x245910", None, None)
+# patch 418 (range_bench_026g.asm)
+INSTALLS[0x265EFE] = (JUMP, "start_item_upgrade 0x265DE0, its `push edi / push esi / call 0x265F80` "
+                      "(place_decal_markers(character, item), `ret 8`): range_bench_markers makes that call for "
+                      "every item but the shooting range's sandbox one (0xFFFFFE00), for which it releases the "
+                      "markers alone (0x2662E0), and goes on at 0x265F05", None, None)
 # patch 402 (cook_wake_026g.asm)
 INSTALLS[0x103125] = (JUMP, "resources_manager::add_resource_to_create 0x1030C0, its push onto a thread's own "
                       "to_create_resource: cook_wake_queued pushes, wakes that thread (0xF84D0) and goes on at "
@@ -3968,8 +3978,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # teammate model instances and bounded pickup history took it to 0x3d0000,
 # the performance patches of December 17 (the geometry share's index, the
 # bake starts' queue) to 0x3e0000, the parts guns wear (patch 161's look, the
-# lobby's part sets) to 0x3f0000.
-ARENA_LIMIT = 0x3f0000
+# lobby's part sets) to 0x3f0000, the shooting range's bench (patch 418) to 0x400000.
+ARENA_LIMIT = 0x400000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -5571,13 +5581,16 @@ def with_bake_name(code, at, linked):
 def with_kit_apply(code, linked):
     """upgrade_preview_026g.section.bin (`code`) with its kit_apply dword
     (UPGRADE_PREVIEW_KIT_APPLY, zeros in the file) holding patch 68's
-    weapon_kit_preview_apply of the arena `linked`; as it is without one."""
-    if code[UPGRADE_PREVIEW_KIT_APPLY:UPGRADE_PREVIEW_KIT_APPLY + 4] != bytes(4):
-        sys.exit("upgrade_preview_026g.section.bin: its kit_apply dword (+23h) is not the zeros the build fills")
-    if linked is None or WEAPON_KIT_PREVIEW_APPLY not in linked.symbols:
-        return code
-    target = struct.pack("<I", arena_target(linked, WEAPON_KIT_PREVIEW_APPLY))
-    return code[:UPGRADE_PREVIEW_KIT_APPLY] + target + code[UPGRADE_PREVIEW_KIT_APPLY + 4:]
+    weapon_kit_preview_apply of the arena `linked`, and its bench_find dword
+    (UPGRADE_PREVIEW_BENCH_FIND, zeros in the file) patch 418's
+    range_bench_on_find; each as it is without its entry."""
+    for at, what in ((UPGRADE_PREVIEW_KIT_APPLY, "kit_apply"), (UPGRADE_PREVIEW_BENCH_FIND, "bench_find")):
+        if code[at:at + 4] != bytes(4):
+            sys.exit(f"upgrade_preview_026g.section.bin: its {what} dword (+{at:X}h) is not the zeros the build fills")
+    for at, symbol in ((UPGRADE_PREVIEW_KIT_APPLY, WEAPON_KIT_PREVIEW_APPLY), (UPGRADE_PREVIEW_BENCH_FIND, RANGE_BENCH_FIND)):
+        if linked is not None and symbol in linked.symbols:
+            code = code[:at] + struct.pack("<I", arena_target(linked, symbol)) + code[at + 4:]
+    return code
 
 
 def artefacts_backs(linked):

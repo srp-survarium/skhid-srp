@@ -376,3 +376,6 @@ pub mod reticle;
 // patch 412: the lobby's decal editor works on the shown kit's helmet (its surface, the camera, the
 // place's pick on the head)
 pub mod helmet_decal;
+// patch 418: the shooting range's sandbox weapon, owned or not, with any attachments, on the lobby's
+// workbench (the stash's scratch, the game's own upgrade window)
+pub mod range_bench;

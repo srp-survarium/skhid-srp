@@ -6904,3 +6904,97 @@ observes the calls to the bullet manager and weapon listeners. It
 checks ten pellets per buckshot shell, one per slug, a single shell,
 a spent queue, the sound index, both particle transforms through a
 draw, the TOZ-66 pose and the unmodified paths on other guns.
+
+### 3.156 The shooting range's sandbox weapon on the workbench (patch 418, 2026-12-19) — read in the exe, run under Unicorn; not run in a game
+
+The lobby movie's shooting-range sandbox (a mode of its workshop window) lets a player build any
+weapon, owned or not, with any attachments. The exe shows that build on the lobby's workbench as it
+shows an owned weapon in a workshop window. Two movie calls (`range_bench.rs`, at `lobby.callback`,
+order 0: before every other handler of the movie's calls):
+
+    srp_range_preview(weapon, scope, muzzle, grip, second sight, side, parts mask, owned item)
+    srp_range_preview_exit()
+
+**The way it is shown: the stash's, for an item no inventory holds.** `start_item_upgrade`
+(0x265DE0; ESI the character, EDI the item, `ret`) needs the window's item in the account's
+inventory at one step only: its last call, `place_decal_markers(character, item)` (0x265F80,
+`ret 8`), finds the item in the inventory (lc+1EA978h, 0x265FC9) and reads its records with no test
+of the answer (`[esi+64h]` at 0x265FE4, ESI 0 on a miss). Everything before it reads the character's
+own copies (the camera's height at 0x265E12 compares ids of the shown kit), and the camera's call
+(0x265E73) goes through the stash's armour_start and patch 32's start_cam, which ask patch 48's find.
+So the sandbox weapon has an item id no item has, `SANDBOX_ITEM` = 0xFFFFFE00, and:
+
+- the markers' cave (`range_bench_026g.asm`, a `[[code]]` at `range_bench.markers`, 0x265EFE:
+  `push edi / push esi / call 0x265F80`, 7 bytes, nothing aims inside) makes that call for every
+  other item, and for the sandbox's only the markers' release the call makes first (0x2662E0,
+  `clear_decal_markers`, stdcall(character), `ret 4`: each of +D508h..+D510h taken out of the
+  render context and released), which is all the call does for an item with no records. +D520h
+  (the decal editor's item) is left as it was: only the editor reads it, and its calls are
+  swallowed while the sandbox is open;
+- patch 48's find (`upgrade_preview_026g.asm` `find`, the one both of patch 32's finds call, after
+  the stash's find_kit_or_show) asks patch 418 through a new dword after `kit_apply`, `bench_find`
+  at +27h (the build writes the generated entry `range_bench_on_find`, `patch_026g.py`
+  `UPGRADE_PREVIEW_BENCH_FIND`; 0 without an arena: no call), for an item no kit and no stash shows:
+  cdecl (the profile given, the item id, &{kit, profile}), the answer taken only when its kit is
+  not negative. The stash's own page had 11 bytes left before patch 45's code (0x6A5..0x6B0), too
+  few for the branch the exe read planned at the top of find_kit_or_show; patch 48's find is the
+  same chain's next link, and its page has room;
+- `on_find` answers only for `SANDBOX_ITEM`, while the sandbox is open, for the account's own
+  profile (the lobby client's +1E6344h: never a character's copy, a squad mate's or a profile of
+  patch 300's): patch 32's scratch (`weapon_preview` +0Ch, made once with the game's allocator and
+  never freed, as the stash makes it), the account's profile copied into it (0x284D10), the sandbox's
+  record after its last item, constructed (0x2F7C10) then the build written in it (or, with a full
+  table of 69, in place of the chosen kit's weapon 1's record), the chosen kit's weapon 1 that
+  record, and the kit's revision a new one of patch 32's serial (+10h, bit 31 set: never a revision
+  srp sends) at every find, as the stash's: a lobby refresh (the account received again) makes the
+  character again from what the account holds then. There is one scratch and one serial: the
+  stash's, patch 48's and this.
+
+**The record.** A stock gun: the weapon's dict id, condition 1 000 000, the parts' modifications
+(`part_sets`, state 0) and the attachments as srp packs a weapon's records (`weapon_kit`
+`Logical::pack`: at most three records, the kit's own the first of scope, camouflage, muzzle, grip,
+second sight; each attachment's record id `SANDBOX_ITEM + 10h + its slot`, an id no item has: the
+character's cook reads dict ids only). An owned gun (`owned item`, an item of the account of that
+dict id): its record copied (0x270390: its condition, rolled modifications, camouflage, decals), then
+its attachments and parts replaced by the request's.
+
+**Checked before anything is written** (`range_bench::build`): eight whole numbers; the weapon an
+item of the dictionary of a weapon's category (8, 13..17, the movie's isWeaponCategory); each
+attachment an item of the dictionary that the modules table fits on that weapon in that slot; the
+parts mask one of that weapon's parts (bit i the i-th of its parts in their dict ids' order, the
+lobby movie's PartMods rows of that weapon), no two of one slot, each modification in the
+dictionary's normal table (the cook reads a null row for one it lacks, 0x2F1972); the owned item the
+account's, of that weapon, its records a weapon kit; the rolls and parts at most eight; the packed
+records holding every attachment asked (a second sight the wide kit cannot name is refused) and
+expanding for the cook. A call that fails does nothing and writes one line to `srp_patches.log`.
+
+**The state** is one enum (closed, or open on a build)
+and one transition (`step`): a build with no window open starts one (the game's
+start_item_upgrade, `engine_lobby_character_start_item_upgrade`); with the sandbox's window open
+another build makes the character again (setup_profile of the account's profile: patch 32's
+setup_hook gives it the window's kit and patch 48's find the scratch, as patch 48 does after a
+drop), the same build nothing; a real item's window open: refused. `srp_range_preview_exit`
+closes it and, while the character's window is the sandbox's (+D515h set, patch 32's window item
+`SANDBOX_ITEM`), ends the window the game's way (exit_item_upgrade 0x265F10: the camera back, the
+character the account's). The movie's own `start_item_upgrade` and `exit_item_upgrade` and the
+lobby's deactivation (a match entered) close the sandbox and let the game do the rest; after a
+match, the sandbox's exit (or any stock end of a window) ends a window left open.
+
+**Swallowed while open** (al 1, no native dispatch): `start_decal_edit`, `cancel_decal_edit`,
+`relocate_upgrade_item`, `drop_upgrade_item` (the decal editor, patch 48's queue and the `46`
+requests), `srp_set_upgrade_value` (patch 207's `46 05`) and `srp_set_reticle` (patch 396's A9).
+
+**What it leaves as it was.** The account's profile and its inventory are only read. The stash's
+and patch 48's behaviour for owned items is unchanged: patch 48's find asks the entry only where it
+returned -1 before, and the entry answers -1 for every other item. Patch 300 (`lobby_dress`) treats
+the sandbox's window as any upgrade window (`Setup::Lent`): what it asks is the scratch's kit, its
+players made ahead are compared by what they draw, and a made-ahead player can be shown only when it
+draws exactly the build. The shown player's ammunition is the chosen kit's, as for a stash weapon of
+another calibre (the same profile shape, live since patch 32 grew).
+
+**Checked:** `check_range_bench_026g.py` (`tools/check range-bench`, Unicorn): the callback from its
+start to its return on a made-up lobby with the game's own start_item_upgrade, exit_item_upgrade,
+setup_profile's hook chain, the markers' release and the profile and record constructors and
+copies; stubs for item_by_id, the allocator, setup_profile's body, patch 45's camera,
+place_decal_markers and the virtual calls. The logic has cargo tests (`range_bench::tests`).
+**Not run in a game.**

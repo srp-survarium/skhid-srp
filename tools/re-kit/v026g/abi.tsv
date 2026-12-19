@@ -3741,6 +3741,7 @@ va	name	source	ret_cleanup	result
 0x000fbed0	vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear	manual	0	EAX the list's first (its +24h links the rest), 0 when empty; the list emptied (first, last, count 0) under its mutex
 0x000e0a60	vostok::threading::mutex::lock	manual	4	void: the CRITICAL_SECTION entered (TryEnterCriticalSection [0A7A978h] times, then EnterCriticalSection; the thread pool told when [0A86734h])
 0x00265f80	survarium::lobby_character::place_decal_markers	manual	8	
+0x002662e0	survarium::lobby_character::clear_decal_markers	manual	4	keeps EBX, ESI, EDI, EBP
 0x00265690	survarium::lobby_character::on_decal_collision_loaded [descriptive]	manual	4	
 0x000ff0a0	vostok::platform::is_wow64_process [descriptive]	manual	0	AL: kernel32's IsWow64Process (GetProcAddress once, kept at 0x1F1D890) for GetCurrentProcess; 0 when kernel32 has none or the call fails
 0x000ff100	vostok::platform::is_address_space_2gb [descriptive]	manual	0	AL: 1 when the process has at most 2 GiB: not WOW64 (0xFF0A0 false), or GlobalMemoryStatusEx's ullTotalVirtual at most 80000000h; else 0 (a large-address-aware exe on 64-bit Windows). calculate_desirable_resource_arenas then takes -max_resources_size as given, not raised to the floor (0xE9129); get_local_video_memory_size caps the adapter at 512 MiB

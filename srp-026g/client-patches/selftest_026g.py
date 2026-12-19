@@ -1186,8 +1186,11 @@ def test_upgrade_preview(original, image, before):
           "instructions" + "".join(f"; {t:#x}" for t in inner + unknown))
     check(image.read(code_va + P.UPGRADE_PREVIEW_KIT_APPLY, 4)
           == struct.pack("<I", P.arena_target(P.arena(), P.WEAPON_KIT_PREVIEW_APPLY))
+          and image.read(code_va + P.UPGRADE_PREVIEW_BENCH_FIND, 4)
+          == struct.pack("<I", P.arena_target(P.arena(), P.RANGE_BENCH_FIND))
           and P.upgrade_preview_targets(code, code_va) == (stash_find, state, preview_state),
-          f"its kit_apply dword (+{P.UPGRADE_PREVIEW_KIT_APPLY:#x}) is patch 68's weapon_kit_preview_apply; it "
+          f"its kit_apply dword (+{P.UPGRADE_PREVIEW_KIT_APPLY:#x}) is patch 68's weapon_kit_preview_apply, its "
+          f"bench_find dword (+{P.UPGRADE_PREVIEW_BENCH_FIND:#x}) patch 418's range_bench_on_find; it "
           "calls the stash's find and keeps its state and patch 32's where they are")
 
 
