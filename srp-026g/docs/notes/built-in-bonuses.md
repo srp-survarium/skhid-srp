@@ -151,7 +151,7 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
   stays built-in only): a body armour of 12 kinds rolls it 2.3 % of the time, an ordinary kind 8.9 %
   (6.4 of 6.4 + 24.4 x 11); 7.5 % of the pieces upgraded three times hold it. Every body armour's
   mask takes the type (the stock masks did); the trousers' (57) and the backpacks' (19) stock masks
-  took it too, and `armor.tsv` takes it out of them, so only body armour rolls it. The lobby counts
+  took it too, and `armor.tsv` takes it out of the trousers' and of some backpacks' (below). The lobby counts
   a kit's bags over each worn item's built-in and own modifications
   alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
   (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
@@ -173,8 +173,17 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
   by kind; `lobby_rolls` refuses a kind that mixes). The rolled one is the item's own: the eight
   built-ins an item holds at most ([exo-suits.md](exo-suits.md)) are not involved. On the card
   ([max-bonus.md](max-bonus.md)): the rolled +1 gold, a built-in +1 gold, a built-in +2 green, the
-  tooltip's sum (+2 or +3) green. Trousers and backpacks do not roll it, with or without bags of
-  their own (16 pairs of trousers and five backpacks come with some).
+  tooltip's sum (+2 or +3) green. Trousers do not roll it, with or without bags of their own (16
+  pairs come with some).
+- **Ammo bags on backpacks** (the owner, 2026-12-19: "backpacks should be able to roll +1 ammo if
+  they don't have ammo"): the 14 backpacks with no ammo bag built in roll 1050 (+1), their `armor.tsv`
+  masks with the type (character 17): 4.2 % of a roll on those of 7 kinds, 5.0 % on the three of 6
+  (`bm_back_1`, `scavenger_back_8`, `eq069_leagues_back_2`), 3.6 % on the Pilgrim container's 8; each
+  other kind 16.7 → 16.0 %, 20 → 19.0 %, 14.3 → 13.8 %. The five with bags of their own
+  (`eq046_bm_back_10`, `eq046_edge_back_6`, `eq069_leagues_back_5`, `ren_back_1`,
+  `stk2_novice_026_back`) do not, nor do the five oxygen tanks and the Duty exoskeleton's back, as
+  with the other backpack rolls. A rolled bag on a backpack counts, grows and is trimmed as on body
+  armour (above): `KitLayout` sums every worn item's bags whatever its slot.
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
