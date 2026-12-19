@@ -6,8 +6,9 @@
 //! pitch's step * invert * 3/pi units ([`View`] says what a unit turns). The
 //! stock pitch's step is the render window's h / w x s (0x2402E9..0x2402FA,
 //! `mouse.pitch_step`); patch 46's death camera turns by its own steps, in
-//! radians (`mouse.death_pitch`). The local player's scoped gun is read here
-//! for the scope sensitivity (docs/notes/mouse-options.md).
+//! radians (`mouse.death_pitch`). The local player's scoped gun and a poll's
+//! moment are read here for the scope sensitivity and the acceleration
+//! (docs/notes/mouse-options.md).
 
 use second_sight::View as Sights;
 
@@ -141,6 +142,28 @@ unsafe fn scoped_gun(thread: &Thread, player: raw::Player) -> Option<ScopedGun> 
             return None;
         }
         Some(ScopedGun { progress: read(weapon.aim_progress()), sights: super::second_sight::sight(thread, weapon) })
+    }
+}
+
+/// A moment of a mouse poll: the performance counter, in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PollMoment(f64);
+
+impl PollMoment {
+    pub fn now(thread: &Thread) -> PollMoment {
+        let frequency = super::clock::frequency(thread).max(1);
+        PollMoment(super::clock::counter(thread) as f64 * 1000.0 / frequency as f64)
+    }
+
+    /// The milliseconds from `earlier` to this moment.
+    pub fn since(self, earlier: PollMoment) -> f64 {
+        self.0 - earlier.0
+    }
+
+    /// A made-up moment for the patches' unit tests.
+    #[cfg(test)]
+    pub const fn at(ms: f64) -> PollMoment {
+        PollMoment(ms)
     }
 }
 

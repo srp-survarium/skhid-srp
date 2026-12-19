@@ -77,8 +77,10 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   - The offset stays 0 and is no option (fewer knobs): the gain starts at x1 at rest.
 - **Where:** Controls, the right column under the lobby's keys: "Mouse acceleration" (its label in the
   column's headings' look, as the gameplay tab's Field of view), "Acceleration limit", a picture of the
-  curve (speed across, gain up, redrawn as the two sliders move) and a one-line tip **(mine: the left
-  column has no room for two more slider rows above the window's bottom)**.
+  curve (two axes and the line, no numbers: the speed across, 0 to 40 counts/ms; the gain up, x1 to x4;
+  redrawn as the two sliders move, faded while the acceleration is 0) and a one-line tip ("Fast mouse
+  moves turn further; slow ones stay as they are. 0 is off.") **(mine: the left column has no room for
+  two more slider rows above the window's bottom)**.
 - **The time:** the performance counter at every poll of the mouse (`mouse.read`, 0x3B96DE: every poll
   that read it, DirectInput's and patch 271's raw input alike, so both behave the same), the poll's
   counts over the real time since the last poll. A poll with no movement counts too (its speed is 0),

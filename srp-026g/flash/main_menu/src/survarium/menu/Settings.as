@@ -127,6 +127,11 @@ package survarium.menu
       // typed value is a change of the tab, saved by Apply.
       protected var _scope:SrpMouseSlider;
 
+      // The controls tab's mouse acceleration (exe patch 112): its two sliders, the curve and the tip, a group
+      // of the right column under the lobby's keys (layoutControls). A move or a typed value of either is a
+      // change of the tab, saved by Apply.
+      protected var _accel:SrpAccel;
+
       // The gameplay tab's "Field of view" slider (patch 22's uro_fov, kept by exe patch 83), a group
       // of the right column under the HUD group (layoutGameplay). A move is a change of the tab, saved by Apply.
       protected var _fov:SrpFieldOfView;
@@ -386,6 +391,13 @@ package survarium.menu
          {
             this._scope.answer(values);
             this.scopeChanged(null);
+            this.layoutControls();
+            return;
+         }
+         if(values.length > 0 && this._accel.owns(values[0]))
+         {
+            this._accel.answer(values);
+            this.accelChanged(null);
             this.layoutControls();
             return;
          }
@@ -672,6 +684,10 @@ package survarium.menu
                {
                   this._scope.save();
                }
+               else if(this._accel.controls.indexOf(control) >= 0)
+               {
+                  this._accel.save();
+               }
                else if(this._weaponView.controls.indexOf(control) >= 0)
                {
                   this._weaponView.save();
@@ -746,6 +762,7 @@ package survarium.menu
          this._fov.revert();
          this._holdTime.revert();
          this._scope.revert();
+         this._accel.revert();
          this._weaponView.revert();
          this._renderer.revert();
          this._microphone.revert();
@@ -810,6 +827,12 @@ package survarium.menu
          this._scope = new SrpMouseSlider(this.settings_content,"srp_mouse_scope",0.05,SrpMouseSlider.times);
          this._changed[this._scope.slider] = 0;
          this._scope.slider.addEventListener(IndexEvent.INDEX_CHANGE,this.scopeChanged);
+         this._accel = new SrpAccel(this.settings_content);
+         for each(var accelControl:Object in this._accel.controls)
+         {
+            this._changed[accelControl] = 0;
+            accelControl.addEventListener(IndexEvent.INDEX_CHANGE,this.accelChanged);
+         }
          this._weaponView = new SrpWeaponView(this.settings_content);
          addChild(this._weaponView);
          // its preview's world at the World FOV slider's value (pending too)
@@ -864,6 +887,7 @@ package survarium.menu
          this._fov.place();
          this._holdTime.place();
          this._scope.place();
+         this._accel.place();
          // Default settings (the tab's own button; the exe gives the rows their default keys and the holds
          // none, for Apply): the hold time's default too
          if(this.settings_content.currentFrame == KEYS_TAB + 1 && this.settings_content.button_default_controls)
@@ -1168,6 +1192,15 @@ package survarium.menu
          this.listChanged(this._scope.slider,this._scope.pending);
       }
 
+      // A move or a typed value of the acceleration or its limit, each pending while it is not the saved value.
+      protected function accelChanged(event:Event) : void
+      {
+         for each(var control:Object in this._accel.controls)
+         {
+            this.listChanged(control,this._accel.pending(control));
+         }
+      }
+
       // The tab's Default settings pressed: the hold time's default, for Apply.
       protected function holdTimeDefault(event:Event) : void
       {
@@ -1336,12 +1369,16 @@ package survarium.menu
       // The controls tab's left column: the stock Mouse sensitivity slider, then patch 112's
       // "Lock vertical sensitivity", "Vertical sensitivity" and "Scope sensitivity" under it, then Invert mouse, patch 258's
       // "Key hold time" and the buttons, at the tab's own spacing (the timeline's, read once). The chat's keys go to the
-      // right column under the game's, whose list (it scrolls) ends where they begin.
+      // right column under the game's, whose list (it scrolls) ends where they begin; the mouse acceleration's
+      // group (SrpAccel) is the right column's under the lobby's keys.
       protected static const GAME_LIST_GAP:Number = 4;
 
       // The controls tab's left column's right end (its divider), and Invert mouse to the buttons under it.
       protected static const LEFT_COLUMN_END:Number = 289;
       protected static const BUTTONS_GAP:Number = 18;
+
+      // The lobby's keys' list to the mouse acceleration's heading under it.
+      protected static const ACCEL_GAP:Number = 14;
 
       protected function layoutControls() : void
       {
@@ -1413,6 +1450,9 @@ package survarium.menu
          c.keysLobby.y = c.s_lobby.y + space.list;
          c.keysLobby.mouseEnabled = c.keysLobby.mouseChildren = false;
          c.keysLobby.focusable = false;
+         // the mouse acceleration under the lobby's keys (the left column has no room for two more sliders above
+         // the window's bottom), its first label a heading as "Lobby:" is
+         this._accel.layout(c.s_lobby,c.s_lobby.x,c.keysLobby.y + c.keysLobby.height + ACCEL_GAP,space.gap,space.sliderTop);
          var invert:Object = c._setter_inverse_mouse;
          var buttonsTop:Number = invert.y + Math.max(invert.textField.y + invert.textField.textHeight + 4,26);
          // the key hold time's slider (patch 258) under Invert mouse as the vertical slider is under its

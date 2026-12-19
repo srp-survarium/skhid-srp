@@ -4620,6 +4620,9 @@ st_srp_mode_team_deathmatch	Team Deathmatch
 st_srp_motion_blur_quality_hint	Blurs moving objects and the view as you turn.\n+ Motion can look smoother at low FPS.\n- Fine details are harder to see while turning.\nRequires postprocessing above Minimal.
 st_srp_mountain_rucksack_desc	A canvas mountain pack with two side pockets and a reinforced base. Years of use have worn the shoulder straps smooth.
 st_srp_mountain_rucksack_name	Bundeswehr 35 L backpack
+st_srp_mouse_accel_hint	Fast mouse moves turn further; slow ones stay as they are. 0 is off.
+st_srp_mouse_accel_limit_option	Acceleration limit
+st_srp_mouse_accel_option	Mouse acceleration
 st_srp_mouse_lock_option	Lock vertical sensitivity
 st_srp_mouse_scope_option	Scope sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity

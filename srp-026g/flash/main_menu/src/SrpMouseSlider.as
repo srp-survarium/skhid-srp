@@ -3,7 +3,8 @@ package
     import flash.display.MovieClip;
 
     // One of exe patch 112's sliders on the Controls tab (docs/notes/mouse-options.md): "Scope
-    // sensitivity" (srp_mouse_scope). The exe owns the value and keeps it in user.cfg: it answers
+    // sensitivity" (srp_mouse_scope), "Mouse acceleration" and "Acceleration limit" (SrpMouseAccel's).
+    // The exe owns the value and keeps it in user.cfg: it answers
     // ExternalInterface.call(name[, hundredths]) with root.srp_slider_option(name, label, saved, least,
     // most, default), all in hundredths, setting the value first. The stock slider, its value typed or
     // dragged (OptionSlider's editable field), shown by `format`. Settings owns it as the tab's other
@@ -13,14 +14,20 @@ package
     public class SrpMouseSlider
     {
         private static const FRAME:int = SrpCheckOption.CONTROLS_FRAME;
+        // A greyed slider's opacity, as a disabled stock control's (SrpMouseVertical's).
+        private static const GREYED:Number = 0.45;
 
         public var name:String;
         public var slider:SrvOptionSlider;
+        // The exe's tip of it ("" for none).
+        public var tip:String = "";
         private var content:MovieClip;
         // The drag's step.
         private var step:Number;
         // The saved hundredths; -1 until the exe answers.
         private var saved:int = -1;
+        // Greyed and inactive (the limit while the acceleration is 0).
+        private var off:Boolean = false;
 
         public function SrpMouseSlider(content:MovieClip, name:String, step:Number, format:Function)
         {
@@ -47,13 +54,14 @@ package
         }
 
         // The exe's answer (root.srp_slider_option): its name, label, the saved hundredths, the range and
-        // the default.
+        // the default, and a tip for some.
         public function answer(values:Array):void
         {
             if (values.length < 6 || values[0] != name || !(int(values[4]) > int(values[3])))
             {
                 return;
             }
+            tip = values.length > 6 ? values[6] : "";
             slider.label = values[1];
             slider.dataProvider = {minimum: int(values[3]) / 100, maximum: int(values[4]) / 100, snapInterval: step};
             slider.defaultValue = int(values[5]) / 100;
@@ -85,13 +93,26 @@ package
             SrpExe.call(name, String(saved));
         }
 
-        // Cancel: the saved value.
+        // Cancel: the saved value, the thumb drawn now (a disabled slider draws no later).
         public function revert():void
         {
             if (saved >= 0)
             {
+                var on:Boolean = slider.slider.enabled;
+                slider.slider.enabled = true;
                 slider.selectedIndex = saved / 100;
+                slider.slider.validateNow();
+                slider.slider.enabled = on;
             }
+        }
+
+        // Greyed and inactive, or not: no drag and no typing while greyed.
+        public function set greyed(value:Boolean):void
+        {
+            off = value;
+            slider.slider.enabled = !value;
+            slider.mouseChildren = !value;
+            shown();
         }
 
         private function hundredths():int
@@ -103,7 +124,7 @@ package
         {
             slider.visible = content.currentFrame == FRAME && saved >= 0;
             // Scaleform leaves a script-created control fully transparent.
-            slider.alpha = 1;
+            slider.alpha = off ? GREYED : 1;
         }
 
         // "x1.25": a multiplier with two decimals.

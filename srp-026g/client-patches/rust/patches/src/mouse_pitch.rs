@@ -5,7 +5,8 @@
 //!   console variables `srp_mouse_vertical_locked` (on|off, on by default:
 //!   "Lock vertical sensitivity") and `srp_mouse_vertical` (the vertical
 //!   sensitivity, 0.01 to 10 as the stock `mouse_sensitivity`, 1 by default),
-//!   and the [`Slider`]s' (`srp_mouse_scope`), saved in user.cfg;
+//!   and the [`Slider`]s' (`srp_mouse_scope`, `srp_mouse_accel`,
+//!   `srp_mouse_accel_limit`), saved in user.cfg;
 //! - the Settings' call (`options.callback`, after patches 79 and 83):
 //!   `srp_mouse_vertical_locked` answers `root.srp_check_option(name, label,
 //!   saved)`, `srp_mouse_vertical` answers `root.srp_slider_option(name,
@@ -15,8 +16,10 @@
 //!   formula with h / w fixed at 16:9's 0.5625 (bit for bit the game at a
 //!   16:9 window); unlocked, the factor that makes a count's pitch radians
 //!   the yaw's at the vertical sensitivity, looking up and down ([`View`]);
-//!   then both steps x the scope sensitivity's gain ([`ScopeSensitivity`],
-//!   docs/notes/mouse-options.md);
+//!   then both steps x the acceleration's gain ([`Acceleration`]) and the
+//!   scope sensitivity's ([`ScopeSensitivity`], docs/notes/mouse-options.md);
+//! - every poll that read the mouse (`mouse.read`): its counts' speed over
+//!   the time since the last poll, smoothed ([`Pace`]);
 //! - patch 46's death camera asks the same [`Pitch`] (`mouse.death_pitch`).
 //!
 //! The input carries the turn: nothing a match computes.
@@ -25,11 +28,13 @@
 
 use core::ffi::CStr;
 
+use ragdoll::math::{exp_neg, min, sqrt};
 use second_sight::{Sight, View as Sights};
 
-use crate::vostok::mouse::{DeathPitch, PitchStep, ScopedGun, View};
+use crate::vostok::match_input::MouseRead;
+use crate::vostok::mouse::{DeathPitch, PitchStep, PollMoment, ScopedGun, View};
 use crate::vostok::settings::{ConsoleBool, ConsoleFloat, OptionsCall, SliderSteps, save_user_config};
-use crate::vostok::{Context, Flow, MousePitchOnOptionsCallExit, NoExit, Thread};
+use crate::vostok::{Context, Flow, Lock, MousePitchOnOptionsCallExit, NoExit, Thread};
 
 /// 16:9's height over width: the stock pitch step's h / w at every window
 /// while the vertical sensitivity is locked (1080 / 1920 is exactly it).
@@ -109,19 +114,20 @@ fn hundredths(n: SliderSteps) -> f32 {
 }
 
 /// One of this patch's sliders the exe keeps in user.cfg: its console
-/// variable, the Settings' call (its name) and label, its range.
+/// variable, the Settings' call (its name), label and tip, its range.
 pub struct Slider {
     name: &'static CStr,
     label: &'static CStr,
+    hint: Option<&'static CStr>,
     variable: ConsoleFloat,
     range: Range,
 }
 
 impl Slider {
-    const fn new(name: &'static CStr, label: &'static CStr, range: Range) -> Slider {
+    const fn new(name: &'static CStr, label: &'static CStr, hint: Option<&'static CStr>, range: Range) -> Slider {
         // the floats [`hundredths`] makes: the default 100 is 1.0 exactly
         let (default, most) = ((range.default as f64 * 0.01) as f32, (range.most as f64 * 0.01) as f32);
-        Slider { name, label, variable: ConsoleFloat::new(default, 0.0, most), range }
+        Slider { name, label, hint, variable: ConsoleFloat::new(default, 0.0, most), range }
     }
 
     /// The setting now (the variable read once).
@@ -136,7 +142,7 @@ impl Slider {
     /// The Settings' call of it: a position within the range sets it
     /// (user.cfg at once; any other text sets nothing), and with or without
     /// one it answers `root.srp_slider_option(name, label, saved, least,
-    /// most, default)`, all in hundredths.
+    /// most, default[, tip])`, the values in hundredths.
     fn answer(&self, call: &OptionsCall<'_>) {
         let thread = call.thread();
         if let Some(n) = call.string_argument(0).and_then(|text| self.range.parse(text)) {
@@ -152,7 +158,14 @@ impl Slider {
         let least = SliderSteps::new(range.least).text(least);
         let most = SliderSteps::new(range.most).text(most);
         let default = SliderSteps::new(range.default).text(default);
-        call.answer(c"root.srp_slider_option", &[self.name, label, saved, least, most, default]);
+        let mut hint = [0; 0x200];
+        match self.hint {
+            Some(text) => {
+                let hint = call.translate(text, &mut hint);
+                call.answer(c"root.srp_slider_option", &[self.name, label, saved, least, most, default, hint])
+            }
+            None => call.answer(c"root.srp_slider_option", &[self.name, label, saved, least, most, default]),
+        };
     }
 }
 
@@ -162,6 +175,7 @@ impl Slider {
 pub static SCOPE: Slider = Slider::new(
     c"srp_mouse_scope",
     c"st_srp_mouse_scope_option",
+    None,
     Range { least: 10, most: 400, default: 100 },
 );
 
@@ -180,6 +194,93 @@ impl ScopeSensitivity {
         1.0 + (self.0 - 1.0) * share
     }
 }
+
+/// "Mouse acceleration": the gain's rise per count per millisecond of the
+/// mouse's speed, 0 (off, the default) to 0.20.
+pub static ACCEL: Slider = Slider::new(
+    c"srp_mouse_accel",
+    c"st_srp_mouse_accel_option",
+    Some(ACCEL_HINT),
+    Range { least: 0, most: 20, default: 0 },
+);
+
+/// "Acceleration limit": the most the gain reaches, x1.00 to x4.00, x2.00 by
+/// default.
+pub static ACCEL_LIMIT: Slider = Slider::new(
+    c"srp_mouse_accel_limit",
+    c"st_srp_mouse_accel_limit_option",
+    None,
+    Range { least: 100, most: 400, default: 200 },
+);
+
+/// The tip under the acceleration's sliders, given with its answer.
+const ACCEL_HINT: &CStr = c"st_srp_mouse_accel_hint";
+
+/// The acceleration's curve, read once: gain = min(1 + rate x speed, limit),
+/// the speed in counts per millisecond (Quake Live's `cl_mouseAccel`, Raw
+/// Accel's "linear", no offset). A rate of 0 is x1 at every speed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Acceleration {
+    rate: f32,
+    limit: f32,
+}
+
+impl Acceleration {
+    pub fn now(thread: &Thread) -> Acceleration {
+        Acceleration { rate: ACCEL.value(thread), limit: ACCEL_LIMIT.value(thread) }
+    }
+
+    pub fn gain(self, speed: f32) -> f32 {
+        min(1.0 + self.rate * speed, self.limit)
+    }
+}
+
+/// The time constant the speed is smoothed over (ms): a 125 Hz mouse's
+/// reports, one poll in two or three at 300 fps, come out within 4 % of the
+/// mean speed of the counts they carry.
+const SMOOTHING_MS: f32 = 10.0;
+
+/// The mouse's speed from poll to poll (`mouse.read`), as the acceleration
+/// reads it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pace {
+    /// No poll yet.
+    Unstarted,
+    /// At the last poll, `at`: the smoothed speed then, and the smoothed
+    /// speed's mean over that poll's own interval (counts/ms), the one its
+    /// counts take the gain of.
+    Polled { at: PollMoment, speed: f32, mean: f32 },
+}
+
+impl Pace {
+    /// After a poll at `now` that read a step `length` counts long. The
+    /// speed is smoothed exponentially, exactly for the poll's own speed
+    /// over its interval, so the same swipe smooths the same at any rate of
+    /// polls. The first poll, and one with no time since the last, have no
+    /// speed of their own: their counts are not accelerated.
+    pub fn polled(self, now: PollMoment, length: f32) -> Pace {
+        let Pace::Polled { at, speed, .. } = self else { return Pace::Polled { at: now, speed: 0.0, mean: 0.0 } };
+        let elapsed = now.since(at) as f32;
+        if elapsed <= 0.0 {
+            return Pace::Polled { at, speed, mean: 0.0 };
+        }
+        let own = length / elapsed;
+        let x = elapsed / SMOOTHING_MS;
+        let kept = exp_neg(x);
+        Pace::Polled { at: now, speed: own + (speed - own) * kept, mean: own + (speed - own) * (1.0 - kept) / x }
+    }
+
+    /// The speed the last poll's counts take.
+    pub fn mean(self) -> f32 {
+        match self {
+            Pace::Unstarted => 0.0,
+            Pace::Polled { mean, .. } => mean,
+        }
+    }
+}
+
+/// The game's thread polls the mouse and turns the look by it.
+static PACE: Lock<Pace> = Lock::new(Pace::Unstarted);
 
 /// How far the scope's view is in (0 to 1): the aim's progress (held to
 /// 0..1, a NaN 0) x the main sight's share of a switch; 0 without a scoped
@@ -278,6 +379,8 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     LOCKED.register(ctx.thread(), LOCKED_NAME);
     VERTICAL.register(ctx.thread(), VERTICAL_NAME);
     SCOPE.register(ctx.thread());
+    ACCEL.register(ctx.thread());
+    ACCEL_LIMIT.register(ctx.thread());
     Flow::Continue
 }
 
@@ -313,7 +416,7 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<MousePitchOnOptionsCallExi
         let mut text = [0; 8];
         let saved = Hundredths::nearest(Sensitivity::of(VERTICAL.get(thread))).text(&mut text);
         call.answer(c"root.srp_slider_option", &[VERTICAL_NAME, label, saved]);
-    } else if let Some(slider) = [&SCOPE].into_iter().find(|slider| call.method() == slider.name) {
+    } else if let Some(slider) = [&SCOPE, &ACCEL, &ACCEL_LIMIT].into_iter().find(|slider| call.method() == slider.name) {
         slider.answer(&call);
     } else {
         return Flow::Continue;
@@ -321,15 +424,30 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<MousePitchOnOptionsCallExi
     Flow::Exit(MousePitchOnOptionsCallExit::Done)
 }
 
+/// mouse::execute with a state read (`mouse.read`, every poll that read the
+/// mouse, DirectInput's or patch 271's): the speed of its counts, timed by
+/// the poll. on_mouse_move runs right after it for the poll's counts
+/// (input_world::tick 0x3B7BD0: the device's execute, then its process).
+pub fn on_mouse_read(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(read) = MouseRead::at(ctx) else { return Flow::Continue };
+    let thread = ctx.thread();
+    let (x, y) = (read.x as f32, read.y as f32);
+    let now = PollMoment::now(thread);
+    PACE.with(thread, |pace| *pace = pace.polled(now, sqrt(x * x + y * y)));
+    Flow::Continue
+}
+
 /// on_mouse_move's pitch step: the replaced lines' XMM1 and XMM2, skipped;
-/// in the first-person look (not the warmup's orbit) both x the scope
-/// sensitivity's gain.
+/// in the first-person look (not the warmup's orbit) both x the
+/// acceleration's gain of the poll's speed and the scope sensitivity's.
 pub fn on_pitch_step(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let pitch = Pitch::now(ctx.thread());
-    let scope = ScopeSensitivity::now(ctx.thread());
+    let thread = ctx.thread();
+    let pitch = Pitch::now(thread);
+    let scope = ScopeSensitivity::now(thread);
+    let accelerated = Acceleration::now(thread).gain(PACE.with(thread, |pace| pace.mean()));
     let Some(step) = PitchStep::at(ctx) else { return Flow::Continue };
     let gain = match step.view() {
-        View::Up | View::Down => scope.gain(scope_share(step.scoped())),
+        View::Up | View::Down => accelerated * scope.gain(scope_share(step.scoped())),
         View::Orbit => 1.0,
     };
     let yaw = step.horizontal();
@@ -447,5 +565,38 @@ mod tests {
         assert_eq!(SCOPE.range.value(4.5), 1.0);
         assert_eq!(SCOPE.range.parse(c"400"), Some(SliderSteps::new(400)));
         assert_eq!(SCOPE.range.parse(c"9"), None);
+    }
+
+    /// The curve, and the same swipe polled at 30 and at 300 fps: 200 ms
+    /// still, 300 ms at 8 counts/ms, 200 ms still. Under the limit both turn
+    /// the same (the smoothing is exact for each poll's speed); with the
+    /// limit reached, within its crossing in the swipe's first frame.
+    #[test]
+    fn a_swipe_turns_the_same_at_30_and_300_fps() {
+        let off = Acceleration { rate: 0.0, limit: 2.0 };
+        assert_eq!(off.gain(1.0e6).to_bits(), 1.0f32.to_bits(), "off: x1 at any speed");
+        let curve = Acceleration { rate: 0.05, limit: 2.0 };
+        assert_eq!((curve.gain(0.0), curve.gain(10.0), curve.gain(100.0)), (1.0, 1.5, 2.0));
+        let first = Pace::Unstarted.polled(PollMoment::at(5.0), 100.0);
+        assert_eq!((first.mean(), first.polled(PollMoment::at(5.0), 100.0).mean()), (0.0, 0.0),
+            "the first poll and a poll with no time since the last: no speed");
+        let turned = |curve: Acceleration, frame_ms: f64| {
+            let moving = |from: f64, to: f64| (to.min(500.0) - from.max(200.0)).max(0.0);
+            let mut pace = Pace::Unstarted;
+            let mut turn = 0.0f64;
+            for n in 0..=(700.0 / frame_ms).round() as u32 {
+                let at = f64::from(n) * frame_ms;
+                let counts = 8.0 * moving(at - frame_ms, at);
+                pace = pace.polled(PollMoment::at(at), counts as f32);
+                turn += counts * f64::from(curve.gain(pace.mean()));
+            }
+            turn
+        };
+        let (slow, fast) = (turned(curve, 100.0 / 3.0), turned(curve, 10.0 / 3.0));
+        assert!((slow / fast - 1.0).abs() < 1.0e-4, "30 fps {slow}, 300 fps {fast}");
+        assert!(slow > 2400.0 * 1.35 && slow < 2400.0 * 1.4, "accelerated by up to x1.4: {slow}");
+        let limited = Acceleration { rate: 0.05, limit: 1.2 };
+        let (slow, fast) = (turned(limited, 100.0 / 3.0), turned(limited, 10.0 / 3.0));
+        assert!((slow / fast - 1.0).abs() < 5.0e-3, "30 fps {slow}, 300 fps {fast}");
     }
 }
