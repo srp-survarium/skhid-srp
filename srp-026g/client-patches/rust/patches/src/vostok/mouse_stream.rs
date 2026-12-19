@@ -1,8 +1,9 @@
 //! The mouse stream's thread (patch 419, `crate::mouse_stream`;
 //! docs/notes/frame-warp.md, "Mouse stream"). With the frame warp's switch
-//! on it owns the window the mouse's raw input is posted to, waits in
-//! GetMessageW and puts each packet in the ring the moment it comes, at the
-//! time-critical priority, so that it takes a packet as it comes even while
+//! on it owns the window the mouse's raw input is posted to, waits for its
+//! queue (MsgWaitForMultipleObjectsEx) and puts each packet in the ring the
+//! moment it comes, at the time-critical priority, so that it takes a packet
+//! as it comes even while
 //! the game's threads keep every core busy (its work is a few microseconds
 //! a packet). It shares the ring with its readers by atomics alone
 //! (`mouse_stream::Shared`): it never waits for one, so none can hold it up
@@ -31,7 +32,7 @@ enum Stream {
     Running { window: Window, reader: Reader },
     /// Its thread could not make its ring or window, or register the mouse.
     Refused(NotStarted),
-    /// Its message wait ended (GetMessageW failed or took a WM_QUIT): no
+    /// Its message wait ended (the wait failed or took a WM_QUIT): no
     /// more packets; the ring is still read.
     Ended { window: Window, reader: Reader },
 }
@@ -47,7 +48,8 @@ static SHARED: Shared = Shared::unbegun();
 #[derive(Clone, Copy)]
 struct Calls {
     user: User32,
-    get_message: NonNull<c_void>,
+    wait: NonNull<c_void>,
+    peek: NonNull<c_void>,
     current_thread: NonNull<c_void>,
     priority: NonNull<c_void>,
 }
@@ -60,8 +62,8 @@ unsafe impl Send for Calls {}
 /// Why the stream did not start, with the system's error number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotStarted {
-    /// user32 or kernel32 lacks GetMessageW, GetCurrentThread,
-    /// SetThreadPriority or CreateThread.
+    /// user32 or kernel32 lacks MsgWaitForMultipleObjectsEx, PeekMessageW,
+    /// GetCurrentThread, SetThreadPriority or CreateThread.
     Lacks,
     /// CreateEventA made no event.
     Event(u32),
@@ -106,8 +108,9 @@ fn last_error() -> u32 {
 /// and registered the mouse for the window (flags 0, as patch 271's
 /// inbox), or could not.
 pub(crate) fn start(thread: &Thread, user: User32) -> Result<Started, NotStarted> {
-    let (Some(get_message), Some(current_thread), Some(priority), Some(create)) = (
-        export(c"user32.dll", c"GetMessageW"),
+    let (Some(wait), Some(peek), Some(current_thread), Some(priority), Some(create)) = (
+        export(c"user32.dll", c"MsgWaitForMultipleObjectsEx"),
+        export(c"user32.dll", c"PeekMessageW"),
         export(c"kernel32.dll", c"GetCurrentThread"),
         export(c"kernel32.dll", c"SetThreadPriority"),
         export(c"kernel32.dll", c"CreateThread"),
@@ -120,7 +123,7 @@ pub(crate) fn start(thread: &Thread, user: User32) -> Result<Started, NotStarted
         return Err(NotStarted::Event(last_error()));
     };
     STREAM.with(thread, |stream| match stream {
-        Stream::Off => *stream = Stream::Starting(Calls { user, get_message, current_thread, priority }),
+        Stream::Off => *stream = Stream::Starting(Calls { user, wait, peek, current_thread, priority }),
         Stream::Starting(_) | Stream::Running { .. } | Stream::Refused(_) | Stream::Ended { .. } => panic!("the mouse stream started twice"),
     });
     let mut id = 0u32;
@@ -218,34 +221,64 @@ pub(super) unsafe fn worker(done: *mut c_void) -> u32 {
     0
 }
 
-/// Every message of the thread's queue as it comes (GetMessageW waits for
-/// the next; the system's sent messages are handled inside it): a WM_INPUT
-/// of the window becomes events of the ring, stamped when GetMessageW gave
-/// it. Returns when the wait ends: GetMessageW 0 (a WM_QUIT) or -1.
+/// INFINITE, WAIT_TIMEOUT, QS_ALLINPUT, MWMO_INPUTAVAILABLE, PM_REMOVE, WM_QUIT.
+const FOREVER: u32 = u32::MAX;
+const WAIT_TIMEOUT: u32 = 0x102;
+const ALL_INPUT: u32 = 0x4FF;
+const INPUT_AVAILABLE: u32 = 0x4;
+const REMOVE: u32 = 1;
+const QUIT: u32 = 0x12;
+
+/// Every message of the thread's queue as it comes (MsgWaitForMultipleObjectsEx
+/// waits for the next, a message seen before but not taken too; PeekMessageW
+/// takes each, the system's sent messages handled inside it): a WM_INPUT of
+/// the window becomes events of the ring, stamped when PeekMessageW gave it.
+/// After the queue is read, the frame warp's pictures between frames are
+/// told of the newest mark (`frame_show::after_stream`): a picture due is
+/// raised now, one due later arms the wait's timeout for that moment; the
+/// render thread's message (`frame_show::LOOK_AGAIN`, after a Present) wakes
+/// it to look again. Returns when the wait ends: a WM_QUIT, or the wait failed.
 ///
 /// The queue is read whole, so this thread is never one Windows holds to
 /// be not responding, and no other thread's queue is touched: the logic
 /// thread owns no window (raw-mouse.md, "That read of the queue must
 /// stay").
 fn read(calls: Calls, window: Window, mut writer: Writer) {
+    // SAFETY: kernel32's import: this thread's id.
+    super::frame_show::stream_runs(unsafe { (raw::engine_get_current_thread_id)() });
+    let per_millisecond = clock::divide(clock::ticks_per_second(), 1000).max(1);
     // MSG: hwnd, message, wParam, lParam, time, pt; room for lPrivate.
     let mut message = [0u32; 8];
+    let mut armed = None::<u64>;
     loop {
-        // SAFETY: GetMessageW writes the MSG it is given: any message of
-        // this thread's (no window, no range).
-        let got = unsafe { raw::engine_get_message_w(calls.get_message, message.as_mut_ptr().cast(), null_mut(), 0, 0) };
-        if got == 0 || got == u32::MAX {
+        let timeout = armed.map_or(FOREVER, |at| {
+            clock::divide(at.saturating_sub(clock::ticks()).saturating_add(per_millisecond - 1), per_millisecond) as u32
+        });
+        // SAFETY: MsgWaitForMultipleObjectsEx (its export) with no handles:
+        // until this thread's queue has a message or the timeout passed.
+        let woke = unsafe {
+            raw::engine_msg_wait_for_multiple_objects_ex(calls.wait, 0, null(), timeout, ALL_INPUT, INPUT_AVAILABLE)
+        };
+        if woke != 0 && woke != WAIT_TIMEOUT {
             return;
         }
-        let stamp = Stamp::at(clock::ticks());
-        let [to, kind, wparam, lparam, ..] = message;
-        // nothing else is posted to the window or the thread
-        if kind != INPUT || Window::of(to) != Some(window) {
-            continue;
+        // SAFETY: PeekMessageW writes the MSG it is given: any message of
+        // this thread's (no window, no range), taken off the queue.
+        while unsafe { raw::engine_peek_message_w(calls.peek, message.as_mut_ptr().cast(), null_mut(), 0, 0, REMOVE) } != 0 {
+            let stamp = Stamp::at(clock::ticks());
+            let [to, kind, wparam, lparam, ..] = message;
+            if kind == QUIT {
+                return;
+            }
+            // nothing else is posted to the window; the thread gets LOOK_AGAIN alone
+            if kind != INPUT || Window::of(to) != Some(window) {
+                continue;
+            }
+            if let Some(packet) = calls.user.input(window, wparam, lparam) {
+                writer.push(packet, stamp);
+            }
         }
-        if let Some(packet) = calls.user.input(window, wparam, lparam) {
-            writer.push(packet, stamp);
-        }
+        armed = super::frame_show::after_stream(writer.newest(), Stamp::at(clock::ticks()));
     }
 }
 

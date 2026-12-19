@@ -359,6 +359,15 @@ pub fn on_swap_present(ctx: &mut Context<'_>) -> Flow<BorderlessOnSwapPresentExi
     Flow::Exit(BorderlessOnSwapPresentExit::Presented)
 }
 
+/// A Present of the frame warp's pictures (patch 420), at sync interval 0:
+/// its flags (the tearing flag where the flip-model swap chain allows it).
+pub fn picture_present(thread: &Thread) -> u32 {
+    match display(thread) {
+        Display::Borderless { chain, .. } => chain.present_flags(0).unwrap_or(0),
+        Display::Unread | Display::Exclusive => 0,
+    }
+}
+
 fn covering(thread: &Thread) -> Option<Cover> {
     match display(thread) {
         Display::Borderless { window: Window::Covering(cover), .. } => Some(cover),

@@ -80,6 +80,7 @@
 
 use core::ffi::CStr;
 
+use crate::mouse_stream::{FrameWarp, frame_warp};
 use crate::vostok::language::ConsoleString;
 use crate::vostok::log::{Piece, Piece::*, line, line_of};
 use crate::vostok::renderer::{DelayedImport, Gpu, GpuKind, Gpus, Manifests, OutputWindow, ProbeDirectDraw, Taskbar,
@@ -266,10 +267,12 @@ impl FrameLimit {
 }
 
 /// The limit patch 255 holds the presents to: the saved one, at once (the
-/// Settings' Apply), unless DXVK runs, whose own limiter has the one of the start.
+/// Settings' Apply), unless DXVK runs, whose own limiter has the one of the
+/// start; with the frame warp's pictures (`SKHID_FRAME_WARP=on`) patch 255's
+/// under DXVK too, which is given none ([`VulkanOptions::given`]).
 pub fn own_frame_limit(thread: &Thread) -> FrameLimit {
-    match renderer(thread) {
-        Renderer::Dxvk(_) => FrameLimit::Off,
+    match (renderer(thread), frame_warp(thread)) {
+        (Renderer::Dxvk(_), FrameWarp::Off) => FrameLimit::Off,
         _ => FrameLimit::of_word(Some(FRAME_LIMIT_SAVED.get(thread))),
     }
 }
@@ -537,6 +540,17 @@ impl VulkanOptions {
         match list {
             VulkanList::FrameLimit => self.frame_limit.index(),
             VulkanList::Overlay => self.overlay.index(),
+        }
+    }
+
+    /// What DXVK is given of these: with the frame warp's pictures between
+    /// frames no pacing of its Presents (its frame rate limit and its latency
+    /// sleep would hold every picture's Present as a frame's: patch 255
+    /// limits the game's frames then), else all of them.
+    pub fn given(self, warp: FrameWarp) -> VulkanOptions {
+        match warp {
+            FrameWarp::Off => self,
+            FrameWarp::On => VulkanOptions { frame_limit: FrameLimit::Off, low_latency: false, ..self },
         }
     }
 
@@ -1092,7 +1106,13 @@ fn drive(thread: &Thread, event: Event) {
                 // the GPU DXVK will take, as the start's look found it
                 let gpu = DXVK_GPU.with(thread, |kept| *kept);
                 // before DXVK's DLLs: DXVK reads it when the game makes its first device
-                let mut config = options.config();
+                let given = options.given(frame_warp(thread));
+                if given != options {
+                    line(&[Text("dxvk: SKHID_FRAME_WARP=on: DXVK paces no Present (no dxvk.maxFrameRate, "),
+                           Text("no dxvk.latencySleep): patch 255 limits the game's frames, the pictures between "),
+                           Text("them are the display's")]);
+                }
+                let mut config = given.config();
                 let players = config.as_str().len();
                 let for_gpu = config.for_gpu(gpu);
                 if set_environment(thread, c"DXVK_CONFIG", config.as_c_str()) {

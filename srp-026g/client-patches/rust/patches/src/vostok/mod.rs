@@ -56,6 +56,7 @@ pub mod frame_split;
 pub mod frame_warp;
 pub mod frame_layers;
 pub mod frame_glass;
+pub mod frame_show;
 pub mod frame_warp_stats;
 pub mod device_context;
 pub mod console;

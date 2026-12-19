@@ -5,7 +5,7 @@
 # Off, the device's site keeps the game's bytes (written at the start only when the switch is on).
 name = "device_context"
 patch = 423
-uses = ["mouse_stream"]
+uses = ["mouse_stream", "frame_warp"]
 
 # the process's start, after the other patches' (orders 0 to 7): the switch read, the site written
 [[hook]]

@@ -34,9 +34,16 @@ use crate::vostok::frame_warp_stats_gate_Measure as MEASURE;
 use crate::vostok::log::{Piece::{self, *}, line, parts};
 use crate::vostok::memory_profile::environment;
 use crate::vostok::{Context, Flow, InstallRefused, NoExit, Thread};
-use measure::{Buttons, Collecting, Event, Report, Scale, Summary, WINDOW};
+use measure::{Buttons, Collecting, Event, Report, WINDOW};
+pub(crate) use measure::{Histogram, Scale, Summary};
 
 const VARIABLE: &[u8] = b"SKHID_FRAME_WARP_STATS\0";
+
+/// Whether the measure runs (`SKHID_FRAME_WARP_STATS=1`): the frame warp's
+/// pictures write their lines beside its own then.
+pub fn measuring(thread: &Thread) -> bool {
+    MEASURE.update(thread, |measure| matches!(measure, Measure::Collecting(_)))
+}
 
 /// The measure: off (the switch unset, or its sites refused), or collecting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,7 +143,7 @@ pub fn on_gpu_waited(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// A summary's pieces: `<mean> us (median <m>, p99 <p>, worst <w>)`.
-fn pieces(summary: Option<Summary>) -> [Piece<'static>; 8] {
+pub(crate) fn pieces(summary: Option<Summary>) -> [Piece<'static>; 8] {
     match summary {
         Some(s) => [Dec(s.mean), Text(" us (median "), Dec(s.median), Text(", p99 "), Dec(s.p99), Text(", worst "),
                     Dec(s.worst), Text(")")],

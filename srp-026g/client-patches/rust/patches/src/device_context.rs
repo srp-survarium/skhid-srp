@@ -3,8 +3,8 @@
 //! the engine's device holds, from its creation, a context of ours in place
 //! of Direct3D's immediate context: every method passes the call on to the
 //! real one, and every Draw* and Dispatch* asks first whether a picture is due
-//! (vostok::device_context). Nothing is drawn yet: no picture is ever due, and
-//! the check point ([`on_due`]) is the show thread's place.
+//! (vostok::device_context): the check point ([`on_due`]) is one of the places
+//! patch 420 draws its pictures between frames.
 //!
 //! Off (the default), the device's site keeps the game's bytes and the game
 //! holds Direct3D's context exactly as before; nothing is logged.
@@ -55,8 +55,10 @@ pub fn on_created(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The check point: a Draw* or Dispatch* of our context while a picture is
-/// due, before it is passed on. A picture may be drawn here only when the
-/// caller is the render thread (`Caller::Render`, the real context's handle),
-/// with the game's state saved (`Real::save`) and lowered after. No picture
-/// is due yet (nothing raises it), so nothing comes here.
-pub fn on_due(_call: &DueCall<'_>) {}
+/// due, before it is passed on: the frame warp's pictures between frames
+/// (patch 420, `frame_warp::show`), drawn here only when the caller is the
+/// render thread (`Caller::Render`, the real context's handle), with the
+/// game's state saved (`Real::save`) and set again.
+pub fn on_due(call: &DueCall<'_>) {
+    crate::frame_warp::show::on_due(call);
+}

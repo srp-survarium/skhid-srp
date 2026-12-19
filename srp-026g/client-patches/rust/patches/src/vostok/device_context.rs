@@ -194,6 +194,12 @@ pub fn raise_due(_: &Thread) {
     DEVICE_CONTEXT_DUE.store(1, Ordering::Release);
 }
 
+/// The same from a thread of our own that runs no hook (the mouse stream's,
+/// patch 419: it raises the byte the moment a move makes a picture due).
+pub(in crate::vostok) fn raise_due_off_hook() {
+    DEVICE_CONTEXT_DUE.store(1, Ordering::Release);
+}
+
 /// Who called the method that entered the check point.
 pub enum Caller<'t> {
     /// The render thread (the device's), with the real context.
@@ -302,6 +308,7 @@ kinds! {
     RasterizerState: "An ID3D11RasterizerState.",
     ShaderResourceView: "An ID3D11ShaderResourceView.",
     SamplerState: "An ID3D11SamplerState.",
+    Query: "An ID3D11Query.",
 }
 
 /// A reference of ours to one of the device's objects (a Get* of the context
@@ -699,6 +706,38 @@ impl<'t> Real<'t> {
     pub fn draw(&self, vertices: u32, start: u32) {
         // SAFETY: see the impl.
         unsafe { raw::engine_context_draw(Some(self.context), vertices, start) }
+    }
+
+    /// The query's end, after every command given before it.
+    pub fn end(&self, query: Child<'_, Query>) {
+        // SAFETY: see the impl.
+        unsafe { raw::engine_context_end(Some(self.context), query.at.as_ptr()) }
+    }
+
+    /// Whether the GPU has done every command given before the query's last
+    /// end (GetData with no data and D3D11_ASYNC_GETDATA_DONOTFLUSH: S_OK
+    /// done, S_FALSE not yet); None for an error (the device removed).
+    pub fn query_done(&self, query: Child<'_, Query>) -> Option<bool> {
+        const DO_NOT_FLUSH: u32 = 1;
+        // SAFETY: see the impl; no data asked (null, 0 bytes): the answer says it.
+        let code = unsafe { raw::engine_context_get_data(Some(self.context), query.at.as_ptr(), null_mut(), 0, DO_NOT_FLUSH) };
+        match code {
+            0 => Some(true),
+            1 => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The whole of a buffer of ours made `data` (UpdateSubresource of
+    /// subresource 0, no box: a constant buffer is written whole).
+    ///
+    /// # Safety
+    /// `buffer` is a buffer alive for the call, of `data`'s size, not mapped.
+    pub(in crate::vostok) unsafe fn update_buffer(&self, buffer: raw::HwResource, data: &[u8]) {
+        // SAFETY: see the impl and the caller's.
+        unsafe {
+            raw::engine_context_update_subresource(Some(self.context), Some(buffer), 0, null(), data.as_ptr().cast(), 0, 0)
+        }
     }
 
     /// Every texel of the view's target `colour` (RGBA, 0 to 1).

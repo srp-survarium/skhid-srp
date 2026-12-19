@@ -519,10 +519,22 @@ impl Made {
     /// and states; the game's state set again after.
     pub fn lay_over(&self, real: &Real<'_>, over: &LayOver<'_>, multiply: Option<SetIndex>) -> bool {
         let Some(back) = over.back_buffer() else { return false };
+        let saved = real.save();
+        self.lay(real, back, multiply.map(|set| self.sets[set].multiply.view.child()), self.hud.view.child());
+        drop(saved);
+        true
+    }
+
+    /// `multiply` (a multiply layer, when something multiplied) then `hud`
+    /// (a HUD layer, premultiplied) laid over `back`, a target of the HUD's
+    /// size: the frame's own (its live HUD layer) and a picture between
+    /// frames (the published set's copies). The caller saved the game's
+    /// state and sets it again.
+    pub fn lay(&self, real: &Real<'_>, back: Child<'_, RenderTargetView>, multiply: Option<Child<'_, ShaderResourceView>>,
+               hud: Child<'_, ShaderResourceView>) {
         let size = self.shape.hud();
         let viewport = Viewport { x: 0.0, y: 0.0, width: size.width as f32, height: size.height as f32,
                                   min_depth: 0.0, max_depth: 1.0 };
-        let saved = real.save();
         real.om_set_render_targets(&[Some(back)], None);
         real.rs_set_viewports(&[viewport]);
         real.rs_set_state(Some(self.kit.raster.child()));
@@ -531,16 +543,14 @@ impl Made {
         real.vs_set_shader(Some(self.kit.vertex.child()));
         real.gs_set_shader(None);
         real.ps_set_shader(Some(self.kit.pixel.child()));
-        if let Some(set) = multiply {
+        if let Some(multiply) = multiply {
             real.om_set_blend(Some(self.kit.multiply.child()), [0.0; 4], u32::MAX);
-            real.ps_set_resources(&[Some(self.sets[set].multiply.view.child())]);
+            real.ps_set_resources(&[Some(multiply)]);
             real.draw(3, 0);
         }
         real.om_set_blend(Some(self.kit.over.child()), [0.0; 4], u32::MAX);
-        real.ps_set_resources(&[Some(self.hud.view.child())]);
+        real.ps_set_resources(&[Some(hud)]);
         real.draw(3, 0);
-        drop(saved);
-        true
     }
 }
 
