@@ -132,7 +132,7 @@ pub(super) enum Range {
         link: Link,
     },
     /// The game was sent to its range match: the mark. Answered `starting`.
-    AtRange { match_id: u32, since: Instant, host: Host },
+    Playing { match_id: u32, since: Instant, host: Host },
     /// Refused or failed: answered `no` with its code until the next ask.
     Refused(RangeCode),
 }
@@ -157,14 +157,14 @@ impl Range {
     fn answer(&self) -> RangeAnswer {
         match self {
             Self::Preparing { .. } => RangeAnswer::Prepare,
-            Self::AtRange { .. } => RangeAnswer::Starting,
+            Self::Playing { .. } => RangeAnswer::Starting,
             Self::Refused(code) => RangeAnswer::No(*code),
         }
     }
 
     /// Whether its session is busy with it: preparing or at the range.
     pub(super) fn busy(&self) -> bool {
-        matches!(self, Self::Preparing { .. } | Self::AtRange { .. })
+        matches!(self, Self::Preparing { .. } | Self::Playing { .. })
     }
 }
 
@@ -672,7 +672,7 @@ impl Core<'_> {
         let host = self.match_host_for(who.addr, &ticket);
         self.ranges.insert(
             who.session_id,
-            Range::AtRange {
+            Range::Playing {
                 match_id: ticket.match_id,
                 since: now,
                 host: Host::Here,
@@ -770,7 +770,7 @@ impl Core<'_> {
                             }
                             self.ranges.insert(
                                 session_id,
-                                Range::AtRange {
+                                Range::Playing {
                                     match_id,
                                     since: now,
                                     host: Host::Local,
@@ -790,7 +790,7 @@ impl Core<'_> {
                     None => {}
                 }
             }
-            Range::AtRange { match_id, since, host } => {
+            Range::Playing { match_id, since, host } => {
                 let over = match host {
                     Host::Local => {
                         let linked = self.players().iter().any(|&addr| self.player(addr).is_some_and(|player| player.session_id == session_id));
@@ -843,7 +843,7 @@ impl Core<'_> {
     /// The player's leave (`31`): back from the range, if it was there. Answered as any leave by
     /// the caller (`85` state 0).
     pub(super) fn range_left(&mut self, who: &Who) {
-        if matches!(self.ranges.get(&who.session_id), Some(Range::AtRange { .. })) {
+        if matches!(self.ranges.get(&who.session_id), Some(Range::Playing { .. })) {
             self.ranges.remove(&who.session_id);
             log::info!("{} left the shooting range", who.name);
         }
@@ -862,7 +862,7 @@ impl Core<'_> {
     /// an offline range match's end frees its player.
     pub(super) fn range_match_finished(&mut self, ticket_match_id: u32) -> bool {
         let session = self.ranges.iter().find_map(|(session, range)| match range {
-            Range::AtRange { match_id, host: Host::Here, .. } if *match_id == ticket_match_id => Some(*session),
+            Range::Playing { match_id, host: Host::Here, .. } if *match_id == ticket_match_id => Some(*session),
             _ => None,
         });
         match session {

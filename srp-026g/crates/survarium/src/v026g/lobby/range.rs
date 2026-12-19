@@ -297,9 +297,11 @@ mod tests {
     fn the_ranges_start_is_its_own_but_for_one_quick_key_order() {
         use super::super::presets::{PresetRequest, QUICK_KEYS_BASE, preset_request};
         use super::super::{ACTION_MARK_START, PLAYER_SKILLS_PLACE, PVB_CHOOSE_LAST, REPLAY_START, RESERVED_START};
-        assert!(RANGE_START > RESERVED_START);
-        assert!(RANGE_START > PVB_CHOOSE_LAST && RANGE_START > ACTION_MARK_START && RANGE_START > PLAYER_SKILLS_PLACE);
-        assert!(RANGE_START < REPLAY_START);
+        const {
+            assert!(RANGE_START > RESERVED_START);
+            assert!(RANGE_START > PVB_CHOOSE_LAST && RANGE_START > ACTION_MARK_START && RANGE_START > PLAYER_SKILLS_PLACE);
+            assert!(RANGE_START < REPLAY_START);
+        }
         assert!(super::super::rooms::room_request(RANGE_START, 1).is_none());
         assert!(super::super::lobby_pick::LobbyPick::of_start(RANGE_START).is_none());
         assert!(super::super::shop_filter::shop_filter_request(RANGE_START).is_none());
