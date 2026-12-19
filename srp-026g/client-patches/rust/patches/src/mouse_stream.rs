@@ -68,7 +68,7 @@ pub fn start(thread: &Thread, user: User32) -> Result<Started, NotStarted> {
             Dec(id),
             Text(" owns the mouse's raw input window and takes each packet as it comes"),
         ]),
-        Err(NotStarted::Lacks) => line(&[NOT, Text("user32 or kernel32 lacks GetMessageW, GetCurrentThread, SetThreadPriority or CreateThread")]),
+        Err(NotStarted::Lacks) => line(&[NOT, Text("user32 or kernel32 lacks MsgWaitForMultipleObjectsEx, PeekMessageW, GetCurrentThread, SetThreadPriority or CreateThread")]),
         Err(NotStarted::Event(error)) => line(&[NOT, Text("CreateEventA failed, error "), Dec(error)]),
         Err(NotStarted::Thread(error)) => line(&[NOT, Text("CreateThread failed, error "), Dec(error)]),
         Err(NotStarted::Memory(error)) => line(&[NOT, Text("no pages for its ring, error "), Dec(error)]),
@@ -506,6 +506,12 @@ impl Writer {
         fence(Release);
         slots[seq.place()].store(stamp, counts, kind);
         self.newest.seq = seq;
+    }
+
+    /// The newest mark, as published (the writer's own: no read of the
+    /// shared words).
+    pub fn newest(&self) -> Mark {
+        self.newest
     }
 
     /// The newest mark for the readers, its events first.
