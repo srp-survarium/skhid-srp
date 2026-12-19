@@ -1,6 +1,56 @@
 {
- "_about": "Ammo, ejection, drum rotation, and Valve single-shot breech-loader updates for the Metro weapons (4501-4509, over pack metro-weapons-ammo@1). Shambler's last-shot animation points to its own shoot clip instead of MP-153's shoot_end. Valve converts from a 5-round bolt-action with a protruding box magazine to a 1-round single-shot breech-loader (state_type 303 stitched from sv_98's reload_start + reload_1 + reload_end into one 126-frame bolt-open / round-insert / bolt-close clip, removing chamber_a_round and the 306 substate timers). Runs right after metro-weapons-shots-1.json and before weapon-stats.tsv.",
+ "_about": "Ammo, ejection, drum rotation, Shambler rapid-fire fix, and Valve single-shot breech-loader updates for the Metro weapons (4501-4509, over pack metro-weapons-ammo@1). Shambler switches from pistol slide-lock states (315/313, inherited from MP-153, whose 0x310170 on_animation_end_impl locks up at 1 round on rapid fire) to standard shotgun fire/idle states (305/302, matching Neostead). Valve converts from a 5-round bolt-action with a protruding box magazine to a 1-round single-shot breech-loader (state_type 303 stitched from sv_98's reload_start + reload_1 + reload_end into one 126-frame bolt-open / round-insert / bolt-close clip, removing chamber_a_round and the 306 substate timers). Runs right after metro-weapons-shots-1.json and before weapon-stats.tsv.",
  "set_value": [
+  {
+   "files": ["gameplay/items/weapons/wpn_metro_shambler.options"],
+   "path": "states/fire",
+   "value": {
+    "state_type": 305,
+    "user_animations": [
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/shoot"
+    ],
+    "animations": [
+     "resources/animations/single/weapons/metro_shambler/shoot"
+    ],
+    "sounds": {
+     "first_view": [
+      [257, "weapons/metro_shambler"]
+     ],
+     "third_view": [
+      [257, "weapons/metro_shambler_m"]
+     ],
+     "stop_sounds_on_state_finalize": false,
+     "simultaneous_sounds_queue_size": 2
+    }
+   }
+  },
+  {
+   "files": ["gameplay/items/weapons/wpn_metro_shambler.options"],
+   "path": "states/idle",
+   "value": {
+    "state_type": 302,
+    "user_animations": [
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle",
+     "resources/animations/single/weapons/mp153/player/stand/3rd_view/on_site/hands_only/idle"
+    ],
+    "animations": [
+     "resources/animations/single/weapons/mp153/item/stand/3rd_view/idle"
+    ]
+   }
+  },
   {
    "files": ["gameplay/items/weapons/wpn_metro_valve.options"],
    "path": "states/reload",
@@ -53,14 +103,6 @@
     "parameters/reload_start_time",
     "parameters/reload_end_time"
    ]
-  }
- ],
- "edit_text": [
-  {
-   "file": "gameplay/items/weapons/wpn_metro_shambler.options",
-   "path": "states/fire/animations[1]",
-   "from": "resources/animations/single/weapons/mp153/item/stand/3rd_view/shoot_end",
-   "to": "resources/animations/single/weapons/metro_shambler/shoot"
   }
  ]
 }

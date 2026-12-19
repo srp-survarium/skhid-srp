@@ -324,6 +324,41 @@ fn sin_cos_approx(angle: f32) -> (f32, f32) {
     (s, c)
 }
 
+/// Row-major 180-degree Y-axis rotation matrix (flips `+X`/`+Z` in `engine_weapon_locator`'s `extra`).
+const ROT_Y_PI: [f32; 16] = [
+    -1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, -1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0,
+];
+
+/// Squared world-space distance between the translation columns of two row-major 4x4 matrices.
+fn dist_sq_mat(a: &[f32; 16], b: &[f32; 16]) -> f32 {
+    let dx = a[12] - b[12];
+    let dy = a[13] - b[13];
+    let dz = a[14] - b[14];
+    dx * dx + dy * dy + dz * dz
+}
+
+/// Bone-driven Revolver reload phase (matches `magnum/reload.b-spline` at any reload-speed multiplier).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RevolverPhase {
+    /// Crane opens and `patron1..6` (`bones 9..14`) tumble out of the cylinder (`f0..f60`).
+    Dumping,
+    /// `patrons` rides the speedloader (`cartridge`, `bone 8`) up into the open cylinder (`f61..f104`).
+    Inserting,
+    /// Fresh rounds are seated in the open cylinder while the empty speedloader pulls away (`f105..f179`).
+    Seated,
+}
+
+fn revolver_next_phase(phase: RevolverPhase, dist_pc_sq: f32, dist_pd_sq: f32) -> RevolverPhase {
+    match phase {
+        RevolverPhase::Dumping if dist_pc_sq < 0.08 * 0.08 => RevolverPhase::Inserting,
+        RevolverPhase::Inserting if dist_pd_sq < 0.042 * 0.042 => RevolverPhase::Seated,
+        other => other,
+    }
+}
+
 /// Row-major Z-axis rotation matrix (for `engine_weapon_locator`'s `extra` argument).
 fn rot_z_matrix(angle: f32) -> [f32; 16] {
     let (s, c) = sin_cos_approx(angle);
@@ -461,20 +496,6 @@ impl CasingPool {
         self.spawn_into_slot(slot_i, model_idx, origin, gun_vel, local_vel);
     }
 
-    /// Spawns a specific model index (used by Revolver to eject `rev_spent_k` directly!).
-    fn spawn_explicit(
-        &mut self,
-        slot_i: usize,
-        model_idx: usize,
-        origin: &[f32; 16],
-        gun_vel: [f32; 3],
-        local_vel: [f32; 3],
-    ) {
-        if slot_i < MAX_CASINGS {
-            self.spawn_into_slot(slot_i, model_idx, origin, gun_vel, local_vel);
-        }
-    }
-
     fn spawn_into_slot(
         &mut self,
         slot_i: usize,
@@ -598,14 +619,14 @@ enum AmmoMode {
     Revolver {
         drum_at: raw::WeaponLocatorStorage,
         cartridge_at: raw::WeaponLocatorStorage,
+        patrons_at: raw::WeaponLocatorStorage,
         lying: Option<Affine>,
         chambers: [Chamber; 6],
         drum_step: usize,
         in_reload: bool,
-        reload_age: f32,
-        dumped: bool,
-        committed: bool,
+        phase: RevolverPhase,
         insert_count: usize,
+        committed_loaded: Option<usize>,
     },
     Ashot {
         top_at: raw::WeaponLocatorStorage,
@@ -688,7 +709,8 @@ impl LiveAmmo {
                     // Exact `loc_magazine` of `ubo_body` in `offset` (-Z muzzle) space.
                     drum_at: init_locator(1, Affine::translation(0.0, 0.01212, -0.05585)),
                     hand_at: init_locator(7, Affine::IDENTITY),
-                    eject_at: init_locator(1, Affine::translation(0.020, 0.0358, -0.0330)),
+                    // Spawn above-right of the 12 o'clock breech (clearing the 2 o'clock drum clip).
+                    eject_at: init_locator(1, Affine::translation(0.028, 0.056, -0.045)),
                     lying: None,
                     occupied: [true; 6],
                     drum_step: 0,
@@ -701,15 +723,17 @@ impl LiveAmmo {
                 },
                 GunKind::Revolver => AmmoMode::Revolver {
                     drum_at: init_locator(15, Affine::IDENTITY),
-                    cartridge_at: init_locator(8, Affine::IDENTITY),
+                    // Shift speedloader -45 mm forward in `cartridge` (-Z muzzle) bone space so its
+                    // front cup holds the brass rims of `patron1..6` and aligns with `metro_revolver`'s cylinder.
+                    cartridge_at: init_locator(8, Affine::translation(0.0, 0.0, -0.045)),
+                    patrons_at: init_locator(2, Affine::IDENTITY),
                     lying: None,
                     chambers: [Chamber::Live; 6],
                     drum_step: 0,
                     in_reload: false,
-                    reload_age: 0.0,
-                    dumped: false,
-                    committed: false,
+                    phase: RevolverPhase::Dumping,
                     insert_count: 6,
+                    committed_loaded: None,
                 },
                 GunKind::Ashot => AmmoMode::Ashot {
                     // Seated on `patron_1` (bone 9) and `patron_2` (bone 8) with exact delta from
@@ -991,9 +1015,11 @@ impl LiveAmmo {
                             if drawn.is_some() {
                                 let mut em = [0.0f32; 16];
                                 unsafe {
-                                    raw::engine_weapon_locator(em.as_mut_ptr(), Some(eject_at.handle()), world, bones, IDENTITY.as_ptr());
+                                    // `shell_12ga` brass rim sits at +Z_static (opposite drum shells),
+                                    // so rotate 180 deg around Y (`ROT_Y_PI`) and negate X/Z velocity.
+                                    raw::engine_weapon_locator(em.as_mut_ptr(), Some(eject_at.handle()), world, bones, ROT_Y_PI.as_ptr());
                                 }
-                                this.casings.spawn_from_pool(&em, gun_vel, [1.95, 1.15, 0.35]);
+                                this.casings.spawn_from_pool(&em, gun_vel, [-1.85, 1.55, -0.40]);
                             }
                         }
                     }
@@ -1079,18 +1105,37 @@ impl LiveAmmo {
             AmmoMode::Revolver {
                 drum_at,
                 cartridge_at,
+                patrons_at,
                 chambers,
                 drum_step,
                 in_reload,
-                reload_age,
-                dumped,
-                committed,
+                phase,
                 insert_count,
+                committed_loaded,
                 ..
             } => {
-                // Chamber circle in drum-local (-Z muzzle) space: r = 17.1 mm * 0.82 = 0.01402 m
+                // Chamber circle in drum-local (-Z muzzle) space: r = 17.1 mm * 0.82 = 0.01402 m.
                 const REV_R: f32 = 0.01402;
-                const SL_Z_OFF: f32 = -0.020;
+                // Forward shift along each `patron1..6` muzzle axis to center rounds in `metro_revolver`'s
+                // cylinder (`Z_model = +0.0920` vs `patron1..6` origin `+0.0557`).
+                const PATRON_FWD: f32 = 0.0363;
+
+                // Evaluates chamber `k` (`0..6`) on `magnum`'s authored `patron1..patron6` (`bones 9..14`).
+                // In `magnum` bind_pose, `patron1..2` (`bones 9..10`) point muzzle along `+Z_bone` (need
+                // `ROT_Y_PI`), while `patron3..6` (`bones 11..14`) point muzzle along `-Z_bone` (`IDENTITY`).
+                let patron_matrix = |k: usize| -> [f32; 16] {
+                    let (z_off, extra) = if k < 2 {
+                        (PATRON_FWD, &ROT_Y_PI)
+                    } else {
+                        (-PATRON_FWD, &IDENTITY)
+                    };
+                    let mut loc = unsafe { init_locator(9 + k as u16, Affine::translation(0.0, 0.0, z_off)) };
+                    let mut m = [0.0f32; 16];
+                    unsafe {
+                        raw::engine_weapon_locator(m.as_mut_ptr(), Some(loc.handle()), world, bones, extra.as_ptr());
+                    }
+                    m
+                };
 
                 if cap == 0 {
                     // Lobby preview: 6/6 live .357 rounds seated in cylinder
@@ -1119,128 +1164,97 @@ impl LiveAmmo {
                     if state_id == STATE_RELOAD {
                         if !*in_reload {
                             *in_reload = true;
-                            *reload_age = 0.0;
-                            *dumped = false;
-                            *committed = false;
+                            *phase = RevolverPhase::Dumping;
                             *insert_count = available_to_load(usize::from(loaded), reserve, 6);
-                        } else {
-                            *reload_age += dt;
+                            *committed_loaded = None;
+                        }
+                        if rounds_added > 0 {
+                            *committed_loaded = Some(usize::from(loaded).min(6));
                         }
 
-                        // Compute cumulative drum rotation matrix
-                        let drum_extra = rot_z_matrix((*drum_step as f32) * FRAC_PI_3);
-
-                        // Trigger dump at ~f35 (0.56 s into 2.9 s clip)
-                        if !*dumped && *reload_age >= 0.56 {
-                            *dumped = true;
-                            for (k, ch) in chambers.iter_mut().enumerate() {
-                                if *ch != Chamber::Empty {
-                                    let ang = (k as f32) * FRAC_PI_3;
-                                    let (s, c) = sin_cos_approx(ang);
-                                    let mut loc = unsafe { init_locator(15, Affine::translation(REV_R * s, REV_R * c, 0.0)) };
-                                    let mut cm = [0.0f32; 16];
-                                    unsafe {
-                                        raw::engine_weapon_locator(cm.as_mut_ptr(), Some(loc.handle()), world, bones, drum_extra.as_ptr());
-                                    }
-                                    // Detach casing directly into 3D tumbling pool using `rev_spent_k` (index 6 + k)
-                                    hide_model(k);
-                                    if drawn.is_some() {
-                                        this.casings
-                                            .spawn_explicit(k, 6 + k, &cm, gun_vel, [-0.35, -0.25, 0.45]);
-                                    } else {
-                                        hide_model(6 + k);
-                                    }
-                                    *ch = Chamber::Empty;
-                                }
-                            }
+                        // Measure bone-driven reload phase directly from `patrons` (2), `cartridge` (8), `drum` (15)
+                        let mut pm = [0.0f32; 16];
+                        let mut cm_raw = [0.0f32; 16];
+                        let mut dm = [0.0f32; 16];
+                        let mut cart_raw = unsafe { init_locator(8, Affine::IDENTITY) };
+                        unsafe {
+                            raw::engine_weapon_locator(pm.as_mut_ptr(), Some(patrons_at.handle()), world, bones, IDENTITY.as_ptr());
+                            raw::engine_weapon_locator(cm_raw.as_mut_ptr(), Some(cart_raw.handle()), world, bones, IDENTITY.as_ptr());
+                            raw::engine_weapon_locator(dm.as_mut_ptr(), Some(drum_at.handle()), world, bones, IDENTITY.as_ptr());
                         }
-
-                        // Commit when `reload_commit` updates `loaded` after dump, or at fallback 1.58 s
-                        if *dumped && !*committed && (rounds_added > 0 || *reload_age >= 1.58) {
-                            *committed = true;
-                            let n = if rounds_added > 0 {
-                                usize::from(loaded).min(6)
-                            } else {
-                                *insert_count
-                            };
+                        let dist_pc_sq = dist_sq_mat(&pm, &cm_raw);
+                        let dist_pd_sq = dist_sq_mat(&pm, &dm);
+                        let next_phase = revolver_next_phase(*phase, dist_pc_sq, dist_pd_sq);
+                        if *phase != RevolverPhase::Seated && next_phase == RevolverPhase::Seated {
+                            let n = committed_loaded.unwrap_or(*insert_count).min(6);
                             *drum_step = 0;
                             for (k, ch) in chambers.iter_mut().enumerate() {
                                 *ch = if k < n { Chamber::Live } else { Chamber::Empty };
                             }
                         }
+                        *phase = next_phase;
 
-                        if !*dumped {
-                            // Phase A (f0..35): open crane displays exact Live + Spent chambers on `drum`
-                            hide_model(12);
-                            for (k, &ch) in chambers.iter().enumerate() {
-                                let ang = (k as f32) * FRAC_PI_3;
-                                let (s, c) = sin_cos_approx(ang);
-                                let mut loc = unsafe { init_locator(15, Affine::translation(REV_R * s, REV_R * c, 0.0)) };
-                                let mut cm = [0.0f32; 16];
-                                unsafe {
-                                    raw::engine_weapon_locator(cm.as_mut_ptr(), Some(loc.handle()), world, bones, drum_extra.as_ptr());
-                                }
-                                match ch {
-                                    Chamber::Live => {
-                                        present_model(k, &cm);
-                                        hide_model(6 + k);
-                                    }
-                                    Chamber::Spent => {
-                                        hide_model(k);
-                                        present_model(6 + k, &cm);
-                                    }
-                                    Chamber::Empty => {
-                                        hide_model(k);
-                                        hide_model(6 + k);
+                        match *phase {
+                            RevolverPhase::Dumping => {
+                                // Phase A (f0..f60): crane swings out and `patron1..6` perform Colt Python's
+                                // staggered tumbling fall-out right in front of the camera (preserving Live vs Spent).
+                                hide_model(12);
+                                for (k, &ch) in chambers.iter().enumerate() {
+                                    let m = patron_matrix(k);
+                                    match ch {
+                                        Chamber::Live => {
+                                            present_model(k, &m);
+                                            hide_model(6 + k);
+                                        }
+                                        Chamber::Spent => {
+                                            hide_model(k);
+                                            present_model(6 + k, &m);
+                                        }
+                                        Chamber::Empty => {
+                                            hide_model(k);
+                                            hide_model(6 + k);
+                                        }
                                     }
                                 }
                             }
-                        } else if !*committed {
-                            // Phase B (f35..97): cylinder is EMPTY; speedloader + `insert_count` live rounds on `cartridge`
-                            let mut sm = [0.0f32; 16];
-                            unsafe {
-                                raw::engine_weapon_locator(sm.as_mut_ptr(), Some(cartridge_at.handle()), world, bones, IDENTITY.as_ptr());
-                            }
-                            present_model(12, &sm);
-                            for k in 0..6 {
-                                if k < *insert_count {
-                                    let ang = (k as f32) * FRAC_PI_3;
-                                    let (s, c) = sin_cos_approx(ang);
-                                    let mut loc = unsafe {
-                                        init_locator(8, Affine::translation(REV_R * s, REV_R * c, SL_Z_OFF))
-                                    };
-                                    let mut bm = [0.0f32; 16];
-                                    unsafe {
-                                        raw::engine_weapon_locator(bm.as_mut_ptr(), Some(loc.handle()), world, bones, IDENTITY.as_ptr());
-                                    }
-                                    present_model(k, &bm);
-                                } else {
-                                    hide_model(k);
-                                }
-                            }
-                        } else {
-                            // Phase C (f97..140): live rounds seated on `drum`, empty speedloader pulls away on `cartridge`
-                            if *reload_age < 2.25 {
+                            RevolverPhase::Inserting => {
+                                // Phase B (f61..f104): speedloader on `cartridge` carries `insert_count` fresh live
+                                // `.357` rounds on `patron1..6` cleanly into the open cylinder chambers.
                                 let mut sm = [0.0f32; 16];
                                 unsafe {
                                     raw::engine_weapon_locator(sm.as_mut_ptr(), Some(cartridge_at.handle()), world, bones, IDENTITY.as_ptr());
                                 }
                                 present_model(12, &sm);
-                            } else {
-                                hide_model(12);
-                            }
-                            for (k, &ch) in chambers.iter().enumerate() {
-                                if ch == Chamber::Live {
-                                    let ang = (k as f32) * FRAC_PI_3;
-                                    let (s, c) = sin_cos_approx(ang);
-                                    let mut loc = unsafe { init_locator(15, Affine::translation(REV_R * s, REV_R * c, 0.0)) };
-                                    let mut cm = [0.0f32; 16];
-                                    unsafe {
-                                        raw::engine_weapon_locator(cm.as_mut_ptr(), Some(loc.handle()), world, bones, IDENTITY.as_ptr());
+                                for k in 0..6 {
+                                    hide_model(6 + k);
+                                    if k < *insert_count {
+                                        let m = patron_matrix(k);
+                                        present_model(k, &m);
+                                    } else {
+                                        hide_model(k);
                                     }
-                                    present_model(k, &cm);
+                                }
+                            }
+                            RevolverPhase::Seated => {
+                                // Phase C (f105..f179): fresh live rounds stay seated on `patron1..6` while
+                                // the empty speedloader pulls cleanly away on `cartridge` (`bone 8`).
+                                if dist_sq_mat(&cm_raw, &dm) < 0.35 * 0.35 {
+                                    let mut sm = [0.0f32; 16];
+                                    unsafe {
+                                        raw::engine_weapon_locator(sm.as_mut_ptr(), Some(cartridge_at.handle()), world, bones, IDENTITY.as_ptr());
+                                    }
+                                    present_model(12, &sm);
                                 } else {
-                                    hide_model(k);
+                                    hide_model(12);
+                                }
+                                for (k, &ch) in chambers.iter().enumerate() {
+                                    hide_model(6 + k);
+                                    if ch == Chamber::Live {
+                                        let m = patron_matrix(k);
+                                        present_model(k, &m);
+                                    } else {
+                                        hide_model(k);
+                                    }
                                 }
                             }
                         }
@@ -1248,7 +1262,7 @@ impl LiveAmmo {
                         // Idle / Fire / Show: draw exact Live + Spent chambers on `drum`, hide speedloader
                         if *in_reload {
                             *in_reload = false;
-                            // If reload was cancelled after dump before commit, re-sync to true `loaded`
+                            // If reload was cancelled mid-way, re-sync to true `loaded`
                             let cur_live = chambers.iter().filter(|&&c| c == Chamber::Live).count();
                             if cur_live != usize::from(loaded) {
                                 *drum_step = 0;
@@ -1271,21 +1285,15 @@ impl LiveAmmo {
                             match ch {
                                 Chamber::Live => {
                                     present_model(k, &cm);
-                                    if !this.casings.slots[k].active {
-                                        hide_model(6 + k);
-                                    }
+                                    hide_model(6 + k);
                                 }
                                 Chamber::Spent => {
                                     hide_model(k);
-                                    if !this.casings.slots[k].active {
-                                        present_model(6 + k, &cm);
-                                    }
+                                    present_model(6 + k, &cm);
                                 }
                                 Chamber::Empty => {
                                     hide_model(k);
-                                    if !this.casings.slots[k].active {
-                                        hide_model(6 + k);
-                                    }
+                                    hide_model(6 + k);
                                 }
                             }
                         }
@@ -1711,6 +1719,34 @@ mod tests {
         assert_eq!(available_to_load(4, 10, 6), 6);
         assert_eq!(available_to_load(0, 1, 2), 1);
         assert_eq!(available_to_load(1, 5, 2), 2);
+    }
+
+    #[test]
+    fn revolver_phase_transitions_follow_magnum_bones() {
+        // f0..f60: patrons far from cartridge (~0.48..0.74 m) -> stays Dumping
+        assert_eq!(
+            revolver_next_phase(RevolverPhase::Dumping, 0.48 * 0.48, 0.033 * 0.033),
+            RevolverPhase::Dumping,
+        );
+        // f61..f100: patrons snaps onto cartridge (~0.032 m) -> Inserting (stays Inserting while far from drum)
+        assert_eq!(
+            revolver_next_phase(RevolverPhase::Dumping, 0.032 * 0.032, 0.43 * 0.43),
+            RevolverPhase::Inserting,
+        );
+        assert_eq!(
+            revolver_next_phase(RevolverPhase::Inserting, 0.032 * 0.032, 0.055 * 0.055),
+            RevolverPhase::Inserting,
+        );
+        // f105: patrons seats into open cylinder (0.0332 m from drum) -> Seated
+        assert_eq!(
+            revolver_next_phase(RevolverPhase::Inserting, 0.043 * 0.043, 0.0332 * 0.0332),
+            RevolverPhase::Seated,
+        );
+        // f115..f179: cartridge pulls away -> stays Seated
+        assert_eq!(
+            revolver_next_phase(RevolverPhase::Seated, 0.73 * 0.73, 0.0332 * 0.0332),
+            RevolverPhase::Seated,
+        );
     }
 
     #[test]
