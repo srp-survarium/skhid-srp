@@ -8,12 +8,24 @@
 //! presented at once, and one more than a period late starts the schedule
 //! again from itself. The logic thread runs at most a frame ahead of the
 //! render, as with vsync; the match's simulation and its clock are its own.
+//!
+//! With the frame warp's pictures between frames (patch 420,
+//! `SKHID_FRAME_WARP=on`; docs/notes/frame-warp.md, "Pictures between
+//! frames") a frame's step of the same schedule is taken at its screen image
+//! instead ([`step_at_screen_image`]): the wait is then between two frames,
+//! where pictures are drawn, and the frame is turned to the mouse reading
+//! after it; its Present follows the frame's tail at once. The warp also
+//! limits under DXVK (DXVK would pace every picture's Present as a frame),
+//! and `SKHID_FRAME_WARP_LIMIT=<n>` (a diagnostic) holds the frames to n a
+//! second, to try the pictures as a PC of that frame rate.
 
 #![forbid(unsafe_code)]
 
-use crate::hud_options::{FrameLimit, own_frame_limit};
+use crate::hud_options::own_frame_limit;
+use crate::mouse_stream::{FrameWarp, frame_warp};
 use crate::vostok::clock::{SleepKind, Sleeper, counter, divide, frequency};
 use crate::vostok::log::{Piece::*, line};
+use crate::vostok::renderer::get_environment;
 use crate::vostok::{Context, Flow, GameCell, NoExit, Thread};
 
 /// Where the Presents are on the limit's schedule, in the performance
@@ -44,12 +56,50 @@ pub fn step(pacing: Pacing, period: Option<u64>, now: u64) -> (Pacing, Option<u6
     }
 }
 
+/// Where the coming Present's step of the schedule is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stepped {
+    /// To be taken at the Present (the stock way).
+    AtPresent,
+    /// Taken at the frame's screen image (the warp's pictures): its Present
+    /// goes at once.
+    AtScreenImage,
+}
+
+impl Stepped {
+    /// The Present's own step to take, and where the next one is.
+    pub fn at_present(self) -> (bool, Stepped) {
+        match self {
+            Stepped::AtPresent => (true, Stepped::AtPresent),
+            Stepped::AtScreenImage => (false, Stepped::AtPresent),
+        }
+    }
+}
+
+/// `SKHID_FRAME_WARP_LIMIT`, read once with the warp on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Override {
+    Unread,
+    None,
+    PerSecond(u32),
+}
+
+/// `SKHID_FRAME_WARP_LIMIT`'s text: a whole number of frames a second, 1 to 1000.
+fn per_second(text: &[u8]) -> Option<u32> {
+    let value = text.iter().try_fold(0u32, |n, &digit| {
+        digit.is_ascii_digit().then(|| n.checked_mul(10)?.checked_add(u32::from(digit - b'0'))).flatten()
+    })?;
+    (!text.is_empty() && (1..=1000).contains(&value)).then_some(value)
+}
+
 #[derive(Clone, Copy)]
 struct Limiter {
     pacing: Pacing,
     sleeper: Sleeper,
-    /// The limit the log last said.
-    told: FrameLimit,
+    /// The limit the log last said (a second's frames).
+    told: Option<u32>,
+    next: Stepped,
+    warp_limit: Override,
 }
 
 /// The ticks the limiter has waited in all (patch 285's readout tells its
@@ -62,38 +112,98 @@ pub fn waited(thread: &Thread) -> u64 {
     WAITED.get(thread)
 }
 
-static LIMITER: GameCell<Limiter> =
-    GameCell::new(Limiter { pacing: Pacing::Free, sleeper: Sleeper::UNMADE, told: FrameLimit::Off });
+/// More ticks of the limit's wait (the warp's, at a screen image).
+pub fn add_waited(thread: &Thread, ticks: u64) {
+    WAITED.set(thread, WAITED.get(thread).wrapping_add(ticks));
+}
 
-pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let mut limiter = LIMITER.get(thread);
-    let limit = own_frame_limit(thread);
-    if limit == FrameLimit::Off && limiter.told == FrameLimit::Off {
-        return Flow::Continue;
+static LIMITER: GameCell<Limiter> = GameCell::new(Limiter {
+    pacing: Pacing::Free,
+    sleeper: Sleeper::UNMADE,
+    told: None,
+    next: Stepped::AtPresent,
+    warp_limit: Override::Unread,
+});
+
+/// The frames a second the Presents are held to now: the warp's
+/// `SKHID_FRAME_WARP_LIMIT`, else the Settings' (patch 255's own).
+fn limit(thread: &Thread, limiter: &mut Limiter) -> Option<u32> {
+    if limiter.warp_limit == Override::Unread {
+        limiter.warp_limit = match frame_warp(thread) {
+            FrameWarp::Off => Override::None,
+            FrameWarp::On => {
+                let mut room = [0u8; 8];
+                let len = get_environment(thread, c"SKHID_FRAME_WARP_LIMIT", &mut room);
+                room.get(..len).and_then(per_second).map_or(Override::None, Override::PerSecond)
+            }
+        };
     }
+    match limiter.warp_limit {
+        Override::PerSecond(fps) => Some(fps),
+        Override::Unread | Override::None => own_frame_limit(thread).per_second(),
+    }
+}
+
+/// The schedule stepped at `now` for the limit of this moment, said when it
+/// changed; the moment to wait for, if any.
+fn take_step(thread: &Thread, limiter: &mut Limiter) -> Option<u64> {
+    let limit = limit(thread, limiter);
     let ticks = frequency(thread);
-    let period = limit.per_second().map(|fps| divide(ticks, u64::from(fps))).filter(|&p| p > 0);
+    let period = limit.map(|fps| divide(ticks, u64::from(fps))).filter(|&p| p > 0);
     if limit != limiter.told {
         limiter.told = limit;
-        match limit.per_second() {
+        match limit {
             Some(fps) => {
                 let how = match limiter.sleeper.make(thread) {
                     SleepKind::Timer => "a high-resolution timer",
                     SleepKind::Coarse => "Sleep at 1 ms",
                 };
-                line(&[Text("frame limit: "), Dec(fps), Text(" a second before each Present ("), Text(how), Text(")")]);
+                let from = match limiter.warp_limit {
+                    Override::PerSecond(_) => " (SKHID_FRAME_WARP_LIMIT)",
+                    Override::Unread | Override::None => "",
+                };
+                line(&[Text("frame limit: "), Dec(fps), Text(" a second before each Present ("), Text(how), Text(")"),
+                       Text(from)]);
             }
             None => line(&[Text("frame limit: off")]),
         }
     }
     let (pacing, wait) = step(limiter.pacing, period, counter(thread));
     limiter.pacing = pacing;
+    wait
+}
+
+/// The frame warp's pictures (patch 420) at a frame's screen image: the
+/// frame's step of the schedule taken here, the moment to wait for returned
+/// (the caller waits, drawing pictures meanwhile, and adds its wait with
+/// [`add_waited`]); the frame's Present then takes no step of its own.
+pub fn step_at_screen_image(thread: &Thread) -> Option<u64> {
+    let mut limiter = LIMITER.get(thread);
+    let wait = take_step(thread, &mut limiter);
+    limiter.next = Stepped::AtScreenImage;
+    LIMITER.set(thread, limiter);
+    wait
+}
+
+pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let mut limiter = LIMITER.get(thread);
+    let (own, next) = limiter.next.at_present();
+    limiter.next = next;
+    if !own {
+        LIMITER.set(thread, limiter);
+        return Flow::Continue;
+    }
+    if limit(thread, &mut limiter).is_none() && limiter.told.is_none() {
+        LIMITER.set(thread, limiter);
+        return Flow::Continue;
+    }
+    let wait = take_step(thread, &mut limiter);
     LIMITER.set(thread, limiter);
     if let Some(due) = wait {
         let before = counter(thread);
-        limiter.sleeper.sleep_until(thread, due, ticks);
-        WAITED.set(thread, WAITED.get(thread).wrapping_add(counter(thread).saturating_sub(before)));
+        limiter.sleeper.sleep_until(thread, due, frequency(thread));
+        add_waited(thread, counter(thread).saturating_sub(before));
         LIMITER.update(thread, |l| Limiter { sleeper: limiter.sleeper, ..l });
     }
     Flow::Continue
@@ -151,5 +261,23 @@ mod tests {
             now += 300;
         }
         assert!(presents.windows(2).skip(1).all(|w| w[1] - w[0] == P), "{presents:?}");
+    }
+
+    /// A step taken at a screen image is the frame's: its Present takes none,
+    /// and the next frame's Present (a loading screen's, with no screen
+    /// image) its own again.
+    #[test]
+    fn a_frame_steps_once_where_its_step_was_taken() {
+        assert_eq!(Stepped::AtPresent.at_present(), (true, Stepped::AtPresent));
+        assert_eq!(Stepped::AtScreenImage.at_present(), (false, Stepped::AtPresent));
+    }
+
+    #[test]
+    fn the_warps_limit_is_a_whole_number_of_frames() {
+        assert_eq!(per_second(b"30"), Some(30));
+        assert_eq!(per_second(b"1000"), Some(1000));
+        for bad in [&b""[..], b"0", b"1001", b"3o", b"-5", b"99999999999"] {
+            assert_eq!(per_second(bad), None, "{bad:?}");
+        }
     }
 }
