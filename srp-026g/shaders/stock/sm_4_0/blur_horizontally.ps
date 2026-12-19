@@ -28,11 +28,11 @@ float4 main( v2p_blur vin) : SV_TARGET
 
 #if CONFIG_TNORMAL
 	// Along the surface: the taps' offsets in its direction on the screen, all of the same weight.
-	float3	normal, view;
+	float3	normal, tangent;
 	float	reach;
-	blur_surface( vin.Tex0, normal, view, reach);
+	blur_surface( vin.Tex0, normal, tangent, reach);
 
-	float2	direction	= normalize( cross( normal, view).xy)*reach;
+	float2	direction	= reach*normalize( tangent.xy);
 	float2	tc_ddx		= ddx( vin.Tex0);
 	float2	tc_ddy		= ddy( vin.Tex0);
 
