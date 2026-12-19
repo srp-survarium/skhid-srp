@@ -34,7 +34,10 @@
 //!   the mapdata folder, or the file `SRP_BOT_ROUTES` names (a JSON file,
 //!   private: made from the players' saved worlds; empty or `off`: none),
 //!   gives them the routes humans took (`bots/routes.rs`);
-//! - without it, the stage 0 script (`super::super::drive`).
+//! - without it, the stage 0 script (`super::super::drive`);
+//! - in a shooting range (`MatchKind::ShootingRange`), whatever the settings: its targets
+//!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
+//!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -60,6 +63,7 @@ use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
+use crate::v026g::range_targets::{self, RangeTargets, Shown};
 use crate::v026g::registry::Equipment;
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
@@ -228,6 +232,10 @@ impl Walkers {
     /// run on the tuning taken now (`SRP_BOT_TUNING` read again, with the
     /// admin page's changes: [`crate::v026g::bots::tuning::LiveTuning::for_match`]).
     pub(super) fn new(formed: &Formed, settings: &Settings) -> Option<Self> {
+        // A shooting range's places are its targets: no fighting bot, no map load, no map hold.
+        if formed.kind == session::v026g::match_kind::MatchKind::ShootingRange {
+            return None;
+        }
         let maps = settings.maps.clone()?;
         let driven: Vec<bool> = formed.places.iter().map(|place| place.driven).collect();
         if !driven.iter().any(|&driven| driven) {
@@ -881,14 +889,29 @@ fn world_facts(
     }
 }
 
+/// What drives one of the server's places.
+pub(super) enum PlaceDriver {
+    /// The stage 0 script (`super::super::drive`), unless the fighting bots ([`Walkers`]) play it.
+    Script(Drive),
+    /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
+    Target,
+}
+
 impl Game {
-    /// The scripts of the server's bots, by place.
-    pub(super) fn new_drives(formed: &Formed) -> Vec<Option<Drive>> {
-        formed
-            .places
-            .iter()
-            .map(|place| place.driven.then(|| Drive::new(drive::stage_0())))
-            .collect()
+    /// What drives each of the server's places, by place, and a shooting range's targets: by the match's kind, a
+    /// range's places are targets (never a script, which fires), any other match's run the stage 0 script.
+    pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
+        let driven = formed.places.iter().map(|place| place.driven);
+        match formed.range {
+            Some(stations) => (
+                driven.clone().map(|driven| driven.then_some(PlaceDriver::Target)).collect(),
+                Some(RangeTargets::new(formed.match_id, stations, driven)),
+            ),
+            None => (
+                driven.map(|driven| driven.then(|| PlaceDriver::Script(Drive::new(drive::stage_0())))).collect(),
+                None,
+            ),
+        }
     }
 
     /// A place a late joiner takes: never one of the server's bots.
@@ -941,6 +964,9 @@ impl Game {
     /// How often to ask for a world, `every` being what the match asks:
     /// sooner while the server's bots play ([`world_period`]).
     pub(super) fn driven_refresh(&self, every: Duration) -> Duration {
+        if let Some(range) = self.range.as_ref() {
+            return range.world_period(every, self.settings.timing.pvb_world);
+        }
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
             return every;
         };
@@ -979,6 +1005,26 @@ impl Game {
     /// (`checked`: the world format's one definition, read once).
     pub(super) fn observe_driven(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, decoded: &Decoded) {
         let id = self.id;
+        // A shooting range's targets: each place alive or not, its feet, yaw, speed and life.
+        if let Some(range) = self.range.as_mut() {
+            let shown: Vec<Shown> = checked
+                .places
+                .iter()
+                .map(|place| match place.as_ref().and_then(|world| world.motion.as_ref()) {
+                    None => Shown::Unseen,
+                    Some(motion) if !motion.alive => Shown::Dead,
+                    Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
+                        Shown::Alive(range_targets::Body {
+                            feet: body.feet(),
+                            yaw: motion.rotation_y,
+                            speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
+                            life: motion.inserted_time_ms,
+                        })
+                    }),
+                })
+                .collect();
+            range.world(snapshot.time, &shown);
+        }
         let Some(walkers) = self.walkers.as_mut() else {
             return;
         };
@@ -1480,8 +1526,14 @@ impl Game {
                 }
                 let at = grid_up(self.clock(entry_now) + ROSTER_LEAD_MS);
                 let at = self.roster_change(None, index, true, at, entry_now);
-                if let Some(drive) = self.drives[index].as_mut() {
-                    drive.entered(at);
+                match self.drives[index].as_mut() {
+                    Some(PlaceDriver::Script(drive)) => drive.entered(at),
+                    Some(PlaceDriver::Target) => {
+                        if let Some(range) = self.range.as_mut() {
+                            range.entered(index);
+                        }
+                    }
+                    None => {}
                 }
                 log::info!(
                     "Match {:#x}: player {index} (the server's bot) entered at {at} ms",
@@ -1492,7 +1544,7 @@ impl Game {
             if self.walkers.as_ref().is_some_and(|walkers| !walkers.absent) {
                 continue;
             }
-            if let Some(drive) = self.drives[index].as_mut() {
+            if let Some(PlaceDriver::Script(drive)) = self.drives[index].as_mut() {
                 for sent in drive.due(clock) {
                     if let Some(part) = sent.what {
                         log::debug!(
@@ -1504,6 +1556,10 @@ impl Game {
                     due.push((index, sent.time, Relayed::Input(sent.input)));
                 }
             }
+        }
+        // A shooting range's targets: their keys and turns, nothing else (`range_targets::Keys`).
+        if let Some(range) = self.range.as_mut() {
+            due.extend(range.due(clock).into_iter().map(|input| (input.place, input.time, Relayed::Input(input.input()))));
         }
         let id = self.id;
         let bots_clock = self.bots_clock(clock);

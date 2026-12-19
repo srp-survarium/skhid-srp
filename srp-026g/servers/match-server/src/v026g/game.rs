@@ -1319,8 +1319,10 @@ pub(crate) struct Game {
     pings_logged_at: u32,
     /// Since when a match with test bots has had no real client connected.
     bots_alone_since: Option<Instant>,
-    /// By place: the script of the server's own bot ([`driven`]).
-    drives: Vec<Option<super::drive::Drive>>,
+    /// By place: what drives the server's own place ([`driven`]): a script, or a shooting range's target.
+    drives: Vec<Option<driven::PlaceDriver>>,
+    /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
+    range: Option<super::range_targets::RangeTargets>,
     /// The server's bots that walk the map, with `SRP_MAPDATA_DIR`
     /// ([`driven`], stage 2).
     walkers: Option<driven::Walkers>,
@@ -1364,6 +1366,7 @@ impl Game {
             formed.kind,
         );
         log_unread_kits(&formed, 0);
+        let (drives, range) = Self::new_drives(&formed);
         Self {
             id: formed.match_id,
             port,
@@ -1416,7 +1419,8 @@ impl Game {
             stand_ins: Vec::new(),
             recording: None,
             afk,
-            drives: Self::new_drives(&formed),
+            drives,
+            range,
             walkers,
             formed,
         }
@@ -1424,6 +1428,10 @@ impl Game {
 
     /// Records this match from now on (`SRP_RECORD_DIR`): its header first.
     pub(crate) fn start_recording(&mut self, recorder: &Recorder, now: Instant) {
+        // A shooting range is practice: nothing of it is kept.
+        if self.formed.kind == session::v026g::match_kind::MatchKind::ShootingRange {
+            return;
+        }
         let map = self.formed.played.map();
         let header = serde_json::json!({
             "match_id": format!("{:#x}", self.id),

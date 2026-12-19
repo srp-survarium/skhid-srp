@@ -148,6 +148,8 @@ pub mod check_bench;
 /// The input script of a bot: the test bot's (`srp-bot --drive`) and the
 /// server's own bot places' (`MatchPlayer::driven`).
 pub mod drive;
+/// The shooting range's targets: stand, crouch and walk, and nothing else.
+mod range_targets;
 mod game;
 /// Every upload checked before it is relayed; callable offline too.
 pub mod world_validation;
