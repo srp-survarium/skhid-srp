@@ -30,6 +30,16 @@ makes the map.
   `v0.10b`, drawing shared textures from the earlier 0.69d packs (`--shared-pack`), then the
   donor's minimap and loading picture (`ui.py`) and the check that the edit list is made of
   `donor.json`. It prints the sha256 of `pack.json` for the pack's row of `release/content.tsv`.
+- `built.py`: the pack's built project against the keys the game's patches read at its root. The
+  converter adds every root key of its template that the donor lacks as an empty table; over the
+  players' base (the local form's target) the template, Vostok's day, carries our `srp_lamps` and
+  `srp_sound_environments`, so the range's project got both empty. The lamp patch refuses an
+  `srp_lamps` without its version and rows with a panic: the game crashed while loading the range
+  (2026-12-19). The sound zones' reader only leaves them off. The range has neither, so `build.sh`
+  takes the empty ones out of the pack's project (`built.py strip`, a filled one is refused) and
+  the project must carry no `srp_*` root key (`built.py check`; `test_built.py` in the
+  `range-edits` check). An edit list cannot do it: `remove_key` refuses a key no file has, and the
+  release form, over the stock db, never has them.
 - `ui.py`: the HUD minimap (0.69d's frame, centre (-38, 4), half-extents 100 x 90 m, its height padded
   to 100 m for 0.26g's square frame; `Minimap.as`) and the loading picture; `flash/lobby_menu/map_tiles.py`
   makes its rooms tile.

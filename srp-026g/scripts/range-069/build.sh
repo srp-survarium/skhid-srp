@@ -13,7 +13,7 @@
 #   PACKS        the packs folder (<id>-<version>): the earlier 0.69d packs of release/content.tsv
 #                are drawn from (--shared-pack), and range-069-2 is written there
 #   OUT          a new folder: the bundle, the donor's pictures
-# Then ui.py's pictures, whether content-edit/range-069-1.json is make_edits.py's, and pack.json's
+# Then the converter's empty srp_* tables out of the pack's project (built.py), ui.py's pictures, whether content-edit/range-069-1.json is make_edits.py's, and pack.json's
 # sha256 for release/content.tsv.
 set -euo pipefail
 local_unshared=0
@@ -46,6 +46,10 @@ done
     --donor-db "$donor" --target-db "$stock" "${args[@]}" --output "$out/bundle"
 "$port" pack from-bundle --base-db "$stock" --bundle "$out/bundle" \
     --output "$packs/range-069-2" --id range-069 --version 2
+# The converter copies its template's root keys the donor lacks as empty tables: over the players' base
+# that is srp_lamps (an empty one crashes the game at the map's load) and srp_sound_environments. The
+# range has neither: built.py takes them out of the pack's project and checks it carries no srp_* key.
+"${PYTHON:-python3}" -I "$here/built.py" strip "$packs/range-069-2/files/projects/v069d_shooting_range/day_4/client_project"
 for picture in minimap:ui_hud_maps loading:ui_loading; do
     "$port" extract --db "$donor" --path "flash_movies/textures/${picture#*:}/shooting_range.png" \
         --output "$out/donor-${picture%%:*}.png"
