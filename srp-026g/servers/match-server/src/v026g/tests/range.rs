@@ -10,7 +10,7 @@ use survarium::v026g::shooting_range::{Stations, fixtures};
 
 use super::{Bench, MAP_TDM, session_of, setup};
 use crate::v026g::drive::key;
-use crate::v026g::registry::{CreateError, JoinError, MatchPlayer, RangeError, start_of};
+use crate::v026g::registry::{CreateError, GivenMatchId, JoinError, MatchPlayer, RangeError, Seat, start_of};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings};
 
 /// The donor's stations, for every range of a test registry (the test data has no range map).
@@ -156,4 +156,30 @@ fn a_shooting_range_needs_stations_and_its_roster() {
             assert_eq!(start_of(kind, places), Start::of_roster(places), "{kind:?}");
         }
     }
+}
+
+/// A range's local host makes its match under the id its setup names (the one the lobby's `82` told the game): that id
+/// seats the player; it is refused while a match has it; 0 and a static info's id are no such id; the ids the registry
+/// picks itself never take it.
+#[test]
+fn a_match_is_made_under_a_given_id_once() {
+    assert_eq!(GivenMatchId::new(0), None);
+    assert_eq!(GivenMatchId::new(0x8000_1234), None);
+    let given = GivenMatchId::new(0x1234_5678).expect("an id");
+    let registry = MatchRegistry::new("127.0.0.1", 1236).with_range_stations(stations());
+    let ticket = registry.create_growing_as(given, range_setup()).expect("made");
+    assert_eq!(ticket.match_id, 0x1234_5678);
+    assert_eq!(registry.seat(session_of(0)), Some(Seat { match_id: 0x1234_5678, place: 0 }));
+    let formed = registry.formed(0x1234_5678).expect("formed");
+    assert!(formed.growing_roster, "the range's pool is the growing roster's");
+    assert_eq!(formed.places.len(), 9);
+    // Another player's range under the same id: refused, nothing seated.
+    let mut other = range_setup();
+    other.players[0].session_id = session_of(30);
+    assert_eq!(registry.create_growing_as(given, other.clone()), Err(CreateError::IdInUse(0x1234_5678)));
+    assert_eq!(registry.seat(session_of(30)), None);
+    // The registry's own ids go on beside it.
+    let own = registry.create_growing(other).expect("made under an id of its own");
+    assert_ne!(own.match_id, 0x1234_5678);
+    assert_eq!(registry.match_count(), 2);
 }

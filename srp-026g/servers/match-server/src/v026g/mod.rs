@@ -199,14 +199,14 @@ use std::time::Duration;
 use udp_transport::{Config, Table};
 
 pub use registry::{
-    CreateError, DRAW, IdleRemoved, JoinError, LiveMatch, LivePhase, LiveStanding, MatchEnd,
+    CreateError, DRAW, GivenMatchId, IdleRemoved, JoinError, LiveMatch, LivePhase, LiveStanding, MatchEnd,
     MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, RejoinHold,
     ResultsSink, Seat, VoiceSeat, pool_race_tier, static_id,
 };
 pub use replay::{replays_from_env, replays_of};
 pub use bots::tuning::LiveTuning;
 pub use bots::tuning::LoadedTuning;
-pub use server::{bot_tuning_from_env, run, run_on, run_on_with_replays};
+pub use server::{bot_tuning_from_env, run, run_alone, run_on, run_on_with_replays};
 pub use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 /// What becomes of an input that comes after its tick is final for the
@@ -352,6 +352,10 @@ pub(crate) struct Settings {
     /// unset defaults to `available_parallelism().clamp(1, 4)` in [`Settings::from_env`]).
     pub match_threads: usize,
     pub timing: Timing,
+    /// The patch revision a game is taken to have when the session store does not know its session (what its clock is
+    /// corrected by, `game_clock::factor`): 0 on a server whose lobby signs its games in; a shooting range's local host,
+    /// which has no lobby, gives its own folder's ([`run_alone`]).
+    pub unknown_revision: u8,
 }
 
 impl Default for Settings {
@@ -373,6 +377,7 @@ impl Default for Settings {
             released_executable: None,
             match_threads: 1,
             timing: Timing::default(),
+            unknown_revision: 0,
         }
     }
 }
@@ -559,6 +564,7 @@ impl Settings {
                 default_match_threads(),
             )
             .clamp(1, 8) as usize,
+            unknown_revision: 0,
         }
     }
 }

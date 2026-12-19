@@ -54,6 +54,23 @@ pub fn static_id(match_id: u32) -> u32 {
     match_id | STATIC_ID_BIT
 }
 
+/// A match id chosen before the match is made, by a lobby that already told its game (its `82`): a shooting range's
+/// setup's, which the range's local host makes its one match under ([`MatchRegistry::create_growing_as`]). Never 0 and
+/// never a [`static_id`], as the ids the registry picks itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct GivenMatchId(u32);
+
+impl GivenMatchId {
+    /// `None` for 0 or an id with the static info's bit.
+    pub fn new(match_id: u32) -> Option<Self> {
+        (match_id != 0 && match_id & STATIC_ID_BIT == 0).then_some(Self(match_id))
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
 /// What a match of `kind` tells its games of its room (the static info's
 /// private room entry, `collision-view.md`): a room's with a PIN, with bots
 /// or without, is private; any other match is not. Its first players and
@@ -162,6 +179,8 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
+    /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
+    IdInUse(u32),
 }
 
 impl std::fmt::Display for CreateError {
@@ -183,6 +202,7 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
+            Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
 }
@@ -610,24 +630,25 @@ pub struct MatchRegistry {
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
     pool_race_tier: arms_race::Tier,
     /// TEST ONLY: the stations every shooting range of this registry plays, whatever its map (the test data has no
-    /// range map).
-    #[cfg(test)]
+    /// range map). Also in the tests of the crates that enable `test-support`.
+    #[cfg(any(test, feature = "test-support"))]
     test_range_stations: Option<&'static Stations>,
 }
 
 impl MatchRegistry {
     /// The stations a shooting range plays on `map` ([`range_stations`]).
     fn range_stations_of(&self, map: &maps::MapMode) -> Result<&'static Stations, RangeError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(stations) = self.test_range_stations {
             return Ok(stations);
         }
         range_stations(map)
     }
 
-    /// TEST ONLY: every shooting range of this registry plays `stations` ([`Self::range_stations_of`]).
-    #[cfg(test)]
-    pub(crate) fn with_range_stations(mut self, stations: &'static Stations) -> Self {
+    /// TEST ONLY: every shooting range of this registry plays `stations` ([`Self::range_stations_of`]): in this crate's
+    /// tests, and in those of a crate that enables the feature `test-support` (the test data has no range map).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_range_stations(mut self, stations: &'static Stations) -> Self {
         self.test_range_stations = Some(stations);
         self
     }
@@ -643,7 +664,7 @@ impl MatchRegistry {
             }),
             bot_pockets: BotPocketKit::default(),
             pool_race_tier: arms_race::Tier::Full,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             test_range_stations: None,
         }
     }
@@ -716,9 +737,28 @@ impl MatchRegistry {
 
     pub(crate) fn create_with_dialect(
         &self,
+        setup: MatchSetup,
+        now: Instant,
+        growing_roster: bool,
+    ) -> Result<MatchTicket, CreateError> {
+        self.create_under(setup, now, growing_roster, None)
+    }
+
+    /// [`Self::create_growing`] under the id `match_id`, which a lobby chose and already told its game: a shooting
+    /// range's local host makes its one match so (`srp_offline range`), and its game's static info carries
+    /// [`static_id`] of it, as any match's. An id that is a match's here already is refused
+    /// ([`CreateError::IdInUse`]); the ids the registry picks itself go on as before.
+    pub fn create_growing_as(&self, match_id: GivenMatchId, setup: MatchSetup) -> Result<MatchTicket, CreateError> {
+        self.create_under(setup, Instant::now(), true, Some(match_id))
+    }
+
+    /// The one maker of a match: under `given`, or under an id of the registry's own when `None`.
+    fn create_under(
+        &self,
         mut setup: MatchSetup,
         now: Instant,
         growing_roster: bool,
+        given: Option<GivenMatchId>,
     ) -> Result<MatchTicket, CreateError> {
         if setup.players.is_empty() || setup.players.len() > MAX_PLAYERS {
             return Err(CreateError::Roster(setup.players.len()));
@@ -773,18 +813,27 @@ impl MatchRegistry {
                 });
             }
         }
-        let mut match_id = inner.last_id;
-        loop {
-            // Never 0, never one in use, never a [`static_id`].
-            match_id = match_id.wrapping_mul(0x9E37_79B1).wrapping_add(0x7F4A_7C15);
-            if match_id != 0
-                && match_id & STATIC_ID_BIT == 0
-                && !inner.matches.contains_key(&match_id)
-            {
-                break;
+        let match_id = match given {
+            Some(given) if inner.matches.contains_key(&given.get()) => {
+                return Err(CreateError::IdInUse(given.get()));
             }
-        }
-        inner.last_id = match_id;
+            Some(given) => given.get(),
+            None => {
+                let mut match_id = inner.last_id;
+                loop {
+                    // Never 0, never one in use, never a [`static_id`].
+                    match_id = match_id.wrapping_mul(0x9E37_79B1).wrapping_add(0x7F4A_7C15);
+                    if match_id != 0
+                        && match_id & STATIC_ID_BIT == 0
+                        && !inner.matches.contains_key(&match_id)
+                    {
+                        break;
+                    }
+                }
+                inner.last_id = match_id;
+                match_id
+            }
+        };
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
