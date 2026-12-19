@@ -36,6 +36,10 @@ SamplerComparisonState		s_shmap;	//	Special comare sampler
 
 // Textures
 Texture2D 			t_base;
+// 0.26g: a surface's roughness and fresnel maps bind between t_base and the G-buffer targets (the
+// decal bake's and the deferred decals' slots)
+Texture2D			t_roughness;
+Texture2D			t_fresnel;
 
 #ifdef USE_MSAA
 Texture2DMS<half4, MSAA_SAMPLES>	
