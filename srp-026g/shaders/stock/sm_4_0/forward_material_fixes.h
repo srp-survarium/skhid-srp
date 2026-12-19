@@ -7,16 +7,13 @@
 #ifndef FORWARD_MATERIAL_FIXES_H_INCLUDED
 #define FORWARD_MATERIAL_FIXES_H_INCLUDED
 
-// vertex input headers: get_material_parameters' normal of the beam trails (the view-space normal,
-// as the particles') and of the grass (the basis' third column, normalized), as 0.26g has them (the
-// forward and G-buffer programs of both types read them so)
+// grassmesh_vertex_input.h: get_material_parameters' normal of the grass, the basis' third column
+// normalized, as 0.26g has it (the forward and G-buffer programs read it so)
 void fix_material_normal( inout material_parameters parameters, vertex_output_struct input )
 {
-#if CONFIG_VERTEX_INPUT_TYPE==PARTICLE_BEAMTRAIL_VERTEX_INPUT_TYPE
-	parameters.normal 					= mul(m_V, float4(input.normal, 0.0f)).xyz;
-#elif CONFIG_VERTEX_INPUT_TYPE==GRASSMESH_VERTEX_INPUT_TYPE
+#if CONFIG_VERTEX_INPUT_TYPE==GRASSMESH_VERTEX_INPUT_TYPE
 	parameters.normal 					= normalize(float3( input.tbn_x.z, input.tbn_y.z, input.tbn_z.z ));
-#endif // #if CONFIG_VERTEX_INPUT_TYPE==PARTICLE_BEAMTRAIL_VERTEX_INPUT_TYPE
+#endif // #if CONFIG_VERTEX_INPUT_TYPE==GRASSMESH_VERTEX_INPUT_TYPE
 }
 
 // psf_tc_modifiers.h: psf_calculate_sequence_tc with the frame's border, the uv inset by border/1024
