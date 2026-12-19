@@ -68,12 +68,18 @@ Texture2D 			t_dn_a;                	//
 // Lighting/shadowing phase                     //
 
 //uniform sampler2D       s_depth;                //
+// 0.26g: the normal, diffuse, parameters and position targets in this order (every family's
+// texture slots that read two of them)
 #ifdef USE_MSAA
-Texture2DMS<half4, MSAA_SAMPLES>	t_position;	
 Texture2DMS<half4, MSAA_SAMPLES>	t_normal;	
+Texture2DMS<half4, MSAA_SAMPLES>	t_diffuse;	// rgb.a = diffuse.gloss
+Texture2DMS<half4, MSAA_SAMPLES>	t_parameters;
+Texture2DMS<half4, MSAA_SAMPLES>	t_position;	
 #else
-Texture2D	t_normal;
-Texture2D	t_position;
+Texture2D	t_normal;	
+Texture2D	t_diffuse;	// rgb.a = diffuse.gloss
+Texture2D	t_parameters;
+Texture2D	t_position;	
 #endif
 Texture2D	t_lmap;		// 2D/???cube projector lightmap
 Texture3D	t_material;	//	smp_material
@@ -85,10 +91,8 @@ Texture2D	t_decals_normal;
 //////////////////////////////////////////////////////////////////////////////////////////
 // Combine phase                                //
 #ifdef USE_MSAA
-Texture2DMS<half4, MSAA_SAMPLES>	t_diffuse;	// rgb.a = diffuse.gloss
 Texture2DMS<half4, MSAA_SAMPLES>	t_accumulator;      	// rgb.a = diffuse.specular
 #else
-Texture2D	t_diffuse;	// rgb.a = diffuse.gloss
 Texture2D	t_accumulator;      	// rgb.a = diffuse.specular
 #endif
 //uniform sampler2D       s_generic;              //
