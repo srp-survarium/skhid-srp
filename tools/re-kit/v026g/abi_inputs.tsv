@@ -8820,3 +8820,14 @@ va	name	location	role	basis
 0x00201080	survarium::game_options::tick	ESI	the options: [[+0Ch]+108h]+4 and [[+10h]+108h]+4 the two movies	observed
 0x002015e0	survarium::game_options::on_keyboard_action	entry ESP+4	the input world (process_keyboard 0x1FDD70's ECX, 0x2016AF)	observed
 0x002080c0	survarium::game_options::input_priority	ECX	the handler, unread (game_options', the console's and the chat's input_priority)	observed
+0x003c3840	vostok::render::resource_manager::release_impl<vostok::render::vs_data>	EAX	the resource manager	observed
+0x003c3840	vostok::render::resource_manager::release_impl<vostok::render::vs_data>	entry ESP+4	the vertex shader whose references reached 0	observed
+0x003c38f0	vostok::render::resource_manager::release_impl<vostok::render::gs_data>	EAX	the resource manager	observed
+0x003c38f0	vostok::render::resource_manager::release_impl<vostok::render::gs_data>	entry ESP+4	the geometry shader whose references reached 0	observed
+0x003c39a0	vostok::render::resource_manager::release_impl<vostok::render::ps_data>	EAX	the resource manager	observed
+0x003c39a0	vostok::render::resource_manager::release_impl<vostok::render::ps_data>	entry ESP+4	the pixel shader whose references reached 0 (effect_compiler::begin_pass 0x3DA1CF, and seven more callers)	observed
+0x003c7700	vostok::render::resource_manager::find_xs_hw [descriptive]	EAX	the key: the name's address at +0, the 16-byte configuration at +8	observed
+0x003c7700	vostok::render::resource_manager::find_xs_hw [descriptive]	entry ESP+4	the registry's header (the manager's +8803Ch, +88054h or +8806Ch)	observed
+0x003c7d50	vostok::render::res_xs_hw<vostok::render::vs_data>::~res_xs_hw	EAX	the vertex shader	observed
+0x003c7da0	vostok::render::res_xs_hw<vostok::render::gs_data>::~res_xs_hw	EAX	the geometry or pixel shader	observed
+0x003def50	vostok::render::gs_data::gs_data	EAX	the shader's data (the res_xs_hw's +4)	observed
