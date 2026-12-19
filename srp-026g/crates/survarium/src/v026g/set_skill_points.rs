@@ -1,7 +1,7 @@
 //! The ranks an armour set's skill points buy (`docs/notes/set-skill-points.md`): a skill build's
 //! **set ranks**, kept beside its own ranks, in the trees of sets that give points
-//! ([`super::armour_sets::SkillPoints`]). A kit that wears such a set whole has them on top of the
-//! build ([`merged`]); another kit of the same loadout does not.
+//! ([`super::armour_sets::SkillPoints`]). A loadout one of whose kits wears such a set whole has
+//! them on top of the build in all its kits ([`merged`]); a tree's points do not stack.
 //!
 //! Set ranks are valid ([`validate`]) beside own ranks that are valid alone
 //! ([`SkillsTree::validate`] against the level), when:
@@ -10,8 +10,9 @@
 //!   its levels, exclusive pairs).
 //!
 //! They buy any skill of the tree (the owner, 2026-12-19: "considering those are just normal
-//! points"): one that opens a pocket opens it in the kit wearing the set, and a piece taken off
-//! trims the kit to its layout without it as any gear taken off does (`Account::kit_ranks`).
+//! points"): one that opens a pocket opens it in every kit of the loadout, and a piece taken off
+//! that ends the loadout's set of the tree trims its kits to their layout without it, as any gear
+//! taken off does (`Account::loadout_ranks`).
 //!
 //! Own ranks never hang on set points: a row opens for them by their own points.
 
@@ -57,8 +58,8 @@ fn tree_of(id: u16) -> u16 {
     id / 100
 }
 
-/// `own` and `set` merged rank by rank, sorted by id: the ranks in effect of a kit that wears the
-/// sets of `set`'s trees whole.
+/// `own` and `set` merged rank by rank, sorted by id: the ranks in effect of a loadout one of whose
+/// kits wears a set of each of `set`'s trees whole.
 pub fn merged(own: &[(u16, u8)], set: &[(u16, u8)]) -> Ranks {
     let mut ranks: Ranks = own.iter().copied().filter(|&(_, points)| points > 0).collect();
     for &(id, points) in set.iter().filter(|&&(_, points)| points > 0) {
@@ -71,9 +72,9 @@ pub fn merged(own: &[(u16, u8)], set: &[(u16, u8)]) -> Ranks {
     ranks
 }
 
-/// The ranks of `set` in `tree`.
-pub fn in_tree(set: &[(u16, u8)], tree: u16) -> Ranks {
-    set.iter().copied().filter(|&(id, _)| tree_of(id) == tree).collect()
+/// The ranks of `set` in the trees `trees`.
+pub fn in_trees(set: &[(u16, u8)], trees: &[u16]) -> Ranks {
+    set.iter().copied().filter(|&(id, _)| trees.contains(&tree_of(id))).collect()
 }
 
 /// Whether `set` may be the set ranks beside `own` (valid alone) in `tree`, the points the sets
@@ -138,7 +139,7 @@ pub fn settle(
     trees.dedup();
     for at in trees {
         let points = u32::from(points_of(at).unwrap_or(0));
-        let mut spent: u32 = in_tree(&kept, at).iter().map(|&(_, p)| u32::from(p)).sum();
+        let mut spent: u32 = in_trees(&kept, &[at]).iter().map(|&(_, p)| u32::from(p)).sum();
         for (_, held) in kept.iter_mut().filter(|(id, _)| tree_of(*id) == at) {
             let back = u32::from(*held).min(spent.saturating_sub(points));
             *held -= back as u8;

@@ -291,6 +291,9 @@ fn relocate_covering(
     covered: &dyn Fn(u16) -> &'static [u8],
 ) -> Result<(), ActionError> {
     let before = account.kits[kit_index].slots;
+    // The loadout's ranks in effect: a set's piece put on or taken off may give or end a tree's set
+    // points for all its kits (`set-skill-points.md`).
+    let ranks_before = account.loadout_ranks();
     let mut slots = before;
     // The item this request took out of each slot.
     let mut taken = [None; KIT_SLOTS];
@@ -391,6 +394,7 @@ fn relocate_covering(
         kit.slots = slots;
         kit.revision = kit.revision.wrapping_add(1);
     }
+    account.follow_gear(ranks_before, SkillsTree::shared());
     Ok(())
 }
 

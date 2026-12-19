@@ -908,7 +908,7 @@ fn a_build_chosen_holds_the_kits_to_its_layout() {
     assert_eq!(account.kits[0].perks, pocket);
     // Loadout 1 takes build 2, which has no perk: its kit's slot is the container's again.
     assert!(choose_skill_build(&mut account, BuildId::ALL[1]));
-    assert!(!account.kit_has_perk(0, SlotPerk::ArtifactContainer));
+    assert!(!account.has_perk(SlotPerk::ArtifactContainer));
     assert_eq!(account.kits[0].perks, KitPerks::ALL_TAKEN);
     assert_eq!(account.presets[1].as_ref().map(|preset| preset.perks[0]), Some(pocket));
     // Build 1 taken back while loadout 2 carries it: its saved kit follows; build 2 does not.

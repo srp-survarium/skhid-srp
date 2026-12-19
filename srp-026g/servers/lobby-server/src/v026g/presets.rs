@@ -119,13 +119,12 @@ impl Core<'_> {
                     build: account.skill_builds.pick(number),
                 })
                 .collect();
-            // A kit's perks are its ranks' in effect: a set's ranks may hold one (`set-skill-points.md`).
+            let held = SlotPerk::ALL.map(|perk| account.has_perk(perk));
             let perks: Vec<(u32, [Option<PerkSlot>; 2])> = account
                 .kits
                 .iter()
-                .enumerate()
-                .map(|(index, kit)| {
-                    let choice = |perk: SlotPerk| account.kit_has_perk(index, perk).then_some(kit.perks.get(perk));
+                .map(|kit| {
+                    let choice = |perk: SlotPerk| held[perk.index()].then_some(kit.perks.get(perk));
                     (kit.id, SlotPerk::ALL.map(choice))
                 })
                 .collect();

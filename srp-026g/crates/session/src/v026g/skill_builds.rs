@@ -17,8 +17,8 @@ pub type Ranks = Vec<(u16, u8)>;
 pub struct SkillBuilds {
     builds: [Ranks; SKILL_BUILDS],
     /// By build: the ranks it bought with armour sets' skill points (`set-skill-points.md`), in the
-    /// trees of sets that give them; in effect in a kit that wears such a set whole
-    /// (`Account::kit_ranks`). Kept valid beside the build's own ranks by the account
+    /// trees of sets that give them; in effect in every kit of a loadout one of whose kits wears such a set whole
+    /// (`Account::loadout_ranks`). Kept valid beside the build's own ranks by the account
     /// (`Account::change_build`, `survarium::v026g::set_skill_points`).
     set_ranks: [Ranks; SKILL_BUILDS],
     /// By loadout, loadout 1 first.
