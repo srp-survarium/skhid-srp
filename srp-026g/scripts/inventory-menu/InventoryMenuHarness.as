@@ -70,7 +70,7 @@ package
       // A form of the set's helmet that covers the mask's slot (the Keeper's closed helmet).
       private static const CLOSED_HELMET:int = 9013;
 
-      // A sniper rifle the shop sells only at the locked seller, at a level the account has not
+      // A second rifle the shop sells only at the locked seller, at a level the account has not
       // reached: no seller sells it unlocked (no Buy at all). Offered from the range's steps on.
       private static const LOCKED_GUN:int = 9014;
 
@@ -179,7 +179,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("inventory-menu-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false),item(MASK,Category("MASKS"),"Mask",false),item(CLOSED_HELMET,Category("HELMETS"),"Closed helmet",false),item(LOCKED_GUN,Category("SNIPER_RIFLES"),"Locked rifle",false)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false),item(MASK,Category("MASKS"),"Mask",false),item(CLOSED_HELMET,Category("HELMETS"),"Closed helmet",false),item(LOCKED_GUN,Category("ASSAULT_RIFLES"),"Locked rifle",false)]);
             at = "the shop";
             var Shop:Class = C("survarium.controls.GangShop");
             shop = new Shop();
