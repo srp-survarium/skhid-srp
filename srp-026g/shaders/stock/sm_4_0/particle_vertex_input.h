@@ -10,6 +10,14 @@
 #include "common_functions.h"
 #include "common_cbuffers.h"
 #include "common_defines.h"
+// a family that lights the particles offscreen (offscreen_lighting_common.h, included before this) also
+// gets each vertex's fog, and its lighting or its view-space position and cascade
+#ifdef OFFSCREEN_LIGHTING_COMMON_H_INCLUDED
+#	include "atmospheric_scattering_common.h"
+#	include "fog_common.h"
+#	define OFFSCREEN_PARTICLE_VERTEX	1
+Texture2D	t_rayleigh_scattering;
+#endif // #ifdef OFFSCREEN_LIGHTING_COMMON_H_INCLUDED
 #include "vsf_tangent_space_transform.h"
 
 struct vertex_input_struct
@@ -40,6 +48,14 @@ struct vertex_output_struct
 	float3  binormal			: TEXCOORD2;
 	float2	tc					: TEXCOORD3;
 	float2	size				: TEXCOORD4;
+#if OFFSCREEN_PARTICLE_VERTEX
+	float4	fog					: TEXCOORD5;
+#	if GLOBAL_PARTICLE_QUALITY == 0
+	float4	lighting			: TEXCOORD6;
+#	else // #if GLOBAL_PARTICLE_QUALITY == 0
+	nointerpolation float4	view_position_and_cascade	: TEXCOORD7;
+#	endif // #if GLOBAL_PARTICLE_QUALITY == 0
+#endif // #if OFFSCREEN_PARTICLE_VERTEX
 #if CONFIG_USE_SUBUV	
 	float4	tc1					: TEXCOORD8;
 #endif // #if CONFIG_USE_SUBUV
@@ -47,7 +63,6 @@ struct vertex_output_struct
 
 void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct output)
 {
-	output.homogeneous_position = mul(m_VP, float4(input.position, 1.0f));
 	output.color	  			= input.color;
 	output.normal				= input.normal;
 	output.position				= input.position;
@@ -55,6 +70,18 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 	output.binormal				= -input.up;
 	output.tc		  			= input.tc;
 	output.size					= input.size;
+	// assigned after the copies: the offscreen family's schedule shows it
+	output.homogeneous_position = mul(m_VP, float4(input.position, 1.0f));
+#if OFFSCREEN_PARTICLE_VERTEX
+	// view_direction (TEXCOORD5) is the particle's centre: the fog and the lighting are the centre's
+	output.fog					= calculate_fog( input.view_direction - eye_position, to_sun_direction, t_rayleigh_scattering );
+	float3 view_position		= mul( m_V, float4( input.view_direction, 1.0f ) );
+#	if GLOBAL_PARTICLE_QUALITY == 0
+	output.lighting				= float4( offscreen_vertex_lighting( view_position, input.normal ), 1.0f );
+#	else // #if GLOBAL_PARTICLE_QUALITY == 0
+	output.view_position_and_cascade	= float4( view_position, offscreen_cascade( view_position ) );
+#	endif // #if GLOBAL_PARTICLE_QUALITY == 0
+#endif // #if OFFSCREEN_PARTICLE_VERTEX
 #if CONFIG_USE_SUBUV
 	output.tc1		  			= input.blend_tc;
 #endif // #if CONFIG_USE_SUBUV

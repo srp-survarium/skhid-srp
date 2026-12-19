@@ -188,10 +188,10 @@ motion_blur.vs	vs	1	548	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e
 motion_blur_apply.ps	ps	1	612	identical 1	near 0+0 instr 0%	1	0.26e:1 0.23h:1 0.20e:1
 motion_vectors_accumulation.ps	ps	51	75008	none	near 0+12 instr 2%	21	0.26e:21 0.23h:21 0.20e:51
 obb_light_accumulator.ps	ps	18	111200	near 0+0 instr 3%	far 0+0 instr 24%	0	-
-offscreen_particle_lighting.ps	ps	7680	44375424	none	none	3328	0.26e:3328 0.23h:3328
+offscreen_particle_lighting.ps	ps	7680	44375424	near 32+0 instr 8% of 64	none	3328	0.26e:3328 0.23h:3328
 olta.vs	vs	1	548	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 olta_blend.ps	ps	2	3936	far 0+0 instr 107%	far 0+0 instr 214%	0	0.20e:2
-particle_selected.ps	ps	1	620	none	near 0+0 instr 0%	1	0.26e:1 0.23h:1 0.20e:1
+particle_selected.ps	ps	1	620	identical 1	near 0+0 instr 0%	1	0.26e:1 0.23h:1 0.20e:1
 pick_lighting_luminace.ps	ps	1	1188	identical 1	far 0+0 instr 60%	1	0.26e:1 0.23h:1 0.20e:1
 pick_lighting_luminace.vs	vs	1	548	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 plane_spot_light_accumulator.ps	ps	18	124520	near 0+0 instr 3%	far 0+0 instr 22%	0	-
@@ -274,7 +274,7 @@ ui_font.ps	ps	1	692	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0
 vertex_base.vs	vs	153	629996	near 24+0 instr 2% of 64	far 24+0 instr 34% of 64	48	0.26e:48 0.23h:48 0.20e:153 0.1.1e:48 0.10b:48
 vertex_base_bake_decal_occlusion.vs	vs	15	81724	far 3+0 instr 14%	none	3	0.26e:3 0.23h:3 0.20e:15
 vertex_base_lpv.vs	vs	15	47628	far 5+0 instr 14%	far 5+0 instr 19%	5	0.26e:5 0.23h:5 0.20e:15 0.1.1e:5 0.10b:5
-vertex_base_offscreen_particle_lighting.vs	vs	960	5815872	none	none	192	0.26e:192 0.23h:192 0.20e:912
+vertex_base_offscreen_particle_lighting.vs	vs	960	5815872	near 32+0 instr 6% of 64	none	192	0.26e:192 0.23h:192 0.20e:912
 vertex_base_shadow.vs	vs	80	213056	far 24+0 instr 65% of 64	far 24+0 instr 19% of 64	24	0.26e:24 0.23h:24 0.20e:80 0.1.1e:24 0.10b:24
 vertex_base_shadow_batched.vs	vs	42	157824	near 19+0 instr 6%	far 19+0 instr 27%	19	0.26e:19 0.23h:19 0.20e:42 0.1.1e:19 0.10b:19
 vertex_base_unwrap.vs	vs	15	79984	far 3+0 instr 15%	none	3	0.26e:3 0.23h:3 0.20e:15
