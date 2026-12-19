@@ -3726,6 +3726,11 @@ INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Textu
 # patch 395 (delayed_catch_up_026g.asm)
 INSTALLS[0x245904] = (JUMP, "delayed_callbacks_queue::process 0x245860 after a chain's head played: delayed_chain_shift "
                       "makes the shift 0 for a head played late and goes on at the chain's loop 0x245910", None, None)
+# patch 418 (range_bench_026g.asm)
+INSTALLS[0x265EFE] = (JUMP, "start_item_upgrade 0x265DE0, its `push edi / push esi / call 0x265F80` "
+                      "(place_decal_markers(character, item), `ret 8`): range_bench_markers makes that call for "
+                      "every item but the shooting range's sandbox one (0xFFFFFE00), for which it releases the "
+                      "markers alone (0x2662E0), and goes on at 0x265F05", None, None)
 # patch 402 (cook_wake_026g.asm)
 INSTALLS[0x103125] = (JUMP, "resources_manager::add_resource_to_create 0x1030C0, its push onto a thread's own "
                       "to_create_resource: cook_wake_queued pushes, wakes that thread (0xF84D0) and goes on at "
