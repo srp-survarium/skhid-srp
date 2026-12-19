@@ -1,0 +1,9 @@
+#include "common.h"
+#include "block_compression_common.h"
+
+uint4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float3	block[16];
+	read_color_block( input.uv, block );
+	return	compress_color_block( block );
+}
