@@ -43,7 +43,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Turn and picture maths | - | `frame_warp/look.rs`, `frame_warp/homography.rs` | - |
 | Warp shader | - | `shaders/sm_4_0/present.ps` (pack `render-scale`) | - |
 | Turn at the present stage | 420 | `frame_warp.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
-| Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs` | turn at present |
+| Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs`, `vostok/context.rs` (our device context) | turn at present |
 | Click split | 421 | `frame_warp/split.rs` | stream, show records |
 | Measure | 422 | `frame_warp_stats.rs` | - |
 | Margin, effects, markers | 420 | - | show thread |
@@ -111,9 +111,20 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 
 - The finished frame is kept as layers the game no longer writes: the world (with the mask), the
   HUD drawn into its own layer.
-- A thread presents at the display's rate on the game's device (the immediate context under
-  `ID3D10Multithread` protection, its state saved and put back around each picture): newest
-  totals, matrix, world, HUD, Present, record.
+- The game is given a device context of our own in place of Direct3D's (the pointer the engine
+  keeps at device +180h, and the one handed to Scaleform): every call the game makes passes
+  through it to the real context. So the current state is known exactly at every call (no
+  reading back, nothing to put back by guesswork), and no second thread touches Direct3D: no
+  lock.
+- Step one: the calls are passed on as they come, on the render thread, and at each one the
+  context asks whether a picture is due. A due picture is drawn there and then: newest totals,
+  matrix, world, HUD, Present, record; then the state the game had is set again from what the
+  context knows. The render thread's own waits (for the logic's commands, the GPU sync, the
+  frame limit) wake for a due picture.
+- Step two, if step one's pictures come late while the render thread works without calling
+  Direct3D: the context records the frame's calls and a device thread plays them and shows the
+  pictures between them, as retail 0.69d splits its render in two threads. That also takes the
+  driver's time off the render thread.
 - The game's own Present is replaced by publishing the layers.
 
 ### Click split (patch 421, later stage)
