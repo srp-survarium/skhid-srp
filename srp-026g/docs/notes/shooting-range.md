@@ -182,8 +182,9 @@ What the updater starts once it has the setup (`servers/srp`: `offline::range`, 
      player's PC decides anything by these sums: the updater checks the files against the server's list itself, and
      the real server never sees this data.
    - What is left to read is 2.7 GB in 29 000 reads (2026-12-19, 109's files): the files the server reads, the
-     animation clips' lengths and the files a match asks games to hash. 14 s where by hashing it took 108 s; about
-     2 to 4 minutes on a hard disk (reckoned, not measured).
+     animation clips' lengths and the files a match asks games to hash. `srp_offline.exe` under Wine, the archives
+     over a slow path: ready after 18 s, 119 s by hashing. About 2 to 4 minutes on a hard disk (reckoned from the
+     reads, not measured).
    - One `range` at a time makes it (`server-game-data.lock`). A host the updater stopped waiting for is not ended:
      it finishes the data, finds no reader for its `ready` and exits, and the next try's host waits for that data or
      finds it made.
