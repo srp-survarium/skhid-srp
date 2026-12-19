@@ -21,7 +21,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
-| `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below), but `gbuffer_pass.ps`, begun (the tables give its count) |
+| `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below), but `gbuffer_pass.ps` and `terrain_gbuffer_pass.ps`, not finished (the tables give their counts) |
 | `recover.py` | the recovery harness, for any build's `resources.db` (below) |
 | `families.tsv`, `families-021d.tsv` | every 0.26g and 0.21d family: what source exists for it and how close it compiles (below) |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
@@ -252,7 +252,8 @@ families above read them.
 | `fill_reflective_shadow_map.ps` | 30 | 0.26g writes zeros to its three targets | minutes |
 | `editor_show_lpv_geometry.ps` | 1 | the LPV layout's colour, sRGB-encoded | minutes |
 | `gbuffer_nomaterial_pass.ps` | 30 | every target 0.5 | minutes |
-| `gbuffer_pass.ps` (begun) | 1,014 of 5,918 | the section below | hours |
+| `gbuffer_pass.ps` | 3,866 of 5,918 | the section below | hours |
+| `terrain_gbuffer_pass.ps` | 48 of 60 | the section below | an hour |
 | `gbuffer_emissive_pass.ps` | 142 | the alpha test samples `t_base` through `s_anisotropic`; the flicker `(sin(f * t * 2 * 3.14159265) * 0.5 + 1) * amplitude` when `.z > 0.5` (`6.283185f` is not the shipped float); `CONFIG_EMISSIVE` 2 samples `t_emission` (`psf_emissive.h`) at the uv scrolled by `uv_scrolling_parameters1`; the emission times the vertex colour's alpha (`parameters.color.a`: particles, beam trails, grass, coloured statics) | 30 min |
 
 ### The vertex inputs (`vertex_input.h` and the 13 headers it picks)
@@ -300,47 +301,68 @@ pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
   `material_parameters`: the cbuffer slots of the wind and G-buffer programs follow declaration order), where
   0.26g keeps `alpha_ref_parameter`, the wind, displacement and vertex-blend constants.
 
-### The G-buffer (`gbuffer_pass.ps`, begun) and what the next worker needs
+### The G-buffer (`gbuffer_pass.ps`, `terrain_gbuffer_pass.ps`) and what the next workers need
 
-`gbuffer_pass.ps` (5,918 permutations) is written over 0.26g's headers, as its records list them:
-`common_material.h` (`common.h` with `common_samplers_material.h`), `gamma_correction.h`, `psf_normal.h`
-(which opens `gbuffer.h`), `material.h`, `vertex_input.h`, `psf_parallax.h`. Proven so far (1,014 of 5,918 identical, 540 close, 4,364 differ):
-the pass without features and `CONFIG_TDIFFUSE`, `CONFIG_TNORMAL`, `CONFIG_TROUGHNESS`, `CONFIG_TFRESNEL`,
-`GLOBAL_SHADING_QUALITY` 3 (no difference in these), on every vertex type:
+`gbuffer_pass.ps` (5,918 permutations: 3,866 identical, 544 close, 1,508 differ) is written over 0.26g's headers, as its records list
+them: `common_material.h` (`common.h` with `common_samplers_material.h`), `gamma_correction.h`,
+`psf_normal.h` (which opens `gbuffer.h`), `material.h`, `vertex_input.h`, `psf_parallax.h`.
 
 - `common_samplers_material.h` takes `common_samplers.h`'s place (its guard): the material passes bind
   their textures in one order (`recover.py`'s reflection over all 5,918: `t_height_map`, `t_normal_waves` <
   `t_base` < `t_vertex_blended_diffuse` < `t_vertex_blended_tiled_mask` < `t_detail`, `t_diffuse_color_mask`
   < `t_specular_intensity` < `t_roughness` < `t_fresnel` < `t_detail_normal` < `t_normal` <
   `t_alphablended_normal`, `t_translucency`, `t_transparency` < `t_alphablended_diffuse` <
-  `t_vertex_blended_normal`; samplers `s_linear` < `s_anisotropic` < `s_base`, `s_detail`), which
-  `common_samplers.h`'s order (`t_base` first) cannot give. `$Globals`: the three `displacement_sequence_*`
-  (the static header) < `constant_parallax_scale` (`psf_parallax.h`) < `apply_sequence_to_normals_only`.
-- The normal: `face * parameters.normal` without a normal map (the interpolated basis' third column,
-  not normalized); with one, the basis' third column is flipped by the face, `psf_tnormal` (`.wy * 2 - 1`,
-  `z = sqrt(max(1 - dot, 0))`, `y` negated, normalized, sampled through `s_anisotropic`) goes through it and
-  the result is normalized. `gbuffer.h`'s `gbuffer_pack_normal`: `xy / max(sqrt(8 - 8 z), 1e-7) + 0.5`
-  (the listing's `0.000000` is `1e-7`: a `max` with 0 fxc would prove away).
-- Albedo `convert_from_linear_space(t_base.rgb * solid_color_specular.rgb)`, alpha 1; surface parameters
-  (`sfrp.x + sfrp.y * t_fresnel.g`, `(1 - (sfrp.z + sfrp.w * t_roughness.g)) * smoothness_multiplier`, 0,
-  `specular_color_parameter.x`), the maps through `s_anisotropic`.
-- Close, not solved: `CONFIG_ALPHA_TEST` (`clip(t_base.a - alpha_ref_parameter)`): the same instructions,
-  but the shipped blob swizzles the sample `.wxyz` and subtracts after the albedo's encode; tried the clip
-  before and after the albedo, an `if` discard, the alpha in its own local, a `.wxyz` read, the clip at
-  the end. The particle types (7, 8) are close without features.
-- Not begun: `CONFIG_TDETAIL`, `CONFIG_TDETAIL_NORMAL` with a normal map, `PARALLAX`, `TRANSLUCENCY`,
-  `TSPECULAR_COLOR`, the masked colours, fuzziness, normal waves, OLTA, uv scrolling, sequences, the
-  vertex blending (`VERTEX_BLENDED_*`; the coloured static's `TEXCOORD8.x` is its weight,
-  `material_parameters.vertex_blend`) and the alpha-blended normal. vostok's 0.10b `gbuffer_pass.ps`
-  (an inlined reconstruction) has most of their bodies.
-- `terrain_gbuffer_pass.ps` (60) is not begun: its records are `common_material.h`, `material.h`,
-  `vertex_input.h`, `gbuffer.h`, `gamma_correction.h`, `psf_normal.h`, `psf_parallax_terrain.h`; it
-  declares its own `texture_*` maps (`texture_mask` < `texture_diffuse_0..3` < `texture_normal_0..3` <
-  `texture_detail_0..1` < `texture_height_0..3`) and `$Globals` `constant_parallax_scale` <
-  `min_t_height_map` < `max_t_height_map` < `constant_tiles` < `constant_detail_tiles`; it encodes the
-  normal with the same `gbuffer_pack_normal`.
+  `t_vertex_blended_normal`; samplers `s_linear` < `s_anisotropic` < `s_base`, `s_detail`). `$Globals`: the
+  three `displacement_sequence_*` (the static header) < `constant_parallax_scale` (`psf_parallax.h`) <
+  `apply_sequence_to_normals_only`.
+- The normal: `face * parameters.normal` without a map (the basis' third column, not normalized; the
+  wires' is `(0, 0, 1)`); with one, the basis' third column is flipped by the face, `psf_tnormal` (`.wy * 2
+  - 1`, `z = sqrt(max(1 - dot, 0))`, `y` negated, normalized, through `s_anisotropic`) goes through it and
+  the result is normalized; the detail normal adds `(d.x, -d.y, 0) * smoothness²` (`d` from
+  `t_detail_normal` at `tc * detail_normal_parameters.zw`, times `.xy`) before the basis; normal waves
+  (no map) sum three scrolled reads of `t_normal_waves`, normalized, times `normal_waves_parameters.y`;
+  the alpha-blended normal lerps from `t_alphablended_normal`'s by `t_alphablended_diffuse.a` (`s_detail`,
+  at `detail_tc`). `gbuffer.h`'s `gbuffer_pack_normal`: `xy / max(sqrt(8 - 8 z), 1e-7) + 0.5`.
+- The albedo is a `float4` (`solid_color_specular.rgb` with alpha 1, times `t_base`): the alpha test clips
+  its `.a` (this is what put the sample in `.wxyz`); `CONFIG_TDETAIL` multiplies by `t_detail.x * 2` at
+  `detail_tc`, which the static meshes leave at 0 (as shipped: the read is at uv 0); the masked colour
+  lerps to `colour * constant_diffuse_mask_color` (or the hue matrix) by `t_diffuse_color_mask.x`
+  (`s_linear`); fuzziness (velvet, a `[branch]` on `fuzziness_parameters.z <= 1`) is written out;
+  encoded `convert_from_linear_space`.
+- Surface parameters: fresnel `sfrp.x + sfrp.y * t_fresnel.g`, smoothness `(1 - roughness) *
+  smoothness_multiplier` (roughness `sfrp.z + sfrp.w * t_roughness.g`), translucency `t_translucency.x`
+  (`s_linear`), specular `specular_color_parameter.x` (with `TSPECULAR_COLOR` times
+  `specular_intensity_ranges.x + .y * t_specular_intensity.x`, through `s_base`).
+- Vertex blending: the weight `saturate(pow(|vertex_blend|, (1 - mask)² * vbp.x) * vbp.y)`, the mask the
+  tiled mask (`psf_rotate_tc` by `vertex_blend_tiled_mask_parameters.yz` as sine and cosine, times `.x`)
+  or the albedo's alpha (`ALPHA_TEST_CONSIDER_VERTEX_BLEND`); technique 1 lerps the albedo (and the normal
+  with `VERTEX_BLENDED_NORMAL`) from the blended material's (at `tc * vbp.z`), technique 2 clips at
+  `weight - 0.4`. Without vertex colours the weight is 0.
+- UV scrolling: the normal map by `uv_scrolling_parameters0.xy`, the other maps by `.zw`.
+- Not identical (2,052): OLTA (one-layer transparency: the half-transparent texels of even rows are
+  discarded in a `[branch]`; the shipped schedule writes the smoothness before the test and the albedo
+  after it, which no placement tried gave), fuzziness (close: the smoothness product is scheduled one
+  place later), the particle types 7 and 8 (close: `face * normal` comes out with its operands the other
+  way; moving the face before `get_material_parameters` breaks the others), `PARALLAX` at shading quality
+  3 (the steep parallax: 0.26g's numbers are in the listings: 40 to 10 steps, offset -0.026, a fade under
+  20 m; not written), `SEQUENCE` (24: `psf_calculate_sequence_tc` at `tc + sequence_parameters.z / 1024`,
+  the albedo's uv lerped back by `apply_sequence_to_normals_only`; not written).
+- `terrain_gbuffer_pass.ps` (60: 48 identical, 12 differ): the layers read only where the raw mask is above 0.001 (a
+  `[branch]` each, `SampleGrad` with the gradients taken before the first branch), the mask normalized by
+  its sum, the detail pair (`* 0.5 + colour * 0.5`, or the overlay with `TERRAIN_BLEND_MODE`), albedo
+  `abs(colour)` (no encode), surface parameters `(0.04, (1 - g) * 1.4, 0, 2 - pow(linear g * 1.5, 1.9))`
+  with the albedo and the smoothness written before the normal; normal maps per layer (`SampleGrad`,
+  normalized through the basis, the sum by the mask normalized); without, the normalized basis column
+  (`mul(tangent_to_viewspace, (0, 0, 1))`: the wires' basis, not their `(0, 0, 1)`). Not written: the
+  steep parallax at shading quality 3 (12 permutations).
 - The lights worker's G-buffer reads (`light_ps_helper.h`) are the read side of the same encoding; they
   could move into `gbuffer.h` beside `gbuffer_pack_normal` once a family that needs both is recovered.
+- For the forward families and the particles (later workers): `get_material_parameters` is proven for
+  `tc`, `normal` (statics and skinned: the third basis column), `tangent_to_viewspace` (statics, skinned,
+  wires), `color` (coloured statics, particles), `vertex_blend` (coloured statics), `world_view_position`
+  (statics, for fuzziness); `detail_tc` is 0 for the statics, skinned and null meshes; the rest is 0.10b's
+  and unproven. `vertex_base_offscreen_particle_lighting.vs` needs the lights stack (`light_ps_helper.h`
+  and the light headers) over the particle header.
 
 ### The lights, the ambient and the shadows
 
