@@ -402,6 +402,13 @@ mod tests {
     }
 
     #[test]
+    fn the_sandbox_id_is_the_markers_caves() {
+        // range_bench_026g.asm RANGE_BENCH_ITEM
+        assert_eq!(SANDBOX_ITEM, 0xFFFF_FE00);
+        assert_eq!(ATTACHMENT_ITEM + u32::from(Slot::SecondSight.byte()), 0xFFFF_FE16);
+    }
+
+    #[test]
     fn the_arguments_parse_whole_or_not_at_all() {
         assert!(request([0; 4], 0, 0, 0).is_some());
         assert_eq!(request([0; 4], 2, 0, 0), None);

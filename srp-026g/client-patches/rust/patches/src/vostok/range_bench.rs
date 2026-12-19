@@ -26,13 +26,13 @@ use crate::raw;
 
 /// The sandbox weapon's item id: one no item has (srp's item ids count up from 1). The
 /// markers' cave (range_bench_026g.asm RANGE_BENCH_ITEM) knows it.
-pub const SANDBOX_ITEM: u32 = 0xFFFF_FE00;
+pub const SANDBOX_ITEM: u32 = u32::MAX - 0x1FF;
 /// A profile's item records (the constructor makes 69).
 const ITEMS: usize = 69;
 /// The kit slot of the weapon in the hands (weapon 1).
 const WEAPON_1: usize = 7;
 /// A new record's condition: whole (a stack's count would be its count).
-const WHOLE: u32 = 1_000_000;
+const WHOLE: u32 = 1000 * 1000;
 /// The kits a profile has at most.
 const KITS: u8 = 3;
 const LABEL: &CStr = c"srp range bench scratch";
@@ -291,7 +291,7 @@ impl<'c> SandboxFind<'c> {
                 *scratch.item_count() = (index + 1) as u8;
             }
             *slot = index as u16;
-            let revision = (*state.serial()).wrapping_add(1) | 0x8000_0000;
+            let revision = (*state.serial()).wrapping_add(1) | 1 << 31;
             *state.serial() = revision;
             *scratch.kit_revisions().at(usize::from(kit)).value() = revision;
             let answer = self.frame.answer().ok_or(NotShown::NoLobby)?;
