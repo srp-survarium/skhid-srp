@@ -235,6 +235,163 @@ static void check_warp(ID3D11PixelShader *old, ID3D11PixelShader *new, ID3D11Res
     set_warp(NO_WARP);
 }
 
+/* A shader resource of `width` x `height` RGBA8 texels. */
+static ID3D11Resource *picture_texture(int width, int height, ID3D11ShaderResourceView **view) {
+    D3D11_TEXTURE2D_DESC desc = {
+        .Width = width, .Height = height, .MipLevels = 1, .ArraySize = 1, .SampleDesc = {1, 0},
+        .Format = DXGI_FORMAT_R8G8B8A8_UNORM, .BindFlags = D3D11_BIND_SHADER_RESOURCE, .Usage = D3D11_USAGE_DEFAULT,
+    };
+    ID3D11Texture2D *tex;
+    OK(ID3D11Device_CreateTexture2D(device, &desc, NULL, &tex));
+    OK(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)tex, NULL, view));
+    return (ID3D11Resource *)tex;
+}
+
+/* Frame warp's margin (frame-warp.md, "The margin"): the frame is W x H, the
+ * picture shown its middle of `sw` x `sh` from (ox, oy), the first two rows'
+ * w of srp_frame_warp. */
+static void set_crop(const float rows[12], int ox, int oy) {
+    float with[12];
+    memcpy(with, rows, sizeof(with));
+    with[3] = ox;
+    with[7] = oy;
+    set_warp(with);
+}
+
+static int fail_pixel(const char *what, int percent, int x, int y, Pixel got, Pixel want) {
+    fprintf(stderr, "margin %s at %d%%, %d,%d: %d %d %d %d against %d %d %d %d\n", what, percent, x, y,
+            got.r, got.g, got.b, got.a, want.r, want.g, want.b, want.a);
+    return 1;
+}
+
+/* No turn with a margin: @5 draws the frame's middle as @3 draws the middle
+ * alone. At 100% byte for byte whatever the margin holds (the output pixel's
+ * own texel); at 125% and 150% byte for byte wherever the resolve's 5 x 5 stays
+ * in the middle, and everywhere when the margin holds the middle's edge
+ * repeated (what @3's clamp reads there). */
+static void check_margin_crop(ID3D11PixelShader *old, ID3D11PixelShader *new, ID3D11Resource *frame,
+                              ID3D11ShaderResourceView *frame_view, ID3D11Resource *out, ID3D11Resource *read) {
+    static Pixel image[H][W], middle[H][W], got[H][W], want[H][W];
+    static const struct { int percent, sw, sh, ow, oh; } cases[] = {
+        {100, 48, 48, 48, 48}, {100, 40, 52, 40, 52}, {125, 40, 40, 32, 32}, {150, 48, 48, 32, 32},
+    };
+    for (unsigned c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+        int sw = cases[c].sw, sh = cases[c].sh, ow = cases[c].ow, oh = cases[c].oh, percent = cases[c].percent;
+        int ox = (W - sw) / 2, oy = (H - sh) / 2;
+        ID3D11ShaderResourceView *middle_view;
+        ID3D11Resource *alone = picture_texture(sw, sh, &middle_view);
+        for (int repeated = 0; repeated < 2; ++repeated) {
+            for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x)
+                image[y][x] = (Pixel){noise(), noise(), noise(), noise()};
+            if (repeated)
+                for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+                    int cx = x < ox ? ox : x >= ox + sw ? ox + sw - 1 : x;
+                    int cy = y < oy ? oy : y >= oy + sh ? oy + sh - 1 : y;
+                    image[y][x] = image[cy][cx];
+                }
+            for (int y = 0; y < sh; ++y) for (int x = 0; x < sw; ++x) middle[y][x] = image[y + oy][x + ox];
+            ID3D11DeviceContext_UpdateSubresource(ctx, frame, 0, NULL, image, sizeof(image[0]), 0);
+            ID3D11DeviceContext_UpdateSubresource(ctx, alone, 0, NULL, middle, sizeof(middle[0]), 0);
+            ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &middle_view);
+            set_warp(NO_WARP);
+            draw_into(old, out, read, ow, oh, want);
+            ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &frame_view);
+            int compared = 0;
+            for (int i = 0; i < 2; ++i) {
+                set_crop(i ? IDENTITY : NO_WARP, ox, oy);
+                draw_into(new, out, read, ow, oh, got);
+                for (int y = 0; y < oh; ++y) for (int x = 0; x < ow; ++x) {
+                    int mx = (int)floor((x + .5) * sw / ow), my = (int)floor((y + .5) * sh / oh);
+                    int inside = percent == 100 || (mx >= 2 && my >= 2 && mx + 2 < sw && my + 2 < sh);
+                    if (!repeated && !inside) continue;
+                    ++compared;
+                    if (memcmp(&got[y][x], &want[y][x], sizeof(Pixel)) && fail_pixel("crop", percent, x, y, got[y][x], want[y][x]))
+                        exit(1);
+                }
+            }
+            printf("D3D11 margin %d%%, %dx%d of %dx%d from %d,%d, margin %s: %d pixels as @3's of the middle alone\n",
+                   percent, sw, sh, W, H, ox, oy, repeated ? "the edge repeated" : "random", compared / 2);
+        }
+        ID3D11ShaderResourceView_Release(middle_view);
+        ID3D11Resource_Release(alone);
+    }
+    set_warp(NO_WARP);
+}
+
+/* Turned with a margin, at 100%: a turn of `by` frame pixels to the right
+ * shows the margin's texels (drawn), the stretch starting only at the frame's
+ * edge; the first person (frame columns 30..37) stays where the frame drew
+ * it, a fetch onto it walks past it. */
+static void check_margin_turn(ID3D11PixelShader *new, ID3D11Resource *frame, ID3D11Resource *depth,
+                              ID3D11Resource *out, ID3D11Resource *read) {
+    static Pixel image[H][W], got[H][W];
+    static float z[H][W];
+    const int sw = 48, sh = 48, ox = (W - sw) / 2, oy = (H - sh) / 2;
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        image[y][x] = (Pixel){x * 3, y * 4, 0, 255};
+        z[y][x] = x >= 30 && x < 38 ? .05f : .5f;
+    }
+    ID3D11DeviceContext_UpdateSubresource(ctx, frame, 0, NULL, image, sizeof(image[0]), 0);
+    ID3D11DeviceContext_UpdateSubresource(ctx, depth, 0, NULL, z, sizeof(z[0]), 0);
+    for (int by = 3; by <= 12; by += 9) {
+        /* output uv to frame uv: u_f = (u sw + ox + by) / W, v_f = (v sh + oy) / H */
+        const float rows[12] = {(float)sw / W, 0, (float)(ox + by) / W, 0, 0, (float)sh / H, (float)oy / H, 0, 0, 0, 1, 0};
+        set_crop(rows, ox, oy);
+        draw_into(new, out, read, sw, sh, got);
+        int stretched = 0;
+        for (int y = 0; y < sh; ++y) for (int x = 0; x < sw; ++x) {
+            int own = x + ox, fetch = x + ox + by > W - 1 ? W - 1 : x + ox + by;
+            int kept = own >= 30 && own < 38, walked = !kept && fetch >= 30 && fetch < 38;
+            Pixel p = got[y][x];
+            int ok = kept ? p.r == own * 3 && p.g == (y + oy) * 4
+                   : walked ? p.r / 3 >= 38 && p.r / 3 <= 40 && p.r % 3 == 0 && p.g == (y + oy) * 4
+                   : p.r == fetch * 3 && p.g == (y + oy) * 4;
+            stretched += !kept && !walked && x + ox + by > W - 1;
+            if (!ok || p.a != 255) {
+                fprintf(stderr, "margin turn of %d px at %d,%d: red %d green %d, %s\n", by, x, y, p.r, p.g,
+                        kept ? "the first person kept" : walked ? "a walk past the first person" : "a fetch");
+                exit(1);
+            }
+        }
+        printf("D3D11 margin turned %d px right: the margin's %d columns drawn, %d pixels stretched at the frame's edge\n",
+               by, by < ox ? by : ox, stretched);
+        if ((by <= ox) != (stretched == 0)) exit(1);
+    }
+    set_warp(NO_WARP);
+}
+
+/* No margin, turned: @5 draws @4's picture byte for byte (a frame without a
+ * margin turns exactly as before), the first person kept and walked past. */
+static void check_turned_as_v4(ID3D11PixelShader *v4, ID3D11PixelShader *new, ID3D11Resource *colour,
+                               ID3D11Resource *depth, ID3D11Resource *out, ID3D11Resource *read) {
+    static Pixel image[H][W], a[H][W], b[H][W];
+    static float z[H][W];
+    const float shifts[3][12] = {
+        {1, 0, 3.f / W, 0, 0, 1, 0, 0, 0, 0, 1, 0},
+        {1, 0, -5.f / W, 0, 0, 1, 2.f / H, 0, 0, 0, 1, 0},
+        {0.98f, 0.01f, 0.02f, 0, -0.01f, 1.01f, -0.01f, 0, 0.002f, 0, 1, 0},
+    };
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        image[y][x] = (Pixel){noise(), noise(), noise(), 255};
+        z[y][x] = (x >= 20 && x < 28) || (y >= 30 && y < 34) ? .05f : .5f;
+    }
+    ID3D11DeviceContext_UpdateSubresource(ctx, colour, 0, NULL, image, sizeof(image[0]), 0);
+    ID3D11DeviceContext_UpdateSubresource(ctx, depth, 0, NULL, z, sizeof(z[0]), 0);
+    for (int quarters = 4; quarters <= 6; ++quarters) {
+        int width = W * 4 / quarters, height = H * 4 / quarters;
+        for (int s = 0; s < 3; ++s) {
+            set_warp(shifts[s]);
+            draw_into(v4, out, read, width, height, a);
+            draw_into(new, out, read, width, height, b);
+            for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x)
+                if (memcmp(&a[y][x], &b[y][x], sizeof(Pixel)) && fail_pixel("none, turned", quarters * 25, x, y, b[y][x], a[y][x]))
+                    exit(1);
+        }
+    }
+    printf("D3D11 present: with no margin, three turns draw @4's picture byte for byte at 100%%, 125%%, 150%%\n");
+    set_warp(NO_WARP);
+}
+
 int main(void) {
     OK(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION,
                          &device, NULL, &ctx));
@@ -496,6 +653,11 @@ int main(void) {
     printf("D3D11 present: a warp never set and the identity draw @3's picture byte for byte at 100%%, 125%%, 150%%\n");
     ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &views[1]);
     check_warp(present_old, present, src[1], depth, out, read);
+    /* frame warp's margin (render-scale@5): none is @4's turn; one is the frame's middle */
+    ID3D11PixelShader *present_v4 = packaged_shader("present_v4.blob");
+    check_turned_as_v4(present_v4, present, src[1], depth, out, read);
+    check_margin_crop(present_old, present, src[1], views[1], out, read);
+    check_margin_turn(present, src[1], depth, out, read);
     printf("D3D11: both directions clear, edge %d..%d, wire %d..%d, camera, reset and present OK\n",
            low, high, wire_low, wire_high);
     return high - low > 48 || low <= 64 || high >= 192 ||

@@ -5,11 +5,15 @@
 Texture2D<float4> t_base;
 SamplerState s_accumulator;
 
-// Frame warp (docs/notes/frame-warp.md, "Warp shader"). The exe's present
-// stage sets both by name after the screen image's apply_pass. The rows take
-// an output pixel's (u, v, 1) to the frame's homogeneous texture
-// coordinates; w is unused. The buffer is this program's alone, so a warp
-// never set reads 0: 0 or the identity draws today's picture.
+// Frame warp (docs/notes/frame-warp.md, "Warp shader", "The margin"). The
+// exe's present stage sets both by name after the screen image's
+// apply_pass. The rows' xyz take an output pixel's (u, v, 1) to the frame's
+// homogeneous texture coordinates; the identity there is no turn. The first
+// two rows' w are the margin: the frame's texels left of and above the
+// picture shown, which is the frame's middle at the frame's own pixel
+// density (0: the frame is the picture). The buffer is this program's
+// alone, so a warp never set reads 0: 0 or the identity with no margin draws
+// today's picture.
 cbuffer srp_frame_warp_constants : register(b0)
 {
     row_major float3x4 srp_frame_warp;
@@ -49,8 +53,10 @@ float2 cubic(float2 d)
     return d < 1 ? inner : (d < 2 ? outer : 0);
 }
 
-// The 5x5 cubic resolve of a render scale above 100%.
-float4 resolve(float2 uv, float2 source_size, uint width, uint height, float2 footprint)
+// The 5x5 cubic resolve of a render scale above 100%: `uv` over a picture
+// of `source_size` texels whose first is the frame's `origin`, the texels
+// clamped to the frame's edges.
+float4 resolve(float2 uv, float2 source_size, int2 origin, uint width, uint height, float2 footprint)
 {
     float2 center = uv * source_size;
     int2 middle = int2(floor(center));
@@ -69,7 +75,7 @@ float4 resolve(float2 uv, float2 source_size, uint width, uint height, float2 fo
     [unroll] for (int y = 0; y < 5; ++y) {
         [unroll] for (int x = 0; x < 5; ++x) {
             int2 delta = int2(x, y) - 2;
-            int2 texel = clamp(middle + delta, 0, int2(width - 1, height - 1));
+            int2 texel = clamp(middle + delta + origin, 0, int2(width - 1, height - 1));
             float3 colour = t_base.Load(int3(texel, 0)).rgb;
             float3 light = decode(colour);
             sum += light * (weights[x].x * weights[y].y);
@@ -95,19 +101,27 @@ float4 resolve(float2 uv, float2 source_size, uint width, uint height, float2 fo
 }
 
 // The frame's picture at `uv` for an output pixel of `footprint` frame pixels.
-float4 present(float2 uv, float2 source_size, uint width, uint height, float2 footprint)
+// `uv` over a picture of `source_size` texels whose first is the frame's
+// `origin` (the margin's; the frame's uv with 0), for an output pixel of
+// `footprint` frame pixels. With a margin at 100% the output pixel's own
+// texel's centre, so the frame's middle is shown byte for byte; above it the
+// resolve of the middle, the same filter at the same phase as of a frame
+// without one.
+float4 present(float2 uv, float2 source_size, int2 origin, uint width, uint height, float2 footprint)
 {
     // At large resolutions interpolation can move the estimated width by a
     // fraction of a texel. The next supported scale is a full 25% larger.
     float4 picture;
-    if (all(footprint < 1.01))
-        picture = float4(t_base.SampleLevel(s_accumulator, uv, 0).rgb, 1);
-    else
-        picture = resolve(uv, source_size, width, height, footprint);
+    if (all(footprint < 1.01)) {
+        float2 at = any(origin != 0) ? (floor(uv * source_size) + float2(origin) + 0.5) / float2(width, height) : uv;
+        picture = float4(t_base.SampleLevel(s_accumulator, at, 0).rgb, 1);
+    } else {
+        picture = resolve(uv, source_size, origin, width, height, footprint);
+    }
     return picture;
 }
 
-// No warp: never set (0) or the identity.
+// No turn: never set (0) or the identity, whatever the margin.
 bool unturned()
 {
     float3 w = srp_frame_warp[2].xyz;
@@ -160,33 +174,40 @@ bool walk(float2 start, float2 step, float2 source_size, uint2 depth_size, out f
     return true;
 }
 
-float4 turned(float2 uv, float2 source_size, uint width, uint height, float2 footprint)
+// `uv` the output pixel's, `frame` the frame's size in texels, `shown` and
+// `origin` the picture shown in it (the margin's).
+float4 turned(float2 uv, float2 shown, int2 origin, float2 frame, uint width, uint height, float2 footprint)
 {
     uint depth_width, depth_height;
     t_srp_frame_depth.GetDimensions(depth_width, depth_height);
     uint2 depth_size = uint2(depth_width, depth_height);
-    // The first person stays where the frame drew it; the world is fetched
-    // through the warp, its edge clamped.
-    float2 centre = uv;
-    bool walked = false;
-    if (world(uv, depth_size)) {
+    // The output pixel's own place in the frame (with no margin its uv, as
+    // it is: a frame without one turns exactly as before).
+    float2 own = any(origin != 0) ? (uv * shown + float2(origin)) / frame : uv;
+    // The first person stays where the frame drew it (the picture's own
+    // pixel); the world is fetched through the warp, clamped at the frame's
+    // edge (the margin's outer one).
+    float2 centre = own;
+    bool fetched = false, walked = false;
+    if (world(own, depth_size)) {
         float3 p = float3(uv, 1);
         float3 h = float3(dot(srp_frame_warp[0].xyz, p), dot(srp_frame_warp[1].xyz, p), dot(srp_frame_warp[2].xyz, p));
-        float2 aim = h.z > 0 ? h.xy / h.z : uv;
-        float2 fetch = inside(aim, source_size);
+        float2 aim = h.z > 0 ? h.xy / h.z : own;
+        float2 fetch = inside(aim, frame);
         if (world(fetch, depth_size)) {
             centre = fetch;
+            fetched = true;
         } else {
             // World the frame never drew (behind the gun, or past an edge it
             // reaches): the nearest drawn further along the turn, else back
             // towards the pixel; else the pixel's own, unturned.
-            float2 along = (aim - uv) * source_size;
-            float2 step = dot(along, along) > 0 ? normalize(along) / source_size : 0;
+            float2 along = (aim - own) * frame;
+            float2 step = dot(along, along) > 0 ? normalize(along) / frame : 0;
             // (HLSL's || evaluates both sides: one walk, then the other)
             float2 found;
-            walked = walk(fetch, step, source_size, depth_size, found);
+            walked = walk(fetch, step, frame, depth_size, found);
             if (!walked)
-                walked = walk(fetch, -step, source_size, depth_size, found);
+                walked = walk(fetch, -step, frame, depth_size, found);
             if (walked)
                 centre = found;
         }
@@ -194,8 +215,9 @@ float4 turned(float2 uv, float2 source_size, uint width, uint height, float2 foo
     float4 picture;
     if (walked)
         picture = float4(t_base.Load(int3(texel_at(centre, uint2(width, height)), 0)).rgb, 1);
-    else
-        picture = present(centre, source_size, width, height, footprint);
+    else  // one resolve in the program: a fetch is the frame's at it, else the picture's own pixel
+        picture = present(fetched ? centre : uv, fetched ? frame : shown, fetched ? int2(0, 0) : origin, width, height,
+                          footprint);
     return picture;
 }
 
@@ -203,9 +225,11 @@ float4 main(Input input) : SV_Target
 {
     uint width, height;
     t_base.GetDimensions(width, height);
-    float2 source_size = float2(width, height);
-    float2 footprint = float2(ddx(input.uv.x), ddy(input.uv.y)) * source_size;
+    float2 frame = float2(width, height);
+    int2 origin = int2(srp_frame_warp[0].w, srp_frame_warp[1].w);
+    float2 shown = frame - 2 * float2(origin);
+    float2 footprint = float2(ddx(input.uv.x), ddy(input.uv.y)) * shown;
     [branch] if (!unturned())
-        return turned(input.uv, source_size, width, height, footprint);
-    return present(input.uv, source_size, width, height, footprint);
+        return turned(input.uv, shown, origin, frame, width, height, footprint);
+    return present(input.uv, shown, origin, width, height, footprint);
 }
