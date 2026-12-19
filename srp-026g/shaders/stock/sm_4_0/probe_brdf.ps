@@ -1,0 +1,31 @@
+// 0.26g: the environment probes' specular attenuation by the view (Schlick's fresnel of the surface
+// and a roughness term), a full-screen pass
+/*	$DEFINES$:
+		GLOBAL_LIGHTING_QUALITY,
+		CONFIG_SHADOWED_LIGHT,
+*/
+#include "common.h"
+#include "gbuffer.h"
+#include "light_ps_helper.h"
+#include "point_light.h"
+
+uniform float3		s_eye_ray_corner;
+
+struct v2p_probe_brdf
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main	( v2p_probe_brdf I ) : SV_TARGET
+{
+	float3 normal			= get_view_space_normal( I.tc );
+	float3 position			= get_view_space_position( I.tc, s_eye_ray_corner );
+	float4 parameters		= t_parameters.SampleLevel( s_accumulator, I.tc, 0 );
+
+	float n_dot_v			= dot( normal, normalize( -position ) );
+	float x					= 1.0f - abs( n_dot_v );
+	float fresnel			= parameters.x + ( 1.0f - parameters.x )*pow5( x );
+	float roughness			= lerp( 1.0f, abs( n_dot_v )*( x*0.5f + 0.5f )*0.3544f, parameters.y );
+	return					saturate( fresnel*roughness );
+}

@@ -23,6 +23,7 @@ struct material_parameters
 	float4 color;
 	float3 normal;
 	float3x3 tangent_to_viewspace;
+	float vertex_blend;
 }; // struct material_parameters
 
 float4 blend_subuv_sample(Texture2D in_texture, material_parameters parameters)

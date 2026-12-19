@@ -1,0 +1,25 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 25.02.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+	CONFIG_TDIFFUSE,
+*/
+
+#include "material.h"
+#include "vertex_input.h"
+#include "gamma_correction.h"
+
+// 0.26g fills the reflective shadow map's three targets with zeros
+void main(in vertex_output_struct input,
+		  out float4 out_rsm_albedo 	: SV_Target0,
+		  out float4 out_rsm_normal 	: SV_Target1,
+		  out float4 out_rsm_position 	: SV_Target2)
+{
+	out_rsm_albedo					= 	0;
+	out_rsm_normal					=	0;
+	out_rsm_position				= 	0;
+}

@@ -1,0 +1,76 @@
+#include "common.h"
+#include "gbuffer.h"
+#include "filters.h"
+
+Texture2D	t_ssao_accumulator;
+#if CONFIG_TNORMAL
+Texture2D	t_ssdo_accumulator;
+#endif // #if CONFIG_TNORMAL
+Texture2D	t_frame_depth_downsampled;
+
+struct v2p_ssao_filter_upsample
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+struct ssao_filter_upsample_output
+{
+	float4	ssao	: SV_Target0;
+#if CONFIG_TNORMAL
+	float4	ssdo	: SV_Target1;
+#endif // #if CONFIG_TNORMAL
+};
+
+ssao_filter_upsample_output main( v2p_ssao_filter_upsample I )
+{
+	static const float2 offsets[9] =
+	{
+		float2(  1.0f,  1.0f),
+		float2(  1.0f,  0.0f),
+		float2(  1.0f, -1.0f),
+		float2(  0.0f,  1.0f),
+		float2(  0.0f, -1.0f),
+		float2( -1.0f,  1.0f),
+		float2( -1.0f,  0.0f),
+		float2( -1.0f, -1.0f),
+		float2(  0.0f,  0.0f)
+	};
+
+	float	center_depth	= gbuffer_read_frame_depth( I.tc);
+	float2	half_res		= screen_res.xy*0.5f;
+#if CONFIG_TNORMAL
+	float4	ssdo_sum		= 0.f;
+#endif // #if CONFIG_TNORMAL
+	float	total_weight	= 0.f;
+	float4	ao_sum			= 0.f;
+
+	for (int i = 0; i < 9; i++)
+	{
+		float2	tc			= offsets[i]/half_res + I.tc;
+		float4	ao			= t_ssao_accumulator.SampleLevel( s_linear, tc, 0);
+#if CONFIG_TNORMAL
+		float4	ssdo		= t_ssdo_accumulator.SampleLevel( s_linear, tc, 0);
+#endif // #if CONFIG_TNORMAL
+		float	depth		= t_frame_depth_downsampled.SampleLevel( s_linear, tc, 0).x;
+		float	weight		= 1.f - saturate( ( center_depth*0.01f - depth*0.01f)/( depth*0.0001f));
+
+		total_weight		+= weight;
+		ao_sum				+= ao*weight;
+#if CONFIG_TNORMAL
+		ssdo_sum			+= ssdo*weight;
+#endif // #if CONFIG_TNORMAL
+	}
+
+	ssao_filter_upsample_output	result;
+	if (ao_sum.x == total_weight)
+		result.ssao			= t_ssao_accumulator.SampleLevel( s_linear, I.tc, 0);
+	else
+		result.ssao			= max( ao_sum/max( total_weight, 0.001f), 0.f);
+
+#if CONFIG_TNORMAL
+	result.ssdo				= ssdo_sum/max( total_weight, 0.001f);
+#endif // #if CONFIG_TNORMAL
+
+	return	result;
+}

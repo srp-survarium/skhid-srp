@@ -1,0 +1,34 @@
+// 0.26g: the editor's preview of a probe's diffuse cube, along the preview mesh's normal (or, for
+// preview_geometry_type 1, the normal of the drawn surface)
+#include "common.h"
+#include "gamma_correction.h"
+
+uniform int		preview_mip_index;
+uniform int		preview_geometry_type;
+uniform float4	face_average_colors[6];
+
+TextureCube		t_probe_cubemap;
+TextureCube		t_probe_cubemap_diffuse;
+
+struct v2p_probe_preview
+{
+	float4	hpos		: SV_Position;
+	float3	reflection	: TEXCOORD0;
+	float3	normal		: TEXCOORD1;
+	float3	position	: TEXCOORD2;
+};
+
+float3 rgbm( float4 c )
+{
+	c			*= c;
+	return		c.rgb/c.a;
+}
+
+float4 main( v2p_probe_preview I ) : SV_Target
+{
+	float3	surface		= normalize( mul( (float3x3)m_V2W, normalize( cross( ddx( I.position ), ddy( I.position ) ) ) ) );
+	float3	direction	= preview_geometry_type == 1 ? surface : I.normal;
+	float3	specular	= rgbm( t_probe_cubemap.SampleLevel( s_material1, direction, 0 ) );
+	float3	diffuse		= rgbm( t_probe_cubemap_diffuse.SampleLevel( s_material1, direction, 0 ) );
+	return	float4( convert_from_linear_space( diffuse*0.25f + specular*0.25f*0.00001f ), 1.0f );
+}

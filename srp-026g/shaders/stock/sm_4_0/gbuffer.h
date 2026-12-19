@@ -5,6 +5,12 @@
 #include "gamma_correction.h"
 #include "debug.h"
 
+// the G-buffer's view-space normal (rt 10, R16G16): the spheremap encode
+float2 gbuffer_pack_normal( float3 normal )
+{
+	return normal.xy / max( sqrt( normal.z * -8.f + 8.f ), 0.0000001f ) + 0.5f;
+}
+
 #define UNORM_EPS									(0.0001f)
 
 #define	GBUFFER_POS_PACKING_XYZ_PARAM				0
@@ -191,16 +197,16 @@ float gbuffer_read_frame_depth( float2 tc)
 //////////////////////////////////////////////////////////////////////////
 // Read normal
 #if GLOBAL_GBUFFER_NORMAL_PACKING == GBUFFER_NORMAL_PACKING_XYZ_MAT
-// Ship decode for this packing is a Lambert azimuthal unpack, byte-proven by
-// skylight.ps's blob (enc*4-2, g = sqrt(1-f/4), z = 1-f/2, then normalize).
+// A Lambert azimuthal unpack (enc*4-2, g = sqrt(|1-f/4|), z = -(1-f/2)), normalized and clamped
+// to [-1, 1] (ssao_downsample_depth_and_normals.ps).
 void gbuffer_read_rt_normal( float2 tc, out float3 normal, out float shparam, out float mat_id)
 {
 	float4 data 	= t_normal.SampleLevel ( s_normal, tc, 0);
 
 	float2 unpacked	= data.xy*4.f - 2.f;
 	float f			= dot( unpacked, unpacked);
-	float g			= sqrt( 1.f - f/4.f);
-	normal			= normalize( float3( unpacked*g, 1.f - f/2.f));
+	float g			= sqrt( ABS_TO_REMOVE_WARNING( 1.f - f/4.f));
+	normal			= clamp( normalize( float3( unpacked*g, -( 1.f - f/2.f))), -1.f, 1.f);
 
 	mat_id		= data.w;
 	shparam		= 0.f;

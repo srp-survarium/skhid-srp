@@ -1,0 +1,135 @@
+// 0.26g: an environment probe (renderer-026g.md 5.3): its diffuse and specular cubes' light, and how
+// much of the pixel it owns in alpha (the blend lerps the accumulators toward it).
+/*	$DEFINES$:
+		GLOBAL_LIGHTING_QUALITY,			// 3: the specular between two mips, else the nearest one
+		CONFIG_TDIFFUSE,					// 0.26g: affect_diffuse
+		CONFIG_TALPHABLENDED_DIFFUSE,		// 0.26g: blend toward the blend_to cubes by probes_blend_factor
+		CONFIG_LOD_INDEX,					// 0.26g: smart_attenuation (a box only)
+		CONFIG_ENV_PROBE_GEOMETRY_TYPE,		// 0.26g: 0 sphere, 1 box
+		CONFIG_SHADOWED_LIGHT,
+*/
+
+#include "common_functions.h"
+#include "light_ps_helper.h"
+#include "point_light.h"
+
+Texture2D			t_ssao_accumulator;
+TextureCube			t_probe_cubemap;
+TextureCube			t_probe_cubemap_diffuse;
+TextureCube			t_probe_cubemap_blend_to;
+TextureCube			t_probe_cubemap_diffuse_blend_to;
+Texture2D			t_probe_brdf;
+
+uniform float3		s_eye_ray_corner;
+#if CONFIG_TALPHABLENDED_DIFFUSE
+uniform float		probes_blend_factor;
+#endif // #if CONFIG_TALPHABLENDED_DIFFUSE
+#if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 1
+uniform float4x4	world_to_outer_probe;
+uniform float4x4	world_to_inner_probe;
+#endif // #if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 1
+uniform float4		color_parameters;
+uniform float3		outer_cube_side_sizes;
+uniform float3		inner_cube_side_sizes;
+uniform float3		probe_location;
+uniform float		inner_radius;
+uniform int			num_mips;
+uniform int			probe_index;
+
+struct probe_output
+{
+	float4	diffuse		: SV_Target0;
+	float4	specular	: SV_Target1;
+};
+
+float3 rgbm( float4 c )
+{
+	c			*= c;
+	return		c.rgb/c.a;
+}
+
+float3 diffuse_texel( float3 direction )
+{
+#if CONFIG_TALPHABLENDED_DIFFUSE
+	return		lerp( rgbm( t_probe_cubemap_diffuse.Sample( s_material1, direction ) )*0.25f, rgbm( t_probe_cubemap_diffuse_blend_to.Sample( s_material1, direction ) )*0.25f, saturate( probes_blend_factor ) );
+#else
+	return		rgbm( t_probe_cubemap_diffuse.Sample( s_material1, direction ) )*0.25f;
+#endif
+}
+
+float3 specular_texel( float3 direction, float mip )
+{
+#if CONFIG_TALPHABLENDED_DIFFUSE
+	return		lerp( rgbm( t_probe_cubemap.SampleLevel( s_base, direction, mip ) )*0.25f, rgbm( t_probe_cubemap_blend_to.SampleLevel( s_base, direction, mip ) )*0.25f, saturate( probes_blend_factor ) );
+#else
+	return		rgbm( t_probe_cubemap.SampleLevel( s_base, direction, mip ) )*0.25f;
+#endif
+}
+
+probe_output main( pixel_shader_input input )
+{
+	probe_output		output;
+	float2 tc				= input.position.xy*screen_res.zw;
+
+	float3 normal			= normalize( mul( ( float3x3 )m_V2W, get_view_space_normal( tc ) ) );
+
+	float4 parameters		= t_parameters.SampleLevel( s_accumulator, tc, 0 );
+#if CONFIG_TDIFFUSE
+	float3 diffuse			= diffuse_texel( normal ) + diffuse_texel( -normal )*parameters.z;
+	output.diffuse.rgb		= ( color_parameters.x*diffuse )*( 1.0f - parameters.x );
+#elif CONFIG_TALPHABLENDED_DIFFUSE
+	output.diffuse.rgb		= lerp( t_diffuse.Sample( s_base, tc ).rgb, rgbm( t_probe_cubemap_diffuse_blend_to.Sample( s_material1, normal ) )*0.25f, saturate( probes_blend_factor ) );
+#else
+	output.diffuse.rgb		= t_diffuse.Sample( s_base, tc ).rgb;
+#endif
+
+	float3 position			= mul( m_V2W, float4( get_view_space_position( tc, s_eye_ray_corner ), 1.0f ) );
+	float ssao				= t_ssao_accumulator.SampleLevel( s_linear, tc, 0 ).x;
+
+#if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 0
+	float alpha				= 1.0f - smoothstep( inner_radius, light_range, length( probe_location - position ) );
+#else // #if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 0
+	float3 p				= mul( world_to_outer_probe, float4( position, 1.0f ) ).xyz;
+	float3 t				= saturate( ( outer_cube_side_sizes*abs( p ) - inner_cube_side_sizes )*( 1.0f/( outer_cube_side_sizes - inner_cube_side_sizes ) ) );
+	float3 s				= 1.0f - smoothstep( 0.0f, 1.0f, t );
+	float alpha				= s.x*s.y*s.z;
+#	if CONFIG_LOD_INDEX
+	float3 local_normal		= normalize( mul( ( float3x3 )world_to_outer_probe, normal ) );
+	float3 inner			= 1.0f - inner_cube_side_sizes;
+	float3 side				= outer_cube_side_sizes*abs( p );
+	float facing			= 1.0f - dot( saturate( -local_normal*( side - inner > 0.0f ) ), 1.0f );
+	float away				= 1.0f - ( facing + dot( saturate( local_normal*( -side - inner > 0.0f ) ), 1.0f ) );
+	float smart				= lerp( away, 1.0f, alpha );
+	alpha					= saturate( lerp( alpha, smart, pow( ABS_TO_REMOVE_WARNING( alpha ), 0.75f ) )*smart );
+#	endif // #if CONFIG_LOD_INDEX
+#endif // #if CONFIG_ENV_PROBE_GEOMETRY_TYPE == 0
+	output.diffuse.a		= alpha;
+	output.specular.a		= alpha;
+
+	float3 view				= normalize( eye_position - position );
+	float n_dot_v			= dot( normal, view );
+	float3 reflected		= -reflect( view, normal );
+	n_dot_v					= saturate( n_dot_v );
+	float mip				= parameters.y*( 1.0f/rsqrt( n_dot_v ) )*( float )( num_mips - 1 );
+	float2 brdf				= t_probe_brdf.SampleLevel( s_material1, float2( n_dot_v, parameters.y ), 0 ).xy;
+	float fresnel			= brdf.x*brdf.x*( parameters.x - 0.04f ) + brdf.y*brdf.y;
+#if GLOBAL_LIGHTING_QUALITY >= 1
+	float level				= floor( mip );
+#if CONFIG_TALPHABLENDED_DIFFUSE && CONFIG_TDIFFUSE
+	float3 specular			= lerp( specular_texel( reflected, level )*fresnel, fresnel*specular_texel( reflected, level + 1.0f ), frac( mip ) );
+#elif CONFIG_TALPHABLENDED_DIFFUSE
+	float3 specular			= lerp( fresnel*specular_texel( reflected, level ), fresnel*specular_texel( reflected, level + 1.0f ), frac( mip ) );
+#else
+	float3 specular			= lerp( specular_texel( reflected, level )*fresnel, specular_texel( reflected, level + 1.0f )*fresnel, frac( mip ) );
+#endif
+	output.specular.rgb		= specular*( ssao*color_parameters.y );
+#else
+#if CONFIG_TALPHABLENDED_DIFFUSE
+	float3 specular			= specular_texel( reflected, round( mip ) )*fresnel;
+#else
+	float3 specular			= rgbm( t_probe_cubemap.SampleLevel( s_base, reflected, round( mip ) ) )*fresnel*0.25f;
+#endif
+	output.specular.rgb		= specular*( ssao*color_parameters.y );
+#endif
+	return					output;
+}

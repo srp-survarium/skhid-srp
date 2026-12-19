@@ -1,0 +1,31 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 29.03.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_ALPHA_TEST,
+		CONFIG_TDIFFUSE,
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_WIND_MOTION,
+		CONFIG_USE_SUBUV,
+*/
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+
+float4 	main			(in vertex_output_struct input): SV_Target0
+{
+#if CONFIG_ALPHA_TEST
+	material_parameters parameters	= get_material_parameters(input);
+#if CONFIG_TDIFFUSE
+	const float alpha		= t_base.Sample(s_anisotropic, parameters.tc).a;
+#else
+	const float alpha		= 0.f;
+#endif // #if CONFIG_TDIFFUSE
+	clip					(alpha - alpha_ref_parameter);
+#endif // #if CONFIG_ALPHA_TEST
+
+	return float4(0.f, 0.f, 0.f, 0.f);
+}
