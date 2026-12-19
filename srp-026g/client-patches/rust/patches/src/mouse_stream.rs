@@ -5,8 +5,10 @@
 //! (`vostok::mouse_stream`) and waits in GetMessageW; each packet becomes
 //! events here as it comes, in its order, stamped with the performance
 //! counter: a move, a button's edge, a wheel step. Any thread reads the
-//! stream: its newest [`Mark`] (`vostok::mouse_stream::newest`) and the
-//! [`Event`]s between two marks (`vostok::mouse_stream::events`).
+//! stream with a [`Reader`] (`vostok::mouse_stream::reader`): its newest
+//! [`Mark`] and the [`Event`]s between two marks. The thread never waits
+//! for a reader: what they share is atomics, a reader reading again what
+//! the thread wrote meanwhile (a seqlock).
 //!
 //! A mark carries the stream's running totals (the counts, the wheel, each
 //! button's edges, the packets), so what came between two marks is a
@@ -20,6 +22,9 @@
 //! reads its own inbox as before.
 
 #![forbid(unsafe_code)]
+
+use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use core::sync::atomic::{AtomicU32, AtomicU64, fence};
 
 use crate::vostok::clock::{self, divide};
 use crate::vostok::log::{Piece, Piece::*, line};
@@ -75,7 +80,7 @@ pub fn start(thread: &Thread, user: User32) -> Result<Started, NotStarted> {
 
 /// An event's number in the stream: the first is 1, the stream's start
 /// (before any event) 0. It never wraps: 2^64 events, where a mouse of
-/// 8000 Hz makes at most 24,000 a second.
+/// 8000 Hz makes some 8000 a second.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Seq(u64);
 
@@ -306,49 +311,152 @@ impl Event {
 pub const SIZE: usize = 4096;
 const _: () = assert!(SIZE.is_power_of_two());
 
-/// An event as the ring keeps it (its number is its place).
-#[derive(Clone, Copy)]
-pub struct Slot {
-    stamp: Stamp,
-    counts: Counts,
-    kind: Kind,
+/// A mark's words, as [`Shared`] keeps the newest.
+const MARK_WORDS: usize = 11;
+
+/// A slot's words: the stamp's two, the counts' two, the kind's three.
+const SLOT_WORDS: usize = 7;
+
+impl Mark {
+    fn words(self) -> [u32; MARK_WORDS] {
+        let Mark { seq, stamp, totals: Totals { counts, wheel, edges, packets } } = self;
+        let pair = |low: u16, high: u16| u32::from(low) | u32::from(high) << 16;
+        [
+            seq.0 as u32,
+            (seq.0 >> 32) as u32,
+            stamp.0 as u32,
+            (stamp.0 >> 32) as u32,
+            counts.x as u32,
+            counts.y as u32,
+            wheel as u32,
+            pair(edges[0], edges[1]),
+            pair(edges[2], edges[3]),
+            u32::from(edges[4]),
+            packets,
+        ]
+    }
+
+    fn of_words(words: [u32; MARK_WORDS]) -> Mark {
+        let wide = |low: u32, high: u32| u64::from(low) | u64::from(high) << 32;
+        let edges = [words[7] as u16, (words[7] >> 16) as u16, words[8] as u16, (words[8] >> 16) as u16, words[9] as u16];
+        Mark {
+            seq: Seq(wide(words[0], words[1])),
+            stamp: Stamp(wide(words[2], words[3])),
+            totals: Totals { counts: Counts { x: words[4] as i32, y: words[5] as i32 }, wheel: words[6] as i32, edges, packets: words[10] },
+        }
+    }
 }
+
+/// An event as the ring keeps it (its number is its place): words the
+/// stream's thread writes and readers copy, checked afterwards against
+/// [`Shared`]'s `claimed` (a slot is all zeros, a move of nothing, before
+/// its first event).
+pub struct Slot([AtomicU32; SLOT_WORDS]);
 
 impl Slot {
-    /// A slot no event has been put in yet (never read: a slot is read
-    /// only for a number the ring has reached).
-    pub const EMPTY: Slot = Slot { stamp: Stamp(0), counts: Counts::ZERO, kind: Kind::Move(Counts::ZERO) };
+    #[cfg(test)]
+    const fn empty() -> Slot {
+        Slot([const { AtomicU32::new(0) }; SLOT_WORDS])
+    }
+
+    fn store(&self, stamp: Stamp, counts: Counts, kind: Kind) {
+        let (tag, a, b) = match kind {
+            Kind::Move(moved) => (0, moved.x as u32, moved.y as u32),
+            Kind::Wheel(turn) => (1, turn as u32, 0),
+            Kind::Button(button, edge) => (2, button.index() as u32, if edge == Edge::Down { 0 } else { 1 }),
+        };
+        let words = [stamp.0 as u32, (stamp.0 >> 32) as u32, counts.x as u32, counts.y as u32, tag, a, b];
+        for (word, value) in self.0.iter().zip(words) {
+            word.store(value, Relaxed);
+        }
+    }
+
+    /// The words as `seq`'s event: what the stream's thread wrote for it
+    /// when the caller's check finds no write begun over it since (else
+    /// words of two events, which the caller drops).
+    fn load(&self, seq: Seq) -> Event {
+        let words = self.0.each_ref().map(|word| word.load(Relaxed));
+        let kind = match (words[4], Button::ALL.get(words[5] as usize)) {
+            (1, _) => Kind::Wheel(words[5] as i32),
+            (2, Some(&button)) => Kind::Button(button, if words[6] == 0 { Edge::Down } else { Edge::Up }),
+            _ => Kind::Move(Counts { x: words[5] as i32, y: words[6] as i32 }),
+        };
+        let stamp = Stamp(u64::from(words[0]) | u64::from(words[1]) << 32);
+        Event { seq, stamp, counts: Counts { x: words[2] as i32, y: words[3] as i32 }, kind }
+    }
 }
 
-/// The stream's events and totals: the stream's thread writes it, readers
-/// copy out of it (`vostok::mouse_stream` keeps it under its lock). Fixed
-/// in size: its slots are given it once, when the stream starts (pages of
-/// the stream's own, only with the switch on), and nothing is allocated
-/// after.
-pub struct Ring {
-    slots: &'static mut [Slot; SIZE],
+/// What the stream's thread and its readers share, all atomics: the
+/// stream's thread never waits for a reader, and a reader that read while
+/// the thread wrote reads again (a seqlock), so no reader can hold the
+/// thread up, whatever its priority or wherever it is preempted.
+pub struct Shared {
+    /// Even while the newest mark is whole, odd while the thread writes it.
+    version: AtomicU32,
+    newest: [AtomicU32; MARK_WORDS],
+    /// The newest event whose slot is written, stored before the newest
+    /// mark: a reader that has a mark finds its events written.
+    published: AtomicU64,
+    /// The newest event whose slot the thread has begun to write: the slot
+    /// of an event less than [`SIZE`] older still holds it.
+    claimed: AtomicU64,
+    /// The readers' asks to forget a pointer's place, counted.
+    forgets: AtomicU32,
+}
+
+impl Shared {
+    /// No stream yet ([`begin`] starts one).
+    pub const fn unbegun() -> Shared {
+        Shared {
+            version: AtomicU32::new(0),
+            newest: [const { AtomicU32::new(0) }; MARK_WORDS],
+            published: AtomicU64::new(0),
+            claimed: AtomicU64::new(0),
+            forgets: AtomicU32::new(0),
+        }
+    }
+}
+
+/// The stream in `shared` and `slots`, beginning at `stamp` (its start
+/// mark's): its one writer, for the stream's thread, and a reader for any
+/// thread. Once a `shared` (a second stream of one panics: its writer
+/// would not be the one).
+pub fn begin(shared: &'static Shared, slots: &'static [Slot; SIZE], stamp: Stamp) -> (Writer, Reader) {
+    assert!(shared.version.load(Relaxed) == 0, "a mouse stream begun twice");
+    let reader = Reader { shared, slots };
+    let writer = Writer { reader, newest: Mark { stamp, ..Mark::START }, place: None, forgets: shared.forgets.load(Relaxed) };
+    writer.publish();
+    (writer, reader)
+}
+
+/// The stream's one writer: its thread's. Its own state (the newest, a
+/// pointer's place) is its alone; it shares only what it publishes.
+pub struct Writer {
+    reader: Reader,
     newest: Mark,
     /// Where a pointer that tells its place was last (patch 271's
     /// treatment: it moves by the pixels between its places).
     place: Option<(i32, i32)>,
+    /// The readers' asks to forget the place, as far as seen.
+    forgets: u32,
 }
 
-impl Ring {
-    /// An empty ring in `slots`, the stream beginning at `stamp` (its start
-    /// mark's, before any packet).
-    pub fn new(slots: &'static mut [Slot; SIZE], stamp: Stamp) -> Ring {
-        Ring { slots, newest: Mark { stamp, ..Mark::START }, place: None }
-    }
-
+impl Writer {
     /// `packet`, taken off the queue at `stamp`, as events after the
     /// newest: the move first (the counts a report sums came before it),
-    /// then each button's edges in their order, then the wheel. A button
-    /// is pressed only while up and let go only while held (a lost report
-    /// would break the alternation), as patch 271's buttons are made of
-    /// presses and releases, a release winning in one packet. A pointer
-    /// that tells its place moves by the pixels between its places, its
-    /// first place by nothing (patch 271's `Pending::with`).
+    /// then each button's edges in their order, then the wheel; then the
+    /// newest mark published. A button is pressed only while up and let go
+    /// only while held (a lost report would break the alternation), as
+    /// patch 271's buttons are made of presses and releases, a release
+    /// winning in one packet. A pointer that tells its place moves by the
+    /// pixels between its places, its first place by nothing (patch 271's
+    /// `Pending::with`), and its next place by nothing after a reader's
+    /// [`Reader::forget_place`].
     pub fn push(&mut self, packet: Packet, stamp: Stamp) {
+        let forgets = self.reader.shared.forgets.load(Relaxed);
+        if forgets != self.forgets {
+            (self.forgets, self.place) = (forgets, None);
+        }
         let moved = match (packet.motion, self.place) {
             (Motion::By { x, y }, _) => {
                 self.place = None;
@@ -386,49 +494,98 @@ impl Ring {
             self.append(stamp, totals.counts, Kind::Wheel(packet.wheel));
         }
         self.newest = Mark { seq: self.newest.seq, stamp, totals };
+        self.publish();
     }
 
+    /// An event in the next slot: the write over the slot's old event
+    /// claimed first, so that a reader of that one sees it is gone.
     fn append(&mut self, stamp: Stamp, counts: Counts, kind: Kind) {
         let seq = self.newest.seq.next();
-        self.slots[seq.place()] = Slot { stamp, counts, kind };
+        let Reader { shared, slots } = self.reader;
+        shared.claimed.store(seq.0, Relaxed);
+        fence(Release);
+        slots[seq.place()].store(stamp, counts, kind);
         self.newest.seq = seq;
     }
 
-    pub const fn newest(&self) -> Mark {
-        self.newest
+    /// The newest mark for the readers, its events first.
+    fn publish(&self) {
+        let shared = self.reader.shared;
+        shared.published.store(self.newest.seq.0, Release);
+        let version = shared.version.load(Relaxed);
+        shared.version.store(version.wrapping_add(1), Relaxed);
+        fence(Release);
+        for (word, value) in shared.newest.iter().zip(self.newest.words()) {
+            word.store(value, Relaxed);
+        }
+        shared.version.store(version.wrapping_add(2), Release);
+    }
+}
+
+/// A reader of the stream, for any thread (no lock, no thread of its own:
+/// it may be kept and copied).
+#[derive(Clone, Copy)]
+pub struct Reader {
+    shared: &'static Shared,
+    slots: &'static [Slot; SIZE],
+}
+
+impl Reader {
+    /// The newest mark (read again while the stream's thread writes it).
+    pub fn newest(self) -> Mark {
+        loop {
+            let version = self.shared.version.load(Acquire);
+            let words = self.shared.newest.each_ref().map(|word| word.load(Relaxed));
+            fence(Acquire);
+            if version & 1 == 0 && self.shared.version.load(Relaxed) == version {
+                return Mark::of_words(words);
+            }
+            core::hint::spin_loop();
+        }
     }
 
-    /// A pointer that tells its place moves by nothing at its next one
-    /// (patch 271's poll letting go of what came: `Pending::NONE`).
-    pub fn forget_place(&mut self) {
-        self.place = None;
+    /// The events after `from` through `to`, in order, a [`Step::Lost`]
+    /// for a range the ring no longer holds.
+    pub fn events(self, from: Mark, to: Mark) -> Events {
+        Events { reader: self, at: from.seq, counts: from.totals.counts, to, gap: None, room: [Event::NONE; CHUNK], next: 0, have: 0 }
+    }
+
+    /// A pointer that tells its place moves by nothing at its next place:
+    /// patch 271's poll letting go of what came (its `Pending::NONE`).
+    pub fn forget_place(self) {
+        self.shared.forgets.fetch_add(1, Relaxed);
     }
 
     /// The events after `from` through `to`, as many as `room` holds, put
-    /// in `room`; or, when the ring no longer holds the event after
-    /// `from`, the range it lost from there.
-    pub fn chunk(&self, from: Seq, to: Seq, room: &mut [Event]) -> Chunk {
-        let newest = self.newest.seq;
-        let oldest = Seq(newest.0.saturating_sub(SIZE as u64 - 1).max(1));
+    /// in `room`; or the range after `from` the ring no longer holds.
+    fn chunk(self, from: Seq, to: Seq, room: &mut [Event]) -> Chunk {
+        // the slots through `published` are written, and seen so after this
+        let to = to.min(Seq(self.shared.published.load(Acquire)));
+        // the oldest event no write has begun over
+        let intact = || Seq((self.shared.claimed.load(Relaxed) + 1).saturating_sub(SIZE as u64));
+        let oldest = intact();
         if from.next() < oldest {
-            let first = self.slots[oldest.place()];
-            return Chunk::Lost { through: Seq(oldest.0 - 1), counts: first.counts.less(first.kind.moved()) };
+            return Chunk::Lost { through: Seq(oldest.0 - 1) };
         }
-        let count = to.min(newest).since(from).min(room.len() as u64) as usize;
+        let count = to.since(from).min(room.len() as u64) as usize;
         for (at, event) in room[..count].iter_mut().enumerate() {
             let seq = Seq(from.0 + 1 + at as u64);
-            let Slot { stamp, counts, kind } = self.slots[seq.place()];
-            *event = Event { seq, stamp, counts, kind };
+            *event = self.slots[seq.place()].load(seq);
         }
-        Chunk::Events(count)
+        // a write begun over a slot while it was copied: `claimed` says so
+        fence(Acquire);
+        let oldest = intact();
+        match room[..count].iter().take_while(|event| event.seq < oldest).count() {
+            0 => Chunk::Events(count),
+            over => Chunk::Lost { through: Seq(from.0 + over as u64) },
+        }
     }
 }
 
 /// A chunk of a read of the ring.
-pub enum Chunk {
-    /// The events after the reader's place through `through` are gone;
-    /// `counts` are the totals after `through`.
-    Lost { through: Seq, counts: Counts },
+enum Chunk {
+    /// The events after the reader's place through `through` are gone.
+    Lost { through: Seq },
     /// This many events, the first after the reader's place.
     Events(usize),
 }
@@ -447,53 +604,56 @@ pub enum Step {
 /// The events a read copies out at a time.
 const CHUNK: usize = 32;
 
-/// The events after one mark through another, in order (made by
-/// `vostok::mouse_stream::events`): a chunk at a time, each copied under
-/// the ring's lock, which is never held while the reader looks at one.
-pub struct Events<F> {
-    fetch: F,
+/// The events after one mark through another, in order ([`Reader::events`]),
+/// copied a chunk at a time.
+pub struct Events {
+    reader: Reader,
     /// Read through here, with the totals of the counts there.
     at: Seq,
     counts: Counts,
     to: Mark,
+    /// The events after `at` through this are lost: their move is told
+    /// with the next event's totals before it, or with `to`'s.
+    gap: Option<Seq>,
     room: [Event; CHUNK],
     next: usize,
     have: usize,
 }
 
-impl<F: FnMut(Seq, Seq, &mut [Event]) -> Chunk> Events<F> {
-    /// The events after `from` through `to`; `fetch` copies a chunk of the
-    /// ring ([`Ring::chunk`]).
-    pub fn new(from: Mark, to: Mark, fetch: F) -> Events<F> {
-        Events { fetch, at: from.seq, counts: from.totals.counts, to, room: [Event::NONE; CHUNK], next: 0, have: 0 }
+impl Events {
+    /// The lost range through `through`, the totals there `counts`.
+    fn lost(&mut self, through: Seq, counts: Counts) -> Step {
+        let moved = counts.since(self.counts);
+        (self.at, self.counts) = (through, counts);
+        Step::Lost { moved, through }
     }
 }
 
-impl<F: FnMut(Seq, Seq, &mut [Event]) -> Chunk> Iterator for Events<F> {
+impl Iterator for Events {
     type Item = Step;
 
     fn next(&mut self) -> Option<Step> {
-        if self.next == self.have {
-            if self.at >= self.to.seq {
-                return None;
-            }
-            match (self.fetch)(self.at, self.to.seq, &mut self.room) {
-                Chunk::Lost { through, counts } => {
-                    // lost past the read's end: it ends there, at the end's totals
-                    let (through, counts) = if through >= self.to.seq { (self.to.seq, self.to.counts()) } else { (through, counts) };
-                    let moved = counts.since(self.counts);
-                    (self.at, self.counts) = (through, counts);
-                    return Some(Step::Lost { moved, through });
+        loop {
+            if let Some(&event) = self.room[..self.have].get(self.next) {
+                if let Some(through) = self.gap.take() {
+                    return Some(self.lost(through, event.counts.less(event.kind.moved())));
                 }
-                // nothing more (a mark the ring has not reached: not this ring's)
+                self.next += 1;
+                (self.at, self.counts) = (event.seq, event.counts);
+                return Some(Step::Event(event));
+            }
+            let at = self.gap.unwrap_or(self.at);
+            if at >= self.to.seq {
+                // lost through the end: the end's totals tell its move
+                return self.gap.take().map(|_| self.lost(self.to.seq, self.to.counts()));
+            }
+            match self.reader.chunk(at, self.to.seq, &mut self.room) {
+                Chunk::Lost { through } => (self.gap, self.next, self.have) = (Some(through.min(self.to.seq)), 0, 0),
+                // nothing more (a mark the ring has not reached: not this stream's)
                 Chunk::Events(0) => return None,
                 Chunk::Events(have) => (self.next, self.have) = (0, have),
             }
         }
-        let event = self.room[self.next];
-        self.next += 1;
-        (self.at, self.counts) = (event.seq, event.counts);
-        Some(Step::Event(event))
     }
 }
 
@@ -603,34 +763,46 @@ mod tests {
         Packet { released: Buttons::only(button), ..moved(0, 0) }
     }
 
-    fn ring() -> Ring {
-        Ring::new(Box::leak(Box::new([Slot::EMPTY; SIZE])), Stamp(0))
+    /// A stream of its own, begun at `stamp`.
+    fn stream(stamp: Stamp) -> (Writer, Reader) {
+        let shared = Box::leak(Box::new(Shared::unbegun()));
+        let slots: Box<[Slot]> = (0..SIZE).map(|_| Slot::empty()).collect();
+        let slots: Box<[Slot; SIZE]> = slots.try_into().unwrap_or_else(|_| panic!("SIZE slots"));
+        begin(shared, Box::leak(slots), stamp)
     }
 
-    /// Every step of a read of `ring` from `from` to `to`.
-    fn read(ring: &Ring, from: Mark, to: Mark) -> Vec<Step> {
-        Events::new(from, to, |at, through, room: &mut [Event]| ring.chunk(at, through, room)).collect()
+    fn read(reader: Reader, from: Mark, to: Mark) -> Vec<Step> {
+        reader.events(from, to).collect()
     }
 
     fn kinds(steps: &[Step]) -> Vec<Kind> {
-        steps.iter().map(|step| match step {
-            Step::Event(event) => event.kind,
-            Step::Lost { .. } => panic!("nothing lost"),
-        }).collect()
+        steps
+            .iter()
+            .map(|step| match step {
+                Step::Event(event) => event.kind,
+                Step::Lost { .. } => panic!("nothing lost"),
+            })
+            .collect()
+    }
+
+    /// A poll of the stream's newest.
+    fn poll_now(poll: &mut Polling, reader: Reader) -> Sample {
+        poll.take(reader.newest());
+        poll.hand()
     }
 
     #[test]
     fn a_packets_events_come_in_order_the_move_first() {
-        let mut ring = Ring::new(Box::leak(Box::new([Slot::EMPTY; SIZE])), Stamp(5));
-        let start = ring.newest();
+        let (mut writer, reader) = stream(Stamp(5));
+        let start = reader.newest();
         assert_eq!((start.seq(), start.stamp()), (Seq(0), Stamp(5)));
-        ring.push(moved(3, 4), Stamp(10));
-        let first = ring.newest();
-        ring.push(Packet { pressed: Buttons::only(Button::Left), wheel: 120, ..moved(1, 0) }, Stamp(20));
-        ring.push(Packet { released: Buttons::only(Button::Left), ..moved(0, 0) }, Stamp(30));
-        let newest = ring.newest();
+        writer.push(moved(3, 4), Stamp(10));
+        let first = reader.newest();
+        writer.push(Packet { pressed: Buttons::only(Button::Left), wheel: 120, ..moved(1, 0) }, Stamp(20));
+        writer.push(Packet { released: Buttons::only(Button::Left), ..moved(0, 0) }, Stamp(30));
+        let newest = reader.newest();
         assert_eq!((newest.seq(), newest.stamp(), newest.counts()), (Seq(5), Stamp(30), Counts { x: 4, y: 4 }));
-        let steps = read(&ring, start, newest);
+        let steps = read(reader, start, newest);
         assert_eq!(kinds(&steps), [
             Kind::Move(Counts { x: 3, y: 4 }),
             Kind::Move(Counts { x: 1, y: 0 }),
@@ -641,37 +813,37 @@ mod tests {
         let Step::Event(press) = steps[2] else { panic!("an event") };
         assert_eq!((press.seq, press.stamp, press.counts), (Seq(3), Stamp(20), Counts { x: 4, y: 4 }));
         // a read from the middle, the turn between two marks
-        assert_eq!(read(&ring, first, newest)[..], steps[1..]);
+        assert_eq!(read(reader, first, newest)[..], steps[1..]);
         assert_eq!(newest.moved_since(first), Counts { x: 1, y: 0 });
-        assert!(read(&ring, newest, newest).is_empty());
-        assert!(read(&ring, newest, first).is_empty(), "a range that runs back is empty");
+        assert!(read(reader, newest, newest).is_empty());
+        assert!(read(reader, newest, first).is_empty(), "a range that runs back is empty");
     }
 
     #[test]
     fn the_edges_alternate_and_tell_the_buttons_held() {
-        let mut ring = ring();
+        let (mut writer, reader) = stream(Stamp(0));
         // a release of a button not held, a second press of one held: no edge
-        ring.push(released(Button::Right), Stamp(1));
-        ring.push(pressed(Button::Right), Stamp(2));
-        ring.push(pressed(Button::Right), Stamp(3));
-        assert_eq!(ring.newest().seq(), Seq(1));
-        assert_eq!(ring.newest().held(), Buttons::only(Button::Right));
+        writer.push(released(Button::Right), Stamp(1));
+        writer.push(pressed(Button::Right), Stamp(2));
+        writer.push(pressed(Button::Right), Stamp(3));
+        assert_eq!(reader.newest().seq(), Seq(1));
+        assert_eq!(reader.newest().held(), Buttons::only(Button::Right));
         // both of one button in one packet: a press and its release
         let click = Packet { pressed: Buttons::only(Button::Fifth), released: Buttons::only(Button::Fifth), ..moved(0, 0) };
-        ring.push(click, Stamp(4));
-        assert_eq!(ring.newest().held(), Buttons::only(Button::Right));
-        assert_eq!(ring.newest().seq(), Seq(3));
+        writer.push(click, Stamp(4));
+        assert_eq!(reader.newest().held(), Buttons::only(Button::Right));
+        assert_eq!(reader.newest().seq(), Seq(3));
         // the packets count every one
-        assert_eq!(ring.newest().totals.packets, 4);
+        assert_eq!(reader.newest().totals.packets, 4);
     }
 
     #[test]
     fn the_totals_wrap_and_their_difference_is_the_move() {
-        let mut ring = ring();
-        ring.push(moved(i32::MAX - 5, i32::MIN + 3), Stamp(1));
-        let before = ring.newest();
-        ring.push(moved(10, -7), Stamp(2));
-        let after = ring.newest();
+        let (mut writer, reader) = stream(Stamp(0));
+        writer.push(moved(i32::MAX - 5, i32::MIN + 3), Stamp(1));
+        let before = reader.newest();
+        writer.push(moved(10, -7), Stamp(2));
+        let after = reader.newest();
         assert_eq!(after.counts(), Counts { x: i32::MIN + 4, y: i32::MAX - 3 });
         assert_eq!(after.moved_since(before), Counts { x: 10, y: -7 });
         // and the poll hands the move across the wrap
@@ -679,27 +851,30 @@ mod tests {
         poll.take(after);
         let sample = poll.hand();
         assert_eq!((sample.x, sample.y), (10, -7));
-        // the edge counts wrap too: 2^16 edges and one more is held
+        // the edges' counts wrap too: 2^16 edges and one more is held
         let mut totals = Totals::ZERO;
         totals.edges[0] = u16::MAX;
-        let later = Totals { edges: [0, 0, 0, 0, 0], ..totals };
+        let later = Totals { edges: [0; 5], ..totals };
         assert_eq!(later.edges_since(totals, Button::Left), 1);
+        // a mark's words are the mark
+        let mark = Mark { seq: Seq(u64::MAX - 1), stamp: Stamp(1 << 40 | 7), totals: Totals { edges: [1, 2, 65535, 4, 5], ..after.totals } };
+        assert_eq!(Mark::of_words(mark.words()), mark);
     }
 
     #[test]
     fn a_reader_that_fell_behind_gets_the_lost_move_then_the_rest_in_order() {
-        let mut ring = ring();
-        let start = ring.newest();
-        ring.push(moved(1, 2), Stamp(1));
-        ring.push(pressed(Button::Left), Stamp(2));
-        ring.push(released(Button::Left), Stamp(3));
-        let behind = ring.newest();
+        let (mut writer, reader) = stream(Stamp(0));
+        let start = reader.newest();
+        writer.push(moved(1, 2), Stamp(1));
+        writer.push(pressed(Button::Left), Stamp(2));
+        writer.push(released(Button::Left), Stamp(3));
+        let behind = reader.newest();
         for at in 0..SIZE as u64 + 10 {
-            ring.push(moved(1, 0), Stamp(10 + at));
+            writer.push(moved(1, 0), Stamp(10 + at));
         }
-        let newest = ring.newest();
+        let newest = reader.newest();
         assert_eq!(newest.seq(), Seq(3 + SIZE as u64 + 10));
-        let steps = read(&ring, start, newest);
+        let steps = read(reader, start, newest);
         // the ring keeps the SIZE newest: events 1 to 13 are gone
         assert_eq!(steps[0], Step::Lost { moved: Counts { x: 11, y: 2 }, through: Seq(13) });
         assert_eq!(steps.len(), 1 + SIZE);
@@ -711,95 +886,128 @@ mod tests {
         }
         assert_eq!(Counts { x, y: 2 }, newest.counts());
         // a range lost whole: its move, nothing after
-        assert_eq!(read(&ring, start, behind), [Step::Lost { moved: Counts { x: 1, y: 2 }, through: Seq(3) }]);
+        assert_eq!(read(reader, start, behind), [Step::Lost { moved: Counts { x: 1, y: 2 }, through: Seq(3) }]);
         // the poll still has the click the ring lost
         let mut poll = Polling::new(start);
         poll.take(newest);
         let sample = poll.hand();
         assert_eq!((sample.x, sample.y, sample.held), (1 + SIZE as i32 + 10, 2, Buttons::only(Button::Left)));
-        poll.take(ring.newest());
-        assert_eq!(poll.hand().held, Buttons::NONE);
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::NONE);
     }
 
-    /// A poll of `ring`'s newest.
-    fn poll_now(poll: &mut Polling, ring: &Ring) -> Sample {
-        poll.take(ring.newest());
-        poll.hand()
+    #[test]
+    fn a_reader_on_another_thread_never_sees_half_a_write() {
+        // every packet a move of (1, 2) at the stamp of its number: a mark,
+        // an event or a lost range made of two writes would show it
+        let (mut writer, reader) = stream(Stamp(0));
+        const PACKETS: u64 = 200_000;
+        let reading = std::thread::spawn(move || {
+            let (mut last, mut steps) = (reader.newest(), 0u64);
+            while last.seq() < Seq(PACKETS) {
+                let newest = reader.newest();
+                let counts = newest.counts();
+                assert_eq!((counts.y, newest.stamp().ticks()), (2 * counts.x, newest.seq().get()), "a whole mark");
+                assert!(newest.seq() >= last.seq());
+                // now and then the writer laps the reader while it reads
+                std::thread::sleep(std::time::Duration::from_micros(1500 * (newest.seq().get() % 5)));
+                let mut at = last;
+                for step in reader.events(last, newest) {
+                    steps += 1;
+                    let (seq, counts) = match step {
+                        Step::Event(event) => {
+                            assert_eq!(event.seq.get(), at.seq().get() + 1, "in order");
+                            assert_eq!((event.stamp.ticks(), event.kind), (event.seq.get(), Kind::Move(Counts { x: 1, y: 2 })));
+                            (event.seq, event.counts)
+                        }
+                        Step::Lost { moved, through } => {
+                            assert_eq!(moved, Counts { x: through.since(at.seq()) as i32, y: 2 * through.since(at.seq()) as i32 });
+                            (through, at.counts().plus(moved))
+                        }
+                    };
+                    assert_eq!(counts, Counts { x: seq.get() as i32, y: 2 * seq.get() as i32 });
+                    at = Mark { seq, stamp: Stamp(seq.get()), totals: Totals { counts, ..at.totals } };
+                }
+                assert_eq!(at.seq(), newest.seq());
+                last = newest;
+            }
+            steps
+        });
+        for at in 1..=PACKETS {
+            writer.push(moved(1, 2), Stamp(at));
+        }
+        assert!(reading.join().unwrap() > 0);
     }
 
     #[test]
     fn a_press_and_release_in_one_poll_is_held_for_it_and_let_go_at_the_next() {
-        let mut ring = ring();
-        let mut poll = Polling::new(ring.newest());
-        ring.push(pressed(Button::Left), Stamp(1));
-        ring.push(released(Button::Left), Stamp(2));
-        assert_eq!(poll.take(ring.newest()), 2);
+        let (mut writer, reader) = stream(Stamp(0));
+        let mut poll = Polling::new(reader.newest());
+        writer.push(pressed(Button::Left), Stamp(1));
+        writer.push(released(Button::Left), Stamp(2));
+        assert_eq!(poll.take(reader.newest()), 2);
         assert_eq!(poll.held(), Buttons::NONE, "raw input's report: not held now");
         assert_eq!(poll.hand().held, Buttons::only(Button::Left));
-        assert_eq!(poll_now(&mut poll, &ring).held, Buttons::NONE);
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::NONE);
         // a press held over polls, as before
-        ring.push(pressed(Button::Right), Stamp(3));
-        assert_eq!(poll_now(&mut poll, &ring).held, Buttons::only(Button::Right));
-        assert_eq!(poll_now(&mut poll, &ring).held, Buttons::only(Button::Right));
+        writer.push(pressed(Button::Right), Stamp(3));
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::only(Button::Right));
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::only(Button::Right));
         // a release and a press again within one poll while held: held, as the inbox's sum
-        ring.push(released(Button::Right), Stamp(4));
-        ring.push(pressed(Button::Right), Stamp(5));
-        assert_eq!(poll_now(&mut poll, &ring).held, Buttons::only(Button::Right));
-        ring.push(released(Button::Right), Stamp(6));
-        assert_eq!(poll_now(&mut poll, &ring).held, Buttons::NONE);
+        writer.push(released(Button::Right), Stamp(4));
+        writer.push(pressed(Button::Right), Stamp(5));
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::only(Button::Right));
+        writer.push(released(Button::Right), Stamp(6));
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::NONE);
         // the move and the wheel since the last poll
-        ring.push(Packet { wheel: -240, ..moved(-3, 9) }, Stamp(7));
-        ring.push(moved(1, 1), Stamp(8));
-        assert_eq!(poll_now(&mut poll, &ring), Sample { x: -2, y: 10, wheel: -240, held: Buttons::NONE });
-        assert_eq!(poll_now(&mut poll, &ring), Sample::default());
-        assert_eq!(poll.handed(), ring.newest());
+        writer.push(Packet { wheel: -240, ..moved(-3, 9) }, Stamp(7));
+        writer.push(moved(1, 1), Stamp(8));
+        assert_eq!(poll_now(&mut poll, reader), Sample { x: -2, y: 10, wheel: -240, held: Buttons::NONE });
+        assert_eq!(poll_now(&mut poll, reader), Sample::default());
+        assert_eq!(poll.handed(), reader.newest());
     }
 
     #[test]
     fn letting_go_forgets_the_buttons_held_until_pressed_again() {
-        let mut ring = ring();
-        let mut poll = Polling::new(ring.newest());
-        ring.push(pressed(Button::Middle), Stamp(1));
-        ring.push(moved(5, 5), Stamp(2));
-        poll.take(ring.newest());
+        let (mut writer, reader) = stream(Stamp(0));
+        let mut poll = Polling::new(reader.newest());
+        writer.push(pressed(Button::Middle), Stamp(1));
+        writer.push(moved(5, 5), Stamp(2));
+        poll.take(reader.newest());
         poll.let_go();
         assert_eq!(poll.held(), Buttons::NONE);
         assert_eq!(poll.hand(), Sample::default(), "the move and the button let go");
         // its release does nothing, its next press holds it
-        ring.push(released(Button::Middle), Stamp(3));
-        poll.take(ring.newest());
-        assert_eq!(poll.hand().held, Buttons::NONE);
-        ring.push(pressed(Button::Middle), Stamp(4));
-        poll.take(ring.newest());
-        assert_eq!(poll.hand().held, Buttons::only(Button::Middle));
+        writer.push(released(Button::Middle), Stamp(3));
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::NONE);
+        writer.push(pressed(Button::Middle), Stamp(4));
+        assert_eq!(poll_now(&mut poll, reader).held, Buttons::only(Button::Middle));
         // a button held through a let-go, let go and pressed again inside one poll: held
         poll.let_go();
-        ring.push(released(Button::Middle), Stamp(5));
-        ring.push(pressed(Button::Middle), Stamp(6));
-        poll.take(ring.newest());
+        writer.push(released(Button::Middle), Stamp(5));
+        writer.push(pressed(Button::Middle), Stamp(6));
+        poll.take(reader.newest());
         assert_eq!(poll.held(), Buttons::only(Button::Middle));
         assert_eq!(poll.hand().held, Buttons::only(Button::Middle));
         // what comes after the take survives a let-go (the inbox's queue did)
-        ring.push(moved(2, 0), Stamp(7));
+        writer.push(moved(2, 0), Stamp(7));
         poll.let_go();
-        poll.take(ring.newest());
-        assert_eq!(poll.hand().x, 2);
+        assert_eq!(poll_now(&mut poll, reader).x, 2);
     }
 
     #[test]
     fn a_pointers_places_move_it_by_the_pixels_between() {
         let at = |x, y| Packet { motion: Motion::To { x, y }, ..moved(0, 0) };
-        let mut ring = ring();
-        ring.push(at(100, 100), Stamp(1));
-        assert_eq!((ring.newest().seq(), ring.newest().counts()), (Seq(0), Counts::ZERO), "the first place moves nothing");
-        ring.push(at(110, 95), Stamp(2));
-        assert_eq!(ring.newest().counts(), Counts { x: 10, y: -5 });
-        ring.forget_place();
-        ring.push(at(500, 500), Stamp(3));
-        assert_eq!(ring.newest().counts(), Counts { x: 10, y: -5 }, "forgotten: a new first place");
-        ring.push(moved(1, 1), Stamp(4));
-        ring.push(at(0, 0), Stamp(5));
-        assert_eq!(ring.newest().counts(), Counts { x: 11, y: -4 }, "a relative packet between: a new first place");
+        let (mut writer, reader) = stream(Stamp(0));
+        writer.push(at(100, 100), Stamp(1));
+        assert_eq!((reader.newest().seq(), reader.newest().counts()), (Seq(0), Counts::ZERO), "the first place moves nothing");
+        writer.push(at(110, 95), Stamp(2));
+        assert_eq!(reader.newest().counts(), Counts { x: 10, y: -5 });
+        reader.forget_place();
+        writer.push(at(500, 500), Stamp(3));
+        assert_eq!(reader.newest().counts(), Counts { x: 10, y: -5 }, "forgotten: a new first place");
+        writer.push(moved(1, 1), Stamp(4));
+        writer.push(at(0, 0), Stamp(5));
+        assert_eq!(reader.newest().counts(), Counts { x: 11, y: -4 }, "a relative packet between: a new first place");
     }
 
     #[test]

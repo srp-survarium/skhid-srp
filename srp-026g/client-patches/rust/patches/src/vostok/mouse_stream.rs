@@ -1,23 +1,24 @@
 //! The mouse stream's thread (patch 419, `crate::mouse_stream`;
 //! docs/notes/frame-warp.md, "Mouse stream"). With the frame warp's switch
 //! on it owns the window the mouse's raw input is posted to, waits in
-//! GetMessageW and puts each packet in the ring the moment it comes.
-//! Readers, on any thread inside a hook: [`newest`], [`events`].
+//! GetMessageW and puts each packet in the ring the moment it comes, at the
+//! time-critical priority, so that it takes a packet as it comes even while
+//! the game's threads keep every core busy (its work is a few microseconds
+//! a packet). It shares the ring with its readers by atomics alone
+//! (`mouse_stream::Shared`): it never waits for one, so none can hold it up
+//! however it is scheduled. The ring's slots are pages it commits when it
+//! starts: with the switch off the game has none of it.
 //!
-//! The ring is behind one [`Lock`], held a few instructions at a time: the
-//! thread's append, a reader's copy of a mark or of a chunk of events. So
-//! the stream's thread never waits on a reader for longer than such a copy,
-//! and runs at the time-critical priority, so that it takes a packet as it
-//! comes even while the game's threads keep every core busy (its work is a
-//! few microseconds a packet). The ring's slots are pages the thread
-//! commits when it starts: with the switch off the game has none of it.
+//! The rest of the game asks [`newest`] (patch 271's poll) or takes a
+//! [`Reader`] ([`reader`]) for the events between two marks; a reader works
+//! on any thread, a thread of the patches' own too.
 
 use core::ffi::{CStr, c_void};
 use core::ptr::{NonNull, null, null_mut};
 
 use super::raw_mouse::{Clicks, INPUT, User32, Window};
 use super::{Lock, Thread, clock, generated};
-use crate::mouse_stream::{Chunk, Event, Events, Mark, Ring, SIZE, Seq, Slot, Stamp};
+use crate::mouse_stream::{Mark, Reader, SIZE, Shared, Slot, Stamp, Writer, begin};
 use crate::raw;
 
 /// The stream, as the rest of the game sees it.
@@ -27,16 +28,20 @@ enum Stream {
     /// Its thread making its ring and window; [`start`] waits for it.
     Starting(Calls),
     /// Its thread putting the window's packets in the ring.
-    Running { window: Window, ring: Ring },
+    Running { window: Window, reader: Reader },
     /// Its thread could not make its ring or window, or register the mouse.
     Refused(NotStarted),
     /// Its message wait ended (GetMessageW failed or took a WM_QUIT): no
     /// more packets; the ring is still read.
-    Ended { window: Window, ring: Ring },
+    Ended { window: Window, reader: Reader },
 }
 
-/// The stream's one owner: its thread writes the ring, any thread reads it.
+/// Where the stream is: its thread changes it at its start and its end
+/// alone, never while it puts packets in the ring.
 static STREAM: Lock<Stream> = Lock::new(Stream::Off);
+
+/// The stream's newest mark and its claims, shared by atomics.
+static SHARED: Shared = Shared::unbegun();
 
 /// What the stream's thread calls, found by [`start`].
 #[derive(Clone, Copy)]
@@ -71,15 +76,14 @@ pub enum NotStarted {
 }
 
 /// The stream running.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Started {
     /// The window the mouse's raw input is registered for: patch 271 tells
     /// the system its registrations for it (from any thread).
     pub window: Window,
     /// Its thread's id.
     pub thread: u32,
-    /// The stream's newest when it started.
-    pub mark: Mark,
+    pub reader: Reader,
 }
 
 fn export(module: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
@@ -140,7 +144,9 @@ pub(crate) fn start(thread: &Thread, user: User32) -> Result<Started, NotStarted
             (raw::engine_wait_for_single_object)(done.as_ptr(), u32::MAX);
         }
         STREAM.with(thread, |stream| match stream {
-            Stream::Running { window, ring } | Stream::Ended { window, ring } => Ok(Started { window: *window, thread: id, mark: ring.newest() }),
+            Stream::Running { window, reader } | Stream::Ended { window, reader } => {
+                Ok(Started { window: *window, thread: id, reader: *reader })
+            }
             Stream::Refused(why) => Err(*why),
             Stream::Off | Stream::Starting(_) => unreachable!("the stream's thread tells its outcome before the event"),
         })
@@ -156,22 +162,17 @@ const TIME_CRITICAL: u32 = 15;
 /// The ring's slots: pages of the process's own, committed when the stream
 /// starts and never given back (the stream lives as long as the game).
 /// Err: VirtualAlloc's error number.
-fn slots() -> Result<&'static mut [Slot; SIZE], u32> {
+fn slots() -> Result<&'static [Slot; SIZE], u32> {
     const MEM_COMMIT: u32 = 0x1000;
     const MEM_RESERVE: u32 = 0x2000;
     const PAGE_READWRITE: u32 = 0x04;
-    // SAFETY: the exe's import: fresh pages of our own, or null.
-    let base = unsafe { (raw::engine_virtual_alloc)(null_mut(), size_of::<[Slot; SIZE]>() as u32, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
-    let base = NonNull::new(base.cast::<[Slot; SIZE]>()).ok_or_else(last_error)?;
-    let first = base.as_ptr().cast::<Slot>();
-    for at in 0..SIZE {
-        // SAFETY: inside the pages, which are the slots' size, aligned to
-        // a page (beyond a slot's alignment), and no one else's.
-        unsafe { first.add(at).write(Slot::EMPTY) };
-    }
-    // SAFETY: every slot written above; the pages are never freed and this
-    // is the one reference to them.
-    Ok(unsafe { &mut *base.as_ptr() })
+    // SAFETY: the exe's import: fresh zeroed pages of our own, or null.
+    let pages = unsafe { (raw::engine_virtual_alloc)(null_mut(), size_of::<[Slot; SIZE]>() as u32, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
+    let pages = NonNull::new(pages.cast::<[Slot; SIZE]>()).ok_or_else(last_error)?;
+    // SAFETY: the slots' size of zeroed pages, aligned to a page (beyond an
+    // atomic's alignment), never freed; a slot is atomics alone, and zeros
+    // are atomics' zeros.
+    Ok(unsafe { pages.as_ref() })
 }
 
 /// The stream's thread (the generated ThreadProc entry's handler): its ring
@@ -194,10 +195,11 @@ pub(super) unsafe fn worker(done: *mut c_void) -> u32 {
         calls.user.register(window, Clicks::Shared).map_err(NotStarted::Input)?;
         Ok((window, slots))
     });
-    let window = STREAM.with_current(|stream| match made {
+    let running = STREAM.with_current(|stream| match made {
         Ok((window, slots)) => {
-            *stream = Stream::Running { window, ring: Ring::new(slots, Stamp::at(clock::ticks())) };
-            Some(window)
+            let (writer, reader) = begin(&SHARED, slots, Stamp::at(clock::ticks()));
+            *stream = Stream::Running { window, reader };
+            Some((window, writer))
         }
         Err(why) => {
             *stream = Stream::Refused(why);
@@ -206,11 +208,11 @@ pub(super) unsafe fn worker(done: *mut c_void) -> u32 {
     });
     // SAFETY: the starter's event, open until the starter has seen it set.
     unsafe { (raw::engine_set_event)(done as usize as u32) };
-    let Some(window) = window else { return 0 };
-    read(calls, window);
+    let Some((window, writer)) = running else { return 0 };
+    read(calls, window, writer);
     STREAM.with_current(|stream| {
-        if let Stream::Running { window, ring } = core::mem::replace(stream, Stream::Off) {
-            *stream = Stream::Ended { window, ring };
+        if let Stream::Running { window, reader } = *stream {
+            *stream = Stream::Ended { window, reader };
         }
     });
     0
@@ -225,7 +227,7 @@ pub(super) unsafe fn worker(done: *mut c_void) -> u32 {
 /// be not responding, and no other thread's queue is touched: the logic
 /// thread owns no window (raw-mouse.md, "That read of the queue must
 /// stay").
-fn read(calls: Calls, window: Window) {
+fn read(calls: Calls, window: Window, mut writer: Writer) {
     // MSG: hwnd, message, wParam, lParam, time, pt; room for lPrivate.
     let mut message = [0u32; 8];
     loop {
@@ -242,11 +244,7 @@ fn read(calls: Calls, window: Window) {
             continue;
         }
         if let Some(packet) = calls.user.input(window, wparam, lparam) {
-            STREAM.with_current(|stream| {
-                if let Stream::Running { ring, .. } = stream {
-                    ring.push(packet, stamp);
-                }
-            });
+            writer.push(packet, stamp);
         }
     }
 }
@@ -255,30 +253,18 @@ fn read(calls: Calls, window: Window) {
 /// refused, its wait ended).
 pub fn newest(thread: &Thread) -> Option<Mark> {
     STREAM.with(thread, |stream| match stream {
-        Stream::Running { ring, .. } => Some(ring.newest()),
+        Stream::Running { reader, .. } => Some(*reader),
         Stream::Off | Stream::Starting(_) | Stream::Refused(_) | Stream::Ended { .. } => None,
     })
+    .map(Reader::newest)
 }
 
-/// The stream's events after `from` through `to`, in order (`Step::Lost`
-/// for a range the ring no longer holds), copied a chunk at a time under
-/// the lock, which the caller never holds.
-pub fn events(thread: &Thread, from: Mark, to: Mark) -> Events<impl FnMut(Seq, Seq, &mut [Event]) -> Chunk + '_> {
-    Events::new(from, to, move |after, through, room| {
-        STREAM.with(thread, |stream| match stream {
-            Stream::Running { ring, .. } | Stream::Ended { ring, .. } => ring.chunk(after, through, room),
-            // no ring, so no mark of one
-            Stream::Off | Stream::Starting(_) | Stream::Refused(_) => Chunk::Events(0),
-        })
+/// A reader of the stream once it has started (it may have ended since:
+/// its events are still read); None with the switch off or the stream
+/// refused. A reader works on any thread and may be kept.
+pub fn reader(thread: &Thread) -> Option<Reader> {
+    STREAM.with(thread, |stream| match stream {
+        Stream::Running { reader, .. } | Stream::Ended { reader, .. } => Some(*reader),
+        Stream::Off | Stream::Starting(_) | Stream::Refused(_) => None,
     })
-}
-
-/// A pointer that tells its place moves by nothing at its next one: patch
-/// 271's poll letting go of what came (its `Pending::NONE`).
-pub fn forget_place(thread: &Thread) {
-    STREAM.with(thread, |stream| {
-        if let Stream::Running { ring, .. } = stream {
-            ring.forget_place();
-        }
-    });
 }

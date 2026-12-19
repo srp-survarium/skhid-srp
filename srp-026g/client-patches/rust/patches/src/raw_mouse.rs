@@ -32,11 +32,11 @@
 
 #![forbid(unsafe_code)]
 
-use crate::mouse_stream::{self, FrameWarp, Mark, Polling};
+use crate::mouse_stream::{self, FrameWarp, Mark, Polling, Reader};
 use crate::vostok::display::CursorSet;
 use crate::vostok::log::{Piece, Piece::*, line, parts};
 use crate::vostok::mouse_device::Level;
-use crate::vostok::mouse_stream as stream;
+use crate::vostok::mouse_stream::{self as stream, Started};
 use crate::vostok::raw_mouse::{
     Asked, Buttons, Clicks, FOCUS_GAINED, FOCUS_LOST, Focus, Inbox, MatchCursor, MatchView, Motion, Named, Packet, Polled, Rect, Refused, Sample, Target,
     User32, Window,
@@ -160,7 +160,7 @@ enum Feed {
     /// poll.
     Inbox { inbox: ThreadBound<Inbox>, pending: Pending },
     /// The mouse stream, read up to its newest mark at each poll.
-    Stream(Polling),
+    Stream { polling: Polling, reader: Reader },
 }
 
 /// Why there is no feed.
@@ -189,8 +189,8 @@ impl Feed {
                 Ok((Feed::Inbox { inbox, pending: Pending::NONE }, target))
             }
             FrameWarp::On => {
-                let started = mouse_stream::start(thread, user).map_err(|_| NotOpened::Stream)?;
-                Ok((Feed::Stream(Polling::new(started.mark)), started.window))
+                let Started { window, reader, .. } = mouse_stream::start(thread, user).map_err(|_| NotOpened::Stream)?;
+                Ok((Feed::Stream { polling: Polling::new(reader.newest()), reader }, window))
             }
         }
     }
@@ -207,7 +207,7 @@ impl Feed {
                 });
                 Ok(packets)
             }
-            Feed::Stream(polling) => Ok(polling.take(stream::newest(thread).ok_or(Gone::Ended)?)),
+            Feed::Stream { polling, .. } => Ok(polling.take(stream::newest(thread).ok_or(Gone::Ended)?)),
         }
     }
 
@@ -215,18 +215,18 @@ impl Feed {
     fn held(&self) -> Buttons {
         match self {
             Feed::Inbox { pending, .. } => pending.sample.held,
-            Feed::Stream(polling) => polling.held(),
+            Feed::Stream { polling, .. } => polling.held(),
         }
     }
 
     /// Everything taken let go of: the movement, the wheel and the buttons,
     /// as the device's state began anew at each Acquire.
-    fn let_go(&mut self, thread: &Thread) {
+    fn let_go(&mut self) {
         match self {
             Feed::Inbox { pending, .. } => *pending = Pending::NONE,
-            Feed::Stream(polling) => {
+            Feed::Stream { polling, reader } => {
                 polling.let_go();
-                stream::forget_place(thread);
+                reader.forget_place();
             }
         }
     }
@@ -239,7 +239,7 @@ impl Feed {
                 *pending = left;
                 sample
             }
-            Feed::Stream(polling) => polling.hand(),
+            Feed::Stream { polling, .. } => polling.hand(),
         }
     }
 }
@@ -728,7 +728,7 @@ impl Raw {
     fn forget(&mut self, thread: &Thread) {
         // a feed that is gone is the next poll's to say
         let _ = self.take(thread);
-        self.feed.let_go(thread);
+        self.feed.let_go();
         self.buttons = Agreement::Unsettled;
     }
 }
@@ -836,7 +836,7 @@ impl Source {
         };
         // a button's release goes to the window in front: none stays held
         if !device.hold(thread, window, level) {
-            device.feed.let_go(thread);
+            device.feed.let_go();
             device.buttons = Agreement::Unsettled;
         } else {
             device.hear(took);
@@ -878,7 +878,7 @@ pub fn held_alone(thread: &Thread) -> Option<Buttons> {
 /// (the switch off, DirectInput, no poll yet).
 pub fn polled_to(thread: &Thread) -> Option<Mark> {
     MOUSE.with(thread, |mouse| match mouse {
-        Source::Raw(Raw { feed: Feed::Stream(polling), .. }) => Some(polling.handed()),
+        Source::Raw(Raw { feed: Feed::Stream { polling, .. }, .. }) => Some(polling.handed()),
         Source::Raw(_) | Source::Untried | Source::DirectInput => None,
     })
 }
@@ -950,7 +950,7 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 if focus == Focus::Lost {
                     device.keep(None, Clicks::Shared);
                 }
-                device.feed.let_go(ctx.thread());
+                device.feed.let_go();
                 device.buttons = Agreement::Unsettled;
             }
         });
