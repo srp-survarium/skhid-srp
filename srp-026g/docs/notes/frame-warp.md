@@ -9,8 +9,12 @@ is built; a status line per piece says implemented, tested, played, released.
 - The game draws frames at its own rate. A thread that only shows pictures runs at the display's
   rate: each picture is the last finished frame turned to the newest mouse reading, with the gun,
   hands and HUD laid over unturned.
-- A player at 30 frames a second turns as smoothly as the display allows; a player whose frame
-  rate jumps keeps an even cadence of turning.
+- Every player gains, at any frame rate: the mouse reading on screen is about a millisecond old
+  (plus the display's own delay) in place of one to three frames, also with a frame limit or
+  vsync on, where the reading is oldest today.
+- A player whose frame rate is under the display's (30 frames a second, or 100 on a 240 Hz
+  display) turns as smoothly as the display allows; a player whose frame rate jumps keeps an even
+  cadence of turning.
 - A click shoots where the picture on screen at the click showed.
 
 ## Rules
