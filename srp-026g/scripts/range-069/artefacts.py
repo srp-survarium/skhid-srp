@@ -52,8 +52,9 @@ keeper = module('keeper_make_edit', '..', 'artefact-keeper', 'make_edit.py')
 
 # The items_dict names (artefact_<name>) of Keeper's kinds.
 NAMES = {54: 'lifebone', 76: 'onyx', 74: 'spring', 758: 'sponge', 759: 'rattle', 760: 'coil'}
-# A kit has six artefact slots (13..18): one more than a player can hold is always left to lie.
-POOL = 7
+# A copy dropped from the hand (H) lies on the ground for the rest of the match, out of its pool: 20 a kind
+# leave room for that (240 artefacts with Keeper's 120; the registry holds 255).
+POOL = 20
 RESPAWN_S = 4
 RADIUS, SPHERE_UP = 0.4, 0.15
 # Keeper's kinds in its order along +z, at x -35.4 (the respawn point: -37.41, 1.13, 0.44, facing -x).
