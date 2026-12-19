@@ -1,0 +1,37 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 19.09.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+		GLOBAL_USE_LOOP_UNROLLING,
+		GLOBAL_USE_BRANCHING,
+*/
+
+#include "common.h"
+
+#define FXAA_PC					1
+#define FXAA_HLSL_4				1
+#define FXAA_GREEN_AS_LUMA		1
+#define FXAA_QUALITY__PRESET	39
+#include "fxaa.h"
+#include "gamma_correction.h"
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+Texture2D 	t_frame_color;
+
+uniform float4 fxaa_parameters;	// x - subpix, y - edge threshold, z - edge threshold min
+
+
+//http://developer.download.nvidia.com/assets/gamedev/files/sdk/11/FXAA_WhitePaper.pdf
+float4 main(vertex_output_struct input) : SV_TARGET
+{
+	FxaaTex tex = { s_base, t_frame_color };
+	return float4(FxaaPixelShader(input.uv, tex, screen_res.zw, fxaa_parameters.x, fxaa_parameters.y, fxaa_parameters.z).xyz, 1.0f);
+}
