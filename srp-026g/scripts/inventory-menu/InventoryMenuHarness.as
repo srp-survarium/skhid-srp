@@ -259,7 +259,7 @@ package
          {
             return;
          }
-         wait = 10;
+         wait = 5;
          try
          {
             switch(step++)
