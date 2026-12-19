@@ -381,3 +381,5 @@ pub mod helmet_decal;
 // patch 418: the shooting range's sandbox weapon, owned or not, with any attachments, on the lobby's
 // workbench (the stash's scratch, the game's own upgrade window)
 pub mod range_bench;
+// frame warp (#3864): the turn and picture maths, for the present stage's patch
+pub mod frame_warp;

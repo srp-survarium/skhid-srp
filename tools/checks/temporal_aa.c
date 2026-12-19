@@ -128,6 +128,113 @@ static void check_detail(ID3D11Resource *src, ID3D11Resource *out, ID3D11Resourc
         (percent == 125 && residual > .39) || (percent == 150 && residual > .30)) exit(1);
 }
 
+/* Frame warp (present.ps: srp_frame_warp in cb0, t_srp_frame_depth in t1).
+ * A warp never set reads 0; it and the identity must draw render-scale@3's
+ * picture byte for byte. */
+static ID3D11Buffer *warp_constants;
+static const float NO_WARP[12] = {0};
+static const float IDENTITY[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+
+static void set_warp(const float rows[12]) {
+    ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)warp_constants, 0, NULL, rows, 0, 0);
+}
+
+/* The bound input through `ps` into a viewport of `width` x `height`. */
+static void draw_into(ID3D11PixelShader *ps, ID3D11Resource *out, ID3D11Resource *read,
+                      int width, int height, Pixel image[H][W]) {
+    D3D11_VIEWPORT viewport = {0, 0, width, height, 0, 1};
+    ID3D11DeviceContext_RSSetViewports(ctx, 1, &viewport);
+    ID3D11DeviceContext_PSSetShader(ctx, ps, NULL, 0);
+    ID3D11DeviceContext_Draw(ctx, 3, 0);
+    ID3D11DeviceContext_CopyResource(ctx, read, out);
+    D3D11_MAPPED_SUBRESOURCE mapped;
+    OK(ID3D11DeviceContext_Map(ctx, read, 0, D3D11_MAP_READ, 0, &mapped));
+    for (int y = 0; y < height; ++y)
+        memcpy(image[y], (BYTE *)mapped.pData + y * mapped.RowPitch, width * sizeof(Pixel));
+    ID3D11DeviceContext_Unmap(ctx, read, 0);
+}
+
+static void same_as_old(ID3D11PixelShader *old, ID3D11PixelShader *new, ID3D11Resource *out,
+                        ID3D11Resource *read, int width, int height, const char *what) {
+    static Pixel a[H][W], b[H][W];
+    draw_into(old, out, read, width, height, a);
+    for (int i = 0; i < 2; ++i) {
+        set_warp(i ? IDENTITY : NO_WARP);
+        draw_into(new, out, read, width, height, b);
+        for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x)
+            if (memcmp(&a[y][x], &b[y][x], sizeof(Pixel))) {
+                fprintf(stderr, "present %s at %dx%d, warp %s: %d,%d is %d %d %d against @3's %d %d %d\n", what,
+                        width, height, i ? "identity" : "never set", x, y, b[y][x].r, b[y][x].g, b[y][x].b,
+                        a[y][x].r, a[y][x].g, a[y][x].b);
+                exit(1);
+            }
+    }
+    set_warp(NO_WARP);
+}
+
+static unsigned noise_state = 12345;
+static BYTE noise(void) {
+    noise_state = noise_state * 1103515245u + 12345u;
+    return noise_state >> 24;
+}
+
+/* A warp of three frame pixels to the right. At 100%: the world comes from
+ * three pixels on, the first person (a band of columns 20..27) stays, a
+ * fetch on it takes the first world pixel past it, the right edge clamps.
+ * At 125% and 150%: on a frame with no first person, the same picture as
+ * @3 draws of the frame moved by three pixels. */
+static void check_warp(ID3D11PixelShader *old, ID3D11PixelShader *new, ID3D11Resource *colour,
+                       ID3D11Resource *depth, ID3D11Resource *out, ID3D11Resource *read) {
+    static Pixel image[H][W], moved[H][W], got[H][W], want[H][W];
+    static float z[H][W];
+    const float shift[12] = {1, 0, 3.f / W, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        image[y][x] = (Pixel){x * 3, y * 4, 0, 255};
+        z[y][x] = x >= 20 && x < 28 ? .05f : .5f;
+    }
+    ID3D11DeviceContext_UpdateSubresource(ctx, colour, 0, NULL, image, sizeof(image[0]), 0);
+    ID3D11DeviceContext_UpdateSubresource(ctx, depth, 0, NULL, z, sizeof(z[0]), 0);
+    set_warp(shift);
+    draw_into(new, out, read, W, H, got);
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        int from = x >= 20 && x < 28 ? x : x + 3 >= W ? W - 1 : x + 3;
+        Pixel p = got[y][x];
+        int walked = x + 3 >= 20 && x + 3 < 28 && !(x >= 20 && x < 28);
+        int ok = walked ? p.r / 3 >= 28 && p.r / 3 <= 30 && p.r % 3 == 0 && p.g == y * 4
+                        : abs(p.r - from * 3) <= 1 && p.g == y * 4;
+        if (!ok || p.a != 255) {
+            fprintf(stderr, "warp 100%% at %d,%d: red %d green %d, %s\n", x, y, p.r, p.g,
+                    walked ? "a walk past the first person" : "a fetch");
+            exit(1);
+        }
+    }
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        image[y][x] = (Pixel){noise(), noise(), noise(), 255};
+        z[y][x] = .5f;
+    }
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) moved[y][x] = image[y][x + 3 < W ? x + 3 : W - 1];
+    ID3D11DeviceContext_UpdateSubresource(ctx, depth, 0, NULL, z, sizeof(z[0]), 0);
+    int worst = 0;
+    for (int quarters = 5; quarters <= 6; ++quarters) {
+        int width = W * 4 / quarters, height = H * 4 / quarters;
+        ID3D11DeviceContext_UpdateSubresource(ctx, colour, 0, NULL, image, sizeof(image[0]), 0);
+        set_warp(shift);
+        draw_into(new, out, read, width, height, got);
+        ID3D11DeviceContext_UpdateSubresource(ctx, colour, 0, NULL, moved, sizeof(moved[0]), 0);
+        set_warp(NO_WARP);
+        draw_into(old, out, read, width, height, want);
+        for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+            int middle = (int)((x + .5) * W / width);
+            if (middle < 3 || middle + 6 > W - 1) continue;
+            int d = max(abs(got[y][x].r - want[y][x].r), max(abs(got[y][x].g - want[y][x].g), abs(got[y][x].b - want[y][x].b)));
+            if (d > worst) worst = d;
+        }
+    }
+    printf("D3D11 warp: 100%% fetches, first person and walks as expected; 125%%/150%% against @3 moved, worst %d\n", worst);
+    if (worst > 1) exit(1);
+    set_warp(NO_WARP);
+}
+
 int main(void) {
     OK(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION,
                          &device, NULL, &ctx));
@@ -336,7 +443,22 @@ int main(void) {
     if (peak > 7 || error / samples > 7.5) return 1;
     /* Pass the last resolve, whose alpha is 24/255, through the actual
      * presentation shader at native, 125% and 150% scene resolution. */
-    ID3D11DeviceContext_PSSetShader(ctx, packaged_shader("present.blob"), NULL, 0);
+    ID3D11PixelShader *present = packaged_shader("present.blob");
+    ID3D11PixelShader *present_old = packaged_shader("present_old.blob");
+    buffer.ByteWidth = sizeof(IDENTITY);
+    OK(ID3D11Device_CreateBuffer(device, &buffer, NULL, &warp_constants));
+    set_warp(NO_WARP);
+    ID3D11DeviceContext_PSSetConstantBuffers(ctx, 0, 1, &warp_constants);
+    ID3D11Resource *depth = (ID3D11Resource *)texture(DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE);
+    ID3D11ShaderResourceView *depth_view;
+    OK(ID3D11Device_CreateShaderResourceView(device, depth, NULL, &depth_view));
+    {
+        static float z[H][W];
+        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) z[y][x] = x < W / 3 ? .05f : .5f;
+        ID3D11DeviceContext_UpdateSubresource(ctx, depth, 0, NULL, z, sizeof(z[0]), 0);
+    }
+    ID3D11DeviceContext_PSSetShaderResources(ctx, 1, 1, &depth_view);
+    ID3D11DeviceContext_PSSetShader(ctx, present, NULL, 0);
     for (int quarters = 4; quarters <= 6; ++quarters) {
         ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &views[2]);
         int width = W * 4 / quarters, height = H * 4 / quarters;
@@ -359,9 +481,21 @@ int main(void) {
             }
         }
         ID3D11DeviceContext_Unmap(ctx, read, 0);
+        same_as_old(present_old, present, out, read, width, height, "the resolve");
         ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &views[1]);
         check_detail(src[1], out, read, width, height, quarters * 25);
+        same_as_old(present_old, present, out, read, width, height, "the detail");
+        {
+            static Pixel image[H][W];
+            for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) image[y][x] = (Pixel){noise(), noise(), noise(), noise()};
+            ID3D11DeviceContext_UpdateSubresource(ctx, src[1], 0, NULL, image, sizeof(image[0]), 0);
+            same_as_old(present_old, present, out, read, width, height, "noise");
+        }
+        ID3D11DeviceContext_PSSetShader(ctx, present, NULL, 0);
     }
+    printf("D3D11 present: a warp never set and the identity draw @3's picture byte for byte at 100%%, 125%%, 150%%\n");
+    ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &views[1]);
+    check_warp(present_old, present, src[1], depth, out, read);
     printf("D3D11: both directions clear, edge %d..%d, wire %d..%d, camera, reset and present OK\n",
            low, high, wire_low, wire_high);
     return high - low > 48 || low <= 64 || high >= 192 ||
