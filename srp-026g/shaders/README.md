@@ -24,6 +24,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
+| `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
 
 ## The compiler
 
@@ -91,6 +92,41 @@ when `light_skip_proof.py` shows it equal to the installed one: both run symboli
 with the test true the same expressions, with it false the old outputs with each `0 * factor`
 taken as the 0, the factor finite and not negative whatever its inputs. See
 [renderer-026g.md 4.4](../docs/notes/renderer-026g.md#44-the-light-shaders-point_light_accumulatorps-spot_light_accumulatorps).
+
+## The post blend (`stock/sm_4_0/`, `post_blend_pack.py`)
+
+`stock/sm_4_0/` holds shipped programs' own sources: a file there, compiled as it is with the headers
+beside it, is the shipped bytecode of every permutation of its family, container checksum and all.
+A change of Skhid's to such a program goes behind a define in that file, so the file stays the
+stock source and the pack's program has no copy of it. `complex_post_process_blend.ps` is the first.
+
+The shipped program computes the vignette on every pixel and keeps it with a `movc` only while
+`image_grain_parameters.w` (the environment's `vignette_effect_power`) is above 0.1: fxc flattened
+the `if`. The power is 0 on every match map (`no-vignette-1.json`). With `/D SRP_VIGNETTE_BRANCH=1`
+the `if` is a `[branch]`: one `if_nz` around the block's nine instructions (a `log` and an `exp`
+among them; no texture read), the `movc` a `mov`. The picture is the same for every power: at or
+below 0.1 the `movc` took the colour without the vignette; above it the same nine instructions run
+on the same values, after one `if_nz` more (the lobby, whose power is 3).
+
+Which program draws the blend, and what the pack changes:
+
+| Permutation | Live program | In the pack |
+|---|---|---|
+| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | no |
+| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define |
+| quality 3 with the bokeh depth of field, without and with its image | the stock ones | the stock include records with the DXBC compiled with the define |
+
+Vostok Radar Station (v0.11)'s weathers draw 0.11e's blend instead (`v011w/`, exe patch 350): another
+family with a vignette of its own, not changed here.
+
+```
+tools/dev python3 srp-026g/shaders/post_blend_pack.py <stock resources.db> <three-maps-021-lighting pack folder> <new pack folder>
+```
+
+compiles the source as stock, stops unless all 12 programs are the shipped bytecode, then builds the
+pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
+operations name the lighting pack's programs by hash: a lighting pack version that changes them
+stops `release/build-content` until this pack is built again over it, as a new version.
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 
