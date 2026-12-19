@@ -1,0 +1,16 @@
+#include "common.h"
+
+Texture2D	t_particle_lighting;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct input ) : SV_Target
+{
+	float4	lighting	= t_particle_lighting.SampleLevel( s_material1, input.uv, 0);
+
+	return	float4( lighting.xyz, 1.f - lighting.w);
+}
