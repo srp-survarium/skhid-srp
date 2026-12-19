@@ -282,13 +282,6 @@ def test_bins():
           f"{os.path.basename(P.spot_bin())} is current ({len(fresh)} bytes)")
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "out.bin")
-        subprocess.run([tool("nasm"), "-f", "bin", f"-DCAVE={P.REPLAY_LINK_VA:#x}",
-                        os.path.join(HERE, "replay_link_026g.asm"), "-o", out], check=True, timeout=60)
-        fresh = open(out, "rb").read()
-    check(fresh == open(P.replay_link_bin(), "rb").read(),
-          f"{os.path.basename(P.replay_link_bin())} is current ({len(fresh)} bytes)")
-    with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "out.bin")
         subprocess.run([tool("nasm"), "-f", "bin", f"-DCAVE={P.SHARED_UPGRADES_VA:#x}",
                         os.path.join(HERE, "shared_upgrades_026g.asm"), "-o", out], check=True, timeout=60)
         fresh = open(out, "rb").read()
@@ -2133,36 +2126,52 @@ def test_tab_list(original, image, before):
 
 
 def test_replay_link(original, image, before):
-    """"Watch replay" (patch revision 14, REPLAY_LINK_HOOK): the lobby's
-    video_tutorial_link_clicked opened its link buffer with ShellExecuteA;
-    the build jumps to replay_link instead, which starts updater_skhid.exe
-    beside the exe for a replay link alone. check_replay_link_026g.py runs
+    """"Watch replay" and the shooting range (patch revision 14,
+    REPLAY_LINK_HOOKS): the lobby's video_tutorial_link_clicked opened its
+    link buffer with ShellExecuteA; the build jumps to replay_link (the
+    arena's replay_link.code) instead, which starts updater_skhid.exe beside
+    the exe for a replay or a range link alone. check_replay_link_026g.py runs
     the handler on made-up links."""
     stock = Image(original)
-    va, old, offset, _ = P.REPLAY_LINK_HOOK
-    cave = P.REPLAY_LINK_VA + offset
+    linked = P.arena()
+    block = linked.blocks["replay_link.code"]
+    entry = linked.symbols["replay_link"]
+    (va, old, symbol, opcode), = P.REPLAY_LINK_HOOKS
+    hook = P.hook_bytes(entry, va, old, 0, opcode)
+    check(symbol == "replay_link" and opcode == 0xE9 and entry == block.va
+          and stock.read(va, len(old)) == old == before.read(va, len(old)) and image.read(va, len(hook)) == hook,
+          f"{va:#x}: {old.hex()} in the original, `jmp {entry:#x}` (replay_link, the start of replay_link.code) "
+          "in the build")
     table = imports(stock)
-    code = open(P.replay_link_bin(), "rb").read()
-    body = code[:code.index(b"replay ")]
-    listing = ndisasm(body, cave)
+    code = image.read(block.va, block.size)
+    leave = bytes.fromhex("61b0015ec20400")              # popad / mov al,1 / pop esi / ret 4
+    body = code[:code.index(leave) + len(leave)]
+    data = (b"replay \x88 \xa0 \xc0 \0" + b"range \xa0\x80"
+            + "updater_skhid.exe\0".encode("utf-16-le") + b"kernel32.dll\0CreateProcessW\0")
+    data_at = code.index(b"replay \x88")
+    data_end = data_at + len(data)
+    listing = ndisasm(body, block.va)
     texts = [text for _, _, text in listing]
-    pc = cave + 6
-    slots = set()
-    for _, _, text in listing:
-        match = re.fullmatch(r"call \[ebp-0x([0-9a-f]+)\]", text)
-        if match:
-            slots.add((pc - int(match.group(1), 16)) & 0xFFFFFFFF)
     branches = {branch_target(text) for text in texts if branch_target(text) is not None}
-    check(texts[:3] == ["pusha", f"call {pc:#x}", "pop ebp"] and texts[-4:] == ["popa", "mov al,0x1", "pop esi", "ret 0x4"]
-          and all(cave <= target < cave + len(body) for target in branches)
-          and {text for text in texts if text.startswith("call") and branch_target(text) is None}
-          == {f"call [ebp-{pc - slot:#x}]" for slot in slots} | {"call edx"}
-          and slots <= set(table)
-          and code[len(body):] == (b"replay \x88 \xa0 \xc0 \0"
-                                   + "updater_skhid.exe\0".encode("utf-16-le") + b"kernel32.dll\0CreateProcessW\0"),
-          "replay_link: pushad, its own address in ebp, the game's imports through their IAT slots (and "
-          "CreateProcessW from GetProcAddress), no branch out but its "
-          "return (`popad / mov al,1 / pop esi / ret 4`); the link's pattern and the program's fixed name")
+    slot_call = re.compile(r"call \[(?:dword )?(0x[0-9a-f]+)\]")       # ndisasm 2.16: `call [dword 0x870074]`
+    slots = {int(m.group(1), 16) for text in texts if (m := slot_call.fullmatch(text))}
+    others = {text for text in texts
+              if text.startswith("call") and branch_target(text) is None and not slot_call.fullmatch(text)}
+    addresses = {int(v, 16) for text in texts if branch_target(text) is None
+                 for v in re.findall(r"0x[0-9a-f]{7,}", text)} - slots \
+        - {P.REPLAY_LINK_BUFFER}
+    starts = {address for address, _, _ in listing}
+    check(texts[0] == "pusha" and texts[-4:] == ["popa", "mov al,0x1", "pop esi", "ret 0x4"]
+          and branches <= starts
+          and others == {"call edx"}
+          and {table.get(slot, (None, None))[1] for slot in slots}
+          == {"GetModuleFileNameW", "GetModuleHandleA", "GetProcAddress", "CloseHandle"}
+          and code[data_at:data_end] == data
+          and addresses and all(block.va + data_at <= a < block.va + data_end for a in addresses),
+          "replay_link: pushad, the game's imports through their IAT slots (and CreateProcessW from "
+          "GetProcAddress), no branch out but its return (`popad / mov al,1 / pop esi / ret 4`), every branch on "
+          "one of its instructions, every address it holds in its own data: the two links' patterns (the range's "
+          "right after the replay's) and the program's fixed name")
 
 
 def test_shared_upgrades(original, image, before):
@@ -3071,11 +3080,9 @@ def test_late_join(original, without, server, source):
     warmup_limits = open(P.warmup_limits_bin(), "rb").read()
     warmup_keys = open(P.warmup_keys_bin(), "rb").read()
     # The first page's pieces, in order, none overlapping the next.
-    link = open(P.replay_link_bin(), "rb").read()
     shared = open(P.shared_upgrades_bin(), "rb").read()
     spot = open(P.spot_bin(), "rb").read()
     pieces = [(0, len(first_page), "the build without the late join's first page"),
-              (P.REPLAY_LINK_OFFSET, len(link), "the replay link code"),
               (P.MOUNT_PATCHES_OFFSET, len(mount_patches), "the patches' mount"),
               (P.SHARED_UPGRADES_OFFSET, len(shared), "the shared upgrades' code"),
               (P.SPOT_OFFSET, len(spot), "the spot code"),
@@ -3095,9 +3102,7 @@ def test_late_join(original, without, server, source):
     check(not overlaps, "the first page's code does not overlap: " + ", ".join(
         f"{name} [{start:#x}, {start + size:#x})" for start, size, name in pieces) + "".join("; " + o for o in overlaps))
     check(body[:len(first_page)] == first_page
-          and set(body[len(first_page):P.REPLAY_LINK_OFFSET]) <= {0xCC}
-          and body[P.REPLAY_LINK_OFFSET:P.REPLAY_LINK_OFFSET + len(link)] == link
-          and set(body[P.REPLAY_LINK_OFFSET + len(link):P.MOUNT_PATCHES_OFFSET]) <= {0xCC}
+          and set(body[len(first_page):P.MOUNT_PATCHES_OFFSET]) <= {0xCC}
           and body[P.MOUNT_PATCHES_OFFSET:P.MOUNT_PATCHES_OFFSET + len(mount_patches)] == mount_patches
           and set(body[P.MOUNT_PATCHES_OFFSET + len(mount_patches):P.SHARED_UPGRADES_OFFSET]) <= {0xCC}
           and body[P.SHARED_UPGRADES_OFFSET:P.SHARED_UPGRADES_OFFSET + len(shared)] == shared
@@ -3125,7 +3130,7 @@ def test_late_join(original, without, server, source):
           and body[P.WEAPON_PREVIEW_OFFSET:P.WEAPON_PREVIEW_OFFSET + len(weapon_preview)] == weapon_preview
           and set(body[P.WEAPON_PREVIEW_OFFSET + len(weapon_preview):]) <= {0xCC},
           f"its first page is the build's without the late join ({len(first_page)} bytes, then int3) with the "
-          f"replay link code at +{P.REPLAY_LINK_OFFSET:#x}, the patches' mount at +{P.MOUNT_PATCHES_OFFSET:#x}, "
+          f"patches' mount at +{P.MOUNT_PATCHES_OFFSET:#x} (the replay link code's old place before it is int3), "
           f"the shared upgrades' code at +{P.SHARED_UPGRADES_OFFSET:#x}, the spot code at +{P.SPOT_OFFSET:#x}, "
           f"the warmup keys at +{P.WARMUP_KEYS_OFFSET:#x}, the seek "
           f"code at +{P.SEEK_CLEAR_OFFSET:#x}, the warmup camera's limits at +{P.WARMUP_LIMITS_OFFSET:#x}, the forward effect's scrolling at +{P.FORWARD_SCROLL_OFFSET:#x}, "

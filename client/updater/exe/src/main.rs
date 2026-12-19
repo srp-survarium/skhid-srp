@@ -39,6 +39,7 @@ mod offline;
 mod old_restore;
 mod patches;
 mod pipe;
+mod range;
 mod replay;
 mod route;
 mod seed;
@@ -1593,6 +1594,11 @@ fn run() -> u32 {
     }
     if let Some((replay_arguments, quiet)) = updater_logic::replay::command(&arguments) {
         return replay::run(replay_arguments, quiet);
+    }
+    // The shooting range: started by the patched game with a range link
+    // (`range.rs`). Never a window or a box.
+    if let Some(range_arguments) = updater_logic::range::command(&arguments) {
+        return range::run(range_arguments);
     }
     if arguments.get(1).is_some_and(|a| a == "play") {
         return play::run(&arguments[2..]);
