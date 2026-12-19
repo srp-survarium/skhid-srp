@@ -49,6 +49,8 @@ quilted/pieces[2]	scav_legs_1
 quilted/pieces[3]	scav_gloves_1
 quilted/pieces[4]	scav_boots_1
 quilted/bonus[0]	1412
+quilted/skill_points/tree	3
+quilted/skill_points/points	5
 bandit/name	st_srp_set_bandit
 bandit/pieces[0]	bm_torso_4
 bandit/pieces[1]	bm_legs_4
@@ -76,8 +78,6 @@ survivor/name	st_srp_set_survivor
 survivor/pieces[0]	scav_torso_4
 survivor/pieces[1]	scav_legs_4
 survivor/bonus[0]	1291
-survivor/skill_points/tree	3
-survivor/skill_points/points	5
 thug/name	st_srp_set_thug
 thug/pieces[0]	bm_torso_2
 thug/pieces[1]	bm_legs_2
@@ -117,8 +117,6 @@ saboteur/pieces[1]	scav_legs_6
 saboteur/pieces[2]	scav_gloves_6
 saboteur/pieces[3]	eq046_scavenger_boots_5
 saboteur/bonus[0]	1382
-saboteur/skill_points/tree	4
-saboteur/skill_points/points	5
 army/name	st_srp_set_army
 army/pieces[0]	ren_torso_1
 army/pieces[1]	ren_legs_1
@@ -149,6 +147,8 @@ paratrooper/pieces[1]	ren_torso_8
 paratrooper/pieces[2]	ren_back_8
 paratrooper/pieces[3]	ren_legs_8
 paratrooper/bonus[0]	1162
+paratrooper/skill_points/tree	4
+paratrooper/skill_points/points	5
 explorer/name	st_srp_set_explorer
 explorer/pieces[0]	edge_helmet_3
 explorer/pieces[1]	edge_resp_3
@@ -169,8 +169,6 @@ scout/pieces[4]	ren_legs_3
 scout/pieces[5]	eq046_renesanse_gloves_5
 scout/pieces[6]	ren_boots_3
 scout/bonus[0]	1482
-scout/skill_points/tree	3
-scout/skill_points/points	5
 viper/name	st_srp_set_viper
 viper/pieces[0]	bm_helmet_6
 viper/pieces[1]	bm_torso_6
@@ -185,6 +183,8 @@ pathfinder/pieces[3]	scav_legs_7
 pathfinder/pieces[4]	scav_gloves_7
 pathfinder/pieces[5]	eq046_scavenger_boots_7
 pathfinder/bonus[0]	1412
+pathfinder/skill_points/tree	3
+pathfinder/skill_points/points	5
 shturm/name	st_srp_set_shturm
 shturm/pieces[0]	ren_helmet_2
 shturm/pieces[1]	ren_mask_2
@@ -267,6 +267,8 @@ firefighter/pieces[2]	scav_toro_9
 firefighter/pieces[3]	scav_legs_9
 firefighter/pieces[4]	scav_gloves_9
 firefighter/pieces[5]	scav_boot_9
+firefighter/skill_points/tree	5
+firefighter/skill_points/points	5
 keeper/name	st_srp_set_keeper
 keeper/pieces[0]	edge_helmet_5
 keeper/pieces[1]	edge_mask_5
@@ -275,8 +277,6 @@ keeper/pieces[3]	edge_back_5
 keeper/pieces[4]	edge_legs_5
 keeper/pieces[5]	edge_gloves_5
 keeper/pieces[6]	edge_boots_5
-keeper/skill_points/tree	5
-keeper/skill_points/points	5
 mercenary/name	st_srp_set_mercenary
 mercenary/pieces[0]	bm_helmet_9
 mercenary/pieces[1]	bm_torso_9

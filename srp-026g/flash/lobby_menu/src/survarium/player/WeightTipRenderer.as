@@ -2,8 +2,6 @@ package survarium.player
 {
    import flash.display.Bitmap;
    import flash.display.BitmapData;
-   import flash.display.DisplayObject;
-   import survarium.char.SkillBuilds;
    import flash.geom.ColorTransform;
    import flash.display.MovieClip;
    import flash.display.Sprite;
@@ -106,22 +104,6 @@ package survarium.player
 
       // A weapon's kill feed icon (the hud's own image, KillFeedIcons): wide, so fitted into a
       // box KILL_WIDTH wide at the glyph box's height (whichever binds), centred on it.
-      // A skill's icon in the glyph box (a set's skill points: their tree's first skill's); empty
-      // before the exe gave the tree.
-      private function skillGlyph(skill:int) : Sprite
-      {
-         var holder:Sprite = new Sprite();
-         holder.name = "skill" + skill;
-         var icon:DisplayObject = SkillBuilds.skillIcon(skill,GLYPH.height);
-         if(icon != null)
-         {
-            icon.x = GLYPH.x + GLYPH.width / 2;
-            icon.y = GLYPH.y + GLYPH.height / 2;
-            holder.addChild(icon);
-         }
-         return holder;
-      }
-
       private function killIcon(icon:int) : Sprite
       {
          var image:Bitmap = new Bitmap(KillFeedIcons.bitmap(icon),"auto",true);
@@ -342,7 +324,7 @@ package survarium.player
             }
             var row:ModificatorListRenderer = _rows[i];
             row.validateNow();
-            row.data = {icon:entry.kill != undefined ? killIcon(entry.kill) : entry.group != undefined ? groupIcon(i,entry.group) : entry.skill != undefined ? skillGlyph(entry.skill) : icons.getIcon(entry.icon),label:entry.label};
+            row.data = {icon:entry.kill != undefined ? killIcon(entry.kill) : entry.group != undefined ? groupIcon(i,entry.group) : icons.getIcon(entry.icon),label:entry.label};
             row.validateNow();
             oneLine(row);
             // One icon column for the card: as wide as a weapon's box when one shows.

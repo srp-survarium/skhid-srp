@@ -27,6 +27,7 @@ package survarium.char
    import survarium.constants.MoneyType;
    import survarium.controls.Transient;
    import survarium.controls.UIWindow;
+   import survarium.data.IconContainer;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
    import survarium.interfaces.ISkillRenderer;
@@ -202,6 +203,9 @@ package survarium.char
       // The open tree's set skill points, beside the points to spend: "Set points (Keeper): 3 / 5";
       // hidden for a tree no kit of the active loadout has a set of.
       private var _setLabel:TextField;
+
+      // Its icon, srp's of a set's skill points (the modifiers atlas's cell the list names), left of it.
+      private var _setIcon:Bitmap;
 
       public function CharWindow()
       {
@@ -897,13 +901,31 @@ package survarium.char
          }
          var pool:Object = this.openPool();
          this._setLabel.visible = pool != null;
+         if(this._setIcon == null)
+         {
+            this._setIcon = new Bitmap(null,"auto",true);
+            this._setIcon.name = "setPointsIcon";
+            addChild(this._setIcon);
+         }
+         var icons:IconContainer = IconContainer.getInstance("modifiers");
+         this._setIcon.bitmapData = pool != null && icons != null ? icons.iconData(uint(pool.icon)) : null;
+         this._setIcon.visible = this._setIcon.bitmapData != null;
          if(pool == null)
          {
             return;
          }
          this._setLabel.text = LocalizationData.getName("st_srp_set_points") + " (" + LocalizationData.getName(pool.set) + "): " + this.setPointsLeft() + " / " + pool.points;
          var at:Rectangle = this.point_available_value.getBounds(this);
-         this._setLabel.x = Math.round(at.x + this.point_available_value.textWidth + 24);
+         var x:Number = at.x + this.point_available_value.textWidth + 20;
+         if(this._setIcon.visible)
+         {
+            // the atlas's 38 px cell at the text's height (its drawing fills about 24 of them)
+            this._setIcon.scaleX = this._setIcon.scaleY = (this._setLabel.height + 6) / 38;
+            this._setIcon.x = Math.round(x - 4);
+            this._setIcon.y = Math.round(at.y + (at.height - this._setIcon.height) / 2);
+            x = this._setIcon.x + this._setIcon.width - 4;
+         }
+         this._setLabel.x = Math.round(x);
          this._setLabel.y = Math.round(at.y + (at.height - this._setLabel.height) / 2);
       }
       

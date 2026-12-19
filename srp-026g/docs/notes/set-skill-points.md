@@ -1,10 +1,11 @@
 # Set bonus: skill points
 
-Status (2026-12-19): built on `feat/set-skill-points`: the table's rows and reader, the set ranks
-(state, database, `48 00`, settle at load), the kits' blocks, the presets list's rows, the skills
-window, the set card's line, the wiki's and the site's line, the texts. Compiled (`cargo check` of
-`survarium`, `session`, `lobby-server`, `web-server` with their tests; the lobby movie); one unit
-case written, not run. Nothing played, no check run.
+Status (2026-12-19): built on `feat/set-skill-points`: the table's nine rows (chosen by the rule
+below) and reader, the set ranks (state, database, `48 00`, settle at load), the kits' blocks, the
+presets list's rows, the skills window, the set card's line, the wiki's and the site's line with
+the new icon (modifiers cell 46), the texts. Compiled (`cargo check` of `survarium`, `session`,
+`lobby-server`, `web-server` with their tests; the lobby movie, 13 atlas cells); one unit case
+written, not run. Nothing played, no check run.
 
 The owner, 2026-12-19: "we need some armor set give new interesting bonus +5 skill points in a
 give[n] skill tree", then "techincal, survival, anomalies", then "lower level sets can give it
@@ -33,9 +34,89 @@ the owner's words leave open.
 - The reader refuses, naming the row: points outside 1..=5 (`SetsTable::parse`), two sets of one
   tree with different points (`ArmourSets::resolve`: one pool a tree, mine), a tree the skills tree
   has no skill of (`ArmourSets::check_trees`, run with it by `tables::check` and `shared`).
-- Provisional rows, mine (one set a tree in each equipment band, so a player of any level can build
-  around a tree; the owner moves them): anomalies OZK-UV (3), Explorer (8), Keeper (14); survival
-  Survivor (3), Scout (8), Leshy (12); technical Saboteur (5), Shturm (9), Mercenary (band 11-15).
+- Which sets: the owner, 2026-12-19, "idk, you choose balance wise"; his standing words on sets, that
+  they "should slightly improve whole equipment bonuses", "not make them stronger than mixing sets,
+  more like bring everything to an equal level". So the points go to sets that are behind, never to
+  the strong ones, and never where they come nearly free. The rule, mine, in order:
+  1. Commitment: the set dresses at least 4 slots (at grades 7-15 at least 5): a two-piece set would
+     hand 5 points to any mixed kit with that jacket and trousers.
+  2. Fit: anomalies to the isolation suits (they pay armour for isolation, and the anomaly tree is
+     what a player in an anomaly uses); survival to light kits that live by medicine; technical to
+     trap, explosive and soldier kits.
+  3. Of those, in a grade band, the weakest kit: the lowest total armour of the whole set at its
+     grade, ties by the weaker bonus; at 11-15 a set with no bonus today.
+  4. One set a tree in each band (1-6, 7-10, 11-15), no set two trees.
+- The numbers (revision 109's server game data, built 2026-12-19: each piece's config by its
+  `items_dict` entry, `content_edit.py --dump-stats armor`): armour is the sum of the pieces'
+  physical armour off the back and forearms (`armor.tsv`'s `armor`), isolation the sum of their
+  anomalous armour (`ano`), weight in kg, pockets and depth what the pieces' built-in bonuses add.
+  ★ marks the nine sets that give points; a dash, no bonus today.
+
+  | Band | Set | Grade | Pieces | Armour | Isolation | kg | Pockets / depth | Bonus today | Points |
+  |---|---|---:|---:|---:|---:|---:|---|---|---|
+  | 1-6 | Animal skin | 1 | 3 | 1.20 | 0.45 | 5.0 | 1 / 0 | +1 artefact container | 3 pieces |
+  | 1-6 | Biker | 1 | 4 | 1.68 | 0.15 | 5.0 | 0 / 0 | slowing -10 % | |
+  | 1-6 | Private | 1 | 3 | 1.34 | 0.10 | 5.7 | 1 / 0 | stamina lost on hit -15 % | 3 pieces |
+  | 1-6 | Quilted | 1 | 5 | 1.63 | 0.35 | 7.7 | 1 / 1 | steps 10 % quieter | ★ survival |
+  | 1-6 | Bandit | 3 | 2 | 0.95 | 0.10 | 7.1 | 1 / 1 | crouch speed +8 % | 2 pieces |
+  | 1-6 | Chemical protection | 3 | 5 | 1.87 | 2.30 | 11.0 | 1 / 1 | blast -10 % | |
+  | 1-6 | Hunter jacket | 3 | 2 | 0.85 | 0.40 | 6.5 | 0 / 0 | artefact search -15 % | 2 pieces |
+  | 1-6 | OZK-UV | 3 | 4 | 1.76 | 1.60 | 9.1 | 1 / 1 | +1 artefact container | ★ anomalies |
+  | 1-6 | Survivor | 3 | 2 | 0.91 | 0.20 | 6.0 | 1 / 0 | recovery 0.5 s sooner | 2 pieces |
+  | 1-6 | Thug | 3 | 2 | 0.99 | 0.10 | 7.9 | 0 / 0 | crate refill -15 % | 2 pieces |
+  | 1-6 | Light armored vest | 4 | 3 | 1.52 | 0.35 | 10.0 | 1 / 0 | slowing -10 % | 3 pieces |
+  | 1-6 | Marodeur | 4 | 4 | 1.80 | 1.20 | 12.6 | 1 / 0 | +1 depth | |
+  | 1-6 | Novice | 4 | 6 | 2.12 | 1.18 | 16.1 | 2 / 2 | stamina lost on hit -15 % | |
+  | 1-6 | Corsair | 5 | 2 | 1.18 | 0.15 | 11.1 | 1 / 0 | +1 kg carry | 2 pieces |
+  | 1-6 | Reinforced | 5 | 4 | 2.17 | 0.40 | 12.4 | 1 / 1 | stamina lost on hit -15 % | |
+  | 1-6 | Saboteur | 5 | 4 | 2.01 | 0.80 | 8.3 | 1 / 1 | crouch speed +8 % | |
+  | 1-6 | Army | 6 | 3 | 1.90 | 0.25 | 13.3 | 1 / 0 | +1 kg carry | 3 pieces |
+  | 1-6 | Bomber | 6 | 3 | 1.59 | 0.25 | 9.6 | 1 / 0 | backward speed +8 % | 3 pieces |
+  | 1-6 | Hunter | 6 | 6 | 2.15 | 1.30 | 16.4 | 1 / 0 | +1 depth | |
+  | 1-6 | Loner | 6 | 4 | 2.22 | 0.50 | 12.8 | 1 / 1 | crate refill -15 % | |
+  | 1-6 | Paratrooper | 6 | 4 | 1.40 | 0.20 | 12.6 | 2 / 0 | sprint cost -6 % | ★ technical |
+  | 7-10 | Explorer | 8 | 7 | 3.17 | 3.50 | 15.3 | 1 / 0 | +1 depth | ★ anomalies |
+  | 7-10 | Scout | 8 | 7 | 3.31 | 2.55 | 15.4 | 1 / 0 | stamina lost on hit -15 % | |
+  | 7-10 | Viper | 8 | 4 | 2.36 | 0.40 | 12.9 | 1 / 0 | speed while aiming +4 % | 4 pieces |
+  | 7-10 | Pathfinder | 9 | 6 | 2.93 | 0.95 | 17.6 | 1 / 1 | steps 10 % quieter | ★ survival |
+  | 7-10 | Shturm | 9 | 5 | 3.05 | 0.47 | 18.3 | 1 / 0 | +1 depth | ★ technical |
+  | 7-10 | Stalker | 9 | 7 | 3.31 | 1.15 | 17.6 | 1 / 0 | +1 depth | |
+  | 7-10 | Warrior | 9 | 4 | 2.38 | 0.80 | 11.8 | 1 / 0 | slowing -10 % | 4 pieces |
+  | 7-10 | Watchman | 9 | 6 | 2.92 | 1.55 | 16.7 | 2 / 2 | +1 kg carry | |
+  | 11-15 | Sniper | 11 | 6 | 4.06 | 1.37 | 9.8 | 1 / 1 | - | |
+  | 11-15 | Combat | 12 | 6 | 3.71 | 1.05 | 25.3 | 3 / 3 | - | |
+  | 11-15 | Leshy | 12 | 5 | 3.54 | 1.25 | 10.5 | 1 / 0 | - | ★ survival |
+  | 11-15 | Molot UM-2 | 12 | 5 | 3.77 | 1.00 | 25.4 | 0 / 0 | - | |
+  | 11-15 | Omicron | 12 | 7 | 4.21 | 3.60 | 23.5 | 2 / 1 | - | |
+  | 11-15 | Veles | 13 | 6 | 4.25 | 1.75 | 16.7 | 0 / 0 | - | |
+  | 11-15 | Firefighter | 14 | 6 | 4.41 | 4.10 | 21.7 | 1 / 2 | - | ★ anomalies |
+  | 11-15 | Keeper | 14 | 7 | 4.62 | 1.85 | 23.3 | 2 / 1 | - | |
+  | 11-15 | Mercenary | 14 | 6 | 3.74 | 1.00 | 17.7 | 3 / 0 | - | ★ technical |
+  | 11-15 | OZK-18KB | 14 | 7 | 4.50 | 4.25 | 27.5 | 2 / 1 | - | |
+  | 11-15 | Duty | 15 | 4 (6 slots) | 3.41 | 2.80 | 30.6 | 2 / 2 | sway -10 %, aiming movement +4 % | |
+  | 11-15 | Freedom | 15 | 4 (6 slots) | 3.28 | 3.20 | 22.8 | 2 / 2 | movement +2 %, hip dispersion -6 % | |
+  | 11-15 | Heavy armour | 15 | 7 | 4.82 | 1.15 | 28.1 | 3 / 1 | +1 depth, blast -15 % | |
+  | 11-15 | Nomad | 15 | 5 | 3.89 | 1.50 | 17.3 | 1 / 0 | steps 10 % quieter | |
+  | 11-15 | Pilgrim | 15 | 6 | 4.10 | 4.50 | 32.3 | 2 / 3 | artefact power +15 % | |
+  | 11-15 | Zubr UM-4 | 15 | 5 | 4.45 | 2.50 | 34.6 | 1 / 1 | +3 kg carry, slowing -10 % | |
+
+- What the rule gave, band by band:
+  - 1-6. Anomalies: the isolation suits of 4 slots or more are Chemical protection and OZK-UV, both
+    grade 3; OZK-UV has the lower armour (1.76 to 1.87). Survival: of the light kits (Biker 5 kg,
+    Quilted 7.7, Saboteur 8.3), Quilted has the lowest armour at grade 1 (1.63 to Biker's 1.68);
+    Survivor, a two-piece set, fails the first step. Technical: Paratrooper (a soldier kit, 1.40 at
+    grade 6, the band's weakest for its grade) over Saboteur (2.01 at grade 5).
+  - 7-10. Anomalies: Explorer, the band's isolation suit with the lower armour (3.17 to Scout's
+    3.31). Survival: Pathfinder (2.93 at grade 9); Scout has the band's highest armour for its grade
+    (3.31 at 8, as much as the strongest grade 9 set). Technical: Shturm, the soldier kit. Watchman
+    has 0.13 less armour, but its pieces give 2 pockets and 2 depth to Shturm's 1 and 0, and Shturm
+    has the band's lowest isolation (0.47) and is its heaviest (18.3 kg): the weaker kit whole. Mine,
+    against the rule's letter.
+  - 11-15. Anomalies: Firefighter, the isolation suit with the lowest armour for its grade (4.41 at
+    14 to OZK-18KB's 4.50; Omicron's 4.21 is the most of the grade 12 sets); Keeper, the strongest
+    armour of the sets without a bonus, is no isolation suit. Survival: Leshy (3.54, the band's
+    lowest armour, 10.5 kg). Technical: Mercenary (3.74 at grade 14, far under the grade's 4.41 to
+    4.62).
 
 ## The state and its owner
 
@@ -82,16 +163,17 @@ the owner's words leave open.
 ## The window
 
 - In a tree with set points in effect (a kit of the active loadout wears such a set whole), the
-  points band shows the set's points beside the own ones: "Set: 3 / 5" in green, its tip naming the
-  set and that its ranks count only in a kit that wears it whole.
+  points band shows the set's points beside the own ones, after the icon below: "Set points
+  (Firefighter): 3 / 5" in green. A skill's tip says, under its ranks bought with them, that they count
+  only in a kit that wears the set whole (`st_srp_set_points_tip`).
 - A click in that tree spends a set point while the set has points left there, then own points
   (set points can go nowhere else: mine). A row opens for a set point by own and set points above
   it, for an own point by own points above it. A right click takes back the skill's set rank
   first. A take-back that strands a rank is refused as today.
 - A set rank is drawn as a green pip of the skill's ranks.
 - srp's presets list carries the set ranks (`T;<build>;<skill>.<points>,...`) and the active
-  loadout's pools (`P;<tree>:<points>:<kits>:<set's name key>:<skill> <skill>...`: the skills the
-  points do not buy, so the window spends an own point there); the movie asks for the list after
+  loadout's pools (`P;<tree>:<points>:<kits>:<set's name key>:<icon>:<skill> <skill>...`: the
+  skills the points do not buy, so the window spends an own point there); the movie asks for the list after
   every account push, and draws the build shown again with it when nothing is pending.
 - Confirm sends own and set ranks in one `apply_skills`; set ranks of a tree the loadout has no
   set of now go back as they were (the request is the build's whole).
@@ -105,9 +187,26 @@ the owner's words leave open.
 ## Shown
 
 - The kit panel's set badge counts a set with skill points as a set with a bonus; its card has the
-  line "+5 skill points: <tree>" (`st_srp_set_skill_points`).
-- The wiki's Sets table and the site's set card name the points beside the lines.
+  line "Skill points: <tree>  +5" (`st_srp_set_skill_points` and the tree's tab name).
+- The wiki's Sets table and the site's set card name the points beside the lines, with the icon.
+- **The icon** (the owner, 2026-12-19: "also draw good icon"): modifiers atlas cell 46
+  (`flash/lobby_menu/cells.tsv`), `cells/skill_points.png` drawn by
+  `scripts/set-skill-points/make_icon.py`: two ranks stacked upwards (the skills window's step up)
+  with a plus at the lower right (the badge place of the crate refill icon, cell 30), in the stock
+  cells' look (the grey body with a light top edge, a rank's left arm a facet in shade as the
+  stock shield's, the soft shadow, the stock drawings' size). One icon for every tree: the line
+  names the tree, and the trees' tab emblems are vector art of the original movie, not atlas
+  cells. `armour_sets::SKILL_POINTS_ICON` is its one number: the lobby's `Sets` table (`icon`)
+  and the presets list's `P;` row carry it to the movie, the site and the wiki read it (its
+  `mods/46` file comes with the release's icon build, which cuts every drawn cell).
 - Texts in every `client-patches/localization/*.tsv`.
+
+## In a match: ordinary skill points
+
+The owner, 2026-12-19, on a dealt kit (Roulette, Pistols, Arms Race, Faction Wars) keeping the
+ranks the lobby kit's set paid for: "this is just normal skill points, no magical logic or other
+code passes". A set's ranks are ordinary ranks in the kit's block: no mode, match or dealt kit
+treats them otherwise, and nothing strips or derives them again.
 
 ## Release
 
@@ -121,6 +220,4 @@ the owner's words leave open.
 
 - Between Confirm and the next presets list the window may draw the set ranks as they were (a
   list asked before the request answers first); the list after the account push draws them right.
-- A dealt kit (Roulette, Pistols, Arms Race, Faction Wars) keeps the ranks the lobby kit's set paid
-  for: the match has the block only, not which ranks are the set's.
 - Two sets of one tree in two kits of a loadout share the tree's one spending.

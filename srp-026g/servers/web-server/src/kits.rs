@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use session::v026g::account::{Account, Item};
 use session::v026g::{items_rules, matchmaking, wire};
 use survarium::v026g::equipment_level::EquipmentLevel;
-use survarium::v026g::armour_sets::ArmourSets;
+use survarium::v026g::armour_sets::{ArmourSets, SKILL_POINTS_ICON};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::ItemDescr;
 use survarium::v026g::match_msgs::static_info::MatchItem;
@@ -368,7 +368,8 @@ fn set_bonus(worn: &[u16], lang: Lang) -> Vec<Value> {
         .collect();
     lines.extend(set.skill_points().map(|points| {
         let (_, name, value) = crate::equipment::skill_points_line(lang, points);
-        json!({ "icon": null, "name": name, "value": value, "tone": modifiers::Tone::Gain.word() })
+        let icon = icons::url(IconSet::Modifier, &SKILL_POINTS_ICON.to_string());
+        json!({ "icon": icon, "name": name, "value": value, "tone": modifiers::Tone::Gain.word() })
     }));
     lines
 }

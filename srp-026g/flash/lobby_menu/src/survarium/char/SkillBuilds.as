@@ -46,7 +46,7 @@ package survarium.char
       private static var _setRanks:Array = [{},{},{},{},{}];
 
       // The active loadout's set skill points, by tree (a skill id's hundreds): {points, kits, set,
-      // excluded: {skill id: true} for the skills they do not buy}, from the list's `P;` row.
+      // icon, excluded: {skill id: true} for the skills they do not buy}, from the list's `P;` row.
       private static var _pools:Object = {};
 
       // The skills trees' tab names by tree: the exe's (0x224828, data.md).
@@ -109,19 +109,6 @@ package survarium.char
          return tree >= 1 && tree <= TREE_NAMES.length ? LocalizationData.getName(TREE_NAMES[tree - 1]) : "";
       }
 
-      // The skill whose icon stands for tree `tree`: its first by id; 0 before the exe gave the tree.
-      public static function treeSkill(tree:int) : int
-      {
-         var first:int = 0;
-         for(var id:String in _skills)
-         {
-            if(int(int(id) / 100) == tree && (first == 0 || int(id) < first))
-            {
-               first = int(id);
-            }
-         }
-         return first;
-      }
 
       // The skill whose icon names `build` (0: none picked): the one picked while unanswered.
       public static function icon(build:int) : int
@@ -272,16 +259,16 @@ package survarium.char
             var f:Array = row.split(";");
             if(f[0] == "P")
             {
-               // `P;<tree>:<points>:<kits>:<set>:<skill> <skill> ...,...`
+               // `P;<tree>:<points>:<kits>:<set>:<icon>:<skill> <skill> ...,...`
                for each(var given:String in f.length > 1 && f[1] != "" ? String(f[1]).split(",") : [])
                {
                   var p:Array = given.split(":");
                   var excluded:Object = {};
-                  for each(var skill:String in p.length > 4 && p[4] != "" ? String(p[4]).split(" ") : [])
+                  for each(var skill:String in p.length > 5 && p[5] != "" ? String(p[5]).split(" ") : [])
                   {
                      excluded[String(int(skill))] = true;
                   }
-                  pools[String(int(p[0]))] = {points:int(p[1]),kits:int(p[2]),set:String(p[3]),excluded:excluded};
+                  pools[String(int(p[0]))] = {points:int(p[1]),kits:int(p[2]),set:String(p[3]),icon:int(p[4]),excluded:excluded};
                }
                continue;
             }

@@ -100,12 +100,13 @@ package survarium.item
          return lacks;
       }
 
-      // The skill points the whole set gives (set-skill-points.md), {tree, points}: `tree` its skills'
-      // branch, 3 to 5; null for a set that gives none.
+      // The skill points the whole set gives (set-skill-points.md), {tree, points, icon}: `tree` its
+      // skills' branch, 3 to 5, `icon` the modifiers atlas's cell of their line; null for a set that
+      // gives none.
       public function get skillPoints() : Object
       {
          var points:int = int(Sets.points[_key]);
-         return points > 0 ? {tree:int(Sets.tree[_key]),points:points} : null;
+         return points > 0 ? {tree:int(Sets.tree[_key]),points:points,icon:int(Sets.icon[_key])} : null;
       }
 
       // Whether the whole set gives anything: bonus lines, skill points or both.

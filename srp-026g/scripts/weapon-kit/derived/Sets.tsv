@@ -1,2 +1,2 @@
 # The harness's own (check.sh --derived): no armour set (ArmourSets.tsv names no piece).
-set	pieces	tree	points
+set	pieces	tree	points	icon

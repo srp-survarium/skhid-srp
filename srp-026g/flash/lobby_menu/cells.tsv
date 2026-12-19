@@ -15,3 +15,4 @@ LobbyMenu_ModifierIcons	38	30	cells/ammo_crate_time.png	# backpacks: ammo crate 
 LobbyMenu_ModifierIcons	38	31	cells/regen_delay.png	# Rations: regeneration delay (171, regeneration-booster-1.json)
 LobbyMenu_ModifierIcons	38	44	cells/artefact_restore.png	# Pilgrim container: artifact power restored per second (190, artefact-restore-1.json)
 LobbyMenu_ModifierIcons	38	45	cells/wall_pierce.png	# weapons: wall penetration (192, wall-pierce-rolls-1.json)
+LobbyMenu_ModifierIcons	38	46	cells/skill_points.png	# armour sets: skill points in a tree (set-skill-points.md, scripts/set-skill-points/make_icon.py)

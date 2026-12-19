@@ -21,7 +21,7 @@ use session::v026g::rules;
 use survarium::v026g::lobby::presets::{
     self as wire, BuildRow, PresetDone, PresetList, PresetRequest, PresetRow, SetPool,
 };
-use survarium::v026g::armour_sets::SkillPoints;
+use survarium::v026g::armour_sets::{SKILL_POINTS_ICON, SkillPoints};
 use survarium::v026g::set_skill_points;
 use survarium::v026g::skills::{BuildId, SkillsTree};
 
@@ -173,6 +173,7 @@ impl Core<'_> {
                 points: points.points,
                 kits: *kits,
                 set,
+                icon: SKILL_POINTS_ICON,
                 excluded,
             })
             .collect();

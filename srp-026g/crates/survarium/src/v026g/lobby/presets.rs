@@ -227,6 +227,8 @@ pub struct SetPool<'a> {
     pub kits: u8,
     /// The localization key of the name of the first of those sets.
     pub set: &'a str,
+    /// The modifiers atlas's cell of the points' icon (`armour_sets::SKILL_POINTS_ICON`).
+    pub icon: u32,
     /// The tree's skills the points do not buy (`set_skill_points::buyable`).
     pub excluded: &'a [u16],
 }
@@ -301,9 +303,9 @@ const _: () = assert!(PRESET_COUNT as usize + limits::KITS <= 8);
 /// `S;<build>;<icon>;<skill>.<points>,...` (`icon` the skill whose icon names it, 0: none chosen; a
 /// build with no ranks `S;<build>;<icon>;`, a long one in several rows of its number, in order), the
 /// ranks each build bought with sets' skill points, `T;<build>;<skill>.<points>,...` (none: no row),
-/// the active loadout's set skill points, `P;<tree>:<points>:<kits>:<set>:<skill> <skill>...,...` (a
-/// tree each; `kits` the bits of the kits that wear such a set whole, then the tree's skills the
-/// points do not buy; `set-skill-points.md`), then the items the presets use, `U;<item id>:<uses>,...`
+/// the active loadout's set skill points, `P;<tree>:<points>:<kits>:<set>:<icon>:<skill> <skill>...,...`
+/// (a tree each; `kits` the bits of the kits that wear such a set whole, the set's name key, the
+/// points' icon, then the tree's skills the points do not buy; `set-skill-points.md`), then the items the presets use, `U;<item id>:<uses>,...`
 /// (`uses` a [`PresetUse::code`]: bit `n - 1` for preset n, then bit `5 + k` for the account's
 /// k-th kit that holds the item now), as many to a row as a name
 /// holds, item ids rising. The lobby asks before a sale of one of them
@@ -393,7 +395,7 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
         .iter()
         .map(|pool| {
             let excluded: Vec<String> = pool.excluded.iter().map(u16::to_string).collect();
-            format!("{}:{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set, excluded.join(" "))
+            format!("{}:{}:{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set, pool.icon, excluded.join(" "))
         })
         .collect();
     names.push(format!("{SET_POINTS};{}", pools.join(",")));

@@ -90,11 +90,11 @@ package survarium.player
             if(description == null) continue;
             rows.push({icon:line.icon,label:description.prop_name,value:Util.styledChar(ModificationRolls.format(description,line.value),_progress.complete ? ModificationRolls.plainStyle(description,line.value) : "white")});
          }
-         // Its skill points (set-skill-points.md): "Skill points: <tree>  +5", its tree's icon.
+         // Its skill points (set-skill-points.md): "Skill points: <tree>  +5", with srp's icon of them.
          var points:Object = _progress.skillPoints;
          if(points != null)
          {
-            rows.push({skill:SkillBuilds.treeSkill(points.tree),label:LocalizationData.getName("st_srp_set_skill_points") + ": " + SkillBuilds.treeName(points.tree),value:Util.styledChar("+" + points.points,_progress.complete ? "green" : "white")});
+            rows.push({icon:points.icon,label:LocalizationData.getName("st_srp_set_skill_points") + ": " + SkillBuilds.treeName(points.tree),value:Util.styledChar("+" + points.points,_progress.complete ? "green" : "white")});
          }
          return rows;
       }

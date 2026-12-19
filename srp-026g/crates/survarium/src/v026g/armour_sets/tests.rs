@@ -437,9 +437,9 @@ fn the_lobbys_tables_are_the_sets() {
     assert_eq!(
         sets,
         format!(
-            "set\tpieces\ttree\tpoints\nzubr_um4\t{}\t0\t0\nkeeper\t{keeper}\t0\t0\nozk_18kb\t{ozk}\t0\t0\n\
-             survivor\t{}\t2\t5\nthug\t{}\t0\t0\nscout\t{}\t0\t0\nexplorer\t{}\t0\t0\n\
-             chemical\t{}\t0\t0\nmarodeur\t{}\t0\t0\nshturm\t{}\t0\t0\nstalker\t{}\t0\t0\n",
+            "set\tpieces\ttree\tpoints\ticon\nzubr_um4\t{}\t0\t0\t0\nkeeper\t{keeper}\t0\t0\t0\nozk_18kb\t{ozk}\t0\t0\t0\n\
+             survivor\t{}\t2\t5\t46\nthug\t{}\t0\t0\t0\nscout\t{}\t0\t0\t0\nexplorer\t{}\t0\t0\t0\n\
+             chemical\t{}\t0\t0\t0\nmarodeur\t{}\t0\t0\t0\nshturm\t{}\t0\t0\t0\nstalker\t{}\t0\t0\t0\n",
             ids(&ZUBR),
             ids(&["scav_torso_4", "scav_legs_4"]),
             ids(&["bm_torso_2", "bm_legs_2"]),

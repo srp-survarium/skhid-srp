@@ -67,6 +67,11 @@ const REFUSED: [usize; 8] = [
 /// spending of them, and five is the owner's number (`set-skill-points.md`).
 pub const MOST_SKILL_POINTS: u8 = 5;
 
+/// The modifiers atlas's cell of a set's skill points line (`flash/lobby_menu/cells.tsv`, drawn by
+/// `scripts/set-skill-points/make_icon.py`): the lobby's set card (the `Sets` table's `icon`), the
+/// wiki's Sets table and the site's set card show it.
+pub const SKILL_POINTS_ICON: u32 = 46;
+
 /// Skill points a whole set gives, to spend in one tree only (`docs/notes/set-skill-points.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SkillPoints {
@@ -721,8 +726,8 @@ pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
 /// - `ArmourSets.tsv`: a row an item that counts as a piece of a set ([`ArmourSets::piece`]: the
 ///   piece, its copies and its other forms), its set's key, the slot it is worn in and the set's
 ///   slots it covers, space-separated (the Keeper's closed helmet the mask's: [`ArmourSets::whole`]);
-/// - `Sets.tsv`: a row a set, in the table's order: its key, its pieces' `dict_id`s, and the tree
-///   and points of its skill points (`set-skill-points.md`; 0 and 0 for none);
+/// - `Sets.tsv`: a row a set, in the table's order: its key, its pieces' `dict_id`s, and the tree,
+///   points and icon ([`SKILL_POINTS_ICON`]) of its skill points (`set-skill-points.md`; 0 for none);
 /// - `SetBonusLines.tsv`: a row a line of a set's bonus, in the table's order: its modification,
 ///   the line the cards print for one (its icon, property and value, as `RollRows` has them) and
 ///   what it adds to the kit's block (the player modifier's index, the value), which the lobby
@@ -743,7 +748,7 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
             covers.join(" ")
         ));
     }
-    let mut names = String::from("set\tpieces\ttree\tpoints\n");
+    let mut names = String::from("set\tpieces\ttree\tpoints\ticon\n");
     let mut lines = String::from(
         "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n",
     );
@@ -753,8 +758,9 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
             .iter()
             .map(|piece| piece.dict_id.to_string())
             .collect();
-        let (tree, points) = set.skill_points.map_or((0, 0), |points| (points.tree, points.points));
-        names.push_str(&format!("{}\t{}\t{tree}\t{points}\n", set.key, ids.join(" ")));
+        let (tree, points, icon) =
+            set.skill_points.map_or((0, 0, 0), |points| (points.tree, points.points, SKILL_POINTS_ICON));
+        names.push_str(&format!("{}\t{}\t{tree}\t{points}\t{icon}\n", set.key, ids.join(" ")));
         for line in set.bonus().map_or(&[][..], Bonus::lines) {
             let shown = modifications
                 .modification(line.modification)
