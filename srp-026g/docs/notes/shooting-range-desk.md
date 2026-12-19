@@ -4,12 +4,15 @@
 (the crates under `cargo check`, the exe linked with `tools/test-build`): the world's desk state and
 its parser (2.2, 2.11), the desk recipe (2.3), the request and the server's check and commit (2.4),
 the commit played at the place tick (2.5), the cook (2.6), the switch, the spawn and the load (2.7),
-the registry's order and pool (2.8). Tested: the two round-trip proofs of the world's bytes
-(`range_desk`'s `a_commit_is_played_and_its_state_survives_the_world`, srp-validate's
+the registry's order and pool (2.8), the desk's place in the map, its read, its prompt and Use's
+press (2.10), the texts in every language. Proven in the exe by reading: the cook reads only the copy
+and nothing reads the real profile at the appended index (2.6); a relay of the local place is played
+as any other (2.4). Tested: the round-trip proofs of the world's bytes (`range_desk`'s
+`a_commit_is_played_and_its_state_survives_the_world`, srp-validate's
 `a_range_world_has_its_desk_before_the_tdm_rule`, weapon-pickup's
-`a_desk_build_round_trips_in_slot_7_only`). **Not built**: the menus over the match (2.9), the desk
-in the map and its prompt (2.10), the player told of a refusal, the texts. Nothing of it was run in a
-game; no `tools/check` row was run.
+`a_desk_build_round_trips_in_slot_7_only`). **Not built**: the menus over the match (2.9: Use at the
+desk is logged and opens nothing), the refusal shown in them, the hold of the picker's own profile
+inputs while its commit is ahead (2.4). Nothing of it was run in a game; no `tools/check` row was run.
 
 A player at the range walks up to a table, presses Use, chooses any gun with any modules, parts and
 ammunition in the menus the game already has, and gets it in his hands in the running match, through
@@ -154,6 +157,24 @@ through the match's builds; a desk recipe outside a range match, or past the wor
   `change_input<profile_input>` 0x1FB730 (PROVEN, read); patch 114 checks only that the place is in
   the match. A client's own 0xDE with a desk value is discarded by the server in every match (a game
   never sends one).
+- **A relay of the local place** (PROVEN, read 2026-12-19): the game's own inputs and relays go
+  through one `change_input<profile_input>` 0x1FB730 (select_profile passes from_network 0, the 0xF3
+  handler 1; the reader 0x318540 gives {value, time, place}): a relay is deduped by time in the place's
+  network list (core+10330h+place x 190h), refused at or before the last resync, moved when past the
+  horizon, inserted in time order into the place's list (core+89D8h+place x 480h), its sent and
+  changed bits set and the rollback point lowered (insert_impl 0x2D1100); the one test of the local
+  place (core+18FDCh, 0x1FBFD3) chooses only between two values at one time. apply_profile_input
+  0x321790 plays it as another place's; a relay is never sent again as an own 0xDE (the sender
+  0x27EB90 sends a place whose sent and changed bits differ; a relay sets both).
+- **Two hazards of commits ahead** (read, not run): (1) the game appends its own profile input at the
+  list's tail whatever its time (0x1FBE10): one made while a desk value of its place lies ahead lands
+  after it, is never snapped to the grid nor sent (snap_input 0x2D4F80, the sender skips off-grid
+  nodes 0x27EC59), and that game differs (a kit pick, Dead Man's Switch). Fix: the picker's game holds
+  its own profile inputs while a desk value of its place lies ahead (not built, section 6). At the
+  range a kit pick changes nothing (the profile's other kits are not loaded, 0x3217CC). (2) Two values
+  of one place at one tick: the games keep the first that comes, the picker's own keeps the relay's.
+  Fix (built): the server puts no desk value on a tick of the place's own profile input it relayed.
+  An own input in flight when the server picks the ticks can still meet one (accepted).
 
 ### 2.5 The place tick: the commit played
 
@@ -187,8 +208,20 @@ from the copy's records as it does a dressed ladder gun (`arms-race.md`, "The gu
   its item count, which the player state's head counts (`M`), is unchanged.
 - At remove(1) the own gun is back in slot 7 before the unload (patch 85's restore), so the unload
   never sees the copy's item.
-- LIKELY, not traced: that nothing else of the match looks the copy's appended item up by index in
-  the place's real profile. The ladder's items are in every profile, so Arms Race never met it.
+- PROVEN (read, 2026-12-19): the inventory cook (translate_query 0x2C7250, append_item_query 0x2C6F90,
+  on_subresources_loaded 0x2C75B0) reads only its recipe's profile: the slot word
+  `[profile+98h+(kit x 1C1h+slot) x 4]`, the record `profile+1568h+word x B4h`, tested only against
+  FFFFh, the count (+1564h) never read, no bound of 69, nothing of the match; of a record only its dict
+  id (+4), modifications (+14h) and upgrades (+60h) (so the condition and the stack's count written
+  have no effect: a stack's count is the slot's allowance, its low byte, 0x2C7080). What it makes keeps
+  no index nor pointer of the copy (the weapon request 0x2C73A9; the completion's slots, +184h, +25Ch).
+  Every reader of a profile's item records (104 sites in 37 functions) takes its index from that
+  profile's own kit words: the statistics' on_fire 0x2D7850 and hit and kill events 0x2D9FCD,
+  0x2DA215 read the real record of slot 7, the own gun's id (the kill's dict id is the item's own,
+  0x2DA3F7); weapon::initialize reads the kit's modifiers only; unload_to_profile 0x2FD314 writes
+  slot 7's gun's wear into the real record (patch 85 has the own gun back first); the crate's,
+  the HUD's (0x23B820, 0x23A200) and the world's (inventory_item::serialize 0x2FFDF0: amount,
+  place, kit, slot) never use an index; serialize_dynamic 0x2F7CC0 loops the real count.
 
 ### 2.7 The switch, the respawn, a world's load
 
@@ -442,6 +475,9 @@ refused. Decided: no `simulation_changes.tsv` row. (Revisit if range matches are
 | the tag written for a range map's match; the lobby's range-build rule shared (`desk_fits`, `build_records`, `usual_round`); the desk shapes; the clip count of the guns past the kits; the registry's pool | `crates/survarium` (`static_info`, `shooting_range`, `animation_registry`) |
 | the request checked, the commit relayed to every game, the mirror; a client's own desk value discarded; uploads checked with the listed builds | `servers/match-server` (`game/desk.rs`, `game.rs`, `world_validation.rs`) |
 | the state saved and loaded with the world, the place tick, the listing's cook and registration, the switch and the spawn, a sent world's builds before its load, the request at the next frame | the exe: `range_desk.rs`/`.toml`, `weapon_pickup.rs` (`desk_arm`, `desk_spawn`, `desk_listed`), `vostok/gun_cook.rs` (`start_desk`), `vostok/technical_dead_man.rs` (`desk_tick`), `world_check.rs` |
+| the desk's place: the office table in front of the spawn, as the project's `srp_range_desk`; the prompt's text in `hud_strings` | `scripts/range-069/make_desk.py` -> `content-edit/range-desk-1.json`, its row in `release/content.tsv`, the `range-edits` check |
+| the desk read at the project's insert, its prompt after the gun's, Use's press there (opens the menus: not built, logged) | the exe: `range_desk.rs` (`on_project_insert`, `aims`, `on_input_end`), `artefact_carry.rs` (`Offer::Desk`), `weapon_pickup.rs` (`aims_at`), `range_desk_menu.rs` |
+| the texts `st_srp_desk_change`, `st_srp_desk_take`, `st_srp_desk_refused` | every `client-patches/localization/*.tsv` |
 
 What a release or a check may object to:
 
@@ -454,15 +490,25 @@ What a release or a check may object to:
 - The server panics on a fault of its own commit (`game/desk.rs`): it steps its mirror with the
   values it made from that mirror, so a fault there is a bug of this code.
 
-## 6. To finish
+## 6. To finish (the branch's state, 2026-12-19)
 
-1. The menus over the match (2.9): the exe's input handler and the lobby movie shown into the game
-   world's scene, advanced each frame, taken out at the match's end; the movie's desk mode
-   (`survarium.range.DeskMode`: the weapon lists and the sandbox alone, no workbench, Go calling
-   `srp_desk_pick(gun, scope, muzzle, grip, second sight, side, parts mask, round)`).
-2. The desk's place and prompt (2.10), its texts in every `localization/*.tsv`, the refusal told.
-3. A played local range match, its worlds checked (`world-check`), and the Unicorn checks of the
-   pickup and Arms Race paths.
+1. The menus over the match, as 2.9's "How the exe shows the menus" says, in
+   `client-patches/rust/patches/src/range_desk_menu.rs` (its `open` logs only, now): the handler (a
+   vtable copy of 0x9FD450, priority 6, fields game_options-shaped), its add and remove at
+   `game.frame_end`, the show and hide of lobby menu +690h and +68Ch in the game world's scene (+18h
+   draw order 20), the advance, the keys, buttons and moves into the lobby movie, Esc, the close at the
+   player's death, at `game_world.deactivate` and at a pick; patches 271, 31 and 46 told; engine rows
+   for 0x51F1C0, 0x1FDD70, 0x3B7D60/0x3B7E70 (or their vtable calls), hand-written 0x2AF610 (XMM).
+2. The movie's desk mode (`srp-026g/flash/lobby_menu`: `survarium.range.DeskMode`, `root.srp_desk_open`,
+   `srp_desk_refused`, `srp_desk_close`; the sandbox's Go `srp_desk_pick`, labelled
+   `st_srp_desk_take`; `st_srp_desk_refused` shown on a refusal; `RangeSandbox.refuses` while on),
+   and the exe's call of `root.srp_desk_refused()` when a `REFUSED` value of the local place is played.
+3. The hold (2.4, hazard 1): the picker's game holds its own profile inputs (a kit pick, Dead Man's
+   Switch) while a desk value of its place lies ahead in its list (patch 180's `on_select_profile`
+   holds them; its `busy` gains that case). The server already keeps its commits off the place's own
+   profile-input ticks (hazard 2, `game/desk.rs`).
+4. A played local range match (section 7), its worlds checked (`world-check`), and the Unicorn
+   checks of the pickup and Arms Race paths this refactors.
 
 ## 7. A local test (put together from the code, not tried)
 

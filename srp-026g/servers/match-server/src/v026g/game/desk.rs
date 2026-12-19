@@ -70,6 +70,11 @@ impl Game {
             let first = (self.clock(now) + LEAD_MS).max(desk.free_from).div_ceil(VALUE_MS) * VALUE_MS;
             let mut time = first;
             for value in values {
+                // Never on a tick of the place's own profile input: a game keeps one value a place a
+                // tick (0x1FBFC2), and would keep another than the others do.
+                while self.inputs.iter().any(|&(at, of, what)| at == time && of == index && matches!(what, Relayed::Profile { .. })) {
+                    time += VALUE_MS;
+                }
                 if let Played::Fault(fault) = desk.state.step(place, value) {
                     // The commit was made from this state: a fault is this server's own.
                     panic!("match {id:#x}: the desk's own commit played a fault at place {index}: {fault:?}");
