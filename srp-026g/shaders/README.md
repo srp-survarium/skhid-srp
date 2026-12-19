@@ -376,6 +376,60 @@ reads two of them binds them so; the 84 above stay identical).
 | `shadow_mask.ps`, `mask_far_plane.ps`, `copy_shadow_map.ps`, `editor_show_cascaded_shadow_map_depth.ps`, `editor_show_shadow_geometry.ps` | 5 | | the editor's clip spelled `clip(c ? -1 : 1)` (vostok's: an `if` discard hoists its test) |
 | `ambient_light.vs`, `composition.vs`, `apply_ambient_lights.vs`, `apply_ssao.vs`, `sun_shadow.vs`, `copy_shadow_map.vs`, `mask_far_plane.vs`, `probe_brdf.vs`, `filter_fog_ambient_occlusion.vs`, `editor_show_cascaded_shadow_map_depth.vs` | 10 | the pass-through and `ambient_volume.vs` | |
 
+### The post-process, SSAO, the atmosphere and fog
+
+The frame's screen passes from the SSAO to the screen image, and the small utilities: 82 families, 120
+permutations, all byte-identical (and `ssdo.ps`, recovered with the lights too); 4 more are close and 1
+differs (below). Headers: `gbuffer.h`'s
+`gbuffer_read_rt_normal` is 0.26g's decode (`sqrt(|1 - f/4|)`, `z` negated, normalized and clamped to
+[-1, 1]: the SSAO, SSDO and SRAA read it; `light_ps_helper.h` has the same in its own function);
+`fog_common.h` is new (the height and distance fog over a view vector, lit toward a direction, with the
+scattering table's colour: the screen pass and the clouds share it); `filters.h`, `fxaa.h` and
+`log_luv_color_space.h` are 0.10b's as they are. `atmosphere.ps` includes `atmospheric_scattering_common.h`
+and `fog_common.h` as its records list them.
+
+| Family | Permutations | Source | What it took |
+|---|---|---|---|
+| `complex_post_process_blend.ps` | 12 | 0.10b's file, the 0.26g tone mapper written from the blobs | the frame blended with `bloom_combine` by `bloom_parameters.x` and the god rays added; exposure `(1.03 - 2/((2 + log10(L + 1)) 20))/L` raised to 0.2; `c^1.2` through `1 - exp2(-c 4.5/(10 min(L, 2) + 1.000001))`; the blueshift; the LUT between the encode and decode; from quality 2 the vignette, a plain `if (image_grain_parameters.w > 0.1)` that fxc flattens (computed on every pixel); at quality 3 the bokeh gather. The 9 permutations of the 13:08 headers and the 3 of the 16:17 ones rebuild from the same headers. The curve's divisor named before `pow(c, 1.2)`; the vignette's product as `v*c` inside the `if` |
+| `aberration.ps` | 8 | the game's program (`sm_4_0/aberration.ps` is Skhid's over it) | `CONFIG_TDIFFUSE` aberration, `CONFIG_TNORMAL` sharpen, `CONFIG_USE_IMAGE_GRAIN` grain; first try |
+| `bloom_combine.ps` | 2 | | six levels: three neighbouring levels picked by the lens dirt, a helper taking the level array by value (the blob's three indexable copies) |
+| `gather_bloom.ps`, `downsample.ps`, `downsample_no_filtration.ps`, `lens_flares.ps` | 4 | | the four taps at `uv.xyxy + downsample_parameters`; the flares' halo and six ghosts in the 4x bloom, the dirt `(1 - sin(pi x) sin(pi y))/2` written `edge*0.5*dirt` |
+| `god_rays.ps`, `god_rays_mask.ps`, `god_rays_apply.ps` | 4 + 1 + 1 | 0.10b's | 33, 50, 75, 100 steps by quality; no pack; quality 3 reads `t_sun_rays` at the ray's angle (the three reads before their sum); the mask's `if` with its `else` |
+| `motion_blur.ps`, `motion_blur_apply.ps`, `radial_motion_blur.ps`, `radial_motion_blur_apply.ps` | 4 + 3 | 0.10b's | nine taps at every quality, the depth test at quality 3; the radial alpha computed before its taps |
+| `post_process_sraa.ps` | 1 | written from the blob (0.10b's was a copy) | the 2 x 2 block's 3 x 3 weights by `exp(-max(1 - n.n_i, 1000 |z_i - z|))`; `abs(i - x - 1) <= 1 && abs(j - y - 1) <= 1` in that order |
+| `post_process_post_sharpen.ps`, `post_process_pre_sharpen.ps`, `post_process_fxaa.ps`, the MLAA pair, `temporal_mask.ps` | 6 | 0.10b's | `gamma_correction_factor` for the encode; the records list `sharpen_common.h`, whose content nothing in the bytecode shows |
+| `color_grading_lut_blending.vs/.gs/.ps`, `channel_blur.ps`, `channel_blur_desaturate.ps`, `copy.ps`, `blend.ps`, `copy_image_simple.ps`, `post_process0.vs` | 9 | | one triangle per LUT slice (the slice in `POSITION.w`) |
+| `ssao_hemisphere_optimized.ps` | 1 | written from the blob | 32 kernel vectors in four-sample groups; `ao = term + ao` (`ao +=` fuses the earlier group) and `dot(1, ao)` |
+| `ssao_filter4x4.ps`, `ssao_filter_upsample.ps`, `ssao_filter_upsample_temporal.ps` | 2 each | 0.10b's, the SSDO targets with `CONFIG_TNORMAL` | the upsample is `sm_4_0/`'s with the stock SSDO divide; the temporal one weighs `1/(|z - z_i| + 0.1)` |
+| `decode_position.ps`, `ssao_downsample_depth.ps`, `ssao_downsample_depth_and_normals.ps`, `hiz_copy_scene_depth.ps`, `hiz_fill_culling_results_buffer.ps` | 5 | | the hi-Z grid in a `bool` helper that returns from its loops, its depth read through an early-return helper (the blob's `if_nz`/`if_z` pairs), `i*dx + dx` |
+| `atmosphere.ps`, `.vs`, `atmosphere_clouds.ps` (8), `.vs`, `atmosphere_clouds_lighting.ps` (2), `make_mie_rayleigh_texture.ps`, `sky_sphere.ps`, `.vs`, `atmospheric_scattering_on_geometry_temporary.ps`, `volume_fog.ps` | 18 | 0.10b's where it has them | the clouds: their normal decoded before the fog, the view-to-sun term before the diffuse; the fog's statement order is the clouds' (the screen pass is identical in every order tried); the tables' 10 steps of 0.1 and 16 of 1/16; the sky sphere writes zeros |
+| `apply_distortion.ps`, the luminance passes (3), `copy_depth_rt.ps`, `color.vs`, `instance_test2.vs`, `color_cover.ps/.vs`, `reflection_mask.ps`, `rain.vs`, `system_line.ps`, `fill_vertex_color.ps` (3) | 15 | 0.10b's, mostly | the distortion offset scaled by `t_distortion_mask` |
+| the SSR masks (`ssr_mask`, `_stencil_mask`, `_mask_env_probes_apply`, `_compose_result`), the particles' resolves (`_copy`, `_mask`, `_mask2`, `_4x_to_2x`), `wet_surface_copy.ps`, `wet_surface_write_normal.ps`, the block compression filters | 12 | written from the blobs | the stencil's `[branch]`ed discard; the 4x-to-2x offsets in a local table; the wet normal through `gbuffer_pack_normal` |
+| 8 pass-through vertex shaders (`blur`, `copy_image`, `gather_bloom`, `downsample`, `ssr`, `wet_surface`, `block_compression`, `bake_decal_border_padding`) | 8 | `post_process_downsample_frame.vs` | |
+
+Close, not identical (the files are not here; the branch's last report has them):
+
+- `ssao_hemisphere_stable_radius.ps` (1): the last of its 32 iterations schedules its three samples'
+  coordinates in another order (16 lines). Tried: the samples' order, a `float3` constructor, the radii
+  as a table or a loop, the expected depth as its own statement before or after the samples, six endings.
+- `blur_horizontally.ps`, `blur_vertically.ps` (16 + 16): the 8 without `CONFIG_TNORMAL` are identical;
+  the 8 with it (a blur along the surface, its direction from the derivatives' normal and
+  `t_parameters.y`, in `blur_common.h`) lay the position's lanes out otherwise (the blob's horizontal
+  pass keeps them `xyz`, ours duplicates `z` for the cross products). Tried: four eye-ray spellings, the
+  derivatives as locals, the view toward and from the eye, the cross written out, the helper inlined.
+- `filter_fog_ambient_occlusion.ps` (1): the inner loop's break test in `r1.w` where the blob has `r2.x`
+  (10 lines). Tried the loops' counters, attributes and order, the offset's spelling, the depth read
+  after the loops.
+- `resolve_particles.ps` (1, the particles' bilateral upsample): differs; its tables are local arrays
+  (indexable temps), the tap indices relative to `corner*4`; the corner's `3 - (y + x)` is folded
+  otherwise by fxc in every spelling tried.
+
+Not begun in this group: `ssr_apply.ps`, `ssr_mirror_reflection.ps`, `resolve_particles3.ps`,
+`view_mode.ps`, `wet_surface.ps`, `rain.ps`, `rain_sprite_drops.ps/.vs`, `block_compression_bc1/bc3/bc3nm.ps`,
+`bake_decal_border_padding.ps`, `olta_blend.ps`; the vertex-input families of the group
+(`motion_vectors_accumulation.ps`, `fill_view_space_depth.ps`, `particle_selected.ps`, `tracer.ps`,
+`forward_sky`) are the vertex inputs' work.
+
 Not identical: `fill_environment_probe_face_diffuse.ps` (1, the diffuse cube's bake) is close: the
 same instructions, the registers of its three nested loops allocated otherwise (the shipped blob keeps
 the middle loop's count in `r3.w`, every spelling tried puts it in `r2.w`). Tried: the step vector built

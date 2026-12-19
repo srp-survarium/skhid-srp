@@ -1,0 +1,22 @@
+#include "common.h"
+#include "gbuffer.h"
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+struct wet_surface_copy_output
+{
+	float4	normal		: SV_Target0;
+	float4	parameters	: SV_Target1;
+};
+
+wet_surface_copy_output main( vertex_output_struct input )
+{
+	wet_surface_copy_output	output;
+	output.normal		= t_normal.SampleLevel( s_accumulator, input.uv, 0);
+	output.parameters	= t_parameters.SampleLevel( s_accumulator, input.uv, 0);
+	return	output;
+}
