@@ -4621,6 +4621,7 @@ st_srp_motion_blur_quality_hint	Размывает движущиеся пред
 st_srp_mountain_rucksack_desc	Брезентовый горный рюкзак с двумя боковыми карманами и усиленным дном. За годы службы лямки на плечах вытерлись до блеска.
 st_srp_mountain_rucksack_name	Рюкзак бундесвера, 35 л
 st_srp_mouse_lock_option	Зафиксировать вертикальную чувствительность
+st_srp_mouse_scope_option	Чувствительность в оптике
 st_srp_mouse_vertical_option	Вертикальная чувствительность
 st_srp_muzzle_slot	Дульная насадка
 st_srp_no_muzzle_flash	Без вспышки

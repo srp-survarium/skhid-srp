@@ -4621,6 +4621,7 @@ st_srp_motion_blur_quality_hint	Verwischt bewegte Objekte und das Bild beim Dreh
 st_srp_mountain_rucksack_desc	Ein Gebirgsrucksack aus Segeltuch mit zwei Seitentaschen und verstärktem Boden. Die Schultergurte sind nach Jahren im Einsatz glatt gescheuert.
 st_srp_mountain_rucksack_name	Bundeswehr-Gebirgsrucksack, 35 l
 st_srp_mouse_lock_option	Vertikale Empfindlichkeit koppeln
+st_srp_mouse_scope_option	Zielfernrohr-Empfindlichkeit
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit
 st_srp_muzzle_slot	Mündungsaufsatz
 st_srp_no_muzzle_flash	Kein Mündungsfeuer

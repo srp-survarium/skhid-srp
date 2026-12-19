@@ -4621,6 +4621,7 @@ st_srp_motion_blur_quality_hint	Blurs moving objects and the view as you turn.\n
 st_srp_mountain_rucksack_desc	A canvas mountain pack with two side pockets and a reinforced base. Years of use have worn the shoulder straps smooth.
 st_srp_mountain_rucksack_name	Bundeswehr 35 L backpack
 st_srp_mouse_lock_option	Lock vertical sensitivity
+st_srp_mouse_scope_option	Scope sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity
 st_srp_muzzle_slot	Muzzle device
 st_srp_no_muzzle_flash	No muzzle flash

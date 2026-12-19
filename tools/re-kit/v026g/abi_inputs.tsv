@@ -8808,3 +8808,8 @@ va	name	location	role	basis
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	ESI at 0x297D31	the effect after choosing variant +39h and before binding it into the queued sound	observed
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	EDI at 0x297D31	animation_callback_params still live, +10h event time and +8 event id	observed
 0x0023b820	survarium::game_world_ui::update_current_object	entry ESP+4	game_world_ui in EBX, +2E4h the ammunition info, +330h the ammo type, +324h the queue size copied at 0x23BB04..0x23BB4A to the third argument of the HUD call	observed
+0x00261510	survarium::options_item_float::fill_data	ECX	the float options item (vtable 0xA06728): +8h its console command, +18h the slider's snap	observed
+0x00261510	survarium::options_item_float::fill_data	entry ESP+4	the Scaleform value the members are set on (vtable+14h of its object, "snapInterval" 0xA06458, "minimum" 0xA06468, "maximum" 0xA06470)	observed
+0x00261760	survarium::options_item_float::scaleform_call	ECX	the float options item: +1Ch its pending value	observed
+0x003b9d90	vostok::input::platform::mouse::process	ECX	the platform mouse (vtable 0xA25518 slot +24h): +4h..+0Ch the poll's x, y and wheel, +10h the buttons held, +20h the last poll's, +2Ch the input world each handler is given	observed
+0x003b9d90	vostok::input::platform::mouse::process	entry ESP+4	the input world's handlers (input_world +0Ch: a begin and an end pointer)	observed

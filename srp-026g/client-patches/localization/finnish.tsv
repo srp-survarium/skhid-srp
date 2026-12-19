@@ -4621,6 +4621,7 @@ st_srp_motion_blur_quality_hint	Sumentaa liikkuvia esineitä ja kuvaa käännytt
 st_srp_mountain_rucksack_desc	Kankainen vuoristoreppu, jossa on kaksi sivutaskua ja vahvistettu pohja. Olkahihnat ovat kuluneet sileiksi vuosien käytössä.
 st_srp_mountain_rucksack_name	Bundeswehrin reppu, 35 l
 st_srp_mouse_lock_option	Lukitse pystyherkkyys
+st_srp_mouse_scope_option	Kiikaritähtäimen herkkyys
 st_srp_mouse_vertical_option	Pystyherkkyys
 st_srp_muzzle_slot	Piipun suulaite
 st_srp_no_muzzle_flash	Ei suuliekkiä

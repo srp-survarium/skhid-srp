@@ -122,6 +122,11 @@ package survarium.menu
       // tab, saved by Apply.
       protected var _mouse:SrpMouseVertical;
 
+      // The controls tab's "Scope sensitivity" (exe patch 112, docs/notes/mouse-options.md): a
+      // multiplier of the normal sensitivity, under the vertical slider (layoutControls). A move or a
+      // typed value is a change of the tab, saved by Apply.
+      protected var _scope:SrpMouseSlider;
+
       // The gameplay tab's "Field of view" slider (patch 22's uro_fov, kept by exe patch 83), a group
       // of the right column under the HUD group (layoutGameplay). A move is a change of the tab, saved by Apply.
       protected var _fov:SrpFieldOfView;
@@ -374,6 +379,13 @@ package survarium.menu
          {
             this._holdTime.answer(values);
             this.holdTimeChanged(null);
+            this.layoutControls();
+            return;
+         }
+         if(values.length > 0 && values[0] == this._scope.name)
+         {
+            this._scope.answer(values);
+            this.scopeChanged(null);
             this.layoutControls();
             return;
          }
@@ -656,6 +668,10 @@ package survarium.menu
                {
                   this._holdTime.save();
                }
+               else if(control == this._scope.slider)
+               {
+                  this._scope.save();
+               }
                else if(this._weaponView.controls.indexOf(control) >= 0)
                {
                   this._weaponView.save();
@@ -729,6 +745,7 @@ package survarium.menu
          this._mouse.revert();
          this._fov.revert();
          this._holdTime.revert();
+         this._scope.revert();
          this._weaponView.revert();
          this._renderer.revert();
          this._microphone.revert();
@@ -790,6 +807,9 @@ package survarium.menu
          this._holdTime = new SrpHoldTime(this.settings_content);
          this._changed[this._holdTime.slider] = 0;
          this._holdTime.slider.addEventListener(IndexEvent.INDEX_CHANGE,this.holdTimeChanged);
+         this._scope = new SrpMouseSlider(this.settings_content,"srp_mouse_scope",0.05,SrpMouseSlider.times);
+         this._changed[this._scope.slider] = 0;
+         this._scope.slider.addEventListener(IndexEvent.INDEX_CHANGE,this.scopeChanged);
          this._weaponView = new SrpWeaponView(this.settings_content);
          addChild(this._weaponView);
          // its preview's world at the World FOV slider's value (pending too)
@@ -843,6 +863,7 @@ package survarium.menu
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
+         this._scope.place();
          // Default settings (the tab's own button; the exe gives the rows their default keys and the holds
          // none, for Apply): the hold time's default too
          if(this.settings_content.currentFrame == KEYS_TAB + 1 && this.settings_content.button_default_controls)
@@ -1141,6 +1162,12 @@ package survarium.menu
          this.listChanged(this._holdTime.slider,this._holdTime.pending);
       }
 
+      // A move or a typed value of the scope sensitivity, the same way.
+      protected function scopeChanged(event:Event) : void
+      {
+         this.listChanged(this._scope.slider,this._scope.pending);
+      }
+
       // The tab's Default settings pressed: the hold time's default, for Apply.
       protected function holdTimeDefault(event:Event) : void
       {
@@ -1307,7 +1334,7 @@ package survarium.menu
       }
       
       // The controls tab's left column: the stock Mouse sensitivity slider, then patch 112's
-      // "Lock vertical sensitivity" and "Vertical sensitivity" under it, then Invert mouse, patch 258's
+      // "Lock vertical sensitivity", "Vertical sensitivity" and "Scope sensitivity" under it, then Invert mouse, patch 258's
       // "Key hold time" and the buttons, at the tab's own spacing (the timeline's, read once). The chat's keys go to the
       // right column under the game's, whose list (it scrolls) ends where they begin.
       protected static const GAME_LIST_GAP:Number = 4;
@@ -1343,7 +1370,17 @@ package survarium.menu
          // bottom to the slider's top)
          vertical.x = c._slider_mouse_sens.x;
          vertical.y = box.y + Math.max(box.textField.y + box.textField.textHeight + 4,26) + space.gap + space.sliderTop;
-         c._setter_inverse_mouse.y = vertical.y + space.box;
+         // the scope sensitivity under the vertical slider (its bottom to its label's top as Invert mouse's
+         // to the main slider's), Invert mouse under the last of them
+         var last:Object = vertical;
+         if(this._scope.visible)
+         {
+            var scope:Object = this._scope.slider;
+            scope.x = c._slider_mouse_sens.x;
+            scope.y = vertical.getBounds(c).bottom + space.gap + space.sliderTop;
+            last = scope;
+         }
+         c._setter_inverse_mouse.y = last.y + space.box;
          c.s_lobby.y = c._setter_inverse_mouse.y + space.heading;
          c.keysLobby.y = c.s_lobby.y + space.list;
          // the chat's keys at the right column's bottom (where the game's list ended), the game's list
