@@ -282,15 +282,26 @@ it (read in the exe, 2026-12-19):
   `memory-profile.md`'s snapshot can measure them); its timers and tweens after hours without an
   advance (they jump once, as the HUD's did after a hide, client_patch.md around line 1670).
 
-### 2.10 The desk in the map and the prompt (not built)
+### 2.10 The desk in the map and the prompt (built, not played)
 
-- **Its place** (mine): the edit list `range-desk-1.json` (made by a `range-069` script, its own row
-  in `release/content.tsv` after `range-069-1.json`) gives the range's project a root key
-  `srp_range_desk`: the table's top centre, its half sizes and its facing, from a table model of the
-  0.69d range near the team-0 respawn point. Not chosen yet: the pack's built project (`build.sh`'s
-  output, `SKHID_PACKS_DIR`) is not in this tree, and the model's place is to be read there. The
-  project's other `srp_*` keys are read by patches that refuse an empty one (`built.py`): this key's
-  reader takes it only in a range match and refuses (logged) a table it cannot read.
+- **Its place** (mine): the range's empty office table in front of the spawn, read from players'
+  `resources.db.patch_109` (2026-12-19): `render_visuals[229]`,
+  `v069d_shooting_range/props/furniture/office_table_01`, pivot (-42.701, 1.004, -0.293), a pure yaw
+  (its local +z to world (1.000, 0, -0.014), toward the spawn), collision `collision_objects[361]`
+  and `[362]`. Its top: centre (-42.489, 1.966, -0.296), 0.8125 m half across the range (world z),
+  0.4875 m half deep (world x), 0.85 m above the floor (1.113). A player uses it from about
+  (-41.35, 1.116, -0.30) facing -x: 4 m from the spawn (-37.41, 1.13, 0.44), 6 m clear of the
+  artefacts' row at x = -35.4. The firing line's two other tables hold boxes (`[231]`, `[232]`); a
+  graffiti decal (`client_objects[87]`) lies on this one's top.
+- **The list**: `range-desk-1.json` (`scripts/range-069/make_desk.py`, its `--check` in the
+  `range-edits` row; its row in `release/content.tsv`) gives the project the root key
+  `srp_range_desk { position, half_sizes, rotation_y }`: the box from the floor to the top over the
+  table's footprint, in the world's axes (the table's 0.8 degree turn left out), and maps the prompt's
+  text into `hud_strings`. `built.py`'s rule (no `srp_*` root key) is the pack's project's, run by
+  `build.sh` before any edit list; the edit lists come after it (`release/build-content`), and only the
+  desk's reader takes this key. `test_built.py` builds its own projects and never sees it.
+- **Its read** (`range_desk.rs`, `project.insert` / `project.removed`): a project with the key gives
+  the desk's box; one with it unreadable is logged; the prompt asks it only in a range match.
 - **The prompt**: artefact_carry's `on_hud` after patch 85's own targets, as a pickup's: the eye's
   2.2 m segment into the desk's box (padded 15 cm), patch 78's ray clear up to it, the player alive
   with slot 7's gun or nothing in hands; what the game's own Use takes there first (`use_scan`). The
@@ -394,3 +405,33 @@ What a release or a check may object to:
 2. The desk's place and prompt (2.10), its texts in every `localization/*.tsv`, the refusal told.
 3. A played local range match, its worlds checked (`world-check`), and the Unicorn checks of the
    pickup and Arms Race paths.
+
+## 7. A local test (put together from the code, not tried)
+
+No tool builds the range's local host for a local test: `tools/test-build` and `tools/test-patch`
+make the exe, the debug server and content, never `srp_offline.exe`, and `run.py` never touches the
+updater. The way the code gives (W the worktree, M the main checkout, S a setup of its own, G the
+owner's install's `game`):
+
+1. A setup at revision 109: a copy of an existing `private/local-clients-*` config and its
+   `server/certs`, its own ports; `$S/game/` with G's `resources.db` and `resources.db.patch_97..109`
+   linked, `resources/` copied, and in `binaries/x86/` G's `bugtrap.dll d3d11.dll dxgi.dll
+   skhid_torrent.dll skhid_voice.dll updater_skhid.exe` (the updater needs no rebuild: nothing of it
+   changes) and `updater_skhid.url` = `http://127.0.0.1:<the setup's web port>` (plain HTTP is taken for
+   127.0.0.1, `client/updater/logic/src/url.rs`).
+2. The exe and the texts: `cd W && tools/test-patch S srp-026g/client-patches/localization --exe desk
+   --revision 110`; the accounts' `executable` `survarium_skhid.desk.exe`.
+3. The desk's content: the project and `hud_strings` with `range-desk-1.json` applied
+   (`content_edit.py` over the files patch_109 has), handed to `tools/test-patch` as
+   `<file>=projects/v069d_shooting_range/day_4/client_project` and
+   `<file>=localization/flash_movies_localizations.options`; the lobby movie's desk mode as
+   `srp-026g/flash/lobby_menu` once built.
+4. The debug server: `cd W && tools/test-build 110 S/build server`; `server.binary` `S/build/srp`,
+   `SRP_GAME_DATA` the data test-patch made, `SRP_MIN_PATCH_REVISION=110` (the range's least revision is
+   the data's newest patch; its log says "The shooting range: map 251, for games of patch revision 110 on").
+5. The local host: `cd W && tools/dev srp-026g/servers/srp/build-offline.sh` (i686-pc-windows-msvc
+   release, `srp_offline`), its output copied to `S/game/binaries/x86/srp_offline.exe`; its first start
+   makes its game data (about two minutes under Wine).
+6. On the owner's go: `nix shell nixpkgs#python3 -c python3 srp-026g/scripts/local-clients/run.py
+   --config S/config.json start --count 1`; logs `S/runtime/server.log`, `S/game/logs/updater_skhid.*`,
+   `S/game/logs/srp_offline.*`, `srp_patches.log` (`range desk:` lines).
