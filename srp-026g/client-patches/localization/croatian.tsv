@@ -4731,9 +4731,11 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Tipka brzog mjesta
 st_srp_quiet_steps	Tihi koraci
+st_srp_range_ammo	Streljivo
 st_srp_range_failed	Streljanu nije bilo moguće pokrenuti.
 st_srp_range_go	Idi na streljanu
 st_srp_range_no_answer	Poslužitelj nije odgovorio. Pokušajte ponovno poslije.
+st_srp_range_nothing_fits	Ništa ne odgovara ovom oružju.
 st_srp_range_preparing	Priprema streljane…
 st_srp_range_refused_bad	Ovo oružje ne može se odnijeti na streljanu.
 st_srp_range_refused_busy	Sada ne možete na streljanu. Najprije napustite sobu, red čekanja ili odred.
@@ -4742,6 +4744,7 @@ st_srp_range_refused_no_map	Ovaj poslužitelj nema kartu streljane.
 st_srp_range_refused_off	Streljana je isključena na ovom poslužitelju.
 st_srp_range_refused_old_game	Vaša inačica igre nema streljanu. Ažurirajte igru: pokrenite je ponovno putem pokretača.
 st_srp_range_refused_timed_out	Streljana se predugo pokretala. Pokušajte ponovno.
+st_srp_range_reset	Vrati
 st_srp_regeneration_delay	Regeneracija nakon
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti

@@ -1,0 +1,4 @@
+# The harness's own (check.sh --derived): the AK-74's long barrel stands in the way of a muzzle
+# device (srp-lobby-tables' PartExcludes: the thing in that slot held only without the part).
+list	set:int	part:int	thing:int	slot:int
+excludes	2296	2683	2601	4

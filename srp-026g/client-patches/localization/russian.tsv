@@ -4731,9 +4731,11 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Клавиша быстрого слота
 st_srp_quiet_steps	Тихие шаги
+st_srp_range_ammo	Боеприпасы
 st_srp_range_failed	Не удалось запустить стрельбище.
 st_srp_range_go	Перейти на стрельбище
 st_srp_range_no_answer	Сервер не ответил. Попробуйте позже.
+st_srp_range_nothing_fits	К этому оружию ничего не подходит.
 st_srp_range_preparing	Подготовка стрельбища…
 st_srp_range_refused_bad	Это оружие нельзя взять на стрельбище.
 st_srp_range_refused_busy	Сейчас нельзя перейти на стрельбище. Сначала выйдите из комнаты, очереди или отряда.
@@ -4742,6 +4744,7 @@ st_srp_range_refused_no_map	На этом сервере нет карты ст�
 st_srp_range_refused_off	Стрельбище отключено на этом сервере.
 st_srp_range_refused_old_game	В вашей версии игры нет стрельбища. Обновите игру: запустите её снова через лаунчер.
 st_srp_range_refused_timed_out	Стрельбище запускалось слишком долго. Попробуйте ещё раз.
+st_srp_range_reset	Сбросить
 st_srp_regeneration_delay	Регенерация через
 st_srp_regeneration_label	Реген
 st_srp_regeneration_stamina	Восстановление энергии

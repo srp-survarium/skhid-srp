@@ -59,6 +59,7 @@ package survarium.controls
    import survarium.messages.MessageCraftItem;
    import survarium.range.RangeEntry;
    import survarium.range.RangeLaunch;
+   import survarium.range.RangeSandbox;
    import survarium.upgrade.UpgradeWindow;
    import survarium.constants.BuyOrigin;
    import survarium.constants.Faction;
@@ -3973,6 +3974,12 @@ package survarium.controls
             return;
          }
          var item:ItemData = e.itemData as ItemData;
+         // the shooting range's sandbox takes every double click (an attachment into its slot, for
+         // nothing); nothing is worn or bought
+         if(UpgradeWindow.sandboxTakes(item))
+         {
+            return;
+         }
          var itemAvailable:Boolean = item.descriptor == ItemPlace.INVENTORY;
          var pp:ILocalPlayerProfile;
          var availableSlots:uint;
@@ -4111,6 +4118,11 @@ package survarium.controls
          // server locks and unlocks it around every buy and sell).
          var craft:MessageCraftItem = this.findCraftWindow();
          var upgrade:UpgradeWindow = this.findUpgradeWindow();
+         // the shooting range's sandbox: no Buy, Sell or anything else for what it lists
+         if(RangeSandbox.isOpen)
+         {
+            return;
+         }
          if(craft != null || upgrade != null)
          {
             this.showWindowMenu(itemData,craft,upgrade);
@@ -4267,15 +4279,11 @@ package survarium.controls
          }
       }
 
-      // "Go to shooting range" (survarium.range): on a weapon that is no stack, while the player can go;
-      // an owned one (an inventory row, a kit's), others while the sandbox takes them.
+      // "Go to shooting range" (survarium.range): on every weapon that is no stack, owned or not,
+      // while the player can go.
       private function offersRange(item:ItemData) : Boolean
       {
-         if(item.isStack || !UpgradeWindow.isWeaponCategory(int(item.category)) || !RangeLaunch.canGo())
-         {
-            return false;
-         }
-         return RangeEntry.offered(this.ownedWeapon(item));
+         return !item.isStack && UpgradeWindow.isWeaponCategory(int(item.category)) && RangeLaunch.canGo();
       }
 
       private function ownedWeapon(item:ItemData) : Boolean
@@ -4283,7 +4291,9 @@ package survarium.controls
          return item.descriptor <= ItemPlace.INVENTORY && this.owns(item.itemId);
       }
 
-      // The menu's "Go to shooting range": an owned weapon goes as it is; another is the sandbox's.
+      // The menu's "Go to shooting range": the weapon is handed on (RangeEntry.CHOSEN) for the
+      // workshop's sandbox, an owned one as the inventory's item (what it wears is the sandbox's
+      // start). Nothing is sent.
       protected function goToRange(event:Event = null) : void
       {
          var item:ItemData = this._menuItem;
@@ -4291,14 +4301,23 @@ package survarium.controls
          {
             return;
          }
-         if(this.ownedWeapon(item))
+         dispatchEvent(new RangeEntry(RangeEntry.CHOSEN,this.ownedWeapon(item) ? this.getInventoryItem(item.itemId) : item));
+      }
+
+      // The rounds a weapon takes (docs/notes/ammo.md: every account's, in the inventory's push),
+      // their dict ids ascending: the shooting range sandbox's choice.
+      public function roundsFor(weaponDictId:int) : Array
+      {
+         var rounds:Array = [];
+         for each(var item:ItemData in this._inventoryItems)
          {
-            RangeLaunch.start(RangeLaunch.ownedText(uint(item.dictId),uint(item.itemId)));
+            if(item != null && item.superCategory == SuperCategory.AMMO && ItemFactory.getPair(int(item.dictId),weaponDictId) && rounds.indexOf(int(item.dictId)) == -1)
+            {
+               rounds.push(int(item.dictId));
+            }
          }
-         else
-         {
-            dispatchEvent(new RangeEntry(RangeEntry.UNOWNED,item));
-         }
+         rounds.sort(Array.NUMERIC);
+         return rounds;
       }
       
       protected function changeActiveItems(e:Event) : void
@@ -4435,10 +4454,19 @@ package survarium.controls
             // the shop's entries; while the upgrade window is open for a weapon, in the inventory
             // too, those of the attachments that fit it (UpgradeWindow.offersToBuy)
             shopCount = shop.length;
+            // the shooting range's sandbox: a shop entry only of what is not owned (one tile a kind)
+            var listed:Object = {};
+            if(UpgradeWindow.sandboxOpen)
+            {
+               for each(var owned:ItemData in filteredItems)
+               {
+                  listed[owned.dictId] = true;
+               }
+            }
             for(i = 0; i < shopCount; ++i)
             {
                itemData = shop[i];
-               if((shopFilter || UpgradeWindow.offersToBuy(itemData)) && !inventoryDict[itemData.dictId])
+               if((shopFilter || UpgradeWindow.offersToBuy(itemData)) && !inventoryDict[itemData.dictId] && !listed[itemData.dictId])
                {
                   filteredItems.push(itemData);
                }
@@ -4488,6 +4516,11 @@ package survarium.controls
             if(value.superCategory == SuperCategory.AMMO)
             {
                return false;
+            }
+            // the shooting range's sandbox lists every attachment that fits, whoever sells it
+            if(UpgradeWindow.sandboxLists(value))
+            {
+               return true;
             }
             var isWeapon:Boolean = options.weapons == WeaponHands.ALL || ItemFactory.getCategory(value.category) != SuperCategory.WEAPONS || (value.oneHanded && options.weapons == WeaponHands.ONE_HANDED || value.oneHanded == false && options.weapons == WeaponHands.TWO_HANDED);
             return (options.allTraders || isSeller(value,value.factionId)) && isWeapon && (isStacked(value)) && (!options.onlyEnabled || (isEnabled(value))) && !leftOutAsOwned(value) && UpgradeWindow.listsItem(value);

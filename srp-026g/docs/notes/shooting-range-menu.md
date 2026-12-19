@@ -1,8 +1,9 @@
 # "Go to shooting range": the lobby movie's entry and launch (0.26g)
 
-**Status: built and checked in Ruffle (`tools/check inventory-menu`); not run in a game.** The
-lobby's side (`SR1`, the `R1` answers) and the game's (the `range <token>` link, the updater, the
-local host) are other parts of the feature.
+**Status: built and checked in Ruffle (`tools/check inventory-menu`, `tools/check range-sandbox`);
+not run in a game.** The lobby's side (`SR1`, the `R1` answers), the game's (the `range <token>`
+link, the updater, the local host) and the bench patch behind `srp_range_preview` are other parts of
+the feature.
 
 ## The entry
 
@@ -13,12 +14,11 @@ inventory row, a kit's weapon, a shop entry, a shop entry locked at its seller.
 - A locked shop entry used to get no menu at all: its data is not `enabled` and it is not buyable,
   and the menu's list and its `show` were both inside that gate. The list is now made before the
   gate and shown after it whenever it has an entry; the gate's own entries are as before.
-- An **owned** weapon (an inventory row or a kit's, owned by its item id) goes at once:
-  `RangeLaunch.start("SR1;<dict id>;<item id>")`.
-- Any other (a shop entry, its item id 0) is handed on as one event, `RangeEntry.UNOWNED`, dispatched
-  by the inventory list with the item's data; nothing is sent. The workshop's sandbox takes it.
-  Until the sandbox listens, the entry is offered for owned weapons only: `RangeEntry.sandbox`, read
-  by `RangeEntry.offered`, is the one switch.
+- Every weapon, owned or not, is handed on as one event, `RangeEntry.CHOSEN`, dispatched by the
+  inventory list with the item's data (an owned one's inventory item; a shop entry, its item id 0);
+  nothing is sent. The lobby opens the workshop's sandbox for it (below); its Go starts the launch.
+  The short form `SR1;<dict id>;<item id>` is no longer sent from the menu
+  (`RangeLaunch.ownedText` still makes it).
 - No entry while a launch runs, in a room or a room's queue (`RoomsWindow.marked`), while a search
   runs (`MainScene.activeMatchMaking`), in a squad (`PlayerInfo.isInSquad`), and, as for every entry
   of the menu, while the inventory is locked, a craft or upgrade window is open, or a reticle is
@@ -56,3 +56,45 @@ next match the game plays as the range's (for 5 minutes); when the lobby goes fo
 stays; the game's results screen (`show_victory_screen`, not a History report) opened while the
 mark is set is closed at once and clears it. The lobby going for any later match, a refusal after
 `starting`, and a new launch clear it too.
+
+## The sandbox (`UpgradeWindow.openSandbox`, `survarium.range.RangeSandbox`)
+
+`LobbyMenu.openRangeSandbox` opens the workshop window as `openModifierWindow` does for an owned
+weapon (the list on the inventory's attachments, the kits hidden), but for any weapon's data and with
+no `start_item_upgrade`: the game's window is never asked for an item it may not own.
+
+- **One state.** `RangeSandbox` holds the whole build: the weapon's dict id, the owned item it starts
+  from (0 for a shop or locked weapon), each attachment slot's item (the window's indexes: scope 3,
+  muzzle device 4, grip 5, second sight 6, the parts' slots 7 to 13), the second sight's side and the
+  round. The window's slots show it; the window keeps no other sandbox flag than that object.
+- **The start.** An owned weapon starts from what it wears (its kit record and its parts, as the
+  workshop reads them); a shop or locked one from nothing (stock). Reset goes back there.
+- **The list.** Every attachment that fits the weapon (the pairs, `SecondSights`, the parts' sets):
+  owned ones, and the shop's entries of the others whoever sells them, locked or not, one tile a kind,
+  with no price (`ItemRendererInv`). A double click or a drop puts one in the slot that takes it, as in
+  the workshop (the slot chosen first; `PartExcludes` keeps out what a part stands in the way of); a
+  slot's drop button or a drag out takes it off. No right-click menu; a double click on anything else
+  does nothing (no Buy, no Wear).
+- **The strip** below the model (`SandboxPanel`): the round with its arrows (the rounds the weapon
+  takes, `InventoryList.roundsFor`; first the chosen kit's round for it, else the lowest), Reset, and
+  "Go to shooting range". The footer's button is Close (Esc too). No Appearance page, decal, reticle
+  edit or camouflage. A weapon with nothing that fits opens with a line saying so
+  (`st_srp_range_nothing_fits`), the round and Go.
+- **The numbers** are the workshop's: the card of a slot's or the list's attachment, compared with
+  the weapon's own values.
+- **The bench.** `srp_range_preview(weapon, scope, muzzle, grip, second sight, side, parts mask, owned
+  item)` when it opens and after each change (the parts mask: bit i the i-th of the weapon's
+  `PartMods` parts in their dict ids' order), `srp_range_preview_exit()` when it closes, however it
+  closes. A game without that patch ignores both; the sandbox is the same in 2D.
+- **Go** closes the window (the bench's exit first) and starts the launch with the long form:
+  `SR1;<weapon>;<owned item>;<scope>;<muzzle>;<grip>;<second sight>;<side>;<round>;<parts>` (0 for
+  none, the side 0 without a second sight, the parts' dict ids in their slots' order joined by `,`).
+
+### One guard
+
+While a sandbox is open `RangeSandbox.refuses` says no, with a trace, at every door of the account in
+the movie: `LocalPlayerProfile.itemCall` and `itemCallTold` (every item call: an attach, a drop, a
+side, a reticle, a decal edit, a rename, a craft or reroll; a waiting caller is told `DROP`), the
+kit's moves (`relocate_item`), the sales and `LobbyMenu.try_buy_item` (every buy). The sandbox's own
+paths call none of them. `tools/check range-sandbox` records every call the movie makes while one is
+open: only the bench's, the interface's sounds and the list's look-ahead (`srp_near_items`) leave.

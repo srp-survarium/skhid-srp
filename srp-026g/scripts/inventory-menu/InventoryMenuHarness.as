@@ -108,7 +108,7 @@ package
       // The shooting range checks (rangeStep), after those.
       private var rangeAt:int = 0;
 
-      // The RangeEntry.UNOWNED events the inventory list dispatched (the items' dict and item ids).
+      // The RangeEntry.CHOSEN events the inventory list dispatched (the items' dict and item ids).
       private var unowned:Array = [];
 
       private var boxes:Sprite;
@@ -636,11 +636,11 @@ package
       }
 
       // The shooting range checks (docs/notes/shooting-range-menu.md), a step a call; false when they
-      // are done. The menu's "Go to shooting range" on an owned rifle's row and the kit's rifle (it
-      // sends `SR1;<dict>;<item>`), never on a medkit; on the rifle's buyable and locked shop entries
-      // only while the sandbox takes them (RangeEntry.sandbox: the entry then hands the item on as
-      // RangeEntry.UNOWNED and sends nothing); none in a squad, with the inventory locked or while a
-      // launch runs. Then the launch against scripted lobby answers (RangeLaunch.take, as
+      // are done. The menu's "Go to shooting range" on an owned rifle's row, the kit's rifle and the
+      // rifle's buyable and locked shop entries, never on a medkit: it hands the item on as
+      // RangeEntry.CHOSEN (the workshop's sandbox opens for it: range-sandbox's check) and sends
+      // nothing; none in a squad, with the inventory locked or while a launch runs. Then the launch
+      // (RangeLaunch.start with the short form) against scripted lobby answers (RangeLaunch.take, as
       // PlayerRanking.fillPlayers gives it the `91` rows): the polls, `prepare` clicking the link once,
       // `starting` and the game leaving the lobby (the range's results closed, a later one's not),
       // `no;<code>` with its text, `none`, Cancel (Esc) and the time-out after 90 polls.
@@ -662,7 +662,7 @@ package
                }
                domain.getDefinition("survarium.data.LocalizationData").setData(words);
                domain.getDefinition("survarium.controls.Message").registerMessage("apply",C("survarium.messages.MessageApply"));
-               inventory.addEventListener(String(Entry.UNOWNED),function(e:*):void
+               inventory.addEventListener(String(Entry.CHOSEN),function(e:*):void
                {
                   unowned.push(e.item.dictId + "#" + e.item.itemId);
                });
@@ -690,14 +690,13 @@ package
                rightClick(buyableRow(RIFLE));
                return true;
             case 5:
-               var buyable:Array = menu("the rifle's shop entry, no sandbox");
-               require(buyable.indexOf("Buy") != -1 && buyable.indexOf(go) == -1,"the rifle's shop entry, no sandbox: [" + buyable.join(", ") + "]");
-               Entry.sandbox = true;
+               var buyable:Array = menu("the rifle's shop entry");
+               require(buyable.indexOf("Buy") != -1 && buyable.indexOf(go) != -1,"the rifle's shop entry: [" + buyable.join(", ") + "]");
                rightClick(buyableRow(RIFLE));
                return true;
             case 6:
                calls().length = 0;
-               chooseRange("the rifle's shop entry, the sandbox on");
+               chooseRange("the rifle's shop entry");
                require(unowned.join(",") == RIFLE + "#0","the rifle's shop entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
                require(sent().length == 0,"the rifle's shop entry sent [" + sent().join("; ") + "]");
                unowned.length = 0;
@@ -712,14 +711,11 @@ package
                rightClick(entry);
                return true;
             case 8:
-               chooseRange("the locked rifle's entry, the sandbox on",true);
+               chooseRange("the locked rifle's entry",true);
                require(unowned.join(",") == LOCKED_GUN + "#0","the locked entry handed on [" + unowned.join(",") + "], not " + LOCKED_GUN + "#0");
                unowned.length = 0;
-               Entry.sandbox = false;
-               rightClick(shopRow(LOCKED_GUN));
                return true;
             case 9:
-               require(menu("the locked rifle's entry, no sandbox") == null,"the locked rifle's entry has a menu without the sandbox");
                inventory.optionControl.checkbox_all_traders.selected = true;
                inventory.sellersTabPage.selectedIndex = 0;
                inventory.toggleShopMode(false);
@@ -743,7 +739,12 @@ package
             case 13:
                calls().length = 0;
                chooseRange("the rifle's row");
-               require(sent().join("; ") == "find_players SR1;" + RIFLE + ";11","the entry sent [" + sent().join("; ") + "], not find_players SR1;" + RIFLE + ";11");
+               require(unowned.join(",") == RIFLE + "#11","the rifle's row handed on [" + unowned.join(",") + "], not " + RIFLE + "#11");
+               require(sent().length == 0,"the rifle's row sent [" + sent().join("; ") + "]");
+               unowned.length = 0;
+               // the launch (the sandbox's Go starts it so, with the long form)
+               Launch.start(Launch.ownedText(RIFLE,11));
+               require(sent().join("; ") == "find_players SR1;" + RIFLE + ";11","the launch sent [" + sent().join("; ") + "], not find_players SR1;" + RIFLE + ";11");
                require(Launch.running == true,"no launch after the entry");
                require(Launch.shownText == english["st_srp_range_preparing"],"the box shows " + Launch.shownText);
                require(Launch.start(Launch.ownedText(RIFLE,11)) == false,"a second launch started");
