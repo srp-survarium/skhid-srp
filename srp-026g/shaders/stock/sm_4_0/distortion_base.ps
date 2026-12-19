@@ -42,14 +42,13 @@ pixel_output_struct	main	(in vertex_output_struct input, in bool front_face : SV
 	dist_vector				*= parameters.color.a;
 
 	pixel_output_struct output;
+	float2 distortion		= dist_vector * float2(1.0f, -1.0f);
 	if (CONFIG_TNORMAL)
 	{
 		float3 view			= parameters.world_view_position.xyz/max( length( parameters.world_view_position.xyz ), 0.00001f );
-		float attenuation	= pow( min( abs( dot( -parameters.normal, view ) ), 1.f ), attenuation_power );
-		output.distortion.xy = ( attenuation*( dist_vector * float2(1.0f, -1.0f) ) ) * distortion_scale.xy;
+		distortion			*= pow( min( abs( dot( -parameters.normal, view ) ), 1.f ), attenuation_power );
 	}
-	else
-		output.distortion.xy = (dist_vector * float2(1.0f, -1.0f)) * distortion_scale.xy;
+	output.distortion.xy	= distortion * distortion_scale.xy;
 	output.distortion.zw	= float2(1.0f, 0.0f);
 	output.alpha			= float4(1.0f, 1.0f, 1.0f, 1.0f);
 
