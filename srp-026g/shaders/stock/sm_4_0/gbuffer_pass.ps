@@ -32,6 +32,14 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	parameters.tc					+= scene_time * uv_scrolling_parameters0.zw;
 	normal_tc						+= scene_time * uv_scrolling_parameters0.xy;
 #endif // #if CONFIG_USE_UV_SCROLLING
+#if CONFIG_SEQUENCE
+	// a frame sequence (an atlas of sequence_parameters.xy frames at .w frames a second), each frame inset by
+	// .z texels of a 1024 atlas; apply_sequence_to_normals_only keeps the other maps on the mesh's own uv
+	float sequence_border			= sequence_parameters.z / 1024.f;
+	float2 sequence_tc				= psf_calculate_sequence_tc( frac( parameters.tc ) * ( 1.f - 2.f * sequence_border ) + sequence_border, sequence_parameters.x, sequence_parameters.y, 0.f, sequence_parameters.w * scene_time );
+	normal_tc						= sequence_tc;
+	parameters.tc					= lerp( sequence_tc, parameters.tc, apply_sequence_to_normals_only );
+#endif // #if CONFIG_SEQUENCE
 
 #if CONFIG_TDETAIL_NORMAL && CONFIG_TNORMAL
 	float fresnel					= specular_fresnel_roughness_parameters.x;
@@ -61,7 +69,7 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 #endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE
 
 	// only the normal turns to the viewer on back faces
-	float face						= front_face ? 1.f : -1.f;
+	float face						= front_face ? 1 : -1;
 
 #if CONFIG_TNORMAL
 	parameters.tangent_to_viewspace[0].z	*= face;
@@ -91,7 +99,8 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	float3 waves					= psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( 0.5f, 0.7f ) ) * normal_waves_parameters.z ) + psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( -0.8f, -0.2f ) ) * normal_waves_parameters.z * 1.25f ) + psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( -0.1f, 0.1f ) ) * normal_waves_parameters.z * 1.5f );
 	float3 normal					= mul( parameters.tangent_to_viewspace, normalize( waves ) * normal_waves_parameters.y );
 #else // #if CONFIG_TNORMAL
-	float3 normal					= face * parameters.normal;
+	float3 normal					= parameters.normal;
+	normal							*= face;
 #endif // #if CONFIG_TNORMAL
 
 	float alpha						= 1.f;
@@ -139,16 +148,19 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 #	endif // #if CONFIG_USE_DIFFUSE_MASKED_COLOR_BY_HUE
 	color.rgb						= lerp( color.rgb, masked_color, t_diffuse_color_mask.Sample( s_linear, parameters.tc ).x );
 #endif // #if CONFIG_USE_DIFFUSE_MASKED_COLOR
+	float gloss						= smoothness * smoothness_multiplier;
 #if CONFIG_USE_FUZZINESS
 	// velvet: a rim of the colour toward grazing angles
 	float3 view_direction			= parameters.world_view_position.xyz / max( length( parameters.world_view_position.xyz ), 0.00001f );
-	float fuzziness					= pow( max( ( 1.f - saturate( dot( -view_direction, normal ) ) ) * ( smoothness * smoothness_multiplier ), 0.f ), fuzziness_parameters.z );
+	float fuzziness					= pow( max( ( 1.f - saturate( dot( -view_direction, normal ) ) ) * gloss, 0.f ), fuzziness_parameters.z );
 	float3 fuzziness_color;
 	[branch] if ( fuzziness_parameters.z <= 1.f )
 	{
 		float pulse					= sin( scene_time * 3.f ) * 0.5f + 0.5f;
-		fuzziness					= ( fuzziness * pulse + 0.17f ) * ( pulse * pulse );
+		float wave					= fuzziness * pulse + 0.17f;
+		float wave2					= pulse * pulse;
 		fuzziness_color				= color.rgb * 3.f + 1.f;
+		fuzziness					= wave2 * wave;
 	}
 	else
 		fuzziness_color				= lerp( color.rgb, 0.5f, fuzziness_parameters.x ) * fuzziness_parameters.y;
@@ -172,6 +184,6 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	gbuffer_output output;
 	output.normal					= float4( gbuffer_pack_normal( normal ), 0.f, 0.f );
 	output.color					= float4( convert_from_linear_space( color.rgb ), alpha );
-	output.surface_parameters		= float4( fresnel, smoothness * smoothness_multiplier, translucency, specular );
+	output.surface_parameters		= float4( fresnel, gloss, translucency, specular );
 	return output;
 }

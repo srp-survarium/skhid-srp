@@ -147,7 +147,7 @@ gather_luminance_histogram_downsample_scene_color.ps	ps	1	1676	identical 1	ident
 gather_luminance_in_range.ps	ps	1	1096	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
 gbuffer_emissive_pass.ps	ps	142	295936	identical 142	far 8+0 instr 23% of 64	none	none	0.10b	0.26e:142 0.23h:72 0.21d:36 0.20e:36 0.1.1e:16 0.10b:16	3.3 Emission; 11 The captured frame	-
 gbuffer_nomaterial_pass.ps	ps	30	21536	identical 30	far 0+0 instr 125%	none	none	0.10b	0.26e:30 0.23h:30 0.21d:26 0.20e:26	9.3 One-layer transparency	-
-gbuffer_pass.ps	ps	5918	23540752	near 3866+544 instr 6%	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
+gbuffer_pass.ps	ps	5918	23540752	near 4070+516 instr 4%	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
 geometry_depth_pass.ps	ps	14	21660	none	near 0+0 instr 3%	none	none	0.10b	0.26e:14 0.23h:14	-	-
 ghost.ps	ps	1	432	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 god_rays.ps	ps	4	12420	identical 4	far 0+0 instr 14%	none	error 4	0.10b	0.26e:4 0.23h:4	8 Sky and atmosphere	-
