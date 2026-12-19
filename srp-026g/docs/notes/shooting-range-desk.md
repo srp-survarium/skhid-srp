@@ -278,6 +278,64 @@ it (read in the exe, 2026-12-19):
   build of its dict id (the local host has only the setup's profile): its camouflage, decals and rolls
   are not carried. A gun the shop does not offer is refused by the server (2.4), and the movie greys
   it at the desk (the shop's price list is the movie's).
+- **The workbench preview: a stated limit.** The sandbox at the desk shows no 3D build: patch 418
+  draws it on the lobby character in the lobby scene, which a match neither draws nor ticks
+  (`camera_director::apply` runs from the lobby's tick, 0x21D64F). Its numbers, slots and round are
+  the sandbox's own, the same in 2D.
+
+#### How the exe shows the menus (read in the exe, 2026-12-19; to build)
+
+- **Its input handler** (PROVEN): an input handler is a `thiscall` object whose vtable has +00
+  `on_keyboard_action(input world, DIK key, kind)` (`ret 0Ch`; kind 1 down, 2 up, 3 held each frame),
+  +04 gamepad, +08 `on_mouse_key_action(world, 151h..158h, kind)` (kind 0 down, 1 up, 2 held), +0C
+  `on_mouse_move(world, dx, dy, dz)` (`ret 10h`, dz 120 a notch), +10 `priority()` (EAX), +14/+18
+  before/after (`ret 4`), +1C its deleting dtor; AL non-zero consumes the event. The input world is
+  `[game+5358h]`: add vt+10h 0x3B7D60, remove vt+14h 0x3B7E70 (`thiscall`, the handler at
+  `[esp+4]`, `ret 4`; both assert on a double add or a missing remove). game_options (0x1FFAF0, vtable
+  0x9FD450) is its own handler, priority 5. The desk's: a copy of 0x9FD450 by the arena's vtable-copy
+  mechanism (as `artefact_hunt.toml`'s), slots +00 and +10 ours, priority 6 (after the menu, chat and
+  console, before the game world's 7 and the player's 10); +08 and +0C stay stock if the object is
+  game_options-shaped (+0Ch the lobby movie's holder, +10h the lobby cursor's, +30h the game world,
+  +34h the game, +3Ch 48h). Every key and button consumed while open (the player stands).
+- **Never add or remove it inside a mouse dispatch**: the mouse loop caches the list's end
+  (0x3B9DA2); a movie's `ExternalInterface` call from a click runs inside it. Open and close are made
+  at the frame's end (`game.frame_end` 0x1ECC47).
+- **Shown** (PROVEN): `engine_show_scene_movie` 0x23DC00 (EAX the scene, ESI the slot holding the
+  holder: lobby menu +690h, its cursor +68Ch), the scene the game world (`game+18h`); hidden by
+  0x23DC70 (EAX the slot, EDX the scene); no dedupe, so one state shows once. Views are drawn by
+  their +18h byte (hud 10, lobby movie 10, cursors 100): the lobby movie's set to 20 while shown in the
+  match and back to 10 before its hide. The hud's cursor (gw+208h) withdrawn while it is up (patch
+  113's `CursorMovie`). Closed at `game_world.deactivate` 0x1F9520 too, where the game closes its menu.
+- **Advanced** each frame at `game.frame_end`: `[[holder+108h]+4]` vt+5Ch (MovieImpl::Advance
+  0x51F1C0, `thiscall(float s, 0, 1)`, result in ST0) for the lobby movie and its cursor, by the
+  frame's dt (not `update_ui`: its first call in a match would advance by minutes, lobby+30E0h).
+- **Input into it** (PROVEN, as game_options'): keys through `swf_input_translator::process_keyboard`
+  0x1FDD70 (ECX the input world; game+5290h, the key, the kind, the view, `[game+5854h]`; `ret 14h`);
+  buttons through 0x2AF610 (ECX the kind, XMM0 x, view, button, y: hand-written, XMM); moves through
+  the game world's handler's move (it reads the cursor into gw+8Ch/+90h) then 0x2AF540 into the
+  cursor movie and the lobby movie.
+- **Esc** (PROVEN): the game world's key handler opens the game's menu at 0x25CDAD; the desk's
+  handler, before it, takes DIK 1 down and closes the desk (`root.close_active_window` first when the
+  movie has a modal up, `esc.md`).
+- **Other patches that must see the desk as a menu**: patch 271 (raw mouse) keeps the pointer at the
+  centre unless its `MatchView` says a cursor or the menu is up (`vostok/raw_mouse.rs`); patches 31
+  and 46 treat moves as camera drags unless `game+5838h` (the menu shown, `hud_input.rs::under_menu`,
+  `death_camera_026g.asm`). Both get the desk's state beside the menu's.
+- **The movie's calls** (`lobby.callback` 0x28C2C0, before `lobby_menu_logic::call`): `srp_desk_pick`
+  and `srp_desk_close` answered there; while the desk is up every stock call that reaches the lobby's
+  character, camera or account (`start_item_upgrade`, `start_decal_edit`, `relocate_item`, buys, sales)
+  is swallowed there and logged, as patch 418 swallows the workshop's while the sandbox is open; the
+  movie's own `RangeSandbox.refuses` guard is the first door. Calls in: `root.srp_desk_open(<the
+  build in hand: gun, scope, muzzle, grip, second sight, side, parts mask, round>)`,
+  `root.srp_desk_refused()`, `root.srp_desk_close()` through `engine_movie_invoke` 0x511600, as
+  `vostok/lobby_menu.rs` calls `root.srp_scene_fade` (the lobby menu `game+5390h`).
+- **The movie's side**: `survarium.range.DeskMode` (its own class): while on, the root's panels but
+  the inventory list (weapons only, inventory and shop) and the workshop's sandbox are hidden, and
+  shown again at its end; `RangeSandbox.refuses` also refuses while it is on (no account door, a list
+  item's drag, Sell or Buy does nothing); the inventory's "Go to shooting range" entry reads "Change
+  weapon" and opens the sandbox; the sandbox's Go calls `srp_desk_pick` and closes; no
+  `srp_range_preview`. Its timers (`LocalPlayerProfile`'s presets retry, the maintenance watch) run
+  again while it advances: their `request_players_range` goes to the lobby link, which is up.
 - **Risks** not measured: the lobby movie's allocations while it runs in a match (a 32-bit process;
   `memory-profile.md`'s snapshot can measure them); its timers and tweens after hours without an
   advance (they jump once, as the HUD's did after a hide, client_patch.md around line 1670).
