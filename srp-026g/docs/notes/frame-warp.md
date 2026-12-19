@@ -49,11 +49,11 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Turn at the present stage | 420 | `frame_warp.rs`, `frame_warp/shown.rs`, `by_frame.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
 | Our device context | 423 | `device_context.rs`, `vostok/device_context.rs`, `d3d11_context_026g.tsv` | stream (its switch) |
 | Layers | 420 | `frame_warp/layers.rs`, `vostok/frame_layers.rs`, `shaders/sm_4_0/frame_layer.vs`, `.ps` | turn at present, our device context |
-| Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs` | turn at present, our device context, layers |
+| Pictures between frames | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs`, `shaders/sm_4_0/frame_picture.vs`, `frame_limit.rs` | turn at present, our device context, layers, stream |
 | Click split | 421 | `frame_warp/split.rs` | stream, show records |
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
-| Margin, effects, markers | 420 | - | show thread |
-| Gun layer | 420 | - | show thread |
+| Margin, effects, markers | 420 | - | pictures between frames |
+| Gun layer | 420 | - | pictures between frames |
 
 ### Mouse stream (patch 419)
 
@@ -156,7 +156,7 @@ The API the next pieces use (stable; `crate::mouse_stream` for the types and the
   271's poll asks this way: None, its wait ended, makes the mouse DirectInput's).
 - `vostok::mouse_stream::reader(thread) -> Option<Reader>`: once the stream has started (and after
   its wait ended); None off or refused. A `Reader` is `Copy` and works on any thread with no
-  `Thread` and no lock: take it once in a hook and keep it (the show thread).
+  `Thread` and no lock: take it once in a hook and keep it (the pictures between frames).
 - `Reader::newest() -> Mark`.
 - `Reader::events(from: Mark, to: Mark)`: an iterator of `Step`s, in order:
   `Step::Event(Event { seq, stamp, counts /* totals after it */, kind })`, `kind` one of
@@ -360,7 +360,7 @@ in a game: not under Wine, not on Windows; nothing of it seen on screen.**
 
 One picture a frame: the frame is shown turned by the mouse's movement since its own poll. This
 alone takes the frame's age out of turning (the game's lead of a frame and its draw); the
-display-rate pictures are the show thread's.
+display-rate pictures are "Pictures between frames".
 
 **The switch and the sites.** At `memory.arenas_ready` (order 7, after patch 422's 6) the handler
 asks `mouse_stream::frame_warp`, which reads `SKHID_FRAME_WARP` there (the first ask: the same one
@@ -565,25 +565,258 @@ side: the margin and gun layer pieces); the forward surfaces above; the measure'
   with the world, a black or frozen picture. Compare render scale 100 % and 125 %; aim through an
   optic (no warp there); `r_foreground_pass 0` in the console makes every picture as drawn.
 
-### Show thread (patch 420, later stage)
+### Pictures between frames (patch 420)
 
-- The finished frame is kept as layers the game no longer writes (built: "Layers", below): the
-  world (with the mask), the HUD drawn into its own layer.
-- The game is given a device context of our own in place of Direct3D's (the pointer the engine
-  keeps at device +180h, and the one handed to Scaleform): every call the game makes passes
-  through it to the real context (built: "Our device context", patch 423, below). So the current state is known exactly at every call (no
-  reading back, nothing to put back by guesswork), and no second thread touches Direct3D: no
-  lock.
-- Step one: the calls are passed on as they come, on the render thread, and at each one the
-  context asks whether a picture is due. A due picture is drawn there and then: newest totals,
-  matrix, world, HUD, Present, record; then the state the game had is set again from what the
-  context knows. The render thread's own waits (for the logic's commands, the GPU sync, the
-  frame limit) wake for a due picture.
-- Step two, if step one's pictures come late while the render thread works without calling
-  Direct3D: the context records the frame's calls and a device thread plays them and shows the
-  pictures between them, as retail 0.69d splits its render in two threads. That also takes the
-  driver's time off the render thread.
-- The game's own Present is replaced by publishing the layers.
+**Status: implemented, compiled and linked (see the end of this section for the build's numbers),
+unit-tested (`cargo test -p patches frame_warp frame_limit`: the decision with each condition alone,
+the trigger and its cell, the schedule, the pictures at the display's rate while the mouse moves,
+the show's transitions, a window's report, the limit's step at the screen image), the programs'
+bytes checked against their sources (`tools/check frame-picture-shaders`). Not run in a game: not
+under Wine, not on Windows; nothing of it seen on screen.**
+
+Between two frames of the game, whenever the mouse has moved since the reading on screen and the
+display can show another picture, the newest published frame is shown again: its picture before
+the warp turned to the stream's newest reading by the frame's own maths (`Sight::turned`, the
+function the frame's own picture is turned by), the first person kept, the multiply and HUD layers
+laid over, Present with no sync interval. A game of 30 frames a second on a 144 Hz display turns at
+144 pictures a second; the world, the gun and the HUD move at the game's rate.
+
+No second thread touches Direct3D: a picture is drawn on the render thread, the device's, through
+the real context (patch 423's `Real`), wherever the render thread is when one is due: at the game's
+draw calls (the check point) or in its waits. The game's state a picture changes is saved first and
+set again before its Present (`Real::save`); no reference to the back buffer is kept (its view is
+read from the output's +D0h at each picture).
+
+**The decision** (`frame_warp/show.rs`, `decide(pace, ask, gpu) -> Verdict`, pure, unit-tested).
+`Ask` is the moment's inputs, read once: the clock, who asks (the render thread or another), the
+layers' moment, the published frame (`Frame::None | Fixed | Turned { frame, sight }`: turned only
+when its record's view is turnable and its own picture was turned), the stream's newest mark, the
+window (shown, minimised, or its back buffer no longer the layers' size), the game's sync interval.
+`Pace` is the display's interval and the last Present (when it returned, and what it showed:
+turned to a mark, unturned, or a Present not of renderer::render's). In this order:
+
+1. another thread: `Skip(Other)`;
+2. no layers, or `InTail` (from the screen image's draw to the frame's Present's return): `Skip`;
+3. no frame, or the published frame not turned: `Skip(NoFrame | Fixed)`;
+4. the last Present a loading screen's (any Present of the game's swap chain outside a frame's
+   tail): `Skip(Elsewhere)` until the next frame is published;
+5. the window minimised or resized, the game's vsync on: `Skip`;
+6. (a) the mouse not moved since the reading on screen (the totals' difference zero: a click alone
+   is no move): `Skip(Still)`;
+7. (b) less than one display interval since the last Present of anything: `NotYet(due)`;
+8. the GPU not done with every Present's commands (asked last: a GetData): `Skip(GpuBusy)`;
+9. else `Draw { frame, sight, shown, due }`.
+
+**The trigger** (an event, no poll, no timer thread). The render thread publishes after each
+Present the schedule the stream's thread needs, `Armed::Closed` or `Armed::Open { shown, due }`
+(the reading on screen and the moment the next picture may go: open only after a turned Present of
+a turnable frame with the game's Presents free), in three atomics (`ArmedCell`: no lock, no spin;
+a read across a write makes one wrong hint, never a picture). The stream's thread (patch 419), after
+each read of its queue, asks `trigger(newest, now)`: a move since `shown` at or past `due`
+raises the device context's byte and sets the show's event (an auto-reset one) at once; before
+`due` it arms its own wait's timeout for `due`; else nothing. Its wait became
+MsgWaitForMultipleObjectsEx (no handles, QS_ALLINPUT, MWMO_INPUTAVAILABLE, the timeout in whole
+milliseconds rounded up) and PeekMessageW (PM_REMOVE) until the queue is empty, in place of
+GetMessageW: the same queue read whole, each packet stamped as it is taken, a WM_QUIT or a failed
+wait ending it as before. After a Present that leaves a move newer than its reading (it came
+during the picture or the frame's tail), the render thread posts the stream's thread a message of
+its own (WM_APP + 420h) so it looks again and arms. So the last move of a turn is shown one
+interval after the last picture, not at the next frame.
+
+**Where pictures are drawn:**
+
+- **At the game's draw calls** (`show::on_due`, from patch 423's `on_due`): on the render thread
+  the byte is lowered first, then a picture asked for; `NotYet` raises it again (the next draws
+  ask). On another thread (a bake's) it is left raised and counted.
+- **In the wait for the logic's commands** (`render_channel.event_wait`, 0x21394, a new site:
+  `push 10h` / `lea eax,[edi+88h]` before render_process_commands' call of
+  threading::event::wait 0xED210, exit `waited` 0x213A1). While the pictures run the wait is
+  ours, the same wait: a poll of the channel's event (event::wait polls it [0A7A978h] times, 5;
+  one here), then WaitForMultipleObjects on the channel's event and the show's, any, until 16 ms
+  from the wait's start, the task pool told before each blocking call and after it as event::wait
+  tells it (`on_current_thread_locks` 0x10D250 / `unlocks` 0x10D300, EDI the pool [0A86730h], when
+  [0A86734h] is set and `current_thread_index` 0xE3BC0 is not -1: new engine rows and re-kit ABI
+  rows). At the show's event, or at the moment a picture said it will be due, a picture is asked
+  for and the wait goes on to the same end. The game's own wake-up is unchanged: the channel's
+  event is the first handle, so it wins when both are set, and is reset exactly as by the game's
+  WaitForSingleObject (an auto-reset event by the wait it satisfies; neither wait resets a
+  manual-reset one); the timeout ends 16 ms after the wait began, as the game's; the only change
+  is a picture under way when the commands come, which delays the return by the rest of that
+  picture (its time on the render thread, measured below). render_process_commands' result is
+  the game's (the call's result is not read; the join's registers are the site's).
+- **In the frame limit's wait, now at the screen image** (`show::before_screen_image`, the first
+  thing of patch 420's `screen.warp`). Patch 255's wait right before the swap chain's Present is
+  inside the frame's tail: the back buffer holds the composed frame, so no picture can go there,
+  and a frame limit of 30 would show 30 pictures. While the pictures run, a frame's step of the
+  same schedule (`frame_limit::step_at_screen_image`, `Stepped::AtScreenImage`) is taken at its
+  screen image, between two frames; its Present takes none (`Stepped::at_present`); a Present with
+  no screen image before it (a loading screen's) steps at the Present as before. The wait is patch
+  255's Sleeper (its high-resolution timer, else Sleep at 1 ms) woken by the show's event too
+  (`Sleeper::sleep_until_woken`: WaitForMultipleObjects on the timer and the event); pictures are
+  drawn only in its system part, never in the last 1 ms (2 ms with Sleep) it spins to the moment.
+  What changes for the game's frame: its Present follows the frame's tail at once (Scaleform, the
+  layers, F11) instead of the limit's moment: later by the tail's time, the cadence the
+  schedule's; and its own turn reads the mouse after the wait, so the frame on screen is no older
+  for the limit (Input timing: the frame's picture's reading up to a limit's period newer). The
+  limiter's time in `frame_limit::waited` (patch 285) leaves the pictures' own time out.
+- **The r_gpu_sync wait after the Present** (event_query::wait 0x3CF4B0, GetData in a loop) is not
+  woken. It waits for the query ended after the frame before; the frame just presented is still the
+  GPU's then, and a picture's Present would wait for it (DXVK) or queue behind it (Windows) and show
+  a reading older than one drawn once the GPU is done, which the GPU's condition refuses. The first
+  picture worth drawing comes after this wait, at the next frame's draw calls or in the waits
+  above. (GetData is not a `due` slot of patch 423's table.)
+- **Vsync.** A blocking vsync Present cannot be woken. With the game's Vertical sync on
+  (`res_render_output.sync_interval` of its last Present, +E8h, not 0) no picture is drawn
+  (`Skip(Vsync)`, `Armed::Closed`): a picture at interval 1 would hold the render thread up to an
+  interval in its Present (DXVK) or fill DXGI's queue ahead of the game's frame (Windows), and one
+  at interval 0 between frames at interval 1 changes DXVK's present mode at each Present (LIKELY
+  a Vulkan swap chain made again each time: dxvk_presenter's sync interval change, not read in
+  this tree). A player with vsync gets the frames' own turn at the present stage only; with a
+  variable-refresh display vsync off is the setting the pictures want.
+
+**Never** a picture inside the frame's tail, on another thread, of a fixed view, after a loading
+screen's Present until the next frame, while the window is minimised or resized, with vsync, or
+after the device was lost (the layers stand down and publish nothing; a picture's Present that
+fails stands the pictures down). The show is one enum, `Show<K> { Off, Unmade, Running { kit, pace,
+tally }, Lost(Lost) }` (K the kit, `ThreadBound<Kit>`), its transition `Show::step(event)` total
+over `Started`, `Made`, `Refused`, `Failed`, `Pace(..)`.
+
+**The display's interval.** MonitorFromWindow (the game's window, MONITOR_DEFAULTTONEAREST),
+GetMonitorInfoA (MONITORINFOEXA: the device's name), EnumDisplaySettingsW (that name,
+ENUM_CURRENT_SETTINGS): dmDisplayFrequency, the current mode's whole Hz; Windows' user32 and
+Wine's (Wine answers from its display driver's current mode) alike. 0 or 1 (the hardware's
+default) is not told: 60. Read when the kit is made and again at a frame's Present when the
+window's monitor or the back buffer's size changed (a move to another monitor, a resolution or
+fullscreen change); a refresh rate changed in the system at the same size and monitor is seen at
+the next such change (not watched). The interval is 1 s over the Hz: 59 for a 59.94 Hz mode makes
+it 1.6 % long (a refresh in about 60 without a new picture), never short. With a variable refresh
+rate the mode's rate is the most the display allows, so the pictures come at most at that rate and
+each is shown when it comes (interval 0 within the range); without one, a picture at interval 0
+tears in exclusive fullscreen (a window: DWM, or DXVK's mailbox with Tear-free, does not).
+
+**A picture** (`vostok/frame_show.rs`, `Kit::draw`, then `present`):
+
+- the state saved; the back buffer's view (+D0h) the one target, no depth-stencil, the viewport the
+  layers' HUD size, our rasterizer state (solid, no culling, no scissor), no input layout, a
+  triangle list, our vertex shader (`shaders/sm_4_0/frame_picture.vs`: a triangle over the target
+  by SV_VertexID with TEXCOORD0, present.ps's input as the screen image's quad gives it), no
+  geometry shader, our pixel shader: `shaders/sm_4_0/present.ps` itself, compiled a second time by
+  `shaders/frame_picture.sh` with the pack's compiler and flags (`/Zpr /O3 ps_4_0`, the bytes the
+  pack's: 39,144; t0 the picture, t1 its depth, s0, b0), our constant buffer (48 bytes, the warp's
+  rows, UpdateSubresource), s_accumulator's sampler as register_samplers makes it (0x157937:
+  MIN_MAG_MIP_POINT, CLAMP), t0 and t1 the published set's picture and depth, no blending; one
+  draw of 3 vertices;
+- the published set's multiply layer (when something multiplied) and HUD copy laid over by the
+  layers' own draw (`Made::lay`, which the frame's lay-over now calls too);
+- the GPU's event query ended; the state set again;
+- the record in the shown ring as a frame's own (`Showing::Turned { mark, turn, look }` of the
+  newest mark), the Present (IDXGISwapChain at +CCh, sync interval 0, DXGI_PRESENT_ALLOW_TEARING
+  where patch 275's flip-model swap chain has tearing; after a flip Present the backend's slot 0
+  marked changed, as patch 275 does), the record's return with the stream's newest Seq then; the
+  schedule published; a failed Present (bit 31: removed, reset) stands the pictures down.
+
+A picture's Present is not the game's: patch 255 does not limit it, patch 285 and 422 count no
+frame for it, F11 and the capture tool see none (they read the back buffer in a frame's tail, where
+no picture is). The r_gpu_sync query's End still follows the game's Present (a picture is never
+between them: the tail, and the wait after it, have none).
+
+**DXVK** paces every Present it is given, a picture's too: with `SKHID_FRAME_WARP=on` it is given
+neither `dxvk.maxFrameRate` nor `dxvk.latencySleep` (`VulkanOptions::given`, one log line), and
+patch 255 limits the game's frames under DXVK too (`own_frame_limit`). The Settings' "Reduce input
+lag" still sets the engine's lead (patch 349).
+
+**The GPU's condition, and what a picture costs.** On the GPU a picture is one draw of present.ps at
+the output's size (a texel a pixel at 100 %, the 5x5 cubic above; on the first person's edge the
+walk's up to 26 depth loads), up to two blends of layers of the output's size, a Present. When the
+GPU is the limit, Windows' DirectX 11 queues up to 3 Presents (a Present blocks once 3 are queued)
+and DXVK's frame latency of 1 makes a Present wait for the one before on the GPU: a picture would
+then hold the render thread in its Present for the frame's GPU time, or put a picture between the
+game's queued frames. So the query ended before every Present (the game's at its chain's last
+member, `render_output.present` order 7; a picture's before its own) is asked with
+D3D11_ASYNC_GETDATA_DONOTFLUSH before a picture is drawn: one is drawn only when the GPU has done
+every Present, so its Present never waits behind a frame and never queues ahead of the game's next
+frame. A GPU-bound game therefore gets few pictures; each still costs the GPU its draw (it goes
+between the next frame's draws), so under a GPU limit the frame rate falls by about the pictures'
+GPU time a frame: not measured, and no cap beyond this condition (the stats' pictures a second
+against frames a second, run with and without the switch, say whether one is needed). On the render
+thread a picture costs the state's save and set (some 30 context calls each way), some 20 calls,
+a GetData, an UpdateSubresource and the Present: measured by the stats below.
+
+**The stats** (with `SKHID_FRAME_WARP_STATS=1` too; every 1000 of the game's frames, beside patch
+422's lines; three lines, each under the log's 512 bytes):
+
+```
+frame warp pictures: <n> frames in <ms> ms (<f> a second) and <p> pictures between them (<q> a
+second): <d> at draw calls, <c> in the wait for the logic, <l> in the frame limit's; a picture's
+mouse reading to its Present called <mean> us (median <m>, p99 <p>, worst <w>); a picture's time on
+the render thread <...>
+frame warp pictures: drawn after due at draw calls <...>, in the wait for the logic <...>, in the
+frame limit's <...>
+frame warp pictures: not drawn: the mouse still <n>, not yet due <n>, in the frame's tail <n>, the
+GPU busy <n>, another thread <n>, the view fixed <n>, no frame <n>, a loading screen <n>, vsync <n>,
+minimised <n>, resized <n>, no layers <n>
+```
+
+(one line each in the log; wrapped here.) "Due" is the later of one interval after the last Present
+and the first move after the reading on screen (the stream's ring); the spans are in 0.1 ms bins to
+25.6 ms, the worst exact. "Not drawn" counts each ask that did not draw (a check point, a wake).
+
+**The second step's number.** A device thread that plays the frame's recorded calls (the spec's
+step two) is needed if pictures come late where the render thread works without a draw call or a
+wait of ours: in the frame's tail (Scaleform, the layers) and in long stretches of CPU work between
+draws. That shows as pictures a second clearly under the display's rate while the mouse turns
+steadily and the GPU is idle (say under 90 %: 130 at 144 Hz), with "drawn after due at draw calls"
+p99 over one interval (6.9 ms at 144 Hz) or "in the frame's tail" a large share of the asks. Pictures
+on time in the waits and at draw calls (p99 a millisecond or two) mean step one suffices.
+
+**Sites and rows.** `render_channel.event_wait` (sites_026g.tsv); `vostok::render::render_channel`
+`event_handle` +88h, `vostok::tasks::image` `pool_slot` 0xA86730 with `pool` and `running`
+(fields_026g.tsv); engine rows `engine_device_create_buffer`, `_sampler_state`, `_query`,
+`engine_context_end`, `engine_context_get_data`, `engine_wait_for_multiple_objects`,
+`engine_post_thread_message_w`, `engine_monitor_from_window` (dynamic), `engine_current_thread_index`
+0xE3BC0, `engine_pool_thread_locks` 0x10D250, `engine_pool_thread_unlocks` 0x10D300; re-kit ABI
+rows of the last two (abi.tsv, abi_inputs.tsv). frame_warp.toml: `on_logic_wait` (installed on
+demand with patch 420's sites) and `on_game_present` (the Present's chain, order 7, gated by
+`Pictures`: off until the switch's start, off again when the pictures stand down).
+
+**The log.** `frame warp: pictures between frames: ready (...)` at the first published frame (or
+`frame warp: no pictures between frames:` and why: a creation refused with its HRESULT, an export
+missing, a picture's Present failed); `frame warp: pictures paced to the display's <hz> Hz, <device>:
+at most one each <us> us` at each change of the display; `frame limit: <n> a second before each
+Present (...) (SKHID_FRAME_WARP_LIMIT)`; under DXVK `dxvk: SKHID_FRAME_WARP=on: DXVK paces no
+Present ...`.
+
+**The feel test** (a game run arranged with the owner):
+
+- The build: this branch's exe with the pack `render-scale@4` (the frame's own turn needs it, and
+  pictures need a turned frame): as "The first game run" above.
+- The environment: `SKHID_FRAME_WARP=on`, `SKHID_FRAME_WARP_STATS=1`, and to emulate a slow PC
+  `SKHID_FRAME_WARP_LIMIT=30` (or 40): patch 255 then holds the game's frames to 30 a second
+  (the Settings' list has no 30), under DXVK too. Windows: `set` each in the `cmd` that starts
+  `Skhid.bat`; local clients: the three before `run.py`. Vertical sync off (else no pictures).
+  The A/B: the same run with `SKHID_FRAME_WARP_PICTURES=off` added (the log says it): each frame's
+  own turn alone at the same 30, the limit's wait at the Present as without the warp.
+- The log: `frame warp: on`, `frame layers: ready`, `frame warp: pictures between frames: ready`,
+  `frame warp: pictures paced to the display's 144 Hz`, `frame limit: 30 a second ...
+  (SKHID_FRAME_WARP_LIMIT)`, then every 1000 frames (33 s at 30) the three `frame warp pictures:`
+  lines: expected while turning, frames 30 a second and pictures near the display's rate less 30
+  (`in the frame limit's` most of them), the reading to Present a millisecond or two, a picture's
+  time on the render thread under a millisecond, `drawn after due` a millisecond or two, `the GPU
+  busy` few.
+- Smooth: turning in the first person follows the hand at the display's rate, as at 144 frames,
+  while walking, other players and animations step at 30; the HUD and the gun steady. Broken: the
+  view jumping back at each frame (a frame shown with an older turn than the pictures before it),
+  the world shaking or doubling, the HUD flickering or missing on some pictures, black or old
+  pictures over a loading screen, the frame rate falling with the switch on (compare `30 a second`
+  against the frames a second), a hitch when turning starts or stops, pictures over the lobby or a
+  menu (a fixed view must show none).
+
+**Not known** (none of it run): that the device context's check point is entered often enough in a
+frame (draws between long CPU stretches); the lateness of the stream's armed wake (whole
+milliseconds) on Windows; that WaitForMultipleObjects on the channel's event behaves as the
+game's wait for the logic thread's producer (read: an event; its reset kind not read); the picture's
+GPU time; DXVK's present mode switching with vsync (inferred); what the game's frame looks like
+when its Present follows the tail rather than the limit's moment (cadence, read only).
 
 ### Layers (patch 420)
 
@@ -596,7 +829,7 @@ Not run in a game: not under Wine, not on Windows; nothing of it seen on screen.
 
 Each frame is kept as layers the game no longer writes, and the frame's own picture is composed
 from them: the same picture as without them (the differences below), frame for frame. Nothing
-draws between the frames yet: that is the show thread's.
+draws between the frames here: that is "Pictures between frames".
 
 **What is kept.** Two sets, used in turn: a frame is built in one while the newest published frame
 is the other's, so no published layer is written while it may be read. A set is:
@@ -731,7 +964,7 @@ at the next screen image. Fullscreen switches and Alt+Tab are resizes or nothing
 removed: a frame whose Present never returned asks GetDeviceRemovedReason at the next screen
 image; removed, the layers stand down.
 
-**The published frame** (`frame_warp::layers`, for the show thread):
+**The published frame** (`frame_warp::layers`, for the pictures between frames):
 
 - `with_published(thread, |frame: Option<Published>| ...)`: the newest frame whose Present
   returned, borrowed for the closure (the layers' lock held: no frame is built into its set
@@ -810,7 +1043,7 @@ drawn as without them (<why>); said once` for a frame with nothing to keep.
 
 ### Our device context (patch 423)
 
-The show thread's first step, built: the game holds an immediate context of ours, and every call
+The pictures' first step, built: the game holds an immediate context of ours, and every call
 it makes on Direct3D's context goes through our code, with no hook at any call site. Nothing is
 drawn yet.
 
@@ -922,7 +1155,7 @@ device: the context D3D11CreateDevice gives is DXVK's, and ours passes calls to 
   that made the device (`ThreadBound`): on any other the check point gets `Caller::Other` and no
   context at all.
 
-**The check point** (`vostok::device_context`, for the show thread):
+**The check point** (`vostok::device_context`, for the pictures between frames):
 
 - `raise_due(&Thread)` sets the byte: the next Draw*/Dispatch* of any thread enters the check
   point, which calls `patches::device_context::on_due(&DueCall)` before the method is passed on.
@@ -1176,6 +1409,8 @@ click.)
   them; not run in a game, not played, not released (its section says what a run must show).
 - Turn and picture maths, warp shader: implemented and tested (sections above); patch 420 calls
   them; not played, not released.
+- Pictures between frames (patch 420): implemented, compiled and linked, unit-tested; not run in
+  a game, not played, not released (its section says how to see them and what a run must show).
 - Click split: not built. What a bullet reads is shown on recorded matches (`tools/check
   shot-eye`), and the cut's inputs are run under Unicorn (`tools/check click-split`); its
   section has the recipe.
