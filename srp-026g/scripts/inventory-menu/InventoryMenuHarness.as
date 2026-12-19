@@ -184,6 +184,8 @@ package
             var Shop:Class = C("survarium.controls.GangShop");
             shop = new Shop();
             shop.registerItemDescriptor(descriptor);
+            // The locked seller's level 5 by its name, as the game gives it: a locked tile shows it.
+            shop.setupLevelData([{faction_id:LOCKED_SELLER,level:5,name:"Level 5",reputation:100}]);
             // Each item at seller 0 (always unlocked), the rifle also at a seller's level 5.
             shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5),offer(LOCKED_GUN,LOCKED_SELLER,5)]);
             Shop.buyFunction = this.buy;
