@@ -197,7 +197,7 @@ near                  54          698
 far                   58        1,747
 error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
 no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
-recovered (stock/)   101          759      the 79, fix_irradiance_texture, the four and the ones below
+recovered (stock/)   144        1,195      every family of `stock/` (the tables say which)
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
@@ -249,6 +249,10 @@ families above read them.
 | `vertex_base_shadow.vs`, `vertex_base_lpv.vs`, `vertex_base_shadow_batched.vs` | 80, 15, 42 | `vertex_base.vs` with a switch for the headers (below) | minutes |
 | the editor views: `editor_accumulate_overdraw`, `_selection`, `_geometry_complexity`, `_shader_complexity`, `_texture_mip_level`, `_wireframe_accumulation`, `_texture_density`, `_vertex_alpha`, `_apply_wireframe` | 60, 14 each, 1 | 0.10b's bodies over `material.h` and `vertex_input.h`; their own uniforms after the includes, `selection_color` before; texture density's bands centre on 256² texels (65536, over to 4128768, under to 61440) | an hour |
 | `fill_reflective_shadow_map_position.ps` | 1 | now over `vertex_input.h` with the LPV layout, as its records show | minutes |
+| `fill_reflective_shadow_map.ps` | 30 | 0.26g writes zeros to its three targets | minutes |
+| `editor_show_lpv_geometry.ps` | 1 | the LPV layout's colour, sRGB-encoded | minutes |
+| `gbuffer_nomaterial_pass.ps` | 30 | every target 0.5 | minutes |
+| `gbuffer_emissive_pass.ps` | 142 | the alpha test samples `t_base` through `s_anisotropic`; the flicker `(sin(f * t * 2 * 3.14159265) * 0.5 + 1) * amplitude` when `.z > 0.5` (`6.283185f` is not the shipped float); `CONFIG_EMISSIVE` 2 samples `t_emission` (`psf_emissive.h`) at the uv scrolled by `uv_scrolling_parameters1`; the emission times the vertex colour's alpha (`parameters.color.a`: particles, beam trails, grass, coloured statics) | 30 min |
 
 ### The vertex inputs (`vertex_input.h` and the 13 headers it picks)
 
