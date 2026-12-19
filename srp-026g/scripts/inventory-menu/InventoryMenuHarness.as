@@ -187,7 +187,7 @@ package
             shop = new Shop();
             shop.registerItemDescriptor(descriptor);
             // Each item at seller 0 (always unlocked), the rifle also at a seller's level 5.
-            shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5),offer(LOCKED_GUN,LOCKED_GUN_SELLER,5)]);
+            shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5)]);
             Shop.buyFunction = this.buy;
             at = "the lobby";
             // The lobby's root as the list and the card find it (parent["player_profile"]).
@@ -702,7 +702,16 @@ package
                require(unowned.join(",") == RIFLE + "#0","the rifle's shop entry handed on [" + unowned.join(",") + "], not " + RIFLE + "#0");
                require(sent().length == 0,"the rifle's shop entry sent [" + sent().join("; ") + "]");
                unowned.length = 0;
-               // The third seller's items only: the locked rifle's entry there.
+               // The third seller's items only: the locked rifle's entry there (offered from here on:
+               // at the start it changed the Buy checks' locked rifle entry).
+               shop.setupShopItems([offer(RIFLE,0,0),offer(MEDKIT,0,0),offer(HELMET,0,0),offer(ARMOUR,0,0),offer(AMMO,0,0),offer(ARTEFACT,0,0),offer(CAMO,0,0),offer(DECAL,0,0),offer(RIFLE,LOCKED_SELLER,5),offer(LOCKED_GUN,LOCKED_GUN_SELLER,5)]);
+               var offers2:Array = [];
+               shop.forEachItem(function(entry:*):Boolean
+               {
+                  offers2.push(entry);
+                  return false;
+               });
+               inventory.setupShopItems(offers2);
                inventory.optionControl.checkbox_all_traders.selected = false;
                inventory.sellersTabPage.selectedIndex = 2;
                return true;
