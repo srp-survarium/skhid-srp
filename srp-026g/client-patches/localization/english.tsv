@@ -4959,7 +4959,9 @@ st_srp_set_paratrooper	Paratrooper
 st_srp_set_pathfinder	Pathfinder
 st_srp_set_pilgrim	Pilgrim
 st_srp_set_points	Set points
-st_srp_set_points_tip	For this tree only. Ranks bought with them (green) count only in a kit that wears the whole set.
+st_srp_set_points_all_kits	All profiles
+st_srp_set_points_kits	Profile %s
+st_srp_set_points_tip	For this tree only. Ranks bought with them (green) work in: %s.
 st_srp_set_private	Private
 st_srp_set_quilted	Quilted jacket
 st_srp_set_reinforced	Reinforced

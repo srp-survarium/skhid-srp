@@ -192,9 +192,11 @@ units stay owned in the stash. No second mechanism:
 ## The window
 
 - In a tree with set points in effect (a kit of the active loadout wears such a set whole), the
-  points band shows the set's points beside the own ones, after the icon below: "Set points
-  (Firefighter): 3 / 5" in green. A skill's tip says, under its ranks bought with them, that they count
-  only in a kit that wears the set whole (`st_srp_set_points_tip`).
+  points band shows the set's points beside the own ones, after the icon below: "Set points: 3 / 5 ·
+  Profile 1, 3" in green, naming the active loadout's kits that wear such a set (`P;`'s `kits`, as the
+  kit tabs are titled; "All profiles" when all three do: `st_srp_set_points_kits`,
+  `st_srp_set_points_all_kits`). A skill's tip says, under its ranks bought with them, the set and
+  the kits they work in (`st_srp_set_points_tip`).
 - A click in that tree spends a set point while the set has points left there, then own points
   (set points can go nowhere else: mine). A row opens for a set point by own and set points above
   it, for an own point by own points above it. A right click takes back the skill's set rank
@@ -257,6 +259,12 @@ treats them otherwise, and nothing strips or derives them again.
 - Between Confirm and the next presets list the window may draw the set ranks as they were (a
   list asked before the request answers first); the list after the account push draws them right.
 - Two sets of one tree in two kits of a loadout share the tree's one spending.
+- A skill whose effect outlasts the kit that caused it (Rearm, Bear Trap, Toxic Smoke, Dense Smoke,
+  Scavenger, Return to Sender, Resonance, Cascade) is read from the player's current kit, so a
+  set-bought rank of it stops counting after a respawn in a kit without the set; before this feature
+  a loadout's kits always had the same skills, so the case could not arise. Read so from the client
+  patches' reading of the current kit (`vostok::medical::kit_modifiers`), not verified in the exe for
+  each skill.
 
 ## Per kit, not per loadout (open)
 

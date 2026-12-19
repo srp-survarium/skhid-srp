@@ -827,7 +827,7 @@ package survarium.char
          skillData.value = own + set;
          skillData.newValue = own + set;
          var pool:Object = this._others ? null : SkillBuilds.pool(tab + 1);
-         skillData.setTip = pool != null ? LocalizationData.getName(pool.set) + ": " + LocalizationData.getName("st_srp_set_points_tip") : null;
+         skillData.setTip = pool != null ? LocalizationData.getName(pool.set) + ": " + LocalizationData.getName("st_srp_set_points_tip").split("%s").join(kitsText(pool)) : null;
       }
 
       // The set rank of skill `id` (of tab `tab`) the window shows for `build`: none for a tree no kit
@@ -892,7 +892,27 @@ package survarium.char
          }
       }
 
-      // The open tab's set points beside the points to spend.
+      // The kits of the active loadout a tree's set points work in (`pool.kits`, bit k for the k-th of
+      // the account's three kits), as the kit tabs are titled: "Profile 1, 3", or all of them.
+      private static function kitsText(pool:Object) : String
+      {
+         var kits:int = int(pool.kits);
+         if((kits & 7) == 7)
+         {
+            return LocalizationData.getName("st_srp_set_points_all_kits");
+         }
+         var numbers:Array = [];
+         for(var k:int = 0; k < 3; k++)
+         {
+            if(kits & 1 << k)
+            {
+               numbers.push(String(k + 1));
+            }
+         }
+         return LocalizationData.getName("st_srp_set_points_kits").split("%s").join(numbers.join(", "));
+      }
+
+      // The open tab's set points beside the points to spend, and the kits they work in.
       private function drawSetPoints() : void
       {
          if(this._setLabel == null)
@@ -914,7 +934,7 @@ package survarium.char
          {
             return;
          }
-         this._setLabel.text = LocalizationData.getName("st_srp_set_points") + " (" + LocalizationData.getName(pool.set) + "): " + this.setPointsLeft() + " / " + pool.points;
+         this._setLabel.text = LocalizationData.getName("st_srp_set_points") + ": " + this.setPointsLeft() + " / " + pool.points + "  \u00b7  " + kitsText(pool);
          var at:Rectangle = this.point_available_value.getBounds(this);
          var x:Number = at.x + this.point_available_value.textWidth + 20;
          if(this._setIcon.visible)
