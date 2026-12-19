@@ -52,11 +52,11 @@ package
    import scaleform.gfx.MouseEventEx;
    import survarium.data.Relocation;
    import survarium.rooms.MapPictures;
-   import survarium.range.RangeLaunch;
    import survarium.Util;
    import survarium.ammo.AmmoShareControll;
    import survarium.ammo.AmmoShareElement;
    import survarium.ammo.AmmoShareLite;
+   import survarium.range.RangeLaunch;
    import survarium.buttons.TabToggleButton;
    import survarium.char.CharWindow;
    import survarium.char.PlayerSkills;
