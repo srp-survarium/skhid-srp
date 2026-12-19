@@ -1,0 +1,98 @@
+////////////////////////////////////////////////////////////////////////////
+//	The water (renderer-026g.md 7), written from the blobs: three scrolled
+//	reads of the wave map bend the normal; the refracted frame fogged toward
+//	the water's colour, the probe and the local reflections by the fresnel,
+//	the foam lit by the diffuse light, then the atmosphere's fog
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "atmospheric_scattering_common.h"
+#include "fog_common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "psf_normal.h"
+#include "gamma_correction.h"
+#include "gbuffer.h"
+#include "brdf.h"
+#include "shadow.h"
+
+float4x4	view_to_shadow;
+float		rain_offset;
+float4		packed_water_parameters_0;	// rgb - the water's colour, w - its fog density
+float		foam_intensity;
+float		use_rain;
+float		soft_intersection_factor;
+
+Texture2D	t_rayleigh_scattering;
+Texture2D	t_cascaded_shadow_map0;
+Texture2D	t_cascaded_shadow_map1;
+Texture2D	t_cascaded_shadow_map2;
+Texture2D	t_cascaded_shadow_map3;
+Texture3D	t_puddle_rings;
+Texture2D	t_rain_shadow_map;
+TextureCube	t_probe_specular;
+Texture2D	t_frame_color;
+Texture2D	t_normal_map;
+Texture2D	t_foam;
+Texture2D	t_diffuse_lighting;
+Texture2D	t_local_reflections_result;
+
+//	the probes' RGBM: the colour squared over its alpha squared
+float3 rgbm( float4 c )
+{
+	c			*= c;
+	return		c.xyz/c.w;
+}
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float2 screen_tc		= input.homogeneous_position.xy*screen_res.zw;
+
+	float blend				= ( sin( scene_time*0.2f )*sin( scene_time - 1.f ) + 1.f )*0.5f;
+	float2 speed			= scene_time*float2( 0.24f, 0.f );
+	float4 wave_tc			= abs( parameters.world_position.xzxz )*0.6f + speed.xyyx;
+	float2 wave0			= t_normal_map.Sample( s_linear, abs( parameters.world_position.xz )*4.f + scene_time*float2( 0.f, -0.24f ) ).yw;
+	wave0					= lerp( wave0, 0.5f, blend );
+	float2 wave1			= t_normal_map.Sample( s_linear, wave_tc.xy ).yw;
+	float2 wave2			= t_normal_map.Sample( s_linear, wave_tc.zw ).yw;
+	float2 waves			= ( ( wave1 + wave2 + wave0 )/3.f*2.f - 1.f )*0.5f;
+	float3 normal			= normalize( mul( (float3x3)m_V2W, mul( parameters.tangent_to_viewspace, float3( waves, 1.f ) ) ) );
+
+	float3 view_direction	= normalize( eye_position - parameters.world_position );
+	float view_dot_normal	= dot( view_direction, normal );
+	float3 reflection		= -reflect( view_direction, normal );
+	float view_power		= pow( abs( view_direction.y ), 0.4f );
+
+	float3 probe			= rgbm( t_probe_specular.Sample( s_rtlinear, reflection ) )*0.25f;
+	float4 local			= t_local_reflections_result.SampleLevel( s_material1, screen_tc - normal.xz*0.4f, 0 );
+	float3 reflection_color	= lerp( local.rgb, probe, pow( abs( 1.f - local.a ), 12.f ) );
+
+	float frame_depth		= t_position.SampleLevel( s_position, screen_tc, 0 ).x;
+	float3 lighting			= 1.f/rsqrt( t_diffuse_lighting.SampleLevel( s_position, screen_tc, 0 ).rgb );
+	float pixel_depth		= parameters.world_view_position.z;
+	float depth_fade		= min( abs( clamp( frame_depth, 0.001f, 1000.f ) - pixel_depth )*0.001f, 1.f );
+	float soft				= min( depth_fade*2000.f, 1.f );
+	float2 fade				= min( ( 1.f/rsqrt( depth_fade ) )*float2( 40.f, 20.f ), 1.f );
+	float distortion		= dot( ( fade.x*0.2f ).xx, ( fade.x*0.2f ).xx );
+	float fog				= min( exp2( fade.y*packed_water_parameters_0.w*-15.f + 2.f ), 1.f );
+
+	float2 foam_tc			= parameters.world_position.xz + normal.xz*0.2f + scene_time*0.007f;
+	float4 foam				= t_foam.Sample( s_linear, foam_tc );
+
+	float2 refraction_tc	= saturate( screen_tc + distortion*normal.xz/max( pixel_depth, 0.00001f ) );
+	float3 refraction		= lerp( packed_water_parameters_0.xyz, t_frame_color.Sample( s_accumulator, refraction_tc ).rgb, fog );
+
+	float fresnel			= saturate( pow( 1.f - view_dot_normal, 5.f )*0.98f + 0.02f );
+	float3 color			= lerp( refraction, reflection_color, fresnel*saturate( soft*( view_dot_normal + 5.f ) ) );
+
+	view_power				*= soft;
+	float foam_amount		= foam.x*saturate( foam.x - view_power*( 2.f - soft_intersection_factor ) );
+	foam_amount				= foam_amount*saturate( view_power - view_power*view_power )*foam_intensity*30.f;
+	color					= lerp( color, lighting*foam.rgb, foam_amount );
+
+	float4 atmosphere		= calculate_fog( parameters.world_position - eye_position, to_sun_direction, t_rayleigh_scattering );
+	return float4( lerp( color, atmosphere.rgb, atmosphere.a ), 1.f - atmosphere.a );
+}
