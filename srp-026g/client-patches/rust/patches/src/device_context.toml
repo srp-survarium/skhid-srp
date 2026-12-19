@@ -1,0 +1,24 @@
+# Patch 423: the device context of our own (device_context.rs, vostok/device_context.rs;
+# docs/notes/frame-warp.md, "Our device context"). With SKHID_FRAME_WARP=on the engine's device
+# (+180h) holds, in place of Direct3D's immediate context, an object whose every method passes the
+# call on to the real one (d3d11_context_026g.tsv: the vtable and its thunks are generated from it).
+# Off, the device's site keeps the game's bytes (written at the start only when the switch is on).
+name = "device_context"
+patch = 423
+uses = ["mouse_stream"]
+
+# the process's start, after the other patches' (orders 0 to 6): the switch read, the site written
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 7
+
+# device::create with the device just made: our context in its +180h
+[[hook]]
+site = "device.created"
+handler = "on_created"
+install = "on_demand"
+
+# the check point: a `due` method of our context entered while a picture is due
+[[device_context]]
+handler = "on_due"

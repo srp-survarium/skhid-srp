@@ -4176,11 +4176,12 @@ def arena_symbols(linked):
 
 def audit_vtables(vtables=None, symbols=None):
     """Every `*_vtable` symbol of the arena's link is declared in
-    INSTALLED_VTABLES; else the build stops (a vtable our code hands the game
-    with no model would go unchecked)."""
+    INSTALLED_VTABLES, or is a COM interface's of hooks_026g.com_vtables()
+    (its model a system DLL's interface, not the exe's); else the build stops
+    (a vtable our code hands the game with no model would go unchecked)."""
     vtables = INSTALLED_VTABLES if vtables is None else vtables
     symbols = arena_symbols(arena()) if symbols is None else symbols
-    declared = {(row[1], row[2]) for row in vtables}
+    declared = {(row[1], row[2]) for row in (*vtables, *hooks_026g.com_vtables())}
     for block, table in sorted(symbols.items()):
         for symbol in sorted(table):
             if symbol.endswith("_vtable") and (block, symbol) not in declared:

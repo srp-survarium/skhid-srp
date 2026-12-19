@@ -308,6 +308,8 @@ pub mod frame_limit;
 pub mod low_latency;
 // patch 422: the age of the mouse reading on screen (SKHID_FRAME_WARP_STATS=1), for the frame warp
 pub mod frame_warp_stats;
+// patch 423: the device context of our own (SKHID_FRAME_WARP=on), the frame warp's pictures' place
+pub mod device_context;
 // patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
 pub mod quick_keys;
 // patch 257: a replay's controls advanced only while they are shown
