@@ -94,10 +94,10 @@ that read them, README "Recovered") or named only by the records:
 | `gbuffer.h` | 116 | G-buffer read/write; 0.26g's path is linear depth in `t_position.x` and the Lambert azimuthal normal (renderer 3.5) | recovered |
 | `debug.h` | 130 | `ABS_TO_REMOVE_WARNING` (abs unless `MASTER_GOLD`) | recovered |
 | `luminance.h`, `dof_functions.h`, `light.h`, `atmospheric_scattering_common.h` | 17, 9, 23, 15 | luminance weights 0.2125/0.7154/0.0721 and 256² pixels; DOF blurriness; the light PS input; the fog's Cornette-Shanks phase | recovered (as far as their families read them) |
-| `material.h`, `vertex_input.h`, `vsf_tangent_space_transform.h`, `*_vertex_input.h` (static, skeleton 1-4 bones, particle, beamtrail, decal, wires, grass, null, user, postprocess), `wind.h`, `bone_weights.h`, `psf_tc_modifiers.h` | 46-56 | the material pipeline: one vertex input per `CONFIG_VERTEX_INPUT_TYPE`, the material parameters struct | `material.h` and four vertex inputs recovered, the rest only named |
-| `light_accumulator.h`, `light_ps_helper.h`, `colored_light.h`, `brdf.h`, `ssdo_common.h`, `positional_light.h`, `point_light.h`, `spot_light.h`, `spot_shadow.h`, `shadow_quality.h`, `directional_light.h`, `parallel_light.h`, `light_functions.h`, the five other light shapes | 3-24 | the deferred and forward light code (the BRDF of renderer 4.4) | recovered on `feat/shader-sources-lights` (all but `directional_light.h`'s and `parallel_light.h`'s forward users; below) |
-| `psf_normal.h`, `psf_*` (alpha test, emissive, fresnel, translucent, specular, parallax, detail, reflection), `common_material.h`, `common_samplers_material.h` | 1-18 | material pixel functions of the G-buffer and forward families | not recovered |
-| `fog_common.h`, `shadow.h`, `distortion_common.h`, `filters.h`, `blur_common.h`, `sharpen_common.h`, `log_luv_color_space.h`, `offscreen_lighting_common.h`, `forward_probe_common.h`, `bake_decal_common.h`, `block_compression_common.h`, `fxaa.h`, `v2p_common.h`, `static_mesh_vertex_input_lpv.h`, `static_mesh_vertex_input_shadow_batched.h` | 1-11 | per subsystem | not recovered |
+| `material.h`, `vertex_input.h`, `vsf_tangent_space_transform.h`, `*_vertex_input.h` (static, skeleton 1-4 bones, particle, beamtrail, decal, wires, grass, null, user, postprocess), `wind.h`, `bone_weights.h`, `psf_tc_modifiers.h` | 46-56 | the material pipeline: one vertex input per `CONFIG_VERTEX_INPUT_TYPE`, the material parameters struct | recovered (README, "The vertex inputs"; `bone_weights.h` and `wind.h` too) |
+| `light_accumulator.h`, `light_ps_helper.h`, `colored_light.h`, `brdf.h`, `ssdo_common.h`, `positional_light.h`, `point_light.h`, `spot_light.h`, `spot_shadow.h`, `shadow_quality.h`, `directional_light.h`, `parallel_light.h`, `light_functions.h`, the five other light shapes | 3-24 | the deferred and forward light code (the BRDF of renderer 4.4) | recovered (README, "The lights, the ambient and the shadows") |
+| `psf_normal.h`, `psf_*` (alpha test, emissive, fresnel, translucent, specular, parallax, detail, reflection), `common_material.h`, `common_samplers_material.h` | 1-18 | material pixel functions of the G-buffer and forward families | `psf_normal.h`, `psf_parallax.h`, `psf_parallax_terrain.h`, `psf_emissive.h`, `psf_tc_modifiers.h`, `common_material.h`, `common_samplers_material.h` recovered (README, "The G-buffer"); the forward ones not |
+| `fog_common.h`, `shadow.h`, `distortion_common.h`, `filters.h`, `blur_common.h`, `sharpen_common.h`, `log_luv_color_space.h`, `offscreen_lighting_common.h`, `forward_probe_common.h`, `bake_decal_common.h`, `block_compression_common.h`, `fxaa.h`, `v2p_common.h`, `static_mesh_vertex_input_lpv.h`, `static_mesh_vertex_input_shadow_batched.h` | 1-11 | per subsystem | `fog_common.h`, `shadow.h`, `filters.h`, `fxaa.h`, `log_luv_color_space.h`, `v2p_common.h` and the two static-mesh layouts recovered; `blur_common.h` close; the distortion, sharpen, offscreen-lighting, forward-probe, bake and block-compression headers not |
 
 ### 1.3 The permutations
 
@@ -151,159 +151,174 @@ replacing it; `-`: none, bytecode only), and what it is. The renderer-026g.md se
 reads it. What the frame does not draw (editor, bakes, LPV) is listed for completeness. Rows with several
 families share one line.
 
-The source column is this branch's base (`feat/shader-sources`, 84 families). Recovered since on the
-recovery branches, byte-identical, not merged here (2026-12-19): on `feat/shader-sources-lights` the
-point, spot, plane spot, OBB and capsule light accumulators and `light.vs` (50 of 50 blobs), with
-`brdf.h`, `light_ps_helper.h`, `light_accumulator.h`, `colored_light.h`, `point_light.h`, `spot_light.h`,
-`plane_spot_light.h`, `obb_light.h`, `capsule_light.h`, `positional_light.h`, `directional_light.h`,
-`light_functions.h`, `spot_shadow.h`, `shadow_quality.h` and `ssdo_common.h`; on
-`feat/shader-sources-post` `decode_position.ps`, `ssao_downsample_depth.ps`,
-`ssao_downsample_depth_and_normals.ps` and `hiz_copy_scene_depth.ps` (4 of 4).
+The source column is `feat/shader-sources` at 1fa95554ce (merged here): `stock` is a file in
+`stock/sm_4_0/` that rebuilds every shipped permutation (`gbuffer_pass.ps` 3,866 of 5,918 and
+`terrain_gbuffer_pass.ps` 48 of 60), `close` a file in `close/sm_4_0/`. The headers each group proves
+are in the README's sections "The vertex inputs", "The G-buffer", "The lights, the ambient and the
+shadows" and "The post-process, SSAO, the atmosphere and fog".
+
+**The live program is often not the stock one.** The "Live" column names the packs of
+`release/content.tsv` (branch `release/next`, 2026-12-19) that replace blobs of the family, and how many;
+`stock` means no pack replaces any. A replaced blob is what players draw, on every map, with or without
+a guard inside it:
+- `three-maps-021-lighting@29` (made by resource-porter, no source here) carries the stock body behind
+  its guards for the maps it does not light;
+- `light-skip@1`, `post-blend@1`, `point-light-faces@1` are spliced over it.
+
+Exe patches choose other families on top:
+- patch 240 draws `ssao_contact` / `ssao_contact_hq` (and 0.11e's on a marked scene), so
+  `ssao_hemisphere_optimized.ps` and `ssao_hemisphere_stable_radius.ps` are drawn on no live map
+  (#4272's comment: no live environment has `ao_radius` below 0);
+- patch 178 draws `composition_v044a.ps` on the ported Londons;
+- patch 130 draws the `_v021d` vertex and wet-surface programs on the ported 0.21 maps;
+- patch 350 draws the `_v011w` families on the 0.11 weathers.
+
+Before a change to a family, find its live program here and in those patches.
 
 #### Geometry and materials (slots 1, 15, depth passes)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `debug_modify_gbuffer.ps`, `debug_modify_gbuffer.vs` | 2 | 2 | 2-3 | 0 | - | debug: a constant colour over the G-buffer |
-| `depth_accumulate.ps`, `depth_accumulate_batched.ps`, `z_only.ps` | 310 | 60 | 2-6 | 0-1 | - | depth-only draws: shadow-map casters (alpha-tested ones read t_base), and the depth prepass (technique 9) |
-| `fill_view_space_depth.ps`, `geometry_depth_pass.ps` | 15 | 12 | 2-7 | 0 | - | linear view depth of a mesh (geometry_depth_pass) / a constant (fill_view_space_depth); users not read |
-| `gbuffer_emissive_pass.ps` | 142 | 63 | 2-17 | 0-2 | - | emission, added ONE/ONE onto generic0 by the forward stage (technique 6); flicker; renderer 3.3, 6.2 |
-| `gbuffer_nomaterial_pass.ps` | 30 | 11 | 4 | 0 | - | G-buffer of a surface with no material: constant outputs, albedo.a 0.5 (renderer 9.3) |
-| `gbuffer_pass.ps` | 5918 | 1062 | 12-434 | 0-55 | - | G-buffer of every opaque material: normal, albedo (sRGB-like encode), surface parameters (Fresnel, smoothness, translucency, specular scale); OLTA stipple; renderer 3.2, 3.5, 9.3 |
-| `motion_vectors_accumulation.ps` | 51 | 23 | 2-23 | 0-1 | - | object motion vectors of moved and skinned surfaces into `$user$object_motion_vectors`; renderer 10.1 |
-| `terrain_gbuffer_pass.ps` | 60 | 34 | 52-339 | 7-19 | - | terrain G-buffer: four layers by a mask, two detail textures, smoothness and specular scale from the colour; renderer 3.4 |
-| `vertex_base.vs` | 153 | 29 | 10-329 | 0 | - | the vertex program of every mesh kind (static, skinned 1-4 bones, particles, decals, grass, SpeedTree, wires; wind, instancing, displacement); renderer 2.2 |
-| `vertex_base_bake_decal_occlusion.vs`, `vertex_base_lpv.vs`, `vertex_base_offscreen_particle_lighting.vs`, `vertex_base_unwrap.vs`, `vertex_base_z_shifted.vs` | 540 | 94 | 10-332 | 0-5 | - | vertex_base variants: depth pushed back (z_shifted), drawn in UV space (unwrap, for bakes), LPV injection, bake occlusion, particle lighting |
-| `vertex_base_shadow.vs`, `vertex_base_shadow_batched.vs` | 122 | 38 | 10-329 | 0 | - | vertex_base for the shadow maps (and their batched variant) |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `debug_modify_gbuffer.ps`, `debug_modify_gbuffer.vs` | 2 | 2 | 2-3 | 0 | - | stock | debug: a constant colour over the G-buffer |
+| `depth_accumulate.ps`, `depth_accumulate_batched.ps`, `z_only.ps` | 310 | 60 | 2-6 | 0-1 | -; stock | depth_accumulate.ps v021d-vertex-alpha@1 (78) | depth-only draws: shadow-map casters (alpha-tested ones read t_base), and the depth prepass (technique 9) |
+| `fill_view_space_depth.ps`, `geometry_depth_pass.ps` | 15 | 12 | 2-7 | 0 | - | stock | linear view depth of a mesh (geometry_depth_pass) / a constant (fill_view_space_depth); users not read |
+| `gbuffer_emissive_pass.ps` | 142 | 63 | 2-17 | 0-2 | stock | stock | emission, added ONE/ONE onto generic0 by the forward stage (technique 6); flicker; renderer 3.3, 6.2 |
+| `gbuffer_nomaterial_pass.ps` | 30 | 11 | 4 | 0 | stock | stock | G-buffer of a surface with no material: constant outputs, albedo.a 0.5 (renderer 9.3) |
+| `gbuffer_pass.ps` | 5918 | 1062 | 12-434 | 0-55 | stock 3866/5918 | v021d-vertex-blend@4 (500) v021d-vertex-alpha@1 (1364) v021d-vertex-blend-parallax@1 (20) weapon-decal-uv@54 (184) | G-buffer of every opaque material: normal, albedo (sRGB-like encode), surface parameters (Fresnel, smoothness, translucency, specular scale); OLTA stipple; renderer 3.2, 3.5, 9.3 |
+| `motion_vectors_accumulation.ps` | 51 | 23 | 2-23 | 0-1 | - | stock | object motion vectors of moved and skinned surfaces into $user$object_motion_vectors; renderer 10.1 |
+| `terrain_gbuffer_pass.ps` | 60 | 34 | 52-339 | 7-19 | stock 48/60 | stock | terrain G-buffer: four layers by a mask, two detail textures, smoothness and specular scale from the colour; renderer 3.4 |
+| `vertex_base.vs` | 153 | 29 | 10-329 | 0 | stock | weapon-decal-uv@54 (7) | the vertex program of every mesh kind (static, skinned 1-4 bones, particles, decals, grass, SpeedTree, wires; wind, instancing, displacement); renderer 2.2 |
+| `vertex_base_bake_decal_occlusion.vs`, `vertex_base_lpv.vs`, `vertex_base_offscreen_particle_lighting.vs`, `vertex_base_unwrap.vs`, `vertex_base_z_shifted.vs` | 540 | 94 | 10-332 | 0-5 | -; stock | vertex_base_offscreen_particle_lighting.vs three-maps-021-lighting@29 (64); vertex_base_unwrap.vs weapon-decal-uv@54 (1) | vertex_base variants: depth pushed back (z_shifted), drawn in UV space (unwrap, for bakes), LPV injection, bake occlusion, particle lighting |
+| `vertex_base_shadow.vs`, `vertex_base_shadow_batched.vs` | 122 | 38 | 10-329 | 0 | stock | stock | vertex_base for the shadow maps (and their batched variant) |
 
 #### Decals (slot 2)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `decal_base.ps` | 135 | 99 | 91-118 | 3-6 | - | mesh decals into the three G-buffer targets (slot 2): base, normal map and mask, Fresnel, smoothness, specular mask, angle fade; renderer 9.1 |
-| `deferred_decal.ps`, `deferred_decal.vs` | 9 | 9 | 7-104 | 0-6 | - | box (deferred) decals: the G-buffer position through world_to_decal, then as decal_base; renderer 9.1 |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `decal_base.ps` | 135 | 99 | 91-118 | 3-6 | - | stock | mesh decals into the three G-buffer targets (slot 2): base, normal map and mask, Fresnel, smoothness, specular mask, angle fade; renderer 9.1 |
+| `deferred_decal.ps`, `deferred_decal.vs` | 9 | 9 | 7-104 | 0-6 | - | stock | box (deferred) decals: the G-buffer position through world_to_decal, then as decal_base; renderer 9.1 |
 
 #### Bakes made on the GPU (items, textures)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `bake_decal_accumulate.ps`, `bake_decal_border_padding.ps`, `bake_decal_border_padding.vs`, `bake_decal_composition.ps`, `bake_decal_occlusion.ps` | 172 | 141 | 2-124 | 0-15 | - | camouflage and decal bake of item textures (baked-textures.md): accumulate decals, compose camouflage, occlusion, pad borders |
-| `block_compression.vs`, `block_compression_bc1.ps`, `block_compression_bc3.ps`, `block_compression_bc3nm.ps`, `block_compression_box_filter.ps`, `block_compression_kaiser_filter.ps` | 6 | 6 | 2-764 | 0-17 | - | block compression of baked textures on the GPU (BC1, BC3, BC3 normal map), and its two prefilters (box, Kaiser; both a plain copy) |
-| `fill_vertex_color.ps` | 3 | 2 | 7-9 | 0-1 | - | vertex colour fill (a constant or t_base) |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `bake_decal_accumulate.ps`, `bake_decal_border_padding.ps`, `bake_decal_border_padding.vs`, `bake_decal_composition.ps`, `bake_decal_occlusion.ps` | 172 | 141 | 2-124 | 0-15 | -; stock | bake_decal_composition.ps weapon-decal-uv@54 (8) | camouflage and decal bake of item textures (baked-textures.md): accumulate decals, compose camouflage, occlusion, pad borders |
+| `block_compression.vs`, `block_compression_bc1.ps`, `block_compression_bc3.ps`, `block_compression_bc3nm.ps`, `block_compression_box_filter.ps`, `block_compression_kaiser_filter.ps` | 6 | 6 | 2-764 | 0-17 | -; stock | stock | block compression of baked textures on the GPU (BC1, BC3, BC3 normal map), and its two prefilters (box, Kaiser; both a plain copy) |
+| `fill_vertex_color.ps` | 3 | 2 | 7-9 | 0-1 | stock | stock | vertex colour fill (a constant or t_base) |
 
 #### Shadows (slots 0, 9)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `accum_mask.vs`, `accum_sun_mask.ps`, `light.vs` | 3 | 3 | 2-12 | 0 | -; stock | light-volume stencil masks (accum_mask, light.vs: volume transforms; accum_sun_mask writes 1) |
-| `copy_shadow_map.ps` | 1 | 1 | 6 | 1 | - | scroll of a cached cascade: writes SV_Depth from the cache moved by cascade_offset (4.5) |
-| `shadow_mask.ps`, `shadow_mask.vs` | 2 | 2 | 2-10 | 0 | - | stencil-only cuboid of a cascade (slot 9); the PS writes 0 |
-| `sun_shadow.ps` | 32 | 26 | 64-201 | 4-35 | ours | the sun's cascade on the screen, one program a cascade (4.6); Skhid's pack sun-shadow replaces it |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `accum_mask.vs`, `accum_sun_mask.ps`, `light.vs` | 3 | 3 | 2-12 | 0 | stock | stock | light-volume stencil masks (accum_mask, light.vs: volume transforms; accum_sun_mask writes 1) |
+| `copy_shadow_map.ps` | 1 | 1 | 6 | 1 | stock | stock | scroll of a cached cascade: writes SV_Depth from the cache moved by cascade_offset (4.5) |
+| `shadow_mask.ps`, `shadow_mask.vs` | 2 | 2 | 2-10 | 0 | stock | stock | stencil-only cuboid of a cascade (slot 9); the PS writes 0 |
+| `sun_shadow.ps` | 32 | 26 | 64-201 | 4-35 | stock, ours | sun-shadow@1 (32) | the sun's cascade on the screen, one program a cascade (4.6); Skhid's pack sun-shadow replaces it |
 
 #### Ambient occlusion (slot 5)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `apply_ssao_and_hba.ps` | 2 | 2 | 4-19 | 1-2 | - | multiplies accum_diffuse by SSAO, and by the height-based ambient (5.5) |
-| `decode_position.ps`, `ssao_downsample_depth.ps`, `ssao_downsample_depth_and_normals.ps` | 3 | 3 | 8-37 | 1-2 | - | half-resolution depth (and normals) for SSAO / SSDO; decode_position: linear depth to rt 1 position |
-| `fill_sky_ao_map.ps`, `filter_fog_ambient_occlusion.ps`, `sky_ambient_occlusion.ps` | 3 | 3 | 18-70 | 2-3 | -; stock | sky occlusion from a top-down depth map (created, not drawn by the 0.26g stage, renderer 5) |
-| `ssao_filter4x4.ps`, `ssao_filter_upsample.ps`, `ssao_filter_upsample_temporal.ps`, `temporal_mask.ps` | 7 | 7 | 2-110 | 1-16 | -; ours | SSAO/SSDO filters: 3x3 depth-weighted upsample, temporal upsample with history, 4x4 box, history validity mask |
-| `ssao_hemisphere_optimized.ps` | 1 | 1 | 397 | 35 | - | SSAO at AO quality 1: 32 screen-space taps, ratio test (renderer 5.6) |
-| `ssao_hemisphere_stable_radius.ps` | 1 | 1 | 769 | 99 | - | SSAO at AO quality 2, 3: 32 world-fixed directions x 3 distances = 96 taps (renderer 5.6) |
-| `ssdo.ps` | 1 | 1 | 650 | 39 | ours | screen-space directional occlusion (AO quality 3 + r_ssdo): 32 taps, direction + occlusion; replaced by ssao-filter@2 |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `apply_ssao_and_hba.ps` | 2 | 2 | 4-19 | 1-2 | stock | stock | multiplies accum_diffuse by SSAO, and by the height-based ambient (5.5) |
+| `decode_position.ps`, `ssao_downsample_depth.ps`, `ssao_downsample_depth_and_normals.ps` | 3 | 3 | 8-37 | 1-2 | stock | stock | half-resolution depth (and normals) for SSAO / SSDO; decode_position: linear depth to rt 1 position |
+| `fill_sky_ao_map.ps`, `filter_fog_ambient_occlusion.ps`, `sky_ambient_occlusion.ps` | 3 | 3 | 18-70 | 2-3 | close; stock | stock | sky occlusion from a top-down depth map (created, not drawn by the 0.26g stage, renderer 5) |
+| `ssao_filter4x4.ps`, `ssao_filter_upsample.ps`, `ssao_filter_upsample_temporal.ps`, `temporal_mask.ps` | 7 | 7 | 2-110 | 1-16 | stock; stock, ours | ssao_filter_upsample.ps ssao-filter@3 (2) | SSAO/SSDO filters: 3x3 depth-weighted upsample, temporal upsample with history, 4x4 box, history validity mask |
+| `ssao_hemisphere_optimized.ps` | 1 | 1 | 397 | 35 | stock | three-maps-021-lighting@29 (1) | SSAO at AO quality 1: 32 screen-space taps, ratio test (renderer 5.6) |
+| `ssao_hemisphere_stable_radius.ps` | 1 | 1 | 769 | 99 | close | stock | SSAO at AO quality 2, 3: 32 world-fixed directions x 3 distances = 96 taps (renderer 5.6) |
+| `ssdo.ps` | 1 | 1 | 650 | 39 | stock, ours | ssao-filter@3 (1) | screen-space directional occlusion (AO quality 3 + r_ssdo): 32 taps, direction + occlusion; replaced by ssao-filter@2 |
 
 #### Ambient light (slot 6)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `ambient_light.ps` | 24 | 15 | 18-65 | 1-2 | - | ambient lights into accum_ambient_lights (lerp) or accum_diffuse (add): sphere, box, dot_normal, smart attenuation (5.4) |
-| `ambient_light.vs`, `ambient_volume.vs`, `sky_ambient_occlusion.vs`, `skylight.vs` | 4 | 4 | 9-32 | 0 | -; stock | light-volume vertex programs of the ambient passes (m_WVP, screen texcoord) |
-| `ambient_volume.ps` | 1 | 1 | 2 | 0 | - | ambient volume: a constant multiplier inside a box (5.2) |
-| `apply_ambient_lights.ps` | 1 | 1 | 8 | 2 | - | applies accum_ambient_lights to accum_diffuse / accum_specular (multiply blend, 5.4) |
-| `environment_probe_index.ps`, `environment_probe_preview.ps`, `environment_probe_preview.vs`, `environment_probe_preview_diffuse.ps`, `environment_probe_preview_null.ps` | 5 | 5 | 2-29 | 0-2 | - | probe index / preview programs (editor) |
-| `environment_probe_lighting.ps` | 32 | 24 | 73-144 | 7-13 | rebuilt | environment probes: sphere or box falloff, RGBM diffuse cube, specular cube by roughness, env BRDF, blend between two probe sets (5.3) |
-| `fill_environment_probe_face_cone.ps`, `fill_environment_probe_face_diffuse.ps`, `fill_environment_probe_face_mirror.ps` | 3 | 3 | 10-89 | 1 | - | probe cube filtering: GGX-cone prefilter by roughness, diffuse convolution, mirror copy (run when probes are made) |
-| `fill_reflective_shadow_map.ps`, `fill_reflective_shadow_map_backed.ps`, `fill_reflective_shadow_map_position.ps` | 46 | 23 | 3-12 | 0 | -; stock | reflective shadow maps for LPV (slot 8 is null: not drawn in 0.26g) |
-| `probe_brdf.ps`, `probe_brdf.vs` | 3 | 2 | 3-36 | 0-3 | - | environment BRDF lookup table (engine/env_brdf) made on the GPU |
-| `skylight.ps` | 1 | 1 | 3 | 0 | - | flat skylight value over accum_diffuse, normally off (5.1) |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `ambient_light.ps` | 24 | 15 | 18-65 | 1-2 | stock | three-maps-021-lighting@29 (8) | ambient lights into accum_ambient_lights (lerp) or accum_diffuse (add): sphere, box, dot_normal, smart attenuation (5.4) |
+| `ambient_light.vs`, `ambient_volume.vs`, `sky_ambient_occlusion.vs`, `skylight.vs` | 4 | 4 | 9-32 | 0 | stock | stock | light-volume vertex programs of the ambient passes (m_WVP, screen texcoord) |
+| `ambient_volume.ps` | 1 | 1 | 2 | 0 | stock | stock | ambient volume: a constant multiplier inside a box (5.2) |
+| `apply_ambient_lights.ps` | 1 | 1 | 8 | 2 | stock | stock | applies accum_ambient_lights to accum_diffuse / accum_specular (multiply blend, 5.4) |
+| `environment_probe_index.ps`, `environment_probe_preview.ps`, `environment_probe_preview.vs`, `environment_probe_preview_diffuse.ps`, `environment_probe_preview_null.ps` | 5 | 5 | 2-29 | 0-2 | stock | stock | probe index / preview programs (editor) |
+| `environment_probe_lighting.ps` | 32 | 24 | 73-144 | 7-13 | stock, ours | london-probes@2 (20) | environment probes: sphere or box falloff, RGBM diffuse cube, specular cube by roughness, env BRDF, blend between two probe sets (5.3) |
+| `fill_environment_probe_face_cone.ps`, `fill_environment_probe_face_diffuse.ps`, `fill_environment_probe_face_mirror.ps` | 3 | 3 | 10-89 | 1 | -; stock | stock | probe cube filtering: GGX-cone prefilter by roughness, diffuse convolution, mirror copy (run when probes are made) |
+| `fill_reflective_shadow_map.ps`, `fill_reflective_shadow_map_backed.ps`, `fill_reflective_shadow_map_position.ps` | 46 | 23 | 3-12 | 0 | -; stock | stock | reflective shadow maps for LPV (slot 8 is null: not drawn in 0.26g) |
+| `probe_brdf.ps`, `probe_brdf.vs` | 3 | 2 | 3-36 | 0-3 | stock | stock | environment BRDF lookup table (engine/env_brdf) made on the GPU |
+| `skylight.ps` | 1 | 1 | 3 | 0 | stock | stock | flat skylight value over accum_diffuse, normally off (5.1) |
 
 #### Local lights (slot 7)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `capsule_light_accumulator.ps`, `obb_light_accumulator.ps`, `plane_spot_light_accumulator.ps` | 17 | 7 | 106-190 | 3-19 | - | other local light shapes: plane spot, oriented box, capsule (users in the 0.26g maps not counted) |
-| `instance_test.ps`, `instance_test.vs`, `instance_test2.ps`, `instance_test2.vs` | 6 | 4 | 4-98 | 0-3 | -; stock | instanced light test programs |
-| `point_light_accumulator.ps` | 16 | 6 | 93-181 | 3-20 | rebuilt | point light into accum_diffuse / specular: GGX, Schlick, Smith; 4 or 16 compare taps; SSDO (4.4); Skhid source sm_4_0/ |
-| `spot_light_accumulator.ps` | 16 | 6 | 108-198 | 3-20 | rebuilt | spot light, as the point light with the cone (4.4); Skhid source sm_4_0/ |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `capsule_light_accumulator.ps`, `obb_light_accumulator.ps`, `plane_spot_light_accumulator.ps` | 17 | 7 | 106-190 | 3-19 | stock | obb_light_accumulator.ps light-skip@1 (4); plane_spot_light_accumulator.ps light-skip@1 (4) | other local light shapes: plane spot, oriented box, capsule (users in the 0.26g maps not counted) |
+| `instance_test.ps`, `instance_test.vs`, `instance_test2.ps`, `instance_test2.vs` | 6 | 4 | 4-98 | 0-3 | -; stock | stock | instanced light test programs |
+| `point_light_accumulator.ps` | 16 | 6 | 93-181 | 3-20 | stock, ours | three-maps-021-lighting@29 (16) point-light-faces@1 (8) light-skip@1 (12) | point light into accum_diffuse / specular: GGX, Schlick, Smith; 4 or 16 compare taps; SSDO (4.4); Skhid source sm_4_0/ |
+| `spot_light_accumulator.ps` | 16 | 6 | 108-198 | 3-20 | stock, ours | three-maps-021-lighting@29 (16) light-skip@1 (12) | spot light, as the point light with the cone (4.4); Skhid source sm_4_0/ |
 
 #### Composition (slot 11)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `composition.ps` | 64 | 12 | 72-197 | 10-12 | - | composition: albedo x (ambient + local + sun diffuse) + specular scale x specular; the sun lit here (shadow, translucency, SSDO, rain shadow); 6.1 |
-| `downsample_irradiance_texture.ps`, `fix_irradiance_texture.ps` | 2 | 2 | 3-31 | 1-2 | stock | skin irradiance texture: fill holes, downsample, blur |
-| `subsurface_scattering.ps` | 34 | 31 | 210-231 | 21-23 | - | screen-space subsurface scattering of skin (organic materials), reads lighting, thickness and mask |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `composition.ps` | 64 | 12 | 72-197 | 10-12 | stock | three-maps-021-lighting@29 (4) | composition: albedo x (ambient + local + sun diffuse) + specular scale x specular; the sun lit here (shadow, translucency, SSDO, rain shadow); 6.1 |
+| `downsample_irradiance_texture.ps`, `fix_irradiance_texture.ps` | 2 | 2 | 3-31 | 1-2 | stock | stock | skin irradiance texture: fill holes, downsample, blur |
+| `subsurface_scattering.ps` | 34 | 31 | 210-231 | 21-23 | - | stock | screen-space subsurface scattering of skin (organic materials), reads lighting, thickness and mask |
 
 #### Sky and atmosphere (slots 10, 12, 13, 21)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `atmosphere.ps`, `atmosphere.vs`, `atmosphere_clouds.ps`, `atmosphere_clouds.vs`, `atmosphere_clouds_lighting.ps`, `atmosphere_sun_moon.ps`, `atmosphere_sun_moon.vs` | 15 | 10 | 7-107 | 0-6 | -; stock | the dome from the tables (8); clouds and their lighting; sun and moon sprites |
-| `atmospheric_scattering_on_geometry_add.ps`, `atmospheric_scattering_on_geometry_mul.ps`, `atmospheric_scattering_on_geometry_temporary.ps` | 3 | 3 | 7-67 | 1-3 | -; stock | geometry fog, slot 12: the multiply and additive passes and the lerp pass the stage draws (6.2) |
-| `forward_sky.ps`, `forward_sky.vs`, `sky_sphere.ps`, `sky_sphere.vs` | 32 | 29 | 3-329 | 0-3 | - | sky sphere (writes 0 in 0.26g) and the forward sky multiply (8) |
-| `god_rays.ps`, `god_rays_apply.ps`, `god_rays_mask.ps` | 6 | 6 | 4-72 | 1-4 | - | god rays: sky mask near the sun, radial rays at half resolution, apply (8) |
-| `make_mie_rayleigh_texture.ps` | 1 | 1 | 101 | 0 | - | Mie and Rayleigh tables (256x128, two targets), made when the scene or sun changes (8) |
-| `volume_fog.ps`, `volume_fog.vs` | 2 | 2 | 17-79 | 0-4 | -; stock | local fog volumes, exponential, lerp toward the fog colour (slot 21) |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `atmosphere.ps`, `atmosphere.vs`, `atmosphere_clouds.ps`, `atmosphere_clouds.vs`, `atmosphere_clouds_lighting.ps`, `atmosphere_sun_moon.ps`, `atmosphere_sun_moon.vs` | 15 | 10 | 7-107 | 0-6 | stock | atmosphere.ps three-maps-021-lighting@29 (1); atmosphere_clouds.ps three-maps-021-lighting@29 (8); atmosphere_clouds_lighting.ps three-maps-021-lighting@29 (2) | the dome from the tables (8); clouds and their lighting; sun and moon sprites |
+| `atmospheric_scattering_on_geometry_add.ps`, `atmospheric_scattering_on_geometry_mul.ps`, `atmospheric_scattering_on_geometry_temporary.ps` | 3 | 3 | 7-67 | 1-3 | stock | atmospheric_scattering_on_geometry_add.ps v011e-radar-fog@20 (1); atmospheric_scattering_on_geometry_temporary.ps three-maps-021-lighting@29 (1) | geometry fog, slot 12: the multiply and additive passes and the lerp pass the stage draws (6.2) |
+| `forward_sky.ps`, `forward_sky.vs`, `sky_sphere.ps`, `sky_sphere.vs` | 32 | 29 | 3-329 | 0-3 | -; stock | stock | sky sphere (writes 0 in 0.26g) and the forward sky multiply (8) |
+| `god_rays.ps`, `god_rays_apply.ps`, `god_rays_mask.ps` | 6 | 6 | 4-72 | 1-4 | stock | god_rays.ps three-maps-021-lighting@29 (4) | god rays: sky mask near the sun, radial rays at half resolution, apply (8) |
+| `make_mie_rayleigh_texture.ps` | 1 | 1 | 101 | 0 | stock | three-maps-021-lighting@29 (1) | Mie and Rayleigh tables (256x128, two targets), made when the scene or sun changes (8) |
+| `volume_fog.ps`, `volume_fog.vs` | 2 | 2 | 17-79 | 0-4 | stock | stock | local fog volumes, exponential, lerp toward the fog colour (slot 21) |
 
 #### Reflections, water, rain (slots 4, 14, 17)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `forward_water.ps`, `forward_water_local_reflections.ps` | 150 | 84 | 89-395 | 2-32 | - | water: shadowed by the cascades, foam, puddle rings, local reflections, probe, refraction of the copied frame (7) |
-| `rain.ps`, `rain.vs`, `rain_sprite_drops.ps`, `rain_sprite_drops.vs`, `wet_surface.ps`, `wet_surface_copy.ps`, `wet_surface_write_normal.ps` | 7 | 7 | 3-173 | 0-12 | - | rain: wet surfaces before lighting (slot 4), sprite drops (slot 17); rain.ps is technique 0, never applied (9.2) |
-| `reflection_mask.ps`, `ssr_apply.ps`, `ssr_compose_result.ps`, `ssr_mask.ps`, `ssr_mask_env_probes_apply.ps`, `ssr_mirror_reflection.ps`, `ssr_stencil_mask.ps` | 7 | 7 | 4-121 | 1-7 | - | screen-space reflections for water: mask, mirror march, stencil mask, apply with the env BRDF, compose with local lights specular |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `forward_water.ps`, `forward_water_local_reflections.ps` | 150 | 84 | 89-395 | 2-32 | - | forward_water.ps three-maps-021-lighting@29 (8) | water: shadowed by the cascades, foam, puddle rings, local reflections, probe, refraction of the copied frame (7) |
+| `rain.ps`, `rain.vs`, `rain_sprite_drops.ps`, `rain_sprite_drops.vs`, `wet_surface.ps`, `wet_surface_copy.ps`, `wet_surface_write_normal.ps` | 7 | 7 | 3-173 | 0-12 | -; stock | stock | rain: wet surfaces before lighting (slot 4), sprite drops (slot 17); rain.ps is technique 0, never applied (9.2) |
+| `reflection_mask.ps`, `ssr_apply.ps`, `ssr_compose_result.ps`, `ssr_mask.ps`, `ssr_mask_env_probes_apply.ps`, `ssr_mirror_reflection.ps`, `ssr_stencil_mask.ps` | 7 | 7 | 4-121 | 1-7 | -; stock | stock | screen-space reflections for water: mask, mirror march, stencil mask, apply with the env BRDF, compose with local lights specular |
 
 #### Forward, particles, distortion, OLTA (slots 3, 15, 18-20)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `apply_distortion.ps`, `apply_distortion_copy_result.ps`, `distortion_base.ps`, `distortion_panner.ps` | 92 | 73 | 2-48 | 0-3 | -; stock | distortion accumulation (slot 3) and its apply onto generic0 (slot 19); apply technique 1 copies generic1 back |
-| `forward_base.ps`, `forward_base_fire_subuv.ps`, `forward_base_subuv.ps` | 570 | 423 | 4-125 | 1-7 | - | unlit forward materials: base, emissive, transparency, UV distortion, soft edges, fog; fire and sub-UV particles |
-| `forward_fake_translucency.ps`, `forward_sphere_projection.ps`, `forward_view_angle_dependent.ps`, `forward_volume_cone_base.ps`, `forward_volume_sphere_base.ps` | 82 | 67 | 3-61 | 0-3 | - | special forward effects: fake translucency, sphere projection, view-angle-dependent glow, light-cone and sphere volumes |
-| `forward_lighting.ps` | 900 | 708 | 254-495 | 5-22 | - | forward lighting of transparent and special materials: sun with the cascades, local light kinds, probes, fog; 900 permutations |
-| `forward_probe_lighting.ps` | 225 | 180 | 148-203 | 4-9 | - | forward probe-lit materials (and particles lit by probes) |
-| `grass_trample.ps`, `particle_selected.ps`, `tracer.ps` | 3 | 3 | 2-3 | 0-1 | -; stock | bullet tracer debug colour; grass trample stamp; particle selection colour |
-| `offscreen_particle_lighting.ps` | 4320 | 617 | 2-892 | 0-70 | - | particle lighting into rt 57 (lights, cascades, probes; up to 892 instructions), then resolved onto the frame |
-| `olta_blend.ps` | 2 | 2 | 22-69 | 4-22 | - | one-layer transparency resolve, every frame (9.3) |
-| `resolve_particles.ps`, `resolve_particles3.ps`, `resolve_particles_4x_to_2x.ps`, `resolve_particles_copy.ps`, `resolve_particles_mask.ps`, `resolve_particles_mask2.ps` | 6 | 6 | 3-80 | 1-9 | - | resolves of the off-screen particle lighting (masks, 4x to 2x, copy) |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `apply_distortion.ps`, `apply_distortion_copy_result.ps`, `distortion_base.ps`, `distortion_panner.ps` | 92 | 73 | 2-48 | 0-3 | -; stock | stock | distortion accumulation (slot 3) and its apply onto generic0 (slot 19); apply technique 1 copies generic1 back |
+| `forward_base.ps`, `forward_base_fire_subuv.ps`, `forward_base_subuv.ps` | 570 | 423 | 4-125 | 1-7 | - | forward_base.ps v021d-forward-fog@5 (854) | unlit forward materials: base, emissive, transparency, UV distortion, soft edges, fog; fire and sub-UV particles |
+| `forward_fake_translucency.ps`, `forward_sphere_projection.ps`, `forward_view_angle_dependent.ps`, `forward_volume_cone_base.ps`, `forward_volume_sphere_base.ps` | 82 | 67 | 3-61 | 0-3 | - | stock | special forward effects: fake translucency, sphere projection, view-angle-dependent glow, light-cone and sphere volumes |
+| `forward_lighting.ps` | 900 | 708 | 254-495 | 5-22 | - | v021d-forward-fog@5 (840) | forward lighting of transparent and special materials: sun with the cascades, local light kinds, probes, fog; 900 permutations |
+| `forward_probe_lighting.ps` | 225 | 180 | 148-203 | 4-9 | - | v021d-forward-fog@5 (210) | forward probe-lit materials (and particles lit by probes) |
+| `grass_trample.ps`, `particle_selected.ps`, `tracer.ps` | 3 | 3 | 2-3 | 0-1 | -; stock | stock | bullet tracer debug colour; grass trample stamp; particle selection colour |
+| `offscreen_particle_lighting.ps` | 4320 | 617 | 2-892 | 0-70 | - | stock | particle lighting into rt 57 (lights, cascades, probes; up to 892 instructions), then resolved onto the frame |
+| `olta_blend.ps` | 2 | 2 | 22-69 | 4-22 | - | stock | one-layer transparency resolve, every frame (9.3) |
+| `resolve_particles.ps`, `resolve_particles3.ps`, `resolve_particles_4x_to_2x.ps`, `resolve_particles_copy.ps`, `resolve_particles_mask.ps`, `resolve_particles_mask2.ps` | 6 | 6 | 3-80 | 1-9 | -; close; stock | stock | resolves of the off-screen particle lighting (masks, 4x to 2x, copy) |
 
 #### Post-process (slot 23)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `aberration.ps`, `post_process_post_sharpen.ps`, `post_process_pre_sharpen.ps` | 10 | 10 | 4-47 | 1-9 | -; ours | sharpen and the gamma encode (post), pre-sharpen; aberration + grain; Skhid replaces aberration (overdose-view) |
-| `blend.ps`, `copy.ps`, `copy_depth_rt.ps`, `copy_image.ps`, `copy_image_simple.ps`, `mask_far_plane.ps`, `pick_lighting_luminace.ps`, `post_process_downsample_frame.ps`, `post_process_downsample_frame_blur.ps`, `present.ps`, `present_2rt.ps` | 11 | 11 | 2-52 | 0-25 | -; stock; stock, ours | copies: the gamma-encoding screen copy (two draws a frame), plain copies, present, frame downsamples |
-| `bloom_combine.ps`, `blur_horizontally.ps`, `blur_vertically.ps`, `channel_blur.ps`, `channel_blur_desaturate.ps`, `downsample.ps`, `downsample_no_filtration.ps`, `gather_bloom.ps`, `lens_flares.ps` | 40 | 40 | 2-53 | 1-7 | - | bloom: bright-pass gather (4 taps), downsample, separable blurs (16 kernels, 8 depth-aware), channel blur, combine (6 levels + lens dirt), lens flares |
-| `color_grading_lut_blending.gs`, `color_grading_lut_blending.ps`, `color_grading_lut_blending.vs` | 3 | 3 | 3-13 | 0-1 | - | 3D colour-grading LUT blend (geometry shader to the LUT slices) |
-| `complex_post_process_blend.ps` | 12 | 4 | 47-106 | 5-7 | - | the post blend: bloom, god rays, exposure, tone curve, blue shift, LUT, vignette; bokeh DOF variants (10) |
-| `eye_adaptation.ps`, `eye_adaptation_copy.ps` | 2 | 2 | 2-7 | 1-2 | stock | eye adaptation: lerp of the 1x1 luminance toward this frame by adaptation_factor; and its copy |
-| `gather_exp_luminance.ps`, `gather_log_luminance.ps`, `gather_luminance.ps`, `gather_luminance_count.ps`, `gather_luminance_histogram.ps`, `gather_luminance_histogram_downsample_scene_color.ps`, `gather_luminance_in_range.ps` | 7 | 7 | 3-33 | 1-16 | -; stock | luminance: per-pixel L + 0.001, 2x2 reductions (sum, min, max), count / range variants, histogram helpers (10) |
-| `mlaa_blending_weight_calculation.ps`, `mlaa_color_edge_detection.ps`, `mlaa_neighborhood_blending.ps`, `post_process_fxaa.ps`, `post_process_sraa.ps`, `temporal_antialiasing.ps` | 6 | 6 | 18-363 | 5-32 | -; stock; stock, ours | anti-aliasing: FXAA, MLAA (edges, weights, blend), SRAA, the stock TAA (Skhid replaces it: pack temporal-aa) |
-| `motion_blur.ps`, `motion_blur_apply.ps`, `radial_motion_blur.ps`, `radial_motion_blur_apply.ps` | 7 | 5 | 2-134 | 1-20 | - | motion blur (1 to 3 passes) and its apply; radial blur and its apply (10.2) |
-| `post_process0.vs` | 1 | 1 | 9 | 0 | - | post-process vertex program with an eye ray (users not read) |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `aberration.ps`, `post_process_post_sharpen.ps`, `post_process_pre_sharpen.ps` | 10 | 10 | 4-47 | 1-9 | stock; stock, ours | aberration.ps overdose-view@1 (4) | sharpen and the gamma encode (post), pre-sharpen; aberration + grain; Skhid replaces aberration (overdose-view) |
+| `blend.ps`, `copy.ps`, `copy_depth_rt.ps`, `copy_image.ps`, `copy_image_simple.ps`, `mask_far_plane.ps`, `pick_lighting_luminace.ps`, `post_process_downsample_frame.ps`, `post_process_downsample_frame_blur.ps`, `present.ps`, `present_2rt.ps` | 11 | 11 | 2-52 | 0-25 | stock; stock, ours | present.ps render-scale@3 (1) | copies: the gamma-encoding screen copy (two draws a frame), plain copies, present, frame downsamples |
+| `bloom_combine.ps`, `blur_horizontally.ps`, `blur_vertically.ps`, `channel_blur.ps`, `channel_blur_desaturate.ps`, `downsample.ps`, `downsample_no_filtration.ps`, `gather_bloom.ps`, `lens_flares.ps` | 40 | 40 | 2-53 | 1-7 | close; stock | stock | bloom: bright-pass gather (4 taps), downsample, separable blurs (16 kernels, 8 depth-aware), channel blur, combine (6 levels + lens dirt), lens flares |
+| `color_grading_lut_blending.gs`, `color_grading_lut_blending.ps`, `color_grading_lut_blending.vs` | 3 | 3 | 3-13 | 0-1 | stock | stock | 3D colour-grading LUT blend (geometry shader to the LUT slices) |
+| `complex_post_process_blend.ps` | 12 | 4 | 47-106 | 5-7 | stock | three-maps-021-lighting@29 (10) post-blend@1 (6) | the post blend: bloom, god rays, exposure, tone curve, blue shift, LUT, vignette; bokeh DOF variants (10) |
+| `eye_adaptation.ps`, `eye_adaptation_copy.ps` | 2 | 2 | 2-7 | 1-2 | stock | eye_adaptation.ps three-maps-021-lighting@29 (1) | eye adaptation: lerp of the 1x1 luminance toward this frame by adaptation_factor; and its copy |
+| `gather_exp_luminance.ps`, `gather_log_luminance.ps`, `gather_luminance.ps`, `gather_luminance_count.ps`, `gather_luminance_histogram.ps`, `gather_luminance_histogram_downsample_scene_color.ps`, `gather_luminance_in_range.ps` | 7 | 7 | 3-33 | 1-16 | stock | gather_exp_luminance.ps three-maps-021-lighting@29 (1); gather_log_luminance.ps three-maps-021-lighting@29 (1); gather_luminance.ps three-maps-021-lighting@29 (1) | luminance: per-pixel L + 0.001, 2x2 reductions (sum, min, max), count / range variants, histogram helpers (10) |
+| `mlaa_blending_weight_calculation.ps`, `mlaa_color_edge_detection.ps`, `mlaa_neighborhood_blending.ps`, `post_process_fxaa.ps`, `post_process_sraa.ps`, `temporal_antialiasing.ps` | 6 | 6 | 18-363 | 5-32 | stock; stock, ours | temporal_antialiasing.ps temporal-aa@21 (1) | anti-aliasing: FXAA, MLAA (edges, weights, blend), SRAA, the stock TAA (Skhid replaces it: pack temporal-aa) |
+| `motion_blur.ps`, `motion_blur_apply.ps`, `radial_motion_blur.ps`, `radial_motion_blur_apply.ps` | 7 | 5 | 2-134 | 1-20 | stock | stock | motion blur (1 to 3 passes) and its apply; radial blur and its apply (10.2) |
+| `post_process0.vs` | 1 | 1 | 9 | 0 | stock | stock | post-process vertex program with an eye ray (users not read) |
 
 #### Hi-Z occlusion (visibility)
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `hiz_copy_scene_depth.ps`, `hiz_copy_to_lockable_rt.ps`, `hiz_debug_color.ps`, `hiz_depth.ps`, `hiz_depth.vs`, `hiz_downsample_depth.ps`, `hiz_fill_culling_results_buffer.ps`, `hiz_fill_culling_results_buffer.vs`, `hiz_merge_mip.ps` | 9 | 9 | 2-173 | 0-12 | ours; stock; stock, ours | hi-Z occlusion: scene depth copy, mip chain (max), mesh depth, culling results; Skhid replaces three (patch 392) |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `hiz_copy_scene_depth.ps`, `hiz_copy_to_lockable_rt.ps`, `hiz_debug_color.ps`, `hiz_depth.ps`, `hiz_depth.vs`, `hiz_downsample_depth.ps`, `hiz_fill_culling_results_buffer.ps`, `hiz_fill_culling_results_buffer.vs`, `hiz_merge_mip.ps` | 9 | 9 | 2-173 | 0-12 | stock; stock, ours | hiz_copy_scene_depth.ps hiz-travel@3 (1); hiz_downsample_depth.ps hiz-travel@3 (1); hiz_fill_culling_results_buffer.ps hiz-travel@3 (1) | hi-Z occlusion: scene depth copy, mip chain (max), mesh depth, culling results; Skhid replaces three (patch 392) |
 
 #### UI, editor and debug
 
-| Families | Perms | Distinct | Instr | Reads | Source | What |
-|---|---:|---:|---:|---:|---|---|
-| `color.ps`, `color.vs`, `color_cover.ps`, `color_cover.vs`, `color_doted.ps`, `color_fixed.ps`, `color_top.vs`, `color_wireframe.ps`, `dumb.ps`, `dumb.vs`, `editor_accumulate_overdraw.ps`, `editor_apply_wireframe.ps`, `editor_geometry_complexity.ps`, `editor_selection.ps`, `editor_shader_complexity.ps`, `editor_show_cascaded_shadow_map_depth.ps`, `editor_show_cascaded_shadow_map_depth.vs`, `editor_show_lpv_geometry.ps`, `editor_show_overdraw.ps`, `editor_show_shadow_geometry.ps`, `editor_texture_density.ps`, `editor_texture_mip_level.ps`, `editor_vertex_alpha.ps`, `editor_wireframe_accumulation.ps`, `ghost.ps`, `sa_quad.vs`, `sky_sphere_preview.ps`, `stub_notransform_2pos.vs`, `stub_notransform_t.vs`, `system_line.ps`, `system_line.vs`, `system_line_top.vs`, `test.vs`, `view_mode.ps` | 171 | 104 | 2-195 | 0-16 | -; stock | debug and editor drawing: lines, colours, overdraw, complexity, wireframe, view modes, probe and cascade views |
-| `ui.ps`, `ui_fill.ps`, `ui_font.ps` | 3 | 3 | 2-4 | 0-1 | stock | Scaleform and the engine UI: textured, fill, font |
+| Families | Perms | Distinct | Instr | Reads | Source | Live (packs replacing blobs) | What |
+|---|---:|---:|---:|---:|---|---|---|
+| `color.ps`, `color.vs`, `color_cover.ps`, `color_cover.vs`, `color_doted.ps`, `color_fixed.ps`, `color_top.vs`, `color_wireframe.ps`, `dumb.ps`, `dumb.vs`, `editor_accumulate_overdraw.ps`, `editor_apply_wireframe.ps`, `editor_geometry_complexity.ps`, `editor_selection.ps`, `editor_shader_complexity.ps`, `editor_show_cascaded_shadow_map_depth.ps`, `editor_show_cascaded_shadow_map_depth.vs`, `editor_show_lpv_geometry.ps`, `editor_show_overdraw.ps`, `editor_show_shadow_geometry.ps`, `editor_texture_density.ps`, `editor_texture_mip_level.ps`, `editor_vertex_alpha.ps`, `editor_wireframe_accumulation.ps`, `ghost.ps`, `sa_quad.vs`, `sky_sphere_preview.ps`, `stub_notransform_2pos.vs`, `stub_notransform_t.vs`, `system_line.ps`, `system_line.vs`, `system_line_top.vs`, `test.vs`, `view_mode.ps` | 171 | 104 | 2-195 | 0-16 | -; stock | stock | debug and editor drawing: lines, colours, overdraw, complexity, wireframe, view modes, probe and cascade views |
+| `ui.ps`, `ui_fill.ps`, `ui_font.ps` | 3 | 3 | 2-4 | 0-1 | stock | stock | Scaleform and the engine UI: textured, fill, font |
 
 Pass-through vertex shaders (41, 3 instructions each: position and one UV unchanged): `aberration.vs`, `apply_ambient_lights.vs`, `apply_distortion.vs`, `apply_ssao.vs`, `atmospheric_scattering_on_geometry.vs`, `blur.vs`, `blur_irradiance_texture.vs`, `composition.vs`, `copy_image.vs`, `copy_shadow_map.vs`, `downsample.vs`, `eye_adaptation.vs`, `fill_environment_probe_face.vs`, `fill_sky_ao_map.vs`, `fill_vertex_color.vs`, `filter_fog_ambient_occlusion.vs`, `gather_bloom.vs`, `gather_luminance.vs`, `gather_luminance2.vs`, `god_rays.vs`, `grass_trample.vs`, `hiz_copy_scene_depth.vs`, `hiz_downsample_depth.vs`, `hiz_merge_mip.vs`, `lens_flares.vs`, `make_mie_rayleigh_texture.vs`, `mask_far_plane.vs`, `motion_blur.vs`, `olta.vs`, `pick_lighting_luminace.vs`, `post_process_downsample_frame.vs`, `post_process_fxaa.vs`, `post_process_mlaa.vs`, `post_process_sharpen.vs`, `post_process_sraa.vs`, `reflection_mask.vs`, `ssao_downsample_depth_and_normals.vs`, `ssr.vs`, `sun_shadow.vs`, `temporal_antialiasing.vs`, `wet_surface.vs`.
 
