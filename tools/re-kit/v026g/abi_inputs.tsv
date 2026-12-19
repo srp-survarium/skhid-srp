@@ -8808,3 +8808,5 @@ va	name	location	role	basis
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	ESI at 0x297D31	the effect after choosing variant +39h and before binding it into the queued sound	observed
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	EDI at 0x297D31	animation_callback_params still live, +10h event time and +8 event id	observed
 0x0023b820	survarium::game_world_ui::update_current_object	entry ESP+4	game_world_ui in EBX, +2E4h the ammunition info, +330h the ammo type, +324h the queue size copied at 0x23BB04..0x23BB4A to the third argument of the HUD call	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	EAX	the render options ([2260498h] at fill_shader_macro_list 0x3C9B46): its +0 the first option command, a list by +4	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	ECX	the macro vector (fill_shader_macro_list's ESI)	observed
