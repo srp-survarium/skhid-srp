@@ -1557,6 +1557,14 @@ The 19 aimed models in `weapon-modules@53` reference three keys for the
 dot or ring, grid and red centre. `scope_reticle.rs` also recognises the
 older loc2 dot and the separate selectable pattern material. An unknown or
 missing material keeps its original draw and is skipped in the extra pass.
+The grid's materials (`weapons/modules/scopes/scope_aimgrid`, and
+`weapons/loc2/scope_aimgrid` since `scope-grid-1.json`) are G-buffer ones:
+the grid is drawn with the housing, writes depth, and never reaches the
+forward selector (read 2026-12-19). The guns' own EOTech 552 and Walther
+emitters (`eotech_552_emissive`, `walther_comp2_emissive`) are forward surfaces patch 386 does
+not select: drawn in both forward passes. With the frame warp on, a third
+execute_foreground draws every first-person forward surface into the warp's
+cover (frame-warp.md, "Aimed optics").
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 

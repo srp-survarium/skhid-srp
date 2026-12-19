@@ -530,7 +530,7 @@ fn said_lost(lost: Lost) {
     }
 }
 
-fn object_name(object: crate::vostok::frame_layers::Object) -> &'static str {
+pub(super) fn object_name(object: crate::vostok::frame_layers::Object) -> &'static str {
     use crate::vostok::frame_layers::Object::*;
     match object {
         Texture => "texture",
@@ -540,6 +540,7 @@ fn object_name(object: crate::vostok::frame_layers::Object) -> &'static str {
         PixelShader => "pixel shader",
         BlendState => "blend state",
         RasterizerState => "rasterizer state",
+        DepthStencilState => "depth-stencil state",
     }
 }
 

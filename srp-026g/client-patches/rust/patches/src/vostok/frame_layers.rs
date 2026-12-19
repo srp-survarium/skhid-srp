@@ -36,14 +36,14 @@ use crate::raw;
 /// The layers' vertex shader, a triangle over the target: `frame_layer.sh
 /// build` of shaders/sm_4_0/frame_layer.vs (its `check` compiles it again and
 /// compares).
-static VERTEX_CODE: &[u8] = include_bytes!("../frame_warp/frame_layer.vs.dxbc");
+pub(super) static VERTEX_CODE: &[u8] = include_bytes!("../frame_warp/frame_layer.vs.dxbc");
 /// The layers' pixel shader, a layer's texel under each pixel: of
 /// shaders/sm_4_0/frame_layer.ps, the same way.
 static PIXEL_CODE: &[u8] = include_bytes!("../frame_warp/frame_layer.ps.dxbc");
 
 /// D3D11_BIND_SHADER_RESOURCE and D3D11_BIND_RENDER_TARGET.
-const BIND_SHADER_RESOURCE: u32 = 0x8;
-const BIND_RENDER_TARGET: u32 = 0x20;
+pub(super) const BIND_SHADER_RESOURCE: u32 = 0x8;
+pub(super) const BIND_RENDER_TARGET: u32 = 0x20;
 /// D3D11_SRV_DIMENSION_TEXTURE2D.
 const VIEW_TEXTURE2D: u32 = 4;
 /// D3D11_BLEND: ZERO, ONE, SRC_COLOR, SRC_ALPHA, INV_SRC_ALPHA; D3D11_BLEND_OP_ADD.
@@ -81,7 +81,7 @@ fn texel_bytes(format: u32) -> Option<u32> {
 /// The game's ID3D11Device (the render device's +17Ch): alive for the
 /// process (device::destroy releases it at the exit).
 #[derive(Clone, Copy)]
-struct Device(NonNull<c_void>);
+pub(super) struct Device(pub(super) NonNull<c_void>);
 
 /// Which of the device's objects a creation refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +93,8 @@ pub enum Object {
     PixelShader,
     BlendState,
     RasterizerState,
+    /// The frame warp's glass (`frame_glass`): its depth writer.
+    DepthStencilState,
 }
 
 /// Why nothing was made.
@@ -106,7 +108,7 @@ pub enum Refused {
 
 /// A texture of ours, one reference: released when dropped (the render
 /// thread's).
-struct Owned(raw::HwResource);
+pub(super) struct Owned(raw::HwResource);
 
 impl Drop for Owned {
     fn drop(&mut self) {
@@ -116,7 +118,7 @@ impl Drop for Owned {
 }
 
 impl Device {
-    fn of(_: &Thread) -> Option<Device> {
+    pub(super) fn of(_: &Thread) -> Option<Device> {
         // SAFETY: the render device's global, a pointer the game sets once
         // when it makes the device; its ID3D11Device (+17Ch).
         let d3d = unsafe { raw::image::device_global().device().map(|device| device.d3d()) }?;
@@ -258,10 +260,10 @@ struct Kit {
 
 /// A layer drawn into: its texture, its render-target view and its shader
 /// view.
-struct Drawn {
+pub(super) struct Drawn {
     texture: Owned,
-    target: Held<RenderTargetView>,
-    view: Held<ShaderResourceView>,
+    pub(super) target: Held<RenderTargetView>,
+    pub(super) view: Held<ShaderResourceView>,
 }
 
 /// A layer kept: a copy's texture and its shader view.
@@ -271,7 +273,7 @@ struct Kept {
 }
 
 impl Device {
-    fn drawn(self, desc: &Desc) -> Result<Drawn, Refused> {
+    pub(super) fn drawn(self, desc: &Desc) -> Result<Drawn, Refused> {
         let texture = self.texture(desc)?;
         let target = self.target_view(&texture)?;
         let view = self.shader_view(&texture, viewed(desc.format))?;
@@ -325,7 +327,7 @@ fn copy_of(source: &Desc, bind: u32) -> Desc {
 }
 
 /// A texture's desc (GetDesc).
-fn desc_of(texture: raw::HwResource) -> Desc {
+pub(super) fn desc_of(texture: raw::HwResource) -> Desc {
     let mut desc = Desc::default();
     // SAFETY: ID3D11Texture2D::GetDesc of a live texture (the engine's, for
     // the hook): it writes a D3D11_TEXTURE2D_DESC, which `desc` is.

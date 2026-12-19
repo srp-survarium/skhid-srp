@@ -29,6 +29,7 @@
 //! picture alone.
 #![forbid(unsafe_code)]
 
+pub mod glass;
 pub mod half;
 pub mod homography;
 pub mod layers;
@@ -71,9 +72,11 @@ pub enum Fixed {
     /// A held item whose look methods are neither weapon_core's nor
     /// active_object's.
     HeldItem,
-    /// Aimed through an optic: its reticle writes no depth, so it would turn
-    /// with the world (frame-warp.md, "Scopes").
-    Scoped,
+    /// The frame's first-person glass or marks (forward surfaces: no depth of
+    /// their own) were not made first person, so they would turn with the
+    /// world (frame-warp.md, "Aimed optics"). The render thread's finding, at
+    /// the screen image: the logic thread never sends it.
+    Glass(glass::Unkept),
     /// The scene's projection is none a picture has.
     Projection,
     /// The mouse is not the stream's (DirectInput, the stream refused).
@@ -92,7 +95,7 @@ impl Fixed {
             Fixed::Cursor => "a cursor on screen",
             Fixed::NoForeground => "r_foreground_pass off",
             Fixed::HeldItem => "a held item of unknown look",
-            Fixed::Scoped => "aimed through an optic",
+            Fixed::Glass(_) => "a first-person glass or mark not kept",
             Fixed::Projection => "no projection",
             Fixed::NoStream => "the mouse not the stream's",
         }
@@ -199,6 +202,7 @@ pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match present::start(ctx) {
         Ok(()) => {
             layers::start(ctx.thread());
+            glass::start(ctx.thread());
             line(&[Text("frame warp: on (SKHID_FRAME_WARP=on): each first-person picture turned at the present \
                          stage to the newest mouse reading")])
         }
@@ -259,6 +263,7 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(screen) = Screen::at(ctx) else { return Flow::Continue };
     let frame = by_frame::drawing(thread);
     let view = frame.and_then(|frame| DRAWN.with(thread, |drawn| drawn.take(frame)));
+    let view = with_glass(thread, frame, view);
     let (host, reader) = PRESENT.with(thread, |present| {
         if present.reader.is_none() && matches!(view, Some(FrameView::Turnable(_))) {
             present.reader = stream::reader(thread);
@@ -294,6 +299,22 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     layers::keep(thread, &screen, depth, layers::Record { frame, view, showing });
     Flow::Continue
+}
+
+/// A turnable frame whose first-person glass or marks were met and not made
+/// first person (`glass`) is shown as drawn: they would turn with the world.
+fn with_glass(thread: &Thread, frame: Option<by_frame::Frame>, view: Option<FrameView>) -> Option<FrameView> {
+    let Some(FrameView::Turnable(_)) = view else { return view };
+    match frame.and_then(|frame| glass::of(thread, frame)) {
+        Some(glass::Glass::Unkept(why)) => {
+            glass::tell(thread, Some(why));
+            Some(FrameView::Fixed(Fixed::Glass(why)))
+        }
+        None | Some(glass::Glass::Kept) => {
+            glass::tell(thread, None);
+            view
+        }
+    }
 }
 
 /// The first turned picture's line: whether the program took the depth.

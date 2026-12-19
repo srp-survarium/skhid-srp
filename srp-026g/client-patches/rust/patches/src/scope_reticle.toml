@@ -1,6 +1,9 @@
-# Patch 386. First-person reticles, renderer-026g.md 9.2.
+# Patch 386. First-person reticles, renderer-026g.md 9.2. With SKHID_FRAME_WARP=on its post-process
+# sites also draw the first person's forward surfaces into the frame warp's cover (frame_warp::glass,
+# docs/notes/frame-warp.md, "Aimed optics"); off, nothing of that runs.
 name = "scope_reticle"
 patch = 386
+uses = ["frame_warp"]
 
 [[hook]]
 site = "forward.reticle"

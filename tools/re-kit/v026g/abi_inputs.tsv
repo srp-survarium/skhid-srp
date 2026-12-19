@@ -2138,6 +2138,7 @@ va	name	location	role	basis
 0x001cd0b0	vostok::render::effect_material_base::compile_begin	entry ESP+16	mutable shader configuration sixteen-byte record	observed
 0x001cd0b0	vostok::render::effect_material_base::compile_begin	entry ESP+20	config tree	observed
 0x001cd0b0	vostok::render::effect_material_base::compile_begin	entry ESP+24	options record: kind byte0, cull DWORD+4, blend DWORD+0xC	observed
+0x001cd0b0	vostok::render::effect_material_base::compile_begin	entry ESP+24	blend DWORD+0xC, its switch at 0x1CD1D2 (table 0x1CD36C) into state_descriptor::set_alpha_blend for every target: 0 blending off (ONE / ZERO), 1 SRC_ALPHA / INV_SRC_ALPHA, 2 SRC_ALPHA / ONE, 3 ZERO / SRC_COLOR, 4 ONE / ONE reverse-subtracted; alpha ONE / ZERO in every case; depth on, LESS_EQUAL (descriptor +5036Ch), written (+50368h) only for 0; above 4 none of it set	observed
 0x001cdd80	vostok::render::effect_shadow_map::compile	entry ESP+4	effect compiler object	observed
 0x001cdf50	vostok::render::effect_copy_shadow_map::compile	entry ESP+4	effect compiler object forwarded to state/pass methods	observed
 0x001ce030	vostok::render::effect_fill_reflective_shadow_map::compile	entry ESP+4	effect compiler object forwarded to state/pass methods	observed

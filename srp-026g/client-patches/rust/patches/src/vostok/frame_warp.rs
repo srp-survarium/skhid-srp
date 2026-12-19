@@ -60,10 +60,7 @@ pub struct Draw<'t> {
 
 /// The held item's look, by its vtable's look methods.
 enum Held {
-    /// weapon_core's, the recoil's climb in the view, of a client weapon
-    /// (its vtable WEAPON_VTABLE: an optic and an aim, update_camera's zoom).
-    ClientWeapon,
-    /// weapon_core's of another weapon class.
+    /// weapon_core's: the recoil's climb in the view.
     Weapon,
     /// active_object's: the look pitch alone.
     Plain,
@@ -145,14 +142,7 @@ impl<'t> Draw<'t> {
             return Err(Fixed::NoForeground);
         }
         let item = item.ok_or(Fixed::HeldItem)?;
-        // SAFETY: a client weapon (its vtable checked): its optic (+1808h) and
-        // aim (+5FCh), update_camera's reads (0x1F34D8, 0x1F350F), written by
-        // its tick on this thread.
-        let scoped = matches!(held(item), Some(Held::ClientWeapon))
-            && unsafe { item.weapon().optics().is_some() && read(item.weapon().aim_progress()) > 0.0 };
-        if scoped {
-            return Err(Fixed::Scoped);
-        }
+        // aimed through an optic too (its glass: frame_warp::glass)
         let climb = climb_of(item).ok_or(Fixed::HeldItem)?;
         // SAFETY: the world's own 16 floats (+4Ch), which apply_camera
         // copied in this thread's world tick (or an earlier frame's).
@@ -186,7 +176,7 @@ pub(super) fn factors_of(thread: &Thread, fov_factor: f32, mode: u32, pitch: f32
 pub(super) fn climb_of(item: raw::Item) -> Option<Climb> {
     Some(match held(item)? {
         Held::Plain => Climb::Rested(0.0),
-        Held::ClientWeapon | Held::Weapon => {
+        Held::Weapon => {
             // SAFETY: weapon_core's recoil calculator (+468h): its last shot
             // (+470h) and its three kicks (+474h, the climb +478h, +47Ch),
             // apply_look_pitch's and look_pitch's reads.
@@ -209,13 +199,11 @@ const NO_SHOT: u32 = u32::MAX;
 fn held(item: raw::Item) -> Option<Held> {
     // SAFETY: a player's held item, alive while it is held (the step that
     // could drop it has returned); its vtable in the image's read-only data.
-    let (vtable, methods) = unsafe { (read(item.vtable()), item.active_methods()?) };
+    let methods = unsafe { item.active_methods()? };
     // SAFETY: as above: two words of the vtable.
     let slots = unsafe { (read(methods.look_pitch()), read(methods.apply_look_pitch())) };
     match slots {
-        (raw::image::WEAPON_CORE_LOOK_PITCH, raw::image::WEAPON_CORE_APPLY_LOOK_PITCH) => {
-            Some(if vtable == raw::image::WEAPON_VTABLE { Held::ClientWeapon } else { Held::Weapon })
-        }
+        (raw::image::WEAPON_CORE_LOOK_PITCH, raw::image::WEAPON_CORE_APPLY_LOOK_PITCH) => Some(Held::Weapon),
         (raw::image::ACTIVE_OBJECT_LOOK_PITCH, raw::image::ACTIVE_OBJECT_APPLY_LOOK_PITCH) => Some(Held::Plain),
         _ => None,
     }
