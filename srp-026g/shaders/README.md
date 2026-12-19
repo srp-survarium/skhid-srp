@@ -21,7 +21,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
-| `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below), but `gbuffer_pass.ps` and `terrain_gbuffer_pass.ps`, not finished (the tables give their counts) |
+| `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below), but `gbuffer_pass.ps`, `terrain_gbuffer_pass.ps` and `offscreen_particle_lighting.ps`, not finished (the tables give their counts) |
 | `recover.py` | the recovery harness, for any build's `resources.db` (below) |
 | `families.tsv`, `families-021d.tsv` | every 0.26g and 0.21d family: what source exists for it and how close it compiles (below) |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
@@ -493,3 +493,77 @@ Close, not identical (`close/sm_4_0/`, `close/README.md` says what differs and w
 it needs `t_fresnel` in `common_samplers.h`), `fill_environment_probe_face_diffuse.ps` (the lights' bake
 residual: the middle loop's count in `r2.w` where the blob has `r3.w`; tried again: the direction's
 components per loop level as floats, a `float3` or a `float4`, the count before or after the sum).
+
+### The particles' offscreen lighting (`offscreen_particle_lighting.ps`, its vertex shader)
+
+The particles drawn into the offscreen lighting target (renderer-026g.md 9.2), and `particle_selected.ps`:
+
+| Family | Permutations | Source |
+|---|---|---|
+| `vertex_base_offscreen_particle_lighting.vs` | 480 of 480 | every vertex type's `fill_output_vertex`; the particles' header adds the outputs below |
+| `offscreen_particle_lighting.ps` | 4,026 of 4,320 | not finished: what differs is below |
+| `particle_selected.ps` | 1 of 1 | 0.10b's |
+
+No 0.10b file has these names: the pixel shader is a fork of 0.26g's `forward_lighting.ps` (the same
+include records up to `psf_fresnel.h`, without `psf_alpha_test.h` and `psf_detail.h`, with
+`distortion_common.h`; `light_local_to_world` before `light_ps_helper.h` as in 0.10b's), the lighting written
+from the blobs. The define slots:
+
+- `GLOBAL_PARTICLE_QUALITY` 0 or 2: lit per vertex (the vertex shader's `TEXCOORD6`) or per pixel. At 0 the
+  other vertex types' pixel shader returns 0 (1,872 permutations).
+- `CONFIG_LIGHT_TYPE` 0 to 3: the number of lights, five `float4` each in `light_parameters_buffer`
+  (`Buffer<float4>`): position (view space) and range; direction and attenuation power; colour and the spot's
+  penumbra cosine; umbra cosine, `1/(umbra - penumbra)`, falloff, intensity; the kind in the fifth's `.y` (0
+  point, 1 spot, 4 the sun, any other: unshadowed, no attenuation). The pixel shader's loop is unrolled, the
+  vertex shader's is a loop from 2 lights.
+- `GLOBAL_SHADOWMAP_QUALITY` 0 to 3: the sun's cascade filter, the map 512, 1024, 1024, 2048 texels wide: per
+  vertex 3 x 3 taps `3/size` apart; per pixel four taps `1.44/size` (the second cascade `2.88/size`) at 0 and 1,
+  0.10b's turned Poisson disc (16 taps, 4 at twice the radius in the second cascade, `0.6/size`) at 2 and 3;
+  the third cascade one tap 0.0001 nearer, the fourth unshadowed. The vertex shader gives the cascade
+  (`nointerpolation TEXCOORD7.w`, the first test a `[branch]`, the rest flattened); the pixel's point moves by
+  `max(size)*0.02*frac(three get_random_value)` before its projection.
+- `CONFIG_TDIFFUSE` (`t_base`), `CONFIG_TNORMAL` (the normal map through the basis, else the basis' third
+  column normalized), `CONFIG_VARIATION_MASK` (0.26g: the uv distorted by `t_uv_distortion` read twice,
+  scrolled by `uv_distortion_movement`'s halves), `CONFIG_TALPHABLENDED_DIFFUSE` (0.26g: the alpha times
+  `min(|n.v|, 1)^3`, faded toward an edge-on view), `CONFIG_USE_SUBUV` (type 8 only; its `TEXCOORD8` unread),
+  `CONFIG_TTRANSPARENCY` always 1.
+
+The light: per vertex the wrapped diffuse `x(1 - (1 - x)^5)`, `x = saturate((l.n + 1)/4)`, times the
+attenuation, and the light through the particle `max(n.(c - l), 0)/4`; per pixel `max(4 n.(p - l), 0.5)` times
+the attenuation and `1 - transparency`; the probe's diffuse light (RGBM, `probe_parameters1.x`,
+`ambient_light_particle_multiplier`) times 0.25 on both. The alpha is soft against `t_position` (3 x 3 taps,
+`saturate((z_i - z)*3.99)`, a ninth). The fog is the vertex shader's `calculate_fog` of the particle's centre
+(`TEXCOORD5` of the vertex, named `view_direction` in the header), lerped over the colour.
+
+Headers: `offscreen_lighting_common.h` (new), `distortion_common.h` (new: a function; the family declares its
+texture and constants after `vertex_input.h`, as its `$Globals` order needs), `forward_probe_common.h` (new,
+only its includes: nothing of it is in the bytecode), `sphere_light.h` (0.26g declares no
+`light_sphere_radius`), 0.10b's `psf_translucent.h`, `psf_tspecular_intensity.h`, `psf_tspecular_power.h`
+(`min_roughness`, `max_roughness`), `psf_tdiffuse_power.h`, `psf_make_tangent_transform.h`, `psf_fresnel.h` as
+they are. Changed: `common_samplers.h` declares `t_transparency` before `t_position` (every family binding
+both has it there: `forward_lighting`, `forward_probe_lighting`, `forward_base`); `particle_vertex_input.h`
+has the offscreen outputs when `offscreen_lighting_common.h` came first, and assigns the clip position
+after the copies (the vertex shader's schedule); the beam trail's `parameters.normal` is `m_V` times its
+vertex normal (this family's fade reads it; `gbuffer_pass.ps`'s type 9 gains 10 identical). The pixel shader
+defines `colored_light.h`'s guard and declares `light_color`, `light_intensity` `static`: its `$Globals` lack
+them where the vertex shader's and `forward_lighting.ps`'s have them.
+
+What differs (the rest of the 4,320):
+
+- The uv distortion (`CONFIG_VARIATION_MASK`) of the particles (types 7 and 8), 104 permutations: the same
+  instructions, the first normal's length in another register (`dp3 r1.x` where ours keeps `r0.w`), then the
+  second sample's register. The two scrolled coordinates as two `float2` (not one `float4`) made the other
+  vertex types identical (`recover.py vary`, 72 combinations: the decode as `psf_tnormal`, inline with
+  `normalize` or `rsqrt`, the sum as one expression, locals or `+=`, four forms of the scale and add); also
+  tried by hand: the distortion before or after the screen coordinate, inline in `main`, through
+  `parameters.tc`.
+- fxc's late fold of `min(x, 1)` into `_sat` (`div_sat` in the attenuation, `mov_sat |x|` in the fade): in the
+  shipped blobs it fires in 130 of the 1,620 lit permutations and not in the rest, and the whole program
+  decides it, not the expression: comments do not change it, unread code does (`fill_material_parameters`
+  moved it), the attenuation's spelling (`saturate`, `min`, `clamp`, through `squared_length`) does not.
+  This source matches it in all but 142 permutations.
+- The grass (type 11) fade, 48 permutations: it reads the normalized basis column, the grass header's
+  `parameters.normal` is `normalize(input.normal)` (an input no 0.26g family reads). With
+  `normalize(float3(input.tbn_x.z, input.tbn_y.z, input.tbn_z.z))` there all 48 are identical, and
+  `gbuffer_pass.ps`'s grass goes from 28 to 54 of 54.
+

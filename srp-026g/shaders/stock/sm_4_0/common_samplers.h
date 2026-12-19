@@ -69,16 +69,19 @@ Texture2D 			t_dn_a;                	//
 
 //uniform sampler2D       s_depth;                //
 // 0.26g: the normal, diffuse, parameters and position targets in this order (every family's
-// texture slots that read two of them)
+// texture slots that read two of them); the forward and particle programs' t_transparency between
+// t_normal and t_position (their slots)
 #ifdef USE_MSAA
 Texture2DMS<half4, MSAA_SAMPLES>	t_normal;	
 Texture2DMS<half4, MSAA_SAMPLES>	t_diffuse;	// rgb.a = diffuse.gloss
 Texture2DMS<half4, MSAA_SAMPLES>	t_parameters;
+Texture2D	t_transparency;
 Texture2DMS<half4, MSAA_SAMPLES>	t_position;	
 #else
 Texture2D	t_normal;	
 Texture2D	t_diffuse;	// rgb.a = diffuse.gloss
 Texture2D	t_parameters;
+Texture2D	t_transparency;
 Texture2D	t_position;	
 #endif
 Texture2D	t_lmap;		// 2D/???cube projector lightmap
