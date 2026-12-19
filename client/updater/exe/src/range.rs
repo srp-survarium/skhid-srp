@@ -22,7 +22,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use updater_logic::range::{self, Action, Event, Failure, Outcome, Range, Silence, Token};
+use updater_logic::range::{self, Action, Event, Outcome, Range, Silence, Token};
 use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -253,8 +253,8 @@ impl Running {
                 }
             },
             Ok(Err(silence)) => {
-                let status = self.host.as_mut().and_then(|host| host.wait().ok());
-                log!("range: the host said no `ready` ({silence:?}); it ended: {status:?}");
+                let status = self.host.as_mut().map(Child::try_wait);
+                log!("range: the host said no `ready` ({silence:?}); its end: {status:?}");
                 Event::NoReady(silence)
             }
             Err(_) => Event::NoReady(Silence::TimedOut),

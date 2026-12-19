@@ -195,8 +195,8 @@ pub enum Action {
     /// Wait for the host's first line.
     AwaitReady,
     ReportReady(Port),
-    /// End the host, which will not be used: it ran on without saying
-    /// `ready`, or the site did not take its port.
+    /// End the host, which will not be used: it did not say `ready`, or the
+    /// site did not take its port (nothing when it has ended already).
     StopHost,
     /// Delete the setup file the host did not take (it deletes it once read).
     DeleteSetup,
@@ -250,10 +250,9 @@ impl Range {
             (R::Starting, E::NoHost) => failed(Failure::NoHost, alloc::vec![A::DeleteSetup]),
             (R::Starting, E::HostNotStarted) => failed(Failure::Other, alloc::vec![A::DeleteSetup]),
             (R::Waiting, E::Ready(port)) => (R::Reporting(port), alloc::vec![A::ReportReady(port)]),
-            (R::Waiting, E::NoReady(Silence::Ended)) => failed(Failure::NotReady, alloc::vec![A::DeleteSetup]),
-            (R::Waiting, E::NoReady(Silence::Other | Silence::TimedOut)) => {
-                failed(Failure::NotReady, alloc::vec![A::StopHost, A::DeleteSetup])
-            }
+            // Its output ended (it closed it, or exited), its first line was
+            // something else, or nothing came: it is not used, and ended.
+            (R::Waiting, E::NoReady(_)) => failed(Failure::NotReady, alloc::vec![A::StopHost, A::DeleteSetup]),
             (R::Reporting(port), E::Reported) => (R::Done(Outcome::Ready(port)), Vec::new()),
             (R::Reporting(_), E::NotReported) => failed(Failure::Other, alloc::vec![A::StopHost]),
             (done @ R::Done(_), _) => (done, Vec::new()),
@@ -315,16 +314,19 @@ mod tests {
     fn hostile_arguments_are_refused() {
         use ArgumentError::*;
         let upper = TOKEN.to_uppercase();
+        let upper = upper.as_str();
         let long = TOKEN.to_string() + "0";
+        let long = long.as_str();
         let spaced = TOKEN.to_string() + " ";
+        let spaced = spaced.as_str();
         let cases: Vec<(Vec<&str>, ArgumentError)> = vec![
             (vec![], Count(0)),
             (vec![TOKEN, TOKEN], Count(2)),
             (vec![TOKEN, "quiet"], Count(2)),
             (vec![&TOKEN[1..]], Token),
-            (vec![&long], Token),
-            (vec![&upper], Token),
-            (vec![&spaced], Token),
+            (vec![long], Token),
+            (vec![upper], Token),
+            (vec![spaced], Token),
             (vec![""], Token),
             (vec!["9f8e7d6c5b4a39281706f5e4d3c2b1aG"], Token),
             (vec!["9f8e7d6c5b4a39281706f5e4d3c2b1a\u{e9}"], Token),
@@ -341,19 +343,21 @@ mod tests {
 
     #[test]
     fn the_hosts_line_is_ready_and_a_port() {
-        for (text, expected) in [
-            (&b"ready 51234\n"[..], 51234), (b"ready 51234\r\n", 51234), (b"ready 1\n", 1),
+        let good: [(&[u8], u16); 5] = [
+            (b"ready 51234\n", 51234), (b"ready 51234\r\n", 51234), (b"ready 1\n", 1),
             (b"ready 65535\n", 65535), (b"ready 9\r\n", 9),
-        ] {
+        ];
+        for (text, expected) in good {
             assert_eq!(ready_port(text), Some(port(expected)), "{text:?}");
         }
-        for text in [
-            &b"ready 51234"[..], b"ready 0\n", b"ready 65536\n", b"ready 99999\n", b"ready 123456\n",
+        let bad: &[&[u8]] = &[
+            b"ready 51234", b"ready 0\n", b"ready 65536\n", b"ready 99999\n", b"ready 123456\n",
             b"ready 051234\n", b"ready -1\n", b"ready +1\n", b"ready \n", b"ready\n", b"ready  51234\n",
             b"ready 51234 \n", b"ready\t51234\n", b"Ready 51234\n", b"READY 51234\n", b" ready 51234\n",
             b"ready 5123x\n", b"ready 0x10\n", b"ready 51234\r\r\n", b"ready 51234\n\n", b"listening 51234\n",
             b"ready\n51234\n", b"", b"\n", b"ready 5\xd9\xa1\n",
-        ] {
+        ];
+        for text in bad {
             assert_eq!(ready_port(text), None, "{text:?}");
         }
     }
@@ -421,12 +425,8 @@ mod tests {
             Some(&ReportFailure(Failure::Other))
         );
         let started = [E::Fetched, E::Written, E::HostStarted];
-        // Ended: nothing to stop. Another line, or none in time: it is stopped.
-        assert_eq!(
-            run(&[&started[..], &[E::NoReady(Silence::Ended)][..]].concat()).1[4..],
-            [DeleteSetup, ReportFailure(Failure::NotReady)]
-        );
-        for silence in [Silence::Other, Silence::TimedOut] {
+        // Its output ended, another line, or none in time: it is stopped.
+        for silence in [Silence::Ended, Silence::Other, Silence::TimedOut] {
             let (state, actions) = run(&[&started[..], &[E::NoReady(silence)][..]].concat());
             assert_eq!(state, failed(Failure::NotReady));
             assert_eq!(actions[4..], [StopHost, DeleteSetup, ReportFailure(Failure::NotReady)]);
