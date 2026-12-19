@@ -4,6 +4,10 @@
 // times the width of a pixel. A flat wall then casts stripes onto itself.
 // Use the R32F view depth bound by effect_ssdo::compile (0x1CEA29), and
 // reconstruct each point at the centre of the texel its depth came from.
+//
+// A sky pixel takes no taps (#4278): its depth is the far plane's, to two
+// parts in a thousand (copy_depth_rt.ps at the cleared depth), and the
+// result is the one the taps give when none counts.
 
 cbuffer static_globals
 {
@@ -12,6 +16,11 @@ cbuffer static_globals
     row_major float3x4 m_V;
     row_major float3x4 m_V2W;
     float4 screen_res;
+    float4 atmosphere_parameters0;
+    float4 atmosphere_parameters1;
+    float4 atmosphere_parameters2;
+    float4 atmosphere_parameters3;
+    float4 near_far_invn_invf;
 };
 
 SamplerState s_base;
@@ -48,6 +57,8 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float2 pixel = floor(uv * size) + 0.5;
     float2 invProjection = float2(1 / m_P[0][0], -1 / m_P[1][1]);
     float3 p = viewPoint(pixel, size, invProjection);
+    [branch] if (p.z >= 0.9 * near_far_invn_invf.y)
+        return float4(0.5, 0.5, 0.5, 0);
 
     // The game's normal, half the shading normal and half the geometry.
     float2 e = t_normal.SampleLevel(s_normal, pixel / size, 0).xy * 4 - 2;

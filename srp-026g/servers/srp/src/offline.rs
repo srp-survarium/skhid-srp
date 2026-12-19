@@ -715,7 +715,13 @@ mod tests {
     fn only_the_map_files_the_ledger_lacks_are_made() {
         let all = to_make("");
         let stock: Vec<_> = all.iter().filter(|project| project.starts_with("level_")).collect();
-        assert_eq!(stock.len(), 16);
+        // The stock test dictionary supplies Batteries, timed batteries and Team Deathmatch.
+        for level in 1..=8 {
+            for mode in [2, 3, 4] {
+                let day = format!("level_{level:02}/day_{mode}");
+                assert!(stock.iter().any(|&&project| project == day), "missing {day}");
+            }
+        }
         assert!(stock.iter().all(|project| project.contains("/day_")));
         let ledger = format!(
             "built/grid-0123456789abcdef.bin {} 10\n{} {} 9\n",

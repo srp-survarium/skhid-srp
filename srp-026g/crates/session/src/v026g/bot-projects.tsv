@@ -46,3 +46,14 @@ level_05/day_5	level_05/evening_5	level_05/rain_5
 level_06/day_5	level_06/evening_5	level_06/rain_5
 level_07/day_5	level_07/evening_5	level_07/rain_5
 level_08/day_5	level_08/evening_5	level_08/prerain_5
+# London 0.32 rain has additional collision around a barrel. Give it its own grid and sight.
+v032a_level_09/day_2	v032a_level_09/evening_2
+v032a_level_09/rain_2
+v032a_level_09/day_3	v032a_level_09/evening_3
+v032a_level_09/rain_3
+v032a_level_09/day_4	v032a_level_09/evening_4
+v032a_level_09/rain_4
+v032a_level_09/day_5
+v044a_level_09/day_2	v044a_level_09/evening_2	v044a_level_09/rain_2
+v044a_level_09/day_3	v044a_level_09/evening_3	v044a_level_09/rain_3
+v044a_level_09/day_4	v044a_level_09/evening_4	v044a_level_09/rain_4

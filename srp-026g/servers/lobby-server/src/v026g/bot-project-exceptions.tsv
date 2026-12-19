@@ -40,3 +40,14 @@ level_05/day_5	level_05/rain_5	ac0fc2b2bb88cfbcdd18a69f31fb4e58
 # Chemical Plant v0.11 rain adds two shades and two bulbs over covered walkways.
 v011e_level_04/day_2	v011e_level_04/rain_2	e1284c1ca57977475fcf2639831bae16
 v011e_level_04/day_4	v011e_level_04/rain_4	861e953d400334b104813f2c92cef58c
+# London 0.32 evening changes lamps. Its rain layout has separate files.
+v032a_level_09/day_2	v032a_level_09/evening_2	ef64639c8a4ee3e44b98445699017e15
+v032a_level_09/day_3	v032a_level_09/evening_3	c158de9ee8c673b83f8bbc02f8c49fae
+v032a_level_09/day_4	v032a_level_09/evening_4	3fa3da905a051552f103735802c6ef03
+# London 0.42 evening and rain add the same lamp and glass.
+v044a_level_09/day_2	v044a_level_09/evening_2	bd033f35b3af48e7da958d1f8b8e5d69
+v044a_level_09/day_2	v044a_level_09/rain_2	bd033f35b3af48e7da958d1f8b8e5d69
+v044a_level_09/day_3	v044a_level_09/evening_3	b05e50a4254830f8fb14844904513e94
+v044a_level_09/day_3	v044a_level_09/rain_3	b05e50a4254830f8fb14844904513e94
+v044a_level_09/day_4	v044a_level_09/evening_4	12609873ec57af5a53539909b4a00e2f
+v044a_level_09/day_4	v044a_level_09/rain_4	12609873ec57af5a53539909b4a00e2f
