@@ -2,9 +2,16 @@
 //! glass go through their normal passes. Draw the marks once on the same
 //! frame, after bloom and before tone mapping, or before the plain copy.
 //! Keep the mark on a steady projection through the temporal sample cycle.
+//!
+//! With the frame warp on (`SKHID_FRAME_WARP=on`), the first person's forward
+//! surfaces (the glass and the marks) are drawn once more after that, into
+//! the warp's cover, which makes them first person where they hide the world
+//! (frame_warp::glass; docs/notes/frame-warp.md, "Aimed optics"). Off, this
+//! draws as without the warp.
 
 #![forbid(unsafe_code)]
 
+use crate::frame_warp::glass;
 use crate::vostok::render_stage::{self, BeforeBlend, Foreground, ForwardId, MarkView};
 use crate::vostok::{Context, Flow, Lock, NoExit, ScopeReticleOnSurfaceExit, reticle as pattern};
 
@@ -75,34 +82,69 @@ impl Marks {
     }
 }
 
+/// What the late foreground pass met of the first person's forward surfaces.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Met {
+    /// Glass alone (the frame warp's: only noted with the warp on).
+    Glass,
+    /// A mark among them: its redraw is due.
+    Marks,
+}
+
 /// A single render thread walks the stages in order. Never hold the
 /// lock across the native call: it enters on_surface for both groups.
 #[derive(Clone, Copy)]
 enum Pass {
     Scene,
-    Pending(ForwardId),
+    Pending(ForwardId, Met),
     Marks(ForwardId, Marks),
+    /// The frame warp's glass pass: every surface of the late pass into its
+    /// cover.
+    Glass(ForwardId),
     Drawn(Marks),
 }
 
 static PASS: Lock<Pass> = Lock::new(Pass::Scene);
 
+/// What on_surface does with a surface.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Surface {
+    Skip,
+    Draw,
+    /// Draw it into the frame warp's cover.
+    Cover,
+}
+
 impl Pass {
-    fn skip(&mut self, ctx: &Context<'_>, pass: Foreground, mark: bool) -> bool {
-        let Foreground::Late(stage) = pass else { return mark };
-        if let Pass::Marks(expected, marks) = self {
-            if stage != *expected || !mark {
-                return true;
+    /// A surface of a foreground pass (`mark` one of the marks): what to do
+    /// with it. `footprint`: a mark's in the marks-only pass; `glass`: whether
+    /// the warp wants the late pass's glass noted.
+    fn surface(&mut self, pass: Foreground, mark: bool, footprint: impl FnOnce() -> Option<Footprint>,
+               glass: impl FnOnce() -> bool) -> Surface {
+        let Foreground::Late(stage) = pass else { return if mark { Surface::Skip } else { Surface::Draw } };
+        match *self {
+            Pass::Marks(expected, marks) => {
+                if stage != expected || !mark {
+                    return Surface::Skip;
+                }
+                if let Some(footprint) = footprint() {
+                    *self = Pass::Marks(expected, marks.include(footprint));
+                }
+                Surface::Draw
             }
-            if let Some(footprint) = render_stage::mark_view(ctx).and_then(Footprint::project) {
-                *marks = marks.include(footprint);
+            Pass::Glass(expected) => if stage == expected { Surface::Cover } else { Surface::Skip },
+            Pass::Scene | Pass::Pending(..) | Pass::Drawn(_) if mark => {
+                *self = Pass::Pending(stage, Met::Marks);
+                Surface::Skip
             }
-            return false;
+            Pass::Pending(..) => Surface::Draw,
+            Pass::Scene | Pass::Drawn(_) => {
+                if glass() {
+                    *self = Pass::Pending(stage, Met::Glass);
+                }
+                Surface::Draw
+            }
         }
-        if mark {
-            *self = Pass::Pending(stage);
-        }
-        mark
     }
 }
 
@@ -115,37 +157,68 @@ pub fn on_surface(ctx: &mut Context<'_>) -> Flow<ScopeReticleOnSurfaceExit> {
         Some(b"weapons/reticles_069/reticle") => true,
         _ => name.is_some_and(stock_mark),
     };
-    if PASS.with(ctx.thread(), |batch| batch.skip(ctx, pass, mark)) {
-        Flow::Exit(ScopeReticleOnSurfaceExit::Skipped)
-    } else {
-        Flow::Continue
+    let thread = ctx.thread();
+    let (surface, first) = PASS.with(thread, |batch| {
+        let was = *batch;
+        let footprint = || render_stage::mark_view(ctx).and_then(Footprint::project);
+        let surface = batch.surface(pass, mark, footprint, || glass::wanted(thread));
+        // the frame's first mark or glass of the late pass
+        let first = matches!(was, Pass::Scene | Pass::Drawn(_)) && matches!(*batch, Pass::Pending(..));
+        (surface, first)
+    });
+    if first && glass::wanted(thread) {
+        glass::met(thread);
+    }
+    match surface {
+        Surface::Skip => Flow::Exit(ScopeReticleOnSurfaceExit::Skipped),
+        Surface::Draw => Flow::Continue,
+        Surface::Cover => {
+            glass::into_cover(thread);
+            Flow::Continue
+        }
     }
 }
 
-/// Only the marks-only pass gets a steady projection. All normal foreground
-/// callers retain the renderer's sample offsets, including the housing and glass.
+/// Only the marks-only pass (and the warp's glass pass after it) gets a
+/// steady projection. All normal foreground callers retain the renderer's
+/// sample offsets, including the housing and glass.
 pub fn on_projection(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if PASS.with(ctx.thread(), |pass| matches!(pass, Pass::Marks(..))) {
+    if PASS.with(ctx.thread(), |pass| matches!(pass, Pass::Marks(..) | Pass::Glass(..))) {
         render_stage::centre_foreground(ctx);
     }
     Flow::Continue
 }
 
 fn finish(ctx: &Context<'_>, site: BeforeBlend) -> Flow<NoExit> {
-    let pending = PASS.with(ctx.thread(), |batch| {
-        let Pass::Pending(stage) = core::mem::replace(batch, Pass::Scene) else { return None };
-        *batch = Pass::Marks(stage, Marks::Empty);
-        Some(stage)
+    let thread = ctx.thread();
+    let pending = PASS.with(thread, |batch| {
+        let Pass::Pending(stage, met) = core::mem::replace(batch, Pass::Scene) else { return None };
+        if met == Met::Marks {
+            *batch = Pass::Marks(stage, Marks::Empty);
+        }
+        Some((stage, met))
     });
-    if let Some(stage) = pending {
+    let Some((stage, met)) = pending else { return Flow::Continue };
+    if met == Met::Marks {
         render_stage::draw_foreground(ctx, site, stage);
-        PASS.with(ctx.thread(), |batch| {
+        PASS.with(thread, |batch| {
             if let Pass::Marks(_, marks) = *batch {
                 *batch = match site {
                     BeforeBlend::AfterBloom => Pass::Drawn(marks),
                     BeforeBlend::Plain => Pass::Scene,
                 };
             }
+        });
+    }
+    if glass::wanted(thread) {
+        let after = PASS.with(thread, |batch| match *batch {
+            Pass::Drawn(marks) => Some(marks),
+            _ => None,
+        });
+        glass::cover(thread, || {
+            PASS.with(thread, |batch| *batch = Pass::Glass(stage));
+            render_stage::draw_foreground(ctx, site, stage);
+            PASS.with(thread, |batch| *batch = after.map_or(Pass::Scene, Pass::Drawn));
         });
     }
     Flow::Continue
@@ -172,6 +245,49 @@ pub fn on_plain(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const STAGE: ForwardId = ForwardId::test(15);
+    const LATE: Foreground = Foreground::Late(STAGE);
+
+    /// Off (no glass wanted), the late pass skips each mark and asks for its
+    /// redraw, draws the rest, and leaves the frame's state alone for them;
+    /// the early pass skips the marks; the redraw draws marks alone, of its
+    /// own stage.
+    #[test]
+    fn without_the_warp_the_marks_are_drawn_once_after_bloom() {
+        let off = || false;
+        let mut pass = Pass::Scene;
+        assert!(pass.surface(Foreground::Early, true, || None, off) == Surface::Skip);
+        assert!(pass.surface(Foreground::Early, false, || None, off) == Surface::Draw);
+        assert!(pass.surface(LATE, false, || None, off) == Surface::Draw);
+        assert!(matches!(pass, Pass::Scene), "glass alone asks nothing without the warp");
+        assert!(pass.surface(LATE, true, || None, off) == Surface::Skip);
+        assert!(pass.surface(LATE, false, || None, off) == Surface::Draw);
+        assert!(matches!(pass, Pass::Pending(stage, Met::Marks) if stage == STAGE));
+        let mut redraw = Pass::Marks(STAGE, Marks::Empty);
+        assert!(redraw.surface(LATE, false, || None, off) == Surface::Skip);
+        assert!(redraw.surface(Foreground::Late(ForwardId::test(13)), true, || None, off) == Surface::Skip);
+        assert!(redraw.surface(LATE, true, || Some(Footprint(1)), off) == Surface::Draw);
+        assert!(matches!(redraw, Pass::Marks(_, Marks::One(Footprint(1)))));
+    }
+
+    /// On, the late pass's first glass is noted (drawn as before), a mark
+    /// after it still asks for its redraw, and the glass pass covers every
+    /// surface of its stage, marks too.
+    #[test]
+    fn with_the_warp_the_glass_is_noted_and_covered() {
+        let on = || true;
+        let mut pass = Pass::Scene;
+        assert!(pass.surface(LATE, false, || None, on) == Surface::Draw);
+        assert!(matches!(pass, Pass::Pending(_, Met::Glass)));
+        assert!(pass.surface(LATE, true, || None, on) == Surface::Skip);
+        assert!(matches!(pass, Pass::Pending(_, Met::Marks)));
+        let mut cover = Pass::Glass(STAGE);
+        assert!(cover.surface(LATE, false, || None, on) == Surface::Cover);
+        assert!(cover.surface(LATE, true, || None, on) == Surface::Cover);
+        assert!(cover.surface(Foreground::Late(ForwardId::test(13)), true, || None, on) == Surface::Skip);
+        assert!(cover.surface(Foreground::Early, true, || None, on) == Surface::Skip);
+    }
 
     #[test]
     fn both_bounds_fit_beside_phase_and_flags() {

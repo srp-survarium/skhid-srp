@@ -232,6 +232,13 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ForwardId(u32);
 
+#[cfg(test)]
+impl ForwardId {
+    pub const fn test(id: u32) -> ForwardId {
+        ForwardId(id)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum Foreground {
     Early,
