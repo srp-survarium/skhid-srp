@@ -165,6 +165,96 @@ fn a_sandbox_build_on_a_shop_gun_is_stock_with_what_was_asked() {
     assert!(tested_gun(&account, &ask, &modules).is_err());
 }
 
+/// An owned gun's build (the workshop's ask with a round, a sandbox on an owned gun): each module
+/// the gun holds in the same slot keeps its record and item id (its chosen reticle is the item's),
+/// the second sight with the asked side; a different module, or one the gun does not hold, is new;
+/// a shop gun's build is as before; nothing of the account is written.
+#[test]
+fn an_owned_build_keeps_the_records_of_the_modules_the_gun_holds() {
+    let mut account = Account::new("Alice");
+    let pistol = account.kits[0].slots[7].unwrap().item_id;
+    let pistol_dict = account.item(pistol).unwrap().dict_id;
+    // Any five items of the data as the modules of a made-up table: two scopes, a muzzle device, a
+    // grip and a second sight.
+    let mut others = Dictionary::shared().items.iter().map(|item| item.dict_id).filter(|&id| id != pistol_dict && id != dict("camo_city"));
+    let mut next = || others.next().expect("an item of the data");
+    let (scope, scope_b, muzzle, grip, second) = (next(), next(), next(), next(), next());
+    let modules = fixtures::modules(&[
+        (pistol_dict, scope, Kind::Scope),
+        (pistol_dict, scope_b, Kind::Scope),
+        (pistol_dict, muzzle, Kind::Muzzle),
+        (pistol_dict, grip, Kind::Grip),
+        (pistol_dict, second, Kind::SecondSight),
+    ]);
+    // The gun as the account has it: its camouflage, scope, muzzle device and second sight (left).
+    let camo = account.add_item(dict("camo_city"), lobby::FULL_CONDITION);
+    let scope_id = account.add_item(scope, lobby::FULL_CONDITION);
+    let muzzle_id = account.add_item(muzzle, lobby::FULL_CONDITION);
+    let second_id = account.add_item(second, lobby::FULL_CONDITION);
+    let left = survarium::v026g::weapon_modules::side_value(Side::Left);
+    let right = survarium::v026g::weapon_modules::side_value(Side::Right);
+    account.item_mut(pistol).unwrap().upgrades = vec![
+        Upgrade { id: camo, a: u32::from(dict("camo_city")), value: 0, param: 2 },
+        Upgrade { id: scope_id, a: u32::from(scope), value: 0, param: 3 },
+        Upgrade { id: muzzle_id, a: u32::from(muzzle), value: 0, param: weapon_kit::MUZZLE_SLOT },
+        Upgrade { id: second_id, a: u32::from(second), value: left, param: weapon_kit::SECOND_SIGHT_SLOT },
+    ];
+    let before = account.clone();
+    let owned = |build: AskBuild| RangeAsk { weapon: pistol_dict, gun: AskGun::Build { item: Some(pistol), build } };
+    let record = |tested: &TestedGun, param: u8| *tested.upgrades.iter().find(|held| held.param == param).unwrap_or_else(|| panic!("no record in {param}"));
+
+    // As it is fitted, a grip added and the second sight on the right: the held ones kept.
+    let tested = tested_gun(
+        &account,
+        &owned(AskBuild { scope: Some(scope), muzzle: Some(muzzle), grip: Some(grip), second_sight: Some((second, AskSide::Right)), ..bare() }),
+        &modules,
+    )
+    .expect("the gun's own fit");
+    assert_eq!(tested.owned, Some(pistol));
+    assert_eq!(record(&tested, 2), Upgrade { id: camo, a: u32::from(dict("camo_city")), value: 0, param: 2 }, "its camouflage");
+    assert_eq!(record(&tested, 3), Upgrade { id: scope_id, a: u32::from(scope), value: 0, param: 3 }, "its scope");
+    assert_eq!(record(&tested, weapon_kit::MUZZLE_SLOT).id, muzzle_id, "its muzzle device");
+    assert_eq!(record(&tested, weapon_kit::GRIP_SLOT), Upgrade { id: 0, a: u32::from(grip), value: 0, param: weapon_kit::GRIP_SLOT }, "a grip it lacks: new");
+    assert_eq!(
+        record(&tested, weapon_kit::SECOND_SIGHT_SLOT),
+        Upgrade { id: second_id, a: u32::from(second), value: right, param: weapon_kit::SECOND_SIGHT_SLOT },
+        "its second sight, on the asked side"
+    );
+    assert_eq!(tested.upgrades.len(), 5);
+    assert_eq!(Some(tested.ammo), usual_ammo(&account, pistol, pistol_dict), "no round asked: its usual");
+
+    // A sandbox's change: another scope, no muzzle device, the second sight left as it is.
+    let tested = tested_gun(&account, &owned(AskBuild { scope: Some(scope_b), second_sight: Some((second, AskSide::Left)), ..bare() }), &modules)
+        .expect("another scope");
+    assert_eq!(record(&tested, 3), Upgrade { id: 0, a: u32::from(scope_b), value: 0, param: 3 }, "another scope: new");
+    assert!(tested.upgrades.iter().all(|held| held.param != weapon_kit::MUZZLE_SLOT && held.id != scope_id), "what was not asked is not fitted");
+    assert_eq!(record(&tested, weapon_kit::SECOND_SIGHT_SLOT), Upgrade { id: second_id, a: u32::from(second), value: left, param: weapon_kit::SECOND_SIGHT_SLOT });
+
+    // Its range profile keeps the kept items' ids; nothing of the account is written.
+    let tested = tested_gun(&account, &owned(AskBuild { scope: Some(scope), muzzle: Some(muzzle), ..bare() }), &modules).unwrap();
+    let profile = range_profile(&account, &tested, 0).expect("a profile");
+    assert_eq!(weapon_1(&profile).instance_id, pistol);
+    assert_eq!(account, before, "nothing of the account is changed");
+
+    // A shop gun's build of the same modules: every record new, as before.
+    let shop = RangeAsk { weapon: pistol_dict, gun: AskGun::Build { item: None, build: AskBuild { scope: Some(scope), muzzle: Some(muzzle), ..bare() } } };
+    let tested = tested_gun(&account, &shop, &modules).unwrap();
+    assert_eq!(tested.owned, None);
+    assert!(tested.upgrades.iter().all(|held| held.id == 0), "a shop build keeps nothing: {:?}", tested.upgrades);
+}
+
+/// A part the gun holds in the same slot keeps its record; another part, or the same part in
+/// another slot, is new.
+#[test]
+fn an_owned_build_keeps_the_record_of_a_part_the_gun_holds() {
+    let held = [Upgrade { id: 77, a: 2682, value: 0, param: 15 }, Upgrade { id: 78, a: 69, value: 0, param: 3 }];
+    let asked = |a: u32, param: u8| Upgrade { id: 0, a, value: 0, param };
+    assert_eq!(keep_held(&held, vec![asked(2682, 15)]), vec![held[0]]);
+    assert_eq!(keep_held(&held, vec![asked(2683, 15)]), vec![asked(2683, 15)]);
+    assert_eq!(keep_held(&held, vec![asked(2682, 16)]), vec![asked(2682, 16)]);
+    assert_eq!(keep_held(&[], vec![asked(2682, 15), asked(69, 3)]), vec![asked(2682, 15), asked(69, 3)]);
+}
+
 /// A kit of the heaviest armour of every slot and the heaviest shop gun: relieved on its armour,
 /// the gun as it was asked.
 #[test]

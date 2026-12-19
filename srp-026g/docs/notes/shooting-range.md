@@ -53,6 +53,9 @@ the presets' (from 2 090 000 000), so below the quick keys' span (`lobby::preset
   weapon 2 and no other ammunition;
 - the kit is the profile's first and only loaded kit; the others go empty and not loaded, as Arms Race's do;
 - an **owned** gun keeps its camouflage, decals and rolled modifications; in the short form also its modules and parts;
+- in the long form an **owned** gun's modules and parts are the ask's, but each one it holds in the same slot keeps
+  its own record and item id (an optic's chosen reticle belongs to its item), a second sight with the asked side; the
+  others' records are new;
 - a **shop** gun is stock: no rolled modification; its modules and parts are the ask's, their records' item ids new
   ones that are no item of the account's;
 - the usual round: the one a kit wearing the owned gun loads for it, else the lowest-level round the gun fires;

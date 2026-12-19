@@ -216,7 +216,7 @@ pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -
         AskGun::Build { item, build } => {
             let owned = item.map(|item| owned_item(account, item, weapon)).transpose()?;
             // An owned gun keeps its cosmetics (decals, camouflage) and rolls; its modules and parts
-            // are the ask's.
+            // are the ask's, a record it holds of the same one kept with its item id (`keep_held`).
             let kept: Vec<Upgrade> = owned
                 .map(|owned| {
                     owned
@@ -229,6 +229,10 @@ pub(crate) fn tested_gun(account: &Account, ask: &RangeAsk, modules: &Modules) -
                 .unwrap_or_default();
             let modifications = owned.map(|owned| owned.modifications.clone()).unwrap_or_default();
             let asked = build_upgrades(weapon, build, modules)?;
+            let asked = match owned {
+                Some(owned) => keep_held(&owned.upgrades, asked),
+                None => asked,
+            };
             let parts = asked.iter().filter(|held| BodySlot::of_byte(held.param).is_some()).count();
             if modifications.len() + parts > limits::MODIFICATIONS {
                 return Err("more rolls and parts than the gun's eight places");
@@ -271,6 +275,23 @@ fn owned_item(account: &Account, item: u32, weapon: u16) -> Result<&Item, Unfit>
         .find(|owned| owned.item_id == item)
         .filter(|owned| owned.dict_id == weapon)
         .ok_or("no item of the account's of that weapon")
+}
+
+/// The asked modules and parts of an owned gun's build (`asked`, item ids 0) against the records
+/// the gun holds (`held`): where it holds the same module or part in the same slot, that record is
+/// kept with its item id (an optic's chosen reticle belongs to its item, a second sight's to the
+/// pair of the gun's and the sight's), a second sight taking the asked side as its value; any other
+/// is made new, as asked.
+fn keep_held(held: &[Upgrade], asked: Vec<Upgrade>) -> Vec<Upgrade> {
+    asked
+        .into_iter()
+        .map(|asked| {
+            held.iter().find(|held| held.param == asked.param && held.a == asked.a).map_or(asked, |held| {
+                let value = if held.param == weapon_kit::SECOND_SIGHT_SLOT { asked.value } else { held.value };
+                Upgrade { value, ..*held }
+            })
+        })
+        .collect()
 }
 
 /// The modules and parts of a sandbox build as the gun's logical records (item ids 0): each that
