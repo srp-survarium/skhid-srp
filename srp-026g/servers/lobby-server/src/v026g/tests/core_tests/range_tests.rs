@@ -139,11 +139,12 @@ fn every_refusal_has_its_code() {
         ask(&mut world, alice, &bad);
         assert_eq!(poll(&mut world, alice), (None, "R1;no;2".into()), "{bad}");
     }
-    // Another account's gun is not this one's.
-    let bob = world.connect("Bob");
-    let (_, bobs) = worn_gun(&world, bob);
-    ask(&mut world, alice, &format!("SR1;{dict};{bobs}"));
+    // An item of the account's of another weapon is not that weapon's (an account's item ids are its own: another
+    // account's are the same numbers).
+    let other = world.account(alice).inventory.iter().find(|owned| owned.dict_id != dict).expect("its stash").item_id;
+    ask(&mut world, alice, &format!("SR1;{dict};{other}"));
     assert_eq!(poll(&mut world, alice).1, "R1;no;2");
+    let bob = world.connect("Bob");
 
     // Busy: in a squad with others.
     form_squad(&mut world, alice, bob);
