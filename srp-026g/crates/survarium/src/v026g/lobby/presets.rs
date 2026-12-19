@@ -227,9 +227,8 @@ pub struct SetPool<'a> {
     pub kits: u8,
     /// The localization key of the name of the first of those sets.
     pub set: &'a str,
-    /// The modifiers atlas's cell of the tree's icon of skill points (`armour_sets::SkillPoints::icon`;
-    /// none only in data the table check refuses: an empty field).
-    pub icon: Option<u32>,
+    /// The modifiers atlas's cell of the tree's icon of skill points (`armour_sets::SkillPoints::icon`).
+    pub icon: u32,
 }
 
 /// Everything the list says ([`preset_list`]).
@@ -393,8 +392,7 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
         .set_points
         .iter()
         .map(|pool| {
-            let icon = pool.icon.map_or_else(String::new, |icon| icon.to_string());
-            format!("{}:{}:{}:{}:{icon}", pool.tree, pool.points, pool.kits, pool.set)
+            format!("{}:{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set, pool.icon)
         })
         .collect();
     names.push(format!("{SET_POINTS};{}", pools.join(",")));

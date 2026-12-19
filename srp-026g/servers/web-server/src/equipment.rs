@@ -521,7 +521,7 @@ fn sets_html(lang: Lang, rows: &[(&Item, &ItemParams, &Armour, Group)]) -> Strin
 pub(crate) fn skill_points_line(lang: Lang, points: SkillPoints) -> (String, String, String) {
     let tree = tree_name(points.tree).map_or_else(|| points.tree.to_string(), |key| modifiers::text(lang, key));
     (
-        points.icon().map_or_else(String::new, |icon| modifiers::glyph(IconSet::Modifier, &icon.to_string())),
+        modifiers::glyph(IconSet::Modifier, &points.icon.to_string()),
         format!("{}: {tree}", modifiers::text(lang, "st_srp_set_skill_points")),
         format!("+{}", points.points),
     )

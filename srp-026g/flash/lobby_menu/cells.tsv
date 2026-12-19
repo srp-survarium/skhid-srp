@@ -15,6 +15,6 @@ LobbyMenu_ModifierIcons	38	30	cells/ammo_crate_time.png	# backpacks: ammo crate 
 LobbyMenu_ModifierIcons	38	31	cells/regen_delay.png	# Rations: regeneration delay (171, regeneration-booster-1.json)
 LobbyMenu_ModifierIcons	38	44	cells/artefact_restore.png	# Pilgrim container: artifact power restored per second (190, artefact-restore-1.json)
 LobbyMenu_ModifierIcons	38	45	cells/wall_pierce.png	# weapons: wall penetration (192, wall-pierce-rolls-1.json)
-LobbyMenu_ModifierIcons	38	46	cells/skill_points_survival.png	# armour sets: skill points in the survival tree, its tab's syringe (armour_sets::TREE_ICONS, set-skill-points.md, scripts/set-skill-points/make_icon.py)
+LobbyMenu_ModifierIcons	38	46	cells/skill_points_survival.png	# armour sets: skill points in the survival tree, its tab's syringe (sets.tsv skill_points/icon, set-skill-points.md, scripts/set-skill-points/make_icon.py)
 LobbyMenu_ModifierIcons	38	47	cells/skill_points_technical.png	# armour sets: skill points in the technical tree, its tab's bear trap
 LobbyMenu_ModifierIcons	38	48	cells/skill_points_anomalies.png	# armour sets: skill points in the artefact tree, its tab's leaf

@@ -438,7 +438,7 @@ fn the_lobbys_tables_are_the_sets() {
         sets,
         format!(
             "set\tpieces\ttree\tpoints\ticon\nzubr_um4\t{}\t0\t0\t\nkeeper\t{keeper}\t0\t0\t\nozk_18kb\t{ozk}\t0\t0\t\n\
-             survivor\t{}\t1\t5\t\nthug\t{}\t0\t0\t\nscout\t{}\t0\t0\t\nexplorer\t{}\t0\t0\t\n\
+             survivor\t{}\t1\t5\t46\nthug\t{}\t0\t0\t\nscout\t{}\t0\t0\t\nexplorer\t{}\t0\t0\t\n\
              chemical\t{}\t0\t0\t\nmarodeur\t{}\t0\t0\t\nshturm\t{}\t0\t0\t\nstalker\t{}\t0\t0\t\n",
             ids(&ZUBR),
             ids(&["scav_torso_4", "scav_legs_4"]),

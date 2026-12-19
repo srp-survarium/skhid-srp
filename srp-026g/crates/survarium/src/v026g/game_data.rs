@@ -336,6 +336,7 @@ pub const TEST_SETS: &str = "key\tvalue\n\
     survivor/pieces[1]\tscav_legs_4\n\
     survivor/skill_points/tree\t1\n\
     survivor/skill_points/points\t5\n\
+    survivor/skill_points/icon\t46\n\
     thug/name\tst_bm_torso_2_name\n\
     thug/pieces[0]\tbm_torso_2\n\
     thug/pieces[1]\tbm_legs_2\n\

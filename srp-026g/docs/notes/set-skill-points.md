@@ -28,13 +28,14 @@ the owner's words leave open.
 
 ## The table (rule 1)
 
-- `<set>/skill_points/tree` (the tree's branch: 3, 4 or 5, a skill id's hundreds) and
-  `<set>/skill_points/points` (5), both or neither. Beside a set's modification lines or instead
-  of them (the owner, 2026-12-19: "lower level sets can give it too": nearly all lower sets have
-  lines already).
+- `<set>/skill_points/tree` (the tree's branch: 3, 4 or 5, a skill id's hundreds),
+  `<set>/skill_points/points` (5) and `<set>/skill_points/icon` (the tree's cell, below), all or
+  none. Beside a set's modification lines or instead of them (the owner, 2026-12-19: "lower level
+  sets can give it too": nearly all lower sets have lines already).
 - The reader refuses, naming the row: points outside 1..=5 (`SetsTable::parse`), two sets of one
   tree with different points (`ArmourSets::resolve`: one pool a tree, mine), a tree the skills tree
-  has no skill of, or one without an icon of its own (`ArmourSets::check_trees`, run by `tables::check`).
+  has no skill of (`ArmourSets::check_trees`, run by `tables::check`), a row without its icon, sets of
+  one tree with two icons or two trees with one (`resolve`).
 - Which sets: the owner, 2026-12-19, "idk, you choose balance wise"; his standing words on sets, that
   they "should slightly improve whole equipment bonuses", "not make them stronger than mixing sets,
   more like bring everything to an equal level". So the points go to sets that are behind, never to
@@ -228,12 +229,12 @@ units stay owned in the stash. No second mechanism:
     with inward teeth, the hinges at both ends and the pressure plate (its springs left out); not
     the stock wrench and hammer (cell 20);
   - anomalies, cell 48: the tab's leaf, its stem at the lower left, its midrib a groove.
-  `armour_sets::TREE_ICONS` is the one place a tree's icon is named (`SkillPoints::icon`): the
-  lobby's `Sets` table (`icon`) and the presets list's `P;` row carry it to the set card and the
-  skills window's set points, the wiki and the site read it (their `mods/<cell>` files come with
-  the release's icon build, which cuts every drawn cell). A set of a tree without an icon is refused
-  by the table check (`ArmourSets::check_trees`, `tables::check`: `srp` at start,
-  `srp-check-game-data`).
+  The icon is the table's: each set's row names its tree's cell (`skill_points/icon`), and the reader
+  holds the sets of a tree to one icon and two trees to two (`ArmourSets::resolve`); a row without
+  its icon is refused, naming it (`SetsTable::parse`). So a tree that gets such a set without an icon
+  of its own fails the table check. The lobby's `Sets` table (`icon`) and the presets list's `P;` row
+  carry it to the set card and the skills window's set points, the wiki and the site read it (their
+  `mods/<cell>` files come with the release's icon build, which cuts every drawn cell).
 - Texts in every `client-patches/localization/*.tsv`.
 
 ## In a match: ordinary skill points

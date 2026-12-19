@@ -368,7 +368,7 @@ fn set_bonus(worn: &[u16], lang: Lang) -> Vec<Value> {
         .collect();
     lines.extend(set.skill_points().map(|points| {
         let (_, name, value) = crate::equipment::skill_points_line(lang, points);
-        let icon = points.icon().and_then(|icon| icons::url(IconSet::Modifier, &icon.to_string()));
+        let icon = icons::url(IconSet::Modifier, &points.icon.to_string());
         json!({ "icon": icon, "name": name, "value": value, "tone": modifiers::Tone::Gain.word() })
     }));
     lines
