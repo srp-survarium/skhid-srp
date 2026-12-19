@@ -7,11 +7,11 @@ name = "device_context"
 patch = 423
 uses = ["mouse_stream"]
 
-# the process's start, after the other patches' (orders 0 to 6): the switch read, the site written
+# the process's start, after the other patches' (orders 0 to 7): the switch read, the site written
 [[hook]]
 site = "memory.arenas_ready"
 handler = "on_start"
-order = 7
+order = 8
 
 # device::create with the device just made: our context in its +180h
 [[hook]]
