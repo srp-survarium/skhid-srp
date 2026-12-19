@@ -792,11 +792,11 @@ package
                {
                   Launch.tick();
                }
-               var sent:int = calls().slice(start).filter(function(c:String, n:int, a:Array):Boolean
+               var polled:int = calls().slice(start).filter(function(c:String, n:int, a:Array):Boolean
                {
                   return c == "request_players_range 2099000000 1";
                }).length;
-               require(sent == 90,sent + " polls before the time-out, not 90");
+               require(polled == 90,polled + " polls before the time-out, not 90");
                require(Launch.running == false && Launch.shownText == english["st_srp_range_no_answer"],"after 90 polls the box shows " + Launch.shownText);
                require(Launch.canGo() == true,"the entry is not offered after the time-out");
                trace("INVMENU the range's launch: " + calls().length + " calls, the link clicked " + count("video_tutorial_link_clicked") + " time(s)");
