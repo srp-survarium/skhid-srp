@@ -1182,6 +1182,7 @@ va	name	location	role	basis
 0x0013d010	vostok::render::renderer::render	stack+24	scene-draw callback reference	inferred
 0x0013d010	vostok::render::renderer::render	stack+28	default font pointer	inferred
 0x0013d010	vostok::render::renderer::render	[EBX+0DCh] at 0x13DE1F	the frame's event query: waited for (event_query::wait 0x3CF4B0) right after this frame's Present, then ended again (0x13DE3E, ID3D11DeviceContext::End, vtable +70h), so each wait is for the GPU to have done the frame before's commands up to its Present; with r_gpu_sync (byte 0xA71BF7) 0 none of it runs (je 0x13DE5F at 0x13DDD3); patch 422's site renderer.gpu_waited	observed
+0x0013d010	vostok::render::renderer::render	EAX at 0x13DD59	the Present's HRESULT (res_render_output::present 0x13DD46), neither DXGI_ERROR_DEVICE_REMOVED nor DXGI_ERROR_DEVICE_RESET; patch 420's site renderer.present_kept	observed
 0x0013e010	vostok::render::renderer::foreground_begin	stack+4	renderer receiver	inferred
 0x0013e120	vostok::render::renderer::foreground_end	EAX	renderer receiver	inferred
 0x0013f600	vostok::render::renderer::draw_stages_stats	stack+4	font pointer	inferred
@@ -1986,8 +1987,10 @@ va	name	location	role	basis
 0x001bd200	vostok::render::stage_screen_image::stage_screen_image	ESI	stage owner	observed
 0x001bd200	vostok::render::stage_screen_image::stage_screen_image	EAX	renderer_context pointer stored at stage+4	observed
 0x001bd200	vostok::render::stage_screen_image::stage_screen_image	ECX	renderer owner pointer stored at stage+8	observed
+0x001bd200	vostok::render::stage_screen_image::stage_screen_image	ESI	the stage (vtable 0x9F611C written at 0x1BD22D, returned in EAX at 0x1BD2AE); made by renderer::renderer (0x13AB51), which registers its own constant hosts; patch 420's site screen_image.constructed at 0x1BD2AD	observed
 0x001bd320	vostok::render::stage_screen_image::execute	ECX	screen-image stage receiver	inferred
 0x001bd320	vostok::render::stage_screen_image::execute	stack+4	owned texture smart-pointer value	inferred
+0x001bd320	vostok::render::stage_screen_image::execute	EAX at 0x1BD3D4	the backend ([2260490h], 0x1BD3CF) with technique 0's pass applied (0x1BD3CA) and no depth-stencil for the flush (+299Ch := 0, 0x1BD3B5); patch 420's site screen.warp	observed
 0x001bde20	vostok::render::lights_db::add_light	ECX	lights_db receiver (EDI): a vector of 8-byte (light pointer, id) records at +0/+4, kept sorted by id (binary search 0x1BDE48..0x1BDE7F); a type-4 light (the sun) is not inserted, its id goes to +2010h (0x1BDE30..0x1BDE45)	observed
 0x001bde20	vostok::render::lights_db::add_light	EAX	light ID copied to ESI	inferred
 0x001bde20	vostok::render::lights_db::add_light	stack+4	light_props pointer; type discriminator at+0x64	inferred
@@ -4209,6 +4212,7 @@ va	name	location	role	basis
 0x003d0b80	vostok::render::res_texture::create_shader_resource_view	ESI	the hardware resource (ID3D11Resource::GetType through [esi]+1Ch at 0x3D0BA7, ID3D11Texture2D::GetDesc +28h at 0x3D0BC3); set_hw_texture passes its new resource (mov esi,ebp 0x3D0E2A)	observed
 0x003d0b80	vostok::render::res_texture::create_shader_resource_view	stack+4	a byte given to 0x3D0A80 in DL with the texture format in EAX (0x3D0C3A): the view format's pick	observed
 0x003d0b80	vostok::render::res_texture::create_shader_resource_view	stack+8	a byte: nonzero makes no view, EAX 0 (0x3D0C85)	observed
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	at 0x3D0C49..0x3D0C7D	the view's format of a depth texture's (0x3D0A80 before it keeps a depth format as it is): R32_TYPELESS (27h) R32_FLOAT, R24G8_TYPELESS (2Ch) R24_UNORM_X8_TYPELESS (2Eh); a single-sampled texture of one slice a Texture2D view of its mips (0x3D0C14); the render output's depth (update_depth_stencil_buffer 0x3D0040) and render scale's (create_render_target, depth-stencil usage) are R24G8_TYPELESS	observed
 0x003d0d70	vostok::render::res_texture::set_hw_texture	EAX	res_texture receiver	inferred
 0x003d0d70	vostok::render::res_texture::set_hw_texture	stack+4	new COM hardware resource	inferred
 0x003d0f80	vostok::render::res_texture::map2D	ESI	res_texture receiver	inferred
@@ -4290,6 +4294,7 @@ va	name	location	role	basis
 0x003d5ac0	vostok::render::textures_handler<0>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
 0x003d5b50	vostok::render::textures_handler<2>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
 0x003d5c90	vostok::render::textures_handler<1>::apply	entry ESP+4	texture-handler receiver, saved before argument-slot reuse	observed
+0x003d5c90	vostok::render::textures_handler<1>::apply	at 0x3D5CB3..0x3D5CFB	fill_changes_buffer's views from the handler's +4 to its count, each bound alone by PSSetShaderResources (the context's vtable +20h), a null view skipped, none compared with what the device holds (the copy at +20Ch is written after): the engine never unbinds a pixel texture, and rebinds every slot of a list made current	observed
 0x003d5be0	vostok::render::textures_handler<>::reset	ESI	the textures handler (lea esi,[edi+1720h], 0x11BC79)	observed
 0x003d6430	vostok::render::textures_handler<>::assign	EDX	the textures handler (lea edx,[edi+1720h], 0x3DAFEC)	observed
 0x003d6430	vostok::render::textures_handler<>::assign	ESI	the new texture list, or 0 (compared with backend +1720h, 0x3DAFE6)	observed
@@ -4391,6 +4396,7 @@ va	name	location	role	basis
 0x003dadd0	vostok::render::shader_buffer::shader_buffer	entry ESP+4	buffer byte size stored at receiver+0xC and divided by16	observed
 0x003daee0	vostok::render::shader_buffer::lock_write_discard	ECX	shader-buffer receiver; follows+4 to resource+0x10	observed
 0x003daf80	vostok::render::res_xs<vostok::render::ps_data>::apply	entry ESP+4	shader wrapper receiver	observed
+0x003daf80	vostok::render::res_xs<vostok::render::ps_data>::apply	[EDI+1720h] at 0x3DAFE6	the pixel textures' current list against the program's (the wrapper's +0Ch): the same list skips (je 0x3DB008), else 0x3D6430 makes the program's current and sets backend +6Dh; a set_overwrite (0x3D6960) puts the handler on a copy of its own (+410h, 0x3D6A26), never a program's, so the next apply of any program makes its list current again	observed
 0x003db050	vostok::render::res_xs<vostok::render::gs_data>::apply	entry ESP+4	shader wrapper receiver	observed
 0x003db270	vostok::render::res_xs<vostok::render::vs_data>::apply	entry ESP+4	shader wrapper receiver	observed
 0x003db360	vostok::render::res_xs<vostok::render::vs_data>::res_xs<vostok::render::vs_data>	ESI	VS res_xs construction storage	inferred
@@ -5618,6 +5624,7 @@ va	name	location	role	basis
 0x001ec890	survarium::game::tick	entry ESP+4	the frame's time, to +5850h	observed
 0x001ec890	survarium::game::tick	[ESP+10h] at 0x1ECA34	the frame's game clock in integer ms (0x1EEA90: QueryPerformanceCounter x 1000 / frequency, _allmul 0x424C00, _aulldiv 0x4294D0; 0x1EEDA0 on the replay path); the last frame's at +5854h (written at 0x1ECC47)	observed
 0x001ec890	survarium::game::tick	EDI at 0x1ECA46	the frame's step in ms, clock - [ebx+5854h] (+5854h taken as the clock on the first frame, -1), at most 2000 (0x1ECA4D, +586Bh set when cut); 0 with +52F0h:+52F4h 0 (not paused, the pause's start 0x1ED5EE) skips game_world::tick (vtable+8, 0x1ECBE1) and the call at 0x1ECBFA (je 0x1ECBFF at 0x1ECB79) and vtable+0Ch (0x1ECC34); the scene is drawn on every frame (draw_scene 0x1F7F0 at 0x1ECD57): a frame under a millisecond after the last redraws the scene the last world tick left	observed
+0x001ec890	survarium::game::tick	EBX at 0x1ECD22	the game, before the frame's one draw_scene (0x1F7F0 at 0x1ECD57): the input tick (0x1ECB67), the game world's tick (0x1ECBE1: its move, its players' mt_draw and camera) and the network client's done; patch 420's site game.draw	observed
 0x001ed030	survarium::game::clear_resources	ECX	the game (game vtable slot at 0x9FAC9C): unloads the login and lobby menus (+5390h, +5394h, vtable +28h) and the game world	observed
 0x0021eab0	survarium::login_menu::on_activate	ECX	the login menu (kept in ESI); base_game_scene::on_activate 0x23DD60 first	observed
 0x00220400	survarium::lobby_menu::switch_to_level_loading	entry ESP+4	the lobby menu (kept in EBX)	observed
