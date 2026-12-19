@@ -526,6 +526,20 @@ surface is one shadow-map texel there. Softness exists only as `shadow_map_size_
 texel) and as `shadow_transparency`. The normal offset is 24 / `shadow_map_size` metres
 (9 cm for a 256 map, 2.3 cm for 1024): it detaches contact shadows a little. PROVEN.
 
+**Where a light adds nothing** (pack `light-skip`, `SRP_SKIP_UNLIT` in the sources): both terms are
+exactly 0 before the SSDO factor and the shadow wherever NdotL is 0 (the diffuse term is
+`saturate(NdotL ...)` and the specular one ends `* NdotL`) or a spot's cone factor is 0, and stay 0
+through both: the SSDO factor is the sixth power of a value in 0.5..1.5, the shadow is a saturated
+value or 1. The programs of the pack take the SSDO read and the shadow lookup (the normal offset, the
+two matrices, the 4 or 16 taps) only where `diffuse != 0 || specular != 0`: the same instructions on
+the same values where either is not 0 (a NaN compares not equal and takes them), and where both are 0
+the 0 the lookup would have been multiplied into. The attenuation's floor of 0.001 keeps the terms
+from being 0 beyond the range, so those pixels still take the reads. All of it is level-zero reads
+(`sample_l`, `sample_c_lz`): no gradients inside the branch. The obb and plane spot programs
+(`saturate(mean + shadow_transparency)` with no bias and no normal offset) get the same test, and so
+does the shadow lookup of each shadowed 0.21 body of the lighting pack's programs. Not measured in
+the game.
+
 #### Point light face overlap
 
 OBSERVED on revision 98, classic lobby, 2560×1440, shadow quality 3, Wine and DXVK on a

@@ -9,6 +9,8 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 |---|---|
 | `sm_4_0/point_light_accumulator.ps` | the point light's deferred accumulator, all 16 permutations |
 | `sm_4_0/spot_light_accumulator.ps` | the spot light's, all 16 permutations |
+| `sm_4_0/obb_light_accumulator.ps`, `sm_4_0/plane_spot_light_accumulator.ps` | the box light's and the plane spot's, all 8 permutations of each (shadow quality, shadowed) |
+| `light_skip_pack.py`, `light_skip_proof.py` | the pack `light-skip`: the four families' programs with `/D SRP_SKIP_UNLIT=1`, each shown from its bytecode to draw what the installed one draws (below) |
 | `sm_4_0/pcss.h` | soft shadows (PCSS) for both, compiled in only with `/D PCSS=1` |
 | `fxc.sh` | the compiler, fxc under Wine |
 | `fxc.nix` | fetches and unpacks that compiler from Microsoft's installer |
@@ -22,6 +24,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
+| `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
 
 ## The compiler
 
@@ -47,17 +50,12 @@ must not be used.
 lights.sh check <stock resources.db>
 ```
 
-compiles all 32 permutations and compares them with the shipped DXBC. Expected, and the exit
-status checks it:
-
-```
-                                point   spot
-byte-identical (container, checksum and all)   12/16   12/16
-B = 1 and C = 1 (SSDO + shadowed)                4/16    4/16
-```
-
-The four in the last row have the same instructions, declarations and reflection as the shipped
-ones; fxc schedules one `mov r4.w, l(1.000000)` one instruction later. No source order tried moved it.
+compiles all 48 permutations and compares them with the shipped DXBC. Expected, and the exit
+status checks it: 16 of 16 point, 16 of 16 spot, 8 of 8 obb and 8 of 8 plane spot byte-identical
+(container, checksum and all).
+The SSDO result's direction is decoded on its own (`ssdo.xyz = ssdo.xyz*2 - 1`): decoded with a
+`float4` multiply-add of all four channels, fxc schedules one `mov r4.w, l(1.000000)` one
+instruction later in the four permutations with SSDO and shadows (B = 1, C = 1).
 
 `lights.sh` reads the shipped blobs with `tools/re-kit/common/dbgrab` (build it with cargo; it needs
 `tools/vostok-resources-db`, see `docs/RE-TOOLKIT.md`), or `DBGRAB=<path>`.
@@ -79,6 +77,56 @@ starts with the programs in `three-maps-021-lighting@28`. Rebuild it with
 The builder compiles the `SRP_POINT_FACE` test with and without SSDO and inserts it before the
 map selection in all eight shadowed point-light programs. This preserves the 0.21 lighting and
 the native fallback. See [the stencil measurements](../docs/notes/renderer-026g.md#point-light-face-overlap).
+
+`light-skip` goes over both. With `/D SRP_SKIP_UNLIT=1` the four sources take the SSDO read and the
+shadow lookup inside `[branch] if ( diffuse != 0.0f || specular != 0.0f )`: the SSDO factor
+(0.5^6 to 1.5^6) and the shadow (0 to 1) leave a term that is exactly 0 as it is, so the picture is
+the same and a surface facing away from the light, or outside a spot's cone, costs no shadow taps.
+Rebuild it with `tools/dev python3 srp-026g/shaders/light_skip_pack.py <stock resources.db>
+<lighting pack folder> <point-light-faces pack folder> <new pack folder>`: 32 programs (12 point and
+12 spot, shadowed or with SSDO; 4 obb and 4 plane spot, shadowed). In an installed point or spot
+program the 0.26g body, which must be the source's without the switch, is replaced by the one with
+it, and each shadowed 0.21 body (0.21d's bytecode: no source) gets the same test around its shadow
+lookup, at the instructions the builder pins by the body's hash. The builder writes a program only
+when `light_skip_proof.py` shows it equal to the installed one: both run symbolically, every path;
+with the test true the same expressions, with it false the old outputs with each `0 * factor`
+taken as the 0, the factor finite and not negative whatever its inputs. See
+[renderer-026g.md 4.4](../docs/notes/renderer-026g.md#44-the-light-shaders-point_light_accumulatorps-spot_light_accumulatorps).
+
+## The post blend (`stock/sm_4_0/`, `post_blend_pack.py`)
+
+`stock/sm_4_0/` holds shipped programs' own sources: a file there, compiled as it is with the headers
+beside it, is the shipped bytecode of every permutation of its family, container checksum and all.
+A change of Skhid's to such a program goes behind a define in that file, so the file stays the
+stock source and the pack's program has no copy of it. `complex_post_process_blend.ps` is the first.
+
+The shipped program computes the vignette on every pixel and keeps it with a `movc` only while
+`image_grain_parameters.w` (the environment's `vignette_effect_power`) is above 0.1: fxc flattened
+the `if`. The power is 0 on every match map (`no-vignette-1.json`). With `/D SRP_VIGNETTE_BRANCH=1`
+the `if` is a `[branch]`: one `if_nz` around the block's nine instructions (a `log` and an `exp`
+among them; no texture read), the `movc` a `mov`. The picture is the same for every power: at or
+below 0.1 the `movc` took the colour without the vignette; above it the same nine instructions run
+on the same values, after one `if_nz` more (the lobby, whose power is 3).
+
+Which program draws the blend, and what the pack changes:
+
+| Permutation | Live program | In the pack |
+|---|---|---|
+| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | no |
+| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define |
+| quality 3 with the bokeh depth of field, without and with its image | the stock ones | the stock include records with the DXBC compiled with the define |
+
+Vostok Radar Station (v0.11)'s weathers draw 0.11e's blend instead (`v011w/`, exe patch 350): another
+family with a vignette of its own, not changed here.
+
+```
+tools/dev python3 srp-026g/shaders/post_blend_pack.py <stock resources.db> <three-maps-021-lighting pack folder> <new pack folder>
+```
+
+compiles the source as stock, stops unless all 12 programs are the shipped bytecode, then builds the
+pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
+operations name the lighting pack's programs by hash: a lighting pack version that changes them
+stops `release/build-content` until this pack is built again over it, as a new version.
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 
