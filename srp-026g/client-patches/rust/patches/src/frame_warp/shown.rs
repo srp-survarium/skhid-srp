@@ -15,7 +15,7 @@ use crate::mouse_stream::{Mark, Seq};
 
 /// The pictures kept: at 360 a second, 44 ms of them; the logic asks within
 /// a frame of a press.
-pub const KEPT: usize = 16;
+pub const KEPT: usize = 64;
 
 /// What a picture showed.
 #[derive(Clone, Copy, Debug, PartialEq)]

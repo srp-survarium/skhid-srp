@@ -486,7 +486,7 @@ draw: they save the turned picture, as it was shown. A headless capture moves no
 pictures are turned by nothing.
 
 **The record of each picture** (`frame_warp/shown.rs`, `#![forbid(unsafe_code)]`, behind a lock in
-`frame_warp.rs`). A ring of the last 16 pictures: the frame, `Showing::Unturned` or
+`frame_warp.rs`). A ring of the last 64 pictures (a click is looked up to a frame later: 64 hold 178 ms of pictures at 360 Hz): the frame, `Showing::Unturned` or
 `Showing::Turned { mark, turn, look }` (the mark used, the turn as the two halves, the shown look),
 and `Presented::Waiting` until `renderer.present_kept` fills `Returned { newest }`, the stream's
 newest event then. The click piece asks `frame_warp::on_screen_at(thread, press)`: the last picture
