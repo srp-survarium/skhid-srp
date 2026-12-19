@@ -696,6 +696,9 @@ What stays different:
   to the multiply layer only if applyBlendModeImpl runs after the pop (not read).
 - Lighten, Darken, Subtract, Alpha, Erase, Overwrite and FullAdditive would be wrong; no shipped
   movie uses them.
+- A draw that sets its blend state without applyBlendModeImpl (clearSolidRectangle 0x2B2190, a
+  movie's background of an alpha over 0) while the multiply layer is bound goes into it; the
+  multiply layer is bound only from a Multiply until the next other mode.
 - The post-interface draws (debug lines, triangles, the editor's selections) are opaque or
   alpha-blended in the stock engine (not read): one drawn with blending off and an alpha under 1
   would come out partly transparent.
