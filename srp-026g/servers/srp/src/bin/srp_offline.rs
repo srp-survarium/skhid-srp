@@ -4,6 +4,7 @@
 //! ```text
 //! srp_offline serve [--real <host:port>] [--real-key <64 hex>] [--game <folder>]
 //! srp_offline sync  [--real <host:port>] [--real-key <64 hex>] [--game <folder>]
+//! srp_offline range --setup <file> [--game <folder>]
 //! ```
 //!
 //! `--real`: the real login server; without it `serve` signs in locally
@@ -15,8 +16,11 @@
 //! written, 2 if it could not start; `sync` 0 when nothing waits or what
 //! waited was answered for (or another `srp_offline` has the data), 1 when
 //! the real server cannot be reached (or none is given), 2 on any other
-//! failure. Its log: `game\logs\srp_offline.<UTC start>.log`.
+//! failure; `range` (`srp::range_host`, the shooting range's local host: the setup at `--setup` read and deleted, one
+//! match, `ready <port>` on its standard output and nothing else) 0 once its match is over, 2 if it could not start,
+//! 1 if its match server stopped before its match was over. Its log: `game\logs\srp_offline.<UTC start>.log`.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -26,10 +30,13 @@ use srp::offline::{self, Folders};
 
 const USAGE: &str =
     "usage: srp_offline serve|sync [--real <host:port>] [--real-key <64 hex>] [--game <folder>]";
+const RANGE_USAGE: &str = "usage: srp_offline range --setup <file> [--game <folder>]";
 
 enum Command {
     Serve,
     Sync,
+    /// The setup's file.
+    Range(PathBuf),
 }
 
 struct Arguments {
@@ -43,7 +50,8 @@ fn arguments() -> Result<Arguments, String> {
     let command = match words.next().as_deref() {
         Some("serve") => Command::Serve,
         Some("sync") => Command::Sync,
-        _ => return Err(USAGE.to_owned()),
+        Some("range") => return range_arguments(words),
+        _ => return Err(format!("{USAGE}\n{RANGE_USAGE}")),
     };
     let (mut address, mut key, mut game) = (None, sealed::SKHID, None);
     while let Some(word) = words.next() {
@@ -65,6 +73,30 @@ fn arguments() -> Result<Arguments, String> {
     Ok(Arguments {
         command,
         real: address.map(|address| Real { address, key }),
+        game,
+    })
+}
+
+/// `range`'s: `--setup` once, `--game` at most once, nothing else.
+fn range_arguments(mut words: impl Iterator<Item = String>) -> Result<Arguments, String> {
+    let (mut setup, mut game) = (None, None);
+    while let Some(word) = words.next() {
+        let slot = match word.as_str() {
+            "--setup" => &mut setup,
+            "--game" => &mut game,
+            _ => return Err(format!("{word}?\n{RANGE_USAGE}")),
+        };
+        let value = words
+            .next()
+            .ok_or_else(|| format!("{word} needs a value\n{RANGE_USAGE}"))?;
+        if slot.replace(PathBuf::from(value)).is_some() {
+            return Err(format!("{word} twice\n{RANGE_USAGE}"));
+        }
+    }
+    let setup = setup.ok_or_else(|| format!("--setup is needed\n{RANGE_USAGE}"))?;
+    Ok(Arguments {
+        command: Command::Range(setup),
+        real: None,
         game,
     })
 }
@@ -95,6 +127,7 @@ fn main() -> ExitCode {
         );
     }
     match arguments.command {
+        Command::Range(setup) => range(&folders, &setup),
         Command::Sync => ExitCode::from(offline::sync(&folders, arguments.real.as_ref()) as u8),
         Command::Serve => match offline::serve(&folders, arguments.real) {
             Ok(()) => ExitCode::SUCCESS,
@@ -106,4 +139,29 @@ fn main() -> ExitCode {
             }
         },
     }
+}
+
+/// `srp_offline range`. Its standard output carries the ready line and nothing else, ever: the updater that reads it
+/// is gone once it has the line, so a later write there would fail. Everything else goes to the log; a failure before
+/// the line also to the standard error, if there is one, and never in a way that can panic.
+fn range(folders: &Folders, setup: &std::path::Path) -> ExitCode {
+    use srp::range_host::Failed;
+    let ended = offline::range(folders, setup, std::io::stdout().lock());
+    let code = match &ended {
+        Ok(end) => {
+            log::info!("srp_offline range: over ({end:?})");
+            0
+        }
+        Err(error) => {
+            log::error!("srp_offline range: {error}");
+            if let Failed::Start(_) = error {
+                let _ = writeln!(std::io::stderr(), "srp_offline range: {error}");
+                2
+            } else {
+                1
+            }
+        }
+    };
+    log::logger().flush();
+    ExitCode::from(code)
 }

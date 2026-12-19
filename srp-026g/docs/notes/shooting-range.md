@@ -132,6 +132,39 @@ lobby makes the match with `range_match` in its own match server (its account is
 sends `85` / `82` as for any match. No link, no token, no `prepare`. The match's end reaches the lobby with no result
 (`Settler::match_ended`): the player is back in the lobby, nothing is settled, nothing goes into the offline journal.
 
+## 8a. The local host: `srp_offline range`
+
+    srp_offline.exe range --setup <file> --game <folder>
+
+What the updater starts once it has the setup (`servers/srp`: `offline::range`, `range_host`):
+
+1. Reads the setup file and deletes it (a file that cannot be deleted is a warning of the log); a setup `decode` refuses
+   stops it.
+2. The server's game data, as `serve` makes and reads it, without the bots' maps and without `serve`'s lock file
+   (`offline::range_game_data`): in place when `made-of.txt` (`serve`'s, which also covers the bots' maps) or
+   `made-of-game-data.txt` (`range`'s own) names the game folder's files as they are now; else made of them, written
+   whole through a file named for the process (`server-game-data.<pid>.part`) and moved into place, then its record.
+   A `serve` or another `range` making it at the same moment cannot leave half a file, and makes the same bytes.
+   `range` never writes `made-of.txt`, so a later `serve` still makes its bots' maps.
+3. One match, made with `range_match` and `match_setup` as the offline lobby's, in a match registry of its own,
+   **under the setup's match id** (`MatchRegistry::create_growing_as`, a `GivenMatchId`: never 0, never with the
+   static info's bit; refused while a match has it). Its static info carries `static_id` of that id, as every match's:
+   the id the `82` names and the one of the static info differ, so a game whose match link broke takes the `82` of its
+   range again (`connects_to_match`). Its one human place is the setup's match session's: a game that connects with
+   another session has no seat and is told to disconnect.
+4. The match server alone (`match_server::v026g::run_alone`) on a UDP port of 127.0.0.1 the system gives: no login
+   server, no lobby, no web page, no account database (an empty session store of its own), no bots' maps, no snapshot,
+   no recording, no result beyond "the match is over". Its game is taken to be of the revision of the folder's newest
+   patch (what its clock correction goes by), as `serve`'s sign-in gate has it.
+5. Writes `ready <port>\n` on its standard output, flushed: the only thing it ever writes there (the updater has
+   gone once it read it; everything else goes to the log, `game\logs\srp_offline.<UTC start>.log`).
+6. Exits once the match is over: its player leaves by the menu, its game went silent for 45 s, or no game reached it
+   within 120 s of its making (`range_host::NO_GAME`, the match server's "no client came"; the match is made a moment
+   before `ready`). It waits for the match to leave the server (its linger, 15 s at most) and stops.
+
+Exit codes: 0 when its match is over; 2 when it could not start (before `ready`: logged, and on its standard error if
+it has one); 1 when its match server stopped before its match was over (after `ready`, logged).
+
 ## 9. The range map out of everything else
 
 A map whose project has patrol graphs is a range map (`MapMode::is_range`). `maps::playable` leaves it out: that one
@@ -153,6 +186,7 @@ from then on every game let in has both. No revision number is written in code.
 ## 11. Not proven
 
 - Nothing here was played against a game: the hand-off to 127.0.0.1, the link hook and the local host are the first
-  live test.
+  live test. The local host was tested in-process only, with the match server's scripted client and the 0.69d range's
+  stations on a stock map (`servers/srp/tests/v026g_range_host.rs`).
 - What the game does with a `9E` link while its movie polls was read, not seen.
 - The relief of an overloaded kit was tested on the test data's heaviest pieces only.

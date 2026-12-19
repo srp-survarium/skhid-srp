@@ -3,6 +3,7 @@
 
 pub mod bot;
 pub mod offline;
+pub mod range_host;
 pub mod v026g;
 
 /// The input script of a bot: `match_server::v026g::drive`, here since stage

@@ -10,8 +10,10 @@
 //!   `resources.db` and patches ([`prepare`]), games of their newest
 //!   patch's revision and later let in, until its standard input closes.
 //! - [`sync`]: every local account's waiting records sent to the real server.
+//! - [`range`]: one shooting range match (`crate::range_host`) from the setup the real server made, while the game
+//!   stays online: the server's game data alone ([`range_game_data`]), no lock, no account, no bots' maps.
 //!
-//! One `srp_offline` at a time has the data: [`DataLock`].
+//! One `srp_offline` at a time has the data: [`DataLock`]; `range` reads the game data beside it ([`range_game_data`]).
 
 #![forbid(unsafe_code)]
 
@@ -82,6 +84,12 @@ impl Folders {
     /// What the game data and the maps were made of ([`prepare`]).
     fn made_of(&self) -> PathBuf {
         self.data.join("made-of.txt")
+    }
+
+    /// What the game data alone was made of, when `range` made it ([`range_game_data`]): never [`Self::made_of`],
+    /// which says the bots' maps are made too.
+    fn game_data_made_of(&self) -> PathBuf {
+        self.data.join("made-of-game-data.txt")
     }
 
     fn logs(&self) -> PathBuf {
@@ -284,7 +292,7 @@ pub fn serve(folders: &Folders, real: Option<Real>) -> Result<(), String> {
 pub fn prepare(
     folders: &Folders,
 ) -> Result<&'static survarium::v026g::game_data::GameData, String> {
-    use resources_db::server::{PatchFile, archives_in, build, url_in};
+    use resources_db::server::archives_in;
     let (db, patches) = archives_in(&folders.game).map_err(|error| error.to_string())?;
     let made_of = made_of(std::iter::once(&db).chain(&patches))
         .map_err(|error| format!("{}: {error}", folders.game.display()))?;
@@ -297,20 +305,7 @@ pub fn prepare(
             patches.len()
         );
         let _ = fs::remove_file(folders.made_of());
-        // The data names the URLs the players' updater takes a patch from;
-        // the offline server offers none.
-        let patches: Vec<PatchFile> = patches
-            .iter()
-            .map(|path| PatchFile {
-                path: path.clone(),
-                urls: vec![url_in(
-                    "http://127.0.0.1/offline",
-                    &path.file_name().unwrap_or_default().to_string_lossy(),
-                )],
-            })
-            .collect();
-        let built = build(&db, &patches, None).map_err(|error| error.to_string())?;
-        write_whole(&folders.game_data(), &built.bytes)?;
+        write_whole(&folders.game_data(), &built_game_data(&db, &patches)?)?;
     }
     let data = survarium::v026g::game_data::init_from(&folders.game_data())
         .map_err(|error| error.to_string())?;
@@ -320,6 +315,79 @@ pub fn prepare(
         log::info!("srp_offline: the game data and the bots' maps are made");
     }
     Ok(data)
+}
+
+/// The server's game data made of `db` and `patches`: its bytes.
+fn built_game_data(db: &Path, patches: &[PathBuf]) -> Result<Vec<u8>, String> {
+    use resources_db::server::{PatchFile, build, url_in};
+    // The data names the URLs the players' updater takes a patch from;
+    // the offline server offers none.
+    let patches: Vec<PatchFile> = patches
+        .iter()
+        .map(|path| PatchFile {
+            path: path.clone(),
+            urls: vec![url_in(
+                "http://127.0.0.1/offline",
+                &path.file_name().unwrap_or_default().to_string_lossy(),
+            )],
+        })
+        .collect();
+    let built = build(db, &patches, None).map_err(|error| error.to_string())?;
+    Ok(built.bytes)
+}
+
+/// `srp_offline range`'s game data: as [`prepare`] makes and reads it, without the bots' maps and without the
+/// [`DataLock`], which a running `serve` holds for as long as it runs. In place when `made-of.txt` ([`prepare`]'s) or
+/// `made-of-game-data.txt` (this function's) names the game folder's files as they are now.
+///
+/// Safe beside a `serve` or another `range` that makes it at the same moment: each writes the data whole through a
+/// file of its own and moves it into place, then its own record, so a reader finds the old data or a new one, never
+/// half of one, and two builders of the same files write the same bytes. It never writes `made-of.txt`: a `serve`
+/// after it still makes its bots' maps (and the game data again, once).
+pub fn range_game_data(
+    folders: &Folders,
+) -> Result<&'static survarium::v026g::game_data::GameData, String> {
+    use resources_db::server::archives_in;
+    let (db, patches) = archives_in(&folders.game).map_err(|error| error.to_string())?;
+    let made_of = made_of(std::iter::once(&db).chain(&patches))
+        .map_err(|error| format!("{}: {error}", folders.game.display()))?;
+    let names_now = |record: PathBuf| fs::read_to_string(record).is_ok_and(|kept| kept == made_of);
+    let fresh = folders.game_data().is_file()
+        && (names_now(folders.made_of()) || names_now(folders.game_data_made_of()));
+    if !fresh {
+        log::info!(
+            "srp_offline range: making the server's game data of {} and {} patch(es) (minutes)",
+            db.display(),
+            patches.len()
+        );
+        write_whole_alone(&folders.game_data(), &built_game_data(&db, &patches)?)?;
+        write_whole_alone(&folders.game_data_made_of(), made_of.as_bytes())?;
+        log::info!("srp_offline range: the game data is made");
+    }
+    survarium::v026g::game_data::init_from(&folders.game_data()).map_err(|error| error.to_string())
+}
+
+/// `srp_offline range`: the setup at `setup` read and deleted, the game data ([`range_game_data`]), and its one match
+/// hosted (`crate::range_host`): `ready <port>\n` to `ready`, and nothing else, then back when the match is over.
+pub fn range(
+    folders: &Folders,
+    setup: &Path,
+    ready: impl Write,
+) -> Result<match_server::v026g::MatchEnd, crate::range_host::Failed> {
+    use crate::range_host::{Failed, Host, NO_GAME};
+    use session::v026g::range_setup::RangeSetup;
+    let bytes = fs::read(setup).map_err(|error| Failed::Start(format!("{}: {error}", setup.display())))?;
+    // Read once: it names the player's match session.
+    if let Err(error) = fs::remove_file(setup) {
+        log::warn!("srp_offline range: {} is not deleted: {error}", setup.display());
+    }
+    let setup =
+        RangeSetup::decode(&bytes).map_err(|error| Failed::Start(format!("the setup: {error}")))?;
+    let data = range_game_data(folders).map_err(Failed::Start)?;
+    // The one game that connects is this folder's, whose files the data is made of: it has the newest patch.
+    let revision = lobby_server::v026g::newest_patch_revision(data);
+    let host = Host::bind(&setup).map_err(Failed::Start)?;
+    host.serve(ready, revision, NO_GAME)
 }
 
 /// The bots' maps' files (`mapdata-dump`'s) of the maps played against bots whose file the updater's ledger
@@ -399,6 +467,21 @@ fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let part = path.with_extension("part");
     fs::write(&part, bytes).map_err(at)?;
     fs::rename(&part, path).map_err(at)
+}
+
+/// [`write_whole`] through a file of this process's own (`<name>.<process id>.part`): never half a file, and never one
+/// another process writes at the same moment.
+fn write_whole_alone(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let at = |error: io::Error| format!("{}: {error}", path.display());
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(at)?;
+    }
+    let part = path.with_extension(format!("{}.part", std::process::id()));
+    let written = fs::write(&part, bytes).and_then(|()| fs::rename(&part, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    written.map_err(at)
 }
 
 /// The log of this run: `game\logs\srp_offline.<UTC start>.log`, every line
