@@ -23,6 +23,20 @@ struct gbuffer_output
 	float4	surface_parameters	: SV_Target2;
 };
 
+
+float2 calculate_sequence_tc( float2 tc, float size_u, float size_v, float start_frame, float time, float border )
+{
+	const float num_images 		= 	size_u * size_v;
+	const float index 			= 	num_images * frac(time + start_frame / num_images + num_images);
+	const float index_v			=	floor(floor(index) / floor(size_u));
+	const float index_u			=	floor(index - size_u * index_v);
+	const float2 uv_pos			=	float2(index_u, index_v) / float2(size_u, size_v);
+	const float2 uv_size		=	(1.0f).xx / float2(size_u, size_v);
+	const float inset = border / 1024.f;
+	tc = frac(tc) * (1.f - 2.f * inset) + inset;
+	return uv_pos + tc * uv_size;
+}
+
 gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFrontFace)
 {
 	material_parameters parameters	= get_material_parameters(input);
@@ -35,15 +49,14 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 #if CONFIG_SEQUENCE
 	// a frame sequence (an atlas of sequence_parameters.xy frames at .w frames a second), each frame inset by
 	// .z texels of a 1024 atlas; apply_sequence_to_normals_only keeps the other maps on the mesh's own uv
-	float sequence_border			= sequence_parameters.z / 1024.f;
-	float2 sequence_tc				= psf_calculate_sequence_tc( frac( parameters.tc ) * ( 1.f - 2.f * sequence_border ) + sequence_border, sequence_parameters.x, sequence_parameters.y, 0.f, sequence_parameters.w * scene_time );
+	float2 sequence_tc				= calculate_sequence_tc( parameters.tc, sequence_parameters.x, sequence_parameters.y, 0.f, sequence_parameters.w * scene_time, sequence_parameters.z );
 	normal_tc						= sequence_tc;
 	parameters.tc					= lerp( sequence_tc, parameters.tc, apply_sequence_to_normals_only );
 #endif // #if CONFIG_SEQUENCE
 
 	// only the normal turns to the viewer on back faces
 	float face						= front_face ? 1 : -1;
-#if CONFIG_TNORMAL || CONFIG_USE_NORMAL_WAVES || ( CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_VERTEX_BLENDED_NORMAL )
+#if CONFIG_TNORMAL || CONFIG_USE_NORMAL_WAVES || CONFIG_TALPHABLENDED_NORMAL || ( CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_VERTEX_BLENDED_NORMAL )
 	parameters.tangent_to_viewspace[0].z	*= face;
 	parameters.tangent_to_viewspace[1].z	*= face;
 	parameters.tangent_to_viewspace[2].z	*= face;
@@ -57,18 +70,6 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 #if CONFIG_TDIFFUSE
 	color							= color * t_base.Sample( s_anisotropic, parameters.tc );
 #endif // #if CONFIG_TDIFFUSE
-
-#if CONFIG_VERTEX_BLENDED_TECHNIQUE
-	// the vertex colour's alpha blends a second material in: its weight is the vertex's, sharpened by a
-	// mask (the tiled mask, or the base's alpha)
-	float2 vertex_blend_tc			= parameters.tc * vertex_blend_parameters.z;
-#	if CONFIG_VERTEX_BLENDED_TILED_MASK
-	float vertex_blend				= get_vertex_blend( parameters.vertex_blend, t_vertex_blended_tiled_mask.Sample( s_anisotropic, psf_rotate_tc( parameters.tc, 0.5f, vertex_blend_tiled_mask_parameters.y, vertex_blend_tiled_mask_parameters.z ) * vertex_blend_tiled_mask_parameters.x ).x );
-#	else
-	float vertex_blend				= get_vertex_blend( parameters.vertex_blend, color.a );
-#	endif
-#endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE
-
 #if CONFIG_USE_DIFFUSE_MASKED_COLOR
 #	if CONFIG_USE_DIFFUSE_MASKED_COLOR_BY_HUE
 	float3 masked_color				= mul( color.rgb, float3x3( hue_matrix_component_x, hue_matrix_component_y, hue_matrix_component_z ) );
@@ -78,8 +79,24 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	color.rgb						= lerp( color.rgb, masked_color, t_diffuse_color_mask.Sample( s_linear, parameters.tc ).x );
 #endif // #if CONFIG_USE_DIFFUSE_MASKED_COLOR
 
+#if CONFIG_VERTEX_BLENDED_TECHNIQUE
+	// the vertex colour's alpha blends a second material in: its weight is the vertex's, sharpened by a
+	// mask (the tiled mask, or the base's alpha)
+#	if CONFIG_VERTEX_BLENDED_TILED_MASK
+	float vertex_blend_mask			= t_vertex_blended_tiled_mask.Sample( s_anisotropic, psf_rotate_tc( parameters.tc, 0.5f, vertex_blend_tiled_mask_parameters.y, vertex_blend_tiled_mask_parameters.z ) * vertex_blend_tiled_mask_parameters.x ).x;
+#	else
+	float vertex_blend_mask			= color.a;
+#	endif
+	float2 vertex_blend_tc			= parameters.tc * vertex_blend_parameters.z;
+#	if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1
+	float3 vertex_blended_color		= t_vertex_blended_diffuse.Sample( s_anisotropic, vertex_blend_tc ).rgb;
+#	endif
+	float vertex_blend				= get_vertex_blend( parameters.vertex_blend, vertex_blend_mask );
+#endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE
+
+
 #if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1
-	color.rgb						= lerp( t_vertex_blended_diffuse.Sample( s_anisotropic, vertex_blend_tc ).rgb, color.rgb, vertex_blend );
+	color.rgb						= lerp( vertex_blended_color, color.rgb, vertex_blend );
 #endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1
 #if CONFIG_TDETAIL
 	color.rgb						*= t_detail.Sample( s_anisotropic, parameters.detail_tc * ditail_texture_tile ).x * 2.f;
@@ -113,10 +130,10 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	fresnel							+= specular_fresnel_roughness_parameters.y * t_fresnel.Sample( s_anisotropic, parameters.tc ).g;
 #endif // #if CONFIG_TFRESNEL
 
-#if CONFIG_TNORMAL
-#	if CONFIG_TALPHABLENDED_NORMAL
+#if CONFIG_TALPHABLENDED_NORMAL
 	float3 alphablended_normal		= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_alphablended_normal, parameters.tc ) ) );
-#	endif // #if CONFIG_TALPHABLENDED_NORMAL
+#endif // #if CONFIG_TALPHABLENDED_NORMAL
+#if CONFIG_TNORMAL
 #	if CONFIG_TDETAIL_NORMAL
 	float2 detail					= ( t_detail_normal.Sample( s_anisotropic, parameters.tc * detail_normal_parameters.zw ).wy * 2.f - 1.f ) * detail_normal_parameters.xy;
 	float3 normal_details			= ( ( 1.f - roughness ) * ( 1.f - roughness ) ) * float3( detail.x, -detail.y, 0.f );
@@ -124,14 +141,14 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 #	else // #if CONFIG_TDETAIL_NORMAL
 	float3 normal					= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, normal_tc ) ) );
 #	endif // #if CONFIG_TDETAIL_NORMAL
-#	if CONFIG_TALPHABLENDED_NORMAL
-	normal							= lerp( alphablended_normal, normal, t_alphablended_diffuse.Sample( s_detail, parameters.detail_tc ).a );
-#	endif // #if CONFIG_TALPHABLENDED_NORMAL
 #elif CONFIG_USE_NORMAL_WAVES
 	float waves_time				= normal_waves_parameters.x * scene_time;
 	float3 waves					= psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( 0.5f, 0.7f ) ) * normal_waves_parameters.z ) + psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( -0.8f, -0.2f ) ) * normal_waves_parameters.z * 1.25f ) + psf_tnormal( t_normal_waves, ( parameters.tc + waves_time * float2( -0.1f, 0.1f ) ) * normal_waves_parameters.z * 1.5f );
 	float3 normal					= mul( parameters.tangent_to_viewspace, normalize( waves ) * normal_waves_parameters.y );
 #endif // #if CONFIG_TNORMAL
+#if CONFIG_TALPHABLENDED_NORMAL
+	normal							= lerp( alphablended_normal, normal, t_alphablended_diffuse.Sample( s_detail, parameters.detail_tc ).a );
+#endif // #if CONFIG_TALPHABLENDED_NORMAL
 #if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_VERTEX_BLENDED_NORMAL
 	float3 vertex_blended_normal	= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_vertex_blended_normal, vertex_blend_tc ) ) );
 	normal							= lerp( vertex_blended_normal, normal, vertex_blend );
