@@ -10,7 +10,8 @@
 //!    one up, of the same kind. An own id the data lacks and [`REMOVED`] does
 //!    not name stops srp, naming the item: never a bonus dropped unsaid.
 //! 2. **A retired kind** ([`REPLACEMENTS`]): the game data took the kind off
-//!    the item's `available_modifications_mask` (`scripts/content-edit/armor.tsv`),
+//!    the item's `available_modifications_mask` (`scripts/content-edit/armor.tsv`,
+//!    `weapon-stats.tsv`),
 //!    so the roll becomes the same grade of another kind.
 //! 3. **A removed kind** ([`REMOVED_KINDS`]): the data has no row of the kind
 //!    and no item takes it. The bonus becomes the lowest grade of a kind the
@@ -83,6 +84,10 @@ pub const REPLACEMENTS: &[(u8, u8)] = &[
     // The owner, 2026-12-03: backpacks no longer roll regeneration (21,
     // #3119); one they rolled becomes ammo crate refill time (54).
     (21, 54),
+    // The Valve (4503) is a single-shot rifle from revision 110 on and has no
+    // round to chamber: a chambering time bonus (6) it rolled becomes the same
+    // grade of weapon weight (7).
+    (6, 7),
 ];
 
 /// `(type, ids)`: the kinds the game data no longer has, each with the ids
@@ -323,6 +328,22 @@ mod tests {
         assert_eq!(replacement(0, 1094), Err(Unreplaced::Unfit { id: 1094, kind: other }));
         // A replacement type the data lacks is refused at start.
         assert!(check_in(&[], &[(21, 63)], table).is_err());
+    }
+
+    /// A chambering time bonus of a gun that no longer rolls one (the Valve)
+    /// becomes the same grade of weapon weight; a gun that rolls it keeps it.
+    #[test]
+    fn a_chambering_bonus_becomes_the_same_grade_of_weapon_weight() {
+        let table = Modifications::shared();
+        let chambering: Vec<u32> = grades(table, 6).collect();
+        let weight: Vec<u32> = grades(table, 7).collect();
+        assert!(!chambering.is_empty());
+        assert_eq!(chambering.len(), weight.len());
+        for (&old, &new) in chambering.iter().zip(&weight) {
+            let replacement = |takes| replacement_in(&[], REPLACEMENTS, table, takes, old);
+            assert_eq!(replacement(1 << 7), Ok(Some(new)));
+            assert_eq!(replacement(1 << 6 | 1 << 7), Ok(None));
+        }
     }
 
     /// The test data with each of two types' two lowest grades taken out, as
