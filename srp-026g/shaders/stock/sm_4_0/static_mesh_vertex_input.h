@@ -44,13 +44,13 @@ struct vertex_output_struct
 #endif // #if CONFIG_VERTEX_INPUT_TYPE==2
 };
 
-#if CONFIG_USE_DISPLACEMENT
 float		displacement_sequence_array_width;
 float		displacement_sequence_array_height;
 float		displacement_sequence_play_speed;
 
 Texture2D	t_displacement;
 
+#if CONFIG_USE_DISPLACEMENT
 // the height of a displacement sequence (an atlas of frames) under the vertex, the frames blended
 float get_displacement(float2 tc, float3 position)
 {
@@ -145,6 +145,9 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 	parameters.detail_tc 				= input.tc.xy;
 	parameters.normal 					= input.tbn_z.xyz;
 	parameters.tangent_to_viewspace 	= float3x3( input.tbn_x.xyz, input.tbn_y.xyz, input.tbn_z.xyz);
+#if CONFIG_VERTEX_INPUT_TYPE==2
+	parameters.color					= float4( input.color.xyz, input.color_alpha.x);
+#endif // #if CONFIG_VERTEX_INPUT_TYPE==2
 	return parameters;
 }
 

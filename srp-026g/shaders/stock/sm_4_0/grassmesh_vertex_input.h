@@ -11,6 +11,8 @@
 #include "common_cbuffers.h"
 #include "vsf_tangent_space_transform.h"
 
+float4		patch_parameters;
+
 struct vertex_input_struct
 {
 	float4	position					: POSITION;

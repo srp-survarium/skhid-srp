@@ -1,0 +1,40 @@
+#include "common.h"
+#include "luminance.h"
+
+// the four cascades of the sun's shadow map stacked down the left of the screen
+
+Texture2D	cascaded_shadow_map0;
+Texture2D	cascaded_shadow_map1;
+Texture2D	cascaded_shadow_map2;
+Texture2D	cascaded_shadow_map3;
+
+struct vertex_output
+{
+	float4	position	: SV_POSITION;
+	float2	uv			: TEXCOORD0;
+};
+
+float4 main(vertex_output input) : SV_Target
+{
+	float cascade_height	= screen_res.y * 0.25f;
+	float cascade_width		= cascade_height / screen_res.x;
+	int cascade_index		= (int)clamp(input.position.y / cascade_height, 0.f, 3.f);
+
+	clip					(input.uv.x > cascade_width ? -1.f : 1.f);
+
+	float2 uv;
+	uv.x					= frac(input.uv.x / cascade_width);
+	uv.y					= frac(input.uv.y * 4.f);
+
+	if (cascade_index == 0)
+		return cascaded_shadow_map0.SampleLevel(s_nofilter, uv, 0).xxxx;
+	if (cascade_index == 1)
+		return cascaded_shadow_map1.SampleLevel(s_nofilter, uv, 0).xxxx;
+	if (cascade_index == 2)
+		return cascaded_shadow_map2.SampleLevel(s_nofilter, uv, 0).xxxx;
+	if (cascade_index == 3)
+		return cascaded_shadow_map3.SampleLevel(s_nofilter, uv, 0).xxxx;
+
+	clip(-1.f);
+	return 0.f;
+}

@@ -46,6 +46,37 @@ struct vertex_output_struct
 	float2	bone_weights		: TEXCOORD7;
 };
 
+#if SKELETON_MESH_POSITION_ONLY
+// the depth passes (shadow maps, the LPV's geometry): the skinned position only
+void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct output)
+{
+	output.tbn_x				= 0;
+	output.tbn_y				= 0;
+	output.tbn_z				= 0;
+
+	float4x4 m0				= bones_matrices[ input.bones_indices[0] ];
+	float4x4 m1				= bones_matrices[ input.bones_indices[1] ];
+	float4x4 m2				= bones_matrices[ input.bones_indices[2] ];
+	float4x4 m3				= bones_matrices[ input.bones_indices[3] ];
+	float last_weight		= 1.f - input.bones_weights[0] - input.bones_weights[1] - input.bones_weights[2];
+
+	float3 skinned_position		= mul( m0, float4(input.position, 1.f) ).xyz * input.bones_weights[0] +
+							  mul( m1, float4(input.position, 1.f) ).xyz * input.bones_weights[1] +
+							  mul( m2, float4(input.position, 1.f) ).xyz * input.bones_weights[2] +
+							  mul( m3, float4(input.position, 1.f) ).xyz * last_weight;
+
+	float3 position				= mul(m_W, float4(skinned_position, 1.f));
+	float3 view_position		= mul(m_V, float4(position, 1.f));
+
+	output.prev_position		= skinned_position;
+	output.position				= position;
+	output.homogeneous_position	= mul(m_P, float4(view_position, 1.f));
+	output.view_position		= view_position;
+
+	output.tc 					= input.tc;
+	output.bone_weights			= 0;
+}
+#else // #if SKELETON_MESH_POSITION_ONLY
 void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct output)
 {
 	float3 normal				= unpack_normal( unpack_D3DCOLOR( input.normal.xyz));
@@ -106,6 +137,7 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 							  bone_weights_y[ input.bones_indices[3] ] * last_weight;
 	output.tc 					= input.tc;
 }
+#endif // #if SKELETON_MESH_POSITION_ONLY
 
 material_parameters get_material_parameters(inout vertex_output_struct input)
 {

@@ -9,8 +9,15 @@
 
 #include "common_defines.h"
 
+// a family drawing the static meshes in another layout says which before it includes this
 #if CONFIG_VERTEX_INPUT_TYPE==STATIC_VERTEX_INPUT_TYPE || CONFIG_VERTEX_INPUT_TYPE==STATIC_COLORED_VERTEX_INPUT_TYPE
-#	include "static_mesh_vertex_input.h"
+#	if STATIC_MESH_VERTEX_INPUT_LPV
+#		include "static_mesh_vertex_input_lpv.h"
+#	elif STATIC_MESH_VERTEX_INPUT_SHADOW_BATCHED
+#		include "static_mesh_vertex_input_shadow_batched.h"
+#	else
+#		include "static_mesh_vertex_input.h"
+#	endif
 #elif CONFIG_VERTEX_INPUT_TYPE==SKELETON_4_BONES_VERTEX_INPUT_TYPE
 #	include "skeleton_4_bones_mesh_vertex_input.h"
 #elif CONFIG_VERTEX_INPUT_TYPE==SKELETON_3_BONES_VERTEX_INPUT_TYPE

@@ -1,0 +1,31 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 25.02.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#include "material.h"
+#include "vertex_input.h"
+
+uniform float3 wireframe_color;
+
+struct ps_output
+{
+	float4	color	: SV_Target0;
+	float4	depth	: SV_Target1;
+};
+
+ps_output 	main(in vertex_output_struct input)
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	ps_output	output;
+	output.color	= float4( wireframe_color, 0.f);
+	output.depth	= parameters.world_view_position.z;
+	return output;
+}

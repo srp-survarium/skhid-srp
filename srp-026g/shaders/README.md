@@ -194,7 +194,7 @@ near                  54          698
 far                   58        1,747
 error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
 no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
-recovered (stock/)    87          474      the 79, fix_irradiance_texture, the four and the three below
+recovered (stock/)   101          759      the 79, fix_irradiance_texture, the four and the ones below
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
@@ -243,6 +243,9 @@ families above read them.
 | `vertex_base.vs` | 153 | the vertex input headers below; the program itself is `fill_output_vertex` | the group |
 | `depth_accumulate.ps` | 144 | includes `common.h`, `material.h`, `vertex_input.h` (the records' order); the alpha test reads `get_material_parameters(input).tc` | minutes |
 | `z_only.ps` | 93 | as `depth_accumulate.ps`, `t_base` through `s_anisotropic` with `CONFIG_TDIFFUSE`, alpha 0 without | minutes |
+| `vertex_base_shadow.vs`, `vertex_base_lpv.vs`, `vertex_base_shadow_batched.vs` | 80, 15, 42 | `vertex_base.vs` with a switch for the headers (below) | minutes |
+| the editor views: `editor_accumulate_overdraw`, `_selection`, `_geometry_complexity`, `_shader_complexity`, `_texture_mip_level`, `_wireframe_accumulation`, `_texture_density`, `_vertex_alpha`, `_apply_wireframe`, `_show_cascaded_shadow_map_depth` (`.ps`, `.vs`) | 60, 14 each, 1 | 0.10b's bodies over `material.h` and `vertex_input.h`; their own uniforms after the includes, `selection_color` before; texture density's bands centre on 256² texels (65536, over to 4128768, under to 61440); the cascade view (no 0.10b source) discards with `clip(cond ? -1 : 1)` | an hour |
+| `fill_reflective_shadow_map_position.ps` | 1 | now over `vertex_input.h` with the LPV layout, as its records show | minutes |
 
 ### The vertex inputs (`vertex_input.h` and the 13 headers it picks)
 
@@ -262,7 +265,8 @@ pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
   `buffer_offset + 4 * SV_InstanceID` (the `vs` profile binding: the pixel shaders that include the header
   keep `t0` free); `CONFIG_WIND_MOTION` 1 or 2 is `wind.h`'s sway, but 1 with vertex colours is its detailed
   bending (triangle waves weighted by the colour); `CONFIG_USE_DISPLACEMENT` moves the vertex along its
-  normal by a frame-blended sequence of `t_displacement` (`psf_tc_modifiers.h`'s sequence, with
+  normal by a frame-blended sequence of `t_displacement` (its three `displacement_sequence_*`
+  uniforms are declared whatever the define: `$Globals` lists them) (`psf_tc_modifiers.h`'s sequence, with
   `+ num_images` inside its `frac`) and adds the same height to the normal's `z` (as shipped).
 - `vsf_tangent_space_transform.h` normalizes the world-view rotation's columns (scale does not reach the
   basis), and has an overload taking that matrix (instancing: `m_V` times the instance's rotation).
@@ -271,9 +275,17 @@ pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
   pass the current skinned position as the previous one); `bone_weights.h`'s two 80-entry tables are
   `static float` (not `const`: fxc then keeps them in indexable temps, as shipped) and the output's
   `TEXCOORD7` is their blend by the vertex's weights, one component at a time.
+- Other layouts of the static meshes: a family defines `STATIC_MESH_VERTEX_INPUT_LPV` (position, normal,
+  colour: `static_mesh_vertex_input_lpv.h`) or `STATIC_MESH_VERTEX_INPUT_SHADOW_BATCHED` (world-space batches
+  with the local position for the wind) before `vertex_input.h`, which then opens that header (the records
+  of `vertex_base_lpv.vs`, `vertex_base_shadow_batched.vs`, `fill_reflective_shadow_map_*.ps` and the editor's
+  shadow and LPV views); `SKELETON_MESH_POSITION_ONLY` (`vertex_base_shadow.vs`, `vertex_base_lpv.vs`) keeps
+  the skinned meshes' output layout but writes only the positions (basis and bone weights 0). The macro
+  names are ours; what each switch selects is proven.
 - `particle`: the billboard is built on the CPU; the vertex carries position, colour, uv, size, the basis.
 - `grassmesh`: scale in `GrassColor.w * 10`, the instance rotation packed in `WorldTransform0..2` (`* 2 - 1`)
-  with `WorldPosition`, a sway bent down by its own length; no column normalization.
+  with `WorldPosition`, a sway bent down by its own length; no column normalization; a loose
+  `patch_parameters` (`$Globals` shows it).
 - `decal`: a distance fade in `TEXCOORD1` (`saturate(distance * near_far_invn_invf.w * 1.7)`);
   `particle_beamtrail` and `wires` transform by `m_VP` after `m_W`.
 - `common_cbuffers.h` gains `deferred_material_parameters` (22 members, between `dynamic_transforms` and

@@ -85,20 +85,20 @@ downsample_irradiance_texture.ps	ps	1	640	identical 1	identical 1	1	0.26e:1 0.23
 downsample_no_filtration.ps	ps	1	600	none	none	1	0.26e:1 0.23h:1
 dumb.ps	ps	1	432	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 dumb.vs	vs	1	808	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
-editor_accumulate_overdraw.ps	ps	60	35104	none	near 16+0 instr 0%	52	0.26e:52 0.23h:52 0.20e:60 0.1.1e:16 0.10b:16
-editor_apply_wireframe.ps	ps	1	2120	none	near 0+0 instr 0%	0	0.20e:1
-editor_geometry_complexity.ps	ps	14	14708	none	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
-editor_selection.ps	ps	14	11236	none	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
-editor_shader_complexity.ps	ps	14	14424	none	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
-editor_show_cascaded_shadow_map_depth.ps	ps	1	2364	none	none	0	0.20e:1
-editor_show_cascaded_shadow_map_depth.vs	vs	1	548	none	none	1	0.26e:1 0.23h:1 0.20e:1
+editor_accumulate_overdraw.ps	ps	60	35104	near 52+0 instr 0%	near 16+0 instr 0%	52	0.26e:52 0.23h:52 0.20e:60 0.1.1e:16 0.10b:16
+editor_apply_wireframe.ps	ps	1	2120	near 0+0 instr 0%	near 0+0 instr 0%	0	0.20e:1
+editor_geometry_complexity.ps	ps	14	14708	near 12+0 instr 0%	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
+editor_selection.ps	ps	14	11236	near 12+0 instr 0%	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
+editor_shader_complexity.ps	ps	14	14424	near 12+0 instr 0%	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
+editor_show_cascaded_shadow_map_depth.ps	ps	1	2364	near 0+0 instr 0%	none	0	0.20e:1
+editor_show_cascaded_shadow_map_depth.vs	vs	1	548	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
 editor_show_lpv_geometry.ps	ps	1	664	none	far 0+0 instr 17%	0	0.23h:1 0.20e:1
 editor_show_overdraw.ps	ps	1	604	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 editor_show_shadow_geometry.ps	ps	1	860	none	near 0+0 instr 0%	1	0.26e:1 0.23h:1 0.20e:1
-editor_texture_density.ps	ps	14	26328	none	near 0+0 instr 2%	1	0.26e:1 0.23h:1 0.20e:14
-editor_texture_mip_level.ps	ps	14	12020	none	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
-editor_vertex_alpha.ps	ps	1	680	none	near 0+0 instr 0%	1	0.26e:1 0.23h:1 0.20e:1
-editor_wireframe_accumulation.ps	ps	14	19072	none	near 0+0 instr 2%	6	0.26e:6 0.23h:6 0.20e:14
+editor_texture_density.ps	ps	14	26328	near 1+6 instr 0%	near 0+0 instr 2%	1	0.26e:1 0.23h:1 0.20e:14
+editor_texture_mip_level.ps	ps	14	12020	near 12+0 instr 0%	near 3+0 instr 0%	12	0.26e:12 0.23h:12 0.20e:14 0.1.1e:3 0.10b:3
+editor_vertex_alpha.ps	ps	1	680	identical 1	near 0+0 instr 0%	1	0.26e:1 0.23h:1 0.20e:1
+editor_wireframe_accumulation.ps	ps	14	19072	near 6+0 instr 0%	near 0+0 instr 2%	6	0.26e:6 0.23h:6 0.20e:14
 environment_probe_index.ps	ps	2	2248	none	none	2	0.26e:2 0.23h:2 0.20e:2
 environment_probe_lighting.ps	ps	16	107232	none	far 0+0 instr 83%	0	-
 environment_probe_preview.ps	ps	1	1388	none	far 0+0 instr 56%	1	0.26e:1 0.23h:1 0.20e:1
@@ -273,10 +273,10 @@ ui_fill.ps	ps	1	496	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0
 ui_font.ps	ps	1	692	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 vertex_base.vs	vs	153	629996	near 24+0 instr 2% of 64	far 24+0 instr 34% of 64	48	0.26e:48 0.23h:48 0.20e:153 0.1.1e:48 0.10b:48
 vertex_base_bake_decal_occlusion.vs	vs	15	81724	none	none	3	0.26e:3 0.23h:3 0.20e:15
-vertex_base_lpv.vs	vs	15	47628	none	far 5+0 instr 19%	5	0.26e:5 0.23h:5 0.20e:15 0.1.1e:5 0.10b:5
+vertex_base_lpv.vs	vs	15	47628	far 5+0 instr 14%	far 5+0 instr 19%	5	0.26e:5 0.23h:5 0.20e:15 0.1.1e:5 0.10b:5
 vertex_base_offscreen_particle_lighting.vs	vs	960	5815872	none	none	192	0.26e:192 0.23h:192 0.20e:912
-vertex_base_shadow.vs	vs	80	213056	none	far 24+0 instr 19% of 64	24	0.26e:24 0.23h:24 0.20e:80 0.1.1e:24 0.10b:24
-vertex_base_shadow_batched.vs	vs	42	157824	none	far 19+0 instr 27%	19	0.26e:19 0.23h:19 0.20e:42 0.1.1e:19 0.10b:19
+vertex_base_shadow.vs	vs	80	213056	far 24+0 instr 65% of 64	far 24+0 instr 19% of 64	24	0.26e:24 0.23h:24 0.20e:80 0.1.1e:24 0.10b:24
+vertex_base_shadow_batched.vs	vs	42	157824	near 19+0 instr 6%	far 19+0 instr 27%	19	0.26e:19 0.23h:19 0.20e:42 0.1.1e:19 0.10b:19
 vertex_base_unwrap.vs	vs	15	79984	none	none	3	0.26e:3 0.23h:3 0.20e:15
 vertex_base_z_shifted.vs	vs	15	81656	none	none	3	0.26e:3 0.23h:3 0.20e:15 0.1.1e:3
 view_mode.ps	ps	1	7276	none	none	0	0.20e:1
