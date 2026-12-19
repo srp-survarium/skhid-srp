@@ -131,8 +131,8 @@ const PATTERNS: [u8; 2 * PLACES as usize] = {
 
 /// The ordinal of an input's pattern, if it carries the marker and one of
 /// [`PATTERNS`]. A single quick bit is patch 78's carry command; any other
-/// pattern (two inputs OR-merged into one node, patch 180's throw-back)
-/// is none of these.
+/// pattern (two inputs OR-merged into one node, patch 180's throw-back,
+/// patch 78's drop: quick bits 4 and 5) is none of these.
 fn ordinal(actions: u32) -> Option<u8> {
     if actions & CHORD == 0 {
         return None;

@@ -2812,7 +2812,7 @@ st_hk_mp7_silencer_special_description	German personal defence weapon, ammo: 4.6
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 magazine, 30 rd.
 st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 magazine, 40 rd.
-st_hold_artifact_action	Hold artifact
+st_hold_artifact_action	Hold or drop artifact
 st_hour_short	h.
 st_hud_tutorial_frame_0_text_1	Camera controls
 st_hud_tutorial_frame_0_text_2	Use mouse to look around

@@ -5,9 +5,10 @@
 - **The key:** hold H and press an artefact's quick-use key: the weapon goes
   down and an open right palm comes up with that artefact over it; everyone
   sees the same pose. H is the game's own unused action `artefact` (23h), a
-  row of Options, Controls ("Hold artifact"), rebound there like any other
+  row of Options, Controls ("Hold or drop artifact"), rebound there like any other
   key. Alt only shows names again. A quick-use key without H uses the item as
-  before; letting go of H before the quick key never uses it. H held, then
+  before (with no artefact in the hand); letting go of H before the quick
+  key never uses it. H held, then
   the quick key, is the chord as the other order: the game gives the action
   only on H's down and up ticks, so the carry keeps H's state between them
   (`CarryKey`); the quick key never reaches the native quick use.
@@ -124,9 +125,10 @@ reach the engine's eviction path.
 The command rides in the existing input stream: bit 29 (unused by the game)
 marks the chord, with exactly one quick-use bit (14..19) its slot. Bits 30
 and 31 stay clear, since the relays (0x31847B, 0x27C509) and replays
-(0x1EE2A1) strip bit 31 as the input's own flag; bit 29 with no or several
-quick bits (two inputs OR-merged in one node, 0x2C5B60) is no command, and
-its quick bits never reach the game. Input building composes with Blackout; apply_input observes edges
+(0x1EE2A1) strip bit 31 as the input's own flag; bit 29 with quick bits 4
+and 5 alone is H's press (the drop, above); with other several quick bits
+(two inputs OR-merged in one node, 0x2C5B60) it is no command, and its
+quick bits never reach the game. Input building composes with Blackout; apply_input observes edges
 before the native early-out and filters only the player's copied action mask.
 A consumed Use stays consumed until release. Teammate transfer checks same
 team, life, nearest target within 2.2 m, gaze cone 0.9 and static line of sight.
@@ -268,7 +270,8 @@ with the weapon and optics hidden; commands through the relay's 31-bit read; swi
 held-Use consumption; all four callback layouts; weapon on_hide ownership;
 Larkspur ground restoration; and matching render/damage output through pitch.
 The pure carry/drop tests cover cancellation, missing items, clock wrap and
-late/split ticks. `check_inventory_transfer.py` additionally exercises the
+late/split ticks; `h_drops_the_artefact_up_but_not_in_a_chord_and_a_key_alone_switches`
+H's drop (once, only up, not as the chord's) and the switch by a key alone. `check_inventory_transfer.py` additionally exercises the
 original Spring passive modifier list unlink/relink.
 
 The HUD harness loads the shipped movie in headless Ruffle and checks the

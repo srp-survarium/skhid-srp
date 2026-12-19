@@ -2812,7 +2812,7 @@ st_hk_mp7_silencer_special_description	Njemačko oružje za osobnu obranu, strel
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hkmp7_30_round_mag_name	4.6x30 H&K MP7 magazine, 30 rd.
 st_hkmp7_40_round_mag_name	4.6x30 H&K MP7 magazine, 40 rd.
-st_hold_artifact_action	Zadrži artefakt
+st_hold_artifact_action	Zadrži ili baci artefakt
 st_hour_short	h
 st_hud_tutorial_frame_0_text_1	Upravljanje kamerom
 st_hud_tutorial_frame_0_text_2	Mišem gledajte oko sebe
