@@ -600,10 +600,16 @@ package
                openStock(1);
                require(window.rangeStrip.visible,"no range button on the appearance page");
                checkStripPlace("the appearance page");
-               // pressed: the window closes, then the owned gun's ask (the short form), nothing else
+               // the round picker: the rifle's rounds, the first chosen (as the sandbox starts)
+               var picker:* = window.rangeStrip.picker;
+               require(window.rangeRound == ROUND_A && String(picker.roundName.text) == "5.45 PS" && picker.prevRound.enabled && picker.nextRound.enabled,"the picker: round " + window.rangeRound + ", shows " + picker.roundName.text);
+               require(String(picker.ammoLabel.text) == english["st_srp_range_ammo"],"the picker's label says " + picker.ammoLabel.text);
+               // pressed: the window closes, then the long form of the rifle as the account has it
+               // (scope, muzzle device, magazine) with the round shown, nothing else
+               var ownedAsk:String = "SR1;" + AK74 + ";" + AK74_ID + ";" + SCOPE + ";" + DEVICE + ";0;0;0;";
                start = calls().length;
                click(window.rangeStrip.goButton);
-               require(asked(start) == "find_players SR1;" + AK74 + ";" + AK74_ID,"the range button sent [" + asked(start) + "], not find_players SR1;" + AK74 + ";" + AK74_ID);
+               require(asked(start) == "find_players " + ownedAsk + ROUND_A + ";" + MAGAZINE,"the range button sent [" + asked(start) + "], not find_players " + ownedAsk + ROUND_A + ";" + MAGAZINE);
                require(!window.visible && Launch.running && Launch.shownText == english["st_srp_range_preparing"],"after the range button: the window " + window.visible + ", the launch " + Launch.running + ", the box " + Launch.shownText);
                checkDoors("the range button");
                // while the launch runs: not offered, and a press does nothing
@@ -618,6 +624,23 @@ package
                D("survarium.controls.Modals").escape();
                openStock(-1);
                require(window.rangeStrip.visible,"the range button is not offered again after a refusal");
+               // another round: kept through the account's update, sent; the window opened again
+               // starts from the first
+               click(window.rangeStrip.picker.nextRound);
+               require(window.rangeRound == ROUND_B && String(window.rangeStrip.picker.roundName.text) == "5.45 BP","the next round is " + window.rangeRound + ", shown " + window.rangeStrip.picker.roundName.text);
+               start = calls().length;
+               window.setData(inventory.getInventoryItem(AK74_ID),false);
+               require(window.rangeRound == ROUND_B,"the account's update put the round back to " + window.rangeRound);
+               click(window.rangeStrip.picker.nextRound);
+               click(window.rangeStrip.picker.prevRound);
+               require(window.rangeRound == ROUND_B && asked(start) == "","the arrows: round " + window.rangeRound + ", sent [" + asked(start) + "]");
+               click(window.rangeStrip.goButton);
+               require(asked(start) == "find_players " + ownedAsk + ROUND_B + ";" + MAGAZINE,"with another round the range button sent [" + asked(start) + "], not find_players " + ownedAsk + ROUND_B + ";" + MAGAZINE);
+               checkDoors("the range button with another round");
+               require(Launch.take([{place:2085000000,nickname:"R1;no;3"}]) == true,"the range did not take the second R1;no;3");
+               D("survarium.controls.Modals").escape();
+               openStock(-1);
+               require(window.rangeStrip.visible && window.rangeRound == ROUND_A,"opened again: the button " + window.rangeStrip.visible + ", the round " + window.rangeRound);
                window.closePopup();
                return true;
             case 11:

@@ -404,8 +404,18 @@ package survarium.upgrade
 
       public var sandboxPanel:SandboxPanel;
 
-      // The owned workshop's "Go to shooting range" (showRangeStrip); never in the sandbox.
+      // The owned workshop's "Go to shooting range" and its round (showRangeStrip); never in the
+      // sandbox.
       public var rangeStrip:RangeStrip;
+
+      // Its round, as the sandbox holds one: chosen for the item `_rangeItem` while the window shows
+      // it, from the rounds the weapon takes (`_rangeRounds`, ascending), first the chosen kit's
+      // round for it (kitRound). Changes nothing of the account.
+      protected var _rangeItem:uint = 0;
+
+      protected var _rangeRounds:Array = [];
+
+      protected var _rangeRound:int = 0;
 
       protected var _nothingFits:TextField;
 
@@ -1104,6 +1114,11 @@ package survarium.upgrade
          if(resetSlots) this._scroll.position = 0;
          this._data = itemData;
          this._openOn = page;
+         // a window opened (not the account's update): the range's round starts again
+         if(resetSlots)
+         {
+            this._rangeItem = 0;
+         }
          this._hasChanges = false;
          this.container.x = columnRight(this._inventory) - x - 184;
          this.container.y = columnTop(this._inventory) - y;
@@ -1845,6 +1860,7 @@ package survarium.upgrade
          this.endSandbox();
          hostDictId = -1;
          this.rangeStrip.visible = false;
+         this._rangeItem = 0;
          this._chosenSlot = null;
          if(this.decalControl.visible)
          {
@@ -1924,6 +1940,8 @@ package survarium.upgrade
          addChild(this.sandboxPanel);
          this.rangeStrip = new RangeStrip();
          this.rangeStrip.goButton.addEventListener(ButtonEvent.CLICK,this.onRangeGo);
+         this.rangeStrip.picker.prevRound.addEventListener(ButtonEvent.CLICK,this.onRangeRound);
+         this.rangeStrip.picker.nextRound.addEventListener(ButtonEvent.CLICK,this.onRangeRound);
          addChild(this.rangeStrip);
          LocalizationData.addTextField(this.container.textField,"btn_upgrade_label");
          this.infoContainer.visible = false;
@@ -2448,9 +2466,6 @@ package survarium.upgrade
       {
          var held:Object = {};
          var side:int = SightPlace.LEFT;
-         var upgrade:Object = null;
-         var item:Object = null;
-         var slot:int = 0;
          this.endSandbox();
          // an owned weapon: the inventory's item (a guessed one is not the server's yet: a shop one)
          var owned:ItemData = Boolean(weapon) && weapon.descriptor <= ItemPlace.INVENTORY && !Guesses.guessedId(uint(weapon.itemId)) ? inventoryItem(uint(weapon.itemId)) as ItemData : null;
@@ -2461,25 +2476,40 @@ package survarium.upgrade
          }
          if(owned != null)
          {
-            for each(upgrade in fitted(owned))
-            {
-               slot = upgrade == null ? -1 : (upgrade.param == undefined ? CosmeticSlot.CAMOUFLAGE : int(upgrade.param));
-               item = slot >= CosmeticSlot.CAMOUFLAGE ? inventoryItem(uint(upgrade.id)) : null;
-               if(item != null)
-               {
-                  held[slot] = item;
-                  if(slot == CosmeticSlot.SECOND_SIGHT)
-                  {
-                     side = int(upgrade.side);
-                  }
-               }
-            }
+            var fit:Object = savedFit(owned);
+            held = fit.held;
+            side = int(fit.side);
          }
          var dictId:int = int(shown.dictId);
          this._sandbox = new RangeSandbox(dictId,owned != null ? uint(owned.itemId) : 0,held,side,Boolean(this._inventory) ? this._inventory.roundsFor(dictId) : [],kitRound(dictId));
          this._sandbox.begin();
          this.btnAccept.label = LocalizationData.getName("close");
          this.setData(shown,true,PAGE_ATTACHMENTS);
+      }
+
+      // An owned weapon's attachments as the account has them (its kit record and its parts, as the
+      // workshop reads them): `held`, slot -> the inventory's item (RangeSandbox's slots), and the
+      // second sight's `side`.
+      protected static function savedFit(owned:ItemData) : Object
+      {
+         var held:Object = {};
+         var side:int = SightPlace.LEFT;
+         var slot:int = 0;
+         var item:Object = null;
+         for each(var upgrade:Object in fitted(owned))
+         {
+            slot = upgrade == null ? -1 : (upgrade.param == undefined ? CosmeticSlot.CAMOUFLAGE : int(upgrade.param));
+            item = slot >= CosmeticSlot.CAMOUFLAGE ? inventoryItem(uint(upgrade.id)) : null;
+            if(item != null)
+            {
+               held[slot] = item;
+               if(slot == CosmeticSlot.SECOND_SIGHT)
+               {
+                  side = int(upgrade.side);
+               }
+            }
+         }
+         return {"held":held,"side":side};
       }
 
       // The sandbox's end, whatever closed the window (closePopup, LobbyMenu.closeModifierWindow):
@@ -2690,7 +2720,18 @@ package survarium.upgrade
             strip.visible = false;
             return;
          }
-         strip.show();
+         var itemId:uint = uint(this._data.itemId);
+         if(this._rangeItem != itemId)
+         {
+            // the round starts as the sandbox's: the chosen kit's round for the weapon, else the
+            // lowest it takes (RangeSandbox's rule)
+            var dictId:int = int(this._data.dictId);
+            var start:RangeSandbox = new RangeSandbox(dictId,itemId,{},SightPlace.LEFT,Boolean(this._inventory) ? this._inventory.roundsFor(dictId) : [],kitRound(dictId));
+            this._rangeItem = itemId;
+            this._rangeRounds = start.rounds;
+            this._rangeRound = start.round;
+         }
+         strip.show(this._rangeRound,this._rangeRounds.length);
          var room:Number = this.container.x + x;
          var scale:Number = Math.min(1,Math.max(1,room - 48) / SecondSightPanel.WIDTH);
          strip.scaleX = strip.scaleY = scale;
@@ -2702,8 +2743,11 @@ package survarium.upgrade
       }
 
       // The button: the window closes first (as Go's: LobbyMenu.closeModifierWindow's exit_item_upgrade
-      // goes before the ask), then the launch with the short SR1 form, the weapon as the account has
-      // it. Nothing is saved or bought. False, and nothing done, when it is not offered now.
+      // goes before the ask), then the launch with the long SR1 form of the weapon as the account has
+      // it (savedFit: what the window shows, each change having gone out when made) and the round
+      // chosen, made by RangeSandbox's own text() (no sandbox is begun: no guard, no bench). The
+      // lobby keeps the gun's records of the modules and parts it names, so the chosen reticles go
+      // too. Nothing is saved or bought. False, and nothing done, when it is not offered now.
       public function rangeGo() : Boolean
       {
          if(!this.rangeOffered())
@@ -2711,14 +2755,46 @@ package survarium.upgrade
             this.showRangeStrip();
             return false;
          }
-         var text:String = RangeLaunch.ownedText(uint(this._data.dictId),uint(this._data.itemId));
+         var text:String = this.rangeText();
          this.closePopup();
          return RangeLaunch.start(text);
+      }
+
+      // The ask the button sends now (the harness's too).
+      public function rangeText() : String
+      {
+         // the inventory's item (the window may show a kit's copy of it), as the sandbox reads it
+         var owned:ItemData = inventoryItem(uint(this._data.itemId)) as ItemData;
+         if(owned == null)
+         {
+            owned = this._data;
+         }
+         var fit:Object = savedFit(owned);
+         return new RangeSandbox(int(owned.dictId),uint(owned.itemId),fit.held,int(fit.side),this._rangeRounds,this._rangeRound).text();
+      }
+
+      public function get rangeRound() : int
+      {
+         return this._rangeRound;
       }
 
       private function onRangeGo(event:ButtonEvent) : void
       {
          this.rangeGo();
+      }
+
+      // The picker's arrows: the next or the previous round the weapon takes, round the list.
+      private function onRangeRound(event:ButtonEvent) : void
+      {
+         var count:int = this._rangeRounds.length;
+         if(count == 0 || !this.rangeStrip.visible)
+         {
+            return;
+         }
+         var at:int = this._rangeRounds.indexOf(this._rangeRound);
+         var step:int = event.currentTarget == this.rangeStrip.picker.prevRound ? -1 : 1;
+         this._rangeRound = int(this._rangeRounds[((at + step) % count + count) % count]);
+         this.showRangeStrip();
       }
 
       // Reset: back to the start (RangeSandbox.reset).

@@ -102,21 +102,30 @@ open: only the bench's, the interface's sounds and the list's look-ahead (`srp_n
 ## The workshop's button (`UpgradeWindow.rangeGo`)
 
 The workshop of an owned weapon (the Attachments and Appearance pages, opened from the inventory as
-before) has its own "Go to shooting range" (`st_srp_range_go`): the sandbox's Go (a `SightButton`
-260 x 38) in a strip of its own (`RangeStrip`, in the second sight's strip's look), centred below the
-model at the strips' scale, 8 px above the band where the second sight's strip or the preview hint
-shows, so it covers and moves neither, and nothing of the window's column.
+before) has its own way to the range: a strip (`RangeStrip`, in the second sight's strip's look) with
+the sandbox's round picker (`RoundPicker`, the one control both strips use: "Ammunition", the round
+between its arrows, a long name made smaller down to 12 px) and the sandbox's Go ("Go to shooting
+range", `st_srp_range_go`, a `SightButton` 260 x 38). It is centred below the model at the strips'
+scale, 8 px above the band where the second sight's strip or the preview hint shows, so it covers
+and moves neither, and nothing of the window's column.
 
 - **When.** Offered for a weapon the account owns with the server's item id (not a guessed one),
-  outside the sandbox (its strip has its own Go) and the decal editor, with no attachment bought
-  from the list still waiting for its buy's answer before its attach goes out, and only where the
-  inventory's entry is offered: one gate, `RangeEntry.offered` (a weapon that is no stack, and
+  outside the sandbox (its strip has its own round and Go) and the decal editor, with no attachment
+  bought from the list still waiting for its buy's answer before its attach goes out, and only where
+  the inventory's entry is offered: one gate, `RangeEntry.offered` (a weapon that is no stack, and
   `RangeLaunch.canGo`), used by `InventoryList.offersRange` and the button. The window shows it
   again at each of its updates; a press checks again and does nothing when it is not offered.
+- **The round.** As the sandbox's: the rounds the weapon takes (`InventoryList.roundsFor`), first
+  the chosen kit's round for it, else the lowest. It lives while the window shows the weapon (the
+  account's updates keep it); the window opened again starts from the first again. The arrows
+  change nothing of the account.
 - **What it sends.** The window closes first (as the sandbox's Go: the lobby's `exit_item_upgrade`
-  goes before the ask), then `RangeLaunch.start` with the short form `SR1;<dict id>;<item id>`: the
-  weapon as the account has it. The workshop holds nothing unsaved: each put, drop and second sight
-  side went out when it was made, so what it shows is what the lobby takes. The button saves and
-  buys nothing.
+  goes before the ask), then `RangeLaunch.start` with the long form of the weapon as the account has
+  it and the round shown: `RangeSandbox.text()` of its saved fit (the kit record and the parts, as
+  the sandbox reads an owned weapon; no sandbox is begun, so no guard and no bench). The workshop
+  holds nothing unsaved: each put, drop and second sight side went out when it was made, so what it
+  shows is what is sent. For an owned gun the lobby keeps the gun's own record of each module and
+  part the ask names in the same slot (its item id: an optic's chosen reticle belongs to it), so the
+  range gun is the one shown with the round shown. The button saves and buys nothing.
 - **After it.** The launch is the inventory's (the box, Cancel, the refusals). While it runs the
   button is not offered; after a refusal, a time-out or Cancel it is again.
