@@ -665,9 +665,10 @@ package
             var parts:Array = sections();
             var roomWidth:Number = screenWidth - 2 * MARGIN - FRAME_LEFT - FRAME_RIGHT - 2 * SIDE;
             var roomHeight:Number = screenHeight - 2 * MARGIN;
-            // the key hold time's row under the chips (its slider's own height, its label on top), when it is there
+            // the key hold time's row under the chips (its slider's own height, its label on top) and a divider under it
+            // as under the chips, when it is there
             var holdBounds:Rectangle = holdSlider != null && holdSlider.visible ? holdSlider.getBounds(holdSlider) : null;
-            var holdRow:Number = holdBounds != null ? holdBounds.height + SPACE : 0;
+            var holdRow:Number = holdBounds != null ? Math.ceil(holdBounds.height) + SPACE + SPACE : 0;
             var fixed:Number = FRAME_TOP + SPACE + SPACE + CHIP_HEIGHT + SPACE + SPACE + holdRow + SPACE + FRAME_BOTTOM;
             // the lists as many columns as the window's width takes; the keyboard the largest the rest leaves
             var width:Number = Math.min(roomWidth, MAX_WIDTH);
@@ -715,6 +716,10 @@ package
                 holdSlider.x = Math.round(left - holdSlider.textField.x);
                 holdSlider.y = Math.round(holdTop - holdBounds.top);
                 panel.setChildIndex(holdSlider, panel.numChildren - 1);
+                var line:Graphics = body.graphics;
+                line.beginFill(0xFFFFFF, 0.07);
+                line.drawRect(left, listTop - SPACE, width, 1);
+                line.endFill();
             }
             keyUses = usesOf();
             drawLists(columns, left, listTop, width);

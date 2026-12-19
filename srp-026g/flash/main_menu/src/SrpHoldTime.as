@@ -33,6 +33,7 @@ package
             slider = new SrvOptionSlider();
             slider.name = "_" + NAME;
             slider.editable = true;
+            slider.spanLabel();
             slider.typedStep = STEP;
             slider.visible = false;
         }

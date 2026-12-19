@@ -1433,7 +1433,7 @@ package survarium.menu
       protected static const BUTTONS_GAP:Number = 18;
 
       // The right column: the lobby's keys' list to the mouse acceleration's heading under it.
-      protected static const GROUP_GAP:Number = 14;
+      protected static const GROUP_GAP:Number = 12;
 
       protected function layoutControls() : void
       {

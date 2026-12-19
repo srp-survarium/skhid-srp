@@ -40,6 +40,7 @@ package
             slider.name = "_" + name;
             slider.format = format;
             slider.editable = true;
+            slider.spanLabel();
             slider.visible = false;
             content.addChild(slider);
         }

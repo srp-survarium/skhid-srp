@@ -16,6 +16,9 @@ package survarium.menu
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.IndexEvent;
    import scaleform.clik.events.SliderEvent;
+   import scaleform.gfx.Extensions;
+   import scaleform.gfx.FocusManager;
+   import scaleform.gfx.MouseEventEx;
 
    public class OptionSlider extends MovieClip
    {
@@ -39,10 +42,11 @@ package survarium.menu
 
       protected var _editable:Boolean = false;
 
-      // The typed field's look (editable): the stock text input's (TextInputFriendName, the promo code's
-      // field): its tiled background (backTx at its 0.51) behind the number, its thin white frame (0.5 px,
-      // FIELD_FOCUSED focused as the stock one's), fainter at rest and on hover; none greyed.
-      protected var _field:MovieClip;
+      // The typed field's look (editable), drawn in vector so it needs nothing of the movie's library: the
+      // stock text input's (TextInputFriendName, the promo code's field: backTx, black at 0.80 drawn at
+      // 0.51) dark fill behind the number, at a lower contrast so it reads as part of the row, and a hairline
+      // frame, brighter on hover and focused; none greyed.
+      protected var _back:Shape;
 
       protected var _frame:Shape;
 
@@ -50,13 +54,13 @@ package survarium.menu
 
       protected var _over:Boolean = false;
 
-      protected static const FIELD_BACK:Number = 0.51;
+      protected static const FIELD_BACK:Number = 0.32;
 
-      protected static const FIELD_REST:Number = 0.14;
+      protected static const FIELD_REST:Number = 0.1;
 
-      protected static const FIELD_OVER:Number = 0.26;
+      protected static const FIELD_OVER:Number = 0.2;
 
-      protected static const FIELD_FOCUSED:Number = 0.4;
+      protected static const FIELD_FOCUSED:Number = 0.34;
 
       public function OptionSlider()
       {
@@ -76,10 +80,12 @@ package survarium.menu
       // The value field typed into (docs/notes/mouse-options.md), in the stock input field's look: Enter or
       // leaving the field applies the number typed (a decimal comma as a point, the format's "x" left out),
       // held to the slider's range and rounded to `typedStep`; a text that is no number puts the shown value
-      // back. A click selects the whole value, so what is typed replaces it. An applied value moves the
-      // slider and is its change (INDEX_CHANGE), as a drag is; the slider's moves show in the field. A greyed
-      // slider's field looks greyed and takes no focus; the field takes no Tab. The field stays where the
-      // stock value is (its place and baseline), the box drawn behind it.
+      // back. A press on it gives it the focus as CLIK's TextInput gives its field (in the game Scaleform's
+      // FocusManager: CLIK's FocusHandler refuses a text field the focus a press would give it, and the field
+      // would take the pointer and keep it) and selects the whole value, so what is typed replaces it. An
+      // applied value moves the slider and is its change (INDEX_CHANGE), as a drag is; the slider's moves show
+      // in the field. A greyed slider's field looks greyed and takes no focus; the field takes no Tab. The
+      // field stays where the stock value is (its place and baseline), the box drawn behind it.
       public function set editable(value:Boolean) : void
       {
          if(value == this._editable)
@@ -91,30 +97,39 @@ package survarium.menu
          field.type = value ? TextFieldType.INPUT : TextFieldType.DYNAMIC;
          field.selectable = field.mouseEnabled = value;
          field.tabEnabled = false;
+         var listeners:Array = [[MouseEvent.MOUSE_DOWN,this.onTextPress],[FocusEvent.FOCUS_IN,this.onTextFocusIn],
+            [KeyboardEvent.KEY_DOWN,this.onTextKey],[FocusEvent.FOCUS_OUT,this.onTextFocusOut],
+            [MouseEvent.ROLL_OVER,this.onTextOver],[MouseEvent.ROLL_OUT,this.onTextOut]];
+         for each(var listener:Array in listeners)
+         {
+            if(value)
+            {
+               field.addEventListener(listener[0],listener[1],false,0,true);
+            }
+            else
+            {
+               field.removeEventListener(listener[0],listener[1]);
+            }
+         }
          if(value)
          {
             field.maxChars = 6;
             field.restrict = "0-9.,";
-            field.addEventListener(FocusEvent.FOCUS_IN,this.onTextFocusIn,false,0,true);
-            field.addEventListener(KeyboardEvent.KEY_DOWN,this.onTextKey,false,0,true);
-            field.addEventListener(FocusEvent.FOCUS_OUT,this.onTextFocusOut,false,0,true);
-            field.addEventListener(MouseEvent.ROLL_OVER,this.onTextOver,false,0,true);
-            field.addEventListener(MouseEvent.ROLL_OUT,this.onTextOut,false,0,true);
             this.makeField();
          }
-         else
+         else if(this._back != null)
          {
-            field.removeEventListener(FocusEvent.FOCUS_IN,this.onTextFocusIn);
-            field.removeEventListener(KeyboardEvent.KEY_DOWN,this.onTextKey);
-            field.removeEventListener(FocusEvent.FOCUS_OUT,this.onTextFocusOut);
-            field.removeEventListener(MouseEvent.ROLL_OVER,this.onTextOver);
-            field.removeEventListener(MouseEvent.ROLL_OUT,this.onTextOut);
-            if(this._field != null)
-            {
-               removeChild(this._field);
-               this._field = null;
-            }
+            removeChild(this._back);
+            removeChild(this._frame);
+            this._back = this._frame = null;
          }
+      }
+
+      // The label as wide as the row (to its value's box's right edge): a long translation is not cut at the
+      // stock field's 169 px.
+      public function spanLabel() : void
+      {
+         this.textField.width = this.textFieldValue.getBounds(this).right - this.textField.x;
       }
 
       // Greyed and inactive, or not: no drag, no typing, no focus, the field's frame out.
@@ -123,62 +138,88 @@ package survarium.menu
          this._greyed = value;
          this.slider.enabled = !value;
          mouseChildren = !value;
-         if(value && stage != null && stage.focus == this.textFieldValue)
+         if(value && this.focused)
          {
             stage.focus = null;
          }
          this.paintField();
       }
 
-      // The box behind the value field: the stock input's background tile stretched over the field's
-      // rectangle, its frame around it.
+      // The box behind the value field over the field's own rectangle: its fill, and its frame on a pixel
+      // line inside it. Shapes: nothing of them takes the pointer.
       protected function makeField() : void
       {
          var field:TextField = this.textFieldValue;
          var box:Rectangle = field.getBounds(this);
-         this._field = new MovieClip();
-         this._field.mouseEnabled = this._field.mouseChildren = false;
-         var back:backTx = new backTx();
-         back.scaleX = box.width / back.width;
-         back.scaleY = box.height / back.height;
-         back.alpha = FIELD_BACK;
-         this._field.addChild(back);
+         this._back = new Shape();
+         var g:Graphics = this._back.graphics;
+         g.beginFill(0x000000,1);
+         g.drawRect(0,0,Math.round(box.width),Math.round(box.height));
+         g.endFill();
+         this._back.alpha = FIELD_BACK;
          this._frame = new Shape();
-         var g:Graphics = this._frame.graphics;
-         g.lineStyle(0.5,0xFFFFFF,1);
-         g.drawRect(0,0,box.width,box.height);
-         this._field.addChild(this._frame);
-         this._field.x = box.x;
-         this._field.y = box.y;
-         addChildAt(this._field,getChildIndex(field));
+         g = this._frame.graphics;
+         g.lineStyle(1,0xFFFFFF,1,true);
+         g.drawRect(0.5,0.5,Math.round(box.width) - 1,Math.round(box.height) - 1);
+         for each(var part:Shape in [this._back,this._frame])
+         {
+            part.x = Math.round(box.x);
+            part.y = Math.round(box.y);
+            addChildAt(part,getChildIndex(field));
+         }
          this.paintField();
       }
 
-      // The frame's strength: none greyed, the stock focused one's while typed into, fainter on hover and at
-      // rest.
+      protected function get focused() : Boolean
+      {
+         return stage != null && stage.focus == this.textFieldValue;
+      }
+
+      // The frame's strength: none greyed, brightest while typed into, fainter on hover and at rest.
       protected function paintField() : void
       {
          if(this._frame == null)
          {
             return;
          }
-         var focused:Boolean = stage != null && stage.focus == this.textFieldValue;
-         this._frame.alpha = this._greyed ? 0 : (focused ? FIELD_FOCUSED : (this._over ? FIELD_OVER : FIELD_REST));
+         this._frame.alpha = this._greyed ? 0 : (this.focused ? FIELD_FOCUSED : (this._over ? FIELD_OVER : FIELD_REST));
       }
 
-      // The whole value selected at the focus, and again when the click that gave it ends (a click sets the
-      // caret where it lands), so what is typed replaces it.
-      protected function onTextFocusIn(e:Event) : void
+      // A press on the field: the focus given to it (Scaleform's FocusManager in the game, the stage's
+      // elsewhere), the whole value selected, and again when the press ends (a press sets the caret where it
+      // lands).
+      protected function onTextPress(e:MouseEvent) : void
       {
+         if(this._greyed)
+         {
+            return;
+         }
+         if(!this.focused)
+         {
+            if(Extensions.isScaleform)
+            {
+               FocusManager.setFocus(this.textFieldValue,e is MouseEventEx ? MouseEventEx(e).mouseIdx : 0);
+            }
+            else if(stage != null)
+            {
+               stage.focus = this.textFieldValue;
+            }
+         }
          this.selectAll();
-         this.textFieldValue.addEventListener(MouseEvent.MOUSE_UP,this.onFocusClickEnd,false,0,true);
+         this.textFieldValue.addEventListener(MouseEvent.MOUSE_UP,this.onPressEnd,false,0,true);
          this.paintField();
       }
 
-      protected function onFocusClickEnd(e:Event) : void
+      protected function onPressEnd(e:Event) : void
       {
-         this.textFieldValue.removeEventListener(MouseEvent.MOUSE_UP,this.onFocusClickEnd);
+         this.textFieldValue.removeEventListener(MouseEvent.MOUSE_UP,this.onPressEnd);
          this.selectAll();
+      }
+
+      protected function onTextFocusIn(e:Event) : void
+      {
+         this.selectAll();
+         this.paintField();
       }
 
       protected function selectAll() : void
@@ -203,7 +244,7 @@ package survarium.menu
          if(e.keyCode == Keyboard.ENTER)
          {
             this.applyText();
-            if(stage != null && stage.focus == this.textFieldValue)
+            if(this.focused)
             {
                stage.focus = null;
             }
@@ -212,7 +253,7 @@ package survarium.menu
 
       protected function onTextFocusOut(e:Event) : void
       {
-         this.textFieldValue.removeEventListener(MouseEvent.MOUSE_UP,this.onFocusClickEnd);
+         this.textFieldValue.removeEventListener(MouseEvent.MOUSE_UP,this.onPressEnd);
          this.applyText();
          this.paintField();
       }

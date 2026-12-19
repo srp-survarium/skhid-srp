@@ -69,12 +69,17 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
   registration 0x851EF6); a drag snaps to 0.05 as before, a typed value keeps its hundredths (the
   stock item stores the double it is given, 0x261760, and the console variable keeps any value in its
   range). The vertical slider takes the main one's range and step as before.
-- **It looks typeable:** the field in the main menu's own text input look (`TextInputFriendName`, the
-  promo code's field): its tiled background (`backTx` at its 0.51) behind the number, its thin white
-  frame (0.5 px; 0.14 at rest, 0.26 on hover, 0.40 focused as the stock one's), the caret while focused,
-  the whole number selected by a click so typing replaces it; the number where it was (its place and
-  baseline). Greyed sliders (the locked vertical one, the limit while acceleration is 0) look greyed
-  (no frame) and take no focus.
+- **It looks typeable:** a box behind the number in the main menu's own text input look
+  (`TextInputFriendName`, the promo code's field: black at 0.80 drawn at 0.51), drawn in vector (nothing
+  of the movie's library, the same in a test patch and a release), at a lower contrast (black at 0.32)
+  so it reads as part of the row, and a hairline frame (white at 0.10 at rest, 0.20 on hover, 0.34
+  focused), the caret while focused, the whole number selected by a press so typing replaces it; the
+  number where it was (its place and baseline). Greyed sliders (the locked vertical one, the start and
+  the limit while acceleration is 0) look greyed (no frame) and take no focus.
+- **A press gives the field the focus as CLIK's TextInput does** (in the game Scaleform's
+  `FocusManager.setFocus`, elsewhere `stage.focus`): CLIK's FocusHandler refuses a text field the focus
+  a press would give it, so in the game a plain field took no typing (the owner, 2026-12-19: "cannot
+  write text", "sliders no longer work"; Ruffle does not refuse it, so the harness did not show it).
 
 ## Default settings
 
@@ -109,15 +114,18 @@ the worker's picks, marked **(mine)**, for him to correct. Code: patch 112 (`mou
     carries it (the flat x1 part up to it, a tick on the speed axis at it).
 - **Where:** Controls, the right column, under the lobby's keys: "Mouse acceleration" (its label in the
   column's headings' look, as the gameplay tab's Field of view), "Acceleration start", "Acceleration
-  limit", the picture of the curve (two axes and the line, 26 px tall: the speed across, 0 to 40 counts/ms;
-  the gain up, x1 to x4; no axis labels; a tick at the start, the limit's value, "x2.00", over the flat
-  part; redrawn as any of the three sliders moves, faded while the acceleration is 0; the owner: "also
-  where is the graph again") and a one-line tip ("Fast moves turn further.") **(mine)**.
+  limit" and the picture of the curve (in a hairline frame as wide as a slider, 36 px tall with 5 px inside:
+  the axes in the labels' grey, the curve in the sliders' thumbs' gold; the speed across, 0 to 40
+  counts/ms; the gain up, x1 to x4; no axis labels; a tick at the start, the limit's value, "x2.00", over
+  the flat part in the value's own text; redrawn as any of the three sliders moves, faded while the
+  acceleration is 0; the owner: "also where is the graph again", "also make it look beautiful"). The tip
+  ("Fast moves turn further.") is the heading's hover tip, as the Graphics rows' hints **(mine: the
+  column had no room for both the tip and a curve tall enough to read)**.
 - **The layout (the coordinator's pick, the owner has not decided):** the tab is 400 px tall; with Aim
   and Scope sensitivity the left column (a slider row 54 px) has no room for Key hold time, so it is the
   Bindings window's, a row under the kinds' chips over the lists, beside the keys and holds it is about
-  (still reset by Default settings, saved by the tab's Apply). The left column ends at about 352 px (Default
-  settings), the right one at about 395 px (the tip, one line in every language).
+  (still reset by Default settings, saved by the tab's Apply). Measured in the harness: the left column
+  ends at 354 px (Default settings), the right one at 386 px (the curve's frame), the tab at 400.
 - **The time:** the performance counter at every poll of the mouse (`mouse.read`, 0x3B96DE: every poll
   that read it, DirectInput's and patch 271's raw input alike, so both behave the same), the poll's
   counts over the real time since the last poll. A poll with no movement counts too (its speed is 0),

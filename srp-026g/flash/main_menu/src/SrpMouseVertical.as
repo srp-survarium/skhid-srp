@@ -54,6 +54,7 @@ package
             slider.name = "_" + VERTICAL;
             slider.dataProvider = RANGE;
             slider.editable = true;
+            slider.spanLabel();
             slider.visible = false;
             content.addChild(slider);
         }
