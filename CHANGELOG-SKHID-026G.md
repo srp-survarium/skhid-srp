@@ -9,15 +9,32 @@ release that made it what it is now.
 
 ---
 
-## 19 Dec, 01:56 — TODO: the owner's words (update required)
+## 19 Dec, 01:56 — Game update 108 (update required)
 
-<!-- Revision 108 (026g-rev108), released 2026-12-19 01:56 UTC. To be worded for players; what it shipped: -->
+<!-- Revision 108 (026g-rev108), released 2026-12-19 01:56 UTC. -->
 
-- TODO: #4253 Release revision 107
-- TODO: #4254 Fire both barrels together on the TOZ-34, TOZ-66 and MP-27M
-- TODO: #4255 Bring London’s cavern, artefact skills, the KS-23M slug and lobby updates to main
-- TODO: #4256 Restore the workshop weapon sources and keep the live reload timings
-- TODO: #4257 Restore workshop firing inputs and preserve the original numeric types
+### London
+- In London 0.32 and 0.42, the garage under the Gherkin is now a radioactive cavern. Search the six bodies for Sponge and Onyx. The calcite formations provide cover.
+- The damaged lift shaft lets shots and grenades pass between the basement and the second floor. Watch for radiation near the lift doors upstairs.
+
+### Artefacts
+- **Sponge II** (tier V). With this skill, anyone can pick up your Sponge where it lands, including the enemy. Each throw leaves 70% of its remaining charge. Lower charge slows toxin recovery and makes the cloud weaker and shorter-lived. The Pilgrim container recharges it.
+- **Rattle II** (tier V) lets you sprint across bear traps while Rattle is active. The traps stay armed.
+- **Cascade** now shares Rattle and Rattle II with teammates within 6 m when you activate it. Coil also pulses around those teammates. Overlapping pulses hit each target once.
+
+### Weapons
+- Press **N** to toggle double-barrel fire on the TOZ-34, TOZ-66 or MP-27M Lancaster. Two circles on the HUD indicate this mode. With one shell left, you can still fire it.
+- The **KS-23M** gets a free 23×75R slug. It fires one projectile for 196 damage up to 14 m, falling to 98 at 28 m. Smallshot remains the default. Hold **Alt** to see how the selected round changes the gun’s stats.
+- Corrected the stats shown on all nine workshop weapon cards.
+
+### Lobby and fixes
+- Each faction in **Faction Wars** has its own camouflage across both roles and all equipment levels.
+- Reworked lighting and shadows in **Room**, brightened the weapon at the workbench and cleared the fern from the aisle in **Chapel**.
+- Weapon and armour skins in match and stash rewards now carry a **Skin** label.
+- Occlusion culling now lists **Fast** on the left and **Accurate** on the right. Your saved setting stays the same.
+- Fixed a crash when leaving a match with an active Sponge cloud.
+
+Replays recorded before update 108 won’t play on this version.
 
 ## 18 Dec, 23:05 — hands sit right on the guns (update required)
 
