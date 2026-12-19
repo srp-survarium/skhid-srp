@@ -57,6 +57,12 @@ and leave what it leaves. The site jumps to the baseline in the exe;
 site at the best one the processor runs, once, at the process's start.
 check_simd_variants_026g.py runs each against its baseline natively.
 
+A patch's `[[device_context]]` (`handler = "<fn>"`, one patch's, once) makes the
+device context of our own (patch 423, device_context_text): from
+d3d11_context_026g.tsv, ID3D11DeviceContext's vtable of thunks that pass every
+method on to the real context, the `due` ones entering `patches::<patch>::<fn>`
+while a picture is due; vostok::device_context puts it in the device.
+
 A span hook (lohook, splice, code) needs the original exe for its bytes: the
 caller's reader, else the file SRP_026G_EXE names (sha256
 checked); patch_026g.py passes the exe it builds from.
@@ -1156,6 +1162,17 @@ def vtable_words(table, exe=None):
     return words
 
 
+def com_vtables(tomls=None):
+    """(what, block, symbol) of each COM interface's vtable our code hands the game (patch 423's
+    device context, device_context_text): its model is a system DLL's interface (d3d11.h), not a
+    class of the exe, so patch_026g.py's audit takes it without a model of the exe. Each slot is a
+    tail jump to the real object's same slot, which pops what it pops, or QueryInterface's stdcall
+    entry (`ret 12`, d3d11.h's three arguments)."""
+    tomls = read_tomls() if tomls is None else tomls
+    return tuple((f"{patch['name']} (patch {patch['patch']}): our device context", "patches.code",
+                  "device_context_vtable") for patch in tomls if patch.get("device_context"))
+
+
 def installed_vtables(tomls=None, hs=None, fields=None):
     """The same generated copies feed the whole-client ABI/dispatch audit."""
     return tuple((f"{t['patch']} runtime vtable", "patches.code", t["symbol"], t["source"],
@@ -1483,7 +1500,151 @@ unsafe extern "C" fn hook_{entry}({args}) -> u32 {{
     unsafe {{ super::{name}::{handler}({passed}) }}
 }}
 '''
-    return {RS: rust.encode(), ASM: asm.encode()}
+    context_rust, context_asm = device_context_text(tomls)
+    return {RS: (rust + context_rust).encode(), ASM: (asm + context_asm).encode()}
+
+
+# vostok::device_context's statics the thunks read: the real context, and the byte whose bit 0
+# says a picture is due
+CONTEXT_REAL, CONTEXT_DUE = "DEVICE_CONTEXT_REAL", "DEVICE_CONTEXT_DUE"
+
+
+def device_context_text(tomls):
+    """(Rust, NASM) of the device context of our own (patch 423; frame-warp.md, "Our device
+    context"): its patch's one `[[device_context]]` names the check point's handler. From
+    d3d11_context_026g.tsv (engine_026g.context_methods), ID3D11DeviceContext's methods in
+    d3d11.h's order:
+
+    - the object, a constant of one word, its vtable, and `device_context_object` (an arena
+      row of engine_026g.tsv), which hands its address to `raw`;
+    - a thunk per slot: `pass` puts the real context (CONTEXT_REAL) in place of `this` and
+      jumps to the real method's same slot, which returns to the caller (stdcall: no
+      signature needed); `due` first tests CONTEXT_DUE's bit 0 and, set, calls the check
+      point with the slot (`hook_device_context_due`), then goes on the same way; `ours`
+      (QueryInterface) is a stdcall entry into vostok::device_context::query_interface;
+    - `ContextMethod`, the slots by name, for the Rust side (and the table's test)."""
+    rows = [(patch, row) for patch in tomls for row in patch.get("device_context", ())]
+    if not rows:
+        return "", ""
+    if len(rows) > 1:
+        raise Bad("a [[device_context]] is one patch's, once: the engine's device holds one context")
+    patch, row = rows[0]
+    handler = row.get("handler")
+    if set(row) != {"handler"} or not isinstance(handler, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", handler):
+        raise Bad(f"{patch['name']}: a [[device_context]] names its `handler` alone (got {row})")
+    try:
+        methods = engine_026g.context_methods()
+    except engine_026g.Refused as error:
+        raise Bad(str(error)) from error
+    count = len(methods)
+    asm = ["", f"; ---- {patch['name']} (patch {patch['patch']}): the device context of our own "
+           "(d3d11_context_026g.tsv) ----", "",
+           "section .text",
+           f"extern {CONTEXT_REAL}", f"extern {CONTEXT_DUE}", "extern hook_device_context_due",
+           "global device_context_object", "", "align 4", "device_context_vtable:"]
+    for start in range(0, count, 8):
+        asm.append("    dd " + ", ".join(f"device_context_{m.slot}" for m in methods[start:start + 8]))
+    asm += ["device_context_constant:             ; our context: a COM object, its one word its vtable",
+            "    dd device_context_vtable", "",
+            "; struct immediate_context *device_context_object(void) (engine_026g.tsv, arena)",
+            "device_context_object:", "    mov eax, device_context_constant", "    ret", "",
+            "; a `due` slot's check point: [esp+4] the slot, the method's arguments untouched above",
+            "device_context_check:", "    push ebp", "    mov ebp, esp", "    and esp, -16", "    sub esp, 12",
+            "    push dword [ebp + 8]", "    call hook_device_context_due", "    mov esp, ebp", "    pop ebp",
+            "    ret 4"]
+    for m in methods:
+        asm += ["", f"device_context_{m.slot}:" + " " * max(1, 28 - len(str(m.slot))) + f"; {m.name} (+{4 * m.slot:#x})"]
+        if m.thunk == "ours":
+            asm.append("    RUST_CALL hook_device_context_query_interface, 3, 12")
+            continue
+        if m.thunk == "due":
+            asm += [f"    test byte [{CONTEXT_DUE}], 1", "    jnz .due", ".pass:"]
+        asm += [f"    mov eax, [{CONTEXT_REAL}]", "    mov [esp + 4], eax", "    mov eax, [eax]",
+                f"    jmp [eax + {4 * m.slot:#x}]"]
+        if m.thunk == "due":
+            asm += [".due:", f"    push {m.slot}", "    call device_context_check", "    jmp .pass"]
+    names = ", ".join(f'"{m.name}"' for m in methods)
+    thunks = {"pass": "Pass", "due": "Due", "ours": "Ours"}
+    rust = f'''
+// ---- {patch["name"]} (patch {patch["patch"]}): the device context of our own (d3d11_context_026g.tsv) ----
+
+/// A method of ID3D11DeviceContext, by its slot in the vtable (d3d11.h's order,
+/// d3d11_context_026g.tsv: our context's thunks are made from the same rows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(clippy::upper_case_acronyms)]
+#[repr(u8)]
+pub enum ContextMethod {{
+{"".join(f"    {m.name} = {m.slot},{chr(10)}" for m in methods)}}}
+
+/// What a slot's thunk does (d3d11_context_026g.tsv's `thunk`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContextThunk {{
+    /// The call passed on to the real context's same slot.
+    Pass,
+    /// The same, after the check point while a picture is due.
+    Due,
+    /// Our own (QueryInterface: vostok::device_context::query_interface).
+    Ours,
+}}
+
+impl ContextMethod {{
+    /// Every method, by slot.
+    pub const ALL: [ContextMethod; {count}] = [{", ".join(f"ContextMethod::{m.name}" for m in methods)}];
+    const NAMES: [&'static str; {count}] = [{names}];
+    const THUNKS: [ContextThunk; {count}] = [{", ".join(f"ContextThunk::{thunks[m.thunk]}" for m in methods)}];
+
+    /// The method at a slot (None past the last).
+    pub fn at_slot(slot: u32) -> Option<ContextMethod> {{
+        Self::ALL.get(slot as usize).copied()
+    }}
+
+    /// Its slot: the vtable's word it is.
+    pub fn slot(self) -> u32 {{
+        self as u32
+    }}
+
+    /// Its byte offset in the vtable: a caller's `call [vtable + offset]`.
+    pub fn offset(self) -> u32 {{
+        4 * self as u32
+    }}
+
+    /// Its name in d3d11.h.
+    pub fn name(self) -> &'static str {{
+        Self::NAMES[self as usize]
+    }}
+
+    /// What our context's thunk for it does.
+    pub fn thunk(self) -> ContextThunk {{
+        Self::THUNKS[self as usize]
+    }}
+}}
+
+/// QueryInterface of our context (its entry `device_context_0`, stdcall: our
+/// context, the IID, the out-pointer).
+///
+/// # Safety
+/// Only that entry calls this, for a call of the game (or of anything given
+/// our context) on its own thread, with that call's three arguments.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hook_device_context_query_interface(ours: *mut c_void, iid: *const c_void,
+                                                             out: *mut *mut c_void) -> u32 {{
+    // SAFETY: this function's contract: QueryInterface's own three arguments.
+    unsafe {{ super::device_context::query_interface(ours, iid, out) }}
+}}
+
+/// A `due` slot's check point (device_context_check) while a picture is due:
+/// the method's slot.
+#[unsafe(no_mangle)]
+pub extern "C" fn hook_device_context_due(slot: u32) {{
+    // SAFETY: only device_context_check calls this, inside a method of our
+    // context the game called on its own thread, which waits for it.
+    let thread = unsafe {{ Thread::new() }};
+    if let Some(method) = ContextMethod::at_slot(slot) {{
+        super::device_context::check(&thread, method, crate::{patch["name"]}::{handler});
+    }}
+}}
+'''
+    return rust, "\n".join(asm) + "\n"
 
 
 def installs(exe=None, tomls=None, functions=None, sites=None):

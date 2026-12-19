@@ -8816,3 +8816,10 @@ va	name	location	role	basis
 0x000f6520	vostok::math::uint16_cntlz	AX	the value	observed
 0x002e0fb0	survarium::weapon_core::apply_look_pitch	ECX	the weapon core (vtable +0Ch of the player's +128h, base_player::apply_rotation 0x2D8B9F)	observed
 0x002e0fb0	survarium::weapon_core::apply_look_pitch	entry ESP+4	the turn's pitch, look-pitch units	observed
+0x00018800	vostok::engine::engine_world::create_render	at 0x188BF	render::world::world (0x1EF90), which makes the render device (device::device 0x3B9F40, its D3D11CreateDevice 0x3BB289); called by the render initialization 0x13C40 at 0x13C84	observed
+0x002aeff0	vostok::render::flash_renderer::flash_renderer	ESI	the flash renderer: its +8 the Scaleform D3D1x HAL it makes (FC60h bytes, 0x2AF007) and inits (vtable +128h, InitHAL 0x2B03C0), +0Ch its 2D renderer (0x2AF0B0)	observed
+0x002aeff0	vostok::render::flash_renderer::flash_renderer	entry ESP+8	the ID3D11Device: InitHAL's parameters +18h (0x2AF03D)	observed
+0x002aeff0	vostok::render::flash_renderer::flash_renderer	entry ESP+0Ch	the ID3D11DeviceContext: InitHAL's parameters +1Ch (0x2AF048), which the HAL keeps (+F9D4h); the render window's constructor passes the device's +180h (0x1199F2). The parameters' +8 is GetCurrentThreadId (0x2AF02F), the HAL's render thread	observed
+0x002af180	vostok::render::flash_renderer::on_reset_device	entry ESP+4	the flash renderer: its HAL (+8) inited (vtable +128h) with the device and context when its vtable +0Ch says it is not, else RestoreAfterReset (0x2B07D0); ECX and EAX stored at its +4 and +0 (the render window's +10Ch and +108h, 0x119A29, 0x119A30)	observed
+0x002af180	vostok::render::flash_renderer::on_reset_device	entry ESP+8	the ID3D11Device: InitHAL's parameters +18h (0x2AF1A6)	observed
+0x002af180	vostok::render::flash_renderer::on_reset_device	entry ESP+0Ch	the ID3D11DeviceContext: InitHAL's parameters +1Ch (0x2AF1AD); the render window passes the device's +180h (0x119A1B, 0x119BBD)	observed
