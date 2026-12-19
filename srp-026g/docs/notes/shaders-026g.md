@@ -29,30 +29,30 @@ every player draws every frame before one in a rare pass, shader-only before exe
 recommendation to do any of them; part 2 gives each with its evidence, and its first section the
 rules that decide whether a change is admissible at all.
 
-1. **C1, probes that should not touch diffuse write the albedo into it.** A wrong picture inside such
+1. **C1, probes that should not touch diffuse write the albedo into it.** #4285. A wrong picture inside such
    probes, fixed by a shader-only change of 16 blobs; first find which maps have such probes.
-2. **A9, the SSDO's half-resolution position pass has no reader any more.** Patch 240 still draws it
+2. **A9, the SSDO's half-resolution position pass has no reader any more.** #4277. Patch 240 still draws it
    whenever SSDO is on, but `ssao-filter@2`'s `ssdo.ps` reads the full-resolution depth; the same pass
    was measured at 0.05 ms of an 11.3 ms frame. A one-condition change of an existing hook.
-3. **A1, the post blend computes the exposure per pixel.** 16 of its 58 instruction slots (one of six
+3. **A1, the post blend computes the exposure per pixel.** #4270. 16 of its 58 instruction slots (one of six
    texture reads) are the same for every pixel of the frame; the pass runs on every pixel every frame at
    every setting.
-4. **A2, the vignette is computed on every pixel and thrown away.** 11 more of those 58 slots, on every
+4. **A2, the vignette is computed on every pixel and thrown away.** #4271. 11 more of those 58 slots, on every
    match map (their power is 0); a uniform branch, shader-only.
-5. **B1, ambient occlusion is computed for the sky.** The two most expensive full-screen programs (769
+5. **B1, ambient occlusion is computed for the sky.** #4278. The two most expensive full-screen programs (769
    and 650 slots, 99 and 39 reads a pixel) run on sky pixels too; the sky's share is free work and its
    value leaks into silhouettes.
-6. **A3, the AO directions are turned into view space per pixel.** 96 of the 769 slots of the AO quality
+6. **A3, the AO directions are turned into view space per pixel.** #4272. 96 of the 769 slots of the AO quality
    2/3 program are the same for the whole frame.
-7. **A4 + C2, the OLTA resolve runs every frame.** Two full-screen passes whose output equals their input
+7. **A4 + C2, the OLTA resolve runs every frame.** #3652. Two full-screen passes whose output equals their input
    wherever no OLTA glass is on the screen, and whose test reads stale alpha where nothing was drawn.
-8. **A5, the local lights take their shadow taps where the light cannot reach.** 4 or 16 compare reads
+8. **A5, the local lights take their shadow taps where the light cannot reach.** #4273. 4 or 16 compare reads
    on surfaces facing away from the light, where both outputs are 0; the lights are one of the two
    largest measured GPU costs (515 us of a 2.25 ms frame, renderer 11).
-9. **A6, two thirds of the shader bytes are duplicates and include records.** 258 MiB stored for 33 MiB
+9. **A6, two thirds of the shader bytes are duplicates and include records.** #4274. 258 MiB stored for 33 MiB
    of distinct programs; matters for the download and, if the engine creates one shader object per
    name, for the 32-bit address space (not measured).
-10. **B2, the exposure follows the arithmetic mean of luminance.** `gather_log_luminance` takes no log, so
+10. **B2, the exposure follows the arithmetic mean of luminance.** #4279. `gather_log_luminance` takes no log, so
     a few bright pixels set the exposure of the whole frame; a design choice to look at, not a fix.
 
 Count: 9 entries of kind (a), 7 of kind (b), 3 of kind (c).
@@ -330,7 +330,7 @@ an exe patch.
 
 ### 2.2 (a) Exact changes
 
-**A1. The post blend's exposure is per pixel.** `complex_post_process_blend.ps`, every permutation
+**A1. The post blend's exposure is per pixel.** (#4270) `complex_post_process_blend.ps`, every permutation
 (listing of `__3____________________00___...`, instructions 7 to 22): `sample t_frame_luminance at
 (0.5, 0.5)`, then `max`, `add`, `log`, `mad`, `mul`, `div`, `add`, `div` (the key `1.03 - 0.1 / (2 +
 log10(L + 1))` over L), `max`, `log`, `mul`, `exp` (`pow(key / L, 0.2)`), and `min`, `mad`, `div` (the
@@ -344,7 +344,7 @@ eye-adaptation copy (`eye_adaptation_copy.ps`) must carry the channels too; the 
 blends (patch 350, `v011w/`) have their own key and would need the same. Gain not measured. PROVEN
 (bytecode).
 
-**A2. The vignette is computed and discarded.** Same program, the last 11 slots before the output:
+**A2. The vignette is computed and discarded.** (#4271) Same program, the last 11 slots before the output:
 `add`, `dp2`, `add`, `log`, `add`, `mul`, `exp`, `min`, `mul` compute `min(pow(1 - |uv - 0.5|^2, w + 1),
 1)` and `lt` / `movc` keep it only when `image_grain_parameters.w > 0.1`. fxc flattened the test. **Why:**
 `w` is 0 in all 249 stock environments and on every match map since `no-vignette-1.json` (renderer 10,
@@ -353,7 +353,7 @@ change:** a `[branch]` on the uniform (one `if_nz` around the block), or a permu
 **Cost/risk:** none to the picture; a uniform branch costs one instruction on every GPU. Gain not
 measured (11 of 58 slots of a full-screen pass). PROVEN.
 
-**A3. The AO's 32 world directions are turned per pixel.** `ssao_hemisphere_stable_radius.ps` (AO
+**A3. The AO's 32 world directions are turned per pixel.** (#4272) `ssao_hemisphere_stable_radius.ps` (AO
 quality 2 and 3): 96 `dp3 rN, cb1[8..10], l(kernel vector)` of its 769 slots, the 32 fixed directions
 through `m_V`'s three rows (renderer 5.6: "32 directions fixed in the world"). **Why:** the same 96
 results for every pixel of the frame; this is the most expensive program of the AO stage (99 texture
@@ -364,7 +364,7 @@ same values to float rounding (the CPU's dot products in another order); a cbuff
 the same kind of work, smaller. Patch 240's contact programs (`ssao_contact.ps`) replace both on the maps
 that select them. Gain not measured. PROVEN.
 
-**A4. The OLTA resolve and its copy back run every frame.** Slot 19 (`stage_apply_distortion::execute`
+**A4. The OLTA resolve and its copy back run every frame.** (#3652, closed as not planned on 2026-12-13) Slot 19 (`stage_apply_distortion::execute`
 0x1AE3B0, renderer 9.3): `olta_blend.ps` draws generic0 into generic1 over the whole screen, then
 `apply_distortion` technique 1 copies generic1 back, whenever both effects exist. The `_3` program
 already branches: a pixel whose albedo.a is 1 here and one row down reads three texels and returns the
@@ -376,7 +376,7 @@ draw the resolve under a stencil bit the OLTA materials set. **Cost/risk:** exac
 test is right; where C2 acts (the sky, the row above it) the picture changes, which is C2's fix. Gain not
 measured. PROVEN (code as read in renderer 9.3, bytecode).
 
-**A5. Shadow taps where the light cannot reach.** `point_light_accumulator.ps` and
+**A5. Shadow taps where the light cannot reach.** (#4273) `point_light_accumulator.ps` and
 `spot_light_accumulator.ps`, the shadowed permutations (the stock sources on `feat/shader-sources-lights`:
 `brdf.h` 49-50, the accumulators 48-56): the diffuse term is `saturate(n_dot_l (1 - F))` and the
 specular term ends `* n_dot_l`, so both are 0 where `n_dot_l` is 0; the BRDF is taken first and the
@@ -389,7 +389,7 @@ exact (the result is 0 on both sides of the branch; NaN inputs aside); divergenc
 some of the gain on a GPU; how much of a light's volume faces away from it was not counted. Gain not
 measured. PROVEN (source and bytecode).
 
-**A6. Duplicate programs and include records.** Section 1.1: 14,745 blobs, 4,356 distinct programs;
+**A6. Duplicate programs and include records.** (#4274) Section 1.1: 14,745 blobs, 4,356 distinct programs;
 187 MB of the 271 MB are include records (the files fxc opened, 264 bytes each, `offscreen_particle_lighting.ps`
 85 a blob). **Why:** the download (258 MiB of shaders), and in a session every material permutation the
 engine names is loaded and created on its own: where several names share one DXBC (`gbuffer_pass.ps`'s
@@ -404,7 +404,7 @@ name of those families). **Cost/risk:** (ii) and (iii) change many files of the 
 rule that a replacement blob keeps the stock records (README, "Building blobs"); (i) is the only one with
 a runtime effect. Address space not measured. PROVEN (counts).
 
-**A7. The G-buffer normal is normalized twice.** Every deferred reader (composition, the light
+**A7. The G-buffer normal is normalized twice.** (#4275) Every deferred reader (composition, the light
 accumulators, probes, ambient lights, SSAO and SSDO, sun shadow; the `gbuffer.h` decode and the inline
 copies): the Lambert azimuthal decode `(e sqrt(1 - f/4), f/2 - 1)` is a unit vector by construction, and
 each program follows it with `dp3`, `rsq`, `mul` and a clamp to [-1, 1] (`max`, `min`): 5 slots a read.
@@ -415,7 +415,7 @@ pass.
 the values differ in the last bits (the encode is R16G16_FLOAT, so `f` is not exactly the encoded one);
 near-exact rather than exact. PROVEN (bytecode).
 
-**A8. Small per-draw and per-frame work in per-pixel code.** Each a few slots, listed so they are not
+**A8. Small per-draw and per-frame work in per-pixel code.** (#4276) Each a few slots, listed so they are not
 found again: the light accumulators compute `light_color * light_intensity` (`light_ps_helper.h`
 `get_light_accumulator`), `light_range^2` and `24 / shadow_map_size` per pixel and normalize the light
 vector three times (`to_light / sqrt` in `point_light.h`, then `normalize(to_light)` for SSDO and for the
@@ -425,7 +425,7 @@ shadow offset in the accumulator and `local_light_shadow_offset`);
 texture read the same for the frame); the sun composition normalizes the view vector inside the sun
 branch and again after it (listing of `___3010______0...`). (a), PROVEN, gains not measured.
 
-**A9. The SSDO's position pass has lost its reader.** The AO stage's first pass, `decode_position.ps`
+**A9. The SSDO's position pass has lost its reader.** (#4277) The AO stage's first pass, `decode_position.ps`
 into `$user$frame_position_downsampled` (render target 1, RGBA16F, half resolution), is read only by a
 program that declares `t_frame_position_downsampled`: of the stock programs only `ssdo.ps` does
 (client-patches README, patch 240, "The stage's first pass is drawn only for a frame that reads it",
@@ -442,7 +442,7 @@ condition as the README reads it).
 
 ### 2.3 (b) Changes of the picture
 
-**B1. Ambient occlusion is computed for the sky.** `ssao_hemisphere_optimized.ps`,
+**B1. Ambient occlusion is computed for the sky.** (#4278) `ssao_hemisphere_optimized.ps`,
 `ssao_hemisphere_stable_radius.ps` and `ssdo.ps` have no dynamic flow control (STAT: 0) and no test of the
 centre depth: every half-resolution pixel takes all 32, 96 or 32 taps, the sky's too. **Why:** these are
 the largest programs drawn full screen (397, 769, 650 slots; 35, 99, 39 reads); the sky is a large part
@@ -456,7 +456,7 @@ change every frame, so no new shimmer is expected, but it is a change at edges a
 depth value of a sky pixel in `t_position` (cleared value) was not read. Gain not measured (no AO
 timing exists). PROVEN (bytecode), LIKELY (the edge effect).
 
-**B2. The exposure follows the arithmetic mean.** `gather_log_luminance.ps` (stock, recovered: 0.10b's
+**B2. The exposure follows the arithmetic mean.** (#4279) `gather_log_luminance.ps` (stock, recovered: 0.10b's
 file as it is) writes `dot(clamp(c, 0, 1e6), weights) + 0.001` with no `log`; `gather_luminance.ps` sums
 2x2 and `gather_exp_luminance.ps` takes the last sum over 65,536 with no `exp`. So the adapted luminance
 is the mean of linear luminance over a 256x256 grid (if the first level is 256 x 256; its size and how
@@ -466,7 +466,7 @@ names' intent), or a clamp of the input. **Cost/risk:** changes the exposure of 
 tuned weather; the tone curve's key (A1) was tuned on this mean. An owner's look. PROVEN (bytecode);
 GUESS that a log mean was meant (the names).
 
-**B3. Albedo through a hardware sRGB view.** `gamma_correction.h`: the G-buffer stores albedo with
+**B3. Albedo through a hardware sRGB view.** (#4280) `gamma_correction.h`: the G-buffer stores albedo with
 `pow(x, 1/2.4) * 1.055 - 0.055` and every reader decodes `pow((x + 0.055) / 1.055, 2.4)` (composition
 listing: `add`, `mul`, `log`, `mul`, `exp`, 5 slots for 3 channels; the encode in every `gbuffer_pass`
 permutation). Without the sRGB curve's linear segment the encode sends every linear value under 0.00083
@@ -477,7 +477,7 @@ the target and its views; values under about 0.04 change (the standard segment);
 read (C1) and OLTA's alpha are unaffected. The renderer notes already list the decode as the
 composition's (renderer 3.2). Gain not measured. PROVEN (bytecode), the decal effect LIKELY.
 
-**B4. Eye adaptation depends on the frame rate.** `eye_adaptation.ps`: `L = max(prev + (cur - prev) *
+**B4. Eye adaptation depends on the frame rate.** (#4281) `eye_adaptation.ps`: `L = max(prev + (cur - prev) *
 adaptation_factor, 0)` with `adaptation_factor = dt / T`, dt clamped to [0, 1/30] (renderer 10, step 2).
 Below 30 fps the adaptation runs slower in real time (the weakest players see the slowest adaptation);
 with T under 1/30 s the factor exceeds 1 and the luminance overshoots. **The change:** `1 - exp(-dt / T)`
@@ -485,7 +485,7 @@ with T under 1/30 s the factor exceeds 1 and the luminance overshoots. **The cha
 low frame rates only; which environments set a short T was not read. PROVEN (bytecode); LIKELY (that the
 factor is dt / T, renderer 10).
 
-**B5. The local light's floor leaks past its range.** The light accumulators' attenuation
+**B5. The local light's floor leaks past its range.** (#4282) The light accumulators' attenuation
 (`point_light.h` `point_light_impl`, shared by every local light shape)
 `pow(max(1 - min(d^2 / R^2, 1), 0.001), p)` never reaches 0: past the range it is 0.001^p, until the
 volume ends at 1.05 R (point) where it stops at once. For p = 1 that is a step of 0.1 % of the light at
@@ -494,13 +494,13 @@ for the base 0 (fxc compiles `pow` as `exp(p log x)`, and `p = 0` with `x = 0` g
 the 0.001 floor is what avoids it now). **Cost/risk:** the light ends at its range; a light tuned with
 the floor dims slightly near its edge. PROVEN (source).
 
-**B6. The fog's distance axis uses 61 % of its table.** `atmospheric_scattering_on_geometry_add.ps` reads
+**B6. The fog's distance axis uses 61 % of its table.** (#4283) `atmospheric_scattering_on_geometry_add.ps` reads
 the Rayleigh table at `u = atan(min(distance, 350) * 0.002)`: at most atan(0.7) = 0.61, so columns 157 to
 255 of the 256 are never read by the geometry fog, and the dome (renderer 8) reads the same table by its
 own UVs, another parameterization. **The change:** none proposed without knowing what the table holds
 along u (`make_mie_rayleigh_texture.ps` was not read). Listed so it is not rediscovered. PROVEN (source).
 
-**B7. The half-resolution depth is an average across edges.** `ssao_downsample_depth.ps` (recovered on
+**B7. The half-resolution depth is an average across edges.** (#4284) `ssao_downsample_depth.ps` (recovered on
 `feat/shader-sources-post`; LIKELY the program of `renderer::downsample` into
 `$user$frame_depth_downsampled`, renderer 5.6) writes the mean of nine reads at -0.25, 0 and +0.25 of a
 full-resolution texel around the half-resolution pixel, so where a near and a far surface meet, the
@@ -518,7 +518,7 @@ filter of `s_position` (point or linear, which decides what the 0 offsets read) 
 
 ### 2.4 (c) Bugs
 
-**C1. Probes with `affect_diffuse` 0 write the albedo into the ambient diffuse.**
+**C1. Probes with `affect_diffuse` 0 write the albedo into the ambient diffuse.** (#4285)
 `environment_probe_lighting.ps`, the 16 permutations with `CONFIG_TDIFFUSE=0` (e.g.
 `___3_0____________________00___0_________0___...`): `o0.xyz = t_diffuse.Sample(s_base, uv)`,
 `o0.w = o1.w = the probe's falloff alpha`. The compiler binds `$user$albedo` to `t_diffuse` (0x18A4AA)
@@ -531,7 +531,7 @@ pack of 16 blobs. **Cost/risk:** changes the look wherever such a probe is (whic
 have probes with `affect_diffuse` 0 was not counted: the probe objects' properties in the maps).
 PROVEN (bytecode, binding and blend as renderer 5.3 reads them), LIKELY that it is unintended.
 
-**C2. The OLTA resolve reads stale alpha where nothing was drawn.** Renderer 9.3, "The carrier is not
+**C2. The OLTA resolve reads stale alpha where nothing was drawn.** (#3652) Renderer 9.3, "The carrier is not
 reset": the G-buffer stage clears no target, so where no geometry was drawn (the sky) albedo.a holds what
 the previous frame's post-process last wrote there; `olta_blend.ps` takes `albedo.a < 1` one row down as
 an OLTA layer, and the sky and the geometry row just above it get the 9-tap blur of the other layer's
@@ -542,9 +542,13 @@ aberration, sharpen and TAA write 0; Skhid's packs changed some of these (`rende
 alpha after the history copy, high-end-rendering.md). **The change:** clear albedo.a to 1 before the
 G-buffer (one clear a frame), or stencil the resolve to geometry and treat a sky neighbour as opaque.
 **Cost/risk:** one clear; the picture changes only where the bug acts. Not seen in a game: a capture
-with the owner's settings would say whether it acts today. PROVEN (code and bytecode), not OBSERVED.
+with the owner's settings would say whether it acts today. #3652 reads it differently: a traced frame
+showed `stage_gbuffer::clear_surfaces` (0x177850) clearing the three G-buffer targets with one of two
+colours (all zero, or one with a single 1), which renderer 9.3 says does not happen; which colour the
+albedo gets was not followed, and it decides whether the sky's alpha is 0 here. PROVEN (code and
+bytecode), not OBSERVED; the clear is open.
 
-**C3. The stock TAA ghosts and blurs** (`temporal_antialiasing.ps`, stock, recovered): no clamp of the
+**C3. The stock TAA ghosts and blurs** (no issue: the stock program is no longer drawn) (`temporal_antialiasing.ps`, stock, recovered): no clamp of the
 history to the current neighbourhood, a fixed 0.5 blend, history dropped at any motion over 1 % of the
 screen. Skhid's `temporal-aa` pack replaces it (renderer 10.1); listed so the stock program is not taken
 as a base. PROVEN (source).
